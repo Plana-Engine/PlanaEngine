@@ -47,7 +47,7 @@
           "top": "84px",
           "width": "1320px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -1052,15 +1052,7 @@
           "height": "264px",
           "width": "264px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "SettingsForm.stamp_plays",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseIn",
@@ -1075,6 +1067,14 @@
             },
             {
               "time_sec": 0.24
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "SettingsForm.stamp_plays",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }

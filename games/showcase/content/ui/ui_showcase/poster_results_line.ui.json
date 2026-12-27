@@ -10,7 +10,7 @@
           "height": "94px",
           "width": "800px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",

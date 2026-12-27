@@ -213,7 +213,7 @@ struct RuntimeStats {
 };
 
 struct PerformanceSnapshotOptions {
-    u32 TopSystems = 5;
+    u32 MaxSystems = 5;
 };
 
 class ParticleEffectEdits;

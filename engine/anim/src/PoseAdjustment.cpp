@@ -576,7 +576,7 @@ void LookAtTarget(EvaluationWorkItem& Item, const LookAtIkComponent& LookAt) {
             .HeadJointIndex = Joints.Head,
             .LeftEyeJointIndex = Joints.LeftEye,
             .RightEyeJointIndex = Joints.RightEye,
-            .TargetModelPosition = ToModelSpace(Item, LookAt.TargetWorld),
+            .TargetModelPosition = ToModelSpace(Item, LookAt.TargetWorldPosition),
             .Weight = LookAt.Weight,
             .MaxYawRad = core::ToRadians(LookAt.MaxYawDeg).Value,
             .MaxPitchRad = core::ToRadians(LookAt.MaxPitchDeg).Value,

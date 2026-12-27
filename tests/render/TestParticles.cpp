@@ -137,7 +137,7 @@ void StepFrames(
         {{"burst_count", 12}},
         core::Json::MakeArray({
             {{"type", "Lifetime"}, {"sec", 0.5}},
-            {{"type", "ConeVelocity"}, {"angle_deg", 0.0}, {"speed_mps", 4.0}},
+            {{"type", "ConeVelocity"}, {"half_angle_deg", 0.0}, {"speed_mps", 4.0}},
         })
     );
 }
@@ -176,7 +176,7 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[render]
                   core::Json::MakeArray({
                       {{"type", "Lifetime"}, {"sec", {{"random", {0.1, 0.3}}}}},
                       {{"type", "SpawnSphere"}, {"radius_m", 0.2}},
-                      {{"type", "ConeVelocity"}, {"angle_deg", 20.0}, {"speed_mps", 3.0}},
+                      {{"type", "ConeVelocity"}, {"half_angle_deg", 20.0}, {"speed_mps", 3.0}},
                       {{"type", "Size"}, {"m", 0.12}},
                       {{"type", "Color"}, {"color", {1.0, 0.5, 0.25, 1.0}}},
                   })},
@@ -211,7 +211,7 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[render]
     CHECK(Flash.Lifetime.Sec.Min == Catch::Approx(0.1f));
     CHECK(Flash.Lifetime.Sec.Max == Catch::Approx(0.3f));
     CHECK(Flash.SpawnSphere.RadiusM == Catch::Approx(0.2f));
-    CHECK(Flash.ConeVelocity.AngleDeg.Value == Catch::Approx(20.0f));
+    CHECK(Flash.ConeVelocity.HalfAngleDeg.Value == Catch::Approx(20.0f));
     CHECK(Flash.ConeVelocity.SpeedMps.Min == Catch::Approx(3.0f));
     CHECK(Flash.Color.Color.Min.y == Catch::Approx(0.5f));
     CHECK(Flash.Acceleration.Mps2.y == Catch::Approx(-9.81f));
@@ -471,12 +471,14 @@ TEST_CASE("Particles: six-way light brings its own textures", "[render][particle
     const core::Json Smoke = {
         {"flipbook", {{"columns", 8}, {"rows", 8}, {"motion_texture", "engine://motion"}}},
         {"six_way_light",
-         {{"positive_texture", "engine://positive"}, {"negative_texture", "engine://negative"}, {"self_shadow", 0.5}}},
+         {{"positive_texture", "engine://positive"},
+          {"negative_texture", "engine://negative"},
+          {"self_shadow_scale", 0.5}}},
     };
     const auto Render = ParseValid(WithRender(Smoke)).Emitters.at(0).Render;
     CHECK(Render.SixWayLight.PositiveTexture.GetPath() == "engine://positive");
     CHECK(Render.SixWayLight.NegativeTexture.GetPath() == "engine://negative");
-    CHECK(Render.SixWayLight.SelfShadow == Catch::Approx(0.5f));
+    CHECK(Render.SixWayLight.SelfShadowScale == Catch::Approx(0.5f));
     CHECK(Render.Flipbook.MotionTexture.GetPath() == "engine://motion");
     CHECK_FALSE(particles::ParticleEmitterDescription{}.Render.SixWayLight.PositiveTexture.IsSet());
 
@@ -1882,7 +1884,7 @@ public:
                 {{"rate_per_sec", 20.0}},
                 core::Json::MakeArray({
                     {{"type", "Lifetime"}, {"sec", {{"random", {5.0, 7.0}}}}},
-                    {{"type", "ConeVelocity"}, {"angle_deg", 30.0}, {"speed_mps", {{"random", {0.1, 0.4}}}}},
+                    {{"type", "ConeVelocity"}, {"half_angle_deg", 30.0}, {"speed_mps", {{"random", {0.1, 0.4}}}}},
                     {{"type", "Size"}, {"m", 0.3}},
                 }),
                 core::Json::MakeArray({FadeOut}),
@@ -1894,7 +1896,7 @@ public:
                 {{"burst_count", 30}, {"burst_interval_sec", 1.5}},
                 core::Json::MakeArray({
                     {{"type", "Lifetime"}, {"sec", {{"random", {1.6, 2.2}}}}},
-                    {{"type", "ConeVelocity"}, {"angle_deg", 25.0}, {"speed_mps", {{"random", {2.0, 4.0}}}}},
+                    {{"type", "ConeVelocity"}, {"half_angle_deg", 25.0}, {"speed_mps", {{"random", {2.0, 4.0}}}}},
                     {{"type", "Size"}, {"m", {{"random", {0.06, 0.15}}}}},
                     {{"type", "Rotation"}, {"angle_deg", {{"random", {0.0, 360.0}}}}, {"speed_deg_per_sec", 360.0}},
                 }),
@@ -1907,7 +1909,7 @@ public:
                 {{"rate_per_sec", 40.0}},
                 core::Json::MakeArray({
                     {{"type", "Lifetime"}, {"sec", 1.3}},
-                    {{"type", "ConeVelocity"}, {"angle_deg", 0.0}, {"speed_mps", 3.0}},
+                    {{"type", "ConeVelocity"}, {"half_angle_deg", 0.0}, {"speed_mps", 3.0}},
                     {{"type", "Size"}, {"m", 0.14}},
                 }),
                 core::Json::MakeArray({{{"type", "Acceleration"}, {"mps2", {1.0, -4.0, 0.0}}}, FadeOut}),
@@ -2062,7 +2064,7 @@ namespace {
         {{"rate_per_sec", 220.0}},
         core::Json::MakeArray({
             {{"type", "Lifetime"}, {"sec", 3.0}},
-            {{"type", "ConeVelocity"}, {"angle_deg", 40.0}, {"speed_mps", {{"random", {2.0, 3.5}}}}},
+            {{"type", "ConeVelocity"}, {"half_angle_deg", 40.0}, {"speed_mps", {{"random", {2.0, 3.5}}}}},
             {{"type", "Size"}, {"m", 0.07}},
         }),
         std::move(Update),
@@ -2475,7 +2477,7 @@ TEST_CASE("Particles: a flying spark leaves no line behind it", "[render][partic
         core::Json::MakeArray({
             {{"type", "Lifetime"}, {"sec", 100.0}},
             {{"type", "Size"}, {"m", 0.005}},
-            {{"type", "ConeVelocity"}, {"angle_deg", 90.0}, {"inner_angle_deg", 90.0}, {"speed_mps", 3.0}},
+            {{"type", "ConeVelocity"}, {"half_angle_deg", 90.0}, {"inner_half_angle_deg", 90.0}, {"speed_mps", 3.0}},
         }),
         core::Json::MakeArray(),
         {{"type", "Sprite"}, {"blend_mode", "Additive"}, {"emissive_nits", 500.0}, {"velocity_stretch_sec", 0.03}}
@@ -2651,7 +2653,7 @@ namespace {
          {"six_way_light",
           {{"positive_texture", "engine://particles/textures/smoke_billow_8x8_positive.png"},
            {"negative_texture", "engine://particles/textures/smoke_billow_8x8_negative.png"},
-           {"self_shadow", SelfShadow}}}}
+           {"self_shadow_scale", SelfShadow}}}}
     );
 }
 
@@ -2871,8 +2873,8 @@ TEST_CASE("Particles: a hollow cone, an emission texture and a light read their 
     };
     const core::Json Ring = {
         {"type", "ConeVelocity"},
-        {"angle_deg", 90.0},
-        {"inner_angle_deg", 80.0},
+        {"half_angle_deg", 90.0},
+        {"inner_half_angle_deg", 80.0},
         {"speed_mps", 4.0},
     };
     const core::Json Fireball = {
@@ -2881,7 +2883,7 @@ TEST_CASE("Particles: a hollow cone, an emission texture and a light read their 
         {"emission_texture", "engine://particles/textures/explosion_4x4.png"},
     };
     const particles::ParticleEffectDescription Parsed = ParseValid(WithInitializersAndRender(Ring, Fireball));
-    CHECK(Parsed.Emitters[0].ConeVelocity.InnerAngleDeg.Value == Catch::Approx(80.0f));
+    CHECK(Parsed.Emitters[0].ConeVelocity.InnerHalfAngleDeg.Value == Catch::Approx(80.0f));
     CHECK(Parsed.Emitters[0].Render.EmissionTexture.GetPath() == "engine://particles/textures/explosion_4x4.png");
 
     core::Json NoTexture = Fireball;

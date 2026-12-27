@@ -520,7 +520,7 @@ struct AnimationEngine::ImplState {
             Settings.Variants,
             Sampler,
             Settings.Weights,
-            Settings.Phases,
+            Settings.Activities,
             Settings.AimClips
         ));
         PLANA_LOG_INFO(

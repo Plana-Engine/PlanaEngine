@@ -89,7 +89,7 @@ TEST_CASE("No prefab is made of what a running game changed", "[agent][prefab][p
 TEST_CASE("A new empty scene has its player in the first play", "[agent][play_stop]") {
     PrefabYard Yard;
     REQUIRE(Yard.Open());
-    Yard.Do("scene_clear");
+    Yard.Do("scene_new");
     Yard.Play();
     CHECK(Yard.GetWorld().Find<gameplay::PlayerComponent>().IsValid());
 }

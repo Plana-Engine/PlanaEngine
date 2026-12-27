@@ -234,7 +234,7 @@ void ShortenRecording(core::Json& Metadata) {
     if (core::Json* const Replay = Recording->Find("replay"); Replay != nullptr) {
         *Replay = {
             {"tick_count", (*Replay)["tick_count"]},
-            {"unrepeated_changes", (*Replay)["unrepeated_changes"]},
+            {"unreplayable_changes", (*Replay)["unreplayable_changes"]},
         };
     }
 }

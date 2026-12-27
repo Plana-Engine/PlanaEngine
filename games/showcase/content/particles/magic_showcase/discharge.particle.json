@@ -11,7 +11,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 0,
+          "half_angle_deg": 0,
           "speed_mps": 1.0
         },
         {

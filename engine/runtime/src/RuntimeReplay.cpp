@@ -187,7 +187,7 @@ void Runtime::Impl::BeginInputRecording() {
 void Runtime::Impl::NoteUnreplayableChange(std::string_view What) {
     std::vector<UnreplayableChange>& Changes = Recording.Recorded.UnreplayableChanges;
     if (Changes.size() < MaxUnreplayableChanges) {
-        Changes.push_back({.SimTick = SimTick, .What = std::string(What)});
+        Changes.push_back({.RecordingTick = Recording.Recorded.Ticks.GetTickCount(), .What = std::string(What)});
     }
 }
 
@@ -343,7 +343,8 @@ core::Result<core::Json> Runtime::Impl::RestoreRecordedStart(const PlayRecording
     if (!Recorded.UnreplayableChanges.empty()) {
         Warnings.PushBack(
             std::format(
-                "{} change(s) were made while recording (see unrepeated_changes); the replay does not repeat them and "
+                "{} change(s) were made while recording (see unreplayable_changes); the replay does not repeat them "
+                "and "
                 "may end differently",
                 Recorded.UnreplayableChanges.size()
             )
@@ -443,7 +444,7 @@ core::Json Runtime::InspectReplay() const {
         {"tick_count", 0u},
         {"duration_sec", 0.0},
         {"full", false},
-        {"unrepeated_changes", core::Json::MakeArray()},
+        {"unreplayable_changes", core::Json::MakeArray()},
     };
     if (!Self->Recording.StartPending) {
         const PlayRecording& Recorded = Self->Recording.Recorded;
@@ -453,7 +454,7 @@ core::Json Runtime::InspectReplay() const {
             {"tick_count", TickCount},
             {"duration_sec", static_cast<f64>(TickCount) * Self->Config.GetFixedTimestepSec()},
             {"full", Recorded.Ticks.IsFull()},
-            {"unrepeated_changes", UnreplayableChangesToJson(Recorded.UnreplayableChanges)},
+            {"unreplayable_changes", UnreplayableChangesToJson(Recorded.UnreplayableChanges)},
         };
     }
     return core::Json{
@@ -693,9 +694,9 @@ RecordedPlay Runtime::DescribeRecordedPlay() const {
         );
     }
     for (const UnreplayableChange& Change : Recorded.UnreplayableChanges) {
-        const u64 RecordingTick = Change.SimTick - std::min(Change.SimTick, Recorded.Start.SimTick);
         Play.Changes.push_back(
-            {.TimeSec = Ticks.GetSimTimeSec(RecordingTick), .Label = std::format("{} (not replayed)", Change.What)}
+            {.TimeSec = Ticks.GetSimTimeSec(Change.RecordingTick),
+             .Label = std::format("{} (not replayed)", Change.What)}
         );
     }
     std::ranges::stable_sort(Play.Changes, {}, &RecordedChange::TimeSec);

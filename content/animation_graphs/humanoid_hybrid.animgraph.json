@@ -78,16 +78,16 @@
     "trajectory_direction_weight": 1.5,
     "trajectory_position_weight": 1.0,
     "turn_half_life_sec": 0.3,
-    "upper_body_jump_half_life_sec": 0.25,
+    "upper_body_pose_jump_half_life_sec": 0.25,
     "velocity_half_life_sec": 0.25,
     "variants": [
       {
-        "speed_scale": 1.0,
-        "time_scale": 1.0
+        "playback_scale": 1.0,
+        "travel_speed_scale": 1.0
       },
       {
-        "speed_scale": 0.87,
-        "time_scale": 0.87
+        "playback_scale": 0.87,
+        "travel_speed_scale": 0.87
       }
     ]
   },

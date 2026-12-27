@@ -56,7 +56,7 @@
           "top": "150px",
           "width": "860px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -103,7 +103,7 @@
         "TextLayout": {
           "line_break": "NoWrap"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -140,7 +140,7 @@
           "top": "26px",
           "width": "980px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",

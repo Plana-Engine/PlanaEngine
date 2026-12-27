@@ -71,7 +71,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 50,
+          "half_angle_deg": 50,
           "speed_mps": {
             "random": [2, 5]
           }
@@ -225,7 +225,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 86,
+          "half_angle_deg": 86,
           "speed_mps": {
             "random": [16, 52]
           }
@@ -301,7 +301,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 20,
+          "half_angle_deg": 20,
           "speed_mps": {
             "random": [2.0, 2.6]
           }
@@ -420,7 +420,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 66,
+          "half_angle_deg": 66,
           "speed_mps": {
             "random": [6.0, 12.0]
           }
@@ -539,7 +539,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 62,
+          "half_angle_deg": 62,
           "speed_mps": {
             "random": [7.0, 14.0]
           }
@@ -658,8 +658,8 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 88,
-          "inner_angle_deg": 40,
+          "half_angle_deg": 88,
+          "inner_half_angle_deg": 40,
           "speed_mps": {
             "random": [2.0, 4.5]
           }
@@ -770,8 +770,8 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 88,
-          "inner_angle_deg": 62.0,
+          "half_angle_deg": 88,
+          "inner_half_angle_deg": 62.0,
           "speed_mps": {
             "random": [1.32, 2.4]
           }
@@ -884,7 +884,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 70.0,
+          "half_angle_deg": 70.0,
           "speed_mps": {
             "random": [1.2, 2.4]
           }
@@ -997,7 +997,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 16,
+          "half_angle_deg": 16,
           "speed_mps": {
             "random": [0.9, 1.9]
           }
@@ -1110,7 +1110,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 24,
+          "half_angle_deg": 24,
           "speed_mps": {
             "random": [1.2, 2.8]
           }
@@ -1223,7 +1223,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 66,
+          "half_angle_deg": 66,
           "speed_mps": {
             "random": [4, 9.5]
           }
@@ -1258,7 +1258,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_blast_8x8_negative.png",
           "positive_texture": "engine://particles/textures/smoke_blast_8x8_positive.png",
-          "self_shadow": 1.2,
+          "self_shadow_scale": 1.2,
           "shades_effect": true
         }
       },
@@ -1357,7 +1357,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 40,
+          "half_angle_deg": 40,
           "speed_mps": {
             "random": [0.3, 3.0]
           }
@@ -1392,7 +1392,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_blast_8x8_negative.png",
           "positive_texture": "engine://particles/textures/smoke_blast_8x8_positive.png",
-          "self_shadow": 1.2,
+          "self_shadow_scale": 1.2,
           "shades_effect": true
         }
       },
@@ -1496,8 +1496,8 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 88,
-          "inner_angle_deg": 50,
+          "half_angle_deg": 88,
+          "inner_half_angle_deg": 50,
           "speed_mps": {
             "random": [0.2, 1.6]
           }
@@ -1532,7 +1532,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_blast_8x8_negative.png",
           "positive_texture": "engine://particles/textures/smoke_blast_8x8_positive.png",
-          "self_shadow": 1.5,
+          "self_shadow_scale": 1.5,
           "shades_effect": true
         }
       },
@@ -1614,7 +1614,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 16,
+          "half_angle_deg": 16,
           "speed_mps": {
             "random": [1.6, 2.6]
           }
@@ -1649,7 +1649,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_blast_8x8_negative.png",
           "positive_texture": "engine://particles/textures/smoke_blast_8x8_positive.png",
-          "self_shadow": 1.2,
+          "self_shadow_scale": 1.2,
           "shades_effect": true
         }
       },
@@ -1744,8 +1744,8 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 90,
-          "inner_angle_deg": 87,
+          "half_angle_deg": 90,
+          "inner_half_angle_deg": 87,
           "speed_mps": {
             "random": [20, 34]
           }
@@ -1781,7 +1781,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative.png",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive.png",
-          "self_shadow": 1.0,
+          "self_shadow_scale": 1.0,
           "shades_effect": true
         }
       },
@@ -2079,7 +2079,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 105,
+          "half_angle_deg": 105,
           "speed_mps": {
             "random": [9, 32]
           }
@@ -2156,7 +2156,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 70,
+          "half_angle_deg": 70,
           "speed_mps": {
             "random": [9, 19]
           }
@@ -2240,7 +2240,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 80,
+          "half_angle_deg": 80,
           "speed_mps": {
             "random": [2, 8]
           }
@@ -2314,7 +2314,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 62,
+          "half_angle_deg": 62,
           "speed_mps": {
             "random": [6, 17]
           }
@@ -2378,7 +2378,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 62,
+          "half_angle_deg": 62,
           "speed_mps": {
             "random": [6, 17]
           }
@@ -2442,7 +2442,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 62,
+          "half_angle_deg": 62,
           "speed_mps": {
             "random": [6, 17]
           }
@@ -2506,8 +2506,8 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 90,
-          "inner_angle_deg": 90,
+          "half_angle_deg": 90,
+          "inner_half_angle_deg": 90,
           "speed_mps": {
             "random": [5, 30]
           }
@@ -2577,8 +2577,8 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 90,
-          "inner_angle_deg": 90,
+          "half_angle_deg": 90,
+          "inner_half_angle_deg": 90,
           "speed_mps": {
             "random": [5, 30]
           }
@@ -2648,8 +2648,8 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 90,
-          "inner_angle_deg": 90,
+          "half_angle_deg": 90,
+          "inner_half_angle_deg": 90,
           "speed_mps": {
             "random": [5, 30]
           }
@@ -2781,8 +2781,8 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 90,
-          "inner_angle_deg": 88,
+          "half_angle_deg": 90,
+          "inner_half_angle_deg": 88,
           "speed_mps": {
             "random": [0, 34]
           }
@@ -2889,8 +2889,8 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 90,
-          "inner_angle_deg": 88,
+          "half_angle_deg": 90,
+          "inner_half_angle_deg": 88,
           "speed_mps": {
             "random": [0, 60]
           }
@@ -3213,7 +3213,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 20,
+          "half_angle_deg": 20,
           "speed_mps": {
             "random": [1.4, 2.4]
           }
@@ -3248,7 +3248,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_blast_8x8_negative.png",
           "positive_texture": "engine://particles/textures/smoke_blast_8x8_positive.png",
-          "self_shadow": 1.2,
+          "self_shadow_scale": 1.2,
           "shades_effect": true
         }
       },
@@ -3399,7 +3399,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 40,
+          "half_angle_deg": 40,
           "speed_mps": {
             "random": [1.5, 3]
           }

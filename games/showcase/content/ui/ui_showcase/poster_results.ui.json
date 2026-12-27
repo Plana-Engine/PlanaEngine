@@ -35,7 +35,7 @@
         "Panel": {
           "style": "black"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -64,7 +64,7 @@
           "position_type": "Absolute",
           "top": "20px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -267,15 +267,7 @@
         "Panel": {
           "style": "yellow"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Report.grade_plays",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseIn",
@@ -296,6 +288,14 @@
             },
             {
               "time_sec": 0.36
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Report.grade_plays",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }

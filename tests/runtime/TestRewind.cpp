@@ -483,7 +483,7 @@ TEST_CASE("A rewind replays with the tuning of that time and ends with the live 
         Seek();
         const core::Result<core::Json> Built = Engine.BuildReplay();
         REQUIRE(Built);
-        const core::Json& Changes = (*Built)["repeated_changes"];
+        const core::Json& Changes = (*Built)["replayed_changes"];
         REQUIRE(Changes.Size() == 1u);
         CHECK(Changes[0]["tick"] == 200u);
     }

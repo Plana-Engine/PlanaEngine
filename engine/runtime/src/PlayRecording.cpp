@@ -12,7 +12,7 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr u64 ReplaySchemaVersion = 4;
+constexpr u64 ReplaySchemaVersion = 5;
 
 void ReadRequiredJsonObject(core::JsonObjectReader& Reader, std::string_view Key, core::Json& OutValue) {
     Reader.ReadRequired(Key, OutValue);
@@ -52,7 +52,7 @@ void ReadReplayedChange(core::JsonObjectReader& Reader, ReplayedChange& Out) {
 core::Json UnreplayableChangesToJson(const std::vector<UnreplayableChange>& Changes) {
     core::Json List = core::Json::MakeArray();
     for (const UnreplayableChange& Change : Changes) {
-        List.PushBack({{"tick", Change.SimTick}, {"change", Change.What}});
+        List.PushBack({{"tick", Change.RecordingTick}, {"change", Change.What}});
     }
     return List;
 }
@@ -74,7 +74,7 @@ core::Json PlayRecording::ToJson() const {
         {"start_save", Start.Save},
         {"start_ui_screens", std::move(UiScreens)},
         {"tuning", Start.Tuning},
-        {"world_seed", Start.RandomSeed},
+        {"random_seed", Start.RandomSeed},
         {"start_game_state", Start.GameState.GetText()},
         {"start_game_pause", Start.GamePause.GetText()},
         {"start_save_slots",
@@ -87,8 +87,8 @@ core::Json PlayRecording::ToJson() const {
         {"tick_count", Ticks.GetTickCount()},
         {"game_module", GameModule},
         {"end_state_hash", EndStateHash},
-        {"unrepeated_changes", UnreplayableChangesToJson(UnreplayableChanges)},
-        {"repeated_changes", std::move(Repeated)},
+        {"unreplayable_changes", UnreplayableChangesToJson(UnreplayableChanges)},
+        {"replayed_changes", std::move(Repeated)},
         {"ticks", Ticks.ToJson(FixedTimestepSec)},
         {"other_player_ticks", OtherPlayerTicks.ToJson(FixedTimestepSec)},
         {"prefabs", PrefabHashes},
@@ -125,7 +125,7 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     Reader.Read("start_save", Start.Save);
     Reader.Read("start_ui_screens", Start.UiScreens);
     ReadRequiredJsonObject(Reader, "tuning", Start.Tuning);
-    Reader.ReadRequired("world_seed", Start.RandomSeed);
+    Reader.ReadRequired("random_seed", Start.RandomSeed);
     Reader.Read("start_game_state", Start.GameState);
     Reader.Read("start_game_pause", Start.GamePause);
     core::Json SaveSlots = core::Json::MakeArray();
@@ -145,12 +145,12 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     Reader.ReadRequired("fixed_timestep_sec", Recording.FixedTimestepSec);
     Reader.Read("game_module", Recording.GameModule);
     Reader.Read("end_state_hash", Recording.EndStateHash);
-    Reader.ReadArray("repeated_changes", Recording.ReplayedChanges, ReadReplayedChange);
+    Reader.ReadArray("replayed_changes", Recording.ReplayedChanges, ReadReplayedChange);
     Reader.ReadArray(
-        "unrepeated_changes",
+        "unreplayable_changes",
         Recording.UnreplayableChanges,
         [](core::JsonObjectReader& Item, UnreplayableChange& Out) {
-            Item.ReadRequired("tick", Out.SimTick);
+            Item.ReadRequired("tick", Out.RecordingTick);
             Item.ReadRequired("change", Out.What);
         }
     );

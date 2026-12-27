@@ -115,7 +115,7 @@ constexpr std::array<BindTargetName, 28> NamedTargets = {{
     {.Target = ui::UiBindTarget::TransformScale, .Name = "UiTransform.scale"},
     {.Target = ui::UiBindTarget::TransformRotation, .Name = "UiTransform.rotation"},
     {.Target = ui::UiBindTarget::Opacity, .Name = "UiOpacity.value"},
-    {.Target = ui::UiBindTarget::ClipPlayCount, .Name = "UiClip.play_count"},
+    {.Target = ui::UiBindTarget::AnimationReplayTrigger, .Name = "UiAnimation.replay_trigger"},
     {.Target = ui::UiBindTarget::TextVisibleRatio, .Name = "TextLayout.visible_ratio"},
     {.Target = ui::UiBindTarget::RadialFraction, .Name = "UiRadialFill.fraction"},
 }};
@@ -168,7 +168,7 @@ Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
     return Parsed;
 }
 
-Json FieldCodec<ui::UiClipKey>::ToJson(const ui::UiClipKey& Value) {
+Json FieldCodec<ui::UiAnimationKey>::ToJson(const ui::UiAnimationKey& Value) {
     Json Out = Json::MakeObject();
     Out["time_sec"] = FieldCodec<f32>::ToJson(Value.TimeSec);
     Out["translation_pixels"] = FieldCodec<Vec2>::ToJson(Value.TranslationPixels);
@@ -188,15 +188,15 @@ Json FieldCodec<ui::UiClipKey>::ToJson(const ui::UiClipKey& Value) {
     return Out;
 }
 
-Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
+Result<ui::UiAnimationKey> FieldCodec<ui::UiAnimationKey>::FromJson(const Json& Value) {
     if (!Value.IsObject()) {
         return Fail(
             ErrorCode::InvalidData,
             R"(expected a key such as {"time_sec": 1, "translation_pixels": [100, 0]})"
         );
     }
-    JsonObjectReader Reader(Value, "UiClip key");
-    ui::UiClipKey Parsed;
+    JsonObjectReader Reader(Value, "UiAnimation key");
+    ui::UiAnimationKey Parsed;
     Reader.Read("time_sec", Parsed.TimeSec);
     Reader.Read("translation_pixels", Parsed.TranslationPixels);
     Reader.Read("scale", Parsed.Scale);
@@ -210,7 +210,7 @@ Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
         return Fail(std::move(Read).error());
     }
     if (Parsed.TimeSec < 0.0f || Parsed.Opacity < 0.0f || Parsed.Opacity > 1.0f) {
-        return Fail(ErrorCode::InvalidData, "UiClip key: time_sec is at least 0 and opacity is from 0 to 1");
+        return Fail(ErrorCode::InvalidData, "UiAnimation key: time_sec is at least 0 and opacity is from 0 to 1");
     }
     return Parsed;
 }
@@ -647,26 +647,27 @@ const core::TypeDescriptor& UiTransitionRuntimeComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& UiClipComponent::DescribeType() {
+const core::TypeDescriptor& UiAnimationComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiClipComponent>("Keyframes that move, scale, turn and fade a Node on the UI clock")
+        core::TypeBuilder<UiAnimationComponent>("Keyframes that move, scale, turn and fade a Node on the UI clock")
             .Requires<NodeComponent>()
-            .Field("Keys", &UiClipComponent::Keys)
+            .Field("Keys", &UiAnimationComponent::Keys)
             .Describe("In time order")
-            .Field("Loop", &UiClipComponent::Loop)
+            .Field("Loop", &UiAnimationComponent::Loop)
             .Describe("Start over after the last key; otherwise hold it")
-            .Field("Autoplay", &UiClipComponent::Autoplay)
-            .Describe("Off holds the last key until PlayCount changes")
-            .Field("PlayCount", &UiClipComponent::PlayCount)
+            .Field("Autoplay", &UiAnimationComponent::Autoplay)
+            .Describe("Off holds the last key until ReplayTrigger changes")
+            .Field("ReplayTrigger", &UiAnimationComponent::ReplayTrigger)
             .Describe("Plays the keys again whenever this changes")
             .Build();
     return Description;
 }
 
-const core::TypeDescriptor& UiClipRuntimeComponent::DescribeType() {
-    static const core::TypeDescriptor Description = core::TypeBuilder<UiClipRuntimeComponent>("Where a UiClip is")
-                                                        .Field("StartSec", &UiClipRuntimeComponent::StartSec)
-                                                        .Build();
+const core::TypeDescriptor& UiAnimationRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiAnimationRuntimeComponent>("Where a UiAnimation is")
+            .Field("StartSec", &UiAnimationRuntimeComponent::StartSec)
+            .Build();
     return Description;
 }
 

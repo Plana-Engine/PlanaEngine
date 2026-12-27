@@ -1311,7 +1311,7 @@ LandingRun RunFallThenLand(bool GroundFoot, f32 UpperBodyHalfLifeSec) {
             Vfs,
             test::BasicMotionMatchingGraph,
             core::Json{
-                {"motion_matching", {{"upper_body_jump_half_life_sec", UpperBodyHalfLifeSec}}},
+                {"motion_matching", {{"upper_body_pose_jump_half_life_sec", UpperBodyHalfLifeSec}}},
                 {"states", {{"Jumping", {{"enter_half_life_sec", 0.03}}}}},
             }
         )

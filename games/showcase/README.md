@@ -102,7 +102,7 @@
   게임 코드는 노드 이름을 모르고, 화면은 규칙을 모릅니다.
 - `BagResource` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
   스타일을 바꾸는 일은 화면 파일만 바꾸는 일입니다.
-- 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.builds`, `Scan.hits`)를 `UiClip.play_count`에 바인딩합니다.
+- 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.builds`, `Scan.hits`)를 `UiAnimation.replay_trigger`에 바인딩합니다.
   화면을 열 때 재생하지 않으려면 `autoplay`를 끕니다.
 - 캐릭터의 능력치와 기술, 물건, 부품값, 일정는 모두 프리팹의 컴포넌트 값입니다.
 - 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.

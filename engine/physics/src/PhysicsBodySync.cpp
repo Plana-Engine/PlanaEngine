@@ -266,7 +266,7 @@ namespace {
         Collider.Shape,
         Collider.HalfExtentsM,
         Collider.RadiusM,
-        Collider.HalfHeightM,
+        Collider.CylinderHalfHeightM,
         Collider.LocalOffsetM,
         Collider.LocalRotation,
         Collider.Surface,
@@ -301,13 +301,13 @@ namespace {
         }
         case ColliderShapeKind::Capsule: {
             const f32 Radius = std::clamp(Collider.RadiusM * MaxXzScale, 0.01f, MaxHalfSizeM);
-            const f32 HalfHeight = std::clamp(Collider.HalfHeightM * AbsoluteScale.y, 0.005f, MaxHalfSizeM);
+            const f32 HalfHeight = std::clamp(Collider.CylinderHalfHeightM * AbsoluteScale.y, 0.005f, MaxHalfSizeM);
             Built.Shape = CreateShape(JPH::CapsuleShapeSettings(HalfHeight, Radius, MaterialPtr));
             break;
         }
         case ColliderShapeKind::Cylinder: {
             const f32 Radius = std::clamp(Collider.RadiusM * MaxXzScale, 0.01f, MaxHalfSizeM);
-            const f32 HalfHeight = std::clamp(Collider.HalfHeightM * AbsoluteScale.y, 0.01f, MaxHalfSizeM);
+            const f32 HalfHeight = std::clamp(Collider.CylinderHalfHeightM * AbsoluteScale.y, 0.01f, MaxHalfSizeM);
             const f32 ConvexRadius = std::min(0.05f, std::min(Radius, HalfHeight) * 0.45f);
             Built.Shape = CreateShape(JPH::CylinderShapeSettings(HalfHeight, Radius, ConvexRadius, MaterialPtr));
             break;
@@ -372,7 +372,7 @@ JPH::BodyCreationSettings MakeStandaloneBodySettings(
     Settings.mRestitution = Applied.Restitution;
     Settings.mLinearDamping = RigidBody.LinearDampingPerSec;
     Settings.mAngularDamping = RigidBody.AngularDampingPerSec;
-    Settings.mGravityFactor = RigidBody.GravityFactor;
+    Settings.mGravityFactor = RigidBody.GravityScale;
     Settings.mAllowSleeping = RigidBody.AllowSleeping;
     Settings.mMotionQuality =
         RigidBody.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
@@ -728,7 +728,7 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     BodyInterface.SetFriction(Record.BodyId, Applied.Friction);
     BodyInterface.SetRestitution(Record.BodyId, Applied.Restitution);
-    BodyInterface.SetGravityFactor(Record.BodyId, Applied.Body.GravityFactor);
+    BodyInterface.SetGravityFactor(Record.BodyId, Applied.Body.GravityScale);
     BodyInterface.SetMotionQuality(
         Record.BodyId,
         Applied.Body.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete

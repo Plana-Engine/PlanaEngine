@@ -1,6 +1,6 @@
-// UiClip: keyframes that move, scale, turn and fade a Node on the UI clock, on top of its UiTransform and UiOpacity.
-// Acceptance tests for keyframe UI clips, reviewed by the owner before any engine change; the task is done when
-// these pass unchanged.
+// UiAnimation: keyframes that move, scale, turn and fade a Node on the UI clock, on top of its UiTransform and
+// UiOpacity. Acceptance tests for keyframe UI clips, reviewed by the owner before any engine change; the task is done
+// when these pass unchanged.
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -89,12 +89,12 @@ bool Near(f32 Value, f32 Expected) {
 
 }  // namespace
 
-TEST_CASE("A UiClip moves a Node between its keys on the UI clock and holds the last key", "[ui][clip]") {
+TEST_CASE("A UiAnimation moves a Node between its keys on the UI clock and holds the last key", "[ui][clip]") {
     ClipTestWorld Test;
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0]},
+        R"({"UiAnimation": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0]},
                                 {"time_sec": 1, "translation_pixels": [100, 0], "easing": "Linear"}]}})"
     );
     Test.Update(0.0);
@@ -107,31 +107,31 @@ TEST_CASE("A UiClip moves a Node between its keys on the UI clock and holds the 
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{250.0f, 150.0f}));
 }
 
-TEST_CASE("A looping UiClip without autoplay holds its last key until its play count changes", "[ui][clip]") {
+TEST_CASE("A looping UiAnimation without autoplay holds its last key until its play count changes", "[ui][clip]") {
     ClipTestWorld Test;
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"autoplay": false, "loop": true,
+        R"({"UiAnimation": {"autoplay": false, "loop": true,
                        "keys": [{"time_sec": 0, "translation_pixels": [0, 0]},
                                 {"time_sec": 1, "translation_pixels": [100, 0], "easing": "Linear"}]}})"
     );
     Test.Update(0.0);
     Test.Update(0.25);
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{250.0f, 150.0f}));
-    Test.AddClip(Node, R"({"UiClip": {"play_count": 1}})");
+    Test.AddClip(Node, R"({"UiAnimation": {"replay_trigger": 1}})");
     Test.Update(0.0);
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{150.0f, 150.0f}));
     Test.Update(1.25);
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{175.0f, 150.0f}));
 }
 
-TEST_CASE("The easing of a UiClip key shapes the move to the next key", "[ui][clip]") {
+TEST_CASE("The easing of a UiAnimation key shapes the move to the next key", "[ui][clip]") {
     ClipTestWorld Test;
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0], "easing": "EaseIn"},
+        R"({"UiAnimation": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0], "easing": "EaseIn"},
                                 {"time_sec": 1, "translation_pixels": [100, 0]},
                                 {"time_sec": 2, "translation_pixels": [0, 0]}]}})"
     );
@@ -142,12 +142,12 @@ TEST_CASE("The easing of a UiClip key shapes the move to the next key", "[ui][cl
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{200.0f, 150.0f}));
 }
 
-TEST_CASE("A UiClip scales, turns and fades a Node and its children", "[ui][clip]") {
+TEST_CASE("A UiAnimation scales, turns and fades a Node and its children", "[ui][clip]") {
     ClipTestWorld Test;
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "scale": [1, 1], "rotation": 0, "opacity": 1},
+        R"({"UiAnimation": {"keys": [{"time_sec": 0, "scale": [1, 1], "rotation": 0, "opacity": 1},
                                 {"time_sec": 1, "scale": [2, 2], "rotation": 90, "opacity": 0, "easing": "Linear"}]}})"
     );
     ui::NodeComponent ChildNode{};
@@ -163,7 +163,7 @@ TEST_CASE("A UiClip scales, turns and fades a Node and its children", "[ui][clip
     CHECK(Near(Test.Placed(Child).DrawOpacity, 0.5f));
 }
 
-TEST_CASE("A UiClip adds to the Node's UiTransform and multiplies its UiOpacity", "[ui][clip]") {
+TEST_CASE("A UiAnimation adds to the Node's UiTransform and multiplies its UiOpacity", "[ui][clip]") {
     ClipTestWorld Test;
     const world::EntityId Node = Test.SpawnBox();
     Test.Entities().AddOrReplace<ui::UiTransformComponent>(
@@ -173,7 +173,7 @@ TEST_CASE("A UiClip adds to the Node's UiTransform and multiplies its UiOpacity"
     Test.Entities().AddOrReplace<ui::UiOpacityComponent>(Node, ui::UiOpacityComponent{.Value = 0.5f});
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0], "opacity": 1},
+        R"({"UiAnimation": {"keys": [{"time_sec": 0, "translation_pixels": [0, 0], "opacity": 1},
                                 {"time_sec": 1, "translation_pixels": [100, 0], "opacity": 0, "easing": "Linear"}]}})"
     );
     Test.Update(0.0);
@@ -182,12 +182,12 @@ TEST_CASE("A UiClip adds to the Node's UiTransform and multiplies its UiOpacity"
     CHECK(Near(Test.Placed(Node).DrawOpacity, 0.25f));
 }
 
-TEST_CASE("A looping UiClip starts over after its last key", "[ui][clip]") {
+TEST_CASE("A looping UiAnimation starts over after its last key", "[ui][clip]") {
     ClipTestWorld Test;
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"loop": true,
+        R"({"UiAnimation": {"loop": true,
                        "keys": [{"time_sec": 0, "translation_pixels": [0, 0]},
                                 {"time_sec": 1, "translation_pixels": [100, 0], "easing": "Linear"}]}})"
     );
@@ -196,21 +196,21 @@ TEST_CASE("A looping UiClip starts over after its last key", "[ui][clip]") {
     CHECK(Near(Test.Placed(Node).DrawCenterPixels, core::Vec2{175.0f, 150.0f}));
 }
 
-TEST_CASE("A UiClip eases a Node's colors in place of its style's", "[ui][clip]") {
+TEST_CASE("A UiAnimation eases a Node's colors in place of its style's", "[ui][clip]") {
     ClipTestWorld Test;
     const world::EntityId Node = Test.SpawnBox();
     const core::StringId Red = test::AddPanelStyle(Test.Ui, "red", core::Vec4{1.0f, 0.0f, 0.0f, 1.0f});
     Test.Entities().AddOrReplace<ui::PanelComponent>(Node, ui::PanelComponent{.Style = Red});
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "fill_color": [1, 0, 0, 1], "border_color": [0, 0, 0, 1],
+        R"({"UiAnimation": {"keys": [{"time_sec": 0, "fill_color": [1, 0, 0, 1], "border_color": [0, 0, 0, 1],
                                  "text_color": [1, 1, 1, 1]},
                                 {"time_sec": 1, "fill_color": [0, 0, 1, 1], "border_color": [1, 1, 1, 1],
                                  "text_color": [0, 0, 0, 1], "easing": "Linear"}]}})"
     );
     Test.Update(0.0);
     Test.Update(0.5);
-    const auto* Shown = Test.Entities().TryGet<ui::UiClipRuntimeComponent>(Node);
+    const auto* Shown = Test.Entities().TryGet<ui::UiAnimationRuntimeComponent>(Node);
     REQUIRE(Shown != nullptr);
     REQUIRE(Shown->FillColor.has_value());
     REQUIRE(Shown->BorderColor.has_value());
@@ -227,18 +227,18 @@ TEST_CASE("A UiClip eases a Node's colors in place of its style's", "[ui][clip]"
     CHECK(((Color >> 16u) & 0xFFu) == 128u);
 }
 
-TEST_CASE("A UiClip key that leaves a color out keeps the color of the key before it", "[ui][clip]") {
+TEST_CASE("A UiAnimation key that leaves a color out keeps the color of the key before it", "[ui][clip]") {
     ClipTestWorld Test;
     const world::EntityId Node = Test.SpawnBox();
     Test.AddClip(
         Node,
-        R"({"UiClip": {"keys": [{"time_sec": 0, "fill_color": [1, 0, 0, 1]},
+        R"({"UiAnimation": {"keys": [{"time_sec": 0, "fill_color": [1, 0, 0, 1]},
                                 {"time_sec": 1, "scale": [2, 2], "easing": "Linear"},
                                 {"time_sec": 2, "fill_color": [0, 0, 1, 1], "easing": "Linear"}]}})"
     );
     Test.Update(0.0);
     Test.Update(1.0);
-    const auto* Shown = Test.Entities().TryGet<ui::UiClipRuntimeComponent>(Node);
+    const auto* Shown = Test.Entities().TryGet<ui::UiAnimationRuntimeComponent>(Node);
     REQUIRE(Shown != nullptr);
     REQUIRE(Shown->FillColor.has_value());
     CHECK(Near(test::ValueOf(Shown->FillColor).r, 1.0f));

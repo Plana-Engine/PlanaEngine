@@ -297,7 +297,7 @@ struct UiTransitionRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct UiClipKey {
+struct UiAnimationKey {
     f32 TimeSec = 0.0f;
     core::Vec2 TranslationPixels{0.0f, 0.0f};
     core::Vec2 Scale{1.0f, 1.0f};
@@ -310,23 +310,23 @@ struct UiClipKey {
     UiEasing Easing = UiEasing::Linear;
 };
 
-struct UiClipComponent {
-    std::vector<UiClipKey> Keys;
+struct UiAnimationComponent {
+    std::vector<UiAnimationKey> Keys;
     bool Loop = false;
     bool Autoplay = true;
-    u32 PlayCount = 0;
+    u32 ReplayTrigger = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct UiClipRuntimeComponent {
-    using RuntimeOf = UiClipComponent;
+struct UiAnimationRuntimeComponent {
+    using RuntimeOf = UiAnimationComponent;
     using WriteKey = UiWriteKey;
 
     f64 StartSec = 0.0;
     bool Started = false;
     bool Played = false;
-    u32 PlayCount = 0;
+    u32 ReplayTrigger = 0;
     core::Vec2 TranslationPixels{0.0f, 0.0f};
     core::Vec2 Scale{1.0f, 1.0f};
     core::Degrees Rotation{};
@@ -651,7 +651,7 @@ enum class UiBindTarget : u8 {
     TransformScale,
     TransformRotation,
     Opacity,
-    ClipPlayCount,
+    AnimationReplayTrigger,
     TextVisibleRatio,
     RadialFraction,
 };
@@ -744,11 +744,11 @@ struct FieldCodec<ui::UiBinding> {
 };
 
 template <>
-struct FieldCodec<ui::UiClipKey> {
+struct FieldCodec<ui::UiAnimationKey> {
     static constexpr FieldKind Kind = FieldKind::Object;
 
-    [[nodiscard]] static Json ToJson(const ui::UiClipKey& Value);
-    [[nodiscard]] static Result<ui::UiClipKey> FromJson(const Json& Value);
+    [[nodiscard]] static Json ToJson(const ui::UiAnimationKey& Value);
+    [[nodiscard]] static Result<ui::UiAnimationKey> FromJson(const Json& Value);
 };
 
 template <>

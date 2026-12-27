@@ -13,7 +13,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 50,
+          "half_angle_deg": 50,
           "speed_mps": {
             "random": [1.0, 5.5]
           }
@@ -87,7 +87,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 24,
+          "half_angle_deg": 24,
           "speed_mps": {
             "random": [0.15, 3.2]
           }
@@ -127,7 +127,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative.png",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive.png",
-          "self_shadow": 0.5
+          "self_shadow_scale": 0.5
         }
       },
       "spawn": {
@@ -202,7 +202,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 70,
+          "half_angle_deg": 70,
           "speed_mps": {
             "random": [0.2, 1.4]
           }
@@ -242,7 +242,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative.png",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive.png",
-          "self_shadow": 0.5
+          "self_shadow_scale": 0.5
         }
       },
       "spawn": {

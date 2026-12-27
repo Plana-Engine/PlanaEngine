@@ -106,8 +106,8 @@ struct ParticleSpawnRing {
 };
 
 struct ParticleConeVelocity {
-    core::Degrees AngleDeg{0.0f};
-    core::Degrees InnerAngleDeg{0.0f};
+    core::Degrees HalfAngleDeg{0.0f};
+    core::Degrees InnerHalfAngleDeg{0.0f};
     ParticleRange SpeedMps{};
 };
 
@@ -181,7 +181,7 @@ struct ParticleFlipbook {
 struct ParticleSixWayLight {
     core::TexturePath PositiveTexture;
     core::TexturePath NegativeTexture;
-    f32 SelfShadow = 1.0f;
+    f32 SelfShadowScale = 1.0f;
     bool ShadesEffect = false;
 };
 

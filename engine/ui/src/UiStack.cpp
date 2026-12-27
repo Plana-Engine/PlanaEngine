@@ -38,7 +38,7 @@ using StackWorld = world::SystemWorld<
         UiOpacityComponent,
         UiRadialFillComponent,
         UiTransitionRuntimeComponent,
-        UiClipRuntimeComponent,
+        UiAnimationRuntimeComponent,
         CheckboxComponent,
         SliderComponent,
         ScrollPositionComponent,
@@ -114,7 +114,7 @@ DrawPlace PlaceNode(
             Opacity = Own->Value;
         }
     }
-    if (const auto* Clip = World.TryGet<UiClipRuntimeComponent>(Entity); Clip != nullptr && Clip->Started) {
+    if (const auto* Clip = World.TryGet<UiAnimationRuntimeComponent>(Entity); Clip != nullptr && Clip->Started) {
         TranslationPixels += Clip->TranslationPixels;
         Scale *= Clip->Scale;
         Rotation = Rotation + Clip->Rotation;
@@ -504,7 +504,7 @@ struct ShownColors {
             Colors.Text = Shown->TextColor;
         }
     }
-    if (const auto* Clip = World.TryGet<UiClipRuntimeComponent>(Entity); Clip != nullptr && Clip->Started) {
+    if (const auto* Clip = World.TryGet<UiAnimationRuntimeComponent>(Entity); Clip != nullptr && Clip->Started) {
         if (Clip->FillColor.has_value()) {
             Colors.Panel.Background = Clip->FillColor;
             Colors.Panel.BackgroundEnd = *Clip->FillColor;

@@ -71,10 +71,10 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .Field("CapsuleRadiusM", &CharacterControllerComponent::CapsuleRadiusM)
             .Range(0.08, 2.0)
             .Step(0.01)
-            .Field("StandingCapsuleHalfHeightM", &CharacterControllerComponent::StandingCapsuleHalfHeightM)
+            .Field("StandingCylinderHalfHeightM", &CharacterControllerComponent::StandingCylinderHalfHeightM)
             .Range(0.1, 3.0)
             .Step(0.01)
-            .Field("CrouchCapsuleHalfHeightM", &CharacterControllerComponent::CrouchCapsuleHalfHeightM)
+            .Field("CrouchCylinderHalfHeightM", &CharacterControllerComponent::CrouchCylinderHalfHeightM)
             .Range(0.05, 3.0)
             .Step(0.01)
             .Field("CharacterMassKg", &CharacterControllerComponent::CharacterMassKg)
@@ -396,8 +396,9 @@ void StoreController(
 ) {
     Record.AppliedController = Character;
     Record.StandingShape =
-        BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.StandingCapsuleHalfHeightM);
-    Record.CrouchingShape = BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.CrouchCapsuleHalfHeightM);
+        BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.StandingCylinderHalfHeightM);
+    Record.CrouchingShape =
+        BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.CrouchCylinderHalfHeightM);
 }
 
 [[nodiscard]] JPH::Ref<JPH::CharacterVirtual> MakeJoltCharacter(
@@ -1229,8 +1230,8 @@ void EmitCharacterDebugDraw(
             continue;
         }
         const f32 Rad = Record.AppliedController.CapsuleRadiusM;
-        const f32 HalfH = Record.AppliedCrouchShape ? Record.AppliedController.CrouchCapsuleHalfHeightM
-                                                    : Record.AppliedController.StandingCapsuleHalfHeightM;
+        const f32 HalfH = Record.AppliedCrouchShape ? Record.AppliedController.CrouchCylinderHalfHeightM
+                                                    : Record.AppliedController.StandingCylinderHalfHeightM;
         const core::WorldPosition64 Center = Record.LastPosition.Translated(core::Vec3{0.0f, Rad + HalfH, 0.0f});
 
         if (Settings.DrawColliders) {

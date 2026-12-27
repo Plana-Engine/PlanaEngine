@@ -88,7 +88,7 @@ plana::core::Json CallMcpTool(
 
 [[nodiscard]] plana::core::Json DriftBody(const plana::core::Json& LinearVelocityMps) {
     return {
-        {"gravity_factor", 0.0},
+        {"gravity_scale", 0.0},
         {"initial_linear_velocity_mps", LinearVelocityMps},
         {"linear_damping_per_sec", 0.0}
     };
@@ -538,7 +538,7 @@ std::string SpawnSunGroundBoxSphereAndCamera(plana::agent::McpServerBridge& Mcp)
                   {{"material_asset_path", "engine://materials/checker"}, {"tint_color", {0.95, 0.35, 0.30, 1.0}}}},
                  {"RigidBody",
                   {{"angular_damping_per_sec", 0.0},
-                   {"gravity_factor", 0.0},
+                   {"gravity_scale", 0.0},
                    {"initial_angular_velocity_rad_per_sec", {0.0, 1.2, 0.0}}}},
                  {"Collider", DriftCollider()},
              }},
@@ -773,7 +773,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         plana::core::Json ProbeResult;
         plana::i32 ProbeCode = 0;
         std::string ProbeError;
-        if (Specification.Name != "engine_quit" && Specification.Name != "scene_clear") {
+        if (Specification.Name != "engine_quit" && Specification.Name != "scene_new") {
             const bool Answered = plana::test::InvokeTool(
                 Dispatcher,
                 Specification.Name,
@@ -911,7 +911,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
             {"jsonrpc", "2.0"},
             {"id", 5},
             {"method", "world_query"},
-            {"params", {{"tag", Tag}, {"components", plana::core::Json::MakeArray()}}},
+            {"params", {{"tag", Tag}, {"show_components", plana::core::Json::MakeArray()}}},
         });
         REQUIRE(ByTag["result"]["entities"].Size() == Expected);
         if (Expected == 1u) {
@@ -1103,7 +1103,7 @@ TEST_CASE("Agent IPC answers MCP over HTTP to a program that has the token", "[a
     Client.SetTokenDirectory(Tokens.Path.string());
     REQUIRE(Client.Connect(Server.GetBoundPort()));
     const plana::core::Json World =
-        RequireCall(Client, "world_query", {{"components", plana::core::Json::MakeArray()}});
+        RequireCall(Client, "world_query", {{"show_components", plana::core::Json::MakeArray()}});
     CHECK(World["result"]["total_alive"] == 2);  // Box and the long name
     CHECK(Server.Inspect()["rejected_connections"] == 2);
 
@@ -1678,7 +1678,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         const plana::world::EntityId PostEntity = LiveWorld.FindEntityByName("Post");
         LiveWorld.AddOrReplace<plana::physics::ColliderComponent>(PostEntity);
         auto& GameAdded = LiveWorld.AddOrReplace<plana::physics::RigidBodyComponent>(PostEntity);
-        GameAdded.GravityFactor = 0.0f;
+        GameAdded.GravityScale = 0.0f;
         GameAdded.LinearDampingPerSec = 0.0f;
         GameAdded.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 4.0f};
         TryInvoke("sim_step", {{"frames", 10}}, Error);
@@ -1760,7 +1760,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
              {"components", {{"Tag", {{"tag", "edited"}}}}}}
         );
         CHECK_FALSE(Fixture.Engine.GetSceneEdits().IsEmpty());
-        const plana::core::Json Cleared = Invoke("scene_clear", plana::core::Json::MakeObject());
+        const plana::core::Json Cleared = Invoke("scene_new", plana::core::Json::MakeObject());
         CHECK(Cleared["cleared"] == true);
         CHECK(Cleared["alive_entities"] == 0u);
         CHECK(Fixture.Engine.GetWorld().GetSceneName() == "empty");
@@ -1849,7 +1849,7 @@ TEST_CASE("scene_reload restarts the loaded scene from its file", "[agent][scene
         REQUIRE(TryInvoke("sim_step", {{"frames", 30}}, Result));
         CHECK(MoverX() > 0.1);
 
-        REQUIRE(TryInvoke("scene_clear", plana::core::Json::MakeObject(), Result));
+        REQUIRE(TryInvoke("scene_new", plana::core::Json::MakeObject(), Result));
         CHECK_FALSE(TryInvoke("scene_reload", plana::core::Json::MakeObject(), Result));
     }
 }
@@ -1949,7 +1949,7 @@ TEST_CASE("The same agent command sequence reproduces the same world", "[agent][
                {"uuid", "018f3a10-0000-4000-8000-0000000000d1"},
                {"components",
                 {{"Transform", {{"position", {3.0, 0.0, 0.0}}}},
-                 {"RigidBody", {{"gravity_factor", 0.0}, {"initial_angular_velocity_rad_per_sec", {0.0, 1.5, 0.0}}}},
+                 {"RigidBody", {{"gravity_scale", 0.0}, {"initial_angular_velocity_rad_per_sec", {0.0, 1.5, 0.0}}}},
                  {"Collider", DriftCollider()}}}}}},
             {{"method", "sim_step"},
              {"params", {{"frames", 20}, {"inputs", {{{"move_axis", {0.5, 1.0}}, {"repeat", 20}}}}}}},
@@ -2421,12 +2421,12 @@ TEST_CASE("agent tools send only what was asked for", "[agent][world]") {
             CHECK_FALSE(Components.Contains("GlobalTransform"));
         }
 
-        REQUIRE(Query({{"name", "Mover"}, {"components", {"Transform"}}}));
+        REQUIRE(Query({{"name", "Mover"}, {"show_components", {"Transform"}}}));
         REQUIRE(Result["entities"].Size() == 1u);
         CHECK(Result["entities"][0]["components"].Size() == 1u);
         CHECK(Result["entities"][0]["components"]["Transform"].Contains("position"));
         CHECK_FALSE(Result.Contains("schemas"));
-        CHECK_FALSE(Query({{"components", {"Transfrom"}}}));
+        CHECK_FALSE(Query({{"show_components", {"Transfrom"}}}));
         CHECK(Error.find("Transfrom") != std::string::npos);
         CHECK_FALSE(Query({{"schemas", {"NoSuchType"}}}));
         CHECK(Error.find("NoSuchType") != std::string::npos);

@@ -70,19 +70,7 @@
         "Panel": {
           "style": "bench_gold"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.after_fill",
-              "to": "Node.width"
-            },
-            {
-              "from": "item.grows",
-              "to": "Visibility.value"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "loop": true,
           "keys": [
             {
@@ -95,6 +83,18 @@
             },
             {
               "time_sec": 1.4
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.after_fill",
+              "to": "Node.width"
+            },
+            {
+              "from": "item.grows",
+              "to": "Visibility.value"
             }
           ]
         }

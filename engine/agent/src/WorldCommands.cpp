@@ -99,14 +99,14 @@ struct WorldQueryParams {
     std::string NameContains;
     std::string Tag;
     std::string Uuid;
-    std::vector<std::string> Components{"all"};
+    std::vector<std::string> ShowComponents{"all"};
     std::vector<std::string> Schemas;
     bool IncludeResources = false;
     u64 Limit = 10000;
     u64 Offset = 0;
 
     [[nodiscard]] bool ShowsAllComponents() const {
-        return Components == std::vector<std::string>{"all"};
+        return ShowComponents == std::vector<std::string>{"all"};
     }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -127,7 +127,7 @@ struct WorldQueryParams {
                 .Describe("Only entities whose Tag component is this")
                 .Field("Uuid", &WorldQueryParams::Uuid)
                 .Describe("Only the entity with this uuid")
-                .Field("Components", &WorldQueryParams::Components)
+                .Field("ShowComponents", &WorldQueryParams::ShowComponents)
                 .Describe("Show only these components of the matched entities; [] shows only uuid, name and tag")
                 .Field("Schemas", &WorldQueryParams::Schemas)
                 .Describe("Names of the component, request or message types whose fields to describe")
@@ -205,7 +205,7 @@ struct EntityFilter {
     world::EntityId Entity,
     const WorldQueryParams& Params
 ) {
-    if (Params.Components.empty()) {
+    if (Params.ShowComponents.empty()) {
         return core::Json{
             {"uuid", Source.GetUuid(Entity).ToString()},
             {"name", std::string(NameOf(Source, Entity))},
@@ -213,7 +213,7 @@ struct EntityFilter {
         };
     }
     core::Json Values = DescribeEntity(Source, Entity);
-    return Params.ShowsAllComponents() ? Values : KeepComponents(std::move(Values), Params.Components);
+    return Params.ShowsAllComponents() ? Values : KeepComponents(std::move(Values), Params.ShowComponents);
 }
 
 [[nodiscard]] core::Result<core::Json> BuildSchemas(
@@ -264,7 +264,7 @@ core::Result<core::Json> HandleWorldQuery(EditorCommandRegistry& Commands, const
         return core::Fail(std::move(Excluded).error());
     }
     if (!Params.ShowsAllComponents()) {
-        if (auto Shown = FindPools(*Source, "components", Params.Components); !Shown) {
+        if (auto Shown = FindPools(*Source, "show_components", Params.ShowComponents); !Shown) {
             return core::Fail(std::move(Shown).error());
         }
     }
@@ -409,7 +409,7 @@ std::vector<EditorCommand> ListWorldCommands(const world::World& SourceWorld) {
             "The one way to read the World: alive entities and their component values (filters, "
             "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
             "by tuning_patch domain, game resources by type name), schemas [\"PointLight\"] for the "
-            "fields of component, request and message types. Pass components when you need only some: every "
+            "fields of component, request and message types. Pass show_components when you need only some: every "
             "component of every entity is a very long answer. A field that links to an entity shows {uuid, name}, "
             "{uuid, missing: true} when that entity is gone, or null; every tool that sets one takes the "
             "entity's name, its uuid when several share the name, or null. Engine internals outside the World are "

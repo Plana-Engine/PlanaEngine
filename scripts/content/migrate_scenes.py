@@ -33,8 +33,33 @@ SIDECAR_SOURCES = (".gltf", ".glb", ".vrm", ".fbx", ".png", ".jpg", ".jpeg", ".t
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
-# {component: {old JSON key: new key, or None when the field was removed}}
-RENAMED_FIELDS: dict[str, dict[str, str | None]] = {}
+RENAMED_COMPONENTS = {"InteractorAffordances": "InteractorOverrides", "UiClip": "UiAnimation"}
+
+# {component: {old JSON key at any depth: new key, or None when the field was removed}}
+RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
+    "CharacterController": {
+        "crouch_capsule_half_height_m": "crouch_cylinder_half_height_m",
+        "standing_capsule_half_height_m": "standing_cylinder_half_height_m",
+    },
+    "Collider": {"half_height_m": "cylinder_half_height_m"},
+    "Interactable": {"one_taker_per_tick": "once_per_tick"},
+    "Interactor": {"cycle_action": "cycle_input_action"},
+    "LightFlicker": {"swing_ratio": "brightness_swing_ratio"},
+    "LookAtIk": {"target_world": "target_world_position"},
+    "Ragdoll": {
+        "hip_cone_deg": "hip_swing_limit_deg",
+        "neck_cone_deg": "neck_swing_limit_deg",
+        "shoulder_cone_deg": "shoulder_swing_limit_deg",
+        "spine_cone_deg": "spine_swing_limit_deg",
+    },
+    "RigidBody": {"gravity_factor": "gravity_scale"},
+    "UiAnimation": {"play_count": "replay_trigger"},
+}
+
+RENAMED_BINDING_FIELDS: dict[str, str | None] = {
+    "signed_axis_response_exponent": "axis_response_exponent",
+    "use_signed_axis_curve": "use_axis_response_exponent",
+}
 
 REMOVED_COMPONENTS = (
     "CrouchPose",
@@ -55,15 +80,31 @@ def drop_removed_components(scene: dict) -> None:
             entity.get("components", {}).pop(component, None)
 
 
+def rename_components(scene: dict) -> None:
+    for entity in scene.get("entities", []):
+        components = entity.get("components", {})
+        for old, new in RENAMED_COMPONENTS.items():
+            if old in components:
+                components.setdefault(new, components.pop(old))
+
+
+def rename_keys(value: object, renames: dict[str, str | None]) -> None:
+    for item in value.values() if isinstance(value, dict) else value if isinstance(value, list) else ():
+        rename_keys(item, renames)
+    if not isinstance(value, dict):
+        return
+    for old_key, new_key in renames.items():
+        if old_key not in value:
+            continue
+        item = value.pop(old_key)
+        if new_key is not None:
+            value.setdefault(new_key, item)
+
+
 def rename_fields(scene: dict) -> None:
     for entity in scene.get("entities", []):
         for component, fields in entity.get("components", {}).items():
-            for old_key, new_key in RENAMED_FIELDS.get(component, {}).items():
-                if old_key not in fields:
-                    continue
-                value = fields.pop(old_key)
-                if new_key is not None:
-                    fields.setdefault(new_key, value)
+            rename_keys(fields, RENAMED_FIELDS.get(component, {}))
 
 
 def rename_values(scene: dict) -> None:
@@ -90,6 +131,7 @@ def migrate_input_bindings(bindings: dict) -> None:
     """Axis 'use_*' switches became the 'sources' list; the context a player's input is read in left the file for the
     Player component."""
     bindings.pop("active_context", None)
+    rename_keys(bindings, RENAMED_BINDING_FIELDS)
     for context in bindings.get("contexts", {}).values():
         for axis in context.get("axes", {}).values():
             for name in ("move_axis_x", "move_axis_y", "left_trigger", "right_trigger", "left_stick_x", "left_stick_y"):
@@ -171,6 +213,7 @@ def name_sidecar_after_its_file(sidecar: Path) -> Path | None:
 STEPS = [
     check_schema_version,
     drop_removed_components,
+    rename_components,
     rename_fields,
     rename_values,
 ]

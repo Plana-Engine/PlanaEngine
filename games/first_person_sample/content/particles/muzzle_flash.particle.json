@@ -17,7 +17,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 10,
+          "half_angle_deg": 10,
           "speed_mps": {
             "random": [0.3, 1.6]
           }
@@ -57,7 +57,7 @@
         "six_way_light": {
           "negative_texture": "engine://particles/textures/smoke_billow_8x8_negative.png",
           "positive_texture": "engine://particles/textures/smoke_billow_8x8_positive.png",
-          "self_shadow": 0.5
+          "self_shadow_scale": 0.5
         }
       },
       "spawn": {
@@ -132,7 +132,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 15,
+          "half_angle_deg": 15,
           "speed_mps": {
             "random": [0.6, 5.0]
           }
@@ -220,7 +220,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 20,
+          "half_angle_deg": 20,
           "speed_mps": {
             "random": [6.0, 16.0]
           }

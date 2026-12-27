@@ -35,7 +35,7 @@
         "Panel": {
           "style": "ivory"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -70,7 +70,7 @@
         "TextLayout": {
           "line_break": "NoWrap"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -112,7 +112,7 @@
         "TextLayout": {
           "line_break": "NoWrap"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -149,7 +149,7 @@
           "top": "60px",
           "width": "1000px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -188,7 +188,7 @@
           "height": "1000px",
           "width": "1000px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "loop": true,
           "keys": [
             {
@@ -224,7 +224,7 @@
           "top": "565px",
           "width": "620px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",

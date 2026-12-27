@@ -427,7 +427,7 @@ struct SpotLightComponent {
 };
 
 struct LightFlickerComponent {
-    f32 SwingRatio = 0.3f;
+    f32 BrightnessSwingRatio = 0.3f;
     f32 SpeedHz = 4.0f;
     f32 SwayM = 0.0f;
 

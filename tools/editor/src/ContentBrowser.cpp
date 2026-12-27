@@ -167,7 +167,7 @@ void AddNamedFiles(const platform::VirtualFileSystem& Vfs, const core::Json& Val
         .ContentHash = HashPicture(Engine, Path),
         .Scene = Effect ? Path : std::string(ThumbnailStageScene),
         .Command = Effect ? "render_record" : "prefab_thumbnail",
-        .Params = Effect ? core::Json{{"duration_sec", FindThumbnailTimeSec(Engine.GetVfs(), Path)}, {"stills", 1}}
+        .Params = Effect ? core::Json{{"duration_sec", FindThumbnailTimeSec(Engine.GetVfs(), Path)}, {"still_count", 1}}
                          : core::Json{{"prefab", Path}},
     };
 }

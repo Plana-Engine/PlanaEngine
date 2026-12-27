@@ -19,9 +19,9 @@
           "parent": "Bolt"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.18,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.18
+          "sway_m": 0.03
         },
         "PointLight": {
           "cast_shadows": true,

@@ -372,7 +372,7 @@ core::Result<core::Json> HandleSceneReload(EditorCommandRegistry& Commands, cons
     if (Path.empty()) {
         return core::Fail(
             core::ErrorCode::Refused,
-            "no scene file is loaded (scene_clear leaves none); use scene_load with a path"
+            "no scene file is loaded (scene_new leaves none); use scene_load with a path"
         );
     }
     if (core::Result<void> Kept = Commands.CheckNoWorkLost(WorkLostBy::OpeningAnotherScene); !Kept) {
@@ -465,7 +465,7 @@ std::vector<EditorCommand> ListSceneCommands(const world::World&) {
             "the start and keeps them. Live tuning_patch values stay. Fails when no scene file is loaded"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleSceneClear>(
-            "scene_clear",
+            "scene_new",
             "Clear all entities and switch to an empty scene"
         ),
     };

@@ -885,7 +885,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     }
 
     const physics::CharacterControllerComponent Character{};
-    const f32 CapsuleHeightM = 2.0f * (Character.CapsuleRadiusM + Character.StandingCapsuleHalfHeightM);
+    const f32 CapsuleHeightM = 2.0f * (Character.CapsuleRadiusM + Character.StandingCylinderHalfHeightM);
     CHECK(CapsuleHeightM >= HeightM);
     CHECK(CapsuleHeightM <= HeightM + 0.15f);
 

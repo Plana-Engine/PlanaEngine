@@ -466,7 +466,7 @@ struct WaysOut {
 [[nodiscard]] bool FallsByItself(const world::World& SourceWorld, world::EntityId Top) {
     const auto* const Body = SourceWorld.TryGet<physics::RigidBodyComponent>(Top);
     const bool Falls = Body != nullptr && Body->Enabled && Body->MotionKind == physics::BodyMotionKind::Dynamic &&
-        Body->GravityFactor > 0.0f;
+        Body->GravityScale > 0.0f;
     return Falls || SourceWorld.TryGet<physics::CharacterControllerComponent>(Top) != nullptr;
 }
 

@@ -50,15 +50,7 @@
           "top": "6px",
           "width": "72px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.current",
-              "to": "Visibility.value"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "loop": true,
           "keys": [
             {
@@ -76,6 +68,14 @@
               "opacity": 0.8,
               "scale": [0.94, 0.94],
               "time_sec": 3.2
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
             }
           ]
         }

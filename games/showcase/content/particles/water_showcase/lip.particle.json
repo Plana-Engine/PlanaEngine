@@ -17,7 +17,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 9,
+          "half_angle_deg": 9,
           "speed_mps": {
             "random": [1.6, 2.5]
           }
@@ -103,7 +103,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 18,
+          "half_angle_deg": 18,
           "speed_mps": {
             "random": [1.4, 2.6]
           }

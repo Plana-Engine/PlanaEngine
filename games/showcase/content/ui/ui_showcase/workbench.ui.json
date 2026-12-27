@@ -48,7 +48,7 @@
         "Panel": {
           "style": "black"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -78,7 +78,7 @@
         "Panel": {
           "style": "black"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -105,7 +105,7 @@
           "top": "130px",
           "width": "560px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -225,7 +225,7 @@
           "row_gap": "14px",
           "top": "130px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -277,19 +277,7 @@
         "TextLayout": {
           "line_break": "NoWrap"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Workbench.builds",
-              "to": "UiClip.play_count"
-            },
-            {
-              "from": "Workbench.scrap",
-              "to": "Text.args.scrap"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "autoplay": false,
           "keys": [
             {
@@ -299,6 +287,18 @@
             },
             {
               "time_sec": 0.4
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.builds",
+              "to": "UiAnimation.replay_trigger"
+            },
+            {
+              "from": "Workbench.scrap",
+              "to": "Text.args.scrap"
             }
           ]
         }
@@ -333,15 +333,7 @@
           "top": "690px",
           "width": "560px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Workbench.selections",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -351,6 +343,14 @@
             },
             {
               "time_sec": 0.35
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.selections",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
@@ -820,15 +820,7 @@
         "Panel": {
           "style": "bench_flash"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Workbench.builds",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "autoplay": false,
           "keys": [
             {
@@ -843,6 +835,14 @@
             {
               "opacity": 0.0,
               "time_sec": 0.7
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.builds",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         },

@@ -20,7 +20,7 @@ using namespace plana;
         Ball,
         core::Json{
             {"Transform", {{"position", {0.0, 2.0, 0.0}}}},
-            {"RigidBody", {{"gravity_factor", 0.0}, {"linear_damping_per_sec", 0.0}}},
+            {"RigidBody", {{"gravity_scale", 0.0}, {"linear_damping_per_sec", 0.0}}},
             {"Collider", {{"shape", "Sphere"}, {"radius_m", 0.25}}},
         },
         core::FieldFilter::All

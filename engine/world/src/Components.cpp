@@ -736,7 +736,7 @@ const core::TypeDescriptor& LightFlickerComponent::DescribeType() {
             "values"
         )
             .Requires<TransformComponent>()
-            .Field("SwingRatio", &LightFlickerComponent::SwingRatio)
+            .Field("BrightnessSwingRatio", &LightFlickerComponent::BrightnessSwingRatio)
             .Describe("How far the brightness swings to either side, as a share of it")
             .Range(0.0, 1.0)
             .Step(0.05)

@@ -78,9 +78,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.18,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.18
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.0,
@@ -108,9 +108,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.12,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.12
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.2,
@@ -154,9 +154,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.1,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.1
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 2.3,
@@ -200,9 +200,9 @@
           "parent": "BlastSpell"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.0,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.0
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.2,
@@ -230,9 +230,9 @@
           "parent": "BlastSpell"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.0,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.0
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.2,
@@ -308,9 +308,9 @@
           "parent": "BlastSpell"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.22,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.22
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.22,
@@ -338,9 +338,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.25,
@@ -383,9 +383,9 @@
           "parent": "BlastSpell"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.0,
@@ -413,9 +413,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.1,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.1
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 1.2,
@@ -443,9 +443,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.93,
@@ -473,9 +473,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.1,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.1
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 1.2,
@@ -503,9 +503,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.1,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.1
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 1.2,
@@ -533,9 +533,9 @@
           "parent": "BlastSpell"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.22,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.22
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.2,
@@ -563,9 +563,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.18,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.18
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.32,
@@ -593,9 +593,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.18,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.18
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.32,
@@ -623,9 +623,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.18,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.18
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.32,
@@ -653,9 +653,9 @@
           "parent": "Up"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.5,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.5
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 4.25,

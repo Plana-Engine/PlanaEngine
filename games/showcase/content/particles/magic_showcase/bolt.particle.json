@@ -295,7 +295,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 180,
+          "half_angle_deg": 180,
           "speed_mps": {
             "random": [2.5, 7]
           }
@@ -360,7 +360,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 180,
+          "half_angle_deg": 180,
           "speed_mps": {
             "random": [2, 9]
           }
@@ -425,7 +425,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 180,
+          "half_angle_deg": 180,
           "speed_mps": {
             "random": [0.2, 2.4]
           }
@@ -566,7 +566,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 5,
+          "half_angle_deg": 5,
           "speed_mps": {
             "random": [16, 44]
           }
@@ -623,7 +623,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 38,
+          "half_angle_deg": 38,
           "speed_mps": {
             "random": [8, 30]
           }
@@ -688,7 +688,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 180,
+          "half_angle_deg": 180,
           "speed_mps": {
             "random": [0.3, 2.5]
           }
@@ -753,7 +753,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 180,
+          "half_angle_deg": 180,
           "speed_mps": {
             "random": [0.5, 3]
           }
@@ -909,7 +909,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 180,
+          "half_angle_deg": 180,
           "speed_mps": {
             "random": [0.2, 1.2]
           }
@@ -1012,7 +1012,7 @@
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 180,
+          "half_angle_deg": 180,
           "speed_mps": {
             "random": [0.3, 2.2]
           }

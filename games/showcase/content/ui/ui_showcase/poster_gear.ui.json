@@ -70,19 +70,7 @@
         "TextLayout": {
           "line_break": "NoWrap"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Bag.name_key",
-              "to": "Text.key"
-            },
-            {
-              "from": "Bag.selections",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -92,6 +80,18 @@
             },
             {
               "time_sec": 0.35
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.name_key",
+              "to": "Text.key"
+            },
+            {
+              "from": "Bag.selections",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
@@ -128,19 +128,7 @@
           "height": "860px",
           "width": "860px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Bag.picture",
-              "to": "ImageNode.image"
-            },
-            {
-              "from": "Bag.selections",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -157,6 +145,18 @@
             },
             {
               "time_sec": 0.34
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.picture",
+              "to": "ImageNode.image"
+            },
+            {
+              "from": "Bag.selections",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }

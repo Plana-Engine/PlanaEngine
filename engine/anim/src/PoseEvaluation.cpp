@@ -82,7 +82,7 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     std::vector<f32>& JointHalfLifeSec = WorkerScratch().JointHalfLifeSec;
     JointHalfLifeSec.clear();
     if (Run.Inertialization.Active && !Run.TurnAround.StartedLastTransition() && Item.MotionSettings != nullptr &&
-        Item.MotionSettings->UpperBodyJumpHalfLifeSec > 0.0f) {
+        Item.MotionSettings->UpperBodyPoseJumpHalfLifeSec > 0.0f) {
         BuildUpperBodyBoneMask(
             *Item.Skeleton,
             Item.Cache->Avatar.get(),
@@ -91,7 +91,7 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
             JointHalfLifeSec
         );
         for (f32& Value : JointHalfLifeSec) {
-            Value = glm::mix(HalfLifeSec, Item.MotionSettings->UpperBodyJumpHalfLifeSec, Value);
+            Value = glm::mix(HalfLifeSec, Item.MotionSettings->UpperBodyPoseJumpHalfLifeSec, Value);
         }
     }
     StepPoseInertialization(Run.Inertialization, JointHalfLifeSec, HalfLifeSec, PlaybackDeltaSec);

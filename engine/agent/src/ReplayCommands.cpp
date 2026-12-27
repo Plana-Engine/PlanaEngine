@@ -169,7 +169,7 @@ core::Result<core::Json> HandleReplaySave(EditorCommandRegistry& Commands, const
         {"tick_count", TickCount},
         {"duration_sec", static_cast<f64>(TickCount) * TimestepSec},
         {"end_state_hash", Replay["end_state_hash"]},
-        {"unrepeated_changes", Replay["unrepeated_changes"]},
+        {"unreplayable_changes", Replay["unreplayable_changes"]},
         {"truncated", Replay["truncated"].AsBool().value_or(false)},
     };
 }

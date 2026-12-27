@@ -83,12 +83,12 @@ struct LogSetLevelParams {
 };
 
 struct PerformanceInspectParams {
-    u32 TopSystems = 5;
+    u32 MaxSystems = 5;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         static const core::TypeDescriptor Descriptor =
             core::TypeBuilder<PerformanceInspectParams>()
-                .Field("TopSystems", &PerformanceInspectParams::TopSystems)
+                .Field("MaxSystems", &PerformanceInspectParams::MaxSystems)
                 .Describe("How many of the slowest systems to list; 0 is all")
                 .Build();
         return Descriptor;
@@ -314,7 +314,7 @@ core::Result<core::Json> HandlePerformanceSnapshot(
     const PerformanceInspectParams& Params
 ) {
     return Commands.GetRuntime().CapturePerformanceSnapshot(
-        runtime::PerformanceSnapshotOptions{.TopSystems = Params.TopSystems}
+        runtime::PerformanceSnapshotOptions{.MaxSystems = Params.MaxSystems}
     );
 }
 
@@ -360,7 +360,7 @@ std::vector<EditorCommand> ListDebugCommands(const world::World&) {
             "perf_inspect",
             "Where frame time goes; use it for 'slow', 'stutter' or 'fps'. Gives frame time average, "
             "max and p50/p95/p99 of the recent frames, the slowest recent frame broken down into "
-            "stages and its slowest systems, the systems with the most total time (top_systems, "
+            "stages and its slowest systems, the systems with the most total time (max_systems, "
             "default 5, 0 = all), per-stage CPU time, GPU time per render pass (the last measured "
             "frame, read without waiting for the GPU), draw counts, long frames, audio underruns, and the memory of "
             "the process and the GPU (compare two answers some minutes apart to find a leak). "

@@ -1198,7 +1198,7 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
         {"jsonrpc", "2.0"},
         {"id", 2},
         {"method", "perf_inspect"},
-        {"params", {{"top_systems", "no"}}},
+        {"params", {{"max_systems", "no"}}},
     });
     REQUIRE(BadTop.Contains("error"));
 

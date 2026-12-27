@@ -110,9 +110,9 @@
           "parent": "Cast"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.12,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.12
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.3,
@@ -140,9 +140,9 @@
           "parent": "Cast"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.1,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.1
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.3,
@@ -170,9 +170,9 @@
           "parent": "Cast"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.06,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.06
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.4,
@@ -200,9 +200,9 @@
           "parent": "Cast"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.06,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0.06
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.4,
@@ -230,9 +230,9 @@
           "parent": "Cast"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 0.65,
@@ -260,9 +260,9 @@
           "parent": "Cast"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 1.6500000000000001,
@@ -290,9 +290,9 @@
           "parent": "Cast"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0,
           "speed_hz": 10.0,
-          "sway_m": 0.03,
-          "swing_ratio": 0
+          "sway_m": 0.03
         },
         "LightPulse": {
           "delay_sec": 2.75,

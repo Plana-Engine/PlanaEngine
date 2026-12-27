@@ -37,7 +37,7 @@ const core::TypeDescriptor& InteractionActionItem::DescribeType() {
             .AtLeast(0.0)
             .Field("InputMode", &InteractionActionItem::InputMode)
             .Describe("Hold requires keeping the input down; Toggle runs after one press")
-            .Field("OneTakerPerTick", &InteractionActionItem::OneTakerPerTick)
+            .Field("OncePerTick", &InteractionActionItem::OncePerTick)
             .Describe("When several interactors complete this action on the same tick, only the first gets it")
             .Field("RequiresLineOfSight", &InteractionActionItem::RequiresLineOfSight)
             .Describe("True rejects targets blocked by solid world geometry")
@@ -152,7 +152,7 @@ const core::TypeDescriptor& InteractorComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("ProximitySensor", &InteractorComponent::ProximitySensor)
             .Describe("Optional Sensor entity gathering nearby candidates in Proximity modes")
-            .Field("CycleAction", &InteractorComponent::CycleAction)
+            .Field("CycleInputAction", &InteractorComponent::CycleInputAction)
             .Describe("Input action that cycles among multiple options on the focused target")
             .Field("ToggleSustainedInteractions", &InteractorComponent::ToggleSustainedInteractions)
             .Describe("Accessibility option turning Hold timed actions into Toggle while keeping DurationSec")
@@ -162,16 +162,15 @@ const core::TypeDescriptor& InteractorComponent::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& InteractorAffordancesComponent::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<InteractorAffordancesComponent>(
-                                                       "Per-tick game overrides for the interactor's candidate target"
-    )
-                                                       .Requires<InteractorComponent>()
-                                                       .Field("Target", &InteractorAffordancesComponent::Target)
-                                                       .Transient()
-                                                       .Field("Overrides", &InteractorAffordancesComponent::Overrides)
-                                                       .Transient()
-                                                       .Build();
+const core::TypeDescriptor& InteractorOverridesComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<InteractorOverridesComponent>("Per-tick game overrides for the interactor's candidate target")
+            .Requires<InteractorComponent>()
+            .Field("Target", &InteractorOverridesComponent::Target)
+            .Transient()
+            .Field("Overrides", &InteractorOverridesComponent::Overrides)
+            .Transient()
+            .Build();
     return Descriptor;
 }
 
@@ -390,7 +389,7 @@ void RegisterInteractionTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<InteractableComponent>();
     TargetWorld.RegisterComponent<InteractableRuntimeComponent>();
     TargetWorld.RegisterComponent<InteractorComponent>();
-    TargetWorld.RegisterComponent<InteractorAffordancesComponent>();
+    TargetWorld.RegisterComponent<InteractorOverridesComponent>();
     TargetWorld.RegisterComponent<InteractorRuntimeComponent>();
     TargetWorld.RegisterRequest<InteractRequest>();
     TargetWorld.RegisterRequest<InteractionCancelRequest>();

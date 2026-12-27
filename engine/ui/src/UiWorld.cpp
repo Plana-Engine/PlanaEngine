@@ -765,8 +765,8 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent<UiWorldAnchorComponent>(Entities, ScreenComponents);
     RegisterScreenComponent<UiTransitionComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<UiTransitionRuntimeComponent>();
-    RegisterScreenComponent<UiClipComponent>(Entities, ScreenComponents);
-    Entities.RegisterComponent<UiClipRuntimeComponent>();
+    RegisterScreenComponent<UiAnimationComponent>(Entities, ScreenComponents);
+    Entities.RegisterComponent<UiAnimationRuntimeComponent>();
     RegisterScreenComponent<TextComponent>(Entities, ScreenComponents);
     RegisterScreenComponent<TextLayoutComponent>(Entities, ScreenComponents);
     RegisterScreenComponent<UiBindComponent>(Entities, ScreenComponents);

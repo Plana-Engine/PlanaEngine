@@ -74,7 +74,7 @@ using BindWorld = world::SystemWorld<
         UiTransformComponent,
         UiOpacityComponent,
         UiRadialFillComponent,
-        UiClipComponent,
+        UiAnimationComponent,
         TextLayoutComponent>>;
 
 bool IsText(core::FieldKind Kind) {
@@ -262,8 +262,8 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<UiTransformComponent, &UiTransformComponent::Rotation>(&IsNumber);
         case UiBindTarget::Opacity:
             return FieldRule<UiOpacityComponent, &UiOpacityComponent::Value>(&IsNumber);
-        case UiBindTarget::ClipPlayCount:
-            return FieldRule<UiClipComponent, &UiClipComponent::PlayCount>(&IsWholeNumber);
+        case UiBindTarget::AnimationReplayTrigger:
+            return FieldRule<UiAnimationComponent, &UiAnimationComponent::ReplayTrigger>(&IsWholeNumber);
         case UiBindTarget::TextVisibleRatio:
             return FieldRule<TextLayoutComponent, &TextLayoutComponent::VisibleRatio>(&IsNumber);
         case UiBindTarget::RadialFraction:

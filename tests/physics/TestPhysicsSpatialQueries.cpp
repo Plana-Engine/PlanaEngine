@@ -186,7 +186,7 @@ TEST_CASE(
         if (Motion != plana::physics::BodyMotionKind::Static) {
             auto& Body = Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Entity);
             Body.MotionKind = Motion;
-            Body.GravityFactor = 0.0f;
+            Body.GravityScale = 0.0f;
         }
         auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
         Collider.Shape = plana::physics::ColliderShapeKind::Sphere;
@@ -523,7 +523,7 @@ TEST_CASE("A new shape or gravity wakes a sleeping body, a new friction does not
     const auto Entity = Harness.World.Spawn();
     Harness.World.AddOrReplace<plana::world::TransformComponent>(Entity);
     auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
-    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Entity).GravityFactor = 0.0f;
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Entity).GravityScale = 0.0f;
     Harness.StepTicks(120);
     REQUIRE_FALSE(Harness.Physics.IsBodyActive(Entity));
 
@@ -538,7 +538,7 @@ TEST_CASE("A new shape or gravity wakes a sleeping body, a new friction does not
 
     Harness.StepTicks(120);
     REQUIRE_FALSE(Harness.Physics.IsBodyActive(Entity));
-    Harness.World.Get<plana::physics::RigidBodyComponent>(Entity).GravityFactor = 1.0f;
+    Harness.World.Get<plana::physics::RigidBodyComponent>(Entity).GravityScale = 1.0f;
     Harness.StepTicks(30);
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Entity).Position.Y < -0.5);
 }
@@ -705,7 +705,7 @@ TEST_CASE("A body whose collider mesh cannot load falls asleep on its substitute
     auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box);
     Collider.Shape = plana::physics::ColliderShapeKind::ConvexHull;
     Collider.MeshAssetPath = plana::core::MeshPath{"engine://test/no_such_mesh"};
-    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Box).GravityFactor = 0.0f;
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Box).GravityScale = 0.0f;
     Harness.StepTicks(120);
     CHECK_FALSE(Harness.Physics.IsBodyActive(Box));
 

@@ -19,9 +19,9 @@
           "parent": "Brazier"
         },
         "LightFlicker": {
+          "brightness_swing_ratio": 0.3,
           "speed_hz": 8.0,
-          "sway_m": 0.04,
-          "swing_ratio": 0.3
+          "sway_m": 0.04
         },
         "PointLight": {
           "cast_shadows": false,

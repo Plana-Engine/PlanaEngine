@@ -45,7 +45,7 @@ constexpr std::string_view FirePath = "game://particles/fire.particle.json";
               {"init",
                core::Json::MakeArray({
                    {{"type", "Lifetime"}, {"sec", {{"random", {0.5, 0.8}}}}},
-                   {{"type", "ConeVelocity"}, {"angle_deg", 10.0}, {"speed_mps", 1.0}},
+                   {{"type", "ConeVelocity"}, {"half_angle_deg", 10.0}, {"speed_mps", 1.0}},
                    {{"type", "Size"}, {"m", 0.5}},
                })},
               {"update",

@@ -29,15 +29,7 @@
           "position_type": "Absolute",
           "top": "46px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "WeatherPicker.changes",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -47,6 +39,14 @@
             },
             {
               "time_sec": 0.3
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "WeatherPicker.changes",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         },

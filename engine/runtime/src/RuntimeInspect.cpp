@@ -292,9 +292,9 @@ std::vector<SystemTimingInfo> Runtime::GetSystemsByTotalTime(u32 Count) const {
     return Systems;
 }
 
-core::Json Runtime::Impl::BuildSystemTimingsJson(u32 TopSystems) const {
+core::Json Runtime::Impl::BuildSystemTimingsJson(u32 MaxSystems) const {
     core::Json Timings = core::Json::MakeArray();
-    for (const SystemTimingInfo& System : Owner.GetSystemsByTotalTime(TopSystems)) {
+    for (const SystemTimingInfo& System : Owner.GetSystemsByTotalTime(MaxSystems)) {
         Timings.PushBack({
             {"name", System.Name},
             {"stage", std::string(core::EnumName(System.Stage))},
@@ -387,7 +387,7 @@ core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions&
         {"slowest_recent_frame", Self->BuildSlowestRecentFrameJson()},
         {"ticks", Self->BuildTickStatsJson()},
         {"cpu_stages_ms", Self->BuildCpuStageTimingsJson()},
-        {"systems_ms", Self->BuildSystemTimingsJson(Options.TopSystems)},
+        {"systems_ms", Self->BuildSystemTimingsJson(Options.MaxSystems)},
         {"gpu", Self->BuildGpuTimingsJson()},
         {"assets",
          {

@@ -46,7 +46,7 @@ namespace {
     Mount.Axes["throttle"_id] = ForwardAxis;
     platform::InputAxisBinding TurnAxis{};
     TurnAxis.Sources = {platform::InputAxisSource::LeftStickX};
-    TurnAxis.UseSignedAxisCurve = true;
+    TurnAxis.UseAxisResponseExponent = true;
     TurnAxis.MinValue = -1.0f;
     TurnAxis.MaxValue = 1.0f;
     Mount.Axes["turn"_id] = TurnAxis;

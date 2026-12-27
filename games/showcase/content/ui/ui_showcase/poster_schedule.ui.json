@@ -84,7 +84,7 @@
         "TextLayout": {
           "line_break": "NoWrap"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -118,7 +118,7 @@
           "top": "-36px",
           "width": "330px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -170,7 +170,7 @@
         "Panel": {
           "style": "board"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",

@@ -56,7 +56,7 @@ std::string MakeEnemyPrefab(std::string_view BodyComponents) {
       "components": {{
         "Transform": {{}},
         "Collider": {{"shape": "Capsule"}},
-        "RigidBody": {{"gravity_factor": 0.0, "initial_linear_velocity_mps": [1.0, 0.0, 0.0]}},
+        "RigidBody": {{"gravity_scale": 0.0, "initial_linear_velocity_mps": [1.0, 0.0, 0.0]}},
         {}
       }}
     }},

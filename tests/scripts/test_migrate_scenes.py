@@ -30,6 +30,16 @@ class MigrateScenesTest(unittest.TestCase):
             saved = list(backups.rglob("old.scene.json"))
             self.assertEqual([json.loads(path.read_text(encoding="utf-8")) for path in saved], [old])
 
+    def test_renames_components_and_the_fields_inside_their_lists(self):
+        old = {"UiClip": {"play_count": 1}, "Interactable": {"actions": [{"one_taker_per_tick": True}]}}
+        with tempfile.TemporaryDirectory() as directory:
+            scene = Path(directory) / "old.scene.json"
+            scene.write_text(json.dumps({"entities": [{"components": old}]}), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(scene, Path(directory) / "backups"))
+            migrated = json.loads(scene.read_text(encoding="utf-8"))
+        expected = {"UiAnimation": {"replay_trigger": 1}, "Interactable": {"actions": [{"once_per_tick": True}]}}
+        self.assertEqual(migrated["entities"][0]["components"], expected)
+
     def test_drops_removed_components(self):
         with tempfile.TemporaryDirectory() as directory:
             scene = Path(directory) / "old.scene.json"

@@ -151,7 +151,7 @@ const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LookAtIkComponent>("Head / neck / chest look-at IK toward a world point")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("TargetWorld", &LookAtIkComponent::TargetWorld)
+            .Field("TargetWorldPosition", &LookAtIkComponent::TargetWorldPosition)
             .Describe("WorldPosition64 target point")
             .Field("Weight", &LookAtIkComponent::Weight)
             .Describe("Look-at IK blend weight [0..1]; 0 turns it off")

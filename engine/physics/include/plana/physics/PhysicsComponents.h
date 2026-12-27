@@ -17,7 +17,7 @@ struct RigidBodyComponent {
     f32 MassKg = 25.0f;
     f32 LinearDampingPerSec = 0.05f;
     f32 AngularDampingPerSec = 0.05f;
-    f32 GravityFactor = 1.0f;
+    f32 GravityScale = 1.0f;
     bool AllowSleeping = true;
     bool ContinuousCollisionDetection = false;
     core::Vec3 InitialLinearVelocityMps{0.0f, 0.0f, 0.0f};
@@ -60,7 +60,7 @@ struct ColliderComponent {
     core::StringId Layer = DefaultPhysicsLayer;
     core::Vec3 HalfExtentsM{0.5f, 0.5f, 0.5f};
     f32 RadiusM = 0.5f;
-    f32 HalfHeightM = 0.5f;
+    f32 CylinderHalfHeightM = 0.5f;
     core::Vec3 LocalOffsetM{0.0f, 0.0f, 0.0f};
     core::Quat LocalRotation{1.0f, 0.0f, 0.0f, 0.0f};
     SurfaceType Surface = SurfaceType::Default;

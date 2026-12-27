@@ -35,8 +35,8 @@ void ReadFraction(core::JsonObjectReader& Reader, std::string_view Key, f32& InO
 }
 
 void ReadPlaybackVariant(core::JsonObjectReader& Reader, MotionPlaybackVariant& Out) {
-    ReadPositive(Reader, "time_scale", Out.TimeScale);
-    ReadPositive(Reader, "speed_scale", Out.SpeedScale);
+    ReadPositive(Reader, "playback_scale", Out.PlaybackScale);
+    ReadPositive(Reader, "travel_speed_scale", Out.TravelSpeedScale);
 }
 
 void ReadClipCosts(core::JsonObjectReader& Reader, MotionMatchingDescription& Out) {
@@ -97,7 +97,7 @@ void ReadMotionMatching(core::JsonObjectReader& Reader, MotionMatchingDescriptio
     const std::array<std::pair<std::string_view, f32*>, 42> NonNegativeValues{{
         {"search_interval_sec", &Out.SearchIntervalSec},
         {"min_cost_improvement", &Out.MinCostImprovement},
-        {"upper_body_jump_half_life_sec", &Out.UpperBodyJumpHalfLifeSec},
+        {"upper_body_pose_jump_half_life_sec", &Out.UpperBodyPoseJumpHalfLifeSec},
         {"velocity_half_life_sec", &Out.VelocityHalfLifeSec},
         {"turn_half_life_sec", &Out.TurnHalfLifeSec},
         {"acceleration_lookahead_sec", &Out.AccelerationLookaheadSec},
@@ -112,21 +112,21 @@ void ReadMotionMatching(core::JsonObjectReader& Reader, MotionMatchingDescriptio
         {"idle_yaw_pull_deg_per_sec", &Out.IdleYawPullDegPerSec},
         {"run_speed_mps", &Out.RunSpeedMps},
         {"gait_mismatch_cost", &Out.GaitMismatchCost},
-        {"phase_mismatch_cost", &Out.PhaseMismatchCost},
+        {"activity_mismatch_cost", &Out.ActivityMismatchCost},
         {"min_remaining_sec", &Out.MinRemainingSec},
         {"turn_clip_min_deg", &Out.TurnClipMinDeg},
         {"steady_gait_hold_sec", &Out.SteadyGaitHoldSec},
-        {"steady_gait_turn_deg", &Out.SteadyGaitTurnDeg},
-        {"steady_gait_root_offset_m", &Out.SteadyGaitRootOffsetM},
+        {"steady_gait_max_turn_deg", &Out.SteadyGaitMaxTurnDeg},
+        {"steady_gait_max_root_offset_m", &Out.SteadyGaitMaxRootOffsetM},
         {"foot_position_weight", &Weights.FootPositionWeight},
         {"foot_velocity_weight", &Weights.FootVelocityWeight},
         {"hips_velocity_weight", &Weights.HipsVelocityWeight},
         {"trajectory_position_weight", &Weights.TrajectoryPositionWeight},
         {"trajectory_direction_weight", &Weights.TrajectoryDirectionWeight},
         {"past_trajectory_weight", &Weights.PastTrajectoryWeight},
-        {"standing_speed_mps", &Out.Phases.StandingSpeedMps},
-        {"phase_window_sec", &Out.Phases.WindowSec},
-        {"starting_speed_ratio", &Out.Phases.StartingSpeedRatio},
+        {"standing_speed_mps", &Out.Activities.StandingSpeedMps},
+        {"activity_window_sec", &Out.Activities.WindowSec},
+        {"starting_speed_ratio", &Out.Activities.StartingSpeedRatio},
         {"resting_travel_m", &Out.RestingTravelM},
         {"footstep_margin_m", &Out.FootstepMarginM},
         {"steer_deg_per_sec", &Out.SteerDegPerSec},

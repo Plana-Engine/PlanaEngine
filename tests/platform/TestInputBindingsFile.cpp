@@ -45,7 +45,7 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
                 "move": {"forward": ["KeyW"], "backward": ["KeyS"], "left": ["KeyA"], "right": ["KeyD"]},
                 "actions": {"jump": ["Space", "GamepadSouth"]},
                 "axes": {"zoom": {"positive_keys": ["Equals"], "negative_keys": ["Minus"],
-                                  "use_signed_axis_curve": true, "min_value": -2.0, "max_value": 2.0}}
+                                  "use_axis_response_exponent": true, "min_value": -2.0, "max_value": 2.0}}
             }}
         })") == "<accepted>");
     // The patch adds Walk beside the engine's contexts instead of replacing them.
@@ -71,7 +71,7 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
     const platform::InputAxisBinding& Zoom = Walk->Axes.at("zoom"_id);
     CHECK(Zoom.PositiveKeys.Keys == std::vector<KeyCode>{KeyCode::Equals});
     CHECK(Zoom.NegativeKeys.Keys == std::vector<KeyCode>{KeyCode::Minus});
-    CHECK(Zoom.UseSignedAxisCurve);
+    CHECK(Zoom.UseAxisResponseExponent);
     CHECK(Zoom.MinValue == -2.0f);
     CHECK(Zoom.MaxValue == 2.0f);
 

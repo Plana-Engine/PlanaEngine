@@ -50,15 +50,7 @@
         "Panel": {
           "style": "hero_night"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.hero_changes",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -68,6 +60,14 @@
             {
               "opacity": 0.0,
               "time_sec": 0.6
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.hero_changes",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
@@ -196,19 +196,7 @@
           "top": "832px",
           "width": "420px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.hero_changes",
-              "to": "UiClip.play_count"
-            },
-            {
-              "from": "Roster.shows_stats",
-              "to": "Visibility.value"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -223,6 +211,18 @@
             },
             {
               "time_sec": 1.4500000000000002
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.hero_changes",
+              "to": "UiAnimation.replay_trigger"
+            },
+            {
+              "from": "Roster.shows_stats",
+              "to": "Visibility.value"
             }
           ]
         }
@@ -353,15 +353,7 @@
           "top": "-14px",
           "width": "176px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.hero_changes",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -378,6 +370,14 @@
             },
             {
               "time_sec": 1.1
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.hero_changes",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
@@ -415,15 +415,7 @@
         "Node": {
           "flex_direction": "Column"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.hero_changes",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -438,6 +430,14 @@
             },
             {
               "time_sec": 0.7
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.hero_changes",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
@@ -531,15 +531,7 @@
           "margin_top": "20px",
           "row_gap": "14px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.hero_changes",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -554,6 +546,14 @@
             },
             {
               "time_sec": 0.8
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.hero_changes",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
@@ -655,15 +655,7 @@
           "margin_top": "26px",
           "row_gap": "12px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.hero_changes",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -678,6 +670,14 @@
             },
             {
               "time_sec": 0.8999999999999999
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.hero_changes",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
@@ -700,19 +700,7 @@
         "TextLayout": {
           "line_break": "NoWrap"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.level_ups",
-              "to": "UiClip.play_count"
-            },
-            {
-              "from": "Roster.level",
-              "to": "Text.args.level"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "autoplay": false,
           "keys": [
             {
@@ -722,6 +710,18 @@
             },
             {
               "time_sec": 0.5
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.level_ups",
+              "to": "UiAnimation.replay_trigger"
+            },
+            {
+              "from": "Roster.level",
+              "to": "Text.args.level"
             }
           ]
         }
@@ -806,15 +806,7 @@
         "Panel": {
           "style": "hero_gold_soft"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.added_fill",
-              "to": "Node.width"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "loop": true,
           "keys": [
             {
@@ -827,6 +819,14 @@
             },
             {
               "time_sec": 2.2
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.added_fill",
+              "to": "Node.width"
             }
           ]
         }
@@ -887,15 +887,7 @@
           "flex_direction": "Column",
           "margin_top": "26px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.hero_changes",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -910,6 +902,14 @@
             },
             {
               "time_sec": 1.0
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.hero_changes",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         },
@@ -1022,19 +1022,7 @@
           "flex_direction": "Column",
           "width": "520px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.tab_changes",
-              "to": "UiClip.play_count"
-            },
-            {
-              "from": "Roster.shows_gear",
-              "to": "Node.display"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -1049,6 +1037,18 @@
             },
             {
               "time_sec": 0.7
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.tab_changes",
+              "to": "UiAnimation.replay_trigger"
+            },
+            {
+              "from": "Roster.shows_gear",
+              "to": "Node.display"
             }
           ]
         }
@@ -1336,19 +1336,7 @@
           "flex_direction": "Column",
           "width": "520px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.tab_changes",
-              "to": "UiClip.play_count"
-            },
-            {
-              "from": "Roster.shows_skills",
-              "to": "Node.display"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -1363,6 +1351,18 @@
             },
             {
               "time_sec": 0.7
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.tab_changes",
+              "to": "UiAnimation.replay_trigger"
+            },
+            {
+              "from": "Roster.shows_skills",
+              "to": "Node.display"
             }
           ]
         }
@@ -1605,19 +1605,7 @@
           "flex_direction": "Column",
           "width": "520px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.tab_changes",
-              "to": "UiClip.play_count"
-            },
-            {
-              "from": "Roster.shows_record",
-              "to": "Node.display"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -1632,6 +1620,18 @@
             },
             {
               "time_sec": 0.7
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.tab_changes",
+              "to": "UiAnimation.replay_trigger"
+            },
+            {
+              "from": "Roster.shows_record",
+              "to": "Node.display"
             }
           ]
         }
@@ -1729,7 +1729,7 @@
           "height": "592px",
           "width": "420px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "loop": true,
           "keys": [
             {
@@ -1765,15 +1765,7 @@
           "justify_content": "Center",
           "width": "420px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.gear_changes",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "autoplay": false,
           "keys": [
             {
@@ -1784,6 +1776,14 @@
             },
             {
               "time_sec": 0.6
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.gear_changes",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
@@ -1844,19 +1844,7 @@
           "top": "190px",
           "width": "560px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Roster.tab_changes",
-              "to": "UiClip.play_count"
-            },
-            {
-              "from": "Roster.shows_skills",
-              "to": "Visibility.value"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -1866,6 +1854,18 @@
             },
             {
               "time_sec": 0.8
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.tab_changes",
+              "to": "UiAnimation.replay_trigger"
+            },
+            {
+              "from": "Roster.shows_skills",
+              "to": "Visibility.value"
             }
           ]
         }

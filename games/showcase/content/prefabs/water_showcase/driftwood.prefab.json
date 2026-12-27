@@ -8,7 +8,7 @@
       "components": {
         "Transform": {},
         "Collider": {
-          "half_height_m": 0.42,
+          "cylinder_half_height_m": 0.42,
           "override_friction": 0.05,
           "radius_m": 0.06,
           "shape": "Cylinder"

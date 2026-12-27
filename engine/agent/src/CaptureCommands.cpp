@@ -396,7 +396,7 @@ struct RenderRecordParams {
     std::string Path;
     f64 DurationSec = 3.0;
     u32 FramesPerSec = 30;
-    u32 Stills = 8;
+    u32 StillCount = 8;
     std::optional<CaptureViewParams> View;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -413,7 +413,7 @@ struct RenderRecordParams {
                 .Range(0.01, static_cast<f64>(MaxRecordingSec))
                 .Field("FramesPerSec", &RenderRecordParams::FramesPerSec)
                 .Range(10.0, 60.0)
-                .Field("Stills", &RenderRecordParams::Stills)
+                .Field("StillCount", &RenderRecordParams::StillCount)
                 .Range(1.0, 16.0)
                 .Describe("Images on the sheet, spread evenly over the time, left to right and then down")
                 .Field("View", &RenderRecordParams::View)
@@ -734,10 +734,10 @@ core::Result<core::Json> HandleRenderRecord(EditorCommandRegistry& Commands, con
     SceneRecording Wanted{
         .FramesPerSec = Params.FramesPerSec,
         .FrameCount = std::max(
-            Params.Stills,
+            Params.StillCount,
             static_cast<u32>(std::lround(Params.DurationSec * static_cast<f64>(Params.FramesPerSec)))
         ),
-        .StillCount = Params.Stills,
+        .StillCount = Params.StillCount,
     };
     if (Params.View.has_value()) {
         const core::Result<world::TransformComponent> Pose = MakeViewPose(*Params.View);

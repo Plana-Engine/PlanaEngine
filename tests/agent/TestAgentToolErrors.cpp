@@ -137,7 +137,7 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
     }
 
     SECTION("world_query refuses an unknown component name in every list") {
-        for (const char* List : {"with_components", "without_components", "components"}) {
+        for (const char* List : {"with_components", "without_components", "show_components"}) {
             CHECK(
                 ErrorMessage(Call("world_query", {{List, core::Json::MakeArray({"NoSuchComponent"})}})) ==
                 std::string(List) + ": unknown component type 'NoSuchComponent'"

@@ -268,7 +268,7 @@ TEST_CASE("Local lights: LightFlicker moves what is drawn, not the light's value
     constexpr f32 SwayM = 0.05f;
     SimWorld.AddOrReplace<world::LightFlickerComponent>(
         Fire,
-        world::LightFlickerComponent{.SwingRatio = SwingRatio, .SpeedHz = 5.0f, .SwayM = SwayM}
+        world::LightFlickerComponent{.BrightnessSwingRatio = SwingRatio, .SpeedHz = 5.0f, .SwayM = SwayM}
     );
     f32 Dimmest = Steady;
     f32 Brightest = Steady;

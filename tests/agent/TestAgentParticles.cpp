@@ -49,7 +49,7 @@ constexpr std::string_view SparksPath = "game://particles/sparks.particle.json";
               {"init",
                core::Json::MakeArray({
                    {{"type", "Lifetime"}, {"sec", 0.5}},
-                   {{"type", "ConeVelocity"}, {"angle_deg", 20.0}, {"speed_mps", 2.0}},
+                   {{"type", "ConeVelocity"}, {"half_angle_deg", 20.0}, {"speed_mps", 2.0}},
                    {{"type", "Size"}, {"m", 0.2}},
                })},
               {"render", {{"type", "Sprite"}, {"blend_mode", "Additive"}, {"emissive_nits", 500.0}}}},
@@ -137,7 +137,7 @@ TEST_CASE("scene_load opens a particle effect by itself and plays it toward up",
         const core::Json Gravity{{"type", "Acceleration"}, {"mps2", {0.0, -9.81, 0.0}}};
         const auto HeightWithCone = [&](f64 ConeDeg) {
             core::Json Falling = MakeSparks();
-            Falling["emitters"][0]["init"][1]["angle_deg"] = ConeDeg;
+            Falling["emitters"][0]["init"][1]["half_angle_deg"] = ConeDeg;
             Falling["emitters"][0]["update"] = core::Json::MakeArray({Gravity});
             Game.WriteSparks(Falling);
             Game.Run("scene_load", {{"path", SparksPath}});
@@ -362,7 +362,7 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
 
     const core::Json Recorded = Game.Run(
         "render_record",
-        {{"path", "capture/sparks.png"}, {"duration_sec", 1.0}, {"frames_per_sec", 20}, {"stills", 4}}
+        {{"path", "capture/sparks.png"}, {"duration_sec", 1.0}, {"frames_per_sec", 20}, {"still_count", 4}}
     );
     CHECK(test::ValueOf(Recorded["frames"].AsU64()) == 20u);
     REQUIRE(Recorded["stills"].Size() == 4u);
@@ -392,7 +392,7 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
         const bool Video = !platform::FindExecutableOnPath("ffmpeg").empty();
         const core::Json Heard = Game.Run(
             "render_record",
-            {{"path", Video ? "capture/tone.mp4" : "capture/tone.png"}, {"duration_sec", 1.0}, {"stills", 2}}
+            {{"path", Video ? "capture/tone.mp4" : "capture/tone.png"}, {"duration_sec", 1.0}, {"still_count", 2}}
         );
         const core::Json& Sound = Heard["sound"];
         CHECK(test::ValueOf(Sound["peak_db"].AsF64()) == Approx(-6.0).margin(0.5));
@@ -412,7 +412,7 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     }
 
     SECTION("a video too when ffmpeg is there, and a clear refusal when it is not") {
-        const core::Json Params{{"path", "capture/sparks.mp4"}, {"duration_sec", 0.5}, {"stills", 2}};
+        const core::Json Params{{"path", "capture/sparks.mp4"}, {"duration_sec", 0.5}, {"still_count", 2}};
         if (platform::FindExecutableOnPath("ffmpeg").empty()) {
             CHECK(Game.Refusal("render_record", Params).contains("ffmpeg"));
         } else {

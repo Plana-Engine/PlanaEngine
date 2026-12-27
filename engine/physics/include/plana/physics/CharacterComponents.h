@@ -28,8 +28,8 @@ struct CharacterControllerComponent {
     bool Enabled = true;
 
     f32 CapsuleRadiusM = 0.35f;
-    f32 StandingCapsuleHalfHeightM = 0.55f;
-    f32 CrouchCapsuleHalfHeightM = 0.25f;
+    f32 StandingCylinderHalfHeightM = 0.55f;
+    f32 CrouchCylinderHalfHeightM = 0.25f;
     f32 CharacterMassKg = 75.0f;
     f32 MaxPushStrengthN = 950.0f;
     bool CollidesWithCharacters = true;

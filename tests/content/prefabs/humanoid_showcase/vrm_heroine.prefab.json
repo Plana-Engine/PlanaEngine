@@ -24,7 +24,7 @@
           "weight": 0.0
         },
         "LookAtIk": {
-          "target_world": [0.0, 1.48, -1.55],
+          "target_world_position": [0.0, 1.48, -1.55],
           "weight": 0.75
         },
         "Mesh": {

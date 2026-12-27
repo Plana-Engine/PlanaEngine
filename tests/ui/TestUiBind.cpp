@@ -850,12 +850,12 @@ constexpr const char* NeedleScreen = R"({
         {"to": "UiOpacity.value", "from": "Needle.opacity"}]}}},
     {"name": "stamp", "components": {
       "Node": {"width": "100px", "height": "100px"},
-      "UiClip": {"keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
-      "UiBind": {"bindings": [{"to": "UiClip.play_count", "from": "Needle.hits"}]}}},
+      "UiAnimation": {"keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
+      "UiBind": {"bindings": [{"to": "UiAnimation.replay_trigger", "from": "Needle.hits"}]}}},
     {"name": "bump", "components": {
       "Node": {"width": "100px", "height": "100px"},
-      "UiClip": {"autoplay": false, "keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
-      "UiBind": {"bindings": [{"to": "UiClip.play_count", "from": "Needle.hits"}]}}}
+      "UiAnimation": {"autoplay": false, "keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
+      "UiBind": {"bindings": [{"to": "UiAnimation.replay_trigger", "from": "Needle.hits"}]}}}
   ]
 })";
 
@@ -883,7 +883,7 @@ TEST_CASE("A binding moves, scales, turns and fades a Node and plays its clip ag
     CHECK(World.Get<ui::UiOpacityComponent>(Needle).Value == 0.25f);
 
     const auto OpacityOf = [&World](std::string_view Name) {
-        return World.Get<ui::UiClipRuntimeComponent>(World.FindEntityByName(Name)).Opacity;
+        return World.Get<ui::UiAnimationRuntimeComponent>(World.FindEntityByName(Name)).Opacity;
     };
     CHECK(OpacityOf("stamp") == 0.0f);
     CHECK(OpacityOf("bump") == 1.0f);

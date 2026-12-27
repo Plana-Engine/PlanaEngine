@@ -455,7 +455,7 @@ TEST_CASE("Motion database playback variants play clips faster with longer strid
     };
     const std::vector<anim::MotionPlaybackVariant> Variants{
         anim::MotionPlaybackVariant{},
-        anim::MotionPlaybackVariant{.TimeScale = 1.5f, .SpeedScale = 2.25f},
+        anim::MotionPlaybackVariant{.PlaybackScale = 1.5f, .TravelSpeedScale = 2.25f},
     };
     const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, Clips, Variants);
     REQUIRE(Database.Clips.size() == 4u);
@@ -748,12 +748,12 @@ TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
                                 "root_follow_half_life_sec": 0.3, "root_pull_ratio": 0.25,
                                 "max_root_yaw_offset_deg": 150, "gait_mismatch_cost": 5,
                                 "run_speed_mps": 2.0, "predict_from_intent": true,
-                                "phase_mismatch_cost": 3.0, "torso_lead_ratio": 0.4,
+                                "activity_mismatch_cost": 3.0, "torso_lead_ratio": 0.4,
                                 "gait_from_speed": true, "gait_flight_also_runs": true,
                                 "min_remaining_sec": 0.3,
                                 "turn_clips": ["a/anim_Y"], "turn_clip_min_deg": 120,
                                 "max_torso_lead_deg": 30,
-                                "variants": [{"time_scale": 1.3, "speed_scale": 1.8}]}})"
+                                "variants": [{"playback_scale": 1.3, "travel_speed_scale": 1.8}]}})"
     );
     const core::Result<anim::AnimationGraph> Matched = anim::ParseAnimationGraph(Root);
     REQUIRE(Matched);
@@ -773,7 +773,7 @@ TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
     CHECK(Matched->MotionMatching.MaxRootYawOffsetDeg == Approx(150.0f));
     CHECK(Matched->MotionMatching.GaitMismatchCost == Approx(5.0f));
     CHECK(Matched->MotionMatching.RunSpeedMps == Approx(2.0f));
-    CHECK(Matched->MotionMatching.PhaseMismatchCost == Approx(3.0f));
+    CHECK(Matched->MotionMatching.ActivityMismatchCost == Approx(3.0f));
     CHECK(Matched->MotionMatching.TorsoLeadRatio == Approx(0.4f));
     CHECK(Matched->MotionMatching.MaxTorsoLeadDeg == Approx(30.0f));
     CHECK(Matched->MotionMatching.PredictFromIntent);
@@ -785,8 +785,8 @@ TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
     CHECK(Matched->MotionMatching.TurnClipMinDeg == Approx(120.0f));
     CHECK_FALSE(Empty->MotionMatching.PredictFromIntent);
     REQUIRE(Matched->MotionMatching.Variants.size() == 1u);
-    CHECK(Matched->MotionMatching.Variants[0].TimeScale == Approx(1.3f));
-    CHECK(Matched->MotionMatching.Variants[0].SpeedScale == Approx(1.8f));
+    CHECK(Matched->MotionMatching.Variants[0].PlaybackScale == Approx(1.3f));
+    CHECK(Matched->MotionMatching.Variants[0].TravelSpeedScale == Approx(1.8f));
     CHECK_FALSE(Empty->MotionMatching.IsEnabled());
 
     CHECK_FALSE(Patched(R"({"search_interval_sec": -1})"));
@@ -803,23 +803,23 @@ TEST_CASE("Animation graphs read motion_matching", "[anim][motionmatching]") {
     const core::Result<anim::AnimationGraph> Costly = Patched(R"({"min_cost_improvement": 0.5})");
     REQUIRE(Costly);
     CHECK(Costly->MotionMatching.MinCostImprovement == Approx(0.5f));
-    const core::Result<anim::AnimationGraph> SlowArms = Patched(R"({"upper_body_jump_half_life_sec": 0.2})");
+    const core::Result<anim::AnimationGraph> SlowArms = Patched(R"({"upper_body_pose_jump_half_life_sec": 0.2})");
     REQUIRE(SlowArms);
-    CHECK(SlowArms->MotionMatching.UpperBodyJumpHalfLifeSec == Approx(0.2f));
+    CHECK(SlowArms->MotionMatching.UpperBodyPoseJumpHalfLifeSec == Approx(0.2f));
     const core::Result<anim::AnimationGraph> HybridGraph = Patched(
-        R"({"steady_gait_blend": true, "steady_gait_hold_sec": 0.5, "steady_gait_turn_deg": 15,
-            "steady_gait_root_offset_m": 0.08})"
+        R"({"steady_gait_blend": true, "steady_gait_hold_sec": 0.5, "steady_gait_max_turn_deg": 15,
+            "steady_gait_max_root_offset_m": 0.08})"
     );
     REQUIRE(HybridGraph);
     const anim::MotionMatchingDescription& Hybrid = HybridGraph->MotionMatching;
     CHECK(Hybrid.SteadyGaitBlend);
     CHECK(Hybrid.SteadyGaitHoldSec == Approx(0.5f));
-    CHECK(Hybrid.SteadyGaitTurnDeg == Approx(15.0f));
-    CHECK(Hybrid.SteadyGaitRootOffsetM == Approx(0.08f));
+    CHECK(Hybrid.SteadyGaitMaxTurnDeg == Approx(15.0f));
+    CHECK(Hybrid.SteadyGaitMaxRootOffsetM == Approx(0.08f));
     CHECK_FALSE(Empty->MotionMatching.SteadyGaitBlend);
     CHECK(Hybrid.Clips.size() == 2u);
     CHECK(Hybrid.Variants.size() == 1u);
-    CHECK_FALSE(Patched(R"({"variants": [{"time_scale": 0}]})"));
+    CHECK_FALSE(Patched(R"({"variants": [{"playback_scale": 0}]})"));
     CHECK_FALSE(Patched(R"({"root_pull_ratio": -0.5})"));
     CHECK_FALSE(Patched(R"({"min_remaining_sec": -0.1})"));
     CHECK_FALSE(Patched(R"({"turn_clips": ["a/anim_Z"]})"));
@@ -1570,13 +1570,13 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
         Database,
         Query,
         20,
-        anim::MotionGaitQuery{.Phase = anim::MotionActivity::Idle, .PhaseMismatchCost = 7.0f}
+        anim::MotionGaitQuery{.Phase = anim::MotionActivity::Idle, .ActivityMismatchCost = 7.0f}
     );
     const f32 Matched = anim::MotionFrameCost(
         Database,
         Query,
         20,
-        anim::MotionGaitQuery{.Phase = anim::MotionActivity::Moving, .PhaseMismatchCost = 7.0f}
+        anim::MotionGaitQuery{.Phase = anim::MotionActivity::Moving, .ActivityMismatchCost = 7.0f}
     );
     CHECK(Mismatched == Approx(Plain + 7.0f));
     CHECK(Matched == Approx(Plain));

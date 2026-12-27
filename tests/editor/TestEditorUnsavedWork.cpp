@@ -496,7 +496,7 @@ TEST_CASE("plana::editor an AI does not drop the person's unsaved edits", "[edit
         Ask("scene_reload", core::Json::MakeObject());
     }
     SECTION("clearing the scene") {
-        Ask("scene_clear", core::Json::MakeObject());
+        Ask("scene_new", core::Json::MakeObject());
     }
     SECTION("closing the Editor") {
         Ask("engine_quit", core::Json::MakeObject());

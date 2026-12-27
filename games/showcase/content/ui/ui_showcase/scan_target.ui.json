@@ -220,15 +220,7 @@
         "Panel": {
           "style": "scan_frame"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.locked",
-              "to": "Visibility.value"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "loop": true,
           "keys": [
             {
@@ -240,6 +232,14 @@
             },
             {
               "time_sec": 0.8
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.locked",
+              "to": "Visibility.value"
             }
           ]
         }

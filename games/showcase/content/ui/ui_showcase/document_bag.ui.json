@@ -47,7 +47,7 @@
           "top": "80px",
           "width": "1420px"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -560,19 +560,7 @@
           "top": "150px",
           "width": "580px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Bag.photo",
-              "to": "ImageNode.image"
-            },
-            {
-              "from": "Bag.selections",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -584,6 +572,18 @@
             {
               "rotation": 1.7,
               "time_sec": 0.28
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.photo",
+              "to": "ImageNode.image"
+            },
+            {
+              "from": "Bag.selections",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         },

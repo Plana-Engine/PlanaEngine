@@ -119,7 +119,7 @@ std::optional<usize> Runtime::Impl::RestoreKeyframeBefore(u64 EndTick) {
     UntilKeyframe.OtherPlayerTicks.KeepFirst(From.Tick);
     UntilKeyframe.ReplayedChanges.resize(From.ReplayedChangeCount);
     std::erase_if(UntilKeyframe.UnreplayableChanges, [&From](const UnreplayableChange& Change) {
-        return Change.SimTick >= From.SimTick;
+        return Change.RecordingTick >= From.Tick;
     });
     Recording = InputRecordingState{
         .StartPending = false,

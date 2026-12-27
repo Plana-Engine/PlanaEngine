@@ -287,7 +287,7 @@ void WarnIfTooLarge(const FollowPathsWorld& World, world::EntityId Entity) {
     }
     constexpr f32 RoundingM = 0.01f;
     const NavigationMeshConfig Walker;
-    const f32 HeightM = 2.0f * (Character->StandingCapsuleHalfHeightM + Character->CapsuleRadiusM);
+    const f32 HeightM = 2.0f * (Character->StandingCylinderHalfHeightM + Character->CapsuleRadiusM);
     if (Character->CapsuleRadiusM > Walker.AgentRadiusM + RoundingM || HeightM > Walker.AgentHeightM + RoundingM) {
         PLANA_LOG_WARN(
             "NavigationAgent {} (radius {:.2f} m, height {:.2f} m) is larger than what the navigation mesh is made for "

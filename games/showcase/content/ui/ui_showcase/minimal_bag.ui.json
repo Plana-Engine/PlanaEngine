@@ -14,7 +14,7 @@
           "top": "0px",
           "width": "100%"
         },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -86,15 +86,7 @@
         "Panel": {
           "style": "min_ring"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Bag.selections",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "easing": "EaseOut",
@@ -104,6 +96,14 @@
             },
             {
               "time_sec": 0.45
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.selections",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }
@@ -122,15 +122,7 @@
           "top": "300px",
           "width": "500px"
         },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "Bag.selections",
-              "to": "UiClip.play_count"
-            }
-          ]
-        },
-        "UiClip": {
+        "UiAnimation": {
           "keys": [
             {
               "opacity": 0.0,
@@ -138,6 +130,14 @@
             },
             {
               "time_sec": 0.5
+            }
+          ]
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.selections",
+              "to": "UiAnimation.replay_trigger"
             }
           ]
         }

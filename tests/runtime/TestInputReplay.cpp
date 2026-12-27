@@ -337,7 +337,7 @@ TEST_CASE(
         const core::Json Status = Invoke(Dispatcher, "replay_inspect", core::Json::MakeObject());
         CHECK(Status["phase"] == "idle");
         CHECK(Status["recording"]["tick_count"] == Frames);
-        CHECK(Status["recording"]["unrepeated_changes"].IsEmpty());
+        CHECK(Status["recording"]["unreplayable_changes"].IsEmpty());
 
         CHECK(
             InvokeError(Dispatcher, "replay_save", {{"path", "capture/replays/x.json"}}).find(".replay.json") !=
@@ -358,7 +358,7 @@ TEST_CASE(
         RecordingText = *RecordingRead;
 
         const core::Json Recording = plana::test::ParseJsonText(RecordingText);
-        CHECK(Recording["schema_version"] == 4);
+        CHECK(Recording["schema_version"] == 5);
         CHECK(Recording["ticks"].IsArray());
         CHECK(Recording["tuning"].Contains("spring_bone"));
         CHECK(Recording["start_scene"]["entities"].IsArray());
@@ -581,8 +581,8 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     core::Result<core::Json> Built = Engine.BuildReplay();
     REQUIRE(Built);
     const core::Json Recording = *std::move(Built);
-    REQUIRE(Recording["repeated_changes"].Size() == 1u);
-    CHECK(Recording["repeated_changes"][0]["tick"] == 10u);
+    REQUIRE(Recording["replayed_changes"].Size() == 1u);
+    CHECK(Recording["replayed_changes"][0]["tick"] == 10u);
 
     REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"reference_rate_hz", StartRate + 30.0}}));
     REQUIRE(Engine.StartReplay(Recording));
@@ -601,8 +601,8 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     CHECK(ReferenceRate() == StartRate + 12.0f);
 
     core::Json Broken = Recording;
-    Broken["repeated_changes"] = "none";
-    CHECK(plana::test::FailureMessage(Engine.StartReplay(Broken)).find("repeated_changes") != std::string::npos);
+    Broken["replayed_changes"] = "none";
+    CHECK(plana::test::FailureMessage(Engine.StartReplay(Broken)).find("replayed_changes") != std::string::npos);
     Broken = Recording;
     Broken["start_scene"] = core::Json{{"entities", "none"}};
     CHECK_FALSE(Engine.StartReplay(Broken));
@@ -625,10 +625,10 @@ TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[
     core::Result<core::Json> Built = Engine.BuildReplay();
     REQUIRE(Built);
     const core::Json Recording = *std::move(Built);
-    REQUIRE(Recording["repeated_changes"].Size() == 1u);
-    CHECK(Recording["repeated_changes"][0]["tick"] == 10u);
-    CHECK(Recording["repeated_changes"][0]["request"] == "TeleportRequest");
-    CHECK(Recording["unrepeated_changes"].IsEmpty());
+    REQUIRE(Recording["replayed_changes"].Size() == 1u);
+    CHECK(Recording["replayed_changes"][0]["tick"] == 10u);
+    CHECK(Recording["replayed_changes"][0]["request"] == "TeleportRequest");
+    CHECK(Recording["unreplayable_changes"].IsEmpty());
 
     REQUIRE(Engine.StartReplay(Recording));
     for (u32 Frame = 0; Frame < 200 && Engine.IsReplayActive(); ++Frame) {
@@ -642,7 +642,7 @@ TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[
     PlayScript(Engine, 1);
     Built = Engine.BuildReplay();
     REQUIRE(Built);
-    const core::Json& Unrepeated = (*Built)["unrepeated_changes"];
+    const core::Json& Unrepeated = (*Built)["unreplayable_changes"];
     REQUIRE(Unrepeated.Size() == 1u);
     CHECK(Unrepeated[0]["change"] == "player_input");
 }
@@ -662,13 +662,12 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     core::Result<core::Json> Built = Engine.BuildReplay();
     REQUIRE(Built);
     const core::Json Recording = *std::move(Built);
-    const core::Json& Changes = Recording["unrepeated_changes"];
+    const core::Json& Changes = Recording["unreplayable_changes"];
     REQUIRE(Changes.Size() == 1u);
     CHECK(Changes[0]["change"] == "scene_edit");
-    REQUIRE(Recording["start_tick"].IsNumber());
-    CHECK(Changes[0]["tick"] == test::ValueOf(Recording["start_tick"].AsU64()) + 10u);
-    REQUIRE(Recording["repeated_changes"].Size() == 1u);
-    CHECK(Recording["repeated_changes"][0]["domain"] == "spring_bone");
+    CHECK(Changes[0]["tick"] == 10u);
+    REQUIRE(Recording["replayed_changes"].Size() == 1u);
+    CHECK(Recording["replayed_changes"][0]["domain"] == "spring_bone");
 
     core::Result<core::Json> Started = Engine.StartReplay(Recording);
     REQUIRE(Started);

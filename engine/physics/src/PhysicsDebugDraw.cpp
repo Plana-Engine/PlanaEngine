@@ -169,7 +169,7 @@ void DrawCollider(
 ) {
     const core::Vec3& Scale = Placed.Scale;
     const f32 RoundRadius = Collider.RadiusM * std::max(Scale.x, Scale.z);
-    const f32 HalfHeight = Collider.HalfHeightM * Scale.y;
+    const f32 HalfHeight = Collider.CylinderHalfHeightM * Scale.y;
     switch (Collider.Shape) {
         case ColliderShapeKind::Sphere:
             OutDebug.AddWireSphere(

@@ -27,7 +27,7 @@ using InteractionWorld = world::SystemWorld<
     world::Reads<
         InteractableComponent,
         InteractorComponent,
-        InteractorAffordancesComponent,
+        InteractorOverridesComponent,
         PlayerComponent,
         PlayerInputs,
         world::FixedTime,
@@ -45,7 +45,7 @@ using InteractionWorld = world::SystemWorld<
 
 struct EvaluatedAction {
     InteractionOptionItem Option{};
-    bool OneTakerPerTick = false;
+    bool OncePerTick = false;
     bool RequiresLineOfSight = true;
 
     [[nodiscard]] bool IsAvailable() const noexcept {
@@ -201,7 +201,7 @@ void CancelProgress(
     world::EntityId Target,
     const InteractionActionItem& Authored
 ) {
-    const auto* Affordances = World.TryGet<InteractorAffordancesComponent>(Interactor);
+    const auto* Affordances = World.TryGet<InteractorOverridesComponent>(Interactor);
     if (Affordances == nullptr || World.Resolve(Affordances->Target) != Target) {
         return nullptr;
     }
@@ -229,7 +229,7 @@ void CancelProgress(
     const InteractionActionItem& Authored
 ) {
     const bool TakenThisTick =
-        Authored.OneTakerPerTick && std::ranges::contains(TargetRuntime.ActionsTakenThisTick, Authored.Action);
+        Authored.OncePerTick && std::ranges::contains(TargetRuntime.ActionsTakenThisTick, Authored.Action);
     if (Authored.Action.IsEmpty() || TakenThisTick) {
         return std::nullopt;
     }
@@ -245,7 +245,7 @@ void CancelProgress(
              .Priority = Authored.Priority,
              .DurationSec = Authored.DurationSec,
              .InputMode = TogglesInstead ? InteractionInputMode::Toggle : Authored.InputMode},
-        .OneTakerPerTick = Authored.OneTakerPerTick,
+        .OncePerTick = Authored.OncePerTick,
         .RequiresLineOfSight = Authored.RequiresLineOfSight,
     };
     InteractionOptionItem& Option = Evaluated.Option;
@@ -352,7 +352,7 @@ void CompleteInteraction(
     InteractorRuntimeComponent& Focus
 ) {
     auto& TargetRuntime = World.Get<InteractableRuntimeComponent>(Target);
-    if (Chosen.OneTakerPerTick) {
+    if (Chosen.OncePerTick) {
         TargetRuntime.ActionsTakenThisTick.push_back(Chosen.Option.Action);
     }
     if (InteractionSlotStateItem* Slot = FindSlotOfAction(TargetRuntime, Chosen.Option.Slot)) {
@@ -681,8 +681,9 @@ void StepInteractor(
     const auto* Player = World.TryGet<PlayerComponent>(PlayerEntity);
     const platform::ResolvedInputActions* Input =
         Player != nullptr && !Time.IsPaused() ? &World.GetResource<PlayerInputs>().ForPlayer(*Player) : nullptr;
-    const core::StringId CycleAction = Interactor.Settings.CycleAction;
-    if (Input != nullptr && Options.size() > 1u && !CycleAction.IsEmpty() && Input->WasActionPressed(CycleAction)) {
+    const core::StringId CycleInputAction = Interactor.Settings.CycleInputAction;
+    if (Input != nullptr && Options.size() > 1u && !CycleInputAction.IsEmpty() &&
+        Input->WasActionPressed(CycleInputAction)) {
         Selected = (Selected + 1u) % Options.size();
     }
     ShowOptions(World, Candidate, Options, Selected, Focus);

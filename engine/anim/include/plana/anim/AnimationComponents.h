@@ -141,7 +141,7 @@ struct LocomotionInputRuntimeComponent {
 };
 
 struct LookAtIkComponent {
-    core::WorldPosition64 TargetWorld{0.0, 1.6, -5.0};
+    core::WorldPosition64 TargetWorldPosition{0.0, 1.6, -5.0};
     f32 Weight = 0.0f;
     core::Degrees MaxYawDeg{75.0f};
     core::Degrees MaxPitchDeg{50.0f};

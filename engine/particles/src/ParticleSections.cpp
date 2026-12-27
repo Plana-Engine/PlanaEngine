@@ -162,18 +162,20 @@ template <typename ValuesType, typename GetValuesType>
                 &Emitter::ConeVelocity,
                 std::move(
                     core::TypeBuilder<ParticleConeVelocity>()
-                        .Field("AngleDeg", &ParticleConeVelocity::AngleDeg)
+                        .Field("HalfAngleDeg", &ParticleConeVelocity::HalfAngleDeg)
                         .Required()
                         .Range(0.0, 180.0)
                         .Describe("How far from the effect's forward a particle may start; 180 is every way")
-                        .Field("InnerAngleDeg", &ParticleConeVelocity::InnerAngleDeg)
+                        .Field("InnerHalfAngleDeg", &ParticleConeVelocity::InnerHalfAngleDeg)
                         .Range(0.0, 180.0)
-                        .Describe("No particle starts closer to forward than this; near angle_deg it makes a flat ring")
+                        .Describe(
+                            "No particle starts closer to forward than this; near half_angle_deg it makes a flat ring"
+                        )
                         .Field("SpeedMps", &ParticleConeVelocity::SpeedMps)
                         .Required()
                         .Describe("Starting speed in meters per second")
                 ),
-                Emitter{.ConeVelocity = {.AngleDeg = core::Degrees{20.0f}, .SpeedMps = {.Min = 0.5f, .Max = 1.0f}}}
+                Emitter{.ConeVelocity = {.HalfAngleDeg = core::Degrees{20.0f}, .SpeedMps = {.Min = 0.5f, .Max = 1.0f}}}
             );
         case ParticleStartModule::Size:
             return MakeSection(
@@ -569,7 +571,7 @@ template <typename ValuesType, typename GetValuesType>
                 .Field("NegativeTexture", &ParticleSixWayLight::NegativeTexture)
                 .Required()
                 .Describe("Red, green, blue: light from the left, from below, from behind")
-                .Field("SelfShadow", &ParticleSixWayLight::SelfShadow)
+                .Field("SelfShadowScale", &ParticleSixWayLight::SelfShadowScale)
                 .AtLeast(0.0)
                 .Describe("How much the emitter's particles shade each other; 0 is not at all")
                 .Field("ShadesEffect", &ParticleSixWayLight::ShadesEffect)
