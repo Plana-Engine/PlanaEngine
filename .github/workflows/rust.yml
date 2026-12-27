@@ -16,7 +16,6 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   check:
@@ -47,6 +46,23 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # With these the drawing tests run, on the CPU. Without them they skip themselves, as on Windows.
+      - name: Install the Slang compiler and Vulkan on the CPU
+        if: runner.os == 'Linux'
+        env:
+          VERSION: "2026.12"
+          SHA256: "2409ecc7b6710783e05fd59792558c275c637e3e3c37fb5054fcfc858e570d82"
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/slang.tar.gz" \
+            "https://github.com/shader-slang/slang/releases/download/v$VERSION/slang-$VERSION-linux-x86_64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/slang.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/slang"
+          tar -xzf "$RUNNER_TEMP/slang.tar.gz" -C "$RUNNER_TEMP/slang"
+          echo "PLANA_SLANG_DIR=$RUNNER_TEMP/slang" >> "$GITHUB_ENV"
+          sudo rm -f /var/lib/man-db/auto-update
+          scripts/ci/apt_update.sh
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
 
       - name: Test
         run: cargo test --workspace --locked
