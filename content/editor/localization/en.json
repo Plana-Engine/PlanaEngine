@@ -592,7 +592,6 @@
   "editor.status.new_scene": "Created new empty scene",
   "editor.status.no_floor": "There is nothing under the selection",
   "editor.status.no_scene_file": "No scene file is open",
-  "editor.status.no_scene_path": "Scene path is empty",
   "editor.status.not_for_emitters": "Select an emitter first; entities belong to scenes and prefabs",
   "editor.status.not_playing": "Nothing is playing",
   "editor.status.nothing_to_import": "The folder has no files to import: {path}",
