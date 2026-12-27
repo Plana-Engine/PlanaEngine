@@ -14,7 +14,7 @@ use crate::components::Replicated;
 use crate::entity::EntityId;
 use crate::pool::{AnyPool, OpenedBy};
 use crate::query::Query;
-use crate::system::Access;
+use crate::system::{Access, Accessed};
 use crate::time::FixedTime;
 use plana_core::random::RandomStream;
 use plana_core::uuid::Uuid;
@@ -95,7 +95,7 @@ macro_rules! resource_param {
         impl<K, T: $trait> SystemParam<K> for Option<$param<'_, T>> {
             type Item<'w> = Option<$param<'w, T>>;
             fn declare(access: &mut Access) {
-                access.$lend(T::$name);
+                access.$lend(Accessed::Resource(T::$name));
             }
             fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Item<'w> {
                 let found = parts.resources.$lend(TypeId::of::<$holder<T>>(), T::$name)?;

@@ -1981,6 +1981,7 @@ dependencies = [
  "plana_physics",
  "plana_platform",
  "plana_runtime",
+ "plana_ui",
  "plana_world",
  "tempfile",
 ]
@@ -2651,6 +2652,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "showcase"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_anim",
+ "plana_asset",
+ "plana_core",
+ "plana_gameplay",
+ "plana_physics",
+ "plana_platform",
+ "plana_playtest",
+ "plana_runtime",
+ "plana_weather",
+ "plana_world",
+]
+
+[[package]]
 name = "simba"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2853,6 +2871,17 @@ dependencies = [
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "template_3d"
+version = "0.1.0"
+dependencies = [
+ "plana_core",
+ "plana_gameplay",
+ "plana_physics",
+ "plana_playtest",
+ "plana_world",
 ]
 
 [[package]]

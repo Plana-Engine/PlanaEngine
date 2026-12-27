@@ -58,11 +58,29 @@ impl Stage for SystemStage {
     }
 }
 
-/// What a system reads and writes, by name.
+/// A component and a resource may have the same name: a screen shows what the component `Bag` holds by the resource
+/// `Bag`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Accessed {
+    Component(&'static str),
+    Message(&'static str),
+    /// Also a `Service`.
+    Resource(&'static str),
+}
+
+impl Accessed {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Component(name) | Self::Message(name) | Self::Resource(name) => name,
+        }
+    }
+}
+
+/// What a system reads and writes.
 #[derive(Clone, Debug, Default)]
 pub struct Access {
-    pub reads: Vec<&'static str>,
-    pub writes: Vec<&'static str>,
+    pub reads: Vec<Accessed>,
+    pub writes: Vec<Accessed>,
     pub sends: Vec<&'static str>,
     pub takes: Vec<&'static str>,
     pub read_messages: Vec<&'static str>,
@@ -71,31 +89,31 @@ pub struct Access {
     pub(crate) clashes: Vec<&'static str>,
 }
 
-fn add(list: &mut Vec<&'static str>, name: &'static str) {
-    if !list.contains(&name) {
-        list.push(name);
+fn add<T: PartialEq>(list: &mut Vec<T>, entry: T) {
+    if !list.contains(&entry) {
+        list.push(entry);
     }
 }
 
 impl Access {
-    pub fn read(&mut self, name: &'static str) {
-        if self.writes.contains(&name) {
-            add(&mut self.clashes, name);
+    pub fn read(&mut self, data: Accessed) {
+        if self.writes.contains(&data) {
+            add(&mut self.clashes, data.name());
         }
-        add(&mut self.reads, name);
+        add(&mut self.reads, data);
     }
-    pub fn write(&mut self, name: &'static str) {
-        if self.writes.contains(&name) || self.reads.contains(&name) {
-            add(&mut self.clashes, name);
+    pub fn write(&mut self, data: Accessed) {
+        if self.writes.contains(&data) || self.reads.contains(&data) {
+            add(&mut self.clashes, data.name());
         }
-        add(&mut self.writes, name);
+        add(&mut self.writes, data);
     }
     pub fn read_message(&mut self, name: &'static str) {
-        self.read(name);
+        self.read(Accessed::Message(name));
         add(&mut self.read_messages, name);
     }
     pub fn write_message(&mut self, name: &'static str) {
-        self.write(name);
+        self.write(Accessed::Message(name));
         add(&mut self.written_messages, name);
     }
     fn use_queue(&mut self, name: &'static str) {
@@ -199,7 +217,7 @@ impl<S: Stage> System<S> {
         let mut access = Access::default();
         F::declare(&mut access);
         // What a system writes it also reads, and one name is enough.
-        access.reads.retain(|name| !access.writes.contains(name));
+        access.reads.retain(|data| !access.writes.contains(data));
         let function = name_of_function(type_name::<F>());
         Self {
             name: function.clone(),
