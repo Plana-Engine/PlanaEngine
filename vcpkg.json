@@ -37,7 +37,6 @@
     "miniaudio",
     "nlohmann-json",
     "opus",
-    "recastnavigation",
     "volk",
     "vulkan-headers",
     "vulkan-memory-allocator",
