@@ -55,6 +55,16 @@ cargo build -p plana_cooker && cargo build -p plana_compare --example pictures
 python3 -B tools/compare/compare_pictures.py                                # or only the scenes that are named after it
 ```
 
+Whole levels of the engine and the games, from their own camera or from a view that `--levels <file>` names (`from`, `to`, `fov_y_deg`, `ticks`; the names are those of `levels()` in the program).
+Both sides read the assets that are cooked in the C++ checkout, as the Rust cooker rounds HDR pictures and reads the shade colors of VRM 0.x differently on purpose:
+
+```
+python3 -B tools/compare/build_cpp.py --levels <that checkout> && cargo build --release -p plana_compare --example levels
+python3 -B tools/compare/compare_levels.py --cpp <that checkout>            # or only the levels that are named after it
+```
+
+At tick 0 both draw the same scene; later the bodies of physics are elsewhere.
+
 The sound mixer: every cooked sound, then random commands on several streams, sample by sample (release build of the C++ engine with cooked content):
 
 ```

@@ -86,7 +86,7 @@ struct Places {
     /// A place without a texture shows white.
     views: Vec<Option<wgpu::TextureView>>,
     free: Vec<u32>,
-    /// Made again only when a texture comes or goes, as it holds thousands of them.
+    /// Made again only when a texture comes or goes or the sampler changes, as it holds thousands of them.
     group: Option<wgpu::BindGroup>,
 }
 
@@ -157,8 +157,12 @@ impl TextureTable {
         self.places.clear(index);
     }
 
-    pub fn begin_frame(&mut self, use_mark: u64) {
-        self.use_mark = use_mark;
+    pub fn mark_all_unused(&mut self) {
+        self.use_mark += 1;
+    }
+
+    pub fn forget_group(&mut self) {
+        self.places.group = None;
     }
 
     pub fn group(&mut self, gpu: &Gpu, layout: &GroupLayout) -> Result<wgpu::BindGroup> {

@@ -5,6 +5,7 @@ use std::f32::consts::FRAC_1_PI;
 use plana_core::math::{Mat4, Vec2, Vec3, WorldPosition};
 
 use crate::camera::{Camera, Projection};
+use crate::clouds::clouds_of;
 use crate::gpu_types::{GpuSceneGlobals, SKY_TABLE_LIGHT, ScreenShape, columns};
 use crate::passes::sky_light::SkyLight;
 use crate::scene::RenderScene;
@@ -30,6 +31,8 @@ pub struct FrameView {
     /// Counts the frames since the camera last jumped.
     pub temporal_frame: u32,
     pub previous: PreviousView,
+    /// Whether the air and what is in it belong into the picture: neither into one of plain values nor into a plan.
+    pub shows_air: bool,
 }
 
 impl FrameView {
@@ -63,7 +66,6 @@ pub fn scene_globals(
     let mut globals = GpuSceneGlobals {
         camera_exposure: scene.camera_exposure,
         view_mode: scene.post_process.visualization_mode,
-        has_prepass_depth: 1,
         ..Default::default()
     };
     let is_averaged = scene.post_process.anti_aliasing == AntiAliasingMode::Taa;
@@ -124,7 +126,7 @@ fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView, is_averaged: boo
 }
 
 /// Patterns over the world repeat, so a place far away need not lose digits.
-fn within_pattern(value: f64) -> f32 {
+pub fn within_pattern(value: f64) -> f32 {
     const PERIOD: f64 = WORLD_PATTERN_PERIOD_M as f64;
     (value - (value / PERIOD).round() * PERIOD) as f32
 }
@@ -153,7 +155,8 @@ fn fill_environment(
     globals.has_brdf_lut = 1;
     if let Some(radius_km) = sky_light.tables_radius_km() {
         globals.has_sky_table = 1;
-        globals.has_air_table = 1;
+        globals.clouds = clouds_of(scene, view.to_sun, sky_light.cloud_towers());
+        globals.has_air_table = u32::from(view.shows_air);
         globals.camera_radius_km = radius_km;
         globals.sun_color_and_ibl_intensity[3] /= SKY_TABLE_LIGHT;
     }

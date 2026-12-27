@@ -4,21 +4,21 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::MaterialRecord;
+use plana_asset::format::{MaterialRecord, PixelFormat, TextureHeader};
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
-use plana_core::bail;
-use plana_core::error::Result;
+use plana_asset::texture::{Mip, Texture};
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_platform::files::Files;
+use plana_core::uuid::Uuid;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
 
-/// What anything logged as an error, and wrong use of Vulkan.
-static COMPLAINTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Everything that the tests of this process logged from warnings on.
+static LOGGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 struct ComplaintLogger;
 
@@ -31,33 +31,29 @@ impl log::Log for ComplaintLogger {
         if self.enabled(record.metadata()) {
             let text = format!("{} {}: {}", record.level(), record.target(), record.args());
             println!("{text}");
-            if record.level() != log::Level::Error && !text.contains("VALIDATION") {
-                return;
-            }
-            COMPLAINTS.lock().unwrap().push(text);
+            LOGGED.lock().unwrap().push(text);
         }
     }
 
     fn flush(&self) {}
 }
 
-struct NoFiles;
-
-impl Files for NoFiles {
-    fn read(&self, path: &str) -> Result<Vec<u8>> {
-        bail!("there is no '{path}'")
-    }
-    fn write(&self, _: &str, _: &str) -> Result<()> {
-        unreachable!("the renderer writes no files")
-    }
-    fn list(&self, _: &str, _: &str) -> Vec<String> {
-        Vec::new()
-    }
+fn engine_files() -> FileSystem {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let mut files = FileSystem::default();
+    files.mount_folder("engine", &content, 0, Access::ReadOnly);
+    files
 }
 
-/// For scenes that name no files.
-pub fn no_assets() -> AssetManager {
-    AssetManager::new(Arc::new(NoFiles))
+/// Of the engine itself, no game.
+pub fn engine_assets() -> AssetManager {
+    AssetManager::new(Arc::new(engine_files()))
+}
+
+pub fn engine_and_game_assets(game: &Path) -> AssetManager {
+    let mut files = engine_files();
+    files.mount_folder("game", game, 0, Access::ReadOnly);
+    AssetManager::new(Arc::new(files))
 }
 
 /// The renderer that all tests share in turn, as it takes seconds to open. It knows nothing of the pictures before.
@@ -67,6 +63,10 @@ pub fn open_renderer() -> Option<MutexGuard<'static, Renderer>> {
     let shared = RENDERER.as_ref()?;
     let mut renderer = shared.lock().unwrap_or_else(PoisonError::into_inner);
     renderer.forget_last_frame();
+    renderer.forget_light_probes();
+    // Tests give the same names to different materials.
+    renderer.mark_assets_unused();
+    renderer.free_unused_assets(&[]);
     Some(renderer)
 }
 
@@ -86,6 +86,7 @@ fn make_renderer() -> Option<Renderer> {
             shader_folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("shaders"),
             cache_folder: Path::new(env!("CARGO_TARGET_TMPDIR")).join("shader_cache"),
         },
+        pipeline_cache_file: None,
     };
     match Gpu::open(config) {
         Ok(gpu) => Some(Renderer::new(gpu).unwrap()),
@@ -150,32 +151,89 @@ impl MadeMaterial {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let number = COUNT.fetch_add(1, Ordering::Relaxed);
         let key = format!("engine://made_material_{number}");
-        let material = Material {
-            record,
-            ..Material::default()
-        };
         Self {
-            _in_use: assets.add_made(&key, material),
+            _in_use: add_material(assets, &key, record),
             key,
         }
     }
 
-    pub fn solid_box(&self, center: WorldPosition, size: Vec3) -> SceneObject {
-        let shape = ObjectShape::Builtin {
-            mesh: BuiltinMesh::Box,
-            checker: false,
-        };
-        let placement = Placement {
-            position: center,
-            scale: size,
-            ..Placement::default()
-        };
-        SceneObject {
-            material: Some(StringId::new(&self.key)),
-            wait_for_assets: true,
-            ..SceneObject::new(0, shape, placement)
-        }
+    pub fn object(&self, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
+        object_of(&self.key, mesh, placement)
     }
+
+    pub fn solid_box(&self, center: WorldPosition, size: Vec3) -> SceneObject {
+        solid_box(center, size, &self.key)
+    }
+}
+
+fn object_of(material: &str, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
+    let shape = ObjectShape::Builtin {
+        mesh,
+        checker: false,
+    };
+    SceneObject {
+        material: Some(StringId::new(material)),
+        wait_for_assets: true,
+        ..SceneObject::new(0, shape, placement)
+    }
+}
+
+/// A box of a material that the test made.
+pub fn solid_box(center: WorldPosition, size: Vec3, material: &str) -> SceneObject {
+    let placement = Placement {
+        position: center,
+        scale: size,
+        ..Placement::default()
+    };
+    object_of(material, BuiltinMesh::Box, placement)
+}
+
+/// For tests that draw the same few materials in many scenes: only one test at a time may use the key.
+pub fn add_material(assets: &AssetManager, key: &str, record: MaterialRecord) -> Lease<Material> {
+    let material = Material {
+        record,
+        ..Material::default()
+    };
+    assets.add_made(key, material)
+}
+
+/// A texture of 8 bits for each of 4 channels, by the bytes of its mips from the largest on.
+pub fn made_texture(width: u32, height: u32, mips: Vec<Vec<u8>>) -> Texture {
+    let header = TextureHeader {
+        width,
+        height,
+        array_layers: 1,
+        mip_levels: mips.len() as u32,
+        pixel_format: PixelFormat::Rgba8Unorm,
+        is_cubemap: 0,
+        is_normal_map: 0,
+        is_srgb: 0,
+        reserved: [0; 3],
+    };
+    let mips = (0..).zip(mips).map(|(level, pixels)| Mip {
+        level,
+        layer: 0,
+        width: (width >> level).max(1),
+        height: (height >> level).max(1),
+        pixels,
+    });
+    Texture {
+        header,
+        mips: mips.collect(),
+        logical_path: String::new(),
+        content_hash: Uuid::default(),
+    }
+}
+
+pub fn mean_difference(a: &Picture, b: &Picture) -> f64 {
+    let bytes = a.rgba8.iter().zip(&b.rgba8);
+    let sum: f64 = bytes.map(|(a, b)| f64::from(a.abs_diff(*b))).sum();
+    sum / (255.0 * a.rgba8.len() as f64)
+}
+
+pub fn pixel(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
+    let at = ((y * picture.width + x) * 4) as usize;
+    picture.rgba8[at..at + 4].try_into().unwrap()
 }
 
 /// The mean brightness of a part of the picture, from 0 to 1 as it is stored.
@@ -244,8 +302,19 @@ pub fn assert_looks_like(picture: &Picture, name: &str) {
     );
 }
 
+fn logged(is_wanted: impl Fn(&str) -> bool) -> Vec<String> {
+    let logged = LOGGED.lock().unwrap();
+    let wanted = logged.iter().filter(|text| is_wanted(text));
+    wanted.cloned().collect()
+}
+
+pub fn logged_with(words: &str) -> Vec<String> {
+    logged(|text| text.contains(words))
+}
+
+/// Nothing logged an error, and Vulkan was used right.
 pub fn assert_no_complaints() {
-    let complaints = COMPLAINTS.lock().unwrap();
+    let complaints = logged(|text| text.starts_with("ERROR") || text.contains("VALIDATION"));
     assert!(complaints.is_empty(), "{complaints:#?}");
 }
 
@@ -253,7 +322,7 @@ pub fn assert_draws(scene: &RenderScene, name: &str) {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let assets = no_assets();
+    let assets = engine_assets();
     for _ in 0..3 {
         renderer.draw(scene, &assets, (640, 360)).unwrap();
     }

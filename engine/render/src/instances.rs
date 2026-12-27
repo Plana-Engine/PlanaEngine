@@ -1,6 +1,5 @@
 //! What the shaders need to know about each object of a scene, and which of them the GPU cannot draw by itself.
 
-use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
@@ -12,7 +11,7 @@ use plana_core::reflect::NamedEnum;
 use plana_rhi::Gpu;
 
 use crate::assets::GpuAssets;
-use crate::camera::Camera;
+use crate::camera::{Camera, ViewShape};
 use crate::deform_jobs::{DeformJobs, Pose};
 use crate::draw_lists::SurfaceKind;
 use crate::frustum::Frustum;
@@ -23,15 +22,17 @@ use crate::gpu_types::{
     INSTANCE_FLAG_CUSTOM_SHADER, INSTANCE_FLAG_DEFORMED, INSTANCE_FLAG_DOUBLE_SIDED,
     INSTANCE_FLAG_HAIR_STENCIL, INSTANCE_FLAG_HAS_EXTRA, INSTANCE_FLAG_LIGHT_SOURCE,
     INSTANCE_FLAG_OUTLINE, INSTANCE_FLAG_OUTLINE_NORMAL, INSTANCE_FLAG_OVERRIDE_SHADING,
-    INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT, INSTANCE_OVERRIDE_MODEL_SHIFT,
-    MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK, MATERIAL_FLAG_DOUBLE_SIDED, columns,
+    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT,
+    INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK,
+    MATERIAL_FLAG_DOUBLE_SIDED, columns,
 };
-use crate::materials::BuiltinMaterial;
+use crate::materials::{BuiltinMaterial, MaterialTable};
 use crate::scene::{
     EyeLook, FaceFrame, MeshCopies, MeshCopyGroup, ObjectShape, RenderScene, SceneObject,
     ShadingOverride,
 };
 use crate::settings::{ToonShadingParams, Wind};
+use crate::transparent_order::{Transparent, TransparentItem};
 use crate::uploads::Urgency;
 
 /// Rounded down to what the caster maps can tell apart.
@@ -156,6 +157,16 @@ fn wind_reach_m(material: &GpuMaterialData, wind: &Wind, height_m: f32) -> f32 {
     let push =
         wind.velocity_mps.length() / REFERENCE_WIND_MPS * (1.0 + wind.gustiness + SWAY_SHARE);
     (push * material.wind_bend * height_m * height_m).min(height_m) + push * material.wind_flutter_m
+}
+
+/// From the camera to the nearest place of what lies in the bounds.
+fn distance_to(bounds: &Bounds) -> f32 {
+    (bounds.center.length() - bounds.radius_m.max(0.0)).max(0.0)
+}
+
+/// How much of the world a pixel covers at that distance.
+fn pixel_size_m(shape: ViewShape, picture_height: u32, distance_m: f32) -> f32 {
+    2.0 * shape.half_extent_at(distance_m).y / picture_height.max(1) as f32
 }
 
 /// The coarsest level that strays from the full mesh by no more than the allowed error.
@@ -330,26 +341,11 @@ pub struct SingleDraw {
     /// Of a toon character: the face, the eyes and the brows.
     pub is_face_part: bool,
     /// A face part that can lie over the eyes.
-    #[expect(dead_code, reason = "the toon passes that are being ported read it")]
     pub covers_eyes: bool,
     /// 0 for what does not show through hair.
     pub opacity_through_hair: f32,
     pub custom_shader: Option<Arc<str>>,
     pub distance_squared: f32,
-    /// Orders draws at the same distance: the object, then the part of it.
-    pub order: (u32, u32),
-}
-
-impl SingleDraw {
-    /// What is further away is drawn first.
-    fn compare_order(&self, other: &Self) -> Ordering {
-        let distance = |draw: &Self| {
-            let distance = draw.distance_squared;
-            if distance.is_finite() { distance } else { 0.0 }
-        };
-        let by_distance = distance(other).total_cmp(&distance(self));
-        by_distance.then_with(|| self.order.cmp(&other.order))
-    }
 }
 
 /// What of the scene can show in the picture, for work that is left out when it cannot.
@@ -374,10 +370,20 @@ impl Sight {
     }
 }
 
+/// The particles of one emitter that are meshes.
+pub struct ParticleMeshes {
+    pub instances: Range<usize>,
+    /// Of each particle, one instance for each.
+    pub part_count: usize,
+}
+
 /// The instances of a frame.
 #[derive(Default)]
 pub struct Instances {
     pub data: Vec<GpuInstanceData>,
+    pub particle_meshes: Vec<ParticleMeshes>,
+    /// Rays miss copies, so their shadows come from the shadow maps.
+    pub has_copies_with_shadows: bool,
     /// Of the drawn level of detail of each instance.
     pub vertex_counts: Vec<u32>,
     /// Which kinds of surfaces the main view has, by `SurfaceKind::index`.
@@ -416,7 +422,6 @@ struct Filler<'a> {
 /// What is the same for all parts of an object, some of it made when the first part needs it.
 struct PreparedObject<'a> {
     object: &'a SceneObject,
-    index: u32,
     frame: ObjectFrame,
     morphs: Option<Range<u32>>,
     character_id: Option<u32>,
@@ -432,8 +437,8 @@ impl Instances {
             character_count: 0,
             shaders: HashMap::new(),
         };
-        for (index, object) in (0..).zip(&source.scene.objects) {
-            filler.add_object(index, object);
+        for object in &source.scene.objects {
+            filler.add_object(object);
         }
         filler.instances
     }
@@ -444,12 +449,58 @@ impl Instances {
         singles.filter(|draw| draw.custom_shader.is_some() && !draw.is_transparent)
     }
 
-    /// Transparent surfaces, the furthest first.
-    pub fn transparent(&self) -> Vec<&SingleDraw> {
-        let singles = self.singles.iter();
-        let mut transparent: Vec<_> = singles.filter(|draw| draw.is_transparent).collect();
-        transparent.sort_by(|a, b| a.compare_order(b));
-        transparent
+    /// For `transparent_runs`.
+    pub fn transparent(&self) -> impl Iterator<Item = TransparentItem> {
+        let singles = self.singles.iter().enumerate();
+        let transparent = singles.filter(|(_, draw)| draw.is_transparent);
+        transparent.map(|(place, draw)| TransparentItem {
+            what: Transparent::Surface(place),
+            sort_priority: 0,
+            distance_squared: draw.distance_squared,
+        })
+    }
+
+    /// Makes room for particles that are meshes. All are alike until the GPU gives each its place, its size and its color.
+    /// Returns the first instance; those of one particle, one for each part, stand next to each other.
+    pub fn add_particles(
+        &mut self,
+        parts: &[MeshPart],
+        materials: &MaterialTable,
+        particle_count: u32,
+    ) -> u32 {
+        let instance_of = |part: &MeshPart| {
+            let material = materials.get(part.material_index);
+            let is_toon = material.shading_model == ShadingModel::Toon as u32;
+            GpuInstanceData {
+                bounding_sphere: part.center.extend(part.radius_m).to_array(),
+                first_index: part.lods[0].first_index,
+                index_count: part.lods[0].index_count,
+                base_vertex: part.base_vertex as i32,
+                extra_vertex_base: part.extra_vertex_base,
+                material_index: part.material_index,
+                flags: INSTANCE_FLAG_CAST_SHADOW
+                    | INSTANCE_FLAG_PARTICLE
+                    | translate_flags(part.vertex_flags, &VERTEX_FLAGS)
+                    | translate_flags(material.material_flags, &MATERIAL_FLAGS)
+                    | if is_toon { INSTANCE_FLAG_TOON } else { 0 },
+                ..Default::default()
+            }
+        };
+        let of_one: Vec<_> = parts.iter().map(instance_of).collect();
+        for instance in &of_one {
+            self.has_kind[SurfaceKind::of_instance(instance.flags).index() as usize] = true;
+        }
+        let first = self.data.len() as u32;
+        for _ in 0..particle_count {
+            self.data.extend_from_slice(&of_one);
+            let vertex_counts = parts.iter().map(|part| part.lods[0].vertex_count);
+            self.vertex_counts.extend(vertex_counts);
+        }
+        self.particle_meshes.push(ParticleMeshes {
+            instances: first as usize..self.data.len(),
+            part_count: parts.len(),
+        });
+        first
     }
 
     /// Points the instances with moved vertices at where the frame has room for these.
@@ -464,12 +515,11 @@ impl Instances {
 }
 
 impl Filler<'_> {
-    fn add_object(&mut self, index: u32, object: &SceneObject) {
+    fn add_object(&mut self, object: &SceneObject) {
         let source = self.source;
         let camera = source.camera.world_origin;
         let mut prepared = PreparedObject {
             object,
-            index,
             frame: ObjectFrame::new(object, camera, source.previous_camera),
             morphs: None,
             character_id: None,
@@ -522,8 +572,8 @@ impl Filler<'_> {
 
     fn add_parts(&mut self, prepared: &mut PreparedObject<'_>, parts: &[MeshPart]) {
         let Some(copies) = prepared.object.copies else {
-            for (part_index, part) in (0..).zip(parts) {
-                self.add_part(prepared, part, part_index, ITSELF);
+            for part in parts {
+                self.add_part(prepared, part, ITSELF);
             }
             return;
         };
@@ -537,6 +587,7 @@ impl Filler<'_> {
         let Some(first) = self.assets.mesh_copies(source.gpu, copies) else {
             return;
         };
+        self.instances.has_copies_with_shadows |= prepared.object.cast_shadows;
         for group in &copies.groups {
             let count = count_seen_copies(copies, group, &prepared.frame);
             if count > 0 {
@@ -545,8 +596,8 @@ impl Filler<'_> {
                     first: first + group.copies.start,
                     count,
                 };
-                for (part_index, part) in (0..).zip(parts) {
-                    self.add_part(prepared, part, part_index, drawn);
+                for part in parts {
+                    self.add_part(prepared, part, drawn);
                 }
             }
         }
@@ -562,9 +613,8 @@ impl Filler<'_> {
         if let Some(forced) = object.forced_lod {
             return (forced as usize).min(part.lod_count - 1);
         }
-        let distance_m = (bounds.center.length() - bounds.radius_m.max(0.0)).max(0.0);
-        let half_height_m = self.source.camera.view_shape().half_extent_at(distance_m).y;
-        let pixel_m = 2.0 * half_height_m / self.source.picture_height.max(1) as f32;
+        let shape = self.source.camera.view_shape();
+        let pixel_m = pixel_size_m(shape, self.source.picture_height, distance_to(bounds));
         let allowed_m = pixel_m / (object.lod_distance_scale.max(0.1) * world_scale);
         select_lod(part.lods(), allowed_m)
     }
@@ -587,7 +637,6 @@ impl Filler<'_> {
         &mut self,
         prepared: &mut PreparedObject<'_>,
         part: &MeshPart,
-        part_index: u32,
         drawn: DrawnCopies<'_>,
     ) {
         let source = self.source;
@@ -703,7 +752,6 @@ impl Filler<'_> {
             opacity_through_hair: shading.opacity_through_hair(&scene.toon.shading),
             custom_shader,
             distance_squared: bounds.center.dot(bounds.center),
-            order: (prepared.index, part_index),
         };
         if drawn.group.is_none() && scene.selected_entity_ids.contains(&object.entity_id) {
             instances.selected.push(draw.instance);
@@ -739,5 +787,61 @@ pub fn pack_mesh_copy(copy: &crate::scene::MeshCopy) -> crate::gpu_types::GpuMes
     crate::gpu_types::GpuMeshCopy {
         position_and_scale: copy.position.extend(copy.scale).to_array(),
         rotation_and_visible_m: [sign * x, sign * y, sign * z, copy.visible_distance_m],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use plana_core::math::Vec2;
+
+    use super::*;
+
+    fn ball(center: Vec3, radius_m: f32) -> Bounds {
+        Bounds {
+            center,
+            radius_m,
+            rest_radius_m: radius_m,
+        }
+    }
+
+    #[test]
+    fn a_large_mesh_is_as_near_as_its_nearest_place() {
+        let around_the_camera = ball(Vec3::new(30.0, -1.0, 0.0), 60.0);
+        assert_eq!(distance_to(&around_the_camera), 0.0);
+        let ahead = ball(Vec3::new(0.0, 0.0, 50.0), 0.5);
+        assert!((distance_to(&ahead) - 49.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_pixel_covers_more_the_farther_it_looks_and_the_fewer_there_are() {
+        let is_near = |size: f32, expected: f32| (size - expected).abs() < 1e-6;
+        // The view is twice as high as it is far.
+        let perspective = ViewShape {
+            half_slope: Vec2::splat(1.0),
+            half_offset: Vec2::ZERO,
+        };
+        assert!(is_near(pixel_size_m(perspective, 1000, 10.0), 0.02));
+        assert!(is_near(pixel_size_m(perspective, 500, 10.0), 0.04));
+        assert!(is_near(pixel_size_m(perspective, 1000, 0.0), 0.0));
+
+        let orthographic = ViewShape {
+            half_slope: Vec2::ZERO,
+            half_offset: Vec2::splat(5.0),
+        };
+        for distance_m in [10.0, 80.0] {
+            assert!(is_near(pixel_size_m(orthographic, 1000, distance_m), 0.01));
+        }
+    }
+
+    #[test]
+    fn the_coarsest_level_within_the_allowed_error_is_drawn() {
+        let levels = [0.0, 0.01, 0.04].map(|simplify_error_m| LodRange {
+            simplify_error_m,
+            ..LodRange::default()
+        });
+        for (allowed_error_m, chosen) in [(0.0, 0), (0.009, 0), (0.01, 1), (0.05, 2)] {
+            assert_eq!(select_lod(&levels, allowed_error_m), chosen);
+        }
+        assert_eq!(select_lod(&levels[..1], 1.0), 0);
     }
 }

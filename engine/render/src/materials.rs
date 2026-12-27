@@ -44,7 +44,9 @@ pub struct MaterialTable {
     cached: HashMap<String, CachedMaterial>,
     free: Vec<u32>,
     buffer: StorageBuffer<GpuMaterialData>,
-    is_changed: bool,
+    /// Goes up with every change.
+    pub revision: u64,
+    uploaded_revision: u64,
     overrides: Arc<MaterialOverrides>,
     frame: u64,
     use_mark: u64,
@@ -74,17 +76,21 @@ impl MaterialTable {
             cached: HashMap::new(),
             free: Vec::new(),
             buffer: StorageBuffer::new(gpu, "materials"),
-            is_changed: true,
+            revision: 1,
+            uploaded_revision: 0,
             overrides: Arc::default(),
             frame: 0,
             use_mark: 0,
         }
     }
 
-    pub fn begin_frame(&mut self, frame: u64, use_mark: u64, overrides: &Arc<MaterialOverrides>) {
+    pub fn begin_frame(&mut self, frame: u64, overrides: &Arc<MaterialOverrides>) {
         self.frame = frame;
-        self.use_mark = use_mark;
         self.overrides = Arc::clone(overrides);
+    }
+
+    pub fn mark_all_unused(&mut self) {
+        self.use_mark += 1;
     }
 
     pub fn get(&self, index: u32) -> &GpuMaterialData {
@@ -97,7 +103,7 @@ impl MaterialTable {
 
     /// Writes the changes of this frame.
     pub fn upload(&mut self, gpu: &Gpu) -> &wgpu::Buffer {
-        if std::mem::take(&mut self.is_changed) {
+        if std::mem::replace(&mut self.uploaded_revision, self.revision) != self.revision {
             let data: Vec<_> = self.entries.iter().map(|entry| entry.data).collect();
             self.buffer.write(gpu, &data);
         }
@@ -164,13 +170,13 @@ impl MaterialTable {
         entry.custom_shader.clone_from(&material.custom_shader);
         if entry.data != data {
             entry.data = data;
-            self.is_changed = true;
+            self.revision += 1;
         }
         index
     }
 
     fn add_entry(&mut self) -> u32 {
-        self.is_changed = true;
+        self.revision += 1;
         let entry = Entry {
             data: plain_white(),
             custom_shader: None,

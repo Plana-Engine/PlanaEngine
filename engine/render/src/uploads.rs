@@ -9,7 +9,7 @@ const MOST_BYTES_PER_FRAME: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Default)]
 pub struct UploadBudget {
-    frame_bytes: usize,
+    pub frame_bytes: usize,
     /// Something that this frame needs is still loading, or has to wait for the next frame.
     pub has_assets_left: bool,
 }

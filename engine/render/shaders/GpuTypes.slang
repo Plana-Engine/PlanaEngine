@@ -652,7 +652,7 @@ struct IblBakePushConstants {
     IblBakeMode Mode = IblBakeMode::Sky;
     u32 FaceIndex = 0;
     u32 SampleCount = 64;
-    u32 HasSky = 0;
+    u32 SkyTextureBindless = 0xFFFFFFFFu;
     u32 HasSkyTable = 0;
     f32 SkyYawRadians = 0.0f;
     u32 PanoramaCubeDimension = 0;
@@ -742,9 +742,6 @@ struct GpuFogParams {
     Vec4 WeatherAlbedoAndDensity = {1.0f, 1.0f, 1.0f, 0.0f};
     Vec4 WeatherTravelM = {0.0f, 0.0f, 0.0f, 0.0f}; // w: how much the wind lifts from the ground, from 0 to 1
     Array<UVec4, 16> BeamLightIndices = {};
-};
-
-struct VolumetricPushConstants {
 };
 
 struct GpuParticle {

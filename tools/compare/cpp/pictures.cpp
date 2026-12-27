@@ -54,6 +54,23 @@ core::Quat Rotation(const core::Json& Value) {
                            : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
+// What the default look leaves off.
+void ToonLook(render::RenderToonSettings& Toon) {
+    Toon.Shading.Eyes.LayersBlend = 1.0f;
+    Toon.Shading.HairShine.StrandSplit = 0.6f;
+    Toon.Shading.HairShine.FineStrandStrength = 0.5f;
+    Toon.Shading.HairShine.ShadeSphericalBlend = 0.4f;
+    Toon.Shading.Shine.FabricRoughnessLookBlend = 0.7f;
+    Toon.Shading.Shine.FabricFiberRatio = 0.3f;
+    Toon.Shading.Light.ShadeSkyColorBlend = 0.5f;
+    Toon.Shading.Light.SkinWarmingRatio = 0.5f;
+    for (render::RenderToonRampRow& Row : Toon.RampRows) {
+        Row.FirstShadeTint = {0.7f, 0.5f, 0.6f};
+        Row.FirstShadeAmountRatio = 0.45f;
+        Row.SecondShadeAmountRatio = 0.3f;
+    }
+}
+
 void TurnOffEffects(render::RenderScene& Scene, const core::Json& Effects) {
     const auto Has = [&Effects](std::string_view Name) {
         for (const core::Json& Effect : Effects.Elements()) {
@@ -64,12 +81,15 @@ void TurnOffEffects(render::RenderScene& Scene, const core::Json& Effects) {
         return false;
     };
     render::RenderPostProcessSettings& Post = Scene.PostProcess;
-    Post.AntiAliasing = render::AntiAliasingMode::None;
+    Post.AntiAliasing = Has("temporal") ? render::AntiAliasingMode::Taa : render::AntiAliasingMode::None;
     Post.AutoExposureEnabled = false;
     if (!Has("contact_shadows")) {
         Scene.Environment.ContactShadowLengthM = 0.0f;
     }
-    if (!Has("screen_reflections")) {
+    if (Has("screen_reflections")) {
+        // They come from the averaged picture.
+        Post.AntiAliasing = render::AntiAliasingMode::Taa;
+    } else {
         Post.ScreenReflections.Quality = render::ScreenReflectionQuality::Off;
     }
     Post.AmbientOcclusion.Enabled = Has("ambient_occlusion");
@@ -87,6 +107,9 @@ void TurnOffEffects(render::RenderScene& Scene, const core::Json& Effects) {
     }
     if (!Has("outline")) {
         Scene.Toon.Shading.Outline.Enabled = false;
+    }
+    if (Has("rich_toon_look")) {
+        ToonLook(Scene.Toon);
     }
 }
 
@@ -141,7 +164,48 @@ render::RenderObject MakeObject(render::RenderScene& Scene, const core::Json& Fr
     return Object;
 }
 
-render::RenderScene MakeScene(const core::Json& From) {
+void AddLights(render::RenderScene& Scene, const core::Json& From) {
+    for (const core::Json& Light : From["lights"].Elements()) {
+        render::RenderLocalLight& Made = Scene.LocalLights.emplace_back();
+        const std::string* const Type = Light["type"].AsString();
+        if (Type != nullptr && *Type == "spot") {
+            Made.Type = render::RenderLocalLightType::Spot;
+            Made.InnerConeRadians = Number(Light["inner_cone"], 0.4f);
+            Made.OuterConeRadians = Number(Light["outer_cone"], 0.6f);
+            Made.ToonKeyLight = Light["toon_key"].AsBool().value_or(false);
+        } else if (Type != nullptr && *Type == "rect") {
+            Made.Type = render::RenderLocalLightType::Rect;
+            const core::Json& Size = Light["half_size"];
+            Made.RectHalfSizeM = {*Size[usize{0}].AsF32(), *Size[1].AsF32()};
+        }
+        Made.WorldPosition = Position(Light["position"]);
+        Made.Direction = Vector(Light["direction"], Made.Direction);
+        Made.Right = Vector(Light["right"], Made.Right);
+        Made.Color = Vector(Light["color"], Made.Color);
+        Made.Intensity = Number(Light["intensity"], Made.Intensity);
+        Made.RangeM = Number(Light["range"], Made.RangeM);
+        Made.CastShadows = Light["shadows"].AsBool().value_or(false);
+        Made.EntityId = Scene.LocalLights.size();
+    }
+    for (const core::Json& Volume : From["gi_volumes"].Elements()) {
+        Scene.GiVolumes.push_back({
+            .EntityId = Scene.GiVolumes.size() + 1,
+            .WorldPosition = Position(Volume["position"]),
+            .HalfExtentsM = Vector(Volume["half_extents"], {}),
+            .ProbeSpacingM = Number(Volume["spacing"], 1.0f),
+        });
+    }
+    for (const core::Json& Probe : From["reflection_probes"].Elements()) {
+        Scene.ReflectionProbes.push_back({
+            .EntityId = Scene.ReflectionProbes.size() + 1,
+            .WorldPosition = Position(Probe["position"]),
+            .HalfExtentsM = Vector(Probe["half_extents"], {}),
+            .BlendDistanceM = Number(Probe["blend_distance"], 1.0f),
+        });
+    }
+}
+
+render::RenderScene MakeScene(const core::Json& From, const core::Json& Bones) {
     render::RenderScene Scene;
     const core::Json& Camera = From["camera"];
     Scene.Camera.WorldOrigin = Position(Camera["position"]);
@@ -149,10 +213,16 @@ render::RenderScene MakeScene(const core::Json& From) {
     Scene.Camera.AspectRatio = Number(From["width"], 0.0f) / Number(From["height"], 0.0f);
     Scene.Environment.SunIntensity = Number(From["sun_intensity"], 3.2f);
     Scene.DirectionToSun = glm::normalize(Vector(From["to_sun"], Scene.DirectionToSun));
+    Scene.Environment.SkyIntensity = Number(From["sky_intensity"], Scene.Environment.SkyIntensity);
+    if (const std::string* Texture = From["sky_texture"].AsString()) {
+        Scene.Environment.SkyTexturePath = *Texture;
+        Scene.Environment.SkyYawRadians = Number(From["sky_yaw"], 0.0f);
+    }
     TurnOffEffects(Scene, From["effects"]);
+    AddLights(Scene, From);
 
     auto Palette = std::make_shared<render::BonePaletteList>();
-    for (const core::Json& Matrix : From["bones"].Elements()) {
+    for (const core::Json& Matrix : Bones.Elements()) {
         core::Mat4& Bone = Palette->Matrices.emplace_back();
         for (usize Place = 0; Place < 16; ++Place) {
             Bone[static_cast<i32>(Place / 4)][static_cast<i32>(Place % 4)] = *Matrix[Place].AsF32();
@@ -160,7 +230,8 @@ render::RenderScene MakeScene(const core::Json& From) {
     }
     const u32 BoneCount = static_cast<u32>(Palette->Matrices.size());
     if (BoneCount > 0) {
-        Palette->Slices.push_back({.PoseKey = 1, .Revision = 1, .Offset = 0, .Count = BoneCount});
+        static u64 Revision = 0;
+        Palette->Slices.push_back({.PoseKey = 1, .Revision = ++Revision, .Offset = 0, .Count = BoneCount});
         Scene.Poses = {.From = Palette, .To = Palette, .Alpha = 1.0f};
         Scene.PreviousPoses = Scene.Poses;
     }
@@ -201,8 +272,10 @@ int main(int Count, char** Arguments) {
             .Files = &Files,
             .Assets = &Assets,
         }));
-        Renderer.SetRenderScene(MakeScene(From));
-        for (u32 Frame = 0; Frame < From["frames"].AsU32().value_or(3); ++Frame) {
+        const u32 FrameCount = From["frames"].AsU32().value_or(3);
+        for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+            const bool Moves = From["first_bones"].IsArray() && Frame + 1 < FrameCount;
+            Renderer.SetRenderScene(MakeScene(From, From[Moves ? "first_bones" : "bones"]));
             Check(Renderer.RenderFrame(true));
         }
         render::ImageRgba8 Image;
