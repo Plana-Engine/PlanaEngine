@@ -42,7 +42,7 @@ pub struct Surfaces {
     sky: RenderPipeline,
 }
 
-fn depth_state(write: bool) -> wgpu::DepthStencilState {
+pub fn depth_state(write: bool) -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
         format: DEPTH_FORMAT,
         depth_write_enabled: Some(write),

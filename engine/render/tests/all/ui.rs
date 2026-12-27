@@ -1,0 +1,153 @@
+use plana_core::angle::Radians;
+use plana_core::math::{Vec2, Vec4};
+use plana_core::ui_draw::{UiDrawList, UiRect, UiRectDraw, UiScissor};
+use plana_render::{Picture, SCENE_PICTURE};
+
+use crate::pictures::{assert_looks_like, assert_no_complaints, open_renderer, sunlit_shapes};
+
+const SIZE: (u32, u32) = (320, 180);
+
+fn rect(x: f32, y: f32, width: f32, height: f32) -> UiRect {
+    UiRect {
+        min: Vec2::new(x, y),
+        size: Vec2::new(width, height),
+        ..UiRect::default()
+    }
+}
+
+fn list_of(draws: impl IntoIterator<Item = UiRectDraw>) -> UiDrawList {
+    let mut list = UiDrawList::new(SIZE.0, SIZE.1);
+    for draw in draws {
+        list.add_rect(&draw);
+    }
+    list
+}
+
+/// Rounded, with a border, with a gradient, cut off, and swept by a clock hand.
+fn shapes() -> UiDrawList {
+    let filled = |fill_color, rect| UiRectDraw {
+        rect,
+        fill_color,
+        ..UiRectDraw::default()
+    };
+    list_of([
+        filled(
+            0xFF20_20E0,
+            UiRect {
+                corner_radii: Vec4::splat(24.0),
+                ..rect(16.0, 16.0, 96.0, 64.0)
+            },
+        ),
+        filled(
+            0xFFE0_3020,
+            UiRect {
+                corner_radii: Vec4::splat(8.0),
+                border_width: 6.0,
+                border_color: 0xFFFF_FFFF,
+                ..rect(128.0, 16.0, 96.0, 64.0)
+            },
+        ),
+        filled(
+            0xC020_C020,
+            UiRect {
+                corner_radii: Vec4::new(0.0, 24.0, 0.0, 24.0),
+                gradient_direction: Vec2::new(1.0, 0.0),
+                gradient_end_color: 0xFF20_E0E0,
+                ..rect(16.0, 112.0, 208.0, 48.0)
+            },
+        ),
+        UiRectDraw {
+            scissor: Some(UiScissor {
+                x: 240,
+                y: 16,
+                width: 64,
+                height: 100,
+            }),
+            ..filled(0xFFE0_20E0, rect(240.0, 16.0, 64.0, 140.0))
+        },
+        filled(
+            0xFFFF_FFFF,
+            UiRect {
+                corner_radii: Vec4::splat(20.0),
+                rotation: Radians(0.4),
+                radial_fraction: 0.7,
+                radial_start: Radians(0.5),
+                ..rect(250.0, 120.0, 40.0, 40.0)
+            },
+        ),
+    ])
+}
+
+fn pixel(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
+    let at = ((y * picture.width + x) * 4) as usize;
+    picture.rgba8[at..at + 4].try_into().unwrap()
+}
+
+#[test]
+fn the_ui_of_the_game_lies_over_the_picture_only_while_it_is_there() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut scene = sunlit_shapes();
+    renderer.draw(&scene, SIZE).unwrap();
+    let bare = renderer.read_picture().unwrap();
+    scene.ui = shapes();
+    renderer.draw(&scene, SIZE).unwrap();
+    assert_looks_like(&renderer.read_picture().unwrap(), "ui_shapes.png");
+    scene.ui.clear();
+    renderer.draw(&scene, SIZE).unwrap();
+    let is_bare = renderer.read_picture().unwrap() == bare;
+    assert!(is_bare, "the UI is still there");
+    assert_no_complaints();
+}
+
+#[test]
+fn a_texture_is_drawn_until_it_is_removed_and_does_not_repeat_at_its_edges() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let texture = renderer.add_ui_texture((2, 1));
+    renderer.write_ui_texture(texture, &[0, 255]).unwrap();
+    assert!(renderer.write_ui_texture(texture, &[0]).is_err());
+    let list = list_of([UiRectDraw {
+        rect: rect(0.0, 0.0, 100.0, 100.0),
+        texture,
+        ..UiRectDraw::default()
+    }]);
+    renderer.draw_window(&list, SIZE).unwrap();
+    let window = renderer.read_window().unwrap().unwrap();
+    let background = pixel(&window, 200, 50);
+    assert_eq!(pixel(&window, 1, 50), [0, 0, 0, 255]);
+    assert_eq!(pixel(&window, 98, 50), [255, 0, 0, 255]);
+
+    renderer.remove_ui_texture(texture);
+    renderer.draw_window(&list, SIZE).unwrap();
+    let window = renderer.read_window().unwrap().unwrap();
+    assert_eq!(pixel(&window, 98, 50), background);
+    assert_no_complaints();
+}
+
+#[test]
+fn the_tools_show_the_picture_of_the_scene_in_their_window() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    assert!(renderer.read_window().unwrap().is_none());
+    renderer.draw(&sunlit_shapes(), (160, 90)).unwrap();
+    // Another size makes another picture, which the tools must follow.
+    renderer.draw(&sunlit_shapes(), (100, 60)).unwrap();
+    let tools = list_of([UiRectDraw {
+        rect: rect(10.0, 20.0, 100.0, 60.0),
+        texture: SCENE_PICTURE,
+        ..UiRectDraw::default()
+    }]);
+    renderer.draw_window(&tools, SIZE).unwrap();
+    let scene = renderer.read_picture().unwrap();
+    let window = renderer.read_window().unwrap().unwrap();
+    assert_eq!((window.width, window.height), SIZE);
+    for (x, y) in [(5, 5), (50, 30), (70, 40), (95, 55)] {
+        assert_eq!(pixel(&window, x + 10, y + 20), pixel(&scene, x, y));
+    }
+    assert_eq!(pixel(&window, 200, 100), [23, 26, 31, 255]);
+    assert_no_complaints();
+}

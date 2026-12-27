@@ -39,29 +39,23 @@ float3 KawaseUpsample(float2 Uv) {
 }
 
 [shader("fragment")]
-float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
-    if (Push.Step == BloomStep::Prefilter) {
-        float3 Color = min(KawaseDownsample(Input.Uv), float3(64.0, 64.0, 64.0));
-        float Exposure = 1.0;
-        if (Push.HasExposure != 0u) {
-            Exposure = Pass.Exposure[0];
-        }
-        float Brightness = max(Color.r, max(Color.g, Color.b)) * Exposure;
-        float Knee = max(Push.Threshold * Push.SoftKnee, 1e-4);
-        float Soft = clamp(Brightness - Push.Threshold + Knee, 0.0, 2.0 * Knee);
-        Soft = Soft * Soft / (4.0 * Knee);
-        float Contribution = max(Soft, Brightness - Push.Threshold) / max(Brightness, 1e-4);
-        return float4(Color * saturate(Contribution), 1.0);
-    }
-    if (Push.Step == BloomStep::Downsample) {
-        return float4(KawaseDownsample(Input.Uv), 1.0);
-    }
+float4 PrefilterMain(FullscreenOutput Input) : SV_Target0 {
+    float3 Color = min(KawaseDownsample(Input.Uv), float3(64.0, 64.0, 64.0));
+    float Brightness = max(Color.r, max(Color.g, Color.b)) * Pass.Exposure[0];
+    float Knee = max(Push.Threshold * Push.SoftKnee, 1e-4);
+    float Soft = clamp(Brightness - Push.Threshold + Knee, 0.0, 2.0 * Knee);
+    Soft = Soft * Soft / (4.0 * Knee);
+    float Contribution = max(Soft, Brightness - Push.Threshold) / max(Brightness, 1e-4);
+    return float4(Color * saturate(Contribution), 1.0);
+}
 
+[shader("fragment")]
+float4 DownsampleMain(FullscreenOutput Input) : SV_Target0 {
+    return float4(KawaseDownsample(Input.Uv), 1.0);
+}
+
+[shader("fragment")]
+float4 UpsampleMain(FullscreenOutput Input) : SV_Target0 {
     float3 Up = KawaseUpsample(Input.Uv) * Push.Scatter;
-    if (Push.HasAdd != 0u) {
-        Up += Pass.Add
-                  .SampleLevel(Pass.LinearClamp, Input.Uv, 0.0)
-                  .rgb;
-    }
-    return float4(Up, 1.0);
+    return float4(Up + Pass.Add.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0).rgb, 1.0);
 }

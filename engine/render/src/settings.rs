@@ -46,9 +46,9 @@ pub enum VisualizationMode {
 }
 
 impl VisualizationMode {
-    /// Whether the picture is one of light, which fog and air belong to. The others show plain values.
-    pub fn shows_light(self) -> bool {
-        matches!(
+    /// Whether the colors stand for values, so that nothing may change them on their way to the display.
+    pub fn shows_values(self) -> bool {
+        !matches!(
             self,
             Self::Lit | Self::CsmCascades | Self::LightingOnly | Self::DetailLighting
         )

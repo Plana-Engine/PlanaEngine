@@ -31,27 +31,33 @@ pub fn create_texture(
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
-    let (block_width, block_height) = format.block_dimensions();
-    let block_bytes = format.block_copy_size(None).unwrap_or(0);
     for (mip, bytes) in (0..).zip(mips) {
-        let size = size
-            .mip_level_size(mip, wgpu::TextureDimension::D2)
-            .physical_size(format);
-        gpu.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                mip_level: mip,
-                ..texture.as_image_copy()
-            },
-            bytes,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(size.width / block_width * block_bytes),
-                rows_per_image: Some(size.height / block_height),
-            },
-            size,
-        );
+        write_mip(gpu, &texture, mip, bytes);
     }
     texture
+}
+
+pub fn write_mip(gpu: &Gpu, texture: &wgpu::Texture, mip: u32, bytes: &[u8]) {
+    let format = texture.format();
+    let (block_width, block_height) = format.block_dimensions();
+    let block_bytes = format.block_copy_size(None).unwrap_or(0);
+    let size = texture
+        .size()
+        .mip_level_size(mip, wgpu::TextureDimension::D2)
+        .physical_size(format);
+    gpu.queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            mip_level: mip,
+            ..texture.as_image_copy()
+        },
+        bytes,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(size.width / block_width * block_bytes),
+            rows_per_image: Some(size.height / block_height),
+        },
+        size,
+    );
 }
 
 /// Places of the textures that the engine makes itself.

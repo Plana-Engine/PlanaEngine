@@ -2,6 +2,7 @@ mod camera;
 mod pictures;
 mod post_process;
 mod sky;
+mod ui;
 mod world_effects;
 
 fn is_near(value: f32, expected: f32, tolerance: f32) -> bool {
