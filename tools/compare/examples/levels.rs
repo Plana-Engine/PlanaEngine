@@ -17,7 +17,7 @@ use plana_render::scene::RenderScene;
 use plana_render::settings::ScreenReflectionQuality;
 use plana_render::{Picture, Renderer};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
-use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
+use plana_rhi::{Gpu, GpuConfig, RayTracing, ShaderCompiler, find_shader_compiler};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
 use plana_world::components::{GlobalTransform, Projection as CameraProjection};
@@ -151,11 +151,14 @@ fn main() -> Outcome<()> {
         shader_folder: repository.join("engine/render/shaders"),
         cache_folder: repository.join("target/tmp/shader_cache"),
     };
-    let gpu = Gpu::open(GpuConfig {
+    let mut gpu = Gpu::open(GpuConfig {
         validation: true,
         shaders,
         pipeline_cache_file: None,
     })?;
+    if std::env::var_os("NO_RAYS").is_some() {
+        gpu.ray_tracing = RayTracing::Unsupported;
+    }
     let mut renderer = Renderer::new(gpu)?;
     let levels = Json::parse(&std::fs::read(levels)?)?;
     for (name, level) in levels.members() {

@@ -47,6 +47,7 @@ def main() -> None:
     arguments.add_argument("--out", type=Path, default=ROOT / "scratch/compare")
     arguments.add_argument("--levels", type=Path, help="other levels or views than those of this file")
     arguments.add_argument("--without", nargs="+", default=[], help="effects to leave out, such as reflections")
+    arguments.add_argument("--no-rays", action="store_true", help="as on a graphics card that cannot trace rays")
     arguments.add_argument("--ticks", type=int, default=0, help="ticks that run and are drawn before the picture")
     arguments.add_argument("--keep-cpp", action="store_true", help="take the C++ pictures of the last run")
     options = arguments.parse_args()
@@ -65,6 +66,9 @@ def main() -> None:
     # The games are libraries of their own.
     found = [str(ROOT / "target/release"), os.environ.get("LD_LIBRARY_PATH", "")]
     environment = os.environ | {"LD_LIBRARY_PATH": ":".join(filter(None, found))}
+
+    if options.no_rays:
+        environment["NO_RAYS"] = "1"
 
     def draw(side: str, name: str) -> str:
         program, checkout = programs[side]
