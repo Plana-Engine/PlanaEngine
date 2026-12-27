@@ -11,7 +11,7 @@ use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION}
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{read_object, read_object_allowing_unknown};
 use plana_core::reflect::NamedEnum;
 use plana_core::uuid::{Uuid, hash_string64};
 use plana_platform::disk::{ExclusiveFileLock, path_text, read_file, real_path, write_file_atomic};
@@ -192,10 +192,11 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
         "'{}' is not valid JSON; delete its folder and cook again",
         path_text(file)
     ))?;
-    let mut reader = JsonObjectReader::new(&parsed, "asset manifest");
-    let mut schema_version = 0_u32;
-    reader.read("SchemaVersion", &mut schema_version);
-    if !reader.has_error() && schema_version != MANIFEST_SCHEMA_VERSION {
+    // Another version may hold other keys, so it is read before the rest.
+    let schema_version = read_object_allowing_unknown(&parsed, "asset manifest", |manifest| {
+        manifest.get_or("SchemaVersion", 0_u32)
+    })?;
+    if schema_version != MANIFEST_SCHEMA_VERSION {
         log::warn!(
             "'{}' has schema version {schema_version} instead of {MANIFEST_SCHEMA_VERSION}; it starts empty and every \
              asset has to be cooked again",
@@ -203,12 +204,15 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
         );
         return Ok(empty);
     }
-    for table in ["Assets", "Models"] {
-        if reader.find(table).is_some_and(|value| !value.is_object()) {
-            reader.fail(table, "must be an object");
+    read_object(&parsed, "asset manifest", |manifest| {
+        manifest.skip("SchemaVersion");
+        for table in ["Assets", "Models"] {
+            if manifest.find(table).is_some_and(|value| !value.is_object()) {
+                return Err(manifest.error(table, "must be an object"));
+            }
         }
-    }
-    reader.finish()?;
+        Ok(())
+    })?;
     let mut manifest = parsed;
     for table in ["Assets", "Models"] {
         manifest.entry(table).members_mut();

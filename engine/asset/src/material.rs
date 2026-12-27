@@ -10,29 +10,29 @@ use plana_core::uuid::Uuid;
 
 pub const MAX_MATERIAL_LAYERS: usize = 4;
 
-/// The texture of each slot; empty where the material has none.
+/// The texture of each slot.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TexturePaths([String; TextureSlot::ALL.len()]);
+pub struct TexturePaths([Option<String>; TextureSlot::ALL.len()]);
 
 impl TexturePaths {
     /// The slots that have a texture.
     pub fn iter(&self) -> impl Iterator<Item = (TextureSlot, &str)> {
         let slots = TextureSlot::ALL.iter().map(|&(_, slot)| slot);
         slots
-            .zip(self.0.iter().map(String::as_str))
-            .filter(|(_, path)| !path.is_empty())
+            .zip(&self.0)
+            .filter_map(|(slot, path)| Some((slot, path.as_deref()?)))
     }
 }
 
 impl Index<TextureSlot> for TexturePaths {
-    type Output = String;
-    fn index(&self, slot: TextureSlot) -> &String {
+    type Output = Option<String>;
+    fn index(&self, slot: TextureSlot) -> &Option<String> {
         &self.0[slot as usize]
     }
 }
 
 impl IndexMut<TextureSlot> for TexturePaths {
-    fn index_mut(&mut self, slot: TextureSlot) -> &mut String {
+    fn index_mut(&mut self, slot: TextureSlot) -> &mut Option<String> {
         &mut self.0[slot as usize]
     }
 }
@@ -44,7 +44,7 @@ pub struct Material {
     pub content_hash: Uuid,
     pub record: MaterialRecord,
     pub textures: TexturePaths,
-    pub custom_shader: String,
+    pub custom_shader: Option<String>,
     /// Whole materials that the custom shader mixes. Only a material made at run time has them, such as a terrain's.
     pub layer_materials: [String; MAX_MATERIAL_LAYERS],
 }
@@ -63,13 +63,16 @@ impl Material {
             .filter(|bytes| !bytes.is_empty())
         {
             read_metadata(meta, |meta| {
-                meta.read("SourceName", &mut material.source_name);
-                meta.read_object("Textures", |textures| {
+                let given = |path: &String| !path.is_empty();
+                material.source_name = meta.get_or_default("SourceName")?;
+                meta.object("Textures", |textures| {
                     for &(name, slot) in TextureSlot::ALL {
-                        textures.read(name, &mut material.textures[slot]);
+                        material.textures[slot] = textures.get(name)?.filter(given);
                     }
-                });
-                meta.read("CustomShaderPath", &mut material.custom_shader);
+                    Ok(())
+                })?;
+                material.custom_shader = meta.get("CustomShaderPath")?.filter(given);
+                Ok(())
             })?;
         }
         Ok(material)

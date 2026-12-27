@@ -18,7 +18,7 @@ use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{Quat, Vec3, max, min, slerp_shortest};
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 use plana_platform::disk::{path_text, read_file};
 
 const VMD_FRAMES_PER_SECOND: f32 = 30.0;
@@ -467,20 +467,17 @@ fn truncated(name: &Name, length: usize) -> Name {
     name[..name.len().min(length)].to_vec()
 }
 
-#[derive(Default)]
 struct GltfNode {
     name: String,
     translation: Option<Vec3>,
     children: Vec<u32>,
 }
 
-#[derive(Default)]
 struct RigBone {
     node: Option<i64>,
     name_sjis: String,
 }
 
-#[derive(Default)]
 struct RigMorph {
     name_sjis: String,
     target: Option<u32>,
@@ -489,87 +486,81 @@ struct RigMorph {
 
 /// The glTF parts that `bind_model` needs; other keys are ignored. Malformed entries fail the cook with the entry
 /// named.
-#[derive(Default)]
 struct BindModelSource {
     nodes: Vec<GltfNode>,
     skin_joints: Vec<Vec<u32>>,
     mesh_weights: Vec<Vec<f32>>,
-    has_rig: bool,
     bones: Vec<RigBone>,
     morphs: Vec<RigMorph>,
 }
 
-fn read_rig_morph(item: &mut JsonObjectReader) -> RigMorph {
-    let mut out = RigMorph::default();
-    item.read("name_sjis", &mut out.name_sjis);
-    out.target = item.read_optional("target");
-    let mut wrong_key = None;
-    item.read_object("target_weights", |weights| {
-        for target in weights.keys() {
+fn read_rig_morph(morph: &JsonObjectReader) -> Result<RigMorph> {
+    let read_weights = |weights: &JsonObjectReader| {
+        let read_weight = |target: &String| {
             // Unlike Rust's own parser the file format knows no plus sign.
-            let Some(index) = target
+            let index = target
                 .parse::<u32>()
                 .ok()
                 .filter(|_| !target.starts_with('+'))
-            else {
-                wrong_key = Some(target);
-                return;
-            };
-            let mut weight = 0.0;
-            weights.read(target, &mut weight);
-            out.target_weights.push((index, weight));
-        }
-    });
-    if let Some(key) = wrong_key {
-        item.fail(
-            "target_weights",
-            format_args!("key \"{key}\" is not a target index"),
-        );
-    }
-    out
+                .ok_or_else(|| {
+                    let message = format_args!("key \"{target}\" is not a target index");
+                    morph.error("target_weights", message)
+                })?;
+            Ok((index, weights.required(target)?))
+        };
+        weights.keys().map(read_weight).collect()
+    };
+    Ok(RigMorph {
+        name_sjis: morph.get_or_default("name_sjis")?,
+        target: morph.get_nullable("target")?,
+        target_weights: morph
+            .object("target_weights", read_weights)?
+            .unwrap_or_default(),
+    })
+}
+
+struct RigTable {
+    bones: Vec<RigBone>,
+    morphs: Vec<RigMorph>,
+}
+
+/// `None` for a table without bones.
+fn read_rig_table(mmd: &JsonObjectReader) -> Result<Option<RigTable>> {
+    let bones = mmd.array("bones", |bone| {
+        Ok(RigBone {
+            node: bone.get_nullable("node")?,
+            name_sjis: bone.get_or_default("name_sjis")?,
+        })
+    })?;
+    let morphs = mmd.array("morphs", read_rig_morph)?;
+    Ok(mmd.has("bones").then_some(RigTable { bones, morphs }))
 }
 
 fn read_bind_model_source(gltf: &Json) -> Result<BindModelSource> {
-    let mut out = BindModelSource::default();
-    let mut root = JsonObjectReader::allowing_unknown(gltf, "model");
-    root.read_array("nodes", |node| {
-        let mut parsed = GltfNode::default();
-        node.read("name", &mut parsed.name);
-        parsed.translation = node.read_optional("translation");
-        node.read("children", &mut parsed.children);
-        out.nodes.push(parsed);
-    });
-    root.read_array("skins", |skin| {
-        let mut joints = Vec::new();
-        skin.read("joints", &mut joints);
-        out.skin_joints.push(joints);
-    });
-    root.read_array("meshes", |mesh| {
-        let mut weights = Vec::new();
-        mesh.read("weights", &mut weights);
-        out.mesh_weights.push(weights);
-    });
-    root.read_object("extras", |extras| {
-        extras.read_object("mmd", |mmd| {
-            out.has_rig = mmd.has("bones");
-            mmd.read_array("bones", |bone| {
-                let mut parsed = RigBone {
-                    node: bone.read_optional("node"),
-                    ..RigBone::default()
-                };
-                bone.read("name_sjis", &mut parsed.name_sjis);
-                out.bones.push(parsed);
-            });
-            mmd.read_array("morphs", |morph| out.morphs.push(read_rig_morph(morph)));
-        });
-    });
-    root.finish()?;
-    if !out.has_rig {
-        bail!(
-            "model has no extras.mmd rig table (convert it with scripts/content/convert_pmx_to_gltf.py)"
-        );
-    }
-    Ok(out)
+    read_object_allowing_unknown(gltf, "model", |gltf| {
+        let nodes = gltf.array("nodes", |node| {
+            Ok(GltfNode {
+                name: node.get_or_default("name")?,
+                translation: node.get_nullable("translation")?,
+                children: node.get_or_default("children")?,
+            })
+        })?;
+        let skin_joints = gltf.array("skins", |skin| skin.get_or_default("joints"))?;
+        let mesh_weights = gltf.array("meshes", |mesh| mesh.get_or_default("weights"))?;
+        let rig = gltf.object("extras", |extras| extras.object("mmd", read_rig_table))?;
+        let Some(RigTable { bones, morphs }) = rig.flatten().flatten() else {
+            bail!(
+                "model has no extras.mmd rig table (convert it with scripts/content/convert_pmx_to_gltf.py)"
+            );
+        };
+        Ok(BindModelSource {
+            nodes,
+            skin_joints,
+            mesh_weights,
+            bones,
+            morphs,
+        })
+    })
 }
 
 fn to_usizes(indices: &[u32]) -> Vec<usize> {
@@ -594,7 +585,7 @@ fn bind_bones(
         let Some(&joint_index) = order.joint_of_node.get(&node) else {
             continue;
         };
-        let parent = usize::try_from(nodes.parents[node]).ok();
+        let parent = nodes.parents[node];
         let bound = BoundBone {
             joint_index,
             joint_name: source.nodes[node].name.clone(),

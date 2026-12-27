@@ -6,9 +6,8 @@ use plana_asset::mmd_rig::{Append, IkChain, IkLink, MAX_IK_LOOPS, MmdRig};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::math::Vec3;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object, read_object_allowing_unknown};
 
-#[derive(Default)]
 struct BoneSource {
     node: Option<u32>,
     after_physics: bool,
@@ -37,72 +36,64 @@ struct AppendSource {
     local: bool,
 }
 
-#[derive(Default)]
 struct Source {
     bones: Vec<BoneSource>,
     ik: Vec<IkSource>,
     append: Vec<AppendSource>,
 }
 
-fn read_ik(ik: &mut JsonObjectReader) -> IkSource {
+fn read_bone(bone: &JsonObjectReader) -> Result<BoneSource> {
+    bone.skip("name");
+    bone.skip("name_sjis");
+    Ok(BoneSource {
+        node: bone.get_nullable("node")?,
+        after_physics: bone.get_or_default("after_physics")?,
+        layer: bone.get_or_default("layer")?,
+    })
+}
+
+fn read_ik_link(link: &JsonObjectReader) -> Result<IkLinkSource> {
+    let node = link.get_nullable("node")?;
+    let min = link.get_nullable("limit_min")?;
+    let max = link.get_nullable("limit_max")?;
+    Ok(IkLinkSource {
+        node,
+        limits: min.zip(max),
+    })
+}
+
+fn read_ik(ik: &JsonObjectReader) -> Result<IkSource> {
     ik.skip("name");
-    let mut parsed = IkSource {
-        node: ik.read_optional("node"),
-        target: ik.read_optional("target"),
-        loop_count: 40,
-        limit_angle: 2.0,
-        links: Vec::new(),
-    };
-    ik.read("loop_count", &mut parsed.loop_count);
-    ik.read("limit_angle", &mut parsed.limit_angle);
-    ik.read_array("links", |link| {
-        let node = link.read_optional("node");
-        let min = link.read_optional("limit_min");
-        let max = link.read_optional("limit_max");
-        parsed.links.push(IkLinkSource {
-            node,
-            limits: min.zip(max),
-        });
-    });
-    parsed
+    Ok(IkSource {
+        node: ik.get_nullable("node")?,
+        target: ik.get_nullable("target")?,
+        loop_count: ik.get_or("loop_count", 40)?,
+        limit_angle: ik.get_or("limit_angle", 2.0)?,
+        links: ik.array("links", read_ik_link)?,
+    })
 }
 
-fn read_append(append: &mut JsonObjectReader) -> AppendSource {
+fn read_append(append: &JsonObjectReader) -> Result<AppendSource> {
     append.skip("name");
-    let mut parsed = AppendSource {
-        node: append.read_optional("node"),
-        source: append.read_optional("source"),
-        ratio: 1.0,
-        rotation: false,
-        translation: false,
-        local: false,
-    };
-    append.read("ratio", &mut parsed.ratio);
-    append.read("rotation", &mut parsed.rotation);
-    append.read("translation", &mut parsed.translation);
-    append.read("local", &mut parsed.local);
-    parsed
+    Ok(AppendSource {
+        node: append.get_nullable("node")?,
+        source: append.get_nullable("source")?,
+        ratio: append.get_or("ratio", 1.0)?,
+        rotation: append.get_or_default("rotation")?,
+        translation: append.get_or_default("translation")?,
+        local: append.get_or_default("local")?,
+    })
 }
 
-fn read_source(reader: &mut JsonObjectReader) -> Source {
+fn read_source(mmd: &JsonObjectReader) -> Result<Source> {
     for key in ["version", "source", "rigid_bodies", "joints", "morphs"] {
-        reader.skip(key);
+        mmd.skip(key);
     }
-    let mut out = Source::default();
-    reader.read_array("bones", |bone| {
-        bone.skip("name");
-        bone.skip("name_sjis");
-        let mut parsed = BoneSource {
-            node: bone.read_optional("node"),
-            ..BoneSource::default()
-        };
-        bone.read("after_physics", &mut parsed.after_physics);
-        bone.read("layer", &mut parsed.layer);
-        out.bones.push(parsed);
-    });
-    reader.read_array("ik", |ik| out.ik.push(read_ik(ik)));
-    reader.read_array("append", |append| out.append.push(read_append(append)));
-    out
+    Ok(Source {
+        bones: mmd.array("bones", read_bone)?,
+        ik: mmd.array("ik", read_ik)?,
+        append: mmd.array("append", read_append)?,
+    })
 }
 
 /// After-physics bones last, then by deform layer, then by PMX index.
@@ -165,18 +156,15 @@ fn build_rig(source: &Source, node_to_joint: &BTreeMap<usize, u32>) -> MmdRig {
 
 pub fn build_mmd_rig(gltf_json: &Json, node_to_joint: &BTreeMap<usize, u32>) -> Result<MmdRig> {
     // The glTF root and `extras` carry keys of other tools; `extras.mmd` is ours and is read strictly.
-    let mut gltf = JsonObjectReader::allowing_unknown(gltf_json, "");
-    let mut source = None;
-    gltf.read_object("extras", |extras| {
-        if let Some(mmd) = extras.find("mmd") {
-            let mut reader = JsonObjectReader::new(mmd, extras.child_path("mmd"));
-            let parsed = read_source(&mut reader);
-            source = Some(reader.finish().map(|()| parsed));
-        }
-    });
-    gltf.finish()?;
-    match source {
-        None => Ok(MmdRig::default()),
-        Some(source) => Ok(build_rig(&source?, node_to_joint)),
-    }
+    let source = read_object_allowing_unknown(gltf_json, "", |gltf| {
+        gltf.object("extras", |extras| {
+            let mmd = extras.find("mmd");
+            mmd.map(|mmd| read_object(mmd, extras.child_path("mmd"), read_source))
+                .transpose()
+        })
+    })?;
+    Ok(source
+        .flatten()
+        .map(|source| build_rig(&source, node_to_joint))
+        .unwrap_or_default())
 }

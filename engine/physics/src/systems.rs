@@ -13,7 +13,7 @@ use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
 use plana_world::time::FixedTime;
 use plana_world::world::params::{MessageWriter, Res, SrvMut, Steering, Taker};
-use plana_world::world::{Entities, World};
+use plana_world::world::{Entities, TuningOwner, World};
 
 use crate::bodies::{BodySettings, Simulation, WantedBody, groups_of, locks_everything};
 use crate::character::{
@@ -52,8 +52,8 @@ pub(crate) fn register(world: &mut World) {
     world.register::<CharacterControllerRuntime>();
     world.register::<Ragdoll>();
     world.register::<RagdollRuntime>();
-    world.register_tuning::<SurfaceMaterialsParams>(false);
-    world.register_tuning::<PhysicsLayersParams>(false);
+    world.register_tuning::<SurfaceMaterialsParams>(TuningOwner::Engine);
+    world.register_tuning::<PhysicsLayersParams>(TuningOwner::Engine);
     world.register_request::<CharacterJumpRequest>();
     world.register_request::<CharacterLaunchRequest>();
     world.register_request::<CharacterRootMotionRequest>();

@@ -10,7 +10,7 @@ use crate::used_assets::{EDITOR_CONTENT_PREFIX, GameFolders, find_used_engine_as
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::read_object_allowing_unknown;
 use plana_platform::disk::{path_text, read_file, write_file_atomic};
 use plana_platform::pak::{PACKAGE_DATA_FOLDER_NAME, PakSource, write_pak};
 
@@ -43,18 +43,16 @@ fn find_game_executable(bin: &Path, game_name: &str) -> Result<String> {
     let text = read_file(&registry)
         .map_err(|error| not_found(format!("{error}: is this the bin folder of a build?")))?;
     let root = Json::parse(&text).context(path_text(&registry))?;
-    let mut reader = JsonObjectReader::allowing_unknown(&root, "projects.json");
-    let mut found = None;
-    reader.read_array("Projects", |item| {
-        let (mut name, mut executable) = (String::new(), String::new());
-        item.read_required("Name", &mut name);
-        item.read_required("Executable", &mut executable);
-        if name == game_name && found.is_none() {
-            found = Some(executable);
-        }
-    });
-    reader.finish()?;
-    found.ok_or_else(|| {
+    let projects = read_object_allowing_unknown(&root, "projects.json", |registry| {
+        registry.array("Projects", |project| {
+            Ok((
+                project.required::<String>("Name")?,
+                project.required("Executable")?,
+            ))
+        })
+    })?;
+    let found = projects.into_iter().find(|(name, _)| name == game_name);
+    found.map(|(_, executable)| executable).ok_or_else(|| {
         not_found(format!(
             "{} lists no game '{game_name}'",
             path_text(&registry)

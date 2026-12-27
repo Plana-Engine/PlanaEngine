@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashSet};
 use super::{MAX_PARENT_DEPTH, World};
 use crate::components::ChildOf;
 use crate::entity::EntityId;
+use crate::pool::AnyPool;
 use plana_core::bail;
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
@@ -112,7 +113,7 @@ impl World {
         let revisions: Vec<_> = self
             .pools
             .iter()
-            .map(super::super::pool::AnyPool::membership_revision)
+            .map(AnyPool::membership_revision)
             .collect();
         if revisions == self.checked_revisions {
             return Ok(());
@@ -134,7 +135,7 @@ impl World {
             .keys()
             .filter_map(|name| self.pool_by_name(name));
         pools
-            .map(super::super::pool::AnyPool::info)
+            .map(AnyPool::info)
             .find(|info| info.root_only)
             .map(|info| info.name)
     }

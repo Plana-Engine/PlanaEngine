@@ -20,7 +20,7 @@ pub trait JsonDocument: Sized {
 
 struct Entry<T> {
     loaded: Option<Arc<T>>,
-    error: String,
+    error: Option<String>,
     is_missing: bool,
 }
 
@@ -63,7 +63,7 @@ impl<T: JsonDocument> JsonLibrary<T> {
             }
             Err(error) => {
                 if let Some(entry) = self.entries.get_mut(path) {
-                    entry.error.clone_from(&error.message);
+                    entry.error = Some(error.message.clone());
                 }
                 Err(error)
             }
@@ -105,7 +105,7 @@ impl<T: JsonDocument> JsonLibrary<T> {
         let entry = parsed.map_or_else(
             |error| Entry {
                 loaded: None,
-                error: error.message,
+                error: Some(error.message),
                 is_missing,
             },
             Entry::of,
@@ -120,8 +120,8 @@ impl<T: JsonDocument> JsonLibrary<T> {
             .map(|(path, entry)| {
                 let mut shown =
                     json_object! { "Path": path.as_str(), "Loaded": entry.loaded.is_some() };
-                if !entry.error.is_empty() {
-                    shown.set("Error", entry.error.as_str());
+                if let Some(error) = &entry.error {
+                    shown.set("Error", error);
                 }
                 if let Some(document) = &entry.loaded {
                     document.inspect(&mut shown);
@@ -137,7 +137,7 @@ impl<T> Entry<T> {
     fn of(document: T) -> Self {
         Self {
             loaded: Some(Arc::new(document)),
-            error: String::new(),
+            error: None,
             is_missing: false,
         }
     }

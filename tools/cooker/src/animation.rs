@@ -21,8 +21,8 @@ pub fn cook_animation_data(clip: &AnimationClip, source_hash: Uuid) -> Result<Co
         total_value_float_count: clip.keyframe_values.len() as u32,
     };
     let mut meta = json_object! { "ClipName": &clip.clip_name };
-    if !clip.source_avatar_path.is_empty() {
-        meta.set("SourceAvatar", &clip.source_avatar_path);
+    if let Some(avatar) = &clip.source_avatar_path {
+        meta.set("SourceAvatar", avatar);
     }
     if clip.source_hips_height_m > 0.0 {
         meta.set("SourceHipsHeightM", clip.source_hips_height_m);

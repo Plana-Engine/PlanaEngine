@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use plana_core::error::ErrorCode;
 use plana_core::logging::capture;
-use plana_platform::file_system::{FileSystem, FileSystemConfig};
+use plana_platform::file_system::{Access, FileSystem, FileSystemConfig};
 use tempfile::TempDir;
 
 use crate::{put, temporary_folder};
@@ -32,9 +32,9 @@ fn the_mount_with_the_highest_priority_is_read_and_written() {
     );
 
     put(&other.path().join("tuning/live.json"), "other");
-    files.mount_folder("engine", other.path(), 10, true);
+    files.mount_folder("engine", other.path(), 10, Access::ReadWrite);
     assert_eq!(files.read_bytes(path).unwrap(), b"2");
-    files.mount_folder("engine", other.path(), 200, true);
+    files.mount_folder("engine", other.path(), 200, Access::ReadWrite);
     assert_eq!(files.read_bytes(path).unwrap(), b"other");
 
     let korean = "engine://scenes/한글_테스트.json";
@@ -140,7 +140,7 @@ fn a_failed_read_says_which_file_and_why() {
 fn a_file_tells_when_it_was_written_and_can_be_removed() {
     let folder = temporary_folder();
     let mut files = FileSystem::default();
-    files.mount_folder("notes", folder.path(), 0, true);
+    files.mount_folder("notes", folder.path(), 0, Access::ReadWrite);
     let path = "notes://a.txt";
     assert_eq!(files.find_write_time(path), None);
     files.write_bytes(path, b"text").unwrap();
@@ -172,7 +172,7 @@ fn a_link_to_nothing_does_not_hide_the_other_files_of_a_folder() {
         std::os::unix::fs::symlink(folder.path().join("missing"), link).unwrap();
     }
     let mut files = FileSystem::default();
-    files.mount_folder("game", folder.path(), 0, true);
+    files.mount_folder("game", folder.path(), 0, Access::ReadWrite);
     assert_eq!(files.list_files("game://", ".json", true).len(), 4);
     assert_eq!(files.list_files("game://", ".json", false).len(), 4);
 }
@@ -222,7 +222,7 @@ fn a_file_that_only_the_builds_copy_holds_is_not_there() {
         [COOKED_FILE]
     );
 
-    files.mount_folder("game", &checkout.copy(), 200, true);
+    files.mount_folder("game", &checkout.copy(), 200, Access::ReadWrite);
     assert!(files.exists(OLD_SCENE), "the copy was asked for");
 }
 
@@ -269,7 +269,7 @@ impl GameContent {
         let content = folder.path().join("a long content folder");
         put(&content.join("scenes/arena.scene.json"), "{}");
         let mut files = FileSystem::default();
-        files.mount_folder("game", &content, 0, true);
+        files.mount_folder("game", &content, 0, Access::ReadWrite);
         Self { folder, files }
     }
     fn arena(&self) -> PathBuf {
