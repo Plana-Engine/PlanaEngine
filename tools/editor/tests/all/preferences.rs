@@ -6,8 +6,8 @@ use plana_editor::help_topics::{HelpShape, fill_help_keys, help_file, parse_help
 use plana_editor::keymap::Keymap;
 use plana_editor::preferences::Preferences;
 use plana_editor::shell::LANGUAGES;
-use plana_editor::shortcuts::{KeyChord, SHORTCUTS, ShortcutCommand, find_shortcut};
-use plana_platform::input::KeyCode;
+use plana_editor::shortcuts::{ChordRepeat, KeyChord, SHORTCUTS, ShortcutCommand, find_shortcut};
+use plana_platform::input::{InputFrame, KeyCode};
 
 use crate::yard::Yard;
 
@@ -242,6 +242,9 @@ fn f1_shows_and_hides_the_help() {
     assert!(yard.node("help_lines").size_pixels.y > 200.0);
     yard.press(KeyCode::F1, &[]);
     assert!(!yard.shows("help_window"));
+    yard.press(KeyCode::F1, &[]);
+    yard.click("help_close");
+    assert!(!yard.shows("help_window"));
 
     yard.press(KeyCode::F1, &[]);
     yard.click("help_keys");
@@ -292,4 +295,35 @@ fn help_text_splits_into_topics_and_names_the_keys_of_the_person() {
     assert_eq!(fill(&keys), "Press F4.");
     keys.set_chord(row_of("save_scene"), None).unwrap();
     assert_eq!(fill(&keys), "Press no key.");
+}
+
+#[test]
+fn a_key_that_gets_a_new_meaning_while_it_is_down_does_not_repeat() {
+    const FRAME_SEC: f64 = 1.0 / 60.0;
+    let chord = parse("Ctrl+U");
+    let mut held = InputFrame::default();
+    held.keys.down.set(KeyCode::LeftControl, true);
+    held.keys.down.set(KeyCode::KeyU, true);
+    let mut repeat = ChordRepeat::default();
+    let mut count = |input: &InputFrame| {
+        let fires = (0..60).filter(|_| repeat.fires(input, chord, FRAME_SEC));
+        fires.count()
+    };
+    assert_eq!(count(&held), 0);
+    let mut pressed = held.clone();
+    pressed.keys.record(KeyCode::KeyU, true);
+    count(&pressed);
+    assert!(count(&held) > 1);
+}
+
+#[test]
+fn a_quick_shortcut_counts_with_the_modifiers_held_when_its_key_went_down() {
+    let save = parse("Ctrl+S");
+    let mut input = InputFrame::default();
+    input.keys.record(KeyCode::KeyS, true);
+    assert!(!save.was_pressed(&input));
+    // Within one slow frame Ctrl and S went down and up again.
+    let down_at_press = [KeyCode::LeftControl, KeyCode::KeyS].into_iter().collect();
+    input.down_at_press = Some(down_at_press);
+    assert!(save.was_pressed(&input));
 }

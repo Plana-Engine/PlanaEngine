@@ -31,10 +31,6 @@ impl Yard {
     fn played_sec(&self) -> f64 {
         self.commands.runtime().rewind_position().length_sec
     }
-    fn play_state(&mut self) -> PlayState {
-        let mut editor = self.editor.borrow_mut();
-        editor.act(&mut self.commands, |cx, _| cx.play_state())
-    }
     fn rewind_by(&mut self, node: &str) {
         self.click(node);
         self.settle_rewind();

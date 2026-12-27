@@ -1,27 +1,10 @@
-use std::fs;
 use std::path::PathBuf;
 
 use plana_editor::file_windows::file_window_arguments;
-use plana_editor::{EditorOptions, ProgramStart, RunningEditor};
 
-use crate::yard::{FIRST_LAMP, LAMP, Yard, yard};
+use crate::yard::{LAMP, Yard, yard};
 
 impl Yard {
-    /// Starts the Editor again, which opens files in windows of this program.
-    fn with_program(mut self, program: PathBuf) -> Self {
-        self.editor.stop(&mut self.commands);
-        let options = EditorOptions {
-            starts_paused: true,
-            start: Some(ProgramStart {
-                program,
-                ..ProgramStart::default()
-            }),
-            ..EditorOptions::default()
-        };
-        self.editor = RunningEditor::start(&mut self.commands, options).unwrap();
-        self.step(2);
-        self
-    }
     fn open_path(&self) -> Option<&str> {
         self.commands.runtime().scene_path()
     }
@@ -74,48 +57,75 @@ fn a_prefab_that_another_window_has_open_is_closed_again() {
     assert_eq!(second.open_path(), Some(LAMP));
 }
 
+/// The program is a script, which Windows cannot start.
 #[cfg(unix)]
-#[test]
-fn a_double_click_on_a_prefab_opens_it_in_one_window() {
+mod launches {
+    use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
+    use std::path::PathBuf;
 
-    let mut yard = Yard::new();
-    let script = yard.folder.path().join("editor.sh");
-    let opened = yard.folder.path().join("opened.txt");
-    let text = format!("#!/bin/sh\necho \"$*\" >> '{}'\n", opened.display());
-    fs::write(&script, text).unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
-    yard = yard.with_program(script);
-    yard.open_content_browser();
-    let tile = yard.tile(LAMP);
+    use plana_editor::{EditorOptions, ProgramStart, RunningEditor};
 
-    yard.click_at(tile, &[]);
-    yard.step(60);
-    yard.click_at(tile, &[]);
-    assert!(!opened.exists());
-    yard.click_at(tile, &[]);
-    yard.wait_until(|_| opened.exists());
-    assert!(yard.content().status.contains("lamp"));
+    use crate::yard::{FIRST_LAMP, LAMP, Yard};
 
-    yard.click_at(tile, &[]);
-    yard.click_at(tile, &[]);
-    assert!(
-        yard.status().contains("already opening"),
-        "{}",
-        yard.status()
-    );
-    yard.select(&[FIRST_LAMP]);
-    yard.click("open_prefab");
-    assert!(
-        yard.status().contains("already opening"),
-        "{}",
-        yard.status()
-    );
-    let launched = fs::read_to_string(&opened).unwrap();
-    assert!(launched.contains(LAMP));
-    assert_eq!(launched.lines().count(), 1);
+    impl Yard {
+        /// Starts the Editor again, which opens files in windows of this program.
+        fn with_program(mut self, program: PathBuf) -> Self {
+            self.editor.stop(&mut self.commands);
+            let options = EditorOptions {
+                starts_paused: true,
+                start: Some(ProgramStart {
+                    program,
+                    ..ProgramStart::default()
+                }),
+                ..EditorOptions::default()
+            };
+            self.editor = RunningEditor::start(&mut self.commands, options).unwrap();
+            self.step(2);
+            self
+        }
+    }
 
-    // The new window never loads its file.
-    yard.step(16 * 60);
-    assert!(yard.status().contains("did not open"), "{}", yard.status());
+    #[test]
+    fn a_double_click_on_a_prefab_opens_it_in_one_window() {
+        let mut yard = Yard::new();
+        let script = yard.folder.path().join("editor.sh");
+        let opened = yard.folder.path().join("opened.txt");
+        let text = format!("#!/bin/sh\necho \"$*\" >> '{}'\n", opened.display());
+        fs::write(&script, text).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+        yard = yard.with_program(script);
+        yard.open_content_browser();
+        let tile = yard.tile(LAMP);
+
+        yard.click_at(tile, &[]);
+        yard.step(60);
+        yard.click_at(tile, &[]);
+        assert!(!opened.exists());
+        yard.click_at(tile, &[]);
+        yard.wait_until(|_| opened.exists());
+        assert!(yard.content().status.contains("lamp"));
+
+        yard.click_at(tile, &[]);
+        yard.click_at(tile, &[]);
+        assert!(
+            yard.status().contains("already opening"),
+            "{}",
+            yard.status()
+        );
+        yard.select(&[FIRST_LAMP]);
+        yard.click("open_prefab");
+        assert!(
+            yard.status().contains("already opening"),
+            "{}",
+            yard.status()
+        );
+        let launched = fs::read_to_string(&opened).unwrap();
+        assert!(launched.contains(LAMP));
+        assert_eq!(launched.lines().count(), 1);
+
+        // The new window never loads its file.
+        yard.step(16 * 60);
+        assert!(yard.status().contains("did not open"), "{}", yard.status());
+    }
 }

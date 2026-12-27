@@ -10,7 +10,7 @@ use crate::yard::{FIRST_LAMP, POST, Yard, place, yard};
 const CLOTH: &str = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
 
 impl Yard {
-    fn move_to(&mut self, uuid: &str, x: f64) {
+    pub fn move_to(&mut self, uuid: &str, x: f64) {
         let components = json_object! { "Transform": place(x, 0.0, 0.0) };
         self.run(
             "entity_patch",
@@ -18,23 +18,23 @@ impl Yard {
         );
         self.step(1);
     }
-    fn set_adaptation(&mut self, per_sec: f64) {
+    pub fn set_adaptation(&mut self, per_sec: f64) {
         let patch = json_object! { "ExposureAdaptationPerSec": per_sec };
         self.run(
             "tuning_patch",
             json_object! { "Domain": "render", "Patch": patch },
         );
     }
-    fn adaptation(&self) -> f32 {
+    pub fn adaptation(&self) -> f32 {
         self.world()
             .tuning::<RenderTuning>()
             .exposure_adaptation_per_sec
     }
-    fn is_unsaved(&self, uuid: &str) -> bool {
+    pub fn is_unsaved(&self, uuid: &str) -> bool {
         let edits = self.commands.runtime().scene_edits();
         edits.find(Uuid::parse(uuid).unwrap()).is_some()
     }
-    fn unsaved(&self) -> UnsavedWork<'_> {
+    pub fn unsaved(&self) -> UnsavedWork<'_> {
         UnsavedWork::find(self.commands.runtime(), WorkLostBy::Quitting)
     }
     fn changes(&self) -> EditorChanges {

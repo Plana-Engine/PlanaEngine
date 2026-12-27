@@ -2,8 +2,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use plana_editor::dialogs::EditorDialog;
-
 use crate::yard::{LAMP, YARD, Yard, yard};
 
 /// The cooker of this build, which only a test of the whole workspace has made already.
@@ -31,11 +29,6 @@ impl Yard {
     fn drop_file(&mut self, file: &Path) {
         let platform = self.commands.runtime_mut().platform();
         platform.inject_opened_file(file.to_str().unwrap());
-    }
-    fn dialog(&self) -> EditorDialog {
-        let editor = self.editor.borrow();
-        let view = editor.shell().views().resource::<EditorDialog>();
-        view.unwrap().clone()
     }
 }
 
