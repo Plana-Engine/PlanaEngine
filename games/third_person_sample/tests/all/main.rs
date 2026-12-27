@@ -1,5 +1,6 @@
 //! The sample as a player plays it.
 
+mod content;
 mod course;
 mod moving_ground;
 mod multiplayer;

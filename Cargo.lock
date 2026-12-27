@@ -865,6 +865,7 @@ dependencies = [
  "plana_platform",
  "plana_playtest",
  "plana_runtime",
+ "plana_ui",
  "plana_world",
  "rayon",
 ]
@@ -2249,6 +2250,7 @@ dependencies = [
  "plana_ai",
  "plana_anim",
  "plana_asset",
+ "plana_audio",
  "plana_core",
  "plana_derive",
  "plana_gameplay",
