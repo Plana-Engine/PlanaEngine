@@ -52,6 +52,7 @@ Always write `--workspace`: without it cargo takes only the programs and the gam
 Hold every change against these; cite rules by slug.
 
 - **Module DAG**: A crate depends only on what [cmake/ModuleDependencies.cmake](cmake/ModuleDependencies.cmake) lists for its module; a new dependency also goes in the ARCHITECTURE 2.1 table.
+  Make a new crate only to cut a dependency or when the code is big enough to need one; else it is a folder in an existing crate.
 - **Own Code or a Crate** (`own-or-crate`): What is dangerous when wrong and hard to verify (crypto, physics, unpacking) is a crate; else what decides the look, the feel or how an agent makes a game is ours.
   The rest is a crate if one does all we need equally well or better, leaves us less code, has a commercial-friendly license and brings little size, tools and dependencies for its gain; if none does, a small own one.
   Call a crate from one module only (not the workspace's shared ones, such as `log` and `rayon`), so that it can be replaced when its upkeep ends; the commit that adds one with a single maintainer names the replacement.
@@ -78,6 +79,8 @@ Hold every change against these; cite rules by slug.
   - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty path, `u32::MAX` or `-1`; convert where a file is read or written.
   - A value that counts only when a `bool` is set, or only for some kinds, goes into an `Option` or an enum with data.
   - No `bool` parameter that a caller cannot read; use an enum or two functions.
+  - Values that belong together are one list of structs, not lists side by side; a group of fixed size is an array.
+  - A type that saved files hold may change too: an upgrade step converts the old files (`save_game/upgrade.rs`).
 - **Unsafe** (`unsafe-in-one-place`): Denied for the whole workspace. Where it cannot be avoided, one small file allows it and says for each use why it is sound.
 - **Comments** say only what the code cannot, and never compare with the C++ code.
 - **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.

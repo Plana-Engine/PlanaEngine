@@ -129,7 +129,7 @@ fn a_broken_prefab_is_refused_with_the_reason() {
     refused("SchemaVersion must be 5", &|file| {
         file.set("SchemaVersion", 4);
     });
-    refused("Entities", &|file| file.erase("Entities"));
+    refused("Entities", &|file| file.remove("Entities"));
     refused("at least one entity", &|file| {
         file.set("Entities", Json::array());
     });
@@ -138,8 +138,8 @@ fn a_broken_prefab_is_refused_with_the_reason() {
         entry(file, 0).set("Components", Json::array());
     });
     refused("Uuid", &|file| {
-        entry(file, 2).erase("Uuid");
-        entry(file, 2).erase("Name");
+        entry(file, 2).remove("Uuid");
+        entry(file, 2).remove("Name");
     });
     refused("valid uuid", &|file| {
         entry(file, 2).set("Uuid", "not-a-uuid");
@@ -147,7 +147,7 @@ fn a_broken_prefab_is_refused_with_the_reason() {
     refused("used by two entities", &|file| {
         entry(file, 0).set("Uuid", BARREL);
     });
-    refused("exactly one root", &|file| parts(file, 1).erase("ChildOf"));
+    refused("exactly one root", &|file| parts(file, 1).remove("ChildOf"));
     refused("not an entity of this prefab", &|file| {
         parts(file, 1).entry("ChildOf").set("Parent", OUTSIDE);
     });
@@ -216,7 +216,10 @@ fn reading_a_file_names_the_path_in_every_error() {
         .files
         .write("game://prefabs/broken.prefab.json", "{ not json")
         .unwrap();
-    content.write("two_roots", &edited(|file| parts(file, 1).erase("ChildOf")));
+    content.write(
+        "two_roots",
+        &edited(|file| parts(file, 1).remove("ChildOf")),
+    );
     let read = |path: &str| {
         PrefabTemplate::read_file(
             &content.world,

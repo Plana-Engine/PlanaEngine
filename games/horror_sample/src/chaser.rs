@@ -425,7 +425,7 @@ fn restart_after_catch(
         });
     } else {
         scenes.send(SceneLoadRequest {
-            next_state: state_name(HorrorState::Playing),
+            next_state: Some(state_name(HorrorState::Playing)),
             ..SceneLoadRequest::default()
         });
     }

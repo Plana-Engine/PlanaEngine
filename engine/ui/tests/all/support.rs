@@ -371,7 +371,7 @@ pub fn read_labels() -> Vec<String> {
 
 /// An action asked for without a value.
 pub fn asked(action: &str) -> UiRequestedAction {
-    asked_with(action, UiControlValue::default())
+    asked_with(action, UiControlValue::Pressed)
 }
 pub fn asked_with(action: &str, value: UiControlValue) -> UiRequestedAction {
     UiRequestedAction {

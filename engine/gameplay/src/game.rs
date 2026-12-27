@@ -171,7 +171,7 @@ impl<'a> GameSystems<'a> {
             system.system.before(APPLY_STATE_ENTER);
         }
         system.when(name, "Enter", |state, name| {
-            state.entered == name || state.pause_entered == name
+            [state.entered, state.pause_entered].contains(&Some(name))
         })
     }
 
@@ -193,7 +193,7 @@ impl<'a> GameSystems<'a> {
             system.system.after(APPLY_PAUSE_EXIT);
         }
         system.when(name, "Exit", |state, name| {
-            state.exited == name || state.pause_exited == name
+            [state.exited, state.pause_exited].contains(&Some(name))
         })
     }
 
@@ -246,7 +246,7 @@ impl GameSystem<'_> {
         let name = state_name(state);
         let in_pause = self.states.has_pause(name);
         let system = self.when(name, "In", |state, name| {
-            state.current == name || state.pause == name
+            [state.current, state.pause].contains(&Some(name))
         });
         if !in_pause {
             system.system.in_pause(WhilePaused::Stops);

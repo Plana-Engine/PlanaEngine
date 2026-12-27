@@ -1,4 +1,9 @@
-use crate::{NamedEnum, Reflect};
+use crate::error::Result;
+use crate::json::Json;
+use crate::names::describe_unknown_name;
+use crate::reflect::{FieldFilter, FieldKind, FieldValue};
+use crate::string_id::StringId;
+use crate::{NamedEnum, Reflect, bail, json_object};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum UiTextEdit {
@@ -13,25 +18,86 @@ pub enum UiTextEdit {
     Below,
 }
 
-/// What the player set a UI control to; only the control's own kind has a value
-#[derive(Clone, Debug, PartialEq, Reflect)]
-pub struct UiControlValue {
-    /// Checkbox
-    pub checked: Option<bool>,
-    /// Slider
-    pub slider: Option<f32>,
-    /// Dropdown: index of the chosen option
-    pub option: Option<u32>,
-    /// TextInput: a keystroke, Enter, or another control taking the focus
-    pub text_edit: Option<UiTextEdit>,
+/// What the player set a UI control to. In JSON `"Pressed"`, or the kind with its value: `{"Checked": true}`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum UiControlValue {
+    /// A button, a tab or a drop target: it has no value.
+    #[default]
+    Pressed,
+    /// Of a checkbox.
+    Checked(bool),
+    Slider(f32),
+    /// Index of the option chosen in a dropdown.
+    Option(u32),
+    /// Of a text field: a keystroke, Enter, or another control taking the focus.
+    TextEdit(UiTextEdit),
 }
 
 impl UiControlValue {
     /// Whether a text field asked and the player is done with it.
-    pub fn ends_text_edit(&self) -> bool {
+    pub fn ends_text_edit(self) -> bool {
         matches!(
-            self.text_edit,
-            Some(UiTextEdit::Submitted | UiTextEdit::Left)
+            self,
+            Self::TextEdit(UiTextEdit::Submitted | UiTextEdit::Left)
         )
     }
+}
+
+impl FieldValue for UiControlValue {
+    const KIND: FieldKind = FieldKind::Object;
+    fn to_json(&self, filter: FieldFilter) -> Json {
+        match self {
+            Self::Pressed => "Pressed".into(),
+            Self::Checked(checked) => json_object! { "Checked": *checked },
+            Self::Slider(value) => json_object! { "Slider": *value },
+            Self::Option(option) => json_object! { "Option": *option },
+            Self::TextEdit(edit) => json_object! { "TextEdit": edit.to_json(filter) },
+        }
+    }
+    fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
+        if value.as_str() == Some("Pressed") {
+            return Ok(Self::Pressed);
+        }
+        let mut members = value.members().iter();
+        let (Some((kind, value)), None) = (members.next(), members.next()) else {
+            bail!(
+                "expected \"Pressed\" or one kind of control with its value ({{\"Checked\": true}})"
+            );
+        };
+        let read = match kind.as_str() {
+            "Checked" => bool::from_json(value, filter).map(Self::Checked),
+            "Slider" => f32::from_json(value, filter).map(Self::Slider),
+            "Option" => u32::from_json(value, filter).map(Self::Option),
+            "TextEdit" => UiTextEdit::from_json(value, filter).map(Self::TextEdit),
+            _ => {
+                let known = ["Pressed", "Checked", "Slider", "Option", "TextEdit"];
+                bail!("{}", describe_unknown_name("control value", kind, &known));
+            }
+        };
+        read.map_err(|error| error.context(kind))
+    }
+    fn schema() -> Json {
+        let kind = |name: &str, value: Json| {
+            json_object! {
+                "type": "object", "additionalProperties": false, "required": vec![name],
+                "properties": Json::Object([(name.to_owned(), value)].into()),
+            }
+        };
+        json_object! { "anyOf": vec![
+            json_object! { "type": "string", "enum": vec!["Pressed"] },
+            kind("Checked", bool::schema()),
+            kind("Slider", f32::schema()),
+            kind("Option", u32::schema()),
+            kind("TextEdit", UiTextEdit::schema()),
+        ] }
+    }
+}
+
+/// The row of a `UiList` that a control is in
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Reflect)]
+pub struct UiRowPlace {
+    /// The name of the UiList's entity
+    pub list: StringId,
+    /// Index of the row's item in the list
+    pub item: u32,
 }

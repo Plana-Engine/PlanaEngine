@@ -67,7 +67,7 @@ fn pick_up_keys(
         if pickup.pick_up_sound.is_set() {
             sounds.send(SoundPlayRequest {
                 cue: pickup.pick_up_sound.clone(),
-                emitter: interaction.interactor,
+                emitter: Some(interaction.interactor),
                 ..SoundPlayRequest::default()
             });
         }

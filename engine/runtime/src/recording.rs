@@ -15,7 +15,7 @@ use plana_world::scene::edits::SceneEditSet;
 
 use crate::input_log::{InputLog, OtherPlayersLog};
 
-const SCHEMA_VERSION: u64 = 5;
+const SCHEMA_VERSION: u64 = 6;
 
 /// Who plays where no profile says it, so that such runs come out the same.
 pub const DEFAULT_PERSON: PersonId = PersonId(Uuid {

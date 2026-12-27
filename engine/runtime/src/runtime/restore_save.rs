@@ -79,11 +79,11 @@ pub(super) fn restore_save(world: &mut World, save: SaveContents, persons: &Loca
     }
     restore_players(world, &save.players, persons);
     if save.scope == SaveScope::FastRestart
-        && let Some(current) = save.game_state
+        && save.game_state.is_some()
         && let Some(state) = world.resource_mut::<GameState>()
     {
-        state.current = current;
-        state.pause = save.game_pause.unwrap_or_default();
+        state.current = save.game_state;
+        state.pause = save.game_pause;
     }
     world.sync_transforms();
 }
