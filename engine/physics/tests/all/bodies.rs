@@ -473,7 +473,7 @@ fn a_flat_mesh_moves_as_a_kinematic_or_dynamic_body() {
             let mut stage = Stage::new();
             let plane = Collider {
                 shape,
-                mesh_asset_path: MeshPath::from_text("engine://primitives/plane"),
+                mesh_asset_path: Some(MeshPath::from_text("engine://primitives/plane")),
                 ..Collider::default()
             };
             let plane = stage.spawn_body([0.0; 3], plane, moving(motion_kind));
@@ -505,7 +505,7 @@ fn an_enormous_body_is_still_made_and_pushed() {
                     let mut stage = Stage::new();
                     let collider = Collider {
                         shape,
-                        mesh_asset_path: MeshPath::from_text("engine://primitives/box"),
+                        mesh_asset_path: Some(MeshPath::from_text("engine://primitives/box")),
                         local_offset_m,
                         ..Collider::default()
                     };
@@ -578,7 +578,7 @@ fn every_kind_of_shape_is_drawn_and_inspected() {
         let mut one = Stage::new();
         let collider = Collider {
             shape: *shape,
-            mesh_asset_path: mesh.clone(),
+            mesh_asset_path: Some(mesh.clone()),
             ..Collider::default()
         };
         one.spawn([x as f64, 0.0, 0.0], collider);

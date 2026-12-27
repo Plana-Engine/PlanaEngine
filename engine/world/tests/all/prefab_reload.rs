@@ -82,8 +82,8 @@ fn only_what_the_file_changed_is_patched_in_every_instance() {
         let new_switch = part(&mut content, root, SWITCH).unwrap();
         let world = &content.world;
         assert_eq!(
-            world.expect::<Mesh>(root).mesh_asset_path.as_str(),
-            "engine://primitives/box"
+            world.expect::<Mesh>(root).mesh_asset_path.as_deref(),
+            Some("engine://primitives/box")
         );
         assert_eq!(world.expect::<Name>(new_shade).name, "Glass");
         assert!(world.expect::<Mesh>(new_shade).cast_shadows);
@@ -141,7 +141,10 @@ fn a_file_that_fails_the_checks_changes_nothing() {
     );
     let shade_now = part(&mut content, root, SHADE).unwrap();
     let mesh = content.world.expect::<Mesh>(shade_now);
-    assert_eq!(mesh.mesh_asset_path.as_str(), "engine://primitives/box");
+    assert_eq!(
+        mesh.mesh_asset_path.as_deref(),
+        Some("engine://primitives/box")
+    );
 
     let moved = parse(&first_version().to_compact_text().replace(LAMP, OTHER));
     fails(

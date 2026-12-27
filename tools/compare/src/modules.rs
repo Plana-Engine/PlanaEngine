@@ -320,7 +320,7 @@ impl Stage {
             "add" => {
                 self.sources.push(Source {
                     entity: Uuid::from_seed(7, self.added),
-                    effect_path: path(1),
+                    effect_path: Some(path(1)),
                     playback: playback(2),
                     origin: WorldPosition::new(number(argument(3)), 0.0, 0.0),
                     ..Source::default()
@@ -357,7 +357,7 @@ impl Stage {
                     }
                     "emitting" => source.emitting = argument(2).as_bool().unwrap_or_default(),
                     "burst" => source.requested_bursts = count(argument(2)),
-                    "path" => source.effect_path = path(2),
+                    "path" => source.effect_path = Some(path(2)),
                     "playback" => source.playback = playback(2),
                     _ => unreachable!("{kind}"),
                 }

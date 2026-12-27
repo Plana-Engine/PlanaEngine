@@ -342,7 +342,9 @@ pub(crate) fn resolve_texts(
 ) {
     for (entity, text, shown) in &mut texts {
         shown.string = fields.typed_in(entity).unwrap_or_else(|| {
-            localized_text(text.key, &text.args, &table, &locale, &service.reported)
+            text.key.map_or_else(String::new, |key| {
+                localized_text(key, &text.args, &table, &locale, &service.reported)
+            })
         });
     }
 }
@@ -386,7 +388,8 @@ pub(crate) fn lay_out_texts(mut texts: PlacedTexts, mut service: SrvMut<TextServ
 }
 
 /// Reports a missing style once.
-pub(crate) fn note_missing_style(service: &TextService, style: StringId) {
+pub(crate) fn note_missing_style(service: &TextService, style: Option<StringId>) {
+    let style = style.unwrap_or_default();
     if service.reported.note("text style", style) {
         log::error!(
             "Text style '{}' does not exist; the text is not shown",

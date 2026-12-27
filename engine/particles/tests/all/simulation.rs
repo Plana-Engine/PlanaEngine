@@ -37,7 +37,7 @@ impl Stage {
         let entity = Uuid::new_random();
         self.sources.push(Source {
             entity,
-            effect_path: plana_core::asset_path::ParticleEffectPath::from_text(PATH),
+            effect_path: Some(plana_core::asset_path::ParticleEffectPath::from_text(PATH)),
             playback,
             ..Source::default()
         });
@@ -205,9 +205,9 @@ fn a_once_effect_starts_at_its_entitys_place_along_its_forward() {
     assert_eq!(stage.spawns(), []);
 
     let missing = stage.add(ParticlePlayback::Once);
-    stage.sources[0].effect_path = plana_core::asset_path::ParticleEffectPath::from_text(
+    stage.sources[0].effect_path = Some(plana_core::asset_path::ParticleEffectPath::from_text(
         "engine://particles/missing.particle.json",
-    );
+    ));
     stage.advance(1);
     assert!(!stage.is_alive(missing));
     assert_eq!(stage.simulation.effects.inspect().elements().len(), 2);

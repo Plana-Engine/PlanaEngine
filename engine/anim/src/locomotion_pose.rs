@@ -2,7 +2,7 @@
 
 use std::mem::take;
 
-use plana_core::math::{Mat4, Vec2, Vec3, normalize_or_identity, yaw_forward_xz, yaw_rad_of_xz};
+use plana_core::math::{Mat4, Vec2, Vec3, yaw_forward_xz, yaw_rad_of_xz};
 
 use crate::clips::{ClipRef, LocomotionSample};
 use crate::components::{AnimationNotifyMessage, LocomotionInputRuntime, Posture};
@@ -131,7 +131,7 @@ pub fn step_pose_back(
     previous.extend_from_slice(shown);
     for ((previous, now), before) in previous.iter_mut().zip(now).zip(before) {
         previous.rotation =
-            normalize_or_identity(before.rotation * now.rotation.inverse() * previous.rotation);
+            (before.rotation * now.rotation.inverse() * previous.rotation).normalize();
         previous.translation += before.translation - now.translation;
     }
 }

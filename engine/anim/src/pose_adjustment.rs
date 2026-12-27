@@ -222,13 +222,12 @@ pub fn blend_upper_body_layer(
 }
 
 pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    let action = item.run.target_upper_body_action;
     let weight = item.run.target_upper_body_weight;
-    if action.is_empty() || weight <= 1e-3 {
-        item.run.active_upper_body_action = StringId::EMPTY;
+    let Some(action) = item.run.target_upper_body_action.filter(|_| weight > 1e-3) else {
+        item.run.active_upper_body_action = None;
         item.run.upper_body_time_sec = 0.0;
         return;
-    }
+    };
     let Some(layer) = item.animated.as_ref().map(|animated| &animated.upper_layer) else {
         return;
     };
@@ -238,11 +237,11 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
     let settings = layer.settings;
     let duration_sec = layer.clip.duration_sec();
     let run = &mut *item.run;
-    if action != run.active_upper_body_action {
+    if run.active_upper_body_action != Some(action) {
         if !settings.looping {
             run.upper_body_time_sec = 0.0;
         }
-        run.active_upper_body_action = action;
+        run.active_upper_body_action = Some(action);
     }
     let previous_time_sec = run.upper_body_time_sec;
     run.upper_body_time_sec += item.playback_delta_sec;
@@ -294,11 +293,11 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
         locomotion_speed_mps: item.input.locomotion_speed_mps,
         ..AnimationNotifyMessage::default()
     });
-    if run.upper_body_action_name == action {
-        run.upper_body_action_name = StringId::EMPTY;
+    if run.upper_body_action_name == Some(action) {
+        run.upper_body_action_name = None;
         run.upper_body_action_weight = 0.0;
         run.upper_body_time_sec = 0.0;
-        run.active_upper_body_action = StringId::EMPTY;
+        run.active_upper_body_action = None;
     }
 }
 

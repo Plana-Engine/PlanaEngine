@@ -61,7 +61,7 @@ fn render_decal(decal: &Decal, place: &GlobalTransform, half_extents_m: Vec3) ->
         up: place.up(),
         forward: place.forward(),
         half_extents_m,
-        base_color_texture: decal.base_color_texture_path.to_option(),
+        base_color_texture: decal.base_color_texture_path.clone(),
         color: decal.color.max(Vec3::ZERO),
         opacity: decal.opacity.clamp(0.0, 1.0),
         roughness: decal.roughness.clamp(0.0, 1.0),

@@ -89,7 +89,7 @@ impl EditorContext<'_> {
     pub(crate) fn front_field_list(&self) -> &'static str {
         if self.desk.open_window == Some(Window::ProjectSettings) {
             project_settings::LIST
-        } else if self.shell.selected_tab("details").text() == "env_mixer" {
+        } else if self.shell.is_page_selected("details", "env_mixer") {
             environment_mixer::LIST
         } else {
             details::LIST

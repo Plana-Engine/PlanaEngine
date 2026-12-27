@@ -271,8 +271,12 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
     write_pak(&pak_path, &sources)?;
     write_third_party_notices(&data.join("ThirdPartyNotices.txt"), notices)?;
     let (from, to) = (build.join(&executable), out.join(&executable));
-    if std::fs::copy(&from, &to).is_err() {
-        bail!("cannot copy {} to {}", path_text(&from), path_text(&to));
+    if let Err(error) = std::fs::copy(&from, &to) {
+        bail!(
+            "cannot copy {} to {}: {error}",
+            path_text(&from),
+            path_text(&to)
+        );
     }
     Ok(GamePackageSummary {
         pak_path,

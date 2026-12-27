@@ -108,8 +108,8 @@ def step(frames):
 
 
 def scene_benchmark(scene, frames, least_instances):
-    # tests/content holds the close-up of a character.
-    arguments = ["--game-content-root", str(REPO_ROOT / "tests" / "content"), "--scene", scene]
+    # tools/playtest/content holds the close-up of a character.
+    arguments = ["--game-content-root", str(REPO_ROOT / "tools" / "playtest" / "content"), "--scene", scene]
     return Benchmark(arguments, [Measurement(scene, [step(WARMUP_FRAMES)], [step(frames)], least_instances)])
 
 
