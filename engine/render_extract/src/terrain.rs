@@ -11,7 +11,7 @@ use plana_asset::texture::Texture;
 use plana_core::math::{Mat4, Vec2, Vec3};
 use plana_core::string_id::StringId;
 use plana_physics::components::{Collider, ColliderShapeKind};
-use plana_physics::landscape::{GroundCover, Terrain, TerrainLayer};
+use plana_physics::terrain::{GroundCover, Terrain, TerrainLayer};
 use plana_render::scene::{MeshCopies, ObjectShape, SceneObject};
 use plana_world::SystemParam;
 use plana_world::components::GlobalTransform;
@@ -26,15 +26,15 @@ use crate::terrain_mesh::{
 };
 
 #[derive(SystemParam)]
-pub(crate) struct Landscape<'w> {
-    terrains: Shown<'w, Terrain>,
+pub(crate) struct Terrains<'w> {
+    shown: Shown<'w, Terrain>,
     colliders: Query<'w, &'static Collider>,
     covers: Query<'w, &'static GroundCover>,
 }
 
-/// What was made for the landscape, kept until something under it changes.
+/// What was made for the terrains and what grows on them, kept until something under it changes.
 #[derive(Default)]
-pub(crate) struct DrawnLandscape {
+pub(crate) struct DrawnTerrains {
     terrains: BTreeMap<EntityId, PlacedTerrain>,
     covers: BTreeMap<EntityId, DrawnCover>,
 }
@@ -62,14 +62,14 @@ impl Ground {
     }
 }
 
-impl Landscape<'_> {
+impl Terrains<'_> {
     pub fn extract_terrains(
         &self,
         frame: &Frame,
-        drawn: &mut DrawnLandscape,
+        drawn: &mut DrawnTerrains,
         make: &mut ObjectMaker,
     ) {
-        for (entity, place, terrain) in each_visible!(self.terrains) {
+        for (entity, place, terrain) in each_visible!(self.shown) {
             let collider = self.colliders.get(entity);
             let collider = collider.filter(|collider| collider.shape == ColliderShapeKind::Terrain);
             let Some(path) = collider.and_then(|collider| collider.terrain_asset_path.as_ref())
@@ -110,7 +110,7 @@ impl Landscape<'_> {
         &self,
         entity: EntityId,
         place: &GlobalTransform,
-        drawn: &mut DrawnLandscape,
+        drawn: &mut DrawnTerrains,
     ) -> Option<Arc<MeshCopies>> {
         let cover = self.covers.get(entity)?;
         let ground = drawn.find_ground(place);
@@ -139,12 +139,12 @@ impl Landscape<'_> {
     }
 }
 
-impl DrawnLandscape {
-    pub fn forget_removed(&mut self, landscape: &Landscape) {
+impl DrawnTerrains {
+    pub fn forget_removed(&mut self, present: &Terrains) {
         self.terrains
-            .retain(|&entity, _| landscape.terrains.contains(entity));
+            .retain(|&entity, _| present.shown.contains(entity));
         self.covers
-            .retain(|&entity, _| landscape.covers.contains(entity));
+            .retain(|&entity, _| present.covers.contains(entity));
     }
 
     /// The terrain that has the middle of a cover above, on or below it.

@@ -320,6 +320,88 @@ dd {
   color: var(--text);
 }
 
+/* The person's own games */
+
+#my-games {
+  position: absolute;
+  top: 72px;
+  right: 40px;
+  width: 440px;
+  padding: 16px 18px;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+#my-games .heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#my-games h2 {
+  flex: 1;
+}
+
+#my-games p {
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+#my-games ul {
+  max-height: 288px;
+  margin-top: 10px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-color: rgb(255 255 255 / 40%) transparent;
+  scrollbar-width: thin;
+}
+
+#my-games li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+#my-games li span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#my-games .plain {
+  height: 34px;
+  padding: 0 12px;
+}
+
+#my-games .plain:disabled {
+  color: #6e7078;
+}
+
+#new-game label {
+  display: block;
+  margin-top: 16px;
+  color: var(--muted);
+}
+
+#new-game input {
+  width: 100%;
+  height: 40px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #0f1013;
+  color: var(--text);
+  font: inherit;
+}
+
+#new-game input:user-invalid {
+  border-color: #c42b1c;
+}
+
 /* Main button, progress and messages */
 
 .action {

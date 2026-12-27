@@ -6,7 +6,7 @@ use plana_asset::terrain::Terrain;
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::{FloatExt, Mat3, Mat4, Quat, Vec2, Vec3, shortest_arc_rotation};
 use plana_core::random::RandomStream;
-use plana_physics::landscape::GroundCover;
+use plana_physics::terrain::GroundCover;
 use plana_render::scene::{MeshCopies, MeshCopy, MeshCopyGroup};
 
 const MAX_COPIES: f32 = 1_000_000.0;
