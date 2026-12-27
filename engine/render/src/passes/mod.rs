@@ -4,6 +4,7 @@ pub mod culling;
 pub mod shadows;
 pub mod sky_light;
 pub mod surfaces;
+pub mod taa;
 pub mod tone_mapping;
 
 use plana_rhi::wgpu;

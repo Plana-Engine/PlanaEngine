@@ -9,6 +9,7 @@ pub mod gpu_types;
 mod instances;
 mod materials;
 mod passes;
+mod post_process;
 mod renderer;
 pub mod scene;
 pub mod settings;

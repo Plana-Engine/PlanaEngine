@@ -1,5 +1,5 @@
 use plana_core::error::Result;
-use plana_core::math::{Vec3, safe_normalize};
+use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, StorageBuffer};
 
@@ -15,8 +15,10 @@ use crate::passes::culling::{CullView, Culling};
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_light::SkyLight;
 use crate::passes::surfaces::{SurfaceTargets, Surfaces};
-use crate::passes::tone_mapping::{ToneMapping, ToneMappingTargets};
+use crate::passes::taa;
+use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
 use crate::scene::RenderScene;
+use crate::settings::AntiAliasingMode;
 use crate::shadow_cascades::ShadowCascades;
 use crate::textures::TextureTable;
 
@@ -24,7 +26,7 @@ use crate::textures::TextureTable;
 struct Targets {
     size: (u32, u32),
     surfaces: SurfaceTargets,
-    tone_mapping: ToneMappingTargets,
+    post_process: PostProcessTargets,
 }
 
 impl Targets {
@@ -32,7 +34,7 @@ impl Targets {
         Self {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
-            tone_mapping: ToneMappingTargets::new(gpu, size),
+            post_process: PostProcessTargets::new(gpu, size),
         }
     }
 }
@@ -52,6 +54,14 @@ pub struct Picture {
     pub rgba8: Vec<u8>,
 }
 
+/// What the next frame of the same view goes on from.
+#[derive(Clone, Copy)]
+struct LastFrame {
+    view: PreviousView,
+    temporal_frame: u32,
+    camera_cut_key: u64,
+}
+
 pub struct Renderer {
     gpu: Gpu,
     geometry: Geometry,
@@ -62,9 +72,9 @@ pub struct Renderer {
     culling: Culling,
     sun_shadows: SunShadows,
     surfaces: Surfaces,
-    tone_mapping: ToneMapping,
+    post_process: PostProcess,
     targets: Targets,
-    previous: Option<PreviousView>,
+    last_frame: Option<LastFrame>,
 }
 
 impl Renderer {
@@ -84,30 +94,34 @@ impl Renderer {
             culling: Culling::new(&gpu)?,
             sun_shadows: SunShadows::new(&gpu)?,
             surfaces: Surfaces::new(&gpu)?,
-            tone_mapping: ToneMapping::new(&gpu)?,
+            post_process: PostProcess::new(&gpu)?,
             targets: Targets::new(&gpu, (1, 1)),
-            previous: None,
+            last_frame: None,
             gpu,
         })
     }
 
     /// The next frame takes nothing from the ones before it.
     pub fn forget_last_frame(&mut self) {
-        self.previous = None;
+        self.last_frame = None;
+        self.targets.post_process.forget_last_frame();
     }
 
     pub fn draw(&mut self, scene: &RenderScene, (width, height): (u32, u32)) -> Result<()> {
         let size = (width.max(1), height.max(1));
         if self.targets.size != size {
             self.targets = Targets::new(&self.gpu, size);
-            self.previous = None;
+        }
+        let is_other_shot = |last: LastFrame| last.camera_cut_key != scene.camera_cut_key;
+        if self.last_frame.is_some_and(is_other_shot) {
+            self.forget_last_frame();
         }
         let gpu = &self.gpu;
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let to_sun = safe_normalize(scene.direction_to_sun, Vec3::UP);
-        let first_frame = self.previous.is_none();
+        let first_frame = self.last_frame.is_none();
         self.sky_light
             .record(gpu, &mut encoder, scene, to_sun, first_frame)?;
         self.sun_shadows
@@ -119,12 +133,21 @@ impl Renderer {
             camera: camera.world_origin,
             view_projection: camera.camera_relative_view_projection(),
         };
+        let temporal_frame = self
+            .last_frame
+            .map_or(0, |last| last.temporal_frame.wrapping_add(1));
         let view = FrameView {
             camera,
             size,
             to_sun,
             view_projection: now.view_projection,
-            previous: self.previous.unwrap_or(now),
+            jitter_ndc: if scene.post_process.anti_aliasing == AntiAliasingMode::Taa {
+                taa::jitter_ndc(temporal_frame, size)
+            } else {
+                Vec2::ZERO
+            },
+            temporal_frame,
+            previous: self.last_frame.map_or(now, |last| last.view),
         };
         let resolution = self.sun_shadows.resolution();
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
@@ -201,22 +224,34 @@ impl Renderer {
             &self.targets.surfaces,
             instances.has_kind,
         );
-        self.tone_mapping.record(
+        let surfaces = &self.targets.surfaces;
+        let inputs = PictureInputs {
+            view: &view,
+            depth: &surfaces.depth.read_view,
+            velocity: &surfaces.velocity.read_view,
+            reactive: None,
+        };
+        self.post_process.record(
             &self.gpu,
             &mut encoder,
             &scene.post_process,
-            &self.targets.surfaces,
+            &inputs,
+            &surfaces.color.read_view,
             &self.buffers.exposure.buffer,
-            &self.targets.tone_mapping,
+            &mut self.targets.post_process,
         )?;
         self.gpu.queue.submit([encoder.finish()]);
-        self.previous = Some(now);
+        self.last_frame = Some(LastFrame {
+            view: now,
+            temporal_frame,
+            camera_cut_key: scene.camera_cut_key,
+        });
         Ok(())
     }
 
     /// Waits for the last frame.
     pub fn read_picture(&self) -> Result<Picture> {
-        let display = &self.targets.tone_mapping.display.texture;
+        let display = &self.targets.post_process.display().texture;
         Ok(Picture {
             width: display.width(),
             height: display.height(),

@@ -231,7 +231,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         CurrentRgb = float3(0.0, 0.0, 0.0);
     }
 
-    if (Push.HistoryFrames == 0u || Push.HasPreviousHistory == 0u) {
+    if (Push.HistoryFrames == 0u) {
         return float4(CurrentRgb, 0.0);
     }
 

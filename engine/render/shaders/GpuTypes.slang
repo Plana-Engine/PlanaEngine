@@ -874,7 +874,6 @@ struct ParticlePushConstants {
 };
 
 struct TaaPushConstants {
-    u32 HasPreviousHistory = 0;
     u32 HistoryFrames = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     f32 CurrentWeight = 0.10f;
