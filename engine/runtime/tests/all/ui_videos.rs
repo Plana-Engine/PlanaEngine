@@ -121,7 +121,7 @@ fn a_video_goes_on_with_its_sound_and_its_end_reaches_the_game_once() {
         let (_disk, mut engine) = start(&intro(VIDEO, false, "intro.done"));
         if is_paused {
             let state = engine.world.resource_mut::<GameState>().unwrap();
-            let current = Some(state.current);
+            let current = state.current;
             state.go_on_in(current, Some(StringId::new("Menu")));
         }
         engine.step_frame().unwrap();

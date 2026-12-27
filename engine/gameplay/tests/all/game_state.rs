@@ -148,16 +148,16 @@ fn systems_follow_the_state_and_marked_entities_leave_with_it() {
         session.state().states,
         ["Menu", "Playing", "GameOver"].map(id)
     );
-    assert!(session.state().current.is_empty());
+    assert!(session.state().current.is_none());
     let menu_camera = mark(&mut session, "MenuCamera", "Menu");
     let level = mark(&mut session, "Level", "GameOver");
 
     session.tick();
-    assert_eq!(session.state().current, id("Menu"));
-    assert_eq!(session.state().entered, id("Menu"));
-    assert!(session.state().exited.is_empty());
+    assert_eq!(session.state().current, Some(id("Menu")));
+    assert_eq!(session.state().entered, Some(id("Menu")));
+    assert!(session.state().exited.is_none());
     session.tick();
-    assert!(session.state().entered.is_empty());
+    assert!(session.state().entered.is_none());
     assert_eq!(log_of(&session).menu_entered, 1);
     assert_eq!(log_of(&session).playing_ticks, 0);
 
@@ -165,7 +165,7 @@ fn systems_follow_the_state_and_marked_entities_leave_with_it() {
         .world
         .send_request(GameStateChangeRequest::to(Flow::Playing));
     session.tick();
-    assert_eq!(session.state().exited, id("Menu"));
+    assert_eq!(session.state().exited, Some(id("Menu")));
     assert!(!session.world.entities().is_alive(menu_camera));
     assert!(session.world.entities().is_alive(level));
     let log = log_of(&session);
@@ -180,13 +180,13 @@ fn systems_follow_the_state_and_marked_entities_leave_with_it() {
         .send_request_json("GameStateChangeRequest", &json_object! {"Next": "Nowhere"})
         .unwrap();
     session.tick();
-    assert_eq!(session.state().current, id("Playing"));
+    assert_eq!(session.state().current, Some(id("Playing")));
     session
         .world
         .send_request(GameStateChangeRequest::to(Flow::Playing));
     session.tick();
-    assert_eq!(session.state().exited, id("Playing"));
-    assert_eq!(session.state().entered, id("Playing"));
+    assert_eq!(session.state().exited, Some(id("Playing")));
+    assert_eq!(session.state().entered, Some(id("Playing")));
     assert_eq!(log_of(&session).playing_entered, 2);
     assert_eq!(log_of(&session).playing_ticks, 3);
 
@@ -197,7 +197,7 @@ fn systems_follow_the_state_and_marked_entities_leave_with_it() {
         .world
         .send_request(GameStateChangeRequest::to(Flow::GameOver));
     session.tick();
-    assert_eq!(session.state().current, id("GameOver"));
+    assert_eq!(session.state().current, Some(id("GameOver")));
     assert_eq!(log_of(&session).game_over_entered, 1);
     assert_eq!(log_of(&session).menu_entered, 1);
 
@@ -216,8 +216,8 @@ fn a_request_before_the_first_tick_enters_that_state_instead() {
         .world
         .send_request(GameStateChangeRequest::to(Flow::Playing));
     session.tick();
-    assert_eq!(session.state().current, id("Playing"));
-    assert!(session.state().exited.is_empty());
+    assert_eq!(session.state().current, Some(id("Playing")));
+    assert!(session.state().exited.is_none());
     assert_eq!(log_of(&session).playing_entered, 1);
     assert_eq!(log_of(&session).menu_entered, 0);
     assert_eq!(log_of(&session).menu_exited, 0);
@@ -227,7 +227,7 @@ fn a_request_before_the_first_tick_enters_that_state_instead() {
         next: id("Nowhere"),
     });
     mistaken.tick();
-    assert_eq!(mistaken.state().current, id("Menu"));
+    assert_eq!(mistaken.state().current, Some(id("Menu")));
     assert_eq!(log_of(&mistaken).menu_entered, 1);
 }
 
@@ -272,7 +272,7 @@ fn a_players_character_stops_when_the_state_that_moved_it_ends() {
 fn a_scene_without_a_game_start_enters_no_state_until_the_game_asks() {
     let mut session = Session::new(&FlowGame);
     session.ticks(3);
-    assert!(session.state().current.is_empty());
+    assert!(session.state().current.is_none());
     session
         .world
         .send_request(GamePauseRequest::to(Pause::Paused));
@@ -282,7 +282,7 @@ fn a_scene_without_a_game_start_enters_no_state_until_the_game_asks() {
         .world
         .send_request(GameStateChangeRequest::to(Flow::Playing));
     session.tick();
-    assert_eq!(session.state().current, id("Playing"));
+    assert_eq!(session.state().current, Some(id("Playing")));
 }
 
 #[test]
@@ -312,7 +312,7 @@ fn a_pause_stops_the_game_while_its_own_systems_go_on() {
         .world
         .send_request(GamePauseRequest::to(Pause::Settings));
     session.tick();
-    assert_eq!(session.state().pause_exited, id("Paused"));
+    assert_eq!(session.state().pause_exited, Some(id("Paused")));
     assert_eq!(log_of(&session).pause_exited, 1);
     session.world.send_request(GamePauseRequest::resume());
     session.ticks(2);
@@ -335,7 +335,7 @@ fn a_change_of_the_state_ends_the_pause_over_it() {
         .send_request(GameStateChangeRequest::to(Flow::Playing));
     session.tick();
     assert!(!session.state().is_paused());
-    assert_eq!(session.state().pause_exited, id("Paused"));
+    assert_eq!(session.state().pause_exited, Some(id("Paused")));
     assert_eq!(log_of(&session).pause_exited, 1);
     assert_eq!(log_of(&session).menu_exited, 1);
     assert!(!session.world.entities().is_alive(over_menu));
