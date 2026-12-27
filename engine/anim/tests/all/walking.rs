@@ -1,0 +1,296 @@
+use plana_anim::components::{
+    AnimationGraphPlayer, Animator, Expression, FootPlacementRuntime, Posture, SkinnedMesh,
+};
+use plana_anim::engine::AnimationEngine;
+use plana_anim::locomotion_adjustment::FootLock;
+use plana_anim::shown_pose::ShownPoses;
+use plana_asset::humanoid::BoneId;
+use plana_core::asset_path::AnimationClipPath;
+use plana_core::json_object;
+use plana_core::logging::capture;
+use plana_core::math::{Mat4, Vec3, WorldPosition};
+use plana_core::string_id::StringId;
+use plana_world::components::{GAMEPLAY_WRITE, Transform};
+
+use crate::mannequin::Mannequin;
+use crate::stage::{BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, MadeCharacter, Stage};
+use crate::{TICK_SEC, assert_near, distance, skeleton};
+
+const WALK_MPS: f32 = 1.6;
+
+#[test]
+fn a_change_of_state_does_not_pop_and_the_feet_of_a_walk_are_locked() {
+    let walk_then_jump = |transition_half_life_sec| {
+        let mut mannequin = Mannequin::new();
+        let at_once = json_object! {"States": json_object! {
+            "Jumping": json_object! {"EnterHalfLifeSec": 0.0},
+        }};
+        mannequin.stage.patch_graph(BLEND_SPACE_GRAPH, &at_once);
+        let animator = Animator {
+            transition_half_life_sec,
+            ..Animator::default()
+        };
+        mannequin.stage.world.insert(mannequin.entity, animator);
+        let mut has_locked = false;
+        for _ in 0..40 {
+            mannequin.walk_on(WALK_MPS);
+            mannequin.stage.ticks(1);
+            let locomotion = &mannequin.run().locomotion;
+            has_locked |= locomotion.feet.iter().any(FootLock::is_locked);
+        }
+        let before = mannequin.stage.model_matrices(mannequin.entity).to_vec();
+        mannequin.take_posture(Posture::Jumping);
+        mannequin.walk_on(WALK_MPS);
+        mannequin.stage.ticks(1);
+        let after = mannequin.stage.model_matrices(mannequin.entity).to_vec();
+        let steps = after.iter().zip(&before);
+        let largest_step_m = steps
+            .map(|(after, before)| distance(after.0[3].xyz(), before.0[3].xyz()))
+            .fold(0.0, f32::max);
+        (largest_step_m, has_locked, after)
+    };
+    let (snap_m, ..) = walk_then_jump(0.0);
+    assert!(snap_m > 0.02);
+    let half_life_sec = Animator::default().transition_half_life_sec;
+    let (step_m, has_locked, shown) = walk_then_jump(half_life_sec);
+    assert!(step_m < snap_m * 0.5);
+    assert!(has_locked);
+    let (.., shown_again): (_, _, Vec<Mat4>) = walk_then_jump(half_life_sec);
+    assert_eq!(shown, shown_again);
+}
+
+fn place_feet(mannequin: &mut Mannequin, feet: FootPlacementRuntime) {
+    let world = &mut mannequin.stage.world;
+    world.insert_with(&GAMEPLAY_WRITE, mannequin.entity, feet);
+}
+
+#[test]
+fn foot_placement_on_flat_ground_leaves_the_feet_where_the_clip_puts_them() {
+    let walk = |places_feet: bool| {
+        let mut mannequin = Mannequin::new();
+        mannequin.steer(|input| {
+            input.local_move_velocity_xz_mps.y = -WALK_MPS;
+            input.locomotion_speed_mps = WALK_MPS;
+        });
+        let mut feet: Vec<[Vec3; 2]> = Vec::new();
+        for _ in 0..60 {
+            if let (true, Some(last)) = (places_feet, feet.last()) {
+                let [left, right] = last.map(|foot| Vec3::new(foot.x, 0.0, foot.z));
+                let on_ground = FootPlacementRuntime {
+                    active: true,
+                    weight: 0.8,
+                    left_foot_ground_model_m: left,
+                    right_foot_ground_model_m: right,
+                    ..FootPlacementRuntime::default()
+                };
+                place_feet(&mut mannequin, on_ground);
+            }
+            mannequin.stage.ticks(1);
+            feet.push([BoneId::LeftFoot, BoneId::RightFoot].map(|foot| mannequin.bone(foot)));
+        }
+        feet
+    };
+    let (clip, placed) = (walk(false), walk(true));
+    for (clip, placed) in clip.as_flattened().iter().zip(placed.as_flattened()) {
+        let drag = *placed - *clip;
+        assert!(drag.x.hypot(drag.z) < 0.02, "{drag:?}");
+    }
+}
+
+struct Fall {
+    hips_m: Vec<f32>,
+    hand_moves_m: f32,
+}
+
+fn fall_then_land(places_feet: bool, upper_body_half_life_sec: f32) -> Fall {
+    const JUMP_TICK: u8 = 30;
+    const LAND_TICK: u8 = 50;
+    const FALL_SPEED_MPS: f64 = 5.0;
+    let mut mannequin = Mannequin::with_graph(BASIC_MOTION_MATCHING_GRAPH);
+    let patch = json_object! {
+        "MotionMatching": json_object! {
+            "UpperBodyPoseJumpHalfLifeSec": upper_body_half_life_sec,
+        },
+        "States": json_object! {"Jumping": json_object! {"EnterHalfLifeSec": 0.03}},
+    };
+    mannequin
+        .stage
+        .patch_graph(BASIC_MOTION_MATCHING_GRAPH, &patch);
+    if places_feet {
+        let on_ground = FootPlacementRuntime {
+            active: true,
+            weight: 1.0,
+            ..FootPlacementRuntime::default()
+        };
+        place_feet(&mut mannequin, on_ground);
+    }
+    let mut fall = Fall {
+        hips_m: Vec::new(),
+        hand_moves_m: 0.0,
+    };
+    let mut hand_before = Vec3::ZERO;
+    for tick in 0..LAND_TICK + 10 {
+        let in_air = (JUMP_TICK..LAND_TICK).contains(&tick);
+        let ticks_left = f64::from(LAND_TICK.saturating_sub(tick));
+        let height_m = if in_air {
+            FALL_SPEED_MPS * ticks_left / 60.0
+        } else {
+            0.0
+        };
+        let position = WorldPosition::new(0.0, height_m, 0.0);
+        mannequin.stage.place(mannequin.entity, position, 0.0);
+        mannequin.take_posture(if in_air {
+            Posture::Jumping
+        } else {
+            Posture::Grounded
+        });
+        mannequin.stage.ticks(1);
+        fall.hips_m.push(mannequin.bone(BoneId::Hips).y);
+        let hand = mannequin.bone(BoneId::LeftHand) - mannequin.bone(BoneId::LeftUpperArm);
+        if tick + 1 == JUMP_TICK {
+            hand_before = hand;
+        } else if tick == JUMP_TICK + 3 {
+            fall.hand_moves_m = distance(hand, hand_before);
+        }
+    }
+    fall
+}
+
+#[test]
+fn a_fall_is_not_taken_for_a_step_down_on_landing() {
+    let (plain, placed) = (fall_then_land(false, 0.0), fall_then_land(true, 0.0));
+    for (tick, (plain, placed)) in plain.hips_m.iter().zip(&placed.hips_m).enumerate() {
+        assert!(
+            (placed - plain).abs() < 5e-3,
+            "tick {tick}: {placed} and {plain}"
+        );
+    }
+}
+
+#[test]
+fn slow_arms_also_stay_slow_when_a_state_starts() {
+    let fast_m = fall_then_land(false, 0.0).hand_moves_m;
+    let slow_m = fall_then_land(false, 0.4).hand_moves_m;
+    assert!(fast_m > 0.05);
+    assert!(slow_m < fast_m * 0.8);
+}
+
+#[test]
+fn a_sudden_change_of_speed_moves_the_blend_space_over_a_few_ticks() {
+    let mut mannequin = Mannequin::new();
+    let graph = mannequin.stage.graph(BLEND_SPACE_GRAPH);
+    assert!(graph.blend_weight_half_life_sec > 0.0);
+    let mut weights_at = |speed_mps: f32| {
+        mannequin.steer(|input| {
+            input.local_move_velocity_xz_mps.y = -speed_mps;
+            input.locomotion_speed_mps = speed_mps;
+        });
+        mannequin.stage.ticks(1);
+        mannequin.run().blend_weights.clone()
+    };
+    let strongest = |weights: &[f32]| {
+        let indices = 0..weights.len();
+        indices
+            .max_by(|a, b| weights[*a].total_cmp(&weights[*b]))
+            .unwrap()
+    };
+    let walking = weights_at(WALK_MPS);
+    let mut previous = walking.clone();
+    let mut largest_step = 0.0_f32;
+    for _ in 0..60 {
+        let weights = weights_at(4.0);
+        assert_near(weights.iter().sum(), 1.0, 1e-3);
+        for (weight, previous) in weights.iter().zip(&previous) {
+            largest_step = largest_step.max((weight - previous).abs());
+        }
+        previous = weights;
+    }
+    assert!((0.01..0.15).contains(&largest_step), "{largest_step}");
+    let running = strongest(&previous);
+    assert!(previous[running] > 0.99);
+    assert_ne!(running, strongest(&walking));
+}
+
+#[test]
+fn a_marked_teleport_is_no_motion_however_short_it_is() {
+    for distance_m in [0.5, 0.9, 500.0] {
+        let mut stage = Stage::without_content();
+        let entity = stage.spawn_made(&MadeCharacter {
+            name: "teleported",
+            skeleton: skeleton(&[("Hips", None, Vec3::ZERO)]),
+            avatar: None,
+        });
+        stage.world.insert(entity, AnimationGraphPlayer::default());
+        stage.ticks(3);
+        let mut moved = stage.world.expect::<Transform>(entity).clone();
+        moved.position.x = distance_m;
+        moved.mark_teleported();
+        stage.world.insert(entity, moved);
+        stage.ticks(1);
+        let velocity_mps = stage.run(entity).locomotion.last_velocity_mps;
+        assert_eq!(
+            velocity_mps.unwrap_or_default(),
+            Vec3::ZERO,
+            "{distance_m} m"
+        );
+    }
+}
+
+#[test]
+fn names_that_the_graph_lacks_are_reported_once_and_an_override_clip_plays() {
+    let mut mannequin = Mannequin::new();
+    mannequin.stage.ticks(1);
+    let entity = mannequin.entity;
+    let world = &mut mannequin.stage.world;
+    let state = StringId::new("RunOverride");
+    world
+        .get_mut::<AnimationGraphPlayer>(entity)
+        .unwrap()
+        .custom_state_name = state;
+    let action = StringId::new("aim_rifel");
+    world.get_mut::<Animator>(entity).unwrap().upper_body_action = action;
+    let ((), logs) = capture(|| mannequin.stage.ticks(2));
+    for name in [
+        "CustomStateName 'RunOverride'",
+        "UpperBodyAction 'aim_rifel'",
+    ] {
+        let about_it = |text: &&String| text.contains(name) && text.contains(BLEND_SPACE_GRAPH);
+        let count = logs.iter().map(|(_, text)| text).filter(about_it).count();
+        assert_eq!(count, 1, "{name}: {logs:?}");
+    }
+
+    let clip = format!("{HUMAN}/anim_RunFwd");
+    let world = &mut mannequin.stage.world;
+    let player = world.get_mut::<AnimationGraphPlayer>(entity).unwrap();
+    player.override_clip_path = AnimationClipPath::from_text(clip.clone());
+    mannequin.stage.ticks(15);
+    let world = &mannequin.stage.world;
+    let engine: &AnimationEngine = world.service().unwrap();
+    let shown = engine.inspect_entity(world, entity);
+    assert_eq!(shown.get("ActiveClip").as_str(), Some(clip.as_str()));
+}
+
+#[test]
+fn eyes_close_and_open_once_in_each_interval() {
+    let mut stage = Stage::new();
+    let face = stage.spawn_animated("Face", HUMAN);
+    let blinking = Expression {
+        auto_blink_enabled: true,
+        blink_interval_sec: 1.0,
+        blink_duration_sec: 0.2,
+        ..Expression::default()
+    };
+    stage.world.remove::<Animator>(face);
+    stage.world.insert(face, blinking);
+    assert!(stage.world.has::<SkinnedMesh>(face));
+    for (step_sec, timer_sec, weight) in
+        [(0.05, 0.05, 0.707), (0.25, 0.3, 0.0), (0.75, 0.05, 0.707)]
+    {
+        stage.tick(step_sec);
+        assert_near(stage.run(face).blink_timer_sec, timer_sec, 1e-4);
+        let morphs = ShownPoses::of(&stage.world).morph_weights(face);
+        let strongest = morphs.iter().map(|morph| morph.weight).fold(0.0, f32::max);
+        assert_near(strongest, weight, 0.01);
+    }
+    stage.tick(TICK_SEC);
+}

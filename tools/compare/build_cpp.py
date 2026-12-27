@@ -1,5 +1,6 @@
-"""Builds cpp/oracle.cpp against a checkout of the C++ engine that is configured as headless-debug; with --speed,
-cpp/speed.cpp against one that is configured as headless-release; with --modules, only cpp/modules.cpp."""
+"""Builds cpp/oracle.cpp against a checkout of the C++ engine that is configured as headless-debug; with --pose,
+cpp/pose.cpp and cpp/animation.cpp; with --modules, cpp/modules.cpp; with --speed, cpp/speed.cpp against one that is
+configured as headless-release."""
 
 import argparse
 import json
@@ -19,17 +20,17 @@ def run(command: list[str], folder: Path) -> None:
         sys.exit(result.stderr[:8000] or result.stdout[-8000:])
 
 
-def build_small(engine: Path, build: Path, out: Path, source: str, modules: list[str]) -> None:
-    """Builds a program that uses only `modules`, without the runtime and its games."""
+def build_small(engine: Path, out: Path, name: str, preset: str, source: str, modules: tuple[str, ...]) -> None:
+    """Builds cpp/<name>.cpp with the flags of `source` and links it with `modules` only, not the whole engine."""
+    build = engine / "build" / preset
     run(["ninja", *(f"plana_{module}" for module in modules)], build)
     commands = json.loads((build / "compile_commands.json").read_text())
-    compile_command = next(entry["command"] for entry in commands if entry["file"].endswith("world/src/World.cpp"))
+    compile_command = next(entry["command"] for entry in commands if entry["file"].endswith(source))
     words = shlex.split(compile_command)
-    words[words.index("-o") + 1] = str(out / f"{source}.o")
-    words[words.index("-c") + 1] = str(HERE / f"cpp/{source}.cpp")
+    words[words.index("-o") + 1] = str(out / f"{name}.o")
+    words[words.index("-c") + 1] = str(HERE / f"cpp/{name}.cpp")
     folders = [f"-I{engine}/engine/{module}/include" for module in modules]
     run([*(word for word in words if word != "-Werror"), *folders], build)
-    # Only the libraries under the modules, from the link of the whole engine.
     printed = subprocess.run(
         ["ninja", "-t", "commands", "bin/plana_showcase"], cwd=build, capture_output=True, text=True, check=True
     ).stdout
@@ -40,8 +41,8 @@ def build_small(engine: Path, build: Path, out: Path, source: str, modules: list
     libraries = [word for word in dict.fromkeys(link) if word in own]
     # Uuid::NewRandom is replaced, so that both programs make the same "random" UUIDs.
     options = ["-Wl,--allow-multiple-definition", "-Wl,--start-group", *libraries, "-Wl,--end-group", *others]
-    run([*compiler, str(out / f"{source}.o"), "-o", str(out / source), *options], build)
-    print(out / source)
+    run([*compiler, str(out / f"{name}.o"), "-o", str(out / name), *options], build)
+    print(out / name)
 
 
 def main() -> None:
@@ -49,17 +50,25 @@ def main() -> None:
     arguments.add_argument("cpp", type=Path)
     arguments.add_argument("--out", type=Path, default=HERE.parents[1] / "scratch/compare")
     arguments.add_argument("--speed", action="store_true")
-    arguments.add_argument("--modules", action="store_true", help="only cpp/modules.cpp")
+    arguments.add_argument("--pose", action="store_true")
+    arguments.add_argument("--modules", action="store_true")
     options = arguments.parse_args()
     engine = options.cpp.resolve()
     build = engine / "build/headless-debug"
     out = options.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     if options.speed:
-        build_small(engine, engine / "build/headless-release", out, "speed", ["core", "platform", "world"])
+        modules = ("world", "platform", "core")
+        build_small(engine, out, "speed", "headless-release", "world/src/World.cpp", modules)
+        return
+    if options.pose:
+        modules = ("anim", "weather", "world", "asset", "platform", "core")
+        for name in ("pose", "animation"):
+            build_small(engine, out, name, "headless-debug", "anim/src/TwoBoneIk.cpp", modules)
         return
     if options.modules:
-        build_small(engine, build, out, "modules", ["core", "platform", "world", "net", "particles"])
+        modules = ("net", "particles", "world", "platform", "core")
+        build_small(engine, out, "modules", "headless-debug", "world/src/World.cpp", modules)
         return
 
     libraries = [f"plana_{game}_lib" for game in GAMES]

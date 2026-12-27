@@ -13,5 +13,9 @@ plana_particles.workspace = true
 plana_platform.workspace = true
 plana_world.workspace = true
 
+[dev-dependencies]
+plana_anim.workspace = true
+plana_asset.workspace = true
+
 [lints]
 workspace = true

@@ -24,7 +24,6 @@ function(plana_configure_test_sources TARGET)
         "${CMAKE_CURRENT_SOURCE_DIR}/support"
         "${CMAKE_SOURCE_DIR}/engine/render/src"
         "${CMAKE_SOURCE_DIR}/engine/agent/src"
-        "${CMAKE_SOURCE_DIR}/engine/anim/src"
         "${CMAKE_SOURCE_DIR}/engine/physics/src"
         "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
         "${CMAKE_SOURCE_DIR}/engine/render_extract/src"

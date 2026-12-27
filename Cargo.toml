@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engine/ai", "engine/asset", "engine/core", "engine/core/derive", "engine/navigation", "engine/net", "engine/particles", "engine/physics", "engine/platform", "engine/world", "tools/compare", "tools/cooker"]
+members = ["engine/ai", "engine/anim", "engine/asset", "engine/core", "engine/core/derive", "engine/navigation", "engine/net", "engine/particles", "engine/physics", "engine/platform", "engine/weather", "engine/world", "tools/compare", "tools/cooker"]
 exclude = ["trials"]
 
 [workspace.package]
@@ -10,14 +10,17 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+plana_anim = { path = "engine/anim" }
 plana_asset = { path = "engine/asset" }
 plana_core = { path = "engine/core" }
+plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }
 plana_navigation = { path = "engine/navigation" }
 plana_net = { path = "engine/net" }
 plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
+plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }
 
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
