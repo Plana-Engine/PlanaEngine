@@ -39,7 +39,15 @@ pub fn facing(yaw_deg: f32) -> Quat {
 
 impl Session {
     pub fn new() -> Self {
-        let play = Playtest::new(Box::new(ThirdPersonSample));
+        Self::of(Playtest::new(Box::new(ThirdPersonSample)))
+    }
+    /// `None` on a machine that cannot draw.
+    pub fn drawn(picture_size: (u32, u32)) -> Option<Self> {
+        let mut play = Playtest::with_pictures(Box::new(ThirdPersonSample), picture_size)?;
+        play.ticks(1);
+        Some(Self::of(play))
+    }
+    fn of(play: Playtest) -> Self {
         let player = play.named("PlayerMannequin");
         Self { play, player }
     }
