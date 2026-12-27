@@ -20,7 +20,7 @@ shipping = ["dep:plana_launch"]
 [dependencies]
 plana_anim.workspace = true
 plana_core.workspace = true
-plana_engine_library.workspace = true
+plana_dylib.workspace = true
 plana_gameplay.workspace = true
 plana_launch = { workspace = true, optional = true }
 plana_physics.workspace = true

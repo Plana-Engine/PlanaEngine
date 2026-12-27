@@ -1,5 +1,5 @@
 [package]
-name = "plana_engine_library"
+name = "plana_dylib"
 description = "The part of the engine that a game may use, as one shared library"
 version.workspace = true
 edition.workspace = true

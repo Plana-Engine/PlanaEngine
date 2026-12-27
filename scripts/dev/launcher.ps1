@@ -737,7 +737,7 @@ function Get-SceneEditors {
 # Whether a window runs code from before the last build.
 function Test-WindowOutdated {
     param([System.Diagnostics.Process]$Proc, $Project = $null)
-    $Files = @($PlanaExe, (Join-Path $BuildDir "plana_engine_library.dll")) +
+    $Files = @($PlanaExe, (Join-Path $BuildDir "plana_dylib.dll")) +
         @(if ($null -ne $Project) { Join-Path $BuildDir "$($Project.Name).dll" })
     return [bool](Get-Item -LiteralPath $Files | Where-Object { $_.LastWriteTime -gt $Proc.StartTime })
 }
