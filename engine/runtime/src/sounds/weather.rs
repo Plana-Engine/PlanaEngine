@@ -10,9 +10,9 @@ use plana_core::math::{Quat, Vec3, WorldPosition, lerp, smoothstep};
 use plana_core::string_id::StringId;
 use plana_physics::layers::DEFAULT_LAYER;
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
-use plana_weather::WeatherRuntime;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
+use plana_world::weather::WeatherRuntime;
 use plana_world::world::params::{Res, SrvMut};
 
 use super::Audio;

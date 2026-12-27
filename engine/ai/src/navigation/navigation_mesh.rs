@@ -1,0 +1,423 @@
+//! Where an agent can walk: tiles made from triangles, and paths over them.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use navmesh_rs::detour::{DefaultFilter, NavMesh, NavMeshParams, NavMeshQuery, PolyRef};
+use plana_core::angle::Degrees;
+use plana_core::bail;
+use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::math::Vec3;
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+
+use super::cooked;
+use super::tiles::{self, BakedTile, HeightLayer};
+
+pub type Triangle = [Vec3; 3];
+/// Column and row of a tile in the endless grid.
+pub(crate) type TileKey = (i32, i32);
+
+/// Cells across the agent's radius.
+pub(crate) const RADIUS_CELLS: i32 = 3;
+/// Cells that a tile knows beyond its edges, so that it fits its neighbors.
+pub(crate) const BORDER_CELLS: i32 = RADIUS_CELLS + 3;
+pub(crate) const MAX_TILES: usize = 1 << 14;
+const MAX_QUERY_NODES: usize = 4096;
+const MAX_CORNERS: usize = 512;
+const STRAIGHT_CORNER_TOLERANCE_M: f32 = 0.001;
+
+/// A box that blocks walking.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ObstacleBox {
+    pub center: Vec3,
+    pub half_extents: Vec3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NavigationMeshConfig {
+    pub agent_radius_m: f32,
+    pub agent_height_m: f32,
+    pub agent_climb_m: f32,
+    pub max_slope: Degrees,
+    pub cell_height_m: f32,
+    pub tile_size_cells: i32,
+}
+
+impl Default for NavigationMeshConfig {
+    fn default() -> Self {
+        Self {
+            agent_radius_m: 0.35,
+            agent_height_m: 1.8,
+            agent_climb_m: 0.4,
+            max_slope: Degrees(45.0),
+            cell_height_m: 0.1,
+            tile_size_cells: 64,
+        }
+    }
+}
+
+impl NavigationMeshConfig {
+    pub(crate) fn cell_size_m(&self) -> f32 {
+        self.agent_radius_m / RADIUS_CELLS as f32
+    }
+    pub(crate) fn tile_size_m(&self) -> f32 {
+        self.cell_size_m() * self.tile_size_cells as f32
+    }
+}
+
+/// Where unchanged tiles come from instead of being baked again.
+#[derive(Clone, Copy)]
+pub enum Reuse<'a> {
+    Nothing,
+    Mesh(&'a NavigationMesh),
+    /// What `NavigationMesh::cook` wrote.
+    Cooked(&'a [u8]),
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Tile {
+    pub triangles: Vec<Triangle>,
+    /// Without obstacles; `None` when nothing in it is walkable.
+    pub baked: Option<BakedTile>,
+    pub cooked_layers: Option<Arc<Vec<HeightLayer>>>,
+}
+
+/// A tile with obstacles cut out.
+#[derive(Debug)]
+struct CarvedTile {
+    layers: Arc<Vec<HeightLayer>>,
+    boxes: Vec<ObstacleBox>,
+    baked: Vec<BakedTile>,
+}
+
+type Tiles = BTreeMap<TileKey, Arc<Tile>>;
+
+#[derive(Debug)]
+pub struct NavigationMesh {
+    config: NavigationMeshConfig,
+    mesh: NavMesh,
+    tiles: Tiles,
+    obstacles: Vec<ObstacleBox>,
+    carved: BTreeMap<TileKey, Arc<CarvedTile>>,
+    tile_count: usize,
+    rebuilt_tile_count: usize,
+    polygon_count: usize,
+}
+
+pub(crate) fn internal(what: &str) -> impl Fn(navmesh_rs::Error) -> Error {
+    move |error| {
+        Error::new(
+            ErrorCode::Internal,
+            format!("navigation mesh: {what}: {error}"),
+        )
+    }
+}
+
+fn unsupported(what: &str) -> Error {
+    Error::new(ErrorCode::Unsupported, format!("navigation mesh: {what}"))
+}
+
+/// The triangles that each tile sees, those in its border included.
+fn partition(
+    triangles: &[Triangle],
+    config: &NavigationMeshConfig,
+) -> Result<BTreeMap<TileKey, Vec<Triangle>>> {
+    const MAX_TILE_COORDINATE: f32 = 1_000_000.0;
+    let size = config.tile_size_m();
+    let border = Vec3::splat(config.cell_size_m() * BORDER_CELLS as f32);
+    let mut grid = BTreeMap::<TileKey, Vec<Triangle>>::new();
+    for &triangle in triangles {
+        let [a, b, c] = triangle;
+        let low = a.min(b.min(c)) - border;
+        let high = a.max(b.max(c)) + border;
+        let in_range = |value: f32| (value / size).abs() < MAX_TILE_COORDINATE;
+        if ![low.x, high.x, low.z, high.z].into_iter().all(in_range) {
+            return Err(unsupported("tile coordinate out of range"));
+        }
+        let index = |value: f32| (value / size).floor() as i32;
+        for z in index(low.z)..=index(high.z) {
+            for x in index(low.x)..=index(high.x) {
+                grid.entry((x, z)).or_default().push(triangle);
+                if grid.len() > MAX_TILES {
+                    return Err(unsupported("too many tiles"));
+                }
+            }
+        }
+    }
+    Ok(grid)
+}
+
+/// The obstacles that touch the tile, grown by the size of the agent.
+fn boxes_at(
+    (x, z): TileKey,
+    config: &NavigationMeshConfig,
+    boxes: &[ObstacleBox],
+) -> Vec<ObstacleBox> {
+    let size = config.tile_size_m();
+    let (low_x, low_z) = (x as f32 * size, z as f32 * size);
+    let half_height = config.agent_height_m * 0.5;
+    let grown_by = Vec3::new(config.agent_radius_m, half_height, config.agent_radius_m);
+    let grown = boxes.iter().map(|blocked| ObstacleBox {
+        center: blocked.center - Vec3::new(0.0, half_height, 0.0),
+        half_extents: blocked.half_extents + grown_by,
+    });
+    grown
+        .filter(|blocked| {
+            let low = blocked.center - blocked.half_extents;
+            let high = blocked.center + blocked.half_extents;
+            high.x >= low_x && low.x <= low_x + size && high.z >= low_z && low.z <= low_z + size
+        })
+        .collect()
+}
+
+/// Whether the way from `before` to `after` stays straight at `corner`, seen from above.
+fn is_straight_through(before: Vec3, corner: Vec3, after: Vec3) -> bool {
+    let (span_x, span_z) = (after.x - before.x, after.z - before.z);
+    let (offset_x, offset_z) = (corner.x - before.x, corner.z - before.z);
+    let parallelogram_area = span_x * offset_z - span_z * offset_x;
+    parallelogram_area.abs()
+        <= STRAIGHT_CORNER_TOLERANCE_M * (span_x * span_x + span_z * span_z).sqrt()
+}
+
+impl NavigationMesh {
+    /// Fails with `InvalidData` when nothing among the triangles is walkable.
+    pub fn build(
+        triangles: &[Triangle],
+        config: NavigationMeshConfig,
+        reuse: Reuse,
+    ) -> Result<Self> {
+        let sizes_are_valid = config.agent_radius_m > 0.0 && config.cell_height_m > 0.0;
+        if triangles.is_empty()
+            || !(16..=1024).contains(&config.tile_size_cells)
+            || !sizes_are_valid
+        {
+            bail!("navigation mesh: expected triangles and valid grid settings");
+        }
+        let grid = partition(triangles, &config)?;
+        let restored;
+        let known = match reuse {
+            Reuse::Mesh(previous) if previous.config == config => Some(&previous.tiles),
+            Reuse::Cooked(bytes) => {
+                restored = cooked::restore(bytes, &config, &grid);
+                Some(&restored)
+            }
+            _ => None,
+        };
+        let mut tiles = Tiles::new();
+        let mut dirty = Vec::new();
+        for (key, triangles) in grid {
+            match known.and_then(|known| known.get(&key)) {
+                Some(tile) if tile.triangles == triangles => {
+                    tiles.insert(key, tile.clone());
+                }
+                _ => dirty.push((key, triangles)),
+            }
+        }
+        let baked: Vec<_> = dirty
+            .par_iter()
+            .map(|(key, triangles)| tiles::bake(*key, triangles, &config))
+            .collect::<Result<_>>()?;
+        let rebuilt_tile_count = baked.len();
+        for ((key, triangles), baked) in dirty.into_iter().zip(baked) {
+            let tile = Tile {
+                triangles,
+                baked,
+                cooked_layers: None,
+            };
+            tiles.insert(key, Arc::new(tile));
+        }
+        Self::open(
+            config,
+            tiles,
+            Vec::new(),
+            BTreeMap::new(),
+            rebuilt_tile_count,
+        )
+    }
+
+    fn open(
+        config: NavigationMeshConfig,
+        tiles: Tiles,
+        obstacles: Vec<ObstacleBox>,
+        carved: BTreeMap<TileKey, Arc<CarvedTile>>,
+        rebuilt_tile_count: usize,
+    ) -> Result<Self> {
+        let active: Vec<&BakedTile> = tiles
+            .iter()
+            .flat_map(|(key, tile)| match carved.get(key) {
+                Some(carved) => carved.baked.as_slice(),
+                None => tile.baked.as_slice(),
+            })
+            .collect();
+        if active.is_empty() && carved.is_empty() {
+            bail!("navigation mesh: nothing among the triangles is walkable");
+        }
+        if active.len() > MAX_TILES {
+            return Err(unsupported("too many layers"));
+        }
+        let most_polygons = active.iter().map(|tile| tile.polygon_count).max();
+        let mut mesh = NavMesh::new(&NavMeshParams {
+            tile_width: config.tile_size_m(),
+            tile_height: config.tile_size_m(),
+            max_tiles: active.len().max(1) as i32,
+            max_polys: most_polygons.unwrap_or(1),
+            ..Default::default()
+        })
+        .map_err(internal("the tile grid could not be made"))?;
+        for tile in &active {
+            mesh.add_tile(tile.data.clone())
+                .map_err(internal("a tile could not be added"))?;
+        }
+        Ok(Self {
+            config,
+            mesh,
+            tile_count: active.len(),
+            polygon_count: active.iter().map(|tile| tile.polygon_count as usize).sum(),
+            tiles,
+            obstacles,
+            carved,
+            rebuilt_tile_count,
+        })
+    }
+
+    pub fn reuses_static_tiles_of(&self, previous: &Self) -> bool {
+        self.tiles.len() == previous.tiles.len()
+            && self
+                .tiles
+                .iter()
+                .zip(&previous.tiles)
+                .all(|((key, tile), (old_key, old))| key == old_key && Arc::ptr_eq(tile, old))
+    }
+
+    pub fn has_obstacles(&self, boxes: &[ObstacleBox]) -> bool {
+        self.obstacles == boxes
+    }
+
+    /// The same level with these obstacles instead of those it has; only the tiles they touch change.
+    pub fn with_obstacles(&self, boxes: Vec<ObstacleBox>) -> Result<Self> {
+        let mut carved = BTreeMap::new();
+        let mut rebuilt = 0;
+        for (&key, tile) in &self.tiles {
+            if tile.baked.is_none() {
+                continue;
+            }
+            let nearby = boxes_at(key, &self.config, &boxes);
+            let old = self.carved.get(&key);
+            if nearby.is_empty() {
+                rebuilt += usize::from(old.is_some());
+                continue;
+            }
+            if let Some(old) = old.filter(|old| old.boxes == nearby) {
+                carved.insert(key, old.clone());
+                continue;
+            }
+            let layers = match old.map(|old| &old.layers).or(tile.cooked_layers.as_ref()) {
+                Some(layers) => layers.clone(),
+                None => Arc::new(tiles::make_layers(key, &tile.triangles, &self.config)?),
+            };
+            let mut baked = Vec::new();
+            for (index, layer) in layers.iter().enumerate() {
+                baked.extend(tiles::carve(key, index, layer, &nearby, &self.config)?);
+            }
+            carved.insert(
+                key,
+                Arc::new(CarvedTile {
+                    layers,
+                    boxes: nearby,
+                    baked,
+                }),
+            );
+            rebuilt += 1;
+        }
+        Self::open(self.config, self.tiles.clone(), boxes, carved, rebuilt)
+    }
+
+    /// The tiles as a file, so that the next start does not bake them.
+    pub fn cook(&self) -> Vec<u8> {
+        let tiles = self.tiles.iter().map(|(key, tile)| {
+            let carved = self.carved.get(key).map(|carved| &carved.layers);
+            (*key, &**tile, carved.or(tile.cooked_layers.as_ref()))
+        });
+        cooked::write(&self.config, tiles)
+    }
+
+    fn find_nearest(&self, query: &NavMeshQuery, point: Vec3) -> Option<(PolyRef, [f32; 3])> {
+        let reach_m = self.config.agent_radius_m * 2.0;
+        let (polygon, nearest, _) = query
+            .find_nearest_poly(
+                &point.to_array(),
+                &[reach_m, self.config.agent_height_m, reach_m],
+                &DefaultFilter::default(),
+            )
+            .ok()?;
+        (polygon != 0).then_some((polygon, nearest))
+    }
+
+    /// The corners of the shortest way, both ends included; empty when no way leads there.
+    pub fn find_path(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
+        self.try_find_path(from, to).unwrap_or_default()
+    }
+
+    fn try_find_path(&self, from: Vec3, to: Vec3) -> Option<Vec<Vec3>> {
+        let mut query = NavMeshQuery::new(&self.mesh, MAX_QUERY_NODES).ok()?;
+        let (start, start_point) = self.find_nearest(&query, from)?;
+        let (end, end_point) = self.find_nearest(&query, to)?;
+        let mut corridor = Vec::new();
+        query
+            .find_path(
+                start,
+                end,
+                &start_point,
+                &end_point,
+                &DefaultFilter::default(),
+                &mut corridor,
+                MAX_QUERY_NODES,
+            )
+            .ok()?;
+        if corridor.last() != Some(&end) {
+            return None;
+        }
+        let mut corners = Vec::new();
+        query
+            .find_straight_path(
+                &start_point,
+                &end_point,
+                &corridor,
+                &mut corners,
+                MAX_CORNERS,
+                0,
+            )
+            .ok()?;
+        let mut path = Vec::<Vec3>::with_capacity(corners.len());
+        for corner in corners {
+            let [x, y, z] = corner.pos;
+            let point = Vec3::new(x, y, z);
+            if let [.., before, last] = path.as_mut_slice()
+                && is_straight_through(*before, *last, point)
+            {
+                *last = point;
+            } else {
+                path.push(point);
+            }
+        }
+        Some(path)
+    }
+
+    pub fn find_nearest_point(&self, point: Vec3) -> Option<Vec3> {
+        let query = NavMeshQuery::new(&self.mesh, 1).ok()?;
+        let (_, [x, y, z]) = self.find_nearest(&query, point)?;
+        Some(Vec3::new(x, y, z))
+    }
+
+    /// Walkable tiles; one with floors above each other can count more than once while obstacles touch it.
+    pub fn tile_count(&self) -> usize {
+        self.tile_count
+    }
+    /// How many tiles were made anew instead of taken over.
+    pub fn rebuilt_tile_count(&self) -> usize {
+        self.rebuilt_tile_count
+    }
+    pub fn polygon_count(&self) -> usize {
+        self.polygon_count
+    }
+}

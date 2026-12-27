@@ -9,9 +9,7 @@ members = [
     "engine/core/derive",
     "engine/engine_library",
     "engine/gameplay",
-    "engine/landscape",
     "engine/launch",
-    "engine/navigation",
     "engine/net",
     "engine/particles",
     "engine/physics",
@@ -21,9 +19,7 @@ members = [
     "engine/rhi",
     "engine/runtime",
     "engine/ui",
-    "engine/video",
     "engine/water",
-    "engine/weather",
     "engine/world",
     "games/*",
     "tools/agent",
@@ -58,9 +54,7 @@ plana_derive = { path = "engine/core/derive" }
 plana_editor = { path = "tools/editor" }
 plana_engine_library = { path = "engine/engine_library" }
 plana_gameplay = { path = "engine/gameplay" }
-plana_landscape = { path = "engine/landscape" }
 plana_launch = { path = "engine/launch" }
-plana_navigation = { path = "engine/navigation" }
 plana_net = { path = "engine/net" }
 plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
@@ -72,9 +66,7 @@ plana_rhi = { path = "engine/rhi" }
 plana_render_extract = { path = "engine/render_extract" }
 plana_runtime = { path = "engine/runtime" }
 plana_ui = { path = "engine/ui" }
-plana_video = { path = "engine/video" }
 plana_water = { path = "engine/water" }
-plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }
 
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }

@@ -17,7 +17,7 @@ rayon.workspace = true
 
 [dev-dependencies]
 plana_cooker.workspace = true
-plana_landscape.workspace = true
+plana_physics.workspace = true
 plana_pictures.workspace = true
 plana_render_extract.workspace = true
 tempfile.workspace = true

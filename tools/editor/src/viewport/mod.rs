@@ -95,7 +95,8 @@ impl EditorContext<'_> {
 
 fn is_pointer_on_viewport(cx: &EditorContext, panels: &Panels) -> bool {
     cx.desk.is_immersive()
-        || !cx.shell.is_menu_open()
+        || !cx.desk.was_menu_open
+            && !cx.shell.is_menu_open()
             && !panels.dialog.is_open()
             && cx.shell.is_pointer_on("viewport_image")
             && !cx.is_pointer_on_window()

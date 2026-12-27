@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test for scripts/capture/capture_info.py: reads the plana_capture iTXt chunk the
-engine writes (render::EncodePng) and reports PNGs without one. Standard library only; no engine run."""
+engine writes and reports PNGs without one. Standard library only; no engine run."""
 
 import os
 import struct

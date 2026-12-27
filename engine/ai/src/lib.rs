@@ -1,7 +1,8 @@
-//! What characters without a player see and hear, and the states they go through.
+//! What characters without a player see and hear, the states they go through, and where they can walk.
 
 pub mod behavior;
 mod behavior_file;
+pub mod navigation;
 pub mod perception;
 
 use std::rc::Rc;

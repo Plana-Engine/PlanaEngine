@@ -41,12 +41,9 @@ flowchart TD
     end
     subgraph Simulation
         AI["ai"]
-        Navigation["navigation"]
         Physics["physics"]
         Anim["anim"]
         Water["water"]
-        Landscape["landscape"]
-        Weather["weather"]
         Net["net"]
     end
     subgraph Presentation
@@ -54,7 +51,6 @@ flowchart TD
         Particles["particles"]
         UI["ui"]
         Audio["audio"]
-        Video["video"]
     end
     subgraph Base
         World["world"]
@@ -63,23 +59,20 @@ flowchart TD
         Platform["platform"]
     end
 
-    Games --> Gameplay & AI & Water & Landscape & Particles & UI
+    Games --> Gameplay & AI & Water & Particles & UI
     CLI --> Launch & Editor
     Editor --> Agent --> Runtime
     Launch --> Runtime
     Agent --> Pictures --> Render
     Cooker --> Asset
     Launcher --> RHI
-    Runtime --> Gameplay & RenderExtract & AI & UI & Audio & Video & Net
+    Runtime --> Gameplay & RenderExtract & AI & UI & Audio & Net
     Gameplay --> Physics & Anim
-    RenderExtract --> Render & Water & Landscape & Particles & Anim
-    AI --> Navigation --> Physics
-    Water & Landscape --> Physics
+    RenderExtract --> Render & Water & Particles & Anim
+    AI & Water --> Physics
     Physics & Anim --> World & Asset
-    Anim --> Weather
-    Weather --> World
     UI & Net --> World
-    Audio & Video --> Asset
+    Audio --> Asset
     Render --> Asset & RHI
     Particles & World & Asset & RHI --> Platform
 ```
@@ -102,22 +95,18 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_rhi` | wgpu 장치, Slang 셰이더 컴파일과 캐시 | `core`, `platform` |
 | `plana_render` | 렌더 패스, PBR과 Toon. `RenderScene`만 그림 | `core`, `platform`, `asset`, `rhi` |
 | `plana_particles` | `.particle.json`과 이펙트의 진행 | `core`, `platform` |
-| `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝 | `core`, `platform` |
-| `plana_physics` | Rapier, 캐릭터 이동, 랙돌 | `core`, `asset`, `world` |
-| `plana_weather` | 씬의 날씨: 종류 사이의 전환, 젖은 땅과 쌓인 눈, 번개 | `core`, `world` |
-| `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
+| `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝, 날씨 | `core`, `platform` |
+| `plana_physics` | Rapier, 캐릭터 이동, 랙돌, 지형의 겉모습과 그 위의 풀과 꽃 | `core`, `asset`, `world` |
+| `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone` | `core`, `platform`, `asset`, `world` |
 | `plana_audio` | 소리 장치 없이도 도는 믹싱, HRTF, 잔향 | `core`, `platform`, `asset` |
-| `plana_video` | AV1 읽기와 디코딩 | `core`, `asset` |
 | `plana_net` | 패킷, 연결, 상태 복제, 멀티플레이 참가자 | `core`, `platform`, `world` |
 | `plana_ui` | `UiWorld`, 배치, 글자 | `core`, `platform`, `world` |
-| `plana_navigation` | NavMesh, 길 따라가기 | `core`, `world`, `physics` |
-| `plana_ai` | 시야와 청각, 행동 상태 머신 | `core`, `platform`, `world`, `physics`, `navigation` |
+| `plana_ai` | 시야와 청각, 행동 상태 머신, NavMesh와 길 따라가기 | `core`, `platform`, `world`, `physics` |
 | `plana_water` | 강, 고인 물, 바다: 한 지점의 수면·깊이·흐름, 부력, 수면에 닿는 것 | `core`, `platform`, `asset`, `world`, `physics` |
-| `plana_landscape` | 지형의 겉모습과 그 위의 풀과 꽃 | `core`, `world`, `physics` |
 | `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `platform`, `asset`, `world`, `physics`, `anim` |
-| `plana_engine_library` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `weather`, `anim`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay` |
-| `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `water`, `landscape` |
-| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `audio`, `video`, `net`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay`, `engine_library`, `render_extract` |
+| `plana_engine_library` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `anim`, `ui`, `ai`, `water`, `gameplay` |
+| `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
+| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `engine_library`, `render_extract` |
 | `plana_pictures` | 그림 파일(PNG), 그린 그림을 테스트의 기준 그림과 비교 | `core`, `platform`, `render` |
 | `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
 | `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
@@ -288,7 +277,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **월드 스트리밍** (예정 Stage 10): 그리드 셀 단위 비동기 로드와 HLOD입니다.
   에셋을 미리 읽는 일은 씬 로딩의 `SceneAssets`를 씁니다.
 
-### 3.4 `plana_anim`, `plana_physics`, `plana_navigation`, `plana_ai`
+### 3.4 `plana_anim`, `plana_physics`, `plana_ai`
 - **애니메이션**: GPU·물리와 무관한 CPU 계층이라 서버에서도 같은 결과를 냅니다.
   재생은 `AnimationClipPlayer`와 `AnimationGraphPlayer` 중 하나가 정합니다.
   틱이 돌지 않은 프레임은 `Animation` 단계를 시간 0으로 돌려 편집이 바로 보입니다.
@@ -334,7 +323,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **크레이트**: 배치는 `taffy`(flexbox), 글자 나누기와 줄바꿈은 `parley`, 글자 외곽선은 `skrifa`와 `zeno`입니다.
   글자는 거리장(SDF)으로 아틀라스에 두어 어떤 크기에서도 다시 굽지 않습니다(아주 큰 글자만 더 세밀한 것을 하나 더 둠).
 
-#### `plana_audio`와 `plana_video`
+#### 소리와 영상
 - **오디오**: 장치 없이 틱마다 믹싱하고 장치는 결과를 받아 재생만 하며, 게임은 `SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
   믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.
@@ -349,7 +338,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   런타임(`runtime/ui_videos.rs`)이 `shown_videos`를 받아 틀고, 끝난 영상의 `FinishedAction`은 버튼을 누른 것처럼 게임에 갑니다.
   그림은 `Runtime::ui_video_pictures`가 주고, GPU에 올린 쪽이 `UiWorld::set_video_frames`로 돌려줍니다.
   게임에는 AV1 디코더(`rav1d`)만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.
-  `rav1d`는 C 함수뿐이라 `unsafe`는 `av1.rs`에만 두고, 손상된 데이터에 프로그램이 멈추는 일이 있어 파일의 해시를 먼저 확인합니다.
+  `rav1d`는 C 함수뿐이라 `unsafe`는 `plana_runtime`의 `video/av1.rs`에만 두고, 손상된 데이터에 프로그램이 멈추는 일이 있어 파일의 해시를 먼저 확인합니다.
 
 ### 3.6 `plana_gameplay`, `plana_runtime`
 - **엔진과 게임**: 게임은 `games/<이름>/`의 크레이트에서 `Game` 트레이트를 구현하고, 타입은 `GameTypes`에, 시스템은 `GameSystems`에 등록합니다.

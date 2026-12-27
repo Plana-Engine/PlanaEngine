@@ -1715,7 +1715,6 @@ dependencies = [
  "plana_engine_library",
  "plana_gameplay",
  "plana_launch",
- "plana_navigation",
  "plana_physics",
  "plana_platform",
  "plana_playtest",
@@ -3279,12 +3278,12 @@ dependencies = [
  "hyper",
  "hyper-util",
  "log",
+ "plana_ai",
  "plana_asset",
  "plana_audio",
  "plana_cooker",
  "plana_core",
  "plana_gameplay",
- "plana_navigation",
  "plana_particles",
  "plana_physics",
  "plana_pictures",
@@ -3308,12 +3307,14 @@ dependencies = [
 name = "plana_ai"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "log",
+ "navmesh-rs",
  "plana_core",
- "plana_navigation",
  "plana_physics",
  "plana_platform",
  "plana_world",
+ "rayon",
 ]
 
 [[package]]
@@ -3325,7 +3326,6 @@ dependencies = [
  "plana_cooker",
  "plana_core",
  "plana_platform",
- "plana_weather",
  "plana_world",
  "rayon",
 ]
@@ -3371,8 +3371,6 @@ dependencies = [
  "plana_audio",
  "plana_core",
  "plana_gameplay",
- "plana_landscape",
- "plana_navigation",
  "plana_net",
  "plana_particles",
  "plana_physics",
@@ -3383,7 +3381,6 @@ dependencies = [
  "plana_rhi",
  "plana_runtime",
  "plana_water",
- "plana_weather",
  "plana_world",
  "showcase",
  "template_3d",
@@ -3471,14 +3468,11 @@ dependencies = [
  "plana_asset",
  "plana_core",
  "plana_gameplay",
- "plana_landscape",
- "plana_navigation",
  "plana_particles",
  "plana_physics",
  "plana_platform",
  "plana_ui",
  "plana_water",
- "plana_weather",
  "plana_world",
 ]
 
@@ -3493,15 +3487,6 @@ dependencies = [
  "plana_derive",
  "plana_physics",
  "plana_platform",
- "plana_world",
-]
-
-[[package]]
-name = "plana_landscape"
-version = "0.1.0"
-dependencies = [
- "plana_core",
- "plana_physics",
  "plana_world",
 ]
 
@@ -3538,19 +3523,6 @@ dependencies = [
  "windows-registry",
  "winresource",
  "wry",
-]
-
-[[package]]
-name = "plana_navigation"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "log",
- "navmesh-rs",
- "plana_core",
- "plana_physics",
- "plana_world",
- "rayon",
 ]
 
 [[package]]
@@ -3664,7 +3636,7 @@ dependencies = [
  "plana_asset",
  "plana_cooker",
  "plana_core",
- "plana_landscape",
+ "plana_physics",
  "plana_pictures",
  "plana_platform",
  "plana_render_extract",
@@ -3681,13 +3653,11 @@ dependencies = [
  "plana_anim",
  "plana_asset",
  "plana_core",
- "plana_landscape",
  "plana_particles",
  "plana_physics",
  "plana_platform",
  "plana_render",
  "plana_water",
- "plana_weather",
  "plana_world",
  "rayon",
 ]
@@ -3719,7 +3689,9 @@ dependencies = [
 name = "plana_runtime"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "horror_sample",
+ "libc",
  "libloading",
  "log",
  "plana_ai",
@@ -3731,8 +3703,6 @@ dependencies = [
  "plana_derive",
  "plana_engine_library",
  "plana_gameplay",
- "plana_landscape",
- "plana_navigation",
  "plana_net",
  "plana_particles",
  "plana_physics",
@@ -3743,12 +3713,12 @@ dependencies = [
  "plana_render_extract",
  "plana_rhi",
  "plana_ui",
- "plana_video",
  "plana_water",
- "plana_weather",
  "plana_world",
+ "rav1d",
  "rayon",
  "tempfile",
+ "which",
 ]
 
 [[package]]
@@ -3766,21 +3736,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "plana_video"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "libc",
- "plana_asset",
- "plana_audio",
- "plana_cooker",
- "plana_core",
- "rav1d",
- "tempfile",
- "which",
-]
-
-[[package]]
 name = "plana_water"
 version = "0.1.0"
 dependencies = [
@@ -3793,15 +3748,6 @@ dependencies = [
  "plana_world",
  "rayon",
  "tempfile",
-]
-
-[[package]]
-name = "plana_weather"
-version = "0.1.0"
-dependencies = [
- "plana_core",
- "plana_platform",
- "plana_world",
 ]
 
 [[package]]
@@ -4781,7 +4727,6 @@ dependencies = [
  "plana_platform",
  "plana_playtest",
  "plana_runtime",
- "plana_weather",
  "plana_world",
 ]
 
