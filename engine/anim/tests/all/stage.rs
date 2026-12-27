@@ -1,24 +1,29 @@
 //! Characters in a World whose Animation stage runs as in a game.
 
+use std::any::Any;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 
-use plana_anim::components::{AnimationGraphPlayer, Animator, SkinnedMesh};
+use plana_anim::components::{AnimationGraphPlayer, Animator, LocomotionInputRuntime, SkinnedMesh};
 use plana_anim::engine::AnimationEngine;
 use plana_anim::graph::AnimationGraph;
 use plana_anim::runtime::{AnimationCacheRuntime, AnimatorRuntime};
 use plana_anim::shown_pose::ShownPoses;
-use plana_asset::asset_manager::AssetManager;
-use plana_asset::humanoid::{Avatar, BoneId};
+use plana_asset::animation::AnimationClip;
+use plana_asset::asset_manager::{AssetManager, LoadedAsset};
+use plana_asset::format::{AnimationChannelRecord, Interpolation, TargetProperty};
+use plana_asset::humanoid::{Avatar, BoneId, BoneMapping};
+use plana_asset::skeleton::Skeleton;
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
 use plana_core::asset_path::{AnimationGraphPath, AvatarPath, SkeletonPath};
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
-use plana_core::math::{Mat4, Vec3};
+use plana_core::math::{Mat4, Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
 use plana_platform::files::Files;
-use plana_world::components::{ANIMATION_WRITE, Mesh, Transform};
+use plana_world::components::{ANIMATION_WRITE, GAMEPLAY_WRITE, Mesh, Transform};
 use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
@@ -50,7 +55,8 @@ static COOKED: LazyLock<PathBuf> = LazyLock::new(|| {
     folder
 });
 
-fn merge(target: &mut Json, patch: &Json) {
+/// Puts the values of `patch` over those of `target`, object by object.
+pub fn merge(target: &mut Json, patch: &Json) {
     for (key, value) in patch.members() {
         if value.is_object() {
             merge(target.entry_object(key), value);
@@ -81,10 +87,54 @@ impl Files for ContentFiles {
     }
 }
 
+/// A character that a test makes up, with the skeleton `engine://made/<name>/skeleton`.
+pub struct MadeCharacter {
+    pub name: &'static str,
+    pub skeleton: Skeleton,
+    pub avatar: Option<Avatar>,
+}
+
+/// A made avatar whose joints have these bones; every bone stands as in the T pose.
+pub fn avatar_of(skeleton: &Skeleton, bones: &[(BoneId, u32)]) -> Avatar {
+    let mut avatar = Avatar::default();
+    for &(bone, joint) in bones {
+        avatar.bones[bone as usize] = BoneMapping {
+            joint_index: Some(joint),
+            joint_name: skeleton.joints[joint as usize].name.clone(),
+            ..BoneMapping::default()
+        };
+    }
+    avatar
+}
+
+/// A clip of one second that turns one joint and holds it.
+pub fn held_rotation_clip(joint: u32, rotation: Quat) -> AnimationClip {
+    rotation_clip(joint, &[(0.0, rotation), (1.0, rotation)])
+}
+pub fn rotation_clip(joint: u32, keys: &[(f32, Quat)]) -> AnimationClip {
+    AnimationClip {
+        duration_sec: keys[keys.len() - 1].0,
+        keyframe_times: keys.iter().map(|(time_sec, _)| *time_sec).collect(),
+        keyframe_values: keys
+            .iter()
+            .flat_map(|(_, Quat { x, y, z, w })| [*x, *y, *z, *w])
+            .collect(),
+        channels: vec![AnimationChannelRecord {
+            target_joint_index: joint,
+            target_property: TargetProperty::Rotation,
+            interpolation: Interpolation::Linear,
+            sample_count: keys.len() as u32,
+            ..AnimationChannelRecord::default()
+        }],
+        ..AnimationClip::default()
+    }
+}
+
 pub struct Stage {
     pub world: World,
     pub assets: Arc<AssetManager>,
     systems: Scheduler,
+    made_assets: Vec<Box<dyn Any>>,
 }
 
 impl Stage {
@@ -111,6 +161,7 @@ impl Stage {
             world,
             assets,
             systems,
+            made_assets: Vec::new(),
         }
     }
 
@@ -136,6 +187,12 @@ impl Stage {
         }
     }
 
+    /// Adds an asset that stays even while nobody uses it.
+    pub fn add_made<T: LoadedAsset>(&mut self, key: &str, data: T) {
+        let lease = self.assets.add_made(key, data);
+        self.made_assets.push(Box::new(lease));
+    }
+
     pub fn spawn_mesh(&mut self, name: &str, skeleton: &str, avatar: &str) -> EntityId {
         let entity = self.world.spawn(name);
         self.world.insert(entity, Transform::default());
@@ -147,6 +204,37 @@ impl Stage {
                 avatar_asset_path: AvatarPath::from_text(avatar),
             },
         );
+        entity
+    }
+    pub fn spawn_made(&mut self, made: &MadeCharacter) -> EntityId {
+        self.spawn_made_with(made, Uuid::from_name(made.name))
+    }
+    /// All characters made with this have one skeleton, whatever file it is in.
+    pub fn spawn_on_shared_skeleton(&mut self, made: &MadeCharacter) -> EntityId {
+        self.spawn_made_with(made, Uuid::from_name("shared"))
+    }
+    fn spawn_made_with(&mut self, made: &MadeCharacter, content_hash: Uuid) -> EntityId {
+        let folder = format!("engine://made/{}", made.name);
+        let skeleton = Skeleton {
+            content_hash,
+            ..made.skeleton.clone()
+        };
+        self.add_made(&format!("{folder}/skeleton"), skeleton);
+        if let Some(avatar) = &made.avatar {
+            let avatar = Avatar {
+                skeleton_path: format!("{folder}/skeleton"),
+                ..avatar.clone()
+            };
+            self.assets
+                .add_made_avatar(&format!("{folder}/avatar"), avatar);
+        }
+        // Without an avatar of its own the character gets one from the names of its joints.
+        let avatar = made
+            .avatar
+            .as_ref()
+            .map_or(String::new(), |_| format!("{folder}/avatar"));
+        let entity = self.spawn_mesh(made.name, &format!("{folder}/skeleton"), &avatar);
+        self.world.insert(entity, Animator::default());
         entity
     }
     pub fn spawn_animated(&mut self, name: &str, model: &str) -> EntityId {
@@ -166,6 +254,22 @@ impl Stage {
         };
         self.world.insert(entity, player);
         entity
+    }
+
+    /// Tells the animation what the mover of a character does.
+    pub fn steer(&mut self, entity: EntityId, change: impl FnOnce(&mut LocomotionInputRuntime)) {
+        let known = self.world.get::<LocomotionInputRuntime>(entity);
+        let mut input = known.cloned().unwrap_or_default();
+        change(&mut input);
+        self.world.insert_with(&GAMEPLAY_WRITE, entity, input);
+    }
+    pub fn place(&mut self, entity: EntityId, position: WorldPosition, yaw_rad: f32) {
+        let transform = Transform {
+            position,
+            rotation: Quat::angle_axis(yaw_rad, Vec3::UP),
+            ..self.world.expect::<Transform>(entity).clone()
+        };
+        self.world.insert(entity, transform);
     }
 
     pub fn engine(&mut self) -> &mut AnimationEngine {

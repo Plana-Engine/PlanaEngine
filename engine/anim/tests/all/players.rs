@@ -1,4 +1,4 @@
-use plana_anim::clip_channels::keep_loop_time_precise;
+use plana_anim::clip_channels::precise_loop_time_sec;
 use plana_anim::components::{
     AnimationActionRequest, AnimationClipPlayer, AnimationExternalDriveRequest,
     AnimationGraphPlayer, Animator, LeaderPose, SkinnedMesh, SpringBone,
@@ -6,6 +6,7 @@ use plana_anim::components::{
 use plana_anim::runtime::{SkinnedMeshRuntime, SpringBoneRuntime};
 use plana_anim::shown_pose::ShownPoses;
 use plana_core::asset_path::AnimationClipPath;
+use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Mat4;
@@ -40,11 +41,18 @@ fn an_animator_plays_through_one_player() {
     };
     const CONFLICT: &str = "AnimationClipPlayer conflicts with AnimationGraphPlayer";
     let both = with(&["Animator", "AnimationClipPlayer", "AnimationGraphPlayer"]);
-    assert!(world.find_rule_errors(None, &both, &[]).contains(CONFLICT));
-    let clip_only = world.find_rule_errors(None, &with(&["AnimationClipPlayer"]), &[]);
-    assert!(clip_only.contains("AnimationClipPlayer needs Animator"));
+    let fails = |result: Result<()>, text: &str| {
+        let error = result.unwrap_err().to_string();
+        assert!(error.contains(text), "{error}");
+    };
+    fails(world.check_rules_after(None, &both, &[]), CONFLICT);
+    let clip_only = with(&["AnimationClipPlayer"]);
+    fails(
+        world.check_rules_after(None, &clip_only, &[]),
+        "AnimationClipPlayer needs Animator",
+    );
     let graph = with(&["Animator", "AnimationGraphPlayer"]);
-    assert_eq!(world.find_rule_errors(None, &graph, &[]), "");
+    world.check_rules_after(None, &graph, &[]).unwrap();
 
     let character = world.spawn("Character");
     world.insert(character, Transform::default());
@@ -53,16 +61,18 @@ fn an_animator_plays_through_one_player() {
     world.insert(character, Animator::default());
     world.insert(character, AnimationGraphPlayer::default());
     let added = json_object! {"AnimationClipPlayer": empty()};
-    assert_ne!(world.find_rule_errors(Some(character), &added, &[]), "");
-    let removed = ["AnimationGraphPlayer".to_owned()];
-    assert_eq!(
-        world.find_rule_errors(Some(character), &added, &removed),
-        ""
+    fails(
+        world.check_rules_after(Some(character), &added, &[]),
+        CONFLICT,
     );
+    let removed = ["AnimationGraphPlayer".to_owned()];
+    world
+        .check_rules_after(Some(character), &added, &removed)
+        .unwrap();
 
-    assert_eq!(world.recheck_rules(), "");
+    world.recheck_rules().unwrap();
     world.insert(character, AnimationClipPlayer::default());
-    assert!(world.recheck_rules().contains(CONFLICT));
+    fails(world.recheck_rules(), CONFLICT);
 }
 
 #[test]
@@ -85,9 +95,9 @@ fn a_clip_player_poses_the_skeleton_and_an_animator_alone_holds_the_bind_pose() 
 
 #[test]
 fn a_long_running_loop_time_wraps_by_whole_clips() {
-    assert_eq!(keep_loop_time_precise(100.0, 1.5), 100.0);
-    assert_eq!(keep_loop_time_precise(3601.0, 1.5), 1.0);
-    assert_eq!(keep_loop_time_precise(-3601.0, 1.5), -1.0);
+    assert_eq!(precise_loop_time_sec(100.0, 1.5), 100.0);
+    assert_eq!(precise_loop_time_sec(3601.0, 1.5), 1.0);
+    assert_eq!(precise_loop_time_sec(-3601.0, 1.5), -1.0);
 }
 
 #[test]

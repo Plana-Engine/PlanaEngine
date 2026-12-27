@@ -1,6 +1,6 @@
 //! Reading the keys of a clip.
 
-use plana_asset::animation::AnimationClip;
+use plana_asset::animation::{AnimationClip, numbers_per_key};
 use plana_asset::format::{AnimationChannelRecord, Interpolation, TargetProperty, channel_flag};
 use plana_core::math::mix;
 
@@ -55,7 +55,7 @@ pub struct ChannelKeys<'a> {
 impl<'a> ChannelKeys<'a> {
     /// None for a channel without keys, or when the clip does not hold all of them.
     pub fn new(clip: &'a AnimationClip, channel: &AnimationChannelRecord) -> Option<Self> {
-        let values_per_key = usize::from(channel.value_arity);
+        let values_per_key = numbers_per_key(channel)? as usize;
         let count = channel.sample_count as usize;
         let first_time = channel.first_time_index as usize;
         let first_value = channel.first_value_index as usize;

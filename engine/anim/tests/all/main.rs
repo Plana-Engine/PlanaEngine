@@ -1,12 +1,18 @@
 //! The C++ tests of `tests/anim`, in Rust.
 
+mod actions;
 mod foot_lock;
+mod graph_files;
+mod inertialization;
 mod locomotion_adjustment;
+mod mannequin;
 mod mmd_rig;
 mod motion_database;
 mod players;
+mod retargeting;
 mod spring_bone;
 mod stage;
+mod turn_around;
 mod two_bone_ik;
 
 use plana_anim::locomotion_adjustment::{Leg, LocomotionJoints};
