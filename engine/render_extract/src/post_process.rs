@@ -150,7 +150,7 @@ impl PostProcessVolume {
         if self.infinite_extent {
             return self.blend_weight;
         }
-        let from_center = camera.offset_from(place.position).to_f32();
+        let from_center = camera.offset_from(place.position).as_vec3();
         let in_box = place.rotation.inverse() * from_center;
         let half_extents = self.half_extents_m * place.scale.abs();
         let outside_m = (in_box.abs() - half_extents).max(Vec3::ZERO).length();

@@ -35,7 +35,7 @@ impl Decals {
         let max_decals = scene.decal_settings.max_decals as usize;
         for index in decal_draw_order(&scene.decals, camera.world_origin, max_decals) {
             let decal = &scene.decals[index];
-            let center = decal.position.offset_from(camera.world_origin).to_f32();
+            let center = decal.position.offset_from(camera.world_origin).as_vec3();
             let half = decal.half_extents_m;
             let banks = match &decal.banks {
                 Some(banks) => slots.river_banks(banks),
@@ -62,13 +62,13 @@ impl Decals {
                 ],
             });
             placed.boxes.push(TurnedBox {
-                center: view.transform_point(center),
+                center: view.transform_point3(center),
                 half_axes: [
                     decal.right * half.x,
                     decal.up * half.y,
                     decal.forward * half.z,
                 ]
-                .map(|axis| view.transform_direction(axis)),
+                .map(|axis| view.transform_vector3(axis)),
             });
         }
         placed

@@ -12,6 +12,7 @@ use crate::format::{
     OPUS_FRAMES_PER_PACKET, chunk,
 };
 use plana_asset::manifest::check_asset_key;
+use plana_asset::source_files::lower_extension;
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -221,7 +222,7 @@ pub fn cook_audio_file(
         check_asset_key(key)?;
     }
     let source = read_file(input).context("cannot open audio source")?;
-    let audio = decode_audio(&source, &files::lower_extension(input)).context(path_text(input))?;
+    let audio = decode_audio(&source, &lower_extension(input)).context(path_text(input))?;
     let cooked = cook_audio_data(&audio, format::content_hash(&source), bitrate_kbps)
         .context(path_text(input))?;
     let key = if key.is_empty() {

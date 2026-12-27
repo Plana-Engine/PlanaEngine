@@ -346,7 +346,7 @@ impl PosedLimb {
         const MIN_RADIUS_M: f32 = 0.025;
         const MIN_HALF_LENGTH_M: f32 = 0.008;
         let radius = radius_m.max(MIN_RADIUS_M);
-        let span = self.rotation.inverse() * self.end.offset_from(self.start).to_f32();
+        let span = self.rotation.inverse() * self.end.offset_from(self.start).as_vec3();
         let half = (0.5 * (span.length() - 2.0 * radius)).max(MIN_HALF_LENGTH_M);
         let along = safe_normalize(span, Vec3::UP) * half;
         let middle = span * 0.5;
@@ -461,7 +461,7 @@ impl ActiveRagdoll {
 
     pub fn spine(&self) -> Vec3 {
         let chest = self.poses[CHEST].position;
-        chest.offset_from(self.hips().position).to_f32()
+        chest.offset_from(self.hips().position).as_vec3()
     }
 }
 

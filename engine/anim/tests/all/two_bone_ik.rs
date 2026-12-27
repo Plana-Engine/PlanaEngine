@@ -36,8 +36,8 @@ fn reach(thigh: Quat, calf: Quat, target: Vec3, bend: Bend) -> (Quat, Vec<Mat4>)
 
 #[test]
 fn a_bent_leg_reaches_its_target_with_the_knee_on_the_side_of_the_pole() {
-    let thigh = Quat::angle_axis(0.5, Vec3::RIGHT);
-    let calf = Quat::angle_axis(-0.9, Vec3::RIGHT);
+    let thigh = Quat::from_axis_angle(Vec3::RIGHT, 0.5);
+    let calf = Quat::from_axis_angle(Vec3::RIGHT, -0.9);
     let target = Vec3::new(-0.05, 0.35, -0.14);
     let (_, model) = reach(thigh, calf, target, Bend::Toward(Vec3::FORWARD));
     assert!(position(&model, 1).z < -0.05);
@@ -52,8 +52,8 @@ fn a_leg_passing_through_straight_does_not_flip_its_thigh() {
         // The animated knee goes from bent a little sideways, through straight, to the other side.
         let knee_rad = 0.005 * f32::from(step);
         let (thigh, _) = reach(
-            Quat::angle_axis(-knee_rad * 0.5, Vec3::FORWARD),
-            Quat::angle_axis(knee_rad, Vec3::FORWARD),
+            Quat::from_axis_angle(Vec3::FORWARD, -knee_rad * 0.5),
+            Quat::from_axis_angle(Vec3::FORWARD, knee_rad),
             Vec3::new(0.0, 0.101, 0.0),
             Bend::Toward(Vec3::FORWARD),
         );
@@ -67,11 +67,11 @@ fn a_leg_passing_through_straight_does_not_flip_its_thigh() {
 
 #[test]
 fn moving_the_foot_of_a_turned_out_leg_leaves_its_knee_turned_out() {
-    let turned_out = Quat::angle_axis((-40_f32).to_radians(), Vec3::UP);
+    let turned_out = Quat::from_axis_angle(Vec3::UP, (-40_f32).to_radians());
     for knee_rad in [0.0, 0.05, 0.6] {
         let (_, model) = reach(
-            turned_out * Quat::angle_axis(knee_rad * 0.5, Vec3::RIGHT),
-            Quat::angle_axis(-knee_rad, Vec3::RIGHT),
+            turned_out * Quat::from_axis_angle(Vec3::RIGHT, knee_rad * 0.5),
+            Quat::from_axis_angle(Vec3::RIGHT, -knee_rad),
             Vec3::new(0.0, 0.25, 0.0),
             Bend::AsPosed,
         );

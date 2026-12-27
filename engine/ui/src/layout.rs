@@ -321,7 +321,7 @@ fn is_shown_by(own: Option<&Visibility>, parent_shown: bool) -> bool {
 
 /// Where a point of the world is on the display; `None` out of view.
 fn project_anchor(anchor: &UiWorldAnchor, camera: &UiCamera, display_pixels: Vec2) -> Option<Vec2> {
-    let offset = anchor.position.offset_from(camera.position).to_f32();
+    let offset = anchor.position.offset_from(camera.position).as_vec3();
     if anchor.max_distance_m > 0.0 && offset.length() > anchor.max_distance_m {
         return None;
     }

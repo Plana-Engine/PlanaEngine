@@ -55,8 +55,11 @@ fn place_socket(
     let avatar = host.avatar.as_ref();
     let of_avatar = avatar.and_then(|avatar| {
         let socket = avatar.socket(name.text())?;
-        let from_joint =
-            Mat4::compose(socket.local_offset, socket.local_rotation, Vec3::splat(1.0));
+        let from_joint = Mat4::from_scale_rotation_translation(
+            Vec3::splat(1.0),
+            socket.local_rotation,
+            socket.local_offset,
+        );
         Some((socket.joint_index?, from_joint, socket.local_scale))
     });
     let (joint, from_joint, scale) = of_avatar.or_else(|| {

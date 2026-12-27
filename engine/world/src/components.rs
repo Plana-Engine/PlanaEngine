@@ -787,7 +787,7 @@ macro_rules! pose {
             pub fn transform_vector(&self, local: Vec3) -> Vec3 {
                 self.rotation * (local * self.scale)
             }
-            pub fn transform_point(&self, local: Vec3) -> WorldPosition {
+            pub fn transform_point3(&self, local: Vec3) -> WorldPosition {
                 self.position.translated(self.transform_vector(local))
             }
         }
@@ -809,7 +809,7 @@ impl Transform {
         if delta.dot(delta) <= 1e-16 {
             return;
         }
-        let forward = (delta * (1.0 / delta.dot(delta).sqrt())).to_f32();
+        let forward = (delta * (1.0 / delta.dot(delta).sqrt())).as_vec3();
         let mut up = math::safe_normalize(world_up, Vec3::UP);
         if forward.dot(up).abs() > 0.9995 {
             up = if forward.z.abs() < 0.99 {
@@ -843,7 +843,7 @@ impl GlobalTransform {
 
 impl Environment {
     pub fn wind_direction(&self) -> Vec3 {
-        Quat::angle_axis(Radians::from(self.wind_yaw_deg).0, Vec3::UP) * Vec3::FORWARD
+        Quat::from_axis_angle(Vec3::UP, Radians::from(self.wind_yaw_deg).0) * Vec3::FORWARD
     }
 }
 
@@ -863,7 +863,7 @@ impl GlobalTransform {
         let mut offset = local
             .position
             .offset_from(WorldPosition::default())
-            .to_f32();
+            .as_vec3();
         let mut rotation = local.rotation;
         let mut scale = local.scale;
         if let Some(socket) = socket.filter(|socket| socket.found) {
@@ -872,7 +872,7 @@ impl GlobalTransform {
             scale = socket.scale * scale;
         }
         Self {
-            position: self.transform_point(offset),
+            position: self.transform_point3(offset),
             rotation: (self.rotation * rotation).normalize(),
             scale: self.scale * scale,
             // Only a change of the sum counts, so it may start over.

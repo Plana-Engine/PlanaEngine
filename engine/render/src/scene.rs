@@ -80,8 +80,8 @@ impl Default for Placement {
 
 impl Placement {
     pub fn camera_relative(&self, camera_origin: WorldPosition) -> Mat4 {
-        let position = self.position.offset_from(camera_origin).to_f32();
-        Mat4::compose(position, self.rotation, self.scale)
+        let position = self.position.offset_from(camera_origin).as_vec3();
+        Mat4::from_scale_rotation_translation(self.scale, self.rotation, position)
     }
 }
 

@@ -19,7 +19,7 @@ fn track_at(history: &mut MotionHistory, x: f64) -> Option<f64> {
 
 fn palette(x: f32) -> SkinningPalette {
     let mut palette = SkinningPalette::default();
-    *palette.edit() = vec![Mat4::translation(Vec3::new(x, 0.0, 0.0)); 2];
+    *palette.edit() = vec![Mat4::from_translation(Vec3::new(x, 0.0, 0.0)); 2];
     palette
 }
 
@@ -68,7 +68,7 @@ fn only_a_recorded_frame_is_the_last_one() {
     assert_eq!(weights[0].weight, 0.25);
     let poses = &history.previous_poses().unwrap().to;
     assert_eq!(poses.find(42).unwrap().count, 2);
-    assert_eq!(poses.matrices[0], Mat4::translation(Vec3::RIGHT * 2.0));
+    assert_eq!(poses.matrices[0], Mat4::from_translation(Vec3::RIGHT * 2.0));
     assert!(poses.find(43).is_none());
     history.commit();
 
@@ -108,5 +108,5 @@ fn a_list_of_poses_is_filled_again_only_when_no_scene_holds_it() {
     let second = Arc::as_ptr(&draw(2.0));
     assert_ne!(Arc::as_ptr(&draw(3.0)), second);
     assert_eq!(Arc::as_ptr(&draw(4.0)), second);
-    assert_eq!(held.matrices[0], Mat4::translation(Vec3::RIGHT));
+    assert_eq!(held.matrices[0], Mat4::from_translation(Vec3::RIGHT));
 }

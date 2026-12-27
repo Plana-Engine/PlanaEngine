@@ -41,7 +41,7 @@ fn position(value: &Json) -> WorldPosition {
 
 fn rotation(value: &Json) -> Quat {
     vector4(value).map_or(Quat::IDENTITY, |turn| {
-        Quat::angle_axis(turn.w, turn.xyz().normalize())
+        Quat::from_axis_angle(turn.xyz().normalize(), turn.w)
     })
 }
 
@@ -304,6 +304,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let gpu = Gpu::open(GpuConfig {
             validation: true,
             shaders: shaders(),
+            pipeline_cache_file: None,
         })?;
         let mut renderer = Renderer::new(gpu)?;
         let frame_count = from.get("frames").as_u32().unwrap_or(3);

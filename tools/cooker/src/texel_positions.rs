@@ -65,7 +65,7 @@ pub fn pad_islands(mut values: Vec<Option<f32>>, map_size: usize, outside: f32) 
                 sum += neighbor;
                 count += 1;
             }
-            *value = (count > 0).then(|| sum / count as f32);
+            *value = (count > 0).then_some(sum / count as f32);
         }
     }
     values

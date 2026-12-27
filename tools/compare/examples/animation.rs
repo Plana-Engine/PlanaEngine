@@ -326,7 +326,7 @@ impl Character {
         self.mover.step();
         let transform = Transform {
             position: self.mover.position,
-            rotation: Quat::angle_axis(self.mover.yaw_rad, Vec3::UP),
+            rotation: Quat::from_axis_angle(Vec3::UP, self.mover.yaw_rad),
             teleport_serial: self.mover.teleport_serial,
             ..Transform::default()
         };

@@ -121,7 +121,7 @@ fn constants_of(
         output_inverse_resolution: [1.0 / output.width as f32, 1.0 / output.height as f32],
         max_distance_m: settings.max_distance_m.max(0.0),
         thickness_m: settings.thickness_m.max(0.0),
-        camera_origin_delta: moved.to_f32().extend(0.0).to_array(),
+        camera_origin_delta: moved.as_vec3().extend(0.0).to_array(),
         refine_step_count: advanced.screen_reflection_refine_steps.min(16),
         screen_edge_fade: advanced.screen_reflection_edge_fade_fraction.max(0.001),
         thickness_per_m: advanced.screen_reflection_thickness_per_m,

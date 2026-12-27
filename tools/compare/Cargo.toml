@@ -27,6 +27,9 @@ plana_world.workspace = true
 [dev-dependencies]
 log.workspace = true
 png = "0.18"
+plana_audio.workspace = true
+plana_gameplay.workspace = true
+plana_runtime.workspace = true
 
 [lints]
 workspace = true

@@ -82,7 +82,7 @@ fn ticks_with_root_motion(stage: &mut Stage, entity: EntityId, count: usize) {
         let mut transform = stage.world.expect::<Transform>(entity).clone();
         let step_in_world_m = transform.rotation * step.translation_m;
         transform.position = transform.position.translated(step_in_world_m);
-        transform.rotation = Quat::angle_axis(step.yaw_rad, Vec3::UP) * transform.rotation;
+        transform.rotation = Quat::from_axis_angle(Vec3::UP, step.yaw_rad) * transform.rotation;
         stage.world.insert(entity, transform);
     }
 }
@@ -295,7 +295,7 @@ fn a_walking_character_sends_footsteps_and_carries_what_hangs_on_its_sockets_and
     assert_eq!(world.expect::<Transform>(baton).position.y, 0.1);
     let tip_offset = global(tip).position.offset_from(global(baton).position);
     let expected = global(baton).rotation * (global(baton).scale * Vec3::new(0.0, 0.2, 0.0));
-    assert!(distance(tip_offset.to_f32(), expected) < 1e-4);
+    assert!(distance(tip_offset.as_vec3(), expected) < 1e-4);
 }
 
 #[test]
@@ -327,7 +327,7 @@ fn forward(stage: &Stage, entity: EntityId) -> Vec3 {
 
 #[test]
 fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
-    let upright = Quat::angle_axis(FRAC_PI_2, Vec3::RIGHT);
+    let upright = Quat::from_axis_angle(Vec3::RIGHT, FRAC_PI_2);
     let mut armature = skeleton(&[
         ("ArmatureRoot", None, Vec3::ZERO),
         ("Pelvis", Some(0), Vec3::new(0.0, 0.0, 94.0)),
@@ -345,7 +345,7 @@ fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
     };
     let mut stage = Stage::new();
     let entity = stage.spawn_made(&scaled);
-    let end = (upright * Quat::angle_axis(FRAC_PI_2, Vec3::UP)).normalize();
+    let end = (upright * Quat::from_axis_angle(Vec3::UP, FRAC_PI_2)).normalize();
     let turn = rotation_clip(1, &[(0.0, upright), (1.0, end)]);
     play_with_root_motion(&mut stage, entity, turn);
     ticks_with_root_motion(&mut stage, entity, 62);
@@ -370,7 +370,7 @@ fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
 
 #[test]
 fn root_motion_walks_where_the_clip_turned_to_and_starts_over_for_a_new_avatar() {
-    let turned = Quat::angle_axis(FRAC_PI_2, Vec3::UP);
+    let turned = Quat::from_axis_angle(Vec3::UP, FRAC_PI_2);
     let keys = [(0.0, Quat::IDENTITY), (0.5, turned), (1.0, turned)];
     let mut turn_then_walk = rotation_clip(0, &keys);
     turn_then_walk.channels.push(AnimationChannelRecord {
@@ -397,7 +397,7 @@ fn root_motion_walks_where_the_clip_turned_to_and_starts_over_for_a_new_avatar()
     play_with_root_motion(&mut stage, entity, turn_then_walk);
     ticks_with_root_motion(&mut stage, entity, 75);
     let position = |stage: &Stage| stage.world.expect::<Transform>(entity).position;
-    let moved = |stage: &Stage, from| position(stage).offset_from(from).to_f32();
+    let moved = |stage: &Stage, from| position(stage).offset_from(from).as_vec3();
     let left = Vec3::new(-1.0, 0.0, 0.0);
     assert!(distance(forward(&stage, entity), left) < 0.05);
     assert!(distance(moved(&stage, start), left) < 0.06);

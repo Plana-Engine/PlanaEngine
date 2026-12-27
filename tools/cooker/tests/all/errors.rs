@@ -411,7 +411,7 @@ fn a_gltf_cooks_when_two_skins_bind_a_joint_in_different_poses() {
     for second_bind_height_m in [0.0, 0.5] {
         let mut glb = GlbWriter::default();
         for (name, height_m) in [("Body", 0.0), ("Outfit", second_bind_height_m)] {
-            let mut inverse_bind = Mat4::IDENTITY.to_columns();
+            let mut inverse_bind = Mat4::IDENTITY.to_cols_array();
             inverse_bind[13] = height_m;
             let matrices = glb.add_floats("MAT4", 1, &inverse_bind);
             glb.append(

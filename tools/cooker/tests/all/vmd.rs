@@ -225,9 +225,9 @@ fn sample(clip: &AnimationClip, property: TargetProperty, target: &str, time_sec
         return from.to_vec();
     }
     if property == TargetProperty::Rotation {
-        let quat = |key: &[f32]| Quat::from_xyzw(key.try_into().unwrap());
+        let quat = |key: &[f32]| Quat::from_array(key.try_into().unwrap());
         let turned = plana_core::math::slerp_shortest(quat(from), quat(to), share);
-        return turned.to_xyzw().to_vec();
+        return turned.to_array().to_vec();
     }
     let mixed = from.iter().zip(to);
     mixed.map(|(from, to)| from + (to - from) * share).collect()
@@ -311,7 +311,7 @@ fn light_and_ik_keys_are_baked() {
     let color = sample(&clip, EntityField, "DirectionalLight.Color", 1.0);
     assert_eq!(color, [1.0, 0.0, 0.0]);
     let rotation = sample(&clip, EntityField, "Transform.Rotation", 1.0);
-    let sun = Quat::wxyz(rotation[0], rotation[1], rotation[2], rotation[3]);
+    let sun = Quat::from_xyzw(rotation[1], rotation[2], rotation[3], rotation[0]);
     assert_near((sun * Vec3::FORWARD).y, -1.0, NEAR);
 
     let leg = find_channel(&clip, IkEnabled, "mmd_2").unwrap();

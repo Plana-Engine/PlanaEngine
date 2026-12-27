@@ -37,7 +37,7 @@ fn near(value: f64, expected: f64) {
 fn the_lines_of_a_wire_capsule_lie_on_it_and_reach_both_round_ends() {
     let center = WorldPosition::new(5.0, 2.0, -3.0);
     let (radius, half_height) = (0.35_f64, 0.55_f64);
-    let on_its_side = Quat::angle_axis(PI / 2.0, Vec3::new(0.0, 0.0, 1.0));
+    let on_its_side = Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), PI / 2.0);
     let mut debug = DebugDraw::default();
     let style = LineStyle::color(RED);
     debug.wire_capsule(center, 0.35, 0.55, on_its_side, style);
@@ -65,7 +65,7 @@ fn the_head_of_an_arrow_is_behind_its_tip_and_as_wide_sideways_as_upward() {
         debug.arrow(start, end, 0.5, style);
         assert_eq!(debug.lines().len(), 5);
         for line in &debug.lines()[1..] {
-            let from_tip = line.end.offset_from(end).to_f32();
+            let from_tip = line.end.offset_from(end).as_vec3();
             let along = from_tip.dot(direction);
             near(along.into(), -0.5);
             near((from_tip - direction * along).length().into(), 0.2);
