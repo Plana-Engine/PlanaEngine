@@ -61,6 +61,7 @@ struct TextureRequest {
     bool GenerateMipmaps = true;
     std::string ErrorContext;
     std::string SidecarFile;
+    DecodedImageRgba DrawnMap;
     std::optional<usize> Image;
     bool IsOrm = false;
     std::optional<usize> OcclusionImage;
@@ -163,9 +164,16 @@ private:
     // exactly (case-insensitive; what material_inspect reports as SourceName). Look fields use the shared
     // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
     [[nodiscard]] core::Result<void> ApplySidecarMaterialOverrides(
-        std::string_view MaterialName,
+        usize MaterialIndex,
         asset::MaterialAssetData& MaterialData
     );
+    [[nodiscard]] core::Result<void> RequestDrawnMap(
+        core::Result<DecodedImageRgba> Map,
+        std::string_view Name,
+        usize MaterialIndex,
+        std::string& OutLogicalPath
+    );
+    [[nodiscard]] std::vector<UvVertex> ReadTriangles(usize MaterialIndex) const;
 
     [[nodiscard]] core::Result<void> CookMaterials();
     [[nodiscard]] core::Result<void> ReadMaterial(usize MaterialIndex, asset::MaterialAssetData& MaterialData);
@@ -194,6 +202,7 @@ private:
         std::span<const u32> Indices
     );
     [[nodiscard]] core::Result<void> AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
+    [[nodiscard]] bool IsIris(const fastgltf::Primitive& Primitive) const;
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<void> AddEmission(
         const fastgltf::Primitive& Primitive,
@@ -270,6 +279,7 @@ private:
     struct CookedGltfMaterial {
         std::string LogicalPath;
         bool IsToon = false;
+        bool IsIris = false;
         // The base color alpha below which nothing is drawn. Absent when the material cuts nothing away.
         std::optional<f32> AlphaCutoff;
     };

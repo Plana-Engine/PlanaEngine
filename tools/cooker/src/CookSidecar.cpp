@@ -27,6 +27,20 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
             Rule.TextureFiles.emplace(Texture.Slot, std::move(File));
         }
     }
+    Reader.ReadObject("FaceShade", [&Rule](core::JsonObjectReader& Heights) {
+        FaceShadeLandmarks& Landmarks = Rule.FaceShade.emplace();
+        Heights.Read("EyeHeightM", Landmarks.EyeHeightM);
+        Heights.Read("NoseTipHeightM", Landmarks.NoseTipHeightM);
+        Heights.Read("MouthHeightM", Landmarks.MouthHeightM);
+        Heights.Read("ChinHeightM", Landmarks.ChinHeightM);
+    });
+    if (Rule.FaceShade && Rule.TextureFiles.contains(asset::MaterialTextureSlot::FaceSdf)) {
+        Reader.Fail("FaceShade", "cannot be used together with FaceSdf");
+    }
+    Reader.Read("HairShadeLocks", Rule.HairShadeLocks);
+    if (Rule.HairShadeLocks && Rule.TextureFiles.contains(asset::MaterialTextureSlot::ToonControl)) {
+        Reader.Fail("HairShadeLocks", "cannot be used together with ToonControl");
+    }
     for (const std::string& Key : Reader.Keys()) {
         if (asset::IsMaterialRuleField(Key)) {
             Reader.Read(Key, Rule.LookFields[Key]);

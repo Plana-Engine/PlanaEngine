@@ -74,9 +74,10 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     const bool HasInstances = F.PbrInstanceCount > 0u;
     const bool HasToonHair = F.HairStencilInstanceCount > 0u;
 
-    F.RunSeeThrough = Toon.SeeThroughEnabled && HasToonHair && !F.SeeThroughDraws.empty();
+    F.RunSeeThrough = Toon.EyesThroughHair.Enabled && HasToonHair && !F.SeeThroughDraws.empty();
     F.RunFaceDepth = F.RunSeeThrough && !F.FaceDepthDraws.empty();
-    F.RunHairDepth = HasToonHair && (Toon.HairShadowEnabled || F.RunSeeThrough);
+    F.RunLidDepth = Toon.Eyes.LayersBlend > 0.0f && !F.LidDepthDraws.empty();
+    F.RunHairDepth = HasToonHair && (Toon.BangsShadow.Enabled || F.RunSeeThrough);
     F.RunScreenOcclusion =
         HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
     F.RunSunVisibility = HasInstances && WantsTracedShadows() && ActiveScene.Environment.SunIntensity > 0.0f;
@@ -210,6 +211,9 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
     if (F.RunFaceDepth) {
         Globals.ToonFaceDepthBindless = Targets.ToonFaceDepth.GetIndexForGpuTable();
     }
+    if (F.RunLidDepth) {
+        Globals.ToonLidDepthBindless = Targets.ToonLidDepth.GetIndexForGpuTable();
+    }
     if (F.RunSceneBehindCopy) {
         Globals.SceneBehindColorBindless = Targets.RefractedHdrColor.GetIndexForGpuTable();
     }
@@ -246,98 +250,105 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
     const ToonShadingParams& Toon = F.ToonSettings.Shading;
     const f32 PixelScale = F.ViewSize.y / std::max(1.0f, F.ToonSettings.OutlineReferenceHeightPixels);
     Globals.ToonLightParams = core::Vec4{
-        Toon.DirectLightScale,
-        Toon.AmbientScale,
-        Toon.IblFlattenBlend,
-        Toon.MinShadowLightRatio,
+        Toon.Light.DirectScale,
+        Toon.Light.AmbientScale,
+        Toon.Light.IblFlattenBlend,
+        Toon.Light.MinShadowRatio,
     };
     Globals.ToonIndirectParams = core::Vec4{
-        Toon.IndirectCameraPullBlend,
-        Toon.IndirectHeadSphericalBlend,
-        Toon.IndirectMaxSaturation,
-        Toon.IndirectSkinSaturation,
+        Toon.Light.IndirectCameraPullBlend,
+        Toon.Light.IndirectHeadSphericalBlend,
+        Toon.Light.IndirectMaxSaturation,
+        Toon.Light.IndirectSkinSaturation,
     };
     Globals.ToonIndirectRangeAndOutline = core::Vec4{
-        Toon.IndirectMinValueRatio,
-        Toon.IndirectMaxValueRatio,
-        Toon.FarSideShadowRatio,
-        Toon.OutlineFlattenViewZBlend,
+        Toon.Light.IndirectMinValueRatio,
+        Toon.Light.IndirectMaxValueRatio,
+        Toon.Light.FarSideShadowRatio,
+        Toon.Outline.FlattenViewZBlend,
     };
     Globals.ToonLightLimitParams = core::Vec4{
-        Toon.LightMaxRatio,
-        Toon.RimLightFacingBlend,
-        Toon.RimFresnelExponent,
-        Toon.RimDarkStrength,
+        Toon.Light.MaxRatio,
+        Toon.Rim.LightFacingBlend,
+        Toon.Rim.FresnelExponent,
+        Toon.Rim.DarkStrength,
+    };
+    Globals.ToonSurfaceParams = core::Vec4{
+        Toon.Light.SkinWarmingRatio,
+        Toon.Shine.FabricRoughnessLookBlend,
+        Toon.HairShine.FineStrandStrength,
+        Toon.Eyes.LayersBlend,
     };
     const auto CosSpan = [](f32 AngleDeg) {
         return std::max(1.0f - std::cos(glm::radians(std::clamp(AngleDeg, 5.0f, 90.0f))), 1e-3f);
     };
     Globals.ToonSeeThroughParams = core::Vec4{
-        Toon.SeeThroughMaxDepthM,
-        CosSpan(Toon.SeeThroughHorizontalAngleDeg),
-        CosSpan(Toon.SeeThroughVerticalAngleDeg),
-        Toon.LocalLightValuePreserveBlend,
+        Toon.EyesThroughHair.MaxDepthM,
+        CosSpan(Toon.EyesThroughHair.HorizontalAngleDeg),
+        CosSpan(Toon.EyesThroughHair.VerticalAngleDeg),
+        Toon.Light.LocalValuePreserveBlend,
     };
     Globals.ToonFabricParams = core::Vec4{
-        Toon.FabricSheenStrength,
-        Toon.FabricRimDarkeningStrength,
-        0.0f,
-        0.0f,
+        Toon.Shine.FabricSheenStrength,
+        Toon.Shine.FabricRimDarkeningStrength,
+        Toon.HairShine.ShadeSphericalBlend,
+        Toon.Shine.FabricFiberRatio,
     };
-    Globals.ToonSssTintAndStrength = core::Vec4{Toon.SssTint, Toon.SssStrength};
-    Globals.ToonRimColorAndStrength = core::Vec4{Toon.RimColor, Toon.RimStrength};
+    Globals.ToonSssTintAndStrength = core::Vec4{Toon.SkinGlow.Tint, Toon.SkinGlow.Strength};
+    Globals.ToonRimColorAndStrength = core::Vec4{Toon.Rim.Color, Toon.Rim.Strength};
     Globals.ToonRimParams = core::Vec4{
-        Toon.RimWidthPixels * PixelScale,
-        Toon.RimDepthThresholdM,
-        Toon.RimShadowSideScale,
-        Toon.RimEnabled ? 1.0f : 0.0f,
+        Toon.Rim.WidthPixels * PixelScale,
+        Toon.Rim.DepthThresholdM,
+        Toon.Rim.ShadowSideScale,
+        Toon.Rim.Enabled ? 1.0f : 0.0f,
     };
     Globals.ToonFaceParams = core::Vec4{
-        Toon.FaceSdfSoftnessRatio,
-        Toon.FaceSphericalNormalBlend,
-        Toon.FaceNoseLineStrength,
-        Toon.EyeAlwaysLitRatio,
+        Toon.Face.SdfSoftnessRatio,
+        Toon.Face.SphericalNormalBlend,
+        Toon.Face.NoseLineStrength,
+        Toon.Eyes.AlwaysLitRatio,
     };
     Globals.ToonHairShadowParams = core::Vec4{
-        Toon.HairShadowOffsetPixels * PixelScale,
-        Toon.HairShadowStrength,
-        Toon.HairShadowMaxDepthM,
-        Toon.HairShadowEnabled ? 1.0f : 0.0f,
+        Toon.BangsShadow.OffsetPixels * PixelScale,
+        Toon.BangsShadow.Strength,
+        Toon.BangsShadow.MaxDepthM,
+        Toon.BangsShadow.Enabled ? 1.0f : 0.0f,
     };
     Globals.ToonHairSpecularParams = core::Vec4{
-        Toon.HairSpecularStrength,
-        Toon.HairSpecularExponent,
-        Toon.HairSpecularShiftRatio,
-        Toon.HairSphericalBlend,
+        Toon.HairShine.Strength,
+        Toon.HairShine.Exponent,
+        Toon.HairShine.ShiftRatio,
+        Toon.HairShine.SphericalBlend,
     };
     Globals.ToonHairSpecularParams2 = core::Vec4{
-        Toon.HairSecondaryStrength,
-        Toon.HairSecondaryExponent,
-        Toon.HairSecondaryShiftRatio,
-        Toon.HairViewLockBlend,
+        Toon.HairShine.SecondaryStrength,
+        Toon.HairShine.SecondaryExponent,
+        Toon.HairShine.SecondaryShiftRatio,
+        Toon.HairShine.ViewLockBlend,
     };
     Globals.ToonEyeParams = core::Vec4{
-        Toon.EyeParallaxDepthUv,
-        Toon.EyeHighlightStrength,
-        Toon.EyeHighlightExponent,
-        0.0f,
+        Toon.Eyes.ParallaxDepthUv,
+        Toon.Eyes.HighlightStrength,
+        Toon.Eyes.HighlightExponent,
+        Toon.HairShine.StrandSplit,
     };
     Globals.ToonSpecularParams = core::Vec4{
-        Toon.SpecularStrength,
-        Toon.MatCapStrength,
-        Toon.MatCapShadowScale,
-        0.0f,
+        Toon.Shine.SpecularStrength,
+        Toon.Shine.MatCapStrength,
+        Toon.Shine.MatCapShadowScale,
+        Toon.Rim.BlackSurfaceScale,
     };
     Globals.ToonOutlineParams = core::Vec4{
-        Toon.OutlineWidthPixels * PixelScale,
-        Toon.OutlineMaxWidthM,
-        Toon.OutlineFadeStartM,
-        Toon.OutlineFadeStartM + Toon.OutlineFadeLengthM,
+        Toon.Outline.WidthPixels * PixelScale,
+        Toon.Outline.MaxWidthM,
+        Toon.Outline.FadeStartM,
+        Toon.Outline.FadeStartM + Toon.Outline.FadeLengthM,
     };
-    Globals.ToonOutlineColorAndBias = core::Vec4{Toon.OutlineDarkTint, Toon.OutlineDepthBiasNdc};
+    Globals.ToonOutlineColorAndBias = core::Vec4{Toon.Outline.Tint, Toon.Outline.DepthBiasNdc};
     Globals.ToonRampAtlasBindless = LookTextures.ToonRampAtlas.BindlessIndex;
     Globals.ToonMatCapBindless = LookTextures.ToonMatCap.BindlessIndex;
-    Globals.ToonScreenAoStrength = Toon.ScreenAoStrength;
+    Globals.ToonScreenAoStrength = Toon.Light.ScreenAoStrength;
+    Globals.ToonShadeSkyColorBlend = Toon.Light.ShadeSkyColorBlend;
 }
 
 bool Renderer::ImplState::PrepareFrameGpuData(FrameState& F) {

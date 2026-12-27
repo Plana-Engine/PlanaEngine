@@ -64,6 +64,17 @@ class MigrateScenesTest(unittest.TestCase):
             migrated, {"Contexts": {"Default": {"Axes": {"steer": {"Sources": ["LeftStickX"], "MaxValue": 1.0}}}}}
         )
 
+    def test_gives_the_numbers_of_toon_params_their_names(self):
+        old = {"materials": [{"match": "Hair", "toon_params": [0.6, 1.0, 0.0]}, {"match": "Skin", "outline": True}]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "model.cook.json"
+            path.write_text(json.dumps(old), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
+            self.assertFalse(migrate_scenes.migrate(path, Path(directory) / "backups"))
+            migrated = json.loads(path.read_text(encoding="utf-8"))
+        hair = {"Match": "Hair", "OutlineWidthScale": 0.6, "SpecularScale": 0.0}
+        self.assertEqual(migrated, {"Materials": [hair, {"Match": "Skin", "Outline": True}]})
+
     def test_gives_cooked_asset_paths_their_file_extension(self):
         with tempfile.TemporaryDirectory() as directory:
             content = Path(directory) / "content"

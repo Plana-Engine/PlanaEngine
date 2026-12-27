@@ -60,6 +60,7 @@ static_assert(ToonFlagDisableSeeThrough == asset::MaterialToonFlags::DisableSeeT
 static_assert(ToonFlagEyeParallax == asset::MaterialToonFlags::EyeParallax);
 static_assert(ToonFlagFabricSheen == asset::MaterialToonFlags::FabricSheen);
 static_assert(ToonFlagFaceFeatureMap == asset::MaterialToonFlags::FaceFeatureMap);
+static_assert(ToonFlagPaintedEyeHighlights == asset::MaterialToonFlags::PaintedEyeHighlights);
 static_assert(ShapeKindRect == static_cast<u32>(core::UiShapeKind::Rect));
 static_assert(ShapeKindSdfText == static_cast<u32>(core::UiShapeKind::SdfText));
 static_assert(ShapeKindVideoRect == static_cast<u32>(core::UiShapeKind::VideoRect));

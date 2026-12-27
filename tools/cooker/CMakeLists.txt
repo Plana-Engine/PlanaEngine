@@ -26,6 +26,11 @@ add_library(plana_cooker_lib STATIC
     src/ClothSplit.cpp
     src/CookSidecar.cpp
     src/CookerFiles.cpp
+    src/BodyShapes.cpp
+    src/CapsuleFit.cpp
+    src/FaceShadeCooker.cpp
+    src/HairShadeCooker.cpp
+    src/TexelPositions.cpp
     src/FbxAnimations.cpp
     src/FbxMaterials.cpp
     src/FbxMeshes.cpp
