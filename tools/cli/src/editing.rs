@@ -15,6 +15,7 @@ use plana_editor::preferences::default_preferences_file;
 use plana_editor::{ChatOptions, EditorOptions, ProgramStart, RebuildOptions, RunningEditor};
 use plana_launch::options::WINDOW;
 use plana_platform::crash::set_crash_notice;
+use plana_platform::platform::show_error;
 use plana_platform::process::wait_for_process_exit;
 use plana_runtime::game_library::GameLibrary;
 
@@ -74,6 +75,20 @@ impl EditOptions {
     pub fn take_over(&self) {
         if let Some(process) = self.takes_over {
             take_over(process);
+        }
+    }
+
+    /// An Editor that another one started has no console where a person would see why it is gone.
+    pub fn tell_that_it_ended(&self, reason: &str) {
+        if self.after_crash.is_some() {
+            show_error(&format!(
+                "The Editor could not start again after a crash: {reason}\n\nThe unsaved edits are kept. The next \
+                 start of the Editor offers them."
+            ));
+        } else if self.after_restart.is_some() {
+            show_error(&format!(
+                "The Editor could not start again with the new code: {reason}"
+            ));
         }
     }
 

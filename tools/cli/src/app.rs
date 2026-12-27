@@ -36,6 +36,10 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         }
     };
     options.play.apply_log_levels();
+    let fail = |message: &str, exit_code| {
+        options.edit.tell_that_it_ended(message);
+        fail(message, exit_code)
+    };
     let game = match options.game.as_deref().map(open_game).transpose() {
         Ok(game) => game,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
@@ -63,7 +67,7 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     };
     let history = History::new(History::DEFAULT_CAPACITY);
     let run_before = options.edit.wait_for_run_before();
-    cook_changed_content(&options);
+    let is_cooked = cook_changed_content(&options);
     let program = EditedProgram {
         game: options.game.clone().zip(library),
         run_before,
@@ -71,10 +75,14 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         ends_by_itself: options.ends_by_itself(),
         arguments,
     };
+    let has_broken_asset = options.play.content_check && !is_cooked;
     let done = Runtime::new(config, game).and_then(|runtime| {
         let commands = EditorCommands::new(runtime, history);
         do_work(commands, &options, &requests, program)
     });
+    if done.is_ok() && has_broken_asset {
+        return fail("Some assets are wrong: what the cooker says above", 1);
+    }
     done.unwrap_or_else(|error| fail(&error.message, 1))
 }
 
