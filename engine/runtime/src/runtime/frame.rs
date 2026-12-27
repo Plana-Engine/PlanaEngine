@@ -104,7 +104,10 @@ impl Runtime {
             scene_started: self.simulation.started,
         });
         self.put_input_into_drawn_camera(&input, ticks.alpha);
-        self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
+        // The first tick poses the characters and spawns what the scene file does not hold: the player's character.
+        if self.simulation.ticked_since_load {
+            self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
+        }
 
         self.stats.frames += 1;
         self.systems.end_timing_frame();

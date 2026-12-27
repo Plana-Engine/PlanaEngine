@@ -38,6 +38,7 @@ impl Runtime {
     ) -> Result<f64> {
         let steps_in_pause = self.simulation.paused && self.simulation.pending_steps > 0;
         self.simulation.pending_steps -= u32::from(steps_in_pause);
+        self.simulation.ticked_since_load = true;
         let held_by_tools = self.simulation.paused && !steps_in_pause;
         let tick_sec = self.config.tick_sec();
         let live_sec = if held_by_tools {
@@ -55,7 +56,6 @@ impl Runtime {
             self.drop_navigation_of_edited_scene(time_passes);
         }
         if time_passes && !self.simulation.started {
-            // A scene made empty has no player until it is played.
             self.join_local_player(0);
         }
         if time_passes {

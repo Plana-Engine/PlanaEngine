@@ -3,7 +3,9 @@
 mod arena;
 mod cameras;
 mod changed_files;
+mod conventions;
 mod frames;
+mod game_flow;
 mod input_log;
 mod material_edits;
 mod multiplayer;

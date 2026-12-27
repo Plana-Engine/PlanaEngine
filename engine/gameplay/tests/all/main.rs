@@ -1,10 +1,12 @@
 //! Games stepped without a runtime: the fixed-tick stages of the gameplay systems, over a world in memory.
 
 mod camera_rig;
+mod debug_lines;
 mod follow_lag;
 mod game_state;
 mod interaction;
 mod kinematic_mover;
+mod player_character_input;
 mod player_spawn;
 mod registration;
 mod save_game;
@@ -128,6 +130,9 @@ impl Session {
             time.step_sec as f32
         };
         time.scene_started |= !time.is_paused();
+        let scene_started = time.scene_started;
+        let frame = self.world.resource_mut::<FrameTime>().unwrap();
+        frame.scene_started = scene_started;
         if !self.paused_by_tools {
             self.world.clear_messages();
         }
