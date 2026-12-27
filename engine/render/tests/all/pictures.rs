@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use plana_asset::asset_manager::AssetManager;
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
+use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
@@ -29,6 +31,14 @@ impl log::Log for ComplaintLogger {
     }
 
     fn flush(&self) {}
+}
+
+/// Of the engine itself, no game.
+pub fn engine_assets() -> AssetManager {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let mut files = FileSystem::default();
+    files.mount_folder("engine", &content, 0, Access::ReadOnly);
+    AssetManager::new(Arc::new(files))
 }
 
 pub fn open_renderer() -> Option<Renderer> {
@@ -164,8 +174,9 @@ fn shapes_are_lit_by_the_sun_and_the_sky() {
         return;
     };
     let scene = sunlit_shapes();
+    let assets = engine_assets();
     for _ in 0..3 {
-        renderer.draw(&scene, (640, 360)).unwrap();
+        renderer.draw(&scene, &assets, (640, 360)).unwrap();
     }
     let picture = renderer.read_picture().unwrap();
     assert_looks_like(&picture, "sunlit_shapes.png");

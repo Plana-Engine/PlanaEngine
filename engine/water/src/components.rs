@@ -26,7 +26,7 @@ pub struct River {
 pub struct RiverFlow {
     pub map: WaterFlowMap,
     /// None for a map without water.
-    pub banks: Option<RiverBanks>,
+    pub banks: Option<Arc<RiverBanks>>,
 }
 
 /// The loaded flow of a river and what it wets

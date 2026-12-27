@@ -1,4 +1,4 @@
-//! The C++ tests of `tests/physics`, in Rust.
+//! Tests of the bodies, characters and ragdolls of a small world, stepped by hand.
 
 mod bodies;
 mod characters;

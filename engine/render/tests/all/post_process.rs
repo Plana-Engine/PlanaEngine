@@ -2,19 +2,22 @@ use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_render::scene::{DebugLine, RenderScene};
 use plana_render::settings::{AntiAliasingMode, ColorLut, ToneMapOperator};
 
-use crate::pictures::{assert_looks_like, assert_no_complaints, open_renderer, sunlit_shapes};
+use crate::pictures::{
+    assert_looks_like, assert_no_complaints, engine_assets, open_renderer, sunlit_shapes,
+};
 
 /// Draws the shapes in the sun with a change for each frame, and compares the last frame with C++.
 pub fn assert_frames_look_like<const N: usize>(cases: [(&str, u32, fn(&mut RenderScene, u32)); N]) {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
+    let assets = engine_assets();
     for (picture, frames, change) in cases {
         renderer.forget_last_frame();
         for frame in 0..frames {
             let mut scene = sunlit_shapes();
             change(&mut scene, frame);
-            renderer.draw(&scene, (320, 180)).unwrap();
+            renderer.draw(&scene, &assets, (320, 180)).unwrap();
         }
         let drawn = renderer.read_picture().unwrap();
         assert_looks_like(&drawn, &format!("{picture}.png"));

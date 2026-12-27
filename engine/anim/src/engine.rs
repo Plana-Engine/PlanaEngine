@@ -39,7 +39,7 @@ use crate::graph::{AnimationGraph, AnimationGraphs, StateClip, UpperBodyLayer};
 use crate::pose_evaluation::evaluate;
 use crate::runtime::{
     AnimationCacheRuntime, AnimationWorldState, AnimatorRuntime, BoundSkeleton, BoundSpringRig,
-    GraphUse, RootMotionDelta, SkinnedMeshRuntime, SpringBoneRuntime,
+    CharacterModels, GraphUse, RootMotionDelta, SkinnedMeshRuntime, SpringBoneRuntime,
 };
 use crate::scratch::WorkerScratch;
 use crate::spring_bone::SpringBoneTuning;
@@ -393,10 +393,12 @@ pub(crate) fn evaluate_characters(
     around: Surroundings,
     mut characters: Characters,
     mut notifies: MessageWriter<AnimationNotifyMessage>,
+    mut character_models: ResMut<CharacterModels>,
 ) {
     let started = std::time::Instant::now();
     let engine = &mut *engine;
     let revision = engine.shared.assets.manifest_revision();
+    character_models.update(&engine.shared.assets, revision);
     if revision != state.asset_manifest_revision {
         engine.drop_shared_caches();
         for character in &mut characters {

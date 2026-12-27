@@ -127,10 +127,11 @@ struct Atmosphere {
     settings: SkyAtmosphereSettings,
     camera_radius_km: f32,
     clouds: GpuClouds,
+    cloud_towers: Option<u32>,
 }
 
 impl Sky {
-    fn new(scene: &RenderScene, to_sun: Vec3) -> Self {
+    fn new(scene: &RenderScene, to_sun: Vec3, cloud_towers: Option<u32>) -> Self {
         let environment = &scene.environment;
         let advanced = &scene.post_process.advanced;
         let sky_texels = advanced.sky_gradient_cube_resolution.clamp(64, 1024);
@@ -143,7 +144,8 @@ impl Sky {
             atmosphere: environment.sky_atmosphere.map(|settings| Atmosphere {
                 settings,
                 camera_radius_km: radius_km_at(&settings, scene.camera.world_origin.y),
-                clouds: clouds_of(scene, to_sun, None),
+                clouds: clouds_of(scene, to_sun, cloud_towers),
+                cloud_towers,
             }),
             sample_count: advanced.sky_light_sample_count,
             sizes: CubeSizes {
@@ -339,6 +341,10 @@ impl SkyLight {
     pub fn cloud_noise(&self) -> &wgpu::TextureView {
         &self.cloud_noise.all
     }
+    /// The texture that the shown sky has its clouds near the horizon from.
+    pub fn cloud_towers(&self) -> Option<u32> {
+        self.shown_sky?.atmosphere?.cloud_towers
+    }
     pub fn tables_radius_km(&self) -> Option<f32> {
         self.tables_radius_km
     }
@@ -351,13 +357,14 @@ impl SkyLight {
         textures: &wgpu::BindGroup,
         scene: &RenderScene,
         to_sun: Vec3,
+        cloud_towers: Option<u32>,
         at_once: bool,
     ) -> Result<()> {
         if !self.brdf_drawn {
             self.draw_brdf(gpu, encoder)?;
             self.brdf_drawn = true;
         }
-        let sky = Sky::new(scene, to_sun);
+        let sky = Sky::new(scene, to_sun, cloud_towers);
         let at_once = at_once
             || self
                 .shown_sky

@@ -54,6 +54,7 @@ pub fn register_types(world: &mut World) {
     world.register::<runtime::SpringBoneRuntime>();
     world.register::<runtime::AnimationCacheRuntime>();
     world.set_resource(runtime::AnimationWorldState::default());
+    world.set_resource(runtime::CharacterModels::default());
     world.register_tuning::<spring_bone::SpringBoneTuning>(TuningOwner::Engine);
     world.register_request::<components::AnimationActionRequest>();
     world.register_request::<components::AnimationUpperBodyActionRequest>();

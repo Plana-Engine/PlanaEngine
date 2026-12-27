@@ -135,7 +135,7 @@ fn fill_environment(
     globals.has_brdf_lut = 1;
     if let Some(radius_km) = sky_light.tables_radius_km() {
         globals.has_sky_table = 1;
-        globals.clouds = clouds_of(scene, view.to_sun, None);
+        globals.clouds = clouds_of(scene, view.to_sun, sky_light.cloud_towers());
         globals.has_air_table = u32::from(view.shows_air);
         globals.camera_radius_km = radius_km;
         globals.sun_color_and_ibl_intensity[3] /= SKY_TABLE_LIGHT;

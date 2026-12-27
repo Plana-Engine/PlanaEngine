@@ -87,7 +87,7 @@ impl Placement {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MorphWeight {
-    /// Empty when only the index is known.
+    /// Wins over the index, which is for meshes without target names. Empty when only the index is known.
     pub target_name: String,
     pub target_index: Option<u32>,
     pub weight: f32,
@@ -247,8 +247,6 @@ impl SceneObject {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BonePaletteSlice {
     pub pose_key: u64,
-    /// Slices with the same revision hold the same matrices.
-    pub revision: u64,
     pub offset: u32,
     pub count: u32,
 }
@@ -269,13 +267,19 @@ impl BonePaletteList {
     }
 }
 
-/// The poses of a frame between two ticks. Both lists have the same slices apart from the revisions, and are the same
-/// list when nothing moved. The GPU blends them, so frames between the same ticks share the lists.
+/// The poses of a frame between two ticks. Both lists have the same slices, and are the same list when nothing
+/// moved. The GPU blends them, so frames between the same ticks share the lists.
 #[derive(Clone, Debug)]
 pub struct Poses {
     pub from: Arc<BonePaletteList>,
     pub to: Arc<BonePaletteList>,
     pub alpha: f32,
+}
+
+impl Poses {
+    pub fn matrix_count(&self) -> u32 {
+        self.from.matrices.len() as u32
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

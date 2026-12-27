@@ -362,7 +362,9 @@ struct Stage {
         );
         WriteNumbers(
             Label("motion_clip").c_str(),
-            {Flag(Motion.Active), Flag(Motion.PlaysBlendSpace), static_cast<f32>(Motion.ClipIndex), Motion.ClipTimeSec,
+            {Flag(Motion.Active), Flag(Motion.PlaysBlendSpace),
+             // Only while it plays: the Rust engine keeps no clip that has stopped.
+             Motion.Active ? static_cast<f32>(Motion.ClipIndex) : -1.0f, Motion.Active ? Motion.ClipTimeSec : 0.0f,
              static_cast<f32>(Motion.JumpCount), static_cast<f32>(Motion.SourceSwitchCount),
              static_cast<f32>(Motion.CurrentFrame), static_cast<f32>(Motion.LowerFoot)}
         );
