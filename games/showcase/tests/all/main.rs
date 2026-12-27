@@ -4,6 +4,7 @@ mod character_window;
 mod content;
 mod magic_showcase;
 mod material_showcase;
+mod system_order;
 mod toon_showcase;
 mod ui_showcase;
 mod water_showcase;
