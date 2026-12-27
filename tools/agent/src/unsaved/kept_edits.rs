@@ -288,7 +288,7 @@ impl KeptEdits {
         };
         let edits = SceneEditSet::from_json(&leftover.scene_edits)?;
         let mut skipped = Vec::new();
-        if leftover.scene_path.is_some() || edits.len() > 0 {
+        if leftover.scene_path.is_some() || !edits.is_empty() {
             skipped = runtime.open_scene_with_edits(leftover.scene_path.as_deref(), edits)?;
         }
         let mut tunings = Vec::new();

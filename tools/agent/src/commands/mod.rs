@@ -1,11 +1,16 @@
 //! Each file is one group of commands: their parameters, what they do, and a list of them.
 
+#![expect(clippy::unnecessary_wraps, reason = "every command has the same shape")]
+
 mod debug_draw;
 mod engine;
 mod entity;
 mod history;
 pub(crate) mod log;
+mod replay;
 mod scene;
+mod simulation;
+mod simulation_input;
 mod tuning;
 mod world;
 
@@ -22,6 +27,8 @@ pub(crate) fn list_commands(source: &World) -> Vec<EditorCommand> {
         entity::commands(source),
         scene::commands(),
         tuning::commands(),
+        simulation::commands(),
+        replay::commands(),
         history::commands(),
         engine::commands(),
     ]

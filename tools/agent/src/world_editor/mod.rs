@@ -400,12 +400,9 @@ fn find_entity(world: &World, uuid: Uuid) -> Result<EntityId> {
 fn options_like(world: &World, entity: EntityId) -> SpawnOptions {
     let place = world.get::<Transform>(entity);
     let parent = world.get::<ChildOf>(entity);
-    let mut options = SpawnOptions::under(
-        parent
-            .map(|child_of| child_of.parent.clone())
-            .unwrap_or_default(),
-    )
-    .with_name(world.name_of(entity));
+    let mut options =
+        SpawnOptions::under(parent.map(|child_of| child_of.parent).unwrap_or_default())
+            .with_name(world.name_of(entity));
     if let Some(place) = place {
         options.position = place.position;
         options = options

@@ -269,8 +269,8 @@ impl UndoStep {
             };
             if let Done::Removed(removed) = &before.done {
                 let now = edits.find(before.uuid);
-                let is_removal_unsaved =
-                    is_file_unchanged || now.is_some_and(|now| now.is_despawned());
+                let is_removal_unsaved = is_file_unchanged
+                    || now.is_some_and(plana_world::scene::edits::EntityEdits::is_despawned);
                 // The scene file never lists the parts of a prefab instance, so none of them is a new entity of the
                 // scene.
                 if is_removal_unsaved || is_instance_part(world, entity) {
@@ -285,7 +285,10 @@ impl UndoStep {
                     edits.record_component_removed(world, entity, component);
                     continue;
                 };
-                let removed = present.removed.iter().flat_map(|whole| whole.members());
+                let removed = present
+                    .removed
+                    .iter()
+                    .flat_map(plana_core::json::Json::members);
                 let fields = present.fields.members().iter().chain(removed);
                 let fields: Vec<_> = fields.map(|(field, _)| &**field).collect();
                 edits.record_fields(world, entity, component, &fields);

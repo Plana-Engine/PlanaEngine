@@ -199,11 +199,10 @@ impl EditorCommands {
         if let Some(step) = &mut step {
             let mut edits = runtime.scene_edits().clone();
             if !entities.is_empty() {
-                let picked = entities
-                    .iter()
-                    .filter_map(|&uuid| Some((uuid, edits.find(uuid)?)));
                 let mut only = SceneEditSet::default();
-                picked.for_each(|(uuid, picked)| only.set(uuid, picked.clone()));
+                for &uuid in entities {
+                    only.set(uuid, edits.find(uuid).cloned().unwrap_or_default());
+                }
                 edits = only;
             }
             prefabs = runtime.prefab_files_of_save(edits);
@@ -299,6 +298,10 @@ impl EditorCommands {
     /// The person ends the running command before its next frame.
     pub fn stop_running_command(&mut self) {
         self.stop_asked = true;
+    }
+
+    pub(crate) fn is_stop_asked(&self) -> bool {
+        self.stop_asked
     }
 
     pub fn request_quit(&mut self) {

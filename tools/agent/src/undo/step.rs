@@ -379,12 +379,11 @@ impl UndoStep {
     }
 
     pub(crate) fn record_effect_change(&mut self, path: &str, before: Json, now: Json) {
-        match self.effects.get_mut(path) {
-            Some(edit) => edit.after = now,
-            None => {
-                let edit = EffectEdit { before, after: now };
-                self.effects.insert(path.to_owned(), edit);
-            }
+        if let Some(edit) = self.effects.get_mut(path) {
+            edit.after = now;
+        } else {
+            let edit = EffectEdit { before, after: now };
+            self.effects.insert(path.to_owned(), edit);
         }
     }
 
@@ -406,12 +405,11 @@ impl UndoStep {
         path: &str,
         new_folders: Vec<PathBuf>,
     ) {
-        match self.prefab_files.get_mut(path) {
-            Some(edit) => edit.note_written(files, path),
-            None => {
-                let edit = PrefabFileEdit::of_new_file(files, path, new_folders);
-                self.prefab_files.insert(path.to_owned(), edit);
-            }
+        if let Some(edit) = self.prefab_files.get_mut(path) {
+            edit.note_written(files, path);
+        } else {
+            let edit = PrefabFileEdit::of_new_file(files, path, new_folders);
+            self.prefab_files.insert(path.to_owned(), edit);
         }
     }
 

@@ -15,9 +15,10 @@ fn show_link(world: &World, link: &mut Json) {
         *link = Json::Null;
         return;
     };
-    *link = match world.entities().find_by_uuid(uuid) {
-        Some(entity) => json_object! { "Uuid": uuid.to_string(), "Name": world.name_of(entity) },
-        None => json_object! { "Uuid": uuid.to_string(), "Missing": true },
+    *link = if let Some(entity) = world.entities().find_by_uuid(uuid) {
+        json_object! { "Uuid": uuid.to_string(), "Name": world.name_of(entity) }
+    } else {
+        json_object! { "Uuid": uuid.to_string(), "Missing": true }
     };
 }
 

@@ -142,7 +142,7 @@ fn check_category(commands: &EditorCommands, category: Option<&str>) -> Result<(
     };
     let logged = commands.history().read(0, Level::Trace, usize::MAX).entries;
     let mut known: Vec<&str> = ENGINE_CATEGORIES.to_vec();
-    known.push(commands.runtime().game_name());
+    known.extend(commands.runtime().game_name());
     known.extend(logged.iter().map(|line| line.category.as_str()));
     known.sort_unstable();
     known.dedup();

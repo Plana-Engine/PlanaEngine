@@ -345,6 +345,15 @@ impl Runtime {
             self.simulation.pending_steps = self.simulation.pending_steps.saturating_add(ticks);
         }
     }
+    pub fn pending_steps(&self) -> u32 {
+        self.simulation.pending_steps
+    }
+    pub fn drop_pending_steps(&mut self) {
+        self.simulation.pending_steps = 0;
+    }
+    pub fn play_speed(&self) -> f64 {
+        self.simulation.play_speed
+    }
     pub fn set_play_speed(&mut self, speed: f64) {
         self.simulation.play_speed = if speed.is_finite() {
             speed.clamp(*PLAY_SPEED.start(), *PLAY_SPEED.end())

@@ -23,7 +23,7 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
     let mut components = Json::object();
     for kind in world.component_types() {
         let pool = world.pool_by_name(kind.name);
-        if kind.name != Name::NAME && pool.is_some_and(|pool| pool.is_editable()) {
+        if kind.name != Name::NAME && pool.is_some_and(plana_world::pool::AnyPool::is_editable) {
             components.set(kind.name, json_object! { "type": "object" });
         }
     }
