@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import agent_content_cases
 from engines import with_rust_libraries
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,6 +43,7 @@ MEANT = {
     r"\.JoltBodyId$": "Rapier has no such number",
     r"StateHash$": "the state holds other types, and leaves out TeleportSerial",
     r"\.LastSequence$": "other lines are logged",
+    **agent_content_cases.MEANT,
 }
 
 MESSAGE = r"\.(message|Error)$"
@@ -87,7 +89,7 @@ def for_cpp(name: str, params: dict) -> Request:
         rename("Name", "SetName")
     elif name == "prefab_spawn":
         rename("Path", "Prefab")
-    return name, params
+    return agent_content_cases.for_cpp(name, params)
 
 
 class Random:
@@ -342,8 +344,8 @@ def written_cases() -> dict[str, list[Request]]:
 def files_in(folder: Path) -> dict[str, str]:
     found = {}
     for file in sorted(folder.rglob("*")):
-        if file.is_file():
-            found[str(file.relative_to(folder))] = file.read_text(errors="replace")
+        if file.is_file() and file.name != "source_stamps.json":
+            found[str(file.relative_to(folder))] = agent_content_cases.as_json_text(file)
     return found
 
 
@@ -354,16 +356,20 @@ def run(program: list[str], requests: list[Request], cpp: bool) -> tuple[list, d
             file = folder / "content" / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(json.dumps(value))
+        agent_content_cases.write_files(folder)
         named = [for_cpp(*request) if cpp else request for request in requests]
         batch = [
             {"jsonrpc": "2.0", "id": number, "method": name, "params": params}
             for number, (name, params) in enumerate(named)
         ]
         file = folder / "requests"
-        file.write_text(json.dumps(batch))
+        file.write_text(json.dumps(batch).replace("<folder>", temporary))
         arguments = [str(folder / "content")]
         if cpp:
-            arguments = ["--content-root", *arguments, "--save-dir", str(folder / "save"), "--rpc-file"]
+            folders = {"--content-root": "content", "--game-content-root": "game", "--save-dir": "save"}
+            folders["--capture-dir"] = "capture"
+            arguments = [text for option, name in folders.items() for text in (option, str(folder / name))]
+            arguments.append("--rpc-file")
         command = [*program, *arguments, str(file)]
         environment = None if cpp else RUST_ENVIRONMENT
         ran = subprocess.run(command, capture_output=True, text=True, timeout=300, cwd=folder, env=environment)
@@ -462,9 +468,11 @@ def main() -> None:
         MEANT[MESSAGE] = "words are for reading"
     if not shutil.which(options.cpp) or not RUST.exists():
         sys.exit("build plana of the C++ engine, and `cargo build -p plana_compare --example agent`")
-    cases = written_cases()
+    agent_content_cases.prepare()
+    cases = written_cases() | agent_content_cases.written_cases()
     seeds = range(options.first, options.first + options.random)
     cases |= {f"random {seed}": random_case(seed, options.length) for seed in seeds}
+    cases |= {f"content {seed}": agent_content_cases.random_case(seed, options.length // 3) for seed in seeds}
     kinds: collections.Counter = collections.Counter()
     examples = {}
     with ThreadPoolExecutor(os.cpu_count()) as pool:
