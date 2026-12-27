@@ -10,6 +10,7 @@ use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, Targ
 
 use super::culling::Culling;
 use super::{SharedGroups, color_attachment};
+use crate::background::finish;
 use crate::draw_lists::{DrawList, Moment, SurfaceKind};
 use crate::geometry::Geometry;
 use crate::gpu_types::{
@@ -118,21 +119,24 @@ pub struct SurfaceDraws<'a> {
 
 impl Surfaces {
     pub fn new(gpu: &Gpu, surface_code: Vec<SurfaceCode>) -> Result<Self> {
-        let shaders = SurfaceShaders::new(gpu, None, surface_code)?;
         let solid_depth = RenderRecipe {
             fragment: None,
             ..SurfaceUse::Depth.recipe(&"PbrLit".into())
         };
-        Ok(Self {
-            shaders,
-            debug_views: None,
-            solid_depth: SidedPipelines::new(gpu, &solid_depth)?,
-            sky: gpu.render_pipeline(&RenderRecipe {
-                vertex: ShaderEntry::new("Fullscreen", "FarVertexMain"),
-                targets: &LIT_TARGETS,
-                depth: Some(depth_state(false)),
-                ..RenderRecipe::fullscreen("Skybox", "FragmentMain")
-            })?,
+        // The surface shaders take a driver longest, so nothing goes before them.
+        std::thread::scope(|scope| {
+            let shaders = scope.spawn(|| SurfaceShaders::new(gpu, None, surface_code));
+            Ok(Self {
+                debug_views: None,
+                solid_depth: SidedPipelines::new(gpu, &solid_depth)?,
+                sky: gpu.render_pipeline(&RenderRecipe {
+                    vertex: ShaderEntry::new("Fullscreen", "FarVertexMain"),
+                    targets: &LIT_TARGETS,
+                    depth: Some(depth_state(false)),
+                    ..RenderRecipe::fullscreen("Skybox", "FragmentMain")
+                })?,
+                shaders: finish(shaders)?,
+            })
         })
     }
 
