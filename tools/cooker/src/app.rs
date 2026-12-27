@@ -1,5 +1,6 @@
 //! The command line of the cooker.
 
+use clap::Parser;
 use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
 use plana_core::logging::{self, History, Level};
 use std::path::{Path, PathBuf};
@@ -10,104 +11,84 @@ use crate::files::{self, CookedFile};
 use crate::format::VideoHeader;
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
 use crate::packager::{self, GamePackageOptions};
+use crate::texture::missing_file;
 use crate::used_assets::{self, GameFolders};
 use crate::vmd::VmdCookOptions;
 use crate::{
     audio, fbx, level_files, material, sea_shore, terrain, texture, video, vmd, water_flow,
 };
-use plana_core::error::Result;
+use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::{bail, json_object};
 use plana_platform::disk::path_text;
 
-pub const USAGE: &str = include_str!("usage.txt");
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// Cooks glTF 2.0, VRM and FBX models, images, light profiles, sounds, videos, VMD motions, materials, terrain, rivers
+/// and beaches into the files that the engine loads.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Parser)]
+#[command(name = "plana_cooker", no_binary_name = true)]
 pub struct Options {
-    pub input: String,
-    pub output: String,
-    pub content: Option<String>,
-    /// Empty for the default of the kind of file.
-    pub prefix: String,
-    pub model: Option<String>,
-    /// Empty for the default of the model.
-    pub model_prefix: String,
-    /// The games/<name> to package.
-    pub package: Option<String>,
-    pub checked_game: Option<String>,
-    pub checked_engine: Option<String>,
-    pub show_help: bool,
+    /// Cook what changed since the last time in a whole content folder: the engine's content/ or a game's
+    /// games/<name>/content/
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["input", "prefix"])]
+    pub content: Option<PathBuf>,
+    /// The file to cook, or a folder whose models are all cooked: .gltf .glb .vrm .fbx, .wav .flac .mp3 .ogg, .vmd,
+    /// .png .jpg .tga .hdr, .ies, .mp4 .mov .webm .mkv (needs ffmpeg), .material.json, .water.json and .shore.json
+    /// (over a cooked terrain model), .terrain.json (with its .terrain.heights.png and .terrain.layers.png)
+    #[arg(
+        short,
+        long,
+        value_name = "FILE|DIR",
+        required_unless_present = "content"
+    )]
+    pub input: Option<PathBuf>,
+    /// Folder for the cooked files [default: cooked/ in the --content, else content/cooked]
+    #[arg(short, long, value_name = "DIR")]
+    pub output: Option<PathBuf>,
+    /// Key of the asset, or what the keys of a model start with [default: engine://<folder of its kind>/<file>]
+    #[arg(long, value_name = "KEY")]
+    pub prefix: Option<String>,
+    /// The model of a .vmd, converted by scripts/content/convert_pmx_to_gltf.py
+    #[arg(long, value_name = "GLTF")]
+    pub model: Option<PathBuf>,
+    /// The --prefix that this model was cooked with [default: engine://models/<model file>]
+    #[arg(long, value_name = "KEY", requires = "model")]
+    pub model_prefix: Option<String>,
+    /// Cook again what is already cooked
+    #[arg(long)]
     pub force: bool,
+    /// Store textures as BC7 (BC5 normal maps), as games ship them; slow
+    #[arg(long)]
     pub compress_textures: bool,
+    /// Package the game games/<name>, whose build is the --input, into the new folder --output: the program and Data/.
+    /// scripts/dev/package_game.py makes that build
+    #[arg(long, value_name = "DIR", requires = "output")]
+    pub package: Option<PathBuf>,
+    /// Fail when a package of games/<name> could miss an engine asset that the game names. The --input is the engine's
+    /// content folder with its cooked/
+    #[arg(long, value_name = "DIR")]
+    pub check_game: Option<PathBuf>,
+    /// The same for the code in engine/
+    #[arg(long, value_name = "DIR")]
+    pub check_engine: Option<PathBuf>,
+    /// Print as JSON the image files that an .fbx needs beside it, and cook nothing
+    #[arg(long)]
     pub list_textures: bool,
+    /// Print as JSON the content files that each scene of games/<name>, the --input, has for itself
+    #[arg(long)]
     pub list_level_files: bool,
-    pub print_json: bool,
+    /// Print a report of the cook as JSON
+    #[arg(long)]
+    pub json: bool,
 }
 
-pub fn parse_args(args: &[String]) -> Result<Options> {
-    let mut options = Options::default();
-    let [mut input, mut output, mut prefix, mut model_prefix] = [const { None }; 4];
-    let mut rest = args.iter();
-    while let Some(arg) = rest.next() {
-        let set: &mut Option<String> = match arg.as_str() {
-            "-h" | "--help" => {
-                options.show_help = true;
-                return Ok(options);
-            }
-            "--force" => {
-                options.force = true;
-                continue;
-            }
-            "--compress-textures" => {
-                options.compress_textures = true;
-                continue;
-            }
-            "--list-textures" => {
-                options.list_textures = true;
-                continue;
-            }
-            "--list-level-files" => {
-                options.list_level_files = true;
-                continue;
-            }
-            "--json" => {
-                options.print_json = true;
-                continue;
-            }
-            "--input" | "-i" => &mut input,
-            "--output" | "-o" => &mut output,
-            "--prefix" => &mut prefix,
-            "--content" => &mut options.content,
-            "--model" => &mut options.model,
-            "--model-prefix" => &mut model_prefix,
-            "--package" => &mut options.package,
-            "--check-game" => &mut options.checked_game,
-            "--check-engine" => &mut options.checked_engine,
-            _ => bail!("Unknown option: '{arg}'"),
-        };
-        let Some(value) = rest.next() else {
-            bail!("Missing value for '{arg}'");
-        };
-        *set = Some(value.clone()).filter(|value| !value.is_empty());
+impl Options {
+    fn output(&self) -> PathBuf {
+        let given = self.output.clone();
+        given.unwrap_or_else(|| match &self.content {
+            Some(content) => content.join("cooked"),
+            None => "content/cooked".into(),
+        })
     }
-    match (input, &options.content) {
-        (Some(input), None) => options.input = input,
-        (None, Some(content)) => {
-            options.output = output.unwrap_or_else(|| format!("{content}/cooked"));
-            return Ok(options);
-        }
-        (None, None) => bail!("--input <FILE|DIR> or --content <DIR> is required"),
-        (Some(_), Some(_)) => {
-            bail!("--content <DIR> already names what is cooked, without --input")
-        }
-    }
-    options.prefix = prefix.unwrap_or_default();
-    options.model_prefix = model_prefix.unwrap_or_default();
-    if options.package.is_some() && output.is_none() {
-        bail!("--package needs --output <DIR>, the package folder");
-    }
-    options.output = output.unwrap_or_else(|| "content/cooked".to_owned());
-    Ok(options)
 }
 
 static LOGGED: LazyLock<History> = LazyLock::new(|| History::new(History::DEFAULT_CAPACITY));
@@ -132,15 +113,15 @@ fn cached(file: &CookedFile) -> &'static str {
     }
 }
 
-fn cook_image(options: &Options, file: &Path) -> Result<()> {
+fn cook_image(options: &Options, file: &Path, key: Option<&str>) -> Result<()> {
     let image = texture::cook_image_file(
         file,
-        Path::new(&options.output),
-        &options.prefix,
+        &options.output(),
+        key,
         options.force,
         options.compress_textures,
     )?;
-    if options.print_json {
+    if options.json {
         print_report(json_object! {
             "Ok": true,
             "TextureKey": image.key,
@@ -165,15 +146,15 @@ fn cook_image(options: &Options, file: &Path) -> Result<()> {
     Ok(())
 }
 
-fn cook_audio(options: &Options, file: &Path) -> Result<()> {
+fn cook_audio(options: &Options, file: &Path, key: Option<&str>) -> Result<()> {
     let sound = audio::cook_audio_file(
         file,
-        Path::new(&options.output),
-        &options.prefix,
+        &options.output(),
+        key,
         audio::DEFAULT_BITRATE_KBPS,
         options.force,
     )?;
-    if options.print_json {
+    if options.json {
         print_report(json_object! {
             "Ok": true,
             "AudioKey": sound.key,
@@ -198,14 +179,9 @@ fn cook_audio(options: &Options, file: &Path) -> Result<()> {
     Ok(())
 }
 
-fn cook_material(options: &Options, file: &Path) -> Result<Vec<String>> {
-    let cooked = material::cook_material_file(
-        file,
-        Path::new(&options.output),
-        &options.prefix,
-        options.force,
-    )?;
-    if options.print_json {
+fn cook_material(options: &Options, file: &Path, key: Option<&str>) -> Result<Vec<String>> {
+    let cooked = material::cook_material_file(file, &options.output(), key, options.force)?;
+    if options.json {
         print_report(json_object! {
             "Ok": true,
             "MaterialKey": cooked.key,
@@ -229,25 +205,19 @@ fn cook_material(options: &Options, file: &Path) -> Result<Vec<String>> {
     Ok(cooked.parent_files)
 }
 
-fn cook_vmd(options: &Options, file: &Path) -> std::result::Result<(), String> {
+fn cook_vmd(options: &Options, file: &Path, key: Option<&str>) -> Result<()> {
     let Some(model) = &options.model else {
-        return Err("Error: --model <GLTF> is required for .vmd input".to_owned());
+        bail!("a .vmd needs --model <GLTF>");
     };
     let vmd_options = VmdCookOptions {
-        key: options.prefix.clone(),
+        key: key.map(str::to_owned),
         model_prefix: options.model_prefix.clone(),
         force: options.force,
         ..VmdCookOptions::default()
     };
-    let motion = vmd::cook_vmd_file(
-        file,
-        Path::new(model),
-        Path::new(&options.output),
-        &vmd_options,
-    )
-    .map_err(|error| cook_failure(file, &error))?;
+    let motion = vmd::cook_vmd_file(file, model, &options.output(), &vmd_options)?;
     let stats = motion.stats;
-    if options.print_json {
+    if options.json {
         print_report(json_object! {
             "Ok": true,
             "MotionKey": motion.key,
@@ -281,15 +251,10 @@ fn cook_vmd(options: &Options, file: &Path) -> std::result::Result<(), String> {
     Ok(())
 }
 
-fn cook_video(options: &Options, file: &Path) -> Result<()> {
-    let cooked = video::cook_video_file(
-        file,
-        Path::new(&options.output),
-        &options.prefix,
-        options.force,
-    )?;
+fn cook_video(options: &Options, file: &Path, key: Option<&str>) -> Result<()> {
+    let cooked = video::cook_video_file(file, &options.output(), key, options.force)?;
     let (key, path) = (&cooked.key, &cooked.cooked_path);
-    if options.print_json {
+    if options.json {
         let mut report = json_object! {
             "Ok": true,
             "VideoKey": key.clone(),
@@ -321,15 +286,10 @@ fn cook_video(options: &Options, file: &Path) -> Result<()> {
     Ok(())
 }
 
-fn cook_terrain(options: &Options, file: &Path) -> Result<Vec<String>> {
-    let cooked = terrain::cook_terrain_file(
-        file,
-        Path::new(&options.output),
-        &options.prefix,
-        options.force,
-    )?;
+fn cook_terrain(options: &Options, file: &Path, key: Option<&str>) -> Result<Vec<String>> {
+    let cooked = terrain::cook_terrain_file(file, &options.output(), key, options.force)?;
     let (count_x, count_z) = (cooked.header.sample_count_x, cooked.header.sample_count_z);
-    if options.print_json {
+    if options.json {
         print_report(json_object! {
             "Ok": true,
             "TerrainKey": cooked.key,
@@ -349,15 +309,10 @@ fn cook_terrain(options: &Options, file: &Path) -> Result<Vec<String>> {
     Ok(cooked.companion_files)
 }
 
-fn cook_sea_shore(options: &Options, file: &Path) -> Result<()> {
-    let cooked = sea_shore::cook_sea_shore_file(
-        file,
-        Path::new(&options.output),
-        &options.prefix,
-        options.force,
-    )?;
+fn cook_sea_shore(options: &Options, file: &Path, key: Option<&str>) -> Result<()> {
+    let cooked = sea_shore::cook_sea_shore_file(file, &options.output(), key, options.force)?;
     let header = &cooked.header;
-    if options.print_json {
+    if options.json {
         print_report(json_object! {
             "Ok": true,
             "SeaShoreKey": cooked.key,
@@ -380,15 +335,10 @@ fn cook_sea_shore(options: &Options, file: &Path) -> Result<()> {
     Ok(())
 }
 
-fn cook_water_flow(options: &Options, file: &Path) -> Result<()> {
-    let cooked = water_flow::cook_water_flow_file(
-        file,
-        Path::new(&options.output),
-        &options.prefix,
-        options.force,
-    )?;
+fn cook_water_flow(options: &Options, file: &Path, key: Option<&str>) -> Result<()> {
+    let cooked = water_flow::cook_water_flow_file(file, &options.output(), key, options.force)?;
     let (key, path) = (&cooked.key, &cooked.cooked_path);
-    if options.print_json {
+    if options.json {
         let mut report = json_object! {
             "Ok": true,
             "WaterFlowKey": key.clone(),
@@ -417,10 +367,10 @@ fn cook_water_flow(options: &Options, file: &Path) -> Result<()> {
 
 struct ModelSource {
     file: PathBuf,
-    prefix: String,
+    key: Option<String>,
 }
 
-fn find_model_sources(directory: &Path, prefix: &str) -> Result<Vec<ModelSource>> {
+fn find_model_sources(directory: &Path, prefix: Option<&str>) -> Result<Vec<ModelSource>> {
     fn add_files(folder: &Path, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
         for entry in std::fs::read_dir(folder)? {
             let entry = entry?;
@@ -434,11 +384,7 @@ fn find_model_sources(directory: &Path, prefix: &str) -> Result<Vec<ModelSource>
         }
         Ok(())
     }
-    let base = if prefix.is_empty() {
-        "engine://models"
-    } else {
-        prefix
-    };
+    let base = prefix.unwrap_or("engine://models");
     let mut found = Vec::new();
     if let Err(error) = add_files(directory, &mut found) {
         bail!("cannot list the files in {}: {error}", path_text(directory));
@@ -449,23 +395,15 @@ fn find_model_sources(directory: &Path, prefix: &str) -> Result<Vec<ModelSource>
         .map(|file| {
             let name = path_text(file.strip_prefix(directory).unwrap_or(&file));
             ModelSource {
-                prefix: format!("{base}/{name}"),
+                key: Some(format!("{base}/{name}")),
                 file,
             }
         })
         .collect())
 }
 
-fn cook_models(
-    options: &Options,
-    sources: &[ModelSource],
-) -> std::result::Result<Vec<String>, String> {
-    if sources.is_empty() {
-        return Err(format!(
-            "Error: No .gltf, .glb, .vrm or .fbx files found in {}",
-            options.input
-        ));
-    }
+/// Returns the files that it read.
+fn cook_models(options: &Options, sources: &[ModelSource]) -> Result<Vec<String>> {
     let mut read_files = Vec::new();
     let mut total = GltfCookSummary::default();
     let mut humanoids = Json::array();
@@ -473,11 +411,10 @@ fn cook_models(
         let gltf_options = GltfCookOptions {
             force: options.force,
             compress_textures: options.compress_textures,
-            key: source.prefix.clone(),
+            key: source.key.clone(),
         };
-        let cooked =
-            gltf_cook::cook_gltf_file(&source.file, Path::new(&options.output), &gltf_options)
-                .map_err(|error| cook_failure(&source.file, &error))?;
+        let cooked = gltf_cook::cook_gltf_file(&source.file, &options.output(), &gltf_options)
+            .context(path_text(&source.file))?;
         read_files.push(path_text(&source.file));
         read_files.extend(cooked.companion_files);
         total.meshes += cooked.meshes;
@@ -495,7 +432,7 @@ fn cook_models(
             });
         }
     }
-    if options.print_json {
+    if options.json {
         print_report(json_object! {
             "Ok": true,
             "FilesProcessed": sources.len() as u64,
@@ -523,66 +460,66 @@ fn cook_models(
     Ok(read_files)
 }
 
-fn cook_failure(file: &Path, error: &plana_core::error::Error) -> String {
-    format!("Error cooking '{}': {error}", path_text(file))
-}
-
 /// Cooks one source file and returns the other files that it read.
-pub fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>, String> {
+pub fn cook_file(options: &Options, file: &Path, key: Option<&str>) -> Result<Vec<String>> {
     let extension = lower_extension(file);
     let name = files::file_name_text(file);
+    let nothing_else = |()| Vec::new();
     let cooked = match extension.as_str() {
-        ".wav" | ".flac" | ".mp3" | ".ogg" => cook_audio(options, file).map(|()| Vec::new()),
+        ".wav" | ".flac" | ".mp3" | ".ogg" => cook_audio(options, file, key).map(nothing_else),
         ".png" | ".jpg" | ".jpeg" | ".tga" | ".hdr" | ".ies" => {
-            cook_image(options, file).map(|()| Vec::new())
+            cook_image(options, file, key).map(nothing_else)
         }
         _ if video::is_video_extension(&extension) => {
-            cook_video(options, file).map(|()| Vec::new())
+            cook_video(options, file, key).map(nothing_else)
         }
-        ".vmd" => return cook_vmd(options, file).map(|()| Vec::new()),
-        _ if options.list_textures => {
-            let textures =
-                fbx::list_texture_files(file).map_err(|error| format!("Error: {error}"))?;
-            let found: Vec<String> = textures
-                .found
-                .iter()
-                .map(|texture| path_text(texture))
-                .collect();
-            print!(
-                "{}",
-                json_object! { "Found": found, "Missing": textures.missing }.to_canonical_text()
-            );
-            return Ok(Vec::new());
-        }
-        _ if material::is_material_file_name(&name) => cook_material(options, file),
-        _ if terrain::is_terrain_file_name(&name) => cook_terrain(options, file),
+        ".vmd" => cook_vmd(options, file, key).map(nothing_else),
+        _ if material::is_material_file_name(&name) => cook_material(options, file, key),
+        _ if terrain::is_terrain_file_name(&name) => cook_terrain(options, file, key),
         _ if water_flow::is_water_flow_file_name(&name) => {
-            cook_water_flow(options, file).map(|()| Vec::new())
+            cook_water_flow(options, file, key).map(nothing_else)
         }
         _ if sea_shore::is_sea_shore_file_name(&name) => {
-            cook_sea_shore(options, file).map(|()| Vec::new())
+            cook_sea_shore(options, file, key).map(nothing_else)
         }
         _ => {
             let source = ModelSource {
                 file: file.to_path_buf(),
-                prefix: options.prefix.clone(),
+                key: key.map(str::to_owned),
             };
             return cook_models(options, &[source]);
         }
     };
-    cooked.map_err(|error| cook_failure(file, &error))
+    cooked.context(path_text(file))
 }
 
-fn package(options: &Options, game: &Path) -> Result<()> {
+fn list_textures(model: &Path) -> Result<()> {
+    let textures = fbx::list_texture_files(model)?;
+    let found: Vec<_> = textures.found.iter().map(|file| path_text(file)).collect();
+    let report = json_object! { "Found": found, "Missing": textures.missing };
+    print!("{}", report.to_canonical_text());
+    Ok(())
+}
+
+fn list_level_files(game: &Path) -> Result<()> {
+    let mut report = Json::object();
+    for (level, files) in level_files::find_level_files(game)? {
+        report.set(&level, files);
+    }
+    print!("{}", report.to_canonical_text());
+    Ok(())
+}
+
+fn package(game: &Path, build: &Path, output: &Path) -> Result<()> {
     let packaged = packager::package_game(&GamePackageOptions {
         game,
-        build: Path::new(&options.input),
-        output: Path::new(&options.output),
+        build,
+        output,
     })?;
     log::info!(
         "Packaged {} into {} ({} files in {})",
         path_text(game),
-        options.output,
+        path_text(output),
         packaged.packed_file_count,
         path_text(&packaged.pak_path)
     );
@@ -597,26 +534,18 @@ fn check_game(content: &Path, game: &Path) -> Result<()> {
     })
 }
 
-fn cook_folder(options: &Options, content: &str) -> std::result::Result<(), String> {
-    let cooked = content::cook_content(
-        &ContentCook {
-            content: Path::new(content),
-            output: Path::new(&options.output),
-            compress_textures: options.compress_textures,
-            force: options.force,
-        },
-        |file, key| {
-            let options = Options {
-                prefix: key.to_owned(),
-                ..options.clone()
-            };
-            cook_file(&options, file)
-        },
-    );
-    let summary = cooked.map_err(|error| format!("Error: {error}"))?;
+fn cook_folder(options: &Options, content: &Path) -> Result<()> {
+    let folder = ContentCook {
+        content,
+        output: &options.output(),
+        compress_textures: options.compress_textures,
+        force: options.force,
+    };
+    let summary = content::cook_content(&folder, |file, key| cook_file(options, file, Some(key)))?;
     if summary.cooked > 0 {
         log::info!(
-            "{content}: {} files cooked, {} unchanged",
+            "{}: {} files cooked, {} unchanged",
+            path_text(content),
             summary.cooked,
             summary.unchanged
         );
@@ -624,63 +553,54 @@ fn cook_folder(options: &Options, content: &str) -> std::result::Result<(), Stri
     Ok(())
 }
 
-fn run_options(options: &Options) -> std::result::Result<(), String> {
+fn run_options(options: &Options) -> Result<()> {
     if let Some(content) = &options.content {
         return cook_folder(options, content);
     }
-    let input = Path::new(&options.input);
+    let Some(input) = &options.input else {
+        bail!("there is nothing to cook");
+    };
     if !input.exists() {
-        return Err(format!("Error: Input path not found: {}", path_text(input)));
+        return Err(missing_file(input));
     }
-    if let Some(game) = &options.checked_game {
-        return check_game(input, Path::new(game)).map_err(|error| format!("Error: {error}"));
-    }
-    if let Some(engine) = &options.checked_engine {
-        return used_assets::check_engine_code(input, Path::new(engine))
-            .map_err(|error| format!("Error: {error}"));
-    }
-    if options.list_level_files {
-        let levels =
-            level_files::find_level_files(input).map_err(|error| format!("Error: {error}"))?;
-        let mut report = Json::object();
-        for (level, files) in levels {
-            report.set(&level, files);
+    let key = options.prefix.as_deref();
+    if let Some(game) = &options.check_game {
+        check_game(input, game)
+    } else if let Some(engine) = &options.check_engine {
+        used_assets::check_engine_code(input, engine)
+    } else if options.list_level_files {
+        list_level_files(input)
+    } else if options.list_textures {
+        list_textures(input)
+    } else if let Some(game) = &options.package {
+        package(game, input, &options.output()).context(path_text(game))
+    } else if input.is_dir() {
+        let sources = find_model_sources(input, key)?;
+        if sources.is_empty() {
+            bail!("{} holds no .gltf, .glb, .vrm or .fbx", path_text(input));
         }
-        print!("{}", report.to_canonical_text());
-        return Ok(());
-    }
-    if let Some(game) = &options.package {
-        return package(options, Path::new(game))
-            .map_err(|error| format!("Error packaging '{game}': {error}"));
-    }
-    if input.is_dir() {
-        let sources = find_model_sources(input, &options.prefix)
-            .map_err(|error| format!("Error: {error}"))?;
         cook_models(options, &sources).map(drop)
     } else {
-        cook_file(options, input).map(drop)
+        cook_file(options, input, key).map(drop)
     }
 }
 
-/// Returns the exit code.
+/// `args` come without the name of the program. Returns the exit code: 1 for a failed cook, 2 for bad options.
 pub fn run(args: &[String]) -> u8 {
     logging::start();
     LazyLock::force(&LOGGED);
-    let options = match parse_args(args) {
+    let options = match Options::try_parse_from(args) {
         Ok(options) => options,
-        Err(error) => {
-            eprint!("Error: {error}\n\n{USAGE}");
-            return 1;
+        Err(answer) => {
+            // A console that is gone cannot show it either way.
+            let _ = answer.print();
+            return answer.exit_code() as u8;
         }
     };
-    if options.show_help {
-        print!("{USAGE}");
-        return 0;
-    }
     match run_options(&options) {
         Ok(()) => 0,
-        Err(message) => {
-            eprintln!("{message}");
+        Err(error) => {
+            eprintln!("Error: {error}");
             1
         }
     }

@@ -29,6 +29,7 @@ use crate::asset_cooking::find_cooker;
 use crate::asset_recooker::{AssetRecooker, CookedSource, IsCooked};
 use crate::config::{ENGINE_MANIFEST, GAME_MANIFEST};
 use crate::sequences::SequenceService;
+use crate::sounds::SoundPlayer;
 
 /// The content files in use, and what is wrong with them.
 #[derive(Default)]
@@ -172,6 +173,9 @@ fn for_each_library(world: &mut World, mut visit: impl FnMut(&mut dyn ReadFiles)
     }
     if let Some(engine) = world.service_mut::<AnimationEngine>() {
         visit(&mut engine.graphs);
+    }
+    if let Some(player) = world.service_mut::<SoundPlayer>() {
+        visit(&mut player.cues);
     }
     if let Some(engine) = world.service_mut::<ParticleEngine>() {
         visit(&mut engine.simulation.effects);

@@ -46,7 +46,8 @@ public struct CustomSurface : ISurfaceMaterial {
 
         const float Torn = Water.r;
         const float Thickness = Water.g * 0.25;
-        const float Foam = saturate((0.03 + Torn * 0.80 + smoothstep(0.08, 0.50, Input.Uv0.y) * 0.50) * Input.ShaderParams.x);
+        const float Foam = saturate((0.03 + Torn * 0.80 + smoothstep(0.08, 0.50, Input.Uv0.y) * 0.50) *
+            Input.ShaderParams.x);
 
         SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
         // Torn water scatters light through itself: it is lit from above as much as from the front.

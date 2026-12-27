@@ -1093,6 +1093,7 @@ dependencies = [
  "plana_physics",
  "plana_platform",
  "plana_playtest",
+ "plana_render_extract",
  "plana_runtime",
  "plana_world",
  "tempfile",
@@ -3252,12 +3253,14 @@ dependencies = [
  "plana_agent",
  "plana_audio",
  "plana_core",
+ "plana_editor",
  "plana_gameplay",
  "plana_launch",
  "plana_pictures",
  "plana_platform",
  "plana_render",
  "plana_runtime",
+ "plana_world",
  "tempfile",
 ]
 
@@ -3392,6 +3395,7 @@ name = "plana_cooker"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "clap",
  "half",
  "image",
  "log",
@@ -3430,6 +3434,32 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "plana_editor"
+version = "0.1.0"
+dependencies = [
+ "horror_sample",
+ "log",
+ "plana_agent",
+ "plana_anim",
+ "plana_asset",
+ "plana_cooker",
+ "plana_core",
+ "plana_gameplay",
+ "plana_particles",
+ "plana_physics",
+ "plana_pictures",
+ "plana_platform",
+ "plana_render",
+ "plana_render_extract",
+ "plana_rhi",
+ "plana_runtime",
+ "plana_ui",
+ "plana_world",
+ "rayon",
+ "tempfile",
 ]
 
 [[package]]
@@ -3639,6 +3669,7 @@ dependencies = [
  "plana_platform",
  "plana_render_extract",
  "plana_rhi",
+ "rayon",
  "tempfile",
 ]
 
@@ -3659,6 +3690,14 @@ dependencies = [
  "plana_weather",
  "plana_world",
  "rayon",
+]
+
+[[package]]
+name = "plana_repository"
+version = "0.1.0"
+dependencies = [
+ "plana_core",
+ "plana_ui",
 ]
 
 [[package]]

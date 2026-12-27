@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/content/height_from_normal.py (CTest `plana_height_from_normal_test`): the height comes back from
+"""Test for scripts/content/height_from_normal.py: the height comes back from
 the normal map made of it. Needs numpy and Pillow (CI's Linux jobs install them)."""
 
 import os

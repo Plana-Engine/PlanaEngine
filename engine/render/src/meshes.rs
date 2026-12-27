@@ -160,6 +160,10 @@ pub struct MeshTargets<'a> {
 }
 
 impl MeshCache {
+    pub fn count(&self) -> usize {
+        self.meshes.len()
+    }
+
     /// None while nothing of the mesh is on the GPU. A mesh whose file changed is drawn as it was until the new one is
     /// there.
     pub fn draw(

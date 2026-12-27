@@ -21,7 +21,7 @@ pub use events::{Message, Request};
 pub use resources::{GameField, GameResource, OnSceneLoad, Resource, Service};
 pub use sharing::{LastValues, PeerEdit, PeerValue};
 pub use snapshot::Snapshot;
-pub use tuning::{Tuning, TuningOwner};
+pub use tuning::{Tuning, TuningOwner, TuningSlot};
 
 use crate::components::{
     ChildOf, GlobalTransform, GlobalVisibility, Name, Replicated, RuntimeKey, RuntimeSpawned,

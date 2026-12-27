@@ -1,0 +1,70 @@
+//! The program with the Editor.
+
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use clap::{CommandFactory as _, Parser as _};
+use plana_agent::launch::FrameRun;
+use plana_cli::options::DevelopmentOptions;
+use plana_editor::next_run::take_over_mark;
+use tempfile::TempDir;
+
+use crate::{config, parse};
+
+#[test]
+fn the_editor_has_a_window_and_runs_until_it_is_closed() {
+    assert!(config("--editor").has_window());
+    assert!(config("--editor --frames 3").has_window());
+    assert!(config("--editor --mcp").has_window());
+    assert_eq!(parse("--editor").frame_run(), FrameRun::UntilQuit);
+}
+
+/// Whoever started it waits for its end, so a crash must not start another.
+#[test]
+fn a_run_that_was_asked_for_something_ends_by_itself() {
+    assert!(!parse("--editor").ends_by_itself());
+    assert!(!parse("--editor --agent-port 0 --frames 0").ends_by_itself());
+    assert!(parse("--editor --frames 3").ends_by_itself());
+    assert!(parse("--editor --rpc {}").ends_by_itself());
+    assert!(parse("--editor --mcp").ends_by_itself());
+}
+
+#[test]
+fn help_leaves_out_what_only_an_editor_gives_to_the_next() {
+    let help = DevelopmentOptions::command().render_long_help().to_string();
+    assert!(help.contains("--editor"));
+    for hidden in [
+        "--ai-chat-dir",
+        "--after-crash",
+        "--after-restart",
+        "--takes-over",
+    ] {
+        assert!(!help.contains(hidden), "{hidden}");
+        let without_editor = ["plana", hidden, "1"];
+        assert!(DevelopmentOptions::try_parse_from(without_editor).is_err());
+    }
+}
+
+#[test]
+fn an_editor_takes_the_place_of_the_one_before_it() {
+    let folder = TempDir::new().unwrap();
+    let mut before = Command::new(env!("CARGO_BIN_EXE_plana"));
+    let mut before = before.arg("--help").stdout(Stdio::null()).spawn().unwrap();
+    before.wait().unwrap();
+    let mark = take_over_mark(before.id());
+
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let mut editor = Command::new(env!("CARGO_BIN_EXE_plana"));
+    // Without a screen and without pictures.
+    editor.env("SDL_VIDEODRIVER", "dummy");
+    editor.env("PLANA_SLANG_DIR", folder.path());
+    editor.args(["--editor", "--frames", "5"]);
+    editor.arg("--content-root").arg(content);
+    editor.arg("--save-dir").arg(folder.path());
+    editor.arg("--ai-chat-dir").arg(folder.path().join("chat"));
+    editor.args(["--takes-over", &before.id().to_string()]);
+    let done = editor.output().unwrap();
+    assert!(done.status.success(), "{done:?}");
+    std::fs::remove_file(mark).expect("the Editor before it is told to close");
+    assert!(folder.path().join("chat").is_dir());
+}

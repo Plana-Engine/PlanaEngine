@@ -26,7 +26,7 @@ use plana_world::components::{
 use plana_world::entity::EntityId;
 use plana_world::world_systems::choose_active_camera;
 
-use crate::arena::{ARENA, ArenaGame, Pause, Play, Round, write_text};
+use crate::arena::{ARENA, ArenaGame, Pause, Play, Round, TICK_SEC, write_text};
 use crate::sounds::{is_on, number, only_stream, streams, write_tone};
 
 const STAGE: &str = "game://sequences/stage.sequence.json";
@@ -709,4 +709,35 @@ fn a_sequence_file_written_after_it_was_asked_for_plays() {
     write_text(&play, LATE, camera_only);
     play.frames(30);
     assert!(cutscene(&play).started);
+}
+
+#[test]
+fn a_rewind_into_a_cutscene_shows_what_it_showed_at_first() {
+    let mut play = play_with_cutscene(false);
+    let long_shot = SHOT.replace("\"TimeSec\": 1.0", "\"TimeSec\": 10.0");
+    write_text(&play, "game://sequences/shot.sequence.json", &long_shot);
+    play.load_scene("game://scenes/cutscene.scene.json")
+        .unwrap();
+    play.frames(120);
+    let target = play.world.entities().make_ref(named(&play, "Cutscene"));
+    play.world.send_request(SequencePlayRequest {
+        target,
+        time_sec: Some(0.0),
+        paused: false,
+    });
+    play.frames(300);
+    let shown = |play: &Play| {
+        let camera = play.world.expect::<Transform>(named(play, "ShotCamera"));
+        let run = cutscene(play);
+        assert!(run.is_running() && is_shot_active(play));
+        (camera.position, run.time_sec, play.simulation_state_hash())
+    };
+    let first = shown(&play);
+    play.frames(120);
+    let from_sec = play.rewind(420.0 * TICK_SEC).from_keyframe_sec.unwrap();
+    assert!(from_sec > 120.0 * TICK_SEC, "{from_sec}");
+    assert_eq!(shown(&play), first);
+    play.set_paused(false);
+    play.frames(330);
+    assert!(cutscene(&play).at_end && !is_shot_active(&play));
 }

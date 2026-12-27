@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/check/format_markdown.py (CTest `plana_format_markdown_test`): prose is split one sentence per line,
+"""Test for scripts/check/format_markdown.py: prose is split one sentence per line,
 and nothing that would change the rendered document is touched. Standard library only."""
 
 import os

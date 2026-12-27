@@ -24,7 +24,7 @@ fn palette(x: f32) -> SkinningPalette {
 }
 
 fn draw_pose(history: &mut MotionHistory, x: f32) -> Arc<BonePaletteList> {
-    let list = history.share_palettes(vec![(42, palette(x))]);
+    let list = history.share_palettes(&[(42, palette(x))]);
     history.record_poses(&Poses {
         from: list.clone(),
         to: list.clone(),
@@ -93,6 +93,41 @@ fn an_object_that_was_not_drawn_in_the_last_frame_comes_from_nowhere() {
     assert_eq!(history.previous_object_count(), 0);
     history.begin(true);
     assert_eq!(track_at(&mut history, 2.0), None);
+}
+
+#[test]
+fn objects_are_known_again_in_any_order() {
+    const COUNT: u64 = 40;
+    let mut history = MotionHistory::default();
+    let mut draw = |entities: &[u64]| -> Vec<Option<f64>> {
+        history.begin(true);
+        let before = entities.iter().map(|&entity| {
+            let position = WorldPosition::new(entity as f64, 0.0, 0.0);
+            let placement = Placement {
+                position,
+                ..Placement::default()
+            };
+            let mut object = SceneObject::new(entity, ObjectShape::Sea, placement);
+            history.track(&mut object, 0);
+            object.previous_placement.map(|before| before.position.x)
+        });
+        let before = before.collect();
+        history.commit();
+        before
+    };
+    let all: Vec<u64> = (0..COUNT).collect();
+    let known = |entities: &[u64]| -> Vec<Option<f64>> {
+        entities.iter().map(|&entity| Some(entity as f64)).collect()
+    };
+    assert_eq!(draw(&all), vec![None; all.len()]);
+    let backwards: Vec<u64> = all.iter().rev().copied().collect();
+    assert_eq!(draw(&backwards), known(&backwards));
+    // Most of them are gone, and one is new.
+    let few = [39, 20, 100, 19, 0];
+    let mut expected = known(&few);
+    expected[2] = None;
+    assert_eq!(draw(&few), expected);
+    assert_eq!(draw(&few), known(&few));
 }
 
 #[test]

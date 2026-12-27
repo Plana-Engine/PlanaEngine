@@ -310,6 +310,13 @@ pub fn mean_luma(picture: &Picture, columns: Range<u32>, rows: Range<u32>) -> f6
     lumas.sum::<f64>() / count
 }
 
+/// Of any color of any pixel, from 0 to 255.
+pub fn largest_difference(a: &Picture, b: &Picture) -> u8 {
+    assert_eq!(a.rgba8.len(), b.rgba8.len());
+    let colors = a.rgba8.iter().zip(&b.rgba8);
+    colors.map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0)
+}
+
 #[track_caller]
 pub fn assert_looks_like(picture: &Picture, name: &str) {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pictures");

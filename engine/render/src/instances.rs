@@ -436,6 +436,10 @@ impl Instances {
             character_count: 0,
             shaders: HashMap::new(),
         };
+        // Most objects have one part.
+        let object_count = source.scene.objects.len();
+        filler.instances.data.reserve(object_count);
+        filler.instances.vertex_counts.reserve(object_count);
         for object in &source.scene.objects {
             filler.add_object(object);
         }

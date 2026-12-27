@@ -2,30 +2,22 @@
 
 use std::path::Path;
 
-use plana_core::NamedEnum as _;
+use plana_core::NamedEnum;
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 
 use crate::installation::{find_installed_product, list_chosen_products, list_missing_packs};
+use crate::manifest::Version;
 use crate::session::LauncherState;
 
 /// Which screen the page shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, NamedEnum)]
+#[named_enum(snake_case)]
 pub enum PageMode {
     Install,
     Launcher,
     Uninstall,
-}
-
-impl PageMode {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Install => "install",
-            Self::Launcher => "launcher",
-            Self::Uninstall => "uninstall",
-        }
-    }
 }
 
 /// What only the program knows, beside the session's state.
@@ -36,7 +28,7 @@ pub struct PageContext<'a> {
     pub free_bytes: u64,
     /// What went wrong outside the session, as a sentence for the user.
     pub notice: Option<&'a str>,
-    /// The name of the graphics card, when it cannot run the engine.
+    /// The name of the graphics card when it cannot run the engine; empty when Windows does not tell it.
     pub unsupported_graphics: Option<&'a str>,
 }
 
@@ -44,7 +36,7 @@ pub struct PageContext<'a> {
 pub fn page_json(state: &LauncherState, context: PageContext) -> Json {
     let installed = state.installed.as_deref();
     let latest = state.latest.as_deref();
-    let version_text = |version: Option<_>| version.map(ToString::to_string).unwrap_or_default();
+    let version_text = |version: Option<&Version>| version.map(ToString::to_string);
     let mut page = json_object! {
         "Phase": state.phase.name(),
         "IsOffline": state.is_offline,
@@ -58,9 +50,8 @@ pub fn page_json(state: &LauncherState, context: PageContext) -> Json {
         "Mode": context.mode.name(),
         "InstallFolder": context.install_folder.display().to_string(),
         "FreeBytes": context.free_bytes,
-        "Notice": context.notice.unwrap_or_default(),
-        "IsGraphicsUnsupported": context.unsupported_graphics.is_some(),
-        "GraphicsAdapter": context.unsupported_graphics.unwrap_or_default(),
+        "Notice": context.notice,
+        "UnsupportedGraphics": context.unsupported_graphics,
         "Products": Json::array(),
     };
     if let Some(failure) = &state.failure {
@@ -152,7 +143,10 @@ pub enum PageAction {
 impl PageAction {
     pub fn parse(message: &str) -> Result<Self> {
         let message = Json::parse(message.as_bytes())?;
-        let product = || message.str_or("Product", "").to_owned();
+        let product = || {
+            let product = message.get("Product").as_str().map(str::to_owned);
+            product.ok_or_else(|| Error::invalid("the page names no product"))
+        };
         Ok(match message.str_or("Action", "") {
             "loaded" => Self::Loaded,
             "drawn" => Self::Drawn,
@@ -161,13 +155,13 @@ impl PageAction {
             "check" => Self::Check,
             "install" => Self::Install,
             "update" => Self::Update,
-            "get" => Self::Get(product()),
-            "remove" => Self::Remove(product()),
+            "get" => Self::Get(product()?),
+            "remove" => Self::Remove(product()?),
             "pause" => Self::Pause,
             "repair" => Self::Repair,
             "uninstall" => Self::Uninstall,
-            "start" => Self::Start(product()),
-            "edit" => Self::Edit(product()),
+            "start" => Self::Start(product()?),
+            "edit" => Self::Edit(product()?),
             "choose_folder" => Self::ChooseFolder,
             "update_driver" => Self::UpdateDriver,
             "open_folder" => Self::OpenFolder,

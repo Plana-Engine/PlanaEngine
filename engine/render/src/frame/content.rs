@@ -43,11 +43,11 @@ pub struct FrameContent {
     pub decals: Decals,
     pub instances: Instances,
     pub transparent_runs: Vec<TransparentRun>,
-    /// Where those of the sea go among all vertices, and among the moved ones of the frame.
-    pub sea_vertices: Option<(u32, u32)>,
     /// Rain, snow and lightning.
     pub drops: Vec<Drops>,
     pub waits_for_surface_code: bool,
+    /// Where the vertices of the sea go among all vertices, and among the moved ones of the frame.
+    pub sea_vertices: Option<(u32, u32)>,
 
     pub traced: TracedLight,
     /// Those to the sun hit only what throws a shadow into the picture.

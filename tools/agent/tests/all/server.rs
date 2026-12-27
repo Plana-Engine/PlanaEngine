@@ -159,7 +159,7 @@ fn one_agent_can_hold_the_engine() {
             .str_or("Executable", "")
             .to_ascii_lowercase();
         assert_ne!(program, "");
-        assert_eq!(answer.get("result").get("Game").as_str(), Some(""));
+        assert!(answer.get("result").get("Game").is_null());
 
         let refused = Client::unknown(door).log_in(claim()).unwrap();
         assert_eq!(code_of(&refused), Some(-32002));
@@ -282,4 +282,22 @@ fn a_server_says_why_it_cannot_start() {
         .err()
         .expect("the token has no place");
     assert!(error.message.contains("cannot be written"), "{error}");
+}
+
+#[test]
+fn a_server_for_one_session_is_not_announced() {
+    let mut engine = TestEngine::new();
+    let folder = engine.folder.path().join("agent");
+    let config = AgentServerConfig {
+        token_folder: Some(folder.clone()),
+        for_session: Some("ai_chat".to_owned()),
+        ..AgentServerConfig::default()
+    };
+    let server = AgentServer::start(&mut engine.commands, config).unwrap();
+    let door = Door {
+        port: server.port(),
+        token: server.token().to_owned(),
+    };
+    let _knows_the_token = Client::new(&door);
+    assert!(!folder.exists());
 }

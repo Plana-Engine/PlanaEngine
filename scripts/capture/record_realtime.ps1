@@ -30,7 +30,7 @@
 
     Windows only. Needs an unlocked desktop with the window unobscured, ffmpeg (on PATH, ShareX's copy, or
     -Ffmpeg), and the engine playing on the default playback device. Close other apps that make sound first.
-    For frame-exact, repeatable images use the offline render path (--render --capture) instead.
+    For frame-exact, repeatable films use plana --write-movie instead.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/capture/record_realtime.ps1
@@ -42,7 +42,6 @@ param(
     [int]$Width = 1280,
     [int]$Height = 720,
     [double]$Fps = 0,
-    [string]$Preset = "windows-release",
     [string]$Out = "",
     # Default: ffmpeg on PATH, then the copy ShareX installs.
     [string]$Ffmpeg = "",
@@ -114,9 +113,8 @@ function Get-Perf($Conn) {
         TotalMs = [double]$Perf.FrameWallTimeMs.TotalMs
         LongFrames = [double]$Perf.FrameWallTimeMs.LongFrames
         MaxMs = [double]$Perf.FrameWallTimeMs.MaxMs
-        Underruns = [double]$Perf.AudioOutput.UnderrunFrames
-        DeviceOpen = [bool]$Perf.AudioOutput.DeviceOpen
-        PendingAssets = [int]$Perf.Assets.PendingAsyncJobs
+        Underruns = [double]$Perf.AudioOutput.Underruns
+        DeviceOpen = $null -ne $Perf.AudioOutput
         ThresholdMs = [double]$Perf.FrameWallTimeMs.LongFrameThresholdMs
     }
 }
@@ -146,12 +144,10 @@ function Get-FfmpegProgress([string]$LogPath) {
 }
 
 try {
-    $Exe = Join-Path $RepoRoot "build\$Preset\bin\plana.exe"
-    if (-not (Test-Path $Exe)) {
-        Write-Step "$Exe is missing; building $Preset..."
-        & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "..\dev\build.ps1") -Preset $Preset -SkipTests
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Exe)) { throw "Build failed: $Preset" }
-    }
+    Write-Step "Building the release version..."
+    & cargo build --release --quiet
+    if ($LASTEXITCODE -ne 0) { throw "The build failed" }
+    $Exe = Join-Path $RepoRoot "target\release\plana.exe"
 
     if (-not $Ffmpeg) {
         $OnPath = Get-Command ffmpeg -ErrorAction SilentlyContinue
@@ -342,7 +338,7 @@ public static class RealtimeRecorder {
     $ClockStartUnix = ([DateTime]::UtcNow - [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
 
     Write-Step ("Launching $SceneName (${Width}x${Height}, agent port $AgentPort); display {0:F3} Hz, capture $FpsArg fps" -f $RefreshHz)
-    $PlanaArgs = @("--window", "--no-validation", "--no-hot-reload", "--content-root", "content", "--scene", $Scene,
+    $PlanaArgs = @("--window", "--no-hot-reload", "--scene", $Scene,
         "--width", "$Width", "--height", "$Height", "--agent-port", "$AgentPort", "--seed", "1")
     $Plana = Start-Process -FilePath $Exe -ArgumentList $PlanaArgs -WorkingDirectory $RepoRoot -PassThru
     $Agent = Connect-Agent $AgentPort $Plana 120
@@ -351,11 +347,11 @@ public static class RealtimeRecorder {
     $Sequence = $null
     $Deadline = [DateTime]::UtcNow.AddSeconds(120)
     while ($true) {
-        $Perf = Get-Perf $Agent
+        $Assets = Invoke-Agent $Agent "engine_state" @{ Part = "asset" }
         $Sequences = @((Invoke-Agent $Agent "world_query" @{ WithComponents = @("SequencePlayer") }).Entities)
         if ($Sequences.Count -eq 0) { $HasSequence = $false; $Sequence = $null } else { $Sequence = $Sequences[0] }
         $SequenceReady = (-not $HasSequence) -or ($Sequence.Components.SequencePlayerRuntime.ClipsReady -and $Sequence.Components.SequencePlayerRuntime.AudioReady)
-        if ($Perf.PendingAssets -eq 0 -and $SequenceReady) { break }
+        if ($Assets.PendingAsyncLoads -eq 0 -and $SequenceReady) { break }
         if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }
         Start-Sleep -Milliseconds 250
     }
@@ -464,7 +460,7 @@ public static class RealtimeRecorder {
                 timeline_seconds = [math]::Round($Samples[$I - 1].T - $PlayAt, 2)
                 missed_refreshes = [math]::Round($MissedHere, 1)
                 max_frame_ms = [math]::Round($Samples[$I].MaxMs, 2)
-                audio_underrun_frames = [int]$Under
+                audio_underruns = [int]$Under
             }
         }
     }
@@ -502,7 +498,7 @@ public static class RealtimeRecorder {
     $RecorderLoss = $Final.Drop + $Final.Dup
     if ($MissedTotal -ge 2 -or $UnderrunTotal -gt 0) {
         $Verdict = "engine"
-        $Explain = "engine missed $MissedTotal refresh(es) and underran $UnderrunTotal audio frame(s); recorder dropped $($Final.Drop), duplicated $($Final.Dup)"
+        $Explain = "engine missed $MissedTotal refresh(es) and underran the audio $UnderrunTotal time(s); recorder dropped $($Final.Drop), duplicated $($Final.Dup)"
     } elseif ($RecorderLoss -gt 0) {
         $Verdict = "recorder"
         $Explain = "engine kept pace (no missed refreshes, no audio underruns); the $($Final.Drop) dropped / $($Final.Dup) duplicated frames are recorder-side (gdigrab capture timing)"
@@ -535,7 +531,7 @@ public static class RealtimeRecorder {
             cpu_long_frames = $LongTotal
             cpu_long_frame_threshold_ms = $Baseline.ThresholdMs
             audio_device_open = $End.DeviceOpen
-            audio_underrun_frames = $UnderrunTotal
+            audio_underruns = $UnderrunTotal
             samples = $Samples.Count
             hitch_events = $Events
         }

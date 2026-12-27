@@ -43,6 +43,7 @@ mod ui_textures;
 mod uploads;
 mod wind;
 
+pub use assets::GpuAssetCounts;
 pub use cooking::cook_shaders;
 pub use frame::FrameCounts;
 pub use passes::occlusion_culling::OcclusionCounts;

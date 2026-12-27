@@ -216,13 +216,12 @@ impl ClipSlot {
         let Some(clip) = self.clip.follow(assets, path, wait).cloned() else {
             return ClipRef::without(self.clip.has_failed());
         };
-        let Some(avatar_path) = clip.source_avatar_path.clone() else {
+        let Some(avatar_path) = clip.source_avatar_path.as_deref() else {
             return ClipRef::Own(clip);
         };
-        let source_skeleton_path = self
-            .follow_source_avatar(assets, &avatar_path)
-            .map(|avatar| avatar.skeleton_path.clone());
-        if source_skeleton_path.as_ref() == Some(&target.skeleton.logical_path) {
+        let source_avatar = self.follow_source_avatar(assets, avatar_path).cloned();
+        let source_skeleton_path = source_avatar.as_ref().map(|avatar| &avatar.skeleton_path);
+        if source_skeleton_path == Some(&target.skeleton.logical_path) {
             return ClipRef::Own(clip);
         }
         let source_skeleton_path = source_skeleton_path.filter(|path| !path.is_empty());
@@ -243,7 +242,7 @@ impl ClipSlot {
             }
             return ClipRef::Failed;
         };
-        let source = self.source_skeleton.follow(assets, &source_path, wait);
+        let source = self.source_skeleton.follow(assets, source_path, wait);
         let Some(source) = source.cloned() else {
             return ClipRef::without(self.source_skeleton.has_failed());
         };
@@ -251,7 +250,7 @@ impl ClipSlot {
             return ClipRef::Own(clip);
         }
         // The avatar finds its joints once its skeleton is loaded.
-        let Some(source_avatar) = self.follow_source_avatar(assets, &avatar_path).cloned() else {
+        let Some(source_avatar) = self.follow_source_avatar(assets, avatar_path).cloned() else {
             return ClipRef::Failed;
         };
         let key = RigKey {

@@ -197,3 +197,16 @@ fn another_build_of_the_game_goes_on_with_the_ui_and_its_own_actions() {
     engine.step_frames(90).unwrap();
     assert_eq!(ended(&engine), 1);
 }
+
+#[test]
+fn a_video_is_not_heard_while_the_viewer_camera_hides_the_ui() {
+    let (_disk, mut engine) = start(&intro(VIDEO, true, ""));
+    engine.step_frame().unwrap();
+    assert_eq!(stream_count(&engine), 1);
+    engine.viewer_camera_mut().enabled = true;
+    engine.step_frame().unwrap();
+    assert_eq!(stream_count(&engine), 0);
+    engine.viewer_camera_mut().enabled = false;
+    engine.step_frame().unwrap();
+    assert_eq!(stream_count(&engine), 1);
+}

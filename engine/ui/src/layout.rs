@@ -38,14 +38,20 @@ struct LaidNode {
     /// For a root: the whole safe area around it.
     area: Option<NodeId>,
     seen_frame: u64,
+    /// On whole pixels.
+    layout: Layout,
 }
 
 crate::service!(LayoutService, "UiLayout");
 
 impl LayoutService {
     pub fn new() -> Self {
+        let mut boxes = TaffyTree::new();
+        // taffy 0.17 does not forget the absolute children of a box that turns into a leaf or hides, and its rounding
+        // stops the program once one of them is gone.
+        boxes.disable_rounding();
         Self {
-            boxes: TaffyTree::new(),
+            boxes,
             nodes: FastMap::default(),
         }
     }
@@ -65,6 +71,7 @@ impl LayoutService {
                 id: self.boxes.new_leaf_with_context(style, entity)?,
                 area: None,
                 seen_frame: frame,
+                layout: Layout::new(),
             };
             self.nodes.insert(entity, node);
         }
@@ -124,6 +131,36 @@ impl LayoutService {
             .collect();
         for (parent, children) in &links {
             self.link(*parent, children)?;
+        }
+        Ok(())
+    }
+
+    /// Puts the edges on whole pixels, so that boxes side by side stay so. `parent_edge` is not rounded yet.
+    fn round_boxes(
+        &mut self,
+        tree: &NodeTree,
+        entity: EntityId,
+        parent_edge: Vec2,
+    ) -> Result<(), TaffyError> {
+        let Some(node) = self.nodes.get_mut(&entity) else {
+            return Ok(());
+        };
+        let mut layout = *self.boxes.layout(node.id)?;
+        let start = parent_edge + Vec2::new(layout.location.x, layout.location.y);
+        let end = start + Vec2::new(layout.size.width, layout.size.height);
+        layout.location.x = start.x.round() - parent_edge.x.round();
+        layout.location.y = start.y.round() - parent_edge.y.round();
+        layout.size.width = end.x.round() - start.x.round();
+        layout.size.height = end.y.round() - start.y.round();
+        for inset in [&mut layout.border, &mut layout.padding] {
+            inset.left = (start.x + inset.left).round() - start.x.round();
+            inset.top = (start.y + inset.top).round() - start.y.round();
+            inset.right = end.x.round() - (end.x - inset.right).round();
+            inset.bottom = end.y.round() - (end.y - inset.bottom).round();
+        }
+        node.layout = layout;
+        for child in tree.children(entity) {
+            self.round_boxes(tree, *child, start)?;
         }
         Ok(())
     }
@@ -514,8 +551,7 @@ struct Placer<'a, 'p, 'w, 'n> {
 
 impl Placer<'_, '_, '_, '_> {
     fn layout_of(&self, entity: EntityId) -> Option<&Layout> {
-        let node = self.service.nodes.get(&entity)?;
-        self.service.boxes.layout(node.id).ok()
+        self.service.nodes.get(&entity).map(|node| &node.layout)
     }
 
     fn content_size(&self, entity: EntityId, layout: &Layout) -> Vec2 {
@@ -668,6 +704,7 @@ fn compute_boxes(
     }
     for root in &tree.roots {
         service.compute(*root, area_pixels, texts)?;
+        service.round_boxes(tree, *root, Vec2::ZERO)?;
     }
     Ok(())
 }

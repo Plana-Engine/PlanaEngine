@@ -51,7 +51,7 @@ static COOKED: LazyLock<PathBuf> = LazyLock::new(|| {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("characters");
     for model in [HUMAN, VROID] {
         let options = GltfCookOptions {
-            key: model.to_owned(),
+            key: Some(model.to_owned()),
             ..GltfCookOptions::default()
         };
         let file = content().join(model.trim_start_matches("engine://"));

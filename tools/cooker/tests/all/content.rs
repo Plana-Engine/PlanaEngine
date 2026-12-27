@@ -116,12 +116,11 @@ impl Game {
             let name = key.strip_prefix("game://").unwrap().to_owned();
             cooked.lock().unwrap().insert(name);
             let options = Options {
-                output: output.to_str().unwrap().to_owned(),
-                prefix: key.to_owned(),
+                output: Some(output.clone()),
                 compress_textures,
                 ..Options::default()
             };
-            app::cook_file(&options, file)
+            app::cook_file(&options, file, Some(key))
         });
         (
             cooked.into_inner().unwrap(),
@@ -186,11 +185,45 @@ fn a_new_file_that_a_cook_would_have_read_cooks_again() {
 fn assets_of_a_removed_source_leave_the_manifest() {
     let game = Game::new();
     game.try_cook(false).1.unwrap();
-    let other = "game://materials/other.material.json".to_owned();
-    assert!(game.assets().contains(&other));
+    let mut left = game.assets();
+    let is_of_removed = |key: &String| {
+        key == "game://materials/other.material.json"
+            || key.starts_with("game://models/table/triangle.gltf")
+    };
+    assert!(left.iter().filter(|key| is_of_removed(key)).count() > 2);
+    left.retain(|key| !is_of_removed(key));
+    for file in [
+        "materials/other.material.json",
+        "models/table/triangle.gltf",
+    ] {
+        std::fs::remove_file(game.folder.path(&format!("content/{file}"))).unwrap();
+    }
+    game.assert_cooks(&[]);
+    assert_eq!(game.assets(), left);
+
+    // Another way to cook does not hide that a source is gone.
+    std::fs::remove_file(game.folder.path("content/materials/child.material.json")).unwrap();
+    assert_eq!(game.try_cook(true).1.unwrap(), 8);
+    let child = "game://materials/child.material.json".to_owned();
+    assert!(left.contains(&child) && !game.assets().contains(&child));
+}
+
+#[test]
+fn assets_cooked_on_their_own_stay_in_the_manifest() {
+    let game = Game::new();
+    let own = "game://local/rock.material.json";
+    game.write("local/rock.material.json", r#"{"Roughness": 0.5}"#);
+    let output = game.folder.path("content/cooked");
+    let options = Options {
+        output: Some(output),
+        ..Options::default()
+    };
+    let file = game.folder.path("content/local/rock.material.json");
+    app::cook_file(&options, &file, Some(own)).unwrap();
+    game.try_cook(false).1.unwrap();
     std::fs::remove_file(game.folder.path("content/materials/other.material.json")).unwrap();
-    assert_eq!(game.try_cook(false).1.unwrap(), 10);
-    assert!(!game.assets().contains(&other));
+    game.try_cook(false).1.unwrap();
+    assert!(game.assets().contains(&own.to_owned()));
 }
 
 #[test]

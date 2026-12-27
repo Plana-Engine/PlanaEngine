@@ -328,6 +328,13 @@ impl EditorCommands {
     pub fn is_recording(&self) -> bool {
         matches!(self.recorder.state, State::Filming(_) | State::Writing(_))
     }
+    /// How much of the film is taken, 0 to 1; `None` when none is being taken.
+    pub fn recorded_share(&self) -> Option<f64> {
+        let State::Filming(film) = &self.recorder.state else {
+            return None;
+        };
+        Some(f64::from(film.frames) / f64::from(film.options.frame_count))
+    }
     /// Of the film that is being taken.
     pub fn recorded_sec(&self) -> f64 {
         match &self.recorder.state {

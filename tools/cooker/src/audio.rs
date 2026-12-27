@@ -20,7 +20,6 @@ use crate::format::{
     self, AUDIO_ENCODING_RAW_OPUS, AUDIO_PRE_ROLL_MS, AssetKind, AudioHeader, Chunk, Cooked,
     OPUS_FRAMES_PER_PACKET, chunk,
 };
-use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::lower_extension;
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::bail;
@@ -329,22 +328,15 @@ pub struct AudioCookSummary {
 pub fn cook_audio_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     bitrate_kbps: u32,
     force: bool,
 ) -> Result<AudioCookSummary> {
-    if !key.is_empty() {
-        check_asset_key(key)?;
-    }
+    let key = files::choose_key(key, "music", input)?;
     let source = read_file(input).context("cannot open audio source")?;
     let audio = decode_audio(&source, &lower_extension(input)).context(path_text(input))?;
     let cooked = cook_audio_data(&audio, format::content_hash(&source), bitrate_kbps)
         .context(path_text(input))?;
-    let key = if key.is_empty() {
-        format!("engine://music/{}", files::file_name_text(input))
-    } else {
-        key.to_owned()
-    };
     let file = files::write_cooked_asset(output, &key, AssetKind::Audio, &cooked.cooked, force)?;
     Ok(AudioCookSummary {
         key,
