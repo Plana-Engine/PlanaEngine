@@ -76,6 +76,8 @@ Hold every change against these; cite rules by slug.
   - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty path, `u32::MAX` or `-1`; convert where a file is read or written.
   - A value that counts only when a `bool` is set, or only for some kinds, goes into an `Option` or an enum with data.
   - No `bool` parameter that a caller cannot read; use an enum or two functions.
+  - Values that belong together are one list of structs, not lists side by side; a group of fixed size is an array.
+  - A type that saved files hold may change too: an upgrade step converts the old files (`save_game/upgrade.rs`).
 - **Unsafe** (`unsafe-in-one-place`): Denied for the whole workspace. Where it cannot be avoided, one small file allows it and says for each use why it is sound.
 - **Comments** say only what the code cannot, and never compare with the C++ code.
 - **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.

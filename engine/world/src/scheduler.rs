@@ -74,7 +74,8 @@ pub struct Scheduler<S: Stage = SystemStage> {
     /// `None` until it is built, and after each change of the systems.
     schedule: Option<Schedule>,
     tie_order_seed: Option<u64>,
-    build_error: String,
+    /// Of the last `build`.
+    build_error: Option<String>,
     observer: Option<Observer<S>>,
 }
 
@@ -84,7 +85,7 @@ impl<S: Stage> Default for Scheduler<S> {
             entries: Vec::new(),
             schedule: None,
             tie_order_seed: None,
-            build_error: String::new(),
+            build_error: None,
             observer: None,
         }
     }
@@ -253,11 +254,11 @@ impl<S: Stage> Scheduler<S> {
         match self.find_order() {
             Ok(schedule) => {
                 self.schedule = Some(schedule);
-                self.build_error.clear();
+                self.build_error = None;
                 Ok(())
             }
             Err(failure) => {
-                self.build_error.clone_from(&failure.message);
+                self.build_error = Some(failure.message.clone());
                 log::error!("System schedule build failed: {failure}");
                 Err(failure)
             }
@@ -743,10 +744,10 @@ impl<S: Stage> Scheduler<S> {
             }
         }
         json_object! {
-            "Subsystem": "plana::world::SystemScheduler",
+            "Subsystem": "plana_world::Scheduler",
             "Built": self.is_built(),
             "SyncPoints": sync_points,
-            "BuildError": &self.build_error,
+            "BuildError": self.build_error.clone(),
             "SystemCount": self.entries.len(),
             "TieOrderSeed": self.tie_order_seed,
             "Stages": stages,

@@ -118,8 +118,8 @@ fn all_types() -> Vec<&'static TypeInfo> {
 
 #[test]
 fn every_measurement_names_its_unit() {
-    use FieldKind::{Float32, Float64, Vector2, Vector3, Vector4};
-    let measured = [Float32, Float64, Vector2, Vector3, Vector4];
+    use FieldKind::{F32, F64, Vec2, Vec3, Vec4};
+    let measured = [F32, F64, Vec2, Vec3, Vec4];
     let missing: Vec<String> = all_types()
         .iter()
         .flat_map(|info| info.fields.iter().map(|field| (info.name, field)))
@@ -139,7 +139,7 @@ fn every_saved_color_is_marked_so_that_the_editor_shows_its_color_picker() {
     let unmarked: Vec<String> = all_types()
         .iter()
         .flat_map(|info| info.fields.iter().map(|field| (info.name, field)))
-        .filter(|(_, field)| matches!(field.kind, FieldKind::Vector3 | FieldKind::Vector4))
+        .filter(|(_, field)| matches!(field.kind, FieldKind::Vec3 | FieldKind::Vec4))
         .filter(|(_, field)| {
             ["Color", "Tint", "Albedo"]
                 .iter()

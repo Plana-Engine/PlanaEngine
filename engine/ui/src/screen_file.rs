@@ -309,7 +309,7 @@ fn read_preview_kind(item: &Json) -> Result<ItemKind> {
         Json::Object(_) => FieldKind::Object,
         Json::Bool(_) => FieldKind::Bool,
         Json::String(_) => FieldKind::String,
-        _ if item.is_number() => FieldKind::Float64,
+        _ if item.is_number() => FieldKind::F64,
         _ => {
             bail!("PreviewItem is an object, string, number or boolean, like one item of the list")
         }

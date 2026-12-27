@@ -80,8 +80,8 @@ macro_rules! json_object {
     }};
 }
 
-/// An f32 is held as the number its shortest text names (0.01 instead of 0.00999999977). Like the C++ engine's
-/// `std::to_chars`, a large whole number keeps all its digits unless the scientific form is shorter.
+/// An f32 is held as the number its shortest text names (0.01 instead of 0.00999999977). A large
+/// whole number keeps all its digits unless the scientific form is shorter.
 fn widen_by_decimal(number: f32) -> f64 {
     let plain = f64::from(number);
     if !number.is_finite() {
