@@ -240,20 +240,62 @@ fn the_hud_shows_the_prompt_the_memo_in_hand_and_the_keys() {
 }
 
 #[test]
-fn every_state_opens_its_screen() {
+fn every_state_opens_its_screen_and_the_ending_leads_back_to_the_title() {
+    const TITLE: &str = "game://ui/title.ui.json";
     let mut hotel = Hotel::at_title();
-    hotel.ticks(1);
-    assert_eq!(hotel.open_screens(), ["game://ui/title.ui.json"]);
+    hotel.ticks(2);
+    assert_eq!(hotel.open_screens(), [TITLE]);
+    assert_eq!(hotel.shown_text("title_heading"), "불 꺼진 호텔");
+    assert_eq!(hotel.shown_text("howto_heading"), "조작법");
+    assert_eq!(hotel.shown_text("title_hint_start"), "시작");
+    for (node, key) in [
+        ("title_hint_start_key", "e"),
+        ("title_hint_settings_key", "escape"),
+    ] {
+        let image = format!("engine://ui/input_prompts/keyboard/{key}.png");
+        assert_eq!(hotel.shown_image(node), image);
+    }
+
     hotel.start_round();
     hotel.ticks(1);
     assert_eq!(hotel.open_screens(), ["game://ui/hud.ui.json"]);
-    for (state, screen) in [
-        (HorrorState::Caught, "game://ui/caught.ui.json"),
-        (HorrorState::Escaped, "game://ui/escaped.ui.json"),
+    assert_eq!(hotel.shown_text("keys_heading"), "가진 것");
+    assert!(!hotel.is_ui_shown("prompt"));
+
+    for (state, screen, node, text) in [
+        (
+            HorrorState::Caught,
+            "game://ui/caught.ui.json",
+            "caught_heading",
+            "잡혔습니다",
+        ),
+        (
+            HorrorState::Escaped,
+            "game://ui/escaped.ui.json",
+            "ending_skip_text",
+            "건너뛰기",
+        ),
     ] {
         let change = plana_gameplay::game_state::GameStateChangeRequest::to(state);
         hotel.world.send_request(change);
         hotel.ticks(2);
         assert_eq!(hotel.open_screens(), [screen]);
+        assert_eq!(hotel.shown_text(node), text);
     }
+
+    // What the ending video sends when it ends or is skipped.
+    hotel.world.send_request(UiActionRequest {
+        action: StringId::new("horror.ending_done"),
+        ..UiActionRequest::default()
+    });
+    hotel.ticks(4);
+    assert!(hotel.is_in(HorrorState::Title));
+    assert_eq!(hotel.open_screens(), [TITLE]);
+
+    // A new level that someone makes in the Editor meanwhile.
+    hotel.start_round();
+    hotel.open_empty_scene("empty").unwrap();
+    assert_eq!(hotel.open_screens(), [""; 0]);
+    hotel.ticks(4);
+    assert_eq!(hotel.open_screens(), [""; 0]);
 }

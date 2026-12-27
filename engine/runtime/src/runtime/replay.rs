@@ -416,7 +416,7 @@ impl Runtime {
             scene: edited.scene,
             instance_edits: edited.instance_edits,
             save: self.loaded_save.clone(),
-            ui_screens: self.open_screens.clone(),
+            ui_screens: self.ui.copy_open_screens(),
             tuning: all_tuning_files(&self.world),
             random_seed: self.world.entities().seed(),
             local_players: self.local_players,
@@ -627,7 +627,7 @@ impl Runtime {
                 warnings.push(format!("tuning '{name}' was not restored: {problem}"));
             }
         }
-        self.open_screens.clone_from(&start.ui_screens);
+        self.restore_screens(&start.ui_screens)?;
         if let Some(state) = self.world.resource_mut::<GameState>() {
             state.go_on_in(start.game_state, start.game_pause);
         }
@@ -842,7 +842,7 @@ impl Runtime {
                 tick: self.simulation.tick,
                 local_players: self.local_players,
                 world,
-                open_screens: self.open_screens.clone(),
+                open_screens: self.ui.copy_open_screens(),
             }),
             Err(error) => warn!(
                 "No point to rewind to at {time_sec:.1} s: {}",
@@ -854,7 +854,7 @@ impl Runtime {
     fn restore_keyframe(&mut self, saved: &Keyframe) -> Result<()> {
         self.world.restore_snapshot(&saved.world)?;
         self.drop_drawn_particles();
-        self.open_screens.clone_from(&saved.open_screens);
+        self.restore_screens(&saved.open_screens)?;
         self.input.forget_waiting();
         self.pace.restart(&self.config);
         self.simulation.tick = saved.tick;

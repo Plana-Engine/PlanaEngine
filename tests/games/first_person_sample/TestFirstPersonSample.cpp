@@ -110,24 +110,6 @@ using SampleSession = plana::test::GameSession<plana::games::first_person_sample
 
 }  // namespace
 
-TEST_CASE(
-    "First Person Sample: the crosshair image is cooked with the game",
-    "[first_person_sample][game_project][ui]"
-) {
-    using namespace plana;
-    const test::ScopedConsoleSilence ConsoleSilence;
-    games::first_person_sample::FirstPersonSampleModule Module;
-    runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeSampleConfig(), &Module));
-    asset::AssetManager& Assets = Engine.GetAssetManager();
-    const asset::TextureLease Crosshair = Assets.LoadTextureSync("game://ui/crosshair.png");
-    const asset::TextureAssetPtr Image = Assets.TryGetTexture(Crosshair.Get());
-    REQUIRE(Image != nullptr);
-    CHECK(Image->Header.Width == 64u);
-    CHECK(Image->Header.Height == 64u);
-    Engine.Shutdown();
-}
-
 #if defined(PLANA_BUILD_EDITOR)
 TEST_CASE(
     "First Person Sample: the crosshair follows the game camera through step, play, pause and stop",

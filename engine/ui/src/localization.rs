@@ -12,7 +12,7 @@ use crate::resources::{UiLocale, UiStringTable, UiStrings};
 use crate::ui_world::UiPurpose;
 use crate::values::UiTextArgs;
 
-pub(crate) const EDITOR_STRING_TABLE_FOLDER: &str = "engine://editor/localization/";
+pub const EDITOR_STRING_TABLE_FOLDER: &str = "engine://editor/localization/";
 
 /// Problems that show again every frame are logged once.
 #[derive(Default)]
