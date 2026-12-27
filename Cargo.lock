@@ -1321,6 +1321,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_landscape"
+version = "0.1.0"
+dependencies = [
+ "plana_core",
+ "plana_physics",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_navigation"
 version = "0.1.0"
 dependencies = [
@@ -1374,6 +1383,21 @@ dependencies = [
  "which",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "plana_water"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_asset",
+ "plana_cooker",
+ "plana_core",
+ "plana_physics",
+ "plana_platform",
+ "plana_world",
+ "rayon",
+ "tempfile",
 ]
 
 [[package]]

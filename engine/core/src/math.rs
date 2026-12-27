@@ -467,6 +467,12 @@ pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     }
 }
 
+/// 0 up to `low`, 1 from `high` on, with a soft start and end.
+pub fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
+    let t = min(max((value - low) / (high - low), 0.0), 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 pub fn move_toward(value: f32, target: f32, step: f32) -> f32 {
     if value < target {
         (value + step).min(target)
