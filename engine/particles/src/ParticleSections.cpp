@@ -162,18 +162,20 @@ template <typename ValuesType, typename GetValuesType>
                 &Emitter::ConeVelocity,
                 std::move(
                     core::TypeBuilder<ParticleConeVelocity>()
-                        .Field("AngleDeg", &ParticleConeVelocity::AngleDeg)
+                        .Field("HalfAngleDeg", &ParticleConeVelocity::HalfAngleDeg)
                         .Required()
                         .Range(0.0, 180.0)
                         .Describe("How far from the effect's forward a particle may start; 180 is every way")
-                        .Field("InnerAngleDeg", &ParticleConeVelocity::InnerAngleDeg)
+                        .Field("InnerHalfAngleDeg", &ParticleConeVelocity::InnerHalfAngleDeg)
                         .Range(0.0, 180.0)
-                        .Describe("No particle starts closer to forward than this; near angle_deg it makes a flat ring")
+                        .Describe(
+                            "No particle starts closer to forward than this; near HalfAngleDeg it makes a flat ring"
+                        )
                         .Field("SpeedMps", &ParticleConeVelocity::SpeedMps)
                         .Required()
                         .Describe("Starting speed in meters per second")
                 ),
-                Emitter{.ConeVelocity = {.AngleDeg = core::Degrees{20.0f}, .SpeedMps = {.Min = 0.5f, .Max = 1.0f}}}
+                Emitter{.ConeVelocity = {.HalfAngleDeg = core::Degrees{20.0f}, .SpeedMps = {.Min = 0.5f, .Max = 1.0f}}}
             );
         case ParticleStartModule::Size:
             return MakeSection(
@@ -372,7 +374,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
-                "Eats the sprite away along a noise texture; with six_way_light it tears the thin edges first",
+                "Eats the sprite away along a noise texture; with SixWayLight it tears the thin edges first",
                 {ParticleRendererType::Sprite},
                 &Emitter::Dissolve,
                 std::move(
@@ -384,7 +386,7 @@ template <typename ValuesType, typename GetValuesType>
                         .Describe("0 is whole, 1 is gone")
                         .Field("EdgeWidth", &ParticleDissolve::EdgeWidth)
                         .Range(0.0, 1.0)
-                        .Describe("Glowing edge; not drawn with six_way_light")
+                        .Describe("Glowing edge; not drawn with SixWayLight")
                         .Field("EdgeColor", &ParticleDissolve::EdgeColor)
                         .LinearColor()
                         .Field("EdgeNits", &ParticleDissolve::EdgeNits)
@@ -417,7 +419,7 @@ template <typename ValuesType, typename GetValuesType>
         .Range(0.0, 1.0)
         .Describe(
             "How much the camera's exposure changes the glow: 1 is real light, white at night; lower keeps a fire's "
-            "colors at night, with emissive_nits set for a sunny day"
+            "colors at night, with EmissiveNits set for a sunny day"
         )
         .Field("Texture", &ParticleRender::Texture)
         .Field("SortPriority", &ParticleRender::SortPriority)
@@ -448,11 +450,11 @@ template <typename ValuesType, typename GetValuesType>
                         .Describe("A texture whose alpha stays still while the main one moves")
                         .Field("EmissionTexture", &ParticleRender::EmissionTexture)
                         .Describe(
-                            "The parts of the texture that glow, on the same frames: emissive_nits lights only these"
+                            "The parts of the texture that glow, on the same frames: EmissiveNits lights only these"
                         )
                         .Field("RefractionStrength", &ParticleRender::RefractionStrength)
                         .Range(0.0, ParticleMaxRefractionStrength)
-                        .Describe("Only with blend_mode Distortion: the bend, as a fraction of the view height")
+                        .Describe("Only with BlendMode Distortion: the bend, as a fraction of the view height")
                 )
             );
         case ParticleRendererType::Ribbon:
@@ -499,7 +501,7 @@ template <typename ValuesType, typename GetValuesType>
                         .Range(0.0, 1.0)
                         .Describe(
                             "How much the camera's exposure changes the light: 1 is real light; lower dims it at "
-                            "night, with intensity_lm set for a sunny day"
+                            "night, with IntensityLm set for a sunny day"
                         )
                         .Field("RangeM", &ParticleRender::RangeM)
                         .Required()
@@ -518,7 +520,7 @@ template <typename ValuesType, typename GetValuesType>
 [[nodiscard]] ParticleSection DescribeFlipbook() {
     return MakeSection(
         ParticleSectionKind::RenderOption,
-        "flipbook",
+        "Flipbook",
         "Plays the texture as a grid of frames",
         {ParticleRendererType::Sprite},
         [](Emitter& Owner) -> ParticleFlipbook& {
@@ -551,9 +553,9 @@ template <typename ValuesType, typename GetValuesType>
 [[nodiscard]] ParticleSection DescribeSixWayLight() {
     return MakeSection(
         ParticleSectionKind::RenderOption,
-        "six_way_light",
+        "SixWayLight",
         "Lights the sprite as a volume, for smoke and clouds: two textures baked with light from six sides take the "
-        "place of \"texture\" and \"lighting\"",
+        "place of \"Texture\" and \"Lighting\"",
         {ParticleRendererType::Sprite},
         [](Emitter& Owner) -> ParticleSixWayLight& {
             return Owner.Render.SixWayLight;
@@ -569,7 +571,7 @@ template <typename ValuesType, typename GetValuesType>
                 .Field("NegativeTexture", &ParticleSixWayLight::NegativeTexture)
                 .Required()
                 .Describe("Red, green, blue: light from the left, from below, from behind")
-                .Field("SelfShadow", &ParticleSixWayLight::SelfShadow)
+                .Field("SelfShadowScale", &ParticleSixWayLight::SelfShadowScale)
                 .AtLeast(0.0)
                 .Describe("How much the emitter's particles shade each other; 0 is not at all")
                 .Field("ShadesEffect", &ParticleSixWayLight::ShadesEffect)
@@ -589,7 +591,7 @@ template <typename ValuesType, typename GetValuesType>
 [[nodiscard]] ParticleSection DescribeStanding() {
     return MakeSection(
         ParticleSectionKind::RenderOption,
-        "standing",
+        "Standing",
         "Stands the sprite on its particle like a flame: its foot stays there, it points where the particle moves (up "
         "at rest) and turns to the camera around that direction only",
         {ParticleRendererType::Sprite},
@@ -610,7 +612,7 @@ template <typename ValuesType, typename GetValuesType>
 [[nodiscard]] ParticleSection DescribeUvDistortion() {
     return MakeSection(
         ParticleSectionKind::RenderOption,
-        "uv_distortion",
+        "UvDistortion",
         "Warps the texture with a noise texture",
         {ParticleRendererType::Sprite},
         [](Emitter& Owner) -> ParticleUvDistortion& {

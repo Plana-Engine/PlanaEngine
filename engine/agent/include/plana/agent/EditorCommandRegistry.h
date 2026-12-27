@@ -96,6 +96,7 @@ struct EditorCommand {
     std::string_view Name;
     EditorCommandHandler Run = nullptr;
     std::string Description;
+    bool ForEditorOnly = false;
     core::Json InputSchema;
 };
 
@@ -165,6 +166,8 @@ public:
     [[nodiscard]] u64 GetCommandsRun() const noexcept {
         return CommandsRun;
     }
+    // Ends the step that UndoStack::BeginGroup started; what it changed back to the file's values is saved again.
+    void EndUndoGroup(const EditSource& Source);
     [[nodiscard]] UndoStack& GetUndoStack() noexcept {
         return Undo;
     }
@@ -191,7 +194,7 @@ public:
         return UnsavedEdits;
     }
     // Called every frame by the Editor.
-    void KeepUnsavedEdits(UnsavedEditsFile::TimePoint Now) {
+    void AutosaveUnsavedEdits(UnsavedEditsFile::TimePoint Now) {
         UnsavedEdits.Update(TargetRuntime, CommandsRun, Now);
     }
     // The run ends without asking the person about their edits, so the next Editor offers them.

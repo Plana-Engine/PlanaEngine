@@ -1,268 +1,362 @@
 {
-  "schema_version": 5,
-  "screen": "editor_entity_row",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_entity_row",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "DropTarget": {
-          "action": "editor.attach_entity"
+          "Action": "editor.attach_entity"
         },
         "Node": {
-          "flex_direction": "Row",
-          "height": "22px"
+          "FlexDirection": "Row",
+          "Height": "22px"
         },
         "Panel": {
-          "style": "row"
+          "Style": "row"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.style",
-              "to": "Panel.style"
+              "From": "item.Style",
+              "To": "Panel.Style"
             }
           ]
         }
       }
     },
     {
-      "name": "indent",
-      "components": {
+      "Name": "indent",
+      "Components": {
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "flex_shrink_factor": 0,
-          "width": "0px"
+          "FlexShrinkFactor": 0,
+          "Width": "0px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.indent",
-              "to": "Node.width"
+              "From": "item.Indent",
+              "To": "Node.Width"
             }
           ]
         }
       }
     },
     {
-      "name": "expand",
-      "components": {
+      "Name": "expand",
+      "Components": {
+        "Panel": {},
         "Button": {
-          "style": "editor_item"
+          "Style": "editor_item"
         },
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "align_items": "Center",
-          "flex_shrink_factor": 0,
-          "justify_content": "Center",
-          "width": "18px"
-        },
-        "Panel": {
-          "style": "row"
+          "AlignItems": "Center",
+          "FlexShrinkFactor": 0,
+          "JustifyContent": "Center",
+          "Width": "18px"
         },
         "UiAction": {
-          "name": "editor.toggle_children"
+          "Name": "editor.toggle_children"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.has_children",
-              "to": "Visibility.value"
+              "From": "item.HasChildren",
+              "To": "Visibility.Value"
+            },
+            {
+              "From": "item.ButtonStyle",
+              "To": "Button.Style"
             }
           ]
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "expand_icon_box",
-      "components": {
+      "Name": "expand_icon_box",
+      "Components": {
         "ChildOf": {
-          "parent": "expand"
+          "Parent": "expand"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         }
       }
     },
     {
-      "name": "expand_icon",
-      "components": {
+      "Name": "expand_icon",
+      "Components": {
         "ChildOf": {
-          "parent": "expand_icon_box"
+          "Parent": "expand_icon_box"
         },
         "Node": {
-          "flex_shrink_factor": 0
+          "FlexShrinkFactor": 0
         },
         "Text": {
-          "key": "editor.icon.closed",
-          "style": "editor_icon_muted"
+          "Key": "editor.icon.closed",
+          "Style": "editor_icon_muted"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.arrow",
-              "to": "Text.key"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "button",
-      "components": {
-        "Button": {
-          "style": "editor_item"
-        },
-        "ChildOf": {
-          "parent": "row"
-        },
-        "DragSource": {
-          "payload": ""
-        },
-        "Node": {
-          "align_items": "Center",
-          "flex_direction": "Row",
-          "flex_grow_factor": 1,
-          "padding_left": "2px"
-        },
-        "Panel": {
-          "style": "row"
-        },
-        "UiAction": {
-          "name": "editor.select_entity"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.dragged",
-              "to": "DragSource.payload"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "entity_icon_box",
-      "components": {
-        "ChildOf": {
-          "parent": "button"
-        },
-        "Node": {
-          "flex_shrink_factor": 0,
-          "margin_right": "6px"
-        }
-      }
-    },
-    {
-      "name": "entity_icon",
-      "components": {
-        "ChildOf": {
-          "parent": "entity_icon_box"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        },
-        "Text": {
-          "key": "editor.icon.entity",
-          "style": "editor_icon_muted"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.kind_icon",
-              "to": "Text.key"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "label",
-      "components": {
-        "ChildOf": {
-          "parent": "button"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        },
-        "Text": {
-          "key": "editor.text"
-        },
-        "TextLayout": {
-          "line_break": "NoWrap"
-        },
-        "UiBind": {
-          "bindings": [
-            {
-              "from": "item.text",
-              "to": "Text.args.text"
+              "From": "item.Arrow",
+              "To": "Text.Key"
             },
             {
-              "from": "item.text_style",
-              "to": "Text.style"
+              "From": "item.ArrowStyle",
+              "To": "Text.Style"
             }
           ]
         }
       }
     },
     {
-      "name": "visibility",
-      "components": {
+      "Name": "button",
+      "Components": {
+        "Panel": {},
         "Button": {
-          "style": "editor_item"
+          "Style": "editor_item"
         },
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
+        },
+        "DragSource": {
+          "Payload": ""
         },
         "Node": {
-          "align_items": "Center",
-          "flex_shrink_factor": 0,
-          "justify_content": "Center",
-          "width": "26px"
-        },
-        "Panel": {
-          "style": "row"
+          "AlignItems": "Center",
+          "FlexDirection": "Row",
+          "FlexGrowFactor": 1,
+          "FlexShrinkFactor": 1,
+          "Padding.Left": "2px"
         },
         "UiAction": {
-          "name": "editor.toggle_visibility"
-        }
-      }
-    },
-    {
-      "name": "visibility_icon_box",
-      "components": {
-        "ChildOf": {
-          "parent": "visibility"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        }
-      }
-    },
-    {
-      "name": "visibility_icon",
-      "components": {
-        "ChildOf": {
-          "parent": "visibility_icon_box"
-        },
-        "Node": {
-          "flex_shrink_factor": 0
-        },
-        "Text": {
-          "key": "editor.icon.eye",
-          "style": "editor_icon_muted"
+          "Name": "editor.select_entity"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.visibility_icon",
-              "to": "Text.key"
+              "From": "item.Dragged",
+              "To": "DragSource.Payload"
+            },
+            {
+              "From": "item.ButtonStyle",
+              "To": "Button.Style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "entity_icon_box",
+      "Components": {
+        "ChildOf": {
+          "Parent": "button"
+        },
+        "Node": {
+          "FlexShrinkFactor": 0,
+          "Margin.Right": "6px"
+        }
+      }
+    },
+    {
+      "Name": "entity_icon",
+      "Components": {
+        "ChildOf": {
+          "Parent": "entity_icon_box"
+        },
+        "Node": {
+          "FlexShrinkFactor": 0
+        },
+        "Text": {
+          "Key": "editor.icon.entity",
+          "Style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.KindIcon",
+              "To": "Text.Key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "label_box",
+      "Components": {
+        "ChildOf": {
+          "Parent": "button"
+        },
+        "Node": {
+          "FlexDirection": "Row",
+          "FlexGrowFactor": 1,
+          "FlexShrinkFactor": 1,
+          "OverflowX": "Clip"
+        }
+      }
+    },
+    {
+      "Name": "label",
+      "Components": {
+        "ChildOf": {
+          "Parent": "label_box"
+        },
+        "Node": {
+          "FlexShrinkFactor": 0
+        },
+        "Text": {
+          "Key": "editor.text",
+          "Style": "editor_body"
+        },
+        "TextLayout": {
+          "LineBreak": "NoWrap"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.Text",
+              "To": "Text.Args.text"
+            },
+            {
+              "From": "item.TextStyle",
+              "To": "Text.Style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "visibility",
+      "Components": {
+        "Panel": {},
+        "Button": {
+          "Style": "editor_item"
+        },
+        "ChildOf": {
+          "Parent": "row"
+        },
+        "Node": {
+          "AlignItems": "Center",
+          "FlexShrinkFactor": 0,
+          "JustifyContent": "Center",
+          "Width": "26px"
+        },
+        "UiAction": {
+          "Name": "editor.toggle_visibility"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.ButtonStyle",
+              "To": "Button.Style"
+            },
+            {
+              "From": "item.HasEye",
+              "To": "Visibility.Value"
+            }
+          ]
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        }
+      }
+    },
+    {
+      "Name": "visibility_icon_box",
+      "Components": {
+        "ChildOf": {
+          "Parent": "visibility"
+        },
+        "Node": {
+          "FlexShrinkFactor": 0
+        }
+      }
+    },
+    {
+      "Name": "visibility_icon",
+      "Components": {
+        "ChildOf": {
+          "Parent": "visibility_icon_box"
+        },
+        "Node": {
+          "FlexShrinkFactor": 0
+        },
+        "Text": {
+          "Key": "editor.icon.eye",
+          "Style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.VisibilityIcon",
+              "To": "Text.Key"
+            },
+            {
+              "From": "item.VisibilityStyle",
+              "To": "Text.Style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "tip",
+      "Components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "Parent": "button"
+        },
+        "GlobalZIndex": {
+          "Value": 100
+        },
+        "Node": {
+          "BorderPixels": 1,
+          "BorderRadiusPixels": [5, 5, 5, 5],
+          "Left": "0px",
+          "MaxWidth": "420px",
+          "Padding.Bottom": "4px",
+          "Padding.Left": "8px",
+          "Padding.Right": "8px",
+          "Padding.Top": "4px",
+          "PositionType": "Absolute",
+          "Top": "22px"
+        },
+        "Panel": {
+          "Style": "editor_popup"
+        }
+      }
+    },
+    {
+      "Name": "tip_text",
+      "Components": {
+        "ChildOf": {
+          "Parent": "tip"
+        },
+        "Node": {
+          "FlexShrinkFactor": 1
+        },
+        "Text": {
+          "Key": "editor.text",
+          "Style": "editor_body"
+        },
+        "TextLayout": {
+          "LineBreak": "AnyCharacter"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.Text",
+              "To": "Text.Args.text"
             }
           ]
         }

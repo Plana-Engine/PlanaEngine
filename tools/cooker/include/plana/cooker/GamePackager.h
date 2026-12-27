@@ -7,7 +7,7 @@
 
 namespace plana::cooker {
 
-struct GamePackageRequest {
+struct GamePackageOptions {
     std::string BinDirectory;  // of a shipping build
     std::string GameName;
     std::string GameSourceDirectory;  // games/<GameName> of the checkout
@@ -31,6 +31,6 @@ struct GamePackageSummary {
 // Fails without writing anything when OutputDirectory already holds files, when a shader, content or license folder is
 // missing, or when a content JSON file names a local-only path ('engine://local/', 'game://local/'): local/ folders
 // hold assets that may not be redistributed (AGENTS.md rule local-only-content), so they never go into a package.
-[[nodiscard]] core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request);
+[[nodiscard]] core::Result<GamePackageSummary> PackageGame(const GamePackageOptions& Options);
 
 }  // namespace plana::cooker

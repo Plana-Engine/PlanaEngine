@@ -26,6 +26,9 @@ std::vector<HelpTopic> ParseHelpTopics(std::string_view Markdown) {
         while (Line.starts_with(' ')) {
             Line.remove_prefix(1);
         }
+        std::string Plain(Line);
+        std::erase(Plain, '`');
+        Line = Plain;
         const auto TakePrefix = [&Line](std::string_view Prefix) {
             const bool Found = Line.starts_with(Prefix);
             if (Found) {

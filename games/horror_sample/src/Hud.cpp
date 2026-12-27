@@ -4,11 +4,10 @@
 #include <format>
 #include <string>
 
-#include "plana/core/EnumNames.h"
+#include "plana/core/AssetPath.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/Player.h"
-#include "plana/gameplay/UiScreen.h"
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/games/horror_sample/Memos.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -29,8 +28,6 @@ using UpdateHudWorld = gameplay::GameWorld<
         world::GlobalTransformComponent,
         physics::ColliderComponent>,
     world::Writes<HorrorHudResource>>;
-using ScreenWorld = gameplay::
-    GameWorld<world::Reads<>, world::Writes<>, world::Sends<gameplay::OpenScreenRequest, gameplay::CloseScreenRequest>>;
 
 // Where the prompt of Target shows: the middle of its collider (a door's leaf, not its hinge), else its origin.
 core::WorldPosition64 PromptPositionOf(UpdateHudWorld& World, world::EntityId Target) {
@@ -79,23 +76,6 @@ void UpdateHud(UpdateHudWorld& World) {
     Hud.PromptPosition = PromptPositionOf(World, Focused);
 }
 
-template <HorrorState State>
-void OpenScreen(ScreenWorld& World) {
-    World.SendRequest(gameplay::OpenScreenRequest{.Path = ScreenOf(State)});
-}
-
-template <HorrorState State>
-void CloseScreen(ScreenWorld& World) {
-    World.SendRequest(gameplay::CloseScreenRequest{.Path = ScreenOf(State)});
-}
-
-template <HorrorState State>
-void AddScreenSystems(gameplay::GameSystemRegistrar& Systems) {
-    const std::string StateName = core::JsonKeyFromCppName(core::EnumName(State));
-    Systems.AddOnEnter(State, {.Name = std::format("horror_sample.open_{}_screen", StateName)}, OpenScreen<State>);
-    Systems.AddOnExit(State, {.Name = std::format("horror_sample.close_{}_screen", StateName)}, CloseScreen<State>);
-}
-
 }  // namespace
 
 const core::TypeDescriptor& HorrorHudResource::DescribeType() {
@@ -123,26 +103,16 @@ const core::TypeDescriptor& HorrorHudResource::DescribeType() {
     return Descriptor;
 }
 
-core::UiScreenPath ScreenOf(HorrorState State) {
-    switch (State) {
-        case HorrorState::Title:
-            return core::UiScreenPath("game://ui/title.ui.json");
-        case HorrorState::Playing:
-            return core::UiScreenPath("game://ui/hud.ui.json");
-        case HorrorState::Caught:
-            return core::UiScreenPath("game://ui/caught.ui.json");
-        case HorrorState::Escaped:
-            return core::UiScreenPath("game://ui/escaped.ui.json");
-    }
-    return {};
-}
-
 std::string KeyTextKey(core::StringId Key) {
     return std::format("item.{}", Key.GetText());
 }
 
 void RegisterHudComponents(gameplay::GameComponentRegistrar& Components) {
     Components.RegisterGameResource<HorrorHudResource>();
+    Components.RegisterStateScreen(HorrorState::Title, core::UiScreenPath("game://ui/title.ui.json"));
+    Components.RegisterStateScreen(HorrorState::Playing, core::UiScreenPath("game://ui/hud.ui.json"));
+    Components.RegisterStateScreen(HorrorState::Caught, core::UiScreenPath("game://ui/caught.ui.json"));
+    Components.RegisterStateScreen(HorrorState::Escaped, core::UiScreenPath("game://ui/escaped.ui.json"));
 }
 
 void RegisterHudSystems(gameplay::GameSystemRegistrar& Systems) {
@@ -151,10 +121,6 @@ void RegisterHudSystems(gameplay::GameSystemRegistrar& Systems) {
         {.Name = "horror_sample.update_hud", .Stage = world::SystemStage::Gameplay},
         UpdateHud
     );
-    AddScreenSystems<HorrorState::Title>(Systems);
-    AddScreenSystems<HorrorState::Playing>(Systems);
-    AddScreenSystems<HorrorState::Caught>(Systems);
-    AddScreenSystems<HorrorState::Escaped>(Systems);
 }
 
 }  // namespace plana::games::horror_sample

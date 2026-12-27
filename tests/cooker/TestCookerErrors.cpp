@@ -128,8 +128,6 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
         "m.gltf",
         "--model-prefix",
         "engine://models/m",
-        "--no-lods",
-        "--no-mips",
         "--force",
         "--json",
     });
@@ -139,8 +137,6 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
     CHECK(Full->LogicalPrefix == "engine://models/x");
     CHECK(Full->ModelPath == "m.gltf");
     CHECK(Full->ModelPrefix == "engine://models/m");
-    CHECK_FALSE(Full->GenerateLods);
-    CHECK_FALSE(Full->GenerateMipmaps);
     CHECK(Full->ForceRecook);
     CHECK(Full->PrintJson);
     CHECK_FALSE(Full->ShowHelp);
@@ -149,7 +145,6 @@ TEST_CASE("Cooker command line reads every option and names a bad one", "[cooker
     REQUIRE(Short);
     CHECK(Short->InputPath == "a.gltf");
     CHECK(Short->OutputCookedDirectory == "content/cooked");
-    CHECK(Short->GenerateLods);
     CHECK_FALSE(Short->PrintJson);
 
     const core::Result<cooker::CookerCliOptions> Help = Parse({"--json", "-h", "--bogus"});
@@ -214,7 +209,7 @@ TEST_CASE("Image decoding and texture cooking fail with the reason", "[cooker][t
     const std::string Out = (Temporary.Path / "cooked").string();
     CheckFails(
         cooker::CookImageFile((Temporary.Path / "missing.png").string(), Out, "", true, false),
-        core::ErrorCode::IoFailed,
+        core::ErrorCode::NotFound,
         "cannot open image"
     );
     WriteFile(Temporary.Path / "bad.png", "not a png");
@@ -223,6 +218,22 @@ TEST_CASE("Image decoding and texture cooking fail with the reason", "[cooker][t
     REQUIRE_FALSE(Bad);
     CHECK(Bad.error().Code == core::ErrorCode::InvalidData);
     CHECK(Bad.error().Message.find("bad.png: ") != std::string::npos);
+}
+
+TEST_CASE("The missing part of a cut-off picture is black, not whatever the memory held", "[cooker][texture]") {
+    constexpr usize Size = 64;
+    std::vector<u8> Tga(18, 0u);
+    Tga[2] = 2u;  // Uncompressed RGB.
+    Tga[12] = static_cast<u8>(Size);
+    Tga[14] = static_cast<u8>(Size);
+    Tga[16] = 24u;
+    Tga.insert(Tga.end(), Size, 200u);
+    const core::Result<cooker::DecodedImageRgba> Image = cooker::DecodeImageBytes(Tga);
+    REQUIRE(Image);
+    REQUIRE(Image->PixelsRgba8.size() == Size * Size * 4u);
+    CHECK(std::ranges::all_of(Image->PixelsRgba8, [](u8 Channel) {
+        return Channel == 0u || Channel == 200u || Channel == 255u;
+    }));
 }
 
 TEST_CASE("Audio decoding and cooking fail with the reason", "[cooker][audio]") {
@@ -240,7 +251,7 @@ TEST_CASE("Audio decoding and cooking fail with the reason", "[cooker][audio]") 
     const std::string Out = (Temporary.Path / "cooked").string();
     CheckFails(
         cooker::CookAudioFile((Temporary.Path / "missing.wav").string(), Out),
-        core::ErrorCode::IoFailed,
+        core::ErrorCode::NotFound,
         "cannot open audio source"
     );
     CheckFails(
@@ -321,7 +332,7 @@ TEST_CASE("Cooking into a folder whose manifest is damaged fails and leaves the 
     const std::filesystem::path Cooked = Temporary.Path / "cooked";
     const std::filesystem::path Manifest = Cooked / "asset_manifest.json";
     std::filesystem::create_directories(Cooked);
-    WriteFile(Manifest, R"({"assets": {"engine://models/other/mesh_0")");
+    WriteFile(Manifest, R"({"Assets": {"engine://models/other/mesh_0")");
     const std::uintmax_t SizeBefore = std::filesystem::file_size(Manifest);
 
     CheckFails(
@@ -402,7 +413,7 @@ TEST_CASE("Cooking a model again drops the assets it no longer has and keeps oth
     REQUIRE(Bytes);
     const core::Json Manifest =
         test::ValueOf(core::Json::Parse({reinterpret_cast<const char*>(Bytes->data()), Bytes->size()}));
-    const core::Json& Assets = Manifest["assets"];
+    const core::Json& Assets = Manifest["Assets"];
     CHECK_FALSE(Assets.Contains(OldClip));
     CHECK(Assets.Contains(NewClip));
     CHECK(Assets.Contains(OtherClip));
@@ -466,7 +477,7 @@ TEST_CASE("A glTF cook fails when a texture its sidecar names is missing", "[coo
     );
     WriteFile(
         Temporary.Path / "triangle.gltf.cook.json",
-        R"({"materials": [{"match": "Face", "face_sdf": "face_sfd.png"}]})"
+        R"({"Materials": [{"Match": "Face", "FaceSdf": "face_sfd.png"}]})"
     );
     const core::Result<cooker::GltfCookSummary> Cooked = cooker::CookGltfFile(
         (Temporary.Path / "triangle.gltf").string(),
@@ -496,7 +507,7 @@ TEST_CASE("A cook with --stamp names every file it read, so a build cooks again 
         };
         REQUIRE(cooker::RunCookerCli(Args) == 0);
         CHECK(std::filesystem::is_regular_file(Stamp));
-        std::string Rule = platform::ReadFileText(Stamp + ".d").value_or("");
+        std::string Rule = test::ValueOf(platform::ReadFileText(Stamp + ".d"));
         CHECK(Rule.starts_with(Stamp + ":"));
         return Rule;
     };
@@ -510,7 +521,7 @@ TEST_CASE("A cook with --stamp names every file it read, so a build cooks again 
         R"("textures": [{"source": 0}], "images": [{"uri": "paint%20%231.tga"}],
            "materials": [{"name": "Paint", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],)"
     );
-    WriteFile(Folder / "triangle.gltf.cook.json", R"({"materials": [{"match": "Paint", "ramp": "ramp.tga"}]})");
+    WriteFile(Folder / "triangle.gltf.cook.json", R"({"Materials": [{"Match": "Paint", "Ramp": "ramp.tga"}]})");
     const std::string ModelRule = CookAndReadRule("triangle.gltf");
     for (const std::string_view File :
          {"triangle.gltf", "triangle.bin", "paint\\ \\#1.tga", "triangle.gltf.cook.json", "ramp.tga"}) {
@@ -518,9 +529,9 @@ TEST_CASE("A cook with --stamp names every file it read, so a build cooks again 
         CHECK(ModelRule.contains(std::format("/my\\ models/{}", File)));
     }
 
-    WriteFile(Folder / "base.material.json", R"({"roughness": 0.5})");
-    WriteFile(Folder / "middle.material.json", R"({"parent": "base.material.json"})");
-    WriteFile(Folder / "child.material.json", R"({"parent": "middle.material.json"})");
+    WriteFile(Folder / "base.material.json", R"({"Roughness": 0.5})");
+    WriteFile(Folder / "middle.material.json", R"({"Parent": "base.material.json"})");
+    WriteFile(Folder / "child.material.json", R"({"Parent": "middle.material.json"})");
     const std::string MaterialRule = CookAndReadRule("child.material.json");
     CHECK(MaterialRule.contains("/my\\ models/middle.material.json"));
     CHECK(MaterialRule.contains("/my\\ models/base.material.json"));
@@ -576,12 +587,12 @@ TEST_CASE("A mesh without UVs still gets unit tangents along its surface", "[coo
     );
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const asset::MeshLease Lease = Assets.LoadMeshSync("engine://models/triangle/mesh_0");
-    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+    const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get());
     REQUIRE(Mesh != nullptr);
     REQUIRE(Mesh->Vertices.size() == 3u);
     for (const asset::PbrStaticVertex& Vertex : Mesh->Vertices) {
@@ -717,9 +728,9 @@ TEST_CASE("glTF and VMD cooking name a missing or unreadable input", "[cooker]")
 
     const std::string Vmd = (Temporary.Path / "dance.vmd").string();
     const std::string Model = (Temporary.Path / "model.gltf").string();
-    CheckFails(cooker::CookVmdFile(Vmd, Model, Out), core::ErrorCode::IoFailed, "cannot open motion");
+    CheckFails(cooker::CookVmdFile(Vmd, Model, Out), core::ErrorCode::NotFound, "cannot open motion");
     WriteFile(Temporary.Path / "dance.vmd", "Vocaloid Motion Data 0002");
-    CheckFails(cooker::CookVmdFile(Vmd, Model, Out), core::ErrorCode::IoFailed, "cannot open model");
+    CheckFails(cooker::CookVmdFile(Vmd, Model, Out), core::ErrorCode::NotFound, "cannot open model");
     CheckFails(
         cooker::CookVmdFile(Vmd, Model, Out, {.ModelPrefix = "models/m"}),
         core::ErrorCode::InvalidData,
@@ -730,6 +741,59 @@ TEST_CASE("glTF and VMD cooking name a missing or unreadable input", "[cooker]")
     REQUIRE_FALSE(Short);
     CHECK(Short.error().Code == core::ErrorCode::InvalidData);
     CHECK(Short.error().Message.find("dance.vmd: not a VMD file") != std::string::npos);
+}
+
+TEST_CASE("A glTF cook refuses an accessor that reaches past its data", "[cooker]") {
+    test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_gltf_accessor");
+    const std::string Source = (Temporary.Path / "triangle.gltf").string();
+    const std::string Out = (Temporary.Path / "cooked").string();
+    const auto CheckRefused = [&](std::string_view Right, std::string_view Wrong, std::string_view Reason) {
+        WriteTriangleGltf(Temporary.Path);
+        const core::Result<std::string> Text = platform::ReadFileText(Source);
+        REQUIRE(Text);
+        std::string Damaged = *Text;
+        const usize At = Damaged.find(Right);
+        REQUIRE(At != std::string::npos);
+        WriteFile(Source, Damaged.replace(At, Right.size(), Wrong));
+        INFO(Wrong);
+        CheckFails(
+            cooker::CookGltfFile(Source, Out, {.GenerateLods = false, .GenerateMipmaps = false}),
+            core::ErrorCode::InvalidData,
+            Reason
+        );
+    };
+    CheckRefused(R"("bufferView": 0)", R"("bufferView": 9)", "buffer view 9 does not exist");
+    CheckRefused(R"("buffer": 0)", R"("buffer": 3)", "buffer view 0 does not exist");
+    CheckRefused(R"("byteLength": 36)", R"("byteLength": 3600)", "past the end of its buffer");
+    CheckRefused(R"("byteLength": 36)", R"("byteLength": 35)", "accessor 0");
+    CheckRefused(R"("count": 3)", R"("count": 4)", "accessor 0");
+    CheckRefused(R"("count": 3)", R"("count": 4611686018427387904)", "accessor 0");
+    CheckRefused(R"("bufferView": 0, )", R"("bufferView": 0, "byteOffset": 100000, )", "accessor 0");
+    CheckRefused(
+        R"("bufferView": 0, )",
+        R"("sparse": {"count": 9, "indices": {"bufferView": 1, "componentType": 5123},
+                      "values": {"bufferView": 0}}, )",
+        "accessor 0"
+    );
+}
+
+TEST_CASE("A glTF cook refuses a triangle or a material that names what is not there", "[cooker]") {
+    test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_gltf_index");
+    const std::string Source = (Temporary.Path / "triangle.gltf").string();
+    const std::string Out = (Temporary.Path / "cooked").string();
+    const cooker::GltfCookOptions Options{.GenerateLods = false, .GenerateMipmaps = false};
+    constexpr std::string_view Glowing = R"("Materials": [{"emissiveFactor": [1, 1, 1]}],)";
+
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}])",
+        Glowing,
+        60000u
+    );
+    CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "out of vertex bounds");
+
+    WriteTriangleGltf(Temporary.Path, R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 7}])", Glowing);
+    CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "material 7");
 }
 
 TEST_CASE("VMD baking names what is wrong with the motion bytes", "[cooker][anim]") {

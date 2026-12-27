@@ -46,15 +46,21 @@ struct LogReadParams {
     std::optional<core::LogCategory> Category;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<LogReadParams>()
-                                                           .Field("AfterSequence", &LogReadParams::AfterSequence)
-                                                           .Field("Limit", &LogReadParams::Limit)
-                                                           .Range(1.0, 500.0)
-                                                           .Field("MinLevel", &LogReadParams::MinLevel)
-                                                           .OneOf(LogLevelNames)
-                                                           .Field("Contains", &LogReadParams::Contains)
-                                                           .Field("Category", &LogReadParams::Category)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<LogReadParams>()
+                .Field("AfterSequence", &LogReadParams::AfterSequence)
+                .Describe("Only lines after this one: LastSequence of the last answer")
+                .Field("Limit", &LogReadParams::Limit)
+                .Range(1.0, 500.0)
+                .Describe("Most lines to return")
+                .Field("MinLevel", &LogReadParams::MinLevel)
+                .OneOf(LogLevelNames)
+                .Describe("This level and worse")
+                .Field("Contains", &LogReadParams::Contains)
+                .Describe("Only lines with this text, its category or system included")
+                .Field("Category", &LogReadParams::Category)
+                .Describe("Left out: every category")
+                .Build();
         return Descriptor;
     }
 };
@@ -68,21 +74,30 @@ struct LogSetLevelParams {
                                                            .Field("Level", &LogSetLevelParams::Level)
                                                            .Required()
                                                            .OneOf(LogLevelNames)
+                                                           .Describe("The lowest level kept")
                                                            .Field("Category", &LogSetLevelParams::Category)
+                                                           .Describe("Left out: every category")
                                                            .Build();
         return Descriptor;
     }
 };
 
 struct PerformanceInspectParams {
-    bool ResetPeaks = false;
-    u32 TopSystems = 5;
+    u32 MaxSystems = 5;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<PerformanceInspectParams>()
-                                                           .Field("ResetPeaks", &PerformanceInspectParams::ResetPeaks)
-                                                           .Field("TopSystems", &PerformanceInspectParams::TopSystems)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<PerformanceInspectParams>()
+                .Field("MaxSystems", &PerformanceInspectParams::MaxSystems)
+                .Describe("How many of the slowest systems to list; 0 is all")
+                .Build();
+        return Descriptor;
+    }
+};
+
+struct PerformanceResetParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<PerformanceResetParams>().Build();
         return Descriptor;
     }
 };
@@ -154,19 +169,27 @@ struct DebugDrawParams {
     std::optional<DebugDrawSphereParams> Sphere;
     std::optional<DebugDrawAxesParams> Axes;
     bool DepthTest = true;
-    u32 DurationFrames = 1;
+    std::optional<u32> DurationFrames;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<DebugDrawParams>()
-                                                           .Field("Clear", &DebugDrawParams::Clear)
-                                                           .Describe("true removes the shapes drawn before")
-                                                           .Field("Line", &DebugDrawParams::Line)
-                                                           .Field("Box", &DebugDrawParams::Box)
-                                                           .Field("Sphere", &DebugDrawParams::Sphere)
-                                                           .Field("Axes", &DebugDrawParams::Axes)
-                                                           .Field("DepthTest", &DebugDrawParams::DepthTest)
-                                                           .Field("DurationFrames", &DebugDrawParams::DurationFrames)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<DebugDrawParams>()
+                .Field("Clear", &DebugDrawParams::Clear)
+                .Describe("true removes the shapes drawn before")
+                .Field("Line", &DebugDrawParams::Line)
+                .Describe("Draw a line between two world positions")
+                .Field("Box", &DebugDrawParams::Box)
+                .Describe("Draw an upright box")
+                .Field("Sphere", &DebugDrawParams::Sphere)
+                .Describe("Draw a sphere")
+                .Field("Axes", &DebugDrawParams::Axes)
+                .Describe("Draw the world axes at a point")
+                .Field("DepthTest", &DebugDrawParams::DepthTest)
+                .Describe("false shows the shapes through what stands in front")
+                .Field("DurationFrames", &DebugDrawParams::DurationFrames)
+                .AtLeast(1)
+                .Describe("How many frames the shapes stay; without it they stay until clear")
+                .Build();
         return Descriptor;
     }
 };
@@ -195,23 +218,23 @@ struct DebugDrawParams {
     });
     const usize Omitted = Read.Entries.size() - std::min<usize>(Read.Entries.size(), Params.Limit);
     Read.Entries.erase(Read.Entries.begin(), Read.Entries.begin() + static_cast<std::ptrdiff_t>(Omitted));
-    Read.OmittedCount = Omitted;
+    Read.OverLimitCount = Omitted;
     return Read;
 }
 
 [[nodiscard]] core::Json DescribeLogLine(const core::LogHistoryEntry& Entry) {
     core::Json Line{
-        {"sequence", Entry.Sequence},
-        {"level", std::string(core::Logger::LevelToString(Entry.Level))},
-        {"category", std::string(core::Logger::CategoryToString(Entry.Category))},
-        {"message", Entry.Message},
+        {"Sequence", Entry.Sequence},
+        {"Level", std::string(core::Logger::LevelToString(Entry.Level))},
+        {"Category", std::string(core::Logger::CategoryToString(Entry.Category))},
+        {"Message", Entry.Message},
     };
     if (!Entry.Source.empty()) {
-        Line["source"] = Entry.Source;
+        Line["Source"] = Entry.Source;
     }
     if (!Entry.SystemName.empty()) {
-        Line["system"] = Entry.SystemName;
-        Line["tick"] = Entry.SimTick;
+        Line["System"] = Entry.SystemName;
+        Line["Tick"] = Entry.SimTick;
     }
     return Line;
 }
@@ -232,15 +255,15 @@ core::Result<core::Json> HandleLogRead(EditorCommandRegistry& Commands, const Lo
         Lines.PushBack(DescribeLogLine(Entry));
     }
     return core::Json{
-        {"lines", std::move(Lines)},
-        {"last_sequence", Read.LastSequence},
-        {"omitted", Read.OmittedCount},
-        {"dropped", Read.DroppedCount},
-        {"warnings_since", History.CountOfLevelAfter(Params.AfterSequence, core::LogLevel::Warn)},
-        {"errors_since",
+        {"Lines", std::move(Lines)},
+        {"LastSequence", Read.LastSequence},
+        {"Omitted", Read.OverLimitCount},
+        {"Dropped", Read.EvictedCount},
+        {"WarningsSince", History.CountOfLevelAfter(Params.AfterSequence, core::LogLevel::Warn)},
+        {"ErrorsSince",
          History.CountOfLevelAfter(Params.AfterSequence, core::LogLevel::Error) +
              History.CountOfLevelAfter(Params.AfterSequence, core::LogLevel::Fatal)},
-        {"min_levels", LogMinLevelsJson()},
+        {"MinLevels", LogMinLevelsJson()},
     };
 }
 
@@ -255,16 +278,17 @@ core::Result<core::Json> HandleLogSetLevel(EditorCommandRegistry&, const LogSetL
     } else {
         core::Logger::SetMinLevel(*Level);
     }
-    return core::Json{{"min_levels", LogMinLevelsJson()}};
+    return core::Json{{"MinLevels", LogMinLevelsJson()}};
 }
 
 core::Result<core::Json> HandleDebugDraw(EditorCommandRegistry& Commands, const DebugDrawParams& Params) {
     world::DebugDrawBuffer& Debug = Commands.GetRuntime().GetWorld().GetDebugDraw();
+    const u32 DurationFrames = Params.DurationFrames.value_or(world::DebugLineCommand::UntilCleared);
     if (Params.Clear) {
         Debug.Clear();
     }
     if (const std::optional<DebugDrawLineParams>& Line = Params.Line) {
-        Debug.AddLine(Line->Start, Line->End, Line->Color, Params.DepthTest, Params.DurationFrames);
+        Debug.AddLine(Line->Start, Line->End, Line->Color, Params.DepthTest, DurationFrames);
     }
     if (const std::optional<DebugDrawBoxParams>& Box = Params.Box) {
         Debug.AddWireBox(
@@ -273,14 +297,14 @@ core::Result<core::Json> HandleDebugDraw(EditorCommandRegistry& Commands, const 
             core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
             Box->Color,
             Params.DepthTest,
-            Params.DurationFrames
+            DurationFrames
         );
     }
     if (const std::optional<DebugDrawSphereParams>& Sphere = Params.Sphere) {
-        Debug.AddWireSphere(Sphere->Center, Sphere->Radius, Sphere->Color, 16, Params.DepthTest, Params.DurationFrames);
+        Debug.AddWireSphere(Sphere->Center, Sphere->Radius, Sphere->Color, 16, Params.DepthTest, DurationFrames);
     }
     if (const std::optional<DebugDrawAxesParams>& Axes = Params.Axes) {
-        Debug.AddWorldAxes(Axes->Origin, Axes->Length, Params.DepthTest, Params.DurationFrames);
+        Debug.AddWorldAxes(Axes->Origin, Axes->Length, Params.DepthTest, DurationFrames);
     }
     return Debug.Inspect();
 }
@@ -290,8 +314,13 @@ core::Result<core::Json> HandlePerformanceSnapshot(
     const PerformanceInspectParams& Params
 ) {
     return Commands.GetRuntime().CapturePerformanceSnapshot(
-        runtime::PerformanceSnapshotOptions{.ResetPeaks = Params.ResetPeaks, .TopSystems = Params.TopSystems}
+        runtime::PerformanceSnapshotOptions{.MaxSystems = Params.MaxSystems}
     );
+}
+
+core::Result<core::Json> HandlePerformanceReset(EditorCommandRegistry& Commands, const PerformanceResetParams&) {
+    Commands.GetRuntime().ResetPerformancePeaks();
+    return core::Json::MakeObject();
 }
 
 }  // namespace
@@ -300,7 +329,11 @@ core::Json EditorCommandRegistry::ReadNewProblems(u64 AfterSequence) {
     constexpr u32 MaxLines = 5;
     core::Result<core::Json> Read =
         HandleLogRead(*this, LogReadParams{.AfterSequence = AfterSequence, .Limit = MaxLines});
-    return Read ? *std::move(Read) : core::Json{};
+    if (!Read) {
+        PLANA_LOG_WARN("New log lines cannot be told: {}", Read.error().Message);
+        return {};
+    }
+    return *std::move(Read);
 }
 
 std::vector<EditorCommand> ListDebugCommands(const world::World&) {
@@ -308,35 +341,38 @@ std::vector<EditorCommand> ListDebugCommands(const world::World&) {
         MakeCommand<EditorCommandKind::Query, &HandleLogRead>(
             "log_read",
             "Read the engine's recent log lines (newest kept: 2000). Default: warnings and errors only. Pass "
-            "after_sequence = the last_sequence of your previous read to get only new lines; check this "
+            "AfterSequence = the LastSequence of your previous read to get only new lines; check this "
             "after changing the game or rebuilding, since problems often show only in the log. A line logged "
-            "inside a scheduled system also has system (its name) and tick (the simulation tick). contains "
-            "filters by text (message, category or system); category keeps one category (the module that "
-            "logged: Render, Physics, Game ...). min_levels in the reply is each category's lowest kept level "
+            "inside a scheduled system also has System (its name) and Tick (the simulation tick). Contains "
+            "filters by text (Message, Category or System); Category keeps one category (the module that "
+            "logged: Render, Physics, Game ...). MinLevels in the reply is each category's lowest kept level "
             "(log_set_level changes it)"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleLogSetLevel>(
             "log_set_level",
-            "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without category, "
+            "Set the lowest log level the engine keeps, for one category (\"Physics\") or, without Category, "
             "for all. Lines below it are never made, so log_read cannot show them. Every category starts at "
             "info; use debug on one category while chasing a problem, then set it back to info. "
-            "Live only (the person sets start values with --log-level). log_read's min_levels shows the "
+            "Live only (the person sets start values with --log-level). log_read's MinLevels shows the "
             "current levels"
         ),
         MakeCommand<EditorCommandKind::Query, &HandlePerformanceSnapshot>(
             "perf_inspect",
             "Where frame time goes; use it for 'slow', 'stutter' or 'fps'. Gives frame time average, "
             "max and p50/p95/p99 of the recent frames, the slowest recent frame broken down into "
-            "stages and its slowest systems, the systems with the most total time (top_systems, "
+            "stages and its slowest systems, the systems with the most total time (MaxSystems, "
             "default 5, 0 = all), per-stage CPU time, GPU time per render pass (the last measured "
             "frame, read without waiting for the GPU), draw counts, long frames, audio underruns, and the memory of "
             "the process and the GPU (compare two answers some minutes apart to find a leak). "
-            "Start from the largest number. reset_peaks starts a new measuring window: maxima and the "
-            "recent frames are cleared after this answer"
+            "Start from the largest number. perf_reset starts a new measuring window"
+        ),
+        MakeCommand<EditorCommandKind::Control, &HandlePerformanceReset>(
+            "perf_reset",
+            "Clear the maxima and the recent frames that perf_inspect shows, to measure from now on"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleDebugDraw>(
             "debug_draw",
-            "Draw debug shapes in WorldPosition64 coordinates: give the shapes to draw (line, box, sphere, axes), "
+            "Draw debug shapes in WorldPosition64 coordinates: give the shapes to draw (Line, Box, Sphere, Axes), "
             "each with its own fields. Returns what is drawn now"
         ),
     };

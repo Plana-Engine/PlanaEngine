@@ -28,6 +28,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from cc0_assets import ROOT, PolyHaven, PolyHavenModel, download_all  # noqa: E402
 from downloads_directory import downloads_directory  # noqa: E402
 from gltf_mesh import GltfWriter, Part, grid_triangles, join, read_parts, smooth_normals  # noqa: E402
+from no_arguments import refuse_arguments  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "campfire"
 OUTPUT = ROOT / "content" / "models" / "campfire"
@@ -554,4 +555,5 @@ def main():
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     main()

@@ -30,7 +30,7 @@ public:
         Bool,
         Integer,
         Unsigned,
-        Number,
+        Float,
         String,
         Array,
         Object,
@@ -80,7 +80,7 @@ public:
         return GetKind() == Kind::Integer || GetKind() == Kind::Unsigned;
     }
     [[nodiscard]] bool IsNumber() const noexcept {
-        return IsInteger() || GetKind() == Kind::Number;
+        return IsInteger() || GetKind() == Kind::Float;
     }
     [[nodiscard]] bool IsString() const noexcept {
         return GetKind() == Kind::String;

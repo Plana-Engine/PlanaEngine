@@ -18,7 +18,7 @@ public:
     // A unit vector in the listener's axes, or zero for a sound without a direction.
     void SetDirection(const core::Vec3& InDirection);
     // Null for speakers. The filters must outlive their use here.
-    void SetHeadphones(const HeadphoneFilters* InFilters);
+    void SetHrtfFilters(const HeadphoneFilters* InFilters);
 
     void Process(const f32* In, f32* Out, u32 FrameCount);
 
@@ -37,7 +37,7 @@ private:
         std::array<f32, EarHistoryFrames + BlockFrames> Delayed{};
     };
     struct HeadphoneState {
-        EarFilters Now{};
+        EarHrtfFilters Now{};
         std::array<f32, MonoHistoryFrames + BlockFrames> Mono{};
         Ear Left;
         Ear Right;

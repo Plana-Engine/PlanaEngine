@@ -87,7 +87,7 @@ GpuSubmeshDrawSlice Renderer::ImplState::MakeSeaSlice(const RenderObject& Object
     };
     Slice.LocalSphereRadius = glm::length(ActiveScene.Sea->HalfExtentsXzM);
     Slice.MaterialIndex =
-        AssetCache.ResolveMaterial(*Assets, Object.MaterialOverridePath.GetText(), Object.WaitForAssetLoad);
+        AssetCache.ResolveMaterial(*Assets, Object.MaterialOverridePath.GetText(), Object.WaitForAssets);
     Slice.DoubleSided = AssetCache.IsMaterialDoubleSided(Slice.MaterialIndex);
     Slice.AlphaBlend = AssetCache.IsMaterialAlphaBlend(Slice.MaterialIndex);
     return Slice;

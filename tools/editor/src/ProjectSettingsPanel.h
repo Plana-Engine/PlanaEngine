@@ -14,13 +14,14 @@
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
 struct EditorContext;
 
 struct EditorProjectSettingsResource {
-    static constexpr std::string_view ResourceName = "EditorProjectSettings";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // Project Settings: the categories (Label, Style the row's panel) and the picked one's fields.
     bool Shown = false;

@@ -1,27 +1,27 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "bag_lighter",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "bag_lighter",
+  "Entities": [
     {
-      "name": "BagLighter",
-      "components": {
+      "Name": "BagLighter",
+      "Components": {
         "Transform": {},
         "BagItem": {
-          "count": 1,
-          "kind": "lighter",
-          "label_offset_m": [0.0, 0.0, 0.05],
-          "order": 5,
-          "sort": "keepsake",
-          "weight_kg": 0.1
+          "Count": 1,
+          "Kind": "lighter",
+          "LabelOffsetM": [0.0, 0.0, 0.05],
+          "Order": 5,
+          "Sort": "keepsake",
+          "WeightKg": 0.1
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/vintage_lighter/vintage_lighter.glb/mesh_0"
+          "MeshAssetPath": "game://models/vintage_lighter/vintage_lighter.glb/mesh_0"
         },
         "ScanTarget": {
-          "height_m": 0.045,
-          "kind": "lighter",
-          "size_m": 0.09
+          "HeightM": 0.045,
+          "Kind": "lighter",
+          "SizeM": 0.09
         }
       }
     }

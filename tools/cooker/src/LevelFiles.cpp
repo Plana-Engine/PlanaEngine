@@ -118,7 +118,8 @@ core::Result<LevelFiles> FindLevelFiles(const fs::path& GameFolder) {
 
     NamesOfOwners Named{{std::string(Everybody), {}}};
     for (const auto& [Name, File] : *Files) {
-        if (Name.starts_with(SceneFolder) && Name.ends_with(SceneSuffix)) {
+        // A scene in a folder of its own is a variant that a level opens, such as its night.
+        if (Name.starts_with(SceneFolder) && Name.ends_with(SceneSuffix) && Name.rfind('/') < SceneFolder.size()) {
             Named[Name.substr(SceneFolder.size(), Name.size() - SceneFolder.size() - SceneSuffix.size())] = {Name};
         }
     }

@@ -1,6 +1,7 @@
 #include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -143,25 +144,25 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     const plana::core::Result<Json> ParsedText =
         Json::Parse(R"({"b": [1, -2, 3.5, null, true, "s"], "a": {"c": 18446744073709551615}})");
     REQUIRE(ParsedText.has_value());
-    const Json Document = ParsedText.value_or(Json());
+    const Json Document = test::ValueOf(ParsedText);
     const Json* Parsed = &Document;
     CHECK(Parsed->Members().begin()->first == "a");
     CHECK(Parsed->Find("b")->Element(0)->GetKind() == Json::Kind::Unsigned);
     CHECK(Parsed->Find("b")->Element(1)->GetKind() == Json::Kind::Integer);
-    CHECK(Parsed->Find("b")->Element(2)->GetKind() == Json::Kind::Number);
+    CHECK(Parsed->Find("b")->Element(2)->GetKind() == Json::Kind::Float);
     CHECK(Parsed->Find("b")->Element(3)->IsNull());
     CHECK(Parsed->Find("b")->Element(4)->IsBool());
     CHECK(Parsed->Find("b")->Element(5)->IsString());
     CHECK(Parsed->Find("a")->Find("c")->AsU64() == std::numeric_limits<u64>::max());
     CHECK(plana::test::ValueOf(Json::Parse("[1, [2, [3]]]")) == Json{1, Json{2, Json::MakeArray({3})}});
-    const Json Duplicates = Json::Parse(R"({"k": 1, "k": 2})").value_or(Json());
+    const Json Duplicates = test::ValueOf(Json::Parse(R"({"k": 1, "k": 2})"));
     CHECK(Duplicates.Find("k")->AsI32() == 2);
 
     const std::string Error = plana::test::FailureMessage(Json::Parse("{\n  \"a\": }"));
     CHECK(Error == R"(parse error at line 2, column 8 near '"a": }')");
     CHECK_FALSE(Json::Parse("[1] trailing").has_value());
     CHECK_FALSE(Json::Parse("").has_value());
-    const Json Commented = Json::Parse("// header\n{\"a\": 1 /* inline */}").value_or(Json());
+    const Json Commented = test::ValueOf(Json::Parse("// header\n{\"a\": 1 /* inline */}"));
     CHECK(Commented.Find("a")->AsI32() == 1);
 
     CHECK(
@@ -174,16 +175,16 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
 TEST_CASE("Canonical JSON puts the keys that say what an object is first", "[core]") {
     using namespace plana;
 
-    const Json Module{{"angle_deg", 10.0}, {"speed_mps", Json{{"random", Json{0.3, 0.6}}}}, {"type", "ConeVelocity"}};
+    const Json Module{{"angle_deg", 10.0}, {"speed_mps", Json{{"random", Json{0.3, 0.6}}}}, {"Type", "ConeVelocity"}};
     CHECK(
         core::ToCanonicalJsonText(Module) ==
-        "{\n  \"type\": \"ConeVelocity\",\n  \"angle_deg\": 10.0,\n  \"speed_mps\": {\n    \"random\": [0.3, 0.6]\n  "
+        "{\n  \"Type\": \"ConeVelocity\",\n  \"angle_deg\": 10.0,\n  \"speed_mps\": {\n    \"random\": [0.3, 0.6]\n  "
         "}\n}\n"
     );
-    const Json Header{{"entities", Json::MakeArray()}, {"name", Json{{"x", 1}}}, {"schema_version", 5}, {"a", 1}};
+    const Json Header{{"Entities", Json::MakeArray()}, {"Name", Json{{"x", 1}}}, {"SchemaVersion", 5}, {"A", 1}};
     CHECK(
         core::ToCanonicalJsonText(Header) ==
-        "{\n  \"schema_version\": 5,\n  \"name\": {\n    \"x\": 1\n  },\n  \"a\": 1,\n  \"entities\": []\n}\n"
+        "{\n  \"SchemaVersion\": 5,\n  \"Name\": {\n    \"x\": 1\n  },\n  \"A\": 1,\n  \"Entities\": []\n}\n"
     );
 }
 
@@ -205,7 +206,7 @@ TEST_CASE("Json parses and writes text: integer kinds, big numbers, non-finite f
     const plana::core::Result<Json> ParsedText =
         Json::Parse(R"({"a": [1, -2, 2.5, "s", true, null], "o": {"k": 18446744073709551615}})");
     REQUIRE(ParsedText.has_value());
-    const Json Parsed = ParsedText.value_or(Json());
+    const Json Parsed = test::ValueOf(ParsedText);
     CHECK(Parsed.Find("a")->Element(0)->GetKind() == Json::Kind::Unsigned);
     CHECK(Parsed.Find("a")->Element(1)->GetKind() == Json::Kind::Integer);
     CHECK(core::ToCompactJsonText(Parsed) == "{\"a\":[1,-2,2.5,\"s\",true,null],\"o\":{\"k\":18446744073709551615}}");
@@ -223,6 +224,16 @@ TEST_CASE("Json parses and writes text: integer kinds, big numbers, non-finite f
     CHECK(Pair["pair"].Size() == 2u);
     CHECK(Json::MakeArray({Item}).Size() == 1u);
     CHECK(Json::MakeArray({Item})[0] == Item);
+}
+
+TEST_CASE("Json refuses text nested so deep that visiting it would use up the stack", "[core]") {
+    const auto Nested = [](plana::usize Levels) {
+        return std::string(Levels, '[') + std::string(Levels, ']');
+    };
+    CHECK(Json::Parse(Nested(256)).has_value());
+    const plana::core::Result<Json> TooDeep = Json::Parse(Nested(300'000));
+    REQUIRE_FALSE(TooDeep.has_value());
+    CHECK_THAT(TooDeep.error().Message, Catch::Matchers::ContainsSubstring("256 levels"));
 }
 
 TEST_CASE("Json index operators, element erase and StringOr", "[core]") {

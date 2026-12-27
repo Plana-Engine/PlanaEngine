@@ -81,7 +81,7 @@ bool GpuArena::Upload(rhi::Device& Device, std::span<const std::byte> Bytes, Are
 rhi::BufferDescription GpuArena::DescribeBuffer(u32 Capacity) const {
     return rhi::BufferDescription{
         .SizeBytes = Capacity * Description.ElementBytes,
-        .Usage = Description.Usage | rhi::BufferUsage::StagingSource,
+        .Usage = Description.Usage | rhi::BufferUsage::TransferSource,
         .Memory = rhi::MemoryUsage::GpuOnly,
         .DebugName = Description.DebugName,
     };

@@ -15,7 +15,14 @@ using namespace plana;
 TEST_CASE("The Editor starts again after a crash where it was, once", "[editor][crash]") {
     CHECK(
         editor::BuildCrashRelaunchArguments(
-            {"--editor", "--scene", "engine://scenes/a.scene.json", "--after-crash", "11", "--no-validation"},
+            {"--editor",
+             "--scene",
+             "engine://scenes/a.scene.json",
+             "--after-crash",
+             "11",
+             "--after-restart",
+             "10",
+             "--no-validation"},
             "engine://scenes/b.scene.json",
             "exe/ai_chat_2",
             4000,

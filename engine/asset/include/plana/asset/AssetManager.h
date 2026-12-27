@@ -5,11 +5,13 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/asset/HumanoidTypes.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -70,10 +72,13 @@ private:
 };
 
 using MeshLease = AssetLease<MeshAssetHandle>;
+// A handle taken by accident would outlive its lease.
+static_assert(!std::is_convertible_v<const MeshLease&, MeshAssetHandle>);
 using TextureLease = AssetLease<TextureAssetHandle>;
 using MaterialLease = AssetLease<MaterialAssetHandle>;
 using SkeletonLease = AssetLease<SkeletonAssetHandle>;
 using AnimationLease = AssetLease<AnimationAssetHandle>;
+using TerrainLease = AssetLease<TerrainAssetHandle>;
 
 class AssetManager {
 public:
@@ -88,7 +93,7 @@ public:
 
     [[nodiscard]] bool Initialize(
         platform::VirtualFileSystem& InVfs,
-        core::JobSystem& InJobs,
+        core::JobPool& InJobs,
         std::string_view ManifestLogicalPath = "cooked/asset_manifest.json"
     );
     void Shutdown();
@@ -109,7 +114,11 @@ public:
         const std::function<void(ChunkReadResult&&)>& CompletionCallback
     );
 
-    [[nodiscard]] std::string ResolveCookedPath(std::string_view AssetKey) const;
+    [[nodiscard]] std::optional<std::string> FindCookedPath(std::string_view AssetKey) const;
+    // Several keys may name one cooked file.
+    [[nodiscard]] bool IsSameAsset(std::string_view AssetKey, std::string_view OtherKey) const;
+    // Unknown when no asset manifest lists the key.
+    [[nodiscard]] AssetKind GetCookedKind(std::string_view AssetKey) const;
     [[nodiscard]] const CookedModelEntry* FindCookedModel(std::string_view SourceLogicalPath) const;
     // Models cooked with a mesh and a humanoid avatar, in order of their keys.
     [[nodiscard]] std::vector<CookedModelEntry> ListHumanoidModels() const;
@@ -120,27 +129,32 @@ public:
     [[nodiscard]] MeshLease LoadMeshAsync(std::string_view AssetKey);
     [[nodiscard]] MeshLease LoadMeshSync(std::string_view AssetKey);
     MeshLease RegisterMemoryMesh(std::string_view LogicalKey, MeshAssetData Data);
-    [[nodiscard]] MeshAssetPtr GetMesh(MeshAssetHandle Handle) const;
+    [[nodiscard]] MeshAssetPtr TryGetMesh(MeshAssetHandle Handle) const;
 
     [[nodiscard]] TextureLease LoadTextureAsync(std::string_view AssetKey);
     [[nodiscard]] TextureLease LoadTextureSync(std::string_view AssetKey);
     TextureLease RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data);
-    [[nodiscard]] TextureAssetPtr GetTexture(TextureAssetHandle Handle) const;
+    [[nodiscard]] TextureAssetPtr TryGetTexture(TextureAssetHandle Handle) const;
 
     [[nodiscard]] MaterialLease LoadMaterialAsync(std::string_view AssetKey);
     [[nodiscard]] MaterialLease LoadMaterialSync(std::string_view AssetKey);
     MaterialLease RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data);
-    [[nodiscard]] MaterialAssetPtr GetMaterial(MaterialAssetHandle Handle) const;
+    [[nodiscard]] MaterialAssetPtr TryGetMaterial(MaterialAssetHandle Handle) const;
 
     [[nodiscard]] SkeletonLease LoadSkeletonAsync(std::string_view AssetKey);
     [[nodiscard]] SkeletonLease LoadSkeletonSync(std::string_view AssetKey);
     SkeletonLease RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data);
-    [[nodiscard]] SkeletonAssetPtr GetSkeleton(SkeletonAssetHandle Handle) const;
+    [[nodiscard]] SkeletonAssetPtr TryGetSkeleton(SkeletonAssetHandle Handle) const;
 
     [[nodiscard]] AnimationLease LoadAnimationAsync(std::string_view AssetKey);
     [[nodiscard]] AnimationLease LoadAnimationSync(std::string_view AssetKey);
     AnimationLease RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);
-    [[nodiscard]] AnimationAssetPtr GetAnimation(AnimationAssetHandle Handle) const;
+    [[nodiscard]] AnimationAssetPtr TryGetAnimation(AnimationAssetHandle Handle) const;
+
+    [[nodiscard]] TerrainLease LoadTerrainAsync(std::string_view AssetKey);
+    [[nodiscard]] TerrainLease LoadTerrainSync(std::string_view AssetKey);
+    TerrainLease RegisterMemoryTerrain(std::string_view LogicalKey, TerrainAssetData Data);
+    [[nodiscard]] TerrainAssetPtr TryGetTerrain(TerrainAssetHandle Handle) const;
 
     template <typename HandleType>
     [[nodiscard]] AssetLoadState GetState(HandleType Handle) const;

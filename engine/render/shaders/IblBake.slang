@@ -120,14 +120,14 @@ float2 IntegrateBrdf(float NdotV, float Roughness, uint NumSamples) {
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     uint Samples = max(Push.SampleCount, 16u);
 
-    if (Push.Mode == 3u) {
+    if (Push.Mode == IblBakeMode::BrdfLut) {
         float2 Brdf = IntegrateBrdf(Input.Uv.x, Input.Uv.y, Samples);
         return float4(Brdf.x, Brdf.y, 0.0, 1.0);
     }
 
     float3 Direction = CubeFaceUvToDirection(Push.FaceIndex, Input.Uv);
 
-    if (Push.Mode == 0u) {
+    if (Push.Mode == IblBakeMode::Sky) {
         if (Push.SkyTextureBindless != 0xFFFFFFFFu) {
             return float4(SamplePanorama(Direction), 1.0);
         }
@@ -144,7 +144,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         return float4(Sky / float(TapsPerAxis * TapsPerAxis), 1.0);
     }
 
-    if (Push.Mode == 1u) {
+    if (Push.Mode == IblBakeMode::Irradiance) {
         return float4(IntegrateIrradiance(Direction), 1.0);
     }
 

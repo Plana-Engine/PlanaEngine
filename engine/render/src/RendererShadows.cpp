@@ -26,6 +26,7 @@ bool Renderer::ImplState::EnsureLocalShadowAtlas(u32 Resolution) {
 }
 
 bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
+    Probes.CpuLocalLights.clear();
     Shadows.LocalShadowViews.clear();
     Shadows.CpuLocalShadows.clear();
     Shadows.ShadowCandidates.clear();
@@ -52,20 +53,64 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
     AllocateLocalShadowTiles(
         Shadows.ShadowCandidates,
         Settings.MaxShadowedLights,
-        interop::LocalShadowViewCount,
+        LocalShadowViewCount,
         Settings.ShadowAtlasResolution,
         Shadows.ShadowTiles
     );
-    if (Shadows.ShadowTiles.empty()) {
-        return true;
-    }
-    if (!EnsureLocalShadowAtlas(Settings.ShadowAtlasResolution)) {
-        return false;
-    }
+    const usize CameraTiles = Shadows.ShadowTiles.size();
+    PlaceShadowViews(Shadows.ShadowTiles, LightClusters.CpuLocalLights);
+    AppendProbeShadowTiles(Camera);
+    PlaceShadowViews(std::span(Shadows.ShadowTiles).subspan(CameraTiles), Probes.CpuLocalLights);
+    return Shadows.ShadowTiles.empty() || EnsureLocalShadowAtlas(Settings.ShadowAtlasResolution);
+}
 
-    const f32 AtlasF = static_cast<f32>(Shadows.LocalShadowAtlasResolution);
-    for (const LocalShadowTile& Tile : Shadows.ShadowTiles) {
-        GpuLocalLight& Gpu = LightClusters.CpuLocalLights[Tile.LightIndex];
+// The lamps around the probe that is captured in this frame get the tiles that the camera leaves free, or the light of
+// those that the camera does not see would pass through the walls into the capture.
+void Renderer::ImplState::AppendProbeShadowTiles(const CameraData& Camera) {
+    const RenderReflectionProbe* const Probe = FindProbeToCapture();
+    if (Probe == nullptr) {
+        return;
+    }
+    Probes.CpuLocalLights = LightClusters.CpuLocalLights;
+    Shadows.ShadowCandidates.clear();
+    const core::Vec3 Center = Probe->WorldPosition.ToCameraRelative(Camera.WorldOrigin);
+    for (u32 Index = 0; Index < static_cast<u32>(ActiveScene.LocalLights.size()); ++Index) {
+        const RenderLocalLight& Light = ActiveScene.LocalLights[Index];
+        if (!Light.CastShadows || std::ranges::contains(Shadows.ShadowTiles, Index, &LocalShadowTile::LightIndex)) {
+            continue;
+        }
+        const core::Vec4& PositionAndRange = LightClusters.CpuLocalLights[Index].PositionAndRange;
+        const core::Vec3 FromProbe = glm::abs(core::Vec3(PositionAndRange) - Center);
+        const f32 DistanceToRoom = glm::length(glm::max(FromProbe - Probe->HalfExtentsM, core::Vec3{0.0f}));
+        if (DistanceToRoom >= PositionAndRange.w) {
+            continue;
+        }
+        // Never above zero, so that they take the smallest tiles, the nearest lamps first.
+        Shadows.ShadowCandidates.push_back(
+            LocalShadowCandidate{
+                .LightIndex = Index,
+                .Priority = -glm::length(FromProbe) / PositionAndRange.w,
+                .IsPoint = Light.Type != RenderLocalLightType::Spot,
+            }
+        );
+    }
+    AppendLocalShadowTiles(
+        Shadows.ShadowCandidates,
+        ActiveScene.LocalLightSettings.MaxShadowedLights,
+        LocalShadowViewCount,
+        ActiveScene.LocalLightSettings.ShadowAtlasResolution,
+        Shadows.ShadowTiles
+    );
+}
+
+void Renderer::ImplState::PlaceShadowViews(
+    std::span<const LocalShadowTile> Tiles,
+    std::vector<GpuLocalLight>& GpuLights
+) {
+    const std::vector<RenderLocalLight>& Lights = ActiveScene.LocalLights;
+    const f32 AtlasF = static_cast<f32>(ActiveScene.LocalLightSettings.ShadowAtlasResolution);
+    for (const LocalShadowTile& Tile : Tiles) {
+        GpuLocalLight& Gpu = GpuLights[Tile.LightIndex];
         const core::Mat4 ViewProj = BuildLocalShadowViewProj(Lights[Tile.LightIndex], Gpu, Tile);
         if (Tile.Face == 0u) {
             Gpu.SpotParams.w = static_cast<f32>(Shadows.LocalShadowViews.size());
@@ -92,7 +137,6 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
             }
         );
     }
-    return true;
 }
 
 core::Mat4 Renderer::ImplState::BuildLocalShadowViewProj(
@@ -142,7 +186,7 @@ bool Renderer::ImplState::EnsureShadowMapArray(u32 DesiredResolution) {
     return Created;
 }
 
-bool Renderer::ImplState::EnsureCasterMap(CasterMap& Map, u32 Resolution) {
+bool Renderer::ImplState::EnsureCasterMap(CasterCharacterMap& Map, u32 Resolution) {
     if (Map.Resolution == Resolution) {
         return true;
     }
@@ -178,17 +222,18 @@ bool Renderer::ImplState::NeedsLocalCasterMap() const {
 // only where nothing solid is nearer to the light.
 void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     for (u32 Cascade = 0; Cascade < F.ActiveCascadeCount; ++Cascade) {
-        GraphTexture& CasterMap = Shadows.CascadeCasterMaps[Cascade].Texture;
-        const rhi::GraphicsPipelineHandle DepthOnly =
-            CasterMap.IsValid() ? Pipelines.CsmShadowWithCasterDepthOnlyPipeline : Pipelines.CsmShadowDepthOnlyPipeline;
+        GraphTexture& CasterCharacterMap = Shadows.CascadeCasterMaps[Cascade].Texture;
+        const rhi::GraphicsPipelineHandle DepthOnly = CasterCharacterMap.IsValid()
+            ? Pipelines.CsmShadowWithCasterDepthOnlyPipeline
+            : Pipelines.CsmShadowDepthOnlyPipeline;
         const rhi::GraphicsPipelineHandle Shaded =
-            CasterMap.IsValid() ? Pipelines.CsmShadowWithCasterPipeline : Pipelines.CsmShadowPipeline;
+            CasterCharacterMap.IsValid() ? Pipelines.CsmShadowWithCasterPipeline : Pipelines.CsmShadowPipeline;
         Graph.AddPass(
             "CsmShadowPass_" + std::to_string(Cascade),
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.WriteClearedDepthSubresource(Shadows.ShadowArray, 0, Cascade);
-                if (CasterMap.IsValid()) {
-                    Builder.WriteClearedColor(CasterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                if (CasterCharacterMap.IsValid()) {
+                    Builder.WriteClearedColor(CasterCharacterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
                 }
                 ReadIndirectDraws(F, Builder);
                 ShadowPushConstants Push = ReadShadowGeometry(F, Builder);
@@ -197,8 +242,8 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
             },
             [this, &F, DepthOnly, Shaded, Cascade](rhi::CommandList& PassCommand, const ShadowPushConstants& Push) {
                 PassCommand.SetSceneViewport(Shadows.ShadowMapResolution, Shadows.ShadowMapResolution);
-                DrawIndirectView(PassCommand, F, DepthOnly, Push, interop::IndirectViewShadowCascade0 + Cascade);
-                DrawIndirectView(PassCommand, F, Shaded, Push, interop::IndirectViewShadedCascade0 + Cascade);
+                DrawIndirectBucket(PassCommand, F, DepthOnly, Push, IndirectBucketShadowCascade0 + Cascade);
+                DrawIndirectBucket(PassCommand, F, Shaded, Push, IndirectBucketFragmentCascade0 + Cascade);
             }
         );
     }
@@ -208,17 +253,18 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     }
     F.LocalShadowAtlas = &Shadows.LocalShadowAtlas;
     LastStats.LocalShadowTiles = static_cast<u32>(Shadows.LocalShadowViews.size());
-    GraphTexture& CasterMap = Shadows.LocalCasterMap.Texture;
-    const rhi::GraphicsPipelineHandle DepthOnly =
-        CasterMap.IsValid() ? Pipelines.LocalShadowWithCasterDepthOnlyPipeline : Pipelines.LocalShadowDepthOnlyPipeline;
+    GraphTexture& CasterCharacterMap = Shadows.LocalCasterCharacterMap.Texture;
+    const rhi::GraphicsPipelineHandle DepthOnly = CasterCharacterMap.IsValid()
+        ? Pipelines.LocalShadowWithCasterDepthOnlyPipeline
+        : Pipelines.LocalShadowDepthOnlyPipeline;
     const rhi::GraphicsPipelineHandle Shaded =
-        CasterMap.IsValid() ? Pipelines.LocalShadowWithCasterPipeline : Pipelines.LocalShadowPipeline;
+        CasterCharacterMap.IsValid() ? Pipelines.LocalShadowWithCasterPipeline : Pipelines.LocalShadowPipeline;
     Graph.AddPass(
         "LocalShadowAtlasPass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteClearedDepthSubresource(Shadows.LocalShadowAtlas, 0, 0);
-            if (CasterMap.IsValid()) {
-                Builder.WriteClearedColor(CasterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            if (CasterCharacterMap.IsValid()) {
+                Builder.WriteClearedColor(CasterCharacterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
             }
             ReadIndirectDraws(F, Builder);
             return ReadShadowGeometry(F, Builder);
@@ -230,11 +276,11 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                     PassCommand
                         .SetSceneViewportRect(static_cast<i32>(View.X), static_cast<i32>(View.Y), View.Size, View.Size);
                     Push.LightViewProj = View.ViewProj;
-                    DrawIndirectView(PassCommand, F, Pipeline, Push, FirstView + Tile);
+                    DrawIndirectBucket(PassCommand, F, Pipeline, Push, FirstView + Tile);
                 }
             };
-            DrawTiles(DepthOnly, interop::IndirectViewLocalShadow0);
-            DrawTiles(Shaded, interop::IndirectViewShadedLocalShadow0);
+            DrawTiles(DepthOnly, IndirectBucketLocalShadow0);
+            DrawTiles(Shaded, IndirectBucketFragmentLocalShadow0);
         }
     );
 }

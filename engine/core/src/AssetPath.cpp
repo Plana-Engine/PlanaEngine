@@ -46,6 +46,8 @@ std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
             return "a water flow";
         case AssetPathKind::SeaShore:
             return "a sea shore";
+        case AssetPathKind::Terrain:
+            return "a terrain";
     }
     return "a content";
 }
@@ -80,6 +82,7 @@ namespace {
         case AssetPathKind::Scene:
         case AssetPathKind::WaterFlow:
         case AssetPathKind::SeaShore:
+        case AssetPathKind::Terrain:
             return {};
     }
     return {};
@@ -111,10 +114,7 @@ Result<void> CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
         return Refuse("use forward slashes");
     }
     if (!TextAfterAnyPrefix(Path, {"engine://", "game://"})) {
-        return Refuse(
-            "it does not name its content root; write it as 'engine://...' or 'game://...' "
-            "(python scripts/content/migrate_scenes.py converts old scenes)"
-        );
+        return Refuse("it does not name its content root; write it as 'engine://...' or 'game://...'");
     }
     const std::string_view Suffix = RequiredFileSuffix(Kind);
     if (!Path.ends_with(Suffix)) {

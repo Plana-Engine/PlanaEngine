@@ -7,7 +7,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -43,7 +43,7 @@ TEST_CASE("Toon eye layers shade under a lid only and keep painted black and hig
     const test::ScopedTemporaryDirectory Temporary("plana_toon_eye_test");
     platform::VirtualFileSystem Files;
     Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Files, Jobs));
@@ -88,7 +88,7 @@ TEST_CASE("Toon eye layers shade under a lid only and keep painted black and hig
         Scene.Camera.FovYRadians = 0.16f;
         Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
         Scene.PostProcess.AutoExposureEnabled = false;
-        Scene.SunDirection = core::Vec3{0.0f, 0.0f, 1.0f};
+        Scene.DirectionToSun = core::Vec3{0.0f, 0.0f, 1.0f};
         Scene.Toon.Shading.Eyes.LayersBlend = 1.0f;
         Scene.Objects = std::move(Parts);
         TargetRenderer.SetRenderScene(Scene);

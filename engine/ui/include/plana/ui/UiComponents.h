@@ -51,15 +51,6 @@ struct UiEdges {
     constexpr bool operator==(const UiEdges&) const noexcept = default;
 };
 
-struct UiBorder {
-    f32 LeftPixels = 0.0f;
-    f32 RightPixels = 0.0f;
-    f32 TopPixels = 0.0f;
-    f32 BottomPixels = 0.0f;
-
-    constexpr bool operator==(const UiBorder&) const noexcept = default;
-};
-
 enum class UiDisplay : u8 {
     Flex,
     None,
@@ -149,7 +140,7 @@ struct NodeComponent {
     UiJustifyContent JustifyContent = UiJustifyContent::FlexStart;
     UiEdges Margin{};
     UiEdges Padding{};
-    UiBorder Border{};
+    f32 BorderPixels = 0.0f;
     UiLength RowGap = UiLength::Px(0.0f);
     UiLength ColumnGap = UiLength::Px(0.0f);
     core::Vec4 BorderRadiusPixels{0.0f};
@@ -176,7 +167,7 @@ struct NodeRuntimeComponent {
 
     core::Vec2 PositionPixels{0.0f, 0.0f};
     core::Vec2 SizePixels{0.0f, 0.0f};
-    core::Vec4 BorderPixels{0.0f};
+    f32 BorderPixels = 0.0f;
     core::Vec4 PaddingPixels{0.0f};
     core::Vec4 BorderRadiusPixels{0.0f};
     bool Shown = true;
@@ -306,7 +297,7 @@ struct UiTransitionRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct UiClipKey {
+struct UiAnimationKey {
     f32 TimeSec = 0.0f;
     core::Vec2 TranslationPixels{0.0f, 0.0f};
     core::Vec2 Scale{1.0f, 1.0f};
@@ -315,26 +306,27 @@ struct UiClipKey {
     std::optional<core::Vec4> FillColor;
     std::optional<core::Vec4> BorderColor;
     std::optional<core::Vec4> TextColor;
+    // How it moves from this key to the next.
     UiEasing Easing = UiEasing::Linear;
 };
 
-struct UiClipComponent {
-    std::vector<UiClipKey> Keys;
+struct UiAnimationComponent {
+    std::vector<UiAnimationKey> Keys;
     bool Loop = false;
     bool Autoplay = true;
-    u32 PlayCount = 0;
+    u32 ReplayTrigger = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct UiClipRuntimeComponent {
-    using RuntimeOf = UiClipComponent;
+struct UiAnimationRuntimeComponent {
+    using RuntimeOf = UiAnimationComponent;
     using WriteKey = UiWriteKey;
 
     f64 StartSec = 0.0;
     bool Started = false;
     bool Played = false;
-    u32 PlayCount = 0;
+    u32 ReplayTrigger = 0;
     core::Vec2 TranslationPixels{0.0f, 0.0f};
     core::Vec2 Scale{1.0f, 1.0f};
     core::Degrees Rotation{};
@@ -376,6 +368,8 @@ struct InteractionRuntimeComponent {
     using WriteKey = UiWriteKey;
 
     UiInteraction Value = UiInteraction::None;
+    // How long the pointer has rested on it, also on a disabled one; 0 while it is held.
+    f32 PointedSec = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -398,6 +392,8 @@ struct SliderComponent {
     f32 Max = 1.0f;
     f32 Step = 0.0f;
     f32 Value = 0.0f;
+    // A drag goes on past both ends, so its numbers may lie outside Min and Max.
+    bool Endless = false;
     core::StringId Style;
 
     [[nodiscard]] f32 Clamp(f32 Asked) const noexcept;
@@ -426,6 +422,9 @@ struct PopupComponent {
 };
 
 struct MenuComponent {
+    // Opens at the pointer on a right click on a list row beside or below it, instead of by a click on itself.
+    bool AtPointer = false;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -439,6 +438,8 @@ struct MenuRuntimeComponent {
 };
 
 struct TooltipComponent {
+    f32 DelaySec = 0.4f;
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
@@ -473,7 +474,8 @@ struct SplitterRuntimeComponent {
 
     bool Dragging = false;
     f32 StartPointerPixels = 0.0f;
-    f32 StartSizePixels = 0.0f;
+    f32 StartSizeReferencePixels = 0.0f;
+    f32 LargestReferencePixels = 0.0f;
     f32 Direction = 1.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -507,8 +509,23 @@ struct TextInputComponent {
     std::string Text;
     u32 MaxCharacters = 256;
     core::StringId Style;
+    bool ClearOnCancel = false;
+    // The first click selects all of the text, so typing replaces it.
+    bool SelectOnClick = false;
+    // Submitting empties the field and typing goes on, as in a chat.
+    bool ClearOnSubmit = false;
+    // Lines wrap and Shift+Enter starts a new one.
+    bool MultiLine = false;
+    // Its text can be selected and copied only.
+    bool ReadOnly = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct TextInputState {
+    std::string Text;
+    u32 CaretByte = 0;
+    u32 AnchorByte = 0;
 };
 
 struct TextInputRuntimeComponent {
@@ -524,6 +541,14 @@ struct TextInputRuntimeComponent {
     // Editing began with a click, not with the menu's focus.
     bool ByPointer = false;
     f64 CaretMovedSec = 0.0;
+    f64 PressedSec = -1.0;
+    // The pointer that placed the caret, until it moves: what a click selected stays selected.
+    core::Vec2 PressedPixels{-1.0f, -1.0f};
+    // What the field held before each edit since editing began, and what an undo took back.
+    std::vector<TextInputState> UndoStates;
+    std::vector<TextInputState> RedoStates;
+    // Letters typed one after another undo together.
+    bool InTypingRun = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -604,10 +629,12 @@ enum class UiBindTarget : u8 {
     TextKey,
     TextStyle,
     PanelStyle,
+    ButtonStyle,
     Image,
     Visibility,
     CheckboxChecked,
     SliderValue,
+    SliderEndless,
     DropdownSelected,
     TextInputText,
     WorldAnchor,
@@ -624,7 +651,7 @@ enum class UiBindTarget : u8 {
     TransformScale,
     TransformRotation,
     Opacity,
-    ClipPlayCount,
+    AnimationReplayTrigger,
     TextVisibleRatio,
     RadialFraction,
 };
@@ -643,7 +670,7 @@ struct UiBindComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// An item with a "key" field keeps its row, and what is typed or dragged in it, when items are added or removed before
+// An item with a "Key" field keeps its row, and what is typed or dragged in it, when items are added or removed before
 // it. Only a virtual list places its rows itself, so only there keys may move.
 struct UiListComponent {
     UiBindSource From;
@@ -677,13 +704,13 @@ struct UiListRuntimeComponent {
     using RuntimeOf = UiListComponent;
     using WriteKey = UiWriteKey;
 
-    std::vector<world::EntityRef> Items;
-    std::vector<u32> ItemIndexes;
+    std::vector<world::EntityRef> RowEntities;
+    std::vector<u32> RowItemIndexes;
     std::vector<u32> TemplateIndexes;
     // Each row's item key, or its index in the array.
     std::vector<std::string> Keys;
-    u32 ItemCount = 0;
-    f32 RowHeightPixels = 0.0f;
+    u32 ShownItemCount = 0;
+    f32 RowHeightReferencePixels = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -717,11 +744,11 @@ struct FieldCodec<ui::UiBinding> {
 };
 
 template <>
-struct FieldCodec<ui::UiClipKey> {
+struct FieldCodec<ui::UiAnimationKey> {
     static constexpr FieldKind Kind = FieldKind::Object;
 
-    [[nodiscard]] static Json ToJson(const ui::UiClipKey& Value);
-    [[nodiscard]] static Result<ui::UiClipKey> FromJson(const Json& Value);
+    [[nodiscard]] static Json ToJson(const ui::UiAnimationKey& Value);
+    [[nodiscard]] static Result<ui::UiAnimationKey> FromJson(const Json& Value);
 };
 
 template <>

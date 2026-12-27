@@ -6,7 +6,7 @@
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -18,7 +18,7 @@ TEST_CASE(
     "SkinnedMeshRuntime holds the shown pose; caches follow the world without a despawn hook",
     "[anim][skinned_mesh_runtime]"
 ) {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -50,12 +50,12 @@ TEST_CASE(
     CHECK_FALSE(LeaderRun->ShowsLeaderPose);
     CHECK(FollowerRun->ShowsLeaderPose);
     CHECK(LeaderRun->Avatar != nullptr);
-    REQUIRE_FALSE(LeaderRun->SkinningMatrices.empty());
+    REQUIRE_FALSE(LeaderRun->SkinningMatrices.Get().empty());
     CHECK(anim::FindPoseOwner(World, Follower) == Leader);
-    CHECK(anim::FindSkinningPalette(World, Follower).data() == LeaderRun->SkinningMatrices.data());
+    CHECK(anim::FindSkinningPalette(World, Follower).data() == LeaderRun->SkinningMatrices.Get().data());
     CHECK(anim::FindEntityAvatar(World, Follower) == LeaderRun->Avatar.get());
-    CHECK(anim::FindModelSpaceMatrices(World, Follower).size() == LeaderRun->SkinningMatrices.size());
-    CHECK(Animation.Inspect(World)["tracked_entities"] == 3ULL);
+    CHECK(anim::FindModelSpaceMatrices(World, Follower).size() == LeaderRun->SkinningMatrices.Get().size());
+    CHECK(Animation.Inspect(World)["TrackedEntities"] == 3ULL);
 
     World.AddOrReplace<anim::LeaderPoseComponent>(Extra).Leader = World.MakeRef(Follower);
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
@@ -68,13 +68,13 @@ TEST_CASE(
     CHECK_FALSE(anim::FindSkinningPalette(World, Leader).empty());
 
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-    CHECK(Animation.Inspect(World)["tracked_entities"] == 3ULL);
+    CHECK(Animation.Inspect(World)["TrackedEntities"] == 3ULL);
     REQUIRE(World.IsAlive(Extra));
     World.Despawn(Extra);
     World.Remove<anim::LeaderPoseComponent>(Follower);
     World.Remove<anim::SkinnedMeshComponent>(Follower);
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-    CHECK(Animation.Inspect(World)["tracked_entities"] == 1ULL);
+    CHECK(Animation.Inspect(World)["TrackedEntities"] == 1ULL);
     CHECK_FALSE(World.Has<anim::SkinnedMeshRuntimeComponent>(Follower));
     CHECK(anim::FindPoseOwner(World, Follower) == Follower);
     CHECK(anim::FindSkinningPalette(World, Follower).empty());

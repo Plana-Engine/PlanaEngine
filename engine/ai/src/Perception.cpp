@@ -116,7 +116,7 @@ public:
         });
     }
 
-    [[nodiscard]] std::span<const Perceivable> InRange(const core::WorldPosition64& Eye, f64 RangeM) const {
+    [[nodiscard]] std::span<const Perceivable> NearAlongSortedAxis(const core::WorldPosition64& Eye, f64 RangeM) const {
         if (RangeM <= 0.0) {
             return {};
         }
@@ -197,7 +197,7 @@ void See(
     f64 NearestM = static_cast<f64>(Senses.SightRangeM);
     world::EntityId Nearest{};
     core::WorldPosition64 NearestOrigin{};
-    for (const Perceivable& Target : Targets.InRange(Eye, NearestM)) {
+    for (const Perceivable& Target : Targets.NearAlongSortedAxis(Eye, NearestM)) {
         if (Target.Entity == Observer) {
             continue;
         }

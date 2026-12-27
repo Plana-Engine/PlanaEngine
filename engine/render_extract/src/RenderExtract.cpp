@@ -15,21 +15,24 @@
 #include <vector>
 
 #include "CameraLensSystems.h"
+#include "GroundCoverPlacement.h"
 #include "RenderExtractWorld.h"
 #include "SceneToon.h"
+#include "TerrainTiles.h"
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/asset/Terrain.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/ProceduralGeometry.h"
-#include "plana/render/ShaderInterop.h"
 #include "plana/render/SkyAtmosphere.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
+#include "plana/world/DrawnSun.h"
 #include "plana/world/LightUnits.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/Time.h"
@@ -70,14 +73,10 @@ void PlaceViewerCamera(
 
 void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& Viewer) {
     Scene.CameraCutKey = MakeCameraCutKey(world::EntityId{}, Viewer.CutSerial);
-    Scene.Camera.WorldOrigin = Viewer.Pose.Position;
-    Scene.Camera.Forward = Viewer.Pose.GetForward();
-    Scene.Camera.Up = Viewer.Pose.GetUp();
-    Scene.Camera.Orthographic = false;
-    if (Viewer.FovY.has_value()) {
-        Scene.Camera.FovYRadians = core::ToRadians(*Viewer.FovY).Value;
-    }
+    world::GlobalTransformComponent Pose{.Position = Viewer.Pose.Position, .Rotation = Viewer.Pose.Rotation};
+    Scene.Camera = MakeCameraData({.Pose = Pose, .Projection = Viewer.Lens}, Scene.Camera.AspectRatio);
     Scene.PostProcess.DepthOfField.Enabled = false;
+    Scene.PostProcess.MotionBlur.Enabled = false;
 }
 
 render::RenderShadingModelOverride ToRenderShadingOverride(world::ShadingModelOverride Override) noexcept {
@@ -112,13 +111,14 @@ struct RenderExtractContext {
     render::RenderScene& Scene;
     const world::FrameTime& Time;
     const world::DrawnCamera& Camera;
-    std::unordered_set<std::string>& ReportedUnskinnedModels;
-    std::unordered_set<u64>& ReportedLightSources;
+    std::unordered_set<std::string>& ReportedProblems;
     std::unordered_map<std::string, asset::MeshLease>& LightSourceMeshes;
+    std::unordered_map<u64, DrawnTerrain>& Terrains;
+    std::unordered_map<u64, DrawnGroundCover>& GroundCovers;
     std::unordered_map<u64, LightSourceMesh> LightSources;
 };
 
-const world::MaterialOverrideComponent& FindMaterialOverride(
+const world::MaterialOverrideComponent& GetMaterialOverrideOrDefault(
     const RenderExtractWorld& ActiveWorld,
     world::EntityId Entity
 ) {
@@ -127,16 +127,31 @@ const world::MaterialOverrideComponent& FindMaterialOverride(
     return Found != nullptr ? *Found : Defaults;
 }
 
-void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity, const std::string& MeshAssetPath) {
-    if (!Context.ReportedUnskinnedModels.insert(MeshAssetPath).second) {
-        return;
+// The scene is read every frame, and a problem in it stays: each is logged once.
+void ReportOnce(const RenderExtractContext& Context, const std::string& Problem) {
+    if (Context.ReportedProblems.insert(Problem).second) {
+        PLANA_LOG_ERROR("{}", Problem);
     }
-    const auto* Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
-    PLANA_LOG_ERROR(
-        "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its skeleton_asset_path) "
-        "to pose it; it is not drawn until then",
-        (Name != nullptr) ? Name->Name : std::string{},
-        MeshAssetPath
+}
+
+[[nodiscard]] std::string NameOf(const RenderExtractContext& Context, world::EntityId Entity) {
+    const auto* const Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
+    return Name != nullptr ? Name->Name : std::string{};
+}
+
+void ReportUnskinnedModel(
+    const RenderExtractContext& Context,
+    world::EntityId Entity,
+    const std::string& MeshAssetPath
+) {
+    ReportOnce(
+        Context,
+        std::format(
+            "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its SkeletonAssetPath) "
+            "to pose it; it is not drawn until then",
+            NameOf(Context, Entity),
+            MeshAssetPath
+        )
     );
 }
 
@@ -178,15 +193,7 @@ bool IsPartMeshCompatibleWithSkeleton(
         return true;
     }
     const std::string PartSkeletonKey = LookupExpectedSkeletonForMesh(Assets, PartMeshLogicalPath);
-    if (PartSkeletonKey.empty()) {
-        return true;
-    }
-    const std::string PartSkeletonCooked = Assets.ResolveCookedPath(PartSkeletonKey);
-    const std::string OwnerSkeletonCooked = Assets.ResolveCookedPath(OwnerSkeletonLogicalPath);
-    if (PartSkeletonCooked.empty() || OwnerSkeletonCooked.empty()) {
-        return true;
-    }
-    return PartSkeletonCooked == OwnerSkeletonCooked;
+    return PartSkeletonKey.empty() || Assets.IsSameAsset(PartSkeletonKey, OwnerSkeletonLogicalPath);
 }
 
 world::GlobalTransformComponent DrawTransformOf(
@@ -245,7 +252,7 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     const f32 Time = Context.Scene.ElapsedSec * std::max(Flicker->SpeedHz, 0.0f);
     const u32 Salt = Entity.Index * 4u;
     return LightFlickerNow{
-        .Scale = 1.0f + (std::clamp(Flicker->SwingRatio, 0.0f, 1.0f) * FlickerNoise(Time, Salt)),
+        .Scale = 1.0f + (std::clamp(Flicker->BrightnessSwingRatio, 0.0f, 1.0f) * FlickerNoise(Time, Salt)),
         .Offset =
             core::Vec3{
                 FlickerNoise(Time, Salt + 1u),
@@ -269,7 +276,7 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     if (Mesh == nullptr || Transform == nullptr) {
         return Refuse("the source has no Mesh");
     }
-    if (FindMaterialOverride(Context.ActiveWorld, Source).MaterialAssetPath.IsSet()) {
+    if (GetMaterialOverrideOrDefault(Context.ActiveWorld, Source).MaterialAssetPath.IsSet()) {
         return Refuse("the source replaces its material, so its cooked emission is not what it shows");
     }
     const core::Vec3 Scale = glm::abs(Transform->Scale);
@@ -285,7 +292,7 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     if (Context.Assets.GetState(Lease.Get()) == asset::AssetLoadState::Loading) {
         return std::nullopt;
     }
-    const asset::MeshAssetPtr Loaded = Context.Assets.GetMesh(Lease.Get());
+    const asset::MeshAssetPtr Loaded = Context.Assets.TryGetMesh(Lease.Get());
     if (Loaded == nullptr || !Loaded->Emission) {
         return Refuse("the source mesh does not glow, or was cooked before meshes stored their emission");
     }
@@ -311,14 +318,10 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
         Emission = core::Fail(core::ErrorCode::InvalidData, "another light already has this source");
     }
     if (!Emission) {
-        if (Context.ReportedLightSources.insert(Light.Pack64()).second) {
-            const auto* Name = Context.ActiveWorld.TryGet<world::NameComponent>(Light);
-            PLANA_LOG_ERROR(
-                "Light '{}' ignores its source_mesh: {}",
-                (Name != nullptr) ? Name->Name : std::string{},
-                Emission.error().Message
-            );
-        }
+        ReportOnce(
+            Context,
+            std::format("Light '{}' ignores its SourceMesh: {}", NameOf(Context, Light), Emission.error().Message)
+        );
         return {};
     }
     if (!Emission->has_value()) {
@@ -338,32 +341,24 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
 }
 
 void ExtractSun(RenderExtractContext& Context, f32 Exposure) {
+    const world::EntityId Sun = world::FindDrawnSun(Context.ActiveWorld);
+    if (!Sun.IsValid()) {
+        return;
+    }
     render::RenderScene& Scene = Context.Scene;
-    std::optional<core::Uuid> Sun;
-    EachVisible<world::DirectionalLightComponent>(
-        Context,
-        [&](world::EntityId Entity,
-            const world::GlobalTransformComponent& LightTransform,
-            const world::DirectionalLightComponent& Light) {
-            // Entity ids change when a scene is loaded again; uuids do not.
-            const core::Uuid Id = Context.ActiveWorld.GetUuid(Entity);
-            if (Sun.has_value() && *Sun < Id) {
-                return;
-            }
-            Sun = Id;
-            const auto* const Keyed = Context.ActiveWorld.TryGet<world::DirectionalLightRuntimeComponent>(Entity);
-            const core::Quat Rotation =
-                (Keyed != nullptr && Keyed->RotationKeyed) ? Keyed->Rotation : LightTransform.Rotation;
-            const core::Vec3 SunColor = (Keyed != nullptr && Keyed->ColorKeyed) ? Keyed->Color : Light.Color;
-            Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
-            Scene.Environment.SunColor = SunColor;
-            Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
-            Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
-            Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
-            Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
-            Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
-        }
-    );
+    const auto& Light = Context.ActiveWorld.Get<world::DirectionalLightComponent>(Sun);
+    const auto* const Keyed = Context.ActiveWorld.TryGet<world::DirectionalLightRuntimeComponent>(Sun);
+    const core::Quat Rotation = (Keyed != nullptr && Keyed->RotationKeyed)
+        ? Keyed->Rotation
+        : Context.ActiveWorld.Get<world::GlobalTransformComponent>(Sun).Rotation;
+    const core::Vec3 SunColor = (Keyed != nullptr && Keyed->ColorKeyed) ? Keyed->Color : Light.Color;
+    Scene.DirectionToSun = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
+    Scene.Environment.SunColor = SunColor;
+    Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
+    Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
+    Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
+    Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
+    Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
 }
 
 void ExtractRectLights(RenderExtractContext& Context, f32 Exposure) {
@@ -483,6 +478,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
         }
     );
     ExtractRectLights(Context, Exposure);
+}
+
+void ExtractDecals(RenderExtractContext& Context) {
+    render::RenderScene& Scene = Context.Scene;
     Scene.DecalSettings.MaxDecals = static_cast<u32>(std::clamp(Context.RenderParams.MaxDecals, 0, 4096));
     EachVisible<world::DecalComponent>(
         Context,
@@ -516,6 +515,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
+}
+
+void ExtractReflectionProbes(RenderExtractContext& Context) {
+    render::RenderScene& Scene = Context.Scene;
     EachVisible<world::ReflectionProbeComponent>(
         Context,
         [&](world::EntityId Entity,
@@ -536,6 +539,10 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
+}
+
+void ExtractGiVolumes(RenderExtractContext& Context) {
+    render::RenderScene& Scene = Context.Scene;
     EachVisible<world::GiVolumeComponent>(
         Context,
         [&](world::EntityId Entity,
@@ -608,8 +615,8 @@ void ExtractInstanceParticles(
             .Axis = Instance.Axis,
             .MovesWithEffect = Emitter.MovesWithEffect,
             .SpawnsContinuously = Emitter.Spawn.RatePerSec > 0.0f,
-            .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.AngleDeg).Value,
-            .ConeInnerHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.InnerAngleDeg).Value,
+            .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.HalfAngleDeg).Value,
+            .ConeInnerHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.InnerHalfAngleDeg).Value,
             .SpawnSphereRadiusM = std::max(Emitter.SpawnSphere.RadiusM, 0.0f),
             .SpawnRingRadiusM = Emitter.SpawnRing.RadiusM,
             .SpawnRingWidthM = Emitter.SpawnRing.WidthM,
@@ -648,7 +655,7 @@ void ExtractInstanceParticles(
                 ? Emitter.Render.SixWayLight.PositiveTexture.GetPath()
                 : Emitter.Render.Texture.GetPath(),
             .SixWayNegativePath = Emitter.Render.SixWayLight.NegativeTexture.GetPath(),
-            .SelfShadow = std::max(Emitter.Render.SixWayLight.SelfShadow, 0.0f),
+            .SelfShadow = std::max(Emitter.Render.SixWayLight.SelfShadowScale, 0.0f),
             .ShadesEffect = Emitter.Render.SixWayLight.ShadesEffect,
             .FlipbookColumns = Emitter.Render.Flipbook.Columns,
             .FlipbookRows = Emitter.Render.Flipbook.Rows,
@@ -747,6 +754,126 @@ void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts
     }
 }
 
+std::shared_ptr<const render::RenderMeshCopies> MakeMeshCopies(
+    const landscape::GroundCoverComponent& Cover,
+    const GroundUnderCover* Ground
+) {
+    const GroundCoverPlacement Placement = PlaceGroundCover(Cover, Ground);
+    auto Copies = std::make_shared<render::RenderMeshCopies>();
+    Copies->Copies.reserve(Placement.Copies.size());
+    for (const GroundCoverCopy& Copy : Placement.Copies) {
+        Copies->Copies.push_back(
+            render::RenderMeshCopy{
+                .Position = Copy.Position,
+                .Scale = Copy.Scale,
+                .Rotation = Copy.Rotation,
+                .VisibleDistanceM = Copy.VisibleDistanceM,
+            }
+        );
+    }
+    for (const GroundCoverPatch& Patch : Placement.Patches) {
+        Copies->Groups.push_back(
+            render::RenderMeshCopyGroup{
+                .First = Patch.First,
+                .Count = Patch.Count,
+                .Center = Patch.Center,
+                .RadiusM = Patch.RadiusM,
+                .MaxScale = std::max(Cover.MinScale, Cover.MaxScale),
+            }
+        );
+    }
+    return Copies;
+}
+
+// The terrain that has the middle of an entity's GroundCover above, on or below it.
+void FindGround(
+    const RenderExtractContext& Context,
+    const world::GlobalTransformComponent& Place,
+    DrawnGroundCover& OutFound
+) {
+    for (const auto& [Id, Terrain] : Context.Terrains) {
+        if (Terrain.Shown == nullptr) {
+            continue;
+        }
+        const core::Mat4 Between =
+            glm::translate(core::Mat4{1.0f}, Place.Position.ToCameraRelative(Terrain.Place.Position));
+        const core::Mat4 CoverToWorld =
+            Between * glm::mat4_cast(Place.Rotation) * glm::scale(core::Mat4{1.0f}, Place.Scale);
+        const core::Mat4 TerrainToWorld =
+            glm::mat4_cast(Terrain.Place.Rotation) * glm::scale(core::Mat4{1.0f}, Terrain.Place.Scale);
+        const core::Mat4 ToGround = glm::inverse(TerrainToWorld) * CoverToWorld;
+        if (asset::SampleTerrain(*Terrain.Shown, {ToGround[3].x, ToGround[3].z})) {
+            OutFound.Ground = Terrain.Shown;
+            OutFound.ToGround = ToGround;
+            return;
+        }
+    }
+}
+
+// The index in RenderScene::MeshCopies; none for an entity without a GroundCover.
+std::optional<u32> AddMeshCopies(
+    RenderExtractContext& Context,
+    world::EntityId Entity,
+    const world::GlobalTransformComponent& Place
+) {
+    const auto* const Cover = Context.ActiveWorld.TryGet<landscape::GroundCoverComponent>(Entity);
+    if (Cover == nullptr) {
+        return std::nullopt;
+    }
+    DrawnGroundCover& Drawn = Context.GroundCovers[Entity.Pack64()];
+    DrawnGroundCover Wanted{.MadeFrom = *Cover};
+    FindGround(Context, Place, Wanted);
+    if (Drawn.Copies == nullptr || Drawn.MadeFrom != Wanted.MadeFrom || Drawn.Ground != Wanted.Ground ||
+        Drawn.ToGround != Wanted.ToGround) {
+        Drawn = std::move(Wanted);
+        if (Drawn.Ground != nullptr) {
+            const GroundUnderCover Ground{.Terrain = *Drawn.Ground, .CoverToTerrain = Drawn.ToGround};
+            Drawn.Copies = MakeMeshCopies(*Cover, &Ground);
+        } else {
+            Drawn.Copies = MakeMeshCopies(*Cover, nullptr);
+        }
+    }
+    Context.Scene.MeshCopies.push_back(Drawn.Copies);
+    return static_cast<u32>(Context.Scene.MeshCopies.size() - 1u);
+}
+
+void ExtractTerrains(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
+    EachVisible<landscape::TerrainComponent>(
+        Context,
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& TickTransform,
+            const landscape::TerrainComponent& Terrain) {
+            const auto* const Collider = Context.ActiveWorld.TryGet<physics::ColliderComponent>(Entity);
+            if (Collider == nullptr || Collider->Shape != physics::ColliderShapeKind::Terrain ||
+                !Collider->TerrainAssetPath.IsSet()) {
+                return;
+            }
+            const std::string& Path = Collider->TerrainAssetPath.GetPath();
+            const std::string Name = std::format("{}/drawn_{}", Path, Entity.Pack64());
+            DrawnTerrain& Drawn = Context.Terrains[Entity.Pack64()];
+            Drawn.Place = TickTransform;
+            UpdateDrawnTerrain(Context.Assets, Path, Terrain, Name, Context.WaitForAssets, Drawn);
+
+            const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            for (u32 Tile = 0; Tile < Drawn.Tiles.size(); ++Tile) {
+                render::RenderObject Object{};
+                Object.EntityId = Entity.Pack64();
+                Object.CookedMeshPath = Drawn.Tiles[Tile].Name;
+                Object.WorldPosition = Transform.Position;
+                Object.Rotation = Transform.Rotation;
+                Object.Scale = Transform.Scale;
+                Object.UseBindlessChecker = false;
+                Object.CastShadows = Terrain.CastShadows;
+                Object.WaitForAssets = Context.WaitForAssets;
+                Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
+                Object.ForcedLodLevel = Context.RenderParams.ForceMeshLod;
+                Motion.TrackObject(Object, Tile);
+                Context.Scene.Objects.push_back(Object);
+            }
+        }
+    );
+}
+
 [[nodiscard]] render::RenderSeaPoint BlendSeaPoints(const water::SeaPoint& A, const water::SeaPoint& B, f32 Alpha) {
     return {
         .OffsetM = glm::mix(A.OffsetM, B.OffsetM, Alpha),
@@ -821,7 +948,14 @@ void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motio
             const world::GlobalTransformComponent& TickTransform,
             const water::SeaComponent& Sea) {
             const water::SeaRuntimeComponent& Moving = Context.ActiveWorld.Get<water::SeaRuntimeComponent>(Entity);
-            if (Context.Scene.Sea || Moving.Surface == nullptr || !Sea.Material.IsSet()) {
+            if (Moving.Surface == nullptr || !Sea.Material.IsSet()) {
+                return;
+            }
+            if (Context.Scene.Sea) {
+                ReportOnce(
+                    Context,
+                    std::format("Sea '{}' is not drawn: a scene shows one sea at a time", NameOf(Context, Entity))
+                );
                 return;
             }
             Context.Scene.Sea = MakeRenderSea(Context, Sea, Moving);
@@ -844,7 +978,7 @@ void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motio
             Object.Rotation = Transform.Rotation;
             Object.Scale = Transform.Scale;
             Object.MaterialOverridePath = core::StringId::FromText(Sea.Material.GetPath());
-            Object.WaitForAssetLoad = Context.WaitForAssets;
+            Object.WaitForAssets = Context.WaitForAssets;
             Object.CastShadows = false;
             Motion.TrackObject(Object, 0u);
             Context.Scene.Objects.push_back(Object);
@@ -870,7 +1004,8 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                 Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity)) {
                 return;
             }
-            const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
+            const world::MaterialOverrideComponent& Material =
+                GetMaterialOverrideOrDefault(Context.ActiveWorld, Entity);
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
 
             render::RenderObject Object{};
@@ -882,6 +1017,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             Object.ShaderParams = Material.ShaderParams;
             Object.UvScale = Material.UvScale;
             Object.CastShadows = Mesh.CastShadows;
+            Object.MeshCopiesIndex = AddMeshCopies(Context, Entity, TickTransform);
             if (const auto Found = Context.LightSources.find(Object.EntityId); Found != Context.LightSources.end()) {
                 Object.EmissionScale = Found->second.EmissionScale;
                 Object.SourceOfLight = Found->second.LightIndex;
@@ -895,7 +1031,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                 Object.UseBindlessChecker = Checker;
                 if (!Checker) {
                     Object.MaterialOverridePath = core::StringId::FromText(Material.MaterialAssetPath.GetPath());
-                    Object.WaitForAssetLoad = WaitForAssets;
+                    Object.WaitForAssets = WaitForAssets;
                 }
                 PopulatePreviousTransform(Object, 0u);
                 Scene.Objects.push_back(Object);
@@ -903,7 +1039,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             }
 
             Object.MaterialOverridePath = core::StringId::FromText(Material.MaterialAssetPath.GetPath());
-            Object.WaitForAssetLoad = WaitForAssets;
+            Object.WaitForAssets = WaitForAssets;
             Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
             Object.ForcedLodLevel = RenderParams.ForceMeshLod;
 
@@ -941,49 +1077,18 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
     );
 }
 
-core::Mat4 BlendSkinningMatrix(const core::Mat4& A, const core::Mat4& B, f32 Alpha) {
-    const core::Vec3 ScaleA{
-        glm::length(core::Vec3(A[0])),
-        glm::length(core::Vec3(A[1])),
-        glm::length(core::Vec3(A[2]))
-    };
-    const core::Vec3 ScaleB{
-        glm::length(core::Vec3(B[0])),
-        glm::length(core::Vec3(B[1])),
-        glm::length(core::Vec3(B[2]))
-    };
-    constexpr f32 MinScale = 1.0e-6f;
-    const bool Degenerate = glm::any(glm::lessThan(glm::min(ScaleA, ScaleB), core::Vec3{MinScale}));
-    if (Degenerate || glm::determinant(core::Mat3(A)) < 0.0f || glm::determinant(core::Mat3(B)) < 0.0f) {
-        return A + (B - A) * Alpha;
-    }
-    const core::Quat RotationA = glm::quat_cast(
-        core::Mat3{core::Vec3(A[0]) / ScaleA.x, core::Vec3(A[1]) / ScaleA.y, core::Vec3(A[2]) / ScaleA.z}
-    );
-    const core::Quat RotationB = glm::quat_cast(
-        core::Mat3{core::Vec3(B[0]) / ScaleB.x, core::Vec3(B[1]) / ScaleB.y, core::Vec3(B[2]) / ScaleB.z}
-    );
-    const core::Vec3 Scale = glm::mix(ScaleA, ScaleB, Alpha);
-    core::Mat4 Blended = glm::mat4_cast(core::SlerpShortest(RotationA, RotationB, Alpha));
-    Blended[0] *= Scale.x;
-    Blended[1] *= Scale.y;
-    Blended[2] *= Scale.z;
-    Blended[3] = glm::mix(A[3], B[3], Alpha);
-    return Blended;
-}
-
-// The matrices to blend from while a frame lies between two ticks. Empty when the latest ones are drawn as they are.
-std::span<const core::Mat4> FindTickStartMatrices(
+// The palette to blend from while a frame lies between two ticks; the latest one when that is drawn as it is.
+const world::SkinningPalette* FindTickStartPalette(
     const RenderExtractContext& Context,
     world::EntityId PoseOwner,
-    usize JointCount
+    const world::SkinningPalette* Latest
 ) {
     const auto* Previous = world::TryGetTickBefore(Context.ActiveWorld, Context.Time, PoseOwner);
-    if (Previous == nullptr || Previous->SkinningMatrices.size() != JointCount ||
+    if (Previous == nullptr || Previous->SkinningMatrices.Get().size() != Latest->Get().size() ||
         world::AppearedSince(Previous, Context.ActiveWorld, PoseOwner)) {
-        return {};
+        return Latest;
     }
-    return Previous->SkinningMatrices;
+    return &Previous->SkinningMatrices;
 }
 
 struct PoseSource {
@@ -1003,8 +1108,7 @@ struct PoseSource {
     }
     const std::string_view LeaderSkeleton = LeaderMesh->SkeletonAssetPath.GetPath();
     if (SkeletonMesh.SkeletonAssetPath.IsSet()) {
-        return Context.Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath.GetPath()) ==
-            Context.Assets.ResolveCookedPath(LeaderSkeleton);
+        return Context.Assets.IsSameAsset(SkeletonMesh.SkeletonAssetPath.GetPath(), LeaderSkeleton);
     }
     return IsPartMeshCompatibleWithSkeleton(Context.Assets, Mesh.MeshAssetPath.GetPath(), LeaderSkeleton);
 }
@@ -1032,10 +1136,12 @@ struct PoseSource {
                 LeaderTransform != nullptr ? DrawTransformOf(Context, Leader, *LeaderTransform) : Own.Transform,
         };
     }
-    const auto* const Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
-    PLANA_LOG_WARN(
-        "Rejected LeaderPose palette sharing for entity '{}' due to incompatible skeleton",
-        Name != nullptr ? Name->Name : std::string{}
+    ReportOnce(
+        Context,
+        std::format(
+            "Rejected LeaderPose palette sharing for entity '{}' due to incompatible skeleton",
+            NameOf(Context, Entity)
+        )
     );
     return SkeletonMesh.SkeletonAssetPath.IsSet() ? std::optional(Own) : std::nullopt;
 }
@@ -1209,63 +1315,72 @@ std::vector<world::EntityId> ListPoseOwners(std::span<const SkinnedDraw> Draws) 
     return Owners;
 }
 
-void ExtractBonePalettes(
+// Frames between the same ticks get the same list, and the poses a tick starts from are the list of the tick before.
+std::shared_ptr<const render::BonePaletteList> ShareBonePalettes(
+    core::JobPool& Jobs,
+    render::MotionHistoryCache& Motion,
+    std::span<const world::EntityId> PoseOwners,
+    std::span<const world::SkinningPalette* const> Palettes
+) {
+    std::vector<render::BonePaletteSlice> Slices;
+    Slices.reserve(PoseOwners.size());
+    u32 MatrixCount = 0;
+    for (usize Pose = 0; Pose < PoseOwners.size(); ++Pose) {
+        const auto Count = static_cast<u32>(Palettes[Pose]->Get().size());
+        Slices.push_back({
+            .PoseKey = PoseOwners[Pose].Pack64(),
+            .Revision = Palettes[Pose]->GetRevision(),
+            .Offset = MatrixCount,
+            .Count = Count,
+        });
+        MatrixCount += Count;
+    }
+    if (std::shared_ptr<const render::BonePaletteList> Made = Motion.FindBonePalettes(Slices)) {
+        return Made;
+    }
+    std::shared_ptr<render::BonePaletteList> List = Motion.TakeBonePalettes();
+    List->Slices = std::move(Slices);
+    List->Matrices.resize(MatrixCount);
+    const auto CopyRange = [&](u32 Begin, u32 End) {
+        for (u32 Pose = Begin; Pose < End; ++Pose) {
+            std::ranges::copy(Palettes[Pose]->Get(), List->Matrices.begin() + List->Slices[Pose].Offset);
+        }
+    };
+    constexpr u32 PosesPerJob = 32;
+    const auto PoseCount = static_cast<u32>(PoseOwners.size());
+    if (PoseCount > PosesPerJob && Jobs.IsInitialized()) {
+        Jobs.ParallelFor(PoseCount, PosesPerJob, CopyRange);
+    } else {
+        CopyRange(0u, PoseCount);
+    }
+    return List;
+}
+
+void ExtractPoses(
     RenderExtractContext& Context,
     render::MotionHistoryCache& Motion,
     std::span<const world::EntityId> PoseOwners
 ) {
-    PLANA_PROFILE_SCOPE("RenderExtract::ExtractBonePalettes");
-    struct Blend {
-        std::span<const core::Mat4> From;
-        std::span<const core::Mat4> Joints;
-        std::span<const core::Mat4> Cloth;
-    };
-    std::vector<Blend> Blends;
-    Blends.reserve(PoseOwners.size());
-    const std::shared_ptr<render::BonePaletteList> Palettes = Motion.TakeBonePalettes();
-    Palettes->Slices.clear();
-    u32 MatrixCount = 0;
+    PLANA_PROFILE_SCOPE("RenderExtract::ExtractPoses");
+    std::vector<const world::SkinningPalette*> From;
+    std::vector<const world::SkinningPalette*> To;
+    From.reserve(PoseOwners.size());
+    To.reserve(PoseOwners.size());
     for (const world::EntityId Owner : PoseOwners) {
-        const std::span<const core::Mat4> Joints = anim::FindSkinningPalette(Context.ActiveWorld, Owner);
-        const std::span<const core::Mat4> Cloth = cloth::FindClothMatrices(Context.ActiveWorld, Owner);
-        const auto Count = static_cast<u32>(Joints.size() + Cloth.size());
-        Palettes->Slices.push_back({.PoseKey = Owner.Pack64(), .Offset = MatrixCount, .Count = Count});
-        Blends.push_back({
-            .From = FindTickStartMatrices(Context, Owner, Count),
-            .Joints = Joints,
-            .Cloth = Cloth,
-        });
-        MatrixCount += Count;
+        const world::SkinningPalette* const Latest = cloth::FindShownPalette(Context.ActiveWorld, Owner);
+        From.push_back(FindTickStartPalette(Context, Owner, Latest));
+        To.push_back(Latest);
     }
-    Palettes->Matrices.resize(MatrixCount);
-
-    const auto Alpha = static_cast<f32>(std::max(Context.Time.InterpolationAlpha, 0.0));
-    const auto WriteRange = [&](u32 Begin, u32 End) {
-        for (u32 Pose = Begin; Pose < End; ++Pose) {
-            const auto& [From, Joints, Cloth] = Blends[Pose];
-            const auto [Offset, Count] = std::pair(Palettes->Slices[Pose].Offset, Palettes->Slices[Pose].Count);
-            const auto Out = std::span(Palettes->Matrices).subspan(Offset, Count);
-            std::ranges::copy(Joints, Out.begin());
-            std::ranges::copy(Cloth, Out.subspan(Joints.size()).begin());
-            for (usize Joint = 0; Joint < From.size(); ++Joint) {
-                Out[Joint] = BlendSkinningMatrix(From[Joint], Out[Joint], Alpha);
-            }
-        }
-    };
-    constexpr u32 PosesPerJob = 32;
-    core::JobSystem& Jobs = Context.ActiveWorld.GetResource<core::JobSystem>();
-    const auto PoseCount = static_cast<u32>(Blends.size());
-    if (PoseCount > PosesPerJob && Jobs.IsInitialized()) {
-        Jobs.Wait(Jobs.ParallelFor(PoseCount, PosesPerJob, WriteRange));
-    } else {
-        WriteRange(0u, PoseCount);
-    }
-    Context.Scene.BonePalettes = Palettes;
-    Context.Scene.PreviousBonePalettes = Motion.GetPreviousBonePalettes();
+    core::JobPool& Jobs = Context.ActiveWorld.GetResource<core::JobPool>();
+    Context.Scene.Poses.From = ShareBonePalettes(Jobs, Motion, PoseOwners, From);
+    Context.Scene.Poses.To = ShareBonePalettes(Jobs, Motion, PoseOwners, To);
+    Context.Scene.Poses.Alpha = static_cast<f32>(std::clamp(Context.Time.InterpolationAlpha, 0.0, 1.0));
+    Context.Scene.PreviousPoses = Motion.GetPreviousPoses();
+    Motion.RecordPoses(Context.Scene.Poses);
 }
 
 void SetBonePalette(const render::RenderScene& Scene, u64 PoseKey, render::RenderObject& Object) {
-    const render::BonePaletteSlice* const Palette = Scene.BonePalettes->Find(PoseKey);
+    const render::BonePaletteSlice* const Palette = Scene.Poses.To->Find(PoseKey);
     if (Palette == nullptr || Palette->Count == 0u) {
         return;
     }
@@ -1273,7 +1388,7 @@ void SetBonePalette(const render::RenderScene& Scene, u64 PoseKey, render::Rende
     Object.BonePaletteOffset = Palette->Offset;
     Object.BoneCount = Palette->Count;
     const render::BonePaletteSlice* const Previous =
-        Scene.PreviousBonePalettes != nullptr ? Scene.PreviousBonePalettes->Find(PoseKey) : nullptr;
+        Scene.PreviousPoses.To != nullptr ? Scene.PreviousPoses.To->Find(PoseKey) : nullptr;
     if (Previous != nullptr && Previous->Count == Palette->Count) {
         Object.PreviousBonePaletteOffset = Previous->Offset;
     }
@@ -1304,7 +1419,7 @@ void AppendSkinnedMeshObjects(
 ) {
     const PoseSource& Pose = Draw.Pose;
     const u64 PoseKey = Pose.Owner.Pack64();
-    const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Draw.Entity);
+    const world::MaterialOverrideComponent& Material = GetMaterialOverrideOrDefault(Context.ActiveWorld, Draw.Entity);
     const auto* const Ragdoll = Context.ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Pose.Owner);
 
     render::RenderObject Part{};
@@ -1318,7 +1433,7 @@ void AppendSkinnedMeshObjects(
     Part.UvScale = Material.UvScale;
     Part.CastShadows = Draw.Mesh->CastShadows;
     Part.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
-    Part.WaitForAssetLoad = Context.WaitForAssets;
+    Part.WaitForAssets = Context.WaitForAssets;
     Part.BoundsRadiusOverride = Ragdoll != nullptr ? Ragdoll->GetDrawBoundsRadiusM() : 0.0f;
     Part.LodBias = Context.RenderParams.MeshLodDistanceScale;
     Part.ForcedLodLevel = Context.RenderParams.ForceMeshLod;
@@ -1349,7 +1464,7 @@ void ExtractSkinnedMeshes(
         return;
     }
     const std::vector<world::EntityId> PoseOwners = ListPoseOwners(Draws);
-    ExtractBonePalettes(Context, Motion, PoseOwners);
+    ExtractPoses(Context, Motion, PoseOwners);
     for (const SkinnedDraw& Draw : Draws) {
         AppendSkinnedMeshObjects(Context, Motion, SceneToon, Draw);
     }
@@ -1363,10 +1478,9 @@ void ExtractSkinnedMeshes(
 bool FitsInView(RenderExtractContext& Context, const render::RenderObject& Object) {
     // Just under the distance Runtime::FocusViewerCamera backs off to, so a focused mesh always fits.
     constexpr f32 FitDistanceRatio = 0.95f;
-    const asset::MeshLease Lease = Object.WaitForAssetLoad
-        ? Context.Assets.LoadMeshSync(Object.CookedMeshPath.GetText())
-        : Context.Assets.LoadMeshAsync(Object.CookedMeshPath.GetText());
-    const asset::MeshAssetPtr Mesh = Context.Assets.GetMesh(Lease.Get());
+    const asset::MeshLease Lease = Object.WaitForAssets ? Context.Assets.LoadMeshSync(Object.CookedMeshPath.GetText())
+                                                        : Context.Assets.LoadMeshAsync(Object.CookedMeshPath.GetText());
+    const asset::MeshAssetPtr Mesh = Context.Assets.TryGetMesh(Lease.Get());
     if (Mesh == nullptr) {
         return false;
     }
@@ -1402,7 +1516,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
             BaseObject.Scale = core::Vec3{1.0f, 1.0f, 1.0f};
             BaseObject.UseBindlessChecker = false;
             BaseObject.CastShadows = false;
-            BaseObject.WaitForAssetLoad = Context.WaitForAssets;
+            BaseObject.WaitForAssets = Context.WaitForAssets;
 
             std::vector<render::RenderObject> Parts;
             if (Prefab != nullptr && !Prefab->Nodes.empty()) {
@@ -1472,7 +1586,7 @@ void AppendDebugLines(RenderExtractContext& Context, const RenderExtractOptions&
 
 void ResolveFrameView(RenderExtractWorld& World) {
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
-    if (!Extractor.GetCaptureOptions().has_value() && !Extractor.IsGraphicsActive()) {
+    if (!Extractor.TryGetCaptureOptions().has_value() && !Extractor.IsGraphicsActive()) {
         return;
     }
     const world::DrawnCamera& Camera = World.GetResource<world::DrawnCamera>();
@@ -1518,11 +1632,53 @@ void BlendPostProcessVolumes(const RenderExtractContext& Context, PostProcessCom
     }
 }
 
+void ExtractWeather(RenderExtractContext& Context) {
+    static_assert(static_cast<u32>(weather::WeatherRuntimeComponent::TravelPeriodM) == render::WorldPatternPeriodM);
+    const world::EntityId Entity = Context.ActiveWorld.Find<weather::WeatherRuntimeComponent>();
+    if (!Entity.IsValid()) {
+        return;
+    }
+    const auto& Weather = Context.ActiveWorld.Get<weather::WeatherRuntimeComponent>(Entity);
+    Context.Scene.Environment.CloudCover = Weather.Now.CloudCoverRatio;
+    Context.Scene.Environment.CloudTransmittance = Weather.Now.CloudTransmittanceRatio;
+    Context.Scene.Environment.CloudColor = Weather.Now.CloudColor;
+    // The picture shows a moment between the last two ticks.
+    const f32 BehindSec = Context.Scene.DeltaSec * static_cast<f32>(1.0 - Context.Time.InterpolationAlpha);
+    static_assert(
+        static_cast<u32>(weather::WeatherRuntimeComponent::CloudTravelPeriodM) % (render::CloudTileKm * 1000u) == 0u
+    );
+    constexpr f32 LightningLuxAtOneKm = 9000.0f;
+    const f32 LightningKm = Weather.LightningDistanceM * 0.001f;
+    const f32 LightningLux = LightningLuxAtOneKm / (LightningKm * LightningKm) *
+        weather::LightningBrightness(Weather.LightningAgeSec - BehindSec, Weather.LightningSeed);
+    Context.Scene.Weather = render::RenderWeatherSettings{
+        .RainMmPerHour = Weather.Now.RainPerHourMm * Weather.SpellScale,
+        .SnowMmPerHour = Weather.Now.SnowPerHourMm * Weather.SpellScale,
+        .RainTravelM = Weather.RainTravelM - (Weather.RainVelocityMps * BehindSec),
+        .SnowTravelM = Weather.SnowTravelM - (Weather.SnowVelocityMps * BehindSec),
+        .AirTravelM = Weather.AirTravelM - (Weather.WindVelocityMps * BehindSec),
+        .CloudTravelM = Weather.CloudTravelM - (Weather.CloudVelocityMps * BehindSec),
+        .RainVelocityMps = Weather.RainVelocityMps,
+        .SnowVelocityMps = Weather.SnowVelocityMps,
+        .WindVelocityMps = Weather.WindVelocityMps,
+        .FogDensityPerM = Weather.Now.FogDensityPerM * Weather.SpellScale,
+        .DustDensityPerM = Weather.Now.DustDensityPerM * Weather.GustScale,
+        .GroundWetness = Weather.GroundWetnessRatio,
+        .PuddleFill = Weather.PuddleFillRatio,
+        .SnowCover = Weather.SnowCoverRatio,
+        .LightningIlluminance = LightningLux * Context.Scene.CameraExposure,
+        .LightningDirection = glm::angleAxis(Weather.LightningBearingRad, core::Axis::Up) * core::Axis::Forward,
+        .LightningDistanceM = Weather.LightningDistanceM,
+        .LightningSeed = Weather.LightningSeed,
+    };
+    Context.Scene.Wind.VelocityMps += core::Vec2{Weather.WindVelocityMps.x, Weather.WindVelocityMps.z};
+}
+
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options);
 
 void ExtractForRenderer(RenderExtractWorld& World) {
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
-    if (const std::optional<RenderExtractOptions> Capture = Extractor.GetCaptureOptions()) {
+    if (const std::optional<RenderExtractOptions> Capture = Extractor.TryGetCaptureOptions()) {
         Extractor.KeepCapturedScene(ExtractWorldRenderScene(World, *Capture));
         return;
     }
@@ -1551,6 +1707,7 @@ void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PostProcessVolumeComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
     TargetWorld.RegisterComponent<SkyAtmosphereComponent>();
+    TargetWorld.RegisterComponent<SkyColorsComponent>();
     TargetWorld.RegisterComponent<ToonComponent>();
 }
 
@@ -1561,18 +1718,16 @@ core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = AddGraphicsSettingsSystems(Systems); !Added) {
         return Added;
     }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "render_extract.view", .Stage = world::SystemStage::Extract, .Before = {"physics.debug_draw"}},
-                &ResolveFrameView
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
-        world::MakeSystem({.Name = "render_extract.extract", .Stage = world::SystemStage::Extract}, &ExtractForRenderer)
-    );
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "render_extract.view", .Stage = world::SystemStage::Extract, .Before = {"physics.debug_draw"}},
+            &ResolveFrameView
+        ),
+        world::MakeSystem(
+            {.Name = "render_extract.extract", .Stage = world::SystemStage::Extract},
+            &ExtractForRenderer
+        ),
+    });
 }
 
 namespace {
@@ -1590,7 +1745,7 @@ namespace {
 }
 
 // The tracked distance to the focus target, or the lens's own distance without a target in view.
-[[nodiscard]] f32 FindFocusDistanceM(const RenderExtractContext& Context, const world::DepthOfFieldComponent& Lens) {
+[[nodiscard]] f32 ComputeFocusDistanceM(const RenderExtractContext& Context, const world::DepthOfFieldComponent& Lens) {
     if (!Lens.FocusTarget.IsSet()) {
         return Lens.FocusDistanceM;
     }
@@ -1602,7 +1757,7 @@ namespace {
                Context.ActiveWorld,
                Context.Camera.Pose,
                Lens,
-               FindSceneToon(Context.ActiveWorld).Face.CenterHeightM
+               GetSceneToonOrDefault(Context.ActiveWorld).Face.CenterHeightM
     )
         .value_or(Lens.FocusDistanceM);
 }
@@ -1627,7 +1782,7 @@ render::CameraData MakeCameraData(const world::DrawnCamera& Drawn, f32 AspectRat
 namespace {
 
 // Returns the camera's own post-process settings; defaults when there is no camera or it has none.
-[[nodiscard]] PostProcessComponent SetUpCamera(RenderExtractContext& Context) {
+[[nodiscard]] PostProcessComponent ExtractCamera(RenderExtractContext& Context) {
     render::RenderScene& Scene = Context.Scene;
     const world::EntityId Entity = Context.Camera.Entity;
     Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
@@ -1638,7 +1793,7 @@ namespace {
     Scene.Camera = MakeCameraData(Context.Camera, Scene.Camera.AspectRatio);
     if (const auto* const Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(Entity)) {
         Scene.PostProcess.DepthOfField.Enabled = true;
-        Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FindFocusDistanceM(Context, *Lens));
+        Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, ComputeFocusDistanceM(Context, *Lens));
         Scene.PostProcess.DepthOfField.ApertureFStop = Lens->ApertureFStop;
         Scene.PostProcess.DepthOfField.SensorHeightMm = Lens->SensorHeightMm;
     }
@@ -1649,31 +1804,50 @@ namespace {
     return PostProcess != nullptr ? *PostProcess : PostProcessComponent{};
 }
 
+render::RenderWind MakeWind(const RenderExtractContext& Context, const world::EnvironmentComponent& Environment) {
+    const f64 DrawnTick = std::max(
+        static_cast<f64>(Context.Scene.SimTick) - 1.0 + std::clamp(Context.Time.InterpolationAlpha, 0.0, 1.0),
+        0.0
+    );
+    const core::Vec3 Toward = Environment.GetWindDirection();
+    return render::RenderWind{
+        .VelocityMps = core::Vec2{Toward.x, Toward.z} * std::max(Environment.WindSpeedMps, 0.0f),
+        .Gustiness = std::clamp(Environment.WindGustStrength, 0.0f, 1.0f),
+        .TimeSec = static_cast<f32>(DrawnTick * static_cast<f64>(Context.Scene.DeltaSec)),
+    };
+}
+
 // Returns the fog of the environment; defaults when there is none.
-[[nodiscard]] FogComponent SetUpEnvironment(RenderExtractContext& Context, f32 Exposure) {
+[[nodiscard]] FogComponent ExtractEnvironment(RenderExtractContext& Context, f32 Exposure) {
     render::RenderEnvironmentSettings& Drawn = Context.Scene.Environment;
     const world::EntityId Entity = Context.ActiveWorld.Find<world::EnvironmentComponent>();
     if (!Entity.IsValid()) {
-        Drawn.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
+        Drawn.SkyIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
+        Context.Scene.Wind = MakeWind(Context, world::EnvironmentComponent{});
         return {};
     }
     const auto& Environment = Context.ActiveWorld.Get<world::EnvironmentComponent>(Entity);
+    Context.Scene.Wind = MakeWind(Context, Environment);
     Drawn.SkyZenithColor = Environment.SkyZenithColor;
     Drawn.SkyHorizonColor = Environment.SkyHorizonColor;
     Drawn.GroundColor = Environment.GroundColor;
-    Drawn.IblIntensity = Environment.SkyLuminanceNits * Exposure;
+    Drawn.SkyIntensity = Environment.SkyLuminanceNits * Exposure;
     Drawn.SkyTexturePath = Environment.SkyTexturePath.GetPath();
     Drawn.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
     if (const auto* const Atmosphere = Context.ActiveWorld.TryGet<SkyAtmosphereComponent>(Entity)) {
+        const auto* const Colors = Context.ActiveWorld.TryGet<SkyColorsComponent>(Entity);
+        const core::Degrees SunHeight =
+            core::ToDegrees(core::Radians{std::asin(std::clamp(Context.Scene.DirectionToSun.y, -1.0f, 1.0f))});
         const render::RenderSkyAtmosphereSettings Air{
             .HazeScale = Atmosphere->HazeScale,
             .GroundHeightM = Atmosphere->GroundHeightM,
+            .Colors = Colors != nullptr ? Colors->AtSunHeight(SunHeight) : render::RenderSkyColorFactors{},
         };
         Drawn.SkyAtmosphere = Air;
         // The sky is lit by the same sun as the ground, but from above the air.
-        Drawn.IblIntensity = Drawn.SunIntensity;
-        Drawn.SunColor *=
-            render::LightThroughAtmosphere(Air.HazeScale, render::RadiusKmAt(Air, 0.0), Context.Scene.SunDirection.y);
+        Drawn.SkyIntensity = Drawn.SunIntensity;
+        Drawn.SunColor *= Air.Colors.SunlightFactor *
+            render::LightThroughAtmosphere(Air.HazeScale, render::RadiusKmAt(Air, 0.0), Context.Scene.DirectionToSun.y);
     }
     const auto* const Fog = Context.ActiveWorld.TryGet<FogComponent>(Entity);
     return Fog != nullptr ? *Fog : FogComponent{};
@@ -1690,7 +1864,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     );
 
     render::RenderScene Scene{};
-    Scene.SimTick = From.SimTicksExecuted;
+    Scene.SimTick = From.SimTick;
     Scene.DeltaSec = static_cast<f32>(From.Config.FixedTimestepSec);
     Scene.ElapsedSec = static_cast<f32>(static_cast<f64>(Scene.SimTick) * From.Config.FixedTimestepSec);
     RenderParams.ApplyTo(Scene.PostProcess);
@@ -1707,12 +1881,13 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .Scene = Scene,
         .Time = World.GetResource<world::FrameTime>(),
         .Camera = World.GetResource<world::DrawnCamera>(),
-        .ReportedUnskinnedModels = Extractor.ReportedUnskinnedModels,
-        .ReportedLightSources = Extractor.ReportedLightSources,
+        .ReportedProblems = Extractor.ReportedProblems,
         .LightSourceMeshes = Extractor.LightSourceMeshes,
+        .Terrains = Extractor.Terrains,
+        .GroundCovers = Extractor.GroundCovers,
     };
 
-    PostProcessComponent Look = SetUpCamera(Context);
+    PostProcessComponent Look = ExtractCamera(Context);
     if (From.ViewerCamera.Enabled) {
         DrawFromViewerCamera(Scene, From.ViewerCamera);
     }
@@ -1721,11 +1896,15 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
     Scene.CameraExposure = Exposure;
     ExtractLights(Context, Exposure);
+    ExtractDecals(Context);
+    ExtractReflectionProbes(Context);
+    ExtractGiVolumes(Context);
     ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
     ExtractWaterContacts(Scene, World.GetResource<water::WaterContacts>());
 
-    const FogComponent Fog = SetUpEnvironment(Context, Exposure);
-    const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
+    const FogComponent Fog = ExtractEnvironment(Context, Exposure);
+    ExtractWeather(Context);
+    const ToonComponent SceneToon = GetSceneToonOrDefault(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
     Look.ApplyTo(Scene.PostProcess);
     Extractor.LookLutCache.Resolve(From.Vfs, Look, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
@@ -1737,6 +1916,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     Motion.BeginExtraction(Options.CommitMotionHistory);
     Scene.Objects.reserve(Motion.PreviousObjectCount());
 
+    ExtractTerrains(Context, Motion);
     ExtractRigidMeshes(Context, Motion);
     ExtractRiverBanks(Context);
     ExtractSea(Context, Motion);
@@ -1744,6 +1924,12 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     ExtractCameraPreviews(Context, Motion, From.ViewerCamera.Enabled);
 
     Motion.Commit();
+    std::erase_if(Extractor.Terrains, [&World](const auto& Entry) {
+        return !World.Has<landscape::TerrainComponent>(world::EntityId::Unpack64(Entry.first));
+    });
+    std::erase_if(Extractor.GroundCovers, [&World](const auto& Entry) {
+        return !World.Has<landscape::GroundCoverComponent>(world::EntityId::Unpack64(Entry.first));
+    });
 
     AppendDebugLines(Context, Options);
     return Scene;

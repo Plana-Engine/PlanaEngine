@@ -1,0 +1,13 @@
+{
+  "SchemaVersion": 5,
+  "SceneName": "clear",
+  "Entities": [
+    {
+      "Name": "Weather",
+      "Components": {
+        "Transform": {},
+        "Weather": {}
+      }
+    }
+  ]
+}

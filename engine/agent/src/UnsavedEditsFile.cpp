@@ -28,14 +28,6 @@ namespace {
 // "unsaved_edits_engine.json" -> "unsaved_edits_engine.put_off_1.json"
 constexpr const char* PutOffMark = ".put_off_";
 
-[[nodiscard]] core::Result<std::string> ReadText(const std::filesystem::path& File) {
-    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(File);
-    if (!Bytes) {
-        return core::Fail(Bytes.error());
-    }
-    return std::string(Bytes->begin(), Bytes->end());
-}
-
 [[nodiscard]] core::Result<UnsavedEditsFile::Leftover> ParseLeftover(std::string_view Text) {
     const core::Result<core::Json> Root = core::Json::Parse(Text);
     if (!Root) {
@@ -46,11 +38,11 @@ constexpr const char* PutOffMark = ".put_off_";
     }
     UnsavedEditsFile::Leftover Read;
     core::JsonObjectReader Reader(*Root, "unsaved edits");
-    Reader.ReadRequired("scene_path", Read.ScenePath);
-    Reader.Read("scene_edits", Read.SceneEdits);
-    Reader.Read("tunings", Read.Tunings);
-    Reader.Read("materials", Read.Materials);
-    Reader.Read("particle_effects", Read.ParticleEffects);
+    Reader.ReadRequired("ScenePath", Read.ScenePath);
+    Reader.Read("SceneEdits", Read.SceneEdits);
+    Reader.Read("Tunings", Read.Tunings);
+    Reader.Read("Materials", Read.Materials);
+    Reader.Read("ParticleEffects", Read.ParticleEffects);
     if (core::Result<void> Done = Reader.Finish(); !Done) {
         return core::Fail(std::move(Done).error());
     }
@@ -58,7 +50,7 @@ constexpr const char* PutOffMark = ".put_off_";
         !Read.ParticleEffects.IsObject()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "scene_edits, tunings, materials and particle_effects must be objects"
+            "SceneEdits, tunings, materials and ParticleEffects must be objects"
         );
     }
     return Read;
@@ -71,23 +63,23 @@ constexpr const char* PutOffMark = ".put_off_";
     }
     const bool SceneChanged = !Work.Scenes.empty();
     return core::Json{
-        {"scene_path", SceneChanged ? Work.Scenes.front().Path : SourceRuntime.GetLoadedScenePath()},
-        {"scene_edits", SceneChanged ? Work.Scenes.front().Edits.ToJson() : world::SceneEditSet{}.ToJson()},
-        {"tunings", std::move(Tunings)},
-        {"materials", runtime::CaptureUnsavedMaterials(SourceRuntime)},
-        {"particle_effects", SourceRuntime.GetParticleEffectEdits().DescribeUnsaved()},
+        {"ScenePath", SceneChanged ? Work.Scenes.front().Path : SourceRuntime.GetLoadedScenePath()},
+        {"SceneEdits", SceneChanged ? Work.Scenes.front().Edits.ToJson() : world::SceneEditSet{}.ToJson()},
+        {"Tunings", std::move(Tunings)},
+        {"Materials", runtime::CaptureUnsavedMaterials(SourceRuntime)},
+        {"ParticleEffects", SourceRuntime.GetParticleEffectEdits().DescribeUnsaved()},
     };
 }
 
 }  // namespace
 
 usize UnsavedEditsFile::Leftover::CountEntities() const {
-    const core::Json* const Entities = SceneEdits.Find("entities");
+    const core::Json* const Entities = SceneEdits.Find("Entities");
     return Entities != nullptr ? Entities->Size() : 0u;
 }
 
 core::Result<UnsavedEditsFile::Leftover> UnsavedEditsFile::Read(const std::filesystem::path& File) {
-    const core::Result<std::string> Text = ReadText(File);
+    const core::Result<std::string> Text = platform::ReadFileText(File);
     if (!Text) {
         return core::Fail(Text.error());
     }
@@ -140,11 +132,13 @@ void UnsavedEditsFile::OfferNext() {
         if (core::Result<Leftover> Kept = Read(Next); Kept) {
             Found = *std::move(Kept);
         } else {
-            PLANA_LOG_WARN(
-                "The last run's unsaved edits in '{}' cannot be read: {}",
-                platform::PathToUtf8(Next),
-                Kept.error().Message
-            );
+            // Under another name, so this run does not write over what a person may still repair.
+            std::filesystem::path Aside = Next;
+            Aside += ".unreadable";
+            std::error_code Error;
+            std::filesystem::rename(Next, Aside, Error);
+            Unreadable = platform::PathToUtf8(Error ? Next : Aside);
+            PLANA_LOG_WARN("The last run's unsaved edits in '{}' cannot be read: {}", Unreadable, Kept.error().Message);
         }
     }
     if (!Found.has_value()) {
@@ -229,7 +223,7 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
     core::Json SkippedJson = core::Json::MakeArray();
     if (!Found->ScenePath.empty() || !Edits->IsEmpty()) {
         const core::Result<std::vector<core::Uuid>> Skipped =
-            TargetRuntime.LoadSceneWithEdits(Found->ScenePath, *std::move(Edits));
+            TargetRuntime.OpenSceneForEditing(Found->ScenePath, *std::move(Edits));
         if (!Skipped) {
             return core::Fail(Skipped.error());
         }
@@ -253,14 +247,14 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
         Problems.PushBack(std::move(Problem));
     }
     core::Json Result{
-        {"scene_path", Found->ScenePath},
-        {"edited_entities", TargetRuntime.GetSceneEdits().GetEntityCount()},
-        {"skipped_edit_entities", std::move(SkippedJson)},
-        {"tunings", std::move(TuningNames)},
-        {"materials", runtime::CaptureMaterialOverrides(TargetRuntime).Size()},
-        {"particle_effects", TargetRuntime.GetParticleEffectEdits().ListUnsaved()},
-        {"problems", std::move(Problems)},
-        {"others_waiting", Others.size()},
+        {"ScenePath", Found->ScenePath},
+        {"EditedEntities", TargetRuntime.GetSceneEdits().GetEntityCount()},
+        {"SkippedEditEntities", std::move(SkippedJson)},
+        {"Tunings", std::move(TuningNames)},
+        {"Materials", runtime::CaptureMaterialOverrides(TargetRuntime).Size()},
+        {"ParticleEffects", TargetRuntime.GetParticleEffectEdits().ListUnsaved()},
+        {"Problems", std::move(Problems)},
+        {"OthersWaiting", Others.size()},
     };
     // From here on these are this run's own unsaved edits.
     std::error_code Error;
@@ -272,7 +266,10 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
             Error.message()
         );
     }
-    Written = ReadText(File).value_or(std::string());
+    Written.clear();
+    if (core::Result<std::string> Now = platform::ReadFileText(File)) {
+        Written = *std::move(Now);
+    }
     Others.clear();
     OfferNext();
     return Result;

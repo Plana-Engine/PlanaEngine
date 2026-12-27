@@ -27,7 +27,7 @@ using InteractionWorld = world::SystemWorld<
     world::Reads<
         InteractableComponent,
         InteractorComponent,
-        InteractorAffordancesComponent,
+        InteractorOverridesComponent,
         PlayerComponent,
         PlayerInputs,
         world::FixedTime,
@@ -45,7 +45,7 @@ using InteractionWorld = world::SystemWorld<
 
 struct EvaluatedAction {
     InteractionOptionItem Option{};
-    bool OneTakerPerTick = false;
+    bool OncePerTick = false;
     bool RequiresLineOfSight = true;
 
     [[nodiscard]] bool IsAvailable() const noexcept {
@@ -55,20 +55,12 @@ struct EvaluatedAction {
 
 using EvaluatedActions = std::vector<EvaluatedAction>;
 
-[[nodiscard]] InteractionSlotStateItem* FindSlotState(
-    InteractableRuntimeComponent& Runtime,
-    core::StringId Slot
-) noexcept {
-    const auto Found = std::ranges::find(Runtime.Slots, Slot, &InteractionSlotStateItem::Slot);
-    return Found != Runtime.Slots.end() ? &*Found : nullptr;
-}
-
 [[nodiscard]] InteractionSlotStateItem* FindSlotOfAction(
     InteractableRuntimeComponent& Runtime,
     core::StringId ActionSlot
 ) noexcept {
     const bool UsesNoSlot = ActionSlot.IsEmpty();
-    return UsesNoSlot ? nullptr : FindSlotState(Runtime, ActionSlot);
+    return UsesNoSlot ? nullptr : FindInteractionSlotState(Runtime, ActionSlot);
 }
 
 [[nodiscard]] bool HoldsSlot(
@@ -101,7 +93,7 @@ void SyncInteractableSlots(
     std::vector<InteractionSlotStateItem> Updated;
     Updated.reserve(Interactable.Slots.size());
     for (const InteractionSlotItem& Definition : Interactable.Slots) {
-        const InteractionSlotStateItem* Existing = FindSlotState(Runtime, Definition.Slot);
+        const InteractionSlotStateItem* Existing = FindInteractionSlotState(Runtime, Definition.Slot);
         const bool StaysHeld = Interactable.Enabled && Existing != nullptr && World.Resolve(Existing->User).IsValid();
         Updated.push_back(StaysHeld ? *Existing : InteractionSlotStateItem{.Slot = Definition.Slot});
     }
@@ -117,7 +109,7 @@ void ReleaseSlot(InteractionWorld& World, const InteractionReleaseSlotRequest& R
     if (Request.Slot.IsEmpty()) {
         FreeSlotsHeldBy(World, *Runtime, Interactor);
     } else if (
-        InteractionSlotStateItem* Slot = FindSlotState(*Runtime, Request.Slot);
+        InteractionSlotStateItem* Slot = FindInteractionSlotState(*Runtime, Request.Slot);
         Slot != nullptr && HoldsSlot(World, *Slot, Interactor)
     ) {
         FreeSlot(*Slot);
@@ -128,9 +120,19 @@ void ClaimSlot(InteractionWorld& World, const InteractionClaimSlotRequest& Reque
     const world::EntityId Interactor = World.Resolve(Request.Interactor);
     const auto* Interactable = World.TryGet<InteractableComponent>(Request.Target);
     auto* Runtime = World.TryGet<InteractableRuntimeComponent>(Request.Target);
-    if (!World.Has<InteractorComponent>(Interactor) || Interactable == nullptr || !Interactable->Enabled ||
-        Runtime == nullptr) {
-        PLANA_LOG_DEBUG("InteractionClaimSlotRequest refused: it needs an Interactor and an enabled Interactable");
+    const bool HasSlot = Interactable != nullptr &&
+        (Request.Slot.IsEmpty() ||
+         std::ranges::contains(Interactable->Slots, Request.Slot, &InteractionSlotItem::Slot));
+    if (!World.Has<InteractorComponent>(Interactor) || !HasSlot) {
+        PLANA_LOG_WARN(
+            "InteractionClaimSlotRequest dropped: '{}' needs an Interactor, and '{}' an Interactable with slot '{}'",
+            Request.Interactor.Id.ToString(),
+            Request.Target.Id.ToString(),
+            Request.Slot.GetText()
+        );
+        return;
+    }
+    if (!Interactable->Enabled || Runtime == nullptr) {
         return;
     }
     const auto IsHeld = [&](const InteractionSlotStateItem& Slot) {
@@ -191,7 +193,7 @@ void CancelProgress(
     world::EntityId Target,
     const InteractionActionItem& Authored
 ) {
-    const auto* Affordances = World.TryGet<InteractorAffordancesComponent>(Interactor);
+    const auto* Affordances = World.TryGet<InteractorOverridesComponent>(Interactor);
     if (Affordances == nullptr || World.Resolve(Affordances->Target) != Target) {
         return nullptr;
     }
@@ -219,7 +221,7 @@ void CancelProgress(
     const InteractionActionItem& Authored
 ) {
     const bool TakenThisTick =
-        Authored.OneTakerPerTick && std::ranges::contains(TargetRuntime.ActionsTakenThisTick, Authored.Action);
+        Authored.OncePerTick && std::ranges::contains(TargetRuntime.ActionsTakenThisTick, Authored.Action);
     if (Authored.Action.IsEmpty() || TakenThisTick) {
         return std::nullopt;
     }
@@ -235,12 +237,12 @@ void CancelProgress(
              .Priority = Authored.Priority,
              .DurationSec = Authored.DurationSec,
              .InputMode = TogglesInstead ? InteractionInputMode::Toggle : Authored.InputMode},
-        .OneTakerPerTick = Authored.OneTakerPerTick,
+        .OncePerTick = Authored.OncePerTick,
         .RequiresLineOfSight = Authored.RequiresLineOfSight,
     };
     InteractionOptionItem& Option = Evaluated.Option;
     if (const InteractionOverrideItem* Override = FindOverride(World, Interactor.Entity, Target.Entity, Authored)) {
-        Option.Availability = Override->Availability;
+        Option.Availability = Override->Availability.value_or(Option.Availability);
         Option.Prompt = Override->Prompt.empty() ? Option.Prompt : Override->Prompt;
         Option.DisabledReason = Override->DisabledReason.empty() ? Option.DisabledReason : Override->DisabledReason;
     }
@@ -342,7 +344,7 @@ void CompleteInteraction(
     InteractorRuntimeComponent& Focus
 ) {
     auto& TargetRuntime = World.Get<InteractableRuntimeComponent>(Target);
-    if (Chosen.OneTakerPerTick) {
+    if (Chosen.OncePerTick) {
         TargetRuntime.ActionsTakenThisTick.push_back(Chosen.Option.Action);
     }
     if (InteractionSlotStateItem* Slot = FindSlotOfAction(TargetRuntime, Chosen.Option.Slot)) {
@@ -365,6 +367,13 @@ void CompleteInteraction(
         }
     );
     ResetProgress(Focus);
+    if (!World.IsSteeredElsewhere(Interactor)) {
+        ++Focus.CompletedCount;
+        Focus.CompletedTarget = World.MakeRef(Target);
+        Focus.CompletedAction = Chosen.Option.Action;
+        Focus.CompletedSlot = Chosen.Option.Slot;
+    }
+    Focus.AnnouncedCount = Focus.CompletedCount;
 }
 
 // Adds DeltaSec to the held action and completes it at its duration.
@@ -620,6 +629,27 @@ void ShowCandidateOptions(
     return true;
 }
 
+// The machine that steers the interactor checked the reach. Here the interaction happens too, if the target still
+// allows it.
+void RepeatInteractionOfOther(
+    InteractionWorld& World,
+    const InteractorBody& Interactor,
+    InteractorRuntimeComponent& Focus
+) {
+    const u32 Announced = Focus.AnnouncedCount.value_or(Focus.CompletedCount);
+    Focus.AnnouncedCount = Focus.CompletedCount;
+    if (Announced == Focus.CompletedCount) {
+        return;
+    }
+    const world::EntityId Target = World.Resolve(Focus.CompletedTarget);
+    const EvaluatedActions Options = EvaluateOptions(World, Interactor, Target);
+    const std::optional<usize> Chosen = FindOption(Options, Focus.CompletedAction, Focus.CompletedSlot);
+    if (Chosen && Options[*Chosen].IsAvailable()) {
+        const world::EntityRef Player = World.MakeRef(FindControllingPlayer(World, Interactor.Entity));
+        CompleteInteraction(World, Interactor.Entity, Target, Options[*Chosen], Player, Focus);
+    }
+}
+
 void StepInteractor(
     InteractionWorld& World,
     const InteractorBody& Interactor,
@@ -643,8 +673,9 @@ void StepInteractor(
     const auto* Player = World.TryGet<PlayerComponent>(PlayerEntity);
     const platform::ResolvedInputActions* Input =
         Player != nullptr && !Time.IsPaused() ? &World.GetResource<PlayerInputs>().ForPlayer(*Player) : nullptr;
-    const core::StringId CycleAction = Interactor.Settings.CycleAction;
-    if (Input != nullptr && Options.size() > 1u && !CycleAction.IsEmpty() && Input->WasActionPressed(CycleAction)) {
+    const core::StringId CycleInputAction = Interactor.Settings.CycleInputAction;
+    if (Input != nullptr && Options.size() > 1u && !CycleInputAction.IsEmpty() &&
+        Input->WasActionPressed(CycleInputAction)) {
         Selected = (Selected + 1u) % Options.size();
     }
     ShowOptions(World, Candidate, Options, Selected, Focus);
@@ -704,7 +735,12 @@ void StepInteraction(InteractionWorld& World) {
             .Settings = World.Get<InteractorComponent>(Entity),
             .Transform = World.Get<world::GlobalTransformComponent>(Entity),
         };
-        StepInteractor(World, Interactor, Requests, World.Get<InteractorRuntimeComponent>(Entity));
+        auto& Focus = World.Get<InteractorRuntimeComponent>(Entity);
+        if (World.IsSteeredElsewhere(Entity)) {
+            RepeatInteractionOfOther(World, Interactor, Focus);
+        } else {
+            StepInteractor(World, Interactor, Requests, Focus);
+        }
     }
 }
 

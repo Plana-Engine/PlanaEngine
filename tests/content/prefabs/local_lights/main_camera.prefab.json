@@ -1,22 +1,22 @@
 {
-  "schema_version": 5,
-  "scene_name": "main_camera",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "main_camera",
+  "Entities": [
     {
-      "name": "MainCamera",
-      "components": {
+      "Name": "MainCamera",
+      "Components": {
         "Camera": {},
         "Transform": {},
         "Exposure": {
-          "ev100": 5.0
+          "Ev100": 5.0
         },
         "Projection": {
-          "far_plane_m": 200.0,
-          "fov_y_deg": 50.0,
-          "near_plane_m": 0.1
+          "FarPlaneM": 200.0,
+          "FovYDeg": 50.0,
+          "NearPlaneM": 0.1
         },
         "Tag": {
-          "tag": "Camera"
+          "Tag": "Camera"
         }
       }
     }

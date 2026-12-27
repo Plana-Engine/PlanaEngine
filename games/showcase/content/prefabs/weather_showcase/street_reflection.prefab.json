@@ -1,0 +1,17 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "street_reflection",
+  "Entities": [
+    {
+      "Name": "StreetReflection",
+      "Components": {
+        "Transform": {},
+        "ReflectionProbe": {
+          "BlendDistanceM": 0.2,
+          "HalfExtentsM": [11.0, 4.6, 7.85]
+        }
+      }
+    }
+  ]
+}

@@ -1,44 +1,44 @@
 {
-  "schema_version": 5,
-  "scene_name": "explosion",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "explosion",
+  "Entities": [
     {
-      "name": "Explosion",
-      "components": {
+      "Name": "Explosion",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "Blast",
-      "components": {
+      "Name": "Blast",
+      "Components": {
         "ChildOf": {
-          "parent": "Explosion"
+          "Parent": "Explosion"
         },
         "ParticleEffect": {
-          "effect_path": "engine://particles/explosion.particle.json",
-          "playback": "Once"
+          "EffectPath": "engine://particles/explosion.particle.json",
+          "Playback": "Once"
         },
         "Transform": {
-          "position": [0.0, 0.1, 0.0],
-          "rotation": [90.0, 0.0, 0.0]
+          "Position": [0.0, 0.1, 0.0],
+          "Rotation": [90.0, 0.0, 0.0]
         }
       }
     },
     {
-      "name": "Scorch",
-      "components": {
+      "Name": "Scorch",
+      "Components": {
         "ChildOf": {
-          "parent": "Explosion"
+          "Parent": "Explosion"
         },
         "Decal": {
-          "base_color_texture_path": "engine://decals/scorch_mark.png",
-          "opacity": 1.0,
-          "roughness": 1.0,
-          "roughness_blend": 1.0,
-          "size_m": [8.5, 8.5, 1.0]
+          "BaseColorTexturePath": "engine://decals/scorch_mark.png",
+          "Opacity": 1.0,
+          "Roughness": 1.0,
+          "RoughnessBlend": 1.0,
+          "SizeM": [8.5, 8.5, 1.0]
         },
         "Transform": {
-          "rotation": [-90.0, 0.0, 0.0]
+          "Rotation": [-90.0, 0.0, 0.0]
         }
       }
     }

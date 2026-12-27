@@ -160,15 +160,21 @@ BufferHandle CreateBufferWithUsage(
 
     BufferObject Buffer{.Description = Description};
     VmaAllocationInfo AllocationInfo{};
-    if (vmaCreateBuffer(
-            State.Allocator,
-            &BufferInfo,
-            &AllocationCreateInfo,
-            &Buffer.Buffer,
-            &Buffer.Allocation,
-            &AllocationInfo
-        ) != VK_SUCCESS) {
-        PLANA_LOG_ERROR("vmaCreateBuffer failed for '{}' ({} bytes)", Description.DebugName, Description.SizeBytes);
+    const VkResult Created = vmaCreateBuffer(
+        State.Allocator,
+        &BufferInfo,
+        &AllocationCreateInfo,
+        &Buffer.Buffer,
+        &Buffer.Allocation,
+        &AllocationInfo
+    );
+    if (Created != VK_SUCCESS) {
+        PLANA_LOG_ERROR(
+            "vmaCreateBuffer failed for '{}' ({} bytes): VkResult {}",
+            Description.DebugName,
+            Description.SizeBytes,
+            static_cast<i32>(Created)
+        );
         return {};
     }
     Buffer.MappedData = AllocationInfo.pMappedData;
@@ -202,13 +208,13 @@ void Device::UnmapBuffer(BufferHandle Handle) {
     }
 }
 
-bool Device::UploadBufferData(
+bool Device::UploadBufferBeforeFrame(
     BufferHandle DestinationBuffer,
     const void* Data,
     usize SizeBytes,
     usize DestinationOffsetBytes
 ) {
-    PLANA_PROFILE_SCOPE("Rhi::UploadBufferData");
+    PLANA_PROFILE_SCOPE("Rhi::UploadBufferBeforeFrame");
     const BufferObject* Destination = Impl->Buffers.Find(DestinationBuffer);
     if (Destination == nullptr || Data == nullptr || SizeBytes == 0 ||
         DestinationOffsetBytes + SizeBytes > Destination->Description.SizeBytes) {
@@ -226,23 +232,23 @@ bool Device::UploadBufferData(
     const BufferHandle Staging = CreateBuffer(
         BufferDescription{
             .SizeBytes = SizeBytes,
-            .Usage = BufferUsage::StagingSource,
+            .Usage = BufferUsage::TransferSource,
             .Memory = MemoryUsage::CpuToGpu,
             .DebugName = "TransientUploadStaging",
         }
     );
     const bool Uploaded =
-        UploadBufferData(Staging, Data, SizeBytes) && RecordBeforeFrame([&](CommandList& Command) {
+        UploadBufferBeforeFrame(Staging, Data, SizeBytes) && RecordBeforeFrame([&](CommandList& Command) {
             ++Impl->UploadCount;
             Command.CopyBuffer(Staging, DestinationBuffer, SizeBytes, 0, DestinationOffsetBytes);
             Command.BufferTransition(DestinationBuffer, ResourceState::TransferDestination, PostUploadState);
         });
     DestroyBuffer(Staging);
-    LimitPendingStaging(SizeBytes);
+    AddStagingBytesAndWaitIfOverLimit(SizeBytes);
     return Uploaded;
 }
 
-bool Device::ReadbackBufferData(BufferHandle SourceBuffer, void* OutData, usize SizeBytes, usize SourceOffsetBytes) {
+bool Device::ReadMappedBuffer(BufferHandle SourceBuffer, void* OutData, usize SizeBytes, usize SourceOffsetBytes) {
     const BufferObject* Source = Impl->Buffers.Find(SourceBuffer);
     if (Source == nullptr || Source->MappedData == nullptr || OutData == nullptr || SizeBytes == 0 ||
         SourceOffsetBytes + SizeBytes > Source->Description.SizeBytes) {
@@ -272,14 +278,16 @@ TextureHandle Device::CreateTexture(const TextureDescription& Description) {
     };
     const VkImageCreateInfo ImageInfo = MakeImageInfo(Texture.Description);
     const VmaAllocationCreateInfo AllocationInfo = MakeAllocationInfo(MemoryUsage::GpuOnly);
-    if (vmaCreateImage(Impl->Allocator, &ImageInfo, &AllocationInfo, &Texture.Image, &Texture.Allocation, nullptr) !=
-        VK_SUCCESS) {
+    const VkResult Created =
+        vmaCreateImage(Impl->Allocator, &ImageInfo, &AllocationInfo, &Texture.Image, &Texture.Allocation, nullptr);
+    if (Created != VK_SUCCESS) {
         PLANA_LOG_ERROR(
-            "vmaCreateImage failed for '{}' ({}x{}x{})",
+            "vmaCreateImage failed for '{}' ({}x{}x{}): VkResult {}",
             Description.DebugName,
             Description.Width,
             Description.Height,
-            Texture.Description.ArrayLayers
+            Texture.Description.ArrayLayers,
+            static_cast<i32>(Created)
         );
         return {};
     }
@@ -344,14 +352,14 @@ bool Device::UploadTextureSubresources(
     const BufferHandle Staging = CreateBuffer(
         BufferDescription{
             .SizeBytes = TotalBytes,
-            .Usage = BufferUsage::StagingSource,
+            .Usage = BufferUsage::TransferSource,
             .Memory = MemoryUsage::CpuToGpu,
             .DebugName = "TransientTextureSubresourceStaging",
         }
     );
     bool Uploaded = Staging.IsValid();
     for (usize Index = 0; Uploaded && Index < Slices.size(); ++Index) {
-        Uploaded = UploadBufferData(Staging, Slices[Index].Pixels, Slices[Index].SizeBytes, Offsets[Index]);
+        Uploaded = UploadBufferBeforeFrame(Staging, Slices[Index].Pixels, Slices[Index].SizeBytes, Offsets[Index]);
     }
     if (Uploaded) {
         Uploaded = RecordBeforeFrame([&](CommandList& Command) {
@@ -370,11 +378,11 @@ bool Device::UploadTextureSubresources(
         });
     }
     DestroyBuffer(Staging);
-    LimitPendingStaging(TotalBytes);
+    AddStagingBytesAndWaitIfOverLimit(TotalBytes);
     return Uploaded;
 }
 
-void Device::LimitPendingStaging(u64 AddedBytes) {
+void Device::AddStagingBytesAndWaitIfOverLimit(u64 AddedBytes) {
     // Several frames of streaming uploads (GpuAssetCache's budget is 16 MB a frame) stay below this; only loading a
     // whole scene reaches it.
     constexpr u64 MaxPendingStagingBytes = 64ULL * 1024ULL * 1024ULL;
@@ -425,7 +433,13 @@ SamplerHandle Device::CreateSampler(const SamplerDescription& Description) {
     }
 
     VkSampler Sampler = VK_NULL_HANDLE;
-    if (vkCreateSampler(Impl->LogicalDevice, &SamplerInfo, nullptr, &Sampler) != VK_SUCCESS) {
+    if (const VkResult Created = vkCreateSampler(Impl->LogicalDevice, &SamplerInfo, nullptr, &Sampler);
+        Created != VK_SUCCESS) {
+        PLANA_LOG_ERROR(
+            "vkCreateSampler failed for '{}': VkResult {}",
+            Description.DebugName,
+            static_cast<i32>(Created)
+        );
         return {};
     }
 

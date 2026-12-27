@@ -3,10 +3,10 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
@@ -22,7 +22,7 @@ using namespace plana;
 namespace {
 
 struct SettingsResource {
-    static constexpr std::string_view ResourceName = "Settings";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     bool Vsync = false;
     f32 Volume = 50.0f;
 
@@ -36,52 +36,52 @@ struct SettingsResource {
 };
 
 constexpr const char* SettingsScreen = R"({
-  "schema_version": 5,
-  "screen": "settings",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "vsync", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px"},
-      "Panel": {"style": "row"},
-      "Button": {"style": "row"},
-      "Checkbox": {"style": "checkbox"},
-      "UiAction": {"name": "settings.vsync"}}},
-    {"name": "volume", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
-      "Panel": {"style": "row"},
-      "Button": {"style": "row"},
-      "Slider": {"min": 0, "max": 100, "step": 10, "value": 50, "style": "slider"},
-      "UiAction": {"name": "settings.volume"}}}
+  "SchemaVersion": 5,
+  "Screen": "settings",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "vsync", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px"},
+      "Panel": {},
+      "Button": {"Style": "row"},
+      "Checkbox": {"Style": "checkbox"},
+      "UiAction": {"Name": "settings.vsync"}}},
+    {"Name": "volume", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "60px"},
+      "Panel": {},
+      "Button": {"Style": "row"},
+      "Slider": {"Min": 0, "Max": 100, "Step": 10, "Value": 50, "Style": "slider"},
+      "UiAction": {"Name": "settings.volume"}}}
   ]
 })";
 
 constexpr const char* BoundScreen = R"({
-  "schema_version": 5,
-  "screen": "settings",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "vsync", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px"},
-      "Button": {"style": "row"},
-      "Checkbox": {"style": "checkbox"},
-      "UiBind": {"bindings": [{"to": "Checkbox.checked", "from": "Settings.vsync"}]}}},
-    {"name": "volume", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
-      "Button": {"style": "row"},
-      "Slider": {"min": 0, "max": 100, "step": 10, "style": "slider"},
-      "UiBind": {"bindings": [{"to": "Slider.value", "from": "Settings.volume"}]}}}
+  "SchemaVersion": 5,
+  "Screen": "settings",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "vsync", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px"},
+      "Button": {"Style": "row"},
+      "Checkbox": {"Style": "checkbox"},
+      "UiBind": {"Bindings": [{"To": "Checkbox.Checked", "From": "Settings.Vsync"}]}}},
+    {"Name": "volume", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "60px"},
+      "Button": {"Style": "row"},
+      "Slider": {"Min": 0, "Max": 100, "Step": 10, "Style": "slider"},
+      "UiBind": {"Bindings": [{"To": "Slider.Value", "From": "Settings.Volume"}]}}}
   ]
 })";
 
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(Parsed);
 }
 
 core::Json OneEntity(std::string_view Components) {
     return Parse(
-        std::string(R"({"schema_version": 5, "screen": "one", "entities": [{"name": "one", "components": )") +
+        std::string(R"({"SchemaVersion": 5, "Screen": "one", "Entities": [{"Name": "one", "Components": )") +
         std::string(Components) + "}]}"
     );
 }
@@ -106,7 +106,7 @@ struct SettingsWorld {
         ));
     }
 
-    ui::UiInputUse Pointer(core::Vec2 At, bool Pressed, bool Down, bool Released) {
+    ui::UiInputResult Pointer(core::Vec2 At, bool Pressed, bool Down, bool Released) {
         return Ui.HandleInput(
             ui::UiInput{
                 .PointerPresent = true,
@@ -140,13 +140,13 @@ TEST_CASE("A checkbox flips on a click or confirm and asks for its action with 1
     CHECK_FALSE(Test.Checked());
 
     CHECK(Test.Pointer({300.0f, 130.0f}, true, true, false).Actions.empty());
-    const ui::UiInputUse Clicked = Test.Pointer({300.0f, 130.0f}, false, false, true);
-    CHECK(Clicked.Actions == Actions{{.Action = "settings.vsync"_id, .Input = 1.0f}});
+    const ui::UiInputResult Clicked = Test.Pointer({300.0f, 130.0f}, false, false, true);
+    CHECK(Clicked.Actions == Actions{{.Action = "settings.vsync"_id, .Value = {.Checked = true}}});
     CHECK(Test.Checked());
 
     Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
-    const ui::UiInputUse Confirmed = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
-    CHECK(Confirmed.Actions == Actions{{.Action = "settings.vsync"_id, .Input = 0.0f}});
+    const ui::UiInputResult Confirmed = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
+    CHECK(Confirmed.Actions == Actions{{.Action = "settings.vsync"_id, .Value = {.Checked = false}}});
     CHECK_FALSE(Test.Checked());
 }
 
@@ -154,18 +154,52 @@ TEST_CASE("A slider takes the value under the pointer, follows a drag and stays 
     SettingsWorld Test;
     CHECK(Test.Volume() == 50.0f);
 
-    const ui::UiInputUse Pressed = Test.Pointer({TravelStartX + (TravelPixels * 0.78f), SliderY}, true, true, false);
+    const ui::UiInputResult Pressed = Test.Pointer({TravelStartX + (TravelPixels * 0.78f), SliderY}, true, true, false);
     CHECK(Pressed.PointerUsed);
-    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Input = 80.0f}});
+    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 80.0f}}});
     CHECK(Test.Volume() == 80.0f);
 
-    CHECK(Test.Pointer({0.0f, 900.0f}, false, true, false).Actions == Actions{{.Action = "settings.volume"_id}});
+    CHECK(
+        Test.Pointer({0.0f, 900.0f}, false, true, false).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 0.0f}}}
+    );
     CHECK(Test.Pointer({10.0f, 900.0f}, false, true, false).Actions.empty());
-    CHECK(Test.Pointer({1900.0f, 900.0f}, false, true, false).Actions == Actions{{"settings.volume"_id, 100.0f}});
+    CHECK(
+        Test.Pointer({1900.0f, 900.0f}, false, true, false).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 100.0f}}}
+    );
 
     CHECK(Test.Pointer({1900.0f, 900.0f}, false, false, true).Actions.empty());
     CHECK(Test.Pointer({TravelStartX, SliderY}, false, false, false).Actions.empty());
     CHECK(Test.Volume() == 100.0f);
+}
+
+TEST_CASE("A slider taken by its thumb keeps its value until the pointer moves", "[ui][widgets]") {
+    SettingsWorld Test;
+    REQUIRE(Test.Volume() == 50.0f);
+    // Beside the middle of the thumb, where a click on the track would give the next step.
+    const f32 Grip = TravelStartX + (TravelPixels * 0.5f) + 9.0f;
+    CHECK(Test.Pointer({Grip, SliderY}, true, true, false).Actions.empty());
+    CHECK(Test.Volume() == 50.0f);
+    CHECK(Test.Pointer({Grip + (TravelPixels * 0.035f), SliderY}, false, true, false).Actions.empty());
+    Test.Pointer({Grip + (TravelPixels * 0.3f), SliderY}, false, true, false);
+    CHECK(Test.Volume() == 80.0f);
+}
+
+TEST_CASE("An endless slider goes on past its ends and starts from its middle", "[ui][widgets]") {
+    SettingsWorld Test;
+    const world::EntityId Volume = Test.Ui.GetWorld().FindEntityByName("volume");
+    Test.Ui.GetWorld().Get<ui::SliderComponent>(Volume).Endless = true;
+    // A press anywhere is the middle, and 200 pixels are the whole length.
+    CHECK(Test.Pointer({TravelStartX, SliderY}, true, true, false).Actions.empty());
+    CHECK(
+        Test.Pointer({TravelStartX + 40.0f, SliderY}, false, true, false).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 70.0f}}}
+    );
+    CHECK(
+        Test.Pointer({TravelStartX + 400.0f, SliderY}, false, true, false).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 250.0f}}}
+    );
 }
 
 TEST_CASE("Left and right step a focused slider; up and down still move the focus", "[ui][widgets][focus]") {
@@ -176,10 +210,13 @@ TEST_CASE("Left and right step a focused slider; up and down still move the focu
     Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused) == Volume);
 
-    const ui::UiInputUse Right = Test.Ui.HandleInput(ui::UiInput{.RightPressed = true});
+    const ui::UiInputResult Right = Test.Ui.HandleInput(ui::UiInput{.RightPressed = true});
     CHECK(Right.NavigationUsed);
-    CHECK(Right.Actions == Actions{{"settings.volume"_id, 60.0f}});
-    CHECK(Test.Ui.HandleInput(ui::UiInput{.LeftPressed = true}).Actions == Actions{{"settings.volume"_id, 50.0f}});
+    CHECK(Right.Actions == Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 60.0f}}});
+    CHECK(
+        Test.Ui.HandleInput(ui::UiInput{.LeftPressed = true}).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 50.0f}}}
+    );
     CHECK(Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true}).Actions.empty());
 
     Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
@@ -245,23 +282,23 @@ TEST_CASE("A slider's value stays on its range and steps", "[ui][widgets]") {
 }
 
 constexpr const char* ScaledScreen = R"({
-  "schema_version": 5,
-  "screen": "scaled",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "vsync", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
-               "border_left_pixels": 4},
-      "UiTransform": {"scale": [2, 2]},
-      "Button": {"style": "row"},
-      "Checkbox": {"style": "checkbox", "checked": true},
-      "UiAction": {"name": "settings.vsync"}}},
-    {"name": "volume", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px",
-               "border_left_pixels": 5, "border_right_pixels": 5, "padding_left": "10px", "padding_right": "10px"},
-      "Button": {"style": "row"},
-      "Slider": {"min": 10, "max": 110, "value": 60, "style": "slider"},
-      "UiAction": {"name": "settings.volume"}}}
+  "SchemaVersion": 5,
+  "Screen": "scaled",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "vsync", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px",
+               "BorderPixels": 4},
+      "UiTransform": {"Scale": [2, 2]},
+      "Button": {"Style": "row"},
+      "Checkbox": {"Style": "checkbox", "Checked": true},
+      "UiAction": {"Name": "settings.vsync"}}},
+    {"Name": "volume", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "60px",
+               "BorderPixels": 5, "Padding.Left": "10px", "Padding.Right": "10px"},
+      "Button": {"Style": "row"},
+      "Slider": {"Min": 10, "Max": 110, "Value": 60, "Style": "slider"},
+      "UiAction": {"Name": "settings.volume"}}}
   ]
 })";
 
@@ -303,7 +340,7 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
     CHECK(Near(List.Commands[4].Rect.Min, core::Vec2{576.0f, 636.0f}));
     CHECK(Near(List.Commands[4].Rect.Size, core::Vec2{48.0f, 48.0f}));
 
-    const ui::UiInputUse Pressed = Ui.HandleInput(
+    const ui::UiInputResult Pressed = Ui.HandleInput(
         ui::UiInput{
             .PointerPresent = true,
             .PointerPixels = {254.0f + (692.0f * 0.25f), 660.0f},
@@ -312,15 +349,18 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
             .PointerReleased = true,
         }
     );
-    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Input = 35.0f}});
+    CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 35.0f}}});
     Ui.HandleInput(ui::UiInput{.DownPressed = true});
     Ui.HandleInput(ui::UiInput{.DownPressed = true});
-    CHECK(Ui.HandleInput(ui::UiInput{.RightPressed = true}).Actions == Actions{{"settings.volume"_id, 45.0f}});
+    CHECK(
+        Ui.HandleInput(ui::UiInput{.RightPressed = true}).Actions ==
+        Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 45.0f}}}
+    );
 
     Ui.GetWorld().Get<ui::SliderComponent>(Ui.GetWorld().FindEntityByName("volume")).Value = 60.0f;
     Ui.GetWorld().TryGetResource<ui::UiStyles>()->SliderStyles.at("slider"_id).ThumbSizePixels = {400.0f, 24.0f};
     Update();
-    const ui::UiInputUse Narrow = Ui.HandleInput(
+    const ui::UiInputResult Narrow = Ui.HandleInput(
         ui::UiInput{
             .PointerPresent = true,
             .PointerPixels = {900.0f, 660.0f},
@@ -328,7 +368,7 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
             .PointerDown = true,
         }
     );
-    CHECK(Narrow.Actions == Actions{{.Action = "settings.volume"_id, .Input = 10.0f}});
+    CHECK(Narrow.Actions == Actions{{.Action = "settings.volume"_id, .Value = {.Slider = 10.0f}}});
 
     Ui.GetWorld().TryGetResource<ui::UiStyles>()->SliderStyles.at("slider"_id).TrackThicknessPixels = 0.0f;
     Update();
@@ -340,67 +380,65 @@ TEST_CASE("Checkboxes and sliders load only with a button, their style and a ran
     SettingsWorld Test;
     CHECK(Test.Ui.LoadScreen(
         "game://ui/one.ui.json",
-        OneEntity(R"({"Node": {}, "Button": {"style": "row"}, "Checkbox": {"style": "checkbox"}})")
+        OneEntity(R"({"Node": {}, "Button": {"Style": "row"}, "Checkbox": {"Style": "checkbox"}})")
     ));
     CHECK_FALSE(
-        Test.Ui.LoadScreen("game://ui/one.ui.json", OneEntity(R"({"Node": {}, "Checkbox": {"style": "checkbox"}})"))
+        Test.Ui.LoadScreen("game://ui/one.ui.json", OneEntity(R"({"Node": {}, "Checkbox": {"Style": "checkbox"}})"))
     );
     CHECK_FALSE(Test.Ui.LoadScreen(
         "game://ui/one.ui.json",
-        OneEntity(R"({"Node": {}, "Button": {"style": "row"}, "Checkbox": {"style": "slider"}})")
+        OneEntity(R"({"Node": {}, "Button": {"Style": "row"}, "Checkbox": {"Style": "slider"}})")
     ));
     CHECK_FALSE(Test.Ui.LoadScreen(
         "game://ui/one.ui.json",
-        OneEntity(R"({"Node": {}, "Button": {"style": "row"}, "Slider": {"min": 5, "max": 5, "style": "slider"}})")
+        OneEntity(R"({"Node": {}, "Button": {"Style": "row"}, "Slider": {"Min": 5, "Max": 5, "Style": "slider"}})")
     ));
     CHECK_FALSE(Test.Ui.LoadScreen(
         "game://ui/one.ui.json",
-        OneEntity(R"({"Node": {}, "Button": {"style": "row"}, "Checkbox": {"style": "checkbox"},
-                      "Slider": {"style": "slider"}})")
+        OneEntity(R"({"Node": {}, "Button": {"Style": "row"}, "Checkbox": {"Style": "checkbox"},
+                      "Slider": {"Style": "slider"}})")
     ));
     CHECK_FALSE(Test.Ui.LoadScreen(
         "game://ui/one.ui.json",
-        OneEntity(R"({"Node": {}, "Button": {"style": "row"}, "Slider": {"style": "slider"},
-                      "UiBind": {"bindings": [{"to": "Slider.value", "from": "Settings.vsync"}]}})")
+        OneEntity(R"({"Node": {}, "Button": {"Style": "row"}, "Slider": {"Style": "slider"},
+                      "UiBind": {"Bindings": [{"To": "Slider.Value", "From": "Settings.Vsync"}]}})")
     ));
 }
 
 TEST_CASE("Checkbox and slider styles name panel styles that exist", "[ui][widgets][style]") {
     const auto Read = [](std::string_view Text) {
-        const core::Json Panels = Parse(R"({"palette": {"white": [1, 1, 1, 1]},
-                                             "panel_styles": {"box": {"background_color": "white"}}})");
+        const core::Json Panels = Parse(R"({"Palette": {"white": [1, 1, 1, 1]},
+                                             "PanelStyles": {"box": {"BackgroundColor": "white"}}})");
         return test::ReadUiStyles(std::vector<core::Json>{Panels, Parse(Text)});
     };
     const core::Result<ui::UiStyles> Good = Read(R"({
-      "checkbox_styles": {"check": {"box": "box", "check": "box", "box_size_pixels": 40}},
-      "slider_styles": {"bar": {"track": "box", "fill": "box", "thumb": "box", "thumb_size_pixels": [10, 30]}}})");
+      "CheckboxStyles": {"check": {"Box": "box", "Check": "box", "BoxSizePixels": 40}},
+      "SliderStyles": {"bar": {"Track": "box", "Fill": "box", "Thumb": "box", "ThumbSizePixels": [10, 30]}}})");
     REQUIRE(Good);
     CHECK(Good->FindCheckbox("check"_id)->BoxSizePixels == 40.0f);
     CHECK(Good->FindSlider("bar"_id)->ThumbSizePixels == core::Vec2{10.0f, 30.0f});
 
-    CHECK_FALSE(Read(R"({"checkbox_styles": {"check": {"box": "box", "check": "missing"}}})"));
-    CHECK_FALSE(Read(R"({"slider_styles": {"bar": {"track": "box", "fill": "box"}}})"));
-    CHECK_FALSE(Read(R"({"slider_styles": {"bar": {"track": "box", "fill": "box", "thumb": "box",
-                                                   "track_thickness_pixels": -1}}})"));
+    CHECK_FALSE(Read(R"({"CheckboxStyles": {"check": {"Box": "box", "Check": "missing"}}})"));
+    CHECK_FALSE(Read(R"({"SliderStyles": {"bar": {"Track": "box", "Fill": "box"}}})"));
+    CHECK_FALSE(Read(R"({"SliderStyles": {"bar": {"Track": "box", "Fill": "box", "Thumb": "box",
+                                                   "TrackThicknessPixels": -1}}})"));
 }
 
 TEST_CASE("Scroll bar styles name panel styles that exist", "[ui][widgets][style][scroll_bar]") {
     const auto Read = [](std::string_view Text) {
-        const core::Json Panels = Parse(R"({"palette": {"white": [1, 1, 1, 1]},
-                                             "panel_styles": {"box": {"background_color": "white"}}})");
+        const core::Json Panels = Parse(R"({"Palette": {"white": [1, 1, 1, 1]},
+                                             "PanelStyles": {"box": {"BackgroundColor": "white"}}})");
         return test::ReadUiStyles(std::vector<core::Json>{Panels, Parse(Text)});
     };
-    const core::Result<ui::UiStyles> Good = Read(R"({"scroll_bar_styles": {"bar": {
-      "track": "box", "thumb": "box", "thumb_dragged": "box", "width_pixels": 12, "min_thumb_pixels": 40}}})");
+    const core::Result<ui::UiStyles> Good = Read(R"({"ScrollBarStyles": {"bar": {
+      "Track": "box", "Thumb": "box", "ThumbDragged": "box", "WidthPixels": 12, "MinThumbPixels": 40}}})");
     REQUIRE(Good);
     CHECK(Good->FindScrollBar("bar"_id)->WidthPixels == 12.0f);
     CHECK(Good->FindScrollBar("bar"_id)->MinThumbPixels == 40.0f);
     CHECK(Good->FindScrollBar("missing"_id) == nullptr);
 
-    CHECK_FALSE(Read(R"({"scroll_bar_styles": {"bar": {"track": "box", "thumb": "box"}}})"));
-    CHECK_FALSE(
-        Read(R"({"scroll_bar_styles": {"bar": {"track": "box", "thumb": "box", "thumb_dragged": "missing"}}})")
-    );
-    CHECK_FALSE(Read(R"({"scroll_bar_styles": {"bar": {"track": "box", "thumb": "box", "thumb_dragged": "box",
-                                                       "width_pixels": -1}}})"));
+    CHECK_FALSE(Read(R"({"ScrollBarStyles": {"bar": {"Track": "box", "Thumb": "box"}}})"));
+    CHECK_FALSE(Read(R"({"ScrollBarStyles": {"bar": {"Track": "box", "Thumb": "box", "ThumbDragged": "missing"}}})"));
+    CHECK_FALSE(Read(R"({"ScrollBarStyles": {"bar": {"Track": "box", "Thumb": "box", "ThumbDragged": "box",
+                                                       "WidthPixels": -1}}})"));
 }

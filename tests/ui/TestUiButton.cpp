@@ -12,6 +12,7 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
@@ -32,44 +33,44 @@ using namespace plana;
 namespace {
 
 constexpr const char* Menu = R"({
-  "schema_version": 5,
-  "screen": "menu",
-  "input_mode": "menu",
-  "cancel_action": "menu.resume",
-  "entities": [
-    {"name": "resume", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "menu.resume"}}},
-    {"name": "resume_label", "components": {
+  "SchemaVersion": 5,
+  "Screen": "menu",
+  "InputMode": "menu",
+  "CancelAction": "menu.resume",
+  "Entities": [
+    {"Name": "resume", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "100px"},
+      "Panel": {},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "menu.resume"}}},
+    {"Name": "resume_label", "Components": {
       "Node": {},
-      "Text": {"key": "menu.resume"},
-      "ChildOf": {"parent": "resume"}}},
-    {"name": "quit", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button"},
-      "UiAction": {"name": "menu.quit"}}},
-    {"name": "locked", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "500px", "width": "400px", "height": "100px"},
-      "Panel": {"style": "button"},
-      "Button": {"style": "button", "disabled": true},
-      "UiAction": {"name": "menu.quit"}}}
+      "Text": {"Key": "menu.resume"},
+      "ChildOf": {"Parent": "resume"}}},
+    {"Name": "quit", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "100px"},
+      "Panel": {},
+      "Button": {"Style": "button"},
+      "UiAction": {"Name": "menu.quit"}}},
+    {"Name": "locked", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "500px", "Width": "400px", "Height": "100px"},
+      "Panel": {},
+      "Button": {"Style": "button", "Disabled": true},
+      "UiAction": {"Name": "menu.quit"}}}
   ]
 })";
 
 core::Json Parse(const char* Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(Parsed);
 }
 
 // The same buttons over a running game, where input beside them stays the game's.
 core::Json ButtonsOverGame() {
     core::Json Screen = Parse(Menu);
-    Screen.Erase("input_mode");
-    Screen.Erase("cancel_action");
+    Screen.Erase("InputMode");
+    Screen.Erase("CancelAction");
     return Screen;
 }
 
@@ -106,7 +107,7 @@ struct MenuWorld {
         ));
     }
 
-    ui::UiInputUse Pointer(core::Vec2 At, bool Pressed, bool Down, bool Released) {
+    ui::UiInputResult Pointer(core::Vec2 At, bool Pressed, bool Down, bool Released) {
         return Ui.HandleInput(
             ui::UiInput{
                 .PointerPresent = true,
@@ -120,7 +121,7 @@ struct MenuWorld {
 };
 
 struct MenuLogResource {
-    static constexpr std::string_view ResourceName = "MenuLog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Resumed = 0;
     u32 Quit = 0;
 
@@ -162,7 +163,7 @@ public:
 };
 
 struct ScreenFlowResource {
-    static constexpr std::string_view ResourceName = "ScreenFlow";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     bool Opened = false;
     u32 Resumed = 0;
 
@@ -240,8 +241,8 @@ TEST_CASE("A screen loads only the UI actions the game handles and the button st
     Ui.SetActionNames({"menu.quit"_id, "menu.resume"_id});
     CHECK(Ui.LoadScreen("game://ui/menu.ui.json", Parse(Menu)));
 
-    constexpr const char* UnknownStyle = R"({"schema_version": 5, "screen": "menu", "entities": [
-      {"name": "a", "components": {"Node": {}, "Button": {"style": "no_such_style"}}}]})";
+    constexpr const char* UnknownStyle = R"({"SchemaVersion": 5, "Screen": "menu", "Entities": [
+      {"Name": "a", "Components": {"Node": {}, "Button": {"Style": "no_such_style"}}}]})";
     CHECK_FALSE(Ui.LoadScreen("game://ui/other.ui.json", Parse(UnknownStyle)));
 }
 
@@ -249,7 +250,7 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     MenuWorld Test;
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::None);
 
-    const ui::UiInputUse Hover = Test.Pointer(OnResume, false, false, false);
+    const ui::UiInputResult Hover = Test.Pointer(OnResume, false, false, false);
     CHECK_FALSE(Hover.PointerUsed);
     CHECK(Hover.PointerOverUi);
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
@@ -257,14 +258,14 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Test.PanelStyleOf("resume") == "button_hovered"_id);
     CHECK(Test.PanelStyleOf("quit") == "button"_id);
 
-    const ui::UiInputUse Press = Test.Pointer(OnResume, true, true, false);
+    const ui::UiInputResult Press = Test.Pointer(OnResume, true, true, false);
     CHECK(Press.PointerUsed);
     CHECK(Press.Actions.empty());
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Pressed);
     Test.Update();
     CHECK(Test.PanelStyleOf("resume") == "button_pressed"_id);
 
-    const ui::UiInputUse Release = Test.Pointer(OnResume, false, false, true);
+    const ui::UiInputResult Release = Test.Pointer(OnResume, false, false, true);
     CHECK(Release.PointerUsed);
     CHECK(Release.Actions == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
@@ -277,13 +278,13 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
 
     const core::SoundCuePath Click("engine://audio/blip.soundcue.json");
     Test.Ui.GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound = Click;
-    const ui::UiInputUse Tap = Test.Pointer(OnQuit, true, false, true);
+    const ui::UiInputResult Tap = Test.Pointer(OnQuit, true, false, true);
     CHECK(Tap.PointerUsed);
     CHECK(Tap.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
     CHECK(Tap.Sounds == std::vector<core::SoundCuePath>{Click});
 
     CHECK(Test.Pointer(OnResume, true, true, false).PointerUsed);
-    const ui::UiInputUse Moved = Test.Pointer(OnQuit, false, false, true);
+    const ui::UiInputResult Moved = Test.Pointer(OnQuit, false, false, true);
     CHECK(Moved.PointerUsed);
     CHECK(Moved.Actions.empty());
     CHECK(Moved.Sounds.empty());
@@ -310,7 +311,7 @@ TEST_CASE("The pointer is over the UI on a button and anywhere under a menu", "[
 
 TEST_CASE("An open menu always shows a focused button while a gamepad is in use", "[ui][button][focus]") {
     MenuWorld Test;
-    const ui::UiInputUse Opened = Test.Ui.HandleInput(ui::UiInput{.GamepadInUse = true});
+    const ui::UiInputResult Opened = Test.Ui.HandleInput(ui::UiInput{.GamepadInUse = true});
     CHECK_FALSE(Opened.NavigationUsed);
     CHECK(Test.Focused() == Test.Find("resume"));
 
@@ -319,7 +320,7 @@ TEST_CASE("An open menu always shows a focused button while a gamepad is in use"
     Test.Ui.HandleInput(ui::UiInput{.GamepadInUse = true});
     CHECK(Test.Focused() == Test.Find("quit"));
 
-    const ui::UiInputUse Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true, .GamepadInUse = true});
+    const ui::UiInputResult Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true, .GamepadInUse = true});
     CHECK(Confirm.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
 }
 
@@ -330,7 +331,7 @@ TEST_CASE(
     MenuWorld Test;
     CHECK_FALSE(Test.Focused().IsValid());
 
-    const ui::UiInputUse Unfocused = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
+    const ui::UiInputResult Unfocused = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK_FALSE(Unfocused.NavigationUsed);
     CHECK(Unfocused.AllInputUsed);
     CHECK(Unfocused.Actions.empty());
@@ -345,7 +346,7 @@ TEST_CASE(
     CHECK(Test.Ui.HandleInput(ui::UiInput{.DownPressed = true}).NavigationUsed);
     CHECK(Test.Focused() == Test.Find("quit"));
 
-    const ui::UiInputUse Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
+    const ui::UiInputResult Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK(Confirm.NavigationUsed);
     CHECK(Confirm.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
 
@@ -440,9 +441,9 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnResume));
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(Log().Resumed == 1u);
-    const core::Json Streams = Engine.GetAudioEngine().Inspect()["streams"];
+    const core::Json Streams = Engine.GetAudioEngine().Inspect()["Streams"];
     REQUIRE(Streams.Size() == 1u);
-    CHECK(Streams[usize{0}]["pan"].AsF32() == 0.0f);
+    CHECK(Streams[usize{0}]["Pan"].AsF32() == 0.0f);
 
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Down));
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::Down));
@@ -467,7 +468,7 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     REQUIRE(Engine.StepFrame());
     REQUIRE(Engine.PatchTuning(
         "input_bindings",
-        core::Json{{"contexts", {{"Default", {{"actions", {{"fire", {"MouseLeft"}}}}}}}}}
+        core::Json{{"Contexts", {{"Default", {{"Actions", {{"fire", {"MouseLeft"}}}}}}}}}
     ));
     const auto Fire = [&Engine](core::Vec2 At, bool Down) {
         platform::InputFrame Frame{};
@@ -551,18 +552,18 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
         return *std::as_const(Engine.GetWorld()).TryGetResource<MenuLogResource>();
     };
     REQUIRE(Log().Resumed == 1u);
-    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
 
     Engine.TryGetUi()->ClearScreens();
-    REQUIRE(Engine.StartReplay(*Recording, -1.0));
+    REQUIRE(Engine.StartReplay(*Recording));
     CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{std::string(MenuPath)});
     // A click during the replay is not part of it.
     Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnQuit));
     for (u32 Frame = 0; Frame < 100 && Engine.IsReplayActive(); ++Frame) {
         REQUIRE(Engine.StepFrame());
     }
-    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    CHECK(Engine.InspectReplay()["Result"]["Matches"] == true);
     CHECK(Log().Resumed == 1u);
     CHECK(Log().Quit == 0u);
     Engine.Shutdown();
@@ -571,8 +572,8 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
 TEST_CASE("Of two overlapping nodes without a parent, the later one in the reloaded file is on top", "[ui][screen]") {
     MenuWorld Test;
     core::Json Overlapping = Parse(Menu);
-    core::Json& Entities = Overlapping["entities"];
-    Entities[2]["components"]["Node"] = Entities[0]["components"]["Node"];
+    core::Json& Entities = Overlapping["Entities"];
+    Entities[2]["Components"]["Node"] = Entities[0]["Components"]["Node"];
     REQUIRE(Test.Ui.LoadScreen("game://ui/menu.ui.json", Overlapping));
     Test.Update();
     const auto Click = [&Test] {

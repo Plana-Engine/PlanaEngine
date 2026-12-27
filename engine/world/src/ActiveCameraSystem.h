@@ -8,6 +8,6 @@ namespace plana::world {
 
 using ActiveCameraWorld = SystemWorld<Reads<TransformComponent, CameraComponent, NameComponent>, Writes<ActiveCamera>>;
 
-void SelectActiveCameraSystem(ActiveCameraWorld& TargetWorld);
+void UpdateActiveCameraSystem(ActiveCameraWorld& TargetWorld);
 
 }  // namespace plana::world

@@ -6,12 +6,13 @@
 #include <string>
 #include <string_view>
 
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 
 namespace plana::test {
 
 [[nodiscard]] inline core::Json ParseJsonText(std::string_view Text) {
-    return core::Json::Parse(Text).value_or(core::Json());
+    return ValueOf(core::Json::Parse(Text));
 }
 
 [[nodiscard]] inline core::Json ReadJsonFile(const std::filesystem::path& Path) {

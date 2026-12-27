@@ -41,6 +41,7 @@ struct WaterFlowSample {
     f32 SurfaceHeightM = 0.0f;
     f32 DepthM = 0.0f;
     core::Vec2 VelocityXzMps{0.0f, 0.0f};
+    f32 Foam = 0.0f;
 };
 
 // Empty on dry ground and outside the map.

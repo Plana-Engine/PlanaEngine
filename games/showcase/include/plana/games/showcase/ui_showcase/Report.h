@@ -4,12 +4,12 @@
 // come from the ReportComponent in the scene; a game fills it when its round ends.
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -46,7 +46,7 @@ struct ReportLineItem {
 };
 
 struct ReportResource {
-    static constexpr std::string_view ResourceName = "Report";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     f32 PlayedSec = 0.0f;
     std::vector<ReportLineItem> Lines;

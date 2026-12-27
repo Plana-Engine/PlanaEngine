@@ -1,4 +1,4 @@
 {
-  "schema_version": 1,
-  "sounds": ["engine://audio/hum.wav"]
+  "SchemaVersion": 1,
+  "Sounds": ["engine://audio/hum.wav"]
 }

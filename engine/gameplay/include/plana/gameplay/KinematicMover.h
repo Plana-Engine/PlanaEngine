@@ -28,6 +28,9 @@ struct KinematicMoverRuntimeComponent {
 
     core::WorldPosition64 RestPosition{0.0, 0.0, 0.0};
     core::Quat RestRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    // Where the mover last left the entity: standing elsewhere, someone else moved it, and its rest goes along.
+    core::WorldPosition64 LeftPosition{0.0, 0.0, 0.0};
+    core::Quat LeftRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::WorldPosition64 FromPosition{0.0, 0.0, 0.0};
     core::Quat FromRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::WorldPosition64 ToPosition{0.0, 0.0, 0.0};

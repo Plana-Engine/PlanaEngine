@@ -1,28 +1,57 @@
 {
-  "schema_version": 5,
-  "required_game_module": "first_person_sample",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "first_person_sample",
+  "Entities": [
     {
-      "name": "FirstPersonCharacter",
-      "components": {
+      "Name": "FirstPersonCharacter",
+      "Components": {
+        "Animator": {},
         "CharacterController": {},
         "CharacterMoveInput": {},
+        "Mesh": {},
         "Transform": {},
+        "AnimationGraphPlayer": {
+          "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+        },
+        "SkinnedMesh": {
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+        },
         "WeaponHolder": {
-          "equipped": "Gun"
+          "Equipped": "Gun"
         }
       }
     },
     {
-      "name": "Gun",
-      "components": {
+      "Name": "Body",
+      "Components": {
+        "Transform": {},
+        "Visibility": {},
+        "ChildOf": {
+          "Parent": "FirstPersonCharacter"
+        },
+        "LeaderPose": {
+          "Leader": "FirstPersonCharacter"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
+        },
+        "SkinnedMesh": {
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+        }
+      }
+    },
+    {
+      "Name": "Gun",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "FirstPersonCharacter"
+          "Parent": "FirstPersonCharacter"
         },
         "ProjectileLauncher": {
-          "first_person_model": "game://prefabs/first_person_gun.prefab.json",
-          "impact_effect": "game://prefabs/impact_debris.prefab.json"
+          "FirstPersonModel": "game://prefabs/first_person_gun.prefab.json",
+          "ImpactEffect": "game://prefabs/impact_debris.prefab.json"
         }
       }
     }

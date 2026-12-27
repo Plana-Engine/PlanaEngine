@@ -9,10 +9,10 @@ namespace plana::agent {
 
 class EditSource {
 public:
-    enum class Kind : u8 { Human, Agent };
+    enum class Kind : u8 { Person, Agent };
 
-    [[nodiscard]] static EditSource Human() {
-        return {Kind::Human, std::string()};
+    [[nodiscard]] static EditSource Person() {
+        return {Kind::Person, std::string()};
     }
     [[nodiscard]] static EditSource Agent(std::string SessionId) {
         return {Kind::Agent, std::move(SessionId)};

@@ -135,12 +135,12 @@ TEST_CASE(
     PointerGame Game;
     REQUIRE(Game.Engine.PatchTuning(
         "input_bindings",
-        core::Json{{"contexts", {{"Default", {{"actions", {{"fire", {"MouseLeft"}}}}}}}}}
+        core::Json{{"Contexts", {{"Default", {{"Actions", {{"fire", {"MouseLeft"}}}}}}}}}
     ));
-    const core::Json Screen = test::ParseJsonText(R"({"schema_version": 5, "screen": "hud", "entities": [
-        {"name": "map", "components": {
-          "Node": {"position_type": "Absolute", "left": "0%", "top": "0%", "width": "50%", "height": "100%"},
-          "Button": {"style": "button"}}}]})");
+    const core::Json Screen = test::ParseJsonText(R"({"SchemaVersion": 5, "Screen": "hud", "Entities": [
+        {"Name": "map", "Components": {
+          "Node": {"PositionType": "Absolute", "Left": "0%", "Top": "0%", "Width": "50%", "Height": "100%"},
+          "Button": {"Style": "button"}}}]})");
     REQUIRE(Game.Engine.TryGetUi()->LoadScreen("engine://ui/hud.ui.json", Screen));
     REQUIRE(Game.Engine.StepFrame());
     const auto Click = [&Game](core::Vec2 At) {
@@ -172,7 +172,7 @@ TEST_CASE("sim_step points in the game view, and a replay reads the same ray", "
         test::InvokeTool(
             Dispatcher,
             "sim_step",
-            {{"frames", 1}, {"inputs", core::Json::MakeArray({{{"pointer", {200.0f, 100.0f}}}})}},
+            {{"Frames", 1}, {"Inputs", core::Json::MakeArray({{{"Pointer", {200.0f, 100.0f}}}})}},
             Result,
             ErrorCode,
             Error
@@ -186,7 +186,7 @@ TEST_CASE("sim_step points in the game view, and a replay reads the same ray", "
         test::InvokeTool(
             Dispatcher,
             "sim_step",
-            {{"frames", 1}, {"inputs", core::Json::MakeArray({core::Json::MakeObject()})}},
+            {{"Frames", 1}, {"Inputs", core::Json::MakeArray({core::Json::MakeObject()})}},
             Result,
             ErrorCode,
             Error
@@ -214,7 +214,7 @@ TEST_CASE("A replay gives the game the recorded pointer rays, not the live ones"
         Played.push_back(Step(core::Vec2{100.0f + (static_cast<f32>(Tick) * 7.3f), 50.0f}));
     }
     REQUIRE(Played.back().has_value());
-    REQUIRE(Engine.StartReplay(test::ValueOf(Engine.BuildInputRecording()), -1.0));
+    REQUIRE(Engine.StartReplay(test::ValueOf(Engine.BuildReplay())));
     for (const std::optional<platform::PointerState>& Expected : Played) {
         CHECK(Step(core::Vec2{5.0f, 5.0f}) == Expected);
     }
@@ -226,13 +226,13 @@ TEST_CASE("Each player's input is read in the context the game gave that player"
     REQUIRE(Game.Engine.PatchTuning(
         "input_bindings",
         core::Json{
-            {"contexts",
-             {{"Default", {{"actions", {{"jump", {"Space"}}}}}},
-              {"Driving", {{"mouse_mode", "Locked"}, {"actions", {{"brake", {"Space"}}}}}}}},
+            {"Contexts",
+             {{"Default", {{"Actions", {{"jump", {"Space"}}}}}},
+              {"Driving", {{"MouseMode", "Locked"}, {"Actions", {{"brake", {"Space"}}}}}}}},
         }
     ));
     const world::EntityId Player = World.Spawn("Driver");
-    World.AddOrReplace<gameplay::PlayerComponent>(Player);
+    World.AddOrReplace<gameplay::PlayerComponent>(Player).Slot = 0u;
     const auto PressSpace = [&]() -> const platform::ResolvedInputActions& {
         platform::InputFrame Frame{};
         Frame.SetKeyDown(platform::KeyCode::Space, true);
@@ -261,18 +261,18 @@ TEST_CASE("A context's mouse mode overrules what the camera asks for", "[gamepla
     REQUIRE(Game.Engine.StepFrame());
     CHECK(gameplay::WantsMouseLock(World));
     REQUIRE(
-        Game.Engine.PatchTuning("input_bindings", core::Json{{"contexts", {{"Default", {{"mouse_mode", "Free"}}}}}})
+        Game.Engine.PatchTuning("input_bindings", core::Json{{"Contexts", {{"Default", {{"MouseMode", "Free"}}}}}})
     );
     CHECK_FALSE(gameplay::WantsMouseLock(World));
 }
 
 TEST_CASE("UI tied to a place in the world sits there and is clicked without a renderer", "[runtime][ui][anchor]") {
     PointerGame Game;
-    const core::Json Screen = test::ParseJsonText(R"({"schema_version": 5, "screen": "tower", "entities": [
-        {"name": "slot", "components": {
-            "Node": {"position_type": "Absolute", "width": "40px", "height": "40px"},
-            "Button": {"style": "button"},
-            "UiWorldAnchor": {"position": [105.0, 0.0, -50.0]}}}
+    const core::Json Screen = test::ParseJsonText(R"({"SchemaVersion": 5, "Screen": "tower", "Entities": [
+        {"Name": "slot", "Components": {
+            "Node": {"PositionType": "Absolute", "Width": "40px", "Height": "40px"},
+            "Button": {"Style": "button"},
+            "UiWorldAnchor": {"Position": [105.0, 0.0, -50.0]}}}
     ]})");
     REQUIRE(Game.Engine.TryGetUi()->LoadScreen("engine://ui/tower.ui.json", Screen));
     REQUIRE(Game.Engine.StepFrames(2) == 2u);

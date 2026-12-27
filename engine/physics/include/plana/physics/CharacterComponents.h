@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "plana/core/Angle.h"
 #include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
@@ -26,8 +28,8 @@ struct CharacterControllerComponent {
     bool Enabled = true;
 
     f32 CapsuleRadiusM = 0.35f;
-    f32 StandingCapsuleHalfHeightM = 0.55f;
-    f32 CrouchCapsuleHalfHeightM = 0.25f;
+    f32 StandingCylinderHalfHeightM = 0.55f;
+    f32 CrouchCylinderHalfHeightM = 0.25f;
     f32 CharacterMassKg = 75.0f;
     f32 MaxPushStrengthN = 950.0f;
     bool CollidesWithCharacters = true;
@@ -42,6 +44,8 @@ struct CharacterControllerComponent {
     f32 AirControlAccelerationMps2 = 10.0f;
     f32 GroundTurnFrictionPerSec = 0.0f;
     bool FaceBeforeAccelerating = false;
+    // Multiplies acceleration and braking on the ground while CharacterMoveInputComponent::FacingYawRad is set.
+    f32 FacingResponseScale = 1.0f;
 
     f32 JumpVelocityMps = 5.4f;
     f32 CoyoteTimeSec = 0.12f;
@@ -61,11 +65,11 @@ struct CharacterControllerComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-[[nodiscard]] core::GroundMoveLimits GroundMoveLimitsOf(const CharacterControllerComponent& Character);
-
 struct CharacterMoveInputComponent {
     core::Vec2 MoveInput{0.0f, 0.0f};
     core::Radians ReferenceYawRad{0.0f};
+    // World yaw to face whatever the move direction, also while standing still. Empty: turns toward the move.
+    std::optional<core::Radians> FacingYawRad;
     f32 MoveSpeedMps = 1.6f;
     bool Crouch = false;
 
@@ -76,6 +80,11 @@ struct CharacterMoveInputComponent {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+[[nodiscard]] core::GroundMoveLimits GroundMoveLimitsOf(
+    const CharacterControllerComponent& Character,
+    const CharacterMoveInputComponent& MoveInput
+);
 
 struct CharacterExternalControlComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -92,13 +101,13 @@ struct CharacterControllerRuntimeComponent {
     // How far that ground has carried the character since it was made; only the change between two ticks has a meaning.
     core::DVec3 GroundTravelM{0.0, 0.0, 0.0};
     // Over that ground: zero for a character that stands on a moving platform.
-    f32 HorizontalSpeedMps = 0.0f;
+    f32 SpeedOverGroundMps = 0.0f;
     bool IsGrounded = false;
     SurfaceType GroundSurface = SurfaceType::Default;
 
-    f32 CoyoteTimerSec = 0.0f;
-    f32 JumpBufferTimerSec = 0.0f;
-    f32 JumpTakeoffTimerSec = 0.0f;
+    f32 CoyoteRemainingSec = 0.0f;
+    f32 JumpBufferRemainingSec = 0.0f;
+    f32 JumpTakeoffRemainingSec = 0.0f;
     bool UsingCrouchShape = false;
     bool IsLaunched = false;  // from a CharacterLaunchRequest until it lands
     core::Vec3 BlockedVelocityMps{0.0f, 0.0f, 0.0f};

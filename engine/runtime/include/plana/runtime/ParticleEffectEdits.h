@@ -54,6 +54,8 @@ public:
     // Takes back the edit that turned Before into After, keeping what was changed since.
     [[nodiscard]] core::Result<void> Revert(std::string_view Path, const core::Json& Before, const core::Json& After);
     [[nodiscard]] core::Result<void> Save(std::string_view Path, std::string_view TargetPath);
+    // Writes a new effect file that holds one emitter with its starting values.
+    [[nodiscard]] core::Result<void> Create(std::string_view Path);
     // Drops the unsaved changes and plays the file again.
     [[nodiscard]] core::Result<void> Reset(std::string_view Path);
     // Drops the unsaved changes without reading the file.

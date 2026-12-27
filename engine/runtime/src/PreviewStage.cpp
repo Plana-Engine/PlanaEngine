@@ -71,8 +71,8 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
         std::midpoint(Emitter.Size.M.Min, Emitter.Size.M.Max) * GetLargestScale(Emitter.SizeOverLife.Scale) * 0.5f;
     const f32 StandsM = 2.0f * HalfSizeM * Emitter.Render.Standing.HeightRatio;
     const f32 MarginM = HalfSizeM + std::max(Emitter.SpawnSphere.RadiusM, Emitter.SpawnRing.RadiusM);
-    const bool ThrownUp = SpeedMps > 0.0f && Emitter.ConeVelocity.AngleDeg.Value <= 90.0f;
-    const f32 ConeRadians = core::ToRadians(Emitter.ConeVelocity.AngleDeg).Value;
+    const bool ThrownUp = SpeedMps > 0.0f && Emitter.ConeVelocity.HalfAngleDeg.Value <= 90.0f;
+    const f32 ConeRadians = core::ToRadians(Emitter.ConeVelocity.HalfAngleDeg).Value;
     const f32 StepSec = LifetimeSec / static_cast<f32>(PathSteps);
     for (u32 Direction = 0; Direction <= RimDirections; ++Direction) {
         const f32 Around =
@@ -101,12 +101,6 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
             return Emitter.Spawn.SpawnsOverTime() && Emitter.Spawn.DurationSec <= 0.0f;
         });
     return PlaysOnce ? core::ParticlePlayback::Repeat : core::ParticlePlayback::Continuous;
-}
-
-[[nodiscard]] bool GivesLight(const particles::ParticleEffectDescription& Effect) {
-    return std::ranges::any_of(Effect.Emitters, [](const particles::ParticleEmitterDescription& Emitter) {
-        return Emitter.Render.EmissiveNits > 0.0f || Emitter.Render.BlendMode == particles::ParticleBlendMode::Additive;
-    });
 }
 
 }  // namespace
@@ -153,7 +147,7 @@ void SpawnParticlePreview(world::World& TargetWorld, const particles::ParticleEf
     Subject.Min.y = std::max(Subject.Min.y + HeightM, 0.0);
     Subject.Max.y += HeightM;
 
-    const bool Night = GivesLight(Effect);
+    const bool Night = particles::GivesLight(Effect);
     world::Commands& Commands = TargetWorld.GetCommands();
     Commands.SpawnPrefab(
         Night ? core::PrefabPath("engine://editor/prefabs/particle_preview/night_stage.prefab.json")

@@ -1,0 +1,23 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "sky",
+  "Entities": [
+    {
+      "Name": "Sky",
+      "Components": {
+        "SkyAtmosphere": {},
+        "Transform": {},
+        "DirectionalLight": {
+          "ContactShadowLengthM": 0.12,
+          "IlluminanceLux": 12000.0,
+          "ShadowMaxDistanceM": 45.0,
+          "ShadowNormalBiasM": 0.012
+        },
+        "Environment": {
+          "WindYawDeg": -75
+        }
+      }
+    }
+  ]
+}

@@ -51,8 +51,8 @@ struct ParticlePatchParams {
                 .Field("Patch", &ParticlePatchParams::Patch)
                 .Required()
                 .Describe(
-                    R"(In the shape particle_inspect returns, e.g. {"emitters": {"flames": {"spawn": {"rate_per_sec": 60}, )"
-                    R"("init": {"Size": {"m": 0.5}}, "update": {"Drag": null}}, "smoke": null}})"
+                    R"(In the shape particle_inspect returns, e.g. {"Emitters": {"flames": {"Spawn": {"RatePerSec": 60}, )"
+                    R"("Init": {"Size": {"M": 0.5}}, "Update": {"Drag": null}}, "smoke": null}})"
                 )
                 .Build();
         return Descriptor;
@@ -87,6 +87,20 @@ struct ParticleSaveParams {
     }
 };
 
+struct ParticleCreateParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<ParticleCreateParams>()
+                .Field("Path", &ParticleCreateParams::Path)
+                .Required()
+                .Describe("The new file, such as game://particles/sparks.particle.json")
+                .Build();
+        return Descriptor;
+    }
+};
+
 struct ParticlePlayParams {
     std::string Path;
     std::vector<std::string> OnlyEmitters;
@@ -113,13 +127,13 @@ core::Result<core::Json> HandleParticleInspect(EditorCommandRegistry& Commands, 
         return core::Fail(State.error());
     }
     core::Json Response{
-        {"path", *Path},
-        {"unsaved", State->Unsaved},
-        {"hidden_emitters", State->HiddenEmitters},
-        {"effect", runtime::ParticleEffectEdits::KeyByName(State->Root)},
+        {"Path", *Path},
+        {"Unsaved", State->Unsaved},
+        {"HiddenEmitters", State->HiddenEmitters},
+        {"Effect", runtime::ParticleEffectEdits::KeyByName(State->Root)},
     };
     if (Params.IncludeSchema) {
-        Response["schema"] = runtime::ParticleEffectEdits::DescribeValues();
+        Response["Schema"] = runtime::ParticleEffectEdits::DescribeValues();
     }
     return Response;
 }
@@ -129,7 +143,7 @@ core::Result<core::Json> HandleParticlePatch(WorldEditor& Editor, const Particle
     if (!Path) {
         return core::Fail(Path.error());
     }
-    return core::Json{{"path", *Path}, {"patched", true}};
+    return core::Json{{"Path", *Path}, {"Patched", true}};
 }
 
 core::Result<core::Json> HandleParticleReset(WorldEditor& Editor, const ParticleResetParams& Params) {
@@ -137,7 +151,7 @@ core::Result<core::Json> HandleParticleReset(WorldEditor& Editor, const Particle
     if (!Path) {
         return core::Fail(Path.error());
     }
-    return core::Json{{"path", *Path}, {"unsaved", false}};
+    return core::Json{{"Path", *Path}, {"Unsaved", false}};
 }
 
 core::Result<core::Json> HandleParticleSave(EditorCommandRegistry& Commands, const ParticleSaveParams& Params) {
@@ -154,7 +168,18 @@ core::Result<core::Json> HandleParticleSave(EditorCommandRegistry& Commands, con
     if (core::Result<void> Saved = TargetRuntime.GetParticleEffectEdits().Save(*Path, Target); !Saved) {
         return core::Fail(std::move(Saved).error());
     }
-    return core::Json{{"path", Target}, {"saved", true}};
+    return core::Json{{"Path", Target}, {"Saved", true}};
+}
+
+core::Result<core::Json> HandleParticleCreate(EditorCommandRegistry& Commands, const ParticleCreateParams& Params) {
+    runtime::Runtime& TargetRuntime = Commands.GetRuntime();
+    if (const core::Result<std::string> Physical = ResolveAgentWritePath(TargetRuntime, Params.Path); !Physical) {
+        return core::Fail(Physical.error());
+    }
+    if (core::Result<void> Created = TargetRuntime.GetParticleEffectEdits().Create(Params.Path); !Created) {
+        return core::Fail(std::move(Created).error());
+    }
+    return core::Json{{"Path", Params.Path}, {"Created", true}};
 }
 
 core::Result<core::Json> HandleParticlePlay(EditorCommandRegistry& Commands, const ParticlePlayParams& Params) {
@@ -169,8 +194,8 @@ core::Result<core::Json> HandleParticlePlay(EditorCommandRegistry& Commands, con
     }
     std::vector<std::string> Hidden;
     std::vector<std::string> Missing = Params.OnlyEmitters;
-    for (const core::Json& Emitter : State->Root["emitters"].Elements()) {
-        const std::string Name = Emitter.StringOr("name");
+    for (const core::Json& Emitter : State->Root["Emitters"].Elements()) {
+        const std::string Name = Emitter.StringOr("Name");
         if (std::erase(Missing, Name) == 0u && !Params.OnlyEmitters.empty()) {
             Hidden.push_back(Name);
         }
@@ -182,7 +207,7 @@ core::Result<core::Json> HandleParticlePlay(EditorCommandRegistry& Commands, con
         return core::Fail(std::move(Shown).error());
     }
     TargetRuntime.GetParticleEffectEdits().RestartAll();
-    return core::Json{{"path", *Path}, {"hidden_emitters", Hidden}};
+    return core::Json{{"Path", *Path}, {"HiddenEmitters", Hidden}};
 }
 
 }  // namespace
@@ -192,16 +217,17 @@ std::vector<EditorCommand> ListParticleCommands(const world::World&) {
         MakeCommand<EditorCommandKind::Query, &HandleParticleInspect>(
             "particle_inspect",
             "Read a particle effect as it plays now, unsaved changes included: emitters by name, their init and "
-            "update modules by type. include_schema adds every module, renderer and value there is, with limits, "
+            "update modules by type. IncludeSchema adds every module, renderer and value there is, with limits, "
             "meaning and the values each starts with"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleParticlePatch>(
             "particle_patch",
             "Change a particle effect live, everywhere it plays: the living particles stay while values change, and "
-            "the effect starts over when emitters, max_particles or a renderer change. patch has the shape "
+            "the effect starts over when emitters, MaxParticles or a renderer change. Patch has the shape "
             "particle_inspect returns and only what changes; a value replaces the old one whole (a curve or a "
             "random range too), null removes an emitter, module or value, and a new emitter or module name is added "
-            "with its starting values. A wrong value is refused and nothing changes. Not written to the file until "
+            "with its starting values, or as a copy with {\"CopyOf\": \"flames\"}; {\"Name\": \"embers\"} renames an "
+            "emitter. A wrong value is refused and nothing changes. Not written to the file until "
             "particle_save. scene_load of the .particle.json shows the effect alone on a preview stage; "
             "render_record shows how it moves"
         ),
@@ -212,12 +238,16 @@ std::vector<EditorCommand> ListParticleCommands(const world::World&) {
         ),
         MakeCommand<EditorCommandKind::Control, &HandleParticleSave>(
             "particle_save",
-            "Write an effect's particle_patch changes into its .particle.json, or a copy to target_path. Refused "
+            "Write an effect's particle_patch changes into its .particle.json, or a copy to TargetPath. Refused "
             "when the file changed on disk meanwhile. Save only when the user asks"
+        ),
+        MakeCommand<EditorCommandKind::Control, &HandleParticleCreate>(
+            "particle_create",
+            "Write a new .particle.json with one emitter that has its starting values. scene_load of it shows it alone"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleParticlePlay>(
             "particle_play",
-            "Start every playing effect over from its first frame. only_emitters shows just those emitters of this "
+            "Start every playing effect over from its first frame. OnlyEmitters shows just those emitters of this "
             "effect until the next particle_play without it"
         ),
     };

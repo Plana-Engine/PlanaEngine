@@ -101,8 +101,8 @@ public:
         return Window.PollEvents(++Tick, 1.0f / 60.0f);
     }
 
-    void SetLocalPlayers(u32 Count) {
-        Window.SetLocalPlayers(Count);
+    void SetLocalPlayerCount(u32 Count) {
+        Window.SetLocalPlayerCount(Count);
     }
 
     [[nodiscard]] GamepadFamily Family() const {
@@ -205,7 +205,7 @@ TEST_CASE("Two local players each play with their own gamepad", "[input][gamepad
     First.Button(SDL_GAMEPAD_BUTTON_WEST, true);
     CHECK_FALSE(Window.Poll().PlayerGamepads[0].Connected);
 
-    Window.SetLocalPlayers(2u);
+    Window.SetLocalPlayerCount(2u);
     First.Button(SDL_GAMEPAD_BUTTON_SOUTH, true);
     Second.Stick(SDL_GAMEPAD_AXIS_LEFTY, -1.0f);
     const InputFrame Both = Window.Poll();

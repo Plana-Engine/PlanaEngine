@@ -20,7 +20,7 @@ public:
     void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
         Systems.AddOnPlayerJoined({.Name = "player_input_test.take_scene_character"}, TakeSceneCharacter);
         Systems.Add(
-            world::SystemPlacement{
+            {
                 .Name = "player_input_test.player_character_input",
                 .Stage = world::SystemStage::Input,
                 .After = {"player_input_test.take_scene_character"},

@@ -12,6 +12,7 @@
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/core/Log.h"
 #include "plana/core/Result.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -95,16 +96,21 @@ void HumanoidBoneRows::Inspect(const std::string& Model) {
     InspectedRevision = Revision;
     core::Result<core::Json> Found = Editor.Commands->Invoke(
         "humanoid_inspect",
-        {{"model", Model}, {"include_joints", true}},
-        agent::EditSource::Human()
+        {{"Model", Model}, {"IncludeJoints", true}},
+        agent::EditSource::Person()
     );
-    Bones = Found ? *std::move(Found) : core::Json::MakeObject();
+    Bones = core::Json::MakeObject();
+    if (Found) {
+        Bones = *std::move(Found);
+    } else if (Found.error().Code != core::ErrorCode::NotFound) {
+        PLANA_LOG_WARN("The bones of '{}' cannot be shown: {}", Model, Found.error().Message);
+    }
 }
 
 std::string HumanoidBoneRows::FindJoint(asset::HumanoidBoneId Bone) const {
     const std::string Name = asset::HumanoidBoneIdToVrmName(Bone);
-    const core::Json& Set = Bones["set_in_file"];
-    return Set.Contains(Name) ? Set.StringOr(Name) : Bones["bones"].StringOr(Name);
+    const core::Json& Set = Bones["SetInFile"];
+    return Set.Contains(Name) ? Set.StringOr(Name) : Bones["Bones"].StringOr(Name);
 }
 
 void HumanoidBoneRows::AddBone(FieldRows& Shown, asset::HumanoidBoneId Bone) const {
@@ -115,8 +121,8 @@ void HumanoidBoneRows::AddBone(FieldRows& Shown, asset::HumanoidBoneId Bone) con
     Item.Template = FieldRowFile("pick");
     Item.Tip = Name;
     Item.Value = Joint.empty() ? Editor.Translate("editor.bones.none") : Joint;
-    if (Bones["set_in_file"].Contains(Name)) {
-        const bool Cooked = Bones["bones"].StringOr(Name) == Joint;
+    if (Bones["SetInFile"].Contains(Name)) {
+        const bool Cooked = Bones["Bones"].StringOr(Name) == Joint;
         Item.Value =
             Editor.Translate(Cooked ? "editor.bones.set_by_hand" : "editor.bones.not_cooked", {{"joint", Item.Value}});
     }
@@ -137,8 +143,8 @@ void HumanoidBoneRows::AddRows(FieldRows& Shown, const FieldSections& Sections) 
     }
     std::vector<asset::HumanoidBoneId> Missing;
     // A model with no humanoid bone at all is most likely an animal or a prop, which lacks nothing.
-    if (!Bones["bones"].IsEmpty()) {
-        for (const core::Json& Name : Bones["missing_required_bones"].Elements()) {
+    if (!Bones["Bones"].IsEmpty()) {
+        for (const core::Json& Name : Bones["MissingRequiredBones"].Elements()) {
             const asset::HumanoidBoneId Bone = asset::ParseHumanoidBoneId(*Name.AsString());
             if (FindJoint(Bone).empty()) {
                 Missing.push_back(Bone);
@@ -174,17 +180,17 @@ std::string HumanoidBoneRows::GetPickTitle() const {
 
 void HumanoidBoneRows::SaveJoint(const core::Json& Joint) {
     const core::Json Params{
-        {"model", InspectedModel},
-        {"bones", {{asset::HumanoidBoneIdToVrmName(PickedBone), Joint}}},
+        {"Model", InspectedModel},
+        {"Bones", {{asset::HumanoidBoneIdToVrmName(PickedBone), Joint}}},
     };
     const core::Result<core::Json> Saved = Editor.InvokeAsPerson("humanoid_save", Params);
     if (!Saved) {
         return;
     }
-    Editor.StatusBanner = Editor.Translate(
+    Editor.ShowStatus(Editor.Translate(
         InspectedModel.starts_with("engine://") ? "editor.bones.saved_engine" : "editor.bones.saved_game",
-        {{"file", Saved->StringOr("file")}}
-    );
+        {{"file", Saved->StringOr("File")}}
+    ));
     InspectedModel.clear();
 }
 
@@ -206,7 +212,7 @@ std::vector<DialogChoice> HumanoidBoneRows::ListJointChoices() {
             },
         },
     };
-    for (const core::Json& Joint : Bones["joints"].Elements()) {
+    for (const core::Json& Joint : Bones["Joints"].Elements()) {
         const std::string& Name = *Joint.AsString();
         std::string UsedBy;
         for (u8 Index = 0; Index < asset::HumanoidBoneCount; ++Index) {

@@ -1,7 +1,7 @@
 #pragma once
 
+#include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "plana/anim/AnimationTypes.h"
@@ -53,8 +53,6 @@ struct AnimatorComponent {
     core::StringId UpperBodyAction;
     f32 UpperBodyWeight = 0.0f;
 
-    bool EnableRootMotion = false;
-
     bool Playing = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -63,6 +61,7 @@ struct AnimatorComponent {
 struct AnimationClipPlayerComponent {
     core::AnimationClipPath ClipAssetPath;
     bool Looping = true;
+    bool ExtractRootMotion = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -131,6 +130,8 @@ struct LocomotionInputRuntimeComponent {
     core::Vec2 LocalMoveVelocityXzMps{0.0f, 0.0f};
     core::Vec2 LocalMoveInput{0.0f, 0.0f};
     f32 AskedSpeedMps = 0.0f;
+    // The turn left to the asked facing. Empty: the character faces its move.
+    std::optional<core::Radians> LocalFacingYawRad;
     core::GroundMoveLimits LocalMoveLimits{};
     // How far moving ground, a lift or a platform, has carried the entity so far.
     core::DVec3 GroundTravelM{0.0, 0.0, 0.0};
@@ -140,7 +141,7 @@ struct LocomotionInputRuntimeComponent {
 };
 
 struct LookAtIkComponent {
-    core::WorldPosition64 TargetWorld{0.0, 1.6, -5.0};
+    core::WorldPosition64 TargetWorldPosition{0.0, 1.6, -5.0};
     f32 Weight = 0.0f;
     core::Degrees MaxYawDeg{75.0f};
     core::Degrees MaxPitchDeg{50.0f};
@@ -202,7 +203,7 @@ struct CharacterModel {
 
 // Every cooked humanoid model in order of its path; the engine keeps it up to date, also after an import.
 struct CharacterModelsResource {
-    static constexpr std::string_view ResourceName = "CharacterModels";
+    static constexpr bool IsEngineResource = true;
 
     std::vector<CharacterModel> Models;
     u64 AssetManifestRevision = 0;

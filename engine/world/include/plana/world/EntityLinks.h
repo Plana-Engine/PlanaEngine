@@ -24,16 +24,16 @@ namespace plana::world {
 template <typename JsonType, typename VisitFunction>
 void ForEachEntityLinkOf(const core::TypeDescriptor& Type, JsonType& Fields, VisitFunction&& Visit) {
     for (const core::FieldDescriptor& Field : Type.Fields) {
-        auto* const Value = HoldsEntityLinks(Field) ? Fields.Find(Field.JsonKey) : nullptr;
+        auto* const Value = HoldsEntityLinks(Field) ? Fields.Find(Field.Name) : nullptr;
         if (Value == nullptr) {
             continue;
         }
         if (Field.Kind == core::FieldKind::EntityRef) {
-            Visit(Field.JsonKey, *Value);
+            Visit(Field.Name, *Value);
         } else if (Field.Kind == core::FieldKind::Array) {
             usize Index = 0;
             for (JsonType& Element : Value->Elements()) {
-                Visit(std::format("{}[{}]", Field.JsonKey, Index++), Element);
+                Visit(std::format("{}[{}]", Field.Name, Index++), Element);
             }
         } else {
             std::vector<std::string> Keys;
@@ -41,7 +41,7 @@ void ForEachEntityLinkOf(const core::TypeDescriptor& Type, JsonType& Fields, Vis
                 Keys.push_back(MapKey);
             }
             for (const std::string& Key : Keys) {
-                Visit(std::format("{}.{}", Field.JsonKey, Key), *Value->Find(Key));
+                Visit(std::format("{}.{}", Field.Name, Key), *Value->Find(Key));
             }
         }
     }

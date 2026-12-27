@@ -46,12 +46,12 @@ core::Result<void> OtherPlayersTickLog::FromJson(const core::Json& Players, f64 
     if (!Players.IsArray() || Players.Size() != Logs.size()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("other_player_ticks: must be an array of {} tick lists", Logs.size())
+            std::format("OtherPlayerTicks: must be an array of {} tick lists", Logs.size())
         );
     }
     for (usize Index = 0; Index < Logs.size(); ++Index) {
         if (core::Result<void> Read = Logs[Index].FromJson(Players[Index], DefaultSimDeltaSec); !Read) {
-            return core::Fail(std::move(Read).error().WithContext(std::format("other_player_ticks[{}]", Index)));
+            return core::Fail(std::move(Read).error().WithContext(std::format("OtherPlayerTicks[{}]", Index)));
         }
     }
     return {};

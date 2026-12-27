@@ -16,18 +16,26 @@ namespace plana::agent {
 
 namespace {
 
-[[nodiscard]] std::string MakeScreenshotPath(const runtime::Runtime& Engine, std::string& OutLogicalPath) {
+struct ScreenshotPath {
+    std::string Logical;
+    std::string Physical;
+};
+
+[[nodiscard]] core::Result<ScreenshotPath> MakeScreenshotPath(const runtime::Runtime& Engine) {
     const std::string Stamp = platform::LocalTimeStampForFileName();
     for (u32 Suffix = 1; Suffix < 100u; ++Suffix) {
-        OutLogicalPath = (Suffix == 1u) ? std::format("capture/screenshot_{}.png", Stamp)
-                                        : std::format("capture/screenshot_{}_{}.png", Stamp, Suffix);
-        std::string Physical = Engine.GetVfs().ResolveMountedWritePath(OutLogicalPath);
+        const std::string Logical = (Suffix == 1u) ? std::format("capture/screenshot_{}.png", Stamp)
+                                                   : std::format("capture/screenshot_{}_{}.png", Stamp, Suffix);
+        const std::string Physical = Engine.GetVfs().ResolveMountedWritePath(Logical);
+        if (Physical.empty()) {
+            return core::Fail(core::ErrorCode::IoFailed, "the capture folder is not writable");
+        }
         std::error_code Error;
-        if (Physical.empty() || !std::filesystem::exists(platform::Utf8ToPath(Physical), Error)) {
-            return Physical;
+        if (!std::filesystem::exists(platform::Utf8ToPath(Physical), Error)) {
+            return ScreenshotPath{.Logical = Logical, .Physical = Physical};
         }
     }
-    return {};
+    return core::Fail(core::ErrorCode::IoFailed, "the capture folder already holds 99 screenshots of this second");
 }
 
 }  // namespace
@@ -48,13 +56,12 @@ core::Result<SavedScreenshot> SaveScreenshot(runtime::Runtime& Engine, render::C
         .Height = Image.Height,
         .CopiedToClipboard = Engine.GetPlatform().CopyImageToClipboard(Image.Width, Image.Height, Image.Pixels, *Png),
     };
-    Saved.PhysicalPath = MakeScreenshotPath(Engine, Saved.LogicalPath);
-    if (Saved.PhysicalPath.empty()) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            "the capture folder is not writable, or already holds 99 screenshots of this second"
-        );
+    core::Result<ScreenshotPath> Path = MakeScreenshotPath(Engine);
+    if (!Path) {
+        return core::Fail(std::move(Path).error());
     }
+    Saved.LogicalPath = std::move(Path->Logical);
+    Saved.PhysicalPath = std::move(Path->Physical);
     const std::filesystem::path File = platform::Utf8ToPath(Saved.PhysicalPath);
     std::error_code Error;
     std::filesystem::create_directories(File.parent_path(), Error);

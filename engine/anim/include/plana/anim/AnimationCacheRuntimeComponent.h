@@ -134,6 +134,7 @@ struct AnimationCacheRuntimeComponent {
     asset::SkeletonAssetPtr SpringRigSkeleton;
     u32 SpringRigMaxJoints = 0;
 
+    std::vector<u32> AppendsAboveHumanoidBones;
     MmdSolveStats MmdStats{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

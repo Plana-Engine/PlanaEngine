@@ -1,82 +1,82 @@
 {
-  "outline_normals": true,
-  "humanoid_bones": {
+  "OutlineNormals": true,
+  "HumanoidBones": {
     "leftToes": "J_Bip_L_ToeBase",
     "rightToes": "J_Bip_R_ToeBase"
   },
-  "materials": [
+  "Materials": [
     {
-      "match": "*",
-      "shading_model": "Toon"
+      "Match": "*",
+      "ShadingModel": "Toon"
     },
     {
-      "match": "Face_SKIN",
-      "role": "Face",
-      "face_shade": {
-        "chin_height_m": 1.355,
-        "eye_height_m": 1.435,
-        "mouth_height_m": 1.385,
-        "nose_tip_height_m": 1.407
+      "Match": "Face_SKIN",
+      "Role": "Face",
+      "FaceShade": {
+        "ChinHeightM": 1.355,
+        "EyeHeightM": 1.435,
+        "MouthHeightM": 1.385,
+        "NoseTipHeightM": 1.407
       }
     },
     {
-      "match": "Ear_SKIN",
-      "role": "Skin"
+      "Match": "Ear_SKIN",
+      "Role": "Skin"
     },
     {
-      "match": "Body_SKIN",
-      "role": "Skin"
+      "Match": "Body_SKIN",
+      "Role": "Skin"
     },
     {
-      "hair_shade_locks": 26,
-      "match": "Hair",
-      "role": "Hair"
+      "HairShadeLocks": 26,
+      "Match": "Hair",
+      "Role": "Hair"
     },
     {
-      "match": "Brow",
-      "role": "Brow"
+      "Match": "Brow",
+      "Role": "Brow"
     },
     {
-      "eye_parallax": true,
-      "match": "EyeIris",
-      "role": "Eye"
+      "EyeParallax": true,
+      "Match": "EyeIris",
+      "Role": "Eye"
     },
     {
-      "match": "EyeHighlight",
-      "painted_eye_highlights": true,
-      "role": "Eye"
+      "Match": "EyeHighlight",
+      "PaintedEyeHighlights": true,
+      "Role": "Eye"
     },
     {
-      "match": "EyeWhite",
-      "role": "Eye"
+      "Match": "EyeWhite",
+      "Role": "Eye"
     },
     {
-      "fabric_sheen": true,
-      "match": "Boots_CLOTH",
-      "role": "Cloth",
-      "toon_control": "boots_control.png"
+      "FabricSheen": true,
+      "Match": "Boots_CLOTH",
+      "Role": "Cloth",
+      "ToonControl": "boots_control.png"
     },
     {
-      "fabric_sheen": true,
-      "match": "Coat_CLOTH",
-      "role": "Cloth",
-      "toon_control": "etc_control.png"
+      "FabricSheen": true,
+      "Match": "Coat_CLOTH",
+      "Role": "Cloth",
+      "ToonControl": "etc_control.png"
     },
     {
-      "fabric_sheen": true,
-      "match": "Dress_CLOTH",
-      "role": "Cloth",
-      "toon_control": "etc_control.png"
+      "FabricSheen": true,
+      "Match": "Dress_CLOTH",
+      "Role": "Cloth",
+      "ToonControl": "etc_control.png"
     },
     {
-      "fabric_sheen": true,
-      "match": "Lace_CLOTH",
-      "role": "Cloth"
+      "FabricSheen": true,
+      "Match": "Lace_CLOTH",
+      "Role": "Cloth"
     },
     {
-      "match": "MachineLeg",
-      "role": "Cloth",
-      "toon_control": "leg_control.png"
+      "Match": "MachineLeg",
+      "Role": "Cloth",
+      "ToonControl": "leg_control.png"
     }
   ]
 }

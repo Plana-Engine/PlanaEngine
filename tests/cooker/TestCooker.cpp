@@ -1,8 +1,13 @@
+#include <algorithm>
 #include <array>
+#include <atomic>
+#include <bit>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <set>
 #include <span>
@@ -14,16 +19,22 @@
 #include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/platform/FileUtility.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include <bc7decomp.h>
+#include <rgbcx.h>
+
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/IesProfile.h"
+#include "plana/cooker/ParallelFor.h"
 #include "plana/cooker/TextureCooker.h"
 #endif
 
@@ -211,7 +222,7 @@ void WriteTwoEyesGltf(const std::filesystem::path& Directory) {
     };
     std::ofstream(Directory / "eyes.gltf") << plana::core::ToCompactJsonText(Gltf);
     std::ofstream(Directory / "eyes.gltf.cook.json")
-        << R"({"materials": [{"match": "Iris", "shading_model": "Toon", "role": "Eye", "eye_parallax": true}]})";
+        << R"({"Materials": [{"Match": "Iris", "ShadingModel": "Toon", "Role": "Eye", "EyeParallax": true}]})";
 }
 
 template <typename EntryType>
@@ -317,13 +328,13 @@ TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
     const plana::asset::MaterialLease CoatedHandle = Assets.LoadMaterialSync("engine://models/coat/mat_0");
-    const auto Coated = Assets.GetMaterial(CoatedHandle.Get());
+    const auto Coated = Assets.TryGetMaterial(CoatedHandle.Get());
     REQUIRE(Coated != nullptr);
     CHECK(Coated->Description.Ior == 1.33f);
     CHECK(Coated->Description.SpecularFactor == 0.5f);
@@ -332,7 +343,7 @@ TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions
     CHECK(Coated->Description.ClearcoatRoughnessFactor == 0.1f);
 
     const plana::asset::MaterialLease PlainHandle = Assets.LoadMaterialSync("engine://models/coat/mat_1");
-    const auto Plain = Assets.GetMaterial(PlainHandle.Get());
+    const auto Plain = Assets.TryGetMaterial(PlainHandle.Get());
     REQUIRE(Plain != nullptr);
     const plana::asset::MaterialBinaryDescription Defaults{};
     CHECK(Plain->Description.Ior == Defaults.Ior);
@@ -366,7 +377,7 @@ TEST_CASE("Cooker measures where each vertex lies on its iris", "[cooker][asset]
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
@@ -413,12 +424,12 @@ TEST_CASE("Cooker keeps the brightness of an HDR panorama", "[cooker][asset][sky
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://sky/test");
-    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    const plana::asset::TextureAssetPtr Loaded = Assets.TryGetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);
     CHECK(Loaded->Header.MipLevels == 3u);
@@ -471,13 +482,13 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star.png");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
-    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    const plana::asset::TextureAssetPtr Loaded = Assets.TryGetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.Width == 64u);
     CHECK(Loaded->Header.MipLevels > 1u);
@@ -519,17 +530,17 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
     VfsConfig.CustomContentRoot = EngineRoot.string();
     VfsConfig.GameContentRoot = GameRoot.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     REQUIRE(Assets.ReloadManifest("game://cooked/asset_manifest.json"));
 
-    CHECK(Assets.ResolveCookedPath("game://ui/star").starts_with("game://cooked/"));
-    CHECK(Assets.ResolveCookedPath("engine://particles/textures/leaf.png").starts_with("cooked/"));
+    CHECK(plana::test::ValueOf(Assets.FindCookedPath("game://ui/star")).starts_with("game://cooked/"));
+    CHECK(plana::test::ValueOf(Assets.FindCookedPath("engine://particles/textures/leaf.png")).starts_with("cooked/"));
     for (const std::string_view Key : {"game://ui/star", "engine://particles/textures/leaf.png"}) {
         const plana::asset::TextureLease Texture = Assets.LoadTextureSync(Key);
-        CHECK(Assets.GetTexture(Texture.Get()) != nullptr);
+        CHECK(Assets.TryGetTexture(Texture.Get()) != nullptr);
     }
     Assets.Shutdown();
     Jobs.Shutdown();
@@ -545,7 +556,7 @@ TEST_CASE("Files that differ only in their extension cook side by side, each wit
     const std::filesystem::path Content = plana::test::GetContentDirectory();
     std::filesystem::copy_file(Content / "particles/textures/leaf.png", Temporary.Path / "hero.png");
     std::filesystem::copy_file(Content / "models/ual_mannequin/ual_mannequin.glb", Temporary.Path / "hero.glb");
-    std::ofstream(Temporary.Path / "hero.png.cook.json") << R"({"unrelated_channels": true})";
+    std::ofstream(Temporary.Path / "hero.png.cook.json") << R"({"UnrelatedChannels": true})";
 
     const std::string Cooked = (Temporary.Path / "cooked").string();
     REQUIRE(
@@ -567,9 +578,9 @@ TEST_CASE("Files that differ only in their extension cook side by side, each wit
         )
     );
     const plana::core::Json Manifest = plana::test::ReadJsonFile(Temporary.Path / "cooked" / "asset_manifest.json");
-    CHECK(Manifest["assets"]["engine://hero.png"]["kind"] == "Texture");
-    CHECK(Manifest["assets"]["engine://hero.glb"]["kind"] == "Mesh");
-    CHECK(Manifest["models"].Contains("engine://hero.glb"));
+    CHECK(Manifest["Assets"]["engine://hero.png"]["Kind"] == "Texture");
+    CHECK(Manifest["Assets"]["engine://hero.glb"]["Kind"] == "Mesh");
+    CHECK(Manifest["Models"].Contains("engine://hero.glb"));
 #else
     SKIP("Built without the cooker");
 #endif
@@ -594,7 +605,7 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
             true
         );
     };
-    std::ofstream(Sidecar) << R"({"unrelated_channel": true})";
+    std::ofstream(Sidecar) << R"({"UnrelatedChannel": true})";
     const plana::core::Result<plana::cooker::ImageCookSummary> Misspelled = Cook();
     REQUIRE_FALSE(Misspelled);
     CHECK(Misspelled.error().Message.contains("unrelated_channel"));
@@ -606,16 +617,16 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
     CHECK(Misnamed.error().Message.contains("noise.cook.json"));
     std::filesystem::remove(Temporary.Path / "noise.cook.json");
 
-    std::ofstream(Sidecar) << R"({"unrelated_channels": true})";
+    std::ofstream(Sidecar) << R"({"UnrelatedChannels": true})";
     REQUIRE(Cook());
     plana::platform::VirtualFileSystem Vfs;
     Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://noise");
-    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    const plana::asset::TextureAssetPtr Loaded = Assets.TryGetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA8Unorm);
     CHECK(Loaded->Header.IsSrgb == 0u);
@@ -647,13 +658,13 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star.png");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
-    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    const plana::asset::TextureAssetPtr Loaded = Assets.TryGetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::BC7Srgb);
     CHECK(Loaded->Header.MipLevels == 7u);
@@ -775,6 +786,18 @@ TEST_CASE("Cooker refuses IES profiles it cannot read", "[cooker][render]") {
     CHECK(Refusal("IESNA:LM-63-2002\n1 2 3\n").find("TILT") != std::string::npos);
     CHECK(Refusal("TILT=NONE").find("nothing after") != std::string::npos);
     CHECK(Refusal("TILT=lamp.tlt\n").find("separate tilt file") != std::string::npos);
+    for (const std::string_view Count : {"1e30", "1e19", "nan", "-1"}) {
+        INFO(Count);
+        CHECK(Refusal(std::format("TILT=INCLUDE\n1 {} 0 0\n", Count)).find("TILT=INCLUDE") != std::string::npos);
+    }
+    for (const std::string_view Count : {"1e30", "2e9", "nan"}) {
+        INFO(Count);
+        const std::string Rest = " 1 2 0 0 0\n1 1 100\n0 90\n0\n8 2\n";
+        CHECK_FALSE(Refusal(std::format("TILT=NONE\n1 -1 1 {} 1{}", Count, Rest)).empty());
+        CHECK_FALSE(Refusal(std::format("TILT=NONE\n1 -1 1 2 {}{}", Count, Rest)).empty());
+    }
+    CHECK_FALSE(Refusal("TILT=NONE\n1 -1 1 3 1 1 2 0 0 0\n1 1 100\n0 nan 90\n0\n8 4 2\n").empty());
+    CHECK_FALSE(Refusal("TILT=NONE\n1 -1 1 2 1 1 2 0 0 0\n1 1 100\n0 90\n0\nnan 2\n").empty());
     CHECK(Refusal("TILT=INCLUDE\n1\n3\n0 10\n").find("TILT=INCLUDE") != std::string::npos);
     CHECK(Refusal("TILT=NONE\n1 -1 1 2\n").find("header numbers") != std::string::npos);
     CHECK(Refusal(Header + "2 2 0 0 0\n1 1 100\n0 90\n0\n1 0\n").find("type 2") != std::string::npos);
@@ -811,13 +834,13 @@ TEST_CASE("Cooker turns an IES file into a linear lookup texture without mips", 
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://lights/ies/downlight.ies");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
-    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    const plana::asset::TextureAssetPtr Loaded = Assets.TryGetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);
     CHECK(Loaded->Header.MipLevels == 1u);
@@ -866,17 +889,17 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[coo
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
     Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
     const plana::asset::SkeletonLease SkeletonHandle = Assets.LoadSkeletonSync("engine://models/big/skeleton");
-    const auto Skeleton = Assets.GetSkeleton(SkeletonHandle.Get());
+    const auto Skeleton = Assets.TryGetSkeleton(SkeletonHandle.Get());
     REQUIRE(Skeleton != nullptr);
     CHECK(Skeleton->Joints.size() == JointCount);
     const plana::asset::MeshLease MeshHandle = Assets.LoadMeshSync("engine://models/big/mesh_0");
-    const auto Mesh = Assets.GetMesh(MeshHandle.Get());
+    const auto Mesh = Assets.TryGetMesh(MeshHandle.Get());
     REQUIRE(Mesh != nullptr);
     REQUIRE(Mesh->HasSkinning());
     for (const plana::asset::SkinnedVertexBinary& Skin : Mesh->SkinVertices) {
@@ -907,13 +930,13 @@ TEST_CASE("Cooker puts parents first when a skin lists a child before its parent
 
     plana::platform::VirtualFileSystem Vfs;
     Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
     const plana::asset::SkeletonLease SkeletonLease = Assets.LoadSkeletonSync("engine://models/child_first/skeleton");
-    const auto Skeleton = Assets.GetSkeleton(SkeletonLease.Get());
+    const auto Skeleton = Assets.TryGetSkeleton(SkeletonLease.Get());
     REQUIRE(Skeleton != nullptr);
     REQUIRE(Skeleton->Joints.size() == 3u);
     for (plana::usize Index = 0; Index < 3u; ++Index) {
@@ -922,7 +945,7 @@ TEST_CASE("Cooker puts parents first when a skin lists a child before its parent
     }
     // The vertices name the skin's last joint, which is the root here.
     const plana::asset::MeshLease MeshLease = Assets.LoadMeshSync("engine://models/child_first/mesh_0");
-    const auto Mesh = Assets.GetMesh(MeshLease.Get());
+    const auto Mesh = Assets.TryGetMesh(MeshLease.Get());
     REQUIRE(Mesh != nullptr);
     REQUIRE(Mesh->HasSkinning());
     CHECK(Mesh->SkinVertices.front().JointIndices[0] == 0u);
@@ -954,3 +977,141 @@ TEST_CASE("Cooker refuses a skeleton over the joint limit instead of dropping jo
     CHECK(Cook.error().Message.find(std::to_string(JointCount) + " joints") != std::string::npos);
 #endif
 }
+
+#if defined(PLANA_HAS_COOKER)
+TEST_CASE("BC7 blocks decode to the image they were made from, edge blocks and alpha included", "[cooker]") {
+    using namespace plana;
+    // No multiple of 4, so the last blocks reach past the edge.
+    constexpr u32 Width = 30;
+    constexpr u32 Height = 21;
+    std::vector<u8> Rgba8;
+    for (u32 Y = 0; Y < Height; ++Y) {
+        for (u32 X = 0; X < Width; ++X) {
+            Rgba8.insert(
+                Rgba8.end(),
+                {static_cast<u8>(X * 8u),
+                 static_cast<u8>(Y * 10u),
+                 static_cast<u8>(200u - X * 4u),
+                 static_cast<u8>(255u - Y)}
+            );
+        }
+    }
+    cooker::DecodedImageRgba Image{};
+    Image.Width = Width;
+    Image.Height = Height;
+    Image.PixelsRgba8 = Rgba8;
+    const core::Result<cooker::CookedTexture> Cooked =
+        cooker::CookDecodedTexture(Image, cooker::TextureSemantic::BaseColorSrgb, core::Uuid{}, false, true);
+    REQUIRE(Cooked);
+    REQUIRE(Cooked->Header.PixelFormat == asset::CookedPixelFormat::BC7Srgb);
+
+    constexpr u32 BlocksPerRow = (Width + 3u) / 4u;
+    constexpr usize BlockBytes = usize{BlocksPerRow} * ((Height + 3u) / 4u) * 16u;
+    const auto Directory = asset::ParseAssetContainerDirectory(Cooked->ContainerBytes);
+    REQUIRE(Directory);
+    const asset::AssetChunkEntry* const Mip = asset::FindChunkEntry(Directory->Chunks, asset::ChunkTextureMip);
+    REQUIRE(Mip != nullptr);
+    REQUIRE(Mip->SizeBytes == BlockBytes);
+    const std::span<const u8> Blocks = std::span(Cooked->ContainerBytes).subspan(Mip->OffsetBytes, BlockBytes);
+    i32 WorstDifference = 0;
+    for (u32 Y = 0; Y < Height; ++Y) {
+        for (u32 X = 0; X < Width; ++X) {
+            std::array<bc7decomp::color_rgba, 16> Texels{};
+            const usize Block = usize{Y / 4u} * BlocksPerRow + X / 4u;
+            REQUIRE(bc7decomp::unpack_bc7(Blocks.data() + Block * 16u, Texels.data()));
+            const auto Texel = std::bit_cast<std::array<u8, 4>>(Texels[usize{Y % 4u} * 4u + X % 4u]);
+            for (u32 Channel = 0; Channel < 4u; ++Channel) {
+                const i32 Decoded = Texel[Channel];
+                const i32 Source = Rgba8[(usize{Y} * Width + X) * 4u + Channel];
+                WorstDifference = std::max(WorstDifference, std::abs(Decoded - Source));
+            }
+        }
+    }
+    CHECK(WorstDifference <= 8);
+}
+
+TEST_CASE("BC5 blocks decode to the normals they were made from, edge blocks included", "[cooker]") {
+    using namespace plana;
+    // No multiple of 4, so the last blocks reach past the edge.
+    constexpr u32 Width = 30;
+    constexpr u32 Height = 21;
+    cooker::DecodedImageRgba Image{.Width = Width, .Height = Height};
+    for (u32 Texel = 0; Texel < Width * Height; ++Texel) {
+        const auto X = static_cast<u8>(Texel % Width * 8u);
+        const auto Y = static_cast<u8>(Texel / Width * 10u);
+        Image.PixelsRgba8.insert(Image.PixelsRgba8.end(), {X, Y, 255u, 255u});
+    }
+    const core::Result<cooker::CookedTexture> Cooked =
+        cooker::CookDecodedTexture(Image, cooker::TextureSemantic::NormalMapLinear, core::Uuid{}, false, true);
+    REQUIRE(Cooked);
+    REQUIRE(Cooked->Header.PixelFormat == asset::CookedPixelFormat::BC5Unorm);
+    const auto Directory = asset::ParseAssetContainerDirectory(Cooked->ContainerBytes);
+    REQUIRE(Directory);
+    const asset::AssetChunkEntry* const Mip = asset::FindChunkEntry(Directory->Chunks, asset::ChunkTextureMip);
+    REQUIRE(Mip != nullptr);
+    constexpr u32 BlocksPerRow = (Width + 3u) / 4u;
+    REQUIRE(Mip->SizeBytes == usize{BlocksPerRow} * ((Height + 3u) / 4u) * 16u);
+    i32 WorstDifference = 0;
+    for (u32 Texel = 0; Texel < Width * Height; ++Texel) {
+        const u32 X = Texel % Width;
+        const u32 Y = Texel / Width;
+        const usize Block = usize{Y / 4u} * BlocksPerRow + X / 4u;
+        std::array<u8, 64> Texels{};
+        rgbcx::unpack_bc5(Cooked->ContainerBytes.data() + Mip->OffsetBytes + Block * 16u, Texels.data());
+        for (u32 Channel = 0; Channel < 2u; ++Channel) {
+            const i32 Decoded = Texels[(usize{Y % 4u} * 4u + X % 4u) * 4u + Channel];
+            const i32 Source = Image.PixelsRgba8[usize{Texel} * 4u + Channel];
+            WorstDifference = std::max(WorstDifference, std::abs(Decoded - Source));
+        }
+    }
+    CHECK(WorstDifference <= 4);
+}
+
+TEST_CASE("Two textures of one model with the same texels are one cooked file, the same in every cook", "[cooker]") {
+    using namespace plana;
+    const test::ScopedTemporaryDirectory Temporary("plana_twin_textures");
+    std::filesystem::copy_file(
+        test::GetContentDirectory() / "particles" / "textures" / "leaf.png",
+        Temporary.Path / "first.png"
+    );
+    std::filesystem::copy_file(Temporary.Path / "first.png", Temporary.Path / "second.png");
+    std::ofstream(Temporary.Path / "twins.gltf") << R"({"asset": {"version": "2.0"},
+        "images": [{"uri": "first.png"}, {"uri": "second.png"}], "textures": [{"source": 0}, {"source": 1}],
+        "materials": [{"name": "First", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}},
+                      {"name": "Second", "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}}}]})";
+    std::vector<std::string> CookedBytes;
+    for (const std::string_view Folder : {"one", "two"}) {
+        const std::filesystem::path Cooked = Temporary.Path / Folder;
+        const core::Result<cooker::GltfCookSummary> Summary = cooker::CookGltfFile(
+            (Temporary.Path / "twins.gltf").string(),
+            Cooked.string(),
+            {.LogicalPrefix = "game://twins.gltf"}
+        );
+        REQUIRE(Summary);
+        CHECK(Summary->TexturesCooked == 2u);
+        const core::Json Assets = test::ReadJsonFile(Cooked / "asset_manifest.json")["Assets"];
+        const std::string File = Assets["game://twins.gltf/tex_0_albedo"].StringOr("CookedPath");
+        CHECK(Assets["game://twins.gltf/tex_1_albedo"].StringOr("CookedPath") == File);
+        CookedBytes.push_back(
+            test::ValueOf(platform::ReadFileText(Temporary.Path / Folder / std::filesystem::path(File).filename()))
+        );
+    }
+    CHECK(CookedBytes[0] == CookedBytes[1]);
+}
+
+TEST_CASE("ParallelFor runs every index once, also from inside another one", "[cooker]") {
+    using namespace plana;
+    std::array<std::atomic<u32>, 64> Runs{};
+    cooker::ParallelFor(8u, [&](usize Outer) {
+        cooker::ParallelFor(8u, [&, Outer](usize Inner) {
+            Runs[Outer * 8u + Inner].fetch_add(1u);
+        });
+    });
+    CHECK(std::ranges::all_of(Runs, [](const std::atomic<u32>& Count) {
+        return Count.load() == 1u;
+    }));
+    cooker::ParallelFor(0u, [](usize) {
+        FAIL("nothing to run");
+    });
+}
+#endif

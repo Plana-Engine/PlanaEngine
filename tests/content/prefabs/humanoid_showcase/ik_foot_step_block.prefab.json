@@ -1,22 +1,22 @@
 {
-  "schema_version": 5,
-  "scene_name": "ik_foot_step_block",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "ik_foot_step_block",
+  "Entities": [
     {
-      "name": "IkFootStepBlock",
-      "components": {
+      "Name": "IkFootStepBlock",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "surface": "Concrete"
+          "Surface": "Concrete"
         },
         "MaterialOverride": {
-          "tint_color": [0.84, 0.68, 0.34, 1.0]
+          "TintColor": [0.84, 0.68, 0.34, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         },
         "Tag": {
-          "tag": "Prop"
+          "Tag": "Prop"
         }
       }
     }

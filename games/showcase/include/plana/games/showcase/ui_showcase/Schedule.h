@@ -4,13 +4,13 @@
 // the board wants. The board is worked out from how long the page has been open, so no cell keeps a state.
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -58,7 +58,7 @@ struct ScheduleItem {
 };
 
 struct ScheduleResource {
-    static constexpr std::string_view ResourceName = "Schedule";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     std::vector<ScheduleItem> Rows;
 

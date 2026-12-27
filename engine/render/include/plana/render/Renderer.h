@@ -44,6 +44,7 @@ struct RenderFrameStats {
     u32 IndirectDrawMaxCount = 0;
     u32 ShadowCascadesRendered = 0;
     u32 TrianglesSubmitted = 0;
+    u32 MeshCopies = 0;
     u32 DebugLinesSubmitted = 0;
     u32 OverlayDrawCalls = 0;
     usize UploadedAssetBytes = 0;
@@ -84,11 +85,6 @@ struct RenderFrameStats {
 struct RenderParticleLiveCount {
     u64 Key = 0;
     u32 Live = 0;
-};
-
-struct ShaderReloadResult {
-    bool Success = false;
-    std::string Diagnostics{};
 };
 
 struct RendererConfig {
@@ -137,6 +133,14 @@ public:
     [[nodiscard]] GpuAssetCache& GetGpuAssetCache() noexcept;
 
     void SetRenderScene(RenderScene Scene);
+    // Frames show the sky alone until the next SetRenderScene.
+    void ClearRenderScene();
+    // Loads and uploads what the scene draws with, as much as one frame affords, and draws nothing. True once all of it
+    // is on the GPU; an asset that fails to load is not waited for.
+    [[nodiscard]] bool PrepareSceneAssets(const RenderScene& Scene);
+    // Makes the pipelines of materials' own shaders on other threads. True once all of them are there; one that fails
+    // is not waited for. A shader that was not prepared holds up the frame that first draws with it.
+    [[nodiscard]] bool PrepareCustomSurfaces(std::span<const std::string> ShaderPaths);
     [[nodiscard]] const CameraData& GetRenderCamera() const noexcept;
     [[nodiscard]] const std::vector<RenderParticleLiveCount>& GetParticleLiveCounts() const noexcept;
 
@@ -154,12 +158,15 @@ public:
     [[nodiscard]] u32 GetViewportBindlessTextureIndex() const noexcept;
 
     void SetSelectedEntityIds(std::vector<u64> EntityIds);
+    // Things that move in play leave the reflection probes as they are, so an edit of the scene asks for new ones.
+    void RecaptureReflectionProbes() noexcept;
 
     [[nodiscard]] core::Result<FrameDraw> RenderFrame(
         bool CaptureFrame = false,
         CaptureSource Source = CaptureSource::Window
     );
 
+    // False unless the last frame was drawn with CaptureFrame.
     [[nodiscard]] bool ReadLastFrameImage(ImageRgba8& OutImage);
 
     [[nodiscard]] u32 GetTargetWidth() const noexcept;
@@ -176,7 +183,9 @@ public:
     [[nodiscard]] const RenderGraph& GetLastRenderGraph() const noexcept;
 
     [[nodiscard]] std::string GetShaderDirectory() const;
-    ShaderReloadResult ReloadShaders();
+    [[nodiscard]] core::Result<void> ReloadShaders();
+    // The content paths of those with pipelines.
+    [[nodiscard]] std::vector<std::string> ListCustomSurfaceShaders() const;
 
     [[nodiscard]] core::Json Inspect() const;
 

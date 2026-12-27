@@ -18,7 +18,7 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
 
 // Height of the surface in meters, how fast it rises, and the flow of the water below it along x and z. Still outside
 // the window.
-float4 Before(float2 Cells) {
+float4 SamplePreviousWater(float2 Cells) {
     const float2 Uv = (Cells + Push.WindowMoveCells) / float(WaterRippleCells);
     if (Push.SourceBindless == InvalidBindlessIndex || any(Uv < 0.0) || any(Uv > 1.0)) {
         return float4(0.0);
@@ -31,7 +31,7 @@ float2 FlowOfHighestWave(float2 Cells) {
     float Highest = 0.0;
     float2 Flow = float2(0.0);
     for (int Index = 0; Index < 9; ++Index) {
-        const float4 Water = Before(Cells + float2(Index % 3 - 1, Index / 3 - 1));
+        const float4 Water = SamplePreviousWater(Cells + float2(Index % 3 - 1, Index / 3 - 1));
         if (abs(Water.r) > Highest) {
             Highest = abs(Water.r);
             Flow = Water.ba;
@@ -50,10 +50,12 @@ float ThicknessUnderWater(float3 CenterFromSurface, float2 HalfSize, float2 At) 
 
 // How far the water at a point lies below its surroundings, the same in all directions so that rings stay round.
 float2 BelowAround(float2 Cells, float2 Water) {
-    const float2 Sides = Before(Cells + float2(1.0, 0.0)).rg + Before(Cells - float2(1.0, 0.0)).rg +
-        Before(Cells + float2(0.0, 1.0)).rg + Before(Cells - float2(0.0, 1.0)).rg;
-    const float2 Corners = Before(Cells + float2(1.0, 1.0)).rg + Before(Cells - float2(1.0, 1.0)).rg +
-        Before(Cells + float2(1.0, -1.0)).rg + Before(Cells - float2(1.0, -1.0)).rg;
+    const float2 Sides = SamplePreviousWater(Cells + float2(1.0, 0.0)).rg +
+        SamplePreviousWater(Cells - float2(1.0, 0.0)).rg + SamplePreviousWater(Cells + float2(0.0, 1.0)).rg +
+        SamplePreviousWater(Cells - float2(0.0, 1.0)).rg;
+    const float2 Corners = SamplePreviousWater(Cells + float2(1.0, 1.0)).rg +
+        SamplePreviousWater(Cells - float2(1.0, 1.0)).rg + SamplePreviousWater(Cells + float2(1.0, -1.0)).rg +
+        SamplePreviousWater(Cells - float2(1.0, -1.0)).rg;
     return (4.0 * Sides + Corners - 20.0 * Water) / 6.0;
 }
 
@@ -77,7 +79,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     }
 
     const float2 Upstream = Input.Position.xy - Flow * Push.DeltaSec / WaterRippleCellM;
-    const float2 Water = Before(Upstream).rg;
+    const float2 Water = SamplePreviousWater(Upstream).rg;
     const float2 Below = BelowAround(Upstream, Water);
     // Faster than this the waves would cross a cell within one step and grow without end.
     const float CellsPerStep = min(WaterRippleSpeedMps * Push.DeltaSec / WaterRippleCellM, 0.65);

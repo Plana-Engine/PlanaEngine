@@ -1,6 +1,7 @@
 #include "plana/agent/AiChatSession.h"
 
 #include <algorithm>
+#include <chrono>
 #include <deque>
 #include <filesystem>
 #include <format>
@@ -13,6 +14,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Utf8Text.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
@@ -29,19 +31,11 @@ constexpr i32 AcpProtocolVersion = 1;
 constexpr i32 AuthRequiredErrorCode = -32000;
 constexpr i32 MethodNotFoundErrorCode = -32601;
 constexpr std::string_view ContextLinePrefix = "[Plana Editor";
-
-[[nodiscard]] std::string Shorten(std::string Text, std::size_t MaxCharacters = MaxDetailCharacters) {
-    if (Text.size() <= MaxCharacters) {
-        return Text;
-    }
-    std::size_t Cut = MaxCharacters;
-    while (Cut > 0 && (static_cast<u8>(Text[Cut]) & 0xC0u) == 0x80u) {
-        --Cut;
-    }
-    Text.resize(Cut);
-    Text += " ...";
-    return Text;
-}
+constexpr std::string_view InstructionsStart = "[Plana Editor instructions]";
+constexpr std::string_view InstructionsEnd = "[Plana Editor instructions end]";
+// The rest of the message is the engine's.
+constexpr std::string_view NoticeStart = "[Plana Editor notice]";
+constexpr std::chrono::seconds SlowOpeningTime{60};
 
 [[nodiscard]] std::vector<std::string_view> SplitLines(std::string_view Text) {
     std::vector<std::string_view> Lines;
@@ -227,25 +221,25 @@ constexpr std::string_view ContextLinePrefix = "[Plana Editor";
 
 [[nodiscard]] core::Result<AiChatAgentConfig> ParseAgentEntry(const core::Json& Entry) {
     AiChatAgentConfig Agent;
-    Agent.Id = StringField(Entry, "id");
-    Agent.DisplayName = StringField(Entry, "display_name");
-    Agent.SetupHint = StringField(Entry, "setup_hint");
-    Agent.RegistryId = StringField(Entry, "registry_id");
-    if (Entry.IsObject() && Entry.Contains("commands") && Entry["commands"].IsArray()) {
-        for (const core::Json& Command : Entry["commands"].Elements()) {
+    Agent.Id = StringField(Entry, "Id");
+    Agent.DisplayName = StringField(Entry, "DisplayName");
+    Agent.SetupHint = StringField(Entry, "SetupHint");
+    Agent.RegistryId = StringField(Entry, "RegistryId");
+    if (Entry.IsObject() && Entry.Contains("Commands") && Entry["Commands"].IsArray()) {
+        for (const core::Json& Command : Entry["Commands"].Elements()) {
             std::vector<std::string> Parts = StringList(Command);
             if (!Parts.empty()) {
                 Agent.Commands.push_back(std::move(Parts));
             }
         }
     }
-    if (Entry.IsObject() && Entry.Contains("preferred_mode_ids")) {
-        Agent.PreferredModeIds = StringList(Entry["preferred_mode_ids"]);
+    if (Entry.IsObject() && Entry.Contains("PreferredModeIds")) {
+        Agent.PreferredModeIds = StringList(Entry["PreferredModeIds"]);
     }
     if (Agent.Id.empty() || Agent.Commands.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            R"(every agent needs an "id" and at least one command in "commands")"
+            R"(every agent needs an "Id" and at least one command in "Commands")"
         );
     }
     if (Agent.DisplayName.empty()) {
@@ -288,14 +282,14 @@ std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents() {
     };
 }
 
-std::optional<platform::ProcessLaunchRequest> FindAiChatAgentOnPath(const AiChatAgentConfig& Agent) {
+std::optional<platform::ProcessLaunchOptions> FindAiChatAgentOnPath(const AiChatAgentConfig& Agent) {
     for (const std::vector<std::string>& Command : Agent.Commands) {
         if (Command.empty()) {
             continue;
         }
         std::string Executable = platform::FindExecutableOnPath(Command.front());
         if (!Executable.empty()) {
-            return platform::ProcessLaunchRequest{
+            return platform::ProcessLaunchOptions{
                 .ExecutablePath = std::move(Executable),
                 .Arguments = std::vector<std::string>(Command.begin() + 1, Command.end()),
             };
@@ -306,20 +300,19 @@ std::optional<platform::ProcessLaunchRequest> FindAiChatAgentOnPath(const AiChat
 
 core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view AgentsFilePath) {
     std::vector<AiChatAgentConfig> Agents = GetBuiltinAiChatAgents();
-    const core::Result<std::string> Text = platform::ReadFileText(platform::Utf8ToPath(AgentsFilePath));
-    if (!Text) {
-        return Agents;
-    }
-    const core::Result<core::Json> ParsedText = core::Json::Parse(*Text);
+    const core::Result<core::Json> ParsedText = platform::ReadJsonFile(platform::Utf8ToPath(AgentsFilePath));
     if (!ParsedText) {
-        return core::Fail(ParsedText.error().WithContext(std::format("'{}' is not valid JSON", AgentsFilePath)));
+        if (ParsedText.error().Code == core::ErrorCode::NotFound) {
+            return Agents;
+        }
+        return core::Fail(ParsedText.error());
     }
     const core::Json& Root = *ParsedText;
-    if (!Root.IsObject() || !Root.Contains("agents") || !Root["agents"].IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' needs an \"agents\" array", AgentsFilePath));
+    if (!Root.IsObject() || !Root.Contains("Agents") || !Root["Agents"].IsArray()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' needs an \"Agents\" array", AgentsFilePath));
     }
     std::vector<AiChatAgentConfig> Parsed;
-    for (const core::Json& Entry : Root["agents"].Elements()) {
+    for (const core::Json& Entry : Root["Agents"].Elements()) {
         core::Result<AiChatAgentConfig> Agent = ParseAgentEntry(Entry);
         if (!Agent) {
             return core::Fail(std::move(Agent).error().WithContext(std::format("'{}'", AgentsFilePath)));
@@ -345,8 +338,20 @@ AiChatMcpServer MakeEngineMcpServer(u16 Port, std::string_view Token) {
     };
 }
 
+bool IsAiChatCommand(std::string_view Text) {
+    const std::string_view Name = Text.substr(0, Text.find_first_of(" \n"));
+    return Name.size() > 1u && Name.starts_with('/') && !Name.substr(1).contains('/');
+}
+
 std::string StripAiChatContextLines(std::string_view Text) {
+    if (const std::size_t End = Text.find(InstructionsEnd);
+        Text.starts_with(InstructionsStart) && End != std::string_view::npos) {
+        Text.remove_prefix(End);
+    }
     while (Text.starts_with(ContextLinePrefix)) {
+        if (Text.starts_with(NoticeStart)) {
+            return {};
+        }
         const std::size_t LineEnd = Text.find('\n');
         if (LineEnd == std::string_view::npos) {
             return {};
@@ -361,9 +366,8 @@ std::string StripAiChatContextLines(std::string_view Text) {
 
 namespace {
 
-[[nodiscard]] core::Json MakePrompt(std::string_view Text, std::string_view ContextHeader) {
-    std::string Sent = ContextHeader.empty() ? std::string(Text) : std::format("{}\n\n{}", ContextHeader, Text);
-    return core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Sent)}}});
+[[nodiscard]] std::string WithContext(std::string_view Text, std::string_view ContextHeader) {
+    return ContextHeader.empty() ? std::string(Text) : std::format("{}\n\n{}", ContextHeader, Text);
 }
 
 }  // namespace
@@ -408,12 +412,17 @@ struct AiChatSession::ImplState {
     bool ResumesShownConversation = false;
     bool Ready = false;
     bool InstructionsPending = false;
+    // Joins the conversation when it goes out, so it never splits the answer before it.
     struct QueuedTurn {
-        core::Json Prompt;
-        std::string PersonText;
+        std::string Prompt;
+        AiChatWaitingMessage Message;
     };
     std::deque<QueuedTurn> PromptQueue;
+    std::vector<std::string> UnsentMessages;
     bool PromptInFlight = false;
+    std::string CurrentStep;
+    std::chrono::steady_clock::time_point LaunchedAt;
+    bool ToldSlowOpening = false;
     u64 AnswerCount = 0;
     bool HoldQueuedTurns = false;
     bool InterruptRequested = false;
@@ -439,7 +448,7 @@ struct AiChatSession::ImplState {
                 .Choices = {},
                 .Answered = false,
                 .AnswerName = {},
-                .StepOfTurn = 0
+                .FoldedIntoTurn = 0
             }
         );
         ++EntriesRevision;
@@ -506,7 +515,7 @@ struct AiChatSession::ImplState {
             const bool Step = Kind == AiChatEntryKind::ToolCall || Kind == AiChatEntryKind::ToolResult ||
                 (Kind == AiChatEntryKind::Assistant && Index != Answer);
             if (Step) {
-                Entries[Index].StepOfTurn = Turn;
+                Entries[Index].FoldedIntoTurn = Turn;
                 LastFoldedTurn = Turn;
             }
         }
@@ -564,15 +573,19 @@ struct AiChatSession::ImplState {
         FoldFinishedTurn();
         ReplayUserEntry.reset();
         StreamingEntry.reset();
-        if (ChooseMode) {
-            for (const std::string& Preferred : Config->Agent.PreferredModeIds) {
-                if (Preferred == CurrentModeId) {
-                    break;
-                }
-                if (std::ranges::find(Modes, Preferred, &AiChatMode::Id) != Modes.end()) {
-                    SendSetMode(Preferred);
-                    break;
-                }
+        std::vector<std::string> Wanted;
+        if (!Config->PickedModeId.empty()) {
+            Wanted.push_back(Config->PickedModeId);
+        } else if (ChooseMode) {
+            Wanted = Config->Agent.PreferredModeIds;
+        }
+        for (const std::string& Mode : Wanted) {
+            if (Mode == CurrentModeId) {
+                break;
+            }
+            if (std::ranges::contains(Modes, Mode, &AiChatMode::Id)) {
+                SendSetMode(Mode);
+                break;
             }
         }
         SendNextPrompt();
@@ -591,18 +604,31 @@ struct AiChatSession::ImplState {
             return;
         }
         FoldFinishedTurn();
-        core::Json Prompt = std::move(PromptQueue.front().Prompt);
+        ReplayUserEntry.reset();
+        QueuedTurn Turn = std::move(PromptQueue.front());
         PromptQueue.pop_front();
-        if (std::exchange(InstructionsPending, false)) {
-            const std::string Text = std::format("{} instructions] {}\n\n", ContextLinePrefix, Config->Instructions);
-            Prompt[0]["text"] = Text + *Prompt[0]["text"].AsString();
+        if (InstructionsPending && !IsAiChatCommand(Turn.Prompt)) {
+            InstructionsPending = false;
+            Turn.Prompt =
+                std::format("{} {}\n{}\n\n{}", InstructionsStart, Config->Instructions, InstructionsEnd, Turn.Prompt);
         }
+        if (Turn.Message.FromPerson) {
+            Push(AiChatEntryKind::User, std::move(Turn.Message.Text));
+        } else {
+            const std::size_t LineEnd = Turn.Message.Text.find('\n');
+            Push(
+                AiChatEntryKind::Status,
+                std::format("Engine: {}", std::string_view(Turn.Message.Text).substr(0, LineEnd)),
+                LineEnd != std::string::npos ? Turn.Message.Text : std::string()
+            );
+        }
+        const core::Json Prompt = core::Json::MakeArray({{{"type", "text"}, {"text", std::move(Turn.Prompt)}}});
         PromptInFlight = true;
         ConversationIsEmpty = false;
         ++AnswerCount;
         SendRequest(
             "session/prompt",
-            {{"sessionId", SessionId}, {"prompt", std::move(Prompt)}},
+            {{"sessionId", SessionId}, {"prompt", Prompt}},
             {.Kind = PendingKind::Prompt, .ModeId = {}}
         );
     }
@@ -620,13 +646,27 @@ struct AiChatSession::ImplState {
         Shutdown();
     }
 
+    void GiveBackQueue() {
+        for (QueuedTurn& Turn : PromptQueue) {
+            if (Turn.Message.FromPerson) {
+                UnsentMessages.push_back(std::move(Turn.Message.Text));
+            }
+        }
+        ClearQueue();
+    }
+
+    void ClearQueue() {
+        PromptQueue.clear();
+        ++EntriesRevision;
+    }
+
     void ReportUnsentMessages() {
         if (!PromptQueue.empty()) {
             Push(AiChatEntryKind::Error, "The message was not sent", {}, true);
         }
         // An agent that never opened the conversation gets the messages once it does.
         if (Ready) {
-            PromptQueue.clear();
+            GiveBackQueue();
         } else if (!PromptQueue.empty()) {
             Push(AiChatEntryKind::Status, "It is sent once the AI runs");
         }
@@ -642,6 +682,7 @@ struct AiChatSession::ImplState {
         Running = false;
         Ready = false;
         PromptInFlight = false;
+        CurrentStep.clear();
         Pending.clear();
         StreamingEntry.reset();
     }
@@ -829,9 +870,9 @@ struct AiChatSession::ImplState {
             SendRequest("authenticate", {{"methodId", Method->Id}}, {.Kind = PendingKind::Authenticate, .ModeId = {}});
             return;
         }
-        platform::ProcessLaunchRequest Request = Config->Program;
-        Request.Arguments.insert(Request.Arguments.end(), Arguments->begin(), Arguments->end());
-        if (const core::Result<void> Started = SignInProcess.Start(Request, Config->WorkingDirectory); !Started) {
+        platform::ProcessLaunchOptions Options = Config->Program;
+        Options.Arguments.insert(Options.Arguments.end(), Arguments->begin(), Arguments->end());
+        if (const core::Result<void> Started = SignInProcess.Start(Options, Config->WorkingDirectory); !Started) {
             AskAgainToSignIn(Started.error().Message);
             return;
         }
@@ -857,11 +898,28 @@ struct AiChatSession::ImplState {
         }
     }
 
+    [[nodiscard]] bool IsOpening() const {
+        return Running && !Ready && !SignedOut && !SignInProcessRuns && !IsAuthenticating();
+    }
+
+    void TellSlowOpening() {
+        if (IsOpening() && !ToldSlowOpening && std::chrono::steady_clock::now() - LaunchedAt > SlowOpeningTime) {
+            ToldSlowOpening = true;
+            Push(
+                AiChatEntryKind::Status,
+                std::format(
+                    "{} has not answered for a minute. Stop ends the attempt; Connect tries again.",
+                    AgentName()
+                )
+            );
+        }
+    }
+
     void PollSignInProcess() {
         if (!SignInProcessRuns) {
             return;
         }
-        const std::optional<i32> ExitCode = SignInProcess.GetExitCode();
+        const std::optional<i32> ExitCode = SignInProcess.TryGetExitCode();
         if (!ExitCode.has_value()) {
             return;
         }
@@ -885,6 +943,8 @@ struct AiChatSession::ImplState {
             return Started;
         }
         Running = true;
+        LaunchedAt = std::chrono::steady_clock::now();
+        ToldSlowOpening = false;
         Ready = false;
         SignedOut = false;
         PromptInFlight = false;
@@ -931,6 +991,7 @@ struct AiChatSession::ImplState {
 
     void ApplyPromptResponse(bool Failed, const std::string& ErrorText, const core::Json& Result) {
         PromptInFlight = false;
+        CurrentStep.clear();
         StreamingEntry.reset();
         CancelUnansweredPermissions(false);
         FoldFinishedTurn();
@@ -997,7 +1058,11 @@ struct AiChatSession::ImplState {
     void ApplyToolCall(const core::Json& Update) {
         StreamingEntry.reset();
         ReplayUserEntry.reset();
-        Push(AiChatEntryKind::ToolCall, ToolTitle(KeepToolCall(Update)), Shorten(ToolInputText(Update)));
+        Push(
+            AiChatEntryKind::ToolCall,
+            ToolTitle(KeepToolCall(Update)),
+            core::ShortenUtf8(ToolInputText(Update), MaxDetailCharacters)
+        );
         ApplyToolStatus(Update);
     }
 
@@ -1011,7 +1076,12 @@ struct AiChatSession::ImplState {
         StreamingEntry.reset();
         const std::string Title = ToolTitle(ToolCalls[Id]);
         ToolCalls.erase(Id);
-        Push(AiChatEntryKind::ToolResult, Title, Shorten(ToolOutputText(Update)), Status == "failed");
+        Push(
+            AiChatEntryKind::ToolResult,
+            Title,
+            core::ShortenUtf8(ToolOutputText(Update), MaxDetailCharacters),
+            Status == "failed"
+        );
     }
 
     void ApplySessionUpdate(const core::Json& Params) {
@@ -1028,6 +1098,14 @@ struct AiChatSession::ImplState {
             ApplyToolStatus(Update);
         } else if (Kind == "current_mode_update") {
             CurrentModeId = StringField(Update, "currentModeId");
+        } else if (Kind == "plan") {
+            CurrentStep.clear();
+            for (const core::Json& Step : Update["entries"].Elements()) {
+                if (PromptInFlight && StringField(Step, "status") == "in_progress") {
+                    CurrentStep = StringField(Step, "content");
+                    break;
+                }
+            }
         } else if (Kind == "usage_update") {
             const AiChatContextUse Use{
                 .UsedTokens = Update["used"].AsU64().value_or(0),
@@ -1043,7 +1121,7 @@ struct AiChatSession::ImplState {
         Push(
             AiChatEntryKind::PermissionRequest,
             ToolTitle(ToolCall),
-            Shorten(DescribeToolCall(ToolCall), MaxQuestionCharacters)
+            core::ShortenUtf8(DescribeToolCall(ToolCall), MaxQuestionCharacters)
         );
         AiChatEntry& Entry = Entries.back();
         if (Params.Contains("options") && Params["options"].IsArray()) {
@@ -1112,7 +1190,7 @@ core::Result<void> AiChatSession::Start(const AiChatConfig& Config) {
 void AiChatSession::Stop() {
     if (Impl) {
         Impl->Shutdown();
-        Impl->PromptQueue.clear();
+        Impl->ClearQueue();
     }
 }
 
@@ -1127,12 +1205,11 @@ void AiChatSession::Send(std::string_view UserText, std::string_view ContextHead
 void AiChatSession::QueuePersonMessages(const std::vector<std::string>& Messages, std::string_view ContextHeader) {
     for (const std::string& Message : Messages) {
         Impl->PromptQueue.push_back({
-            .Prompt = MakePrompt(Message, ContextHeader),
-            .PersonText = Message,
+            .Prompt = IsAiChatCommand(Message) ? Message : WithContext(Message, ContextHeader),
+            .Message = {.Text = Message, .FromPerson = true},
         });
-        Impl->Push(AiChatEntryKind::User, Message);
     }
-    Impl->ReplayUserEntry.reset();
+    ++Impl->EntriesRevision;
     Impl->SendNextPrompt();
 }
 
@@ -1143,10 +1220,12 @@ void AiChatSession::SendEngineNotice(
 ) {
     Impl->PromptQueue.insert(
         Order == AiChatNoticeOrder::BeforeWaitingMessages ? Impl->PromptQueue.begin() : Impl->PromptQueue.end(),
-        {.Prompt = MakePrompt(NoticeText, ContextHeader)}
+        {
+            .Prompt = WithContext(std::format("{} {}", NoticeStart, NoticeText), ContextHeader),
+            .Message = {.Text = std::string(NoticeText), .FromPerson = false},
+        }
     );
-    const std::size_t LineEnd = NoticeText.find('\n');
-    Impl->Push(AiChatEntryKind::Status, std::format("Engine: {}", NoticeText.substr(0, LineEnd)));
+    ++Impl->EntriesRevision;
     Impl->SendNextPrompt();
 }
 
@@ -1173,8 +1252,11 @@ void AiChatSession::Interrupt() {
         return;
     }
     if (!Impl->PromptInFlight) {
-        Impl->PromptQueue.clear();
+        Impl->GiveBackQueue();
         Impl->Push(AiChatEntryKind::Error, "Stopped: the message was not sent", {}, true);
+        return;
+    }
+    if (Impl->InterruptRequested) {
         return;
     }
     Impl->CancelUnansweredPermissions(true);
@@ -1237,6 +1319,7 @@ u32 AiChatSession::Poll() {
         return 0;
     }
     Impl->PollSignInProcess();
+    Impl->TellSlowOpening();
     u32 Handled = 0;
     for (const std::string& Line : Impl->Process.TakeOutputLines()) {
         ApplyOutputLine(Line);
@@ -1253,7 +1336,7 @@ u32 AiChatSession::Poll() {
             }
         }
     }
-    if (const std::optional<i32> ExitCode = Impl->Process.GetExitCode(); ExitCode.has_value()) {
+    if (const std::optional<i32> ExitCode = Impl->Process.TryGetExitCode(); ExitCode.has_value()) {
         for (const std::string& Line : Impl->Process.TakeOutputLines()) {
             ApplyOutputLine(Line);
             ++Handled;
@@ -1280,14 +1363,15 @@ void AiChatSession::ApplyOutputLine(std::string_view Line) {
     if (Line.empty()) {
         return;
     }
-    const core::Json Message = core::Json::Parse(Line).value_or(core::Json());
-    if (!Message.IsObject()) {
+    const core::Result<core::Json> Parsed = core::Json::Parse(Line);
+    if (!Parsed || !Parsed->IsObject()) {
         Impl->StderrTail.emplace_back(Line);
         if (Impl->StderrTail.size() > MaxStderrLines) {
             Impl->StderrTail.pop_front();
         }
         return;
     }
+    const core::Json& Message = *Parsed;
     const bool HasId = Message.Contains("id") && !Message["id"].IsNull();
     if (Message.Contains("method")) {
         if (HasId) {
@@ -1308,6 +1392,14 @@ bool AiChatSession::IsRunning() const noexcept {
 
 bool AiChatSession::IsReady() const noexcept {
     return Impl->Running && Impl->Ready && !Impl->SignedOut;
+}
+
+bool AiChatSession::IsOpening() const noexcept {
+    return Impl->IsOpening();
+}
+
+const std::string& AiChatSession::GetCurrentStep() const noexcept {
+    return Impl->CurrentStep;
 }
 
 bool AiChatSession::IsBusy() const noexcept {
@@ -1343,12 +1435,25 @@ void AiChatSession::SendHeldTurn() {
     }
 }
 
+std::vector<std::string> AiChatSession::TakeUnsentPersonMessages() {
+    return std::exchange(Impl->UnsentMessages, {});
+}
+
 std::vector<std::string> AiChatSession::GetQueuedPersonMessages() const {
     std::vector<std::string> Messages;
-    for (const ImplState::QueuedTurn& Turn : Impl->PromptQueue) {
-        if (!Turn.PersonText.empty()) {
-            Messages.push_back(Turn.PersonText);
+    for (AiChatWaitingMessage& Message : GetWaitingMessages()) {
+        if (Message.FromPerson) {
+            Messages.push_back(std::move(Message.Text));
         }
+    }
+    return Messages;
+}
+
+std::vector<AiChatWaitingMessage> AiChatSession::GetWaitingMessages() const {
+    std::vector<AiChatWaitingMessage> Messages;
+    Messages.reserve(Impl->PromptQueue.size());
+    for (const ImplState::QueuedTurn& Turn : Impl->PromptQueue) {
+        Messages.push_back(Turn.Message);
     }
     return Messages;
 }

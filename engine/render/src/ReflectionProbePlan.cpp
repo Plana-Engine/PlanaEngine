@@ -5,6 +5,7 @@
 #include <bit>
 #include <cmath>
 #include <numeric>
+#include <utility>
 
 namespace plana::render {
 
@@ -17,19 +18,29 @@ namespace {
 
 }  // namespace
 
-std::vector<u32> OrderReflectionProbes(std::span<const RenderReflectionProbe> Probes) {
+std::vector<u32> OrderReflectionProbes(
+    std::span<const RenderReflectionProbe> Probes,
+    const core::WorldPosition64& CameraPosition
+) {
     std::vector<u32> Order(Probes.size());
     std::ranges::iota(Order, 0u);
     const auto Volume = [&](u32 Index) {
         const core::Vec3& Half = Probes[Index].HalfExtentsM;
         return Half.x * Half.y * Half.z;
     };
-    std::ranges::stable_sort(Order, [&](u32 Lhs, u32 Rhs) {
-        return Volume(Lhs) < Volume(Rhs);
-    });
     if (Order.size() > MaxReflectionProbes) {
+        const auto DistanceToBox = [&](u32 Index) {
+            const RenderReflectionProbe& Probe = Probes[Index];
+            const core::Vec3 FromCenter = glm::abs(Probe.WorldPosition.ToCameraRelative(CameraPosition));
+            return glm::length(glm::max(FromCenter - Probe.HalfExtentsM, core::Vec3{0.0f}));
+        };
+        std::ranges::stable_sort(Order, {}, [&](u32 Index) {
+            return std::pair{DistanceToBox(Index), Volume(Index)};
+        });
         Order.resize(MaxReflectionProbes);
+        std::ranges::sort(Order);
     }
+    std::ranges::stable_sort(Order, {}, Volume);
     return Order;
 }
 

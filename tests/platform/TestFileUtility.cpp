@@ -1,8 +1,10 @@
 #include <array>
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -39,6 +41,21 @@ TEST_CASE("Atomic file writes say which step failed", "[platform][file]") {
     CHECK(std::filesystem::is_directory(EmptyFolder));
 }
 
+TEST_CASE("A file only its owner reads and an addition to a file say when they fail", "[platform][file]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_file_owner");
+    const std::filesystem::path File = Temporary.Path / "secret";
+    REQUIRE(plana::platform::WriteFileAtomic(File, plana::core::TextBytes("ab"), plana::platform::FileReaders::Owner));
+#if !defined(_WIN32)
+    CHECK(
+        std::filesystem::status(File).permissions() ==
+        (std::filesystem::perms::owner_read | std::filesystem::perms::owner_write)
+    );
+#endif
+    REQUIRE(plana::platform::AppendToFile(File, plana::core::TextBytes("c")));
+    CHECK(*plana::platform::ReadFileText(File) == "abc");
+    CHECK_FALSE(plana::platform::AppendToFile(Temporary.Path, plana::core::TextBytes("c")));
+}
+
 TEST_CASE("Reading a file returns its exact bytes or says why it cannot", "[platform][file]") {
     plana::test::ScopedTemporaryDirectory Temporary("plana_file_read");
     const std::vector<plana::u8> Bytes = {0x00, 0x0D, 0x0A, 0x1A, 0xFF};
@@ -58,7 +75,9 @@ TEST_CASE("Reading a file returns its exact bytes or says why it cannot", "[plat
         plana::test::FailureMessage(plana::platform::ReadFileBytes(Temporary.Path / "missing"))
             .ends_with("cannot be opened")
     );
-    CHECK_FALSE(plana::platform::ReadFileBytes(Temporary.Path));
+    CHECK(plana::platform::ReadFileBytes(Temporary.Path / "missing").error().Code == plana::core::ErrorCode::NotFound);
+    REQUIRE_FALSE(plana::platform::ReadFileBytes(Temporary.Path));
+    CHECK(plana::platform::ReadFileBytes(Temporary.Path).error().Code == plana::core::ErrorCode::IoFailed);
 }
 
 TEST_CASE("A file name time stamp sorts by time", "[platform][file]") {
@@ -85,6 +104,42 @@ TEST_CASE("An exclusive file lock lets one holder in at a time", "[platform][fil
         CHECK_FALSE(ExclusiveFileLock::TryAcquire(Path));
     }
     CHECK(ExclusiveFileLock::TryAcquire(Path));
+}
+
+TEST_CASE("Everyone who waits for an exclusive file lock gets it", "[platform][file]") {
+    using plana::platform::ExclusiveFileLock;
+    plana::test::ScopedTemporaryDirectory Temporary("plana_file_lock_wait");
+    const std::filesystem::path Path = Temporary.Path / "held.lock";
+
+    std::atomic<plana::i32> InsideCount = 0;
+    std::atomic<plana::i32> OverlapCount = 0;
+    std::atomic<plana::i32> FailureCount = 0;
+    {
+        plana::core::Result<ExclusiveFileLock> Held = ExclusiveFileLock::TryAcquire(Path);
+        REQUIRE(Held);
+        constexpr plana::usize WaitingCount = 8;
+        std::vector<std::jthread> Waiting;
+        Waiting.reserve(WaitingCount);
+        const ExclusiveFileLock Released(std::move(*Held));
+        for (plana::usize Index = 0; Index < WaitingCount; ++Index) {
+            Waiting.emplace_back([&] {
+                for (plana::i32 Turn = 0; Turn < 50; ++Turn) {
+                    const plana::core::Result<ExclusiveFileLock> Lock = ExclusiveFileLock::Acquire(Path);
+                    if (!Lock) {
+                        ++FailureCount;
+                        continue;
+                    }
+                    if (++InsideCount != 1) {
+                        ++OverlapCount;
+                    }
+                    --InsideCount;
+                }
+            });
+        }
+        CHECK(InsideCount == 0);
+    }
+    CHECK(OverlapCount == 0);
+    CHECK(FailureCount == 0);
 }
 
 TEST_CASE("A headless platform says why it has no clipboard", "[platform]") {
@@ -116,17 +171,28 @@ TEST_CASE("Injected text reaches TakeTextInput only while text input is on", "[p
     plana::platform::Platform Headless;
     REQUIRE(Headless.Initialize(plana::platform::PlatformConfig{}));
     Headless.InjectTextInput("ignored");
-    CHECK(Headless.TakeTextInput().Typed.empty());
+    CHECK(Headless.TakeTextInput().Edits.empty());
 
-    Headless.SetTextInput(plana::platform::TextInputRequest{.On = true, .AreaSizePixels = {10.0f, 10.0f}});
+    Headless.SetTextInput(plana::platform::TextInputState{.On = true, .AreaSizePixels = {10.0f, 10.0f}});
     Headless.InjectTextInput("sun");
     Headless.InjectTextInput("light");
-    CHECK(Headless.TakeTextInput().Typed == "sunlight");
-    CHECK(Headless.TakeTextInput().Typed.empty());
+    const plana::platform::TextInputFrame Typed = Headless.TakeTextInput();
+    REQUIRE(Typed.Edits.size() == 1u);
+    CHECK(Typed.Edits[0].Typed == "sunlight");
+    CHECK(Headless.TakeTextInput().Edits.empty());
+
+    // What follows Enter waits, because Enter may send the text or leave the field.
+    Headless.InjectTextInput("a");
+    Headless.InjectTextEditKey(plana::platform::KeyCode::Backspace);
+    Headless.InjectTextInput("b");
+    Headless.InjectTextEditKey(plana::platform::KeyCode::Enter);
+    Headless.InjectTextInput("c");
+    CHECK(Headless.TakeTextInput().Edits.size() == 4u);
+    CHECK(Headless.TakeTextInput().Edits.size() == 1u);
 
     Headless.InjectTextInput("stale");
-    Headless.SetTextInput(plana::platform::TextInputRequest{.On = true, .DropComposition = true});
-    CHECK(Headless.TakeTextInput().Typed.empty());
+    Headless.SetTextInput(plana::platform::TextInputState{.On = true, .DropComposition = true});
+    CHECK(Headless.TakeTextInput().Edits.empty());
     Headless.Shutdown();
 }
 

@@ -34,7 +34,7 @@ CrashProbeResult RunCrashProbe(const std::filesystem::path& Directory, const std
     CrashProbeResult Result;
     const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
     std::optional<plana::i32> ExitCode;
-    while (!(ExitCode = Probe.GetExitCode()).has_value() && std::chrono::steady_clock::now() < Deadline) {
+    while (!(ExitCode = Probe.TryGetExitCode()).has_value() && std::chrono::steady_clock::now() < Deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     REQUIRE(ExitCode.has_value());

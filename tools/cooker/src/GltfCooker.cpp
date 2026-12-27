@@ -9,6 +9,7 @@
 
 #include "CookerFiles.h"
 #include "FbxToGltf.h"
+#include "GltfBufferData.h"
 #include "GltfCookJob.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -92,33 +93,45 @@ core::Result<void> GltfCookJob::Run() {
     return WriteModelEntryAndManifest();
 }
 
+core::Result<WrittenCook> GltfCookJob::WriteContainer(
+    const core::Uuid& ContentHash,
+    std::span<const u8> ContainerBytes
+) const {
+    const core::Result<CookedFileWrite> Write =
+        WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Options.ForceRecook);
+    if (!Write) {
+        return core::Fail(Write.error().WithContext("Failed writing cooked file"));
+    }
+    return WrittenCook{.ContentHash = ContentHash, .SkippedUpToDate = *Write == CookedFileWrite::SkippedUpToDate};
+}
+
+void GltfCookJob::RecordArtifact(const std::string& LogicalKey, asset::AssetKind Kind, const WrittenCook& Written) {
+    if (Written.SkippedUpToDate) {
+        ++Summary.SkippedUpToDateCount;
+    }
+    Summary.Artifacts.push_back(
+        CookedArtifactRecord{
+            .LogicalKey = LogicalKey,
+            .CookedRelativePath = "cooked/" + CookedFileName(Written.ContentHash),
+            .ContentHash = Written.ContentHash,
+            .Kind = Kind,
+            .SkippedUpToDate = Written.SkippedUpToDate,
+        }
+    );
+    CookedEntries["Assets"][LogicalKey] = ManifestAssetEntry(Written.ContentHash, Kind);
+}
+
 core::Result<void> GltfCookJob::SaveCookedContainer(
     const std::string& LogicalKey,
     asset::AssetKind Kind,
     const core::Uuid& ContentHash,
     std::span<const u8> ContainerBytes
 ) {
-    const core::Result<CookedFileWrite> Write =
-        WriteCookedFile(OutputDirectory, ContentHash, ContainerBytes, Options.ForceRecook);
-    if (!Write) {
-        return core::Fail(Write.error().WithContext("Failed writing cooked file"));
+    const core::Result<WrittenCook> Written = WriteContainer(ContentHash, ContainerBytes);
+    if (!Written) {
+        return core::Fail(Written.error());
     }
-    const bool Skipped = (*Write == CookedFileWrite::SkippedUpToDate);
-    if (Skipped) {
-        ++Summary.SkippedUpToDateCount;
-    }
-
-    Summary.Artifacts.push_back(
-        CookedArtifactRecord{
-            .LogicalKey = LogicalKey,
-            .CookedRelativePath = "cooked/" + CookedFileName(ContentHash),
-            .ContentHash = ContentHash,
-            .Kind = Kind,
-            .SkippedUpToDate = Skipped,
-        }
-    );
-
-    CookedEntries["assets"][LogicalKey] = ManifestAssetEntry(ContentHash, Kind);
+    RecordArtifact(LogicalKey, Kind, *Written);
     return {};
 }
 
@@ -171,24 +184,24 @@ void GltfCookJob::BuildCookedModel() {
 namespace {
 
 void EraseAssetsOfModel(core::Json& Manifest, const std::string& ModelKey) {
-    const core::Json Model = std::as_const(Manifest)["models"][ModelKey];
+    const core::Json Model = std::as_const(Manifest)["Models"][ModelKey];
     if (Model.IsNull()) {
         return;
     }
-    core::Json& Assets = Manifest["assets"];
+    core::Json& Assets = Manifest["Assets"];
     const auto EraseAsset = [&Assets](const core::Json& Key) {
         if (const std::string* const Text = Key.AsString()) {
             Assets.Erase(*Text);
         }
     };
     Assets.Erase(ModelKey);
-    EraseAsset(Model["skeleton"]);
-    EraseAsset(Model["avatar"]);
-    for (const core::Json& Node : Model["nodes"].Elements()) {
-        EraseAsset(Node["mesh"]);
-        EraseAsset(Node["skeleton"]);
+    EraseAsset(Model["Skeleton"]);
+    EraseAsset(Model["Avatar"]);
+    for (const core::Json& Node : Model["Nodes"].Elements()) {
+        EraseAsset(Node["Mesh"]);
+        EraseAsset(Node["Skeleton"]);
     }
-    for (const core::Json& Animation : Model["animations"].Elements()) {
+    for (const core::Json& Animation : Model["Animations"].Elements()) {
         EraseAsset(Animation);
     }
 }
@@ -198,8 +211,8 @@ void EraseAssetsOfModel(core::Json& Manifest, const std::string& ModelKey) {
 core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     if (Summary.Model.Nodes.size() == 1 && !Summary.Model.Nodes[0].MeshLogicalPath.empty()) {
         const std::string& PrimaryMeshKey = Summary.Model.Nodes[0].MeshLogicalPath;
-        if (CookedEntries["assets"].Contains(PrimaryMeshKey)) {
-            CookedEntries["assets"][Prefix] = CookedEntries["assets"][PrimaryMeshKey];
+        if (CookedEntries["Assets"].Contains(PrimaryMeshKey)) {
+            CookedEntries["Assets"][Prefix] = CookedEntries["Assets"][PrimaryMeshKey];
         }
     }
 
@@ -212,32 +225,32 @@ core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
             }
         }
         core::Json NodeObject{
-            {"name", Node.Name},
-            {"mesh", Node.MeshLogicalPath},
-            {"matrix", std::move(MatrixJsonArray)},
+            {"Name", Node.Name},
+            {"Mesh", Node.MeshLogicalPath},
+            {"Matrix", std::move(MatrixJsonArray)},
         };
         if (!Node.SkeletonLogicalPath.empty()) {
-            NodeObject["skeleton"] = Node.SkeletonLogicalPath;
+            NodeObject["Skeleton"] = Node.SkeletonLogicalPath;
         }
         NodesJson.PushBack(std::move(NodeObject));
     }
     core::Json ModelEntryJson{
-        {"nodes", std::move(NodesJson)},
+        {"Nodes", std::move(NodesJson)},
     };
     if (!Summary.Model.SkeletonLogicalPath.empty()) {
-        ModelEntryJson["skeleton"] = Summary.Model.SkeletonLogicalPath;
+        ModelEntryJson["Skeleton"] = Summary.Model.SkeletonLogicalPath;
     }
     if (!Summary.Model.AvatarLogicalPath.empty()) {
-        ModelEntryJson["avatar"] = Summary.Model.AvatarLogicalPath;
+        ModelEntryJson["Avatar"] = Summary.Model.AvatarLogicalPath;
     }
     if (!Summary.Model.AnimationLogicalPaths.empty()) {
-        ModelEntryJson["animations"] = Summary.Model.AnimationLogicalPaths;
+        ModelEntryJson["Animations"] = Summary.Model.AnimationLogicalPaths;
     }
-    CookedEntries["models"][Prefix] = std::move(ModelEntryJson);
+    CookedEntries["Models"][Prefix] = std::move(ModelEntryJson);
 
     const core::Result<void> Updated = UpdateManifest(OutputDirectory, [&](core::Json& Manifest) {
         EraseAssetsOfModel(Manifest, Prefix);
-        for (const std::string_view Section : {std::string_view("assets"), std::string_view("models")}) {
+        for (const std::string_view Section : {std::string_view("Assets"), std::string_view("Models")}) {
             for (const auto& [Key, Entry] : CookedEntries[Section].Members()) {
                 Manifest[Section][Key] = Entry;
             }
@@ -301,6 +314,9 @@ core::Result<GltfCookSummary> CookGltfFile(
     }
 
     const fastgltf::Asset& Gltf = AssetExpected.get();
+    if (core::Result<void> Fits = CheckAccessorsFitTheirData(Gltf); !Fits) {
+        return core::Fail(std::move(Fits).error());
+    }
     core::Result<core::Json> RawGltfJson = ExtractRawGltfJson(*GltfBytes);
     if (!RawGltfJson) {
         return core::Fail(RawGltfJson.error().WithContext("glTF JSON"));

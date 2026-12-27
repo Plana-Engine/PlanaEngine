@@ -19,16 +19,20 @@
 #if defined(PLANA_BUILD_EDITOR)
 
 #include "FakeAiAgentSource.h"
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/agent/AiAgentInstaller.h"
+#include "plana/agent/AiChatRestart.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UnsavedEditsFile.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/core/Types.h"
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/FileUtility.h"
@@ -56,7 +60,7 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
@@ -89,8 +93,8 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
 
     const auto GraphJson = Engine.TryGetRenderer()->GetLastRenderGraph().Inspect();
     bool FoundSelectionOutlinePass = false;
-    for (const auto& PassEntry : GraphJson["scheduled_passes"].Elements()) {
-        if (PassEntry.StringOr("name") == "SelectionOutlinePass") {
+    for (const auto& PassEntry : GraphJson["ScheduledPasses"].Elements()) {
+        if (PassEntry.StringOr("Name") == "SelectionOutlinePass") {
             FoundSelectionOutlinePass = true;
             break;
         }
@@ -142,11 +146,18 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
         std::error_code FsError;
         std::filesystem::remove_all(TemporaryDirectory, FsError);
         std::filesystem::create_directories(TemporaryDirectory / "scenes", FsError);
+        for (const std::string_view Folder : {"editor", "fonts", "localization", "ui"}) {
+            std::filesystem::copy(
+                plana::test::GetContentDirectory() / Folder,
+                TemporaryDirectory / Folder,
+                std::filesystem::copy_options::recursive
+            );
+        }
 
         plana::runtime::RuntimeConfig SaveConfig{};
         SaveConfig.InstanceName = "plana-editor-save-test";
         SaveConfig.Mode = plana::runtime::RuntimeMode::Headless;
-        SaveConfig.Graphics = plana::runtime::GraphicsMode::Enabled;
+        SaveConfig.Graphics = plana::runtime::GraphicsMode::Required;
         SaveConfig.EnableGpuValidation = true;
         SaveConfig.ContentRootDirectory = TemporaryDirectory.generic_string();
         SaveConfig.InitialScenePath.clear();
@@ -192,17 +203,14 @@ TEST_CASE("plana::editor viewport focus: the game takes every key until Shift+F1
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-viewport-focus-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 960;
     Config.Window.Height = 540;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport focus test");
-    }
+    REQUIRE(Engine.Initialize(Config));
 
     plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
@@ -270,7 +278,7 @@ TEST_CASE(
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-immersive-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
@@ -317,17 +325,14 @@ TEST_CASE("plana::editor Load Scene menu lists scenes and loads the chosen one",
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-load-scene-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath.clear();
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor Load Scene test");
-    }
+    REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("empty");
 
     plana::agent::EditorCommandRegistry Commands(Engine);
@@ -379,16 +384,14 @@ TEST_CASE("plana::editor StartPaused opens every scene paused until Play", "[edi
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-start-paused-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor StartPaused test");
-    }
+    REQUIRE(Engine.Initialize(Config));
 
     {
         plana::agent::EditorCommandRegistry Commands(Engine);
@@ -446,7 +449,7 @@ TEST_CASE(
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-viewer-camera-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Required;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/default_sandbox.scene.json";
     Config.Window.Width = 320;
@@ -507,16 +510,14 @@ TEST_CASE("plana::editor F moves the viewer camera to the selected entity", "[ed
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-focus-selection-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/default_sandbox.scene.json";
     Config.Window.Width = 320;
     Config.Window.Height = 240;
 
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor focus selection test");
-    }
+    REQUIRE(Engine.Initialize(Config));
     plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.StartPaused = true;
     plana::agent::EditorCommandRegistry Commands(Engine);
@@ -565,13 +566,13 @@ std::filesystem::path MakeAiChatStateDirectory(
     std::filesystem::remove_all(Directory);
     std::filesystem::create_directories(Directory);
     const plana::core::Json Agents = {
-        {"agents",
+        {"Agents",
          plana::core::Json::MakeArray(
-             {{{"id", "claude"},
-               {"display_name", "Test Agent"},
-               {"commands", plana::core::Json::MakeArray({Command})},
-               {"registry_id", RegistryId},
-               {"setup_hint", "Install the test agent."}}}
+             {{{"Id", "claude"},
+               {"DisplayName", "Test Agent"},
+               {"Commands", plana::core::Json::MakeArray({Command})},
+               {"RegistryId", RegistryId},
+               {"SetupHint", "Install the test agent."}}}
          )},
     };
     std::ofstream(Directory / "agents.json") << plana::core::ToCompactJsonText(Agents);
@@ -609,11 +610,14 @@ private:
     plana::test::ScopedTemporaryDirectory Directory{"plana_editor_agent_tokens"};
 };
 
-plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(std::string_view InstanceName) {
+plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(
+    std::string_view InstanceName,
+    plana::runtime::GraphicsMode Graphics = plana::runtime::GraphicsMode::Off
+) {
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = std::string(InstanceName);
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = Graphics;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 1280;
@@ -625,7 +629,9 @@ plana::runtime::RuntimeConfig MakeAiChatRuntimeConfig(std::string_view InstanceN
 
 TEST_CASE("plana::editor AI chat connects as soon as Editor opens", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-connect-test"))) {
+    if (!Engine.Initialize(
+            MakeAiChatRuntimeConfig("plana-editor-ai-chat-connect-test", plana::runtime::GraphicsMode::Required)
+        )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     const std::filesystem::path StateDirectory =
@@ -664,9 +670,7 @@ TEST_CASE("plana::editor AI chat connects as soon as Editor opens", "[editor][ai
 
 TEST_CASE("plana::editor AI chat Connect button starts the agent", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-button-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-button-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_button", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     {
@@ -710,7 +714,9 @@ TEST_CASE(
     "[editor][ai_chat]"
 ) {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-steps-test"))) {
+    if (!Engine.Initialize(
+            MakeAiChatRuntimeConfig("plana-editor-ai-chat-steps-test", plana::runtime::GraphicsMode::Required)
+        )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     const std::filesystem::path StateDirectory =
@@ -787,13 +793,13 @@ namespace {
 
 void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_view SessionId) {
     std::ofstream(StateDirectory / "session.json")
-        << plana::core::ToCompactJsonText(plana::core::Json{{"agent", "claude"}, {"session_id", SessionId}});
+        << plana::core::ToCompactJsonText(plana::core::Json{{"Agent", "claude"}, {"SessionId", SessionId}});
 }
 
 [[nodiscard]] std::string ReadSavedAiChatSessionId(const std::filesystem::path& StateDirectory) {
     std::ifstream Stream(StateDirectory / "session.json");
     const std::string Text((std::istreambuf_iterator<char>(Stream)), std::istreambuf_iterator<char>());
-    return plana::core::Json::Parse(Text).value_or(plana::core::Json()).StringOr("session_id");
+    return plana::test::ValueOf(plana::core::Json::Parse(Text)).StringOr("SessionId");
 }
 
 [[nodiscard]] std::string ConnectAiChatAndReadSessionId(
@@ -824,9 +830,7 @@ void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_v
 
 TEST_CASE("plana::editor AI chat starts a new conversation on a normal launch", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-fresh-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-fresh-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_fresh", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     WriteSavedAiChat(StateDirectory, "earlier-session");
@@ -841,45 +845,67 @@ TEST_CASE("plana::editor AI chat starts a new conversation on a normal launch", 
 
 TEST_CASE("plana::editor AI chat continues the conversation after a rebuild and restart", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-restart-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-restart-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_restart", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     WriteSavedAiChat(StateDirectory, "earlier-session");
-    std::ofstream(StateDirectory / "restart_plan.json") << plana::core::ToCompactJsonText(
-        plana::core::Json{
-            {"result_path", (StateDirectory / "restart_result.json").string()},
-            {"scene_path", "engine://scenes/lookdev_day.scene.json"},
-            {"log_path", (StateDirectory / "rebuild.log").string()}
-        }
+    REQUIRE(
+        plana::agent::WriteAiChatRestart(
+            StateDirectory / "restart.json",
+            {.ScenePath = "engine://scenes/lookdev_day.scene.json"}
+        )
     );
-    std::ofstream(StateDirectory / "restart_result.json")
-        << plana::core::ToCompactJsonText(plana::core::Json{{"build_exit_code", 0}, {"engine_stopped", false}});
 
     CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory) == "earlier-session");
     Engine.Shutdown();
     std::filesystem::remove_all(StateDirectory);
 }
 
+TEST_CASE("plana::editor AI chat says which of the files it kept over a restart is broken", "[editor][ai_chat]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-broken-files-test")));
+    const std::filesystem::path StateDirectory =
+        MakeAiChatStateDirectory("plana_editor_ai_chat_broken_files", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+    WriteSavedAiChat(StateDirectory, "earlier-session");
+    std::filesystem::create_directories(StateDirectory / "undo");
+    std::string Broken;
+    SECTION("the undo of its replies") {
+        REQUIRE(plana::agent::WriteAiChatRestart(StateDirectory / "restart.json", {}));
+        Broken = "checkpoints.json";
+        std::ofstream(StateDirectory / "undo" / Broken) << "{ half written";
+    }
+    SECTION("what the engine that quit left") {
+        Broken = "restart.json";
+        std::ofstream(StateDirectory / Broken) << "{ half written";
+    }
+
+    CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory) == "earlier-session");
+    CHECK(std::filesystem::exists(StateDirectory / "undo"));
+    const plana::core::LogHistoryReadResult Logs = Engine.GetLogHistory().Read(0, plana::core::LogLevel::Warn, 256);
+    CHECK(std::ranges::any_of(Logs.Entries, [&Broken](const plana::core::LogHistoryEntry& Entry) {
+        return Entry.Message.contains(Broken);
+    }));
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
+}
+
 TEST_CASE("plana::editor goes on after a crash: the conversation and the unsaved edits", "[editor][ai_chat][crash]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-after-crash-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-after-crash-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_after_crash", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     WriteSavedAiChat(StateDirectory, "earlier-session");
     {
         plana::agent::EditorCommandRegistry Commands(Engine);
         Commands.GetUnsavedEditsFile().Open(StateDirectory / "unsaved_edits_engine.json");
-        REQUIRE(Commands.Invoke("entity_spawn", {{"name", "Kept"}}, plana::agent::EditSource::Human()).has_value());
-        Commands.KeepUnsavedEdits({});
+        REQUIRE(Commands.Invoke("entity_spawn", {{"Name", "Kept"}}, plana::agent::EditSource::Person()).has_value());
+        Commands.AutosaveUnsavedEdits({});
     }
     REQUIRE(Engine.LoadScene("engine://scenes/lookdev_day.scene.json"));
     REQUIRE(Engine.GetSceneEdits().IsEmpty());
 
-    const plana::editor::EditorConfig AfterCrash{.KeepUnsavedEdits = true, .CrashedProcess = 4711};
+    const plana::editor::EditorConfig AfterCrash{.AutosaveUnsavedEdits = true, .CrashedProcessId = 4711};
     CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory, AfterCrash) == "earlier-session");
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
     Engine.Shutdown();
@@ -891,7 +917,9 @@ TEST_CASE(
     "[editor][ai_chat]"
 ) {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-missing-test"))) {
+    if (!Engine.Initialize(
+            MakeAiChatRuntimeConfig("plana-editor-ai-chat-missing-test", plana::runtime::GraphicsMode::Required)
+        )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     const std::filesystem::path StateDirectory =
@@ -905,10 +933,10 @@ TEST_CASE(
         plana::editor::EditorSession Session;
         REQUIRE(Session.Initialize(Commands, ToolsConfig));
 
-        const plana::u64 TicksBefore = Engine.GetStats().SimTicksExecuted;
+        const plana::u64 TicksBefore = Engine.GetSimTick();
         REQUIRE(Engine.StepFrames(5) == 5);
         CHECK_FALSE(Session.IsAiChatConnected());
-        CHECK(Engine.GetStats().SimTicksExecuted > TicksBefore);
+        CHECK(Engine.GetSimTick() > TicksBefore);
 
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
@@ -921,9 +949,7 @@ TEST_CASE(
 
 TEST_CASE("plana::editor AI chat downloads the AI that was picked and connects to it", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-download-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-download-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_download", {"plana_no_such_agent_command"}, "ready");
     const plana::test::ScopedTemporaryDirectory AgentFolder("plana_editor_ai_agents");
@@ -1003,18 +1029,16 @@ TEST_CASE("plana::editor AI chat downloads the AI that was picked and connects t
 
 TEST_CASE("plana::editor AI chat does not hand one agent's conversation to another", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-switch-test"))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
-    }
+    REQUIRE(Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-switch-test")));
     const std::filesystem::path StateDirectory =
         MakeAiChatStateDirectory("plana_editor_ai_chat_switch", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
     const auto MakeAgent = [](std::string_view Id, const std::vector<std::string>& Command) {
-        return plana::core::Json{{"id", Id}, {"commands", plana::core::Json::MakeArray({Command})}};
+        return plana::core::Json{{"Id", Id}, {"Commands", plana::core::Json::MakeArray({Command})}};
     };
     // The second agent opens no conversation of its own, so what is saved stays what the switch left.
     std::ofstream(StateDirectory / "agents.json") << plana::core::ToCompactJsonText(
         plana::core::Json{
-            {"agents",
+            {"Agents",
              plana::core::Json::MakeArray(
                  {MakeAgent("claude", {PLANA_TEST_FAKE_ACP_AGENT_PATH}),
                   MakeAgent("codex", {PLANA_TEST_FAKE_ACP_AGENT_PATH, "--require-login"})}
@@ -1066,7 +1090,9 @@ TEST_CASE("plana::editor AI chat does not hand one agent's conversation to anoth
 
 TEST_CASE("plana::editor AI chat asks which AI to use and how to sign in", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-choose-test"))) {
+    if (!Engine.Initialize(
+            MakeAiChatRuntimeConfig("plana-editor-ai-chat-choose-test", plana::runtime::GraphicsMode::Required)
+        )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
     }
     std::filesystem::path StateDirectory;
@@ -1110,15 +1136,15 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
     const plana::test::ScopedTemporaryDirectory GameRoot("plana_editor_thumbnail");
     std::filesystem::create_directories(GameRoot.Path / "prefabs");
     const plana::core::Json Prefab = {
-        {"schema_version", 5},
-        {"entities",
+        {"SchemaVersion", 5},
+        {"Entities",
          plana::core::Json::MakeArray({{
-             {"uuid", "5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7e"},
-             {"name", "Crate"},
-             {"components",
+             {"Uuid", "5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7e"},
+             {"Name", "Crate"},
+             {"Components",
               {{"Transform", plana::core::Json::MakeObject()},
-               {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
-               {"MaterialOverride", {{"tint_color", {0.9, 0.3, 0.1, 1.0}}}}}},
+               {"Mesh", {{"MeshAssetPath", "engine://primitives/box"}}},
+               {"MaterialOverride", {{"TintColor", {0.9, 0.3, 0.1, 1.0}}}}}},
          }})},
     };
     std::ofstream(GameRoot.Path / "prefabs" / "crate.prefab.json") << plana::core::ToCanonicalJsonText(Prefab);
@@ -1126,7 +1152,7 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
     plana::runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-editor-thumbnail-test";
     Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.Graphics = plana::runtime::GraphicsMode::Required;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.GameContentRootDirectory = GameRoot.Path.string();
     Config.CaptureDirectory = (GameRoot.Path / "captures").string();
@@ -1141,9 +1167,11 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
     {
         plana::editor::EditorConfig ToolsConfig{};
         ToolsConfig.EditorExecutablePath = PLANA_TEST_CLI_PATH;
+        ToolsConfig.StartPaused = true;
         plana::agent::EditorCommandRegistry Commands(Engine);
         plana::editor::EditorSession Session;
         REQUIRE(Session.Initialize(Commands, ToolsConfig));
+        Session.BringContentBrowserToFront();
 
         const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
         while (Session.CountShownPrefabThumbnails() == 0u && std::chrono::steady_clock::now() < Deadline) {

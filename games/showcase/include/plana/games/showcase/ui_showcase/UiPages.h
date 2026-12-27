@@ -4,13 +4,13 @@
 // screen it opens; the menu lists every page. Adding a page needs no code: put another camera into the scene.
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -38,7 +38,7 @@ struct UiPageComponent {
 };
 
 struct UiPagesResource {
-    static constexpr std::string_view ResourceName = "UiPages";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     u32 Page = 0;
     bool MenuOpen = true;

@@ -23,7 +23,7 @@ namespace {
     const bool HasClip = Track.Clip.IsSet();
     const bool HasKeys = !Track.Keys.empty();
     if (Track.PreviewPrefab.IsSet() && Track.Type != SequenceTrackType::Animation) {
-        return Refuse("only an Animation track has a preview_prefab");
+        return Refuse("only an Animation track has a PreviewPrefab");
     }
     if (Track.Type == SequenceTrackType::Audio) {
         return Track.Sound.IsSet() && !HasClip && !HasKeys ? core::Result<void>{}
@@ -33,7 +33,7 @@ namespace {
         return Refuse("only an Audio track has a sound");
     }
     if (Track.Name.IsEmpty()) {
-        return Refuse("name: names the entity it moves, as the player's Bindings link it");
+        return Refuse("Name: names the entity it moves, as the player's Bindings link it");
     }
     if (Track.Type == SequenceTrackType::Camera && HasClip == HasKeys) {
         return Refuse("a Camera track has either clip or keys");
@@ -48,16 +48,16 @@ namespace {
     for (usize Index = 0; Index < Track.Keys.size(); ++Index) {
         const SequenceKey& Key = Track.Keys[Index];
         if (Key.TimeSec < 0.0f) {
-            return Refuse(std::format("keys[{}].time_sec: must be a time from 0", Index));
+            return Refuse(std::format("Keys[{}].TimeSec: must be a time from 0", Index));
         }
         if (Index > 0 && Key.TimeSec < Track.Keys[Index - 1].TimeSec) {
-            return Refuse(std::format("keys[{}].time_sec: keys go in time order", Index));
+            return Refuse(std::format("Keys[{}].TimeSec: keys go in time order", Index));
         }
         if (Index > 1 && Key.TimeSec == Track.Keys[Index - 2].TimeSec) {
-            return Refuse(std::format("keys[{}].time_sec: at most two keys (a cut) share a time", Index));
+            return Refuse(std::format("Keys[{}].TimeSec: at most two keys (a cut) share a time", Index));
         }
         if (Key.FovYDeg.has_value() && (Track.Type != SequenceTrackType::Camera || *Key.FovYDeg <= 0.0f)) {
-            return Refuse(std::format("keys[{}].fov_y_deg: only a Camera key has one, above 0", Index));
+            return Refuse(std::format("Keys[{}].FovYDeg: only a Camera key has one, above 0", Index));
         }
     }
     return {};
@@ -73,14 +73,14 @@ namespace {
             Checked = CheckKeys(Track);
         }
         if (!Checked) {
-            return core::Fail(std::move(Checked).error().WithContext(std::format("tracks[{}]", Index)));
+            return core::Fail(std::move(Checked).error().WithContext(std::format("Tracks[{}]", Index)));
         }
         if (!Track.Name.IsEmpty() && !Names.insert(Track.Name).second) {
-            return Refuse(std::format("tracks[{}].name: '{}' names another track too", Index, Track.Name.GetText()));
+            return Refuse(std::format("Tracks[{}].Name: '{}' names another track too", Index, Track.Name.GetText()));
         }
         if (Track.Type == SequenceTrackType::Camera && std::exchange(HasCamera, true)) {
             return Refuse(
-                std::format("tracks[{}]: one Camera track per sequence (cut with two keys at one time)", Index)
+                std::format("Tracks[{}]: one Camera track per sequence (cut with two keys at one time)", Index)
             );
         }
     }
@@ -89,22 +89,22 @@ namespace {
 
 void ReadKey(core::JsonObjectReader& Reader, SequenceKey& Out) {
     core::Vec3 PitchYawRollDeg{0.0f};
-    Reader.ReadRequired("time_sec", Out.TimeSec);
-    Reader.ReadRequired("position", Out.Position);
-    Reader.Read("rotation", PitchYawRollDeg);
-    Reader.Read("fov_y_deg", Out.FovYDeg);
+    Reader.ReadRequired("TimeSec", Out.TimeSec);
+    Reader.ReadRequired("Position", Out.Position);
+    Reader.Read("Rotation", PitchYawRollDeg);
+    Reader.Read("FovYDeg", Out.FovYDeg);
     Out.Rotation = core::QuatFromPitchYawRollDeg(PitchYawRollDeg);
 }
 
 void ReadTrack(core::JsonObjectReader& Reader, SequenceTrack& Out) {
-    Reader.Read("name", Out.Name);
-    Reader.ReadRequired("type", Out.Type);
-    Reader.Read("clip", Out.Clip);
-    Reader.Read("sound", Out.Sound);
-    Reader.Read("sound_category", Out.SoundCategory);
-    Reader.Read("offset_sec", Out.OffsetSec);
-    Reader.Read("preview_prefab", Out.PreviewPrefab);
-    Reader.ReadArray("keys", Out.Keys, ReadKey);
+    Reader.Read("Name", Out.Name);
+    Reader.ReadRequired("Type", Out.Type);
+    Reader.Read("Clip", Out.Clip);
+    Reader.Read("Sound", Out.Sound);
+    Reader.Read("SoundCategory", Out.SoundCategory);
+    Reader.Read("OffsetSec", Out.OffsetSec);
+    Reader.Read("PreviewPrefab", Out.PreviewPrefab);
+    Reader.ReadArray("Keys", Out.Keys, ReadKey);
 }
 
 }  // namespace
@@ -113,13 +113,13 @@ core::Result<SequenceDescription> SequenceFormat::Parse(const core::Json& Root, 
     core::JsonObjectReader Reader(Root, std::string(Path));
     i32 SchemaVersion = 0;
     SequenceDescription Out{};
-    Reader.ReadRequired("schema_version", SchemaVersion);
+    Reader.ReadRequired("SchemaVersion", SchemaVersion);
     if (SchemaVersion != SequenceSchemaVersion) {
-        Reader.Fail("schema_version", std::format("expected {}", SequenceSchemaVersion));
+        Reader.Fail("SchemaVersion", std::format("expected {}", SequenceSchemaVersion));
     }
-    Reader.Read("lock_player_input", Out.LockPlayerInput);
-    Reader.Read("hold_at_end", Out.HoldAtEnd);
-    Reader.ReadRequiredArray("tracks", Out.Tracks, ReadTrack);
+    Reader.Read("LockPlayerInput", Out.LockPlayerInput);
+    Reader.Read("HoldAtEnd", Out.HoldAtEnd);
+    Reader.ReadRequiredArray("Tracks", Out.Tracks, ReadTrack);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -133,11 +133,11 @@ core::Result<SequenceDescription> SequenceFormat::Parse(const core::Json& Root, 
 void SequenceFormat::Inspect(const Document& Sequence, core::Json& Out) {
     core::Json Tracks = core::Json::MakeArray();
     for (const SequenceTrack& Track : Sequence.Tracks) {
-        Tracks.PushBack({{"name", std::string(Track.Name.GetText())}, {"type", core::EnumName(Track.Type)}});
+        Tracks.PushBack({{"Name", std::string(Track.Name.GetText())}, {"Type", core::EnumName(Track.Type)}});
     }
-    Out["tracks"] = std::move(Tracks);
-    Out["lock_player_input"] = Sequence.LockPlayerInput;
-    Out["hold_at_end"] = Sequence.HoldAtEnd;
+    Out["Tracks"] = std::move(Tracks);
+    Out["LockPlayerInput"] = Sequence.LockPlayerInput;
+    Out["HoldAtEnd"] = Sequence.HoldAtEnd;
 }
 
 SampledKey SampleSequenceKeys(const std::vector<SequenceKey>& Keys, f32 TimeSec) {

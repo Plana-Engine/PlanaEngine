@@ -19,7 +19,11 @@ import json
 import math
 import pathlib
 import struct
+import sys
 import urllib.request
+
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+from no_arguments import refuse_arguments  # noqa: E402
 
 MPFB_RAW_BASE = "https://raw.githubusercontent.com/makehumancommunity/mpfb2/master/src/mpfb/data"
 
@@ -729,4 +733,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     main()

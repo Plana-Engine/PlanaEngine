@@ -49,8 +49,8 @@ struct UiRect {
 };
 
 struct UiDrawTransform {
-    Vec2 From{0.0f, 0.0f};
-    Vec2 To{0.0f, 0.0f};
+    Vec2 Pivot{0.0f, 0.0f};
+    Vec2 PivotPosition{0.0f, 0.0f};
     Vec2 Scale{1.0f, 1.0f};
     Radians Rotation{};
 

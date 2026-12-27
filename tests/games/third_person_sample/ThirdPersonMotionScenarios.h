@@ -94,22 +94,22 @@ inline void StartScenario(ThirdPersonSampleSession& Session, const glm::dvec3& P
     }
     const core::Json Animation =
         Session.Engine.GetAnimationEngine().InspectEntity(Session.Engine.GetWorld(), Session.Player);
-    std::string Clip = Animation.StringOr("active_clip");
-    if (!Animation["motion_matching"]["active"].AsBool().value_or(false)) {
+    std::string Clip = Animation.StringOr("ActiveClip");
+    if (!Animation["MotionMatching"]["Active"].AsBool().value_or(false)) {
         f64 HeaviestWeight = 0.0;
-        if (const core::Json* const Blend = Animation.Find("blend_space_2d"); Blend != nullptr && Blend->IsArray()) {
+        if (const core::Json* const Blend = Animation.Find("BlendSpace2d"); Blend != nullptr && Blend->IsArray()) {
             for (const core::Json& Entry : Blend->Elements()) {
-                const f64 Weight = Entry["weight"].AsF64().value_or(0.0);
+                const f64 Weight = Entry["Weight"].AsF64().value_or(0.0);
                 if (Weight > HeaviestWeight) {
                     HeaviestWeight = Weight;
-                    Clip = Entry.StringOr("clip");
+                    Clip = Entry.StringOr("Clip");
                 }
             }
         }
     }
-    const std::string State = Animation.StringOr("active_custom_state");
-    std::string Name = std::format("{}: {}", State.empty() ? Animation.StringOr("active_state") : State, Clip);
-    if (const std::string Landing = Animation.StringOr("landing_clip"); !Landing.empty()) {
+    const std::string State = Animation.StringOr("ActiveCustomState");
+    std::string Name = std::format("{}: {}", State.empty() ? Animation.StringOr("ActiveState") : State, Clip);
+    if (const std::string Landing = Animation.StringOr("LandingClip"); !Landing.empty()) {
         Name += std::format(" + landing: {}", Landing);
     }
     Names.emplace(Key, Name);

@@ -117,16 +117,16 @@ bool Renderer::ImplState::PlaceLocalLights(const CameraData& Camera) {
 
 bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals) {
     VolumetricFog.CpuFogParams.BeamCount = 0;
-    const LightClusterResult& Clusters = LightClusters.ClusterScratch;
+    const LightClusterResult& Clusters = LightClusters.ClusterResult;
     const LightClusterGrid& Grid = LightClusters.ClusterGrid;
-    BuildLightClusters(Grid, ClusterViewOf(Camera), LightClusters.CpuLightSpheres, LightClusters.ClusterScratch);
+    BuildLightClusters(Grid, ClusterViewOf(Camera), LightClusters.CpuLightSpheres, LightClusters.ClusterResult);
     LightClusters.LastClusterStats = Clusters.Stats;
     Globals.ClusterTilesX = Grid.TilesX;
     Globals.ClusterTilesY = Grid.TilesY;
     Globals.ClusterSlices = Grid.Slices;
     Globals.ClusterZParams = core::Vec4{Clusters.ZScale, Clusters.ZBias, 0.0f, 0.0f};
     if (LightClusters.CpuLocalLights.empty()) {
-        return EnsureCasterMap(Shadows.LocalCasterMap, 0u);
+        return EnsureCasterMap(Shadows.LocalCasterCharacterMap, 0u);
     }
     if (!UploadLocalShadows(RingSlot, Globals)) {
         return false;
@@ -149,7 +149,10 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
 }
 
 bool Renderer::ImplState::UploadLocalShadows(u32 RingSlot, GpuSceneGlobals& Globals) {
-    if (!EnsureCasterMap(Shadows.LocalCasterMap, NeedsLocalCasterMap() ? Shadows.LocalShadowAtlasResolution : 0u)) {
+    if (!EnsureCasterMap(
+            Shadows.LocalCasterCharacterMap,
+            NeedsLocalCasterMap() ? Shadows.LocalShadowAtlasResolution : 0u
+        )) {
         return false;
     }
     if (Shadows.LocalShadowViews.empty()) {
@@ -160,7 +163,7 @@ bool Renderer::ImplState::UploadLocalShadows(u32 RingSlot, GpuSceneGlobals& Glob
     }
     Globals.LocalShadowBufferBindless = Shadows.LocalShadowRing.GetBindlessIndex(RingSlot);
     Globals.LocalShadowAtlasBindless = Shadows.LocalShadowAtlas.GetIndexForGpuTable();
-    Globals.LocalCasterMapBindless = Shadows.LocalCasterMap.Texture.GetIndexForGpuTable();
+    Globals.LocalCasterMapBindless = Shadows.LocalCasterCharacterMap.Texture.GetIndexForGpuTable();
     Globals.LocalShadowCount = static_cast<u32>(Shadows.LocalShadowViews.size());
     Globals.LocalShadowAtlasTexel = 1.0f / static_cast<f32>(Shadows.LocalShadowAtlasResolution);
     return true;

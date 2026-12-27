@@ -1,57 +1,57 @@
 {
-  "schema_version": 5,
-  "scene_name": "sun_and_sky",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "sun_and_sky",
+  "Entities": [
     {
-      "name": "SunAndSky",
-      "components": {
+      "Name": "SunAndSky",
+      "Components": {
         "Transform": {},
         "DirectionalLight": {
-          "color": [1.0, 0.96, 0.9],
-          "contact_shadow_length_m": 0.15,
-          "illuminance_lux": 94000.0,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias_m": 0.012
+          "Color": [1.0, 0.96, 0.9],
+          "ContactShadowLengthM": 0.15,
+          "IlluminanceLux": 94000.0,
+          "ShadowMaxDistanceM": 40.0,
+          "ShadowNormalBiasM": 0.012
         },
         "Environment": {
-          "sky_luminance_nits": 15000.0,
-          "sky_texture_path": "game://materials/toon_showcase/sky_day/sky_day.hdr"
+          "SkyLuminanceNits": 15000.0,
+          "SkyTexturePath": "game://materials/toon_showcase/sky_day/sky_day.hdr"
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         },
         "Toon": {
-          "eyes_layers_blend": 1.0,
-          "hair_base_tint": [0.8, 0.74, 0.93],
-          "hair_first_shade_tint": [0.52, 0.45, 0.76],
-          "hair_second_shade_tint": [0.36, 0.3, 0.62],
-          "hair_shine_fine_strand_strength": 0.35,
-          "hair_shine_shade_spherical_blend": 0.65,
-          "hair_shine_spherical_blend": 0.85,
-          "hair_shine_strand_split": 1.0,
-          "hair_shine_strength": 0.75,
-          "hair_shine_view_lock_blend": 0.45,
-          "light_ambient_scale": 0.9,
-          "light_far_side_shadow_ratio": 0.62,
-          "light_indirect_max_saturation": 0.48,
-          "light_indirect_skin_saturation": 0.5,
-          "light_max_ratio": 0.86,
-          "light_shade_sky_color_blend": 0.75,
-          "light_skin_warming_ratio": 1.0,
-          "rim_black_surface_scale": 0.75,
-          "rim_dark_strength": 0.0,
-          "rim_shadow_side_scale": 0.9,
-          "rim_strength": 1.9,
-          "rim_width_pixels": 3.2,
-          "shine_fabric_fiber_ratio": 0.2,
-          "shine_fabric_rim_darkening_strength": 0.15,
-          "shine_fabric_roughness_look_blend": 1.0,
-          "shine_fabric_sheen_strength": 0.6,
-          "shine_mat_cap_shadow_scale": 0.6,
-          "shine_mat_cap_strength": 1.0,
-          "skin_first_shade_tint": [0.9, 0.7, 0.7],
-          "skin_glow_strength": 0.12,
-          "skin_second_shade_tint": [0.72, 0.56, 0.7]
+          "Eyes.LayersBlend": 1.0,
+          "Hair.BaseTint": [0.8, 0.74, 0.93],
+          "Hair.FirstShadeTint": [0.52, 0.45, 0.76],
+          "Hair.SecondShadeTint": [0.36, 0.3, 0.62],
+          "HairShine.FineStrandStrength": 0.35,
+          "HairShine.ShadeSphericalBlend": 0.65,
+          "HairShine.SphericalBlend": 0.85,
+          "HairShine.StrandSplit": 1.0,
+          "HairShine.Strength": 0.75,
+          "HairShine.ViewLockBlend": 0.45,
+          "Light.AmbientScale": 0.9,
+          "Light.FarSideShadowRatio": 0.62,
+          "Light.IndirectMaxSaturation": 0.48,
+          "Light.IndirectSkinSaturation": 0.5,
+          "Light.MaxRatio": 0.86,
+          "Light.ShadeSkyColorBlend": 0.75,
+          "Light.SkinWarmingRatio": 1.0,
+          "Rim.BlackSurfaceScale": 0.75,
+          "Rim.DarkStrength": 0.0,
+          "Rim.ShadowSideScale": 0.9,
+          "Rim.Strength": 1.9,
+          "Rim.WidthPixels": 3.2,
+          "Shine.FabricFiberRatio": 0.2,
+          "Shine.FabricRimDarkeningStrength": 0.15,
+          "Shine.FabricRoughnessLookBlend": 1.0,
+          "Shine.FabricSheenStrength": 0.6,
+          "Shine.MatCapShadowScale": 0.6,
+          "Shine.MatCapStrength": 1.0,
+          "Skin.FirstShadeTint": [0.9, 0.7, 0.7],
+          "Skin.SecondShadeTint": [0.72, 0.56, 0.7],
+          "SkinGlow.Strength": 0.12
         }
       }
     }

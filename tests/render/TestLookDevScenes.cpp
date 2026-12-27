@@ -33,7 +33,7 @@ using namespace plana;
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-lookdev-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = LookDevScenePath(Preset);
@@ -180,7 +180,7 @@ TEST_CASE("Look-dev day golden image with the content read from a .pak", "[rende
     REQUIRE(platform::WritePakFile(PakPath.generic_string(), Sources));
     REQUIRE(Engine.GetVfs().MountPak(PakPath.generic_string(), 200));
     constexpr std::string_view Scene = "engine://scenes/lookdev_day.scene.json";
-    CHECK(Engine.GetVfs().LooseFilePath(Scene).empty());
+    CHECK_FALSE(Engine.GetVfs().FindLooseFile(Scene).has_value());
     REQUIRE(Engine.LoadScene(Scene));
     test::TurnOffAntiAliasingForGolden(Engine);
     MakeActive(Engine.GetWorld(), "Shot_Medium");
@@ -215,7 +215,7 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
     asset::AssetManager& Assets = Engine.GetAssetManager();
     const asset::MaterialLease WetTileLease =
         Assets.LoadMaterialSync("engine://models/pbr_material_kit/pbr_material_kit.gltf/mat_0");
-    const asset::MaterialAssetPtr WetTile = Assets.GetMaterial(WetTileLease.Get());
+    const asset::MaterialAssetPtr WetTile = Assets.TryGetMaterial(WetTileLease.Get());
     REQUIRE(WetTile != nullptr);
     CHECK(WetTile->SourceName == "Pbr_WetTile");
     CHECK(WetTile->Description.ClearcoatFactor == 1.0f);
@@ -241,8 +241,8 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
         CHECK(Mean < 0.85);
     }
 
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Taa"}}));
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"screen_reflection_quality", "High"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Taa"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"ScreenReflection.Quality", "High"}}));
     MakeShotActive("Shot_Floor");
     REQUIRE(Engine.StepFrames(3) == 3ULL);
     CHECK(Engine.TryGetRenderer()->GetLastFrameStats().ScreenReflectionsRendered);
@@ -255,7 +255,7 @@ TEST_CASE("A light below a floor does not light the bumps of its normal map", "[
     if (!Engine.Initialize(MakeLookDevConfig("materials", 320, 180))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping bump shadowing test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     world::World& World = Engine.GetWorld();
     World.TryGet<world::CameraComponent>(World.FindEntityByName("Shot_Wide"))->IsActive = false;
     World.TryGet<world::CameraComponent>(World.FindEntityByName("Shot_Floor"))->IsActive = true;
@@ -314,9 +314,9 @@ TEST_CASE("TAA keeps the detail of a moving view and sharpens no still", "[rende
         REQUIRE(Engine.PatchTuning(
             "render",
             core::Json{
-                {"anti_aliasing", "Taa"},
-                {"auto_exposure_enabled", false},
-                {"advanced_taa_motion_sharpen_strength", Sharpness}
+                {"AntiAliasing", "Taa"},
+                {"AutoExposureEnabled", false},
+                {"Advanced.TaaMotionSharpenStrength", Sharpness}
             }
         ));
         render::ImageRgba8 Image{};
@@ -362,7 +362,7 @@ TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][
             if (!Engine.Initialize(MakeLookDevConfig("day", 320, 240))) {
                 PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping anti-aliasing goldens");
             }
-            REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", core::EnumName(Item.Mode)}}));
+            REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", core::EnumName(Item.Mode)}}));
             MakeActive(Engine.GetWorld(), "Shot_Medium");
             REQUIRE(Engine.StepFrames(16) == 16ULL);
             render::Renderer* TargetRenderer = Engine.TryGetRenderer();

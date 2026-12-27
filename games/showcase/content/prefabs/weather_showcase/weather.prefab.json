@@ -1,0 +1,20 @@
+{
+  "SchemaVersion": 5,
+  "BasePrefab": "engine://prefabs/weather/rain.prefab.json",
+  "RequiredGameModule": "showcase",
+  "SceneName": "weather",
+  "Entities": [
+    {
+      "Name": "Weather",
+      "Components": {
+        "Weather": {
+          "ChangeSec": 5.0
+        },
+        "WeatherPicker": {
+          "Current": 4,
+          "Weathers": ["engine://prefabs/weather/clear.prefab.json", "engine://prefabs/weather/cloudy.prefab.json", "engine://prefabs/weather/overcast.prefab.json", "engine://prefabs/weather/fog.prefab.json", "engine://prefabs/weather/rain.prefab.json", "engine://prefabs/weather/storm.prefab.json", "engine://prefabs/weather/snow.prefab.json", "engine://prefabs/weather/blizzard.prefab.json", "engine://prefabs/weather/sandstorm.prefab.json"]
+        }
+      }
+    }
+  ]
+}

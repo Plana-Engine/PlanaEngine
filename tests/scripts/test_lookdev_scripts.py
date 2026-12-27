@@ -90,20 +90,20 @@ class LookDevCaptureTest(unittest.TestCase):
             {image["file"] for image in images if image["view"] == "Lit"},
             {"day_full.png", "day_kit.png", "night_full.png", "night_kit.png"},
         )
-        saved = [c for c in commands if c["method"] == "render_capture" and c["params"].get("path")]
+        saved = [c for c in commands if c["method"] == "render_capture" and c["params"].get("Path")]
         self.assertEqual(len(saved), len(images))
         self.assertEqual(sum(1 for c in commands if c["method"] == "render_capture"), len(images) * 3)
         self.assertEqual(
-            [c["params"]["path"] for c in commands if c["method"] == "scene_load"],
+            [c["params"]["Path"] for c in commands if c["method"] == "scene_load"],
             ["engine://scenes/lookdev_night.scene.json"],
         )
         self.assertEqual(commands[0]["method"], "tuning_patch")
-        index = next(i for i, c in enumerate(commands) if c["params"].get("path") == "capture/day_kit.png")
+        index = next(i for i, c in enumerate(commands) if c["params"].get("Path") == "capture/day_kit.png")
         patches = [c for c in commands[:index] if c["method"] == "entity_patch"][-4:]
         cameras = lookdev_capture.shot_cameras(
             os.path.join(ROOT, "content", "scenes", "lookdev_day.scene.json"), os.path.join(ROOT, "content")
         )
-        active = [c["params"]["uuid"] for c in patches if c["params"]["components"]["Camera"]["is_active"]]
+        active = [c["params"]["Uuid"] for c in patches if c["params"]["Components"]["Camera"]["IsActive"]]
         self.assertEqual(active, [cameras["kit"]])
 
 
@@ -162,12 +162,12 @@ class MaterialSamplesTest(unittest.TestCase):
 
     def test_level_shows_every_material_and_is_captured(self):
         scene = fetch_material_samples.build_scene()
-        self.assertEqual(set(lookdev_capture.LOCAL_PRESETS), {scene["scene_name"]})
-        shown = [entity["components"].get("Mesh", {}).get("mesh_asset_path") for entity in scene["entities"]]
+        self.assertEqual(set(lookdev_capture.LOCAL_PRESETS), {scene["SceneName"]})
+        shown = [entity["Components"].get("Mesh", {}).get("MeshAssetPath") for entity in scene["Entities"]]
         for material in fetch_material_samples.MATERIALS:
             self.assertEqual(shown.count(f"engine://materials/{material.name}"), 1)
         with tempfile.TemporaryDirectory() as content_root:
-            logical, physical = lookdev_capture.scene_file(content_root, "engine://scenes", scene["scene_name"])
+            logical, physical = lookdev_capture.scene_file(content_root, "engine://scenes", scene["SceneName"])
             self.assertEqual(
                 os.path.join(ROOT, "content", logical.removeprefix("engine://")).replace("\\", "/"),
                 fetch_material_samples.SCENE_PATH.as_posix(),
@@ -197,9 +197,9 @@ class MaterialLibraryTest(unittest.TestCase):
             materials = [self.library.material_of(base, variant, "game://library") for variant in base.variants]
             self.assertEqual(len({json.dumps(material) for material in materials}), len(materials), base.name)
             for material in materials:
-                shader = material["custom_shader"].removeprefix("engine://")
+                shader = material["CustomShader"].removeprefix("engine://")
                 self.assertTrue(os.path.isfile(os.path.join(ROOT, "content", shader)), shader)
-                self.assertEqual(material.get("albedo_texture"), materials[0].get("albedo_texture"))
+                self.assertEqual(material.get("AlbedoTexture"), materials[0].get("AlbedoTexture"))
 
     def test_a_game_gets_only_what_it_picks(self):
         picked = self.library.pick_variants("brick/wet, ceramic_tile,brick/worn")
@@ -241,6 +241,37 @@ class MaterialLibraryTest(unittest.TestCase):
                 packed = maps.pack_maps(sources, (1.0, 1.0, 1.0), False, texture_size)
                 self.assertEqual([Image.open(io.BytesIO(data)).width for _, data in packed], widths)
                 self.assertEqual([media for media, _ in packed], ["image/png", "image/jpeg", "image/jpeg"])
+
+    @unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+    def test_bricks_are_set_further_apart_than_in_the_scan_and_joints_stay(self):
+        import numpy as np  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
+
+        maps = importlib.import_module("material_library_maps")
+        color = np.full((128, 128, 3), 150, np.uint8)
+        height = np.zeros((128, 128), np.uint8)
+        for left, brick in ((4, (150, 60, 40)), (68, (100, 40, 27))):
+            color[8:120, left : left + 56] = brick
+            height[8:120, left : left + 56] = 200
+        spread, darkened = maps.spread_pieces(Image.fromarray(color), Image.fromarray(height), 4.0, 0.8)
+        spread = np.asarray(spread).astype(int)
+        self.assertGreater(spread[64, 32, 0], 160)
+        self.assertLess(spread[64, 96, 0], 92)
+        self.assertLess(darkened[64, 32], 0.0)
+        self.assertGreater(darkened[64, 96], 0.0)
+        self.assertAlmostEqual(spread[64, 0, 0], 150, delta=1)
+
+    @unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+    def test_yellow_paint_gets_the_new_color_and_rust_stays(self):
+        import numpy as np  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
+
+        maps = importlib.import_module("material_library_maps")
+        scan = np.full((8, 8, 3), (190, 150, 60), np.uint8)
+        scan[:, 4:] = (110, 50, 25)
+        painted = np.asarray(maps.paint_over_yellow(Image.fromarray(scan), (0.06, 0.16, 0.12))).astype(int)
+        self.assertGreater(painted[0, 0, 1], painted[0, 0, 0] + 30)
+        self.assertLessEqual(abs(painted[0, 7] - scan[0, 7]).max(), 1)
 
     def test_showroom_has_a_camera_for_every_material(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(self.library, "SCENES", Path(directory)):
@@ -319,12 +350,41 @@ class SurfaceAgingTest(unittest.TestCase):
             baker.bake(self.RECIPE, content)
             self.assertEqual(first, (model.read_bytes(), texture.read_bytes()))
             order = np.asarray(Image.open(texture))[..., 0].astype(float)
+            dirt = np.asarray(Image.open(texture))[..., 2]
             mesh = mesh_module.GlbMesh(model)
             coordinates = mesh.accessor(mesh.attributes["TEXCOORD_1"])
         self.assertGreater(order[62:64].mean(), order[20:44].mean() + 30.0)
+        # Over half (188 in sRGB) is the damp foot: along the ground only.
+        self.assertGreater(dirt[-1].min(), 188)
+        self.assertLessEqual(dirt[:64].max(), 188)
         # The underside is unfolded onto the plate above it, 5 cm deep.
         self.assertAlmostEqual(float(coordinates[4, 1]), 0.45, delta=0.02)
         self.assertAlmostEqual(float(coordinates[7, 1]), 0.5, delta=0.02)
+
+    def test_a_wearer_gets_the_layout_and_leaves_the_texture_alone(self):
+        baker = importlib.import_module("bake_surface_aging")
+        with tempfile.TemporaryDirectory() as directory:
+            content = Path(directory)
+            model = self.write_plate(content)
+            wearer = content / "models" / "wearer" / "wearer.glb"
+            wearer.parent.mkdir()
+            wearer.write_bytes(model.read_bytes())
+            baker.bake(self.RECIPE, content)
+            texture = (content / self.RECIPE["output"]).read_bytes()
+            baker.bake(self.RECIPE | {"wearers": ["wearer"]}, content)
+            self.assertEqual(wearer.read_bytes(), model.read_bytes())
+            self.assertEqual((content / self.RECIPE["output"]).read_bytes(), texture)
+
+
+@unittest.skipUnless(find_spec("numpy") and find_spec("PIL"), "needs numpy and Pillow")
+class PieceTonesTest(unittest.TestCase):
+    def test_a_board_has_one_tone_and_boards_differ(self):
+        import numpy as np  # noqa: PLC0415
+
+        tones = importlib.import_module("surface_aging_mesh").piece_tones(np.array([0, 0, 1, 1, 2]), 0.5)
+        self.assertTrue((tones[0] == tones[1]).all() and (tones[2] == tones[3]).all())
+        self.assertGreater(np.ptp(tones[[0, 2, 4], 1]), 0.05)
+        self.assertTrue(((tones >= 0.4) & (tones <= 1.0)).all())
 
 
 class CityAlleyTest(unittest.TestCase):

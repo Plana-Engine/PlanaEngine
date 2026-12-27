@@ -27,7 +27,7 @@ std::optional<UiGameField> FindGameField(const world::World& Game, const UiBindS
             continue;
         }
         for (const core::FieldDescriptor& Field : Slot.Descriptor->Fields) {
-            if (Field.JsonKey == Source.Field) {
+            if (Field.Name == Source.Field) {
                 return UiGameField{.Slot = &Slot, .Field = &Field};
             }
         }
@@ -74,7 +74,7 @@ using BindWorld = world::SystemWorld<
         UiTransformComponent,
         UiOpacityComponent,
         UiRadialFillComponent,
-        UiClipComponent,
+        UiAnimationComponent,
         TextLayoutComponent>>;
 
 bool IsText(core::FieldKind Kind) {
@@ -210,6 +210,8 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<TextComponent, &TextComponent::Style>(&IsText);
         case UiBindTarget::PanelStyle:
             return FieldRule<PanelComponent, &PanelComponent::Style>(&IsText);
+        case UiBindTarget::ButtonStyle:
+            return FieldRule<ButtonComponent, &ButtonComponent::Style>(&IsText);
         case UiBindTarget::Image:
             return FieldRule<ImageNodeComponent, &ImageNodeComponent::Image>(&IsText);
         case UiBindTarget::Visibility:
@@ -224,6 +226,8 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<CheckboxComponent, &CheckboxComponent::Checked>(&IsBool);
         case UiBindTarget::SliderValue:
             return Rule<SliderComponent, &SetSlider>(&IsNumber);
+        case UiBindTarget::SliderEndless:
+            return FieldRule<SliderComponent, &SliderComponent::Endless>(&IsBool);
         case UiBindTarget::DropdownSelected:
             return Rule<DropdownComponent, &SetDropdown>(&IsWholeNumber);
         case UiBindTarget::TextInputText:
@@ -258,8 +262,8 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<UiTransformComponent, &UiTransformComponent::Rotation>(&IsNumber);
         case UiBindTarget::Opacity:
             return FieldRule<UiOpacityComponent, &UiOpacityComponent::Value>(&IsNumber);
-        case UiBindTarget::ClipPlayCount:
-            return FieldRule<UiClipComponent, &UiClipComponent::PlayCount>(&IsWholeNumber);
+        case UiBindTarget::AnimationReplayTrigger:
+            return FieldRule<UiAnimationComponent, &UiAnimationComponent::ReplayTrigger>(&IsWholeNumber);
         case UiBindTarget::TextVisibleRatio:
             return FieldRule<TextLayoutComponent, &TextLayoutComponent::VisibleRatio>(&IsNumber);
         case UiBindTarget::RadialFraction:
@@ -406,7 +410,7 @@ core::Result<void> CheckEntityBindings(
     }
     const core::Json& Bind = Components[UiBindComponent::DescribeType().Name];
     core::Result<std::vector<UiBinding>> Bindings =
-        core::FieldCodec<std::vector<UiBinding>>::FromJson(Bind["bindings"]);
+        core::FieldCodec<std::vector<UiBinding>>::FromJson(Bind["Bindings"]);
     if (!Bindings) {
         return core::Fail(Bindings.error().Code, std::format("UiBind: {}", Bindings.error().Message));
     }

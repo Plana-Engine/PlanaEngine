@@ -38,7 +38,7 @@ struct SeaSurface {
     f64 TimeSec = 0.0;
     std::array<SeaWavePatch, PatchCount> Patches;
 
-    // The surface straight above or below a place, measured from the still water. OffsetM.y is its height.
+    // The surface straight above or below a place, measured from the still water. OffsetM.Y is its height.
     // PatchesLeft: how much of the waves of each patch is there, 0 to 1.
     [[nodiscard]] SeaPoint FindAt(
         const core::DVec2& PositionXzM,

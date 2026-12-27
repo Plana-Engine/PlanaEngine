@@ -2,7 +2,6 @@
 
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <set>
 #include <string>
@@ -13,6 +12,7 @@
 #include "CookerFiles.h"
 #include "UsedEngineAssets.h"
 #include "plana/core/AssetPath.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/PakFile.h"
 
@@ -42,9 +42,9 @@ core::Result<std::string> FindGameExecutable(const fs::path& BinDirectory, std::
     }
     core::JsonObjectReader Reader(*Root, "projects.json", core::JsonObjectReader::UnknownKeys::Allow);
     std::vector<ProjectEntry> Projects;
-    Reader.ReadArray("projects", Projects, [](core::JsonObjectReader& Item, ProjectEntry& Out) {
-        Item.ReadRequired("name", Out.Name);
-        Item.ReadRequired("executable", Out.Executable);
+    Reader.ReadArray("Projects", Projects, [](core::JsonObjectReader& Item, ProjectEntry& Out) {
+        Item.ReadRequired("Name", Out.Name);
+        Item.ReadRequired("Executable", Out.Executable);
     });
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
@@ -79,18 +79,6 @@ core::Result<void> SkipUnusedCookedFiles(
         }
     }
     return {};
-}
-
-core::Result<std::set<std::string>> ListCookedPaths(const fs::path& Content) {
-    const core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(Content / "cooked"));
-    if (!Manifest) {
-        return core::Fail(Manifest.error());
-    }
-    std::set<std::string> Paths;
-    for (const auto& [Key, Asset] : (*Manifest)["assets"].Members()) {
-        Paths.insert(CookedPathOf(Asset));
-    }
-    return Paths;
 }
 
 bool IsLicenseFile(const fs::path& File) {
@@ -156,13 +144,7 @@ core::Result<void> WriteThirdPartyNotices(const fs::path& To, std::vector<ThirdP
         }
         Text += std::format("\n{}\n{}\n{}\n\n{}\n", Rule, Notice.Title, Rule, *License);
     }
-    std::ofstream Stream(To, std::ios::binary);
-    Stream << Text;
-    Stream.close();
-    if (!Stream) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot write {}", PathToUtf8(To)));
-    }
-    return {};
+    return platform::WriteFileAtomic(To, core::TextBytes(Text));
 }
 
 core::Result<void> CopyExecutable(const fs::path& From, const fs::path& To) {
@@ -178,9 +160,9 @@ core::Result<void> CopyExecutable(const fs::path& From, const fs::path& To) {
 
 }  // namespace
 
-core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) {
-    const fs::path Bin = Utf8ToPath(Request.BinDirectory);
-    const fs::path Out = Utf8ToPath(Request.OutputDirectory);
+core::Result<GamePackageSummary> PackageGame(const GamePackageOptions& Options) {
+    const fs::path Bin = Utf8ToPath(Options.BinDirectory);
+    const fs::path Out = Utf8ToPath(Options.OutputDirectory);
     std::error_code Ec;
     if (fs::exists(Out, Ec) && !fs::is_empty(Out, Ec)) {
         return core::Fail(
@@ -188,7 +170,7 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
             std::format("{} already holds files: package into a new or empty folder", PathToUtf8(Out))
         );
     }
-    const core::Result<std::string> Executable = FindGameExecutable(Bin, Request.GameName);
+    const core::Result<std::string> Executable = FindGameExecutable(Bin, Options.GameName);
     if (!Executable) {
         return core::Fail(Executable.error());
     }
@@ -207,7 +189,7 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
     }
 
     const fs::path EngineContent = Bin / "content";
-    const fs::path GameContent = Bin / "games" / Utf8ToPath(Request.GameName) / "content";
+    const fs::path GameContent = Bin / "games" / Utf8ToPath(Options.GameName) / "content";
     for (const fs::path& Folder : {EngineContent / "cooked", GameContent}) {
         if (!fs::is_directory(Folder, Ec)) {
             return core::Fail(
@@ -222,14 +204,14 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
     const core::Result<UsedEngineAssets> EngineAssets = FindUsedEngineAssets(
         {.EngineContent = EngineContent,
          .GameContent = GameContent,
-         .GameSource = Utf8ToPath(Request.GameSourceDirectory)}
+         .GameSource = Utf8ToPath(Options.GameSourceDirectory)}
     );
     if (!EngineAssets) {
         return core::Fail(EngineAssets.error());
     }
-    const core::Result<std::set<std::string>> GameAssets = ListCookedPaths(GameContent);
-    if (!GameAssets) {
-        return core::Fail(GameAssets.error());
+    const core::Result<core::Json> GameManifest = LoadManifest(ManifestPathIn(GameContent / "cooked"));
+    if (!GameManifest) {
+        return core::Fail(GameManifest.error());
     }
 
     platform::PakSource EngineSource{
@@ -247,7 +229,8 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
         return core::Fail(std::move(Skipped).error());
     }
     if (fs::is_directory(GameContent / "cooked", Ec)) {
-        if (core::Result<void> Skipped = SkipUnusedCookedFiles(GameSource, GameContent, *GameAssets); !Skipped) {
+        if (core::Result<void> Skipped = SkipUnusedCookedFiles(GameSource, GameContent, ListCookedPaths(*GameManifest));
+            !Skipped) {
             return core::Fail(std::move(Skipped).error());
         }
     }
@@ -305,7 +288,7 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
     const fs::path Data = Out / platform::PackageDataFolderName;
     GamePackageSummary Summary{};
     Summary.PackedFileCount = PackedFileCount;
-    Summary.PakPath = PathToUtf8(Data / (Request.GameName + ".pak"));
+    Summary.PakPath = PathToUtf8(Data / (Options.GameName + ".pak"));
     fs::create_directories(Data, Ec);
     if (core::Result<void> Written = platform::WritePakFile(Summary.PakPath, Sources); !Written) {
         return core::Fail(Written.error());

@@ -136,7 +136,10 @@ void BlendDistanceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThrea
             continue;
         }
         float Weight = pow(Cosine, GiDistanceLobePower);
-        float Distance = min(abs(SharedRays[RayIndex].w), MaxDistance);
+        const float HitDistance = SharedRays[RayIndex].w;
+        // A back face counts as much nearer, so that light does not leak through the wall it belongs to.
+        const float OccluderDistance = HitDistance < 0.0 ? -0.2 * HitDistance : HitDistance;
+        float Distance = min(OccluderDistance, MaxDistance);
         Sum += float2(Distance, Distance * Distance) * Weight;
         WeightSum += Weight;
     }
@@ -174,7 +177,7 @@ void RelocateMain(uint3 ThreadId : SV_DispatchThreadID) {
         float3 Direction = GiRayDirection(RayIndex, Push.RaysPerProbe, Push.RayRotation);
         if (Distance < 0.0) {
             ++BackFaceCount;
-            float BackDistance = -Distance * 5.0;
+            float BackDistance = -Distance;
             if (BackDistance < ClosestBackDistance) {
                 ClosestBackDistance = BackDistance;
                 ClosestBackDirection = Direction;

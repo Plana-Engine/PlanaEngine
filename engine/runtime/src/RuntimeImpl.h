@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -15,15 +16,18 @@
 #include "AssetRecooker.h"
 #include "AudioSystems.h"
 #include "PlayRecording.h"
+#include "PlayerJoin.h"
+#include "SceneAssets.h"
 #include "SequenceSystems.h"
 #include "UiVideoPlayers.h"
+#include "WeatherSounds.h"
 #include "plana/ai/Behavior.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/cloth/Cloth.h"
 #include "plana/core/FramePacer.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/StringId.h"
@@ -35,6 +39,7 @@
 #include "plana/gameplay/UiAction.h"
 #include "plana/gameplay/UiScreen.h"
 #include "plana/navigation/Navigation.h"
+#include "plana/net/NetSession.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
@@ -62,6 +67,28 @@ namespace plana::runtime {
 
 struct PendingSceneLoad {
     std::optional<gameplay::SceneLoadRequest> Request;
+};
+
+enum class SceneLoadStage : u8 {
+    // The first tick poses the characters and spawns what the scene file does not hold (the player's character), so
+    // until then there is nothing to draw.
+    AwaitsFirstTick,
+    AwaitsFirstPicture,
+    Shown,
+};
+
+struct SceneLoadingState {
+    SceneAssets Assets;
+    SceneLoadStage Stage = SceneLoadStage::AwaitsFirstTick;
+    bool WorldChanged = true;  // since its assets were last collected
+    u32 MovedTicks = 0;
+    core::Timer SinceLoaded;
+    f32 Progress = 0.0f;
+    std::string OpenScreen;  // the loading screen while it shows
+    std::optional<core::Timer> ScreenShown;
+    bool ScreenFailed = false;
+
+    void StartOver();
 };
 
 struct PendingSaveGame {
@@ -104,17 +131,14 @@ struct Runtime::Impl {
     const RuntimeConfig Config;
     gameplay::IGameModule* GameModule = nullptr;
     bool SceneGameModuleMismatch = false;
-    bool ReleaseAssetsAfterNextFrame = false;
-    // Frames show the last picture until a new scene's first tick, which poses its characters and spawns what the scene
-    // file does not hold (the player's character).
-    bool SceneAwaitsTick = true;
     bool SceneStarted = false;
     // The edit count of the scene the navigation mesh was built from.
     u64 NavigationEditCount = 0;
+    u64 SimTick = 0;
     RuntimeStats Stats{};
     FrameHistory Frames;
-    core::JobSystem Jobs;
-    core::JobSystem BackgroundJobs;
+    core::JobPool Jobs;
+    core::JobPool BackgroundJobs;
     platform::Platform PlatformLayer;
     platform::VirtualFileSystem Vfs;
     platform::FileWatcher Watcher;
@@ -124,7 +148,10 @@ struct Runtime::Impl {
     std::map<std::string, std::string> FileProblems;
     asset::AssetManager Assets;
     world::World ActiveWorld;
-    u32 LocalPlayers = 1;
+    u32 LocalPlayerCount = 1;
+    // A replay plays as the persons who were recorded; the next scene file is played by this machine's again.
+    LocalPersonList OwnPersons{};
+    LocalPersonList LocalPersons{};
     std::array<platform::InputActionMap, gameplay::MaxPlayerSlots> InputActions;
     physics::PhysicsWorld Physics;
     gameplay::GamePhysics GamePhysicsService{Physics};
@@ -137,22 +164,30 @@ struct Runtime::Impl {
         .Watcher = Watcher,
         .Particles = Particles,
         .ActiveWorld = ActiveWorld,
-        .OpenScenePath = WatchedSceneLogicalPath,
+        .OpenScenePath = OpenScenePath,
     }};
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
+    // Saved, and not yet seen in the cooked material.
     std::map<std::string, core::Json, std::less<>> SavedMaterialLooks;
-    std::string WatchedSceneLogicalPath;
+    std::string OpenScenePath;
     std::vector<std::string> WatchedUiScreenPaths;
     bool UiTakesAllInput = false;
     bool UiTextEditing = false;
     bool PointerOverUi = false;
     std::optional<GameViewArea> ViewArea = GameViewArea{};
     std::vector<std::string> WatchedManifestLogicalPaths;
-    std::string LastLoadedSceneText;
+    std::string OpenSceneText;
     core::Json LoadedSave;
     world::SceneEditSet SceneEdits;
+    // Read when first asked for; gone when the scene file or a prefab may have changed.
+    struct SavedScene {
+        u64 Opening = 0;
+        u64 FileRevision = 0;
+        std::unique_ptr<world::World> Entities;
+    };
+    std::optional<SavedScene> SavedSceneRead;
     u64 SceneGeneration = 0;
 
     std::unique_ptr<render::Renderer> RendererLayer;
@@ -179,14 +214,14 @@ struct Runtime::Impl {
     struct InputLatch {
         platform::InputFrame KeyTransitions{};
         f32 ScrollDelta = 0.0f;
-        core::Vec2 RigLookDelta{0.0f, 0.0f};
+        core::Vec2 PlayerLookDelta{0.0f, 0.0f};
+        core::Vec2 FreeFlyLookDelta{0.0f, 0.0f};
 
         void Reset() noexcept;
-        void Accumulate(const platform::InputFrame& Input, bool LatchRigLook) noexcept;
+        void Accumulate(const platform::InputFrame& Input, bool LatchPlayerLook) noexcept;
         [[nodiscard]] core::Vec2 ConsumeInto(platform::InputFrame& TickInput) noexcept;
     };
 
-    core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
     std::array<std::optional<platform::ResolvedInputActions>, gameplay::MaxPlayerSlots> SubmittedPlayerInputs;
     bool PlayerInputSubmitted = false;
     std::optional<platform::PointerState> Pointer;
@@ -197,25 +232,29 @@ struct Runtime::Impl {
     core::StringId InputPromptContext;
     u64 InputPromptBindingsRevision = 0;
     u64 InputPromptImagesRevision = 0;
-    bool RightMouseLooking = false;
-    bool FreeCameraEnabled = true;
     render_extract::ViewerCameraState ViewerCamera;
+    std::string ViewerCameraScene;
+    std::map<std::string, world::TransformComponent, std::less<>> ViewerCameraPlaces;  // by scene path
+    void LeaveViewerCameraPlace();
+    void MoveViewerCameraTo(std::string_view ScenePath);
     bool SimulationInputSuppressed = false;
+    bool MouseLockedWithoutClick = false;
     bool SimulationPaused = false;
     bool FullReloadRequested = false;
+    std::optional<u32> FullReloadCount;
     u32 PendingSimulationSteps = 0;
     f64 PlaySpeed = 1.0;
     bool InRenderSync = false;
     u64 CapturesTaken = 0;
 
     const render_extract::RenderExtractConfig ExtractConfig{
-        .DeterministicClock = Config.DeterministicClock && Config.Mode == RuntimeMode::Headless,
+        .DeterministicClock = Config.UsesDeterministicClock(),
         .FixedTimestepSec = Config.GetFixedTimestepSec(),
     };
     render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{
         .Config = ExtractConfig,
         .Vfs = Vfs,
-        .SimTicksExecuted = Stats.SimTicksExecuted,
+        .SimTick = SimTick,
         .HotReloadEventsApplied = Stats.HotReloadEventsApplied,
         .PlatformLayer = PlatformLayer,
         .RendererLayer = RendererLayer,
@@ -226,13 +265,16 @@ struct Runtime::Impl {
     std::vector<BoundaryHookEntry> BoundaryHooks;
     u64 NextCallbackId = 1;
     bool InBoundaryHook = false;
+    bool HadWindowFocus = true;
 
     SequenceService Sequences{Vfs, Config};
     SoundPlayer Sounds{Vfs};
+    WeatherSounds WeatherPlayer{Vfs};
     ai::BehaviorService Behaviors;
     water::WaterService Water{Vfs, Assets};
     cloth::ClothSolvers Cloths;
     PendingSceneLoad SceneLoad;
+    SceneLoadingState SceneLoading{.Assets = SceneAssets(Vfs, Assets)};
     PendingSaveGame SaveGame;
     // A replay shows the slots of the recorded play; the first tick played after it looks at the files again.
     bool SaveSlotsAreRecorded = false;
@@ -247,9 +289,9 @@ struct Runtime::Impl {
     struct Keyframe {
         u64 Tick = 0;
         f64 SimTimeSec = 0.0;
-        u64 SimTicksExecuted = 0;
-        u32 LocalPlayers = 1;
-        usize RepeatedChanges = 0;
+        u64 SimTick = 0;
+        u32 LocalPlayerCount = 1;
+        usize ReplayedChangeCount = 0;
         world::World::Snapshot World;
         std::vector<std::string> UiScreens;
         // Particles live on the GPU and are not saved, so a rewind to an earlier time than this would miss some.
@@ -261,7 +303,7 @@ struct Runtime::Impl {
         bool StartPending = true;
         PlayRecording Recorded;
         u64 SceneEditRecordCount = 0;
-        u64 HotReloadEvents = 0;
+        bool HotReloaded = false;  // since the last recorded tick, by a file the replay does not read again
         f64 SimTimeSec = 0.0;
         f64 LeftOutSec = 0.0;  // played since the log was full
         KeyframeList Keyframes;
@@ -272,13 +314,13 @@ struct Runtime::Impl {
         }
     };
     InputRecordingState Recording;
-    void NoteUnrepeatedChange(std::string_view What);
+    void NoteUnreplayableChange(std::string_view What);
 
     struct ReplayState {
         ReplayPhase Phase = ReplayPhase::Idle;
         std::shared_ptr<const PlayRecording> Recorded;  // set unless Idle
         u64 NextTick = 0;
-        usize NextRepeatedChange = 0;
+        usize NextReplayedChange = 0;
         u64 FastUntilTick = 0;
         u64 EndTick = 0;
         core::Json Result = core::Json::MakeObject();
@@ -310,13 +352,27 @@ struct Runtime::Impl {
     };
     PlayStartState PlayStart;
 
+    struct MultiplayerGame {
+        std::unique_ptr<net::NetSession> Session;
+        f64 ClockSec = 0.0;
+        // The host's scene was asked for, and what loads next is that scene.
+        bool SceneOnTheWay = false;
+        // On the host.
+        std::set<core::Uuid> SteeredByPlayers;
+        // Over a real network even a machine without a window plays no faster than the others.
+        bool RunsInRealTime = false;
+        std::chrono::steady_clock::time_point NextFrame;
+    };
+    MultiplayerGame Multiplayer;
+
     struct SequencePreviewState {
         core::Uuid Player;
         bool Playing = false;
         std::optional<f64> SeekSec;  // until a tick takes it
     };
     std::optional<SequencePreviewState> Preview;
-    [[nodiscard]] core::Degrees GameCameraFovY() const;
+    // Of the game camera, for pictures of the game taken from another place.
+    [[nodiscard]] world::ProjectionComponent FindGameLens() const;
     bool Initialized = false;
 
     struct SceneFileForEdits {
@@ -346,10 +402,11 @@ struct Runtime::Impl {
     // The open scene without its file, which may be gone or broken by now.
     [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneAsLastRead() const;
     [[nodiscard]] std::vector<core::PrefabPath> ListBasesOfOpenPrefab() const;
-    void StopWatchingScene();
+    void CloseScene();
     [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
     [[nodiscard]] core::Json InspectHotReload() const;
     [[nodiscard]] core::Json InspectGame() const;
+    [[nodiscard]] core::Json InspectMultiplayer() const;
     [[nodiscard]] core::Json InspectAudio() const;
     // Returns the scene's own entities that hang under another part now; that is an edit of the scene.
     [[nodiscard]] core::Result<std::vector<core::Uuid>> ReloadPrefab(
@@ -371,6 +428,7 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
     void WatchTuningFiles();
     [[nodiscard]] core::Result<void> StartGraphics();
+    [[nodiscard]] std::optional<ui::UiImageInfo> ResolveUiImage(std::string_view Path);
     [[nodiscard]] core::Result<void> StartUi();
     [[nodiscard]] core::Result<void> LoadInitialContent();
     [[nodiscard]] core::Result<void> RegisterGameAndSystems(
@@ -382,22 +440,24 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<void> PrepareWorld();
     // Takes over what a tuning's file now holds and keeps the values that were not saved to it.
     [[nodiscard]] core::Result<void> ReloadTuningFile(const world::TuningSlot& Slot, const core::Json& FileJson);
-    [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
+    [[nodiscard]] core::Result<core::Json> CaptureFastRestart() const;
     [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
     [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void SendUiAction(const gameplay::UiActionRequest& Request);
     void HandleUiInput(platform::InputFrame& Input);
     void UpdateInputPrompts(const platform::InputFrame& Input);
-    void SetUiTextInput(const platform::TextInputRequest& Request);
+    void SetUiTextInput(const platform::TextInputState& Request);
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
     // Returns the scene's own entities that hang under another part now.
-    [[nodiscard]] core::Result<std::vector<core::Uuid>> WritePrefabFiles(std::vector<world::PrefabPatchBack>& Prefabs);
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> WritePrefabFiles(std::vector<world::PrefabFileChange>& Prefabs);
     [[nodiscard]] bool IsLoadedSceneFile(std::string_view LogicalOrPhysicalPath) const;
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     void WatchShaderSources();
     void WatchAssetSources();
+    // Shows the cooked materials again whose cooked look is now what was saved.
+    void DropCookedMaterialLooks();
     void UpdateAssetRecook();
     [[nodiscard]] core::Result<void> ReloadLoadedScene(std::string FileText);
     [[nodiscard]] bool ReloadChangedFile(const std::string& Path, const std::string& Text);
@@ -454,12 +514,10 @@ struct Runtime::Impl {
         u32 TickOffset,
         StageTimes& Stages
     );
-    [[nodiscard]] gameplay::PlayerInputs ResolveTickInput(
+    [[nodiscard]] gameplay::PlayerInputs ReadPlayerInputs(
         platform::InputFrame& Input,
         const FrameClock& Clock,
-        const TickPace& Pace,
-        u32 TickOffset,
-        TickTime& InOutTime
+        u32 TickOffset
     );
     void PublishTickResources(
         u64 Tick,
@@ -470,7 +528,7 @@ struct Runtime::Impl {
     );
     [[nodiscard]] gameplay::PlayerInputs EvaluatePlayerInputs(
         const platform::InputFrame& Input,
-        core::Vec2 RigLookDelta
+        core::Vec2 PlayerLookDelta
     );
     [[nodiscard]] core::Result<void> RunFixedTickStages(StageTimes& Stages);
     [[nodiscard]] core::Result<void> RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
@@ -493,9 +551,36 @@ struct Runtime::Impl {
     void SendSaveSlotsUpdate(const gameplay::SaveSlotResultMessage& Result);
     void RepeatSaveSlotAnswers();
     void ApplyPendingSceneLoad();
+    [[nodiscard]] bool WaitsForSceneAssets() const noexcept;
+    [[nodiscard]] bool IsSceneLoading() const noexcept;
+    [[nodiscard]] bool HoldsSceneTicks();
+    [[nodiscard]] bool HoldsScenePicture();
+    [[nodiscard]] bool UpdateSceneAssets();
+    [[nodiscard]] bool IsFirstPictureReady();
+    void BeginSceneTick();
+    void WriteSceneReadyIfDue(f64 TickDeltaSec);
+    void NoteScenePictureShown();
+    [[nodiscard]] core::Result<void> RunLoadingFrame(const FrameContext& Context);
+    void OpenLoadingScreenIfDue();
+    void CloseLoadingScreen();
     void ApplyPendingUiScreens();
+    [[nodiscard]] core::Result<void> CheckMultiplayerCanStart() const;
+    [[nodiscard]] net::NetSessionConfig MakeNetSessionConfig(u32 MaxPlayers) const;
+    [[nodiscard]] std::span<const core::PersonId> ListPeopleHere() const;
+    void EndMultiplayer();
+    void PublishMultiplayerState(core::StringId EndReason);
+    void ReceiveMultiplayer(f64 FrameDeltaSec);
+    void SendMultiplayer();
+    void BeginMultiplayerTick();
+    void EndMultiplayerTick();
+    void EnterMultiplayerScene(std::string_view LogicalPath);
+    void RefuseHostScene();
+    void TakeMultiplayerRequests();
+    void DropRequestsOnlyTheHostMayMake();
     void ApplyPendingGameQuit();
-    void SetLocalPlayers(u32 Count);
+    void SetLocalPlayerCount(u32 Count);
+    void JoinLocalPlayer(u32 Slot);
+    [[nodiscard]] core::PersonId ReadOrMakePlayerProfile();
     [[nodiscard]] core::Result<void> RestoreUiScreens(const std::vector<std::string>& Paths);
     void ResetRuntimeSession();
     [[nodiscard]] core::Result<core::Json> ReadAndWatchUiScreenFile(std::string_view Path);
@@ -504,6 +589,8 @@ struct Runtime::Impl {
     [[nodiscard]] bool FreeFlyMovesPerFrame() const noexcept;
     [[nodiscard]] core::Result<void> RunFrameStages(const FrameContext& Context, StageTimes& Stages);
     void RecordFrameImage();
+    // Success when the device runs already or this run has none.
+    [[nodiscard]] core::Result<void> StartAudioDevice();
     void RecordFrameStats(f64 FrameWallMs, const FrameClock& Clock, const StageTimes& Stages);
     [[nodiscard]] FrameSample MakeFrameSample(f64 FrameWallMs, const StageTimes& Stages) const;
 
@@ -512,15 +599,16 @@ struct Runtime::Impl {
     [[nodiscard]] core::Json BuildTickStatsJson() const;
     [[nodiscard]] core::Json BuildGpuTimingsJson() const;
     [[nodiscard]] core::Json BuildMemoryJson() const;
-    [[nodiscard]] core::Json BuildSystemTimingsJson(u32 TopSystems) const;
+    [[nodiscard]] core::Json BuildSystemTimingsJson(u32 MaxSystems) const;
     [[nodiscard]] core::Json BuildSlowestRecentFrameJson() const;
     void RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept;
     void RecordDroppedSimTime(f64 DroppedSec);
     world::EntityId UpdateActiveCamera();
-    [[nodiscard]] bool IsTimeHeld() const noexcept;
+    [[nodiscard]] bool IsInAnyPause() const noexcept;
     [[nodiscard]] f64 ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept;
-    void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
+    void ApplyFreeFlyCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     void UpdateMouseLock(platform::InputFrame& Input);
+    void UpdateFlightMouseLock(const platform::InputFrame& Devices);
     [[nodiscard]] core::Vec2 GetGameViewSizePixels() const noexcept;
     // May lie outside the view, as when a slider is dragged past its edge; empty when the game has no pointer.
     [[nodiscard]] std::optional<core::Vec2> FindPointerInGameView(const platform::InputFrame& Input) const noexcept;
@@ -538,7 +626,7 @@ struct Runtime::Impl {
         const gameplay::SaveGameContents* Save,
         const world::SceneEditSet& InstanceEdits
     );
-    [[nodiscard]] core::Result<std::vector<core::Uuid>> LoadSceneWithUnsavedEdits(
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> GoToScene(
         std::string_view LogicalPath,
         const gameplay::SaveGameContents* Save
     );
@@ -554,18 +642,20 @@ struct Runtime::Impl {
     // Gives warnings about what could not be put back.
     [[nodiscard]] core::Result<core::Json> RestoreRecordedStart(const PlayRecording& Recorded);
     [[nodiscard]] bool HasRewindTimeline() const noexcept;
+    // Called by every tick in which game time passes.
+    void StartPlayIfWaiting();
     void RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDeltaSec);
-    void RecordRepeatedChange(RepeatedChange Change);
-    [[nodiscard]] core::Result<void> WriteTuning(const RepeatedChange& Change);
-    [[nodiscard]] core::Result<void> WriteLiveTuning(const RepeatedChange& Change);
+    void RecordReplayedChange(ReplayedChange Change);
+    [[nodiscard]] core::Result<void> WriteTuning(const ReplayedChange& Change);
+    [[nodiscard]] core::Result<void> WriteLiveTuning(const ReplayedChange& Change);
     void RestoreLiveTuning(const core::Json& LiveTuning);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
-    void RepeatChange(const RepeatedChange& Change);
+    void ReplayChange(const ReplayedChange& Change);
     // Runs Replay, just set, from its NextTick on.
     [[nodiscard]] core::Json StartReplayTicks();
-    void RepeatDueChanges();
-    void ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec);
+    void ReplayDueChanges();
+    void ReplayNextTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
     // A rewind goes back to a world without the edits made since the recording began, but the scene keeps them.
     [[nodiscard]] core::Result<void> PutLaterEditsIntoWorld(const RecordedStart& Start);
@@ -579,6 +669,11 @@ struct Runtime::Impl {
 // defaults.
 [[nodiscard]] core::Result<void> LoadTuningFiles(world::World& Target, const platform::VirtualFileSystem& Vfs);
 
-void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
+// Does nothing for a file inside a .pak, which cannot change.
+void WatchForHotReload(
+    platform::FileWatcher& Watcher,
+    const platform::VirtualFileSystem& Vfs,
+    std::string_view LogicalPath
+);
 
 }  // namespace plana::runtime

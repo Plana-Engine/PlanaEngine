@@ -125,7 +125,7 @@ TEST_CASE(
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-movie-test";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.DeterministicClock = true;
     Config.EnableFrameReadback = true;
     Config.EnableHotReload = false;
@@ -186,11 +186,11 @@ TEST_CASE(
     }
 
     const core::Json Description = plana::test::ReadJsonFile(Directory / "movie.json");
-    REQUIRE(Description["frame_count"] == Frames);
-    REQUIRE(Description["frames_not_recorded"] == WarmupFrames);
-    REQUIRE(Description["frame_rate"].AsF64() == 60.0);
-    REQUIRE(Description["audio_frame_count"] == Frames * FrameAudio);
-    REQUIRE(Description["capture_metadata"].IsObject());
+    REQUIRE(Description["FrameCount"] == Frames);
+    REQUIRE(Description["FramesNotRecorded"] == WarmupFrames);
+    REQUIRE(Description["FrameRate"].AsF64() == 60.0);
+    REQUIRE(Description["AudioFrameCount"] == Frames * FrameAudio);
+    REQUIRE(Description["CaptureMetadata"].IsObject());
 
     const core::Result<cli::MovieWriteSummary> Again =
         cli::WriteMovie(EngineRuntime, cli::MovieWriteOptions{.Directory = Directory, .Frames = 1});
@@ -233,7 +233,7 @@ TEST_CASE("Offline movie output refuses a runtime without frame readback", "[cli
     runtime::Runtime EngineRuntime;
     runtime::RuntimeConfig Config{};
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.EnableHotReload = false;
     REQUIRE(EngineRuntime.Initialize(Config));
     const test::ScopedTemporaryDirectory Parent("plana_movie_refuse_test");

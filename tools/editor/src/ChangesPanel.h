@@ -3,7 +3,6 @@
 #include <array>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "PanelRows.h"
@@ -15,13 +14,14 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
 struct EditorContext;
 
 struct EditorChangesResource {
-    static constexpr std::string_view ResourceName = "EditorChanges";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // Changes: the tab's label with the count, and one row per entity, tuning, material and particle effect not saved
     // yet (Label its name, Value what changed, Third who did). None greys out Save All and Discard All.
@@ -72,8 +72,10 @@ private:
     [[nodiscard]] Snapshot TakeSnapshot() const;
     [[nodiscard]] core::Result<void> ListEntities(EditorChangesResource& State);
     void ListOthers(EditorChangesResource& State);
-    // Gives how many entities it saved or discarded, 0 for a row of another kind.
-    [[nodiscard]] core::Result<usize> SaveRow(const Row& Picked);
+    [[nodiscard]] std::string NameWithOthers(const Row& Picked, usize Count) const;
+    // Gives the status text.
+    [[nodiscard]] core::Result<std::string> SaveRow(const Row& Picked);
+    // Gives how many entities it discarded, 0 for a row of another kind.
     [[nodiscard]] core::Result<usize> DiscardRow(const Row& Picked);
     void DiscardAll();
 

@@ -7,6 +7,7 @@
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
@@ -27,7 +28,7 @@ using namespace plana;
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-third-person-fast-restart";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/third_person_sample.scene.json";
     Config.DeterministicClock = true;
@@ -39,7 +40,7 @@ using namespace plana;
 void WalkForward(runtime::Runtime& Engine, i32 Ticks, core::Vec2 LookDelta = {}) {
     core::Json Inputs = core::Json::MakeArray();
     for (i32 Tick = 0; Tick < Ticks; ++Tick) {
-        Inputs.PushBack(core::Json{{"move_axis", {0.0f, 1.0f}}, {"look_delta", {LookDelta.x, LookDelta.y}}});
+        Inputs.PushBack(core::Json{{"MoveAxis", {0.0f, 1.0f}}, {"LookDelta", {LookDelta.x, LookDelta.y}}});
     }
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -47,7 +48,7 @@ void WalkForward(runtime::Runtime& Engine, i32 Ticks, core::Vec2 LookDelta = {})
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "sim_step"},
-        {"params", {{"frames", Ticks}, {"inputs", std::move(Inputs)}}},
+        {"params", {{"Frames", Ticks}, {"Inputs", std::move(Inputs)}}},
     });
     REQUIRE(Response.Contains("result"));
 }
@@ -71,7 +72,7 @@ void WalkForward(runtime::Runtime& Engine, i32 Ticks, core::Vec2 LookDelta = {})
     const plana::core::Result<std::string> TextRead = Engine.GetVfs().ReadText(Path);
     REQUIRE(TextRead);
     const std::string& Text = *TextRead;
-    return core::Json::Parse(Text).value_or(core::Json());
+    return test::ValueOf(core::Json::Parse(Text));
 }
 
 }  // namespace
@@ -98,7 +99,7 @@ TEST_CASE(
     const core::Result<std::vector<std::string>> Dropped = Restarted.LoadFastRestart(Snapshot);
     REQUIRE(Dropped);
     CHECK(Dropped->empty());
-    CHECK(Restarted.GetStats().SimTicksExecuted == Original.GetStats().SimTicksExecuted);
+    CHECK(Restarted.GetSimTick() == Original.GetSimTick());
     const core::Json Rewritten = ReadSnapshot(Restarted, (Folder.Path / "rewritten.json").string());
     CHECK(Rewritten == Written);
 
@@ -135,12 +136,12 @@ TEST_CASE(
     WalkForward(Engine, 60);
     const core::Json Written = ReadSnapshot(Engine, (Folder.Path / "before.json").string());
     const core::DVec3 Start = PlayerPosition(Engine);
-    const u64 Tick = Engine.GetStats().SimTicksExecuted;
+    const u64 Tick = Engine.GetSimTick();
 
     const core::Result<std::vector<std::string>> Dropped = Engine.RebuildWorld();
     REQUIRE(Dropped);
     CHECK(Dropped->empty());
-    CHECK(Engine.GetStats().SimTicksExecuted == Tick);
+    CHECK(Engine.GetSimTick() == Tick);
     CHECK(ReadSnapshot(Engine, (Folder.Path / "after.json").string()) == Written);
 
     WalkForward(Engine, 1);

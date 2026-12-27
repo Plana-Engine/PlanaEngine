@@ -128,7 +128,7 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light shadow test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
@@ -174,7 +174,7 @@ TEST_CASE("Point light shadows keep a wall that reaches past the light", "[rende
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping point light wall shadow test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
 
     world::World& SimWorld = Engine.GetWorld();
     const world::EntityId Wall = SimWorld.FindEntityByName("Occluder");
@@ -230,10 +230,10 @@ TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[rend
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     const auto AtlasResolution = [TargetRenderer]() {
-        return TargetRenderer->Inspect()["local_lights"]["shadow_atlas_resolution"].AsU32().value_or(0);
+        return TargetRenderer->Inspect()["LocalLights"]["ShadowAtlasResolution"].AsU32().value_or(0);
     };
     const auto SunResolution = [TargetRenderer]() {
-        return TargetRenderer->Inspect()["shadow_map_resolution"].AsU32().value_or(0);
+        return TargetRenderer->Inspect()["ShadowMapResolution"].AsU32().value_or(0);
     };
 
     // The render tuning defaults to a 4096 atlas and 2048 sun cascades; the atlas and sun sizes follow it.
@@ -243,21 +243,17 @@ TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[rend
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
     REQUIRE(Engine.PatchTuning(
         "render",
-        core::Json{
-            {"local_shadow_atlas_resolution", 1024},
-            {"sun_shadow_map_resolution", 1024},
-            {"local_shadow_max_lights", 2}
-        }
+        core::Json{{"LocalShadowAtlasResolution", 1024}, {"SunShadowMapResolution", 1024}, {"LocalShadowMaxLights", 2}}
     ));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(AtlasResolution() == 1024u);
     CHECK(SunResolution() == 1024u);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"sun_shadow_map_resolution", 4096}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"SunShadowMapResolution", 4096}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(SunResolution() == 4096u);
 
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"local_shadow_max_lights", 0}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"LocalShadowMaxLights", 0}}));
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 0u);
     CHECK(TargetRenderer->GetDevice().GetValidationStats().ErrorCount == 0u);
@@ -272,16 +268,16 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot shadow test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
     REQUIRE(TargetRenderer != nullptr);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
-    const core::Json LightJson = TargetRenderer->Inspect()["local_lights"];
-    CHECK(LightJson["shadow_atlas_tiles"] == 1u);
-    CHECK(LightJson["shadow_atlas_resolution"] == 4096u);
-    REQUIRE(LightJson["shadow_tile_sizes"].Size() == 1u);
+    const core::Json LightJson = TargetRenderer->Inspect()["LocalLights"];
+    CHECK(LightJson["ShadowAtlasTiles"] == 1u);
+    CHECK(LightJson["ShadowAtlasResolution"] == 4096u);
+    REQUIRE(LightJson["ShadowTileSizes"].Size() == 1u);
 
     render::ImageRgba8 Shadowed{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Shadowed, true));

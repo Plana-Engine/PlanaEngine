@@ -82,7 +82,7 @@ public:
     [[nodiscard]] u64 GetStreamLengthFrames(AudioStreamHandle Stream) const;
     [[nodiscard]] usize GetStreamCount() const noexcept;
 
-    u64 ReadFrames(u32 FrameCount, std::span<f32> Out);
+    u64 MixFrames(u32 FrameCount, std::span<f32> Out);
     [[nodiscard]] u64 GetClockFrames() const noexcept;
 
     // Keeps a copy of all sound mixed from here on, whatever else plays it, until TakeRecordedSamples.

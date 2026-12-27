@@ -1,13 +1,12 @@
 #include "InterpolationSystems.h"
 
 #include <limits>
-#include <span>
 #include <vector>
 
 #include "RuntimeWriteKey.h"
 #include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/cloth/ClothRuntimeComponent.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Types.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
@@ -26,14 +25,13 @@ using TickStartPoseWorld = world::SystemWorld<
         anim::SkinnedMeshRuntimeComponent,
         cloth::ClothRuntimeComponent,
         world::FixedTime>,
-    world::Writes<world::PreviousGlobalTransformRuntimeComponent, core::JobSystem>>;
+    world::Writes<world::PreviousGlobalTransformRuntimeComponent, core::JobPool>>;
 
 void RecordTickStartPoses(TickStartPoseWorld& World) {
     const u64 Tick = World.GetResource<world::FixedTime>().Tick;
     struct PoseCopy {
-        std::span<const core::Mat4> Joints;
-        std::span<const core::Mat4> Cloth;
-        std::vector<core::Mat4>* To = nullptr;
+        const world::SkinningPalette* From = nullptr;
+        world::SkinningPalette* To = nullptr;
     };
     std::vector<PoseCopy> Poses;
     World.Each<world::PreviousGlobalTransformRuntimeComponent>(
@@ -52,28 +50,22 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
             Previous.Tick = Tick;
             Previous.Shown = world::IsShown(World, Entity);
             const auto* Shown = World.TryGet<anim::SkinnedMeshRuntimeComponent>(Entity);
-            if (Shown != nullptr && !Shown->ShowsLeaderPose) {
-                const auto* Cloth = World.TryGet<cloth::ClothRuntimeComponent>(Entity);
-                Poses.push_back({
-                    .Joints = Shown->SkinningMatrices,
-                    .Cloth =
-                        Cloth != nullptr ? std::span<const core::Mat4>(Cloth->Matrices) : std::span<const core::Mat4>{},
-                    .To = &Previous.SkinningMatrices,
-                });
-            } else {
-                Previous.SkinningMatrices.clear();
+            const world::SkinningPalette* const Palette =
+                Shown != nullptr && !Shown->ShowsLeaderPose ? cloth::FindShownPalette(World, Entity) : nullptr;
+            if (Palette == nullptr) {
+                Previous.SkinningMatrices = {};
+            } else if (Previous.SkinningMatrices.GetRevision() != Palette->GetRevision()) {
+                Poses.push_back({.From = Palette, .To = &Previous.SkinningMatrices});
             }
         }
     );
     constexpr u32 PosesPerJob = 64;
-    core::JobSystem& Jobs = World.GetResource<core::JobSystem>();
-    Jobs.Wait(Jobs.ParallelFor(static_cast<u32>(Poses.size()), PosesPerJob, [&Poses](u32 Begin, u32 End) {
+    core::JobPool& Jobs = World.GetResource<core::JobPool>();
+    Jobs.ParallelFor(static_cast<u32>(Poses.size()), PosesPerJob, [&Poses](u32 Begin, u32 End) {
         for (u32 Pose = Begin; Pose < End; ++Pose) {
-            const auto& [Joints, Cloth, To] = Poses[Pose];
-            To->assign(Joints.begin(), Joints.end());
-            To->insert(To->end(), Cloth.begin(), Cloth.end());
+            *Poses[Pose].To = *Poses[Pose].From;
         }
-    }));
+    });
 }
 
 }  // namespace

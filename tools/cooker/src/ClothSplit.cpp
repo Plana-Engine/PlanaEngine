@@ -119,7 +119,7 @@ private:
             IsSplit(Corners[1], Corners[2]),
             IsSplit(Corners[2], Corners[0]),
         };
-        const auto Count = std::ranges::count(Splits, true);
+        const std::ptrdiff_t Count = std::ranges::count(Splits, true);
         // Turned until the first side is split and, of two, the third side is not.
         while (Count > 0 && Count < 3 && (!Splits[0] || Splits[2])) {
             std::ranges::rotate(Corners, Corners.begin() + 1);

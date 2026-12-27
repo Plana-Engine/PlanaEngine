@@ -7,12 +7,12 @@
 // has them and horror_sample.restore_checkpoint unlocks and opens them again on the first tick of play.
 // The chaser is not saved: it starts over at its marker (Chaser.h).
 
-#include <string_view>
 #include <vector>
 
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -24,7 +24,7 @@ namespace plana::games::horror_sample {
 inline constexpr core::StringId CheckpointSlot = "checkpoint"_id;
 
 struct CheckpointResource {
-    static constexpr std::string_view ResourceName = "Checkpoint";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     bool Reached = false;
     std::vector<world::EntityRef> UnlockedDoors;

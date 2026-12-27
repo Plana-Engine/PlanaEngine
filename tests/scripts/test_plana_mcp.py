@@ -67,15 +67,15 @@ class FakeEngine:
                 if not authenticated:
                     params = message.get("params", {})
                     reply = {"jsonrpc": "2.0", "id": message["id"]}
-                    if params.get("token") != self.token:
+                    if params.get("Token") != self.token:
                         reply["error"] = {"code": -32001, "message": "invalid agent token"}
-                    elif params.get("claim") and self.holder is not None:
+                    elif params.get("Claim") and self.holder is not None:
                         reply["error"] = {"code": plana_mcp.ENGINE_HELD_CODE, "message": "held"}
                     else:
                         authenticated = True
-                        if params.get("claim"):
+                        if params.get("Claim"):
                             self.holder = connection
-                        reply["result"] = {"authenticated": True, "executable": self.executable}
+                        reply["result"] = {"Authenticated": True, "Executable": self.executable}
                     connection.sendall(json.dumps(reply).encode("utf-8") + b"\n")
                     if not authenticated:
                         return
@@ -411,7 +411,7 @@ class SessionEngineTest(unittest.TestCase):
 
     def set_idle_exit_minutes(self, minutes):
         with open(self.preferences_file, "w", encoding="utf-8") as handle:
-            json.dump({"idle_engine_exit_minutes": minutes}, handle)
+            json.dump({"IdleEngineExitMinutes": minutes}, handle)
 
     def test_an_unused_own_engine_ends_and_the_next_call_says_what_is_gone(self):
         session, _ = self.relay_with_own_engine()
@@ -489,7 +489,7 @@ class SessionEngineTest(unittest.TestCase):
         self.assertEqual(plana_mcp.read_idle_exit_minutes(self.preferences_file), default)
         self.assertEqual(plana_mcp.read_idle_exit_minutes(""), default)
         for text in ("not json", "[]", "{}") + tuple(
-            json.dumps({"idle_engine_exit_minutes": value}) for value in (0, -1, 1.5, True, "15")
+            json.dumps({"IdleEngineExitMinutes": value}) for value in (0, -1, 1.5, True, "15")
         ):
             with open(self.preferences_file, "w", encoding="utf-8") as handle:
                 handle.write(text)

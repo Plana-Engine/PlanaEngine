@@ -6,7 +6,7 @@ empty value, which skips the whole job.
 
   pull_request   clang-tidy on Linux, which also compiles every file.
   merge_group    the debug build and all its tests on Windows and Linux, and the changed-line coverage. Several jobs
-                 compile the objects first.
+                 compile the objects first. ci.yml adds clang-tidy on Windows for the C++ files the entry changes.
   push           main, after the merge: what rarely fails or takes long, so clang-tidy, windows-release (build + tests),
                  the shipping games, the review movies and the sanitizers. main-health.yml runs failed jobs once more,
                  then reports them.

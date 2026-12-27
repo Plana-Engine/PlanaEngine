@@ -47,7 +47,7 @@ float3 KawaseUpsample(float2 Uv) {
 
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
-    if (Push.Mode == 0u) {
+    if (Push.Step == BloomStep::Prefilter) {
         float3 Color = min(KawaseDownsample(Input.Uv), float3(64.0, 64.0, 64.0));
         float Exposure = 1.0;
         if (Push.ExposureBufferBindless != 0xFFFFFFFFu) {
@@ -60,7 +60,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         float Contribution = max(Soft, Brightness - Push.Threshold) / max(Brightness, 1e-4);
         return float4(Color * saturate(Contribution), 1.0);
     }
-    if (Push.Mode == 1u) {
+    if (Push.Step == BloomStep::Downsample) {
         return float4(KawaseDownsample(Input.Uv), 1.0);
     }
 

@@ -27,6 +27,7 @@
 #include "plana/core/UiDrawList.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -44,6 +45,7 @@ struct EditorMenuItem {
     std::string Text;
     std::string Keys;
     bool Checked = false;
+    bool Disabled = false;
     bool GroupStart = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -57,7 +59,7 @@ struct ShellMenuRow {
 
 // What shell.ui.json shows; EditorSession rewrites it every frame. What a panel shows is in the panel's header.
 struct EditorShellResource {
-    static constexpr std::string_view ResourceName = "EditorShell";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // The menu bar's menus (File, Edit, Create, View, Window, Help), their submenus and the Main Toolbar's play
     // options.
@@ -71,6 +73,9 @@ struct EditorShellResource {
     std::vector<EditorMenuItem> HelpMenu;
     std::vector<EditorMenuItem> PlayOptionsMenu;
     std::vector<EditorMenuItem> SnapMenu;
+    // Opened by a right click on a row of the Outliner or a tile of the Content Browser.
+    std::vector<EditorMenuItem> SelectedMenu;
+    std::vector<EditorMenuItem> ContentMenu;
     // Main Toolbar: the shortcut labels in its tooltips, and Undo / Redo greyed out when there is nothing to take back.
     std::string SaveKeys;
     std::string UndoKeys;
@@ -105,6 +110,7 @@ struct EditorShellResource {
     std::string PlayStateStyle = "editor_muted";
     // Status line: the last Editor message, the tick, and the visualization mode and play speed when not the default.
     std::string Status;
+    std::string StatusStyle = "editor_muted";
     // The Git checkout the game's content is in ("PlanaEngine / main").
     std::string GitStatus = "editor.git.not_connected";
     std::string GitCheckout;
@@ -120,14 +126,24 @@ struct EditorShellResource {
     std::string ViewportFrame = "editor_view_editing";
     std::string HelpKeys;
     std::string ReleaseKeys;
+    std::string PauseKeys;
+    std::string WindowLeft = "0px";
+    std::string WindowTop = "0px";
     std::string ImmersiveKeys;
     bool Immersive = false;
     // The bottom panel under the 3D view: its Hide button and the status bar's panel buttons take it out of the layout.
     bool BottomPanelShown = true;
     bool StatusButtonsShown = false;
+    // What is being dragged, beside the pointer.
+    std::string Dragged;
+    std::string DraggedLeft = "0px";
+    std::string DraggedTop = "0px";
+    bool DraggedShown = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+struct EditorLayout;
 
 inline constexpr std::string_view EditorShellScreen = "engine://editor/ui/shell.ui.json";
 
@@ -152,19 +168,30 @@ public:
     // Takes the pointer of this frame, and the typed text while one of its fields is edited; returns the actions asked.
     // Before HandleInput, also in a frame that skips it.
     void ReadPointer(const platform::InputFrame& Input);
+    // Nothing is under the pointer any more, so no tooltip stays open.
+    void LeavePointer();
     [[nodiscard]] std::vector<ui::UiRequestedAction> HandleInput(const platform::InputFrame& Input);
+    // The file path or entity uuid being dragged.
+    [[nodiscard]] const std::optional<std::string>& GetDragged() const noexcept;
+    // Window pixels of one px of the shell's screens.
+    [[nodiscard]] f32 GetScale() const;
     // The left button went down on the node named Name and is still down.
     [[nodiscard]] bool IsHeld(std::string_view Name) const;
     // True while one of the shell's text fields is edited: keys are typing, not shortcuts.
     [[nodiscard]] bool IsEditingText() const noexcept;
     // Whether the text field with the focus has any text.
     [[nodiscard]] bool HoldsText() const;
+    // Whether it took typing back that a redo types again.
+    [[nodiscard]] bool HasUndoneTyping() const;
     [[nodiscard]] bool IsPointerOn(std::string_view Name) const;
     // Leaves the field being typed in, as a click elsewhere does, and gives what it asks for.
     [[nodiscard]] std::vector<ui::UiRequestedAction> FinishTyping();
-    // Lays out and draws the shell over a display of Width x Height pixels.
-    void Update(f64 DeltaSec, u32 Width, u32 Height);
+    // Lays out and draws the shell over the whole display.
+    void Update(f64 DeltaSec);
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
+    // The sizes, tabs and shown panels a person changed, and back.
+    void SaveLayout(EditorLayout& Layout) const;
+    void RestoreLayout(const EditorLayout& Layout);
     // The texture the shell's TextureNodes named Name show, such as "viewport".
     void SetTexture(core::StringId Name, ui::UiImageInfo Texture);
     // The shapes the shell's DrawingNodes named Name show.
@@ -172,6 +199,9 @@ public:
     // Focuses the text field named Name, sets its text (without Text it keeps what it holds) and starts editing it with
     // the caret at the end.
     void EditText(std::string_view Name, std::optional<std::string> Text);
+    // Adds a line to the text field named Name; the focus and the caret stay where they are.
+    void AddFieldLine(std::string_view Name, std::string_view Line);
+    [[nodiscard]] std::string GetFieldText(std::string_view Name) const;
     // True when the scrolling node named Name shows its end (or has nothing to scroll), as last laid out.
     [[nodiscard]] bool IsScrolledToEnd(std::string_view Name) const;
     // Makes the node named Name a child of Parent; the order of children is that of the screen file.
@@ -199,7 +229,7 @@ public:
     // The menu row's label as shown.
     [[nodiscard]] std::string DescribeMenuItem(const EditorMenuItem& Item) const;
     // Where the pointer was in the last input, in display pixels; nothing while the game holds the mouse.
-    [[nodiscard]] std::optional<core::Vec2> GetPointer() const noexcept;
+    [[nodiscard]] std::optional<core::Vec2> TryGetPointer() const noexcept;
 
     // The rect of a shell node by name, such as a region page ("page_details"); nothing while it is hidden (its tab
     // is not selected).

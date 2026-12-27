@@ -30,6 +30,7 @@ struct AssetManager::MovedKeysInUse {
     std::vector<std::string> Materials;
     std::vector<std::string> Skeletons;
     std::vector<std::string> Animations;
+    std::vector<std::string> Terrains;
 };
 
 // What a manifest named when it was last read: a key it stops naming goes away with the next read.
@@ -40,14 +41,14 @@ struct AssetManager::ManifestKeys {
 
 struct AssetManager::ImplState {
     platform::VirtualFileSystem* Vfs = nullptr;
-    core::JobSystem* Jobs = nullptr;
+    core::JobPool* Jobs = nullptr;
     std::atomic<bool> Initialized{false};
     std::atomic<bool> AcceptingRequests{false};
     std::shared_ptr<AssetManagerToken> LeaseToken;
 
     mutable std::shared_mutex TableMutex;
 
-    std::unordered_map<std::string, std::string> LogicalToCookedPath;
+    std::unordered_map<std::string, CookedAssetEntry> CookedAssets;
     std::unordered_map<
         std::string,
         std::unique_ptr<const CookedModelEntry>,
@@ -65,6 +66,7 @@ struct AssetManager::ImplState {
     AssetTable<MaterialAssetData, MaterialAssetHandle> Materials;
     AssetTable<SkeletonAssetData, SkeletonAssetHandle> Skeletons;
     AssetTable<AnimationAssetData, AnimationAssetHandle> Animations;
+    AssetTable<TerrainAssetData, TerrainAssetHandle> Terrains;
 
     mutable std::mutex JobsMutex;
     std::vector<core::JobHandle> ActiveJobs;
@@ -83,9 +85,11 @@ struct AssetManager::ImplState {
             return Self.Materials;
         } else if constexpr (std::is_same_v<HandleType, SkeletonAssetHandle>) {
             return Self.Skeletons;
-        } else {
-            static_assert(std::is_same_v<HandleType, AnimationAssetHandle>);
+        } else if constexpr (std::is_same_v<HandleType, AnimationAssetHandle>) {
             return Self.Animations;
+        } else {
+            static_assert(std::is_same_v<HandleType, TerrainAssetHandle>);
+            return Self.Terrains;
         }
     }
 
@@ -96,6 +100,7 @@ struct AssetManager::ImplState {
             .Materials = Materials.FreeMoved(Moved),
             .Skeletons = Skeletons.FreeMoved(Moved),
             .Animations = Animations.FreeMoved(Moved),
+            .Terrains = Terrains.FreeMoved(Moved),
         };
     }
 
@@ -128,8 +133,8 @@ struct AssetManager::ImplState {
         if (CleanKey.empty()) {
             return {};
         }
-        if (const auto Found = LogicalToCookedPath.find(CleanKey); Found != LogicalToCookedPath.end()) {
-            return Found->second;
+        if (const auto Found = CookedAssets.find(CleanKey); Found != CookedAssets.end()) {
+            return Found->second.CookedPath;
         }
         return CleanKey;
     }
@@ -298,7 +303,7 @@ struct AssetManager::ImplState {
 
         if (!Job.IsValid()) {
             FailedLoads.fetch_add(1, std::memory_order_relaxed);
-            PLANA_LOG_WARN("Job system refused the load of {} '{}'", KindName, Key);
+            PLANA_LOG_WARN("Job pool refused the load of {} '{}'", KindName, Key);
             ReleasePendingLoad();
             return Handle;
         }
@@ -354,7 +359,7 @@ AssetManager::~AssetManager() {
 
 bool AssetManager::Initialize(
     platform::VirtualFileSystem& InVfs,
-    core::JobSystem& InJobs,
+    core::JobPool& InJobs,
     std::string_view ManifestLogicalPath
 ) {
     if (Impl->Initialized.load(std::memory_order_acquire)) {
@@ -386,7 +391,7 @@ void AssetManager::Shutdown() {
 
     {
         std::unique_lock Lock(Impl->TableMutex);
-        Impl->LogicalToCookedPath.clear();
+        Impl->CookedAssets.clear();
         Impl->CookedModels.clear();
         Impl->KeysByManifest.clear();
         Impl->RetiredCookedModels.clear();
@@ -398,6 +403,7 @@ void AssetManager::Shutdown() {
         Impl->Materials.Clear();
         Impl->Skeletons.Clear();
         Impl->Animations.Clear();
+        Impl->Terrains.Clear();
     }
 
     if (Impl->LeaseToken) {
@@ -429,11 +435,11 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         std::unique_lock Lock(Impl->TableMutex);
         ManifestKeys& Keys = Impl->KeysByManifest[std::string(ManifestLogicalPath)];
         for (const std::string& Key : Keys.Assets) {
-            if (Manifest->CookedPathByKey.contains(Key)) {
+            if (Manifest->AssetsByKey.contains(Key)) {
                 continue;
             }
-            if (auto Route = Impl->LogicalToCookedPath.extract(Key)) {
-                Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Route.mapped())});
+            if (auto Gone = Impl->CookedAssets.extract(Key)) {
+                Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Gone.mapped().CookedPath)});
             }
         }
         for (const std::string& Key : Keys.Models) {
@@ -445,13 +451,13 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
             }
         }
         Keys = {};
-        for (auto& [Key, Cooked] : Manifest->CookedPathByKey) {
+        for (auto& [Key, Cooked] : Manifest->AssetsByKey) {
             Keys.Assets.push_back(Key);
-            std::string& Route = Impl->LogicalToCookedPath[Key];
-            if (!Route.empty() && Route != Cooked) {
-                Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Route)});
+            CookedAssetEntry& Known = Impl->CookedAssets[Key];
+            if (!Known.CookedPath.empty() && Known.CookedPath != Cooked.CookedPath) {
+                Moved.push_back(MovedAssetRoute{.Key = Key, .OldCookedPath = std::move(Known.CookedPath)});
             }
-            Route = std::move(Cooked);
+            Known = std::move(Cooked);
         }
         std::ranges::sort(Moved, {}, &MovedAssetRoute::Key);
         for (auto& [Key, Model] : Manifest->ModelsByKey) {
@@ -471,6 +477,7 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         Impl->Materials.PurgeFailed();
         Impl->Skeletons.PurgeFailed();
         Impl->Animations.PurgeFailed();
+        Impl->Terrains.PurgeFailed();
     }
     LoadMoved(InUse);
     Impl->ManifestRevision.fetch_add(1, std::memory_order_release);
@@ -497,11 +504,13 @@ void AssetManager::LoadMoved(const MovedKeysInUse& InUse) {
     const auto Materials = LoadAll(InUse.Materials, &AssetManager::LoadMaterialAsync);
     const auto Skeletons = LoadAll(InUse.Skeletons, &AssetManager::LoadSkeletonAsync);
     const auto Animations = LoadAll(InUse.Animations, &AssetManager::LoadAnimationAsync);
+    const auto Terrains = LoadAll(InUse.Terrains, &AssetManager::LoadTerrainAsync);
     WaitAll(Meshes);
     WaitAll(Textures);
     WaitAll(Materials);
     WaitAll(Skeletons);
     WaitAll(Animations);
+    WaitAll(Terrains);
 }
 
 u64 AssetManager::GetManifestRevision() const noexcept {
@@ -544,7 +553,7 @@ core::JobHandle AssetManager::ReadChunkAsync(
     });
 
     if (!Handle.IsValid()) {
-        PLANA_LOG_WARN("Job system refused the chunk read of '{}'", Path);
+        PLANA_LOG_WARN("Job pool refused the chunk read of '{}'", Path);
         Impl->ReleasePendingLoad();
         if (CompletionCallback) {
             CompletionCallback(ChunkReadResult{.OffsetBytes = OffsetBytes});
@@ -555,12 +564,27 @@ core::JobHandle AssetManager::ReadChunkAsync(
     return Handle;
 }
 
-std::string AssetManager::ResolveCookedPath(std::string_view AssetKey) const {
+std::optional<std::string> AssetManager::FindCookedPath(std::string_view AssetKey) const {
     if (!IsInitialized()) {
-        return {};
+        return std::nullopt;
     }
     std::shared_lock Lock(Impl->TableMutex);
-    return Impl->ResolveCookedUnlocked(AssetKey);
+    const auto Found = Impl->CookedAssets.find(std::string(CheckAssetKey(AssetKey)));
+    return Found != Impl->CookedAssets.end() ? std::optional(Found->second.CookedPath) : std::nullopt;
+}
+
+bool AssetManager::IsSameAsset(std::string_view AssetKey, std::string_view OtherKey) const {
+    if (!IsInitialized()) {
+        return AssetKey == OtherKey;
+    }
+    std::shared_lock Lock(Impl->TableMutex);
+    return Impl->ResolveCookedUnlocked(AssetKey) == Impl->ResolveCookedUnlocked(OtherKey);
+}
+
+AssetKind AssetManager::GetCookedKind(std::string_view AssetKey) const {
+    std::shared_lock Lock(Impl->TableMutex);
+    const auto Found = Impl->CookedAssets.find(std::string(AssetKey));
+    return Found != Impl->CookedAssets.end() ? Found->second.Kind : AssetKind::Unknown;
 }
 
 const CookedModelEntry* AssetManager::FindCookedModel(std::string_view SourceLogicalPath) const {
@@ -684,7 +708,7 @@ MeshLease AssetManager::RegisterMemoryMesh(std::string_view LogicalKey, MeshAsse
     return Adopt(Impl->RegisterMemory(Impl->Meshes, LogicalKey, std::move(Data)));
 }
 
-MeshAssetPtr AssetManager::GetMesh(MeshAssetHandle Handle) const {
+MeshAssetPtr AssetManager::TryGetMesh(MeshAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Meshes.Get(Handle);
 }
@@ -703,7 +727,7 @@ TextureLease AssetManager::RegisterMemoryTexture(std::string_view LogicalKey, Te
     return Adopt(Impl->RegisterMemory(Impl->Textures, LogicalKey, std::move(Data)));
 }
 
-TextureAssetPtr AssetManager::GetTexture(TextureAssetHandle Handle) const {
+TextureAssetPtr AssetManager::TryGetTexture(TextureAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Textures.Get(Handle);
 }
@@ -722,7 +746,7 @@ MaterialLease AssetManager::RegisterMemoryMaterial(std::string_view LogicalKey, 
     return Adopt(Impl->RegisterMemory(Impl->Materials, LogicalKey, std::move(Data)));
 }
 
-MaterialAssetPtr AssetManager::GetMaterial(MaterialAssetHandle Handle) const {
+MaterialAssetPtr AssetManager::TryGetMaterial(MaterialAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Materials.Get(Handle);
 }
@@ -741,7 +765,7 @@ SkeletonLease AssetManager::RegisterMemorySkeleton(std::string_view LogicalKey, 
     return Adopt(Impl->RegisterMemory(Impl->Skeletons, LogicalKey, std::move(Data)));
 }
 
-SkeletonAssetPtr AssetManager::GetSkeleton(SkeletonAssetHandle Handle) const {
+SkeletonAssetPtr AssetManager::TryGetSkeleton(SkeletonAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Skeletons.Get(Handle);
 }
@@ -760,9 +784,28 @@ AnimationLease AssetManager::RegisterMemoryAnimation(std::string_view LogicalKey
     return Adopt(Impl->RegisterMemory(Impl->Animations, LogicalKey, std::move(Data)));
 }
 
-AnimationAssetPtr AssetManager::GetAnimation(AnimationAssetHandle Handle) const {
+AnimationAssetPtr AssetManager::TryGetAnimation(AnimationAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Animations.Get(Handle);
+}
+
+TerrainLease AssetManager::LoadTerrainAsync(std::string_view AssetKey) {
+    return Adopt(Impl->RequestAsync(Impl->Terrains, AssetKey, "terrain", &ReadCookedTerrain));
+}
+
+TerrainLease AssetManager::LoadTerrainSync(std::string_view AssetKey) {
+    TerrainLease Lease = LoadTerrainAsync(AssetKey);
+    Wait(Lease.Get());
+    return Lease;
+}
+
+TerrainLease AssetManager::RegisterMemoryTerrain(std::string_view LogicalKey, TerrainAssetData Data) {
+    return Adopt(Impl->RegisterMemory(Impl->Terrains, LogicalKey, std::move(Data)));
+}
+
+TerrainAssetPtr AssetManager::TryGetTerrain(TerrainAssetHandle Handle) const {
+    std::shared_lock Lock(Impl->TableMutex);
+    return Impl->Terrains.Get(Handle);
 }
 
 template <typename HandleType>
@@ -826,7 +869,7 @@ u32 AssetManager::CollectUnreferenced() {
     std::unique_lock Lock(Impl->TableMutex);
     return Impl->Meshes.CollectUnreferenced() + Impl->Textures.CollectUnreferenced() +
         Impl->Materials.CollectUnreferenced() + Impl->Skeletons.CollectUnreferenced() +
-        Impl->Animations.CollectUnreferenced();
+        Impl->Animations.CollectUnreferenced() + Impl->Terrains.CollectUnreferenced();
 }
 
 u32 AssetManager::GetPendingAsyncCount() const noexcept {
@@ -835,23 +878,24 @@ u32 AssetManager::GetPendingAsyncCount() const noexcept {
 
 core::Json AssetManager::Inspect() const {
     if (!Impl) {
-        return core::Json{{"subsystem", "plana::asset::AssetManager"}, {"initialized", false}};
+        return core::Json{{"Subsystem", "plana::asset::AssetManager"}, {"Initialized", false}};
     }
 
     std::shared_lock Lock(Impl->TableMutex);
     return core::Json{
-        {"subsystem", "plana::asset::AssetManager"},
-        {"initialized", Impl->Initialized.load(std::memory_order_acquire)},
-        {"manifest_routes", Impl->LogicalToCookedPath.size()},
-        {"model_prefabs", Impl->CookedModels.size()},
-        {"alive_meshes", Impl->Meshes.CountAlive()},
-        {"alive_textures", Impl->Textures.CountAlive()},
-        {"alive_materials", Impl->Materials.CountAlive()},
-        {"alive_skeletons", Impl->Skeletons.CountAlive()},
-        {"alive_animations", Impl->Animations.CountAlive()},
-        {"pending_async_loads", Impl->PendingAsyncLoads.load(std::memory_order_relaxed)},
-        {"completed_async_loads", Impl->CompletedAsyncLoads.load(std::memory_order_relaxed)},
-        {"failed_loads", Impl->FailedLoads.load(std::memory_order_relaxed)},
+        {"Subsystem", "plana::asset::AssetManager"},
+        {"Initialized", Impl->Initialized.load(std::memory_order_acquire)},
+        {"ManifestRoutes", Impl->CookedAssets.size()},
+        {"ModelPrefabs", Impl->CookedModels.size()},
+        {"AliveMeshes", Impl->Meshes.CountAlive()},
+        {"AliveTextures", Impl->Textures.CountAlive()},
+        {"AliveMaterials", Impl->Materials.CountAlive()},
+        {"AliveSkeletons", Impl->Skeletons.CountAlive()},
+        {"AliveAnimations", Impl->Animations.CountAlive()},
+        {"AliveTerrains", Impl->Terrains.CountAlive()},
+        {"PendingAsyncLoads", Impl->PendingAsyncLoads.load(std::memory_order_relaxed)},
+        {"CompletedAsyncLoads", Impl->CompletedAsyncLoads.load(std::memory_order_relaxed)},
+        {"FailedLoads", Impl->FailedLoads.load(std::memory_order_relaxed)},
     };
 }
 
@@ -914,5 +958,10 @@ template class AssetLease<AnimationAssetHandle>;
 template void AssetManager::Wait(AnimationAssetHandle);
 template AssetLoadState AssetManager::GetState(AnimationAssetHandle) const;
 template u32 AssetManager::GetRefCount(AnimationAssetHandle) const;
+
+template class AssetLease<TerrainAssetHandle>;
+template void AssetManager::Wait(TerrainAssetHandle);
+template AssetLoadState AssetManager::GetState(TerrainAssetHandle) const;
+template u32 AssetManager::GetRefCount(TerrainAssetHandle) const;
 
 }  // namespace plana::asset

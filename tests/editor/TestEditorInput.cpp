@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "PrefabYard.h"
+#include "TestContentFiles.h"
 #include "TestGpu.h"
 #include "YardShell.h"
 #include "plana/agent/EditSource.h"
@@ -27,7 +28,7 @@ using test::YardShell;
 namespace {
 
 struct ClickCountResource {
-    static constexpr std::string_view ResourceName = "ClickCount";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Clicks = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -64,15 +65,15 @@ public:
 // Its button covers the left half of the game's picture.
 [[nodiscard]] core::Json MakeButtonScreen() {
     return {
-        {"schema_version", 5},
-        {"screen", "start"},
-        {"entities",
-         {{{"name", "start"},
-           {"components",
+        {"SchemaVersion", 5},
+        {"Screen", "start"},
+        {"Entities",
+         {{{"Name", "start"},
+           {"Components",
             {{"Node",
-              {{"position_type", "Absolute"}, {"left", "0px"}, {"top", "0px"}, {"width", "50%"}, {"height", "100%"}}},
-             {"Button", {{"style", "button"}}},
-             {"UiAction", {{"name", "menu.start"}}}}}}}},
+              {{"PositionType", "Absolute"}, {"Left", "0px"}, {"Top", "0px"}, {"Width", "50%"}, {"Height", "100%"}}},
+             {"Button", {{"Style", "button"}}},
+             {"UiAction", {{"Name", "menu.start"}}}}}}}},
     };
 }
 
@@ -124,16 +125,16 @@ TEST_CASE("plana::editor an agent's input plays the game and leaves the Editor a
     const auto Play = [&](const core::Json& Input) {
         REQUIRE(Test.Yard.GetCommands().Invoke(
             "sim_step",
-            {{"frames", 2}, {"inputs", core::Json::MakeArray({Input})}},
+            {{"Frames", 2}, {"Inputs", core::Json::MakeArray({Input})}},
             agent::EditSource::Agent("chat")
         ));
         Test.Step(1);
     };
-    Play({{"keys", {"Delete"}}});
+    Play({{"Keys", {"Delete"}}});
     CHECK(Test.Yard.HasEntity(PrefabYard::PostUuid));
-    Play({{"keys", {"MouseLeft"}}, {"pointer", {Row.x, Row.y}}});
+    Play({{"Keys", {"MouseLeft"}}, {"Pointer", {Row.x, Row.y}}});
     CHECK(Test.IsSelected(PrefabYard::PostUuid));
-    Play({{"keys", {"F8"}}});
+    Play({{"Keys", {"F8"}}});
     CHECK(Test.Session.GetPlayState() != editor::EditorPlayState::Playing);
 }
 
@@ -166,6 +167,7 @@ TEST_CASE("plana::editor Delete with a Content Browser file picked keeps the sel
     }
     Test.Session.BringContentBrowserToFront();
     Test.Session.SelectEntity(Test.Yard.Find(PrefabYard::PostUuid));
+    test::WaitForContentFiles(Test.Yard.GetEngine(), Test.Session);
     Test.Step(2);
     Test.Click(Test.MiddleOf("tile"));
     Test.Press(KeyCode::Delete);

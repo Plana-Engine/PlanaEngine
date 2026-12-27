@@ -1,13 +1,11 @@
 #include "CookerFiles.h"
 
 #include <algorithm>
-#include <chrono>
 #include <format>
 #include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -25,25 +23,45 @@ namespace {
 
 constexpr std::string_view SidecarSuffix = ".cook.json";
 
-// The build cooks files in parallel, one cooker process each, and all of them add to one manifest.
-[[nodiscard]] core::Result<platform::ExclusiveFileLock> WaitForManifestLock(
-    const std::filesystem::path& OutputDirectory
-) {
-    // In the temporary folder: everything inside a cooked directory ships with the game.
+using FileClock = std::filesystem::file_time_type::clock;
+
+// The time of a cooked file that the manifest does not list says when it was last needed.
+bool MarkAsNeededNow(const std::filesystem::path& File) {
     std::error_code Ec;
-    const std::string Directory = PathToUtf8(std::filesystem::weakly_canonical(OutputDirectory, Ec));
-    const std::filesystem::path LockFile = std::filesystem::temp_directory_path(Ec) /
-        std::format("plana_cook_{:016x}.lock", core::HashString64(Directory));
-    constexpr std::chrono::milliseconds RetryInterval{5};
-    constexpr std::chrono::seconds GiveUpAfter{60};
-    const std::chrono::steady_clock::time_point Deadline = std::chrono::steady_clock::now() + GiveUpAfter;
-    while (true) {
-        core::Result<platform::ExclusiveFileLock> Lock = platform::ExclusiveFileLock::TryAcquire(LockFile);
-        const bool HeldByAnother = !Lock && Lock.error().Code == core::ErrorCode::Refused;
-        if (!HeldByAnother || std::chrono::steady_clock::now() >= Deadline) {
-            return Lock;
+    std::filesystem::last_write_time(File, FileClock::now(), Ec);
+    return !Ec;
+}
+
+[[nodiscard]] bool IsOlderThan(const std::filesystem::path& File, FileClock::duration Age) {
+    std::error_code Ec;
+    const std::filesystem::file_time_type Time = std::filesystem::last_write_time(File, Ec);
+    return !Ec && FileClock::now() - Time > Age;
+}
+
+// "<content hash>.passet", also with what WriteFileAtomic adds until such a file is whole.
+[[nodiscard]] bool IsNameOfCookedFile(std::string_view Name) {
+    constexpr usize HashLength = 36;
+    return Name.size() > HashLength && Name.substr(HashLength).starts_with(".passet") &&
+        core::Uuid::Parse(Name.substr(0, HashLength)).has_value();
+}
+
+// For the holder of the manifest's lock. A file that is in use on Windows stays until the next time.
+void RemoveOldUnlistedFiles(const std::filesystem::path& OutputDirectory, const std::set<std::string>& Listed) {
+    std::vector<std::filesystem::path> Old;
+    std::error_code Ec;
+    for (std::filesystem::directory_iterator It(OutputDirectory, Ec), End; !Ec && It != End; It.increment(Ec)) {
+        const std::string Name = PathToUtf8(It->path().filename());
+        if (IsNameOfCookedFile(Name) && !Listed.contains("cooked/" + Name) && IsOlderThan(It->path(), MinUnlistedAge)) {
+            Old.push_back(It->path());
         }
-        std::this_thread::sleep_for(RetryInterval);
+    }
+    u32 RemovedCount = 0;
+    for (const std::filesystem::path& File : Old) {
+        std::error_code RemoveEc;
+        RemovedCount += std::filesystem::remove(File, RemoveEc) ? 1u : 0u;
+    }
+    if (RemovedCount > 0) {
+        PLANA_LOG_INFO("Removed {} old cooked files from {}", RemovedCount, PathToUtf8(OutputDirectory));
     }
 }
 
@@ -112,6 +130,14 @@ std::string CookedMeshKey(std::string_view ModelPrefix, usize MeshIndex) {
     return std::format("{}/mesh_{}", ModelPrefix, MeshIndex);
 }
 
+std::filesystem::path ManifestLockFile(const std::filesystem::path& OutputDirectory) {
+    // In the temporary folder: everything inside a cooked directory ships with the game.
+    std::error_code Ec;
+    const std::string Directory = PathToUtf8(std::filesystem::weakly_canonical(OutputDirectory, Ec));
+    return std::filesystem::temp_directory_path(Ec) /
+        std::format("plana_cook_{:016x}.lock", core::HashString64(Directory));
+}
+
 std::string CookedFileName(const core::Uuid& ContentHash) {
     return ContentHash.ToString() + ".passet";
 }
@@ -126,7 +152,18 @@ core::Result<CookedFileWrite> WriteCookedFile(
     std::error_code Ec;
     if (!Force && std::filesystem::exists(PhysicalOut, Ec) &&
         std::filesystem::file_size(PhysicalOut, Ec) == ContainerBytes.size()) {
-        return CookedFileWrite::SkippedUpToDate;
+        if (!IsOlderThan(PhysicalOut, MinUnlistedAge / 2)) {
+            return CookedFileWrite::SkippedUpToDate;
+        }
+        // Another cooker could be about to remove it.
+        const core::Result<platform::ExclusiveFileLock> Lock =
+            platform::ExclusiveFileLock::Acquire(ManifestLockFile(OutputDirectory));
+        if (!Lock) {
+            return core::Fail(Lock.error().WithContext("failed locking manifest"));
+        }
+        if (MarkAsNeededNow(PhysicalOut)) {
+            return CookedFileWrite::SkippedUpToDate;
+        }
     }
     if (core::Result<void> Written = WriteFileAtomic(PhysicalOut, ContainerBytes); !Written) {
         return core::Fail(Written.error());
@@ -140,9 +177,9 @@ std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDirector
 
 core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile) {
     core::Json Manifest{
-        {"schema_version", asset::AssetManifestSchemaVersion},
-        {"assets", core::Json::MakeObject()},
-        {"models", core::Json::MakeObject()},
+        {"SchemaVersion", asset::AssetManifestSchemaVersion},
+        {"Assets", core::Json::MakeObject()},
+        {"Models", core::Json::MakeObject()},
     };
     // Only a file is read: on Linux a folder of that name opens and then throws on the first read.
     std::error_code Ec;
@@ -164,16 +201,8 @@ core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile)
     u32 SchemaVersion = 0;
     core::Json Assets = core::Json::MakeObject();
     core::Json Models = core::Json::MakeObject();
-    Reader.Read("schema_version", SchemaVersion);
-    Reader.Read("assets", Assets);
-    Reader.Read("models", Models);
-    if (const core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(Read.error());
-    }
-    if (!Assets.IsObject() || !Models.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "asset manifest: 'assets' and 'models' must be objects");
-    }
-    if (SchemaVersion != asset::AssetManifestSchemaVersion) {
+    Reader.Read("SchemaVersion", SchemaVersion);
+    if (!Reader.HasError() && SchemaVersion != asset::AssetManifestSchemaVersion) {
         PLANA_LOG_WARN(
             "'{}' has schema version {} instead of {}; it starts empty and every asset has to be cooked again",
             PathToUtf8(ManifestFile),
@@ -182,29 +211,49 @@ core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile)
         );
         return Manifest;
     }
-    Manifest["assets"] = std::move(Assets);
-    Manifest["models"] = std::move(Models);
+    Reader.Read("Assets", Assets);
+    Reader.Read("Models", Models);
+    if (const core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
+    }
+    if (!Assets.IsObject() || !Models.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "asset manifest: 'Assets' and 'Models' must be objects");
+    }
+    Manifest["Assets"] = std::move(Assets);
+    Manifest["Models"] = std::move(Models);
     return Manifest;
 }
 
 core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind) {
     return {
-        {"cooked_path", "cooked/" + CookedFileName(ContentHash)},
-        {"content_hash", ContentHash.ToString()},
-        {"kind", core::EnumName(Kind)},
+        {"CookedPath", "cooked/" + CookedFileName(ContentHash)},
+        {"ContentHash", ContentHash.ToString()},
+        {"Kind", core::EnumName(Kind)},
     };
 }
 
 std::string CookedPathOf(const core::Json& ManifestAsset) {
     const std::string* const Path = ManifestAsset.AsString();
-    return Path != nullptr ? *Path : ManifestAsset.StringOr("cooked_path");
+    return Path != nullptr ? *Path : ManifestAsset.StringOr("CookedPath");
+}
+
+std::set<std::string> ListCookedPaths(const core::Json& Manifest) {
+    std::set<std::string> Paths;
+    if (const core::Json* const Assets = Manifest.Find("Assets"); Assets != nullptr) {
+        for (const auto& [Key, Asset] : Assets->Members()) {
+            Paths.insert(CookedPathOf(Asset));
+        }
+    }
+    return Paths;
 }
 
 core::Result<void> UpdateManifest(
     const std::filesystem::path& OutputDirectory,
     const std::function<void(core::Json& Manifest)>& Change
 ) {
-    const core::Result<platform::ExclusiveFileLock> Lock = WaitForManifestLock(OutputDirectory);
+    // The build cooks files in parallel, one cooker process each, and all of them add to one manifest.
+    const std::filesystem::path LockFile = ManifestLockFile(OutputDirectory);
+    const core::Result<platform::ExclusiveFileLock> Lock = platform::ExclusiveFileLock::Acquire(LockFile);
     if (!Lock) {
         return core::Fail(Lock.error().WithContext("failed locking manifest"));
     }
@@ -213,15 +262,26 @@ core::Result<void> UpdateManifest(
     if (!Manifest) {
         return core::Fail(Manifest.error().WithContext("failed reading manifest"));
     }
+    const std::set<std::string> ListedBefore = ListCookedPaths(*Manifest);
     Change(*Manifest);
     const std::string Text = core::ToCanonicalJsonText(*Manifest);
     // A running engine reads the manifest again whenever the file changes.
     const core::Result<std::vector<u8>> Current = platform::ReadFileBytes(ManifestFile);
-    if (Current && std::ranges::equal(*Current, core::TextBytes(Text))) {
-        return {};
+    if (!Current || !std::ranges::equal(*Current, core::TextBytes(Text))) {
+        if (core::Result<void> Written = WriteFileAtomic(ManifestFile, core::TextBytes(Text)); !Written) {
+            return core::Fail(Written.error().WithContext("failed writing manifest"));
+        }
     }
-    if (core::Result<void> Written = WriteFileAtomic(ManifestFile, core::TextBytes(Text)); !Written) {
-        return core::Fail(Written.error().WithContext("failed writing manifest"));
+
+    const std::set<std::string> Listed = ListCookedPaths(*Manifest);
+    for (const std::string& Path : ListedBefore) {
+        if (!Listed.contains(Path)) {
+            MarkAsNeededNow(OutputDirectory / Utf8ToPath(Path).filename());
+        }
+    }
+    // The time of the lock file says when old files were last removed.
+    if (IsOlderThan(LockFile, MinUnlistedAge) && MarkAsNeededNow(LockFile)) {
+        RemoveOldUnlistedFiles(OutputDirectory, Listed);
     }
     return {};
 }
@@ -273,7 +333,7 @@ core::Result<CookedFile> WriteCookedAsset(
 
     Result.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
     const core::Result<void> Updated = UpdateManifest(OutputDirectory, [&](core::Json& Manifest) {
-        Manifest["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
+        Manifest["Assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
     });
     if (!Updated) {
         return core::Fail(Updated.error());
@@ -291,7 +351,7 @@ std::optional<std::string> FindCookedPathMadeFrom(
     if (!Manifest) {
         return std::nullopt;
     }
-    const std::string* CookedPath = (*Manifest)["assets"][std::string(Key)]["cooked_path"].AsString();
+    const std::string* CookedPath = (*Manifest)["Assets"][std::string(Key)]["CookedPath"].AsString();
     if (CookedPath == nullptr) {
         return std::nullopt;
     }

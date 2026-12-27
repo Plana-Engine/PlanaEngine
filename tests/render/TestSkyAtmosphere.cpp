@@ -15,6 +15,7 @@
 #include "plana/render/SkyAtmosphere.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/weather/WeatherComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -86,7 +87,7 @@ bool StartEngine(runtime::Runtime& Engine, const std::string& Name) {
     if (!Engine.Initialize(test::MakeGpuSceneConfig(Name, ""))) {
         return false;
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "None"}, {"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "None"}, {"AutoExposureEnabled", false}}));
     return true;
 }
 
@@ -126,6 +127,52 @@ TEST_CASE("The air dims and reddens the light of a low sun and hides a sun below
     }
 }
 
+TEST_CASE("The colors of a painted sky blend with the height of the sun", "[render][sky]") {
+    render_extract::SkyColorsComponent Colors;
+    CHECK(Colors.AtSunHeight(core::Degrees{12.0f}) == render::RenderSkyColorFactors{});
+    Colors.HighSun.ZenithFactor = {1.0f, 1.0f, 3.0f};
+    Colors.LowSun.ZenithFactor = {2.0f, 1.0f, 1.0f};
+    Colors.SetSun.ZenithFactor = {1.0f, 0.5f, 1.0f};
+    const auto ZenithAt = [&Colors](f32 ElevationDeg) {
+        return Colors.AtSunHeight(core::Degrees{ElevationDeg}).ZenithFactor;
+    };
+    CHECK(ZenithAt(90.0f) == Colors.HighSun.ZenithFactor);
+    CHECK(ZenithAt(3.0f) == Colors.LowSun.ZenithFactor);
+    CHECK(ZenithAt(-40.0f) == Colors.SetSun.ZenithFactor);
+    core::Vec3 Previous = ZenithAt(-10.0f);
+    for (i32 Step = -99; Step < 350; ++Step) {
+        const core::Vec3 Now = ZenithAt(0.1f * static_cast<f32>(Step));
+        CHECK(glm::length(Now - Previous) < 0.05f);
+        Previous = Now;
+    }
+}
+
+TEST_CASE("A painted sky keeps its natural colors at 1 and turns blue with a blue factor", "[render][sky]") {
+    runtime::Runtime Engine;
+    if (!StartEngine(Engine, "plana-sky-colors")) {
+        PLANA_TEST_GPU_UNAVAILABLE("offscreen rendering unavailable");
+    }
+    const world::EntityId Sun = SpawnView(Engine, true, 14.0f, 60.0f);
+    const render::ImageRgba8 Natural = DrawFrame(Engine);
+    const auto DrawWith = [&](const render_extract::SkyColorsComponent& Colors) {
+        Engine.GetWorld().AddOrReplace<render_extract::SkyColorsComponent>(Sun, Colors);
+        for (u32 Frame = 0; Frame < 10u; ++Frame) {
+            StepFrame(Engine);
+        }
+        return DrawFrame(Engine);
+    };
+    CHECK(test::MeanAbsoluteDifference(DrawWith({}), Natural) < 0.0005);
+    render_extract::SkyColorsComponent Blue;
+    Blue.HighSun.ZenithFactor = {0.5f, 0.7f, 1.0f};
+    Blue.HighSun.HorizonFactor = {0.5f, 0.7f, 1.0f};
+    const render::ImageRgba8 Painted = DrawWith(Blue);
+    const std::array<i32, 3> Before = PixelAt(Natural, Natural.Width / 2u, 8u);
+    const std::array<i32, 3> After = PixelAt(Painted, Painted.Width / 2u, 8u);
+    CHECK(After[0] < Before[0] - 10);
+    CHECK(After[2] - After[0] > Before[2] - Before[0]);
+    Engine.Shutdown();
+}
+
 TEST_CASE("A sky with an atmosphere is blue at noon, red at sunset and dark at night", "[render][sky]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;
@@ -162,6 +209,44 @@ TEST_CASE("A sky with an atmosphere is blue at noon, red at sunset and dark at n
     Engine.Shutdown();
 }
 
+TEST_CASE("Weather draws single clouds in a sky with an atmosphere, and none on a cloudless day", "[render][sky]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const auto DrawSky = [](const char* Name, std::optional<f32> Cover) {
+        render::ImageRgba8 Image{};
+        runtime::Runtime Engine;
+        if (!StartEngine(Engine, Name)) {
+            return Image;
+        }
+        const world::EntityId Sun = SpawnView(Engine, true, 14.0f, 60.0f);
+        if (Cover) {
+            Engine.GetWorld().AddOrReplace<weather::WeatherComponent>(Sun).CloudCoverRatio = *Cover;
+        }
+        Image = DrawFrame(Engine);
+        Engine.Shutdown();
+        return Image;
+    };
+    const render::ImageRgba8 NoWeather = DrawSky("plana-sky-no-weather", std::nullopt);
+    if (NoWeather.Pixels.empty()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping cloud test");
+    }
+    CHECK(DrawSky("plana-sky-cloudless", 0.0f).Pixels == NoWeather.Pixels);
+
+    const render::ImageRgba8 Cloudy = DrawSky("plana-sky-clouds", 0.5f);
+    test::SaveTestImage("sky_atmosphere_clouds", Cloudy);
+    // Clouds are whiter than the blue behind them. The horizon and the ball stay out of the count.
+    const u32 SkyRows = Cloudy.Height * 2u / 5u;
+    u32 Whiter = 0;
+    for (u32 Y = 0; Y < SkyRows; ++Y) {
+        for (u32 X = 0; X < Cloudy.Width; ++X) {
+            Whiter += PixelAt(Cloudy, X, Y)[0] > PixelAt(NoWeather, X, Y)[0] + 30 ? 1u : 0u;
+        }
+    }
+    const f32 Share = static_cast<f32>(Whiter) / static_cast<f32>(SkyRows * Cloudy.Width);
+    INFO("share of the sky that is whiter: " << Share);
+    CHECK(Share > 0.1f);
+    CHECK(Share < 0.9f);
+}
+
 TEST_CASE("The light of a sky follows a moving sun and ends where a fresh start does", "[render][sky]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     constexpr f32 StartDeg = 30.0f;
@@ -175,25 +260,25 @@ TEST_CASE("The light of a sky follows a moving sun and ends where a fresh start 
         }
         const world::EntityId Sun = SpawnView(Engine, HasAtmosphere, 14.0f, StartDeg);
         const render::ImageRgba8 Before = DrawFrame(Engine);
-        const u64 RefreshesAtStart = InspectCount(Engine, "sky_light_refreshes");
-        const u64 FramesAtStart = InspectCount(Engine, "rendered_frames");
+        const u64 RefreshesAtStart = InspectCount(Engine, "SkyLightRefreshes");
+        const u64 FramesAtStart = InspectCount(Engine, "RenderedFrames");
         for (u32 Frame = 1; Frame <= MovingFrames; ++Frame) {
             TurnSun(Engine, Sun, StartDeg + StepDeg * static_cast<f32>(Frame));
             StepFrame(Engine);
         }
         // A sun that never stands still must not keep a refresh from finishing, nor cause one per frame.
         constexpr u64 FramesPerRefresh = 7;
-        const u64 Refreshes = InspectCount(Engine, "sky_light_refreshes") - RefreshesAtStart;
-        const u64 Frames = InspectCount(Engine, "rendered_frames") - FramesAtStart;
+        const u64 Refreshes = InspectCount(Engine, "SkyLightRefreshes") - RefreshesAtStart;
+        const u64 Frames = InspectCount(Engine, "RenderedFrames") - FramesAtStart;
         CHECK(Refreshes + 1u >= Frames / FramesPerRefresh);
         CHECK(Refreshes <= Frames / FramesPerRefresh);
         render::ImageRgba8 Settled{};
         for (u32 Frame = 0; Frame < 20u; ++Frame) {
             Settled = DrawFrame(Engine);
         }
-        const u64 WhenSettled = InspectCount(Engine, "sky_light_refreshes");
+        const u64 WhenSettled = InspectCount(Engine, "SkyLightRefreshes");
         StepFrame(Engine);
-        CHECK(InspectCount(Engine, "sky_light_refreshes") == WhenSettled);
+        CHECK(InspectCount(Engine, "SkyLightRefreshes") == WhenSettled);
         Engine.Shutdown();
 
         runtime::Runtime Fresh;

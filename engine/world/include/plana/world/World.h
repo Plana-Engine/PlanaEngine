@@ -39,8 +39,13 @@
 #include "plana/world/GameResource.h"
 #include "plana/world/Message.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/Replication.h"
 #include "plana/world/SystemWorldFwd.h"
 #include "plana/world/TuningResource.h"
+
+namespace plana::net {
+struct NetWriteKey;
+}  // namespace plana::net
 
 namespace plana::world {
 
@@ -121,20 +126,29 @@ private:
 
 class World {
 public:
-    explicit World(u64 InDeterministicSeed = 0x504C414E415F5732ULL);
+    explicit World(u64 InRandomSeed = 0x504C414E415F5732ULL);
     ~World() noexcept;
 
     World(const World&) = delete;
     World& operator=(const World&) = delete;
 
-    void SetDeterministicSeed(u64 InSeed) noexcept;
-    [[nodiscard]] u64 GetDeterministicSeed() const noexcept {
-        return DeterministicSeed;
+    void SetRandomSeed(u64 InSeed) noexcept;
+    [[nodiscard]] u64 GetRandomSeed() const noexcept {
+        return RandomSeed;
     }
 
-    void SetUuidNamespace(u32 Namespace) noexcept {
-        UuidNamespace = Namespace;
+    // Which machine of a multiplayer game this is. The Uuids of what it spawns differ from every other machine's.
+    void SetLocalPeer(u32 Peer) noexcept {
+        LocalPeer = Peer;
     }
+    [[nodiscard]] u32 GetLocalPeer() const noexcept {
+        return LocalPeer;
+    }
+    [[nodiscard]] bool IsHost() const noexcept {
+        return LocalPeer == HostPeer;
+    }
+    // Another machine moves it; here it only follows.
+    [[nodiscard]] bool IsSteeredElsewhere(EntityId Entity) const noexcept;
     [[nodiscard]] u64 GetUuidCounter() const noexcept {
         return NextUuidCounter;
     }
@@ -186,6 +200,8 @@ public:
     [[nodiscard]] core::Uuid GetUuid(EntityId Entity) const noexcept;
     [[nodiscard]] EntityId FindEntityByUuid(const core::Uuid& Id) const noexcept;
     [[nodiscard]] EntityId FindEntityByName(std::string_view Name) const noexcept;
+    // Wanted, or with the first number that makes it a name no entity has: "Cube", "Cube 2", "Cube 3".
+    [[nodiscard]] std::string MakeUniqueName(std::string_view Wanted) const;
 
     [[nodiscard]] EntityRef MakeRef(EntityId Entity) const noexcept;
     [[nodiscard]] EntityId Resolve(const EntityRef& Ref) const noexcept;
@@ -205,6 +221,27 @@ public:
     }
     void SetPrefabs(PrefabLibrary Library) {
         Prefabs = std::move(Library);
+    }
+    // A component as the root of a prefab has it, for an entity that takes over the prefab's values.
+    template <ReflectableComponent ComponentType>
+    [[nodiscard]] core::Result<ComponentType> ReadPrefabRoot(const core::PrefabPath& Prefab) {
+        const core::Result<std::shared_ptr<const PrefabTemplate>> Template = Prefabs.GetOrLoad(*this, Prefab);
+        if (!Template) {
+            return core::Fail(Template.error());
+        }
+        const core::TypeDescriptor& Type = ComponentType::DescribeType();
+        const core::Json* const Saved = (*Template)->Entities.front().Components.Find(Type.Name);
+        if (Saved == nullptr) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("prefab '{}': its root has no {}", Prefab.GetPath(), Type.Name)
+            );
+        }
+        ComponentType Value{};
+        if (core::Result<void> Read = Type.PatchFromJson(&Value, *Saved, core::FieldFilter::Saved); !Read) {
+            return core::Fail(std::move(Read).error());
+        }
+        return Value;
     }
 
     template <ReflectableComponent ComponentType>
@@ -450,10 +487,6 @@ public:
             core::TypeName<ResourceType>().ends_with("Resource"),
             "a game resource type is named <Name>Resource"
         );
-        static_assert(
-            ResourceType::ResourceName == core::ReflectedName<ResourceType>(),
-            "a game resource's ResourceName is its type name without Resource"
-        );
         const core::TypeDescriptor& Descriptor = ResourceType::DescribeType();
         SetResource(ResourceType{});
         const std::type_index Key(typeid(ResourceType));
@@ -474,11 +507,14 @@ public:
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<ResourceType>();
                 },
+                .FindToEdit = [](World& Target) -> void* {
+                    return Target.TryGetResource<ResourceType>();
+                },
                 .Reset =
                     [](World& Target) {
                         Target.SetResource(ResourceType{});
                     },
-                .KeepsAcrossScenes = ResourceKeepsAcrossScenes<ResourceType>(),
+                .OnSceneLoad = ResourceType::OnSceneLoad,
                 .Copy = [](const World& Source) -> GameResourceSetter {
                     return [Value = *Source.TryGetResource<ResourceType>()](World& Target) {
                         Target.SetResource(Value);
@@ -539,7 +575,7 @@ public:
 
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
-    void NoteTuningIsAsInFile(std::string_view Name);
+    void MarkTuningSaved(std::string_view Name);
     void NoteTuningFileError(std::string_view Name, std::string Error);
     [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
@@ -579,7 +615,7 @@ public:
     [[nodiscard]] core::Result<void> SendRequestJson(std::string_view TypeName, const core::Json& Fields);
 
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRequestTypes() const;
-    // Every request no system has taken yet, in the form of a replay's repeated_changes: {"request", "fields"}.
+    // Every request no system has taken yet, in the form of a replay's ReplayedChanges: {"Request", "Fields"}.
     [[nodiscard]] core::Json WaitingRequestsToJson() const;
 
     struct UntakenRequests {
@@ -677,6 +713,22 @@ public:
         EntityId Entity,
         const core::Json& ComponentsJson
     );
+    // What another machine decided, taken over here: also into engine state that only its own module writes otherwise.
+    // Adds the component when it is missing. Edit gets a copy and returns whether to keep it.
+    [[nodiscard]] bool EditFromPeer(
+        const net::NetWriteKey& Key,
+        EntityId Entity,
+        const IComponentPool& Pool,
+        const std::function<bool(void*)>& Edit
+    );
+    void RemoveFromPeer(const net::NetWriteKey& Key, EntityId Entity, const IComponentPool& Pool);
+    [[nodiscard]] core::Result<void> SpawnFromPeer(const net::NetWriteKey& Key, const PendingPrefabSpawn& Spawn);
+    // Adds the ReplicatedComponent to every entity that all machines of a multiplayer game must see.
+    void ShareAllWithPeers(const net::NetWriteKey& Key);
+    void ShareWithPeers(const net::NetWriteKey& Key, EntityId Entity);
+    // From now until TakeLastValues, notes the last values of every shared entity that is despawned.
+    void KeepLastValues(const net::NetWriteKey& Key);
+    [[nodiscard]] std::vector<LastValues> TakeLastValues(const net::NetWriteKey& Key);
     [[nodiscard]] core::Result<void> CheckComponentsRemovable(std::span<const std::string> ComponentNames) const;
     [[nodiscard]] core::Result<void> RemoveEntityComponentsByName(
         EntityId Entity,
@@ -856,7 +908,15 @@ private:
 
     void AppendDescendants(std::vector<EntityId>& Entities) const;
     void DespawnSingle(EntityId Entity);
+    [[nodiscard]] LastValues ReadLastValues(EntityId Entity) const;
     void SpawnPendingPrefabs();
+    // Gives every entity of the new instance.
+    [[nodiscard]] core::Result<std::vector<EntityId>> SpawnPrefabAtRuntime(const PendingPrefabSpawn& Spawn);
+    // Only the host makes, removes and changes the parts of what all machines share. A rule runs on every machine, so
+    // what it asks for here comes from the host too.
+    [[nodiscard]] bool IsLeftToHost(EntityId Entity) const noexcept;
+    [[nodiscard]] bool IsLeftToHost(EntityId Entity, const Commands::PendingComponentEdit& Edit) const;
+    [[nodiscard]] bool MustBeShared(EntityId Entity) const;
     [[nodiscard]] EntityId FindTarget(const CommandTarget& Target) const noexcept;
     void ApplyComponentEdits();
     void DespawnPending();
@@ -924,7 +984,7 @@ private:
 
     template <ReflectableComponent ComponentType, typename... Args>
     ComponentAccess<ComponentType>& AddOrReplaceComponent(EntityId Entity, Args&&... InArgs) {
-        PLANA_ASSERT(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
+        PLANA_VERIFY(IsAlive(Entity), "AddOrReplace called on dead or invalid EntityId");
         auto& Pool = EnsurePool<ComponentType>();
         const bool WasThere = Pool.Contains(Entity);
         auto& Added = Pool.EmplaceOrReplace(Entity, std::forward<Args>(InArgs)...);
@@ -983,9 +1043,9 @@ private:
     std::string SceneName = "untitled";
     std::string RequiredGameModule;
     std::vector<u64> CheckedMembershipRevisions;
-    u64 DeterministicSeed = 0x504C414E415F5732ULL;
+    u64 RandomSeed = 0x504C414E415F5732ULL;
     u64 NextUuidCounter = 0;
-    u32 UuidNamespace = 0;
+    u32 LocalPeer = HostPeer;
 
     std::vector<EntitySlot> Slots;
     std::priority_queue<u32, std::vector<u32>, std::greater<>> FreeIndices;
@@ -998,6 +1058,9 @@ private:
     std::vector<PoolOfType> PoolsByNameNumber;
     std::unordered_map<core::StringId, usize, core::StringIdHasher> PoolsByName;
     std::vector<std::vector<usize>> RuntimeFollowers;
+    // Of the components that can make their entity one that all machines of a multiplayer game share.
+    std::vector<usize> SharingPools;
+    std::optional<std::vector<LastValues>> KeptLastValues;
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
     struct ResourceCopy {
         std::shared_ptr<void> (*Clone)(const void* Source) = nullptr;

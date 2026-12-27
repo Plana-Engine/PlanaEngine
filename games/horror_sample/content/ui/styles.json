@@ -1,5 +1,5 @@
 {
-  "palette": {
+  "Palette": {
     "horror_blood": [0.62, 0.08, 0.06, 1.0],
     "horror_dim": [0.55, 0.53, 0.5, 1.0],
     "horror_night": [0.02, 0.02, 0.02, 0.96],
@@ -8,49 +8,49 @@
     "memo_ink": [0.14, 0.12, 0.1, 1.0],
     "memo_paper": [0.84, 0.81, 0.72, 0.96]
   },
-  "panel_styles": {
+  "PanelStyles": {
     "horror_backdrop": {
-      "background_color": "horror_shade"
+      "BackgroundColor": "horror_shade"
     },
     "horror_memo": {
-      "background_color": "memo_paper"
+      "BackgroundColor": "memo_paper"
     },
     "horror_prompt": {
-      "background_color": "horror_shade"
+      "BackgroundColor": "horror_shade"
     },
     "horror_settings": {
-      "background_color": "horror_night"
+      "BackgroundColor": "horror_night"
     }
   },
-  "text_styles": {
+  "TextStyles": {
     "horror_heading": {
-      "color": "horror_text",
-      "size_pixels": 56
+      "Color": "horror_text",
+      "SizePixels": 56
     },
     "horror_hint": {
-      "color": "horror_dim",
-      "size_pixels": 32
+      "Color": "horror_dim",
+      "SizePixels": 32
     },
     "horror_keys": {
-      "color": "horror_text",
-      "size_pixels": 26
+      "Color": "horror_text",
+      "SizePixels": 26
     },
     "horror_keys_heading": {
-      "color": "horror_dim",
-      "size_pixels": 22
+      "Color": "horror_dim",
+      "SizePixels": 22
     },
     "horror_memo": {
-      "color": "memo_ink",
-      "line_height_factor": 1.5,
-      "size_pixels": 30
+      "Color": "memo_ink",
+      "LineHeightFactor": 1.5,
+      "SizePixels": 30
     },
     "horror_prompt": {
-      "color": "horror_text",
-      "size_pixels": 28
+      "Color": "horror_text",
+      "SizePixels": 28
     },
     "horror_title": {
-      "color": "horror_blood",
-      "size_pixels": 96
+      "Color": "horror_blood",
+      "SizePixels": 96
     }
   }
 }

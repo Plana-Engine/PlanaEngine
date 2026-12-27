@@ -5,6 +5,7 @@
 
 #include "RenderExtractWriteKey.h"
 #include "plana/particles/ParticleSimulation.h"
+#include "plana/water/WaterContactComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/Particles.h"
 #include "plana/world/SystemScheduler.h"
@@ -21,10 +22,27 @@ using ParticlesStepView = world::SystemWorld<
         world::FixedTime,
         world::GlobalTransformComponent,
         world::GlobalVisibilityComponent,
-        world::ParticleEffectComponent>,
+        world::ParticleEffectComponent,
+        water::WaterSpray>,
     world::Writes<particles::ParticleInstances, world::ParticleEffectRuntimeComponent>,
     world::Sends<>,
     world::Takes<world::ParticleBurstRequest>>;
+
+void AppendSpray(const water::WaterSpray& Spray, std::vector<particles::ParticleSourceState>& Sources) {
+    constexpr u64 SprayIdSeed = 0x5072'6179;
+    for (usize Index = 0; Index < Spray.Sources.size(); ++Index) {
+        const water::WaterSpraySource& Source = Spray.Sources[Index];
+        if (Source.Effect.IsSet()) {
+            Sources.push_back({
+                .Id = core::Uuid::FromSeed(SprayIdSeed, Index),
+                .EffectPath = Source.Effect,
+                .Origin = Source.Position,
+                .Axis = Source.Direction,
+                .Emitting = Source.LeftSec > 0.0f,
+            });
+        }
+    }
+}
 
 template <typename ViewType>
 void StepParticlesWithSimulation(ViewType& TargetWorld, particles::ParticleSimulation& Particles) {
@@ -62,8 +80,11 @@ void StepParticlesWithSimulation(ViewType& TargetWorld, particles::ParticleSimul
             }
         );
     });
+    if (const auto* const Spray = TargetWorld.template TryGetResource<water::WaterSpray>()) {
+        AppendSpray(*Spray, Sources);
+    }
     Particles.Step(Instances, Sources, Time.DeltaSec, Time.IsPaused());
-    for (usize Index = 0; Index < Sources.size(); ++Index) {
+    for (usize Index = 0; Index < Entities.size(); ++Index) {
         const world::EntityId Entity = Entities[Index];
         const particles::ParticleSourceState& Source = Sources[Index];
         if (auto* const Runtime = TargetWorld.template TryGet<world::ParticleEffectRuntimeComponent>(Entity)) {
@@ -80,7 +101,8 @@ using ParticlesSystemWorld = world::SystemWorld<
         world::FixedTime,
         world::GlobalTransformComponent,
         world::GlobalVisibilityComponent,
-        world::ParticleEffectComponent>,
+        world::ParticleEffectComponent,
+        water::WaterSpray>,
     world::Writes<particles::ParticleSimulation, particles::ParticleInstances, world::ParticleEffectRuntimeComponent>,
     world::Sends<>,
     world::Takes<world::ParticleBurstRequest>>;

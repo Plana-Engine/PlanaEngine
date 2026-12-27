@@ -20,7 +20,7 @@
 #include "plana/anim/TwoBoneIk.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Assert.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/ScopeExit.h"
 #include "plana/platform/FileSystem.h"
@@ -46,7 +46,7 @@ namespace {
     Mount.Axes["throttle"_id] = ForwardAxis;
     platform::InputAxisBinding TurnAxis{};
     TurnAxis.Sources = {platform::InputAxisSource::LeftStickX};
-    TurnAxis.UseSignedAxisCurve = true;
+    TurnAxis.UseAxisResponseExponent = true;
     TurnAxis.MinValue = -1.0f;
     TurnAxis.MaxValue = 1.0f;
     Mount.Axes["turn"_id] = TurnAxis;
@@ -176,7 +176,7 @@ TEST_CASE("Bound keys and sticks give actions and a move vector", "[input]") {
     platform::InputFrame Frame1{};
     Frame1.Tick = 1;
     Frame1.DeltaSec = 1.0f / 60.0f;
-    Frame1.MoveAxis = plana::core::Vec2{0.0f, 1.0f};
+    Frame1.InjectedMove = plana::core::Vec2{0.0f, 1.0f};
     Frame1.SetKeyDown(platform::KeyCode::Space, true);
     Frame1.SetKeyDown(platform::KeyCode::GamepadWest, true);
     Frame1.AddKeyDownChanges({});
@@ -241,23 +241,23 @@ TEST_CASE("A bad bindings patch changes nothing, and a valid one adds a context"
     Bindings.Contexts["CustomMount"_id] = MakeMountContext();
     const core::Json BeforeBadPatch = BindingsDescriptor.ToJson(&Bindings, core::FieldFilter::Saved);
     const plana::core::Json BadPatch = {
-        {"contexts", core::Json::MakeObject()},
-        {"gamepad", {{"radial_deadzone", 2.0f}}}
+        {"Contexts", core::Json::MakeObject()},
+        {"Gamepad", {{"RadialDeadzone", 2.0f}}}
     };
     CHECK_FALSE(BindingsDescriptor.PatchFromJson(&Bindings, BadPatch, core::FieldFilter::All));
     CHECK(BindingsDescriptor.ToJson(&Bindings, core::FieldFilter::Saved) == BeforeBadPatch);
 
-    core::Json Contexts = BeforeBadPatch["contexts"];
+    core::Json Contexts = BeforeBadPatch["Contexts"];
     Contexts["RpgMenu"] = core::Json{
-        {"camera_look", false},
-        {"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}, {"quick_menu", {"Tab", "KeyM"}}}},
-        {"axes",
+        {"CameraLook", false},
+        {"Actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}, {"quick_menu", {"Tab", "KeyM"}}}},
+        {"Axes",
          {{"zoom",
-           {{"positive_keys", {"Equals"}}, {"negative_keys", {"Minus"}}, {"min_value", -1.0f}, {"max_value", 1.0f}}}}},
+           {{"PositiveKeys", {"Equals"}}, {"NegativeKeys", {"Minus"}}, {"MinValue", -1.0f}, {"MaxValue", 1.0f}}}}},
     };
     const plana::core::Json ValidPatch = {
-        {"gamepad", {{"radial_deadzone", 0.18f}}},
-        {"contexts", std::move(Contexts)},
+        {"Gamepad", {{"RadialDeadzone", 0.18f}}},
+        {"Contexts", std::move(Contexts)},
     };
     REQUIRE(BindingsDescriptor.PatchFromJson(&Bindings, ValidPatch, core::FieldFilter::All));
     CHECK(Bindings.Gamepad.RadialDeadzone == Catch::Approx(0.18f));
@@ -327,10 +327,10 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     CHECK(Frame.IsKeyDown(platform::KeyCode::Space));
 
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "Default"_id, "throttle"_id, 0.4f, Frame));
-    CHECK(Frame.RightTrigger == Catch::Approx(0.4f));
+    CHECK(Frame.InjectedRightTrigger == Catch::Approx(0.4f));
     platform::InputFrame Clamped{};
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "Default"_id, "throttle"_id, 3.0f, Clamped));
-    CHECK(Clamped.RightTrigger == Catch::Approx(1.0f));
+    CHECK(Clamped.InjectedRightTrigger == Catch::Approx(1.0f));
 
     platform::InputFrame SteerFrame{};
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "Default"_id, "steer"_id, -0.7f, SteerFrame));
@@ -341,8 +341,8 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     CHECK(Resolved.IsActionDown("handbrake"_id));
     CHECK(Resolved.GetAxis("throttle"_id) == Catch::Approx(0.4f));
     const plana::core::Json Last = ActionMap.InspectLastResolved();
-    CHECK(Last["active_context"] == "Vehicle");
-    CHECK(test::ValueOf(Last["axes"]["throttle"].AsF32()) == Catch::Approx(0.4f));
+    CHECK(Last["ActiveContext"] == "Vehicle");
+    CHECK(test::ValueOf(Last["Axes"]["throttle"].AsF32()) == Catch::Approx(0.4f));
 
     platform::InputFrame Untouched{};
     const core::Result<core::StringId> UnknownAction =
@@ -370,7 +370,7 @@ TEST_CASE("Moving takes the longest of the injected axis, the stick and the keys
     Frame.SetKeyDown(platform::KeyCode::KeyW, true);
     CHECK(Map.Evaluate(Bindings, 1, "Default"_id, Frame).MoveVector == core::Vec2{0.0f, 1.0f});
     Frame.SetKeyDown(platform::KeyCode::KeyW, false);
-    Frame.MoveAxis = core::Vec2{-1.0f, 0.0f};
+    Frame.InjectedMove = core::Vec2{-1.0f, 0.0f};
     CHECK(Map.Evaluate(Bindings, 1, "Default"_id, Frame).MoveVector == core::Vec2{-1.0f, 0.0f});
 }
 
@@ -427,7 +427,7 @@ TEST_CASE("The right stick and the mouse wheel drive an axis, and synthetic inpu
 TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and 2-bone IK", "[anim][asset]") {
     using namespace plana;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -454,9 +454,9 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     REQUIRE(WalkH.HoldsSlot());
     REQUIRE(RunH.HoldsSlot());
 
-    const auto MeshData = Assets.GetMesh(MeshH.Get());
-    const auto MeshSkeletonData = Assets.GetSkeleton(MeshSkeletonH.Get());
-    const auto SkeletonData = Assets.GetSkeleton(SkeletonH.Get());
+    const auto MeshData = Assets.TryGetMesh(MeshH.Get());
+    const auto MeshSkeletonData = Assets.TryGetSkeleton(MeshSkeletonH.Get());
+    const auto SkeletonData = Assets.TryGetSkeleton(SkeletonH.Get());
     REQUIRE(MeshData != nullptr);
     REQUIRE(MeshSkeletonData != nullptr);
     REQUIRE(SkeletonData != nullptr);
@@ -520,8 +520,8 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
         World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = "aim_rifel"_id;
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
-        CHECK(Warnings.Count("custom_state_name 'RunOverride'", test::BlendSpaceGraph) == 1);
-        CHECK(Warnings.Count("upper_body_action 'aim_rifel'", test::BlendSpaceGraph) == 1);
+        CHECK(Warnings.Count("CustomStateName 'RunOverride'", test::BlendSpaceGraph) == 1);
+        CHECK(Warnings.Count("UpperBodyAction 'aim_rifel'", test::BlendSpaceGraph) == 1);
         World.Get<anim::AnimatorComponent>(Player).UpperBodyAction = {};
     }
 
@@ -530,10 +530,10 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     }
     CHECK(
-        AnimationEngine.InspectEntity(World, Player).StringOr("active_clip") == GraphPlayer.OverrideClipPath.GetPath()
+        AnimationEngine.InspectEntity(World, Player).StringOr("ActiveClip") == GraphPlayer.OverrideClipPath.GetPath()
     );
 
-    const auto IdleClip = Assets.GetAnimation(IdleH.Get());
+    const auto IdleClip = Assets.TryGetAnimation(IdleH.Get());
     REQUIRE(IdleClip != nullptr);
     std::vector<anim::JointLocalTransform> LocalPoses;
     std::vector<plana::core::Mat4> ModelMatrices;
@@ -561,7 +561,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
 TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, and handle retention", "[anim][ik]") {
     using namespace plana;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -578,8 +578,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, and handle retention
         REQUIRE(SkeletonH.HoldsSlot());
         REQUIRE(WalkH.HoldsSlot());
 
-        const auto SkeletonData = Assets.GetSkeleton(SkeletonH.Get());
-        const auto WalkClip = Assets.GetAnimation(WalkH.Get());
+        const auto SkeletonData = Assets.TryGetSkeleton(SkeletonH.Get());
+        const auto WalkClip = Assets.TryGetAnimation(WalkH.Get());
         REQUIRE(SkeletonData != nullptr);
         REQUIRE(WalkClip != nullptr);
         const i32 ThighIndex = SkeletonData->FindJointIndexByName("thigh_l");
@@ -735,7 +735,7 @@ TEST_CASE("Moving the foot of a turned out leg leaves its knee turned out", "[an
     }
 }
 
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
 TEST_CASE("Reading an input action or axis no context defines fails an assert", "[platform][input][guardrails]") {
     std::vector<std::string> Messages;
     plana::core::SetAssertionHandler([&Messages](const plana::core::AssertionInfo& Info) {
@@ -822,7 +822,7 @@ TEST_CASE(
 ) {
     using namespace plana;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
@@ -857,29 +857,29 @@ TEST_CASE(
         world::UpdateActiveCamera(World);
         World.SyncTransforms();
         test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-        CHECK(Animation.Inspect(World)["last_throttled_entities"] == 0u);
+        CHECK(Animation.Inspect(World)["LastThrottledEntities"] == 0u);
 
         const auto CountHeldIn4Ticks = [&] {
             u32 Held = 0;
             for (i32 Tick = 0; Tick < 4; ++Tick) {
                 test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
-                Held += Animation.Inspect(World)["last_throttled_entities"].AsU32().value_or(99u);
+                Held += Animation.Inspect(World)["LastThrottledEntities"].AsU32().value_or(99u);
             }
             return Held;
         };
         CHECK(CountHeldIn4Ticks() == 2u);
-        CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
+        CHECK(Animation.Inspect(World)["StepsExecuted"] == 5ULL);
 
         test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
-        CHECK(Animation.Inspect(World)["last_throttled_entities"] == 0u);
-        CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
+        CHECK(Animation.Inspect(World)["LastThrottledEntities"] == 0u);
+        CHECK(Animation.Inspect(World)["StepsExecuted"] == 5ULL);
 
         const core::Result<world::World::Snapshot> AfterFiveSteps = World.CaptureSnapshot();
         REQUIRE(AfterFiveSteps);
         World.SetResource(anim::AnimationWorldState{});
-        CHECK(Animation.Inspect(World)["steps_executed"] == 0ULL);
+        CHECK(Animation.Inspect(World)["StepsExecuted"] == 0ULL);
         REQUIRE(World.RestoreSnapshot(*AfterFiveSteps));
-        CHECK(Animation.Inspect(World)["steps_executed"] == 5ULL);
+        CHECK(Animation.Inspect(World)["StepsExecuted"] == 5ULL);
 
         const auto SetProjection = [&World, Camera](const world::ProjectionComponent& Projection) {
             World.AddOrReplace<world::ProjectionComponent>(Camera, Projection);
@@ -929,7 +929,7 @@ TEST_CASE(
 TEST_CASE("Auto blink closes and opens the eyes over its duration, once per interval", "[anim][expression]") {
     using namespace plana;
 
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});

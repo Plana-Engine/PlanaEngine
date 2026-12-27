@@ -58,6 +58,8 @@ public:
         u32 DrawCount,
         u32 StrideBytes = sizeof(DrawIndexedIndirectCommand)
     );
+    // Without DeviceProperties::SupportsDrawIndirectCount the count is not read and all MaxDrawCount commands are
+    // drawn, so the caller fills the unused ones with zero.
     void DrawIndexedIndirectCount(
         BufferHandle IndirectBuffer,
         u64 OffsetBytes,

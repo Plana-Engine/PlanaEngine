@@ -8,6 +8,7 @@
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
+#include "plana/core/PersonId.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/SchemaUpgrade.h"
@@ -71,7 +72,7 @@ struct SaveSlotItem {
 
 // The save files the player has, in order of their names; the engine keeps it up to date.
 struct SaveSlotsResource {
-    static constexpr std::string_view ResourceName = "SaveSlots";
+    static constexpr bool IsEngineResource = true;
 
     std::vector<SaveSlotItem> Slots;
 
@@ -118,7 +119,7 @@ struct FastRestartRun {
     core::Json PlayStartSceneEdits;
     core::Json UnsavedTuning;  // changed fields by domain
     core::Json UnsavedParticleEffects;  // file path -> the effect as edited
-    core::Json UnsavedMaterials;  // material path -> its fields as edited
+    core::Json MaterialOverrides;  // material path -> its fields as edited
 };
 
 [[nodiscard]] core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene);
@@ -145,7 +146,8 @@ struct SaveGameContents {
     std::vector<Entity> Entities;
 
     struct Player {
-        u32 Slot = 0;
+        std::optional<core::PersonId> Person;  // files of older versions name only the slot
+        std::optional<u32> Slot;
         core::Uuid Controlled;
     };
     std::vector<Player> Players;

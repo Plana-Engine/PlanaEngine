@@ -12,7 +12,6 @@
 #include "plana/core/Log.h"
 #include "plana/core/SrgbTransfer.h"
 #include "plana/render/ProceduralGeometry.h"
-#include "plana/render/ShaderInterop.h"
 
 namespace plana::render {
 
@@ -21,7 +20,7 @@ namespace {
 constexpr u32 CheckerTextureDimension = 512;
 
 std::vector<std::vector<u8>> BuildCheckerMipChain() {
-    constexpr u32 SquareTexels = CheckerTextureDimension / interop::CheckerSquaresPerUv;
+    constexpr u32 SquareTexels = CheckerTextureDimension / CheckerSquaresPerUv;
     std::vector<f32> Linear(static_cast<usize>(CheckerTextureDimension) * CheckerTextureDimension);
     for (u32 Py = 0; Py < CheckerTextureDimension; ++Py) {
         for (u32 Px = 0; Px < CheckerTextureDimension; ++Px) {
@@ -162,7 +161,7 @@ void GpuAssetCache::ImplState::AddBuiltinMaterials() {
     MaterialTable.assign(BuiltinMaterialCount, Solid);
     MaterialTable[CheckerMaterialIndex].AlbedoBindlessIndex = Checker.BindlessIndex;
     MaterialTable[GridMaterialIndex].AlbedoBindlessIndex = Checker.BindlessIndex;
-    MaterialTable[GridMaterialIndex].MaterialFlags = interop::MaterialFlagWorldGrid;
+    MaterialTable[GridMaterialIndex].MaterialFlags = MaterialFlagWorldGrid;
     MaterialCustomShaderPaths.assign(BuiltinMaterialCount, {});
 }
 
@@ -226,7 +225,7 @@ bool GpuAssetCache::Initialize(
 
     const bool BuffersCreated = Impl->VertexArena.Create(InDevice) && Impl->IndexArena.Create(InDevice) &&
         Impl->ExtraVertexArena.Create(InDevice) && Impl->SkinVertexArena.Create(InDevice) &&
-        Impl->MorphDeltaArena.Create(InDevice) && Impl->CreateMaterialBuffer();
+        Impl->MorphDeltaArena.Create(InDevice) && Impl->MeshCopyArena.Create(InDevice) && Impl->CreateMaterialBuffer();
     if (!BuffersCreated || !Impl->UploadProceduralGeometry()) {
         PLANA_LOG_ERROR("The GPU asset cache could not create its buffers");
         Shutdown();
@@ -273,7 +272,8 @@ void GpuAssetCache::Shutdown() {
           &Impl->IndexArena,
           &Impl->ExtraVertexArena,
           &Impl->SkinVertexArena,
-          &Impl->MorphDeltaArena}) {
+          &Impl->MorphDeltaArena,
+          &Impl->MeshCopyArena}) {
         Arena->Destroy(Device);
     }
     Impl->MaterialBuffer.Destroy(Device);
@@ -287,7 +287,9 @@ bool GpuAssetCache::IsInitialized() const noexcept {
 void GpuAssetCache::BeginFrameUploads() {
     Impl->LastFrameUploadedBytes = Impl->FrameUploadedBytes;
     Impl->FrameUploadedBytes = 0;
+    Impl->AssetsLeft = false;
     ++Impl->FrameNumber;
+    Impl->RetireUnheldMeshCopies();
     Impl->FreeRetiredArenaRanges();
 }
 
@@ -330,7 +332,7 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
                    return Key.starts_with(Path) && (Key.size() == Path.size() || Key[Path.size()] == '/');
                });
     };
-    const auto Keep = [Mark](auto& Entries, const std::string& Path) {
+    const auto Keep = [Mark](auto& Entries, std::string_view Path) {
         if (const auto Found = Entries.find(Path); Found != Entries.end()) {
             Found->second.LastUseMark = Mark;
         }
@@ -373,6 +375,10 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
         return true;
     });
     return Released;
+}
+
+GraphBuffer& GpuAssetCache::GetMeshCopyBuffer() noexcept {
+    return Impl->MeshCopyArena.GetBuffer();
 }
 
 GraphBuffer& GpuAssetCache::GetVertexBuffer() noexcept {
@@ -420,29 +426,33 @@ std::string_view GpuAssetCache::GetMaterialCustomShaderPath(u32 MaterialIndex) c
                                                                   : std::string_view{};
 }
 
+bool GpuAssetCache::HasAssetsLeft() const noexcept {
+    return Impl->AssetsLeft;
+}
+
 usize GpuAssetCache::GetLastFrameUploadedBytes() const noexcept {
     return Impl->LastFrameUploadedBytes;
 }
 
 core::Json GpuAssetCache::Inspect() const {
     return core::Json{
-        {"subsystem", "plana::render::GpuAssetCache"},
-        {"initialized", Impl->Initialized},
-        {"cached_meshes", Impl->MeshesByPath.size()},
-        {"cached_textures", Impl->TexturesByPath.size()},
-        {"cached_materials", Impl->MaterialTable.size()},
-        {"vertex_arena_used", Impl->VertexArena.GetRanges().GetUsedEnd()},
-        {"vertex_arena_capacity", Impl->VertexArena.GetRanges().GetCapacity()},
-        {"index_arena_used", Impl->IndexArena.GetRanges().GetUsedEnd()},
-        {"index_arena_capacity", Impl->IndexArena.GetRanges().GetCapacity()},
-        {"extra_arena_used", Impl->ExtraVertexArena.GetRanges().GetUsedEnd()},
-        {"extra_arena_capacity", Impl->ExtraVertexArena.GetRanges().GetCapacity()},
-        {"skin_arena_used", Impl->SkinVertexArena.GetRanges().GetUsedEnd()},
-        {"skin_arena_capacity", Impl->SkinVertexArena.GetRanges().GetCapacity()},
-        {"morph_arena_used", Impl->MorphDeltaArena.GetRanges().GetUsedEnd()},
-        {"morph_arena_capacity", Impl->MorphDeltaArena.GetRanges().GetCapacity()},
-        {"last_frame_uploaded_bytes", Impl->LastFrameUploadedBytes},
-        {"total_uploaded_bytes", Impl->TotalUploadedBytes},
+        {"Subsystem", "plana::render::GpuAssetCache"},
+        {"Initialized", Impl->Initialized},
+        {"CachedMeshes", Impl->MeshesByPath.size()},
+        {"CachedTextures", Impl->TexturesByPath.size()},
+        {"CachedMaterials", Impl->MaterialTable.size()},
+        {"VertexArenaUsed", Impl->VertexArena.GetRanges().GetUsedEnd()},
+        {"VertexArenaCapacity", Impl->VertexArena.GetRanges().GetCapacity()},
+        {"IndexArenaUsed", Impl->IndexArena.GetRanges().GetUsedEnd()},
+        {"IndexArenaCapacity", Impl->IndexArena.GetRanges().GetCapacity()},
+        {"ExtraArenaUsed", Impl->ExtraVertexArena.GetRanges().GetUsedEnd()},
+        {"ExtraArenaCapacity", Impl->ExtraVertexArena.GetRanges().GetCapacity()},
+        {"SkinArenaUsed", Impl->SkinVertexArena.GetRanges().GetUsedEnd()},
+        {"SkinArenaCapacity", Impl->SkinVertexArena.GetRanges().GetCapacity()},
+        {"MorphArenaUsed", Impl->MorphDeltaArena.GetRanges().GetUsedEnd()},
+        {"MorphArenaCapacity", Impl->MorphDeltaArena.GetRanges().GetCapacity()},
+        {"LastFrameUploadedBytes", Impl->LastFrameUploadedBytes},
+        {"TotalUploadedBytes", Impl->TotalUploadedBytes},
     };
 }
 

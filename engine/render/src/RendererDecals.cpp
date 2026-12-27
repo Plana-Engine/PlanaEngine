@@ -36,10 +36,13 @@ void Renderer::ImplState::UpdateRiverBanks() {
             std::as_bytes(std::span(Decal.Banks->WetHeights)),
             "RiverBanks"
         );
-        if (!Created) {
+        SampledTexture WetHeights{};
+        if (Created) {
+            WetHeights = *Created;
+        } else {
             PLANA_LOG_ERROR("The banks of a river stay dry: {}", Created.error().Message);
         }
-        Decals.Banks.push_back({.Banks = Decal.Banks, .WetHeights = Created.value_or(SampledTexture{})});
+        Decals.Banks.push_back({.Banks = Decal.Banks, .WetHeights = WetHeights});
     }
 }
 
@@ -91,9 +94,9 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
         );
     }
 
-    BuildBoxClusters(LightClusters.ClusterGrid, ClusterViewOf(Camera), Decals.CpuBoxes, Decals.ClusterScratch);
+    BuildBoxClusters(LightClusters.ClusterGrid, ClusterViewOf(Camera), Decals.CpuBoxes, Decals.ClusterResult);
     if (!Decals.DecalRing.Upload(RhiDevice, RingSlot, std::as_bytes(std::span(Decals.CpuDecals))) ||
-        !Decals.Clusters.Upload(RhiDevice, RingSlot, Decals.ClusterScratch)) {
+        !Decals.Clusters.Upload(RhiDevice, RingSlot, Decals.ClusterResult)) {
         return false;
     }
     Globals.DecalBufferBindless = Decals.DecalRing.GetBindlessIndex(RingSlot);

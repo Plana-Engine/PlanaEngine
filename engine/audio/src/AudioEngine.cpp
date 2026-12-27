@@ -261,7 +261,7 @@ struct AudioEngine::Impl {
             )) {
             return;
         }
-        NewPanner->Panner.SetHeadphones(FiltersInUse());
+        NewPanner->Panner.SetHrtfFilters(FiltersInUse());
         Stream.Panner = std::move(NewPanner);
         ConnectNodes(Stream);
     }
@@ -561,7 +561,7 @@ void AudioEngine::SetHeadphones(bool Headphones) {
     Self->Headphones = Headphones;
     for (const auto& [Id, Stream] : Self->Streams) {
         if (Stream->Panner != nullptr) {
-            Stream->Panner->Panner.SetHeadphones(Self->FiltersInUse());
+            Stream->Panner->Panner.SetHrtfFilters(Self->FiltersInUse());
         }
     }
 }
@@ -634,7 +634,7 @@ usize AudioEngine::GetStreamCount() const noexcept {
     return Self->Streams.size();
 }
 
-u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
+u64 AudioEngine::MixFrames(u32 FrameCount, std::span<f32> Out) {
     if (!Self->Initialized || FrameCount == 0u) {
         return 0;
     }
@@ -829,50 +829,50 @@ core::Json AudioEngine::Inspect() const {
     for (const auto& [Id, Entry] : Self->Streams) {
         const AudioStreamHandle Handle{.Value = Id};
         Streams.PushBack({
-            {"handle", Id},
-            {"name", Entry->Name},
-            {"category", core::EnumName(Entry->Category)},
-            {"source",
+            {"Handle", Id},
+            {"Name", Entry->Name},
+            {"Category", core::EnumName(Entry->Category)},
+            {"Source",
              Entry->Source == StreamSource::Paudio ? "paudio"
                                                    : (Entry->Source == StreamSource::Decoder ? "decoder" : "pcm")},
-            {"playing", IsPlaying(Handle)},
-            {"cursor_frames", GetStreamCursorFrames(Handle)},
-            {"length_frames", GetStreamLengthFrames(Handle)},
-            {"gain", ma_sound_get_volume(&Entry->Sound)},
-            {"pan", Entry->Mix.Direction.x},
-            {"low_pass_hz", Entry->LowPassCutoffHz},
-            {"through_effects", Entry->ToEffects},
-            {"looping", ma_sound_is_looping(&Entry->Sound) == MA_TRUE},
+            {"Playing", IsPlaying(Handle)},
+            {"CursorFrames", GetStreamCursorFrames(Handle)},
+            {"LengthFrames", GetStreamLengthFrames(Handle)},
+            {"Gain", ma_sound_get_volume(&Entry->Sound)},
+            {"Pan", Entry->Mix.Direction.x},
+            {"LowPassHz", Entry->LowPassCutoffHz},
+            {"ThroughEffects", Entry->ToEffects},
+            {"Looping", ma_sound_is_looping(&Entry->Sound) == MA_TRUE},
         });
     }
     return core::Json{
-        {"subsystem", "plana::audio::AudioEngine"},
-        {"initialized", Self->Initialized},
-        {"headphones", Self->FiltersInUse() != nullptr},
-        {"backend", std::format("miniaudio {}", MA_VERSION_STRING)},
-        {"codec", opus_get_version_string()},
-        {"output", Self->DeviceRunning ? "device" : (Self->RingEnabled ? "ring" : "offline")},
-        {"device_open", Self->DeviceRunning},
-        {"output_ring",
+        {"Subsystem", "plana::audio::AudioEngine"},
+        {"Initialized", Self->Initialized},
+        {"Headphones", Self->FiltersInUse() != nullptr},
+        {"Backend", std::format("miniaudio {}", MA_VERSION_STRING)},
+        {"Codec", opus_get_version_string()},
+        {"Output", Self->DeviceRunning ? "device" : (Self->RingEnabled ? "ring" : "offline")},
+        {"DeviceOpen", Self->DeviceRunning},
+        {"OutputRing",
          {
-             {"enabled", Self->RingEnabled},
-             {"capacity_frames", Self->RingEnabled ? Self->Ring.GetCapacityFrames() : 0u},
-             {"buffered_frames", GetOutputBufferedFrames()},
-             {"played_frames", GetOutputPlayedFrames()},
-             {"underrun_frames", GetOutputUnderrunFrames()},
-             {"overflow_frames", GetOutputOverflowFrames()},
-             {"suspended", Self->OutputSuspended},
-             {"refill_frames", Self->RefillFrames},
+             {"Enabled", Self->RingEnabled},
+             {"CapacityFrames", Self->RingEnabled ? Self->Ring.GetCapacityFrames() : 0u},
+             {"BufferedFrames", GetOutputBufferedFrames()},
+             {"PlayedFrames", GetOutputPlayedFrames()},
+             {"UnderrunFrames", GetOutputUnderrunFrames()},
+             {"OverflowFrames", GetOutputOverflowFrames()},
+             {"Suspended", Self->OutputSuspended},
+             {"RefillFrames", Self->RefillFrames},
          }},
-        {"effects_reverb",
+        {"EffectsReverb",
          {
-             {"decay_sec", Self->Room != nullptr ? Self->Room->GetDecaySec() : 0.0f},
-             {"wet_gain", Self->Room != nullptr ? Self->Room->GetWetGain() : 0.0f},
+             {"DecaySec", Self->Room != nullptr ? Self->Room->GetDecaySec() : 0.0f},
+             {"WetGain", Self->Room != nullptr ? Self->Room->GetWetGain() : 0.0f},
          }},
-        {"sample_rate", Self->Config.SampleRate},
-        {"channels", Self->Config.Channels},
-        {"clock_frames", GetClockFrames()},
-        {"streams", std::move(Streams)},
+        {"SampleRate", Self->Config.SampleRate},
+        {"Channels", Self->Config.Channels},
+        {"ClockFrames", GetClockFrames()},
+        {"Streams", std::move(Streams)},
     };
 }
 

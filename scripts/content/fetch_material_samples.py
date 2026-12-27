@@ -177,11 +177,11 @@ def write_gltf(material, directory, orm_file):
 
 def box(name, position, scale, tint):
     return {
-        "name": name,
-        "components": {
-            "MaterialOverride": {"tint_color": [*tint, 1.0]},
-            "Mesh": {"mesh_asset_path": "engine://primitives/box"},
-            "Transform": {"position": position, "scale": scale},
+        "Name": name,
+        "Components": {
+            "MaterialOverride": {"TintColor": [*tint, 1.0]},
+            "Mesh": {"MeshAssetPath": "engine://primitives/box"},
+            "Transform": {"Position": position, "Scale": scale},
         },
     }
 
@@ -190,16 +190,16 @@ def shot(name, position, target, fov_y_deg, is_active=False):
     offset = [t - p for t, p in zip(target, position, strict=True)]
     # Every part that changes the picture is there to adjust in the Editor; at f/64 nothing is out of focus.
     components = {
-        "Camera": {} if is_active else {"is_active": False},
-        "DepthOfField": {"aperture_f_stop": 64.0, "focus_distance_m": round(math.hypot(*offset), 4)},
-        "Exposure": {"ev100": OUTDOOR_EV100},
-        "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity_scale": 0.05},
-        "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov_y_deg, "near_plane_m": 0.05},
-        "Transform": {"position": position, "rotation": look_rotation(position, target)},
+        "Camera": {} if is_active else {"IsActive": False},
+        "DepthOfField": {"ApertureFStop": 64.0, "FocusDistanceM": round(math.hypot(*offset), 4)},
+        "Exposure": {"Ev100": OUTDOOR_EV100},
+        "PostProcess": {"Ao.Enabled": True, "Bloom.Enabled": True, "Bloom.IntensityScale": 0.05},
+        "Projection": {"FarPlaneM": 300.0, "FovYDeg": fov_y_deg, "NearPlaneM": 0.05},
+        "Transform": {"Position": position, "Rotation": look_rotation(position, target)},
     }
     if is_active:
         components["FreeFlyCamera"] = {}
-    return {"name": f"Shot_{name}", "components": components}
+    return {"Name": f"Shot_{name}", "Components": components}
 
 
 def sample_position(index):
@@ -212,22 +212,22 @@ def sky_and_sun():
     """The sky's own sun is too small and bright for the ambient light, so a DirectionalLight stands where the panorama
     shows it."""
     return {
-        "name": "SunAndSky",
-        "components": {
+        "Name": "SunAndSky",
+        "Components": {
             "DirectionalLight": {
-                "color": [1.0, 0.96, 0.9],
-                "contact_shadow_length_m": 0.15,
-                "illuminance_lux": 94000.0,
-                "shadow_max_distance_m": 40.0,
-                "shadow_normal_bias_m": 0.012,
+                "Color": [1.0, 0.96, 0.9],
+                "ContactShadowLengthM": 0.15,
+                "IlluminanceLux": 94000.0,
+                "ShadowMaxDistanceM": 40.0,
+                "ShadowNormalBiasM": 0.012,
             },
             "Environment": {
-                "sky_luminance_nits": 15000.0,
-                "sky_texture_path": f"engine://skies/{OUTDOOR_SKY.asset}",
-                "sky_yaw_deg": 79.5,
+                "SkyLuminanceNits": 15000.0,
+                "SkyTexturePath": f"engine://skies/{OUTDOOR_SKY.asset}",
+                "SkyYawDeg": 79.5,
             },
             "Fog": {},
-            "Transform": {"rotation": [-45.44, -136.52, 0.0]},
+            "Transform": {"Rotation": [-45.44, -136.52, 0.0]},
         },
     }
 
@@ -250,10 +250,10 @@ def build_scene():
     entities += [
         sky_and_sun(),
         {
-            "name": "SamplesProbe",
-            "components": {
-                "ReflectionProbe": {"blend_distance_m": 0.5, "half_extents_m": [width * 0.5 + 1.0, 2.0, 2.5]},
-                "Transform": {"position": [0.0, 1.9, 0.0]},
+            "Name": "SamplesProbe",
+            "Components": {
+                "ReflectionProbe": {"BlendDistanceM": 0.5, "HalfExtentsM": [width * 0.5 + 1.0, 2.0, 2.5]},
+                "Transform": {"Position": [0.0, 1.9, 0.0]},
             },
         },
         box("Floor", [0.0, -0.05, 0.0], [60.0, 0.1, 60.0], (0.18, 0.18, 0.18)),
@@ -267,14 +267,14 @@ def build_scene():
     for index, material in enumerate(MATERIALS):
         entities.append(
             {
-                "name": f"Sample_{material.name}",
-                "components": {
-                    "Mesh": {"mesh_asset_path": f"engine://materials/{material.name}"},
-                    "Transform": {"position": sample_position(index)},
+                "Name": f"Sample_{material.name}",
+                "Components": {
+                    "Mesh": {"MeshAssetPath": f"engine://materials/{material.name}"},
+                    "Transform": {"Position": sample_position(index)},
                 },
             }
         )
-    return {"schema_version": 5, "scene_name": "material_samples", "entities": entities}
+    return {"SchemaVersion": 5, "SceneName": "material_samples", "Entities": entities}
 
 
 def main():

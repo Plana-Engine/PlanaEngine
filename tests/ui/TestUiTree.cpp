@@ -2,11 +2,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/ui/UiComponents.h"
@@ -32,7 +32,7 @@ struct OutlineItem {
 };
 
 struct OutlineResource {
-    static constexpr std::string_view ResourceName = "Outline";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<OutlineItem> Items;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -43,44 +43,44 @@ struct OutlineResource {
 };
 
 constexpr const char* OutlineScreen = R"({
-  "schema_version": 5,
-  "screen": "outline",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "outline", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
-               "overflow_y": "Scroll"},
+  "SchemaVersion": 5,
+  "Screen": "outline",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "outline", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "600px", "Height": "400px",
+               "OverflowY": "Scroll"},
       "ScrollPosition": {},
-      "UiList": {"from": "Outline.items", "template": "game://ui/outline_row.ui.json", "virtual": true},
-      "UiTree": {"indent_pixels": 20}}}
+      "UiList": {"From": "Outline.Items", "Template": "game://ui/outline_row.ui.json", "Virtual": true},
+      "UiTree": {"IndentPixels": 20}}}
   ]
 })";
 
 constexpr const char* RowTemplate = R"({
-  "schema_version": 5,
-  "screen": "outline_row",
-  "entities": [
-    {"name": "row", "components": {
-      "Node": {"height": "40px", "flex_direction": "Row"}}},
-    {"name": "toggle", "components": {
-      "Node": {"width": "40px", "height": "40px"},
-      "Button": {"style": "row"},
-      "Checkbox": {"style": "checkbox"},
+  "SchemaVersion": 5,
+  "Screen": "outline_row",
+  "Entities": [
+    {"Name": "row", "Components": {
+      "Node": {"Height": "40px", "FlexDirection": "Row"}}},
+    {"Name": "toggle", "Components": {
+      "Node": {"Width": "40px", "Height": "40px"},
+      "Button": {"Style": "row"},
+      "Checkbox": {"Style": "checkbox"},
       "TreeToggle": {},
-      "Visibility": {"value": "Inherited"},
-      "ChildOf": {"parent": "row"}}},
-    {"name": "label", "components": {
+      "Visibility": {"Value": "Inherited"},
+      "ChildOf": {"Parent": "row"}}},
+    {"Name": "label", "Components": {
       "Node": {},
-      "Text": {"key": "file", "style": "body"},
-      "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item.name"}]},
-      "ChildOf": {"parent": "row"}}}
+      "Text": {"Key": "file", "Style": "body"},
+      "UiBind": {"Bindings": [{"To": "Text.Args.name", "From": "item.Name"}]},
+      "ChildOf": {"Parent": "row"}}}
   ]
 })";
 
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(Parsed);
 }
 
 core::Json Edited(std::string_view Text, std::string_view Old, std::string_view New) {
@@ -145,9 +145,9 @@ struct OutlineWorld {
 
     world::EntityId RowOf(u32 Item) {
         const ui::UiListRuntimeComponent& Shown = Rows();
-        for (usize Row = 0; Row < Shown.Items.size(); ++Row) {
-            if (Shown.ItemIndexes[Row] == Item) {
-                return Ui.GetWorld().Resolve(Shown.Items[Row]);
+        for (usize Row = 0; Row < Shown.RowEntities.size(); ++Row) {
+            if (Shown.RowItemIndexes[Row] == Item) {
+                return Ui.GetWorld().Resolve(Shown.RowEntities[Row]);
             }
         }
         return {};
@@ -185,8 +185,8 @@ struct OutlineWorld {
 
 TEST_CASE("A tree starts with its roots shown and its other items collapsed", "[ui][tree]") {
     OutlineWorld Test;
-    CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 5});
-    CHECK(Test.Rows().ItemCount == 2u);
+    CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 5});
+    CHECK(Test.Rows().ShownItemCount == 2u);
     CHECK(Test.Ui.GetWorld().Get<world::VisibilityComponent>(Test.ToggleOf(0)).Value == world::Visibility::Inherited);
     CHECK(Test.Ui.GetWorld().Get<world::VisibilityComponent>(Test.ToggleOf(5)).Value == world::Visibility::Hidden);
     CHECK_FALSE(Test.Ui.GetWorld().Get<ui::CheckboxComponent>(Test.ToggleOf(0)).Checked);
@@ -195,7 +195,7 @@ TEST_CASE("A tree starts with its roots shown and its other items collapsed", "[
 TEST_CASE("A tree toggle expands and collapses its item", "[ui][tree]") {
     OutlineWorld Test;
     Test.ClickToggle(0);
-    CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 1, 4, 5});
+    CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 1, 4, 5});
     CHECK(Test.Ui.GetWorld().Get<ui::CheckboxComponent>(Test.ToggleOf(0)).Checked);
     CHECK(Test.Ui.GetWorld().Get<ui::UiTreeRuntimeComponent>(Test.List()).Expanded == std::vector<u32>{0});
 
@@ -205,21 +205,21 @@ TEST_CASE("A tree toggle expands and collapses its item", "[ui][tree]") {
     CHECK(Hall.PositionPixels == ListAt + (core::Vec2{20.0f, 2.0f * 40.0f} * Factor));
 
     Test.ClickToggle(1);
-    CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 1, 2, 3, 4, 5});
+    CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 1, 2, 3, 4, 5});
     const auto& Lamp = Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Test.RowOf(2));
     CHECK(Lamp.PositionPixels == ListAt + (core::Vec2{40.0f, 2.0f * 40.0f} * Factor));
 
     SECTION("collapsing an item hides its whole subtree and keeps what is expanded under it") {
         Test.ClickToggle(0);
-        CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 5});
+        CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 5});
         Test.ClickToggle(0);
-        CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 1, 2, 3, 4, 5});
+        CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 1, 2, 3, 4, 5});
     }
 
     SECTION("a shorter array drops what was expanded past its end") {
         Test.Game.TryGetResource<OutlineResource>()->Items.resize(1);
         Test.Update();
-        CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0});
+        CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0});
         CHECK(Test.Ui.GetWorld().Get<ui::UiTreeRuntimeComponent>(Test.List()).Expanded == std::vector<u32>{0});
         CHECK(Test.Ui.GetWorld().Get<world::VisibilityComponent>(Test.ToggleOf(0)).Value == world::Visibility::Hidden);
     }
@@ -228,5 +228,5 @@ TEST_CASE("A tree toggle expands and collapses its item", "[ui][tree]") {
 TEST_CASE("A tree that is not a virtual list is refused", "[ui][tree]") {
     test::ScopedConsoleSilence Quiet;
     OutlineWorld Test;
-    CHECK_FALSE(Test.Ui.LoadScreen("game://ui/outline.ui.json", Edited(OutlineScreen, R"(, "virtual": true)", "")));
+    CHECK_FALSE(Test.Ui.LoadScreen("game://ui/outline.ui.json", Edited(OutlineScreen, R"(, "Virtual": true)", "")));
 }

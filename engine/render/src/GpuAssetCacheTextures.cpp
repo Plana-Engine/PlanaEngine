@@ -40,17 +40,20 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     asset::AssetManager& Assets,
     std::string_view LogicalPath,
     u32 FallbackBindless,
-    bool WaitIfLoading
+    bool WaitForAssets
 ) {
     if (LogicalPath.empty()) {
         return FallbackBindless;
     }
 
-    const std::string Key(LogicalPath);
-    CachedGpuTexture& Entry = TexturesByPath[Key];
+    auto Found = TexturesByPath.find(LogicalPath);
+    if (Found == TexturesByPath.end()) {
+        Found = TexturesByPath.try_emplace(std::string(LogicalPath)).first;
+    }
+    CachedGpuTexture& Entry = Found->second;
     Entry.LastUseMark = UseMark;
-    EnsureLoading(Assets, Entry.CpuLease, WaitIfLoading, [&] {
-        return WaitIfLoading ? Assets.LoadTextureSync(Key) : Assets.LoadTextureAsync(Key);
+    EnsureLoading(Assets, Entry.CpuLease, WaitForAssets, [&] {
+        return WaitForAssets ? Assets.LoadTextureSync(LogicalPath) : Assets.LoadTextureAsync(LogicalPath);
     });
 
     // Until the new asset is up, a swapped texture keeps its old GPU copy.
@@ -58,7 +61,7 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     if (Entry.UploadedFrom.IsValid() && Entry.UploadedFrom == Entry.CpuLease.Get()) {
         return Current;
     }
-    const asset::TextureAssetPtr CpuTexture = Assets.GetTexture(Entry.CpuLease.Get());
+    const asset::TextureAssetPtr CpuTexture = Assets.TryGetTexture(Entry.CpuLease.Get());
     if (!CpuTexture || CpuTexture->Mips.empty()) {
         return Current;
     }
@@ -77,7 +80,7 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
             }
         );
     }
-    if (!CanAffordUpload(TotalBytes, WaitIfLoading)) {
+    if (!CanAffordUpload(TotalBytes, WaitForAssets)) {
         return Current;
     }
 
@@ -93,13 +96,13 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
                                                            : rhi::TextureDimension::Texture2D,
             .PixelFormat = ToRhiTextureFormat(CpuTexture->Header.PixelFormat),
             .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-            .DebugName = Key,
+            .DebugName = Found->first,
         },
         Slices
     );
     if (!Created) {
         if (!Entry.FailureLogged) {
-            PLANA_LOG_WARN("Texture '{}' uses the fallback texture: {}", Key, Created.error().Message);
+            PLANA_LOG_WARN("Texture '{}' uses the fallback texture: {}", LogicalPath, Created.error().Message);
         }
         Entry.FailureLogged = true;
         return Current;
@@ -111,8 +114,8 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     return Entry.Gpu.BindlessIndex;
 }
 
-u32 GpuAssetCache::ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading) {
-    return Impl->ResolveTextureBindless(Assets, LogicalPath, rhi::Device::InvalidBindlessIndex, WaitIfLoading);
+u32 GpuAssetCache::ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitForAssets) {
+    return Impl->ResolveTextureBindless(Assets, LogicalPath, rhi::Device::InvalidBindlessIndex, WaitForAssets);
 }
 
 }  // namespace plana::render

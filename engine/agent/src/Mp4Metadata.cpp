@@ -47,14 +47,8 @@ core::Result<void> AppendMp4CaptureMetadata(const std::filesystem::path& File, s
     Box += "uuid";
     Box += MakeOwner();
     Box += Text;
-    std::ofstream Out(File, std::ios::binary | std::ios::app);
-    Out.write(Box.data(), static_cast<std::streamsize>(Box.size()));
-    Out.close();
-    if (!Out) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("'{}': the capture metadata could not be added", platform::PathToUtf8(File))
-        );
+    if (core::Result<void> Added = platform::AppendToFile(File, core::TextBytes(Box)); !Added) {
+        return core::Fail(std::move(Added).error().WithContext("the capture metadata"));
     }
     return {};
 }

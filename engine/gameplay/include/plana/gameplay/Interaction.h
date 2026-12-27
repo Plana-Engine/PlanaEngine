@@ -1,10 +1,13 @@
 #pragma once
 
+#include <algorithm>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <vector>
 
 #include "plana/core/Angle.h"
+#include "plana/core/BinaryCodec.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -72,7 +75,7 @@ struct InteractionActionItem {
     i32 Priority = 0;
     f32 DurationSec = 0.0f;
     InteractionInputMode InputMode = InteractionInputMode::Hold;
-    bool OneTakerPerTick = false;
+    bool OncePerTick = false;
     bool RequiresLineOfSight = true;
     core::StringId Slot{};
 
@@ -97,10 +100,32 @@ struct InteractionSlotStateItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+}  // namespace plana::gameplay
+
+namespace plana::core {
+
+template <>
+struct BinaryCodec<gameplay::InteractionSlotStateItem> {
+    static void Write(BitWriter& Writer, const gameplay::InteractionSlotStateItem& Value, f64 Precision) {
+        BinaryCodec<StringId>::Write(Writer, Value.Slot, Precision);
+        BinaryCodec<gameplay::InteractionSlotPhase>::Write(Writer, Value.Phase, Precision);
+        BinaryCodec<world::EntityRef>::Write(Writer, Value.User, Precision);
+    }
+    [[nodiscard]] static bool Read(BitReader& Reader, gameplay::InteractionSlotStateItem& OutValue, f64 Precision) {
+        return BinaryCodec<StringId>::Read(Reader, OutValue.Slot, Precision) &&
+            BinaryCodec<gameplay::InteractionSlotPhase>::Read(Reader, OutValue.Phase, Precision) &&
+            BinaryCodec<world::EntityRef>::Read(Reader, OutValue.User, Precision);
+    }
+};
+
+}  // namespace plana::core
+
+namespace plana::gameplay {
+
 struct InteractionOverrideItem {
     core::StringId Action{};
     core::StringId Slot{};
-    InteractionAvailability Availability = InteractionAvailability::Available;
+    std::optional<InteractionAvailability> Availability;
     std::string Prompt;
     std::string DisabledReason;
 
@@ -149,14 +174,14 @@ struct InteractorComponent {
     core::Vec3 ProbeOffsetM{0.0f, 1.0f, 0.0f};
     f32 FocusStickinessWeight = 0.15f;
     world::EntityRef ProximitySensor{};
-    core::StringId CycleAction = DefaultInteractCycleInputAction;
+    core::StringId CycleInputAction = DefaultInteractCycleInputAction;
     bool ToggleSustainedInteractions = false;
     bool CancelOnPause = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct InteractorAffordancesComponent {
+struct InteractorOverridesComponent {
     world::EntityRef Target{};
     std::vector<InteractionOverrideItem> Overrides;
 
@@ -183,6 +208,13 @@ struct InteractorRuntimeComponent {
     world::EntityRef ActivePlayer{};
     core::StringId ActiveInputAction{};
     bool ActiveToggleMode = false;
+    // The last completed interaction. In a multiplayer game the other machines learn of it here.
+    u32 CompletedCount = 0;
+    world::EntityRef CompletedTarget{};
+    core::StringId CompletedAction{};
+    core::StringId CompletedSlot{};
+    // How many of them had their InteractionMessage on this machine; unset until the first tick here.
+    std::optional<u32> AnnouncedCount;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -268,10 +300,11 @@ void SetInteractionActionAvailability(
     const platform::InputBindingsParams& Bindings
 );
 
-[[nodiscard]] const InteractionSlotStateItem* FindInteractionSlotState(
-    const InteractableRuntimeComponent& Runtime,
-    core::StringId Slot
-) noexcept;
+template <typename RuntimeType>
+[[nodiscard]] auto* FindInteractionSlotState(RuntimeType& Runtime, core::StringId Slot) noexcept {
+    const auto Found = std::ranges::find(Runtime.Slots, Slot, &InteractionSlotStateItem::Slot);
+    return Found != Runtime.Slots.end() ? &*Found : nullptr;
+}
 
 [[nodiscard]] core::WorldPosition64 ResolveInteractionSlotPosition(
     const world::GlobalTransformComponent& TargetTransform,

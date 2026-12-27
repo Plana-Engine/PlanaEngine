@@ -18,6 +18,7 @@
 
 #include "plana/core/Angle.h"
 #include "plana/core/Assert.h"
+#include "plana/core/BinaryCodec.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -291,8 +292,6 @@ struct FieldCodec<Json> {
     }
 };
 
-[[nodiscard]] std::string JsonKeyFromCppName(std::string_view CppName);
-
 class TypeDescriptor;
 
 template <typename ValueType>
@@ -306,6 +305,15 @@ template <typename ValueType>
         return FieldCodec<ValueType>::ToJson(Value, Filter);
     } else {
         return FieldCodec<ValueType>::ToJson(Value);
+    }
+}
+
+template <typename ValueType>
+[[nodiscard]] Result<ValueType> FieldValueFromJson(const Json& Value, FieldFilter Filter) {
+    if constexpr (requires { FieldCodec<ValueType>::FromJson(Value, Filter); }) {
+        return FieldCodec<ValueType>::FromJson(Value, Filter);
+    } else {
+        return FieldCodec<ValueType>::FromJson(Value);
     }
 }
 
@@ -332,7 +340,10 @@ struct FieldCodec<std::vector<ElementType>> {
         return Elements;
     }
 
-    [[nodiscard]] static Result<std::vector<ElementType>> FromJson(const Json& Value) {
+    [[nodiscard]] static Result<std::vector<ElementType>> FromJson(
+        const Json& Value,
+        FieldFilter Filter = FieldFilter::All
+    ) {
         if (!Value.IsArray()) {
             return Fail(ErrorCode::InvalidData, "expected an array");
         }
@@ -340,7 +351,7 @@ struct FieldCodec<std::vector<ElementType>> {
         std::vector<ElementType> Parsed;
         Parsed.reserve(Elements.size());
         for (usize Index = 0; Index < Elements.size(); ++Index) {
-            Result<ElementType> Element = FieldCodec<ElementType>::FromJson(Elements[Index]);
+            Result<ElementType> Element = FieldValueFromJson<ElementType>(Elements[Index], Filter);
             if (!Element) {
                 return Fail(std::move(Element).error().WithContext(std::format("element {}", Index)));
             }
@@ -383,7 +394,8 @@ struct FieldCodec<ValueType> {
     static constexpr FieldKind Kind = FieldKind::Object;
 
     [[nodiscard]] static Json ToJson(const ValueType& Value, FieldFilter Filter);
-    [[nodiscard]] static Result<ValueType> FromJson(const Json& Value);
+    [[nodiscard]] static Result<ValueType> FromJson(const Json& Value, FieldFilter Filter = FieldFilter::All);
+    [[nodiscard]] static Result<void> MergeInto(ValueType& Target, const Json& Value, FieldFilter Filter);
     [[nodiscard]] static Json Schema();
 };
 
@@ -401,7 +413,7 @@ struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
         return Object;
     }
 
-    [[nodiscard]] static Result<MapType> FromJson(const Json& Value) {
+    [[nodiscard]] static Result<MapType> FromJson(const Json& Value, FieldFilter Filter = FieldFilter::All) {
         if (!Value.IsObject()) {
             return Fail(ErrorCode::InvalidData, "expected an object keyed by name");
         }
@@ -410,7 +422,7 @@ struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
             if (Name.empty()) {
                 return Fail(ErrorCode::InvalidData, "a name cannot be empty");
             }
-            Result<ValueType> Entry = FieldCodec<ValueType>::FromJson(EntryJson);
+            Result<ValueType> Entry = FieldValueFromJson<ValueType>(EntryJson, Filter);
             if (!Entry) {
                 return Fail(std::move(Entry).error().WithContext(std::format("'{}'", Name)));
             }
@@ -419,8 +431,8 @@ struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
         return std::move(Parsed);
     }
 
-    [[nodiscard]] static Result<void> MergeInto(MapType& Target, const Json& Value) {
-        Result<MapType> Parsed = FromJson(Value);
+    [[nodiscard]] static Result<void> MergeInto(MapType& Target, const Json& Value, FieldFilter Filter) {
+        Result<MapType> Parsed = FromJson(Value, Filter);
         if (!Parsed) {
             return Fail(std::move(Parsed).error());
         }
@@ -444,11 +456,14 @@ struct FieldCodec<std::optional<ValueType>> {
         return Value.has_value() ? FieldValueToJson(*Value, Filter) : Json{};
     }
 
-    [[nodiscard]] static Result<std::optional<ValueType>> FromJson(const Json& Value) {
+    [[nodiscard]] static Result<std::optional<ValueType>> FromJson(
+        const Json& Value,
+        FieldFilter Filter = FieldFilter::All
+    ) {
         if (Value.IsNull()) {
             return std::optional<ValueType>{};
         }
-        Result<ValueType> Parsed = FieldCodec<ValueType>::FromJson(Value);
+        Result<ValueType> Parsed = FieldValueFromJson<ValueType>(Value, Filter);
         if (!Parsed) {
             return Fail(std::move(Parsed).error());
         }
@@ -463,9 +478,29 @@ struct FieldCodec<std::optional<ValueType>> {
     }
 };
 
+// Whose value of a field counts in a multiplayer game.
+enum class FieldDecider : u8 {
+    Host,
+    Owner,  // the machine that steers the entity (world::ReplicatedComponent::OwnerPeer)
+};
+
+// Marks a field that every machine of a multiplayer game sees.
+struct Replicated {
+    FieldDecider DecidedBy = FieldDecider::Host;
+    // Numbers are rounded to a multiple of it, which saves bandwidth; 0 sends them exactly.
+    f64 Precision = 0.0;
+};
+
+struct FieldReplication {
+    Replicated Rule;
+    std::function<void(const void*, BitWriter&)> Write;
+    // False leaves a broken value in the instance: read into a copy.
+    std::function<bool(void*, BitReader&)> Read;
+};
+
 struct FieldDescriptor {
-    std::string JsonKey;
-    std::string CppName;
+    // The C++ name of the member, which JSON uses as it is.
+    std::string Name;
     std::string Description;
     FieldKind Kind = FieldKind::Int32;
     FieldKind ElementKind = FieldKind::Int32;
@@ -487,10 +522,15 @@ struct FieldDescriptor {
     std::function<usize(const void*)> GetArraySize;
     std::function<Json(const void*, usize, FieldFilter)> ReadArrayElementJson;
     // These two store the value without checking AllowedStrings, Minimum or Maximum. Call WriteJson() instead.
-    std::function<Result<void>(void*, const Json&)> AssignJson;
-    std::function<Result<void>(void*, const Json&)> MergeJson;
+    std::function<Result<void>(void*, const Json&, FieldFilter)> AssignJson;
+    std::function<Result<void>(void*, const Json&, FieldFilter)> MergeJson;
+    std::optional<FieldReplication> Replication;
 
-    [[nodiscard]] Result<void> WriteJson(void* Instance, const Json& Value) const;
+    [[nodiscard]] Result<void> WriteJson(
+        void* Instance,
+        const Json& Value,
+        FieldFilter Filter = FieldFilter::All
+    ) const;
 
     [[nodiscard]] bool PassesFilter(FieldFilter Filter) const noexcept;
 
@@ -509,16 +549,25 @@ public:
     std::string Description;
     usize SizeBytes = 0;
     bool RuntimeOnly = false;
+    // Runtime state a save game keeps; a scene file never holds it.
+    bool SavedInGame = false;
     bool RootOnly = false;
+    // Set by MarkMovesEntity.
+    std::function<bool(const void*)> MovesEntity;
     // Says how the entity came to be, so no edit adds, changes or removes it.
-    bool SetWhenMade = false;
+    bool FixedAtSpawn = false;
     std::vector<std::string> RequiredComponents;
     std::vector<std::string> ConflictingComponents;
     std::vector<FieldDescriptor> Fields;
     // Runs the edit on a copy and keeps the copy only if the edit succeeds. Empty for a type that cannot be copied.
     std::function<Result<void>(void*, const std::function<Result<void>(void*)>&)> EditCopyThenCommit;
 
-    [[nodiscard]] const FieldDescriptor* FindField(std::string_view JsonKey) const noexcept;
+    [[nodiscard]] const FieldDescriptor* FindField(std::string_view FieldName) const noexcept;
+    [[nodiscard]] bool HasReplicatedField() const noexcept {
+        return std::ranges::any_of(Fields, [](const FieldDescriptor& Field) {
+            return Field.Replication.has_value();
+        });
+    }
 
     [[nodiscard]] Json ToJson(const void* Instance, FieldFilter Filter) const;
 
@@ -530,8 +579,8 @@ public:
 };
 
 template <typename MemberType>
-[[nodiscard]] Result<void> WriteFieldJson(MemberType& Target, const Json& Value) {
-    Result<MemberType> Parsed = FieldCodec<MemberType>::FromJson(Value);
+[[nodiscard]] Result<void> WriteFieldJson(MemberType& Target, const Json& Value, FieldFilter Filter) {
+    Result<MemberType> Parsed = FieldValueFromJson<MemberType>(Value, Filter);
     if (!Parsed) {
         return Fail(Parsed.error());
     }
@@ -571,8 +620,23 @@ public:
         return *this;
     }
 
-    TypeBuilder& MarkSetWhenMade() {
-        Descriptor.SetWhenMade = true;
+    TypeBuilder& MarkSavedInGame() {
+        Descriptor.SavedInGame = true;
+        return *this;
+    }
+
+    TypeBuilder& MarkFixedAtSpawn() {
+        Descriptor.FixedAtSpawn = true;
+        return *this;
+    }
+
+    // What holds the component moves by itself, so a multiplayer game shows it in the same place on every machine.
+    TypeBuilder& MarkMovesEntity(bool (*IsMoving)(const ClassType&) = [](const ClassType&) {
+        return true;
+    }) {
+        Descriptor.MovesEntity = [IsMoving](const void* Instance) {
+            return IsMoving(*static_cast<const ClassType*>(Instance));
+        };
         return *this;
     }
 
@@ -594,21 +658,41 @@ public:
     }
 
     template <typename MemberType>
-    TypeBuilder& Field(std::string_view CppName, MemberType ClassType::* MemberPtr) {
-        return AddField<MemberType>(CppName, [MemberPtr](auto& Instance) -> auto& {
+    TypeBuilder& Field(std::string_view Name, MemberType ClassType::* MemberPtr) {
+        return AddField<MemberType>(Name, [MemberPtr](auto& Instance) -> auto& {
             return Instance.*MemberPtr;
         });
     }
 
     template <typename NestedType, typename MemberType>
-    TypeBuilder& Field(
-        std::string_view CppName,
-        NestedType ClassType::* NestedPtr,
-        MemberType NestedType::* MemberPtr
-    ) {
-        return AddField<MemberType>(CppName, [NestedPtr, MemberPtr](auto& Instance) -> auto& {
+    TypeBuilder& Field(std::string_view Name, NestedType ClassType::* NestedPtr, MemberType NestedType::* MemberPtr) {
+        return AddField<MemberType>(Name, [NestedPtr, MemberPtr](auto& Instance) -> auto& {
             return (Instance.*NestedPtr).*MemberPtr;
         });
+    }
+
+    template <typename MemberType>
+    TypeBuilder& Field(std::string_view Name, MemberType ClassType::* MemberPtr, const Replicated& Rule) {
+        Field(Name, MemberPtr);
+        LastField().Replication = FieldReplication{
+            .Rule = Rule,
+            .Write =
+                [MemberPtr, Rule](const void* RawInstance, BitWriter& Writer) {
+                    BinaryCodec<MemberType>::Write(
+                        Writer,
+                        static_cast<const ClassType*>(RawInstance)->*MemberPtr,
+                        Rule.Precision
+                    );
+                },
+            .Read = [MemberPtr, Rule](void* RawInstance, BitReader& Reader) -> bool {
+                return BinaryCodec<MemberType>::Read(
+                    Reader,
+                    static_cast<ClassType*>(RawInstance)->*MemberPtr,
+                    Rule.Precision
+                );
+            },
+        };
+        return *this;
     }
 
     TypeBuilder& Describe(std::string_view Text) {
@@ -653,21 +737,21 @@ public:
             Last.Kind == FieldKind::Vector3 || Last.Kind == FieldKind::Vector4 || Last.Kind == FieldKind::Object,
             "{}.{}: LinearColor() needs a Vec3 or Vec4 field, or one whose codec holds such colors",
             Descriptor.Name,
-            Last.CppName
+            Last.Name
         );
         Last.Flags = Last.Flags | FieldFlags::LinearColor;
         return *this;
     }
 
-    // Writing a field replaces its whole value. A name map marked with this keeps the entries the written value leaves
-    // out, so a tuning file can name only what it changes from the engine's defaults.
+    // Writing a field replaces its whole value. A name map or an object marked with this keeps the entries the written
+    // value leaves out, so a tuning file can name only what it changes from the engine's defaults.
     TypeBuilder& KeepsUnnamedEntries() {
         FieldDescriptor& Last = LastField();
         PLANA_ASSERT(
             static_cast<bool>(Last.MergeJson),
-            "{}.{}: KeepsUnnamedEntries() needs a name map field",
+            "{}.{}: KeepsUnnamedEntries() needs a name map or an object with fields",
             Descriptor.Name,
-            Last.CppName
+            Last.Name
         );
         Last.AssignJson = Last.MergeJson;
         return *this;
@@ -679,12 +763,7 @@ public:
 
     TypeBuilder& OneOf(std::span<const std::string_view> Values) {
         FieldDescriptor& Last = LastField();
-        PLANA_ASSERT(
-            Last.Kind == FieldKind::String,
-            "{}.{}: OneOf() needs a string field",
-            Descriptor.Name,
-            Last.CppName
-        );
+        PLANA_ASSERT(Last.Kind == FieldKind::String, "{}.{}: OneOf() needs a string field", Descriptor.Name, Last.Name);
         Last.AllowedStrings.assign(Values.begin(), Values.end());
         return *this;
     }
@@ -704,8 +783,8 @@ public:
 
     TypeBuilder& SliderRange(f64 Min, f64 Max) {
         FieldDescriptor& Last = LastField();
-        PLANA_ASSERT(Min < Max, "{}.{}: SliderRange({}, {})", Descriptor.Name, Last.CppName, Min, Max);
-        PLANA_ASSERT(Last.SupportsRange(), "{}.{}: SliderRange() needs a number", Descriptor.Name, Last.CppName);
+        PLANA_ASSERT(Min < Max, "{}.{}: SliderRange({}, {})", Descriptor.Name, Last.Name, Min, Max);
+        PLANA_ASSERT(Last.SupportsRange(), "{}.{}: SliderRange() needs a number", Descriptor.Name, Last.Name);
         Last.SliderMinimum = Min;
         Last.SliderMaximum = Max;
         return *this;
@@ -724,7 +803,7 @@ public:
                     Field.Flags == FieldFlags::None,
                     "{}.{}: fields of a runtime-only type take no flags (they are all Transient | ReadOnly)",
                     Descriptor.Name,
-                    Field.CppName
+                    Field.Name
                 );
                 Field.Flags = FieldFlags::Transient | FieldFlags::ReadOnly;
             }
@@ -734,8 +813,8 @@ public:
 
 private:
     template <typename MemberType, typename AccessFunction>
-    TypeBuilder& AddField(std::string_view CppName, AccessFunction Access) {
-        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName);
+    TypeBuilder& AddField(std::string_view Name, AccessFunction Access) {
+        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(Name);
         NewField.ReadJson = [Access](const void* RawInstance, FieldFilter Filter) -> Json {
             return FieldValueToJson<MemberType>(Access(*static_cast<const ClassType*>(RawInstance)), Filter);
         };
@@ -751,14 +830,14 @@ private:
                 );
             };
         }
-        NewField.AssignJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
-            return WriteFieldJson(Access(*static_cast<ClassType*>(RawInstance)), Value);
+        NewField.AssignJson = [Access](void* RawInstance, const Json& Value, FieldFilter Filter) -> Result<void> {
+            return WriteFieldJson(Access(*static_cast<ClassType*>(RawInstance)), Value, Filter);
         };
-        if constexpr (requires(MemberType& Target, const Json& Value) {
-                          FieldCodec<MemberType>::MergeInto(Target, Value);
+        if constexpr (requires(MemberType& Target, const Json& Value, FieldFilter Filter) {
+                          FieldCodec<MemberType>::MergeInto(Target, Value, Filter);
                       }) {
-            NewField.MergeJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
-                return FieldCodec<MemberType>::MergeInto(Access(*static_cast<ClassType*>(RawInstance)), Value);
+            NewField.MergeJson = [Access](void* RawInstance, const Json& Value, FieldFilter Filter) -> Result<void> {
+                return FieldCodec<MemberType>::MergeInto(Access(*static_cast<ClassType*>(RawInstance)), Value, Filter);
             };
         }
         Descriptor.Fields.push_back(std::move(NewField));
@@ -776,19 +855,18 @@ private:
             Last.SupportsRange(),
             "{}.{}: Range()/AtLeast()/AtMost() needs a number or vector field",
             Descriptor.Name,
-            Last.CppName
+            Last.Name
         );
-        PLANA_ASSERT(!Last.HasRange(), "{}.{}: range set twice", Descriptor.Name, Last.CppName);
+        PLANA_ASSERT(!Last.HasRange(), "{}.{}: range set twice", Descriptor.Name, Last.Name);
         Last.Minimum = Min;
         Last.Maximum = Max;
         return *this;
     }
 
     template <typename MemberType>
-    [[nodiscard]] static FieldDescriptor MakeFieldDescriptor(std::string_view CppName) {
+    [[nodiscard]] static FieldDescriptor MakeFieldDescriptor(std::string_view Name) {
         FieldDescriptor NewField{};
-        NewField.JsonKey = JsonKeyFromCppName(CppName);
-        NewField.CppName = std::string(CppName);
+        NewField.Name = std::string(Name);
         NewField.Kind = FieldCodec<MemberType>::Kind;
         if constexpr (requires { FieldCodec<MemberType>::ElementKind; }) {
             NewField.ElementKind = FieldCodec<MemberType>::ElementKind;
@@ -822,15 +900,25 @@ Json FieldCodec<ValueType>::ToJson(const ValueType& Value, FieldFilter Filter) {
 }
 
 template <ReflectedType ValueType>
-Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value) {
+Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value, FieldFilter Filter) {
     ValueType Parsed{};
-    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Parsed, Value, FieldFilter::All); !Written) {
+    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Parsed, Value, Filter); !Written) {
         return Fail(std::move(Written).error());
     }
     if (Result<void> Present = ValueType::DescribeType().CheckRequiredFields(Value); !Present) {
         return Fail(std::move(Present).error());
     }
     return std::move(Parsed);
+}
+
+template <ReflectedType ValueType>
+Result<void> FieldCodec<ValueType>::MergeInto(ValueType& Target, const Json& Value, FieldFilter Filter) {
+    ValueType Merged = Target;
+    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Merged, Value, Filter); !Written) {
+        return Fail(std::move(Written).error());
+    }
+    Target = std::move(Merged);
+    return {};
 }
 
 template <ReflectedType ValueType>

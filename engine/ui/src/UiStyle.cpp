@@ -17,14 +17,14 @@ namespace plana::ui {
 namespace {
 
 constexpr std::array<std::string_view, 8> Sections = {
-    "palette",
-    "text_styles",
-    "panel_styles",
-    "button_styles",
-    "checkbox_styles",
-    "slider_styles",
-    "text_input_styles",
-    "scroll_bar_styles"
+    "Palette",
+    "TextStyles",
+    "PanelStyles",
+    "ButtonStyles",
+    "CheckboxStyles",
+    "SliderStyles",
+    "TextInputStyles",
+    "ScrollBarStyles"
 };
 
 using Problems = std::vector<core::Error>;
@@ -114,10 +114,10 @@ void AddStyle(
 }
 
 core::Result<core::Vec4> ReadPaletteColor(std::string_view Name, const core::Json& Value) {
-    const core::Json Wrapped = core::Json{{"color", Value}};
+    const core::Json Wrapped = core::Json{{"Color", Value}};
     core::JsonObjectReader Reader(Wrapped, std::format("palette.{}", Name));
     core::Vec4 Color{};
-    Reader.ReadRequired("color", Color);
+    Reader.ReadRequired("Color", Color);
     if (!Reader.Finish()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("palette '{}': a color is [r, g, b, a]", Name));
     }
@@ -126,24 +126,24 @@ core::Result<core::Vec4> ReadPaletteColor(std::string_view Name, const core::Jso
 
 UiTextStyle ReadTextStyle(core::JsonObjectReader& Reader, const UiStyles& Styles) {
     UiTextStyle Style;
-    Reader.Read("font", Style.Font);
-    Reader.Read("size_pixels", Style.SizePixels);
-    Reader.Read("line_height_factor", Style.LineHeightFactor);
+    Reader.Read("Font", Style.Font);
+    Reader.Read("SizePixels", Style.SizePixels);
+    Reader.Read("LineHeightFactor", Style.LineHeightFactor);
     std::optional<core::Vec4> Color;
-    if (!Reader.Has("color")) {
-        Reader.Fail("color", "is required");
+    if (!Reader.Has("Color")) {
+        Reader.Fail("Color", "is required");
     }
-    ReadColor(Reader, "color", Styles, Color);
+    ReadColor(Reader, "Color", Styles, Color);
     std::optional<core::Vec4> OutlineColor;
-    ReadColor(Reader, "outline_color", Styles, OutlineColor);
-    Reader.Read("outline_pixels", Style.OutlinePixels);
+    ReadColor(Reader, "OutlineColor", Styles, OutlineColor);
+    Reader.Read("OutlinePixels", Style.OutlinePixels);
     if (Style.SizePixels <= 0.0f || Style.LineHeightFactor <= 0.0f) {
-        Reader.Fail("size_pixels", "and line_height_factor must be above 0");
+        Reader.Fail("SizePixels", "and LineHeightFactor must be above 0");
     }
     if (OutlineColor.has_value() != (Style.OutlinePixels > 0.0f)) {
-        Reader.Fail("outline_pixels", "above 0 goes with an outline_color");
+        Reader.Fail("OutlinePixels", "above 0 goes with an OutlineColor");
     } else if (Style.OutlinePixels > Style.SizePixels * MaxOutlinePerSize) {
-        Reader.Fail("outline_pixels", "is at most a seventh of size_pixels");
+        Reader.Fail("OutlinePixels", "is at most a seventh of SizePixels");
     }
     Style.Color = Color.value_or(Style.Color);
     Style.OutlineColor = OutlineColor.value_or(Style.OutlineColor);
@@ -152,27 +152,27 @@ UiTextStyle ReadTextStyle(core::JsonObjectReader& Reader, const UiStyles& Styles
 
 UiPanelStyle ReadPanelStyle(core::JsonObjectReader& Reader, const UiStyles& Styles) {
     UiPanelStyle Style;
-    ReadColor(Reader, "background_color", Styles, Style.BackgroundColor);
-    ReadColor(Reader, "background_end_color", Styles, Style.BackgroundEndColor);
-    Reader.Read("background_direction", Style.BackgroundDirection);
+    ReadColor(Reader, "BackgroundColor", Styles, Style.BackgroundColor);
+    ReadColor(Reader, "BackgroundEndColor", Styles, Style.BackgroundEndColor);
+    Reader.Read("BackgroundDirection", Style.BackgroundDirection);
     if (Style.BackgroundEndColor.has_value() && !Style.BackgroundColor.has_value()) {
-        Reader.Fail("background_end_color", "goes with a background_color");
-    } else if (Reader.Has("background_direction") && !Style.BackgroundEndColor.has_value()) {
-        Reader.Fail("background_direction", "goes with a background_end_color");
+        Reader.Fail("BackgroundEndColor", "goes with a BackgroundColor");
+    } else if (Reader.Has("BackgroundDirection") && !Style.BackgroundEndColor.has_value()) {
+        Reader.Fail("BackgroundDirection", "goes with a BackgroundEndColor");
     } else if (Style.BackgroundDirection == core::Vec2{0.0f}) {
-        Reader.Fail("background_direction", "points somewhere: [0, 1] is down, [1, 0] is right");
+        Reader.Fail("BackgroundDirection", "points somewhere: [0, 1] is down, [1, 0] is right");
     }
-    ReadColor(Reader, "border_color", Styles, Style.BorderColor);
-    Reader.Read("image", Style.Image);
-    Reader.Read("slice_pixels", Style.SlicePixels);
+    ReadColor(Reader, "BorderColor", Styles, Style.BorderColor);
+    Reader.Read("Image", Style.Image);
+    Reader.Read("SlicePixels", Style.SlicePixels);
     std::optional<core::Vec4> ImageColor;
-    ReadColor(Reader, "image_color", Styles, ImageColor);
+    ReadColor(Reader, "ImageColor", Styles, ImageColor);
     if (Style.SlicePixels.x < 0.0f || Style.SlicePixels.y < 0.0f || Style.SlicePixels.z < 0.0f ||
         Style.SlicePixels.w < 0.0f) {
-        Reader.Fail("slice_pixels", "are [left, top, right, bottom], none below 0");
+        Reader.Fail("SlicePixels", "are [left, top, right, bottom], none below 0");
     }
-    if (Style.Image.empty() && (Reader.Has("slice_pixels") || ImageColor.has_value())) {
-        Reader.Fail("image", "is required with slice_pixels and image_color");
+    if (Style.Image.empty() && (Reader.Has("SlicePixels") || ImageColor.has_value())) {
+        Reader.Fail("Image", "is required with SlicePixels and ImageColor");
     }
     Style.ImageColor = ImageColor.value_or(Style.ImageColor);
     return Style;
@@ -181,7 +181,7 @@ UiPanelStyle ReadPanelStyle(core::JsonObjectReader& Reader, const UiStyles& Styl
 UiButtonStyle ReadButtonStyle(core::JsonObjectReader& Reader, const UiStyles& Styles) {
     UiButtonStyle Style;
     for (const UiButtonState State : core::EnumValues<UiButtonState>) {
-        const std::string Key = core::JsonKeyFromCppName(core::EnumName(State));
+        const std::string Key(core::EnumName(State));
         if (!Reader.Has(Key)) {
             Reader.Fail(Key, "is required (normal, hovered, pressed and disabled)");
             continue;
@@ -189,15 +189,15 @@ UiButtonStyle ReadButtonStyle(core::JsonObjectReader& Reader, const UiStyles& St
         Reader.ReadObject(Key, [&](core::JsonObjectReader& Look) {
             std::string Panel;
             std::string Text;
-            Look.ReadRequired("panel", Panel);
-            Look.ReadRequired("text", Text);
+            Look.ReadRequired("Panel", Panel);
+            Look.ReadRequired("Text", Text);
             if (Look.HasError()) {
                 return;
             }
             if (Styles.FindPanel(core::StringId::FromText(Panel)) == nullptr) {
-                Look.Fail("panel", std::format("'{}' is not a panel style", Panel));
+                Look.Fail("Panel", std::format("'{}' is not a panel style", Panel));
             } else if (Styles.FindText(core::StringId::FromText(Text)) == nullptr) {
-                Look.Fail("text", std::format("'{}' is not a text style", Text));
+                Look.Fail("Text", std::format("'{}' is not a text style", Text));
             }
             Style.States[static_cast<usize>(State)] = UiButtonStyle::Look{
                 .Panel = core::StringId::FromText(Panel),
@@ -205,7 +205,7 @@ UiButtonStyle ReadButtonStyle(core::JsonObjectReader& Reader, const UiStyles& St
             };
         });
     }
-    Reader.Read("click_sound", Style.ClickSound);
+    Reader.Read("ClickSound", Style.ClickSound);
     return Style;
 }
 
@@ -232,49 +232,49 @@ void ReadSize(core::JsonObjectReader& Reader, std::string_view Key, SizeType& Ou
 
 UiCheckboxStyle ReadCheckboxStyle(core::JsonObjectReader& Reader, const UiStyles& Styles) {
     UiCheckboxStyle Style;
-    ReadPanelName(Reader, "box", Styles, Style.Box);
-    ReadPanelName(Reader, "check", Styles, Style.Check);
-    ReadSize(Reader, "box_size_pixels", Style.BoxSizePixels);
-    ReadSize(Reader, "check_inset_pixels", Style.CheckInsetPixels);
-    ReadSize(Reader, "corner_radius_pixels", Style.CornerRadiusPixels);
-    ReadSize(Reader, "border_pixels", Style.BorderPixels);
+    ReadPanelName(Reader, "Box", Styles, Style.Box);
+    ReadPanelName(Reader, "Check", Styles, Style.Check);
+    ReadSize(Reader, "BoxSizePixels", Style.BoxSizePixels);
+    ReadSize(Reader, "CheckInsetPixels", Style.CheckInsetPixels);
+    ReadSize(Reader, "CornerRadiusPixels", Style.CornerRadiusPixels);
+    ReadSize(Reader, "BorderPixels", Style.BorderPixels);
     return Style;
 }
 
 UiSliderStyle ReadSliderStyle(core::JsonObjectReader& Reader, const UiStyles& Styles) {
     UiSliderStyle Style;
-    ReadPanelName(Reader, "track", Styles, Style.Track);
-    ReadPanelName(Reader, "fill", Styles, Style.Fill);
-    ReadPanelName(Reader, "thumb", Styles, Style.Thumb);
-    ReadSize(Reader, "track_thickness_pixels", Style.TrackThicknessPixels);
-    ReadSize(Reader, "thumb_size_pixels", Style.ThumbSizePixels);
-    ReadSize(Reader, "corner_radius_pixels", Style.CornerRadiusPixels);
-    ReadSize(Reader, "border_pixels", Style.BorderPixels);
+    ReadPanelName(Reader, "Track", Styles, Style.Track);
+    ReadPanelName(Reader, "Fill", Styles, Style.Fill);
+    ReadPanelName(Reader, "Thumb", Styles, Style.Thumb);
+    ReadSize(Reader, "TrackThicknessPixels", Style.TrackThicknessPixels);
+    ReadSize(Reader, "ThumbSizePixels", Style.ThumbSizePixels);
+    ReadSize(Reader, "CornerRadiusPixels", Style.CornerRadiusPixels);
+    ReadSize(Reader, "BorderPixels", Style.BorderPixels);
     return Style;
 }
 
 UiTextInputStyle ReadTextInputStyle(core::JsonObjectReader& Reader, const UiStyles& Styles) {
     UiTextInputStyle Style;
-    ReadPanelName(Reader, "caret", Styles, Style.Caret);
-    ReadPanelName(Reader, "selection", Styles, Style.Selection);
+    ReadPanelName(Reader, "Caret", Styles, Style.Caret);
+    ReadPanelName(Reader, "Selection", Styles, Style.Selection);
     std::string Placeholder;
-    Reader.ReadRequired("placeholder", Placeholder);
+    Reader.ReadRequired("Placeholder", Placeholder);
     Style.Placeholder = core::StringId::FromText(Placeholder);
     if (!Reader.HasError() && Styles.FindText(Style.Placeholder) == nullptr) {
-        Reader.Fail("placeholder", std::format("'{}' is not a text style", Placeholder));
+        Reader.Fail("Placeholder", std::format("'{}' is not a text style", Placeholder));
     }
-    ReadSize(Reader, "caret_width_pixels", Style.CaretWidthPixels);
+    ReadSize(Reader, "CaretWidthPixels", Style.CaretWidthPixels);
     return Style;
 }
 
 UiScrollBarStyle ReadScrollBarStyle(core::JsonObjectReader& Reader, const UiStyles& Styles) {
     UiScrollBarStyle Style;
-    ReadPanelName(Reader, "track", Styles, Style.Track);
-    ReadPanelName(Reader, "thumb", Styles, Style.Thumb);
-    ReadPanelName(Reader, "thumb_dragged", Styles, Style.ThumbDragged);
-    ReadSize(Reader, "width_pixels", Style.WidthPixels);
-    ReadSize(Reader, "min_thumb_pixels", Style.MinThumbPixels);
-    ReadSize(Reader, "corner_radius_pixels", Style.CornerRadiusPixels);
+    ReadPanelName(Reader, "Track", Styles, Style.Track);
+    ReadPanelName(Reader, "Thumb", Styles, Style.Thumb);
+    ReadPanelName(Reader, "ThumbDragged", Styles, Style.ThumbDragged);
+    ReadSize(Reader, "WidthPixels", Style.WidthPixels);
+    ReadSize(Reader, "MinThumbPixels", Style.MinThumbPixels);
+    ReadSize(Reader, "CornerRadiusPixels", Style.CornerRadiusPixels);
     return Style;
 }
 

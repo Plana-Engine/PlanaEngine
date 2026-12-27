@@ -23,8 +23,8 @@ void DescribeOverridesAsPostProcess(core::TypeDescriptor& Volume) {
         if (!Override.ValueWhenSet.has_value()) {
             continue;
         }
-        const core::FieldDescriptor* const Replaced = PostProcess.FindField(Override.JsonKey);
-        PLANA_VERIFY(Replaced != nullptr, "{}.{}: PostProcess has no such field", Volume.Name, Override.CppName);
+        const core::FieldDescriptor* const Replaced = PostProcess.FindField(Override.Name);
+        PLANA_VERIFY(Replaced != nullptr, "{}.{}: PostProcess has no such field", Volume.Name, Override.Name);
         Override.Description = Replaced->Description;
         Override.Flags = Replaced->Flags;
         Override.Minimum = Replaced->Minimum;

@@ -48,7 +48,7 @@ void Git(const std::filesystem::path& Directory, std::vector<std::string> Argume
     );
     platform::ChildProcess Process;
     const core::Result<void> Started = Process.Start(
-        platform::ProcessLaunchRequest{
+        platform::ProcessLaunchOptions{
             .ExecutablePath = platform::FindExecutableOnPath("git"),
             .Arguments = std::move(Arguments),
         },
@@ -60,7 +60,7 @@ void Git(const std::filesystem::path& Directory, std::vector<std::string> Argume
     while (!ExitCode.has_value() && std::chrono::steady_clock::now() < Deadline) {
         Process.TakeOutputLines();
         Process.TakeErrorLines();
-        ExitCode = Process.GetExitCode();
+        ExitCode = Process.TryGetExitCode();
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     REQUIRE(ExitCode == 0);
@@ -175,7 +175,7 @@ TEST_CASE("Only what a person's command wrote counts as the person's file", "[ag
     Yard Game;
     REQUIRE(Game.Open());
     agent::EditorCommandRegistry& Commands = Game.GetCommands();
-    const core::Json Move{{"uuid", Yard::PostUuid}, {"components", {{"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}};
+    const core::Json Move{{"Uuid", Yard::PostUuid}, {"Components", {{"Transform", {{"Position", {1.0, 0.0, 0.0}}}}}}};
     Game.Do("entity_patch", Move);
     REQUIRE(Commands.TakeFilesWrittenByPerson().empty());
     REQUIRE(Commands.Invoke("scene_save", core::Json::MakeObject(), agent::EditSource::Agent("chat")));
@@ -184,3 +184,16 @@ TEST_CASE("Only what a person's command wrote counts as the person's file", "[ag
     CHECK(Commands.TakeFilesWrittenByPerson().size() == 1u);
     CHECK(Commands.TakeFilesWrittenByPerson().empty());
 }
+
+#if defined(__linux__)
+TEST_CASE("What a reply's undo needs is on disk when writing it worked", "[agent][ai_chat][undo]") {
+    const test::ScopedTemporaryDirectory Folder("plana_checkpoints_written");
+    const std::filesystem::path File = Folder.Path / "checkpoints.json";
+    // Opens like a file and has no room, like a full disk.
+    std::filesystem::create_symlink("/dev/full", File);
+    const core::Result<void> Written = agent::WriteAiChatCodeCheckpoints(Folder.Path.string(), {{.HeadBefore = "abc"}});
+    INFO(test::WhyFailed(Written));
+    // Reading /dev/full never ends.
+    CHECK(Written.has_value() == (std::filesystem::is_regular_file(File) && ReadText(File).contains("abc")));
+}
+#endif

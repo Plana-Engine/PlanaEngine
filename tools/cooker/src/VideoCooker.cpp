@@ -98,7 +98,7 @@ static_assert(sizeof(IvfHeader) == IvfHeaderBytes);
     std::vector<std::string> Arguments
 ) {
     core::Result<platform::FinishedProcess> Run = platform::RunProcess(
-        platform::ProcessLaunchRequest{.ExecutablePath = Ffmpeg, .Arguments = std::move(Arguments)},
+        platform::ProcessLaunchOptions{.ExecutablePath = Ffmpeg, .Arguments = std::move(Arguments)},
         ""
     );
     if (!Run) {

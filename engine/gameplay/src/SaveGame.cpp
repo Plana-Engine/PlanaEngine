@@ -29,10 +29,6 @@ constexpr std::array<core::SchemaUpgradeStep, 0> SaveUpgradeSteps{};
 
 constexpr usize MaxSlotNameLength = 64;
 
-[[nodiscard]] bool IsSlotNameCharacter(char Character) noexcept {
-    return core::IsAsciiLower(Character) || core::IsAsciiDigit(Character) || Character == '_' || Character == '-';
-}
-
 [[nodiscard]] std::vector<world::EntityId> CollectSavedEntities(const world::World& Source, SaveScope Scope) {
     std::set<std::pair<std::string, world::EntityId>> Ordered;
     switch (Scope) {
@@ -68,35 +64,41 @@ constexpr usize MaxSlotNameLength = 64;
 }
 
 template <typename CheckType>
-[[nodiscard]] core::Json KeepTakenFields(
+void DropUntakenFields(
     const core::TypeDescriptor& Descriptor,
-    const core::Json& Fields,
+    core::Json& Fields,
     const CheckType& Check,
     std::set<std::string>& Dropped
 ) {
-    core::Json Kept = core::Json::MakeObject();
     if (!Fields.IsObject()) {
         Dropped.insert(std::format("{}: not an object of fields", Descriptor.Name));
-        return Kept;
+        Fields = core::Json::MakeObject();
+        return;
     }
+    if (Check(Fields)) {
+        return;
+    }
+    std::vector<std::string> Untaken;
     for (const auto& [Key, Value] : Fields.Members()) {
         if (Descriptor.FindField(Key) == nullptr) {
             Dropped.insert(std::format("{}.{}: no such field in this build", Descriptor.Name, Key));
+            Untaken.push_back(Key);
             continue;
         }
         core::Json Single = core::Json::MakeObject();
         Single[Key] = Value;
         if (const core::Result<void> Taken = Check(Single); !Taken) {
             Dropped.insert(std::format("{}.{}: {}", Descriptor.Name, Key, Taken.error().Message));
-            continue;
+            Untaken.push_back(Key);
         }
-        Kept[Key] = Value;
     }
-    return Kept;
+    for (const std::string& Key : Untaken) {
+        Fields.Erase(Key);
+    }
 }
 
 void DropMissingGameState(core::Json& Root, const world::World& Target, std::set<std::string>& Dropped) {
-    const std::string* const Name = std::as_const(Root)["game_state"].AsString();
+    const std::string* const Name = std::as_const(Root)["GameState"].AsString();
     if (Name == nullptr) {
         return;
     }
@@ -105,29 +107,25 @@ void DropMissingGameState(core::Json& Root, const world::World& Target, std::set
         Dropped.insert(
             std::format("game state '{}': not a state of this game; the game starts in its initial state", *Name)
         );
-        Root.Erase("game_state");
-        Root.Erase("game_pause");
+        Root.Erase("GameState");
+        Root.Erase("GamePause");
     }
 }
 
 void DropMissingPause(core::Json& Root, const world::World& Target, std::set<std::string>& Dropped) {
-    const std::string* const Name = std::as_const(Root)["game_pause"].AsString();
+    const std::string* const Name = std::as_const(Root)["GamePause"].AsString();
     if (Name == nullptr) {
         return;
     }
     const auto* const State = Target.TryGetResource<GameStateResource>();
     if (State == nullptr || !State->HasPause(core::StringId::FromText(*Name))) {
         Dropped.insert(std::format("game pause '{}': not a pause of this game; the game starts unpaused", *Name));
-        Root.Erase("game_pause");
+        Root.Erase("GamePause");
     }
 }
 
-[[nodiscard]] core::Json KeepKnownResources(
-    const core::Json& Resources,
-    const world::World& Target,
-    std::set<std::string>& Dropped
-) {
-    core::Json Kept = core::Json::MakeObject();
+void DropUnknownResources(core::Json& Resources, const world::World& Target, std::set<std::string>& Dropped) {
+    std::vector<std::string> Unknown;
     const auto Slots = Target.GetGameResources();
     for (const auto& [Name, Fields] : Resources.Members()) {
         const auto Slot = std::ranges::find(Slots, std::string_view(Name), [](const world::GameResourceSlot& Each) {
@@ -135,13 +133,14 @@ void DropMissingPause(core::Json& Root, const world::World& Target, std::set<std
         });
         if (Slot == Slots.end()) {
             Dropped.insert(std::format("{}: no such game resource in this build", Name));
+            Unknown.push_back(Name);
             continue;
         }
-        Kept[Name] = KeepTakenFields(
+        DropUntakenFields(
             *Slot->Descriptor,
-            Fields,
-            [&Slot](const core::Json& Single) -> core::Result<void> {
-                core::Result<world::GameResourceSetter> Read = Slot->Read(Single, core::FieldFilter::All);
+            *Resources.Find(Name),
+            [&Slot](const core::Json& Checked) -> core::Result<void> {
+                core::Result<world::GameResourceSetter> Read = Slot->Read(Checked, core::FieldFilter::All);
                 if (!Read) {
                     return core::Fail(std::move(Read).error());
                 }
@@ -150,31 +149,32 @@ void DropMissingPause(core::Json& Root, const world::World& Target, std::set<std
             Dropped
         );
     }
-    return Kept;
+    for (const std::string& Name : Unknown) {
+        Resources.Erase(Name);
+    }
 }
 
-[[nodiscard]] core::Json KeepKnownComponents(
-    const core::Json& Components,
-    const world::World& Target,
-    std::set<std::string>& Dropped
-) {
-    core::Json Kept = core::Json::MakeObject();
+void DropUnknownComponents(core::Json& Components, const world::World& Target, std::set<std::string>& Dropped) {
+    std::vector<std::string> Unknown;
     for (const auto& [Name, Fields] : Components.Members()) {
         const world::IComponentPool* const Pool = Target.FindPoolByName(Name);
         if (Pool == nullptr) {
             Dropped.insert(std::format("{}: no such component in this build", Name));
+            Unknown.push_back(Name);
             continue;
         }
-        Kept[Name] = KeepTakenFields(
+        DropUntakenFields(
             Pool->GetTypeDescriptor(),
-            Fields,
-            [Pool](const core::Json& Single) {
-                return Pool->ValidatePatchJson(world::EntityId{}, Single, core::FieldFilter::All);
+            *Components.Find(Name),
+            [Pool](const core::Json& Checked) {
+                return Pool->ValidatePatchJson(world::EntityId{}, Checked, core::FieldFilter::All);
             },
             Dropped
         );
     }
-    return Kept;
+    for (const std::string& Name : Unknown) {
+        Components.Erase(Name);
+    }
 }
 
 // What is not an object stays as it is; reading the save then says so.
@@ -182,28 +182,44 @@ void DropMissingPause(core::Json& Root, const world::World& Target, std::set<std
     std::set<std::string> Dropped;
     DropMissingGameState(Root, Target, Dropped);
     DropMissingPause(Root, Target, Dropped);
-    if (core::Json* const Resources = Root.Find("game_resources"); Resources != nullptr && Resources->IsObject()) {
-        *Resources = KeepKnownResources(*Resources, Target, Dropped);
+    if (core::Json* const Resources = Root.Find("GameResources"); Resources != nullptr && Resources->IsObject()) {
+        DropUnknownResources(*Resources, Target, Dropped);
     }
-    if (core::Json* const Entities = Root.Find("entities")) {
+    if (core::Json* const Entities = Root.Find("Entities")) {
         for (core::Json& Entry : Entities->Elements()) {
-            core::Json* const Components = Entry.Find("components");
+            core::Json* const Components = Entry.Find("Components");
             if (Components != nullptr && Components->IsObject()) {
-                *Components = KeepKnownComponents(*Components, Target, Dropped);
+                DropUnknownComponents(*Components, Target, Dropped);
             }
         }
     }
     return {Dropped.begin(), Dropped.end()};
 }
 
-void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Target) {
-    core::Json Components = core::Json::MakeObject();
-    Entry.EngineState = core::Json::MakeObject();
-    for (const auto& [Name, Fields] : Entry.Components.Members()) {
+[[nodiscard]] bool SavesEngineState(const world::IComponentPool& Pool, SaveScope Scope) {
+    return Pool.HasWriteOwner() && (Scope == SaveScope::FastRestart || Pool.GetTypeDescriptor().SavedInGame);
+}
+
+// Engine state: what only systems write, which is put back apart from the rest.
+[[nodiscard]] core::Result<void> SplitEngineState(
+    const core::Json& Components,
+    const world::World& Target,
+    SaveScope Scope,
+    SaveGameContents::Entity& OutEntry
+) {
+    for (const auto& [Name, Fields] : Components.Members()) {
         const world::IComponentPool* const Pool = Target.FindPoolByName(Name);
-        (Pool != nullptr && Pool->HasWriteOwner() ? Entry.EngineState : Components)[Name] = Fields;
+        if (Pool == nullptr || !SavesEngineState(*Pool, Scope)) {
+            OutEntry.Components[Name] = Fields;
+            continue;
+        }
+        if (core::Result<void> Checked = Pool->ValidatePatchJson(world::EntityId{}, Fields, core::FieldFilter::All);
+            !Checked) {
+            return Checked;
+        }
+        OutEntry.EngineState[Name] = Fields;
     }
-    Entry.Components = std::move(Components);
+    return {};
 }
 
 [[nodiscard]] core::Result<core::Uuid> ReadUuid(std::string_view Path, std::string_view Text) {
@@ -220,20 +236,21 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     SaveGameContents& Contents
 ) {
     const core::FieldFilter Filter = GetSaveFieldFilter(Contents.Scope);
-    world::World Staging(Target.GetDeterministicSeed());
+    world::World Staging(Target.GetRandomSeed());
     Target.CloneRegisteredComponentsTo(Staging);
     Staging.SetPrefabs(Target.GetPrefabs());
     for (usize Index = 0; Index < EntitiesJson.Size(); ++Index) {
-        const std::string Path = std::format("save.entities[{}]", Index);
+        const std::string Path = std::format("save.Entities[{}]", Index);
         const core::Json& EntryJson = *EntitiesJson.Element(Index);
         std::string UuidText;
         SaveGameContents::Entity Entry;
         Entry.Components = core::Json::MakeObject();
+        Entry.EngineState = core::Json::MakeObject();
         core::JsonObjectReader Reader(EntryJson, Path);
-        Reader.ReadRequired("uuid", UuidText);
-        Reader.Read("name", Entry.Name);
-        Reader.Read("components", Entry.Components);
-        Reader.Read("spawned_at_runtime", Entry.SpawnedAtRuntime);
+        Reader.ReadRequired("Uuid", UuidText);
+        Reader.Read("Name", Entry.Name);
+        const core::Json* const Components = Reader.Take("Components");
+        Reader.Read("SpawnedAtRuntime", Entry.SpawnedAtRuntime);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return Read;
         }
@@ -242,8 +259,12 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
             return core::Fail(std::move(Id).error());
         }
         Entry.Id = *Id;
-        if (Contents.Scope == SaveScope::FastRestart && Entry.Components.IsObject()) {
-            SplitEngineState(Entry, Target);
+        if (Components != nullptr && Components->IsObject()) {
+            if (core::Result<void> Split = SplitEngineState(*Components, Target, Contents.Scope, Entry); !Split) {
+                return core::Fail(std::move(Split).error().WithContext(Path));
+            }
+        } else if (Components != nullptr) {
+            Entry.Components = *Components;
         }
         const world::EntityId Staged = Staging.SpawnWithUuid(Entry.Name, Entry.Id);
         if (!Staged.IsValid()) {
@@ -258,7 +279,7 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     if (const std::string RuleErrors = Staging.FindAllComponentRuleErrors(); !RuleErrors.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("save.entities break component rules:\n{}", RuleErrors)
+            std::format("save.Entities break component rules:\n{}", RuleErrors)
         );
     }
 
@@ -267,21 +288,43 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
 
 [[nodiscard]] core::Result<void> ReadSavedPlayers(const core::Json& PlayersJson, SaveGameContents& Contents) {
     std::set<u32> Slots;
+    std::set<core::PersonId> Persons;
     for (usize Index = 0; Index < PlayersJson.Size(); ++Index) {
-        const std::string Path = std::format("save.players[{}]", Index);
+        const std::string Path = std::format("save.Players[{}]", Index);
         SaveGameContents::Player Player;
+        std::string PersonText;
         std::string ControlledText;
         core::JsonObjectReader Reader(*PlayersJson.Element(Index), Path);
-        Reader.ReadRequired("slot", Player.Slot);
-        Reader.ReadRequired("controlled", ControlledText);
+        Reader.Read("Person", PersonText);
+        Reader.Read("Slot", Player.Slot);
+        Reader.ReadRequired("Controlled", ControlledText);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return Read;
         }
-        if (Player.Slot >= MaxPlayerSlots || !Slots.insert(Player.Slot).second) {
+        if (PersonText.empty() && !Player.Slot) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("{}: needs a person or a slot", Path));
+        }
+        if (Player.Slot && (*Player.Slot >= MaxPlayerSlots || !Slots.insert(*Player.Slot).second)) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("{}.slot: {} is not a free slot below {}", Path, Player.Slot, MaxPlayerSlots)
+                std::format("{}.Slot: {} is not a free slot below {}", Path, *Player.Slot, MaxPlayerSlots)
             );
+        }
+        if (!PersonText.empty()) {
+            const std::optional<core::PersonId> Person = core::PersonId::Parse(PersonText);
+            if (!Person) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("{}.person: '{}' is not a person's Uuid", Path, PersonText)
+                );
+            }
+            if (!Persons.insert(*Person).second) {
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("{}.person: {} is saved twice", Path, PersonText)
+                );
+            }
+            Player.Person = *Person;
         }
         core::Result<core::Uuid> Controlled = ReadUuid(Path + ".controlled", ControlledText);
         if (!Controlled) {
@@ -293,7 +336,7 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
         if (!IsSaved) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("{}.controlled: {} is not a saved entity", Path, ControlledText)
+                std::format("{}.Controlled: {} is not a saved entity", Path, ControlledText)
             );
         }
         Player.Controlled = *Controlled;
@@ -314,15 +357,15 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     }
     const core::FieldFilter Filter = GetSaveFieldFilter(Scope);
     core::Json Root{
-        {"schema_version", GetSaveSchemaVersion()},
-        {"scene", std::string(Scene)},
-        {"game_resources", Source.SerializeGameResources(Filter)},
+        {"SchemaVersion", GetSaveSchemaVersion()},
+        {"Scene", std::string(Scene)},
+        {"GameResources", Source.SerializeGameResources(Filter)},
     };
     if (const auto* const State = Source.TryGetResource<GameStateResource>();
         State != nullptr && !State->Current.IsEmpty()) {
-        Root["game_state"] = std::string(State->Current.GetText());
+        Root["GameState"] = std::string(State->Current.GetText());
         if (Scope == SaveScope::FastRestart && State->IsPaused()) {
-            Root["game_pause"] = std::string(State->Pause.GetText());
+            Root["GamePause"] = std::string(State->Pause.GetText());
         }
     }
 
@@ -331,8 +374,14 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     core::Json Entities = core::Json::MakeArray();
     for (const world::EntityId Entity : SavedEntities) {
         core::Json Entry = Source.SerializeEntity(Entity, Filter);
+        for (const world::IComponentPool* const Pool : Source.GetEntityComponentPools(Entity)) {
+            if (Pool->GetTypeDescriptor().SavedInGame) {
+                Entry["Components"][Pool->GetTypeDescriptor().Name] =
+                    Pool->SerializeEntityJson(Entity, core::FieldFilter::All).value_or(core::Json::MakeObject());
+            }
+        }
         if (Source.IsSpawnedAtRuntime(Entity)) {
-            Entry["spawned_at_runtime"] = true;
+            Entry["SpawnedAtRuntime"] = true;
         }
         Entities.PushBack(std::move(Entry));
     }
@@ -340,15 +389,22 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     Source.Each<PlayerComponent>([&](world::EntityId, const PlayerComponent& Player) {
         const world::EntityId Controlled = Source.Resolve(Player.Controlled);
         if (Controlled.IsValid() && SavedSet.contains(Controlled)) {
-            Players.PushBack(core::Json{{"slot", Player.Slot}, {"controlled", Source.GetUuid(Controlled).ToString()}});
+            core::Json Entry{{"Controlled", Source.GetUuid(Controlled).ToString()}};
+            if (Player.Person.IsValid()) {
+                Entry["Person"] = Player.Person.ToString();
+            }
+            if (Player.Slot) {
+                Entry["Slot"] = *Player.Slot;
+            }
+            Players.PushBack(std::move(Entry));
         }
     });
     if (!Entities.IsEmpty()) {
-        Root["entities"] = std::move(Entities);
-        Root["uuid_counter"] = Source.GetUuidCounter();
+        Root["Entities"] = std::move(Entities);
+        Root["UuidCounter"] = Source.GetUuidCounter();
     }
     if (!Players.IsEmpty()) {
-        Root["players"] = std::move(Players);
+        Root["Players"] = std::move(Players);
     }
     return Root;
 }
@@ -444,7 +500,7 @@ i32 GetSaveSchemaVersion() noexcept {
 
 core::Result<std::string> GetSaveSlotPath(core::StringId Slot) {
     const std::string_view Name = Slot.GetText();
-    if (Name.empty() || Name.size() > MaxSlotNameLength || !std::ranges::all_of(Name, IsSlotNameCharacter)) {
+    if (Name.empty() || Name.size() > MaxSlotNameLength || !std::ranges::all_of(Name, core::IsFileNameCharacter)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("save slot '{}': expected 1 to {} of a-z, 0-9, '_' and '-'", Name, MaxSlotNameLength)
@@ -469,19 +525,19 @@ core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_
 core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene, const FastRestartRun& Run) {
     core::Result<core::Json> Root = WriteSave(Source, Scene, SaveScope::FastRestart);
     if (Root) {
-        (*Root)["scope"] = std::string(core::EnumName(SaveScope::FastRestart));
-        (*Root)["tick"] = Run.Tick;
-        (*Root)["random_seed"] = Run.RandomSeed;
-        (*Root)["paused"] = Run.Paused;
-        (*Root)["played"] = Run.Played;
-        (*Root)["new_scene_name"] = Run.NewSceneName;
-        (*Root)["scene_edits"] = Run.SceneEdits;
-        (*Root)["play_start_scene"] = Run.PlayStartScene;
-        (*Root)["play_start_tick"] = Run.PlayStartTick;
-        (*Root)["play_start_scene_edits"] = Run.PlayStartSceneEdits;
-        (*Root)["unsaved_tuning"] = Run.UnsavedTuning;
-        (*Root)["unsaved_particle_effects"] = Run.UnsavedParticleEffects;
-        (*Root)["unsaved_materials"] = Run.UnsavedMaterials;
+        (*Root)["Scope"] = std::string(core::EnumName(SaveScope::FastRestart));
+        (*Root)["Tick"] = Run.Tick;
+        (*Root)["RandomSeed"] = Run.RandomSeed;
+        (*Root)["Paused"] = Run.Paused;
+        (*Root)["Played"] = Run.Played;
+        (*Root)["NewSceneName"] = Run.NewSceneName;
+        (*Root)["SceneEdits"] = Run.SceneEdits;
+        (*Root)["PlayStartScene"] = Run.PlayStartScene;
+        (*Root)["PlayStartTick"] = Run.PlayStartTick;
+        (*Root)["PlayStartSceneEdits"] = Run.PlayStartSceneEdits;
+        (*Root)["UnsavedTuning"] = Run.UnsavedTuning;
+        (*Root)["UnsavedParticleEffects"] = Run.UnsavedParticleEffects;
+        (*Root)["UnsavedMaterials"] = Run.MaterialOverrides;
     }
     return Root;
 }
@@ -495,11 +551,11 @@ core::Result<SaveGameContents> SaveGameFromJson(
     if (core::Result<void> Upgraded = core::UpgradeSchemaVersion(Root, UpgradeSteps); !Upgraded) {
         return core::Fail(std::move(Upgraded).error().WithContext("save"));
     }
-    const bool FastRestartFile = Root.StringOr("scope") == core::EnumName(SaveScope::FastRestart);
+    const bool FastRestartFile = Root.StringOr("Scope") == core::EnumName(SaveScope::FastRestart);
     if (FastRestartFile != (Scope == SaveScope::FastRestart)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("save.scope: expected a {} file", core::EnumName(Scope))
+            std::format("save.Scope: expected a {} file", core::EnumName(Scope))
         );
     }
     SaveGameContents Contents;
@@ -512,50 +568,47 @@ core::Result<SaveGameContents> SaveGameFromJson(
     std::string StateName;
     std::string PauseName;
     std::string ScopeText;
-    core::Json Resources = core::Json::MakeObject();
-    core::Json EntitiesJson = core::Json::MakeArray();
-    core::Json PlayersJson = core::Json::MakeArray();
     core::JsonObjectReader Reader(Root, "save");
-    Reader.Read("schema_version", Version);
-    Reader.ReadRequired("scene", Scene);
-    Reader.Read("game_state", StateName);
-    Reader.Read("game_resources", Resources);
-    Reader.Read("entities", EntitiesJson);
-    Reader.Read("players", PlayersJson);
-    Reader.Read("uuid_counter", Contents.UuidCounter);
+    Reader.Read("SchemaVersion", Version);
+    Reader.ReadRequired("Scene", Scene);
+    Reader.Read("GameState", StateName);
+    const core::Json* const Resources = Reader.Take("GameResources");
+    const core::Json* const Entities = Reader.Take("Entities");
+    const core::Json* const Players = Reader.Take("Players");
+    Reader.Read("UuidCounter", Contents.UuidCounter);
     if (Scope == SaveScope::FastRestart) {
         Contents.Run.SceneEdits = core::Json::MakeObject();
         Contents.Run.PlayStartSceneEdits = core::Json::MakeObject();
         Contents.Run.UnsavedTuning = core::Json::MakeObject();
         Contents.Run.UnsavedParticleEffects = core::Json::MakeObject();
-        Contents.Run.UnsavedMaterials = core::Json::MakeObject();
-        Reader.Read("scope", ScopeText);
-        Reader.Read("game_pause", PauseName);
-        Reader.Read("tick", Contents.Run.Tick);
-        Reader.Read("random_seed", Contents.Run.RandomSeed);
-        Reader.Read("paused", Contents.Run.Paused);
-        Reader.Read("played", Contents.Run.Played);
-        Reader.Read("new_scene_name", Contents.Run.NewSceneName);
-        Reader.Read("scene_edits", Contents.Run.SceneEdits);
-        Reader.Read("play_start_scene", Contents.Run.PlayStartScene);
-        Reader.Read("play_start_tick", Contents.Run.PlayStartTick);
-        Reader.Read("play_start_scene_edits", Contents.Run.PlayStartSceneEdits);
-        Reader.Read("unsaved_tuning", Contents.Run.UnsavedTuning);
-        Reader.Read("unsaved_particle_effects", Contents.Run.UnsavedParticleEffects);
-        Reader.Read("unsaved_materials", Contents.Run.UnsavedMaterials);
+        Contents.Run.MaterialOverrides = core::Json::MakeObject();
+        Reader.Read("Scope", ScopeText);
+        Reader.Read("GamePause", PauseName);
+        Reader.Read("Tick", Contents.Run.Tick);
+        Reader.Read("RandomSeed", Contents.Run.RandomSeed);
+        Reader.Read("Paused", Contents.Run.Paused);
+        Reader.Read("Played", Contents.Run.Played);
+        Reader.Read("NewSceneName", Contents.Run.NewSceneName);
+        Reader.Read("SceneEdits", Contents.Run.SceneEdits);
+        Reader.Read("PlayStartScene", Contents.Run.PlayStartScene);
+        Reader.Read("PlayStartTick", Contents.Run.PlayStartTick);
+        Reader.Read("PlayStartSceneEdits", Contents.Run.PlayStartSceneEdits);
+        Reader.Read("UnsavedTuning", Contents.Run.UnsavedTuning);
+        Reader.Read("UnsavedParticleEffects", Contents.Run.UnsavedParticleEffects);
+        Reader.Read("UnsavedMaterials", Contents.Run.MaterialOverrides);
     }
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
 
-    if (!EntitiesJson.IsArray() || !PlayersJson.IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, "save.entities and save.players: expected arrays");
+    if ((Entities != nullptr && !Entities->IsArray()) || (Players != nullptr && !Players->IsArray())) {
+        return core::Fail(core::ErrorCode::InvalidData, "save.Entities and save.Players: expected arrays");
     }
     core::Result<core::ScenePath> ScenePath = core::FieldCodec<core::ScenePath>::FromJson(core::Json(Scene));
     if (!ScenePath || (!ScenePath->IsSet() && !MayLackScene(Scope, Scene))) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("save.scene '{}': {}", Scene, ScenePath ? "is empty" : ScenePath.error().Message)
+            std::format("save.Scene '{}': {}", Scene, ScenePath ? "is empty" : ScenePath.error().Message)
         );
     }
     Contents.Scene = *std::move(ScenePath);
@@ -566,21 +619,26 @@ core::Result<SaveGameContents> SaveGameFromJson(
         if (State == nullptr || !State->Has(Contents.GameState)) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("save.game_state: '{}' is not a state of this game", StateName)
+                std::format("save.GameState: '{}' is not a state of this game", StateName)
             );
         }
     }
+    const core::Json NoResources = core::Json::MakeObject();
     core::Result<std::vector<world::GameResourceSetter>> Setters =
-        Target.ReadGameResources(Resources, GetSaveFieldFilter(Scope));
+        Target.ReadGameResources(Resources != nullptr ? *Resources : NoResources, GetSaveFieldFilter(Scope));
     if (!Setters) {
         return core::Fail(std::move(Setters).error().WithContext("save"));
     }
     Contents.GameResources = *std::move(Setters);
-    if (core::Result<void> Read = ReadSavedEntities(EntitiesJson, Target, Contents); !Read) {
-        return core::Fail(std::move(Read).error());
+    if (Entities != nullptr) {
+        if (core::Result<void> Read = ReadSavedEntities(*Entities, Target, Contents); !Read) {
+            return core::Fail(std::move(Read).error());
+        }
     }
-    if (core::Result<void> Read = ReadSavedPlayers(PlayersJson, Contents); !Read) {
-        return core::Fail(std::move(Read).error());
+    if (Players != nullptr) {
+        if (core::Result<void> Read = ReadSavedPlayers(*Players, Contents); !Read) {
+            return core::Fail(std::move(Read).error());
+        }
     }
     return Contents;
 }

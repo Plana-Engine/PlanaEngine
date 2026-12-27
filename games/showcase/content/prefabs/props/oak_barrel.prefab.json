@@ -1,0 +1,21 @@
+{
+  "SchemaVersion": 5,
+  "SceneName": "oak_barrel",
+  "Entities": [
+    {
+      "Name": "OakBarrel",
+      "Components": {
+        "Transform": {},
+        "Collider": {
+          "CylinderHalfHeightM": 0.45,
+          "LocalOffsetM": [0, 0.45, 0],
+          "RadiusM": 0.338,
+          "Shape": "Cylinder"
+        },
+        "Mesh": {
+          "MeshAssetPath": "game://models/oak_barrel/oak_barrel.glb/mesh_0"
+        }
+      }
+    }
+  ]
+}

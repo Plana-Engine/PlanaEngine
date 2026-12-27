@@ -4,11 +4,13 @@
 #include <cmath>
 #include <iterator>
 #include <numbers>
+#include <span>
 #include <utility>
+#include <vector>
 
 #include "plana/anim/AnimationCacheRuntimeComponent.h"
 #include "plana/cloth/ClothRuntimeComponent.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Profiler.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
@@ -33,7 +35,7 @@ using ClothSystemWorld = world::SystemWorld<
         world::GlobalTransformComponent,
         world::GlobalVisibilityComponent,
         world::FixedTime>,
-    world::Writes<ClothRuntimeComponent, ClothSolvers, core::JobSystem>>;
+    world::Writes<ClothRuntimeComponent, ClothSolvers, core::JobPool>>;
 
 // The capsules of the body itself. A shape with flat ends stands for the cloth.
 [[nodiscard]] std::vector<physics::ClothCollider> ListBodyColliders(const asset::HumanoidAvatarData& Avatar) {
@@ -86,15 +88,19 @@ struct ClothWork {
 
 void StepCloth(const ClothWork& Work, const world::FixedTime& Time, const anim::SpringBoneTuningParams& Tuning) {
     ClothRuntimeComponent& Run = *Work.Run;
-    const std::vector<core::Mat4>& Skinning = Work.Pose->SkinningMatrices;
-    Run.Matrices.resize(Work.Cloth->Vertices.size());
+    const std::vector<core::Mat4>& Skinning = Work.Pose->SkinningMatrices.Get();
     const bool Simulates = Work.Solver != nullptr;
-    if (!Simulates || (Time.DeltaSec <= 0.0f && Run.Simulation.HeldBy != Skinning)) {
-        Run.Simulation = {};
-        physics::FollowBones(*Work.Cloth, Skinning, Run.Matrices);
+    const bool Paused = Time.DeltaSec <= 0.0f;
+    if (Simulates && Paused && Run.Simulation.HeldBy == Skinning) {
         return;
     }
-    if (Time.DeltaSec <= 0.0f) {
+    std::vector<core::Mat4>& Shown = Run.ShownMatrices.Edit();
+    Shown.resize(Skinning.size() + Work.Cloth->Vertices.size());
+    std::ranges::copy(Skinning, Shown.begin());
+    const std::span<core::Mat4> ClothMatrices = std::span(Shown).subspan(Skinning.size());
+    if (!Simulates || Paused) {
+        Run.Simulation = {};
+        physics::FollowBones(*Work.Cloth, Skinning, ClothMatrices);
         return;
     }
     const world::GlobalTransformComponent& Transform = *Work.Transform;
@@ -118,7 +124,7 @@ void StepCloth(const ClothWork& Work, const world::FixedTime& Time, const anim::
             .SkinningMatrices = Skinning,
         },
         Run.Simulation,
-        Run.Matrices
+        ClothMatrices
     );
 }
 
@@ -134,7 +140,7 @@ void SimulateCloth(ClothSystemWorld& World) {
             const anim::AnimationCacheRuntimeComponent& Cache,
             ClothRuntimeComponent& Run) {
             const bool HasCloth = Cache.Skeleton != nullptr && !Cache.Skeleton->Cloth.IsEmpty() &&
-                Pose.SkinningMatrices.size() == Cache.Skeleton->Joints.size();
+                Pose.SkinningMatrices.Get().size() == Cache.Skeleton->Joints.size();
             if (!HasCloth || Pose.ShowsLeaderPose) {
                 Run = {};
                 return;
@@ -157,7 +163,7 @@ void SimulateCloth(ClothSystemWorld& World) {
     std::erase_if(Solvers.OfSkeleton, [](const auto& Entry) {
         return Entry.first.use_count() <= 2;
     });
-    core::JobSystem& Jobs = World.GetResource<core::JobSystem>();
+    core::JobPool& Jobs = World.GetResource<core::JobPool>();
     const auto StepRange = [&](u32 Begin, u32 End) {
         for (u32 Index = Begin; Index < End; ++Index) {
             StepCloth(Works[Index], Time, Tuning);
@@ -165,7 +171,7 @@ void SimulateCloth(ClothSystemWorld& World) {
     };
     const auto WorkCount = static_cast<u32>(Works.size());
     if (WorkCount >= 2u && Jobs.IsInitialized()) {
-        Jobs.Wait(Jobs.ParallelFor(WorkCount, 1u, StepRange));
+        Jobs.ParallelFor(WorkCount, 1u, StepRange);
     } else {
         StepRange(0u, WorkCount);
     }

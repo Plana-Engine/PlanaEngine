@@ -1,0 +1,199 @@
+{
+  "SchemaVersion": 1,
+  "Emitters": [
+    {
+      "Name": "fine",
+      "MaxParticles": 512,
+      "Init": [
+        {
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [0.25, 0.5]
+          }
+        },
+        {
+          "Type": "SpawnSphere",
+          "RadiusM": 0.18
+        },
+        {
+          "Type": "ConeVelocity",
+          "HalfAngleDeg": 50,
+          "SpeedMps": {
+            "Random": [0.8, 2.4]
+          }
+        },
+        {
+          "Type": "Size",
+          "M": {
+            "Random": [0.006, 0.02]
+          }
+        },
+        {
+          "Type": "Color",
+          "Color": [0.8, 0.83, 0.83, 0.8]
+        }
+      ],
+      "Render": {
+        "Type": "Sprite",
+        "Lighting": "Lit",
+        "SortPriority": 2,
+        "VelocityStretchSec": 0.014
+      },
+      "Spawn": {
+        "RatePerSec": 450
+      },
+      "Update": [
+        {
+          "Type": "Acceleration",
+          "Mps2": [0, -9.81, 0]
+        },
+        {
+          "Type": "Drag",
+          "PerSec": 0.7
+        }
+      ]
+    },
+    {
+      "Name": "lumps",
+      "MaxParticles": 256,
+      "Init": [
+        {
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [0.15, 0.3]
+          }
+        },
+        {
+          "Type": "SpawnSphere",
+          "RadiusM": 0.15
+        },
+        {
+          "Type": "ConeVelocity",
+          "HalfAngleDeg": 38,
+          "SpeedMps": {
+            "Random": [0.7, 2.0]
+          }
+        },
+        {
+          "Type": "Size",
+          "M": {
+            "Random": [0.02, 0.05]
+          }
+        },
+        {
+          "Type": "Color",
+          "Color": [0.8, 0.83, 0.83, 0.75]
+        }
+      ],
+      "Render": {
+        "Type": "Sprite",
+        "Lighting": "Lit",
+        "SortPriority": 2,
+        "VelocityStretchSec": 0.012
+      },
+      "Spawn": {
+        "RatePerSec": 60
+      },
+      "Update": [
+        {
+          "Type": "Acceleration",
+          "Mps2": [0, -9.81, 0]
+        },
+        {
+          "Type": "Drag",
+          "PerSec": 0.7
+        }
+      ]
+    },
+    {
+      "Name": "mist",
+      "MaxParticles": 48,
+      "Init": [
+        {
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [0.4, 0.8]
+          }
+        },
+        {
+          "Type": "SpawnSphere",
+          "RadiusM": 0.2
+        },
+        {
+          "Type": "ConeVelocity",
+          "HalfAngleDeg": 30,
+          "SpeedMps": {
+            "Random": [0.4, 0.9]
+          }
+        },
+        {
+          "Type": "Size",
+          "M": {
+            "Random": [0.2, 0.4]
+          }
+        },
+        {
+          "Type": "Rotation",
+          "AngleDeg": {
+            "Random": [0, 360]
+          },
+          "SpeedDegPerSec": {
+            "Random": [-15, 15]
+          }
+        },
+        {
+          "Type": "Color",
+          "Color": [0.85, 0.9, 0.92, 0.045]
+        }
+      ],
+      "Render": {
+        "Type": "Sprite",
+        "Lighting": "Lit",
+        "SortPriority": 3,
+        "Texture": "engine://particles/textures/smoke_puff_4x4.png",
+        "Flipbook": {
+          "Columns": 4,
+          "RandomStartFrame": true,
+          "Rows": 4
+        }
+      },
+      "Spawn": {
+        "RatePerSec": 14
+      },
+      "Update": [
+        {
+          "Type": "Drag",
+          "PerSec": 1.0
+        },
+        {
+          "Type": "SizeOverLife",
+          "Scale": {
+            "OverLife": [
+              [0, 0.45],
+              [1, 1.6]
+            ]
+          }
+        },
+        {
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
+              [
+                0,
+                [1, 1, 1, 0]
+              ],
+              [
+                0.2,
+                [1, 1, 1, 1]
+              ],
+              [
+                1,
+                [1, 1, 1, 0]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

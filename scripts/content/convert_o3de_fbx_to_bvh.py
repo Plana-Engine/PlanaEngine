@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Converts the O3DE MotionMatching Gem sample takes (FBX) to BVH for scripts/content/retarget_humanoid_clips.py.
 
 Runs inside Blender (4.4 or later, for layered actions):

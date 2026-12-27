@@ -41,6 +41,7 @@ add_library(plana_cooker_lib STATIC
     src/SkeletonJointOrder.cpp
     src/CookerApp.cpp
     src/GltfAnimationCooker.cpp
+    src/GltfBufferData.cpp
     src/GltfCooker.cpp
     src/GltfMaterialCooker.cpp
     src/GltfMeshCooker.cpp
@@ -50,6 +51,7 @@ add_library(plana_cooker_lib STATIC
     src/LevelFiles.cpp
     src/MaterialCooker.cpp
     src/MeshCooker.cpp
+    src/ParallelFor.cpp
     src/SeaShoreCooker.cpp
     src/SpringBoneCooker.cpp
     src/StbImageUsage.cpp
@@ -59,6 +61,7 @@ add_library(plana_cooker_lib STATIC
     src/UsedEngineAssets.cpp
     src/VideoCooker.cpp
     src/VmdCooker.cpp
+    src/TerrainCooker.cpp
     src/WaterFlowCooker.cpp
     src/WaterFlowSimulation.cpp
     src/WaterSurface.cpp
@@ -82,10 +85,10 @@ target_link_libraries(plana_cooker_lib
         fastgltf::fastgltf
         meshoptimizer::meshoptimizer
         ufbx::ufbx
+        bc7enc::bc7enc
         miniaudio_backend
         stb_vorbis_backend
         Opus::opus
-        Microsoft::DirectXTex
 )
 
 add_executable(plana_cooker
@@ -93,6 +96,7 @@ add_executable(plana_cooker
 )
 
 plana_add_windows_exe_resources(plana_cooker)
+plana_link_while_running(plana_cooker)
 
 set_target_properties(plana_cooker PROPERTIES
     OUTPUT_NAME "plana_cooker"
@@ -174,7 +178,8 @@ if(NOT PLANA_SHIPPING)
 endif()
 
 # Decals, particle textures, materials and their images, light cookies, input prompt icons
-# (scripts/content/generate_input_prompt_icons.py), IES light profiles, HDR panoramas and the Editor's images.
+# (scripts/content/generate_input_prompt_icons.py), IES light profiles, cloud pictures, HDR panoramas
+# and the Editor's images.
 file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
     "${CMAKE_SOURCE_DIR}/content/decals/*.png"
     "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png"
@@ -183,6 +188,7 @@ file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/co
     "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png"
     "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png"
     "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies"
+    "${CMAKE_SOURCE_DIR}/content/skies/*.png"
     "${CMAKE_SOURCE_DIR}/content/skies/*/*.hdr"
 )
 foreach(_plana_file IN LISTS _plana_single_files _plana_editor_images)

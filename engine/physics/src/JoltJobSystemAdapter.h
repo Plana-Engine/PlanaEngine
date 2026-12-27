@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "JoltHeaders.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Types.h"
 
 namespace plana::physics {
@@ -21,7 +21,7 @@ public:
     JoltJobSystemAdapter(const JoltJobSystemAdapter&) = delete;
     JoltJobSystemAdapter& operator=(const JoltJobSystemAdapter&) = delete;
 
-    void Initialize(core::JobSystem& InJobSystem, u32 MaxJobs = DefaultMaxJobs, u32 MaxBarriers = DefaultMaxBarriers);
+    void Initialize(core::JobPool& InJobPool, u32 MaxJobs = DefaultMaxJobs, u32 MaxBarriers = DefaultMaxBarriers);
     void Shutdown();
     void WaitForDispatchedJobs();
 
@@ -49,7 +49,7 @@ protected:
 private:
     void RememberDispatch(const core::JobHandle& Handle);
 
-    core::JobSystem* CoreJobs = nullptr;
+    core::JobPool* CoreJobs = nullptr;
     JPH::FixedSizeFreeList<Job> JobsPool;
     std::atomic<u32> InFlightWrappers{0};
     std::mutex DispatchedMutex;

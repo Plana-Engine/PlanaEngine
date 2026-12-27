@@ -42,21 +42,19 @@ void Reset(SettingsFormResource& Form, const SettingsFormComponent& Start) {
 
 // Returns whether the message changed a value of the form.
 bool ApplyChange(UpdateSettingsWorld& World, SettingsFormResource& Form, const gameplay::UiActionMessage& Message) {
-    const bool On = Message.Input != 0.0f;
-    if (Message.Action == MusicAction) {
-        Form.Music = Message.Input;
-    } else if (Message.Action == EffectsAction) {
-        Form.Effects = Message.Input;
-    } else if (Message.Action == SubtitlesAction) {
-        Form.Subtitles = On;
-    } else if (Message.Action == InvertAction) {
-        Form.InvertLook = On;
+    const core::UiControlValue& Value = Message.Value;
+    if (Message.Action == MusicAction && Value.Slider) {
+        Form.Music = *Value.Slider;
+    } else if (Message.Action == EffectsAction && Value.Slider) {
+        Form.Effects = *Value.Slider;
+    } else if (Message.Action == SubtitlesAction && Value.Checked) {
+        Form.Subtitles = *Value.Checked;
+    } else if (Message.Action == InvertAction && Value.Checked) {
+        Form.InvertLook = *Value.Checked;
     } else if (Message.Action == NameAction) {
         Form.PlayerName = Message.Text;
-    } else if (
-        Message.Action == QualityAction && Message.Input >= 0.0f && static_cast<usize>(Message.Input) < Qualities.size()
-    ) {
-        World.SendRequest(world::GraphicsSettingsRequest{.Quality = Qualities[static_cast<usize>(Message.Input)]});
+    } else if (Message.Action == QualityAction && Value.Option && *Value.Option < Qualities.size()) {
+        World.SendRequest(world::GraphicsSettingsRequest{.Quality = Qualities[*Value.Option]});
     } else {
         return false;
     }

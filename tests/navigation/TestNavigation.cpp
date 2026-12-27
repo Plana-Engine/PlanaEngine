@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "TestConsoleSilence.h"
+#include "TestRecordedLog.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -173,15 +174,33 @@ TEST_CASE("Paths follow the walls that were moved before the play", "[navigation
     const world::EntityId Wall = World.FindEntityByName("Wall");
     REQUIRE(Engine.EditEntityComponents(
         Wall,
-        {{"Transform", {{"position", {0.0, 50.0, 0.0}}}}},
+        {{"Transform", {{"Position", {0.0, 50.0, 0.0}}}}},
         core::FieldFilter::Editable
     ));
-    const std::array<std::string, 1> Moved = {"position"};
+    const std::array<std::string, 1> Moved = {"Position"};
     Engine.GetSceneEdits().RecordFields(World, Wall, "Transform", Moved);
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(FindCornerCount() == 2u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A long arrival distance does not cut the corners on the way", "[navigation][navmesh][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    SpawnLevel(World, 3.0);
+    const world::EntityId Walker = SpawnWalker(World, {-3.0, 0.05, -3.0});
+    World.Get<navigation::NavigationAgentComponent>(Walker).ArriveDistanceM = 3.0f;
+    World.SendRequest(
+        navigation::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, -3.0}}
+    );
+    REQUIRE(Engine.StepFrames(360) == 360ULL);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Arrived);
+    const core::WorldPosition64 End = World.Get<world::TransformComponent>(Walker).Position;
+    CHECK(std::hypot(End.X - 3.0, End.Z + 3.0) < 3.1);
     Engine.Shutdown();
 }
 
@@ -359,4 +378,48 @@ TEST_CASE("A navigation agent that cannot get past a locked door says so", "[nav
     CHECK(World.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput == core::Vec2{0.0f, 0.0f});
     CHECK(World.Get<world::TransformComponent>(Walker).Position.X < 0.0);
     Engine.Shutdown();
+}
+
+TEST_CASE("A navigation agent that could not get there goes on once the way opens", "[navigation][navmesh][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    SpawnLevel(World, 6.0);
+    const world::EntityId Walker = SpawnWalker(World, {-3.0, 0.05, -3.0});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    World.SendRequest(
+        navigation::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, -3.0}}
+    );
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    REQUIRE(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Unreachable);
+
+    World.Despawn(World.FindEntityByName("Wall"));
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    World.SendRequest(navigation::NavigationRebuildRequest{});
+    REQUIRE(Engine.StepFrames(180) == 180ULL);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Arrived);
+    Engine.Shutdown();
+}
+
+TEST_CASE("An agent larger than the navigation mesh is made for is named once", "[navigation][navmesh][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    SpawnLevel(World, 3.0);
+    const world::EntityId Walker = SpawnWalker(World, {-3.0, 0.05, -3.0});
+    const world::EntityId Giant = SpawnWalker(World, {-3.0, 0.05, 0.0});
+    World.Get<physics::CharacterControllerComponent>(Giant).CapsuleRadiusM = 0.8f;
+    test::RecordedLog Log(core::LogCategory::Navigation);
+    for (i32 Tick = 0; Tick < 5; ++Tick) {
+        for (const world::EntityId Agent : {Walker, Giant}) {
+            World.SendRequest(
+                navigation::NavigationMoveRequest{.Agent = World.MakeRef(Agent), .Destination = {3.0, 0.0, 3.0}}
+            );
+        }
+        REQUIRE(Engine.StepFrame());
+    }
+    CHECK(Log.Count(World.GetUuid(Giant).ToString(), "larger than") == 1);
+    CHECK(Log.Count(World.GetUuid(Walker).ToString(), "larger than") == 0);
 }

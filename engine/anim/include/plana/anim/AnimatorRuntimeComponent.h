@@ -57,7 +57,7 @@ struct AnimatorRuntimeComponent {
 
     std::vector<JointLocalTransform> FrozenTransitionPose;
     std::vector<JointLocalTransform> BasePoses;
-    std::vector<JointLocalTransform> PreviousLocalPoses;
+    std::vector<JointLocalTransform> PreviousBasePoses;
     PoseInertializationState Inertialization;
     bool PendingInertialization = false;
     LocomotionPoseOutput PoseOutput;

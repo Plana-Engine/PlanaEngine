@@ -32,6 +32,8 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/platform/Process.h"
 
 #if defined(PLANA_TEST_CONTENT_DIR) && defined(PLANA_TEST_MOTION_VARIANT_DIR)
@@ -651,17 +653,17 @@ void AddTrace(
         }
     }
     Results.Traces.PushBack({
-        {"name", std::string(Name)},
-        {"start_stand_ticks", StandTicks},
-        {"action_tick", ActionTick},
-        {"animation", std::move(Animations)},
-        {"grounded", std::move(Grounded)},
-        {"clip", std::move(Clips)},
-        {"search_cost", std::move(Costs)},
-        {"best_cost_parts", std::move(BestCosts)},
-        {"predicted_path_m", std::move(PredictedM)},
-        {"capsule_m", std::move(CapsuleM)},
-        {"bones_m", std::move(BonesM)},
+        {"Name", std::string(Name)},
+        {"StartStandTicks", StandTicks},
+        {"ActionTick", ActionTick},
+        {"Animation", std::move(Animations)},
+        {"Grounded", std::move(Grounded)},
+        {"Clip", std::move(Clips)},
+        {"SearchCost", std::move(Costs)},
+        {"BestCostParts", std::move(BestCosts)},
+        {"PredictedPathM", std::move(PredictedM)},
+        {"CapsuleM", std::move(CapsuleM)},
+        {"BonesM", std::move(BonesM)},
     });
 }
 
@@ -885,14 +887,14 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     MotionResults Results;
     const auto& Controller = Session.Engine.GetWorld().Get<physics::CharacterControllerComponent>(Session.Player);
     Results.Controller = {
-        {"walk_speed_mps", Controller.WalkSpeedMps},
-        {"sprint_speed_mps", Controller.SprintSpeedMps},
-        {"ground_acceleration_mps2", Controller.GroundAccelerationMps2},
-        {"ground_full_speed_sec", Controller.GroundFullSpeedSec},
-        {"ground_deceleration_mps2", Controller.GroundDecelerationMps2},
-        {"turn_speed_deg_per_sec", Controller.TurnSpeedDegPerSec},
-        {"ground_turn_friction_per_sec", Controller.GroundTurnFrictionPerSec},
-        {"face_before_accelerating", Controller.FaceBeforeAccelerating},
+        {"WalkSpeedMps", Controller.WalkSpeedMps},
+        {"SprintSpeedMps", Controller.SprintSpeedMps},
+        {"GroundAccelerationMps2", Controller.GroundAccelerationMps2},
+        {"GroundFullSpeedSec", Controller.GroundFullSpeedSec},
+        {"GroundDecelerationMps2", Controller.GroundDecelerationMps2},
+        {"TurnSpeedDegPerSec", Controller.TurnSpeedDegPerSec},
+        {"GroundTurnFrictionPerSec", Controller.GroundTurnFrictionPerSec},
+        {"FaceBeforeAccelerating", Controller.FaceBeforeAccelerating},
     };
     for (const i32 StandTicks : StartStandTicks) {
         MotionResults Run;
@@ -954,11 +956,11 @@ void WriteResultFile(const test::MotionVariant& Variant, const MotionResults& Re
     core::Json Moments = core::Json::MakeObject();
     for (const auto& [Name, Moment] : Results.Worst) {
         Moments[Name] = {
-            {"value", Rounded(Moment.Value)},
-            {"start_stand_ticks", Moment.StartStandTicks},
-            {"tick", Moment.Tick},
-            {"time_sec", Rounded(static_cast<f64>(Moment.Tick) * TickSec)},
-            {"animation", Moment.Animation},
+            {"Value", Rounded(Moment.Value)},
+            {"StartStandTicks", Moment.StartStandTicks},
+            {"Tick", Moment.Tick},
+            {"TimeSec", Rounded(static_cast<f64>(Moment.Tick) * TickSec)},
+            {"Animation", Moment.Animation},
         };
     }
     std::error_code Error;
@@ -967,7 +969,7 @@ void WriteResultFile(const test::MotionVariant& Variant, const MotionResults& Re
     std::ofstream File(Path, std::ios::binary | std::ios::trunc);
     REQUIRE(File);
     File << core::ToCanonicalJsonText(
-        {{"variant", Variant.Id}, {"title", Variant.Title}, {"metrics", Values}, {"worst_moments", Moments}}
+        {{"Variant", Variant.Id}, {"Title", Variant.Title}, {"Metrics", Values}, {"WorstMoments", Moments}}
     );
 
     core::Json Bones = core::Json::MakeArray();
@@ -978,10 +980,10 @@ void WriteResultFile(const test::MotionVariant& Variant, const MotionResults& Re
     std::ofstream TraceFile(TracePath, std::ios::binary | std::ios::trunc);
     REQUIRE(TraceFile);
     TraceFile << core::ToCompactJsonText({
-        {"tick_sec", TickSec},
-        {"bones", std::move(Bones)},
-        {"controller", Results.Controller},
-        {"scenarios", Results.Traces},
+        {"TickSec", TickSec},
+        {"Bones", std::move(Bones)},
+        {"Controller", Results.Controller},
+        {"Scenarios", Results.Traces},
     });
 }
 
@@ -1066,6 +1068,39 @@ TEST_CASE(
     const f64 OffCapsuleM = glm::length(glm::dvec2{Hips.X - Capsule.X, Hips.Z - Capsule.Z});
     INFO("hips " << OffCapsuleM << " m from the capsule seen from above");
     CHECK(OffCapsuleM < 0.15);
+}
+
+TEST_CASE(
+    "Third Person Sample: a motion matching player that aims runs any way with its aim clips and keeps facing the aim",
+    "[game_project][third_person_sample][anim][motion_quality][slow]"
+) {
+    ThirdPersonSampleSession Session(false);
+    REQUIRE(Session.Initialized);
+    const test::MotionVariant Variant = ReadCommittedVariant("motion_matching_o3de_follow");
+    if (std::string VariantError; !test::ApplyMotionVariant(Session.Engine, Session.Player, Variant, VariantError)) {
+        FAIL(VariantError);
+    }
+    StartScenario(Session, glm::dvec3{LaneXM, 0.05, LaneStartZM - 12.0}, 0.0f);
+    const auto MoveInput = [&]() -> physics::CharacterMoveInputComponent& {
+        return Session.Engine.GetWorld().Get<physics::CharacterMoveInputComponent>(Session.Player);
+    };
+    MoveInput().FacingYawRad = core::Radians{0.0f};
+    std::map<std::string, std::string> Names;
+    for (const core::Vec2& Stick : {StickRight, -StickRight, StickBack, StickForward}) {
+        CAPTURE(Stick.x, Stick.y);
+        Session.StepWithStick(60, Stick, true);
+        const core::WorldPosition64 From = Session.PlayerTransform().Position;
+        Session.StepWithStick(30, Stick, true);
+        const core::WorldPosition64 To = Session.PlayerTransform().Position;
+        const core::Vec2 TravelM{static_cast<f32>(To.X - From.X), static_cast<f32>(From.Z - To.Z)};
+        CHECK(glm::dot(TravelM, Stick) / 0.5f > 2.0f);
+        CHECK(glm::dot(TravelM, Stick) > 0.95f * glm::length(TravelM));
+        CHECK(std::abs(glm::degrees(core::YawRadOf(Session.PlayerTransform().GetForward()))) < 15.0f);
+        CHECK((Stick == StickForward || DescribeAnimation(Session, Names).contains("_Aim")));
+    }
+    MoveInput().FacingYawRad.reset();
+    Session.StepWithStick(120, StickRight, true);
+    CHECK_FALSE(DescribeAnimation(Session, Names).contains("_Aim"));
 }
 
 TEST_CASE(

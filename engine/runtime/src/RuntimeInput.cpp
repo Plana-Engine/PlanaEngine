@@ -13,14 +13,14 @@ namespace plana::runtime {
 void Runtime::Impl::InputLatch::Reset() noexcept {
     KeyTransitions.ClearKeyTransitions();
     ScrollDelta = 0.0f;
-    RigLookDelta = core::Vec2{0.0f, 0.0f};
+    PlayerLookDelta = core::Vec2{0.0f, 0.0f};
 }
 
-void Runtime::Impl::InputLatch::Accumulate(const platform::InputFrame& Input, bool LatchRigLook) noexcept {
+void Runtime::Impl::InputLatch::Accumulate(const platform::InputFrame& Input, bool LatchPlayerLook) noexcept {
     KeyTransitions.AddKeyTransitions(Input);
     ScrollDelta += Input.ScrollDelta;
-    if (LatchRigLook) {
-        RigLookDelta += Input.LookDelta;
+    if (LatchPlayerLook) {
+        PlayerLookDelta += Input.LookDelta;
     }
 }
 
@@ -28,9 +28,9 @@ core::Vec2 Runtime::Impl::InputLatch::ConsumeInto(platform::InputFrame& TickInpu
     TickInput.ClearKeyTransitions();
     TickInput.AddKeyTransitions(KeyTransitions);
     TickInput.ScrollDelta = ScrollDelta;
-    const core::Vec2 ConsumedRigLook = RigLookDelta;
+    const core::Vec2 ConsumedPlayerLook = PlayerLookDelta;
     Reset();
-    return ConsumedRigLook;
+    return ConsumedPlayerLook;
 }
 
 core::StringId Runtime::GetInputContext() const {
@@ -39,6 +39,16 @@ core::StringId Runtime::GetInputContext() const {
 
 void Runtime::SetGameViewArea(const std::optional<GameViewArea>& Area) noexcept {
     Self->ViewArea = Area;
+}
+
+core::Vec2 Runtime::GetDisplaySizePixels() const noexcept {
+    if (const render::Renderer* const Renderer = Self->RendererLayer.get(); Renderer != nullptr) {
+        return core::Vec2{static_cast<f32>(Renderer->GetTargetWidth()), static_cast<f32>(Renderer->GetTargetHeight())};
+    }
+    return core::Vec2{
+        static_cast<f32>(Self->PlatformLayer.GetWindowWidth()),
+        static_cast<f32>(Self->PlatformLayer.GetWindowHeight())
+    };
 }
 
 core::Vec2 Runtime::Impl::GetGameViewSizePixels() const noexcept {

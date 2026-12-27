@@ -1,21 +1,21 @@
 {
-  "schema_version": 5,
-  "preview_item": "item.office_key",
-  "screen": "key_item",
-  "entities": [
+  "SchemaVersion": 5,
+  "PreviewItem": "item.office_key",
+  "Screen": "key_item",
+  "Entities": [
     {
-      "name": "key_item",
-      "components": {
+      "Name": "key_item",
+      "Components": {
         "Node": {},
         "Text": {
-          "key": "item.office_key",
-          "style": "horror_keys"
+          "Key": "item.office_key",
+          "Style": "horror_keys"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item",
-              "to": "Text.key"
+              "From": "item",
+              "To": "Text.Key"
             }
           ]
         }

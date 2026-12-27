@@ -3,7 +3,10 @@
 #include <array>
 #include <filesystem>
 #include <format>
+#include <functional>
+#include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -30,6 +33,7 @@ inline constexpr auto CustomSurfaceEntryPoints = std::to_array<std::string_view>
     "FragmentMain",
     "FragmentMainWithoutToon",
     "FragmentMainTransparent",
+    "FragmentMainDepthOnly",
     "FragmentMainNormalRoughness",
     "FragmentMainGlassNormalRoughness",
 });
@@ -49,6 +53,10 @@ inline constexpr auto CustomSurfaceEntryPoints = std::to_array<std::string_view>
     );
 }
 
+// By their content paths, each in the order of CustomSurfaceEntryPoints.
+using LoadedCustomSurfaces = std::map<std::string, std::vector<core::Result<LoadedShader>>, std::less<>>;
+
+// Loads for one thread at a time, which may be another one than Inspect() is called on.
 class ShaderLoader {
 public:
     ShaderLoader();
@@ -63,15 +71,12 @@ public:
     );
     void Shutdown();
 
-    [[nodiscard]] std::vector<u32> Load(const ShaderRecipe& Recipe, std::string& OutDiagnostics);
+    // In the order of the recipes.
+    [[nodiscard]] std::vector<core::Result<LoadedShader>> Load(std::span<const ShaderRecipe> Recipes);
 
-    [[nodiscard]] std::vector<u32> LoadCustomSurface(
-        std::string_view CustomShaderPath,
-        std::string_view EntryPoint,
-        std::string& OutDiagnostics
-    );
+    [[nodiscard]] LoadedCustomSurfaces LoadCustomSurfaces(std::span<const std::string> CustomShaderPaths);
 
-    [[nodiscard]] std::vector<u8> ReadDataFile(std::string_view FileName) const;
+    [[nodiscard]] core::Result<std::vector<u8>> ReadDataFile(std::string_view FileName) const;
 
     [[nodiscard]] const std::filesystem::path& GetShaderDirectory() const noexcept;
 

@@ -16,11 +16,11 @@ struct VolumeKey {
 };
 
 constexpr std::array VolumeKeys{
-    VolumeKey{.Name = "master_volume", .Volume = &SoundSettingsResource::MasterVolume},
-    VolumeKey{.Name = "music_volume", .Volume = &SoundSettingsResource::MusicVolume},
-    VolumeKey{.Name = "effects_volume", .Volume = &SoundSettingsResource::EffectsVolume},
-    VolumeKey{.Name = "ambience_volume", .Volume = &SoundSettingsResource::AmbienceVolume},
-    VolumeKey{.Name = "ui_volume", .Volume = &SoundSettingsResource::UiVolume},
+    VolumeKey{.Name = "MasterVolume", .Volume = &SoundSettingsResource::MasterVolume},
+    VolumeKey{.Name = "MusicVolume", .Volume = &SoundSettingsResource::MusicVolume},
+    VolumeKey{.Name = "EffectsVolume", .Volume = &SoundSettingsResource::EffectsVolume},
+    VolumeKey{.Name = "AmbienceVolume", .Volume = &SoundSettingsResource::AmbienceVolume},
+    VolumeKey{.Name = "UiVolume", .Volume = &SoundSettingsResource::UiVolume},
 };
 
 }  // namespace
@@ -94,7 +94,7 @@ core::Json SoundSettingsToJson(const SoundSettingsResource& Settings) {
         }
     }
     if (Settings.Headphones != Defaults.Headphones) {
-        Section["headphones"] = Settings.Headphones;
+        Section["Headphones"] = Settings.Headphones;
     }
     return Section;
 }
@@ -109,7 +109,7 @@ core::Result<SoundSettingsResource> SoundSettingsFromJson(const core::Json& Sect
             Reader.Fail(Key.Name, "expected a number from 0 to 1");
         }
     }
-    Reader.Read("headphones", Settings.Headphones);
+    Reader.Read("Headphones", Settings.Headphones);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

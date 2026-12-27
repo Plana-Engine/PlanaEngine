@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -49,13 +50,9 @@ struct TwoBoneIkTarget {
     bool KeepsPosedBend = false;
     f32 Weight = 1.0f;
 
-    bool AlignEndNormal = false;
-    core::Vec3 TargetEndModelNormal = core::Axis::Up;
-    f32 MaxEndTiltRad = 0.610865f;
-
-    bool OverrideEndModelRotation = false;
-    core::Quat TargetEndModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
-    f32 EndRotationWeight = 0.0f;
+    // The end joint takes this rotation, or else tilts until its up axis follows the normal.
+    std::optional<core::Quat> EndModelRotation;
+    std::optional<core::Vec3> EndModelNormal;
 };
 
 struct LookAtIkTarget {
@@ -84,8 +81,8 @@ struct RootMotionDelta {
     bool Active = false;
     core::Vec3 LocalTranslationDelta{0.0f, 0.0f, 0.0f};
     f32 YawDeltaRad = 0.0f;
-    bool TurnActive = false;
-    f32 TurnYawDeltaRad = 0.0f;
+    bool HasClipTurn = false;
+    f32 ClipTurnYawDeltaRad = 0.0f;
 };
 
 struct AnimationNotifyMessage {
@@ -119,10 +116,6 @@ struct AnimationWorkerScratch {
     std::vector<JointLocalTransform> PoseB;
     std::vector<JointLocalTransform> PoseC;
     std::vector<JointLocalTransform> PoseD;
-    std::vector<JointLocalTransform> TransitionSource;
-    std::vector<JointLocalTransform> TransitionSourcePrevious;
-    std::vector<JointLocalTransform> TransitionClipPrevious;
-    std::vector<JointLocalTransform> TransitionClipNow;
     std::vector<JointLocalTransform> SourceLocalPose;
     std::vector<core::Mat4> SourceModelMatrices;
     std::vector<core::Vec3> TargetModelPositionsM;
@@ -133,7 +126,6 @@ struct AnimationWorkerScratch {
     std::vector<f32> JointHalfLifeSec;
     std::vector<f32> BlendWeights;
     std::vector<u8> ExcludedMotionSources;
-    bool SampledRetargetedClip = false;
 };
 
 }  // namespace plana::anim

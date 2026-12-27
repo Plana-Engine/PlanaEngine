@@ -1,8 +1,8 @@
 add_library(plana_showcase_lib STATIC
     src/ShowcaseModule.cpp
     src/QuitAction.cpp
+    src/ViewCamera.cpp
     src/material_showcase/AgedUnits.cpp
-    src/material_showcase/UnitCamera.cpp
     src/toon_showcase/ToonStage.cpp
     src/LevelVariants.cpp
     src/magic_showcase/FilmShots.cpp
@@ -19,6 +19,7 @@ add_library(plana_showcase_lib STATIC
     src/ui_showcase/UiPages.cpp
     src/ui_showcase/Storage.cpp
     src/ui_showcase/Workbench.cpp
+    src/weather_showcase/WeatherPicker.cpp
 )
 add_library(plana::games::showcase ALIAS plana_showcase_lib)
 

@@ -2,8 +2,8 @@
 
 // Bakes when the waves of the sea get to each place of a beach. A <name>.shore.json names an already cooked terrain
 // model, where the waves go and the heights of the sea between which the tide moves:
-//   {"terrain": "game://models/beach.gltf", "cell_size_m": 0.5, "wave_direction_xz": [0, -1],
-//    "lowest_level_m": -1.0, "highest_level_m": 1.5}
+//   {"Terrain": "game://models/beach.gltf", "CellSizeM": 0.5, "WaveDirectionXz": [0, -1],
+//    "LowestLevelM": -1.0, "HighestLevelM": 1.5}
 // Waves are slower in shallow water, so they turn toward the beach and get to a bay later than to the cape beside it.
 // The terrain has to reach out to water where the waves do not feel the bottom, about 8 m deep.
 
@@ -12,7 +12,7 @@
 #include <string_view>
 
 #include "plana/asset/SeaShoreMap.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -34,7 +34,7 @@ struct SeaShoreDescription {
 [[nodiscard]] core::Result<asset::SeaShoreMap> BakeSeaShore(
     const SeaShoreDescription& Description,
     std::span<const core::Vec3> Triangles,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 );
 
 struct SeaShoreCookOptions {

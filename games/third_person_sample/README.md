@@ -14,6 +14,21 @@
 | 화면 클릭 | 마우스 잠금 (다른 창으로 전환하면 풀림) |
 | 마우스 이동 (또는 우스틱) | 카메라 회전 |
 
+## 멀티플레이로 해 보기
+
+한 사람이 게임을 열고(호스트) 다른 사람이 그 주소로 접속합니다.
+레벨에 `PlayerStart`가 4개 있어 네 명까지 함께 할 수 있습니다.
+
+```
+plana_third_person_sample.exe --window --host 7777
+plana_third_person_sample.exe --window --join 192.168.0.5:7777
+```
+
+- 한 PC에서 창 두 개로 해 볼 때는 접속하는 쪽에 `--join localhost:7777 --player friend`처럼 다른 이름을 줍니다.
+  이름이 없으면 같은 사람으로 보고 거절합니다.
+- 다른 PC에서 접속하려면 호스트 PC의 방화벽이 그 UDP 포트를 열어 두어야 합니다.
+- 상자는 호스트가 움직임을 정하고, 접속한 사람도 밀 수 있습니다.
+
 ## 레벨
 
 평평한 바닥에 다음만 있는 기본 레벨입니다.
@@ -37,4 +52,4 @@
   `PlayerStart`가 없는 씬에서는 캐릭터를 만들지 않고 플레이어는 아무것도 조종하지 않습니다.
   플레이어가 참가하면 `third_person_sample.spawn_player`가 `games/third_person_sample/content/prefabs/player_mannequin.prefab.json`을 그 자리에 만들고, 플레이어의 `Controlled`를 그 캐릭터로 정합니다.
   카메라는 `Target`이 비어 있어 0번 플레이어가 조종하는 캐릭터를 따라가므로, 다시 만들어진 캐릭터도 그대로 따라갑니다.
-  캐릭터가 `FallRespawn.min_height_m`(-20 m) 아래로 떨어지면 `third_person_sample.respawn_fallen_players`이 `PlayerStart`에서 다시 만듭니다.
+  캐릭터가 `FallRespawn.MinHeightM`(-20 m) 아래로 떨어지면 `third_person_sample.respawn_fallen_players`이 `PlayerStart`에서 다시 만듭니다.

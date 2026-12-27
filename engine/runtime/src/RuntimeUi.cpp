@@ -17,33 +17,51 @@ namespace {
 struct EditKeyName {
     platform::KeyCode Key{};
     bool Control = false;
+    bool Shift = false;
     ui::UiEditKey Edit{};
 };
 
-constexpr std::array<EditKeyName, 13> EditKeyNames = {{
+constexpr std::array<EditKeyName, 22> EditKeyNames = {{
+    {.Key = platform::KeyCode::Insert, .Control = true, .Edit = ui::UiEditKey::Copy},
+    {.Key = platform::KeyCode::Insert, .Shift = true, .Edit = ui::UiEditKey::Paste},
+    {.Key = platform::KeyCode::Delete, .Shift = true, .Edit = ui::UiEditKey::Cut},
     {.Key = platform::KeyCode::KeyA, .Control = true, .Edit = ui::UiEditKey::SelectAll},
     {.Key = platform::KeyCode::KeyC, .Control = true, .Edit = ui::UiEditKey::Copy},
     {.Key = platform::KeyCode::KeyX, .Control = true, .Edit = ui::UiEditKey::Cut},
     {.Key = platform::KeyCode::KeyV, .Control = true, .Edit = ui::UiEditKey::Paste},
+    {.Key = platform::KeyCode::KeyZ, .Control = true, .Shift = true, .Edit = ui::UiEditKey::Redo},
+    {.Key = platform::KeyCode::KeyZ, .Control = true, .Edit = ui::UiEditKey::Undo},
+    {.Key = platform::KeyCode::KeyY, .Control = true, .Edit = ui::UiEditKey::Redo},
     {.Key = platform::KeyCode::Backspace, .Edit = ui::UiEditKey::Backspace},
     {.Key = platform::KeyCode::Delete, .Edit = ui::UiEditKey::Delete},
     {.Key = platform::KeyCode::Left, .Edit = ui::UiEditKey::Left},
     {.Key = platform::KeyCode::Right, .Edit = ui::UiEditKey::Right},
+    {.Key = platform::KeyCode::Up, .Edit = ui::UiEditKey::Up},
+    {.Key = platform::KeyCode::Down, .Edit = ui::UiEditKey::Down},
     {.Key = platform::KeyCode::Home, .Edit = ui::UiEditKey::Home},
     {.Key = platform::KeyCode::End, .Edit = ui::UiEditKey::End},
+    {.Key = platform::KeyCode::Enter, .Shift = true, .Edit = ui::UiEditKey::NewLine},
     {.Key = platform::KeyCode::Enter, .Edit = ui::UiEditKey::Submit},
     {.Key = platform::KeyCode::Escape, .Edit = ui::UiEditKey::Cancel},
     {.Key = platform::KeyCode::Tab, .Edit = ui::UiEditKey::NextField},
 }};
 
-std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Press) {
+std::optional<ui::UiEdit> ToUiEdit(const platform::TextEdit& Press) {
+    if (Press.Key == platform::KeyCode::Count) {
+        return ui::UiEdit{.Text = Press.Typed};
+    }
     for (const EditKeyName& Named : EditKeyNames) {
         // Enter with another key, such as Alt+Enter, is a shortcut and submits nothing; Ctrl+Tab and Alt+Tab are too.
         const bool Shortcut = Press.Control || Press.Alt;
-        const bool Ignored = (Named.Edit == ui::UiEditKey::Submit && (Shortcut || Press.Shift)) ||
-            (Named.Edit == ui::UiEditKey::NextField && Shortcut);
-        if (Named.Key == Press.Key && (!Named.Control || Press.Control) && !Ignored) {
-            return ui::UiEditPress{.Key = Named.Edit, .Extend = Press.Shift};
+        const bool Ignored = Shortcut &&
+            (Named.Key == platform::KeyCode::Enter || Named.Key == platform::KeyCode::Tab ||
+             Named.Key == platform::KeyCode::Up || Named.Key == platform::KeyCode::Down);
+        if (Named.Key == Press.Key && (!Named.Control || Press.Control) && (!Named.Shift || Press.Shift) && !Ignored) {
+            return ui::UiEdit{
+                .Key = Named.Edit,
+                .Extend = Press.Shift,
+                .ByWord = Press.Control && !Named.Control,
+            };
         }
     }
     return std::nullopt;
@@ -52,12 +70,11 @@ std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Pre
 }  // namespace
 
 void AddUiTextInput(const platform::Platform& Platform, const platform::TextInputFrame& Text, ui::UiInput& Input) {
-    Input.TypedText += Text.Typed;
     Input.ComposingText += Text.Composition;
-    for (const platform::TextEditKeyPress& Press : Text.Presses) {
-        if (const std::optional<ui::UiEditPress> Edit = ToEditPress(Press); Edit.has_value()) {
-            Input.EditPresses.push_back(*Edit);
-            if (Edit->Key == ui::UiEditKey::Paste && Input.ClipboardText.empty()) {
+    for (const platform::TextEdit& Press : Text.Edits) {
+        if (std::optional<ui::UiEdit> Edit = ToUiEdit(Press); Edit.has_value()) {
+            Input.Edits.push_back(*std::move(Edit));
+            if (Input.Edits.back().Key == ui::UiEditKey::Paste && Input.ClipboardText.empty()) {
                 Input.ClipboardText = Platform.GetClipboardText();
             }
         }
@@ -76,21 +93,24 @@ ui::UiInput MakeUiPointerInput(const platform::InputFrame& Input, const std::opt
         .PointerPressed = Input.WasKeyPressed(KeyCode::MouseLeft),
         .PointerDown = Input.IsKeyDown(KeyCode::MouseLeft),
         .PointerReleased = Input.WasKeyReleased(KeyCode::MouseLeft) && !Input.FocusLost,
+        .PointerExtends = Input.IsKeyDown(KeyCode::LeftShift) || Input.IsKeyDown(KeyCode::RightShift),
+        .MenuPressed = Input.WasKeyPressed(KeyCode::MouseRight),
+        .FocusLost = Input.FocusLost,
         .WheelSteps = PointerPixels.has_value() ? Input.ScrollDelta : 0.0f,
     };
 }
 
-platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow) {
-    return platform::TextInputRequest{
+platform::TextInputState MakeTextInputState(const ui::UiInputResult& Used, core::Vec2 ToWindow) {
+    return platform::TextInputState{
         .On = Used.TextEditing,
         .AreaMinPixels = Used.TextAreaMinPixels * ToWindow,
         .AreaSizePixels = Used.TextAreaSizePixels * ToWindow,
         .CaretOffsetPixels = Used.TextCaretOffsetPixels * ToWindow.x,
-        .DropComposition = Used.CompositionKept,
+        .DropComposition = Used.CompositionCommitted,
     };
 }
 
-void Runtime::Impl::SetUiTextInput(const platform::TextInputRequest& Request) {
+void Runtime::Impl::SetUiTextInput(const platform::TextInputState& Request) {
     if (Request.On || UiTextEditing) {
         PlatformLayer.SetTextInput(Request);
     }
@@ -112,7 +132,10 @@ void Runtime::Impl::SendUiAction(const gameplay::UiActionRequest& Request) {
 
 void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
     PointerOverUi = false;
-    if (ViewerCamera.Enabled || (SimulationInputSuppressed && !Input.ForGame)) {
+    // A paused play takes no clicks: they would wait and all act when it goes on.
+    const bool PausedByEditor = SimulationPaused && !Input.Injected;
+    const bool TakesNoInput = SimulationInputSuppressed || PausedByEditor || IsSceneLoading();
+    if (ViewerCamera.Enabled || (TakesNoInput && !Input.ForGame)) {
         Ui->HandleInput(ui::UiInput{});
         UiTakesAllInput = false;
         SetUiTextInput({});
@@ -134,8 +157,8 @@ void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
     UiFrameInput.GamepadInUse = LastInputDevice == platform::InputDeviceKind::Gamepad;
     TakeUiTextInput(PlatformLayer, UiFrameInput);
     AddUiTextInput(PlatformLayer, Input.Text, UiFrameInput);
-    const ui::UiInputUse Used = Ui->HandleInput(UiFrameInput);
-    SetUiTextInput(MakeTextInputRequest(Used, core::Vec2{1.0f, 1.0f}));
+    const ui::UiInputResult Used = Ui->HandleInput(UiFrameInput);
+    SetUiTextInput(MakeTextInputState(Used, core::Vec2{1.0f, 1.0f}));
     if (Used.CopiedText.has_value()) {
         PlatformLayer.SetClipboardText(*Used.CopiedText);
     }
@@ -162,7 +185,7 @@ void Runtime::Impl::HandleUiInput(platform::InputFrame& Input) {
         SendUiAction(
             gameplay::UiActionRequest{
                 .Action = Action.Action,
-                .Input = Action.Input,
+                .Value = Action.Value,
                 .Text = Action.Text,
                 .Item = Action.Item,
                 .List = Action.List,
@@ -205,12 +228,13 @@ void Runtime::Impl::RunUiFrame(f64 DeltaSec) {
     }
     if (const std::optional<render::CameraData> Camera = FindDrawnCamera()) {
         Options.WorldView = ui::UiWorldView{
-            .Present = true,
+            .HasCamera = true,
             .CameraPosition = Camera->WorldOrigin,
             .CameraRelativeViewProjection = Camera->ComputeCameraRelativeViewProj(),
         };
     }
-    if (!Ui->Update(Options)) {
+    if (const core::Result<void> Updated = Ui->Update(Options); !Updated) {
+        PLANA_LOG_ERROR("UI: {}", Updated.error().Message);
         return;
     }
     for (const core::StringId Action : UiVideos->EndFrame()) {

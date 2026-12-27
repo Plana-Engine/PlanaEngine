@@ -18,7 +18,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/HumanoidTypes.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
@@ -422,7 +422,7 @@ struct GlbBufferSlice {
 namespace {
 
 struct LoadedContent {
-    plana::core::JobSystem Jobs;
+    plana::core::JobPool Jobs;
     plana::platform::VirtualFileSystem Vfs;
     plana::asset::AssetManager Assets;
 
@@ -440,14 +440,6 @@ struct LoadedContent {
 };
 
 }  // namespace
-
-TEST_CASE("The humanoid and morph formats keep their sizes", "[cooker][asset][vrm]") {
-    using namespace plana;
-    STATIC_REQUIRE(sizeof(asset::MorphTargetBinaryDescription) == 12);
-    STATIC_REQUIRE(sizeof(asset::MorphDeltaVertexBinary) == 32);
-    STATIC_REQUIRE(asset::HumanoidBoneCount == 55u);
-    STATIC_REQUIRE(asset::ExpressionPresetCount == 18u);
-}
 
 TEST_CASE("A cooked VRM model has a full humanoid avatar with sockets and expressions", "[cooker][asset][vrm]") {
     using namespace plana;
@@ -477,7 +469,7 @@ TEST_CASE("A cooked VRM model has a full humanoid avatar with sockets and expres
 
     const asset::SkeletonLease VroidSkeletonLease =
         Assets.LoadSkeletonSync("engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton");
-    const asset::SkeletonAssetPtr VroidSkeleton = Assets.GetSkeleton(VroidSkeletonLease.Get());
+    const asset::SkeletonAssetPtr VroidSkeleton = Assets.TryGetSkeleton(VroidSkeletonLease.Get());
     REQUIRE(VroidSkeleton != nullptr);
     std::vector<core::Mat4> VroidBindModelMatrices;
     asset::ComputeSkeletonBindModelMatrices(*VroidSkeleton, VroidBindModelMatrices);
@@ -527,7 +519,7 @@ TEST_CASE("A cooked VRM model has skinned meshes with morphs, and toon and blend
             continue;
         }
         const asset::MeshLease MeshLease = Assets.LoadMeshSync(Node.MeshLogicalPath);
-        const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLease.Get());
+        const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(MeshLease.Get());
         REQUIRE(Mesh != nullptr);
         CHECK(Mesh->HasSkinning());
         if (Mesh->HasMorphTargets()) {
@@ -540,7 +532,7 @@ TEST_CASE("A cooked VRM model has skinned meshes with morphs, and toon and blend
         }
         for (const std::string& MaterialKey : Mesh->MaterialSlotPaths) {
             const asset::MaterialLease MaterialLease = Assets.LoadMaterialSync(MaterialKey);
-            const asset::MaterialAssetPtr Material = Assets.GetMaterial(MaterialLease.Get());
+            const asset::MaterialAssetPtr Material = Assets.TryGetMaterial(MaterialLease.Get());
             REQUIRE(Material != nullptr);
             if (Material->Description.ShadingModel == asset::ShadingModelId::Toon) {
                 SawToonMaterial = true;
@@ -592,17 +584,17 @@ TEST_CASE("A cooked MPFB2 human has a humanoid avatar whose rest pose is not a T
 TEST_CASE("An avatar file with wrong value types is refused with a reason", "[asset][humanoid]") {
     using namespace plana;
     const char* NullTypedJson = R"({
-            "schema_version": "bad_type",
-            "skeleton_path": null,
-            "hips_height_m": "nan_str",
-            "bones": {
-                "Hips": { "joint": null, "joint_index": "bad" }
+            "SchemaVersion": "bad_type",
+            "SkeletonPath": null,
+            "HipsHeightM": "nan_str",
+            "Bones": {
+                "Hips": { "Joint": null, "JointIndex": "bad" }
             },
-            "sockets": [
-                { "name": null, "parent_bone": 123, "offset": ["bad"] }
+            "Sockets": [
+                { "Name": null, "ParentBone": 123, "Offset": ["bad"] }
             ],
-            "expressions": {
-                "Happy": { "is_binary": "nope", "morphs": [{ "mesh": null, "index": "x" }] }
+            "Expressions": {
+                "Happy": { "IsBinary": "nope", "Morphs": [{ "Mesh": null, "Index": "x" }] }
             }
         })";
     const core::Result<asset::HumanoidAvatarData> Malformed = asset::HumanoidAvatarFromJsonText(NullTypedJson);
@@ -618,7 +610,7 @@ TEST_CASE("A cooked human clip names its humanoid bones", "[cooker][asset][human
     asset::AssetManager& Assets = Content.Assets;
     const asset::AnimationLease IdleLease =
         Assets.LoadAnimationSync("engine://models/mpfb2_human/mpfb2_human.glb/anim_Idle");
-    const asset::AnimationAssetPtr IdleClip = Assets.GetAnimation(IdleLease.Get());
+    const asset::AnimationAssetPtr IdleClip = Assets.TryGetAnimation(IdleLease.Get());
     REQUIRE(IdleClip != nullptr);
     CHECK_FALSE(IdleClip->ChannelTargetNames.empty());
     CHECK(IdleClip->SourceHipsHeightM > 0.80f);
@@ -666,7 +658,7 @@ TEST_CASE("A VRM 0.x file cooks to an avatar, toon materials and morph clips", "
     // A VRM 0.x model faces -Z like the engine: it is not turned, so LeftUpperArm stays on -X (the character's left).
     const asset::SkeletonLease Vrm0SkeletonLease =
         TemporaryAssets.LoadSkeletonSync("engine://models/vrm0_unit/skeleton");
-    const asset::SkeletonAssetPtr Vrm0Skeleton = TemporaryAssets.GetSkeleton(Vrm0SkeletonLease.Get());
+    const asset::SkeletonAssetPtr Vrm0Skeleton = TemporaryAssets.TryGetSkeleton(Vrm0SkeletonLease.Get());
     REQUIRE(Vrm0Skeleton != nullptr);
     std::vector<core::Mat4> BindModelMatrices;
     asset::ComputeSkeletonBindModelMatrices(*Vrm0Skeleton, BindModelMatrices);
@@ -681,13 +673,13 @@ TEST_CASE("A VRM 0.x file cooks to an avatar, toon materials and morph clips", "
     CHECK(Vrm0Happy->MorphBinds[0].MorphTargetIndex == 0);
 
     const asset::MaterialLease Vrm0MaterialLease = TemporaryAssets.LoadMaterialSync("engine://models/vrm0_unit/mat_0");
-    const asset::MaterialAssetPtr Vrm0Material = TemporaryAssets.GetMaterial(Vrm0MaterialLease.Get());
+    const asset::MaterialAssetPtr Vrm0Material = TemporaryAssets.TryGetMaterial(Vrm0MaterialLease.Get());
     REQUIRE(Vrm0Material != nullptr);
     CHECK(Vrm0Material->Description.ShadingModel == asset::ShadingModelId::Toon);
 
     const asset::AnimationLease MorphClipLease =
         TemporaryAssets.LoadAnimationSync("engine://models/vrm0_unit/anim_FaceSmilePulse");
-    const asset::AnimationAssetPtr MorphClip = TemporaryAssets.GetAnimation(MorphClipLease.Get());
+    const asset::AnimationAssetPtr MorphClip = TemporaryAssets.TryGetAnimation(MorphClipLease.Get());
     REQUIRE(MorphClip != nullptr);
     bool SawMorphChannel = false;
     for (const asset::AnimationChannelBinaryDescription& Ch : MorphClip->Channels) {
@@ -826,7 +818,7 @@ TEST_CASE("A skeleton with MPFB2 bone names gets a humanoid avatar and blink mor
         };
         const core::Result<asset::HumanoidAvatarData> Refused = BuildMpfbAvatar(Overrides);
         REQUIRE_FALSE(Refused);
-        CHECK(Refused.error().Message.find("humanoid_bones.leftHand names 'NoSuchBone'") != std::string::npos);
+        CHECK(Refused.error().Message.find("HumanoidBones.leftHand names 'NoSuchBone'") != std::string::npos);
     }
 }
 #endif
@@ -834,7 +826,7 @@ TEST_CASE("A skeleton with MPFB2 bone names gets a humanoid avatar and blink mor
 TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][asset][humanoid][standard-humanoid]") {
     using namespace plana;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
     Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
@@ -866,7 +858,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     REQUIRE(Avatar != nullptr);
     CheckHumanoidBones(*Avatar, "mannequin");
     const asset::MeshLease MeshLease = Assets.LoadMeshSync("engine://models/ual_mannequin/ual_mannequin.glb/mesh_0");
-    const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLease.Get());
+    const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(MeshLease.Get());
     REQUIRE(Mesh != nullptr);
     CHECK((Mesh->Header.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u);
     CHECK(Mesh->MaterialSlotPaths.size() == 2u);
@@ -889,11 +881,11 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
           "engine://models/mpfb2_human/mpfb2_human.glb/anim_Jump"}) {
         INFO("clip " << Clip);
         const asset::AnimationLease ClipHandle = Assets.LoadAnimationSync(Clip);
-        CHECK(Assets.GetAnimation(ClipHandle.Get()) != nullptr);
+        CHECK(Assets.TryGetAnimation(ClipHandle.Get()) != nullptr);
     }
 
     const physics::CharacterControllerComponent Character{};
-    const f32 CapsuleHeightM = 2.0f * (Character.CapsuleRadiusM + Character.StandingCapsuleHalfHeightM);
+    const f32 CapsuleHeightM = 2.0f * (Character.CapsuleRadiusM + Character.StandingCylinderHalfHeightM);
     CHECK(CapsuleHeightM >= HeightM);
     CHECK(CapsuleHeightM <= HeightM + 0.15f);
 

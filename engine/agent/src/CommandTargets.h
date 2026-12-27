@@ -19,7 +19,10 @@ struct EntityTargetParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-[[nodiscard]] core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorld, std::string_view Uuid);
+[[nodiscard]] core::Result<world::EntityId> ResolveTargetEntity(
+    const world::World& TargetWorld,
+    std::string_view NameOrUuid
+);
 
 [[nodiscard]] core::Result<std::string> ResolveAgentReadPath(
     const runtime::Runtime& Engine,

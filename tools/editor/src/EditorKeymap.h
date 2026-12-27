@@ -33,11 +33,15 @@ public:
         return Chords[Row] != EditorShortcuts[Row].Chord;
     }
     [[nodiscard]] KeyChange SetChord(usize Row, KeyChord Chord);
+    // Back to the key it starts with; the key it had goes back to the command it was taken from.
+    [[nodiscard]] KeyChange ResetChord(usize Row);
     void ResetAll();
 
     // The first key that runs Command, as text for a menu; empty when it has none.
     [[nodiscard]] std::string LabelFor(ShortcutCommand Command) const;
     // The same for a sentence: NoKey when it has none.
+    // The key that works while the game has the input.
+    [[nodiscard]] std::string DescribeInGame(ShortcutCommand Command, std::string_view NoKey) const;
     [[nodiscard]] std::string DescribeFor(ShortcutCommand Command, std::string_view NoKey) const;
 
     // The changed rows, {"save_scene": "Ctrl+Shift+S", "rename_selected": ""}: an empty text is a removed key.

@@ -1,9 +1,19 @@
 #include <array>
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <span>
+#include <utility>
 #include <vector>
 
 #include "DeviceInternal.h"
 #include "plana/core/Assert.h"
+#include "plana/core/ByteIo.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
+#include "plana/core/Uuid.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::rhi {
 
@@ -256,34 +266,32 @@ struct GraphicsPipelineArrays {
         .layout = Layout,
     };
     VkPipeline Pipeline = VK_NULL_HANDLE;
-    if (vkCreateGraphicsPipelines(State.LogicalDevice, VK_NULL_HANDLE, 1, &PipelineInfo, nullptr, &Pipeline) !=
+    if (vkCreateGraphicsPipelines(State.LogicalDevice, State.PipelineCache, 1, &PipelineInfo, nullptr, &Pipeline) !=
         VK_SUCCESS) {
         return VK_NULL_HANDLE;
     }
     return Pipeline;
 }
 
-}  // namespace
-
-GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDescription& Description) {
-    if (!IsInitialized()) {
-        return {};
-    }
-    if (Description.Wireframe && !Impl->Properties.SupportsWireframe) {
+[[nodiscard]] std::optional<PipelineObject> MakeGraphicsPipeline(
+    DeviceImplState& State,
+    const GraphicsPipelineDescription& Description,
+    const std::optional<ShaderObject>& VertexShader,
+    const std::optional<ShaderObject>& FragmentShader
+) {
+    if (Description.Wireframe && !State.Properties.SupportsWireframe) {
         PLANA_LOG_WARN("Pipeline '{}' needs wireframe rasterization (fillModeNonSolid)", Description.DebugName);
         return {};
     }
 
-    const ShaderObject* VertexShader = Impl->Shaders.Find(Description.VertexShader);
-    const ShaderObject* FragmentShader = Impl->Shaders.Find(Description.FragmentShader);
-    if (VertexShader == nullptr || (Description.FragmentShader.IsValid() && FragmentShader == nullptr)) {
+    if (!VertexShader || (Description.FragmentShader.IsValid() && !FragmentShader)) {
         PLANA_LOG_ERROR("Pipeline '{}' names a shader that does not exist", Description.DebugName);
         return {};
     }
 
     PipelineObject Pipeline{
         .Layout = CreateBindlessPipelineLayout(
-            *Impl,
+            State,
             VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
             Description.PushConstantBytes
         ),
@@ -293,36 +301,30 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
         PLANA_LOG_ERROR("vkCreatePipelineLayout failed for '{}'", Description.DebugName);
         return {};
     }
-    GraphicsPipelineArrays Arrays = MakePipelineArrays(Description, *VertexShader, FragmentShader);
-    Pipeline.Pipeline = CreateNativeGraphicsPipeline(*Impl, Description, std::move(Arrays), Pipeline.Layout);
+    GraphicsPipelineArrays Arrays =
+        MakePipelineArrays(Description, *VertexShader, FragmentShader ? &*FragmentShader : nullptr);
+    Pipeline.Pipeline = CreateNativeGraphicsPipeline(State, Description, std::move(Arrays), Pipeline.Layout);
     if (Pipeline.Pipeline == VK_NULL_HANDLE) {
         PLANA_LOG_ERROR("vkCreateGraphicsPipelines failed for '{}'", Description.DebugName);
-        DestroyObject(*Impl, Pipeline);
+        DestroyObject(State, Pipeline);
         return {};
     }
-    SetDebugName(*Impl, VK_OBJECT_TYPE_PIPELINE, Pipeline.Pipeline, Description.DebugName);
-    return Impl->GraphicsPipelines.Add(Pipeline);
+    SetDebugName(State, VK_OBJECT_TYPE_PIPELINE, Pipeline.Pipeline, Description.DebugName);
+    return Pipeline;
 }
 
-void Device::DestroyGraphicsPipeline(GraphicsPipelineHandle Handle) {
-    if (std::optional<PipelineObject> Pipeline = Impl->GraphicsPipelines.Take(Handle)) {
-        Retire(*Impl, *Pipeline);
-    }
-}
-
-ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDescription& Description) {
-    if (!IsInitialized()) {
-        return {};
-    }
-
-    const ShaderObject* ComputeShader = Impl->Shaders.Find(Description.ComputeShader);
-    if (ComputeShader == nullptr) {
+[[nodiscard]] std::optional<PipelineObject> MakeComputePipeline(
+    DeviceImplState& State,
+    const ComputePipelineDescription& Description,
+    const std::optional<ShaderObject>& ComputeShader
+) {
+    if (!ComputeShader) {
         PLANA_LOG_ERROR("Pipeline '{}' names a shader that does not exist", Description.DebugName);
         return {};
     }
 
     PipelineObject Pipeline{
-        .Layout = CreateBindlessPipelineLayout(*Impl, VK_SHADER_STAGE_COMPUTE_BIT, Description.PushConstantBytes),
+        .Layout = CreateBindlessPipelineLayout(State, VK_SHADER_STAGE_COMPUTE_BIT, Description.PushConstantBytes),
         .PushConstantBytes = Description.PushConstantBytes,
     };
     if (Pipeline.Layout == VK_NULL_HANDLE) {
@@ -334,14 +336,203 @@ ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDescrip
         .stage = MakeShaderStage(*ComputeShader),
         .layout = Pipeline.Layout,
     };
-    if (vkCreateComputePipelines(Impl->LogicalDevice, VK_NULL_HANDLE, 1, &PipelineInfo, nullptr, &Pipeline.Pipeline) !=
-        VK_SUCCESS) {
+    if (vkCreateComputePipelines(
+            State.LogicalDevice,
+            State.PipelineCache,
+            1,
+            &PipelineInfo,
+            nullptr,
+            &Pipeline.Pipeline
+        ) != VK_SUCCESS) {
         PLANA_LOG_ERROR("vkCreateComputePipelines failed for '{}'", Description.DebugName);
-        DestroyObject(*Impl, Pipeline);
+        DestroyObject(State, Pipeline);
         return {};
     }
-    SetDebugName(*Impl, VK_OBJECT_TYPE_PIPELINE, Pipeline.Pipeline, Description.DebugName);
-    return Impl->ComputePipelines.Add(Pipeline);
+    SetDebugName(State, VK_OBJECT_TYPE_PIPELINE, Pipeline.Pipeline, Description.DebugName);
+    return Pipeline;
+}
+
+// The driver trusts what it is given, so a file that was damaged on the disk must not reach it: its last bytes are the
+// hash of the others.
+[[nodiscard]] std::vector<u8> ReadPipelineCacheFile(const std::filesystem::path& File) {
+    // Old shaders and drivers leave entries behind that nothing removes, so a file this large starts over.
+    constexpr usize MaxFileBytes = usize{256} * 1024u * 1024u;
+    core::Result<std::vector<u8>> Read = platform::ReadFileBytes(File);
+    if (!Read) {
+        if (Read.error().Code != core::ErrorCode::NotFound) {
+            PLANA_LOG_WARN("The GPU pipelines are compiled again: {}", Read.error().Message);
+        }
+        return {};
+    }
+    std::vector<u8> Bytes = *std::move(Read);
+    if (Bytes.size() < sizeof(u64) || Bytes.size() > MaxFileBytes) {
+        return {};
+    }
+    const usize DataBytes = Bytes.size() - sizeof(u64);
+    const std::optional<u64> Hash = core::ReadPod<u64>(std::span(Bytes).subspan(DataBytes));
+    Bytes.resize(DataBytes);
+    return Hash == core::HashString64(core::AsText(Bytes)) ? Bytes : std::vector<u8>{};
+}
+
+void SavePipelineCache(DeviceImplState& State) {
+    if (State.Config.PipelineCacheFile.empty()) {
+        return;
+    }
+    const std::scoped_lock Lock(State.PipelineCacheFileMutex);
+    usize SizeBytes = 0;
+    if (vkGetPipelineCacheData(State.LogicalDevice, State.PipelineCache, &SizeBytes, nullptr) != VK_SUCCESS ||
+        SizeBytes == State.SavedPipelineCacheBytes) {
+        return;
+    }
+    std::vector<u8> Bytes(SizeBytes);
+    if (vkGetPipelineCacheData(State.LogicalDevice, State.PipelineCache, &SizeBytes, Bytes.data()) != VK_SUCCESS) {
+        return;
+    }
+    Bytes.resize(SizeBytes);
+    const u64 Hash = core::HashString64(core::AsText(Bytes));
+    const std::span<const u8> HashBytes = core::BytesOf(Hash);
+    Bytes.insert(Bytes.end(), HashBytes.begin(), HashBytes.end());
+    if (const core::Result<void> Written = platform::WriteFileAtomic(State.Config.PipelineCacheFile, Bytes); !Written) {
+        PLANA_LOG_WARN("The next start compiles the GPU pipelines again: {}", Written.error().Message);
+    }
+    State.SavedPipelineCacheBytes = SizeBytes;
+}
+
+}  // namespace
+
+core::Result<void> CreatePipelineCache(DeviceImplState& State) {
+    std::vector<u8> Saved;
+    if (!State.Config.PipelineCacheFile.empty()) {
+        Saved = ReadPipelineCacheFile(State.Config.PipelineCacheFile);
+    }
+    // The driver ignores what another GPU or driver version wrote.
+    const VkPipelineCacheCreateInfo Info{
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+        .initialDataSize = Saved.size(),
+        .pInitialData = Saved.data(),
+    };
+    if (vkCreatePipelineCache(State.LogicalDevice, &Info, nullptr, &State.PipelineCache) != VK_SUCCESS) {
+        return core::Fail(core::ErrorCode::DeviceLost, "vkCreatePipelineCache failed");
+    }
+    State.LoadedPipelineCacheBytes = Saved.size();
+    State.SavedPipelineCacheBytes = Saved.size();
+    return {};
+}
+
+struct PipelineBuild::ImplState {
+    struct GraphicsWork {
+        GraphicsPipelineDescription Description;
+        std::optional<ShaderObject> VertexShader;
+        std::optional<ShaderObject> FragmentShader;
+        std::optional<PipelineObject> Made;
+    };
+    struct ComputeWork {
+        ComputePipelineDescription Description;
+        std::optional<ShaderObject> Shader;
+        std::optional<PipelineObject> Made;
+    };
+
+    explicit ImplState(DeviceImplState& InDevice)
+        : Device(InDevice) {}
+    ImplState(const ImplState&) = delete;
+    ImplState& operator=(const ImplState&) = delete;
+
+    ~ImplState() {
+        Jobs.Shutdown();
+        const auto DestroyMade = [this](const auto& Works) {
+            for (const auto& Work : Works) {
+                if (Work.Made) {
+                    DestroyObject(Device, *Work.Made);
+                }
+            }
+        };
+        DestroyMade(Graphics);
+        DestroyMade(Compute);
+    }
+
+    void Start() {
+        Jobs.Initialize();
+        Done = Jobs.Dispatch([this] {
+            const u32 Count = static_cast<u32>(Graphics.size() + Compute.size());
+            Jobs.ParallelFor(Count, 1, [this](u32 Index) {
+                if (Index < Graphics.size()) {
+                    GraphicsWork& Work = Graphics[Index];
+                    Work.Made = MakeGraphicsPipeline(Device, Work.Description, Work.VertexShader, Work.FragmentShader);
+                } else {
+                    ComputeWork& Work = Compute[Index - Graphics.size()];
+                    Work.Made = MakeComputePipeline(Device, Work.Description, Work.Shader);
+                }
+            });
+            SavePipelineCache(Device);
+        });
+    }
+
+    DeviceImplState& Device;
+    std::vector<GraphicsWork> Graphics;
+    std::vector<ComputeWork> Compute;
+    core::JobPool Jobs;
+    core::JobHandle Done;
+};
+
+PipelineBuild::PipelineBuild(std::unique_ptr<ImplState> InImpl)
+    : Impl(std::move(InImpl)) {}
+
+PipelineBuild::~PipelineBuild() = default;
+PipelineBuild::PipelineBuild(PipelineBuild&&) noexcept = default;
+PipelineBuild& PipelineBuild::operator=(PipelineBuild&&) noexcept = default;
+
+bool PipelineBuild::IsDone() const noexcept {
+    return Impl->Done.IsComplete();
+}
+
+PipelineBuild Device::StartPipelines(
+    std::span<const GraphicsPipelineDescription> Graphics,
+    std::span<const ComputePipelineDescription> Compute
+) {
+    auto Build = std::make_unique<PipelineBuild::ImplState>(*Impl);
+    // The threads get copies: this thread goes on adding shaders to the table.
+    const auto CopyShader = [this](ShaderHandle Handle) -> std::optional<ShaderObject> {
+        const ShaderObject* const Shader = Impl->Shaders.Find(Handle);
+        return Shader != nullptr ? std::optional(*Shader) : std::nullopt;
+    };
+    for (const GraphicsPipelineDescription& Description : Graphics) {
+        Build->Graphics.push_back({
+            .Description = Description,
+            .VertexShader = CopyShader(Description.VertexShader),
+            .FragmentShader = CopyShader(Description.FragmentShader),
+        });
+    }
+    for (const ComputePipelineDescription& Description : Compute) {
+        Build->Compute.push_back({.Description = Description, .Shader = CopyShader(Description.ComputeShader)});
+    }
+    if (IsInitialized() && !(Graphics.empty() && Compute.empty())) {
+        Build->Start();
+    }
+    return PipelineBuild(std::move(Build));
+}
+
+PipelineHandles Device::FinishPipelines(PipelineBuild Build) {
+    PipelineBuild::ImplState& Finished = *Build.Impl;
+    Finished.Jobs.Wait(Finished.Done);
+    const auto Keep = [](auto& Works, auto& Table) {
+        std::vector<decltype(Table.Add({}))> Handles;
+        Handles.reserve(Works.size());
+        for (auto& Work : Works) {
+            const std::optional<PipelineObject> Made = std::exchange(Work.Made, std::nullopt);
+            Handles.push_back(Made ? Table.Add(*Made) : decltype(Table.Add({})){});
+        }
+        return Handles;
+    };
+    return {
+        .Graphics = Keep(Finished.Graphics, Impl->GraphicsPipelines),
+        .Compute = Keep(Finished.Compute, Impl->ComputePipelines),
+    };
+}
+
+void Device::DestroyGraphicsPipeline(GraphicsPipelineHandle Handle) {
+    if (std::optional<PipelineObject> Pipeline = Impl->GraphicsPipelines.Take(Handle)) {
+        Retire(*Impl, *Pipeline);
+    }
 }
 
 void Device::DestroyComputePipeline(ComputePipelineHandle Handle) {

@@ -15,6 +15,7 @@ import sys
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from generate_editor_camera import cross, dot, normalize, sub  # noqa: E402
 from gltf_kit import MeshBuilder, pbr, write_gltf  # noqa: E402
+from no_arguments import refuse_arguments  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -73,4 +74,5 @@ def main():
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     main()

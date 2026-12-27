@@ -19,11 +19,12 @@ float4 LookupMain(FullscreenOutput Input) : SV_Target0 {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
     const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
-    const float3 PView = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
-    const float3 P = CameraRelativeFromViewPosition(Globals, PView);
-    const float3 V = CameraRelativeFromViewPosition(Globals, TowardEye(PView));
-    const float3 N =
-        normalize(BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0).xyz);
+    const float3 PView = ScreenViewFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    const float3 P = CameraRelativeFromScreenView(Globals, PView);
+    const float3 V = CameraRelativeFromScreenView(Globals, TowardEye(PView));
+    const PrepassSurface Surface = PrepassSurface.Unpack(
+        BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0));
+    const float3 N = normalize(Surface.Normal);
     const GiLight Light = SampleGiLight(Globals, P, N, reflect(-V, N), V, length(P));
     return float4(Light.Irradiance, Light.InVolume ? max(Light.ReflectedLuminance, 1e-4) : 0.0);
 }

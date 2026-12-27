@@ -48,6 +48,9 @@ struct BuiltinPrimitiveMesh {
 
 [[nodiscard]] bool IsBuiltinPrimitiveMeshPath(std::string_view MeshAssetPath) noexcept;
 
+// A mesh or material that the engine makes itself: no file has this path.
+[[nodiscard]] bool IsBuiltinAssetPath(std::string_view AssetPath) noexcept;
+
 [[nodiscard]] BuiltinPrimitiveMesh BuildBuiltinPrimitiveMesh(std::string_view MeshAssetPath);
 
 }  // namespace plana::asset

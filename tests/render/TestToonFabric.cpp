@@ -7,7 +7,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -23,7 +23,7 @@ struct FabricStage {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const plana::test::ScopedTemporaryDirectory Temporary{"plana_toon_fabric_test"};
     platform::VirtualFileSystem Files;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
     render::Renderer TargetRenderer;
 
@@ -45,7 +45,7 @@ struct FabricStage {
     [[nodiscard]] render::ImageRgba8 Draw(
         const char* Key,
         asset::MaterialBinaryDescription Description,
-        core::Vec3 SunDirection
+        core::Vec3 DirectionToSun
     ) {
         asset::MaterialAssetData Fabric{};
         Fabric.Description = Description;
@@ -59,7 +59,7 @@ struct FabricStage {
         Scene.Camera.AspectRatio = 160.0f / 120.0f;
         Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
         Scene.PostProcess.AutoExposureEnabled = false;
-        Scene.SunDirection = glm::normalize(SunDirection);
+        Scene.DirectionToSun = glm::normalize(DirectionToSun);
         Scene.Environment.SunIntensity = 20.0f;
         Scene.Toon.Shading.Rim.Strength = 0.0f;
         Scene.Toon.Shading.Shine.FabricRoughnessLookBlend = 1.0f;

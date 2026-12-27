@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "ShapePainter.h"
+
 namespace plana::editor {
 
 std::optional<core::Vec2> ViewportView::ToPixels(const core::WorldPosition64& Point) const noexcept {
@@ -25,6 +27,29 @@ f32 ViewportView::MetersPerPixelAt(const core::WorldPosition64& Point) const noe
     const f32 Depth = std::max(Camera.NearPlane, glm::dot(Offset, glm::normalize(Camera.Forward)));
     const render::ViewShape Shape = Camera.ComputeViewShape();
     return 2.0f * (Shape.HalfOffset.y + (Shape.HalfSlope.y * Depth)) / SizePixels.y;
+}
+
+void PaintOnView(
+    core::UiDrawList& Out,
+    const ViewportView& View,
+    const std::function<void(ShapePainter& Painter)>& Paint
+) {
+    core::UiDrawCommand Command{
+        .FirstIndex = static_cast<u32>(Out.Indices.size()),
+        .VertexOffset = static_cast<i32>(Out.Vertices.size()),
+        .Scissor = {
+            .X = static_cast<i32>(View.MinPixels.x),
+            .Y = static_cast<i32>(View.MinPixels.y),
+            .Width = static_cast<u32>(View.SizePixels.x),
+            .Height = static_cast<u32>(View.SizePixels.y),
+        },
+    };
+    ShapePainter Painter(Out.Vertices, Out.Indices);
+    Paint(Painter);
+    Command.IndexCount = static_cast<u32>(Out.Indices.size()) - Command.FirstIndex;
+    if (Command.IndexCount > 0u) {
+        Out.Commands.push_back(Command);
+    }
 }
 
 }  // namespace plana::editor

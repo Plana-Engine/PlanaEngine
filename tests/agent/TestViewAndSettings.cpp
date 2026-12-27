@@ -55,17 +55,17 @@ struct SettingsEditor {
         return Content.Path / "tuning" / (std::string(Domain) + ".json");
     }
     void WriteConfig(std::string_view Domain, const core::Json& Values) const {
-        std::ofstream(FileOf(Domain)) << core::ToCanonicalJsonText({{"schema_version", 1}, {"values", Values}});
+        std::ofstream(FileOf(Domain)) << core::ToCanonicalJsonText({{"SchemaVersion", 1}, {"Values", Values}});
     }
     [[nodiscard]] core::Json ReadConfig(std::string_view Domain) const {
         return test::ValueOf(
             core::Json::Parse(
                 test::ValueOf(Engine.GetVfs().ReadText("engine://tuning/" + std::string(Domain) + ".json"))
             )
-        )["values"];
+        )["Values"];
     }
     [[nodiscard]] core::Result<core::Json> Try(std::string_view Command, const core::Json& Params) {
-        return Commands.Invoke(Command, Params, agent::EditSource::Human());
+        return Commands.Invoke(Command, Params, agent::EditSource::Person());
     }
     void Do(std::string_view Command, const core::Json& Params = core::Json::MakeObject()) {
         const core::Result<core::Json> Done = Try(Command, Params);
@@ -73,10 +73,10 @@ struct SettingsEditor {
         REQUIRE(Done.has_value());
     }
     void Patch(std::string_view Domain, const core::Json& Values) {
-        Do("tuning_patch", {{"domain", std::string(Domain)}, {"patch", Values}});
+        Do("tuning_patch", {{"Domain", std::string(Domain)}, {"Patch", Values}});
     }
     void Save(std::string_view Domain) {
-        Do("tuning_save", {{"domain", std::string(Domain)}});
+        Do("tuning_save", {{"Domain", std::string(Domain)}});
     }
     [[nodiscard]] core::Json Read(std::string_view Domain, std::string_view Field) const {
         return Engine.GetWorld().TuningToJson(Domain, core::FieldFilter::Saved)[Field];
@@ -87,7 +87,7 @@ struct SettingsEditor {
 };
 
 [[nodiscard]] core::Json Wireframe() {
-    return {{"visualization_mode", "Wireframe"}};
+    return {{"VisualizationMode", "Wireframe"}};
 }
 
 }  // namespace
@@ -95,7 +95,7 @@ struct SettingsEditor {
 TEST_CASE("A saved setting taken back by undo is unsaved again", "[agent][tuning]") {
     SettingsEditor Editor;
     Editor.Start();
-    Editor.Patch("spring_bone", {{"reference_rate_hz", 77.0}});
+    Editor.Patch("spring_bone", {{"ReferenceRateHz", 77.0}});
     Editor.Save("spring_bone");
     CHECK(Editor.ListUnsaved().empty());
     Editor.Do("edit_undo");
@@ -110,40 +110,40 @@ TEST_CASE("How the world is viewed is not in the config file and is never unsave
     SettingsEditor Editor;
     Editor.Start();
     Editor.Patch("render", Wireframe());
-    Editor.Patch("debug_draw", {{"physics_colliders", true}});
+    Editor.Patch("debug_draw", {{"PhysicsColliders", true}});
     CHECK(Editor.ListUnsaved().empty());
-    Editor.Patch("render", {{"auto_exposure_enabled", false}});
+    Editor.Patch("render", {{"AutoExposureEnabled", false}});
     Editor.Save("render");
-    CHECK(Editor.ReadConfig("render") == core::Json{{"auto_exposure_enabled", false}});
+    CHECK(Editor.ReadConfig("render") == core::Json{{"AutoExposureEnabled", false}});
 
     // Nor does a file that changes outside switch the view back.
-    Editor.WriteConfig("render", {{"auto_exposure_enabled", true}});
+    Editor.WriteConfig("render", {{"AutoExposureEnabled", true}});
     REQUIRE(Editor.Engine.PollHotReload() == 1u);
-    CHECK(Editor.Read("render", "auto_exposure_enabled") == core::Json(true));
-    CHECK(Editor.Read("render", "visualization_mode") == core::Json("Wireframe"));
+    CHECK(Editor.Read("render", "AutoExposureEnabled") == core::Json(true));
+    CHECK(Editor.Read("render", "VisualizationMode") == core::Json("Wireframe"));
 }
 
 TEST_CASE("Changing the view is no undo step and keeps what can be redone", "[agent][tuning][undo]") {
     SettingsEditor Editor;
     Editor.Start();
-    Editor.Patch("spring_bone", {{"reference_rate_hz", 77.0}});
+    Editor.Patch("spring_bone", {{"ReferenceRateHz", 77.0}});
     Editor.Do("edit_undo");
     Editor.Patch("render", Wireframe());
     CHECK(Editor.Commands.GetUndoStack().GetSteps().empty());
     Editor.Do("edit_redo");
-    CHECK(test::ValueOf(Editor.Read("spring_bone", "reference_rate_hz").AsF64()) == 77.0);
-    CHECK(Editor.Read("render", "visualization_mode") == core::Json("Wireframe"));
+    CHECK(test::ValueOf(Editor.Read("spring_bone", "ReferenceRateHz").AsF64()) == 77.0);
+    CHECK(Editor.Read("render", "VisualizationMode") == core::Json("Wireframe"));
 }
 
 TEST_CASE("A setting changed right after a save is not read back from the saved file", "[agent][tuning]") {
     SettingsEditor Editor;
-    Editor.WriteConfig("spring_bone", {{"reference_rate_hz", 20.0}});
+    Editor.WriteConfig("spring_bone", {{"ReferenceRateHz", 20.0}});
     Editor.Start();
-    Editor.Patch("spring_bone", {{"reference_rate_hz", 77.0}});
+    Editor.Patch("spring_bone", {{"ReferenceRateHz", 77.0}});
     Editor.Save("spring_bone");
-    Editor.Patch("spring_bone", {{"reference_rate_hz", 88.0}});
+    Editor.Patch("spring_bone", {{"ReferenceRateHz", 88.0}});
     CHECK(Editor.Engine.PollHotReload() == 0u);
-    CHECK(test::ValueOf(Editor.Read("spring_bone", "reference_rate_hz").AsF64()) == 88.0);
+    CHECK(test::ValueOf(Editor.Read("spring_bone", "ReferenceRateHz").AsF64()) == 88.0);
 }
 
 TEST_CASE("A config file that cannot be read is not replaced by a save", "[agent][tuning]") {
@@ -154,17 +154,17 @@ TEST_CASE("A config file that cannot be read is not replaced by a save", "[agent
         Editor.Start();
     }
     SECTION("broken while the Editor runs") {
-        Editor.WriteConfig("spring_bone", {{"reference_rate_hz", 20.0}});
+        Editor.WriteConfig("spring_bone", {{"ReferenceRateHz", 20.0}});
         Editor.Start();
         std::ofstream(Editor.FileOf("spring_bone"), std::ios::binary) << Broken;
         Editor.Engine.PollHotReload();
     }
-    Editor.Patch("spring_bone", {{"reference_rate_hz", 77.0}});
-    const core::Json Save{{"domain", "spring_bone"}};
+    Editor.Patch("spring_bone", {{"ReferenceRateHz", 77.0}});
+    const core::Json Save{{"Domain", "spring_bone"}};
     CHECK_FALSE(Editor.Try("tuning_save", Save).has_value());
     CHECK(test::ValueOf(Editor.Engine.GetVfs().ReadText("engine://tuning/spring_bone.json")) == Broken);
 
-    Editor.WriteConfig("spring_bone", {{"max_tail_speed_mps", 99.0}});
+    Editor.WriteConfig("spring_bone", {{"MaxTailSpeedMps", 99.0}});
     REQUIRE(Editor.Engine.PollHotReload() == 1u);
     CHECK(Editor.Try("tuning_save", Save).has_value());
 }

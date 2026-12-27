@@ -1,6 +1,6 @@
 #pragma once
 
-#include <string_view>
+#include <array>
 #include <vector>
 
 #include "plana/core/AssetPath.h"
@@ -14,6 +14,13 @@ namespace plana::water {
 struct WaterSplashComponent {
     core::PrefabPath Prefab;
     f32 MinDropSpeedMps = 1.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// On a river or a sea: what flies up where its water breaks, such as rapids and the waves on a beach.
+struct WaterSprayComponent {
+    core::ParticleEffectPath Effect;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -38,12 +45,29 @@ struct WaterStep {
 
 // What touched water in the last ticks, for the waves the renderer draws.
 struct WaterContacts {
-    static constexpr std::string_view ResourceName = "WaterContacts";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = WaterWriteKey;
 
     static constexpr usize MaxSteps = 8;
 
     std::vector<WaterStep> RecentSteps;  // one per tick, oldest first
+};
+
+// A place where water breaks and throws up spray for a moment. Its effect lets go of it when the moment is over.
+struct WaterSpraySource {
+    core::ParticleEffectPath Effect;
+    core::WorldPosition64 Position{};
+    core::Vec3 Direction = core::Axis::Up;
+    f32 LeftSec = 0.0f;
+};
+
+struct WaterSpray {
+    static constexpr bool IsEngineResource = true;
+    using WriteKey = WaterWriteKey;
+
+    static constexpr usize MaxSources = 24;
+
+    std::array<WaterSpraySource, MaxSources> Sources;
 };
 
 }  // namespace plana::water

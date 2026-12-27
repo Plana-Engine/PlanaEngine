@@ -311,11 +311,13 @@ struct TrackedBodyRecord {
     bool IsSensor = false;
     BodyOwnerKind Owner = BodyOwnerKind::StandaloneCollider;
     std::vector<asset::MeshLease> ShapeMeshes;
+    asset::TerrainLease ShapeTerrain{};
     ColliderComponent LastCollider{};
     AppliedBodySettings LastSettings{};
     core::WorldPosition64 LastPosition{};
     core::Quat LastRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 LastScale{1.0f, 1.0f, 1.0f};
+    u32 LastTeleportSerial = 0;
     bool KinematicMoving = false;
     u64 StepsWhenAdded = 0;
 
@@ -325,6 +327,10 @@ struct TrackedBodyRecord {
 };
 
 [[nodiscard]] bool IsNavigationGeometry(const TrackedBodyRecord& Record) noexcept;
+
+// 1 or -1 per axis: which way a scale turns the shape round.
+[[nodiscard]] core::Vec3 MirrorOf(const core::Vec3& Scale) noexcept;
+[[nodiscard]] core::Quat MirroredRotation(const core::Quat& Rotation, const core::Vec3& Mirror) noexcept;
 
 class WorldContactListener final : public JPH::ContactListener {
 public:
@@ -402,11 +408,12 @@ struct CarriedStepState {
 };
 
 struct JoltSimulationState {
-    core::JobSystem* Jobs = nullptr;
+    core::JobPool* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
     SyncedWorld Synced;
     CarriedStepState Carried;
     std::set<std::string, std::less<>> WarnedColliderMeshes;
+    std::set<world::EntityId> WarnedMovedByOthers;
     std::map<world::EntityId, core::Vec3> StartedRagdolls;
 
     std::array<JPH::RefConst<SurfacePhysicsMaterial>, static_cast<usize>(SurfaceType::Count)> JoltMaterials{};
@@ -416,7 +423,7 @@ struct JoltSimulationState {
     ObjectVsBroadPhaseFilter ObjectVsBroadPhaseLayerFilterInstance;
     ObjectLayerPairCollisionFilter ObjectPairFilter;
     WorldContactListener ContactCollector;
-    CharacterPushContactListener CharacterContactCollector;
+    CharacterPushContactListener CharacterPushListener;
     JPH::CharacterVsCharacterCollisionSimple CharacterVsCharacter;
 
     explicit JoltSimulationState(const CompiledPhysicsLayers* InCompiledLayers) noexcept
@@ -481,7 +488,7 @@ void RemoveBody(JoltSimulationState& Sim, const TrackedBodyRecord& Record);
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
 // Makes the Jolt character of a record a snapshot saved, with the ids it had.
-[[nodiscard]] bool MakeTrackedCharacterAgain(
+[[nodiscard]] bool RecreateTrackedCharacter(
     JoltSimulationState& Sim,
     const TrackedCharacterRecord& Saved,
     JPH::CharacterID Id,
@@ -506,6 +513,14 @@ using CharacterStepWorld = world::SystemWorld<
     world::Sends<>,
     world::
         Takes<CharacterJumpRequest, CharacterLaunchRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
+// Current: the Transform that physics is about to write again; Last: what it wrote there before.
+void WarnIfMovedByOthers(
+    JoltSimulationState& Sim,
+    world::EntityId Entity,
+    const world::TransformComponent& Current,
+    const core::WorldPosition64& LastPosition,
+    const core::Quat& LastRotation
+);
 void StepCharacters(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,

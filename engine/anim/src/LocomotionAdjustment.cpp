@@ -114,9 +114,7 @@ void SolveLegTo(
             .TargetModelPosition = TargetModel,
             .KeepsPosedBend = true,
             .Weight = 1.0f,
-            .OverrideEndModelRotation = true,
-            .TargetEndModelRotation = FootModelRotation,
-            .EndRotationWeight = 1.0f,
+            .EndModelRotation = FootModelRotation,
         }
     );
 }

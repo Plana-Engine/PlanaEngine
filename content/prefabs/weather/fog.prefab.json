@@ -1,0 +1,19 @@
+{
+  "SchemaVersion": 5,
+  "SceneName": "fog",
+  "Entities": [
+    {
+      "Name": "Weather",
+      "Components": {
+        "Transform": {},
+        "Weather": {
+          "CloudColor": [0.7, 1.0, 1.5],
+          "CloudCoverRatio": 1.0,
+          "CloudTransmittanceRatio": 0.75,
+          "FogDensityPerM": 0.045,
+          "WindSpeedMps": 0.8
+        }
+      }
+    }
+  ]
+}

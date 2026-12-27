@@ -27,8 +27,29 @@
 
 namespace plana::world {
 
-World::World(u64 InDeterministicSeed)
-    : DeterministicSeed(InDeterministicSeed) {
+namespace {
+
+// These go along with an entity that is shared for another reason: a rock that has a place needs no sharing.
+[[nodiscard]] bool IsPlacement(const IComponentPool& Pool) noexcept {
+    const std::type_index Type = Pool.GetCppType();
+    return Type == typeid(TransformComponent) || Type == typeid(ChildOfComponent) ||
+        Type == typeid(BoneSocketComponent) || Type == typeid(VisibilityComponent);
+}
+
+[[nodiscard]] bool CanMakeEntityShared(const IComponentPool& Pool) {
+    const core::TypeDescriptor& Type = Pool.GetTypeDescriptor();
+    return !IsPlacement(Pool) && (Type.HasReplicatedField() || Type.MovesEntity);
+}
+
+[[nodiscard]] bool MakesEntityShared(const IComponentPool& Pool, EntityId Entity) {
+    const core::TypeDescriptor& Type = Pool.GetTypeDescriptor();
+    return Type.HasReplicatedField() || Type.MovesEntity(Pool.GetRaw(Entity));
+}
+
+}  // namespace
+
+World::World(u64 InRandomSeed)
+    : RandomSeed(InRandomSeed) {
     RegisterComponent<NameComponent>();
     RegisterComponent<TagComponent>();
     RegisterComponent<TransformComponent>();
@@ -70,6 +91,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<GiVolumeComponent>();
     RegisterComponent<PrefabComponent>();
     RegisterComponent<RuntimeSpawnedComponent>();
+    RegisterComponent<ReplicatedComponent>();
     RegisterRequest<SequencePlayRequest>();
     RegisterRequest<SoundPlayRequest>();
     RegisterRequest<ParticleBurstRequest>();
@@ -79,8 +101,13 @@ World::World(u64 InDeterministicSeed)
 
 World::~World() noexcept = default;
 
-void World::SetDeterministicSeed(u64 InSeed) noexcept {
-    DeterministicSeed = InSeed;
+bool World::IsSteeredElsewhere(EntityId Entity) const noexcept {
+    const auto* const Shared = TryGet<ReplicatedComponent>(Entity);
+    return Shared != nullptr && Shared->OwnerPeer != LocalPeer;
+}
+
+void World::SetRandomSeed(u64 InSeed) noexcept {
+    RandomSeed = InSeed;
 }
 
 EntityId World::Spawn(std::string_view Name) {
@@ -101,7 +128,7 @@ bool World::IsSpawnedAtRuntime(EntityId Entity) const noexcept {
 }
 
 core::Uuid World::TakeSeededUuid() {
-    const u64 Seed = DeterministicSeed ^ (static_cast<u64>(UuidNamespace) * 0x9E3779B97F4A7C15ULL);
+    const u64 Seed = RandomSeed ^ (static_cast<u64>(LocalPeer) * 0x9E3779B97F4A7C15ULL);
     core::Uuid AssignedUuid{};
     do {
         ++NextUuidCounter;
@@ -145,7 +172,7 @@ EntityId World::SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
 }
 
 void World::Despawn(EntityId Entity) {
-    PLANA_ASSERT(
+    PLANA_VERIFY(
         IterationLockDepth == 0,
         "Despawn cannot be called during World::Each; call "
         "GetCommands().Despawn() instead"
@@ -202,7 +229,26 @@ void World::AppendDescendants(std::vector<EntityId>& Entities) const {
     }
 }
 
+LastValues World::ReadLastValues(EntityId Entity) const {
+    LastValues Last{.Entity = GetUuid(Entity)};
+    for (const auto& Pool : Pools) {
+        const void* const Component = Pool->GetRaw(Entity);
+        if (Component == nullptr) {
+            continue;
+        }
+        for (const core::FieldDescriptor& Field : Pool->GetTypeDescriptor().Fields) {
+            if (Field.Replication && Field.Replication->Rule.DecidedBy == core::FieldDecider::Host) {
+                Field.Replication->Write(Component, Last.Values.emplace_back(&Field).Bits);
+            }
+        }
+    }
+    return Last;
+}
+
 void World::DespawnSingle(EntityId Entity) {
+    if (KeptLastValues && Has<ReplicatedComponent>(Entity)) {
+        KeptLastValues->push_back(ReadLastValues(Entity));
+    }
     for (auto& Pool : Pools) {
         Pool->Remove(Entity);
     }
@@ -214,7 +260,7 @@ void World::DespawnSingle(EntityId Entity) {
 }
 
 void World::Clear() {
-    PLANA_ASSERT(IterationLockDepth == 0, "World::Clear() cannot be called during World::Each");
+    PLANA_VERIFY(IterationLockDepth == 0, "World::Clear() cannot be called during World::Each");
     for (auto& Pool : Pools) {
         Pool->Clear();
     }
@@ -283,7 +329,7 @@ core::Result<World::Snapshot> World::CaptureSnapshot() const {
 }
 
 core::Result<void> World::RestoreSnapshot(const Snapshot& Saved) {
-    PLANA_ASSERT(IterationLockDepth == 0, "World::RestoreSnapshot() cannot be called during World::Each");
+    PLANA_VERIFY(IterationLockDepth == 0, "World::RestoreSnapshot() cannot be called during World::Each");
     if (Saved.Pools.size() != Pools.size()) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -406,7 +452,7 @@ core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json&
     return WriteTuning(*this, Tunings, Name, Next, TuningWriteStart::Defaults);
 }
 
-void World::NoteTuningIsAsInFile(std::string_view Name) {
+void World::MarkTuningSaved(std::string_view Name) {
     const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
     if (Found != Tunings.end()) {
         Found->Saved = TuningToJson(Name, core::FieldFilter::InFile);
@@ -470,7 +516,7 @@ core::Json World::WaitingRequestsToJson() const {
     for (const core::TypeDescriptor* const Type : GetRequestTypes()) {
         const core::Json Entries = RequestQueuesByName.at(core::StringId::FromText(Type->Name))->EntriesJson();
         for (const core::Json& Fields : Entries.Elements()) {
-            Waiting.PushBack(core::Json{{"request", Type->Name}, {"fields", Fields}});
+            Waiting.PushBack(core::Json{{"Request", Type->Name}, {"Fields", Fields}});
         }
     }
     return Waiting;
@@ -578,6 +624,21 @@ EntityId World::FindEntityByName(std::string_view Name) const noexcept {
     return BestMatch;
 }
 
+std::string World::MakeUniqueName(std::string_view Wanted) const {
+    if (!FindEntityByName(Wanted).IsValid()) {
+        return std::string(Wanted);
+    }
+    const usize BeforeNumber = Wanted.find_last_not_of("0123456789");
+    const bool Numbered = BeforeNumber != std::string_view::npos && BeforeNumber + 1u < Wanted.size() &&
+        BeforeNumber > 0u && Wanted[BeforeNumber] == ' ';
+    const std::string_view Base = Numbered ? Wanted.substr(0, BeforeNumber) : Wanted;
+    std::string Name;
+    for (u32 Number = 2; Name.empty() || FindEntityByName(Name).IsValid(); ++Number) {
+        Name = std::format("{} {}", Base, Number);
+    }
+    return Name;
+}
+
 std::vector<EntityId> World::GetAliveEntitiesSorted() const {
     std::vector<EntityId> Result;
     Result.reserve(AliveCount);
@@ -610,7 +671,7 @@ EntityId World::FindTarget(const CommandTarget& Target) const noexcept {
 }
 
 void World::ApplyCommands() {
-    PLANA_ASSERT(IterationLockDepth == 0, "World::ApplyCommands() cannot be called during World::Each");
+    PLANA_VERIFY(IterationLockDepth == 0, "World::ApplyCommands() cannot be called during World::Each");
     if (PendingCommands.IsEmpty()) {
         return;
     }
@@ -624,20 +685,39 @@ void World::ApplyCommands() {
     }
 }
 
+core::Result<std::vector<EntityId>> World::SpawnPrefabAtRuntime(const PendingPrefabSpawn& Spawn) {
+    if (core::Result<void> Spawned = SpawnPrefabNow(*this, Spawn); !Spawned) {
+        return core::Fail(std::move(Spawned).error());
+    }
+    const EntityId Root = FindEntityByUuid(Spawn.RootUuid);
+    std::vector<core::Uuid> Members = ListPrefabInstanceMembers(*this, Root);
+    Members.push_back(Spawn.RootUuid);
+    std::vector<EntityId> Made;
+    for (const core::Uuid& Member : Members) {
+        if (const EntityId Entity = FindEntityByUuid(Member); Entity.IsValid()) {
+            AddOrReplaceComponent<RuntimeSpawnedComponent>(Entity);
+            Made.push_back(Entity);
+        }
+    }
+    return Made;
+}
+
 void World::SpawnPendingPrefabs() {
     // A root setter may queue further spawns.
     while (!PendingCommands.PendingPrefabSpawns.empty()) {
         for (const PendingPrefabSpawn& Spawn : std::exchange(PendingCommands.PendingPrefabSpawns, {})) {
-            if (const core::Result<void> Spawned = SpawnPrefabNow(*this, Spawn); !Spawned) {
-                PLANA_LOG_ERROR("Prefab spawn refused, nothing spawned: {}", Spawned.error().Message);
+            const core::Result<std::vector<EntityId>> Made = SpawnPrefabAtRuntime(Spawn);
+            if (!Made) {
+                PLANA_LOG_ERROR("Prefab spawn refused, nothing spawned: {}", Made.error().Message);
                 continue;
             }
-            const EntityId Root = FindEntityByUuid(Spawn.RootUuid);
-            AddOrReplaceComponent<RuntimeSpawnedComponent>(Root);
-            for (const core::Uuid& Member : ListPrefabInstanceMembers(*this, Root)) {
-                if (const EntityId MemberEntity = FindEntityByUuid(Member); MemberEntity.IsValid()) {
-                    AddOrReplaceComponent<RuntimeSpawnedComponent>(MemberEntity);
-                }
+            const bool ComesFromHost = !IsHost() && std::ranges::any_of(*Made, [this](EntityId Entity) {
+                return MustBeShared(Entity);
+            });
+            if (ComesFromHost) {
+                std::ranges::for_each(*Made, [this](EntityId Entity) {
+                    DespawnSingle(Entity);
+                });
             }
         }
     }
@@ -646,7 +726,10 @@ void World::SpawnPendingPrefabs() {
 void World::DespawnPending() {
     std::vector<EntityId> Doomed;
     for (const CommandTarget& Target : std::exchange(PendingCommands.PendingDespawns, {})) {
-        if (const EntityId Entity = FindTarget(Target); Entity.IsValid()) {
+        const EntityId Entity = FindTarget(Target);
+        if (IsLeftToHost(Entity)) {
+            Get<ReplicatedComponent>(Entity).DespawnedHere = true;
+        } else if (Entity.IsValid()) {
             Doomed.push_back(Entity);
         }
     }
@@ -671,7 +754,7 @@ void World::ApplyComponentEdits() {
     std::vector<EntityEdits> Groups;
     for (const Edit& Entry : Edits) {
         const EntityId Entity = FindTarget(Entry.Target);
-        if (!Entity.IsValid()) {
+        if (!Entity.IsValid() || IsLeftToHost(Entity, Entry)) {
             continue;
         }
         const auto [Found, Inserted] = GroupByEntity.try_emplace(Entity.Pack64(), Groups.size());
@@ -738,6 +821,9 @@ usize World::AddPool(std::unique_ptr<IComponentPool> Pool) {
     const usize NameNumber = FindOrAssignNameNumber(NameId);
     PoolsByNameNumber.resize(std::max(PoolsByNameNumber.size(), NameNumber + 1));
     PoolsByNameNumber[NameNumber] = {.Type = Pool->GetCppType(), .Index = PoolIndex};
+    if (CanMakeEntityShared(*Pool)) {
+        SharingPools.push_back(PoolIndex);
+    }
     Pools.push_back(std::move(Pool));
     RuntimeFollowers.emplace_back();
     return PoolIndex;
@@ -825,9 +911,9 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
 
     const auto* EntityName = TryGet<NameComponent>(Entity);
     return core::Json{
-        {"uuid", Slots[Entity.Index].Id.ToString()},
-        {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
-        {"components", std::move(ComponentsObject)},
+        {"Uuid", Slots[Entity.Index].Id.ToString()},
+        {"Name", EntityName != nullptr ? EntityName->Name : std::string{}},
+        {"Components", std::move(ComponentsObject)},
     };
 }
 
@@ -891,7 +977,7 @@ core::Result<void> World::ValidateEntityComponentsJson(
         return core::Fail(core::ErrorCode::NotFound, "target entity is not alive");
     }
     if (!ComponentsJson.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "'components' must be a JSON object");
+        return core::Fail(core::ErrorCode::InvalidData, "'Components' must be a JSON object");
     }
 
     for (const auto& [ComponentName, ComponentPayload] : ComponentsJson.Members()) {
@@ -935,7 +1021,7 @@ core::Result<void> World::PatchComponents(
     if (!ComponentsJson.IsObject()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            Restore ? "engine state must be a JSON object" : "'components' must be a JSON object"
+            Restore ? "engine state must be a JSON object" : "'Components' must be a JSON object"
         );
     }
 
@@ -950,7 +1036,7 @@ core::Result<void> World::PatchComponents(
         if (!Index) {
             return core::Fail(Index.error());
         }
-        core::Result<std::function<void()>> Write = Pools[*Index]->CheckPatchJson(Entity, Payload, Filter);
+        core::Result<std::function<void()>> Write = Pools[*Index]->MakePatchWriter(Entity, Payload, Filter);
         if (!Write) {
             return core::Fail(std::move(Write).error());
         }
@@ -988,6 +1074,92 @@ core::Result<void> World::RemoveEntityComponentsByName(
     }
     MatchGlobalTransform(Entity);
     return {};
+}
+
+bool World::EditFromPeer(
+    const net::NetWriteKey&,
+    EntityId Entity,
+    const IComponentPool& Pool,
+    const std::function<bool(void*)>& Edit
+) {
+    const std::optional<usize> Index = FindPoolIndex(Pool.GetTypeDescriptor().Name);
+    if (!Index || !IsAlive(Entity) || (Pool.HasWriteOwner() && !Pool.Contains(Entity))) {
+        return false;
+    }
+    if (!Pools[*Index]->EditRaw(Entity, Edit)) {
+        return false;
+    }
+    MatchRuntimeFollowers(*Index, Entity);
+    if (Pool.GetCppType() == typeid(TransformComponent)) {
+        MatchGlobalTransform(Entity);
+    }
+    return true;
+}
+
+void World::RemoveFromPeer(const net::NetWriteKey&, EntityId Entity, const IComponentPool& Pool) {
+    const std::optional<usize> Index = FindPoolIndex(Pool.GetTypeDescriptor().Name);
+    if (!Index || !IsAlive(Entity)) {
+        return;
+    }
+    Pools[*Index]->Remove(Entity);
+    MatchRuntimeFollowers(*Index, Entity);
+    if (Pool.GetCppType() == typeid(TransformComponent)) {
+        MatchGlobalTransform(Entity);
+    }
+}
+
+core::Result<void> World::SpawnFromPeer(const net::NetWriteKey&, const PendingPrefabSpawn& Spawn) {
+    if (core::Result<std::vector<EntityId>> Made = SpawnPrefabAtRuntime(Spawn); !Made) {
+        return core::Fail(std::move(Made).error());
+    }
+    return {};
+}
+
+bool World::MustBeShared(EntityId Entity) const {
+    return Has<ReplicatedComponent>(Entity) || std::ranges::any_of(SharingPools, [&](usize Index) {
+               return Pools[Index]->Contains(Entity) && MakesEntityShared(*Pools[Index], Entity);
+           });
+}
+
+void World::ShareWithPeers(const net::NetWriteKey&, EntityId Entity) {
+    // The others can only make a spawned prefab from its root.
+    while (IsAlive(Entity) && !Has<ReplicatedComponent>(Entity)) {
+        AddOrReplaceComponent<ReplicatedComponent>(Entity);
+        const auto* const Link = TryGet<ChildOfComponent>(Entity);
+        const EntityId Parent = Link != nullptr ? Resolve(Link->Parent) : EntityId{};
+        if (!IsSpawnedAtRuntime(Entity) || !IsSpawnedAtRuntime(Parent)) {
+            return;
+        }
+        Entity = Parent;
+    }
+}
+
+void World::ShareAllWithPeers(const net::NetWriteKey& Key) {
+    for (const usize Index : SharingPools) {
+        for (const EntityId Entity : Pools[Index]->GetDenseEntities()) {
+            if (!Has<ReplicatedComponent>(Entity) && MakesEntityShared(*Pools[Index], Entity)) {
+                ShareWithPeers(Key, Entity);
+            }
+        }
+    }
+}
+
+void World::KeepLastValues(const net::NetWriteKey&) {
+    KeptLastValues.emplace();
+}
+
+std::vector<LastValues> World::TakeLastValues(const net::NetWriteKey&) {
+    return std::exchange(KeptLastValues, std::nullopt).value_or(std::vector<LastValues>{});
+}
+
+bool World::IsLeftToHost(EntityId Entity) const noexcept {
+    return !IsHost() && Has<ReplicatedComponent>(Entity);
+}
+
+bool World::IsLeftToHost(EntityId Entity, const Commands::PendingComponentEdit& Edit) const {
+    const IComponentPool* const Pool = FindPoolByName(Edit.Type->Name);
+    return IsLeftToHost(Entity) && Edit.Type->HasReplicatedField() && Pool != nullptr &&
+        Pool->Contains(Entity) != Edit.Adds;
 }
 
 void World::MatchRuntimeFollowers(usize InputPool, EntityId Entity) {
@@ -1061,7 +1233,7 @@ core::Result<void> World::CheckDepth(u32 Ancestors, u32 SubtreeHeight) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
-                "ChildOf.parent puts the entity's deepest descendant more than {} levels deep "
+                "ChildOf.Parent puts the entity's deepest descendant more than {} levels deep "
                 "(World::SyncTransforms stops there)",
                 MaxTransformParentDepth
             )
@@ -1078,7 +1250,7 @@ core::Result<u32> World::CountAncestors(EntityId Entity, const core::Uuid& Paren
         if (Current == SelfId) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                "ChildOf.parent would make the entity its own ancestor (cycle)"
+                "ChildOf.Parent would make the entity its own ancestor (cycle)"
             );
         }
         if (++Ancestors > MaxTransformParentDepth) {
@@ -1094,7 +1266,7 @@ core::Result<u32> World::CountAncestors(EntityId Entity, const core::Uuid& Paren
         if (!Ancestor.IsValid()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("ChildOf.parent '{}' is not an alive entity", Current.ToString())
+                std::format("ChildOf.Parent '{}' is not an alive entity", Current.ToString())
             );
         }
         const auto* const Next = TryGet<ChildOfComponent>(Ancestor);
@@ -1254,18 +1426,18 @@ core::Json World::Inspect() const {
     }
 
     return core::Json{
-        {"subsystem", "plana::world::World"},
-        {"scene_name", SceneName},
-        {"required_game_module", RequiredGameModule},
-        {"deterministic_seed", DeterministicSeed},
-        {"uuid_namespace", UuidNamespace},
-        {"uuid_counter", NextUuidCounter},
-        {"alive_entities", AliveCount},
-        {"allocated_entity_slots", Slots.size()},
-        {"recycled_entity_slots", FreeIndices.size()},
-        {"component_counts", std::move(PoolStats)},
-        {"resource_count", Resources.size()},
-        {"debug_draw", DebugDraws.Inspect()},
+        {"Subsystem", "plana::world::World"},
+        {"SceneName", SceneName},
+        {"RequiredGameModule", RequiredGameModule},
+        {"RandomSeed", RandomSeed},
+        {"LocalPeer", LocalPeer},
+        {"UuidCounter", NextUuidCounter},
+        {"AliveEntities", AliveCount},
+        {"AllocatedEntitySlots", Slots.size()},
+        {"RecycledEntitySlots", FreeIndices.size()},
+        {"ComponentCounts", std::move(PoolStats)},
+        {"ResourceCount", Resources.size()},
+        {"DebugDraw", DebugDraws.Inspect()},
     };
 }
 

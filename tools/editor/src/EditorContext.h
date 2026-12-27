@@ -35,7 +35,18 @@ struct EditorContext {
     // The person's settings, read and saved by PreferencesPanel.
     EditorPreferences Preferences;
     EditorWindow OpenWindow = EditorWindow::None;
-    std::string StatusBanner;
+    // The one line of the status bar; an error stands out from what went well.
+    void ShowStatus(std::string Text);
+    void ShowError(std::string Text);
+    void AddStatus(std::string_view Text) {
+        Status += Text;
+    }
+    [[nodiscard]] const std::string& GetStatus() const noexcept {
+        return Status;
+    }
+    [[nodiscard]] bool IsStatusError() const noexcept {
+        return StatusIsError;
+    }
 
     // The text of a string key in the shown language, with its {arguments} filled in.
     [[nodiscard]] std::string Translate(
@@ -55,10 +66,33 @@ struct EditorContext {
     // Sends the fields the person changed in a component's rows through entity_patch, the edit command agents use, so
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
     void EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed);
+    // Says so when a system put the values of EditComponent back: a camera rig places its camera, a cutscene its
+    // actors. Called once a frame, before that frame's edits.
+    void ReportReturnedEdit();
+    // The status text for an answer of scene_save.
+    [[nodiscard]] std::string DescribeSaved(std::string_view Name, const core::Json& Saved) const;
+    // What an answer of edit_undo or edit_redo says was taken back, and that it was the AI's.
+    [[nodiscard]] std::string DescribeTakenBack(const core::Json& Answer) const;
     // Runs Edits as one undo step, or as part of the pointer drag's while one goes on.
     void RunAsOneStep(const std::function<void()>& Edits);
     void EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value);
     void SaveTuning(std::string_view Name);
+    void DiscardTuningEdits(std::string_view Name);
+
+private:
+    [[nodiscard]] core::Json ReadComponent(const core::Uuid& Entity, const std::string& ComponentName) const;
+
+    struct ComponentEdit {
+        core::Uuid Entity;
+        std::string Component;
+        core::Json Before;
+        core::Json After;
+    };
+    std::vector<ComponentEdit> NewEdits;
+    std::string Status;
+    bool StatusIsError = false;
 };
+
+[[nodiscard]] std::vector<core::Uuid> ReadUuids(const core::Json& Texts);
 
 }  // namespace plana::editor

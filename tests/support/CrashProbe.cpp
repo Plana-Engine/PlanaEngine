@@ -128,7 +128,7 @@ int main(int Argc, char** Argv) {
         }).join();
     } else if (Mode == "relaunch") {
         plana::platform::SetCrashRelaunch(
-            plana::platform::ProcessLaunchRequest{
+            plana::platform::ProcessLaunchOptions{
                 .ExecutablePath = plana::platform::GetCurrentExecutablePath(),
                 .Arguments = {Argv[1], std::format("after-{}", plana::platform::GetCurrentProcessIdentifier())},
             }

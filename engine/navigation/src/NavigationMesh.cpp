@@ -16,7 +16,7 @@
 #include <utility>
 
 #include "plana/core/ByteIo.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
 
@@ -599,7 +599,7 @@ core::Result<u32> BakeChanges(
     Tiles& Grid,
     const Tiles* Previous,
     const NavigationMeshConfig& Config,
-    core::JobSystem* Jobs
+    core::JobPool* Jobs
 ) {
     std::vector<std::pair<TileKey, Tile*>> Dirty;
     for (auto& [Key, Entry] : Grid) {
@@ -693,7 +693,7 @@ core::Result<void> NavigationMesh::Impl::Open() {
 core::Result<NavigationMesh> NavigationMesh::Build(
     std::span<const core::Vec3> Triangles,
     const NavigationMeshConfig& Config,
-    core::JobSystem* Jobs,
+    core::JobPool* Jobs,
     const NavigationMesh* Previous,
     std::span<const u8> Cooked
 ) {

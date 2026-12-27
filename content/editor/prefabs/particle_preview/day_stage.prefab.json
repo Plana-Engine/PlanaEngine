@@ -1,56 +1,56 @@
 {
-  "schema_version": 5,
-  "scene_name": "day_stage",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "day_stage",
+  "Entities": [
     {
-      "name": "DayStage",
-      "components": {
+      "Name": "DayStage",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "SunAndSky",
-      "components": {
+      "Name": "SunAndSky",
+      "Components": {
         "ChildOf": {
-          "parent": "DayStage"
+          "Parent": "DayStage"
         },
         "DirectionalLight": {
-          "color": [1.0, 0.96, 0.9],
-          "illuminance_lux": 94500.0,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias_m": 0.012
+          "Color": [1.0, 0.96, 0.9],
+          "IlluminanceLux": 94500.0,
+          "ShadowMaxDistanceM": 40.0,
+          "ShadowNormalBiasM": 0.012
         },
         "Environment": {
-          "ground_color": [0.2, 0.18, 0.17],
-          "sky_horizon_color": [0.62, 0.76, 0.94],
-          "sky_luminance_nits": 27800.0,
-          "sky_zenith_color": [0.12, 0.3, 0.7]
+          "GroundColor": [0.2, 0.18, 0.17],
+          "SkyHorizonColor": [0.62, 0.76, 0.94],
+          "SkyLuminanceNits": 27800.0,
+          "SkyZenithColor": [0.12, 0.3, 0.7]
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         },
         "Transform": {
-          "rotation": [-50.0, 35.0, 0.0]
+          "Rotation": [-50.0, 35.0, 0.0]
         }
       }
     },
     {
-      "name": "Ground",
-      "components": {
+      "Name": "Ground",
+      "Components": {
         "ChildOf": {
-          "parent": "DayStage"
+          "Parent": "DayStage"
         },
         "MaterialOverride": {
-          "tint_color": [0.32, 0.3, 0.28, 1.0]
+          "TintColor": [0.32, 0.3, 0.28, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/plane"
+          "MeshAssetPath": "engine://primitives/plane"
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         },
         "Transform": {
-          "scale": [60.0, 1.0, 60.0]
+          "Scale": [60.0, 1.0, 60.0]
         }
       }
     }

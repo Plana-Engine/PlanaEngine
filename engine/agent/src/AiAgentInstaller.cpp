@@ -75,12 +75,12 @@ public:
         return platform::DownloadUrl(Url, Destination, OnBytes, Stop);
     }
     core::Result<void> Run(
-        const platform::ProcessLaunchRequest& Request,
+        const platform::ProcessLaunchOptions& Options,
         const fs::path& WorkingDirectory,
         const std::function<void()>& WhileRunning,
         const std::stop_token& Stop
     ) override {
-        return platform::RunToEnd(Request, platform::PathToUtf8(WorkingDirectory), Stop, WhileRunning);
+        return platform::RunToEnd(Options, platform::PathToUtf8(WorkingDirectory), Stop, WhileRunning);
     }
 };
 
@@ -103,19 +103,6 @@ public:
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' leaves its folder", Relative));
     }
     return Folder / Path;
-}
-
-[[nodiscard]] core::Result<core::Json> ReadJsonFile(const fs::path& Path) {
-    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
-    if (!Bytes) {
-        return core::Fail(Bytes.error());
-    }
-    core::Result<core::Json> Parsed =
-        core::Json::Parse(std::string_view(reinterpret_cast<const char*>(Bytes->data()), Bytes->size()));
-    if (!Parsed) {
-        return core::Fail(std::move(Parsed).error().WithContext(platform::PathToUtf8(Path)));
-    }
-    return Parsed;
 }
 
 [[nodiscard]] u64 GetFolderSize(const fs::path& Folder) {
@@ -266,15 +253,18 @@ struct AiAgentInstaller::ImplState {
     }
 
     [[nodiscard]] std::optional<InstalledProgram> ReadInstalled(std::string_view Id) const {
-        const core::Result<core::Json> Read = ReadJsonFile(Folder / Id / "installed.json");
+        const core::Result<core::Json> Read = platform::ReadJsonFile(Folder / Id / "installed.json");
         if (!Read) {
+            if (Read.error().Code != core::ErrorCode::NotFound) {
+                PLANA_LOG_WARN("The AI agent '{}' counts as not installed: {}", Id, Read.error().Message);
+            }
             return std::nullopt;
         }
         InstalledProgram Installed{
-            .Version = Read->StringOr("version"),
-            .Program = Read->StringOr("program"),
-            .Script = Read->StringOr("script"),
-            .Arguments = ReadStrings((*Read)["arguments"]),
+            .Version = Read->StringOr("Version"),
+            .Program = Read->StringOr("Program"),
+            .Script = Read->StringOr("Script"),
+            .Arguments = ReadStrings((*Read)["Arguments"]),
         };
         std::error_code Error;
         const auto Exists = [&](std::string_view Relative) {
@@ -288,10 +278,10 @@ struct AiAgentInstaller::ImplState {
     [[nodiscard]] core::Result<void> Finish(std::string_view Id, const InstalledProgram& Installed) const {
         const std::string Text = core::ToCanonicalJsonText(
             core::Json{
-                {"version", Installed.Version},
-                {"program", Installed.Program},
-                {"script", Installed.Script},
-                {"arguments", Installed.Arguments},
+                {"Version", Installed.Version},
+                {"Program", Installed.Program},
+                {"Script", Installed.Script},
+                {"Arguments", Installed.Arguments},
             }
         );
         if (core::Result<void> Written =
@@ -443,7 +433,7 @@ struct AiAgentInstaller::ImplState {
                  platform::PathToUtf8(Cache)}
             );
             return Source->Run(
-                platform::ProcessLaunchRequest{
+                platform::ProcessLaunchOptions{
                     .ExecutablePath = platform::PathToUtf8(Folder / platform::Utf8ToPath(Node->Program)),
                     .Arguments = std::move(Arguments),
                 },
@@ -455,7 +445,7 @@ struct AiAgentInstaller::ImplState {
         if (core::Result<void> Locked = RunNpm({"install", "--package-lock-only", Release.NpmPackage}, {}); !Locked) {
             return core::Fail(std::move(Locked).error());
         }
-        const core::Result<core::Json> Lock = ReadJsonFile(Target / "package-lock.json");
+        const core::Result<core::Json> Lock = platform::ReadJsonFile(Target / "package-lock.json");
         if (!Lock) {
             return core::Fail(Lock.error());
         }
@@ -482,7 +472,7 @@ struct AiAgentInstaller::ImplState {
 
         const std::string PackageFolder = std::format("{}/node_modules/{}", Inside, GetPackageName(Release.NpmPackage));
         const fs::path PackagePath = Folder / platform::Utf8ToPath(PackageFolder);
-        const core::Result<core::Json> Package = ReadJsonFile(PackagePath / "package.json");
+        const core::Result<core::Json> Package = platform::ReadJsonFile(PackagePath / "package.json");
         if (!Package) {
             return core::Fail(Package.error());
         }
@@ -587,7 +577,7 @@ AiAgentInstaller::AiAgentInstaller(fs::path InFolder, std::unique_ptr<IAiAgentSo
 
 AiAgentInstaller::~AiAgentInstaller() = default;
 
-std::optional<platform::ProcessLaunchRequest> AiAgentInstaller::FindInstalled(std::string_view AgentId) const {
+std::optional<platform::ProcessLaunchOptions> AiAgentInstaller::FindInstalled(std::string_view AgentId) const {
     std::optional<InstalledProgram> Installed = Impl->ReadInstalled(AgentId);
     if (!Installed.has_value()) {
         return std::nullopt;
@@ -595,14 +585,14 @@ std::optional<platform::ProcessLaunchRequest> AiAgentInstaller::FindInstalled(st
     const auto Resolve = [this](std::string_view Relative) {
         return platform::PathToUtf8(Impl->Folder / platform::Utf8ToPath(Relative));
     };
-    platform::ProcessLaunchRequest Request{
+    platform::ProcessLaunchOptions Options{
         .ExecutablePath = Resolve(Installed->Program),
         .Arguments = std::move(Installed->Arguments),
     };
     if (!Installed->Script.empty()) {
-        Request.Arguments.insert(Request.Arguments.begin(), Resolve(Installed->Script));
+        Options.Arguments.insert(Options.Arguments.begin(), Resolve(Installed->Script));
     }
-    return Request;
+    return Options;
 }
 
 void AiAgentInstaller::Start(std::string AgentId, std::string DisplayName) {

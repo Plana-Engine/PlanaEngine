@@ -7,6 +7,7 @@
 #include <plana/core/detail/glm/gtc/matrix_transform.hpp>
 #include <plana/core/detail/glm/gtc/packing.hpp>
 #include <plana/core/detail/glm/gtc/quaternion.hpp>
+#include <type_traits>
 
 #include "plana/core/Angle.h"
 #include "plana/core/Types.h"
@@ -18,6 +19,7 @@ using Vec3 = glm::vec3;
 using Vec4 = glm::vec4;
 using DVec2 = glm::dvec2;
 using DVec3 = glm::dvec3;
+static_assert(!std::is_convertible_v<Vec2, DVec2> && !std::is_convertible_v<DVec3, Vec3>);
 
 using IVec2 = glm::ivec2;
 using UVec2 = glm::uvec2;
@@ -106,6 +108,10 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return 1.0f - std::exp(-RatePerSec * DeltaSec);
 }
 
+[[nodiscard]] inline f32 MoveToward(f32 Value, f32 Target, f32 Step) noexcept {
+    return Value < Target ? std::min(Value + Step, Target) : std::max(Value - Step, Target);
+}
+
 [[nodiscard]] inline Vec3 YawForward(f32 YawRad) noexcept {
     return Vec3{-std::sin(YawRad), 0.0f, -std::cos(YawRad)};
 }
@@ -118,7 +124,7 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return Vec3{-std::sin(YawRad) * std::cos(PitchRad), std::sin(PitchRad), -std::cos(YawRad) * std::cos(PitchRad)};
 }
 
-[[nodiscard]] inline f32 YawOf(const Vec3& Direction) noexcept {
+[[nodiscard]] inline f32 YawRadOf(const Vec3& Direction) noexcept {
     return std::atan2(0.0f - Direction.x, 0.0f - Direction.z);
 }
 
@@ -126,7 +132,7 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return Vec2{-std::sin(YawRad), -std::cos(YawRad)};
 }
 
-[[nodiscard]] inline f32 YawOfXz(const Vec2& DirectionXz) noexcept {
+[[nodiscard]] inline f32 YawRadOfXz(const Vec2& DirectionXz) noexcept {
     return std::atan2(0.0f - DirectionXz.x, 0.0f - DirectionXz.y);
 }
 

@@ -240,10 +240,10 @@ VkBufferUsageFlags ToVkBufferUsage(BufferUsage Usage) noexcept {
     if (HasBufferUsage(Usage, BufferUsage::Storage)) {
         Flags |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     }
-    if (HasBufferUsage(Usage, BufferUsage::StagingSource)) {
+    if (HasBufferUsage(Usage, BufferUsage::TransferSource)) {
         Flags |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     }
-    if (HasBufferUsage(Usage, BufferUsage::StagingDestination)) {
+    if (HasBufferUsage(Usage, BufferUsage::TransferDestination)) {
         Flags |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     }
     if (HasBufferUsage(Usage, BufferUsage::ShaderDeviceAddress)) {

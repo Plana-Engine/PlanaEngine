@@ -1,25 +1,25 @@
 {
-  "schema_version": 5,
-  "scene_name": "sun_and_sky",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "sun_and_sky",
+  "Entities": [
     {
-      "name": "SunAndSky",
-      "components": {
+      "Name": "SunAndSky",
+      "Components": {
         "Transform": {},
         "DirectionalLight": {
-          "color": [1.0, 0.96, 0.9],
-          "contact_shadow_length_m": 0.15,
-          "illuminance_lux": 94000.0,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias_m": 0.012
+          "Color": [1.0, 0.96, 0.9],
+          "ContactShadowLengthM": 0.15,
+          "IlluminanceLux": 94000.0,
+          "ShadowMaxDistanceM": 40.0,
+          "ShadowNormalBiasM": 0.012
         },
         "Environment": {
-          "sky_luminance_nits": 15000.0,
-          "sky_texture_path": "engine://skies/rural_asphalt_road_1k/rural_asphalt_road_1k.hdr",
-          "sky_yaw_deg": 79.5
+          "SkyLuminanceNits": 15000.0,
+          "SkyTexturePath": "engine://skies/rural_asphalt_road_1k/rural_asphalt_road_1k.hdr",
+          "SkyYawDeg": 79.5
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         }
       }
     }

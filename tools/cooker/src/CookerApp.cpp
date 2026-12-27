@@ -21,6 +21,7 @@
 #include "plana/cooker/LevelFiles.h"
 #include "plana/cooker/MaterialCooker.h"
 #include "plana/cooker/SeaShoreCooker.h"
+#include "plana/cooker/TerrainCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VideoCooker.h"
 #include "plana/cooker/VmdCooker.h"
@@ -34,7 +35,7 @@ namespace plana::cooker {
 std::string GetCookerUsageText() {
     return "Usage: plana_cooker [options]\n"
            "\n"
-           "Offline glTF 2.0, VRM, FBX, Texture, Audio, Video, VMD Motion & River Asset Cooker:\n"
+           "Offline glTF 2.0, VRM, FBX, Texture, Audio, Video, VMD Motion, River & Terrain Asset Cooker:\n"
            "  --input <FILE|DIR>         Source .gltf/.glb/.vrm/.fbx file or directory to scan "
            "recursively,\n"
            "                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)\n"
@@ -45,6 +46,7 @@ std::string GetCookerUsageText() {
            "                             or one .material.json material instance (cooked to a Material .passet)\n"
            "                             or one .water.json river (its flow is simulated over a cooked terrain model)\n"
            "                             or one .shore.json beach (when waves get to it, over a cooked terrain model)\n"
+           "                             or one .terrain.json with its .terrain.heights.png and .terrain.layers.png\n"
            "                             or one .mp4/.mov/.webm/.mkv video (AV1 + Opus through ffmpeg on PATH)\n"
            "  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet "
            "files\n"
@@ -56,8 +58,6 @@ std::string GetCookerUsageText() {
            "<FILE>.d\n"
            "  --model <GLTF>             .vmd only: model converted by scripts/content/convert_pmx_to_gltf.py\n"
            "  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: engine://models/<model file>)\n"
-           "  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation\n"
-           "  --no-mips                  Disable offline mipmap chain generation\n"
            "  --force                    Force recooking even if Content-Addressed file exists\n"
            "  --compress-textures        Store textures as BC7 (BC5 normal maps): shipping cooks; slow to encode\n"
            "  --package <GAME>           Package GAME of the shipping build whose bin folder is --input into the new\n"
@@ -102,14 +102,11 @@ constexpr std::array<ValueArgument, 12> ValueArguments{{
 struct SwitchArgument {
     std::string_view Name;
     bool CookerCliOptions::* Target = nullptr;
-    bool Value = true;
 };
 
-constexpr std::array<SwitchArgument, 9> SwitchArguments{{
+constexpr std::array<SwitchArgument, 7> SwitchArguments{{
     {.Name = "-h", .Target = &CookerCliOptions::ShowHelp},
     {.Name = "--help", .Target = &CookerCliOptions::ShowHelp},
-    {.Name = "--no-lods", .Target = &CookerCliOptions::GenerateLods, .Value = false},
-    {.Name = "--no-mips", .Target = &CookerCliOptions::GenerateMipmaps, .Value = false},
     {.Name = "--force", .Target = &CookerCliOptions::ForceRecook},
     {.Name = "--compress-textures", .Target = &CookerCliOptions::CompressTextures},
     {.Name = "--list-textures", .Target = &CookerCliOptions::ListTextures},
@@ -125,7 +122,7 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
         const std::string_view Arg = Args[Index];
         if (const auto Switch = std::ranges::find(SwitchArguments, Arg, &SwitchArgument::Name);
             Switch != SwitchArguments.end()) {
-            Options.*(Switch->Target) = Switch->Value;
+            Options.*(Switch->Target) = true;
             continue;
         }
         const auto Option = std::ranges::find(ValueArguments, Arg, &ValueArgument::Name);
@@ -188,7 +185,7 @@ private:
 };
 
 void PrintReport(core::Json Report, const CookWarnings& Warnings) {
-    Report["warnings"] = Warnings.Get();
+    Report["Warnings"] = Warnings.Get();
     std::cout << core::ToCanonicalJsonText(Report);
 }
 
@@ -197,7 +194,7 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
         PathToUtf8(InPath),
         Options.OutputCookedDirectory,
         Options.LogicalPrefix,
-        Options.GenerateMipmaps,
+        true,
         Options.ForceRecook,
         Options.CompressTextures
     );
@@ -208,13 +205,13 @@ i32 RunImageCook(const CookerCliOptions& Options, const std::filesystem::path& I
     const ImageCookSummary& Image = *Cooked;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"texture_key", Image.LogicalKey},
-            {"cooked_path", Image.CookedRelativePath},
-            {"width", Image.Width},
-            {"height", Image.Height},
-            {"skipped_up_to_date", Image.SkippedUpToDate},
-            {"manifest_path", Image.ManifestPath},
+            {"Ok", true},
+            {"TextureKey", Image.LogicalKey},
+            {"CookedPath", Image.CookedRelativePath},
+            {"Width", Image.Width},
+            {"Height", Image.Height},
+            {"SkippedUpToDate", Image.SkippedUpToDate},
+            {"ManifestPath", Image.ManifestPath},
         };
         PrintReport(std::move(Report), Warnings);
     } else {
@@ -243,13 +240,13 @@ i32 RunAudioCook(const CookerCliOptions& Options, const std::filesystem::path& I
     const AudioCookSummary& Audio = *Cooked;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"audio_key", Audio.LogicalKey},
-            {"cooked_path", Audio.CookedRelativePath},
-            {"total_frames", Audio.TotalFrames},
-            {"channels", Audio.Channels},
-            {"skipped_up_to_date", Audio.SkippedUpToDate},
-            {"manifest_path", Audio.ManifestPath},
+            {"Ok", true},
+            {"AudioKey", Audio.LogicalKey},
+            {"CookedPath", Audio.CookedRelativePath},
+            {"TotalFrames", Audio.TotalFrames},
+            {"Channels", Audio.Channels},
+            {"SkippedUpToDate", Audio.SkippedUpToDate},
+            {"ManifestPath", Audio.ManifestPath},
         };
         PrintReport(std::move(Report), Warnings);
     } else {
@@ -283,21 +280,21 @@ i32 RunVmdCook(const CookerCliOptions& Options, const std::filesystem::path& InP
     const VmdCookSummary& Motion = *Cooked;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"motion_key", Motion.LogicalKey},
-            {"cooked_path", Motion.CookedRelativePath},
-            {"duration_sec", Motion.DurationSec},
-            {"cut_times", Motion.CutTimes},
-            {"bone_channels", Motion.Stats.BoneChannels},
-            {"ik_channels", Motion.Stats.IkChannels},
-            {"camera_keys", Motion.Stats.CameraKeys},
-            {"light_keys", Motion.Stats.LightKeys},
-            {"unmatched_bones_cp932_hex", Motion.Stats.UnmatchedBones},
-            {"unmatched_morphs_cp932_hex", Motion.Stats.UnmatchedMorphs},
-            {"baked_samples", Motion.Stats.BakedSamples},
-            {"kept_samples", Motion.Stats.KeptSamples},
-            {"skipped_up_to_date", Motion.SkippedUpToDate},
-            {"manifest_path", Motion.ManifestPath},
+            {"Ok", true},
+            {"MotionKey", Motion.LogicalKey},
+            {"CookedPath", Motion.CookedRelativePath},
+            {"DurationSec", Motion.DurationSec},
+            {"CutTimes", Motion.CutTimes},
+            {"BoneChannels", Motion.Stats.BoneChannels},
+            {"IkChannels", Motion.Stats.IkChannels},
+            {"CameraKeys", Motion.Stats.CameraKeys},
+            {"LightKeys", Motion.Stats.LightKeys},
+            {"UnmatchedBonesCp932Hex", Motion.Stats.UnmatchedBones},
+            {"UnmatchedMorphsCp932Hex", Motion.Stats.UnmatchedMorphs},
+            {"BakedSamples", Motion.Stats.BakedSamples},
+            {"KeptSamples", Motion.Stats.KeptSamples},
+            {"SkippedUpToDate", Motion.SkippedUpToDate},
+            {"ManifestPath", Motion.ManifestPath},
         };
         PrintReport(std::move(Report), Warnings);
     } else {
@@ -330,17 +327,17 @@ i32 RunVideoCook(const CookerCliOptions& Options, const std::filesystem::path& I
     const VideoCookSummary& Video = *Cooked;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"video_key", Video.LogicalKey},
-            {"cooked_path", Video.CookedRelativePath},
-            {"skipped_up_to_date", Video.SkippedUpToDate},
-            {"manifest_path", Video.ManifestPath},
+            {"Ok", true},
+            {"VideoKey", Video.LogicalKey},
+            {"CookedPath", Video.CookedRelativePath},
+            {"SkippedUpToDate", Video.SkippedUpToDate},
+            {"ManifestPath", Video.ManifestPath},
         };
         if (!Video.SkippedUpToDate) {
-            Report["width"] = Video.Width;
-            Report["height"] = Video.Height;
-            Report["frame_count"] = Video.FrameCount;
-            Report["duration_us"] = Video.DurationMicroseconds;
+            Report["Width"] = Video.Width;
+            Report["Height"] = Video.Height;
+            Report["FrameCount"] = Video.FrameCount;
+            Report["DurationUs"] = Video.DurationMicroseconds;
         }
         PrintReport(std::move(Report), Warnings);
     } else if (Video.SkippedUpToDate) {
@@ -378,18 +375,54 @@ i32 RunMaterialCook(
     OutSourceFiles = Material.ParentFiles;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"material_key", Material.LogicalKey},
-            {"cooked_path", Material.CookedRelativePath},
-            {"custom_shader_path", Material.CustomShaderPath},
-            {"skipped_up_to_date", Material.SkippedUpToDate},
-            {"manifest_path", Material.ManifestPath},
+            {"Ok", true},
+            {"MaterialKey", Material.LogicalKey},
+            {"CookedPath", Material.CookedRelativePath},
+            {"CustomShaderPath", Material.CustomShaderPath},
+            {"SkippedUpToDate", Material.SkippedUpToDate},
+            {"ManifestPath", Material.ManifestPath},
         };
         PrintReport(std::move(Report), Warnings);
     } else if (Material.SkippedUpToDate) {
         PLANA_LOG_INFO("Material '{}' is already cooked from this source", Material.LogicalKey);
     } else {
         PLANA_LOG_INFO("Cooked material '{}' -> {}", Material.LogicalKey, Material.CookedRelativePath);
+    }
+    return 0;
+}
+
+i32 RunTerrainCook(
+    const CookerCliOptions& Options,
+    const std::filesystem::path& InPath,
+    const CookWarnings& Warnings,
+    std::vector<std::string>& OutSourceFiles
+) {
+    const core::Result<TerrainCookSummary> Cooked =
+        CookTerrainFile(PathToUtf8(InPath), Options.OutputCookedDirectory, Options.LogicalPrefix, Options.ForceRecook);
+    if (!Cooked) {
+        std::cerr << "Error cooking '" << PathToUtf8(InPath) << "': " << Cooked.error().Message << "\n";
+        return 1;
+    }
+    OutSourceFiles = Cooked->CompanionFiles;
+    if (Options.PrintJson) {
+        core::Json Report{
+            {"Ok", true},
+            {"TerrainKey", Cooked->LogicalKey},
+            {"CookedPath", Cooked->CookedRelativePath},
+            {"SkippedUpToDate", Cooked->SkippedUpToDate},
+            {"ManifestPath", Cooked->ManifestPath},
+            {"SampleCountX", Cooked->SampleCountX},
+            {"SampleCountZ", Cooked->SampleCountZ},
+        };
+        PrintReport(std::move(Report), Warnings);
+    } else {
+        PLANA_LOG_INFO(
+            "Cooked terrain '{}' -> {} ({} x {} heights)",
+            Cooked->LogicalKey,
+            Cooked->CookedRelativePath,
+            Cooked->SampleCountX,
+            Cooked->SampleCountZ
+        );
     }
     return 0;
 }
@@ -410,13 +443,13 @@ i32 RunSeaShoreCook(
     }
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"sea_shore_key", Cooked->LogicalKey},
-            {"cooked_path", Cooked->CookedRelativePath},
-            {"manifest_path", Cooked->ManifestPath},
-            {"cell_count_x", Cooked->CellCountX},
-            {"cell_count_z", Cooked->CellCountZ},
-            {"level_count", Cooked->LevelCount},
+            {"Ok", true},
+            {"SeaShoreKey", Cooked->LogicalKey},
+            {"CookedPath", Cooked->CookedRelativePath},
+            {"ManifestPath", Cooked->ManifestPath},
+            {"CellCountX", Cooked->CellCountX},
+            {"CellCountZ", Cooked->CellCountZ},
+            {"LevelCount", Cooked->LevelCount},
         };
         PrintReport(std::move(Report), Warnings);
     } else {
@@ -449,17 +482,17 @@ i32 RunWaterFlowCook(
     const WaterFlowCookSummary& Water = *Cooked;
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"water_flow_key", Water.LogicalKey},
-            {"surface_mesh_key", Water.SurfaceMeshKey},
-            {"cooked_path", Water.CookedRelativePath},
-            {"skipped_up_to_date", Water.SkippedUpToDate},
-            {"manifest_path", Water.ManifestPath},
+            {"Ok", true},
+            {"WaterFlowKey", Water.LogicalKey},
+            {"SurfaceMeshKey", Water.SurfaceMeshKey},
+            {"CookedPath", Water.CookedRelativePath},
+            {"SkippedUpToDate", Water.SkippedUpToDate},
+            {"ManifestPath", Water.ManifestPath},
         };
         if (!Water.SkippedUpToDate) {
-            Report["cell_count_x"] = Water.CellCountX;
-            Report["cell_count_z"] = Water.CellCountZ;
-            Report["simulated_sec"] = Water.SimulatedSec;
+            Report["CellCountX"] = Water.CellCountX;
+            Report["CellCountZ"] = Water.CellCountZ;
+            Report["SimulatedSec"] = Water.SimulatedSec;
         }
         PrintReport(std::move(Report), Warnings);
     } else if (Water.SkippedUpToDate) {
@@ -569,7 +602,7 @@ i32 ListTexturesOfFbx(const std::filesystem::path& File) {
     for (const std::filesystem::path& Texture : Textures->Found) {
         Found.PushBack(PathToUtf8(Texture));
     }
-    std::cout << core::ToCanonicalJsonText(core::Json{{"found", std::move(Found)}, {"missing", Textures->Missing}});
+    std::cout << core::ToCanonicalJsonText(core::Json{{"Found", std::move(Found)}, {"Missing", Textures->Missing}});
     return 0;
 }
 
@@ -587,8 +620,6 @@ i32 RunGltfCook(
     core::Json Humanoids = core::Json::MakeArray();
     for (const GltfSource& Source : Sources) {
         GltfCookOptions GltfOptions{};
-        GltfOptions.GenerateLods = Options.GenerateLods;
-        GltfOptions.GenerateMipmaps = Options.GenerateMipmaps;
         GltfOptions.ForceRecook = Options.ForceRecook;
         GltfOptions.CompressTextures = Options.CompressTextures;
         GltfOptions.LogicalPrefix = Source.LogicalPrefix;
@@ -609,24 +640,24 @@ i32 RunGltfCook(
         Total.ManifestPath = Cooked->ManifestPath;
         if (Cooked->Humanoid.has_value()) {
             Humanoids.PushBack({
-                {"model", Cooked->Humanoid->Model},
-                {"mapped_bones", Cooked->Humanoid->MappedBones},
-                {"missing_required_bones", Cooked->Humanoid->MissingRequiredBones},
+                {"Model", Cooked->Humanoid->Model},
+                {"MappedBones", Cooked->Humanoid->MappedBones},
+                {"MissingRequiredBones", Cooked->Humanoid->MissingRequiredBones},
             });
         }
     }
     if (Options.PrintJson) {
         core::Json Report{
-            {"ok", true},
-            {"files_processed", Sources.size()},
-            {"meshes_cooked", Total.MeshesCooked},
-            {"textures_cooked", Total.TexturesCooked},
-            {"materials_cooked", Total.MaterialsCooked},
-            {"skeletons_cooked", Total.SkeletonsCooked},
-            {"animations_cooked", Total.AnimationsCooked},
-            {"humanoids", std::move(Humanoids)},
-            {"skipped_up_to_date", Total.SkippedUpToDateCount},
-            {"manifest_path", Total.ManifestPath},
+            {"Ok", true},
+            {"FilesProcessed", Sources.size()},
+            {"MeshesCooked", Total.MeshesCooked},
+            {"TexturesCooked", Total.TexturesCooked},
+            {"MaterialsCooked", Total.MaterialsCooked},
+            {"SkeletonsCooked", Total.SkeletonsCooked},
+            {"AnimationsCooked", Total.AnimationsCooked},
+            {"Humanoids", std::move(Humanoids)},
+            {"SkippedUpToDate", Total.SkippedUpToDateCount},
+            {"ManifestPath", Total.ManifestPath},
         };
         PrintReport(std::move(Report), Warnings);
         return 0;
@@ -668,6 +699,9 @@ i32 RunFileCook(
     }
     if (IsMaterialInstanceFileName(PathToUtf8(File.filename()))) {
         return RunMaterialCook(Options, File, Warnings, OutSourceFiles);
+    }
+    if (IsTerrainFileName(PathToUtf8(File.filename()))) {
+        return RunTerrainCook(Options, File, Warnings, OutSourceFiles);
     }
     if (IsWaterFlowFileName(PathToUtf8(File.filename()))) {
         return RunWaterFlowCook(Options, File, Warnings);

@@ -1,50 +1,50 @@
 {
-  "schema_version": 5,
-  "scene_name": "character_closeup",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "character_closeup",
+  "Entities": [
     {
-      "name": "ShowcaseCamera",
-      "components": {
+      "Name": "ShowcaseCamera",
+      "Components": {
         "DepthOfField": {
-          "focus_target": "VrmHeroine"
+          "FocusTarget": "VrmHeroine"
         },
         "Prefab": {
-          "path": "game://prefabs/character_closeup/showcase_camera.prefab.json"
+          "Path": "game://prefabs/character_closeup/showcase_camera.prefab.json"
         },
         "Transform": {
-          "position": [0.2, 1.38, -0.72],
-          "rotation": [-3.9573, -165.5792, 0.0]
+          "Position": [0.2, 1.38, -0.72],
+          "Rotation": [-3.9573, -165.5792, 0.0]
         }
       }
     },
     {
-      "name": "SunAndIblSky",
-      "components": {
+      "Name": "SunAndIblSky",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/character_closeup/sun_and_ibl_sky.prefab.json"
+          "Path": "game://prefabs/character_closeup/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
-          "rotation": [-36.8936, -136.5208, 0.0]
+          "Rotation": [-36.8936, -136.5208, 0.0]
         }
       }
     },
     {
-      "name": "Props",
-      "components": {
+      "Name": "Props",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/character_closeup/props.prefab.json"
+          "Path": "game://prefabs/character_closeup/props.prefab.json"
         }
       }
     },
     {
-      "name": "VrmHeroine",
-      "components": {
+      "Name": "VrmHeroine",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/character_closeup/vrm_heroine.prefab.json"
+          "Path": "game://prefabs/character_closeup/vrm_heroine.prefab.json"
         },
         "Transform": {
-          "position": [0.38, 0.0, 0.0]
+          "Position": [0.38, 0.0, 0.0]
         }
       }
     }

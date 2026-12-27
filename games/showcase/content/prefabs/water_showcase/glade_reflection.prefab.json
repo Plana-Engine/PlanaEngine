@@ -1,15 +1,15 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "glade_reflection",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "glade_reflection",
+  "Entities": [
     {
-      "name": "GladeReflection",
-      "components": {
+      "Name": "GladeReflection",
+      "Components": {
         "Transform": {},
         "ReflectionProbe": {
-          "blend_distance_m": 1.0,
-          "half_extents_m": [7.0, 4.0, 9.0]
+          "BlendDistanceM": 1.0,
+          "HalfExtentsM": [7.0, 4.0, 9.0]
         }
       }
     }

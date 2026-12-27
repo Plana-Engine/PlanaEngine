@@ -147,6 +147,13 @@ public:
     [[nodiscard]] const std::string& GetSceneName() const noexcept {
         return Target->GetSceneName();
     }
+    [[nodiscard]] bool IsHost() const noexcept {
+        return Target->IsHost();
+    }
+    // Another machine moves it; here it only follows. Needs no Reads: it changes only between ticks.
+    [[nodiscard]] bool IsSteeredElsewhere(EntityId Entity) const noexcept {
+        return Target->IsSteeredElsewhere(Entity);
+    }
     [[nodiscard]] DeclaredCommands<WriteTypes...> GetCommands() const noexcept {
         return DeclaredCommands<WriteTypes...>(Target->GetCommands());
     }
@@ -223,7 +230,7 @@ public:
 
     template <typename ResourceType>
         requires(
-            (NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
+            (WorldResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
             CanRead<ResourceType>
         )
     [[nodiscard]] Access<ResourceType> GetResource() const noexcept {
@@ -237,7 +244,7 @@ public:
     }
     template <typename ResourceType>
         requires(
-            (NamedResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
+            (WorldResource<ResourceType> || EngineService<ResourceType> || TuningResource<ResourceType>) &&
             CanRead<ResourceType> && !std::is_same_v<ResourceType, DebugDrawBuffer>
         )
     [[nodiscard]] std::conditional_t<CanWrite<ResourceType>, ResourceType*, const ResourceType*>
@@ -254,8 +261,14 @@ public:
         requires CanRead<FixedTime>
     {
         return core::RandomStream::FromKeys(
-            {Target->GetDeterministicSeed(), GetResource<FixedTime>().Tick, Entity.High, Entity.Low, Salt}
+            {Target->GetRandomSeed(), GetResource<FixedTime>().Tick, Entity.High, Entity.Low, Salt}
         );
+    }
+
+    template <ReflectableComponent ComponentType>
+        requires CanRead<ComponentType>
+    [[nodiscard]] core::Result<ComponentType> ReadPrefabRoot(const core::PrefabPath& Prefab) const {
+        return Target->template ReadPrefabRoot<ComponentType>(Prefab);
     }
 
     template <ReflectableMessage MessageType>
@@ -309,7 +322,7 @@ private:
         } else if constexpr (TuningResource<ResourceType>) {
             return ResourceType::TuningName;
         } else {
-            return ResourceType::ResourceName;
+            return core::ReflectedName<ResourceType>();
         }
     }
 

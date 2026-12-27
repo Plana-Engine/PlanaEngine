@@ -6,15 +6,18 @@
 #include <format>
 #include <map>
 #include <optional>
+#include <ranges>
 #include <utility>
 
 #include "CommandTargets.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/MaterialOverrides.h"
 #include "plana/runtime/ParticleEffectEdits.h"
+#include "plana/runtime/PlacementCheck.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -27,7 +30,7 @@ namespace plana::agent {
 
 namespace {
 
-const std::array<std::string, 1> RotationField = {"rotation"};
+const std::array<std::string, 1> RotationField = {"Rotation"};
 
 [[nodiscard]] std::vector<std::string> KeysOf(const core::Json& Payload) {
     std::vector<std::string> Keys;
@@ -101,7 +104,7 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
     world::TransformComponent Turned = Current != nullptr ? *Current : world::TransformComponent{};
     Turned.SetLookAt(Point);
     const core::Json Fields = world::TransformComponent::DescribeType().ToJson(&Turned, core::FieldFilter::Editable);
-    return core::Json{{world::TransformComponent::DescribeType().Name, core::Json{{"rotation", Fields["rotation"]}}}};
+    return core::Json{{world::TransformComponent::DescribeType().Name, core::Json{{"Rotation", Fields["Rotation"]}}}};
 }
 
 // The parent Entity has once Components are applied, or an id that is not valid.
@@ -110,7 +113,7 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
     world::EntityId Entity,
     const core::Json& Components
 ) {
-    if (const core::Json* const Parent = Components["ChildOf"].Find("parent")) {
+    if (const core::Json* const Parent = Components["ChildOf"].Find("Parent")) {
         return core::FieldCodec<core::Uuid>::FromJson(*Parent);
     }
     const auto* const Current = TargetWorld.TryGet<world::ChildOfComponent>(Entity);
@@ -136,7 +139,7 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
     Changed.insert(Changed.end(), Changes.RemoveComponents.begin(), Changes.RemoveComponents.end());
     for (const std::string& Component : Changed) {
         const world::IComponentPool* const Pool = TargetWorld.FindPoolByName(Component);
-        if (Pool != nullptr && Pool->GetTypeDescriptor().SetWhenMade) {
+        if (Pool != nullptr && Pool->GetTypeDescriptor().FixedAtSpawn) {
             return core::Fail(
                 core::ErrorCode::Refused,
                 std::format(
@@ -164,8 +167,8 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
     if (HasLookAt) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "look_at cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set "
-            "Transform.rotation in the parent's space instead"
+            "LookAt cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set "
+            "Transform.Rotation in the parent's space instead"
         );
     }
     if (const std::string RootOnly = FindRootOnlyAfter(TargetWorld, Entity, Components); !RootOnly.empty()) {
@@ -185,21 +188,21 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
 
 void RecordBefore(
     UndoStep& Step,
-    const world::World& SourceWorld,
+    const runtime::Runtime& SourceRuntime,
     world::EntityId Entity,
     const EntityChanges& Changes
 ) {
     if (Changes.Name.has_value()) {
-        Step.BeforeName(SourceWorld, Entity);
+        Step.RecordBeforeName(SourceRuntime, Entity);
     }
     for (const auto& [Component, Fields] : Changes.Components.Members()) {
-        Step.BeforeComponentFields(SourceWorld, Entity, Component, KeysOf(Fields));
+        Step.RecordBeforeComponentFields(SourceRuntime, Entity, Component, KeysOf(Fields));
     }
     for (const std::string& Component : Changes.RemoveComponents) {
-        Step.BeforeComponentRemoved(SourceWorld, Entity, Component);
+        Step.RecordBeforeComponentRemoved(SourceRuntime, Entity, Component);
     }
     if (Changes.LookAt.has_value()) {
-        Step.BeforeComponentFields(SourceWorld, Entity, "Transform", RotationField);
+        Step.RecordBeforeComponentFields(SourceRuntime, Entity, "Transform", RotationField);
     }
 }
 
@@ -217,7 +220,7 @@ void RecordBefore(
     if (Changes.Components.Contains("Transform")) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "keep_world_transform writes Transform itself; give only one of them"
+            "KeepWorldTransform writes Transform itself; give only one of them"
         );
     }
     const core::Result<core::Uuid> ParentId =
@@ -245,15 +248,15 @@ void RecordBefore(
         Changes.Components = core::Json::MakeObject();
     }
     Changes.Components["Transform"] = {
-        {"position", core::FieldCodec<core::WorldPosition64>::ToJson(Local.Position)},
-        {"rotation", core::FieldCodec<core::Quat>::ToJson(Local.Rotation)},
-        {"scale", core::FieldCodec<core::Vec3>::ToJson(Local.Scale)},
+        {"Position", core::FieldCodec<core::WorldPosition64>::ToJson(Local.Position)},
+        {"Rotation", core::FieldCodec<core::Quat>::ToJson(Local.Rotation)},
+        {"Scale", core::FieldCodec<core::Vec3>::ToJson(Local.Scale)},
     };
     return Changes;
 }
 
 [[nodiscard]] bool SetsNoParent(const core::Json& Components) {
-    const core::Json* const Parent = Components["ChildOf"].Find("parent");
+    const core::Json* const Parent = Components["ChildOf"].Find("Parent");
     if (Parent == nullptr) {
         return true;
     }
@@ -264,22 +267,43 @@ void RecordBefore(
 // The Collider fields that differ from its defaults, which fit the box.
 [[nodiscard]] core::Json MakePrimitiveCollider(std::string_view MeshAssetPath) {
     if (MeshAssetPath == asset::BuiltinSphereMeshPath) {
-        return {{"shape", "Sphere"}};
+        return {{"Shape", "Sphere"}};
     }
     if (MeshAssetPath == asset::BuiltinCapsuleMeshPath) {
-        return {{"shape", "Capsule"}};
+        return {{"Shape", "Capsule"}};
     }
     if (MeshAssetPath == asset::BuiltinCylinderMeshPath) {
-        return {{"shape", "Cylinder"}};
+        return {{"Shape", "Cylinder"}};
     }
     if (MeshAssetPath == asset::BuiltinPlaneMeshPath) {
         // The plane has no thickness: a thin box whose top is the plane.
-        return {{"half_extents_m", {0.5, 0.05, 0.5}}, {"local_offset_m", {0.0, -0.05, 0.0}}};
+        return {{"HalfExtentsM", {0.5, 0.05, 0.5}}, {"LocalOffsetM", {0.0, -0.05, 0.0}}};
     }
     if (MeshAssetPath == asset::BuiltinConeMeshPath || MeshAssetPath == asset::BuiltinRampMeshPath) {
-        return {{"shape", "ConvexHull"}, {"mesh_asset_path", MeshAssetPath}};
+        return {{"Shape", "ConvexHull"}, {"MeshAssetPath", MeshAssetPath}};
     }
     return core::Json::MakeObject();
+}
+
+// What the game spawned goes with Stop and is in no scene file, so an entity of the scene would be left with a place
+// relative to nothing.
+[[nodiscard]] core::Result<void> CheckParentLasts(
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    const EntityChanges& Changes
+) {
+    if (!Changes.Components.Contains("ChildOf") || SourceWorld.IsSpawnedAtRuntime(Entity)) {
+        return {};
+    }
+    const core::Result<core::Uuid> ParentId =
+        core::FieldCodec<core::Uuid>::FromJson(Changes.Components["ChildOf"]["Parent"]);
+    if (ParentId && SourceWorld.IsSpawnedAtRuntime(SourceWorld.FindEntityByUuid(*ParentId))) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "the game made that parent, so it goes away with Stop; pick a parent that is in the scene"
+        );
+    }
+    return {};
 }
 
 }  // namespace
@@ -296,34 +320,41 @@ world::World& WorldEditor::MutableWorld() const noexcept {
     return TargetRuntime.GetWorld();
 }
 
-UndoStep& WorldEditor::RecordStep() {
-    return Undo.RecordStep(Source, TargetRuntime);
+UndoStep& WorldEditor::OpenStep() {
+    return Undo.OpenStep(Source, TargetRuntime);
 }
 
-core::Result<void> WorldEditor::CheckHoldsEntities() const {
+core::Result<void> WorldEditor::CheckNoParticleEffectOpen() const {
     if (TargetRuntime.FindOpenParticleEffect().empty()) {
         return {};
     }
     return core::Fail(
         core::ErrorCode::Refused,
-        "a particle effect is open, and its file holds emitters, not entities: change them with particle_patch, or "
-        "load a scene to place entities"
+        "a particle effect is open, and its file holds emitters, not entities (particle_patch); load a scene to place "
+        "entities"
     );
 }
 
-core::Result<void> WorldEditor::CheckNotHeld(world::EntityId Entity) const {
+core::Result<void> WorldEditor::CheckNotDraggedByPerson(world::EntityId Entity) const {
     const world::World& SourceWorld = GetWorld();
-    if (!Undo.IsHeldByOther(SourceWorld.GetUuid(Entity), Source)) {
+    const auto* const Name = SourceWorld.TryGet<world::NameComponent>(Entity);
+    const std::string Id = SourceWorld.GetUuid(Entity).ToString();
+    return CheckNotDraggedByPerson(
+        Id,
+        std::format("entity '{}' ({})", Name != nullptr ? Name->Name : std::string(), Id)
+    );
+}
+
+core::Result<void> WorldEditor::CheckNotDraggedByPerson(std::string_view Edited, std::string_view ShownName) const {
+    if (!Undo.IsHeldByOther(Edited, Source)) {
         return {};
     }
-    const auto* const Name = SourceWorld.TryGet<world::NameComponent>(Entity);
     return core::Fail(
         core::ErrorCode::Refused,
         std::format(
-            "the person is dragging a value of entity '{}' ({}) in the Editor right now, so nothing changed; try again "
-            "when they let go",
-            Name != nullptr ? Name->Name : std::string(),
-            SourceWorld.GetUuid(Entity).ToString()
+            "the person is dragging a value of {} in the Editor right now, so nothing changed; try again when they let "
+            "go",
+            ShownName
         )
     );
 }
@@ -375,7 +406,7 @@ core::Result<void> WorldEditor::CheckStaysInOpenPrefab(world::EntityId Entity, c
         return {};
     }
     const core::Result<core::Uuid> ParentId =
-        core::FieldCodec<core::Uuid>::FromJson(Changes.Components["ChildOf"]["parent"]);
+        core::FieldCodec<core::Uuid>::FromJson(Changes.Components["ChildOf"]["Parent"]);
     if (ParentId && SourceWorld.IsSpawnedAtRuntime(SourceWorld.FindEntityByUuid(*ParentId))) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -397,10 +428,10 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
             return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
         }
     }
-    if (Changes.LookAt.has_value() && Changes.Components["Transform"].Contains("rotation")) {
+    if (Changes.LookAt.has_value() && Changes.Components["Transform"].Contains("Rotation")) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "look_at and Transform.rotation both set the entity's rotation; give only one of them"
+            "LookAt and Transform.Rotation both set the entity's rotation; give only one of them"
         );
     }
     if (core::Result<void> Removable = SourceWorld.CheckComponentsRemovable(Changes.RemoveComponents); !Removable) {
@@ -426,6 +457,9 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
             return Fits;
         }
     }
+    if (core::Result<void> Lasting = CheckParentLasts(SourceWorld, Entity, Changes); !Lasting) {
+        return Lasting;
+    }
     if (std::string RuleErrors =
             SourceWorld.FindComponentRuleErrors(Entity, Changes.Components, Changes.RemoveComponents);
         !RuleErrors.empty()) {
@@ -435,15 +469,17 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
 }
 
 void WorldEditor::RecordSpawned(UndoStep& Step, world::EntityId Entity) {
-    Step.BeforeEntitySpawned(GetWorld().GetUuid(Entity), GetWorld().IsSpawnedAtRuntime(Entity));
+    Step.RecordBeforeEntitySpawned(TargetRuntime, GetWorld().GetUuid(Entity), GetWorld().IsSpawnedAtRuntime(Entity));
     if (!world::IsPrefabInstanceMember(GetWorld(), Entity)) {
         TargetRuntime.GetSceneEdits().RecordSpawn(GetWorld(), Entity);
     }
 }
 
-void WorldEditor::RecordDestroyed(UndoStep& Step, world::EntityId Entity) {
-    Step.BeforeEntityDestroyed(GetWorld(), Entity);
-    TargetRuntime.GetSceneEdits().RecordDestroyed(GetWorld(), Entity);
+void WorldEditor::RecordDespawned(UndoStep& Step, std::span<const world::EntityId> Removed) {
+    for (const world::EntityId Entity : Removed) {
+        Step.RecordBeforeEntityDespawned(TargetRuntime, Entity);
+        world::RecordDespawnedWith(TargetRuntime.GetSceneEdits(), GetWorld(), Entity, Removed);
+    }
 }
 
 core::Result<world::EntityId> WorldEditor::Spawn(
@@ -453,7 +489,7 @@ core::Result<world::EntityId> WorldEditor::Spawn(
     const core::Json& AskedComponents,
     const std::optional<core::WorldPosition64>& LookAtPoint
 ) {
-    if (core::Result<void> Allowed = CheckHoldsEntities(); !Allowed) {
+    if (core::Result<void> Allowed = CheckNoParticleEffectOpen(); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
     world::World& TargetWorld = MutableWorld();
@@ -463,12 +499,12 @@ core::Result<world::EntityId> WorldEditor::Spawn(
         if (Components.IsNull()) {
             Components = core::Json::MakeObject();
         }
-        Components["ChildOf"] = core::Json{{"parent", TargetWorld.GetUuid(PrefabRoot).ToString()}};
+        Components["ChildOf"] = core::Json{{"Parent", TargetWorld.GetUuid(PrefabRoot).ToString()}};
     }
     if (!PrimitiveMeshPath.empty()) {
         core::Json WithPrimitive{
             {"Transform", core::Json::MakeObject()},
-            {"Mesh", {{"mesh_asset_path", PrimitiveMeshPath}}},
+            {"Mesh", {{"MeshAssetPath", PrimitiveMeshPath}}},
         };
         // A Collider works only on an entity without a parent.
         if (SetsNoParent(Components)) {
@@ -503,7 +539,7 @@ core::Result<world::EntityId> WorldEditor::Spawn(
         LookAt(TargetWorld, Created, *LookAtPoint);
     }
     TargetWorld.SyncTransforms();
-    RecordSpawned(RecordStep(), Created);
+    RecordSpawned(OpenStep(), Created);
     return Created;
 }
 
@@ -511,7 +547,7 @@ core::Result<world::EntityId> WorldEditor::SpawnPrefab(
     const world::PendingPrefabSpawn& Spawn,
     const std::optional<core::WorldPosition64>& LookAtPoint
 ) {
-    if (core::Result<void> Allowed = CheckHoldsEntities(); !Allowed) {
+    if (core::Result<void> Allowed = CheckNoParticleEffectOpen(); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
     world::World& TargetWorld = MutableWorld();
@@ -525,7 +561,7 @@ core::Result<world::EntityId> WorldEditor::SpawnPrefab(
     if (LookAtPoint.has_value() && Spawn.Options.Parent.IsSet()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "look_at cannot be combined with parent: the root's rotation is relative to its parent"
+            "LookAt cannot be combined with Parent: the root's rotation is relative to its parent"
         );
     }
     if (!TargetRuntime.GetVfs().Exists(Spawn.Prefab.GetPath())) {
@@ -542,12 +578,12 @@ core::Result<world::EntityId> WorldEditor::SpawnPrefab(
         LookAt(TargetWorld, Root, *LookAtPoint);
     }
     TargetWorld.SyncTransforms();
-    RecordSpawned(RecordStep(), Root);
+    RecordSpawned(OpenStep(), Root);
     return Root;
 }
 
 core::Result<world::EntityCopies> WorldEditor::Duplicate(std::span<const world::EntityId> Roots) {
-    if (core::Result<void> Allowed = CheckHoldsEntities(); !Allowed) {
+    if (core::Result<void> Allowed = CheckNoParticleEffectOpen(); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
     for (const world::EntityId Root : Roots) {
@@ -555,11 +591,21 @@ core::Result<world::EntityCopies> WorldEditor::Duplicate(std::span<const world::
             return core::Fail(std::move(Allowed).error());
         }
     }
-    core::Result<world::EntityCopies> Copies = world::DuplicateEntities(MutableWorld(), Roots);
+    return RecordCopies(world::DuplicateEntities(MutableWorld(), Roots));
+}
+
+core::Result<world::EntityCopies> WorldEditor::Paste(const core::Json& Copied) {
+    if (core::Result<void> Allowed = CheckNoParticleEffectOpen(); !Allowed) {
+        return core::Fail(std::move(Allowed).error());
+    }
+    return RecordCopies(world::PasteEntities(MutableWorld(), Copied, TargetRuntime.FindOpenPrefabRoot()));
+}
+
+core::Result<world::EntityCopies> WorldEditor::RecordCopies(core::Result<world::EntityCopies> Copies) {
     if (!Copies) {
         return Copies;
     }
-    UndoStep& Step = RecordStep();
+    UndoStep& Step = OpenStep();
     for (const world::EntityId Copy : Copies->All) {
         RecordSpawned(Step, Copy);
     }
@@ -585,9 +631,10 @@ core::Result<core::Json> WorldEditor::ReadEditedField(
 ) const {
     if (const auto* const Edits = TargetRuntime.GetSceneEdits().FindEntityEdits(Id)) {
         const auto Changed = Edits->ChangedFields.find(Component);
-        const core::Json* const Fields = Edits->Spawned ? Edits->Header["components"].Find(Component)
-            : Changed != Edits->ChangedFields.end()     ? &Changed->second
-                                                        : nullptr;
+        const core::Json* const Fields = Edits->Kind == world::EntityEditKind::Spawned
+            ? Edits->SpawnedEntry["Components"].Find(Component)
+            : Changed != Edits->ChangedFields.end() ? &Changed->second
+                                                    : nullptr;
         if (const core::Json* const Value = Fields != nullptr ? Fields->Find(Field) : nullptr) {
             return *Value;
         }
@@ -629,7 +676,20 @@ core::Result<void> WorldEditor::Change(world::EntityId Entity, const EntityChang
     }
     EntityChanges Changes = *Whole;
     Changes.Components = WithKeptNumbers(GetWorld(), Entity, Whole->Components);
-    if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
+    if (Changes.Name.has_value()) {
+        Changes.Name = std::string(core::TrimAscii(*Changes.Name));
+        if (Changes.Name->empty()) {
+            return core::Fail(core::ErrorCode::InvalidData, "an entity's name cannot be blank");
+        }
+        const auto* const Current = GetWorld().TryGet<world::NameComponent>(Entity);
+        if (Current != nullptr && Current->Name == *Changes.Name) {
+            Changes.Name.reset();
+        }
+    }
+    if (Changes.IsEmpty()) {
+        return {};
+    }
+    if (core::Result<void> Free = CheckNotDraggedByPerson(Entity); !Free) {
         return Free;
     }
     if (core::Result<void> Checked = CheckChanges(Entity, Changes); !Checked) {
@@ -637,7 +697,7 @@ core::Result<void> WorldEditor::Change(world::EntityId Entity, const EntityChang
     }
     world::World& TargetWorld = MutableWorld();
     world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
-    RecordBefore(RecordStep(), TargetWorld, Entity, Changes);
+    RecordBefore(OpenStep(), TargetRuntime, Entity, Changes);
     if (Changes.Name.has_value()) {
         TargetWorld.GetOrAdd<world::NameComponent>(Entity).Name = *Changes.Name;
         SceneEdits.RecordName(TargetWorld, Entity);
@@ -668,6 +728,42 @@ core::Result<void> WorldEditor::Change(world::EntityId Entity, const EntityChang
     return {};
 }
 
+std::vector<std::string> WorldEditor::DescribePlacementProblems(world::EntityId Entity) const {
+    if (Source.GetKind() == EditSource::Kind::Person || TargetRuntime.FindOpenPrefabRoot().IsValid()) {
+        return {};
+    }
+    constexpr usize MaxOverlaps = 5;
+    const world::World& SourceWorld = GetWorld();
+    const auto NameOf = [&SourceWorld](world::EntityId Other) {
+        const auto* const Name = SourceWorld.TryGet<world::NameComponent>(Other);
+        return Name != nullptr && !Name->Name.empty() ? Name->Name : SourceWorld.GetUuid(Other).ToString();
+    };
+    const runtime::PlacementInfo Info = runtime::CheckPlacement(SourceWorld, TargetRuntime.GetAssetManager(), Entity);
+    std::vector<std::string> Problems;
+    if (Info.Floating.has_value()) {
+        Problems.push_back(
+            Info.Floating->Below.IsValid()
+                ? std::format("floats {:.2f} m above '{}'", Info.Floating->HeightM, NameOf(Info.Floating->Below))
+                : "floats, with nothing below it"
+        );
+    }
+    for (const runtime::PlacementOverlap& Overlap : Info.Overlaps | std::views::take(MaxOverlaps)) {
+        Problems.push_back(
+            std::format(
+                "overlaps '{}'; moving it by [{:.2f}, {:.2f}, {:.2f}] takes it out",
+                NameOf(Overlap.Other),
+                Overlap.WayOutM.x,
+                Overlap.WayOutM.y,
+                Overlap.WayOutM.z
+            )
+        );
+    }
+    if (Info.Overlaps.size() > MaxOverlaps) {
+        Problems.push_back(std::format("overlaps {} more", Info.Overlaps.size() - MaxOverlaps));
+    }
+    return Problems;
+}
+
 core::Result<std::vector<core::Uuid>> WorldEditor::Despawn(world::EntityId Root) {
     if (core::Result<void> Allowed = CheckNotOpenPrefabRoot(Root, "removed"); !Allowed) {
         return core::Fail(std::move(Allowed).error());
@@ -675,17 +771,17 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Despawn(world::EntityId Root)
     world::World& TargetWorld = MutableWorld();
     const std::vector<world::EntityId> Members = TargetWorld.CollectWithDescendants(Root);
     for (const world::EntityId Member : Members) {
-        if (core::Result<void> Free = CheckNotHeld(Member); !Free) {
+        if (core::Result<void> Free = CheckNotDraggedByPerson(Member); !Free) {
             return core::Fail(std::move(Free).error());
         }
     }
     if (core::Result<void> Allowed = world::CheckPartsCanGo(TargetWorld, Members); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
-    UndoStep& Step = RecordStep();
+    RecordDespawned(OpenStep(), Members);
     std::vector<core::Uuid> Removed;
+    Removed.reserve(Members.size());
     for (const world::EntityId Member : Members) {
-        RecordDestroyed(Step, Member);
         Removed.push_back(TargetWorld.GetUuid(Member));
     }
     TargetWorld.Despawn(Root);
@@ -707,8 +803,9 @@ std::vector<core::Uuid> WorldEditor::ListDiscardedWith(
             Discarded.push_back(Id);
         }
     };
-    const auto AddIfDestroyed = [&](const core::Uuid& Id) {
-        if (const auto* const Edits = SceneEdits.FindEntityEdits(Id); Edits != nullptr && Edits->Destroyed) {
+    const auto AddIfDespawned = [&](const core::Uuid& Id) {
+        if (const auto* const Edits = SceneEdits.FindEntityEdits(Id);
+            Edits != nullptr && Edits->Kind == world::EntityEditKind::Despawned) {
             Add(Id);
         }
     };
@@ -720,12 +817,13 @@ std::vector<core::Uuid> WorldEditor::ListDiscardedWith(
         const core::Uuid Id = Discarded[Visited];
         ++Visited;
         const world::SceneEditSet::EntityEdits& Edits = *SceneEdits.FindEntityEdits(Id);
-        if (const world::EntityId Entity = SourceWorld.FindEntityByUuid(Id); Edits.Spawned && Entity.IsValid()) {
+        if (const world::EntityId Entity = SourceWorld.FindEntityByUuid(Id);
+            Edits.Kind == world::EntityEditKind::Spawned && Entity.IsValid()) {
             for (const world::EntityId Member : SourceWorld.CollectWithDescendants(Entity)) {
                 Add(SourceWorld.GetUuid(Member));
             }
             for (const core::Uuid& Part : world::ListPrefabInstanceMembers(SourceWorld, Entity)) {
-                AddIfDestroyed(Part);
+                AddIfDespawned(Part);
             }
         }
         const world::EntityId InFile = Saved.FindEntityByUuid(Id);
@@ -733,11 +831,11 @@ std::vector<core::Uuid> WorldEditor::ListDiscardedWith(
             continue;
         }
         if (const auto* const ChildOf = Saved.TryGet<world::ChildOfComponent>(InFile)) {
-            AddIfDestroyed(ChildOf->Parent.Id);
+            AddIfDespawned(ChildOf->Parent.Id);
         }
-        if (Edits.Destroyed || Edits.ReplacesFileEntry) {
+        if (Edits.Kind == world::EntityEditKind::Despawned || Edits.ReplacesFileEntry) {
             for (const world::EntityId Member : Saved.CollectWithDescendants(InFile)) {
-                AddIfDestroyed(Saved.GetUuid(Member));
+                AddIfDespawned(Saved.GetUuid(Member));
             }
         }
     }
@@ -753,17 +851,17 @@ core::Result<void> WorldEditor::RestoreSavedFields(
     world::World& TargetWorld = MutableWorld();
     const world::EntityId InFile = Saved.FindEntityByUuid(TargetWorld.GetUuid(Entity));
     const core::Json Whole = Saved.SerializeEntity(InFile, core::FieldFilter::Saved);
-    const core::Json& SavedComponents = Whole["components"];
+    const core::Json& SavedComponents = Whole["Components"];
     core::Json Restored = core::Json::MakeObject();
     std::vector<std::string> Added;
     for (const auto& [Component, Fields] : Edits.ChangedFields) {
         const core::Json* const SavedFields = SavedComponents.Find(Component);
         if (SavedFields == nullptr) {
-            Step.BeforeComponentRemoved(TargetWorld, Entity, Component);
+            Step.RecordBeforeComponentRemoved(TargetRuntime, Entity, Component);
             Added.push_back(Component);
             continue;
         }
-        Step.BeforeComponentFields(TargetWorld, Entity, Component, KeysOf(Fields));
+        Step.RecordBeforeComponentFields(TargetRuntime, Entity, Component, KeysOf(Fields));
         for (const std::string& Field : KeysOf(Fields)) {
             if (const core::Json* const Value = SavedFields->Find(Field)) {
                 Restored[Component][Field] = *Value;
@@ -772,13 +870,13 @@ core::Result<void> WorldEditor::RestoreSavedFields(
     }
     for (const std::string& Component : Edits.RemovedComponents) {
         if (const core::Json* const SavedFields = SavedComponents.Find(Component)) {
-            Step.BeforeComponentFields(TargetWorld, Entity, Component, KeysOf(*SavedFields));
+            Step.RecordBeforeComponentFields(TargetRuntime, Entity, Component, KeysOf(*SavedFields));
             Restored[Component] = *SavedFields;
         }
     }
-    if (Edits.Header.Contains("name")) {
-        Step.BeforeName(TargetWorld, Entity);
-        TargetWorld.GetOrAdd<world::NameComponent>(Entity).Name = Whole.StringOr("name");
+    if (Edits.FindName().has_value()) {
+        Step.RecordBeforeName(TargetRuntime, Entity);
+        TargetWorld.GetOrAdd<world::NameComponent>(Entity).Name = Whole.StringOr("Name");
     }
     if (core::Result<void> Applied = TargetRuntime.EditEntityComponents(Entity, Restored, core::FieldFilter::All);
         !Applied) {
@@ -794,7 +892,8 @@ core::Result<void> WorldEditor::PlaceNewInstances(world::World& Saved, std::span
     SourceWorld.Each<world::PrefabComponent>([&](world::EntityId Root, const world::PrefabComponent& Instance) {
         const core::Uuid Id = SourceWorld.GetUuid(Root);
         const auto* const Edits = TargetRuntime.GetSceneEdits().FindEntityEdits(Id);
-        const bool IsNew = Edits != nullptr && Edits->Spawned && !Saved.FindEntityByUuid(Id).IsValid();
+        const bool IsNew =
+            Edits != nullptr && Edits->Kind == world::EntityEditKind::Spawned && !Saved.FindEntityByUuid(Id).IsValid();
         if (Placed && IsNew && !std::ranges::contains(Discarded, Id)) {
             Placed = world::SpawnPrefabNow(Saved, {.Prefab = Instance.Path, .RootUuid = Id});
         }
@@ -804,7 +903,7 @@ core::Result<void> WorldEditor::PlaceNewInstances(world::World& Saved, std::span
 
 core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core::Uuid> Picked) {
     world::World& TargetWorld = MutableWorld();
-    world::World Saved(TargetWorld.GetDeterministicSeed());
+    world::World Saved(TargetWorld.GetRandomSeed());
     if (core::Result<void> Read = TargetRuntime.ReadSavedScene(Saved); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -820,24 +919,25 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
         const world::SceneEditSet::EntityEdits& Edits = *SceneEdits.FindEntityEdits(Id);
         const world::EntityId Entity = TargetWorld.FindEntityByUuid(Id);
         if (Entity.IsValid()) {
-            if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
+            if (core::Result<void> Free = CheckNotDraggedByPerson(Entity); !Free) {
                 return core::Fail(std::move(Free).error());
             }
         }
         const bool InFile = Saved.FindEntityByUuid(Id).IsValid();
-        if (Edits.Spawned && Entity.IsValid()) {
+        if (Edits.Kind == world::EntityEditKind::Spawned && Entity.IsValid()) {
             Spawned.push_back(Id);
         }
-        if (InFile && (Edits.Destroyed || Edits.ReplacesFileEntry)) {
+        if (InFile && (Edits.Kind == world::EntityEditKind::Despawned || Edits.ReplacesFileEntry)) {
             FromFile.push_back(Id);
         }
-        if (Edits.Spawned || Edits.Destroyed || !Entity.IsValid()) {
+        if (Edits.Kind == world::EntityEditKind::Spawned || Edits.Kind == world::EntityEditKind::Despawned ||
+            !Entity.IsValid()) {
             continue;
         }
         const std::optional<world::PrefabInstanceInfo> Instance = world::FindPrefabInstanceOf(TargetWorld, Entity);
         if (Instance.has_value() && std::ranges::contains(Discarded, TargetWorld.GetUuid(Instance->Root))) {
             const auto* const RootEdits = SceneEdits.FindEntityEdits(TargetWorld.GetUuid(Instance->Root));
-            if (RootEdits->Spawned && !InFile) {
+            if (RootEdits->Kind == world::EntityEditKind::Spawned && !InFile) {
                 continue;  // leaves with its root
             }
         }
@@ -850,7 +950,7 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
         Changed.push_back(Id);
     }
 
-    UndoStep& Step = RecordStep();
+    UndoStep& Step = OpenStep();
     for (const core::Uuid& Id : Changed) {
         const world::EntityId Entity = TargetWorld.FindEntityByUuid(Id);
         if (core::Result<void> Restored = RestoreSavedFields(Step, Saved, Entity, *SceneEdits.FindEntityEdits(Id));
@@ -864,22 +964,23 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
             continue;  // left with its parent
         }
         for (const world::EntityId Member : TargetWorld.CollectWithDescendants(Entity)) {
-            Step.BeforeEntityDestroyed(TargetWorld, Member);
+            Step.RecordBeforeEntityDespawned(TargetRuntime, Member);
         }
         TargetWorld.Despawn(Entity);
     }
     for (const core::Uuid& Id : FromFile) {
         const core::Json Whole = Saved.SerializeEntity(Saved.FindEntityByUuid(Id), core::FieldFilter::Saved);
-        const world::EntityId Entity = TargetWorld.SpawnWithUuid(Whole.StringOr("name"), Id);
-        Step.BeforeEntitySpawned(Id, false);
+        const world::EntityId Entity = TargetWorld.SpawnWithUuid(Whole.StringOr("Name"), Id);
+        Step.RecordBeforeEntitySpawned(TargetRuntime, Id, false);
         if (core::Result<void> Applied =
-                TargetWorld.ApplyEntityComponentsJson(Entity, Whole["components"], core::FieldFilter::All);
+                TargetWorld.ApplyEntityComponentsJson(Entity, Whole["Components"], core::FieldFilter::All);
             !Applied) {
             return core::Fail(std::move(Applied).error().WithContext(Id.ToString()));
         }
     }
     for (const core::Uuid& Id : Discarded) {
-        SceneEdits.RecordDiscarded(Id);
+        Step.RecordBeforeSceneEditsChange(TargetRuntime, Id);
+        SceneEdits.DiscardEntityEdits(Id);
     }
     TargetWorld.SyncTransforms();
     return Discarded;
@@ -898,7 +999,7 @@ core::Result<std::string> WorldEditor::FindNewPrefabFile(const core::PrefabPath&
         return core::Fail(
             core::ErrorCode::Refused,
             std::format(
-                "'{}' already exists; pick a new path (scene_load opens an existing prefab to edit it)",
+                "'{}' already exists; pick another name, or open the existing prefab to edit it",
                 Path.GetPath()
             )
         );
@@ -907,19 +1008,17 @@ core::Result<std::string> WorldEditor::FindNewPrefabFile(const core::PrefabPath&
 }
 
 core::Result<std::shared_ptr<const world::PrefabTemplate>> WorldEditor::WriteNewPrefabFile(
-    UndoStep& Step,
     const core::PrefabPath& Path,
     const std::string& Physical,
     const core::Json& File
 ) {
     world::World& TargetWorld = MutableWorld();
-    Step.BeforePrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
+    std::vector<std::filesystem::path> NewFolders = ListMissingFolders(platform::Utf8ToPath(Physical));
     if (core::Result<void> Written =
             TargetRuntime.GetVfs().WriteTextAtomic(Path.GetPath(), core::ToCanonicalJsonText(File));
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("prefab"));
     }
-    Step.AfterPrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
     // A deleted prefab of the same name may still be read.
     TargetWorld.GetPrefabs().Forget(Path);
     auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path);
@@ -928,6 +1027,7 @@ core::Result<std::shared_ptr<const world::PrefabTemplate>> WorldEditor::WriteNew
         std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
         return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
     }
+    OpenStep().RecordNewPrefabFile(TargetRuntime.GetVfs(), Path.GetPath(), std::move(NewFolders));
     return ReadBack;
 }
 
@@ -940,8 +1040,7 @@ core::Result<void> WorldEditor::CreatePrefabVariant(const core::PrefabPath& Base
     if (!Physical) {
         return core::Fail(Physical.error());
     }
-    if (const auto Written = WriteNewPrefabFile(RecordStep(), Path, *Physical, world::MakeEmptyPrefabVariant(Base));
-        !Written) {
+    if (const auto Written = WriteNewPrefabFile(Path, *Physical, world::MakeEmptyPrefabVariant(Base)); !Written) {
         return core::Fail(Written.error());
     }
     return {};
@@ -963,7 +1062,7 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
     world::World& TargetWorld = MutableWorld();
     const std::vector<world::EntityId> Selection = TargetWorld.CollectWithDescendants(Root);
     for (const world::EntityId Entity : Selection) {
-        if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
+        if (core::Result<void> Free = CheckNotDraggedByPerson(Entity); !Free) {
             return core::Fail(std::move(Free).error());
         }
     }
@@ -990,18 +1089,18 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
     }
 
     world::SceneSerializer::ToFileForm(TargetWorld, *Prefab);
-    UndoStep& Step = RecordStep();
-    const auto Written = WriteNewPrefabFile(Step, Path, *Physical, *Prefab);
+    const auto Written = WriteNewPrefabFile(Path, *Physical, *Prefab);
     if (!Written) {
         return core::Fail(Written.error());
     }
+    UndoStep& Step = OpenStep();
 
     std::map<core::Uuid, core::Uuid> Moved;
     for (const world::EntityId Entity : Selection) {
         const core::Uuid Id = TargetWorld.GetUuid(Entity);
         Moved.emplace(Id, MakePrefabInstanceUuid(Spawn.RootUuid, **Written, world::MakePrefabLocalUuid(Id)));
-        RecordDestroyed(Step, Entity);
     }
+    RecordDespawned(Step, Selection);
     const std::vector<world::EntityFields> LinksIntoIt = world::FindMovedLinks(TargetWorld, Moved);
     TargetWorld.Despawn(Root);
     if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
@@ -1016,7 +1115,7 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
     }
     for (const world::EntityFields& Linking : LinksIntoIt) {
         for (const auto& [Component, Fields] : Linking.Components.Members()) {
-            Step.BeforeComponentFields(TargetWorld, Linking.Entity, Component, KeysOf(Fields));
+            Step.RecordBeforeComponentFields(TargetRuntime, Linking.Entity, Component, KeysOf(Fields));
         }
         if (core::Result<void> Linked = ApplyFields(Linking.Entity, Linking.Components); !Linked) {
             return core::Fail(std::move(Linked).error());
@@ -1026,6 +1125,48 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
     TargetWorld.SyncTransforms();
     TargetRuntime.GetSceneEdits().RecordSpawn(TargetWorld, Instance);
     return Instance;
+}
+
+core::Result<void> WorldEditor::UnpackPrefab(world::EntityId Root) {
+    world::World& TargetWorld = MutableWorld();
+    if (!TargetWorld.Has<world::PrefabComponent>(Root)) {
+        return core::Fail(core::ErrorCode::InvalidData, "only the top entity of a prefab instance can be unpacked");
+    }
+    if (Root == TargetRuntime.FindOpenPrefabRoot()) {
+        return core::Fail(core::ErrorCode::Refused, "this is the prefab itself, which is open here");
+    }
+    if (TargetRuntime.HasPlayStarted()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "the game is playing, so the entities would keep what the game changed; stop it (sim_stop) first"
+        );
+    }
+    std::vector<core::Uuid> Parts = world::ListPrefabInstanceMembers(TargetWorld, Root);
+    Parts.insert(Parts.begin(), TargetWorld.GetUuid(Root));
+    for (const core::Uuid& Id : Parts) {
+        if (core::Result<void> Free = CheckNotDraggedByPerson(TargetWorld.FindEntityByUuid(Id)); !Free) {
+            return Free;
+        }
+    }
+    world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
+    UndoStep& Step = OpenStep();
+    Step.RecordBeforeComponentRemoved(TargetRuntime, Root, world::PrefabComponent::DescribeType().Name);
+    for (const core::Uuid& Id : Parts) {
+        Step.RecordBeforeSceneEditsChange(TargetRuntime, Id);
+    }
+    TargetWorld.Remove<world::PrefabComponent>(Root);
+    // The file's entry of the instance gives way to one that holds every value.
+    SceneEdits.RecordDespawned(TargetWorld, Root);
+    for (const core::Uuid& Id : Parts) {
+        const world::EntityId Part = TargetWorld.FindEntityByUuid(Id);
+        if (Part != Root) {
+            SceneEdits.DiscardEntityEdits(Id);
+        }
+        if (TargetWorld.IsAlive(Part)) {
+            SceneEdits.RecordSpawn(TargetWorld, Part);
+        }
+    }
+    return {};
 }
 
 core::Result<core::Json> WorldEditor::PatchTuning(std::string_view Domain, const core::Json& Patch) {
@@ -1039,22 +1180,28 @@ core::Result<core::Json> WorldEditor::PatchTuning(std::string_view Domain, const
         }
         return Fields;
     };
+    if (core::Result<void> Free = CheckNotDraggedByPerson(Domain, std::format("tuning '{}'", Domain)); !Free) {
+        return core::Fail(std::move(Free).error());
+    }
     const core::Json Before = ReadFields();
     core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Patch);
     if (!Patched) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }
     if (const core::Json Now = ReadFields(); Now != Before) {
-        RecordStep().AfterTuningPatch(Domain, Before, Now);
+        OpenStep().RecordAfterTuningPatch(Domain, Before, Now);
     }
     return Patched;
 }
 
 core::Result<core::Json> WorldEditor::PatchMaterial(std::string_view Path, const core::Json& Fields) {
+    if (core::Result<void> Free = CheckNotDraggedByPerson(Path, std::format("material '{}'", Path)); !Free) {
+        return core::Fail(std::move(Free).error());
+    }
     const core::Json Before = runtime::DescribeMaterialLook(TargetRuntime, Path);
     core::Result<core::Json> Patched = agent::PatchMaterial(TargetRuntime, Path, Fields);
     if (Patched) {
-        RecordStep().AfterMaterialChange(Path, Before, runtime::DescribeMaterialLook(TargetRuntime, Path));
+        OpenStep().RecordAfterMaterialChange(Path, Before, runtime::DescribeMaterialLook(TargetRuntime, Path));
     }
     return Patched;
 }
@@ -1064,8 +1211,8 @@ u32 WorldEditor::ResetMaterials(std::string_view Path) {
     const u32 ResetCount = runtime::ResetMaterialOverrides(TargetRuntime, Path);
     for (const auto& [Overridden, Look] : Before.Members()) {
         if (Path.empty() || Path == Overridden) {
-            RecordStep()
-                .AfterMaterialChange(Overridden, Look, runtime::DescribeMaterialLook(TargetRuntime, Overridden));
+            OpenStep()
+                .RecordAfterMaterialChange(Overridden, Look, runtime::DescribeMaterialLook(TargetRuntime, Overridden));
         }
     }
     return ResetCount;
@@ -1091,6 +1238,9 @@ core::Result<std::string> WorldEditor::ChangeParticleEffect(
     if (!Path) {
         return Path;
     }
+    if (core::Result<void> Free = CheckNotDraggedByPerson(*Path, std::format("effect '{}'", *Path)); !Free) {
+        return core::Fail(std::move(Free).error());
+    }
     const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.GetParticleEffectEdits().Read(*Path);
     if (!Before) {
         return core::Fail(Before.error());
@@ -1103,7 +1253,7 @@ core::Result<std::string> WorldEditor::ChangeParticleEffect(
         return core::Fail(Now.error());
     }
     if (!(Now->Root == Before->Root)) {
-        RecordStep().AfterParticleEffectEdit(*Path, Before->Root, Now->Root);
+        OpenStep().RecordAfterParticleEffectEdit(*Path, Before->Root, Now->Root);
     }
     return Path;
 }

@@ -1,110 +1,110 @@
 {
-  "schema_version": 5,
-  "screen": "light_tab",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "light_tab",
+  "Entities": [
     {
-      "name": "light_tab",
-      "components": {
+      "Name": "light_tab",
+      "Components": {
         "Button": {
-          "style": "toon_tab"
+          "Style": "toon_tab"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "52px",
-          "padding_left": "22px",
-          "padding_right": "22px"
+          "AlignItems": "Center",
+          "Height": "52px",
+          "Padding.Left": "22px",
+          "Padding.Right": "22px"
         },
         "Panel": {
-          "style": "toon_none"
+          "Style": "toon_none"
         },
         "UiAction": {
-          "name": "toon_showcase.choose_light"
+          "Name": "toon_showcase.choose_light"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "label",
-      "components": {
+      "Name": "label",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "light_tab"
+          "Parent": "light_tab"
         },
         "Text": {
-          "key": "toon_light.day",
-          "style": "toon_tab"
+          "Key": "toon_light.day",
+          "Style": "toon_tab"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "current",
-      "components": {
+      "Name": "current",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "light_tab"
+          "Parent": "light_tab"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "100%",
-          "justify_content": "Center",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "AlignItems": "Center",
+          "Height": "100%",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "toon_on"
+          "Style": "toon_on"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.current",
-              "to": "Visibility.value"
+              "From": "item.Current",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "label_on",
-      "components": {
+      "Name": "label_on",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "current"
+          "Parent": "current"
         },
         "Text": {
-          "key": "toon_light.day",
-          "style": "toon_tab_on"
+          "Key": "toon_light.day",
+          "Style": "toon_tab_on"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     }
   ],
-  "preview_item": {
-    "current": false,
-    "name_key": "toon_light.day"
+  "PreviewItem": {
+    "Current": false,
+    "NameKey": "toon_light.day"
   }
 }

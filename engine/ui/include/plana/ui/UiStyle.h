@@ -109,7 +109,7 @@ struct UiTextInputStyle {
 struct UiStylesRead;
 
 struct UiStyles {
-    static constexpr std::string_view ResourceName = "UiStyles";
+    static constexpr bool IsEngineResource = true;
 
     std::unordered_map<core::StringId, core::Vec4, core::StringIdHasher> Palette;
     std::unordered_map<core::StringId, UiTextStyle, core::StringIdHasher> TextStyles;

@@ -96,7 +96,7 @@ public:
                 if (WasThere && std::memcmp(Last.Bytes.data(), Component, Descriptor->SizeBytes) == 0 &&
                     std::ranges::none_of(Descriptor->Fields, [&](const core::FieldDescriptor& Field) {
                         return MayChangeElsewhere(Field) &&
-                            Field.ReadJson(Component, core::FieldFilter::All) != (*Last.Fields)[Field.JsonKey];
+                            Field.ReadJson(Component, core::FieldFilter::All) != (*Last.Fields)[Field.Name];
                     })) {
                     continue;
                 }
@@ -178,8 +178,8 @@ private:
                 continue;
             }
             for (const core::FieldDescriptor& Field : Type.Fields) {
-                if ((*Change.After)[Field.JsonKey] != (*Change.Before)[Field.JsonKey]) {
-                    Written[Type.Name + "." + Field.CppName].insert(System.Name);
+                if ((*Change.After)[Field.Name] != (*Change.Before)[Field.Name]) {
+                    Written[Type.Name + "." + Field.Name].insert(System.Name);
                 }
             }
         }
@@ -259,7 +259,7 @@ TEST_CASE(
 
     for (i32 Tick = 0; Tick < 150; ++Tick) {
         platform::InputFrame Frame{};
-        Frame.MoveAxis = core::Vec2{0.3f, 1.0f};
+        Frame.InjectedMove = core::Vec2{0.3f, 1.0f};
         Frame.LookDelta = (Tick % 3 == 0) ? core::Vec2{2.0f, 0.5f} : core::Vec2{0.0f, 0.0f};
         Frame.SetKeyDown(platform::KeyCode::LeftShift, Tick >= 30 && Tick < 60);
         Frame.SetKeyDown(platform::KeyCode::Space, Tick == 70);
@@ -293,7 +293,7 @@ TEST_CASE("Engine systems write only their own runtime components (showcase)", "
             );
         }
         platform::InputFrame Frame{};
-        Frame.MoveAxis = core::Vec2{0.0f, 1.0f};
+        Frame.InjectedMove = core::Vec2{0.0f, 1.0f};
         Frame.LookDelta = core::Vec2{1.0f, 0.0f};
         Engine.GetPlatform().InjectInput(Frame);
         REQUIRE(Engine.StepFrame());

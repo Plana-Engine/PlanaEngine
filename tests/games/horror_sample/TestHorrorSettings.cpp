@@ -46,12 +46,10 @@ TEST_CASE("Horror Sample: the settings dropdown lists the graphics qualities fro
     CHECK(GraphicsQualityRow(GraphicsQuality::High) == 0u);
     CHECK(GraphicsQualityRow(GraphicsQuality::Medium) == 1u);
     CHECK(GraphicsQualityRow(GraphicsQuality::Low) == 2u);
-    CHECK(GraphicsQualityOfRow(0.0f) == GraphicsQuality::High);
-    CHECK(GraphicsQualityOfRow(1.0f) == GraphicsQuality::Medium);
-    CHECK(GraphicsQualityOfRow(2.0f) == GraphicsQuality::Low);
-    CHECK_FALSE(GraphicsQualityOfRow(3.0f).has_value());
-    CHECK_FALSE(GraphicsQualityOfRow(-1.0f).has_value());
-    CHECK_FALSE(GraphicsQualityOfRow(0.5f).has_value());
+    CHECK(GraphicsQualityOfRow(0u) == GraphicsQuality::High);
+    CHECK(GraphicsQualityOfRow(1u) == GraphicsQuality::Medium);
+    CHECK(GraphicsQualityOfRow(2u) == GraphicsQuality::Low);
+    CHECK_FALSE(GraphicsQualityOfRow(3u).has_value());
 }
 
 TEST_CASE(
@@ -75,13 +73,17 @@ TEST_CASE(
         REQUIRE(Engine.StepFrame());
         CHECK(ShownRow(Engine) == 0u);
 
-        Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "horror.graphics_quality"_id, .Input = 2.0f});
+        Engine.GetWorld().SendRequest(
+            gameplay::UiActionRequest{.Action = "horror.graphics_quality"_id, .Value = {.Option = 2u}}
+        );
         REQUIRE(Engine.StepFrames(2) == 2u);
         CHECK(EngineQuality(Engine) == GraphicsQuality::Low);
         CHECK(ShownRow(Engine) == 2u);
         CHECK(std::filesystem::exists(Saves.Path / "settings.json"));
 
-        Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "horror.graphics_quality"_id, .Input = 7.0f});
+        Engine.GetWorld().SendRequest(
+            gameplay::UiActionRequest{.Action = "horror.graphics_quality"_id, .Value = {.Option = 7u}}
+        );
         REQUIRE(Engine.StepFrames(2) == 2u);
         CHECK(EngineQuality(Engine) == GraphicsQuality::Low);
         Engine.Shutdown();
@@ -134,7 +136,9 @@ TEST_CASE(
     CHECK(ShownText("settings_heading") == "그래픽 설정");
     CHECK(ShownText("quality_face") == "높음");
 
-    Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "horror.graphics_quality"_id, .Input = 1.0f});
+    Engine.GetWorld().SendRequest(
+        gameplay::UiActionRequest{.Action = "horror.graphics_quality"_id, .Value = {.Option = 1u}}
+    );
     REQUIRE(Engine.StepFrames(3) == 3u);
     CHECK(EngineQuality(Engine) == GraphicsQuality::Medium);
     CHECK(ShownText("quality_face") == "중간");

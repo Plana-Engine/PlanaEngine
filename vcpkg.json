@@ -47,10 +47,7 @@
     "cooker": {
       "description": "Offline glTF 2.0 and FBX, mesh optimization, and texture asset cooker",
       "dependencies": [
-        {
-          "name": "directxtex",
-          "default-features": false
-        },
+        "bc7enc",
         "fastgltf",
         "meshoptimizer",
         "stb",

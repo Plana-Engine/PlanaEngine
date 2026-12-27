@@ -18,7 +18,7 @@ bool LoadCookedMaterial(
     std::string& OutSourceName
 ) {
     const asset::MaterialLease Lease = Assets.LoadMaterialSync(MaterialPath);
-    const asset::MaterialAssetPtr Material = Assets.GetMaterial(Lease.Get());
+    const asset::MaterialAssetPtr Material = Assets.TryGetMaterial(Lease.Get());
     if (Material) {
         OutDescription = Material->Description;
         OutSourceName = Material->SourceName;
@@ -97,7 +97,9 @@ core::Result<void> RestoreMaterialLook(
             Look[Field] = Value;
         }
     }
-    if (Look == asset::DescribeMaterialRuleFields(Cooked)) {
+    // Until the last save is cooked, the file holds that and not what is cooked.
+    if (Look == asset::DescribeMaterialRuleFields(Cooked) &&
+        TargetRuntime.GetSavedMaterialLook(MaterialPath).IsNull()) {
         ResetMaterialOverrides(TargetRuntime, MaterialPath);
         return {};
     }

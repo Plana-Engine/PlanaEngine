@@ -6,10 +6,11 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestRecordedLog.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
@@ -80,12 +81,13 @@ namespace {
 }  // namespace
 
 TEST_CASE("Reflection probes order smallest first and keep their slots", "[render][probes]") {
+    const core::WorldPosition64 Camera{0.0, 1.0, 0.0};
     const std::vector<render::RenderReflectionProbe> Probes{
         MakeProbe(1u, {10.0f, 5.0f, 10.0f}),
         MakeProbe(2u, {2.0f, 2.0f, 2.0f}),
         MakeProbe(3u, {4.0f, 2.0f, 4.0f}),
     };
-    const std::vector<u32> Order = render::OrderReflectionProbes(Probes);
+    const std::vector<u32> Order = render::OrderReflectionProbes(Probes, Camera);
     REQUIRE(Order == std::vector<u32>{1u, 2u, 0u});
 
     std::array<u64, render::MaxReflectionProbes> Slots{};
@@ -97,7 +99,7 @@ TEST_CASE("Reflection probes order smallest first and keep their slots", "[rende
         MakeProbe(4u, {1.0f, 1.0f, 1.0f}),
         MakeProbe(3u, {4.0f, 2.0f, 4.0f}),
     };
-    const std::vector<u32> LaterOrder = render::OrderReflectionProbes(Later);
+    const std::vector<u32> LaterOrder = render::OrderReflectionProbes(Later, Camera);
     REQUIRE(LaterOrder == std::vector<u32>{1u, 2u, 0u});
     const std::vector<u32> LaterSlots = render::AssignReflectionProbeSlots(Later, LaterOrder, Slots);
     CHECK(LaterSlots == std::vector<u32>{0u, 1u, 2u});
@@ -110,9 +112,38 @@ TEST_CASE("Reflection probes order smallest first and keep their slots", "[rende
         const f32 Half = 1.0f + static_cast<f32>(Index);
         Many.push_back(MakeProbe(100u + Index, {Half, Half, Half}));
     }
-    const std::vector<u32> ManyOrder = render::OrderReflectionProbes(Many);
+    const std::vector<u32> ManyOrder = render::OrderReflectionProbes(Many, Camera);
     REQUIRE(ManyOrder.size() == render::MaxReflectionProbes);
     CHECK(ManyOrder.back() == render::MaxReflectionProbes - 1u);
+}
+
+TEST_CASE("The room the camera stands in keeps its reflection probe among many smaller ones", "[render][probes]") {
+    std::vector<render::RenderReflectionProbe> Rooms;
+    for (u32 Index = 0; Index < render::MaxReflectionProbes + 4u; ++Index) {
+        const f32 Half = Index == 0u ? 6.0f : 1.0f;
+        Rooms.push_back(MakeProbe(1u + Index, {Half, Half, Half}, 20.0 * Index));
+    }
+    const std::vector<u32> Order = render::OrderReflectionProbes(Rooms, core::WorldPosition64{5.0, 1.0, 0.0});
+    CHECK(Order == std::vector<u32>{1u, 2u, 3u, 4u, 5u, 6u, 7u, 0u});
+}
+
+TEST_CASE("More reflection probes than there is room for are reported once", "[render][probes]") {
+    render::Renderer TargetRenderer;
+    if (!TargetRenderer.Initialize(
+            render::RendererConfig{.Width = 64, .Height = 48, .EnableValidation = true, .EnableSwapchain = false}
+        )) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping reflection probe test");
+    }
+    render::RenderScene Scene = MakeClosedRoom(true);
+    for (u32 Index = 0; Index < render::MaxReflectionProbes; ++Index) {
+        Scene.ReflectionProbes.push_back(MakeProbe(100u + Index, {1.0f, 1.0f, 1.0f}, 20.0 + Index));
+    }
+    TargetRenderer.SetRenderScene(std::move(Scene));
+    test::RecordedLog Log(core::LogCategory::Render);
+    for (u32 Frame = 0; Frame < 3u; ++Frame) {
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    CHECK(Log.Count("reflection probes", "nearest to the camera") == 1);
 }
 
 TEST_CASE("Reflection probe capture keys change with position, recapture counter and content", "[render][probes]") {
@@ -198,7 +229,7 @@ TEST_CASE("A reflection probe lights a room with a lamp the same under a black s
 
     const auto RenderRoom = [&TargetRenderer](bool WithProbe, f32 SkyIntensity) {
         render::RenderScene Scene = MakeClosedRoom(WithProbe);
-        Scene.Environment.IblIntensity = SkyIntensity;
+        Scene.Environment.SkyIntensity = SkyIntensity;
         render::RenderLocalLight Lamp{};
         Lamp.Type = render::RenderLocalLightType::Point;
         Lamp.WorldPosition = core::WorldPosition64{0.0, 2.5, 0.0};
@@ -239,7 +270,7 @@ TEST_CASE("A reflection probe captures the same room under an orthographic camer
 
     const auto DrawRoom = [&TargetRenderer](bool Orthographic, u32 RecaptureSerial) {
         render::RenderScene Scene = MakeClosedRoom(true);
-        Scene.Environment.IblIntensity = 0.0f;
+        Scene.Environment.SkyIntensity = 0.0f;
         Scene.Camera.Orthographic = Orthographic;
         Scene.Camera.OrthographicHeight = 2.0f;
         Scene.ReflectionProbes.front().RecaptureSerial = RecaptureSerial;
@@ -266,6 +297,64 @@ TEST_CASE("A reflection probe captures the same room under an orthographic camer
     const render::ImageRgba8 CapturedInOrthographic = ReadImage();
     const double Difference = plana::test::MeanAbsoluteDifference(CapturedInPerspective, CapturedInOrthographic);
     INFO("mean difference " << Difference * 255.0 << " of 255");
+    CHECK(Difference * 255.0 < 0.05);
+
+    TargetRenderer.Shutdown();
+}
+
+TEST_CASE("A reflection probe sees the shadow of a lamp that the camera does not look at", "[render][probes]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe lamp shadow test");
+    }
+
+    const auto DrawRoom = [&TargetRenderer](const core::Vec3& Forward, u32 RecaptureSerial) {
+        render::RenderScene Scene = MakeClosedRoom(true);
+        Scene.Environment.SkyIntensity = 0.0f;
+        Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.5, -1.0};
+        Scene.Camera.Forward = Forward;
+        Scene.ReflectionProbes.front().RecaptureSerial = RecaptureSerial;
+        render::RenderLocalLight InRoom{};
+        InRoom.Type = render::RenderLocalLightType::Point;
+        InRoom.WorldPosition = core::WorldPosition64{0.0, 2.5, -1.5};
+        InRoom.Intensity = 2.0f;
+        InRoom.RangeM = 10.0f;
+        Scene.LocalLights.push_back(InRoom);
+        render::RenderLocalLight BehindTheWall{};
+        BehindTheWall.Type = render::RenderLocalLightType::Point;
+        BehindTheWall.WorldPosition = core::WorldPosition64{0.0, 1.5, 4.5};
+        BehindTheWall.Intensity = 200.0f;
+        BehindTheWall.RangeM = 5.0f;
+        BehindTheWall.CastShadows = true;
+        Scene.LocalLights.push_back(BehindTheWall);
+        TargetRenderer.SetRenderScene(std::move(Scene));
+        for (u32 Frame = 0; Frame < 10u; ++Frame) {
+            REQUIRE(TargetRenderer.RenderFrame(true));
+        }
+    };
+    const auto ReadImage = [&TargetRenderer] {
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        return Image;
+    };
+    const core::Vec3 AwayFromLamp = core::Axis::Forward;
+    const core::Vec3 TowardLamp = -core::Axis::Forward;
+    DrawRoom(TowardLamp, 0u);
+    DrawRoom(AwayFromLamp, 0u);
+    const render::ImageRgba8 CapturedFacingLamp = ReadImage();
+    DrawRoom(AwayFromLamp, 1u);
+    const render::ImageRgba8 CapturedFacingAway = ReadImage();
+    const double Difference = plana::test::MeanAbsoluteDifference(CapturedFacingLamp, CapturedFacingAway);
+    INFO("mean difference " << Difference * 255.0 << " of 255");
+    CHECK(MeanLuminance(CapturedFacingLamp) > 1.0);
     CHECK(Difference * 255.0 < 0.05);
 
     TargetRenderer.Shutdown();
@@ -320,7 +409,7 @@ TEST_CASE("Probe resolution, texture anisotropy and cascade split change between
     CHECK(Capture() == Default);
 
     const auto FirstSplit = [&]() {
-        return test::ValueOf(TargetRenderer.Inspect()["csm_split_distances_m"][0].AsF32());
+        return test::ValueOf(TargetRenderer.Inspect()["CsmSplitDistancesM"][0].AsF32());
     };
     Scene.Environment.ShadowCascadeSplitBlend = 0.0f;
     RenderFrames(Scene);
@@ -353,7 +442,7 @@ TEST_CASE("Every reflection probe is captured while the sun keeps turning", "[re
     Scene.ReflectionProbes.push_back(MakeProbe(43u, core::Vec3{4.0f, 2.0f, 4.0f}));
     Scene.Environment.SunIntensity = 1.0f;
     for (u32 Frame = 0; Frame < 70u; ++Frame) {
-        Scene.SunDirection = glm::normalize(core::Vec3{0.5f, 0.8f, 0.001f * static_cast<f32>(Frame)});
+        Scene.DirectionToSun = glm::normalize(core::Vec3{0.5f, 0.8f, 0.001f * static_cast<f32>(Frame)});
         TargetRenderer.SetRenderScene(Scene);
         REQUIRE(TargetRenderer.RenderFrame(false));
     }
@@ -388,7 +477,7 @@ TEST_CASE("A captured reflection probe follows the exposure of the camera at onc
     const auto RenderAt = [&](u64 ProbeId, f32 Ev100, u32 Frames) {
         render::RenderScene Scene = MakeClosedRoom(false);
         Scene.ReflectionProbes.push_back(MakeProbe(ProbeId, core::Vec3{4.0f, 2.0f, 4.0f}));
-        Scene.Environment.IblIntensity = 0.0f;
+        Scene.Environment.SkyIntensity = 0.0f;
         Scene.PostProcess.CameraExposureEv100 = Ev100;
         render::RenderLocalLight Lamp{};
         Lamp.WorldPosition = core::WorldPosition64{0.0, 2.5, 0.0};
@@ -420,7 +509,7 @@ TEST_CASE("A reflection probe shows the light that probe GI brings into the room
     plana::test::ScopedTemporaryDirectory Temporary{"plana_probe_gi_reflection_test"};
     platform::VirtualFileSystem Files;
     Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Files, Jobs));
@@ -448,7 +537,7 @@ TEST_CASE("A reflection probe shows the light that probe GI brings into the room
 
     // The lamp lights only the floor under it, so the upper walls have nothing but the light of the GI.
     render::RenderScene Scene = MakeClosedRoom(true);
-    Scene.Environment.IblIntensity = 0.0f;
+    Scene.Environment.SkyIntensity = 0.0f;
     Scene.PostProcess.Gi.Enabled = true;
     for (render::RenderObject& Wall : Scene.Objects) {
         Wall.TintColor = core::Vec4{0.8f, 0.8f, 0.8f, 1.0f};
@@ -471,7 +560,7 @@ TEST_CASE("A reflection probe shows the light that probe GI brings into the room
     render::RenderObject Ball = MakeBox({0.0f, 1.5f, -1.5f}, {1.0f, 1.0f, 1.0f});
     Ball.MeshKind = render::RenderMeshKind::Sphere;
     Ball.MaterialOverridePath = core::StringId::FromText("engine://test/mirror");
-    Ball.WaitForAssetLoad = true;
+    Ball.WaitForAssets = true;
     Ball.TintColor = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
     Scene.Objects.push_back(Ball);
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.5, 2.0};

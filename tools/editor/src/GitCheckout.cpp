@@ -15,7 +15,11 @@ namespace {
 
 // Empty when the file cannot be read.
 [[nodiscard]] std::string ReadTrimmed(const std::filesystem::path& File) {
-    return std::string(core::TrimAscii(platform::ReadFileText(File).value_or(std::string())));
+    const core::Result<std::string> Text = platform::ReadFileText(File);
+    if (!Text) {
+        return {};
+    }
+    return std::string(core::TrimAscii(*Text));
 }
 
 // A worktree's and a submodule's .git is a file that names the real folder ("gitdir: <path>").

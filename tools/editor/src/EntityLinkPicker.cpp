@@ -11,6 +11,8 @@
 #include "EntitySelection.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/world/Components.h"
+#include "plana/world/World.h"
 
 namespace plana::editor {
 
@@ -25,7 +27,8 @@ core::Uuid ReadLink(const core::Json& Value) {
 // The entities above it, outermost first, which tells entities of the same name apart.
 std::string DescribePlace(const world::World& World, world::EntityId Entity) {
     std::string Place;
-    for (world::EntityId Above = ParentOf(World, Entity); World.IsAlive(Above); Above = ParentOf(World, Above)) {
+    for (world::EntityId Above = world::ParentOf(World, Entity); World.IsAlive(Above);
+         Above = world::ParentOf(World, Above)) {
         Place = Place.empty() ? EntityLabel(World, Above) : std::format("{} / {}", EntityLabel(World, Above), Place);
     }
     return Place;
@@ -58,11 +61,11 @@ void ShowEntityLinks(const EditorContext& Editor, FieldRows& Rows, usize First) 
 void EntityLinkPicker::SetField(const std::vector<FieldRowSource>& Rows) {
     WaitsForClick = false;
     const FieldRowSource& Row = Rows.front();
-    const std::string_view Name = Row.Field->CppName;
+    const std::string_view Name = Row.Field->Name;
     Field = LinkField{
         .Entities = {},
         .Component = Row.Owner,
-        .Key = Row.Field->JsonKey,
+        .Key = Row.Field->Name,
         .Label = SpaceWords(Name.substr(Name.find('.') + 1u)),
     };
     for (const FieldRowSource& Edited : Rows) {

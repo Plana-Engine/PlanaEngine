@@ -1,5 +1,5 @@
 // A sequence preview shows a cutscene while editing. The simulation stays paused, so the game does not start, and the
-// sequence jumps to any time with the same request a game sends. While it plays, FixedTime::PreviewsSequence lets only
+// sequence jumps to any time with the same request a game sends. While it plays, TimePause::SequencePreview lets only
 // the sequence's clock, sound and animation move on. What it moved leaves with the world that StopPlay loads again.
 
 #include <algorithm>
@@ -95,7 +95,8 @@ std::optional<SequenceInfo> SequenceService::Describe(
         const SequenceTrack& Track = Tracks[Index];
         const SequenceTrackCache& Cache = Found->second.Tracks[Index];
         SequenceTrackInfo& Out = Info.Tracks.emplace_back(SequenceTrackInfo{.Name = Track.Name, .Type = Track.Type});
-        const asset::AnimationAssetPtr Clip = Cache.Clip.HoldsSlot() ? Assets.GetAnimation(Cache.Clip.Get()) : nullptr;
+        const asset::AnimationAssetPtr Clip =
+            Cache.Clip.HoldsSlot() ? Assets.TryGetAnimation(Cache.Clip.Get()) : nullptr;
         if (Track.Type == SequenceTrackType::Audio) {
             if (Cache.Stream.IsValid()) {
                 const f64 SoundSec =
@@ -135,7 +136,7 @@ core::Result<void> Runtime::PreviewSequence(const core::Uuid& Player, std::optio
         );
     }
     if (TimeSec.has_value() && (!std::isfinite(*TimeSec) || *TimeSec < 0.0)) {
-        return core::Fail(core::ErrorCode::InvalidData, "time_sec must be a time from 0");
+        return core::Fail(core::ErrorCode::InvalidData, "TimeSec must be a time from 0");
     }
     world::World& World = Self->ActiveWorld;
     const world::EntityId Entity = World.FindEntityByUuid(Player);
@@ -159,15 +160,11 @@ core::Result<void> Runtime::PreviewSequence(const core::Uuid& Player, std::optio
             .Paused = !Playing,
         }
     );
-    if (!Self->Preview.has_value()) {
-        // The viewer camera keeps its lens while the shots change the game camera's.
-        Self->ViewerCamera.FovY = Self->GameCameraFovY();
-    }
     Self->Preview = Impl::SequencePreviewState{.Player = Player, .Playing = Playing, .SeekSec = TimeSec};
     return {};
 }
 
-std::optional<SequencePreview> Runtime::GetSequencePreview() const {
+std::optional<SequencePreview> Runtime::TryGetSequencePreview() const {
     if (!Self->Preview.has_value()) {
         return std::nullopt;
     }

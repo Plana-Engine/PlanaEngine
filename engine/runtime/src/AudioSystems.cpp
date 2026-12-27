@@ -15,6 +15,7 @@
 #include "plana/audio/AudioEngine.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/ActiveCamera.h"
@@ -79,8 +80,8 @@ void UpdateAudio(AudioUpdateWorld& World) {
     u64 Frames = Clock.TakeTickFrames(Time.StepSec * Time.Speed);
     while (Frames > 0u) {
         const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
-        Audio.ReadFrames(Chunk, {});
-        Clock.Frames += Time.PausedByGame ? 0u : Chunk;
+        Audio.MixFrames(Chunk, {});
+        Clock.Frames += Time.IsPausedByGame() ? 0u : Chunk;
         Frames -= Chunk;
     }
 }
@@ -116,10 +117,6 @@ void PlayFootsteps(FootstepsWorld& World) {
             World.SendRequest(world::SoundPlayRequest{.Cue = Footsteps->Cue, .Emitter = Notify.Source});
         }
     }
-}
-
-[[nodiscard]] f32 StepToward(f32 Value, f32 Target, f32 Step) {
-    return Value + std::clamp(Target - Value, -Step, Step);
 }
 
 constexpr f32 OcclusionChangeSec = 0.15f;
@@ -206,7 +203,7 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
     if (!Audio.IsInitialized()) {
         return;
     }
-    HoldWorldSounds(Audio, World.GetResource<world::FixedTime>().PausedByGame);
+    SetWorldSoundsPaused(Audio, World.GetResource<world::FixedTime>().IsPausedByGame());
     CloseEndedVoices(Audio);
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Listener =
@@ -224,8 +221,8 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
     UpdateVoices(World, Listener, DeltaSec);
 }
 
-void SoundPlayer::HoldWorldSounds(audio::AudioEngine& Audio, bool Held) {
-    if (std::exchange(WorldSoundsHeld, Held) == Held) {
+void SoundPlayer::SetWorldSoundsPaused(audio::AudioEngine& Audio, bool Held) {
+    if (std::exchange(WorldSoundsPaused, Held) == Held) {
         return;
     }
     for (const SoundVoice& Voice : Voices) {
@@ -242,8 +239,7 @@ void SoundPlayer::HoldWorldSounds(audio::AudioEngine& Audio, bool Held) {
 
 const std::vector<u8>& SoundPlayer::GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound) {
     // A sound cooked again has a new cooked path, so its old bytes are not found.
-    const std::string Cooked = Assets.ResolveCookedPath(Sound.GetPath());
-    const auto [Found, IsNew] = Files.try_emplace(Cooked.empty() ? Sound.GetPath() : Cooked);
+    const auto [Found, IsNew] = Files.try_emplace(Assets.FindCookedPath(Sound.GetPath()).value_or(Sound.GetPath()));
     if (IsNew) {
         if (core::Result<std::vector<u8>> Bytes = ReadSoundFile(Vfs, Assets, Sound)) {
             Found->second = *std::move(Bytes);
@@ -358,7 +354,7 @@ void SoundPlayer::StartSound(PlaySoundsWorld& World, const SoundStart& Start) {
         Audio.SetStreamThroughEffects(*Opened);
     }
     Audio.SetStreamLooping(*Opened, Start.Looping);
-    if (!WorldSoundsHeld || !Request.Spatial) {
+    if (!WorldSoundsPaused || !Request.Spatial) {
         Audio.Play(*Opened);
     }
     Voices.push_back(
@@ -458,7 +454,7 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
                 Physics != nullptr && IsBehindWall(*Physics, Listener->Position, Voice.Position, EmitterEntity);
             const f32 Target = Behind ? 1.0f : 0.0f;
             const f32 Before = Voice.Occlusion.value_or(Target);
-            const f32 Now = StepToward(Before, Target, OcclusionStep);
+            const f32 Now = core::MoveToward(Before, Target, OcclusionStep);
             Voice.Occlusion = Now;
             if (Now > 0.0f || Before > 0.0f) {
                 const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Now);
@@ -475,9 +471,9 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
 
 core::Json SoundPlayer::Inspect() const {
     return core::Json{
-        {"playing", Voices.size()},
-        {"max", MaxVoices},
-        {"requests_over_limit", LimitedCount},
+        {"Playing", Voices.size()},
+        {"Max", MaxVoices},
+        {"RequestsOverLimit", LimitedCount},
     };
 }
 
@@ -487,7 +483,7 @@ void SoundPlayer::UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZon
         TargetWetGain = audio::DecibelsToGain(Zone->WetDb);
         ReverbDecaySec = Zone->DecaySec;
     }
-    ReverbWetGain = StepToward(ReverbWetGain, TargetWetGain, DeltaSec / ReverbChangeSec);
+    ReverbWetGain = core::MoveToward(ReverbWetGain, TargetWetGain, DeltaSec / ReverbChangeSec);
     Audio.SetEffectsReverb(ReverbDecaySec, ReverbWetGain);
 }
 

@@ -30,7 +30,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-ik";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
@@ -84,17 +84,17 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     };
 
     HeroLookAt->Weight = 1.0f;
-    HeroLookAt->TargetWorld = core::WorldPosition64{-2.5, 1.50, -2.0};
+    HeroLookAt->TargetWorldPosition = core::WorldPosition64{-2.5, 1.50, -2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadForwardLeft = EvaluateHeadGazeDirection();
 
-    HeroLookAt->TargetWorld = core::WorldPosition64{3.5, 1.50, -2.0};
+    HeroLookAt->TargetWorldPosition = core::WorldPosition64{3.5, 1.50, -2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadForwardRight = EvaluateHeadGazeDirection();
     CHECK(HeadForwardLeft.x < -0.15f);
     CHECK(HeadForwardRight.x > 0.15f);
 
-    HeroLookAt->TargetWorld = core::WorldPosition64{0.4, 1.50, 5.0};
+    HeroLookAt->TargetWorldPosition = core::WorldPosition64{0.4, 1.50, 5.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec3 HeadForwardClamped = EvaluateHeadGazeDirection();
     CHECK(HeadForwardClamped.z < 0.35f);
@@ -130,7 +130,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
             }
         );
         const core::Vec3 AimForward = Poses[0].Rotation * core::Axis::Forward;
-        CHECK(core::YawOf(AimForward) == Catch::Approx(DesiredYaw).margin(1e-3f));
+        CHECK(core::YawRadOf(AimForward) == Catch::Approx(DesiredYaw).margin(1e-3f));
     }
 
     {
@@ -143,12 +143,12 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         const core::ScopeExit RemoveSink([Sink] {
             core::Logger::RemoveSink(Sink);
         });
-        HeroLookAt->TargetWorld = core::WorldPosition64{std::numeric_limits<f64>::quiet_NaN(), 1.50, -2.0};
+        HeroLookAt->TargetWorldPosition = core::WorldPosition64{std::numeric_limits<f64>::quiet_NaN(), 1.50, -2.0};
         REQUIRE(Engine.StepFrames(4) == 4ULL);
         asset::AssetManager& Assets = Engine.GetAssetManager();
         const asset::SkeletonLease SkeletonLease =
             Assets.LoadSkeletonSync(WorldRef.Get<anim::SkinnedMeshComponent>(Hero).SkeletonAssetPath.GetPath());
-        const asset::SkeletonAssetPtr HeroSkeleton = Assets.GetSkeleton(SkeletonLease.Get());
+        const asset::SkeletonAssetPtr HeroSkeleton = Assets.TryGetSkeleton(SkeletonLease.Get());
         REQUIRE(HeroSkeleton != nullptr);
         const auto& HeroPoses = WorldRef.Get<anim::SkinnedMeshRuntimeComponent>(Hero).LocalPoses;
         CHECK(
@@ -162,7 +162,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         CHECK(Errors[0].contains("shows the rest pose"));
         CHECK(Errors[0].contains(HeroSkeleton->LogicalPath));
 
-        HeroLookAt->TargetWorld = core::WorldPosition64{-2.5, 1.50, -2.0};
+        HeroLookAt->TargetWorldPosition = core::WorldPosition64{-2.5, 1.50, -2.0};
         REQUIRE(Engine.StepFrames(4) == 4ULL);
         CHECK(EvaluateHeadGazeDirection().x < -0.15f);
     }

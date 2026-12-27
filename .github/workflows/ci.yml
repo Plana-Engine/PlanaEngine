@@ -56,10 +56,13 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      actions: write # cancels the run of a draft pull request
+      actions: write # cancels the runs of draft pull requests and of removed merge queue entries
+      checks: read # the pull request's own checks
+      pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
       motion_changed: ${{ steps.filter.outputs.motion_changed }}
+      windows_tidy: ${{ steps.filter.outputs.windows_tidy }}
       windows: ${{ steps.jobs.outputs.windows }}
       linux: ${{ steps.jobs.outputs.linux }}
       windows_compiles: ${{ steps.jobs.outputs.windows_compiles }}
@@ -88,8 +91,39 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v7
+        # GitHub sometimes sends 0.3 MB/s instead of 20, which held a job for 28 minutes. This step tries again by itself;
+        # vcpkg's fetches do not, so the limit of the whole workflow stays low.
+        env: &checkout-speed-limit
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
         with:
           fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '0' || '1' }}
+
+      # They would hold the runners this run waits for.
+      - name: Cancel the runs of removed merge queue entries
+        if: github.event_name == 'merge_group'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -I scripts/ci/cancel_removed_queue_runs.py
+
+      # A push right before auto-merge is turned on can enter the queue on the checks of the commit before it. The queue
+      # does not repeat clang-tidy.
+      - name: Require the pull request's own checks
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          number=$(sed -E 's|.*/pr-([0-9]+)-[0-9a-f]+$|\1|' <<< "$QUEUE_REF")
+          head=$(gh api "repos/$GH_REPO/pulls/$number" --jq .head.sha)
+          passed=$(gh api "repos/$GH_REPO/commits/$head/check-runs?check_name=CI&per_page=100" \
+            --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+          if [ "$passed" = 0 ]; then
+            echo "::error::CI has not passed on $head, the head of #$number. Turn auto-merge on once its run has started."
+            exit 1
+          fi
 
       - name: Plan the Windows and Linux jobs
         id: jobs
@@ -109,6 +143,7 @@ jobs:
           # The motion quality of every setup and the review frames take minutes on Lavapipe: the merge queue runs
           # them for pull requests that touch animation or the movie output, and manual runs always do.
           motion_changed=false
+          windows_tidy=false
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             motion_changed=true
           fi
@@ -125,12 +160,21 @@ jobs:
               if [ "$EVENT_NAME" = "merge_group" ] && git diff --name-only HEAD^1 HEAD | grep -E "$motion_paths" > /dev/null; then
                 motion_changed=true
               fi
+              if [ "$EVENT_NAME" = "merge_group" ]; then
+                own_cpp=$(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD |
+                  grep -cE '^(engine|tools|tests|games)/.*\.(cpp|h|hpp|inl|cc)$' || true)
+                echo "C++ files of this entry: $own_cpp"
+                if [ "$own_cpp" -gt 0 ] && [ "$own_cpp" -le 100 ]; then
+                  windows_tidy=true
+                fi
+              fi
             else
               echo "::warning::git diff failed; running the full build."
             fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "motion_changed=$motion_changed" >> "$GITHUB_OUTPUT"
+          echo "windows_tidy=$windows_tidy" >> "$GITHUB_OUTPUT"
           echo "Run C++ build and tests: $code"
           echo "Measure every motion setup and draw the review frames: $motion_changed"
 
@@ -144,6 +188,7 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        env: *checkout-speed-limit
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -156,11 +201,10 @@ jobs:
       - name: Check formatting
         run: CLANG_FORMAT=clang-format scripts/check/format.sh --check
 
-      # Here too because docs-only pull requests skip the build jobs, where CTest runs these checks.
+      # Only here: the test jobs leave the CTest label repo_checks out.
       - name: Repository checks
         run: bash scripts/ci/repository_checks.sh
 
-      # Also the CTest test plana_coding_style_check, which a pull request meets only in the merge queue.
       - name: Coding style
         run: python3 -B scripts/check/check_style.py --source-root .
 
@@ -220,13 +264,16 @@ jobs:
       # A test that cannot start Vulkan fails instead of being skipped (tests/support/TestGpu.h).
       PLANA_REQUIRE_GPU: ${{ matrix.test_shard && '1' || '' }}
     steps: &windows-steps
-      - name: Checkout repository
+      - &windows-checkout
+        name: Checkout repository
         uses: actions/checkout@v7
+        env: *checkout-speed-limit
         with:
           fetch-depth: 2 # restore_build_cache.py reads the parent commit
 
       # The build cooks the sample games' videos with ffmpeg (a person installs it with `winget install ffmpeg`).
-      - name: Install ffmpeg
+      - &windows-ffmpeg
+        name: Install ffmpeg
         shell: pwsh
         run: |
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
@@ -243,7 +290,8 @@ jobs:
       # vcpkg rebuilds ports when the tools in their ABI hashes change, but an exact cache-key hit is never saved
       # again, so the key names those tools (scripts/ci/vcpkg_toolchain_id.sh): a changed tool re-saves once, while a
       # runner image update that keeps them shares the old entry instead of saving a duplicate ~1 GB copy.
-      - name: Read vcpkg toolchain
+      - &windows-vcpkg-toolchain
+        name: Read vcpkg toolchain
         id: vcpkg-toolchain
         shell: bash
         run: bash scripts/ci/vcpkg_toolchain_id.sh msvc >> "$GITHUB_OUTPUT"
@@ -253,7 +301,8 @@ jobs:
       # One entry per OS and runner image, shared by all presets: vcpkg builds debug and release of every port
       # into the same archives, so a per-preset entry would store the same ~1-2 GB several times.
       # vcpkg's default binary cache on Windows is %LOCALAPPDATA%\vcpkg\archives.
-      - name: Restore vcpkg binary archives
+      - &windows-vcpkg-restore
+        name: Restore vcpkg binary archives
         id: vcpkg-cache
         uses: actions/cache/restore@v6
         with:
@@ -268,22 +317,26 @@ jobs:
         shell: bash
         run: bash scripts/ci/check_vcpkg_cache_key.sh count "$LOCALAPPDATA/vcpkg/archives" >> "$GITHUB_OUTPUT"
 
-      - name: Setup MSVC Developer Command Prompt
+      - &windows-msvc
+        name: Setup MSVC Developer Command Prompt
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
 
-      - name: Locate vcpkg
+      - &windows-vcpkg
+        name: Locate vcpkg
         shell: pwsh
         run: |
           if ($env:VCPKG_INSTALLATION_ROOT -and (Test-Path "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake")) {
             echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
           }
 
-      - name: Install sccache
+      - &windows-sccache
+        name: Install sccache
         uses: mozilla-actions/sccache-action@v0.0.11
 
-      - name: Configure build caches
+      - &windows-build-caches
+        name: Configure build caches
         shell: bash
         run: bash scripts/ci/configure_build_cache.sh
 
@@ -349,12 +402,14 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
           TIDY: ${{ matrix.tidy && 'ON' || 'OFF' }}
+          # clang-tidy checks every file after a fault too: all faults show in one run, and the cache stays whole.
+          KEEP_GOING: ${{ matrix.tidy && '0' || '1' }}
         run: |
           cmake --preset $env:PRESET "-DPLANA_CLANG_TIDY_ON_COMPILE=$env:TIDY"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $objects = @(python scripts/ci/object_shard.py "build/$env:PRESET" $env:OBJECT_SHARD $env:SHARDS)
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build --preset $env:PRESET --target $objects
+          cmake --build --preset $env:PRESET --target $objects -- -k $env:KEEP_GOING
           exit $LASTEXITCODE
 
       - name: Build cache statistics
@@ -388,7 +443,7 @@ jobs:
           PRESET: ${{ matrix.preset }}
         run: |
           $part = if ($env:TEST_SHARD) { @('--no-tests=error', '-I', "$env:TEST_SHARD,,$env:SHARDS", '--timeout', '1200') } else { @() }
-          ctest --preset $env:PRESET @part
+          ctest --preset $env:PRESET -LE '^repo_checks$' @part
           exit $LASTEXITCODE
 
       # The sample games as Windows shipping games, packaged (package_game.py) outside the checkout, like the
@@ -408,7 +463,7 @@ jobs:
           python scripts/dev/package_game.py --all --output $packages
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # Every game the build made (games/*/plana_project.json), from the build's own game registry.
-          $projects = (Get-Content build/windows-shipping/bin/projects.json -Raw | ConvertFrom-Json).projects
+          $projects = (Get-Content build/windows-shipping/bin/projects.json -Raw | ConvertFrom-Json).Projects
           foreach ($project in $projects) {
             $game = [IO.Path]::GetFileNameWithoutExtension($project.executable)
             $package = Join-Path $packages $project.name
@@ -472,6 +527,42 @@ jobs:
     env: *windows-env
     steps: *windows-steps
 
+  # clang-tidy of the C++ files this queue entry changes; main checks every file after the merge. A Windows-only fault
+  # otherwise shows two hours after the merge and blocks the release. Files that only include a changed header are left
+  # to main, and so is an entry with more than 100 files, which would take longer than the build beside this job.
+  windows-changed-tidy:
+    name: Windows clang-tidy (changed files)
+    needs: changes
+    if: needs.changes.outputs.windows_tidy == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    env:
+      PRESET: windows-debug
+    steps:
+      - *windows-checkout
+      - *windows-ffmpeg
+      - *windows-vcpkg-toolchain
+      - *windows-vcpkg-restore
+      - *windows-msvc
+      - *windows-vcpkg
+      - *windows-sccache
+      - *windows-build-caches
+
+      - name: Configure
+        shell: bash
+        run: cmake --preset "$PRESET"
+
+      - name: clang-tidy
+        shell: bash
+        run: |
+          python -B scripts/check/check_changed_files.py --step tidy --skip-dependents --base HEAD^1 \
+            --build-directory "build/$PRESET"
+
+      - *stop-queue-run
+
   # Mutation testing (scripts/ci/mutation_changed_lines.py): Mull plants small faults in the engine/tools/games lines
   # changed since the previous nightly run (rendering and Editor left out) and reports how many of them the tests of
   # their own file notice (fewer than 60% shows as a failed job). The script stops by itself before the timeout below
@@ -495,6 +586,7 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        env: *checkout-speed-limit
         with:
           fetch-depth: 0
 
@@ -605,6 +697,7 @@ jobs:
       - &linux-checkout
         name: Checkout repository
         uses: actions/checkout@v7
+        env: *checkout-speed-limit
         with:
           fetch-depth: 2 # the coverage check and restore_build_cache.py read the parent commit
 
@@ -681,8 +774,6 @@ jobs:
 
       # Pinned to major 22 like clang-format: Ubuntu's apt clang-tidy is too old for --experimental-custom-checks,
       # so the AGENTS.md auto rule (cmake/ClangTidyCustomChecks.yaml) would be skipped. 22.1.3 is not on PyPI.
-      # clang-format is not installed here: the `Lint` job already checks every file, so the
-      # CTest style check skips only its clang-format part (file names and spelled-out words still run).
       - name: Install clang-tidy 22
         if: matrix.tidy
         run: python3 -m pip install clang-tidy==22.1.8
@@ -750,6 +841,9 @@ jobs:
         if: env.OBJECT_SHARD == ''
         env:
           PRESET: ${{ matrix.preset }}
+          # Debug information was nine tenths of the 9 GB of programs that every test shard downloads. Nothing in the
+          # headless-debug run reads it; the sanitizers name source lines with it.
+          LDFLAGS: ${{ matrix.preset == 'headless-debug' && '-Wl,--strip-debug' || '' }}
         run: |
           cmake --preset "$PRESET"
           cmake --build --preset "$PRESET"
@@ -761,7 +855,7 @@ jobs:
           PRESET: ${{ matrix.preset }}
         run: |
           mapfile -t cooked < <(find content games tests -type d -name cooked)
-          # --long finds what the game executables, 700 MB each, have in common.
+          # --long finds what the game executables have in common.
           tar --exclude='*.o' --exclude='*.a' \
             --use-compress-program='zstd -T0 -3 --long=30' \
             -cf "$RUNNER_TEMP/$PRESET.tar.zst" "build/$PRESET" "${cooked[@]}"
@@ -787,7 +881,7 @@ jobs:
         run: |
           python3 -B scripts/dev/package_game.py --all --output "$RUNNER_TEMP/package"
           # Every game the build made (games/*/plana_project.json), from the build's own game registry.
-          games=$(python3 -c 'import json, sys; print(*(p["executable"] for p in json.load(open(sys.argv[1]))["projects"]))' \
+          games=$(python3 -c 'import json, sys; print(*(p["Executable"] for p in json.load(open(sys.argv[1]))["Projects"]))' \
             build/headless-shipping/bin/projects.json)
           for game in $games; do
             if ldd "build/headless-shipping/bin/$game" | grep -i slang; then
@@ -863,11 +957,13 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
           TIDY: ${{ matrix.tidy && 'ON' || 'OFF' }}
+          # clang-tidy checks every file after a fault too: all faults show in one run, and the cache stays whole.
+          KEEP_GOING: ${{ matrix.tidy && '0' || '1' }}
         run: |
           cmake --preset "$PRESET" -DPLANA_CLANG_TIDY_ON_COMPILE="$TIDY"
           objects=$(python3 scripts/ci/object_shard.py "build/$PRESET" "$OBJECT_SHARD" "$SHARDS")
           # shellcheck disable=SC2086 # one target per line
-          cmake --build --preset "$PRESET" --target $objects
+          cmake --build --preset "$PRESET" --target $objects -- -k "$KEEP_GOING"
 
       - name: Build cache statistics
         if: ${{ !cancelled() }}
@@ -1005,10 +1101,15 @@ jobs:
       - *linux-tsan-mmap
 
       - name: Download the build
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ matrix.preset }}
-          path: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PRESET: ${{ matrix.preset }}
+        run: |
+          set -o pipefail
+          python3 -I scripts/ci/download_artifact.py "$PRESET" "$RUNNER_TEMP/build.zip"
+          unzip -p "$RUNNER_TEMP/build.zip" | tar --use-compress-program='zstd -d --long=30' -xf -
+          rm "$RUNNER_TEMP/build.zip"
 
       - name: Test
         env:
@@ -1016,10 +1117,9 @@ jobs:
           TEST_SHARD: ${{ matrix.test_shard }}
           SHARDS: ${{ matrix.shards }}
         run: |
-          tar --use-compress-program='zstd -d --long=30' -xf "$RUNNER_TEMP/$PRESET.tar.zst"
           numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
           mine=$({
-            numbers -LE '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
+            numbers -LE '^(slow|repo_checks)$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
             numbers -L '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
           } | paste -sd, -)
           if [ -z "$mine" ]; then
@@ -1154,6 +1254,7 @@ jobs:
       - changes
       - lint
       - windows-compile
+      - windows-changed-tidy
       - windows
       - linux-headless
       - linux-debug-compile

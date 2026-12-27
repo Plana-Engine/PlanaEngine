@@ -1,9 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
-#include <utility>
 #include <vector>
 
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/StringId.h"
 #include "plana/core/UiDrawList.h"
@@ -14,27 +14,27 @@ using namespace plana;
 namespace {
 
 constexpr const char* Popup = R"({
-  "schema_version": 5,
-  "screen": "tutorial",
-  "entities": [
-    {"name": "clip", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "640px", "height": "360px"},
-      "VideoNode": {"video": "game://videos/tutorial.mp4", "loop": true, "finished_action": "tutorial.done"}}}
+  "SchemaVersion": 5,
+  "Screen": "tutorial",
+  "Entities": [
+    {"Name": "clip", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "640px", "Height": "360px"},
+      "VideoNode": {"Video": "game://videos/tutorial.mp4", "Loop": true, "FinishedAction": "tutorial.done"}}}
   ]
 })";
 
 core::Json Parse(const char* Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(Parsed);
 }
 
 struct VideoNodeWorld {
-    std::vector<ui::UiVideoShow> Shows;
+    std::vector<ui::UiVideoPlayOptions> Shows;
     std::optional<ui::UiVideoFrame> Picture;
     ui::UiWorld Ui{ui::UiWorldConfig{
         .ReadFile = test::MakeContentFileReader(),
-        .PlayVideo = [this](const ui::UiVideoShow& Shown) {
+        .PlayVideo = [this](const ui::UiVideoPlayOptions& Shown) {
             Shows.push_back(Shown);
             return Picture;
         },

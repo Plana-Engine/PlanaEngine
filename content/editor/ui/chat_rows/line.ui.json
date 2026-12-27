@@ -1,39 +1,64 @@
 {
-  "schema_version": 5,
-  "screen": "editor_chat_line",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_chat_line",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Node": {
-          "flex_direction": "Column",
-          "flex_shrink_factor": 0,
-          "padding_bottom": "2px",
-          "padding_top": "2px",
-          "width": "100%"
+          "FlexDirection": "Column",
+          "FlexShrinkFactor": 0,
+          "Padding.Bottom": "2px",
+          "Padding.Top": "2px",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "text",
-      "components": {
-        "Node": {},
-        "ChildOf": {
-          "parent": "row"
+      "Name": "text",
+      "Components": {
+        "ScrollPosition": {},
+        "Button": {
+          "Style": "editor_item"
         },
-        "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+        "ChildOf": {
+          "Parent": "row"
+        },
+        "Node": {
+          "FlexDirection": "Column",
+          "OverflowX": "Clip"
+        },
+        "TextInput": {
+          "MaxCharacters": 65536,
+          "MultiLine": true,
+          "ReadOnly": true,
+          "Style": "editor_field"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.text",
-              "to": "Text.args.text"
-            },
+              "From": "item.Text",
+              "To": "TextInput.Text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "text_value",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "text"
+        },
+        "Text": {
+          "Style": "editor_body"
+        },
+        "UiBind": {
+          "Bindings": [
             {
-              "from": "item.style",
-              "to": "Text.style"
+              "From": "item.Style",
+              "To": "Text.Style"
             }
           ]
         }

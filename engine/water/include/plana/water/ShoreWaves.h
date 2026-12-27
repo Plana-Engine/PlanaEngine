@@ -25,6 +25,7 @@ struct ShoreWater {
     f32 BehindEdgeM = 0.0f;  // from the front of that water back; below 0 where it has not come
     f32 RunUpM = 0.0f;  // how far that water has run up by now
     core::Vec2 TravelXz{0.0f, 0.0f};
+    f32 Breaking = 0.0f;  // where the front of a wave falls over, more for a higher wave, 0 to 1
 
     [[nodiscard]] bool IsWet() const {
         return DepthM > 0.0f || BehindEdgeM > 0.0f;

@@ -30,7 +30,7 @@ using plana::operator""_id;
 namespace {
 
 struct DialogueActionsSeenResource {
-    static constexpr std::string_view ResourceName = "DialogueActionsSeen";
+    static constexpr auto OnSceneLoad = plana::world::SceneLoad::Reset;
     bool SawInventoryKeyPressed = false;
     bool SawChoice1KeyDown = false;
 
@@ -85,7 +85,7 @@ TEST_CASE(
 
         void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
             Systems.Add(
-                world::SystemPlacement{
+                {
                     .Name = "custom_input_module.player_character_input",
                     .Stage = world::SystemStage::Input,
                 },
@@ -102,16 +102,16 @@ TEST_CASE(
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-custom-input-context";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
     Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
     Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config, &Module));
-    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
-    Contexts["Dialogue"] = core::Json{{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
-    const core::Json DialoguePatch{{"contexts", std::move(Contexts)}};
+    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["Contexts"];
+    Contexts["Dialogue"] = core::Json{{"Actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
+    const core::Json DialoguePatch{{"Contexts", std::move(Contexts)}};
     REQUIRE(Engine.PatchTuning("input_bindings", DialoguePatch));
     auto* const Speaker =
         Engine.GetWorld().TryGet<gameplay::PlayerComponent>(Engine.GetWorld().FindEntityByName("PlayerSlot0"));
@@ -130,7 +130,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "sim_step"},
-        {"params", {{"frames", 2}, {"inputs", {{{"keys", {"KeyW", "LeftShift", "KeyI", "Digit1"}}, {"repeat", 2}}}}}},
+        {"params", {{"Frames", 2}, {"Inputs", {{{"Keys", {"KeyW", "LeftShift", "KeyI", "Digit1"}}, {"Repeat", 2}}}}}},
     });
     REQUIRE(Response.Contains("result"));
 
@@ -187,7 +187,7 @@ TEST_CASE(
             platform::InputFrame Frame{};
             Frame.Tick = Tick++;
             Frame.DeltaSec = 1.0f / 60.0f;
-            Frame.MoveAxis = Move;
+            Frame.InjectedMove = Move;
             for (const platform::KeyCode Key : Keys) {
                 Frame.SetKeyDown(Key, true);
             }
@@ -267,20 +267,20 @@ TEST_CASE(
     const auto CharacterOf = [&World](world::EntityId Entity) -> const physics::CharacterMoveInputComponent& {
         return World.Get<physics::CharacterMoveInputComponent>(Entity);
     };
-    const auto YawOf = [&World](world::EntityId Rig) {
+    const auto YawRadOf = [&World](world::EntityId Rig) {
         return World.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Rig).OrbitYawDeg.Value;
     };
     const auto StepWithLocalMove = [&](core::Vec2 Move) {
         platform::InputFrame Frame{};
         Frame.DeltaSec = 1.0f / 60.0f;
-        Frame.MoveAxis = Move;
+        Frame.InjectedMove = Move;
         Engine.GetPlatform().InjectInput(Frame);
         REQUIRE(Engine.StepFrame());
     };
 
     StepWithLocalMove(core::Vec2{0.0f, 0.0f});
-    const f32 YawA = YawOf(RigA);
-    const f32 YawB = YawOf(RigB);
+    const f32 YawA = YawRadOf(RigA);
+    const f32 YawB = YawRadOf(RigB);
 
     platform::ResolvedInputActions SlotOneInput{};
     SlotOneInput.MoveVector = core::Vec2{1.0f, 0.0f};
@@ -290,8 +290,8 @@ TEST_CASE(
     CHECK(CharacterOf(CharacterA).MoveInput.x == 0.0f);
     CHECK(CharacterOf(CharacterB).MoveInput.x == 1.0f);
     CHECK(CharacterOf(CharacterC).MoveInput.x == 0.0f);
-    CHECK(YawOf(RigA) == YawA);
-    CHECK(YawOf(RigB) != YawB);
+    CHECK(YawRadOf(RigA) == YawA);
+    CHECK(YawRadOf(RigB) != YawB);
 
     StepWithLocalMove(core::Vec2{0.0f, 1.0f});
     CHECK(CharacterOf(CharacterA).MoveInput.y == 1.0f);
@@ -379,9 +379,9 @@ TEST_CASE("A game without jump, sprint and crouch actions still walks its charac
         test::MakeHeadlessConfig("plana-walk-only-game", "game://scenes/humanoid_showcase.scene.json");
     runtime::Runtime Engine;
     REQUIRE(test::StartPlayerInputGame(Engine, Config));
-    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
-    Contexts["Default"] = core::Json{{"move", {{"forward", {"KeyW"}}}}};
-    const core::Json WalkOnlyPatch{{"contexts", std::move(Contexts)}};
+    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["Contexts"];
+    Contexts["Default"] = core::Json{{"Move", {{"Forward", {"KeyW"}}}}};
+    const core::Json WalkOnlyPatch{{"Contexts", std::move(Contexts)}};
     REQUIRE(Engine.PatchTuning("input_bindings", WalkOnlyPatch));
 
     for (u64 Tick = 0; Tick < 40; ++Tick) {
@@ -400,3 +400,12 @@ TEST_CASE("A game without jump, sprint and crouch actions still walks its charac
     CHECK(Move.MoveInput.y == 1.0f);
     CHECK_FALSE(Move.Crouch);
 }
+
+template <typename PlacementType>
+concept ChoosesPause = requires(PlacementType Placement) { Placement.InPause; };
+template <typename PlacementType>
+concept NarrowsWrites = requires(PlacementType Placement) { Placement.WritesOnly; };
+
+// A game system runs in a pause when it is added in that pause's state, and only there.
+static_assert(ChoosesPause<plana::world::SystemPlacement> && !ChoosesPause<plana::gameplay::GameSystemPlacement>);
+static_assert(NarrowsWrites<plana::world::SystemPlacement> && !NarrowsWrites<plana::gameplay::GameSystemPlacement>);

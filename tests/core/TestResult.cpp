@@ -50,14 +50,17 @@ Result<void> CheckEven(i32 Input) {
 
 }  // namespace
 
+// A fallback in place of a failure would lose why it failed.
+template <typename ResultType>
+concept HasFallback = requires(ResultType Outcome) { Outcome.value_or(0); };
+static_assert(!HasFallback<Result<i32>>);
+
 TEST_CASE("Result holds the value on success", "[core][result]") {
     const Result<i32> Parsed = ParsePositive(7);
     REQUIRE(Parsed.has_value());
     REQUIRE(static_cast<bool>(Parsed));
     REQUIRE(Parsed.value() == 7);
     REQUIRE(*Parsed == 7);
-    const i32 ParsedOrFallback = Parsed.value_or(-1);
-    REQUIRE(ParsedOrFallback == 7);
 }
 
 TEST_CASE("Result holds the error code and message on failure", "[core][result]") {
@@ -66,8 +69,6 @@ TEST_CASE("Result holds the error code and message on failure", "[core][result]"
     REQUIRE_FALSE(static_cast<bool>(Negative));
     REQUIRE(Negative.error().Code == ErrorCode::InvalidData);
     REQUIRE(Negative.error().Message == "negative");
-    const i32 NegativeOrFallback = Negative.value_or(-1);
-    REQUIRE(NegativeOrFallback == -1);
 
     const Result<i32> Zero = ParsePositive(0);
     REQUIRE(Zero.error().Code == ErrorCode::NotFound);
@@ -107,12 +108,8 @@ TEST_CASE("Result moves its value and error out without copying", "[core][result
     Numbers.value().push_back(5);
     (*Numbers).push_back(6);
     REQUIRE(Numbers->size() == 6);
-    const std::vector<i32> NumbersTaken = std::move(Numbers).value_or(std::vector<i32>{});
+    const std::vector<i32> NumbersTaken = *std::move(Numbers);
     REQUIRE(NumbersTaken == std::vector<i32>{1, 2, 3, 4, 5, 6});
-
-    Result<std::vector<i32>> Missing = Fail(ErrorCode::IoFailed, "disk");
-    const std::vector<i32> Fallback = std::move(Missing).value_or(std::vector<i32>{9});
-    REQUIRE(Fallback == std::vector<i32>{9});
 
     Result<i32> Failed = Fail(ErrorCode::DeviceLost, "gpu");
     const Error Moved = std::move(Failed).error();

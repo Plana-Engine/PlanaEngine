@@ -688,6 +688,9 @@ void SetBindlessCapacities(DeviceImplState& State, const AdapterLimits& Limits) 
     if (core::Result<void> Created = CreateCommandAndSyncObjects(State); !Created) {
         return Created;
     }
+    if (core::Result<void> Created = CreatePipelineCache(State); !Created) {
+        return Created;
+    }
     SetBindlessCapacities(State, Limits);
     if (core::Result<void> Created = CreateBindlessDescriptors(State); !Created) {
         return Created;
@@ -725,6 +728,7 @@ void DestroyLogicalDevice(DeviceImplState& State) {
     DestroyAll(State.Buffers);
 
     DestroySwapchain(State);
+    vkDestroyPipelineCache(LogicalDevice, State.PipelineCache, nullptr);
     vkDestroyDescriptorPool(LogicalDevice, State.BindlessPool, nullptr);
     vkDestroyDescriptorSetLayout(LogicalDevice, State.BindlessLayout, nullptr);
     for (const FrameSyncSlot& Frame : State.Frames) {
@@ -862,49 +866,50 @@ void Device::ResetValidationStats() {
 core::Json Device::Inspect() const {
     const ValidationStats Value = GetValidationStats();
     return core::Json{
-        {"subsystem", "plana::rhi::Device"},
-        {"initialized", Impl->Initialized},
-        {"validation_enabled", Impl->ValidationEnabled},
-        {"has_swapchain", Impl->Swapchain != VK_NULL_HANDLE},
-        {"swapchain_width", Impl->SwapchainWidth},
-        {"swapchain_height", Impl->SwapchainHeight},
-        {"swapchain_format", core::EnumName(Impl->SwapchainFormat)},
-        {"completed_timeline_value", GetCompletedTimelineValue()},
-        {"bindless_registered_textures", Impl->BindlessTextures.CountRegistered()},
-        {"bindless_free_texture_slots", Impl->BindlessTextures.FreeIndices.size()},
-        {"bindless_registered_buffers", Impl->BindlessBuffers.CountRegistered()},
-        {"bindless_free_buffer_slots", Impl->BindlessBuffers.FreeIndices.size()},
-        {"bindless_registered_cubemaps", Impl->BindlessCubemaps.CountRegistered()},
-        {"bindless_registered_shadow_arrays", Impl->BindlessShadowArrays.CountRegistered()},
-        {"pending_deferred_deletions", GetPendingDeletionCount()},
-        {"total_garbage_collected", Impl->TotalGarbageCollected},
-        {"device",
+        {"Subsystem", "plana::rhi::Device"},
+        {"Initialized", Impl->Initialized},
+        {"ValidationEnabled", Impl->ValidationEnabled},
+        {"HasSwapchain", Impl->Swapchain != VK_NULL_HANDLE},
+        {"SwapchainWidth", Impl->SwapchainWidth},
+        {"SwapchainHeight", Impl->SwapchainHeight},
+        {"SwapchainFormat", core::EnumName(Impl->SwapchainFormat)},
+        {"CompletedTimelineValue", GetCompletedTimelineValue()},
+        {"BindlessRegisteredTextures", Impl->BindlessTextures.CountRegistered()},
+        {"BindlessFreeTextureSlots", Impl->BindlessTextures.FreeIndices.size()},
+        {"BindlessRegisteredBuffers", Impl->BindlessBuffers.CountRegistered()},
+        {"BindlessFreeBufferSlots", Impl->BindlessBuffers.FreeIndices.size()},
+        {"BindlessRegisteredCubemaps", Impl->BindlessCubemaps.CountRegistered()},
+        {"BindlessRegisteredShadowArrays", Impl->BindlessShadowArrays.CountRegistered()},
+        {"LoadedPipelineCacheBytes", Impl->LoadedPipelineCacheBytes},
+        {"PendingDeferredDeletions", GetPendingDeletionCount()},
+        {"TotalGarbageCollected", Impl->TotalGarbageCollected},
+        {"Device",
          {
-             {"name", Impl->Properties.DeviceName},
-             {"vendor_id", Impl->Properties.VendorId},
-             {"device_id", Impl->Properties.DeviceId},
-             {"api_version",
+             {"Name", Impl->Properties.DeviceName},
+             {"VendorId", Impl->Properties.VendorId},
+             {"DeviceId", Impl->Properties.DeviceId},
+             {"ApiVersion",
               std::to_string(Impl->Properties.ApiVersionMajor) + "." +
                   std::to_string(Impl->Properties.ApiVersionMinor) + "." +
                   std::to_string(Impl->Properties.ApiVersionPatch)},
-             {"discrete_gpu", Impl->Properties.IsDiscreteGpu},
-             {"software_rasterizer", Impl->Properties.IsSoftwareRasterizer},
-             {"dynamic_rendering", Impl->Properties.SupportsDynamicRendering},
-             {"synchronization2", Impl->Properties.SupportsSynchronization2},
-             {"bindless", Impl->Properties.SupportsBindless},
-             {"buffer_device_address", Impl->Properties.SupportsBufferDeviceAddress},
-             {"draw_indirect_count", Impl->Properties.SupportsDrawIndirectCount},
-             {"multi_draw_indirect", Impl->Properties.SupportsMultiDrawIndirect},
-             {"sampler_anisotropy", Impl->Properties.SupportsSamplerAnisotropy},
-             {"depth_clamp", Impl->Properties.SupportsDepthClamp},
-             {"wireframe", Impl->Properties.SupportsWireframe},
-             {"timestamp_queries", Impl->Properties.SupportsTimestampQueries},
-             {"timestamp_period_nanos", Impl->Properties.TimestampPeriodNs},
+             {"DiscreteGpu", Impl->Properties.IsDiscreteGpu},
+             {"SoftwareRasterizer", Impl->Properties.IsSoftwareRasterizer},
+             {"DynamicRendering", Impl->Properties.SupportsDynamicRendering},
+             {"Synchronization2", Impl->Properties.SupportsSynchronization2},
+             {"Bindless", Impl->Properties.SupportsBindless},
+             {"BufferDeviceAddress", Impl->Properties.SupportsBufferDeviceAddress},
+             {"DrawIndirectCount", Impl->Properties.SupportsDrawIndirectCount},
+             {"MultiDrawIndirect", Impl->Properties.SupportsMultiDrawIndirect},
+             {"SamplerAnisotropy", Impl->Properties.SupportsSamplerAnisotropy},
+             {"DepthClamp", Impl->Properties.SupportsDepthClamp},
+             {"Wireframe", Impl->Properties.SupportsWireframe},
+             {"TimestampQueries", Impl->Properties.SupportsTimestampQueries},
+             {"TimestampPeriodNanos", Impl->Properties.TimestampPeriodNs},
          }},
-        {"validation",
+        {"Validation",
          {
-             {"error_count", Value.ErrorCount},
-             {"warning_count", Value.WarningCount},
+             {"ErrorCount", Value.ErrorCount},
+             {"WarningCount", Value.WarningCount},
          }},
     };
 }

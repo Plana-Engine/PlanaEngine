@@ -180,7 +180,7 @@ void RecordBarriers(
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = View,
         .imageLayout = Layout,
-        .loadOp = Attachment.LoadClear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
+        .loadOp = Attachment.ClearOnLoad ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
         .storeOp = Attachment.Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE,
     };
 }
@@ -435,7 +435,7 @@ void CommandList::PushConstants(GraphicsPipelineHandle Pipeline, const void* Dat
     if (Found == nullptr) {
         return;
     }
-    PLANA_ASSERT(
+    PLANA_VERIFY(
         OffsetBytes + SizeBytes <= Found->PushConstantBytes,
         "PushConstants range exceeds pipeline layout push constant size"
     );
@@ -461,7 +461,7 @@ void CommandList::PushComputeConstants(
     if (Found == nullptr) {
         return;
     }
-    PLANA_ASSERT(
+    PLANA_VERIFY(
         OffsetBytes + SizeBytes <= Found->PushConstantBytes,
         "PushComputeConstants range exceeds pipeline layout push constant size"
     );

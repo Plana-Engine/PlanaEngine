@@ -29,7 +29,7 @@ TEST_CASE("The camera's exposure scales every light of the scene, the fog's ambi
     REQUIRE(Day.Volumetrics.AmbientRadianceNits.x > 0.0f);
     REQUIRE_FALSE(Day.LocalLights.empty());
     const f32 Expected = 512.0f;
-    CHECK(Night.Environment.IblIntensity / Day.Environment.IblIntensity == Catch::Approx(Expected));
+    CHECK(Night.Environment.SkyIntensity / Day.Environment.SkyIntensity == Catch::Approx(Expected));
     CHECK(Night.LocalLights.front().Intensity / Day.LocalLights.front().Intensity == Catch::Approx(Expected));
     CHECK(Night.Volumetrics.AmbientRadianceNits.x / Day.Volumetrics.AmbientRadianceNits.x == Catch::Approx(Expected));
 }

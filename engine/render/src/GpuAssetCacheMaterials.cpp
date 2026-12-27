@@ -8,7 +8,6 @@
 #include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Profiler.h"
 #include "plana/render/ProceduralGeometry.h"
-#include "plana/render/ShaderInterop.h"
 
 namespace plana::render {
 
@@ -35,11 +34,11 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     asset::AssetManager& Assets,
     const asset::MaterialAssetData& CpuMaterial,
     const asset::MaterialBinaryDescription& Description,
-    bool WaitIfLoading
+    bool WaitForAssets
 ) {
     using enum asset::MaterialTextureSlot;
     const auto Resolve = [&](asset::MaterialTextureSlot Slot, u32 Fallback) {
-        return ResolveTextureBindless(Assets, CpuMaterial.TexturePaths[Slot], Fallback, WaitIfLoading);
+        return ResolveTextureBindless(Assets, CpuMaterial.TexturePaths[Slot], Fallback, WaitForAssets);
     };
     const auto ToVec4 = [](const std::array<f32, 4>& Source) {
         return core::Vec4{Source[0], Source[1], Source[2], Source[3]};
@@ -83,12 +82,12 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
         0.0f,
     };
     Gpu.ShadingModel = static_cast<u32>(Description.ShadingModel);
-    Gpu.MaterialFlags =
-        (Description.AlphaMode == asset::MaterialAlphaMode::Mask ? interop::MaterialFlagAlphaMask : 0u) |
-        (Description.DoubleSided != 0 ? interop::MaterialFlagDoubleSided : 0u) |
-        (Description.AlphaMode == asset::MaterialAlphaMode::Blend ? interop::MaterialFlagAlphaBlend : 0u);
+    Gpu.MaterialFlags = (Description.AlphaMode == asset::MaterialAlphaMode::Mask ? MaterialFlagAlphaMask : 0u) |
+        (Description.DoubleSided != 0 ? MaterialFlagDoubleSided : 0u) |
+        (Description.AlphaMode == asset::MaterialAlphaMode::Blend ? MaterialFlagAlphaBlend : 0u);
     Gpu.PartRole = static_cast<u32>(Description.PartRole);
     Gpu.CustomParams = ToVec4(Description.CustomParams);
+    Gpu.ShadingShift = Description.ShadingShift;
     Gpu.ToonParams = ToVec4(Description.ToonParams);
     Gpu.ToonFlags = Description.ToonFlags;
     Gpu.ShadeColorFactor = ToVec4(Description.ShadeColorFactor);
@@ -96,6 +95,14 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     Gpu.SkinUnderFabric = ToVec4(Description.SkinUnderFabric);
     Gpu.DetailUvScale = Description.DetailUvScale;
     Gpu.DetailNormalScale = Description.DetailNormalScale;
+    Gpu.WindBend = Description.WindBend;
+    Gpu.WindFlutterM = Description.WindFlutterM;
+    Gpu.Translucency = std::clamp(Description.Translucency, 0.0f, 1.0f);
+    for (usize Layer = 0; Layer < asset::MaxMaterialLayers; ++Layer) {
+        if (const std::string& Path = CpuMaterial.LayerMaterialPaths.at(Layer); !Path.empty()) {
+            Gpu.LayerMaterials.at(Layer) = ResolveMaterialIndex(Assets, Path, WaitForAssets);
+        }
+    }
     return Gpu;
 }
 
@@ -137,7 +144,7 @@ CachedGpuMaterial* GpuAssetCache::ImplState::FindOrAddMaterial(std::string_view 
 u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     asset::AssetManager& Assets,
     std::string_view MaterialPath,
-    bool WaitIfLoading
+    bool WaitForAssets
 ) {
     if (MaterialPath.empty()) {
         return SolidMaterialIndex;
@@ -154,10 +161,10 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
         return SolidMaterialIndex;
     }
     Entry->LastUseMark = UseMark;
-    EnsureLoading(Assets, Entry->CpuLease, WaitIfLoading, [&] {
-        return WaitIfLoading ? Assets.LoadMaterialSync(MaterialPath) : Assets.LoadMaterialAsync(MaterialPath);
+    EnsureLoading(Assets, Entry->CpuLease, WaitForAssets, [&] {
+        return WaitForAssets ? Assets.LoadMaterialSync(MaterialPath) : Assets.LoadMaterialAsync(MaterialPath);
     });
-    const asset::MaterialAssetPtr CpuMaterial = Assets.GetMaterial(Entry->CpuLease.Get());
+    const asset::MaterialAssetPtr CpuMaterial = Assets.TryGetMaterial(Entry->CpuLease.Get());
     if (!CpuMaterial) {
         return Entry->TableIndex;
     }
@@ -170,7 +177,7 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
             Description = &Found->second;
         }
     }
-    const GpuMaterialData Updated = MakeGpuMaterial(Assets, *CpuMaterial, *Description, WaitIfLoading);
+    const GpuMaterialData Updated = MakeGpuMaterial(Assets, *CpuMaterial, *Description, WaitForAssets);
     GpuMaterialData& Stored = MaterialTable[Entry->TableIndex];
     if (!std::ranges::equal(std::as_bytes(std::span(&Stored, 1)), std::as_bytes(std::span(&Updated, 1)))) {
         Stored = Updated;
@@ -179,9 +186,9 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     return Entry->TableIndex;
 }
 
-u32 GpuAssetCache::ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading) {
+u32 GpuAssetCache::ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitForAssets) {
     PLANA_PROFILE_SCOPE("GpuAssetCache::ResolveMaterial");
-    return IsInitialized() ? Impl->ResolveMaterialIndex(Assets, MaterialPath, WaitIfLoading) : 0u;
+    return IsInitialized() ? Impl->ResolveMaterialIndex(Assets, MaterialPath, WaitForAssets) : 0u;
 }
 
 const GpuMaterialData* GpuAssetCache::FindMaterialData(u32 MaterialIndex) const noexcept {
@@ -194,15 +201,15 @@ bool GpuAssetCache::HasMaterialFlag(u32 MaterialIndex, u32 Flag) const noexcept 
 }
 
 bool GpuAssetCache::IsMaterialDoubleSided(u32 MaterialIndex) const noexcept {
-    return HasMaterialFlag(MaterialIndex, interop::MaterialFlagDoubleSided);
+    return HasMaterialFlag(MaterialIndex, MaterialFlagDoubleSided);
 }
 
 bool GpuAssetCache::IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept {
-    return HasMaterialFlag(MaterialIndex, interop::MaterialFlagAlphaBlend);
+    return HasMaterialFlag(MaterialIndex, MaterialFlagAlphaBlend);
 }
 
 bool GpuAssetCache::IsMaterialAlphaMask(u32 MaterialIndex) const noexcept {
-    return HasMaterialFlag(MaterialIndex, interop::MaterialFlagAlphaMask);
+    return HasMaterialFlag(MaterialIndex, MaterialFlagAlphaMask);
 }
 
 void GpuAssetCache::SetMaterialOverrides(std::shared_ptr<const MaterialOverrideMap> Overrides) noexcept {

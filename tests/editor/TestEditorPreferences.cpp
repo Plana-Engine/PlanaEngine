@@ -47,11 +47,12 @@ struct PreferencesTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    PreferencesTestEditor() {
+    // Every frame draws the scene behind the window, seconds each on CI: only a test that saves a picture asks for it.
+    explicit PreferencesTestEditor(runtime::GraphicsMode Graphics = runtime::GraphicsMode::Off) {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-editor-preferences-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = Graphics;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         Config.Window.Width = 1280;
@@ -93,6 +94,23 @@ struct PreferencesTestEditor {
         Click("preferences_search");
         Engine.GetPlatform().InjectTextInput(Text);
         REQUIRE(Engine.StepFrames(3) == 3);
+    }
+
+    // Types over the minutes Shown in the second row, under the language.
+    void TypeIdleMinutes(std::string_view Shown, std::string_view Text) {
+        Click("value", 1u);
+        test::EraseText(Engine.GetPlatform(), Shown);
+        REQUIRE(Engine.StepFrames(1) == 1);
+        Engine.GetPlatform().InjectTextInput(Text);
+        REQUIRE(Engine.StepFrames(1) == 1);
+        Engine.GetPlatform().InjectTextEditKey(KeyCode::Enter);
+        REQUIRE(Engine.StepFrames(3) == 3);
+    }
+
+    void SavePicture(std::string_view Name) {
+        render::ImageRgba8 Shot{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Shot, true));
+        test::SaveTestImage(Name, Shot);
     }
 
     void PickLanguage(u32 Option) {
@@ -158,6 +176,24 @@ TEST_CASE("A key belongs to one Editor shortcut at most", "[editor][preferences]
     CHECK(Keys.ToJson().IsEmpty());
 }
 
+TEST_CASE("Resetting a shortcut gives the key it took back to its owner", "[editor][preferences]") {
+    editor::EditorKeymap Keys;
+    const usize Save = RowOf("save_scene");
+    const usize Undo = RowOf("undo");
+    const editor::KeyChord UndoKey = Keys.GetChord(Undo);
+    CHECK(Keys.SetChord(Save, UndoKey).LostKey == Undo);
+    CHECK(Keys.ResetChord(Save).Refused.empty());
+    CHECK(Keys.GetChord(Undo) == UndoKey);
+    CHECK(Keys.ToJson().IsEmpty());
+
+    // The owner chose another key meanwhile and keeps it.
+    const editor::KeyChord Other{.Key = KeyCode::F12, .Ctrl = true};
+    CHECK(Keys.SetChord(Save, UndoKey).LostKey == Undo);
+    CHECK(Keys.SetChord(Undo, Other).Refused.empty());
+    CHECK(Keys.ResetChord(Save).Refused.empty());
+    CHECK(Keys.GetChord(Undo) == Other);
+}
+
 TEST_CASE("Editor shortcuts refuse keys that would lock a person out or take plain typing", "[editor][preferences]") {
     editor::EditorKeymap Keys;
     const usize Release = RowOf("release_game_input");
@@ -194,7 +230,7 @@ TEST_CASE("Editor preferences keep changed keys only and survive a broken file",
     CHECK_FALSE(Read.Keys.GetChord(RowOf("rename_selected")).IsBound());
     CHECK(Read.Keys.ToJson().Size() == 3u);
 
-    std::ofstream(File) << R"({"shortcuts": {"save_scene": "S", "not_a_shortcut": "F4", "undo": "Hyper+Z",
+    std::ofstream(File) << R"({"Shortcuts": {"save_scene": "S", "not_a_shortcut": "F4", "undo": "Hyper+Z",
         "redo": 3, "play_faster": "Ctrl+Z", "release_game_input": ""}})";
     const editor::EditorPreferences Partial = test::ValueOf(editor::ReadEditorPreferences(File));
     CHECK(editor::KeyChordLabel(Partial.Keys.GetChord(RowOf("save_scene"))) == "Ctrl+S");
@@ -212,7 +248,7 @@ TEST_CASE("Editor preferences keep changed keys only and survive a broken file",
         CHECK(test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes == Minutes);
     }
     for (const std::string_view Text : {"0", "-1", "\"15\"", "1.5"}) {
-        std::ofstream(File) << R"({"idle_engine_exit_minutes": )" << Text << "}";
+        std::ofstream(File) << R"({"IdleEngineExitMinutes": )" << Text << "}";
         CHECK(test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes == 15u);
     }
 
@@ -268,16 +304,11 @@ TEST_CASE("Editor Preferences changes a key by pressing it and keeps it for the 
         .PreferencesFile = platform::PathToUtf8(Folder.Path / "editor_preferences.json"),
     };
     PreferencesTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor Preferences test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, Config));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
     REQUIRE(Test.Session.IsPreferencesOpen());
-    render::ImageRgba8 Shot{};
-    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
-    test::SaveTestImage("editor_preferences", Shot);
 
     Test.Search("Next visualization");
     Test.Click("change");
@@ -286,8 +317,6 @@ TEST_CASE("Editor Preferences changes a key by pressing it and keeps it for the 
     CHECK(Test.KeysOf("next_visualization") == "F1");
     CHECK(Test.KeysOf("show_help").empty());
     CHECK(Test.Session.IsPreferencesOpen());
-    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
-    test::SaveTestImage("editor_preferences_changed", Shot);
     // Now F1 is that shortcut's, and opens no help.
     Test.Press(KeyCode::F1);
     CHECK_FALSE(Test.Session.IsHelpOpen());
@@ -314,9 +343,7 @@ TEST_CASE("Editor Preferences takes the idle time of agents' engines as typed mi
     const test::ScopedTemporaryDirectory Folder("editor_idle_engine");
     const std::filesystem::path File = Folder.Path / "editor_preferences.json";
     PreferencesTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor idle time test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(
         Test.Commands,
         editor::EditorConfig{
@@ -328,30 +355,59 @@ TEST_CASE("Editor Preferences takes the idle time of agents' engines as typed mi
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Click("deselect");
     Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
-    // The field of the second row, under the language.
-    const auto TypeMinutes = [&](std::string_view Shown, std::string_view Text) {
-        Test.Click("value", 1u);
-        test::EraseText(Test.Engine.GetPlatform(), Shown);
-        REQUIRE(Test.Engine.StepFrames(1) == 1);
-        Test.Engine.GetPlatform().InjectTextInput(Text);
-        REQUIRE(Test.Engine.StepFrames(1) == 1);
-        Test.Engine.GetPlatform().InjectTextEditKey(KeyCode::Enter);
-        REQUIRE(Test.Engine.StepFrames(3) == 3);
-    };
     const auto SavedMinutes = [&File] {
         return test::ValueOf(editor::ReadEditorPreferences(File)).IdleEngineExitMinutes;
     };
-    TypeMinutes("15", "45");
+    Test.TypeIdleMinutes("15", "45");
     CHECK(SavedMinutes() == 45u);
     for (const std::string_view Refused : {"soon", "-5", "1.5", "100000"}) {
-        TypeMinutes("45", Refused);
+        Test.TypeIdleMinutes("45", Refused);
         CHECK(SavedMinutes() == 45u);
     }
-    render::ImageRgba8 Shot{};
-    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
-    test::SaveTestImage("editor_preferences_idle_time", Shot);
-    TypeMinutes("45", "0");
+    Test.TypeIdleMinutes("45", "0");
     CHECK_FALSE(SavedMinutes().has_value());
+}
+
+TEST_CASE("Editor Preferences draws its rows, a changed key and refused minutes", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory Folder("editor_preferences_pictures");
+    PreferencesTestEditor Test(runtime::GraphicsMode::Required);
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor Preferences pictures");
+    }
+    REQUIRE(Test.Session.Initialize(
+        Test.Commands,
+        editor::EditorConfig{
+            .StartPaused = true,
+            .PreferencesFile = platform::PathToUtf8(Folder.Path / "editor_preferences.json"),
+        }
+    ));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
+    Test.SavePicture("editor_preferences");
+    Test.TypeIdleMinutes("15", "100000");
+    Test.SavePicture("editor_preferences_idle_time");
+    Test.Search("Next visualization");
+    Test.Click("change");
+    Test.Press(KeyCode::F1);
+    Test.SavePicture("editor_preferences_changed");
+}
+
+TEST_CASE("Preferences that cannot be read are kept beside the new ones", "[editor][preferences]") {
+    const test::ScopedTemporaryDirectory Folder("editor_preferences_broken");
+    const std::filesystem::path File = Folder.Path / "editor_preferences.json";
+    std::ofstream(File) << R"({"Shortcuts": {"save_scene": "F4")";
+    PreferencesTestEditor Test;
+    REQUIRE(Test.Started);
+    REQUIRE(Test.Session.Initialize(
+        Test.Commands,
+        editor::EditorConfig{.StartPaused = true, .PreferencesFile = platform::PathToUtf8(File)}
+    ));
+    REQUIRE(Test.Engine.StepFrames(1) == 1u);
+    CHECK(Test.Session.GetStatusText().contains("editor_preferences.json.broken"));
+    CHECK_FALSE(std::filesystem::exists(File));
+    std::filesystem::path Kept = File;
+    Kept += ".broken";
+    CHECK(test::ValueOf(platform::ReadFileText(Kept)).contains("F4"));
 }
 
 TEST_CASE("The Editor follows the system language until a person picks one", "[editor][shell]") {
@@ -364,7 +420,7 @@ TEST_CASE("The Editor follows the system language until a person picks one", "[e
     };
     constexpr std::string_view KoreanUndo = "가장 최근 편집 되돌리기 (내 편집과 AI의 편집 모두)";
     constexpr std::string_view EnglishUndo = "Undo the newest edit, yours or an AI's";
-    PreferencesTestEditor Test;
+    PreferencesTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor language test");
     }
@@ -374,9 +430,7 @@ TEST_CASE("The Editor follows the system language until a person picks one", "[e
 
     Test.Click("deselect");
     Test.Press(KeyCode::Comma, {KeyCode::LeftControl});
-    render::ImageRgba8 Shot{};
-    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
-    test::SaveTestImage("editor_preferences_korean", Shot);
+    Test.SavePicture("editor_preferences_korean");
 
     Test.PickLanguage(0u);
     CHECK(Test.ActionOf("undo") == EnglishUndo);
@@ -395,7 +449,7 @@ TEST_CASE("The Editor follows the system language until a person picks one", "[e
 }
 
 TEST_CASE("F1 shows and hides the engine help", "[editor][shell]") {
-    PreferencesTestEditor Test;
+    PreferencesTestEditor Test(runtime::GraphicsMode::Required);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping engine help test");
     }
@@ -404,9 +458,7 @@ TEST_CASE("F1 shows and hides the engine help", "[editor][shell]") {
     Test.Press(KeyCode::F1);
     REQUIRE(Test.Session.IsHelpOpen());
     CHECK(test::ValueOf(Test.Session.FindShellNode("help_lines")).SizePixels.y > 200.0f);
-    render::ImageRgba8 Shot{};
-    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
-    test::SaveTestImage("editor_help", Shot);
+    Test.SavePicture("editor_help");
     Test.Press(KeyCode::F1);
     CHECK_FALSE(Test.Session.IsHelpOpen());
     CHECK_FALSE(Test.Session.FindShellNode("help_window").has_value());

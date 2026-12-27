@@ -26,7 +26,7 @@ namespace {
 using namespace plana;
 
 struct KeysCollectedResource {
-    static constexpr std::string_view ResourceName = "KeysCollected";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Count = 0;
     bool AllFound = false;
 
@@ -41,7 +41,7 @@ struct KeysCollectedResource {
 };
 
 struct KeysSeenResource {
-    static constexpr std::string_view ResourceName = "KeysSeen";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 LastSeenCount = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -101,8 +101,8 @@ TEST_CASE("A World registers a game resource once and Clear resets it", "[gamepl
     Keys->AllFound = true;
 
     const core::Json Serialized = TargetWorld.SerializeGameResources(core::FieldFilter::All);
-    CHECK(Serialized["KeysCollected"]["count"].AsU64() == 3u);
-    CHECK(Serialized["KeysCollected"]["all_found"].AsBool() == true);
+    CHECK(Serialized["KeysCollected"]["Count"].AsU64() == 3u);
+    CHECK(Serialized["KeysCollected"]["AllFound"].AsBool() == true);
 
     TargetWorld.RegisterGameResource<KeysCollectedResource>();
     CHECK(TargetWorld.GetGameResources().size() == 1u);
@@ -133,7 +133,7 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
     CHECK(Engine.ComputeSimulationStateHash() != HashBefore);
 
     CHECK(
-        Engine.GetWorld().SerializeGameResources(core::FieldFilter::All)["KeysCollected"]["count"].AsU64() ==
+        Engine.GetWorld().SerializeGameResources(core::FieldFilter::All)["KeysCollected"]["Count"].AsU64() ==
         Keys->Count
     );
 
@@ -159,7 +159,7 @@ struct KeyBalanceParams {
 };
 
 struct KeyBalanceSeenResource {
-    static constexpr std::string_view ResourceName = "KeyBalanceSeen";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 SeenKeysToWin = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -201,7 +201,7 @@ TEST_CASE("A game's tuning resource loads from game://config and its systems rea
     std::filesystem::create_directories(GameContent.Path / "tuning");
     {
         std::ofstream File(GameContent.Path / "tuning" / "key_balance.json");
-        File << R"({"schema_version": 1, "values": {"keys_to_win": 5}})";
+        File << R"({"SchemaVersion": 1, "Values": {"KeysToWin": 5}})";
     }
 
     KeyBalanceGameModule Module;
@@ -219,8 +219,8 @@ TEST_CASE("A game's tuning resource loads from game://config and its systems rea
     REQUIRE(Seen != nullptr);
     CHECK(Seen->SeenKeysToWin == 5u);
 
-    REQUIRE(Engine.PatchTuning("key_balance", core::Json{{"keys_to_win", 7}}));
-    CHECK_FALSE(Engine.PatchTuning("key_balance", core::Json{{"keys_to_win", 0}}));
+    REQUIRE(Engine.PatchTuning("key_balance", core::Json{{"KeysToWin", 7}}));
+    CHECK_FALSE(Engine.PatchTuning("key_balance", core::Json{{"KeysToWin", 0}}));
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Seen->SeenKeysToWin == 7u);
     Engine.Shutdown();
@@ -232,7 +232,7 @@ TEST_CASE("Each game has its own render tuning file", "[gameplay][runtime][tunin
     std::filesystem::create_directories(GameContent.Path / "tuning");
     {
         std::ofstream File(GameContent.Path / "tuning" / "render.json");
-        File << R"({"schema_version": 1, "values": {"max_decals": 7}})";
+        File << R"({"SchemaVersion": 1, "Values": {"MaxDecals": 7}})";
     }
 
     KeyBalanceGameModule Module;
@@ -255,7 +255,7 @@ TEST_CASE("A game's input_bindings.json adds its own context and keeps the engin
     std::filesystem::create_directories(GameContent.Path / "tuning");
     {
         std::ofstream File(GameContent.Path / "tuning" / "input_bindings.json");
-        File << R"({"schema_version": 1, "values": {"contexts": {"Default": {"actions": {"rotate": ["KeyX"]}}}}})";
+        File << R"({"SchemaVersion": 1, "Values": {"Contexts": {"Default": {"Actions": {"rotate": ["KeyX"]}}}}})";
     }
 
     KeyBalanceGameModule Module;
@@ -272,7 +272,7 @@ TEST_CASE("A game's input_bindings.json adds its own context and keeps the engin
     REQUIRE(Default != nullptr);
     CHECK(Default->Actions.contains("rotate"_id));
     CHECK_FALSE(Default->Actions.contains("jump"_id));
-    CHECK(Bindings.FindContext(platform::FreeCameraInputContext) != nullptr);
+    CHECK(Bindings.FindContext(platform::FreeFlyCameraInputContext) != nullptr);
     CHECK(Bindings.FindContext(platform::UiInputContext) != nullptr);
     Engine.Shutdown();
 }

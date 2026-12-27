@@ -25,8 +25,8 @@ namespace plana::physics {
 enum class RagdollState : u8 {
     Inactive = 0,
     ActivePhysics = 1,
-    RecoveringFront = 2,
-    RecoveringBack = 3,
+    GettingUpFaceDown = 2,
+    GettingUpFaceUp = 3,
 };
 
 inline constexpr usize RagdollLimbCount = 11u;
@@ -62,14 +62,14 @@ struct RagdollComponent {
     f32 UpperLegRadiusM = 0.078f;
     f32 LowerLegRadiusM = 0.062f;
 
-    core::Degrees SpineConeDeg{32.0f};
+    core::Degrees SpineSwingLimitDeg{32.0f};
     core::Degrees SpineTwistDeg{22.0f};
-    core::Degrees NeckConeDeg{36.0f};
+    core::Degrees NeckSwingLimitDeg{36.0f};
     core::Degrees NeckTwistDeg{35.0f};
-    core::Degrees ShoulderConeDeg{90.0f};
+    core::Degrees ShoulderSwingLimitDeg{90.0f};
     core::Degrees ShoulderTwistDeg{42.0f};
     core::Degrees ElbowMaxBendDeg{132.0f};
-    core::Degrees HipConeDeg{50.0f};
+    core::Degrees HipSwingLimitDeg{50.0f};
     core::Degrees HipTwistDeg{35.0f};
     core::Degrees KneeMaxBendDeg{110.0f};
     core::Degrees HingeMinAngleDeg{-3.0f};
@@ -92,9 +92,9 @@ struct RagdollRuntimeComponent {
     using RuntimeOf = RagdollComponent;
 
     RagdollState State = RagdollState::Inactive;
-    f32 ActiveTimerSec = 0.0f;
-    f32 SettledTimerSec = 0.0f;
-    f32 RecoveryTimerSec = 0.0f;
+    f32 ActiveElapsedSec = 0.0f;
+    f32 SettledElapsedSec = 0.0f;
+    f32 RecoveryElapsedSec = 0.0f;
     f32 MaxLimbLinearSpeedMps = 0.0f;
     f32 CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
 
@@ -103,7 +103,7 @@ struct RagdollRuntimeComponent {
     }
 
     [[nodiscard]] bool IsRecovering() const noexcept {
-        return State == RagdollState::RecoveringFront || State == RagdollState::RecoveringBack;
+        return State == RagdollState::GettingUpFaceDown || State == RagdollState::GettingUpFaceUp;
     }
 
     [[nodiscard]] f32 GetDrawBoundsRadiusM() const noexcept {

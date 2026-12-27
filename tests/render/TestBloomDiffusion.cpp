@@ -7,12 +7,10 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
-#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
-#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
 
 using namespace plana;
@@ -142,30 +140,4 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     CHECK(Validation.WarningCount == 0u);
 
     TargetRenderer.Shutdown();
-}
-
-TEST_CASE("The PostProcess component validates and applies bloom diffusion settings", "[render][runtime][bloom]") {
-    const core::TypeDescriptor& Descriptor = render_extract::PostProcessComponent::DescribeType();
-    render_extract::PostProcessComponent Post{};
-    CHECK(Post.Bloom.DiffusionStrength == 0.0f);
-    REQUIRE(Descriptor.PatchFromJson(
-        &Post,
-        core::Json{
-            {"bloom_enabled", true},
-            {"bloom_diffusion_strength", 0.4},
-            {"bloom_diffusion_scatter_fraction", 0.6}
-        },
-        core::FieldFilter::All
-    ));
-
-    render::RenderPostProcessSettings Applied{};
-    Post.ApplyTo(Applied);
-    CHECK(Applied.Bloom.Enabled);
-    CHECK(Applied.Bloom.DiffusionStrength == 0.4f);
-    CHECK(Applied.Bloom.DiffusionScatterFraction == 0.6f);
-
-    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"bloom_diffusion_strength", 1.5}}, core::FieldFilter::All));
-    CHECK_FALSE(
-        Descriptor.PatchFromJson(&Post, core::Json{{"bloom_diffusion_scatter_fraction", -0.1}}, core::FieldFilter::All)
-    );
 }

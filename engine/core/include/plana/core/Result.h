@@ -142,14 +142,6 @@ public:
         return &value();
     }
 
-    template <typename SelfType, typename FallbackType>
-        requires(!std::is_void_v<T>)
-    [[nodiscard]] T value_or(  // NOLINT(readability-identifier-naming): std::expected name
-        this SelfType&& Self,
-        FallbackType&& Fallback) {
-        return std::forward<SelfType>(Self).Storage.value_or(std::forward<FallbackType>(Fallback));
-    }
-
     template <typename SelfType>
     [[nodiscard]] auto&& error(this SelfType&& Self) {  // NOLINT(readability-identifier-naming): std::expected name
         PLANA_VERIFY(!Self.has_value(), "Result::error() on a success");

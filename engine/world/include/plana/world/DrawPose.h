@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <string_view>
 
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -17,7 +16,7 @@ struct GameplayWriteKey;
 namespace plana::world {
 
 struct DrawnCamera {
-    static constexpr std::string_view ResourceName = "DrawnCamera";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = gameplay::GameplayWriteKey;
 
     EntityId Entity{};

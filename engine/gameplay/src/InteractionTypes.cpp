@@ -11,6 +11,12 @@
 
 namespace plana::gameplay {
 
+namespace {
+
+constexpr core::Replicated OwnerDecides{.DecidedBy = core::FieldDecider::Owner};
+
+}  // namespace
+
 const core::TypeDescriptor& InteractionActionItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractionActionItem>("One affordance an interactable offers to interactors")
@@ -31,7 +37,7 @@ const core::TypeDescriptor& InteractionActionItem::DescribeType() {
             .AtLeast(0.0)
             .Field("InputMode", &InteractionActionItem::InputMode)
             .Describe("Hold requires keeping the input down; Toggle runs after one press")
-            .Field("OneTakerPerTick", &InteractionActionItem::OneTakerPerTick)
+            .Field("OncePerTick", &InteractionActionItem::OncePerTick)
             .Describe("When several interactors complete this action on the same tick, only the first gets it")
             .Field("RequiresLineOfSight", &InteractionActionItem::RequiresLineOfSight)
             .Describe("True rejects targets blocked by solid world geometry")
@@ -123,7 +129,7 @@ const core::TypeDescriptor& InteractableRuntimeComponent::DescribeType() {
             "Actions already taken this tick and live slot reservations of an Interactable (runtime only)"
         )
             .Field("ActionsTakenThisTick", &InteractableRuntimeComponent::ActionsTakenThisTick)
-            .Field("Slots", &InteractableRuntimeComponent::Slots)
+            .Field("Slots", &InteractableRuntimeComponent::Slots, core::Replicated{})
             .Build();
     return Descriptor;
 }
@@ -146,7 +152,7 @@ const core::TypeDescriptor& InteractorComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("ProximitySensor", &InteractorComponent::ProximitySensor)
             .Describe("Optional Sensor entity gathering nearby candidates in Proximity modes")
-            .Field("CycleAction", &InteractorComponent::CycleAction)
+            .Field("CycleInputAction", &InteractorComponent::CycleInputAction)
             .Describe("Input action that cycles among multiple options on the focused target")
             .Field("ToggleSustainedInteractions", &InteractorComponent::ToggleSustainedInteractions)
             .Describe("Accessibility option turning Hold timed actions into Toggle while keeping DurationSec")
@@ -156,16 +162,15 @@ const core::TypeDescriptor& InteractorComponent::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& InteractorAffordancesComponent::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<InteractorAffordancesComponent>(
-                                                       "Per-tick game overrides for the interactor's candidate target"
-    )
-                                                       .Requires<InteractorComponent>()
-                                                       .Field("Target", &InteractorAffordancesComponent::Target)
-                                                       .Transient()
-                                                       .Field("Overrides", &InteractorAffordancesComponent::Overrides)
-                                                       .Transient()
-                                                       .Build();
+const core::TypeDescriptor& InteractorOverridesComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<InteractorOverridesComponent>("Per-tick game overrides for the interactor's candidate target")
+            .Requires<InteractorComponent>()
+            .Field("Target", &InteractorOverridesComponent::Target)
+            .Transient()
+            .Field("Overrides", &InteractorOverridesComponent::Overrides)
+            .Transient()
+            .Build();
     return Descriptor;
 }
 
@@ -174,7 +179,7 @@ const core::TypeDescriptor& InteractorRuntimeComponent::DescribeType() {
         core::TypeBuilder<InteractorRuntimeComponent>(
             "Candidate, evaluated options, selection and sustained progress of an Interactor (runtime only)"
         )
-            .Field("Candidate", &InteractorRuntimeComponent::Candidate)
+            .Field("Candidate", &InteractorRuntimeComponent::Candidate, OwnerDecides)
             .Field("Focused", &InteractorRuntimeComponent::Focused)
             .Field("Options", &InteractorRuntimeComponent::Options)
             .Field("SelectedIndex", &InteractorRuntimeComponent::SelectedIndex)
@@ -190,6 +195,11 @@ const core::TypeDescriptor& InteractorRuntimeComponent::DescribeType() {
             .Field("ActivePlayer", &InteractorRuntimeComponent::ActivePlayer)
             .Field("ActiveInputAction", &InteractorRuntimeComponent::ActiveInputAction)
             .Field("ActiveToggleMode", &InteractorRuntimeComponent::ActiveToggleMode)
+            .Field("CompletedCount", &InteractorRuntimeComponent::CompletedCount, OwnerDecides)
+            .Field("CompletedTarget", &InteractorRuntimeComponent::CompletedTarget, OwnerDecides)
+            .Field("CompletedAction", &InteractorRuntimeComponent::CompletedAction, OwnerDecides)
+            .Field("CompletedSlot", &InteractorRuntimeComponent::CompletedSlot, OwnerDecides)
+            .Field("AnnouncedCount", &InteractorRuntimeComponent::AnnouncedCount)
             .Build();
     return Descriptor;
 }
@@ -348,18 +358,6 @@ core::Result<void> CheckInteractionActions(
     return {};
 }
 
-const InteractionSlotStateItem* FindInteractionSlotState(
-    const InteractableRuntimeComponent& Runtime,
-    core::StringId Slot
-) noexcept {
-    for (const InteractionSlotStateItem& Entry : Runtime.Slots) {
-        if (Entry.Slot == Slot) {
-            return &Entry;
-        }
-    }
-    return nullptr;
-}
-
 core::WorldPosition64 ResolveInteractionSlotPosition(
     const world::GlobalTransformComponent& TargetTransform,
     const InteractionSlotItem& Slot
@@ -379,7 +377,7 @@ void RegisterInteractionTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<InteractableComponent>();
     TargetWorld.RegisterComponent<InteractableRuntimeComponent>();
     TargetWorld.RegisterComponent<InteractorComponent>();
-    TargetWorld.RegisterComponent<InteractorAffordancesComponent>();
+    TargetWorld.RegisterComponent<InteractorOverridesComponent>();
     TargetWorld.RegisterComponent<InteractorRuntimeComponent>();
     TargetWorld.RegisterRequest<InteractRequest>();
     TargetWorld.RegisterRequest<InteractionCancelRequest>();

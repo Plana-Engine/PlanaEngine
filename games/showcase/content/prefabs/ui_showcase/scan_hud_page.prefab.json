@@ -1,42 +1,42 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "scan_hud_page",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "scan_hud_page",
+  "Entities": [
     {
-      "name": "ScanHudPage",
-      "components": {
+      "Name": "ScanHudPage",
+      "Components": {
         "Transform": {},
         "Camera": {
-          "is_active": false
+          "IsActive": false
         },
         "Exposure": {
-          "ev100": 3.0
+          "Ev100": 3.0
         },
         "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity_scale": 0.06,
-          "color_grading_enabled": true,
-          "screen_effects_film_grain_strength": 0.03,
-          "screen_effects_vignette_strength": 0.35
+          "Ao.Enabled": true,
+          "Bloom.Enabled": true,
+          "Bloom.IntensityScale": 0.06,
+          "ColorGrading.Enabled": true,
+          "ScreenEffects.FilmGrainStrength": 0.03,
+          "ScreenEffects.VignetteStrength": 0.35
         },
         "Projection": {
-          "far_plane_m": 50.0,
-          "fov_y_deg": 40.0,
-          "near_plane_m": 0.02
+          "FarPlaneM": 50.0,
+          "FovYDeg": 40.0,
+          "NearPlaneM": 0.02
         },
         "ScanView": {
-          "middle_yaw": 1.123,
-          "pitch": -20.429,
-          "reach": 18.0,
-          "yaw": 1.123
+          "MiddleYaw": 1.123,
+          "Pitch": -20.429,
+          "Reach": 18.0,
+          "Yaw": 1.123
         },
         "UiPage": {
-          "order": 9,
-          "screen": "game://ui/ui_showcase/scan_hud.ui.json",
-          "style": "scifi",
-          "title": "scan"
+          "Order": 9,
+          "Screen": "game://ui/ui_showcase/scan_hud.ui.json",
+          "Style": "scifi",
+          "Title": "scan"
         }
       }
     }

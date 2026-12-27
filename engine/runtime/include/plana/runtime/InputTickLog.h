@@ -41,6 +41,9 @@ public:
     void ReadTick(u64 Index, platform::ResolvedInputActions& OutActions, f64& OutSimDeltaSec) const;
     [[nodiscard]] f64 GetSimTimeSec(u64 Ticks) const noexcept;
     [[nodiscard]] u64 CountTicksForSimTime(f64 SimTimeSec) const noexcept;
+    // The ends of the ticks around a time, without the ticks of a paused game, in which no time passes.
+    [[nodiscard]] f64 FindPreviousTickSec(f64 SimTimeSec) const noexcept;
+    [[nodiscard]] std::optional<f64> FindNextTickSec(f64 SimTimeSec) const noexcept;
     [[nodiscard]] std::vector<InputActionSpan> ListActionSpans() const;
 
     [[nodiscard]] core::Json ToJson(f64 DefaultSimDeltaSec) const;

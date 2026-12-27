@@ -1,3 +1,4 @@
+#include <atomic>
 #include <filesystem>
 #include <format>
 #include <string>
@@ -14,7 +15,8 @@ namespace plana::render {
 struct ShaderLoader::ImplState {
     const platform::VirtualFileSystem* Files = nullptr;
     std::filesystem::path NoShaderDirectory;
-    u32 LoadedCount = 0;
+    // Inspect() reads it while another thread loads.
+    std::atomic<u64> LoadedCount = 0;
 };
 
 ShaderLoader::ShaderLoader()
@@ -48,37 +50,51 @@ core::Result<void> ShaderLoader::Initialize(
 
 void ShaderLoader::Shutdown() {}
 
-std::vector<u32> ShaderLoader::Load(const ShaderRecipe& Recipe, std::string& OutDiagnostics) {
-    const std::string LogicalPath = "shader://cooked/" + CookedShaderFileName(Recipe);
-    const core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(LogicalPath);
-    std::vector<u32> Spirv;
-    if (!Bytes || Bytes->empty() || !core::ReadPodArray(*Bytes, Spirv)) {
-        OutDiagnostics = std::format("'{}' is missing or not SPIR-V", LogicalPath);
-        return {};
-    }
-    ++Impl->LoadedCount;
-    return Spirv;
-}
+namespace {
 
-std::vector<u32> ShaderLoader::LoadCustomSurface(
-    std::string_view CustomShaderPath,
-    std::string_view EntryPoint,
-    std::string& OutDiagnostics
+[[nodiscard]] core::Result<LoadedShader> ReadCookedShader(
+    const platform::VirtualFileSystem& Files,
+    std::string_view FileName
 ) {
-    const std::string LogicalPath = "shader://cooked/" + CookedCustomShaderFileName(CustomShaderPath, EntryPoint);
-    const core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(LogicalPath);
-    std::vector<u32> Spirv;
-    if (!Bytes || Bytes->empty() || !core::ReadPodArray(*Bytes, Spirv)) {
-        OutDiagnostics = std::format("'{}' is missing or not SPIR-V", LogicalPath);
-        return {};
+    const std::string LogicalPath = std::format("shader://cooked/{}", FileName);
+    const core::Result<std::vector<u8>> Bytes = Files.ReadBytes(LogicalPath);
+    if (!Bytes) {
+        return core::Fail(Bytes.error());
     }
-    ++Impl->LoadedCount;
-    return Spirv;
+    LoadedShader Shader;
+    if (Bytes->empty() || !core::ReadPodArray(*Bytes, Shader.Spirv)) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not SPIR-V", LogicalPath));
+    }
+    return Shader;
 }
 
-std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
-    core::Result<std::vector<u8>> Bytes = Impl->Files->ReadBytes(std::format("shader://{}", FileName));
-    return Bytes ? std::move(*Bytes) : std::vector<u8>{};
+}  // namespace
+
+std::vector<core::Result<LoadedShader>> ShaderLoader::Load(std::span<const ShaderRecipe> Recipes) {
+    std::vector<core::Result<LoadedShader>> Shaders;
+    Shaders.reserve(Recipes.size());
+    for (const ShaderRecipe& Recipe : Recipes) {
+        Shaders.push_back(ReadCookedShader(*Impl->Files, CookedShaderFileName(Recipe)));
+    }
+    Impl->LoadedCount += Shaders.size();
+    return Shaders;
+}
+
+LoadedCustomSurfaces ShaderLoader::LoadCustomSurfaces(std::span<const std::string> CustomShaderPaths) {
+    LoadedCustomSurfaces Surfaces;
+    for (const std::string& Path : CustomShaderPaths) {
+        std::vector<core::Result<LoadedShader>> Shaders;
+        for (const std::string_view EntryPoint : CustomSurfaceEntryPoints) {
+            Shaders.push_back(ReadCookedShader(*Impl->Files, CookedCustomShaderFileName(Path, EntryPoint)));
+        }
+        Impl->LoadedCount += Shaders.size();
+        Surfaces.insert_or_assign(Path, std::move(Shaders));
+    }
+    return Surfaces;
+}
+
+core::Result<std::vector<u8>> ShaderLoader::ReadDataFile(std::string_view FileName) const {
+    return Impl->Files->ReadBytes(std::format("shader://{}", FileName));
 }
 
 const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {
@@ -87,8 +103,8 @@ const std::filesystem::path& ShaderLoader::GetShaderDirectory() const noexcept {
 
 core::Json ShaderLoader::Inspect() const {
     return core::Json{
-        {"source", "cooked"},
-        {"loaded_count", Impl->LoadedCount},
+        {"Source", "cooked"},
+        {"LoadedCount", Impl->LoadedCount.load()},
     };
 }
 

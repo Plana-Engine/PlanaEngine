@@ -1,43 +1,43 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "workbench_view_page",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "workbench_view_page",
+  "Entities": [
     {
-      "name": "WorkbenchViewPage",
-      "components": {
+      "Name": "WorkbenchViewPage",
+      "Components": {
         "Transform": {},
         "BenchCamera": {
-          "side_ratio": 0.06
+          "SideRatio": 0.06
         },
         "Camera": {
-          "is_active": false
+          "IsActive": false
         },
         "DepthOfField": {
-          "aperture_f_stop": 2.8,
-          "focus_distance_m": 0.8
+          "ApertureFStop": 2.8,
+          "FocusDistanceM": 0.8
         },
         "Exposure": {
-          "ev100": 2.6
+          "Ev100": 2.6
         },
         "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity_scale": 0.06,
-          "color_grading_enabled": true,
-          "screen_effects_film_grain_strength": 0.03,
-          "screen_effects_vignette_strength": 0.35
+          "Ao.Enabled": true,
+          "Bloom.Enabled": true,
+          "Bloom.IntensityScale": 0.06,
+          "ColorGrading.Enabled": true,
+          "ScreenEffects.FilmGrainStrength": 0.03,
+          "ScreenEffects.VignetteStrength": 0.35
         },
         "Projection": {
-          "far_plane_m": 50.0,
-          "fov_y_deg": 38.0,
-          "near_plane_m": 0.02
+          "FarPlaneM": 50.0,
+          "FovYDeg": 38.0,
+          "NearPlaneM": 0.02
         },
         "UiPage": {
-          "order": 11,
-          "screen": "game://ui/ui_showcase/workbench.ui.json",
-          "style": "console",
-          "title": "workbench"
+          "Order": 11,
+          "Screen": "game://ui/ui_showcase/workbench.ui.json",
+          "Style": "console",
+          "Title": "workbench"
         }
       }
     }

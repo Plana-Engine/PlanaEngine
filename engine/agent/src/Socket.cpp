@@ -28,7 +28,7 @@ constexpr i32 WaitingConnections = 16;
 using AddressLength = i32;
 
 // Windows ends its socket use by itself when the process ends.
-[[nodiscard]] core::Result<void> StartSocketUse() {
+[[nodiscard]] core::Result<void> InitializeSockets() {
     static const i32 StartError = [] {
         WSADATA Data{};
         return WSAStartup(MAKEWORD(2, 2), &Data);
@@ -41,14 +41,14 @@ using AddressLength = i32;
 #else
 using AddressLength = socklen_t;
 
-[[nodiscard]] core::Result<void> StartSocketUse() {
+[[nodiscard]] core::Result<void> InitializeSockets() {
     return {};
 }
 #endif
 
 // A program this engine starts (another Editor, a rebuild) would otherwise hold the port and the connections after this
 // engine ends. Windows passes on only the handles a start names.
-void KeepFromStartedProcesses([[maybe_unused]] NativeSocket Socket) {
+void DisableHandleInheritance([[maybe_unused]] NativeSocket Socket) {
 #if !defined(_WIN32)
     if (fcntl(Socket, F_SETFD, FD_CLOEXEC) == -1) {
         PLANA_LOG_WARN("Programs started by this engine will keep its agent connection open: FD_CLOEXEC was refused");
@@ -72,14 +72,14 @@ void SetTimeoutOption(NativeSocket Socket, i32 Option, std::chrono::milliseconds
 }  // namespace
 
 core::Result<ListeningSocket> ListenOnLoopback(u16 Port) {
-    if (core::Result<void> Started = StartSocketUse(); !Started) {
+    if (core::Result<void> Started = InitializeSockets(); !Started) {
         return core::Fail(std::move(Started).error());
     }
     NativeSocket Socket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (Socket == InvalidSocket) {
         return core::Fail(core::ErrorCode::IoFailed, "the listening socket could not be created");
     }
-    KeepFromStartedProcesses(Socket);
+    DisableHandleInheritance(Socket);
 
 #if !defined(_WIN32)
     if (Port != 0) {
@@ -119,7 +119,7 @@ core::Result<NativeSocket> ConnectToHost(std::string_view Ipv4Host, u16 Port) {
     if (inet_pton(AF_INET, std::string(Ipv4Host).c_str(), &Address.sin_addr) != 1) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not an IPv4 address", Ipv4Host));
     }
-    if (core::Result<void> Started = StartSocketUse(); !Started) {
+    if (core::Result<void> Started = InitializeSockets(); !Started) {
         return core::Fail(std::move(Started).error());
     }
 
@@ -134,7 +134,7 @@ core::Result<NativeSocket> ConnectToHost(std::string_view Ipv4Host, u16 Port) {
 NativeSocket AcceptConnection(NativeSocket Listener) {
     const NativeSocket Accepted = accept(Listener, nullptr, nullptr);
     if (Accepted != InvalidSocket) {
-        KeepFromStartedProcesses(Accepted);
+        DisableHandleInheritance(Accepted);
     }
     return Accepted;
 }

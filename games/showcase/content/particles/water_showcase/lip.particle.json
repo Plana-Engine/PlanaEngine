@@ -1,71 +1,71 @@
 {
-  "schema_version": 1,
-  "emitters": [
+  "SchemaVersion": 1,
+  "Emitters": [
     {
-      "name": "lumps",
-      "max_particles": 256,
-      "init": [
+      "Name": "lumps",
+      "MaxParticles": 256,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": {
-            "random": [0.5, 0.62]
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [0.5, 0.62]
           }
         },
         {
-          "type": "SpawnSphere",
-          "radius_m": 0.13
+          "Type": "SpawnSphere",
+          "RadiusM": 0.13
         },
         {
-          "type": "ConeVelocity",
-          "angle_deg": 9,
-          "speed_mps": {
-            "random": [1.6, 2.5]
+          "Type": "ConeVelocity",
+          "HalfAngleDeg": 9,
+          "SpeedMps": {
+            "Random": [1.6, 2.5]
           }
         },
         {
-          "type": "Size",
-          "m": {
-            "random": [0.144, 0.36]
+          "Type": "Size",
+          "M": {
+            "Random": [0.144, 0.36]
           }
         },
         {
-          "type": "Color",
-          "color": [0.56, 0.58, 0.58, 0.8]
+          "Type": "Color",
+          "Color": [0.56, 0.58, 0.58, 0.8]
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "lighting": "Lit",
-        "sort_priority": 1,
-        "texture": "game://particles/water_showcase/textures/lumps.png",
-        "velocity_stretch_sec": 0.03,
-        "flipbook": {
-          "columns": 4,
-          "random_start_frame": true,
-          "rows": 4
+      "Render": {
+        "Type": "Sprite",
+        "Lighting": "Lit",
+        "SortPriority": 1,
+        "Texture": "game://particles/water_showcase/textures/lumps.png",
+        "VelocityStretchSec": 0.03,
+        "Flipbook": {
+          "Columns": 4,
+          "RandomStartFrame": true,
+          "Rows": 4
         }
       },
-      "spawn": {
-        "rate_per_sec": 26
+      "Spawn": {
+        "RatePerSec": 26
       },
-      "update": [
+      "Update": [
         {
-          "type": "Acceleration",
-          "mps2": [0, -9.81, 0]
+          "Type": "Acceleration",
+          "Mps2": [0, -9.81, 0]
         },
         {
-          "type": "SizeOverLife",
-          "scale": {
-            "over_life": [
+          "Type": "SizeOverLife",
+          "Scale": {
+            "OverLife": [
               [0, 0.55],
               [1, 1.35]
             ]
           }
         },
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
               [
                 0,
                 [1, 1, 1, 0]
@@ -88,54 +88,54 @@
       ]
     },
     {
-      "name": "peel",
-      "max_particles": 512,
-      "init": [
+      "Name": "peel",
+      "MaxParticles": 512,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": {
-            "random": [0.45, 0.62]
+          "Type": "Lifetime",
+          "Sec": {
+            "Random": [0.45, 0.62]
           }
         },
         {
-          "type": "SpawnSphere",
-          "radius_m": 0.14
+          "Type": "SpawnSphere",
+          "RadiusM": 0.14
         },
         {
-          "type": "ConeVelocity",
-          "angle_deg": 18,
-          "speed_mps": {
-            "random": [1.4, 2.6]
+          "Type": "ConeVelocity",
+          "HalfAngleDeg": 18,
+          "SpeedMps": {
+            "Random": [1.4, 2.6]
           }
         },
         {
-          "type": "Size",
-          "m": {
-            "random": [0.005, 0.015]
+          "Type": "Size",
+          "M": {
+            "Random": [0.005, 0.015]
           }
         },
         {
-          "type": "Color",
-          "color": [0.55, 0.58, 0.58, 0.6]
+          "Type": "Color",
+          "Color": [0.55, 0.58, 0.58, 0.6]
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "lighting": "Lit",
-        "sort_priority": 2,
-        "velocity_stretch_sec": 0.014
+      "Render": {
+        "Type": "Sprite",
+        "Lighting": "Lit",
+        "SortPriority": 2,
+        "VelocityStretchSec": 0.014
       },
-      "spawn": {
-        "rate_per_sec": 45
+      "Spawn": {
+        "RatePerSec": 45
       },
-      "update": [
+      "Update": [
         {
-          "type": "Acceleration",
-          "mps2": [0, -9.81, 0]
+          "Type": "Acceleration",
+          "Mps2": [0, -9.81, 0]
         },
         {
-          "type": "Drag",
-          "per_sec": 0.6
+          "Type": "Drag",
+          "PerSec": 0.6
         }
       ]
     }

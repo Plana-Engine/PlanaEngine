@@ -1,7 +1,6 @@
 #pragma once
 
 #include <optional>
-#include <string_view>
 
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -16,7 +15,7 @@ namespace plana::world {
 
 // Volumes are slider positions: 0 is silent, 1 is as authored.
 struct SoundSettingsResource {
-    static constexpr std::string_view ResourceName = "SoundSettings";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = runtime::RuntimeWriteKey;
 
     f32 MasterVolume = 1.0f;

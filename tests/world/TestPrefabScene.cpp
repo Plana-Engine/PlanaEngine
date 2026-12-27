@@ -38,33 +38,33 @@ constexpr const char* SecondRootUuid = "3d4e5f6a-7b8c-4d9e-9fa0-2b3c4d5e6f70";
 
 [[nodiscard]] plana::core::Json MakeTurretPrefab() {
     return {
-        {"schema_version", 5},
-        {"entities",
-         {{{"uuid", TurretUuid},
-           {"name", "Turret"},
-           {"components",
-            {{"Transform", {{"position", {0.0, 5.0, 0.0}}}},
-             {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}}}}},
-          {{"uuid", BarrelUuid},
-           {"name", "Barrel"},
-           {"components", {{"Transform", {{"position", {0.0, 1.0, 0.0}}}}, {"ChildOf", {{"parent", TurretUuid}}}}}}}},
+        {"SchemaVersion", 5},
+        {"Entities",
+         {{{"Uuid", TurretUuid},
+           {"Name", "Turret"},
+           {"Components",
+            {{"Transform", {{"Position", {0.0, 5.0, 0.0}}}},
+             {"Mesh", {{"MeshAssetPath", "engine://primitives/box"}}}}}},
+          {{"Uuid", BarrelUuid},
+           {"Name", "Barrel"},
+           {"Components", {{"Transform", {{"Position", {0.0, 1.0, 0.0}}}}, {"ChildOf", {{"Parent", TurretUuid}}}}}}}},
     };
 }
 
 [[nodiscard]] plana::core::Json MakeInstanceEntry(const char* Uuid, const char* Name, double X) {
     return {
-        {"uuid", Uuid},
-        {"name", Name},
-        {"components",
-         {{"Transform", {{"position", {X, 0.0, 0.0}}}}, {"Prefab", {{"path", "game://prefabs/turret.prefab.json"}}}}},
+        {"Uuid", Uuid},
+        {"Name", Name},
+        {"Components",
+         {{"Transform", {{"Position", {X, 0.0, 0.0}}}}, {"Prefab", {{"Path", "game://prefabs/turret.prefab.json"}}}}},
     };
 }
 
 [[nodiscard]] plana::core::Json MakeScene(std::initializer_list<plana::core::Json> Entities) {
     return {
-        {"schema_version", 5},
-        {"scene_name", "Yard"},
-        {"entities", plana::core::Json(std::vector<plana::core::Json>(Entities))}
+        {"SchemaVersion", 5},
+        {"SceneName", "Yard"},
+        {"Entities", plana::core::Json(std::vector<plana::core::Json>(Entities))}
     };
 }
 
@@ -73,35 +73,35 @@ constexpr const char* TargetUuid = "5f6a7b8c-9dae-4fb0-9c12-4d5e6f708192";
 
 [[nodiscard]] plana::core::Json MakeSpotterPrefab() {
     return {
-        {"schema_version", 5},
-        {"entities",
+        {"SchemaVersion", 5},
+        {"Entities",
          plana::core::Json::MakeArray(
-             {{{"uuid", SpotterUuid},
-               {"name", "Spotter"},
-               {"components",
+             {{{"Uuid", SpotterUuid},
+               {"Name", "Spotter"},
+               {"Components",
                 {{"Transform", plana::core::Json::MakeObject()},
                  {"Camera", plana::core::Json::MakeObject()},
-                 {"DepthOfField", {{"aperture_f_stop", 4.0}}}}}}}
+                 {"DepthOfField", {{"ApertureFStop", 4.0}}}}}}}
          )},
     };
 }
 
 [[nodiscard]] plana::core::Json MakeSpotterEntry(const char* FocusTarget) {
     plana::core::Json Entry = {
-        {"uuid", FirstRootUuid},
-        {"name", "SpotterA"},
-        {"components",
-         {{"Transform", {{"position", {1.0, 0.0, 0.0}}}},
-          {"Prefab", {{"path", "game://prefabs/spotter.prefab.json"}}}}},
+        {"Uuid", FirstRootUuid},
+        {"Name", "SpotterA"},
+        {"Components",
+         {{"Transform", {{"Position", {1.0, 0.0, 0.0}}}},
+          {"Prefab", {{"Path", "game://prefabs/spotter.prefab.json"}}}}},
     };
     if (FocusTarget != nullptr) {
-        Entry["components"]["DepthOfField"] = {{"focus_target", FocusTarget}};
+        Entry["Components"]["DepthOfField"] = {{"FocusTarget", FocusTarget}};
     }
     return Entry;
 }
 
 [[nodiscard]] plana::core::Json MakeTargetEntry() {
-    return {{"uuid", TargetUuid}, {"name", "Target"}, {"components", {{"Transform", plana::core::Json::MakeObject()}}}};
+    return {{"Uuid", TargetUuid}, {"Name", "Target"}, {"Components", {{"Transform", plana::core::Json::MakeObject()}}}};
 }
 
 struct TurretContent {
@@ -162,8 +162,8 @@ TEST_CASE("Prefab scenes: loading brings in each instance, saving writes only it
     CHECK(World.Get<plana::world::ChildOfComponent>(Barrel).Parent.Id == ParseUuid(FirstRootUuid));
 
     const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
-    REQUIRE(Saved["entities"].Size() == 1u);
-    const plana::core::Json& Components = Saved["entities"][0]["components"];
+    REQUIRE(Saved["Entities"].Size() == 1u);
+    const plana::core::Json& Components = Saved["Entities"][0]["Components"];
     CHECK(Components.Contains("Prefab"));
     CHECK(Components.Contains("Transform"));
     CHECK_FALSE(Components.Contains("Mesh"));
@@ -179,12 +179,12 @@ TEST_CASE("Prefab scenes: a scene that cannot bring in an instance does not load
 
     SECTION("an instance root with its own component values") {
         plana::core::Json Entry = MakeInstanceEntry(FirstRootUuid, "TurretA", 0.0);
-        Entry["components"]["Mesh"] = {{"cast_shadows", false}};
+        Entry["Components"]["Mesh"] = {{"CastShadows", false}};
         const plana::core::Result<void> Loaded = plana::world::SceneSerializer::FromJson(World, MakeScene({Entry}));
         REQUIRE_FALSE(Loaded);
         CHECK(Loaded.error().Code == plana::core::ErrorCode::InvalidData);
         CHECK_THAT(Loaded.error().Message, ContainsSubstring("holds only reference fields"));
-        CHECK_THAT(Loaded.error().Message, ContainsSubstring("Mesh.cast_shadows"));
+        CHECK_THAT(Loaded.error().Message, ContainsSubstring("Mesh.CastShadows"));
     }
     CHECK(World.GetAliveEntityCount() == 1u);
     CHECK(World.FindEntityByName("Keeper").IsValid());
@@ -198,8 +198,8 @@ TEST_CASE("Prefab scenes: a scene keeps the link list of an instance root, and o
     const plana::world::EntityId Spotter = World.FindEntityByUuid(ParseUuid(FirstRootUuid));
     const auto SavedSpotter = [&World] {
         const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
-        const bool TargetFirst = Saved["entities"][0]["name"] == "Target";
-        return plana::core::Json(Saved["entities"][TargetFirst ? 1u : 0u]["components"]);
+        const bool TargetFirst = Saved["Entities"][0]["Name"] == "Target";
+        return plana::core::Json(Saved["Entities"][TargetFirst ? 1u : 0u]["Components"]);
     };
 
     World.AddOrReplace<GuardListComponent>(Spotter);
@@ -209,7 +209,7 @@ TEST_CASE("Prefab scenes: a scene keeps the link list of an instance root, and o
         Spotter,
         GuardListComponent{.Guards = {plana::world::EntityRef{.Id = ParseUuid(TargetUuid)}}}
     );
-    CHECK(SavedSpotter()["GuardList"] == plana::core::Json{{"guards", {"Target"}}});
+    CHECK(SavedSpotter()["GuardList"] == plana::core::Json{{"Guards", {"Target"}}});
     REQUIRE(plana::world::SceneSerializer::FromJson(World, plana::world::SceneSerializer::ToJson(World)));
     const auto* const Loaded = World.TryGet<GuardListComponent>(World.FindEntityByUuid(ParseUuid(FirstRootUuid)));
     REQUIRE(Loaded != nullptr);
@@ -221,11 +221,11 @@ TEST_CASE("Prefab scenes: a scene with a missing prefab loads and keeps the inst
     TurretContent Content;
     plana::world::World& World = Content.Target;
     plana::core::Json Entry = MakeInstanceEntry(FirstRootUuid, "TurretA", 6.0);
-    Entry["components"]["Prefab"]["path"] = "game://prefabs/missing.prefab.json";
+    Entry["Components"]["Prefab"]["Path"] = "game://prefabs/missing.prefab.json";
     REQUIRE(plana::world::SceneSerializer::FromJson(World, MakeScene({Entry})));
     CHECK(World.GetAliveEntityCount() == 1u);
     const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
-    CHECK(Saved["entities"][0]["components"]["Prefab"] == Entry["components"]["Prefab"]);
+    CHECK(Saved["Entities"][0]["Components"]["Prefab"] == Entry["Components"]["Prefab"]);
     CHECK(World.Get<plana::world::TransformComponent>(World.FindEntityByName("TurretA")).Position.X == 6.0);
 }
 
@@ -265,18 +265,18 @@ TEST_CASE("Prefab scenes: a scene sets the reference fields of an instance root,
 
     const plana::core::Json Saved = plana::world::SceneSerializer::ToJson(World);
     const plana::core::Json* SpotterEntry = nullptr;
-    for (const plana::core::Json& Entry : Saved["entities"].Elements()) {
-        if (Entry["uuid"] == FirstRootUuid) {
+    for (const plana::core::Json& Entry : Saved["Entities"].Elements()) {
+        if (Entry["Uuid"] == FirstRootUuid) {
             SpotterEntry = &Entry;
         }
     }
     REQUIRE(SpotterEntry != nullptr);
-    CHECK((*SpotterEntry)["components"]["DepthOfField"] == plana::core::Json{{"focus_target", "Target"}});
+    CHECK((*SpotterEntry)["Components"]["DepthOfField"] == plana::core::Json{{"FocusTarget", "Target"}});
     plana::world::World Unlinked;
     plana::runtime::Runtime::RegisterEngineComponents(Unlinked);
     Unlinked.GetPrefabs().SetFileSystem(&Content.Vfs);
     REQUIRE(plana::world::SceneSerializer::FromJson(Unlinked, MakeScene({MakeSpotterEntry(nullptr)})));
-    CHECK_FALSE(plana::world::SceneSerializer::ToJson(Unlinked)["entities"][0]["components"].Contains("DepthOfField"));
+    CHECK_FALSE(plana::world::SceneSerializer::ToJson(Unlinked)["Entities"][0]["Components"].Contains("DepthOfField"));
 
     const plana::core::Json Before = MakeScene({MakeTargetEntry()});
     plana::world::World Reloaded;
@@ -290,13 +290,13 @@ TEST_CASE("Prefab scenes: a scene sets the reference fields of an instance root,
     CHECK(Reloaded.Get<plana::world::DepthOfFieldComponent>(ReloadedSpotter).ApertureFStop == 4.0f);
 
     plana::core::Json Overriding = MakeSpotterEntry(TargetUuid);
-    Overriding["components"]["DepthOfField"]["aperture_f_stop"] = 1.4;
+    Overriding["Components"]["DepthOfField"]["ApertureFStop"] = 1.4;
     const plana::core::Result<void> Refused =
         plana::world::SceneSerializer::FromJson(World, MakeScene({MakeTargetEntry(), Overriding}));
     REQUIRE_FALSE(Refused);
-    CHECK_THAT(Refused.error().Message, ContainsSubstring("DepthOfField.aperture_f_stop"));
+    CHECK_THAT(Refused.error().Message, ContainsSubstring("DepthOfField.ApertureFStop"));
     plana::core::Json Empty = MakeSpotterEntry(nullptr);
-    Empty["components"]["DepthOfField"] = plana::core::Json::MakeObject();
+    Empty["Components"]["DepthOfField"] = plana::core::Json::MakeObject();
     const plana::core::Result<void> EmptyRefused = plana::world::SceneSerializer::FromJson(World, MakeScene({Empty}));
     REQUIRE_FALSE(EmptyRefused);
     CHECK_THAT(EmptyRefused.error().Message, ContainsSubstring("must name the reference fields"));
@@ -317,14 +317,14 @@ TEST_CASE("Prefab scenes: instance edits a scene cannot hold are taken out and m
     REQUIRE(Lens != nullptr);
     Lens->FocusTarget = plana::world::EntityRef{.Id = ParseUuid(TargetUuid)};
     Lens->ApertureFStop = 8.0f;
-    const std::vector<std::string> LensFields = {"focus_target", "aperture_f_stop"};
+    const std::vector<std::string> LensFields = {"FocusTarget", "ApertureFStop"};
     Edits.RecordFields(World, Spotter, "DepthOfField", LensFields);
     auto* const BarrelTransform = World.TryGet<plana::world::TransformComponent>(Barrel);
     REQUIRE(BarrelTransform != nullptr);
     auto Moved = *BarrelTransform;
     Moved.Position.Y = 2.5;
     World.Set(Barrel, Moved);
-    const std::vector<std::string> PositionField = {"position"};
+    const std::vector<std::string> PositionField = {"Position"};
     Edits.RecordFields(World, Barrel, "Transform", PositionField);
     Edits.RecordComponentRemoved(World, Barrel, "ChildOf");
 
@@ -332,13 +332,13 @@ TEST_CASE("Prefab scenes: instance edits a scene cannot hold are taken out and m
     const auto* const SpotterEdits = Taken.FindEntityEdits(ParseUuid(FirstRootUuid));
     REQUIRE(SpotterEdits != nullptr);
     REQUIRE(SpotterEdits->ChangedFields.size() == 1u);
-    CHECK(SpotterEdits->ChangedFields.at("DepthOfField") == plana::core::Json{{"aperture_f_stop", 8.0}});
+    CHECK(SpotterEdits->ChangedFields.at("DepthOfField") == plana::core::Json{{"ApertureFStop", 8.0}});
     const auto* const BarrelEdits = Taken.FindEntityEdits(World.GetUuid(Barrel));
     REQUIRE(BarrelEdits != nullptr);
-    CHECK(BarrelEdits->ChangedFields.at("Transform").Contains("position"));
+    CHECK(BarrelEdits->ChangedFields.at("Transform").Contains("Position"));
     CHECK(BarrelEdits->RemovedComponents == std::set<std::string>{"ChildOf"});
     REQUIRE(Edits.GetEntityEdits().size() == 1u);
-    CHECK(Edits.GetEntityEdits().begin()->second.ChangedFields.at("DepthOfField").Contains("focus_target"));
+    CHECK(Edits.GetEntityEdits().begin()->second.ChangedFields.at("DepthOfField").Contains("FocusTarget"));
 
     plana::world::World Again;
     plana::runtime::Runtime::RegisterEngineComponents(Again);
@@ -358,7 +358,7 @@ TEST_CASE("Prefab scenes: scene hot reload follows an entity to another prefab, 
     TurretContent Content;
     plana::world::World& World = Content.Target;
     plana::core::Json Plain = MakeInstanceEntry(FirstRootUuid, "Thing", 1.0);
-    Plain["components"].Erase("Prefab");
+    Plain["Components"].Erase("Prefab");
     const plana::core::Json AsPlain = MakeScene({Plain});
     const plana::core::Json AsTurret = MakeScene({MakeInstanceEntry(FirstRootUuid, "Thing", 1.0)});
     const plana::core::Json AsSpotter = MakeScene({MakeSpotterEntry(nullptr)});
@@ -386,7 +386,7 @@ TEST_CASE("Scene hot reload keeps a component added live and removes one the fil
     TurretContent Content;
     plana::world::World& World = Content.Target;
     plana::core::Json Entry = MakeTargetEntry();
-    Entry["components"]["Camera"] = plana::core::Json::MakeObject();
+    Entry["Components"]["Camera"] = plana::core::Json::MakeObject();
     const plana::core::Json First = MakeScene({Entry});
     REQUIRE(plana::world::SceneSerializer::FromJson(World, First));
     const plana::world::EntityId Target = World.FindEntityByUuid(ParseUuid(TargetUuid));

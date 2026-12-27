@@ -47,9 +47,14 @@ public:
 
     [[nodiscard]] core::Result<void> MountPak(std::string_view PakFilePath, i32 Priority = 0);
 
-    // Empty when the file is missing, and also when it exists only inside a .pak: a packed file has no path of its own.
-    [[nodiscard]] std::string LooseFilePath(std::string_view LogicalOrPhysicalPath) const;
-    [[nodiscard]] std::string MountedLooseFilePath(std::string_view LogicalPath) const;
+    // A file inside a .pak has no path of its own, so it is not found.
+    [[nodiscard]] std::optional<std::string> FindLooseFile(std::string_view LogicalOrPhysicalPath) const;
+    [[nodiscard]] std::optional<std::string> FindMountedLooseFile(std::string_view LogicalPath) const;
+
+    // The content path of a file named by its place on the disk: "game://scenes/arena.scene.json". Nothing when the
+    // file is in no mounted folder. A path from outside (a dialog, a drop, a tool) is turned here before anything else
+    // sees it.
+    [[nodiscard]] std::optional<std::string> FindContentPath(std::string_view FilePath) const;
 
     [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] std::string ResolveMountedWritePath(std::string_view LogicalPath) const;

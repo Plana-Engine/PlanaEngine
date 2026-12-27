@@ -54,9 +54,7 @@ public:
     [[nodiscard]] core::Result<void> Start(const SceneRecording& Asked);
     // Ends the recording with the next frame and keeps what it has.
     void Finish();
-    // Takes the video program's end; the frames come by themselves.
-    void UpdateEncoding();
-    // UpdateEncoding, and true once when a recording has ended, well or not.
+    // Takes the video program's end; the frames come by themselves. True once when a recording has ended, well or not.
     [[nodiscard]] bool Poll();
     void Cancel();
 
@@ -71,6 +69,7 @@ public:
     }
 
 private:
+    void UpdateEncoding();
     void TakeFrame(const render::ImageRgba8& Image);
     void FinishFrames();
     void StopFrames();

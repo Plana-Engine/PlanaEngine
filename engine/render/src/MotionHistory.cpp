@@ -27,7 +27,7 @@ const BonePaletteSlice* BonePaletteList::Find(u64 PoseKey) const noexcept {
 void MotionHistoryCache::ClearNext() {
     NextTransforms.clear();
     NextMorphs.clear();
-    NextBonePalettes.reset();
+    NextPoses = {};
 }
 
 void MotionHistoryCache::BeginExtraction(bool RecordHistory) {
@@ -55,17 +55,27 @@ void MotionHistoryCache::TrackObject(RenderObject& Object, u32 SubNodeIndex) {
     }
 }
 
+std::shared_ptr<const BonePaletteList> MotionHistoryCache::FindBonePalettes(
+    std::span<const BonePaletteSlice> Slices
+) const {
+    const auto Found = std::ranges::find_if(BonePaletteLists, [Slices](const std::shared_ptr<BonePaletteList>& List) {
+        return std::ranges::equal(List->Slices, Slices);
+    });
+    return Found != BonePaletteLists.end() ? *Found : nullptr;
+}
+
 std::shared_ptr<BonePaletteList> MotionHistoryCache::TakeBonePalettes() {
     const auto IsFree = [](const std::shared_ptr<BonePaletteList>& List) {
         return List.use_count() == 1;
     };
     const auto Free = std::ranges::find_if(BonePaletteLists, IsFree);
-    std::shared_ptr<BonePaletteList> List =
-        Free != BonePaletteLists.end() ? *Free : BonePaletteLists.emplace_back(std::make_shared<BonePaletteList>());
+    return Free != BonePaletteLists.end() ? *Free : BonePaletteLists.emplace_back(std::make_shared<BonePaletteList>());
+}
+
+void MotionHistoryCache::RecordPoses(const RenderPoses& Poses) {
     if (Recording) {
-        NextBonePalettes = List;
+        NextPoses = Poses;
     }
-    return List;
 }
 
 const std::vector<MotionMorphWeight>* MotionHistoryCache::FindPreviousMorphWeights(u64 PoseKey) const {
@@ -87,14 +97,14 @@ void MotionHistoryCache::Commit() {
     std::ranges::sort(NextMorphs, {}, &TrackedMorphs::PoseKey);
     std::swap(PreviousTransforms, NextTransforms);
     std::swap(PreviousMorphs, NextMorphs);
-    std::swap(PreviousBonePalettes, NextBonePalettes);
+    std::swap(PreviousPoses, NextPoses);
     ClearNext();
 }
 
 void MotionHistoryCache::Clear() {
     PreviousTransforms.clear();
     PreviousMorphs.clear();
-    PreviousBonePalettes.reset();
+    PreviousPoses = {};
     ClearNext();
 }
 

@@ -15,7 +15,6 @@
 
 #include "TestAgentTools.h"
 #include "TestDetailsRows.h"
-#include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
@@ -54,7 +53,7 @@ struct CommandTestEditor {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-editor-commands-test";
         Config.Mode = runtime::RuntimeMode::Headless;
-        Config.Graphics = runtime::GraphicsMode::Enabled;
+        Config.Graphics = runtime::GraphicsMode::Off;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         Config.GameContentRootDirectory = GameRoot.string();
@@ -119,7 +118,7 @@ struct CommandTestEditor {
         REQUIRE(Engine.StepFrames(1) == 1);
     }
 
-    // A point on the slider of the selected entity's Exposure.ev100 in the Inspector: it lies between the label (40% of
+    // A point on the slider of the selected entity's Exposure.Ev100 in the Inspector: it lies between the label (40% of
     // the row) and the number field at the row's right end.
     [[nodiscard]] core::Vec2 OnExposureSlider(world::EntityId Entity, f32 Part) {
         const u32 Row =
@@ -138,12 +137,12 @@ struct CommandTestEditor {
         core::Json Steps = core::Json::MakeArray();
         for (const agent::UndoStep& Step : Commands.GetUndoStack().GetSteps()) {
             const agent::UndoSummary Summary = Step.Summarize(Engine);
-            Steps.PushBack(core::Json{{"entities", Summary.EntityCount}, {"tunings", Summary.TuningDomainCount}});
+            Steps.PushBack(core::Json{{"Entities", Summary.EntityCount}, {"Tunings", Summary.TuningDomainCount}});
         }
         return {
-            {"entities", std::move(Entities)},
-            {"scene_edits", Engine.GetSceneEdits().ToJson()},
-            {"undo_steps", std::move(Steps)},
+            {"Entities", std::move(Entities)},
+            {"SceneEdits", Engine.GetSceneEdits().ToJson()},
+            {"UndoSteps", std::move(Steps)},
         };
     }
 };
@@ -152,9 +151,7 @@ struct CommandTestEditor {
 
 TEST_CASE("plana::editor and MCP make the same edit the same way", "[editor][shell][undo][mcp]") {
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = Test.SpawnCamera("probe");
@@ -172,8 +169,8 @@ TEST_CASE("plana::editor and MCP make the same edit the same way", "[editor][she
     Test.Press(platform::KeyCode::Delete);
     CHECK_FALSE(World.FindEntityByUuid(DoomedId).IsValid());
     const core::Json ByPerson = Test.CaptureEdits();
-    CHECK(ByPerson["entities"] != Start["entities"]);
-    CHECK(ByPerson["undo_steps"].Size() == 2u);
+    CHECK(ByPerson["Entities"] != Start["Entities"]);
+    CHECK(ByPerson["UndoSteps"].Size() == 2u);
 
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     CHECK(World.FindEntityByUuid(DoomedId).IsValid());
@@ -190,8 +187,8 @@ TEST_CASE("plana::editor and MCP make the same edit the same way", "[editor][she
         INFO(Name);
         CHECK(test::InvokeTool(Mcp, Name, Params, Result, ErrorCode, Error));
     };
-    Call("entity_patch", {{"uuid", ProbeId.ToString()}, {"components", {{"Exposure", {{"ev100", Ev100}}}}}});
-    Call("entity_despawn", {{"uuid", DoomedId.ToString()}});
+    Call("entity_patch", {{"Uuid", ProbeId.ToString()}, {"Components", {{"Exposure", {{"Ev100", Ev100}}}}}});
+    Call("entity_despawn", {{"Uuid", DoomedId.ToString()}});
     CHECK(Test.CaptureEdits() == ByPerson);
 
     // Mixed edits come back one by one, newest first, whoever made them.
@@ -209,9 +206,7 @@ TEST_CASE("plana::editor and MCP make the same edit the same way", "[editor][she
 
 TEST_CASE("plana::editor keys duplicate, step and change the speed through commands", "[editor][shell]") {
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = Test.SpawnCamera("probe");
@@ -224,7 +219,7 @@ TEST_CASE("plana::editor keys duplicate, step and change the speed through comma
     CHECK(World.GetAliveEntitiesSorted().size() == AliveBefore + 1u);
     CHECK(Copy != Probe);
     REQUIRE(World.IsAlive(Copy));
-    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe");
+    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe 2");
 
     // F2 opens the rename dialog with the name in its field, ready to type.
     Test.Press(platform::KeyCode::F2);
@@ -234,12 +229,12 @@ TEST_CASE("plana::editor keys duplicate, step and change the speed through comma
     const ui::UiNodeRect Rename = Test.Node("dialog_confirm");
     Test.Click(Rename.MinPixels + (Rename.SizePixels * 0.5f));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe_b");
+    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe 2_b");
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     Test.Press(platform::KeyCode::F2);
     Test.Press(platform::KeyCode::Enter);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 2u);
+    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
 
     u32 AdvancedFrames = 0;  // frames whose tick moved time on: a paused simulation's ticks do not
     Test.Engine.RegisterFrameHook(runtime::FrameHookPoint::BeforeRender, [&](const runtime::FrameContext&) {
@@ -260,9 +255,7 @@ TEST_CASE(
     "[editor][shell][undo]"
 ) {
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = World.Spawn("probe");
@@ -297,9 +290,7 @@ TEST_CASE(
 
 TEST_CASE("plana::editor an optional field is edited only while its tick is on", "[editor][shell][undo]") {
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = World.Spawn("probe");
@@ -335,9 +326,7 @@ TEST_CASE("plana::editor an optional field is edited only while its tick is on",
 
 TEST_CASE("plana::editor the command search finds a menu row by name and runs it", "[editor][shell]") {
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const auto NameOfSelected = [&Test] {
@@ -376,9 +365,7 @@ TEST_CASE("plana::editor the command search finds a menu row by name and runs it
 TEST_CASE("plana::editor Make Prefab turns the selected entity into an instance", "[editor][shell][undo]") {
     const test::ScopedTemporaryDirectory GameRoot("plana_editor_make_prefab");
     CommandTestEditor Test(GameRoot.Path);
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Probe = Test.SpawnCamera("My Probe");
@@ -416,9 +403,7 @@ TEST_CASE("plana::editor Make Prefab turns the selected entity into an instance"
 TEST_CASE("plana::editor Make Prefab Variant writes a variant of the selected instance's prefab", "[editor][shell]") {
     const test::ScopedTemporaryDirectory GameRoot("plana_editor_make_variant");
     CommandTestEditor Test(GameRoot.Path);
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     // The new variant would open in a window of its own; without an Editor to start, only that fails.
     const editor::EditorConfig Config{.StartPaused = true, .EditorExecutablePath = "no_such_editor"};
     REQUIRE(Test.Session.Initialize(Test.Commands, Config));
@@ -437,12 +422,15 @@ TEST_CASE("plana::editor Make Prefab Variant writes a variant of the selected in
         Test.Click(Run.MinPixels + (Run.SizePixels * 0.5f));
         REQUIRE(Test.Engine.StepFrames(2) == 2);
     };
-    // The camera is no prefab instance yet, so there is nothing to make a variant of.
+    // The camera is no prefab instance yet, so the command is not among those to run.
     RunMakeVariant();
+    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
+    Test.Press(platform::KeyCode::Escape);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
-    const core::Json Prefab{{"uuid", ProbeId.ToString()}, {"path", "game://prefabs/my_probe.prefab.json"}};
-    REQUIRE(Test.Commands.Invoke("prefab_create", Prefab, agent::EditSource::Human()).has_value());
+    const core::Json Prefab{{"Uuid", ProbeId.ToString()}, {"Path", "game://prefabs/my_probe.prefab.json"}};
+    REQUIRE(Test.Commands.Invoke("prefab_create", Prefab, agent::EditSource::Person()).has_value());
     Test.Session.SelectEntity(World.FindEntityByUuid(ProbeId));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     RunMakeVariant();
@@ -453,8 +441,8 @@ TEST_CASE("plana::editor Make Prefab Variant writes a variant of the selected in
 
     const core::Json Variant =
         test::ValueOf(Test.Engine.GetVfs().ReadJson("game://prefabs/my_probe_variant.prefab.json"));
-    CHECK(Variant.StringOr("base_prefab") == "game://prefabs/my_probe.prefab.json");
-    CHECK(Variant["entities"].Size() == 0u);
+    CHECK(Variant.StringOr("BasePrefab") == "game://prefabs/my_probe.prefab.json");
+    CHECK(Variant["Entities"].Size() == 0u);
 }
 
 namespace {
@@ -471,26 +459,26 @@ struct UnsavedYard {
     void Open(const editor::EditorConfig& Config = {.StartPaused = true}) {
         const auto Entity = [](const char* Uuid, const char* Name) {
             return core::Json{
-                {"uuid", Uuid},
-                {"name", Name},
-                {"components", {{"Transform", core::Json::MakeObject()}}}
+                {"Uuid", Uuid},
+                {"Name", Name},
+                {"Components", {{"Transform", core::Json::MakeObject()}}}
             };
         };
         const core::Json Scene{
-            {"schema_version", 5},
-            {"scene_name", "yard"},
-            {"entities", {Entity(YardPostUuid, "Post"), Entity(YardLampUuid, "Lamp")}},
+            {"SchemaVersion", 5},
+            {"SceneName", "yard"},
+            {"Entities", {Entity(YardPostUuid, "Post"), Entity(YardLampUuid, "Lamp")}},
         };
         std::filesystem::create_directories(GameRoot.Path / "scenes");
         std::ofstream(GameRoot.Path / "scenes" / "yard.scene.json") << core::ToCanonicalJsonText(Scene);
         REQUIRE(Test.Session.Initialize(Test.Commands, Config));
         REQUIRE(Test.Session.LoadScene(YardPath).has_value());
-        Move(YardPostUuid, agent::EditSource::Human());
+        Move(YardPostUuid, agent::EditSource::Person());
         Move(YardLampUuid, agent::EditSource::Agent("chat"));
         REQUIRE(Test.Engine.StepFrames(2) == 2);
     }
     void Move(const char* Uuid, const agent::EditSource& Source) {
-        const core::Json Params{{"uuid", Uuid}, {"components", {{"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}};
+        const core::Json Params{{"Uuid", Uuid}, {"Components", {{"Transform", {{"Position", {1.0, 0.0, 0.0}}}}}}};
         REQUIRE(Test.Commands.Invoke("entity_patch", Params, Source).has_value());
     }
     [[nodiscard]] std::string ReadSceneFile(std::string_view Name) const {
@@ -545,38 +533,34 @@ struct UnsavedYard {
 
 TEST_CASE("plana::editor Changes saves and discards one entity's unsaved change", "[editor][shell][undo]") {
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open();
     Yard.ClickNode("tab_changes");
-    // The rows come in uuid order: the Post, then the Lamp.
+    // The rows come by name: the Lamp, then the Post.
     Yard.ClickNode("changes_save");
-    CHECK_FALSE(Yard.IsUnsaved(YardPostUuid));
-    CHECK(Yard.IsUnsaved(YardLampUuid));
+    CHECK_FALSE(Yard.IsUnsaved(YardLampUuid));
+    CHECK(Yard.IsUnsaved(YardPostUuid));
     Yard.ClickNode("changes_pick");
     const auto* const Name =
         std::as_const(Yard.Test.Engine.GetWorld()).TryGet<world::NameComponent>(Yard.Test.Session.GetSelectedEntity());
     REQUIRE(Name != nullptr);
-    CHECK(Name->Name == "Lamp");
+    CHECK(Name->Name == "Post");
     Yard.ClickNode("changes_discard");
-    CHECK(Yard.GetX(YardLampUuid) == 0.0);
+    CHECK(Yard.GetX(YardPostUuid) == 0.0);
     CHECK(Yard.Test.Engine.GetSceneEdits().IsEmpty());
     CHECK_FALSE(Yard.Test.Session.FindShellNode("changes_save").has_value());
 
     Yard.Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     REQUIRE(Yard.Test.Engine.StepFrames(1) == 1);
-    CHECK(Yard.GetX(YardLampUuid) == 1.0);
+    CHECK(Yard.GetX(YardPostUuid) == 1.0);
     Yard.ClickNode("changes_discard_all");
     CHECK(Yard.Test.Engine.GetSceneEdits().IsEmpty());
-    CHECK(Yard.GetX(YardPostUuid) == 1.0);
+    CHECK(Yard.GetX(YardLampUuid) == 1.0);
 }
 
 TEST_CASE("plana::editor asks about unsaved changes before it closes or opens another scene", "[editor][shell]") {
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open();
 
     REQUIRE(Yard.CloseWindow());
@@ -611,9 +595,7 @@ TEST_CASE("plana::editor asks about unsaved changes before it closes or opens an
 
 TEST_CASE("plana::editor Save writes the open scene whoever opened it", "[editor][shell]") {
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open();
     Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
     const std::string YardFile = Yard.ReadSceneFile("yard.scene.json");
@@ -622,8 +604,8 @@ TEST_CASE("plana::editor Save writes the open scene whoever opened it", "[editor
         Yard.GameRoot.Path / "scenes" / "park.scene.json"
     );
     const agent::EditSource Agent = agent::EditSource::Agent("chat");
-    REQUIRE(Yard.Test.Commands.Invoke("scene_load", {{"path", "game://scenes/park.scene.json"}}, Agent).has_value());
-    REQUIRE(Yard.Test.Commands.Invoke("entity_despawn", {{"uuid", YardLampUuid}}, Agent).has_value());
+    REQUIRE(Yard.Test.Commands.Invoke("scene_load", {{"Path", "game://scenes/park.scene.json"}}, Agent).has_value());
+    REQUIRE(Yard.Test.Commands.Invoke("entity_despawn", {{"Uuid", YardLampUuid}}, Agent).has_value());
     REQUIRE(Yard.Test.Engine.StepFrames(1) == 1);
 
     Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
@@ -633,9 +615,7 @@ TEST_CASE("plana::editor Save writes the open scene whoever opened it", "[editor
 
 TEST_CASE("plana::editor Save As goes on in the new file", "[editor][shell]") {
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open();
     const std::string YardFile = Yard.ReadSceneFile("yard.scene.json");
     const world::World& World = Yard.Test.Engine.GetWorld();
@@ -669,14 +649,12 @@ TEST_CASE("plana::editor Save As goes on in the new file", "[editor][shell]") {
 
 TEST_CASE("plana::editor closing with an unsaved new scene asks for its file", "[editor][shell]") {
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open();
     Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
     Yard.RunMenuRow("empty scene");
     REQUIRE(Yard.Test.Engine.GetLoadedScenePath().empty());
-    REQUIRE(Yard.Test.Commands.Invoke("entity_spawn", {{"name", "Bench"}}, agent::EditSource::Human()).has_value());
+    REQUIRE(Yard.Test.Commands.Invoke("entity_spawn", {{"Name", "Bench"}}, agent::EditSource::Person()).has_value());
     REQUIRE(Yard.CloseWindow());
     Yard.ClickNode("dialog_confirm");
     REQUIRE(Yard.Test.Session.FindShellNode("dialog_field").has_value());
@@ -702,12 +680,10 @@ TEST_CASE("plana::editor asks to restore the edits a crash left unsaved", "[edit
     const editor::EditorConfig Config{
         .StartPaused = true,
         .AiChatStateDirectory = platform::PathToUtf8(ChatRoot.Path / "ai_chat"),
-        .KeepUnsavedEdits = true,
+        .AutosaveUnsavedEdits = true,
     };
     UnsavedYard Yard;
-    if (!Yard.Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Yard.Test.Started);
     Yard.Open(Config);
     REQUIRE(std::filesystem::exists(KeptFile));
     // What a crash leaves: the file as it was before the normal end deletes it.
@@ -743,19 +719,17 @@ TEST_CASE("plana::editor asks to restore the edits a crash left unsaved", "[edit
 TEST_CASE("plana::editor keeps the edits of a prefab window apart from the scene's", "[editor][unsaved_edits]") {
     const test::ScopedTemporaryDirectory ChatRoot("plana_editor_recover_prefab");
     CommandTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
+    REQUIRE(Test.Started);
     REQUIRE(Test.Engine.LoadScene("engine://prefabs/lookdev_night/lights.prefab.json"));
     REQUIRE(Test.Session.Initialize(
         Test.Commands,
         editor::EditorConfig{
             .StartPaused = true,
             .AiChatStateDirectory = platform::PathToUtf8(ChatRoot.Path / "ai_chat_2"),
-            .KeepUnsavedEdits = true,
+            .AutosaveUnsavedEdits = true,
         }
     ));
-    REQUIRE(Test.Commands.Invoke("entity_spawn", {{"name", "Extra"}}, agent::EditSource::Human()).has_value());
+    REQUIRE(Test.Commands.Invoke("entity_spawn", {{"Name", "Extra"}}, agent::EditSource::Person()).has_value());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(std::filesystem::exists(ChatRoot.Path / "ai_chat_2" / "unsaved_edits_engine.json"));
     CHECK_FALSE(std::filesystem::is_empty(ChatRoot.Path / "unsaved_window_edits"));

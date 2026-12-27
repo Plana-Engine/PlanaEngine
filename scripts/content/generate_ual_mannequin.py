@@ -19,6 +19,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from downloads_directory import downloads_directory  # noqa: E402
+from no_arguments import refuse_arguments  # noqa: E402
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SOURCE_PATH = downloads_directory() / "ual" / "UAL1_Standard.glb"
@@ -166,4 +167,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     main()

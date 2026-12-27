@@ -4,7 +4,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Math.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -69,7 +69,7 @@ void Record(const world::World& SimWorld, Trace& Out) {
 TEST_CASE("Ticks after a physics snapshot restore run as they did the first time", "[physics][snapshot]") {
     const test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -153,7 +153,7 @@ TEST_CASE("Ticks after a physics snapshot restore run as they did the first time
 TEST_CASE("Bodies made after a physics snapshot restore move as they did the first time", "[physics][snapshot]") {
     const test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -218,7 +218,7 @@ TEST_CASE("Bodies made after a physics snapshot restore move as they did the fir
 TEST_CASE("Characters made or gone after a physics snapshot come back as they were", "[physics][snapshot]") {
     const test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);

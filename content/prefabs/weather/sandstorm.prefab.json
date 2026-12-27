@@ -1,0 +1,19 @@
+{
+  "SchemaVersion": 5,
+  "SceneName": "sandstorm",
+  "Entities": [
+    {
+      "Name": "Weather",
+      "Components": {
+        "Transform": {},
+        "Weather": {
+          "CloudColor": [1.55, 0.95, 0.42],
+          "CloudCoverRatio": 1.0,
+          "CloudTransmittanceRatio": 0.4,
+          "DustDensityPerM": 0.07,
+          "WindSpeedMps": 12.0
+        }
+      }
+    }
+  ]
+}

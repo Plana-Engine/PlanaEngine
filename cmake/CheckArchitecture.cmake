@@ -176,7 +176,7 @@ file(GLOB_RECURSE GAME_CODE_FILES
     "${SOURCE_ROOT}/games/*.cxx"
 )
 set(GAME_FORBIDDEN_INCLUDE_REGEX
-    "^[ \t]*#[ \t]*include[ \t]*[<\"](plana/core/Timer\\.h|plana/core/JobSystem\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h|plana/core/Log\\.h)[>\"]"
+    "^[ \t]*#[ \t]*include[ \t]*[<\"](plana/core/Timer\\.h|plana/core/JobPool\\.h|plana/platform/FileSystem\\.h|plana/platform/FileWatcher\\.h|plana/platform/Process\\.h|plana/platform/Platform\\.h|plana/core/Log\\.h)[>\"]"
 )
 set(GAME_FORBIDDEN_CALL_REGEX
     "(^|[^A-Za-z0-9_])(core::Timer|PLANA_LOG_[A-Z]+)([^A-Za-z0-9_]|$)"
@@ -375,6 +375,27 @@ if(OUT_ERROR_ERRORS)
         "${OUT_ERROR_TEXT}")
 endif()
 
+set(FILE_WRITE_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
+    if(REL_PATH MATCHES "^(tests|engine/platform)/|/tests/")
+        continue()
+    endif()
+    file(STRINGS "${FILE_PATH}" FILE_WRITE_LINES REGEX "std::ofstream")
+    foreach(BAD_LINE IN LISTS FILE_WRITE_LINES)
+        string(STRIP "${BAD_LINE}" BAD_LINE)
+        list(APPEND FILE_WRITE_ERRORS "  - ${REL_PATH}: ${BAD_LINE}")
+    endforeach()
+endforeach()
+if(FILE_WRITE_ERRORS)
+    string(JOIN "\n" FILE_WRITE_TEXT ${FILE_WRITE_ERRORS})
+    message(FATAL_ERROR
+        "A std::ofstream does not say that a write failed unless every caller asks. Write files with "
+        "platform::WriteFileAtomic or AppendToFile (plana/platform/FileUtility.h), which return core::Result "
+        "(AGENTS.md rule `exception-boundary`):\n"
+        "${FILE_WRITE_TEXT}")
+endif()
+
 # AGENTS.md rule `function-size`: clang-tidy caps functions at 200 lines, and no comment may turn that off.
 set(FUNCTION_SIZE_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
@@ -521,7 +542,7 @@ endforeach()
 if(FIELD_NAME_ERRORS)
     string(JOIN "\n" FIELD_NAME_TEXT ${FIELD_NAME_ERRORS})
     message(FATAL_ERROR
-        "Reflected field names must equal the member they point at, because the JSON key is derived from the name "
+        "Reflected field names must equal the member they point at, because the name is also the JSON key "
         "(AGENTS.md rule `json-keys-from-names`):\n${FIELD_NAME_TEXT}")
 endif()
 

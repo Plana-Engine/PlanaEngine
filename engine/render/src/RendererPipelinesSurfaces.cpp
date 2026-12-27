@@ -239,6 +239,25 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
             return PbrTransparentDescription(S, CullMode::None, "PbrTransparentDoubleSidedPipeline");
         })
     );
+    const auto SolidPrepass = [](const Shaders& S, CullMode Cull, std::string_view Name) {
+        rhi::GraphicsPipelineDescription Description = PrepassDescription(S, Cull, false, false, Name);
+        Description.FragmentShader = {};
+        return Description;
+    };
+    Out.push_back(Graphics(
+        "PrepassSolidSingleSidedPipeline",
+        &Pipes::PrepassSolidSingleSidedPipeline,
+        [SolidPrepass](const Shaders& S) {
+            return SolidPrepass(S, CullMode::Back, "PrepassSolidSingleSidedPipeline");
+        }
+    ));
+    Out.push_back(Graphics(
+        "PrepassSolidDoubleSidedPipeline",
+        &Pipes::PrepassSolidDoubleSidedPipeline,
+        [SolidPrepass](const Shaders& S) {
+            return SolidPrepass(S, CullMode::None, "PrepassSolidDoubleSidedPipeline");
+        }
+    ));
     Out.push_back(Graphics("PrepassSingleSidedPipeline", &Pipes::PrepassSingleSidedPipeline, [](const Shaders& S) {
         return PrepassDescription(S, CullMode::Back, false, false, "PrepassSingleSidedPipeline");
     }));
@@ -276,7 +295,11 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
     }};
     for (const NormalRoughnessPrepass& Prepass : NormalRoughnessPrepasses) {
         Out.push_back(Graphics(Prepass.Name, Prepass.Slot, [Prepass](const Shaders& S) {
-            return PrepassDescription(S, Prepass.Cull, Prepass.WriteHairStencil, true, Prepass.Name);
+            rhi::GraphicsPipelineDescription Description =
+                PrepassDescription(S, Prepass.Cull, Prepass.WriteHairStencil, true, Prepass.Name);
+            Description.DepthWriteEnable = false;
+            Description.DepthCompare = rhi::CompareOp::Equal;
+            return Description;
         }));
     }
     const auto GlassNormalRoughness = [](const Shaders& S, CullMode Cull, std::string_view Name) {

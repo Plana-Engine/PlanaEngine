@@ -9,5 +9,4 @@ https://polyhaven.com/a/forest_leaves_02
 
 mossy_forest.hdr, from https://polyhaven.com/a/mossy_forest (CC0 1.0), its blue cast reduced.
 
-moss.png, foam_pattern.png, the ripples in maps.glb and
-simulated_fall_maps.glb (64 moments of a fluid simulation over this level's rocks) are made for this level.
+moss.png and simulated_fall_maps.glb (64 moments of a fluid simulation over this level's rocks) are made for this level.

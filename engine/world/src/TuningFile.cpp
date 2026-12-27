@@ -57,6 +57,22 @@ namespace {
     return Keys;
 }
 
+// Drops the entries of a map field ("Contexts") that are as in the defaults: reading the file adds to those.
+void EraseDefaultEntries(const TuningSlot& Slot, core::Json& Values) {
+    for (const core::FieldDescriptor& Field : Slot.Descriptor->Fields) {
+        core::Json* const Entries = Field.MergeJson != nullptr ? Values.Find(Field.Name) : nullptr;
+        const core::Json* const Default = Entries != nullptr ? Slot.Defaults.Find(Field.Name) : nullptr;
+        if (Default == nullptr) {
+            continue;
+        }
+        for (const auto& [Name, Entry] : Default->Members()) {
+            if (const core::Json* const Now = std::as_const(*Entries).Find(Name); Now != nullptr && *Now == Entry) {
+                Entries->Erase(Name);
+            }
+        }
+    }
+}
+
 }  // namespace
 
 core::Json TuningFileJson(const World& Source, std::string_view Name) {
@@ -65,10 +81,11 @@ core::Json TuningFileJson(const World& Source, std::string_view Name) {
         for (const std::string& Key : ListKeysWithDefaultValue(*Slot, Values)) {
             Values.Erase(Key);
         }
+        EraseDefaultEntries(*Slot, Values);
     }
     return core::Json{
-        {"schema_version", GetTuningFileSchemaVersion()},
-        {"values", std::move(Values)},
+        {"SchemaVersion", GetTuningFileSchemaVersion()},
+        {"Values", std::move(Values)},
     };
 }
 
@@ -84,8 +101,8 @@ namespace {
     }
     core::JsonObjectReader Reader(FileJson, std::format("{} tuning", Name));
     i32 SchemaVersion = 0;
-    Reader.Read("schema_version", SchemaVersion);
-    const core::Json* Values = Reader.Find("values");
+    Reader.Read("SchemaVersion", SchemaVersion);
+    const core::Json* Values = Reader.Take("Values");
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -123,7 +140,7 @@ core::Result<void> ReplaceTuningFromFileJson(
         return core::Fail(Values.error());
     }
     if (core::Result<void> Written = Target.ReplaceTuning(Name, *Values); !Written) {
-        return core::Fail(std::move(Written).error().WithContext(std::format("{} tuning 'values'", Name)));
+        return core::Fail(std::move(Written).error().WithContext(std::format("{} tuning 'Values'", Name)));
     }
     return {};
 }
@@ -145,7 +162,7 @@ core::Result<void> LoadTuningFile(
         Target.NoteTuningFileError(Name, Replaced.error().Message);
         return Replaced;
     }
-    Target.NoteTuningIsAsInFile(Name);
+    Target.MarkTuningSaved(Name);
     return {};
 }
 
@@ -171,7 +188,7 @@ core::Result<void> SaveTuningFile(
         !Written) {
         return Written;
     }
-    Source.NoteTuningIsAsInFile(Name);
+    Source.MarkTuningSaved(Name);
     return {};
 }
 
@@ -189,8 +206,8 @@ core::Json FindUnsavedTuningFields(const World& Source, const TuningSlot& Slot) 
 core::Json InspectTuning(const World& Source, std::string_view Name) {
     const TuningSlot* const Found = Source.FindTuning(Name);
     return core::Json{
-        {"revision", Found != nullptr ? Found->Revision : 0u},
-        {"values", Source.TuningToJson(Name, core::FieldFilter::Saved)},
+        {"Revision", Found != nullptr ? Found->Revision : 0u},
+        {"Values", Source.TuningToJson(Name, core::FieldFilter::Saved)},
     };
 }
 

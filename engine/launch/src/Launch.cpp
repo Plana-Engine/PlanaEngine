@@ -19,16 +19,15 @@ i32 ReportContentCheck(const runtime::ContentCheck& Check) {
 
 i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runtime::GameProjectConfig& Project) {
 #if defined(PLANA_HEADLESS_ONLY)
-    constexpr bool BareRunOpensWindow = false;
+    constexpr bool CanOpenWindow = false;
 #else
-    constexpr bool BareRunOpensWindow = true;
+    constexpr bool CanOpenWindow = true;
 #endif
-    const std::vector<std::string> Args = ComposeArgs(Argc, Argv, Project.DefaultScene, BareRunOpensWindow);
+    const std::vector<std::string> Args = AddDefaultArgs(Argc, Argv, Project.DefaultScene, CanOpenWindow);
     const std::vector<std::string_view> ArgViews(Args.begin(), Args.end());
     const core::Result<LaunchOptions> Parsed = ParseArgs(ArgViews, LaunchBuild::Shipping);
     if (!Parsed) {
         PLANA_LOG_ERROR("{}", Parsed.error().Message);
-        std::cerr << GetUsageText(LaunchBuild::Shipping);
         return 2;
     }
     if (Parsed->ShowHelp) {

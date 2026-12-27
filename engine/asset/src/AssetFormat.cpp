@@ -1,7 +1,9 @@
 #include "plana/asset/AssetFormat.h"
 
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <cstring>
 #include <format>
 #include <optional>
 
@@ -28,22 +30,32 @@ constexpr u64 AlignUp16(u64 Value) noexcept {
 }  // namespace
 
 core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept {
-    constexpr u64 BasisA = 14695981039346656037ULL;
-    constexpr u64 BasisB = 0x6C62272E07BB0142ULL;
-    constexpr u64 PrimeA = 1099511628211ULL;
-    constexpr u64 PrimeB = 0x00000100000001B3ULL;
+    constexpr u64 WordPrime = 0xC2B2AE3D27D4EB4FULL;
+    constexpr u64 LanePrime = 0x9E3779B185EBCA87ULL;
+    using Block = std::array<u64, 4>;
 
-    u64 LaneA = BasisA ^ static_cast<u64>(Bytes.size());
-    u64 LaneB = BasisB ^ (static_cast<u64>(Bytes.size()) * 0x9E3779B97F4A7C15ULL);
-
-    for (usize Index = 0; Index < Bytes.size(); ++Index) {
-        const auto ByteValue = static_cast<u64>(Bytes[Index]);
-        LaneA = (LaneA ^ ByteValue) * PrimeA;
-        LaneB = (LaneB ^ (ByteValue + (Index & 0xFFu))) * PrimeB;
+    Block Lanes{
+        0x243F6A8885A308D3ULL ^ Bytes.size(),
+        0x13198A2E03707344ULL,
+        0xA4093822299F31D0ULL,
+        0x082EFA98EC4E6C89ULL,
+    };
+    while (!Bytes.empty()) {
+        Block Words{};
+        const usize Size = std::min(Bytes.size(), sizeof(Words));
+        std::memcpy(Words.data(), Bytes.data(), Size);
+        for (usize Lane = 0; Lane < Lanes.size(); ++Lane) {
+            Lanes[Lane] = std::rotl(Lanes[Lane] + Words[Lane] * WordPrime, 31) * LanePrime;
+        }
+        Bytes = Bytes.subspan(Size);
     }
 
-    u64 High = MixAvalanche64(LaneA ^ (LaneB << 1u));
-    u64 Low = MixAvalanche64(LaneB ^ (LaneA >> 1u));
+    u64 High = 0;
+    u64 Low = 0;
+    for (const u64 Lane : Lanes) {
+        High = MixAvalanche64(High ^ Lane);
+        Low = MixAvalanche64((Low + Lane) * LanePrime);
+    }
     if (High == 0 && Low == 0) {
         Low = 1;
     }
@@ -75,27 +87,27 @@ u64 GetCookedMipBytes(CookedPixelFormat PixelFormat, u32 Width, u32 Height) noex
 std::string_view GetMaterialTextureSlotName(MaterialTextureSlot Slot) noexcept {
     switch (Slot) {
         case MaterialTextureSlot::Albedo:
-            return "albedo";
+            return "Albedo";
         case MaterialTextureSlot::Normal:
-            return "normal";
+            return "Normal";
         case MaterialTextureSlot::Orm:
-            return "orm";
+            return "Orm";
         case MaterialTextureSlot::Emissive:
-            return "emissive";
+            return "Emissive";
         case MaterialTextureSlot::Custom:
-            return "custom";
+            return "Custom";
         case MaterialTextureSlot::CustomMask:
-            return "custom_mask";
+            return "CustomMask";
         case MaterialTextureSlot::Ramp:
-            return "ramp";
+            return "Ramp";
         case MaterialTextureSlot::FaceSdf:
-            return "face_sdf";
+            return "FaceSdf";
         case MaterialTextureSlot::MatCap:
-            return "matcap";
+            return "MatCap";
         case MaterialTextureSlot::DetailNormal:
-            return "detail_normal";
+            return "DetailNormal";
         case MaterialTextureSlot::ToonControl:
-            return "toon_control";
+            return "ToonControl";
     }
     return {};
 }

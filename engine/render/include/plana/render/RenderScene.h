@@ -55,6 +55,29 @@ struct RenderEyeLook {
     bool operator==(const RenderEyeLook&) const = default;
 };
 
+// One of the many places where an object's mesh stands, in the space of the object.
+struct RenderMeshCopy {
+    core::Vec3 Position{0.0f, 0.0f, 0.0f};
+    f32 Scale = 1.0f;
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    // The copy shrinks away toward this distance from the camera.
+    f32 VisibleDistanceM = 0.0f;
+};
+
+// Copies that are drawn, and left out, together. The ones that are seen from furthest away come first.
+struct RenderMeshCopyGroup {
+    u32 First = 0;
+    u32 Count = 0;
+    core::Vec3 Center{0.0f, 0.0f, 0.0f};
+    f32 RadiusM = 0.0f;  // around the places, without the mesh
+    f32 MaxScale = 1.0f;
+};
+
+struct RenderMeshCopies {
+    std::vector<RenderMeshCopy> Copies;
+    std::vector<RenderMeshCopyGroup> Groups;
+};
+
 struct RenderObject {
     u64 EntityId = 0;
     RenderMeshKind MeshKind = RenderMeshKind::Box;
@@ -75,7 +98,7 @@ struct RenderObject {
     std::optional<u32> SourceOfLight;
     bool UseBindlessChecker = true;
     bool CastShadows = true;
-    bool WaitForAssetLoad = false;
+    bool WaitForAssets = false;
     bool HasPreviousTransform = false;
     bool HasLocalMatrix = false;
     bool HasSkinning = false;
@@ -90,6 +113,9 @@ struct RenderObject {
     i32 ForcedLodLevel = -1;
     core::Mat4 LocalMatrix{1.0f};
     RenderShadingModelOverride ShadingOverride = RenderShadingModelOverride::FromMaterial;
+
+    // Index in RenderScene::MeshCopies of the places the mesh is drawn at instead of once.
+    std::optional<u32> MeshCopiesIndex;
 
     // Objects with the same value are parts of one character; none means the object stands alone.
     std::optional<u64> CharacterEntityId;
@@ -126,8 +152,11 @@ struct RenderObject {
 
 struct BonePaletteSlice {
     u64 PoseKey = 0;
+    u64 Revision = 0;  // slices with the same revision hold the same matrices
     u32 Offset = 0;
     u32 Count = 0;
+
+    bool operator==(const BonePaletteSlice&) const = default;
 };
 
 struct BonePaletteList {
@@ -136,6 +165,18 @@ struct BonePaletteList {
 
     // Null when the pose is not in the list.
     [[nodiscard]] const BonePaletteSlice* Find(u64 PoseKey) const noexcept;
+};
+
+// The poses of a frame between two ticks. Both lists have the same slices apart from the revisions, and are the same
+// list when nothing moved. The GPU blends them, so frames between the same ticks share the lists.
+struct RenderPoses {
+    std::shared_ptr<const BonePaletteList> From;
+    std::shared_ptr<const BonePaletteList> To;  // null when no pose is drawn
+    f32 Alpha = 1.0f;
+
+    [[nodiscard]] u32 GetMatrixCount() const noexcept {
+        return To != nullptr ? static_cast<u32>(To->Matrices.size()) : 0u;
+    }
 };
 
 struct DebugLineSegment {
@@ -359,13 +400,17 @@ struct RenderScene {
     f32 ElapsedSec = 0.0f;
     CameraData Camera{};
     u64 CameraCutKey = 0;
-    core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
+    core::Vec3 DirectionToSun = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
     RenderEnvironmentSettings Environment{};
+    RenderWind Wind{};
+    RenderWeatherSettings Weather{};
     // Lights, sky and particles arrive multiplied by this already; materials keep their nits.
     f32 CameraExposure = 1.0f;
     RenderPostProcessSettings PostProcess{};
     RenderToonSettings Toon{};
     std::vector<RenderObject> Objects;
+    // The GPU keeps the places as long as someone holds the pointer.
+    std::vector<std::shared_ptr<const RenderMeshCopies>> MeshCopies;
     std::vector<RenderLocalLight> LocalLights;
     RenderLocalLightSettings LocalLightSettings{};
     RenderVolumetricSettings Volumetrics{};
@@ -373,9 +418,8 @@ struct RenderScene {
     RenderDecalSettings DecalSettings{};
     std::vector<RenderReflectionProbe> ReflectionProbes;
     std::vector<RenderGiVolume> GiVolumes;
-    // Shared with the frame after this one, whose previous palettes these are. Null when no pose is drawn.
-    std::shared_ptr<const BonePaletteList> BonePalettes;
-    std::shared_ptr<const BonePaletteList> PreviousBonePalettes;
+    RenderPoses Poses;
+    RenderPoses PreviousPoses;
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
     std::vector<RenderParticleEmitter> ParticleEmitters;
@@ -384,14 +428,6 @@ struct RenderScene {
     std::vector<RenderWaterStep> WaterSteps;  // of the last ticks, oldest first, drawn before or not
     std::optional<RenderSea> Sea;
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
-
-    [[nodiscard]] std::span<const core::Mat4> GetBoneMatrices() const noexcept {
-        return BonePalettes != nullptr ? std::span(BonePalettes->Matrices) : std::span<const core::Mat4>{};
-    }
-    [[nodiscard]] std::span<const core::Mat4> GetPreviousBoneMatrices() const noexcept {
-        return PreviousBonePalettes != nullptr ? std::span(PreviousBonePalettes->Matrices)
-                                               : std::span<const core::Mat4>{};
-    }
 };
 
 }  // namespace plana::render

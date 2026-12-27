@@ -4,7 +4,6 @@
 // build key fills a ring, and every part built makes the light of the thing itself stronger.
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/Angle.h"
@@ -12,6 +11,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -86,7 +86,7 @@ struct BenchStatItem {
 };
 
 struct WorkbenchResource {
-    static constexpr std::string_view ResourceName = "Workbench";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     u32 Selected = 0;
     f32 HeldSec = 0.0f;

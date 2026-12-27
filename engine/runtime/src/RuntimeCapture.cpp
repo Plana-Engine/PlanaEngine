@@ -3,13 +3,13 @@
 #include <string_view>
 
 #include "RuntimeImpl.h"
-#include "plana/core/BuildInfo.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/platform/BuildInfo.h"
 #include "plana/render/CameraData.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
@@ -25,19 +25,19 @@ constexpr std::array<std::string_view, 5>
 
 [[nodiscard]] core::Json ToJson(const render::CameraData& Camera) {
     return core::Json{
-        {"position", core::FieldCodec<core::WorldPosition64>::ToJson(Camera.WorldOrigin)},
-        {"forward", core::FieldCodec<core::Vec3>::ToJson(Camera.Forward)},
-        {"up", core::FieldCodec<core::Vec3>::ToJson(Camera.Up)},
-        {"orthographic", Camera.Orthographic},
-        {"fov_y_deg", glm::degrees(Camera.FovYRadians)},
-        {"orthographic_height_m", Camera.OrthographicHeight},
+        {"Position", core::FieldCodec<core::WorldPosition64>::ToJson(Camera.WorldOrigin)},
+        {"Forward", core::FieldCodec<core::Vec3>::ToJson(Camera.Forward)},
+        {"Up", core::FieldCodec<core::Vec3>::ToJson(Camera.Up)},
+        {"Orthographic", Camera.Orthographic},
+        {"FovYDeg", glm::degrees(Camera.FovYRadians)},
+        {"OrthographicHeightM", Camera.OrthographicHeight},
     };
 }
 
 }  // namespace
 
 core::Json Runtime::BuildCaptureMetadata() {
-    const core::BuildInfo Build = core::GetBuildInfo();
+    const platform::BuildInfo Build = platform::GetBuildInfo();
     world::World& WorldRef = Self->ActiveWorld;
 
     core::Json CameraJson = nullptr;
@@ -55,9 +55,9 @@ core::Json Runtime::BuildCaptureMetadata() {
         }
         const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Camera);
         CameraJson = core::Json{
-            {"uuid", WorldRef.GetUuid(Camera).ToString()},
-            {"name", EntityName != nullptr ? EntityName->Name : std::string{}},
-            {"components", std::move(Components)},
+            {"Uuid", WorldRef.GetUuid(Camera).ToString()},
+            {"Name", EntityName != nullptr ? EntityName->Name : std::string{}},
+            {"Components", std::move(Components)},
         };
     }
 
@@ -68,9 +68,9 @@ core::Json Runtime::BuildCaptureMetadata() {
             return;
         }
         Sequences.PushBack({
-            {"uuid", WorldRef.GetUuid(Entity).ToString()},
-            {"time_sec", Run.TimeSec},
-            {"playing", Run.Playing},
+            {"Uuid", WorldRef.GetUuid(Entity).ToString()},
+            {"TimeSec", Run.TimeSec},
+            {"Playing", Run.Playing},
         });
     });
 
@@ -80,27 +80,27 @@ core::Json Runtime::BuildCaptureMetadata() {
         Tuning[std::string(Slot.Name)] = Self->ActiveWorld.TuningToJson(Slot.Name, core::FieldFilter::Editable);
     }
     return core::Json{
-        {"version", CaptureMetadataVersion},
-        {"build",
+        {"Version", CaptureMetadataVersion},
+        {"Build",
          {
-             {"commit", Build.Commit},
-             {"dirty", Build.Dirty},
-             {"config", Build.Config},
+             {"Commit", Build.Commit},
+             {"Dirty", Build.Dirty},
+             {"Config", Build.Config},
          }},
-        {"game_module", Game != nullptr ? std::string{Game->GetName()} : std::string{}},
-        {"scene", GetLoadedScenePath()},
-        {"unsaved_scene_edit_entities", Self->SceneEdits.GetEntityCount()},
-        {"material_overrides", Self->MaterialOverrides ? Self->MaterialOverrides->size() : 0U},
-        {"frame", Self->Stats.FramesExecuted},
-        {"sim_tick", Self->Stats.SimTicksExecuted},
-        {"random_seed", WorldRef.GetDeterministicSeed()},
-        {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
-        {"sim_paused", Self->SimulationPaused},
-        {"time_sec", GetRewindTimeline().CurrentSec},
-        {"drawn_camera", IsGraphicsActive() ? ToJson(Self->RendererLayer->GetRenderCamera()) : core::Json(nullptr)},
-        {"camera", std::move(CameraJson)},
-        {"sequences", std::move(Sequences)},
-        {"tuning", std::move(Tuning)},
+        {"GameModule", Game != nullptr ? std::string{Game->GetName()} : std::string{}},
+        {"Scene", GetLoadedScenePath()},
+        {"UnsavedSceneEditEntities", Self->SceneEdits.GetEntityCount()},
+        {"MaterialOverrides", Self->MaterialOverrides ? Self->MaterialOverrides->size() : 0U},
+        {"Frame", Self->Stats.FramesExecuted},
+        {"SimTick", Self->SimTick},
+        {"RandomSeed", WorldRef.GetRandomSeed()},
+        {"FixedTickHz", Self->Config.Project.FixedTickHz},
+        {"SimPaused", Self->SimulationPaused},
+        {"TimeSec", GetRewindTimeline().CurrentSec},
+        {"DrawnCamera", IsGraphicsActive() ? ToJson(Self->RendererLayer->GetRenderCamera()) : core::Json(nullptr)},
+        {"Camera", std::move(CameraJson)},
+        {"Sequences", std::move(Sequences)},
+        {"Tuning", std::move(Tuning)},
     };
 }
 

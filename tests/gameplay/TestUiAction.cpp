@@ -18,7 +18,7 @@ namespace {
 using namespace plana;
 
 struct MenuLogResource {
-    static constexpr std::string_view ResourceName = "MenuLog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 Resumed = 0;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {

@@ -50,7 +50,7 @@ core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
         ),
         MakeSystem(
             {.Name = "world.select_active_camera", .Stage = SystemStage::FrameUpdate},
-            &SelectActiveCameraSystem,
+            &UpdateActiveCameraSystem,
             WorldWrite
         ),
         MakeSystem(

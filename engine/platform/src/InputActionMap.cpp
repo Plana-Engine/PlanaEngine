@@ -74,7 +74,7 @@ void SortByText(std::vector<core::StringId>& Names) {
     const InputMoveBinding& Move,
     const InputFrame& Frame
 ) noexcept {
-    core::Vec2 Vector = Frame.MoveAxis;
+    core::Vec2 Vector = Frame.InjectedMove;
     for (const core::Vec2 Offered : {ShapeStick(Curve, Frame, Frame.RawLeftStick), MoveVectorFromKeys(Move, Frame)}) {
         if (glm::length(Offered) > glm::length(Vector)) {
             Vector = Offered;
@@ -178,7 +178,7 @@ const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
             .Field("StickResponseExponent", &GamepadCurveParams::StickResponseExponent)
             .Describe("Movement/look stick power curve exponent (1.0 = linear)")
             .Range(0.25, 4.0)
-            .Field("SignedAxisResponseExponent", &GamepadCurveParams::SignedAxisResponseExponent)
+            .Field("AxisResponseExponent", &GamepadCurveParams::AxisResponseExponent)
             .Describe("Non-linear response curve exponent for signed 1D analog axes")
             .Range(0.25, 4.0)
             .Field("GamepadLookSensitivityScale", &GamepadCurveParams::GamepadLookSensitivityScale)
@@ -202,7 +202,7 @@ const core::TypeDescriptor& InputAxisBinding::DescribeType() {
             .Describe(
                 "Analog inputs read; MouseWheel gives the steps turned this tick, so widen the range for more than 1"
             )
-            .Field("UseSignedAxisCurve", &Self::UseSignedAxisCurve)
+            .Field("UseAxisResponseExponent", &Self::UseAxisResponseExponent)
             .Describe("Shapes stick input with the signed-axis response exponent")
             .Field("MinValue", &Self::MinValue)
             .Describe("Lowest axis value (0 or less)")
@@ -251,7 +251,7 @@ InputNameMap<InputContextBindings> InputBindingsParams::MakeEngineInputContexts(
 
     Contexts[DefaultInputContext] = {};
 
-    InputContextBindings& FreeCameraContext = Contexts[FreeCameraInputContext];
+    InputContextBindings& FreeCameraContext = Contexts[FreeFlyCameraInputContext];
     FreeCameraContext.Move = InputMoveBinding{
         .Forward = {{KeyCode::KeyW}},
         .Backward = {{KeyCode::KeyS}},
@@ -466,7 +466,7 @@ namespace {
         if (!Frame.HasGamepadAnalog) {
             return 0.0f;
         }
-        const f32 Exponent = Axis.UseSignedAxisCurve ? Curve.SignedAxisResponseExponent : Curve.StickResponseExponent;
+        const f32 Exponent = Axis.UseAxisResponseExponent ? Curve.AxisResponseExponent : Curve.StickResponseExponent;
         return InputActionMap::ApplyStickDeadzoneAndCurve(
                    core::Vec2{Raw, 0.0f},
                    Curve.RadialDeadzone,
@@ -478,17 +478,17 @@ namespace {
     for (const InputAxisSource Source : Axis.Sources) {
         switch (Source) {
             case InputAxisSource::MoveAxisX:
-                Offer(Frame.MoveAxis.x);
+                Offer(Frame.InjectedMove.x);
                 break;
             case InputAxisSource::MoveAxisY:
-                Offer(Frame.MoveAxis.y);
+                Offer(Frame.InjectedMove.y);
                 break;
             case InputAxisSource::LeftTrigger:
-                Offer(Frame.LeftTrigger);
+                Offer(Frame.InjectedLeftTrigger);
                 Offer(ShapeTrigger(Curve, Frame, Frame.RawLeftTrigger));
                 break;
             case InputAxisSource::RightTrigger:
-                Offer(Frame.RightTrigger);
+                Offer(Frame.InjectedRightTrigger);
                 Offer(ShapeTrigger(Curve, Frame, Frame.RawRightTrigger));
                 break;
             case InputAxisSource::LeftStickX:
@@ -584,7 +584,7 @@ namespace {
 
 // The raw stick position that the deadzones and curve turn into Value.
 [[nodiscard]] f32 RawStickFor(f32 Value, const InputAxisBinding& Axis, const GamepadCurveParams& Curve) {
-    const f32 Exponent = Axis.UseSignedAxisCurve ? Curve.SignedAxisResponseExponent : Curve.StickResponseExponent;
+    const f32 Exponent = Axis.UseAxisResponseExponent ? Curve.AxisResponseExponent : Curve.StickResponseExponent;
     const f32 PastRadial = Curve.RadialDeadzone +
         ((1.0f - Curve.RadialDeadzone) * std::pow(std::min(std::abs(Value), 1.0f), 1.0f / Exponent));
     return std::copysign(Curve.AxialDeadzone + ((1.0f - Curve.AxialDeadzone) * PastRadial), Value);
@@ -612,15 +612,15 @@ namespace {
     };
     switch (Source) {
         case InputAxisSource::MoveAxisX:
-            Frame.MoveAxis.x = Value;
+            Frame.InjectedMove.x = Value;
             return true;
         case InputAxisSource::MoveAxisY:
-            Frame.MoveAxis.y = Value;
+            Frame.InjectedMove.y = Value;
             return true;
         case InputAxisSource::LeftTrigger:
-            return PullTrigger(Frame.LeftTrigger);
+            return PullTrigger(Frame.InjectedLeftTrigger);
         case InputAxisSource::RightTrigger:
-            return PullTrigger(Frame.RightTrigger);
+            return PullTrigger(Frame.InjectedRightTrigger);
         case InputAxisSource::LeftStickX:
             return PushStick(Frame.RawLeftStick.x);
         case InputAxisSource::LeftStickY:
@@ -717,23 +717,23 @@ core::Json InputActionMap::InspectLastResolved() const {
     core::Json PointerJson;
     if (const std::optional<PointerState>& Pointer = LastResolved.Pointer) {
         PointerJson = core::Json{
-            {"pixels", {Pointer->Pixels.x, Pointer->Pixels.y}},
-            {"ray_origin", {Pointer->RayOrigin.X, Pointer->RayOrigin.Y, Pointer->RayOrigin.Z}},
-            {"ray_direction", {Pointer->RayDirection.x, Pointer->RayDirection.y, Pointer->RayDirection.z}},
-            {"over_ui", Pointer->OverUi},
+            {"Pixels", {Pointer->Pixels.x, Pointer->Pixels.y}},
+            {"RayOrigin", {Pointer->RayOrigin.X, Pointer->RayOrigin.Y, Pointer->RayOrigin.Z}},
+            {"RayDirection", {Pointer->RayDirection.x, Pointer->RayDirection.y, Pointer->RayDirection.z}},
+            {"OverUi", Pointer->OverUi},
         };
     }
     return core::Json{
-        {"active_context", LastResolved.ActiveContext.GetText()},
-        {"ui_overlay_active", LastResolved.UiOverlayActive},
-        {"window_focused", LastResolved.WindowFocused},
-        {"move_vector", {LastResolved.MoveVector.x, LastResolved.MoveVector.y}},
-        {"look_delta", {LastResolved.LookDelta.x, LastResolved.LookDelta.y}},
-        {"actions_down", NamesJson(LastResolved.ActionDown)},
-        {"actions_pressed", NamesJson(LastResolved.ActionPressed)},
-        {"actions_released", NamesJson(LastResolved.ActionReleased)},
-        {"axes", std::move(AxesJson)},
-        {"pointer", std::move(PointerJson)},
+        {"ActiveContext", LastResolved.ActiveContext.GetText()},
+        {"UiOverlayActive", LastResolved.UiOverlayActive},
+        {"WindowFocused", LastResolved.WindowFocused},
+        {"MoveVector", {LastResolved.MoveVector.x, LastResolved.MoveVector.y}},
+        {"LookDelta", {LastResolved.LookDelta.x, LastResolved.LookDelta.y}},
+        {"ActionsDown", NamesJson(LastResolved.ActionDown)},
+        {"ActionsPressed", NamesJson(LastResolved.ActionPressed)},
+        {"ActionsReleased", NamesJson(LastResolved.ActionReleased)},
+        {"Axes", std::move(AxesJson)},
+        {"Pointer", std::move(PointerJson)},
     };
 }
 

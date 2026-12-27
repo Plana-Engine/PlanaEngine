@@ -1,0 +1,108 @@
+{
+  "SchemaVersion": 5,
+  "Screen": "weather_tab",
+  "Entities": [
+    {
+      "Name": "weather_tab",
+      "Components": {
+        "Panel": {},
+        "Button": {
+          "Style": "material_tab"
+        },
+        "Node": {
+          "AlignItems": "Center",
+          "Height": "72px",
+          "Padding.Left": "22px",
+          "Padding.Right": "22px"
+        },
+        "UiAction": {
+          "Name": "weather_showcase.choose_weather"
+        },
+        "UiTransition": {
+          "DurationSec": 0.12
+        }
+      }
+    },
+    {
+      "Name": "label",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "weather_tab"
+        },
+        "Text": {
+          "Key": "weather.rain",
+          "Style": "material_tab"
+        },
+        "TextLayout": {
+          "LineBreak": "NoWrap"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.NameKey",
+              "To": "Text.Key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "current",
+      "Components": {
+        "Visibility": {},
+        "ChildOf": {
+          "Parent": "weather_tab"
+        },
+        "Node": {
+          "AlignItems": "Center",
+          "Height": "100%",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
+        },
+        "Panel": {
+          "Style": "yellow"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.Current",
+              "To": "Visibility.Value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "label_on",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "current"
+        },
+        "Text": {
+          "Key": "weather.rain",
+          "Style": "material_tab_on"
+        },
+        "TextLayout": {
+          "LineBreak": "NoWrap"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.NameKey",
+              "To": "Text.Key"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "PreviewItem": {
+    "Current": false,
+    "NameKey": "weather.rain"
+  }
+}

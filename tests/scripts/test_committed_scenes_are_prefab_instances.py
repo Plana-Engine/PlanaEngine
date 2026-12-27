@@ -31,9 +31,9 @@ class CommittedScenesTest(unittest.TestCase):
         scenes = committed_scenes()
         self.assertTrue(scenes, "no committed scenes found")
         for path in scenes:
-            entities = json.loads(path.read_text(encoding="utf-8")).get("entities", [])
+            entities = json.loads(path.read_text(encoding="utf-8")).get("Entities", [])
             inline = [
-                entity.get("name", entity.get("uuid")) for entity in entities if "Prefab" not in entity["components"]
+                entity.get("Name", entity.get("Uuid")) for entity in entities if "Prefab" not in entity["Components"]
             ]
             with self.subTest(scene=path.relative_to(REPOSITORY).as_posix()):
                 self.assertEqual(

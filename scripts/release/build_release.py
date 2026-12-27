@@ -51,6 +51,10 @@ def find_local_only_content(root: Path) -> list[Path]:
     return [path for path in [root / "content" / "local", *root.glob("games/*/content/local")] if path.exists()]
 
 
+def content_files(root: Path, folder: Path) -> list[Path]:
+    return tracked_files(root, folder.relative_to(root).as_posix()) + files_below(folder / "cooked")
+
+
 def tracked_files(root: Path, folder: str) -> list[Path]:
     listing = subprocess.run(
         ["git", "ls-files", "-z", "--", folder], cwd=root, check=True, capture_output=True, encoding="utf-8"
@@ -65,37 +69,39 @@ def files_below(folder: Path) -> list[Path]:
 def read_released_games(root: Path) -> list[dict]:
     projects = sorted(root.glob("games/*/plana_project.json"))
     games = [json.loads(path.read_text(encoding="utf-8")) for path in projects]
-    return [game for game in games if game["name"] not in UNRELEASED_GAMES]
+    return [game for game in games if game["Name"] not in UNRELEASED_GAMES]
 
 
 def game_product(game: dict) -> dict:
     return {
-        "name": game["name"],
-        "display_name": game["display_name"],
-        "description": game["description"],
-        "executable": f"{game['executable']}.exe",
-        "default_scene": game["default_scene"],
+        "name": game["Name"],
+        "display_name": game["DisplayName"],
+        "description": game["Description"],
+        "executable": f"{game['Executable']}.exe",
+        "default_scene": game["DefaultScene"],
         "is_game": True,
-        "packs": [] if game["name"] in GAMES_FOR_ALL else [f"{game['name']}_program", game["name"]],
+        "packs": [] if game["Name"] in GAMES_FOR_ALL else [f"{game['Name']}_program", game["Name"]],
     }
 
 
-def game_products(root: Path, game: dict) -> list[dict]:
-    """One product, or one for each scene of a game whose scenes are levels."""
+def game_products(root: Path, game: dict, levels: list[str]) -> list[dict]:
+    """One product, or one for each of the levels."""
     product = game_product(game)
-    content = root / "games" / game["name"] / "content"
-    if game["name"] not in GAMES_WITH_LEVELS:
+    if not levels:
         return [product]
-    levels = sorted(path.name.removesuffix(".scene.json") for path in (content / "scenes").glob("*.scene.json"))
-    texts = json.loads((content / "localization" / f"{game['default_language']}.json").read_text(encoding="utf-8"))
+    language = root / "games" / game["Name"] / "content" / "localization" / f"{game['DefaultLanguage']}.json"
+    texts = json.loads(language.read_text(encoding="utf-8"))
+    for text in [f"level.{level}{ending}" for level in levels for ending in ["", ".note"]]:
+        if text not in texts:
+            raise ValueError(f"{language} has no '{text}': the launcher shows each level's name and description")
     return [
         product
         | {
-            "name": f"{game['name']}_{level}",
-            "display_name": f"{texts['level.' + level]} {game['display_name']}",
+            "name": f"{game['Name']}_{level}",
+            "display_name": f"{texts['level.' + level]} {game['DisplayName']}",
             "description": texts[f"level.{level}.note"],
             "default_scene": f"game://scenes/{level}.scene.json",
-            "packs": [*product["packs"], f"{game['name']}_{level}"],
+            "packs": [*product["packs"], f"{game['Name']}_{level}"],
         }
         for level in levels
     ]
@@ -107,9 +113,14 @@ def list_level_files(root: Path, bin_folder: Path, game: str) -> dict[str, list[
     return json.loads(subprocess.run(cooker, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout)
 
 
-def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) -> dict[str, dict[str, Path]]:
-    """Pack name -> path in the engine folder -> source file. Files that change together share a pack."""
-    games = read_released_games(root)
+def collect_products_and_packs(
+    root: Path, bin_folder: Path, libraries: Path, runtime: Path
+) -> tuple[list[dict], dict[str, dict[str, Path]]]:
+    """The products, and pack name -> path in the engine folder -> source file. Files that change together share a pack.
+
+    What the cooker takes for a level decides both.
+    """
+    products = [EDITOR_PRODUCT]
 
     packs = {"program": {name: bin_folder / name for name in ["plana.exe", "plana_cooker.exe"]}}
     packs["program"] |= {path.relative_to(bin_folder).as_posix(): path for path in files_below(bin_folder / "shaders")}
@@ -122,19 +133,19 @@ def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) 
 
     packs["content"] = {path.relative_to(root).as_posix(): path for path in tracked_files(root, "content")}
     packs["cooked"] = {path.relative_to(root).as_posix(): path for path in files_below(root / "content" / "cooked")}
-    for game in games:
+    for game in read_released_games(root):
         # Apart from the content, which changes far less often than the program.
-        program = "program" if game["name"] in GAMES_FOR_ALL else f"{game['name']}_program"
-        packs.setdefault(program, {})[f"{game['executable']}.exe"] = bin_folder / f"{game['executable']}.exe"
-        folder = f"games/{game['name']}/content"
-        files = tracked_files(root, folder) + files_below(root / folder / "cooked")
-        shared = {path.relative_to(root).as_posix(): path for path in files}
-        packs[game["name"]] = shared
-        if game["name"] in GAMES_WITH_LEVELS:
-            for level, names in list_level_files(root, bin_folder, game["name"]).items():
-                paths = [f"{folder}/{name}" for name in names]
-                packs[f"{game['name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
-    return packs
+        program = "program" if game["Name"] in GAMES_FOR_ALL else f"{game['Name']}_program"
+        packs.setdefault(program, {})[f"{game['Executable']}.exe"] = bin_folder / f"{game['Executable']}.exe"
+        folder = f"games/{game['Name']}/content"
+        shared = {path.relative_to(root).as_posix(): path for path in content_files(root, root / folder)}
+        packs[game["Name"]] = shared
+        levels = list_level_files(root, bin_folder, game["Name"]) if game["Name"] in GAMES_WITH_LEVELS else {}
+        for level, names in levels.items():
+            paths = [f"{folder}/{name}" for name in names]
+            packs[f"{game['Name']}_{level}"] = {path: shared.pop(path) for path in paths if path in shared}
+        products += game_products(root, game, list(levels))
+    return products, packs
 
 
 def write_archive(files: dict[str, Path], archive: Path) -> None:
@@ -204,7 +215,7 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
     previous = json.loads(arguments.previous.read_text(encoding="utf-8")) if arguments.previous else {"packs": []}
     previous_packs = {pack["name"]: pack for pack in previous["packs"]}
 
-    packs = collect_packs(root, arguments.bin, arguments.libraries, arguments.runtime)
+    products, packs = collect_products_and_packs(root, arguments.bin, arguments.libraries, arguments.runtime)
     empty = [name for name, files in packs.items() if not files]
     if empty:
         raise ValueError(f"nothing to put in: {', '.join(empty)}. Build the engine first")
@@ -220,10 +231,7 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
         "title": arguments.title or f"새 버전 {arguments.version}",
         "notes": notes,
         "launcher": describe_asset(launcher, tag),
-        "products": [
-            EDITOR_PRODUCT,
-            *(product for game in read_released_games(root) for product in game_products(root, game)),
-        ],
+        "products": products,
         "packs": [
             build_pack(name, files, previous_packs.get(name), tag, arguments.output) for name, files in packs.items()
         ],

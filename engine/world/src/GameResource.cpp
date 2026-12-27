@@ -11,7 +11,10 @@ namespace plana::world {
 core::Json World::SerializeGameResources(core::FieldFilter Filter) const {
     core::Json Result = core::Json::MakeObject();
     for (const GameResourceSlot& Slot : GameResources) {
-        Result[Slot.Descriptor->Name] = Slot.Descriptor->ToJson(Slot.Find(*this), Filter);
+        // A resource with no field to keep, such as one that only a screen shows, is left out.
+        if (core::Json Kept = Slot.Descriptor->ToJson(Slot.Find(*this), Filter); !Kept.IsEmpty()) {
+            Result[Slot.Descriptor->Name] = std::move(Kept);
+        }
     }
     return Result;
 }
@@ -19,7 +22,7 @@ core::Json World::SerializeGameResources(core::FieldFilter Filter) const {
 core::Json World::SerializeResourcesKeptAcrossScenes() const {
     core::Json Result = core::Json::MakeObject();
     for (const GameResourceSlot& Slot : GameResources) {
-        if (Slot.KeepsAcrossScenes) {
+        if (Slot.OnSceneLoad == SceneLoad::Keep) {
             Result[Slot.Descriptor->Name] = Slot.Descriptor->ToJson(Slot.Find(*this), core::FieldFilter::All);
         }
     }
@@ -29,7 +32,7 @@ core::Json World::SerializeResourcesKeptAcrossScenes() const {
 std::vector<GameResourceSetter> World::CopyResourcesKeptAcrossScenes() const {
     std::vector<GameResourceSetter> Copies;
     for (const GameResourceSlot& Slot : GameResources) {
-        if (Slot.KeepsAcrossScenes) {
+        if (Slot.OnSceneLoad == SceneLoad::Keep) {
             Copies.push_back(Slot.Copy(*this));
         }
     }

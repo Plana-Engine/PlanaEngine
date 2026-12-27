@@ -1,25 +1,25 @@
 {
-  "schema_version": 5,
-  "required_game_module": "first_person_sample",
-  "scene_name": "projectile_ball",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "first_person_sample",
+  "SceneName": "projectile_ball",
+  "Entities": [
     {
-      "name": "ProjectileBall",
-      "components": {
+      "Name": "ProjectileBall",
+      "Components": {
         "Projectile": {},
         "Transform": {},
         "Collider": {
-          "shape": "Sphere"
+          "Shape": "Sphere"
         },
         "MaterialOverride": {
-          "tint_color": [0.95, 0.78, 0.2, 1.0]
+          "TintColor": [0.95, 0.78, 0.2, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/sphere"
+          "MeshAssetPath": "engine://primitives/sphere"
         },
         "RigidBody": {
-          "continuous_collision_detection": true,
-          "linear_damping_per_sec": 0.02
+          "ContinuousCollisionDetection": true,
+          "LinearDampingPerSec": 0.02
         }
       }
     }

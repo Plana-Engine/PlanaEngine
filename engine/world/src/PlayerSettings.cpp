@@ -23,11 +23,11 @@ i32 GetPlayerSettingsSchemaVersion() noexcept {
 
 core::Json PlayerSettingsToJson(const PlayerSettings& Settings) {
     core::Json Root{
-        {"schema_version", GetPlayerSettingsSchemaVersion()},
-        {"graphics", GraphicsSettingsToJson(Settings.Graphics)},
+        {"SchemaVersion", GetPlayerSettingsSchemaVersion()},
+        {"Graphics", GraphicsSettingsToJson(Settings.Graphics)},
     };
     if (core::Json Sound = SoundSettingsToJson(Settings.Sound); !Sound.IsEmpty()) {
-        Root["sound"] = std::move(Sound);
+        Root["Sound"] = std::move(Sound);
     }
     return Root;
 }
@@ -44,9 +44,9 @@ core::Result<PlayerSettings> PlayerSettingsFromJson(
     core::Json GraphicsSection;
     core::Json SoundSection = core::Json::MakeObject();
     core::JsonObjectReader Reader(Root, "settings");
-    Reader.Read("schema_version", Version);
-    Reader.ReadRequired("graphics", GraphicsSection);
-    Reader.Read("sound", SoundSection);
+    Reader.Read("SchemaVersion", Version);
+    Reader.ReadRequired("Graphics", GraphicsSection);
+    Reader.Read("Sound", SoundSection);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

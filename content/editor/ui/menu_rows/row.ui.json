@@ -1,0 +1,148 @@
+{
+  "SchemaVersion": 5,
+  "Screen": "editor_menu_row",
+  "Entities": [
+    {
+      "Name": "item",
+      "Components": {
+        "Node": {
+          "FlexDirection": "Column",
+          "FlexShrinkFactor": 0
+        }
+      }
+    },
+    {
+      "Name": "line",
+      "Components": {
+        "ChildOf": {
+          "Parent": "item"
+        },
+        "Node": {
+          "Height": "1px",
+          "Margin.Bottom": "3px",
+          "Margin.Top": "3px"
+        },
+        "Panel": {
+          "Style": "editor_separator"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.GroupStart",
+              "To": "Visibility.Value"
+            }
+          ]
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        }
+      }
+    },
+    {
+      "Name": "row",
+      "Components": {
+        "Panel": {},
+        "Button": {
+          "Style": "editor_menu_item"
+        },
+        "ChildOf": {
+          "Parent": "item"
+        },
+        "Node": {
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [3, 3, 3, 3],
+          "FlexDirection": "Row",
+          "Height": "24px",
+          "Margin.Left": "4px",
+          "Margin.Right": "4px",
+          "Padding.Left": "6px",
+          "Padding.Right": "12px"
+        },
+        "UiAction": {
+          "Name": "editor.menu_row"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.Disabled",
+              "To": "Button.Disabled"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "check",
+      "Components": {
+        "ChildOf": {
+          "Parent": "row"
+        },
+        "Node": {
+          "Width": "18px"
+        },
+        "Text": {
+          "Key": "editor.check"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.Checked",
+              "To": "Visibility.Value"
+            }
+          ]
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        }
+      }
+    },
+    {
+      "Name": "label",
+      "Components": {
+        "ChildOf": {
+          "Parent": "row"
+        },
+        "Node": {
+          "FlexGrowFactor": 1,
+          "Margin.Right": "24px"
+        },
+        "Text": {
+          "Key": "editor.text"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.Label",
+              "To": "Text.Key"
+            },
+            {
+              "From": "item.Text",
+              "To": "Text.Args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "keys",
+      "Components": {
+        "Node": {},
+        "ChildOf": {
+          "Parent": "row"
+        },
+        "Text": {
+          "Key": "editor.text",
+          "Style": "editor_muted"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.Keys",
+              "To": "Text.Args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

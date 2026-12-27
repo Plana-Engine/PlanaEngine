@@ -4,6 +4,7 @@ import PbrCommon;
 import SeaShore;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
 
 // The waves that bodies make on water around the camera, in camera-relative meters.
 public struct WaterRipples {
@@ -150,6 +151,7 @@ public struct SurfaceEvaluationInput {
     public float3 DielectricF0;
     public float TimeSec;
     public GpuMaterialData Material;
+    public uint MaterialBufferBindless;
 };
 
 public struct SurfaceEvaluationOutput {
@@ -164,6 +166,12 @@ public struct SurfaceEvaluationOutput {
     // still glass, 1 for a pattern that runs across the surface.
     public float Reactive;
 };
+
+// One of the materials that the surface's own material mixes.
+public GpuMaterialData LoadLayerMaterial(SurfaceEvaluationInput Input, uint Layer) {
+    return MaterialBuffers[NonUniformResourceIndex(Input.MaterialBufferBindless)]
+                          [NonUniformResourceIndex(Input.Material.LayerMaterials[Layer])];
+}
 
 public interface ISurfaceMaterial {
     SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input);

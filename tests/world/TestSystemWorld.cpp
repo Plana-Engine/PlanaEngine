@@ -185,9 +185,9 @@ TEST_CASE("MakeSystem declares the view's access and runs the free function", "[
     );
     REQUIRE(Scheduler.Build());
     const core::Json Systems = Scheduler.Inspect();
-    const core::Json& Entry = Systems["stages"]["Input"][0];
-    CHECK(Entry["reads"][0] == "Name");
-    CHECK(Entry["writes"][0] == "CounterService");
+    const core::Json& Entry = Systems["Stages"]["Input"][0];
+    CHECK(Entry["Reads"][0] == "Name");
+    CHECK(Entry["Writes"][0] == "CounterService");
 
     world::SystemContext Context{.TargetWorld = &Target, .Stage = world::SystemStage::Input};
     REQUIRE(Scheduler.RunStage(world::SystemStage::Input, Context));
@@ -331,7 +331,7 @@ TEST_CASE("A component that is not there is reported with its entity and the cal
 }
 
 TEST_CASE("Commands edits that break the component rules change nothing and fail an assert", "[world][ecs][commands]") {
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
     std::vector<std::string> Messages;
     core::SetAssertionHandler([&Messages](const core::AssertionInfo& Info) {
         Messages.emplace_back(Info.Message);
@@ -352,7 +352,7 @@ TEST_CASE("Commands edits that break the component rules change nothing and fail
     CHECK(Target.Has<world::TransformComponent>(Valid));
     CHECK_FALSE(Target.Has<world::DepthOfFieldComponent>(Lonely));
     CHECK_FALSE(Target.Has<world::TransformComponent>(Lonely));
-#if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
+#if !defined(NDEBUG)
     REQUIRE(Messages.size() == 1);
     CHECK(Messages[0].find("DepthOfField needs Camera") != std::string::npos);
 #endif
@@ -374,7 +374,7 @@ struct NameClashComponent {
     }
 };
 struct NameClashResource {
-    static constexpr std::string_view ResourceName = "NameClash";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         return DescribeEmptyType<NameClashResource>();
     }
@@ -401,7 +401,7 @@ struct NameClashComponent {
     }
 };
 struct NameClashResource {
-    static constexpr std::string_view ResourceName = "NameClash";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
         return DescribeEmptyType<NameClashResource>();
     }
@@ -459,4 +459,21 @@ TEST_CASE("An unregistered game component is not found, even when an engine comp
 
     CHECK(Target.TryGet<engine_side::NameClashComponent>(Entity) != nullptr);
     CHECK(Target.TryGet<game_side::NameClashComponent>(Entity) == nullptr);
+}
+
+TEST_CASE("A structural change inside Each is caught in every build", "[world]") {
+    world::World World;
+    World.RegisterComponent<world::NameComponent>();
+    const world::EntityId Only = World.Spawn("Only");
+    i32 Failures = 0;
+    core::SetAssertionHandler([&Failures](const core::AssertionInfo&) {
+        ++Failures;
+        return core::AssertionAction::Ignore;
+    });
+    std::as_const(World).Each<world::NameComponent>([&](world::EntityId Entity, const world::NameComponent&) {
+        CHECK(Entity == Only);
+        World.ApplyCommands();  // nothing waits, so going on is harmless
+    });
+    core::ResetAssertionHandler();
+    CHECK(Failures == 1);
 }

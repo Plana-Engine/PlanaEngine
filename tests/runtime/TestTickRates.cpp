@@ -51,14 +51,14 @@ TEST_CASE("Simulated seconds give the same results at 30, 60 and 120 ticks a sec
 
         const u64 TwoSecTicks = 2ULL * TickHz;
         REQUIRE(Engine.StepFrames(TwoSecTicks) == TwoSecTicks);
-        CHECK(Engine.GetStats().SimTicksExecuted == TwoSecTicks);
+        CHECK(Engine.GetSimTick() == TwoSecTicks);
         const auto* const Time = Engine.GetWorld().TryGetResource<world::FixedTime>();
         REQUIRE(Time != nullptr);
         CHECK(Time->StepSec == 1.0 / static_cast<f64>(TickHz));
         const auto* const Clock = Engine.GetWorld().TryGetResource<world::AudioClock>();
         REQUIRE(Clock != nullptr);
         CHECK(Clock->Frames == 96000u);
-        CHECK(Engine.Inspect()["fixed_tick_hz"] == TickHz);
+        CHECK(Engine.Inspect()["FixedTickHz"] == TickHz);
 
         const f64 DropM = DropAfterOneSecond(Engine, TickHz);
         CHECK(DropM > 4.6);
@@ -76,8 +76,8 @@ TEST_CASE("Project gravity and physics capacities reach the physics world", "[ru
     Engine.ClearWorldScene("empty");
 
     const core::Json Physics = Engine.GetPhysicsWorld().Inspect(Engine.GetWorld());
-    CHECK(Physics["max_bodies"] == 2048u);
-    CHECK(Physics["max_contacts"] == 1024u);
+    CHECK(Physics["MaxBodies"] == 2048u);
+    CHECK(Physics["MaxContacts"] == 1024u);
     const f64 DropM = DropAfterOneSecond(Engine, 60u);
     CHECK(DropM > 0.7);
     CHECK(DropM < 0.9);
@@ -97,13 +97,13 @@ TEST_CASE("A replay recorded at another tick rate is refused", "[runtime][tick_r
     REQUIRE(Recorder.Initialize(MakeConfig(30u)));
     Recorder.ClearWorldScene("empty");
     REQUIRE(Recorder.StepFrames(10) == 10u);
-    core::Result<core::Json> Recording = Recorder.BuildInputRecording();
+    core::Result<core::Json> Recording = Recorder.BuildReplay();
     REQUIRE(Recording);
-    CHECK((*Recording)["fixed_timestep_sec"] == 1.0 / 30.0);
+    CHECK((*Recording)["FixedTimestepSec"] == 1.0 / 30.0);
 
     runtime::Runtime Player;
     REQUIRE(Player.Initialize(MakeConfig(60u)));
     Player.ClearWorldScene("empty");
-    const std::string Refusal = test::FailureMessage(Player.StartReplay(*Recording, -1.0));
+    const std::string Refusal = test::FailureMessage(Player.StartReplay(*Recording));
     CHECK(Refusal.find("recorded at 30 ticks a second, this game runs 60") != std::string::npos);
 }

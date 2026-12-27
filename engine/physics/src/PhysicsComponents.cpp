@@ -47,6 +47,9 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
         core::TypeBuilder<RigidBodyComponent>("Jolt double-precision rigid body simulation component")
             .Requires<ColliderComponent, world::TransformComponent>()
             .MarkRootOnly()
+            .MarkMovesEntity([](const RigidBodyComponent& Body) {
+                return Body.MotionKind != BodyMotionKind::Static;
+            })
             .Field("MotionKind", &RigidBodyComponent::MotionKind)
             .Describe("Static, Kinematic, or Dynamic simulation behavior")
             .Field("MassKg", &RigidBodyComponent::MassKg)
@@ -61,7 +64,7 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
             .Describe("Angular velocity damping factor")
             .Range(0.0, 1.0)
             .Step(0.01)
-            .Field("GravityFactor", &RigidBodyComponent::GravityFactor)
+            .Field("GravityScale", &RigidBodyComponent::GravityScale)
             .Describe("Gravity multiplier (1.0 = normal, 0.0 = weightless)")
             .Field("AllowSleeping", &RigidBodyComponent::AllowSleeping)
             .Describe("Allow body to sleep when stationary")
@@ -134,7 +137,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
             .Describe("Sphere, Capsule, or Cylinder radius in meters")
             .AtLeast(0.0)
             .Step(0.01)
-            .Field("HalfHeightM", &ColliderComponent::HalfHeightM)
+            .Field("CylinderHalfHeightM", &ColliderComponent::CylinderHalfHeightM)
             .Describe("Capsule cylindrical segment half-height or Cylinder half-height in meters")
             .AtLeast(0.0)
             .Step(0.01)
@@ -157,6 +160,10 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
                 "Mesh for ConvexHull or StaticTriangleMesh shapes: cooked mesh key or built-in "
                 "engine://primitives/<shape>"
             )
+            .Field("TerrainAssetPath", &ColliderComponent::TerrainAssetPath)
+            .Describe(
+                "Terrain for the Terrain shape, cooked from a .terrain.json; the entity's Terrain component draws it"
+            )
             .Field("Enabled", &ColliderComponent::Enabled)
             .Describe("Enable collision shape")
             .Build();
@@ -174,7 +181,7 @@ const core::TypeDescriptor& CollisionMessage::DescribeType() {
             .Describe("The other entity")
             .Field("ContactPoint", &CollisionMessage::ContactPoint)
             .Describe("World contact point")
-            .Field("WorldNormal", &CollisionMessage::WorldNormal)
+            .Field("AToBNormal", &CollisionMessage::AToBNormal)
             .Describe("Normal from A to B")
             .Field("NormalImpulseNs", &CollisionMessage::NormalImpulseNs)
             .Describe("Estimated impulse along the normal")

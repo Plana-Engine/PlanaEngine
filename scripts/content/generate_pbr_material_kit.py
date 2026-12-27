@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "check"))
 from format_json import write_canonical  # noqa: E402
 from gltf_kit import MeshBuilder, add_box, add_sphere, pbr, write_gltf  # noqa: E402
+from no_arguments import refuse_arguments  # noqa: E402
 from png_writer import write_png  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -137,8 +138,8 @@ def write_detail_normal(path, size=256):
 
 def write_cook_sidecar():
     sidecar = {
-        "materials": [
-            {"name": "Pbr_WetTile", "detail_normal": DETAIL_NORMAL_FILE, "detail_uv_scale": 1.0},
+        "Materials": [
+            {"Name": "Pbr_WetTile", "DetailNormal": DETAIL_NORMAL_FILE, "DetailUvScale": 1.0},
         ]
     }
     write_canonical(os.path.join(MODEL_DIRECTORY, f"{MODEL_NAME}.gltf.cook.json"), sidecar)
@@ -153,4 +154,5 @@ def main():
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     main()

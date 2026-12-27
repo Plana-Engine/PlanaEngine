@@ -1,383 +1,383 @@
 {
-  "schema_version": 5,
-  "cancel_action": "showcase.quit",
-  "input_mode": "menu",
-  "screen": "toon_showcase",
-  "entities": [
+  "SchemaVersion": 5,
+  "CancelAction": "showcase.quit",
+  "InputMode": "menu",
+  "Screen": "toon_showcase",
+  "Entities": [
     {
-      "name": "toon_showcase",
-      "components": {
+      "Name": "toon_showcase",
+      "Components": {
         "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "Height": "100%",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "bar_row",
-      "components": {
+      "Name": "bar_row",
+      "Components": {
         "ChildOf": {
-          "parent": "toon_showcase"
+          "Parent": "toon_showcase"
         },
         "Node": {
-          "bottom": "40px",
-          "height": "64px",
-          "justify_content": "Center",
-          "left": "0px",
-          "position_type": "Absolute",
-          "width": "100%"
+          "Bottom": "40px",
+          "Height": "64px",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "bar",
-      "components": {
+      "Name": "bar",
+      "Components": {
         "ChildOf": {
-          "parent": "bar_row"
+          "Parent": "bar_row"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "14px",
-          "height": "64px",
-          "padding_left": "30px",
-          "padding_right": "30px"
+          "AlignItems": "Center",
+          "ColumnGap": "14px",
+          "Height": "64px",
+          "Padding.Left": "30px",
+          "Padding.Right": "30px"
         },
         "Panel": {
-          "style": "toon_bar"
+          "Style": "toon_bar"
         }
       }
     },
     {
-      "name": "light_head",
-      "components": {
+      "Name": "light_head",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "bar"
+          "Parent": "bar"
         },
         "Text": {
-          "key": "toon_showcase.light_head",
-          "style": "toon_head"
+          "Key": "toon_showcase.light_head",
+          "Style": "toon_head"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "lights",
-      "components": {
+      "Name": "lights",
+      "Components": {
         "ChildOf": {
-          "parent": "bar"
+          "Parent": "bar"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "4px",
-          "height": "52px"
+          "AlignItems": "Center",
+          "ColumnGap": "4px",
+          "Height": "52px"
         },
         "UiList": {
-          "from": "ToonStage.lights",
-          "template": "game://ui/toon_showcase/light_tab.ui.json"
+          "From": "ToonStage.Lights",
+          "Template": "game://ui/toon_showcase/light_tab.ui.json"
         }
       }
     },
     {
-      "name": "view_head",
-      "components": {
+      "Name": "view_head",
+      "Components": {
         "ChildOf": {
-          "parent": "bar"
+          "Parent": "bar"
         },
         "Node": {
-          "margin_left": "24px"
+          "Margin.Left": "24px"
         },
         "Text": {
-          "key": "toon_showcase.view_head",
-          "style": "toon_head"
+          "Key": "toon_showcase.view_head",
+          "Style": "toon_head"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "views",
-      "components": {
+      "Name": "views",
+      "Components": {
         "ChildOf": {
-          "parent": "bar"
+          "Parent": "bar"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "4px",
-          "height": "52px"
+          "AlignItems": "Center",
+          "ColumnGap": "4px",
+          "Height": "52px"
         },
         "UiList": {
-          "from": "ToonStage.views",
-          "template": "game://ui/toon_showcase/view_tab.ui.json"
+          "From": "ToonStage.Views",
+          "Template": "game://ui/toon_showcase/view_tab.ui.json"
         }
       }
     },
     {
-      "name": "turn_head",
-      "components": {
+      "Name": "turn_head",
+      "Components": {
         "ChildOf": {
-          "parent": "bar"
+          "Parent": "bar"
         },
         "Node": {
-          "margin_left": "24px"
+          "Margin.Left": "24px"
         },
         "Text": {
-          "key": "toon_showcase.turn_head",
-          "style": "toon_head"
+          "Key": "toon_showcase.turn_head",
+          "Style": "toon_head"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "turn",
-      "components": {
+      "Name": "turn",
+      "Components": {
         "Button": {
-          "style": "toon_slider"
+          "Style": "toon_slider"
         },
         "ChildOf": {
-          "parent": "bar"
+          "Parent": "bar"
         },
         "Node": {
-          "height": "40px",
-          "width": "260px"
+          "Height": "40px",
+          "Width": "260px"
         },
         "Panel": {
-          "style": "toon_none"
+          "Style": "toon_none"
         },
         "Slider": {
-          "max": 180.0,
-          "min": -180.0,
-          "step": 5.0,
-          "style": "toon_slider",
-          "value": 0.0
+          "Max": 180.0,
+          "Min": -180.0,
+          "Step": 5.0,
+          "Style": "toon_slider",
+          "Value": 0.0
         },
         "UiAction": {
-          "name": "toon_showcase.turn_light"
+          "Name": "toon_showcase.turn_light"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "ToonStage.light_turn",
-              "to": "Slider.value"
+              "From": "ToonStage.LightTurn",
+              "To": "Slider.Value"
             }
           ]
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "mood_row",
-      "components": {
+      "Name": "mood_row",
+      "Components": {
         "ChildOf": {
-          "parent": "toon_showcase"
+          "Parent": "toon_showcase"
         },
         "Node": {
-          "bottom": "116px",
-          "height": "64px",
-          "justify_content": "Center",
-          "left": "0px",
-          "position_type": "Absolute",
-          "width": "100%"
+          "Bottom": "116px",
+          "Height": "64px",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "mood_bar",
-      "components": {
+      "Name": "mood_bar",
+      "Components": {
         "ChildOf": {
-          "parent": "mood_row"
+          "Parent": "mood_row"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "14px",
-          "height": "64px",
-          "padding_left": "30px",
-          "padding_right": "30px"
+          "AlignItems": "Center",
+          "ColumnGap": "14px",
+          "Height": "64px",
+          "Padding.Left": "30px",
+          "Padding.Right": "30px"
         },
         "Panel": {
-          "style": "toon_bar"
+          "Style": "toon_bar"
         }
       }
     },
     {
-      "name": "mood_head",
-      "components": {
+      "Name": "mood_head",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "mood_bar"
+          "Parent": "mood_bar"
         },
         "Text": {
-          "key": "toon_showcase.mood_head",
-          "style": "toon_head"
+          "Key": "toon_showcase.mood_head",
+          "Style": "toon_head"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "moods",
-      "components": {
+      "Name": "moods",
+      "Components": {
         "ChildOf": {
-          "parent": "mood_bar"
+          "Parent": "mood_bar"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "4px",
-          "height": "52px"
+          "AlignItems": "Center",
+          "ColumnGap": "4px",
+          "Height": "52px"
         },
         "UiList": {
-          "from": "ToonStage.moods",
-          "template": "game://ui/toon_showcase/mood_tab.ui.json"
+          "From": "ToonStage.Moods",
+          "Template": "game://ui/toon_showcase/mood_tab.ui.json"
         }
       }
     },
     {
-      "name": "pose_head",
-      "components": {
+      "Name": "pose_head",
+      "Components": {
         "ChildOf": {
-          "parent": "mood_bar"
+          "Parent": "mood_bar"
         },
         "Node": {
-          "margin_left": "24px"
+          "Margin.Left": "24px"
         },
         "Text": {
-          "key": "toon_showcase.pose_head",
-          "style": "toon_head"
+          "Key": "toon_showcase.pose_head",
+          "Style": "toon_head"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "poses",
-      "components": {
+      "Name": "poses",
+      "Components": {
         "ChildOf": {
-          "parent": "mood_bar"
+          "Parent": "mood_bar"
         },
         "Node": {
-          "align_items": "Center",
-          "column_gap": "4px",
-          "height": "52px"
+          "AlignItems": "Center",
+          "ColumnGap": "4px",
+          "Height": "52px"
         },
         "UiList": {
-          "from": "ToonStage.poses",
-          "template": "game://ui/toon_showcase/pose_tab.ui.json"
+          "From": "ToonStage.Poses",
+          "Template": "game://ui/toon_showcase/pose_tab.ui.json"
         }
       }
     },
     {
-      "name": "characters_panel",
-      "components": {
+      "Name": "characters_panel",
+      "Components": {
         "ChildOf": {
-          "parent": "toon_showcase"
+          "Parent": "toon_showcase"
         },
         "Node": {
-          "flex_direction": "Column",
-          "left": "40px",
-          "padding_bottom": "18px",
-          "padding_left": "18px",
-          "padding_right": "18px",
-          "padding_top": "18px",
-          "position_type": "Absolute",
-          "row_gap": "10px",
-          "top": "40px"
+          "FlexDirection": "Column",
+          "Left": "40px",
+          "Padding.Bottom": "18px",
+          "Padding.Left": "18px",
+          "Padding.Right": "18px",
+          "Padding.Top": "18px",
+          "PositionType": "Absolute",
+          "RowGap": "10px",
+          "Top": "40px"
         },
         "Panel": {
-          "style": "toon_bar"
+          "Style": "toon_bar"
         }
       }
     },
     {
-      "name": "character_head",
-      "components": {
+      "Name": "character_head",
+      "Components": {
         "ChildOf": {
-          "parent": "characters_panel"
+          "Parent": "characters_panel"
         },
         "Node": {
-          "margin_left": "22px"
+          "Margin.Left": "22px"
         },
         "Text": {
-          "key": "toon_showcase.character_head",
-          "style": "toon_head"
+          "Key": "toon_showcase.character_head",
+          "Style": "toon_head"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     },
     {
-      "name": "characters",
-      "components": {
+      "Name": "characters",
+      "Components": {
         "ScrollPosition": {},
         "ChildOf": {
-          "parent": "characters_panel"
+          "Parent": "characters_panel"
         },
         "Node": {
-          "flex_direction": "Column",
-          "max_height": "740px",
-          "overflow_y": "Scroll",
-          "row_gap": "2px"
+          "FlexDirection": "Column",
+          "MaxHeight": "740px",
+          "OverflowY": "Scroll",
+          "RowGap": "2px"
         },
         "UiList": {
-          "from": "ToonStage.characters",
-          "template": "game://ui/toon_showcase/character_tab.ui.json"
+          "From": "ToonStage.Characters",
+          "Template": "game://ui/toon_showcase/character_tab.ui.json"
         }
       }
     },
     {
-      "name": "leave",
-      "components": {
+      "Name": "leave",
+      "Components": {
         "Button": {
-          "style": "toon_leave"
+          "Style": "toon_leave"
         },
         "ChildOf": {
-          "parent": "toon_showcase"
+          "Parent": "toon_showcase"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "56px",
-          "padding_left": "26px",
-          "padding_right": "26px",
-          "position_type": "Absolute",
-          "right": "40px",
-          "top": "40px"
+          "AlignItems": "Center",
+          "Height": "56px",
+          "Padding.Left": "26px",
+          "Padding.Right": "26px",
+          "PositionType": "Absolute",
+          "Right": "40px",
+          "Top": "40px"
         },
         "Panel": {
-          "style": "toon_bar"
+          "Style": "toon_bar"
         },
         "UiAction": {
-          "name": "showcase.quit"
+          "Name": "showcase.quit"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "leave_text",
-      "components": {
+      "Name": "leave_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "leave"
+          "Parent": "leave"
         },
         "Text": {
-          "key": "toon_showcase.leave_text",
-          "style": "toon_tab"
+          "Key": "toon_showcase.leave_text",
+          "Style": "toon_tab"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         }
       }
     }

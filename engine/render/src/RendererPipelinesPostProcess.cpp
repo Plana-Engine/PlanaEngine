@@ -123,28 +123,28 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             &Shaders::SunVisibilityFilterFs
         ),
         RayQueryStage(
-            "PanelVisibility",
-            "PanelVisibility.slang",
+            "RectLightVisibility",
+            "RectLightVisibility.slang",
             "VertexMain",
             ShaderStage::Vertex,
-            "PanelVisibilityVS",
-            &Shaders::PanelVisibilityVs
+            "RectLightVisibilityVS",
+            &Shaders::RectLightVisibilityVs
         ),
         RayQueryStage(
-            "PanelVisibility",
-            "PanelVisibility.slang",
+            "RectLightVisibility",
+            "RectLightVisibility.slang",
             "TraceMain",
             ShaderStage::Fragment,
-            "PanelVisibilityTraceFS",
-            &Shaders::PanelVisibilityTraceFs
+            "RectLightVisibilityTraceFS",
+            &Shaders::RectLightVisibilityTraceFs
         ),
         RayQueryStage(
-            "PanelVisibility",
-            "PanelVisibility.slang",
+            "RectLightVisibility",
+            "RectLightVisibility.slang",
             "FilterMain",
             ShaderStage::Fragment,
-            "PanelVisibilityFilterFS",
-            &Shaders::PanelVisibilityFilterFs
+            "RectLightVisibilityFilterFS",
+            &Shaders::RectLightVisibilityFilterFs
         ),
         Stage("GiLookup", "GiLookup.slang", "VertexMain", ShaderStage::Vertex, "GiLookupVS", &Shaders::GiLookupVs),
         Stage("GiLookup", "GiLookup.slang", "LookupMain", ShaderStage::Fragment, "GiLookupFS", &Shaders::GiLookupFs),
@@ -317,26 +317,28 @@ static void AppendRayVisibilityRecipes(std::vector<PipelineRecipe>& Out) {
         );
     }));
     Out.back().Needs = DeviceNeed::RayQuery;
-    Out.push_back(Graphics("PanelVisibilityTracePipeline", &Pipes::PanelVisibilityTracePipeline, [](const Shaders& S) {
-        rhi::GraphicsPipelineDescription Description = FullscreenDescription(
-            S.PanelVisibilityVs,
-            S.PanelVisibilityTraceFs,
-            rhi::Format::RGBA8Unorm,
-            sizeof(PanelVisibilityPushConstants),
-            "PanelVisibilityTracePipeline"
-        );
-        Description.ColorAttachmentFormats.push_back(rhi::Format::RGBA8Unorm);
-        return Description;
-    }));
+    Out.push_back(
+        Graphics("RectLightVisibilityTracePipeline", &Pipes::RectLightVisibilityTracePipeline, [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+                S.RectLightVisibilityVs,
+                S.RectLightVisibilityTraceFs,
+                rhi::Format::RGBA8Unorm,
+                sizeof(RectLightVisibilityPushConstants),
+                "RectLightVisibilityTracePipeline"
+            );
+            Description.ColorAttachmentFormats.push_back(rhi::Format::RGBA8Unorm);
+            return Description;
+        })
+    );
     Out.back().Needs = DeviceNeed::RayQuery;
     Out.push_back(
-        Graphics("PanelVisibilityFilterPipeline", &Pipes::PanelVisibilityFilterPipeline, [](const Shaders& S) {
+        Graphics("RectLightVisibilityFilterPipeline", &Pipes::RectLightVisibilityFilterPipeline, [](const Shaders& S) {
             rhi::GraphicsPipelineDescription Description = FullscreenDescription(
-                S.PanelVisibilityVs,
-                S.PanelVisibilityFilterFs,
+                S.RectLightVisibilityVs,
+                S.RectLightVisibilityFilterFs,
                 rhi::Format::RGBA8Unorm,
-                sizeof(PanelVisibilityPushConstants),
-                "PanelVisibilityFilterPipeline"
+                sizeof(RectLightVisibilityPushConstants),
+                "RectLightVisibilityFilterPipeline"
             );
             Description.ColorAttachmentFormats.push_back(rhi::Format::RGBA8Unorm);
             return Description;

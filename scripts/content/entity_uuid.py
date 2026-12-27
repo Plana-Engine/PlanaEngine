@@ -31,4 +31,4 @@ def uuid_from_name(name: str) -> str:
 
 def entity_uuid(entity: dict, name_prefix: str = "") -> str:
     """An entity entry's uuid: its "uuid", else the one NamePrefix + its name gives."""
-    return entity.get("uuid") or uuid_from_name(f"{name_prefix}{entity.get('name', '')}")
+    return entity.get("Uuid") or uuid_from_name(f"{name_prefix}{entity.get('Name', '')}")

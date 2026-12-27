@@ -2,9 +2,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
@@ -16,20 +16,20 @@ using namespace plana;
 namespace {
 
 constexpr const char* PromptScreen = R"({
-  "schema_version": 5,
-  "screen": "prompt",
-  "entities": [
-    {"name": "prompt", "components": {
-      "Node": {"width": "48px", "height": "48px"},
+  "SchemaVersion": 5,
+  "Screen": "prompt",
+  "Entities": [
+    {"Name": "prompt", "Components": {
+      "Node": {"Width": "48px", "Height": "48px"},
       "ImageNode": {},
-      "InputPrompt": {"action": "interact"}}}
+      "InputPrompt": {"Action": "interact"}}}
   ]
 })";
 
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(Parsed);
 }
 
 }  // namespace

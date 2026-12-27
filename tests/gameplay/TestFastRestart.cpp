@@ -141,9 +141,9 @@ TEST_CASE(
         REQUIRE(Renamed.IsValid());
         LiveWorld.Get<world::NameComponent>(Renamed).Name = "Floor";
         Engine.GetSceneEdits().RecordName(LiveWorld, Renamed);
-        REQUIRE(Engine.PatchTuning("spring_bone", {{"reference_rate_hz", 77.0}}));
+        REQUIRE(Engine.PatchTuning("spring_bone", {{"ReferenceRateHz", 77.0}}));
         Engine.SetSimulationPaused(true);
-        SavedTick = Engine.GetStats().SimTicksExecuted;
+        SavedTick = Engine.GetSimTick();
         REQUIRE(Engine.WriteFastRestart(Snapshot));
         Engine.Shutdown();
     }
@@ -155,8 +155,8 @@ TEST_CASE(
     const core::Result<std::vector<std::string>> Dropped = Engine.LoadFastRestart(Snapshot);
     REQUIRE(Dropped);
     REQUIRE(Dropped->size() == 2u);
-    CHECK((*Dropped)[0] == "FastRestartDoor.angle_deg: no such field in this build");
-    CHECK((*Dropped)[1].starts_with("FastRestartDoor.code: "));
+    CHECK((*Dropped)[0] == "FastRestartDoor.AngleDeg: no such field in this build");
+    CHECK((*Dropped)[1].starts_with("FastRestartDoor.Code: "));
 
     const world::World& LiveWorld = Engine.GetWorld();
     const world::EntityId Door = LiveWorld.FindEntityByName("Door");
@@ -166,12 +166,12 @@ TEST_CASE(
     CHECK(Restored.Code == "none");
     CHECK(Restored.SpeedMps == 2.0f);
 
-    CHECK(Engine.GetStats().SimTicksExecuted == SavedTick);
+    CHECK(Engine.GetSimTick() == SavedTick);
     CHECK(Engine.IsSimulationPaused());
     CHECK(LiveWorld.FindEntityByName("Floor").IsValid());
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
     const core::Json SpringBone = LiveWorld.TuningToJson("spring_bone", core::FieldFilter::Saved);
-    CHECK(SpringBone["reference_rate_hz"] == 77.0);
+    CHECK(SpringBone["ReferenceRateHz"] == 77.0);
     Engine.Shutdown();
 }
 
@@ -191,7 +191,7 @@ TEST_CASE("Game code whose systems do not build leaves the running game untouche
     REQUIRE(Renamed.IsValid());
     LiveWorld.Get<world::NameComponent>(Renamed).Name = "Floor";
     Engine.GetSceneEdits().RecordName(LiveWorld, Renamed);
-    const u64 Tick = Engine.GetStats().SimTicksExecuted;
+    const u64 Tick = Engine.GetSimTick();
     const std::string StateHash = Engine.ComputeSimulationStateHash();
 
     UnorderedDoorModule Unordered;
@@ -205,7 +205,7 @@ TEST_CASE("Game code whose systems do not build leaves the running game untouche
     REQUIRE(LiveWorld.IsAlive(Door));
     CHECK(LiveWorld.Get<DoorV1Component>(Door).Code == 1234);
     CHECK(Engine.StepFrame());
-    CHECK(Engine.GetStats().SimTicksExecuted == Tick + 1u);
+    CHECK(Engine.GetSimTick() == Tick + 1u);
     Engine.Shutdown();
 }
 
@@ -221,7 +221,7 @@ TEST_CASE("Swapped game code that renames a component is in the command list at 
     agent::EditorCommandRegistry Commands(Engine);
     const auto SpawnTakes = [&Commands](std::string_view Component) {
         const agent::EditorCommand* const Spawn = Commands.FindCommand("entity_spawn");
-        return Spawn != nullptr && Spawn->InputSchema["properties"]["components"]["properties"].Contains(Component);
+        return Spawn != nullptr && Spawn->InputSchema["properties"]["Components"]["properties"].Contains(Component);
     };
     REQUIRE(SpawnTakes("FastRestartDoor"));
     const usize TypeCount = Engine.GetWorld().GetRegisteredComponents().size();

@@ -28,6 +28,7 @@ sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pyc
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from cc0_assets import ROOT, download_all  # noqa: E402
 from downloads_directory import downloads_directory  # noqa: E402
+from no_arguments import refuse_arguments  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "campfire"
 OUTPUT = ROOT / "content" / "particles" / "textures"
@@ -192,4 +193,5 @@ def main():
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     main()

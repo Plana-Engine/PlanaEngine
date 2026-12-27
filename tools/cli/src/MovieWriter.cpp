@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <system_error>
 #include <utility>
@@ -11,9 +10,12 @@
 
 #include "plana/audio/AudioEngine.h"
 #include "plana/audio/SoundFile.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/core/Result.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
@@ -58,7 +60,12 @@ core::Result<void> PrepareMovieDirectory(const std::filesystem::path& Directory)
 namespace {
 
 core::Json ParseCaptureMetadata(const std::string& Text) {
-    return core::Json::Parse(Text).value_or(core::Json::MakeObject());
+    core::Result<core::Json> Metadata = core::Json::Parse(Text);
+    if (!Metadata) {
+        PLANA_LOG_WARN("movie.json has no capture metadata: {}", Metadata.error().Message);
+        return core::Json::MakeObject();
+    }
+    return *std::move(Metadata);
 }
 
 u64 AudioFramesBefore(u64 FrameNumber, f64 FrameDurationSec, u32 SampleRate) {
@@ -92,7 +99,7 @@ core::Result<void> MovieRecorder::Start(runtime::Runtime& EngineRuntime, const s
             {.Code = core::ErrorCode::Unsupported, .Message = "--write-movie needs GPU rendering, which is unavailable"}
         );
     }
-    if (Config.Mode != runtime::RuntimeMode::Headless || !Config.DeterministicClock || !Config.EnableFrameReadback) {
+    if (!Config.UsesDeterministicClock() || !Config.EnableFrameReadback) {
         return Stop(
             {.Code = core::ErrorCode::Unsupported,
              .Message = "--write-movie needs the Headless mode, the deterministic clock and frame readback"}
@@ -219,23 +226,24 @@ core::Result<MovieWriteSummary> MovieRecorder::Finish() {
     Result.AudioFramesWritten = AudioSamples.size() / Channels;
 
     const core::Json Description = {
-        {"frame_rate", 1.0 / FrameDurationSec},
-        {"frame_count", FramesWritten},
-        {"frames_not_recorded", FramesNotRecorded},
-        {"width", Width},
-        {"height", Height},
-        {"frame_pattern", "frame_%06d.png"},
-        {"audio_path", "audio.wav"},
-        {"audio_sample_rate", SampleRate},
-        {"audio_channels", Channels},
-        {"audio_frame_count", Result.AudioFramesWritten},
-        {"capture_metadata", ParseCaptureMetadata(CaptureMetadataText)},
+        {"FrameRate", 1.0 / FrameDurationSec},
+        {"FrameCount", FramesWritten},
+        {"FramesNotRecorded", FramesNotRecorded},
+        {"Width", Width},
+        {"Height", Height},
+        {"FramePattern", "frame_%06d.png"},
+        {"AudioPath", "audio.wav"},
+        {"AudioSampleRate", SampleRate},
+        {"AudioChannels", Channels},
+        {"AudioFrameCount", Result.AudioFramesWritten},
+        {"CaptureMetadata", ParseCaptureMetadata(CaptureMetadataText)},
     };
-    std::ofstream DescriptionStream(Directory / "movie.json", std::ios::binary | std::ios::trunc);
-    DescriptionStream << core::ToCanonicalJsonText(Description);
-    DescriptionStream.close();
-    if (!DescriptionStream) {
-        return core::Fail(core::ErrorCode::IoFailed, "Saving movie.json failed");
+    if (core::Result<void> Saved = platform::WriteFileAtomic(
+            Directory / "movie.json",
+            core::TextBytes(core::ToCanonicalJsonText(Description))
+        );
+        !Saved) {
+        return core::Fail(std::move(Saved).error());
     }
     return Result;
 }

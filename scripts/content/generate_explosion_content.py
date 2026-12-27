@@ -10,7 +10,7 @@
 Each simulation is 100 rendered HDR frames. One source becomes two 8 x 8 sheets on the same frames (smoke_folds is the
 late smoke of a cloud without fire, so it has no glow):
 - <name>_8x8.png: the smoke, as brightness (RGB) and coverage (alpha), for a sprite's "texture".
-- <name>_glow_8x8.png: the light of the fire inside it, for "emission_texture". White is GLOW_WHITE in the source,
+- <name>_glow_8x8.png: the light of the fire inside it, for "EmissionTexture". White is GLOW_WHITE in the source,
   or more in the hot first frames.
 
 The cloud grows to about three times its first size, so every frame is cropped to what it shows and the crop's size is
@@ -38,6 +38,7 @@ from scipy.spatial import ConvexHull, cKDTree
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 from cc0_assets import ROOT, download  # noqa: E402
 from downloads_directory import downloads_directory  # noqa: E402
+from no_arguments import refuse_arguments  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "unity_labs_vfx"
 TEXTURES = ROOT / "content" / "particles" / "textures"
@@ -680,4 +681,5 @@ def main():
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     main()

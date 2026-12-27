@@ -1,27 +1,27 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "bag_flashlight",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "bag_flashlight",
+  "Entities": [
     {
-      "name": "BagFlashlight",
-      "components": {
+      "Name": "BagFlashlight",
+      "Components": {
         "Transform": {},
         "BagItem": {
-          "count": 1,
-          "kind": "flashlight",
-          "label_offset_m": [0.0, 0.0, 0.1],
-          "order": 3,
-          "sort": "tool",
-          "weight_kg": 0.5
+          "Count": 1,
+          "Kind": "flashlight",
+          "LabelOffsetM": [0.0, 0.0, 0.1],
+          "Order": 3,
+          "Sort": "tool",
+          "WeightKg": 0.5
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/signal_flashlight/signal_flashlight.glb/mesh_0"
+          "MeshAssetPath": "game://models/signal_flashlight/signal_flashlight.glb/mesh_0"
         },
         "ScanTarget": {
-          "height_m": 0.086,
-          "kind": "flashlight",
-          "size_m": 0.2
+          "HeightM": 0.086,
+          "Kind": "flashlight",
+          "SizeM": 0.2
         }
       }
     }

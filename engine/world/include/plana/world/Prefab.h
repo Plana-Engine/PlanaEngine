@@ -75,6 +75,14 @@ struct PrefabInstanceEntity {
     bool operator==(const PrefabInstanceEntity&) const = default;
 };
 
+// The components that Entity of the template has in the instance under InstanceRootUuid.
+[[nodiscard]] core::Json MakePrefabInstanceComponents(
+    const World& ComponentSource,
+    const PrefabTemplate& Template,
+    const PrefabEntity& Entity,
+    const core::Uuid& InstanceRootUuid
+);
+
 // One for each entity of the template, in the same order: the root first.
 [[nodiscard]] std::vector<PrefabInstanceEntity> MakePrefabInstanceEntities(
     const World& ComponentSource,
@@ -143,12 +151,12 @@ public:
         NewlyReadPaths.clear();
     }
 
-    // OutLifted: the scene's own entities that hung under a part the prefab no longer has, and hang higher up now.
+    // OutReparented: the scene's own entities that hung under a part the prefab no longer has, and hang higher up now.
     [[nodiscard]] core::Result<void> Reload(
         World& Target,
         const core::PrefabPath& Path,
         const core::Json& RootJson,
-        std::vector<EntityId>* OutLifted = nullptr
+        std::vector<EntityId>* OutReparented = nullptr
     );
     // Also true for the base of a variant read before.
     [[nodiscard]] bool Contains(std::string_view Path) const;
@@ -183,7 +191,7 @@ private:
 [[nodiscard]] constexpr bool IsPrefabInstanceRootComponent(std::string_view Component) noexcept {
     return Component == "Transform" || Component == "ChildOf" || Component == "Prefab";
 }
-[[nodiscard]] bool IsReferenceField(const World& Source, std::string_view Component, std::string_view JsonKey);
+[[nodiscard]] bool IsReferenceField(const World& Source, std::string_view Component, std::string_view FieldName);
 [[nodiscard]] core::Json TakeSceneReferences(core::Json& Components);
 // The scene places an instance's root, not the prefab.
 void ErasePlacement(core::Json& Transform);

@@ -5,7 +5,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/physics/CharacterComponents.h"
@@ -19,7 +19,7 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
 
     const test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -50,7 +50,7 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
         }
     };
     const auto SpeedOf = [&] {
-        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).HorizontalSpeedMps;
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).SpeedOverGroundMps;
     };
 
     StepTicks(60);
@@ -79,7 +79,7 @@ TEST_CASE("A jump rises along the same arc at every tick rate", "[physics][chara
     const i32 TicksPerSec = GENERATE(30, 60, 120);
     CAPTURE(TicksPerSec);
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -130,7 +130,7 @@ TEST_CASE(
 
     const test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -197,7 +197,7 @@ TEST_CASE(
 
     const test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
@@ -240,7 +240,7 @@ TEST_CASE(
         StepTick();
     }
     REQUIRE(SimWorld.Get<world::TransformComponent>(Walker).Position.DistanceTo(Before) < 0.01);
-    CHECK(RunOf().HorizontalSpeedMps < 0.1f);
+    CHECK(RunOf().SpeedOverGroundMps < 0.1f);
     CHECK(glm::length(core::Vec2{RunOf().VelocityMps.x, RunOf().VelocityMps.z}) < 0.1f);
 
     Physics.Shutdown();
@@ -252,7 +252,7 @@ TEST_CASE("A character that keeps crouch held stays crouched all the way down st
 
     const test::ScopedConsoleSilence ConsoleSilence;
 
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);

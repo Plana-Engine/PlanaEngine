@@ -48,16 +48,16 @@ TEST_CASE("A replay goes past the point where the game asked to quit", "[runtime
     REQUIRE(Engine.StepFrames(5) == 5u);
     SendQuit(Engine);
     CHECK(test::ValueOf(Engine.StepFrame()) == runtime::FrameEnd::Quit);
-    core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
 
     runtime::Runtime Watcher;
     REQUIRE(Watcher.Initialize(test::MakeHeadlessConfig("plana-game-quit-watch")));
-    REQUIRE(Watcher.StartReplay(*Recording, -1.0));
+    REQUIRE(Watcher.StartReplay(*Recording));
     for (u32 Frame = 0; Frame < 100 && Watcher.IsReplayActive(); ++Frame) {
         REQUIRE(Watcher.StepFrame());
     }
-    CHECK(Watcher.InspectReplay()["phase"] == "finished");
+    CHECK(Watcher.InspectReplay()["Phase"] == "finished");
     CHECK_FALSE(Watcher.GetPlatform().ShouldQuit());
     Watcher.Shutdown();
     Engine.Shutdown();

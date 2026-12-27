@@ -38,7 +38,7 @@ struct LocalBox {
 
 void AddCookedMesh(asset::AssetManager& Assets, const std::string& MeshPath, const core::Mat4& ToModel, LocalBox& Box) {
     const asset::MeshLease Lease = Assets.LoadMeshSync(MeshPath);
-    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+    const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get());
     if (Mesh == nullptr) {
         return;
     }

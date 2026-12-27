@@ -4,7 +4,7 @@
 #include <cmath>
 #include <numeric>
 
-#include "plana/render/ShaderInterop.h"
+#include "../shaders/GpuTypes.slang"
 
 namespace plana::render {
 
@@ -14,7 +14,7 @@ GiVolumeLayout ComputeGiVolumeLayout(const core::Vec3& HalfExtentsM, f32 ProbeSp
     for (u32 Axis = 0; Axis < 3u; ++Axis) {
         const auto Index = static_cast<i32>(Axis);
         const f32 Size = std::max(HalfExtentsM[Index] * 2.0f, MinGiCellSizeM * 2.0f);
-        const u32 Count = std::clamp(static_cast<u32>(std::round(Size / Spacing)), 2u, interop::GiMaxProbesPerAxis);
+        const u32 Count = std::clamp(static_cast<u32>(std::round(Size / Spacing)), 2u, GiMaxProbesPerAxis);
         const f32 CellSize = Size / static_cast<f32>(Count);
         Layout.ProbeCounts[Axis] = Count;
         Layout.ProbeSpacingM[Index] = CellSize;
@@ -37,12 +37,12 @@ std::vector<u32> SelectGiVolumes(std::span<const RenderGiVolume> Volumes) {
     std::vector<u32> Selected;
     u32 TotalProbes = 0;
     for (const u32 Index : Order) {
-        if (Selected.size() >= interop::GiMaxVolumes) {
+        if (Selected.size() >= GiMaxVolumes) {
             break;
         }
         const u32 Probes =
             ComputeGiVolumeLayout(Volumes[Index].HalfExtentsM, Volumes[Index].ProbeSpacingM).GetProbeCount();
-        if (TotalProbes + Probes > interop::GiMaxProbes) {
+        if (TotalProbes + Probes > GiMaxProbes) {
             continue;
         }
         TotalProbes += Probes;
@@ -52,8 +52,8 @@ std::vector<u32> SelectGiVolumes(std::span<const RenderGiVolume> Volumes) {
 }
 
 u32 RoundGiRaysPerProbe(u32 RaysPerProbe) noexcept {
-    const u32 Clamped = std::clamp(RaysPerProbe, interop::GiRayGroupSize, interop::GiMaxRaysPerProbe);
-    return (Clamped + (interop::GiRayGroupSize / 2u)) / interop::GiRayGroupSize * interop::GiRayGroupSize;
+    const u32 Clamped = std::clamp(RaysPerProbe, GiRayGroupSize, GiMaxRaysPerProbe);
+    return (Clamped + (GiRayGroupSize / 2u)) / GiRayGroupSize * GiRayGroupSize;
 }
 
 GiProbeUpdateRange ScheduleGiProbeUpdates(u32 TotalProbes, u32 ProbesPerFrame, u64 FrameIndex) noexcept {

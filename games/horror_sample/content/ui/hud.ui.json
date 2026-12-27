@@ -1,195 +1,195 @@
 {
-  "schema_version": 5,
-  "input_mode": "game",
-  "screen": "hud",
-  "entities": [
+  "SchemaVersion": 5,
+  "InputMode": "game",
+  "Screen": "hud",
+  "Entities": [
     {
-      "name": "hud_root",
-      "components": {
+      "Name": "hud_root",
+      "Components": {
         "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "Height": "100%",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "prompt",
-      "components": {
+      "Name": "prompt",
+      "Components": {
         "ChildOf": {
-          "parent": "hud_root"
+          "Parent": "hud_root"
         },
         "Node": {
-          "align_items": "Center",
-          "border_radius_pixels": [6, 6, 6, 6],
-          "column_gap": "12px",
-          "flex_direction": "Row",
-          "padding_bottom": "8px",
-          "padding_left": "16px",
-          "padding_right": "16px",
-          "padding_top": "8px",
-          "position_type": "Absolute"
+          "AlignItems": "Center",
+          "BorderRadiusPixels": [6, 6, 6, 6],
+          "ColumnGap": "12px",
+          "FlexDirection": "Row",
+          "Padding.Bottom": "8px",
+          "Padding.Left": "16px",
+          "Padding.Right": "16px",
+          "Padding.Top": "8px",
+          "PositionType": "Absolute"
         },
         "Panel": {
-          "style": "horror_prompt"
+          "Style": "horror_prompt"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "HorrorHud.prompt_position",
-              "to": "UiWorldAnchor.position"
+              "From": "HorrorHud.PromptPosition",
+              "To": "UiWorldAnchor.Position"
             },
             {
-              "from": "HorrorHud.prompt_shown",
-              "to": "Visibility.value"
+              "From": "HorrorHud.PromptShown",
+              "To": "Visibility.Value"
             }
           ]
         },
         "UiWorldAnchor": {
-          "max_distance_m": 4.0
+          "MaxDistanceM": 4.0
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "prompt_key",
-      "components": {
+      "Name": "prompt_key",
+      "Components": {
         "ImageNode": {},
         "ChildOf": {
-          "parent": "prompt"
+          "Parent": "prompt"
         },
         "InputPrompt": {
-          "action": "interact"
+          "Action": "interact"
         },
         "Node": {
-          "height": "40px",
-          "width": "40px"
+          "Height": "40px",
+          "Width": "40px"
         }
       }
     },
     {
-      "name": "prompt_text",
-      "components": {
+      "Name": "prompt_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "prompt"
+          "Parent": "prompt"
         },
         "Text": {
-          "key": "prompt.open_door",
-          "style": "horror_prompt"
+          "Key": "prompt.open_door",
+          "Style": "horror_prompt"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "HorrorHud.prompt",
-              "to": "Text.key"
+              "From": "HorrorHud.Prompt",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "memo",
-      "components": {
+      "Name": "memo",
+      "Components": {
         "ChildOf": {
-          "parent": "hud_root"
+          "Parent": "hud_root"
         },
         "Node": {
-          "bottom": "12%",
-          "left": "25%",
-          "padding_bottom": "32px",
-          "padding_left": "40px",
-          "padding_right": "40px",
-          "padding_top": "32px",
-          "position_type": "Absolute",
-          "width": "50%"
+          "Bottom": "12%",
+          "Left": "25%",
+          "Padding.Bottom": "32px",
+          "Padding.Left": "40px",
+          "Padding.Right": "40px",
+          "Padding.Top": "32px",
+          "PositionType": "Absolute",
+          "Width": "50%"
         },
         "Panel": {
-          "style": "horror_memo"
+          "Style": "horror_memo"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "HorrorHud.memo_shown",
-              "to": "Visibility.value"
+              "From": "HorrorHud.MemoShown",
+              "To": "Visibility.Value"
             }
           ]
         },
         "Visibility": {
-          "value": "Hidden"
+          "Value": "Hidden"
         }
       }
     },
     {
-      "name": "memo_text",
-      "components": {
+      "Name": "memo_text",
+      "Components": {
         "ChildOf": {
-          "parent": "memo"
+          "Parent": "memo"
         },
         "Node": {
-          "width": "100%"
+          "Width": "100%"
         },
         "Text": {
-          "key": "memo.front_desk_note",
-          "style": "horror_memo"
+          "Key": "memo.front_desk_note",
+          "Style": "horror_memo"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "HorrorHud.memo_text",
-              "to": "Text.key"
+              "From": "HorrorHud.MemoText",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "keys",
-      "components": {
+      "Name": "keys",
+      "Components": {
         "ChildOf": {
-          "parent": "hud_root"
+          "Parent": "hud_root"
         },
         "Node": {
-          "align_items": "FlexEnd",
-          "flex_direction": "Column",
-          "position_type": "Absolute",
-          "right": "48px",
-          "row_gap": "6px",
-          "top": "40px"
+          "AlignItems": "FlexEnd",
+          "FlexDirection": "Column",
+          "PositionType": "Absolute",
+          "Right": "48px",
+          "RowGap": "6px",
+          "Top": "40px"
         }
       }
     },
     {
-      "name": "keys_heading",
-      "components": {
+      "Name": "keys_heading",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "keys"
+          "Parent": "keys"
         },
         "Text": {
-          "key": "hud.keys_heading",
-          "style": "horror_keys_heading"
+          "Key": "hud.keys_heading",
+          "Style": "horror_keys_heading"
         }
       }
     },
     {
-      "name": "key_list",
-      "components": {
+      "Name": "key_list",
+      "Components": {
         "ChildOf": {
-          "parent": "keys"
+          "Parent": "keys"
         },
         "Node": {
-          "align_items": "FlexEnd",
-          "flex_direction": "Column",
-          "row_gap": "4px"
+          "AlignItems": "FlexEnd",
+          "FlexDirection": "Column",
+          "RowGap": "4px"
         },
         "UiList": {
-          "from": "HorrorHud.keys",
-          "template": "game://ui/key_item.ui.json"
+          "From": "HorrorHud.Keys",
+          "Template": "game://ui/key_item.ui.json"
         }
       }
     }

@@ -21,6 +21,7 @@ import sys
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gltf_kit import MeshBuilder, add_box, add_sphere, pbr, write_gltf  # noqa: E402
+from no_arguments import refuse_arguments  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "lookdev_kit")
@@ -116,4 +117,5 @@ def main():
 
 
 if __name__ == "__main__":
+    refuse_arguments(__doc__)
     main()

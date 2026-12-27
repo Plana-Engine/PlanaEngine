@@ -22,7 +22,7 @@ void MakeRunningNoise(RunningNoiseWorld& World) {
             const RunningNoiseComponent& Noise,
             const physics::CharacterControllerRuntimeComponent& Character,
             const world::TransformComponent& Transform) {
-            if (IsHeardRunning(Noise, Character.HorizontalSpeedMps)) {
+            if (IsHeardRunning(Noise, Character.SpeedOverGroundMps)) {
                 World.SendRequest(
                     ai::NoiseRequest{
                         .Source = World.MakeRef(Entity),

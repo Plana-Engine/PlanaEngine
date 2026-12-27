@@ -32,14 +32,14 @@ inline constexpr u32 MaterialInstanceSchemaVersion = 1u;
 inline constexpr usize MaxParentDepth = 16u;
 
 inline constexpr std::array<std::string_view, 4> MaterialInstanceOwnKeys = {
-    "schema_version",
-    "parent",
-    "custom_shader",
-    "source_name",
+    "SchemaVersion",
+    "Parent",
+    "CustomShader",
+    "SourceName",
 };
 
 [[nodiscard]] std::string TextureKeyOf(asset::MaterialTextureSlot Slot) {
-    return std::format("{}_texture", asset::GetMaterialTextureSlotName(Slot));
+    return std::format("{}Texture", asset::GetMaterialTextureSlotName(Slot));
 }
 
 [[nodiscard]] bool IsKnownMaterialInstanceKey(std::string_view Key) {
@@ -86,7 +86,7 @@ void ReadTexturePathField(core::JsonObjectReader& Reader, std::string_view Key, 
 
 void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath) {
     std::optional<std::string> Path;
-    Reader.Read("custom_shader", Path);
+    Reader.Read("CustomShader", Path);
     if (!Path) {
         return;
     }
@@ -95,15 +95,15 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
         return;
     }
     if (!HasContentRoot(*Path)) {
-        Reader.Fail("custom_shader", MissingContentRootError(*Path));
+        Reader.Fail("CustomShader", MissingContentRootError(*Path));
         return;
     }
     if (Path->find('\\') != std::string::npos || Path->find("..") != std::string::npos) {
-        Reader.Fail("custom_shader", "must use forward slashes without '..'");
+        Reader.Fail("CustomShader", "must use forward slashes without '..'");
         return;
     }
     if (!Path->ends_with(".slang")) {
-        Reader.Fail("custom_shader", "must name a .slang file");
+        Reader.Fail("CustomShader", "must name a .slang file");
         return;
     }
     OutPath = std::move(*Path);
@@ -122,15 +122,15 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
 
     core::JsonObjectReader Reader(Document, std::string(ErrorPath), core::JsonObjectReader::UnknownKeys::Allow);
     std::optional<u32> SchemaVersion;
-    Reader.Read("schema_version", SchemaVersion);
+    Reader.Read("SchemaVersion", SchemaVersion);
     if (SchemaVersion && *SchemaVersion != MaterialInstanceSchemaVersion) {
         Reader.Fail(
-            "schema_version",
-            std::format("unsupported schema_version {} (expected {})", *SchemaVersion, MaterialInstanceSchemaVersion)
+            "SchemaVersion",
+            std::format("unsupported SchemaVersion {} (expected {})", *SchemaVersion, MaterialInstanceSchemaVersion)
         );
     }
 
-    Reader.Read("source_name", InOutMaterial.SourceName);
+    Reader.Read("SourceName", InOutMaterial.SourceName);
     ReadCustomShaderField(Reader, InOutMaterial.CustomShaderPath);
 
     for (const asset::MaterialTextureSlot Slot : core::EnumValues<asset::MaterialTextureSlot>) {
@@ -175,10 +175,10 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     std::string_view ParentReference
 ) {
     if (ParentReference.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "parent must not be empty");
+        return core::Fail(core::ErrorCode::InvalidData, "Parent must not be empty");
     }
     if (ParentReference.find('\\') != std::string_view::npos) {
-        return core::Fail(core::ErrorCode::InvalidData, "parent must use forward slashes");
+        return core::Fail(core::ErrorCode::InvalidData, "Parent must use forward slashes");
     }
 
     constexpr std::string_view GamePrefix = "game://";
@@ -188,7 +188,7 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
             ? ParentReference.substr(GamePrefix.size())
             : ParentReference.substr(EnginePrefix.size());
         if (Relative.find("..") != std::string_view::npos) {
-            return core::Fail(core::ErrorCode::InvalidData, "parent must not contain '..'");
+            return core::Fail(core::ErrorCode::InvalidData, "Parent must not contain '..'");
         }
         const std::filesystem::path ContentRoot = FindContentRootAncestor(ChildPath);
         if (ContentRoot.empty()) {
@@ -210,7 +210,7 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     if (RelativePath.is_absolute()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "parent must be a relative path or an engine:// or game:// path"
+            "Parent must be a relative path or an engine:// or game:// path"
         );
     }
     return ChildPath.parent_path() / RelativePath;
@@ -245,12 +245,12 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
         return core::Fail(Document.error());
     }
 
-    if (const core::Json* ParentValue = Document->Find("parent"); ParentValue != nullptr && !ParentValue->IsNull()) {
+    if (const core::Json* ParentValue = Document->Find("Parent"); ParentValue != nullptr && !ParentValue->IsNull()) {
         const std::string* ParentText = ParentValue->AsString();
         if (ParentText == nullptr) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("{}: 'parent' must be a string", PathToUtf8(FilePath))
+                std::format("{}: 'Parent' must be a string", PathToUtf8(FilePath))
             );
         }
         const core::Result<std::filesystem::path> ParentPath = ResolveParentMaterialPath(FilePath, *ParentText);

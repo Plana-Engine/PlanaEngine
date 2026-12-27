@@ -3,7 +3,9 @@
 #include <concepts>
 #include <string>
 #include <string_view>
+#include <utility>
 
+#include "plana/core/BinaryCodec.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -33,6 +35,7 @@ enum class AssetPathKind : u8 {
     Sequence,
     WaterFlow,
     SeaShore,
+    Terrain,
 };
 
 // A path written out in the source: the compiler refuses text made at run time.
@@ -112,6 +115,7 @@ using UiScreenPath = AssetPath<AssetPathKind::UiScreen>;
 using SequencePath = AssetPath<AssetPathKind::Sequence>;
 using WaterFlowPath = AssetPath<AssetPathKind::WaterFlow>;
 using SeaShorePath = AssetPath<AssetPathKind::SeaShore>;
+using TerrainPath = AssetPath<AssetPathKind::Terrain>;
 
 inline constexpr std::string_view PrefabFileSuffix = ".prefab.json";
 inline constexpr std::string_view AnimationGraphFileSuffix = ".animgraph.json";
@@ -125,6 +129,10 @@ inline constexpr std::string_view ParticleEffectFileSuffix = ".particle.json";
 inline constexpr std::string_view SequenceFileSuffix = ".sequence.json";
 inline constexpr std::string_view WaterFlowFileSuffix = ".water.json";
 inline constexpr std::string_view SeaShoreFileSuffix = ".shore.json";
+inline constexpr std::string_view TerrainFileSuffix = ".terrain.json";
+// The images beside a .terrain.json that hold its heights and its layer weights.
+inline constexpr std::string_view TerrainHeightsSuffix = ".terrain.heights.png";
+inline constexpr std::string_view TerrainLayersSuffix = ".terrain.layers.png";
 inline constexpr std::string_view PlaytestFileSuffix = ".playtest.json";
 
 [[nodiscard]] constexpr bool IsEditorUiPath(std::string_view Path) noexcept {
@@ -157,6 +165,22 @@ struct FieldCodec<AssetPath<PathKind>> {
             }
         }
         return AssetPath<PathKind>::FromData(*Text);
+    }
+};
+
+template <AssetPathKind PathKind>
+struct BinaryCodec<AssetPath<PathKind>> {
+    static void Write(BitWriter& Writer, const AssetPath<PathKind>& Value, f64 = 0.0) {
+        Writer.WriteText(Value.GetPath());
+    }
+    [[nodiscard]] static bool Read(BitReader& Reader, AssetPath<PathKind>& OutValue, f64 = 0.0) {
+        Result<AssetPath<PathKind>> Path =
+            FieldCodec<AssetPath<PathKind>>::FromJson(Json(Reader.ReadText(MaxBinaryTextLength)));
+        if (Reader.HasFailed() || !Path) {
+            return false;
+        }
+        OutValue = *std::move(Path);
+        return true;
     }
 };
 

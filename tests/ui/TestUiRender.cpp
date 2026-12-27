@@ -100,7 +100,7 @@ std::vector<ColoredNode> BuildHud(world::World& Entities) {
     Builder.Add(Side, Body, core::Vec4{0.1f, 0.6f, 0.2f, 1.0f});
     ui::NodeComponent Main{};
     Main.FlexGrowFactor = 1.0f;
-    Main.Border = {.LeftPixels = 16.0f, .RightPixels = 16.0f, .TopPixels = 16.0f, .BottomPixels = 16.0f};
+    Main.BorderPixels = 16.0f;
     Main.BorderRadiusPixels = core::Vec4{32.0f};
     Builder.Add(Main, Body, core::Vec4{0.2f, 0.2f, 0.25f, 1.0f}, core::Vec4{0.9f, 0.9f, 0.9f, 1.0f});
 
@@ -452,7 +452,7 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
     CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop + 2u), RowColors[0]));
     CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop - 3u), core::Vec4{0.05f, 0.06f, 0.08f, 1.0f}));
     CHECK(Entities.Get<ui::NodeRuntimeComponent>(FirstRow).PositionPixels.y < ListBox->PositionPixels.y);
-    CHECK(Ui->Inspect()["images"] == core::Json(2u));
+    CHECK(Ui->Inspect()["Images"] == core::Json(2u));
     test::SaveTestImage("ui_image_slices", Captured);
     test::CheckGoldenImage(
         "ui_image_slices.png",
@@ -506,7 +506,7 @@ TEST_CASE(
     CardNode.Height = ui::UiLength::Px(320.0f);
     CardNode.FlexShrinkFactor = 0.0f;
     CardNode.Padding = AllEdges(40.0f);
-    CardNode.Border = {.LeftPixels = 12.0f, .RightPixels = 12.0f, .TopPixels = 12.0f, .BottomPixels = 12.0f};
+    CardNode.BorderPixels = 12.0f;
     CardNode.BorderRadiusPixels = core::Vec4{48.0f};
     const world::EntityId Card =
         Builder.Add(CardNode, Screen, core::Vec4{0.2f, 0.35f, 0.7f, 1.0f}, core::Vec4{0.9f, 0.9f, 1.0f, 1.0f});

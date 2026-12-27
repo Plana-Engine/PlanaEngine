@@ -1,10 +1,12 @@
 #pragma once
 
 #include <cmath>
+#include <functional>
 #include <optional>
 
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
+#include "plana/core/UiDrawList.h"
 #include "plana/render/CameraData.h"
 
 namespace plana::editor {
@@ -18,6 +20,8 @@ template <typename FloatType>
 [[nodiscard]] inline core::WorldPosition64 RoundForSaving(const core::WorldPosition64& Position) noexcept {
     return {RoundForSaving(Position.X), RoundForSaving(Position.Y), RoundForSaving(Position.Z)};
 }
+
+class ShapePainter;
 
 struct WorldRay {
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
@@ -36,5 +40,12 @@ struct ViewportView {
     // How long a line facing the camera is at Point to cover one pixel.
     [[nodiscard]] f32 MetersPerPixelAt(const core::WorldPosition64& Point) const noexcept;
 };
+
+// Shapes drawn over the 3D view, cut at its edges.
+void PaintOnView(
+    core::UiDrawList& Out,
+    const ViewportView& View,
+    const std::function<void(ShapePainter& Painter)>& Paint
+);
 
 }  // namespace plana::editor

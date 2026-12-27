@@ -13,7 +13,7 @@ namespace {
 
 constexpr u32 BakedVerticalTexels = 128;
 constexpr u32 BakedHorizontalTexels = 64;
-constexpr i32 PhotometricTypeC = 1;
+constexpr f32 PhotometricTypeC = 1.0f;
 
 bool IsNumberSeparator(char Character) {
     return Character == ' ' || Character == '\t' || Character == '\r' || Character == '\n' || Character == ',';
@@ -35,16 +35,23 @@ public:
         const char* Begin = Text.data() + Offset;
         const char* End = Text.data() + Text.size();
         const std::from_chars_result Parsed = std::from_chars(Begin, End, Value);
-        if (Parsed.ec != std::errc{}) {
+        if (Parsed.ec != std::errc{} || !std::isfinite(Value)) {
             return std::nullopt;
         }
         Offset += static_cast<usize>(Parsed.ptr - Begin);
         return Value;
     }
 
+    // How many numbers a list holds; nothing when the text is too short to hold that many.
+    [[nodiscard]] std::optional<usize> ToCount(f32 Value) const {
+        if (!(Value >= 0.0f && Value <= static_cast<f32>(Text.size()))) {
+            return std::nullopt;
+        }
+        return static_cast<usize>(Value);
+    }
+
     bool ReadInto(std::vector<f32>& Out, usize Count) {
         Out.clear();
-        Out.reserve(Count);
         for (usize Index = 0; Index < Count; ++Index) {
             const std::optional<f32> Value = Next();
             if (!Value) {
@@ -112,9 +119,10 @@ f32 SampleVerticalColumn(const IesProfile& Profile, usize Horizontal, usize Vert
         return core::Fail(IesError(std::format("TILT={} names a separate tilt file, which is not read", Tilt)));
     }
     const std::optional<f32> Geometry = Numbers.Next();
-    const std::optional<f32> PairCount = Numbers.Next();
+    const std::optional<f32> Listed = Numbers.Next();
+    const std::optional<usize> PairCount = Listed ? Numbers.ToCount(*Listed) : std::nullopt;
     std::vector<f32> Pairs;
-    if (!Geometry || !PairCount || *PairCount < 0.0f || !Numbers.ReadInto(Pairs, static_cast<usize>(*PairCount) * 2)) {
+    if (!Geometry || !PairCount || !Numbers.ReadInto(Pairs, *PairCount * 2)) {
         return core::Fail(IesError("TILT=INCLUDE data is cut short"));
     }
     return {};
@@ -145,24 +153,28 @@ core::Result<IesProfile> ParseIesProfile(std::string_view Text) {
         return core::Fail(IesError("the header numbers after TILT are cut short"));
     }
     const f32 CandelaMultiplier = Header[2];
-    const i32 VerticalCount = static_cast<i32>(Header[3]);
-    const i32 HorizontalCount = static_cast<i32>(Header[4]);
-    const i32 PhotometricType = static_cast<i32>(Header[5]);
+    const f32 PhotometricType = Header[5];
     if (PhotometricType != PhotometricTypeC) {
         return core::Fail(
             IesError(std::format("photometric type {} is not supported (only type C, 1)", PhotometricType))
         );
     }
-    if (VerticalCount < 2 || HorizontalCount < 1) {
-        return core::Fail(IesError("needs at least 2 vertical angles and 1 horizontal angle"));
+    const std::optional<usize> Vertical = Numbers.ToCount(Header[3]);
+    const std::optional<usize> Horizontal = Numbers.ToCount(Header[4]);
+    if (!Vertical || !Horizontal || *Vertical < 2 || *Horizontal < 1) {
+        return core::Fail(IesError(
+            std::format(
+                "{} vertical and {} horizontal angles; needs at least 2 and 1, and all of them in the file",
+                Header[3],
+                Header[4]
+            )
+        ));
     }
 
     IesProfile Profile{};
-    const auto Vertical = static_cast<usize>(VerticalCount);
-    const auto Horizontal = static_cast<usize>(HorizontalCount);
-    if (!Numbers.ReadInto(Profile.VerticalAnglesDeg, Vertical) ||
-        !Numbers.ReadInto(Profile.HorizontalAnglesDeg, Horizontal) ||
-        !Numbers.ReadInto(Profile.Candela, Vertical * Horizontal)) {
+    if (!Numbers.ReadInto(Profile.VerticalAnglesDeg, *Vertical) ||
+        !Numbers.ReadInto(Profile.HorizontalAnglesDeg, *Horizontal) ||
+        !Numbers.ReadInto(Profile.Candela, *Vertical * *Horizontal)) {
         return core::Fail(IesError("the angle or candela lists are cut short"));
     }
     if (!std::ranges::is_sorted(Profile.VerticalAnglesDeg) || !std::ranges::is_sorted(Profile.HorizontalAnglesDeg)) {

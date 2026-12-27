@@ -1,7 +1,5 @@
 #pragma once
 
-#include <string_view>
-
 #include "plana/core/Angle.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -126,7 +124,7 @@ struct CameraAimRequest {
 };
 
 struct DrawnCameraInput {
-    static constexpr std::string_view ResourceName = "DrawnCameraInput";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = runtime::RuntimeWriteKey;
 
     core::Vec2 PendingLook{0.0f, 0.0f};

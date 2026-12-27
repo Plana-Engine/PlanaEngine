@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestRecordedLog.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Angle.h"
 #include "plana/core/EnumNames.h"
@@ -124,14 +125,14 @@ struct KeyCardComponent {
 
 using OverrideDoorWorld = gameplay::GameWorld<
     world::Reads<KeyCardComponent, gameplay::InteractorRuntimeComponent>,
-    world::Writes<gameplay::InteractorAffordancesComponent>>;
+    world::Writes<gameplay::InteractorOverridesComponent>>;
 
 void EvaluateKeyCardOverrides(OverrideDoorWorld& World) {
-    World.Each<KeyCardComponent, gameplay::InteractorRuntimeComponent, gameplay::InteractorAffordancesComponent>(
+    World.Each<KeyCardComponent, gameplay::InteractorRuntimeComponent, gameplay::InteractorOverridesComponent>(
         [&](world::EntityId /*Entity*/,
             const KeyCardComponent& Card,
             const gameplay::InteractorRuntimeComponent& Runtime,
-            gameplay::InteractorAffordancesComponent& Affordances) {
+            gameplay::InteractorOverridesComponent& Affordances) {
             Affordances.Target = Runtime.Candidate;
             Affordances.Overrides.clear();
             if (!World.Resolve(Runtime.Candidate).IsValid()) {
@@ -238,6 +239,27 @@ TEST_CASE(
     CHECK(Scene.GetFocus().Prompt.empty());
 }
 
+TEST_CASE("An override that changes only the prompt leaves a disabled action disabled", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    InteractionScene Scene;
+    world::World& WorldRef = Scene.Engine.GetWorld();
+    WorldRef.Get<gameplay::InteractableComponent>(Scene.Door).Actions = {
+        gameplay::InteractionActionItem{
+            .Action = "open"_id,
+            .Prompt = "prompt.open_door",
+            .Availability = gameplay::InteractionAvailability::Disabled,
+        },
+    };
+    WorldRef.AddOrReplace<gameplay::InteractorOverridesComponent>(Scene.Character) = {
+        .Target = WorldRef.MakeRef(Scene.Door),
+        .Overrides = {{.Action = "open"_id, .Prompt = "prompt.jammed_door"}},
+    };
+    CHECK(Scene.Step().empty());
+    CHECK(Scene.GetFocus().Prompt == "prompt.jammed_door");
+    Scene.PressInteract();
+    CHECK(Scene.Step().empty());
+}
+
 TEST_CASE("A disabled interactable, a character no player steers and no camera focus or send nothing", "[gameplay]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     InteractionScene Scene;
@@ -339,7 +361,7 @@ TEST_CASE(
 
     WorldRef.AddOrReplace<gameplay::FirstPersonCameraComponent>(Scene.Camera).FollowPlayerSlot = 1u;
     WorldRef.AddOrReplace<KeyCardComponent>(Scene.Character).HasCard = false;
-    WorldRef.AddOrReplace<gameplay::InteractorAffordancesComponent>(Scene.Character);
+    WorldRef.AddOrReplace<gameplay::InteractorOverridesComponent>(Scene.Character);
 
     auto& DoorActions = WorldRef.Get<gameplay::InteractableComponent>(Scene.Door).Actions;
     DoorActions = {
@@ -356,7 +378,7 @@ TEST_CASE(
     );
     WorldRef.AddOrReplace<gameplay::InteractorComponent>(CharacterTwo).ReachM = 3.0f;
     WorldRef.AddOrReplace<KeyCardComponent>(CharacterTwo).HasCard = true;
-    WorldRef.AddOrReplace<gameplay::InteractorAffordancesComponent>(CharacterTwo);
+    WorldRef.AddOrReplace<gameplay::InteractorOverridesComponent>(CharacterTwo);
 
     const world::EntityId PlayerTwo = WorldRef.Spawn("PlayerTwo");
     WorldRef.AddOrReplace<gameplay::PlayerComponent>(PlayerTwo) =
@@ -774,7 +796,7 @@ TEST_CASE("The lower uuid takes a one-taker action when two ask on the same tick
         .Actions = {gameplay::InteractionActionItem{
             .Action = "take"_id,
             .Prompt = "prompt.take_key",
-            .OneTakerPerTick = true,
+            .OncePerTick = true,
         }},
         .MaxDistanceM = 3.0f,
     };
@@ -961,4 +983,30 @@ TEST_CASE("An action without a slot leaves an unnamed slot to its holder", "[gam
         WorldRef.Get<gameplay::InteractableRuntimeComponent>(Chair).Slots.front();
     CHECK(Slot.Phase == gameplay::InteractionSlotPhase::Claimed);
     CHECK(WorldRef.Resolve(Slot.User) == Holder);
+}
+
+TEST_CASE("A claim on something without that slot says why it is dropped", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    InteractionScene Scene;
+    world::World& WorldRef = Scene.Engine.GetWorld();
+    const world::EntityId Npc = SpawnInteractingNpc(WorldRef, "Npc", core::Uuid{1, 10}, 0.5);
+    const world::EntityId Chair = SpawnChair(WorldRef, {.Action = "sit"_id, .Prompt = "sit"}, {.Slot = "seat"_id});
+    const world::EntityId Rock = WorldRef.Spawn("Rock");
+    test::RecordedLog Log(core::LogCategory::Gameplay);
+    const auto Claim = [&](world::EntityId Target, core::StringId Slot) {
+        WorldRef.SendRequest(
+            gameplay::InteractionClaimSlotRequest{
+                .Interactor = WorldRef.MakeRef(Npc),
+                .Target = WorldRef.MakeRef(Target),
+                .Slot = Slot,
+            }
+        );
+        CHECK(Scene.Step().empty());
+    };
+    Claim(Chair, "seat"_id);
+    CHECK_FALSE(Log.Logged("InteractionClaimSlotRequest", ""));
+    Claim(Chair, "saet"_id);
+    CHECK(Log.Logged("InteractionClaimSlotRequest", "'saet'"));
+    Claim(Rock, "seat"_id);
+    CHECK(Log.Logged("InteractionClaimSlotRequest", WorldRef.GetUuid(Rock).ToString()));
 }

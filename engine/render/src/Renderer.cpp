@@ -1,8 +1,12 @@
 #include "plana/render/Renderer.h"
 
 #include <algorithm>
+#include <iterator>
+#include <ranges>
 
 #include "RendererState.h"
+#include "plana/platform/FileSystem.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/LocalLightOrder.h"
 #include "plana/render/ProbeGiPlan.h"
 
@@ -36,6 +40,9 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
     DeviceConfig.EnableSwapchain = Config.EnableSwapchain;
     DeviceConfig.EnableVSync = Config.EnableVSync;
     DeviceConfig.TargetPlatform = Config.TargetPlatform;
+    if (const std::string UserData = platform::VirtualFileSystem::GetUserDataDirectory("plana"); !UserData.empty()) {
+        DeviceConfig.PipelineCacheFile = platform::Utf8ToPath(UserData) / "gpu_pipelines.cache";
+    }
 
     if (core::Result<void> DeviceUp = Impl->RhiDevice.Initialize(DeviceConfig); !DeviceUp) {
         return core::Fail(std::move(DeviceUp).error().WithContext("Vulkan device"));
@@ -46,6 +53,8 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
         Impl->RhiDevice.Shutdown();
         return core::Fail(std::move(ShadersFound).error().WithContext("shaders"));
     }
+
+    Impl->CustomSurfaceLoader.Initialize(1);
 
     Impl->CreateSharedSamplers();
 
@@ -60,9 +69,11 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
         Shutdown();
         return core::Fail(core::ErrorCode::DeviceLost, "the render targets or the GPU buffers were not created");
     }
-    if (core::Result<void> Built = Impl->LoadShadersAndPipelines(); !Built) {
+    if (core::Result<u32> Built =
+            Impl->PipelineRecipes.Update(Impl->RhiDevice, Impl->ShaderFiles, Impl->Shaders, Impl->Pipelines);
+        !Built) {
         Shutdown();
-        return Built;
+        return core::Fail(std::move(Built).error());
     }
 
     Impl->Initialized = true;
@@ -77,9 +88,10 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
 
 void Renderer::Shutdown() {
     Impl->RhiDevice.WaitIdle();
-    Impl->DestroySurfaceVariants();
     Impl->AssetCache.Shutdown();
     Impl->Graph.Reset();
+    Impl->CustomSurfaceLoader.Shutdown();
+    Impl->CustomSurfacesInWork.reset();
     Impl->ShaderFiles.Shutdown();
     // The device frees every GPU object that is left, so the handles only have to be forgotten.
     Impl->RhiDevice.Shutdown();
@@ -102,6 +114,37 @@ void Renderer::SetRenderScene(RenderScene Scene) {
     }
     SortLocalLightsByKind(Scene);
     Impl->ActiveScene = std::move(Scene);
+}
+
+void Renderer::ClearRenderScene() {
+    RenderScene& Active = Impl->ActiveScene;
+    Active = RenderScene{
+        .Camera = Active.Camera,
+        .CameraCutKey = Active.CameraCutKey,
+        .DirectionToSun = Active.DirectionToSun,
+        .Environment = std::move(Active.Environment),
+        .CameraExposure = Active.CameraExposure,
+        .PostProcess = std::move(Active.PostProcess),
+        .Toon = Active.Toon,
+    };
+}
+
+bool Renderer::PrepareSceneAssets(const RenderScene& Scene) {
+    PLANA_PROFILE_SCOPE("Renderer::PrepareSceneAssets");
+    if (!IsInitialized() || Impl->Assets == nullptr) {
+        return true;
+    }
+    Impl->AssetCache.BeginFrameUploads();
+    Impl->ResolveSceneAssets(Scene);
+    return !Impl->AssetCache.HasAssetsLeft();
+}
+
+bool Renderer::PrepareCustomSurfaces(std::span<const std::string> ShaderPaths) {
+    PLANA_PROFILE_SCOPE("Renderer::PrepareCustomSurfaces");
+    if (IsInitialized() && Impl->AdvanceCustomSurfaces()) {
+        Impl->StartCustomSurfaces(ShaderPaths);
+    }
+    return Impl->CustomSurfacesInWork == nullptr;
 }
 
 const CameraData& Renderer::GetRenderCamera() const noexcept {
@@ -195,12 +238,16 @@ u32 Renderer::GetViewportHeight() const noexcept {
 
 u32 Renderer::GetViewportBindlessTextureIndex() const noexcept {
     const RenderTargetState& Targets = Impl->Targets;
-    return (Impl->ViewportCompositionMode ? Targets.ViewportColor : Targets.SceneColor).GetIndexForGpuTable();
+    return (Impl->ViewportCompositionMode ? Targets.ViewportColor : Targets.WindowColor).GetIndexForGpuTable();
 }
 
 void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
     std::ranges::sort(EntityIds);
     Impl->SelectedEntityIds = std::move(EntityIds);
+}
+
+void Renderer::RecaptureReflectionProbes() noexcept {
+    ++Impl->Probes.ContentRevision;
 }
 
 core::Result<FrameDraw> Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
@@ -222,10 +269,10 @@ core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, 
     Impl->ResizeViewportTargetsIfNeeded();
     Impl->ApplyCameraCutIfNeeded();
 
-    F.SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
-        ? glm::normalize(Impl->ActiveScene.SunDirection)
+    F.DirectionToSun = (glm::dot(Impl->ActiveScene.DirectionToSun, Impl->ActiveScene.DirectionToSun) > 1e-8f)
+        ? glm::normalize(Impl->ActiveScene.DirectionToSun)
         : core::Axis::Up;
-    F.ToonConfig = Impl->ActiveScene.Toon;
+    F.ToonSettings = Impl->ActiveScene.Toon;
     Impl->SetUpFrameView(F);
     if (!Impl->PreparePbrFrame(F)) {
         return core::Fail(core::ErrorCode::DeviceLost, "the GPU buffers of the scene were not created");
@@ -248,7 +295,7 @@ core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, 
     F.CaptureViewport = Source == CaptureSource::Viewport && Impl->ViewportCompositionMode &&
         Impl->ViewportWidth <= Impl->TargetWidth && Impl->ViewportHeight <= Impl->TargetHeight;
     F.RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % FrameRingSlots;
-    if (!Impl->UploadDebugLines(F) || !Impl->UploadUiDrawLists(F) || !Impl->UploadPbrFrameData(F)) {
+    if (!Impl->UploadDebugLines(F) || !Impl->UploadUiDrawLists(F) || !Impl->PrepareFrameGpuData(F)) {
         Impl->RhiDevice.CancelFrame();
         return core::Fail(core::ErrorCode::DeviceLost, "the frame's data was not uploaded to the GPU");
     }
@@ -277,14 +324,8 @@ core::Result<FrameDraw> Renderer::DrawFrame(bool Capture, CaptureSource Source, 
 
 bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
     OutImage = ImageRgba8{};
-    if (!IsInitialized()) {
+    if (!IsInitialized() || !Impl->LastFrameCaptured) {
         return false;
-    }
-
-    if (!Impl->LastFrameCaptured) {
-        if (const core::Result<FrameDraw> Frame = RenderFrame(true); !Frame || *Frame == FrameDraw::Skipped) {
-            return false;
-        }
     }
 
     const usize ByteCount = static_cast<usize>(Impl->CapturedWidth) * static_cast<usize>(Impl->CapturedHeight) * 4ULL;
@@ -293,7 +334,7 @@ bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
     OutImage.Pixels.resize(ByteCount);
 
     if (!Impl->RhiDevice
-             .ReadbackBufferData(Impl->Targets.ReadbackBuffer.GetHandle(), OutImage.Pixels.data(), ByteCount)) {
+             .ReadMappedBuffer(Impl->Targets.ReadbackBuffer.GetHandle(), OutImage.Pixels.data(), ByteCount)) {
         OutImage = ImageRgba8{};
         return false;
     }
@@ -371,90 +412,91 @@ std::string Renderer::GetShaderDirectory() const {
     return Impl->ShaderFiles.GetShaderDirectory().string();
 }
 
-ShaderReloadResult Renderer::ReloadShaders() {
-    ShaderReloadResult Result{};
+core::Result<void> Renderer::ReloadShaders() {
     if (!Impl->Initialized) {
-        Result.Diagnostics = "renderer is not initialized";
-        return Result;
+        return core::Fail(core::ErrorCode::Refused, "renderer is not initialized");
     }
     ++Impl->ShaderReloadAttempts;
+    // They are made of the shaders that are replaced here.
+    Impl->FinishCustomSurfaces();
 
-    RendererShaders FreshShaders;
-    RendererPipelines FreshPipelines;
-    core::Result<void> Built = Impl->PipelineRecipes.LoadShaders(Impl->RhiDevice, Impl->ShaderFiles, FreshShaders);
-    if (Built) {
-        Built = Impl->PipelineRecipes.CreatePipelines(Impl->RhiDevice, FreshShaders, FreshPipelines);
+    const std::vector<u64> PreviousCode = Impl->Shaders.CodeHashes;
+    if (core::Result<u32> Updated =
+            Impl->PipelineRecipes.Update(Impl->RhiDevice, Impl->ShaderFiles, Impl->Shaders, Impl->Pipelines);
+        !Updated) {
+        Impl->LastShaderReload = core::Fail(std::move(Updated).error());
+    } else {
+        Impl->LastShaderReloadPipelinesMade = *Updated;
+        if (Impl->Shaders.CodeHashes != PreviousCode) {
+            Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, Impl->DebugViewPipelines);
+            Impl->DebugViewPipelinesReady.reset();
+        }
+        Impl->LastShaderReload = Impl->ReloadCustomSurfacePipelines();
+        Impl->ProbeGi.ForgetSettledLight();
     }
-    if (!Built) {
-        Result.Diagnostics = std::move(Built).error().Message;
-        Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, FreshPipelines);
-        Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, FreshShaders);
-        Impl->LastShaderReloadOk = false;
-        Impl->LastShaderReloadDiagnostics = Result.Diagnostics;
+    if (!Impl->LastShaderReload) {
         PLANA_LOG_WARN("Shader Hot Reload failed; keeping the previous shaders");
-        return Result;
+        return Impl->LastShaderReload;
     }
-
-    Impl->DestroySurfaceVariants();
-    Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, Impl->Pipelines);
-    Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, Impl->Shaders);
-    Impl->Shaders = FreshShaders;
-    Impl->Pipelines = FreshPipelines;
-    Impl->ProbeGi.ForgetSettledLight();
     ++Impl->ShaderReloadsApplied;
-    Impl->LastShaderReloadOk = true;
-    Impl->LastShaderReloadDiagnostics.clear();
-    PLANA_LOG_INFO("Shader Hot Reload applied ({} shaders)", Impl->PipelineRecipes.GetShaderRecipes().size());
-    Result.Success = true;
-    return Result;
+    PLANA_LOG_INFO("Shader Hot Reload applied");
+    return {};
+}
+
+std::vector<std::string> Renderer::ListCustomSurfaceShaders() const {
+    std::vector<std::string> Paths;
+    for (const auto& Variants : Impl->CustomSurfacePipelines) {
+        std::ranges::copy(Variants | std::views::keys, std::back_inserter(Paths));
+    }
+    return Paths;
 }
 
 core::Json Renderer::Inspect() const {
     const core::Vec4 Splits = Impl->Shadows.LastCascadeSplits;
     return core::Json{
-        {"subsystem", "plana::render::Renderer"},
-        {"initialized", Impl->Initialized},
-        {"target_width", Impl->TargetWidth},
-        {"target_height", Impl->TargetHeight},
-        {"viewport_width", GetViewportWidth()},
-        {"viewport_height", GetViewportHeight()},
-        {"viewport_composition_mode", Impl->ViewportCompositionMode},
-        {"rendered_frames", Impl->RenderedFrames},
-        {"camera_cuts", Impl->CameraHistory.CameraCuts},
-        {"csm_split_distances_m", std::array{Splits.x, Splits.y, Splits.z, Splits.w}},
-        {"shadow_map_resolution", Impl->Shadows.ShadowMapResolution},
-        {"ibl_baked", Impl->Ibl.BakedFrom.has_value()},
-        {"sky_light_refreshes", Impl->Ibl.FinishedRefreshes},
-        {"exposure",
+        {"Subsystem", "plana::render::Renderer"},
+        {"Initialized", Impl->Initialized},
+        {"TargetWidth", Impl->TargetWidth},
+        {"TargetHeight", Impl->TargetHeight},
+        {"ViewportWidth", GetViewportWidth()},
+        {"ViewportHeight", GetViewportHeight()},
+        {"ViewportCompositionMode", Impl->ViewportCompositionMode},
+        {"RenderedFrames", Impl->RenderedFrames},
+        {"CameraCuts", Impl->CameraHistory.CameraCuts},
+        {"CsmSplitDistancesM", std::array{Splits.x, Splits.y, Splits.z, Splits.w}},
+        {"ShadowMapResolution", Impl->Shadows.ShadowMapResolution},
+        {"IblBaked", Impl->Ibl.BakedFrom.has_value()},
+        {"SkyLightRefreshes", Impl->Ibl.FinishedRefreshes},
+        {"Exposure",
          {
-             {"camera_ev100", Impl->ActiveScene.PostProcess.CameraExposureEv100},
-             {"compensation_ev", Impl->ActiveScene.PostProcess.ExposureCompensationEv},
-             {"auto_exposure_enabled", Impl->ActiveScene.PostProcess.AutoExposureEnabled},
-             {"auto_min_compensation_ev", Impl->ActiveScene.PostProcess.AutoExposureMinCompensationEv},
-             {"auto_max_compensation_ev", Impl->ActiveScene.PostProcess.AutoExposureMaxCompensationEv},
-             {"sun_pre_exposed", Impl->ActiveScene.Environment.SunIntensity},
-             {"sky_pre_exposed", Impl->ActiveScene.Environment.IblIntensity},
-             {"tone_mapper", static_cast<u32>(Impl->ActiveScene.PostProcess.ToneMapper)},
-             {"tony_lut_loaded", Impl->LookTextures.TonyLut.IsValid()},
+             {"CameraEv100", Impl->ActiveScene.PostProcess.CameraExposureEv100},
+             {"CompensationEv", Impl->ActiveScene.PostProcess.ExposureCompensationEv},
+             {"AutoExposureEnabled", Impl->ActiveScene.PostProcess.AutoExposureEnabled},
+             {"AutoMinCompensationEv", Impl->ActiveScene.PostProcess.AutoExposureMinCompensationEv},
+             {"AutoMaxCompensationEv", Impl->ActiveScene.PostProcess.AutoExposureMaxCompensationEv},
+             {"SunPreExposed", Impl->ActiveScene.Environment.SunIntensity},
+             {"SkyPreExposed", Impl->ActiveScene.Environment.SkyIntensity},
+             {"ToneMapper", static_cast<u32>(Impl->ActiveScene.PostProcess.ToneMapper)},
+             {"TonyLutLoaded", Impl->LookTextures.TonyLut.IsValid()},
          }},
-        {"local_lights",
+        {"LocalLights",
          {
-             {"light_count", Impl->LastStats.LocalLights},
-             {"toon_key_light_index",
+             {"LightCount", Impl->LastStats.LocalLights},
+             {"ToonKeyLightIndex",
               Impl->LightClusters.LastToonKeyLightIndex == NoToonKeyLight
                   ? -1
                   : static_cast<i64>(Impl->LightClusters.LastToonKeyLightIndex)},
-             {"cluster_grid",
+             {"ClusterGrid",
               {Impl->LightClusters.ClusterGrid.TilesX,
                Impl->LightClusters.ClusterGrid.TilesY,
                Impl->LightClusters.ClusterGrid.Slices}},
-             {"non_empty_clusters", Impl->LastStats.LightClustersNonEmpty},
-             {"max_lights_per_cluster", Impl->LastStats.MaxLightsPerCluster},
-             {"avg_lights_per_non_empty_cluster", Impl->LastStats.AverageLightsPerCluster},
-             {"dropped_cluster_entries", Impl->LightClusters.LastClusterStats.DroppedIndices},
-             {"shadow_atlas_tiles", Impl->LastStats.LocalShadowTiles},
-             {"shadow_atlas_resolution", Impl->Shadows.LocalShadowAtlasResolution},
-             {"shadow_tile_sizes",
+             {"NonEmptyClusters", Impl->LastStats.LightClustersNonEmpty},
+             {"MaxLightsPerCluster", Impl->LastStats.MaxLightsPerCluster},
+             {"AvgLightsPerNonEmptyCluster", Impl->LastStats.AverageLightsPerCluster},
+             {"DroppedClusterEntries", Impl->LightClusters.LastClusterStats.DroppedIndices},
+             {"ShadowAtlasTiles", Impl->LastStats.LocalShadowTiles},
+             {"ShadowAtlasResolution", Impl->Shadows.LocalShadowAtlasResolution},
+             {"ShadowTileSizes",
               [this]() {
                   core::Json Sizes = core::Json::MakeArray();
                   for (const LocalShadowView& View : Impl->Shadows.LocalShadowViews) {
@@ -463,80 +505,83 @@ core::Json Renderer::Inspect() const {
                   return Sizes;
               }()},
          }},
-        {"volumetrics",
+        {"Volumetrics",
          {
-             {"enabled", Impl->VolumetricFog.FogActive},
-             {"froxel_grid",
+             {"Enabled", Impl->VolumetricFog.FogActive},
+             {"FroxelGrid",
               {Impl->VolumetricFog.CpuFogParams.GridX,
                Impl->VolumetricFog.CpuFogParams.GridY,
                Impl->VolumetricFog.CpuFogParams.GridZ}},
-             {"froxels", Impl->LastStats.VolumetricFroxels},
-             {"beams", Impl->LastStats.VolumetricBeams},
-             {"spot_beams_enabled", Impl->ActiveScene.Volumetrics.SpotBeamsEnabled},
-             {"beam_method", SpotBeamMethodName(Impl->ActiveScene.Volumetrics.BeamMethod)},
-             {"temporal_history", Impl->VolumetricFog.CpuFogParams.LightScales.w > 0.5f},
-             {"max_distance_m", Impl->VolumetricFog.CpuFogParams.DepthParams.y},
+             {"Froxels", Impl->LastStats.VolumetricFroxels},
+             {"Beams", Impl->LastStats.VolumetricBeams},
+             {"SpotBeamsEnabled", Impl->ActiveScene.Volumetrics.SpotBeamsEnabled},
+             {"BeamMethod", SpotBeamMethodName(Impl->ActiveScene.Volumetrics.BeamMethod)},
+             {"TemporalHistory", Impl->VolumetricFog.CpuFogParams.LightScales.w > 0.5f},
+             {"MaxDistanceM", Impl->VolumetricFog.CpuFogParams.DepthParams.y},
          }},
-        {"shader_hot_reload",
+        {"ShaderHotReload",
          {
-             {"shader_dir", Impl->ShaderFiles.GetShaderDirectory().generic_string()},
-             {"attempts", Impl->ShaderReloadAttempts},
-             {"applied", Impl->ShaderReloadsApplied},
-             {"last_result", Impl->ShaderReloadAttempts == 0 ? "none" : (Impl->LastShaderReloadOk ? "ok" : "failed")},
-             {"last_diagnostics", Impl->LastShaderReloadDiagnostics},
-             {"shader_recipes", Impl->PipelineRecipes.GetShaderRecipes().size()},
-             {"pipeline_recipes", Impl->PipelineRecipes.GetPipelineRecipes().size()},
+             {"ShaderDir", Impl->ShaderFiles.GetShaderDirectory().generic_string()},
+             {"Attempts", Impl->ShaderReloadAttempts},
+             {"Applied", Impl->ShaderReloadsApplied},
+             {"LastResult", Impl->ShaderReloadAttempts == 0 ? "none" : (Impl->LastShaderReload ? "ok" : "failed")},
+             {"LastDiagnostics", Impl->LastShaderReload ? "" : Impl->LastShaderReload.error().Message},
+             {"LastPipelinesMade", Impl->LastShaderReloadPipelinesMade},
+             {"ShaderRecipes", Impl->PipelineRecipes.GetShaderRecipes().size()},
+             {"PipelineRecipes", Impl->PipelineRecipes.GetPipelineRecipes().size()},
+             {"CustomSurfaceShaders", Impl->CustomSurfacePipelines[0].size()},
          }},
-        {"last_frame_stats",
+        {"LastFrameStats",
          {
-             {"draw_calls", Impl->LastStats.DrawCalls},
-             {"instances_submitted", Impl->LastStats.InstancesSubmitted},
-             {"indirect_draw_max_count", Impl->LastStats.IndirectDrawMaxCount},
-             {"shadow_cascades_rendered", Impl->LastStats.ShadowCascadesRendered},
-             {"triangles_submitted", Impl->LastStats.TrianglesSubmitted},
-             {"debug_lines_submitted", Impl->LastStats.DebugLinesSubmitted},
-             {"overlay_draw_calls", Impl->LastStats.OverlayDrawCalls},
-             {"uploaded_asset_bytes", Impl->LastStats.UploadedAssetBytes},
-             {"toon_instances", Impl->LastStats.ToonInstances},
-             {"outline_instances", Impl->LastStats.OutlineInstances},
-             {"hair_stencil_instances", Impl->LastStats.HairStencilInstances},
-             {"see_through_draws", Impl->LastStats.SeeThroughDraws},
-             {"bloom_mips_rendered", Impl->LastStats.BloomMipsRendered},
-             {"bloom_diffusion_mips_rendered", Impl->LastStats.BloomDiffusionMipsRendered},
-             {"depth_prepass_rendered", Impl->LastStats.DepthPrepassRendered},
-             {"hair_depth_rendered", Impl->LastStats.HairDepthRendered},
-             {"screen_occlusion_rendered", Impl->LastStats.ScreenOcclusionRendered},
-             {"screen_reflections_rendered", Impl->LastStats.ScreenReflectionsRendered},
-             {"depth_of_field_rendered", Impl->LastStats.DepthOfFieldRendered},
-             {"motion_blur_rendered", Impl->LastStats.MotionBlurRendered},
-             {"color_grading_applied", Impl->LastStats.ColorGradingApplied},
-             {"local_lights", Impl->LastStats.LocalLights},
-             {"local_shadow_tiles", Impl->LastStats.LocalShadowTiles},
-             {"volumetric_froxels", Impl->LastStats.VolumetricFroxels},
-             {"volumetric_beams", Impl->LastStats.VolumetricBeams},
-             {"particle_slots", Impl->LastStats.ParticleSlots},
-             {"particle_emitters", Impl->LastStats.ParticleEmitters},
-             {"reflection_probes", Impl->LastStats.ReflectionProbes},
-             {"reflection_probe_captured", Impl->LastStats.ReflectionProbeCaptured},
-             {"reflection_probe_captures", Impl->LastStats.ReflectionProbeCaptures},
-             {"occlusion_culling_ran", Impl->LastStats.OcclusionCullingRan},
-             {"occlusion_culled_instances", Impl->LastStats.OcclusionCulledInstances},
-             {"occlusion_late_instances", Impl->LastStats.OcclusionLateInstances},
+             {"DrawCalls", Impl->LastStats.DrawCalls},
+             {"InstancesSubmitted", Impl->LastStats.InstancesSubmitted},
+             {"IndirectDrawMaxCount", Impl->LastStats.IndirectDrawMaxCount},
+             {"ShadowCascadesRendered", Impl->LastStats.ShadowCascadesRendered},
+             {"TrianglesSubmitted", Impl->LastStats.TrianglesSubmitted},
+             {"MeshCopies", Impl->LastStats.MeshCopies},
+             {"DebugLinesSubmitted", Impl->LastStats.DebugLinesSubmitted},
+             {"OverlayDrawCalls", Impl->LastStats.OverlayDrawCalls},
+             {"UploadedAssetBytes", Impl->LastStats.UploadedAssetBytes},
+             {"ToonInstances", Impl->LastStats.ToonInstances},
+             {"OutlineInstances", Impl->LastStats.OutlineInstances},
+             {"HairStencilInstances", Impl->LastStats.HairStencilInstances},
+             {"SeeThroughDraws", Impl->LastStats.SeeThroughDraws},
+             {"BloomMipsRendered", Impl->LastStats.BloomMipsRendered},
+             {"BloomDiffusionMipsRendered", Impl->LastStats.BloomDiffusionMipsRendered},
+             {"DepthPrepassRendered", Impl->LastStats.DepthPrepassRendered},
+             {"HairDepthRendered", Impl->LastStats.HairDepthRendered},
+             {"ScreenOcclusionRendered", Impl->LastStats.ScreenOcclusionRendered},
+             {"ScreenReflectionsRendered", Impl->LastStats.ScreenReflectionsRendered},
+             {"DepthOfFieldRendered", Impl->LastStats.DepthOfFieldRendered},
+             {"MotionBlurRendered", Impl->LastStats.MotionBlurRendered},
+             {"ColorGradingApplied", Impl->LastStats.ColorGradingApplied},
+             {"LocalLights", Impl->LastStats.LocalLights},
+             {"LocalShadowTiles", Impl->LastStats.LocalShadowTiles},
+             {"VolumetricFroxels", Impl->LastStats.VolumetricFroxels},
+             {"VolumetricBeams", Impl->LastStats.VolumetricBeams},
+             {"ParticleSlots", Impl->LastStats.ParticleSlots},
+             {"ParticleEmitters", Impl->LastStats.ParticleEmitters},
+             {"ReflectionProbes", Impl->LastStats.ReflectionProbes},
+             {"ReflectionProbeCaptured", Impl->LastStats.ReflectionProbeCaptured},
+             {"ReflectionProbeCaptures", Impl->LastStats.ReflectionProbeCaptures},
+             {"OcclusionCullingRan", Impl->LastStats.OcclusionCullingRan},
+             {"OcclusionCulledInstances", Impl->LastStats.OcclusionCulledInstances},
+             {"OcclusionLateInstances", Impl->LastStats.OcclusionLateInstances},
          }},
-        {"toon",
+        {"Toon",
          {
-             {"ramp_atlas_bakes", Impl->LookTextures.ToonRampBakeCount},
-             {"ramp_atlas_bindless", Impl->LookTextures.ToonRampAtlas.BindlessIndex},
-             {"matcap_bindless", Impl->LookTextures.ToonMatCap.BindlessIndex},
-             {"prepass_target_valid", Impl->Targets.PrepassDepth.IsValid()},
-             {"hair_depth_target_valid", Impl->Targets.ToonHairDepth.IsValid()},
-             {"color_lut_size", Impl->LookTextures.UploadedLutSize},
-             {"bloom_mip_capacity", Impl->Targets.BloomChain.MipCount},
+             {"RampAtlasBakes", Impl->LookTextures.ToonRampBakeCount},
+             {"RampAtlasBindless", Impl->LookTextures.ToonRampAtlas.BindlessIndex},
+             {"MatCapBindless", Impl->LookTextures.ToonMatCap.BindlessIndex},
+             {"PrepassTargetValid", Impl->Targets.PrepassDepth.IsValid()},
+             {"HairDepthTargetValid", Impl->Targets.ToonHairDepth.IsValid()},
+             {"ColorLutSize", Impl->LookTextures.UploadedLutSize},
+             {"BloomMipCapacity", Impl->Targets.BloomChain.MipCount},
          }},
-        {"gpu_asset_cache", Impl->AssetCache.Inspect()},
-        {"shader_loader", Impl->ShaderFiles.Inspect()},
-        {"render_graph", Impl->Graph.Inspect()},
-        {"rhi_device", Impl->RhiDevice.Inspect()},
+        {"GpuAssetCache", Impl->AssetCache.Inspect()},
+        {"ShaderLoader", Impl->ShaderFiles.Inspect()},
+        {"RenderGraph", Impl->Graph.Inspect()},
+        {"RhiDevice", Impl->RhiDevice.Inspect()},
     };
 }
 

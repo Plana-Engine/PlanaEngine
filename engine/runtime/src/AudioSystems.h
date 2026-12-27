@@ -66,7 +66,7 @@ struct SoundStart {
 
 // Numbers the random draws of a play: which sound of a cue, its pitch, how long an ambient sound waits.
 struct SoundRandomState {
-    static constexpr std::string_view ResourceName = "SoundRandomState";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = RuntimeWriteKey;
 
     u32 DrawCount = 0;
@@ -107,7 +107,7 @@ public:
 private:
     [[nodiscard]] const std::vector<u8>& GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound);
     // Sounds in the world stop with it while the game is paused; 2D ones (UI, music) play on.
-    void HoldWorldSounds(audio::AudioEngine& Audio, bool Held);
+    void SetWorldSoundsPaused(audio::AudioEngine& Audio, bool Held);
     void CloseEndedVoices(audio::AudioEngine& Audio);
     void AddStart(
         PlaySoundsWorld& World,
@@ -131,11 +131,11 @@ private:
     void ReleaseVoices(audio::AudioEngine& Audio, bool Keep2D);
 
     static constexpr f32 DryReverbDecaySec = 1.0f;
-    // All cues together; each cue has its own max_voices below this.
+    // All cues together; each cue has its own MaxVoices below this.
     static constexpr usize MaxVoices = 64;
 
     audio::SoundCueLibrary Cues;
-    bool WorldSoundsHeld = false;
+    bool WorldSoundsPaused = false;
     f32 ReverbDecaySec = DryReverbDecaySec;
     f32 ReverbWetGain = 0.0f;
     u64 LimitedCount = 0;

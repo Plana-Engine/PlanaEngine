@@ -10,6 +10,7 @@ add_library(plana_agent STATIC
     src/AiChatRestart.cpp
     src/AiChatSession.cpp
     src/AssetCommands.cpp
+    src/AssetImport.cpp
     src/CaptureCommands.cpp
     src/CaptureCompareCommand.cpp
     src/CommandTargets.cpp

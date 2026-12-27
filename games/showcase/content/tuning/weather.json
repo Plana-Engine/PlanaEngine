@@ -1,0 +1,11 @@
+{
+  "SchemaVersion": 1,
+  "Values": {
+    "GroundDrySec": 25.0,
+    "GroundWetSec": 8.0,
+    "PuddleDrySec": 40.0,
+    "PuddleFillSec": 25.0,
+    "SnowCoverSec": 30.0,
+    "SnowMeltSec": 25.0
+  }
+}

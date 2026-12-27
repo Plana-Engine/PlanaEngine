@@ -2,9 +2,11 @@
 
 #include <utility>
 
+#include "plana/core/BinaryCodec.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
+#include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
 
@@ -42,6 +44,17 @@ struct FieldCodec<world::EntityRef> {
             return Fail(std::move(Parsed).error());
         }
         return world::EntityRef{.Id = *Parsed, .Entity = world::EntityId{}};
+    }
+};
+
+template <>
+struct BinaryCodec<world::EntityRef> {
+    static void Write(BitWriter& Writer, const world::EntityRef& Value, f64) {
+        BinaryCodec<Uuid>::Write(Writer, Value.Id);
+    }
+    [[nodiscard]] static bool Read(BitReader& Reader, world::EntityRef& OutValue, f64) noexcept {
+        OutValue.Reset();
+        return BinaryCodec<Uuid>::Read(Reader, OutValue.Id);
     }
 };
 

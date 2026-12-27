@@ -11,6 +11,7 @@ COMPONENTS_PER_TYPE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 CHART_AXES = {"front": np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]), "top": np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]])}
 POINTS_PER_CHUNK = 8_000_000
 NOT_BAKED = -1.0
+PIECE_SEED = 3
 
 
 class GlbMesh:
@@ -41,10 +42,19 @@ class GlbMesh:
         return np.frombuffer(self.data, kind, accessor["count"] * columns, start).reshape(-1, columns).copy()
 
     def write_second_uv(self, coordinates):
-        accessor = self.document["accessors"][self.attributes["TEXCOORD_1"]]
+        self.write_accessor("TEXCOORD_1", coordinates.astype("<f4"))
+
+    def write_colors(self, colors):
+        """Red, green and blue of every vertex, 0 to 1; the alpha stays."""
+        written = self.accessor(self.attributes["COLOR_0"])
+        written[:, :3] = np.round(colors * np.iinfo(written.dtype).max)
+        self.write_accessor("COLOR_0", written)
+
+    def write_accessor(self, attribute, values):
+        accessor = self.document["accessors"][self.attributes[attribute]]
         view = self.document["bufferViews"][accessor["bufferView"]]
         start = self.binary_start + view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
-        packed = coordinates.astype("<f4").tobytes()
+        packed = values.tobytes()
         self.data[start : start + len(packed)] = packed
         self.path.write_bytes(self.data)
 
@@ -63,6 +73,15 @@ def component_labels(mesh):
         if np.array_equal(updated, labels):
             return labels[places]
         labels = updated
+
+
+def piece_tones(labels, spread):
+    """A color for each vertex, the same over a whole piece: boards differ in lightness and a little in hue."""
+    random = np.random.default_rng(PIECE_SEED)
+    count = labels.max() + 1
+    light = 1.0 - spread * random.random(count)
+    warm = 0.25 * spread * (random.random(count) - 0.5)
+    return np.clip(light[:, None] * (1.0 + warm[:, None] * np.array([1.0, 0.0, -1.0])), 0.0, 1.0)[labels]
 
 
 def vertices_in_chart(chart, mesh, labels):

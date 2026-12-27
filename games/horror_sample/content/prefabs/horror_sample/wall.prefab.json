@@ -1,20 +1,20 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "wall",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "wall",
+  "Entities": [
     {
-      "name": "wall",
-      "components": {
+      "Name": "wall",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "surface": "Concrete"
+          "Surface": "Concrete"
         },
         "MaterialOverride": {
-          "tint_color": [0.62, 0.6, 0.56, 1.0]
+          "TintColor": [0.62, 0.6, 0.56, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         }
       }
     }

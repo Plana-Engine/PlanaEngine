@@ -7,7 +7,9 @@
 #include <utility>
 
 #include "EditorContext.h"
+#include "EntityRows.h"
 #include "InputRows.h"
+#include "Shortcuts.h"
 #include "ValueEditor.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/core/EnumNames.h"
@@ -89,7 +91,10 @@ void ProjectSettingsPanel::Update() {
         if (!Picked && !EveryCategory) {
             return;
         }
-        const std::string Label = EveryCategory ? std::format("{}: {}", Editor.Translate(Category), Name) : Name;
+        const core::Json Unsaved = world::FindUnsavedTuningFields(World, Slot);
+        const std::string Label = (EveryCategory ? std::format("{}: {}", Editor.Translate(Category), Name) : Name) +
+            std::string(Unsaved.IsEmpty() ? std::string_view{} : UnsavedMark);
+        const usize First = Rows.Items.size();
         if (Name == platform::InputBindingsParams::TuningName) {
             if (Rows.AddHeader(Name, Label, Sections)) {
                 const auto& Bindings = World.GetTuning<platform::InputBindingsParams>();
@@ -102,6 +107,19 @@ void ProjectSettingsPanel::Update() {
         } else {
             const FieldSection Section{.Section = Name, .Label = Label, .Owner = Name};
             Rows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections);
+        }
+        if (!Slot.GameOwned) {
+            Rows.Items[First].Note = Editor.Translate("editor.project_settings.every_game");
+        }
+        Rows.OfferReset(First, Slot.Defaults);
+        MarkUnsavedTuningFields(Editor, Rows, First, Slot, Unsaved);
+        if (!Unsaved.IsEmpty() && Sections.IsSectionOpen(Name)) {
+            Rows.AddButton(
+                FieldOwnerKind::Tuning,
+                Slot.Name,
+                FieldButton::Reset,
+                Editor.Translate("editor.project_settings.discard")
+            );
         }
         if (Sections.IsSectionOpen(Name)) {
             Rows.AddButton(
@@ -158,9 +176,10 @@ void ProjectSettingsPanel::FlipSection(const std::string& Name) {
 
 void ProjectSettingsPanel::WaitForKey(const FieldRowSource& Row) {
     AddingKeyTo = AddingKeyTo == Row.Path ? std::nullopt : std::optional(Row.Path);
-    Editor.StatusBanner = AddingKeyTo.has_value()
-        ? Editor.Translate("editor.project_settings.press_key", {{"name", Row.Path.back()}})
-        : std::string();
+    Editor.ShowStatus(
+        AddingKeyTo.has_value() ? Editor.Translate("editor.project_settings.press_key", {{"name", Row.Path.back()}})
+                                : std::string()
+    );
     ShownTuningRevisions.clear();
 }
 
@@ -174,25 +193,39 @@ bool ProjectSettingsPanel::TakeAddedKey(const platform::InputFrame& Keys, bool L
         return false;
     }
     const auto Pressed = std::ranges::find_if(core::EnumValues<platform::KeyCode>, [&Keys](platform::KeyCode Key) {
-        // The left button works the Editor itself, so it is typed as "Mouse Left".
-        return Key != platform::KeyCode::Count && Key != platform::KeyCode::MouseLeft && Keys.WasKeyPressed(Key);
+        // The left button works the Editor itself, so it is typed as "Mouse Left". A modifier is meant by itself only
+        // when it goes up again with no other key in between.
+        return Key != platform::KeyCode::Count && Key != platform::KeyCode::MouseLeft &&
+            (platform::IsModifierKey(Key) ? Keys.WasKeyReleased(Key) : Keys.WasKeyPressed(Key));
     });
+    Left = Left || Keys.WasKeyPressed(platform::KeyCode::MouseLeft);
     if (!Left && Pressed == core::EnumValues<platform::KeyCode>.end()) {
         return true;
     }
     const std::vector<std::string> Path = std::move(*AddingKeyTo);
     AddingKeyTo.reset();
-    Editor.StatusBanner.clear();
+    Editor.ShowStatus({});
     ShownTuningRevisions.clear();
     if (Left || *Pressed == platform::KeyCode::Escape) {
         return !Left;
     }
     const auto Row = std::ranges::find(Rows.Sources, Path, &FieldRowSource::Path);
     const core::Json Name(std::string(core::EnumName(*Pressed)));
-    if (Row != Rows.Sources.end() && !std::ranges::contains(Row->Current.Elements(), Name)) {
-        core::Json Names = Row->Current;
-        Names.PushBack(Name);
-        Editor.EditTuning(Row->Owner, Path, std::move(Names));
+    if (Row == Rows.Sources.end()) {
+        return true;
+    }
+    const std::string Key = KeyText(*Pressed);
+    if (std::ranges::contains(Row->Current.Elements(), Name)) {
+        Editor.ShowStatus(Editor.Translate("editor.project_settings.key_already", {{"key", Key}}));
+        return true;
+    }
+    const std::string Others =
+        ListKeyUses(Editor.RuntimePtr->GetWorld().TuningToJson(Row->Owner, core::FieldFilter::Saved), Path, Name);
+    core::Json Names = Row->Current;
+    Names.PushBack(Name);
+    Editor.EditTuning(Row->Owner, Path, std::move(Names));
+    if (!Others.empty()) {
+        Editor.ShowStatus(Editor.Translate("editor.project_settings.key_shared", {{"key", Key}, {"names", Others}}));
     }
     return true;
 }

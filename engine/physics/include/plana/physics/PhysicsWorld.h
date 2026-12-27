@@ -23,7 +23,7 @@ class AssetManager;
 }
 
 namespace plana::core {
-class JobSystem;
+class JobPool;
 }
 
 namespace plana::world {
@@ -144,7 +144,7 @@ public:
     static void RegisterComponents(world::World& TargetWorld);
 
     void Initialize(
-        core::JobSystem& InJobSystem,
+        core::JobPool& InJobPool,
         asset::AssetManager* InAssetManager = nullptr,
         const PhysicsWorldConfig& InConfig = {}
     );
@@ -159,8 +159,8 @@ public:
 
     // Refused while a ragdoll is simulated (its bodies can't be made again with the same Jolt ids).
     [[nodiscard]] core::Result<PhysicsSnapshot> CaptureSnapshot() const;
-    // Makes the bodies what they were (removing later ones, making removed ones again with their Jolt ids), then
-    // restores Jolt's state and each character's; refused when the characters are not the same ones.
+    // Makes the bodies and characters what they were (removing later ones, making removed ones again with their Jolt
+    // ids), then restores Jolt's state and each character's. A refusal leaves the physics partly restored.
     [[nodiscard]] core::Result<void> RestoreSnapshot(const PhysicsSnapshot& Snapshot);
 
     [[nodiscard]] bool ActivateRagdoll(
@@ -222,7 +222,7 @@ public:
     struct ImplState;
 
 private:
-    void CreateSimulationState(core::JobSystem& InJobSystem, asset::AssetManager* InAssetManager);
+    void CreateSimulationState(core::JobPool& InJobPool, asset::AssetManager* InAssetManager);
     void DestroyAllBodies();
 
     std::unique_ptr<ImplState> Impl;
@@ -230,6 +230,6 @@ private:
 
 [[nodiscard]] bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId Entity);
 
-void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity);
+void TeleportToEditedTransform(world::World& TargetWorld, world::EntityId Entity);
 
 }  // namespace plana::physics

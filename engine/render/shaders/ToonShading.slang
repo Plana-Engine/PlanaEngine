@@ -23,8 +23,8 @@ struct ToonSurface {
 
 struct ToonControlSample {
     float SpecularAndRimMask;
-    float ShadowBias;
-    float SpecularThreshold;
+    float LitBias;
+    float SpecularSpread;
     float SubResponseMask;
     bool HasControlMap;
 };
@@ -32,16 +32,16 @@ struct ToonControlSample {
 ToonControlSample SampleToonControl(GpuMaterialData Material, float2 Uv, float MipBias) {
     ToonControlSample Control;
     Control.SpecularAndRimMask = 1.0;
-    Control.ShadowBias = 0.5;
-    Control.SpecularThreshold = 0.5;
+    Control.LitBias = 0.5;
+    Control.SpecularSpread = 0.5;
     Control.SubResponseMask = 1.0;
     Control.HasControlMap = Material.ToonControlBindlessIndex != 0xFFFFFFFFu;
     if (Control.HasControlMap) {
         float4 Sampled = BindlessTextures[NonUniformResourceIndex(Material.ToonControlBindlessIndex)]
             .SampleBias(Uv, MipBias);
         Control.SpecularAndRimMask = saturate(Sampled.r);
-        Control.ShadowBias = saturate(Sampled.g);
-        Control.SpecularThreshold = saturate(Sampled.b);
+        Control.LitBias = saturate(Sampled.g);
+        Control.SpecularSpread = saturate(Sampled.b);
         Control.SubResponseMask = saturate(Sampled.a);
     }
     return Control;
@@ -384,7 +384,7 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
                      smoothstep(BandStart, BandStart + 0.06, Along) * (1.0 - smoothstep(BandEnd - 0.05, BandEnd + 0.05, Along));
     }
 
-    float ControlShift = Control.HasControlMap ? ((Control.SpecularThreshold - 0.5) * 0.16) : 0.0;
+    float ControlShift = Control.HasControlMap ? ((Control.SpecularSpread - 0.5) * 0.16) : 0.0;
     float3 HairHalf = normalize(lerp(H, S.V, saturate(Globals.ToonHairSpecularParams2.w)));
     float3 T1 = normalize(Strand + N * (Globals.ToonHairSpecularParams.z + ControlShift + StrandShift));
     float3 T2 = normalize(Strand + N * (Globals.ToonHairSpecularParams2.z + ControlShift * 0.5));
@@ -486,8 +486,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     }
 
     float NdotL = dot(N, S.L);
-    float BaseRampU = saturate(NdotL * 0.5 + 0.5 + Material.GetShadingShift() * 0.5);
-    if (ActiveVisualizationMode(Globals) == VisualizationModeToonFaceSdf && Role == PartRoleFace) {
+    float BaseRampU = saturate(NdotL * 0.5 + 0.5 + Material.ShadingShift * 0.5);
+    if (ActiveVisualizationMode(Globals) == VisualizationMode::ToonFaceSdf && Role == PartRoleFace) {
         DebugColor = float3(0.0, 0.0, BaseRampU);
     }
 
@@ -523,7 +523,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             // With the light behind the head the whole face is far side, like the neck.
             const float FaceTurned = lerp(-0.1, 0.1, smoothstep(-0.95, -0.45, FdotL));
             FacesLight = lerp(FacesLight, FaceTurned, saturate(LhLength * 1.5));
-            if (ActiveVisualizationMode(Globals) == VisualizationModeToonFaceSdf) {
+            if (ActiveVisualizationMode(Globals) == VisualizationMode::ToonFaceSdf) {
                 DebugColor = float3(BaseRampU, BaseRampU, BaseRampU);
             }
         }
@@ -540,9 +540,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float PermanentShadow = 1.0;
     float HighlightProtect = 0.0;
     if (Control.HasControlMap && !IsFaceLike) {
-        BaseRampU = saturate(BaseRampU + (Control.ShadowBias - 0.5) * 0.85);
-        PermanentShadow = smoothstep(0.02, 0.08, Control.ShadowBias);
-        HighlightProtect = smoothstep(0.92, 0.98, Control.ShadowBias);
+        BaseRampU = saturate(BaseRampU + (Control.LitBias - 0.5) * 0.85);
+        PermanentShadow = smoothstep(0.02, 0.08, Control.LitBias);
+        HighlightProtect = smoothstep(0.92, 0.98, Control.LitBias);
     }
 
     const float ShadowScale = saturate(Material.GetShadowScale());
@@ -583,9 +583,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float PrimaryRampU = FormRampU * EffectiveShadow;
     float SecondaryRampU = BaseRampU * PermanentShadow;
 
-    if (ActiveVisualizationMode(Globals) == VisualizationModeToonRamp) {
+    if (ActiveVisualizationMode(Globals) == VisualizationMode::ToonRamp) {
         DebugColor = float3(PrimaryRampU, PrimaryRampU, SecondaryRampU);
-    } else if (ActiveVisualizationMode(Globals) == VisualizationModeToonShadow) {
+    } else if (ActiveVisualizationMode(Globals) == VisualizationMode::ToonShadow) {
         float BangsLit = Shadow * (1.0 - HairShadow);
         DebugColor = float3(KeyVisibility * Shadow, KeyVisibility * BangsLit, KeyVisibility * BangsLit);
     }
@@ -696,7 +696,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         float3 F0 = lerp(float3(0.04, 0.04, 0.04), S.BaseColor, S.Metallic);
         float Lobe = DistributionGgx(NdotH, S.Roughness) *
                      VisibilitySmithGgxCorrelated(NdotV, ClampedNdotL, S.Roughness) * ClampedNdotL;
-        float ThresholdBias = Control.HasControlMap ? ((Control.SpecularThreshold - 0.5) * 0.35) : 0.0;
+        float ThresholdBias = Control.HasControlMap ? ((Control.SpecularSpread - 0.5) * 0.35) : 0.0;
         float BandLow = clamp(0.15 - ThresholdBias, 0.02, 0.65);
         float BandHigh = max(BandLow + 0.25, clamp(0.45 - ThresholdBias, 0.12, 0.90));
         float Band = smoothstep(BandLow, BandHigh, Lobe);
@@ -731,7 +731,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     // Light only adds up, so on a pale surface a colored shine shows by what it takes from the color below.
     Diffuse *= lerp(float3(1.0, 1.0, 1.0), saturate(HighlightTint), OnHighlight);
 
-    if (ActiveVisualizationMode(Globals) == VisualizationModeToonTones) {
+    if (ActiveVisualizationMode(Globals) == VisualizationMode::ToonTones) {
         float3 Shade = lerp(float3(0.10, 0.04, 0.22), float3(0.10, 0.28, 0.75), FirstShade);
         float3 Tone = lerp(Shade, float3(0.95, 0.45, 0.20), RampLit);
         DebugColor = lerp(Tone, float3(1.0, 0.90, 0.25), OnHighlight);

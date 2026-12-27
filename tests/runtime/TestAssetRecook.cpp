@@ -1,3 +1,4 @@
+#include <atomic>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
@@ -24,6 +25,7 @@
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/PathText.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -44,10 +46,13 @@ TEST_CASE("The engine knows which files of a game its build cooks", "[runtime][a
          {"models/rock.glb",
           "models/rock/rock.gltf",
           "ui/Icon.PNG",
+          "lights/lamp.ies",
           "materials/wet.stone.material.json",
           "water/stream.water.json",
           "water/beach.shore.json",
           "audio/step.wav",
+          "skies/noon.hdr",
+          "lights/lamp.ies",
           "videos/intro.mp4"}) {
         INFO(Cooked);
         CHECK(IsCookedGameFile(Cooked));
@@ -115,7 +120,7 @@ public:
     void Restart(const std::function<void()>& WhileClosed) {
         Engine.Shutdown();
         WhileClosed();
-        Start(runtime::GraphicsMode::Disabled);
+        Start(runtime::GraphicsMode::Off);
     }
 
     // A floor of Quads 10 m squares, one above the other from HeightM up.
@@ -202,7 +207,7 @@ public:
 
     [[nodiscard]] bool StepUntilCooked(u64 Count) {
         return StepUntil([&] {
-                   return Engine.Inspect()["hot_reload"]["asset_cooking"]["cooked"] == core::Json(Count);
+                   return Engine.Inspect()["HotReload"]["AssetCooking"]["Cooked"] == core::Json(Count);
                }) &&
             Engine.StepFrame();
     }
@@ -223,12 +228,12 @@ public:
 }  // namespace
 
 TEST_CASE("A changed model and texture are cooked and swapped while the game runs", "[runtime][asset][cooker]") {
-    RecookSession Session(runtime::GraphicsMode::Disabled);
+    RecookSession Session(runtime::GraphicsMode::Off);
     REQUIRE(Session.Started);
     asset::AssetManager& Assets = Session.Engine.GetAssetManager();
     const auto TopRed = [&] {
         const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
-        const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
+        const asset::TextureAssetPtr Texture = Assets.TryGetTexture(Paint.Get());
         return Texture != nullptr ? i32{Texture->Mips.front().Pixels.front()} : -1;
     };
 
@@ -265,13 +270,13 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     // A file the cooker refuses keeps the old asset, and a later good one is taken.
     RecookSession::WriteBytes(Session.Game.Path / "materials" / "paint.tga", std::vector<u8>{1, 2, 3});
     const auto Failed = [&] {
-        return core::Json(test::ValueOf(Session.Engine.InspectEngineState("hot_reload"))["failed"]);
+        return core::Json(test::ValueOf(Session.Engine.InspectSubsystem("hot_reload"))["Failed"]);
     };
     REQUIRE(Session.StepUntil([&] {
         return !Failed().IsEmpty();
     }));
-    CHECK(Failed()[0]["path"] == core::Json("game://materials/paint.tga"));
-    CHECK(core::ToCompactJsonText(Failed()[0]["error"]).contains("unknown image type"));
+    CHECK(Failed()[0]["Path"] == core::Json("game://materials/paint.tga"));
+    CHECK(core::ToCompactJsonText(Failed()[0]["Error"]).contains("unknown image type"));
     CHECK(TopRed() == 90);
     Session.WritePaint(4, 30);
     REQUIRE(Session.StepUntil([&] {
@@ -279,16 +284,45 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     }));
 
     // The file beside the image that says what it holds is part of its cook.
-    std::ofstream(Session.Game.Path / "materials" / "paint.tga.cook.json") << R"({"unrelated_channels": true})";
+    std::ofstream(Session.Game.Path / "materials" / "paint.tga.cook.json") << R"({"UnrelatedChannels": true})";
     REQUIRE(Session.StepUntil([&] {
         const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
-        const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
+        const asset::TextureAssetPtr Texture = Assets.TryGetTexture(Paint.Get());
         return Texture != nullptr && Texture->Header.IsSrgb == 0u;
     }));
 }
 
+TEST_CASE(
+    "A cooked source that is deleted leaves a warning, as another computer has no copy",
+    "[runtime][asset][cooker]"
+) {
+    RecookSession Session(runtime::GraphicsMode::Off);
+    REQUIRE(Session.Started);
+    Session.WritePaint(4, 200);
+    REQUIRE(Session.StepUntilCooked(1u));
+
+    std::atomic<bool> Warned = false;
+    const u64 Sink = core::Logger::AddSink([&Warned](const core::LogRecord& Record) {
+        if (Record.Message.contains(std::format("'{}' was deleted", PaintKey))) {
+            Warned = true;
+        }
+    });
+    const std::filesystem::path Materials = Session.Game.Path / "materials";
+    SECTION("the file alone") {
+        std::filesystem::remove(Materials / "paint.tga");
+    }
+    SECTION("with its folder, moved elsewhere") {
+        const test::ScopedTemporaryDirectory Elsewhere("plana-recook-elsewhere");
+        std::filesystem::rename(Materials, Elsewhere.Path / "materials");
+    }
+    CHECK(Session.StepUntil([&Warned] {
+        return Warned.load();
+    }));
+    core::Logger::RemoveSink(Sink);
+}
+
 TEST_CASE("Humanoid bones named beside a model reach the running game", "[runtime][asset][cooker]") {
-    RecookSession Session(runtime::GraphicsMode::Disabled);
+    RecookSession Session(runtime::GraphicsMode::Off);
     REQUIRE(Session.Started);
     const std::filesystem::path Models = Session.Game.Path / "models";
     std::filesystem::copy_file(
@@ -304,7 +338,7 @@ TEST_CASE("Humanoid bones named beside a model reach the running game", "[runtim
     REQUIRE(Session.StepUntilCooked(1u));
     CHECK(LeftToes() == "ball_l");
 
-    std::ofstream(Models / "dummy.glb.cook.json") << R"({"humanoid_bones": {"leftToes": "ball_leaf_l"}})";
+    std::ofstream(Models / "dummy.glb.cook.json") << R"({"HumanoidBones": {"leftToes": "ball_leaf_l"}})";
     CHECK(Session.StepUntil([&] {
         return LeftToes() == "ball_leaf_l";
     }));
@@ -324,21 +358,20 @@ TEST_CASE("A changed engine texture is cooked and swapped while the engine runs"
     std::filesystem::copy_file(test::GetContentDirectory() / Source, Content.Path / Source);
     std::ofstream(Content.Path / "cooked" / "asset_manifest.json") << core::ToCompactJsonText(
         core::Json{
-            {"schema_version", asset::AssetManifestSchemaVersion},
-            {"assets", core::Json::MakeObject()},
-            {"models", core::Json::MakeObject()},
+            {"SchemaVersion", asset::AssetManifestSchemaVersion},
+            {"Assets", core::Json::MakeObject()},
+            {"Models", core::Json::MakeObject()},
         }
     );
     const test::ScopedConsoleSilence ConsoleSilence;
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-engine-asset-recook";
-    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.Graphics = runtime::GraphicsMode::Off;
     Config.ContentRootDirectory = Content.Path.string();
     Config.EnableAssetRecook = true;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
-    // A key without a cooked file resolves to itself.
-    CHECK(Engine.GetAssetManager().ResolveCookedPath(Key) == Key);
+    CHECK_FALSE(Engine.GetAssetManager().FindCookedPath(Key));
 
     std::filesystem::copy_file(
         test::GetContentDirectory() / "decals/grime_stain.png",
@@ -346,16 +379,16 @@ TEST_CASE("A changed engine texture is cooked and swapped while the engine runs"
         std::filesystem::copy_options::overwrite_existing
     );
     const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-    while (Engine.GetAssetManager().ResolveCookedPath(Key) == Key && std::chrono::steady_clock::now() < Deadline) {
+    while (!Engine.GetAssetManager().FindCookedPath(Key) && std::chrono::steady_clock::now() < Deadline) {
         REQUIRE(Engine.StepFrame());
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    CHECK(Engine.GetAssetManager().ResolveCookedPath(Key) != Key);
+    CHECK(Engine.GetAssetManager().FindCookedPath(Key));
     Engine.Shutdown();
 }
 
 TEST_CASE("A source changed while nothing ran is cooked at the next start", "[runtime][asset][cooker]") {
-    RecookSession Session(runtime::GraphicsMode::Disabled);
+    RecookSession Session(runtime::GraphicsMode::Off);
     REQUIRE(Session.Started);
     Session.WriteFloor(1.0f);
     Session.WritePaint(4, 200);
@@ -372,13 +405,13 @@ TEST_CASE("A source changed while nothing ran is cooked at the next start", "[ru
     REQUIRE(Session.StepUntilCooked(1u));
     asset::AssetManager& Assets = Session.Engine.GetAssetManager();
     const asset::TextureLease Paint = Assets.LoadTextureSync(PaintKey);
-    const asset::TextureAssetPtr Texture = Assets.GetTexture(Paint.Get());
+    const asset::TextureAssetPtr Texture = Assets.TryGetTexture(Paint.Get());
     REQUIRE(Texture != nullptr);
     CHECK(i32{Texture->Mips.front().Pixels.front()} == 90);
 }
 
 TEST_CASE("A collider takes a whole model of several meshes", "[runtime][asset][physics][cooker]") {
-    RecookSession Session(runtime::GraphicsMode::Disabled);
+    RecookSession Session(runtime::GraphicsMode::Off);
     REQUIRE(Session.Started);
     Session.WriteFloor(1.0f);
     // The same mesh once more, 20 m to the side and 4 m up. The cooker turns glTF +X to the engine's -X.
@@ -408,36 +441,36 @@ TEST_CASE("A collider takes a whole model of several meshes", "[runtime][asset][
 }
 
 TEST_CASE("A sound changed while the game runs plays its new version", "[runtime][asset][audio][cooker]") {
-    RecookSession Session(runtime::GraphicsMode::Disabled);
+    RecookSession Session(runtime::GraphicsMode::Off);
     REQUIRE(Session.Started);
     std::ofstream(Session.Game.Path / "sounds" / "beep.soundcue.json")
-        << R"({"schema_version": 1, "sounds": ["game://sounds/beep.wav"]})";
+        << R"({"SchemaVersion": 1, "Sounds": ["game://sounds/beep.wav"]})";
     const asset::AssetManager& Assets = Session.Engine.GetAssetManager();
     const auto PlayedFrames = [&] {
         Session.Engine.GetWorld().SendRequest(
             world::SoundPlayRequest{.Cue = core::SoundCuePath("game://sounds/beep.soundcue.json"), .Spatial = false}
         );
         REQUIRE(Session.Engine.StepFrame());
-        const core::Json Streams = Session.Engine.GetAudioEngine().Inspect()["streams"];
+        const core::Json Streams = Session.Engine.GetAudioEngine().Inspect()["Streams"];
         REQUIRE_FALSE(Streams.IsEmpty());
-        return test::ValueOf(Streams[Streams.Size() - 1u]["length_frames"].AsU64());
+        return test::ValueOf(Streams[Streams.Size() - 1u]["LengthFrames"].AsU64());
     };
 
     Session.WriteSound(0.5f);
     REQUIRE(Session.StepUntilCooked(1u));
-    const std::string OldCooked = Assets.ResolveCookedPath("game://sounds/beep.wav");
-    REQUIRE_FALSE(OldCooked.empty());
+    const std::optional<std::string> OldCooked = Assets.FindCookedPath("game://sounds/beep.wav");
+    REQUIRE(OldCooked);
     const u64 OldFrames = PlayedFrames();
 
     Session.WriteSound(2.0f);
     REQUIRE(Session.StepUntil([&] {
-        return Assets.ResolveCookedPath("game://sounds/beep.wav") != OldCooked;
+        return Assets.FindCookedPath("game://sounds/beep.wav") != OldCooked;
     }));
     CHECK(PlayedFrames() > 3u * OldFrames);
 }
 
 TEST_CASE("A swapped asset replaces its GPU copy", "[runtime][asset][cooker][gpu]") {
-    RecookSession Session(runtime::GraphicsMode::Enabled);
+    RecookSession Session(runtime::GraphicsMode::Required);
     if (!Session.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 device for the asset swap test");
     }
@@ -469,8 +502,8 @@ TEST_CASE("A swapped asset replaces its GPU copy", "[runtime][asset][cooker][gpu
     }));
     CHECK(Cache.ResolveTexture(Assets, PaintKey, true) != OldTexture);
     const core::Json After = Cache.Inspect();
-    CHECK(After["cached_textures"] == Before["cached_textures"]);
-    CHECK(After["cached_meshes"] == Before["cached_meshes"]);
+    CHECK(After["CachedTextures"] == Before["CachedTextures"]);
+    CHECK(After["CachedMeshes"] == Before["CachedMeshes"]);
     CHECK(Engine.StepFrames(3) == 3);
 }
 

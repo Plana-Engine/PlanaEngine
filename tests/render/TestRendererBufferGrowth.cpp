@@ -6,7 +6,7 @@
 #include "TestGpu.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -125,7 +125,7 @@ TEST_CASE("A mesh that outgrows the geometry buffers during play loads without a
     const test::ScopedTemporaryDirectory Temporary{"plana_mesh_upload_test"};
     platform::VirtualFileSystem Files;
     Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Files, Jobs));

@@ -56,8 +56,8 @@ void CookBeach(const std::filesystem::path& GameContentRoot) {
     plana::test::WriteTerrainModel(GameContentRoot, "beach", Corners);
     WriteTextFile(
         GameContentRoot / "beach.shore.json",
-        R"({"terrain": "game://models/beach.gltf", "cell_size_m": 0.5, "wave_direction_xz": [0.2, -1.0],
-            "lowest_level_m": -1.0, "highest_level_m": 1.0})"
+        R"({"Terrain": "game://models/beach.gltf", "CellSizeM": 0.5, "WaveDirectionXz": [0.2, -1.0],
+            "LowestLevelM": -1.0, "HighestLevelM": 1.0})"
     );
     const std::string Cooked = platform::PathToUtf8(GameContentRoot / "cooked");
     for (const auto& [File, Key] :
@@ -104,7 +104,7 @@ public struct CustomSurface : ISurfaceMaterial {
     );
     WriteTextFile(
         MaterialFile,
-        R"({"schema_version": 1, "alpha_mode": "Blend", "custom_shader": "game://shaders/Height.slang"})"
+        R"({"SchemaVersion": 1, "AlphaMode": "Blend", "CustomShader": "game://shaders/Height.slang"})"
     );
     REQUIRE(
         cooker::CookMaterialFile(
@@ -123,7 +123,7 @@ public struct CustomSurface : ISurfaceMaterial {
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the sea test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     plana::test::TurnOffAntiAliasingForGolden(Engine);
 
     world::World& World = Engine.GetWorld();

@@ -62,8 +62,8 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
             float2 OffsetPx = round(Omega * S);
             float2 OffsetUv = OffsetPx * Push.InverseResolution;
 
-            float3 Delta0 = LoadViewPosition(Uv + OffsetUv) - P;
-            float3 Delta1 = LoadViewPosition(Uv - OffsetUv) - P;
+            float3 Delta0 = LoadScreenView(Uv + OffsetUv) - P;
+            float3 Delta1 = LoadScreenView(Uv - OffsetUv) - P;
             float Distance0 = length(Delta0);
             float Distance1 = length(Delta1);
             float Cos0 = dot(Delta0 / max(Distance0, 1e-6), V);
@@ -99,8 +99,8 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
         float T = (P.z - Push.NearPlane * 1.01) / max(P.z - RayEnd.z, 1e-6);
         RayEnd = P + (RayEnd - P) * saturate(T);
     }
-    float2 StartUv = UvFromViewPosition(P);
-    float2 EndUv = UvFromViewPosition(RayEnd);
+    float2 StartUv = UvFromScreenView(P);
+    float2 EndUv = UvFromScreenView(RayEnd);
     float RayPixels = length((EndUv - StartUv) / Push.InverseResolution);
     if (RayPixels < 1.0) {
         return 1.0;
@@ -113,7 +113,7 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
             continue;
         }
         float3 Q = lerp(P, RayEnd, T);
-        float2 QUv = UvFromViewPosition(Q);
+        float2 QUv = UvFromScreenView(Q);
         if (any(QUv < float2(0.0, 0.0)) || any(QUv > float2(1.0, 1.0))) {
             break;
         }
@@ -145,8 +145,8 @@ float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
     if (DeviceDepth >= 1.0) {
         return float4(1.0, 1.0, 0.0, 0.0);
     }
-    float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
-    float3 N = ReconstructViewNormal(Uv, P, Push.InverseResolution);
+    float3 P = ScreenViewFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    float3 N = ReconstructScreenViewNormal(Uv, P, Push.InverseResolution);
     float2 Noise = SpatialNoise(Pixel);
 
     float Ao = ((Push.Flags & ScreenOcclusionFlagAo) != 0u) ? ComputeGtao(Uv, P, N, Noise) : 1.0;

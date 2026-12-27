@@ -21,8 +21,8 @@ namespace {
 
 constexpr std::chrono::minutes CookTimeLimit{10};
 constexpr std::string_view MaterialSuffix = ".material.json";
-constexpr std::array<std::string_view, 9> ImageAndVideoExtensions =
-    {".png", ".jpg", ".jpeg", ".tga", ".hdr", ".mp4", ".mov", ".webm", ".mkv"};
+constexpr std::array<std::string_view, 10> ImageAndVideoExtensions =
+    {".png", ".jpg", ".jpeg", ".tga", ".hdr", ".ies", ".mp4", ".mov", ".webm", ".mkv"};
 constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".flac"};
 
 [[nodiscard]] std::string LowerExtension(std::string_view Path) {
@@ -54,11 +54,12 @@ constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".f
 }  // namespace
 
 bool IsCookedGameFile(std::string_view ContentPath) {
-    if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/")) {
+    if (ContentPath.starts_with("local/") || ContentPath.starts_with("cooked/") ||
+        ContentPath.ends_with(core::TerrainHeightsSuffix) || ContentPath.ends_with(core::TerrainLayersSuffix)) {
         return false;
     }
     if (ContentPath.ends_with(MaterialSuffix) || ContentPath.ends_with(core::WaterFlowFileSuffix) ||
-        ContentPath.ends_with(core::SeaShoreFileSuffix)) {
+        ContentPath.ends_with(core::SeaShoreFileSuffix) || ContentPath.ends_with(core::TerrainFileSuffix)) {
         return true;
     }
     const std::string Extension = LowerExtension(ContentPath);
@@ -173,7 +174,7 @@ core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Argu
         );
     }
     auto Process = std::make_unique<platform::ChildProcess>();
-    const platform::ProcessLaunchRequest Launch{
+    const platform::ProcessLaunchOptions Launch{
         .ExecutablePath = platform::PathToUtf8(Cooker),
         .Arguments = std::move(Arguments),
     };
@@ -185,7 +186,7 @@ core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Argu
 }
 
 std::optional<core::Result<core::Json>> CookProcess::TryGetReport() {
-    const std::optional<i32> ExitCode = Process->GetExitCode();
+    const std::optional<i32> ExitCode = Process->TryGetExitCode();
     if (!ExitCode.has_value()) {
         if (std::chrono::steady_clock::now() <= Deadline) {
             return std::nullopt;
@@ -213,7 +214,7 @@ std::optional<core::Result<core::Json>> CookProcess::TryGetReport() {
     if (!Report) {
         return core::Fail(std::move(Report).error().WithContext("plana_cooker's report is not JSON"));
     }
-    for (const core::Json& Warning : std::as_const(*Report)["warnings"].Elements()) {
+    for (const core::Json& Warning : std::as_const(*Report)["Warnings"].Elements()) {
         PLANA_LOG_WARN("Cooking '{}': {}", Key, Warning.AsString() != nullptr ? *Warning.AsString() : std::string());
     }
     return Report;

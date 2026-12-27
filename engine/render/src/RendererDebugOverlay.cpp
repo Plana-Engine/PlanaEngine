@@ -181,9 +181,9 @@ void Renderer::ImplState::AddUiPasses(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             if (ViewportCompositionMode) {
                 Builder.ReadTexture(*F.ViewportColor);
-                Builder.WriteClearedColor(Targets.SceneColor, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});
+                Builder.WriteClearedColor(Targets.WindowColor, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});
             } else {
-                Builder.WriteOverColor(Targets.SceneColor);
+                Builder.WriteOverColor(Targets.WindowColor);
             }
         },
         [this, &F, &GameUi, &ToolsUi](rhi::CommandList& PassCommand) {
@@ -305,7 +305,7 @@ const UiTexture* Renderer::ImplState::FindUiTexture(u32 BindlessIndex) const {
 
 core::Result<UiImageTextureInfo> Renderer::ImplState::LoadUiImage(const std::string& CookedTextureKey, UiImage& Image) {
     Image.Lease = Assets->LoadTextureSync(CookedTextureKey);
-    const asset::TextureAssetPtr Cooked = Assets->GetTexture(Image.Lease.Get());
+    const asset::TextureAssetPtr Cooked = Assets->TryGetTexture(Image.Lease.Get());
     if (!Cooked) {
         return core::Fail(core::ErrorCode::NotFound, "no cooked texture has this key");
     }

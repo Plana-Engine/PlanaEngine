@@ -45,13 +45,13 @@ PhysicsSnapshot::~PhysicsSnapshot() = default;
 namespace {
 
 // A body is kept as it is only when nothing that made it changed since the snapshot; otherwise it is made again.
-[[nodiscard]] bool MadeTheSameWay(const TrackedBodyRecord& Current, const TrackedBodyRecord& Saved) {
+[[nodiscard]] bool HasSameCreationSettings(const TrackedBodyRecord& Current, const TrackedBodyRecord& Saved) {
     return Current.BodyId == Saved.BodyId && Current.Owner == Saved.Owner && Current.LayerIndex == Saved.LayerIndex &&
         Current.IsSensor == Saved.IsSensor && Current.LastCollider == Saved.LastCollider &&
         Current.LastSettings == Saved.LastSettings && Current.LastScale == Saved.LastScale;
 }
 
-[[nodiscard]] bool MakeBodyAgain(
+[[nodiscard]] bool RecreateBody(
     JoltSimulationState& Sim,
     const TrackedBodyRecord& Saved,
     const JPH::RefConst<JPH::Shape>& Shape
@@ -73,14 +73,14 @@ namespace {
     return true;
 }
 
-[[nodiscard]] core::Result<void> MatchBodies(JoltSimulationState& Sim, const PhysicsSnapshot::Data& Saved) {
+[[nodiscard]] core::Result<void> RestoreBodies(JoltSimulationState& Sim, const PhysicsSnapshot::Data& Saved) {
     std::vector<world::EntityId> Dropped;
     for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
         if (Record.Owner != BodyOwnerKind::StandaloneCollider) {
             continue;
         }
         const auto Kept = Saved.Bodies.find(Entity);
-        if (Kept == Saved.Bodies.end() || !MadeTheSameWay(Record, Kept->second)) {
+        if (Kept == Saved.Bodies.end() || !HasSameCreationSettings(Record, Kept->second)) {
             RemoveBody(Sim, Record);
             Dropped.push_back(Entity);
         }
@@ -92,7 +92,7 @@ namespace {
         if (Record.Owner != BodyOwnerKind::StandaloneCollider || Sim.BodiesByEntity.contains(Entity)) {
             continue;
         }
-        if (!MakeBodyAgain(Sim, Record, Saved.BodyShapes.at(Entity))) {
+        if (!RecreateBody(Sim, Record, Saved.BodyShapes.at(Entity))) {
             return core::Fail(
                 core::ErrorCode::Refused,
                 std::format("Jolt could not make entity {:#x}'s body again with its old id", Entity.Pack64())
@@ -119,7 +119,7 @@ void DropChangedCharacters(JoltSimulationState& Sim, const PhysicsSnapshot::Data
 [[nodiscard]] core::Result<void> MakeMissingCharacters(JoltSimulationState& Sim, const PhysicsSnapshot::Data& Saved) {
     for (const auto& [Entity, Character] : Saved.Characters) {
         if (!Sim.CharactersByEntity.contains(Entity) &&
-            !MakeTrackedCharacterAgain(Sim, Character.Record, Character.JoltId, Character.InnerBodyId)) {
+            !RecreateTrackedCharacter(Sim, Character.Record, Character.JoltId, Character.InnerBodyId)) {
             return core::Fail(
                 core::ErrorCode::Refused,
                 std::format("Jolt could not make entity {:#x}'s character again with its old id", Entity.Pack64())
@@ -164,7 +164,7 @@ void DropChangedCharacters(JoltSimulationState& Sim, const PhysicsSnapshot::Data
     return Taken;
 }
 
-void GiveBackBodyIds(JoltSimulationState& Sim, std::span<const JPH::BodyID> Taken, std::span<const JPH::BodyID> Order) {
+void ReleaseBodyIds(JoltSimulationState& Sim, std::span<const JPH::BodyID> Taken, std::span<const JPH::BodyID> Order) {
     JPH::BodyInterface& Bodies = Sim.JoltSystem.GetBodyInterface();
     for (const JPH::BodyID Id : Taken | std::views::reverse) {
         Bodies.DestroyBody(JPH::BodyID(Id.GetIndex(), static_cast<JPH::uint8>(Id.GetSequenceNumber() + 1)));
@@ -192,10 +192,10 @@ void RestoreFreeBodyIds(JoltSimulationState& Sim, std::span<const JPH::BodyID> S
     for (const u32 Index : UsedSince) {
         Order.emplace_back(Index, JPH::uint8{0});
     }
-    GiveBackBodyIds(Sim, Taken, Order);
+    ReleaseBodyIds(Sim, Taken, Order);
 }
 
-void PutCharacterBack(
+void RestoreCharacter(
     JoltSimulationState& Sim,
     TrackedCharacterRecord& Live,
     const PhysicsSnapshot::Data::Character& Saved
@@ -264,7 +264,7 @@ core::Result<PhysicsSnapshot> PhysicsWorld::CaptureSnapshot() const {
     Sim.JoltSystem.SaveState(Stream);
     Saved.JoltState = Stream.GetData();
     Saved.FreeBodyIds = TakeFreeBodyIds(Sim);
-    GiveBackBodyIds(Sim, Saved.FreeBodyIds, Saved.FreeBodyIds);
+    ReleaseBodyIds(Sim, Saved.FreeBodyIds, Saved.FreeBodyIds);
     Saved.Carried = Sim.Carried;
     return Snapshot;
 }
@@ -278,7 +278,7 @@ core::Result<void> PhysicsWorld::RestoreSnapshot(const PhysicsSnapshot& Snapshot
     DestroyAllTrackedRagdolls(Sim);
     Sim.StartedRagdolls.clear();
     DropChangedCharacters(Sim, Saved);
-    if (core::Result<void> Matched = MatchBodies(Sim, Saved); !Matched) {
+    if (core::Result<void> Matched = RestoreBodies(Sim, Saved); !Matched) {
         return Matched;
     }
     if (core::Result<void> Made = MakeMissingCharacters(Sim, Saved); !Made) {
@@ -294,7 +294,7 @@ core::Result<void> PhysicsWorld::RestoreSnapshot(const PhysicsSnapshot& Snapshot
         return core::Fail(core::ErrorCode::Refused, "Jolt refused the saved state: its bodies differ");
     }
     for (auto& [Entity, Record] : Sim.CharactersByEntity) {
-        PutCharacterBack(Sim, *Record, Saved.Characters.at(Entity));
+        RestoreCharacter(Sim, *Record, Saved.Characters.at(Entity));
     }
     Sim.CharacterVsCharacter.mCharacters.clear();
     for (const world::EntityId Entity : Saved.CharactersInMeetingOrder) {

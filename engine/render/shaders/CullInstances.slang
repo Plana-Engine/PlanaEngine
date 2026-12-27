@@ -1,17 +1,5 @@
 import PbrCommon;
 
-static const uint CullFilterShadowCasters = 1u;
-static const uint CullFilterSingleSided = 2u;
-static const uint CullFilterDoubleSided = 4u;
-static const uint CullFilterOutline = 8u;
-static const uint CullFilterHairStencil = 16u;
-static const uint CullFilterStaticOnly = 32u;
-static const uint CullFilterToon = 64u;
-static const uint CullFilterWithoutToon = 128u;
-static const uint CullFilterWithoutLightSources = 256u;
-static const uint CullFilterDepthOnlyCasters = 512u;
-static const uint CullFilterShadedCasters = 1024u;
-
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuIndirectDrawCommand> OutIndirectBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint> OutCountBuffers[];
@@ -45,8 +33,16 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
 
     const bool ForShadows = (Push.FilterFlags & CullFilterShadowCasters) != 0u;
-    if (ForShadows ? (Instance.Flags & InstanceFlagCastShadow) == 0u
+    // Light passes through glass, rain does not.
+    const uint CasterFlags = InstanceFlagCastShadow |
+                             ((Push.FilterFlags & CullFilterStopsRain) != 0u ? 0u : InstanceFlagAlphaBlend);
+    if (ForShadows ? (Instance.Flags & CasterFlags) != InstanceFlagCastShadow
                    : (Instance.Flags & InstanceFlagsDrawnOneByOne) != 0u) {
+        return;
+    }
+
+    // Rain runs through grass to the ground.
+    if ((Push.FilterFlags & CullFilterStopsRain) != 0u && Instance.FirstCopy != 0xFFFFFFFFu) {
         return;
     }
 
@@ -83,11 +79,21 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterDepthOnlyCasters) != 0u && (Instance.Flags & InstanceFlagShadedCaster) != 0u) {
+    if ((Push.FilterFlags & CullFilterDepthOnlyCasters) != 0u &&
+        (Instance.Flags & InstanceFlagCasterNeedsFragment) != 0u) {
         return;
     }
 
-    if ((Push.FilterFlags & CullFilterShadedCasters) != 0u && (Instance.Flags & InstanceFlagShadedCaster) == 0u) {
+    if ((Push.FilterFlags & CullFilterFragmentCasters) != 0u &&
+        (Instance.Flags & InstanceFlagCasterNeedsFragment) == 0u) {
+        return;
+    }
+
+    if ((Push.FilterFlags & CullFilterAlphaMask) != 0u && (Instance.Flags & InstanceFlagAlphaMask) == 0u) {
+        return;
+    }
+
+    if ((Push.FilterFlags & CullFilterWithoutAlphaMask) != 0u && (Instance.Flags & InstanceFlagAlphaMask) != 0u) {
         return;
     }
 
@@ -102,7 +108,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 
     GpuIndirectDrawCommand Command;
     Command.IndexCount = Instance.IndexCount;
-    Command.InstanceCount = 1u;
+    Command.InstanceCount = Instance.CopyCount;
     Command.FirstIndex = Instance.FirstIndex;
     Command.VertexOffset = Instance.BaseVertex;
     Command.FirstInstance = InstanceIndex;

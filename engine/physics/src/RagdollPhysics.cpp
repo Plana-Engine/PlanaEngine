@@ -87,7 +87,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::TorsoRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Hips,
-            .ConeDeg = &RagdollComponent::SpineConeDeg,
+            .ConeDeg = &RagdollComponent::SpineSwingLimitDeg,
             .TwistDeg = &RagdollComponent::SpineTwistDeg,
             .ParentAxis = core::Vec3{0.0f, SpineNeutralCos, -SpineNeutralSin},
             .ChildAxis = core::Axis::Up,
@@ -105,7 +105,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::HeadRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Chest,
-            .ConeDeg = &RagdollComponent::NeckConeDeg,
+            .ConeDeg = &RagdollComponent::NeckSwingLimitDeg,
             .TwistDeg = &RagdollComponent::NeckTwistDeg,
             .ParentAxis = core::Axis::Up,
             .ChildAxis = core::Axis::Up,
@@ -123,7 +123,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::UpperArmRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Chest,
-            .ConeDeg = &RagdollComponent::ShoulderConeDeg,
+            .ConeDeg = &RagdollComponent::ShoulderSwingLimitDeg,
             .TwistDeg = &RagdollComponent::ShoulderTwistDeg,
             .ParentAxis = core::Vec3{-ShoulderNeutralCos, ShoulderNeutralSin, 0.0f},
             .ChildAxis = -core::Axis::Right,
@@ -158,7 +158,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::UpperArmRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Chest,
-            .ConeDeg = &RagdollComponent::ShoulderConeDeg,
+            .ConeDeg = &RagdollComponent::ShoulderSwingLimitDeg,
             .TwistDeg = &RagdollComponent::ShoulderTwistDeg,
             .ParentAxis = core::Vec3{ShoulderNeutralCos, ShoulderNeutralSin, 0.0f},
             .ChildAxis = core::Axis::Right,
@@ -193,7 +193,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::UpperLegRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Hips,
-            .ConeDeg = &RagdollComponent::HipConeDeg,
+            .ConeDeg = &RagdollComponent::HipSwingLimitDeg,
             .TwistDeg = &RagdollComponent::HipTwistDeg,
             .ParentAxis = core::Vec3{0.0f, -HipNeutralCos, -HipNeutralSin},
             .ChildAxis = -core::Axis::Up,
@@ -228,7 +228,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::UpperLegRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Hips,
-            .ConeDeg = &RagdollComponent::HipConeDeg,
+            .ConeDeg = &RagdollComponent::HipSwingLimitDeg,
             .TwistDeg = &RagdollComponent::HipTwistDeg,
             .ParentAxis = core::Vec3{0.0f, -HipNeutralCos, -HipNeutralSin},
             .ChildAxis = -core::Axis::Up,
@@ -327,21 +327,21 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
             .AtLeast(0.02)
             .Field("LowerLegRadiusM", &RagdollComponent::LowerLegRadiusM)
             .AtLeast(0.02)
-            .Field("SpineConeDeg", &RagdollComponent::SpineConeDeg)
+            .Field("SpineSwingLimitDeg", &RagdollComponent::SpineSwingLimitDeg)
             .Range(5.0, 120.0)
             .Field("SpineTwistDeg", &RagdollComponent::SpineTwistDeg)
             .Range(2.0, 90.0)
-            .Field("NeckConeDeg", &RagdollComponent::NeckConeDeg)
+            .Field("NeckSwingLimitDeg", &RagdollComponent::NeckSwingLimitDeg)
             .Range(5.0, 120.0)
             .Field("NeckTwistDeg", &RagdollComponent::NeckTwistDeg)
             .Range(2.0, 90.0)
-            .Field("ShoulderConeDeg", &RagdollComponent::ShoulderConeDeg)
+            .Field("ShoulderSwingLimitDeg", &RagdollComponent::ShoulderSwingLimitDeg)
             .Range(5.0, 120.0)
             .Field("ShoulderTwistDeg", &RagdollComponent::ShoulderTwistDeg)
             .Range(2.0, 90.0)
             .Field("ElbowMaxBendDeg", &RagdollComponent::ElbowMaxBendDeg)
             .Range(15.0, 160.0)
-            .Field("HipConeDeg", &RagdollComponent::HipConeDeg)
+            .Field("HipSwingLimitDeg", &RagdollComponent::HipSwingLimitDeg)
             .Range(5.0, 120.0)
             .Field("HipTwistDeg", &RagdollComponent::HipTwistDeg)
             .Range(2.0, 90.0)
@@ -377,9 +377,9 @@ const core::TypeDescriptor& RagdollRuntimeComponent::DescribeType() {
             "Ragdoll simulation state (runtime only, added by physics): state, timers, limb speed, bounds"
         )
             .Field("State", &RagdollRuntimeComponent::State)
-            .Field("ActiveTimerSec", &RagdollRuntimeComponent::ActiveTimerSec)
-            .Field("SettledTimerSec", &RagdollRuntimeComponent::SettledTimerSec)
-            .Field("RecoveryTimerSec", &RagdollRuntimeComponent::RecoveryTimerSec)
+            .Field("ActiveElapsedSec", &RagdollRuntimeComponent::ActiveElapsedSec)
+            .Field("SettledElapsedSec", &RagdollRuntimeComponent::SettledElapsedSec)
+            .Field("RecoveryElapsedSec", &RagdollRuntimeComponent::RecoveryElapsedSec)
             .Field("MaxLimbLinearSpeedMps", &RagdollRuntimeComponent::MaxLimbLinearSpeedMps)
             .Field("CurrentBoundsRadiusM", &RagdollRuntimeComponent::CurrentBoundsRadiusM)
             .Build();
@@ -656,7 +656,7 @@ void ApplyActivationImpulse(
     if (glm::dot(FacingXz, FacingXz) <= 1e-4f) {
         FacingXz = core::Vec2{Forward.x, Forward.z};
     }
-    return glm::dot(FacingXz, FacingXz) > 1e-6f ? std::optional<f32>{core::YawOfXz(FacingXz)} : std::nullopt;
+    return glm::dot(FacingXz, FacingXz) > 1e-6f ? std::optional<f32>{core::YawRadOfXz(FacingXz)} : std::nullopt;
 }
 
 struct StandingSpot {
@@ -803,16 +803,16 @@ void StartGettingUp(
         TargetWorld.Set(Entity, Transform);
     }
     if (auto* RagdollRun = TargetWorld.TryGetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
-        RagdollRun->State = FaceDown ? RagdollState::RecoveringFront : RagdollState::RecoveringBack;
-        RagdollRun->SettledTimerSec = 0.0f;
-        RagdollRun->RecoveryTimerSec = 0.0f;
+        RagdollRun->State = FaceDown ? RagdollState::GettingUpFaceDown : RagdollState::GettingUpFaceUp;
+        RagdollRun->SettledElapsedSec = 0.0f;
+        RagdollRun->RecoveryElapsedSec = 0.0f;
         RagdollRun->MaxLimbLinearSpeedMps = 0.0f;
         RagdollRun->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
     }
     if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
         CharacterRun->State = CharacterMovementState::RecoveringFromRagdoll;
         CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
-        CharacterRun->HorizontalSpeedMps = 0.0f;
+        CharacterRun->SpeedOverGroundMps = 0.0f;
         TeleportTrackedCharacter(Sim, Entity, GroundOrigin, UprightRotation);
         SetTrackedCharacterPresence(Sim, Entity, true);
     }
@@ -830,7 +830,7 @@ void ReturnBodyToCharacter(JoltSimulationState& Sim, RagdollSourceWorld& TargetW
     }
     CharacterRun->State = CharacterMovementState::Grounded;
     CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
-    CharacterRun->HorizontalSpeedMps = 0.0f;
+    CharacterRun->SpeedOverGroundMps = 0.0f;
     if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
         TeleportTrackedCharacter(Sim, Entity, Transform->Position, SafeNormalizeQuat(Transform->Rotation));
     }
@@ -958,11 +958,11 @@ void MoveEntityUnderPelvis(
     f32 DeltaSec,
     RagdollRuntimeComponent& RagdollRun
 ) {
-    RagdollRun.ActiveTimerSec += DeltaSec;
+    RagdollRun.ActiveElapsedSec += DeltaSec;
     const bool Still = Motion.Asleep || Motion.MassSpeedMps <= Ragdoll.SettleSpeedMps;
-    RagdollRun.SettledTimerSec = Still && OnGround ? RagdollRun.SettledTimerSec + DeltaSec : 0.0f;
-    return RagdollRun.ActiveTimerSec >= Ragdoll.MinActiveDurationSec &&
-        RagdollRun.SettledTimerSec >= Ragdoll.SettleRequiredDurationSec;
+    RagdollRun.SettledElapsedSec = Still && OnGround ? RagdollRun.SettledElapsedSec + DeltaSec : 0.0f;
+    return RagdollRun.ActiveElapsedSec >= Ragdoll.MinActiveDurationSec &&
+        RagdollRun.SettledElapsedSec >= Ragdoll.SettleRequiredDurationSec;
 }
 
 }  // namespace
@@ -1003,8 +1003,8 @@ void SyncRagdollsFromWorld(
                 // settle.
                 ReturnBodyToCharacter(Sim, TargetWorld, Entity);
             } else if (RagdollRun.IsRecovering() && DeltaSec > 0.0f) {
-                RagdollRun.RecoveryTimerSec += DeltaSec;
-                if (RagdollRun.RecoveryTimerSec >= Ragdoll.GetUpDurationSec) {
+                RagdollRun.RecoveryElapsedSec += DeltaSec;
+                if (RagdollRun.RecoveryElapsedSec >= Ragdoll.GetUpDurationSec) {
                     RagdollRun = RagdollRuntimeComponent{};
                 }
             }
@@ -1031,7 +1031,7 @@ void SyncRagdollsToWorld(
 
         if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
             CharacterRun->VelocityMps = Motion.PelvisVelocityMps;
-            CharacterRun->HorizontalSpeedMps = 0.0f;
+            CharacterRun->SpeedOverGroundMps = 0.0f;
             CharacterRun->IsGrounded = Spot.OnGround;
         }
         const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity);
@@ -1092,11 +1092,11 @@ core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World& T
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
         const RagdollRuntimeComponent Shown = RagdollRun != nullptr ? *RagdollRun : RagdollRuntimeComponent{};
         Array.PushBack({
-            {"entity_index", Entity.Index},
-            {"group_id", Record->GroupId},
-            {"state", core::EnumName(Shown.State)},
-            {"active_timer_sec", Shown.ActiveTimerSec},
-            {"settled_timer_sec", Shown.SettledTimerSec},
+            {"EntityIndex", Entity.Index},
+            {"GroupId", Record->GroupId},
+            {"State", core::EnumName(Shown.State)},
+            {"ActiveTimerSec", Shown.ActiveElapsedSec},
+            {"SettledTimerSec", Shown.SettledElapsedSec},
         });
     }
     return Array;

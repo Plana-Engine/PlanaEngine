@@ -77,7 +77,7 @@ public:
     [[nodiscard]] virtual bool HasWriteOwner() const noexcept = 0;
     // Whether a person or an agent may add, change and remove it on an entity.
     [[nodiscard]] bool IsEditable() const noexcept {
-        return !HasWriteOwner() && !GetTypeDescriptor().SetWhenMade;
+        return !HasWriteOwner() && !GetTypeDescriptor().FixedAtSpawn;
     }
 
     [[nodiscard]] virtual std::span<const EntityId> GetOrderedEntities() const = 0;
@@ -108,8 +108,11 @@ private:
 
     [[nodiscard]] virtual u64 GetMembershipRevision() const noexcept = 0;
 
+    // Edits a copy, of the defaults if the entity has no such component yet, and stores it if Edit returns true.
+    [[nodiscard]] virtual bool EditRaw(EntityId Entity, const std::function<bool(void*)>& Edit) = 0;
+
     // Checks the patch now and returns the write, so that a patch of several components changes all of them or none.
-    [[nodiscard]] virtual core::Result<std::function<void()>> CheckPatchJson(
+    [[nodiscard]] virtual core::Result<std::function<void()>> MakePatchWriter(
         EntityId Entity,
         const core::Json& Json,
         core::FieldFilter Filter
@@ -249,7 +252,7 @@ public:
 
     template <typename... Args>
     ComponentAccess<ComponentType>& EmplaceOrReplace(EntityId Entity, Args&&... InArgs) {
-        PLANA_ASSERT(Entity.IsValid(), "Cannot emplace component onto an invalid EntityId");
+        PLANA_VERIFY(Entity.IsValid(), "Cannot emplace component onto an invalid EntityId");
         if (auto* Existing = TryGetStorage(Entity)) {
             if constexpr (ValueComponent<ComponentType>) {
                 Assign(*Existing, ComponentType(std::forward<Args>(InArgs)...));
@@ -259,7 +262,7 @@ public:
             return *Existing;
         }
 
-        PLANA_ASSERT(
+        PLANA_VERIFY(
             ActiveIterationLocks == 0,
             "Cannot emplace a new component into a ComponentPool while iterating it in "
             "World::Each; defer structural additions outside the loop"
@@ -312,8 +315,8 @@ public:
     }
 
     void RestoreFrom(const IComponentPool& Saved) override {
-        PLANA_ASSERT(Saved.GetCppType() == GetCppType(), "a pool is restored from a copy of the same component");
-        PLANA_ASSERT(ActiveIterationLocks == 0, "Cannot restore a ComponentPool while iterating it in World::Each");
+        PLANA_VERIFY(Saved.GetCppType() == GetCppType(), "a pool is restored from a copy of the same component");
+        PLANA_VERIFY(ActiveIterationLocks == 0, "Cannot restore a ComponentPool while iterating it in World::Each");
         const auto& Source = static_cast<const ComponentPool<ComponentType>&>(Saved);
         Entities.RestoreFrom(Source.Entities);
         DenseData = Source.DenseData;
@@ -325,7 +328,7 @@ public:
     }
 
     void Remove(EntityId Entity) override {
-        PLANA_ASSERT(
+        PLANA_VERIFY(
             ActiveIterationLocks == 0,
             "Cannot remove components from a ComponentPool while iterating it in "
             "World::Each; defer structural removals outside the loop"
@@ -346,7 +349,7 @@ public:
     }
 
     void Clear() override {
-        PLANA_ASSERT(ActiveIterationLocks == 0, "Cannot clear a ComponentPool while iterating it in World::Each");
+        PLANA_VERIFY(ActiveIterationLocks == 0, "Cannot clear a ComponentPool while iterating it in World::Each");
         Entities.Clear();
         DenseData.clear();
         SparsePages.clear();
@@ -366,7 +369,7 @@ private:
         return Existing != nullptr ? *Existing : ComponentType{};
     }
 
-    [[nodiscard]] core::Result<std::function<void()>> CheckPatchJson(
+    [[nodiscard]] core::Result<std::function<void()>> MakePatchWriter(
         EntityId Entity,
         const core::Json& Json,
         core::FieldFilter Filter
@@ -378,6 +381,15 @@ private:
         return std::function<void()>([this, Entity, Value = std::move(Patched)]() mutable {
             EmplaceOrReplace(Entity, std::move(Value));
         });
+    }
+
+    [[nodiscard]] bool EditRaw(EntityId Entity, const std::function<bool(void*)>& Edit) override {
+        auto Edited = CurrentOrDefault(Entity);
+        if (!Edit(&Edited)) {
+            return false;
+        }
+        EmplaceOrReplace(Entity, std::move(Edited));
+        return true;
     }
 
     void Assign(ComponentType& Stored, const ComponentType& Value)

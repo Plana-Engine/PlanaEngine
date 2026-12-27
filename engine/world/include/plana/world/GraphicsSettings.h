@@ -1,7 +1,5 @@
 #pragma once
 
-#include <string_view>
-
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -20,7 +18,7 @@ enum class GraphicsQuality : u8 {
 };
 
 struct GraphicsSettingsResource {
-    static constexpr std::string_view ResourceName = "GraphicsSettings";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = render_extract::RenderExtractWriteKey;
 
     GraphicsQuality Quality = GraphicsQuality::High;

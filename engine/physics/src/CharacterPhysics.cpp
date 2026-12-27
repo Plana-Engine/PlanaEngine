@@ -23,14 +23,19 @@
 
 namespace plana::physics {
 
-core::GroundMoveLimits GroundMoveLimitsOf(const CharacterControllerComponent& Character) {
+core::GroundMoveLimits GroundMoveLimitsOf(
+    const CharacterControllerComponent& Character,
+    const CharacterMoveInputComponent& MoveInput
+) {
+    const f32 Response = MoveInput.FacingYawRad.has_value() ? Character.FacingResponseScale : 1.0f;
     return core::GroundMoveLimits{
-        .AccelerationMps2 = Character.GroundAccelerationMps2,
-        .FullSpeedSec = Character.GroundFullSpeedSec,
-        .DecelerationMps2 = Character.GroundDecelerationMps2,
+        .AccelerationMps2 = Character.GroundAccelerationMps2 * Response,
+        .FullSpeedSec = Character.GroundFullSpeedSec / Response,
+        .DecelerationMps2 = Character.GroundDecelerationMps2 * Response,
         .TurnRateRadPerSec = glm::radians(Character.TurnSpeedDegPerSec),
         .TurnFrictionPerSec = Character.GroundTurnFrictionPerSec,
-        .FaceBeforeAccelerating = Character.FaceBeforeAccelerating,
+        // A character asked to face elsewhere never faces its move, so waiting for that would hold it in place.
+        .FaceBeforeAccelerating = Character.FaceBeforeAccelerating && !MoveInput.FacingYawRad.has_value(),
     };
 }
 
@@ -52,6 +57,9 @@ namespace {
 
 }  // namespace
 
+// What the other machines need to show the character as its own machine moves it.
+constexpr core::Replicated OwnerDecides{.DecidedBy = core::FieldDecider::Owner, .Precision = 0.01};
+
 const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<CharacterControllerComponent>(
@@ -63,10 +71,10 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .Field("CapsuleRadiusM", &CharacterControllerComponent::CapsuleRadiusM)
             .Range(0.08, 2.0)
             .Step(0.01)
-            .Field("StandingCapsuleHalfHeightM", &CharacterControllerComponent::StandingCapsuleHalfHeightM)
+            .Field("StandingCylinderHalfHeightM", &CharacterControllerComponent::StandingCylinderHalfHeightM)
             .Range(0.1, 3.0)
             .Step(0.01)
-            .Field("CrouchCapsuleHalfHeightM", &CharacterControllerComponent::CrouchCapsuleHalfHeightM)
+            .Field("CrouchCylinderHalfHeightM", &CharacterControllerComponent::CrouchCylinderHalfHeightM)
             .Range(0.05, 3.0)
             .Step(0.01)
             .Field("CharacterMassKg", &CharacterControllerComponent::CharacterMassKg)
@@ -103,6 +111,9 @@ const core::TypeDescriptor& CharacterControllerComponent::DescribeType() {
             .AtLeast(0.0)
             .Step(0.5)
             .Field("FaceBeforeAccelerating", &CharacterControllerComponent::FaceBeforeAccelerating)
+            .Field("FacingResponseScale", &CharacterControllerComponent::FacingResponseScale)
+            .Range(0.1, 10.0)
+            .Step(0.1)
             .Field("JumpVelocityMps", &CharacterControllerComponent::JumpVelocityMps)
             .AtLeast(0.0)
             .Step(0.05)
@@ -150,15 +161,17 @@ const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
             "Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)"
         )
             .Requires<CharacterControllerComponent>()
-            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput)
+            .Field("MoveInput", &CharacterMoveInputComponent::MoveInput, OwnerDecides)
             .Transient()
-            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad)
+            .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad, OwnerDecides)
+            .Transient()
+            .Field("FacingYawRad", &CharacterMoveInputComponent::FacingYawRad)
             .Transient()
             .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps)
             .Transient()
             .AtLeast(0.0)
             .Step(0.05)
-            .Field("Crouch", &CharacterMoveInputComponent::Crouch)
+            .Field("Crouch", &CharacterMoveInputComponent::Crouch, OwnerDecides)
             .Transient()
             .Build();
     return Descriptor;
@@ -179,21 +192,21 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
         core::TypeBuilder<CharacterControllerRuntimeComponent>(
             "Character movement physics produced (runtime only, added by physics): state, velocity, ground, timers"
         )
-            .Field("State", &CharacterControllerRuntimeComponent::State)
-            .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
-            .Field("GroundVelocityMps", &CharacterControllerRuntimeComponent::GroundVelocityMps)
+            .Field("State", &CharacterControllerRuntimeComponent::State, OwnerDecides)
+            .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps, OwnerDecides)
+            .Field("GroundVelocityMps", &CharacterControllerRuntimeComponent::GroundVelocityMps, OwnerDecides)
             .Describe("Velocity of the ground that carries it, a lift or a moving platform")
-            .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)
+            .Field("SpeedOverGroundMps", &CharacterControllerRuntimeComponent::SpeedOverGroundMps, OwnerDecides)
             .Describe("Speed over the ground it stands on")
-            .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded)
+            .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded, OwnerDecides)
             .Field("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
-            .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec)
-            .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec)
-            .Field("JumpTakeoffTimerSec", &CharacterControllerRuntimeComponent::JumpTakeoffTimerSec)
-            .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape)
+            .Field("CoyoteRemainingSec", &CharacterControllerRuntimeComponent::CoyoteRemainingSec)
+            .Field("JumpBufferRemainingSec", &CharacterControllerRuntimeComponent::JumpBufferRemainingSec)
+            .Field("JumpTakeoffRemainingSec", &CharacterControllerRuntimeComponent::JumpTakeoffRemainingSec)
+            .Field("UsingCrouchShape", &CharacterControllerRuntimeComponent::UsingCrouchShape, OwnerDecides)
             .Field("IsLaunched", &CharacterControllerRuntimeComponent::IsLaunched)
             .Describe("Flies from a CharacterLaunchRequest and has not landed yet; root motion does not move it")
-            .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps)
+            .Field("BlockedVelocityMps", &CharacterControllerRuntimeComponent::BlockedVelocityMps, OwnerDecides)
             .Build();
     return Descriptor;
 }
@@ -229,7 +242,7 @@ namespace {
     f32 Blend
 ) {
     const core::Vec3 LocalInput = glm::inverse(SafeNormalizeQuat(Rotation)) * MoveDirection;
-    const f32 OffRad = core::YawOf(LocalInput);
+    const f32 OffRad = core::YawRadOf(LocalInput);
     if (std::abs(OffRad) > std::numbers::pi_v<f32> * 0.5f) {
         return MoveDirection;
     }
@@ -383,8 +396,9 @@ void StoreController(
 ) {
     Record.AppliedController = Character;
     Record.StandingShape =
-        BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.StandingCapsuleHalfHeightM);
-    Record.CrouchingShape = BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.CrouchCapsuleHalfHeightM);
+        BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.StandingCylinderHalfHeightM);
+    Record.CrouchingShape =
+        BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.CrouchCylinderHalfHeightM);
 }
 
 [[nodiscard]] JPH::Ref<JPH::CharacterVirtual> MakeJoltCharacter(
@@ -414,7 +428,7 @@ void StoreController(
         Record.Entity.Pack64(),
         &Sim.JoltSystem
     );
-    Made->SetListener(&Sim.CharacterContactCollector);
+    Made->SetListener(&Sim.CharacterPushListener);
     Made->SetCharacterVsCharacterCollision(&Sim.CharacterVsCharacter);
     return Made;
 }
@@ -446,7 +460,7 @@ void TrackInnerBody(JoltSimulationState& Sim, const TrackedCharacterRecord& Reco
 
 }  // namespace
 
-bool MakeTrackedCharacterAgain(
+bool RecreateTrackedCharacter(
     JoltSimulationState& Sim,
     const TrackedCharacterRecord& Saved,
     JPH::CharacterID Id,
@@ -647,25 +661,25 @@ struct CharacterMoveDirection {
     f32 DeltaSec
 ) {
     const bool StartsPushOff = Pressed && OnSupportedGround && Controller.JumpTakeoffDelaySec > 0.0f &&
-        CharacterRun.JumpTakeoffTimerSec <= 0.0f;
-    bool BufferJump = Pressed && !StartsPushOff && CharacterRun.JumpTakeoffTimerSec <= 0.0f;
+        CharacterRun.JumpTakeoffRemainingSec <= 0.0f;
+    bool BufferJump = Pressed && !StartsPushOff && CharacterRun.JumpTakeoffRemainingSec <= 0.0f;
     if (StartsPushOff) {
-        CharacterRun.JumpTakeoffTimerSec = Controller.JumpTakeoffDelaySec;
+        CharacterRun.JumpTakeoffRemainingSec = Controller.JumpTakeoffDelaySec;
     }
-    if (CharacterRun.JumpTakeoffTimerSec > 0.0f) {
+    if (CharacterRun.JumpTakeoffRemainingSec > 0.0f) {
         constexpr f32 TickRoundingSec = 1e-4f;
-        CharacterRun.JumpTakeoffTimerSec -= DeltaSec;
-        if (CharacterRun.JumpTakeoffTimerSec <= TickRoundingSec) {
-            CharacterRun.JumpTakeoffTimerSec = 0.0f;
+        CharacterRun.JumpTakeoffRemainingSec -= DeltaSec;
+        if (CharacterRun.JumpTakeoffRemainingSec <= TickRoundingSec) {
+            CharacterRun.JumpTakeoffRemainingSec = 0.0f;
             BufferJump = true;
         }
     }
     if (BufferJump) {
-        CharacterRun.JumpBufferTimerSec = Controller.JumpBufferTimeSec;
+        CharacterRun.JumpBufferRemainingSec = Controller.JumpBufferTimeSec;
     } else {
-        CharacterRun.JumpBufferTimerSec = std::max(0.0f, CharacterRun.JumpBufferTimerSec - DeltaSec);
+        CharacterRun.JumpBufferRemainingSec = std::max(0.0f, CharacterRun.JumpBufferRemainingSec - DeltaSec);
     }
-    return BufferJump || CharacterRun.JumpBufferTimerSec > 0.0f;
+    return BufferJump || CharacterRun.JumpBufferRemainingSec > 0.0f;
 }
 
 void UpdateCrouchShape(
@@ -706,6 +720,7 @@ void TurnByRootMotion(TrackedCharacterRecord& Record, f32 YawDeltaRad) {
 [[nodiscard]] core::Vec3 AccelerateRelativeHorizontal(
     const PhysicsWorld::ImplState& State,
     const CharacterControllerComponent& Controller,
+    const CharacterMoveInputComponent& MoveIntent,
     const core::Quat& Rotation,
     const core::Vec3& RelativeHorizontal,
     const core::Vec3& DesiredHorizontalVelocity,
@@ -719,7 +734,7 @@ void TurnByRootMotion(TrackedCharacterRecord& Record, f32 YawDeltaRad) {
     };
     if (GroundSurface.has_value()) {
         const f32 SurfaceTraction = std::clamp(State.Surfaces.Get(*GroundSurface).TractionScale, 0.15f, 1.5f);
-        Limits = GroundMoveLimitsOf(Controller);
+        Limits = GroundMoveLimitsOf(Controller, MoveIntent);
         Limits.AccelerationMps2 *= SurfaceTraction;
         Limits.DecelerationMps2 *= SurfaceTraction;
         Limits.FullSpeedSec /= std::max(SurfaceTraction, 1e-3f);
@@ -736,16 +751,31 @@ void TurnByRootMotion(TrackedCharacterRecord& Record, f32 YawDeltaRad) {
     return core::Vec3{Planar.x, 0.0f, Planar.y};
 }
 
-void TurnTowardMove(
+// The direction the character turns toward this tick, or nothing when it keeps its facing.
+[[nodiscard]] std::optional<core::Vec3> FindWantedFacing(
+    const CharacterMoveInputComponent& MoveIntent,
+    const CharacterMoveDirection& Move,
+    bool IsRecoveringRagdoll
+) {
+    if (IsRecoveringRagdoll) {
+        return std::nullopt;
+    }
+    if (MoveIntent.FacingYawRad.has_value()) {
+        return core::YawForward(MoveIntent.FacingYawRad->Value);
+    }
+    return Move.ClampedMagnitude > 0.05f ? std::optional{Move.Direction} : std::nullopt;
+}
+
+void TurnToward(
     TrackedCharacterRecord& Record,
     const CharacterControllerComponent& Controller,
-    const core::Vec3& MoveDirection,
+    const core::Vec3& WantedFacing,
     std::optional<f32> AnimationTurnRad,
     f32 DeltaSec
 ) {
     const core::Quat Rotation = SafeNormalizeQuat(Record.LastRotation);
-    const core::Vec3 LocalTarget = glm::inverse(Rotation) * MoveDirection;
-    const f32 RemainingRad = core::YawOf(LocalTarget);
+    const core::Vec3 LocalTarget = glm::inverse(Rotation) * WantedFacing;
+    const f32 RemainingRad = core::YawRadOf(LocalTarget);
     const f32 OwnStepRad = core::FacingTurnStepRad(RemainingRad, glm::radians(Controller.TurnSpeedDegPerSec), DeltaSec);
     const f32 StepRad = AnimationTurnRad.has_value() ? FacingStepFollowingAnimation(
                                                            RemainingRad,
@@ -831,7 +861,7 @@ void StoreCharacterStepResults(
     CharacterRun.VelocityMps = RequestedVelocity - CharacterRun.BlockedVelocityMps;
     const core::Vec3 RequestedMove = RequestedVelocity - CharacterRun.GroundVelocityMps;
     const core::Vec3 Move = CharacterRun.MoveVelocityMps();
-    CharacterRun.HorizontalSpeedMps =
+    CharacterRun.SpeedOverGroundMps =
         std::min(std::hypot(RequestedMove.x, RequestedMove.z), std::hypot(Move.x, Move.z));
     CharacterRun.IsGrounded = Support.has_value();
     CharacterRun.GroundSurface = Support.value_or(CharacterSupport{}).Surface;
@@ -853,8 +883,8 @@ void StoreCharacterStepResults(
 [[nodiscard]] core::Vec3 FindHorizontalVelocity(
     const PhysicsWorld::ImplState& State,
     const TrackedCharacterRecord& Record,
+    const CharacterMoveInputComponent& MoveIntent,
     const CharacterMoveDirection& Move,
-    f32 TargetSpeedMps,
     const std::optional<core::Vec3>& RootMotionM,
     std::optional<f32> AnimationTurnRad,
     std::optional<SurfaceType> Ground,
@@ -865,15 +895,16 @@ void StoreCharacterStepResults(
         return core::Vec3{RootMotionM->x / DeltaSec, 0.0f, RootMotionM->z / DeltaSec};
     }
     const CharacterControllerComponent& Controller = Record.AppliedController;
-    const core::Vec3 Direction = AnimationTurnRad.has_value()
+    const core::Vec3 Direction = AnimationTurnRad.has_value() && !MoveIntent.FacingYawRad.has_value()
         ? MoveDirectionFollowingFacing(Move.Direction, Record.LastRotation, Controller.TurnFollowsAnimationBlend)
         : Move.Direction;
     return AccelerateRelativeHorizontal(
         State,
         Controller,
+        MoveIntent,
         Record.LastRotation,
         core::Vec3{CurrentVelocityMps.x, 0.0f, CurrentVelocityMps.z},
-        Direction * (TargetSpeedMps * Move.ClampedMagnitude),
+        Direction * (std::max(0.0f, MoveIntent.MoveSpeedMps) * Move.ClampedMagnitude),
         Ground,
         Move.ClampedMagnitude,
         DeltaSec
@@ -933,6 +964,43 @@ void SlideThroughWorld(
     );
 }
 
+// Others still bump into a character that another machine steers. What it presses against there gives way here, where
+// this machine decides how things move.
+void FollowRemoteCharacter(
+    const PhysicsWorld::ImplState& State,
+    JoltSimulationState& Sim,
+    CharacterStepWorld& TargetWorld,
+    TrackedCharacterRecord& Record,
+    const CharacterControllerRuntimeComponent& CharacterRun,
+    const MaskedObjectLayerFilter& ObjectFilter,
+    f32 DeltaSec
+) {
+    constexpr f32 MinPressingSpeedMps = 0.1f;
+    Record.AppliedCrouchShape = CharacterRun.UsingCrouchShape;
+    const bool IsMoved = ControllerMovesEntity(TargetWorld, Record.Entity, CharacterRun);
+    SyncCharacterPresence(Sim, Record, IsMoved);
+    SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Preserve);
+    if (IsMoved && TargetWorld.IsHost() && glm::length(CharacterRun.BlockedVelocityMps) > MinPressingSpeedMps) {
+        const QueryBodyExclusionFilter BodyFilter(
+            Sim.Synced,
+            PhysicsQueryFilter{.IgnoreSensors = true},
+            Record.Character->GetInnerBodyID()
+        );
+        SlideThroughWorld(
+            Sim,
+            Record,
+            CharacterRun.VelocityMps + CharacterRun.BlockedVelocityMps,
+            State.Config.Gravity * Record.AppliedController.GravityScale,
+            false,
+            ObjectFilter,
+            BodyFilter,
+            DeltaSec
+        );
+        SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Preserve);
+    }
+    Record.Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
+}
+
 void MoveCharacter(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
@@ -967,8 +1035,8 @@ void MoveCharacter(
         ObjectFilter,
         BodyFilter
     );
-    CharacterRun.CoyoteTimerSec =
-        Support.has_value() ? Controller.CoyoteTimeSec : std::max(0.0f, CharacterRun.CoyoteTimerSec - DeltaSec);
+    CharacterRun.CoyoteRemainingSec =
+        Support.has_value() ? Controller.CoyoteTimeSec : std::max(0.0f, CharacterRun.CoyoteRemainingSec - DeltaSec);
     // Feet push off and gravity rests only where they touch.
     const std::optional<SurfaceType> Ground =
         Support.has_value() && Support->Touching ? std::optional(Support->Surface) : std::nullopt;
@@ -995,8 +1063,8 @@ void MoveCharacter(
     const core::Vec3 Horizontal = FindHorizontalVelocity(
         State,
         Record,
+        MoveIntent,
         Move,
-        std::max(0.0f, MoveIntent.MoveSpeedMps),
         HasRootMotion && !CharacterRun.IsLaunched ? std::optional(RootMotion->second.WorldDeltaM) : std::nullopt,
         AnimationTurnRad,
         Ground,
@@ -1007,7 +1075,7 @@ void MoveCharacter(
     const core::Vec3 GravityMps2 = State.Config.Gravity * Controller.GravityScale;
     const auto Launch = Requests.Launches.find(Entity);
     const bool Launches = Launch != Requests.Launches.end();
-    const bool DidJump = !Launches && WantsJump && (Support.has_value() || CharacterRun.CoyoteTimerSec > 0.0f) &&
+    const bool DidJump = !Launches && WantsJump && (Support.has_value() || CharacterRun.CoyoteRemainingSec > 0.0f) &&
         !CharacterRun.UsingCrouchShape;
     core::Vec3 VelocityMps = GroundVelocity + Horizontal;
     if (Launches) {
@@ -1019,15 +1087,16 @@ void MoveCharacter(
     }
     const bool LeavesGround = DidJump || (Launches && VelocityMps.y > GroundVelocity.y);
     if (LeavesGround) {
-        CharacterRun.JumpBufferTimerSec = 0.0f;
-        CharacterRun.CoyoteTimerSec = 0.0f;
-        CharacterRun.JumpTakeoffTimerSec = 0.0f;
+        CharacterRun.JumpBufferRemainingSec = 0.0f;
+        CharacterRun.CoyoteRemainingSec = 0.0f;
+        CharacterRun.JumpTakeoffRemainingSec = 0.0f;
     }
 
     const core::WorldPosition64 StartPosition = FromJoltRVec3(Record.Character->GetPosition());
     SlideThroughWorld(Sim, Record, VelocityMps, GravityMps2, LeavesGround, ObjectFilter, BodyFilter, DeltaSec);
-    if (Move.ClampedMagnitude > 0.05f && !HasRootMotion) {
-        TurnTowardMove(Record, Controller, Move.Direction, AnimationTurnRad, DeltaSec);
+    const std::optional<core::Vec3> WantedFacing = FindWantedFacing(MoveIntent, Move, IsRecoveringRagdoll);
+    if (WantedFacing.has_value() && !HasRootMotion) {
+        TurnToward(Record, Controller, *WantedFacing, AnimationTurnRad, DeltaSec);
     }
     Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
     StopRiseAtCeiling(Record, StartPosition, DeltaSec);
@@ -1071,6 +1140,10 @@ void StepCharacters(
             continue;
         }
 
+        if (TargetWorld.IsSteeredElsewhere(Record.Entity)) {
+            FollowRemoteCharacter(State, Sim, TargetWorld, Record, *CharacterRun, ObjectFilter, DeltaSec);
+            continue;
+        }
         if (CharacterRun->State == CharacterMovementState::Ragdoll) {
             ParkCharacter(TargetWorld, Sim, Record, *CharacterRun, SnapVelocity::Preserve);
             continue;
@@ -1084,6 +1157,9 @@ void StepCharacters(
         if (CharacterRun->State == CharacterMovementState::ExternalControl) {
             CharacterRun->State = CharacterMovementState::Grounded;
             SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Clear);
+        }
+        if (const auto* const Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+            WarnIfMovedByOthers(Sim, Record.Entity, *Transform, Record.LastPosition, Record.LastRotation);
         }
         MoveCharacter(
             State,
@@ -1116,7 +1192,8 @@ void SyncCharactersToWorld(JoltSimulationState& Sim, CharacterResultWorld Target
             !ControllerMovesEntity(TargetWorld, Record.Entity, *CharacterRun)) {
             continue;
         }
-        if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+        const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity);
+        if (CurrentTransform != nullptr && !TargetWorld.IsSteeredElsewhere(Record.Entity)) {
             auto Transform = *CurrentTransform;
             Transform.Position = Record.LastPosition;
             Transform.Rotation = Record.LastRotation;
@@ -1153,8 +1230,8 @@ void EmitCharacterDebugDraw(
             continue;
         }
         const f32 Rad = Record.AppliedController.CapsuleRadiusM;
-        const f32 HalfH = Record.AppliedCrouchShape ? Record.AppliedController.CrouchCapsuleHalfHeightM
-                                                    : Record.AppliedController.StandingCapsuleHalfHeightM;
+        const f32 HalfH = Record.AppliedCrouchShape ? Record.AppliedController.CrouchCylinderHalfHeightM
+                                                    : Record.AppliedController.StandingCylinderHalfHeightM;
         const core::WorldPosition64 Center = Record.LastPosition.Translated(core::Vec3{0.0f, Rad + HalfH, 0.0f});
 
         if (Settings.DrawColliders) {
@@ -1181,9 +1258,9 @@ core::Json InspectCharacters(const JoltSimulationState& Sim, const world::World&
         const CharacterControllerRuntimeComponent Shown =
             CharacterRun != nullptr ? *CharacterRun : CharacterControllerRuntimeComponent{};
         Array.PushBack({
-            {"entity_index", Entity.Index},
-            {"state", core::EnumName(Shown.State)},
-            {"grounded", Shown.IsGrounded},
+            {"EntityIndex", Entity.Index},
+            {"State", core::EnumName(Shown.State)},
+            {"Grounded", Shown.IsGrounded},
         });
     }
     return Array;

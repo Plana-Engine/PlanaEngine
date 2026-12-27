@@ -57,7 +57,7 @@ void RaiseGround(WaterTerrain& Terrain, std::span<const core::Vec3> Face) {
 core::Result<CookedTerrain> LoadCookedTerrain(
     const std::filesystem::path& CookedDirectory,
     const std::string& ModelKey,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 ) {
     platform::VirtualFileSystem Files;
     asset::AssetManager Assets;
@@ -79,7 +79,7 @@ core::Result<CookedTerrain> LoadCookedTerrain(
     CookedTerrain Terrain{};
     for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
         const asset::MeshLease Lease = Assets.LoadMeshSync(Node.MeshLogicalPath);
-        const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+        const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get());
         if (Mesh == nullptr) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
@@ -119,7 +119,7 @@ core::Result<WaterTerrain> MeasureTerrain(std::span<const core::Vec3> Triangles,
             core::ErrorCode::InvalidData,
             std::format(
                 "the terrain is {:.0f} x {:.0f} cells of {} m; it has to be 1 to {} cells in all, so change "
-                "cell_size_m",
+                "CellSizeM",
                 CountX,
                 CountZ,
                 CellSizeM,

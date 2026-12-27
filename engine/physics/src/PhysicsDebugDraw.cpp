@@ -69,10 +69,11 @@ struct PlacedCollider {
     const ColliderComponent& Collider
 ) {
     const core::Vec3 Scale = glm::max(glm::abs(Transform.Scale), core::Vec3{0.001f});
+    const core::Vec3 Mirror = MirrorOf(Transform.Scale);
     return PlacedCollider{
         .Scale = Scale,
-        .Center = Transform.Position.Translated(Transform.Rotation * (Collider.LocalOffsetM * Scale)),
-        .Rotation = glm::normalize(Transform.Rotation * Collider.LocalRotation),
+        .Center = Transform.Position.Translated(Transform.Rotation * (Collider.LocalOffsetM * Mirror * Scale)),
+        .Rotation = glm::normalize(Transform.Rotation * MirroredRotation(Collider.LocalRotation, Mirror)),
     };
 }
 
@@ -130,8 +131,8 @@ void DrawShapeBounds(world::DebugDrawBuffer& OutDebug, const JPH::TransformedSha
     );
 }
 
-// A collider made from a mesh, as Jolt holds it: a convex hull by its edges, a triangle mesh (too many lines) or the
-// box that stands in for a mesh that did not load by its bounds.
+// A collider made from a mesh, as Jolt holds it: a convex hull by its edges, a triangle mesh or a terrain (too many
+// lines) or the box that stands in for a mesh that did not load by its bounds.
 void DrawMeshCollider(
     world::DebugDrawBuffer& OutDebug,
     const JoltSimulationState& Sim,
@@ -168,7 +169,7 @@ void DrawCollider(
 ) {
     const core::Vec3& Scale = Placed.Scale;
     const f32 RoundRadius = Collider.RadiusM * std::max(Scale.x, Scale.z);
-    const f32 HalfHeight = Collider.HalfHeightM * Scale.y;
+    const f32 HalfHeight = Collider.CylinderHalfHeightM * Scale.y;
     switch (Collider.Shape) {
         case ColliderShapeKind::Sphere:
             OutDebug.AddWireSphere(
@@ -191,6 +192,7 @@ void DrawCollider(
             return;
         case ColliderShapeKind::ConvexHull:
         case ColliderShapeKind::StaticTriangleMesh:
+        case ColliderShapeKind::Terrain:
             DrawMeshCollider(OutDebug, Sim, Entity, Color);
             return;
     }
@@ -211,7 +213,7 @@ void DrawContact(world::DebugDrawBuffer& OutDebug, const CollisionMessage& Conta
     OutDebug.AddWireSphere(Contact.ContactPoint, 0.06f, core::Vec4{1.0f, 0.15f, 0.15f, 1.0f}, 8, false, 1);
     OutDebug.AddLine(
         Contact.ContactPoint,
-        Contact.ContactPoint.Translated(Contact.WorldNormal * 0.35f),
+        Contact.ContactPoint.Translated(Contact.AToBNormal * 0.35f),
         core::Vec4{1.0f, 0.90f, 0.15f, 1.0f},
         false,
         1

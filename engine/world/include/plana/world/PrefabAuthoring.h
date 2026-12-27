@@ -55,6 +55,9 @@ struct EntityCopies {
 
 [[nodiscard]] bool IsPrefabInstanceMember(const World& Source, EntityId Entity);
 
+// Removed are all the entities that go with it: a part of an instance that goes as a whole is no change of its own.
+void RecordDespawnedWith(SceneEditSet& Edits, const World& Source, EntityId Entity, std::span<const EntityId> Removed);
+
 // A prefab file holds its parts, their parents and their links; an edit of a part it could not hold is refused.
 [[nodiscard]] core::Result<void> CheckPartStaysInInstance(
     const World& Source,
@@ -64,10 +67,20 @@ struct EntityCopies {
 );
 [[nodiscard]] core::Result<void> CheckPartsCanGo(const World& Source, std::span<const EntityId> Removed);
 
+// Each root with its children, as text that PasteEntities puts into this world or another one, also after they are
+// gone.
+[[nodiscard]] core::Result<core::Json> CopyEntities(const World& Source, std::span<const EntityId> Roots);
+// Makes new entities of what CopyEntities gave. A link to anything copied leads to its copy, and one to an entity that
+// Target does not have is cleared. A root without a parent there goes under ParentOfOrphans, when that is alive.
+[[nodiscard]] core::Result<EntityCopies> PasteEntities(
+    World& Target,
+    const core::Json& Copied,
+    EntityId ParentOfOrphans
+);
 // Copies each root with its children. A link to anything copied leads to its copy.
 [[nodiscard]] core::Result<EntityCopies> DuplicateEntities(World& Target, std::span<const EntityId> Roots);
 
-struct PrefabPatchBack {
+struct PrefabFileChange {
     core::PrefabPath Prefab;
     core::Json NewFile;  // as it is written
     usize InstanceCount = 0;
@@ -75,7 +88,7 @@ struct PrefabPatchBack {
     usize OverruledCount = 0;
 };
 
-[[nodiscard]] core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
+[[nodiscard]] core::Result<std::vector<PrefabFileChange>> TakePrefabFileChanges(
     const World& Source,
     const platform::VirtualFileSystem& Vfs,
     SceneEditSet& Edits

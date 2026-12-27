@@ -1,50 +1,50 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "toon",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "toon",
+  "Entities": [
     {
-      "name": "2A7",
-      "components": {
+      "Name": "2A7",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/toon_showcase/character.prefab.json"
+          "Path": "game://prefabs/toon_showcase/character.prefab.json"
         },
         "Transform": {
-          "position": [0, 0, 0],
-          "rotation": [0, 180, 0]
+          "Position": [0, 0, 0],
+          "Rotation": [0, 180, 0]
         }
       }
     },
     {
-      "name": "Floor",
-      "components": {
+      "Name": "Floor",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/toon_showcase/floor.prefab.json"
+          "Path": "game://prefabs/toon_showcase/floor.prefab.json"
         }
       }
     },
     {
-      "name": "Sun",
-      "components": {
+      "Name": "Sun",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/toon_showcase/sun.prefab.json"
+          "Path": "game://prefabs/toon_showcase/sun.prefab.json"
         },
         "Transform": {
-          "position": [0, 0, 0],
-          "rotation": [-40, 35, 0]
+          "Position": [0, 0, 0],
+          "Rotation": [-40, 35, 0]
         }
       }
     },
     {
-      "name": "Camera",
-      "components": {
+      "Name": "Camera",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/toon_showcase/camera.prefab.json"
+          "Path": "game://prefabs/toon_showcase/camera.prefab.json"
         },
         "Transform": {
-          "position": [0, 1.1, 4.2],
-          "rotation": [-2, 0, 0]
+          "Position": [0, 1.1, 4.2],
+          "Rotation": [-2, 0, 0]
         }
       }
     }

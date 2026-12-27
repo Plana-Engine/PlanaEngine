@@ -36,13 +36,13 @@ void Renderer::ImplState::CreateBloomChain(
 }
 
 void Renderer::ImplState::AddTaaPass(FrameState& F) {
-    if (F.PostConfig.AntiAliasing != AntiAliasingMode::Taa) {
-        Targets.TaaHistoryValid = false;
+    if (F.PostSettings.AntiAliasing != AntiAliasingMode::Taa) {
+        Targets.TaaHistoryFrames = 0;
         return;
     }
     const u32 CurrentIndex = static_cast<u32>(RenderedFrames % 2ULL);
     const u32 PreviousIndex = 1u - CurrentIndex;
-    const bool ResetHistory = !Targets.TaaHistoryValid;
+    const u32 HistoryFrames = Targets.TaaHistoryFrames;
 
     AddFullscreenPass(
         "TaaResolvePass",
@@ -55,34 +55,34 @@ void Renderer::ImplState::AddTaaPass(FrameState& F) {
             Push.PreviousHistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
             Push.VelocityBindless = Builder.ReadTexture(Targets.Velocity);
             Push.DepthBindless = Builder.ReadTexture(*F.ViewportDepth);
-            Push.ResetHistory = ResetHistory ? 1u : 0u;
+            Push.HistoryFrames = HistoryFrames;
             Push.InverseResolution = F.InverseViewSize;
-            Push.BlendFactor = F.PostConfig.Advanced.TaaCurrentWeight;
-            Push.MotionCurrentWeight = F.PostConfig.Advanced.TaaMotionCurrentWeight;
-            Push.HistoryClampScale = F.PostConfig.Advanced.TaaHistoryClampScale;
+            Push.CurrentWeight = F.PostSettings.Advanced.TaaCurrentWeight;
+            Push.MotionCurrentWeight = F.PostSettings.Advanced.TaaMotionCurrentWeight;
+            Push.HistoryClampScale = F.PostSettings.Advanced.TaaHistoryClampScale;
             Push.ReactiveBindless = F.ParticleReactive != nullptr ? Builder.ReadTexture(*F.ParticleReactive)
                                                                   : rhi::Device::InvalidBindlessIndex;
-            Push.ReactiveCurrentWeight = F.PostConfig.TaaReactiveCurrentWeight;
+            Push.ReactiveCurrentWeight = F.PostSettings.TaaReactiveCurrentWeight;
             Builder.WriteOverColor(Targets.TaaHistory[CurrentIndex]);
             return Push;
         }
     );
 
-    Targets.TaaHistoryValid = true;
+    ++Targets.TaaHistoryFrames;
     F.ResolvedHdr = &Targets.TaaHistory[CurrentIndex];
 }
 
 void Renderer::ImplState::AddDepthOfFieldPass(FrameState& F) {
-    const RenderDepthOfFieldSettings& DofConfig = F.PostConfig.DepthOfField;
-    if (!DofConfig.Enabled || F.Camera.Orthographic) {
+    const RenderDepthOfFieldSettings& DofSettings = F.PostSettings.DepthOfField;
+    if (!DofSettings.Enabled || F.Camera.Orthographic) {
         return;
     }
     LastStats.DepthOfFieldRendered = true;
 
-    const f32 SensorHeightM = std::max(DofConfig.SensorHeightMm, 1.0f) * 0.001f;
+    const f32 SensorHeightM = std::max(DofSettings.SensorHeightMm, 1.0f) * 0.001f;
     const f32 FocalLengthM = (SensorHeightM * 0.5f) / std::max(std::tan(F.Camera.FovYRadians * 0.5f), 1e-3f);
-    const f32 FocusDistanceM = std::max(DofConfig.FocusDistanceM, FocalLengthM + 0.01f);
-    const f32 ApertureDiameterM = FocalLengthM / std::max(DofConfig.ApertureFStop, 0.1f);
+    const f32 FocusDistanceM = std::max(DofSettings.FocusDistanceM, FocalLengthM + 0.01f);
+    const f32 ApertureDiameterM = FocalLengthM / std::max(DofSettings.ApertureFStop, 0.1f);
     AddFullscreenPass(
         "BokehDepthOfFieldPass",
         Pipelines.DofPipeline,
@@ -97,7 +97,7 @@ void Renderer::ImplState::AddDepthOfFieldPass(FrameState& F) {
             Push.CocPixelScale =
                 (ApertureDiameterM * FocalLengthM / (FocusDistanceM - FocalLengthM)) / SensorHeightM * F.ViewSize.y;
             Push.MaxCocRadiusPixels = std::clamp(
-                DofConfig.MaxCocRadiusPixels * F.ViewSize.y / std::max(1.0f, DofConfig.ReferenceHeightPixels),
+                DofSettings.MaxCocRadiusPixels * F.ViewSize.y / std::max(1.0f, DofSettings.ReferenceHeightPixels),
                 1.0f,
                 32.0f
             );
@@ -112,8 +112,8 @@ void Renderer::ImplState::AddDepthOfFieldPass(FrameState& F) {
 }
 
 void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
-    const RenderMotionBlurSettings& BlurConfig = F.PostConfig.MotionBlur;
-    if (!BlurConfig.Enabled || BlurConfig.ShutterFraction <= 0.0f) {
+    const RenderMotionBlurSettings& BlurSettings = F.PostSettings.MotionBlur;
+    if (!BlurSettings.Enabled || BlurSettings.ShutterFraction <= 0.0f) {
         return;
     }
 
@@ -126,20 +126,20 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
         F.ViewH,
         [&](RenderGraph::PassBuilder& Builder) {
             MotionBlurPushConstants Push{};
-            Push.SampleCount = std::clamp(BlurConfig.SampleCount, 2u, 32u);
+            Push.SampleCount = std::clamp(BlurSettings.SampleCount, 2u, 32u);
             Push.Resolution = F.ViewSize;
             Push.InverseResolution = F.InverseViewSize;
             Push.NearPlane = F.Camera.NearPlane;
             Push.FarPlane = F.Camera.FarPlane;
             Push.Orthographic = F.Camera.Orthographic ? 1u : 0u;
-            Push.ShutterFraction = BlurConfig.ShutterFraction;
+            Push.ShutterFraction = BlurSettings.ShutterFraction;
             Push.MaxRadiusPixels = std::clamp(
-                BlurConfig.MaxRadiusPixels * F.ViewSize.y / std::max(1.0f, BlurConfig.ReferenceHeightPixels),
+                BlurSettings.MaxRadiusPixels * F.ViewSize.y / std::max(1.0f, BlurSettings.ReferenceHeightPixels),
                 1.0f,
                 64.0f
             );
             Push.FrameIndex = static_cast<u32>(TemporalFrame() % 1024ULL);
-            Push.SoftDepthExtentM = std::max(F.PostConfig.Advanced.MotionBlurDepthExtentM, 0.001f);
+            Push.SoftDepthExtentM = std::max(F.PostSettings.Advanced.MotionBlurDepthExtentM, 0.001f);
             Push.HdrTextureBindless = Builder.ReadTexture(*F.ResolvedHdr);
             Push.VelocityBindless = Builder.ReadTexture(Targets.Velocity);
             Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
@@ -151,10 +151,10 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
 }
 
 void Renderer::ImplState::AddLocalExposurePasses(FrameState& F) {
-    const RenderAdvancedSettings& Advanced = F.PostConfig.Advanced;
+    const RenderAdvancedSettings& Advanced = F.PostSettings.Advanced;
     const bool KeepsContrast =
         Advanced.LocalExposureHighlightContrastScale >= 1.0f && Advanced.LocalExposureShadowContrastScale >= 1.0f;
-    if (F.RawVisualizationMode || !F.PostConfig.AutoExposureEnabled || KeepsContrast) {
+    if (F.RawVisualizationMode || !F.PostSettings.AutoExposureEnabled || KeepsContrast) {
         return;
     }
 
@@ -164,8 +164,8 @@ void Renderer::ImplState::AddLocalExposurePasses(FrameState& F) {
         .ShadowContrastScale = Advanced.LocalExposureShadowContrastScale,
         .SurroundingsFraction = Advanced.LocalExposureSurroundingsFraction,
         .MinExposureEv =
-            std::min(F.PostConfig.AutoExposureMinCompensationEv, F.PostConfig.AutoExposureMaxCompensationEv),
-        .MaxExposureEv = F.PostConfig.AutoExposureMaxCompensationEv,
+            std::min(F.PostSettings.AutoExposureMinCompensationEv, F.PostSettings.AutoExposureMaxCompensationEv),
+        .MaxExposureEv = F.PostSettings.AutoExposureMaxCompensationEv,
     };
     AddComputePass(
         "LocalExposureBuildPass",
@@ -198,7 +198,7 @@ void Renderer::ImplState::AddLocalExposurePasses(FrameState& F) {
 }
 
 void Renderer::ImplState::AddExposurePasses(FrameState& F) {
-    const bool ForceInstant = !AutoExposure.ExposureInitialized || F.PostConfig.ForceInstantExposure;
+    const bool ForceInstant = !AutoExposure.ExposureInitialized || F.PostSettings.ForceInstantExposure;
     const f32 FrameDeltaSec = std::clamp(ActiveScene.DeltaSec, 1.0f / 240.0f, 0.25f);
 
     AddComputePass(
@@ -226,22 +226,22 @@ void Renderer::ImplState::AddExposurePasses(FrameState& F) {
             Push.Width = F.ViewW;
             Push.Height = F.ViewH;
             Push.DeltaSec = FrameDeltaSec;
-            Push.AdaptationSpeed = F.PostConfig.AdaptationSpeed;
-            Push.TargetExposureScale = std::exp2(F.PostConfig.ExposureCompensationEv);
-            Push.AutoExposureEnabled = F.PostConfig.AutoExposureEnabled ? 1u : 0u;
-            Push.ManualExposureLinear = std::exp2(F.PostConfig.ExposureCompensationEv);
+            Push.ExposureAdaptationPerSec = F.PostSettings.ExposureAdaptationPerSec;
+            Push.TargetExposureScale = std::exp2(F.PostSettings.ExposureCompensationEv);
+            Push.AutoExposureEnabled = F.PostSettings.AutoExposureEnabled ? 1u : 0u;
+            Push.ManualExposureLinear = std::exp2(F.PostSettings.ExposureCompensationEv);
             Push.MinExposureScale = std::exp2(
-                std::min(F.PostConfig.AutoExposureMinCompensationEv, F.PostConfig.AutoExposureMaxCompensationEv)
+                std::min(F.PostSettings.AutoExposureMinCompensationEv, F.PostSettings.AutoExposureMaxCompensationEv)
             );
-            Push.MaxExposureScale = std::exp2(F.PostConfig.AutoExposureMaxCompensationEv);
+            Push.MaxExposureScale = std::exp2(F.PostSettings.AutoExposureMaxCompensationEv);
             Push.ForceInstantAdapt = ForceInstant ? 1u : 0u;
-            Push.MinMeteredLuminance = F.PostConfig.Advanced.ExposureMinMeteredRatio;
+            Push.MinMeteredLuminance = F.PostSettings.Advanced.ExposureMinMeteredRatio;
             Push.MaxMeteredLuminance =
-                std::max(F.PostConfig.Advanced.ExposureMaxMeteredRatio, Push.MinMeteredLuminance);
-            Push.MeteredLowFraction = F.PostConfig.Advanced.ExposureMeteredLowFraction;
-            Push.MeteredHighFraction = F.PostConfig.Advanced.ExposureMeteredHighFraction;
-            Push.CompensatedFraction = F.PostConfig.Advanced.ExposureCompensatedFraction;
-            Push.ToneMapOperator = static_cast<u32>(F.PostConfig.ToneMapper);
+                std::max(F.PostSettings.Advanced.ExposureMaxMeteredRatio, Push.MinMeteredLuminance);
+            Push.MeteredLowFraction = F.PostSettings.Advanced.ExposureMeteredLowFraction;
+            Push.MeteredHighFraction = F.PostSettings.Advanced.ExposureMeteredHighFraction;
+            Push.CompensatedFraction = F.PostSettings.Advanced.ExposureCompensatedFraction;
+            Push.ToneMapOperator = static_cast<u32>(F.PostSettings.ToneMapper);
             Push.ToneCurveBufferBindless = FrameBuffers.ToneCurve.GetBindlessIndex(F.RingSlot);
             Push.TonyLutBindless = LookTextures.TonyLut.BindlessIndex;
             return Push;
@@ -251,27 +251,27 @@ void Renderer::ImplState::AddExposurePasses(FrameState& F) {
 }
 
 void Renderer::ImplState::AddBloomPasses(FrameState& F) {
-    const RenderBloomSettings& BloomConfig = F.PostConfig.Bloom;
-    if (!BloomConfig.Enabled) {
+    const RenderBloomSettings& BloomSettings = F.PostSettings.Bloom;
+    if (!BloomSettings.Enabled) {
         return;
     }
-    if (BloomConfig.IntensityScale > 0.0f && Targets.BloomChain.MipCount > 0u) {
+    if (BloomSettings.IntensityScale > 0.0f && Targets.BloomChain.MipCount > 0u) {
         AddBloomChainPasses(
             F,
             Targets.BloomChain,
             F.BloomFrame,
             BloomChainRun{
                 .PassPrefix = "Bloom",
-                .Threshold = std::max(BloomConfig.ThresholdRatio, 0.0f),
-                .SoftKnee = BloomConfig.SoftKneeRatio,
-                .Scatter = BloomConfig.ScatterFraction,
-                .MipCount = BloomConfig.MipCount,
+                .Threshold = std::max(BloomSettings.ThresholdRatio, 0.0f),
+                .SoftKnee = BloomSettings.SoftKneeRatio,
+                .Scatter = BloomSettings.ScatterFraction,
+                .MipCount = BloomSettings.MipCount,
             }
         );
         LastStats.BloomMipsRendered = F.BloomFrame.LevelsUsed;
     }
 
-    if (BloomConfig.DiffusionStrength > 0.0f) {
+    if (BloomSettings.DiffusionStrength > 0.0f) {
         if (Targets.DiffusionChain.MipCount == 0u) {
             CreateBloomChain(Targets.DiffusionChain, "BloomDiffusion", F.ViewW, F.ViewH);
         }
@@ -284,8 +284,8 @@ void Renderer::ImplState::AddBloomPasses(FrameState& F) {
                     .PassPrefix = "BloomDiffusion",
                     .Threshold = 0.0f,
                     .SoftKnee = 0.0f,
-                    .Scatter = BloomConfig.DiffusionScatterFraction,
-                    .MipCount = BloomConfig.MipCount,
+                    .Scatter = BloomSettings.DiffusionScatterFraction,
+                    .MipCount = BloomSettings.MipCount,
                 }
             );
             LastStats.BloomDiffusionMipsRendered = F.DiffusionFrame.LevelsUsed;
@@ -316,7 +316,7 @@ void Renderer::ImplState::AddBloomChainPasses(
             if (AddSource != nullptr) {
                 Push.AddTextureBindless = Builder.ReadTexture(*AddSource);
             }
-            if (Push.Mode == 0u) {
+            if (Push.Step == BloomStep::Prefilter) {
                 Push.ExposureBufferBindless = Builder.ReadBuffer(AutoExposure.ExposureStateBuffer);
             }
             Builder.WriteOverColor(Target);
@@ -325,7 +325,7 @@ void Renderer::ImplState::AddBloomChainPasses(
     };
 
     BloomPushConstants Prefilter{};
-    Prefilter.Mode = 0u;
+    Prefilter.Step = BloomStep::Prefilter;
     Prefilter.SourceTexelSize = F.InverseViewSize;
     Prefilter.Threshold = Run.Threshold;
     Prefilter.SoftKnee = Run.SoftKnee;
@@ -333,7 +333,7 @@ void Renderer::ImplState::AddBloomChainPasses(
 
     for (u32 Level = 1; Level < Frame.LevelsUsed; ++Level) {
         BloomPushConstants Down{};
-        Down.Mode = 1u;
+        Down.Step = BloomStep::Downsample;
         Down.SourceTexelSize = core::Vec2{1.0f, 1.0f} / Chain.MipSize[Level - 1u];
         AddChainPass(
             Prefix + "DownsamplePass_" + std::to_string(Level),
@@ -350,7 +350,7 @@ void Renderer::ImplState::AddBloomChainPasses(
         const u32 Level = Frame.LevelsUsed - 1u - Step;
         const bool SourceIsDeepestDown = (Step == 1u);
         BloomPushConstants Up{};
-        Up.Mode = 2u;
+        Up.Step = BloomStep::Upsample;
         Up.SourceTexelSize = core::Vec2{1.0f, 1.0f} / Chain.MipSize[Level + 1u];
         Up.Scatter = Run.Scatter;
         AddChainPass(
@@ -393,9 +393,9 @@ void SetScreenEffects(ToneMapPushConstants& Push, const RenderScreenEffectSettin
 }  // namespace
 
 void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
-    const bool RunFxaa = F.PostConfig.AntiAliasing == AntiAliasingMode::Fxaa;
-    const f32 SharpenStrength = F.PostConfig.Advanced.TaaMotionSharpenStrength;
-    const bool RunMotionSharpen = F.PostConfig.AntiAliasing == AntiAliasingMode::Taa && !F.RawVisualizationMode;
+    const bool RunFxaa = F.PostSettings.AntiAliasing == AntiAliasingMode::Fxaa;
+    const f32 SharpenStrength = F.PostSettings.Advanced.TaaMotionSharpenStrength;
+    const bool RunMotionSharpen = F.PostSettings.AntiAliasing == AntiAliasingMode::Taa && !F.RawVisualizationMode;
     const f32 DitherStep = F.RawVisualizationMode ? 0.0f : 1.0f / 255.0f;
     AddFullscreenPass(
         "ToneMapPass",
@@ -407,7 +407,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
             Push.HdrTextureBindless = Builder.ReadTexture(*F.ResolvedHdr);
             Push.ExposureBufferBindless = F.RawVisualizationMode ? rhi::Device::InvalidBindlessIndex
                                                                  : Builder.ReadBuffer(AutoExposure.ExposureStateBuffer);
-            Push.ToneMapOperator = static_cast<u32>(F.PostConfig.ToneMapper);
+            Push.ToneMapOperator = static_cast<u32>(F.PostSettings.ToneMapper);
             Push.TonyLutBindless = LookTextures.TonyLut.BindlessIndex;
             Push.ToneCurveBufferBindless = FrameBuffers.ToneCurve.GetBindlessIndex(F.RingSlot);
             if (F.RunLocalExposure) {
@@ -415,21 +415,21 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
             }
             Push.BloomTextureBindless = F.BloomFrame.Result != nullptr ? Builder.ReadTexture(*F.BloomFrame.Result)
                                                                        : rhi::Device::InvalidBindlessIndex;
-            Push.BloomIntensity = std::max(F.PostConfig.Bloom.IntensityScale, 0.0f);
+            Push.BloomIntensity = std::max(F.PostSettings.Bloom.IntensityScale, 0.0f);
             if (F.DiffusionFrame.Result != nullptr) {
                 Push.DiffusionTextureBindless = Builder.ReadTexture(*F.DiffusionFrame.Result);
-                Push.DiffusionStrength = std::clamp(F.PostConfig.Bloom.DiffusionStrength, 0.0f, 1.0f);
+                Push.DiffusionStrength = std::clamp(F.PostSettings.Bloom.DiffusionStrength, 0.0f, 1.0f);
                 Push.DiffusionGlowScale = BloomDiffusionGlowScale(
-                    std::clamp(F.PostConfig.Bloom.DiffusionScatterFraction, 0.0f, 1.0f),
-                    std::clamp(F.PostConfig.Bloom.MipCount, 1u, Targets.DiffusionChain.MipCount)
+                    std::clamp(F.PostSettings.Bloom.DiffusionScatterFraction, 0.0f, 1.0f),
+                    std::clamp(F.PostSettings.Bloom.MipCount, 1u, Targets.DiffusionChain.MipCount)
                 );
             }
-            if (F.PostConfig.ColorGrading.Enabled) {
-                SetColorGrading(Push, F.PostConfig.ColorGrading, LookTextures);
+            if (F.PostSettings.ColorGrading.Enabled) {
+                SetColorGrading(Push, F.PostSettings.ColorGrading, LookTextures);
                 LastStats.ColorGradingApplied = true;
             }
             if (!F.RawVisualizationMode) {
-                SetScreenEffects(Push, F.PostConfig.ScreenEffects);
+                SetScreenEffects(Push, F.PostSettings.ScreenEffects);
                 Push.FrameIndex = static_cast<u32>(TemporalFrame());
             }
             Builder.WriteOverColor(Targets.ToneMappedColor);

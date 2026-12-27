@@ -19,6 +19,7 @@
 #include "TestValueOf.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/core/AsciiText.h"
+#include "plana/core/ClosestName.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/SrgbTransfer.h"
@@ -198,15 +199,15 @@ TEST_CASE("Toon look component and render settings share one set of shading defa
     render_extract::ToonComponent Edited{};
     REQUIRE(Descriptor.PatchFromJson(
         &Edited,
-        core::Json{{"light_ambient_scale", 0.5}, {"skin_first_shade_amount_ratio", 0.4}},
+        core::Json{{"Light.AmbientScale", 0.5}, {"Skin.FirstShadeAmountRatio", 0.4}},
         core::FieldFilter::All
     ));
     CHECK(Edited.Light.AmbientScale == Approx(0.5f));
     CHECK(Edited.Skin.FirstShadeAmountRatio == Approx(0.4f));
     const core::Json Saved = Descriptor.ToJson(&Edited, core::FieldFilter::Saved);
-    CHECK(test::ValueOf(Saved["light_ambient_scale"].AsF32()) == Approx(0.5f));
-    CHECK(test::ValueOf(Saved["skin_first_shade_amount_ratio"].AsF32()) == Approx(0.4f));
-    CHECK(Saved.Contains("hair_second_shade_tint"));
+    CHECK(test::ValueOf(Saved["Light.AmbientScale"].AsF32()) == Approx(0.5f));
+    CHECK(test::ValueOf(Saved["Skin.FirstShadeAmountRatio"].AsF32()) == Approx(0.4f));
+    CHECK(Saved.Contains("Hair.SecondShadeTint"));
     CHECK_FALSE(Saved.Contains("Shading"));
     CHECK_FALSE(Saved.Contains("Skin"));
 }
@@ -233,4 +234,13 @@ TEST_CASE("An unknown name shows the known ones, and from a long list the closes
     };
     CHECK(DescribeUnknownName("key", "foxtrott", Many).ends_with("; did you mean 'foxtrot'?"));
     CHECK_FALSE(DescribeUnknownName("key", "zzzzzzzz", Many).contains("did you mean"));
+
+    using plana::core::FindClosestName;
+    constexpr std::array<std::string_view, 5> Keys = {"ArrowUp", "KeyA", "KeyE", "KeyW", "LeftShift"};
+    CHECK(FindClosestName("W", Keys) == "KeyW");
+    CHECK(FindClosestName("E", Keys) == "KeyE");
+    CHECK(FindClosestName("Shift", Keys) == "LeftShift");
+    CHECK(FindClosestName("keya", Keys) == "KeyA");
+    CHECK(FindClosestName("zzzz", Keys).empty());
+    CHECK(FindClosestName("", Keys).empty());
 }

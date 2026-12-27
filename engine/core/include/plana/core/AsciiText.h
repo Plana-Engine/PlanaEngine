@@ -27,6 +27,11 @@ namespace plana::core {
     return IsAsciiLower(Character) || IsAsciiUpper(Character) || IsAsciiDigit(Character);
 }
 
+// In names the engine gives its own files: save slots and imported assets.
+[[nodiscard]] constexpr bool IsFileNameCharacter(char Character) noexcept {
+    return IsAsciiLower(Character) || IsAsciiDigit(Character) || Character == '_' || Character == '-';
+}
+
 [[nodiscard]] constexpr std::string_view TrimAscii(std::string_view Text) noexcept {
     constexpr std::string_view Spaces = " \t\r\n";
     const usize Start = Text.find_first_not_of(Spaces);
@@ -52,6 +57,23 @@ namespace plana::core {
         }
     }
     return Lower;
+}
+
+// "HdrScale" and "HDRScale" both give "hdr_scale".
+[[nodiscard]] inline std::string ToSnakeCase(std::string_view Name) {
+    std::string Snake;
+    Snake.reserve(Name.size() + 8u);
+    for (usize Index = 0; Index < Name.size(); ++Index) {
+        if (IsAsciiUpper(Name[Index]) && Index > 0u) {
+            const char Previous = Name[Index - 1u];
+            const bool NextIsLower = Index + 1u < Name.size() && IsAsciiLower(Name[Index + 1u]);
+            if (IsAsciiLower(Previous) || IsAsciiDigit(Previous) || (IsAsciiUpper(Previous) && NextIsLower)) {
+                Snake.push_back('_');
+            }
+        }
+        Snake.push_back(ToLowerAscii(Name[Index]));
+    }
+    return Snake;
 }
 
 }  // namespace plana::core

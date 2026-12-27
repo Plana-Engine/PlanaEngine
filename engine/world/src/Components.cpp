@@ -3,6 +3,7 @@
 #include <array>
 
 #include "plana/world/Particles.h"
+#include "plana/world/Replication.h"
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/Sound.h"
 
@@ -31,18 +32,33 @@ const core::TypeDescriptor& TransformComponent::DescribeType() {
             "Placement relative to the ChildOf parent, or world placement without one: 64-bit position "
             "(WorldPosition64), orientation and scale. The world pose is GlobalTransform"
         )
-            .Field("Position", &TransformComponent::Position)
+            .Field(
+                "Position",
+                &TransformComponent::Position,
+                core::Replicated{.DecidedBy = core::FieldDecider::Owner, .Precision = 0.001}
+            )
             .Describe("[x, y, z] in meters (float64), in the parent's space when the entity has a ChildOf parent")
-            .Field("Rotation", &TransformComponent::Rotation)
+            .Field(
+                "Rotation",
+                &TransformComponent::Rotation,
+                core::Replicated{.DecidedBy = core::FieldDecider::Owner, .Precision = 0.0002}
+            )
             .Describe(
                 "Degrees [pitch, yaw, roll] (applied yaw, then pitch, then roll), relative to the ChildOf parent when "
                 "it has one"
             )
-            .Field("Scale", &TransformComponent::Scale)
+            .Field("Scale", &TransformComponent::Scale, core::Replicated{.Precision = 0.001})
             .Describe("Non-uniform scale [x, y, z], multiplied by the ChildOf parent's when it has one")
-            .Field("TeleportSerial", &TransformComponent::TeleportSerial)
+            .Field(
+                "TeleportSerial",
+                &TransformComponent::TeleportSerial,
+                core::Replicated{.DecidedBy = core::FieldDecider::Owner}
+            )
             .Transient()
-            .Describe("Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once")
+            .Describe(
+                "Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once, and a "
+                "kinematic body is put there instead of pushing what lies between"
+            )
             .Build();
     return Description;
 }
@@ -52,7 +68,7 @@ const core::TypeDescriptor& ChildOfComponent::DescribeType() {
         core::TypeBuilder<ChildOfComponent>(
             "The entity's parent: its Transform is relative to the parent, and despawning the parent despawns it"
         )
-            .Field("Parent", &ChildOfComponent::Parent)
+            .Field("Parent", &ChildOfComponent::Parent, core::Replicated{})
             .Describe("Parent entity UUID")
             .Build();
     return Description;
@@ -64,7 +80,7 @@ const core::TypeDescriptor& BoneSocketComponent::DescribeType() {
             "Hangs this child on a bone socket (or joint) of its ChildOf parent; its Transform is the offset from it"
         )
             .Requires<ChildOfComponent, TransformComponent>()
-            .Field("SocketName", &BoneSocketComponent::SocketName)
+            .Field("SocketName", &BoneSocketComponent::SocketName, core::Replicated{})
             .Describe(
                 "Avatar socket of the parent (RightHandSocket, LeftHandSocket, BackSocket, HeadSocket) or joint name"
             )
@@ -120,6 +136,23 @@ const core::TypeDescriptor& BoneSocketRuntimeComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& ReplicatedComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<ReplicatedComponent>(
+            "In a multiplayer game every machine has this entity and sees its replicated fields. The engine adds it to "
+            "characters, moving bodies and everything with a replicated field; add it by hand only to an entity that "
+            "nothing but a game system moves"
+        )
+            .Field("OwnerPeer", &ReplicatedComponent::OwnerPeer)
+            .ReadOnlyNotSaved()
+            .Describe("Number of the machine that steers it, 0 for the host")
+            .Field("DespawnedHere", &ReplicatedComponent::DespawnedHere)
+            .ReadOnlyNotSaved()
+            .Describe("A rule on this machine despawned it; it goes when the host despawns it")
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& RuntimeSpawnedComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<RuntimeSpawnedComponent>(
@@ -127,7 +160,7 @@ const core::TypeDescriptor& RuntimeSpawnedComponent::DescribeType() {
             "saves leave it out (runtime only)"
         )
             .MarkRuntimeOnly()
-            .MarkSetWhenMade()
+            .MarkFixedAtSpawn()
             .Build();
     return Description;
 }
@@ -218,7 +251,7 @@ const core::TypeDescriptor& VisibilityComponent::DescribeType() {
         core::TypeBuilder<VisibilityComponent>(
             "Whether the entity is drawn: Inherited from its parent (without this component), Visible or Hidden"
         )
-            .Field("Value", &VisibilityComponent::Value)
+            .Field("Value", &VisibilityComponent::Value, core::Replicated{})
             .Describe(
                 "Inherited follows the ChildOf parent, Visible shows it anyway, Hidden hides it and inheriting "
                 "children"
@@ -237,6 +270,10 @@ const core::TypeDescriptor& GlobalVisibilityComponent::DescribeType() {
             .Describe("Drawn (its own Visibility and its parents' allow it)")
             .Build();
     return Description;
+}
+
+core::Vec3 EnvironmentComponent::GetWindDirection() const noexcept {
+    return glm::angleAxis(core::ToRadians(WindYawDeg).Value, core::Axis::Up) * core::Axis::Forward;
 }
 
 const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
@@ -266,6 +303,18 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
             .Field("SkyYawDeg", &EnvironmentComponent::SkyYawDeg)
             .Describe("Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z")
             .SliderRange(-180.0, 180.0)
+            .Field("WindSpeedMps", &EnvironmentComponent::WindSpeedMps)
+            .Describe("Moves plants whose material has WindBend or WindFlutterM: a breeze ~ 3, a storm ~ 20, 0 = still")
+            .AtLeast(0.0)
+            .Field("WindYawDeg", &EnvironmentComponent::WindYawDeg)
+            .Describe(
+                "Where the wind blows to, also the wind of the Weather, turned about +Y (positive = left); 0 = toward "
+                "-Z"
+            )
+            .SliderRange(-180.0, 180.0)
+            .Field("WindGustStrength", &EnvironmentComponent::WindGustStrength)
+            .Describe("How much gusts change the speed, also of the wind of the Weather, as a share of it: 0 = steady")
+            .Range(0.0, 1.0)
             .Build();
     return Description;
 }
@@ -309,7 +358,9 @@ const core::TypeDescriptor& ProjectionComponent::DescribeType() {
             .Field("Kind", &ProjectionComponent::Kind)
             .Describe("Perspective (field of view) or Orthographic (fixed view height, no foreshortening)")
             .Field("FovYDeg", &ProjectionComponent::FovYDeg)
-            .Describe("Vertical field of view in degrees (Perspective)")
+            .Describe(
+                "Vertical field of view in degrees (Perspective); a camera rig writes its own FovDeg here every tick"
+            )
             .Range(CameraMinFovYDeg.Value, CameraMaxFovYDeg.Value)
             .Step(0.5)
             .Field("OrthographicHeightM", &ProjectionComponent::OrthographicHeightM)
@@ -356,6 +407,7 @@ const core::TypeDescriptor& DepthOfFieldComponent::DescribeType() {
             .Field("ApertureFStop", &DepthOfFieldComponent::ApertureFStop)
             .Describe("Lens aperture f-number (smaller = shallower depth of field)")
             .Range(0.5, 64.0)
+            .SliderRange(0.5, 22.0)
             .Step(0.1)
             .Field("SensorHeightMm", &DepthOfFieldComponent::SensorHeightMm)
             .Describe("Sensor height in millimeters (24 = full frame)")
@@ -682,7 +734,7 @@ const core::TypeDescriptor& LightFlickerComponent::DescribeType() {
             "values"
         )
             .Requires<TransformComponent>()
-            .Field("SwingRatio", &LightFlickerComponent::SwingRatio)
+            .Field("BrightnessSwingRatio", &LightFlickerComponent::BrightnessSwingRatio)
             .Describe("How far the brightness swings to either side, as a share of it")
             .Range(0.0, 1.0)
             .Step(0.05)
@@ -736,7 +788,7 @@ const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
             .Field("Spatial", &SoundPlayRequest::Spatial)
             .Describe("False: 2D, no emitter")
             .Field("VolumeDb", &SoundPlayRequest::VolumeDb)
-            .Describe("Added to the cue's volume_db, such as louder for a harder hit; 0 plays the cue as it is")
+            .Describe("Added to the cue's VolumeDb, such as louder for a harder hit; 0 plays the cue as it is")
             .Build();
     return Descriptor;
 }
@@ -807,6 +859,7 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
         core::TypeBuilder<SequencePlayerRuntimeComponent>(
             "Play state, time, length and load state runtime.sequences computed (runtime only)"
         )
+            .Field("Sequence", &SequencePlayerRuntimeComponent::Sequence)
             .Field("Playing", &SequencePlayerRuntimeComponent::Playing)
             .Field("Started", &SequencePlayerRuntimeComponent::Started)
             .Field("AtEnd", &SequencePlayerRuntimeComponent::AtEnd)

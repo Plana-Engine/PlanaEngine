@@ -49,6 +49,16 @@ std::atomic<u64> TemporaryFileCounter{1};
     return Ec;
 }
 
+std::tm ToLocalTime(std::time_t Time) {
+    std::tm Local{};
+#if defined(_WIN32)
+    localtime_s(&Local, &Time);
+#else
+    localtime_r(&Time, &Local);
+#endif
+    return Local;
+}
+
 }  // namespace
 
 std::filesystem::path Utf8ToPath(std::string_view Utf8) {
@@ -62,13 +72,7 @@ std::string PathToUtf8(const std::filesystem::path& Path) {
 }
 
 std::string LocalTimeStampForFileName() {
-    const std::time_t Now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::tm Local{};
-#if defined(_WIN32)
-    localtime_s(&Local, &Now);
-#else
-    localtime_r(&Now, &Local);
-#endif
+    const std::tm Local = ToLocalTime(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
     return std::format(
         "{:04}{:02}{:02}_{:02}{:02}{:02}",
         Local.tm_year + 1900,
@@ -78,6 +82,11 @@ std::string LocalTimeStampForFileName() {
         Local.tm_min,
         Local.tm_sec
     );
+}
+
+std::string ShowLocalTimeOfDay(u64 UnixNs) {
+    const std::tm Local = ToLocalTime(static_cast<std::time_t>(UnixNs / 1'000'000'000u));
+    return std::format("{:02}:{:02}:{:02}", Local.tm_hour, Local.tm_min, Local.tm_sec);
 }
 
 std::optional<FileStamp> ReadFileStamp(const std::filesystem::directory_entry& Entry) {
@@ -112,6 +121,9 @@ core::Result<ContentType> ReadWholeFile(const std::filesystem::path& Path) {
     if (!std::filesystem::is_directory(Path, Ec)) {
         Stream.open(Path, std::ios::binary | std::ios::ate);
     }
+    if (!std::filesystem::exists(Path, Ec) && !Ec) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}' cannot be opened", PathToUtf8(Path)));
+    }
     const std::streamoff Length = Stream.is_open() ? static_cast<std::streamoff>(Stream.tellg()) : -1;
     if (Length < 0) {
         return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' cannot be opened", PathToUtf8(Path)));
@@ -134,7 +146,23 @@ core::Result<std::string> ReadFileText(const std::filesystem::path& Path) {
     return ReadWholeFile<std::string>(Path);
 }
 
-core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {
+core::Result<core::Json> ReadJsonFile(const std::filesystem::path& Path) {
+    const core::Result<std::string> Text = ReadFileText(Path);
+    if (!Text) {
+        return core::Fail(Text.error());
+    }
+    core::Result<core::Json> Parsed = core::Json::Parse(*Text);
+    if (!Parsed) {
+        return core::Fail(std::move(Parsed).error().WithContext(PathToUtf8(Path)));
+    }
+    return Parsed;
+}
+
+core::Result<void> WriteFileAtomic(
+    const std::filesystem::path& TargetPath,
+    std::span<const u8> Bytes,
+    FileReaders Readers
+) {
     std::error_code Ec;
     if (TargetPath.has_parent_path()) {
         std::filesystem::create_directories(TargetPath.parent_path(), Ec);
@@ -151,11 +179,16 @@ core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std:
                 std::format("'{}' cannot be created", PathToUtf8(TemporaryPath))
             );
         }
-        if (!Bytes.empty()) {
+        std::error_code Unprotected;
+        if (Readers == FileReaders::Owner) {
+            using std::filesystem::perms;
+            std::filesystem::permissions(TemporaryPath, perms::owner_read | perms::owner_write, Unprotected);
+        }
+        if (!Unprotected && !Bytes.empty()) {
             Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
         }
         Out.flush();
-        if (!Out.good()) {
+        if (Unprotected || !Out.good()) {
             Out.close();
             std::filesystem::remove(TemporaryPath, Ec);
             return core::Fail(
@@ -175,27 +208,54 @@ core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std:
     return {};
 }
 
+core::Result<void> AppendToFile(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {
+    std::ofstream Out(TargetPath, std::ios::binary | std::ios::app);
+    Out.write(reinterpret_cast<const char*>(Bytes.data()), static_cast<std::streamsize>(Bytes.size()));
+    Out.close();
+    if (!Out) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be written", PathToUtf8(TargetPath)));
+    }
+    return {};
+}
+
 ExclusiveFileLock::ExclusiveFileLock(ExclusiveFileLock&& Other) noexcept
     : WindowsHandle(std::exchange(Other.WindowsHandle, nullptr))
     , Descriptor(std::exchange(Other.Descriptor, -1)) {}
 
-#if defined(_WIN32)
+core::Result<ExclusiveFileLock> ExclusiveFileLock::Acquire(const std::filesystem::path& Path) {
+    return Open(Path, true);
+}
 
 core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesystem::path& Path) {
+    return Open(Path, false);
+}
+
+#if defined(_WIN32)
+
+core::Result<ExclusiveFileLock> ExclusiveFileLock::Open(const std::filesystem::path& Path, bool Wait) {
     std::error_code Ignored;
     std::filesystem::create_directories(Path.parent_path(), Ignored);
     HANDLE File = CreateFileW(
         Path.c_str(),
         GENERIC_READ | GENERIC_WRITE,
-        0,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
         nullptr,
         OPEN_ALWAYS,
         FILE_ATTRIBUTE_NORMAL,
         nullptr
     );
     if (File == INVALID_HANDLE_VALUE) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}' cannot be opened (error {})", PathToUtf8(Path), GetLastError())
+        );
+    }
+    OVERLAPPED FirstByte{};
+    const DWORD Flags = LOCKFILE_EXCLUSIVE_LOCK | (Wait ? 0u : LOCKFILE_FAIL_IMMEDIATELY);
+    if (LockFileEx(File, Flags, 0, 1, 0, &FirstByte) == FALSE) {
         const DWORD Error = GetLastError();
-        if (Error == ERROR_SHARING_VIOLATION) {
+        CloseHandle(File);
+        if (Error == ERROR_LOCK_VIOLATION) {
             return core::Fail(
                 core::ErrorCode::Refused,
                 std::format("'{}' is held by another process", PathToUtf8(Path))
@@ -203,7 +263,7 @@ core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesys
         }
         return core::Fail(
             core::ErrorCode::IoFailed,
-            std::format("'{}' cannot be opened (error {})", PathToUtf8(Path), Error)
+            std::format("'{}' cannot be locked (error {})", PathToUtf8(Path), Error)
         );
     }
     return ExclusiveFileLock(File, -1);
@@ -217,7 +277,7 @@ ExclusiveFileLock::~ExclusiveFileLock() {
 
 #else
 
-core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesystem::path& Path) {
+core::Result<ExclusiveFileLock> ExclusiveFileLock::Open(const std::filesystem::path& Path, bool Wait) {
     std::error_code Ignored;
     std::filesystem::create_directories(Path.parent_path(), Ignored);
     const i32 File = open(Path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
@@ -227,7 +287,11 @@ core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesys
             std::format("'{}' cannot be opened: {}", PathToUtf8(Path), std::strerror(errno))
         );
     }
-    if (flock(File, LOCK_EX | LOCK_NB) != 0) {
+    i32 Locked = 0;
+    do {
+        Locked = flock(File, Wait ? LOCK_EX : LOCK_EX | LOCK_NB);
+    } while (Locked != 0 && errno == EINTR);
+    if (Locked != 0) {
         const i32 Error = errno;
         close(File);
         if (Error == EWOULDBLOCK) {

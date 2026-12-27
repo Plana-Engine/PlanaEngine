@@ -3,11 +3,11 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/games/showcase/LevelVariants.h"
 #include "plana/games/showcase/QuitAction.h"
+#include "plana/games/showcase/ViewCamera.h"
 #include "plana/games/showcase/magic_showcase/FilmShots.h"
 #include "plana/games/showcase/magic_showcase/SpellCast.h"
 #include "plana/games/showcase/magic_showcase/TimedEffects.h"
 #include "plana/games/showcase/material_showcase/AgedUnits.h"
-#include "plana/games/showcase/material_showcase/UnitCamera.h"
 #include "plana/games/showcase/toon_showcase/ToonStage.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
@@ -19,13 +19,14 @@
 #include "plana/games/showcase/ui_showcase/Storage.h"
 #include "plana/games/showcase/ui_showcase/UiPages.h"
 #include "plana/games/showcase/ui_showcase/Workbench.h"
+#include "plana/games/showcase/weather_showcase/WeatherPicker.h"
 
 namespace plana::games::showcase {
 
 void ShowcaseModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
     RegisterQuitActionComponents(Components);
+    RegisterViewCameraComponents(Components);
     RegisterAgedUnitsComponents(Components);
-    RegisterUnitCameraComponents(Components);
     RegisterToonStageComponents(Components);
     RegisterLevelVariantsComponents(Components);
     RegisterSpellCastComponents(Components);
@@ -41,12 +42,13 @@ void ShowcaseModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Comp
     RegisterUiPagesComponents(Components);
     RegisterStorageComponents(Components);
     RegisterWorkbenchComponents(Components);
+    RegisterWeatherPickerComponents(Components);
 }
 
 void ShowcaseModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     RegisterQuitActionSystems(Systems);
+    RegisterViewCameraSystems(Systems);
     RegisterAgedUnitsSystems(Systems);
-    RegisterUnitCameraSystems(Systems);
     RegisterToonStageSystems(Systems);
     RegisterLevelVariantsSystems(Systems);
     RegisterSpellCastSystems(Systems);
@@ -62,6 +64,7 @@ void ShowcaseModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     RegisterUiPagesSystems(Systems);
     RegisterStorageSystems(Systems);
     RegisterWorkbenchSystems(Systems);
+    RegisterWeatherPickerSystems(Systems);
 }
 
 }  // namespace plana::games::showcase

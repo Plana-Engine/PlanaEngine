@@ -37,7 +37,7 @@ static_assert(!world::GameMessage<gameplay::InteractionMessage>);
 static_assert(!world::ReflectableRequest<KeyPickedUpMessage>);
 
 struct KeyMessageLogResource {
-    static constexpr std::string_view ResourceName = "KeyMessageLog";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     u32 NextKeyNumber = 1;
     std::vector<u32> HeardBySound;
     std::vector<u32> HeardByUi;
@@ -123,6 +123,6 @@ TEST_CASE("A game message reaches every game system that reads it, once, in the 
     const core::Result<core::Json> LastTick = Engine.GetWorld().ReadMessagesJson("KeyPickedUpMessage");
     REQUIRE(LastTick);
     REQUIRE(LastTick->Size() == 1u);
-    CHECK((*LastTick)[usize{0}]["key_number"].AsU64() == Written);
+    CHECK((*LastTick)[usize{0}]["KeyNumber"].AsU64() == Written);
     Engine.Shutdown();
 }

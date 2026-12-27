@@ -1,0 +1,20 @@
+{
+  "SchemaVersion": 5,
+  "SceneName": "blizzard",
+  "Entities": [
+    {
+      "Name": "Weather",
+      "Components": {
+        "Transform": {},
+        "Weather": {
+          "CloudColor": [0.8, 1.0, 1.36],
+          "CloudCoverRatio": 1.0,
+          "CloudTransmittanceRatio": 0.55,
+          "FogDensityPerM": 0.03,
+          "SnowPerHourMm": 8.0,
+          "WindSpeedMps": 12.0
+        }
+      }
+    }
+  ]
+}

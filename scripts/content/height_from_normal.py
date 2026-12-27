@@ -32,7 +32,7 @@ def integrate_normals(normal_map, texel_m, smoothing_m):
 
 def write_color_with_height(path, color, normal_map, tile_m, smoothing_m):
     """Writes the color with the height in alpha, 0 low to 1 high as LayeredSurface.slang and the material library have
-    it, and returns the meters between the two: the material's relief_depth_m.
+    it, and returns the meters between the two: the material's ReliefDepthM.
 
     Holes deeper than nine tenths of the surface are filled up to there. From the side a relief smears the picture over
     their steep walls.

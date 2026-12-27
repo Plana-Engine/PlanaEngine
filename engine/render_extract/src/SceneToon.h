@@ -7,7 +7,7 @@
 namespace plana::render_extract {
 
 template <typename SourceType>
-[[nodiscard]] ToonComponent FindSceneToon(const SourceType& Source) {
+[[nodiscard]] ToonComponent GetSceneToonOrDefault(const SourceType& Source) {
     ToonComponent Found{};
     bool Seen = false;
     Source.template Each<world::EnvironmentComponent>([&](world::EntityId Entity, const world::EnvironmentComponent&) {

@@ -29,16 +29,16 @@ def make_repository(root, game_language=None):
     write(root, "content/localization/engine_ko.json", {"menu.start": "시작"})
     write(root, "content/localization/engine_en.json", {"menu.start": "Start"})
     write(root, "engine/ui/src/Menu.cpp", 'const char* Key = "menu.start";\n')
-    descriptor = {"name": "forest"}
+    descriptor = {"Name": "forest"}
     if game_language is not None:
-        descriptor["default_language"] = game_language
+        descriptor["DefaultLanguage"] = game_language
     write(root, "games/forest/plana_project.json", descriptor)
     write(root, "games/forest/content/localization/ko.json", {"hud.ammo": "탄약 {ammo}", "hud.old": "옛날"})
     write(root, "games/forest/content/localization/en.json", {"hud.ammo": "Ammo {ammo}"})
     write(
         root,
         "games/forest/content/ui/hud.ui.json",
-        {"entities": [{"name": "ammo", "components": {"Node": {}, "Text": {"key": "hud.ammo"}}}]},
+        {"Entities": [{"Name": "ammo", "Components": {"Node": {}, "Text": {"Key": "hud.ammo"}}}]},
     )
 
 
@@ -58,7 +58,7 @@ class CheckLocalizationTest(unittest.TestCase):
             write(
                 root,
                 "games/forest/content/ui/pause.ui.json",
-                {"entities": [{"name": "title", "components": {"Text": {"key": "pause.title"}}}]},
+                {"Entities": [{"Name": "title", "Components": {"Text": {"Key": "pause.title"}}}]},
             )
             errors, _ = check_localization.check_repository(root)
             self.assertEqual(len(errors), 1)
@@ -81,7 +81,7 @@ class CheckLocalizationTest(unittest.TestCase):
             write(
                 root,
                 "content/editor/ui/shell.ui.json",
-                {"entities": [{"name": "open", "components": {"Text": {"key": "editor.open"}}}]},
+                {"Entities": [{"Name": "open", "Components": {"Text": {"Key": "editor.open"}}}]},
             )
             errors, notes = check_localization.check_repository(root)
             self.assertEqual(len(errors), 1)

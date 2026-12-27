@@ -25,7 +25,7 @@ void PlayFrames(runtime::Runtime& Engine, u64 Count) {
         Frame.Tick = Index;
         Frame.DeltaSec = 1.0f / 60.0f;
         Frame.SetKeyDown(platform::KeyCode::KeyW, true);
-        Frame.MoveAxis = core::Vec2{0.3f, 0.0f};
+        Frame.InjectedMove = core::Vec2{0.3f, 0.0f};
         Engine.GetPlatform().InjectInput(Frame);
         REQUIRE(Engine.StepFrames(1) == 1u);
     }
@@ -45,8 +45,8 @@ void TintCrate(runtime::Runtime& Engine, agent::AgentDispatcher& Dispatcher, cor
     Invoke(
         Dispatcher,
         "entity_patch",
-        {{"uuid", test::UuidOfNamed(Engine.GetWorld(), "Crate1")},
-         {"components", {{"MaterialOverride", {{"tint_color", {Tint.x, Tint.y, Tint.z, Tint.w}}}}}}}
+        {{"Uuid", test::UuidOfNamed(Engine.GetWorld(), "Crate1")},
+         {"Components", {{"MaterialOverride", {{"TintColor", {Tint.x, Tint.y, Tint.z, Tint.w}}}}}}}
     );
 }
 
@@ -73,7 +73,7 @@ TEST_CASE(
         Engine.SetSimulationPaused(true);
         REQUIRE(Engine.StepFrames(2) == 2u);
         CHECK_FALSE(Engine.HasPlayStarted());
-        CHECK(Invoke(Dispatcher, "sim_stop", core::Json::MakeObject())["stopped"] == false);
+        CHECK(Invoke(Dispatcher, "sim_stop", core::Json::MakeObject())["Stopped"] == false);
         TintCrate(Engine, Dispatcher, EditedTint);
         REQUIRE(Engine.StepFrames(2) == 2u);
         REQUIRE_FALSE(HasPlayer(Engine));
@@ -81,7 +81,7 @@ TEST_CASE(
 
     std::string NeverPlayedHash;
     {
-        test::ThirdPersonSampleSession Reference(test::SampleSessionStart::BeforeFirstTick);
+        test::ThirdPersonSampleSession Reference(test::SessionStart::BeforeFirstTick);
         REQUIRE(Reference.Initialized);
         agent::EditorCommandRegistry Commands(Reference.Engine);
         agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -90,7 +90,7 @@ TEST_CASE(
         NeverPlayedHash = Reference.Engine.ComputeSimulationStateHash();
     }
 
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     agent::EditorCommandRegistry Commands(Engine);
@@ -105,7 +105,7 @@ TEST_CASE(
     CHECK(HasPlayer(Engine));
 
     const core::Json Stopped = Invoke(Dispatcher, "sim_stop", core::Json::MakeObject());
-    CHECK(Stopped["stopped"] == true);
+    CHECK(Stopped["Stopped"] == true);
     CHECK(Engine.IsSimulationPaused());
     CHECK_FALSE(Engine.HasPlayStarted());
     CHECK(Engine.GetRewindTimeline().LengthSec == 0.0);
@@ -118,7 +118,7 @@ TEST_CASE(
 
 TEST_CASE("Stop keeps the edits made while playing and drops what the game changed", "[runtime][agent][play_stop]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     agent::EditorCommandRegistry Commands(Engine);
@@ -133,12 +133,12 @@ TEST_CASE("Stop keeps the edits made while playing and drops what the game chang
     REQUIRE(HasPlayer(Engine));
     const core::Vec4 PlayTint{0.1f, 0.7f, 0.3f, 1.0f};
     TintCrate(Engine, Dispatcher, PlayTint);
-    Invoke(Dispatcher, "entity_spawn", {{"name", "PlacedWhilePlaying"}});
+    Invoke(Dispatcher, "entity_spawn", {{"Name", "PlacedWhilePlaying"}});
     PlayFrames(Engine, 30);
     // A rewind inside the play changes nothing about where Stop goes back to.
-    Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
+    Invoke(Dispatcher, "sim_rewind", {{"TimeSec", 0.1}});
 
-    CHECK(Invoke(Dispatcher, "sim_stop", core::Json::MakeObject())["stopped"] == true);
+    CHECK(Invoke(Dispatcher, "sim_stop", core::Json::MakeObject())["Stopped"] == true);
     REQUIRE(Engine.StepFrames(2) == 2u);
     CHECK_FALSE(HasPlayer(Engine));
     CHECK(CrateTint(Engine) == PlayTint);
@@ -148,7 +148,7 @@ TEST_CASE("Stop keeps the edits made while playing and drops what the game chang
 
 TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file names", "[runtime][agent][play_stop]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     agent::EditorCommandRegistry Commands(Engine);
@@ -157,8 +157,8 @@ TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file name
         Invoke(
             Dispatcher,
             "entity_patch",
-            {{"uuid", test::UuidOfNamed(Engine.GetWorld(), Name)},
-             {"components", {{"Transform", {{"position", {20.0, Height, 20.0}}}}}}}
+            {{"Uuid", test::UuidOfNamed(Engine.GetWorld(), Name)},
+             {"Components", {{"Transform", {{"Position", {20.0, Height, 20.0}}}}}}}
         );
     };
     const auto HeightOf = [&Engine](std::string_view Name) {
@@ -171,14 +171,14 @@ TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file name
     Move("Riser1", 3.0);
     Engine.SetSimulationPaused(false);
     PlayFrames(Engine, 30);
-    Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
+    Invoke(Dispatcher, "sim_rewind", {{"TimeSec", 0.1}});
     CHECK(HeightOf("Riser1") == 3.0);
 
     Engine.SetSimulationPaused(false);
     PlayFrames(Engine, 5);
     Move("Riser2", 4.0);
     const core::Json Stopped = Invoke(Dispatcher, "sim_stop", core::Json::MakeObject());
-    CHECK(Stopped["skipped_edit_entities"].IsEmpty());
+    CHECK(Stopped["SkippedEditEntities"].IsEmpty());
     CHECK(HeightOf("Riser1") == 3.0);
     CHECK(HeightOf("Riser2") == 4.0);
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 2u);
@@ -186,7 +186,7 @@ TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file name
 
 TEST_CASE("Unsaved edits outlive the scenes the game loads while playing", "[runtime][agent][play_stop]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    test::ThirdPersonSampleSession Session(test::SessionStart::BeforeFirstTick);
     REQUIRE(Session.Initialized);
     runtime::Runtime& Engine = Session.Engine;
     agent::EditorCommandRegistry Commands(Engine);
@@ -230,10 +230,10 @@ TEST_CASE("Unsaved edits outlive the scenes the game loads while playing", "[run
     }
 
     const core::Json Stopped = Invoke(Dispatcher, "sim_stop", core::Json::MakeObject());
-    CHECK(Stopped["stopped"] == true);
-    CHECK(Stopped["discarded_edited_entities"] == 0);
+    CHECK(Stopped["Stopped"] == true);
+    CHECK(Stopped["DiscardedEditedEntities"] == 0);
     CHECK(Engine.GetLoadedScenePath() == StartScene);
-    CHECK(Engine.GetStats().SimTicksExecuted == 2u);
+    CHECK(Engine.GetSimTick() == 2u);
     CHECK(CrateTint(Engine) == EditedTint);
     CHECK(Engine.GetSceneEdits().ToJson() == Edits);
 }

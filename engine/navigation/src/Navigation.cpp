@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "NavigationWriteKey.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -14,6 +14,13 @@
 #include "plana/world/World.h"
 
 namespace plana::navigation {
+
+namespace {
+
+// Corners stand off the walls by the agent's radius, so turning this early keeps it off them.
+constexpr f32 CornerReachedM = 0.3f;
+
+}  // namespace
 
 const core::TypeDescriptor& NavigationSurfaceComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -60,6 +67,7 @@ const core::TypeDescriptor& NavigationAgentRuntimeComponent::DescribeType() {
             .Field("ProgressFromM", &NavigationAgentRuntimeComponent::ProgressFromM)
             .Field("SinceProgressSec", &NavigationAgentRuntimeComponent::SinceProgressSec)
             .Field("ReplannedWhenStuck", &NavigationAgentRuntimeComponent::ReplannedWhenStuck)
+            .Field("CheckedSize", &NavigationAgentRuntimeComponent::CheckedSize)
             .Build();
     return Descriptor;
 }
@@ -121,7 +129,7 @@ void NavigationState::SetCookedTiles(std::vector<u8> Bytes) {
 void NavigationState::Build(
     const core::WorldPosition64& InOrigin,
     std::span<const core::Vec3> Triangles,
-    core::JobSystem* Jobs
+    core::JobPool* Jobs
 ) {
     const auto Cooked = std::exchange(CookedTiles, {});
     Reset();
@@ -142,7 +150,7 @@ void NavigationState::Build(
 void NavigationState::BeginRebuild(
     const core::WorldPosition64& InOrigin,
     std::vector<core::Vec3> Triangles,
-    core::JobSystem& Jobs
+    core::JobPool& Jobs
 ) {
     Pending = std::make_shared<PendingBuild>();
     Pending->Origin = InOrigin;
@@ -152,7 +160,7 @@ void NavigationState::BeginRebuild(
     });
 }
 
-void NavigationState::FinishRebuild(core::JobSystem& Jobs) {
+void NavigationState::FinishRebuild(core::JobPool& Jobs) {
     if (!Pending) {
         return;
     }
@@ -215,7 +223,7 @@ using BuildNavigationMeshWorld = world::SystemWorld<
         NavigationSurfaceComponent,
         NavigationObstacleComponent,
         world::GlobalTransformComponent>,
-    world::Writes<NavigationState, core::JobSystem>,
+    world::Writes<NavigationState, core::JobPool>,
     world::Sends<>,
     world::Takes<NavigationRebuildRequest>>;
 
@@ -225,6 +233,7 @@ using FollowPathsWorld = world::SystemWorld<
         NavigationSurfaceComponent,
         NavigationAgentComponent,
         world::GlobalTransformComponent,
+        physics::CharacterControllerComponent,
         physics::CharacterControllerRuntimeComponent,
         NavigationState>,
     world::Writes<NavigationAgentRuntimeComponent, physics::CharacterMoveInputComponent>,
@@ -240,7 +249,7 @@ void BuildNavigationMesh(BuildNavigationMeshWorld& World) {
         }
         return;
     }
-    auto& Jobs = World.GetResource<core::JobSystem>();
+    auto& Jobs = World.GetResource<core::JobPool>();
     Navigation.FinishRebuild(Jobs);
     if (!Navigation.IsBuilt() || Rebuild) {
         physics::NavigationGeometry Level = World.GetResource<physics::PhysicsWorld>().CollectNavigationGeometry();
@@ -269,6 +278,27 @@ world::EntityId FindAgent(FollowPathsWorld& World, const RequestType& Request, s
         return {};
     }
     return Agent;
+}
+
+void WarnIfTooLarge(const FollowPathsWorld& World, world::EntityId Entity) {
+    const auto* const Character = World.TryGet<physics::CharacterControllerComponent>(Entity);
+    if (Character == nullptr) {
+        return;
+    }
+    constexpr f32 RoundingM = 0.01f;
+    const NavigationMeshConfig Walker;
+    const f32 HeightM = 2.0f * (Character->StandingCylinderHalfHeightM + Character->CapsuleRadiusM);
+    if (Character->CapsuleRadiusM > Walker.AgentRadiusM + RoundingM || HeightM > Walker.AgentHeightM + RoundingM) {
+        PLANA_LOG_WARN(
+            "NavigationAgent {} (radius {:.2f} m, height {:.2f} m) is larger than what the navigation mesh is made for "
+            "({:.2f} m, {:.2f} m) and can get stuck in narrow places",
+            World.GetUuid(Entity).ToString(),
+            Character->CapsuleRadiusM,
+            HeightM,
+            Walker.AgentRadiusM,
+            Walker.AgentHeightM
+        );
+    }
 }
 
 void Halt(physics::CharacterMoveInputComponent* MoveInput) {
@@ -340,7 +370,8 @@ void Steer(
         NewCorner = true;
     }
     while (Agent.NextCorner < Agent.Corners.size() &&
-           glm::length(GroundOffset(Position, Agent.Corners[Agent.NextCorner])) <= Settings.ArriveDistanceM) {
+           glm::length(GroundOffset(Position, Agent.Corners[Agent.NextCorner])) <=
+               (Agent.NextCorner + 1u == Agent.Corners.size() ? Settings.ArriveDistanceM : CornerReachedM)) {
         ++Agent.NextCorner;
         NewCorner = true;
     }
@@ -392,6 +423,9 @@ void FollowPaths(FollowPathsWorld& World) {
             const NavigationAgentComponent& Settings,
             NavigationAgentRuntimeComponent& Agent,
             const world::GlobalTransformComponent& Place) {
+            if (World.IsSteeredElsewhere(Entity)) {
+                return;
+            }
             auto* MoveInput = World.TryGet<physics::CharacterMoveInputComponent>(Entity);
             for (const auto& [Target, Move] : Moves) {
                 if (Target == Entity) {
@@ -400,6 +434,9 @@ void FollowPaths(FollowPathsWorld& World) {
                     Agent.Corners.clear();
                     Agent.PlannedMeshVersion.reset();
                     Agent.ReplannedWhenStuck = false;
+                    if (!std::exchange(Agent.CheckedSize, true)) {
+                        WarnIfTooLarge(World, Entity);
+                    }
                 }
             }
             for (const world::EntityId Target : Stops) {
@@ -408,6 +445,11 @@ void FollowPaths(FollowPathsWorld& World) {
                     Agent.Corners.clear();
                     Halt(MoveInput);
                 }
+            }
+            if (Agent.Status == NavigationAgentStatus::Unreachable &&
+                Agent.PlannedMeshVersion != Navigation.GetMeshVersion()) {
+                Agent.Status = NavigationAgentStatus::Moving;
+                Agent.ReplannedWhenStuck = false;
             }
             if (Agent.Status != NavigationAgentStatus::Moving) {
                 return;

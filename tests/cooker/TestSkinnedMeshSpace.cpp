@@ -12,7 +12,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
@@ -162,21 +162,21 @@ public:
 
     [[nodiscard]] asset::MeshAssetPtr GetMesh(std::string_view Name) {
         MeshLeases.push_back(Assets.LoadMeshSync("engine://models/figure/" + std::string(Name)));
-        const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLeases.back().Get());
+        const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(MeshLeases.back().Get());
         REQUIRE(Mesh != nullptr);
         REQUIRE(Mesh->HasSkinning());
         return Mesh;
     }
     [[nodiscard]] asset::SkeletonAssetPtr GetSkeleton(std::string_view Name) {
         SkeletonLeases.push_back(Assets.LoadSkeletonSync("engine://models/figure/" + std::string(Name)));
-        const asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(SkeletonLeases.back().Get());
+        const asset::SkeletonAssetPtr Skeleton = Assets.TryGetSkeleton(SkeletonLeases.back().Get());
         REQUIRE(Skeleton != nullptr);
         return Skeleton;
     }
 
 private:
     platform::VirtualFileSystem Files;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
     std::vector<asset::MeshLease> MeshLeases;
     std::vector<asset::SkeletonLease> SkeletonLeases;

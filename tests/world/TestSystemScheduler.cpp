@@ -34,7 +34,7 @@ struct BumpMessage {
 };
 
 struct StepClock {
-    static constexpr std::string_view ResourceName = "StepClock";
+    static constexpr bool IsEngineResource = true;
     plana::u64 Ticks = 0;
     plana::f64 ElapsedSec = 0.0;
 };
@@ -169,8 +169,11 @@ TEST_CASE("SystemScheduler stops a tick system in a pause unless it says it runs
     };
 
     CHECK(RunWith({}) == std::vector<std::string>{"play", "menu", "sync", "draw"});
-    CHECK(RunWith({.DeltaSec = 0.0f, .PausedByGame = true}) == std::vector<std::string>{"menu", "sync", "draw"});
-    CHECK(RunWith({.DeltaSec = 0.0f}) == std::vector<std::string>{"sync", "draw"});
+    CHECK(
+        RunWith({.DeltaSec = 0.0f, .Pause = world::TimePause::ByGame}) ==
+        std::vector<std::string>{"menu", "sync", "draw"}
+    );
+    CHECK(RunWith({.DeltaSec = 0.0f, .Pause = world::TimePause::ByTools}) == std::vector<std::string>{"sync", "draw"});
 }
 
 TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedules", "[world][ecs][scheduler]") {
@@ -193,6 +196,20 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
         CHECK(Scheduler.GetSystemCount() == 1);
     }
 
+    SECTION("AddSystems stops at the first refused system and returns its error") {
+        SystemScheduler Scheduler;
+        const plana::core::Result<void> Added = Scheduler.AddSystems({
+            MakeLoggingSystem("a.one", SystemStage::Input, Log),
+            MakeLoggingSystem("a.one", SystemStage::Input, Log),
+            MakeLoggingSystem("", SystemStage::Input, Log),
+            MakeLoggingSystem("a.two", SystemStage::Input, Log),
+        });
+        REQUIRE_FALSE(Added);
+        CHECK(Added.error().Code == plana::core::ErrorCode::Refused);
+        CHECK(Added.error().Message == "system 'a.one' is already registered");
+        CHECK(Scheduler.GetSystemCount() == 1);
+    }
+
     SECTION("unknown references fail the build and RunStage runs nothing") {
         SystemScheduler Scheduler;
         REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.one", SystemStage::Input, Log, {"a.typo"})));
@@ -204,7 +221,7 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
         CHECK(Ran.error().Message.find("the system schedule does not build") != std::string::npos);
         CHECK(Ran.error().Message.find("a.typo") != std::string::npos);
         CHECK(Log.empty());
-        CHECK(Scheduler.Inspect().StringOr("build_error").find("a.typo") != std::string::npos);
+        CHECK(Scheduler.Inspect().StringOr("BuildError").find("a.typo") != std::string::npos);
     }
 
     SECTION("cross-stage contradictions fail the build") {
@@ -274,12 +291,12 @@ TEST_CASE("SystemScheduler enable, removal and structural edits during a run", "
     CHECK(Scheduler.GetStageOrder(SystemStage::Input) == std::vector<std::string>{"engine.one"});
 
     const plana::core::Json Json = Scheduler.Inspect();
-    CHECK(Json["built"] == true);
-    CHECK(Json["system_count"] == 1);
-    REQUIRE(Json["stages"]["Input"].Size() == 1);
-    CHECK(Json["stages"]["Input"][0]["name"] == "engine.one");
-    CHECK(Json["stages"]["Input"][0]["run_count"] == 1);
-    CHECK(Json["stages"]["Animation"].IsEmpty());
+    CHECK(Json["Built"] == true);
+    CHECK(Json["SystemCount"] == 1);
+    REQUIRE(Json["Stages"]["Input"].Size() == 1);
+    CHECK(Json["Stages"]["Input"][0]["Name"] == "engine.one");
+    CHECK(Json["Stages"]["Input"][0]["RunCount"] == 1);
+    CHECK(Json["Stages"]["Animation"].IsEmpty());
 }
 
 TEST_CASE("SystemScheduler systems read and write World components and resources", "[world][ecs][scheduler]") {
@@ -336,7 +353,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     CHECK(Before->Ticks == 10);
     TargetWorld.Clear();
     CHECK(TargetWorld.HasResource<StepClock>());
-    CHECK(TargetWorld.Inspect().Find("resource_count")->AsU64() == 3u);  // TransformSyncCache, StepClock and FixedTime
+    CHECK(TargetWorld.Inspect().Find("ResourceCount")->AsU64() == 3u);  // TransformSyncCache, StepClock and FixedTime
     TargetWorld.RemoveResource<StepClock>();
     CHECK_FALSE(TargetWorld.HasResource<StepClock>());
     CHECK(TargetWorld.TryGetResource<StepClock>() == nullptr);
@@ -382,7 +399,7 @@ TEST_CASE("World requests reach the consuming system in send order and Clear dro
 
 TEST_CASE("World requests are sent by type name and dropped when no system took them for a tick", "[world][ecs]") {
     plana::world::World TargetWorld;
-    const plana::core::Result<void> Unknown = TargetWorld.SendRequestJson("PlayOnceRequest", {{"value", 1}});
+    const plana::core::Result<void> Unknown = TargetWorld.SendRequestJson("PlayOnceRequest", {{"Value", 1}});
     REQUIRE_FALSE(Unknown);
     CHECK(Unknown.error().Code == plana::core::ErrorCode::NotFound);
 
@@ -391,8 +408,8 @@ TEST_CASE("World requests are sent by type name and dropped when no system took 
     CHECK(std::ranges::any_of(Types, [](const plana::core::TypeDescriptor* Type) {
         return Type->Name == "PlayOnceRequest";
     }));
-    REQUIRE(TargetWorld.SendRequestJson("PlayOnceRequest", {{"value", 4}}));
-    const plana::core::Result<void> BadField = TargetWorld.SendRequestJson("PlayOnceRequest", {{"count", 4}});
+    REQUIRE(TargetWorld.SendRequestJson("PlayOnceRequest", {{"Value", 4}}));
+    const plana::core::Result<void> BadField = TargetWorld.SendRequestJson("PlayOnceRequest", {{"Count", 4}});
     REQUIRE_FALSE(BadField);
     CHECK(BadField.error().Code == plana::core::ErrorCode::InvalidData);
     TargetWorld.SendRequest(PlayOnceRequest{.Value = 5});
@@ -425,7 +442,7 @@ TEST_CASE("World messages are read by type name", "[world][ecs]") {
     const plana::core::Result<plana::core::Json> ThisTick = TargetWorld.ReadMessagesJson("BumpMessage");
     REQUIRE(ThisTick);
     REQUIRE(ThisTick->Size() == 1);
-    CHECK((*ThisTick)[plana::usize{0}]["strength"].AsI64() == 2);
+    CHECK((*ThisTick)[plana::usize{0}]["Strength"].AsI64() == 2);
 
     TargetWorld.ClearMessages();
     CHECK(TargetWorld.ReadMessages<BumpMessage>().empty());
@@ -441,7 +458,7 @@ TEST_CASE("SystemScheduler tie-order seed shuffles only unordered systems", "[wo
     REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("game.first", SystemStage::PrePhysics, Log, {}, {"game.g"})));
     REQUIRE(Scheduler.Build());
     const std::vector<std::string> Registered = Scheduler.GetStageOrder(SystemStage::PrePhysics);
-    CHECK_FALSE(Scheduler.GetTieOrderSeed().has_value());
+    CHECK_FALSE(Scheduler.TryGetTieOrderSeed().has_value());
 
     const auto IndexIn = [](const std::vector<std::string>& Order, const char* Name) {
         return std::ranges::find(Order, Name) - Order.begin();
@@ -581,10 +598,10 @@ TEST_CASE("SystemScheduler orders systems by the data they share", "[world][ecs]
         Add("game.move", SystemStage::PrePhysics, {}, Clock);
         REQUIRE(Scheduler.Build());
         CHECK(Scheduler.GetStageOrder(SystemStage::PrePhysics) == std::vector<std::string>{"game.move", "game.look"});
-        const plana::core::Json RunsAfter = Scheduler.Inspect()["stages"]["PrePhysics"][1]["runs_after"];
+        const plana::core::Json RunsAfter = Scheduler.Inspect()["Stages"]["PrePhysics"][1]["RunsAfter"];
         REQUIRE(RunsAfter.Size() == 1u);
-        CHECK(RunsAfter[0]["system"] == "game.move");
-        CHECK(RunsAfter[0]["because"] == "reads StepClock");
+        CHECK(RunsAfter[0]["System"] == "game.move");
+        CHECK(RunsAfter[0]["Because"] == "reads StepClock");
     }
 
     SECTION("a reader with Before reads the value of the last tick") {
@@ -720,7 +737,7 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
 
     const plana::core::Json Inspected = Scheduler.Inspect();
     std::vector<std::string> SyncPoints;
-    const plana::core::Json& Points = Inspected["sync_points"];
+    const plana::core::Json& Points = Inspected["SyncPoints"];
     for (plana::usize Index = 0; Index < Points.Size(); ++Index) {
         const std::string* Point = Points[Index].AsString();
         SyncPoints.emplace_back(Point != nullptr ? *Point : "");
@@ -739,7 +756,7 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
             "StateTransition.end",
         }
     );
-    CHECK(Inspected["stages"]["PrePhysics"][1]["sync_point"] == true);
+    CHECK(Inspected["Stages"]["PrePhysics"][1]["SyncPoint"] == true);
 }
 
 TEST_CASE("SystemScheduler runs request senders before the one taker", "[world][ecs][scheduler]") {
@@ -830,8 +847,8 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
     CHECK(Scheduler.GetStageOrder(PanelStage::Draw) == std::vector<std::string>{"panel.spawn", "panel.flush"});
 
     const plana::core::Json Inspected = Scheduler.Inspect();
-    CHECK(Inspected["stages"].Contains("Layout"));
-    CHECK(Inspected["stages"]["Draw"].Size() == 2);
+    CHECK(Inspected["Stages"].Contains("Layout"));
+    CHECK(Inspected["Stages"]["Draw"].Size() == 2);
 }
 
 TEST_CASE("SystemScheduler orders a system that writes only its own kind of entity by itself", "[world][scheduler]") {
@@ -862,9 +879,9 @@ TEST_CASE("SystemScheduler orders a system that writes only its own kind of enti
         Add("game.move", {});
         REQUIRE(Scheduler.Build());
         CHECK(Order() == std::vector<std::string>{"game.move", "engine.camera"});
-        const plana::core::Json RunsAfter = Scheduler.Inspect()["stages"]["Gameplay"][1]["runs_after"];
+        const plana::core::Json RunsAfter = Scheduler.Inspect()["Stages"]["Gameplay"][1]["RunsAfter"];
         REQUIRE(RunsAfter.Size() == 1u);
-        CHECK(RunsAfter[0]["because"] == "'engine.camera' writes Transform only with Camera");
+        CHECK(RunsAfter[0]["Because"] == "'engine.camera' writes Transform only with Camera");
     }
 
     SECTION("before the others") {

@@ -14,8 +14,10 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/gameplay/Multiplayer.h"
 #include "plana/gameplay/SaveGame.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/JobPools.h"
 #include "plana/runtime/Runtime.h"
@@ -65,9 +67,9 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& Config, gameplay::IG
     }
 
     const bool WantWindowGraphics =
-        (Self->Config.Mode == RuntimeMode::Window) && (Self->Config.Graphics != GraphicsMode::Disabled);
+        (Self->Config.Mode == RuntimeMode::Window) && (Self->Config.Graphics != GraphicsMode::Off);
     const bool WantHeadlessGraphics =
-        (Self->Config.Mode == RuntimeMode::Headless) && (Self->Config.Graphics == GraphicsMode::Enabled);
+        (Self->Config.Mode == RuntimeMode::Headless) && (Self->Config.Graphics == GraphicsMode::Required);
 
     platform::PlatformConfig PlatformConfig{};
     PlatformConfig.Mode = (Self->Config.Mode == RuntimeMode::Headless) ? platform::PlatformMode::Headless
@@ -96,9 +98,7 @@ core::Result<void> Runtime::Initialize(const RuntimeConfig& Config, gameplay::IG
     Self->WallTimer.Reset();
     Self->FrameTimer.Reset();
     Self->HotReloadPollTimer.Reset();
-    Self->AccumulatedLookDelta = core::Vec2{0.0f, 0.0f};
     Self->Latch.Reset();
-    Self->RightMouseLooking = false;
 
     Self->Initialized = true;
 
@@ -134,6 +134,13 @@ core::Result<void> Runtime::Impl::StartFileServices(StartedServices& Started) {
     Vfs.Initialize(VfsConfig);
     Started.VfsUp = true;
     Watcher.Clear();
+    if (Config.EnableHotReload) {
+        for (const std::string_view AnyFile : {"engine://any", "game://any"}) {
+            if (const std::string Path = Vfs.ResolveMountedWritePath(AnyFile); !Path.empty()) {
+                Watcher.WatchFolder(platform::Utf8ToPath(Path).parent_path());
+            }
+        }
+    }
     Particles.GetEffects().Clear();
     Particles.GetEffects().SetFileSystem(&Vfs);
     Sounds.GetCues().Clear();
@@ -185,13 +192,18 @@ core::Result<void> Runtime::Impl::StartSimulationServices(StartedServices& Start
         return core::Fail(std::move(AudioUp).error().WithContext("audio engine"));
     }
     Started.AudioUp = true;
-    if (Config.Mode == RuntimeMode::Window && Config.EnableAudioDevice) {
-        const u32 Prefill = audio::ComputeTargetBufferedFrames(Config.GetFixedTimestepSec());
-        if (const core::Result<void> Device = Audio.StartDevice(Config.AudioDeviceRingFrames, Prefill); !Device) {
-            PLANA_LOG_WARN("No audio output, ticks follow the OS clock: {}", Device.error().Message);
-        }
+    if (const core::Result<void> Device = StartAudioDevice(); !Device) {
+        PLANA_LOG_WARN("No audio output, ticks follow the OS clock: {}", Device.error().Message);
     }
     return {};
+}
+
+core::Result<void> Runtime::Impl::StartAudioDevice() {
+    if (Config.Mode != RuntimeMode::Window || !Config.EnableAudioDevice || Audio.IsDeviceRunning()) {
+        return {};
+    }
+    const u32 Prefill = audio::ComputeTargetBufferedFrames(Config.GetFixedTimestepSec());
+    return Audio.StartDevice(Config.AudioDeviceRingFrames, Prefill);
 }
 
 core::Result<void> LoadTuningFiles(world::World& Target, const platform::VirtualFileSystem& Vfs) {
@@ -220,9 +232,7 @@ void Runtime::Impl::WatchTuningFiles() {
     }
     for (const world::TuningSlot& Slot : ActiveWorld.GetTunings()) {
         const std::string Path = world::TuningFilePath(Slot);
-        if (const std::string Physical = Vfs.LooseFilePath(Path); !Physical.empty() && Vfs.Exists(Path)) {
-            WatchForHotReload(Watcher, Path, Physical);
-        }
+        WatchForHotReload(Watcher, Vfs, Path);
     }
 }
 
@@ -236,7 +246,7 @@ core::Result<void> Runtime::Impl::PrepareWorld() {
         world::FixedTime{
             .StepSec = Config.GetFixedTimestepSec(),
             .DeltaSec = static_cast<f32>(Config.GetFixedTimestepSec()),
-            .Deterministic = Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless),
+            .Deterministic = Config.UsesDeterministicClock(),
         }
     );
     Active.SetResource(world::FrameTime{});
@@ -244,6 +254,7 @@ core::Result<void> Runtime::Impl::PrepareWorld() {
     Active.SetResource(world::DrawnCamera{});
     Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
     Active.SetResource(gameplay::PlayerInputs{});
+    Active.SetResource(gameplay::MultiplayerResource{});
     if (core::Result<void> Registered = RegisterGameAndSystems(Active, Systems, GameModule); !Registered) {
         return Registered;
     }
@@ -256,6 +267,10 @@ core::Result<void> Runtime::Impl::PrepareWorld() {
     }
     WatchTuningFiles();
     LoadPlayerSettings();
+    const bool HasProfile = Config.Mode == RuntimeMode::Window;
+    OwnPersons =
+        ListLocalPersons(Config.Person ? *Config.Person : (HasProfile ? ReadOrMakePlayerProfile() : DefaultPerson));
+    LocalPersons = OwnPersons;
     Active.SetResource(gameplay::SaveSlotsResource{.Slots = ListSaveSlots()});
     return {};
 }
@@ -276,7 +291,7 @@ core::Result<void> Runtime::Impl::StartGraphics() {
 
     const core::Result<void> RendererUp = CandidateRenderer->Initialize(RenderConfig);
     if (!RendererUp) {
-        if (Config.Graphics == GraphicsMode::Enabled) {
+        if (Config.Graphics == GraphicsMode::Required) {
             return core::Fail(RendererUp.error().WithContext("the required Vulkan 1.3 renderer did not start"));
         }
         PLANA_LOG_WARN(
@@ -296,7 +311,7 @@ constexpr u32 TextureWithoutGpu = 0;
 
 [[nodiscard]] std::optional<ui::UiImageInfo> ReadUiImageSize(asset::AssetManager& Assets, std::string_view Path) {
     const asset::TextureLease Lease = Assets.LoadTextureSync(Path);
-    const asset::TextureAssetPtr Texture = Assets.GetTexture(Lease.Get());
+    const asset::TextureAssetPtr Texture = Assets.TryGetTexture(Lease.Get());
     if (!Texture) {
         return std::nullopt;
     }
@@ -339,38 +354,47 @@ constexpr u32 TextureWithoutGpu = 0;
 
 }  // namespace
 
+std::optional<ui::UiImageInfo> Runtime::Impl::ResolveUiImage(std::string_view Path) {
+    if (RendererLayer == nullptr) {
+        return ReadUiImageSize(Assets, Path);
+    }
+    const std::optional<render::UiImageTextureInfo> Image = RendererLayer->ResolveUiImage(Path);
+    if (!Image) {
+        return std::nullopt;
+    }
+    return ui::UiImageInfo{
+        .BindlessTextureIndex = Image->BindlessTextureIndex,
+        .SizePixels = core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
+    };
+}
+
+std::optional<ui::UiImageInfo> Runtime::ResolveUiImage(std::string_view Path) {
+    return Self->ResolveUiImage(Path);
+}
+
 core::Result<void> Runtime::Impl::StartUi() {
     render::Renderer* const Target = RendererLayer.get();
     UiVideos = std::make_unique<UiVideoPlayers>(
         Audio,
         Target != nullptr ? VideoTexturesOf(*Target) : VideoTexturesWithoutGpu(),
         [this](std::string_view VideoKey) -> core::Result<std::vector<u8>> {
-            const std::string Cooked = Assets.ResolveCookedPath(VideoKey);
-            if (Cooked.empty()) {
+            const std::optional<std::string> Cooked = Assets.FindCookedPath(VideoKey);
+            if (!Cooked) {
                 return core::Fail(core::ErrorCode::NotFound, "no cooked video has this key");
             }
-            return Vfs.ReadBytes(Cooked);
+            return Vfs.ReadBytes(*Cooked);
         }
     );
     auto CandidateUi = std::make_unique<ui::UiWorld>(ui::UiWorldConfig{
         .ReadFile = [this](std::string_view Path) -> core::Result<std::vector<u8>> {
             return Vfs.ReadBytes(Path);
         },
-        .ResolveImage = [this, Target](std::string_view Path) -> std::optional<ui::UiImageInfo> {
-            if (Target == nullptr) {
-                return ReadUiImageSize(Assets, Path);
-            }
-            const std::optional<render::UiImageTextureInfo> Image = Target->ResolveUiImage(Path);
-            if (!Image) {
-                return std::nullopt;
-            }
-            return ui::UiImageInfo{
-                .BindlessTextureIndex = Image->BindlessTextureIndex,
-                .SizePixels = core::Vec2{static_cast<f32>(Image->WidthPixels), static_cast<f32>(Image->HeightPixels)},
-            };
-        },
+        .ResolveImage =
+            [this](std::string_view Path) {
+                return ResolveUiImage(Path);
+            },
         .PlayVideo =
-            [this](const ui::UiVideoShow& Shown) {
+            [this](const ui::UiVideoPlayOptions& Shown) {
                 return UiVideos->Show(Shown);
             },
         .GlyphAtlasSizePixels = ui::UiWorldConfig{}.GlyphAtlasSizePixels,
@@ -388,8 +412,10 @@ core::Result<void> Runtime::Impl::StartUi() {
         Actions != nullptr) {
         CandidateUi->SetActionNames(Actions->Names);
     }
-    if (const core::Result<void> Styles = CandidateUi->LoadStyles(); !Styles) {
-        PLANA_LOG_ERROR("UI styles: {}; a screen that uses a wrong style does not open", Styles.error().Message);
+    if (const core::Result<std::string> WrongStyles = CandidateUi->LoadStyles(); !WrongStyles) {
+        PLANA_LOG_ERROR("UI styles did not load: {}; no screen that uses a style opens", WrongStyles.error().Message);
+    } else if (!WrongStyles->empty()) {
+        PLANA_LOG_ERROR("UI styles: {}; a screen that uses a wrong style does not open", *WrongStyles);
     }
     const std::vector<std::string> OsLanguages = PlatformLayer.GetPreferredLanguages();
     const ui::UiStartLanguage Start = ui::PickStartLanguage(
@@ -406,10 +432,12 @@ core::Result<void> Runtime::Impl::StartUi() {
     }
     CandidateUi->SetPseudoLocalized(Config.UiPseudoLocalized);
     if (Config.EnableHotReload) {
-        for (const std::string_view StylePath : ui::UiStyleFiles) {
-            if (const std::string Physical = Vfs.LooseFilePath(StylePath); !Physical.empty()) {
-                WatchForHotReload(Watcher, StylePath, Physical);
-            }
+        const auto Watch = [this](std::string_view Path) {
+            WatchForHotReload(Watcher, Vfs, Path);
+        };
+        std::ranges::for_each(ui::UiStyleFiles, Watch);
+        for (const std::string& Language : Config.Project.Languages) {
+            std::ranges::for_each(ui::ListStringTables(ui::UiPurpose::Runtime, Language), Watch);
         }
     }
     const ui::UiGlyphAtlasInfo Atlas = CandidateUi->GetGlyphAtlas();
@@ -450,6 +478,7 @@ core::Result<void> Runtime::Impl::LoadInitialContent() {
 }
 
 void Runtime::Impl::TearDown(const StartedServices& Started) {
+    Multiplayer = {};
     if (Started.AssetsUp) {
         Assets.Shutdown();
     }
@@ -473,6 +502,7 @@ void Runtime::Impl::TearDown(const StartedServices& Started) {
     ActiveWorld.RemoveResource<world::AudioClock>();
     Sequences.Release(Audio);
     Sounds.Release(Audio);
+    WeatherPlayer.Release(Audio);
     if (Started.AudioUp) {
         Audio.Shutdown();
     }
@@ -520,11 +550,7 @@ void Runtime::Shutdown() {
         }
     );
     Self->Initialized = false;
-    PLANA_LOG_INFO(
-        "Shutdown complete ({} frames, {} sim ticks)",
-        Self->Stats.FramesExecuted,
-        Self->Stats.SimTicksExecuted
-    );
+    PLANA_LOG_INFO("Shutdown complete ({} frames, {} sim ticks)", Self->Stats.FramesExecuted, Self->SimTick);
 }
 
 }  // namespace plana::runtime

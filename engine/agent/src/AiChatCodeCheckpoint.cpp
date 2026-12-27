@@ -10,6 +10,7 @@
 #include <stop_token>
 #include <utility>
 
+#include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -34,7 +35,7 @@ constexpr std::chrono::seconds GitTimeout{30};
     std::stop_source Overdue;
     const auto Deadline = std::chrono::steady_clock::now() + GitTimeout;
     core::Result<platform::FinishedProcess> Finished = platform::RunProcess(
-        platform::ProcessLaunchRequest{.ExecutablePath = Git, .Arguments = Arguments},
+        platform::ProcessLaunchOptions{.ExecutablePath = Git, .Arguments = Arguments},
         RepositoryRoot,
         Overdue.get_token(),
         [&] {
@@ -173,26 +174,26 @@ struct GitStatus {
     return platform::Utf8ToPath(Checkpoint.StorageDirectory) / std::format("file_{}", Index);
 }
 
-[[nodiscard]] const char* OriginName(AiChatFileOrigin Origin) {
+[[nodiscard]] const char* OriginName(AiChatFileBefore Origin) {
     switch (Origin) {
-        case AiChatFileOrigin::Committed:
+        case AiChatFileBefore::Committed:
             return "committed";
-        case AiChatFileOrigin::Saved:
+        case AiChatFileBefore::SavedCopy:
             return "saved";
-        case AiChatFileOrigin::Missing:
+        case AiChatFileBefore::DidNotExist:
             return "missing";
     }
     return "committed";
 }
 
-[[nodiscard]] AiChatFileOrigin ParseOrigin(std::string_view Name) {
+[[nodiscard]] AiChatFileBefore ParseOrigin(std::string_view Name) {
     if (Name == "saved") {
-        return AiChatFileOrigin::Saved;
+        return AiChatFileBefore::SavedCopy;
     }
     if (Name == "missing") {
-        return AiChatFileOrigin::Missing;
+        return AiChatFileBefore::DidNotExist;
     }
-    return AiChatFileOrigin::Committed;
+    return AiChatFileBefore::Committed;
 }
 
 // What an undo brings back for this file is what it holds now.
@@ -337,14 +338,14 @@ core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) 
     for (const std::string& Path : Candidates) {
         const std::string HashNow = HashPath(PhysicalPath(Checkpoint.RepositoryRoot, Path));
         const auto Before = std::ranges::find(Checkpoint.DirtyBefore, Path, &AiChatCodeCheckpoint::DirtyFile::Path);
-        AiChatChangedFile Changed{.Path = Path, .Origin = AiChatFileOrigin::Committed, .HashAfter = HashNow};
+        AiChatChangedFile Changed{.Path = Path, .Origin = AiChatFileBefore::Committed, .HashAfter = HashNow};
         if (Before != Checkpoint.DirtyBefore.end()) {
             if (HashNow == Before->Hash) {
                 continue;
             }
-            Changed.Origin = Before->Exists ? AiChatFileOrigin::Saved : AiChatFileOrigin::Missing;
+            Changed.Origin = Before->Exists ? AiChatFileBefore::SavedCopy : AiChatFileBefore::DidNotExist;
         } else {
-            Changed.Origin = Committed->contains(Path) ? AiChatFileOrigin::Committed : AiChatFileOrigin::Missing;
+            Changed.Origin = Committed->contains(Path) ? AiChatFileBefore::Committed : AiChatFileBefore::DidNotExist;
         }
         Checkpoint.Changed.push_back(std::move(Changed));
     }
@@ -372,7 +373,7 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
         std::string Error;
         bool Done = false;
         switch (File.Origin) {
-            case AiChatFileOrigin::Committed: {
+            case AiChatFileBefore::Committed: {
                 const core::Result<std::vector<std::string>> Restored = RunGit(
                     Checkpoint.RepositoryRoot,
                     {"restore", "--source=" + Checkpoint.HeadBefore, "--worktree", "--", File.Path}
@@ -383,7 +384,7 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
                 }
                 break;
             }
-            case AiChatFileOrigin::Saved: {
+            case AiChatFileBefore::SavedCopy: {
                 const auto Before =
                     std::ranges::find(Checkpoint.DirtyBefore, File.Path, &AiChatCodeCheckpoint::DirtyFile::Path);
                 if (Before == Checkpoint.DirtyBefore.end()) {
@@ -403,7 +404,7 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
                 }
                 break;
             }
-            case AiChatFileOrigin::Missing:
+            case AiChatFileBefore::DidNotExist:
                 Done = std::filesystem::remove(Physical, FileError) || !FileError;
                 if (!Done) {
                     Error = FileError.message();
@@ -420,44 +421,52 @@ AiChatCodeUndoResult UndoAiChatCodeCheckpoint(const AiChatCodeCheckpoint& Checkp
     return Result;
 }
 
-std::vector<AiChatCodeCheckpoint> ReadAiChatCodeCheckpoints(std::string_view Directory) {
+core::Result<std::vector<AiChatCodeCheckpoint>> ReadAiChatCodeCheckpoints(std::string_view Directory) {
     std::vector<AiChatCodeCheckpoint> Checkpoints;
-    const std::string Text =
-        platform::ReadFileText(platform::Utf8ToPath(Directory) / "checkpoints.json").value_or(std::string());
-    const core::Json Root = core::Json::Parse(Text).value_or(core::Json());
-    if (!Root.IsObject() || !Root.Contains("checkpoints") || !Root["checkpoints"].IsArray()) {
-        return Checkpoints;
+    const std::filesystem::path ListFile = platform::Utf8ToPath(Directory) / "checkpoints.json";
+    const core::Result<core::Json> Root = platform::ReadJsonFile(ListFile);
+    if (!Root) {
+        if (Root.error().Code == core::ErrorCode::NotFound) {
+            return Checkpoints;
+        }
+        return core::Fail(Root.error());
     }
-    for (const core::Json& Entry : Root["checkpoints"].Elements()) {
+    if (!Root->IsObject() || !(*Root)["Checkpoints"].IsArray()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'{}' needs a \"Checkpoints\" array", platform::PathToUtf8(ListFile))
+        );
+    }
+    for (const core::Json& Entry : (*Root)["Checkpoints"].Elements()) {
         if (!Entry.IsObject()) {
             continue;
         }
         AiChatCodeCheckpoint Checkpoint;
-        Checkpoint.RepositoryRoot = Entry.StringOr("repository_root");
-        Checkpoint.StorageDirectory = Entry.StringOr("storage_directory");
-        Checkpoint.HeadBefore = Entry.StringOr("head_before");
-        Checkpoint.HeadMoved = Entry["head_moved"].AsBool().value_or(false);
-        Checkpoint.Finished = Entry["finished"].AsBool().value_or(true);
-        for (const core::Json& Path : Entry["ignored_before"].Elements()) {
+        Checkpoint.RepositoryRoot = Entry.StringOr("RepositoryRoot");
+        Checkpoint.StorageDirectory = Entry.StringOr("StorageDirectory");
+        Checkpoint.HeadBefore = Entry.StringOr("HeadBefore");
+        Checkpoint.HeadMoved = Entry["HeadMoved"].AsBool().value_or(false);
+        Checkpoint.Finished = Entry["Finished"].AsBool().value_or(true);
+        for (const core::Json& Path : Entry["IgnoredBefore"].Elements()) {
             if (const std::string* const Ignored = Path.AsString(); Ignored != nullptr) {
                 Checkpoint.IgnoredBefore.insert(*Ignored);
             }
         }
-        for (const core::Json& File : Entry["dirty_before"].Elements()) {
+        for (const core::Json& File : Entry["DirtyBefore"].Elements()) {
             Checkpoint.DirtyBefore.push_back(
                 AiChatCodeCheckpoint::DirtyFile{
-                    .Path = File.StringOr("path"),
-                    .Exists = File["exists"].AsBool().value_or(false),
-                    .Hash = File.StringOr("hash"),
+                    .Path = File.StringOr("Path"),
+                    .Exists = File["Exists"].AsBool().value_or(false),
+                    .Hash = File.StringOr("Hash"),
                 }
             );
         }
-        for (const core::Json& File : Entry["changed"].Elements()) {
+        for (const core::Json& File : Entry["Changed"].Elements()) {
             Checkpoint.Changed.push_back(
                 AiChatChangedFile{
-                    .Path = File.StringOr("path"),
-                    .Origin = ParseOrigin(File.StringOr("origin")),
-                    .HashAfter = File.StringOr("hash_after"),
+                    .Path = File.StringOr("Path"),
+                    .Origin = ParseOrigin(File.StringOr("Origin")),
+                    .HashAfter = File.StringOr("HashAfter"),
                 }
             );
         }
@@ -474,35 +483,28 @@ core::Result<void> WriteAiChatCodeCheckpoints(
     for (const AiChatCodeCheckpoint& Checkpoint : Checkpoints) {
         core::Json Dirty = core::Json::MakeArray();
         for (const AiChatCodeCheckpoint::DirtyFile& File : Checkpoint.DirtyBefore) {
-            Dirty.PushBack({{"path", File.Path}, {"exists", File.Exists}, {"hash", File.Hash}});
+            Dirty.PushBack({{"Path", File.Path}, {"Exists", File.Exists}, {"Hash", File.Hash}});
         }
         core::Json Changed = core::Json::MakeArray();
         for (const AiChatChangedFile& File : Checkpoint.Changed) {
-            Changed.PushBack(
-                {{"path", File.Path}, {"origin", OriginName(File.Origin)}, {"hash_after", File.HashAfter}}
-            );
+            Changed.PushBack({{"Path", File.Path}, {"Origin", OriginName(File.Origin)}, {"HashAfter", File.HashAfter}});
         }
         List.PushBack({
-            {"repository_root", Checkpoint.RepositoryRoot},
-            {"storage_directory", Checkpoint.StorageDirectory},
-            {"head_before", Checkpoint.HeadBefore},
-            {"head_moved", Checkpoint.HeadMoved},
-            {"finished", Checkpoint.Finished},
-            {"ignored_before",
+            {"RepositoryRoot", Checkpoint.RepositoryRoot},
+            {"StorageDirectory", Checkpoint.StorageDirectory},
+            {"HeadBefore", Checkpoint.HeadBefore},
+            {"HeadMoved", Checkpoint.HeadMoved},
+            {"Finished", Checkpoint.Finished},
+            {"IgnoredBefore",
              std::vector<std::string>(Checkpoint.IgnoredBefore.begin(), Checkpoint.IgnoredBefore.end())},
-            {"dirty_before", std::move(Dirty)},
-            {"changed", std::move(Changed)},
+            {"DirtyBefore", std::move(Dirty)},
+            {"Changed", std::move(Changed)},
         });
     }
-    std::error_code FileError;
-    const std::filesystem::path Root = platform::Utf8ToPath(Directory);
-    std::filesystem::create_directories(Root, FileError);
-    std::ofstream Stream(Root / "checkpoints.json", std::ios::binary | std::ios::trunc);
-    if (!Stream.is_open()) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot write checkpoints.json in '{}'", Directory));
-    }
-    Stream << core::ToCanonicalJsonText(core::Json{{"checkpoints", std::move(List)}});
-    return {};
+    return platform::WriteFileAtomic(
+        platform::Utf8ToPath(Directory) / "checkpoints.json",
+        core::TextBytes(core::ToCanonicalJsonText(core::Json{{"Checkpoints", std::move(List)}}))
+    );
 }
 
 }  // namespace plana::agent

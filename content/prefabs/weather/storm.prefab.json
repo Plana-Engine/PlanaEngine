@@ -1,0 +1,21 @@
+{
+  "SchemaVersion": 5,
+  "SceneName": "storm",
+  "Entities": [
+    {
+      "Name": "Weather",
+      "Components": {
+        "Transform": {},
+        "Weather": {
+          "CloudColor": [0.5, 0.96, 1.85],
+          "CloudCoverRatio": 1.0,
+          "CloudTransmittanceRatio": 0.12,
+          "FogDensityPerM": 0.006,
+          "LightningsPerSec": 0.1,
+          "RainPerHourMm": 40.0,
+          "WindSpeedMps": 8.0
+        }
+      }
+    }
+  ]
+}

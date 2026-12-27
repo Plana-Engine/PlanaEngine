@@ -60,7 +60,7 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
         const world::EntityId Entity = World.Resolve(Player.Controlled);
         const auto* Character = World.TryGet<physics::CharacterControllerComponent>(Entity);
         auto* MoveIntent = World.TryGet<physics::CharacterMoveInputComponent>(Entity);
-        if (Character == nullptr || MoveIntent == nullptr || !Character->Enabled) {
+        if (Character == nullptr || MoveIntent == nullptr || !Character->Enabled || World.IsSteeredElsewhere(Entity)) {
             return;
         }
         if (const auto Camera = std::ranges::find(Cameras, Entity, &FollowingCamera::Followed);

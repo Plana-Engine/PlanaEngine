@@ -37,7 +37,7 @@ struct MoverRun {
     }
 
     [[nodiscard]] u64 GetTicks() {
-        return Engine.Inspect()["stats"]["sim_ticks_executed"].AsU64().value_or(0);
+        return Engine.Inspect()["Stats"]["SimTicksExecuted"].AsU64().value_or(0);
     }
 
     void StepTicks(u64 Ticks) {
@@ -90,7 +90,7 @@ TEST_CASE("A kinematic mover moves to an offset from its rest pose and back, say
         Catch::Approx(0.0f).margin(1e-4)
     );
 
-    REQUIRE(WorldRef.SendRequestJson("MoverMoveRequest", {{"mover", WorldRef.GetUuid(Run.Door).ToString()}}));
+    REQUIRE(WorldRef.SendRequestJson("MoverMoveRequest", {{"Mover", WorldRef.GetUuid(Run.Door).ToString()}}));
     Run.StepTicks(15);
     CHECK(Run.GetTransform().Position.Y == Catch::Approx(0.0).margin(1e-6));
     CHECK(glm::abs(Run.GetTransform().Rotation.w) == Catch::Approx(1.0f));
@@ -142,4 +142,26 @@ TEST_CASE("A request during a move starts from where the mover is; one for anoth
     Run.StepTicks(10);
     CHECK(Run.GetTransform().Position.Z == Catch::Approx(0.0).margin(1e-6));
     CHECK(Run.ReachedCount == 1u);
+}
+
+TEST_CASE("A kinematic mover placed elsewhere moves from its new place", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    MoverRun Run;
+    world::World& WorldRef = Run.Engine.GetWorld();
+    Run.StepTicks(1);
+    WorldRef.Get<gameplay::KinematicMoverComponent>(Run.Door).MoveDurationSec = 0.0f;
+    const auto MoveUp = [&](f32 UpM) {
+        WorldRef.SendRequest(
+            gameplay::MoverMoveRequest{.Mover = WorldRef.MakeRef(Run.Door), .OffsetM = core::Vec3{0.0f, UpM, 0.0f}}
+        );
+        Run.StepTicks(1);
+    };
+    MoveUp(2.0f);
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        Run.Door,
+        world::TransformComponent{.Position = Run.GetTransform().Position.Translated(core::Vec3{5.0f, 0.0f, 0.0f})}
+    );
+    MoveUp(0.0f);
+    CHECK(Run.GetTransform().Position.X == Catch::Approx(6.0));
+    CHECK(Run.GetTransform().Position.Y == Catch::Approx(0.0).margin(1e-6));
 }

@@ -60,7 +60,7 @@ std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
     std::vector<f32> All;
     std::vector<f32> Tick(static_cast<usize>(TickFrames) * 2u);
     for (u32 Index = 0; Index < Ticks; ++Index) {
-        REQUIRE(Engine.ReadFrames(TickFrames, Tick) == TickFrames);
+        REQUIRE(Engine.MixFrames(TickFrames, Tick) == TickFrames);
         All.insert(All.end(), Tick.begin(), Tick.end());
     }
     return All;
@@ -124,7 +124,7 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
     audio::AudioEngine Engine;
     const audio::AudioStreamHandle Music = OpenTrack(Engine);
     CHECK(Engine.GetStreamLengthFrames(Music) == Track.Cooked->TotalFrames);
-    CHECK(Engine.Inspect()["streams"].Elements()[0]["source"] == "paudio");
+    CHECK(Engine.Inspect()["Streams"].Elements()[0]["Source"] == "paudio");
     Engine.Play(Music);
     const std::vector<f32> Played = ReadTicks(Engine, static_cast<u32>(TwelveSec / TickFrames));
     CHECK(Engine.GetStreamCursorFrames(Music) == Track.Cooked->TotalFrames);
@@ -248,9 +248,9 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
 
     // Closed before cooking again: Windows cannot replace a file that is still open.
     const core::Json Manifest = plana::test::ReadJsonFile(Cooked / "asset_manifest.json");
-    REQUIRE(Manifest["assets"].Contains("engine://music/tone.wav"));
-    CHECK(Manifest["assets"]["engine://music/tone.wav"]["kind"] == "Audio");
-    CHECK(Manifest["assets"]["engine://music/tone.wav"]["cooked_path"] == Summary->CookedRelativePath);
+    REQUIRE(Manifest["Assets"].Contains("engine://music/tone.wav"));
+    CHECK(Manifest["Assets"]["engine://music/tone.wav"]["Kind"] == "Audio");
+    CHECK(Manifest["Assets"]["engine://music/tone.wav"]["CookedPath"] == Summary->CookedRelativePath);
 
     const core::Result<cooker::AudioCookSummary> Again = cooker::CookAudioFile(Wav.string(), Cooked.string());
     if (!Again) {

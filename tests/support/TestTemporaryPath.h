@@ -1,7 +1,9 @@
 #pragma once
 
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <ios>
 #include <random>
 #include <sstream>
@@ -35,7 +37,7 @@ inline std::filesystem::path MakeUniqueTemporaryPath(std::string_view Stem, std:
 class ScopedTemporaryDirectory {
 public:
     explicit ScopedTemporaryDirectory(std::string_view Name)
-        : Path(MakeUniqueTemporaryPath(Name)) {
+        : Path(MakeUniqueTemporaryPath(std::format("{}_{}", Name, NextNumber()))) {
         std::error_code Ec;
         std::filesystem::remove_all(Path, Ec);
         std::filesystem::create_directories(Path, Ec);
@@ -54,6 +56,12 @@ public:
     ScopedTemporaryDirectory& operator=(const ScopedTemporaryDirectory&) = delete;
 
     std::filesystem::path Path;
+
+private:
+    [[nodiscard]] static u32 NextNumber() {
+        static std::atomic<u32> Made{0};
+        return Made++;
+    }
 };
 
 }  // namespace plana::test

@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "plana/cooker/WaterFlowSimulation.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 
 using namespace plana;
 
@@ -60,7 +60,7 @@ bool AreSameBytes(const std::vector<cooker::WaterAverageCell>& A, const std::vec
 }  // namespace
 
 TEST_CASE("Water at rest around an island stays at rest", "[cooker][water]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     const cooker::WaterTerrain Terrain = MakeTerrain(40, 30, 0.25f, [](u32 X, u32 Z) {
         const bool IsWall = X == 0 || Z == 0 || X == 39 || Z == 29;
@@ -81,7 +81,7 @@ TEST_CASE("Water at rest around an island stays at rest", "[cooker][water]") {
 }
 
 TEST_CASE("A finer grid takes over the water of a coarser one", "[cooker][water]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     const auto Basin = [](u32 X, u32 Z) {
         return X == 0 || Z == 0 || X == 15 || Z == 11 ? 5.0f : 0.1f * static_cast<f32>((X * 7 + Z * 13) % 9);
@@ -108,7 +108,7 @@ TEST_CASE("A finer grid takes over the water of a coarser one", "[cooker][water]
 }
 
 TEST_CASE("Water on an even slope settles at the depth Manning's formula gives", "[cooker][water]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     constexpr f32 Roughness = 0.03f;
     constexpr f32 FlowSquareMPerSec = 0.5f;
@@ -134,7 +134,7 @@ TEST_CASE("Water on an even slope settles at the depth Manning's formula gives",
 }
 
 TEST_CASE("Water backs up in front of a sill as high as the energy balance says", "[cooker][water]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     constexpr f32 CellSizeM = 0.2f;
     constexpr f32 FlowSquareMPerSec = 1.53f;
@@ -156,7 +156,7 @@ TEST_CASE("The same river gives the same bytes on any number of workers", "[cook
     const cooker::WaterTerrain Terrain = MakeRockyBrook();
     std::vector<std::vector<cooker::WaterAverageCell>> Runs;
     for (const u32 Workers : {1u, 3u, 3u}) {
-        core::JobSystem Jobs;
+        core::JobPool Jobs;
         Jobs.Initialize(Workers);
         core::Result<cooker::WaterFlowSimulation> Simulation =
             cooker::WaterFlowSimulation::Create(Terrain, FeedAcross(Terrain, 2, 0.3f), 0.04f, Jobs);
@@ -169,7 +169,7 @@ TEST_CASE("The same river gives the same bytes on any number of workers", "[cook
 }
 
 TEST_CASE("Water that cannot leave or has no ground under it is refused", "[cooker][water]") {
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     Jobs.Initialize();
     const cooker::WaterTerrain Basin = MakeTerrain(12, 12, 0.5f, [](u32 X, u32 Z) {
         return X == 0 || Z == 0 || X == 11 || Z == 11 ? 1000.0f : 0.0f;

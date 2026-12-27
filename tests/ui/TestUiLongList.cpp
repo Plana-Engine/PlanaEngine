@@ -7,11 +7,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/ui/UiComponents.h"
@@ -24,7 +24,7 @@ using namespace plana;
 namespace {
 
 struct ContentResource {
-    static constexpr std::string_view ResourceName = "Content";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<std::string> Files;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -35,37 +35,37 @@ struct ContentResource {
 };
 
 constexpr const char* BrowserScreen = R"({
-  "schema_version": 5,
-  "screen": "browser",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "files", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
-               "overflow_y": "Scroll"},
-      "ScrollPosition": {"bar": "scroll_bar"},
-      "UiList": {"from": "Content.files", "template": "game://ui/file_row.ui.json", "virtual": true}}}
+  "SchemaVersion": 5,
+  "Screen": "browser",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "files", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "600px", "Height": "400px",
+               "OverflowY": "Scroll"},
+      "ScrollPosition": {"Bar": "scroll_bar"},
+      "UiList": {"From": "Content.Files", "Template": "game://ui/file_row.ui.json", "Virtual": true}}}
   ]
 })";
 
 constexpr const char* RowTemplate = R"({
-  "schema_version": 5,
-  "screen": "file_row",
-  "entities": [
-    {"name": "row", "components": {
-      "Node": {"height": "40px"},
-      "Button": {"style": "row"}}},
-    {"name": "label", "components": {
+  "SchemaVersion": 5,
+  "Screen": "file_row",
+  "Entities": [
+    {"Name": "row", "Components": {
+      "Node": {"Height": "40px"},
+      "Button": {"Style": "row"}}},
+    {"Name": "label", "Components": {
       "Node": {},
-      "Text": {"key": "file", "style": "body"},
-      "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item"}]},
-      "ChildOf": {"parent": "row"}}}
+      "Text": {"Key": "file", "Style": "body"},
+      "UiBind": {"Bindings": [{"To": "Text.Args.name", "From": "item"}]},
+      "ChildOf": {"Parent": "row"}}}
   ]
 })";
 
 core::Json Parse(std::string_view Text) {
     core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
-    return std::move(Parsed).value_or(core::Json());
+    return test::ValueOf(Parsed);
 }
 
 std::string Replaced(std::string_view Text, std::string_view Old, std::string_view New) {
@@ -124,8 +124,8 @@ struct BrowserWorld {
         ));
     }
 
-    ui::UiInputUse Input(const ui::UiInput& Frame) {
-        ui::UiInputUse Used = Ui.HandleInput(Frame);
+    ui::UiInputResult Input(const ui::UiInput& Frame) {
+        ui::UiInputResult Used = Ui.HandleInput(Frame);
         Update();
         return Used;
     }
@@ -153,11 +153,11 @@ struct BrowserWorld {
     // The file name the row showing Index binds into its label.
     std::string LabelOf(u32 Index) {
         const ui::UiListRuntimeComponent& Shown = Rows();
-        for (usize Row = 0; Row < Shown.Items.size(); ++Row) {
-            if (Shown.ItemIndexes[Row] != Index) {
+        for (usize Row = 0; Row < Shown.RowEntities.size(); ++Row) {
+            if (Shown.RowItemIndexes[Row] != Index) {
                 continue;
             }
-            const world::EntityId RowEntity = Ui.GetWorld().Resolve(Shown.Items[Row]);
+            const world::EntityId RowEntity = Ui.GetWorld().Resolve(Shown.RowEntities[Row]);
             std::string Label;
             Ui.GetWorld().Each<ui::TextComponent, world::ChildOfComponent>(
                 [&](world::EntityId, const ui::TextComponent& Text, const world::ChildOfComponent& Parent) {
@@ -174,9 +174,9 @@ struct BrowserWorld {
 
     world::EntityId RowOf(u32 Index) {
         const ui::UiListRuntimeComponent& Shown = Rows();
-        for (usize Row = 0; Row < Shown.Items.size(); ++Row) {
-            if (Shown.ItemIndexes[Row] == Index) {
-                return Ui.GetWorld().Resolve(Shown.Items[Row]);
+        for (usize Row = 0; Row < Shown.RowEntities.size(); ++Row) {
+            if (Shown.RowItemIndexes[Row] == Index) {
+                return Ui.GetWorld().Resolve(Shown.RowEntities[Row]);
             }
         }
         return {};
@@ -191,8 +191,8 @@ TEST_CASE("A virtual list makes only the rows in view of a long array", "[ui][li
 
     // 400 px of 40 px rows in view: rows 0-9, and row 10 for the focus to move onto.
     const ui::UiListRuntimeComponent& Rows = Test.Rows();
-    CHECK(Rows.ItemCount == 1000u);
-    CHECK(Rows.ItemIndexes == std::vector<u32>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
+    CHECK(Rows.ShownItemCount == 1000u);
+    CHECK(Rows.RowItemIndexes == std::vector<u32>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
     CHECK(Test.LabelOf(3) == "file_3");
 
     const ui::NodeRuntimeComponent& List = Test.Placed(Test.List());
@@ -208,7 +208,7 @@ TEST_CASE("The mouse wheel scrolls a virtual list and its rows follow", "[ui][li
     const core::Vec2 OverList{200.0f, 150.0f};
     const world::EntityId FirstRow = Test.RowOf(5);
 
-    const ui::UiInputUse Used =
+    const ui::UiInputResult Used =
         Test.Input(ui::UiInput{.PointerPresent = true, .PointerPixels = OverList, .WheelSteps = -5.0f});
     CHECK(Used.WheelUsed);
     CHECK(Test.ScrollOffset() == 480.0f);
@@ -216,8 +216,8 @@ TEST_CASE("The mouse wheel scrolls a virtual list and its rows follow", "[ui][li
 
     // 480 px down: rows 12-21 in view, 11 and 22 beside them; row 5 went away, row 12 sits at the list's top.
     const ui::UiListRuntimeComponent& Rows = Test.Rows();
-    CHECK(Rows.ItemIndexes.front() == 11u);
-    CHECK(Rows.ItemIndexes.back() == 22u);
+    CHECK(Rows.RowItemIndexes.front() == 11u);
+    CHECK(Rows.RowItemIndexes.back() == 22u);
     CHECK_FALSE(Test.Ui.GetWorld().IsAlive(FirstRow));
     CHECK(Test.LabelOf(12) == "file_12");
     const ui::NodeRuntimeComponent& List = Test.Placed(Test.List());
@@ -229,12 +229,12 @@ TEST_CASE("The mouse wheel scrolls a virtual list and its rows follow", "[ui][li
         Test.Input(ui::UiInput{.PointerPresent = true, .PointerPixels = OverList, .WheelSteps = -1000.0f});
         CHECK(Test.ScrollOffset() == (1000.0f * 40.0f) - 400.0f);
         Test.Update();
-        CHECK(Test.Rows().ItemIndexes.back() == 999u);
+        CHECK(Test.Rows().RowItemIndexes.back() == 999u);
         CHECK(Test.LabelOf(999) == "file_999");
     }
 
     SECTION("a wheel away from the list scrolls nothing") {
-        const ui::UiInputUse Away = Test.Input(
+        const ui::UiInputResult Away = Test.Input(
             ui::UiInput{.PointerPresent = true, .PointerPixels = core::Vec2{1500.0f, 900.0f}, .WheelSteps = -3.0f}
         );
         CHECK_FALSE(Away.WheelUsed);
@@ -297,7 +297,7 @@ TEST_CASE("The scroll bar's thumb drags the list, and a press on its track jumps
     // thumb of the style's 32 px minimum, travelling 368 px for 39600 px of scrolling.
     const f32 Reach = (1000.0f * 40.0f) - 400.0f;
 
-    const ui::UiInputUse Pressed = Test.Input(PointerAt(core::Vec2{695.0f, 480.0f}, true, true, false));
+    const ui::UiInputResult Pressed = Test.Input(PointerAt(core::Vec2{695.0f, 480.0f}, true, true, false));
     CHECK(Pressed.PointerUsed);
     // The thumb's middle went under the pointer: its top at 480 - 16 - 100 = 364 of 368 px.
     CHECK(Test.ScrollOffset() == (364.0f / 368.0f) * Reach);
@@ -307,7 +307,7 @@ TEST_CASE("The scroll bar's thumb drags the list, and a press on its track jumps
     CHECK(Test.ScrollOffset() == (184.0f / 368.0f) * Reach);
     Test.Input(PointerAt(core::Vec2{695.0f, 20.0f}, false, true, false));
     CHECK(Test.ScrollOffset() == 0.0f);
-    const ui::UiInputUse Released = Test.Input(PointerAt(core::Vec2{695.0f, 20.0f}, false, false, true));
+    const ui::UiInputResult Released = Test.Input(PointerAt(core::Vec2{695.0f, 20.0f}, false, false, true));
     CHECK(Released.Actions.empty());
 
     SECTION("letting go ends the drag") {
@@ -330,8 +330,7 @@ TEST_CASE("The scroll bar sits inside the list's border and follows the display 
     Test.DisplayHeight = 540;
     REQUIRE(Test.Ui.LoadScreen(
         "game://ui/browser.ui.json",
-        Edited(BrowserScreen, R"("overflow_y": "Scroll")", R"("overflow_y": "Scroll", "border_top_pixels": 4,
-               "border_bottom_pixels": 4, "border_right_pixels": 4)")
+        Edited(BrowserScreen, R"("OverflowY": "Scroll")", R"("OverflowY": "Scroll", "BorderPixels": 4)")
     ));
     Test.Update();
     Test.Update();
@@ -376,8 +375,8 @@ TEST_CASE("Shrinking the array of a scrolled virtual list keeps rows in range", 
     Test.Files().resize(3);
     Test.Update();
     Test.Update();
-    CHECK(Test.Rows().ItemCount == 3u);
-    CHECK(Test.Rows().ItemIndexes == std::vector<u32>{0, 1, 2});
+    CHECK(Test.Rows().ShownItemCount == 3u);
+    CHECK(Test.Rows().RowItemIndexes == std::vector<u32>{0, 1, 2});
     CHECK(Test.LabelOf(2) == "file_2");
 }
 
@@ -386,13 +385,13 @@ TEST_CASE("A virtual list that cannot scroll or has no fixed row height is refus
     BrowserWorld Test;
     CHECK_FALSE(Test.Ui.LoadScreen(
         "game://ui/browser.ui.json",
-        Edited(BrowserScreen, R"("overflow_y": "Scroll")", R"("overflow_y": "Clip")")
+        Edited(BrowserScreen, R"("OverflowY": "Scroll")", R"("OverflowY": "Clip")")
     ));
     CHECK_FALSE(Test.Ui.LoadScreen(
         "game://ui/browser.ui.json",
-        Edited(BrowserScreen, R"("ScrollPosition": {"bar": "scroll_bar"},)", "")
+        Edited(BrowserScreen, R"("ScrollPosition": {"Bar": "scroll_bar"},)", "")
     ));
-    Test.Template = Replaced(RowTemplate, R"("height": "40px")", R"("height": "10%")");
+    Test.Template = Replaced(RowTemplate, R"("Height": "40px")", R"("Height": "10%")");
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/browser.ui.json", Parse(BrowserScreen)));
 }
 
@@ -419,7 +418,7 @@ struct CountedFileItem {
 };
 
 struct CountedContentResource {
-    static constexpr std::string_view ResourceName = "CountedContent";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
     std::vector<CountedFileItem> Files;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
@@ -441,7 +440,7 @@ TEST_CASE("A virtual list reads only the elements of the rows in view", "[ui][li
         Files[Index].Label = std::format("file_{}", Index);
     }
 
-    const std::string CountedRow = Replaced(RowTemplate, R"("from": "item")", R"("from": "item.label")");
+    const std::string CountedRow = Replaced(RowTemplate, R"("From": "item")", R"("From": "item.Label")");
     ui::UiWorld Ui{ui::UiWorldConfig{
         .ReadFile = [&CountedRow](std::string_view Path) -> core::Result<std::vector<u8>> {
             if (Path == "game://ui/file_row.ui.json") {
@@ -455,7 +454,7 @@ TEST_CASE("A virtual list reads only the elements of the rows in view", "[ui][li
     Ui.SetGameWorld(&Game);
     REQUIRE(Ui.LoadScreen(
         "game://ui/browser.ui.json",
-        Edited(BrowserScreen, R"("from": "Content.files")", R"("from": "CountedContent.files")")
+        Edited(BrowserScreen, R"("From": "Content.Files")", R"("From": "CountedContent.Files")")
     ));
 
     const auto Update = [&] {

@@ -1,0 +1,14 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "cover",
+  "Entities": [
+    {
+      "Name": "Cover",
+      "Components": {
+        "Collider": {},
+        "Transform": {}
+      }
+    }
+  ]
+}

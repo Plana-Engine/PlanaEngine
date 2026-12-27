@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "plana/asset/AssetTypes.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 

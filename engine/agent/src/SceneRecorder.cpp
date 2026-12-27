@@ -125,9 +125,9 @@ void SceneRecorder::DrawStill(const render::ImageRgba8& Image, u32 Still) {
         {.Left = Column * CellWidth, .Top = Row * CellHeight, .Width = CellWidth, .Height = CellHeight}
     );
     Stills.PushBack({
-        {"time_sec", static_cast<f64>(FramesTaken + 1u) / static_cast<f64>(Current.FramesPerSec)},
-        {"column", Column},
-        {"row", Row},
+        {"AtSec", static_cast<f64>(FramesTaken) / static_cast<f64>(Current.FramesPerSec)},
+        {"Column", Column},
+        {"Row", Row},
     });
 }
 
@@ -201,7 +201,7 @@ core::Result<void> SceneRecorder::StartEncoder(const render::ImageRgba8& First) 
     EncoderErrors.clear();
     Encoder = std::make_unique<platform::ChildProcess>();
     // H.264 in 4:2:0 plays everywhere, but takes even sizes only.
-    platform::ProcessLaunchRequest Request{
+    platform::ProcessLaunchOptions Options{
         .ExecutablePath = Ffmpeg,
         .Arguments = {
             "-nostdin",
@@ -233,7 +233,7 @@ core::Result<void> SceneRecorder::StartEncoder(const render::ImageRgba8& First) 
             PicturePartPath,
         },
     };
-    core::Result<void> Started = Encoder->Start(Request, "");
+    core::Result<void> Started = Encoder->Start(Options, "");
     if (!Started) {
         return core::Fail(std::move(Started).error().WithContext("ffmpeg did not start"));
     }
@@ -256,7 +256,7 @@ core::Result<void> SceneRecorder::StartJoiningSound() {
     JoiningSound = true;
     EncoderErrors.clear();
     Encoder = std::make_unique<platform::ChildProcess>();
-    const platform::ProcessLaunchRequest Request{
+    const platform::ProcessLaunchOptions Options{
         .ExecutablePath = Ffmpeg,
         .Arguments = {
             "-nostdin",    "-v",   "error", "-y",   "-i",        PicturePartPath, "-i",
@@ -264,7 +264,7 @@ core::Result<void> SceneRecorder::StartJoiningSound() {
             "-c:a",        "aac",  "-b:a",  "192k", "-movflags", "+faststart",    Current.VideoPath,
         },
     };
-    core::Result<void> Started = Encoder->Start(Request, "");
+    core::Result<void> Started = Encoder->Start(Options, "");
     if (!Started) {
         return core::Fail(std::move(Started).error().WithContext("ffmpeg did not start"));
     }
@@ -280,7 +280,7 @@ void SceneRecorder::FinishVideoStep() {
         return;
     }
     core::Result<void> Added = AppendMp4CaptureMetadata(platform::Utf8ToPath(Current.VideoPath), MetadataText);
-    End(Added ? core::Result<core::Json>(core::Json{{"video_path", Current.VideoPath}})
+    End(Added ? core::Result<core::Json>(core::Json{{"VideoPath", Current.VideoPath}})
               : core::Fail(std::move(Added).error()));
 }
 
@@ -316,7 +316,7 @@ void SceneRecorder::UpdateEncoding() {
     if (Phase == SceneRecorderPhase::Encoding && Encoder != nullptr) {
         std::ranges::move(Encoder->TakeErrorLines(), std::back_inserter(EncoderErrors));
         Encoder->TakeOutputLines();
-        if (const std::optional<i32> ExitCode = Encoder->GetExitCode(); ExitCode.has_value()) {
+        if (const std::optional<i32> ExitCode = Encoder->TryGetExitCode(); ExitCode.has_value()) {
             std::ranges::move(Encoder->TakeErrorLines(), std::back_inserter(EncoderErrors));
             if (*ExitCode == 0) {
                 FinishVideoStep();
@@ -359,14 +359,14 @@ void SceneRecorder::End(core::Result<core::Json> Ended) {
     }
     if (Ended) {
         core::Json& Report = *Ended;
-        Report["sheet_path"] = Current.SheetPath;
-        Report["duration_sec"] = GetRecordedSec();
-        Report["frames"] = FramesTaken;
-        Report["cell_width"] = CellWidth;
-        Report["cell_height"] = CellHeight;
-        Report["stills"] = std::move(Stills);
-        Report["sound"] = std::move(Sound);
-        PLANA_LOG_INFO("Recorded {} frames to '{}'", FramesTaken, Report.StringOr("video_path", Current.SheetPath));
+        Report["SheetPath"] = Current.SheetPath;
+        Report["DurationSec"] = GetRecordedSec();
+        Report["Frames"] = FramesTaken;
+        Report["CellWidth"] = CellWidth;
+        Report["CellHeight"] = CellHeight;
+        Report["Stills"] = std::move(Stills);
+        Report["Sound"] = std::move(Sound);
+        PLANA_LOG_INFO("Recorded {} frames to '{}'", FramesTaken, Report.StringOr("VideoPath", Current.SheetPath));
     } else {
         PLANA_LOG_WARN("Recording failed: {}", Ended.error().Message);
     }

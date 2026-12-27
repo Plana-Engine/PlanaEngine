@@ -34,6 +34,7 @@ target_link_libraries(plana_anim
         plana::core
         plana::platform
         plana::asset
+        plana::weather
         plana::world
     PRIVATE
         plana::compiler_options

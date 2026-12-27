@@ -21,7 +21,7 @@ plays once and the clip loops until --seconds is filled. --once / --looping over
 One effect is made and changed in the engine, not here: scene_load opens it by itself, particle_patch changes it while
 it plays, render_record shows it over time. This script puts candidates, or a candidate and a reference, side by side:
 1. Copy the closest content/particles/*.particle.json to scratch/fx/ for each candidate. Drafts never go to
-   content/. particle_inspect with include_schema lists every value and its range.
+   content/. particle_inspect with IncludeSchema lists every value and its range.
 2. Preview them, look at sheet.jpg, change one or two things, preview again. If it does not fit the picture, change the
    camera (--distance, --target-height), not the effect.
 3. Show the user 2 or 3 candidates that go in different directions, side by side, and let them pick.
@@ -59,18 +59,18 @@ def read_effect(source):
 
 
 def max_value(value):
-    """Largest number a module value can take: a constant or {"random": [min, max]}."""
-    if isinstance(value, dict) and "random" in value:
-        return max(value["random"])
+    """Largest number a module value can take: a constant or {"Random": [min, max]}."""
+    if isinstance(value, dict) and "Random" in value:
+        return max(value["Random"])
     return float(value)
 
 
 def plays_once(effect):
     """True when no emitter keeps emitting forever: every emitter only bursts or stops after its duration."""
-    for emitter in effect.get("emitters", []):
-        spawn = emitter.get("spawn", {})
-        continuous = spawn.get("rate_per_sec", 0.0) > 0.0 or spawn.get("burst_interval_sec", 0.0) > 0.0
-        if continuous and spawn.get("duration_sec", 0.0) <= 0.0:
+    for emitter in effect.get("Emitters", []):
+        spawn = emitter.get("Spawn", {})
+        continuous = spawn.get("RatePerSec", 0.0) > 0.0 or spawn.get("BurstIntervalSec", 0.0) > 0.0
+        if continuous and spawn.get("DurationSec", 0.0) <= 0.0:
             return False
     return True
 
@@ -78,12 +78,12 @@ def plays_once(effect):
 def once_length_sec(effect):
     """Seconds from the start of a Once effect until its last particle dies."""
     length = 0.0
-    for emitter in effect.get("emitters", []):
+    for emitter in effect.get("Emitters", []):
         lifetime = 1.0
-        for module in emitter.get("init", []):
-            if module.get("type") == "Lifetime":
-                lifetime = max_value(module["sec"])
-        length = max(length, emitter.get("spawn", {}).get("duration_sec", 0.0) + lifetime)
+        for module in emitter.get("Init", []):
+            if module.get("Type") == "Lifetime":
+                lifetime = max_value(module["Sec"])
+        length = max(length, emitter.get("Spawn", {}).get("DurationSec", 0.0) + lifetime)
     return length + ONCE_TAIL_SEC
 
 
@@ -91,7 +91,7 @@ def camera_transform(distance_m, target_height_m, tilt_down_deg):
     """Camera on +Z looking back at the point target_height_m above the origin, tilted tilt_down_deg down."""
     tilt_down = math.radians(tilt_down_deg)
     position = [0.0, target_height_m + distance_m * math.sin(tilt_down), distance_m * math.cos(tilt_down)]
-    return {"position": [round(value, 4) for value in position], "rotation": [-tilt_down_deg, 0.0, 0.0]}
+    return {"Position": [round(value, 4) for value in position], "Rotation": [-tilt_down_deg, 0.0, 0.0]}
 
 
 def write_json(path, value):
@@ -102,11 +102,11 @@ def write_json(path, value):
 
 
 BACKDROP_ENTITY = {
-    "name": "Backdrop",
-    "components": {
-        "MaterialOverride": {"material_asset_path": "engine://materials/checker", "uv_scale": [3.0, 2.0]},
-        "Mesh": {"mesh_asset_path": "engine://primitives/plane"},
-        "Transform": {"position": [0.0, 2.0, -1.5], "rotation": [90.0, 0.0, 0.0], "scale": [6.0, 1.0, 4.0]},
+    "Name": "Backdrop",
+    "Components": {
+        "MaterialOverride": {"MaterialAssetPath": "engine://materials/checker", "UvScale": [3.0, 2.0]},
+        "Mesh": {"MeshAssetPath": "engine://primitives/plane"},
+        "Transform": {"Position": [0.0, 2.0, -1.5], "Rotation": [90.0, 0.0, 0.0], "Scale": [6.0, 1.0, 4.0]},
     },
 }
 
@@ -116,34 +116,34 @@ def write_scene(path, stage, effect_path, once, camera, effect_height_m, backdro
 
     With backdrop, a checkered wall stands behind the effect, so screen distortion and thin smoke show.
     """
-    effect_component = {"effect_path": effect_path}
+    effect_component = {"EffectPath": effect_path}
     if once:
-        effect_component["playback"] = "Once"
+        effect_component["Playback"] = "Once"
     write_json(
         path,
         {
-            "schema_version": 5,
-            "scene_name": "particle_preview",
-            "entities": [
+            "SchemaVersion": 5,
+            "SceneName": "particle_preview",
+            "Entities": [
                 {
-                    "name": "PreviewCamera",
-                    "components": {
-                        "Prefab": {"path": f"engine://editor/prefabs/particle_preview/{stage}_camera.prefab.json"},
+                    "Name": "PreviewCamera",
+                    "Components": {
+                        "Prefab": {"Path": f"engine://editor/prefabs/particle_preview/{stage}_camera.prefab.json"},
                         "Transform": camera,
                     },
                 },
                 {
-                    "name": "Stage",
-                    "components": {
-                        "Prefab": {"path": f"engine://editor/prefabs/particle_preview/{stage}_stage.prefab.json"},
+                    "Name": "Stage",
+                    "Components": {
+                        "Prefab": {"Path": f"engine://editor/prefabs/particle_preview/{stage}_stage.prefab.json"},
                         "Transform": {},
                     },
                 },
                 {
-                    "name": "Effect",
-                    "components": {
+                    "Name": "Effect",
+                    "Components": {
                         "ParticleEffect": effect_component,
-                        "Transform": {"position": [0.0, effect_height_m, 0.0], "rotation": [90.0, 0.0, 0.0]},
+                        "Transform": {"Position": [0.0, effect_height_m, 0.0], "Rotation": [90.0, 0.0, 0.0]},
                     },
                 },
                 *([BACKDROP_ENTITY] if backdrop else []),
@@ -218,8 +218,8 @@ def build_preview_command(args, columns, reference, output):
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
     filters = []
     for index, (movie_directory, description) in enumerate(columns):
-        repeats = math.ceil(total_frames / description["frame_count"]) - 1
-        pattern = os.path.join(movie_directory, description["frame_pattern"])
+        repeats = math.ceil(total_frames / description["FrameCount"]) - 1
+        pattern = os.path.join(movie_directory, description["FramePattern"])
         command += ["-stream_loop", str(repeats), "-framerate", str(args.fps), "-i", pattern]
         filters.append(f"[{index}:v]null[c{index}]")
     if reference is not None:

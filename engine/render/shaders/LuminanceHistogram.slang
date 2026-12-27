@@ -96,7 +96,7 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
                 TargetExposure;
         } else {
-            float T = saturate(1.0 - exp(-Push.DeltaSec * Push.AdaptationSpeed));
+            float T = saturate(1.0 - exp(-Push.DeltaSec * Push.ExposureAdaptationPerSec));
             // Unlike lerp, which rounds two products, this leaves an exposure that has arrived exactly as it is.
             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
                 PreviousExposure + (TargetExposure - PreviousExposure) * T;

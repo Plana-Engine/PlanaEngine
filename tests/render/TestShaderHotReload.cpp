@@ -64,7 +64,7 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-shader-hot-reload";
     Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
+    Config.Graphics = runtime::GraphicsMode::Required;
     Config.Window.Width = 160;
     Config.Window.Height = 120;
     Config.DeterministicClock = true;
@@ -76,11 +76,11 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
         std::filesystem::remove_all(ShaderDirectory);
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 device for the shader Hot Reload test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Fxaa"}}));
     render::Renderer* Renderer = Engine.TryGetRenderer();
     REQUIRE(Renderer != nullptr);
     REQUIRE(std::filesystem::equivalent(Renderer->GetShaderDirectory(), ShaderDirectory));
-    REQUIRE(plana::test::ValueOf(Engine.Inspect()["stats"]["shader_files_watched"].AsU64()) > 0u);
+    REQUIRE(plana::test::ValueOf(Engine.Inspect()["Stats"]["ShaderFilesWatched"].AsU64()) > 0u);
 
     REQUIRE(Engine.StepFrame());
     render::ImageRgba8 Before{};
@@ -101,17 +101,19 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     CHECK(Center[0] > 200u);
     CHECK(Center[1] < 40u);
     CHECK(Center[2] > 200u);
-    core::Json Status = Renderer->Inspect()["shader_hot_reload"];
-    CHECK(Status["last_result"] == "ok");
-    CHECK(Status["applied"] == 1u);
+    core::Json Status = Renderer->Inspect()["ShaderHotReload"];
+    CHECK(Status["LastResult"] == "ok");
+    CHECK(Status["Applied"] == 1u);
+    // Only what draws with the changed shader is made again.
+    CHECK(Status["LastPipelinesMade"] == 1u);
 
     WriteText(ToneMapSource, Magenta + "\nthis is not valid slang;\n");
     REQUIRE(Engine.StepFrame());
     CHECK(Engine.GetStats().ShaderHotReloadsApplied == 1u);
-    Status = Renderer->Inspect()["shader_hot_reload"];
-    CHECK(Status["last_result"] == "failed");
-    CHECK(Status["applied"] == 1u);
-    CHECK_FALSE(Status["last_diagnostics"].AsString()->empty());
+    Status = Renderer->Inspect()["ShaderHotReload"];
+    CHECK(Status["LastResult"] == "failed");
+    CHECK(Status["Applied"] == 1u);
+    CHECK_FALSE(Status["LastDiagnostics"].AsString()->empty());
     render::ImageRgba8 AfterError{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(AfterError));
     CHECK(AfterError.Pixels == After.Pixels);
@@ -119,7 +121,7 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
     WriteText(ToneMapSource, Original);
     REQUIRE(Engine.StepFrame());
     CHECK(Engine.GetStats().ShaderHotReloadsApplied == 2u);
-    CHECK(Renderer->Inspect()["shader_hot_reload"]["last_result"] == "ok");
+    CHECK(Renderer->Inspect()["ShaderHotReload"]["LastResult"] == "ok");
     render::ImageRgba8 Restored{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Restored));
     CHECK(Restored.Pixels == Before.Pixels);
@@ -131,4 +133,17 @@ TEST_CASE("Shader Hot Reload swaps pipelines on edit and keeps them on a compile
 
     Engine.Shutdown();
     std::filesystem::remove_all(ShaderDirectory);
+}
+
+TEST_CASE("A configured shader folder without the shaders is an error that names it", "[render][runtime]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    if (!plana::test::IsGpuRequired()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 device for the shader folder test");
+    }
+    render::RendererConfig Config{};
+    Config.ShaderSearchDirectory = "no/such/shader_folder";
+    render::Renderer Renderer;
+    const core::Result<void> Started = Renderer.Initialize(Config);
+    REQUIRE_FALSE(Started);
+    CHECK(Started.error().Message.contains("no/such/shader_folder"));
 }

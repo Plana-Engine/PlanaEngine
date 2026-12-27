@@ -15,15 +15,15 @@
 namespace plana::editor {
 
 std::string FindProjectExecutable(const core::Json& Registry, std::string_view GameName) {
-    if (GameName.empty() || !Registry.IsObject() || !Registry.Contains("projects") || !Registry["projects"].IsArray()) {
+    if (GameName.empty() || !Registry.IsObject() || !Registry.Contains("Projects") || !Registry["Projects"].IsArray()) {
         return {};
     }
-    for (const core::Json& Project : Registry["projects"].Elements()) {
+    for (const core::Json& Project : Registry["Projects"].Elements()) {
         if (!Project.IsObject()) {
             continue;
         }
-        const std::string Name = Project.StringOr("name");
-        const std::string Executable = Project.StringOr("executable");
+        const std::string Name = Project.StringOr("Name");
+        const std::string Executable = Project.StringOr("Executable");
         if (Name == GameName && !Executable.empty()) {
             return Executable;
         }
@@ -33,15 +33,15 @@ std::string FindProjectExecutable(const core::Json& Registry, std::string_view G
 
 std::vector<GameProjectScene> ListRegisteredGameScenes(const core::Json& Registry, std::string_view ExcludeProject) {
     std::vector<GameProjectScene> Out;
-    if (!Registry.IsObject() || !Registry.Contains("projects") || !Registry["projects"].IsArray()) {
+    if (!Registry.IsObject() || !Registry.Contains("Projects") || !Registry["Projects"].IsArray()) {
         return Out;
     }
-    for (const core::Json& Project : Registry["projects"].Elements()) {
+    for (const core::Json& Project : Registry["Projects"].Elements()) {
         if (!Project.IsObject()) {
             continue;
         }
-        const std::string Name = Project.StringOr("name");
-        const std::string ContentDirectory = Project.StringOr("content_dir");
+        const std::string Name = Project.StringOr("Name");
+        const std::string ContentDirectory = Project.StringOr("ContentDir");
         if (Name.empty() || Name == ExcludeProject || ContentDirectory.empty()) {
             continue;
         }
@@ -85,9 +85,6 @@ std::vector<std::string> BuildSceneHandoffArguments(const runtime::RuntimeConfig
     }
     if (Config.EnableAgentIpc && Config.AgentIpcPort != 0) {
         Args.insert(Args.end(), {"--agent-port", std::to_string(Config.AgentIpcPort)});
-    }
-    if (!Config.InstanceName.empty()) {
-        Args.insert(Args.end(), {"--instance", Config.InstanceName});
     }
     if (Config.Window.Maximized) {
         Args.emplace_back("--maximized");

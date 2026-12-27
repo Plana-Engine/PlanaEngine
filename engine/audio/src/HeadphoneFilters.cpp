@@ -70,9 +70,9 @@ core::Result<HeadphoneFilters> HeadphoneFilters::Parse(std::span<const u8> Bytes
     return Parsed;
 }
 
-EarFilters HeadphoneFilters::At(const core::Vec3& Direction) const {
+EarHrtfFilters HeadphoneFilters::At(const core::Vec3& Direction) const {
     const f32 Length = std::min(glm::length(Direction), 1.0f);
-    EarFilters Ears{};
+    EarHrtfFilters Ears{};
     Ears.Left.Taps[0] = 1.0f - Length;
     Ears.Right.Taps[0] = 1.0f - Length;
     if (Length > 0.0f) {

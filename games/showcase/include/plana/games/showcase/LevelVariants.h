@@ -1,11 +1,11 @@
 #pragma once
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "plana/core/AssetPath.h"
 #include "plana/core/Reflection.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::gameplay {
 class GameComponentRegistrar;
@@ -29,7 +29,7 @@ struct LevelVariantsComponent {
 };
 
 struct LevelVariantsResource {
-    static constexpr std::string_view ResourceName = "LevelVariants";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     bool Opened = false;
     std::vector<LevelVariant> Variants;

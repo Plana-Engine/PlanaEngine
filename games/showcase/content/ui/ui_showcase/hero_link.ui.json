@@ -1,91 +1,91 @@
 {
-  "schema_version": 5,
-  "screen": "hero_link",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "hero_link",
+  "Entities": [
     {
-      "name": "hero_link",
-      "components": {
+      "Name": "hero_link",
+      "Components": {
         "UiTransform": {},
         "Node": {
-          "height": "2px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "200px"
+          "Height": "2px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "200px"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.left",
-              "to": "Node.left"
+              "From": "item.Left",
+              "To": "Node.Left"
             },
             {
-              "from": "item.top",
-              "to": "Node.top"
+              "From": "item.Top",
+              "To": "Node.Top"
             },
             {
-              "from": "item.width",
-              "to": "Node.width"
+              "From": "item.Width",
+              "To": "Node.Width"
             },
             {
-              "from": "item.turn",
-              "to": "UiTransform.rotation"
+              "From": "item.Turn",
+              "To": "UiTransform.Rotation"
             }
           ]
         }
       }
     },
     {
-      "name": "dim",
-      "components": {
+      "Name": "dim",
+      "Components": {
         "ChildOf": {
-          "parent": "hero_link"
+          "Parent": "hero_link"
         },
         "Node": {
-          "height": "1px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "Height": "1px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "hero_line"
+          "Style": "hero_line"
         }
       }
     },
     {
-      "name": "bright",
-      "components": {
+      "Name": "bright",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "hero_link"
+          "Parent": "hero_link"
         },
         "Node": {
-          "height": "2px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "Height": "2px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "hero_gold"
+          "Style": "hero_gold"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.lit",
-              "to": "Visibility.value"
+              "From": "item.Lit",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     }
   ],
-  "preview_item": {
-    "left": "0px",
-    "lit": true,
-    "top": "0px",
-    "turn": 0.0,
-    "width": "200px"
+  "PreviewItem": {
+    "Left": "0px",
+    "Lit": true,
+    "Top": "0px",
+    "Turn": 0.0,
+    "Width": "200px"
   }
 }

@@ -13,7 +13,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
-#include "plana/core/JobSystem.h"
+#include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 
@@ -24,7 +24,7 @@ namespace {
 struct SwapFixture {
     test::ScopedTemporaryDirectory Temporary{"plana_asset_swap"};
     platform::VirtualFileSystem Vfs;
-    core::JobSystem Jobs;
+    core::JobPool Jobs;
     asset::AssetManager Assets;
 
     SwapFixture() {
@@ -65,14 +65,14 @@ struct SwapFixture {
     }
 
     void LoadRoutes(const core::Json& Routes) {
-        const core::Json Manifest{{"schema_version", asset::AssetManifestSchemaVersion}, {"assets", Routes}};
+        const core::Json Manifest{{"SchemaVersion", asset::AssetManifestSchemaVersion}, {"Assets", Routes}};
         REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", core::ToCanonicalJsonText(Manifest)));
         REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
     }
 
     [[nodiscard]] usize CountCorners(std::string_view Key) {
         const asset::MeshLease Lease = Assets.LoadMeshAsync(Key);
-        const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+        const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get());
         return Mesh != nullptr ? Mesh->Vertices.size() : 0u;
     }
 };
@@ -96,7 +96,7 @@ TEST_CASE("A manifest reload swaps the assets in use whose cooked file changed",
     const asset::MeshLease RockCopy = Assets.LoadMeshSync("engine://rock_copy");
     const asset::MeshLease Tree = Assets.LoadMeshSync("engine://tree");
     REQUIRE(Fixture.CountCorners("engine://rock") == 3u);
-    const asset::MeshAssetPtr OldRock = Assets.GetMesh(Rock.Get());
+    const asset::MeshAssetPtr OldRock = Assets.TryGetMesh(Rock.Get());
     const u64 Revision = Assets.GetManifestRevision();
 
     Fixture.LoadRoutes({
@@ -113,7 +113,7 @@ TEST_CASE("A manifest reload swaps the assets in use whose cooked file changed",
     CHECK(Fixture.CountCorners("engine://rock") == 6u);
     CHECK(Fixture.CountCorners("engine://rock/mesh_0") == 6u);
     const asset::MeshLease CopyAgain = Assets.LoadMeshSync("engine://rock_copy");
-    CHECK(Assets.GetMesh(CopyAgain.Get())->Vertices.size() == 3u);
+    CHECK(Assets.TryGetMesh(CopyAgain.Get())->Vertices.size() == 3u);
     CHECK(Assets.GetState(Tree.Get()) == asset::AssetLoadState::Ready);
 }
 
@@ -136,10 +136,10 @@ TEST_CASE("A manifest reload leaves unused, unchanged and memory assets alone", 
     CHECK(Assets.GetState(MadeLease.Get()) == asset::AssetLoadState::Ready);
     CHECK(Fixture.CountCorners("engine://made") == 9u);
 
-    const std::optional<u64> LoadsBefore = Assets.Inspect()["completed_async_loads"].AsU64();
+    const std::optional<u64> LoadsBefore = Assets.Inspect()["CompletedAsyncLoads"].AsU64();
     Fixture.LoadRoutes({{"engine://rock", "cooked/two.passet"}, {"engine://made", "cooked/two.passet"}});
     CHECK(Assets.GetState(Unused) == asset::AssetLoadState::Unloaded);
-    CHECK(Assets.Inspect()["completed_async_loads"].AsU64() == LoadsBefore);
+    CHECK(Assets.Inspect()["CompletedAsyncLoads"].AsU64() == LoadsBefore);
 }
 
 TEST_CASE("A manifest reload drops the assets and models its manifest no longer names", "[asset]") {
@@ -169,8 +169,8 @@ TEST_CASE("A manifest reload keeps what another manifest names", "[asset]") {
     Fixture.WriteTriangles("one.passet", 1u);
     Fixture.LoadRoutes({{"engine://rock", "cooked/one.passet"}});
     const core::Json Other{
-        {"schema_version", asset::AssetManifestSchemaVersion},
-        {"assets", {{"engine://tree", "cooked/one.passet"}}},
+        {"SchemaVersion", asset::AssetManifestSchemaVersion},
+        {"Assets", {{"engine://tree", "cooked/one.passet"}}},
     };
     REQUIRE(Fixture.Vfs.WriteTextAtomic("cooked/other_manifest.json", core::ToCanonicalJsonText(Other)));
     REQUIRE(Assets.ReloadManifest("cooked/other_manifest.json"));

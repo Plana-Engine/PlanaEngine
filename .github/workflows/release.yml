@@ -127,39 +127,12 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-Content "$release/contents.txt" -Encoding utf8
 
-      # What a new user has: only the packs, outside the checkout.
+      # Outside the checkout, whose content a game would find.
       - name: Run the released engine
         shell: pwsh
-        run: |
-          $release = Join-Path $env:RUNNER_TEMP "release"
-          $engine = Join-Path $env:RUNNER_TEMP "engine"
-          $repository = "https://github.com/$env:GH_REPO"
-          New-Item -ItemType Directory $engine | Out-Null
-          $manifest = Get-Content "$release/manifest.json" -Raw -Encoding utf8 | ConvertFrom-Json
-          $optional = @($manifest.products.packs)
-          function Install-Pack($pack) {
-            $archive = Join-Path $release $pack.archive.file_name
-            if (-not (Test-Path $archive)) {
-              $archive = Join-Path $env:RUNNER_TEMP $pack.archive.file_name
-              curl.exe -fsSL -o $archive "$repository/releases/download/$($pack.archive.release_tag)/$($pack.archive.file_name)"
-              if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            }
-            & "$env:WINDIR\System32\tar.exe" -xf $archive -C $engine
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-          foreach ($pack in $manifest.packs | Where-Object name -notin $optional) { Install-Pack $pack }
-          foreach ($product in $manifest.products) {
-            # A game starts with its own packs only, as for somebody who chose nothing else.
-            $chosen = @($manifest.packs | Where-Object name -in $product.packs)
-            foreach ($pack in $chosen) { Install-Pack $pack }
-            & "$engine/$($product.executable)" --scene $product.default_scene --frames 2 2>&1 | Tee-Object -Variable log
-            # A missing prefab or scene file is only logged.
-            if ($LASTEXITCODE -or $log -match "\[ERROR\]") {
-              Write-Output "::error::$($product.name) does not run from the release"
-              exit 1
-            }
-            foreach ($file in $chosen.files) { Remove-Item -LiteralPath (Join-Path $engine $file.path) }
-          }
+        run: >-
+          python -B scripts/release/check_release.py --release "$env:RUNNER_TEMP/release"
+          --repository "https://github.com/$env:GH_REPO"
 
       - name: Upload the release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

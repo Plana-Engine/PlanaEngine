@@ -1,7 +1,5 @@
 #pragma once
 
-#include <string_view>
-
 #include "plana/core/EngineRates.h"
 #include "plana/core/Types.h"
 
@@ -11,8 +9,18 @@ struct RuntimeWriteKey;
 
 namespace plana::world {
 
+enum class TimePause : u8 {
+    None,
+    // DeltaSec is 0, but real time goes on at Speed: the UI and its sounds play.
+    ByGame,
+    ByTools,
+    // The simulation is paused, and DeltaSec and Speed are those of the cutscene that plays as a preview: only what a
+    // cutscene moves (its clock, sound and animation) follows them.
+    SequencePreview,
+};
+
 struct FixedTime {
-    static constexpr std::string_view ResourceName = "FixedTime";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = runtime::RuntimeWriteKey;
 
     u64 Tick = 0;
@@ -21,23 +29,30 @@ struct FixedTime {
     f64 Speed = 1.0;
     bool RealTime = true;
     bool Deterministic = false;
-    // DeltaSec is 0, but real time goes on at Speed: the UI and its sounds play.
-    bool PausedByGame = false;
-    // The simulation is paused, and DeltaSec and Speed are those of the cutscene that plays as a preview: only what a
-    // cutscene moves (its clock, sound and animation) follows them.
-    bool PreviewsSequence = false;
+    TimePause Pause = TimePause::None;
+    // The game has run in this scene, or a tool held it only later.
+    bool SceneStarted = false;
 
     [[nodiscard]] bool IsPaused() const noexcept {
-        return PreviewsSequence || !(DeltaSec > 0.0f);
+        return Pause != TimePause::None;
+    }
+
+    [[nodiscard]] bool IsPausedByGame() const noexcept {
+        return Pause == TimePause::ByGame;
+    }
+
+    // Until time first moves, a system shows the authored start values and goes on reading them: a person still edits.
+    [[nodiscard]] bool HasTimeMoved() const noexcept {
+        return SceneStarted || DeltaSec > 0.0f;
     }
 
     [[nodiscard]] bool IsPausedByTools() const noexcept {
-        return IsPaused() && !PausedByGame;
+        return IsPaused() && !IsPausedByGame();
     }
 };
 
 struct FrameTime {
-    static constexpr std::string_view ResourceName = "FrameTime";
+    static constexpr bool IsEngineResource = true;
     using WriteKey = runtime::RuntimeWriteKey;
 
     u64 Frame = 0;

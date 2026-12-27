@@ -6,11 +6,15 @@
 #include <string_view>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
+#include "plana/asset/AssetManager.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/landscape/LandscapeComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/CameraData.h"
@@ -31,10 +35,10 @@ namespace plana::render_extract {
 struct ViewerCameraState {
     bool Enabled = false;
     bool Placed = false;
-    std::string ScenePath;
     world::TransformComponent Pose;
     world::FreeFlyCameraComponent Controls;
-    std::optional<core::Degrees> FovY;  // unset: the game camera's
+    // Its own lens: what is set on the game camera shows in the game.
+    world::ProjectionComponent Lens;
     u32 CutSerial = 0;
 };
 
@@ -52,6 +56,31 @@ struct RenderExtractConfig {
     f64 FixedTimestepSec = 0.0;
 };
 
+struct DrawnTerrainTile {
+    core::StringId Name;
+    asset::MeshLease Mesh;
+};
+
+// One entity's Terrain. Only the tiles that an edit changes are made again.
+struct DrawnTerrain {
+    landscape::TerrainComponent MadeFrom;
+    std::string Path;
+    asset::TerrainLease Source;
+    asset::TerrainAssetPtr Shown;
+    asset::TextureLease Weights;
+    asset::MaterialLease Material;
+    std::vector<DrawnTerrainTile> Tiles;
+    world::GlobalTransformComponent Place;
+};
+
+// The placement of one entity's GroundCover, kept until the component or the terrain under it changes.
+struct DrawnGroundCover {
+    landscape::GroundCoverComponent MadeFrom;
+    asset::TerrainAssetPtr Ground;
+    core::Mat4 ToGround{1.0f};
+    std::shared_ptr<const render::RenderMeshCopies> Copies;
+};
+
 class RenderExtractor {
 public:
     static constexpr std::string_view ServiceName = "RenderExtractor";
@@ -60,7 +89,7 @@ public:
     struct Sources {
         const RenderExtractConfig& Config;
         const platform::VirtualFileSystem& Vfs;
-        const u64& SimTicksExecuted;
+        const u64& SimTick;
         const u64& HotReloadEventsApplied;
         const platform::Platform& PlatformLayer;
         const std::unique_ptr<render::Renderer>& RendererLayer;
@@ -94,7 +123,7 @@ public:
         CaptureOptions.reset();
         return std::exchange(CapturedScene, std::nullopt);
     }
-    [[nodiscard]] const std::optional<RenderExtractOptions>& GetCaptureOptions() const noexcept {
+    [[nodiscard]] const std::optional<RenderExtractOptions>& TryGetCaptureOptions() const noexcept {
         return CaptureOptions;
     }
     void KeepCapturedScene(render::RenderScene Scene) noexcept {
@@ -103,9 +132,10 @@ public:
 
     render::MotionHistoryCache MotionHistory;
     RenderLookLutCache LookLutCache;
-    std::unordered_set<std::string> ReportedUnskinnedModels;
-    std::unordered_set<u64> ReportedLightSources;
+    std::unordered_set<std::string> ReportedProblems;
     std::unordered_map<std::string, asset::MeshLease> LightSourceMeshes;
+    std::unordered_map<u64, DrawnTerrain> Terrains;
+    std::unordered_map<u64, DrawnGroundCover> GroundCovers;
 
 private:
     Sources From;

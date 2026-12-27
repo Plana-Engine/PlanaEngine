@@ -45,58 +45,58 @@ TEST_CASE("Animation graph files refuse bad content and name where it is", "[ani
 
     REQUIRE(Vfs.WriteTextAtomic("engine://not_json.animgraph.json", "{ not json"));
     CHECK(Graphs.GetOrLoad("engine://not_json.animgraph.json") == nullptr);
-    REQUIRE(Vfs.WriteTextAtomic("engine://bad.animgraph.json", R"({"schema_version": 2})"));
+    REQUIRE(Vfs.WriteTextAtomic("engine://bad.animgraph.json", R"({"SchemaVersion": 2})"));
     CHECK(Graphs.GetOrLoad("engine://bad.animgraph.json") == nullptr);
     CHECK(Graphs.TakeNewlyReadPaths().size() == 2u);  // the two files that exist, watched for the fix
     const plana::core::Json Inspected = Graphs.Inspect();
     REQUIRE(Inspected.Size() == 3u);
-    CHECK_THAT(Inspected[0].StringOr("error"), ContainsSubstring("engine://bad.animgraph.json: "));
-    CHECK_THAT(Inspected[0].StringOr("error"), ContainsSubstring("schema_version"));
-    CHECK_THAT(Inspected[1].StringOr("error"), ContainsSubstring("file not found"));
-    CHECK_THAT(Inspected[2].StringOr("error"), ContainsSubstring("is not valid JSON: parse error at line"));
+    CHECK_THAT(Inspected[0].StringOr("Error"), ContainsSubstring("engine://bad.animgraph.json: "));
+    CHECK_THAT(Inspected[0].StringOr("Error"), ContainsSubstring("SchemaVersion"));
+    CHECK_THAT(Inspected[1].StringOr("Error"), ContainsSubstring("file not found"));
+    CHECK_THAT(Inspected[2].StringOr("Error"), ContainsSubstring("is not valid JSON: parse error at line"));
 
-    const plana::core::Json Fixed{{"blend_weight_half_life_sec", 0.1}};
+    const plana::core::Json Fixed{{"BlendWeightHalfLifeSec", 0.1}};
     REQUIRE(Graphs.FromJson("engine://bad.animgraph.json", Fixed));
     const plana::core::Result<void> Refused =
-        Graphs.FromJson("engine://bad.animgraph.json", plana::core::Json{{"profiles", 1}});
+        Graphs.FromJson("engine://bad.animgraph.json", plana::core::Json{{"Profiles", 1}});
     REQUIRE_FALSE(Refused);
-    CHECK_THAT(Refused.error().Message, ContainsSubstring("profiles"));
+    CHECK_THAT(Refused.error().Message, ContainsSubstring("Profiles"));
     REQUIRE(Graphs.GetOrLoad("engine://bad.animgraph.json") != nullptr);
     CHECK(Graphs.GetOrLoad("engine://bad.animgraph.json")->BlendWeightHalfLifeSec == Catch::Approx(0.1f));
     Graphs.Clear();
     CHECK_FALSE(Graphs.Contains("engine://bad.animgraph.json"));
 
     CHECK_THAT(
-        GraphRefusal(R"({"locomotion_blend_space_2d": 3})"),
-        ContainsSubstring("locomotion_blend_space_2d: must be an array")
+        GraphRefusal(R"({"LocomotionBlendSpace2d": 3})"),
+        ContainsSubstring("LocomotionBlendSpace2d: must be an array")
     );
-    CHECK_THAT(GraphRefusal(R"({"locomotion_blend_space_2d": [{"velocity": [0, 0]}]})"), ContainsSubstring("clip"));
+    CHECK_THAT(GraphRefusal(R"({"LocomotionBlendSpace2d": [{"Velocity": [0, 0]}]})"), ContainsSubstring("Clip"));
     CHECK_THAT(
-        GraphRefusal(R"({"locomotion_notifies": {}})"),
-        ContainsSubstring("locomotion_notifies: must be an array")
+        GraphRefusal(R"({"LocomotionNotifies": {}})"),
+        ContainsSubstring("LocomotionNotifies: must be an array")
     );
-    CHECK_THAT(GraphRefusal(R"({"states": []})"), ContainsSubstring("states: must be an object"));
-    CHECK_THAT(GraphRefusal(R"({"upper_body_layers": []})"), ContainsSubstring("upper_body_layers: must be an object"));
+    CHECK_THAT(GraphRefusal(R"({"States": []})"), ContainsSubstring("States: must be an object"));
+    CHECK_THAT(GraphRefusal(R"({"UpperBodyLayers": []})"), ContainsSubstring("UpperBodyLayers: must be an object"));
     CHECK_THAT(
-        GraphRefusal(R"({"upper_body_layers": {"wave": {"clip": "engine://a/wave",
-            "spine_feather": 2}}})"),
-        ContainsSubstring("spine_feather")
+        GraphRefusal(R"({"UpperBodyLayers": {"wave": {"Clip": "engine://a/wave",
+            "SpineFeather": 2}}})"),
+        ContainsSubstring("SpineFeather")
     );
-    CHECK_THAT(GraphRefusal(R"({"motion_matching": {"variants": 3}})"), ContainsSubstring("variants"));
-    CHECK_THAT(GraphRefusal(R"({"turn_around": {"duration_sec": "long"}})"), ContainsSubstring("duration_sec"));
-    CHECK_THAT(GraphRefusal(R"({"blend_weight_half_life_sec": -1})"), ContainsSubstring("blend_weight_half_life_sec"));
+    CHECK_THAT(GraphRefusal(R"({"MotionMatching": {"Variants": 3}})"), ContainsSubstring("Variants"));
+    CHECK_THAT(GraphRefusal(R"({"TurnAround": {"DurationSec": "long"}})"), ContainsSubstring("DurationSec"));
+    CHECK_THAT(GraphRefusal(R"({"BlendWeightHalfLifeSec": -1})"), ContainsSubstring("BlendWeightHalfLifeSec"));
 }
 
 TEST_CASE("Spring bone tuning refuses bad values and names the key", "[anim][springbone][tuning]") {
     using plana::core::Json;
-    CHECK_THAT(SpringBoneRefusal(Json{{"enabled", 1}}), ContainsSubstring("enabled"));
-    CHECK_THAT(SpringBoneRefusal(Json{{"solver", 3}}), ContainsSubstring("solver"));
-    CHECK_THAT(SpringBoneRefusal(Json{{"substeps", 1.5}}), ContainsSubstring("substeps"));
-    CHECK_THAT(SpringBoneRefusal(Json{{"reference_rate_hz", "fast"}}), ContainsSubstring("reference_rate_hz"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"Enabled", 1}}), ContainsSubstring("Enabled"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"Solver", 3}}), ContainsSubstring("Solver"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"Substeps", 1.5}}), ContainsSubstring("Substeps"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"ReferenceRateHz", "fast"}}), ContainsSubstring("ReferenceRateHz"));
     CHECK_THAT(
-        SpringBoneRefusal(Json{{"inertia_clamp_turn_rate_deg_per_sec", true}}),
-        ContainsSubstring("inertia_clamp_turn_rate_deg_per_sec")
+        SpringBoneRefusal(Json{{"InertiaClampTurnRateDegPerSec", true}}),
+        ContainsSubstring("InertiaClampTurnRateDegPerSec")
     );
-    CHECK_THAT(SpringBoneRefusal(Json{{"wind_strength", "gale"}}), ContainsSubstring("wind_strength"));
-    CHECK_THAT(SpringBoneRefusal(Json{{"wind_direction", {1.0, 2.0}}}), ContainsSubstring("wind_direction"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"Wind.Strength", "gale"}}), ContainsSubstring("Wind.Strength"));
+    CHECK_THAT(SpringBoneRefusal(Json{{"Wind.Direction", {1.0, 2.0}}}), ContainsSubstring("Wind.Direction"));
 }

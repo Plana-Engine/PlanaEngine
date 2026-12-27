@@ -13,6 +13,7 @@
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/SkinningPalette.h"
 
 namespace plana::runtime {
 struct RuntimeWriteKey;
@@ -49,6 +50,13 @@ struct ChildOfComponent {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+// The entity it is attached to; invalid for one attached to nothing.
+template <typename WorldType>
+[[nodiscard]] EntityId ParentOf(WorldType& World, EntityId Entity) {
+    const auto* Parent = World.template TryGet<ChildOfComponent>(Entity);
+    return Parent != nullptr ? World.Resolve(Parent->Parent) : EntityId{};
+}
 
 }  // namespace plana::world
 
@@ -213,7 +221,7 @@ struct PreviousGlobalTransformRuntimeComponent {
     u32 CameraCutSerial = 0;
     u64 Tick = std::numeric_limits<u64>::max();
     bool Shown = true;
-    std::vector<core::Mat4> SkinningMatrices;
+    SkinningPalette SkinningMatrices;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -278,6 +286,11 @@ struct EnvironmentComponent {
     f32 SkyLuminanceNits = 28000.0f;
     core::TexturePath SkyTexturePath;
     core::Degrees SkyYawDeg{0.0f};
+    f32 WindSpeedMps = 3.0f;
+    core::Degrees WindYawDeg{0.0f};
+    f32 WindGustStrength = 0.6f;
+
+    [[nodiscard]] core::Vec3 GetWindDirection() const noexcept;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -421,7 +434,7 @@ struct SpotLightComponent {
 };
 
 struct LightFlickerComponent {
-    f32 SwingRatio = 0.3f;
+    f32 BrightnessSwingRatio = 0.3f;
     f32 SpeedHz = 4.0f;
     f32 SwayM = 0.0f;
 

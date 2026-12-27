@@ -64,7 +64,7 @@ Json FieldCodec<ui::UiBindSource>::ToJson(const ui::UiBindSource& Value) {
 Result<ui::UiBindSource> FieldCodec<ui::UiBindSource>::FromJson(const Json& Value) {
     const std::string* Text = Value.AsString();
     if (Text == nullptr) {
-        return Fail(ErrorCode::InvalidData, R"(expected a source such as "InteractionPrompt.text" or "item.name")");
+        return Fail(ErrorCode::InvalidData, R"(expected a source such as "InteractionPrompt.Text" or "item.Name")");
     }
     const usize Dot = Text->find('.');
     ui::UiBindSource Parsed{
@@ -89,35 +89,37 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-constexpr std::array<BindTargetName, 26> NamedTargets = {{
-    {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
-    {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
-    {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
-    {.Target = ui::UiBindTarget::Image, .Name = "ImageNode.image"},
-    {.Target = ui::UiBindTarget::Visibility, .Name = "Visibility.value"},
-    {.Target = ui::UiBindTarget::WorldAnchor, .Name = "UiWorldAnchor.position"},
-    {.Target = ui::UiBindTarget::CheckboxChecked, .Name = "Checkbox.checked"},
-    {.Target = ui::UiBindTarget::SliderValue, .Name = "Slider.value"},
-    {.Target = ui::UiBindTarget::DropdownSelected, .Name = "Dropdown.selected"},
-    {.Target = ui::UiBindTarget::TextInputText, .Name = "TextInput.text"},
-    {.Target = ui::UiBindTarget::NodeLeft, .Name = "Node.left"},
-    {.Target = ui::UiBindTarget::NodeTop, .Name = "Node.top"},
-    {.Target = ui::UiBindTarget::NodeWidth, .Name = "Node.width"},
-    {.Target = ui::UiBindTarget::NodeHeight, .Name = "Node.height"},
-    {.Target = ui::UiBindTarget::NodeDisplay, .Name = "Node.display"},
-    {.Target = ui::UiBindTarget::ButtonDisabled, .Name = "Button.disabled"},
-    {.Target = ui::UiBindTarget::DragPayload, .Name = "DragSource.payload"},
-    {.Target = ui::UiBindTarget::Texture, .Name = "TextureNode.texture"},
-    {.Target = ui::UiBindTarget::Drawing, .Name = "DrawingNode.drawing"},
-    {.Target = ui::UiBindTarget::TransformTranslation, .Name = "UiTransform.translation_pixels"},
-    {.Target = ui::UiBindTarget::TransformScale, .Name = "UiTransform.scale"},
-    {.Target = ui::UiBindTarget::TransformRotation, .Name = "UiTransform.rotation"},
-    {.Target = ui::UiBindTarget::Opacity, .Name = "UiOpacity.value"},
-    {.Target = ui::UiBindTarget::ClipPlayCount, .Name = "UiClip.play_count"},
-    {.Target = ui::UiBindTarget::TextVisibleRatio, .Name = "TextLayout.visible_ratio"},
-    {.Target = ui::UiBindTarget::RadialFraction, .Name = "UiRadialFill.fraction"},
+constexpr std::array<BindTargetName, 28> NamedTargets = {{
+    {.Target = ui::UiBindTarget::TextKey, .Name = "Text.Key"},
+    {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.Style"},
+    {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.Style"},
+    {.Target = ui::UiBindTarget::ButtonStyle, .Name = "Button.Style"},
+    {.Target = ui::UiBindTarget::Image, .Name = "ImageNode.Image"},
+    {.Target = ui::UiBindTarget::Visibility, .Name = "Visibility.Value"},
+    {.Target = ui::UiBindTarget::WorldAnchor, .Name = "UiWorldAnchor.Position"},
+    {.Target = ui::UiBindTarget::CheckboxChecked, .Name = "Checkbox.Checked"},
+    {.Target = ui::UiBindTarget::SliderValue, .Name = "Slider.Value"},
+    {.Target = ui::UiBindTarget::SliderEndless, .Name = "Slider.Endless"},
+    {.Target = ui::UiBindTarget::DropdownSelected, .Name = "Dropdown.Selected"},
+    {.Target = ui::UiBindTarget::TextInputText, .Name = "TextInput.Text"},
+    {.Target = ui::UiBindTarget::NodeLeft, .Name = "Node.Left"},
+    {.Target = ui::UiBindTarget::NodeTop, .Name = "Node.Top"},
+    {.Target = ui::UiBindTarget::NodeWidth, .Name = "Node.Width"},
+    {.Target = ui::UiBindTarget::NodeHeight, .Name = "Node.Height"},
+    {.Target = ui::UiBindTarget::NodeDisplay, .Name = "Node.Display"},
+    {.Target = ui::UiBindTarget::ButtonDisabled, .Name = "Button.Disabled"},
+    {.Target = ui::UiBindTarget::DragPayload, .Name = "DragSource.Payload"},
+    {.Target = ui::UiBindTarget::Texture, .Name = "TextureNode.Texture"},
+    {.Target = ui::UiBindTarget::Drawing, .Name = "DrawingNode.Drawing"},
+    {.Target = ui::UiBindTarget::TransformTranslation, .Name = "UiTransform.TranslationPixels"},
+    {.Target = ui::UiBindTarget::TransformScale, .Name = "UiTransform.Scale"},
+    {.Target = ui::UiBindTarget::TransformRotation, .Name = "UiTransform.Rotation"},
+    {.Target = ui::UiBindTarget::Opacity, .Name = "UiOpacity.Value"},
+    {.Target = ui::UiBindTarget::AnimationReplayTrigger, .Name = "UiAnimation.ReplayTrigger"},
+    {.Target = ui::UiBindTarget::TextVisibleRatio, .Name = "TextLayout.VisibleRatio"},
+    {.Target = ui::UiBindTarget::RadialFraction, .Name = "UiRadialFill.Fraction"},
 }};
-constexpr std::string_view TextArgPrefix = "Text.args.";
+constexpr std::string_view TextArgPrefix = "Text.Args.";
 
 }  // namespace
 
@@ -133,15 +135,15 @@ Json FieldCodec<ui::UiBinding>::ToJson(const ui::UiBinding& Value) {
         }
     }
     Json Out = Json::MakeObject();
-    Out["to"] = To;
-    Out["from"] = FieldCodec<ui::UiBindSource>::ToJson(Value.From);
+    Out["To"] = To;
+    Out["From"] = FieldCodec<ui::UiBindSource>::ToJson(Value.From);
     return Out;
 }
 
 Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
-    const std::string* To = Value["to"].AsString();
-    if (!Value.IsObject() || Value.Size() != 2 || To == nullptr || !Value.Contains("from")) {
-        return Fail(ErrorCode::InvalidData, R"(expected {"to": "Text.args.ammo", "from": "PlayerAmmo.current"})");
+    const std::string* To = Value["To"].AsString();
+    if (!Value.IsObject() || Value.Size() != 2 || To == nullptr || !Value.Contains("From")) {
+        return Fail(ErrorCode::InvalidData, R"(expected {"To": "Text.Args.Ammo", "From": "PlayerAmmo.Current"})");
     }
     ui::UiBinding Parsed;
     if (To->starts_with(TextArgPrefix) && To->size() > TextArgPrefix.size()) {
@@ -158,7 +160,7 @@ Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
         }
         Parsed.To = Named->Target;
     }
-    Result<ui::UiBindSource> From = FieldCodec<ui::UiBindSource>::FromJson(Value["from"]);
+    Result<ui::UiBindSource> From = FieldCodec<ui::UiBindSource>::FromJson(Value["From"]);
     if (!From) {
         return Fail(std::move(From).error());
     }
@@ -166,49 +168,46 @@ Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
     return Parsed;
 }
 
-Json FieldCodec<ui::UiClipKey>::ToJson(const ui::UiClipKey& Value) {
+Json FieldCodec<ui::UiAnimationKey>::ToJson(const ui::UiAnimationKey& Value) {
     Json Out = Json::MakeObject();
-    Out["time_sec"] = FieldCodec<f32>::ToJson(Value.TimeSec);
-    Out["translation_pixels"] = FieldCodec<Vec2>::ToJson(Value.TranslationPixels);
-    Out["scale"] = FieldCodec<Vec2>::ToJson(Value.Scale);
-    Out["rotation"] = FieldCodec<Degrees>::ToJson(Value.Rotation);
-    Out["opacity"] = FieldCodec<f32>::ToJson(Value.Opacity);
+    Out["TimeSec"] = FieldCodec<f32>::ToJson(Value.TimeSec);
+    Out["TranslationPixels"] = FieldCodec<Vec2>::ToJson(Value.TranslationPixels);
+    Out["Scale"] = FieldCodec<Vec2>::ToJson(Value.Scale);
+    Out["Rotation"] = FieldCodec<Degrees>::ToJson(Value.Rotation);
+    Out["Opacity"] = FieldCodec<f32>::ToJson(Value.Opacity);
     for (const auto& [Name, Color] : {
-             std::pair{"fill_color", &Value.FillColor},
-             std::pair{"border_color", &Value.BorderColor},
-             std::pair{"text_color", &Value.TextColor},
+             std::pair{"FillColor", &Value.FillColor},
+             std::pair{"BorderColor", &Value.BorderColor},
+             std::pair{"TextColor", &Value.TextColor},
          }) {
         if (Color->has_value()) {
             Out[Name] = FieldCodec<Vec4>::ToJson(**Color);
         }
     }
-    Out["easing"] = FieldCodec<ui::UiEasing>::ToJson(Value.Easing);
+    Out["Easing"] = FieldCodec<ui::UiEasing>::ToJson(Value.Easing);
     return Out;
 }
 
-Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
+Result<ui::UiAnimationKey> FieldCodec<ui::UiAnimationKey>::FromJson(const Json& Value) {
     if (!Value.IsObject()) {
-        return Fail(
-            ErrorCode::InvalidData,
-            R"(expected a key such as {"time_sec": 1, "translation_pixels": [100, 0]})"
-        );
+        return Fail(ErrorCode::InvalidData, R"(expected a key such as {"TimeSec": 1, "TranslationPixels": [100, 0]})");
     }
-    JsonObjectReader Reader(Value, "UiClip key");
-    ui::UiClipKey Parsed;
-    Reader.Read("time_sec", Parsed.TimeSec);
-    Reader.Read("translation_pixels", Parsed.TranslationPixels);
-    Reader.Read("scale", Parsed.Scale);
-    Reader.Read("rotation", Parsed.Rotation.Value);
-    Reader.Read("opacity", Parsed.Opacity);
-    Reader.Read("fill_color", Parsed.FillColor);
-    Reader.Read("border_color", Parsed.BorderColor);
-    Reader.Read("text_color", Parsed.TextColor);
-    Reader.Read("easing", Parsed.Easing);
+    JsonObjectReader Reader(Value, "UiAnimation key");
+    ui::UiAnimationKey Parsed;
+    Reader.Read("TimeSec", Parsed.TimeSec);
+    Reader.Read("TranslationPixels", Parsed.TranslationPixels);
+    Reader.Read("Scale", Parsed.Scale);
+    Reader.Read("Rotation", Parsed.Rotation.Value);
+    Reader.Read("Opacity", Parsed.Opacity);
+    Reader.Read("FillColor", Parsed.FillColor);
+    Reader.Read("BorderColor", Parsed.BorderColor);
+    Reader.Read("TextColor", Parsed.TextColor);
+    Reader.Read("Easing", Parsed.Easing);
     if (Result<void> Read = Reader.Finish(); !Read) {
         return Fail(std::move(Read).error());
     }
     if (Parsed.TimeSec < 0.0f || Parsed.Opacity < 0.0f || Parsed.Opacity > 1.0f) {
-        return Fail(ErrorCode::InvalidData, "UiClip key: time_sec is at least 0 and opacity is from 0 to 1");
+        return Fail(ErrorCode::InvalidData, "UiAnimation key: TimeSec is at least 0 and opacity is from 0 to 1");
     }
     return Parsed;
 }
@@ -223,7 +222,7 @@ Json FieldCodec<ui::UiTextArgs>::ToJson(const ui::UiTextArgs& Value) {
 
 Result<ui::UiTextArgs> FieldCodec<ui::UiTextArgs>::FromJson(const Json& Value) {
     if (!Value.IsObject()) {
-        return Fail(ErrorCode::InvalidData, R"(expected an object of named values, such as {"ammo": 12})");
+        return Fail(ErrorCode::InvalidData, R"(expected an object of named values, such as {"Ammo": 12})");
     }
     ui::UiTextArgs Parsed;
     for (const auto& [Name, Argument] : Value.Members()) {
@@ -318,13 +317,7 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
             .Field("Padding.Right", &NodeComponent::Padding, &UiEdges::Right)
             .Field("Padding.Top", &NodeComponent::Padding, &UiEdges::Top)
             .Field("Padding.Bottom", &NodeComponent::Padding, &UiEdges::Bottom)
-            .Field("Border.LeftPixels", &NodeComponent::Border, &UiBorder::LeftPixels)
-            .AtLeast(0.0)
-            .Field("Border.RightPixels", &NodeComponent::Border, &UiBorder::RightPixels)
-            .AtLeast(0.0)
-            .Field("Border.TopPixels", &NodeComponent::Border, &UiBorder::TopPixels)
-            .AtLeast(0.0)
-            .Field("Border.BottomPixels", &NodeComponent::Border, &UiBorder::BottomPixels)
+            .Field("BorderPixels", &NodeComponent::BorderPixels)
             .AtLeast(0.0)
             .Field("RowGap", &NodeComponent::RowGap)
             .Field("ColumnGap", &NodeComponent::ColumnGap)
@@ -352,17 +345,17 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
         core::TypeBuilder<UiListComponent>("One copy of a template as children for each item of a game array")
             .Requires<NodeComponent>()
             .Field("From", &UiListComponent::From)
-            .Describe("Array field, such as Inventory.items")
+            .Describe("Array field, such as Inventory.Items")
             .Field("Template", &UiListComponent::Template)
             .Describe("Item .ui.json file")
             .Field("ItemTemplates", &UiListComponent::ItemTemplates)
             .Describe(
-                "Other item files an item object picks by naming one in its \"template\" field (an editor's bool and "
+                "Other item files an item object picks by naming one in its \"Template\" field (an editor's bool and "
                 "number rows); other items use Template"
             )
             .Field("Virtual", &UiListComponent::Virtual)
             .Describe(
-                "Makes only the rows in view: the list scrolls (overflow_y Scroll, ScrollPosition) and every "
+                "Makes only the rows in view: the list scrolls (OverflowY Scroll, ScrollPosition) and every "
                 "template's "
                 "root has the same fixed px height"
             )
@@ -372,7 +365,7 @@ const core::TypeDescriptor& UiListComponent::DescribeType() {
 
 const core::TypeDescriptor& TextInputComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TextInputComponent>("A Button a person types one line of text into")
+        core::TypeBuilder<TextInputComponent>("A Button a person types text into")
             .Requires<ButtonComponent, ScrollPositionComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
             .Field("Text", &TextInputComponent::Text)
@@ -381,6 +374,16 @@ const core::TypeDescriptor& TextInputComponent::DescribeType() {
             .Describe("Most characters Text takes")
             .Field("Style", &TextInputComponent::Style)
             .Describe("A text input style name (caret and selection)")
+            .Field("ClearOnCancel", &TextInputComponent::ClearOnCancel)
+            .Describe("Cancel (Escape) also empties it, as a search field does")
+            .Field("SelectOnClick", &TextInputComponent::SelectOnClick)
+            .Describe("The first click selects all of the text, so typing replaces it, as in a number field")
+            .Field("ClearOnSubmit", &TextInputComponent::ClearOnSubmit)
+            .Describe("Submitting (Enter) empties it and typing goes on, as in a chat")
+            .Field("MultiLine", &TextInputComponent::MultiLine)
+            .Describe("Shift+Enter starts a new line; its Text child wraps when its TextLayout does")
+            .Field("ReadOnly", &TextInputComponent::ReadOnly)
+            .Describe("Its text can be selected and copied, but not changed")
             .Build();
     return Description;
 }
@@ -435,15 +438,15 @@ const core::TypeDescriptor& TreeToggleComponent::DescribeType() {
 const core::TypeDescriptor& UiListRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<UiListRuntimeComponent>("The rows a UiList made")
-            .Field("ItemIndexes", &UiListRuntimeComponent::ItemIndexes)
+            .Field("RowItemIndexes", &UiListRuntimeComponent::RowItemIndexes)
             .Describe("The array item each row shows")
             .Field("TemplateIndexes", &UiListRuntimeComponent::TemplateIndexes)
             .Describe("The file each row copies: 0 for Template, n for ItemTemplates[n - 1]")
             .Field("Keys", &UiListRuntimeComponent::Keys)
             .Describe("What each row is kept by: its item's key, or the item's index")
-            .Field("ItemCount", &UiListRuntimeComponent::ItemCount)
+            .Field("ShownItemCount", &UiListRuntimeComponent::ShownItemCount)
             .Describe("Rows the list has: every array item, for a UiTree those whose ancestors are expanded")
-            .Field("RowHeightPixels", &UiListRuntimeComponent::RowHeightPixels)
+            .Field("RowHeightReferencePixels", &UiListRuntimeComponent::RowHeightReferencePixels)
             .Describe("A virtual list's row height in reference pixels; 0 when every item has a row")
             .Build();
     return Description;
@@ -464,7 +467,7 @@ namespace {
 }  // namespace
 
 NodeArea NodeRuntimeComponent::InsideBorder() const noexcept {
-    return Shrink({.MinPixels = PositionPixels, .SizePixels = SizePixels}, BorderPixels);
+    return Shrink({.MinPixels = PositionPixels, .SizePixels = SizePixels}, core::Vec4{BorderPixels});
 }
 
 NodeArea NodeRuntimeComponent::InsidePadding() const noexcept {
@@ -513,7 +516,7 @@ const core::TypeDescriptor& PanelComponent::DescribeType() {
         core::TypeBuilder<PanelComponent>("Fill and border color of a Node, from a panel style")
             .Requires<NodeComponent>()
             .Field("Style", &PanelComponent::Style)
-            .Describe("Panel style name (ui style files)")
+            .Describe("Panel style name (ui style files); a Button's style names its panels instead")
             .Build();
     return Description;
 }
@@ -526,7 +529,7 @@ const core::TypeDescriptor& ScrollPositionComponent::DescribeType() {
             .Describe("Right and down, in reference pixels")
             .Field("Bar", &ScrollPositionComponent::Bar)
             .Describe(
-                "scroll_bar_styles name of the bar drawn while the content is taller than the box, its width kept free "
+                "ScrollBarStyles name of the bar drawn while the content is taller than the box, its width kept free "
                 "on the right; empty = none"
             )
             .Build();
@@ -641,26 +644,27 @@ const core::TypeDescriptor& UiTransitionRuntimeComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& UiClipComponent::DescribeType() {
+const core::TypeDescriptor& UiAnimationComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<UiClipComponent>("Keyframes that move, scale, turn and fade a Node on the UI clock")
+        core::TypeBuilder<UiAnimationComponent>("Keyframes that move, scale, turn and fade a Node on the UI clock")
             .Requires<NodeComponent>()
-            .Field("Keys", &UiClipComponent::Keys)
+            .Field("Keys", &UiAnimationComponent::Keys)
             .Describe("In time order")
-            .Field("Loop", &UiClipComponent::Loop)
+            .Field("Loop", &UiAnimationComponent::Loop)
             .Describe("Start over after the last key; otherwise hold it")
-            .Field("Autoplay", &UiClipComponent::Autoplay)
-            .Describe("Off holds the last key until PlayCount changes")
-            .Field("PlayCount", &UiClipComponent::PlayCount)
+            .Field("Autoplay", &UiAnimationComponent::Autoplay)
+            .Describe("Off holds the last key until ReplayTrigger changes")
+            .Field("ReplayTrigger", &UiAnimationComponent::ReplayTrigger)
             .Describe("Plays the keys again whenever this changes")
             .Build();
     return Description;
 }
 
-const core::TypeDescriptor& UiClipRuntimeComponent::DescribeType() {
-    static const core::TypeDescriptor Description = core::TypeBuilder<UiClipRuntimeComponent>("Where a UiClip is")
-                                                        .Field("StartSec", &UiClipRuntimeComponent::StartSec)
-                                                        .Build();
+const core::TypeDescriptor& UiAnimationRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiAnimationRuntimeComponent>("Where a UiAnimation is")
+            .Field("StartSec", &UiAnimationRuntimeComponent::StartSec)
+            .Build();
     return Description;
 }
 
@@ -680,6 +684,7 @@ const core::TypeDescriptor& InteractionRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<InteractionRuntimeComponent>("Where the pointer is on a Button")
             .Field("Value", &InteractionRuntimeComponent::Value)
+            .Field("PointedSec", &InteractionRuntimeComponent::PointedSec)
             .Build();
     return Description;
 }
@@ -710,6 +715,9 @@ f32 SliderComponent::Clamp(f32 Asked) const noexcept {
     if (!(Max > Min) || !std::isfinite(Asked)) {
         return Min;
     }
+    if (Endless) {
+        return Asked;
+    }
     f32 Clamped = std::clamp(Asked, Min, Max);
     if (Step > 0.0f) {
         Clamped = std::min(Min + (std::round((Clamped - Min) / Step) * Step), Max);
@@ -734,6 +742,10 @@ const core::TypeDescriptor& SliderComponent::DescribeType() {
             .AtLeast(0.0)
             .Field("Value", &SliderComponent::Value)
             .Describe("Bind it to the game's value")
+            .Field("Endless", &SliderComponent::Endless)
+            .Describe(
+                "A drag goes on past both ends: bind Value to the middle and use how far the action's number is from it"
+            )
             .Field("Style", &SliderComponent::Style)
             .Describe("A slider style name")
             .Build();
@@ -771,6 +783,8 @@ const core::TypeDescriptor& MenuComponent::DescribeType() {
         core::TypeBuilder<MenuComponent>("A Button that opens a list of Buttons, each with its own action")
             .Requires<ButtonComponent>()
             .ConflictsWith<CheckboxComponent, SliderComponent, DropdownComponent>()
+            .Field("AtPointer", &MenuComponent::AtPointer)
+            .Describe("Opens at the pointer on a right click on a list row under its parent Node")
             .Build();
     return Description;
 }
@@ -786,9 +800,12 @@ const core::TypeDescriptor& MenuRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& TooltipComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TooltipComponent>(
-            "Shown while the pointer is on its parent Button, moved to stay inside the display"
+            "Shown while the pointer rests on its parent Button, moved to stay inside the display"
         )
             .Requires<NodeComponent, GlobalZIndexComponent>()
+            .Field("DelaySec", &TooltipComponent::DelaySec)
+            .Describe("How long the pointer rests there first")
+            .AtLeast(0.0)
             .Build();
     return Description;
 }
@@ -842,7 +859,8 @@ const core::TypeDescriptor& SplitterRuntimeComponent::DescribeType() {
         core::TypeBuilder<SplitterRuntimeComponent>("A Splitter's drag in progress")
             .Field("Dragging", &SplitterRuntimeComponent::Dragging)
             .Field("StartPointerPixels", &SplitterRuntimeComponent::StartPointerPixels)
-            .Field("StartSizePixels", &SplitterRuntimeComponent::StartSizePixels)
+            .Field("StartSizeReferencePixels", &SplitterRuntimeComponent::StartSizeReferencePixels)
+            .Field("LargestReferencePixels", &SplitterRuntimeComponent::LargestReferencePixels)
             .Field("Direction", &SplitterRuntimeComponent::Direction)
             .Build();
     return Description;

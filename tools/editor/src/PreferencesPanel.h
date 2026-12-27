@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "EditorKeymap.h"
 #include "FieldRows.h"
 #include "ShellPanel.h"
 #include "Shortcuts.h"
@@ -15,6 +16,7 @@
 #include "plana/core/Types.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/GameResource.h"
 
 namespace plana::editor {
 
@@ -35,7 +37,7 @@ struct EditorKeyItem {
 };
 
 struct EditorPreferencesResource {
-    static constexpr std::string_view ResourceName = "EditorPreferences";
+    static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
 
     // Editor Preferences: its settings, the key list and the line under it.
     bool Shown = false;
@@ -68,6 +70,9 @@ public:
     // Reads the file: at the start, and when a person comes back to this window, because another Editor may have
     // changed it.
     void Read();
+    // Keeps what a person wrote: the next change writes a new file.
+    void SetBrokenFileAside();
+    [[nodiscard]] std::string DescribeBrokenFile() const;
 
     void Update();
     void RunAction(const ui::UiRequestedAction& Action);
@@ -85,6 +90,7 @@ public:
 private:
     void Save();
     void ChangeKey(usize Row, KeyChord Chord);
+    void ShowKeyChange(usize Row, KeyChord Chord, const KeyChange& Change);
     void ChangeLanguage(usize Option);
     void ChangeIdleEngineExit(std::string_view Text);
     void ShowLanguage();
@@ -96,8 +102,12 @@ private:
     // The EditorShortcuts row of each shown line (nothing for a heading), and the row waiting for its new key.
     std::vector<std::optional<usize>> ShownKeyRows;
     std::optional<usize> CapturingKey;
+    // The person's keys from before Reset All, which its next click brings back.
+    std::optional<EditorKeymap> KeysBeforeReset;
     // The line under the list.
     std::string Note;
+    // Where the file went that could not be read; empty when none was.
+    std::string BrokenFile;
 };
 
 }  // namespace plana::editor

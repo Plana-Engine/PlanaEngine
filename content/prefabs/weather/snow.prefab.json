@@ -1,0 +1,20 @@
+{
+  "SchemaVersion": 5,
+  "SceneName": "snow",
+  "Entities": [
+    {
+      "Name": "Weather",
+      "Components": {
+        "Transform": {},
+        "Weather": {
+          "CloudColor": [0.82, 1.0, 1.32],
+          "CloudCoverRatio": 1.0,
+          "CloudTransmittanceRatio": 0.72,
+          "FogDensityPerM": 0.005,
+          "SnowPerHourMm": 2.0,
+          "WindSpeedMps": 0.7
+        }
+      }
+    }
+  ]
+}
