@@ -9,6 +9,7 @@ use plana_platform::files::Files;
 use plana_runtime::runtime::{FrameEnd, Runtime};
 
 use crate::EditorCommands;
+use crate::capture_metadata::read_capture_metadata;
 use crate::command::EditorCommand;
 use crate::unsaved::WorkLostBy;
 use crate::world_editor::refused;
@@ -26,11 +27,13 @@ pub fn commands() -> Vec<EditorCommand> {
         ),
         EditorCommand::control(
             "replay_play",
-            "Replay a .replay.json file: restore its start state (unsaved scene edits as in scene_reload) and feed \
-             its recorded input tick by tick instead of live input. WatchLastSec: run everything before the last N \
-             seconds fast and play those at the play speed (default: play all). RunToEnd: run the whole replay inside \
-             this call (no watching) and return the result. At the end the simulation pauses on the last recorded \
-             tick; replay_inspect says whether the state matches the recording (same build and platform only)",
+            "Replay a .replay.json file or the play inside a recording (.mp4 or .png of render_record or the Editor's \
+             record button; sim_rewind with a TimeSec of capture_read then shows any moment of it with every entity's \
+             state): restore its start state (unsaved scene edits as in scene_reload) and feed its recorded input \
+             tick by tick instead of live input. WatchLastSec: run everything before the last N seconds fast and play \
+             those at the play speed (default: play all). RunToEnd: run the whole replay inside this call (no \
+             watching) and return the result. At the end the simulation pauses on the last recorded tick; \
+             replay_inspect says whether the state matches the recording (same build and platform only)",
             play,
         ),
         EditorCommand::query(
@@ -100,7 +103,7 @@ fn save(commands: &mut EditorCommands, params: Save) -> Result<Json> {
 
 #[derive(Clone, Debug, Reflect)]
 struct Play {
-    /// The .replay.json file
+    /// The .replay.json, .mp4 or .png file
     #[field(required)]
     path: String,
     /// Left out: all of it; not with RunToEnd
@@ -108,6 +111,20 @@ struct Play {
     watch_last_sec: Option<f64>,
     /// true returns once the replay has ended
     run_to_end: bool,
+}
+
+fn read_replay(runtime: &Runtime, path: &str) -> Result<Json> {
+    if !path.ends_with(".mp4") && !path.ends_with(".png") {
+        return runtime.files().read_json(path).context("replay");
+    }
+    let metadata = read_capture_metadata(runtime, path, None)?;
+    let recording = metadata.get("Recording");
+    if let Some(replay) = recording.find("Replay") {
+        return Ok(replay.clone());
+    }
+    let reason = recording.str_or("NoReplay", "it is a capture of one moment");
+    let message = format!("'{path}' holds no play to repeat: {reason}");
+    Err(Error::new(ErrorCode::NotFound, message))
 }
 
 fn play(commands: &mut EditorCommands, params: Play) -> Result<Json> {
@@ -125,7 +142,7 @@ fn play(commands: &mut EditorCommands, params: Play) -> Result<Json> {
             ),
         ));
     }
-    let recording = files.read_json(&path).context("replay")?;
+    let recording = read_replay(commands.runtime(), &path)?;
     commands.check_no_work_lost(WorkLostBy::OpeningAnotherScene)?;
     let watch_last_sec = if params.run_to_end {
         Some(0.0)

@@ -1,3 +1,4 @@
+mod capture;
 mod changed_files;
 mod content_check;
 mod frame;
@@ -81,6 +82,7 @@ use crate::recording::DEFAULT_PERSON;
 use crate::sequences::add_sequences;
 use crate::sounds::add_sounds;
 
+pub use self::capture::CAPTURE_VERSION;
 pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats};
 pub use self::frame_times::{FrameTimes, RepeatedTime, TimedFrame};
