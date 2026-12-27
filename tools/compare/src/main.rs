@@ -322,7 +322,7 @@ impl Driver {
                     })
                     .collect();
                 let bases: Vec<_> = template.bases.iter().map(|base| base.as_str().to_owned()).collect();
-                json_object! { "entities": entities, "bases": bases, "module": &template.required_game_module }
+                json_object! { "entities": entities, "bases": bases, "module": template.required_game_module.as_deref().unwrap_or_default() }
             })),
             "make_prefab_file" => {
                 let make = || -> Result<Json> {
@@ -496,7 +496,6 @@ fn field_to_json(field: &FieldInfo, elements: &mut BTreeMap<String, Json>) -> Js
         "key": field.key, "description": field.description, "kind": format!("{:?}", field.kind),
         "element_kind": format!("{:?}", field.element_kind), "flags": bits,
         "enum": Json::Array(field.enum_names.iter().map(|&name| name.into()).collect()), "step": field.step,
-        "allowed": Json::Array(field.allowed_strings.iter().map(|&text| text.into()).collect()),
         "min": field.minimum, "max": field.maximum,
         "slider_min": field.slider.map_or(Json::Null, |slider| slider.0.into()),
         "slider_max": field.slider.map_or(Json::Null, |slider| slider.1.into()),

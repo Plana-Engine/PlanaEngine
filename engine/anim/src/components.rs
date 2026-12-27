@@ -149,7 +149,7 @@ pub struct LocomotionInputRuntime {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(SkinnedMesh, Animator))]
 pub struct LookAtIk {
-    /// WorldPosition64 target point
+    /// The point to look at
     #[field(default = WorldPosition::new(0.0, 1.6, -5.0))]
     pub target_world_position: WorldPosition,
     /// Look-at IK blend weight [0..1]; 0 turns it off

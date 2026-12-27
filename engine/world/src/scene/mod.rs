@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 pub use difference::apply_world_difference;
 pub use file_form::{clear_runtime_links, drop_default_fields, resolve_file_names, to_file_form};
+pub(crate) use file_form::{read_required_game_module, required_game_module_of};
 pub use reload::hot_reload_scene;
 
 use crate::components::ChildOf;
@@ -35,7 +36,7 @@ struct SceneEntry {
 
 struct SceneFile {
     name: String,
-    required_game_module: String,
+    required_game_module: Option<String>,
     entities: Vec<SceneEntry>,
 }
 
@@ -90,7 +91,7 @@ impl SceneFile {
         read_object(root, "scene", |scene| {
             scene.skip("SchemaVersion");
             let name = scene.get_or("SceneName", "untitled".to_owned())?;
-            let required_game_module = scene.get_or_default("RequiredGameModule")?;
+            let required_game_module = read_required_game_module(scene)?;
             if !scene.has("Entities") {
                 return Err(scene.error("Entities", "is required"));
             }
@@ -337,8 +338,8 @@ pub fn scene_to_json(world: &World) -> Json {
     let mut root = json_object! {
         "SchemaVersion": SCHEMA_VERSION, "SceneName": &world.scene_name, "Entities": Json::Array(entities),
     };
-    if !world.required_game_module.is_empty() {
-        root.set("RequiredGameModule", &world.required_game_module);
+    if let Some(module) = &world.required_game_module {
+        root.set("RequiredGameModule", module);
     }
     to_file_form(world, &mut root, "");
     root
