@@ -10,6 +10,7 @@ mod cooking;
 pub mod decals;
 mod deform_jobs;
 mod draw_lists;
+mod frame;
 mod frustum;
 mod geometry;
 pub mod gi_volumes;
@@ -43,6 +44,7 @@ mod uploads;
 mod wind;
 
 pub use cooking::cook_shaders;
+pub use frame::FrameCounts;
 pub use passes::occlusion_culling::OcclusionCounts;
-pub use renderer::{FrameCounts, Picture, Renderer};
+pub use renderer::{Picture, Renderer};
 pub use ui_textures::SCENE_PICTURE;

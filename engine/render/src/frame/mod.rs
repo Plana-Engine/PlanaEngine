@@ -1,0 +1,149 @@
+//! Draws one frame, in the order of `Frame::draw`: first what the scene has is gathered and shared with all shaders,
+//! then the passes of each step are recorded.
+
+mod content;
+mod cull_views;
+mod picture;
+mod shadows;
+mod shared;
+mod targets;
+
+use std::sync::Arc;
+
+use plana_asset::asset_manager::AssetManager;
+use plana_core::error::Result;
+use plana_rhi::wgpu;
+use plana_rhi::{Gpu, GpuTimer, StorageBuffer};
+
+use self::content::FrameContent;
+pub(crate) use self::targets::Targets;
+use crate::assets::GpuAssets;
+use crate::globals::FrameView;
+use crate::gpu_types::{GpuInstanceData, GpuSceneGlobals};
+use crate::light_buffers::LightBuffers;
+use crate::pass_set::WorldPasses;
+use crate::passes::culling::Culling;
+use crate::passes::surfaces::SurfaceDraws;
+use crate::passes::ui_overlay::UiOverlay;
+use crate::scene::RenderScene;
+use crate::settled_light::SettledLight;
+use crate::ui_textures::UiTextures;
+use crate::wind::BlowingWind;
+
+/// How much there was to do in a frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameCounts {
+    pub instances: u32,
+    /// Of meshes that stand in the scene many times, those near enough to be seen.
+    pub mesh_copies: u32,
+    /// Moved by bones and morph targets.
+    pub deformed_vertices: u32,
+    /// Structures for rays, without those that only follow a new pose.
+    pub built_ray_meshes: u32,
+}
+
+/// What becomes of a frame.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum FramePurpose {
+    Shown,
+    /// Brings a later picture closer to its finished look.
+    Settling,
+    /// Does so only for what light probes know, without drawing a picture.
+    Light,
+}
+
+/// Buffers that are written anew for each frame.
+pub struct FrameBuffers {
+    pub globals: StorageBuffer<GpuSceneGlobals>,
+    pub instances: StorageBuffer<GpuInstanceData>,
+}
+
+/// A frame that is being recorded.
+pub struct Frame<'a> {
+    pub gpu: &'a Arc<Gpu>,
+    pub scene: &'a RenderScene,
+    pub manager: &'a AssetManager,
+    pub view: FrameView,
+    /// None before it to go on from.
+    pub is_first: bool,
+    pub world: &'a mut WorldPasses,
+    pub ui_overlay: &'a mut UiOverlay,
+    pub ui_textures: &'a mut UiTextures,
+    pub assets: &'a mut GpuAssets,
+    pub buffers: &'a mut FrameBuffers,
+    pub light_buffers: &'a mut LightBuffers,
+    pub targets: &'a mut Targets,
+    pub timer: &'a mut GpuTimer,
+    pub wind: &'a mut BlowingWind,
+    pub settled_light: &'a mut SettledLight,
+    pub encoder: wgpu::CommandEncoder,
+    /// Run before those of the encoder.
+    pub commands: Vec<wgpu::CommandBuffer>,
+}
+
+pub struct DrawnFrame {
+    pub commands: Option<wgpu::SubmissionIndex>,
+    pub counts: FrameCounts,
+    /// Some surface code draws nothing of its own yet.
+    pub waits_for_surface_code: bool,
+}
+
+/// Borrows only these parts of a frame, so that its encoder is free.
+fn surface_draws<'a>(
+    assets: &'a GpuAssets,
+    culling: &'a Culling,
+    content: &'a FrameContent,
+    scene: &RenderScene,
+) -> SurfaceDraws<'a> {
+    SurfaceDraws {
+        geometry: &assets.geometry,
+        culling,
+        instances: &content.instances,
+        has_late: content.culls_hidden,
+        mode: scene.post_process.visualization_mode,
+    }
+}
+
+impl Frame<'_> {
+    pub fn draw(mut self, purpose: FramePurpose) -> Result<DrawnFrame> {
+        let content = self.gather()?;
+        let mut shared = self.share(&content)?;
+        self.lap("sky light");
+        self.record_shadows(&content, &shared)?;
+        self.lap("shadows");
+        let built_ray_meshes = self.record_rays(&content, &mut shared)?;
+        self.lap("rays");
+        self.record_reflection_probes(&content, &shared)?;
+        self.lap("reflection probes");
+        if purpose != FramePurpose::Light {
+            self.record_picture(&content, &shared)?;
+        }
+
+        self.timer.finish(self.gpu, &mut self.encoder);
+        self.commands.push(self.encoder.finish());
+        let commands = self.gpu.queue.submit(self.commands);
+        self.timer.submitted();
+        let settles_light = match purpose {
+            FramePurpose::Shown => false,
+            FramePurpose::Settling => content.has_gi(),
+            FramePurpose::Light => true,
+        };
+        if settles_light {
+            let materials = self.assets.materials.revision;
+            self.settled_light
+                .count_frame(self.scene, &content.instances, materials);
+        }
+        Ok(DrawnFrame {
+            commands,
+            counts: FrameCounts {
+                built_ray_meshes,
+                ..content.count()
+            },
+            waits_for_surface_code: content.waits_for_surface_code,
+        })
+    }
+
+    fn lap(&mut self, step: &'static str) {
+        self.timer.lap(&mut self.encoder, step);
+    }
+}
