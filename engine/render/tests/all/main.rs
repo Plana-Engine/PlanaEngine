@@ -1,4 +1,5 @@
 mod camera;
+mod particles;
 mod pictures;
 mod post_process;
 mod sky;

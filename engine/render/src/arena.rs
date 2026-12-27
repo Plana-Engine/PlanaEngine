@@ -142,6 +142,11 @@ impl<T: NoUninit> Arena<T> {
         Ok(range)
     }
 
+    /// Behind the last range in use.
+    pub fn used_end(&self) -> u32 {
+        self.ranges.used_end()
+    }
+
     /// Others get the range from the next frame on.
     pub fn free(&mut self, range: Range<u32>) {
         self.freed.push(range);

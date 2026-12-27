@@ -3,6 +3,7 @@
 
 mod device;
 mod pipelines;
+mod readback;
 mod reflection;
 mod shaders;
 mod vulkan;
@@ -11,5 +12,6 @@ pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture};
 pub use pipelines::{
     BindResource, ComputePipeline, GroupLayout, Pipeline, RenderPipeline, RenderRecipe, ShaderEntry,
 };
+pub use readback::Readback;
 pub use shaders::{ShaderCompiler, ShaderName, find_shader_compiler};
 pub use wgpu;

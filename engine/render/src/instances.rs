@@ -22,10 +22,11 @@ use crate::gpu_types::{
     INSTANCE_FLAG_CUSTOM_SHADER, INSTANCE_FLAG_DEFORMED, INSTANCE_FLAG_DOUBLE_SIDED,
     INSTANCE_FLAG_HAIR_STENCIL, INSTANCE_FLAG_HAS_EXTRA, INSTANCE_FLAG_LIGHT_SOURCE,
     INSTANCE_FLAG_OUTLINE, INSTANCE_FLAG_OUTLINE_NORMAL, INSTANCE_FLAG_OVERRIDE_SHADING,
-    INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT, INSTANCE_OVERRIDE_MODEL_SHIFT,
-    MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK, MATERIAL_FLAG_DOUBLE_SIDED, columns,
+    INSTANCE_FLAG_PARTICLE, INSTANCE_FLAG_TOON, INSTANCE_FLAG_UV1, INSTANCE_LOD_LEVEL_SHIFT,
+    INSTANCE_OVERRIDE_MODEL_SHIFT, MATERIAL_FLAG_ALPHA_BLEND, MATERIAL_FLAG_ALPHA_MASK,
+    MATERIAL_FLAG_DOUBLE_SIDED, columns,
 };
-use crate::materials::BuiltinMaterial;
+use crate::materials::{BuiltinMaterial, MaterialTable};
 use crate::scene::{
     EyeLook, FaceFrame, MeshCopies, MeshCopyGroup, ObjectShape, RenderScene, SceneObject,
     ShadingOverride,
@@ -426,6 +427,43 @@ impl Instances {
             }
         }
         filler.instances
+    }
+
+    /// Makes room for particles that are meshes. All are alike until the GPU gives each its place, its size and its color.
+    /// Returns the first instance; those of one particle, one for each part, stand next to each other.
+    pub fn add_particles(
+        &mut self,
+        parts: &[MeshPart],
+        materials: &MaterialTable,
+        particle_count: u32,
+    ) -> u32 {
+        let instance_of = |part: &MeshPart| {
+            let material = materials.get(part.material_index);
+            let is_toon = material.shading_model == ShadingModel::Toon as u32;
+            GpuInstanceData {
+                bounding_sphere: part.center.extend(part.radius_m).to_array(),
+                first_index: part.lods[0].first_index,
+                index_count: part.lods[0].index_count,
+                base_vertex: part.base_vertex as i32,
+                extra_vertex_base: part.extra_vertex_base,
+                material_index: part.material_index,
+                flags: INSTANCE_FLAG_CAST_SHADOW
+                    | INSTANCE_FLAG_PARTICLE
+                    | translate_flags(part.vertex_flags, &VERTEX_FLAGS)
+                    | translate_flags(material.material_flags, &MATERIAL_FLAGS)
+                    | if is_toon { INSTANCE_FLAG_TOON } else { 0 },
+                ..Default::default()
+            }
+        };
+        let of_one: Vec<_> = parts.iter().map(instance_of).collect();
+        for instance in &of_one {
+            self.has_kind[SurfaceKind::of_instance(instance.flags).index() as usize] = true;
+        }
+        let first = self.data.len() as u32;
+        for _ in 0..particle_count {
+            self.data.extend_from_slice(&of_one);
+        }
+        first
     }
 
     /// Points the instances with moved vertices at where the frame has room for these.

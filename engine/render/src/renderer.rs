@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::texture::Texture;
 use plana_core::error::Result;
@@ -17,9 +19,11 @@ use crate::passes::SharedGroups;
 use crate::passes::culling::{CullView, Culling};
 use crate::passes::debug_lines::DebugLines;
 use crate::passes::deform::Deform;
+use crate::passes::effect_image::{EffectImage, REACTIVE_FORMAT, REFRACTION_FORMAT};
 use crate::passes::fog::Fog;
+use crate::passes::particle_refraction::ParticleRefraction;
+use crate::passes::particles::{ParticleSource, Particles, transparent_items};
 use crate::passes::precipitation::Precipitation;
-use crate::passes::reactive::ReactiveImage;
 use crate::passes::selection_outline::SelectionOutline;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_cover::SkyCover;
@@ -29,9 +33,10 @@ use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
 use crate::passes::ui_overlay::UiOverlay;
 use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
-use crate::scene::RenderScene;
+use crate::scene::{ParticleEmitter, RenderScene};
 use crate::settings::AntiAliasingMode;
 use crate::shadow_cascades::ShadowCascades;
+use crate::transparent_order::{Transparent, TransparentItem, TransparentRun, transparent_runs};
 use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 use crate::uploads::Urgency;
 use plana_core::engine_assets::CLOUD_TOWERS_TEXTURE;
@@ -40,7 +45,8 @@ use plana_core::engine_assets::CLOUD_TOWERS_TEXTURE;
 struct Targets {
     size: (u32, u32),
     surfaces: SurfaceTargets,
-    reactive: ReactiveImage,
+    reactive: EffectImage,
+    refraction: EffectImage,
     post_process: PostProcessTargets,
 }
 
@@ -49,7 +55,8 @@ impl Targets {
         Self {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
-            reactive: ReactiveImage::new(gpu, size),
+            reactive: EffectImage::new(gpu, "reactive", size, REACTIVE_FORMAT),
+            refraction: EffectImage::new(gpu, "refraction", size, REFRACTION_FORMAT),
             post_process: PostProcessTargets::new(gpu, size),
         }
     }
@@ -88,6 +95,8 @@ pub struct Renderer {
     sky_cover: SkyCover,
     surfaces: Surfaces,
     fog: Fog,
+    particles: Particles,
+    particle_refraction: ParticleRefraction,
     precipitation: Precipitation,
     post_process: PostProcess,
     selection_outline: SelectionOutline,
@@ -115,6 +124,8 @@ impl Renderer {
             sky_cover: SkyCover::new(&gpu),
             surfaces: Surfaces::new(&gpu)?,
             fog: Fog::new(&gpu)?,
+            particles: Particles::new(&gpu)?,
+            particle_refraction: ParticleRefraction::new(&gpu)?,
             precipitation: Precipitation::new(&gpu)?,
             post_process: PostProcess::new(&gpu)?,
             selection_outline: SelectionOutline::new(&gpu)?,
@@ -153,6 +164,7 @@ impl Renderer {
             self.forget_last_frame();
         }
         self.targets.reactive.begin_frame();
+        self.targets.refraction.begin_frame();
         let gpu = &self.gpu;
         let mut encoder = gpu
             .device
@@ -208,6 +220,26 @@ impl Renderer {
         instances.place_deformed(self.deform.reserve(gpu, geometry, moved_count)?);
         self.deform
             .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
+        let glass = instances.singles.iter().enumerate();
+        let glass = glass.filter(|(_, draw)| draw.is_transparent);
+        let mut transparent: Vec<_> = glass
+            .map(|(place, draw)| TransparentItem {
+                what: Transparent::Surface(place),
+                sort_priority: 0,
+                distance_squared: draw.distance_squared,
+            })
+            .collect();
+        let camera_origin = camera.world_origin;
+        transparent.extend(transparent_items(&scene.particle_emitters, camera_origin));
+        let runs = transparent_runs(transparent);
+        let source = ParticleSource {
+            scene,
+            view: &view,
+            manager,
+            runs: &runs,
+        };
+        self.particles
+            .prepare(gpu, &mut encoder, &source, &mut self.assets, &mut instances)?;
         let has_towers =
             scene.environment.sky_atmosphere.is_some() && scene.environment.cloud_cover > 0.0;
         let cloud_towers = has_towers
@@ -236,12 +268,15 @@ impl Renderer {
         globals.has_fog_params = u32::from(self.fog.is_in_frame());
         self.buffers.globals.write(gpu, &[globals]);
         self.buffers.instances.write(gpu, &instances.data);
+        let instance_buffer = &self.buffers.instances.buffer;
+        self.particles
+            .record_meshes(gpu, &mut encoder, instance_buffer)?;
         let scene_group = layouts.shared_group(1)?.bind(
             gpu,
             "scene",
             &[
                 ("Globals", (&self.buffers.globals.buffer).into()),
-                ("Instances", (&self.buffers.instances.buffer).into()),
+                ("Instances", instance_buffer.into()),
                 ("Materials", self.assets.materials.upload(gpu).into()),
                 (
                     "ExtraVertices",
@@ -324,6 +359,31 @@ impl Renderer {
             let (depth, color) = (&surfaces.depth.read_view, &surfaces.color.view);
             self.fog.record(gpu, &mut encoder, &of_view, depth, color)?;
         }
+        self.particles
+            .record_sprites(gpu, &mut encoder, &of_view, &surfaces.depth.read_view)?;
+        let mut particle_runs = 0..;
+        for run in &runs {
+            if let TransparentRun::Emitters(_) = run
+                && let Some(run) = particle_runs.next()
+            {
+                self.particles.record_run(
+                    &mut encoder,
+                    &of_view,
+                    run,
+                    &surfaces.color,
+                    &mut self.targets.reactive,
+                    &mut self.targets.refraction,
+                );
+            }
+        }
+        let mut color = &surfaces.color;
+        let bends_view = |emitter: &ParticleEmitter| emitter.refraction_strength > 0.0;
+        if scene.particle_emitters.iter().any(bends_view)
+            && let Some(shift) = self.targets.refraction.view()
+        {
+            let refraction = &mut self.particle_refraction;
+            color = refraction.record(gpu, &mut encoder, color, shift)?;
+        }
         if view.shows_air {
             self.precipitation.record(
                 gpu,
@@ -331,7 +391,7 @@ impl Renderer {
                 &of_view,
                 &scene.weather,
                 &surfaces.depth.read_view,
-                &surfaces.color,
+                color,
                 &mut self.targets.reactive,
             )?;
         }
@@ -347,7 +407,7 @@ impl Renderer {
             &mut encoder,
             &scene.post_process,
             &inputs,
-            &surfaces.color.read_view,
+            &color.read_view,
             &mut self.targets.post_process,
         )?;
         let display = self.targets.post_process.display();
@@ -430,6 +490,11 @@ impl Renderer {
 
     pub fn remove_ui_texture(&mut self, texture: u32) {
         self.ui_textures.remove(texture);
+    }
+
+    /// How many particles of each emitter were alive a few frames ago, by the key of the emitter.
+    pub fn live_particle_counts(&self) -> &HashMap<u64, u32> {
+        self.particles.live_counts()
     }
 
     /// The last frame left something out that is still loading, or that has to wait for a later frame.

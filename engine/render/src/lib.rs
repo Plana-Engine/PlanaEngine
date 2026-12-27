@@ -14,6 +14,8 @@ pub mod gpu_types;
 mod instances;
 mod materials;
 mod meshes;
+mod particle_emitters;
+mod particle_slots;
 mod passes;
 mod post_process;
 mod renderer;
@@ -22,6 +24,7 @@ pub mod settings;
 mod shadow_cascades;
 pub mod sky_atmosphere;
 mod textures;
+mod transparent_order;
 mod ui_textures;
 mod uploads;
 

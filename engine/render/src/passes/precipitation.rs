@@ -6,7 +6,7 @@ use plana_core::math::Vec3;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, TargetTexture};
 
-use super::reactive::{REACTIVE_FORMAT, ReactiveImage};
+use super::effect_image::{EffectImage, REACTIVE_FORMAT};
 use super::surfaces::HDR_FORMAT;
 use super::{SharedGroups, TRANSMITTANCE_BLEND, color_attachment};
 use crate::gpu_types::{
@@ -192,7 +192,7 @@ impl Precipitation {
         weather: &WeatherSettings,
         depth: &wgpu::TextureView,
         color: &TargetTexture,
-        reactive: &mut ReactiveImage,
+        reactive: &mut EffectImage,
     ) -> Result<()> {
         let drops = falling_drops(weather);
         if drops.is_empty() {
