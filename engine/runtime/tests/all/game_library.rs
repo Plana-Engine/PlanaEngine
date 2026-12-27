@@ -26,7 +26,8 @@ impl ProgramFolder {
     fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let test = std::env::current_exe().unwrap();
-        let names = ["horror_sample", "plana_engine_library"].map(library_file_name);
+        // The game last, as cargo links it.
+        let names = ["plana_engine_library", "horror_sample"].map(library_file_name);
         let mut parents = test.ancestors();
         let built = parents.find(|parent| names.iter().all(|name| parent.join(name).is_file()));
         let built = built.expect("cargo builds the libraries with this test");
@@ -127,6 +128,17 @@ fn a_game_for_another_engine_is_not_loaded() {
         .unwrap();
     assert!(failure(library.reload(&mut runtime)).contains("has to restart"));
     runtime.step_frames(5).unwrap();
+}
+
+#[test]
+fn a_game_that_was_built_before_the_engine_is_not_loaded() {
+    let folder = ProgramFolder::new();
+    let game = folder.file("horror_sample");
+    let file = std::fs::File::options().write(true).open(&game).unwrap();
+    let before = SystemTime::now() - Duration::from_secs(60);
+    file.set_modified(before).unwrap();
+    drop(file);
+    assert!(failure(GameLibrary::open(&game)).contains("older engine"));
 }
 
 #[test]

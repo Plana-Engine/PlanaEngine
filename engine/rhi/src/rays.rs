@@ -28,13 +28,6 @@ pub struct MeshBuffers<'a> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RayMeshBuild {
-    New,
-    /// Moves the structure to where the vertices are now, far cheaper than a new one.
-    Refit,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RayMeshMotion {
     Rigid,
     /// Can be refitted.
@@ -59,10 +52,11 @@ pub struct RayMesh {
     pub(crate) triangles: Vec<RayTriangles>,
     pub(crate) motion: RayMeshMotion,
     scratch_bytes: vulkan::ScratchBytes,
+    pub(crate) is_built: bool,
 }
 
 impl RayMesh {
-    /// Rays may meet it only after `RayScene::build` was told to build it.
+    /// Rays may meet it only after a `RayScene::build` with it.
     pub fn new(gpu: &Gpu, triangles: Vec<RayTriangles>, motion: RayMeshMotion) -> Self {
         let sizes = triangles
             .iter()
@@ -87,7 +81,18 @@ impl RayMesh {
             structure,
             triangles,
             motion,
+            is_built: false,
         }
+    }
+
+    /// Whether it was in a `RayScene::build`.
+    pub fn is_built(&self) -> bool {
+        self.is_built
+    }
+
+    /// Whether a build only moves the structure to where the vertices are now, far cheaper than a new one.
+    fn is_refitted(&self) -> bool {
+        self.is_built && self.motion == RayMeshMotion::Deforming
     }
 
     /// Where the parts lie in this frame, before a refit.
@@ -214,7 +219,7 @@ impl RayScene {
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         buffers: MeshBuffers<'_>,
-        meshes: Vec<(&mut RayMesh, RayMeshBuild)>,
+        meshes: Vec<&mut RayMesh>,
     ) -> Result<wgpu::CommandBuffer> {
         let (groups, group_bytes) = in_groups(meshes);
         let wanted_bytes = group_bytes.max(self.scratch_bytes);
@@ -250,13 +255,15 @@ impl RayScene {
 }
 
 /// Shares out the scratch memory. Returns also how much of it the largest group needs.
-fn in_groups(meshes: Vec<(&mut RayMesh, RayMeshBuild)>) -> (Vec<Vec<vulkan::MeshBuild<'_>>>, u64) {
+fn in_groups(meshes: Vec<&mut RayMesh>) -> (Vec<Vec<vulkan::MeshBuild<'_>>>, u64) {
     let mut groups: Vec<Vec<vulkan::MeshBuild<'_>>> = Vec::new();
     let (mut used_bytes, mut largest_bytes) = (0, 0);
-    for (mesh, build) in meshes {
-        let bytes = match build {
-            RayMeshBuild::New => mesh.scratch_bytes.build,
-            RayMeshBuild::Refit => mesh.scratch_bytes.refit,
+    for mesh in meshes {
+        let refits = mesh.is_refitted();
+        let bytes = if refits {
+            mesh.scratch_bytes.refit
+        } else {
+            mesh.scratch_bytes.build
         }
         .next_multiple_of(SCRATCH_ALIGNMENT_BYTES);
         if groups.is_empty() || used_bytes + bytes > SCRATCH_BYTES_AT_ONCE {
@@ -266,7 +273,7 @@ fn in_groups(meshes: Vec<(&mut RayMesh, RayMeshBuild)>) -> (Vec<Vec<vulkan::Mesh
         if let Some(group) = groups.last_mut() {
             group.push(vulkan::MeshBuild {
                 mesh,
-                build,
+                refits,
                 scratch_offset: used_bytes,
             });
         }

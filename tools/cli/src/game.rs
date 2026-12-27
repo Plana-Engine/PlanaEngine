@@ -46,11 +46,6 @@ fn read_project(name: &str) -> Result<GameProject> {
     GameProject::read(&games.join(name))
 }
 
-fn is_older(file: &Path, other: &Path) -> bool {
-    let time = |file| std::fs::metadata(file).and_then(|metadata| metadata.modified());
-    matches!((time(file), time(other)), (Ok(file), Ok(other)) if file < other)
-}
-
 pub fn open_game(name: &str) -> Result<OpenGame> {
     let project = read_project(name)?;
     let library = executable_folder().join(library_file_name(name));
@@ -60,12 +55,6 @@ pub fn open_game(name: &str) -> Result<OpenGame> {
             path_text(&library)
         );
         return Err(Error::new(ErrorCode::NotFound, message));
-    }
-    let engine = executable_folder().join(library_file_name("plana_engine_library"));
-    if is_older(&library, &engine) {
-        // Its calls lead to where the functions of the older engine were.
-        let message = format!("the game '{name}' is built for an older engine; run cargo build");
-        return Err(Error::new(ErrorCode::Refused, message));
     }
     let (library, game) = GameLibrary::open(&library)?;
     Ok(OpenGame {

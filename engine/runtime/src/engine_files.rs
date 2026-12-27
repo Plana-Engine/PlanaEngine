@@ -39,6 +39,12 @@ impl EngineFiles {
             .any(|(file, time)| built_time(file) != *time)
     }
 
+    /// Whether this was built before one of them. Cargo links a game after the engine that it is for.
+    pub fn is_older(&self, file: &Path) -> bool {
+        let time = built_time(file);
+        self.built.iter().any(|(_, built)| time < *built)
+    }
+
     /// Windows lets nobody write a file that runs. So it goes on under another name, and a copy takes its place for
     /// the next build to replace.
     pub fn make_room(&self) {
