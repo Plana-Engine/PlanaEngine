@@ -2,7 +2,6 @@
 
 use plana_core::NamedEnum;
 use plana_core::math::Vec2;
-use plana_core::reflect::NamedEnum as _;
 
 /// A key by its place on an American keyboard, a mouse button or a gamepad button. Input recordings hold the numbers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, NamedEnum)]
@@ -178,7 +177,11 @@ impl KeySet {
         self.0 &= !Self::bit(key);
     }
     pub fn set(&mut self, key: KeyCode, down: bool) {
-        if down { self.insert(key) } else { self.remove(key) }
+        if down {
+            self.insert(key);
+        } else {
+            self.remove(key);
+        }
     }
     pub fn add_all(&mut self, other: Self) {
         self.0 |= other.0;
@@ -217,10 +220,17 @@ impl Keys {
         self.released.add_all(down_before.without(self.down));
     }
     pub fn record(&mut self, key: KeyCode, down: bool) {
-        if down { self.pressed.insert(key) } else { self.released.insert(key) }
+        if down {
+            self.pressed.insert(key);
+        } else {
+            self.released.insert(key);
+        }
     }
     pub fn clear_changes(&mut self) {
-        *self = Self { down: self.down, ..Self::default() };
+        *self = Self {
+            down: self.down,
+            ..Self::default()
+        };
     }
     fn add_changes_of(&mut self, other: &Self) {
         self.pressed.add_all(other.pressed);
@@ -358,7 +368,11 @@ impl InputFrame {
     }
 
     fn all_keys(&mut self) -> impl Iterator<Item = &mut Keys> {
-        std::iter::once(&mut self.keys).chain(self.player_gamepads.iter_mut().map(|gamepad| &mut gamepad.keys))
+        std::iter::once(&mut self.keys).chain(
+            self.player_gamepads
+                .iter_mut()
+                .map(|gamepad| &mut gamepad.keys),
+        )
     }
     pub fn consume_key_press(&mut self, key: KeyCode) {
         self.all_keys().for_each(|keys| keys.pressed.remove(key));
@@ -390,7 +404,11 @@ impl InputFrame {
         } else {
             own.clear_controls();
         }
-        let gamepad = self.player_gamepads.get(player).copied().unwrap_or_default();
+        let gamepad = self
+            .player_gamepads
+            .get(player)
+            .copied()
+            .unwrap_or_default();
         own.keys.down.add_all(gamepad.keys.down);
         own.keys.add_changes_of(&gamepad.keys);
         own.gamepad = gamepad.connected.then_some(gamepad.analog);

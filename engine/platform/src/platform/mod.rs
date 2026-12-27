@@ -13,7 +13,6 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
-use plana_core::reflect::NamedEnum as _;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 pub use self::keys::read_key_label;
@@ -100,9 +99,17 @@ impl InjectedInput {
         frame.tick = tick;
         frame.delta_sec = delta_sec;
         frame.injected = true;
-        frame.keys.add_changes_since(std::mem::replace(keys_down, frame.keys.down));
-        for (gamepad, down) in frame.player_gamepads.iter_mut().zip(&mut self.player_keys_down) {
-            gamepad.keys.add_changes_since(std::mem::replace(down, gamepad.keys.down));
+        frame
+            .keys
+            .add_changes_since(std::mem::replace(keys_down, frame.keys.down));
+        for (gamepad, down) in frame
+            .player_gamepads
+            .iter_mut()
+            .zip(&mut self.player_keys_down)
+        {
+            gamepad
+                .keys
+                .add_changes_since(std::mem::replace(down, gamepad.keys.down));
         }
         Some(frame)
     }
@@ -171,15 +178,28 @@ pub struct Platform {
 
 impl Platform {
     pub fn new(config: PlatformConfig) -> Result<Self> {
-        let mut state = State { width: config.window.width, height: config.window.height, ..State::default() };
+        let mut state = State {
+            width: config.window.width,
+            height: config.window.height,
+            ..State::default()
+        };
         let window = match config.mode {
             PlatformMode::Headless => {
-                log::info!("Initialized Headless platform ({}x{} virtual)", state.width, state.height);
+                log::info!(
+                    "Initialized Headless platform ({}x{} virtual)",
+                    state.width,
+                    state.height
+                );
                 None
             }
             PlatformMode::Window => {
                 let window = Window::open(&config.window, &mut state)?;
-                log::info!("Initialized SDL3 Window '{}' ({}x{})", config.window.title, state.width, state.height);
+                log::info!(
+                    "Initialized SDL3 Window '{}' ({}x{})",
+                    config.window.title,
+                    state.width,
+                    state.height
+                );
                 Some(window)
             }
         };
@@ -197,14 +217,21 @@ impl Platform {
 
     pub fn poll_events(&mut self, tick: u64, delta_sec: f32) -> InputFrame {
         self.last_polled_tick = tick;
-        if let Some(mut frame) = self.devices.take(tick, delta_sec, &mut self.state.previous_down) {
+        if let Some(mut frame) = self
+            .devices
+            .take(tick, delta_sec, &mut self.state.previous_down)
+        {
             if frame.quit_requested {
                 self.state.request_close();
                 frame.quit_requested = self.state.quit_requested;
             }
             return frame;
         }
-        let mut frame = InputFrame { tick, delta_sec, ..InputFrame::default() };
+        let mut frame = InputFrame {
+            tick,
+            delta_sec,
+            ..InputFrame::default()
+        };
         if let Some(window) = &mut self.window {
             window.poll(&mut self.state, &mut frame);
         }
@@ -222,7 +249,9 @@ impl Platform {
     }
     /// The next injected game frame, or else what the devices gave.
     pub fn take_game_input(&mut self, devices: &InputFrame) -> InputFrame {
-        let mut down = self.game_keys_down.unwrap_or(devices.keys.down.without(devices.keys.pressed));
+        let mut down = self
+            .game_keys_down
+            .unwrap_or(devices.keys.down.without(devices.keys.pressed));
         if let Some(mut injected) = self.game.take(devices.tick, devices.delta_sec, &mut down) {
             injected.for_game = true;
             injected.quit_requested = devices.quit_requested;
@@ -273,13 +302,18 @@ impl Platform {
         }
     }
     /// For the renderer to draw into.
-    pub fn window_handles(&self) -> Option<impl HasWindowHandle + HasDisplayHandle + Send + Sync + '_> {
+    pub fn window_handles(
+        &self,
+    ) -> Option<impl HasWindowHandle + HasDisplayHandle + Send + Sync + '_> {
         self.window.as_ref()?.handles()
     }
     /// In lower case, such as "ko-kr", the most wanted first; none without a window.
     pub fn preferred_languages(&self) -> Vec<String> {
         let is_shown = self.window.is_some();
-        sys_locale::get_locales().filter(|_| is_shown).map(|name| name.to_ascii_lowercase()).collect()
+        sys_locale::get_locales()
+            .filter(|_| is_shown)
+            .map(|name| name.to_ascii_lowercase())
+            .collect()
     }
 
     /// Whether the mouse is locked now.
@@ -292,7 +326,9 @@ impl Platform {
         }
     }
     pub fn is_mouse_locked(&self) -> bool {
-        self.window.as_ref().is_some_and(|window| window.mouse_locked)
+        self.window
+            .as_ref()
+            .is_some_and(|window| window.mouse_locked)
     }
 
     /// Always without a window.
@@ -350,7 +386,9 @@ impl Platform {
 
     /// Family of the gamepad used last (Xbox when none is connected or it cannot be told).
     pub fn gamepad_family(&self) -> GamepadFamily {
-        self.window.as_ref().map_or(GamepadFamily::Xbox, |window| window.gamepads.family())
+        self.window
+            .as_ref()
+            .map_or(GamepadFamily::Xbox, |window| window.gamepads.family())
     }
 
     pub fn consume_screenshot_key_press(&mut self) -> bool {
@@ -358,16 +396,31 @@ impl Platform {
     }
 
     /// `png` is offered beside the plain picture; empty for none.
-    pub fn copy_image_to_clipboard(&self, width: u32, height: u32, rgba8: &[u8], png: &[u8]) -> Result<()> {
+    pub fn copy_image_to_clipboard(
+        &self,
+        width: u32,
+        height: u32,
+        rgba8: &[u8],
+        png: &[u8],
+    ) -> Result<()> {
         let Some(window) = &self.window else {
-            return Err(Error::new(ErrorCode::Refused, "the clipboard is reached only in window mode"));
+            return Err(Error::new(
+                ErrorCode::Refused,
+                "the clipboard is reached only in window mode",
+            ));
         };
-        let bmp = encode_bmp_rgb24(width, height, rgba8)
-            .ok_or_else(|| Error::invalid(format!("{} RGBA bytes are not a {width}x{height} image", rgba8.len())))?;
+        let bmp = encode_bmp_rgb24(width, height, rgba8).ok_or_else(|| {
+            Error::invalid(format!(
+                "{} RGBA bytes are not a {width}x{height} image",
+                rgba8.len()
+            ))
+        })?;
         window.copy_image(bmp, png.to_vec())
     }
     pub fn clipboard_text(&self) -> String {
-        self.window.as_ref().map_or_else(|| self.headless_clipboard.clone(), Window::clipboard_text)
+        self.window
+            .as_ref()
+            .map_or_else(|| self.headless_clipboard.clone(), Window::clipboard_text)
     }
     pub fn set_clipboard_text(&mut self, text: &str) {
         match &self.window {
@@ -379,13 +432,27 @@ impl Platform {
     pub fn take_text_input(&mut self) -> TextInputFrame {
         // Enter, Tab and Escape may end the typing or go on in another field: what follows waits for the next frame.
         let leaves = |edit: &TextEdit| {
-            matches!(edit, TextEdit::Key { key: KeyCode::Enter | KeyCode::Tab | KeyCode::Escape, .. })
+            matches!(
+                edit,
+                TextEdit::Key {
+                    key: KeyCode::Enter | KeyCode::Tab | KeyCode::Escape,
+                    ..
+                }
+            )
         };
         let text = &mut self.state.text;
-        let end = text.edits.iter().position(leaves).map_or(text.edits.len(), |leaving| leaving + 1);
+        let end = text
+            .edits
+            .iter()
+            .position(leaves)
+            .map_or(text.edits.len(), |leaving| leaving + 1);
         let rest = text.edits.split_off(end);
         let edits = std::mem::replace(&mut text.edits, rest);
-        let composition = if text.edits.is_empty() { text.composition.clone() } else { String::new() };
+        let composition = if text.edits.is_empty() {
+            text.composition.clone()
+        } else {
+            String::new()
+        };
         TextInputFrame { composition, edits }
     }
     pub fn set_text_input(&mut self, text_input: &TextInputState) {
@@ -404,7 +471,12 @@ impl Platform {
     }
     pub fn inject_text_edit_key(&mut self, key: KeyCode, shift: bool) {
         if self.state.text_input_on {
-            self.state.text.edits.push(TextEdit::Key { key, shift, control: false, alt: false });
+            self.state.text.edits.push(TextEdit::Key {
+                key,
+                shift,
+                control: false,
+                alt: false,
+            });
         }
     }
 
@@ -424,10 +496,22 @@ impl Platform {
     }
     /// From the dialog of `show_open_file_dialog`.
     pub fn take_picked_files(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.state.dialog.lock().unwrap_or_else(PoisonError::into_inner).picked)
+        std::mem::take(
+            &mut self
+                .state
+                .dialog
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .picked,
+        )
     }
     pub fn take_open_file_dialog_error(&mut self) -> Option<String> {
-        self.state.dialog.lock().unwrap_or_else(PoisonError::into_inner).error.take()
+        self.state
+            .dialog
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .error
+            .take()
     }
 
     pub fn inspect(&self) -> Json {
@@ -460,7 +544,14 @@ pub fn encode_bmp_rgb24(width: u32, height: u32, rgba8: &[u8]) -> Option<Vec<u8>
     let pixel_bytes = row_bytes * height;
     let mut bmp = Vec::with_capacity((HEADER_BYTES + pixel_bytes) as usize);
     bmp.extend(b"BM");
-    for number in [HEADER_BYTES + pixel_bytes, 0, HEADER_BYTES, 40, width, height] {
+    for number in [
+        HEADER_BYTES + pixel_bytes,
+        0,
+        HEADER_BYTES,
+        40,
+        width,
+        height,
+    ] {
         bmp.extend(number.to_le_bytes());
     }
     for number in [1_u16, 24] {
@@ -471,7 +562,10 @@ pub fn encode_bmp_rgb24(width: u32, height: u32, rgba8: &[u8]) -> Option<Vec<u8>
     }
     let (pixels, _) = rgba8.as_chunks::<4>();
     for row in pixels.rchunks(width as usize) {
-        bmp.extend(row.iter().flat_map(|[red, green, blue, _]| [*blue, *green, *red]));
+        bmp.extend(
+            row.iter()
+                .flat_map(|[red, green, blue, _]| [*blue, *green, *red]),
+        );
         bmp.resize(bmp.len() + (row_bytes - width * 3) as usize, 0);
     }
     Some(bmp)

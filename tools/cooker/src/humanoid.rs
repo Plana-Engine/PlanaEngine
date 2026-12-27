@@ -59,11 +59,18 @@ fn camel_case(pascal_case: &str) -> String {
 }
 static BONE_NAMES: LazyLock<Vec<String>> =
     LazyLock::new(|| BoneId::NAMES.iter().map(|name| camel_case(name)).collect());
-static PRESET_NAMES: LazyLock<Vec<String>> =
-    LazyLock::new(|| ExpressionPreset::NAMES.iter().map(|name| camel_case(name)).collect());
+static PRESET_NAMES: LazyLock<Vec<String>> = LazyLock::new(|| {
+    ExpressionPreset::NAMES
+        .iter()
+        .map(|name| camel_case(name))
+        .collect()
+});
 
 pub fn lower_letters_and_digits(text: &str) -> String {
-    text.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect()
+    text.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
 }
 
 impl BoneId {
@@ -77,7 +84,9 @@ impl BoneId {
             return None;
         }
         let clean = lower_letters_and_digits(name);
-        let found = Self::NAMES.iter().position(|known| known.eq_ignore_ascii_case(&clean));
+        let found = Self::NAMES
+            .iter()
+            .position(|known| known.eq_ignore_ascii_case(&clean));
         match clean.as_str() {
             "leftthumbintermediate" => Some(Self::LeftThumbProximal),
             "rightthumbintermediate" => Some(Self::RightThumbProximal),
@@ -118,10 +127,15 @@ impl ExpressionPreset {
             ("o", ExpressionPreset::Oh),
         ];
         let clean = lower_letters_and_digits(name);
-        let found = Self::NAMES.iter().position(|known| known.eq_ignore_ascii_case(&clean));
-        found
-            .map(|index| Self::ALL[index])
-            .or_else(|| VRM0_NAMES.iter().find(|(known, _)| *known == clean).map(|&(_, preset)| preset))
+        let found = Self::NAMES
+            .iter()
+            .position(|known| known.eq_ignore_ascii_case(&clean));
+        found.map(|index| Self::ALL[index]).or_else(|| {
+            VRM0_NAMES
+                .iter()
+                .find(|(known, _)| *known == clean)
+                .map(|&(_, preset)| preset)
+        })
     }
 }
 
@@ -229,7 +243,10 @@ impl Default for Avatar {
 impl Avatar {
     /// Maps the bones whose joints have a common rig's names.
     pub fn from_joint_names(skeleton: &Skeleton) -> Self {
-        let mut avatar = Self { skeleton_path: skeleton.logical_path.clone(), ..Self::default() };
+        let mut avatar = Self {
+            skeleton_path: skeleton.logical_path.clone(),
+            ..Self::default()
+        };
         if skeleton.joints.is_empty() {
             return avatar;
         }
@@ -255,17 +272,24 @@ impl Avatar {
     }
 
     pub fn missing_required_bones(&self) -> Vec<String> {
-        let missing = REQUIRED_BONES.iter().filter(|&&bone| !self.bone(bone).is_mapped());
+        let missing = REQUIRED_BONES
+            .iter()
+            .filter(|&&bone| !self.bone(bone).is_mapped());
         missing.map(|bone| bone.vrm_name().to_owned()).collect()
     }
 
     pub fn bone_of_joint(&self, joint: u32) -> Option<BoneId> {
-        let found = self.bones.iter().position(|bone| bone.joint_index >= 0 && bone.joint_index as u32 == joint);
+        let found = self
+            .bones
+            .iter()
+            .position(|bone| bone.joint_index >= 0 && bone.joint_index as u32 == joint);
         found.map(|index| BoneId::ALL[index])
     }
 
     pub fn expression(&self, preset: ExpressionPreset) -> Option<&Expression> {
-        self.expressions.iter().find(|expression| expression.preset == Some(preset))
+        self.expressions
+            .iter()
+            .find(|expression| expression.preset == Some(preset))
     }
 
     /// Turns `parent` so that the way to `child` points along `ideal`; returns the turn so far.
@@ -286,10 +310,12 @@ impl Avatar {
             return parent_swing;
         }
         let mapping = &mut self.bones[parent as usize];
-        let raw_segment = bind_model[child_joint as usize].0[3].xyz() - bind_model[parent_joint as usize].0[3].xyz();
+        let raw_segment = bind_model[child_joint as usize].0[3].xyz()
+            - bind_model[parent_joint as usize].0[3].xyz();
         let segment_length = raw_segment.length();
         if segment_length <= 1e-4 {
-            mapping.t_pose_model_rotation = (parent_swing * mapping.bind_model_rotation).normalize();
+            mapping.t_pose_model_rotation =
+                (parent_swing * mapping.bind_model_rotation).normalize();
             return parent_swing;
         }
         let direction = (parent_swing * (raw_segment / segment_length)).normalize();
@@ -320,19 +346,25 @@ impl Avatar {
             ),
         ];
         for ([upper, lower, hand], first_finger, last_finger, axis) in arms {
-            let upper_swing = self.calibrate_segment(bind_model, (upper, lower), axis, Quat::IDENTITY);
+            let upper_swing =
+                self.calibrate_segment(bind_model, (upper, lower), axis, Quat::IDENTITY);
             let lower_swing = self.calibrate_segment(bind_model, (lower, hand), axis, upper_swing);
-            for index in std::iter::once(hand as usize).chain(first_finger as usize..=last_finger as usize) {
+            for index in
+                std::iter::once(hand as usize).chain(first_finger as usize..=last_finger as usize)
+            {
                 let mapping = &mut self.bones[index];
                 if mapping.is_mapped() {
-                    mapping.t_pose_model_rotation = (lower_swing * mapping.bind_model_rotation).normalize();
+                    mapping.t_pose_model_rotation =
+                        (lower_swing * mapping.bind_model_rotation).normalize();
                 }
             }
         }
-        for [upper, lower, foot] in
-            [[B::LeftUpperLeg, B::LeftLowerLeg, B::LeftFoot], [B::RightUpperLeg, B::RightLowerLeg, B::RightFoot]]
-        {
-            let thigh_swing = self.calibrate_segment(bind_model, (upper, lower), -Vec3::UP, Quat::IDENTITY);
+        for [upper, lower, foot] in [
+            [B::LeftUpperLeg, B::LeftLowerLeg, B::LeftFoot],
+            [B::RightUpperLeg, B::RightLowerLeg, B::RightFoot],
+        ] {
+            let thigh_swing =
+                self.calibrate_segment(bind_model, (upper, lower), -Vec3::UP, Quat::IDENTITY);
             self.calibrate_segment(bind_model, (lower, foot), -Vec3::UP, thigh_swing);
         }
     }
@@ -345,7 +377,12 @@ impl Avatar {
             (joint >= 0).then(|| bind_model[joint as usize].0[3].y)
         };
         let mut ground_y = 0.0_f32;
-        for foot in [BoneId::LeftToes, BoneId::RightToes, BoneId::LeftFoot, BoneId::RightFoot] {
+        for foot in [
+            BoneId::LeftToes,
+            BoneId::RightToes,
+            BoneId::LeftFoot,
+            BoneId::RightFoot,
+        ] {
             ground_y = min(ground_y, height_m(foot).unwrap_or(0.0));
         }
         let hips_y = height_m(BoneId::Hips);
@@ -354,23 +391,49 @@ impl Avatar {
             self.reference_hips_height_m = max(0.15, hips_y - ground_y);
         }
         if let Some(head_y) = head_y {
-            self.total_height_m = max(self.reference_hips_height_m + 0.3, head_y + HEAD_JOINT_TO_CROWN_M - ground_y);
+            self.total_height_m = max(
+                self.reference_hips_height_m + 0.3,
+                head_y + HEAD_JOINT_TO_CROWN_M - ground_y,
+            );
         }
     }
 
     pub fn add_default_sockets(&mut self) {
         let sockets = [
-            ("RightHandSocket", BoneId::RightHand, Some(BoneId::RightLowerArm), Vec3::new(0.06, 0.0, -0.02)),
-            ("LeftHandSocket", BoneId::LeftHand, Some(BoneId::LeftLowerArm), Vec3::new(-0.06, 0.0, -0.02)),
-            ("BackSocket", BoneId::Chest, Some(BoneId::Spine), Vec3::new(0.0, 0.12, 0.14)),
-            ("HeadSocket", BoneId::Head, Some(BoneId::Neck), Vec3::new(0.0, 0.12, 0.0)),
+            (
+                "RightHandSocket",
+                BoneId::RightHand,
+                Some(BoneId::RightLowerArm),
+                Vec3::new(0.06, 0.0, -0.02),
+            ),
+            (
+                "LeftHandSocket",
+                BoneId::LeftHand,
+                Some(BoneId::LeftLowerArm),
+                Vec3::new(-0.06, 0.0, -0.02),
+            ),
+            (
+                "BackSocket",
+                BoneId::Chest,
+                Some(BoneId::Spine),
+                Vec3::new(0.0, 0.12, 0.14),
+            ),
+            (
+                "HeadSocket",
+                BoneId::Head,
+                Some(BoneId::Neck),
+                Vec3::new(0.0, 0.12, 0.0),
+            ),
             ("PelvisSocket", BoneId::Hips, None, Vec3::ZERO),
         ];
         for (name, primary, fallback, offset) in sockets {
             if self.sockets.iter().any(|socket| socket.name == name) {
                 continue;
             }
-            let Some(bone) = [Some(primary), fallback].into_iter().flatten().find(|&bone| self.bone(bone).is_mapped())
+            let Some(bone) = [Some(primary), fallback]
+                .into_iter()
+                .flatten()
+                .find(|&bone| self.bone(bone).is_mapped())
             else {
                 continue;
             };
@@ -415,8 +478,11 @@ impl Avatar {
             }
         };
         let expression_json = |expression: &Expression| {
-            let preset =
-                expression.preset.map_or(expression.custom_name.clone(), |preset| preset.vrm_name().to_owned());
+            let preset = expression
+                .preset
+                .map_or(expression.custom_name.clone(), |preset| {
+                    preset.vrm_name().to_owned()
+                });
             json_object! {
                 "preset": preset,
                 "is_binary": expression.is_binary,
@@ -462,7 +528,10 @@ impl Avatar {
             root.set("spring_bones", self.spring_bones.to_json());
         }
         if !self.body_shapes.is_empty() {
-            root.set("body_shapes", Json::Array(self.body_shapes.iter().map(shape_json).collect()));
+            root.set(
+                "body_shapes",
+                Json::Array(self.body_shapes.iter().map(shape_json).collect()),
+            );
         }
         root.to_canonical_text()
     }

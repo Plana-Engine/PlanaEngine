@@ -4,7 +4,9 @@ use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldKind};
 use plana_core::uuid::Uuid;
-use plana_world::components::{Camera, ChildOf, DepthOfField, GlobalTransform, Name, Projection, Tag, Transform};
+use plana_world::components::{
+    Camera, ChildOf, DepthOfField, GlobalTransform, Name, Projection, Tag, Transform,
+};
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With, Without};
 use plana_world::scene::{load_scene, scene_to_json};
@@ -27,10 +29,15 @@ struct Label {
 }
 
 fn tag(text: &str) -> Tag {
-    Tag { tag: text.to_owned() }
+    Tag {
+        tag: text.to_owned(),
+    }
 }
 fn with_tag(world: &World) -> Vec<EntityId> {
-    world.query_filtered::<EntityId, With<Tag>>().iter().collect()
+    world
+        .query_filtered::<EntityId, With<Tag>>()
+        .iter()
+        .collect()
 }
 
 #[test]
@@ -41,11 +48,20 @@ fn the_pools_of_an_entity_follow_it_in_name_order() {
     world.insert(entity, tag("mark"));
     let other = world.spawn("other");
     world.insert(other, Camera::default());
-    let names =
-        |world: &World, entity| -> Vec<_> { world.pools_of(entity).iter().map(|pool| pool.info().name).collect() };
+    let names = |world: &World, entity| -> Vec<_> {
+        world
+            .pools_of(entity)
+            .iter()
+            .map(|pool| pool.info().name)
+            .collect()
+    };
     let found = names(&world, entity);
     assert!(found.is_sorted());
-    assert!(["Name", "Tag", "Transform", "GlobalTransform"].iter().all(|name| found.contains(name)));
+    assert!(
+        ["Name", "Tag", "Transform", "GlobalTransform"]
+            .iter()
+            .all(|name| found.contains(name))
+    );
     assert!(!found.contains(&"Camera"));
     world.remove::<Tag>(entity);
     assert!(!names(&world, entity).contains(&"Tag"));
@@ -86,9 +102,14 @@ fn each_keeps_entity_order_when_the_smallest_pool_is_in_the_middle() {
     let no_name = world.spawn("no name");
     world.remove::<Name>(no_name);
     let no_camera = world.spawn("no camera");
-    [second, no_name, no_camera, first].into_iter().for_each(|entity| world.insert(entity, Label::default()));
+    [second, no_name, no_camera, first]
+        .into_iter()
+        .for_each(|entity| world.insert(entity, Label::default()));
     let more = ["extra", "another"].map(|name| world.spawn(name));
-    [first, second, no_name].into_iter().chain(more).for_each(|entity| world.insert(entity, Camera::default()));
+    [first, second, no_name]
+        .into_iter()
+        .chain(more)
+        .for_each(|entity| world.insert(entity, Camera::default()));
 
     let mut seen = Vec::new();
     let mut labels = world.split::<Query<(EntityId, &Name, &mut Label), With<Camera>>>();
@@ -105,12 +126,24 @@ fn each_keeps_entity_order_when_the_smallest_pool_is_in_the_middle() {
         seen.push(entity);
     }
     assert_eq!(seen, [first, second]);
-    let unlabelled: Vec<_> = world.query_filtered::<EntityId, (With<Name>, Without<Label>)>().iter().collect();
+    let unlabelled: Vec<_> = world
+        .query_filtered::<EntityId, (With<Name>, Without<Label>)>()
+        .iter()
+        .collect();
     assert_eq!(unlabelled, more);
     let names = world.query::<(&Camera, Option<&Name>)>();
-    assert_eq!((names.iter().count(), names.iter().filter(|(_, name)| name.is_none()).count()), (5, 1));
+    assert_eq!(
+        (
+            names.iter().count(),
+            names.iter().filter(|(_, name)| name.is_none()).count()
+        ),
+        (5, 1)
+    );
     assert!(labels.contains(first) && labels.get(no_camera).is_none());
-    assert!(world.query::<(&Name, &Mover)>().is_empty(), "no Mover is registered");
+    assert!(
+        world.query::<(&Name, &Mover)>().is_empty(),
+        "no Mover is registered"
+    );
 }
 
 #[test]
@@ -125,7 +158,8 @@ fn find_returns_the_first_match() {
         .collect();
     let tagged_as = |wanted: &str| {
         let mut tags = world.query::<(EntityId, &Tag)>().into_iter();
-        tags.find(|(_, tag)| tag.tag == wanted).map(|(entity, _)| entity)
+        tags.find(|(_, tag)| tag.tag == wanted)
+            .map(|(entity, _)| entity)
     };
     assert_eq!(tagged_as("Odd"), Some(tagged[1]));
     assert_eq!(tagged_as("None"), None);
@@ -138,9 +172,21 @@ fn find_returns_the_first_match() {
 fn despawn_takes_the_children_along() {
     for by_command in [false, true] {
         let mut world = World::new(1);
-        let [root, child, grandchild, sibling, other_root, other_child] =
-            ["Root", "Child", "Grandchild", "Sibling", "OtherRoot", "OtherChild"].map(|name| world.spawn(name));
-        for (entity, parent) in [(child, root), (grandchild, child), (sibling, root), (other_child, other_root)] {
+        let [root, child, grandchild, sibling, other_root, other_child] = [
+            "Root",
+            "Child",
+            "Grandchild",
+            "Sibling",
+            "OtherRoot",
+            "OtherChild",
+        ]
+        .map(|name| world.spawn(name));
+        for (entity, parent) in [
+            (child, root),
+            (grandchild, child),
+            (sibling, root),
+            (other_child, other_root),
+        ] {
             attach(&mut world, entity, parent);
         }
         let subtree = world.with_descendants(&[root]);
@@ -155,7 +201,11 @@ fn despawn_takes_the_children_along() {
             world.despawn(root);
             world.despawn(root);
         }
-        assert!(subtree.iter().all(|&entity| !world.entities().is_alive(entity)));
+        assert!(
+            subtree
+                .iter()
+                .all(|&entity| !world.entities().is_alive(entity))
+        );
         assert_eq!(world.entities().all(), [other_root, other_child]);
     }
 }
@@ -170,7 +220,13 @@ fn pools_are_found_by_type_in_each_world() {
     assert!(target.pool_by_name("QuestMarker").is_none());
     source.register_components_in(&mut target);
     let entity = target.spawn("");
-    target.insert(entity, QuestMarker { quest_stage: 7, ..QuestMarker::default() });
+    target.insert(
+        entity,
+        QuestMarker {
+            quest_stage: 7,
+            ..QuestMarker::default()
+        },
+    );
     assert_eq!(target.expect::<QuestMarker>(entity).quest_stage, 7);
     assert!(target.pool_by_name("QuestMarker").unwrap().contains(entity));
     assert!(source.query::<&QuestMarker>().is_empty());
@@ -192,12 +248,26 @@ fn a_patch_with_an_unknown_component_changes_nothing() {
     let mut world = World::new(1);
     world.register_component::<QuestMarker>();
     let hero = world.spawn("Hero");
-    world.insert(hero, QuestMarker { quest_stage: 3, trigger_radius: 12.5 });
+    world.insert(
+        hero,
+        QuestMarker {
+            quest_stage: 3,
+            trigger_radius: 12.5,
+        },
+    );
     let edit = r#"{"QuestMarker": {"QuestStage": 99}, "NonExistentComponent": {"Foo": 1}}"#;
-    fails(patch(&mut world, hero, edit), ErrorCode::NotFound, "NonExistentComponent");
+    fails(
+        patch(&mut world, hero, edit),
+        ErrorCode::NotFound,
+        "NonExistentComponent",
+    );
     assert_eq!(world.expect::<QuestMarker>(hero).quest_stage, 3);
     let names = ["QuestMarker".to_owned(), "UnknownComponent".to_owned()];
-    fails(world.remove_components_by_name(hero, &names), ErrorCode::NotFound, "UnknownComponent");
+    fails(
+        world.remove_components_by_name(hero, &names),
+        ErrorCode::NotFound,
+        "UnknownComponent",
+    );
     assert!(world.has::<QuestMarker>(hero));
 }
 
@@ -208,7 +278,10 @@ fn a_uuid_in_use_is_refused() {
     let entity = world.spawn_with_uuid("Crate", id).unwrap();
     assert!(world.spawn_with_uuid("Imposter", id).is_none());
     assert!(world.spawn_with_uuid("Zero", Uuid::default()).is_none());
-    assert_eq!((world.entities().count(), world.name_of(entity)), (1, "Crate"));
+    assert_eq!(
+        (world.entities().count(), world.name_of(entity)),
+        (1, "Crate")
+    );
     world.despawn(entity);
     assert!(world.spawn_with_uuid("Crate", id).is_some());
 }
@@ -250,13 +323,30 @@ fn a_link_saves_the_uuid_and_finds_the_entity_again() {
     let reloaded = world.spawn_with_uuid("Player", id).unwrap();
     assert_eq!(world.entities().resolve(&link), Some(reloaded));
 
-    world.insert(camera, DepthOfField { focus_target: link, ..DepthOfField::default() });
+    world.insert(
+        camera,
+        DepthOfField {
+            focus_target: link,
+            ..DepthOfField::default()
+        },
+    );
     let saved = world.entity_to_json(camera, FieldFilter::Saved);
-    assert_eq!(saved.get("Components").get("DepthOfField").str_or("FocusTarget", ""), id.to_string());
+    assert_eq!(
+        saved
+            .get("Components")
+            .get("DepthOfField")
+            .str_or("FocusTarget", ""),
+        id.to_string()
+    );
     let other = Uuid::from_seed(77, 2);
     world.insert(camera, Camera::default());
     world.insert(camera, Transform::default());
-    patch(&mut world, camera, &format!(r#"{{"DepthOfField": {{"FocusTarget": "{other}"}}}}"#)).unwrap();
+    patch(
+        &mut world,
+        camera,
+        &format!(r#"{{"DepthOfField": {{"FocusTarget": "{other}"}}}}"#),
+    )
+    .unwrap();
     let patched = world.expect::<DepthOfField>(camera).focus_target;
     assert!(patched.id == other && !patched.entity.is_valid());
 }
@@ -277,7 +367,10 @@ fn edits_that_leave_a_required_component_missing_are_refused() {
     world.insert(camera, Transform::default());
     world.insert(camera, Camera::default());
     assert!(missing(&world, Some(camera), "{}", &["Transform"]).contains("Camera needs Transform"));
-    assert_eq!(missing(&world, Some(camera), "{}", &["Transform", "Camera"]), "");
+    assert_eq!(
+        missing(&world, Some(camera), "{}", &["Transform", "Camera"]),
+        ""
+    );
 
     assert_eq!(world.recheck_rules(), "");
     let lens = world.spawn("Lens");
@@ -338,7 +431,9 @@ fn free_slots_and_queries_keep_the_order_of_entities() {
 fn a_pool_sorts_again_only_when_its_members_change() {
     let mut world = World::new(1);
     let [a, b, c, d] = ["a", "b", "c", "d"].map(|name| world.spawn(name));
-    [c, a, b].into_iter().for_each(|entity| world.insert(entity, Tag::default()));
+    [c, a, b]
+        .into_iter()
+        .for_each(|entity| world.insert(entity, Tag::default()));
     let members = |world: &World| world.pool_by_name("Tag").unwrap().membership_revision();
     assert_eq!(with_tag(&world), [a, b, c]);
     let before = members(&world);
@@ -358,8 +453,16 @@ fn a_missing_component_is_reported_with_its_entity() {
     world.despawn(gone);
     let expected = format!("entity 'Hero' ({}) has no Transform", id_of(&world, hero));
     assert_eq!(world.describe_missing(hero, "Transform"), expected);
-    assert!(world.describe_missing(gone, "Transform").starts_with("Transform was asked of an entity that is gone"));
-    assert!(world.describe_missing(EntityId::default(), "Transform").starts_with("Transform was asked of no entity"));
+    assert!(
+        world
+            .describe_missing(gone, "Transform")
+            .starts_with("Transform was asked of an entity that is gone")
+    );
+    assert!(
+        world
+            .describe_missing(EntityId::default(), "Transform")
+            .starts_with("Transform was asked of no entity")
+    );
 }
 
 mod game_side {
@@ -396,7 +499,12 @@ fn every_component_type_describes_itself_well() {
         assert!(names.insert(info.name), "{} is there twice", info.name);
         let mut keys = BTreeSet::new();
         for field in &info.fields {
-            assert!(!field.key.is_empty() && keys.insert(field.key), "{}.{}", info.name, field.key);
+            assert!(
+                !field.key.is_empty() && keys.insert(field.key),
+                "{}.{}",
+                info.name,
+                field.key
+            );
             assert!(field.kind != FieldKind::Enum || !field.enum_names.is_empty());
         }
         let pool = world.pool_by_name(info.name).unwrap();
@@ -408,15 +516,24 @@ fn every_component_type_describes_itself_well() {
             whole.set(info.name, Json::object());
         }
     }
-    let conflicts: Vec<_> = world.component_types().iter().flat_map(|info| info.conflicting_components).collect();
+    let conflicts: Vec<_> = world
+        .component_types()
+        .iter()
+        .flat_map(|info| info.conflicting_components)
+        .collect();
     conflicts.iter().for_each(|name| whole.erase(name));
     whole.erase("ChildOf");
     whole.erase("BoneSocket");
-    world.patch_components_json(probe, &whole, FieldFilter::All).unwrap();
+    world
+        .patch_components_json(probe, &whole, FieldFilter::All)
+        .unwrap();
     let scene = scene_to_json(&world);
     let mut reloaded = World::new(0xA0D17);
     load_scene(&mut reloaded, &scene).unwrap();
-    assert_eq!(scene_to_json(&reloaded).to_canonical_text(), scene.to_canonical_text());
+    assert_eq!(
+        scene_to_json(&reloaded).to_canonical_text(),
+        scene.to_canonical_text()
+    );
     assert!(reloaded.has::<GlobalTransform>(reloaded.find_by_name("MetaAuditEntity").unwrap()));
     assert!(!reloaded.has::<ChildOf>(reloaded.find_by_name("MetaAuditEntity").unwrap()));
 }

@@ -19,7 +19,10 @@ pub struct GlbWriter {
 
 impl Default for GlbWriter {
     fn default() -> Self {
-        Self { root: json_object! { "asset": json_object! { "version": "2.0" } }, binary: Vec::new() }
+        Self {
+            root: json_object! { "asset": json_object! { "version": "2.0" } },
+            binary: Vec::new(),
+        }
     }
 }
 
@@ -38,10 +41,19 @@ impl GlbWriter {
         self.binary.resize(self.binary.len().next_multiple_of(4), 0);
         let offset = self.binary.len();
         self.binary.extend_from_slice(bytes);
-        self.append("bufferViews", json_object! { "buffer": 0, "byteOffset": offset, "byteLength": bytes.len() })
+        self.append(
+            "bufferViews",
+            json_object! { "buffer": 0, "byteOffset": offset, "byteLength": bytes.len() },
+        )
     }
 
-    fn add_accessor(&mut self, bytes: &[u8], component_type: u32, shape: &str, count: usize) -> u32 {
+    fn add_accessor(
+        &mut self,
+        bytes: &[u8],
+        component_type: u32,
+        shape: &str,
+        count: usize,
+    ) -> u32 {
         let view = self.add_buffer_view(bytes);
         self.append(
             "accessors",
@@ -54,11 +66,21 @@ impl GlbWriter {
     }
 
     pub fn add_indices(&mut self, indices: &[u32]) -> u32 {
-        self.add_accessor(bytemuck::cast_slice(indices), COMPONENT_U32, "SCALAR", indices.len())
+        self.add_accessor(
+            bytemuck::cast_slice(indices),
+            COMPONENT_U32,
+            "SCALAR",
+            indices.len(),
+        )
     }
 
     pub fn add_joints(&mut self, joints: &[[u16; 4]]) -> u32 {
-        self.add_accessor(bytemuck::cast_slice(joints), COMPONENT_U16, "VEC4", joints.len())
+        self.add_accessor(
+            bytemuck::cast_slice(joints),
+            COMPONENT_U16,
+            "VEC4",
+            joints.len(),
+        )
     }
 
     pub fn finish(mut self) -> Vec<u8> {
@@ -69,10 +91,20 @@ impl GlbWriter {
         }
         let mut text = self.root.to_canonical_text().into_bytes();
         text.resize(text.len().next_multiple_of(4), b' ');
-        let binary_bytes = if self.binary.is_empty() { 0 } else { 8 + self.binary.len() };
+        let binary_bytes = if self.binary.is_empty() {
+            0
+        } else {
+            8 + self.binary.len()
+        };
         let total = 12 + 8 + text.len() + binary_bytes;
         let mut glb = Vec::with_capacity(total);
-        for word in [GLB_MAGIC, GLB_VERSION, total as u32, text.len() as u32, JSON_CHUNK] {
+        for word in [
+            GLB_MAGIC,
+            GLB_VERSION,
+            total as u32,
+            text.len() as u32,
+            JSON_CHUNK,
+        ] {
             glb.extend_from_slice(&word.to_le_bytes());
         }
         glb.extend_from_slice(&text);

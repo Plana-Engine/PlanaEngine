@@ -3,22 +3,32 @@ use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_platform::input::{GamepadAnalog, InputFrame, KeyCode, KeySet};
 use plana_platform::input_actions::{
-    InputActionMap, InputAxisBinding, InputAxisSource, InputBindingsParams, InputContextBindings, InputMoveBinding,
-    ResolvedInputActions, shape_stick,
+    InputActionMap, InputAxisBinding, InputAxisSource, InputBindingsParams, InputContextBindings,
+    InputMoveBinding, ResolvedInputActions, shape_stick,
 };
 
 use crate::input_bindings::patched;
 use crate::{holding, id};
 
-fn resolve(bindings: &InputBindingsParams, context: &str, frame: &InputFrame) -> ResolvedInputActions {
+fn resolve(
+    bindings: &InputBindingsParams,
+    context: &str,
+    frame: &InputFrame,
+) -> ResolvedInputActions {
     InputActionMap::default().resolve(bindings, 1, id(context), frame, None)
 }
 fn context<'a>(bindings: &'a mut InputBindingsParams, name: &str) -> &'a mut InputContextBindings {
     bindings.contexts.entry(id(name)).or_default()
 }
 fn stick(x: f32, y: f32) -> InputFrame {
-    let analog = GamepadAnalog { left_stick: Vec2::new(x, y), ..Default::default() };
-    InputFrame { gamepad: Some(analog), ..Default::default() }
+    let analog = GamepadAnalog {
+        left_stick: Vec2::new(x, y),
+        ..Default::default()
+    };
+    InputFrame {
+        gamepad: Some(analog),
+        ..Default::default()
+    }
 }
 fn with_presses(mut frame: InputFrame) -> InputFrame {
     frame.keys.add_changes_since(KeySet::default());
@@ -32,15 +42,22 @@ fn near(value: f32, expected: f32) {
 fn with_mount() -> InputBindingsParams {
     let mut bindings = InputBindingsParams::default();
     let mount = context(&mut bindings, "CustomMount");
-    mount.actions.insert(id("boost"), [KeyCode::KeyB, KeyCode::GamepadEast].into());
-    let throttle =
-        InputAxisBinding { sources: vec![InputAxisSource::RightTrigger], min_value: 0.0, ..Default::default() };
+    mount
+        .actions
+        .insert(id("boost"), [KeyCode::KeyB, KeyCode::GamepadEast].into());
+    let throttle = InputAxisBinding {
+        sources: vec![InputAxisSource::RightTrigger],
+        min_value: 0.0,
+        ..Default::default()
+    };
     let turn = InputAxisBinding {
         sources: vec![InputAxisSource::LeftStickX],
         use_axis_response_exponent: true,
         ..Default::default()
     };
-    mount.axes.extend([(id("throttle"), throttle), (id("turn"), turn)]);
+    mount
+        .axes
+        .extend([(id("throttle"), throttle), (id("turn"), turn)]);
     bindings
 }
 fn mount_frame() -> InputFrame {
@@ -53,12 +70,20 @@ fn mount_frame() -> InputFrame {
 #[test]
 fn free_camera_keys_fly_up_and_down_only_in_their_own_context() {
     let bindings = InputBindingsParams::default();
-    let flies = |context: &str, action: &str, key| bindings.is_action_down(id(context), id(action), &holding(&[key]));
+    let flies = |context: &str, action: &str, key| {
+        bindings.is_action_down(id(context), id(action), &holding(&[key]))
+    };
     assert!(flies("FreeCamera", "fly_up", KeyCode::KeyE));
     assert!(!flies("FreeCamera", "fly_down", KeyCode::KeyE));
     assert!(flies("FreeCamera", "fly_down", KeyCode::KeyQ));
     assert!(!flies("FreeCamera", "fly_up", KeyCode::KeyQ));
-    for key in [KeyCode::Numpad9, KeyCode::PageUp, KeyCode::Numpad7, KeyCode::PageDown, KeyCode::Space] {
+    for key in [
+        KeyCode::Numpad9,
+        KeyCode::PageUp,
+        KeyCode::Numpad7,
+        KeyCode::PageDown,
+        KeyCode::Space,
+    ] {
         assert!(!flies("FreeCamera", "fly_up", key));
         assert!(!flies("FreeCamera", "fly_down", key));
     }
@@ -83,9 +108,13 @@ fn bound_keys_give_actions_and_a_move_vector() {
     let game = context(&mut bindings, "Default");
     assert!(game.actions.is_empty() && game.r#move.is_none());
     game.actions.insert(id("jump"), [KeyCode::Space].into());
-    game.actions.insert(id("interact"), [KeyCode::GamepadWest].into());
-    game.r#move =
-        Some(InputMoveBinding { forward: [KeyCode::KeyW].into(), right: [KeyCode::KeyD].into(), ..Default::default() });
+    game.actions
+        .insert(id("interact"), [KeyCode::GamepadWest].into());
+    game.r#move = Some(InputMoveBinding {
+        forward: [KeyCode::KeyW].into(),
+        right: [KeyCode::KeyD].into(),
+        ..Default::default()
+    });
 
     let mut frame = with_presses(holding(&[KeyCode::Space, KeyCode::GamepadWest]));
     frame.injected_move = Vec2::new(0.0, 1.0);
@@ -96,7 +125,12 @@ fn bound_keys_give_actions_and_a_move_vector() {
     assert!(resolved.was_action_pressed(id("interact")));
     assert!(resolved.axes.is_empty());
 
-    let diagonal = resolve(&bindings, "Default", &holding(&[KeyCode::KeyW, KeyCode::KeyD])).move_vector;
+    let diagonal = resolve(
+        &bindings,
+        "Default",
+        &holding(&[KeyCode::KeyW, KeyCode::KeyD]),
+    )
+    .move_vector;
     near(diagonal.x, 0.707_106_77);
     near(diagonal.y, 0.707_106_77);
 }
@@ -104,7 +138,10 @@ fn bound_keys_give_actions_and_a_move_vector() {
 #[test]
 fn a_custom_context_gives_its_own_axes_and_actions() {
     let bindings = with_mount();
-    assert_eq!(bindings.context_names(), ["CustomMount", "Default", "FreeCamera", "Ui"].map(StringId::new));
+    assert_eq!(
+        bindings.context_names(),
+        ["CustomMount", "Default", "FreeCamera", "Ui"].map(StringId::new)
+    );
     let resolved = resolve(&bindings, "CustomMount", &mount_frame());
     assert_eq!(resolved.active_context, id("CustomMount"));
     assert!(resolved.axis(id("throttle")) > 0.75);
@@ -148,9 +185,14 @@ fn a_patched_menu_context_gives_its_actions() {
 #[test]
 fn an_agent_plays_by_action_and_axis_name() {
     let mut bindings = InputBindingsParams::default();
-    context(&mut bindings, "Default").actions.insert(id("jump"), [KeyCode::Space].into());
+    context(&mut bindings, "Default")
+        .actions
+        .insert(id("jump"), [KeyCode::Space].into());
     let vehicle = context(&mut bindings, "Vehicle");
-    vehicle.actions.insert(id("handbrake"), [KeyCode::Space, KeyCode::GamepadEast].into());
+    vehicle.actions.insert(
+        id("handbrake"),
+        [KeyCode::Space, KeyCode::GamepadEast].into(),
+    );
     let throttle = InputAxisBinding {
         positive_keys: [KeyCode::KeyW].into(),
         sources: vec![InputAxisSource::RightTrigger],
@@ -162,14 +204,22 @@ fn an_agent_plays_by_action_and_axis_name() {
         negative_keys: [KeyCode::KeyA].into(),
         ..Default::default()
     };
-    vehicle.axes.extend([(id("throttle"), throttle), (id("steer"), steer)]);
-    let push = |axis: &str, value, frame: &mut InputFrame| bindings.push_axis(id("Default"), id(axis), value, frame);
+    vehicle
+        .axes
+        .extend([(id("throttle"), throttle), (id("steer"), steer)]);
+    let push = |axis: &str, value, frame: &mut InputFrame| {
+        bindings.push_axis(id("Default"), id(axis), value, frame)
+    };
 
     let mut frame = InputFrame::default();
-    let pressed = bindings.press_action(id("Default"), id("jump"), &mut frame).expect("a bound action");
+    let pressed = bindings
+        .press_action(id("Default"), id("jump"), &mut frame)
+        .expect("a bound action");
     assert_eq!(pressed, id("Default"));
     assert!(frame.is_key_down(KeyCode::Space));
-    let pressed = bindings.press_action(id("Default"), id("handbrake"), &mut frame).expect("a bound action");
+    let pressed = bindings
+        .press_action(id("Default"), id("handbrake"), &mut frame)
+        .expect("a bound action");
     assert_eq!(pressed, id("Vehicle"));
     push("throttle", 0.4, &mut frame).expect("a bound axis");
     near(frame.injected_right_trigger, 0.4);
@@ -188,9 +238,14 @@ fn an_agent_plays_by_action_and_axis_name() {
     near(resolved.axis(id("throttle")), 0.4);
     let last = map.last_resolved().inspect();
     assert_eq!(last.get("ActiveContext").as_str(), Some("Vehicle"));
-    near(last.get("Axes").get("throttle").as_f32().expect("a number"), 0.4);
+    near(
+        last.get("Axes").get("throttle").as_f32().expect("a number"),
+        0.4,
+    );
 
-    let unknown = bindings.press_action(id("Default"), id("teleport"), &mut frame).expect_err("no such action");
+    let unknown = bindings
+        .press_action(id("Default"), id("teleport"), &mut frame)
+        .expect_err("no such action");
     assert_eq!(unknown.code, ErrorCode::NotFound);
     assert!(unknown.message.contains("Vehicle:handbrake"));
     let unknown = push("altitude", 1.0, &mut frame).expect_err("no such axis");
@@ -207,7 +262,10 @@ fn an_axis_refuses_values_it_cannot_give() {
     );
     let mut frame = InputFrame::default();
     let mut push = |axis: &str, value| bindings.push_axis(id("Walk"), id(axis), value, &mut frame);
-    assert_eq!(push("zoom", f32::NAN).expect_err("not finite").code, ErrorCode::InvalidData);
+    assert_eq!(
+        push("zoom", f32::NAN).expect_err("not finite").code,
+        ErrorCode::InvalidData
+    );
     let no_key = push("zoom", -0.5).expect_err("no negative key");
     assert_eq!(no_key.code, ErrorCode::Unsupported);
     assert!(no_key.message.contains("no binding"));
@@ -218,9 +276,13 @@ fn an_axis_refuses_values_it_cannot_give() {
 
 #[test]
 fn of_the_sources_of_an_axis_the_one_pushed_furthest_wins() {
-    let bindings =
-        patched(r#"{"Contexts": {"Walk": {"Axes": {"turn": {"PositiveKeys": ["KeyD"], "Sources": ["MoveAxisX"]}}}}}"#);
-    let mut frame = InputFrame { injected_move: Vec2::new(-0.2, 0.0), ..Default::default() };
+    let bindings = patched(
+        r#"{"Contexts": {"Walk": {"Axes": {"turn": {"PositiveKeys": ["KeyD"], "Sources": ["MoveAxisX"]}}}}}"#,
+    );
+    let mut frame = InputFrame {
+        injected_move: Vec2::new(-0.2, 0.0),
+        ..Default::default()
+    };
     assert_eq!(resolve(&bindings, "Walk", &frame).axis(id("turn")), -0.2);
     frame.keys.down.insert(KeyCode::KeyD);
     assert_eq!(resolve(&bindings, "Walk", &frame).axis(id("turn")), 1.0);
@@ -229,8 +291,10 @@ fn of_the_sources_of_an_axis_the_one_pushed_furthest_wins() {
 #[test]
 fn moving_takes_the_longest_of_the_injected_axis_the_stick_and_the_keys() {
     let mut bindings = InputBindingsParams::default();
-    context(&mut bindings, "Default").r#move =
-        Some(InputMoveBinding { forward: [KeyCode::KeyW].into(), ..Default::default() });
+    context(&mut bindings, "Default").r#move = Some(InputMoveBinding {
+        forward: [KeyCode::KeyW].into(),
+        ..Default::default()
+    });
     let moved = |frame: &InputFrame| resolve(&bindings, "Default", frame).move_vector;
     // A stick that rests past the deadzone.
     let mut frame = stick(0.25, 0.0);
@@ -245,7 +309,9 @@ fn moving_takes_the_longest_of_the_injected_axis_the_stick_and_the_keys() {
 #[test]
 fn an_action_is_released_once_with_the_last_of_its_keys() {
     let mut bindings = InputBindingsParams::default();
-    context(&mut bindings, "Default").actions.insert(id("fire"), [KeyCode::KeyF, KeyCode::MouseLeft].into());
+    context(&mut bindings, "Default")
+        .actions
+        .insert(id("fire"), [KeyCode::KeyF, KeyCode::MouseLeft].into());
     let mut previous = KeySet::default();
     let mut released = |keys: &[KeyCode]| {
         let mut frame = holding(keys);
@@ -262,15 +328,25 @@ fn an_action_is_released_once_with_the_last_of_its_keys() {
 #[test]
 fn the_right_stick_and_the_mouse_wheel_drive_an_axis_also_by_name() {
     let mut bindings = InputBindingsParams::default();
-    let from = |source| InputAxisBinding { sources: vec![source], ..Default::default() };
-    let zoom = InputAxisBinding { min_value: -3.0, max_value: 3.0, ..from(InputAxisSource::MouseWheel) };
+    let from = |source| InputAxisBinding {
+        sources: vec![source],
+        ..Default::default()
+    };
+    let zoom = InputAxisBinding {
+        min_value: -3.0,
+        max_value: 3.0,
+        ..from(InputAxisSource::MouseWheel)
+    };
     context(&mut bindings, "Default").axes.extend([
         (id("aim_x"), from(InputAxisSource::RightStickX)),
         (id("aim_y"), from(InputAxisSource::RightStickY)),
         (id("zoom"), zoom),
     ]);
     let frame = InputFrame {
-        gamepad: Some(GamepadAnalog { right_stick: Vec2::new(1.0, 0.0), ..Default::default() }),
+        gamepad: Some(GamepadAnalog {
+            right_stick: Vec2::new(1.0, 0.0),
+            ..Default::default()
+        }),
         scroll_delta: -2.0,
         ..Default::default()
     };
@@ -282,7 +358,9 @@ fn the_right_stick_and_the_mouse_wheel_drive_an_axis_also_by_name() {
     for value in [-1.0, -0.4, 0.3, 0.8] {
         let mut frame = InputFrame::default();
         for axis in ["aim_x", "zoom"] {
-            bindings.push_axis(id("Default"), id(axis), value, &mut frame).expect("a bound axis");
+            bindings
+                .push_axis(id("Default"), id(axis), value, &mut frame)
+                .expect("a bound axis");
         }
         let resolved = resolve(&bindings, "Default", &frame);
         near(resolved.axis(id("aim_x")), value);

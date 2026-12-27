@@ -2,7 +2,7 @@ use sdl3::keyboard::{Keycode, Mod, Scancode};
 use sdl3::mouse::MouseButton;
 
 use crate::input::KeyCode;
-use plana_core::reflect::NamedEnum as _;
+use plana_core::NamedEnum;
 
 const KEYS: [(Scancode, KeyCode); 98] = [
     (Scancode::A, KeyCode::KeyA),
@@ -106,7 +106,9 @@ const KEYS: [(Scancode, KeyCode); 98] = [
 ];
 
 pub fn key_of(scancode: Scancode) -> Option<KeyCode> {
-    KEYS.iter().find(|(known, _)| *known == scancode).map(|(_, key)| *key)
+    KEYS.iter()
+        .find(|(known, _)| *known == scancode)
+        .map(|(_, key)| *key)
 }
 
 pub fn key_of_mouse_button(button: MouseButton) -> Option<KeyCode> {
@@ -128,7 +130,11 @@ pub fn read_key_label(place: KeyCode) -> KeyCode {
         let printed = Keycode::from_scancode(*scancode, Mod::empty(), false)?;
         KeyCode::from_name(&format!("Key{}", printed.name()))
     };
-    if place <= KeyCode::KeyZ { letter().unwrap_or(place) } else { place }
+    if place <= KeyCode::KeyZ {
+        letter().unwrap_or(place)
+    } else {
+        place
+    }
 }
 
 pub fn edits_text(key: KeyCode) -> bool {

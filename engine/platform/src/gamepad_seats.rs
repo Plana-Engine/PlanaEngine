@@ -9,19 +9,26 @@ pub struct GamepadSeats {
 
 impl Default for GamepadSeats {
     fn default() -> Self {
-        Self { connected: Vec::new(), gamepad_of_player: vec![None] }
+        Self {
+            connected: Vec::new(),
+            gamepad_of_player: vec![None],
+        }
     }
 }
 
 impl GamepadSeats {
     pub fn set_players(&mut self, count: usize) {
-        assert!((1..=MAX_LOCAL_PLAYERS).contains(&count), "{count} local players: 1 to {MAX_LOCAL_PLAYERS}");
+        assert!(
+            (1..=MAX_LOCAL_PLAYERS).contains(&count),
+            "{count} local players: 1 to {MAX_LOCAL_PLAYERS}"
+        );
         if count == self.gamepad_of_player.len() {
             return;
         }
         let seated = count.min(self.connected.len());
         self.gamepad_of_player = vec![None; count - seated];
-        self.gamepad_of_player.extend(self.connected[..seated].iter().copied().map(Some));
+        self.gamepad_of_player
+            .extend(self.connected[..seated].iter().copied().map(Some));
     }
 
     pub fn connect(&mut self, gamepad: u32) {
@@ -29,7 +36,12 @@ impl GamepadSeats {
             return;
         }
         self.connected.push(gamepad);
-        if let Some(seat) = self.gamepad_of_player.iter_mut().rev().find(|seat| seat.is_none()) {
+        if let Some(seat) = self
+            .gamepad_of_player
+            .iter_mut()
+            .rev()
+            .find(|seat| seat.is_none())
+        {
             *seat = Some(gamepad);
         }
     }
@@ -37,12 +49,17 @@ impl GamepadSeats {
     pub fn disconnect(&mut self, gamepad: u32) {
         self.connected.retain(|&other| other != gamepad);
         if let Some(player) = self.find_player(gamepad) {
-            self.gamepad_of_player[player] =
-                self.connected.iter().copied().find(|&other| self.find_player(other).is_none());
+            self.gamepad_of_player[player] = self
+                .connected
+                .iter()
+                .copied()
+                .find(|&other| self.find_player(other).is_none());
         }
     }
 
     pub fn find_player(&self, gamepad: u32) -> Option<usize> {
-        self.gamepad_of_player.iter().position(|&seat| seat == Some(gamepad))
+        self.gamepad_of_player
+            .iter()
+            .position(|&seat| seat == Some(gamepad))
     }
 }

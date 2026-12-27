@@ -30,7 +30,10 @@ fn later_players_get_the_gamepads_first_because_player_0_has_the_keyboard() {
 
 #[test]
 fn a_local_player_has_their_own_gamepad_and_only_player_0_the_keyboard() {
-    let pushed = GamepadAnalog { left_stick: Vec2::new(1.0, 0.0), ..Default::default() };
+    let pushed = GamepadAnalog {
+        left_stick: Vec2::new(1.0, 0.0),
+        ..Default::default()
+    };
     let mut all = holding(&[KeyCode::KeyW]);
     all.injected_move = Vec2::new(0.0, 1.0);
     // What the gamepads do together: player 1 pressed South.

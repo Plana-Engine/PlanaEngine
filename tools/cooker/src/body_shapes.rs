@@ -45,8 +45,8 @@ pub fn append_body_points(
     }
     for (corners, drawn_share) in indices.chunks(3).zip(drawn_shares) {
         let corner_m = added[corners[0] as usize].position_m;
-        let across =
-            (added[corners[1] as usize].position_m - corner_m).cross(added[corners[2] as usize].position_m - corner_m);
+        let across = (added[corners[1] as usize].position_m - corner_m)
+            .cross(added[corners[2] as usize].position_m - corner_m);
         let area_m2 = drawn_share * 0.5 * across.length();
         for &corner in corners {
             added[corner as usize].area_m2 += area_m2 / 3.0;
@@ -69,7 +69,10 @@ fn percentile(mut values: Vec<f32>, share: f32) -> f32 {
 }
 
 fn is_trunk(bone: BoneId) -> bool {
-    matches!(bone, BoneId::Hips | BoneId::Spine | BoneId::Chest | BoneId::UpperChest)
+    matches!(
+        bone,
+        BoneId::Hips | BoneId::Spine | BoneId::Chest | BoneId::UpperChest
+    )
 }
 
 fn is_upper_leg(bone: BoneId) -> bool {
@@ -78,25 +81,37 @@ fn is_upper_leg(bone: BoneId) -> bool {
 
 fn is_hand_part(bone: BoneId, left: bool) -> bool {
     if left {
-        bone == BoneId::LeftHand || (BoneId::LeftThumbMetacarpal..=BoneId::LeftLittleDistal).contains(&bone)
+        bone == BoneId::LeftHand
+            || (BoneId::LeftThumbMetacarpal..=BoneId::LeftLittleDistal).contains(&bone)
     } else {
-        bone == BoneId::RightHand || (BoneId::RightThumbMetacarpal..=BoneId::RightLittleDistal).contains(&bone)
+        bone == BoneId::RightHand
+            || (BoneId::RightThumbMetacarpal..=BoneId::RightLittleDistal).contains(&bone)
     }
 }
 
 fn find_swinging_joints(skeleton: &Skeleton, spring_bones: &SpringBoneSet) -> Vec<bool> {
-    let joints = spring_bones.springs.iter().flat_map(|spring| &spring.joints);
+    let joints = spring_bones
+        .springs
+        .iter()
+        .flat_map(|spring| &spring.joints);
     let names: HashSet<&str> = joints.map(|joint| joint.joint_name.as_str()).collect();
     let mut swings: Vec<bool> = Vec::with_capacity(skeleton.joints.len());
     for joint in &skeleton.joints {
         let parent = joint.parent_index;
-        swings.push(names.contains(joint.name.as_str()) || (parent >= 0 && swings[parent as usize]));
+        swings
+            .push(names.contains(joint.name.as_str()) || (parent >= 0 && swings[parent as usize]));
     }
     swings
 }
 
 fn value_at(surface: &[SurfacePoint], value_of: impl Fn(Vec3) -> f32, share: f32) -> f32 {
-    percentile(surface.iter().map(|point| value_of(point.position_m)).collect(), share)
+    percentile(
+        surface
+            .iter()
+            .map(|point| value_of(point.position_m))
+            .collect(),
+        share,
+    )
 }
 
 fn median_distance_m(surface: &[SurfacePoint], start_m: Vec3, along: Vec3) -> f32 {
@@ -110,15 +125,26 @@ fn median_distance_m(surface: &[SurfacePoint], start_m: Vec3, along: Vec3) -> f3
 /// A capsule from joint to joint that may leave the line between them sideways.
 fn fit_limb(surface: &[SurfacePoint], start_m: Vec3, end_m: Vec3) -> Capsule {
     let along = (end_m - start_m).normalize();
-    let across = along.cross(if along.z.abs() < 0.9 { Vec3::FORWARD } else { Vec3::UP }).normalize();
+    let across = along
+        .cross(if along.z.abs() < 0.9 {
+            Vec3::FORWARD
+        } else {
+            Vec3::UP
+        })
+        .normalize();
     let other = along.cross(across);
     let radius_m = median_distance_m(surface, start_m, along);
-    fit_capsule(surface, [radius_m, radius_m, 0.0, 0.0, 0.0, 0.0], 6, |numbers| Capsule {
-        start_m: start_m + across * numbers[2] + other * numbers[3],
-        end_m: end_m + across * numbers[4] + other * numbers[5],
-        start_radius_m: numbers[0],
-        end_radius_m: numbers[1],
-    })
+    fit_capsule(
+        surface,
+        [radius_m, radius_m, 0.0, 0.0, 0.0, 0.0],
+        6,
+        |numbers| Capsule {
+            start_m: start_m + across * numbers[2] + other * numbers[3],
+            end_m: end_m + across * numbers[4] + other * numbers[5],
+            start_radius_m: numbers[0],
+            end_radius_m: numbers[1],
+        },
+    )
 }
 
 struct BodyMeasure<'a> {
@@ -130,12 +156,18 @@ struct BodyMeasure<'a> {
 
 impl<'a> BodyMeasure<'a> {
     fn new(skeleton: &Skeleton, avatar: &'a Avatar, points: &[BodyPoint]) -> Self {
-        let mut measure =
-            Self { avatar, bind_model: skeleton.bind_model_matrices(), points: Vec::new(), shapes: Vec::new() };
+        let mut measure = Self {
+            avatar,
+            bind_model: skeleton.bind_model_matrices(),
+            points: Vec::new(),
+            shapes: Vec::new(),
+        };
         let swings = find_swinging_joints(skeleton, &avatar.spring_bones);
         for point in points {
             let joint_index = point.joint as usize;
-            let Some(joint) = skeleton.joints.get(joint_index) else { continue };
+            let Some(joint) = skeleton.joints.get(joint_index) else {
+                continue;
+            };
             let to_model = measure.bind_model[joint_index] * joint.inverse_bind_matrix;
             let own_bone = avatar.bone_of_joint(point.joint);
             let mut bone = own_bone;
@@ -150,8 +182,15 @@ impl<'a> BodyMeasure<'a> {
             if own_bone.is_none() && !hangs && bone == BoneId::Hips {
                 bone = measure.find_leg_part(position_m);
             }
-            let surface = SurfacePoint { position_m, area_m2: point.area_m2 };
-            measure.points.push(OwnedPoint { surface, bone, hangs });
+            let surface = SurfacePoint {
+                position_m,
+                area_m2: point.area_m2,
+            };
+            measure.points.push(OwnedPoint {
+                surface,
+                bone,
+                hangs,
+            });
         }
         measure
     }
@@ -163,9 +202,10 @@ impl<'a> BodyMeasure<'a> {
 
     /// MMD models skin the legs to helper joints that hang from the hips and copy the leg bones.
     fn find_leg_part(&self, position_m: Vec3) -> BoneId {
-        for (upper, lower) in
-            [(BoneId::LeftUpperLeg, BoneId::LeftLowerLeg), (BoneId::RightUpperLeg, BoneId::RightLowerLeg)]
-        {
+        for (upper, lower) in [
+            (BoneId::LeftUpperLeg, BoneId::LeftLowerLeg),
+            (BoneId::RightUpperLeg, BoneId::RightLowerLeg),
+        ] {
             if let (Some(hip), Some(knee)) = (self.joint_m(upper), self.joint_m(lower))
                 && (position_m.x > 0.0) == (hip.x > 0.0)
                 && position_m.y < hip.y
@@ -178,7 +218,12 @@ impl<'a> BodyMeasure<'a> {
 
     /// Nothing when a part has too few points to measure.
     fn collect(&self, is_part: impl Fn(&OwnedPoint) -> bool) -> Option<Vec<SurfacePoint>> {
-        let surface: Vec<_> = self.points.iter().filter(|point| is_part(point)).map(|point| point.surface).collect();
+        let surface: Vec<_> = self
+            .points
+            .iter()
+            .filter(|point| is_part(point))
+            .map(|point| point.surface)
+            .collect();
         (surface.len() >= MIN_POINTS).then_some(surface)
     }
 
@@ -201,13 +246,19 @@ impl<'a> BodyMeasure<'a> {
         // Wings or a pack on the back reach farther from the spine than the body.
         let body_reach_m = shoulder.x.abs() * 2.0;
         let surface = self.collect(|point| {
-            point.bone == bone && !point.hangs && (joint - point.surface.position_m).length() < body_reach_m
+            point.bone == bone
+                && !point.hangs
+                && (joint - point.surface.position_m).length() < body_reach_m
         })?;
         let height_m = value_at(&surface, |position_m| position_m.y, 0.5);
         let depth_m = value_at(&surface, |position_m| position_m.z, 0.5);
         let center_m = Vec3::new(0.0, height_m, depth_m);
         // Starts small, inside whatever stands off the body.
-        let radius_m = value_at(&surface, |position_m| (position_m - center_m).length(), 0.25);
+        let radius_m = value_at(
+            &surface,
+            |position_m| (position_m - center_m).length(),
+            0.25,
+        );
         let start = [radius_m * 0.5, height_m, depth_m, radius_m, 0.0, 0.0];
         let capsule = fit_capsule(&surface, start, 4, |numbers: &CapsuleNumbers| Capsule {
             start_m: Vec3::new(-numbers[0].abs(), numbers[1], numbers[2]),
@@ -220,12 +271,22 @@ impl<'a> BodyMeasure<'a> {
     }
 
     fn measure_thigh(&mut self, left: bool) -> Option<()> {
-        let bone = if left { BoneId::LeftUpperLeg } else { BoneId::RightUpperLeg };
+        let bone = if left {
+            BoneId::LeftUpperLeg
+        } else {
+            BoneId::RightUpperLeg
+        };
         let hip = self.joint_m(bone)?;
-        let knee = self.joint_m(if left { BoneId::LeftLowerLeg } else { BoneId::RightLowerLeg })?;
+        let knee = self.joint_m(if left {
+            BoneId::LeftLowerLeg
+        } else {
+            BoneId::RightLowerLeg
+        })?;
         self.joint_m(BoneId::Hips)?;
         let thigh_surface = self.collect(|point| {
-            point.bone == bone && !point.hangs && (point.surface.position_m.x > 0.0) == (hip.x > 0.0)
+            point.bone == bone
+                && !point.hangs
+                && (point.surface.position_m.x > 0.0) == (hip.x > 0.0)
         })?;
         let thigh = fit_limb(&thigh_surface, hip, knee);
         self.add(bone, &thigh, false);
@@ -247,12 +308,17 @@ impl<'a> BodyMeasure<'a> {
         let along = (knee - hip).normalize();
         let hem_m = value_at(&skirt, |position_m| (position_m - hip).dot(along), 0.95);
         let radius_m = median_distance_m(&skirt, hip, along);
-        let cone = fit_capsule(&skirt, [radius_m, radius_m, 0.0, 0.0, 0.0, 0.0], 2, |numbers| Capsule {
-            start_m: hip,
-            end_m: hip + along * hem_m,
-            start_radius_m: numbers[0],
-            end_radius_m: numbers[1],
-        });
+        let cone = fit_capsule(
+            &skirt,
+            [radius_m, radius_m, 0.0, 0.0, 0.0, 0.0],
+            2,
+            |numbers| Capsule {
+                start_m: hip,
+                end_m: hip + along * hem_m,
+                start_radius_m: numbers[0],
+                end_radius_m: numbers[1],
+            },
+        );
         if cone.end_radius_m > thigh.start_radius_m {
             self.add(BoneId::Hips, &cone, true);
         }
@@ -260,8 +326,16 @@ impl<'a> BodyMeasure<'a> {
     }
 
     fn measure_arm(&mut self, left: bool) -> Option<()> {
-        let lower_arm = if left { BoneId::LeftLowerArm } else { BoneId::RightLowerArm };
-        let hand = if left { BoneId::LeftHand } else { BoneId::RightHand };
+        let lower_arm = if left {
+            BoneId::LeftLowerArm
+        } else {
+            BoneId::RightLowerArm
+        };
+        let hand = if left {
+            BoneId::LeftHand
+        } else {
+            BoneId::RightHand
+        };
         let elbow = self.joint_m(lower_arm)?;
         let wrist = self.joint_m(hand)?;
         if (wrist - elbow).length() < 1e-4 {
@@ -272,22 +346,40 @@ impl<'a> BodyMeasure<'a> {
         }
         let hand_surface = self.collect(|point| is_hand_part(point.bone, left))?;
         let along = (wrist - elbow).normalize();
-        let length_m = value_at(&hand_surface, |position_m| (position_m - wrist).dot(along), 0.5);
+        let length_m = value_at(
+            &hand_surface,
+            |position_m| (position_m - wrist).dot(along),
+            0.5,
+        );
         let radius_m = median_distance_m(&hand_surface, wrist, along);
-        let capsule = fit_capsule(&hand_surface, [length_m, radius_m, 0.0, 0.0, 0.0, 0.0], 2, |numbers| Capsule {
-            start_m: wrist,
-            end_m: wrist + along * max(numbers[0], 0.0),
-            start_radius_m: numbers[1],
-            end_radius_m: numbers[1],
-        });
+        let capsule = fit_capsule(
+            &hand_surface,
+            [length_m, radius_m, 0.0, 0.0, 0.0, 0.0],
+            2,
+            |numbers| Capsule {
+                start_m: wrist,
+                end_m: wrist + along * max(numbers[0], 0.0),
+                start_radius_m: numbers[1],
+                end_radius_m: numbers[1],
+            },
+        );
         self.add(hand, &capsule, false);
         Some(())
     }
 }
 
-pub fn measure_body_shapes(skeleton: &Skeleton, avatar: &Avatar, points: &[BodyPoint]) -> Vec<BodyShape> {
+pub fn measure_body_shapes(
+    skeleton: &Skeleton,
+    avatar: &Avatar,
+    points: &[BodyPoint],
+) -> Vec<BodyShape> {
     let mut measure = BodyMeasure::new(skeleton, avatar, points);
-    for bone in [BoneId::Hips, BoneId::Spine, BoneId::Chest, BoneId::UpperChest] {
+    for bone in [
+        BoneId::Hips,
+        BoneId::Spine,
+        BoneId::Chest,
+        BoneId::UpperChest,
+    ] {
         measure.measure_trunk(bone);
     }
     for left in [true, false] {

@@ -35,7 +35,10 @@ fn an_entity_replaced_under_its_own_uuid_takes_over_the_file_entry() {
             edits.record_destroyed(&world, replacement);
         }
         let mut scene = statue_scene(statue);
-        assert_eq!(edits.apply_to(&mut scene), [] as [plana_core::uuid::Uuid; 0]);
+        assert_eq!(
+            edits.apply_to(&mut scene),
+            [] as [plana_core::uuid::Uuid; 0]
+        );
         let entries = scene.get("Entities").elements();
         assert_eq!(entries.len(), usize::from(!removed));
         if let [entry] = entries {
@@ -69,13 +72,27 @@ fn a_component_removed_and_added_back_is_saved_whole() {
     let mut edits = SceneEditSet::default();
     world.remove::<Transform>(statue);
     edits.record_component_removed(&world, statue, "Transform");
-    world.insert(statue, Transform { scale: Vec3::splat(2.0), ..Transform::default() });
+    world.insert(
+        statue,
+        Transform {
+            scale: Vec3::splat(2.0),
+            ..Transform::default()
+        },
+    );
     edits.record_fields(&world, statue, "Transform", &["scale"]);
     edits.apply_to(&mut scene);
-    let saved = scene.get("Entities").at(0).get("Components").get("Transform").clone();
+    let saved = scene
+        .get("Entities")
+        .at(0)
+        .get("Components")
+        .get("Transform")
+        .clone();
     let live = world.entity_to_json(statue, FieldFilter::Saved);
     let live = live.get("Components").get("Transform");
-    assert_eq!((saved.get("Position"), saved.get("Scale")), (live.get("Position"), live.get("Scale")));
+    assert_eq!(
+        (saved.get("Position"), saved.get("Scale")),
+        (live.get("Position"), live.get("Scale"))
+    );
 }
 
 #[test]
@@ -84,10 +101,21 @@ fn a_component_removed_from_a_new_instance_is_kept_as_a_removal() {
     let mut edits = SceneEditSet::default();
     let root = world.spawn("Lamp");
     world.insert(root, Transform::default());
-    world.insert(root, Prefab { path: PrefabPath::new("game://prefabs/lamp.prefab.json") });
+    world.insert(
+        root,
+        Prefab {
+            path: PrefabPath::new("game://prefabs/lamp.prefab.json"),
+        },
+    );
     edits.record_spawn(&world, root, None);
     edits.record_component_removed(&world, root, "DepthOfField");
-    assert!(edits.find(id_of(&world, root)).unwrap().removed_components.contains("DepthOfField"));
+    assert!(
+        edits
+            .find(id_of(&world, root))
+            .unwrap()
+            .removed_components
+            .contains("DepthOfField")
+    );
 }
 
 #[test]
@@ -114,7 +142,13 @@ fn tower() -> World {
     world.insert(lens, Camera::default());
     attach(&mut world, lens, root);
     let focus_target = link_to(&world, root);
-    world.insert(lens, DepthOfField { focus_target, ..DepthOfField::default() });
+    world.insert(
+        lens,
+        DepthOfField {
+            focus_target,
+            ..DepthOfField::default()
+        },
+    );
     world
 }
 
@@ -123,7 +157,9 @@ fn save_as_prefab_writes_new_uuids_and_the_links_inside() {
     let world = tower();
     let root = world.find_by_name("Tower").unwrap();
     let prefab = build_prefab_from_entities(&world, root).unwrap();
-    let [root_entry, lens] = prefab.get("Entities").elements() else { panic!("two entities") };
+    let [root_entry, lens] = prefab.get("Entities").elements() else {
+        panic!("two entities")
+    };
     let uuid = root_entry.str_or("Uuid", "");
     assert!(root_entry.str_or("Name", "") == "Tower" && uuid != id_of(&world, root).to_string());
     assert!(root_entry.get("Components").get("Transform").is_empty());
@@ -131,7 +167,10 @@ fn save_as_prefab_writes_new_uuids_and_the_links_inside() {
     let lens = lens.get("Components");
     assert_eq!(lens.get("ChildOf").str_or("Parent", ""), uuid);
     assert_eq!(lens.get("DepthOfField").str_or("FocusTarget", ""), uuid);
-    assert_eq!(lens.get("Transform").get("Position").at(1).as_f64(), Some(3.0));
+    assert_eq!(
+        lens.get("Transform").get("Position").at(1).as_f64(),
+        Some(3.0)
+    );
 }
 
 #[test]
@@ -140,9 +179,23 @@ fn save_as_prefab_refuses_links_out_of_the_selection() {
     let outside = world.spawn("Beacon");
     let lens = world.find_by_name("Lens").unwrap();
     let focus_target = link_to(&world, outside);
-    world.insert(lens, DepthOfField { focus_target, ..DepthOfField::default() });
+    world.insert(
+        lens,
+        DepthOfField {
+            focus_target,
+            ..DepthOfField::default()
+        },
+    );
     let root = world.find_by_name("Tower").unwrap();
-    fails(build_prefab_from_entities(&world, root), ErrorCode::InvalidData, "outside the selection");
+    fails(
+        build_prefab_from_entities(&world, root),
+        ErrorCode::InvalidData,
+        "outside the selection",
+    );
     let gone = plana_world::entity::EntityId::default();
-    fails(build_prefab_from_entities(&world, gone), ErrorCode::NotFound, "");
+    fails(
+        build_prefab_from_entities(&world, gone),
+        ErrorCode::NotFound,
+        "",
+    );
 }

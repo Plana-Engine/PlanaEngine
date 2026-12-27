@@ -21,7 +21,9 @@ fn shade(name: &str, mesh: &str) -> String {
 fn lamp(root_components: &str, others: &[String]) -> Json {
     let root = format!(r#"{{"Uuid": "{LAMP}", "Name": "Lamp", "Components": {root_components}}}"#);
     let entities = [&[root], others].concat().join(",");
-    parse(&format!(r#"{{"SchemaVersion": 5, "Entities": [{entities}]}}"#))
+    parse(&format!(
+        r#"{{"SchemaVersion": 5, "Entities": [{entities}]}}"#
+    ))
 }
 const BALL: &str = r#"{"Transform": {}, "Mesh": {"MeshAssetPath": "engine://primitives/sphere"}}"#;
 fn first_version() -> Json {
@@ -41,7 +43,11 @@ fn lamps() -> Content {
 fn spawn(content: &mut Content, root: &str, name: &str, x: f64) -> EntityId {
     let mut options = SpawnOptions::at(WorldPosition::new(x, 0.0, 0.0));
     options.name = name.to_owned();
-    let spawn = PendingSpawn { prefab: prefab_path("lamp"), root: uuid(root), options };
+    let spawn = PendingSpawn {
+        prefab: prefab_path("lamp"),
+        root: uuid(root),
+        options,
+    };
     content.world.spawn_prefab_now(spawn).unwrap();
     content.find(root).unwrap()
 }
@@ -59,7 +65,13 @@ fn only_what_the_file_changed_is_patched_in_every_instance() {
     let second = spawn(&mut content, OTHER, "LampB", 5.0);
     let first_shade = part(&mut content, first, SHADE).unwrap();
     let tint = Vec4::new(0.2, 0.4, 0.6, 1.0);
-    content.world.insert(first_shade, MaterialOverride { tint_color: tint, ..MaterialOverride::default() });
+    content.world.insert(
+        first_shade,
+        MaterialOverride {
+            tint_color: tint,
+            ..MaterialOverride::default()
+        },
+    );
 
     let boxed = r#"{"MeshAssetPath": "engine://primitives/box"}"#;
     let root = format!(r#"{{"Transform": {{"Position": [9.0, 9.0, 9.0]}}, "Mesh": {boxed}}}"#);
@@ -69,19 +81,31 @@ fn only_what_the_file_changed_is_patched_in_every_instance() {
         let new_shade = part(&mut content, root, SHADE).unwrap();
         let new_switch = part(&mut content, root, SWITCH).unwrap();
         let world = &content.world;
-        assert_eq!(world.expect::<Mesh>(root).mesh_asset_path.as_str(), "engine://primitives/box");
+        assert_eq!(
+            world.expect::<Mesh>(root).mesh_asset_path.as_str(),
+            "engine://primitives/box"
+        );
         assert_eq!(world.expect::<Name>(new_shade).name, "Glass");
         assert!(world.expect::<Mesh>(new_shade).cast_shadows);
-        assert_eq!(world.expect::<ChildOf>(new_switch).parent.id, id_of(world, root));
+        assert_eq!(
+            world.expect::<ChildOf>(new_switch).parent.id,
+            id_of(world, root)
+        );
     }
     let world = &content.world;
     assert_eq!(world.expect::<Transform>(first).position.x, 1.0);
     assert_eq!(world.expect::<Transform>(second).position.x, 5.0);
     assert_eq!(world.name_of(second), "LampB");
-    assert_eq!(world.expect::<MaterialOverride>(first_shade).tint_color, tint);
+    assert_eq!(
+        world.expect::<MaterialOverride>(first_shade).tint_color,
+        tint
+    );
     assert_eq!(world.entities().count(), 6);
 
-    let version_3 = lamp(r#"{"Transform": {"Position": [9.0, 9.0, 9.0]}}"#, &[shade("Glass", boxed)]);
+    let version_3 = lamp(
+        r#"{"Transform": {"Position": [9.0, 9.0, 9.0]}}"#,
+        &[shade("Glass", boxed)],
+    );
     content.world.reload_prefab(&path, &version_3).unwrap();
     assert_eq!(content.world.entities().count(), 4);
     assert!(!content.world.has::<Mesh>(first));
@@ -97,7 +121,10 @@ fn a_part_that_gameplay_removed_is_not_brought_back() {
     let gone = part(&mut content, root, SHADE).unwrap();
     content.world.despawn(gone);
     let version_2 = lamp(BALL, &[shade("Glass", "{}"), switch(SHADE)]);
-    content.world.reload_prefab(&prefab_path("lamp"), &version_2).unwrap();
+    content
+        .world
+        .reload_prefab(&prefab_path("lamp"), &version_2)
+        .unwrap();
     assert_eq!(content.world.entities().count(), 1);
 }
 
@@ -107,11 +134,19 @@ fn a_file_that_fails_the_checks_changes_nothing() {
     let root = spawn(&mut content, LAMP, "LampA", 0.0);
     let path = prefab_path("lamp");
     let broken = lamp(BALL, &[shade("Shade", r#"{"NoSuchField": 1}"#)]);
-    fails(content.world.reload_prefab(&path, &broken), ErrorCode::InvalidData, "NoSuchField");
+    fails(
+        content.world.reload_prefab(&path, &broken),
+        ErrorCode::InvalidData,
+        "NoSuchField",
+    );
     let shade_now = part(&mut content, root, SHADE).unwrap();
     let mesh = content.world.expect::<Mesh>(shade_now);
     assert_eq!(mesh.mesh_asset_path.as_str(), "engine://primitives/box");
 
     let moved = parse(&first_version().to_compact_text().replace(LAMP, OTHER));
-    fails(content.world.reload_prefab(&path, &moved), ErrorCode::Refused, "root uuid changed");
+    fails(
+        content.world.reload_prefab(&path, &moved),
+        ErrorCode::Refused,
+        "root uuid changed",
+    );
 }

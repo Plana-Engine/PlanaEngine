@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{PrefabTemplate, list_prefab_paths};
-use crate::links::{change_links, find_component_changes, parent_of_entry, parse_link, uuid_of_entry};
+use crate::links::{
+    change_links, find_component_changes, parent_of_entry, parse_link, uuid_of_entry,
+};
 use crate::scene::{SCHEMA_VERSION, drop_default_fields, resolve_file_names, to_file_form};
 use crate::world::World;
 use plana_core::asset_path::PrefabPath;
@@ -68,7 +70,10 @@ impl VariantFile {
             root.fail("Entities", "is required");
         }
         root.read_array("Entities", |entry| {
-            let mut entity = VariantEntity { components: Json::object(), ..VariantEntity::default() };
+            let mut entity = VariantEntity {
+                components: Json::object(),
+                ..VariantEntity::default()
+            };
             entry.read("Uuid", &mut entity.uuid);
             entry.read("Name", &mut entity.name);
             if let Some(components) = entry.find("Components") {
@@ -79,7 +84,10 @@ impl VariantFile {
                 entry.fail("Components", "must be an object");
             }
             if entity.uuid.is_empty() && entity.name.is_empty() {
-                entry.fail("Name", "is missing: an entry names the entity of the base prefab that it changes");
+                entry.fail(
+                    "Name",
+                    "is missing: an entry names the entity of the base prefab that it changes",
+                );
             }
             entities.push(entity);
         });
@@ -91,7 +99,7 @@ impl VariantFile {
         }
         Ok(Self {
             schema_version,
-            base: PrefabPath::new(base),
+            base: PrefabPath::from_text(base),
             scene_name,
             required_game_module,
             entities,
@@ -119,10 +127,20 @@ impl<'a> EntityLookup<'a> {
         for entry in entities {
             let uuid = uuid_of_entry(entry).unwrap_or_default();
             by_uuid.entry(uuid).or_insert(entry);
-            by_name.entry(entry.str_or("Name", "")).and_modify(|known| *known = None).or_insert(Some(uuid));
+            by_name
+                .entry(entry.str_or("Name", ""))
+                .and_modify(|known| *known = None)
+                .or_insert(Some(uuid));
         }
-        let names: Vec<_> = entities.iter().map(|entry| format!("'{}'", entry.str_or("Name", ""))).collect();
-        Self { by_uuid, by_name, names: names.join(", ") }
+        let names: Vec<_> = entities
+            .iter()
+            .map(|entry| format!("'{}'", entry.str_or("Name", "")))
+            .collect();
+        Self {
+            by_uuid,
+            by_name,
+            names: names.join(", "),
+        }
     }
     fn find(&self, uuid: Uuid) -> Option<&'a Json> {
         self.by_uuid.get(&uuid).copied()
@@ -131,7 +149,9 @@ impl<'a> EntityLookup<'a> {
         self.by_name.get(name).copied().flatten()
     }
     fn find_by_name_or_uuid(&self, text: &str) -> Option<Uuid> {
-        Uuid::parse(text).filter(|uuid| self.by_uuid.contains_key(uuid)).or_else(|| self.find_by_name(text))
+        Uuid::parse(text)
+            .filter(|uuid| self.by_uuid.contains_key(uuid))
+            .or_else(|| self.find_by_name(text))
     }
 }
 
@@ -147,14 +167,19 @@ fn change_entity(entry: &mut Json, change: &VariantEntity) -> Result<()> {
     }
     for removed in &change.removed_components {
         if !components.contains(removed) {
-            bail!("entity '{name}': RemovedComponents lists {removed}, which the base prefab's entity does not have");
+            bail!(
+                "entity '{name}': RemovedComponents lists {removed}, which the base prefab's entity does not have"
+            );
         }
         components.erase(removed);
     }
     for (component, fields) in change.components.members() {
         match components.find_mut(component) {
             Some(stored) if stored.is_object() && fields.is_object() => {
-                fields.members().iter().for_each(|(key, value)| stored.set(key, value.clone()));
+                fields
+                    .members()
+                    .iter()
+                    .for_each(|(key, value)| stored.set(key, value.clone()));
             }
             _ => components.set(component, fields.clone()),
         }
@@ -162,12 +187,20 @@ fn change_entity(entry: &mut Json, change: &VariantEntity) -> Result<()> {
     Ok(())
 }
 
-fn make_added_entity(added: &VariantEntity, base: &EntityLookup, base_path: &PrefabPath) -> Result<Json> {
+fn make_added_entity(
+    added: &VariantEntity,
+    base: &EntityLookup,
+    base_path: &PrefabPath,
+) -> Result<Json> {
     if !added.components.contains("ChildOf") || !added.removed_components.is_empty() {
         bail!(
             "entity '{}' matches no single entity of the base prefab '{}' (it has {}); to change one, use its name, or \
              its uuid when names repeat; a new part needs a ChildOf parent",
-            if added.name.is_empty() { &added.uuid } else { &added.name },
+            if added.name.is_empty() {
+                &added.uuid
+            } else {
+                &added.name
+            },
             base_path.as_str(),
             base.names
         );
@@ -181,7 +214,10 @@ fn make_added_entity(added: &VariantEntity, base: &EntityLookup, base_path: &Pre
 
 fn find_removed_entities(variant: &VariantFile, base: &EntityLookup) -> Result<BTreeSet<Uuid>> {
     let find = |text: &String| {
-        let Some(entry) = base.find_by_name_or_uuid(text).and_then(|uuid| base.find(uuid)) else {
+        let Some(entry) = base
+            .find_by_name_or_uuid(text)
+            .and_then(|uuid| base.find(uuid))
+        else {
             bail!(
                 "RemovedEntities lists '{text}', which is no single entity of the base prefab '{}' (it has {})",
                 variant.base.as_str(),
@@ -201,12 +237,19 @@ fn apply_variant(source: &World, base: &Json, variant: &VariantFile) -> Result<J
     let mut whole_entries = entries(base).to_vec();
     let mut changed = BTreeSet::new();
     for change in &variant.entities {
-        let uuid = if change.uuid.is_empty() { lookup.find_by_name(&change.name) } else { Uuid::parse(&change.uuid) };
+        let uuid = if change.uuid.is_empty() {
+            lookup.find_by_name(&change.name)
+        } else {
+            Uuid::parse(&change.uuid)
+        };
         let known = |entry: &&mut Json| uuid.is_some() && uuid_of_entry(entry) == uuid;
         match whole_entries.iter_mut().find(known) {
             Some(entry) => {
                 if !changed.insert(uuid) {
-                    bail!("two entries change the entity '{}'; put them in one", entry.str_or("Name", ""));
+                    bail!(
+                        "two entries change the entity '{}'; put them in one",
+                        entry.str_or("Name", "")
+                    );
                 }
                 change_entity(entry, change)?;
             }
@@ -236,8 +279,13 @@ pub(crate) fn erase_entities(document: &mut Json, mut erased: BTreeSet<Uuid>) {
     };
     loop {
         let is_erased = |uuid: Option<Uuid>| uuid.is_some_and(|uuid| erased.contains(&uuid));
-        let goes_too = |entry: &&Json| is_erased(parent_of_entry(entry)) && !is_erased(uuid_of_entry(entry));
-        let more: Vec<_> = entities.iter().filter(goes_too).filter_map(uuid_of_entry).collect();
+        let goes_too =
+            |entry: &&Json| is_erased(parent_of_entry(entry)) && !is_erased(uuid_of_entry(entry));
+        let more: Vec<_> = entities
+            .iter()
+            .filter(goes_too)
+            .filter_map(uuid_of_entry)
+            .collect();
         if more.is_empty() {
             break;
         }
@@ -246,22 +294,36 @@ pub(crate) fn erase_entities(document: &mut Json, mut erased: BTreeSet<Uuid>) {
     entities.retain(|entry| !uuid_of_entry(entry).is_some_and(|uuid| erased.contains(&uuid)));
 }
 
-pub(super) fn fill_in_base(source: &World, read: FileReader, path: &PrefabPath, file: &Json) -> Result<WholePrefab> {
+pub(super) fn fill_in_base(
+    source: &World,
+    read: FileReader,
+    path: &PrefabPath,
+    file: &Json,
+) -> Result<WholePrefab> {
     fill_in(source, read, file, vec![path.clone()])
 }
 
-fn fill_in(source: &World, read: FileReader, file: &Json, mut variants: Vec<PrefabPath>) -> Result<WholePrefab> {
+fn fill_in(
+    source: &World,
+    read: FileReader,
+    file: &Json,
+    mut variants: Vec<PrefabPath>,
+) -> Result<WholePrefab> {
     if !is_variant_file(file) {
         let mut document = file.clone();
         resolve_file_names(source, &mut document, "")?;
-        return Ok(WholePrefab { document, bases: Vec::new() });
+        return Ok(WholePrefab {
+            document,
+            bases: Vec::new(),
+        });
     }
     let variant = VariantFile::read(file)?;
     let context = format!("{BASE_PREFAB} '{}'", variant.base.as_str());
     if variants.contains(&variant.base) {
         bail!("{context} leads back to the prefab itself");
     }
-    let base_file = read(&variant.base).map_err(|error| Error::invalid(format!("{context}: {error}")))?;
+    let base_file =
+        read(&variant.base).map_err(|error| Error::invalid(format!("{context}: {error}")))?;
     variants.push(variant.base.clone());
     let base = fill_in(source, read, &base_file, variants).context(&context)?;
     let document = apply_variant(source, &base.document, &variant);
@@ -269,14 +331,17 @@ fn fill_in(source: &World, read: FileReader, file: &Json, mut variants: Vec<Pref
     bases.extend(base.bases.iter().cloned());
     // Alone the base must read too: a mistake in it is reported as the base's, not as the variant's.
     PrefabTemplate::check(source, &variant.base, base).context(context)?;
-    Ok(WholePrefab { document: document?, bases })
+    Ok(WholePrefab {
+        document: document?,
+        bases,
+    })
 }
 
 pub fn list_base_prefabs(files: &dyn Files, path: &PrefabPath) -> Vec<PrefabPath> {
     let mut bases = Vec::new();
     let mut next = path.clone();
     while let Some(file) = files.read_json(next.as_str()).ok().filter(is_variant_file) {
-        next = PrefabPath::new(file.str_or(BASE_PREFAB, ""));
+        next = PrefabPath::from_text(file.str_or(BASE_PREFAB, ""));
         if next == *path || bases.contains(&next) {
             break;
         }
@@ -286,7 +351,12 @@ pub fn list_base_prefabs(files: &dyn Files, path: &PrefabPath) -> Vec<PrefabPath
 }
 
 /// The file with everything of its base prefabs filled in.
-pub fn read_whole_prefab(source: &World, files: &dyn Files, path: &PrefabPath, file: &Json) -> Result<Json> {
+pub fn read_whole_prefab(
+    source: &World,
+    files: &dyn Files,
+    path: &PrefabPath,
+    file: &Json,
+) -> Result<Json> {
     Ok(fill_in_base(source, &|path| files.read_json(path.as_str()), path, file)?.document)
 }
 
@@ -316,20 +386,29 @@ impl VariantWriter<'_> {
 
     fn write_removed_entities(&self) -> Vec<String> {
         let is_gone = |uuid: Option<Uuid>| uuid.is_some_and(|uuid| self.whole.find(uuid).is_none());
-        let removed =
-            self.base_entries.iter().filter(|entry| is_gone(uuid_of_entry(entry)) && !is_gone(parent_of_entry(entry)));
+        let removed = self
+            .base_entries
+            .iter()
+            .filter(|entry| is_gone(uuid_of_entry(entry)) && !is_gone(parent_of_entry(entry)));
         removed
             .map(|entry| {
                 let name = entry.str_or("Name", "");
-                let by_name = !name.is_empty() && self.base.find_by_name(name) == uuid_of_entry(entry);
-                if by_name { name } else { entry.str_or("Uuid", "") }.to_owned()
+                let by_name =
+                    !name.is_empty() && self.base.find_by_name(name) == uuid_of_entry(entry);
+                if by_name {
+                    name
+                } else {
+                    entry.str_or("Uuid", "")
+                }
+                .to_owned()
             })
             .collect()
     }
 
     /// `None` when nothing differs.
     fn write_change(&self, base: &Json, entry: &Json) -> Option<Json> {
-        let (changed, removed) = find_component_changes(self.source, base.get("Components"), entry.get("Components"));
+        let (changed, removed) =
+            find_component_changes(self.source, base.get("Components"), entry.get("Components"));
         let (base_name, name) = (base.str_or("Name", ""), entry.str_or("Name", ""));
         if changed.is_empty() && removed.is_empty() && name == base_name {
             return None;
@@ -366,9 +445,13 @@ impl VariantWriter<'_> {
         };
         let has_same_name_and_goes = |entry: &Json| {
             let base_uuid = uuid_of_entry(entry).unwrap_or_default();
-            base_uuid != uuid && entry.str_or("Name", "") == name && self.whole.find(base_uuid).is_none()
+            base_uuid != uuid
+                && entry.str_or("Name", "") == name
+                && self.whole.find(base_uuid).is_none()
         };
-        !name.is_empty() && Uuid::parse(name).is_none() && !self.base_entries.iter().any(has_same_name_and_goes)
+        !name.is_empty()
+            && Uuid::parse(name).is_none()
+            && !self.base_entries.iter().any(has_same_name_and_goes)
     }
 
     fn name_links(&self, components: &mut Json) {
@@ -380,13 +463,18 @@ impl VariantWriter<'_> {
 }
 
 /// What the file of the prefab `original` holds once it is `whole`: a variant stays a variant.
-pub fn make_prefab_file(source: &World, files: &dyn Files, original: &PrefabPath, mut whole: Json) -> Result<Json> {
+pub fn make_prefab_file(
+    source: &World,
+    files: &dyn Files,
+    original: &PrefabPath,
+    mut whole: Json,
+) -> Result<Json> {
     let original_file = files.read_json(original.as_str())?;
     if !is_variant_file(&original_file) {
         to_file_form(source, &mut whole, "");
         return Ok(whole);
     }
-    let base_path = PrefabPath::new(original_file.str_or(BASE_PREFAB, ""));
+    let base_path = PrefabPath::from_text(original_file.str_or(BASE_PREFAB, ""));
     let base_file = files.read_json(base_path.as_str()).context(BASE_PREFAB)?;
     let mut base = read_whole_prefab(source, files, &base_path, &base_file).context(BASE_PREFAB)?;
     // With the defaults gone on both sides, a field missing on one side only is a difference.
@@ -417,25 +505,37 @@ pub fn make_prefab_file(source: &World, files: &dyn Files, original: &PrefabPath
 }
 
 /// Refuses a change of a base prefab that a variant of it could not follow.
-pub fn check_variants(source: &World, files: &dyn Files, base: &PrefabPath, new_base_file: &Json) -> Result<()> {
+pub fn check_variants(
+    source: &World,
+    files: &dyn Files,
+    base: &PrefabPath,
+    new_base_file: &Json,
+) -> Result<()> {
     let read_now = |path: &PrefabPath| files.read_json(path.as_str());
     let read_after_save = |path: &PrefabPath| {
-        if path == base { Ok(new_base_file.clone()) } else { read_now(path) }
+        if path == base {
+            Ok(new_base_file.clone())
+        } else {
+            read_now(path)
+        }
     };
     for path in list_prefab_paths(files) {
         let Some(file) = read_now(&path).ok().filter(is_variant_file) else {
             continue;
         };
         let is_variant_of_base = path != *base
-            && PrefabTemplate::read_with(source, &read_now, &path, &file).is_ok_and(|now| now.bases.contains(base));
+            && PrefabTemplate::read_with(source, &read_now, &path, &file)
+                .is_ok_and(|now| now.bases.contains(base));
         if !is_variant_of_base {
             continue;
         }
         PrefabTemplate::read_with(source, &read_after_save, &path, &file)
             .and_then(|after| source.check_instances_can_hold(&path, &after.root().components))
             .map_err(|error| {
-                let message =
-                    format!("this change would break the variant '{}'; change that first: {error}", path.as_str());
+                let message = format!(
+                    "this change would break the variant '{}'; change that first: {error}",
+                    path.as_str()
+                );
                 Error::new(ErrorCode::Refused, message)
             })?;
     }

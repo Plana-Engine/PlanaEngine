@@ -7,13 +7,17 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::files::{path_text, read_file};
-use crate::format::{AlphaMode, AssetKind, MaterialRecord, PartRole, ShadingModel, TextureSlot, toon_flag};
+use crate::format::{
+    AlphaMode, AssetKind, MaterialRecord, PartRole, ShadingModel, TextureSlot, toon_flag,
+};
 use crate::gltf::{GltfMaterial, ImageSource, TextureInfo};
 use crate::gltf_cook::{GltfCookJob, WrittenCook};
 use crate::material::{Material, cook_material_data};
 use crate::material_rule::apply_material_rule;
 use crate::sidecar::SIDECAR_TEXTURES;
-use crate::texture::{DecodedImage, TextureSemantic, combine_orm_images, cook_decoded_texture, decode_image};
+use crate::texture::{
+    DecodedImage, TextureSemantic, combine_orm_images, cook_decoded_texture, decode_image,
+};
 use crate::vrm::MaterialHint;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
@@ -60,7 +64,13 @@ impl TextureRequests {
         what: &str,
     ) {
         let error_context = format!("{}: {what}", self.material_being_read);
-        self.requests.push(TextureRequest { key, semantic, generate_mipmaps, source, error_context });
+        self.requests.push(TextureRequest {
+            key,
+            semantic,
+            generate_mipmaps,
+            source,
+            error_context,
+        });
     }
 }
 
@@ -82,7 +92,10 @@ const PART_ROLES_BY_NAME: [(PartRole, &[&str]); 8] = [
     (PartRole::Face, &["face", "head"]),
     (PartRole::Skin, &["skin", "body"]),
     (PartRole::Metal, &["metal", "armor", "buckle", "zipper"]),
-    (PartRole::Cloth, &["cloth", "tops", "bottoms", "shoes", "onepiece", "accessory"]),
+    (
+        PartRole::Cloth,
+        &["cloth", "tops", "bottoms", "shoes", "onepiece", "accessory"],
+    ),
 ];
 
 /// Which part of a toon character a material name says it is.
@@ -92,7 +105,10 @@ pub fn infer_part_role(material_name: &str) -> PartRole {
         return PartRole::Eye;
     }
     let fits = |words: &[&str]| words.iter().any(|word| name.contains(word));
-    PART_ROLES_BY_NAME.iter().find(|(_, words)| fits(words)).map_or(PartRole::None, |&(role, _)| role)
+    PART_ROLES_BY_NAME
+        .iter()
+        .find(|(_, words)| fits(words))
+        .map_or(PartRole::None, |&(role, _)| role)
 }
 
 fn read_factors(source: &GltfMaterial) -> MaterialRecord {
@@ -100,11 +116,17 @@ fn read_factors(source: &GltfMaterial) -> MaterialRecord {
         base_color: source.base_color,
         metallic: source.metallic,
         roughness: source.roughness,
-        emissive_nits: source.emissive.map(|channel| channel * source.emissive_strength),
+        emissive_nits: source
+            .emissive
+            .map(|channel| channel * source.emissive_strength),
         alpha_mode: source.alpha_mode,
         alpha_cutoff: source.alpha_cutoff,
         double_sided: u8::from(source.double_sided),
-        shading_model: if source.unlit { ShadingModel::Unlit } else { ShadingModel::LitPbr },
+        shading_model: if source.unlit {
+            ShadingModel::Unlit
+        } else {
+            ShadingModel::LitPbr
+        },
         ior: source.ior,
         ..MaterialRecord::default()
     };
@@ -141,7 +163,8 @@ fn warn_about_uvs_not_applied(material: &GltfMaterial) {
         (material.emissive_texture, "emissive"),
     ];
     for (texture, slot) in checks {
-        if texture.is_some_and(|texture: TextureInfo| texture.uv_set != 0 || texture.has_transform) {
+        if texture.is_some_and(|texture: TextureInfo| texture.uv_set != 0 || texture.has_transform)
+        {
             log::warn!(
                 "Material '{}': the {slot} texture uses another UV set or KHR_texture_transform, which are not cooked; \
                  bake it into the first UV set",
@@ -156,7 +179,10 @@ impl GltfCookJob<'_> {
     fn find_texture_image(&self, texture: usize) -> Result<Option<usize>> {
         let textures = &self.gltf.textures;
         let Some(image) = textures.get(texture) else {
-            bail!("texture {texture} is named, but the file has {}", textures.len());
+            bail!(
+                "texture {texture} is named, but the file has {}",
+                textures.len()
+            );
         };
         if image.is_none() {
             log::warn!(
@@ -169,7 +195,11 @@ impl GltfCookJob<'_> {
 
     fn describe_image(&self, image: usize) -> String {
         let uri = self.json.get("images").at(image).str_or("uri", "");
-        if uri.is_empty() || uri.starts_with("data:") { format!("image {image}") } else { format!("image '{uri}'") }
+        if uri.is_empty() || uri.starts_with("data:") {
+            format!("image {image}")
+        } else {
+            format!("image '{uri}'")
+        }
     }
 
     fn read_encoded_image(&self, image: usize) -> Result<&[u8]> {
@@ -189,7 +219,9 @@ impl GltfCookJob<'_> {
     }
 
     fn request_image(&mut self, texture: usize, role: &str) -> Result<Option<usize>> {
-        let image = self.find_texture_image(texture).context(format_args!("{role} texture"))?;
+        let image = self
+            .find_texture_image(texture)
+            .context(format_args!("{role} texture"))?;
         if let Some(image) = image {
             let context = format!("{}: {role} texture", self.textures.material_being_read);
             self.textures.images.entry(image).or_insert(context);
@@ -198,19 +230,38 @@ impl GltfCookJob<'_> {
     }
 
     /// The key of the cooked texture; none for a texture that is left out.
-    fn request_texture(&mut self, texture: usize, semantic: TextureSemantic, role: &str) -> Result<Option<String>> {
+    fn request_texture(
+        &mut self,
+        texture: usize,
+        semantic: TextureSemantic,
+        role: &str,
+    ) -> Result<Option<String>> {
         if let Some(key) = self.textures.of_gltf.get(&(texture, semantic)) {
             return Ok(Some(key.clone()));
         }
-        let Some(image) = self.request_image(texture, role)? else { return Ok(None) };
+        let Some(image) = self.request_image(texture, role)? else {
+            return Ok(None);
+        };
         let key = format!("{}/tex_{texture}_{role}", self.prefix);
         let mipmaps = self.options.generate_mipmaps;
-        self.textures.add(key.clone(), semantic, mipmaps, TextureSource::Image(image), &format!("{role} texture"));
-        self.textures.of_gltf.insert((texture, semantic), key.clone());
+        self.textures.add(
+            key.clone(),
+            semantic,
+            mipmaps,
+            TextureSource::Image(image),
+            &format!("{role} texture"),
+        );
+        self.textures
+            .of_gltf
+            .insert((texture, semantic), key.clone());
         Ok(Some(key))
     }
 
-    fn request_orm_texture(&mut self, source: &GltfMaterial, index: usize) -> Result<Option<String>> {
+    fn request_orm_texture(
+        &mut self,
+        source: &GltfMaterial,
+        index: usize,
+    ) -> Result<Option<String>> {
         let mut request = |texture: Option<TextureInfo>, role: &str| match texture {
             Some(texture) => self.request_image(texture.texture, role),
             None => Ok(None),
@@ -225,23 +276,44 @@ impl GltfCookJob<'_> {
             key.clone(),
             TextureSemantic::LinearData,
             self.options.generate_mipmaps,
-            TextureSource::Orm { occlusion, metallic_roughness },
+            TextureSource::Orm {
+                occlusion,
+                metallic_roughness,
+            },
             "occlusion, roughness and metallic texture",
         );
         Ok(Some(key))
     }
 
-    fn request_sidecar_texture(&mut self, file: &str, semantic: TextureSemantic, allow_mipmaps: bool) -> String {
+    fn request_sidecar_texture(
+        &mut self,
+        file: &str,
+        semantic: TextureSemantic,
+        allow_mipmaps: bool,
+    ) -> String {
         if let Some(key) = self.textures.of_sidecar.get(&(file.to_owned(), semantic)) {
             return key.clone();
         }
         let path = path_text(&self.directory.join(file));
         self.summary.companion_files.push(path.clone());
-        let stem = Path::new(file).file_stem().map_or(Cow::Borrowed(""), |stem| stem.to_string_lossy());
-        let stem: String =
-            stem.bytes().map(|byte| if byte.is_ascii_alphanumeric() { char::from(byte) } else { '_' }).collect();
+        let stem = Path::new(file)
+            .file_stem()
+            .map_or(Cow::Borrowed(""), |stem| stem.to_string_lossy());
+        let stem: String = stem
+            .bytes()
+            .map(|byte| {
+                if byte.is_ascii_alphanumeric() {
+                    char::from(byte)
+                } else {
+                    '_'
+                }
+            })
+            .collect();
         let hash = (Uuid::from_name(file).high >> 32) as u32;
-        let key = format!("{}/tex_side_{stem}_{hash:08x}_{}", self.prefix, semantic as u32);
+        let key = format!(
+            "{}/tex_side_{stem}_{hash:08x}_{}",
+            self.prefix, semantic as u32
+        );
         self.textures.add(
             key.clone(),
             semantic,
@@ -249,7 +321,9 @@ impl GltfCookJob<'_> {
             TextureSource::File(path),
             &format!("sidecar texture '{file}'"),
         );
-        self.textures.of_sidecar.insert((file.to_owned(), semantic), key.clone());
+        self.textures
+            .of_sidecar
+            .insert((file.to_owned(), semantic), key.clone());
         key
     }
 
@@ -257,15 +331,25 @@ impl GltfCookJob<'_> {
         let images: Vec<(&usize, &String)> = self.textures.images.iter().collect();
         let decode = |&(&image, error_context): &(&usize, &String)| {
             let decoded = self.read_encoded_image(image).and_then(decode_image);
-            decoded.context(self.describe_image(image)).context(error_context).map(|decoded| (image, decoded))
+            decoded
+                .context(self.describe_image(image))
+                .context(error_context)
+                .map(|decoded| (image, decoded))
         };
-        self.textures.decoded = images.par_iter().map(decode).collect::<Vec<_>>().into_iter().collect::<Result<_>>()?;
+        self.textures.decoded = images
+            .par_iter()
+            .map(decode)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .collect::<Result<_>>()?;
         Ok(())
     }
 
     /// None for a texture without an image of its own.
     pub fn find_decoded_image(&self, texture: usize) -> Result<Option<&DecodedImage>> {
-        Ok(self.find_texture_image(texture)?.map(|image| &self.textures.decoded[&image]))
+        Ok(self
+            .find_texture_image(texture)?
+            .map(|image| &self.textures.decoded[&image]))
     }
 
     fn cook_requested_texture(&self, request: &TextureRequest) -> Result<WrittenCook> {
@@ -273,7 +357,10 @@ impl GltfCookJob<'_> {
         let own;
         let image = match &request.source {
             TextureSource::Image(image) => &self.textures.decoded[image],
-            &TextureSource::Orm { occlusion, metallic_roughness } => {
+            &TextureSource::Orm {
+                occlusion,
+                metallic_roughness,
+            } => {
                 own = combine_orm_images(find(occlusion), find(metallic_roughness));
                 &own
             }
@@ -285,14 +372,22 @@ impl GltfCookJob<'_> {
         };
         // No source hash: two textures of the same texels are one file, whichever is written first.
         let compress = self.options.compress_textures;
-        let cooked =
-            cook_decoded_texture(image, request.semantic, Uuid::default(), request.generate_mipmaps, compress)?;
+        let cooked = cook_decoded_texture(
+            image,
+            request.semantic,
+            Uuid::default(),
+            request.generate_mipmaps,
+            compress,
+        )?;
         self.write_container(&cooked.cooked)
     }
 
     fn cook_requested_textures(&mut self) -> Result<()> {
         let requests = std::mem::take(&mut self.textures.requests);
-        let written = requests.par_iter().map(|request| self.cook_requested_texture(request)).collect::<Vec<_>>();
+        let written = requests
+            .par_iter()
+            .map(|request| self.cook_requested_texture(request))
+            .collect::<Vec<_>>();
         for (request, written) in requests.iter().zip(written) {
             let written = written.context(&request.error_context)?;
             self.record_artifact(&request.key, AssetKind::Texture, &written);
@@ -304,10 +399,12 @@ impl GltfCookJob<'_> {
     fn apply_sidecar(&mut self, material: &mut Material) -> Result<()> {
         let rules = std::mem::take(&mut self.sidecar.materials);
         for rule in rules.iter().filter(|rule| rule.fits(&material.source_name)) {
-            material.record = apply_material_rule(&rule.look_fields, &material.record, "").context("sidecar rule")?;
+            material.record = apply_material_rule(&rule.look_fields, &material.record, "")
+                .context("sidecar rule")?;
             for texture in &SIDECAR_TEXTURES {
                 if let Some(file) = rule.texture_files.get(&texture.slot) {
-                    let key = self.request_sidecar_texture(file, texture.semantic, texture.allow_mipmaps);
+                    let key =
+                        self.request_sidecar_texture(file, texture.semantic, texture.allow_mipmaps);
                     material.textures.insert(texture.slot, key);
                 }
             }
@@ -321,14 +418,21 @@ impl GltfCookJob<'_> {
         let record = &mut material.record;
         if hint.is_mtoon {
             record.shading_model = ShadingModel::Toon;
-            record.custom_params = [hint.shading_shift, hint.shading_toony, hint.shade_luminance(), 0.0];
+            record.custom_params = [
+                hint.shading_shift,
+                hint.shading_toony,
+                hint.shade_luminance(),
+                0.0,
+            ];
             if let Some(color) = hint.shade_color {
                 record.shade_color = [color.x, color.y, color.z, 1.0];
                 record.toon_flags |= toon_flag::HAS_SHADE_COLOR;
             }
             if hint.shade_multiply_texture >= 0 {
                 let texture = hint.shade_multiply_texture as usize;
-                if let Some(key) = self.request_texture(texture, TextureSemantic::BaseColorSrgb, "shade")? {
+                if let Some(key) =
+                    self.request_texture(texture, TextureSemantic::BaseColorSrgb, "shade")?
+                {
                     material.textures.insert(TextureSlot::Custom, key);
                 }
             }
@@ -356,9 +460,24 @@ impl GltfCookJob<'_> {
             self.apply_vrm_hint(&hint, &mut material)?;
         }
         let textures = [
-            (source.base_color_texture, TextureSemantic::BaseColorSrgb, "albedo", TextureSlot::Albedo),
-            (source.normal_texture, TextureSemantic::NormalMapLinear, "normal", TextureSlot::Normal),
-            (source.emissive_texture, TextureSemantic::EmissiveSrgb, "emissive", TextureSlot::Emissive),
+            (
+                source.base_color_texture,
+                TextureSemantic::BaseColorSrgb,
+                "albedo",
+                TextureSlot::Albedo,
+            ),
+            (
+                source.normal_texture,
+                TextureSemantic::NormalMapLinear,
+                "normal",
+                TextureSlot::Normal,
+            ),
+            (
+                source.emissive_texture,
+                TextureSemantic::EmissiveSrgb,
+                "emissive",
+                TextureSlot::Emissive,
+            ),
         ];
         for (texture, semantic, role, slot) in textures {
             let Some(texture) = texture else { continue };
@@ -393,7 +512,8 @@ impl GltfCookJob<'_> {
         self.decode_requested_images()?;
         self.cook_requested_textures()?;
         for material in &materials {
-            self.save_material(material).context(format_args!("material '{}'", material.source_name))?;
+            self.save_material(material)
+                .context(format_args!("material '{}'", material.source_name))?;
             let cuts = material.record.alpha_mode == AlphaMode::Mask;
             self.materials.push(CookedGltfMaterial {
                 key: material.key.clone(),
@@ -403,14 +523,21 @@ impl GltfCookJob<'_> {
         }
         if self.materials.is_empty() {
             let key = self.ensure_default_material()?;
-            self.materials.push(CookedGltfMaterial { key, is_toon: false, alpha_cutoff: None });
+            self.materials.push(CookedGltfMaterial {
+                key,
+                is_toon: false,
+                alpha_cutoff: None,
+            });
         }
         Ok(())
     }
 
     pub fn ensure_default_material(&mut self) -> Result<String> {
         if self.default_material.is_empty() {
-            let material = Material { key: format!("{}/mat_default", self.prefix), ..Material::default() };
+            let material = Material {
+                key: format!("{}/mat_default", self.prefix),
+                ..Material::default()
+            };
             self.save_material(&material).context("default material")?;
             self.default_material = material.key;
         }

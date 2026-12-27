@@ -53,15 +53,36 @@ mod ffi {
             out_sample_rate: u32,
             out: *mut *mut f32,
         ) -> i64;
-        pub fn plana_open_decoder(bytes: *const u8, size: usize, channels: u32, sample_rate: u32) -> *mut c_void;
+        pub fn plana_open_decoder(
+            bytes: *const u8,
+            size: usize,
+            channels: u32,
+            sample_rate: u32,
+        ) -> *mut c_void;
         pub fn plana_decoder_channels(decoder: *const c_void) -> u32;
-        pub fn plana_read_decoder(decoder: *mut c_void, out: *mut f32, frames: u64, ended: *mut i32) -> u64;
+        pub fn plana_read_decoder(
+            decoder: *mut c_void,
+            out: *mut f32,
+            frames: u64,
+            ended: *mut i32,
+        ) -> u64;
         pub fn plana_close_decoder(decoder: *mut c_void);
 
-        pub fn plana_encode_bc5(rgba8: *const u8, width: usize, rows: usize, out: *mut u8, out_size: usize) -> i32;
+        pub fn plana_encode_bc5(
+            rgba8: *const u8,
+            width: usize,
+            rows: usize,
+            out: *mut u8,
+            out_size: usize,
+        ) -> i32;
         pub fn plana_encode_bc7(texels: *const u8, block_count: usize, out: *mut u8);
 
-        pub fn opus_encoder_create(rate: i32, channels: c_int, application: c_int, error: *mut c_int) -> *mut c_void;
+        pub fn opus_encoder_create(
+            rate: i32,
+            channels: c_int,
+            application: c_int,
+            error: *mut c_int,
+        ) -> *mut c_void;
         pub fn opus_encoder_ctl(encoder: *mut c_void, request: c_int, ...) -> c_int;
         pub fn opus_encode_float(
             encoder: *mut c_void,
@@ -156,7 +177,9 @@ pub enum DecodedPixels {
 
 /// Decodes PNG, JPEG, TGA or HDR bytes to four components a pixel.
 pub fn decode_image(bytes: &[u8]) -> Result<(u32, u32, DecodedPixels)> {
-    let length = c_int::try_from(bytes.len()).ok().filter(|&length| length > 0);
+    let length = c_int::try_from(bytes.len())
+        .ok()
+        .filter(|&length| length > 0);
     let Some(length) = length else {
         bail!("Encoded image byte buffer is empty or exceeds maximum supported size");
     };
@@ -165,7 +188,11 @@ pub fn decode_image(bytes: &[u8]) -> Result<(u32, u32, DecodedPixels)> {
         // SAFETY: stb returns null or a string literal.
         let reason = unsafe { ffi::stbi_failure_reason() };
         // SAFETY: as above.
-        let text = if reason.is_null() { c"unknown image" } else { unsafe { CStr::from_ptr(reason) } };
+        let text = if reason.is_null() {
+            c"unknown image"
+        } else {
+            unsafe { CStr::from_ptr(reason) }
+        };
         Error::invalid(text.to_string_lossy())
     };
     let size = |width: c_int, height: c_int| -> Result<(u32, u32, usize)> {
@@ -218,14 +245,28 @@ pub fn decode_ogg_vorbis(bytes: &[u8]) -> Option<Pcm16> {
     let (mut channels, mut sample_rate, mut samples) = (0, 0, std::ptr::null_mut());
     // SAFETY: the pointer and the length describe `bytes`; the outputs are valid.
     let frames = unsafe {
-        ffi::stb_vorbis_decode_memory(bytes.as_ptr(), length, &raw mut channels, &raw mut sample_rate, &raw mut samples)
+        ffi::stb_vorbis_decode_memory(
+            bytes.as_ptr(),
+            length,
+            &raw mut channels,
+            &raw mut sample_rate,
+            &raw mut samples,
+        )
     };
     let samples = Allocated(samples);
-    let frames = usize::try_from(frames).ok().filter(|&frames| frames > 0 && !samples.0.is_null())?;
-    let channels = u32::try_from(channels).ok().filter(|&channels| channels > 0)?;
+    let frames = usize::try_from(frames)
+        .ok()
+        .filter(|&frames| frames > 0 && !samples.0.is_null())?;
+    let channels = u32::try_from(channels)
+        .ok()
+        .filter(|&channels| channels > 0)?;
     let sample_rate = u32::try_from(sample_rate).ok().filter(|&rate| rate > 0)?;
     // SAFETY: stb_vorbis allocates at least frames * channels samples.
-    Some(Pcm16 { channels, sample_rate, samples: unsafe { samples.to_vec(frames * channels as usize) } })
+    Some(Pcm16 {
+        channels,
+        sample_rate,
+        samples: unsafe { samples.to_vec(frames * channels as usize) },
+    })
 }
 
 pub fn convert_pcm16(pcm: &Pcm16, channels: u32, sample_rate: u32) -> Option<Vec<f32>> {
@@ -259,8 +300,12 @@ impl<'a> AudioDecoder<'a> {
     /// Keeps the file's own channels and rate for 0.
     pub fn open(bytes: &'a [u8], channels: u32, sample_rate: u32) -> Option<Self> {
         // SAFETY: the decoder borrows `bytes` for as long as it lives.
-        let decoder = unsafe { ffi::plana_open_decoder(bytes.as_ptr(), bytes.len(), channels, sample_rate) };
-        (!decoder.is_null()).then_some(Self { decoder, bytes: std::marker::PhantomData })
+        let decoder =
+            unsafe { ffi::plana_open_decoder(bytes.as_ptr(), bytes.len(), channels, sample_rate) };
+        (!decoder.is_null()).then_some(Self {
+            decoder,
+            bytes: std::marker::PhantomData,
+        })
     }
 
     pub fn channels(&self) -> u32 {
@@ -277,7 +322,12 @@ impl<'a> AudioDecoder<'a> {
             let mut ended = 0;
             // SAFETY: the block holds BLOCK_FRAMES frames.
             let read = unsafe {
-                ffi::plana_read_decoder(self.decoder, block.as_mut_ptr(), BLOCK_FRAMES as u64, &raw mut ended)
+                ffi::plana_read_decoder(
+                    self.decoder,
+                    block.as_mut_ptr(),
+                    BLOCK_FRAMES as u64,
+                    &raw mut ended,
+                )
             };
             let read = usize::try_from(read).unwrap_or(0);
             samples.extend_from_slice(&block[..read * channels]);
@@ -302,7 +352,10 @@ pub struct OpusEncoder {
 fn opus_error(what: &str, error: c_int) -> Error {
     // SAFETY: opus_strerror returns a string literal for every number.
     let text = unsafe { CStr::from_ptr(ffi::opus_strerror(error)) };
-    Error::new(ErrorCode::Internal, format!("{what} failed: {}", text.to_string_lossy()))
+    Error::new(
+        ErrorCode::Internal,
+        format!("{what} failed: {}", text.to_string_lossy()),
+    )
 }
 
 impl OpusEncoder {
@@ -315,15 +368,22 @@ impl OpusEncoder {
 
     /// A music encoder of the highest complexity.
     pub fn new(sample_rate: u32, channels: u32, bitrate: u32) -> Result<Self> {
-        let (Ok(rate), Ok(channel_count), Ok(bitrate)) =
-            (i32::try_from(sample_rate), c_int::try_from(channels), i32::try_from(bitrate))
-        else {
+        let (Ok(rate), Ok(channel_count), Ok(bitrate)) = (
+            i32::try_from(sample_rate),
+            c_int::try_from(channels),
+            i32::try_from(bitrate),
+        ) else {
             bail!("audio settings are out of range");
         };
         let mut error = 0;
         // SAFETY: the output is valid; the settings take one i32 each.
         unsafe {
-            let encoder = ffi::opus_encoder_create(rate, channel_count, Self::APPLICATION_AUDIO, &raw mut error);
+            let encoder = ffi::opus_encoder_create(
+                rate,
+                channel_count,
+                Self::APPLICATION_AUDIO,
+                &raw mut error,
+            );
             if encoder.is_null() || error != 0 {
                 return Err(opus_error("opus_encoder_create", error));
             }
@@ -347,8 +407,15 @@ impl OpusEncoder {
         let frames = c_int::try_from(samples.len() / self.channels as usize).unwrap_or(0);
         let capacity = i32::try_from(out.len()).unwrap_or(i32::MAX);
         // SAFETY: the pointers and sizes describe the slices.
-        let size =
-            unsafe { ffi::opus_encode_float(self.encoder, samples.as_ptr(), frames, out.as_mut_ptr(), capacity) };
+        let size = unsafe {
+            ffi::opus_encode_float(
+                self.encoder,
+                samples.as_ptr(),
+                frames,
+                out.as_mut_ptr(),
+                capacity,
+            )
+        };
         usize::try_from(size).map_err(|_| opus_error("opus_encode_float", size))
     }
 }
@@ -370,7 +437,8 @@ pub fn encode_bc7(blocks: &[[u8; 64]], out: &mut [u8]) {
 pub fn encode_bc5(rgba8: &[u8], width: usize, out: &mut [u8]) -> Result<()> {
     let rows = rgba8.len() / (width * 4);
     // SAFETY: `rgba8` holds `rows` rows; the function checks the size of the output.
-    let status = unsafe { ffi::plana_encode_bc5(rgba8.as_ptr(), width, rows, out.as_mut_ptr(), out.len()) };
+    let status =
+        unsafe { ffi::plana_encode_bc5(rgba8.as_ptr(), width, rows, out.as_mut_ptr(), out.len()) };
     if status < 0 {
         bail!("block encoding failed (HRESULT {status:#010x})");
     }
@@ -379,7 +447,10 @@ pub fn encode_bc5(rgba8: &[u8], width: usize, out: &mut [u8]) -> Result<()> {
 
 fn check_indices(indices: &[u32], vertex_count: usize) {
     assert!(indices.len().is_multiple_of(3), "a triangle list");
-    assert!(indices.iter().all(|&index| (index as usize) < vertex_count), "every index names a vertex");
+    assert!(
+        indices.iter().all(|&index| (index as usize) < vertex_count),
+        "every index names a vertex"
+    );
 }
 
 /// Which new vertex each vertex becomes when equal ones are merged; and how many remain.
@@ -390,8 +461,15 @@ pub fn unique_vertex_remap(vertex_count: usize, streams: &[&[u8]]) -> (Vec<u32>,
         .iter()
         .map(|bytes| {
             let size = bytes.len() / vertex_count;
-            assert!(bytes.len() == size * vertex_count && (1..=256).contains(&size), "whole vertices");
-            ffi::MeshStream { data: bytes.as_ptr().cast(), size, stride: size }
+            assert!(
+                bytes.len() == size * vertex_count && (1..=256).contains(&size),
+                "whole vertices"
+            );
+            ffi::MeshStream {
+                data: bytes.as_ptr().cast(),
+                size,
+                stride: size,
+            }
         })
         .collect();
     // SAFETY: every stream holds `vertex_count` vertices of its size.
@@ -449,7 +527,12 @@ pub fn vertex_fetch_remap(indices: &[u32], vertex_count: usize) -> Vec<u32> {
     let mut remap = vec![0; vertex_count];
     // SAFETY: every index names a vertex.
     unsafe {
-        ffi::meshopt_optimizeVertexFetchRemap(remap.as_mut_ptr(), indices.as_ptr(), indices.len(), vertex_count);
+        ffi::meshopt_optimizeVertexFetchRemap(
+            remap.as_mut_ptr(),
+            indices.as_ptr(),
+            indices.len(),
+            vertex_count,
+        );
     }
     remap
 }
@@ -493,5 +576,8 @@ pub fn simplify(
         )
     };
     simplified.truncate(count);
-    Simplified { indices: simplified, error }
+    Simplified {
+        indices: simplified,
+        error,
+    }
 }

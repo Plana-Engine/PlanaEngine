@@ -1,5 +1,5 @@
 use plana_core::error::ErrorCode;
-use plana_platform::input::{InputFrame, KeyCode, TextEdit};
+use plana_platform::input::{InputFrame, KeyCode, TextEdit, TextInputFrame};
 use plana_platform::platform::{Platform, PlatformConfig, TextInputState, encode_bmp_rgb24};
 
 use crate::holding;
@@ -68,7 +68,11 @@ fn injected_game_input_plays_in_place_of_the_devices_and_lets_go_at_the_end() {
     assert!(!after.for_game);
     assert!(after.was_key_released(KeyCode::KeyW));
     let devices = platform.poll_events(9, 0.1);
-    assert!(!platform.take_game_input(&devices).was_key_released(KeyCode::KeyW));
+    assert!(
+        !platform
+            .take_game_input(&devices)
+            .was_key_released(KeyCode::KeyW)
+    );
 }
 
 #[test]
@@ -79,7 +83,9 @@ fn without_a_window_there_is_no_full_screen_and_the_clipboard_holds_text_only() 
     assert!(!platform.consume_screenshot_key_press());
     platform.set_clipboard_text("copied");
     assert_eq!(platform.clipboard_text(), "copied");
-    let refused = platform.copy_image_to_clipboard(1, 1, &[0; 4], &[]).expect_err("no window");
+    let refused = platform
+        .copy_image_to_clipboard(1, 1, &[0; 4], &[])
+        .expect_err("no window");
     assert_eq!(refused.code, ErrorCode::Refused);
 }
 
@@ -87,7 +93,10 @@ fn without_a_window_there_is_no_full_screen_and_the_clipboard_holds_text_only() 
 fn what_follows_enter_waits_for_the_next_frame() {
     let mut platform = headless();
     platform.inject_text_input("lost while no field takes text");
-    platform.set_text_input(&TextInputState { on: true, ..Default::default() });
+    platform.set_text_input(&TextInputState {
+        on: true,
+        ..Default::default()
+    });
     platform.inject_text_input("a");
     platform.inject_text_input("b");
     platform.inject_text_edit_key(KeyCode::Enter, false);
@@ -95,9 +104,18 @@ fn what_follows_enter_waits_for_the_next_frame() {
 
     let first = platform.take_text_input().edits;
     assert_eq!(first[0], TextEdit::Typed("ab".to_owned()));
-    assert!(matches!(first[1..], [TextEdit::Key { key: KeyCode::Enter, .. }]));
-    assert_eq!(platform.take_text_input().edits, [TextEdit::Typed("c".to_owned())]);
-    assert!(platform.take_text_input().edits.is_empty());
+    assert!(matches!(
+        first[1..],
+        [TextEdit::Key {
+            key: KeyCode::Enter,
+            ..
+        }]
+    ));
+    assert_eq!(
+        platform.take_text_input().edits,
+        [TextEdit::Typed("c".to_owned())]
+    );
+    assert_eq!(platform.take_text_input(), TextInputFrame::default());
 }
 
 #[test]
@@ -111,6 +129,9 @@ fn a_clipboard_bitmap_is_bottom_up_with_24_bits() {
     let (header, pixels) = bmp.split_at(54);
     assert_eq!(&header[..2], b"BM");
     assert_eq!(header[28], 24);
-    assert_eq!(pixels, [255, 0, 0, 255, 255, 255, 0, 0, 0, 0, 255, 0, 255, 0, 0, 0]);
+    assert_eq!(
+        pixels,
+        [255, 0, 0, 255, 255, 255, 0, 0, 0, 0, 255, 0, 255, 0, 0, 0]
+    );
     assert_eq!(encode_bmp_rgb24(3, 2, &rgba), None);
 }

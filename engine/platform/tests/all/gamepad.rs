@@ -4,18 +4,20 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use plana_platform::input::{InputFrame, KeyCode};
-use plana_platform::input_actions::{InputBindingsParams, UI_DOWN_ACTION, UI_INPUT_CONTEXT, UI_RIGHT_ACTION};
+use plana_platform::input_actions::{
+    InputBindingsParams, UI_DOWN_ACTION, UI_INPUT_CONTEXT, UI_RIGHT_ACTION,
+};
 use plana_platform::input_prompts::GamepadFamily;
 use plana_platform::platform::{Platform, PlatformConfig, PlatformMode};
 use sdl3::sys::gamepad::{
-    SDL_GAMEPAD_AXIS_COUNT, SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
-    SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_WEST, SDL_GamepadAxis,
-    SDL_GamepadButton,
+    SDL_GAMEPAD_AXIS_COUNT, SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY,
+    SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_SOUTH,
+    SDL_GAMEPAD_BUTTON_WEST, SDL_GamepadAxis, SDL_GamepadButton,
 };
 use sdl3::sys::joystick::{
-    SDL_AttachVirtualJoystick, SDL_CloseJoystick, SDL_DetachVirtualJoystick, SDL_JOYSTICK_TYPE_GAMEPAD, SDL_Joystick,
-    SDL_JoystickID, SDL_OpenJoystick, SDL_SetJoystickVirtualAxis, SDL_SetJoystickVirtualButton,
-    SDL_VirtualJoystickDesc,
+    SDL_AttachVirtualJoystick, SDL_CloseJoystick, SDL_DetachVirtualJoystick,
+    SDL_JOYSTICK_TYPE_GAMEPAD, SDL_Joystick, SDL_JoystickID, SDL_OpenJoystick,
+    SDL_SetJoystickVirtualAxis, SDL_SetJoystickVirtualButton, SDL_VirtualJoystickDesc,
 };
 
 const XBOX_ONE: (u16, u16) = (0x045e, 0x02ea);
@@ -51,7 +53,9 @@ impl VirtualGamepad {
     }
     fn stick(&self, axis: SDL_GamepadAxis, value: f32) {
         // SAFETY: the joystick is open.
-        assert!(unsafe { SDL_SetJoystickVirtualAxis(self.joystick, axis.0, (value * 32767.0) as i16) });
+        assert!(unsafe {
+            SDL_SetJoystickVirtualAxis(self.joystick, axis.0, (value * 32767.0) as i16)
+        });
     }
     /// A trigger rests at the lowest axis value.
     fn trigger(&self, axis: SDL_GamepadAxis, pull: f32) {
@@ -82,10 +86,20 @@ impl GamepadWindow {
         static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
         let alone = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         sdl3::hint::set("SDL_VIDEO_DRIVER", "dummy");
-        sdl3::hint::set("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "0x045e/0x02ea,0x054c/0x0ce6,0x057e/0x2009");
-        let config = PlatformConfig { mode: PlatformMode::Window, ..Default::default() };
+        sdl3::hint::set(
+            "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT",
+            "0x045e/0x02ea,0x054c/0x0ce6,0x057e/0x2009",
+        );
+        let config = PlatformConfig {
+            mode: PlatformMode::Window,
+            ..Default::default()
+        };
         let platform = Platform::new(config).expect("a window on the dummy driver");
-        let mut window = Self { platform, tick: 0, _alone: alone };
+        let mut window = Self {
+            platform,
+            tick: 0,
+            _alone: alone,
+        };
         window.poll();
         assert!(window.platform.has_window_focus());
         window
@@ -165,7 +179,8 @@ fn a_left_stick_push_moves_a_menu_by_one_step() {
     let mut window = GamepadWindow::new();
     let gamepad = VirtualGamepad::new(XBOX_ONE);
     let bindings = InputBindingsParams::default();
-    let moved = |action, frame: &InputFrame| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action, frame);
+    let moved =
+        |action, frame: &InputFrame| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action, frame);
 
     gamepad.stick(SDL_GAMEPAD_AXIS_LEFTY, 0.8);
     assert!(moved(*UI_DOWN_ACTION, &window.poll()));
@@ -192,15 +207,45 @@ fn two_local_players_each_play_with_their_own_gamepad() {
     first.button(SDL_GAMEPAD_BUTTON_SOUTH, true);
     second.stick(SDL_GAMEPAD_AXIS_LEFTY, -1.0);
     let both = window.poll();
-    let first_player = usize::from(!both.for_local_player(0).was_key_pressed(KeyCode::GamepadSouth));
+    let first_player = usize::from(
+        !both
+            .for_local_player(0)
+            .was_key_pressed(KeyCode::GamepadSouth),
+    );
     let second_player = 1 - first_player;
-    assert!(both.for_local_player(first_player).was_key_pressed(KeyCode::GamepadSouth));
-    assert_eq!(both.for_local_player(first_player).gamepad.expect("a gamepad").left_stick.y, 0.0);
-    assert!(!both.for_local_player(second_player).is_key_down(KeyCode::GamepadSouth));
-    assert!(both.for_local_player(second_player).gamepad.expect("a gamepad").left_stick.y > 0.9);
+    assert!(
+        both.for_local_player(first_player)
+            .was_key_pressed(KeyCode::GamepadSouth)
+    );
+    assert_eq!(
+        both.for_local_player(first_player)
+            .gamepad
+            .expect("a gamepad")
+            .left_stick
+            .y,
+        0.0
+    );
+    assert!(
+        !both
+            .for_local_player(second_player)
+            .is_key_down(KeyCode::GamepadSouth)
+    );
+    assert!(
+        both.for_local_player(second_player)
+            .gamepad
+            .expect("a gamepad")
+            .left_stick
+            .y
+            > 0.9
+    );
 
     first.button(SDL_GAMEPAD_BUTTON_SOUTH, false);
-    assert!(window.poll().for_local_player(first_player).was_key_released(KeyCode::GamepadSouth));
+    assert!(
+        window
+            .poll()
+            .for_local_player(first_player)
+            .was_key_released(KeyCode::GamepadSouth)
+    );
 
     drop(first);
     let unplugged = window.poll();

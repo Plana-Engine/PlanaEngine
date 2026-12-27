@@ -26,7 +26,11 @@ struct ClipboardImage {
 }
 
 /// SDL calls this when another program pastes.
-unsafe extern "C" fn provide_image(image: *mut c_void, mime_type: *const c_char, size: *mut usize) -> *const c_void {
+unsafe extern "C" fn provide_image(
+    image: *mut c_void,
+    mime_type: *const c_char,
+    size: *mut usize,
+) -> *const c_void {
     // SAFETY: `image` is the box that `offer_image` gave SDL and that `release_image` has not freed yet; the type is null
     // or a text that ends in a NUL; `size` is SDL's own variable.
     unsafe {
@@ -37,7 +41,11 @@ unsafe extern "C" fn provide_image(image: *mut c_void, mime_type: *const c_char,
             _ => &[],
         };
         *size = bytes.len();
-        if bytes.is_empty() { std::ptr::null() } else { bytes.as_ptr().cast() }
+        if bytes.is_empty() {
+            std::ptr::null()
+        } else {
+            bytes.as_ptr().cast()
+        }
     }
 }
 
@@ -47,7 +55,11 @@ unsafe extern "C" fn release_image(image: *mut c_void) {
 }
 
 /// Puts a picture on the clipboard; an empty `png` is not offered. SDL's error when it refuses.
-pub fn offer_image(_video: &sdl3::VideoSubsystem, bmp: Vec<u8>, png: Vec<u8>) -> Result<(), String> {
+pub fn offer_image(
+    _video: &sdl3::VideoSubsystem,
+    bmp: Vec<u8>,
+    png: Vec<u8>,
+) -> Result<(), String> {
     let mut types = [c"image/bmp".as_ptr(), c"image/png".as_ptr()];
     let count = if png.is_empty() { 1 } else { 2 };
     let image = Box::into_raw(Box::new(ClipboardImage { bmp, png }));
@@ -62,5 +74,9 @@ pub fn offer_image(_video: &sdl3::VideoSubsystem, bmp: Vec<u8>, png: Vec<u8>) ->
             count,
         )
     };
-    if offered { Ok(()) } else { Err(sdl3::get_error().to_string()) }
+    if offered {
+        Ok(())
+    } else {
+        Err(sdl3::get_error().to_string())
+    }
 }

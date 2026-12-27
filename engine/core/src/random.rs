@@ -18,7 +18,9 @@ impl RandomStream {
     }
 
     pub fn from_keys(keys: &[u64]) -> Self {
-        Self { state: keys.iter().fold(STEP, |mixed, key| mix(mixed ^ key)) }
+        Self {
+            state: keys.iter().fold(STEP, |mixed, key| mix(mixed ^ key)),
+        }
     }
 
     pub fn next_u64(&mut self) -> u64 {

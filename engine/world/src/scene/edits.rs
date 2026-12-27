@@ -85,7 +85,10 @@ impl EntityEdits {
                 }
                 self.removed_components.remove(component);
             }
-            let mine = self.changed_fields.entry(component.clone()).or_insert_with(Json::object);
+            let mine = self
+                .changed_fields
+                .entry(component.clone())
+                .or_insert_with(Json::object);
             for (field, value) in fields.members() {
                 lost += take(mine, field, value, &field_key(component, field));
             }
@@ -101,9 +104,13 @@ impl EntityEdits {
     /// Where the values of a component are: in the entry of a spawned entity, or among the changed fields.
     fn fields_of(&mut self, component: &str) -> &mut Json {
         if self.spawned {
-            self.header.entry_object("Components").entry_object(component)
+            self.header
+                .entry_object("Components")
+                .entry_object(component)
         } else {
-            self.changed_fields.entry(component.to_owned()).or_insert_with(Json::object)
+            self.changed_fields
+                .entry(component.to_owned())
+                .or_insert_with(Json::object)
         }
     }
 
@@ -112,10 +119,15 @@ impl EntityEdits {
             entry.set("Name", name.clone());
         }
         let stored = entry.entry_object("Components");
-        self.removed_components.iter().for_each(|removed| stored.erase(removed));
+        self.removed_components
+            .iter()
+            .for_each(|removed| stored.erase(removed));
         for (component, fields) in &self.changed_fields {
             let stored = stored.entry_object(component);
-            fields.members().iter().for_each(|(field, value)| stored.set(field, value.clone()));
+            fields
+                .members()
+                .iter()
+                .for_each(|(field, value)| stored.set(field, value.clone()));
         }
     }
 }
@@ -132,8 +144,12 @@ pub struct SceneEditSet {
 
 fn collect_uuids(value: &Json, found: &mut BTreeSet<Uuid>) {
     match value {
-        Json::Array(elements) => elements.iter().for_each(|element| collect_uuids(element, found)),
-        Json::Object(members) => members.values().for_each(|member| collect_uuids(member, found)),
+        Json::Array(elements) => elements
+            .iter()
+            .for_each(|element| collect_uuids(element, found)),
+        Json::Object(members) => members
+            .values()
+            .for_each(|member| collect_uuids(member, found)),
         Json::String(text) => found.extend(parse_link(text)),
         _ => {}
     }
@@ -141,7 +157,12 @@ fn collect_uuids(value: &Json, found: &mut BTreeSet<Uuid>) {
 
 impl SceneEditSet {
     /// Calls `edit` with the edits of an entity that the scene file holds; one that the game spawned no save writes.
-    fn record(&mut self, source: &World, entity: EntityId, edit: impl FnOnce(&mut EntityEdits, u64)) {
+    fn record(
+        &mut self,
+        source: &World,
+        entity: EntityId,
+        edit: impl FnOnce(&mut EntityEdits, u64),
+    ) {
         self.record_count += 1;
         if source.is_spawned_at_runtime(entity) {
             return;
@@ -151,7 +172,12 @@ impl SceneEditSet {
         }
     }
 
-    pub fn record_spawn(&mut self, source: &World, entity: EntityId, prefab_local_uuid: Option<Uuid>) {
+    pub fn record_spawn(
+        &mut self,
+        source: &World,
+        entity: EntityId,
+        prefab_local_uuid: Option<Uuid>,
+    ) {
         self.record(source, entity, |edits, _| {
             *edits = EntityEdits {
                 spawned: true,
@@ -163,12 +189,21 @@ impl SceneEditSet {
         });
     }
 
-    pub fn record_fields(&mut self, source: &World, entity: EntityId, component: &str, fields: &[&str]) {
+    pub fn record_fields(
+        &mut self,
+        source: &World,
+        entity: EntityId,
+        component: &str,
+        fields: &[&str],
+    ) {
         if component == "Name" {
             return self.record_name(source, entity);
         }
-        let pool = source.pool_by_name(component).filter(|pool| !pool.info().runtime_only);
-        let Some(mut whole) = pool.and_then(|pool| pool.read_json(entity, FieldFilter::Saved)) else {
+        let pool = source
+            .pool_by_name(component)
+            .filter(|pool| !pool.info().runtime_only);
+        let Some(mut whole) = pool.and_then(|pool| pool.read_json(entity, FieldFilter::Saved))
+        else {
             self.record_count += 1;
             return;
         };
@@ -187,7 +222,9 @@ impl SceneEditSet {
                     recorded.push(field_key(component, field));
                 }
             }
-            edits.recorded_at.extend(recorded.into_iter().map(|key| (key, now)));
+            edits
+                .recorded_at
+                .extend(recorded.into_iter().map(|key| (key, now)));
         });
     }
 
@@ -198,13 +235,19 @@ impl SceneEditSet {
         };
         for (component, fields) in components.members() {
             let recorded = edits.fields_of(component);
-            fields.members().iter().for_each(|(field, value)| recorded.set(field, value.clone()));
+            fields
+                .members()
+                .iter()
+                .for_each(|(field, value)| recorded.set(field, value.clone()));
         }
     }
 
     pub fn record_name(&mut self, source: &World, entity: EntityId) {
         self.record(source, entity, |edits, now| {
-            edits.header.set("Name", source.get::<Name>(entity).map_or("", |name| &*name.name));
+            edits.header.set(
+                "Name",
+                source.get::<Name>(entity).map_or("", |name| &*name.name),
+            );
             edits.recorded_at.insert("Name".to_owned(), now);
         });
     }
@@ -234,17 +277,26 @@ impl SceneEditSet {
             return;
         }
         let uuid = source.entities().uuid(entity).unwrap_or_default();
-        self.record_destroyed_uuid(uuid, source.get::<Name>(entity).map_or("", |name| &*name.name));
+        self.record_destroyed_uuid(
+            uuid,
+            source.get::<Name>(entity).map_or("", |name| &*name.name),
+        );
     }
 
     pub fn record_destroyed_uuid(&mut self, uuid: Uuid, name: &str) {
         self.record_count += 1;
-        let file_has_it = self.entities.get(&uuid).is_none_or(|edits| !edits.spawned || edits.replaces_file_entry);
+        let file_has_it = self
+            .entities
+            .get(&uuid)
+            .is_none_or(|edits| !edits.spawned || edits.replaces_file_entry);
         if !file_has_it {
             self.entities.remove(&uuid);
             return;
         }
-        let mut edits = EntityEdits { destroyed: true, ..EntityEdits::default() };
+        let mut edits = EntityEdits {
+            destroyed: true,
+            ..EntityEdits::default()
+        };
         if !name.is_empty() {
             edits.header.set("Name", name);
         }
@@ -316,11 +368,18 @@ impl SceneEditSet {
             visited += 1;
             let edits = &self.entities[&uuid];
             if edits.destroyed || edits.replaces_file_entry {
-                file_children.get(&uuid).into_iter().flatten().for_each(|&child| add(&mut saved, child));
+                file_children
+                    .get(&uuid)
+                    .into_iter()
+                    .flatten()
+                    .for_each(|&child| add(&mut saved, child));
             }
             let mut links = BTreeSet::new();
             collect_uuids(&edits.header, &mut links);
-            edits.changed_fields.values().for_each(|fields| collect_uuids(fields, &mut links));
+            edits
+                .changed_fields
+                .values()
+                .for_each(|fields| collect_uuids(fields, &mut links));
             for link in links {
                 if self.find(link).is_some_and(|linked| linked.spawned) {
                     add(&mut saved, link);
@@ -340,7 +399,9 @@ impl SceneEditSet {
         };
         let mut skipped = Vec::new();
         for (&uuid, edits) in &self.entities {
-            let place = entries.iter().position(|entry| uuid_of_entry(entry) == Some(uuid));
+            let place = entries
+                .iter()
+                .position(|entry| uuid_of_entry(entry) == Some(uuid));
             match place {
                 Some(place) if edits.destroyed => {
                     entries.remove(place);
@@ -357,11 +418,19 @@ impl SceneEditSet {
 
     pub fn inspect(&self) -> Json {
         let describe = |(uuid, edits): (&Uuid, &EntityEdits)| {
-            let spawned = edits.header.get("Components").members().keys().filter(|_| edits.spawned).cloned();
-            let changed = edits
-                .changed_fields
-                .iter()
-                .flat_map(|(component, fields)| fields.members().keys().map(|field| field_key(component, field)));
+            let spawned = edits
+                .header
+                .get("Components")
+                .members()
+                .keys()
+                .filter(|_| edits.spawned)
+                .cloned();
+            let changed = edits.changed_fields.iter().flat_map(|(component, fields)| {
+                fields
+                    .members()
+                    .keys()
+                    .map(|field| field_key(component, field))
+            });
             let mut item = json_object! {
                 "Uuid": uuid.to_string(),
                 "Spawned": edits.spawned,
@@ -379,10 +448,17 @@ impl SceneEditSet {
 
     pub fn to_json(&self) -> Json {
         // Only the order matters to a later read, so the same edits give the same file.
-        let counts: BTreeSet<_> = self.entities.values().flat_map(|edits| edits.recorded_at.values()).collect();
+        let counts: BTreeSet<_> = self
+            .entities
+            .values()
+            .flat_map(|edits| edits.recorded_at.values())
+            .collect();
         let place_of: BTreeMap<_, _> = counts.into_iter().zip(1_u64..).collect();
         let write = |(uuid, edits): (&Uuid, &EntityEdits)| {
-            let recorded_at = edits.recorded_at.iter().map(|(key, at)| (key.clone(), Json::from(place_of[at])));
+            let recorded_at = edits
+                .recorded_at
+                .iter()
+                .map(|(key, at)| (key.clone(), Json::from(place_of[at])));
             json_object! {
                 "Uuid": uuid.to_string(),
                 "Spawned": edits.spawned,
@@ -400,7 +476,10 @@ impl SceneEditSet {
 
     pub fn from_json(root: &Json) -> Result<Self> {
         let root_reader = JsonObjectReader::new(root, "SceneEdits");
-        let list = root_reader.find("Entities").cloned().unwrap_or_else(Json::array);
+        let list = root_reader
+            .find("Entities")
+            .cloned()
+            .unwrap_or_else(Json::array);
         root_reader.finish()?;
         if !list.is_array() {
             bail!("SceneEdits.Entities: expected an array");
@@ -430,9 +509,15 @@ impl SceneEditSet {
             edits.header = header;
             edits.changed_fields = changed;
             edits.removed_components = removed.into_iter().collect();
-            edits.recorded_at =
-                recorded_at.into_iter().map(|(key, count)| (key, count.as_u64().unwrap_or(0))).collect();
-            set.record_count = edits.recorded_at.values().copied().fold(set.record_count, u64::max);
+            edits.recorded_at = recorded_at
+                .into_iter()
+                .map(|(key, count)| (key, count.as_u64().unwrap_or(0)))
+                .collect();
+            set.record_count = edits
+                .recorded_at
+                .values()
+                .copied()
+                .fold(set.record_count, u64::max);
             edits.prefab_local_uuid = parse_link(&local_uuid);
             set.set(uuid, edits);
         }

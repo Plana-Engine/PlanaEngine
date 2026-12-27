@@ -30,8 +30,14 @@ struct AnalogKey {
     press: f32,
     release: f32,
 }
-const TRIGGER_KEY: AnalogKey = AnalogKey { press: 0.3, release: 0.2 };
-const STICK_KEY: AnalogKey = AnalogKey { press: 0.5, release: 0.4 };
+const TRIGGER_KEY: AnalogKey = AnalogKey {
+    press: 0.3,
+    release: 0.2,
+};
+const STICK_KEY: AnalogKey = AnalogKey {
+    press: 0.5,
+    release: 0.4,
+};
 
 impl AnalogKey {
     fn is_held(&self, value: f32, was_held: bool) -> bool {
@@ -47,11 +53,18 @@ fn stick_direction(stick: Vec2, previous: Option<KeyCode>) -> Option<KeyCode> {
         (KeyCode::GamepadLeftStickLeft, -stick.x),
         (KeyCode::GamepadLeftStickRight, stick.x),
     ];
-    if directions.iter().any(|&(key, pushed)| Some(key) == previous && STICK_KEY.is_held(pushed, true)) {
+    if directions
+        .iter()
+        .any(|&(key, pushed)| Some(key) == previous && STICK_KEY.is_held(pushed, true))
+    {
         return previous;
     }
-    let furthest = directions.into_iter().reduce(|best, next| if next.1 > best.1 { next } else { best });
-    furthest.filter(|(_, pushed)| STICK_KEY.is_held(*pushed, false)).map(|(key, _)| key)
+    let furthest = directions
+        .into_iter()
+        .reduce(|best, next| if next.1 > best.1 { next } else { best });
+    furthest
+        .filter(|(_, pushed)| STICK_KEY.is_held(*pushed, false))
+        .map(|(key, _)| key)
 }
 
 fn normalize(axis: i16) -> f32 {
@@ -75,15 +88,21 @@ impl OpenGamepad {
             right_trigger: axis(Axis::TriggerRight).max(0.0),
         };
         let before = self.frame.keys.down;
-        let mut down: KeySet =
-            BUTTONS.iter().filter(|(button, _)| self.handle.button(*button)).map(|(_, key)| *key).collect();
-        for (key, pull) in
-            [(KeyCode::GamepadLeftTrigger, analog.left_trigger), (KeyCode::GamepadRightTrigger, analog.right_trigger)]
-        {
+        let mut down: KeySet = BUTTONS
+            .iter()
+            .filter(|(button, _)| self.handle.button(*button))
+            .map(|(_, key)| *key)
+            .collect();
+        for (key, pull) in [
+            (KeyCode::GamepadLeftTrigger, analog.left_trigger),
+            (KeyCode::GamepadRightTrigger, analog.right_trigger),
+        ] {
             down.set(key, TRIGGER_KEY.is_held(pull, before.contains(key)));
         }
         self.stick_direction = stick_direction(analog.left_stick, self.stick_direction);
-        self.stick_direction.into_iter().for_each(|key| down.insert(key));
+        self.stick_direction
+            .into_iter()
+            .for_each(|key| down.insert(key));
         self.frame.connected = true;
         self.frame.analog = analog;
         self.frame.keys.down = down;
@@ -93,7 +112,11 @@ impl OpenGamepad {
     fn release(&mut self) {
         let before = std::mem::take(&mut self.frame.keys.down);
         self.frame.keys.add_changes_since(before);
-        self.frame = GamepadFrame { connected: true, keys: self.frame.keys, analog: GamepadAnalog::default() };
+        self.frame = GamepadFrame {
+            connected: true,
+            keys: self.frame.keys,
+            analog: GamepadAnalog::default(),
+        };
         self.stick_direction = None;
     }
 }
@@ -110,7 +133,12 @@ pub struct Gamepads {
 
 impl Gamepads {
     pub fn new(subsystem: Option<GamepadSubsystem>) -> Self {
-        Self { open: Vec::new(), active: None, seats: GamepadSeats::default(), subsystem }
+        Self {
+            open: Vec::new(),
+            active: None,
+            seats: GamepadSeats::default(),
+            subsystem,
+        }
     }
 
     pub fn any_connected(&self) -> bool {
@@ -118,14 +146,24 @@ impl Gamepads {
     }
 
     pub fn connect(&mut self, id: JoystickId) {
-        let Some(subsystem) = &self.subsystem else { return };
+        let Some(subsystem) = &self.subsystem else {
+            return;
+        };
         if self.open.iter().any(|gamepad| gamepad.id == id) {
             return;
         }
         match subsystem.open(id) {
             Ok(handle) => {
-                log::info!("Connected gamepad '{}'", handle.name().unwrap_or_else(|| "Gamepad".to_owned()));
-                self.open.push(OpenGamepad { id, handle, frame: GamepadFrame::default(), stick_direction: None });
+                log::info!(
+                    "Connected gamepad '{}'",
+                    handle.name().unwrap_or_else(|| "Gamepad".to_owned())
+                );
+                self.open.push(OpenGamepad {
+                    id,
+                    handle,
+                    frame: GamepadFrame::default(),
+                    stick_direction: None,
+                });
                 self.seats.connect(id.raw());
                 self.active.get_or_insert(id);
             }
@@ -151,14 +189,25 @@ impl Gamepads {
         if let Some(subsystem) = &self.subsystem
             && !subsystem.is_gamepad(id)
         {
-            let name = super::sdl_calls::joystick_name(id).unwrap_or_else(|| "Unknown device".to_owned());
-            log::info!("'{name}' is connected, but SDL has no gamepad layout for it, so its input is not read");
+            let name =
+                super::sdl_calls::joystick_name(id).unwrap_or_else(|| "Unknown device".to_owned());
+            log::info!(
+                "'{name}' is connected, but SDL has no gamepad layout for it, so its input is not read"
+            );
         }
     }
 
     /// `read` sees only what is held at the end of the poll; a tap within one frame is seen only here.
-    pub fn record_button(&mut self, id: JoystickId, button: Button, down: bool, frame: &mut InputFrame) {
-        let Some(gamepad) = self.open.iter_mut().find(|gamepad| gamepad.id == id) else { return };
+    pub fn record_button(
+        &mut self,
+        id: JoystickId,
+        button: Button,
+        down: bool,
+        frame: &mut InputFrame,
+    ) {
+        let Some(gamepad) = self.open.iter_mut().find(|gamepad| gamepad.id == id) else {
+            return;
+        };
         if down {
             self.active = Some(id);
         }
@@ -171,13 +220,17 @@ impl Gamepads {
     }
 
     pub fn record_axis(&mut self, id: JoystickId, value: i16) {
-        if normalize(value).abs() > STICK_KEY.press && self.open.iter().any(|gamepad| gamepad.id == id) {
+        if normalize(value).abs() > STICK_KEY.press
+            && self.open.iter().any(|gamepad| gamepad.id == id)
+        {
             self.active = Some(id);
         }
     }
 
     pub fn clear_key_changes(&mut self) {
-        self.open.iter_mut().for_each(|gamepad| gamepad.frame.keys.clear_changes());
+        self.open
+            .iter_mut()
+            .for_each(|gamepad| gamepad.frame.keys.clear_changes());
     }
     pub fn release_all(&mut self) {
         self.open.iter_mut().for_each(OpenGamepad::release);
@@ -197,7 +250,11 @@ impl Gamepads {
                 frame.player_gamepads[player] = gamepad.frame;
             }
         }
-        let Some(active) = self.open.iter().find(|gamepad| Some(gamepad.id) == self.active) else {
+        let Some(active) = self
+            .open
+            .iter()
+            .find(|gamepad| Some(gamepad.id) == self.active)
+        else {
             return KeySet::default();
         };
         frame.gamepad = has_focus.then_some(active.frame.analog);
@@ -205,9 +262,14 @@ impl Gamepads {
     }
 
     pub fn family(&self) -> GamepadFamily {
-        let active = self.open.iter().find(|gamepad| Some(gamepad.id) == self.active);
+        let active = self
+            .open
+            .iter()
+            .find(|gamepad| Some(gamepad.id) == self.active);
         match active.map(|gamepad| gamepad.handle.r#type()) {
-            Some(GamepadType::PS3 | GamepadType::PS4 | GamepadType::PS5) => GamepadFamily::PlayStation,
+            Some(GamepadType::PS3 | GamepadType::PS4 | GamepadType::PS5) => {
+                GamepadFamily::PlayStation
+            }
             Some(
                 GamepadType::NintendoSwitchPro
                 | GamepadType::NintendoSwitchJoyconLeft
