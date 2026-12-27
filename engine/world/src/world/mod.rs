@@ -183,15 +183,19 @@ impl World {
             .iter()
             .filter_map(|&entity| self.entities.uuid(entity))
             .collect();
+        let Some(links) = self.pool::<ChildOf>() else {
+            return found;
+        };
         loop {
-            // By index, so that the order does not depend on the order the links were made in.
-            let level: Vec<_> = self
-                .query::<(EntityId, &ChildOf)>()
-                .iter()
+            let visited = &self.entities.visited;
+            visited.set(visited.get() + links.values().len() as u64);
+            let mut level: Vec<_> = std::iter::zip(links.members().dense(), links.values())
                 .filter(|(_, child_of)| included.contains(&child_of.parent.id))
-                .filter_map(|(entity, _)| Some((entity, self.entities.uuid(entity)?)))
+                .filter_map(|(&entity, _)| Some((entity, self.entities.uuid(entity)?)))
                 .filter(|(_, uuid)| !included.contains(uuid))
                 .collect();
+            // By index, so that the order does not depend on the order the links were made in.
+            level.sort_unstable();
             if level.is_empty() {
                 return found;
             }

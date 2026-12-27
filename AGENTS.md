@@ -20,6 +20,7 @@ All new code is Rust. The C++ that is still here is only the original to port fr
 - **Findings**: A bug, odd behavior, needed improvement or hard-to-read place that you find while porting goes in [the shared document](https://claude.ai/artifact/JPdffcpUKCSPMhHkv7FPHL), in Korean: where, what, whether C++ main has it too, and its state.
   Fix at once what is obvious and quick to fix; it still gets its line there.
 - **Compare with C++**: [tools/compare](tools/compare/README.md) gives both engines the same input and reports every difference.
+- **Left out on purpose**: Cloth physics. Coats and skirts move by spring bones, so their pictures differ from C++; whether cloth comes back is decided after the move, starting from `trials/rapier` in commit 011e505d.
 - **Fixes on main**: main stays C++ until everything here passes. After a merge of main, a conflict in a deleted file is a fix that still has to be ported.
 - **Side by side**: Work on `claude/rust-engine-<topic>`; when its CI is green, merge `claude/rust-engine` into it and push the result to `claude/rust-engine`, often.
   Shared files (`Cargo.toml`, `engine/core`, `engine/world`) take only the small changes that a module needs.

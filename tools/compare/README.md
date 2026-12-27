@@ -14,6 +14,13 @@ python3 -B tools/compare/compare.py --cpp <that checkout> bytes             # fi
 python3 -B tools/compare/compare.py --cpp <that checkout> shrink random showcase 1 40 17   # the shortest case that still differs
 ```
 
+How fast both do the same steps with 100,000 entities (release builds, so the checkout is configured as headless-release):
+
+```
+python3 -B tools/compare/build_cpp.py --speed <that checkout> && scratch/compare/speed
+cargo run --release -p plana_compare --example speed
+```
+
 `src/game_components.rs` stands for the components of modules that are not ported.
 `generate_components.py` writes it from what the C++ program says of them; when a module is ported, its real components take their place.
 Differences that are meant are named in `MEANT` in `compare.py`, with the reason.
