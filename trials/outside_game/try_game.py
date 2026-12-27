@@ -123,7 +123,7 @@ def make_game(program: Path, game: Path) -> None:
     (game / "src" / "spinner.rs").write_text(SPINNER, encoding="utf-8", newline="\n")
     replace_once(game / "Cargo.toml", "[dependencies]\n", '[dependencies]\nrand = "0.9"\n')
     code = game / "src" / "lib.rs"
-    replace_once(code, "pub struct MyGame;", "pub mod spinner;\n\npub struct MyGame;")
+    replace_once(code, "pub struct ", "pub mod spinner;\n\npub struct ")
     component = "types: &mut GameTypes) {\n        types.component::<spinner::Spinner>();\n    }"
     replace_once(code, "_: &mut GameTypes) {}", component)
     system = "        systems.add(SystemStage::Gameplay, spinner::spin);\n        systems.on_player_joined"
