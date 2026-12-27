@@ -50,34 +50,6 @@ pub fn describe_unknown_name(what: &str, name: &str, known: &[impl AsRef<str>]) 
     )
 }
 
-/// "hdr_scale" for both "HdrScale" and "HDRScale".
-pub fn to_snake_case(name: &str) -> String {
-    let bytes = name.as_bytes();
-    let mut snake = String::with_capacity(name.len() + 8);
-    for (index, letter) in name.char_indices() {
-        if letter.is_ascii_uppercase() && index > 0 {
-            let previous = bytes[index - 1];
-            let next_is_lower = bytes.get(index + 1).is_some_and(u8::is_ascii_lowercase);
-            if previous.is_ascii_lowercase()
-                || previous.is_ascii_digit()
-                || (previous.is_ascii_uppercase() && next_is_lower)
-            {
-                snake.push('_');
-            }
-        }
-        snake.push(letter.to_ascii_lowercase());
-    }
-    snake
-}
-
-/// "leftupperarm2" for "Left_Upper-Arm 2".
-pub fn to_lower_letters_and_digits(text: &str) -> String {
-    text.chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|letter| letter.to_ascii_lowercase())
-        .collect()
-}
-
 /// In names that the engine gives its own files: save slots and imported assets.
 pub fn is_file_name_character(letter: char) -> bool {
     matches!(letter, 'a'..='z' | '0'..='9' | '_' | '-')

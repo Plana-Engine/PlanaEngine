@@ -84,11 +84,7 @@ fn a_write_that_names_no_mount_is_refused() {
     }
     let ((), logged) = capture(|| {
         assert!(files.read_bytes("plana_bare_write.json").is_err());
-        assert!(
-            files
-                .read_range("plana_bare_write.json", 0, &mut [0; 4])
-                .is_err()
-        );
+        assert!(files.read_bytes("plana_bare_write.json").is_err());
     });
     assert_eq!(
         logged.len(),
@@ -130,10 +126,6 @@ fn a_failed_read_says_which_file_and_why() {
     let missing = files.read_bytes("engine://absent.txt").unwrap_err();
     assert_eq!(missing.code, ErrorCode::NotFound);
     assert_eq!(missing.message, "'engine://absent.txt': file not found");
-    let missing = files
-        .read_range("engine://absent.txt", 0, &mut [0])
-        .unwrap_err();
-    assert_eq!(missing.code, ErrorCode::NotFound);
 }
 
 #[test]

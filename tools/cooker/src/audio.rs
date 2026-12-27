@@ -40,10 +40,6 @@ pub struct CookedAudio {
     pub total_frames: u64,
 }
 
-pub fn is_audio_extension(lower_extension: &str) -> bool {
-    [".wav", ".flac", ".mp3", ".ogg"].contains(&lower_extension)
-}
-
 struct SourceAudio {
     speakers: Speakers,
     sample_rate_hz: u32,
