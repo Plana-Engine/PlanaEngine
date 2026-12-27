@@ -189,11 +189,11 @@ fn clearing_the_screens_leaves_nothing_to_draw() {
     test.ui.clear_screens();
     test.load_as(PAUSE_PATH, PAUSE_MENU);
     test.update();
-    assert!(!test.commands().is_empty());
+    assert_ne!(test.commands(), []);
     test.ui.clear_screens();
     assert_eq!(open_screens(&test), [""; 0]);
     assert_eq!(entity_count(&test), 0);
-    assert!(test.commands().is_empty());
+    assert_eq!(test.commands(), []);
 }
 
 const HUD_PATH: &str = "game://ui/hud.ui.json";

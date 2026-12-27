@@ -152,7 +152,7 @@ fn a_visible_child_of_a_hidden_parent_is_drawn_but_not_one_of_an_undisplayed_par
     test.set(parent, r#"{"Node": {"Display": "None"}}"#);
     test.update();
     assert!(!test.placed(shows).shown);
-    assert!(test.commands().is_empty());
+    assert_eq!(test.commands(), []);
 }
 
 #[test]

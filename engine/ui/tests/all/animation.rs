@@ -126,7 +126,7 @@ fn opacity_multiplies_down_the_tree_and_a_transparent_node_draws_nothing() {
 
     test.set(parent, r#"{"UiOpacity": {"Value": 0}}"#);
     test.update();
-    assert!(test.commands().is_empty());
+    assert_eq!(test.commands(), []);
 }
 
 #[test]
@@ -181,7 +181,7 @@ fn a_transition_eases_the_colors_of_styles_and_fades_one_that_is_gone() {
     let (color, _) = half_way_to("bare");
     assert_eq!(color, Vec4::new(0.0, 0.0, 1.0, 0.5));
     assert_eq!(moved.transition().fill_color.w, 0.0);
-    assert!(moved.test.commands().is_empty());
+    assert_eq!(moved.test.commands(), []);
 }
 
 #[test]
@@ -348,5 +348,5 @@ fn a_clip_without_keys_changes_nothing() {
         (placed.draw_scale, placed.draw_opacity),
         (Vec2::splat(1.0), 1.0)
     );
-    assert!(clip.test.commands().is_empty());
+    assert_eq!(clip.test.commands(), []);
 }

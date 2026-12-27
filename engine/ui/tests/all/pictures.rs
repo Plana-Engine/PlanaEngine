@@ -34,7 +34,7 @@ fn a_video_node_draws_the_picture_of_the_player_in_every_frame() {
             let video = play.video.to_owned();
             record
                 .borrow_mut()
-                .push((play.node, video, play.r#loop, play.finished_action.clone()));
+                .push((play.node, video, play.r#loop, play.finished_action));
             current.get()
         }));
     });
@@ -44,7 +44,7 @@ fn a_video_node_draws_the_picture_of_the_player_in_every_frame() {
     let video = "game://videos/tutorial.mp4".to_owned();
     let expected = (test.entity("clip"), video, true, id("tutorial.done"));
     assert_eq!(*played.borrow(), std::slice::from_ref(&expected));
-    assert!(test.commands().is_empty());
+    assert_eq!(test.commands(), []);
 
     picture.set(Some(UiVideoFrame {
         brightness_texture: 5,

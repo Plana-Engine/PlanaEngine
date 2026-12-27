@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +23,7 @@
 #include "plana/gameplay/UiAction.h"
 #include "plana/gameplay/UiScreen.h"
 #include "plana/platform/InputFrame.h"
+#include "plana/runtime/GameProjectConfig.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
@@ -31,6 +33,24 @@
 using namespace plana;
 
 namespace {
+
+constexpr const char* PauseMenu = R"({
+  "SchemaVersion": 5,
+  "Screen": "pause_menu",
+  "Entities": [
+    {"Name": "root", "Components": {
+      "Node": {"Width": "100%", "Height": "100%", "FlexDirection": "Column"}}},
+    {"Name": "title", "Components": {
+      "Node": {"Height": "120px"},
+      "Panel": {"Style": "panel"},
+      "ChildOf": {"Parent": "root"}}},
+    {"Name": "body", "Components": {
+      "Node": {"FlexGrowFactor": 1.0},
+      "Panel": {"Style": "button"},
+      "Visibility": {"Value": "Visible"},
+      "ChildOf": {"Parent": "root"}}}
+  ]
+})";
 
 constexpr const char* Menu = R"({
   "SchemaVersion": 5,
@@ -73,52 +93,6 @@ core::Json ButtonsOverGame() {
     Screen.Erase("CancelAction");
     return Screen;
 }
-
-struct MenuWorld {
-    ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
-
-    MenuWorld() {
-        REQUIRE(ui::RegisterUi(Ui));
-        REQUIRE(Ui.LoadStyles());
-        Ui.SetActionNames({"menu.resume"_id, "menu.quit"_id});
-        REQUIRE(Ui.LoadScreen("game://ui/menu.ui.json", Parse(Menu)));
-        Update();
-    }
-
-    world::EntityId Find(std::string_view Name) {
-        return Ui.GetWorld().FindEntityByName(Name);
-    }
-
-    ui::UiInteraction InteractionOf(std::string_view Name) {
-        return Ui.GetWorld().Get<ui::InteractionRuntimeComponent>(Find(Name)).Value;
-    }
-
-    core::StringId PanelStyleOf(std::string_view Name) {
-        return Ui.GetWorld().Get<ui::PanelComponent>(Find(Name)).Style;
-    }
-
-    world::EntityId Focused() {
-        return Ui.GetWorld().Resolve(Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused);
-    }
-
-    void Update() {
-        REQUIRE(Ui.Update(
-            ui::UiFrameOptions{.DeltaSec = 1.0 / 60.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080}
-        ));
-    }
-
-    ui::UiInputResult Pointer(core::Vec2 At, bool Pressed, bool Down, bool Released) {
-        return Ui.HandleInput(
-            ui::UiInput{
-                .PointerPresent = true,
-                .PointerPixels = At,
-                .PointerPressed = Pressed,
-                .PointerDown = Down,
-                .PointerReleased = Released,
-            }
-        );
-    }
-};
 
 struct MenuLogResource {
     static constexpr auto OnSceneLoad = world::SceneLoad::Reset;
@@ -231,171 +205,23 @@ constexpr core::Vec2 OnNothing{1500.0f, 900.0f};
 
 }  // namespace
 
-TEST_CASE("A screen loads only the UI actions the game handles and the button styles that exist", "[ui][button]") {
-    ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
-    REQUIRE(ui::RegisterUi(Ui));
-    REQUIRE(Ui.LoadStyles());
-    CHECK_FALSE(Ui.LoadScreen("game://ui/menu.ui.json", Parse(Menu)));
-    Ui.SetActionNames({"menu.resume"_id});
-    CHECK_FALSE(Ui.LoadScreen("game://ui/menu.ui.json", Parse(Menu)));
-    Ui.SetActionNames({"menu.quit"_id, "menu.resume"_id});
-    CHECK(Ui.LoadScreen("game://ui/menu.ui.json", Parse(Menu)));
-
-    constexpr const char* UnknownStyle = R"({"SchemaVersion": 5, "Screen": "menu", "Entities": [
-      {"Name": "a", "Components": {"Node": {}, "Button": {"Style": "no_such_style"}}}]})";
-    CHECK_FALSE(Ui.LoadScreen("game://ui/other.ui.json", Parse(UnknownStyle)));
-}
-
-TEST_CASE("A click is a press and a release on the same button, and it asks for the button's action", "[ui][button]") {
-    MenuWorld Test;
-    CHECK(Test.InteractionOf("resume") == ui::UiInteraction::None);
-
-    const ui::UiInputResult Hover = Test.Pointer(OnResume, false, false, false);
-    CHECK_FALSE(Hover.PointerUsed);
-    CHECK(Hover.PointerOverUi);
-    CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
-    Test.Update();
-    CHECK(Test.PanelStyleOf("resume") == "button_hovered"_id);
-    CHECK(Test.PanelStyleOf("quit") == "button"_id);
-
-    const ui::UiInputResult Press = Test.Pointer(OnResume, true, true, false);
-    CHECK(Press.PointerUsed);
-    CHECK(Press.Actions.empty());
-    CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Pressed);
-    Test.Update();
-    CHECK(Test.PanelStyleOf("resume") == "button_pressed"_id);
-
-    const ui::UiInputResult Release = Test.Pointer(OnResume, false, false, true);
-    CHECK(Release.PointerUsed);
-    CHECK(Release.Actions == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
-    CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
-    CHECK_FALSE(Test.Focused().IsValid());
-    Test.Pointer(OnNothing, false, false, false);
-    Test.Update();
-    CHECK(Test.PanelStyleOf("resume") == "button"_id);
-
-    CHECK(Release.Sounds.empty());
-
-    const core::SoundCuePath Click("engine://audio/blip.soundcue.json");
-    Test.Ui.GetWorld().TryGetResource<ui::UiStyles>()->ButtonStyles.at("button"_id).ClickSound = Click;
-    const ui::UiInputResult Tap = Test.Pointer(OnQuit, true, false, true);
-    CHECK(Tap.PointerUsed);
-    CHECK(Tap.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
-    CHECK(Tap.Sounds == std::vector<core::SoundCuePath>{Click});
-
-    CHECK(Test.Pointer(OnResume, true, true, false).PointerUsed);
-    const ui::UiInputResult Moved = Test.Pointer(OnQuit, false, false, true);
-    CHECK(Moved.PointerUsed);
-    CHECK(Moved.Actions.empty());
-    CHECK(Moved.Sounds.empty());
-
-    CHECK_FALSE(Test.Pointer(OnNothing, true, true, false).PointerUsed);
-    CHECK_FALSE(Test.Pointer(OnNothing, false, false, true).PointerUsed);
-
-    CHECK(Test.Pointer(OnLocked, true, true, false).PointerUsed);
-    CHECK(Test.InteractionOf("locked") == ui::UiInteraction::None);
-    CHECK(Test.Pointer(OnLocked, false, false, true).Actions.empty());
-    Test.Update();
-    CHECK(Test.PanelStyleOf("locked") == "button_disabled"_id);
-}
-
-TEST_CASE("The pointer is over the UI on a button and anywhere under a menu", "[ui][button]") {
-    MenuWorld Test;
-    CHECK(Test.Pointer(OnNothing, false, false, false).PointerOverUi);
-    Test.Ui.ClearScreens();
-    REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", ButtonsOverGame()));
-    Test.Update();
-    CHECK(Test.Pointer(OnResume, false, false, false).PointerOverUi);
-    CHECK_FALSE(Test.Pointer(OnNothing, false, false, false).PointerOverUi);
-}
-
-TEST_CASE("An open menu always shows a focused button while a gamepad is in use", "[ui][button][focus]") {
-    MenuWorld Test;
-    const ui::UiInputResult Opened = Test.Ui.HandleInput(ui::UiInput{.GamepadInUse = true});
-    CHECK_FALSE(Opened.NavigationUsed);
-    CHECK(Test.Focused() == Test.Find("resume"));
-
-    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true, .GamepadInUse = true});
-    CHECK(Test.Focused() == Test.Find("quit"));
-    Test.Ui.HandleInput(ui::UiInput{.GamepadInUse = true});
-    CHECK(Test.Focused() == Test.Find("quit"));
-
-    const ui::UiInputResult Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true, .GamepadInUse = true});
-    CHECK(Confirm.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
-}
-
-TEST_CASE(
-    "Navigation moves the input focus between buttons and confirm presses the focused one",
-    "[ui][button][focus]"
-) {
-    MenuWorld Test;
-    CHECK_FALSE(Test.Focused().IsValid());
-
-    const ui::UiInputResult Unfocused = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
-    CHECK_FALSE(Unfocused.NavigationUsed);
-    CHECK(Unfocused.AllInputUsed);
-    CHECK(Unfocused.Actions.empty());
-
-    CHECK(Test.Ui.HandleInput(ui::UiInput{.DownPressed = true}).NavigationUsed);
-    CHECK(Test.Focused() == Test.Find("resume"));
-    Test.Update();
-    CHECK(Test.PanelStyleOf("resume") == "button_hovered"_id);
-
-    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
-    CHECK(Test.Focused() == Test.Find("quit"));
-    CHECK(Test.Ui.HandleInput(ui::UiInput{.DownPressed = true}).NavigationUsed);
-    CHECK(Test.Focused() == Test.Find("quit"));
-
-    const ui::UiInputResult Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
-    CHECK(Confirm.NavigationUsed);
-    CHECK(Confirm.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
-
-    Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
-    CHECK(Test.Focused() == Test.Find("resume"));
-
-    Test.Pointer(OnNothing, false, false, false);
-    CHECK(Test.Focused() == Test.Find("resume"));
-    Test.Pointer(OnQuit, false, false, false);
-    CHECK_FALSE(Test.Focused().IsValid());
-    Test.Update();
-    CHECK(Test.PanelStyleOf("resume") == "button"_id);
-    CHECK(Test.PanelStyleOf("quit") == "button_hovered"_id);
-
-    Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
-    CHECK(Test.Focused() == Test.Find("resume"));
-    Test.Pointer(OnQuit, true, true, false);
-    CHECK_FALSE(Test.Focused().IsValid());
-
-    CHECK(
-        Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions ==
-        std::vector<ui::UiRequestedAction>{{"menu.resume"_id}}
+TEST_CASE("A runtime without graphics lays out its screens and takes their input", "[ui][runtime]") {
+    const test::ScopedConsoleSilence Silence;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-ui-headless")));
+    CHECK_FALSE(Engine.IsGraphicsActive());
+    ui::UiWorld* const Ui = Engine.TryGetUi();
+    REQUIRE(Ui != nullptr);
+    const core::Result<core::Json> Screen = core::Json::Parse(
+        R"({"SchemaVersion": 5, "Screen": "headless_box", "Entities": [
+            {"Name": "Box", "Components": {"Node": {"Width": "200px", "Height": "100px"}}}]})"
     );
-}
-
-TEST_CASE("A button's text children show its look's text style", "[ui][button]") {
-    MenuWorld Test;
-    auto& Styles = *Test.Ui.GetWorld().TryGetResource<ui::UiStyles>();
-    ui::UiButtonStyle Style = *Styles.FindButton("button"_id);
-    Style.States[static_cast<usize>(ui::UiButtonState::Hovered)].Text = "title"_id;
-    Styles.ButtonStyles.insert_or_assign("button"_id, Style);
-
-    Test.Update();
-    const world::EntityId Label = Test.Find("resume_label");
-    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "button"_id);
-    Test.Pointer(OnResume, false, false, false);
-    Test.Update();
-    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
-}
-
-TEST_CASE("A button's text that names a style of its own keeps it", "[ui][button]") {
-    MenuWorld Test;
-    const world::EntityId Label = Test.Find("resume_label");
-    Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style = "title"_id;
-    Test.Update();
-    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
-    Test.Pointer(OnResume, false, false, false);
-    Test.Update();
-    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
+    REQUIRE(Screen);
+    REQUIRE(Ui->LoadScreen("engine://ui/headless_box.ui.json", *Screen));
+    REQUIRE(Engine.StepFrame());
+    CHECK(test::ValueOf(Ui->FindNodeRect("Box")).SizePixels.x > 0.0f);
+    CHECK(Engine.Inspect().Contains("Ui"));
+    Engine.Shutdown();
 }
 
 TEST_CASE("The runtime gives the UI the input first and the game the pressed buttons' actions", "[ui][button]") {
@@ -569,20 +395,107 @@ TEST_CASE("A replay presses the recorded buttons and starts with the screens ope
     Engine.Shutdown();
 }
 
-TEST_CASE("Of two overlapping nodes without a parent, the later one in the reloaded file is on top", "[ui][screen]") {
-    MenuWorld Test;
-    core::Json Overlapping = Parse(Menu);
-    core::Json& Entities = Overlapping["Entities"];
-    Entities[2]["Components"]["Node"] = Entities[0]["Components"]["Node"];
-    REQUIRE(Test.Ui.LoadScreen("game://ui/menu.ui.json", Overlapping));
-    Test.Update();
-    const auto Click = [&Test] {
-        return Test.Pointer(core::Vec2{200.0f, 150.0f}, true, false, true).Actions;
-    };
-    CHECK(Click() == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
+TEST_CASE(
+    "The runtime reloads its UI screen when the file changes and keeps it when the change is broken",
+    "[ui][screen][hotreload]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana-ui-screen");
+    std::error_code Ignored;
+    std::filesystem::create_directories(Content.Path / "ui", Ignored);
+    REQUIRE(
+        std::filesystem::copy_file(
+            test::GetContentDirectory() / "ui" / "default_styles.json",
+            Content.Path / "ui" / "default_styles.json",
+            Ignored
+        )
+    );
 
-    std::swap(Entities[0], Entities[2]);
-    REQUIRE(Test.Ui.ReloadScreen("game://ui/menu.ui.json", Overlapping));
-    Test.Update();
-    CHECK(Click() == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
+    {
+        std::ofstream Screen(Content.Path / "ui" / "pause_menu.ui.json", std::ios::binary);
+        Screen << PauseMenu;
+    }
+
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-screen", "", 320, 180);
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    Config.EnableHotReload = true;
+    Config.InitialUiScreenPath = "engine://ui/pause_menu.ui.json";
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI screen hot reload test");
+    }
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"engine://ui/pause_menu.ui.json"});
+    CHECK_FALSE(Engine.LoadUiScreen("engine://ui/missing.ui.json"));
+    ui::UiWorld& Ui = *Engine.TryGetUi();
+    const core::Uuid TitleId = core::Uuid::FromName("engine://ui/pause_menu.ui.json#title");
+    const world::EntityId Title = Ui.GetWorld().FindEntityByUuid(TitleId);
+    REQUIRE(Title.IsValid());
+
+    std::string Red = PauseMenu;
+    Red.replace(Red.find(R"("Style": "panel")"), 16, R"("Style": "button_pressed")");
+    REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/pause_menu.ui.json", Red));
+    REQUIRE(Engine.StepFrame());
+    CHECK(Ui.GetWorld().FindEntityByUuid(TitleId) == Title);
+    CHECK(Ui.GetWorld().Get<ui::PanelComponent>(Title).Style == "button_pressed"_id);
+
+    std::string Broken = Red;
+    Broken.replace(Broken.find(R"("Node": {"Height")"), 6, R"("Mesh")");
+    REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/pause_menu.ui.json", Broken));
+    REQUIRE(Engine.StepFrame());
+    CHECK(Ui.GetWorld().GetAliveEntityCount() == 3u);
+    CHECK(Ui.GetWorld().Get<ui::PanelComponent>(Title).Style == "button_pressed"_id);
+
+    const auto PanelColor = [&Ui] {
+        return Ui.GetWorld().TryGetResource<ui::UiStyles>()->FindPanel("panel"_id)->BackgroundColor;
+    };
+    REQUIRE(Engine.GetVfs().WriteTextAtomic(
+        "engine://ui/default_styles.json",
+        R"({"Palette": {"red": [1, 0, 0, 1]}, "PanelStyles": {"panel": {"BackgroundColor": "red"},
+            "button": {"BackgroundColor": "red"}, "button_pressed": {"BackgroundColor": "red"}}})"
+    ));
+    REQUIRE(Engine.StepFrame());
+    CHECK(PanelColor() == core::Vec4{1.0f, 0.0f, 0.0f, 1.0f});
+    REQUIRE(Engine.GetVfs().WriteTextAtomic(
+        "engine://ui/default_styles.json",
+        R"({"Palette": {"blue": [0, 0, 1, 1]}, "PanelStyles": {"panel": {"BackgroundColor": "blue"}}})"
+    ));
+    REQUIRE(Engine.StepFrame());
+    CHECK(PanelColor() == core::Vec4{1.0f, 0.0f, 0.0f, 1.0f});
+
+    Engine.Shutdown();
+}
+
+TEST_CASE("A UI screen given at start that does not load stops the start", "[ui][screen]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-ui-screen-missing");
+    Config.InitialUiScreenPath = "engine://ui/missing.ui.json";
+    runtime::Runtime Engine;
+    const core::Result<void> Started = Engine.Initialize(Config);
+    REQUIRE_FALSE(Started);
+    CHECK(Started.error().Message.find("missing.ui.json") != std::string::npos);
+    CHECK_FALSE(Engine.IsInitialized());
+}
+
+TEST_CASE("The engine's default project languages are its own content language", "[ui][locale]") {
+    const runtime::GameProjectConfig Project{};
+    CHECK(Project.DefaultLanguage == ui::EngineContentLanguage);
+    REQUIRE(Project.Languages.size() == 1u);
+    CHECK(Project.Languages.front() == ui::EngineContentLanguage);
+}
+
+TEST_CASE("The runtime starts the UI in a project language, never one the game lacks", "[ui][locale][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-languages", "", 64, 64);
+    Config.UiLanguage = "fr";
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI start language check");
+    }
+    ui::UiWorld* Ui = Engine.TryGetUi();
+    REQUIRE(Ui != nullptr);
+    const auto* Locale = Ui->GetWorld().TryGetResource<ui::UiLocale>();
+    REQUIRE(Locale != nullptr);
+    CHECK(Locale->Language == Config.Project.DefaultLanguage);
+    CHECK(Locale->DefaultLanguage == Config.Project.DefaultLanguage);
+    Engine.Shutdown();
 }

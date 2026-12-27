@@ -153,7 +153,7 @@ fn a_field_shows_its_placeholder_until_something_is_typed() {
     let mut field = Field::new();
     assert_eq!(field.shown(), "placeholder");
     assert!(!field.state().editing);
-    let style = |field: &Field| field.test.of::<TextRuntime>("value").style.clone();
+    let style = |field: &Field| field.test.of::<TextRuntime>("value").style;
     assert_eq!(style(&field), id("placeholder"));
     field.click("name");
     field.typed("a");

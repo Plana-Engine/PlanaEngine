@@ -28,7 +28,6 @@ function(plana_configure_test_sources TARGET)
         "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
         "${CMAKE_SOURCE_DIR}/engine/render_extract/src"
         "${CMAKE_SOURCE_DIR}/engine/runtime/src"
-        "${CMAKE_SOURCE_DIR}/engine/ui/src"
         "${CMAKE_SOURCE_DIR}/tools/cooker/src"
         "${CMAKE_SOURCE_DIR}/tools/editor/src"
     )
@@ -65,7 +64,6 @@ function(plana_configure_test_sources TARGET)
             plana::cloth
             plana::audio
             plana::video
-            plana::ui
             plana::gameplay
             plana::render_extract
             plana::navigation

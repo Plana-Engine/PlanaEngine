@@ -206,7 +206,7 @@ fn a_full_glyph_atlas_is_emptied_and_every_text_placed_again() {
             .collect();
     let mut last_count = 0;
     let mut was_emptied = false;
-    for six in letters.chunks_exact(6) {
+    for six in letters.as_chunks::<6>().0 {
         let string: String = six.iter().collect();
         texts
             .test
@@ -278,7 +278,7 @@ fn a_text_shown_in_part_keeps_the_place_of_its_letters() {
     assert_eq!((whole.len(), half.len()), (16, 8));
     assert_eq!(half[0].position, whole[0].position);
     assert_eq!(half[7].position, whole[7].position);
-    assert!(draw(0.0).is_empty());
+    assert_eq!(draw(0.0), [] as [UiVertex; 0]);
 }
 
 #[test]
