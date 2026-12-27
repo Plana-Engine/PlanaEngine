@@ -18,7 +18,7 @@ curl -fsSL --retry 5 -o "$folder/$name" \
 echo "$sha256  $folder/$name" | sha256sum --check
 cd "$folder"
 if [ "$RUNNER_OS" = Windows ]; then
-    unzip -q "$name"
+    7z x -y "$name" > /dev/null
     folder="$(cygpath -w "$folder")"
 else
     tar -xzf "$name"
