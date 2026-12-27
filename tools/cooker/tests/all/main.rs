@@ -85,7 +85,7 @@ impl ContentFolder {
 
     fn try_cook_model(&self, input: &Path, key: &str) -> Result<GltfCookSummary> {
         let options = GltfCookOptions {
-            key: key.to_owned(),
+            key: Some(key.to_owned()),
             ..GltfCookOptions::default()
         };
         cook_gltf_file(input, &self.cooked(), &options)

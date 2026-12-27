@@ -3394,6 +3394,7 @@ name = "plana_cooker"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "clap",
  "half",
  "image",
  "log",

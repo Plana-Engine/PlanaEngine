@@ -13,6 +13,7 @@ use plana_core::math::{Quat, Vec3};
 use crate::{ContentFolder, assert_fails, assert_near, run_cooker};
 
 // Names in Shift JIS.
+const MODEL: &str = "engine://models/test";
 const CENTER: &[u8] = b"\x83\x5a\x83\x93\x83\x5e\x81\x5b"; // センター
 const LEFT_LEG_IK: &[u8] = b"\x8d\xb6\x91\xab\x82\x68\x82\x6a"; // 左足ＩＫ
 const AA: &[u8] = b"\x82\xa0"; // あ
@@ -186,11 +187,8 @@ fn motion() -> Vec<u8> {
 }
 
 fn bake(vmd: &[u8], model: &Json) -> Result<(AnimationClip, VmdCookStats)> {
-    let options = VmdCookOptions {
-        model_prefix: "engine://models/test".to_owned(),
-        ..VmdCookOptions::default()
-    };
-    bake_vmd_motion(vmd, model.to_compact_text().as_bytes(), &options)
+    let model = model.to_compact_text();
+    bake_vmd_motion(vmd, model.as_bytes(), MODEL, &VmdCookOptions::default())
 }
 
 fn find_channel<'a>(
@@ -399,7 +397,7 @@ fn a_model_without_the_converters_rig_table_and_a_cut_off_motion_are_refused() {
 fn sections_are_read_to_their_exact_size_and_a_cut_off_one_is_named() {
     // A motion that parses fails next on the model, so that error means the motion was accepted.
     let bake = |vmd: &VmdWriter| {
-        bake_vmd_motion(&vmd.0, b"not json", &VmdCookOptions::default()).map(|_| ())
+        bake_vmd_motion(&vmd.0, b"not json", MODEL, &VmdCookOptions::default()).map(|_| ())
     };
     const PARSED: &str = "model is not valid glTF JSON";
 
@@ -440,7 +438,7 @@ fn sections_are_read_to_their_exact_size_and_a_cut_off_one_is_named() {
 fn the_start_of_a_motion_file_is_checked() {
     let bake = |vmd: &[u8]| {
         let model = br#"{"extras": {"mmd": {"bones": []}}}"#;
-        bake_vmd_motion(vmd, model, &VmdCookOptions::default()).map(|_| ())
+        bake_vmd_motion(vmd, model, MODEL, &VmdCookOptions::default()).map(|_| ())
     };
     const SIGNATURE: &[u8] = b"Vocaloid Motion Data 0002";
     let after_header = |more: &[u8]| {
@@ -461,7 +459,12 @@ fn the_start_of_a_motion_file_is_checked() {
         sample_rate_hz: 0.0,
         ..VmdCookOptions::default()
     };
-    let baked = bake_vmd_motion(&motion(), model().to_compact_text().as_bytes(), &no_rate);
+    let baked = bake_vmd_motion(
+        &motion(),
+        model().to_compact_text().as_bytes(),
+        MODEL,
+        &no_rate,
+    );
     assert_fails(baked.map(|_| ()), "sample rate must be 1..1000 Hz");
 }
 

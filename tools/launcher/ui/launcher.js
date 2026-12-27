@@ -259,8 +259,8 @@ function getMainButton() {
 }
 
 function drawGraphics() {
-  byId("graphics").hidden = !state.IsGraphicsUnsupported || state.Mode === "uninstall";
-  const adapter = state.GraphicsAdapter ? `(${state.GraphicsAdapter})` : "";
+  byId("graphics").hidden = state.UnsupportedGraphics === null || state.Mode === "uninstall";
+  const adapter = state.UnsupportedGraphics ? `(${state.UnsupportedGraphics})` : "";
   setText(
     "graphics-text",
     `지금 그래픽 드라이버${adapter}로는 엔진을 실행할 수 없습니다. 드라이버를 업데이트하고 런처를 다시 켜 주세요. 그래도 같으면 그래픽카드가 Vulkan 1.3을 지원하지 않는 것입니다.`,
