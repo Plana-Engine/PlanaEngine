@@ -1,7 +1,7 @@
 //! Builds the engine again after its code changed, and goes on with the new code: in the world that runs when only
 //! the game changed, in a new process when the engine did.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -25,8 +25,10 @@ use crate::panels::{AiChat, ChatFolder};
 pub struct RebuildOptions {
     /// Those of cargo that make the program and its game.
     pub packages: Vec<String>,
-    /// `None` when the program has the game in itself.
+    /// `None` when the next code of the game is in no file that this program could load again.
     pub game_library: Option<GameLibrary>,
+    /// The folder of a game that lies outside the engine's: only the game is built then.
+    pub outside_game: Option<PathBuf>,
 }
 
 struct Builder {
@@ -105,14 +107,22 @@ pub(crate) fn update(cx: &mut EditorContext, chat: &mut AiChat) {
 }
 
 fn start_build(cx: &mut EditorContext, chat: &mut AiChat) -> bool {
-    let (Some(builder), Some(repository)) = (&mut cx.rebuild.builder, chat.repository()) else {
+    let outside = cx.rebuild.builder.as_ref();
+    let outside = outside.and_then(|builder| builder.options.outside_game.clone());
+    let place = outside.as_deref().or(chat.repository());
+    let (Some(builder), Some(repository)) = (&mut cx.rebuild.builder, place) else {
         let text = cx.text("editor.chat.rebuild_needs_repository");
         chat.add_note(EntryKind::Error, text);
         return false;
     };
     let packages = builder.options.packages.iter().map(String::as_str);
     let packages: Vec<_> = packages.collect();
-    match builder.build.start(repository, &packages) {
+    let started = if outside.is_some() {
+        builder.build.start_outside(repository)
+    } else {
+        builder.build.start(repository, &packages)
+    };
+    match started {
         Ok(()) => {
             chat.add_note(EntryKind::Status, cx.text("editor.chat.building"));
             true

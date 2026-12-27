@@ -15,6 +15,7 @@ pub mod input;
 pub mod input_actions;
 pub mod input_prompts;
 pub mod json_library;
+pub mod known_games;
 pub mod pak;
 pub mod platform;
 pub mod process;
