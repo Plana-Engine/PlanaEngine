@@ -75,40 +75,54 @@ fn unusable(message: impl Into<String>) -> Error {
     Error::new(ErrorCode::DeviceLost, message)
 }
 
+fn find_adapter(validation: bool) -> Result<wgpu::Adapter> {
+    let mut description = wgpu::InstanceDescriptor::new_without_display_handle();
+    description.backends = wgpu::Backends::VULKAN;
+    description.flags = if validation {
+        wgpu::InstanceFlags::debugging()
+    } else {
+        wgpu::InstanceFlags::empty()
+    };
+    let instance = wgpu::Instance::new(description);
+    pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::HighPerformance,
+        ..Default::default()
+    }))
+    .map_err(|error| unusable(format!("No graphics card with Vulkan was found: {error}")))
+}
+
+fn check_features(adapter: &wgpu::Adapter) -> Result<()> {
+    let missing = needed_features() - adapter.features();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let mut names = missing
+        .iter_names()
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    names.sort_unstable();
+    Err(unusable(format!(
+        "{} cannot run the engine. It lacks {}. A newer driver may help.",
+        adapter.get_info().name,
+        names.join(", ")
+    )))
+}
+
+/// Whether this PC can run the engine. Takes a second or more where the driver is not loaded yet.
+pub fn check_graphics() -> Result<()> {
+    check_features(&find_adapter(false)?)
+}
+
 impl Gpu {
     /// Without a window.
     pub fn open(config: GpuConfig) -> Result<Self> {
-        let mut description = wgpu::InstanceDescriptor::new_without_display_handle();
-        description.backends = wgpu::Backends::VULKAN;
-        description.flags = if config.validation {
-            wgpu::InstanceFlags::debugging()
-        } else {
-            wgpu::InstanceFlags::empty()
-        };
-        let instance = wgpu::Instance::new(description);
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            ..Default::default()
-        }))
-        .map_err(|error| unusable(format!("No graphics card with Vulkan was found: {error}")))?;
+        let adapter = find_adapter(config.validation)?;
         Self::open_on(&adapter, config.shaders)
     }
 
     fn open_on(adapter: &wgpu::Adapter, shaders: ShaderCompiler) -> Result<Self> {
         let info = adapter.get_info();
-        let missing = needed_features() - adapter.features();
-        if !missing.is_empty() {
-            let mut names = missing
-                .iter_names()
-                .map(|(name, _)| name)
-                .collect::<Vec<_>>();
-            names.sort_unstable();
-            return Err(unusable(format!(
-                "{} cannot run the engine. It lacks {}. A newer driver may help.",
-                info.name,
-                names.join(", ")
-            )));
-        }
+        check_features(adapter)?;
         let features = needed_features() | (useful_features() & adapter.features());
         let (device, queue) = vulkan::open_device(
             adapter,

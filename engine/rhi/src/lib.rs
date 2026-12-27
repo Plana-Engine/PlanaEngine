@@ -8,7 +8,7 @@ mod reflection;
 mod shaders;
 mod vulkan;
 
-pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture};
+pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture, check_graphics};
 pub use pipelines::{
     BindResource, ComputePipeline, GroupLayout, Pipeline, RenderPipeline, RenderRecipe, ShaderEntry,
 };
