@@ -35,7 +35,6 @@
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/ToneMapLut.h"
-#include "plana/render/TransparentOrder.h"
 
 namespace plana::render {
 

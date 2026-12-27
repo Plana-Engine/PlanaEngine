@@ -28,7 +28,6 @@ add_library(plana_render STATIC
     src/RendererLocalLights.cpp
     src/RendererLookTextures.cpp
     src/RendererObjects.cpp
-    src/RendererParticles.cpp
     src/RendererPipelines.cpp
     src/RendererPipelinesEffects.cpp
     src/RendererPipelinesOverlay.cpp
@@ -42,17 +41,14 @@ add_library(plana_render STATIC
     src/RendererResources.cpp
     src/RendererScene.cpp
     src/RendererScreenReflections.cpp
-    src/RendererSea.cpp
     src/RendererShadows.cpp
     src/RendererRectLightVisibility.cpp
     src/RendererSunVisibility.cpp
     src/RendererSurfaces.cpp
     src/RendererVolumetrics.cpp
-    src/RendererWaterRipples.cpp
     src/RendererWeather.cpp
     src/SampledTexture.cpp
     src/ToneMapLut.cpp
-    src/TransparentOrder.cpp
 )
 add_library(plana::render ALIAS plana_render)
 if(PLANA_SHIPPING)
