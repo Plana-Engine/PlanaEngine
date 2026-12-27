@@ -13,7 +13,6 @@ pub mod links;
 pub mod player_settings;
 pub mod pool;
 pub mod prefab;
-#[allow(unsafe_code)]
 pub mod query;
 pub mod scene;
 pub mod scheduler;

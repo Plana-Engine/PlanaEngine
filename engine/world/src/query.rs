@@ -8,90 +8,116 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 
 use crate::entity::EntityId;
-use crate::pool::{Component, GameReadable, Members, OpenedBy, Pool};
+use crate::pool::{BLOCK, Component, GameReadable, Members, OpenedBy, Pool, Walk, WalkMut};
 use crate::system::{Access, Accessed};
 use crate::world::params::{SystemParam, WorldParts};
 use crate::world::{Entities, World};
 
-/// The entities that can match.
-#[derive(Clone, Copy)]
-pub enum Candidates<'w> {
-    All,
-    Of(&'w Members),
-    None,
+/// Goes through the entities 64 at a time, as the pools hold them. Blocks are entered, and the bits of a block asked for,
+/// in rising order.
+pub trait BlockWalk {
+    type Item;
+    /// The entities of the block that have an item, one bit each.
+    fn mask(&self, block: usize) -> u64;
+    fn enter(&mut self, block: usize);
+    fn at(&mut self, bit: u32) -> Option<Self::Item>;
 }
 
-impl<'w> Candidates<'w> {
-    fn and(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::None, _) | (_, Self::None) => Self::None,
-            (Self::All, only) | (only, Self::All) => only,
-            (Self::Of(first), Self::Of(second)) => {
-                Self::Of(if second.dense().len() < first.dense().len() {
-                    second
-                } else {
-                    first
-                })
-            }
-        }
+impl<'a, T: Component> BlockWalk for Walk<'a, T> {
+    type Item = &'a T;
+    #[inline]
+    fn mask(&self, block: usize) -> u64 {
+        self.mask(block)
     }
-    fn list(self, entities: &Entities) -> CandidateIter<'w> {
-        match self {
-            Self::All => CandidateIter::Owned(entities.all().into_iter()),
-            Self::Of(members) => CandidateIter::Members(members.ordered().iter()),
-            Self::None => CandidateIter::Members([].iter()),
-        }
+    #[inline]
+    fn enter(&mut self, block: usize) {
+        self.enter(block);
+    }
+    #[inline]
+    fn at(&mut self, bit: u32) -> Option<&'a T> {
+        self.at(bit)
     }
 }
-
-enum CandidateIter<'w> {
-    Members(std::slice::Iter<'w, EntityId>),
-    Owned(std::vec::IntoIter<EntityId>),
+impl<'a, T: Component> BlockWalk for WalkMut<'a, T> {
+    type Item = T::Write<'a>;
+    #[inline]
+    fn mask(&self, block: usize) -> u64 {
+        self.mask(block)
+    }
+    #[inline]
+    fn enter(&mut self, block: usize) {
+        self.enter(block);
+    }
+    #[inline]
+    fn at(&mut self, bit: u32) -> Option<T::Write<'a>> {
+        self.at(bit)
+    }
 }
 
-impl Iterator for CandidateIter<'_> {
+pub struct OptionWalk<W>(W);
+impl<W: BlockWalk> BlockWalk for OptionWalk<W> {
+    type Item = Option<W::Item>;
+    fn mask(&self, _: usize) -> u64 {
+        u64::MAX
+    }
+    #[inline]
+    fn enter(&mut self, block: usize) {
+        self.0.enter(block);
+    }
+    #[inline]
+    fn at(&mut self, bit: u32) -> Option<Self::Item> {
+        Some(self.0.at(bit))
+    }
+}
+
+pub struct EntityWalk<'a> {
+    entities: &'a Entities,
+    first: usize,
+}
+impl BlockWalk for EntityWalk<'_> {
     type Item = EntityId;
-    fn next(&mut self) -> Option<EntityId> {
-        match self {
-            Self::Members(entities) => entities.next().copied(),
-            Self::Owned(entities) => entities.next(),
-        }
+    fn mask(&self, _: usize) -> u64 {
+        u64::MAX
+    }
+    #[inline]
+    fn enter(&mut self, block: usize) {
+        self.first = block * BLOCK;
+    }
+    #[inline]
+    fn at(&mut self, bit: u32) -> Option<EntityId> {
+        Some(self.entities.at(self.first + bit as usize))
     }
 }
 
 /// What a query gives for each entity.
-///
-/// # Safety
-/// `item` gives nothing that overlaps with an item of another entity, and `take` holds what it gives for `'w` alone.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be asked for in a Query",
     note = "ask for `&T`, `&mut T`, `Option<&T>`, `EntityId` or a tuple of them"
 )]
-pub unsafe trait QueryData {
-    type Fetch<'w>: Clone;
+pub trait QueryData {
+    /// What the world lends to it.
+    type Fetch<'w>;
     type Item<'a>;
     /// The same to read only.
     type Shared<'a>;
+    type Walk<'a>: BlockWalk<Item = Self::Shared<'a>>;
+    type WalkMut<'a>: BlockWalk<Item = Self::Item<'a>>;
     fn declare(access: &mut Access);
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w>;
-    fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a>;
-    fn candidates<'w>(fetch: &Self::Fetch<'w>) -> Candidates<'w>;
+    /// Lends it on for a shorter time.
+    fn lend<'a>(fetch: &'a mut Self::Fetch<'_>) -> Self::Fetch<'a>;
     /// Goes on with every added, removed or (for a component written by value) changed component that is read.
     fn revision(fetch: &Self::Fetch<'_>) -> u64;
-    /// # Safety
-    /// Nothing else holds an item of this entity.
-    unsafe fn item<'a>(fetch: &Self::Fetch<'a>, entity: EntityId) -> Option<Self::Item<'a>>;
-    /// # Safety
-    /// Nothing holds an item of this entity that can write.
-    unsafe fn shared<'a>(fetch: &Self::Fetch<'a>, entity: EntityId) -> Option<Self::Shared<'a>>;
+    fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Self::Walk<'a>;
+    fn walk_mut(fetch: Self::Fetch<'_>) -> Self::WalkMut<'_>;
+    fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<Self::Shared<'a>>;
+    fn item<'w>(fetch: Self::Fetch<'w>, entity: EntityId) -> Option<Self::Item<'w>>;
 }
 
 /// Asks for nothing to write, so a `&World` is enough.
-///
-/// # Safety
-/// `Item` and `Shared` only read.
-pub unsafe trait ReadOnlyQueryData: QueryData {
+pub trait ReadOnlyQueryData: QueryData {
     fn fetch_from(world: &World) -> Self::Fetch<'_>;
+    fn copy<'w>(fetch: &Self::Fetch<'w>) -> Self::Fetch<'w>;
 }
 
 /// Whether a system of the module that holds a `K` may ask for it.
@@ -101,272 +127,264 @@ pub unsafe trait ReadOnlyQueryData: QueryData {
 )]
 pub trait OpenTo<K> {}
 
-pub struct ReadFetch<'w, T>(Option<(&'w Members, &'w [T], u64)>);
-impl<T> Clone for ReadFetch<'_, T> {
-    fn clone(&self) -> Self {
-        Self(self.0)
-    }
-}
-impl<'w, T: Component> ReadFetch<'w, T> {
-    fn new(pool: Option<&'w Pool<T>>) -> Self {
-        Self(pool.map(|pool| (pool.members(), pool.values(), pool.revision())))
-    }
-    fn get(&self, entity: EntityId) -> Option<&'w T> {
-        let (members, values, _) = self.0?;
-        members.place_of(entity).map(|place| &values[place])
-    }
-}
-
-pub struct WriteFetch<'w, T> {
-    pool: Option<(&'w Members, *mut T, &'w Cell<u64>)>,
-    alone: PhantomData<&'w mut [T]>,
-}
-impl<T> Clone for WriteFetch<'_, T> {
-    fn clone(&self) -> Self {
-        Self {
-            pool: self.pool,
-            alone: PhantomData,
-        }
-    }
-}
-
-// SAFETY: it only reads, from a pool that is lent out to read.
-unsafe impl<T: Component> QueryData for &T {
-    type Fetch<'w> = ReadFetch<'w, T>;
+impl<T: Component> QueryData for &T {
+    type Fetch<'w> = Option<&'w Pool<T>>;
     type Item<'a> = &'a T;
     type Shared<'a> = &'a T;
+    type Walk<'a> = Walk<'a, T>;
+    type WalkMut<'a> = Walk<'a, T>;
     fn declare(access: &mut Access) {
         access.read(Accessed::Component(T::NAME));
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w> {
         let pool = parts.pools.read(TypeId::of::<T>(), T::NAME);
-        ReadFetch::new(pool.and_then(|pool| (pool as &dyn Any).downcast_ref()))
+        pool.and_then(|pool| (pool as &dyn Any).downcast_ref())
     }
-    fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a> {
-        fetch
-    }
-    fn candidates<'w>(fetch: &Self::Fetch<'w>) -> Candidates<'w> {
-        fetch
-            .0
-            .map_or(Candidates::None, |(members, ..)| Candidates::Of(members))
+    fn lend<'a>(fetch: &'a mut Self::Fetch<'_>) -> Self::Fetch<'a> {
+        *fetch
     }
     fn revision(fetch: &Self::Fetch<'_>) -> u64 {
-        fetch.0.map_or(0, |(.., revision)| revision)
+        fetch.map_or(0, Pool::revision)
     }
-    unsafe fn item<'a>(fetch: &Self::Fetch<'a>, entity: EntityId) -> Option<&'a T> {
-        fetch.get(entity)
+    fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Walk<'a, T> {
+        fetch.map(Pool::walk).unwrap_or_default()
     }
-    unsafe fn shared<'a>(fetch: &Self::Fetch<'a>, entity: EntityId) -> Option<&'a T> {
-        fetch.get(entity)
+    fn walk_mut(fetch: Self::Fetch<'_>) -> Walk<'_, T> {
+        fetch.map(Pool::walk).unwrap_or_default()
+    }
+    fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<&'a T> {
+        (*fetch)?.get(entity)
+    }
+    fn item<'w>(fetch: Self::Fetch<'w>, entity: EntityId) -> Option<&'w T> {
+        fetch?.get(entity)
     }
 }
-// SAFETY: it only reads.
-unsafe impl<T: Component> ReadOnlyQueryData for &T {
+impl<T: Component> ReadOnlyQueryData for &T {
     fn fetch_from(world: &World) -> Self::Fetch<'_> {
-        ReadFetch::new(world.pool())
+        world.pool()
+    }
+    fn copy<'w>(fetch: &Self::Fetch<'w>) -> Self::Fetch<'w> {
+        *fetch
     }
 }
 impl<K, T: GameReadable> OpenTo<K> for &T {}
 
-// SAFETY: the pool is lent out to write, which happens once, and each entity has a value of its own in it.
-unsafe impl<T: Component> QueryData for &mut T {
-    type Fetch<'w> = WriteFetch<'w, T>;
+impl<T: Component> QueryData for &mut T {
+    type Fetch<'w> = Option<&'w mut Pool<T>>;
     type Item<'a> = T::Write<'a>;
     type Shared<'a> = &'a T;
+    type Walk<'a> = Walk<'a, T>;
+    type WalkMut<'a> = WalkMut<'a, T>;
     fn declare(access: &mut Access) {
         access.write(Accessed::Component(T::NAME));
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w> {
         let pool = parts.pools.write(TypeId::of::<T>(), T::NAME);
-        let pool = pool.and_then(|pool| (pool as &'w mut dyn Any).downcast_mut::<Pool<T>>());
-        let pool = pool.map(|pool| {
-            let (members, values, changes) = pool.view_mut();
-            (members, values.as_mut_ptr(), changes)
-        });
-        WriteFetch {
-            pool,
-            alone: PhantomData,
-        }
+        pool.and_then(|pool| (pool as &mut dyn Any).downcast_mut())
     }
-    fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a> {
-        WriteFetch {
-            pool: fetch.pool,
-            alone: PhantomData,
-        }
-    }
-    fn candidates<'w>(fetch: &Self::Fetch<'w>) -> Candidates<'w> {
-        fetch
-            .pool
-            .map_or(Candidates::None, |(members, ..)| Candidates::Of(members))
+    fn lend<'a>(fetch: &'a mut Self::Fetch<'_>) -> Self::Fetch<'a> {
+        fetch.as_deref_mut()
     }
     fn revision(_: &Self::Fetch<'_>) -> u64 {
         0
     }
-    unsafe fn item<'a>(fetch: &Self::Fetch<'a>, entity: EntityId) -> Option<T::Write<'a>> {
-        let (members, values, changes) = fetch.pool?;
-        let place = members.place_of(entity)?;
-        // SAFETY: the pool has a value at the place of each member, and the caller holds no other item of the entity.
-        Some(T::write(unsafe { &mut *values.add(place) }, changes))
+    fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Walk<'a, T> {
+        fetch.as_deref().map(Pool::walk).unwrap_or_default()
     }
-    unsafe fn shared<'a>(fetch: &Self::Fetch<'a>, entity: EntityId) -> Option<&'a T> {
-        let (members, values, _) = fetch.pool?;
-        let place = members.place_of(entity)?;
-        // SAFETY: the pool has a value at the place of each member, and nothing writes it for as long as `'a`.
-        Some(unsafe { &*values.add(place) })
+    fn walk_mut(fetch: Self::Fetch<'_>) -> WalkMut<'_, T> {
+        fetch.map(Pool::walk_mut).unwrap_or_default()
+    }
+    fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<&'a T> {
+        fetch.as_deref()?.get(entity)
+    }
+    fn item<'w>(fetch: Self::Fetch<'w>, entity: EntityId) -> Option<T::Write<'w>> {
+        fetch?.get_mut(entity)
     }
 }
 impl<K, T: Component<Key: OpenedBy<K>> + GameReadable> OpenTo<K> for &mut T {}
 
-// SAFETY: as the item in it.
-unsafe impl<D: QueryData> QueryData for Option<D> {
+impl<D: QueryData> QueryData for Option<D> {
     type Fetch<'w> = D::Fetch<'w>;
     type Item<'a> = Option<D::Item<'a>>;
     type Shared<'a> = Option<D::Shared<'a>>;
+    type Walk<'a> = OptionWalk<D::Walk<'a>>;
+    type WalkMut<'a> = OptionWalk<D::WalkMut<'a>>;
     fn declare(access: &mut Access) {
         D::declare(access);
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w> {
         D::take(parts)
     }
-    fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a> {
-        D::shorten(fetch)
-    }
-    fn candidates<'w>(_: &Self::Fetch<'w>) -> Candidates<'w> {
-        Candidates::All
+    fn lend<'a>(fetch: &'a mut Self::Fetch<'_>) -> Self::Fetch<'a> {
+        D::lend(fetch)
     }
     fn revision(fetch: &Self::Fetch<'_>) -> u64 {
         D::revision(fetch)
     }
-    unsafe fn item<'a>(fetch: &Self::Fetch<'a>, entity: EntityId) -> Option<Self::Item<'a>> {
-        // SAFETY: the caller promises the same.
-        Some(unsafe { D::item(fetch, entity) })
+    fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Self::Walk<'a> {
+        OptionWalk(D::walk(fetch))
     }
-    unsafe fn shared<'a>(fetch: &Self::Fetch<'a>, entity: EntityId) -> Option<Self::Shared<'a>> {
-        // SAFETY: the caller promises the same.
-        Some(unsafe { D::shared(fetch, entity) })
+    fn walk_mut(fetch: Self::Fetch<'_>) -> Self::WalkMut<'_> {
+        OptionWalk(D::walk_mut(fetch))
+    }
+    fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<Self::Shared<'a>> {
+        Some(D::shared(fetch, entity))
+    }
+    fn item<'w>(fetch: Self::Fetch<'w>, entity: EntityId) -> Option<Self::Item<'w>> {
+        Some(D::item(fetch, entity))
     }
 }
-// SAFETY: as the item in it.
-unsafe impl<D: ReadOnlyQueryData> ReadOnlyQueryData for Option<D> {
+impl<D: ReadOnlyQueryData> ReadOnlyQueryData for Option<D> {
     fn fetch_from(world: &World) -> Self::Fetch<'_> {
         D::fetch_from(world)
+    }
+    fn copy<'w>(fetch: &Self::Fetch<'w>) -> Self::Fetch<'w> {
+        D::copy(fetch)
     }
 }
 impl<K, D: OpenTo<K>> OpenTo<K> for Option<D> {}
 
-// SAFETY: it lends nothing.
-unsafe impl QueryData for EntityId {
-    type Fetch<'w> = PhantomData<&'w ()>;
+impl QueryData for EntityId {
+    type Fetch<'w> = &'w Entities;
     type Item<'a> = EntityId;
     type Shared<'a> = EntityId;
+    type Walk<'a> = EntityWalk<'a>;
+    type WalkMut<'a> = EntityWalk<'a>;
     fn declare(_: &mut Access) {}
-    fn take<'w>(_: &mut WorldParts<'w>) -> Self::Fetch<'w> {
-        PhantomData
+    fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w> {
+        parts.entities
     }
-    fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a> {
+    fn lend<'a>(fetch: &'a mut Self::Fetch<'_>) -> Self::Fetch<'a> {
         fetch
-    }
-    fn candidates<'w>(_: &Self::Fetch<'w>) -> Candidates<'w> {
-        Candidates::All
     }
     fn revision(_: &Self::Fetch<'_>) -> u64 {
         0
     }
-    unsafe fn item<'a>(_: &Self::Fetch<'a>, entity: EntityId) -> Option<Self::Item<'a>> {
+    fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> EntityWalk<'a> {
+        Self::walk_mut(fetch)
+    }
+    fn walk_mut(entities: Self::Fetch<'_>) -> EntityWalk<'_> {
+        EntityWalk { entities, first: 0 }
+    }
+    fn shared<'a>(_: &'a Self::Fetch<'_>, entity: EntityId) -> Option<EntityId> {
         Some(entity)
     }
-    unsafe fn shared<'a>(_: &Self::Fetch<'a>, entity: EntityId) -> Option<Self::Shared<'a>> {
+    fn item<'w>(_: Self::Fetch<'w>, entity: EntityId) -> Option<Self::Item<'w>> {
         Some(entity)
     }
 }
-// SAFETY: it lends nothing.
-unsafe impl ReadOnlyQueryData for EntityId {
-    fn fetch_from(_: &World) -> Self::Fetch<'_> {
-        PhantomData
+impl ReadOnlyQueryData for EntityId {
+    fn fetch_from(world: &World) -> Self::Fetch<'_> {
+        world.entities()
+    }
+    fn copy<'w>(fetch: &Self::Fetch<'w>) -> Self::Fetch<'w> {
+        fetch
     }
 }
 impl<K> OpenTo<K> for EntityId {}
 
 /// Which entities a query leaves out.
 pub trait QueryFilter {
-    type Fetch<'w>: Clone;
+    type Fetch<'w>: Copy;
     fn declare(access: &mut Access);
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w>;
     fn fetch_from(world: &World) -> Self::Fetch<'_>;
     fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a>;
-    fn candidates<'w>(fetch: &Self::Fetch<'w>) -> Candidates<'w>;
-    fn matches(fetch: &Self::Fetch<'_>, entity: EntityId) -> bool;
+    /// The entities of the block that it lets through, one bit each.
+    fn mask(fetch: Self::Fetch<'_>, block: usize) -> u64;
+    fn matches(fetch: Self::Fetch<'_>, entity: EntityId) -> bool;
 }
 
 pub struct With<T>(PhantomData<T>);
 pub struct Without<T>(PhantomData<T>);
 
 macro_rules! filter {
-    ($name:ident, |$fetch:ident| $candidates:expr, |$found:ident| $matches:expr) => {
+    ($name:ident, |$has:ident| $mask:expr, |$found:ident| $matches:expr) => {
         impl<T: Component> QueryFilter for $name<T> {
-            type Fetch<'w> = ReadFetch<'w, T>;
+            type Fetch<'w> = Option<&'w Members>;
             fn declare(access: &mut Access) {
                 <&T>::declare(access);
             }
             fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w> {
-                <&T>::take(parts)
+                <&T>::take(parts).map(Pool::members)
             }
             fn fetch_from(world: &World) -> Self::Fetch<'_> {
-                <&T>::fetch_from(world)
+                world.pool::<T>().map(Pool::members)
             }
             fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a> {
                 fetch
             }
-            fn candidates<'w>($fetch: &Self::Fetch<'w>) -> Candidates<'w> {
-                $candidates
+            fn mask(fetch: Self::Fetch<'_>, block: usize) -> u64 {
+                let $has = fetch.map_or(0, |members| members.mask(block));
+                $mask
             }
-            fn matches(fetch: &Self::Fetch<'_>, entity: EntityId) -> bool {
-                let $found = fetch.get(entity).is_some();
+            fn matches(fetch: Self::Fetch<'_>, entity: EntityId) -> bool {
+                let $found = fetch.is_some_and(|members| members.contains(entity));
                 $matches
             }
         }
     };
 }
-filter!(With, |fetch| <&T>::candidates(fetch), |found| found);
-filter!(Without, |_fetch| Candidates::All, |found| !found);
+filter!(With, |has| has, |found| found);
+filter!(Without, |has| !has, |found| !found);
 
 macro_rules! tuples {
     ($($name:ident $place:tt)*) => {
-        #[allow(unused_unsafe, unused_variables, clippy::unused_unit)]
-        // SAFETY: as the items in it; two that write the same component cannot be taken together.
-        unsafe impl<$($name: QueryData),*> QueryData for ($($name,)*) {
+        #[allow(unused_variables, clippy::unused_unit)]
+        impl<$($name: BlockWalk),*> BlockWalk for ($($name,)*) {
+            type Item = ($($name::Item,)*);
+            #[inline]
+            fn mask(&self, block: usize) -> u64 {
+                u64::MAX $(& self.$place.mask(block))*
+            }
+            #[inline]
+            fn enter(&mut self, block: usize) {
+                $(self.$place.enter(block);)*
+            }
+            #[inline]
+            fn at(&mut self, bit: u32) -> Option<Self::Item> {
+                Some(($(self.$place.at(bit)?,)*))
+            }
+        }
+        #[allow(unused_variables, clippy::unused_unit)]
+        impl<$($name: QueryData),*> QueryData for ($($name,)*) {
             type Fetch<'w> = ($($name::Fetch<'w>,)*);
             type Item<'a> = ($($name::Item<'a>,)*);
             type Shared<'a> = ($($name::Shared<'a>,)*);
+            type Walk<'a> = ($($name::Walk<'a>,)*);
+            type WalkMut<'a> = ($($name::WalkMut<'a>,)*);
             fn declare(access: &mut Access) {
                 $($name::declare(access);)*
             }
             fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w> {
                 ($($name::take(parts),)*)
             }
-            fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a> {
-                ($($name::shorten(fetch.$place),)*)
-            }
-            fn candidates<'w>(fetch: &Self::Fetch<'w>) -> Candidates<'w> {
-                Candidates::All$(.and($name::candidates(&fetch.$place)))*
+            fn lend<'a>(fetch: &'a mut Self::Fetch<'_>) -> Self::Fetch<'a> {
+                ($($name::lend(&mut fetch.$place),)*)
             }
             fn revision(fetch: &Self::Fetch<'_>) -> u64 {
                 0 $(+ $name::revision(&fetch.$place))*
             }
-            unsafe fn item<'a>(fetch: &Self::Fetch<'a>, entity: EntityId) -> Option<Self::Item<'a>> {
-                // SAFETY: the caller promises the same.
-                unsafe { Some(($($name::item(&fetch.$place, entity)?,)*)) }
+            fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Self::Walk<'a> {
+                ($($name::walk(&fetch.$place),)*)
             }
-            unsafe fn shared<'a>(fetch: &Self::Fetch<'a>, entity: EntityId) -> Option<Self::Shared<'a>> {
-                // SAFETY: the caller promises the same.
-                unsafe { Some(($($name::shared(&fetch.$place, entity)?,)*)) }
+            fn walk_mut(fetch: Self::Fetch<'_>) -> Self::WalkMut<'_> {
+                ($($name::walk_mut(fetch.$place),)*)
+            }
+            fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<Self::Shared<'a>> {
+                Some(($($name::shared(&fetch.$place, entity)?,)*))
+            }
+            fn item<'w>(fetch: Self::Fetch<'w>, entity: EntityId) -> Option<Self::Item<'w>> {
+                Some(($($name::item(fetch.$place, entity)?,)*))
             }
         }
         #[allow(unused_variables, clippy::unused_unit)]
-        // SAFETY: as the items in it.
-        unsafe impl<$($name: ReadOnlyQueryData),*> ReadOnlyQueryData for ($($name,)*) {
+        impl<$($name: ReadOnlyQueryData),*> ReadOnlyQueryData for ($($name,)*) {
             fn fetch_from(world: &World) -> Self::Fetch<'_> {
                 ($($name::fetch_from(world),)*)
+            }
+            fn copy<'w>(fetch: &Self::Fetch<'w>) -> Self::Fetch<'w> {
+                ($($name::copy(&fetch.$place),)*)
             }
         }
         impl<K, $($name: OpenTo<K>),*> OpenTo<K> for ($($name,)*) {}
@@ -385,11 +403,12 @@ macro_rules! tuples {
             fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a> {
                 ($($name::shorten(fetch.$place),)*)
             }
-            fn candidates<'w>(fetch: &Self::Fetch<'w>) -> Candidates<'w> {
-                Candidates::All$(.and($name::candidates(&fetch.$place)))*
+            #[inline]
+            fn mask(fetch: Self::Fetch<'_>, block: usize) -> u64 {
+                u64::MAX $(& $name::mask(fetch.$place, block))*
             }
-            fn matches(fetch: &Self::Fetch<'_>, entity: EntityId) -> bool {
-                true $(&& $name::matches(&fetch.$place, entity))*
+            fn matches(fetch: Self::Fetch<'_>, entity: EntityId) -> bool {
+                true $(&& $name::matches(fetch.$place, entity))*
             }
         }
     };
@@ -411,47 +430,28 @@ pub struct Query<'w, D: QueryData, F: QueryFilter = ()> {
 }
 
 impl<'w, D: QueryData, F: QueryFilter> Query<'w, D, F> {
-    fn candidates(&self) -> CandidateIter<'w> {
-        D::candidates(&self.fetch)
-            .and(F::candidates(&self.filter))
-            .list(self.entities)
-    }
     /// Goes on with every added, removed or (for a component written by value) changed component that is read.
     pub fn revision(&self) -> u64 {
         D::revision(&self.fetch)
     }
 
     /// Every match, by the entity's index, to read.
-    pub fn iter(&self) -> Iter<'_, D, F> {
-        Iter {
-            candidates: self.candidates(),
-            fetch: D::shorten(self.fetch.clone()),
-            filter: F::shorten(self.filter.clone()),
-            visited: &self.entities.visited,
-        }
+    pub fn iter(&self) -> Iter<'_, D::Walk<'_>, F> {
+        Iter::new(D::walk(&self.fetch), F::shorten(self.filter), self.entities)
     }
     /// Every match, by the entity's index, to write.
-    pub fn iter_mut(&mut self) -> IterMut<'_, D, F> {
-        IterMut {
-            candidates: self.candidates(),
-            fetch: D::shorten(self.fetch.clone()),
-            filter: F::shorten(self.filter.clone()),
-            visited: &self.entities.visited,
-        }
+    pub fn iter_mut(&mut self) -> Iter<'_, D::WalkMut<'_>, F> {
+        Iter::new(
+            D::walk_mut(D::lend(&mut self.fetch)),
+            F::shorten(self.filter),
+            self.entities,
+        )
     }
     pub fn get(&self, entity: EntityId) -> Option<D::Shared<'_>> {
-        if !F::matches(&self.filter, entity) {
-            return None;
-        }
-        // SAFETY: this query is borrowed to read, so nothing that it lent out to write is left.
-        unsafe { D::shared(&D::shorten(self.fetch.clone()), entity) }
+        F::matches(self.filter, entity).then(|| D::shared(&self.fetch, entity))?
     }
     pub fn get_mut(&mut self, entity: EntityId) -> Option<D::Item<'_>> {
-        if !F::matches(&self.filter, entity) {
-            return None;
-        }
-        // SAFETY: this query is borrowed to write, so nothing that it lent out is left.
-        unsafe { D::item(&D::shorten(self.fetch.clone()), entity) }
+        F::matches(self.filter, entity).then(|| D::item(D::lend(&mut self.fetch), entity))?
     }
     pub fn contains(&self, entity: EntityId) -> bool {
         self.get(entity).is_some()
@@ -478,94 +478,92 @@ impl<'w, D: ReadOnlyQueryData, F: QueryFilter> Query<'w, D, F> {
     }
     /// As `get`, for as long as the world is lent.
     pub fn find(&self, entity: EntityId) -> Option<D::Item<'w>> {
-        if !F::matches(&self.filter, entity) {
-            return None;
-        }
-        // SAFETY: what it gives only reads.
-        unsafe { D::item(&self.fetch, entity) }
+        F::matches(self.filter, entity).then(|| D::item(D::copy(&self.fetch), entity))?
     }
 }
 
 impl<D: ReadOnlyQueryData, F: QueryFilter> Clone for Query<'_, D, F> {
     fn clone(&self) -> Self {
         Self {
-            fetch: self.fetch.clone(),
-            filter: self.filter.clone(),
+            fetch: D::copy(&self.fetch),
+            filter: self.filter,
             entities: self.entities,
         }
     }
 }
 
-fn count_visit(visited: &Cell<u64>) {
-    visited.set(visited.get() + 1);
-}
-
-pub struct Iter<'a, D: QueryData, F: QueryFilter> {
-    candidates: CandidateIter<'a>,
-    fetch: D::Fetch<'a>,
+pub struct Iter<'a, W, F: QueryFilter> {
+    walk: W,
     filter: F::Fetch<'a>,
+    entities: &'a Entities,
     visited: &'a Cell<u64>,
+    next_block: usize,
+    /// The matches of the block that are still to come.
+    left: u64,
 }
 
-impl<'a, D: QueryData, F: QueryFilter> Iterator for Iter<'a, D, F> {
-    type Item = D::Shared<'a>;
-    fn next(&mut self) -> Option<Self::Item> {
-        self.candidates.find_map(|entity| {
-            count_visit(self.visited);
-            if !F::matches(&self.filter, entity) {
-                return None;
+impl<'a, W: BlockWalk, F: QueryFilter> Iter<'a, W, F> {
+    fn new(walk: W, filter: F::Fetch<'a>, entities: &'a Entities) -> Self {
+        Self {
+            walk,
+            filter,
+            entities,
+            visited: &entities.visited,
+            next_block: 0,
+            left: 0,
+        }
+    }
+
+    /// Whether there is another block with matches.
+    fn enter_next_block(&mut self) -> bool {
+        while self.next_block < self.entities.blocks() {
+            let block = self.next_block;
+            self.next_block += 1;
+            self.left =
+                self.entities.living(block) & self.walk.mask(block) & F::mask(self.filter, block);
+            if self.left != 0 {
+                self.visited
+                    .set(self.visited.get() + u64::from(self.left.count_ones()));
+                self.walk.enter(block);
+                return true;
             }
-            // SAFETY: the query is borrowed to read for `'a`, so nothing that it lent out to write is left.
-            unsafe { D::shared(&self.fetch, entity) }
-        })
+        }
+        false
     }
 }
 
-pub struct IterMut<'a, D: QueryData, F: QueryFilter> {
-    candidates: CandidateIter<'a>,
-    fetch: D::Fetch<'a>,
-    filter: F::Fetch<'a>,
-    visited: &'a Cell<u64>,
-}
-
-impl<'a, D: QueryData, F: QueryFilter> Iterator for IterMut<'a, D, F> {
-    type Item = D::Item<'a>;
-    fn next(&mut self) -> Option<Self::Item> {
-        self.candidates.find_map(|entity| {
-            count_visit(self.visited);
-            if !F::matches(&self.filter, entity) {
-                return None;
-            }
-            // SAFETY: the query is borrowed to write for `'a`, and each entity comes once.
-            unsafe { D::item(&self.fetch, entity) }
-        })
+impl<W: BlockWalk, F: QueryFilter> Iterator for Iter<'_, W, F> {
+    type Item = W::Item;
+    #[inline]
+    fn next(&mut self) -> Option<W::Item> {
+        if self.left == 0 && !self.enter_next_block() {
+            return None;
+        }
+        let bit = self.left.trailing_zeros();
+        self.left &= self.left - 1;
+        self.walk.at(bit)
     }
 }
 
 impl<'a, 'w: 'a, D: QueryData, F: QueryFilter> IntoIterator for &'a Query<'w, D, F> {
     type Item = D::Shared<'a>;
-    type IntoIter = Iter<'a, D, F>;
+    type IntoIter = Iter<'a, D::Walk<'a>, F>;
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }
 }
 impl<'a, 'w: 'a, D: QueryData, F: QueryFilter> IntoIterator for &'a mut Query<'w, D, F> {
     type Item = D::Item<'a>;
-    type IntoIter = IterMut<'a, D, F>;
+    type IntoIter = Iter<'a, D::WalkMut<'a>, F>;
     fn into_iter(self) -> Self::IntoIter {
         self.iter_mut()
     }
 }
 impl<'w, D: QueryData, F: QueryFilter> IntoIterator for Query<'w, D, F> {
     type Item = D::Item<'w>;
-    type IntoIter = IterMut<'w, D, F>;
+    type IntoIter = Iter<'w, D::WalkMut<'w>, F>;
     fn into_iter(self) -> Self::IntoIter {
-        IterMut {
-            candidates: self.candidates(),
-            fetch: self.fetch,
-            filter: self.filter,
-            visited: &self.entities.visited,
-        }
+        Iter::new(D::walk_mut(self.fetch), self.filter, self.entities)
     }
 }
 
