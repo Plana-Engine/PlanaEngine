@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use first_person_sample::FirstPersonSample;
 use horror_sample::HorrorSample;
+use plana_ai::navigation::navigation_state::NavigationState;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
 use plana_core::json::Json;
@@ -21,7 +22,6 @@ use plana_gameplay::game_state::GameState;
 use plana_gameplay::multiplayer::{Multiplayer, MultiplayerState};
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::{SaveSlotItem, SaveSlots};
-use plana_navigation::navigation_state::NavigationState;
 use plana_platform::file_system::{FileSystem, FileSystemConfig};
 use plana_platform::input::InputFrame;
 use plana_platform::input_actions::{InputActionMap, InputBindingsParams};

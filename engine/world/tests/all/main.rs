@@ -18,6 +18,7 @@ mod snapshot;
 mod system_params;
 mod transforms;
 mod tuning;
+mod weather;
 mod world;
 
 use std::rc::Rc;

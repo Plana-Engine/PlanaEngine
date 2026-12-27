@@ -8,10 +8,10 @@ use plana_render::settings::{
     Wind,
 };
 use plana_render::sky_atmosphere::{light_through_atmosphere, radius_km_at};
-use plana_weather::{WeatherRuntime, lightning_brightness};
 use plana_world::SystemParam;
 use plana_world::components::Environment;
 use plana_world::query::Query;
+use plana_world::weather::{WeatherRuntime, lightning_brightness};
 
 use crate::environment::{Fog, SkyAtmosphere, SkyColors};
 use crate::frame::Frame;

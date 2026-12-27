@@ -3,11 +3,11 @@ use horror_sample::flow::HorrorState;
 use horror_sample::hiding::HidingSpot;
 use horror_sample::keys::KeyPickup;
 use plana_ai::behavior::BehaviorRuntime;
+use plana_ai::navigation::components::NavigationAgentRuntime;
 use plana_ai::perception::NoiseRequest;
 use plana_core::math::{Quat, Vec3, WorldPosition, rotation_facing};
 use plana_core::string_id::StringId;
 use plana_gameplay::interaction::{InteractRequest, Interactable, InteractionActionItem};
-use plana_navigation::components::NavigationAgentRuntime;
 use plana_world::components::{ChildOf, Transform};
 use plana_world::entity::EntityId;
 

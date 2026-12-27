@@ -6,8 +6,8 @@ use plana_asset::terrain::{Terrain as TerrainAsset, TerrainSample};
 use plana_core::angle::Degrees;
 use plana_core::asset_path::{MaterialPath, MeshPath, TerrainPath};
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
-use plana_landscape::{GroundCover, Terrain, TerrainLayer};
 use plana_physics::components::{Collider, ColliderShapeKind};
+use plana_physics::landscape::{GroundCover, Terrain, TerrainLayer};
 use plana_render::scene::{MeshCopies, ObjectShape};
 use plana_render_extract::{
     GroundUnderCover, is_same_tile, make_terrain_material, make_terrain_tile, place_ground_cover,

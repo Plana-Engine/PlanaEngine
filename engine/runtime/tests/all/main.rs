@@ -35,4 +35,5 @@ mod sounds;
 mod ui;
 mod ui_pictures;
 mod ui_videos;
+mod video;
 mod viewer_camera;
