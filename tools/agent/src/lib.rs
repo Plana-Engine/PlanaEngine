@@ -10,6 +10,7 @@ pub mod editor_commands;
 mod engine_handle;
 mod entity_links;
 pub mod json_rpc;
+pub mod launch;
 pub mod mcp;
 mod network;
 pub mod server;

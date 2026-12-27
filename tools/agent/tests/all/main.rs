@@ -6,6 +6,7 @@ mod entities;
 mod entity_links;
 mod json_rpc;
 mod kept_edits;
+mod launch;
 mod log;
 mod mcp;
 mod performance;
