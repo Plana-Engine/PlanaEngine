@@ -22,18 +22,14 @@
 
 ---
 
-## 2. 모듈 구조 (C++ 기준)
+## 2. 모듈 구조
 
 ```mermaid
 flowchart TD
     subgraph Tools
         Games["games/*"]
-        CLI["cli"]
-        Editor["editor"]
         Agent["agent"]
-        Launch["launch"]
         Cooker["cooker"]
-        Launcher["launcher"]
     end
     subgraph Composition
         Runtime["runtime"]
@@ -64,16 +60,12 @@ flowchart TD
         Platform["platform"]
     end
 
-    Games --> Gameplay
-    Games -.->|dev build| CLI
-    CLI --> Launch & Editor
-    Editor --> Agent --> Runtime
-    Launch --> Runtime
+    Games --> Gameplay & AI & Water & Landscape & Particles & UI
+    Agent --> Runtime
     Cooker --> Asset
-    Launcher --> Platform
-    Runtime --> Gameplay & RenderExtract & UI & Audio & Video & Net
-    Gameplay --> AI & Anim & Water & Weather
-    RenderExtract --> Render & Water & Landscape & Weather & Particles
+    Runtime --> Gameplay & RenderExtract & AI & UI & Audio & Video & Net
+    Gameplay --> Physics & Anim
+    RenderExtract --> Render & Water & Landscape & Particles & Anim
     AI --> Navigation --> Physics
     Water & Landscape --> Physics
     Physics & Anim --> World & Asset
@@ -85,47 +77,45 @@ flowchart TD
     Particles & World & Asset & RHI --> Platform
 ```
 
-화살표는 "닿을 수 있다"이고 다른 경로로 닿는 간선은 뺐습니다(`core`는 생략).
-Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentation 모듈은 스냅샷·`UiWorld`·스트림만 다루는 출력이라 `gameplay`에서 링크할 수 없습니다.
+화살표는 "닿을 수 있다"이고 다른 경로로 닿는 간선은 뺐습니다(`core`와 `engine_library`는 생략).
+Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentation 모듈은 스냅샷·`UiWorld`·스트림만 다루는 출력이라 `gameplay`에서 쓸 수 없습니다.
 
-### 2.1 모듈 의존성 표 (C++ 기준)
+### 2.1 모듈 의존성 표
 
-원본은 [cmake/ModuleDependencies.cmake](../cmake/ModuleDependencies.cmake)입니다.
-실제 링크가 목록과 다르면 CMake 구성이 실패하고, 이 표나 위 그림이 목록과 다르면 아키텍처 검사(CI의 Lint)가 실패합니다.
-소스는 `engine/<모듈>`, 쿠커·Editor·CLI는 `tools/`에 있습니다.
-표의 칸은 영어로 적습니다(CMake가 한글이 든 줄을 읽지 못함).
+모듈 하나가 crate 하나이고, `engine/<모듈>`과 `tools/<도구>`에 있습니다.
+표나 위 그림이 `Cargo.toml`과 다르면 테스트(`tools/playtest/tests/module_table.rs`)가 실패합니다.
+그래서 의존성을 더하는 일은 표를 함께 고치는 결정이 됩니다.
+crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들고, 나머지는 모듈 안의 폴더로 둡니다.
 
-| Target | Holds | Allowed Engine Dependencies |
+| Crate | 하는 일 | 쓰는 모듈 |
 | --- | --- | --- |
-| `plana::core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath` | *(none)* |
-| `plana::platform` | Window, input, files, child processes, downloads, crash reports | `core` |
-| `plana::asset` | CPU-only async asset loading | `core`, `platform` |
-| `plana::rhi` | Thin Vulkan 1.3 + VMA + Slang | `core`, `platform` |
-| `plana::render` | RenderGraph, PBR/Toon; draws only a `RenderScene` | `core`, `platform`, `asset`, `rhi` |
-| `plana::particles` | `.particle.json`, GPU simulation | `core`, `platform` |
-| `plana::world` | ECS, `SystemScheduler`, scenes, tuning | `core`, `platform` |
-| `plana::physics` | Rapier, character controller, ragdoll | `core`, `platform`, `asset`, `world` |
-| `plana::anim` | Humanoid animation, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
-| `plana::audio` | Mixing without a sound device, HRTF, reverb | `core`, `platform`, `asset` |
-| `plana::video` | AV1 reading and decoding | `core`, `asset` |
-| `plana::net` | Packets, connections, state replication, who is in a multiplayer game | `core`, `platform`, `world` |
-| `plana::ui` | `UiWorld`, layout, text | `core`, `platform`, `world` |
-| `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
-| `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
-| `plana::water` | Rivers, still water and the sea: surface, depth and flow at a place, buoyancy, what touches the surface | `core`, `platform`, `asset`, `world`, `physics` |
-| `plana::landscape` | Look of terrain, and the grass and flowers on it | `core`, `world`, `physics` |
-| `plana::weather` | The scene's weather: its blend from one kind to another, wet and snowy ground, lightning | `core`, `world` |
-| `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai`, `water`, `weather` |
-| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water`, `landscape`, `weather` |
-| `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `landscape`, `weather`, `net` |
-| `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
-| `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `asset`, `particles`, `render`, `audio`, `world`, `gameplay`, `render_extract`, `runtime` |
-| `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |
-| `plana::launcher_lib` | Installs and updates released engines | `core`, `platform` |
-| `plana::editor` | Editor panels and shortcuts (`PLANA_BUILD_EDITOR`) | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
-| `plana::cli_lib` | Development entry point (`editor` only with `PLANA_BUILD_EDITOR`) | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` |
+| `plana_core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath`, 수학 | 없음 |
+| `plana_platform` | 창, 입력, 파일, 자식 프로세스, 다운로드, 크래시 보고 | `core` |
+| `plana_asset` | CPU에서만 하는 비동기 에셋 로딩, 쿠킹 형식 | `core`, `platform` |
+| `plana_rhi` | wgpu 장치, Slang 셰이더 컴파일과 캐시 | `core`, `platform` |
+| `plana_render` | RenderGraph, PBR과 Toon. `RenderScene`만 그림 | `core`, `platform`, `asset`, `rhi` |
+| `plana_particles` | `.particle.json`과 이펙트의 진행 | `core`, `platform` |
+| `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝 | `core`, `platform` |
+| `plana_physics` | Rapier, 캐릭터 이동, 랙돌 | `core`, `asset`, `world` |
+| `plana_weather` | 씬의 날씨: 종류 사이의 전환, 젖은 땅과 쌓인 눈, 번개 | `core`, `world` |
+| `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
+| `plana_audio` | 소리 장치 없이도 도는 믹싱, HRTF, 잔향 | `core`, `platform`, `asset` |
+| `plana_video` | AV1 읽기와 디코딩 | `core`, `asset` |
+| `plana_net` | 패킷, 연결, 상태 복제, 멀티플레이 참가자 | `core`, `platform`, `world` |
+| `plana_ui` | `UiWorld`, 배치, 글자 | `core`, `platform`, `world` |
+| `plana_navigation` | NavMesh, 길 따라가기 | `core`, `world`, `physics` |
+| `plana_ai` | 시야와 청각, 행동 상태 머신 | `core`, `platform`, `world`, `physics`, `navigation` |
+| `plana_water` | 강, 고인 물, 바다: 한 지점의 수면·깊이·흐름, 부력, 수면에 닿는 것 | `core`, `platform`, `asset`, `world`, `physics` |
+| `plana_landscape` | 지형의 겉모습과 그 위의 풀과 꽃 | `core`, `world`, `physics` |
+| `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `platform`, `asset`, `world`, `physics`, `anim` |
+| `plana_engine_library` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `weather`, `anim`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay` |
+| `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `water`, `landscape` |
+| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `audio`, `video`, `net`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay`, `engine_library`, `render_extract` |
+| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
+| `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
-게임(`games/*`)은 `gameplay`만, 게임 실행 파일은 여기에 `cli_lib`(출시 빌드는 `launch`)를 링크합니다.
+게임(`games/*`)은 공유 라이브러리이고 `engine_library`가 묶은 모듈만 씁니다.
+`tools/playtest`(게임을 통째로 돌리는 테스트 도구)와 `tools/compare`는 필요한 모듈을 모두 쓰므로 표에 없습니다.
 
 ---
 
@@ -419,7 +409,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
      새 `Uuid`는 편집이면 OS 난수, 실행 중 생성이면 시드 수열, 프리팹 인스턴스 안이면 루트와 로컬 Uuid의 해시입니다.
   3. 게임플레이는 이름 있는 입력 액션만 읽어, 사람·리플레이·AI·네트워크 입력이 같은 길을 탑니다.
 
-### 3.7 `plana_agent`, `plana::editor`, 도구 (Editor, AI 채팅, 녹화, 배포는 C++ 기준)
+### 3.7 `plana_agent`, `plana::editor`, 도구 (Editor와 배포는 C++ 기준)
 - **명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 `plana_agent::EditorCommands`의 `EditorCommand` 하나이고, Editor는 직접, 에이전트는 JSON-RPC·MCP로 같은 명령을 부릅니다.
   명령은 `tools/agent/src/commands/`의 함수 하나이고, 이름, 설명, 매개변수 스키마는 그 함수와 매개변수 struct에서 나옵니다.
   Editor에만 있는 동작은 화면만 바꾸는 키(창, 초점, 새 채팅)입니다.
@@ -632,7 +622,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |
 | 실시간 창 녹화 (소리 포함) | `scripts/capture/record_realtime.ps1` |
 | 캡처 PNG의 재현 정보 | `scripts/capture/capture_info.py` |
-| 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `plana_tests "[motion_quality]"` / `scripts/capture/motion_variants.py measure <폴더>` |
+| 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `cargo test -p third_person_sample motion::quality -- --nocapture` / `scripts/capture/motion_variants.py measure <폴더>` |
 | 빠진 동작의 모션 클립 찾아 심사하기 / 추가한 클립의 효과 재기 | `scripts/capture/motion_clips.py find` / `scripts/capture/motion_variants.py clips` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
 | 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"Path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
@@ -655,8 +645,8 @@ PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images-*
 
 ---
 
-## 5. 저장소 구조 (C++ 기준)
+## 5. 저장소 구조
 
-- `engine/<모듈>/`, `tools/`(cli, cooker, editor, launcher), `games/<이름>/`, `tests/`(모듈별 테스트, 테스트 씬, 골든)
-- `content/`: `engine://` 원본, `cmake/`: 빌드 도우미와 구조 검사, `docs/research/`: 참고용 조사
+- `engine/<모듈>/`, `tools/`, `games/<이름>/`: crate마다 `src/`와 테스트 프로그램 하나(`tests/all/`)
+- `content/`: `engine://` 원본, `docs/research/`: 참고용 조사
 - `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `cloud/`, `release/`(배포본)

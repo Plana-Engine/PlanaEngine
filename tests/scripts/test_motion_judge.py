@@ -66,7 +66,6 @@ def write_trace(path, bones, name="walk"):
         "StartStandTicks": 0,
         "ActionTick": 10,
         "Animation": [name] * ticks,
-        "Grounded": [True] * ticks,
         "Clip": [0] * ticks,
         "SearchCost": [0.0] * ticks,
         "CapsuleM": (bones["Hips"] * [1.0, 0.0, 1.0]).ravel().tolist(),

@@ -7,19 +7,16 @@ add_library(plana_runtime STATIC
     src/JobPools.cpp
     src/InputTickLog.cpp
     src/InterpolationSystems.cpp
-    src/MaterialOverrides.cpp
     src/PlayRecording.cpp
     src/PlayerJoin.cpp
     src/PreviewStage.cpp
     src/Runtime.cpp
-    src/RuntimeCapture.cpp
     src/RuntimeFrame.cpp
     src/OtherPlayersTickLog.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp
     src/RuntimeMultiplayer.cpp
     src/RuntimeSequencePreview.cpp
-    src/ParticleEffectEdits.cpp
     src/RuntimeReplay.cpp
     src/RuntimeScene.cpp
     src/RuntimeSystems.cpp

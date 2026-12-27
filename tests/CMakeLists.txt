@@ -23,7 +23,6 @@ function(plana_configure_test_sources TARGET)
     target_include_directories(${TARGET} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/support"
         "${CMAKE_SOURCE_DIR}/engine/render/src"
-        "${CMAKE_SOURCE_DIR}/engine/agent/src"
         "${CMAKE_SOURCE_DIR}/engine/physics/src"
         "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
         "${CMAKE_SOURCE_DIR}/engine/runtime/src"
@@ -38,7 +37,7 @@ function(plana_configure_test_sources TARGET)
             PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
             PLANA_TEST_GAME_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/content"
             PLANA_TEST_SYSTEM_ORDER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/system_order"
-            PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_variants"
+            PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../games/third_person_sample/tests/motion_variants"
             PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
             PLANA_TEST_CLI_PATH="$<TARGET_FILE:plana_cli>"
             PLANA_TEST_CMAKE_COMMAND="${CMAKE_COMMAND}"
