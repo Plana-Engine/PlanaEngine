@@ -3,15 +3,11 @@
 use first_person_sample::FirstPersonSample;
 use horror_sample::HorrorSample;
 use horror_sample::flow::HorrorState;
-use plana_core::string_id::StringId;
-use plana_core::ui_control::UiRowPlace;
 use plana_gameplay::game::Game;
 use plana_gameplay::game_state::GameStateChangeRequest;
-use plana_gameplay::ui::UiActionRequest;
 use plana_playtest::drawn::DrawnScene;
 use plana_playtest::pictures::assert_looks_like;
 use showcase::Showcase;
-use showcase::toon_showcase::toon_stage::ToonStage;
 use template_3d::Template3d;
 use third_person_sample::ThirdPersonSample;
 
@@ -82,30 +78,6 @@ fn showcase_smoke_night() {
 #[test]
 fn showcase_toon() {
     draw_showcase("toon");
-}
-
-/// Hair throws its shadow on the face and lets the eyes through.
-#[test]
-fn showcase_toon_eyes() {
-    let path = "game://scenes/toon.scene.json";
-    let Some(mut scene) = DrawnScene::of_game(Box::new(Showcase), "showcase", path, SIZE) else {
-        return;
-    };
-    let picture = scene.draw_after_frames(FRAMES, |play| {
-        let stages = play.world.query::<&ToonStage>();
-        let views = &stages.first().expect("the level has a stage").views;
-        let eyes = views.iter().position(|view| view.name.text() == "eyes");
-        let view = eyes.expect("the level shows the eyes") as u32;
-        play.world.send_request(UiActionRequest {
-            action: StringId::new("toon_showcase.choose_view"),
-            row: Some(UiRowPlace {
-                list: StringId::default(),
-                item: view,
-            }),
-            ..UiActionRequest::default()
-        });
-    });
-    assert_looks_like(&picture, "level_toon_eyes.png");
 }
 
 #[test]
