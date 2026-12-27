@@ -209,7 +209,7 @@ fn draw_locomotion(
         if let Some(input) = input {
             floor.move_input(capsule, input);
         }
-        if animator.trajectory.predicted && animator.motion_matching.active {
+        if animator.trajectory.predicted && animator.motion_matching.playing.is_some() {
             floor.motion_paths(capsule, &animator.motion_matching);
         }
         draw_feet(&mut lines, transform, &animator.locomotion, placement);

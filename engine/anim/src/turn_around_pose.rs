@@ -15,7 +15,7 @@ use crate::locomotion_pose::{
 use crate::motion::MotionRoot;
 use crate::pose::{JointTransform, bind_model_rotation, compute_model_matrices};
 use crate::scratch::WorkerScratch;
-use crate::turn_around::{TurnAroundDescription, TurnAroundState, continuous_turn_rad};
+use crate::turn_around::{Turn, TurnAroundDescription, TurnAroundState, continuous_turn_rad};
 
 /// What a character needs to turn around.
 #[derive(Clone, Copy)]
@@ -30,9 +30,10 @@ impl<'a> Turning<'a> {
     fn of(item: &WorkItem<'a>) -> Option<Self> {
         let played = item.graph()?;
         let (graph, clips) = (played.graph, played.clips.turn_around.as_slice());
+        let turn = item.run.turn_around.turn();
         let is_free = played.motion_database().is_none()
             && item.run.active_state == Posture::Grounded
-            && item.run.turn_around.clip_index < clips.len();
+            && turn.map_or(0, |turn| turn.clip) < clips.len();
         Some(Self {
             graph,
             clips,
@@ -93,9 +94,8 @@ impl<'a> Turning<'a> {
             && yaw_rad_of_xz(input.local_move_input).abs() >= settings.min_angle_deg.0.to_radians()
     }
 
-    fn is_over(&self, item: &WorkItem) -> bool {
+    fn is_over(&self, item: &WorkItem, turn: &Turn) -> bool {
         let settings = self.settings();
-        let turn = &item.run.turn_around;
         let wanted_yaw_rad = entity_yaw_rad(item) + yaw_rad_of_xz(item.input.local_move_input);
         let error_rad = wrap_signed_rad(wanted_yaw_rad - turn.start_yaw_rad - turn.turn_yaw_rad);
         !asks_to_move(item)
@@ -104,7 +104,7 @@ impl<'a> Turning<'a> {
     }
 
     /// Enters the clip that turns to the same side where its feet are nearest to those shown.
-    fn start(&self, item: &WorkItem, scratch: &mut WorkerScratch) -> Option<TurnAroundState> {
+    fn start(&self, item: &WorkItem, scratch: &mut WorkerScratch) -> Option<Turn> {
         const ENTRY_STEP_SEC: f32 = 1.0 / 30.0;
         let settings = self.settings();
         let turn_yaw_rad = yaw_rad_of_xz(item.input.local_move_input);
@@ -150,13 +150,12 @@ impl<'a> Turning<'a> {
         }
         scratch.pose_a = pose;
         scratch.pose_b = previous_pose;
-        nearest.map(|(clip_index, clip_start_sec)| TurnAroundState {
-            active: true,
-            clip_index,
+        nearest.map(|(clip, clip_start_sec)| Turn {
+            clip,
             clip_start_sec,
+            elapsed_sec: 0.0,
             start_yaw_rad: entity_yaw_rad(item),
             turn_yaw_rad,
-            ..TurnAroundState::default()
         })
     }
 
@@ -215,26 +214,23 @@ pub fn update_turn_around(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     if delta_sec <= 0.0 {
         return;
     }
-    let turn = &mut item.run.turn_around;
-    if turn.active {
-        turn.elapsed_sec += delta_sec;
-    } else if let Some(since_end_sec) = &mut turn.since_end_sec {
-        *since_end_sec += delta_sec;
+    match &mut item.run.turn_around {
+        TurnAroundState::None => {}
+        TurnAroundState::Turning(turn) => turn.elapsed_sec += delta_sec,
+        TurnAroundState::Ended { since_sec } => *since_sec += delta_sec,
     }
     let mut pose_jumps = false;
-    if item.run.turn_around.active && turning.is_over(item) {
-        item.run.turn_around = TurnAroundState {
-            since_end_sec: Some(0.0),
-            ..TurnAroundState::default()
-        };
+    let turn = item.run.turn_around.turn();
+    if turn.is_some_and(|turn| turning.is_over(item, turn)) {
+        item.run.turn_around = TurnAroundState::Ended { since_sec: 0.0 };
         match_phase_to_shown_pose(item, scratch);
         pose_jumps = true;
     }
-    if !item.run.turn_around.active
+    if !item.run.turn_around.is_turning()
         && turning.is_wanted(item)
-        && let Some(started) = turning.start(item, scratch)
+        && let Some(turn) = turning.start(item, scratch)
     {
-        item.run.turn_around = started;
+        item.run.turn_around = TurnAroundState::Turning(turn);
         pose_jumps = true;
     }
     if pose_jumps {
@@ -247,16 +243,17 @@ pub(crate) fn apply_turn_around_pose(item: &mut WorkItem, scratch: &mut WorkerSc
         return;
     };
     let settings = turning.settings();
-    let turn = item.run.turn_around.clone();
-    if !turn.active {
-        if let Some(since_end_sec) = turn.since_end_sec {
-            let returned = smoothstep(0.0, settings.stride_return_sec, since_end_sec);
+    let turn = match item.run.turn_around {
+        TurnAroundState::None => return,
+        TurnAroundState::Turning(turn) => turn,
+        TurnAroundState::Ended { since_sec } => {
+            let returned = smoothstep(0.0, settings.stride_return_sec, since_sec);
             let speed_mps = &mut item.run.pose_output.clip_speed_mps;
             *speed_mps = mix(item.input.locomotion_speed_mps, *speed_mps, returned);
+            return;
         }
-        return;
-    }
-    let clip = turn.clip_index;
+    };
+    let clip = turn.clip;
     let end_sec = turning.clips[clip].duration_sec();
     let played = (turn.elapsed_sec / settings.duration_sec).clamp(0.0, 1.0);
     let time_sec = turn.clip_start_sec + (end_sec - turn.clip_start_sec) * played;

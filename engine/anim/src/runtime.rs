@@ -25,14 +25,28 @@ use crate::spring_bone::SpringBoneSim;
 use crate::spring_bone_rig::SpringBoneRig;
 use crate::turn_around::TurnAroundState;
 
-/// How far the clip moves the character this tick.
+/// How the clip moves this tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RootMotionDelta {
-    pub active: bool,
-    pub local_translation_delta: Vec3,
-    pub yaw_delta_rad: f32,
+    /// None leaves the entity to its controller.
+    pub entity_step: Option<RootStep>,
     /// The turn of a motion matching clip, whether or not it moves the character.
     pub clip_turn_yaw_delta_rad: Option<f32>,
+}
+
+/// How far the clip moves the entity, in the entity's own space.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RootStep {
+    pub translation_m: Vec3,
+    pub yaw_rad: f32,
+}
+
+impl RootMotionDelta {
+    pub(crate) fn add_move(&mut self, translation_m: Vec3, yaw_rad: f32) {
+        let step = self.entity_step.get_or_insert_default();
+        step.translation_m += translation_m;
+        step.yaw_rad += yaw_rad;
+    }
 }
 
 /// A morph target of a mesh, by its name or by its index. No mesh means every mesh of the entity.

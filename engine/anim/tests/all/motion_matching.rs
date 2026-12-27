@@ -95,7 +95,8 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
         } else if motion.jump_count > jumps_before_stop {
             walk.stops_after_sec.get_or_insert(time_sec - STOP_SEC);
         }
-        let clip_mps = run.pending_root_motion.local_translation_delta / TICK_SEC;
+        let step = run.pending_root_motion.entity_step.unwrap_or_default();
+        let clip_mps = step.translation_m / TICK_SEC;
         if time_sec > 0.1 {
             let change_mps = distance(clip_mps, previous_clip_mps);
             walk.largest_clip_speed_change_mps = walk.largest_clip_speed_change_mps.max(change_mps);
@@ -128,7 +129,7 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
     assert!(run.trajectory.predicted);
     assert_eq!(
         run.pose_output.plays_recorded_gait,
-        run.motion_matching.active
+        run.motion_matching.playing.is_some()
     );
     walk.state = run.motion_matching.clone();
     let jumps = walk.state.jump_count + walk.state.source_switch_count;
@@ -155,7 +156,7 @@ fn walk_as_it_is(graph: &str) -> MatchedWalk {
 #[test]
 fn a_matched_walk_turns_and_stops_on_the_path_of_the_capsule() {
     let first = walk_as_it_is(BASIC_MOTION_MATCHING_GRAPH);
-    assert!(first.state.active);
+    assert!(first.state.playing.is_some());
     assert!(first.database_frames > 3000);
     assert!((2..=50).contains(&first.state.jump_count));
     assert!(first.foot_skate_mps < 0.5, "{}", first.foot_skate_mps);
@@ -196,7 +197,7 @@ fn a_body_that_follows_its_clip_keeps_the_feet_planted() {
     let mut patch = root_follow();
     patch.set("GaitMismatchCost", 5.0);
     let (first, second) = (walk_with(&patch), walk_with(&patch));
-    assert!(first.state.active);
+    assert!(first.state.playing.is_some());
     assert!(first.state.jump_count >= 2);
     assert!(first.foot_skate_mps < 0.5, "{}", first.foot_skate_mps);
     assert_eq!(first.last_pose, second.last_pose);
@@ -230,7 +231,7 @@ fn in_a_hybrid_graph_the_blend_space_plays_only_the_steady_walk() {
 #[test]
 fn the_large_database_walks_turns_and_stops_with_planted_feet() {
     let first = walk_as_it_is(MOTION_MATCHING_GRAPH);
-    assert!(first.state.active);
+    assert!(first.state.playing.is_some());
     assert!((2..=50).contains(&first.state.jump_count));
     assert!(first.foot_skate_mps < 0.65, "{}", first.foot_skate_mps);
     assert_eq!(
