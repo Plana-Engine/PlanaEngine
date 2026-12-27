@@ -255,6 +255,15 @@ impl Mul<Vec3> for Quat {
         v + ((uv * self.w) + uuv) * 2.0
     }
 }
+impl Mul<DVec3> for Quat {
+    type Output = DVec3;
+    fn mul(self, v: DVec3) -> DVec3 {
+        let q = Vec3::new(self.x, self.y, self.z).as_dvec3();
+        let uv = q.cross(v);
+        let uuv = q.cross(uv);
+        v + ((uv * f64::from(self.w)) + uuv) * 2.0
+    }
+}
 impl Mul<f32> for Quat {
     type Output = Self;
     fn mul(self, s: f32) -> Self {
