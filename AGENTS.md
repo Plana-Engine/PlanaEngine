@@ -13,7 +13,7 @@ All new code is Rust. The C++ that is still here is only the original to port fr
 - **When a module passes**, one commit deletes its C++ with its C++ tests and rewrites its section of ARCHITECTURE for Rust.
   A section marked "C++ 기준" still describes the C++ version: its reasons count, its types and commands do not.
 - **How**: Take the best shape for Rust, not the C++ line by line. Game rules, files and pictures stay the same; a difference that is meant is named in the commit message.
-  No new features, and no new names in files, options or messages. Use a crate where it gives equal results.
+  No new features, and no new names in files, options or messages. Our own code or a crate: `own-or-crate`.
 - **Style**: The Rust standard: rustfmt without settings, the names of the Rust API Guidelines, clippy. Our own rules below add only what these leave open, such as units in names.
   JSON keys stay PascalCase, so that both versions read the same files.
 - **Tests**: Every C++ test comes along with its module, in `tests/all/`. A test that Rust makes pointless is dropped and a changed condition is named, both with the reason in the commit message.
@@ -49,6 +49,9 @@ cargo test --workspace
 Hold every change against these; cite rules by slug.
 
 - **Module DAG**: A crate depends only on what [cmake/ModuleDependencies.cmake](cmake/ModuleDependencies.cmake) lists for its module; a new dependency also goes in the ARCHITECTURE 2.1 table.
+- **Own Code or a Crate** (`own-or-crate`): What is dangerous when wrong and hard to verify (crypto, physics, unpacking) is a crate; else what decides the look, the feel or how an agent makes a game is ours.
+  The rest is a crate if one does all we need equally well or better, leaves us less code, has a commercial-friendly license and brings little size, tools and dependencies for its gain; if none does, a small own one.
+  Call a crate from one module only, so that it can be replaced when its upkeep ends; the commit that adds one with a single maintainer names the replacement.
 - **Docs** (`single-source-of-truth`): Update ARCHITECTURE (boundaries, reasons) and ROADMAP in the change that alters them.
   Rule details go in check messages; dropping a rule means fixing every citation of its slug.
   `docs/research/` never decides anything.
