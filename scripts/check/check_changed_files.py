@@ -44,8 +44,10 @@ TIDY_ROOTS = ("engine/", "tools/", "tests/", "games/")
 # Same flags CMakeLists.txt gives clang-tidy: for an MSVC compile command the cl-only flags, for a
 # GCC one the GCC-only warning flags (-Wno-maybe-uninitialized), which clang-tidy would report as errors.
 # /Y-: clang cannot read cl's precompiled header (PLANA_PRECOMPILED_HEADERS), so it parses the forced-include header.
+# -std=c++23: clang does not know the -std:c++23 of the compile command and would parse as C++14.
 # -Wno-unknown-argument: clang does not know -pathmap (cmake/CompilerCache.cmake).
 MSVC_TIDY_ARGS = [
+    "--extra-arg=/clang:-std=c++23",
     "--extra-arg=-Wno-unused-command-line-argument",
     "--extra-arg=-Wno-unknown-argument",
     "--extra-arg=/Y-",
