@@ -84,7 +84,7 @@ fn append_rotation_keys(
         if !source.is_key_value(element) {
             return;
         }
-        let raw = Quat::from_xyzw(value);
+        let raw = Quat::from_array(value);
         let length_squared = raw.dot(raw);
         let is_rotation = length_squared.is_finite() && length_squared > 1e-8;
         let mut rotation = if is_rotation {
@@ -95,7 +95,7 @@ fn append_rotation_keys(
         if let Some(above) = above {
             rotation = (above.rotation * rotation).normalize();
         }
-        out.extend(rotation.to_xyzw());
+        out.extend(rotation.to_array());
     });
 }
 

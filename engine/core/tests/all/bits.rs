@@ -128,7 +128,7 @@ fn rotations_come_back_turning_the_same_way() {
     let mut random = RandomStream::new(7);
     for _ in 0..500 {
         let rotation =
-            Quat::from_xyzw(std::array::from_fn(|_| random.next_f32_in(-1.0, 1.0))).normalize();
+            Quat::from_array(std::array::from_fn(|_| random.next_f32_in(-1.0, 1.0))).normalize();
         let received = send(&rotation, 0.0005).unwrap();
         assert!(
             received.dot(rotation).abs() > 0.99999,

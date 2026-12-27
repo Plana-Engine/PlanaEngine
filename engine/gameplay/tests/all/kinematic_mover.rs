@@ -85,7 +85,7 @@ fn it_moves_to_an_offset_from_its_rest_and_back_and_says_when_it_arrives() {
     run.ticks(2);
     run.stands_at(1.0, 0.0, 0.0, 1e-9);
 
-    let open = Quat::angle_axis(90_f32.to_radians(), Vec3::UP);
+    let open = Quat::from_axis_angle(Vec3::UP, 90_f32.to_radians());
     run.ask(UP, open);
     run.ticks(5);
     run.stands_at(1.0, 1.0, 0.0, 0.01);

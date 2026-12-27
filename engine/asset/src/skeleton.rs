@@ -112,9 +112,9 @@ impl Joint {
             name: name_at(names, record.name_offset, record.name_length),
             parent,
             bind_translation: record.bind_translation.into(),
-            bind_rotation: safe_normalize_quat(Quat::from_xyzw(record.bind_rotation_xyzw)),
+            bind_rotation: safe_normalize_quat(Quat::from_array(record.bind_rotation_xyzw)),
             bind_scale: record.bind_scale.into(),
-            inverse_bind_matrix: Mat4::from_columns(&record.inverse_bind_column_major),
+            inverse_bind_matrix: Mat4::from_cols_array(&record.inverse_bind_column_major),
         })
     }
 }
@@ -170,10 +170,10 @@ impl Skeleton {
     pub fn bind_model_matrices(&self) -> Vec<Mat4> {
         let mut matrices: Vec<Mat4> = Vec::with_capacity(self.joints.len());
         for joint in &self.joints {
-            let local = Mat4::compose(
-                joint.bind_translation,
-                joint.bind_rotation,
+            let local = Mat4::from_scale_rotation_translation(
                 joint.bind_scale,
+                joint.bind_rotation,
+                joint.bind_translation,
             );
             matrices.push(
                 joint

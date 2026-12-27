@@ -25,7 +25,6 @@ plana_asset = { path = "engine/asset" }
 plana_core = { path = "engine/core" }
 plana_derive = { path = "engine/core/derive" }
 plana_gameplay = { path = "engine/gameplay" }
-plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
 plana_world = { path = "engine/world" }
 

@@ -7,7 +7,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::names::is_file_name_character;
 use plana_core::person_id::PersonId;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::{FieldFilter, TypeInfo};
 use plana_core::schema_upgrade::{
     SchemaUpgradeStep, current_schema_version, upgrade_schema_version,
@@ -268,27 +268,25 @@ impl FastRestartRun {
         root.set("UnsavedMaterials", self.unsaved_materials.clone());
     }
 
-    fn read(reader: &mut JsonObjectReader) -> Self {
-        let mut run = Self::default();
-        reader.read("Tick", &mut run.tick);
-        reader.read("RandomSeed", &mut run.random_seed);
-        reader.read("Paused", &mut run.paused);
-        reader.read("Played", &mut run.played);
-        reader.read("NewSceneName", &mut run.new_scene_name);
-        reader.read("PlayStartScene", &mut run.play_start_scene);
-        reader.read("PlayStartTick", &mut run.play_start_tick);
-        for (key, value) in [
-            ("SceneEdits", &mut run.scene_edits),
-            ("PlayStartSceneEdits", &mut run.play_start_scene_edits),
-            ("UnsavedTuning", &mut run.unsaved_tuning),
-            ("UnsavedParticleEffects", &mut run.unsaved_particle_effects),
-            ("UnsavedMaterials", &mut run.unsaved_materials),
-        ] {
-            if let Some(found) = reader.find(key) {
-                value.clone_from(found);
-            }
-        }
-        run
+    fn read(reader: &JsonObjectReader) -> Result<Self> {
+        let object = |key| {
+            let value = reader.find(key);
+            value.cloned().unwrap_or_else(Json::object)
+        };
+        Ok(Self {
+            tick: reader.get_or_default("Tick")?,
+            random_seed: reader.get_or_default("RandomSeed")?,
+            paused: reader.get_or_default("Paused")?,
+            played: reader.get_or_default("Played")?,
+            new_scene_name: reader.get_or_default("NewSceneName")?,
+            scene_edits: object("SceneEdits"),
+            play_start_scene: reader.get_or_default("PlayStartScene")?,
+            play_start_tick: reader.get_or_default("PlayStartTick")?,
+            play_start_scene_edits: object("PlayStartSceneEdits"),
+            unsaved_tuning: object("UnsavedTuning"),
+            unsaved_particle_effects: object("UnsavedParticleEffects"),
+            unsaved_materials: object("UnsavedMaterials"),
+        })
     }
 }
 
@@ -440,54 +438,54 @@ pub fn save_game_from_json_with(
     if is_fast_restart != (scope == SaveScope::FastRestart) {
         bail!("save.Scope: expected a {} file", scope.name());
     }
+    let dropped = match scope {
+        SaveScope::Game => Vec::new(),
+        SaveScope::FastRestart => Dropper::drop_unknown(&mut root, world),
+    };
+    read_object(&root, "save", |reader| {
+        let contents = read_contents(reader, world, scope)?;
+        Ok(SaveContents {
+            dropped,
+            ..contents
+        })
+    })
+}
+
+fn read_contents(
+    reader: &JsonObjectReader,
+    world: &World,
+    scope: SaveScope,
+) -> Result<SaveContents> {
     let mut contents = SaveContents {
         scope,
+        uuid_counter: reader.get_or_default("UuidCounter")?,
         ..SaveContents::default()
     };
-    if scope == SaveScope::FastRestart {
-        contents.dropped = Dropper::drop_unknown(&mut root, world);
-    }
-
-    let (mut scene, mut state, mut pause) = (String::new(), String::new(), String::new());
-    let mut reader = JsonObjectReader::new(&root, "save");
     reader.skip("SchemaVersion");
-    reader.read_required("Scene", &mut scene);
-    reader.read("GameState", &mut state);
-    reader.read("UuidCounter", &mut contents.uuid_counter);
-    let resources = reader.find("GameResources");
-    let entities = reader.find("Entities");
-    let players = reader.find("Players");
     if scope == SaveScope::FastRestart {
         reader.skip("Scope");
-        reader.read("GamePause", &mut pause);
-        contents.run = FastRestartRun::read(&mut reader);
+        let pause: String = reader.get_or_default("GamePause")?;
+        contents.game_pause = StringId::new(&pause);
+        contents.run = FastRestartRun::read(reader)?;
     }
-    reader.finish()?;
-    if [entities, players]
-        .iter()
-        .flatten()
-        .any(|list| !list.is_array())
-    {
-        bail!("save.Entities and save.Players: expected arrays");
-    }
+
+    let scene: String = reader.required("Scene")?;
     scope
         .check_scene(&scene)
         .context(format!("save.Scene '{scene}'"))?;
     contents.scene = ScenePath::from_text(scene);
-    contents.game_pause = StringId::new(&pause);
+    let state: String = reader.get_or_default("GameState")?;
     contents.game_state = StringId::new(&state);
     if !state.is_empty() && !has_state(world, contents.game_state) {
         bail!("save.GameState: '{state}' is not a state of this game");
     }
+    let resources = reader.find("GameResources").cloned();
     contents.game_resources = world
-        .read_game_resources(resources.unwrap_or(&Json::object()), scope.filter())
+        .read_game_resources(&resources.unwrap_or_else(Json::object), scope.filter())
         .context("save")?;
-    if let Some(entities) = entities {
-        contents.entities = read_entities(entities, world, scope)?;
-    }
-    if let Some(players) = players {
-        contents.players = read_players(players, &contents.entities)?;
-    }
+    contents.entities = reader.array("Entities", |entity| read_entity(entity, world, scope))?;
+    check_entities(&contents.entities, world, scope)?;
+    contents.players = read_players(reader, &contents.entities)?;
     Ok(contents)
 }
 
@@ -497,112 +495,98 @@ fn has_state(world: &World, state: StringId) -> bool {
         .is_some_and(|states| states.has(state))
 }
 
-fn read_uuid(path: &str, text: &str) -> Result<Uuid> {
-    Uuid::parse(text)
+fn read_uuid(reader: &JsonObjectReader, key: &str) -> Result<Uuid> {
+    let text: String = reader.required(key)?;
+    Uuid::parse(&text)
         .filter(|uuid| uuid.is_valid())
-        .ok_or_else(|| Error::invalid(format!("{path}: '{text}' is not a Uuid")))
+        .ok_or_else(|| reader.error(key, format!("'{text}' is not a Uuid")))
 }
 
-fn read_entities(entities: &Json, world: &World, scope: SaveScope) -> Result<Vec<SavedEntity>> {
+fn read_entity(reader: &JsonObjectReader, world: &World, scope: SaveScope) -> Result<SavedEntity> {
+    let mut entity = SavedEntity {
+        uuid: read_uuid(reader, "Uuid")?,
+        name: reader.get_or_default("Name")?,
+        components: Json::object(),
+        engine_state: Json::object(),
+        spawned_at_runtime: reader.get_or_default("SpawnedAtRuntime")?,
+    };
+    let Some(components) = reader.find("Components") else {
+        return Ok(entity);
+    };
+    if !components.is_object() {
+        return Err(reader.error("Components", "must be an object"));
+    }
+    for (name, fields) in components.members() {
+        let pool = world
+            .pool_by_name(name)
+            .filter(|&pool| scope.keeps_engine_state(pool));
+        if let Some(pool) = pool {
+            pool.patched(EntityId::default(), fields, FieldFilter::All)
+                .map_err(|error| reader.error("Components", error))?;
+            entity.engine_state.set(name, fields.clone());
+        } else {
+            entity.components.set(name, fields.clone());
+        }
+    }
+    Ok(entity)
+}
+
+/// Whether a world takes these entities, tried in a world of its own.
+fn check_entities(entities: &[SavedEntity], world: &World, scope: SaveScope) -> Result<()> {
     let mut staging = World::new(world.entities().seed());
     world.register_components_in(&mut staging);
     staging.prefabs = world.prefabs.clone();
-    let mut saved = Vec::new();
-    for (index, json) in entities.elements().iter().enumerate() {
+    for (index, entity) in entities.iter().enumerate() {
         let path = format!("save.Entities[{index}]");
-        let entity = read_entity(json, &path, world, scope)?;
         let Some(staged) = staging.spawn_with_uuid(&entity.name, entity.uuid) else {
             bail!("{path}: Uuid {} is saved twice", entity.uuid);
         };
         staging
             .patch_components_json(staged, &entity.components, scope.filter())
             .map_err(|error| Error::invalid(format!("{path}: {error}")))?;
-        saved.push(entity);
     }
     staging
         .check_all_rules()
-        .context("save.Entities break component rules")?;
-    Ok(saved)
+        .context("save.Entities break component rules")
 }
 
-fn read_entity(json: &Json, path: &str, world: &World, scope: SaveScope) -> Result<SavedEntity> {
-    let mut entity = SavedEntity {
-        uuid: Uuid::default(),
-        name: String::new(),
-        components: Json::object(),
-        engine_state: Json::object(),
-        spawned_at_runtime: false,
-    };
-    let mut uuid = String::new();
-    let mut reader = JsonObjectReader::new(json, path);
-    reader.read_required("Uuid", &mut uuid);
-    reader.read("Name", &mut entity.name);
-    reader.read("SpawnedAtRuntime", &mut entity.spawned_at_runtime);
-    let components = reader.find("Components");
-    reader.finish()?;
-    entity.uuid = read_uuid(&format!("{path}.uuid"), &uuid)?;
-    match components {
-        Some(components) if components.is_object() => {
-            for (name, fields) in components.members() {
-                let pool = world
-                    .pool_by_name(name)
-                    .filter(|&pool| scope.keeps_engine_state(pool));
-                if let Some(pool) = pool {
-                    pool.patched(EntityId::default(), fields, FieldFilter::All)
-                        .context(path)?;
-                    entity.engine_state.set(name, fields.clone());
-                } else {
-                    entity.components.set(name, fields.clone());
-                }
-            }
-        }
-        Some(other) => entity.components = other.clone(),
-        None => {}
-    }
-    Ok(entity)
-}
-
-fn read_players(players: &Json, entities: &[SavedEntity]) -> Result<Vec<SavedPlayer>> {
-    let mut saved: Vec<SavedPlayer> = Vec::new();
-    for (index, json) in players.elements().iter().enumerate() {
-        let path = format!("save.Players[{index}]");
-        let (mut person, mut controlled) = (String::new(), String::new());
-        let mut reader = JsonObjectReader::new(json, path.as_str());
-        reader.read("Person", &mut person);
-        let slot = reader.read_optional("Slot");
-        reader.read_required("Controlled", &mut controlled);
-        reader.finish()?;
+fn read_players(save: &JsonObjectReader, entities: &[SavedEntity]) -> Result<Vec<SavedPlayer>> {
+    let mut persons = BTreeSet::new();
+    let mut slots = BTreeSet::new();
+    save.array("Players", |reader| {
+        let person: String = reader.get_or_default("Person")?;
+        let slot: Option<u32> = reader.get_nullable("Slot")?;
         if person.is_empty() && slot.is_none() {
-            bail!("{path}: needs a person or a slot");
+            return Err(reader.error("Slot", "needs a person or a slot"));
         }
         if let Some(slot) = slot
-            && (slot as usize >= MAX_PLAYER_SLOTS
-                || saved.iter().any(|other| other.slot == Some(slot)))
+            && (slot as usize >= MAX_PLAYER_SLOTS || !slots.insert(slot))
         {
-            bail!("{path}.Slot: {slot} is not a free slot below {MAX_PLAYER_SLOTS}");
+            let problem = format!("{slot} is not a free slot below {MAX_PLAYER_SLOTS}");
+            return Err(reader.error("Slot", problem));
         }
         let person = if person.is_empty() {
             None
         } else {
-            let Some(parsed) = PersonId::parse(&person) else {
-                bail!("{path}.person: '{person}' is not a person's Uuid");
-            };
-            if saved.iter().any(|other| other.person == Some(parsed)) {
-                bail!("{path}.person: {person} is saved twice");
-            }
-            Some(parsed)
+            let not_a_person =
+                || reader.error("Person", format!("'{person}' is not a person's Uuid"));
+            Some(PersonId::parse(&person).ok_or_else(not_a_person)?)
         };
-        let uuid = read_uuid(&format!("{path}.controlled"), &controlled)?;
-        if entities.iter().all(|entity| entity.uuid != uuid) {
-            bail!("{path}.Controlled: {controlled} is not a saved entity");
+        if let Some(person) = person
+            && !persons.insert(person.to_string())
+        {
+            return Err(reader.error("Person", format!("{person} is saved twice")));
         }
-        saved.push(SavedPlayer {
+        let controlled = read_uuid(reader, "Controlled")?;
+        if entities.iter().all(|entity| entity.uuid != controlled) {
+            return Err(reader.error("Controlled", format!("{controlled} is not a saved entity")));
+        }
+        Ok(SavedPlayer {
             person,
             slot,
-            controlled: uuid,
-        });
-    }
-    Ok(saved)
+            controlled,
+        })
+    })
 }
 
 /// Takes out of a Fast Restart file what the changed game no longer knows, and says what that was.

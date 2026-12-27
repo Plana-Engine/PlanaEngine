@@ -50,7 +50,7 @@ pub(crate) fn mirror_of(scale: Vec3) -> Vec3 {
 
 fn mirrored_rotation(turn: Quat, mirror: Vec3) -> Quat {
     let axis = Vec3::new(turn.x, turn.y, turn.z) * mirror * (mirror.x * mirror.y * mirror.z);
-    Quat::wxyz(turn.w, axis.x, axis.y, axis.z)
+    Quat::from_xyzw(axis.x, axis.y, axis.z, turn.w)
 }
 
 fn at_most_max_size(point: Vec3) -> Vec3 {

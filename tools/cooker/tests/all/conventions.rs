@@ -18,9 +18,9 @@ fn assert_same(a: Vec3, b: Vec3) {
 
 fn camera_position(orbit: &CameraOrbit) -> Vec3 {
     let [x, y, z] = orbit.orbit_angles_rad;
-    let turn = Quat::angle_axis(y, Vec3::UP)
-        * Quat::angle_axis(x, Vec3::RIGHT)
-        * Quat::angle_axis(z, Vec3::new(0.0, 0.0, 1.0));
+    let turn = Quat::from_axis_angle(Vec3::UP, y)
+        * Quat::from_axis_angle(Vec3::RIGHT, x)
+        * Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), z);
     Vec3::from(orbit.target_m) + turn * (Vec3::FORWARD * orbit.distance_m)
 }
 
@@ -41,10 +41,10 @@ fn turning_an_mmd_point_then_mirroring_it_is_mirroring_it_then_turning() {
     let mirror = |v: Vec3| Vec3::new(v.x, v.y, -v.z);
     let point = Vec3::new(0.2, -0.5, 0.9);
     for turn in [
-        Quat::angle_axis(0.7, Vec3::RIGHT),
-        Quat::angle_axis(-1.2, Vec3::UP),
-        Quat::angle_axis(0.4, Vec3::new(0.0, 0.0, 1.0)),
-        Quat::angle_axis(2.1, Vec3::new(0.3, -0.8, 0.5).normalize()),
+        Quat::from_axis_angle(Vec3::RIGHT, 0.7),
+        Quat::from_axis_angle(Vec3::UP, -1.2),
+        Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), 0.4),
+        Quat::from_axis_angle(Vec3::new(0.3, -0.8, 0.5).normalize(), 2.1),
     ] {
         assert_same(
             mmd_rotation_to_gltf(turn) * mirror(point),
@@ -52,7 +52,7 @@ fn turning_an_mmd_point_then_mirroring_it_is_mirroring_it_then_turning() {
         );
     }
     // 45 degrees about MMD +Y is 45 degrees about glTF -Y.
-    let turn = mmd_rotation_to_gltf(Quat::angle_axis(FRAC_PI_4, Vec3::UP));
+    let turn = mmd_rotation_to_gltf(Quat::from_axis_angle(Vec3::UP, FRAC_PI_4));
     assert_near(turn.y, -FRAC_PI_8.sin(), 1e-5);
     assert_near(turn.w, FRAC_PI_8.cos(), 1e-5);
 }
@@ -108,5 +108,5 @@ fn gltf_models_turn_around_to_face_forward() {
         turn_rotation_to_engine_forward(Quat::IDENTITY) * point,
         turned,
     );
-    assert_same(TURN_TO_ENGINE_FORWARD.transform_point(point), turned);
+    assert_same(TURN_TO_ENGINE_FORWARD.transform_point3(point), turned);
 }

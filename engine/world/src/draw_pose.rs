@@ -152,7 +152,7 @@ impl GlobalTransform {
             return self;
         }
         let to_parent = from.rotation.inverse();
-        let offset = to_parent * self.position.offset_from(from.position).to_f32();
+        let offset = to_parent * self.position.offset_from(from.position).as_vec3();
         Self {
             position: to.position.translated(to.rotation * offset),
             rotation: (to.rotation * to_parent * self.rotation).normalize(),

@@ -50,7 +50,7 @@ impl MeshGeometry {
             let first_vertex = self.positions.len() as u32;
             let positions = mesh.vertices.iter().map(|vertex| vertex.position.into());
             self.positions
-                .extend(positions.map(|position| to_model.transform_point(position)));
+                .extend(positions.map(|position| to_model.transform_point3(position)));
             for submesh in &mesh.submeshes {
                 let finest = &submesh.lods[0];
                 let first = finest.first_index as usize;

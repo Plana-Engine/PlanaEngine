@@ -30,10 +30,10 @@ pub fn cook_skeleton_data(skeleton: &Skeleton, source_hash: Uuid) -> Result<Cook
             reserved: 0,
             bind_translation: joint.bind_translation.to_array(),
             padding0: 0.0,
-            bind_rotation_xyzw: joint.bind_rotation.to_xyzw(),
+            bind_rotation_xyzw: joint.bind_rotation.to_array(),
             bind_scale: joint.bind_scale.to_array(),
             padding1: 0.0,
-            inverse_bind_column_major: joint.inverse_bind_matrix.to_columns(),
+            inverse_bind_column_major: joint.inverse_bind_matrix.to_cols_array(),
         });
         names.push_str(&joint.name);
     }
