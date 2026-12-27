@@ -109,7 +109,7 @@ impl EditorContext<'_> {
             return;
         }
         let ahead = self.runtime().viewer_camera().pose.as_ref().map(|pose| {
-            let forward = pose.rotation * Vec3::FORWARD;
+            let forward = pose.rotation * Vec3::NEG_Z;
             pose.position.translated(forward * AHEAD_M)
         });
         if let Some(pivot) = self.find_orbit_pivot().or(ahead) {

@@ -91,16 +91,10 @@ fn files_that_differ_only_in_their_extension_have_each_its_own_sidecar() {
     // A model refuses the image's sidecar, so this fails if it reads that file.
     folder.cook_model(&model, "engine://hero.glb");
     let manifest = folder.manifest();
-    let kind_of = |key: &str| {
-        manifest
-            .get("Assets")
-            .get(key)
-            .str_or("Kind", "")
-            .to_owned()
-    };
+    let kind_of = |key: &str| manifest["Assets"][key].str_or("Kind", "").to_owned();
     assert_eq!(kind_of("engine://hero.png"), "Texture");
     assert_eq!(kind_of("engine://hero.glb"), "Mesh");
-    assert!(manifest.get("Models").contains("engine://hero.glb"));
+    assert!(manifest["Models"].contains("engine://hero.glb"));
 }
 
 #[test]

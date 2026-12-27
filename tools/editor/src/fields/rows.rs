@@ -372,7 +372,7 @@ impl FieldRow {
         if let RowSource::Value(value) = &mut self.source
             && let [key] = &value.path[..]
         {
-            let start = start_values.get(key);
+            let start = &start_values[key];
             if *start != value.held() {
                 value.start = Some(start.clone());
                 self.item.can_reset = true;

@@ -48,10 +48,7 @@ fn every_game_has_a_project_with_the_name_of_its_folder() {
         let scene = project.default_scene.strip_prefix("game://").unwrap();
         let scene = std::fs::read(game.path().join("content").join(scene)).unwrap();
         let scene = Json::parse(&scene).unwrap();
-        assert_eq!(
-            scene.get("RequiredGameModule").as_str(),
-            Some(&*project.name)
-        );
+        assert_eq!(scene["RequiredGameModule"].as_str(), Some(&*project.name));
         count += 1;
     }
     assert!(count > 0);

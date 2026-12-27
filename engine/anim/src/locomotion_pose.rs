@@ -75,7 +75,7 @@ pub(crate) fn measure_foot_pose(
 ) -> FootPoseFeature {
     let [before_m, now_m] = poses.map(|pose| {
         let [hips, left, right] =
-            feature_joints(item, joints, pose, model_matrices).map(|joint| joint.0[3].xyz());
+            feature_joints(item, joints, pose, model_matrices).map(|joint| joint.w_axis.truncate());
         let ground = Vec3::new(hips.x, 0.0, hips.z);
         [left - ground, right - ground]
     });
@@ -356,7 +356,7 @@ fn steps_into_turn(intent: Vec2, first_step_turn_rad: f32, feet: &FootPoseFeatur
         return true;
     }
     let foot_on_turn_side = usize::from(intent.x >= 0.0);
-    let forward_mps = |foot: usize| feet.velocities_mps[foot].dot(Vec3::FORWARD);
+    let forward_mps = |foot: usize| feet.velocities_mps[foot].dot(Vec3::NEG_Z);
     forward_mps(foot_on_turn_side) > forward_mps(1 - foot_on_turn_side)
 }
 

@@ -280,7 +280,7 @@ fn every_conversation_opens_in_the_mode_that_the_person_picked() {
         });
         chat.send("hello", "");
         wait_until_idle(&mut chat);
-        assert_eq!(chat.current_mode_id(), picked);
+        assert_eq!(chat.current_mode_id(), Some(picked));
     }
 }
 
@@ -302,7 +302,7 @@ fn a_person_talks_to_the_agent() {
     assert_eq!(chat.session_id(), Some("fake-session-1"));
     assert_eq!(chat.modes().len(), 2);
     // The first preferred mode, "auto", is not offered.
-    assert_eq!(chat.current_mode_id(), "acceptEdits");
+    assert_eq!(chat.current_mode_id(), Some("acceptEdits"));
     assert_eq!(texts(&chat, EntryKind::User), ["블럭을 쌓아 줘"]);
     assert_eq!(
         texts(&chat, EntryKind::Assistant),
@@ -320,15 +320,15 @@ fn a_person_talks_to_the_agent() {
     let setup = texts(&chat, EntryKind::Assistant)[1].as_bytes();
     let setup = Json::parse(setup).unwrap();
     let folder = plana_platform::disk::path_text(&working_folder);
-    assert_eq!(setup.get("cwd").as_str(), Some(folder.as_str()));
+    assert_eq!(setup["cwd"].as_str(), Some(folder.as_str()));
     let token = json_object! {"name": "Authorization", "value": "Bearer secret"};
     let server = json_object! {
         "type": "http", "name": "plana", "url": "http://127.0.0.1:45123/mcp", "headers": vec![token],
     };
-    assert_eq!(setup.get("mcpServers"), &Json::from(vec![server]));
+    assert_eq!(setup["mcpServers"], Json::from(vec![server]));
 
     chat.set_mode("default");
-    wait_until(&mut chat, |chat| chat.current_mode_id() == "default");
+    wait_until(&mut chat, |chat| chat.current_mode_id() == Some("default"));
 
     chat.send("wait for me", "");
     wait_until(&mut chat, ChatSession::is_answering);
@@ -367,9 +367,9 @@ fn an_agent_that_takes_a_system_prompt_gets_the_instructions_there() {
     let replies = texts(&chat, EntryKind::Assistant);
     assert_eq!(replies[0], "Echo: hello");
     let setup = Json::parse(replies[1].as_bytes()).unwrap();
-    let prompt = setup.get("systemPrompt");
-    assert_eq!(prompt.get("mode").as_str(), Some("append"));
-    let text = prompt.get("content").at(0).get("text");
+    let prompt = &setup["systemPrompt"];
+    assert_eq!(prompt["mode"].as_str(), Some("append"));
+    let text = &prompt["content"][0]["text"];
     assert_eq!(text.as_str(), Some("Be brief."));
 }
 
@@ -753,5 +753,5 @@ fn the_chat_says_when_the_agent_cannot_reach_the_game() {
         ["Fake Agent cannot reach this game: it takes no MCP server over HTTP"]
     );
     let setup = Json::parse(texts(&chat, EntryKind::Assistant)[0].as_bytes()).unwrap();
-    assert_eq!(setup.get("mcpServers"), &Json::array());
+    assert_eq!(setup["mcpServers"], Json::array());
 }

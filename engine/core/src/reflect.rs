@@ -225,9 +225,9 @@ impl FieldInfo {
 /// The part of a field's schema that describes its numbers, inside optional values and lists.
 fn numbers_in(schema: &mut Json) -> &mut Json {
     if schema.contains("anyOf") {
-        numbers_in(schema.entry("anyOf").at_mut(0))
-    } else if schema.get("type").as_str() == Some("array") {
-        numbers_in(schema.entry("items"))
+        numbers_in(&mut schema["anyOf"][0])
+    } else if schema["type"].as_str() == Some("array") {
+        numbers_in(&mut schema["items"])
     } else {
         schema
     }
@@ -347,7 +347,7 @@ impl TypeInfo {
 
     pub fn check_required_fields(&self, object: &Json) -> Result<()> {
         for field in self.fields.iter().filter(|field| field.flags.required) {
-            if object.get(field.key).is_null() {
+            if object[field.key].is_null() {
                 let about = if field.description.is_empty() {
                     String::new()
                 } else {

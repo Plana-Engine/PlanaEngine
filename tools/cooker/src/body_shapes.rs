@@ -126,9 +126,9 @@ fn fit_limb(surface: &[SurfacePoint], start_m: Vec3, end_m: Vec3) -> Capsule {
     let along = (end_m - start_m).normalize();
     let across = along
         .cross(if along.z.abs() < 0.9 {
-            Vec3::FORWARD
+            Vec3::NEG_Z
         } else {
-            Vec3::UP
+            Vec3::Y
         })
         .normalize();
     let other = along.cross(across);
@@ -196,7 +196,7 @@ impl<'a> BodyMeasure<'a> {
 
     fn joint_m(&self, bone: BoneId) -> Option<Vec3> {
         let joint = self.avatar.joint_index(bone)?;
-        Some(self.bind_model[joint as usize].0[3].xyz())
+        Some(self.bind_model[joint as usize].w_axis.truncate())
     }
 
     /// MMD models skin the legs to helper joints that hang from the hips and copy the leg bones.

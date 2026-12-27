@@ -89,7 +89,7 @@ impl ParentSpace {
     /// `None` in a space that is scaled flat.
     fn to_local(&self, offset_m: DVec3) -> Option<DVec3> {
         let turned_back = |offset_m: DVec3, (rotation, scale): &(Quat, Vec3)| {
-            rotation.inverse() * offset_m / scale.as_dvec3()
+            rotation.inverse().as_dquat() * offset_m / scale.as_dvec3()
         };
         let local = self.0.iter().fold(offset_m, turned_back);
         local.is_finite().then_some(local)
@@ -151,14 +151,14 @@ impl DraggedEntity {
                 let rotation = (parent.inverse() * turn * self.global.rotation).normalize();
                 let degrees = pitch_yaw_roll_deg_of(rotation);
                 changed.set("Rotation", vector_to_json(degrees));
-                turn * from_pivot - from_pivot
+                turn.as_dquat() * from_pivot - from_pivot
             }
             GizmoMode::Scale => {
                 // The gizmo only multiplies, so its factor is the same in the parent's space.
                 changed.set("Scale", vector_to_json(grow(self.local.scale, pose.growth)));
                 // The others move away from the gizmo as they grow, so what is built of them stays together.
-                let along_axes = pivot.rotation.inverse() * from_pivot;
-                pivot.rotation * (along_axes * pose.growth.as_dvec3()) - from_pivot
+                let along_axes = pivot.rotation.inverse().as_dquat() * from_pivot;
+                pivot.rotation.as_dquat() * (along_axes * pose.growth.as_dvec3()) - from_pivot
             }
         };
         if moved_m != DVec3::ZERO || mode == GizmoMode::Move {
@@ -291,7 +291,7 @@ impl EditorContext<'_> {
                 y: bounds.max.y,
                 ..center_of(&bounds)
             },
-            direction: -Vec3::UP,
+            direction: Vec3::NEG_Y,
         };
         let surfaces = self.find_surfaces(&ray);
         let floor = surfaces.iter().find(|hit| !whole.contains(&hit.entity))?;

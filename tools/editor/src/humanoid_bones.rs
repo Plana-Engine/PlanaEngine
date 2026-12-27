@@ -43,9 +43,15 @@ const GROUPS: [(&str, &str, RangeInclusive<BoneId>); 3] = [
 /// The bones of the model that Details shows
 #[derive(Default)]
 pub(crate) struct HumanoidBones {
-    /// The model, and the revision of the asset manifest then.
-    inspected: Option<(String, u64)>,
-    /// What `humanoid_inspect` answered; `None` without a character.
+    /// `None` without a character.
+    inspected: Option<InspectedModel>,
+}
+
+struct InspectedModel {
+    path: String,
+    /// That of the asset manifest then.
+    revision: u64,
+    /// What `humanoid_inspect` answered; `None` when it failed.
     answer: Option<Json>,
 }
 
@@ -58,13 +64,13 @@ fn bone_label(bone: BoneId) -> String {
 
 /// The skinned model that the mesh is, or is a part of.
 fn find_skinned_model(assets: &AssetManager, mesh: &str) -> Option<String> {
-    let model = mesh.rsplit_once('/').map_or("", |(model, _)| model);
+    let whole = mesh.rsplit_once('/').map(|(whole, _)| whole);
     let is_skinned = |path: &&str| {
         let model = assets.cooked_model(path);
         model.is_some_and(|model| model.skeleton_path.is_some())
     };
-    [mesh, model]
-        .into_iter()
+    std::iter::once(mesh)
+        .chain(whole)
         .find(is_skinned)
         .map(str::to_owned)
 }
@@ -89,38 +95,37 @@ fn find_character_model(cx: &EditorContext, selected: EntityId) -> Option<String
 impl HumanoidBones {
     /// Asks again only when the model or its cooked files changed.
     pub(crate) fn inspect(&mut self, cx: &mut EditorContext, selected: EntityId) {
-        let model = find_character_model(cx, selected).unwrap_or_default();
+        let Some(path) = find_character_model(cx, selected) else {
+            self.inspected = None;
+            return;
+        };
         let revision = cx.runtime().assets().manifest_revision();
-        let asked = Some((model, revision));
-        if self.inspected == asked {
+        let known = self.inspected.as_ref();
+        if known.is_some_and(|known| known.path == path && known.revision == revision) {
             return;
         }
-        self.inspected = asked;
-        self.answer = None;
-        let model = self.model();
-        if !model.is_empty() {
-            let params = json_object! { "Model": model, "IncludeJoints": true };
-            let answer = cx
-                .commands
-                .invoke("humanoid_inspect", &params, &EditSource::Person);
-            if let Err(error) = &answer
-                && error.code != ErrorCode::NotFound
-            {
-                warn!("The bones of '{model}' cannot be shown: {error}");
-            }
-            self.answer = answer.ok();
+        let params = json_object! { "Model": path.as_str(), "IncludeJoints": true };
+        let answer = cx
+            .commands
+            .invoke("humanoid_inspect", &params, &EditSource::Person);
+        if let Err(error) = &answer
+            && error.code != ErrorCode::NotFound
+        {
+            warn!("The bones of '{path}' cannot be shown: {error}");
         }
-    }
-    fn model(&self) -> &str {
-        self.inspected.as_ref().map_or("", |(model, _)| model)
+        self.inspected = Some(InspectedModel {
+            path,
+            revision,
+            answer: answer.ok(),
+        });
     }
 
-    /// What the .cook.json says, else what the cooker found; empty for none.
-    fn joint_of(answer: &Json, bone: BoneId) -> &str {
+    /// What the .cook.json says, where an empty name takes the bone away, else what the cooker found.
+    fn joint_of(answer: &Json, bone: BoneId) -> Option<&str> {
         let name = bone.vrm_name();
-        let set = answer.get("SetInFile").find(name);
-        let joint = set.unwrap_or_else(|| answer.get("Bones").get(name));
-        joint.as_str().unwrap_or_default()
+        let set = answer["SetInFile"].get(name);
+        let joint = set.unwrap_or_else(|| &answer["Bones"][name]);
+        joint.as_str().filter(|joint| !joint.is_empty())
     }
 
     fn add_bone(
@@ -131,12 +136,10 @@ impl HumanoidBones {
         style: &str,
     ) {
         let name = bone.vrm_name();
-        let mut value = Self::joint_of(answer, bone).to_owned();
-        let is_cooked = answer.get("Bones").get(name).as_str().unwrap_or_default() == value;
-        if value.is_empty() {
-            value = cx.text("editor.bones.none");
-        }
-        if answer.get("SetInFile").contains(name) {
+        let joint = Self::joint_of(answer, bone);
+        let is_cooked = answer["Bones"][name].as_str() == joint;
+        let mut value = joint.map_or_else(|| cx.text("editor.bones.none"), str::to_owned);
+        if answer["SetInFile"].contains(name) {
             let note = if is_cooked {
                 "editor.bones.set_by_hand"
             } else {
@@ -156,21 +159,26 @@ impl HumanoidBones {
     }
 
     pub(crate) fn add_rows(&self, cx: &EditorContext, rows: &mut FieldRows) {
-        let Some(answer) = &self.answer else {
+        let Some(InspectedModel {
+            path,
+            answer: Some(answer),
+            ..
+        }) = &self.inspected
+        else {
             return;
         };
         let mut missing = Vec::new();
         // A model with no humanoid bone at all is most likely an animal or a prop, which lacks nothing.
-        if !answer.get("Bones").is_empty() {
-            let names = answer.get("MissingRequiredBones").elements().iter();
+        if !answer["Bones"].is_empty() {
+            let names = answer["MissingRequiredBones"].elements().iter();
             let bones = names.filter_map(|name| BoneId::parse(name.as_str()?));
-            missing.extend(bones.filter(|bone| Self::joint_of(answer, *bone).is_empty()));
+            missing.extend(bones.filter(|bone| Self::joint_of(answer, *bone).is_none()));
         }
         let title = cx.text("editor.bones.title");
         let first = rows.len();
         let is_open = rows.add_opener(Level::Section, SECTION.to_owned(), title);
         let note = if missing.is_empty() {
-            file_name(self.model()).to_owned()
+            file_name(path).to_owned()
         } else {
             cx.text_with("editor.bones.missing", [("count", missing.len().into())])
         };
@@ -197,7 +205,8 @@ impl HumanoidBones {
     }
 
     pub(crate) fn pick_joint(&self, cx: &mut EditorContext, bone: BoneId) {
-        let Some(answer) = &self.answer else {
+        let inspected = self.inspected.as_ref();
+        let Some(answer) = inspected.and_then(|model| model.answer.as_ref()) else {
             return;
         };
         let choice = |label: String, detail: String, joint: Json| DialogChoice {
@@ -212,10 +221,12 @@ impl HumanoidBones {
             choice(cx.text("editor.bones.find"), find_note, Json::Null),
             choice(cx.text("editor.bones.none"), none_note, Json::from("")),
         ];
-        for joint in answer.get("Joints").elements() {
-            let name = joint.as_str().unwrap_or_default();
+        for joint in answer["Joints"].elements() {
+            let Some(name) = joint.as_str() else {
+                continue;
+            };
             let mut bones = BoneId::ALL.iter().map(|&(_, bone)| bone);
-            let used_by = bones.find(|bone| Self::joint_of(answer, *bone) == name);
+            let used_by = bones.find(|bone| Self::joint_of(answer, *bone) == Some(name));
             let used_by = used_by.map(bone_label).unwrap_or_default();
             choices.push(choice(name.to_owned(), used_by, joint.clone()));
         }
@@ -228,14 +239,16 @@ impl HumanoidBones {
     }
 
     fn save_joint(&mut self, cx: &mut EditorContext, bone: BoneId, joint: Json) {
-        let model = self.model();
+        let Some(model) = &self.inspected else {
+            return;
+        };
         let mut bones = Json::object();
         bones.set(bone.vrm_name(), joint);
-        let params = json_object! { "Model": model, "Bones": bones };
+        let params = json_object! { "Model": model.path.as_str(), "Bones": bones };
         let Ok(saved) = cx.invoke("humanoid_set_bones", &params) else {
             return;
         };
-        cx.say_with("editor.bones.saved", [("file", saved.get("File").clone())]);
+        cx.say_with("editor.bones.saved", [("file", saved["File"].clone())]);
         self.inspected = None;
     }
 }

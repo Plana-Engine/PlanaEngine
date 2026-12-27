@@ -58,10 +58,10 @@ impl ContentFolder {
         })
     }
     pub fn assets(&self) -> &Json {
-        self.manifest.get("Assets")
+        &self.manifest["Assets"]
     }
     pub fn models(&self) -> &Json {
-        self.manifest.get("Models")
+        &self.manifest["Models"]
     }
     pub fn file_of(&self, name: &str) -> PathBuf {
         self.folder
@@ -131,14 +131,14 @@ impl<'a> AssetFollower<'a> {
     }
 
     fn follow_name(&mut self, name: &str) -> Result<()> {
-        if let Some(asset) = self.content.assets().find(name) {
+        if let Some(asset) = self.content.assets().get(name) {
             let cooked_path = cooked_path_of(asset);
             self.cooked_paths.insert(cooked_path.to_owned());
             self.add_skeleton_and_avatar(name);
             // A cooked mesh names its materials and a material its textures, in the metadata of the cooked file.
             return self.add_names_in_file(&self.content.cooked_file(cooked_path));
         }
-        if let Some(model) = self.content.models().find(name) {
+        if let Some(model) = self.content.models().get(name) {
             self.add_names(model.to_compact_text().as_bytes());
         }
         if name.ends_with(".json") && self.content.has_file(name) {

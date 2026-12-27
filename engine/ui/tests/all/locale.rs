@@ -96,8 +96,8 @@ fn a_new_language_changes_every_text_and_the_default_one_fills_its_gaps() {
     assert_eq!(shown(&locale), english);
     assert!(locale.text(title).glyphs.len() > korean_letters);
     let inspected = locale.test.ui.inspect();
-    assert_eq!(inspected.get("Language").as_str(), Some("en"));
-    assert_eq!(inspected.get("DefaultLanguage").as_str(), Some("ko"));
+    assert_eq!(inspected["Language"].as_str(), Some("en"));
+    assert_eq!(inspected["DefaultLanguage"].as_str(), Some("ko"));
 
     locale.test.ui.set_language("ko").unwrap();
     locale.test.update();
@@ -212,7 +212,7 @@ fn pseudo_localization_makes_every_string_longer_and_puts_it_in_brackets() {
 
     locale.test.ui.set_pseudo_localized(true);
     assert_eq!(
-        locale.test.ui.inspect().get("PseudoLocalized"),
+        &locale.test.ui.inspect()["PseudoLocalized"],
         &Json::Bool(true)
     );
     locale.test.update();

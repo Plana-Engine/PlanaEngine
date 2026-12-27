@@ -135,10 +135,10 @@ impl Chaser {
             return self.last_known_position;
         };
         let direction = match around % SEARCH_SPOTS_AROUND {
-            0 => Vec3::FORWARD,
-            1 => Vec3::RIGHT,
-            2 => -Vec3::FORWARD,
-            _ => -Vec3::RIGHT,
+            0 => Vec3::NEG_Z,
+            1 => Vec3::X,
+            2 => Vec3::Z,
+            _ => Vec3::NEG_X,
         };
         self.last_known_position
             .translated(direction * self.search_spot_distance_m)

@@ -17,7 +17,7 @@ const TRIANGLE: [Vec3; 3] = [
 /// A mesh that looks along +Z and whose vertices all follow joint 0 of their skin.
 fn add_skinned_mesh(glb: &mut GlbWriter, corners: &[Vec3]) {
     let count = corners.len();
-    let positions: Vec<f32> = corners.iter().flat_map(|at| at.to_array()).collect();
+    let positions: Vec<f32> = corners.iter().flat_map(Vec3::to_array).collect();
     let attributes = json_object! {
         "POSITION": glb.add_floats("VEC3", count, &positions),
         "NORMAL": glb.add_floats("VEC3", count, &[0.0, 0.0, 1.0].repeat(count)),
@@ -57,7 +57,7 @@ fn skin_at_rest(folder: &ContentFolder, mesh: &str, skeleton: &str) -> Vec<(Vec3
         let [x, y, z] = vertex.normal;
         (
             to_rest.transform_point3(vertex.position.into()),
-            (Mat3::from_mat4(&to_rest) * Vec3::new(x, y, z)).normalize(),
+            (Mat3::from_mat4(to_rest) * Vec3::new(x, y, z)).normalize(),
         )
     };
     assert_eq!(mesh.vertices.len(), mesh.skin_vertices.len());

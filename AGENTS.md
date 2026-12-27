@@ -74,7 +74,9 @@ Hold every change against these; cite rules by slug.
   Outputs for other modules go in the owner's `*Runtime` component.
   Link entities with `EntityRef`, never an `EntityId` or a name.
 - **Axes** (`axis-convention`): Right-handed, `+Y` up, meters; everything, cameras and lights too, faces local `-Z` with `+X` right.
-  Use the names in `plana_core::math`, not literals; JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.
+  Vectors, matrices and quaternions are those of `glam`, taken from `plana_core::math`: write `Vec3::NEG_Z`, `X`, `Y` and its yaw helpers, not literals.
+  A rotation that can be zero goes through `normalize_or_identity`, one from a matrix through `rotation_of`; `min` and `max` drop a NaN.
+  JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.
 - **Names** (`names`):
   - Type suffixes: `Config` given when a system or data is created, then never changed; `Params` tuning, Editor command arguments, values code computes and passes on, or `Gpu*Params`; `Settings` player choices, one render effect's values (saved or per frame), or this frame's debug drawing; `Description` what one resource or asset is made from, or a binary record; `Options` one call or CLI; `State` mutable runtime; `Info` query result; `Request` and `Message` what the traits of those names are for; `Item` array element or `UiList` row.
   - Undo reverts an edit (`UndoStack`), Rewind rolls back simulation, Replay plays recorded input; never a bare `Command` (`EditorCommand`, or `Commands` for ECS structural edits).
@@ -83,7 +85,7 @@ Hold every change against these; cite rules by slug.
   A panic is for a mistake in our own code.
 - **Say it in the type** (`say-it-in-the-type`):
   - A function returns what it reads; it does not fill a `&mut` target.
-  - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty path, `u32::MAX` or `-1`; convert where a file is read or written.
+  - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty text or path, `0`, `u32::MAX` or `-1`; convert where a file is read or written.
   - A value that counts only when a `bool` is set, or only for some kinds, goes into an `Option` or an enum with data.
   - No `bool` parameter that a caller cannot read; use an enum or two functions.
   - Values that belong together are one list of structs, not lists side by side; a group of fixed size is an array.

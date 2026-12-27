@@ -289,7 +289,7 @@ fn a_first_person_view_and_what_it_holds_turn_with_the_mouse_before_a_tick() {
         let run: &FirstPersonCameraRuntime = play.world.expect(camera);
         let yaw_deg = run.yaw_deg.0 - pending * rig.look_sensitivity_deg_per_unit;
         let turned = quat_from_pitch_yaw_roll_deg(Vec3::new(run.pitch_deg.0, yaw_deg, 0.0));
-        let away = scene.camera.forward - turned * Vec3::FORWARD;
+        let away = scene.camera.forward - turned * Vec3::NEG_Z;
         assert!(away.length() < 1e-4, "frame {frame}: view {away:?}");
         let placement = object_of(&scene, held).unwrap().placement;
         let offset = placement
@@ -298,7 +298,7 @@ fn a_first_person_view_and_what_it_holds_turn_with_the_mouse_before_a_tick() {
             .as_vec3();
         let away = offset - turned * HELD_OFFSET;
         assert!(away.length() < 1e-4, "frame {frame}: held {away:?}");
-        let away = placement.rotation * Vec3::FORWARD - scene.camera.forward;
+        let away = placement.rotation * Vec3::NEG_Z - scene.camera.forward;
         assert!(away.length() < 1e-4, "frame {frame}: held turned {away:?}");
     }
     assert!(frames_without_tick > 8);
@@ -318,7 +318,7 @@ fn add_walker(play: &mut Play) -> Walker {
     let skeleton = Skeleton {
         joints: vec![Joint {
             name: "Hips".into(),
-            bind_translation: Vec3::UP,
+            bind_translation: Vec3::Y,
             ..Joint::default()
         }],
         ..Skeleton::default()

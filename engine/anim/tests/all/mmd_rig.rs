@@ -140,8 +140,8 @@ fn a_retargeted_pose_keeps_its_legs_when_the_rig_cancels_the_hips_above_them() {
     assert_eq!(skipped, [0]);
 
     let mut pose = bind_pose(&skeleton);
-    let bend = Quat::from_axis_angle(Vec3::RIGHT, 0.4);
-    pose[hips as usize].rotation = Quat::from_axis_angle(Vec3::UP, 1.0);
+    let bend = Quat::from_axis_angle(Vec3::X, 0.4);
+    pose[hips as usize].rotation = Quat::from_axis_angle(Vec3::Y, 1.0);
     pose[leg as usize].rotation = bend;
     let mut scratch = MmdSolveScratch::default();
     solve_mmd_rig(&skeleton, &[], &skipped, &mut pose, &mut scratch);
@@ -154,13 +154,13 @@ fn a_chain_can_be_off_while_append_bones_follow_their_source() {
     let leg = leg();
     let mut pose = bind_pose(&leg);
     pose[LEG_IK as usize].translation = Vec3::new(0.05, 0.3, 0.12);
-    pose[HIP as usize].rotation = Quat::from_axis_angle(Vec3::RIGHT, 0.8);
+    pose[HIP as usize].rotation = Quat::from_axis_angle(Vec3::X, 0.8);
     pose[ROOT as usize].translation = Vec3::new(0.1, 0.0, -0.2);
     let stats = solve(&leg, false, &mut pose);
     assert_eq!((stats.ik_chains_solved, stats.ik_chains_disabled), (0, 1));
     assert_eq!(stats.appends_applied, 2);
     assert_eq!(pose[KNEE as usize].rotation, Quat::IDENTITY);
-    let expected = Quat::from_axis_angle(Vec3::RIGHT, 0.4);
+    let expected = Quat::from_axis_angle(Vec3::X, 0.4);
     assert!(pose[HIP_TWIST as usize].rotation.dot(expected).abs() > 1.0 - 1e-6);
     let follower = pose[ROOT_FOLLOWER as usize].translation;
     assert!(distance(follower, Vec3::new(0.1, 0.0, 0.3)) < 1e-6);

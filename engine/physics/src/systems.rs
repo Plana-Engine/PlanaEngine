@@ -24,7 +24,7 @@ use crate::components::{
     BodyMotionKind, Collider, CollisionMessage, LockedAxes, PHYSICS_WRITE, PhysicsKey, RigidBody,
     RigidBodyRuntime, Sensor, SensorEnteredMessage, SensorExitedMessage, SensorRuntime,
 };
-use crate::convert::{position_of, quat_of, vec3_of};
+use crate::convert::{position_of, quat_of};
 use crate::draw::debug_draw;
 use crate::layers::{DEFAULT_LAYER, Layers, PhysicsLayersParams};
 use crate::physics_world::PhysicsWorld;
@@ -420,8 +420,8 @@ fn sync_to_world(
             (body.position, body.rotation) = place;
         }
         if let Some(runtime) = runtimes.get_mut(entity) {
-            runtime.linear_velocity_mps = vec3_of(moved.linvel());
-            runtime.angular_velocity_rad_per_sec = vec3_of(moved.angvel());
+            runtime.linear_velocity_mps = moved.linvel().as_vec3();
+            runtime.angular_velocity_rad_per_sec = moved.angvel().as_vec3();
         }
     }
 }

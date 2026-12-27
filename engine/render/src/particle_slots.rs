@@ -40,7 +40,7 @@ impl EmitterSlots {
         let packed = GpuParticleSpawn {
             offset: from_anchor(spawn.origin),
             previous_offset: from_anchor(self.last_spawn_origin.unwrap_or(spawn.origin)),
-            axis: safe_normalize(spawn.axis, Vec3::FORWARD)
+            axis: safe_normalize(spawn.axis, Vec3::NEG_Z)
                 .extend(0.0)
                 .to_array(),
             emitter_index: self.emitter_index,

@@ -101,7 +101,7 @@ impl HumanoidJoints {
 
     fn measure_leg(&mut self, skeleton: &Skeleton) {
         let bind = skeleton.bind_model_matrices();
-        let position = |joint: u32| -> Vec3 { bind[joint as usize].0[3].xyz() };
+        let position = |joint: u32| -> Vec3 { bind[joint as usize].w_axis.truncate() };
         let left = self.legs[0];
         let (Some(thigh), Some(calf), Some(foot)) = (left.thigh, left.calf, left.foot) else {
             return;

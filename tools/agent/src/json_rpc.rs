@@ -78,8 +78,8 @@ pub fn run_requests(
 /// A playtest or a check runs without an error and still says that the game failed it.
 fn says_success(answer: &Json) -> bool {
     answer
-        .find("result")
-        .is_some_and(|result| result.get("Passed").as_bool() != Some(false))
+        .get("result")
+        .is_some_and(|result| result["Passed"].as_bool() != Some(false))
 }
 
 /// Also answers a request without an id, whose failure would stay unseen otherwise.
@@ -110,12 +110,12 @@ fn answer(commands: &mut EditorCommands, request: &Json, source: &EditSource) ->
             "Request must be a JSON object",
         );
     }
-    let id = request.get("id");
-    let Some(method) = request.get("method").as_str() else {
+    let id = &request["id"];
+    let Some(method) = request["method"].as_str() else {
         return failure(id, INVALID_REQUEST, "Missing or non-string 'method' field");
     };
     let no_params = Json::object();
-    let params = match request.get("params") {
+    let params = match &request["params"] {
         Json::Null => &no_params,
         params @ Json::Object(_) => params,
         _ => return failure(id, INVALID_PARAMS, "'params' must be a JSON object"),

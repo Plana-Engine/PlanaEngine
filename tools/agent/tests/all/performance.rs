@@ -10,7 +10,7 @@ fn the_slowest_systems_are_listed_until_measuring_starts_again() {
         .call("sim_step", json_object! { "Frames": 3 })
         .unwrap();
     let mut inspect = |params| engine.call("perf_inspect", params);
-    let count = |told: Json| told.get("SystemsMs").elements().len();
+    let count = |told: Json| told["SystemsMs"].elements().len();
     assert_eq!(count(inspect(Json::object()).unwrap()), 5);
     assert_eq!(count(inspect(json_object! { "MaxSystems": 2 }).unwrap()), 2);
     assert!(count(inspect(json_object! { "MaxSystems": 0 }).unwrap()) > 5);
@@ -19,6 +19,6 @@ fn the_slowest_systems_are_listed_until_measuring_starts_again() {
 
     engine.call("perf_reset", Json::object()).unwrap();
     let told = engine.call("perf_inspect", Json::object()).unwrap();
-    let recent = told.get("FrameWallTimeMs").get("RecentFrames");
+    let recent = &told["FrameWallTimeMs"]["RecentFrames"];
     assert_eq!(recent.as_u64(), Some(0));
 }

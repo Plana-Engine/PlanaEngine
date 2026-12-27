@@ -141,7 +141,7 @@ fn create_waves(gpu: &Gpu) -> (wgpu::Texture, wgpu::TextureView) {
 
 /// The x axis of something that lies on the water, along x and z.
 fn level_axis_x(rotation: Quat) -> [f32; 2] {
-    let axis = rotation * Vec3::RIGHT;
+    let axis = rotation * Vec3::X;
     Vec2::new(axis.x, axis.z).normalize().to_array()
 }
 

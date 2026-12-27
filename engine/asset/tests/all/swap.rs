@@ -29,7 +29,7 @@ impl Cooked {
     }
 
     fn count_loads(&self) -> Option<u64> {
-        self.assets.inspect().get("CompletedAsyncLoads").as_u64()
+        self.assets.inspect()["CompletedAsyncLoads"].as_u64()
     }
 }
 
@@ -85,7 +85,7 @@ fn a_manifest_leaves_unused_unchanged_and_made_assets_alone() {
 
     cooked.load_routes(&[("engine://rock", TWO), ("engine://made", TWO)]);
     assert_eq!(cooked.count_loads(), loads_before);
-    assert_eq!(cooked.assets.inspect().get("AliveMeshes").as_u64(), Some(1));
+    assert_eq!(cooked.assets.inspect()["AliveMeshes"].as_u64(), Some(1));
 }
 
 #[test]

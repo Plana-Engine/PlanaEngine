@@ -20,7 +20,7 @@ pub(crate) struct KeyRange {
 
 /// A color without an alpha is opaque.
 pub(crate) fn read_color(color: &Json) -> Vec4 {
-    let channel = |place| color.at(place).as_f32();
+    let channel = |place: usize| color[place].as_f32();
     let or_dark = |place| channel(place).unwrap_or(0.0);
     Vec4::new(
         or_dark(0),
@@ -32,8 +32,8 @@ pub(crate) fn read_color(color: &Json) -> Vec4 {
 
 pub fn read_life_keys(keys: &Json) -> Vec<LifeKey> {
     let read = |key: &Json| LifeKey {
-        life: key.at(0).as_f64().unwrap_or(0.0),
-        value: key.at(1).clone(),
+        life: key[0].as_f64().unwrap_or(0.0),
+        value: key[1].clone(),
     };
     keys.elements().iter().map(read).collect()
 }

@@ -116,10 +116,10 @@ impl EditorCommand {
     /// Describes a parameter by what the world of this game holds, such as the names of its component types.
     #[must_use]
     pub(crate) fn with_parameter_schema(mut self, key: &str, schema: Json) -> Self {
-        let parameter = self.input_schema.entry("properties").entry(key);
+        let parameter = &mut self.input_schema["properties"][key];
         let plain = std::mem::replace(parameter, schema);
         for kept in ["description", "default"] {
-            if let Some(value) = plain.find(kept) {
+            if let Some(value) = plain.get(kept) {
                 parameter.set(kept, value.clone());
             }
         }
@@ -152,10 +152,7 @@ fn schema_with_defaults<P: Reflect>() -> Json {
             .find_field(key)
             .is_some_and(|field| field.flags.required);
         if !says_nothing && !is_required {
-            schema
-                .entry("properties")
-                .entry(key)
-                .set("default", value.clone());
+            schema["properties"][key].set("default", value.clone());
         }
     }
     schema

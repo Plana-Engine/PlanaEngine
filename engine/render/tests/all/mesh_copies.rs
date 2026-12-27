@@ -107,7 +107,7 @@ fn copies_of_a_mesh_look_the_same_as_objects_of_their_own() {
     let Some(mut stage) = Stage::open() else {
         return;
     };
-    let turn = Quat::from_axis_angle(Vec3::UP, 0.5);
+    let turn = Quat::from_axis_angle(Vec3::Y, 0.5);
     let position = Vec3::new(0.4, 0.0, 0.3);
     let in_model = Mat4::from_scale_rotation_translation(
         Vec3::new(0.6, 1.6, 1.0),
@@ -123,7 +123,7 @@ fn copies_of_a_mesh_look_the_same_as_objects_of_their_own() {
         },
         MeshCopy {
             scale: 0.6,
-            rotation: Quat::from_axis_angle(Vec3::UP, 3.9),
+            rotation: Quat::from_axis_angle(Vec3::Y, 3.9),
             ..copy(Vec3::new(1.6, 0.0, 0.5), 500.0)
         },
     ];
@@ -195,7 +195,7 @@ fn wind_bends_plants_from_the_root_up_and_their_shadows_with_them() {
         pole.mesh_to_model = Some(Mat4::from_scale_rotation_translation(
             Vec3::new(0.3, 2.0, 0.3),
             Quat::IDENTITY,
-            Vec3::UP,
+            Vec3::Y,
         ));
         add_copies(&mut scene, pole, vec![copy(Vec3::ZERO, 500.0)]);
         scene
@@ -211,7 +211,7 @@ fn wind_bends_plants_from_the_root_up_and_their_shadows_with_them() {
         let mut scene = windy(speed_mps, PLANT);
         scene.camera.world_origin = WorldPosition::new(1.2, 0.6, -0.8);
         scene.camera.forward = Vec3::new(0.05, -1.0, -0.05).normalize();
-        scene.camera.up = Vec3::FORWARD;
+        scene.camera.up = Vec3::NEG_Z;
         draw(&mut stage, &scene, 3)
     });
     assert!(differing_share(&still, &bent) > 0.02);
@@ -264,7 +264,7 @@ fn copies_throw_shadows_where_the_sun_is_ray_traced_too() {
         let mut scene = under_roof(is_copy);
         scene.post_process.anti_aliasing = AntiAliasingMode::Taa;
         scene.post_process.ray_traced_shadows = true;
-        scene.direction_to_sun = Vec3::UP;
+        scene.direction_to_sun = Vec3::Y;
         middle_red(&draw(&mut stage, &scene, 12))
     });
     assert!((of_copy - of_object).abs() <= 4, "{of_copy}, {of_object}");

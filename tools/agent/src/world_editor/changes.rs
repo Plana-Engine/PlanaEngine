@@ -55,19 +55,19 @@ impl EntityChanges {
 
 /// The parent that `components` name, when they name one.
 fn parent_in(components: &Json) -> Option<Uuid> {
-    let parent = components.get("ChildOf").get("Parent").as_str()?;
+    let parent = components["ChildOf"]["Parent"].as_str()?;
     Uuid::parse(parent).filter(|uuid| uuid.is_valid())
 }
 
 pub(super) fn sets_no_parent(components: &Json) -> bool {
-    let parent = components.get("ChildOf").find("Parent");
+    let parent = components["ChildOf"].get("Parent");
     parent.is_none_or(|parent| parent.as_str().is_some_and(str::is_empty))
         || (parent.is_some_and(Json::is_string) && parent_in(components).is_none())
 }
 
 /// The parent the entity has once the components are applied.
 fn parent_after(world: &World, entity: Option<EntityId>, components: &Json) -> Option<Uuid> {
-    if components.get("ChildOf").contains("Parent") {
+    if components["ChildOf"].contains("Parent") {
         return parent_in(components);
     }
     let parent = world.get::<ChildOf>(entity?)?.parent.id;
@@ -172,7 +172,7 @@ fn with_kept_place(
             ));
         }
         let to_parent = parent.rotation.inverse();
-        let offset = to_parent * place.position.offset_from(parent.position);
+        let offset = to_parent.as_dquat() * place.position.offset_from(parent.position);
         local.position = WorldPosition::default() + offset / parent.scale.as_dvec3();
         local.rotation = (to_parent * place.rotation).normalize();
         local.scale = place.scale / parent.scale;
@@ -198,8 +198,8 @@ fn fill_kept_numbers(asked: &Json, now: &Json) -> Json {
     let mut filled = asked.clone();
     if asked.elements().len() == now.elements().len() {
         for (index, number) in now.elements().iter().enumerate() {
-            if asked.at(index).is_null() && number.is_number() {
-                *filled.at_mut(index) = number.clone();
+            if asked[index].is_null() && number.is_number() {
+                filled[index] = number.clone();
             }
         }
     }
@@ -209,7 +209,7 @@ fn fill_kept_numbers(asked: &Json, now: &Json) -> Json {
 fn read_field(world: &World, entity: EntityId, component: &str, field: &str) -> Json {
     let pool = world.pool_by_name(component);
     let values = pool.and_then(|pool| pool.read_json(entity, FieldFilter::Saved));
-    values.map_or(Json::Null, |values| values.get(field).clone())
+    values.map_or(Json::Null, |values| values[field].clone())
 }
 
 /// The fields of the components whose list of numbers is given only in part.
@@ -235,7 +235,7 @@ impl WorldEditor<'_> {
         for (component, field, value) in list_partial_fields(&whole.components) {
             let now = read_field(self.world(), entity, component, field);
             let filled = fill_kept_numbers(value, &now);
-            changes.components.entry(component).set(field, filled);
+            changes.components[component].set(field, filled);
         }
         if let Some(name) = changes.name.take() {
             let name = name.trim();
@@ -273,7 +273,7 @@ impl WorldEditor<'_> {
         if let Some(target) = changes.look_at {
             let place = self.world().get::<Transform>(entity);
             let mut turned = place.cloned().unwrap_or_default();
-            turned.look_at(target, Vec3::UP);
+            turned.look_at(target, Vec3::Y);
             let rotation = turned.rotation.to_json(FieldFilter::Editable);
             let components = json_object! { "Transform": json_object! { "Rotation": rotation } };
             self.apply_fields(entity, &components)?;
@@ -329,11 +329,11 @@ impl WorldEditor<'_> {
         let uuid = self.world().entities().uuid(entity).unwrap_or_default();
         if let Some(edits) = self.scene_edits().find(uuid) {
             let fields = if edits.is_spawned() {
-                edits.spawned_entry.get("Components").find(component)
+                edits.spawned_entry["Components"].get(component)
             } else {
                 edits.changed_fields.get(component)
             };
-            if let Some(value) = fields.and_then(|fields| fields.find(field)) {
+            if let Some(value) = fields.and_then(|fields| fields.get(field)) {
                 return Ok(value.clone());
             }
         }
@@ -355,7 +355,7 @@ impl WorldEditor<'_> {
         if !components.is_null() {
             world.check_components_json(entity, components, FieldFilter::Editable)?;
         }
-        if changes.look_at.is_some() && components.get("Transform").contains("Rotation") {
+        if changes.look_at.is_some() && components["Transform"].contains("Rotation") {
             bail!(
                 "LookAt and Transform.Rotation both set the entity's rotation; give only one of them"
             );

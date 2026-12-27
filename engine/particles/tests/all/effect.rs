@@ -179,8 +179,8 @@ fn a_wrong_effect_file_names_the_place_of_its_first_problem() {
     old_version.set("SchemaVersion", 0);
     assert!(parse_error(&old_version).starts_with("SchemaVersion"));
     let mut same_names = one_emitter("{}");
-    let twice = same_names.get("Emitters").elements()[0].clone();
-    same_names.entry("Emitters").push(twice);
+    let twice = same_names["Emitters"].elements()[0].clone();
+    same_names["Emitters"].push(twice);
     assert_eq!(
         parse_error(&same_names),
         "Emitters[1].Name: two emitters share this name"
@@ -334,7 +334,7 @@ fn check_sprite_refused(render: &str, start: &str) {
     let mut render = json(render);
     render.set("Type", "Sprite");
     let mut effect = one_emitter("{}");
-    let Json::Array(emitters) = effect.entry("Emitters") else {
+    let Json::Array(emitters) = &mut effect["Emitters"] else {
         panic!("a list");
     };
     emitters[0].set("Render", render);

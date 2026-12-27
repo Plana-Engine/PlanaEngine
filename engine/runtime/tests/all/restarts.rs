@@ -33,7 +33,7 @@ fn a_swapped_game_goes_on_as_if_nothing_happened() {
 
     // The recording begins at the swap and holds everything it needs.
     let recording = play.build_replay().unwrap();
-    assert_eq!(recording.get("TickCount").as_u64(), Some(50));
+    assert_eq!(recording["TickCount"].as_u64(), Some(50));
     play.start_replay(&recording, None).unwrap();
     play.watch();
     assert_eq!(play.matches_recording(), Some(true));
@@ -76,6 +76,24 @@ fn a_swapped_game_runs_the_new_code() {
     let heroes = play.world.query::<(&Hero, &Transform)>();
     assert!((heroes.first().unwrap().1.position.y - 1.0).abs() < 1.0e-9);
     assert!(play.world.pool_by_name(Shield::NAME).is_some());
+}
+
+#[test]
+fn unsaved_values_of_a_component_the_new_build_lacks_do_not_block_saving() {
+    let mut play = Play::new();
+    play.swap_game(Some(Box::new(NextBuild))).unwrap();
+    let entity = play.entity(CRATE).unwrap();
+    let (world, edits) = play.world_and_edits();
+    world.insert(entity, Shield { strength: 2.0 });
+    edits.record_fields(world, entity, Shield::NAME, &["Strength"]);
+    play.edit_x(CRATE, 6.0);
+
+    let dropped = play.swap_game(Some(Box::new(ArenaGame))).unwrap();
+    assert_eq!(dropped, ["Shield: no such component in this build"]);
+    let edits = play.scene_edits().to_json().to_canonical_text();
+    assert!(!edits.contains("Shield") && edits.contains("Transform"));
+    let scene = play.scene_path().unwrap().to_owned();
+    play.save_scene(&scene).unwrap();
 }
 
 /// Two systems in a circle.

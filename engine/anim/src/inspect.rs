@@ -276,7 +276,7 @@ fn avatar_to_json(avatar: &Avatar, model_matrices: &[Mat4]) -> Json {
             "JointName": mapping.joint_name.as_str(),
         };
         if let Some(model) = model_matrices.get(joint as usize) {
-            mapped.set("ModelPositionM", vec3(model.0[3].xyz()));
+            mapped.set("ModelPositionM", vec3(model.w_axis.truncate()));
         }
         bones.set(bone.vrm_name(), mapped);
     }

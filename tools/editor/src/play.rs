@@ -103,7 +103,7 @@ impl EditorContext<'_> {
         } else {
             "editor.status.stopped"
         });
-        let skipped = stopped.get("SkippedEditEntities").elements().len();
+        let skipped = stopped["SkippedEditEntities"].elements().len();
         if skipped > 0 {
             let note = self.text_with("editor.status.restore_skipped", [("count", skipped.into())]);
             self.add_status(&format!("; {note}"));

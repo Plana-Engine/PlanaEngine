@@ -76,7 +76,7 @@ fn a_player_on_a_lift_keeps_the_feet_on_it_and_the_body_over_them() {
         let mut ride = Ride::new();
         let bones = [BoneId::LeftFoot, BoneId::Hips];
         let standing_m = bones.map(|bone| ride.bone(bone).y);
-        ride.go(Vec3::UP * rise_m, 3.0);
+        ride.go(Vec3::Y * rise_m, 3.0);
         for tick in 0..240 {
             ride.session.ticks(1);
             for (bone, standing_m) in bones.into_iter().zip(standing_m) {

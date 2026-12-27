@@ -25,8 +25,8 @@ fn a_wrong_playtest_is_listed_beside_the_other_wrong_files() {
         config.files.game_content_root = Some(game);
     });
     let answer = engine.call("content_check", Json::object()).unwrap();
-    assert!(answer.get("CheckedFiles").as_u64() >= Some(3));
-    let problems = answer.get("Problems").elements();
+    assert!(answer["CheckedFiles"].as_u64() >= Some(3));
+    let problems = answer["Problems"].elements();
     let expected = [
         ("game://notes.json", "nothing in the engine reads this file"),
         ("game://playtests/cut.playtest.json", "parse error"),

@@ -37,10 +37,10 @@ fn refusal(emitters: &str) -> String {
     error.message
 }
 fn emitter(effect: &Json, name: &str) -> Json {
-    to_keyed(effect).get("Emitters").get(name).clone()
+    to_keyed(effect)["Emitters"][name].clone()
 }
 fn order(effect: &Json) -> Json {
-    to_keyed(effect).get("EmitterOrder").clone()
+    to_keyed(effect)["EmitterOrder"].clone()
 }
 
 #[test]
@@ -50,12 +50,9 @@ fn a_given_value_replaces_the_old_one_and_the_rest_stays() {
         r#"{"sparks": {"Spawn": {"RatePerSec": 120.0}, "Init": {"Size": {"M": 0.4}}}}"#,
     );
     let sparks = emitter(&changed, "sparks");
-    assert_eq!(*sparks.get("Spawn").get("RatePerSec"), Json::from(120.0));
-    assert_eq!(*sparks.get("Init").get("Size").get("M"), Json::from(0.4));
-    assert_eq!(
-        *sparks.get("Init").get("ConeVelocity").get("SpeedMps"),
-        Json::from(2.0)
-    );
+    assert_eq!(sparks["Spawn"]["RatePerSec"], Json::from(120.0));
+    assert_eq!(sparks["Init"]["Size"]["M"], Json::from(0.4));
+    assert_eq!(sparks["Init"]["ConeVelocity"]["SpeedMps"], Json::from(2.0));
 }
 
 #[test]
@@ -67,18 +64,15 @@ fn emitters_and_modules_are_added_changed_and_removed_by_name() {
     );
     assert_eq!(order(&changed), json(r#"["sparks", "embers"]"#));
     let sparks = emitter(&changed, "sparks");
-    assert!(!sparks.get("Init").contains("Size"));
-    assert_eq!(
-        *sparks.get("Update").get("Drag").get("PerSec"),
-        Json::from(1.0)
-    );
-    assert!(emitter(&changed, "embers").get("Init").contains("Lifetime"));
+    assert!(!sparks["Init"].contains("Size"));
+    assert_eq!(sparks["Update"]["Drag"]["PerSec"], Json::from(1.0));
+    assert!(emitter(&changed, "embers")["Init"].contains("Lifetime"));
 
     let ribbon = patched(&changed, r#"{"sparks": {"Render": {"Type": "Ribbon"}}}"#);
     let ribbon = emitter(&ribbon, "sparks");
-    assert_eq!(*ribbon.get("Render").get("EmissiveNits"), Json::from(500.0));
-    assert!(ribbon.get("Update").contains("Drag"));
-    assert!(!ribbon.get("Update").contains("Dissolve"));
+    assert_eq!(ribbon["Render"]["EmissiveNits"], Json::from(500.0));
+    assert!(ribbon["Update"].contains("Drag"));
+    assert!(!ribbon["Update"].contains("Dissolve"));
 }
 
 #[test]
@@ -86,23 +80,23 @@ fn every_module_and_option_can_be_added_with_its_starting_values() {
     let mut effect = patched(&sparks(), r#"{"embers": {}}"#);
     let schema = sections::json_schema();
     for list in ["Init", "Update"] {
-        for name in schema.get(list).members().keys() {
+        for name in schema[list].members().keys() {
             effect = patched(
                 &effect,
                 &format!(r#"{{"embers": {{"{list}": {{"{name}": {{}}}}}}}}"#),
             );
         }
     }
-    for option in schema.get("RenderOptions").members().keys() {
+    for option in schema["RenderOptions"].members().keys() {
         effect = patched(
             &effect,
             &format!(r#"{{"embers": {{"Render": {{"{option}": {{}}}}}}}}"#),
         );
     }
     let embers = emitter(&effect, "embers");
-    let added = embers.get("Update").members().len();
-    assert_eq!(added, schema.get("Update").members().len());
-    for kind in schema.get("Render").members().keys() {
+    let added = embers["Update"].members().len();
+    assert_eq!(added, schema["Update"].members().len());
+    for kind in schema["Render"].members().keys() {
         patched(
             &effect,
             &format!(r#"{{"sparks": {{"Render": {{"Type": "{kind}"}}}}}}"#),
@@ -122,15 +116,11 @@ fn an_emitter_is_renamed_or_copied_and_a_new_one_glows_like_its_effect() {
     );
     assert_eq!(emitter(&changed, "sparks_2"), emitter(&changed, "sparks"));
     let dust = emitter(&changed, "dust");
-    assert_eq!(*dust.get("Render").get("EmissiveNits"), Json::from(1000.0));
+    assert_eq!(dust["Render"]["EmissiveNits"], Json::from(1000.0));
 
     let dark = patched(&sparks(), r#"{"sparks": null}"#);
     let dark = patched(&dark, r#"{"dust": {}}"#);
-    assert!(
-        !emitter(&dark, "dust")
-            .get("Render")
-            .contains("EmissiveNits")
-    );
+    assert!(!emitter(&dark, "dust")["Render"].contains("EmissiveNits"));
 }
 
 #[test]
@@ -164,10 +154,10 @@ fn taking_back_an_older_edit_keeps_the_newer_ones() {
     let reverted = revert(&before, &after, &now);
     Effect::parse(&reverted, "effect").expect("it is still an effect");
     let sparks = emitter(&reverted, "sparks");
-    assert_eq!(*sparks.get("Spawn").get("RatePerSec"), Json::from(60.0));
-    assert_eq!(*sparks.get("Init").get("Size").get("M"), Json::from(0.2));
-    assert_eq!(*sparks.get("MaxParticles"), Json::from(32));
-    assert!(sparks.get("Init").contains("Rotation"));
+    assert_eq!(sparks["Spawn"]["RatePerSec"], Json::from(60.0));
+    assert_eq!(sparks["Init"]["Size"]["M"], Json::from(0.2));
+    assert_eq!(sparks["MaxParticles"], Json::from(32));
+    assert!(sparks["Init"].contains("Rotation"));
     assert_eq!(order(&reverted), json(r#"["sparks", "smoke", "embers"]"#));
 
     assert_eq!(revert(&before, &after, &after), before);
@@ -177,23 +167,13 @@ fn taking_back_an_older_edit_keeps_the_newer_ones() {
 #[test]
 fn the_schema_tells_limits_defaults_and_where_a_section_fits() {
     let schema = sections::json_schema();
-    let bounce = schema
-        .get("Update")
-        .get("DepthCollision")
-        .get("properties")
-        .get("Bounce")
-        .clone();
-    assert_eq!(*bounce.get("minimum"), Json::from(0.0));
-    assert_eq!(*bounce.get("maximum"), Json::from(1.0));
-    assert!((bounce.get("default").as_f64().unwrap_or(0.0) - 0.3).abs() < 1e-6);
-    let dissolve = schema.get("Update").get("Dissolve");
-    assert_eq!(*dissolve.get("Renderers"), json(r#"["Sprite"]"#));
-    assert!(dissolve.get("StartsWith").contains("Texture"));
-    assert!(
-        schema
-            .get("Emitter")
-            .get("properties")
-            .contains("MaxParticles")
-    );
-    assert_eq!(schema.get("Render").members().len(), 4);
+    let bounce = schema["Update"]["DepthCollision"]["properties"]["Bounce"].clone();
+    assert_eq!(bounce["minimum"], Json::from(0.0));
+    assert_eq!(bounce["maximum"], Json::from(1.0));
+    assert!((bounce["default"].as_f64().unwrap_or(0.0) - 0.3).abs() < 1e-6);
+    let dissolve = &schema["Update"]["Dissolve"];
+    assert_eq!(dissolve["Renderers"], json(r#"["Sprite"]"#));
+    assert!(dissolve["StartsWith"].contains("Texture"));
+    assert!(schema["Emitter"]["properties"].contains("MaxParticles"));
+    assert_eq!(schema["Render"].members().len(), 4);
 }

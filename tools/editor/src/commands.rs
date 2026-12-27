@@ -249,9 +249,9 @@ pub(crate) fn run_command(cx: &mut EditorContext, panels: &mut Panels, command: 
             let viewer = cx.runtime_mut().viewer_camera_mut();
             viewer.look_in_perspective();
         }
-        Command::ViewTop => cx.look_along(-Vec3::UP),
-        Command::ViewFront => cx.look_along(Vec3::FORWARD),
-        Command::ViewSide => cx.look_along(-Vec3::RIGHT),
+        Command::ViewTop => cx.look_along(Vec3::NEG_Y),
+        Command::ViewFront => cx.look_along(Vec3::NEG_Z),
+        Command::ViewSide => cx.look_along(Vec3::NEG_X),
         Command::SnapToFloor => {
             // End in the Outliner goes to its last row.
             if !cx.desk.was_pressed_on_outliner && cx.require_selected().is_some() {

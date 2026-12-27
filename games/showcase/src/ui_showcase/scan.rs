@@ -119,8 +119,8 @@ impl ScanView {
     }
 
     fn rotation(&self) -> Quat {
-        Quat::from_axis_angle(Vec3::UP, Radians::from(self.yaw).0)
-            * Quat::from_axis_angle(Vec3::RIGHT, Radians::from(self.pitch).0)
+        Quat::from_axis_angle(Vec3::Y, Radians::from(self.yaw).0)
+            * Quat::from_axis_angle(Vec3::X, Radians::from(self.pitch).0)
     }
 }
 
@@ -133,10 +133,10 @@ struct MeasuredTarget {
 
 impl MeasuredTarget {
     fn new(target: &ScanTarget, place: &Transform, eye: &Transform, lens: &Projection) -> Self {
-        let middle = place.position.translated(Vec3::UP * target.height_m);
+        let middle = place.position.translated(Vec3::Y * target.height_m);
         let offset = middle.offset_from(eye.position).as_vec3();
         let distance_m = offset.length();
-        let cosine = safe_normalize(offset, Vec3::FORWARD).dot(eye.forward());
+        let cosine = safe_normalize(offset, Vec3::NEG_Z).dot(eye.forward());
         let half_fov = Radians::from(lens.fov_y_deg).0 * 0.5;
         let view_height_m = 2.0 * distance_m * half_fov.tan();
         let frame_pixels = if view_height_m > 0.0 {

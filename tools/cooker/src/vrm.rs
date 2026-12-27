@@ -468,7 +468,7 @@ pub fn humanoid_faces_negative_z(
     let left_to_right_x = |left: BoneId, right: BoneId| {
         let place_x = |bone| {
             let node = avatar.joint_index(bone)?;
-            Some(node_global_bind[node as usize].0[3].x)
+            Some(node_global_bind[node as usize].w_axis.x)
         };
         place_x(left)
             .zip(place_x(right))

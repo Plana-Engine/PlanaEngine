@@ -214,7 +214,7 @@ fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
         let mut described = describe_entity(world, entity);
         if !shows_all {
             let mut kept = Json::object();
-            for (name, component) in described.get("Components").members() {
+            for (name, component) in described["Components"].members() {
                 if shown.contains(name) {
                     kept.set(name.as_str(), component.clone());
                 }

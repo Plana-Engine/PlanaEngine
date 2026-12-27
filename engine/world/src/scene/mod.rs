@@ -80,7 +80,7 @@ impl SceneFile {
         if !root.is_object() {
             bail!("scene root must be a JSON object");
         }
-        let version = root.find("SchemaVersion");
+        let version = root.get("SchemaVersion");
         if version.and_then(Json::as_i32) != Some(SCHEMA_VERSION) {
             bail!(
                 "scene SchemaVersion must be {SCHEMA_VERSION} (found {}); convert an older scene with python \
@@ -348,7 +348,7 @@ pub fn scene_to_json(world: &World) -> Json {
 /// What a scene file holds about the entity, with every field and with links as UUIDs.
 pub fn make_scene_entry(world: &World, entity: EntityId) -> Json {
     let mut entry = world.entity_to_json(entity, FieldFilter::Saved);
-    let mut components = scene_components_of(world, entity, entry.get("Components"));
+    let mut components = scene_components_of(world, entity, &entry["Components"]);
     clear_runtime_links(world, &mut components);
     entry.set("Components", components);
     entry
@@ -371,14 +371,14 @@ pub fn scene_components_of(world: &World, entity: EntityId, serialized: &Json) -
             kept.set(component, fields.clone());
             continue;
         }
-        let prefab_fields = from_prefab.get(component);
+        let prefab_fields = &from_prefab[component];
         for (key, value) in fields
             .members()
             .iter()
             .filter(|(key, _)| is_link_field(world, component, key))
         {
             let same = prefab_fields
-                .find(key)
+                .get(key)
                 .map_or_else(|| is_unset(value), |prefab| prefab == value);
             if !same {
                 kept.entry_object(component).set(key, value.clone());

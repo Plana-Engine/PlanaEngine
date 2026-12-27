@@ -107,10 +107,7 @@ fn ended(engine: &Runtime) -> u32 {
     engine.world.resource::<VideoLog>().unwrap().ended
 }
 fn stream_count(engine: &Runtime) -> usize {
-    inspect_sounds(&engine.world)
-        .get("Streams")
-        .elements()
-        .len()
+    inspect_sounds(&engine.world)["Streams"].elements().len()
 }
 /// The revision of the picture, and whether it is the red one.
 fn picture(engine: &Runtime) -> Option<(u64, bool)> {

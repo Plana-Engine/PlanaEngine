@@ -116,7 +116,7 @@ impl Machine {
     }
 
     fn run(&mut self, op: &Json, entities: u32) {
-        let argument = |index: usize| op.at(index);
+        let argument = |index: usize| &op[index];
         match text(argument(0)) {
             "load" => {
                 if self.session.is_host() {
@@ -146,11 +146,11 @@ impl Machine {
     }
 
     fn change(&mut self, kind: &str, entity: EntityId, op: &Json) {
-        let value = op.at(2);
+        let value = &op[2];
         match kind {
             "move" => {
                 if let Some(mut transform) = self.world.get_mut::<Transform>(entity) {
-                    let place = |index: usize| number(op.at(index));
+                    let place = |index: usize| number(&op[index]);
                     let position = WorldPosition::new(place(2), place(3), place(4));
                     transform.edit(|transform| transform.position = position);
                 }
@@ -215,20 +215,20 @@ impl Machine {
 fn run_net(case: &Json, files: &Rc<dyn Files>) -> Json {
     const TICK_SEC: f64 = 1.0 / 60.0;
     Uuid::repeat_random();
-    let line = case.get("line");
+    let line = &case["line"];
     let network = LoopbackNetwork::new(LoopbackOptions {
-        latency_sec: number(line.get("latency")),
-        jitter_sec: number(line.get("jitter")),
-        loss_rate: number(line.get("loss")) as f32,
-        duplicate_rate: number(line.get("duplicates")) as f32,
-        seed: line.get("seed").as_u64().unwrap_or_default(),
+        latency_sec: number(&line["latency"]),
+        jitter_sec: number(&line["jitter"]),
+        loss_rate: number(&line["loss"]) as f32,
+        duplicate_rate: number(&line["duplicates"]) as f32,
+        seed: line["seed"].as_u64().unwrap_or_default(),
     });
     let config = || SessionConfig {
         game_name: "compare".into(),
         ..SessionConfig::default()
     };
     let person = |number: u32| vec![PersonId(Uuid::from_name(&format!("person/{number}")))];
-    let entities = count(case.get("entities"));
+    let entities = count(&case["entities"]);
     let transport = network.make_transport();
     let host: NetAddress = transport.address();
     let session = Session::host(Box::new(transport), config(), person(0));
@@ -236,11 +236,11 @@ fn run_net(case: &Json, files: &Rc<dyn Files>) -> Json {
     machines[0].load("town", entities);
 
     let mut ticks = Vec::new();
-    for tick in case.get("ticks").elements() {
+    for tick in case["ticks"].elements() {
         for op in tick.elements() {
-            if text(op.at(0)) == "join" {
+            if text(&op[0]) == "join" {
                 let transport = Box::new(network.make_transport());
-                let session = Session::join(transport, host, config(), person(count(op.at(1))));
+                let session = Session::join(transport, host, config(), person(count(&op[1])));
                 machines.push(Machine::new(session, files.clone()));
             }
         }
@@ -255,8 +255,8 @@ fn run_net(case: &Json, files: &Rc<dyn Files>) -> Json {
             }
             machine.session.begin_tick(&mut machine.world);
             for op in tick.elements() {
-                if text(op.at(0)) == "do" && op.at(1).as_usize() == Some(index) {
-                    machine.run(op.at(2), entities);
+                if text(&op[0]) == "do" && op[1].as_usize() == Some(index) {
+                    machine.run(&op[2], entities);
                 }
             }
             machine.session.end_tick(&mut machine.world);
@@ -311,7 +311,7 @@ struct Stage {
 
 impl Stage {
     fn run(&mut self, op: &Json, results: &mut Vec<Json>) {
-        let argument = |index: usize| op.at(index);
+        let argument = |index: usize| &op[index];
         let path = |index: usize| ParticleEffectPath::from_text(text(argument(index)));
         let playback =
             |index: usize| ParticlePlayback::from_name(text(argument(index))).unwrap_or_default();
@@ -369,9 +369,9 @@ impl Stage {
 fn play(case: &Json, files: &dyn Files) -> Json {
     let mut stage = Stage::default();
     let mut steps = Vec::new();
-    for step in case.get("steps").elements() {
+    for step in case["steps"].elements() {
         let mut results = Vec::new();
-        for op in step.get("ops").elements() {
+        for op in step["ops"].elements() {
             stage.run(op, &mut results);
         }
         let Stage {
@@ -380,7 +380,7 @@ fn play(case: &Json, files: &dyn Files) -> Json {
             sources,
             ..
         } = &mut stage;
-        let delta = number(step.get("delta")) as f32;
+        let delta = number(&step["delta"]) as f32;
         let ended = simulation.step(instances, sources, files, delta, delta == 0.0);
         let seen = sources.iter();
         let seen: Vec<Json> = seen
@@ -394,7 +394,7 @@ fn play(case: &Json, files: &dyn Files) -> Json {
             source.requested_bursts = 0;
         }
         sources.retain(|source| !ended.contains(&source.entity));
-        instances.advance(delta, step.get("frame").as_u64().unwrap_or_default());
+        instances.advance(delta, step["frame"].as_u64().unwrap_or_default());
         let spawned = instances.frame_steps.iter().map(|step| {
             let batches = step.spawns.iter().map(|spawn| {
                 Json::Array(vec![
@@ -422,15 +422,11 @@ fn run_command(command: &Json, files: &Rc<dyn Files>) -> Json {
         "net" => run_net(command, files),
         "play" => play(command, &**files),
         "schema" => sections::json_schema(),
-        "parse" => Effect::parse(command.get("effect"), "effect")
+        "parse" => Effect::parse(&command["effect"], "effect")
             .map_or_else(fail, |effect| show_effect(&effect)),
-        "keyed" => patch::to_keyed(command.get("effect")),
-        "patch" => patch::patch(command.get("effect"), command.get("patch")).unwrap_or_else(fail),
-        "revert" => patch::revert(
-            command.get("before"),
-            command.get("after"),
-            command.get("now"),
-        ),
+        "keyed" => patch::to_keyed(&command["effect"]),
+        "patch" => patch::patch(&command["effect"], &command["patch"]).unwrap_or_else(fail),
+        "revert" => patch::revert(&command["before"], &command["after"], &command["now"]),
         _ => "unknown command".into(),
     }
 }

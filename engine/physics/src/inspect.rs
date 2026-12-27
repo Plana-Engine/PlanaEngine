@@ -9,7 +9,6 @@ use plana_world::entity::EntityId;
 use plana_world::world::World;
 
 use crate::character::CharacterControllerRuntime;
-use crate::convert::vec3_of;
 use crate::physics_world::{GRAVITY_MPS2, PhysicsWorld};
 use crate::ragdoll::{Ragdoll, RagdollLimbPose, RagdollRuntime};
 use crate::tag::Tag;
@@ -45,7 +44,7 @@ impl PhysicsWorld {
             }
         });
         json_object! {
-            "Gravity": numbers(Vec3::UP * GRAVITY_MPS2),
+            "Gravity": numbers(Vec3::Y * GRAVITY_MPS2),
             "StepsExecuted": simulation.steps,
             "LastStepMs": self.last_step().as_secs_f64() * 1000.0,
             "TotalBodies": self.total_body_count(),
@@ -75,8 +74,8 @@ impl PhysicsWorld {
                 "Active": self.is_body_active(entity),
                 "Layer": body.wanted.layer.text(),
                 "Surface": surface.name(),
-                "LinearVelocity": numbers(vec3_of(moved.linvel())),
-                "AngularVelocity": numbers(vec3_of(moved.angvel())),
+                "LinearVelocity": numbers(moved.linvel().as_vec3()),
+                "AngularVelocity": numbers(moved.angvel().as_vec3()),
             };
             shown.set("RigidBody", body);
         }

@@ -21,7 +21,7 @@ use plana_asset::spring_bones::{
     Collider, ColliderGroup, Spring, SpringBoneSet, SpringJoint, Swing,
 };
 use plana_compare::{Comparison, Random, turn};
-use plana_core::math::{Mat3, Mat4, Vec2, Vec3};
+use plana_core::math::{Mat3, Mat4, Vec2, Vec3, rotation_of};
 use std::f32::consts::{PI, TAU};
 use std::process::ExitCode;
 
@@ -131,7 +131,7 @@ fn compare_two_bone_ik(out: &mut Comparison) {
         let mut local = random_pose(&skeleton, &mut random, 0.4);
         let mut model = model_matrices(&skeleton, &local);
         let root = [8, 12, 17, 21][case as usize % 4];
-        let target = model[root as usize + 2].0[3].xyz() + random.vector(0.35);
+        let target = model[root as usize + 2].w_axis.truncate() + random.vector(0.35);
         let pole = random.vector(1.0);
         let bend = if random.one_in(2) {
             Bend::AsPosed
@@ -141,7 +141,7 @@ fn compare_two_bone_ik(out: &mut Comparison) {
         let weight = random.one_in_or(3, 0.0, 1.0, 1.0);
         let end = random.next_number() % 3;
         let end_rotation = random.turn(1.0);
-        let end_normal = random.vector(0.5) + Vec3::UP;
+        let end_normal = random.vector(0.5) + Vec3::Y;
         let ik = TwoBoneIk {
             root,
             mid: root + 1,
@@ -258,8 +258,8 @@ fn compare_arm_clearance(out: &mut Comparison) {
         let model_poses: Vec<JointTransform> = model_matrices(&skeleton, &local)
             .iter()
             .map(|matrix| JointTransform {
-                translation: matrix.0[3].xyz(),
-                rotation: Mat3::from_mat4(matrix).to_quat().normalize(),
+                translation: matrix.w_axis.truncate(),
+                rotation: rotation_of(&Mat3::from_mat4(*matrix)).normalize(),
                 scale: Vec3::splat(1.0),
             })
             .collect();
