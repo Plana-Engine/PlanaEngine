@@ -299,11 +299,11 @@ impl GroupLayout {
                 resource,
             });
         }
-        Ok(gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(label),
-            layout: &self.layout,
-            entries: &entries,
-        }))
+        let mut groups = gpu
+            .bind_groups
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        Ok(groups.get(&gpu.device, label, &self.layout, &entries))
     }
 }
 
