@@ -352,9 +352,13 @@ fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
     let blocks_per_row = (size.width as usize).div_ceil(BLOCK_TEXELS);
     let row_count = (size.height as usize).div_ceil(BLOCK_TEXELS);
     let mut blocks = vec![[0; BLOCK_BYTES]; blocks_per_row * row_count];
-    // Quality counts for every channel alike, because textures also hold data. The faster settings ruin a few images
-    // with thin lines, such as a crosshair; the slower ones gain nothing on ours.
-    let bc7_settings = CompressBlockParams::basic(false);
+    // Quality counts for every channel alike, because textures also hold data. `fast` and `veryfast` ruin a few images
+    // with thin lines, such as a crosshair. `basic` without its last refinement and without the two modes that opaque
+    // blocks seldom need takes 40% of its time and loses less than 0.5 dB.
+    let mut bc7_settings = CompressBlockParams::basic(false);
+    bc7_settings.uber_level = 0;
+    bc7_settings.opaque_settings.use_mode[4] = false;
+    bc7_settings.opaque_settings.use_mode[5] = false;
     let bc7_encoder = Bc7e::new();
     blocks
         .par_chunks_mut(blocks_per_row)
