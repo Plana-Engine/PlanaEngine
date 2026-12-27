@@ -26,6 +26,7 @@ pub mod layout;
 pub mod life_keys;
 mod material_rows;
 mod menus;
+pub mod my_games;
 pub mod names;
 pub mod next_run;
 pub mod other_games;

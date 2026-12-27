@@ -3,6 +3,8 @@
 #[cfg(windows)]
 mod desktop;
 mod manifest;
+#[cfg(unix)]
+mod my_games;
 mod page;
 #[cfg(not(windows))]
 mod page_in_browser;

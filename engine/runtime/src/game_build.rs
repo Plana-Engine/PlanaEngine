@@ -1,11 +1,14 @@
 //! Builds the code of a game while the engine runs.
 
-use std::path::Path;
+use std::env::consts::EXE_SUFFIX;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
-use plana_core::error::{Result, ResultContext as _};
-use plana_platform::process::ChildProcess;
+use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_dylib::ENGINE_BUILD;
+use plana_platform::disk::{path_text, read_file};
+use plana_platform::process::{ChildProcess, executable_folder};
 
 use crate::engine_files::{ENGINE_DYLIB, EngineFiles};
 use crate::game_library::library_file_name;
@@ -69,13 +72,17 @@ impl GameBuild {
         for package in packages {
             cargo.args(["--package", package]);
         }
-        // Set by a `cargo run` that started this program; they are not for this build.
-        for (name, _) in std::env::vars_os() {
-            let text = name.to_string_lossy();
-            if text.starts_with("CARGO_PKG") || text.starts_with("CARGO_MANIFEST") {
-                cargo.env_remove(&name);
-            }
-        }
+        without_cargo_run(&mut cargo);
+        self.run(cargo)
+    }
+
+    /// Builds a game that lies outside the engine's folder against the engine that runs.
+    pub fn start_outside(&mut self, game: &Path) -> Result<()> {
+        self.cancel();
+        self.run(outside_build(game, OutsideProfile::Making)?)
+    }
+
+    fn run(&mut self, cargo: Command) -> Result<()> {
         let mut process = ChildProcess::start(cargo).context("the build did not start")?;
         process.close_input();
         self.running = Some(RunningBuild {
@@ -117,5 +124,84 @@ impl GameBuild {
 
     pub fn cancel(&mut self) {
         self.running = None;
+    }
+}
+
+/// Beside the program of an engine that can build games outside its folder: the compiler, and what games are compiled
+/// against.
+const TOOL_FOLDERS: [&str; 2] = ["rust", "sdk"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutsideProfile {
+    /// Builds fast, for a game that is being made.
+    Making,
+    /// Runs fast, for a package.
+    Shipping,
+}
+
+/// Whether the game in this folder has code of its own. Without, it runs that of the engine's template.
+pub fn has_own_code(game: &Path) -> bool {
+    game.join("Cargo.toml").is_file()
+}
+
+/// The library that `outside_build` makes of the game in this folder.
+pub fn outside_library(game: &Path, name: &str, profile: OutsideProfile) -> PathBuf {
+    let folder = match profile {
+        OutsideProfile::Making => "target/debug",
+        OutsideProfile::Shipping => "target/release",
+    };
+    game.join(folder).join(library_file_name(name))
+}
+
+/// The cargo command that builds a game outside the engine's folder, against the engine that runs.
+pub fn outside_build(game: &Path, profile: OutsideProfile) -> Result<Command> {
+    let engine = executable_folder();
+    let [rust, sdk] = TOOL_FOLDERS.map(|name| engine.join(name));
+    if !rust.is_dir() || !sdk.is_dir() {
+        return Err(Error::new(
+            ErrorCode::NotFound,
+            "the game has code of its own, and the tools to build it are not installed; the launcher installs them",
+        ));
+    }
+    let engine = path_text(&engine);
+    let read_lines = |name: &str| -> Result<Vec<String>> {
+        let text = String::from_utf8_lossy(&read_file(&sdk.join(name))?).into_owned();
+        Ok(text.lines().map(str::to_owned).collect())
+    };
+    let mut flags = vec![
+        "-Cprefer-dynamic".to_owned(),
+        format!("-Ldependency={}", path_text(&sdk)),
+        // Cargo does not look into the files of the engine: only other flags make it build again after an update.
+        format!("--cfg=plana_engine_build=\"{ENGINE_BUILD}\""),
+    ];
+    for line in read_lines("externs.txt")? {
+        if let Some((name, file)) = line.split_once('=') {
+            let file = path_text(&sdk.join(file));
+            flags.push(format!("--extern={name}={file}"));
+        }
+    }
+    let own_flags = read_lines("flags.txt")?.into_iter();
+    flags.extend(own_flags.map(|flag| flag.replace("{engine}", &engine)));
+
+    let program = |name| rust.join("bin").join(format!("{name}{EXE_SUFFIX}"));
+    let mut cargo = Command::new(program("cargo"));
+    cargo.env("RUSTC", program("rustc"));
+    cargo.env("CARGO_ENCODED_RUSTFLAGS", flags.join("\u{1f}"));
+    cargo.current_dir(game);
+    cargo.args(["build", "--color", "never"]);
+    if profile == OutsideProfile::Shipping {
+        cargo.arg("--release");
+    }
+    without_cargo_run(&mut cargo);
+    Ok(cargo)
+}
+
+/// Takes out what a `cargo run` that started this program set for it.
+fn without_cargo_run(cargo: &mut Command) {
+    for (name, _) in std::env::vars_os() {
+        let text = name.to_string_lossy();
+        if text.starts_with("CARGO_PKG") || text.starts_with("CARGO_MANIFEST") {
+            cargo.env_remove(&name);
+        }
     }
 }

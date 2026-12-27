@@ -1,14 +1,16 @@
 //! What the page in `ui/` is told and what it asks for. `tests/all/page_in_browser.rs` has the page draw it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use plana_core::NamedEnum;
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_platform::disk::path_text;
 
 use crate::installation::{find_installed_product, list_chosen_products, list_missing_packs};
 use crate::manifest::Version;
+use crate::my_games::{CODE_TOOLS, MyGame};
 use crate::session::LauncherState;
 
 /// Which screen the page shows.
@@ -30,6 +32,7 @@ pub struct PageContext<'a> {
     pub notice: Option<&'a str>,
     /// The name of the graphics card when it cannot run the engine; empty when Windows does not tell it.
     pub unsupported_graphics: Option<&'a str>,
+    pub my_games: &'a [MyGame],
 }
 
 /// Leaves out the file lists.
@@ -53,7 +56,14 @@ pub fn page_json(state: &LauncherState, context: PageContext) -> Json {
         "Notice": context.notice,
         "UnsupportedGraphics": context.unsupported_graphics,
         "Products": Json::array(),
+        "MyGames": Json::array(),
     };
+    for game in context.my_games {
+        page["MyGames"].push(json_object! {
+            "Folder": path_text(&game.folder),
+            "DisplayName": &game.display_name,
+        });
+    }
     if let Some(failure) = &state.failure {
         page.set("ErrorCode", failure.code.name());
         page.set("ErrorMessage", &failure.message);
@@ -67,7 +77,9 @@ pub fn page_json(state: &LauncherState, context: PageContext) -> Json {
         page.set("Title", &newest.title);
         page.set("ReleaseDate", &newest.release_date);
         page.set("Notes", newest.notes.clone());
-        for product in &newest.products {
+        // The code tools come by themselves with a game that needs them.
+        let shown = newest.products.iter();
+        for product in shown.filter(|product| product.name != CODE_TOOLS) {
             let present = find_installed_product(installed, &product.name);
             let size = match present {
                 Some(_) => UpdateSize::default(),
@@ -134,6 +146,12 @@ pub enum PageAction {
     Uninstall,
     Start(String),
     Edit(String),
+    /// Name and display name
+    MakeGame(String, String),
+    ChooseGame,
+    EditGame(PathBuf),
+    PlayGame(PathBuf),
+    PackageGame(PathBuf),
     ChooseFolder,
     UpdateDriver,
     OpenFolder,
@@ -143,10 +161,12 @@ pub enum PageAction {
 impl PageAction {
     pub fn parse(message: &str) -> Result<Self> {
         let message = Json::parse(message.as_bytes())?;
-        let product = || {
-            let product = message["Product"].as_str().map(str::to_owned);
-            product.ok_or_else(|| Error::invalid("the page names no product"))
+        let text = |key: &str| {
+            let text = message.get(key).and_then(Json::as_str).map(str::to_owned);
+            text.ok_or_else(|| Error::invalid(format!("the page sends no {key}")))
         };
+        let product = || text("Product");
+        let game = || text("Folder").map(PathBuf::from);
         Ok(match message.str_or("Action", "") {
             "loaded" => Self::Loaded,
             "drawn" => Self::Drawn,
@@ -162,6 +182,11 @@ impl PageAction {
             "uninstall" => Self::Uninstall,
             "start" => Self::Start(product()?),
             "edit" => Self::Edit(product()?),
+            "make_game" => Self::MakeGame(text("Name")?, text("DisplayName")?),
+            "choose_game" => Self::ChooseGame,
+            "edit_game" => Self::EditGame(game()?),
+            "play_game" => Self::PlayGame(game()?),
+            "package_game" => Self::PackageGame(game()?),
             "choose_folder" => Self::ChooseFolder,
             "update_driver" => Self::UpdateDriver,
             "open_folder" => Self::OpenFolder,

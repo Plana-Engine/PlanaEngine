@@ -5,13 +5,15 @@
 const byId = (id) => document.getElementById(id);
 const send = (action, details = {}) => window.ipc.postMessage(JSON.stringify({ Action: action, ...details }));
 
-const BUSY_PHASES = ["Checking", "Downloading", "Installing", "Verifying", "Removing", "Uninstalling"];
+const BUSY_PHASES = ["Checking", "Downloading", "Installing", "Verifying", "Removing", "OpeningGame", "PackagingGame", "Uninstalling"];
 
 const PHASE_NAMES = {
   Downloading: "파일을 받는 중",
   Installing: "설치하는 중",
   Verifying: "파일을 검사하는 중",
   Removing: "지우는 중",
+  OpeningGame: "게임을 여는 중",
+  PackagingGame: "패키지를 만드는 중",
   Uninstalling: "삭제하는 중",
 };
 
@@ -140,6 +142,45 @@ function drawProducts() {
   setText("product-title", selected?.DisplayName ?? "");
   setText("product-description", selected?.Description ?? "");
   showPicture(getPictureName(selected));
+}
+
+const GAME_BUTTONS = [
+  ["edit_game", "편집"],
+  ["play_game", "플레이"],
+  ["package_game", "패키징"],
+];
+
+function makeGameRow(game) {
+  const row = document.createElement("li");
+  const name = document.createElement("span");
+  name.textContent = game.DisplayName;
+  name.title = game.Folder;
+  row.append(name);
+  for (const [action, label] of GAME_BUTTONS) {
+    const button = document.createElement("button");
+    button.className = "plain";
+    button.textContent = label;
+    button.setAttribute("aria-label", `${game.DisplayName} ${label}`);
+    button.addEventListener("click", () => send(action, { Folder: game.Folder }));
+    row.append(button);
+  }
+  return row;
+}
+
+function drawMyGames() {
+  const section = byId("my-games");
+  const isEditor = getSelectedProduct()?.IsGame === false;
+  section.hidden = !isEditor || !["Ready", "UpdateAvailable"].includes(state.Phase);
+  const list = byId("game-list");
+  const games = state.MyGames.flatMap((game) => [game.Folder, game.DisplayName]).join("\n");
+  if (list.dataset.games !== games) {
+    list.dataset.games = games;
+    list.replaceChildren(...state.MyGames.map(makeGameRow));
+  }
+  byId("no-games").hidden = state.MyGames.length > 0;
+  for (const button of section.querySelectorAll("button")) {
+    button.disabled = state.IsEngineRunning;
+  }
 }
 
 function drawNews() {
@@ -314,6 +355,7 @@ function draw() {
   }
   document.body.dataset.mode = state.Mode;
   drawProducts();
+  drawMyGames();
   drawNews();
   drawFolder();
   drawUninstall();
@@ -340,6 +382,12 @@ function ask(action) {
 }
 
 byId("main-button").addEventListener("click", () => mainAction());
+byId("new-game-button").addEventListener("click", () => byId("new-game").showModal());
+byId("new-game-cancel").addEventListener("click", () => byId("new-game").close());
+byId("new-game").addEventListener("submit", () => {
+  send("make_game", { Name: byId("game-name").value, DisplayName: byId("game-title").value.trim() });
+  byId("new-game").querySelector("form").reset();
+});
 byId("folder-button").addEventListener("click", () => send("choose_folder"));
 byId("driver-button").addEventListener("click", () => send("update_driver"));
 byId("minimize-button").addEventListener("click", () => send("minimize"));

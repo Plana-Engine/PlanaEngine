@@ -4,7 +4,7 @@
 #[cfg(windows)]
 mod launcher {
     use std::ops::ControlFlow;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::process::{Command, ExitCode};
 
     use plana_core::json::Json;
@@ -13,12 +13,14 @@ mod launcher {
         open_in_shell, show_error, take_libraries_from_the_system_only, unregister_install,
     };
     use plana_launcher::graphics_check::GraphicsCheck;
+    use plana_launcher::my_games::{MyGame, list_my_games};
     use plana_launcher::page::{PageAction, PageContext, PageMode, page_json};
     use plana_launcher::session::{
         LAUNCHER_FILE_NAME, LauncherPhase, LauncherSession, ProductMode, replaced_launcher_program,
     };
     use plana_launcher::window::{Program, show_or_explain};
     use plana_platform::disk::real_path;
+    use plana_platform::known_games::default_list_file;
     use plana_platform::process::{executable_folder, launch};
     use tao::window::Window;
 
@@ -29,6 +31,7 @@ mod launcher {
         session: LauncherSession,
         notice: Option<String>,
         graphics: GraphicsCheck,
+        my_games: Vec<MyGame>,
         tick_count: u32,
         after_closing: Option<AfterClosing>,
     }
@@ -61,6 +64,7 @@ mod launcher {
             session: LauncherSession::of_folder(folder.clone()),
             notice: None,
             graphics: GraphicsCheck::default(),
+            my_games: read_my_games(),
             tick_count: 0,
             after_closing: None,
         };
@@ -86,6 +90,15 @@ mod launcher {
         shown
     }
 
+    fn read_my_games() -> Vec<MyGame> {
+        default_list_file().map_or_else(Vec::new, |file| list_my_games(&file))
+    }
+
+    fn choose_folder(title: &str, window: &Window) -> Option<PathBuf> {
+        let dialog = rfd::FileDialog::new().set_title(title);
+        dialog.set_parent(window).pick_folder()
+    }
+
     impl Launcher {
         fn folder(&self) -> &Path {
             self.session.installation().root()
@@ -107,6 +120,10 @@ mod launcher {
             self.tick_count += 1;
             if self.tick_count.is_multiple_of(TICKS_PER_ENGINE_CHECK) {
                 self.session.refresh_engine_running();
+                self.my_games = read_my_games();
+            }
+            if let Some(package) = self.session.take_made_package() {
+                open_in_shell(package.as_path());
             }
             let state = self.session.state();
             if state.is_launcher_new && state.phase != LauncherPhase::Checking {
@@ -127,6 +144,7 @@ mod launcher {
                 free_bytes: free_bytes(self.folder()),
                 notice: self.notice.as_deref(),
                 unsupported_graphics: self.graphics.unsupported().map(|card| card.name.as_str()),
+                my_games: &self.my_games,
             };
             page_json(&self.session.state(), context)
         }
@@ -144,6 +162,24 @@ mod launcher {
                 PageAction::Uninstall => self.session.uninstall(),
                 PageAction::Start(product) => self.start(&product, ProductMode::Play, window),
                 PageAction::Edit(product) => self.start(&product, ProductMode::Edit, window),
+                PageAction::MakeGame(name, display_name) => {
+                    if let Some(chosen) = choose_folder("새 게임 폴더를 만들 위치", window)
+                    {
+                        self.session.make_game(chosen.join(name), display_name);
+                    }
+                }
+                PageAction::ChooseGame => {
+                    if let Some(game) = choose_folder("게임 폴더 고르기", window) {
+                        self.session.open_game(game, ProductMode::Edit);
+                    }
+                }
+                PageAction::EditGame(game) => self.session.open_game(game, ProductMode::Edit),
+                PageAction::PlayGame(game) => self.session.open_game(game, ProductMode::Play),
+                PageAction::PackageGame(game) => {
+                    if let Some(chosen) = choose_folder("패키지를 넣을 위치", window) {
+                        self.session.package_game(game, chosen);
+                    }
+                }
                 PageAction::OpenFolder => open_in_shell(self.folder()),
                 PageAction::OpenKeptChanges => {
                     open_in_shell(self.session.installation().kept_changes_folder().as_path());
