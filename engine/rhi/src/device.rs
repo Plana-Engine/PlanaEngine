@@ -9,6 +9,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
 use wgpu::Features;
 
+use crate::bind_groups::BindGroups;
 use crate::gpu_timer::FramesInFlight;
 use crate::pipeline_cache::PipelineCacheFile;
 use crate::pipelines::{Fallbacks, GroupLayout, Samplers};
@@ -38,6 +39,7 @@ pub struct Gpu {
     pub ray_tracing: RayTracing,
     pub(crate) samplers: Mutex<Samplers>,
     pub(crate) fallbacks: Fallbacks,
+    pub(crate) bind_groups: Mutex<BindGroups>,
     shaders: ShaderSource,
     modules: Mutex<HashMap<ShaderName, Arc<ShaderModule>>>,
     is_closing: AtomicBool,
@@ -195,6 +197,7 @@ impl Gpu {
         Ok(Self {
             samplers: Mutex::new(Samplers::new(&device)),
             fallbacks: Fallbacks::new(&device),
+            bind_groups: Mutex::default(),
             ray_tracing: if features.contains(Features::EXPERIMENTAL_RAY_QUERY) {
                 RayTracing::Supported
             } else {
@@ -223,6 +226,10 @@ impl Gpu {
     /// Waits until the graphics card is less than `FRAMES_IN_FLIGHT` frames behind. Takes what the last `submit` of the
     /// frame returned.
     pub fn end_frame(&self, last_commands: Option<wgpu::SubmissionIndex>) -> Result<()> {
+        self.bind_groups
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .end_frame();
         let oldest = last_commands
             .and_then(|commands| self.frames_in_flight.add(commands, Self::FRAMES_IN_FLIGHT));
         let poll = oldest.map_or(wgpu::PollType::Poll, |frame| wgpu::PollType::Wait {

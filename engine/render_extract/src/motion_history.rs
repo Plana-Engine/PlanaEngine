@@ -9,10 +9,52 @@ use plana_render::scene::{BonePaletteList, BonePaletteSlice, Placement, Poses, S
 use plana_world::skinning::SkinningPalette;
 use rayon::prelude::*;
 
+/// An entity and a part of it.
+type PartKey = (u64, u32);
+
+/// Where the objects of a frame stood. Frames draw mostly the same objects in the same order, so the one that is asked
+/// for next is mostly the next in the list.
+#[derive(Default)]
+struct DrawnPlacements {
+    list: Vec<(PartKey, Placement)>,
+    next: usize,
+    /// Made once an object is not where it was expected.
+    places: HashMap<PartKey, usize>,
+}
+
+impl DrawnPlacements {
+    fn clear(&mut self) {
+        self.list.clear();
+        self.places.clear();
+        self.next = 0;
+    }
+
+    fn find(&mut self, key: PartKey) -> Option<Placement> {
+        /// So many objects can be gone before the list is searched in another way.
+        const LOOK_AHEAD: usize = 8;
+        let ahead = self.list.iter().enumerate().skip(self.next);
+        let near = ahead.take(LOOK_AHEAD).find(|(_, (known, _))| *known == key);
+        let place = match near {
+            Some((place, _)) => place,
+            None => self.search(key)?,
+        };
+        self.next = place + 1;
+        Some(self.list[place].1)
+    }
+
+    fn search(&mut self, key: PartKey) -> Option<usize> {
+        if self.places.is_empty() {
+            let keys = self.list.iter().enumerate();
+            self.places
+                .extend(keys.map(|(place, (key, _))| (*key, place)));
+        }
+        self.places.get(&key).copied()
+    }
+}
+
 #[derive(Default)]
 struct DrawnFrame {
-    /// By entity and part of it.
-    placements: HashMap<(u64, u32), Placement>,
+    placements: DrawnPlacements,
     morph_weights: HashMap<u64, Vec<MorphWeight>>,
     poses: Option<Poses>,
 }
@@ -43,6 +85,7 @@ impl MotionHistory {
     /// `records`: whether `commit` makes this extraction the last drawn frame.
     pub fn begin(&mut self, records: bool) {
         self.records = records;
+        self.previous.placements.next = 0;
         self.next.clear();
     }
 
@@ -59,14 +102,14 @@ impl MotionHistory {
     }
 
     pub fn previous_object_count(&self) -> usize {
-        self.previous.placements.len()
+        self.previous.placements.list.len()
     }
 
     pub fn track(&mut self, object: &mut SceneObject, part: u32) {
         let key = (object.entity_id, part);
-        object.previous_placement = self.previous.placements.get(&key).copied();
+        object.previous_placement = self.previous.placements.find(key);
         if self.records {
-            self.next.placements.insert(key, object.placement);
+            self.next.placements.list.push((key, object.placement));
         }
     }
 

@@ -65,6 +65,29 @@ fn a_fullscreen_pass_draws_what_its_shader_reads() {
 }
 
 #[test]
+fn frames_share_a_group_until_none_has_used_it_for_a_while() {
+    let Some((gpu, pipeline)) = ways_to_draw() else {
+        return;
+    };
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let [first, second] = ["first", "second"].map(|name| gpu.target(name, (32, 16), format));
+    let group_with = |target: &plana_rhi::TargetTexture| {
+        let source = [("Source", (&target.read_view).into())];
+        pipeline.bind(&gpu, 3, &source).unwrap()
+    };
+    let group = group_with(&first);
+    assert_ne!(group_with(&second), group);
+    for _ in 0..10 {
+        gpu.end_frame(None).unwrap();
+        assert_eq!(group_with(&first), group);
+    }
+    for _ in 0..10 {
+        gpu.end_frame(None).unwrap();
+    }
+    assert_ne!(group_with(&first), group);
+}
+
+#[test]
 fn a_missing_or_unknown_resource_is_named() {
     let Some((gpu, pipeline)) = ways_to_draw() else {
         return;
