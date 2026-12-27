@@ -326,3 +326,33 @@ fn gpu_material(
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn is_specular(record: MaterialRecord, expected: [f32; 4]) -> bool {
+        let mut pairs = dielectric_specular(&record).into_iter().zip(expected);
+        pairs.all(|(a, b)| (a - b).abs() < 1e-6)
+    }
+
+    #[test]
+    fn a_surface_that_is_no_metal_reflects_by_its_index_of_refraction() {
+        let defaults = MaterialRecord::default();
+        assert!(is_specular(defaults, [0.04, 0.04, 0.04, 1.0]));
+        let water = MaterialRecord {
+            ior: 1.33,
+            specular_factor: 0.5,
+            specular_color: [1.0, 0.5, 0.0],
+            ..defaults
+        };
+        let at_right_angles = (0.33_f32 / 2.33).powi(2);
+        let expected = [at_right_angles * 0.5, at_right_angles * 0.25, 0.0, 0.5];
+        assert!(is_specular(water, expected));
+        let mirror = MaterialRecord {
+            ior: 0.0,
+            ..defaults
+        };
+        assert!(is_specular(mirror, [1.0; 4]));
+    }
+}
