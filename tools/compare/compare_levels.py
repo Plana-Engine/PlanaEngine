@@ -3,6 +3,7 @@ apart: see README.md."""
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -61,13 +62,17 @@ def main() -> None:
         "rust": (ROOT / "target/release/examples/levels", content),
     }
 
+    # The games are libraries of their own.
+    found = [str(ROOT / "target/release"), os.environ.get("LD_LIBRARY_PATH", "")]
+    environment = os.environ | {"LD_LIBRARY_PATH": ":".join(filter(None, found))}
+
     def draw(side: str, name: str) -> str:
         program, checkout = programs[side]
         (folder / side).mkdir(parents=True, exist_ok=True)
         asked = folder / side / f"{name}.json"
         asked.write_text(json.dumps({name: chosen[name]}))
         command = [program, checkout, asked, folder / side]
-        done = subprocess.run(command, capture_output=True, text=True)
+        done = subprocess.run(command, capture_output=True, text=True, env=environment)
         complaints = [line for line in done.stderr.splitlines() if "WARN" in line or "ERROR" in line]
         failed = f"\n{side} FAILED: {done.stderr[-2000:]}" if done.returncode != 0 else ""
         return "\n".join(f"  {side} {line[:300]}" for line in complaints[:8]) + failed
