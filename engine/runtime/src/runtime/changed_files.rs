@@ -376,6 +376,9 @@ impl Runtime {
             let loaded = loaded.and_then(|()| self.refresh_prefab(path, root));
             return Some(("base prefab", loaded));
         }
+        if let Some(reloaded) = self.reload_ui_file(path, root) {
+            return Some(reloaded);
+        }
         if self.content.reads_manifest(path) {
             return Some(("cooked asset manifest", self.assets.load_manifest(path)));
         }

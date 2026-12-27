@@ -16,7 +16,6 @@ add_library(plana_runtime STATIC
     src/Runtime.cpp
     src/RuntimeCamera.cpp
     src/RuntimeCapture.cpp
-    src/RuntimeContentCheck.cpp
     src/RuntimeFrame.cpp
     src/OtherPlayersTickLog.cpp
     src/PlacementCheck.cpp
@@ -36,7 +35,6 @@ add_library(plana_runtime STATIC
     src/SoundFile.cpp
     src/RuntimeStartup.cpp
     src/RuntimeTuning.cpp
-    src/RuntimeUi.cpp
     src/UiVideoPlayers.cpp
     src/WeatherSounds.cpp
 )

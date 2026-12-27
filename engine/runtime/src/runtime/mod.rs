@@ -1,4 +1,5 @@
 mod changed_files;
+mod content_check;
 mod frame;
 mod input;
 mod inspect;
@@ -15,6 +16,9 @@ mod scenes;
 mod sequence_preview;
 mod tick;
 mod tunings;
+mod ui;
+mod ui_screens;
+mod ui_text_input;
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -63,6 +67,7 @@ use self::particle_edits::ParticleEdits;
 use self::replay::{InputRecorder, Replay, RewindTimeline};
 use self::scenes::{OpenScene, PlayStart};
 use self::sequence_preview::PreviewState;
+use self::ui::GameUi;
 use crate::config::RuntimeConfig;
 use crate::interpolation::add_interpolation_systems;
 use crate::player_settings::{add_player_settings_systems, register_player_settings};
@@ -70,6 +75,7 @@ use crate::players::LocalPersons;
 use crate::recording::DEFAULT_PERSON;
 use crate::sequences::add_sequences;
 
+pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats};
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
@@ -78,6 +84,7 @@ pub use self::replay::{
 pub use self::scene_files::{SavedScene, UnsavedScene};
 pub use self::scenes::StoppedPlay;
 pub use self::sequence_preview::SequencePreview;
+pub use self::ui::GameViewArea;
 
 pub const PLAY_SPEED: std::ops::RangeInclusive<f64> = 0.05..=4.0;
 
@@ -143,7 +150,7 @@ pub struct Runtime {
     own_persons: LocalPersons,
     local_persons: LocalPersons,
     settings_in_file: PlayerSettings,
-    open_screens: Vec<String>,
+    ui: GameUi,
     game_quits: bool,
     multiplayer: Option<MultiplayerGame>,
     recorder: InputRecorder,
@@ -182,9 +189,11 @@ impl Runtime {
         }
         let seed = config.random_seed.unwrap_or_else(pick_random_seed);
         let (world, systems) = make_world(seed, &files, &assets, game.as_deref())?;
+        let platform = Platform::new(config.platform.clone()).context("platform")?;
+        let ui = GameUi::new(&config.ui, &files, &assets, &world, &platform).context("UI")?;
         let default_persons = LocalPersons::of_owner(DEFAULT_PERSON);
         let mut runtime = Self {
-            platform: Platform::new(config.platform.clone()).context("platform")?,
+            platform,
             pace: Pace::new(&config),
             simulation: Simulation {
                 tick: 0,
@@ -213,7 +222,7 @@ impl Runtime {
             own_persons: default_persons,
             local_persons: default_persons,
             settings_in_file: PlayerSettings::default(),
-            open_screens: Vec::new(),
+            ui,
             game_quits: false,
             multiplayer: None,
             recorder: InputRecorder::default(),
@@ -235,6 +244,10 @@ impl Runtime {
         if let Some(scene) = runtime.config.scene.clone() {
             runtime.load_first_scene(&scene)?;
         }
+        if let Some(screen) = runtime.config.ui.screen.clone() {
+            runtime.load_ui_screen(&screen)?;
+        }
+        runtime.watch_ui_files();
         runtime.watch_asset_sources();
         runtime.pace.last_frame = Instant::now();
         info!(
@@ -326,9 +339,6 @@ impl Runtime {
     pub fn local_person(&self) -> PersonId {
         self.local_persons.owner()
     }
-    pub fn open_screens(&self) -> &[String] {
-        &self.open_screens
-    }
 
     pub fn is_paused(&self) -> bool {
         self.simulation.paused
@@ -402,7 +412,6 @@ pub fn make_world(
     plana_anim::add_systems(&mut systems);
     plana_weather::register_types(&mut world);
     plana_weather::add_systems(&mut systems);
-    plana_ui::register_types(&mut world);
     plana_render_extract::register_types(&mut world);
     plana_render_extract::add_systems(&mut systems);
     world.set_service(RenderExtractor::new(assets.clone(), shared_files.clone()));

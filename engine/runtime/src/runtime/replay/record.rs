@@ -142,7 +142,7 @@ impl Runtime {
             scene: edited.scene,
             instance_edits: edited.instance_edits,
             save: self.loaded_save.clone(),
-            ui_screens: self.open_screens.clone(),
+            ui_screens: self.ui.copy_open_screens(),
             tuning: all_tuning_files(&self.world),
             random_seed: self.world.entities().seed(),
             local_players: self.local_players,
