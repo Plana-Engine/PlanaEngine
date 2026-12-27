@@ -119,7 +119,7 @@ impl LocalLights {
     }
 
     fn add(&mut self, light: &LocalLight, camera: &Camera, view: &Mat4) {
-        let position = light.position.offset_from(camera.world_origin).to_f32();
+        let position = light.position.offset_from(camera.world_origin).as_vec3();
         let range_m = math::max(light.range_m, 0.01);
         let direction = safe_normalize(light.direction, Vec3::FORWARD);
         let radiance = light.color * math::max(light.intensity, 0.0);
@@ -167,7 +167,7 @@ impl LocalLights {
                 ];
             }
         }
-        sphere.center = view.transform_point(sphere.center);
+        sphere.center = view.transform_point3(sphere.center);
         self.lights.push(gpu);
         self.spheres.push(sphere);
     }

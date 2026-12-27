@@ -129,7 +129,7 @@ pub fn sunlit_shapes() -> RenderScene {
     };
     ball.tint_color = Vec4::new(0.8, 0.25, 0.2, 1.0);
     let mut cube = object(3, BuiltinMesh::Box, WorldPosition::new(1.3, 0.5, -0.4));
-    cube.placement.rotation = Quat::angle_axis(0.6, Vec3::UP);
+    cube.placement.rotation = Quat::from_axis_angle(Vec3::UP, 0.6);
     scene.objects = vec![ground, ball, cube];
     scene
 }

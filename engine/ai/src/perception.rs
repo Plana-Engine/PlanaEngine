@@ -185,7 +185,7 @@ impl Head<'_> {
             if target.entity == self.entity || distance_m <= 0.0 || !is_nearer {
                 continue;
             }
-            let direction = (offset / distance_m).to_f32();
+            let direction = (offset / distance_m).as_vec3();
             if direction.dot(self.forward) >= cos_half_angle && self.has_clear_view(target) {
                 nearest_m = distance_m;
                 nearest = Some(*target);

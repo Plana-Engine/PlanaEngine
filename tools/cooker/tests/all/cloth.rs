@@ -98,7 +98,7 @@ impl Skirt {
             name: name.to_owned(),
             parent,
             bind_translation: model_m - parent_m,
-            inverse_bind_matrix: Mat4::translation(-model_m),
+            inverse_bind_matrix: Mat4::from_translation(-model_m),
             ..Joint::default()
         });
         joints.len() as u32 - 1

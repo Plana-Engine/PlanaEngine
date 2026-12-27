@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION};
+use plana_asset::source_files::SIDECAR_SUFFIX;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -17,8 +18,6 @@ use plana_core::uuid::{Uuid, hash_string64};
 use plana_platform::disk::{ExclusiveFileLock, path_text, read_file, real_path, write_file_atomic};
 use plana_platform::pak::PakSource;
 
-pub const MODEL_EXTENSIONS: [&str; 4] = [".gltf", ".glb", ".vrm", ".fbx"];
-const SIDECAR_SUFFIX: &str = ".cook.json";
 /// A cooked file that the manifest no longer lists stays this long, for running engines that still read it.
 pub const MIN_UNLISTED_AGE: Duration = Duration::from_hours(1);
 
@@ -27,13 +26,6 @@ pub fn file_name_text(path: &Path) -> String {
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned()
-}
-
-/// ".glb" for "Hero.GLB"; empty when the name has none.
-pub fn lower_extension(path: &Path) -> String {
-    path.extension()
-        .map(|extension| format!(".{}", extension.to_string_lossy().to_ascii_lowercase()))
-        .unwrap_or_default()
 }
 
 pub fn with_suffix(path: &Path, suffix: &str) -> PathBuf {

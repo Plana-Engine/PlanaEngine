@@ -1,0 +1,419 @@
+//! Two machines in one game: characters that walk on a floor, a wave of enemies and a gate that opens.
+
+use std::collections::BTreeSet;
+
+use plana_core::asset_path::{PrefabPath, ScenePath};
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::math::{Vec2, Vec3};
+use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
+use plana_gameplay::game::{Game, GameSystems, GameTypes};
+use plana_gameplay::game_state::SceneLoadRequest;
+use plana_gameplay::interaction::InteractionMessage;
+use plana_gameplay::kinematic_mover::MoverMoveRequest;
+use plana_gameplay::multiplayer::{LeaveGameRequest, MultiplayerState};
+use plana_gameplay::player_character_input::apply_player_character_input;
+use plana_gameplay::player_spawn::PlayerSpawns;
+use plana_gameplay::save_game::{
+    LoadGameRequest, SaveGameRequest, SaveSlotOperation, SaveSlotResultMessage,
+};
+use plana_physics::character::CharacterControllerRuntime;
+use plana_platform::input::KeyCode;
+use plana_platform::platform::{PlatformConfig, PlatformMode};
+use plana_playtest::multiplayer::{ANN, BEN, GameMachine, GameTable};
+use plana_runtime::config::RuntimeConfig;
+use plana_world::components::Name;
+use plana_world::entity::EntityId;
+use plana_world::prefab::SpawnOptions;
+use plana_world::query::Query;
+use plana_world::system::SystemStage::{Gameplay, Input};
+use plana_world::time::FixedTime;
+use plana_world::world::Commands;
+use plana_world::world::params::{Messages, Res, ResMut, Sender};
+use plana_world::{Component, Reflect, Resource};
+use tempfile::TempDir;
+
+const FIELD: &str = "game://scenes/field.scene.json";
+const ARENA: &str = "game://scenes/arena.scene.json";
+
+/// Two starts 6 m apart on a floor whose top is at height 0.
+const FIELD_SCENE: &str = r#"{
+  "SchemaVersion": 5,
+  "SceneName": "field",
+  "Entities": [
+    {"Uuid": "00000000-0000-4000-8000-00000000000a", "Name": "Floor",
+     "Components": {"Transform": {"Position": [0.0, -0.5, 0.0]},
+                    "Collider": {"Shape": "Box", "HalfExtentsM": [100.0, 0.5, 100.0]}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000b", "Name": "StartA",
+     "Components": {"Transform": {"Position": [-3.0, 0.0, 0.0]}, "PlayerStart": {}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000c", "Name": "StartB",
+     "Components": {"Transform": {"Position": [3.0, 0.0, 0.0]}, "PlayerStart": {}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000d", "Name": "Crate",
+     "Components": {"Transform": {"Position": [0.0, 6.0, 20.0]}, "Collider": {"Shape": "Box"},
+                    "RigidBody": {"MotionKind": "Dynamic"}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000e", "Name": "Gate",
+     "Components": {"Transform": {"Position": [3.0, 1.0, -1.5]}, "Collider": {"Shape": "Box"},
+                    "RigidBody": {"MotionKind": "Kinematic"}, "KinematicMover": {"MoveDurationSec": 0.2},
+                    "Interactable": {"Actions": [{"Action": "open"}]}}}
+  ]
+}"#;
+
+/// Test game resource: ticks counted by the host and by every machine
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+struct Match {
+    #[field(replicated)]
+    host_ticks: u32,
+    own_ticks: u32,
+    gates_opened: u32,
+}
+
+/// Test enemy that loses health all the time
+#[derive(Clone, Debug, Reflect, Component)]
+struct Enemy {
+    #[field(default = 1.0, replicated)]
+    health: f32,
+}
+
+fn prefab(name: &str) -> PrefabPath {
+    PrefabPath::from_text(format!("game://prefabs/{name}.prefab.json"))
+}
+
+fn count_host_ticks(mut game: ResMut<Match>) {
+    game.host_ticks += 1;
+}
+fn count_own_ticks(mut game: ResMut<Match>) {
+    game.own_ticks += 1;
+}
+
+/// Written as for a game of one machine.
+fn run_wave(mut enemies: Query<(EntityId, &mut Enemy)>, time: Res<FixedTime>, commands: Commands) {
+    let mut any = false;
+    for (entity, enemy) in &mut enemies {
+        any = true;
+        enemy.health -= time.delta_sec;
+        if enemy.health <= 0.0 {
+            commands.despawn(entity);
+            commands.spawn_prefab(&prefab("spark"), SpawnOptions::default());
+        }
+    }
+    if !any {
+        commands.spawn_prefab(&prefab("enemy"), SpawnOptions::default());
+    }
+}
+
+fn open_gates(
+    interactions: Messages<InteractionMessage>,
+    mut game: ResMut<Match>,
+    mut moves: Sender<MoverMoveRequest>,
+) {
+    for interaction in interactions.iter() {
+        game.gates_opened += 1;
+        moves.send(MoverMoveRequest {
+            mover: interaction.target,
+            offset_m: Vec3::new(0.0, 2.0, 0.0),
+            ..MoverMoveRequest::default()
+        });
+    }
+}
+
+fn spawn_heroes(mut spawns: PlayerSpawns) {
+    for player in spawns.joining() {
+        spawns.spawn_at_start(player, &prefab("hero"));
+    }
+}
+
+struct FieldGame;
+impl Game for FieldGame {
+    fn name(&self) -> &'static str {
+        "field"
+    }
+    fn register_types(&self, types: &mut GameTypes) {
+        types.resource::<Match>();
+        types.component::<Enemy>();
+    }
+    fn add_systems(&self, systems: &mut GameSystems) {
+        systems.add(Gameplay, count_host_ticks);
+        systems
+            .add(Gameplay, count_own_ticks)
+            .after("field.count_host_ticks");
+        systems.add(Gameplay, run_wave);
+        systems
+            .add(Gameplay, open_gates)
+            .after("field.count_own_ticks");
+        systems.on_player_joined(spawn_heroes);
+        systems.add(Input, apply_player_character_input);
+    }
+}
+
+struct Disk(TempDir);
+
+impl Disk {
+    fn new() -> Self {
+        let disk = Self(tempfile::tempdir().unwrap());
+        let one = |uuid: &str, name: &str, components: Json| {
+            let entity = json_object! { "Uuid": uuid, "Name": name, "Components": components };
+            let entities = Json::from(vec![entity]);
+            json_object! { "SchemaVersion": 5, "Entities": entities }.to_canonical_text()
+        };
+        let place = || json_object! { "Transform": Json::object() };
+        let mut hero = place();
+        hero.set("CharacterController", Json::object());
+        hero.set("CharacterMoveInput", Json::object());
+        hero.set("Interactor", json_object! { "ProbeMode": "Proximity" });
+        let mut enemy = place();
+        enemy.set("Enemy", Json::object());
+        let bindings = r#"{"SchemaVersion": 1, "Values": {"Contexts": {
+            "Default": {"Actions": {"interact": ["KeyE"], "interact_next": []}, "Move": {}}}}}"#;
+        for (path, text) in [
+            (
+                "prefabs/hero.prefab.json",
+                one("11111111-1111-4111-8111-111111111111", "Hero", hero),
+            ),
+            (
+                "prefabs/enemy.prefab.json",
+                one("22222222-2222-4222-8222-222222222222", "Enemy", enemy),
+            ),
+            (
+                "prefabs/spark.prefab.json",
+                one("33333333-3333-4333-8333-333333333333", "Spark", place()),
+            ),
+            ("scenes/field.scene.json", FIELD_SCENE.to_owned()),
+            ("scenes/arena.scene.json", FIELD_SCENE.to_owned()),
+            ("tuning/input_bindings.json", bindings.to_owned()),
+        ] {
+            let path = disk.0.path().join("game").join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        disk
+    }
+
+    fn config(&self, machine: &str, scene: Option<&str>) -> RuntimeConfig {
+        let folder = |name: &str| Some(self.0.path().join(name));
+        let mut config = RuntimeConfig {
+            platform: PlatformConfig {
+                mode: PlatformMode::Headless,
+                ..PlatformConfig::default()
+            },
+            scene: scene.map(str::to_owned),
+            hot_reload: false,
+            ..RuntimeConfig::default()
+        };
+        config.files.content_root = folder("engine");
+        config.files.game_content_root = folder("game");
+        config.files.save_folder = folder(&format!("{machine}/save"));
+        config.files.capture_folder = folder(&format!("{machine}/capture"));
+        config
+    }
+    fn guest(&self, machine: &str) -> GameMachine {
+        GameMachine::new(Box::new(FieldGame), BEN, self.config(machine, None))
+    }
+    fn table(&self) -> GameTable {
+        let config = self.config("host", Some(FIELD));
+        let host = GameMachine::new(Box::new(FieldGame), ANN, config);
+        GameTable::new(host, self.guest("guest"))
+    }
+}
+
+fn game(machine: &GameMachine) -> &Match {
+    machine.world.resource().expect("the game has a match")
+}
+fn enemies(machine: &GameMachine) -> BTreeSet<Uuid> {
+    let enemies = machine.world.query::<(EntityId, &Enemy)>();
+    let uuid_of = |entity| machine.world.entities().uuid(entity).unwrap();
+    enemies.iter().map(|(entity, _)| uuid_of(entity)).collect()
+}
+
+#[test]
+fn two_machines_play_one_game_each_steering_its_own_character() {
+    let disk = Disk::new();
+    let mut table = disk.table();
+    assert_eq!(table.host.state(), MultiplayerState::Hosting);
+    assert_eq!(table.guest.state(), MultiplayerState::Connecting);
+    table.wait_for_both_characters();
+    assert_eq!(table.guest.state(), MultiplayerState::Joined);
+    assert_eq!(table.guest.world.scene_name, "field");
+
+    let host = &table.host;
+    assert_eq!(host.player_of(BEN).unwrap().slot, None);
+    assert!(host.world.is_steered_elsewhere(host.character_of(BEN)));
+    assert!(!host.world.is_steered_elsewhere(host.character_of(ANN)));
+    table.frames(20);
+    let guest = &table.guest;
+    assert!(!guest.world.is_steered_elsewhere(guest.character_of(BEN)));
+
+    table.guest.stick = Vec2::new(1.0, 0.0);
+    table.frames(60);
+    let host = &table.host;
+    let seen_walk = host
+        .world
+        .expect::<CharacterControllerRuntime>(host.character_of(BEN));
+    assert!(seen_walk.speed_over_ground_mps > 1.0);
+    assert!(seen_walk.is_grounded);
+    table.guest.stick = Vec2::ZERO;
+    table.host.stick = Vec2::new(0.0, 1.0);
+    table.frames(60);
+    table.host.stick = Vec2::ZERO;
+    table.frames(60);
+
+    let (host, guest) = (&table.host, &table.guest);
+    assert!(guest.place_of(BEN).x > 4.0);
+    assert!(host.place_of(BEN).distance_to(guest.place_of(BEN)) < 0.02);
+    assert!(host.place_of(ANN).z < -0.8);
+    assert!(host.place_of(ANN).distance_to(guest.place_of(ANN)) < 0.02);
+    let crates = [host, guest].map(|machine| machine.place_named("Crate"));
+    assert!(crates[0].y < 1.0);
+    assert!(crates[0].distance_to(crates[1]) < 0.02);
+
+    let (at_host, at_guest) = (game(host), game(guest));
+    assert!(at_host.host_ticks > at_guest.own_ticks);
+    assert!(at_guest.host_ticks > at_guest.own_ticks);
+    assert!(at_guest.host_ticks <= at_host.host_ticks);
+    assert!(at_guest.host_ticks + 30 > at_host.host_ticks);
+
+    let refused = table.host.rewind_to(0.1).unwrap_err();
+    assert!(refused.message.contains("other machines"));
+    let recording = table.host.build_replay().unwrap();
+    assert!(recording.to_canonical_text().contains("\"multiplayer\""));
+}
+
+#[test]
+fn rules_written_for_one_machine_give_one_game_on_all_of_them() {
+    let disk = Disk::new();
+    let mut table = disk.table();
+    table.wait_for_both_characters();
+    table.frames(20);
+
+    let mut made_by_host = BTreeSet::new();
+    let mut seen_by_guest = BTreeSet::new();
+    for _ in 0..200 {
+        table.frames(1);
+        made_by_host.append(&mut enemies(&table.host));
+        let seen = enemies(&table.guest);
+        assert!(seen.len() <= 1);
+        seen_by_guest.extend(seen);
+    }
+    assert!(seen_by_guest.len() >= 3);
+    assert!(made_by_host.is_superset(&seen_by_guest));
+    let sparks = {
+        let names = table.guest.world.query::<&Name>();
+        names.iter().filter(|named| named.name == "Spark").count()
+    };
+    assert!(sparks >= seen_by_guest.len() - enemies(&table.guest).len());
+
+    assert!(table.host.place_named("Gate").y < 1.01);
+    table.guest.key = Some(KeyCode::KeyE);
+    table.frames(5);
+    table.guest.key = None;
+    table.frames(60);
+    for machine in [&table.host, &table.guest] {
+        assert!(machine.place_named("Gate").y > 2.98);
+        assert_eq!(game(machine).gates_opened, 1);
+    }
+}
+
+#[test]
+fn a_guest_who_comes_back_steers_the_character_they_left() {
+    let disk = Disk::new();
+    let mut table = disk.table();
+    table.wait_for_both_characters();
+    table.frames(20);
+    table.guest.stick = Vec2::new(1.0, 0.0);
+    table.frames(60);
+    let hero = table.host.character_of(BEN);
+
+    table.end_guest();
+    table.frames_of_host(60);
+    assert!(!table.host.player_of(BEN).unwrap().connected);
+    table.frames_of_host(60);
+    let left = table.host.place_of(BEN);
+    table.frames_of_host(30);
+    assert!(table.host.place_of(BEN).distance_to(left) < 0.01);
+    assert!(left.x > 4.0);
+    assert!(!table.host.world.is_steered_elsewhere(hero));
+
+    table.join_again(disk.guest("again"));
+    table.frames_until("Ben is back", |table| {
+        let connected = |player: plana_gameplay::player::Player| player.connected;
+        table.host.player_of(BEN).is_some_and(connected) && table.guest.has_both_characters()
+    });
+    table.frames(20);
+    assert_eq!(table.host.character_of(BEN), hero);
+    assert!(table.guest.place_of(BEN).distance_to(left) < 0.02);
+    table.guest.stick = Vec2::new(-1.0, 0.0);
+    table.frames(90);
+    assert!(table.host.place_of(BEN).x < left.x - 1.0);
+}
+
+#[test]
+fn everyone_plays_the_scene_the_host_chooses() {
+    let disk = Disk::new();
+    let mut table = disk.table();
+    table.wait_for_both_characters();
+
+    let arena = || SceneLoadRequest {
+        path: ScenePath::from_text(ARENA),
+        ..SceneLoadRequest::default()
+    };
+    table.guest.world.send_request(arena());
+    table.frames(30);
+    assert_eq!(table.guest.scene_path(), Some(FIELD));
+    assert_eq!(table.host.scene_path(), Some(FIELD));
+
+    table.host.world.send_request(arena());
+    table.frames_until("both are in the arena", |table| {
+        table.guest.scene_path() == Some(ARENA) && table.guest.has_both_characters()
+    });
+    assert!(table.host.has_both_characters());
+
+    table.guest.world.send_request(LeaveGameRequest {});
+    table.frames(30);
+    let left = table.guest.multiplayer();
+    assert_eq!(left.state, MultiplayerState::Offline);
+    assert_eq!(left.end_reason, StringId::named("Left"));
+    assert!(table.guest.world.entities().is_host());
+    let before = table.guest.place_of(BEN).x;
+    table.guest.stick = Vec2::new(1.0, 0.0);
+    table.frames(60);
+    assert!(table.guest.place_of(BEN).x > before + 0.5);
+    assert_eq!(table.host.state(), MultiplayerState::Hosting);
+}
+
+#[test]
+fn a_joined_machine_that_opens_another_scene_leaves_the_game() {
+    let disk = Disk::new();
+    let mut table = disk.table();
+    table.wait_for_both_characters();
+    table.guest.load_scene(ARENA).unwrap();
+    assert_eq!(table.guest.state(), MultiplayerState::Offline);
+    table.frames(60);
+    assert_eq!(table.guest.scene_path(), Some(ARENA));
+    assert!(table.guest.find_character(BEN).is_some());
+    assert_eq!(table.host.scene_path(), Some(FIELD));
+}
+
+#[test]
+fn a_joined_machine_that_saves_or_loads_is_told_that_the_host_does_it() {
+    let disk = Disk::new();
+    let mut table = disk.table();
+    table.wait_for_both_characters();
+    let slot = StringId::new("slot");
+    table.guest.world.send_request(SaveGameRequest { slot });
+    table.guest.world.send_request(LoadGameRequest { slot });
+    let mut answers: Vec<SaveSlotResultMessage> = Vec::new();
+    for _ in 0..30 {
+        table.frames(1);
+        answers.extend_from_slice(table.guest.world.messages());
+    }
+    let operations: Vec<_> = answers.iter().map(|answer| answer.operation).collect();
+    assert_eq!(
+        operations,
+        [SaveSlotOperation::Save, SaveSlotOperation::Load]
+    );
+    for answer in answers {
+        assert_eq!(answer.slot, slot);
+        assert!(answer.error.contains("host"));
+    }
+}

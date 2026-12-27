@@ -35,7 +35,7 @@ use crate::values::UiTextArgs;
 use crate::{UiKey, animation, button_look, draw, focus, layout, register_types, text, text_input};
 
 /// The language that the engine's own texts are written in.
-const ENGINE_CONTENT_LANGUAGE: &str = "ko";
+pub const ENGINE_CONTENT_LANGUAGE: &str = "ko";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, NamedEnum)]
 pub enum UiStage {
@@ -520,7 +520,7 @@ impl UiWorld {
             json_object! {
                 "Path": &layer.path,
                 "InputMode": if layer.input_mode == UiInputMode::Menu { "menu" } else { "game" },
-                "CancelAction": layer.cancel_action.text(),
+                "CancelAction": layer.cancel_action.map_or("", StringId::text),
             }
         });
         json_object! {

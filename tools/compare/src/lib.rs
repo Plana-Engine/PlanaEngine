@@ -52,7 +52,7 @@ impl Random {
 }
 
 pub fn turn(x: f32, y: f32, z: f32) -> Quat {
-    Quat::from_xyzw([x, y, z, 1.0]).normalize()
+    Quat::from_array([x, y, z, 1.0]).normalize()
 }
 
 #[derive(Default)]

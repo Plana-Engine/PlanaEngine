@@ -78,11 +78,11 @@ fn limb_models(
         let Some(model) = models.get_mut(joint) else {
             continue;
         };
-        let from_entity = limb.position.offset_from(transform.position).to_f32();
-        *model = Some(Mat4::compose(
-            (to_model * from_entity) * to_model_scale,
-            (to_model * limb.rotation).normalize(),
+        let from_entity = limb.position.offset_from(transform.position).as_vec3();
+        *model = Some(Mat4::from_scale_rotation_translation(
             skeleton.joints[joint].bind_scale,
+            (to_model * limb.rotation).normalize(),
+            (to_model * from_entity) * to_model_scale,
         ));
     }
     models

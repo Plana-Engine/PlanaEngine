@@ -508,6 +508,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
+name = "first_person_sample"
+version = "0.1.0"
+dependencies = [
+ "plana_anim",
+ "plana_core",
+ "plana_gameplay",
+ "plana_physics",
+ "plana_platform",
+ "plana_playtest",
+ "plana_runtime",
+ "plana_world",
+ "tempfile",
+]
+
+[[package]]
 name = "flate2"
 version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -737,6 +752,30 @@ dependencies = [
  "hash32",
  "stable_deref_trait",
 ]
+
+[[package]]
+name = "horror_sample"
+version = "0.1.0"
+dependencies = [
+ "plana_ai",
+ "plana_anim",
+ "plana_core",
+ "plana_gameplay",
+ "plana_navigation",
+ "plana_physics",
+ "plana_platform",
+ "plana_playtest",
+ "plana_runtime",
+ "plana_ui",
+ "plana_world",
+ "rayon",
+]
+
+[[package]]
+name = "hound"
+version = "3.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62adaabb884c94955b19907d60019f4e145d091c75345379e70d1ee696f7854f"
 
 [[package]]
 name = "http"
@@ -1738,6 +1777,22 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "rayon",
+ "tempfile",
+]
+
+[[package]]
+name = "plana_audio"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "hound",
+ "log",
+ "opus",
+ "plana_asset",
+ "plana_cooker",
+ "plana_core",
+ "plana_platform",
+ "tempfile",
 ]
 
 [[package]]
@@ -1748,7 +1803,9 @@ dependencies = [
  "plana_ai",
  "plana_anim",
  "plana_asset",
+ "plana_audio",
  "plana_core",
+ "plana_gameplay",
  "plana_landscape",
  "plana_navigation",
  "plana_net",
@@ -1758,6 +1815,7 @@ dependencies = [
  "plana_render",
  "plana_render_extract",
  "plana_rhi",
+ "plana_runtime",
  "plana_water",
  "plana_weather",
  "plana_world",
@@ -1777,7 +1835,10 @@ dependencies = [
  "opus",
  "plana_asset",
  "plana_core",
+ "plana_physics",
  "plana_platform",
+ "plana_runtime",
+ "plana_world",
  "rand_mt",
  "rayon",
  "rustb-vorbis",
@@ -1803,6 +1864,20 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "plana_gameplay"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_anim",
+ "plana_asset",
+ "plana_core",
+ "plana_derive",
+ "plana_physics",
+ "plana_platform",
+ "plana_world",
 ]
 
 [[package]]
@@ -1892,6 +1967,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_playtest"
+version = "0.1.0"
+dependencies = [
+ "plana_cooker",
+ "plana_core",
+ "plana_gameplay",
+ "plana_net",
+ "plana_physics",
+ "plana_platform",
+ "plana_runtime",
+ "plana_world",
+ "tempfile",
+]
+
+[[package]]
 name = "plana_render"
 version = "0.1.0"
 dependencies = [
@@ -1937,6 +2027,35 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "wgpu",
+]
+
+[[package]]
+name = "plana_runtime"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_ai",
+ "plana_anim",
+ "plana_asset",
+ "plana_audio",
+ "plana_core",
+ "plana_derive",
+ "plana_gameplay",
+ "plana_landscape",
+ "plana_navigation",
+ "plana_net",
+ "plana_particles",
+ "plana_physics",
+ "plana_platform",
+ "plana_playtest",
+ "plana_render",
+ "plana_render_extract",
+ "plana_ui",
+ "plana_water",
+ "plana_weather",
+ "plana_world",
+ "rayon",
+ "tempfile",
 ]
 
 [[package]]
@@ -2729,6 +2848,22 @@ dependencies = [
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "third_person_sample"
+version = "0.1.0"
+dependencies = [
+ "plana_anim",
+ "plana_asset",
+ "plana_core",
+ "plana_gameplay",
+ "plana_physics",
+ "plana_platform",
+ "plana_playtest",
+ "plana_runtime",
+ "plana_world",
+ "tempfile",
 ]
 
 [[package]]

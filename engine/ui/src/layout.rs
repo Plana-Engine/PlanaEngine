@@ -321,7 +321,7 @@ fn is_shown_by(own: Option<&Visibility>, parent_shown: bool) -> bool {
 
 /// Where a point of the world is on the display; `None` out of view.
 fn project_anchor(anchor: &UiWorldAnchor, camera: &UiCamera, display_pixels: Vec2) -> Option<Vec2> {
-    let offset = anchor.position.offset_from(camera.position).to_f32();
+    let offset = anchor.position.offset_from(camera.position).as_vec3();
     if anchor.max_distance_m > 0.0 && offset.length() > anchor.max_distance_m {
         return None;
     }
@@ -422,12 +422,14 @@ impl LayoutParams<'_> {
         tree.roots.sort_by_key(in_file);
         for (parent, children) in tree.siblings_mut() {
             match self.lists.get(parent) {
-                Some(rows) if !rows.row_entities.is_empty() => {
-                    let places: FastMap<EntityId, usize> = rows
-                        .row_entities
+                Some(list) if !list.rows.is_empty() => {
+                    let places: FastMap<EntityId, usize> = list
+                        .rows
                         .iter()
                         .enumerate()
-                        .filter_map(|(place, row)| Some((self.entities.resolve(row)?, place)))
+                        .filter_map(|(place, row)| {
+                            Some((self.entities.resolve(&row.entity)?, place))
+                        })
                         .collect();
                     children.sort_by_key(|row| *places.get(row).unwrap_or(&usize::MAX));
                 }

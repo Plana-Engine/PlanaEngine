@@ -18,7 +18,7 @@ pub(crate) fn vector(value: Vec3) -> Vector {
     }
 }
 pub(crate) fn vec3_of(vector: Vector) -> Vec3 {
-    DVec3::new(vector.x, vector.y, vector.z).to_f32()
+    DVec3::new(vector.x, vector.y, vector.z).as_vec3()
 }
 pub(crate) fn rotation(value: Quat) -> Rotation {
     let value = safe_normalize_quat(value);
@@ -31,11 +31,11 @@ pub(crate) fn rotation(value: Quat) -> Rotation {
     .normalize()
 }
 pub(crate) fn quat_of(rotation: &Rotation) -> Quat {
-    safe_normalize_quat(Quat::wxyz(
-        rotation.w as f32,
+    safe_normalize_quat(Quat::from_xyzw(
         rotation.x as f32,
         rotation.y as f32,
         rotation.z as f32,
+        rotation.w as f32,
     ))
 }
 pub(crate) fn pose(position: WorldPosition, turn: Quat) -> Pose {

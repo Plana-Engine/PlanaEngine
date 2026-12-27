@@ -101,7 +101,7 @@ impl PhysicsWorld {
                 transform.edit(|transform| {
                     transform.position = spot.position;
                     if let Some(yaw_rad) = upright_yaw_rad(ragdoll) {
-                        transform.rotation = Quat::angle_axis(yaw_rad, Vec3::UP);
+                        transform.rotation = Quat::from_axis_angle(Vec3::UP, yaw_rad);
                     }
                 });
             }
@@ -244,7 +244,7 @@ impl Simulation {
             RagdollState::GettingUpFaceUp
         };
         let yaw_rad = upright_yaw_rad(ragdoll).unwrap_or(0.0);
-        let rotation = Quat::angle_axis(yaw_rad, Vec3::UP);
+        let rotation = Quat::from_axis_angle(Vec3::UP, yaw_rad);
         self.remove_ragdoll(entity);
         if let Some(mut transform) = world.transforms.get_mut(entity) {
             transform.edit(|transform| {

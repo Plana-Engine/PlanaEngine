@@ -43,7 +43,7 @@ impl MotionRoot {
         model_matrices: &[Mat4],
         local_poses: &mut [JointTransform],
     ) {
-        let undo_yaw = Quat::angle_axis(-self.yaw_rad, Vec3::UP);
+        let undo_yaw = Quat::from_axis_angle(Vec3::UP, -self.yaw_rad);
         let undo_move = undo_yaw * -self.position_m;
         move_hips(
             skeleton,
@@ -63,7 +63,7 @@ impl MotionRoot {
         model_matrices: &[Mat4],
         local_poses: &mut [JointTransform],
     ) {
-        let yaw = Quat::angle_axis(self.yaw_rad, Vec3::UP);
+        let yaw = Quat::from_axis_angle(Vec3::UP, self.yaw_rad);
         move_hips(
             skeleton,
             hips,
@@ -91,6 +91,6 @@ fn move_hips(
         .parent
         .map_or(Mat4::IDENTITY, |parent| model_matrices[parent as usize]);
     let local = &mut local_poses[hips];
-    local.translation = parent.inverse().transform_point(position);
+    local.translation = parent.inverse().transform_point3(position);
     local.rotation = normalize_or_identity(extract_rotation(&parent).inverse() * rotation);
 }

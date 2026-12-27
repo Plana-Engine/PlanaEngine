@@ -18,7 +18,7 @@ fn dark_scene() -> RenderScene {
     scene.post_process.force_instant_exposure = true;
     let mut cube = object(1, BuiltinMesh::Box, WorldPosition::new(0.0, 0.0, -3.0));
     cube.placement.scale = Vec3::splat(1.6);
-    cube.placement.rotation = Quat::angle_axis(0.6, Vec3::UP);
+    cube.placement.rotation = Quat::from_axis_angle(Vec3::UP, 0.6);
     scene.objects = vec![cube];
     scene
 }

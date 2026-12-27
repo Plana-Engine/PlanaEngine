@@ -35,7 +35,7 @@ fn node_matrix(values: Option<&[plana_core::json::Json]>) -> Result<Mat4> {
     let Some(numbers) = numbers.and_then(|numbers| <[f32; 16]>::try_from(numbers).ok()) else {
         bail!("a node's matrix must hold 16 numbers (column-major 4x4)");
     };
-    Ok(Mat4::from_columns(&numbers))
+    Ok(Mat4::from_cols_array(&numbers))
 }
 
 pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerrain> {
@@ -79,7 +79,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
             .extend_from_slice(mesh.content_hash.to_string().as_bytes());
         terrain
             .identity
-            .extend_from_slice(bytemuck::bytes_of(&local_to_model.to_columns()));
+            .extend_from_slice(bytemuck::bytes_of(&local_to_model.to_cols_array()));
         for submesh in &mesh.submeshes {
             let finest = submesh.lods[0];
             for offset in 0..finest.index_count {

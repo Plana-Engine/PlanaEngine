@@ -53,6 +53,8 @@ pub(crate) struct Ground {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Slide {
     pub way_m: Vector,
+    /// Stands, not only on its way down to the next stair.
+    pub is_touching: bool,
     /// On its feet it climbs steps and follows the ground down; else it slips off every edge.
     pub has_support: bool,
     pub leaves_ground: bool,
@@ -151,6 +153,8 @@ struct Bump {
     point: Vector,
     /// Horizontal, from the character into what it hit.
     direction: Vector,
+    /// How far the character wanted to go into it, whatever is left of that way.
+    asked_m: Real,
     remaining_m: Real,
 }
 
@@ -252,7 +256,14 @@ impl Simulation {
     }
 
     /// What holds the character up from below, the flattest if it touches several things.
-    pub(crate) fn find_ground(&self, entity: EntityId, layers: &Layers) -> Option<Ground> {
+    ///
+    /// The rim of a step is flat ground only for feet that were on the ground: out of the air it is no foothold.
+    pub(crate) fn find_ground(
+        &self,
+        entity: EntityId,
+        was_on_ground: bool,
+        layers: &Layers,
+    ) -> Option<Ground> {
         let character = &self.characters[&entity];
         let capsule = character.capsule();
         let place = character.pose();
@@ -287,8 +298,8 @@ impl Simulation {
                         if contact.dist > TOUCH_M || !is_below {
                             continue;
                         }
-                        let is_flat =
-                            normal.y >= steepest || character.is_edge_flat(collider, point, normal);
+                        let is_flat = normal.y >= steepest
+                            || was_on_ground && character.is_edge_flat(collider, point, normal);
                         let rank = normal.y + if is_flat { 1.0 } else { 0.0 };
                         if best.is_none_or(|(other, _)| rank > other) {
                             let ground = Ground {
@@ -339,8 +350,19 @@ impl Simulation {
             return false;
         }
         let radius = Real::from(controller.capsule_radius_m);
-        let highest_gap = radius * (1.0 / slope_limit_rad(controller).cos() - 1.0) + SLACK_M;
-        !self.has_ground_below(entity, radius, highest_gap, layers)
+        let gap_over = |flatness: Real| radius * (1.0 / flatness - 1.0) + SLACK_M;
+        let flattest = slope_limit_rad(controller).cos();
+        let start = character.feet() + Vector::Y * radius;
+        let ray = Ray::new(start, -Vector::Y);
+        // On a slope the middle of the round foot hangs over the ground, on flat ground it does not.
+        let holds = self.obstacles(entity, layers).ask(|bodies| {
+            let reach = radius + gap_over(flattest);
+            let hit = bodies.cast_ray_and_get_normal(&ray, reach, true);
+            hit.is_some_and(|(_, hit)| {
+                hit.time_of_impact - radius <= gap_over(hit.normal.y.max(flattest))
+            })
+        });
+        !holds
     }
 
     pub(crate) fn has_ground_below(
@@ -410,8 +432,12 @@ impl Simulation {
         let character = &self.characters[&entity];
         let mut mover = mover_of(character);
         if slide.has_support && !slide.leaves_ground {
-            // Else it slips back off the edge of a step before it is over it.
-            mover.min_slope_slide_angle = std::f64::consts::FRAC_PI_2;
+            // Who stands would slip back off the edge of a step before being over it. Who is over the drop has to slip.
+            mover.min_slope_slide_angle = if slide.is_touching {
+                std::f64::consts::FRAC_PI_2
+            } else {
+                0.0
+            };
             mover.autostep = Some(CharacterAutostep {
                 max_height: CharacterLength::Absolute(
                     character.controller.max_step_height_m.into(),
@@ -438,6 +464,7 @@ impl Simulation {
                         point: hit.hit.witness1,
                         direction,
                         remaining_m,
+                        asked_m: slide.way_m.dot(direction),
                     });
                 }
             };
@@ -451,11 +478,18 @@ impl Simulation {
                 note,
             )
         });
+        let mut moved = moved.translation;
+        if slide.has_support
+            && !slide.leaves_ground
+            && is_only_nudged(moved, slide.way_m, character)
+        {
+            moved.y = 0.0;
+        }
         for bump in bumps {
             self.push(entity, &bump, delta_sec);
         }
         if let Some(character) = self.characters.get_mut(&entity) {
-            character.position = position_of(character.feet() + moved.translation);
+            character.position = position_of(character.feet() + moved);
         }
         self.refresh_character(entity);
     }
@@ -477,7 +511,7 @@ impl Simulation {
         };
         let delta_sec = Real::from(delta_sec);
         let speed_into =
-            bump.remaining_m / delta_sec - body.velocity_at_point(bump.point).dot(bump.direction);
+            bump.asked_m / delta_sec - body.velocity_at_point(bump.point).dot(bump.direction);
         let own_mass = Real::from(controller.character_mass_kg);
         let shared_mass = body.mass() * own_mass / (body.mass() + own_mass);
         let strongest = Real::from(controller.max_push_strength_n) * delta_sec;
@@ -507,6 +541,15 @@ impl Simulation {
             body.apply_impulse_at_point(weight_ns, ground.point, is_new);
         }
     }
+}
+
+/// Rapier's controller moves a little off what it hits. Against a slope too steep to climb that adds up to a rise.
+fn is_only_nudged(moved: Vector, way: Vector, character: &Character) -> bool {
+    const MAX_NUDGE_M: Real = 1e-3;
+    let direction = Vector::new(way.x, 0.0, way.z).normalize_or_zero();
+    let steepest_rise =
+        moved.dot(direction).max(0.0) * slope_limit_rad(&character.controller).tan();
+    moved.y > steepest_rise * 1.01 && moved.y < MAX_NUDGE_M
 }
 
 fn mover_of(character: &Character) -> KinematicCharacterController {

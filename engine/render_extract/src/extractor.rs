@@ -286,8 +286,8 @@ fn add_debug_lines(debug: &DebugDraw, shows_axes: bool, scene: &mut RenderScene)
     let camera = scene.camera.world_origin;
     let lines = axes.lines().iter().chain(debug.lines());
     scene.debug_lines.extend(lines.map(|line| DebugLine {
-        start: line.start.offset_from(camera).to_f32(),
-        end: line.end.offset_from(camera).to_f32(),
+        start: line.start.offset_from(camera).as_vec3(),
+        end: line.end.offset_from(camera).as_vec3(),
         color: line.style.color,
         depth_test: line.style.depth_test,
     }));
