@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "TestConsoleSilence.h"
+#include "TestRecordedLog.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
@@ -399,4 +400,26 @@ TEST_CASE("A navigation agent that could not get there goes on once the way open
     REQUIRE(Engine.StepFrames(180) == 180ULL);
     CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Arrived);
     Engine.Shutdown();
+}
+
+TEST_CASE("An agent larger than the navigation mesh is made for is named once", "[navigation][navmesh][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    SpawnLevel(World, 3.0);
+    const world::EntityId Walker = SpawnWalker(World, {-3.0, 0.05, -3.0});
+    const world::EntityId Giant = SpawnWalker(World, {-3.0, 0.05, 0.0});
+    World.Get<physics::CharacterControllerComponent>(Giant).CapsuleRadiusM = 0.8f;
+    test::RecordedLog Log(core::LogCategory::Navigation);
+    for (i32 Tick = 0; Tick < 5; ++Tick) {
+        for (const world::EntityId Agent : {Walker, Giant}) {
+            World.SendRequest(
+                navigation::NavigationMoveRequest{.Agent = World.MakeRef(Agent), .Destination = {3.0, 0.0, 3.0}}
+            );
+        }
+        REQUIRE(Engine.StepFrame());
+    }
+    CHECK(Log.Count(World.GetUuid(Giant).ToString(), "larger than") == 1);
+    CHECK(Log.Count(World.GetUuid(Walker).ToString(), "larger than") == 0);
 }

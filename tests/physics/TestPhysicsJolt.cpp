@@ -1,12 +1,16 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestPhysicsSync.h"
+#include "TestRecordedLog.h"
+#include "TestRuntimeConfig.h"
 #include "plana/core/JobPool.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -17,6 +21,7 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/SurfaceType.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/World.h"
@@ -1453,4 +1458,86 @@ TEST_CASE("A velocity request changes only the velocity it names", "[physics]") 
 
     Physics.Shutdown();
     Jobs.Shutdown();
+}
+
+TEST_CASE(
+    "A Transform written over a body that physics moves is named once, a teleport is not",
+    "[physics][write-owner]"
+) {
+    using namespace plana;
+
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-moved-body-test")));
+    world::World& World = Engine.GetWorld();
+    const auto SpawnBox = [&](const char* Name, core::WorldPosition64 Position, core::Vec3 HalfExtents) {
+        const world::EntityId Entity = World.Spawn(Name);
+        World.AddOrReplace<world::TransformComponent>(Entity, world::TransformComponent{.Position = Position});
+        World.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtentsM = HalfExtents;
+        return Entity;
+    };
+    SpawnBox("Floor", {0.0, -0.5, 0.0}, {50.0f, 0.5f, 50.0f});
+    const world::EntityId Crate = SpawnBox("Crate", {0.0, 0.6, 0.0}, {0.5f, 0.5f, 0.5f});
+    World.AddOrReplace<physics::RigidBodyComponent>(Crate).MotionKind = physics::BodyMotionKind::Dynamic;
+    const world::EntityId Hero = World.Spawn("Hero");
+    World.AddOrReplace<world::TransformComponent>(Hero, world::TransformComponent{.Position = {10.0, 0.0, 0.0}});
+    World.AddOrReplace<physics::CharacterControllerComponent>(Hero);
+    World.AddOrReplace<physics::CharacterMoveInputComponent>(Hero).MoveInput = {0.0f, 1.0f};
+
+    test::RecordedLog Log(core::LogCategory::Physics);
+    REQUIRE(Engine.StepFrames(30) == 30ULL);
+    for (const world::EntityId Entity : {Crate, Hero}) {
+        World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Entity), .Position = {0.0, 5.0, 20.0}});
+        REQUIRE(Engine.StepFrames(5) == 5ULL);
+    }
+    CHECK_FALSE(Log.Logged("wrote the Transform", ""));
+
+    for (const world::EntityId Entity : {Crate, Hero}) {
+        for (i32 Tick = 0; Tick < 3; ++Tick) {
+            auto Moved = World.Get<world::TransformComponent>(Entity);
+            Moved.Position.X = 5.0;
+            World.Set(Entity, Moved);
+            REQUIRE(Engine.StepFrame());
+        }
+        CHECK(World.Get<world::TransformComponent>(Entity).Position.X < 1.0);
+        CHECK(Log.Count(std::to_string(Entity.Pack64()), "TeleportRequest") == 1);
+    }
+}
+
+TEST_CASE("A collider is mirrored with its model by a negative scale", "[physics]") {
+    using namespace plana;
+
+    const test::ScopedConsoleSilence Quiet;
+    const auto Shape = GENERATE(physics::ColliderShapeKind::StaticTriangleMesh, physics::ColliderShapeKind::ConvexHull);
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-mirrored-collider-test")));
+    world::World& World = Engine.GetWorld();
+    const auto SpawnRamp = [&](f64 X, core::Vec3 Scale) {
+        const world::EntityId Ramp = World.Spawn("Ramp");
+        World.AddOrReplace<world::TransformComponent>(
+            Ramp,
+            world::TransformComponent{.Position = {X, 0.0, 0.0}, .Scale = Scale}
+        );
+        auto& Collider = World.AddOrReplace<physics::ColliderComponent>(Ramp);
+        Collider.Shape = Shape;
+        Collider.MeshAssetPath = core::MeshPath("engine://primitives/ramp");
+        Collider.LocalOffsetM = {0.2f, 0.0f, 0.1f};
+        Collider.LocalRotation = glm::angleAxis(0.5f, core::Axis::Up);
+    };
+    SpawnRamp(0.0, {1.0f, 1.0f, 1.0f});
+    SpawnRamp(20.0, {-1.0f, 1.0f, 1.0f});
+    SpawnRamp(40.0, {-1.0f, 1.0f, -1.0f});
+    REQUIRE(Engine.StepFrame());
+    const auto& Physics = *std::as_const(World).TryGetResource<physics::PhysicsWorld>();
+    const auto HeightAt = [&](f64 X, f64 Z) {
+        const physics::RaycastHit Hit =
+            Physics.RaycastClosest(physics::RaycastQuery{.Origin = {X, 10.0, Z}, .MaxDistance = 20.0});
+        REQUIRE(Hit.Hit);
+        return Hit.Position.Y;
+    };
+    CHECK(std::abs(HeightAt(0.4, -0.1) - HeightAt(0.0, 0.3)) > 0.05);
+    for (const auto& [X, Z] : {std::pair{0.4, -0.1}, std::pair{0.0, 0.3}, std::pair{0.2, 0.1}}) {
+        CHECK(HeightAt(20.0 - X, Z) == Catch::Approx(HeightAt(X, Z)).margin(1e-3));
+        CHECK(HeightAt(40.0 - X, -Z) == Catch::Approx(HeightAt(X, Z)).margin(1e-3));
+    }
 }

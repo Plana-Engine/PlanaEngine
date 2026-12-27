@@ -3,6 +3,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <set>
 #include <string>
@@ -26,6 +27,7 @@
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/gameplay/PlayerSpawn.h"
+#include "plana/gameplay/SaveGame.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -507,4 +509,32 @@ TEST_CASE("A machine that still loads the scene stays in the game and catches up
     CHECK(Host.PlaceOf(Ben).DistanceTo(Guest.PlaceOf(Ben)) < 0.02);
     CHECK(Host.PlaceOf(Ann).Z < -0.8);
     CHECK(Host.PlaceOf(Ann).DistanceTo(Guest.PlaceOf(Ann)) < 0.02);
+}
+
+TEST_CASE("A joined machine that saves or loads is told that the host does it", "[multiplayer][save]") {
+    const GameFolder Game;
+    test::GameTable Net;
+    test::GameMachine Host(std::make_unique<FieldGameModule>(), Ann, FieldConfig(Game, "plana-net-host", Field));
+    test::GameMachine Guest(std::make_unique<FieldGameModule>(), Ben, FieldConfig(Game, "plana-net-guest", {}));
+    Net.Running = {&Host, &Guest};
+    Net.Host(Host);
+    Net.Join(Guest);
+    REQUIRE(Net.RunUntil([&] {
+        return Guest.HasBothCharacters();
+    }));
+    const core::StringId Slot = core::StringId::FromText("slot");
+    Guest.Engine.GetWorld().SendRequest(gameplay::SaveGameRequest{.Slot = Slot});
+    Guest.Engine.GetWorld().SendRequest(gameplay::LoadGameRequest{.Slot = Slot});
+    std::vector<gameplay::SaveSlotResultMessage> Answers;
+    REQUIRE(Net.RunUntil([&] {
+        std::ranges::copy(Guest.World().ReadMessages<gameplay::SaveSlotResultMessage>(), std::back_inserter(Answers));
+        return Answers.size() >= 2u;
+    }));
+    REQUIRE(Answers.size() == 2u);
+    CHECK(Answers[0].Operation == gameplay::SaveSlotOperation::Save);
+    CHECK(Answers[1].Operation == gameplay::SaveSlotOperation::Load);
+    for (const gameplay::SaveSlotResultMessage& Answer : Answers) {
+        CHECK(Answer.Slot == Slot);
+        CHECK(Answer.Error.contains("host"));
+    }
 }

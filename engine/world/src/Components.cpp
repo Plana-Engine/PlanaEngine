@@ -360,7 +360,9 @@ const core::TypeDescriptor& ProjectionComponent::DescribeType() {
             .Field("Kind", &ProjectionComponent::Kind)
             .Describe("Perspective (field of view) or Orthographic (fixed view height, no foreshortening)")
             .Field("FovYDeg", &ProjectionComponent::FovYDeg)
-            .Describe("Vertical field of view in degrees (Perspective)")
+            .Describe(
+                "Vertical field of view in degrees (Perspective); a camera rig writes its own fov_deg here every tick"
+            )
             .Range(CameraMinFovYDeg.Value, CameraMaxFovYDeg.Value)
             .Step(0.5)
             .Field("OrthographicHeightM", &ProjectionComponent::OrthographicHeightM)

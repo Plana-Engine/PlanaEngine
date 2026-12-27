@@ -162,7 +162,8 @@ void Renderer::ImplState::PrepareReflectionProbes(
         return;
     }
     UpdateReflectionProbeContentRevision(DirectionToSun);
-    const std::vector<u32> Order = OrderReflectionProbes(SceneProbes);
+    const std::vector<u32> Order = OrderReflectionProbes(SceneProbes, Camera.WorldOrigin);
+    ReportProbesWithoutRoom();
     const std::vector<u32> SlotOfOrder = AssignReflectionProbeSlots(SceneProbes, Order, Probes.SlotEntityIds);
     CaptureChosenProbe(Camera, RingSlot, Globals);
     ChooseMostOutdatedProbe(Order, SlotOfOrder);
@@ -191,6 +192,19 @@ void Renderer::ImplState::PrepareReflectionProbes(
     }
     Globals.ReflectionProbeBufferBindless = Probes.ProbeRing.GetBindlessIndex(RingSlot);
     Globals.ReflectionProbeCount = static_cast<u32>(Probes.CpuProbes.size());
+}
+
+void Renderer::ImplState::ReportProbesWithoutRoom() {
+    const usize ProbeCount = ActiveScene.ReflectionProbes.size();
+    const bool NoRoom = ProbeCount > MaxReflectionProbes;
+    if (NoRoom && !Probes.ReportedNoRoom) {
+        PLANA_LOG_WARN(
+            "The scene has {} reflection probes; only the {} nearest to the camera light it at a time",
+            ProbeCount,
+            MaxReflectionProbes
+        );
+    }
+    Probes.ReportedNoRoom = NoRoom;
 }
 
 const RenderReflectionProbe* Renderer::ImplState::FindProbeToCapture() const {

@@ -435,7 +435,7 @@ void CommandList::PushConstants(GraphicsPipelineHandle Pipeline, const void* Dat
     if (Found == nullptr) {
         return;
     }
-    PLANA_ASSERT(
+    PLANA_VERIFY(
         OffsetBytes + SizeBytes <= Found->PushConstantBytes,
         "PushConstants range exceeds pipeline layout push constant size"
     );
@@ -461,7 +461,7 @@ void CommandList::PushComputeConstants(
     if (Found == nullptr) {
         return;
     }
-    PLANA_ASSERT(
+    PLANA_VERIFY(
         OffsetBytes + SizeBytes <= Found->PushConstantBytes,
         "PushComputeConstants range exceeds pipeline layout push constant size"
     );

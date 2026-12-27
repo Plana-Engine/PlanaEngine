@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
+#include "TestRecordedLog.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Angle.h"
 #include "plana/core/EnumNames.h"
@@ -982,4 +983,30 @@ TEST_CASE("An action without a slot leaves an unnamed slot to its holder", "[gam
         WorldRef.Get<gameplay::InteractableRuntimeComponent>(Chair).Slots.front();
     CHECK(Slot.Phase == gameplay::InteractionSlotPhase::Claimed);
     CHECK(WorldRef.Resolve(Slot.User) == Holder);
+}
+
+TEST_CASE("A claim on something without that slot says why it is dropped", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    InteractionScene Scene;
+    world::World& WorldRef = Scene.Engine.GetWorld();
+    const world::EntityId Npc = SpawnInteractingNpc(WorldRef, "Npc", core::Uuid{1, 10}, 0.5);
+    const world::EntityId Chair = SpawnChair(WorldRef, {.Action = "sit"_id, .Prompt = "sit"}, {.Slot = "seat"_id});
+    const world::EntityId Rock = WorldRef.Spawn("Rock");
+    test::RecordedLog Log(core::LogCategory::Gameplay);
+    const auto Claim = [&](world::EntityId Target, core::StringId Slot) {
+        WorldRef.SendRequest(
+            gameplay::InteractionClaimSlotRequest{
+                .Interactor = WorldRef.MakeRef(Npc),
+                .Target = WorldRef.MakeRef(Target),
+                .Slot = Slot,
+            }
+        );
+        CHECK(Scene.Step().empty());
+    };
+    Claim(Chair, "seat"_id);
+    CHECK_FALSE(Log.Logged("InteractionClaimSlotRequest", ""));
+    Claim(Chair, "saet"_id);
+    CHECK(Log.Logged("InteractionClaimSlotRequest", "'saet'"));
+    Claim(Rock, "seat"_id);
+    CHECK(Log.Logged("InteractionClaimSlotRequest", WorldRef.GetUuid(Rock).ToString()));
 }

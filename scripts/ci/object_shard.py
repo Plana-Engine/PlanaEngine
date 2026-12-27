@@ -5,8 +5,9 @@ The clang-tidy jobs and the compile jobs each build only their shard's objects, 
 exactly once across the shards. A file's shard comes from a hash of its path relative to the source directory, so it
 stays in the same shard (and its cache entry) from run to run.
 
-It also takes the steps that cook, check or copy content out of what an object waits for in build.ninja. No C++ file
-reads their output, but they run the cooker, so every shard would first compile, link and run it.
+It also takes the steps no C++ file reads the output of out of what an object waits for in build.ninja: those that cook,
+check or copy content run the cooker, and the list of engine functions for game DLLs reads most engine objects, so every
+shard would first compile those too.
 
 Usage: object_shard.py <build dir> <shard, 1-based> <shard count>
 """
@@ -19,15 +20,15 @@ import re
 import sys
 from pathlib import Path
 
-CONTENT_STEP = re.compile(r" (?:(?:\S*[/\\])?plana_(?:cook|check|stage)_\S+|bin[/\\]\S+)")
+STEP_NO_OBJECT_NEEDS = re.compile(r" (?:(?:\S*[/\\])?plana_(?:cook_|check_|stage_|engine_exports)\S+|bin[/\\]\S+)")
 
 
-def compile_without_cooking(build_file: Path) -> None:
+def remove_steps_no_object_needs(build_file: Path) -> None:
     lines = build_file.read_text(encoding="utf-8").splitlines(keepends=True)
     with build_file.open("w", encoding="utf-8", newline="") as file:
         for line in lines:
             waits_for = line.startswith("build cmake_object_order_depends_target_")
-            file.write(CONTENT_STEP.sub("", line) if waits_for else line)
+            file.write(STEP_NO_OBJECT_NEEDS.sub("", line) if waits_for else line)
 
 
 def main() -> int:
@@ -42,7 +43,7 @@ def main() -> int:
         return 2
     source_directory = Path(__file__).resolve().parents[2]
     entries = json.loads((build_directory / "compile_commands.json").read_text(encoding="utf-8"))
-    compile_without_cooking(build_directory / "build.ninja")
+    remove_steps_no_object_needs(build_directory / "build.ninja")
     selected = 0
     for entry in entries:
         source = Path(entry["file"])

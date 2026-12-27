@@ -460,3 +460,20 @@ TEST_CASE("An unregistered game component is not found, even when an engine comp
     CHECK(Target.TryGet<engine_side::NameClashComponent>(Entity) != nullptr);
     CHECK(Target.TryGet<game_side::NameClashComponent>(Entity) == nullptr);
 }
+
+TEST_CASE("A structural change inside Each is caught in every build", "[world]") {
+    world::World World;
+    World.RegisterComponent<world::NameComponent>();
+    const world::EntityId Only = World.Spawn("Only");
+    i32 Failures = 0;
+    core::SetAssertionHandler([&Failures](const core::AssertionInfo&) {
+        ++Failures;
+        return core::AssertionAction::Ignore;
+    });
+    std::as_const(World).Each<world::NameComponent>([&](world::EntityId Entity, const world::NameComponent&) {
+        CHECK(Entity == Only);
+        World.ApplyCommands();  // nothing waits, so going on is harmless
+    });
+    core::ResetAssertionHandler();
+    CHECK(Failures == 1);
+}

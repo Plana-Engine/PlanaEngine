@@ -73,7 +73,7 @@ template <PodType T>
 }
 
 inline void WriteBytes(std::span<u8> Destination, usize Offset, std::span<const u8> Source) noexcept {
-    PLANA_ASSERT(Offset <= Destination.size() && Destination.size() - Offset >= Source.size());
+    PLANA_VERIFY(Offset <= Destination.size() && Destination.size() - Offset >= Source.size());
     std::ranges::copy(Source, Destination.subspan(Offset).begin());
 }
 

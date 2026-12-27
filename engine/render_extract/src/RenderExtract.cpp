@@ -111,8 +111,7 @@ struct RenderExtractContext {
     render::RenderScene& Scene;
     const world::FrameTime& Time;
     const world::DrawnCamera& Camera;
-    std::unordered_set<std::string>& ReportedUnskinnedModels;
-    std::unordered_set<u64>& ReportedLightSources;
+    std::unordered_set<std::string>& ReportedProblems;
     std::unordered_map<std::string, asset::MeshLease>& LightSourceMeshes;
     std::unordered_map<u64, DrawnTerrain>& Terrains;
     std::unordered_map<u64, DrawnGroundCover>& GroundCovers;
@@ -128,16 +127,31 @@ const world::MaterialOverrideComponent& GetMaterialOverrideOrDefault(
     return Found != nullptr ? *Found : Defaults;
 }
 
-void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity, const std::string& MeshAssetPath) {
-    if (!Context.ReportedUnskinnedModels.insert(MeshAssetPath).second) {
-        return;
+// The scene is read every frame, and a problem in it stays: each is logged once.
+void ReportOnce(const RenderExtractContext& Context, const std::string& Problem) {
+    if (Context.ReportedProblems.insert(Problem).second) {
+        PLANA_LOG_ERROR("{}", Problem);
     }
-    const auto* Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
-    PLANA_LOG_ERROR(
-        "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its skeleton_asset_path) "
-        "to pose it; it is not drawn until then",
-        (Name != nullptr) ? Name->Name : std::string{},
-        MeshAssetPath
+}
+
+[[nodiscard]] std::string NameOf(const RenderExtractContext& Context, world::EntityId Entity) {
+    const auto* const Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
+    return Name != nullptr ? Name->Name : std::string{};
+}
+
+void ReportUnskinnedModel(
+    const RenderExtractContext& Context,
+    world::EntityId Entity,
+    const std::string& MeshAssetPath
+) {
+    ReportOnce(
+        Context,
+        std::format(
+            "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its skeleton_asset_path) "
+            "to pose it; it is not drawn until then",
+            NameOf(Context, Entity),
+            MeshAssetPath
+        )
     );
 }
 
@@ -304,14 +318,10 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
         Emission = core::Fail(core::ErrorCode::InvalidData, "another light already has this source");
     }
     if (!Emission) {
-        if (Context.ReportedLightSources.insert(Light.Pack64()).second) {
-            const auto* Name = Context.ActiveWorld.TryGet<world::NameComponent>(Light);
-            PLANA_LOG_ERROR(
-                "Light '{}' ignores its source_mesh: {}",
-                (Name != nullptr) ? Name->Name : std::string{},
-                Emission.error().Message
-            );
-        }
+        ReportOnce(
+            Context,
+            std::format("Light '{}' ignores its source_mesh: {}", NameOf(Context, Light), Emission.error().Message)
+        );
         return {};
     }
     if (!Emission->has_value()) {
@@ -938,7 +948,14 @@ void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motio
             const world::GlobalTransformComponent& TickTransform,
             const water::SeaComponent& Sea) {
             const water::SeaRuntimeComponent& Moving = Context.ActiveWorld.Get<water::SeaRuntimeComponent>(Entity);
-            if (Context.Scene.Sea || Moving.Surface == nullptr || !Sea.Material.IsSet()) {
+            if (Moving.Surface == nullptr || !Sea.Material.IsSet()) {
+                return;
+            }
+            if (Context.Scene.Sea) {
+                ReportOnce(
+                    Context,
+                    std::format("Sea '{}' is not drawn: a scene shows one sea at a time", NameOf(Context, Entity))
+                );
                 return;
             }
             Context.Scene.Sea = MakeRenderSea(Context, Sea, Moving);
@@ -1119,10 +1136,12 @@ struct PoseSource {
                 LeaderTransform != nullptr ? DrawTransformOf(Context, Leader, *LeaderTransform) : Own.Transform,
         };
     }
-    const auto* const Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
-    PLANA_LOG_WARN(
-        "Rejected LeaderPose palette sharing for entity '{}' due to incompatible skeleton",
-        Name != nullptr ? Name->Name : std::string{}
+    ReportOnce(
+        Context,
+        std::format(
+            "Rejected LeaderPose palette sharing for entity '{}' due to incompatible skeleton",
+            NameOf(Context, Entity)
+        )
     );
     return SkeletonMesh.SkeletonAssetPath.IsSet() ? std::optional(Own) : std::nullopt;
 }
@@ -1856,8 +1875,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .Scene = Scene,
         .Time = World.GetResource<world::FrameTime>(),
         .Camera = World.GetResource<world::DrawnCamera>(),
-        .ReportedUnskinnedModels = Extractor.ReportedUnskinnedModels,
-        .ReportedLightSources = Extractor.ReportedLightSources,
+        .ReportedProblems = Extractor.ReportedProblems,
         .LightSourceMeshes = Extractor.LightSourceMeshes,
         .Terrains = Extractor.Terrains,
         .GroundCovers = Extractor.GroundCovers,

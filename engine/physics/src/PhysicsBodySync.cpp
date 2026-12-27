@@ -78,20 +78,27 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     JoltSimulationState& Sim,
     std::string_view MeshPath,
     const asset::MeshGeometry& Geometry,
-    const core::Vec3& AbsoluteScale,
+    const core::Vec3& Scale,
     const SurfacePhysicsMaterial* MaterialPtr
 ) {
     const auto Corner = [&](u32 Index) {
-        const core::Vec3 Position = Geometry.Positions[Index] * AbsoluteScale;
+        const core::Vec3 Position = Geometry.Positions[Index] * Scale;
         return JPH::Float3(Position.x, Position.y, Position.z);
     };
+    // A mirrored triangle lists its corners the other way round, so that its front stays the front.
+    const bool Mirrored = Scale.x * Scale.y * Scale.z < 0.0f;
     const usize TriangleCount = Geometry.Indices.size() / 3u;
     JPH::TriangleList Triangles;
     Triangles.reserve(TriangleCount);
     for (usize Triangle = 0; Triangle < TriangleCount; ++Triangle) {
         const std::span<const u32, 3> Indices{&Geometry.Indices[Triangle * 3u], 3u};
         if (std::ranges::max(Indices) < Geometry.Positions.size()) {
-            Triangles.emplace_back(Corner(Indices[0]), Corner(Indices[1]), Corner(Indices[2]), 0u);
+            Triangles.emplace_back(
+                Corner(Indices[0]),
+                Corner(Indices[Mirrored ? 2u : 1u]),
+                Corner(Indices[Mirrored ? 1u : 2u]),
+                0u
+            );
         }
     }
     if (const usize Skipped = TriangleCount - Triangles.size(); Skipped > 0u) {
@@ -104,14 +111,14 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
 
 [[nodiscard]] JPH::ShapeSettings::ShapeResult CreateHullShape(
     const asset::MeshGeometry& Geometry,
-    const core::Vec3& AbsoluteScale,
+    const core::Vec3& Scale,
     const SurfacePhysicsMaterial* MaterialPtr
 ) {
     constexpr f32 ConvexRadiusM = 0.02f;
     JPH::Array<JPH::Vec3> HullPoints;
     HullPoints.reserve(Geometry.Positions.size());
     for (const core::Vec3& Position : Geometry.Positions) {
-        HullPoints.push_back(ToJoltVec3(LimitToMaxSize(Position * AbsoluteScale)));
+        HullPoints.push_back(ToJoltVec3(LimitToMaxSize(Position * Scale)));
     }
     return JPH::ConvexHullShapeSettings(HullPoints, ConvexRadiusM, MaterialPtr).Create();
 }
@@ -120,7 +127,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
 [[nodiscard]] ColliderShape BuildMeshColliderShape(
     JoltSimulationState& Sim,
     const ColliderComponent& Collider,
-    const core::Vec3& AbsoluteScale,
+    const core::Vec3& Scale,
     BodyMotionKind MotionKind,
     const SurfacePhysicsMaterial* MaterialPtr
 ) {
@@ -137,8 +144,8 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     const bool AsTriangleMesh =
         WantsTriangleMesh && MotionKind == BodyMotionKind::Static && Geometry.Indices.size() >= 3;
     const JPH::ShapeSettings::ShapeResult Result = AsTriangleMesh
-        ? CreateTriangleMeshShape(Sim, MeshPath, Geometry, AbsoluteScale, MaterialPtr)
-        : CreateHullShape(Geometry, AbsoluteScale, MaterialPtr);
+        ? CreateTriangleMeshShape(Sim, MeshPath, Geometry, Scale, MaterialPtr)
+        : CreateHullShape(Geometry, Scale, MaterialPtr);
     if (!Result.IsValid()) {
         WarnColliderOnce(
             Sim,
@@ -221,6 +228,39 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     return Result.Get();
 }
 
+}  // namespace
+
+core::Vec3 MirrorOf(const core::Vec3& Scale) noexcept {
+    return core::Vec3{std::copysign(1.0f, Scale.x), std::copysign(1.0f, Scale.y), std::copysign(1.0f, Scale.z)};
+}
+
+core::Quat MirroredRotation(const core::Quat& Rotation, const core::Vec3& Mirror) noexcept {
+    const core::Vec3 Axis = Mirror.x * Mirror.y * Mirror.z * Mirror * core::Vec3{Rotation.x, Rotation.y, Rotation.z};
+    return core::Quat{Rotation.w, Axis.x, Axis.y, Axis.z};
+}
+
+void WarnIfMovedByOthers(
+    JoltSimulationState& Sim,
+    world::EntityId Entity,
+    const world::TransformComponent& Current,
+    const core::WorldPosition64& LastPosition,
+    const core::Quat& LastRotation
+) {
+    constexpr f32 SameRotationCos = 0.999999f;  // LastRotation may be normalized, Current not
+    const bool Turned =
+        std::abs(glm::dot(SafeNormalizeQuat(Current.Rotation), SafeNormalizeQuat(LastRotation))) < SameRotationCos;
+    if ((Current.Position == LastPosition && !Turned) || !Sim.WarnedMovedByOthers.insert(Entity).second) {
+        return;
+    }
+    PLANA_LOG_WARN(
+        "Something wrote the Transform of entity {}, which physics moves and so writes over; send a TeleportRequest "
+        "to place it",
+        Entity.Pack64()
+    );
+}
+
+namespace {
+
 [[nodiscard]] auto ShapeInputs(const ColliderComponent& Collider) {
     return std::tie(
         Collider.Shape,
@@ -246,6 +286,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         std::max(0.001f, std::abs(RawScale.y)),
         std::max(0.001f, std::abs(RawScale.z)),
     };
+    const core::Vec3 Mirror = MirrorOf(RawScale);
     const f32 MaxScale = std::max({AbsoluteScale.x, AbsoluteScale.y, AbsoluteScale.z});
     const f32 MaxXzScale = std::max(AbsoluteScale.x, AbsoluteScale.z);
     const SurfacePhysicsMaterial* MaterialPtr = Sim.JoltMaterials.at(static_cast<usize>(Collider.Surface)).GetPtr();
@@ -273,7 +314,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         }
         case ColliderShapeKind::ConvexHull:
         case ColliderShapeKind::StaticTriangleMesh: {
-            Built = BuildMeshColliderShape(Sim, Collider, AbsoluteScale, MotionKind, MaterialPtr);
+            Built = BuildMeshColliderShape(Sim, Collider, Mirror * AbsoluteScale, MotionKind, MaterialPtr);
             break;
         }
         case ColliderShapeKind::Terrain: {
@@ -295,8 +336,8 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     if (Collider.LocalOffsetM != core::Vec3{0.0f} || Collider.LocalRotation != core::Quat{1.0f, 0.0f, 0.0f, 0.0f}) {
         Built.Shape = CreateShape(
             JPH::RotatedTranslatedShapeSettings(
-                ToJoltVec3(LimitToMaxSize(Collider.LocalOffsetM * AbsoluteScale)),
-                ToJoltQuat(Collider.LocalRotation),
+                ToJoltVec3(LimitToMaxSize(Collider.LocalOffsetM * Mirror * AbsoluteScale)),
+                ToJoltQuat(MirroredRotation(Collider.LocalRotation, Mirror)),
                 Built.Shape
             )
         );
@@ -1118,6 +1159,7 @@ void PhysicsWorld::SyncToWorld(PhysicsResultWorld TargetWorld) {
             const core::WorldPosition64 NewPosition = FromJoltRVec3(JoltPosition);
             const core::Quat NewRotation = FromJoltQuat(JoltRotation);
             if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+                WarnIfMovedByOthers(Sim, Entity, *CurrentTransform, Record.LastPosition, Record.LastRotation);
                 auto Transform = *CurrentTransform;
                 Transform.Position = NewPosition;
                 Transform.Rotation = NewRotation;
