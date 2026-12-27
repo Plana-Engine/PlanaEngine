@@ -86,6 +86,24 @@ pub struct LandingPhase {
     pub moving_leave_sec: f32,
     pub contact_sec: f32,
     pub blend_out_sec: f32,
+    pub hard_landings: Vec<HardLanding>,
+}
+
+/// A graph state that plays as an action in place of the landing clip after a fast fall. The last that fits wins.
+#[derive(Clone, Debug)]
+pub struct HardLanding {
+    pub state: StringId,
+    pub min_fall_speed_mps: f32,
+    pub min_speed_mps: f32,
+}
+
+impl LandingPhase {
+    pub fn hard_landing(&self, fall_speed_mps: f32, speed_mps: f32) -> Option<StringId> {
+        let fits = |hard: &&HardLanding| {
+            fall_speed_mps >= hard.min_fall_speed_mps && speed_mps >= hard.min_speed_mps
+        };
+        self.hard_landings.iter().rfind(fits).map(|hard| hard.state)
+    }
 }
 
 impl StateClip {
@@ -339,6 +357,15 @@ fn read_graph(reader: &Reader) -> Result<AnimationGraph> {
             next.is_none_or(|next| states.contains_key(&next)),
             "must be a state of this graph (leave it out to end the action)",
         )?;
+        let hard_landings = state.landing.iter().flat_map(|land| &land.hard_landings);
+        check(
+            reader,
+            &format!("States.{}.HardLandings", name.text()),
+            hard_landings
+                .into_iter()
+                .all(|hard| states.contains_key(&hard.state)),
+            "State must be a state of this graph",
+        )?;
     }
     Ok(AnimationGraph {
         blend_weight_half_life_sec: not_negative(
@@ -455,13 +482,23 @@ fn read_landing_phase(reader: &Reader) -> Result<Option<LandingPhase>> {
     let moving_leave_sec = not_negative(reader, "MovingLandLeaveSec", 0.0)?;
     let contact_sec = not_negative(reader, "LandContactSec", 0.0)?;
     let blend_out_sec = positive(reader, "LandBlendOutSec", 0.2)?;
+    let hard_landings = reader.array("HardLandings", read_hard_landing)?;
     Ok(clip_path.map(|clip_path| LandingPhase {
         clip_path,
         moving_min_speed_mps,
         moving_leave_sec,
         contact_sec,
         blend_out_sec,
+        hard_landings,
     }))
+}
+
+fn read_hard_landing(reader: &Reader) -> Result<HardLanding> {
+    Ok(HardLanding {
+        state: reader.required("State")?,
+        min_fall_speed_mps: positive(reader, "MinFallSpeedMps", 8.0)?,
+        min_speed_mps: not_negative(reader, "MinSpeedMps", 0.0)?,
+    })
 }
 
 /// The clips of a phase for each of `MovingClips`, or none.

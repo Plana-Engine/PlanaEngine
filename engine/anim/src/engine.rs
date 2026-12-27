@@ -638,8 +638,29 @@ impl<'a> Character<'a> {
             self.run.upper_body_time_sec = 0.0;
             self.run.active_upper_body_action = None;
         }
+        self.land_hard();
         self.run
             .aim_at_state(animator, self.graph_player, self.input.posture);
+    }
+
+    fn land_hard(&mut self) {
+        let lands = self.run.active_state == Posture::Jumping
+            && self.input.posture == Posture::Grounded
+            && self.run.action_state_name.is_none();
+        let Some(graph) = self.graph.as_ref().filter(|_| lands) else {
+            return;
+        };
+        let state = graph.states.get(&self.run.active_state_key());
+        let landing = state.and_then(|state| state.landing.as_ref());
+        let fall_speed_mps = self.run.locomotion.fall_speed_mps;
+        let hard = landing.and_then(|landing| {
+            landing.hard_landing(fall_speed_mps, self.input.locomotion_speed_mps)
+        });
+        if hard.is_some() {
+            self.run.action_state_name = hard;
+            // The clip bends the knees itself.
+            self.run.locomotion.fall_speed_mps = 0.0;
+        }
     }
 
     fn can_play_action(&self, state: Option<StringId>) -> bool {
