@@ -102,6 +102,9 @@ mod system {
     }
 
     pub(crate) fn end_process() -> ! {
+        // The crash is reported, and the handler may be held by another thread that waits for the end.
+        // SAFETY: gives the signal back to the system.
+        unsafe { libc::signal(libc::SIGABRT, libc::SIG_DFL) };
         // Leaves a core dump where the system is asked for one.
         std::process::abort()
     }
