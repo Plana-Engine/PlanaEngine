@@ -19,7 +19,7 @@ use plana_runtime::shader_cooking::cook_shaders;
 use crate::cooking::cook_changed_content;
 use crate::editing::EditedProgram;
 use crate::film::Film;
-use crate::game::open_game;
+use crate::game::{open_game, open_outside_game};
 use crate::options::DevelopmentOptions;
 
 const BAD_OPTIONS: u8 = 2;
@@ -27,7 +27,7 @@ const REQUEST_FAILED: u8 = 5;
 
 /// `arguments` start with the name of the program. `--help` lists what each exit code means.
 pub fn run(arguments: Vec<OsString>) -> ExitCode {
-    let options = match DevelopmentOptions::try_parse_from(&arguments) {
+    let mut options = match DevelopmentOptions::try_parse_from(&arguments) {
         Ok(options) => options,
         Err(answer) => {
             // A console that is gone cannot show it either way.
@@ -36,11 +36,20 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         }
     };
     options.play.apply_log_levels();
+    if let Some(folder) = options.project.take() {
+        let folder = std::path::absolute(&folder).unwrap_or(folder);
+        options.play.game_content_root.get_or_insert(folder.join("content"));
+        options.project = Some(folder);
+    }
     let fail = |message: &str, exit_code| {
         options.edit.tell_that_it_ended(message);
         fail(message, exit_code)
     };
-    let game = match options.game.as_deref().map(open_game).transpose() {
+    let game = match &options.project {
+        Some(folder) => open_outside_game(folder, options.build).map(Some),
+        None => options.game.as_deref().map(open_game).transpose(),
+    };
+    let game = match game {
         Ok(game) => game,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
@@ -69,7 +78,8 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     let run_before = options.edit.wait_for_run_before();
     let is_cooked = cook_changed_content(&options);
     let program = EditedProgram {
-        game: options.game.clone().zip(library),
+        game: project.map(|project| project.name).zip(library),
+        outside_project: options.project.clone(),
         run_before,
         agent_port: None,
         ends_by_itself: options.ends_by_itself(),

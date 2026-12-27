@@ -51,6 +51,26 @@ fn is_older(file: &Path, other: &Path) -> bool {
     matches!((time(file), time(other)), (Ok(file), Ok(other)) if file < other)
 }
 
+/// A game that lies anywhere.
+pub fn open_outside_game(folder: &Path, builds: bool) -> Result<OpenGame> {
+    let project = GameProject::read(folder)?;
+    if builds {
+        let start = std::time::Instant::now();
+        let status = plana_runtime::game_build::outside_build(folder, "dev")?.status();
+        if !status.is_ok_and(|status| status.success()) {
+            return Err(Error::new(ErrorCode::Refused, "the game was not built"));
+        }
+        log::info!("Built the game in {:.1} s", start.elapsed().as_secs_f64());
+    }
+    let library = folder.join("target/debug").join(library_file_name(&project.name));
+    let (library, game) = GameLibrary::open(&library)?;
+    Ok(OpenGame {
+        library,
+        game,
+        project,
+    })
+}
+
 pub fn open_game(name: &str) -> Result<OpenGame> {
     let project = read_project(name)?;
     let library = executable_folder().join(library_file_name(name));

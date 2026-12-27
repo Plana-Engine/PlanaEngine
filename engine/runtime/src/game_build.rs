@@ -86,6 +86,20 @@ impl GameBuild {
         Ok(())
     }
 
+    /// Builds a game that lies outside the engine's folder against the engine that runs.
+    pub fn start_outside(&mut self, project: &Path) -> Result<()> {
+        self.cancel();
+        let mut process = ChildProcess::start(outside_build(project, "dev")?)
+            .context("the build did not start")?;
+        process.close_input();
+        self.running = Some(RunningBuild {
+            process,
+            start: Instant::now(),
+            output: String::new(),
+        });
+        Ok(())
+    }
+
     pub fn is_running(&self) -> bool {
         self.running.is_some()
     }
@@ -118,4 +132,37 @@ impl GameBuild {
     pub fn cancel(&mut self) {
         self.running = None;
     }
+}
+
+/// The cargo command for a game outside the engine's folder: `sdk/` beside the program has what it is compiled against,
+/// and `rust/` the compiler, unless the one of rustup is to be taken.
+pub fn outside_build(project: &Path, profile: &str) -> Result<Command> {
+    let engine = plana_platform::process::executable_folder();
+    let sdk = engine.join("sdk");
+    let crates = plana_platform::disk::read_file(&sdk.join("externs.txt"))?;
+    let crates = String::from_utf8_lossy(&crates);
+    let mut flags = vec!["-Cprefer-dynamic".to_owned(), "-L".to_owned()];
+    flags.push(format!("dependency={}", sdk.display()));
+    for (name, file) in crates.lines().filter_map(|line| line.split_once('=')) {
+        let file = sdk.join(file);
+        flags.push("--extern".to_owned());
+        flags.push(format!("{name}={}", file.display()));
+    }
+    let own_flags = std::fs::read_to_string(sdk.join("flags.txt")).unwrap_or_default();
+    flags.extend(own_flags.lines().map(|line| line.replace("{engine}", &engine.display().to_string())));
+    let rust = engine.join("rust/bin");
+    let mut cargo = if rust.is_dir() {
+        let mut cargo = Command::new(rust.join(format!("cargo{}", std::env::consts::EXE_SUFFIX)));
+        cargo.env("RUSTC", rust.join(format!("rustc{}", std::env::consts::EXE_SUFFIX)));
+        cargo
+    } else {
+        Command::new("cargo")
+    };
+    if let Ok(version) = std::fs::read_to_string(sdk.join("rust_version.txt")) {
+        cargo.env("RUSTUP_TOOLCHAIN", version.trim());
+    }
+    cargo.current_dir(project);
+    cargo.args(["build", "--color", "never", "--profile", profile]);
+    cargo.env("CARGO_ENCODED_RUSTFLAGS", flags.join("\u{1f}"));
+    Ok(cargo)
 }

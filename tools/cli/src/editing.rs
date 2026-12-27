@@ -47,6 +47,7 @@ pub struct EditedProgram {
     /// Those of the command line, with the program's name.
     pub arguments: Vec<OsString>,
     pub game: Option<(String, GameLibrary)>,
+    pub outside_project: Option<PathBuf>,
     pub run_before: RunBefore,
     pub agent_port: Option<u16>,
     /// It reports a crash and stops, as whoever started it waits for its end.
@@ -116,6 +117,7 @@ impl EditOptions {
         let rebuild = RebuildOptions {
             packages,
             game_library,
+            outside_project: program.outside_project.clone(),
         };
         let mut arguments = program.arguments.into_iter();
         let called = arguments.next().unwrap_or_default();
@@ -133,7 +135,8 @@ impl EditOptions {
             }),
             starts_after_crash: !program.ends_by_itself,
             // An installed engine has no code to build.
-            rebuild: chat.repository.is_some().then_some(rebuild),
+            rebuild: (chat.repository.is_some() || program.outside_project.is_some())
+                .then_some(rebuild),
             chat: Some(chat),
         };
         RunningEditor::start(commands, options).map(Some)

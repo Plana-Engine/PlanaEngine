@@ -13,6 +13,9 @@ use crate::options::DevelopmentOptions;
 /// Does nothing in an installed engine, whose content comes cooked, nor for content from folders of the caller's own.
 /// The answer is whether nothing is wrong with what it cooked.
 pub fn cook_changed_content(options: &DevelopmentOptions) -> bool {
+    if let Some(project) = &options.project {
+        return find_cooker().is_none_or(|cooker| cook(&cooker, &project.join("content")));
+    }
     let Some(games) = find_games_folder() else {
         return true;
     };

@@ -31,6 +31,12 @@ pub struct DevelopmentOptions {
     /// Game to open: a folder in games/. Without one, an empty world
     #[arg(long, value_name = "NAME")]
     pub game: Option<String>,
+    /// Folder of a game that lies anywhere, with its plana_project.json
+    #[arg(long, value_name = "DIR", conflicts_with = "game")]
+    pub project: Option<PathBuf>,
+    /// Build the code of --project before it opens
+    #[arg(long, requires = "project")]
+    pub build: bool,
     #[command(flatten)]
     pub play: PlayOptions,
 

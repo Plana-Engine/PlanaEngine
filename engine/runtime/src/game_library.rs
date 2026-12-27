@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
-use plana_engine_library::{CREATE_GAME, CreateGame, Game};
+use plana_engine_library::{BUILD_MARK, CREATE_GAME, CreateGame, ENGINE_BUILD, Game};
 use plana_platform::disk::path_text;
 use plana_platform::process::wait_for_process_exit;
 
@@ -40,6 +40,7 @@ impl GameLibrary {
             copies,
             engine: EngineFiles::of([folder.join(library_file_name(ENGINE_LIBRARY))]),
         };
+        check_engine_build(built)?;
         let game = library.load_built()?;
         Ok((library, game))
     }
@@ -64,6 +65,29 @@ impl GameLibrary {
         let copy = copy_library(&self.built, &self.copies.join(folder))?;
         create_game(&copy).context("game library")
     }
+}
+
+/// The system would load a game of another engine, whose types may lie differently in memory.
+fn check_engine_build(library: &Path) -> Result<()> {
+    if ENGINE_BUILD.is_empty() {
+        return Ok(());
+    }
+    let bytes = plana_platform::disk::read_file(library)?;
+    let mark = BUILD_MARK.as_bytes();
+    let found = bytes.windows(mark.len()).position(|part| part == mark);
+    let built_for = found.map(|place| {
+        let rest = &bytes[place + mark.len()..];
+        let end = rest.iter().position(|&byte| byte == 0).unwrap_or(0);
+        String::from_utf8_lossy(&rest[..end]).into_owned()
+    });
+    if built_for.as_deref() == Some(ENGINE_BUILD) {
+        return Ok(());
+    }
+    let built_for = built_for.unwrap_or_else(|| "an unknown one".to_owned());
+    let message = format!(
+        "the game was built for engine {built_for} and this is {ENGINE_BUILD}; build it again (--build)"
+    );
+    Err(Error::new(ErrorCode::Refused, message))
 }
 
 /// Each copy lies in a folder named `<process>_<number>`, and stays while its process runs.

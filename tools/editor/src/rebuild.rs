@@ -27,6 +27,8 @@ pub struct RebuildOptions {
     pub packages: Vec<String>,
     /// `None` when the program has the game in itself.
     pub game_library: Option<GameLibrary>,
+    /// Folder of a game outside the engine's.
+    pub outside_project: Option<std::path::PathBuf>,
 }
 
 struct Builder {
@@ -105,14 +107,22 @@ pub(crate) fn update(cx: &mut EditorContext, chat: &mut AiChat) {
 }
 
 fn start_build(cx: &mut EditorContext, chat: &mut AiChat) -> bool {
-    let (Some(builder), Some(repository)) = (&mut cx.rebuild.builder, chat.repository()) else {
+    let outside = cx.rebuild.builder.as_ref();
+    let outside = outside.and_then(|builder| builder.options.outside_project.clone());
+    let place = outside.as_deref().or(chat.repository());
+    let (Some(builder), Some(repository)) = (&mut cx.rebuild.builder, place) else {
         let text = cx.text("editor.chat.rebuild_needs_repository");
         chat.add_note(EntryKind::Error, text);
         return false;
     };
     let packages = builder.options.packages.iter().map(String::as_str);
     let packages: Vec<_> = packages.collect();
-    match builder.build.start(repository, &packages) {
+    let started = if outside.is_some() {
+        builder.build.start_outside(repository)
+    } else {
+        builder.build.start(repository, &packages)
+    };
+    match started {
         Ok(()) => {
             chat.add_note(EntryKind::Status, cx.text("editor.chat.building"));
             true
