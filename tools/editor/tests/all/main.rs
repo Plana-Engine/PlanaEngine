@@ -1,3 +1,5 @@
+mod ai_chat;
+mod ai_chat_undo;
 mod details;
 mod environment_mixer;
 mod git_checkout;
