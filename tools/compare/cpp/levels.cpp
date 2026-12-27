@@ -100,16 +100,6 @@ void Draw(const std::string& Root, const std::string& Name, const core::Json& Le
     const std::unique_ptr<gameplay::IGameModule> Game = MakeGame(GameName);
     runtime::Runtime Engine;
     Check(Engine.Initialize(Config, Game.get()));
-    if (const u64 Ticks = Level["ticks"].AsU64().value_or(0); Ticks > 0) {
-        (void)Engine.StepFrames(Ticks);
-    }
-    const render_extract::RenderExtractOptions Options{.CommitMotionHistory = true, .WaitForAssets = true};
-    // The first one has nothing that moved since the frame before.
-    (void)Engine.BuildWorldRenderScene(Options);
-    render::RenderScene Scene = Engine.BuildWorldRenderScene(Options);
-    PlaceCamera(Scene, Level, Width, Height);
-    TurnOffEffects(Scene, Level);
-
     render::Renderer Renderer;
     Check(Renderer.Initialize({
         .Width = Width,
@@ -119,10 +109,24 @@ void Draw(const std::string& Root, const std::string& Name, const core::Json& Le
         .Files = &Engine.GetVfs(),
         .Assets = &Engine.GetAssetManager(),
     }));
-    for (u32 Frame = 0; Frame < *Level["frames"].AsU32(); ++Frame) {
-        Renderer.SetRenderScene(Scene);
-        Check(Renderer.RenderFrame(true));
+    const auto Extract = [&] { return Engine.BuildWorldRenderScene({.CommitMotionHistory = true, .WaitForAssets = true}); };
+    const auto DrawFrames = [&](u32 FrameCount) {
+        render::RenderScene Scene = Extract();
+        PlaceCamera(Scene, Level, Width, Height);
+        TurnOffEffects(Scene, Level);
+        for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+            Renderer.SetRenderScene(Scene);
+            Check(Renderer.RenderFrame(true));
+        }
+    };
+    // Each tick is drawn, as particles and accumulated light go on from frame to frame.
+    for (u32 Tick = 0; Tick < Level["ticks"].AsU32().value_or(0); ++Tick) {
+        DrawFrames(1);
+        (void)Engine.StepFrames(1);
     }
+    // The first one has things that moved since the frame before.
+    (void)Extract();
+    DrawFrames(*Level["frames"].AsU32());
     render::ImageRgba8 Image;
     if (!Renderer.ReadLastFrameImage(Image) || !render::SavePng(Out + "/" + Name + ".png", Image, "")) {
         std::fprintf(stderr, "ERROR no picture of '%s'\n", Name.c_str());

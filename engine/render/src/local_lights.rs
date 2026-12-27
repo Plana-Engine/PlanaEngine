@@ -153,9 +153,9 @@ impl LocalLights {
                 gpu.direction_and_cos_outer[3] = cos_outer;
                 gpu.spot_params[0] = cos_inner;
                 gpu.spot_params[1] = 1.0 / math::max(cos_inner - cos_outer, 1.0e-4);
-                let cookie = slots.texture(&spot.cookie_texture);
+                let cookie = slots.texture(&spot.cookie_texture).unwrap_or(0.0);
                 gpu.cookie_right_and_texture = right.extend(cookie).to_array();
-                gpu.ies_profile[0] = slots.texture(&spot.light_profile);
+                gpu.ies_profile[0] = slots.texture(&spot.light_profile).unwrap_or(0.0);
                 sphere = Sphere::around_cone(position, direction, range_m, spot.outer_cone_radians);
                 if spot.toon_key_light && self.toon_key_light.is_none() {
                     self.toon_key_light = Some(self.lights.len() as u32);

@@ -1822,6 +1822,7 @@ dependencies = [
  "plana_weather",
  "plana_world",
  "png",
+ "showcase",
  "third_person_sample",
 ]
 

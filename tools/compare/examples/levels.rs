@@ -1,9 +1,6 @@
 //! Draws levels of the games as `cpp/levels.cpp` does with the C++ engine: `compare_levels.py` calls both.
 //! `levels <folder with content/ and games/> <levels.json> <folder for the pictures>`
 
-#[path = "../src/game_components.rs"]
-mod game_components;
-
 use std::env::args_os;
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -13,7 +10,7 @@ use first_person_sample::FirstPersonSample;
 use horror_sample::HorrorSample;
 use plana_core::json::Json;
 use plana_core::math::{Vec3, WorldPosition};
-use plana_gameplay::game::{Game, GameSystems, GameTypes};
+use plana_gameplay::game::Game;
 use plana_platform::file_system::FileSystemConfig;
 use plana_render::camera::Projection;
 use plana_render::scene::RenderScene;
@@ -28,30 +25,10 @@ use plana_world::draw_pose::DrawnCamera;
 use plana_world::system::SystemStage;
 use plana_world::world::World;
 use plana_world::world_systems::ActiveCamera;
+use showcase::Showcase;
 use third_person_sample::ThirdPersonSample;
 
 type Outcome<T> = Result<T, Box<dyn Error>>;
-
-/// The names of the components are known, so that the levels load; their systems are not ported.
-struct Showcase;
-
-impl Game for Showcase {
-    fn name(&self) -> &'static str {
-        "showcase"
-    }
-    fn register_types(&self, types: &mut GameTypes) {
-        macro_rules! register {
-            ($($component:ident)*) => { $(types.component::<game_components::$component>();)* };
-        }
-        register!(
-            ViewCamera AgedUnit ToonStage LevelVariants SpellCaster SpellBolt LightPulse Grow Sway Expire SpawnAfter
-            BreakAway CameraShot FilmLoop BagItem Bag ScheduledEvent ScheduleBoard Report Roster Hero HeroGear
-            RosterCamera HeroFace HeroGreeting ScanTarget ScanView SettingsForm UiPage StoredItem Storage Workbench
-            BenchLight BenchCamera WeatherPicker
-        );
-    }
-    fn add_systems(&self, _: &mut GameSystems) {}
-}
 
 fn game_named(name: &str) -> Option<Box<dyn Game>> {
     Some(match name {
@@ -78,12 +55,17 @@ fn open_level(root: &Path, level: &Json) -> Outcome<Runtime> {
         hot_reload: false,
         ..RuntimeConfig::default()
     };
-    let mut runtime = Runtime::new(config, game_named(game))?;
-    runtime.step_frames(level.get("ticks").as_u64().unwrap_or(0))?;
-    Ok(runtime)
+    Ok(Runtime::new(config, game_named(game))?)
 }
 
-fn extract(runtime: &mut Runtime, world: &mut World) -> Outcome<RenderScene> {
+fn extract(runtime: &mut Runtime) -> Outcome<RenderScene> {
+    let mut world = std::mem::replace(&mut runtime.world, World::new(0));
+    let scene = extract_from(runtime, &mut world);
+    runtime.world = world;
+    scene
+}
+
+fn extract_from(runtime: &mut Runtime, world: &mut World) -> Outcome<RenderScene> {
     world.sync_transforms();
     world.update_active_camera();
     let camera = world.resource::<ActiveCamera>();
@@ -96,16 +78,13 @@ fn extract(runtime: &mut Runtime, world: &mut World) -> Outcome<RenderScene> {
         };
         world.set_resource(camera);
     }
-    let extractor = |world: &mut World, request| {
-        let extractor = world.service_mut::<RenderExtractor>();
-        extractor.expect("the runtime has one").request(request);
-    };
     let request = FrameRequest {
         history: HistoryUse::Record,
         wait_for_assets: true,
         ..FrameRequest::default()
     };
-    extractor(world, request);
+    let extractor = world.service_mut::<RenderExtractor>();
+    extractor.expect("the runtime has one").request(request);
     runtime.systems().run_stage(SystemStage::Extract, world)?;
     let extractor = world.service_mut::<RenderExtractor>();
     let scene = extractor.and_then(RenderExtractor::take_scene);
@@ -182,18 +161,34 @@ fn main() -> Outcome<()> {
     for (name, level) in levels.members() {
         let started = Instant::now();
         let mut runtime = open_level(root, level)?;
-        let mut world = std::mem::replace(&mut runtime.world, World::new(0));
-        // The first one has nothing that moved since the frame before.
-        extract(&mut runtime, &mut world)?;
-        let mut scene = extract(&mut runtime, &mut world)?;
         let size = |key: &str| level.get(key).as_u32().expect("the size of a picture");
         let size = (size("width"), size("height"));
-        place_camera(&mut scene, level, size);
-        turn_off_effects(&mut scene, level);
-        renderer.forget_last_frame();
-        for _ in 0..level.get("frames").as_u32().expect("a number of frames") {
-            renderer.draw(&scene, runtime.assets(), size)?;
+        let draw = |renderer: &mut Renderer, runtime: &mut Runtime, count| -> Outcome<()> {
+            let mut scene = extract(runtime)?;
+            place_camera(&mut scene, level, size);
+            turn_off_effects(&mut scene, level);
+            for _ in 0..count {
+                renderer.draw(&scene, runtime.assets(), size)?;
+            }
+            Ok(())
+        };
+        // C++ waits for the textures of decals and lights. The light of the probes must not start before.
+        let mut loading = extract(&mut runtime)?;
+        loading.post_process.gi.enabled = false;
+        renderer.draw(&loading, runtime.assets(), size)?;
+        while renderer.has_assets_left() {
+            renderer.draw(&loading, runtime.assets(), size)?;
         }
+        renderer.forget_last_frame();
+        // Each tick is drawn, as particles and accumulated light go on from frame to frame.
+        for _ in 0..level.get("ticks").as_u32().unwrap_or(0) {
+            draw(&mut renderer, &mut runtime, 1)?;
+            runtime.step_frame()?;
+        }
+        // The first one has things that moved since the frame before.
+        extract(&mut runtime)?;
+        let frames = level.get("frames").as_u32().expect("a number of frames");
+        draw(&mut renderer, &mut runtime, frames)?;
         save(&out.join(format!("{name}.png")), &renderer.read_picture()?)?;
         println!("{name}: {:.1} s", started.elapsed().as_secs_f32());
     }
