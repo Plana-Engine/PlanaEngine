@@ -15,7 +15,7 @@ pub struct Mannequin {
     pub stage: Stage,
     pub entity: EntityId,
     pub yaw_rad: f32,
-    position: WorldPosition,
+    pub position: WorldPosition,
     speed_mps: f32,
 }
 

@@ -11,6 +11,7 @@ use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
 use plana_gameplay::player::{MAX_PLAYER_SLOTS, PlayerInputs};
+use plana_gameplay::save_game::LATEST_TICK;
 use plana_platform::input_actions::{ActionState, PointerState, ResolvedInputActions};
 
 const TICK_TIME_TOLERANCE_SEC: f64 = 1.0e-9;
@@ -263,6 +264,10 @@ impl InputLog {
                 let count: u64 = entry.required("Count")?;
                 if count == 0 {
                     return Err(entry.error("Count", "must be at least 1"));
+                }
+                if count > LATEST_TICK - log.tick_count {
+                    let expected = format!("must end by tick {LATEST_TICK}");
+                    return Err(entry.error("Count", expected));
                 }
                 let delta_sec = entry.get_or("SimDeltaSec", usual_delta_sec)?;
                 if delta_sec < 0.0 {

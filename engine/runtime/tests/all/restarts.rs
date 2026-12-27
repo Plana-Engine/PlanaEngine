@@ -5,7 +5,7 @@ use plana_world::query::{Query, With};
 use plana_world::system::SystemStage::Gameplay;
 use plana_world::{Component, Reflect};
 
-use crate::arena::{ArenaGame, CRATE, Disk, Hero, Play};
+use crate::arena::{ArenaGame, CRATE, Disk, Hero, Play, write};
 
 fn position(play: &Play) -> (u32, f64, f64) {
     let heroes = play.world.query::<(&Hero, &Transform)>();
@@ -148,4 +148,21 @@ fn another_process_goes_on_with_the_play() {
     after.stop_play().unwrap().unwrap();
     assert_eq!(after.tick(), 0);
     assert_eq!(after.count_named("Hero"), 0);
+}
+
+#[test]
+fn a_restart_file_with_a_tick_past_the_last_one_is_refused() {
+    let mut play = Play::new();
+    play.walk(0, 20);
+    let restart = play.fast_restart_to_json().unwrap();
+    for key in ["Tick", "PlayStartTick"] {
+        let mut damaged = restart.clone();
+        damaged.set(key, u64::MAX);
+        write(play.disk.folder.path(), "save/damaged.json", &damaged);
+        let error = play
+            .load_fast_restart("save://damaged.json")
+            .expect_err(key);
+        assert!(error.message.contains(key), "{error}");
+        play.walk(20, 1);
+    }
 }
