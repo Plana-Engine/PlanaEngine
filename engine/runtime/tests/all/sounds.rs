@@ -545,7 +545,7 @@ fn rain_is_heard_and_muffled_under_a_roof() {
         rain_per_hour_mm: 6.0,
         ..Weather::default()
     };
-    room.world.insert(weather, raining.clone());
+    room.world.insert(weather, raining);
     let heard = |room: &Room, key| {
         let sounds = room.world.service::<WeatherSounds>().unwrap();
         number(&sounds.inspect(), key)

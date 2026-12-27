@@ -434,6 +434,6 @@ impl OtherPlayersLog {
             .enumerate()
             .map(read)
             .collect::<Result<_>>()?;
-        Ok(Self(logs.try_into().map_err(|_| wrong_shape())?))
+        Ok(Self(logs.try_into().ok().ok_or_else(wrong_shape)?))
     }
 }
