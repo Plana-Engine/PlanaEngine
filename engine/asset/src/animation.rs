@@ -13,7 +13,7 @@ use plana_core::uuid::Uuid;
 pub struct AnimationClip {
     pub logical_path: String,
     pub clip_name: String,
-    pub source_avatar_path: String,
+    pub source_avatar_path: Option<String>,
     pub content_hash: Uuid,
     pub duration_sec: f32,
     pub source_hips_height_m: f32,
@@ -75,11 +75,13 @@ impl AnimationClip {
         }
         if let Some(meta) = container.chunk(chunk::JSON_METADATA).filter(has_content) {
             read_metadata(meta, |meta| {
-                meta.read("ClipName", &mut clip.clip_name);
-                meta.read("SourceAvatar", &mut clip.source_avatar_path);
-                meta.read("SourceHipsHeightM", &mut clip.source_hips_height_m);
+                clip.clip_name = meta.get_or_default("ClipName")?;
+                clip.source_avatar_path = meta
+                    .get("SourceAvatar")?
+                    .filter(|path: &String| !path.is_empty());
+                clip.source_hips_height_m = meta.get_or("SourceHipsHeightM", 0.0_f32)?.max(0.0);
+                Ok(())
             })?;
-            clip.source_hips_height_m = clip.source_hips_height_m.max(0.0);
         }
         Ok(clip)
     }

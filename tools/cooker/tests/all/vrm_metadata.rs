@@ -1,6 +1,8 @@
 use plana_asset::format::AlphaMode;
 use plana_asset::humanoid::{BoneId, ExpressionPreset};
-use plana_cooker::vrm::{VrmMetadata, extract_raw_gltf_json, extract_vrm_metadata};
+use plana_cooker::vrm::{
+    MorphOwner, VrmMetadata, VrmVersion, extract_raw_gltf_json, extract_vrm_metadata,
+};
 use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::math::Vec3;
@@ -43,11 +45,11 @@ fn vrm_1_has_morph_names_mtoon_hints_bones_and_expressions() {
     }"#,
     )
     .unwrap();
-    assert!(meta.is_vrm1 && !meta.is_vrm0);
+    assert_eq!(meta.version, Some(VrmVersion::V1));
 
     assert_eq!(meta.mesh_morph_names.len(), 2);
     assert_eq!(meta.mesh_morph_names[0], ["Blink", "Joy", "morph_2"]);
-    assert_eq!(meta.mesh_morph_names[1], [] as [std::string::String; 0]);
+    assert_eq!(meta.mesh_morph_names[1], Vec::<String>::new());
     assert_eq!(meta.mesh_default_morph_weights[0], [0.25, 0.5, 0.0]);
     assert_eq!(meta.mesh_default_morph_weights[1], [] as [f32; 0]);
 
@@ -56,10 +58,10 @@ fn vrm_1_has_morph_names_mtoon_hints_bones_and_expressions() {
     assert!(skin.is_mtoon);
     assert_eq!(skin.shading_shift, -0.1);
     assert_eq!(skin.shade_color, Some(Vec3::new(0.5, 0.25, 1.0)));
-    assert_eq!(skin.shade_multiply_texture, 3);
+    assert_eq!(skin.shade_multiply_texture, Some(3));
     assert!(!meta.material_hints[1].is_mtoon);
 
-    assert_eq!(meta.bone_nodes[BoneId::Hips as usize], 4);
+    assert_eq!(meta.bone_nodes[BoneId::Hips as usize], Some(4));
 
     assert_eq!(meta.expressions.len(), 3);
     let expression = |name: &str| {
@@ -71,7 +73,7 @@ fn vrm_1_has_morph_names_mtoon_hints_bones_and_expressions() {
     assert_eq!(happy.preset, Some(ExpressionPreset::Happy));
     assert!(happy.is_binary);
     assert_eq!(happy.morph_binds.len(), 1);
-    assert_eq!(happy.morph_binds[0].node, 1);
+    assert_eq!(happy.morph_binds[0].owner, MorphOwner::Node(1));
     assert_eq!(happy.morph_binds[0].weight_scale, 0.8);
     let wink = expression("Wink");
     assert_eq!(wink.preset, None);
@@ -102,8 +104,8 @@ fn vrm_0_has_bones_blend_shape_groups_and_mtoon_properties() {
     }"#,
     )
     .unwrap();
-    assert!(meta.is_vrm0);
-    assert_eq!(meta.bone_nodes[BoneId::Hips as usize], 2);
+    assert_eq!(meta.version, Some(VrmVersion::V0));
+    assert_eq!(meta.bone_nodes[BoneId::Hips as usize], Some(2));
 
     assert_eq!(meta.expressions.len(), 2);
     assert_eq!(meta.expressions[0].custom_name, "Joy");
@@ -122,7 +124,7 @@ fn vrm_0_has_bones_blend_shape_groups_and_mtoon_properties() {
     assert_eq!(hair.alpha_cutoff, 0.3);
     assert_eq!(hair.double_sided, Some(true));
     assert_near(hair.shade_color.unwrap().x, 0.5_f32.powf(2.2), 1e-6);
-    assert_eq!(hair.shade_multiply_texture, 7);
+    assert_eq!(hair.shade_multiply_texture, Some(7));
     assert_near(cloth.shading_shift, -0.05, 1e-6);
     assert_eq!(cloth.alpha_mode, Some(AlphaMode::Blend));
     assert_eq!(cloth.double_sided, Some(false));
@@ -152,7 +154,7 @@ fn vrm_metadata_with_a_wrong_type_fails_with_the_json_path() {
     assert_eq!(error.code, ErrorCode::InvalidData);
 
     let plain = extract(r#"{"nodes": []}"#).unwrap();
-    assert!(!plain.is_vrm0 && !plain.is_vrm1);
+    assert_eq!(plain.version, None);
     assert!(plain.expressions.is_empty());
 }
 

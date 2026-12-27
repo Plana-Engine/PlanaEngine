@@ -4,7 +4,7 @@ use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec3;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 
 const RIG_VERSION: u32 = 1;
 pub const MAX_IK_LOOPS: u32 = 1024;
@@ -85,95 +85,77 @@ impl MmdRig {
 
     pub fn from_json_text(text: &[u8], joint_count: u32) -> Result<Self> {
         let root = Json::parse(text).context("MMD rig")?;
-        let mut reader = JsonObjectReader::new(&root, "MMD rig");
-        let mut version = 0;
-        reader.read_required("Version", &mut version);
-        if version != RIG_VERSION {
-            reader.fail("Version", "must be 1");
-        }
-        let mut rig = Self::default();
-        reader.read_required("Order", &mut rig.evaluation_order);
-        if rig
-            .evaluation_order
-            .iter()
-            .any(|&joint| joint >= joint_count)
-        {
-            reader.fail("Order", "joint index out of range");
-        }
-        reader.read_array("Ik", |chain| {
-            rig.ik_chains.push(read_chain(chain, joint_count));
-        });
-        reader.read_array("Append", |append| {
-            rig.appends.push(read_append(append, joint_count));
-        });
-        reader.finish()?;
-        Ok(rig)
+        read_object(&root, "MMD rig", |rig| {
+            if rig.required::<u32>("Version")? != RIG_VERSION {
+                return Err(rig.error("Version", "must be 1"));
+            }
+            let evaluation_order: Vec<u32> = rig.required("Order")?;
+            if evaluation_order.iter().any(|&joint| joint >= joint_count) {
+                return Err(rig.error("Order", "joint index out of range"));
+            }
+            Ok(Self {
+                evaluation_order,
+                ik_chains: rig.array("Ik", |chain| read_chain(chain, joint_count))?,
+                appends: rig.array("Append", |append| read_append(append, joint_count))?,
+            })
+        })
     }
 }
 
-fn read_joint(reader: &mut JsonObjectReader, key: &str, joint_count: u32) -> u32 {
-    let mut joint = joint_count;
-    reader.read_required(key, &mut joint);
+fn read_joint(reader: &JsonObjectReader, key: &str, joint_count: u32) -> Result<u32> {
+    let joint = reader.required(key)?;
     if joint >= joint_count {
-        reader.fail(key, "joint index out of range");
+        return Err(reader.error(key, "joint index out of range"));
     }
-    joint
+    Ok(joint)
 }
 
-fn read_link(reader: &mut JsonObjectReader, joint_count: u32) -> IkLink {
-    let joint = read_joint(reader, "Joint", joint_count);
-    if reader.has("Min") != reader.has("Max") {
-        reader.fail("Min", "min and max come together");
+fn read_link(link: &JsonObjectReader, joint_count: u32) -> Result<IkLink> {
+    let joint = read_joint(link, "Joint", joint_count)?;
+    let limits = match (link.has("Min"), link.has("Max")) {
+        (true, true) => Some((link.required("Min")?, link.required("Max")?)),
+        (false, false) => None,
+        _ => return Err(link.error("Min", "min and max come together")),
+    };
+    Ok(IkLink { joint, limits })
+}
+
+fn read_chain(chain: &JsonObjectReader, joint_count: u32) -> Result<IkChain> {
+    let ik_joint = read_joint(chain, "Joint", joint_count)?;
+    let effector_joint = read_joint(chain, "Effector", joint_count)?;
+    let loop_count = chain.get_or("Loops", 40)?;
+    let limit_angle = chain.get_or("LimitAngle", 2.0)?;
+    if !(1..=MAX_IK_LOOPS).contains(&loop_count) {
+        return Err(chain.error("Loops", "must be from 1 to 1024"));
     }
-    let (mut min, mut max) = (Vec3::ZERO, Vec3::ZERO);
-    reader.read("Min", &mut min);
-    reader.read("Max", &mut max);
-    IkLink {
+    if limit_angle <= 0.0 {
+        return Err(chain.error("LimitAngle", "must be > 0"));
+    }
+    let links = chain.array("Links", |link| read_link(link, joint_count))?;
+    if links.is_empty() {
+        return Err(chain.error("Links", "IK chain without links"));
+    }
+    Ok(IkChain {
+        ik_joint,
+        effector_joint,
+        loop_count,
+        limit_angle,
+        links,
+    })
+}
+
+fn read_append(append: &JsonObjectReader, joint_count: u32) -> Result<Append> {
+    let joint = read_joint(append, "Joint", joint_count)?;
+    let source = read_joint(append, "Source", joint_count)?;
+    if joint == source {
+        return Err(append.error("Source", "must differ from joint"));
+    }
+    Ok(Append {
         joint,
-        limits: reader.has("Min").then_some((min, max)),
-    }
-}
-
-fn read_chain(reader: &mut JsonObjectReader, joint_count: u32) -> IkChain {
-    let mut chain = IkChain {
-        ik_joint: read_joint(reader, "Joint", joint_count),
-        effector_joint: read_joint(reader, "Effector", joint_count),
-        loop_count: 40,
-        limit_angle: 2.0,
-        links: Vec::new(),
-    };
-    reader.read("Loops", &mut chain.loop_count);
-    reader.read("LimitAngle", &mut chain.limit_angle);
-    if !(1..=MAX_IK_LOOPS).contains(&chain.loop_count) {
-        reader.fail("Loops", "must be from 1 to 1024");
-    }
-    if chain.limit_angle <= 0.0 {
-        reader.fail("LimitAngle", "must be > 0");
-    }
-    reader.read_array("Links", |link| {
-        chain.links.push(read_link(link, joint_count));
-    });
-    if chain.links.is_empty() {
-        reader.fail("Links", "IK chain without links");
-    }
-    chain
-}
-
-fn read_append(reader: &mut JsonObjectReader, joint_count: u32) -> Append {
-    let mut append = Append {
-        joint: read_joint(reader, "Joint", joint_count),
-        source: read_joint(reader, "Source", joint_count),
-        ratio: 1.0,
-        rotation: false,
-        translation: false,
-        local: false,
-    };
-    if append.joint == append.source {
-        reader.fail("Source", "must differ from joint");
-    }
-    reader.read("Ratio", &mut append.ratio);
-    reader.read("Rotation", &mut append.rotation);
-    reader.read("Translation", &mut append.translation);
-    reader.read("Local", &mut append.local);
-    append
+        source,
+        ratio: append.get_or("Ratio", 1.0)?,
+        rotation: append.get_or_default("Rotation")?,
+        translation: append.get_or_default("Translation")?,
+        local: append.get_or_default("Local")?,
+    })
 }

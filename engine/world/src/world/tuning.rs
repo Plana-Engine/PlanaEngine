@@ -9,6 +9,13 @@ use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
 
 pub trait Tuning: Resource<Key = NoOne> + Reflect {}
 
+/// Whose content folder holds the tuning's file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TuningOwner {
+    Engine,
+    Game,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Start {
     CurrentValues,
@@ -23,7 +30,7 @@ pub struct TuningSlot {
     pub saved: Json,
     /// Why the file could not be read; a save would write over what someone can still repair.
     pub file_error: Option<String>,
-    pub game_owned: bool,
+    pub owner: TuningOwner,
     pub revision: u64,
     pub check: fn(&Json) -> Result<()>,
     write: fn(&mut World, &Json, Start) -> Result<()>,
@@ -39,7 +46,7 @@ impl TuningSlot {
 }
 
 impl World {
-    pub fn register_tuning<T: Tuning>(&mut self, game_owned: bool) {
+    pub fn register_tuning<T: Tuning>(&mut self, owner: TuningOwner) {
         if self.resource::<T>().is_some() {
             return;
         }
@@ -55,7 +62,7 @@ impl World {
             defaults: defaults.to_json(FieldFilter::Saved),
             saved: defaults.to_json(FieldFilter::InFile),
             file_error: None,
-            game_owned,
+            owner,
             revision: 1,
             check: |values| T::default().patch(values, FieldFilter::Editable),
             write: |world, values, start| {

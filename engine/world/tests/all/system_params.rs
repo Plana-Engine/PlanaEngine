@@ -15,7 +15,7 @@ use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, Sender, SrvMut, Taker, TickRandom};
-use plana_world::world::{Commands, Request, Service, World};
+use plana_world::world::{Commands, Request, Service, TuningOwner, World};
 use plana_world::{Component, Reflect, Resource};
 
 use crate::patch;
@@ -251,8 +251,8 @@ fn two_game_resources_of_one_name_are_refused() {
 #[should_panic(expected = "tuning name 'name_clash' ")]
 fn two_tunings_of_one_name_are_refused() {
     let mut world = World::new(1);
-    world.register_tuning::<engine_side::ClashParams>(false);
-    world.register_tuning::<game_side::ClashParams>(true);
+    world.register_tuning::<engine_side::ClashParams>(TuningOwner::Engine);
+    world.register_tuning::<game_side::ClashParams>(TuningOwner::Game);
 }
 #[test]
 #[should_panic(expected = "request or message name 'ClashRequest' ")]

@@ -1,4 +1,4 @@
-//! The C++ tests of `tests/world`, in Rust.
+//! The tests of `plana_world` as one program, which links faster than one for each file.
 
 mod component_edits;
 mod conventions;

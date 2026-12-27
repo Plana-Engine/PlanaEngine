@@ -126,9 +126,9 @@ impl State {
         let model = self.models.get(model_key);
         let of_model = format!("{model_key}/avatar");
         let mut paths = vec![key, self.cooked_path_of(key)];
-        if let Some(model) = model {
-            paths.push(self.cooked_path_of(&model.avatar_path));
-            paths.push(&model.avatar_path);
+        if let Some(avatar) = model.and_then(|model| model.avatar_path.as_deref()) {
+            paths.push(self.cooked_path_of(avatar));
+            paths.push(avatar);
         }
         paths.push(self.cooked_path_of(&of_model));
         let mut files: Vec<String> = Vec::new();
@@ -137,8 +137,8 @@ impl State {
                 files.push(path.to_owned());
             }
         }
-        let of_model = model.map(|model| model.skeleton_path.clone());
-        let skeleton = of_model.filter(|path| !path.is_empty()).unwrap_or_else(|| {
+        let of_model = model.and_then(|model| model.skeleton_path.clone());
+        let skeleton = of_model.unwrap_or_else(|| {
             if key.contains("/skeleton") {
                 key.to_owned()
             } else {

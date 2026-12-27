@@ -20,7 +20,8 @@ use plana_core::logging as log;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::reflect::{FieldDecider, FieldFilter, FieldInfo, Reflect, TypeInfo};
 use plana_core::uuid::Uuid;
-use plana_platform::{file_system::FileSystem, files::Files};
+use plana_platform::file_system::{Access, FileSystem};
+use plana_platform::files::Files;
 use plana_world::components::{Camera, ChildOf, DepthOfField, Projection, Transform, Visibility};
 use plana_world::entity::EntityId;
 use plana_world::prefab::authoring::{self, PrefabFileChange};
@@ -563,8 +564,8 @@ fn main() {
     let lines = BufReader::new(File::open(operations).expect("the operations can be read")).lines();
     for (case, line) in lines.enumerate() {
         let mut folders = FileSystem::default();
-        folders.mount_folder("game", Path::new(game), 0, true);
-        folders.mount_folder("engine", Path::new(engine), 0, true);
+        folders.mount_folder("game", Path::new(game), 0, Access::ReadWrite);
+        folders.mount_folder("engine", Path::new(engine), 0, Access::ReadWrite);
         Uuid::repeat_random();
         let mut driver = Driver::new(module, Rc::new(folders));
         let operations =

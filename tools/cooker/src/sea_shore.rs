@@ -14,7 +14,7 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec3, Vec4, max, min};
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::read_object;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::read_file;
 
@@ -367,37 +367,31 @@ pub fn is_sea_shore_file_name(name: &str) -> bool {
 
 pub fn parse_description(text: &[u8]) -> Result<SeaShoreDescription> {
     let root = Json::parse(text)?;
-    let mut description = SeaShoreDescription {
-        terrain: String::new(),
-        cell_size_m: 0.0,
-        wave_direction_xz: Vec2::ZERO,
-        lowest_level_m: 0.0,
-        highest_level_m: 0.0,
-        level_step_m: 0.5,
-    };
-    let mut reader = JsonObjectReader::new(&root, "sea shore");
-    reader.read_required("Terrain", &mut description.terrain);
-    reader.read_required("CellSizeM", &mut description.cell_size_m);
-    reader.read_required("WaveDirectionXz", &mut description.wave_direction_xz);
-    reader.read_required("LowestLevelM", &mut description.lowest_level_m);
-    reader.read_required("HighestLevelM", &mut description.highest_level_m);
-    reader.read("LevelStepM", &mut description.level_step_m);
     let is_positive = |value: f32| value.is_finite() && value > 0.0;
-    if !reader.has_error()
-        && !(is_positive(description.cell_size_m) && is_positive(description.level_step_m))
-    {
-        reader.fail("CellSizeM", "and LevelStepM must be above 0");
-    }
-    if !reader.has_error() && !is_positive(description.wave_direction_xz.length()) {
-        reader.fail("WaveDirectionXz", "must point somewhere");
-    }
-    let (lowest, highest) = (description.lowest_level_m, description.highest_level_m);
-    if !reader.has_error() && !(lowest.is_finite() && highest.is_finite() && highest >= lowest) {
-        reader.fail("HighestLevelM", "must not be below LowestLevelM");
-    }
-    reader.finish()?;
-    description.wave_direction_xz = description.wave_direction_xz.normalize();
-    Ok(description)
+    read_object(&root, "sea shore", |shore| {
+        let description = SeaShoreDescription {
+            terrain: shore.required("Terrain")?,
+            cell_size_m: shore.required("CellSizeM")?,
+            wave_direction_xz: shore.required("WaveDirectionXz")?,
+            lowest_level_m: shore.required("LowestLevelM")?,
+            highest_level_m: shore.required("HighestLevelM")?,
+            level_step_m: shore.get_or("LevelStepM", 0.5)?,
+        };
+        if !(is_positive(description.cell_size_m) && is_positive(description.level_step_m)) {
+            return Err(shore.error("CellSizeM", "and LevelStepM must be above 0"));
+        }
+        if !is_positive(description.wave_direction_xz.length()) {
+            return Err(shore.error("WaveDirectionXz", "must point somewhere"));
+        }
+        let (lowest, highest) = (description.lowest_level_m, description.highest_level_m);
+        if !(lowest.is_finite() && highest.is_finite() && highest >= lowest) {
+            return Err(shore.error("HighestLevelM", "must not be below LowestLevelM"));
+        }
+        Ok(SeaShoreDescription {
+            wave_direction_xz: description.wave_direction_xz.normalize(),
+            ..description
+        })
+    })
 }
 
 pub fn bake_sea_shore(

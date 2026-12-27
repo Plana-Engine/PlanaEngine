@@ -17,7 +17,7 @@ use plana_asset::water_flow::WaterFlowMap;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::Vec3;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::read_object;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
 
@@ -103,38 +103,37 @@ pub fn is_water_flow_file_name(name: &str) -> bool {
 pub fn parse_description(text: &[u8]) -> Result<WaterFlowDescription> {
     let is_positive = |value: f32| value.is_finite() && value > 0.0;
     let root = Json::parse(text)?;
-    let mut description = WaterFlowDescription::default();
-    let mut reader = JsonObjectReader::new(&root, "water flow");
-    reader.read_required("Terrain", &mut description.terrain);
-    reader.read_required("CellSizeM", &mut description.cell_size_m);
-    reader.read("ManningRoughness", &mut description.manning_roughness);
-    reader.read("MaxDurationSec", &mut description.max_duration_sec);
-    reader.read_array("Sources", |item| {
-        let mut source = WaterSource::default();
-        item.read_required("PositionXzM", &mut source.position_xz_m);
-        item.read_required("RadiusM", &mut source.radius_m);
-        item.read_required("FlowCubicMPerSec", &mut source.flow_cubic_m_per_sec);
-        if !item.has_error()
-            && !(is_positive(source.radius_m) && is_positive(source.flow_cubic_m_per_sec))
-        {
-            item.fail("FlowCubicMPerSec", "and RadiusM must be above 0");
+    read_object(&root, "water flow", |flow| {
+        let usual = WaterFlowDescription::default();
+        let description = WaterFlowDescription {
+            terrain: flow.required("Terrain")?,
+            cell_size_m: flow.required("CellSizeM")?,
+            manning_roughness: flow.get_or("ManningRoughness", usual.manning_roughness)?,
+            max_duration_sec: flow.get_or("MaxDurationSec", usual.max_duration_sec)?,
+            sources: flow.array("Sources", |item| {
+                let source = WaterSource {
+                    position_xz_m: item.required("PositionXzM")?,
+                    radius_m: item.required("RadiusM")?,
+                    flow_cubic_m_per_sec: item.required("FlowCubicMPerSec")?,
+                };
+                if !(is_positive(source.radius_m) && is_positive(source.flow_cubic_m_per_sec)) {
+                    return Err(item.error("FlowCubicMPerSec", "and RadiusM must be above 0"));
+                }
+                Ok(source)
+            })?,
+        };
+        if description.sources.is_empty() {
+            return Err(flow.error("Sources", "needs at least one place where water rises"));
         }
-        description.sources.push(source);
-    });
-    if !reader.has_error() && description.sources.is_empty() {
-        reader.fail("Sources", "needs at least one place where water rises");
-    }
-    if !reader.has_error()
-        && !(is_positive(description.cell_size_m) && is_positive(description.max_duration_sec))
-    {
-        reader.fail("CellSizeM", "and MaxDurationSec must be above 0");
-    }
-    let roughness = description.manning_roughness;
-    if !reader.has_error() && !(roughness.is_finite() && roughness >= 0.0) {
-        reader.fail("ManningRoughness", "must not be negative");
-    }
-    reader.finish()?;
-    Ok(description)
+        if !(is_positive(description.cell_size_m) && is_positive(description.max_duration_sec)) {
+            return Err(flow.error("CellSizeM", "and MaxDurationSec must be above 0"));
+        }
+        let roughness = description.manning_roughness;
+        if !(roughness.is_finite() && roughness >= 0.0) {
+            return Err(flow.error("ManningRoughness", "must not be negative"));
+        }
+        Ok(description)
+    })
 }
 
 /// `triangles` has three corners each, in the space of the terrain model.
