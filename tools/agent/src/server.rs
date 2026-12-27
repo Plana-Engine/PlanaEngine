@@ -43,6 +43,8 @@ use crate::json_rpc::failure;
 use crate::mcp::{AgentService, describe_server};
 use crate::network::Network;
 
+/// Where MCP over HTTP is.
+pub(crate) const MCP_PATH: &str = "/mcp";
 const MAX_CONNECTIONS: usize = 16;
 const MAX_LOGIN_BYTES: u64 = 4096;
 const LOGIN_DEADLINE: Duration = Duration::from_secs(5);
@@ -337,7 +339,7 @@ impl Gate {
     }
 
     async fn answer_http(&self, request: Request<Incoming>) -> HttpAnswer {
-        if request.uri().path() != "/mcp" {
+        if request.uri().path() != MCP_PATH {
             empty_answer(StatusCode::NOT_FOUND)
         } else if request.method() != Method::POST {
             empty_answer(StatusCode::METHOD_NOT_ALLOWED)
