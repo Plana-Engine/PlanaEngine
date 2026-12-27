@@ -12,7 +12,11 @@ namespace plana::render {
 inline constexpr u32 MaxReflectionProbes = 8u;
 inline constexpr u32 ReflectionProbeFaceCount = 6u;
 
-[[nodiscard]] std::vector<u32> OrderReflectionProbes(std::span<const RenderReflectionProbe> Probes);
+// The probes nearest to the camera, as many as there is room for, the smallest box first.
+[[nodiscard]] std::vector<u32> OrderReflectionProbes(
+    std::span<const RenderReflectionProbe> Probes,
+    const core::WorldPosition64& CameraPosition
+);
 
 [[nodiscard]] std::vector<u32> AssignReflectionProbeSlots(
     std::span<const RenderReflectionProbe> Probes,

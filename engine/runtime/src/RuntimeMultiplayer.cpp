@@ -340,8 +340,6 @@ void Runtime::Impl::DropRequestsOnlyTheHostMayMake() {
         return;
     }
     const usize Dropped = Source.TakeRequests<gameplay::SceneLoadRequest>().size() +
-        Source.TakeRequests<gameplay::SaveGameRequest>().size() +
-        Source.TakeRequests<gameplay::LoadGameRequest>().size() +
         Source.TakeRequests<gameplay::LocalPlayersRequest>().size();
     if (Dropped > 0u) {
         PLANA_LOG_DEBUG("{} request(s) that only the host may make were dropped", Dropped);

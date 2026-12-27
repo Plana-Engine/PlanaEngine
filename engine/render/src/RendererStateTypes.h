@@ -109,6 +109,7 @@ struct ReflectionProbeState {
     u32 Resolution = 0;
     std::array<ReflectionProbeSlot, MaxReflectionProbes> Slots{};
     std::array<u64, MaxReflectionProbes> SlotEntityIds{};
+    bool ReportedNoRoom = false;
     GraphTexture FaceColor;
     GraphTexture FaceVelocity;
     GraphTexture FaceDepth;
@@ -205,6 +206,7 @@ struct ParticleGpuState {
     u32 FrameMaxCapacity = 0;
     u32 FrameSlotCount = 0;
     u32 FrameSortCount = 0;
+    bool ReportedNoRoom = false;
     bool FrameHasRibbons = false;
     bool FrameHasMeshes = false;
     bool FrameHasRefraction = false;

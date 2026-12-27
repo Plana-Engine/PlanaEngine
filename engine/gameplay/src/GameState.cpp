@@ -314,8 +314,17 @@ void DespawnOnExit(DespawnOnExitWorld& World) {
         return;
     }
     World.Each<DespawnOnExitComponent>([&](world::EntityId Entity, const DespawnOnExitComponent& Despawn) {
-        if (!Despawn.State.IsEmpty() && (Despawn.State == State->Exited || Despawn.State == State->PauseExited)) {
+        if (Despawn.State.IsEmpty()) {
+            return;
+        }
+        if (Despawn.State == State->Exited || Despawn.State == State->PauseExited) {
             World.GetCommands().Despawn(Entity);
+        } else if (!State->Has(Despawn.State) && !State->HasPause(Despawn.State)) {
+            PLANA_LOG_ERROR(
+                "DespawnOnExit of entity {} never despawns it: the game has no state or pause '{}'",
+                World.GetUuid(Entity).ToString(),
+                Despawn.State.GetText()
+            );
         }
     });
 }

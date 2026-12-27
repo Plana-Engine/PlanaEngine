@@ -618,7 +618,19 @@ void Runtime::Impl::TakeTickEndRequests() {
 
 void Runtime::Impl::ApplyPendingSaveGame() {
     using enum gameplay::SaveSlotOperation;
-    const PendingSaveGame Pending = std::exchange(SaveGame, PendingSaveGame{});
+    PendingSaveGame Pending = std::exchange(SaveGame, PendingSaveGame{});
+    if (!ActiveWorld.IsHost()) {
+        // The host saves and loads for everyone; who asks on another machine still gets an answer.
+        for (const auto& [Slot, Operation] : {std::pair{&Pending.SaveSlot, Save}, std::pair{&Pending.LoadSlot, Load}}) {
+            if (const std::optional<core::StringId> Asked = std::exchange(*Slot, std::nullopt)) {
+                SaveGame.Results.push_back(
+                    {.Slot = *Asked,
+                     .Operation = Operation,
+                     .Error = "only the host saves and loads a multiplayer game"}
+                );
+            }
+        }
+    }
     // The player's files are not part of the play: a replay gets the recorded answers (RepeatSaveSlotAnswers).
     const bool Replaying = Replay.IsRunning();
     if (!Replaying) {

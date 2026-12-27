@@ -172,7 +172,7 @@ EntityId World::SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
 }
 
 void World::Despawn(EntityId Entity) {
-    PLANA_ASSERT(
+    PLANA_VERIFY(
         IterationLockDepth == 0,
         "Despawn cannot be called during World::Each; call "
         "GetCommands().Despawn() instead"
@@ -260,7 +260,7 @@ void World::DespawnSingle(EntityId Entity) {
 }
 
 void World::Clear() {
-    PLANA_ASSERT(IterationLockDepth == 0, "World::Clear() cannot be called during World::Each");
+    PLANA_VERIFY(IterationLockDepth == 0, "World::Clear() cannot be called during World::Each");
     for (auto& Pool : Pools) {
         Pool->Clear();
     }
@@ -329,7 +329,7 @@ core::Result<World::Snapshot> World::CaptureSnapshot() const {
 }
 
 core::Result<void> World::RestoreSnapshot(const Snapshot& Saved) {
-    PLANA_ASSERT(IterationLockDepth == 0, "World::RestoreSnapshot() cannot be called during World::Each");
+    PLANA_VERIFY(IterationLockDepth == 0, "World::RestoreSnapshot() cannot be called during World::Each");
     if (Saved.Pools.size() != Pools.size()) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -671,7 +671,7 @@ EntityId World::FindTarget(const CommandTarget& Target) const noexcept {
 }
 
 void World::ApplyCommands() {
-    PLANA_ASSERT(IterationLockDepth == 0, "World::ApplyCommands() cannot be called during World::Each");
+    PLANA_VERIFY(IterationLockDepth == 0, "World::ApplyCommands() cannot be called during World::Each");
     if (PendingCommands.IsEmpty()) {
         return;
     }

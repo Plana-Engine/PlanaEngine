@@ -69,10 +69,11 @@ struct PlacedCollider {
     const ColliderComponent& Collider
 ) {
     const core::Vec3 Scale = glm::max(glm::abs(Transform.Scale), core::Vec3{0.001f});
+    const core::Vec3 Mirror = MirrorOf(Transform.Scale);
     return PlacedCollider{
         .Scale = Scale,
-        .Center = Transform.Position.Translated(Transform.Rotation * (Collider.LocalOffsetM * Scale)),
-        .Rotation = glm::normalize(Transform.Rotation * Collider.LocalRotation),
+        .Center = Transform.Position.Translated(Transform.Rotation * (Collider.LocalOffsetM * Mirror * Scale)),
+        .Rotation = glm::normalize(Transform.Rotation * MirroredRotation(Collider.LocalRotation, Mirror)),
     };
 }
 

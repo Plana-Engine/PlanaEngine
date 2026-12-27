@@ -4,8 +4,10 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <set>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -17,6 +19,7 @@
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/ParallelFor.h"
 #include "plana/cooker/TextureCooker.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
@@ -74,7 +77,7 @@ namespace {
     return CopyImageBytes(LoadedBytes(Source));
 }
 
-// A material whose lowercase name holds one of the words gets the role; the first row that fits wins.
+// A material with one of the words in its name gets the role; the first row that fits wins.
 struct PartRoleWords {
     asset::MaterialPartRole Role = asset::MaterialPartRole::None;
     std::vector<std::string_view> Words;
@@ -84,29 +87,49 @@ const std::vector<PartRoleWords>& PartRolesByName() {
     using Role = asset::MaterialPartRole;
     static const std::vector<PartRoleWords> Rows{
         // Eyebrow / eyelash / eyeline overlays are tested before the generic eye & face keywords.
-        {.Role = Role::Brow, .Words = {"brow", "lash", "eyeline"}},
-        {.Role = Role::Eye, .Words = {"_eye", "eye_", "iris", "pupil", "sclera"}},
+        {.Role = Role::Brow,
+         .Words =
+             {"brow", "brows", "eyebrow", "eyebrows", "lash", "lashes", "eyelash", "eyelashes", "eyeline", "eyeliner"}},
+        {.Role = Role::Eye, .Words = {"eye", "eyes", "iris", "pupil", "sclera"}},
         {.Role = Role::Hair, .Words = {"hair", "bangs", "ponytail"}},
         // VRoid: `F00_000_00_Face_00_SKIN` is the face skin, `F00_000_00_FaceMouth_00_FACE` the mouth interior.
         {.Role = Role::Skin, .Words = {"mouth", "teeth", "tongue"}},
         {.Role = Role::Face, .Words = {"face", "head"}},
         {.Role = Role::Skin, .Words = {"skin", "body"}},
         {.Role = Role::Metal, .Words = {"metal", "armor", "buckle", "zipper"}},
-        {.Role = Role::Cloth, .Words = {"cloth", "tops", "bottoms", "shoes", "onepiece", "accessory"}},
+        {.Role = Role::Cloth,
+         .Words = {"cloth", "clothes", "clothing", "tops", "bottoms", "shoes", "onepiece", "accessory"}},
     };
     return Rows;
+}
+
+// The lowercase words of a name such as F00_FaceMouth_01 or eyebrow012: runs of letters, and parts in camel case.
+[[nodiscard]] std::set<std::string, std::less<>> WordsOfName(std::string_view Name) {
+    std::set<std::string, std::less<>> Words;
+    std::string Word;
+    char Before = '\0';
+    for (const char Character : Name) {
+        const bool IsUpper = core::IsAsciiUpper(Character);
+        const bool IsLetter = IsUpper || core::IsAsciiLower(Character);
+        if (!IsLetter || (IsUpper && core::IsAsciiLower(Before))) {
+            Words.insert(std::exchange(Word, {}));
+        }
+        if (IsLetter) {
+            Word += core::ToLowerAscii(Character);
+        }
+        Before = Character;
+    }
+    Words.insert(Word);
+    return Words;
 }
 
 }  // namespace
 
 asset::MaterialPartRole InferMaterialPartRole(std::string_view MaterialName) {
-    const std::string Name = ToLowerAscii(MaterialName);
-    if (Name == "eye") {
-        return asset::MaterialPartRole::Eye;
-    }
+    const auto Words = WordsOfName(MaterialName);
     for (const PartRoleWords& Row : PartRolesByName()) {
-        const bool Fits = std::ranges::any_of(Row.Words, [&Name](std::string_view Word) {
-            return Name.contains(Word);
+        const bool Fits = std::ranges::any_of(Row.Words, [&Words](std::string_view Word) {
+            return Words.contains(Word);
         });
         if (Fits) {
             return Row.Role;

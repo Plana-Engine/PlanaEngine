@@ -230,7 +230,7 @@ void SolveMmdRig(
         return;
     }
 
-    PLANA_ASSERT(
+    PLANA_VERIFY(
         IkEnabled.size() == Rig.IkChains.size(),
         "SolveMmdRig needs one IK on / off entry per chain ({} given for {} chains)",
         IkEnabled.size(),

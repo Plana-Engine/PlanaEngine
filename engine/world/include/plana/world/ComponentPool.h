@@ -252,7 +252,7 @@ public:
 
     template <typename... Args>
     ComponentAccess<ComponentType>& EmplaceOrReplace(EntityId Entity, Args&&... InArgs) {
-        PLANA_ASSERT(Entity.IsValid(), "Cannot emplace component onto an invalid EntityId");
+        PLANA_VERIFY(Entity.IsValid(), "Cannot emplace component onto an invalid EntityId");
         if (auto* Existing = TryGetStorage(Entity)) {
             if constexpr (ValueComponent<ComponentType>) {
                 Assign(*Existing, ComponentType(std::forward<Args>(InArgs)...));
@@ -262,7 +262,7 @@ public:
             return *Existing;
         }
 
-        PLANA_ASSERT(
+        PLANA_VERIFY(
             ActiveIterationLocks == 0,
             "Cannot emplace a new component into a ComponentPool while iterating it in "
             "World::Each; defer structural additions outside the loop"
@@ -315,8 +315,8 @@ public:
     }
 
     void RestoreFrom(const IComponentPool& Saved) override {
-        PLANA_ASSERT(Saved.GetCppType() == GetCppType(), "a pool is restored from a copy of the same component");
-        PLANA_ASSERT(ActiveIterationLocks == 0, "Cannot restore a ComponentPool while iterating it in World::Each");
+        PLANA_VERIFY(Saved.GetCppType() == GetCppType(), "a pool is restored from a copy of the same component");
+        PLANA_VERIFY(ActiveIterationLocks == 0, "Cannot restore a ComponentPool while iterating it in World::Each");
         const auto& Source = static_cast<const ComponentPool<ComponentType>&>(Saved);
         Entities.RestoreFrom(Source.Entities);
         DenseData = Source.DenseData;
@@ -328,7 +328,7 @@ public:
     }
 
     void Remove(EntityId Entity) override {
-        PLANA_ASSERT(
+        PLANA_VERIFY(
             ActiveIterationLocks == 0,
             "Cannot remove components from a ComponentPool while iterating it in "
             "World::Each; defer structural removals outside the loop"
@@ -349,7 +349,7 @@ public:
     }
 
     void Clear() override {
-        PLANA_ASSERT(ActiveIterationLocks == 0, "Cannot clear a ComponentPool while iterating it in World::Each");
+        PLANA_VERIFY(ActiveIterationLocks == 0, "Cannot clear a ComponentPool while iterating it in World::Each");
         Entities.Clear();
         DenseData.clear();
         SparsePages.clear();

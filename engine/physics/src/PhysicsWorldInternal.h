@@ -328,6 +328,10 @@ struct TrackedBodyRecord {
 
 [[nodiscard]] bool IsNavigationGeometry(const TrackedBodyRecord& Record) noexcept;
 
+// 1 or -1 per axis: which way a scale turns the shape round.
+[[nodiscard]] core::Vec3 MirrorOf(const core::Vec3& Scale) noexcept;
+[[nodiscard]] core::Quat MirroredRotation(const core::Quat& Rotation, const core::Vec3& Mirror) noexcept;
+
 class WorldContactListener final : public JPH::ContactListener {
 public:
     void ClearPending();
@@ -409,6 +413,7 @@ struct JoltSimulationState {
     SyncedWorld Synced;
     CarriedStepState Carried;
     std::set<std::string, std::less<>> WarnedColliderMeshes;
+    std::set<world::EntityId> WarnedMovedByOthers;
     std::map<world::EntityId, core::Vec3> StartedRagdolls;
 
     std::array<JPH::RefConst<SurfacePhysicsMaterial>, static_cast<usize>(SurfaceType::Count)> JoltMaterials{};
@@ -508,6 +513,14 @@ using CharacterStepWorld = world::SystemWorld<
     world::Sends<>,
     world::
         Takes<CharacterJumpRequest, CharacterLaunchRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
+// Current: the Transform that physics is about to write again; Last: what it wrote there before.
+void WarnIfMovedByOthers(
+    JoltSimulationState& Sim,
+    world::EntityId Entity,
+    const world::TransformComponent& Current,
+    const core::WorldPosition64& LastPosition,
+    const core::Quat& LastRotation
+);
 void StepCharacters(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,

@@ -55,6 +55,7 @@ struct NavigationAgentRuntimeComponent {
     f32 ProgressFromM = 0.0f;  // distance to the next corner when it last came nearer
     f32 SinceProgressSec = 0.0f;
     bool ReplannedWhenStuck = false;
+    bool CheckedSize = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

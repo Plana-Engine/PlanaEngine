@@ -315,6 +315,10 @@ void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
         const auto* Ragdoll = ActiveWorld.TryGet<physics::RagdollComponent>(Entity);
         const auto* RagdollRun = ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Entity);
         if (Ragdoll == nullptr || !Ragdoll->Enabled) {
+            PLANA_LOG_WARN(
+                "RagdollActivateRequest dropped: entity {} has no enabled Ragdoll",
+                ActiveWorld.GetUuid(Entity).ToString()
+            );
             continue;
         }
         if (RagdollRun != nullptr && RagdollRun->IsPhysicsActive()) {
