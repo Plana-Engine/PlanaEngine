@@ -83,7 +83,8 @@ fn find_character_model(cx: &EditorContext, selected: EntityId) -> Option<String
         if !is_under(world, entity, selected) {
             continue;
         }
-        let model = find_skinned_model(cx.runtime().assets(), mesh.mesh_asset_path.as_str());
+        let path = mesh.mesh_asset_path.as_deref();
+        let model = path.and_then(|path| find_skinned_model(cx.runtime().assets(), path));
         if model.is_some() && found.is_some() && model != found {
             return None;
         }

@@ -52,11 +52,12 @@ fn list_entity_materials(cx: &EditorContext, selected: EntityId) -> Vec<String> 
         if !is_under(world, entity, selected) {
             continue;
         }
-        let replaced = replaced.map(|replaced| replaced.material_asset_path.as_str());
-        let materials = match replaced.filter(|path| !path.is_empty()) {
-            Some(path) if BUILTIN_MATERIAL_PATHS.contains(&path) => Vec::new(),
-            Some(path) => vec![path.to_owned()],
-            None => list_mesh_materials(cx.runtime(), mesh.mesh_asset_path.as_str()),
+        let replaced = replaced.and_then(|replaced| replaced.material_asset_path.as_deref());
+        let materials = match (replaced, mesh.mesh_asset_path.as_deref()) {
+            (Some(path), _) if BUILTIN_MATERIAL_PATHS.contains(&path) => Vec::new(),
+            (Some(path), _) => vec![path.to_owned()],
+            (None, Some(mesh)) => list_mesh_materials(cx.runtime(), mesh),
+            (None, None) => Vec::new(),
         };
         for path in materials {
             if !found.contains(&path) {

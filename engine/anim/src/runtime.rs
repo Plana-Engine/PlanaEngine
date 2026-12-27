@@ -105,7 +105,7 @@ pub struct AnimatorRuntime {
     pub blink_timer_sec: f32,
 
     pub external_drive_applied: bool,
-    pub external_clip_path: AnimationClipPath,
+    pub external_clip_path: Option<AnimationClipPath>,
     pub external_time_sec: f32,
 
     pub state_initialized: bool,
@@ -378,10 +378,12 @@ impl CharacterModels {
         }
         self.asset_manifest_revision = manifest_revision;
         let models = assets.humanoid_models();
-        let models = models.iter().map(|model| CharacterModel {
-            mesh: MeshPath::from_text(&model.logical_path),
-            skeleton: SkeletonPath::from_text(model.skeleton_path.as_deref().unwrap_or_default()),
-            avatar: AvatarPath::from_text(model.avatar_path.as_deref().unwrap_or_default()),
+        let models = models.iter().filter_map(|model| {
+            Some(CharacterModel {
+                mesh: MeshPath::from_text(&model.logical_path),
+                skeleton: SkeletonPath::from_text(model.skeleton_path.as_ref()?),
+                avatar: AvatarPath::from_text(model.avatar_path.as_ref()?),
+            })
         });
         self.models = models.collect();
     }

@@ -1,3 +1,4 @@
+use plana_core::asset_path::TexturePath;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_render::Picture;
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
@@ -61,7 +62,7 @@ fn a_sky_texture_is_the_visible_sky_and_the_light_from_it_turned_by_its_yaw() {
     };
     let gradient = draw(&scene);
 
-    scene.environment.sky_texture_path = PATH.to_owned();
+    scene.environment.sky_texture_path = Some(TexturePath::from_text(PATH));
     let [sky, lit_box] = sky_and_box(&draw(&scene));
     assert!(sky[0] > sky[1].max(sky[2]) + 60, "{sky:?}");
     assert!(lit_box[2] > lit_box[0].max(lit_box[1]), "{lit_box:?}");
@@ -83,7 +84,7 @@ fn a_sky_texture_is_the_visible_sky_and_the_light_from_it_turned_by_its_yaw() {
     assert!(sky[1] > sky[0].max(sky[2]) + 60, "{sky:?}");
     assert!(lit_box[2] < lit_box[0].min(lit_box[1]), "{lit_box:?}");
 
-    scene.environment.sky_texture_path = String::new();
+    scene.environment.sky_texture_path = None;
     let difference = mean_difference(&draw(&scene), &gradient);
     assert!(difference < 0.002, "{difference}");
 }
@@ -97,7 +98,7 @@ fn a_changed_sky_texture_changes_the_visible_sky_and_the_light_from_it() {
     let sky_of = |color: [u8; 4]| made_texture(64, 32, vec![color.repeat(64 * 32)]);
     let assets = engine_assets();
     let mut scene = scene_with(BuiltinMesh::Box, 4.0);
-    scene.environment.sky_texture_path = PATH.to_owned();
+    scene.environment.sky_texture_path = Some(TexturePath::from_text(PATH));
     for (color, brightest) in [([255, 0, 0, 255], 0), ([0, 0, 255, 255], 2)] {
         let _sky = assets.add_made(PATH, sky_of(color));
         for _ in 0..3 {
@@ -144,7 +145,7 @@ fn a_small_bright_patch_of_the_sky_lights_a_matte_ball_without_blotches() {
     let mips = (0..6).map(bright_patch_mip).collect();
     let _sky = assets.add_made(PATH, made_texture(256, 128, mips));
     let mut scene = scene_with(BuiltinMesh::Sphere, 2.0);
-    scene.environment.sky_texture_path = PATH.to_owned();
+    scene.environment.sky_texture_path = Some(TexturePath::from_text(PATH));
     scene.environment.sky_intensity = 13.0;
     for _ in 0..4 {
         renderer.draw(&scene, &assets, SIZE).unwrap();

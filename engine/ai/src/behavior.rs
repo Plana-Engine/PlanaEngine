@@ -84,7 +84,7 @@ pub struct AiController {
 #[component(requires(AiController))]
 pub struct Behavior {
     /// The .behavior.json file
-    pub behavior: BehaviorPath,
+    pub behavior: Option<BehaviorPath>,
 }
 
 /// The entity's behavior state (runtime only)
@@ -173,7 +173,9 @@ pub(crate) fn run_behaviors(
     }
     let BehaviorService { behaviors, files } = &mut *service;
     for (entity, controller, settings, behavior) in &mut agents {
-        let Some(machine) = behaviors.get_or_load(settings.behavior.as_str(), &**files) else {
+        let path = settings.behavior.as_ref();
+        let machine = path.and_then(|path| behaviors.get_or_load(path.as_str(), &**files));
+        let Some(machine) = machine else {
             continue;
         };
         let body = entities.resolve(&controller.controlled);

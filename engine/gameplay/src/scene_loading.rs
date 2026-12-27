@@ -26,8 +26,8 @@ pub struct SceneLoading {
 #[resource(tuning = "loading_screen")]
 pub struct LoadingScreenParams {
     /// Shown over everything; empty keeps the last picture until the scene is ready
-    #[field(default = UiScreenPath::new("engine://ui/loading.ui.json"))]
-    pub screen: UiScreenPath,
+    #[field(default = Some(UiScreenPath::new("engine://ui/loading.ui.json")))]
+    pub screen: Option<UiScreenPath>,
     /// A scene that is ready sooner shows no loading screen
     #[field(default = 0.3, range(0.0, 10.0))]
     pub show_after_sec: f32,

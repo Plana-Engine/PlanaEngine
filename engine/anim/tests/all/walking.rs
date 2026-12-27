@@ -262,7 +262,7 @@ fn names_that_the_graph_lacks_are_reported_once_and_an_override_clip_plays() {
     let clip = format!("{HUMAN}/anim_RunFwd");
     let world = &mut mannequin.stage.world;
     let player = world.get_mut::<AnimationGraphPlayer>(entity).unwrap();
-    player.override_clip_path = AnimationClipPath::from_text(clip.clone());
+    player.override_clip_path = Some(AnimationClipPath::from_text(clip.clone()));
     mannequin.stage.ticks(15);
     let world = &mannequin.stage.world;
     let engine: &AnimationEngine = world.service().unwrap();

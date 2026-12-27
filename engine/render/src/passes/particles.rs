@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use plana_asset::asset_manager::AssetManager;
-use plana_core::asset_path::{AssetPath, TexturePath};
+use plana_core::asset_path::TexturePath;
 use plana_core::error::Result;
 use plana_core::math::{Vec3, WorldPosition, safe_normalize};
 use plana_core::string_id::StringId;
@@ -328,10 +328,7 @@ impl Particles {
             packed.capacity = slots.count();
             packed.next_particle = slots.next_particle;
             if let ParticleShape::Mesh(path) = &emitter.shape {
-                let (path, material) = (
-                    path.as_str(),
-                    emitter.material.as_ref().map(AssetPath::as_str),
-                );
+                let (path, material) = (path.as_str(), emitter.material.as_deref());
                 let parts = mesh_parts(gpu, source.manager, assets, path, material);
                 let needed = parts.len() as u64 * u64::from(packed.capacity);
                 if needed > MOST_MESH_INSTANCES_OF_EMITTER {

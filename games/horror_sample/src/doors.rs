@@ -49,9 +49,9 @@ pub struct Door {
     pub required_key: StringId,
     #[field(default = Degrees(100.0))]
     pub open_angle_deg: Degrees,
-    pub open_sound: SoundCuePath,
-    pub close_sound: SoundCuePath,
-    pub locked_sound: SoundCuePath,
+    pub open_sound: Option<SoundCuePath>,
+    pub close_sound: Option<SoundCuePath>,
+    pub locked_sound: Option<SoundCuePath>,
     #[field(default = 4.5, at_least = 0.0)]
     pub noise_range_m: f32,
     #[field(transient, read_only)]
@@ -161,9 +161,9 @@ pub(crate) fn use_doors(
             DoorChange::Closed => &door.close_sound,
             DoorChange::Locked => &door.locked_sound,
         };
-        if sound.is_set() {
+        if let Some(cue) = sound {
             requests.sounds.send(SoundPlayRequest {
-                cue: sound.clone(),
+                cue: cue.clone(),
                 emitter: Some(interaction.target),
                 ..SoundPlayRequest::default()
             });

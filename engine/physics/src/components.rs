@@ -132,9 +132,9 @@ pub struct Collider {
     #[field(default = -1.0, range(-1.0, 1.0), step = 0.01)]
     pub override_restitution: f32,
     /// Mesh for ConvexHull or StaticTriangleMesh shapes: cooked mesh key or built-in engine://primitives/<shape>
-    pub mesh_asset_path: MeshPath,
+    pub mesh_asset_path: Option<MeshPath>,
     /// Terrain for the Terrain shape, cooked from a .terrain.json; the entity's Terrain component draws it
-    pub terrain_asset_path: TerrainPath,
+    pub terrain_asset_path: Option<TerrainPath>,
     /// Enable collision shape
     #[field(default = true)]
     pub enabled: bool,

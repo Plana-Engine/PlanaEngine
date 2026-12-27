@@ -903,7 +903,7 @@ fn the_reach_to_a_mesh_is_measured_to_the_mesh_and_not_to_a_box_around_its_origi
         });
         let mesh = Collider {
             shape,
-            mesh_asset_path: MeshPath::from_text("engine://primitives/capsule"),
+            mesh_asset_path: Some(MeshPath::from_text("engine://primitives/capsule")),
             ..Collider::default()
         };
         room.session.world.insert(door, mesh);

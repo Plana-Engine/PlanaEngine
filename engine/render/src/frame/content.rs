@@ -250,14 +250,13 @@ impl Frame<'_> {
             self.assets
                 .texture(self.gpu, self.manager, path, Urgency::Now)
         };
-        let panorama = environment.sky_texture_path.as_str();
         let mut textures = SkyTextures {
             cloud_towers: None,
             panorama: None,
         };
         if environment.sky_atmosphere.is_none() {
-            if !panorama.is_empty() {
-                textures.panorama = load(panorama);
+            if let Some(panorama) = &environment.sky_texture_path {
+                textures.panorama = load(panorama.as_str());
             }
         } else if environment.cloud_cover > 0.0 {
             textures.cloud_towers = load(CLOUD_TOWERS_TEXTURE);

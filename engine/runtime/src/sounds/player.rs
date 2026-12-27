@@ -364,7 +364,7 @@ impl SoundPlayer {
                 let (_, ambient, _) = ambients.get(emitter)?;
                 let place = scene.places.find(emitter)?;
                 let mix = scene.mix_at(place.position, start.cue.attenuation);
-                Some(ambient.looping && ambient.cue == start.path && mix.gain > 0.0)
+                Some(ambient.looping && ambient.cue.as_ref() == Some(&start.path) && mix.gain > 0.0)
             };
             start.looping && !is_heard().unwrap_or(false)
         });
@@ -382,12 +382,12 @@ impl SoundPlayer {
             if ambient.looping {
                 run.wait_sec = None;
             }
-            if !ambient.cue.is_set() {
+            let Some(cue) = &ambient.cue else {
                 continue;
-            }
+            };
             let emitter = scene.entities.make_ref(entity);
             let wanted = Wanted {
-                cue: &ambient.cue,
+                cue,
                 emitter: Some(emitter),
                 volume_db: 0.0,
                 looping: ambient.looping,
@@ -483,11 +483,11 @@ pub fn play_footsteps(
         let walker = entities.resolve(&notify.source);
         let sound = walker.and_then(|walker| walkers.find(walker));
         if let Some(sound) = sound
-            && sound.cue.is_set()
+            && let Some(cue) = &sound.cue
             && notify.event_name.text().starts_with("Footstep")
         {
             requests.send(SoundPlayRequest {
-                cue: sound.cue.clone(),
+                cue: cue.clone(),
                 emitter: Some(notify.source),
                 ..SoundPlayRequest::default()
             });

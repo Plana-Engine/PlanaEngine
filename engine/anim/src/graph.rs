@@ -435,25 +435,33 @@ fn read_state(reader: &Reader) -> Result<StateClip> {
 }
 
 fn read_air_phase(reader: &Reader) -> Result<Option<AirPhase>> {
-    let phase = AirPhase {
-        clip_path: reader.get_or_default("AirClip")?,
-        start_sec: not_negative(reader, "AirStartSec", 0.0)?,
-        blend_sec: positive(reader, "AirBlendSec", 0.1)?,
-        rise_speed_mps: positive(reader, "AirRiseSpeedMps", 5.0)?,
-        fall_speed_mps: positive(reader, "AirFallSpeedMps", 6.0)?,
-    };
-    Ok(Some(phase).filter(|phase| phase.clip_path.is_set()))
+    let clip_path = reader.get("AirClip")?;
+    let start_sec = not_negative(reader, "AirStartSec", 0.0)?;
+    let blend_sec = positive(reader, "AirBlendSec", 0.1)?;
+    let rise_speed_mps = positive(reader, "AirRiseSpeedMps", 5.0)?;
+    let fall_speed_mps = positive(reader, "AirFallSpeedMps", 6.0)?;
+    Ok(clip_path.map(|clip_path| AirPhase {
+        clip_path,
+        start_sec,
+        blend_sec,
+        rise_speed_mps,
+        fall_speed_mps,
+    }))
 }
 
 fn read_landing_phase(reader: &Reader) -> Result<Option<LandingPhase>> {
-    let phase = LandingPhase {
-        clip_path: reader.get_or_default("LandClip")?,
-        moving_min_speed_mps: not_negative(reader, "MovingLandMinSpeedMps", 0.0)?,
-        moving_leave_sec: not_negative(reader, "MovingLandLeaveSec", 0.0)?,
-        contact_sec: not_negative(reader, "LandContactSec", 0.0)?,
-        blend_out_sec: positive(reader, "LandBlendOutSec", 0.2)?,
-    };
-    Ok(Some(phase).filter(|phase| phase.clip_path.is_set()))
+    let clip_path = reader.get("LandClip")?;
+    let moving_min_speed_mps = not_negative(reader, "MovingLandMinSpeedMps", 0.0)?;
+    let moving_leave_sec = not_negative(reader, "MovingLandLeaveSec", 0.0)?;
+    let contact_sec = not_negative(reader, "LandContactSec", 0.0)?;
+    let blend_out_sec = positive(reader, "LandBlendOutSec", 0.2)?;
+    Ok(clip_path.map(|clip_path| LandingPhase {
+        clip_path,
+        moving_min_speed_mps,
+        moving_leave_sec,
+        contact_sec,
+        blend_out_sec,
+    }))
 }
 
 /// The clips of a phase for each of `MovingClips`, or none.

@@ -18,7 +18,7 @@ use crate::messages::KeyPickedUpMessage;
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct KeyPickup {
     pub key: StringId,
-    pub pick_up_sound: SoundCuePath,
+    pub pick_up_sound: Option<SoundCuePath>,
 }
 
 /// Horror sample keys a character carries, in pickup order; locked doors read it
@@ -64,9 +64,9 @@ fn pick_up_keys(
             character: interaction.interactor,
             key: pickup.key,
         });
-        if pickup.pick_up_sound.is_set() {
+        if let Some(cue) = &pickup.pick_up_sound {
             sounds.send(SoundPlayRequest {
-                cue: pickup.pick_up_sound.clone(),
+                cue: cue.clone(),
                 emitter: Some(interaction.interactor),
                 ..SoundPlayRequest::default()
             });

@@ -70,10 +70,10 @@ impl Landscape<'_> {
         make: &mut ObjectMaker,
     ) {
         for (entity, place, terrain) in each_visible!(self.terrains) {
-            let has_form = |collider: &&Collider| {
-                collider.shape == ColliderShapeKind::Terrain && collider.terrain_asset_path.is_set()
-            };
-            let Some(collider) = self.colliders.get(entity).filter(has_form) else {
+            let collider = self.colliders.get(entity);
+            let collider = collider.filter(|collider| collider.shape == ColliderShapeKind::Terrain);
+            let Some(path) = collider.and_then(|collider| collider.terrain_asset_path.as_ref())
+            else {
                 continue;
             };
             let entity_id = entity.to_bits();
@@ -86,10 +86,9 @@ impl Landscape<'_> {
                 });
             placed.place = place.clone();
             let name = format!("engine://drawn_terrains/{entity_id}");
-            let path = collider.terrain_asset_path.as_str();
             placed
                 .drawn
-                .update(make.assets, path, &terrain.layers, &name);
+                .update(make.assets, path.as_str(), &terrain.layers, &name);
 
             let place = frame.drawn_at(entity, place);
             for (part, (path, _)) in (0..).zip(&placed.drawn.tiles) {

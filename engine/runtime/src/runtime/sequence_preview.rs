@@ -80,10 +80,14 @@ impl Runtime {
         let Some((entity, component)) = component else {
             return Err(not_found(format!("entity {player} has no SequencePlayer")));
         };
+        let Some(path) = component.sequence else {
+            return Err(not_found(format!(
+                "the SequencePlayer of entity {player} names no sequence"
+            )));
+        };
         let service = self.world.service_mut::<SequenceService>();
-        let sequence = service.and_then(|service| service.get_or_load(&component.sequence));
+        let sequence = service.and_then(|service| service.get_or_load(&path));
         let Some(sequence) = sequence else {
-            let path = component.sequence;
             return Err(not_found(format!("sequence '{path}' did not load")));
         };
         self.spawn_stand_ins(entity, &sequence);

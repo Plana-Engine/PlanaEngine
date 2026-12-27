@@ -93,7 +93,7 @@ fn play(stage: &mut Stage, entity: EntityId, clip: &AnimationClip) {
     const CLIP: &str = "engine://made/anim_Played";
     stage.add_made(CLIP, clip.clone());
     let player = AnimationClipPlayer {
-        clip_asset_path: AnimationClipPath::from_text(CLIP),
+        clip_asset_path: Some(AnimationClipPath::from_text(CLIP)),
         ..AnimationClipPlayer::default()
     };
     stage.world.insert(entity, player);
@@ -255,14 +255,14 @@ fn a_clip_retargeted_to_an_mmd_rig_keeps_its_legs_and_the_own_clip_of_the_rig_so
         let clip = AnimationClipPath::from_text(clip);
         if through_graph {
             let player = AnimationGraphPlayer {
-                graph: AnimationGraphPath::from_text(BLEND_SPACE_GRAPH),
+                graph: Some(AnimationGraphPath::from_text(BLEND_SPACE_GRAPH)),
                 custom_state_name: StringId::new("Kick"),
-                override_clip_path: clip,
+                override_clip_path: Some(clip),
             };
             stage.world.insert(entity, player);
         } else {
             let player = AnimationClipPlayer {
-                clip_asset_path: clip,
+                clip_asset_path: Some(clip),
                 ..AnimationClipPlayer::default()
             };
             stage.world.insert(entity, player);

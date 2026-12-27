@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
+use plana_core::asset_path::TexturePath;
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
@@ -232,7 +233,7 @@ fn make_scene(from: &Json, bones: &Json) -> RenderScene {
         scene.environment.sky_intensity = sky_intensity;
     }
     if let Some(texture) = from["sky_texture"].as_str() {
-        texture.clone_into(&mut scene.environment.sky_texture_path);
+        scene.environment.sky_texture_path = Some(TexturePath::from_text(texture));
         scene.environment.sky_yaw_radians = from["sky_yaw"].as_f32().unwrap_or(0.0);
     }
     turn_off_effects(&mut scene, &from["effects"]);

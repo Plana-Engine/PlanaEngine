@@ -117,7 +117,7 @@ fn a_press_and_a_release_in_one_frame_click_with_the_sound_of_the_style() {
     let sound = SoundCuePath::new("engine://audio/blip.soundcue.json");
     let styles = test.world().resource_mut::<UiStyles>().unwrap();
     let style = styles.buttons.get_mut(&id("button")).unwrap();
-    style.click_sound = sound.clone();
+    style.click_sound = Some(sound.clone());
     let clicked = test.input(tap(ON_QUIT));
     assert!(clicked.pointer_used);
     assert_eq!(clicked.actions, [asked("menu.quit")]);

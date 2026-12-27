@@ -247,7 +247,7 @@ fn a_gltf_comes_with_its_buffer_and_gets_a_prefab_that_can_be_stood_on() {
     let runtime = session.commands.runtime_mut();
     let entity = runtime.world.entities().find_by_uuid(uuid).unwrap();
     let mesh = runtime.world.get::<Mesh>(entity).unwrap();
-    assert_eq!(mesh.mesh_asset_path.as_str(), key);
+    assert_eq!(mesh.mesh_asset_path.as_deref(), Some(key));
     assert_eq!(runtime.step_frames(2).unwrap(), 2);
     let physics = Physics::of(&runtime.world).unwrap();
     let hit = physics.raycast_closest(&Raycast {
@@ -449,6 +449,9 @@ fn a_model_exported_again_changes_its_shape_and_no_scene_or_prefab() {
         .unwrap();
     let world = &session.commands.runtime().world;
     let rock = world.find_by_name("Rock").unwrap();
-    assert_eq!(world.expect::<Mesh>(rock).mesh_asset_path.as_str(), ROCK);
+    assert_eq!(
+        world.expect::<Mesh>(rock).mesh_asset_path.as_deref(),
+        Some(ROCK)
+    );
     assert!((height(&session) - 2.0).abs() < 1e-6);
 }

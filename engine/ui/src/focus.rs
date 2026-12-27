@@ -228,12 +228,8 @@ impl Controls<'_> {
     fn play_click(&mut self, button: EntityId) {
         let button = self.popups.buttons.get(button);
         let style = button.and_then(|(_, button)| self.styles.buttons.get(&button.style));
-        if let Some(sound) = style
-            .map(|style| &style.click_sound)
-            .filter(|sound| sound.is_set())
-        {
-            self.result.sounds.push(sound.clone());
-        }
+        let sound = style.and_then(|style| style.click_sound.clone());
+        self.result.sounds.extend(sound);
     }
 
     fn slider_track(&self, entity: EntityId) -> Option<SliderTrack> {

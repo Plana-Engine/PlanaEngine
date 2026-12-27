@@ -147,8 +147,8 @@ impl Lights<'_> {
                 inner_cone_radians: inner.min(outer),
                 outer_cone_radians: outer,
                 toon_key_light: light.toon_key_light,
-                cookie_texture: light.cookie_texture_path.to_option(),
-                light_profile: light.ies_profile_path.to_option(),
+                cookie_texture: light.cookie_texture_path.clone(),
+                light_profile: light.ies_profile_path.clone(),
             };
             out.add(&emitter, LocalLightShape::Spot(shape), candela_from_lumens);
         }
@@ -310,7 +310,7 @@ impl LocalLights<'_, '_, '_> {
         let Some((entity, (mesh, place, material))) = found else {
             bail!("the source has no Mesh");
         };
-        if material.is_some_and(|material| material.material_asset_path.is_set()) {
+        if material.is_some_and(|material| material.material_asset_path.is_some()) {
             bail!("the source replaces its material, so its cooked emission is not what it shows");
         }
         let scale = place.scale.abs();
@@ -318,7 +318,10 @@ impl LocalLights<'_, '_, '_> {
         if largest > scale.x.min(scale.y).min(scale.z) * 1.001 {
             bail!("the source is scaled differently along its axes");
         }
-        let lease: Lease<MeshAsset> = self.reader.assets.load(mesh.mesh_asset_path.as_str());
+        let Some(path) = &mesh.mesh_asset_path else {
+            bail!("the source's Mesh names no mesh");
+        };
+        let lease: Lease<MeshAsset> = self.reader.assets.load(path.as_str());
         let is_loading = lease.state() == LoadState::Loading;
         let emission = lease.get().and_then(|mesh| mesh.emission);
         self.reader.loaded.push(lease);

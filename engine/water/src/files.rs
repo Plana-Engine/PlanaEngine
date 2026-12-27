@@ -7,7 +7,6 @@ use std::sync::Arc;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::sea_shore::SeaShoreMap;
 use plana_asset::water_flow::WaterFlowMap;
-use plana_core::asset_path::{AssetPath, PathKind};
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_platform::files::Files;
 use plana_world::query::Query;
@@ -95,10 +94,6 @@ impl WaterFiles {
     }
 }
 
-fn set_path<K: PathKind>(path: &AssetPath<K>) -> Option<&str> {
-    path.is_set().then(|| path.as_str())
-}
-
 pub(crate) fn load_flows(
     mut files: SrvMut<WaterFiles>,
     mut rivers: Query<(&River, &mut RiverRuntime)>,
@@ -106,9 +101,9 @@ pub(crate) fn load_flows(
 ) {
     files.forget_old_files();
     for (river, loaded) in &mut rivers {
-        loaded.flow = set_path(&river.flow).and_then(|path| files.river(path));
+        loaded.flow = (river.flow.as_ref()).and_then(|path| files.river(path.as_str()));
     }
     for (beach, loaded) in &mut beaches {
-        loaded.map = set_path(&beach.shore).and_then(|path| files.shore(path));
+        loaded.map = (beach.shore.as_ref()).and_then(|path| files.shore(path.as_str()));
     }
 }

@@ -41,7 +41,7 @@ impl Watch {
         scene.world.insert(watcher, Perception::default());
         let controller = scene.world.spawn("WatcherController");
         let behavior = Behavior {
-            behavior: BehaviorPath::from_text(PATH),
+            behavior: Some(BehaviorPath::from_text(PATH)),
         };
         scene.world.insert(controller, behavior);
         let target = scene.spawn("Target", [0.0, 0.0, OUT_OF_SIGHT_Z]);

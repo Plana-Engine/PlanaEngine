@@ -18,9 +18,13 @@ use plana_world::entity::EntityId;
 use crate::stage::{BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, Stage, VROID};
 use crate::{TICK_SEC, assert_near};
 
+fn clip_path(name: &str) -> AnimationClipPath {
+    AnimationClipPath::from_text(format!("{HUMAN}/{name}"))
+}
+
 fn clip(name: &str) -> AnimationClipPlayer {
     AnimationClipPlayer {
-        clip_asset_path: AnimationClipPath::from_text(format!("{HUMAN}/{name}")),
+        clip_asset_path: Some(clip_path(name)),
         ..AnimationClipPlayer::default()
     }
 }
@@ -155,7 +159,7 @@ fn a_character_driven_by_a_timeline_shows_its_clip_alone() {
             let target = stage.world.entities().make_ref(driven);
             stage.world.send_request(AnimationExternalDriveRequest {
                 target,
-                clip_path: clip("anim_WaveUpperBody").clip_asset_path,
+                clip_path: clip_path("anim_WaveUpperBody"),
                 time_sec: 0.5,
                 cut: false,
             });

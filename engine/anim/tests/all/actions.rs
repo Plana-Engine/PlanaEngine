@@ -149,7 +149,7 @@ fn an_action_plays_a_clip_loaded_before_it_and_one_that_the_graph_lacks_is_ignor
         .world
         .get_mut::<AnimationGraphPlayer>(heroine)
         .unwrap();
-    player.override_clip_path = clip;
+    player.override_clip_path = Some(clip);
     ask(&mut stage, heroine, "Roling");
     stage.ticks(1);
     assert_ne!(stage.action(heroine).text(), "Roling");
@@ -315,7 +315,7 @@ const TURN: &str = "engine://made/anim_Turn";
 fn play_with_root_motion(stage: &mut Stage, entity: EntityId, clip: AnimationClip) {
     stage.add_made(TURN, clip);
     let player = AnimationClipPlayer {
-        clip_asset_path: AnimationClipPath::from_text(TURN),
+        clip_asset_path: Some(AnimationClipPath::from_text(TURN)),
         looping: false,
         extract_root_motion: true,
     };
@@ -410,7 +410,7 @@ fn root_motion_walks_where_the_clip_turned_to_and_starts_over_for_a_new_avatar()
     let path = "engine://made/walker/avatar_turned";
     stage.assets.add_made_avatar(path, turned_avatar);
     let mesh = stage.world.get_mut::<SkinnedMesh>(entity).unwrap();
-    mesh.avatar_asset_path = AvatarPath::from_text(path);
+    mesh.avatar_asset_path = Some(AvatarPath::from_text(path));
     let world = &mut stage.world;
     let run = world
         .get_mut_with::<AnimatorRuntime>(&ANIMATION_WRITE, entity)

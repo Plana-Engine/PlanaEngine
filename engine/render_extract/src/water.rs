@@ -68,7 +68,7 @@ impl Water<'_> {
             let Some(moving) = self.moving_seas.get(entity) else {
                 continue;
             };
-            let Some(surface) = moving.surface.as_ref().filter(|_| sea.material.is_set()) else {
+            let (Some(surface), Some(material)) = (&moving.surface, &sea.material) else {
                 continue;
             };
             if make.scene.sea.is_some() {
@@ -91,7 +91,7 @@ impl Water<'_> {
             let place = frame.drawn_at(entity, place);
             let id = entity.to_bits();
             let mut object = SceneObject {
-                material: Some(StringId::new(sea.material.as_str())),
+                material: Some(StringId::new(material.as_str())),
                 wait_for_assets: make.assets.wait,
                 cast_shadows: false,
                 ..SceneObject::new(id, ObjectShape::Sea, placement_of(&place))

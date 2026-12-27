@@ -61,12 +61,24 @@ fn a_path_field_reads_only_a_path_of_its_kind() {
         path.to_json(FieldFilter::All),
         Json::from("engine://motions/walk")
     );
-    assert!(!read(Json::from("")).unwrap().is_set());
     assert_eq!(
         message(read(Json::from(3))),
         "expected an animation clip path string"
     );
     assert!(message(read(Json::from("motions/walk"))).contains("is not an animation clip path"));
+}
+
+#[test]
+fn an_optional_path_is_an_empty_text_in_files() {
+    type Clip = Option<AnimationClipPath>;
+    let read = |value: Json| Clip::from_json(&value, FieldFilter::All);
+    assert_eq!(read(Json::from("")).unwrap(), None);
+    assert_eq!(read(Json::Null).unwrap(), None);
+    assert_eq!(Clip::None.to_json(FieldFilter::All), Json::from(""));
+    let walk = read(Json::from("engine://motions/walk")).unwrap();
+    assert_eq!(walk.as_deref(), Some("engine://motions/walk"));
+    assert!(message(read(Json::from("motions/walk"))).contains("is not an animation clip path"));
+    assert_eq!(Clip::schema(), AnimationClipPath::schema());
 }
 
 #[test]

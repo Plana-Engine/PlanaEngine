@@ -194,8 +194,8 @@ impl Stage {
         self.world.insert(
             entity,
             SkinnedMesh {
-                skeleton_asset_path: SkeletonPath::from_text(skeleton),
-                avatar_asset_path: AvatarPath::from_text(avatar),
+                skeleton_asset_path: Some(SkeletonPath::from_text(skeleton)),
+                avatar_asset_path: Some(AvatarPath::from_text(avatar)),
             },
         );
         entity
@@ -243,7 +243,7 @@ impl Stage {
     pub fn spawn_with_graph(&mut self, name: &str, model: &str, graph: &str) -> EntityId {
         let entity = self.spawn_animated(name, model);
         let player = AnimationGraphPlayer {
-            graph: AnimationGraphPath::from_text(graph),
+            graph: Some(AnimationGraphPath::from_text(graph)),
             ..AnimationGraphPlayer::default()
         };
         self.world.insert(entity, player);

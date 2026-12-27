@@ -70,7 +70,9 @@ fn reversing_plays_a_turn_and_ends_facing_the_new_way() {
 fn a_character_without_its_graph_can_turn_back() {
     let mut mannequin = Mannequin::new();
     let player = AnimationGraphPlayer {
-        graph: AnimationGraphPath::from_text("engine://animation_graphs/missing.animgraph.json"),
+        graph: Some(AnimationGraphPath::from_text(
+            "engine://animation_graphs/missing.animgraph.json",
+        )),
         ..AnimationGraphPlayer::default()
     };
     mannequin.stage.world.insert(mannequin.entity, player);

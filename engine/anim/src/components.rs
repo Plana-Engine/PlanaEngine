@@ -36,9 +36,9 @@ impl Posture {
 #[component(requires(Mesh))]
 pub struct SkinnedMesh {
     /// Logical cooked skeleton path
-    pub skeleton_asset_path: SkeletonPath,
+    pub skeleton_asset_path: Option<SkeletonPath>,
     /// Optional .avatar.json path (auto-resolved from skeleton if empty)
-    pub avatar_asset_path: AvatarPath,
+    pub avatar_asset_path: Option<AvatarPath>,
 }
 
 /// The SkinnedMesh shows the pose of Leader (an outfit part following the body), sharing its bone palette
@@ -75,7 +75,7 @@ pub struct Animator {
 #[component(requires(SkinnedMesh, Animator))]
 pub struct AnimationClipPlayer {
     /// Clip the Animator plays
-    pub clip_asset_path: AnimationClipPath,
+    pub clip_asset_path: Option<AnimationClipPath>,
     /// Wrap clip playback at duration boundary
     #[field(default = true)]
     pub looping: bool,
@@ -88,11 +88,11 @@ pub struct AnimationClipPlayer {
 #[component(requires(SkinnedMesh, Animator), conflicts_with(AnimationClipPlayer))]
 pub struct AnimationGraphPlayer {
     /// Animation graph file (*.animgraph.json), e.g. engine://animation_graphs/humanoid_blend_space.animgraph.json
-    pub graph: AnimationGraphPath,
+    pub graph: Option<AnimationGraphPath>,
     /// Graph state kept while grounded (empty = locomotion blend space); actions, jumps and ragdoll play over it
     pub custom_state_name: StringId,
     /// Clip played for CustomStateName when the graph has no state of that name
-    pub override_clip_path: AnimationClipPath,
+    pub override_clip_path: Option<AnimationClipPath>,
 }
 
 /// The ground under the feet of a character that an animation graph moves

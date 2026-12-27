@@ -223,7 +223,7 @@ fn restoring_seeks_the_sequences_and_tells_what_it_could_not_do() {
     let sequence = stage.spawn("Sequence", WorldPosition::default());
     let world = &mut stage.engine.commands.runtime_mut().world;
     let player = SequencePlayer {
-        sequence: SequencePath::from_text(SHOT),
+        sequence: Some(SequencePath::from_text(SHOT)),
         play_on_start: true,
         ..SequencePlayer::default()
     };
