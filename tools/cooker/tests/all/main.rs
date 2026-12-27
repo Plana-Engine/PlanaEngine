@@ -5,6 +5,7 @@ mod cloth;
 mod command_line;
 mod conventions;
 mod cooked_files;
+mod drawn_maps;
 mod errors;
 mod fbx;
 mod game_packages;

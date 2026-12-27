@@ -18,8 +18,8 @@ fn assert_refuses(rule: &str, material: &MaterialRecord, key: &str) {
 fn a_rule_sets_the_fields_that_it_names_and_a_material_describes_itself_as_a_rule() {
     let rule = r#"{
         "Match": "ignored by the rule fields", "ShadingModel": "toon", "Role": "hair", "Outline": false,
-        "EyeParallax": true, "CustomParams": [0.1, 0.9], "ShadingShift": -0.25, "ToonParams": [0.5],
-        "ShadeColor": [0.2, 0.3, 0.4], "Ior": 1.33, "SpecularColor": [1.0, 0.5], "Clearcoat": [0.8, 0.1],
+        "EyeParallax": true, "PaintedEyeHighlights": true, "CustomParams": [0.1, 0.9], "ShadingShift": -0.25,
+        "OutlineWidthScale": 0.5, "ShadeColor": [0.2, 0.3, 0.4], "SkinUnderFabric": [0.8, 0.5, 0.4, 0.6], "Ior": 1.33, "SpecularColor": [1.0, 0.5], "Clearcoat": [0.8, 0.1],
         "DetailUvScale": 16.0, "BaseColor": [0.5, 0.25, 1.0], "Roughness": 0.3, "AlphaMode": "mask",
         "DoubleSided": true
     }"#;
@@ -29,11 +29,13 @@ fn a_rule_sets_the_fields_that_it_names_and_a_material_describes_itself_as_a_rul
         part_role: PartRole::Hair,
         toon_flags: toon_flag::DISABLE_OUTLINE
             | toon_flag::EYE_PARALLAX
+            | toon_flag::PAINTED_EYE_HIGHLIGHTS
             | toon_flag::HAS_SHADE_COLOR,
         custom_params: [0.1, 0.9, 0.0, 0.0],
         shading_shift: -0.25,
         toon_params: [0.5, 1.0, 1.0, 1.0],
         shade_color: [0.2, 0.3, 0.4, 1.0],
+        skin_under_fabric: [0.8, 0.5, 0.4, 0.6],
         ior: 1.33,
         specular_color: [1.0, 0.5, 1.0],
         clearcoat: [0.8, 0.1],
@@ -55,7 +57,7 @@ fn a_rule_sets_the_fields_that_it_names_and_a_material_describes_itself_as_a_rul
 
     for (rule, key) in [
         (r#"{"Role": "Cloth", "Outline": 1}"#, "Outline"),
-        (r#"{"ToonParams": []}"#, "ToonParams"),
+        (r#"{"CustomParams": []}"#, "CustomParams"),
         (r#"{"ShadingModel": "Hologram"}"#, "ShadingModel"),
         (r#"{"Ior": 0.5}"#, "Ior"),
         (r#"{"DetailUvScale": 0.0}"#, "DetailUvScale"),
@@ -86,7 +88,7 @@ fn relief_needs_an_opaque_lit_material() {
 
 #[test]
 fn texture_slots_and_match_are_no_rule_fields() {
-    assert!(is_material_rule_field("ToonParams"));
+    assert!(is_material_rule_field("OutlineWidthScale"));
     assert!(is_material_rule_field("Metallic"));
     for key in ["FaceSdf", "DetailNormal", "Match"] {
         assert!(!is_material_rule_field(key));

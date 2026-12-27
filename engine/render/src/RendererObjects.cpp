@@ -163,7 +163,7 @@ u32 ToonInstanceFlags(const SliceShading& Shading, const ToonShadingParams& Sett
     }
     u32 Flags = InstanceFlagToon;
     const bool OutlineDisabled = (Shading.ToonFlags & asset::MaterialToonFlags::DisableOutline) != 0u;
-    if (Settings.OutlineEnabled && !AlphaBlend && !Shading.IsEyeOrBrow() && !OutlineDisabled) {
+    if (Settings.Outline.Enabled && !AlphaBlend && !Shading.IsEyeOrBrow() && !OutlineDisabled) {
         Flags |= InstanceFlagOutline;
     }
     if (Shading.PartRole == asset::MaterialPartRole::Hair && !AlphaBlend) {
@@ -173,14 +173,14 @@ u32 ToonInstanceFlags(const SliceShading& Shading, const ToonShadingParams& Sett
 }
 
 f32 OpacityThroughHair(const SliceShading& Shading, const ToonShadingParams& Settings) {
-    if (!Shading.IsToon || !Settings.SeeThroughEnabled ||
+    if (!Shading.IsToon || !Settings.EyesThroughHair.Enabled ||
         (Shading.ToonFlags & asset::MaterialToonFlags::DisableSeeThrough) != 0u) {
         return 0.0f;
     }
     if (Shading.PartRole == asset::MaterialPartRole::Eye) {
-        return Settings.SeeThroughEyeOpacity;
+        return Settings.EyesThroughHair.EyeOpacity;
     }
-    return Shading.PartRole == asset::MaterialPartRole::Brow ? Settings.SeeThroughBrowOpacity : 0.0f;
+    return Shading.PartRole == asset::MaterialPartRole::Brow ? Settings.EyesThroughHair.BrowOpacity : 0.0f;
 }
 
 // Every part of one character gets the same id, so a toon receiver can tell its own casters from the rest.
@@ -198,6 +198,15 @@ f32 OpacityThroughHair(const SliceShading& Shading, const ToonShadingParams& Set
     const u32 Id = NextId();
     F.ShadowCharacterIds.emplace(*Object.CharacterEntityId, Id);
     return Id;
+}
+
+// The reverse of UnpackEyeLook in ToonShading.slang: three bytes in the whole part of a float.
+f32 PackEyeLook(const RenderEyeLook& Look) {
+    const auto ToByte = [](f32 Value) {
+        return std::round(std::clamp(Value, 0.0f, 1.0f) * 255.0f);
+    };
+    return ToByte(Look.PupilScale * (128.0f / 255.0f)) + ToByte(Look.Catchlight) * 256.0f +
+        ToByte(Look.Tremble) * 65536.0f;
 }
 
 void SetToonFaceFrame(
@@ -224,7 +233,7 @@ void SetToonFaceFrame(
     };
     Instance.FaceCenterAndRadius = core::Vec4{FaceCenter, FaceRadius};
     Instance.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Axis::Forward), Instance.FaceForward.w};
-    Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Axis::Right), 0.0f};
+    Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Axis::Right), PackEyeLook(Object.EyeLook)};
 }
 
 GpuInstanceData MakeSliceInstance(
@@ -625,13 +634,15 @@ void Renderer::ImplState::AppendSliceInstance(
 
     const auto InstanceIndex = static_cast<u32>(F.CpuInstances.size());
     F.CpuInstances.push_back(Instance);
+    const bool IsFacePart = Shading.IsToon && !Slice.AlphaBlend &&
+        (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow());
     AppendExplicitDraw(
         F,
         ExplicitDraw{
             .InstanceIndex = InstanceIndex,
             .DoubleSided = Slice.DoubleSided,
-            .OpaqueFacePart = Shading.IsToon && !Slice.AlphaBlend &&
-                (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow()),
+            .OpaqueFacePart = IsFacePart,
+            .CoversEyes = IsFacePart && Shading.PartRole != asset::MaterialPartRole::Eye,
             .SeeThroughOpacity = OpacityThroughHair(Shading, ToonShading),
             .Toon = Shading.IsToon,
             // What floats on the sea or flies over it is drawn on top.
@@ -667,6 +678,9 @@ void Renderer::ImplState::AppendExplicitDraw(FrameState& F, const ExplicitDraw& 
     }
     if (Draw.OpaqueFacePart) {
         F.FaceDepthDraws.push_back(Draw);
+    }
+    if (Draw.CoversEyes) {
+        F.LidDepthDraws.push_back(Draw);
     }
     if (Draw.SeeThroughOpacity > 0.0f) {
         F.SeeThroughDraws.push_back(Draw);

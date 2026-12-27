@@ -14,6 +14,13 @@ python3 -B tools/compare/compare.py --cpp <that checkout> bytes             # fi
 python3 -B tools/compare/compare.py --cpp <that checkout> shrink random showcase 1 40 17   # the shortest case that still differs
 ```
 
+The corrections of a pose (IK, foot lock, lean, landing, spring bones, MMD rigs) on random skeletons, poses and settings, within 1 mm, 0.1 degrees and 0.0001 of a number:
+
+```
+python3 -B tools/compare/build_cpp.py --pose <that checkout> && scratch/compare/pose > scratch/compare/pose.txt
+cargo run -p plana_compare --example pose scratch/compare/pose.txt
+```
+
 How fast both do the same steps with 100,000 entities (release builds, so the checkout is configured as headless-release):
 
 ```

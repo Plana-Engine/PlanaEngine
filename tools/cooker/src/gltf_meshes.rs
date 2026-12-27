@@ -11,6 +11,7 @@ use crate::gltf::{Accessor, Attributes, Gltf, Mesh, Number, Primitive};
 use crate::gltf_cook::{GltfCookJob, SkinBinding};
 use crate::mesh::{RawMesh, Submesh, compute_smoothed_outline_normals, cook_mesh_data};
 use crate::srgb;
+use crate::texel_positions::UvVertex;
 use crate::texture::{DecodedImage, Pixels};
 use plana_core::bail;
 use plana_core::error::Result;
@@ -249,6 +250,27 @@ fn read_extra_vertices(
     vertices
 }
 
+/// Stores where each vertex lies on its iris: (0, 0) is the middle, 1 the rim, +X the character's right and +Y up.
+fn measure_irises(vertices: &[StaticVertex], indices: &[u32], out: &mut [ExtraVertex]) {
+    let on_front = |index: u32| {
+        let [x, y, _] = vertices[index as usize].position;
+        Vec2::new(x, y)
+    };
+    for is_right in [false, true] {
+        let here = || {
+            let indices = indices.iter().copied();
+            indices.filter(|&index| (on_front(index).x > 0.0) == is_right)
+        };
+        let low = here().map(on_front).fold(Vec2::splat(f32::MAX), Vec2::min);
+        let high = here().map(on_front).fold(Vec2::splat(f32::MIN), Vec2::max);
+        let half_size = ((high - low) * 0.5).max(Vec2::splat(1e-6));
+        for index in here() {
+            let from_middle = on_front(index) - (low + high) * 0.5;
+            out[index as usize].uv1 = [from_middle.x / half_size.x, from_middle.y / half_size.y];
+        }
+    }
+}
+
 fn read_skin_vertices(
     gltf: &Gltf,
     primitive: &Primitive,
@@ -439,6 +461,12 @@ fn find_triangle_accessors<'a>(
     is_usable.then_some((positions, indices))
 }
 
+fn read_indices(gltf: &Gltf, accessor: &Accessor) -> Vec<u32> {
+    let mut indices = vec![0; accessor.count];
+    gltf.visit(accessor, |index, [value]| indices[index] = value);
+    indices
+}
+
 struct MeshCookWork {
     mesh: RawMesh,
     morph_target_count: usize,
@@ -496,9 +524,17 @@ impl GltfCookJob<'_> {
     /// The logical path of a mesh without triangles stays empty.
     fn read_mesh(&mut self, index: usize) -> Result<RawMesh> {
         let source = &self.gltf.meshes[index];
+        let mut vertex_flags = find_vertex_flags(source);
+        if source
+            .primitives
+            .iter()
+            .any(|primitive| self.is_iris(primitive))
+        {
+            vertex_flags |= vertex_flag::HAS_TEXTURE_COORDINATE1 | vertex_flag::HAS_EXTRA_STREAM;
+        }
         let mut work = MeshCookWork {
             mesh: RawMesh {
-                vertex_flags: find_vertex_flags(source),
+                vertex_flags,
                 ..RawMesh::default()
             },
             morph_target_count: count_morph_targets(source),
@@ -533,6 +569,44 @@ impl GltfCookJob<'_> {
 
         self.meshes[index].logical_path = cooked_mesh_key(&self.prefix, index);
         Ok(mesh)
+    }
+
+    /// All triangles with the material, in the space of their meshes.
+    pub fn read_uv_triangles(&self, material: usize) -> Vec<[UvVertex; 3]> {
+        let gltf = self.gltf;
+        let mut found = Vec::new();
+        let primitives = gltf.meshes.iter().flat_map(|mesh| &mesh.primitives);
+        for primitive in primitives.filter(|primitive| primitive.material == Some(material)) {
+            let Some((positions, indices)) = find_triangle_accessors(gltf, primitive) else {
+                continue;
+            };
+            let count = positions.count;
+            let mut vertices = vec![UvVertex::default(); count];
+            let attributes = &primitive.attributes;
+            visit_attribute(gltf, attributes, "POSITION", count, |i, value| {
+                let position_m = Vec3::from(value);
+                vertices[i].position_m = if self.turned_to_engine_forward {
+                    axes::turn_to_engine_forward(position_m)
+                } else {
+                    position_m
+                };
+            });
+            visit_attribute(gltf, attributes, "TEXCOORD_0", count, |i, value| {
+                vertices[i].uv = value.into();
+            });
+            let indices = read_indices(gltf, indices);
+            found.extend(
+                triangles(&indices, count).map(|corners| corners.map(|corner| vertices[corner])),
+            );
+        }
+        found
+    }
+
+    fn is_iris(&self, primitive: &Primitive) -> bool {
+        let material = primitive
+            .material
+            .and_then(|index| self.materials.get(index));
+        material.is_some_and(|material| material.is_iris)
     }
 
     fn add_material_slot(&mut self, primitive: &Primitive, work: &mut MeshCookWork) -> Result<u32> {
@@ -653,8 +727,7 @@ impl GltfCookJob<'_> {
             return Ok(());
         };
         let vertex_count = positions.count;
-        let mut indices = vec![0u32; index_accessor.count];
-        gltf.visit(index_accessor, |index, [value]| indices[index] = value);
+        let indices = read_indices(gltf, index_accessor);
         if let Some(&last) = indices
             .iter()
             .max()
@@ -717,11 +790,14 @@ impl GltfCookJob<'_> {
             );
             mesh.skin_vertices.extend(skin_vertices);
         }
-        mesh.vertices.extend(vertices);
         if mesh.vertex_flags & vertex_flag::HAS_EXTRA_STREAM != 0 {
-            mesh.extra_vertices
-                .extend(read_extra_vertices(gltf, primitive, vertex_count));
+            let mut extra_vertices = read_extra_vertices(gltf, primitive, vertex_count);
+            if self.is_iris(primitive) {
+                measure_irises(&vertices, &indices, &mut extra_vertices);
+            }
+            mesh.extra_vertices.extend(extra_vertices);
         }
+        mesh.vertices.extend(vertices);
         work.primitive_morphs.push(morph);
         Ok(())
     }

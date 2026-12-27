@@ -35,6 +35,7 @@ enum class VisualizationMode : u32 {
     MotionVectors,
     LightComplexity,
     ScreenReflections,
+    ToonTones,
 };
 
 enum class SpotBeamMethod : u32 {

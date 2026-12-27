@@ -392,7 +392,7 @@ COOK_SIDECAR = {
             "Match": "Kit_Buckle_METAL",
             "Role": "Metal",
             "MatCap": "matcap_gold.png",
-            "ToonParams": [0.6, 1.0, 1.0, 1.0],
+            "OutlineWidthScale": 0.6,
         },
     ],
 }

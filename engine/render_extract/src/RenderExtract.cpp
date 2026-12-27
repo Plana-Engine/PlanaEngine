@@ -1149,7 +1149,7 @@ struct PoseSource {
 // Leaves Object without a face frame when the pose has no humanoid head.
 void SetFaceFrame(
     const RenderExtractContext& Context,
-    const render::ToonShadingParams& Toon,
+    const render::ToonFaceParams& Face,
     const PoseSource& Pose,
     render::RenderObject& Object
 ) {
@@ -1178,7 +1178,7 @@ void SetFaceFrame(
         return;
     }
     const f32 ScaleY = std::max(std::abs(Pose.Transform.Scale.y), 1e-4f);
-    const core::Vec3 CenterOffset = core::Vec3{HeadMatrix[3]} + (HeadUp / UpLength) * (Toon.FaceCenterHeightM * ScaleY);
+    const core::Vec3 CenterOffset = core::Vec3{HeadMatrix[3]} + (HeadUp / UpLength) * (Face.CenterHeightM * ScaleY);
     Object.HasFaceFrame = true;
     Object.FaceCenterWorld = Pose.Transform.Position;
     Object.FaceCenterWorld.X += static_cast<f64>(CenterOffset.x);
@@ -1186,7 +1186,14 @@ void SetFaceFrame(
     Object.FaceCenterWorld.Z += static_cast<f64>(CenterOffset.z);
     Object.FaceForward = BindToCurrent * core::Axis::Forward;
     Object.FaceRight = BindToCurrent * core::Axis::Right;
-    Object.FaceRadius = Toon.FaceRadiusM * ScaleY;
+    Object.FaceRadius = Face.RadiusM * ScaleY;
+    if (const auto* const Expression = Context.ActiveWorld.TryGet<anim::ExpressionComponent>(Pose.Owner)) {
+        Object.EyeLook = render::RenderEyeLook{
+            .PupilScale = Expression->PupilScale,
+            .Catchlight = Expression->EyeCatchlightStrength,
+            .Tremble = Expression->EyeTrembleStrength,
+        };
+    }
 }
 
 [[nodiscard]] bool IsSameMorph(const anim::ActiveMorphWeightEntry& Lhs, const render::MotionMorphWeight& Rhs) {
@@ -1431,8 +1438,8 @@ void AppendSkinnedMeshObjects(
     Part.LodBias = Context.RenderParams.MeshLodDistanceScale;
     Part.ForcedLodLevel = Context.RenderParams.ForceMeshLod;
     Part.CharacterEntityId = PoseKey;
-    Part.FaceRadius = SceneToon.Shading.FaceRadiusM;
-    SetFaceFrame(Context, SceneToon.Shading, Pose, Part);
+    Part.FaceRadius = SceneToon.Face.RadiusM;
+    SetFaceFrame(Context, SceneToon.Face, Pose, Part);
     SetBonePalette(Context.Scene, PoseKey, Part);
 
     const auto Morphs = anim::FindActiveMorphWeights(Context.ActiveWorld, Pose.Owner);
@@ -1750,7 +1757,7 @@ namespace {
                Context.ActiveWorld,
                Context.Camera.Pose,
                Lens,
-               GetSceneToonOrDefault(Context.ActiveWorld).Shading.FaceCenterHeightM
+               GetSceneToonOrDefault(Context.ActiveWorld).Face.CenterHeightM
     )
         .value_or(Lens.FocusDistanceM);
 }
