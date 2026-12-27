@@ -5,6 +5,8 @@ use plana_particles::simulation::EmitterState;
 use plana_platform::platform::PlatformMode;
 use plana_render::Picture;
 use plana_render_extract::ParticleInstances;
+use plana_world::components::{Camera, Transform};
+use plana_world::entity::EntityId;
 
 use crate::arena::{Disk, Play, TICK_SEC};
 use crate::graphics::open;
@@ -155,4 +157,25 @@ fn a_rewind_from_a_keyframe_spawns_what_was_spawned_at_first() {
     let latest_sec = shown_sec - LONGEST_LIFETIME_SEC;
     assert!(from_sec > 0.0 && from_sec <= latest_sec, "{from_sec}");
     assert_eq!(play.spawned(), first);
+}
+
+#[test]
+fn an_effect_far_from_the_camera_is_not_drawn() {
+    let mut play = Play::on(three_effects(), |_| {});
+    let near_only = SMOKE.replacen('{', "{\"CullDistanceM\": 150.0, ", 1);
+    play.disk
+        .write("game/particles/smoke.particle.json", near_only);
+    play.load_scene(SCENE).unwrap();
+    for name in ["boxes", "ribbon"] {
+        let effect = play.world.find_by_name(name).unwrap();
+        play.world.commands().despawn(effect);
+    }
+    let camera = play.world.query::<(EntityId, &Camera)>().first().unwrap().0;
+    for (distance_m, shown) in [(140.0, 1), (160.0, 0)] {
+        play.world
+            .insert(camera, Transform::at(0.0, 0.4, distance_m));
+        play.frames(30);
+        let emitters = play.picture_scene().unwrap().particle_emitters;
+        assert_eq!(emitters.len(), shown, "at {distance_m} m");
+    }
 }

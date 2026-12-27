@@ -4,6 +4,7 @@ mod changed_shaders;
 mod character_deform;
 mod decals;
 mod exposure;
+mod fog;
 mod light_clusters;
 mod lighting;
 mod local_shadows;

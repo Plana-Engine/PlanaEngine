@@ -1,5 +1,6 @@
 //! What the GPU has of the scenes that are drawn.
 
+use plana_asset::material::Material;
 use plana_core::asset_path::PrefabPath;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
@@ -9,11 +10,20 @@ use plana_world::components::{Camera, Mesh, Transform, Visibility, VisibilityMod
 use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
 use plana_world::query::Query;
+use plana_world::scene::SCHEMA_VERSION;
 use plana_world::system::SystemStage::PrePhysics;
 
-use crate::arena::{ARENA, Play, at, engine_content, entity, file, write};
-use crate::graphics::{open, open_with};
+use crate::arena::{ARENA, Disk, Play, at, engine_content, entity, file, write};
+use crate::graphics::{color, open, open_with};
 use crate::scene_loading::{KIT, LIBRARY, library};
+
+/// A game that holds its first picture until everything is there.
+fn open_in_real_time(disk: Disk) -> Option<Play> {
+    open_with(disk, PlatformMode::Headless, |config| {
+        config.headless_clock = HeadlessClock::RealTime;
+        config.files.content_root = Some(engine_content());
+    })
+}
 
 /// Meshes and textures: in memory, and on the GPU.
 fn assets_there(play: &Play) -> [usize; 4] {
@@ -75,12 +85,47 @@ fn a_new_scene_keeps_only_what_it_holds() {
 }
 
 #[test]
+fn the_first_picture_of_a_scene_is_drawn_with_its_own_surface_code() {
+    const GLOWING: &str = "game://scenes/glowing.scene.json";
+    const MATERIAL: &str = "game://materials/glow";
+    let disk = library();
+    let code = "import SurfaceMaterial;
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.BaseColor = float4(0.0, 0.0, 0.0, 1.0);
+        Out.EmissiveNits = float3(0.0, 50000.0, 0.0);
+        return Out;
+    }
+};";
+    disk.write("game/shaders/Glow.slang", code);
+    let ball = json_object! {
+        "Transform": at(0.0),
+        "Mesh": json_object! { "MeshAssetPath": "engine://primitives/sphere" },
+        "MaterialOverride": json_object! { "MaterialAssetPath": MATERIAL },
+    };
+    let scene = file(i64::from(SCHEMA_VERSION), vec![entity(20, "Ball", ball)]);
+    write(&disk.game(), "scenes/glowing.scene.json", &scene);
+    let Some(mut play) = open_in_real_time(disk) else {
+        return;
+    };
+    let material = Material {
+        custom_shader: Some("game://shaders/Glow.slang".to_owned()),
+        ..Material::default()
+    };
+    let _in_use = play.assets().add_made(MATERIAL, material);
+    play.load_scene(GLOWING).unwrap();
+    play.add_camera();
+    play.frames_until_shown();
+    assert!(play.is_picture_ready());
+    let [red, green, blue] = color(&play.draw_picture(false).unwrap(), 0.5, 0.5);
+    assert!(green > red.max(blue), "{red} {green} {blue}");
+}
+
+#[test]
 fn the_first_picture_of_a_scene_leaves_nothing_out() {
-    let game = open_with(library(), PlatformMode::Headless, |config| {
-        config.headless_clock = HeadlessClock::RealTime;
-        config.files.content_root = Some(engine_content());
-    });
-    let Some(mut play) = game else {
+    let Some(mut play) = open_in_real_time(library()) else {
         return;
     };
     let uploads = |play: &Play| play.gpu_asset_counts().unwrap().uploads;

@@ -80,7 +80,7 @@ fn at(x: f64, y: f64, z: f64) -> Transform {
 }
 
 /// The color of the pixel at this part of the width and height.
-fn color(picture: &Picture, x: f32, y: f32) -> [u8; 3] {
+pub fn color(picture: &Picture, x: f32, y: f32) -> [u8; 3] {
     let column = (x * picture.width as f32) as usize;
     let row = (y * picture.height as f32) as usize;
     let first = (row * picture.width as usize + column) * 4;

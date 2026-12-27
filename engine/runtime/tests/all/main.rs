@@ -27,6 +27,7 @@ mod rewinds;
 mod saves;
 mod scene_loading;
 mod scenes;
+mod sea;
 mod sequence_format;
 mod sequence_preview;
 mod sequences;
