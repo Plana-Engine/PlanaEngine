@@ -154,10 +154,13 @@ fn a_compressed_cook_stores_color_as_bc7_normals_as_bc5_and_hdr_as_half_floats()
     let sky = DecodedImage {
         width: 4,
         height: 4,
-        pixels: Pixels::Rgba32F(vec![2.0; 64]),
+        pixels: Pixels::Rgba32F([1.0006, 1e6, 0.0, 1.0].repeat(16)),
     };
-    let (sky, _) = cook_compressed(&sky, TextureSemantic::HdrEnvironment);
+    let (sky, bytes) = cook_compressed(&sky, TextureSemantic::HdrEnvironment);
     assert_eq!(sky.pixel_format, PixelFormat::Rgba16Float);
+    // To the nearest half, and to the largest one instead of infinity.
+    let halves = [0x3C01_u16, 0x7BFF, 0, 0x3C00].map(u16::to_le_bytes);
+    assert_eq!(bytes[..8], halves.concat());
 }
 
 /// No multiple of 4, so the last blocks reach past the edge.
