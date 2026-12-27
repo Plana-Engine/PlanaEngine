@@ -129,14 +129,13 @@ impl Room {
         let emitter = self.reference(emitter);
         self.world.send_request(SoundPlayRequest {
             cue: SoundCuePath::from_text(cue),
-            emitter,
+            emitter: Some(emitter),
             ..SoundPlayRequest::default()
         });
     }
     pub fn play_everywhere(&mut self, cue: &str, volume_db: f32) {
         self.world.send_request(SoundPlayRequest {
             cue: SoundCuePath::from_text(cue),
-            spatial: false,
             volume_db,
             ..SoundPlayRequest::default()
         });

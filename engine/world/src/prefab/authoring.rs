@@ -99,10 +99,10 @@ pub fn build_prefab_from_entities(source: &World, root: EntityId) -> Result<Json
         let full = source.entity_to_json(entity, FieldFilter::Saved);
         let mut kept = scene_components_of(source, entity, full.get("Components"));
         if entity == root {
-            kept.erase("ChildOf");
+            kept.remove("ChildOf");
             // A new instance has the size and direction this one was given; each stands where it is put.
             if let Some(transform) = kept.find_mut("Transform") {
-                transform.erase("Position");
+                transform.remove("Position");
             }
         }
         let mut outside = None;
@@ -438,7 +438,7 @@ fn paste_entity(
     });
     let is_root = entity.get("Root").as_bool().unwrap_or(false);
     if parent_is_gone {
-        components.erase("ChildOf");
+        components.remove("ChildOf");
     }
     if is_root
         && !components.contains("ChildOf")

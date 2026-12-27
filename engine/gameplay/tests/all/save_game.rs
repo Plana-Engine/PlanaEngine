@@ -5,6 +5,7 @@ use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game::GameTypes;
 use plana_gameplay::game_state::GameState;
+use plana_gameplay::kinematic_mover::KinematicMoverRuntime;
 use plana_gameplay::player::Player;
 use plana_gameplay::save_game::{
     FastRestartRun, SaveContents, SaveScope, SaveSlotItem, SaveSlotOperation,
@@ -142,7 +143,7 @@ fn a_save_is_checked_against_the_game_before_anything_changes() {
 #[test]
 fn a_save_that_does_not_fit_the_game_says_why() {
     use ErrorCode::{InvalidData, Unsupported};
-    refused(with(|root| root.set("SchemaVersion", 2)), Unsupported, "");
+    refused(with(|root| root.set("SchemaVersion", 99)), Unsupported, "");
     refused(
         with(|root| root.set("GameState", "Credits")),
         InvalidData,
@@ -190,15 +191,55 @@ fn an_old_save_is_upgraded_before_it_is_checked() {
     let rename: plana_core::schema_upgrade::SchemaUpgradeStep = |root| {
         let scene = root.get("Level").clone();
         root.set("Scene", scene);
-        root.erase("Level");
+        root.remove("Level");
         Ok(())
     };
     let old = with(|root| {
-        root.erase("Scene");
+        root.remove("Scene");
         root.set("Level", SCENE);
     });
     let contents = save_game_from_json_with(old, &world, SaveScope::Game, &[rename]).unwrap();
     assert_eq!(contents.scene.as_str(), SCENE);
+}
+
+#[test]
+fn a_save_of_the_first_version_keeps_its_movers() {
+    let mut world = game_world();
+    let door = world.spawn("Door");
+    let uuid = world.entities().uuid(door).unwrap().to_string();
+    let mover = json_object! {
+        "RestPosition": vec![1.0, 0.0, 0.0], "RestRotation": vec![0.0, 90.0, 0.0],
+        "LeftPosition": vec![1.0, 2.0, 0.0], "LeftRotation": vec![0.0, 90.0, 0.0],
+        "FromPosition": vec![1.0, 0.0, 0.0], "FromRotation": vec![0.0, 90.0, 0.0],
+        "ToPosition": vec![1.0, 4.0, 0.0], "ToRotation": vec![0.0, 90.0, 0.0],
+        "MoveProgressFraction": 0.5, "Moving": true, "HasRest": true,
+    };
+    let read = |mover: Json| {
+        let entity = json_object! {
+            "Uuid": uuid.as_str(),
+            "Components": json_object! { "KinematicMoverRuntime": mover },
+        };
+        let save = json_object! {
+            "SchemaVersion": 1, "Scene": SCENE, "Entities": vec![entity], "UuidCounter": 1,
+        };
+        let contents = save_game_from_json(save, &world, SaveScope::Game).unwrap();
+        let state = contents.entities[0]
+            .engine_state
+            .get("KinematicMoverRuntime");
+        let mut mover = KinematicMoverRuntime::default();
+        mover.patch(state, FieldFilter::All).unwrap();
+        mover
+    };
+    let read_mover = read(mover.clone());
+    let stand = read_mover.stand.unwrap();
+    assert_eq!((stand.rest.position.y, stand.left.position.y), (0.0, 2.0));
+    let under_way = read_mover.under_way.unwrap();
+    assert_eq!(under_way.to.position.y, 4.0);
+    assert_eq!(under_way.progress_fraction, 0.5);
+
+    let mut resting = mover;
+    resting.set("Moving", false);
+    assert!(read(resting).under_way.is_none());
 }
 
 #[test]
@@ -285,7 +326,7 @@ fn a_fast_restart_into_a_changed_build_keeps_the_rest_and_says_what_it_dropped()
     };
     old.insert(door, open);
     let state = old.resource_mut::<GameState>().unwrap();
-    state.current = id("Playing");
+    state.current = Some(id("Playing"));
     let run = FastRestartRun {
         tick: 77,
         paused: true,
@@ -328,20 +369,24 @@ fn an_answer_of_the_runtime_updates_the_slots_and_tells_the_game() {
         slot: id("auto"),
         written_unix_sec: 5,
     }];
-    let answer = |answered_slot| SaveSlotsUpdateRequest {
+    let answer = |result| SaveSlotsUpdateRequest {
         slots: slots.clone(),
-        answered_slot,
-        operation: SaveSlotOperation::Load,
-        error: "missing".to_owned(),
+        result,
     };
-    session.world.send_request(answer(id("")));
+    session.world.send_request(answer(None));
     session.tick();
     let known = session.world.resource::<SaveSlots>().unwrap();
     assert_eq!(known.find(id("auto")).unwrap().written_unix_sec, 5);
     assert!(known.find(id("other")).is_none());
     assert!(session.world.messages::<SaveSlotResultMessage>().is_empty());
 
-    session.world.send_request(answer(id("other")));
+    session
+        .world
+        .send_request(answer(Some(SaveSlotResultMessage {
+            slot: id("other"),
+            operation: SaveSlotOperation::Load,
+            error: Some("missing".to_owned()),
+        })));
     session.tick();
     let [result] = session.world.messages::<SaveSlotResultMessage>() else {
         panic!("one result")

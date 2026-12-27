@@ -50,7 +50,7 @@ fn random_numbers_follow_from_their_keys_and_stay_in_range() {
     let first = |keys: &[u64]| RandomStream::from_keys(keys).next_u64();
     assert_eq!(first(&[1, 42, 7]), first(&[1, 42, 7]));
     assert!(first(&[1, 42, 7]) != first(&[1, 43, 7]) && first(&[1, 42, 7]) != first(&[1, 7, 42]));
-    // The number that the C++ engine gave, so that old replays and levels come out the same.
+    // Levels that games keep depend on this number.
     assert_eq!(first(&[0]), 0xA706_DD2F_4D19_7E6F);
     let mut stream = RandomStream::from_keys(&[99]);
     for _ in 0..1000 {

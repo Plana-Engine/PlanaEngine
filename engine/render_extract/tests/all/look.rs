@@ -28,7 +28,7 @@ fn other_number(field: &FieldInfo, number: &Json) -> Json {
     } else {
         lowest
     };
-    if field.kind == FieldKind::UInt32 {
+    if field.kind == FieldKind::U32 {
         Json::from(other as u32)
     } else {
         Json::from(other)

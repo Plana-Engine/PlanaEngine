@@ -304,7 +304,7 @@ impl Play {
             .resource::<GameState>()
             .unwrap()
             .current
-            .to_string()
+            .map_or_else(String::new, |state| state.to_string())
     }
     pub fn score(&self) -> u32 {
         self.world.resource::<Score>().unwrap().sparks

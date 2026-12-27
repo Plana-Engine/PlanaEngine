@@ -162,7 +162,7 @@ fn change_entity(entry: &mut Json, change: &VariantEntity) -> Result<()> {
                 "entity '{name}': RemovedComponents lists {removed}, which the base prefab's entity does not have"
             );
         }
-        components.erase(removed);
+        components.remove(removed);
     }
     for (component, fields) in change.components.members() {
         match components.find_mut(component) {
@@ -424,7 +424,7 @@ impl VariantWriter<'_> {
             && !self.base.by_name.contains_key(name)
             && uuid_of_entry(entry) == Some(Uuid::from_name(name));
         if name_is_enough {
-            written.erase("Uuid");
+            written.remove("Uuid");
         }
         written
     }
