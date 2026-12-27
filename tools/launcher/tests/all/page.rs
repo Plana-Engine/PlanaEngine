@@ -1,13 +1,6 @@
 use std::collections::BTreeSet;
-use std::path::Path;
-use std::sync::Arc;
 
-use plana_core::error::Error;
-use plana_core::json::Json;
-use plana_launcher::page::{PageAction, PageContext, PageMode, page_json};
-use plana_launcher::session::{DownloadProgress, LauncherPhase, LauncherState};
-
-use crate::release;
+use plana_launcher::page::PageAction;
 
 const SCRIPT: &str = include_str!("../../ui/launcher.js");
 const PAGE: &str = include_str!("../../ui/index.html");
@@ -22,45 +15,6 @@ fn words_after<'a>(text: &'a str, before: &str) -> BTreeSet<&'a str> {
             &rest[..rest.find(|c| !is_in_word(c)).unwrap_or(rest.len())]
         })
         .collect()
-}
-
-fn keys(object: &Json) -> BTreeSet<&str> {
-    object.members().keys().map(String::as_str).collect()
-}
-
-#[test]
-fn the_page_reads_only_what_the_program_sends() {
-    let newest = Some(Arc::new(release("1")));
-    let state = LauncherState {
-        phase: LauncherPhase::Ready,
-        is_offline: false,
-        is_engine_running: false,
-        is_launcher_new: false,
-        latest: newest.clone(),
-        installed: newest,
-        download: DownloadProgress::default(),
-        kept_change_count: 0,
-        failure: Some(Error::invalid("damaged")),
-    };
-    let context = PageContext {
-        mode: PageMode::Launcher,
-        install_folder: Path::new("/engine"),
-        free_bytes: 1,
-        notice: None,
-        unsupported_graphics: None,
-    };
-    let page = page_json(&state, context);
-    let read = words_after(SCRIPT, "state.");
-    assert!(read.len() > 15, "{read:?}");
-    assert!(read.is_subset(&keys(&page)), "{read:?}");
-
-    let product = &page["Products"][0];
-    let mut read = BTreeSet::new();
-    for before in ["product.", "product?.", "selected.", "selected?."] {
-        read.extend(words_after(SCRIPT, before));
-    }
-    assert!(read.len() > 5, "{read:?}");
-    assert!(read.is_subset(&keys(product)), "{read:?}");
 }
 
 #[test]

@@ -4,6 +4,8 @@
 mod desktop;
 mod manifest;
 mod page;
+#[cfg(not(windows))]
+mod page_in_browser;
 mod session;
 mod signature;
 

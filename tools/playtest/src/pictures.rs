@@ -80,6 +80,9 @@ fn save_png(file: &Path, picture: &Picture) {
 /// When they differ by more than an eye sees.
 #[track_caller]
 pub fn assert_looks_like(picture: &Picture, name: &str) {
+    // The reviewed pictures were drawn on Linux. Drivers on Windows round differently, which moves the edge of hair and
+    // cloth by a pixel here and there.
+    const LARGEST_DIFFERENCE: f64 = if cfg!(windows) { 0.006 } else { 0.004 };
     let expected = load_png(&repository().join("tests/golden").join(name));
     let folder = repository().join("target/tmp");
     std::fs::create_dir_all(&folder).unwrap();
@@ -88,5 +91,9 @@ pub fn assert_looks_like(picture: &Picture, name: &str) {
     let size = (picture.width, picture.height);
     assert_eq!(size, (expected.width, expected.height));
     let difference = root_mean_square_difference(picture, &expected);
-    assert!(difference < 0.004, "{difference}: see {}", drawn.display());
+    assert!(
+        difference < LARGEST_DIFFERENCE,
+        "{difference}: see {}",
+        drawn.display()
+    );
 }
