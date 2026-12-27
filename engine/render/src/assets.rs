@@ -20,6 +20,14 @@ use crate::scene::{MaterialOverrides, MeshCopies};
 use crate::textures::{TextureTable, create_texture};
 use crate::uploads::{UploadBudget, Uploads, Urgency};
 
+/// How many assets the GPU has, and how often one was brought there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GpuAssetCounts {
+    pub meshes: usize,
+    pub textures: usize,
+    pub uploads: u64,
+}
+
 pub struct GpuAssets {
     pub geometry: Geometry,
     pub materials: MaterialTable,
@@ -68,9 +76,15 @@ impl GpuAssets {
         {
             texture.inspect(|&texture| self.textures.remove(texture));
         }
-        self.materials
-            .begin_frame(self.frame, self.use_mark, overrides);
-        self.textures.begin_frame(self.use_mark);
+        self.materials.begin_frame(self.frame, overrides);
+    }
+
+    pub fn counts(&self) -> GpuAssetCounts {
+        GpuAssetCounts {
+            meshes: self.meshes.count(),
+            textures: self.textures.count(),
+            uploads: self.budget.upload_count,
+        }
     }
 
     /// Something that this frame needs is still loading, or has to wait for the next frame.
@@ -181,6 +195,8 @@ impl GpuAssets {
     /// `free_unused` frees what no frame draws from here on.
     pub fn mark_all_unused(&mut self) {
         self.use_mark += 1;
+        self.materials.mark_all_unused();
+        self.textures.mark_all_unused();
     }
 
     /// `still_named`: paths that stay, with everything under them. Returns how much was freed.

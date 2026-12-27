@@ -38,7 +38,6 @@ impl Runtime {
     ) -> Result<f64> {
         let steps_in_pause = self.simulation.paused && self.simulation.pending_steps > 0;
         self.simulation.pending_steps -= u32::from(steps_in_pause);
-        self.simulation.ticked_since_load = true;
         let held_by_tools = self.simulation.paused && !steps_in_pause;
         let tick_sec = self.config.tick_sec();
         let live_sec = if held_by_tools {
@@ -47,8 +46,9 @@ impl Runtime {
             tick_sec * pace.slow_motion
         };
 
+        self.begin_first_tick();
         self.begin_multiplayer_tick();
-        let mut inputs = self.read_player_inputs(frame, is_first_of_frame);
+        let mut inputs = self.read_player_inputs(frame, span, is_first_of_frame);
         let catching_up = self.replay.is_catching_up();
         let played_sec = self.replay_next_tick(&mut inputs).unwrap_or(live_sec);
         let time_passes = played_sec > 0.0;
@@ -92,7 +92,8 @@ impl Runtime {
             delta_sec: delta_sec_shown as f32,
             speed,
             real_time: is_one(speed) && is_one(pace.fast_forward) && !catching_up,
-            deterministic: span.deterministic,
+            // The first tick poses what it spawns, so it waits for the animations of those.
+            deterministic: span.deterministic || self.is_scene_loading(span),
             pause: if shows_preview {
                 TimePause::SequencePreview
             } else if paused_by_game {

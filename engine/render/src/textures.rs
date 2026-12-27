@@ -146,6 +146,11 @@ impl TextureTable {
         }
     }
 
+    /// Without those that are no assets.
+    pub fn count(&self) -> usize {
+        self.cached.len()
+    }
+
     /// Puts in a texture that is no asset. It stays until `remove`.
     pub fn add(&mut self, texture: &wgpu::Texture) -> u32 {
         let index = self.places.find_free();
@@ -157,8 +162,8 @@ impl TextureTable {
         self.places.clear(index);
     }
 
-    pub fn begin_frame(&mut self, use_mark: u64) {
-        self.use_mark = use_mark;
+    pub fn mark_all_unused(&mut self) {
+        self.use_mark += 1;
     }
 
     pub fn group(&mut self, gpu: &Gpu, layout: &GroupLayout) -> Result<wgpu::BindGroup> {

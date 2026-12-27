@@ -287,13 +287,13 @@ impl EditorCommands {
         if is_command_stopped || self.quit_requested {
             return Ok(FrameEnd::Quit);
         }
-        let Some(frame) = self.runtime.start_frame() else {
+        let Some(mut frame) = self.runtime.start_frame() else {
             return Ok(FrameEnd::Quit);
         };
         self.with_frame_tool(|tool, commands| tool.before_ticks(commands, &frame));
-        self.runtime.play_frame(&frame)?;
+        self.runtime.play_frame(&mut frame)?;
         self.with_frame_tool(|tool, commands| tool.before_shown(commands, &frame));
-        Ok(self.runtime.finish_frame(&frame))
+        self.runtime.finish_frame(&frame)
     }
 
     pub fn set_frame_tool(&mut self, tool: Option<Box<dyn FrameTool>>) {

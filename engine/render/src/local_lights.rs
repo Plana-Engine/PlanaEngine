@@ -242,6 +242,11 @@ impl LocalLights {
             .collect()
     }
 
+    /// A light shines on toon characters as the sun does, and some light throws shadows.
+    pub fn has_shadowed_key_light(&self) -> bool {
+        self.toon_key_light.is_some() && !self.shadow_views.is_empty()
+    }
+
     /// The side of the shadow atlas that this frame needs.
     pub fn atlas_resolution(&self) -> Option<u32> {
         (!self.shadow_views.is_empty()).then_some(self.atlas_resolution)

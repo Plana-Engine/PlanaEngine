@@ -6,10 +6,12 @@ use plana_core::math::Vec3;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RenderPipeline, RenderRecipe, TargetTexture};
 
-use super::draw_fullscreen;
+use super::{begin_fullscreen, draw_fullscreen, finish_fullscreen};
+use crate::clouds::{clouds_of, look_alike};
 use crate::gpu_types::{
-    AIR_TABLE_HEIGHT, AIR_TABLE_SLICES, AIR_TABLE_WIDTH, IblBakeMode, IblBakePushConstants,
-    SKY_TABLE_HEIGHT, SKY_TABLE_WIDTH, SkyAtmospherePushConstants, SkyCubePushConstants,
+    AIR_TABLE_HEIGHT, AIR_TABLE_SLICES, AIR_TABLE_WIDTH, CLOUD_NOISE_DIMENSION, CLOUD_NOISE_MIPS,
+    GpuClouds, IblBakeMode, IblBakePushConstants, SKY_TABLE_HEIGHT, SKY_TABLE_WIDTH,
+    SkyAtmospherePushConstants, SkyCubePushConstants,
 };
 use crate::scene::RenderScene;
 use crate::settings::SkyAtmosphereSettings;
@@ -115,37 +117,80 @@ struct Sky {
     zenith_color: Vec3,
     horizon_color: Vec3,
     ground_color: Vec3,
-    atmosphere: Option<Atmosphere>,
+    source: SkySource,
     sample_count: u32,
     sizes: CubeSizes,
+}
+
+/// Where the look of the sky comes from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SkySource {
+    /// The three colors of `Sky`.
+    Colors,
+    Panorama {
+        texture: u32,
+        yaw_radians: f32,
+    },
+    Atmosphere(Atmosphere),
+}
+
+/// The places of the textures that the sky of a scene names.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SkyTextures {
+    pub cloud_towers: Option<u32>,
+    /// Not used where there is an atmosphere.
+    pub panorama: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Atmosphere {
     settings: SkyAtmosphereSettings,
     camera_radius_km: f32,
+    clouds: GpuClouds,
+    cloud_towers: Option<u32>,
 }
 
 impl Sky {
-    fn new(scene: &RenderScene, to_sun: Vec3) -> Self {
+    fn new(scene: &RenderScene, to_sun: Vec3, textures: SkyTextures) -> Self {
         let environment = &scene.environment;
         let advanced = &scene.post_process.advanced;
-        let sky_texels = advanced.sky_gradient_cube_resolution.clamp(64, 1024);
+        let source = if let Some(settings) = environment.sky_atmosphere {
+            SkySource::Atmosphere(Atmosphere {
+                settings,
+                camera_radius_km: radius_km_at(&settings, scene.camera.world_origin.y),
+                clouds: clouds_of(scene, to_sun, textures.cloud_towers),
+                cloud_towers: textures.cloud_towers,
+            })
+        } else if let Some(texture) = textures.panorama {
+            SkySource::Panorama {
+                texture,
+                yaw_radians: environment.sky_yaw_radians,
+            }
+        } else {
+            SkySource::Colors
+        };
+        let sizes = if matches!(source, SkySource::Panorama { .. }) {
+            let sky_texels = advanced.sky_panorama_cube_resolution.clamp(256, 2048);
+            CubeSizes {
+                sky_texels,
+                prefiltered_texels: sky_texels / 4,
+            }
+        } else {
+            let sky_texels = advanced.sky_gradient_cube_resolution.clamp(64, 1024);
+            CubeSizes {
+                sky_texels,
+                prefiltered_texels: sky_texels / 2,
+            }
+        };
         Self {
             to_sun,
             sun_lit: environment.sun_intensity > 0.0,
             zenith_color: environment.sky_zenith_color,
             horizon_color: environment.sky_horizon_color,
             ground_color: environment.ground_color,
-            atmosphere: environment.sky_atmosphere.map(|settings| Atmosphere {
-                settings,
-                camera_radius_km: radius_km_at(&settings, scene.camera.world_origin.y),
-            }),
+            source,
             sample_count: advanced.sky_light_sample_count,
-            sizes: CubeSizes {
-                sky_texels,
-                prefiltered_texels: sky_texels / 2,
-            },
+            sizes,
         }
     }
 
@@ -155,15 +200,15 @@ impl Sky {
         // The sky looks the same from places this close in height.
         const HEIGHT_TOLERANCE_KM: f32 = 0.02;
         let close = |a: Vec3, b: Vec3| (a - b).length() <= TOLERANCE;
-        let same_atmosphere = match (&self.atmosphere, &other.atmosphere) {
-            (None, None) => true,
-            (Some(a), Some(b)) => {
+        let same_source = match (&self.source, &other.source) {
+            (SkySource::Atmosphere(a), SkySource::Atmosphere(b)) => {
                 a.settings == b.settings
                     && (a.camera_radius_km - b.camera_radius_km).abs() <= HEIGHT_TOLERANCE_KM
+                    && look_alike(&a.clouds, &b.clouds)
             }
-            _ => false,
+            (a, b) => a == b,
         };
-        same_atmosphere
+        same_source
             && close(self.to_sun, other.to_sun)
             && self.sun_lit == other.sun_lit
             && close(self.zenith_color, other.zenith_color)
@@ -179,7 +224,10 @@ impl Sky {
         // does not.
         const SUN_JUMP_COS: f32 = 0.985;
         self.to_sun.dot(other.to_sun) < SUN_JUMP_COS
-            || self.atmosphere.is_some() != other.atmosphere.is_some()
+            || match (&self.source, &other.source) {
+                (SkySource::Atmosphere(_), SkySource::Atmosphere(_)) => false,
+                (a, b) => a != b,
+            }
             || self.sample_count != other.sample_count
             || self.sizes != other.sizes
     }
@@ -200,6 +248,45 @@ struct Tables {
     air: TargetTexture,
 }
 
+/// A pattern that repeats, coarser in each mip.
+struct CloudNoise {
+    mips: Vec<wgpu::TextureView>,
+    all: wgpu::TextureView,
+    is_drawn: bool,
+}
+
+impl CloudNoise {
+    fn new(gpu: &Gpu) -> Self {
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("cloud noise"),
+            size: wgpu::Extent3d {
+                width: CLOUD_NOISE_DIMENSION,
+                height: CLOUD_NOISE_DIMENSION,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: CLOUD_NOISE_MIPS,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: LIGHT_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let mip = |mip| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                base_mip_level: mip,
+                mip_level_count: Some(1),
+                ..Default::default()
+            })
+        };
+        Self {
+            mips: (0..CLOUD_NOISE_MIPS).map(mip).collect(),
+            all: texture.create_view(&wgpu::TextureViewDescriptor::default()),
+            is_drawn: false,
+        }
+    }
+}
+
 struct Pipelines {
     cube: RenderPipeline,
     brdf: RenderPipeline,
@@ -208,6 +295,7 @@ struct Pipelines {
     sky_table: RenderPipeline,
     air_table: RenderPipeline,
     atmosphere_cube: RenderPipeline,
+    cloud_noise: RenderPipeline,
 }
 
 impl Pipelines {
@@ -227,6 +315,7 @@ impl Pipelines {
             sky_table: table("SkyTableMain")?,
             air_table: table("AirTableMain")?,
             atmosphere_cube: table("SkyCubeMain")?,
+            cloud_noise: table("CloudNoiseMain")?,
         })
     }
 }
@@ -238,6 +327,7 @@ pub struct SkyLight {
     tables: Tables,
     /// The camera's distance from the center of the planet for which the tables hold the sky.
     tables_radius_km: Option<f32>,
+    cloud_noise: CloudNoise,
     cubes: [SkyCubes; 2],
     shown: usize,
     shown_sky: Option<Sky>,
@@ -269,6 +359,7 @@ impl SkyLight {
                 ),
             },
             tables_radius_km: None,
+            cloud_noise: CloudNoise::new(gpu),
             cubes: [SkyCubes::new(gpu, smallest), SkyCubes::new(gpu, smallest)],
             shown: 0,
             shown_sky: None,
@@ -288,6 +379,16 @@ impl SkyLight {
     pub fn air_table(&self) -> &wgpu::TextureView {
         &self.tables.air.read_view
     }
+    pub fn cloud_noise(&self) -> &wgpu::TextureView {
+        &self.cloud_noise.all
+    }
+    /// The texture that the shown sky has its clouds near the horizon from.
+    pub fn cloud_towers(&self) -> Option<u32> {
+        match self.shown_sky?.source {
+            SkySource::Atmosphere(atmosphere) => atmosphere.cloud_towers,
+            _ => None,
+        }
+    }
     pub fn tables_radius_km(&self) -> Option<f32> {
         self.tables_radius_km
     }
@@ -297,15 +398,17 @@ impl SkyLight {
         &mut self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
+        table: &wgpu::BindGroup,
         scene: &RenderScene,
         to_sun: Vec3,
+        textures: SkyTextures,
         at_once: bool,
     ) -> Result<()> {
         if !self.brdf_drawn {
-            self.draw_brdf(gpu, encoder)?;
+            self.draw_brdf(gpu, encoder, table)?;
             self.brdf_drawn = true;
         }
-        let sky = Sky::new(scene, to_sun);
+        let sky = Sky::new(scene, to_sun, textures);
         let at_once = at_once
             || self
                 .shown_sky
@@ -331,7 +434,7 @@ impl SkyLight {
             refresh.step + 1
         };
         while refresh.step < end {
-            self.draw_step(gpu, encoder, &refresh)?;
+            self.draw_step(gpu, encoder, table, &refresh)?;
             refresh.step += 1;
         }
         if refresh.step == REFRESH_STEPS {
@@ -347,6 +450,7 @@ impl SkyLight {
         &mut self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
+        table: &wgpu::BindGroup,
         refresh: &Refresh,
     ) -> Result<()> {
         let sky = &refresh.sky;
@@ -354,12 +458,16 @@ impl SkyLight {
         match refresh.step {
             0 => {
                 self.tables_radius_km = None;
-                if let Some(atmosphere) = &sky.atmosphere {
+                if let SkySource::Atmosphere(atmosphere) = &sky.source {
                     self.draw_tables(gpu, encoder, sky, atmosphere)?;
                     self.tables_radius_km = Some(atmosphere.camera_radius_km);
-                    self.draw_atmosphere_cube(gpu, encoder, &cubes.sky, sky, atmosphere)
+                    if atmosphere.clouds.cover > 0.0 && !self.cloud_noise.is_drawn {
+                        self.draw_cloud_noise(encoder);
+                        self.cloud_noise.is_drawn = true;
+                    }
+                    self.draw_atmosphere_cube(gpu, encoder, table, &cubes.sky, sky, atmosphere)
                 } else {
-                    self.draw_gradient_cube(gpu, encoder, &cubes.sky, sky)
+                    self.draw_painted_cube(gpu, encoder, table, &cubes.sky, sky)
                 }
             }
             1 => {
@@ -367,7 +475,7 @@ impl SkyLight {
                     mode: IblBakeMode::Irradiance,
                     ..Self::light_constants(sky)
                 };
-                self.draw_light(gpu, encoder, &cubes.irradiance, 0, &cubes.sky, light)
+                self.draw_light(gpu, encoder, table, &cubes.irradiance, 0, &cubes.sky, light)
             }
             step => {
                 let mip = step - 2;
@@ -377,16 +485,26 @@ impl SkyLight {
                     sun_direction_and_roughness: sky.to_sun.extend(roughness).to_array(),
                     ..Self::light_constants(sky)
                 };
-                self.draw_light(gpu, encoder, &cubes.prefiltered, mip, &cubes.sky, light)
+                self.draw_light(
+                    gpu,
+                    encoder,
+                    table,
+                    &cubes.prefiltered,
+                    mip,
+                    &cubes.sky,
+                    light,
+                )
             }
         }
     }
 
-    fn draw_brdf(&self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder) -> Result<()> {
-        let nothing = [
-            ("Sky", BindResource::Nothing),
-            ("SourceCube", BindResource::Nothing),
-        ];
+    fn draw_brdf(
+        &self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        table: &wgpu::BindGroup,
+    ) -> Result<()> {
+        let nothing = [("SourceCube", BindResource::Nothing)];
         let group = self.pipelines.brdf.bind(gpu, 3, &nothing)?;
         let constants = IblBakePushConstants {
             mode: IblBakeMode::BrdfLut,
@@ -394,7 +512,14 @@ impl SkyLight {
             ..Default::default()
         };
         let pipeline = &self.pipelines.brdf;
-        draw_fullscreen(encoder, &self.brdf.view, pipeline, &group, &constants);
+        draw_bake(
+            encoder,
+            &self.brdf.view,
+            pipeline,
+            table,
+            &group,
+            &constants,
+        );
         Ok(())
     }
 
@@ -444,10 +569,32 @@ impl SkyLight {
         Ok(())
     }
 
+    fn draw_cloud_noise(&self, encoder: &mut wgpu::CommandEncoder) {
+        for (target, octaves) in self
+            .cloud_noise
+            .mips
+            .iter()
+            .zip((1..=CLOUD_NOISE_MIPS).rev())
+        {
+            let constants = SkyAtmospherePushConstants {
+                noise_octaves: octaves,
+                ..Default::default()
+            };
+            draw_fullscreen(
+                encoder,
+                target,
+                &self.pipelines.cloud_noise,
+                None,
+                &constants,
+            );
+        }
+    }
+
     fn draw_atmosphere_cube(
         &self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
+        table: &wgpu::BindGroup,
         cube: &Cube,
         sky: &Sky,
         atmosphere: &Atmosphere,
@@ -456,7 +603,7 @@ impl SkyLight {
         let tables = [
             ("SkyTable", (&self.tables.sky.read_view).into()),
             ("AirTable", (&self.tables.air.read_view).into()),
-            ("CloudNoise", BindResource::Nothing),
+            ("CloudNoise", (&self.cloud_noise.all).into()),
         ];
         let group = pipeline.bind(gpu, 3, &tables)?;
         for faces in &cube.faces {
@@ -465,27 +612,33 @@ impl SkyLight {
                     light_direction: sky.to_sun.extend(0.0).to_array(),
                     camera_radius_km: atmosphere.camera_radius_km,
                     face_index,
-                    ..Default::default()
+                    clouds: atmosphere.clouds,
                 };
-                draw_fullscreen(encoder, face, pipeline, &group, &constants);
+                draw_bake(encoder, face, pipeline, table, &group, &constants);
             }
         }
         Ok(())
     }
 
-    fn draw_gradient_cube(
+    /// From the colors or the panorama.
+    fn draw_painted_cube(
         &self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
+        table: &wgpu::BindGroup,
         cube: &Cube,
         sky: &Sky,
     ) -> Result<()> {
         let pipeline = &self.pipelines.cube;
-        let nothing = [
-            ("Sky", BindResource::Nothing),
-            ("SourceCube", BindResource::Nothing),
-        ];
+        let nothing = [("SourceCube", BindResource::Nothing)];
         let group = pipeline.bind(gpu, 3, &nothing)?;
+        let (sky_texture_bindless, sky_yaw_radians) = match sky.source {
+            SkySource::Panorama {
+                texture,
+                yaw_radians,
+            } => (texture, yaw_radians),
+            _ => (u32::MAX, 0.0),
+        };
         for (mip, faces) in (0..).zip(&cube.faces) {
             for (face_index, face) in (0..).zip(faces) {
                 let constants = IblBakePushConstants {
@@ -498,9 +651,11 @@ impl SkyLight {
                     sample_count: 1,
                     panorama_cube_dimension: cube.mip_texels(mip),
                     face_index,
+                    sky_texture_bindless,
+                    sky_yaw_radians,
                     ..Default::default()
                 };
-                draw_fullscreen(encoder, face, pipeline, &group, &constants);
+                draw_bake(encoder, face, pipeline, table, &group, &constants);
             }
         }
         Ok(())
@@ -509,8 +664,11 @@ impl SkyLight {
     fn light_constants(sky: &Sky) -> IblBakePushConstants {
         IblBakePushConstants {
             sample_count: sky.sample_count,
-            has_sky_table: u32::from(sky.atmosphere.is_some()),
-            panorama_cube_dimension: 0,
+            has_sky_table: u32::from(matches!(sky.source, SkySource::Atmosphere(_))),
+            panorama_cube_dimension: match sky.source {
+                SkySource::Panorama { .. } => sky.sizes.sky_texels,
+                _ => 0,
+            },
             ..Default::default()
         }
     }
@@ -519,24 +677,36 @@ impl SkyLight {
         &self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
+        table: &wgpu::BindGroup,
         cube: &Cube,
         mip: u32,
         source: &Cube,
         light: IblBakePushConstants,
     ) -> Result<()> {
         let pipeline = &self.pipelines.cube;
-        let reads = [
-            ("Sky", BindResource::Nothing),
-            ("SourceCube", (&source.view).into()),
-        ];
+        let reads = [("SourceCube", (&source.view).into())];
         let group = pipeline.bind(gpu, 3, &reads)?;
         for (face_index, face) in (0..).zip(&cube.faces[mip as usize]) {
             let constants = IblBakePushConstants {
                 face_index,
                 ..light
             };
-            draw_fullscreen(encoder, face, pipeline, &group, &constants);
+            draw_bake(encoder, face, pipeline, table, &group, &constants);
         }
         Ok(())
     }
+}
+
+fn draw_bake<T: bytemuck::NoUninit>(
+    encoder: &mut wgpu::CommandEncoder,
+    target: &wgpu::TextureView,
+    pipeline: &RenderPipeline,
+    table: &wgpu::BindGroup,
+    own_group: &wgpu::BindGroup,
+    constants: &T,
+) {
+    let mut pass = begin_fullscreen(encoder, [target]);
+    pass.set_pipeline(&pipeline.pipeline);
+    pass.set_bind_group(0, table, &[]);
+    finish_fullscreen(&mut pass, Some(own_group), constants);
 }

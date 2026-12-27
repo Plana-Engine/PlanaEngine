@@ -100,7 +100,7 @@ impl Run<'_> {
                 return Err(refused("the engine is closing"));
             }
             self.frames += 1;
-            self.ticks += u64::from(self.commands.runtime().stats().last_frame_ticks);
+            self.ticks += u64::from(self.commands.runtime().frame_times().last_frame_ticks);
             input = held.clone();
         }
         Ok(())

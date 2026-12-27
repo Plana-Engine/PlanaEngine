@@ -108,9 +108,9 @@ float3 VortexPush(GpuParticleEmitter Emitter, float3 ToSource) {
         Around * (Emitter.SourceAxisAndSwirl.w / max(AroundLength, 1e-4));
 }
 
-// The wind of the weather, which does not reach under a roof. Heavy meshes stay as they fly.
+// The wind of the weather, which does not reach under a roof.
 float3 AirVelocityAt(GpuParticleEmitter Emitter, float3 Offset) {
-    if (Push.MeshPass != 0u || Emitter.AnchorAndDrag.w <= 0.0) {
+    if (Emitter.AnchorAndDrag.w <= 0.0) {
         return float3(0.0, 0.0, 0.0);
     }
     const GpuSceneGlobals Globals = Scene.Globals[0];
@@ -120,15 +120,14 @@ float3 AirVelocityAt(GpuParticleEmitter Emitter, float3 Offset) {
     return Globals.WeatherWindMps.xyz * SampleSkyOpenness(Globals, Emitter.AnchorAndDrag.xyz + Offset, 1.0);
 }
 
-void MoveParticle(GpuParticleEmitter Emitter, inout GpuParticleState State) {
+void MoveParticle(GpuParticleEmitter Emitter, float3 AirVelocity, inout GpuParticleState State) {
     float DeltaSec = Push.DeltaSec;
     State.OffsetAndAge.w += DeltaSec;
     float3 ToSource = Emitter.SourceAndPull.xyz - State.OffsetAndAge.xyz;
     float3 Acceleration = Emitter.AccelerationAndTurbulence.xyz + TurbulencePush(Emitter, State.OffsetAndAge.xyz) +
         VortexPush(Emitter, ToSource);
     float3 Velocity = State.VelocityAndLifetime.xyz + Acceleration * DeltaSec;
-    const float3 Air = AirVelocityAt(Emitter, State.OffsetAndAge.xyz);
-    Velocity = Air + (Velocity - Air) * exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
+    Velocity = AirVelocity + (Velocity - AirVelocity) * exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
     State.VelocityAndLifetime.xyz = Velocity;
     State.OffsetAndAge.xyz += Velocity * DeltaSec;
     State.SizeBlendAndRotation.z += State.SizeBlendAndRotation.w * DeltaSec;
@@ -292,9 +291,11 @@ uint ReserveDrawIndex(uint Run) {
     return DrawIndex;
 }
 
+// The first run and what is farthest in it get the largest keys, which are drawn first. A place without a draw keeps 0.
 uint ParticleSortKey(uint Run, float3 Position) {
+    static const uint LastRun = 0xFFFu;
     uint DistanceBits = min(asuint(dot(Position, Position)), 0x7F800000u) >> 11u;
-    return (Run << 20u) | (0xFFFFFu - DistanceBits);
+    return ((LastRun - Run) << 20u) | DistanceBits;
 }
 
 bool IsMeshEmitter(GpuParticleEmitter Emitter) {
@@ -378,7 +379,7 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     float DeltaSec = Push.DeltaSec;
-    MoveParticle(Emitter, State);
+    MoveParticle(Emitter, AirVelocityAt(Emitter, State.OffsetAndAge.xyz), State);
     float3 Velocity = State.VelocityAndLifetime.xyz;
     if (Emitter.DepthCollision.w > 0.0 && DeltaSec > 0.0) {
         float Fraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
@@ -686,7 +687,8 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     bool Alive = State.OffsetAndAge.w < Lifetime;
     float3 Velocity = State.VelocityAndLifetime.xyz;
     if (Alive) {
-        MoveParticle(Emitter, State);
+        // Heavy meshes fly on through the wind.
+        MoveParticle(Emitter, float3(0.0, 0.0, 0.0), State);
         Velocity = State.VelocityAndLifetime.xyz;
         Pass.State[Slot] = State;
         Alive = State.OffsetAndAge.w < Lifetime;
@@ -849,10 +851,10 @@ void RunRangesMain() {
 
 groupshared uint2 SortShared[SortLocalSize];
 
-void CompareAndSwapShared(uint Left, uint Right, bool Ascending) {
+void CompareAndSwapShared(uint Left, uint Right, bool LargestFirst) {
     uint2 A = SortShared[Left];
     uint2 B = SortShared[Right];
-    if ((A.x > B.x) == Ascending) {
+    if ((A.x < B.x) == LargestFirst) {
         SortShared[Left] = B;
         SortShared[Right] = A;
     }
@@ -893,10 +895,10 @@ void SortStepMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     uint Distance = Push.SortCompareDistance;
     uint Left = BitonicPairStart(Thread, Distance);
     uint Right = Left + Distance;
-    bool Ascending = (Left & Push.SortBlockSize) == 0u;
+    bool LargestFirst = (Left & Push.SortBlockSize) == 0u;
     uint2 A = Pass.SortKey[Left];
     uint2 B = Pass.SortKey[Right];
-    if ((A.x > B.x) == Ascending) {
+    if ((A.x < B.x) == LargestFirst) {
         Pass.SortKey[Left] = B;
         Pass.SortKey[Right] = A;
     }

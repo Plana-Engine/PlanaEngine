@@ -20,7 +20,6 @@ pub enum FrameEnd {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FrameStats {
     pub frames: u64,
-    pub last_frame_ticks: u32,
     /// Content files that changed and were read again.
     pub files_reloaded: u64,
     /// Game time given up because the simulation could not keep up.
@@ -33,6 +32,9 @@ pub struct StartedFrame {
     /// All that the devices did, also what the game will not get.
     pub devices: InputFrame,
     span: FrameSpan,
+    started: Instant,
+    /// The last picture stays, or the loading screen shows.
+    holds_picture: bool,
 }
 impl StartedFrame {
     pub fn delta_sec(&self) -> f64 {
@@ -56,6 +58,10 @@ pub(super) struct TickPace {
     pub slow_motion: f64,
 }
 
+fn ms_since(started: Instant) -> f64 {
+    started.elapsed().as_secs_f64() * 1000.0
+}
+
 struct TicksRun {
     alpha: f64,
     game_sec: f64,
@@ -63,11 +69,11 @@ struct TicksRun {
 
 impl Runtime {
     pub fn step_frame(&mut self) -> Result<FrameEnd> {
-        let Some(frame) = self.start_frame() else {
+        let Some(mut frame) = self.start_frame() else {
             return Ok(FrameEnd::Quit);
         };
-        self.play_frame(&frame)?;
-        Ok(self.finish_frame(&frame))
+        self.play_frame(&mut frame)?;
+        self.finish_frame(&frame)
     }
 
     /// Returns how many frames ran before the program was asked to quit.
@@ -93,6 +99,8 @@ impl Runtime {
             return None;
         }
         let span = self.advance_clock();
+        let started = Instant::now();
+        self.times.begin_frame();
         self.take_in_changed_files();
         let tick = self.simulation.tick;
         let devices = self.platform.poll_events(tick, span.sec as f32);
@@ -108,22 +116,31 @@ impl Runtime {
             self.open_speaker_again();
         }
         self.had_focus = has_focus;
-        Some(StartedFrame { devices, span })
+        Some(StartedFrame {
+            devices,
+            span,
+            started,
+            holds_picture: false,
+        })
     }
 
     /// Runs the ticks of the frame and what moves in every frame.
-    pub fn play_frame(&mut self, frame: &StartedFrame) -> Result<()> {
-        self.play_ticks_and_stages(frame).inspect_err(|error| {
+    pub fn play_frame(&mut self, frame: &mut StartedFrame) -> Result<()> {
+        let played = self.play_ticks_and_stages(frame);
+        self.report_failed_frame(played)
+    }
+    fn report_failed_frame(&self, done: Result<()>) -> Result<()> {
+        done.inspect_err(|error| {
             let (frame, tick) = (self.stats.frames, self.simulation.tick);
             error!("Frame {frame} (tick {tick}) failed: {}", error.message);
         })
     }
 
-    fn play_ticks_and_stages(&mut self, frame: &StartedFrame) -> Result<()> {
+    fn play_ticks_and_stages(&mut self, frame: &mut StartedFrame) -> Result<()> {
         let span = frame.span;
         self.world.apply_commands();
         self.end_preview_before_play();
-        let mut input = self.read_frame_input(&frame.devices);
+        let mut input = self.read_frame_input(&frame.devices, span);
 
         self.receive_multiplayer(span.sec);
         let ticks = self.run_ticks(&mut input, span);
@@ -137,30 +154,53 @@ impl Runtime {
             latest_tick: self.simulation.tick,
             scene_started: self.simulation.started,
         });
-        self.put_input_into_drawn_camera(&input, ticks.alpha);
-        // The first tick poses the characters and spawns what the scene file does not hold: the player's character.
-        if self.simulation.ticked_since_load {
+        frame.holds_picture = self.holds_picture(span);
+        if !frame.holds_picture {
+            self.close_loading_screen();
+            self.put_input_into_drawn_camera(&input, span, ticks.alpha);
+            self.request_drawn_frame(span);
             self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
         }
         Ok(())
     }
 
     /// Shows what the frame played.
-    pub fn finish_frame(&mut self, frame: &StartedFrame) -> FrameEnd {
-        self.update_ui(frame.span.sec);
+    pub fn finish_frame(&mut self, frame: &StartedFrame) -> Result<FrameEnd> {
+        let shown = self.show_frame(frame);
+        self.report_failed_frame(shown)?;
         self.stats.frames += 1;
+        if self.stats.frames > self.config.timing_warmup_frames {
+            let tick_sec = self.config.tick_sec();
+            self.times.end_frame(
+                self.stats.frames,
+                ms_since(frame.started),
+                tick_sec,
+                &self.systems,
+            );
+        }
         self.systems.end_timing_frame();
         if std::mem::take(&mut self.game_quits) {
             self.quit_game();
         }
-        if self.platform.should_quit() {
+        Ok(if self.platform.should_quit() {
             FrameEnd::Quit
         } else {
             FrameEnd::Continue
-        }
+        })
     }
 
-    fn is_minimized(&self) -> bool {
+    fn show_frame(&mut self, frame: &StartedFrame) -> Result<()> {
+        let span = frame.span;
+        if frame.holds_picture {
+            return self.run_loading_frame(span);
+        }
+        self.update_ui(span.sec);
+        self.draw_frame()?;
+        self.note_picture_shown(span);
+        Ok(())
+    }
+
+    pub(super) fn is_minimized(&self) -> bool {
         self.config.has_window()
             && (self.platform.window_width() == 0 || self.platform.window_height() == 0)
     }
@@ -168,6 +208,15 @@ impl Runtime {
     fn advance_clock(&mut self) -> FrameSpan {
         let now = Instant::now();
         let measured = now.duration_since(std::mem::replace(&mut self.pace.last_frame, now));
+        if let Some(recording) = &mut self.frame_recording {
+            if self.config.has_window() {
+                recording.wait_for_next_frame();
+            }
+            return FrameSpan {
+                sec: recording.frame_sec,
+                deterministic: true,
+            };
+        }
         match self.config.fixed_frame_sec() {
             Some(sec) => {
                 if let Some(game) = &mut self.multiplayer {
@@ -191,15 +240,23 @@ impl Runtime {
     pub(super) fn run_stages(&mut self, runs: impl Fn(SystemStage) -> bool) -> Result<()> {
         for &(name, stage) in SystemStage::ALL {
             if runs(stage) {
+                let started = Instant::now();
                 self.systems
                     .run_stage(stage, &mut self.world)
                     .context(format!("stage {name} did not run"))?;
+                self.times.add_stage(stage, ms_since(started));
             }
         }
         Ok(())
     }
 
     fn run_ticks(&mut self, input: &mut InputFrame, span: FrameSpan) -> Result<TicksRun> {
+        if self.holds_ticks(span) {
+            return Ok(TicksRun {
+                alpha: 1.0,
+                game_sec: 0.0,
+            });
+        }
         let speed = self.simulation.play_speed;
         let pace = TickPace {
             fast_forward: match self.replay.running() {
@@ -220,10 +277,14 @@ impl Runtime {
             if catching_up && tick > 0 {
                 self.run_undrawn_frame_update(last_tick_sec)?;
             }
+            let started = Instant::now();
             last_tick_sec = self.run_tick(input, span, pace, tick == 0)?;
+            self.times.add_tick(ms_since(started));
             game_sec += last_tick_sec;
+            if self.holds_ticks(span) {
+                break;
+            }
         }
-        self.stats.last_frame_ticks = tick_count;
         self.finish_replay_if_done();
 
         let in_pause = self.is_in_any_pause();

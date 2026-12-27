@@ -209,43 +209,6 @@ core::Result<void> Runtime::EditEntityComponents(
     return {};
 }
 
-core::Json Runtime::Impl::BuildTickStatsJson() const {
-    return core::Json{
-        {"LastFrameTicks", Stats.LastFrameTicks},
-        {"MaxFrameTicks", Stats.MaxFrameTicks},
-        {"MaxTicksPerFrame", Config.MaxTicksPerFrame},
-        {"LastTickMs", Stats.LastTickTimeMs},
-        {"AvgTickMs", Stats.AverageTickTimeMs},
-        {"MaxTickMs", Stats.MaxTickTimeMs},
-        {"TimedTicks", Stats.TimedTicks},
-        {"TickBudgetMs", Config.GetFixedTimestepSec() * 1000.0},
-        {"DroppedSimTimeSec", Stats.DroppedSimTimeSec},
-        {"FramesWithDroppedSimTime", Stats.FramesWithDroppedSimTime},
-    };
-}
-
-core::Json Runtime::Impl::BuildCpuStageTimingsJson() const {
-    core::Json CpuStagesJson = core::Json::MakeObject();
-    for (usize Index = 0; Index < Stats.StageTimings.size(); ++Index) {
-        const auto Stage = static_cast<world::SystemStage>(Index);
-        const StageTimingStats& Timing = Stats.StageTimings[Index];
-        CpuStagesJson[std::string(core::EnumName(Stage))] = {
-            {"LastMs", Timing.LastMs},
-            {"AvgMs", Timing.AverageMs},
-            {"MaxMs", Timing.MaxMs},
-        };
-    }
-    return CpuStagesJson;
-}
-
-f64 Runtime::GetLongFrameThresholdMs() const noexcept {
-    return Self->Config.GetFixedTimestepSec() * 1500.0;
-}
-
-const FrameHistory& Runtime::GetFrameHistory() const noexcept {
-    return Self->Frames;
-}
-
 core::Json Runtime::Impl::BuildGpuTimingsJson() const {
     if (!Owner.IsGraphicsActive()) {
         return core::Json{{"GraphicsActive", false}};
@@ -274,64 +237,6 @@ core::Json Runtime::Impl::BuildGpuTimingsJson() const {
     };
 }
 
-std::vector<SystemTimingInfo> Runtime::GetSystemsByTotalTime(u32 Count) const {
-    std::vector<SystemTimingInfo> Systems;
-    Self->Systems.ForEachSystemTiming(
-        [&Systems](const world::SystemDescription& System, const world::SystemTiming& Timing) {
-            if (Timing.RunCount > 0) {
-                Systems.push_back(SystemTimingInfo{.Name = System.Name, .Stage = System.Stage, .Timing = Timing});
-            }
-        }
-    );
-    std::ranges::sort(Systems, [](const SystemTimingInfo& Left, const SystemTimingInfo& Right) {
-        return Left.Timing.TotalMs > Right.Timing.TotalMs;
-    });
-    if (Count > 0 && Systems.size() > Count) {
-        Systems.resize(Count);
-    }
-    return Systems;
-}
-
-core::Json Runtime::Impl::BuildSystemTimingsJson(u32 MaxSystems) const {
-    core::Json Timings = core::Json::MakeArray();
-    for (const SystemTimingInfo& System : Owner.GetSystemsByTotalTime(MaxSystems)) {
-        Timings.PushBack({
-            {"Name", System.Name},
-            {"Stage", std::string(core::EnumName(System.Stage))},
-            {"Runs", System.Timing.RunCount},
-            {"TotalMs", System.Timing.TotalMs},
-            {"AvgMs", System.Timing.TotalMs / static_cast<f64>(System.Timing.RunCount)},
-            {"MaxMs", System.Timing.MaxMs},
-        });
-    }
-    return Timings;
-}
-
-core::Json Runtime::Impl::BuildSlowestRecentFrameJson() const {
-    const FrameSample* const Slowest = Frames.FindSlowest();
-    if (Slowest == nullptr) {
-        return core::Json{};
-    }
-    core::Json StagesJson = core::Json::MakeObject();
-    for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
-        StagesJson[std::string(core::EnumName(Stage))] = Slowest->StageMs[static_cast<usize>(Stage)];
-    }
-    core::Json SystemsJson = core::Json::MakeArray();
-    for (const FrameSystemTime& System : Slowest->SlowestSystems) {
-        if (System.System.IsEmpty()) {
-            break;
-        }
-        SystemsJson.PushBack({{"Name", std::string(System.System.GetText())}, {"Ms", System.Ms}});
-    }
-    return core::Json{
-        {"Frame", Slowest->FrameIndex},
-        {"WallMs", Slowest->WallMs},
-        {"Ticks", Slowest->Ticks},
-        {"StagesMs", std::move(StagesJson)},
-        {"SlowestSystems", std::move(SystemsJson)},
-    };
-}
-
 core::Json Runtime::Impl::BuildMemoryJson() const {
     constexpr f64 BytesPerMegabyte = 1024.0 * 1024.0;
     core::Json Memory = core::Json::MakeObject();
@@ -346,82 +251,6 @@ core::Json Runtime::Impl::BuildMemoryJson() const {
         Memory["GpuAllocations"] = Gpu.AllocationCount;
     }
     return Memory;
-}
-
-core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options) const {
-    core::Json ValidationJson{
-        {"Enabled", false},
-        {"ErrorCount", 0u},
-        {"WarningCount", 0u},
-    };
-    if (IsGraphicsActive()) {
-        const rhi::Device& Device = Self->RendererLayer->GetDevice();
-        const rhi::ValidationStats Value = Device.GetValidationStats();
-        ValidationJson = {
-            {"Enabled", Device.IsValidationEnabled()},
-            {"ErrorCount", Value.ErrorCount},
-            {"WarningCount", Value.WarningCount},
-        };
-    }
-
-    const FrameHistory& Frames = Self->Frames;
-    core::Json Snapshot{
-        {"InstanceName", Self->Config.InstanceName},
-        {"FramesExecuted", Self->Stats.FramesExecuted},
-        {"SimTicksExecuted", Self->SimTick},
-        {"FrameWallTimeMs",
-         {
-             {"LastMs", Self->Stats.LastFrameTimeMs},
-             {"AvgMs", Self->Stats.AverageFrameTimeMs},
-             {"MaxMs", Self->Stats.MaxFrameTimeMs},
-             {"TotalMs", Self->Stats.TotalWallTimeMs},
-             {"TimedFrames", Self->Stats.TimedFrames},
-             {"LongFrames", Self->Stats.LongFrames},
-             {"LongFrameThresholdMs", GetLongFrameThresholdMs()},
-             {"WarmupFrames", Self->Config.TimingWarmupFrames},
-             {"RecentFrames", Frames.GetCount()},
-             {"RecentP50Ms", Frames.GetWallMsPercentile(0.50)},
-             {"RecentP95Ms", Frames.GetWallMsPercentile(0.95)},
-             {"RecentP99Ms", Frames.GetWallMsPercentile(0.99)},
-         }},
-        {"SlowestRecentFrame", Self->BuildSlowestRecentFrameJson()},
-        {"Ticks", Self->BuildTickStatsJson()},
-        {"CpuStagesMs", Self->BuildCpuStageTimingsJson()},
-        {"SystemsMs", Self->BuildSystemTimingsJson(Options.MaxSystems)},
-        {"Gpu", Self->BuildGpuTimingsJson()},
-        {"Assets",
-         {
-             {"PendingAsyncJobs", Self->Assets.GetPendingAsyncCount()},
-         }},
-        {"AudioOutput",
-         {
-             {"DeviceOpen", Self->Audio.IsDeviceRunning()},
-             {"PlayedFrames", Self->Audio.GetOutputPlayedFrames()},
-             {"UnderrunFrames", Self->Audio.GetOutputUnderrunFrames()},
-             {"OverflowFrames", Self->Audio.GetOutputOverflowFrames()},
-         }},
-        {"World",
-         {
-             {"AliveEntities", Self->ActiveWorld.GetAliveEntityCount()},
-             {"DebugLines", Self->ActiveWorld.GetDebugDraw().GetLineCount()},
-             {"HotReloadEvents", Self->Stats.HotReloadEventsApplied},
-         }},
-        {"Memory", Self->BuildMemoryJson()},
-        {"Validation", std::move(ValidationJson)},
-    };
-
-    return Snapshot;
-}
-
-void Runtime::ResetPerformancePeaks() {
-    Self->Stats.MaxFrameTimeMs = Self->Stats.LastFrameTimeMs;
-    Self->Stats.MaxTickTimeMs = Self->Stats.LastTickTimeMs;
-    Self->Stats.MaxFrameTicks = Self->Stats.LastFrameTicks;
-    for (StageTimingStats& Timing : Self->Stats.StageTimings) {
-        Timing.MaxMs = Timing.LastMs;
-    }
-    Self->Systems.ResetTimingPeaks();
-    Self->Frames.Clear();
 }
 
 core::Json Runtime::Inspect() const {

@@ -18,6 +18,7 @@ Scene = dict[str, Any]
 KITS = "engine://models"
 GROUND = {"mesh": "engine://primitives/plane", "checker": True, "position": [0, 0, 0], "scale": [20, 1, 20]}
 SPHERE, BOX, PLANE = (f"engine://primitives/{shape}" for shape in ("sphere", "box", "plane"))
+SUNSET = "game://materials/toon_showcase/sky_sunset/sky_sunset.hdr"
 MODELS = ROOT / "content/models"
 MATERIALS = ROOT / "games/showcase/content/materials"
 # Source and asset key; the key of a model follows from its file name.
@@ -34,11 +35,13 @@ COOKED: list[tuple[Path, str | None]] = [
         (ROOT / f"content/materials/water/{name}.png", f"engine://materials/water/{name}.png")
         for name in ("foam_pattern", "ripple_slopes")
     ),
+    (MATERIALS / "toon_showcase/sky_sunset/sky_sunset.hdr", SUNSET),
     (ROOT / "content/materials/water/river.material.json", "engine://materials/water/river"),
 ]
 # Graphics devices round differently.
 LARGEST_DIFFERENCE = 2
 METAL = "game://materials/material_showcase/metal_green"
+TOON = ["outline", "eyes_through_hair", "bangs_shadow"]
 RIVER = "engine://materials/water/river"
 
 
@@ -47,11 +50,11 @@ def scene(camera: list[float], forward: list[float], objects: list[dict], **more
     return {"width": 640, "height": 360, "camera": view, "objects": [GROUND, *objects], "effects": [], **more}
 
 
-def twisted_bones(count: int) -> list[list[float]]:
+def twisted_bones(count: int, turn: float = 0.04) -> list[list[float]]:
     """A little turn and shift that is different for each bone."""
     bones = []
     for index in range(count):
-        sine, cosine = math.sin(0.04 * (index % 7)), math.cos(0.04 * (index % 7))
+        sine, cosine = math.sin(turn * (index % 7)), math.cos(turn * (index % 7))
         bones.append([cosine, 0, -sine, 0, 0, 1, 0, 0, sine, 0, cosine, 0, 0.004 * (index % 5), 0, 0, 1])
     return bones
 
@@ -68,9 +71,33 @@ def mannequin(**more: Any) -> dict:
 
 
 def girl(mesh: int, **more: Any) -> dict:
-    face = {"center": [0, 1.35, 0], "forward": [0, 0, 1], "right": [-1, 0, 0]}
+    face = {"center": [0, 1.42, 0], "forward": [0, 0, -1], "right": [1, 0, 0]}
     path = f"{KITS}/vroid_sample_a.vrm/mesh_{mesh}"
     return {"mesh": path, "position": [0, 0, 0], "character": 1, "face": face, **more}
+
+
+def room(center_x: float, **more: Any) -> dict:
+    """Of what lies in the two rooms of `rooms`."""
+    return {"position": [center_x, 1.5, 0], "half_extents": [3.0, 1.5, 3.0], **more}
+
+
+def rooms(**more: Any) -> Scene:
+    """Two closed rooms beside each other, with a lamp in the first one that shines on its floor."""
+    walls = [
+        ([3.1, -0.1, 0], [12.6, 0.2, 6.4], [0.8, 0.8, 0.8, 1]),
+        ([3.1, 3.1, 0], [12.6, 0.2, 6.4], [0.8, 0.8, 0.8, 1]),
+        ([-3.1, 1.5, 0], [0.2, 3.4, 6.4], [0.8, 0.2, 0.15, 1]),
+        ([3.1, 1.5, 0], [0.2, 3.4, 6.4], [0.2, 0.7, 0.2, 1]),
+        ([9.3, 1.5, 0], [0.2, 3.4, 6.4], [0.8, 0.8, 0.8, 1]),
+        ([3.1, 1.5, 3.1], [12.6, 3.4, 0.2], [0.8, 0.8, 0.8, 1]),
+        ([3.1, 1.5, -3.1], [12.6, 3.4, 0.2], [0.8, 0.8, 0.8, 1]),
+    ]
+    objects = [{"mesh": BOX, "position": place, "scale": size, "tint": tint} for place, size, tint in walls]
+    objects.append({"mesh": SPHERE, "position": [1.2, 0.6, -1.6], "scale": [1.2, 1.2, 1.2]})
+    objects.append({"mesh": BOX, "position": [-1.3, 0.5, -1.2], "rotation": [0, 1, 0, 0.5]})
+    lamp = {"type": "spot", "position": [0, 2.8, -0.5], "direction": [0, -1, 0], "intensity": 40, "range": 10}
+    dark = {"sun_intensity": 0, "sky_intensity": 0, "lights": [lamp]}
+    return scene([0, 1.6, 2.7], [0, -0.05, -1], objects, **{**dark, **more})
 
 
 def scenes() -> dict[str, Scene]:
@@ -80,9 +107,21 @@ def scenes() -> dict[str, Scene]:
         "materials": kit("pbr_material_kit", 12, 2.2, 0.9),
         "color_chart": kit("lookdev_kit", 28, 0.9, 1.1),
         "test_kit": kit("pbr_test_kit", 2, 2.5, 0.8),
+        "sky_panorama": kit("pbr_material_kit", 12, 2.2, 0.9) | {"sky_texture": SUNSET, "sky_yaw": 0.7},
         "mirrored": scene(whole, [0, -0.1, -1], [mannequin(scale=[-1, 1, 1], **turned)]),
-        "levels_of_detail": scene([0, 2.0, 5.0], [0, -0.12, -1], many),
+        "levels_of_detail": scene([0, 2.0, 5.0], [0, -0.12, -1], many, effects=["occlusion_culling"]),
         "skinned": scene(whole, [0, -0.1, -1], [mannequin(skinned=True, **turned)], bones=twisted_bones(80)),
+        # The structures for rays are made from the first pose and moved into the second one.
+        "traced_shadows": scene(
+            whole,
+            [0, -0.1, -1],
+            [mannequin(skinned=True, **turned), *(girl(mesh, position=[0.9, 0, 0]) for mesh in range(3))],
+            first_bones=twisted_bones(80),
+            bones=twisted_bones(80, 0.08),
+            to_sun=[-0.6, 0.7, 0.4],
+            effects=["temporal", "ray_traced_shadows"],
+            frames=4,
+        ),
         "surface_code": scene(
             [0, 1.3, 3.4],
             [0, -0.3, -1],
@@ -93,10 +132,41 @@ def scenes() -> dict[str, Scene]:
                 {"mesh": BOX, "position": [1.4, 0.1, 0.0], "scale": [0.4, 0.5, 0.4], "tint": [0.8, 0.2, 0.1, 1]},
             ],
         ),
-        "morphed": scene(
-            [0, 1.4, 0.8],
-            [0, -0.02, -1],
+        "probe_gi": rooms(gi_volumes=[room(0), room(6.2)], effects=["gi"], frames=40),
+        "glass_reflections": kit("pbr_material_kit", 12, 2.2, 0.9)
+        | {"effects": ["screen_reflections"], "frames": 8},
+        "toon_morphed": scene(
+            [0.1, 1.42, -0.62],
+            [-0.1, -0.05, 1],
             [girl(0, morphs=[{"index": 3, "weight": 0.8}, {"index": 15, "weight": 1.0}]), girl(1), girl(2)],
+            to_sun=[0.6, 0.7, -0.6],
+            effects=TOON,
+        ),
+        "toon_rich_look": scene(
+            [0.5, 1.4, -0.9],
+            [-0.45, -0.1, 1],
+            [girl(0), girl(1), girl(2)],
+            to_sun=[-0.4, 0.9, -0.5],
+            effects=[*TOON, "rich_toon_look"],
+        ),
+        "toon_lamp": scene(
+            [0, 1.1, -2.2],
+            [0, -0.1, 1],
+            [girl(0), girl(1), girl(2), {"mesh": BOX, "position": [0.5, 1.3, -0.8], "scale": [0.3, 0.3, 0.3]}],
+            sun_intensity=0.05,
+            effects=TOON,
+            lights=[
+                {
+                    "type": "spot",
+                    "position": [1.4, 2.4, -2.2],
+                    "direction": [-0.489, -0.419, 0.769],
+                    "outer_cone": 0.5,
+                    "color": [1, 0.8, 0.6],
+                    "intensity": 30,
+                    "shadows": True,
+                    "toon_key": True,
+                }
+            ],
         ),
     }
 

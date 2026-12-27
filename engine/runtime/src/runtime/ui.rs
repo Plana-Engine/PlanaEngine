@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use log::{error, info};
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::texture::Texture;
 use plana_core::error::Result;
 use plana_core::math::Vec2;
 use plana_core::reflect::{FieldFilter, Reflect};
@@ -24,12 +23,15 @@ use plana_render_extract::render_camera;
 use plana_ui::resources::{
     UiCamera, UiInput, UiInputResult, UiRequestedAction, UiSafeArea, UiScale, UiViewport,
 };
-use plana_ui::{UiFrame, UiImage, UiWorld, UiWorldConfig, pick_start_language};
+use plana_ui::{UiFrame, UiWorld, UiWorldConfig, pick_start_language};
 use plana_world::components::SoundPlayRequest;
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::world::World;
 
 use super::Runtime;
+use super::frame::FrameSpan;
+use super::graphics::{LETTERS, UiImages, UiTextures};
+use super::input::InputOwner;
 use super::ui_text_input::{add_text_input, text_input_state};
 use super::ui_videos::UiVideos;
 use crate::config::UiConfig;
@@ -51,9 +53,12 @@ impl Default for GameViewArea {
 
 pub(super) struct GameUi {
     pub world: UiWorld,
+    pub textures: UiTextures,
     pub videos: UiVideos,
     /// `None` while the window shows no game.
     view_area: Option<GameViewArea>,
+    /// The last one there was, which keeps the size of the pictures.
+    last_view_area: GameViewArea,
     takes_all_input: bool,
     pointer_is_over_ui: bool,
     edits_text: bool,
@@ -61,28 +66,20 @@ pub(super) struct GameUi {
     taken_keys: KeySet,
 }
 
-/// An image of a UI, which is loaded for it.
-pub fn read_image(assets: &AssetManager, path: &str) -> Option<UiImage> {
-    let lease = assets.load_now::<Texture>(path);
-    let header = &lease.get()?.header;
-    Some(UiImage {
-        texture: 0,
-        size_pixels: Vec2::new(header.width as f32, header.height as f32),
-    })
-}
-
 fn start_ui_world(
     config: &UiConfig,
     files: &Arc<FileSystem>,
     assets: &Arc<AssetManager>,
     os_languages: &[String],
+    images: UiImages,
 ) -> Result<UiWorld> {
     let assets = assets.clone();
     let mut ui = UiWorld::new(UiWorldConfig {
-        resolve_image: Some(Box::new(move |path| read_image(&assets, path))),
+        resolve_image: Some(Box::new(move |path| images.read(&assets, path))),
         default_language: config.default_language.clone(),
         ..UiWorldConfig::new(Rc::new(files.clone()))
     })?;
+    ui.set_glyph_atlas_texture(LETTERS);
     if let Some(scale) = ui.world_mut().resource_mut::<UiScale>() {
         scale.reference_width_pixels = config.reference_width_pixels as f32;
         scale.reference_height_pixels = config.reference_height_pixels as f32;
@@ -123,10 +120,14 @@ impl GameUi {
         platform: &Platform,
     ) -> Result<Self> {
         let os_languages = platform.preferred_languages();
+        let textures = UiTextures::default();
+        let images = textures.images.clone();
         let mut ui = Self {
-            world: start_ui_world(config, files, assets, &os_languages)?,
+            world: start_ui_world(config, files, assets, &os_languages, images)?,
+            textures,
             videos: UiVideos::default(),
             view_area: Some(GameViewArea::default()),
+            last_view_area: GameViewArea::default(),
             takes_all_input: false,
             pointer_is_over_ui: false,
             edits_text: false,
@@ -233,15 +234,33 @@ impl Runtime {
         &mut self.ui.world
     }
 
+    /// For another UI over the game, that of the tools.
+    pub fn ui_images(&self) -> UiImages {
+        self.ui.textures.images.clone()
+    }
+    /// Changes when a UI has to ask for its images again.
+    pub fn ui_image_revision(&self) -> u64 {
+        self.assets.manifest_revision() + self.ui.textures.losses
+    }
+
     pub fn set_game_view_area(&mut self, area: Option<GameViewArea>) {
         self.ui.view_area = area;
+        self.ui.last_view_area = area.unwrap_or(self.ui.last_view_area);
     }
     pub fn window_size(&self) -> Vec2 {
         let (width, height) = (self.platform.window_width(), self.platform.window_height());
         Vec2::new(width as f32, height as f32)
     }
-    fn game_view_size(&self) -> Vec2 {
-        self.window_size()
+    /// The size of the game's pictures.
+    pub fn game_view_size(&self) -> Vec2 {
+        const SMALLEST_VIEW: f32 = 64.0;
+        let window = self.window_size();
+        let area = self.ui.last_view_area;
+        if area == GameViewArea::default() {
+            return window;
+        }
+        let size = area.size * window;
+        Vec2::new(size.x.floor(), size.y.floor()).max(Vec2::splat(SMALLEST_VIEW))
     }
     /// The `InputFrame::pointer_position` over this pixel of the game's view.
     pub fn game_view_to_window(&self, view_pixels: Vec2) -> Vec2 {
@@ -278,6 +297,9 @@ impl Runtime {
     }
 
     pub(super) fn find_pointer(&self, input: &InputFrame) -> Option<PointerState> {
+        if self.viewer_camera().enabled || self.input_is_for_tools(input) {
+            return None;
+        }
         let pixels = self.pointer_in_game_view(input)?;
         let view = self.game_view_size();
         let is_inside = |place: f32, end: f32| (0.0..end).contains(&place);
@@ -296,11 +318,11 @@ impl Runtime {
     }
 
     /// Takes out of the input what the UI used.
-    pub(super) fn give_input_to_ui(&mut self, input: &mut InputFrame) {
+    pub(super) fn give_input_to_ui(&mut self, input: &mut InputFrame, span: FrameSpan) {
         self.ui.return_keys(input);
         // Clicks into a paused play would wait and all act when it goes on.
-        let is_paused = self.simulation.paused && !input.injected;
-        if (is_paused || !self.takes_device_input()) && !input.for_game {
+        let waits = self.simulation.paused && !input.injected && !input.for_game;
+        if waits || self.keeps_input_from_game(input, span) || self.viewer_camera().enabled {
             self.ui.drop_input(&mut self.platform);
             return;
         }
@@ -358,24 +380,22 @@ impl Runtime {
         }
     }
 
-    /// A click into the game locks the mouse where the camera turns with it.
     pub(super) fn update_mouse_lock(&mut self, input: &mut InputFrame) {
+        let owner = self.input.owner;
         let wants_lock = wants_mouse_lock(&self.world)
-            && self.takes_device_input()
+            && owner != InputOwner::Tools
             && !self.is_in_any_pause()
             && !self.ui.takes_all_input;
+        let clicked = input.was_key_pressed(KeyCode::MouseLeft);
         if self.platform.is_mouse_locked() {
             if !wants_lock {
                 self.platform.unlock_mouse();
             }
             return;
         }
-        let is_clicked = input.was_key_pressed(KeyCode::MouseLeft);
-        let is_locked = wants_lock
-            && !input.for_game
-            && (is_clicked || self.locks_mouse_without_click())
-            && self.platform.lock_mouse();
-        if is_locked && is_clicked {
+        let may_lock = clicked || owner == InputOwner::GameInEditor;
+        let locks = wants_lock && !input.for_game && may_lock && self.platform.lock_mouse();
+        if locks && clicked {
             input.consume_key_press(KeyCode::MouseLeft);
             self.ui.taken_keys.insert(KeyCode::MouseLeft);
         }
@@ -386,6 +406,9 @@ impl Runtime {
     }
 
     pub(super) fn update_ui(&mut self, delta_sec: f64) {
+        if self.viewer_camera().enabled {
+            return;
+        }
         let view = self.game_view_size();
         let safe_area = self.platform.window_safe_area();
         let camera = self.drawn_camera().map(|camera| UiCamera {
@@ -405,7 +428,7 @@ impl Runtime {
                 bottom_pixels: safe_area.bottom_pixels as f32,
             },
             camera,
-            image_revision: self.assets.manifest_revision(),
+            image_revision: self.ui_image_revision(),
         };
         if let Err(problem) = self.ui.world.update(Some(&self.world), &frame) {
             error!("UI: {}", problem.message);

@@ -93,7 +93,7 @@ fn id(text: &str) -> StringId {
 fn flow() -> Play {
     let disk = Disk::new();
     let config = disk.config();
-    Play::of(FlowGame, disk, config)
+    Play::play_game(FlowGame, disk, config)
 }
 
 impl Play {
@@ -494,7 +494,7 @@ fn a_door_saved_while_it_opens_opens_to_the_end_after_a_load() {
     scene.set("Entities", Json::from(entities));
     write(&disk.game(), "scenes/arena.scene.json", &scene);
     let config = disk.config();
-    let mut play = Play::of(FlowGame, disk, config);
+    let mut play = Play::play_game(FlowGame, disk, config);
     let move_to = |play: &mut Play, x: f32| {
         let mover = play.world.entities().make_ref(play.entity(DOOR).unwrap());
         play.ask(MoverMoveRequest {

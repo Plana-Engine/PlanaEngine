@@ -4,7 +4,7 @@ use plana_core::ui_draw::{UiDrawList, UiRect, UiRectDraw, UiScissor};
 use plana_render::{Picture, SCENE_PICTURE};
 
 use crate::pictures::{
-    assert_looks_like, assert_no_complaints, no_assets, open_renderer, sunlit_shapes,
+    assert_looks_like, assert_no_complaints, engine_assets, open_renderer, sunlit_shapes,
 };
 
 const SIZE: (u32, u32) = (320, 180);
@@ -91,13 +91,13 @@ fn the_ui_of_the_game_lies_over_the_picture_only_while_it_is_there() {
         return;
     };
     let mut scene = sunlit_shapes();
-    renderer.draw(&scene, &no_assets(), SIZE).unwrap();
+    renderer.draw(&scene, &engine_assets(), SIZE).unwrap();
     let bare = renderer.read_picture().unwrap();
     scene.ui = shapes();
-    renderer.draw(&scene, &no_assets(), SIZE).unwrap();
+    renderer.draw(&scene, &engine_assets(), SIZE).unwrap();
     assert_looks_like(&renderer.read_picture().unwrap(), "ui_shapes.png");
     scene.ui.clear();
-    renderer.draw(&scene, &no_assets(), SIZE).unwrap();
+    renderer.draw(&scene, &engine_assets(), SIZE).unwrap();
     let is_bare = renderer.read_picture().unwrap() == bare;
     assert!(is_bare, "the UI is still there");
     assert_no_complaints();
@@ -108,9 +108,9 @@ fn a_texture_is_drawn_until_it_is_removed_and_does_not_repeat_at_its_edges() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let texture = renderer.add_ui_texture((2, 1));
-    renderer.write_ui_texture(texture, &[0, 255]).unwrap();
-    assert!(renderer.write_ui_texture(texture, &[0]).is_err());
+    let texture = SCENE_PICTURE + 1;
+    renderer.set_ui_grey(texture, (2, 1), &[0, 255]).unwrap();
+    assert!(renderer.set_ui_grey(texture, (2, 1), &[0]).is_err());
     let list = list_of([UiRectDraw {
         rect: rect(0.0, 0.0, 100.0, 100.0),
         texture,
@@ -135,11 +135,11 @@ fn the_tools_show_the_picture_of_the_scene_in_their_window() {
         return;
     };
     renderer
-        .draw(&sunlit_shapes(), &no_assets(), (160, 90))
+        .draw(&sunlit_shapes(), &engine_assets(), (160, 90))
         .unwrap();
     // Another size makes another picture, which the tools must follow.
     renderer
-        .draw(&sunlit_shapes(), &no_assets(), (100, 60))
+        .draw(&sunlit_shapes(), &engine_assets(), (100, 60))
         .unwrap();
     let tools = list_of([UiRectDraw {
         rect: rect(10.0, 20.0, 100.0, 60.0),

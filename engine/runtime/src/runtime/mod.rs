@@ -2,17 +2,20 @@ mod capture;
 mod changed_files;
 mod content_check;
 mod frame;
+mod graphics;
 mod input;
 mod inspect;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;
+mod performance;
 mod player_files;
 mod replay;
 mod restart;
 mod restore_save;
 mod saves;
 mod scene_files;
+mod scene_loading;
 mod scenes;
 mod sequence_preview;
 mod speaker;
@@ -22,6 +25,7 @@ mod ui;
 mod ui_screens;
 mod ui_text_input;
 mod ui_videos;
+mod viewer;
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -63,15 +67,19 @@ use plana_world::world::{TuningOwner, World};
 use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
 use self::changed_files::WatchedContent;
+use self::graphics::{Graphics, RunningRecording};
 use self::input::InputReader;
 use self::material_edits::MaterialEdits;
 use self::multiplayer::MultiplayerGame;
 use self::particle_edits::ParticleEdits;
 use self::replay::{InputRecorder, Replay, RewindTimeline};
+use self::scene_loading::LoadingScene;
 use self::scenes::{OpenScene, PlayStart};
 use self::sequence_preview::PreviewState;
 use self::ui::GameUi;
+use self::viewer::ViewerPlaces;
 use crate::config::RuntimeConfig;
+use crate::frame_times::FrameTimes;
 use crate::interpolation::add_interpolation_systems;
 use crate::player_settings::{add_player_settings_systems, register_player_settings};
 use crate::players::LocalPersons;
@@ -82,14 +90,17 @@ use crate::sounds::add_sounds;
 pub use self::capture::CAPTURE_VERSION;
 pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats, StartedFrame};
+pub use self::graphics::{FrameRecording, PictureSink, TOOL_LETTERS, UiImages};
+pub use self::input::InputOwner;
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
     RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
 };
 pub use self::scene_files::{SavedScene, UnsavedScene};
+pub use self::scene_loading::{SceneLoadProgress, SceneStage};
 pub use self::scenes::StoppedPlay;
 pub use self::sequence_preview::SequencePreview;
-pub use self::ui::{GameViewArea, pointer_input, read_image};
+pub use self::ui::{GameViewArea, pointer_input};
 pub use self::ui_text_input::{add_text_input, text_input_state};
 pub use self::ui_videos::ShownPicture;
 
@@ -124,8 +135,6 @@ struct Simulation {
     /// Ticks to run although it is paused.
     pending_steps: u32,
     play_speed: f64,
-    /// Until then there is nothing to draw.
-    ticked_since_load: bool,
     /// Time has passed in the scene.
     started: bool,
     /// How many edits the scene had when its navigation mesh was built.
@@ -148,6 +157,7 @@ pub struct Runtime {
     simulation: Simulation,
     input: InputReader,
     scene: OpenScene,
+    loading: LoadingScene,
     particle_edits: ParticleEdits,
     material_edits: MaterialEdits,
     /// The save game or Fast Restart the scene was loaded with.
@@ -160,6 +170,11 @@ pub struct Runtime {
     local_persons: LocalPersons,
     settings_in_file: PlayerSettings,
     ui: GameUi,
+    viewer_places: ViewerPlaces,
+    graphics: Option<Graphics>,
+    frame_recording: Option<RunningRecording>,
+    /// How many settled pictures were taken.
+    captures: u64,
     game_quits: bool,
     multiplayer: Option<MultiplayerGame>,
     recorder: InputRecorder,
@@ -170,6 +185,7 @@ pub struct Runtime {
     reported_untaken_requests: BTreeSet<&'static str>,
     had_focus: bool,
     stats: FrameStats,
+    times: FrameTimes,
 }
 
 impl Runtime {
@@ -201,6 +217,8 @@ impl Runtime {
         let (world, systems) = make_world(seed, &files, &assets, game.as_deref())?;
         let platform = Platform::new(config.platform.clone()).context("platform")?;
         let ui = GameUi::new(&config.ui, &files, &assets, &world, &platform).context("UI")?;
+        let graphics = Graphics::start(&config, &files, &platform)?;
+        let loading = LoadingScene::new(files.clone(), assets.clone());
         let default_persons = LocalPersons::of_owner(DEFAULT_PERSON);
         let mut runtime = Self {
             platform,
@@ -213,7 +231,6 @@ impl Runtime {
                 started: false,
                 navigation_edits: 0,
                 moved_ticks: 0,
-                ticked_since_load: false,
             },
             config,
             game,
@@ -224,6 +241,7 @@ impl Runtime {
             systems,
             input: InputReader::default(),
             scene: OpenScene::default(),
+            loading,
             particle_edits: ParticleEdits::default(),
             material_edits: MaterialEdits::default(),
             loaded_save: None,
@@ -234,6 +252,10 @@ impl Runtime {
             local_persons: default_persons,
             settings_in_file: PlayerSettings::default(),
             ui,
+            viewer_places: ViewerPlaces::default(),
+            graphics,
+            frame_recording: None,
+            captures: 0,
             game_quits: false,
             multiplayer: None,
             recorder: InputRecorder::default(),
@@ -243,6 +265,7 @@ impl Runtime {
             reported_untaken_requests: BTreeSet::new(),
             had_focus: false,
             stats: FrameStats::default(),
+            times: FrameTimes::default(),
         };
         runtime.set_random_seed(seed);
         runtime.prepare_world()?;

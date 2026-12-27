@@ -13,7 +13,7 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::path_text;
 use plana_platform::input::{InputFrame, KeyCode};
-use plana_runtime::runtime::StartedFrame;
+use plana_runtime::runtime::{InputOwner, StartedFrame};
 use plana_ui::pick_start_language;
 use plana_ui::resources::UiRequestedAction;
 
@@ -191,8 +191,7 @@ impl Editor {
         let runtime = commands.runtime_mut();
         runtime.platform().set_confirm_on_close(false);
         runtime.platform().set_full_screen_key_enabled(true);
-        runtime.hold_input_back(false);
-        runtime.lock_mouse_without_click(false);
+        runtime.set_input_owner(InputOwner::Game);
         runtime.set_game_view_area(Some(plana_runtime::runtime::GameViewArea::default()));
         runtime.set_paused(false);
     }
@@ -380,9 +379,13 @@ impl Editor {
             || cx.shell.typed_field().is_some()
             || panels.dialog.is_open()
             || is_chord_held;
-        let runtime = cx.runtime_mut();
-        runtime.hold_input_back(is_held_back);
-        runtime.lock_mouse_without_click(game_has_input);
+        cx.runtime_mut().set_input_owner(if is_held_back {
+            InputOwner::Tools
+        } else if game_has_input {
+            InputOwner::GameInEditor
+        } else {
+            InputOwner::Game
+        });
     }
 
     fn run_shortcuts(&mut self, commands: &mut EditorCommands, frame: &StartedFrame) {
@@ -460,7 +463,7 @@ impl Editor {
             update_menus(cx);
             update_shell(cx);
         });
-        self.shell.update(commands.runtime(), frame.delta_sec());
+        self.shell.update(commands.runtime_mut(), frame.delta_sec());
         place_viewport(&mut self.split(commands).0);
         commands.keep_unsaved_edits(Instant::now());
     }

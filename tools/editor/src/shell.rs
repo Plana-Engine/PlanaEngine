@@ -13,8 +13,9 @@ use plana_core::string_id::StringId;
 use plana_platform::file_system::FileSystem;
 use plana_platform::files::Files as _;
 use plana_platform::input::{InputFrame, KeyCode};
+use plana_render::SCENE_PICTURE;
 use plana_runtime::runtime::{
-    Runtime, add_text_input, pointer_input, read_image, text_input_state,
+    Runtime, TOOL_LETTERS, add_text_input, pointer_input, text_input_state,
 };
 use plana_ui::components::{
     DropdownRuntime, InteractionRuntime, MenuRuntime, Node, NodeArea, NodeRuntime, ScrollPosition,
@@ -24,7 +25,7 @@ use plana_ui::resources::{
     InputFocus, UiInput, UiInputResult, UiLocale, UiRequestedAction, UiScale, UiViewport,
 };
 use plana_ui::values::{UiLength, UiTextArgs};
-use plana_ui::{UiFrame, UiPurpose, UiWorld, UiWorldConfig};
+use plana_ui::{UiFrame, UiImage, UiPurpose, UiWorld, UiWorldConfig};
 use plana_world::components::{ChildOf, Name};
 use plana_world::entity::EntityId;
 use plana_world::pool::Component;
@@ -98,13 +99,14 @@ impl Shell {
         for panel in panels {
             (panel.register_view)(&mut views);
         }
-        let assets = runtime.assets().clone();
+        let (assets, images) = (runtime.assets().clone(), runtime.ui_images());
         let mut ui = UiWorld::new(UiWorldConfig {
             purpose: UiPurpose::Editor,
-            resolve_image: Some(Box::new(move |path| read_image(&assets, path))),
+            resolve_image: Some(Box::new(move |path| images.read(&assets, path))),
             default_language: LANGUAGES[0].0.to_owned(),
             ..UiWorldConfig::new(Rc::new(runtime.files().clone()))
         })?;
+        ui.set_glyph_atlas_texture(TOOL_LETTERS);
         ui.set_action_names(action_names);
         let wrong_styles = ui.load_styles().context("the Editor's styles")?;
         if let Some(problem) = wrong_styles.into_iter().next() {
@@ -211,7 +213,14 @@ impl Shell {
     }
 
     /// Lays out and draws the shell over the whole window.
-    pub(crate) fn update(&mut self, runtime: &Runtime, delta_sec: f64) {
+    pub(crate) fn update(&mut self, runtime: &mut Runtime, delta_sec: f64) {
+        self.ui.set_texture(
+            StringId::new("viewport"),
+            UiImage {
+                texture: SCENE_PICTURE,
+                size_pixels: runtime.game_view_size(),
+            },
+        );
         // As large as the other programs of the desktop at every size of the window.
         if let Some(scale) = self.ui.world_mut().resource_mut::<UiScale>() {
             scale.reference_width_pixels = self.display_pixels.x.max(1.0);
@@ -224,11 +233,14 @@ impl Shell {
                 width_pixels: self.display_pixels.x as u32,
                 height_pixels: self.display_pixels.y as u32,
             },
-            image_revision: runtime.assets().manifest_revision(),
+            image_revision: runtime.ui_image_revision(),
             ..UiFrame::default()
         };
         if let Err(problem) = self.ui.update(Some(&self.views), &frame) {
             error!("Editor UI: {}", problem.message);
+        }
+        if let Err(problem) = runtime.show_tools(&self.ui) {
+            error!("Editor: {}", problem.message);
         }
     }
 

@@ -1,3 +1,4 @@
+use plana_asset::asset_manager::AssetManager;
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_render::scene::{DebugLine, Placement, RenderScene};
 use plana_render::settings::{
@@ -6,11 +7,18 @@ use plana_render::settings::{
 use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
-    assert_looks_like, assert_no_complaints, no_assets, open_renderer, sunlit_shapes,
+    assert_looks_like, assert_no_complaints, engine_assets, open_renderer, sunlit_shapes,
 };
 
 /// Draws the shapes in the sun with a change for each frame, and compares the last frame with C++.
-fn assert_frames_look_like<const N: usize>(cases: [(&str, u32, fn(&mut RenderScene, u32)); N]) {
+pub fn assert_frames_look_like<const N: usize>(cases: [(&str, u32, fn(&mut RenderScene, u32)); N]) {
+    assert_frames_with_assets_look_like(&engine_assets(), cases);
+}
+
+pub fn assert_frames_with_assets_look_like<const N: usize>(
+    assets: &AssetManager,
+    cases: [(&str, u32, fn(&mut RenderScene, u32)); N],
+) {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
@@ -19,7 +27,7 @@ fn assert_frames_look_like<const N: usize>(cases: [(&str, u32, fn(&mut RenderSce
         for frame in 0..frames {
             let mut scene = sunlit_shapes();
             change(&mut scene, frame);
-            renderer.draw(&scene, &no_assets(), (320, 180)).unwrap();
+            renderer.draw(&scene, assets, (320, 180)).unwrap();
         }
         let drawn = renderer.read_picture().unwrap();
         assert_looks_like(&drawn, &format!("{picture}.png"));
@@ -159,7 +167,7 @@ fn debug_lines_and_the_outline_of_a_selection_lie_over_the_picture() {
 
 fn draw_twice(renderer: &mut Renderer, scene: &RenderScene) -> Picture {
     for _ in 0..2 {
-        renderer.draw(scene, &no_assets(), (320, 180)).unwrap();
+        renderer.draw(scene, &engine_assets(), (320, 180)).unwrap();
     }
     renderer.read_picture().unwrap()
 }
