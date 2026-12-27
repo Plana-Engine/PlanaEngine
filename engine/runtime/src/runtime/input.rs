@@ -48,6 +48,9 @@ impl InputReader {
     pub fn forget_waiting(&mut self) {
         self.waiting = WaitingInput::default();
     }
+    pub fn device(&self) -> InputDeviceKind {
+        self.device
+    }
     pub fn has_submitted(&self) -> bool {
         self.submitted.iter().any(Option::is_some)
     }
@@ -102,12 +105,16 @@ impl Runtime {
 
     /// What the game takes of a frame of the devices.
     pub(super) fn read_frame_input(&mut self, devices: &InputFrame) -> InputFrame {
-        let input = self.platform.take_game_input(devices);
+        let mut input = self.platform.take_game_input(devices);
         self.input.device = resolve_input_device(&input, self.input.device);
         self.update_input_prompts();
+        self.give_input_to_ui(&mut input);
+        self.update_mouse_lock(&mut input);
+        self.hide_keys_of_ui(&mut input);
         self.world.update_active_camera();
         let turns_camera = input.injected || self.platform.is_mouse_locked();
         self.input.waiting.add(&input, turns_camera);
+        self.input.pointer = self.find_pointer(&input);
         input
     }
 
