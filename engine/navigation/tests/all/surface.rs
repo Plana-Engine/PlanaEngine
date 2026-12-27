@@ -123,7 +123,7 @@ fn an_obstacle_changes_routes_only_when_it_moves() {
 
 fn triangle_count(level: &Level) -> usize {
     let physics = Physics::of(&level.world).unwrap();
-    physics.collect_navigation_geometry().triangles.len() / 3
+    physics.collect_navigation_geometry().triangles.len()
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn only_what_stands_still_and_blocks_shapes_the_mesh() {
     let physics = Physics::of(&level.world).unwrap();
     let geometry = physics.collect_navigation_geometry();
     assert_eq!(geometry.origin, place([0.0; 3]));
-    for corner in &geometry.triangles {
+    for corner in geometry.triangles.as_flattened() {
         assert!(corner.x.abs() <= 5.001 && corner.z.abs() <= 5.001);
         assert!((-0.201..=2.001).contains(&corner.y));
     }
@@ -165,8 +165,7 @@ fn only_what_stands_still_and_blocks_shapes_the_mesh() {
     assert_eq!(triangle_count(&level), 3 * BOX_TRIANGLES);
 }
 
-fn build(corners: &[Vec3]) -> NavigationMesh {
-    let (triangles, _) = corners.as_chunks::<3>();
+fn build(triangles: &[[Vec3; 3]]) -> NavigationMesh {
     NavigationMesh::build(triangles, NavigationMeshConfig::default(), Reuse::Nothing).unwrap()
 }
 
@@ -180,7 +179,8 @@ fn a_level_far_from_the_world_origin_has_an_exact_mesh() {
     let physics = Physics::of(&level.world).unwrap();
     let geometry = physics.collect_navigation_geometry();
     let center = place(CENTER).offset_from(geometry.origin);
-    let highest_x = (geometry.triangles.iter()).fold(f32::MIN, |highest, at| highest.max(at.x));
+    let highest_x =
+        (geometry.triangles.as_flattened().iter()).fold(f32::MIN, |highest, at| highest.max(at.x));
     assert!((f64::from(highest_x) - (center.x + 5.0)).abs() < 1e-3);
     let on_floor = |x| center.to_f32() + Vec3::new(x, 0.1, 0.0);
     let way = build(&geometry.triangles).find_path(on_floor(-3.0), on_floor(3.0));

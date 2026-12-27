@@ -160,8 +160,8 @@ pub struct OverlapHit {
 pub struct NavigationGeometry {
     /// On a coarse grid, so that it stays the same when bodies come and go.
     pub origin: WorldPosition,
-    /// Three corners each, from the origin.
-    pub triangles: Vec<Vec3>,
+    /// Their corners, from the origin.
+    pub triangles: Vec<[Vec3; 3]>,
 }
 const NAVIGATION_ORIGIN_GRID_M: f64 = 1024.0;
 

@@ -251,11 +251,11 @@ pub(crate) fn triangles_of(
     })
 }
 
-/// Three corners per triangle, from the origin.
+/// The corners count from `origin`.
 pub(crate) fn append_triangles(
     collider: &rapier3d_f64::prelude::Collider,
     origin: Vector,
-    triangles: &mut Vec<Vec3>,
+    triangles: &mut Vec<[Vec3; 3]>,
 ) {
     let Some((corners, indices)) = triangles_of(collider.shape()) else {
         return;
@@ -263,9 +263,6 @@ pub(crate) fn append_triangles(
     let corners: Vec<Vec3> = (corners.iter())
         .map(|corner| vec3_of(collider.position().transform_point(*corner) - origin))
         .collect();
-    let corners = indices
-        .iter()
-        .flatten()
-        .map(|index| corners[*index as usize]);
-    triangles.extend(corners);
+    let triangle = |indices: &[u32; 3]| indices.map(|index| corners[index as usize]);
+    triangles.extend(indices.iter().map(triangle));
 }

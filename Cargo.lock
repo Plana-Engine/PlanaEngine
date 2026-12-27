@@ -1274,8 +1274,14 @@ dependencies = [
 name = "plana_compare"
 version = "0.1.0"
 dependencies = [
+ "plana_ai",
+ "plana_asset",
  "plana_core",
+ "plana_landscape",
+ "plana_navigation",
+ "plana_physics",
  "plana_platform",
+ "plana_water",
  "plana_world",
 ]
 
