@@ -267,7 +267,7 @@ jobs:
       fail-fast: false
       matrix:
         # scripts/ci/test.sh says what is in each.
-        part: [renderer, looks, runtime, rest]
+        part: [renderer, light, looks, runtime, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -414,7 +414,7 @@ jobs:
       fail-fast: false
       matrix:
         # Mesa keeps no compiled shaders on Windows, so the parts that draw take half an hour each.
-        part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["renderer", "looks", "runtime", "rest"]' || '["all"]') }}
+        part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["renderer", "light", "looks", "runtime", "rest"]' || '["all"]') }}
     runs-on: windows-2025
     timeout-minutes: 120
     permissions:

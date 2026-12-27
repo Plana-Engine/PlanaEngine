@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CI only: runs the tests, all of them or one part, so that CI can run the parts side by side. A new crate is in
 # `rest`.
-#   test.sh [--coverage <lcov file>] [renderer|looks|runtime|rest]
+#   test.sh [--coverage <lcov file>] [renderer|light|looks|runtime|rest]
 # With --coverage it also writes how often each line runs, for scripts/ci/coverage.sh; the documentation tests are left
 # out then.
 #
@@ -10,6 +10,9 @@
 set -euo pipefail
 
 RENDERER=(plana_render)
+# `light` has these tests of the renderer, and `renderer` the others.
+LIGHT=(fog:: light_clusters:: lighting:: local_shadows:: probe_gi:: rays:: reflection_probes:: reflections:: sky::
+    sky_texture:: traced_shadows::)
 LOOKS=(plana_playtest showcase)
 RUNTIME=(plana_runtime)
 
@@ -19,10 +22,18 @@ if [ "${1:-}" = --coverage ]; then
     shift 2
 fi
 part="${1:-all}"
+names=()
 
 case "$part" in
     all) packages=(--workspace) ;;
-    renderer) packages=("${RENDERER[@]/#/--package=}") ;;
+    renderer)
+        packages=("${RENDERER[@]/#/--package=}")
+        names=("${LIGHT[@]/#/--skip=}")
+        ;;
+    light)
+        packages=("${RENDERER[@]/#/--package=}")
+        names=("${LIGHT[@]}")
+        ;;
     looks) packages=("${LOOKS[@]/#/--package=}") ;;
     runtime) packages=("${RUNTIME[@]/#/--package=}") ;;
     rest)
@@ -31,7 +42,7 @@ case "$part" in
         others=("${RENDERER[@]}" "${LOOKS[@]}" "${RUNTIME[@]}")
         packages=(--workspace "${others[@]/#/$exclude=}")
         ;;
-    *) echo "usage: test.sh [--coverage <lcov file>] [renderer|looks|runtime|rest]" >&2 && exit 2 ;;
+    *) echo "usage: test.sh [--coverage <lcov file>] [renderer|light|looks|runtime|rest]" >&2 && exit 2 ;;
 esac
 
 if [ -n "$report" ]; then
@@ -42,7 +53,7 @@ else
     command=(cargo test)
 fi
 log="${RUNNER_TEMP:-$(mktemp -d)}/tests.log"
-"${command[@]}" "${packages[@]}" --locked --no-fail-fast -- --show-output 2>&1 | tee "$log"
+"${command[@]}" "${packages[@]}" --locked --no-fail-fast -- --show-output "${names[@]}" 2>&1 | tee "$log"
 
 if [ -n "${PLANA_SLANG_DIR:-}" ] && grep --quiet '^SKIP: ' "$log"; then
     echo "::error::Tests skipped themselves: $(grep '^SKIP: ' "$log" | sort | uniq --count)"
