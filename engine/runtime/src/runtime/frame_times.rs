@@ -283,7 +283,7 @@ impl Runtime {
             },
             "CpuStagesMs": self.inspect_stage_times(),
             "SystemsMs": self.inspect_system_times(most_systems),
-            "Gpu": json_object! { "GraphicsActive": false },
+            "Gpu": json_object! { "GraphicsActive": self.has_graphics() },
             "AudioOutput": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
             "World": json_object! {
                 "AliveEntities": self.world.entities().count(),

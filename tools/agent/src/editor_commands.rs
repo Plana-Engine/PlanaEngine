@@ -19,6 +19,7 @@ use crate::command::EditorCommand;
 use crate::commands::list_commands;
 use crate::edit_source::EditSource;
 use crate::engine_handle::{EngineHandle, Job};
+use crate::recorder::Recorder;
 use crate::undo::{UndoResult, UndoStack};
 use crate::unsaved::{KeptEdits, UnsavedWork, WorkLostBy};
 use crate::world_editor::WorldEditor;
@@ -43,6 +44,7 @@ pub struct EditorCommands {
     stop_asked: bool,
     undo: UndoStack,
     kept_edits: KeptEdits,
+    pub(crate) recorder: Recorder,
     is_person_present: bool,
     written_by_person: BTreeSet<PathBuf>,
     commands_run: u64,
@@ -67,6 +69,7 @@ impl EditorCommands {
             stop_asked: false,
             undo: UndoStack::default(),
             kept_edits: KeptEdits::default(),
+            recorder: Recorder::default(),
             is_person_present: false,
             written_by_person: BTreeSet::new(),
             commands_run: 0,
@@ -274,7 +277,9 @@ impl EditorCommands {
         if is_command_stopped || self.quit_requested {
             return Ok(FrameEnd::Quit);
         }
-        self.runtime.step_frame()
+        let end = self.runtime.step_frame()?;
+        self.film_frame();
+        Ok(end)
     }
 
     /// Plays until the player or an agent quits.

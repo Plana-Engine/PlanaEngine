@@ -7,7 +7,7 @@ use plana_core::error::Result;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture};
+use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
 
 use crate::assets::{GpuAssets, SlotFinder};
 use crate::camera::Projection;
@@ -28,6 +28,7 @@ use crate::passes::occlusion_culling::{OcclusionCounts, OcclusionCulling};
 use crate::passes::particle_refraction::{ParticleRefraction, SHIFT_FORMAT};
 use crate::passes::particles::{ParticleSource, Particles, transparent_items};
 use crate::passes::precipitation::{Precipitation, falling_drops};
+use crate::passes::present::Present;
 use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
 use crate::passes::rect_light_visibility::{RectLightVisibility, RectLightVisibilityTargets};
@@ -36,6 +37,7 @@ use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
 use crate::passes::screen_reflections::{
     ReflectionInputs, ScreenReflectionTargets, ScreenReflections,
 };
+use crate::passes::sea::Sea;
 use crate::passes::selection_outline::SelectionOutline;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_cover::SkyCover;
@@ -46,6 +48,7 @@ use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
 use crate::passes::toon::{Toon, ToonTargets, record_eyes_through_hair};
 use crate::passes::ui_overlay::UiOverlay;
+use crate::passes::water_ripples::WaterRipples;
 use crate::passes::{SharedGroups, clear};
 use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
 use crate::reflection_probes::AroundProbes;
@@ -179,6 +182,8 @@ pub struct Renderer {
     rays: Option<RayPasses>,
     occlusion: ScreenOcclusion,
     reflections: ScreenReflections,
+    sea: Sea,
+    water_ripples: WaterRipples,
     reflection_probes: ReflectionProbes,
     fog: Fog,
     particles: Particles,
@@ -192,6 +197,10 @@ pub struct Renderer {
     targets: Targets,
     /// The window of the tools, once they draw one.
     window: Option<TargetTexture>,
+    /// The tools were drawn after the scene.
+    shows_tools: bool,
+    present: Present,
+    last_commands: Option<wgpu::SubmissionIndex>,
     last_frame: Option<LastFrame>,
     frame_counts: FrameCounts,
     wind: BlowingWind,
@@ -223,6 +232,8 @@ impl Renderer {
             },
             occlusion: ScreenOcclusion::new(&gpu)?,
             reflections: ScreenReflections::new(&gpu)?,
+            sea: Sea::new(&gpu)?,
+            water_ripples: WaterRipples::new(&gpu)?,
             reflection_probes: ReflectionProbes::new(&gpu)?,
             fog: Fog::new(&gpu)?,
             particles: Particles::new(&gpu)?,
@@ -235,6 +246,9 @@ impl Renderer {
             ui_textures: UiTextures::new(&gpu),
             targets: Targets::new(&gpu, (1, 1)),
             window: None,
+            shows_tools: false,
+            present: Present::default(),
+            last_commands: None,
             last_frame: None,
             frame_counts: FrameCounts::default(),
             wind: BlowingWind::default(),
@@ -295,10 +309,12 @@ impl Renderer {
         const SMOOTH_PICTURE_FRAMES: u32 = 32;
         // The first frame draws everything, as it also moves the particles and the water.
         self.draw_frame(scene, manager, size, FramePurpose::Settling)?;
+        self.end_frame(None)?;
         let mut picture_frames = 1;
         let mut frames = 1;
         while frames.max(self.settled_light.frames) + 1 < self.light_settle_frames(scene) {
             self.draw_frame(scene, manager, size, FramePurpose::Light)?;
+            self.end_frame(None)?;
             picture_frames = 0;
             frames += 1;
         }
@@ -308,6 +324,7 @@ impl Renderer {
         let needed = self.count_settle_frames(scene).min(SMOOTH_PICTURE_FRAMES);
         for _ in picture_frames + 1..needed {
             self.draw_frame(scene, manager, size, FramePurpose::Settling)?;
+            self.end_frame(None)?;
             frames += 1;
         }
         Ok(frames)
@@ -408,7 +425,8 @@ impl Renderer {
         let mut instances = Instances::new(&source, &mut self.assets);
         let moved_count = instances.deform.vertex_count;
         let geometry = &mut self.assets.geometry;
-        instances.place_deformed(self.deform.reserve(gpu, geometry, moved_count)?);
+        let first_moved = self.deform.reserve(gpu, geometry, moved_count)?;
+        instances.place_deformed(first_moved);
         self.deform
             .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
         let mode = scene.post_process.visualization_mode;
@@ -454,7 +472,10 @@ impl Renderer {
             first_frame,
         )?;
         self.sky_cover.place(&scene.weather, camera.world_origin);
-        self.fog.prepare(gpu, scene, &view);
+        self.fog.prepare(gpu, scene, &view, &lights.beams);
+        let water_steps = &scene.water_steps;
+        self.water_ripples
+            .record(gpu, &mut encoder, water_steps, camera.world_origin)?;
 
         let mut singles = instances.singles.iter();
         let looks_behind = singles.any(|draw| draw.is_transparent && draw.custom_shader.is_some());
@@ -505,6 +526,11 @@ impl Renderer {
         self.light_buffers
             .write(gpu, &camera, &lights, &decals, &mut globals);
         self.sky_cover.fill(&mut globals);
+        self.water_ripples.fill(&mut globals, camera.world_origin);
+        let sea_vertices = instances.deform.sea_vertex_base;
+        let sea_vertices = sea_vertices.map(|place| (first_moved + place, place));
+        self.sea
+            .prepare(gpu, scene, &view, sea_vertices, &mut globals);
         let around = AroundProbes {
             to_sun,
             sky_changes: self.sky_light.changes,
@@ -587,12 +613,14 @@ impl Renderer {
             ("AirTable", self.sky_light.air_table().into()),
             ("CloudNoise", self.sky_light.cloud_noise().into()),
             ("SkyCover", self.sky_cover.map().into()),
+            ("WaterRipple", self.water_ripples.heights().into()),
             ("FogIntegrated", self.fog.in_front_of_cells()),
             (
                 "AreaLightTable",
                 self.light_buffers.area_light_table().into(),
             ),
         ];
+        lighting.extend(self.sea.bindings());
         if let Some(maps) = self.sun_shadows.characters() {
             lighting.push(("CascadeCasterMaps", maps.into()));
         }
@@ -615,6 +643,13 @@ impl Renderer {
             })
         };
         let mut before_view = shared(&lighting)?;
+        self.sea.record(
+            gpu,
+            &mut encoder,
+            &before_view,
+            &self.assets.geometry,
+            &self.deform.moved.buffer,
+        )?;
         lighting.push(("PrepassDepth", depth.into()));
         let post = &scene.post_process;
         let culls_hidden = post.gpu_culling_enabled
@@ -701,7 +736,7 @@ impl Renderer {
         self.reflection_probes.record(gpu, &mut encoder, &capture)?;
         if purpose == FramePurpose::Light {
             commands.push(encoder.finish());
-            self.gpu.queue.submit(commands);
+            self.last_commands = self.gpu.queue.submit(commands);
             self.settled_light
                 .count_frame(scene, &instances, self.assets.materials.revision);
             return Ok(());
@@ -940,7 +975,8 @@ impl Renderer {
             None,
         )?;
         commands.push(encoder.finish());
-        self.gpu.queue.submit(commands);
+        self.last_commands = self.gpu.queue.submit(commands);
+        self.shows_tools = false;
         if purpose == FramePurpose::Settling && has_gi {
             self.settled_light
                 .count_frame(scene, &instances, self.assets.materials.revision);
@@ -994,25 +1030,51 @@ impl Renderer {
             window,
             Some(BACKGROUND),
         )?;
-        self.gpu.queue.submit([encoder.finish()]);
+        self.last_commands = self.gpu.queue.submit([encoder.finish()]);
+        self.shows_tools = true;
         Ok(())
     }
 
-    /// A texture for a `UiDrawList`: one channel, black until something is written, for letters and videos.
-    pub fn add_ui_texture(&mut self, size: (u32, u32)) -> u32 {
-        self.ui_textures.add_grey(&self.gpu, size)
+    /// One channel that a `UiDrawList` reads by this number, which must be larger than `SCENE_PICTURE`: letters or a
+    /// plane of a video.
+    pub fn set_ui_grey(&mut self, number: u32, size: (u32, u32), pixels: &[u8]) -> Result<()> {
+        self.ui_textures.set_grey(&self.gpu, number, size, pixels)
     }
 
-    pub fn write_ui_texture(&self, texture: u32, pixels: &[u8]) -> Result<()> {
-        self.ui_textures.write_grey(&self.gpu, texture, pixels)
-    }
-
-    pub fn add_ui_image(&mut self, image: &Texture) -> Result<u32> {
-        self.ui_textures.add_image(&self.gpu, image)
+    /// The same for an image.
+    pub fn set_ui_image(&mut self, number: u32, image: &Texture) -> Result<()> {
+        self.ui_textures.set_image(&self.gpu, number, image)
     }
 
     pub fn remove_ui_texture(&mut self, texture: u32) {
         self.ui_textures.remove(texture);
+    }
+
+    /// Shows the last picture in a window of this size, the tools with the scene in them if they were drawn last. Then
+    /// waits while the graphics card is too many frames behind.
+    pub fn end_frame(&mut self, window: Option<(&mut WindowSurface, (u32, u32))>) -> Result<()> {
+        if let Some((surface, size)) = window
+            && let Some(picture) = surface.next_picture(&self.gpu, size)?
+        {
+            let shown = match &self.window {
+                Some(window) if self.shows_tools => window,
+                _ => self.targets.post_process.display(),
+            };
+            let mut encoder = self
+                .gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            self.present.record(
+                &self.gpu,
+                &mut encoder,
+                &shown.read_view,
+                &picture.view,
+                surface.format(),
+            )?;
+            self.last_commands = self.gpu.queue.submit([encoder.finish()]);
+            picture.show(&self.gpu);
+        }
+        self.gpu.end_frame(self.last_commands.take())
     }
 
     /// Captures the light around every reflection probe again.
@@ -1020,7 +1082,6 @@ impl Renderer {
         self.reflection_probes.recapture();
     }
 
-    /// Of the last frame.
     /// Of the last frame.
     pub fn frame_counts(&self) -> FrameCounts {
         self.frame_counts
