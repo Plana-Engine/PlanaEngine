@@ -3651,7 +3651,6 @@ dependencies = [
  "plana_render_extract",
  "plana_rhi",
  "png",
- "rayon",
  "tempfile",
 ]
 
