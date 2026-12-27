@@ -57,6 +57,8 @@ pub(super) struct GameUi {
     pub videos: UiVideos,
     /// `None` while the window shows no game.
     view_area: Option<GameViewArea>,
+    /// The last one there was, which keeps the size of the pictures.
+    last_view_area: GameViewArea,
     takes_all_input: bool,
     pointer_is_over_ui: bool,
     edits_text: bool,
@@ -125,6 +127,7 @@ impl GameUi {
             textures,
             videos: UiVideos::default(),
             view_area: Some(GameViewArea::default()),
+            last_view_area: GameViewArea::default(),
             takes_all_input: false,
             pointer_is_over_ui: false,
             edits_text: false,
@@ -166,12 +169,8 @@ impl GameUi {
     }
 }
 
-fn read_ui_input(
-    bindings: &InputBindingsParams,
-    input: &InputFrame,
-    pointer_pixels: Option<Vec2>,
-) -> UiInput {
-    let pressed = |action| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action, input);
+/// What the pointer does on a UI, where it is there at all.
+pub fn pointer_input(input: &InputFrame, pointer_pixels: Option<Vec2>) -> UiInput {
     UiInput {
         pointer_pixels,
         pointer_pressed: input.was_key_pressed(KeyCode::MouseLeft),
@@ -182,13 +181,24 @@ fn read_ui_input(
         menu_pressed: input.was_key_pressed(KeyCode::MouseRight),
         focus_lost: input.focus_lost,
         wheel_steps: pointer_pixels.map_or(0.0, |_| input.scroll_delta),
+        ..UiInput::default()
+    }
+}
+
+fn read_ui_input(
+    bindings: &InputBindingsParams,
+    input: &InputFrame,
+    pointer_pixels: Option<Vec2>,
+) -> UiInput {
+    let pressed = |action| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action, input);
+    UiInput {
         up_pressed: pressed(*UI_UP_ACTION),
         down_pressed: pressed(*UI_DOWN_ACTION),
         left_pressed: pressed(*UI_LEFT_ACTION),
         right_pressed: pressed(*UI_RIGHT_ACTION),
         confirm_pressed: pressed(*UI_CONFIRM_ACTION),
         cancel_pressed: pressed(*UI_CANCEL_ACTION),
-        ..UiInput::default()
+        ..pointer_input(input, pointer_pixels)
     }
 }
 
@@ -224,15 +234,33 @@ impl Runtime {
         &mut self.ui.world
     }
 
+    /// For another UI over the game, that of the tools.
+    pub fn ui_images(&self) -> UiImages {
+        self.ui.textures.images.clone()
+    }
+    /// Changes when a UI has to ask for its images again.
+    pub fn ui_image_revision(&self) -> u64 {
+        self.assets.manifest_revision() + self.ui.textures.losses
+    }
+
     pub fn set_game_view_area(&mut self, area: Option<GameViewArea>) {
         self.ui.view_area = area;
+        self.ui.last_view_area = area.unwrap_or(self.ui.last_view_area);
     }
-    fn window_size(&self) -> Vec2 {
+    pub fn window_size(&self) -> Vec2 {
         let (width, height) = (self.platform.window_width(), self.platform.window_height());
         Vec2::new(width as f32, height as f32)
     }
+    /// The size of the game's pictures.
     pub fn game_view_size(&self) -> Vec2 {
-        self.window_size()
+        const SMALLEST_VIEW: f32 = 64.0;
+        let window = self.window_size();
+        let area = self.ui.last_view_area;
+        if area == GameViewArea::default() {
+            return window;
+        }
+        let size = area.size * window;
+        Vec2::new(size.x.floor(), size.y.floor()).max(Vec2::splat(SMALLEST_VIEW))
     }
     /// The `InputFrame::pointer_position` over this pixel of the game's view.
     pub fn game_view_to_window(&self, view_pixels: Vec2) -> Vec2 {
@@ -255,7 +283,7 @@ impl Runtime {
     }
 
     /// The camera of the last drawn frame: the one the player aimed with.
-    fn drawn_camera(&self) -> Option<RenderCamera> {
+    pub(super) fn drawn_camera(&self) -> Option<RenderCamera> {
         let drawn = self.world.resource::<DrawnCamera>()?;
         drawn
             .entity
@@ -398,7 +426,7 @@ impl Runtime {
                 bottom_pixels: safe_area.bottom_pixels as f32,
             },
             camera,
-            image_revision: self.assets.manifest_revision() + self.ui.textures.losses,
+            image_revision: self.ui_image_revision(),
         };
         if let Err(problem) = self.ui.world.update(Some(&self.world), &frame) {
             error!("UI: {}", problem.message);

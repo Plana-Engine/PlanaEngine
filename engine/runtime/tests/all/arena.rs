@@ -269,13 +269,13 @@ impl Play {
     pub fn on(disk: Disk, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
         let mut config = disk.config();
         change(&mut config);
-        Self::of(ArenaGame, disk, config)
+        Self::play_game(ArenaGame, disk, config)
     }
-    pub fn of(game: impl Game + 'static, disk: Disk, config: RuntimeConfig) -> Self {
+    pub fn play_game(game: impl Game + 'static, disk: Disk, config: RuntimeConfig) -> Self {
         let runtime = Runtime::new(config, Some(Box::new(game))).expect("the game starts");
-        Self::running(runtime, disk)
+        Self::of(runtime, disk)
     }
-    pub fn running(runtime: Runtime, disk: Disk) -> Self {
+    pub fn of(runtime: Runtime, disk: Disk) -> Self {
         Self { runtime, disk }
     }
 

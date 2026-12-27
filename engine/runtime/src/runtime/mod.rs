@@ -1,12 +1,14 @@
+mod capture;
 mod changed_files;
 mod content_check;
 mod frame;
+mod frame_times;
 mod graphics;
 mod input;
+mod inspect;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;
-mod performance;
 mod player_files;
 mod replay;
 mod restart;
@@ -77,7 +79,6 @@ use self::sequence_preview::PreviewState;
 use self::ui::GameUi;
 use self::viewer::ViewerPlaces;
 use crate::config::RuntimeConfig;
-use crate::frame_times::FrameTimes;
 use crate::interpolation::add_interpolation_systems;
 use crate::player_settings::{add_player_settings_systems, register_player_settings};
 use crate::players::LocalPersons;
@@ -85,10 +86,12 @@ use crate::recording::DEFAULT_PERSON;
 use crate::sequences::add_sequences;
 use crate::sounds::add_sounds;
 
+pub use self::capture::CAPTURE_VERSION;
 pub use self::content_check::{ContentCheck, ContentProblem};
-pub use self::frame::{FrameEnd, FrameStats};
+pub use self::frame::{FrameEnd, FrameStats, StartedFrame};
+pub use self::frame_times::{FrameTimes, RepeatedTime, TimedFrame};
 pub(crate) use self::graphics::find_shader_compiler_of;
-pub use self::graphics::{FrameRecording, PictureSink};
+pub use self::graphics::{FrameRecording, PictureSink, TOOL_LETTERS, UiImages};
 pub use self::input::InputOwner;
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
@@ -98,7 +101,8 @@ pub use self::scene_files::{SavedScene, UnsavedScene};
 pub use self::scene_loading::{SceneLoadProgress, SceneStage};
 pub use self::scenes::StoppedPlay;
 pub use self::sequence_preview::SequencePreview;
-pub use self::ui::GameViewArea;
+pub use self::ui::{GameViewArea, pointer_input};
+pub use self::ui_text_input::{add_text_input, text_input_state};
 pub use self::ui_videos::ShownPicture;
 
 pub const PLAY_SPEED: std::ops::RangeInclusive<f64> = 0.05..=4.0;
@@ -354,10 +358,10 @@ impl Runtime {
     pub fn game_name(&self) -> Option<&str> {
         self.game.as_ref().map(|game| game.name())
     }
-    pub fn files(&self) -> &FileSystem {
+    pub fn files(&self) -> &Arc<FileSystem> {
         &self.files
     }
-    pub fn assets(&self) -> &AssetManager {
+    pub fn assets(&self) -> &Arc<AssetManager> {
         &self.assets
     }
     pub fn platform(&mut self) -> &mut Platform {
@@ -391,6 +395,15 @@ impl Runtime {
         if self.simulation.paused {
             self.simulation.pending_steps = self.simulation.pending_steps.saturating_add(ticks);
         }
+    }
+    pub fn pending_steps(&self) -> u32 {
+        self.simulation.pending_steps
+    }
+    pub fn drop_pending_steps(&mut self) {
+        self.simulation.pending_steps = 0;
+    }
+    pub fn play_speed(&self) -> f64 {
+        self.simulation.play_speed
     }
     pub fn set_play_speed(&mut self, speed: f64) {
         self.simulation.play_speed = if speed.is_finite() {

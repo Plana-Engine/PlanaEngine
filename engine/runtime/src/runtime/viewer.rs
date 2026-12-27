@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 
 use plana_platform::input::{InputFrame, KeyCode};
 use plana_platform::input_actions::InputBindingsParams;
+use plana_render::camera::Camera as RenderCamera;
 use plana_render_extract::{FlightInput, FlightKeys, RenderExtractor, ViewerCamera};
 use plana_world::components::{FreeFlyCamera, Transform};
+use plana_world::draw_pose::DrawnCamera;
 use plana_world::world_systems::ActiveCamera;
 
 use super::Runtime;
@@ -25,6 +27,26 @@ impl Runtime {
     pub fn viewer_camera_mut(&mut self) -> &mut ViewerCamera {
         let extractor = self.world.service_mut::<RenderExtractor>();
         &mut extractor.expect("every world draws").viewer_camera
+    }
+
+    /// What the view shows now, with or without a renderer.
+    pub fn view_camera(&self) -> Option<RenderCamera> {
+        let viewer = self.viewer_camera();
+        if viewer.enabled {
+            let view = self.game_view_size();
+            viewer.render_camera(view.x / view.y)
+        } else {
+            self.drawn_camera()
+        }
+    }
+
+    pub(super) fn place_viewer_camera(&mut self) {
+        let camera = self.world.resource::<DrawnCamera>().cloned();
+        let camera = camera.unwrap_or_default();
+        let viewer = self.viewer_camera_mut();
+        if viewer.enabled {
+            viewer.place(&camera);
+        }
     }
 
     /// Back to where it stood when the scene was last open; else it starts at the camera of the game.

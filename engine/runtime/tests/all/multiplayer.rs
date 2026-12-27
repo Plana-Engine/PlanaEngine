@@ -435,7 +435,7 @@ fn a_machine_that_still_loads_the_scene_stays_in_the_game_and_catches_up() {
         .patch_tuning("loading_screen", &shows_at_once)
         .unwrap();
     table.host.world.send_request(SceneLoadRequest {
-        path: ScenePath::from_text(YARD),
+        path: Some(ScenePath::from_text(YARD)),
         ..SceneLoadRequest::default()
     });
     let mut held_frames = 0;

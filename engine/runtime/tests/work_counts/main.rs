@@ -2,6 +2,7 @@
 //! The limits are rules, not recorded values: normal new features do not reach them.
 //!
 //! A program of its own: allocations are counted for the whole process.
+#![cfg(target_os = "linux")]
 
 mod allocation_count;
 

@@ -1,5 +1,6 @@
 mod anti_aliasing;
 mod camera;
+mod changed_shaders;
 mod character_deform;
 mod decals;
 mod exposure;
