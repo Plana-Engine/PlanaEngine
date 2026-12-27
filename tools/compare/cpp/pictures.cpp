@@ -214,6 +214,10 @@ render::RenderScene MakeScene(const core::Json& From, const core::Json& Bones) {
     Scene.Environment.SunIntensity = Number(From["sun_intensity"], 3.2f);
     Scene.DirectionToSun = glm::normalize(Vector(From["to_sun"], Scene.DirectionToSun));
     Scene.Environment.SkyIntensity = Number(From["sky_intensity"], Scene.Environment.SkyIntensity);
+    if (const std::string* Texture = From["sky_texture"].AsString()) {
+        Scene.Environment.SkyTexturePath = *Texture;
+        Scene.Environment.SkyYawRadians = Number(From["sky_yaw"], 0.0f);
+    }
     TurnOffEffects(Scene, From["effects"]);
     AddLights(Scene, From);
 
