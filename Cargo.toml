@@ -20,6 +20,7 @@ members = [
     "engine/water",
     "engine/weather",
     "engine/world",
+    "games/first_person_sample",
     "games/third_person_sample",
     "tools/compare",
     "tools/cooker",
