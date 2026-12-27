@@ -10,10 +10,10 @@ use plana_world::scheduler::Scheduler;
 use plana_world::system::{
     Access, ScopeOrder, Stage, StageRules, System, SystemStage, WhilePaused,
 };
-use plana_world::time::FixedTime;
+use plana_world::time::{FixedTime, TimePause};
 use plana_world::world::params::{MessageWriter, Messages, Res, ResMut, Sender, Taker};
 use plana_world::world::{Message, Request, World};
-use plana_world::{NamedEnum, Reflect, SystemParam, resource};
+use plana_world::{NamedEnum, Reflect, Resource, SystemParam};
 
 use crate::{fails, message};
 
@@ -30,12 +30,11 @@ struct PlayOnceRequest {
 }
 impl Request for PlayOnceRequest {}
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Resource)]
 struct StepClock {
     ticks: u64,
     elapsed_sec: f64,
 }
-resource!(StepClock, "StepClock");
 
 type Log = Rc<RefCell<Vec<String>>>;
 
@@ -133,12 +132,16 @@ fn a_tick_system_stops_in_a_pause_unless_it_says_it_runs_on() {
     };
     assert_eq!(
         run_with(FixedTime {
-            paused_by_game: true,
+            pause: TimePause::ByGame,
             ..paused.clone()
         }),
         ["menu", "sync", "draw"]
     );
-    assert_eq!(run_with(paused), ["sync", "draw"]);
+    let held = FixedTime {
+        pause: TimePause::ByTools,
+        ..paused
+    };
+    assert_eq!(run_with(held), ["sync", "draw"]);
 }
 
 #[test]

@@ -56,7 +56,7 @@ impl World {
             }
             self.check_instances_can_hold(&new.path, &new.root().components)?;
         }
-        let mut lifted = Vec::new();
+        let mut reparented = Vec::new();
         for new in updated.into_iter().map(Rc::new) {
             let Some(old) = self
                 .prefabs
@@ -74,11 +74,11 @@ impl World {
                 .collect();
             for root in roots {
                 let context = format!("prefab '{}': instance {root}", new.path.as_str());
-                self.reload_instance(&old, &new, root, &mut lifted)
+                self.reload_instance(&old, &new, root, &mut reparented)
                     .context(context)?;
             }
         }
-        Ok(lifted)
+        Ok(reparented)
     }
 
     fn reload_instance(
@@ -86,7 +86,7 @@ impl World {
         old: &PrefabTemplate,
         new: &PrefabTemplate,
         root: Uuid,
-        lifted: &mut Vec<EntityId>,
+        reparented: &mut Vec<EntityId>,
     ) -> Result<()> {
         let old_entities = old.instance_entities(self, root);
         let new_entities = new.instance_entities(self, root);
@@ -112,7 +112,7 @@ impl World {
             .map(|entity| entity.uuid)
             .filter(is_dropped)
             .collect();
-        self.lift_scene_children(&old_entities, &dropped, lifted);
+        self.reparent_scene_children(&old_entities, &dropped, reparented);
         for uuid in dropped {
             if let Some(live) = self.entities().find_by_uuid(uuid) {
                 self.despawn(live);
@@ -172,11 +172,11 @@ impl World {
     }
 
     /// What the scene itself put under parts that go away hangs under the nearest part that stays, at the same place.
-    fn lift_scene_children(
+    fn reparent_scene_children(
         &mut self,
         old: &[InstanceEntity],
         dropped: &[Uuid],
-        lifted: &mut Vec<EntityId>,
+        reparented: &mut Vec<EntityId>,
     ) {
         let is_scene_child = |&(entity, child_of): &(EntityId, &ChildOf)| {
             let uuid = self.entities().uuid(entity).unwrap_or_default();
@@ -211,7 +211,7 @@ impl World {
             }
             self.insert(child, ChildOf { parent });
             self.insert(child, placed);
-            lifted.push(child);
+            reparented.push(child);
         }
     }
 }

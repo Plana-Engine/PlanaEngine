@@ -1,3 +1,4 @@
+use plana_core::bits::{BitReader, BitWriter, Packed};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue, kind_schema};
@@ -39,6 +40,15 @@ impl EntityRef {
 impl PartialEq for EntityRef {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
+    }
+}
+
+impl Packed for EntityRef {
+    fn pack(&self, writer: &mut BitWriter, precision: f64) {
+        self.id.pack(writer, precision);
+    }
+    fn unpack(reader: &mut BitReader, precision: f64) -> Option<Self> {
+        Uuid::unpack(reader, precision).map(Self::to)
     }
 }
 

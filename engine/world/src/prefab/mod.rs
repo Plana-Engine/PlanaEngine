@@ -17,6 +17,7 @@ use crate::world::World;
 use crate::{Component, Reflect};
 use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::reflect::FieldFilter;
 use plana_platform::files::Files;
 
 /// Root of a prefab instance: the prefab file it was spawned from
@@ -66,7 +67,11 @@ impl PrefabLibrary {
 }
 
 pub fn list_prefab_paths(files: &dyn Files) -> Vec<PrefabPath> {
-    let folders = ["engine://prefabs", "game://prefabs"];
+    let folders = [
+        "engine://prefabs",
+        "engine://local/prefabs",
+        "game://prefabs",
+    ];
     folders
         .iter()
         .flat_map(|folder| files.list(folder, PREFAB_SUFFIX))
@@ -75,6 +80,18 @@ pub fn list_prefab_paths(files: &dyn Files) -> Vec<PrefabPath> {
 }
 
 impl World {
+    /// A component as the root of a prefab has it, for an entity that takes over the prefab's values.
+    pub fn read_prefab_root<T: Component>(&mut self, path: &PrefabPath) -> Result<T> {
+        let template = self.load_prefab(path)?;
+        let Some(saved) = template.root().components.find(T::NAME) else {
+            let message = format!("prefab '{}': its root has no {}", path.as_str(), T::NAME);
+            return Err(Error::new(ErrorCode::NotFound, message));
+        };
+        let mut value = T::default();
+        value.patch(saved, FieldFilter::Saved)?;
+        Ok(value)
+    }
+
     pub fn load_prefab(&mut self, path: &PrefabPath) -> Result<Rc<PrefabTemplate>> {
         if let Some(found) = self.prefabs.find(path) {
             return Ok(found.clone());

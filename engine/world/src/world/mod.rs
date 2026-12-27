@@ -6,6 +6,7 @@ pub mod events;
 pub mod params;
 pub mod resources;
 mod rules;
+pub mod sharing;
 mod snapshot;
 mod table;
 pub(crate) mod transform_sync;
@@ -17,7 +18,8 @@ use std::cell::RefCell;
 pub use commands::{Commands, Target};
 pub use entities::{Entities, HOST_PEER};
 pub use events::{Message, Request};
-pub use resources::{GameResource, Resource, Service};
+pub use resources::{GameResource, OnSceneLoad, Resource, Service};
+pub use sharing::LastValues;
 pub use snapshot::Snapshot;
 pub use tuning::Tuning;
 
@@ -25,6 +27,7 @@ use crate::components::{
     ChildOf, GlobalTransform, GlobalVisibility, Name, Replicated, RuntimeSpawned, Transform,
     Visibility, VisibilityMode, register_world_components,
 };
+use crate::debug_draw::DebugDraw;
 use crate::entity::EntityId;
 use crate::pool::{AnyPool, Component, Open, Pool};
 use crate::prefab::PrefabLibrary;
@@ -64,6 +67,9 @@ pub struct World {
     tunings: Vec<tuning::TuningSlot>,
     events: Table<dyn events::AnyQueue>,
     commands: RefCell<CommandQueue>,
+    /// The pools of the components that can make their entity one that all machines share.
+    sharing_pools: Vec<usize>,
+    kept_last_values: Option<Vec<LastValues>>,
 }
 
 impl Default for World {
@@ -88,9 +94,12 @@ impl World {
             tunings: Vec::new(),
             events: Table::default(),
             commands: RefCell::default(),
+            sharing_pools: Vec::new(),
+            kept_last_values: None,
         };
         register_world_components(&mut world);
         world.forget_synced_transforms();
+        world.set_service(DebugDraw::default());
         world
     }
 
@@ -156,6 +165,7 @@ impl World {
     }
 
     fn despawn_one(&mut self, entity: EntityId) {
+        self.note_last_values(entity);
         for pool in self.pools.iter_mut() {
             pool.remove(entity);
         }
@@ -198,6 +208,9 @@ impl World {
         self.entities.clear();
         self.commands.take();
         self.events.iter_mut().for_each(events::AnyQueue::clear);
+        if let Some(debug_draw) = self.service_mut::<DebugDraw>() {
+            debug_draw.clear();
+        }
         for reset in self
             .game_resources
             .iter()
@@ -216,6 +229,11 @@ impl World {
             .into_iter()
             .find(|(_, stored)| stored.name == name)
             .map(|(entity, _)| entity)
+    }
+
+    /// The entity it is attached to.
+    pub fn parent_of(&self, entity: EntityId) -> Option<EntityId> {
+        self.entities.resolve(&self.get::<ChildOf>(entity)?.parent)
     }
 
     pub fn name_of(&self, entity: EntityId) -> &str {
@@ -261,7 +279,11 @@ impl World {
 
     fn add_pool(&mut self, id: TypeId, pool: Box<dyn AnyPool>) -> usize {
         let name = pool.info().name;
+        let can_share = sharing::can_share(&*pool);
         let place = self.pools.insert(id, pool);
+        if can_share {
+            self.sharing_pools.push(place);
+        }
         let taken = self.pools_by_name.insert(name, place);
         assert!(
             taken.is_none(),
@@ -561,7 +583,7 @@ impl World {
             self.check_alive(entity)?;
         }
         if !components.is_object() {
-            plana_core::bail!("'components' must be a JSON object");
+            plana_core::bail!("'Components' must be a JSON object");
         }
         self.patched(
             entity.unwrap_or_default(),
@@ -581,7 +603,7 @@ impl World {
     ) -> Result<()> {
         self.check_alive(entity)?;
         if !components.is_object() {
-            plana_core::bail!("'components' must be a JSON object");
+            plana_core::bail!("'Components' must be a JSON object");
         }
         let patched = self.patched(entity, components, filter, Self::authored_pool)?;
         let changed: Vec<_> = patched.iter().map(|&(place, _)| place).collect();
@@ -646,7 +668,7 @@ impl World {
         json_object! {
             "SceneName": &self.scene_name,
             "RequiredGameModule": &self.required_game_module,
-            "DeterministicSeed": self.entities.seed,
+            "RandomSeed": self.entities.seed,
             "LocalPeer": self.entities.local_peer,
             "UuidCounter": self.uuid_counter(),
             "AliveEntities": self.entities.count(),
@@ -654,6 +676,7 @@ impl World {
             "RecycledEntitySlots": self.entities.free_count(),
             "ComponentCounts": counts,
             "ResourceCount": self.resources.len(),
+            "DebugDraw": self.service::<DebugDraw>().map_or(Json::Null, DebugDraw::inspect),
         }
     }
 }
