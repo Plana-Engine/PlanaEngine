@@ -92,7 +92,6 @@ impl Water<'_> {
             let id = entity.to_bits();
             let mut object = SceneObject {
                 material: Some(StringId::new(sea.material.as_str())),
-                wait_for_assets: make.assets.wait,
                 cast_shadows: false,
                 ..SceneObject::new(id, ObjectShape::Sea, placement_of(&place))
             };

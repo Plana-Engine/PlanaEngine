@@ -10,7 +10,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use log::warn;
-use plana_agent::picture_file::read_png;
 use plana_asset::format::{PixelFormat, TextureHeader, content_hash};
 use plana_asset::texture::{Mip, Texture};
 use plana_core::asset_path::PREFAB_SUFFIX;
@@ -18,6 +17,7 @@ use plana_core::error::Result;
 use plana_core::hash::hash_string64;
 use plana_core::json_object;
 use plana_core::string_id::StringId;
+use plana_pictures::file::read_png;
 use plana_platform::disk::path_text;
 use plana_platform::file_system::FileSystem;
 use plana_platform::files::Files as _;

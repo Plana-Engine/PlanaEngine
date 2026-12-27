@@ -77,6 +77,7 @@ pub(crate) struct SceneAssets {
     files: Arc<FileSystem>,
     assets: Arc<AssetManager>,
     seen: BTreeSet<String>,
+    surface_code: BTreeSet<Arc<str>>,
     loading: Vec<Box<dyn SceneAsset>>,
     loaded: Vec<Box<dyn SceneAsset>>,
 }
@@ -87,6 +88,7 @@ impl SceneAssets {
             files,
             assets,
             seen: BTreeSet::new(),
+            surface_code: BTreeSet::new(),
             loading: Vec::new(),
             loaded: Vec::new(),
         }
@@ -94,6 +96,7 @@ impl SceneAssets {
 
     pub fn clear(&mut self) {
         self.seen.clear();
+        self.surface_code.clear();
         self.loading.clear();
         self.loaded.clear();
     }
@@ -103,6 +106,11 @@ impl SceneAssets {
     }
     pub fn loaded_count(&self) -> usize {
         self.loaded.len()
+    }
+
+    /// The content paths of the surface shaders of everything loaded, also of what is not in the world yet.
+    pub fn surface_code(&self) -> impl Iterator<Item = &Arc<str>> {
+        self.surface_code.iter()
     }
 
     pub fn add_world(&mut self, world: &World) {
@@ -127,7 +135,8 @@ impl SceneAssets {
             Some(AssetKind::Material) => {
                 return self.load::<Material>(path, |material| {
                     let textures = material.textures.iter();
-                    textures.map(|(_, path)| path.to_owned()).collect()
+                    let textures = textures.map(|(_, path)| path.to_owned());
+                    textures.chain(material.custom_shader.clone()).collect()
                 });
             }
             Some(AssetKind::Texture) => return self.load::<Texture>(path, |_| Vec::new()),
@@ -136,7 +145,9 @@ impl SceneAssets {
             Some(AssetKind::Terrain) => return self.load::<Terrain>(path, |_| Vec::new()),
             _ => {}
         }
-        if let Some(model) = self.assets.cooked_model(path) {
+        if path.ends_with(".slang") {
+            self.surface_code.insert(path.into());
+        } else if let Some(model) = self.assets.cooked_model(path) {
             self.add_model(&model);
         } else if names_assets_of_this_scene(path)
             // Whoever uses the file reports what is wrong with it.

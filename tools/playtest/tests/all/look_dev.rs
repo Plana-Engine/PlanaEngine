@@ -1,7 +1,5 @@
 //! The scenes of the engine that show how characters and materials look in the light of a day, a night and a room.
 
-use std::path::Path;
-
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
@@ -49,7 +47,7 @@ fn every_shot_is_neither_too_dark_nor_too_bright() {
     ];
     for (name, shots) in scenes {
         scene.load_scene(&scene_path(name)).unwrap();
-        scene.ticks(2);
+        scene.frames(2);
         let active = |shot: &&&str| scene.world.expect::<Camera>(scene.named(shot)).is_active;
         assert_eq!(shots.iter().filter(active).count(), 1, "{name}");
         for shot in shots {
@@ -63,33 +61,21 @@ fn every_shot_is_neither_too_dark_nor_too_bright() {
 #[test]
 fn a_character_looks_as_it_was_reviewed() {
     for (name, shot, ticks, anti_aliasing, picture) in [
-        (
-            "day",
-            "Shot_Medium",
-            8,
-            "None",
-            "lookdev_day_medium_320x240.png",
-        ),
-        (
-            "night",
-            "Shot_Face",
-            8,
-            "None",
-            "lookdev_night_face_320x240.png",
-        ),
+        ("day", "Shot_Medium", 8, "None", "lookdev_day_medium.png"),
+        ("night", "Shot_Face", 8, "None", "lookdev_night_face.png"),
         (
             "day",
             "Shot_Medium",
             16,
             "Fxaa",
-            "lookdev_day_medium_fxaa_320x240.png",
+            "lookdev_day_medium_fxaa.png",
         ),
         (
             "day",
             "Shot_Medium",
             16,
             "Taa",
-            "lookdev_day_medium_taa_320x240.png",
+            "lookdev_day_medium_taa.png",
         ),
     ] {
         let Some(mut scene) = open(name, (320, 240)) else {
@@ -97,9 +83,8 @@ fn a_character_looks_as_it_was_reviewed() {
         };
         scene.change_rendering(&json_object! { "AntiAliasing": anti_aliasing });
         look_through(&mut scene, shot, &SHOTS);
-        scene.ticks(ticks);
-        let expected = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pictures");
-        assert_looks_like(&scene.draw(), &expected.join(picture));
+        scene.frames(ticks);
+        assert_looks_like(&scene.draw(), picture);
     }
 }
 
@@ -108,10 +93,10 @@ fn the_same_light_has_about_the_same_brightness_in_every_look() {
     let Some(mut scene) = open("day", (320, 240)) else {
         return;
     };
-    scene.ticks(4);
+    scene.frames(4);
     let mut draw_with = |values: Json, ticks| {
         scene.change_rendering(&values);
-        scene.ticks(ticks);
+        scene.frames(ticks);
         let picture = scene.draw();
         let alphas = picture.rgba8.iter().skip(3).step_by(4);
         assert!(alphas.copied().all(|alpha| alpha == 255));
@@ -161,7 +146,7 @@ fn a_light_below_a_floor_does_not_light_the_bumps_of_its_normal_map() {
         };
         scene.world.insert(lamp, place);
         scene.world.insert(lamp, light);
-        scene.ticks(4);
+        scene.frames(4);
         mean_luma_of(&scene.draw(), 0..320, 140..180)
     };
     let off = floor_with_lamp_at(-0.08, 0.0);

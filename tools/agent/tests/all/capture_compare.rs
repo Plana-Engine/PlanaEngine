@@ -1,9 +1,9 @@
 //! Pictures as render_capture leaves them, before and after an edit.
 
-use plana_agent::picture_file::{read_png, save_png};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_pictures::file::{read_png, save_png};
 use plana_render::Picture;
 
 use crate::engine::TestEngine;

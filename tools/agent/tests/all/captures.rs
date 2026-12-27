@@ -1,16 +1,14 @@
 //! What pictures and videos tell about the moment they were taken in, and the way back to it.
 
-use std::path::Path;
-
 use log::warn;
 use plana_agent::capture_metadata::append_mp4_metadata;
-use plana_agent::picture_file::{METADATA_KEY, read_png, read_png_metadata, save_png};
 use plana_agent::recording::RecordingMetadata;
 use plana_core::asset_path::SequencePath;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
 use plana_core::uuid::Uuid;
+use plana_pictures::file::save_png;
 use plana_platform::files::Files as _;
 use plana_render::Picture;
 use plana_runtime::runtime::CAPTURE_VERSION;
@@ -116,36 +114,6 @@ fn small_picture() -> Picture {
 
 fn number(value: &Json) -> f64 {
     value.as_f64().expect("a number")
-}
-
-#[test]
-fn a_png_keeps_its_metadata_and_its_pixels() {
-    let folder = tempfile::tempdir().unwrap();
-    let file = folder.path().join("new/picture.png");
-    let metadata = json_object! { "Scene": "game://scenes/무대.scene.json" };
-    save_png(&file, &small_picture(), Some(&metadata)).unwrap();
-    let text = read_png_metadata(&file).unwrap();
-    assert_eq!(text, Some(metadata.to_canonical_text()));
-    assert_eq!(read_png(&file).unwrap(), small_picture());
-
-    save_png(&file, &small_picture(), None).unwrap();
-    assert_eq!(read_png_metadata(&file).unwrap(), None);
-
-    let write_metadata_last = |file: &Path| {
-        let mut encoder = png::Encoder::new(std::fs::File::create(file).unwrap(), 1, 1);
-        encoder.set_color(png::ColorType::Rgb);
-        let mut writer = encoder.write_header().unwrap();
-        writer.write_image_data(&[10, 20, 30]).unwrap();
-        let text = png::text_metadata::ITXtChunk::new(METADATA_KEY, "{}");
-        writer.write_text_chunk(&text).unwrap();
-    };
-    write_metadata_last(&file);
-    let text = read_png_metadata(&file).unwrap();
-    assert_eq!(text.as_deref(), Some("{}"));
-    assert_eq!(read_png(&file).unwrap().rgba8, [10, 20, 30, 255]);
-
-    std::fs::write(&file, "not a png").unwrap();
-    assert!(read_png_metadata(&file).is_err());
 }
 
 #[test]

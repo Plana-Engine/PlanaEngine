@@ -2,11 +2,11 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use plana_agent::EditSource;
-use plana_agent::picture_file::read_png;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_editor::shell_view::EditorShell;
+use plana_pictures::file::read_png;
 use plana_platform::input::KeyCode;
 
 use crate::yard::{POST, Yard};

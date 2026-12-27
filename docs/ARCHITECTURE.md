@@ -28,6 +28,7 @@ flowchart TD
         Games["games/*"]
         CLI["plana"]
         Editor["editor"]
+        Pictures["pictures"]
         Agent["agent"]
         Cooker["cooker"]
         Launcher["launcher"]
@@ -62,6 +63,7 @@ flowchart TD
     CLI --> Launch & Editor
     Editor --> Agent --> Runtime
     Launch --> Runtime
+    Agent --> Pictures --> Render
     Cooker --> Asset
     Launcher --> RHI
     Runtime --> Gameplay & RenderExtract & AI & UI & Audio & Net
@@ -105,10 +107,11 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_engine_library` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `anim`, `ui`, `ai`, `water`, `gameplay` |
 | `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
 | `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `engine_library`, `render_extract` |
-| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
+| `plana_pictures` | 그림 파일(PNG), 그린 그림을 테스트의 기준 그림과 비교 | `core`, `platform`, `render` |
+| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
 | `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
-| `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
-| `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `agent`, `editor` |
+| `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
+| `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
 | `plana_launcher` | 설치 프로그램과 런처: 배포한 엔진을 설치하고 업데이트하고 삭제 | `core`, `platform`, `rhi` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
@@ -544,6 +547,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
   물이 있는 엔티티에 `WaterSplash`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
 - **검증 도구**: 테스트와 벤치마크만 쓰는 씬과 프리팹은 테스트용 게임 콘텐츠 폴더인 [tools/playtest/content/](../tools/playtest/content)에 두고 `game://`로 읽습니다.
+  - 기준 그림: 게임 없이 pass 하나를 그리는 테스트는 `engine/render/tests/pictures/`에, 레벨을 통째로 그리는 테스트는 `tools/playtest/tests/pictures/`에 그림을 두고 `plana_pictures`로 비교합니다.
+    레벨 그림은 로딩하는 동안 게임 시간을 멈춰서 항상 같은 시각에 그리므로, 새 레벨은 `levels.rs`에 한 줄로 더합니다.
+    다르면 기준·결과·차이를 나란히 놓은 그림이 `target/failed_pictures/`에 남고, CI는 그것을 `failed-pictures` 아티팩트로 올립니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.
   - Offline Movie Output: `--write-movie`가 결정적 클럭으로 그려 GPU 없는 CI에서도 리뷰 영상을 만듭니다.
@@ -659,8 +665,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 `plana`는 창을 띄우고, `--frames`, `--render`, `--rpc`처럼 혼자 도는 실행의 옵션이 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
 
-렌더링 테스트의 기준 그림은 그 테스트가 있는 crate의 `tests/pictures/`에 있고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
-테스트가 새로 그린 그림은 `target/tmp/`에 남습니다.
+다른 그림이 의도한 것이면 `PLANA_RENEW_PICTURES=1 cargo test --workspace`로 다시 만들어 눈으로 확인하고, 이유를 커밋에 적습니다.
 
 ---
 

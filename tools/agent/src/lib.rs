@@ -21,7 +21,6 @@ pub mod launch;
 pub mod material_files;
 pub mod mcp;
 mod network;
-pub mod picture_file;
 pub mod playtest;
 pub mod recorder;
 pub mod recording;

@@ -1,7 +1,5 @@
 //! Pictures of whole screens: letters, images, and what turns, fades and scrolls.
 
-use std::fs::File;
-use std::io::{BufReader, BufWriter};
 use std::path::Path;
 
 use plana_asset::format::{PixelFormat, TextureHeader};
@@ -110,32 +108,10 @@ fn parse(text: &str) -> Json {
     Json::parse(text.as_bytes()).unwrap()
 }
 
-/// The drawn picture is left beside the build for a look at it.
-fn assert_looks_like(picture: &Picture, name: &str, largest_mean_difference: f64) {
-    let drawn = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    let file = BufWriter::new(File::create(&drawn).unwrap());
-    let mut encoder = png::Encoder::new(file, picture.width, picture.height);
-    encoder.set_color(png::ColorType::Rgba);
-    let mut writer = encoder.write_header().unwrap();
-    writer.write_image_data(&picture.rgba8).unwrap();
-
+#[track_caller]
+fn assert_looks_like(picture: &Picture, name: &str) {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pictures");
-    let file = BufReader::new(File::open(folder.join(name)).unwrap());
-    let mut decoder = png::Decoder::new(file);
-    decoder.set_transformations(png::Transformations::ALPHA);
-    let mut reader = decoder.read_info().unwrap();
-    let mut wanted = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut wanted).unwrap();
-    assert_eq!((picture.width, picture.height), (info.width, info.height));
-    let bytes = picture.rgba8.iter().zip(&wanted);
-    let sum: f64 = bytes.map(|(a, b)| f64::from(a.abs_diff(*b))).sum();
-    let difference = sum / (255.0 * wanted.len() as f64);
-    println!("{name}: {difference}");
-    assert!(
-        difference <= largest_mean_difference,
-        "{difference}: {}",
-        drawn.display()
-    );
+    plana_pictures::reviewed::assert_looks_like(picture, &folder.join(name));
 }
 
 #[test]
@@ -162,7 +138,7 @@ fn text_of_two_scripts_is_wrapped_and_aligned() {
         ("story", "root", text("hud.story", "story", "Left")),
     ];
     let picture = show(&mut play, "dusk", root, nodes);
-    assert_looks_like(&picture, "ui_text_mixed.png", 0.002);
+    assert_looks_like(&picture, "ui_text_mixed.png");
 }
 
 fn made_image(side: u32, paint: impl Fn(u32, u32) -> [u8; 4]) -> Texture {
@@ -254,7 +230,7 @@ fn images_are_cut_into_nine_slices_and_a_scrolled_list_is_cut_off_at_its_box() {
             "Padding.Top": "80px", "Padding.Bottom": "80px"}"#,
     );
     let picture = show(&mut play, "night", root, nodes);
-    assert_looks_like(&picture, "ui_image_slices.png", 0.001);
+    assert_looks_like(&picture, "ui_image_slices.png");
 }
 
 #[test]
@@ -292,7 +268,7 @@ fn a_node_fades_and_turns_with_all_that_lies_in_it() {
             "Padding.Top": "120px", "Padding.Bottom": "120px"}"#,
     );
     let picture = show(&mut play, "night", root, nodes);
-    assert_looks_like(&picture, "ui_transform_fade.png", 0.002);
+    assert_looks_like(&picture, "ui_transform_fade.png");
 }
 
 #[test]

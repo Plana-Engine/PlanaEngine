@@ -3,7 +3,6 @@
 mod chaser;
 mod content;
 mod hotel;
-mod pictures;
 mod replays;
 mod reveal;
 mod rounds;
