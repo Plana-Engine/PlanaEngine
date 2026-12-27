@@ -306,7 +306,7 @@ fn stop(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let skipped = stopped.skipped_entities.iter().map(ToString::to_string);
     Ok(json_object! {
         "Stopped": true,
-        "ScenePath": stopped.scene.unwrap_or_default(),
+        "ScenePath": stopped.scene,
         "UnsavedSceneEditEntities": stopped.unsaved_entities,
         "DiscardedEditedEntities": stopped.discarded_entities,
         "SkippedEditEntities": skipped.collect::<Vec<_>>(),

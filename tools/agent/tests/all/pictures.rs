@@ -216,7 +216,7 @@ fn a_capture_from_another_place_leaves_the_camera_and_the_mode_alone() {
     let params = json_object! { "VisualizationMode": "BaseColor", "IncludeBase64": true };
     let shown = studio.run("render_capture", params);
     assert_eq!(shown.get("VisualizationMode").as_str(), Some("BaseColor"));
-    assert_eq!(shown.get("Path").as_str(), Some(""));
+    assert_eq!(shown.find("Path"), Some(&Json::Null));
     assert!(shown.str_or("PngBase64", "").starts_with("iVBORw0KGgo"));
     assert_eq!(shown.get("CenterPixelRgba").elements().len(), 4);
     let shown = studio.run("render_capture", Json::object());

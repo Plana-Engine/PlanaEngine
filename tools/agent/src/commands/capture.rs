@@ -78,9 +78,13 @@ struct Restore {
 fn restore(commands: &mut EditorCommands, params: Restore) -> Result<Json> {
     let metadata = read_capture_metadata(commands.runtime(), &params.path, params.at_sec)?;
     check_version(&metadata)?;
-    let scene = metadata.str_or("Scene", "");
-    let load_scene = params.load_scene && !scene.is_empty();
-    if load_scene {
+    // Older captures say "" for a scene without a file.
+    let scene = metadata
+        .get("Scene")
+        .as_str()
+        .filter(|scene| !scene.is_empty());
+    let scene_to_load = scene.filter(|_| params.load_scene);
+    if let Some(scene) = scene_to_load {
         find_readable_file(commands.runtime(), scene).map_err(|error| {
             let way_out = "pass LoadScene=false to restore onto the scene that is already loaded";
             Error::new(error.code, format!("{}; {way_out}", error.message))
@@ -114,12 +118,12 @@ fn restore(commands: &mut EditorCommands, params: Restore) -> Result<Json> {
     let tick_hz = metadata.get("FixedTickHz").as_u32();
     let mut answer = json_object! {
         "CameraRestored": camera.is_some(),
-        "CameraUuid": camera_uuid.map_or(String::new(), |uuid| uuid.to_string()),
+        "CameraUuid": camera_uuid.map(|uuid| uuid.to_string()),
         "SequencesSeeked": players.len(),
         "FramesStepped": frames_stepped,
         "Warnings": warnings,
         "Scene": scene,
-        "SceneLoaded": load_scene,
+        "SceneLoaded": scene_to_load.is_some(),
         "CapturedBuild": captured_build.clone(),
         "SameCommit": captured_build.get("Commit").as_str() == Some(&build.commit),
         "SameConfig": captured_build.get("Config").as_str() == Some(build.config),
