@@ -11,6 +11,7 @@ use super::{SharedGroups, color_attachment};
 use crate::draw_lists::{DrawList, SurfaceKind};
 use crate::geometry::{Geometry, SURFACE_VERTICES};
 use crate::gpu_types::{PASS_FLAG_NO_SCENE_DEPTH, PbrPushConstants, SkyboxPushConstants};
+use crate::settings::VisualizationMode;
 
 pub const HDR_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
 const VELOCITY_FORMAT: TextureFormat = TextureFormat::Rg16Float;
@@ -39,6 +40,8 @@ type PipelinesOfKinds = [RenderPipeline; SurfaceKind::COUNT];
 pub struct Surfaces {
     depth: PipelinesOfKinds,
     lit: PipelinesOfKinds,
+    /// As `lit`, for all modes but `Lit`. Made when the first of them is shown.
+    debug_views: Option<PipelinesOfKinds>,
     sky: RenderPipeline,
 }
 
@@ -85,6 +88,26 @@ const LIT_TARGETS: [Option<wgpu::ColorTargetState>; 2] = {
     [Some(target(HDR_FORMAT)), Some(target(VELOCITY_FORMAT))]
 };
 
+fn lit_pipelines(gpu: &Gpu, define: Option<&'static str>) -> Result<PipelinesOfKinds> {
+    pipelines_of_kinds(gpu, |kind| {
+        let mut fragment = ShaderEntry::new(
+            "PbrLit",
+            if kind.toon {
+                "FragmentMain"
+            } else {
+                "FragmentMainWithoutToon"
+            },
+        );
+        fragment.shader.define = define;
+        RenderRecipe {
+            fragment: Some(fragment),
+            targets: &LIT_TARGETS,
+            depth: Some(depth_state(false)),
+            ..RenderRecipe::fullscreen("PbrLit", "FragmentMain")
+        }
+    })
+}
+
 impl Surfaces {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         let surface = || RenderRecipe::fullscreen("PbrLit", "FragmentMain");
@@ -96,19 +119,8 @@ impl Surfaces {
                 depth: Some(depth_state(true)),
                 ..surface()
             })?,
-            lit: pipelines_of_kinds(gpu, |kind| {
-                let entry = if kind.toon {
-                    "FragmentMain"
-                } else {
-                    "FragmentMainWithoutToon"
-                };
-                RenderRecipe {
-                    fragment: Some(ShaderEntry::new("PbrLit", entry)),
-                    targets: &LIT_TARGETS,
-                    depth: Some(depth_state(false)),
-                    ..surface()
-                }
-            })?,
+            lit: lit_pipelines(gpu, None)?,
+            debug_views: None,
             sky: gpu.render_pipeline(&RenderRecipe {
                 vertex: ShaderEntry::new("Fullscreen", "FarVertexMain"),
                 targets: &LIT_TARGETS,
@@ -116,6 +128,14 @@ impl Surfaces {
                 ..RenderRecipe::fullscreen("Skybox", "FragmentMain")
             })?,
         })
+    }
+
+    /// Before the first frame in another mode than `Lit`.
+    pub fn prepare(&mut self, gpu: &Gpu, mode: VisualizationMode) -> Result<()> {
+        if mode != VisualizationMode::Lit && self.debug_views.is_none() {
+            self.debug_views = Some(lit_pipelines(gpu, Some("DEBUG_VIEWS"))?);
+        }
+        Ok(())
     }
 
     /// Reads all that passes share.
@@ -170,6 +190,7 @@ impl Surfaces {
         culling: &Culling,
         targets: &SurfaceTargets,
         has_kind: [bool; SurfaceKind::COUNT],
+        mode: VisualizationMode,
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("surfaces and sky"),
@@ -193,7 +214,11 @@ impl Surfaces {
         });
         geometry.set_on(&mut pass);
         let constants = PbrPushConstants::default();
-        draw_kinds(&mut pass, &self.lit, shared, culling, has_kind, &constants);
+        let pipelines = match &self.debug_views {
+            Some(debug_views) if mode != VisualizationMode::Lit => debug_views,
+            _ => &self.lit,
+        };
+        draw_kinds(&mut pass, pipelines, shared, culling, has_kind, &constants);
 
         shared.set_for_drawing(&mut pass, &self.sky);
         let constants = SkyboxPushConstants { shows_sun_disc: 1 };

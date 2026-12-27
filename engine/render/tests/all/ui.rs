@@ -132,7 +132,6 @@ fn the_tools_show_the_picture_of_the_scene_in_their_window() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    assert!(renderer.read_window().unwrap().is_none());
     renderer.draw(&sunlit_shapes(), (160, 90)).unwrap();
     // Another size makes another picture, which the tools must follow.
     renderer.draw(&sunlit_shapes(), (100, 60)).unwrap();

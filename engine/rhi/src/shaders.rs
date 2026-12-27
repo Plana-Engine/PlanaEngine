@@ -1,6 +1,7 @@
 //! Builds Slang modules to SPIR-V with the `slangc` program and keeps the results on disk by the contents of every
 //! file that went into them.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -81,9 +82,21 @@ const OPTIONS: &[&str] = &[
 impl ShaderCompiler {
     pub fn build(&self, shader: &ShaderName) -> Result<BuiltShader> {
         let title = shader.title();
-        self.find_in_cache(shader, &title)
-            .map_or_else(|| self.compile(shader, &title), Ok)
-            .context(format_args!("Shader {title}"))
+        let build = || {
+            let _lock = self.lock_files_of(shader, &title)?;
+            self.find_in_cache(shader, &title)
+                .map_or_else(|| self.compile(shader, &title), Ok)
+        };
+        build().context(format_args!("Shader {title}"))
+    }
+
+    /// Others that want the same shader at the same time, also from another program, wait and then find it finished.
+    fn lock_files_of(&self, shader: &ShaderName, title: &str) -> Result<File> {
+        let path = self.files_of(shader, title).with_extension("lock");
+        std::fs::create_dir_all(&self.cache_folder)
+            .and_then(|()| File::create(&path))
+            .and_then(|file| file.lock().map(|()| file))
+            .map_err(|error| Error::new(ErrorCode::IoFailed, format!("{}: {error}", path.display())))
     }
 
     fn files_of(&self, shader: &ShaderName, title: &str) -> PathBuf {
@@ -126,10 +139,6 @@ impl ShaderCompiler {
     }
 
     fn compile(&self, shader: &ShaderName, title: &str) -> Result<BuiltShader> {
-        std::fs::create_dir_all(&self.cache_folder).map_err(|error| {
-            let folder = self.cache_folder.display();
-            Error::new(ErrorCode::IoFailed, format!("{folder}: {error}"))
-        })?;
         let files = self.files_of(shader, title);
         let sources_file = files.with_extension("d");
         let mut command = Command::new(&self.program);

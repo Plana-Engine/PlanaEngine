@@ -1,4 +1,6 @@
+mod anti_aliasing;
 mod camera;
+mod exposure;
 mod pictures;
 mod post_process;
 mod sky;

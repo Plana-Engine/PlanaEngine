@@ -196,6 +196,8 @@ impl Renderer {
         self.buffers.globals.write(gpu, &[globals]);
         self.buffers.instances.write(gpu, &instances.data);
 
+        self.surfaces
+            .prepare(gpu, scene.post_process.visualization_mode)?;
         let layouts = self.surfaces.lit_pipeline();
         let table = layouts.shared_group(0)?;
         let table = self.assets.textures.group(gpu, table)?;
@@ -268,6 +270,7 @@ impl Renderer {
             &self.culling,
             &self.targets.surfaces,
             instances.has_kind,
+            scene.post_process.visualization_mode,
         );
         let surfaces = &self.targets.surfaces;
         let inputs = PictureInputs {
