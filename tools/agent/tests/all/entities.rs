@@ -14,7 +14,7 @@ use plana_world::components::{GlobalTransform, Mesh, Transform};
 use serde_json::{Value, json};
 
 use crate::yard::{
-    FENCE, FIRST_LAMP as LAMP, MOVER, POST, Yard, at, child_of, count, drifting, text, uuid,
+    self, FENCE, FIRST_LAMP as LAMP, MOVER, POST, Yard, at, child_of, count, drifting, text, uuid,
 };
 
 const NOBODY: &str = "018f3a10-0000-4000-8000-0000000000b9";
@@ -374,6 +374,19 @@ fn the_fields_that_are_given_go_over_those_of_the_primitive() {
     let torus = json!({ "Primitive": "engine://primitives/torus" });
     let refused = yard.refusal("entity_spawn", torus);
     assert!(refused.contains(CAPSULE_MESH_PATH), "{refused}");
+}
+
+#[test]
+fn components_that_are_no_object_are_refused() {
+    let mut yard = Yard::with_prefabs();
+    let odd = json!({ "Primitive": CONE_MESH_PATH, "Components": -1 });
+    let refused = yard.refusal("entity_spawn", odd.clone());
+    assert!(refused.contains("must be a JSON object"), "{refused}");
+
+    // An open prefab puts every new entity under its root.
+    yard.run("scene_load", json!({ "Path": yard::LAMP }));
+    let refused = yard.refusal("entity_spawn", odd);
+    assert!(refused.contains("must be a JSON object"), "{refused}");
 }
 
 #[test]
