@@ -9,6 +9,8 @@ use plana_cli::options::DevelopmentOptions;
 use plana_core::logging::capture;
 use plana_runtime::config::{HeadlessClock, InputRecording, RuntimeConfig};
 
+const SURFACE_CODE: &str = include_str!("../../../../content/shaders/CeramicTile.slang");
+
 fn parse(arguments: &str) -> DevelopmentOptions {
     let arguments = std::iter::once("plana").chain(arguments.split_whitespace());
     DevelopmentOptions::try_parse_from(arguments).unwrap()
@@ -34,6 +36,7 @@ fn a_window_opens_unless_the_run_ends_by_itself() {
     assert!(!config("--frames 3").has_window());
     assert!(!config("--frame-rate 144").has_window());
     assert!(!config("--window --content-check").has_window());
+    assert!(!config("--window --cook-shaders out").has_window());
     for asked in [
         "--rpc {}",
         "--rpc-file asked.txt",
@@ -108,4 +111,45 @@ fn an_unknown_game_is_answered_with_the_closest_one() {
     assert_eq!(answer.status.code(), Some(2));
     let log = String::from_utf8([answer.stdout, answer.stderr].concat()).unwrap();
     assert!(log.contains("horror_sample"), "{log}");
+}
+
+#[test]
+fn shaders_of_a_package_come_with_the_surface_code_of_its_game() {
+    if std::env::var_os("PLANA_SLANG_DIR").is_none() {
+        eprintln!("skipped: the Slang compiler is not here");
+        return;
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let path = folder.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    // The program itself lies in the checkout, whose shaders it finds.
+    let cook = |to: &str| {
+        let mut plana = Command::new(env!("CARGO_BIN_EXE_plana"));
+        plana.arg("--cook-shaders").arg(folder.path().join(to));
+        plana
+            .arg("--game-content-root")
+            .arg(folder.path().join("game"));
+        let answer = plana.output().unwrap();
+        let log = String::from_utf8([answer.stdout, answer.stderr].concat()).unwrap();
+        (answer.status.code(), log)
+    };
+    write("game/materials/glow.slang", SURFACE_CODE);
+    let (exit, log) = cook("cooked");
+    assert_eq!(exit, Some(0), "{log}");
+    let cooked = std::fs::read_dir(folder.path().join("cooked")).unwrap();
+    let names: Vec<_> = cooked
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert!(
+        names.iter().any(|name| name.starts_with("glow")),
+        "{names:?}"
+    );
+
+    write("game/materials/glow.slang", "no shader");
+    let (exit, log) = cook("broken");
+    assert_eq!(exit, Some(1), "{log}");
+    assert!(log.contains("glow"), "{log}");
 }

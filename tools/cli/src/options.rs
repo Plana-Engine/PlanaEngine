@@ -16,7 +16,7 @@ use plana_runtime::config::{GraphicsConfig, GraphicsMode, HeadlessClock, Runtime
 const EXIT_CODES: &str = "\
 Exit codes:
   0  done
-  1  the engine failed to start or run, or --content-check found a wrong file
+  1  the engine failed to start or run, --content-check found a wrong file, or a shader did not compile
   2  bad options
   5  a request of --rpc or --rpc-file failed, or its result says \"Passed\": false";
 
@@ -55,6 +55,9 @@ pub struct DevelopmentOptions {
     /// Do not watch content files (benchmarks; shipping games never watch them)
     #[arg(long, help_heading = CONTENT)]
     pub no_hot_reload: bool,
+    /// Only compile the shaders of the engine and of the game's materials into this folder, for a package
+    #[arg(long, value_name = "DIR", help_heading = CONTENT)]
+    pub cook_shaders: Option<PathBuf>,
 
     /// Frames per second of a run without a window [default: the tick rate]. Another rate draws frames between ticks
     #[arg(long, value_name = "HZ", conflicts_with = "window", help_heading = FRAMES)]
@@ -86,7 +89,8 @@ impl DevelopmentOptions {
             || self.frame_rate.is_some()
             || self.draws_without_window()
             || self.agents.runs_on_request();
-        if self.play.content_check || (runs_on_its_own && !self.play.window) {
+        let has_no_frames = self.play.content_check || self.cook_shaders.is_some();
+        if has_no_frames || (runs_on_its_own && !self.play.window) {
             PlatformMode::Headless
         } else {
             PlatformMode::Window
