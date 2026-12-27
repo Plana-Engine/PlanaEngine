@@ -93,6 +93,7 @@ fn options(folder: &Path, options: &mut EditorOptions) {
     });
     options.start = Some(start);
     options.rebuild = Some(RebuildOptions {
+        outside_game: None,
         packages: PACKAGES.map(str::to_owned).to_vec(),
         game_library: None,
     });

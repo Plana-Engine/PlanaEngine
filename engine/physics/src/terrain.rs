@@ -8,7 +8,7 @@ use plana_world::components::Mesh;
 use plana_world::world::World;
 use plana_world::{Component, Reflect};
 
-pub fn register_landscape(world: &mut World) {
+pub fn register_terrain(world: &mut World) {
     world.register::<GroundCover>();
     world.register::<Terrain>();
 }

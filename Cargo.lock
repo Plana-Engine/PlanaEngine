@@ -3580,6 +3580,7 @@ dependencies = [
  "libc",
  "libloading",
  "log",
+ "memchr",
  "plana_ai",
  "plana_anim",
  "plana_asset",

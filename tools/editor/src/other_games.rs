@@ -23,8 +23,15 @@ use crate::panels::Panels;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameScene {
+    /// Its name in the games folder, or the folder of one that lies elsewhere.
     pub game: String,
     pub path: String,
+}
+
+impl GameScene {
+    fn is_outside(&self) -> bool {
+        Path::new(&self.game).is_absolute()
+    }
 }
 
 /// The scenes of every game in the folder but the open one.
@@ -64,6 +71,10 @@ impl Reopen {
 
     /// `None` when nothing stands in the way.
     fn find_obstacle(&self, cx: &EditorContext) -> Option<String> {
+        // The new Editor builds it, and says what is wrong with it.
+        if self.scene.is_outside() {
+            return None;
+        }
         let game = &self.scene.game;
         let start = cx.program_start;
         let games = start.and_then(|start| start.games_folder.as_ref());
@@ -106,8 +117,10 @@ impl Dialog for Reopen {
         view.title = cx.text("editor.dialog.handoff_title");
         view.confirm = cx.text("editor.dialog.ok");
         view.add_line(format!("'{path}'"));
-        let module = [("module", game.as_str().into())];
-        view.add_line(cx.text_with("editor.dialog.handoff_module", module));
+        if !self.scene.is_outside() {
+            let module = [("module", game.as_str().into())];
+            view.add_line(cx.text_with("editor.dialog.handoff_module", module));
+        }
         let obstacle = self.find_obstacle(cx);
         view.show_confirm = obstacle.is_none() && self.started.is_none();
         if let Some(reason) = obstacle {
@@ -125,10 +138,7 @@ impl Dialog for Reopen {
     }
 
     fn confirm(&mut self, cx: &mut EditorContext, _state: &mut DialogState) -> Next {
-        let asked = Self::new(self.scene.clone());
-        cx.ask_about_unsaved(WorkLostBy::Quitting, move |cx, panels| {
-            asked.reopen(cx, panels);
-        });
+        cx.reopen_in(self.scene.clone());
         Next::Close
     }
 
@@ -150,6 +160,12 @@ impl Dialog for Reopen {
 }
 
 impl EditorContext<'_> {
+    /// A new Editor with that game takes the place of this one, once the person said what to do with unsaved work.
+    pub(crate) fn reopen_in(&mut self, scene: GameScene) {
+        self.ask_about_unsaved(WorkLostBy::Quitting, move |cx, panels| {
+            Reopen::new(scene).reopen(cx, panels);
+        });
+    }
     /// The game that the scene needs, when it is not the open one.
     pub(crate) fn find_other_game_of(&self, path: &str) -> Option<GameScene> {
         let scene = self.runtime().files().read_json(path).ok()?;

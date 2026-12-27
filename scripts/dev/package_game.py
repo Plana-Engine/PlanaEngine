@@ -106,7 +106,8 @@ def package_games(games: dict[str, Path], output: Path) -> None:
     for name, game in games.items():
         cook_shaders(game)
         write_licenses(game)
-        run([tool("plana_cooker"), "--package", game, "--input", BUILD, "--output", output / name])
+        contents = ["--engine-content", REPO_ROOT / "content"]
+        run([tool("plana_cooker"), "--package", game, *contents, "--input", BUILD, "--output", output / name])
         # Everything that its content names is there.
         run([output / name / f"plana_{name}{'.exe' if WINDOWS else ''}", "--content-check"])
 

@@ -1,6 +1,7 @@
 mod agents;
 mod editing;
 mod film;
+mod new_game;
 mod thumbnails;
 
 use std::path::Path;

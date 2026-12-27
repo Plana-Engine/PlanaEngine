@@ -12,7 +12,7 @@ use plana_asset::terrain::Terrain;
 use plana_core::math::{DVec3, Vec2, WorldPosition};
 use plana_physics::character::CharacterController;
 use plana_physics::components::{BodyMotionKind, Collider, RigidBody};
-use plana_physics::landscape::{GroundCover, Terrain as TerrainLook};
+use plana_physics::terrain::{GroundCover, Terrain as TerrainLook};
 use plana_world::components::{GlobalTransform, Mesh};
 use plana_world::entity::EntityId;
 use plana_world::world::World;

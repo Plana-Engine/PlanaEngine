@@ -501,7 +501,16 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   첫 메시지는 실행마다 만든 토큰이고, RPC의 파일 경로는 VFS 논리 경로만 받습니다(막는 대상은 웹 페이지와 다른 OS 계정).
 - **입력 포커스**: 사람의 입력은 뷰포트에 포커스가 있을 때만, 에이전트와 테스트의 입력은 언제나 게임에 갑니다.
 - **실행 파일**: 만드는 동안에는 프로그램 `plana` 하나가 `--game <이름>`으로 게임의 라이브러리를 열고, 플레이어는 게임마다 있는 파일 하나짜리 프로그램(`games/<이름>/src/main.rs`)을 받습니다.
+  엔진 밖의 게임만 `plana_player`와 라이브러리 파일들로 이루어진 패키지가 됩니다.
   플레이어의 프로그램은 `plana_launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
+- **엔진 밖의 게임**: 엔진을 설치해 쓰는 사람의 게임은 아무 데나 있는 폴더이고, `--game`에 그 경로를 줍니다(이름만 주면 `games/`의 게임).
+  엔진 업데이트는 그 폴더를 건드리지 않습니다.
+  만들기(`--new-game`), 코드 넣기(`--add-code`), 패키징(`--package`)은 `plana`에만 있고, 런처와 Editor의 버튼은 `plana`를 부릅니다.
+  코드가 없는 게임은 `template_3d`의 라이브러리로 움직이므로 컴파일러가 필요 없습니다.
+  코드를 넣은 게임은 열 때 게임만 컴파일해 설치된 엔진 라이브러리(`plana_dylib`)에 링크하므로 Hot Reload도 됩니다.
+  여기에 쓰는 엔진 crate의 메타데이터(`sdk/`)와 엔진을 빌드한 것과 같은 컴파일러(`rust/`)는 런처가 필요할 때 받고, Windows의 링크 라이브러리도 들어 있어 Visual Studio가 필요 없습니다.
+  Rust에는 안정된 ABI가 없으므로 게임 라이브러리에 엔진 빌드 번호를 적어 두고, 다른 엔진으로 빌드한 것은 불러오지 않고 다시 빌드합니다.
+  C 코드를 컴파일하는 crate를 게임에 넣을 때만 C 컴파일러를 따로 설치해야 합니다.
 - **실행 옵션**: 두 프로그램에 다 있는 옵션은 `plana_launch::options`에, 만드는 사람의 옵션은 `tools/cli`에 한 번씩만 선언합니다.
   플레이어의 프로그램에 만드는 사람의 옵션을 주면 모르는 옵션이라는 오류로 끝납니다.
 - **배포와 런처**: 소스를 받지 않는 사람에게는 인스톨러(`PlanaEngineSetup.exe`) 하나만 줍니다.
@@ -633,7 +642,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | 빌드 후 Editor / 실행기 메뉴 (Windows) | `run_plana.bat` / `run_plana.bat menu` |
 | 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
-| 새 게임 | `scripts/dev/new_game.py <이름>` |
+| 새 게임 | 저장소 안: `scripts/dev/new_game.py <이름>`, 엔진 밖: `plana --new-game <폴더>` |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
 | 게임 JSON 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
