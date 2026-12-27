@@ -3,12 +3,13 @@
 use std::io::Cursor;
 use std::path::Path;
 
-use ctt_bc7enc_rdo::{self as bc7, bindings::bc7e_compress_block_params as Bc7Settings};
 use half::f16;
 use image::codecs::hdr::HdrDecoder;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, ImageResult, Limits};
 use memchr::memmem;
 use rayon::prelude::*;
+use rustbcx::bc7decomp::ColorRgba;
+use rustbcx::bc7e::{Bc7e, CompressBlockParams};
 use rustbcx::rgbcx::{self, BC4_USE_MODE8_FLAG};
 
 use crate::files::{self, CookedFile};
@@ -331,14 +332,16 @@ impl BlockRowEncoder<'_> {
         }
     }
 
-    fn encode_bc7(&self, blocks: &mut [[u8; BLOCK_BYTES]], settings: &Bc7Settings) {
-        let texels: Vec<u32> = (0..blocks.len())
-            .flat_map(|block| self.texels(block).map(u32::from_le_bytes))
-            .collect();
-        let encoded = bc7::compress_blocks_alloc(blocks.len(), &texels, settings);
-        blocks
-            .as_flattened_mut()
-            .copy_from_slice(bytemuck::cast_slice(&encoded));
+    fn encode_bc7(
+        &self,
+        blocks: &mut [[u8; BLOCK_BYTES]],
+        encoder: Bc7e,
+        settings: &CompressBlockParams,
+    ) {
+        for (index, block) in blocks.iter_mut().enumerate() {
+            let texels = self.texels(index).map(ColorRgba::from);
+            encoder.compress_block(block, &texels, settings);
+        }
     }
 }
 
@@ -351,7 +354,8 @@ fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
     let mut blocks = vec![[0; BLOCK_BYTES]; blocks_per_row * row_count];
     // Quality counts for every channel alike, because textures also hold data. The faster settings ruin a few images
     // with thin lines, such as a crosshair; the slower ones gain nothing on ours.
-    let bc7_settings = bc7::params_init_basic(false);
+    let bc7_settings = CompressBlockParams::basic(false);
+    let bc7_encoder = Bc7e::new();
     blocks
         .par_chunks_mut(blocks_per_row)
         .enumerate()
@@ -364,7 +368,7 @@ fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
             if format == PixelFormat::Bc5Unorm {
                 encoder.encode_bc5(blocks);
             } else {
-                encoder.encode_bc7(blocks, &bc7_settings);
+                encoder.encode_bc7(blocks, bc7_encoder, &bc7_settings);
             }
         });
     blocks.into_flattened()
