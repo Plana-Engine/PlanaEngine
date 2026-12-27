@@ -191,14 +191,12 @@ impl Runtime {
     }
 
     fn note_frame_time(&mut self) {
-        if self.is_warmed_up() {
-            self.times.end_frame(
-                self.stats.frames + 1,
-                self.stats.last_frame_ticks,
-                self.long_frame_ms(),
-                self.systems.timings(),
-            );
-        }
+        self.times.end_frame(
+            self.stats.frames + 1,
+            self.stats.last_frame_ticks,
+            self.long_frame_ms(),
+            self.systems.timings(),
+        );
     }
 
     /// Nothing is drawn meanwhile.
@@ -282,9 +280,7 @@ impl Runtime {
             let start = Instant::now();
             last_tick_sec = self.run_tick(input, span, pace, tick == 0)?;
             self.stats.last_frame_ticks += 1;
-            if self.is_warmed_up() {
-                self.times.note_tick(start);
-            }
+            self.times.note_tick(start);
             game_sec += last_tick_sec;
             if self.holds_ticks(span) {
                 break;
