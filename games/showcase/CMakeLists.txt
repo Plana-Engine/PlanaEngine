@@ -3,6 +3,7 @@ add_library(plana_showcase_lib STATIC
     src/QuitAction.cpp
     src/ViewCamera.cpp
     src/material_showcase/AgedUnits.cpp
+    src/toon_showcase/ToonStage.cpp
     src/LevelVariants.cpp
     src/magic_showcase/FilmShots.cpp
     src/magic_showcase/SpellCast.cpp
