@@ -996,7 +996,6 @@ dependencies = [
  "plana_platform",
  "plana_playtest",
  "plana_render_extract",
- "plana_runtime",
  "plana_world",
  "tempfile",
 ]
@@ -3351,7 +3350,6 @@ dependencies = [
  "plana_anim",
  "plana_asset",
  "plana_core",
- "plana_derive",
  "plana_physics",
  "plana_platform",
  "plana_world",
@@ -3550,7 +3548,6 @@ dependencies = [
  "plana_audio",
  "plana_cooker",
  "plana_core",
- "plana_derive",
  "plana_engine_library",
  "plana_gameplay",
  "plana_net",
@@ -4525,9 +4522,7 @@ dependencies = [
  "plana_gameplay",
  "plana_launch",
  "plana_physics",
- "plana_platform",
  "plana_playtest",
- "plana_runtime",
  "plana_world",
 ]
 

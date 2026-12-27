@@ -67,9 +67,6 @@ struct UnorderedPair {
     first_reads: Vec<&'static str>,
 }
 
-/// Is told about each system before (`false`) and after (`true`) it ran.
-type Observer<S> = Box<dyn FnMut(&System<S>, bool)>;
-
 pub struct Scheduler<S: Stage = SystemStage> {
     entries: Vec<Entry<S>>,
     /// `None` until it is built, and after each change of the systems.
@@ -77,7 +74,6 @@ pub struct Scheduler<S: Stage = SystemStage> {
     tie_order_seed: Option<u64>,
     /// Of the last `build`.
     build_error: Option<String>,
-    observer: Option<Observer<S>>,
 }
 
 impl<S: Stage> Default for Scheduler<S> {
@@ -87,7 +83,6 @@ impl<S: Stage> Default for Scheduler<S> {
             schedule: None,
             tie_order_seed: None,
             build_error: None,
-            observer: None,
         }
     }
 }
@@ -164,20 +159,13 @@ impl<S: Stage> Scheduler<S> {
         Ok(())
     }
 
-    fn remove_where(&mut self, mut matches: impl FnMut(&str) -> bool) -> usize {
-        let before = self.entries.len();
-        self.entries.retain(|entry| !matches(&entry.system.name));
-        let removed = before - self.entries.len();
-        if removed > 0 {
-            self.schedule = None;
-        }
-        removed
-    }
     pub fn remove(&mut self, name: &str) -> bool {
-        self.remove_where(|system| system == name) > 0
-    }
-    pub fn remove_with_prefix(&mut self, prefix: &str) -> usize {
-        self.remove_where(|system| system.starts_with(prefix))
+        let Some(index) = self.index_of(name) else {
+            return false;
+        };
+        self.entries.remove(index);
+        self.schedule = None;
+        true
     }
 
     fn index_of(&self, name: &str) -> Option<usize> {
@@ -216,9 +204,6 @@ impl<S: Stage> Scheduler<S> {
     }
     pub fn is_built(&self) -> bool {
         self.schedule.is_some()
-    }
-    pub fn set_observer(&mut self, observer: impl FnMut(&System<S>, bool) + 'static) {
-        self.observer = Some(Box::new(observer));
     }
 
     /// Systems without an order between them run in another order for each seed, so that tests find what is missing.
@@ -635,13 +620,7 @@ impl<S: Stage> Scheduler<S> {
                 continue;
             }
             let started = Instant::now();
-            if let Some(observer) = &mut self.observer {
-                observer(system, false);
-            }
             (system.run)(world);
-            if let Some(observer) = &mut self.observer {
-                observer(system, true);
-            }
             let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
             timing.run_count += 1;
             timing.last_ms = elapsed_ms;

@@ -4,6 +4,7 @@
 extern crate plana_ai as _;
 extern crate plana_anim as _;
 extern crate plana_asset as _;
+extern crate plana_core as _;
 extern crate plana_particles as _;
 extern crate plana_physics as _;
 extern crate plana_platform as _;

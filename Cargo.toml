@@ -31,7 +31,6 @@ members = [
     "tools/playtest",
     "tests/repository",
 ]
-exclude = ["trials"]
 # What `cargo build` makes: all that a person needs to play the games and to edit them.
 default-members = ["games/*", "tools/cli", "tools/cooker"]
 
