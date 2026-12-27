@@ -29,6 +29,16 @@ pub enum FieldOwner {
     Tuning(&'static str),
 }
 
+/// How a row shows and edits a value.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ValueShape {
+    /// By the kind of its field.
+    #[default]
+    Plain,
+    /// `current` lists keys of [life, value], each value of the field's kind.
+    LifeKeys,
+}
+
 /// A field of its owner, or a value inside one.
 #[derive(Clone)]
 pub struct FieldValue {
@@ -36,6 +46,7 @@ pub struct FieldValue {
     /// Where the value is in the owner's JSON, outermost key first; an element of a list by its place.
     pub path: Vec<String>,
     pub field: &'static FieldInfo,
+    pub shape: ValueShape,
     /// What it starts from while the optional field `is_unset`.
     pub current: Json,
     /// Only the row's tick sets it.
@@ -49,9 +60,13 @@ pub struct FieldValue {
 pub enum ValueNotice {
     NotANumber,
     NotJson,
+    NotAColor,
+    MostKeys(usize),
     AtLeast(f64),
     AtMost(f64),
     Rounded,
+    /// The typed names that are no keys.
+    UnknownKeys(String),
 }
 
 impl ValueNotice {
@@ -59,9 +74,19 @@ impl ValueNotice {
         match self {
             Self::NotANumber => cx.say("editor.value.not_a_number"),
             Self::NotJson => cx.say("editor.value.not_json"),
+            Self::NotAColor => cx.say("editor.value.not_a_color"),
+            Self::MostKeys(most) => {
+                cx.say_with("editor.value.max_keys", [("high", (*most).into())]);
+            }
             Self::AtLeast(low) => cx.say_with("editor.value.at_least", [("low", (*low).into())]),
             Self::AtMost(high) => cx.say_with("editor.value.at_most", [("high", (*high).into())]),
             Self::Rounded => cx.say("editor.value.rounded"),
+            Self::UnknownKeys(names) => {
+                cx.say_with(
+                    "editor.value.unknown_keys",
+                    [("names", names.as_str().into())],
+                );
+            }
         }
     }
 }
@@ -146,6 +171,7 @@ impl FieldValue {
             owner,
             path,
             field,
+            shape: ValueShape::Plain,
             current: start_of_unset.unwrap_or(held).clone(),
             is_unset: start_of_unset.is_some(),
             start: None,
@@ -155,6 +181,13 @@ impl FieldValue {
     /// Both are the same field of the same thing, whatever it holds.
     pub fn is_same_field(&self, other: &Self) -> bool {
         self.owner == other.owner && self.path == other.path
+    }
+    pub(crate) fn is_color(&self) -> bool {
+        self.field.flags.linear_color
+    }
+    /// A click on its row opens the value editor.
+    pub(crate) fn opens_editor(&self) -> bool {
+        self.is_color() || self.shape == ValueShape::LifeKeys
     }
     /// The JSON of the field in its owner's file.
     pub(crate) fn held(&self) -> Json {
@@ -220,7 +253,7 @@ impl FieldValue {
         item
     }
     fn describe_vector(&self, size: usize, item: &mut EditorFieldItem) {
-        let is_color = self.field.flags.linear_color;
+        let is_color = self.is_color();
         // The narrow fields of a vector have no room for the unit.
         let (name, unit) = split_unit(name_in_group(self.field));
         if !unit.is_empty() {
@@ -350,6 +383,16 @@ impl FieldValue {
         }
         edited
     }
+}
+
+pub(crate) fn read_at<'a>(values: &'a Json, path: &[String]) -> &'a Json {
+    path.iter().fold(values, |values, key| {
+        let element = key
+            .parse()
+            .ok()
+            .and_then(|place: usize| values.elements().get(place));
+        element.unwrap_or_else(|| values.get(key))
+    })
 }
 
 /// What `tuning_patch` takes to set the value at `path`; `live` is the tuning's JSON now.

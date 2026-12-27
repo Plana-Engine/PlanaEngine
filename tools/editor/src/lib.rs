@@ -1,7 +1,9 @@
 //! The Editor: a frame of docked panels around the running game. A person edits here with the same commands as an AI
 //! agent (`plana_agent`).
 
+pub mod color;
 mod commands;
+mod component_rows;
 mod content_kind;
 pub mod context;
 pub mod dialogs;
@@ -13,8 +15,10 @@ mod entity_notes;
 pub mod fields;
 pub mod git_checkout;
 pub mod help_topics;
+pub mod input_keys;
 pub mod keymap;
 pub mod layout;
+pub mod life_keys;
 mod menus;
 pub mod names;
 pub mod panel;
@@ -24,10 +28,12 @@ mod pointer_drag;
 pub mod preferences;
 mod scenes;
 pub mod selection;
+mod shape_painter;
 pub mod shell;
 mod shell_state;
 pub mod shell_view;
 pub mod shortcuts;
+mod value_drawings;
 mod viewport;
 
 pub use editor::{Editor, EditorOptions, RunningEditor};

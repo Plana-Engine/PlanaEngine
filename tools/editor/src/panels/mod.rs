@@ -7,18 +7,24 @@
 //!
 //! A row of the panel in a menu, and a key, name a `ShortcutCommand`, which `commands::run_command` runs.
 
-mod details;
+pub(crate) mod details;
 mod dialog;
+pub(crate) mod environment_mixer;
 mod help;
 mod outliner;
 mod preferences;
+pub(crate) mod project_settings;
+mod value_editor;
 pub(crate) mod waiting;
 
 pub use details::{Details, EditorDetails};
 pub use dialog::DialogPanel;
+pub use environment_mixer::{EditorEnvironmentMixer, EnvironmentMixer};
 pub use help::{EditorHelp, HelpWindow};
 pub use outliner::{EditorEntityItem, EditorOutliner, Outliner};
 pub use preferences::{EditorKeyItem, EditorPreferences, PreferencesWindow};
+pub use project_settings::{EditorProjectSettings, ProjectSettings};
+pub use value_editor::{EditorValue, ValueEditor};
 
 use crate::panel::{AnyPanel, screen_of};
 use crate::shell::PanelScreen;
@@ -71,7 +77,10 @@ macro_rules! panels {
 panels! {
     outliner: Outliner,
     details: Details,
+    environment_mixer: EnvironmentMixer,
     preferences: PreferencesWindow,
+    project_settings: ProjectSettings,
+    value_editor: ValueEditor,
     help: HelpWindow,
     dialog: DialogPanel,
 }

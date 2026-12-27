@@ -344,7 +344,9 @@ impl Editor {
             panels.dialog.take_keys(&mut cx, input, frame.delta_sec());
         } else if is_escape && cx.desk.waiting_link.take().is_some() {
             // Only the picking ends.
-        } else if panels.preferences.is_waiting_for_key() {
+        } else if panels.preferences.is_waiting_for_key()
+            || panels.project_settings.is_waiting_for_key()
+        {
             // The key is for the window.
         } else if is_escape && !cx.game_has_input() && cx.shell.typed_field().is_none() {
             if cx.desk.open_window.is_some() {
@@ -418,7 +420,9 @@ impl Editor {
         let is_flying = !game_has_input && input.is_key_down(KeyCode::MouseRight);
         let (mut cx, panels) = self.split(commands);
         let is_left = cx.desk.viewport_has_focus || typed.is_some() || panels.dialog.is_open();
-        if panels.preferences.take_key(&mut cx, input, is_left) {
+        if panels.preferences.take_key(&mut cx, input, is_left)
+            || panels.project_settings.take_key(&mut cx, input, is_left)
+        {
             return;
         }
         for (place, shortcut) in SHORTCUTS.iter().enumerate() {

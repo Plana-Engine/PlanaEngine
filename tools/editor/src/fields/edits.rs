@@ -9,11 +9,14 @@ use plana_core::reflect::{FieldFilter, FieldKind, FieldValue as _, TypeInfo};
 use plana_core::uuid::Uuid;
 use plana_ui::resources::UiRequestedAction;
 
-use crate::context::EditorContext;
+use crate::context::{EditorContext, Window};
 use crate::entity_links::LinkField;
-use crate::fields::rows::{FieldButton, RowSource};
+use crate::fields::EditorFieldItem;
+use crate::fields::rows::{FieldButton, FieldRow, RowSource, ShownRows};
 use crate::fields::value::{FieldOwner, FieldValue, is_number_drag, make_tuning_patch};
+use crate::panels::{details, environment_mixer, project_settings};
 use crate::play::PlayState;
+use crate::value_drawings::draw_previews;
 
 /// What the rows of all panels share.
 #[derive(Default)]
@@ -22,6 +25,15 @@ pub struct FieldEditing {
     /// changed since the rows were made.
     pub edited_entities: Vec<Uuid>,
     pub typed_angles: TypedAngles,
+    /// By the name of the list.
+    shown_rows: HashMap<&'static str, ShownRows>,
+}
+
+impl FieldEditing {
+    pub(crate) fn shown_rows(&self, list: &str) -> &ShownRows {
+        static NONE: ShownRows = ShownRows::NONE;
+        self.shown_rows.get(list).unwrap_or(&NONE)
+    }
 }
 
 /// The angles that a person typed into rotations. A rotation alone reads back as other angles that mean the same (100,
@@ -59,17 +71,47 @@ impl TypedAngles {
 }
 
 impl EditorContext<'_> {
-    /// Every kind of row but an opener, whose panel knows what is open.
-    pub(crate) fn run_field_action(&mut self, row: &RowSource, asked: &UiRequestedAction) {
-        match row {
-            RowSource::Opener { removes, .. } => {
-                if let Some(owner) = removes {
-                    self.remove_component(owner);
-                }
-            }
-            RowSource::Button { owner, button } => self.run_field_button(owner, *button),
-            RowSource::Value(value) => self.run_value_action(value, asked),
+    /// Makes these the rows of the list, and returns what it shows of them.
+    pub(crate) fn show_rows(
+        &mut self,
+        list: &'static str,
+        mut rows: Vec<FieldRow>,
+    ) -> Vec<EditorFieldItem> {
+        draw_previews(self.shell, list, &mut rows);
+        let rows = rows.into_iter().map(|row| (row.item, row.source));
+        let (items, sources) = rows.unzip();
+        self.fields.shown_rows.insert(list, ShownRows(sources));
+        items
+    }
+    /// The list that the value editor works for.
+    pub(crate) fn front_field_list(&self) -> &'static str {
+        if self.desk.open_window == Some(Window::ProjectSettings) {
+            project_settings::LIST
+        } else if self.shell.selected_tab("details").text() == "env_mixer" {
+            environment_mixer::LIST
+        } else {
+            details::LIST
         }
+    }
+
+    /// Does what a row of the list was asked for. Returns the section that the person opens or closes with it: its panel
+    /// knows which are open.
+    pub(crate) fn answer_row(&mut self, list: &str, asked: &UiRequestedAction) -> Option<String> {
+        match self.fields.shown_rows(list).find(asked)?.clone() {
+            RowSource::Opener {
+                removes, section, ..
+            } => {
+                if asked.action.text() != "editor.field_remove" {
+                    return Some(section);
+                }
+                self.remove_component(&removes?);
+            }
+            RowSource::Button { owner, button } => self.run_field_button(&owner, button),
+            RowSource::Value(value) => self.run_value_action(&value, asked),
+            RowSource::Keys(keys) => self.type_keys(&keys, asked),
+            RowSource::Heading => {}
+        }
+        None
     }
 
     fn run_value_action(&mut self, value: &FieldValue, asked: &UiRequestedAction) {
@@ -77,6 +119,12 @@ impl EditorContext<'_> {
             "editor.field_reset" => self.edit_field(value, false, |_, _| value.start.clone()),
             "editor.field_pick" => self.pick_link(value, false),
             "editor.field_pick_in_viewport" => self.pick_link(value, true),
+            "editor.field_open" => {
+                if !value.is_unset {
+                    let value = value.clone();
+                    self.later(move |_, panels| panels.value_editor.toggle(&value));
+                }
+            }
             "editor.field_drop" => self.drop_on_field(value, &asked.text),
             _ => self.change_field(value, asked),
         }
@@ -207,15 +255,16 @@ impl EditorContext<'_> {
                 fields.set(value.field.key, changed.clone());
                 self.edit_component(*entity, name, &fields);
             }
-            FieldOwner::Tuning(name) => {
-                let live = self.world().tuning_to_json(name, FieldFilter::Saved);
-                let patch = make_tuning_patch(&live, &value.path, changed.clone());
-                self.run(
-                    "tuning_patch",
-                    &json_object! { "Domain": *name, "Patch": patch },
-                );
-            }
+            FieldOwner::Tuning(name) => self.edit_tuning(name, &value.path, changed.clone()),
         }
+    }
+    pub(crate) fn edit_tuning(&mut self, name: &str, path: &[String], value: Json) {
+        let live = self.world().tuning_to_json(name, FieldFilter::Saved);
+        let patch = make_tuning_patch(&live, path, value);
+        self.run(
+            "tuning_patch",
+            &json_object! { "Domain": name, "Patch": patch },
+        );
     }
 
     fn remove_component(&mut self, owner: &FieldOwner) {

@@ -10,6 +10,7 @@ use plana_ui::resources::UiRequestedAction;
 
 use crate::fields::value::{FieldOwner, FieldValue};
 use crate::fields::{EditorFieldItem, row_file};
+use crate::input_keys::KeyRow;
 use crate::names::{matches_search, space_words};
 
 const ADVANCED: &str = "Advanced";
@@ -46,6 +47,10 @@ pub enum RowSource {
         owner: FieldOwner,
         button: FieldButton,
     },
+    /// The keys of an input action.
+    Keys(KeyRow),
+    /// Text over the rows below it.
+    Heading,
 }
 
 pub struct FieldRow {
@@ -53,7 +58,7 @@ pub struct FieldRow {
     pub item: EditorFieldItem,
 }
 
-/// Which rows are open. Sections start open and groups closed; a click on the row flips one.
+/// Which rows are open. Sections start open and most groups closed; a click on the row flips one.
 #[derive(Clone, Copy)]
 pub struct Sections<'a> {
     pub flipped: &'a BTreeSet<String>,
@@ -80,8 +85,8 @@ pub struct FieldRows<'a> {
 }
 
 /// The rows of a list as they show, by their place in it.
-#[derive(Default)]
-pub struct ShownRows(Vec<RowSource>);
+#[derive(Clone, Default)]
+pub struct ShownRows(pub(crate) Vec<RowSource>);
 
 /// Only what a file keeps gets a row: anything else is what the running game computes.
 pub(crate) fn is_shown(field: &FieldInfo) -> bool {
@@ -115,7 +120,18 @@ impl<'a> FieldRows<'a> {
 
     /// Adds a row that opens and closes, and returns whether the rows under it are to follow.
     pub fn add_opener(&mut self, level: Level, name: String, label: String) -> bool {
-        let starts_open = level == Level::Section;
+        self.add_opener_with(level, name, label, level == Level::Section)
+    }
+    pub fn add_group(&mut self, name: String, label: String, starts_open: bool) -> bool {
+        self.add_opener_with(Level::Group, name, label, starts_open)
+    }
+    fn add_opener_with(
+        &mut self,
+        level: Level,
+        name: String,
+        label: String,
+        starts_open: bool,
+    ) -> bool {
         let is_flipped = self.sections.flipped.contains(&name);
         let is_open = self.sections.shows_all || starts_open != is_flipped;
         let template = match level {
@@ -147,7 +163,13 @@ impl<'a> FieldRows<'a> {
     /// Adds the section's header, and under it a row for each field: the plain ones, then the "Group.Field" ones under a
     /// row for each group unless all are in one. Advanced fields come last, under an Advanced row of the section or of
     /// their group.
-    pub fn add_section(&mut self, section: &Section, info: &'static TypeInfo, values: &Json) {
+    /// Returns whether the section is open.
+    pub fn add_section(
+        &mut self,
+        section: &Section,
+        info: &'static TypeInfo,
+        values: &Json,
+    ) -> bool {
         let label = section.label.clone();
         let is_open = self.add_opener(Level::Section, section.name.to_owned(), label);
         if section.is_removable
@@ -158,7 +180,7 @@ impl<'a> FieldRows<'a> {
             header.item.checked = true;
         }
         if !is_open {
-            return;
+            return false;
         }
         let mut groups = Vec::new();
         for field in info.fields.iter().filter(|field| is_shown(field)) {
@@ -169,7 +191,7 @@ impl<'a> FieldRows<'a> {
         }
         if let [group] = groups[..] {
             self.add_group_fields(section, info, values, group);
-            return;
+            return true;
         }
         self.add_group_fields(section, info, values, None);
         groups.sort_by_key(|group| *group == Some(ADVANCED));
@@ -179,6 +201,7 @@ impl<'a> FieldRows<'a> {
                 self.add_group_fields(section, info, values, Some(group));
             }
         }
+        true
     }
 
     fn add_group_fields(
@@ -217,6 +240,9 @@ impl<'a> FieldRows<'a> {
             source: RowSource::Value(value),
         });
     }
+    pub(crate) fn add_row(&mut self, source: RowSource, item: EditorFieldItem) {
+        self.rows.push(FieldRow { source, item });
+    }
     pub fn add_button(&mut self, owner: FieldOwner, button: FieldButton, label: String) {
         self.rows.push(FieldRow {
             source: RowSource::Button { owner, button },
@@ -228,14 +254,16 @@ impl<'a> FieldRows<'a> {
         });
     }
 
-    /// The rows that match the search, ready to show. An opener that matches keeps all its rows; any other keeps the
-    /// matching ones, and itself only when one is left.
-    pub fn finish(mut self, search: &str) -> (Vec<EditorFieldItem>, ShownRows) {
-        if !search.is_empty() {
-            self.rows = keep_matching(self.rows, search);
-        }
+    /// The rows that match the search. An opener that matches keeps all its rows; any other keeps the matching ones, and
+    /// itself only when one is left.
+    pub fn finish(self, search: &str) -> Vec<FieldRow> {
+        let mut rows = if search.is_empty() {
+            self.rows
+        } else {
+            keep_matching(self.rows, search)
+        };
         let mut uses: HashMap<String, u32> = HashMap::new();
-        for row in &mut self.rows {
+        for row in &mut rows {
             let mut key = row.source.key();
             // Two headings of one owner can still be alike.
             let before = uses.entry(key.clone()).or_default();
@@ -245,9 +273,7 @@ impl<'a> FieldRows<'a> {
             *before += 1;
             row.item.key = key;
         }
-        let rows = self.rows.into_iter().map(|row| (row.item, row.source));
-        let (items, sources) = rows.unzip();
-        (items, ShownRows(sources))
+        rows
     }
 }
 
@@ -267,6 +293,8 @@ impl RowSource {
             Self::Opener { level, section, .. } => format!("{level:?}|{section}"),
             Self::Value(value) => format!("{}|{}", value.owner.key(), value.path.join("|")),
             Self::Button { owner, button } => format!("{button:?}|{}", owner.key()),
+            Self::Keys(keys) => format!("{}|{}", KeyRow::OWNER, keys.path.join("|")),
+            Self::Heading => "Heading".to_owned(),
         }
     }
 }
@@ -299,6 +327,7 @@ fn keep_matching(rows: Vec<FieldRow>, search: &str) -> Vec<FieldRow> {
                     Some(RowSource::Button { owner: before, .. }) => before == owner,
                     _ => false,
                 },
+                RowSource::Keys(_) | RowSource::Heading => false,
             };
         let is_under_match = |above: &[Above]| above.iter().any(|above| above.matches);
         if let RowSource::Opener { level, .. } = row.source {
@@ -341,6 +370,7 @@ impl FieldRow {
 }
 
 impl ShownRows {
+    pub(crate) const NONE: Self = Self(Vec::new());
     pub fn find(&self, asked: &UiRequestedAction) -> Option<&RowSource> {
         self.0.get(asked.item? as usize)
     }
@@ -349,6 +379,13 @@ impl ShownRows {
     }
     pub fn iter(&self) -> impl Iterator<Item = &RowSource> {
         self.0.iter()
+    }
+    pub fn find_value(&self, wanted: &FieldValue) -> Option<(usize, &FieldValue)> {
+        let mut rows = self.0.iter().enumerate();
+        rows.find_map(|(place, row)| match row {
+            RowSource::Value(value) if value.is_same_field(wanted) => Some((place, value)),
+            _ => None,
+        })
     }
     pub fn place_of_section(&self, name: &str) -> Option<usize> {
         self.0.iter().position(|row| {

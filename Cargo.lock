@@ -2150,6 +2150,7 @@ dependencies = [
  "plana_physics",
  "plana_platform",
  "plana_render",
+ "plana_render_extract",
  "plana_runtime",
  "plana_ui",
  "plana_world",

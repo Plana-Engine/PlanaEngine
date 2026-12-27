@@ -2,6 +2,7 @@
 
 mod edits;
 mod numbers;
+mod open_value;
 mod rows;
 mod value;
 
@@ -9,10 +10,15 @@ use plana_core::string_id::StringId;
 use plana_world::Reflect;
 
 pub use edits::{FieldEditing, TypedAngles};
+pub(crate) use numbers::keep_three_digits;
 pub use numbers::{parse_number, show_number, split_unit};
+pub(crate) use open_value::round_life;
+pub use open_value::{OpenValue, ValueEdit};
+
 pub(crate) use rows::is_shown;
 pub use rows::{FieldButton, FieldRow, FieldRows, Level, RowSource, Section, Sections, ShownRows};
-pub use value::{FieldOwner, FieldValue, ValueNotice};
+pub(crate) use value::read_at;
+pub use value::{FieldOwner, FieldValue, ValueNotice, ValueShape};
 
 /// A file for `EditorFieldItem::template`.
 pub(crate) fn row_file(name: &str) -> String {

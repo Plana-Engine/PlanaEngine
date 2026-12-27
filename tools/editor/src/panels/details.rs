@@ -1,30 +1,25 @@
 //! The Details page: the components of the selected entity. An edit goes to every selected one.
 
-use plana_agent::EditSource;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::uuid::Uuid;
 use plana_ui::resources::UiRequestedAction;
 use plana_world::components::{Name, Transform};
 use plana_world::entity::EntityId;
-use plana_world::pool::AnyPool;
 use plana_world::prefab::Prefab;
 use plana_world::prefab::authoring::find_instance_of;
-use plana_world::scene::edits::EditKind;
 use plana_world::world::World;
 use plana_world::{Reflect, Resource};
 
+use crate::component_rows::{add_component_rows, component_of, is_edited_by_people};
 use crate::context::EditorContext;
 use crate::dialogs::{DialogChoice, Picker};
 use crate::entity_notes::list_entity_notes;
-use crate::fields::{
-    EditorFieldItem, FieldOwner, FieldRow, FieldRows, RowSource, Section, Sections, ShownRows,
-    is_shown,
-};
+use crate::fields::{EditorFieldItem, FieldRow, FieldRows, Section, Sections, ShownRows};
 use crate::names::{UNSAVED_MARK, entity_label, file_name, space_words};
 use crate::panel::{Panel, PanelAction};
 
-const LIST: &str = "inspector_rows";
+pub(crate) const LIST: &str = "inspector_rows";
 
 /// What the Details page shows
 #[derive(Clone, Debug, Reflect, Resource)]
@@ -41,35 +36,9 @@ pub struct EditorDetails {
 #[derive(Default)]
 pub struct Details {
     search: String,
-    rows: ShownRows,
     shown_entity: Option<EntityId>,
     /// A component that was added, to scroll to.
     added: Option<&'static str>,
-}
-
-/// False for a component that only holds what the running game computes; agents read that with `entity_inspect`.
-fn is_edited_by_people(pool: &dyn AnyPool) -> bool {
-    let fields = &pool.info().fields;
-    pool.is_editable() && (fields.is_empty() || fields.iter().any(is_shown))
-}
-
-/// What the component held before anyone changed the entity: the prefab's values, or else the defaults.
-fn read_start_values(world: &World, entity: EntityId, pool: &dyn AnyPool) -> Json {
-    let mut values = pool.default_json();
-    let of_prefab = || {
-        let instance = find_instance_of(world, entity)?;
-        let template = world.prefabs.find(&instance.prefab)?;
-        let mut parts = template.entities.iter();
-        let part = parts.find(|part| Some(part.uuid) == instance.local_uuid)?;
-        let root = world.entities().uuid(instance.root)?;
-        Some(template.instance_components(world, root, part))
-    };
-    if let Some(components) = of_prefab() {
-        for (key, value) in components.get(pool.info().name).members() {
-            values.set(key, value.clone());
-        }
-    }
-    values
 }
 
 fn is_under_instance(world: &World, entity: EntityId) -> bool {
@@ -137,13 +106,8 @@ impl Details {
         note
     }
 
-    fn list_component_rows(
-        &self,
-        cx: &EditorContext,
-        entity: EntityId,
-    ) -> (Vec<EditorFieldItem>, ShownRows) {
+    fn list_components(&self, cx: &EditorContext, entity: EntityId) -> Vec<FieldRow> {
         let world = cx.world();
-        let uuid = world.entities().uuid(entity).unwrap_or_default();
         let mut rows = FieldRows::new(Sections {
             flipped: &cx.layout.flipped_sections,
             shows_all: !self.search.is_empty(),
@@ -152,26 +116,15 @@ impl Details {
         let mut pools = world.pools_of(entity);
         pools.sort_by_key(|pool| pool.info().name != Transform::NAME);
         for pool in pools.into_iter().filter(|pool| is_edited_by_people(*pool)) {
-            let info = pool.info();
+            let name = pool.info().name;
             let section = Section {
-                name: info.name,
-                label: space_words(info.name),
-                owner: FieldOwner::Component {
-                    entity: uuid,
-                    name: info.name,
-                },
+                name,
+                label: space_words(name),
+                owner: component_of(world, entity, name),
                 path: &[],
-                is_removable: info.name != Name::NAME,
+                is_removable: name != Name::NAME,
             };
-            let first = rows.len();
-            let values = cx.read_owner(&section.owner).unwrap_or_default();
-            rows.add_section(&section, info, &values);
-            let start_values = read_start_values(world, entity, pool);
-            for row in rows.since(first) {
-                row.offer_reset(&start_values);
-                cx.show_link(row);
-                mark_unsaved(cx, row);
-            }
+            add_component_rows(cx, &mut rows, &section, entity, pool);
         }
         rows.finish(&self.search)
     }
@@ -179,7 +132,9 @@ impl Details {
     fn scroll_to_added(&mut self, cx: &mut EditorContext) {
         const SHOWN_ROWS: usize = 4;
         let added = self.added.take();
-        if let Some(place) = added.and_then(|name| self.rows.place_of_section(name)) {
+        if let Some(place) =
+            added.and_then(|name| cx.fields.shown_rows(LIST).place_of_section(name))
+        {
             let pixels = ShownRows::pixels_of(place, SHOWN_ROWS);
             cx.shell.scroll_into_view(LIST, pixels.start, pixels.end);
         }
@@ -261,43 +216,6 @@ impl Details {
     }
 }
 
-fn mark_unsaved(cx: &EditorContext, row: &mut FieldRow) {
-    let RowSource::Value(value) = &row.source else {
-        return;
-    };
-    let FieldOwner::Component { entity, name } = value.owner else {
-        return;
-    };
-    // Every field of a new entity is unsaved, which its title says once.
-    let edits = cx.runtime().scene_edits().find(entity);
-    let Some(edits) = edits.filter(|edits| edits.kind != EditKind::Spawned) else {
-        return;
-    };
-    let is_name = name == Name::NAME;
-    let is_unsaved = if is_name {
-        edits.new_name().is_some()
-    } else {
-        let changed = edits.changed_fields.get(name);
-        changed.is_some_and(|changed| changed.contains(value.field.key))
-    };
-    if !is_unsaved {
-        return;
-    }
-    let last_editor = cx.commands.undo_stack().find_last_editor(
-        cx.runtime(),
-        entity,
-        (!is_name).then_some(name),
-        Some(value.field.key),
-    );
-    let (mark, tip) = if last_editor.is_some_and(EditSource::is_agent) {
-        (" * AI", "editor.details.not_saved_by_ai")
-    } else {
-        (UNSAVED_MARK, "editor.details.not_saved")
-    };
-    let tip = cx.text_with(tip, [("tip", row.item.tip.as_str().into())]);
-    row.mark_unsaved(mark, tip);
-}
-
 impl Panel for Details {
     const SCREEN: &'static str = "engine://editor/ui/panels/details.ui.json";
     const PARENT: &'static str = "details";
@@ -314,18 +232,11 @@ impl Panel for Details {
     const FIELD_LIST: Option<&'static str> = Some(LIST);
 
     fn run_row_action(&mut self, cx: &mut EditorContext, asked: &UiRequestedAction) {
-        let Some(row) = self.rows.find(asked) else {
-            return;
-        };
-        if let RowSource::Opener { section, .. } = row
-            && asked.action.text() != "editor.field_remove"
+        // A search shows every section open, so there is nothing to close until it is cleared.
+        if let Some(section) = cx.answer_row(LIST, asked)
+            && self.search.is_empty()
         {
-            // A search shows every section open, so there is nothing to close until it is cleared.
-            if self.search.is_empty() {
-                cx.layout.flip_section(section);
-            }
-        } else {
-            cx.run_field_action(row, asked);
+            cx.layout.flip_section(&section);
         }
     }
 
@@ -345,7 +256,7 @@ impl Panel for Details {
         let search = self.search.clone();
         let world = cx.world();
         let Some(entity) = active.filter(|active| world.entities().is_alive(*active)) else {
-            self.rows = ShownRows::default();
+            cx.show_rows(LIST, Vec::new());
             *cx.shell.view() = EditorDetails {
                 title: cx.shell.text("editor.details.nothing_selected"),
                 note: cx.shell.text("editor.details.select_hint"),
@@ -367,19 +278,19 @@ impl Panel for Details {
         }
         let mut note = Self::describe_note(cx, entity);
         let can_open_prefab = find_instance_of(world, entity).is_some();
-        let (items, rows) = self.list_component_rows(cx, entity);
+        let rows = self.list_components(cx, entity);
+        let rows = cx.show_rows(LIST, rows);
         if rows.is_empty() && !search.is_empty() {
             let search = [("search", search.as_str().into())];
             note = cx.text_with("editor.details.nothing_found", search);
         }
-        self.rows = rows;
         *cx.shell.view() = EditorDetails {
             title,
             note,
             can_add: true,
             can_open_prefab,
             search,
-            rows: items,
+            rows,
         };
         self.scroll_to_added(cx);
     }

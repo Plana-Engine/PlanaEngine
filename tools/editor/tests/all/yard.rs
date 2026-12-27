@@ -10,7 +10,7 @@ use plana_core::logging::{self, History};
 use plana_core::math::Vec2;
 use plana_core::uuid::Uuid;
 use plana_editor::fields::EditorFieldItem;
-use plana_editor::panels::EditorDetails;
+use plana_editor::panels::{EditorDetails, EditorEnvironmentMixer, EditorProjectSettings};
 use plana_editor::{EditorOptions, RunningEditor};
 use plana_platform::input::{InputFrame, KeyCode};
 use plana_platform::platform::{PlatformConfig, PlatformMode, WindowDescription};
@@ -234,9 +234,25 @@ impl Yard {
         let details = editor.shell().views().resource::<EditorDetails>();
         details.expect("the Details page has a view").clone()
     }
+    /// The rows of any list of fields.
+    fn field_rows(&self, list: &str) -> Vec<EditorFieldItem> {
+        let editor = self.editor.borrow();
+        let views = editor.shell().views();
+        let rows = match list {
+            "inspector_rows" => views.resource::<EditorDetails>().map(|view| &view.rows),
+            "env_mixer_rows" => views
+                .resource()
+                .map(|view: &EditorEnvironmentMixer| &view.rows),
+            "project_settings_rows" => views
+                .resource()
+                .map(|view: &EditorProjectSettings| &view.rows),
+            _ => None,
+        };
+        rows.expect("the list has a view").clone()
+    }
     #[track_caller]
-    fn place_of_row(&self, label: &str) -> usize {
-        let rows = self.details().rows;
+    fn place_of_row(&self, list: &str, label: &str) -> usize {
+        let rows = self.field_rows(list);
         // A field with an unsaved change has a mark after its name.
         let name = |row: &EditorFieldItem| row.label.split(" *").next() == Some(label);
         let place = rows.iter().position(|row| row.label == label || name(row));
@@ -247,16 +263,31 @@ impl Yard {
         };
         place.unwrap_or_else(|| panic!("no row '{label}' in {:?}", labels()))
     }
+    pub fn labels_in(&self, list: &str) -> Vec<String> {
+        let rows = self.field_rows(list).into_iter();
+        rows.map(|row| row.label).collect()
+    }
+    #[track_caller]
+    pub fn row_in(&self, list: &str, label: &str) -> EditorFieldItem {
+        let place = self.place_of_row(list, label);
+        self.field_rows(list).swap_remove(place)
+    }
+    /// A place in the row, by its part of the row's width.
+    #[track_caller]
+    pub fn place_in(&self, list: &str, label: &str, part: f32) -> Vec2 {
+        let y = 24.0 * self.place_of_row(list, label) as f32 + 12.0;
+        let scrolled = self.editor.borrow().shell().scroll_pixels(list);
+        let list = self.node(list);
+        list.min_pixels + Vec2::new(list.size_pixels.x * part, y - scrolled)
+    }
     #[track_caller]
     pub fn row(&self, label: &str) -> EditorFieldItem {
-        self.details().rows.swap_remove(self.place_of_row(label))
+        self.row_in("inspector_rows", label)
     }
-    /// A place in the row of Details, by its part of the row's width.
+    /// In the row of Details.
     #[track_caller]
     pub fn in_row(&self, label: &str, part: f32) -> Vec2 {
-        let list = self.node("inspector_rows");
-        let y = 24.0 * self.place_of_row(label) as f32 + 12.0;
-        list.min_pixels + Vec2::new(list.size_pixels.x * part, y)
+        self.place_in("inspector_rows", label, part)
     }
     /// Replaces what was searched before.
     pub fn search_details(&mut self, text: &str) {

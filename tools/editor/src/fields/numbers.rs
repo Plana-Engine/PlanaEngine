@@ -33,6 +33,24 @@ fn shorten(exact: String, number: f64) -> String {
     }
 }
 
+/// `number` to a multiple of 1 / `per_unit`, such as 0.123 for 1000: a pointer cannot aim finer, and saved numbers stay
+/// short.
+pub(crate) fn round_to(number: f64, per_unit: f64) -> f64 {
+    (number * per_unit).round() / per_unit
+}
+pub(crate) fn keep_three_digits(number: f64) -> f64 {
+    if number == 0.0 || !number.is_finite() {
+        return 0.0;
+    }
+    let unit = 10_f64.powf(number.abs().log10().floor() - 2.0);
+    if unit < 1.0 {
+        // By a whole number, which keeps 0.3 from becoming 0.30000000000000004.
+        round_to(number, (1.0 / unit).round())
+    } else {
+        (number / unit).round() * unit
+    }
+}
+
 pub fn parse_number(text: &str) -> Option<f64> {
     let number: f64 = text.trim_matches(' ').parse().ok()?;
     number.is_finite().then_some(number)

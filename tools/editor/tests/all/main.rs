@@ -1,7 +1,10 @@
 mod details;
+mod environment_mixer;
 mod git_checkout;
 mod layout;
 mod outliner;
 mod preferences;
+mod project_settings;
 mod shell;
+mod value_editor;
 mod yard;
