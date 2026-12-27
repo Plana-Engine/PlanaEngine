@@ -50,7 +50,11 @@ fn turn_off_effects(scene: &mut RenderScene, effects: &Json) {
         effects.any(|effect| effect.as_str() == Some(name))
     };
     let post = &mut scene.post_process;
-    post.anti_aliasing = AntiAliasingMode::None;
+    post.anti_aliasing = if has("temporal") {
+        AntiAliasingMode::Taa
+    } else {
+        AntiAliasingMode::None
+    };
     post.auto_exposure_enabled = false;
     if !has("contact_shadows") {
         scene.environment.contact_shadow_length_m = 0.0;
@@ -137,7 +141,7 @@ fn add_object(scene: &mut RenderScene, from: &Json, bone_count: u32) {
     scene.objects.push(object);
 }
 
-fn make_scene(from: &Json) -> RenderScene {
+fn make_scene(from: &Json, bones: &Json) -> RenderScene {
     let mut scene = RenderScene::default();
     let camera = from.get("camera");
     scene.camera.world_origin = position(camera.get("position"));
@@ -150,7 +154,7 @@ fn make_scene(from: &Json) -> RenderScene {
     }
     turn_off_effects(&mut scene, from.get("effects"));
 
-    let bones = from.get("bones").elements().iter();
+    let bones = bones.elements().iter();
     let matrices: Vec<Mat4> = bones
         .map(|bone| {
             let places: [f64; 16] = numbers(bone).expect("a matrix");
@@ -220,9 +224,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut renderer = Renderer::new(gpu)?;
     for (name, from) in scenes.members() {
         let size = |key: &str| from.get(key).as_u32().expect("the size of a picture");
-        let scene = make_scene(from);
         renderer.forget_last_frame();
-        for _ in 0..from.get("frames").as_u32().unwrap_or(3) {
+        let frame_count = from.get("frames").as_u32().unwrap_or(3);
+        let bones = from.get("bones");
+        let first_bones = from.find("first_bones").unwrap_or(bones);
+        for frame in 1..=frame_count {
+            let is_last = frame == frame_count;
+            let scene = make_scene(from, if is_last { bones } else { first_bones });
             renderer.draw(&scene, &assets, (size("width"), size("height")))?;
         }
         save(&out.join(format!("{name}.png")), &renderer.read_picture()?)?;

@@ -64,7 +64,7 @@ void TurnOffEffects(render::RenderScene& Scene, const core::Json& Effects) {
         return false;
     };
     render::RenderPostProcessSettings& Post = Scene.PostProcess;
-    Post.AntiAliasing = render::AntiAliasingMode::None;
+    Post.AntiAliasing = Has("temporal") ? render::AntiAliasingMode::Taa : render::AntiAliasingMode::None;
     Post.AutoExposureEnabled = false;
     if (!Has("contact_shadows")) {
         Scene.Environment.ContactShadowLengthM = 0.0f;
@@ -141,7 +141,7 @@ render::RenderObject MakeObject(render::RenderScene& Scene, const core::Json& Fr
     return Object;
 }
 
-render::RenderScene MakeScene(const core::Json& From) {
+render::RenderScene MakeScene(const core::Json& From, const core::Json& Bones) {
     render::RenderScene Scene;
     const core::Json& Camera = From["camera"];
     Scene.Camera.WorldOrigin = Position(Camera["position"]);
@@ -152,7 +152,7 @@ render::RenderScene MakeScene(const core::Json& From) {
     TurnOffEffects(Scene, From["effects"]);
 
     auto Palette = std::make_shared<render::BonePaletteList>();
-    for (const core::Json& Matrix : From["bones"].Elements()) {
+    for (const core::Json& Matrix : Bones.Elements()) {
         core::Mat4& Bone = Palette->Matrices.emplace_back();
         for (usize Place = 0; Place < 16; ++Place) {
             Bone[static_cast<i32>(Place / 4)][static_cast<i32>(Place % 4)] = *Matrix[Place].AsF32();
@@ -160,7 +160,8 @@ render::RenderScene MakeScene(const core::Json& From) {
     }
     const u32 BoneCount = static_cast<u32>(Palette->Matrices.size());
     if (BoneCount > 0) {
-        Palette->Slices.push_back({.PoseKey = 1, .Revision = 1, .Offset = 0, .Count = BoneCount});
+        static u64 Revision = 0;
+        Palette->Slices.push_back({.PoseKey = 1, .Revision = ++Revision, .Offset = 0, .Count = BoneCount});
         Scene.Poses = {.From = Palette, .To = Palette, .Alpha = 1.0f};
         Scene.PreviousPoses = Scene.Poses;
     }
@@ -201,8 +202,10 @@ int main(int Count, char** Arguments) {
             .Files = &Files,
             .Assets = &Assets,
         }));
-        Renderer.SetRenderScene(MakeScene(From));
-        for (u32 Frame = 0; Frame < From["frames"].AsU32().value_or(3); ++Frame) {
+        const u32 FrameCount = From["frames"].AsU32().value_or(3);
+        for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+            const bool Moves = From["first_bones"].IsArray() && Frame + 1 < FrameCount;
+            Renderer.SetRenderScene(MakeScene(From, From[Moves ? "first_bones" : "bones"]));
             Check(Renderer.RenderFrame(true));
         }
         render::ImageRgba8 Image;

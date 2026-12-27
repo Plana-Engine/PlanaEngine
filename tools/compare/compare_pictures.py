@@ -26,11 +26,11 @@ def scene(camera: list[float], forward: list[float], objects: list[dict], **more
     return {"width": 640, "height": 360, "camera": view, "objects": [GROUND, *objects], "effects": [], **more}
 
 
-def twisted_bones(count: int) -> list[list[float]]:
+def twisted_bones(count: int, turn: float = 0.04) -> list[list[float]]:
     """A little turn and shift that is different for each bone."""
     bones = []
     for index in range(count):
-        sine, cosine = math.sin(0.04 * (index % 7)), math.cos(0.04 * (index % 7))
+        sine, cosine = math.sin(turn * (index % 7)), math.cos(turn * (index % 7))
         bones.append([cosine, 0, -sine, 0, 0, 1, 0, 0, sine, 0, cosine, 0, 0.004 * (index % 5), 0, 0, 1])
     return bones
 
@@ -62,6 +62,17 @@ def scenes() -> dict[str, Scene]:
         "mirrored": scene(whole, [0, -0.1, -1], [mannequin(scale=[-1, 1, 1], **turned)]),
         "levels_of_detail": scene([0, 2.0, 5.0], [0, -0.12, -1], many),
         "skinned": scene(whole, [0, -0.1, -1], [mannequin(skinned=True, **turned)], bones=twisted_bones(80)),
+        # The structures for rays are made from the first pose and moved into the second one.
+        "traced_shadows": scene(
+            whole,
+            [0, -0.1, -1],
+            [mannequin(skinned=True, **turned), *(girl(mesh, position=[0.9, 0, 0]) for mesh in range(3))],
+            first_bones=twisted_bones(80),
+            bones=twisted_bones(80, 0.08),
+            to_sun=[-0.6, 0.7, 0.4],
+            effects=["temporal", "ray_traced_shadows"],
+            frames=4,
+        ),
         "morphed": scene(
             [0, 1.4, 0.8],
             [0, -0.02, -1],
