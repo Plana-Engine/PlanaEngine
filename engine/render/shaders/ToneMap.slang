@@ -12,8 +12,8 @@ struct ToneMapBindings {
     Texture2D Diffusion;
     Texture2D Bloom;
     StructuredBuffer<ToneCurveSettings> ToneCurve;
-    Texture2D Lut;
-    Texture2D TonyLut;
+    Texture3D Lut;
+    Texture3D TonyLut;
 };
 [[vk::binding(0, 3)]] ParameterBlock<ToneMapBindings> Pass;
 
@@ -52,10 +52,6 @@ float3 ApplyColorGrading(float3 Color) {
     // A power around middle gray: a straight line would push shadows below black.
     Graded = 0.18 * pow(max(Graded, float3(0.0, 0.0, 0.0)) / 0.18, float3(Push.Contrast, Push.Contrast, Push.Contrast));
     return saturate(Graded);
-}
-
-float3 ApplyLutStrip(float3 SrgbColor) {
-    return SampleLutStrip({Pass.Lut, Pass.LinearClamp, true}, max(Push.LutSize, 2.0), SrgbColor);
 }
 
 float3 LinearToSrgb(float3 LinearCol) {
@@ -117,7 +113,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 Exposed = Hdr * Exposure;
     const ToneCurveSettings Curve =
         Pass.ToneCurve[0];
-    const LutStrip TonyLut = {Pass.TonyLut, Pass.LinearClamp, Push.HasTonyLut != 0u};
+    const ColorCube TonyLut = {Pass.TonyLut, Pass.LinearClamp, TonyLutSize};
     float3 Mapped = ApplyToneMapper(Exposed, Push.ToneMapOperator, Curve, TonyLut);
 
     if (Push.ColorGradingEnabled != 0u) {
@@ -129,7 +125,8 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
 
     float3 Srgb = LinearToSrgb(Mapped);
     if (Push.ColorGradingEnabled != 0u && Push.HasLut != 0u) {
-        Srgb = lerp(Srgb, ApplyLutStrip(Srgb), saturate(Push.LutStrength));
+        const ColorCube Lut = {Pass.Lut, Pass.LinearClamp, Push.LutSize};
+        Srgb = lerp(Srgb, Lut.Sample(Srgb), saturate(Push.LutStrength));
     }
     if (Push.FilmGrainStrength > 0.0) {
         Srgb = ApplyFilmGrain(Srgb, uint2(Input.Position.xy));

@@ -172,13 +172,13 @@ impl Surfaces {
     }
 
     /// Draws the transparent surfaces that follow each other without anything else between them, in this order.
-    pub fn record_transparent<'a>(
+    pub fn record_transparent(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         shared: &SharedGroups,
         draws: &SurfaceDraws<'_>,
         targets: &SurfaceTargets,
-        run: impl IntoIterator<Item = &'a SingleDraw>,
+        run: &[&SingleDraw],
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("transparent surfaces"),

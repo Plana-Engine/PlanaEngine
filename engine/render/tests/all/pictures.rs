@@ -49,7 +49,12 @@ impl Files for NoFiles {
     }
 }
 
-fn open_renderer() -> Option<Renderer> {
+/// For scenes that name no files.
+pub fn no_assets() -> AssetManager {
+    AssetManager::new(Arc::new(NoFiles))
+}
+
+pub fn open_renderer() -> Option<Renderer> {
     static LOGGER: ComplaintLogger = ComplaintLogger;
     if log::set_logger(&LOGGER).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);
@@ -85,7 +90,7 @@ fn object(id: u64, mesh: BuiltinMesh, position: WorldPosition) -> SceneObject {
 }
 
 /// A ball and a box in the sun, without any effect on the finished picture.
-fn sunlit_shapes() -> RenderScene {
+pub fn sunlit_shapes() -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::new(0.0, 1.6, 3.6);
     scene.camera.forward = Vec3::new(0.0, -0.3, -1.0).normalize();
@@ -145,7 +150,7 @@ fn open_reference(name: &str) -> Picture {
 }
 
 /// The drawn picture is left beside the build for a look at it.
-fn assert_looks_like(picture: &Picture, name: &str) {
+pub fn assert_looks_like(picture: &Picture, name: &str) {
     /// Graphics devices round differently.
     const LARGEST_DIFFERENCE: u8 = 2;
     const DIFFERENT_SHARE: f64 = 0.002;
@@ -171,18 +176,22 @@ fn assert_looks_like(picture: &Picture, name: &str) {
     );
 }
 
+pub fn assert_no_complaints() {
+    let complaints = COMPLAINTS.lock().unwrap();
+    assert!(complaints.is_empty(), "{complaints:#?}");
+}
+
 #[test]
 fn shapes_are_lit_by_the_sun_and_the_sky() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
     let scene = sunlit_shapes();
-    let assets = AssetManager::new(Arc::new(NoFiles));
+    let assets = no_assets();
     for _ in 0..3 {
         renderer.draw(&scene, &assets, (640, 360)).unwrap();
     }
     let picture = renderer.read_picture().unwrap();
     assert_looks_like(&picture, "sunlit_shapes.png");
-    let complaints = COMPLAINTS.lock().unwrap();
-    assert!(complaints.is_empty(), "{complaints:#?}");
+    assert_no_complaints();
 }

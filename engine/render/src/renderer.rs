@@ -1,8 +1,10 @@
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::texture::Texture;
 use plana_core::error::Result;
-use plana_core::math::{Vec3, safe_normalize};
+use plana_core::math::{Vec2, Vec3, safe_normalize};
+use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, Gpu, StorageBuffer};
+use plana_rhi::{BindResource, Gpu, StorageBuffer, TargetTexture};
 
 use crate::assets::GpuAssets;
 use crate::draw_lists::{CasterKind, DrawList, SurfaceKind};
@@ -12,19 +14,26 @@ use crate::gpu_types::{GpuInstanceData, GpuSceneGlobals};
 use crate::instances::{InstanceSource, Instances, Sight};
 use crate::passes::SharedGroups;
 use crate::passes::culling::{CullView, Culling};
+use crate::passes::debug_lines::DebugLines;
 use crate::passes::deform::Deform;
+use crate::passes::selection_outline::SelectionOutline;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_light::SkyLight;
 use crate::passes::surfaces::{SurfaceDraws, SurfaceTargets, Surfaces};
-use crate::passes::tone_mapping::{ToneMapping, ToneMappingTargets};
+use crate::passes::taa;
+use crate::passes::tone_mapping::DISPLAY_FORMAT;
+use crate::passes::ui_overlay::UiOverlay;
+use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
 use crate::scene::RenderScene;
+use crate::settings::AntiAliasingMode;
 use crate::shadow_cascades::ShadowCascades;
+use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 
 /// Images in the size of the view.
 struct Targets {
     size: (u32, u32),
     surfaces: SurfaceTargets,
-    tone_mapping: ToneMappingTargets,
+    post_process: PostProcessTargets,
 }
 
 impl Targets {
@@ -32,7 +41,7 @@ impl Targets {
         Self {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
-            tone_mapping: ToneMappingTargets::new(gpu, size),
+            post_process: PostProcessTargets::new(gpu, size),
         }
     }
 }
@@ -41,7 +50,6 @@ impl Targets {
 struct FrameBuffers {
     globals: StorageBuffer<GpuSceneGlobals>,
     instances: StorageBuffer<GpuInstanceData>,
-    exposure: StorageBuffer<[f32; 4]>,
 }
 
 /// Rows from the top, 4 bytes for each pixel.
@@ -50,6 +58,14 @@ pub struct Picture {
     pub width: u32,
     pub height: u32,
     pub rgba8: Vec<u8>,
+}
+
+/// What the next frame of the same view goes on from.
+#[derive(Clone, Copy)]
+struct LastFrame {
+    view: PreviousView,
+    temporal_frame: u32,
+    camera_cut_key: u64,
 }
 
 pub struct Renderer {
@@ -61,37 +77,47 @@ pub struct Renderer {
     culling: Culling,
     sun_shadows: SunShadows,
     surfaces: Surfaces,
-    tone_mapping: ToneMapping,
+    post_process: PostProcess,
+    selection_outline: SelectionOutline,
+    debug_lines: DebugLines,
+    ui_overlay: UiOverlay,
+    ui_textures: UiTextures,
     targets: Targets,
-    previous: Option<PreviousView>,
+    /// The window of the tools, once they draw one.
+    window: Option<TargetTexture>,
+    last_frame: Option<LastFrame>,
 }
 
 impl Renderer {
     pub fn new(gpu: Gpu) -> Result<Self> {
-        let mut exposure = StorageBuffer::new(&gpu, "exposure");
-        exposure.write(&gpu, &[[1.0, 1.0, 0.0, 0.0]]);
         Ok(Self {
             assets: GpuAssets::new(&gpu)?,
             deform: Deform::new(&gpu)?,
             buffers: FrameBuffers {
                 globals: StorageBuffer::new(&gpu, "globals"),
                 instances: StorageBuffer::new(&gpu, "instances"),
-                exposure,
             },
             sky_light: SkyLight::new(&gpu)?,
             culling: Culling::new(&gpu)?,
             sun_shadows: SunShadows::new(&gpu)?,
             surfaces: Surfaces::new(&gpu)?,
-            tone_mapping: ToneMapping::new(&gpu)?,
+            post_process: PostProcess::new(&gpu)?,
+            selection_outline: SelectionOutline::new(&gpu)?,
+            debug_lines: DebugLines::new(&gpu)?,
+            ui_overlay: UiOverlay::new(&gpu)?,
+            ui_textures: UiTextures::new(&gpu),
             targets: Targets::new(&gpu, (1, 1)),
-            previous: None,
+            window: None,
+            last_frame: None,
             gpu,
         })
     }
 
     /// The next frame takes nothing from the ones before it.
     pub fn forget_last_frame(&mut self) {
-        self.previous = None;
+        self.last_frame = None;
+        self.post_process
+            .forget_last_frame(&mut self.targets.post_process);
     }
 
     pub fn draw(
@@ -103,14 +129,19 @@ impl Renderer {
         let size = (width.max(1), height.max(1));
         if self.targets.size != size {
             self.targets = Targets::new(&self.gpu, size);
-            self.previous = None;
+            let display = &self.targets.post_process.display().texture;
+            self.ui_textures.set(SCENE_PICTURE, display);
+        }
+        let is_other_shot = |last: LastFrame| last.camera_cut_key != scene.camera_cut_key;
+        if self.last_frame.is_some_and(is_other_shot) {
+            self.forget_last_frame();
         }
         let gpu = &self.gpu;
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let to_sun = safe_normalize(scene.direction_to_sun, Vec3::UP);
-        let first_frame = self.previous.is_none();
+        let first_frame = self.last_frame.is_none();
         self.sky_light
             .record(gpu, &mut encoder, scene, to_sun, first_frame)?;
         self.sun_shadows
@@ -122,12 +153,21 @@ impl Renderer {
             camera: camera.world_origin,
             view_projection: camera.camera_relative_view_projection(),
         };
+        let temporal_frame = self
+            .last_frame
+            .map_or(0, |last| last.temporal_frame.wrapping_add(1));
         let view = FrameView {
             camera,
             size,
             to_sun,
             view_projection: now.view_projection,
-            previous: self.previous.unwrap_or(now),
+            jitter_ndc: if scene.post_process.anti_aliasing == AntiAliasingMode::Taa {
+                taa::jitter_ndc(temporal_frame, size)
+            } else {
+                Vec2::ZERO
+            },
+            temporal_frame,
+            previous: self.last_frame.map_or(now, |last| last.view),
         };
         let resolution = self.sun_shadows.resolution();
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
@@ -178,7 +218,7 @@ impl Renderer {
                 ),
                 ("MeshCopies", (&self.assets.copies.buffer).into()),
                 ("DeformedVertices", (&self.deform.moved.buffer).into()),
-                ("Exposure", (&self.buffers.exposure.buffer).into()),
+                ("Exposure", self.post_process.exposure().into()),
             ],
         )?;
         let cubes = self.sky_light.cubes();
@@ -236,18 +276,55 @@ impl Renderer {
         if !transparent.is_empty() {
             targets.start_transparent(&mut encoder, looks_behind);
             self.surfaces
-                .record_transparent(&mut encoder, &of_view, &draws, targets, transparent);
+                .record_transparent(&mut encoder, &of_view, &draws, targets, &transparent);
         }
-        self.tone_mapping.record(
+        let inputs = PictureInputs {
+            view: &view,
+            delta_sec: scene.delta_sec,
+            depth: &targets.depth.read_view,
+            velocity: &targets.velocity.read_view,
+            reactive: (!transparent.is_empty()).then_some(&targets.reactive.view),
+        };
+        self.post_process.record(
             &self.gpu,
             &mut encoder,
             &scene.post_process,
-            &self.targets.surfaces,
-            &self.buffers.exposure.buffer,
-            &self.targets.tone_mapping,
+            &inputs,
+            &targets.color.read_view,
+            &mut self.targets.post_process,
+        )?;
+        let display = self.targets.post_process.display();
+        self.selection_outline.record(
+            gpu,
+            &mut encoder,
+            &before_view,
+            &self.assets.geometry,
+            &instances,
+            &view,
+            display,
+        )?;
+        self.debug_lines.record(
+            gpu,
+            &mut encoder,
+            &scene.debug_lines,
+            &view,
+            &targets.depth,
+            display,
+        );
+        self.ui_overlay.record(
+            gpu,
+            &mut encoder,
+            &scene.ui,
+            &mut self.ui_textures,
+            display,
+            None,
         )?;
         self.gpu.queue.submit([encoder.finish()]);
-        self.previous = Some(now);
+        self.last_frame = Some(LastFrame {
+            view: now,
+            temporal_frame,
+            camera_cut_key: scene.camera_cut_key,
+        });
         Ok(())
     }
 
@@ -266,13 +343,71 @@ impl Renderer {
         self.assets.free_unused(still_named)
     }
 
+    /// Draws the tools around the last picture of the scene, which they show as `SCENE_PICTURE`.
+    pub fn draw_window(&mut self, tools: &UiDrawList, size: (u32, u32)) -> Result<()> {
+        const BACKGROUND: wgpu::Color = wgpu::Color {
+            r: 0.09,
+            g: 0.10,
+            b: 0.12,
+            a: 1.0,
+        };
+        let size = (size.0.max(1), size.1.max(1));
+        let fits =
+            |window: &TargetTexture| (window.texture.width(), window.texture.height()) == size;
+        let window = self.window.take().filter(fits);
+        let window = window.unwrap_or_else(|| self.gpu.target("window", size, DISPLAY_FORMAT));
+        let window = self.window.insert(window);
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.ui_overlay.record(
+            &self.gpu,
+            &mut encoder,
+            tools,
+            &mut self.ui_textures,
+            window,
+            Some(BACKGROUND),
+        )?;
+        self.gpu.queue.submit([encoder.finish()]);
+        Ok(())
+    }
+
+    /// A texture for a `UiDrawList`: one channel, black until something is written, for letters and videos.
+    pub fn add_ui_texture(&mut self, size: (u32, u32)) -> u32 {
+        self.ui_textures.add_grey(&self.gpu, size)
+    }
+
+    pub fn write_ui_texture(&self, texture: u32, pixels: &[u8]) -> Result<()> {
+        self.ui_textures.write_grey(&self.gpu, texture, pixels)
+    }
+
+    pub fn add_ui_image(&mut self, image: &Texture) -> Result<u32> {
+        self.ui_textures.add_image(&self.gpu, image)
+    }
+
+    pub fn remove_ui_texture(&mut self, texture: u32) {
+        self.ui_textures.remove(texture);
+    }
+
     /// Waits for the last frame.
     pub fn read_picture(&self) -> Result<Picture> {
-        let display = &self.targets.tone_mapping.display.texture;
+        self.read(self.targets.post_process.display())
+    }
+
+    /// The window of the tools, or `None` when there is none.
+    pub fn read_window(&self) -> Result<Option<Picture>> {
+        self.window
+            .as_ref()
+            .map(|window| self.read(window))
+            .transpose()
+    }
+
+    fn read(&self, TargetTexture { texture, .. }: &TargetTexture) -> Result<Picture> {
         Ok(Picture {
-            width: display.width(),
-            height: display.height(),
-            rgba8: self.gpu.read_texture(display)?,
+            width: texture.width(),
+            height: texture.height(),
+            rgba8: self.gpu.read_texture(texture)?,
         })
     }
 }

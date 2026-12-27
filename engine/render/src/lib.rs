@@ -3,6 +3,7 @@
 mod arena;
 mod assets;
 pub mod camera;
+mod color_luts;
 mod deform_jobs;
 mod draw_lists;
 mod frustum;
@@ -13,6 +14,7 @@ mod instances;
 mod materials;
 mod meshes;
 mod passes;
+mod post_process;
 mod renderer;
 pub mod scene;
 pub mod settings;
@@ -20,6 +22,8 @@ mod shadow_cascades;
 pub mod sky_atmosphere;
 mod surface_pipelines;
 mod textures;
+mod ui_textures;
 mod uploads;
 
 pub use renderer::{Picture, Renderer};
+pub use ui_textures::SCENE_PICTURE;

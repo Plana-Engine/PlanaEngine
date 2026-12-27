@@ -124,3 +124,10 @@ float FragmentMainWithCaster(ShadowWithCasterVertexOutput Input) : SV_Target0 {
     DiscardMaskedTexel(Input.Uv, Input.MaterialIndex, Input.AlphaTint);
     return Input.CharacterId / 255.0;
 }
+
+// White where the object is (SelectionOutline.slang).
+[shader("fragment")]
+float FragmentMainMask(ShadowVertexOutput Input) : SV_Target0 {
+    DiscardMaskedTexel(Input.Uv, Input.MaterialIndex, Input.AlphaTint);
+    return 1.0;
+}

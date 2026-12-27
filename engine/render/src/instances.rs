@@ -330,6 +330,7 @@ pub struct SingleDraw {
     /// Of a toon character: the face, the eyes and the brows.
     pub is_face_part: bool,
     /// A face part that can lie over the eyes.
+    #[expect(dead_code, reason = "the toon passes that are being ported read it")]
     pub covers_eyes: bool,
     /// 0 for what does not show through hair.
     pub opacity_through_hair: f32,
@@ -380,6 +381,8 @@ pub struct Instances {
     /// Which kinds of surfaces the main view has, by `SurfaceKind::index`.
     pub has_kind: [bool; SurfaceKind::COUNT],
     pub singles: Vec<SingleDraw>,
+    /// The places in `data` of what is selected in the tools.
+    pub selected: Vec<u32>,
     pub deform: DeformJobs,
     pub outline_count: u32,
     pub hair_count: u32,
@@ -428,7 +431,12 @@ impl Instances {
             shaders: HashMap::new(),
         };
         for (index, object) in (0..).zip(&source.scene.objects) {
+            let first = filler.instances.data.len() as u32;
             filler.add_object(index, object);
+            if source.scene.selected_entity_ids.contains(&object.entity_id) {
+                let drawn = first..filler.instances.data.len() as u32;
+                filler.instances.selected.extend(drawn);
+            }
         }
         filler.instances
     }
