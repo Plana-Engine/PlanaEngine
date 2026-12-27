@@ -16,7 +16,6 @@ function(plana_configure_test_sources TARGET)
         "${CMAKE_SOURCE_DIR}/engine/render/src"
         "${CMAKE_SOURCE_DIR}/engine/physics/src"
         "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
-        "${CMAKE_SOURCE_DIR}/engine/runtime/src"
         "${CMAKE_SOURCE_DIR}/tools/cooker/src"
     )
 
@@ -51,7 +50,6 @@ function(plana_configure_test_sources TARGET)
             plana::render_extract
             plana::navigation
             plana::ai
-            plana::runtime
             plana::launch
             plana::agent
             $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>

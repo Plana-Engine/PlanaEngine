@@ -86,6 +86,21 @@ fn the_viewer_camera_remembers_its_place_in_every_scene() {
 }
 
 #[test]
+fn the_viewer_camera_stands_where_it_stood_when_the_scene_is_saved_under_another_name() {
+    const COPY: &str = "game://scenes/copy.scene.json";
+    let mut play = Play::new();
+    play.viewer_camera_mut().enabled = true;
+    play.draw_frame();
+    play.fly_up();
+    let stood = play.viewer_place();
+    play.save_scene(COPY).unwrap();
+    play.continue_scene_in(COPY, &[]);
+    play.load_scene(CAVE).unwrap();
+    play.load_scene(COPY).unwrap();
+    assert_eq!(play.viewer_place(), stood);
+}
+
+#[test]
 fn a_flying_camera_moves_at_its_own_speed_and_only_for_the_game() {
     let mut play = Play::new();
     let camera = play.add_flying_camera();

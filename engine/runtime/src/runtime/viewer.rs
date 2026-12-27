@@ -19,6 +19,15 @@ pub(super) struct ViewerPlaces {
     left: BTreeMap<String, Transform>,
 }
 
+impl ViewerPlaces {
+    /// The camera stands in the same scene, which has another name now.
+    pub fn continue_scene_in(&mut self, left: Option<&str>, path: &str) {
+        if self.scene.as_deref() == left {
+            self.scene = Some(path.to_owned());
+        }
+    }
+}
+
 impl Runtime {
     pub fn viewer_camera(&self) -> &ViewerCamera {
         let extractor = self.world.service::<RenderExtractor>();

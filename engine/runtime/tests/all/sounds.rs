@@ -88,7 +88,9 @@ fn add_camera(play: &mut Play) -> EntityId {
 
 impl Room {
     pub fn new() -> Self {
-        let mut play = Play::new();
+        Self::of(Play::new())
+    }
+    fn of(mut play: Play) -> Self {
         write_tone(&play, "game/sounds/hum.wav", 1.0);
         write_tone(&play, "game/sounds/blip.wav", 0.1);
         let camera = add_camera(&mut play);
@@ -457,6 +459,24 @@ fn a_changed_volume_is_heard_at_once() {
     });
     room.frames(2);
     assert_near(number(&only_stream(&room), "Gain"), 0.25);
+}
+
+#[test]
+fn a_changed_cue_file_is_heard_from_the_next_play_on() {
+    let mut room = Room::of(Play::with(|config| config.hot_reload = true));
+    room.play_everywhere(HUM, 0.0);
+    room.frames(2);
+    room.write_cue("hum", "hum", r#", "VolumeDb": -20"#);
+    room.reload_all_files();
+    room.frames(1);
+    room.play_everywhere(HUM, 0.0);
+    room.frames(1);
+    let gains: Vec<f64> = streams(&room)
+        .iter()
+        .map(|stream| number(stream, "Gain").into())
+        .collect();
+    assert_eq!(gains.len(), 2);
+    assert!((gains[0] / gains[1] - 10.0).abs() < 0.01, "{gains:?}");
 }
 
 fn clock_frames(play: &Play) -> u64 {

@@ -483,6 +483,21 @@ fn a_joined_machine_that_opens_another_scene_leaves_the_game() {
 }
 
 #[test]
+fn stopping_the_play_or_opening_an_empty_scene_ends_the_game_of_all() {
+    let stop = |host: &mut GameMachine| assert!(host.stop_play().unwrap().is_some());
+    let open_empty = |host: &mut GameMachine| host.open_empty_scene("empty").unwrap();
+    for end in [stop, open_empty] {
+        let disk = Disk::new();
+        let mut table = disk.table();
+        table.wait_for_both_characters();
+        end(&mut table.host);
+        assert_eq!(table.host.state(), MultiplayerState::Offline);
+        table.frames(60);
+        assert_eq!(table.guest.state(), MultiplayerState::Offline);
+    }
+}
+
+#[test]
 fn a_joined_machine_that_saves_or_loads_is_told_that_the_host_does_it() {
     let disk = Disk::new();
     let mut table = disk.table();

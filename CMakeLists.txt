@@ -515,7 +515,6 @@ add_subdirectory(engine/core)
 add_subdirectory(engine/rhi)
 add_subdirectory(engine/render)
 add_subdirectory(engine/gameplay)
-add_subdirectory(engine/runtime)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyModuleDag.cmake")
 
