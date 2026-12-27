@@ -518,3 +518,34 @@ fn a_flattened_struct_gives_its_fields_to_the_outer_one() {
         "Look.Glare.Strength: value 2 is out of range: allowed range is 0 to 1"
     );
 }
+
+#[derive(Clone, Debug, Reflect)]
+struct Grading {
+    /// How strong the colors are.
+    #[field(default = 1.0, range(0, 2), advanced)]
+    saturation: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct GradingOverrides {
+    #[field(overrides = Grading)]
+    saturation: Option<f32>,
+}
+
+#[test]
+fn an_override_has_the_meaning_and_limits_of_the_field_it_replaces() {
+    let replaced = &Grading::info().fields[0];
+    let field = &GradingOverrides::info().fields[0];
+    assert_eq!(field.description, replaced.description);
+    assert_eq!(field.value_when_set, Some(Json::from(1.0)));
+
+    let mut overrides = GradingOverrides::default();
+    let mut set = |text| {
+        let patch = parse(text);
+        let accepted = overrides.patch(&patch, FieldFilter::All).is_ok();
+        (accepted, overrides.saturation)
+    };
+    assert_eq!(set(r#"{"Saturation": 3.0}"#), (false, None));
+    assert_eq!(set(r#"{"Saturation": 0.5}"#), (true, Some(0.5)));
+    assert_eq!(set(r#"{"Saturation": null}"#), (true, None));
+}
