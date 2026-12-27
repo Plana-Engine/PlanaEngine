@@ -10,9 +10,9 @@ use plana_asset::source_files::{
 };
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::hash::hash_bytes64;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::uuid::hash_bytes64;
 use plana_platform::disk::{FileStamp, path_text, read_file, read_json_file, write_file_atomic};
 use rayon::prelude::*;
 

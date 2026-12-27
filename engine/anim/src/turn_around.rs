@@ -1,9 +1,9 @@
 //! Sharp turns of a moving character with a clip of their own.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::FRAC_PI_2;
 
 use plana_core::angle::Degrees;
-use plana_core::math::{Vec3, remainder};
+use plana_core::math::{Vec3, wrap_signed_rad};
 
 #[derive(Clone, Debug)]
 pub struct TurnAroundDescription {
@@ -105,5 +105,5 @@ impl FootPoseFeature {
 /// How far a body has turned to the side of `turn_sign`, without a jump where the yaw wraps.
 pub fn continuous_turn_rad(yaw_rad: f32, start_yaw_rad: f32, turn_sign: f32) -> f32 {
     let center = turn_sign * FRAC_PI_2;
-    center + remainder(yaw_rad - start_yaw_rad - center, TAU)
+    center + wrap_signed_rad(yaw_rad - start_yaw_rad - center)
 }

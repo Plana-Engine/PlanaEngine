@@ -3,7 +3,7 @@
 
 use plana_core::angle::Degrees;
 use plana_core::asset_path::UiScreenPath;
-use plana_core::math::{Vec3, WorldPosition, mix, rotation_facing, smoothing_blend};
+use plana_core::math::{Vec3, WorldPosition, rotation_facing, smoothing_blend};
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::{OpenScreenRequest, UiActionMessage};
@@ -127,9 +127,9 @@ fn film_view(
         film.placed = true;
         1.0
     };
-    film.eye = mix(film.eye, shown.origin + view.eye, blend);
-    film.look_at = mix(film.look_at, shown.origin + view.look_at, blend);
-    film.fov_y = mix(film.fov_y, view.fov_y, blend);
+    film.eye = film.eye.lerp(shown.origin + view.eye, blend);
+    film.look_at = film.look_at.lerp(shown.origin + view.look_at, blend);
+    film.fov_y = film.fov_y.lerp(view.fov_y, blend);
     let sight = film.look_at - film.eye;
     place.edit(|place| {
         place.position = WorldPosition::default().translated(film.eye);

@@ -10,6 +10,7 @@ log.workspace = true
 plana_core.workspace = true
 plana_platform.workspace = true
 plana_world.workspace = true
+rustc-hash.workspace = true
 socket2 = "0.6"
 
 [lints]

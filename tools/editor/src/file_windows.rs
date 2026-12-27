@@ -9,7 +9,7 @@ use std::process::Command;
 use log::warn;
 use plana_agent::unsaved::{UnsavedWork, WorkLostBy};
 use plana_core::error::{ErrorCode, Result};
-use plana_core::uuid::hash_bytes64;
+use plana_core::hash::hash_bytes64;
 use plana_platform::disk::{ExclusiveFileLock, write_file_atomic};
 use plana_platform::process::launch;
 use plana_runtime::runtime::Runtime;

@@ -1,6 +1,5 @@
 //! What the pointer, the keys and the gamepad do to buttons and controls.
 
-use plana_core::hash::FastSet;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
@@ -8,6 +7,7 @@ use plana_world::Resource;
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::{Query, With};
 use plana_world::world::params::{Res, ResMut};
+use rustc_hash::FxHashSet;
 
 use crate::UiKey;
 use crate::components::{
@@ -124,8 +124,8 @@ struct MenuScreen {
 struct Targets {
     /// The highest screen that takes all input.
     menu_screen: Option<MenuScreen>,
-    roots: FastSet<EntityId>,
-    buttons: FastSet<EntityId>,
+    roots: FxHashSet<EntityId>,
+    buttons: FxHashSet<EntityId>,
     /// The dropdowns and menus that are open, each in the list of the one before.
     open_popups: Vec<EntityId>,
 }
@@ -533,7 +533,7 @@ impl Targets {
             return;
         };
         let options = ui.popups.options_by_owner();
-        let mut usable: FastSet<EntityId> = self.open_popups.iter().copied().collect();
+        let mut usable: FxHashSet<EntityId> = self.open_popups.iter().copied().collect();
         for owner in &self.open_popups {
             usable.extend(options.get(owner).into_iter().flatten());
         }

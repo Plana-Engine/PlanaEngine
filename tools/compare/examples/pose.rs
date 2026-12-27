@@ -21,7 +21,7 @@ use plana_asset::spring_bones::{
     Collider, ColliderGroup, Spring, SpringBoneSet, SpringJoint, Swing,
 };
 use plana_compare::{Comparison, Random, turn};
-use plana_core::math::{Mat3, Mat4, Vec2, Vec3, rotation_of};
+use plana_core::math::{Mat3, Mat4, Quat, Vec2, Vec3};
 use std::f32::consts::{PI, TAU};
 use std::process::ExitCode;
 
@@ -259,7 +259,7 @@ fn compare_arm_clearance(out: &mut Comparison) {
             .iter()
             .map(|matrix| JointTransform {
                 translation: matrix.w_axis.truncate(),
-                rotation: rotation_of(&Mat3::from_mat4(*matrix)).normalize(),
+                rotation: Quat::from_mat3(&Mat3::from_mat4(*matrix)).normalize(),
                 scale: Vec3::splat(1.0),
             })
             .collect();

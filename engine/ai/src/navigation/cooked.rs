@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable, bytes_of, cast_slice, pod_read_unaligned};
 use navmesh_rs::detour::NAVMESH_VERSION;
-use plana_core::uuid::hash_bytes64;
+use plana_core::hash::hash_bytes64;
 
 use super::navigation_mesh::{MAX_TILES, NavigationMeshConfig, Tile, TileKey, Triangle};
 use super::tiles::{BakedTile, HeightLayer};

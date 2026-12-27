@@ -35,11 +35,11 @@ use crate::query::{Query, QueryFilter, ReadOnlyQueryData};
 use commands::CommandQueue;
 use params::{SystemParam, WorldParts};
 use plana_core::error::{Error, ErrorCode, Result};
-use plana_core::hash::{FastMap, FastSet};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, Reflect as _, TypeInfo};
 use plana_core::uuid::Uuid;
+use rustc_hash::{FxHashMap, FxHashSet};
 use table::Table;
 
 crate::write_key! {
@@ -59,7 +59,7 @@ pub struct World {
     pub prefabs: PrefabLibrary,
     entities: Entities,
     pools: Table<dyn AnyPool>,
-    pools_by_name: FastMap<&'static str, usize>,
+    pools_by_name: FxHashMap<&'static str, usize>,
     /// For each pool, the pools of the engine state that comes and goes with its components.
     followers: Vec<Vec<usize>>,
     checked_revisions: Vec<u64>,
@@ -87,7 +87,7 @@ impl World {
             prefabs: PrefabLibrary::default(),
             entities: Entities::new(seed),
             pools: Table::default(),
-            pools_by_name: FastMap::default(),
+            pools_by_name: FxHashMap::default(),
             followers: Vec::new(),
             checked_revisions: Vec::new(),
             resources: Table::default(),
@@ -191,7 +191,7 @@ impl World {
             .copied()
             .filter(|&root| self.entities.is_alive(root))
             .collect();
-        let mut included: FastSet<Uuid> = found
+        let mut included: FxHashSet<Uuid> = found
             .iter()
             .filter_map(|&entity| self.entities.uuid(entity))
             .collect();
@@ -395,9 +395,6 @@ impl World {
         self.add(entity, value);
     }
     pub fn remove<T: Component<Key = Open>>(&mut self, entity: EntityId) {
-        self.take_off::<T>(entity);
-    }
-    pub fn remove_with<T: Component>(&mut self, _key: &T::Key, entity: EntityId) {
         self.take_off::<T>(entity);
     }
     /// The component, added with its default when it is missing.

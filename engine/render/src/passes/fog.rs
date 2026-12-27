@@ -2,7 +2,7 @@
 //! cells along the view.
 
 use plana_core::error::Result;
-use plana_core::math::{Mat4, Vec3, Vec4, mix};
+use plana_core::math::{Mat4, Vec3, Vec4};
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, ComputePipeline, Gpu, RenderPipeline, RenderRecipe, ShaderEntry};
 
@@ -107,7 +107,7 @@ fn add_weather(params: &mut GpuFogParams, weather: &WeatherSettings) {
     if density <= 0.0 {
         return;
     }
-    let albedo = mix(DROPS, BLOWN_SAND, weather.dust_density_per_m / density);
+    let albedo = DROPS.lerp(BLOWN_SAND, weather.dust_density_per_m / density);
     let gustiness = (weather.wind_velocity_mps.length() / GUSTY_WIND_MPS).min(1.0);
     params.weather_albedo_and_density = albedo.extend(density).to_array();
     params.weather_travel_m = weather

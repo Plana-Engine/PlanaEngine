@@ -31,7 +31,6 @@ members = [
     "tools/playtest",
     "tests/repository",
 ]
-exclude = ["trials"]
 # What `cargo build` makes: all that a person needs to play the games and to edit them.
 default-members = ["games/*", "tools/cli", "tools/cooker"]
 
@@ -67,6 +66,7 @@ plana_ui = { path = "engine/ui" }
 plana_water = { path = "engine/water" }
 plana_world = { path = "engine/world" }
 
+base64 = "0.23"
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
 half = { version = "2", features = ["bytemuck"] }
 clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "suggestions", "usage", "wrap_help"] }
@@ -76,6 +76,8 @@ glam = { version = "0.33", features = ["bytemuck", "scalar-math"] }
 log = "0.4"
 memchr = "2"
 rayon = "1"
+rustc-hash = "2"
+strsim = "0.11"
 tempfile = "3"
 # Vulkan only: the shaders are SPIR-V, made by Slang.
 wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan"] }

@@ -1,7 +1,6 @@
 //! Where the active camera is drawn from in a frame: between two ticks, with the look input that no tick used yet.
 
-use plana_core::angle::Degrees;
-use plana_core::math::{DVec3, Quat, Vec2, WorldPosition, lerp, slerp_shortest};
+use plana_core::math::{DVec3, FloatExt, Quat, Vec2, WorldPosition};
 use plana_physics::queries::Physics;
 use plana_world::components::{
     Camera, ChildOf, FollowLagRuntime, FreeFlyCamera, GlobalTransform, Projection, RuntimeKey,
@@ -191,14 +190,12 @@ fn apply_blend(drawn: &mut DrawnCamera) {
     let eased = linear * linear * (3.0 - 2.0 * linear);
     let (from, pose) = (&drawn.blend_from_pose, &mut drawn.pose);
     pose.position = from.position + pose.position.offset_from(from.position) * f64::from(eased);
-    pose.rotation = slerp_shortest(from.rotation, pose.rotation, eased);
+    pose.rotation = from.rotation.slerp(pose.rotation, eased);
     let (from, projection) = (&drawn.blend_from_projection, &mut drawn.projection);
-    projection.fov_y_deg = Degrees(lerp(from.fov_y_deg.0, projection.fov_y_deg.0, eased));
-    projection.orthographic_height_m = lerp(
-        from.orthographic_height_m,
-        projection.orthographic_height_m,
-        eased,
-    );
+    projection.fov_y_deg = from.fov_y_deg.lerp(projection.fov_y_deg, eased);
+    projection.orthographic_height_m = from
+        .orthographic_height_m
+        .lerp(projection.orthographic_height_m, eased);
 }
 
 pub(super) fn place_drawn_camera(

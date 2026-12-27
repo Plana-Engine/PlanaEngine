@@ -10,6 +10,7 @@ bytemuck.workspace = true
 glam.workspace = true
 log.workspace = true
 plana_derive.workspace = true
+strsim.workspace = true
 
 [lints]
 workspace = true

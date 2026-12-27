@@ -128,7 +128,7 @@ def check_source(path, source, banned, external_names):
 
 def tracked_python_files():
     output = subprocess.run(
-        ["git", "ls-files", "--", "*.py", ":!trials/"], cwd=ROOT, check=True, capture_output=True, text=True
+        ["git", "ls-files", "--", "*.py"], cwd=ROOT, check=True, capture_output=True, text=True
     ).stdout
     return [line for line in output.splitlines() if line and os.path.isfile(os.path.join(ROOT, line))]
 

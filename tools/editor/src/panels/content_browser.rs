@@ -154,11 +154,6 @@ fn label_files(paths: &[String]) -> Vec<String> {
 }
 
 impl ContentBrowser {
-    /// False from the start, and from a change of "Show engine content", until the files were looked up.
-    pub fn has_listed_files(&self, cx: &EditorContext) -> bool {
-        self.lists_engine_content == Some(cx.layout.engine_content_shown)
-    }
-
     fn look_for_files(&mut self, cx: &EditorContext, is_shown: bool) {
         if let Some(look) = &self.look {
             match look.try_recv() {

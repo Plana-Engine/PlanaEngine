@@ -7,10 +7,11 @@ use crate::world::{MAX_PARENT_DEPTH, World};
 use plana_core::asset_path::{PrefabPath, check_form};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::FieldFilter;
-use plana_core::uuid::{Uuid, hash_string64};
+use plana_core::uuid::Uuid;
 use plana_platform::files::Files;
 
 #[derive(Clone, Debug)]

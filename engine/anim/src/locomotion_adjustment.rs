@@ -4,7 +4,7 @@
 use std::f32::consts::{E, LN_2};
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Mat3, Quat, Vec2, Vec3, WorldPosition, mix, slerp_shortest, smoothstep};
+use plana_core::math::{FloatExt, Mat3, Quat, Vec2, Vec3, WorldPosition};
 
 use crate::inertialization::{damp_spring, decay_spring, share_left};
 use crate::pose::{
@@ -546,13 +546,13 @@ impl LocomotionAdjustmentState {
             * Quat::from_axis_angle(LEFT, forward_rad);
         let chest = joints.chest.filter(|&chest| chest != spine);
         let spine_share = if chest.is_some() {
-            settings.spine_fraction
+            settings.spine_fraction.clamp(0.0, 1.0)
         } else {
             1.0
         };
         for (joint, share) in [(Some(spine), spine_share), (chest, 1.0 - spine_share)] {
             if let Some(joint) = joint {
-                let turn = slerp_shortest(Quat::IDENTITY, lean, share);
+                let turn = Quat::IDENTITY.slerp(lean, share);
                 turn_joint(skeleton, local_poses, joint, turn);
             }
         }
@@ -565,7 +565,7 @@ impl LocomotionAdjustmentState {
         velocity_mps: Vec3,
     ) -> Vec2 {
         let left = share_left(frame.delta_sec, settings.uphill_half_life_sec);
-        self.climb_velocity_mps = mix(velocity_mps, self.climb_velocity_mps, left);
+        self.climb_velocity_mps = velocity_mps.lerp(self.climb_velocity_mps, left);
         let local = frame.entity_rotation.inverse() * self.climb_velocity_mps;
         let speed_mps = local.x.hypot(local.z);
         if local.y <= 0.0 || speed_mps <= 1e-3 {
@@ -683,7 +683,7 @@ impl LocomotionAdjustmentState {
             direction = Vec3::new(local.x, 0.0, local.z) / speed_mps;
         }
         let left = share_left(frame.delta_sec.max(0.0), settings.half_life_sec);
-        self.stride_ratio = mix(goal_ratio, self.stride_ratio, left);
+        self.stride_ratio = goal_ratio.lerp(self.stride_ratio, left);
         let ratio = self.stride_ratio;
         if (ratio - 1.0).abs() < 0.01 && direction.dot(clip_direction) > 0.9999 {
             return;
@@ -810,7 +810,7 @@ fn landing_kick_mps(settings: &LandingSettings, fall_speed_mps: f32, velocity_mp
     let running = (level_speed_mps / settings.running_speed_mps).clamp(0.0, 1.0);
     let hard = (2.0 * fall_speed_mps / settings.hard_landing_speed_mps - 1.0).clamp(0.0, 1.0);
     let kick_mps = (fall_speed_mps * settings.fall_speed_fraction).min(max_kick_mps);
-    kick_mps * mix(1.0, settings.running_scale, running * (1.0 - hard))
+    kick_mps * 1.0_f32.lerp(settings.running_scale, running * (1.0 - hard))
 }
 
 /// Where the clip puts a foot this tick.
@@ -1059,10 +1059,9 @@ impl FootStep<'_> {
         let shown_speed_mps = animated
             .speed_mps
             .max((animated_mps + release_mps).length());
-        let swing = smoothstep(
+        let swing = shown_speed_mps.smoothstep(
             settings.contact_speed_mps,
             settings.contact_speed_mps * settings.full_swing_speed_ratio,
-            shown_speed_mps,
         );
         let sink_mps = (animated.height_m - previous.height_m).min(0.0) / delta_sec;
         let height_ahead_m = (animated.height_m + sink_mps * settings.lift_lookahead_sec).max(0.0);
@@ -1087,7 +1086,7 @@ impl FootStep<'_> {
         });
         let goal = f32::from(foot.is_locked() && animated.body_standing && animated.has_ball);
         let left = share_left(delta_sec, self.settings.flatten_half_life_sec);
-        foot.flatten_weight = mix(goal, foot.flatten_weight, left);
+        foot.flatten_weight = goal.lerp(foot.flatten_weight, left);
     }
 
     /// Moves the leg to where the foot is shown. Returns how far the hips have to sink for the leg to reach a foot that is

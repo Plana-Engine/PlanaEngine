@@ -1,7 +1,6 @@
 //! Puts the nodes in the order in which they cover each other, and writes what the renderer draws.
 
 use plana_core::angle::Radians;
-use plana_core::hash::FastMap;
 use plana_core::math::{Vec2, Vec4};
 use plana_core::string_id::StringId;
 use plana_core::ui_draw::{
@@ -13,6 +12,7 @@ use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::Entities;
 use plana_world::world::params::{Res, ResMut, Srv, SrvMut};
+use rustc_hash::FxHashMap;
 
 use crate::components::{
     Checkbox, DrawingNode, GlobalZIndex, ImageNode, NodeRuntime, Panel, ScrollPosition, Slider,
@@ -745,9 +745,9 @@ impl<'w> Walk<'_, 'w, '_, '_> {
 }
 
 /// Sorts the nodes as they cover each other, and returns the screen of each root.
-fn sort_for_drawing(params: &DrawParams, tree: &mut NodeTree) -> FastMap<EntityId, usize> {
+fn sort_for_drawing(params: &DrawParams, tree: &mut NodeTree) -> FxHashMap<EntityId, usize> {
     let z_index = |entity: &EntityId| params.z_indexes.get(*entity).map_or(0, |z| z.value);
-    let mut screen_of = FastMap::default();
+    let mut screen_of = FxHashMap::default();
     for (index, layer) in params.screens.layers.iter().enumerate() {
         let roots = layer.roots.iter();
         screen_of.extend(roots.filter_map(|root| Some((params.entities.resolve(root)?, index))));

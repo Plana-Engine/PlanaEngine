@@ -3,7 +3,7 @@
 use plana_asset::animation::AnimationClip;
 use plana_asset::format::TargetProperty;
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Quat, Vec3, mix, slerp_shortest};
+use plana_core::math::{Quat, Vec3};
 
 use crate::clip_channels::{ChannelKeys, CurveKeys, clip_time_sec, target_name};
 use crate::pose::{JointTransform, safe_inverse_scale};
@@ -124,9 +124,9 @@ pub fn accumulate_morph_weight(
 pub fn blend_pose_toward(pose: &mut [JointTransform], other: &[JointTransform], alpha: f32) {
     let alpha = alpha.clamp(0.0, 1.0);
     for (joint, other) in pose.iter_mut().zip(other) {
-        joint.translation = mix(joint.translation, other.translation, alpha);
-        joint.rotation = slerp_shortest(joint.rotation, other.rotation, alpha);
-        joint.scale = mix(joint.scale, other.scale, alpha);
+        joint.translation = joint.translation.lerp(other.translation, alpha);
+        joint.rotation = joint.rotation.slerp(other.rotation, alpha);
+        joint.scale = joint.scale.lerp(other.scale, alpha);
     }
 }
 

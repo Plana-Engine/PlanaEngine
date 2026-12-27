@@ -1,9 +1,9 @@
 //! Lists of buttons that a dropdown or a menu opens.
 
-use plana_core::hash::FastMap;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::params::Res;
+use rustc_hash::FxHashMap;
 
 use crate::components::{Button, Popup};
 use crate::links::Links;
@@ -36,8 +36,8 @@ impl Popups<'_> {
     }
 
     /// In the order they are shown in: by their row in a `UiList`, or by their place in the screen file.
-    pub fn options_by_owner(&self) -> FastMap<EntityId, Vec<EntityId>> {
-        let mut options: FastMap<EntityId, Vec<EntityId>> = FastMap::default();
+    pub fn options_by_owner(&self) -> FxHashMap<EntityId, Vec<EntityId>> {
+        let mut options: FxHashMap<EntityId, Vec<EntityId>> = FxHashMap::default();
         for (button, _) in &self.buttons {
             if let Some(owner) = self.owner_of(button) {
                 options.entry(owner).or_default().push(button);

@@ -131,7 +131,7 @@ def format_text(text: str) -> str:
 
 def tracked_documents() -> list[str]:
     result = subprocess.run(
-        ["git", "ls-files", "--", "*.md", ":!trials/"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+        ["git", "ls-files", "--", "*.md"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
     )
     return [name for name in result.stdout.splitlines() if name]
 
