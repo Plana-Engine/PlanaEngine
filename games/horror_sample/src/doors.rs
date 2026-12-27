@@ -45,8 +45,8 @@ pub fn offer_open_or_close(interactable: &mut Interactable, is_open: bool) {
 /// with a RequiredKey it stays shut until the user carries that key
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Door {
-    /// Opened with it once, the door stays unlocked
-    pub required_key: StringId,
+    /// Opened with it once, the door stays unlocked; empty = no lock
+    pub required_key: Option<StringId>,
     #[field(default = Degrees(100.0))]
     pub open_angle_deg: Degrees,
     pub open_sound: Option<SoundCuePath>,
@@ -69,9 +69,8 @@ pub enum DoorChange {
 
 impl Door {
     pub fn can_operate(&self, ring: Option<&KeyRing>) -> bool {
-        self.required_key.is_empty()
-            || self.unlocked
-            || ring.is_some_and(|ring| ring.has(self.required_key))
+        self.unlocked
+            || (self.required_key).is_none_or(|key| ring.is_some_and(|ring| ring.has(key)))
     }
 
     /// `None` when the action does nothing.
@@ -79,7 +78,7 @@ impl Door {
         match (action.text(), self.open) {
             (OPEN, false) if !self.can_operate(ring) => Some(DoorChange::Locked),
             (OPEN, false) => {
-                self.unlocked |= !self.required_key.is_empty();
+                self.unlocked |= self.required_key.is_some();
                 self.open = true;
                 Some(DoorChange::Opened)
             }

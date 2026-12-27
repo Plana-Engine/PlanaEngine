@@ -135,7 +135,8 @@ impl SkinnedMeshes<'_> {
 
     fn add_parts(&self, draw: &Draw, face: &ToonFaceParams, make: &mut ObjectMaker) {
         let pose_key = draw.owner.to_bits();
-        let shape = ObjectShape::Cooked(StringId::EMPTY);
+        let path = draw.mesh_path.as_str();
+        let shape = ObjectShape::Cooked(StringId::new(path));
         let ragdoll = self.ragdolls.get(draw.owner);
         let bounds_radius_m = ragdoll.map(RagdollRuntime::draw_bounds_radius_m);
         let mut look = SceneObject {
@@ -151,7 +152,6 @@ impl SkinnedMeshes<'_> {
         };
         apply_material(draw.material, &mut look);
         let weights = self.poses.morph_weights(draw.owner);
-        let path = draw.mesh_path.as_str();
         let model = make.assets.manager.cooked_model(path);
         for (part, path) in (0..).zip(mesh_paths(model.as_deref(), path)) {
             let channels = &mut make.scene.morph_channels;

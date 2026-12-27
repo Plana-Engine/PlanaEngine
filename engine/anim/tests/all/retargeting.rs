@@ -248,7 +248,7 @@ fn a_clip_retargeted_to_an_mmd_rig_keeps_its_legs_and_the_own_clip_of_the_rig_so
         stage.add_made(OWN, own.clone());
         stage.add_made(IK_OFF, ik_off.clone());
         let animator = Animator {
-            upper_body_action: StringId::new(upper_body_action),
+            upper_body_action: StringId::named(upper_body_action),
             ..Animator::default()
         };
         stage.world.insert(entity, animator);
@@ -256,7 +256,7 @@ fn a_clip_retargeted_to_an_mmd_rig_keeps_its_legs_and_the_own_clip_of_the_rig_so
         if through_graph {
             let player = AnimationGraphPlayer {
                 graph: Some(AnimationGraphPath::from_text(BLEND_SPACE_GRAPH)),
-                custom_state_name: StringId::new("Kick"),
+                custom_state_name: Some(StringId::new("Kick")),
                 override_clip_path: Some(clip),
             };
             stage.world.insert(entity, player);

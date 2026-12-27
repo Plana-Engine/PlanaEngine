@@ -242,7 +242,7 @@ impl Controls<'_> {
     }
 
     fn scroll_bar(&self, entity: EntityId) -> Option<ScrollBar> {
-        let bar = self.scrolls.get(entity)?.1.bar;
+        let bar = self.scrolls.get(entity)?.1.bar?;
         let style = self.styles.scroll_bars.get(&bar)?;
         let scale = self.scale.pixels_per_reference_pixel();
         ScrollBar::new(self.node(entity)?, style, scale)

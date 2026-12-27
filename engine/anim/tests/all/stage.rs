@@ -194,8 +194,9 @@ impl Stage {
         self.world.insert(
             entity,
             SkinnedMesh {
-                skeleton_asset_path: Some(SkeletonPath::from_text(skeleton)),
-                avatar_asset_path: Some(AvatarPath::from_text(avatar)),
+                skeleton_asset_path: (!skeleton.is_empty())
+                    .then(|| SkeletonPath::from_text(skeleton)),
+                avatar_asset_path: (!avatar.is_empty()).then(|| AvatarPath::from_text(avatar)),
             },
         );
         entity
@@ -312,8 +313,8 @@ impl Stage {
     pub fn run(&self, entity: EntityId) -> &AnimatorRuntime {
         self.world.expect(entity)
     }
-    pub fn action(&self, entity: EntityId) -> StringId {
-        self.run(entity).action_state_name
+    pub fn action(&self, entity: EntityId) -> Option<&'static str> {
+        self.run(entity).action_state_name.map(StringId::text)
     }
 
     /// All distances between the joints of two characters added up.

@@ -151,7 +151,7 @@ fn a_character_driven_by_a_timeline_shows_its_clip_alone() {
     let target = stage.world.entities().make_ref(rolling);
     stage.world.send_request(AnimationActionRequest {
         target,
-        state_name: StringId::new("Rolling"),
+        state_name: Some(StringId::new("Rolling")),
     });
     stage.ticks(3);
     for tick in 0..5 {

@@ -604,6 +604,7 @@ impl FieldValue for String {
 
 impl FieldValue for StringId {
     const KIND: FieldKind = FieldKind::StringId;
+    const NONE_IS_EMPTY_TEXT: bool = true;
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(self.text())
     }

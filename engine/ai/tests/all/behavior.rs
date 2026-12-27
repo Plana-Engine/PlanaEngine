@@ -78,7 +78,7 @@ impl Watch {
             self.scene.tick();
         }
         let runtime = self.scene.world.expect::<BehaviorRuntime>(self.controller);
-        runtime.state.text()
+        runtime.state.map_or("", StringId::text)
     }
 
     fn send_event(&mut self, agent: EntityId, event: &str) {

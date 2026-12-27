@@ -426,7 +426,7 @@ impl Character {
             let state = pick(random, ["Rolling", "GetUpBack", "GetUpFront", ""]);
             world.send_request(AnimationActionRequest {
                 target,
-                state_name: StringId::new(state),
+                state_name: StringId::named(state),
             });
         }
         if random.one_in(200) {
@@ -434,13 +434,13 @@ impl Character {
             let action = pick(random, ["HitRecoil", "Wave", clip.as_str(), ""]);
             world.send_request(AnimationUpperBodyActionRequest {
                 target,
-                action_name: StringId::new(action),
+                action_name: StringId::named(action),
                 weight: random.within(0.3, 1.0),
             });
         }
         if random.one_in(250) {
             let animator = world.get_mut::<Animator>(self.entity).expect("an animator");
-            animator.upper_body_action = StringId::new(if random.one_in(2) { "Wave" } else { "" });
+            animator.upper_body_action = random.one_in(2).then(|| StringId::new("Wave"));
             animator.upper_body_weight = random.within(0.0, 1.0);
         }
         if random.one_in(800) {

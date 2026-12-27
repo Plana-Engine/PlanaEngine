@@ -91,7 +91,7 @@ pub struct Behavior {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = AiKey, runtime_of = Behavior)]
 pub struct BehaviorRuntime {
-    pub state: StringId,
+    pub state: Option<StringId>,
     pub state_sec: f32,
     pub since_seen_sec: f32,
 }
@@ -189,22 +189,22 @@ pub(crate) fn run_behaviors(
             events: own_events.map(|(_, event)| *event).collect(),
             delta_sec: time.delta_sec,
         };
-        if behavior.state.is_empty() {
-            behavior.state = machine.initial_state;
-            behavior.state_sec = 0.0;
-        } else {
+        if behavior.state.is_some() {
             behavior.state_sec += time.delta_sec;
+        } else {
+            behavior.state_sec = 0.0;
         }
+        let state = *behavior.state.get_or_insert(machine.initial_state);
         if situation.sees_target() {
             behavior.since_seen_sec = 0.0;
         } else {
             behavior.since_seen_sec += time.delta_sec;
         }
         let taken = machine.transitions.iter().find(|transition| {
-            transition.from == behavior.state && situation.fulfills(transition.when, behavior)
+            transition.from == state && situation.fulfills(transition.when, behavior)
         });
         if let Some(transition) = taken {
-            behavior.state = transition.to;
+            behavior.state = Some(transition.to);
             behavior.state_sec = 0.0;
         }
     }

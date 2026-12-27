@@ -100,7 +100,7 @@ fn search_hiding_spots(
             interactions.send(InteractRequest {
                 interactor: steers.controlled,
                 target: spot.door,
-                action: StringId::new(OPEN),
+                action: Some(StringId::new(OPEN)),
                 ..InteractRequest::default()
             });
         }

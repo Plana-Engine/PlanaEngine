@@ -109,24 +109,27 @@ impl Runtime {
         let place = self.world.expect::<GlobalTransform>(player);
         let (position, rotation) = (place.position, place.rotation);
         for track in &sequence.tracks {
-            let TrackContent::Animation {
-                preview_prefab: Some(prefab),
-                ..
-            } = &track.content
+            let (
+                Some(name),
+                TrackContent::Animation {
+                    preview_prefab: Some(prefab),
+                    ..
+                },
+            ) = (track.name, &track.content)
             else {
                 continue;
             };
             let bindings = &self.world.expect::<SequencePlayer>(player).bindings;
-            let bound = bindings.get(&track.name);
+            let bound = bindings.get(&name);
             if bound.is_some_and(|bound| self.world.entities().resolve(bound).is_some()) {
                 continue;
             }
             let options = SpawnOptions::at(position)
                 .with_rotation(rotation)
-                .with_name(track.name.text());
+                .with_name(name.text());
             let stand_in = self.world.commands().spawn_prefab(prefab, options);
             if let Some(component) = self.world.get_mut::<SequencePlayer>(player) {
-                component.bindings.insert(track.name, stand_in);
+                component.bindings.insert(name, stand_in);
             }
         }
         self.world.apply_commands();

@@ -252,7 +252,7 @@ impl RequiredPoses {
             }
         }
         for (socket, child_of) in &around.sockets {
-            if !socket.socket_name.is_empty() {
+            if socket.socket_name.is_some() {
                 required
                     .socket_hosts
                     .extend(entities.resolve(&child_of.parent));
@@ -273,7 +273,7 @@ pub struct AnimationRequests<'w> {
 /// The last request of each kind for an entity counts.
 struct TickRequests {
     drives: HashMap<EntityId, AnimationExternalDriveRequest>,
-    actions: HashMap<EntityId, StringId>,
+    actions: HashMap<EntityId, Option<StringId>>,
     upper_body_actions: HashMap<EntityId, AnimationUpperBodyActionRequest>,
 }
 
@@ -625,19 +625,20 @@ impl<'a> Character<'a> {
             self.run.external_drive_applied = drive.is_some();
         }
         let action = requests.actions.get(&self.entity).copied();
-        if let Some(state) = action.filter(|&state| self.can_play_action(state)) {
+        let can_play = |state: &Option<_>| state.is_none_or(|state| self.can_play_action(state));
+        if let Some(state) = action.filter(can_play) {
             self.run.action_restart = state == self.run.action_state_name;
             self.run.action_state_name = state;
             self.run.action_in_air = self.input.posture == Posture::Jumping;
         }
         let upper = requests.upper_body_actions.get(&self.entity);
-        if let Some(upper) =
-            upper.filter(|upper| self.can_play_upper_body_action(upper.action_name))
-        {
+        if let Some(upper) = upper.filter(|upper| {
+            (upper.action_name).is_none_or(|name| self.can_play_upper_body_action(name))
+        }) {
             self.run.upper_body_action_name = upper.action_name;
             self.run.upper_body_action_weight = upper.weight;
             self.run.upper_body_time_sec = 0.0;
-            self.run.active_upper_body_action = StringId::EMPTY;
+            self.run.active_upper_body_action = None;
         }
         self.run
             .aim_at_state(animator, self.graph_player, self.input.posture);
@@ -651,8 +652,7 @@ impl<'a> Character<'a> {
             );
             return false;
         };
-        let is_known =
-            |graph: &Arc<AnimationGraph>| state.is_empty() || graph.states.contains_key(&state);
+        let is_known = |graph: &Arc<AnimationGraph>| graph.states.contains_key(&state);
         let can_play = self.graph.as_ref().is_none_or(is_known);
         if !can_play {
             log::warn!(
@@ -672,7 +672,7 @@ impl<'a> Character<'a> {
 
     fn has_upper_body_layer(&self, action: StringId) -> bool {
         let is_known = |graph: &Arc<AnimationGraph>| graph.upper_body_layers.contains_key(&action);
-        action.is_empty() || is_clip_path(action) || self.graph.as_ref().is_some_and(is_known)
+        is_clip_path(action) || self.graph.as_ref().is_some_and(is_known)
     }
 
     fn can_play_upper_body_action(&self, action: StringId) -> bool {
@@ -697,21 +697,18 @@ impl<'a> Character<'a> {
                 );
             }
         };
-        if let (Some(player), Some(graph)) = (self.graph_player, &self.graph) {
-            let state = player.custom_state_name;
-            let is_known = state.is_empty() || graph.states.contains_key(&state);
-            if !is_known && player.override_clip_path.is_none() {
-                warn("AnimationGraphPlayer CustomStateName", state, "such state");
-            }
-        }
-        if let Some(animator) = self.animator
-            && !self.has_upper_body_layer(animator.upper_body_action)
+        if let (Some(player), Some(graph)) = (self.graph_player, &self.graph)
+            && let Some(state) = player.custom_state_name
+            && !graph.states.contains_key(&state)
+            && player.override_clip_path.is_none()
         {
-            warn(
-                "Animator UpperBodyAction",
-                animator.upper_body_action,
-                "such upper body layer",
-            );
+            warn("AnimationGraphPlayer CustomStateName", state, "such state");
+        }
+        let action = self
+            .animator
+            .and_then(|animator| animator.upper_body_action);
+        if let Some(action) = action.filter(|&action| !self.has_upper_body_layer(action)) {
+            warn("Animator UpperBodyAction", action, "such upper body layer");
         }
     }
 
@@ -757,7 +754,7 @@ impl<'a> Character<'a> {
         let run = &*self.run;
         if self.mesh_run.model_matrices.is_empty()
             || run.ragdoll_driven
-            || !run.upper_body_action_name.is_empty()
+            || run.upper_body_action_name.is_some()
         {
             return false;
         }
@@ -891,8 +888,9 @@ impl<'a> Character<'a> {
             settings: &NO_LAYER,
             clip: ClipRef::default(),
         };
-        let action = run.target_upper_body_action;
-        if !action.is_empty() && run.target_upper_body_weight > 1e-3 {
+        if let Some(action) = run.target_upper_body_action
+            && run.target_upper_body_weight > 1e-3
+        {
             let of_graph = graph_clips.and_then(|(graph_use, clips)| {
                 let settings = graph_use.graph.upper_body_layers.get(&action)?;
                 Some((settings, clips.upper_body.get(&action)?))

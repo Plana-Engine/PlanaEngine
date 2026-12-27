@@ -246,9 +246,9 @@ fn names_that_the_graph_lacks_are_reported_once_and_an_override_clip_plays() {
     world
         .get_mut::<AnimationGraphPlayer>(entity)
         .unwrap()
-        .custom_state_name = state;
+        .custom_state_name = Some(state);
     let action = StringId::new("aim_rifel");
-    world.get_mut::<Animator>(entity).unwrap().upper_body_action = action;
+    world.get_mut::<Animator>(entity).unwrap().upper_body_action = Some(action);
     let ((), logs) = capture(|| mannequin.stage.ticks(2));
     for name in [
         "CustomStateName 'RunOverride'",

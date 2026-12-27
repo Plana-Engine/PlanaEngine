@@ -210,17 +210,17 @@ fn a_text_in_a_button_shows_the_style_of_the_look_unless_it_names_its_own() {
     ));
     let label = test.entity("resume_label");
     test.update();
-    assert_eq!(test.text(label).style, id("button"));
+    assert_eq!(test.text(label).style, Some(id("button")));
     test.point(ON_RESUME);
     test.update();
-    assert_eq!(test.text(label).style, id("title"));
+    assert_eq!(test.text(label).style, Some(id("title")));
 
-    test.world().get_mut::<Text>(label).unwrap().style = id("body");
+    test.world().get_mut::<Text>(label).unwrap().style = Some(id("body"));
     test.update();
-    assert_eq!(test.text(label).style, id("body"));
+    assert_eq!(test.text(label).style, Some(id("body")));
     test.point(ON_NOTHING);
     test.update();
-    assert_eq!(test.text(label).style, id("body"));
+    assert_eq!(test.text(label).style, Some(id("body")));
 }
 
 #[test]

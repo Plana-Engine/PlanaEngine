@@ -90,7 +90,7 @@ impl RigidMeshes<'_> {
             let path = path.as_str();
             let drawn_place = frame.drawn_at(entity, place);
             let id = entity.to_bits();
-            let shape = ObjectShape::Cooked(StringId::EMPTY);
+            let shape = ObjectShape::Cooked(StringId::new(path));
             let mut object = SceneObject {
                 cast_shadows: mesh.cast_shadows,
                 wait_for_assets: make.assets.wait,
@@ -153,7 +153,7 @@ impl RigidMeshes<'_> {
                 scale: Vec3::splat(1.0),
                 ..placement_of(&place)
             };
-            let shape = ObjectShape::Cooked(StringId::EMPTY);
+            let shape = ObjectShape::Cooked(StringId::new(MODEL_PATH));
             let object = SceneObject {
                 cast_shadows: false,
                 wait_for_assets: make.assets.wait,

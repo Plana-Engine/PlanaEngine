@@ -189,7 +189,7 @@ pub struct ChildOf {
 pub struct BoneSocket {
     /// Avatar socket of the parent (RightHandSocket, LeftHandSocket, BackSocket, HeadSocket) or joint name
     #[field(replicated)]
-    pub socket_name: StringId,
+    pub socket_name: Option<StringId>,
 }
 
 /// Where the BoneSocket's bone is this tick in the parent's own space (runtime only, written by animation)

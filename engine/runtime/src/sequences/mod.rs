@@ -92,7 +92,7 @@ pub struct TrackSpan {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrackInfo {
-    pub name: StringId,
+    pub name: Option<StringId>,
     pub track_type: TrackType,
     /// One per shot, from cut to cut, for the camera; otherwise the clip or the sound.
     pub spans: Vec<TrackSpan>,
@@ -442,7 +442,7 @@ impl OpenSequence {
                 run.clips_loading = true;
             } else if !std::mem::replace(&mut open.reported_failure, true) {
                 let sequence = self.path.as_deref().unwrap_or_default();
-                let name = track.name;
+                let name = track.name.map_or("", StringId::text);
                 error!(
                     "Sequence '{sequence}' plays without its track '{name}': the clip '{path}' did not load"
                 );
@@ -552,13 +552,13 @@ fn warn_about_unbound_tracks(
     entities: &Entities,
 ) {
     for track in &description.tracks {
-        let bound = player.bindings.get(&track.name);
+        let bound = track.name.and_then(|name| player.bindings.get(&name));
         let is_bound = bound.is_some_and(|bound| entities.resolve(bound).is_some());
         if track.track_type() != TrackType::Audio && !is_bound {
             warn!(
                 "Sequence '{}' track '{}' moves nothing: the player's Bindings link no entity to it",
                 player.sequence.as_deref().unwrap_or_default(),
-                track.name
+                track.name.map_or("", StringId::text)
             );
         }
     }
@@ -585,7 +585,7 @@ impl Stage<'_> {
         moment: Moment,
         run: &mut SequencePlayerRuntime,
     ) {
-        let Some(bound) = player.bindings.get(&track.name) else {
+        let Some(bound) = track.name.and_then(|name| player.bindings.get(&name)) else {
             return;
         };
         let Some(entity) = self.entities.resolve(bound) else {

@@ -22,12 +22,10 @@ pub enum Posture {
 
 impl Posture {
     /// The state of a graph that shows this posture.
-    pub fn state_key(self, custom_state: StringId) -> StringId {
-        if self == Self::CustomState && !custom_state.is_empty() {
-            custom_state
-        } else {
-            StringId::new(self.name())
-        }
+    pub fn state_key(self, custom_state: Option<StringId>) -> StringId {
+        custom_state
+            .filter(|_| self == Self::CustomState)
+            .unwrap_or_else(|| StringId::new(self.name()))
     }
 }
 
@@ -62,7 +60,7 @@ pub struct Animator {
     #[field(default = 0.05)]
     pub transition_half_life_sec: f32,
     /// Upper-body masked/additive layer: a clip path, or an upper body layer of the graph player's graph
-    pub upper_body_action: StringId,
+    pub upper_body_action: Option<StringId>,
     /// Upper-body layer blend weight [0..1]
     pub upper_body_weight: f32,
     /// Advance animation time on fixed ticks
@@ -90,7 +88,7 @@ pub struct AnimationGraphPlayer {
     /// Animation graph file (*.animgraph.json), e.g. engine://animation_graphs/humanoid_blend_space.animgraph.json
     pub graph: Option<AnimationGraphPath>,
     /// Graph state kept while grounded (empty = locomotion blend space); actions, jumps and ragdoll play over it
-    pub custom_state_name: StringId,
+    pub custom_state_name: Option<StringId>,
     /// Clip played for CustomStateName when the graph has no state of that name
     pub override_clip_path: Option<AnimationClipPath>,
 }
@@ -260,7 +258,7 @@ pub struct AnimationActionRequest {
     /// Entity with an Animator
     pub target: EntityRef,
     /// Graph state name
-    pub state_name: StringId,
+    pub state_name: Option<StringId>,
 }
 impl Request for AnimationActionRequest {}
 
@@ -270,7 +268,7 @@ pub struct AnimationUpperBodyActionRequest {
     /// Entity with an Animator
     pub target: EntityRef,
     /// Graph upper-body layer name or clip path
-    pub action_name: StringId,
+    pub action_name: Option<StringId>,
     /// Layer weight
     #[field(default = 1.0, range(0.0, 1.0))]
     pub weight: f32,

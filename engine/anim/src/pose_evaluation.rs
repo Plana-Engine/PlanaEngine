@@ -305,9 +305,11 @@ fn finish_action(item: &mut WorkItem) {
         return;
     };
     let run = &*item.run;
-    let plays_action = !run.action_state_name.is_empty()
-        && run.active_state == Posture::CustomState
-        && run.active_custom_state_name == run.action_state_name;
+    let Some(action) = run.action_state_name else {
+        return;
+    };
+    let plays_action =
+        run.active_state == Posture::CustomState && run.active_custom_state_name == Some(action);
     if !plays_action || graph.state.looping {
         return;
     }
@@ -318,7 +320,7 @@ fn finish_action(item: &mut WorkItem) {
     }
     let next = graph.state.on_finish_state;
     item.notifies.push(AnimationNotifyMessage {
-        event_name: StringId::new(&format!("StateFinished:{}", run.action_state_name.text())),
+        event_name: StringId::new(&format!("StateFinished:{action}")),
         normalized_phase: 1.0,
         locomotion_speed_mps: item.input.locomotion_speed_mps,
         ..AnimationNotifyMessage::default()

@@ -217,7 +217,7 @@ impl Room {
         let request = InteractRequest {
             interactor: self.reference(interactor),
             target: self.reference(target),
-            action: id(name),
+            action: Some(id(name)),
             ..InteractRequest::default()
         };
         self.session.world.send_request(request);
@@ -226,7 +226,7 @@ impl Room {
         let request = InteractionClaimSlotRequest {
             interactor: self.reference(interactor),
             target: self.reference(target),
-            slot: id(slot),
+            slot: Some(id(slot)),
         };
         self.session.world.send_request(request);
     }
@@ -234,7 +234,7 @@ impl Room {
         let request = InteractionReleaseSlotRequest {
             interactor: self.reference(interactor),
             target: self.reference(target),
-            slot: id(slot),
+            slot: Some(id(slot)),
         };
         self.session.world.send_request(request);
     }
@@ -268,7 +268,7 @@ fn an_interactor_focuses_what_its_player_looks_at_and_a_press_names_the_target_a
     let mut room = Room::new();
     room.step_quietly();
     assert_eq!(room.focused(), Some(room.door));
-    assert_eq!(room.focus().selected_action, id("open"));
+    assert_eq!(room.focus().selected_action, Some(id("open")));
     assert_eq!(room.focus().prompt, "prompt.open");
 
     room.press();
@@ -350,7 +350,7 @@ fn the_options_of_a_target_sort_by_priority_and_can_be_cycled_hidden_or_disabled
     let mut room = Room::new();
     room.offer([
         InteractionActionItem {
-            input_action: id("interact_alternate"),
+            input_action: Some(id("interact_alternate")),
             priority: 1,
             ..action("inspect")
         },
@@ -366,7 +366,7 @@ fn the_options_of_a_target_sort_by_priority_and_can_be_cycled_hidden_or_disabled
     ]);
     room.step_quietly();
     assert_eq!(room.focus().options.len(), 2);
-    assert_eq!(room.focus().selected_action, id("take"));
+    assert_eq!(room.focus().selected_action, Some(id("take")));
     assert_eq!(room.focus().prompt, "prompt.take");
 
     room.input(1, "interact_alternate", true);
@@ -377,7 +377,7 @@ fn the_options_of_a_target_sort_by_priority_and_can_be_cycled_hidden_or_disabled
     // The one used last is selected, and the next one is the other.
     room.input(1, "interact_next", true);
     room.step_quietly();
-    assert_eq!(room.focus().selected_action, id("take"));
+    assert_eq!(room.focus().selected_action, Some(id("take")));
 
     let door = room.door;
     let door = room.interactable(door);
@@ -621,7 +621,7 @@ fn a_requested_hold_of_a_players_character_runs_to_its_end_without_a_held_input(
 fn a_paused_hold_does_not_move_on_to_another_action_when_the_held_one_is_gone() {
     let mut room = Room::new();
     let lock = InteractionActionItem {
-        input_action: id("lock"),
+        input_action: Some(id("lock")),
         ..held("lock", 0.5)
     };
     room.offer([held("search", 0.5), lock.clone()]);
@@ -633,7 +633,7 @@ fn a_paused_hold_does_not_move_on_to_another_action_when_the_held_one_is_gone() 
     room.session.paused_by_tools = true;
     room.offer([lock]);
     room.step_quietly();
-    assert_eq!(room.focus().selected_action, id("search"));
+    assert_eq!(room.focus().selected_action, Some(id("search")));
 
     room.session.paused_by_tools = false;
     room.step_quietly();
@@ -739,7 +739,7 @@ fn the_lower_uuid_takes_a_once_per_tick_action_when_two_ask_on_the_same_tick() {
 
 fn sit() -> InteractionActionItem {
     InteractionActionItem {
-        slot: id("seat"),
+        slot: Some(id("seat")),
         ..action("sit")
     }
 }
@@ -768,7 +768,7 @@ fn a_seat_is_claimed_refuses_a_rival_is_occupied_and_is_free_once_its_user_is_go
     room.ask(first, chair, "sit");
     let sat = room.step();
     assert_eq!(sat.len(), 1);
-    assert_eq!(sat[0].slot, id("seat"));
+    assert_eq!(sat[0].slot, Some(id("seat")));
     room.assert_seat(chair, InteractionSlotPhase::Occupied, Some(first));
 
     room.session.world.despawn(first);

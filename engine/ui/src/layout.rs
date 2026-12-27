@@ -453,7 +453,7 @@ impl LayoutParams<'_> {
         let bar = (node.overflow_y == UiOverflow::Scroll)
             .then(|| self.scrolls.get(entity))
             .flatten()
-            .and_then(|scroll| self.styles.scroll_bars.get(&scroll.bar));
+            .and_then(|scroll| self.styles.scroll_bars.get(&scroll.bar?));
         bar.map_or(0.0, |bar| bar.width_pixels * self.scale.factor)
     }
 
@@ -493,7 +493,8 @@ impl LayoutParams<'_> {
         let frame = self.time.frame;
         let mut changed = Vec::new();
         for (entity, text, layout) in &self.texts {
-            let Some(style) = self.styles.texts.get(&text.style) else {
+            let style = text.style.and_then(|style| self.styles.texts.get(&style));
+            let Some(style) = style else {
                 note_missing_style(service, text.style);
                 continue;
             };

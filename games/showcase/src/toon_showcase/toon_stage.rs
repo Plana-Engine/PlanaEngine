@@ -375,7 +375,7 @@ fn express_toon_stage(
     };
     let blend = smoothing_blend(stage.follow_per_sec, time.delta_sec);
     let follow = |value: &mut f32, goal| *value = (*value).lerp(goal, blend);
-    player.custom_state_name = pose.name;
+    player.custom_state_name = Some(pose.name);
     if let Some(springs) = springs {
         follow(&mut springs.headwind_strength, pose.headwind_strength);
     }
