@@ -1,7 +1,7 @@
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::names::describe_unknown_name;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::{FieldInfo, NamedEnum, check_limits};
 
 use crate::effect::{
@@ -16,104 +16,95 @@ pub fn parse_effect(root: &Json, path: &str) -> Result<Effect> {
     if !root.is_object() {
         return Err(Error::invalid("an effect file must be a JSON object"));
     }
-    let mut effect = Effect {
-        path: path.to_owned(),
-        emitters: Vec::new(),
-        max_instances: 16,
-        cull_distance_m: 150.0,
-    };
-    let mut object = Reader::new(root, "");
-    let mut version = SCHEMA_VERSION;
-    object.read_required("SchemaVersion", &mut version);
-    if version != SCHEMA_VERSION {
-        object.fail("SchemaVersion", format!("expected {SCHEMA_VERSION}"));
-    }
-    if require(&mut object, "Emitters") {
-        let emitters = &mut effect.emitters;
-        object.read_array("Emitters", |object| emitters.push(read_emitter(object)));
-    }
-    object.read("MaxInstances", &mut effect.max_instances);
-    if effect.max_instances == 0 {
-        object.fail("MaxInstances", "expected >= 1");
-    }
-    object.read("CullDistanceM", &mut effect.cull_distance_m);
-    if effect.cull_distance_m <= 0.0 {
-        object.fail("CullDistanceM", "expected > 0");
-    }
-    if effect.emitters.is_empty() {
-        object.fail("Emitters", "expected a list of at least one emitter");
-    }
-    for (index, emitter) in effect.emitters.iter().enumerate() {
-        if effect.emitters[..index]
-            .iter()
-            .any(|other| other.name == emitter.name)
-        {
-            object.fail(
-                &format!("Emitters[{index}].Name"),
-                "two emitters share this name",
-            );
+    read_object(root, "", |object| {
+        if object.required::<u32>("SchemaVersion")? != SCHEMA_VERSION {
+            return Err(object.error("SchemaVersion", format!("expected {SCHEMA_VERSION}")));
         }
-    }
-    object.finish()?;
-    Ok(effect)
+        require(object, "Emitters")?;
+        let effect = Effect {
+            path: path.to_owned(),
+            emitters: object.array("Emitters", read_emitter)?,
+            max_instances: object.get_or("MaxInstances", 16)?,
+            cull_distance_m: object.get_or("CullDistanceM", 150.0)?,
+        };
+        if effect.max_instances == 0 {
+            return Err(object.error("MaxInstances", "expected >= 1"));
+        }
+        if effect.cull_distance_m <= 0.0 {
+            return Err(object.error("CullDistanceM", "expected > 0"));
+        }
+        if effect.emitters.is_empty() {
+            return Err(object.error("Emitters", "expected a list of at least one emitter"));
+        }
+        for (index, emitter) in effect.emitters.iter().enumerate() {
+            let mut earlier = effect.emitters[..index].iter();
+            if earlier.any(|other| other.name == emitter.name) {
+                let key = format!("Emitters[{index}].Name");
+                return Err(object.error(&key, "two emitters share this name"));
+            }
+        }
+        Ok(effect)
+    })
 }
 
-fn require(object: &mut Reader, key: &str) -> bool {
-    if !object.has(key) {
-        object.fail(key, "is required");
+fn require(object: &Reader, key: &str) -> Result<()> {
+    if object.has(key) {
+        Ok(())
+    } else {
+        Err(object.error(key, "is required"))
     }
-    object.has(key)
 }
 
-fn read_emitter(object: &mut Reader) -> Emitter {
-    let mut emitter = Emitter::default();
-    object.read_required("Name", &mut emitter.name);
+fn read_emitter(object: &Reader) -> Result<Emitter> {
+    let mut emitter = Emitter {
+        name: object.required("Name")?,
+        ..Emitter::default()
+    };
     if emitter.name.is_empty() {
-        object.fail("Name", "expected a non-empty name");
+        return Err(object.error("Name", "expected a non-empty name"));
     }
-    if require(object, "Render") {
-        object.read_object("Render", |render| read_render(render, &mut emitter));
-    }
-    read_only_section(object, SectionKind::Emitter, &mut emitter);
+    require(object, "Render")?;
+    object.object("Render", |render| read_render(render, &mut emitter))?;
+    read_only_section(object, SectionKind::Emitter, &mut emitter)?;
     if matches!(emitter.render, Render::Mesh(_))
         && emitter.max_particles > MESH_EMITTER_MAX_PARTICLES
     {
-        object.fail(
+        return Err(object.error(
             "MaxParticles",
             format!("a Mesh emitter draws at most {MESH_EMITTER_MAX_PARTICLES} particles"),
-        );
+        ));
     }
-    object.read_object("Spawn", |spawn| {
-        read_only_section(spawn, SectionKind::Spawn, &mut emitter);
-    });
-    read_modules(object, "Init", SectionKind::Init, &mut emitter);
-    read_modules(object, "Update", SectionKind::Update, &mut emitter);
-    emitter
+    object.object("Spawn", |spawn| {
+        read_only_section(spawn, SectionKind::Spawn, &mut emitter)
+    })?;
+    read_modules(object, "Init", SectionKind::Init, &mut emitter)?;
+    read_modules(object, "Update", SectionKind::Update, &mut emitter)?;
+    Ok(emitter)
 }
 
-fn read_only_section(object: &mut Reader, kind: SectionKind, emitter: &mut Emitter) {
-    for section in sections::of_kind(kind) {
-        read_fields(object, section, emitter);
-    }
+fn read_only_section(object: &Reader, kind: SectionKind, emitter: &mut Emitter) -> Result<()> {
+    sections::of_kind(kind).try_for_each(|section| read_fields(object, section, emitter))
 }
 
-fn read_fields(object: &mut Reader, section: &Section, emitter: &mut Emitter) {
+fn read_fields(object: &Reader, section: &Section, emitter: &mut Emitter) -> Result<()> {
     let values = (section.values)(emitter);
     for (index, field) in section.info.fields.iter().enumerate() {
         let Some(value) = object.find(field.key) else {
             if field.flags.required {
-                object.fail(field.key, "is required");
+                return Err(object.error(field.key, "is required"));
             }
             continue;
         };
         if value.as_str() == Some("") {
-            object.fail(field.key, "expected a value, not an empty text");
-        } else if value.is_number() && check_limits(field.minimum, field.maximum, value).is_err() {
-            object.fail(field.key, describe_limits(field));
-        } else if let Err(error) = values.write_field(index, value) {
-            object.fail(field.key, error.message);
+            return Err(object.error(field.key, "expected a value, not an empty text"));
         }
+        if value.is_number() && check_limits(field.minimum, field.maximum, value).is_err() {
+            return Err(object.error(field.key, describe_limits(field)));
+        }
+        let written = values.write_field(index, value);
+        written.map_err(|error| object.error(field.key, error.message))?;
     }
+    Ok(())
 }
 
 fn describe_limits(field: &FieldInfo) -> String {
@@ -124,65 +115,59 @@ fn describe_limits(field: &FieldInfo) -> String {
     }
 }
 
-fn read_modules(object: &mut Reader, key: &str, kind: SectionKind, emitter: &mut Emitter) {
+fn read_modules(
+    object: &Reader,
+    key: &str,
+    kind: SectionKind,
+    emitter: &mut Emitter,
+) -> Result<()> {
     let mut listed = Vec::new();
-    object.read_array(key, |module| {
-        let mut name = String::new();
-        module.read_required("Type", &mut name);
-        if module.has_error() {
-            return;
-        }
+    object.array(key, |module| {
+        let name: String = module.required("Type")?;
         let Some(section) = sections::find(kind, &name) else {
             let known: Vec<_> = sections::of_kind(kind)
                 .map(|section| section.info.name)
                 .collect();
-            module.fail("Type", describe_unknown_name("value", &name, &known));
-            return;
+            return Err(module.error("Type", describe_unknown_name("value", &name, &known)));
         };
         if listed.contains(&name) {
-            module.fail("Type", format!("module '{name}' is listed twice"));
-            return;
+            return Err(module.error("Type", format!("module '{name}' is listed twice")));
         }
         let renderer = emitter.render.kind();
-        if section.applies_to(renderer) {
-            read_fields(module, section, emitter);
-        } else if let &[only] = section.renderers {
-            module.fail("Type", format!("{name} applies to a {} only", only.name()));
-        } else {
-            let renderer = renderer.name();
-            module.fail("Type", format!("{name} does not apply to a {renderer}"));
+        if !section.applies_to(renderer) {
+            let reason = match section.renderers {
+                [only] => format!("{name} applies to a {} only", only.name()),
+                _ => format!("{name} does not apply to a {}", renderer.name()),
+            };
+            return Err(module.error("Type", reason));
         }
         listed.push(name);
-    });
+        read_fields(module, section, emitter)
+    })?;
+    Ok(())
 }
 
-fn read_render(render: &mut Reader, emitter: &mut Emitter) {
-    let mut kind = RenderKind::Sprite;
-    render.read_required("Type", &mut kind);
-    if render.has_error() {
-        return;
-    }
+fn read_render(render: &Reader, emitter: &mut Emitter) -> Result<()> {
+    let kind = render.required("Type")?;
     emitter.render = Render::new(kind);
-    check_distortion(render, kind);
-    check_sprite_shape(render);
-    check_keys_fit_renderer(render, kind);
-    if render.has_error() {
-        return;
-    }
+    check_distortion(render, kind)?;
+    check_sprite_shape(render)?;
+    check_keys_fit_renderer(render, kind)?;
     if let Some(section) = sections::find(SectionKind::Render, kind.name()) {
-        read_fields(render, section, emitter);
+        read_fields(render, section, emitter)?;
     }
     for option in sections::of_kind(SectionKind::RenderOption) {
-        render.read_object(option.info.name, |object| {
-            read_fields(object, option, emitter);
-        });
+        render.object(option.info.name, |object| {
+            read_fields(object, option, emitter)
+        })?;
     }
-    if let Render::Sprite(sprite) = &emitter.render {
-        check_texture_use(render, sprite);
+    match &emitter.render {
+        Render::Sprite(sprite) => check_texture_use(render, sprite),
+        _ => Ok(()),
     }
 }
 
-fn check_keys_fit_renderer(render: &mut Reader, kind: RenderKind) {
+fn check_keys_fit_renderer(render: &Reader, kind: RenderKind) -> Result<()> {
     for key in render.keys() {
         let owners = sections::renderers_with_key(key);
         if owners.is_empty() || owners.contains(&kind) {
@@ -198,9 +183,9 @@ fn check_keys_fit_renderer(render: &mut Reader, kind: RenderKind) {
         } else {
             format!("applies to {names}, not a {}", kind.name())
         };
-        render.fail(key, reason);
-        return;
+        return Err(render.error(key, reason));
     }
+    Ok(())
 }
 
 fn is_set_to<T: NamedEnum>(object: &Reader, key: &str, value: T) -> bool {
@@ -209,79 +194,82 @@ fn is_set_to<T: NamedEnum>(object: &Reader, key: &str, value: T) -> bool {
         .is_some_and(|text| text.as_str() == Some(value.name()))
 }
 
-fn check_distortion(render: &mut Reader, kind: RenderKind) {
+fn check_distortion(render: &Reader, kind: RenderKind) -> Result<()> {
     const STRENGTH: &str = "RefractionStrength";
     if !is_set_to(render, "BlendMode", BlendMode::Distortion) {
         if render.has(STRENGTH) {
-            render.fail(STRENGTH, r#"needs "BlendMode": "Distortion""#);
+            return Err(render.error(STRENGTH, r#"needs "BlendMode": "Distortion""#));
         }
     } else if kind != RenderKind::Sprite {
-        render.fail("BlendMode", "Distortion applies to a Sprite only");
+        return Err(render.error("BlendMode", "Distortion applies to a Sprite only"));
     } else if is_set_to(render, "Lighting", Lighting::Lit) {
-        render.fail(
+        return Err(render.error(
             "Lighting",
             "a Distortion sprite bends the view behind it and takes no light",
-        );
+        ));
     } else if let Some(strength) = render.find(STRENGTH) {
         let is_in_range = strength
             .as_f32()
             .is_some_and(|strength| strength > 0.0 && strength <= MAX_REFRACTION_STRENGTH);
         if !is_in_range {
-            render.fail(
+            return Err(render.error(
                 STRENGTH,
                 format!(
                     "expected more than 0 and at most {MAX_REFRACTION_STRENGTH} (a fraction of the view height)"
                 ),
-            );
+            ));
         }
     } else {
-        render.fail(STRENGTH, "is required");
+        return Err(render.error(STRENGTH, "is required"));
     }
+    Ok(())
 }
 
-fn check_sprite_shape(render: &mut Reader) {
+fn check_sprite_shape(render: &Reader) -> Result<()> {
     const STRETCH: &str = "VelocityStretchSec";
     if render.has("Standing") && render.has(STRETCH) {
-        render.fail(
+        return Err(render.error(
             "Standing",
             r#"has a fixed height, so it does not go with "VelocityStretchSec""#,
-        );
+        ));
     }
     if is_set_to(render, "Facing", Facing::Effect)
         && let Some(key) = ["Standing", STRETCH]
             .into_iter()
             .find(|key| render.has(key))
     {
-        render.fail(
+        return Err(render.error(
             key,
             r#"does not go with "Facing": "Effect", which lays the sprite across the effect's forward"#,
-        );
+        ));
     }
+    Ok(())
 }
 
-fn check_texture_use(render: &mut Reader, sprite: &Sprite) {
+fn check_texture_use(render: &Reader, sprite: &Sprite) -> Result<()> {
     let has_texture = sprite.texture.is_set() || sprite.six_way_light.is_some();
     let mut plays_frames = false;
     if let Some(flipbook) = &sprite.flipbook {
         let frames = flipbook.columns * flipbook.rows;
         plays_frames = frames > 1;
         if !has_texture {
-            render.fail("Flipbook", r#"needs a "Texture""#);
+            return Err(render.error("Flipbook", r#"needs a "Texture""#));
         }
         if flipbook.skip_frames >= frames {
-            render.fail("Flipbook", r#""SkipFrames" leaves no frame to play"#);
+            return Err(render.error("Flipbook", r#""SkipFrames" leaves no frame to play"#));
         }
     }
     if render.has("UvScroll") && (!has_texture || plays_frames) {
-        render.fail("UvScroll", r#"needs a "Texture" without a "Flipbook""#);
+        return Err(render.error("UvScroll", r#"needs a "Texture" without a "Flipbook""#));
     }
     if sprite.uv_distortion.is_some() && !has_texture {
-        render.fail("UvDistortion", r#"needs a "Texture" to distort"#);
+        return Err(render.error("UvDistortion", r#"needs a "Texture" to distort"#));
     }
     if render.has("EmissionTexture") && !has_texture {
-        render.fail(
+        return Err(render.error(
             "EmissionTexture",
             r#"needs a "Texture" whose frames it lights up"#,
-        );
+        ));
     }
+    Ok(())
 }
