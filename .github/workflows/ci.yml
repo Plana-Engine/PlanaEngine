@@ -62,6 +62,7 @@ jobs:
     outputs:
       code: ${{ steps.filter.outputs.code }}
       motion_changed: ${{ steps.filter.outputs.motion_changed }}
+      windows_tidy: ${{ steps.filter.outputs.windows_tidy }}
       windows: ${{ steps.jobs.outputs.windows }}
       linux: ${{ steps.jobs.outputs.linux }}
       windows_compiles: ${{ steps.jobs.outputs.windows_compiles }}
@@ -142,6 +143,7 @@ jobs:
           # The motion quality of every setup and the review frames take minutes on Lavapipe: the merge queue runs
           # them for pull requests that touch animation or the movie output, and manual runs always do.
           motion_changed=false
+          windows_tidy=false
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             motion_changed=true
           fi
@@ -158,12 +160,21 @@ jobs:
               if [ "$EVENT_NAME" = "merge_group" ] && git diff --name-only HEAD^1 HEAD | grep -E "$motion_paths" > /dev/null; then
                 motion_changed=true
               fi
+              if [ "$EVENT_NAME" = "merge_group" ]; then
+                own_cpp=$(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD |
+                  grep -cE '^(engine|tools|tests|games)/.*\.(cpp|h|hpp|inl|cc)$' || true)
+                echo "C++ files of this entry: $own_cpp"
+                if [ "$own_cpp" -gt 0 ] && [ "$own_cpp" -le 100 ]; then
+                  windows_tidy=true
+                fi
+              fi
             else
               echo "::warning::git diff failed; running the full build."
             fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "motion_changed=$motion_changed" >> "$GITHUB_OUTPUT"
+          echo "windows_tidy=$windows_tidy" >> "$GITHUB_OUTPUT"
           echo "Run C++ build and tests: $code"
           echo "Measure every motion setup and draw the review frames: $motion_changed"
 
@@ -253,14 +264,16 @@ jobs:
       # A test that cannot start Vulkan fails instead of being skipped (tests/support/TestGpu.h).
       PLANA_REQUIRE_GPU: ${{ matrix.test_shard && '1' || '' }}
     steps: &windows-steps
-      - name: Checkout repository
+      - &windows-checkout
+        name: Checkout repository
         uses: actions/checkout@v7
         env: *checkout-speed-limit
         with:
           fetch-depth: 2 # restore_build_cache.py reads the parent commit
 
       # The build cooks the sample games' videos with ffmpeg (a person installs it with `winget install ffmpeg`).
-      - name: Install ffmpeg
+      - &windows-ffmpeg
+        name: Install ffmpeg
         shell: pwsh
         run: |
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
@@ -277,7 +290,8 @@ jobs:
       # vcpkg rebuilds ports when the tools in their ABI hashes change, but an exact cache-key hit is never saved
       # again, so the key names those tools (scripts/ci/vcpkg_toolchain_id.sh): a changed tool re-saves once, while a
       # runner image update that keeps them shares the old entry instead of saving a duplicate ~1 GB copy.
-      - name: Read vcpkg toolchain
+      - &windows-vcpkg-toolchain
+        name: Read vcpkg toolchain
         id: vcpkg-toolchain
         shell: bash
         run: bash scripts/ci/vcpkg_toolchain_id.sh msvc >> "$GITHUB_OUTPUT"
@@ -287,7 +301,8 @@ jobs:
       # One entry per OS and runner image, shared by all presets: vcpkg builds debug and release of every port
       # into the same archives, so a per-preset entry would store the same ~1-2 GB several times.
       # vcpkg's default binary cache on Windows is %LOCALAPPDATA%\vcpkg\archives.
-      - name: Restore vcpkg binary archives
+      - &windows-vcpkg-restore
+        name: Restore vcpkg binary archives
         id: vcpkg-cache
         uses: actions/cache/restore@v6
         with:
@@ -302,22 +317,26 @@ jobs:
         shell: bash
         run: bash scripts/ci/check_vcpkg_cache_key.sh count "$LOCALAPPDATA/vcpkg/archives" >> "$GITHUB_OUTPUT"
 
-      - name: Setup MSVC Developer Command Prompt
+      - &windows-msvc
+        name: Setup MSVC Developer Command Prompt
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
 
-      - name: Locate vcpkg
+      - &windows-vcpkg
+        name: Locate vcpkg
         shell: pwsh
         run: |
           if ($env:VCPKG_INSTALLATION_ROOT -and (Test-Path "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake")) {
             echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
           }
 
-      - name: Install sccache
+      - &windows-sccache
+        name: Install sccache
         uses: mozilla-actions/sccache-action@v0.0.11
 
-      - name: Configure build caches
+      - &windows-build-caches
+        name: Configure build caches
         shell: bash
         run: bash scripts/ci/configure_build_cache.sh
 
@@ -507,6 +526,42 @@ jobs:
       matrix: ${{ fromJSON(needs.changes.outputs.windows_compiles) }}
     env: *windows-env
     steps: *windows-steps
+
+  # clang-tidy of the C++ files this queue entry changes; main checks every file after the merge. A Windows-only fault
+  # otherwise shows two hours after the merge and blocks the release. Files that only include a changed header are left
+  # to main, and so is an entry with more than 100 files, which would take longer than the build beside this job.
+  windows-changed-tidy:
+    name: Windows clang-tidy (changed files)
+    needs: changes
+    if: needs.changes.outputs.windows_tidy == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    env:
+      PRESET: windows-debug
+    steps:
+      - *windows-checkout
+      - *windows-ffmpeg
+      - *windows-vcpkg-toolchain
+      - *windows-vcpkg-restore
+      - *windows-msvc
+      - *windows-vcpkg
+      - *windows-sccache
+      - *windows-build-caches
+
+      - name: Configure
+        shell: bash
+        run: cmake --preset "$PRESET"
+
+      - name: clang-tidy
+        shell: bash
+        run: |
+          python -B scripts/check/check_changed_files.py --step tidy --skip-dependents --base HEAD^1 \
+            --build-directory "build/$PRESET"
+
+      - *stop-queue-run
 
   # Mutation testing (scripts/ci/mutation_changed_lines.py): Mull plants small faults in the engine/tools/games lines
   # changed since the previous nightly run (rendering and Editor left out) and reports how many of them the tests of
@@ -1196,6 +1251,7 @@ jobs:
       - changes
       - lint
       - windows-compile
+      - windows-changed-tidy
       - windows
       - linux-headless
       - linux-debug-compile
