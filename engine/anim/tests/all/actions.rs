@@ -503,3 +503,18 @@ fn a_clip_plays_on_when_an_action_ends_that_never_ran() {
     assert!(run.state_local_time_sec > played_sec);
     assert!(lines[0].1.contains("plays no animation graph"), "{lines:?}");
 }
+
+#[test]
+fn a_graph_player_without_a_graph_is_told_of_once() {
+    let (mut stage, heroine) = heroine();
+    let player = AnimationGraphPlayer::default();
+    let ((), logged) = capture(|| {
+        stage.world.insert(heroine, player);
+        stage.ticks(3);
+    });
+    let warnings: Vec<_> = logged.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(
+        warnings,
+        ["Animation graph: a component names no file, so it does nothing"]
+    );
+}
