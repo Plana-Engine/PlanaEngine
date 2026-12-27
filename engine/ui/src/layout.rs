@@ -148,15 +148,15 @@ impl LayoutService {
         let mut layout = *self.boxes.layout(node.id)?;
         let start = parent_edge + Vec2::new(layout.location.x, layout.location.y);
         let end = start + Vec2::new(layout.size.width, layout.size.height);
-        layout.location.x = start.x.round() - parent_edge.x.round();
-        layout.location.y = start.y.round() - parent_edge.y.round();
-        layout.size.width = end.x.round() - start.x.round();
-        layout.size.height = end.y.round() - start.y.round();
+        layout.location.x = to_pixel(start.x) - to_pixel(parent_edge.x);
+        layout.location.y = to_pixel(start.y) - to_pixel(parent_edge.y);
+        layout.size.width = to_pixel(end.x) - to_pixel(start.x);
+        layout.size.height = to_pixel(end.y) - to_pixel(start.y);
         for inset in [&mut layout.border, &mut layout.padding] {
-            inset.left = (start.x + inset.left).round() - start.x.round();
-            inset.top = (start.y + inset.top).round() - start.y.round();
-            inset.right = end.x.round() - (end.x - inset.right).round();
-            inset.bottom = end.y.round() - (end.y - inset.bottom).round();
+            inset.left = to_pixel(start.x + inset.left) - to_pixel(start.x);
+            inset.top = to_pixel(start.y + inset.top) - to_pixel(start.y);
+            inset.right = to_pixel(end.x) - to_pixel(end.x - inset.right);
+            inset.bottom = to_pixel(end.y) - to_pixel(end.y - inset.bottom);
         }
         node.layout = layout;
         for child in tree.children(entity) {
@@ -531,6 +531,11 @@ impl LayoutParams<'_> {
             self.display.height_pixels as f32,
         )
     }
+}
+
+/// Halves go up on both sides of 0, unlike with `f32::round`: a box around a point keeps its size.
+fn to_pixel(place: f32) -> f32 {
+    (place + 0.5).floor()
 }
 
 fn far_edges(layout: &Layout) -> Vec2 {

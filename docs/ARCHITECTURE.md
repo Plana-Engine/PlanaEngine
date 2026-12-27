@@ -558,7 +558,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
   물이 있는 엔티티에 `WaterSplash`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
 - **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬·프리팹·소리는 테스트용 게임 콘텐츠 폴더인 [tests/content/](../tests/content)에 두고 `game://`로 읽습니다.
-  - 기준 그림: 게임 없이 pass 하나를 그리는 테스트는 그 crate의 `tests/pictures/`에, 레벨을 통째로 그리는 테스트는 `tools/playtest/tests/pictures/`에 그림을 두고 `plana_pictures`로 비교합니다.
+  - 기준 그림: 게임 없이 pass 하나를 그리는 테스트는 `engine/render/tests/pictures/`에, 레벨을 통째로 그리는 테스트는 `tools/playtest/tests/pictures/`에 그림을 두고 `plana_pictures`로 비교합니다.
     레벨 그림은 로딩하는 동안 게임 시간을 멈춰서 항상 같은 시각에 그리므로, 새 레벨은 `levels.rs`에 한 줄로 더합니다.
     다르면 기준·결과·차이를 나란히 놓은 그림이 `target/failed_pictures/`에 남고, CI는 그것을 `failed-pictures` 아티팩트로 올립니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
@@ -676,8 +676,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 `plana`는 창을 띄우고, `--frames`, `--render`, `--rpc`처럼 혼자 도는 실행의 옵션이 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
 
-렌더링 테스트의 기준 그림은 `engine/render/tests/pictures/`(패스 하나)와 `tests/golden/`(장면 전체)에 있고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
-테스트가 새로 그린 그림은 `target/tmp/`에 남습니다.
+다른 그림이 의도한 것이면 `PLANA_RENEW_PICTURES=1 cargo test --workspace`로 다시 만들어 눈으로 확인하고, 이유를 커밋에 적습니다.
 
 ---
 
