@@ -175,56 +175,6 @@ pub mod choices {
         Occupied,
     }
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum TargetState {
-        #[default]
-        Grounded,
-        Jumping,
-        CustomState,
-        Ragdoll,
-        GetUpFront,
-        GetUpBack,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum State {
-        #[default]
-        Grounded,
-        Jumping,
-        Falling,
-        Crouching,
-        ExternalControl,
-        Ragdoll,
-        RecoveringFromRagdoll,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum GroundSurface {
-        #[default]
-        Default,
-        Asphalt,
-        Concrete,
-        Dirt,
-        Grass,
-        Gravel,
-        Sand,
-        Metal,
-        Wood,
-        Glass,
-        Water,
-        Ice,
-        Rubber,
-        Character,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum Shape {
-        #[default]
-        Box,
-        Sphere,
-        Capsule,
-        Cylinder,
-        ConvexHull,
-        StaticTriangleMesh,
-        Terrain,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
     pub enum BeamMethod {
         #[default]
         Raymarch,
@@ -238,29 +188,6 @@ pub mod choices {
         Proximity,
         BodyForward,
         Manual,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum Status {
-        #[default]
-        Idle,
-        Moving,
-        Arrived,
-        Unreachable,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum StateChoice {
-        #[default]
-        Inactive,
-        ActivePhysics,
-        GettingUpFaceDown,
-        GettingUpFaceUp,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum MotionKind {
-        #[default]
-        Static,
-        Kinematic,
-        Dynamic,
     }
 }
 
@@ -609,6 +536,69 @@ pub mod elements {
         pub channel: Vec<elements::FlapItem>,
         pub remark: Vec<elements::FlapItem>,
     }
+    #[doc = "Toon showcase: a character to pick"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonCharacterItem {
+        pub name: String,
+        pub current: bool,
+    }
+    #[doc = "Toon showcase: a light, a view, a mood or a pose to pick"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonChoiceItem {
+        pub name_key: String,
+        pub current: bool,
+    }
+    #[doc = "Toon showcase: a sun or moon with its sky"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonLight {
+        #[doc = "Its text is the key toon_light.<Name>"]
+        pub name: StringId,
+        #[doc = "Above the horizon"]
+        #[field(default = 40.0)]
+        pub height: f32,
+        #[doc = "0 lights the character from the front, 90 from the right of the picture, 180 from behind"]
+        #[field(default = 30.0)]
+        pub side: f32,
+        #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+        pub color: Vec3,
+        #[field(default = 90000.0)]
+        pub illuminance_lux: f32,
+        pub sky_texture_path: String,
+        #[field(default = 10000.0)]
+        pub sky_luminance_nits: f32,
+        pub sky_yaw: f32,
+        #[field(default = 14.0)]
+        pub ev100: f32,
+    }
+    #[doc = "Toon showcase: what the eyes of the character tell, as in Expression"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonMood {
+        #[doc = "Its text is the key toon_mood.<Name>"]
+        pub name: StringId,
+        #[field(default = 1.0)]
+        pub pupil_scale: f32,
+        #[field(default = 1.0)]
+        pub eye_catchlight_strength: f32,
+        pub eye_tremble_strength: f32,
+    }
+    #[doc = "Toon showcase: how the character stands or moves"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonPose {
+        #[doc = "The state of the character's animation graph; its text is the key toon_pose.<Name>"]
+        pub name: StringId,
+        #[doc = "The air the character runs into, as in SpringBone"]
+        pub headwind_strength: f32,
+    }
+    #[doc = "Toon showcase: where the camera stands"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonView {
+        #[doc = "Its text is the key toon_view.<Name>"]
+        pub name: StringId,
+        pub eye: Vec3,
+        pub look_at: Vec3,
+        #[field(default = 30.0)]
+        pub fov_y: f32,
+    }
     #[doc = "UI showcase: a page in the menu"]
     #[derive(Clone, Debug, Reflect)]
     pub struct UiPageItem {
@@ -835,227 +825,405 @@ pub struct SkyColorsSetSun {
 }
 
 #[derive(Clone, Debug, Reflect)]
-pub struct SpringBoneRuntimeSimulation {
-    pub sim_initialized: bool,
-    pub reset_count: u32,
-}
-
-#[derive(Clone, Debug, Reflect)]
-pub struct ToonRampDefault {
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub shadow_threshold_ratio: f32,
-    #[field(default = 0.045, range(0.0, 1.0))]
-    pub shadow_softness_ratio: f32,
-    #[field(default = 0.18, range(0.0, 1.0))]
-    pub deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub deep_shadow_softness_ratio: f32,
-    #[field(default = read("[0.6, 0.58, 0.72]"), linear_color)]
-    pub shadow_tint: Vec3,
-    #[field(default = read("[0.4, 0.38, 0.55]"), linear_color)]
-    pub deep_shadow_tint: Vec3,
-}
-
-#[derive(Clone, Debug, Reflect)]
-pub struct ToonRampSkin {
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub shadow_threshold_ratio: f32,
-    #[field(default = 0.035, range(0.0, 1.0))]
-    pub shadow_softness_ratio: f32,
-    #[field(default = 0.14, range(0.0, 1.0))]
-    pub deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub deep_shadow_softness_ratio: f32,
+pub struct ToonSkin {
+    #[doc = "Color of the shine, multiplied with the shine of the light. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[doc = "Color of the lit side, multiplied with the surface's own color. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub base_tint: Vec3,
+    #[doc = "Color of the shade next to the light, multiplied with the surface's own color."]
     #[field(default = read("[0.88, 0.66, 0.66]"), linear_color)]
-    pub shadow_tint: Vec3,
+    pub first_shade_tint: Vec3,
+    #[doc = "Color of the darkest shade, farthest from the light, multiplied with the surface's own color."]
     #[field(default = read("[0.7, 0.5, 0.56]"), linear_color)]
-    pub deep_shadow_tint: Vec3,
+    pub second_shade_tint: Vec3,
+    #[doc = "How much of the surface is in shade. 0.5 puts the edge halfway round from the light."]
+    #[field(default = 0.5, advanced, range(0.0, 1.0))]
+    pub first_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation."]
+    #[field(default = 0.035, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub first_shade_softness_ratio: f32,
+    #[doc = "How much of the surface is in the darkest shade. 0 turns it off."]
+    #[field(default = 0.14, advanced, range(0.0, 1.0))]
+    pub second_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the darkest shade is."]
+    #[field(default = 0.1, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub second_shade_softness_ratio: f32,
 }
 
 #[derive(Clone, Debug, Reflect)]
-pub struct ToonRampHair {
-    #[field(default = 0.48, range(0.0, 1.0))]
-    pub shadow_threshold_ratio: f32,
-    #[field(default = 0.06, range(0.0, 1.0))]
-    pub shadow_softness_ratio: f32,
-    #[field(default = 0.16, range(0.0, 1.0))]
-    pub deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.12, range(0.0, 1.0))]
-    pub deep_shadow_softness_ratio: f32,
+pub struct ToonHair {
+    #[doc = "Color of the shine, multiplied with the shine of the light. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[doc = "Color of the lit side, multiplied with the surface's own color. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub base_tint: Vec3,
+    #[doc = "Color of the shade next to the light, multiplied with the surface's own color."]
     #[field(default = read("[0.62, 0.56, 0.7]"), linear_color)]
-    pub shadow_tint: Vec3,
+    pub first_shade_tint: Vec3,
+    #[doc = "Color of the darkest shade, farthest from the light, multiplied with the surface's own color."]
     #[field(default = read("[0.42, 0.38, 0.54]"), linear_color)]
-    pub deep_shadow_tint: Vec3,
+    pub second_shade_tint: Vec3,
+    #[doc = "How much of the surface is in shade. 0.5 puts the edge halfway round from the light."]
+    #[field(default = 0.48, advanced, range(0.0, 1.0))]
+    pub first_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation."]
+    #[field(default = 0.06, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub first_shade_softness_ratio: f32,
+    #[doc = "How much of the surface is in the darkest shade. 0 turns it off."]
+    #[field(default = 0.16, advanced, range(0.0, 1.0))]
+    pub second_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the darkest shade is."]
+    #[field(default = 0.12, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub second_shade_softness_ratio: f32,
 }
 
 #[derive(Clone, Debug, Reflect)]
-pub struct ToonRampCloth {
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub shadow_threshold_ratio: f32,
-    #[field(default = 0.045, range(0.0, 1.0))]
-    pub shadow_softness_ratio: f32,
-    #[field(default = 0.18, range(0.0, 1.0))]
-    pub deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub deep_shadow_softness_ratio: f32,
+pub struct ToonCloth {
+    #[doc = "Color of the shine, multiplied with the shine of the light. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[doc = "Color of the lit side, multiplied with the surface's own color. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub base_tint: Vec3,
+    #[doc = "Color of the shade next to the light, multiplied with the surface's own color."]
     #[field(default = read("[0.6, 0.58, 0.72]"), linear_color)]
-    pub shadow_tint: Vec3,
+    pub first_shade_tint: Vec3,
+    #[doc = "Color of the darkest shade, farthest from the light, multiplied with the surface's own color."]
     #[field(default = read("[0.4, 0.38, 0.55]"), linear_color)]
-    pub deep_shadow_tint: Vec3,
+    pub second_shade_tint: Vec3,
+    #[doc = "How much of the surface is in shade. 0.5 puts the edge halfway round from the light."]
+    #[field(default = 0.5, advanced, range(0.0, 1.0))]
+    pub first_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation."]
+    #[field(default = 0.045, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub first_shade_softness_ratio: f32,
+    #[doc = "How much of the surface is in the darkest shade. 0 turns it off."]
+    #[field(default = 0.18, advanced, range(0.0, 1.0))]
+    pub second_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the darkest shade is."]
+    #[field(default = 0.1, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub second_shade_softness_ratio: f32,
 }
 
 #[derive(Clone, Debug, Reflect)]
-pub struct ToonRampMetal {
-    #[field(default = 0.48, range(0.0, 1.0))]
-    pub shadow_threshold_ratio: f32,
-    #[field(default = 0.025, range(0.0, 1.0))]
-    pub shadow_softness_ratio: f32,
-    #[field(default = 0.18, range(0.0, 1.0))]
-    pub deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.06, range(0.0, 1.0))]
-    pub deep_shadow_softness_ratio: f32,
+pub struct ToonMetal {
+    #[doc = "Color of the shine, multiplied with the shine of the light. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[doc = "Color of the lit side, multiplied with the surface's own color. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub base_tint: Vec3,
+    #[doc = "Color of the shade next to the light, multiplied with the surface's own color."]
     #[field(default = read("[0.56, 0.56, 0.68]"), linear_color)]
-    pub shadow_tint: Vec3,
+    pub first_shade_tint: Vec3,
+    #[doc = "Color of the darkest shade, farthest from the light, multiplied with the surface's own color."]
     #[field(default = read("[0.36, 0.36, 0.5]"), linear_color)]
-    pub deep_shadow_tint: Vec3,
+    pub second_shade_tint: Vec3,
+    #[doc = "How much of the surface is in shade. 0.5 puts the edge halfway round from the light."]
+    #[field(default = 0.48, advanced, range(0.0, 1.0))]
+    pub first_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation."]
+    #[field(default = 0.025, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub first_shade_softness_ratio: f32,
+    #[doc = "How much of the surface is in the darkest shade. 0 turns it off."]
+    #[field(default = 0.18, advanced, range(0.0, 1.0))]
+    pub second_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the darkest shade is."]
+    #[field(default = 0.06, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub second_shade_softness_ratio: f32,
 }
 
 #[derive(Clone, Debug, Reflect)]
-pub struct ToonShading {
-    #[field(default = 1.0, at_least = 0.0)]
-    pub direct_light_scale: f32,
-    #[field(default = 1.0, at_least = 0.0)]
-    pub ambient_scale: f32,
-    #[field(default = 0.75, advanced, range(0.0, 1.0))]
-    pub ibl_flatten_blend: f32,
-    #[field(advanced, at_least = 0.0)]
-    pub min_shadow_light_ratio: f32,
-    #[field(default = 1.0, advanced, at_least = 0.001)]
-    pub light_max_ratio: f32,
-    #[field(default = 1.0, advanced, range(0.0, 1.0))]
-    pub rim_light_facing_blend: f32,
-    #[field(default = 0.35, advanced, range(0.0, 1.0))]
-    pub indirect_camera_pull_blend: f32,
-    #[field(default = 1.0, advanced, range(0.0, 1.0))]
-    pub indirect_head_spherical_blend: f32,
-    #[field(default = 0.45, advanced, range(0.0, 1.0))]
-    pub indirect_max_saturation: f32,
-    #[field(default = 0.6, advanced, range(0.0, 1.0))]
-    pub indirect_skin_saturation: f32,
-    #[field(default = 0.6, advanced, range(0.0, 1.0))]
-    pub indirect_min_value_ratio: f32,
-    #[field(default = 1.25, advanced, at_least = 1.0)]
-    pub indirect_max_value_ratio: f32,
-    #[field(default = 0.35, range(0.0, 1.0))]
-    pub far_side_shadow_ratio: f32,
-    #[field(default = read("[1.0, 0.42, 0.3]"), linear_color)]
-    pub sss_tint: Vec3,
-    #[field(default = 0.22, at_least = 0.0)]
-    pub sss_strength: f32,
-    #[field(default = read("[0.78, 0.84, 1.0]"), linear_color)]
-    pub shadow_cool_tint: Vec3,
-    #[field(range(0.0, 1.0))]
-    pub shadow_cool_blend: f32,
+pub struct ToonOther {
+    #[doc = "Color of the shine, multiplied with the shine of the light. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[doc = "Color of the lit side, multiplied with the surface's own color. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub base_tint: Vec3,
+    #[doc = "Color of the shade next to the light, multiplied with the surface's own color."]
+    #[field(default = read("[0.6, 0.58, 0.72]"), linear_color)]
+    pub first_shade_tint: Vec3,
+    #[doc = "Color of the darkest shade, farthest from the light, multiplied with the surface's own color."]
+    #[field(default = read("[0.4, 0.38, 0.55]"), linear_color)]
+    pub second_shade_tint: Vec3,
+    #[doc = "How much of the surface is in shade. 0.5 puts the edge halfway round from the light."]
+    #[field(default = 0.5, advanced, range(0.0, 1.0))]
+    pub first_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation."]
+    #[field(default = 0.045, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub first_shade_softness_ratio: f32,
+    #[doc = "How much of the surface is in the darkest shade. 0 turns it off."]
+    #[field(default = 0.18, advanced, range(0.0, 1.0))]
+    pub second_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the darkest shade is."]
+    #[field(default = 0.1, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub second_shade_softness_ratio: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonOutline {
+    #[doc = "Draws a line around the character."]
     #[field(default = true)]
-    pub rim_enabled: bool,
+    pub enabled: bool,
+    #[doc = "How thick the line is, in pixels of a 1080p picture. The line stops growing at Max Width, so raise both when a thicker line does not show."]
+    #[field(default = 1.6, range(0.0, 32.0), slider(0.0, 5.0))]
+    pub width_pixels: f32,
+    #[doc = "The thickest the line gets on the character itself, in meters. It keeps a far character from being drawn all in line."]
+    #[field(default = 0.004, at_least = 0.0, slider(0.0, 0.02))]
+    pub max_width_m: f32,
+    #[doc = "Color the line takes on. The line is a darker version of the surface it surrounds, multiplied by this."]
+    #[field(default = read("[0.28, 0.22, 0.26]"), linear_color)]
+    pub tint: Vec3,
+    #[doc = "Distance from the camera where the line starts to thin out."]
+    #[field(default = 14.0, advanced, at_least = 0.0, slider(0.0, 50.0))]
+    pub fade_start_m: f32,
+    #[doc = "Distance over which the line thins out to nothing."]
+    #[field(default = 24.0, advanced, at_least = 0.01, slider(0.01, 50.0))]
+    pub fade_length_m: f32,
+    #[doc = "Pushes the line behind the surface, so that it does not show inside the face or the clothes."]
+    #[field(default = 0.0006, advanced, range(0.0, 0.05), slider(0.0, 0.005))]
+    pub depth_bias_ndc: f32,
+    #[doc = "How much the line only grows sideways on the screen: 0 grows toward the camera too, 1 not at all."]
+    #[field(default = 0.6, advanced, range(0.0, 1.0))]
+    pub flatten_view_z_blend: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonRim {
+    #[doc = "Draws a bright edge along the character."]
+    #[field(default = true)]
+    pub enabled: bool,
+    #[doc = "How bright the edge is."]
+    #[field(default = 0.55, at_least = 0.0, slider(0.0, 3.0))]
+    pub strength: f32,
+    #[doc = "How wide the edge is, in pixels of a 1080p picture."]
+    #[field(default = 3.5, range(0.0, 64.0), slider(0.0, 12.0))]
+    pub width_pixels: f32,
+    #[doc = "Color of the edge."]
     #[field(default = read("[1.0, 0.97, 0.92]"), linear_color)]
-    pub rim_color: Vec3,
-    #[field(default = 0.55, at_least = 0.0)]
-    pub rim_strength: f32,
-    #[field(default = 3.5, range(0.0, 64.0))]
-    pub rim_width_pixels: f32,
-    #[field(default = 0.06, advanced, at_least = 0.001)]
-    pub rim_depth_threshold_m: f32,
+    pub color: Vec3,
+    #[doc = "How much of the edge is left on the side away from the light."]
     #[field(default = 0.35, advanced, range(0.0, 1.0))]
-    pub rim_shadow_side_scale: f32,
-    #[field(default = 2.0, advanced, range(0.25, 16.0))]
-    pub rim_fresnel_exponent: f32,
+    pub shadow_side_scale: f32,
+    #[doc = "How much the edge keeps to the side the light comes from."]
+    #[field(default = 1.0, advanced, range(0.0, 1.0))]
+    pub light_facing_blend: f32,
+    #[doc = "How much of the edge black surfaces show. Lower it when black clothes look gray at the edge."]
+    #[field(default = 1.0, advanced, range(0.0, 1.0))]
+    pub black_surface_scale: f32,
+    #[doc = "Darkens the edge where the light does not reach it."]
     #[field(default = 0.12, advanced, range(0.0, 1.0))]
-    pub rim_dark_strength: f32,
-    #[field(default = 0.8, advanced, range(0.0, 1.0))]
-    pub local_light_value_preserve_blend: f32,
-    #[field(default = 0.04, advanced, range(0.0, 1.0))]
-    pub face_sdf_softness_ratio: f32,
-    #[field(default = 0.8, advanced, range(0.0, 1.0))]
-    pub face_spherical_normal_blend: f32,
-    #[field(default = 0.085, advanced)]
-    pub face_center_height_m: f32,
-    #[field(default = 0.13, advanced, at_least = 0.001)]
-    pub face_radius_m: f32,
-    #[field(default = 0.45, advanced, range(0.0, 1.0))]
-    pub face_nose_line_strength: f32,
-    #[field(default = true)]
-    pub hair_shadow_enabled: bool,
-    #[field(default = 7.0, advanced, range(0.0, 64.0))]
-    pub hair_shadow_offset_pixels: f32,
-    #[field(default = 0.55, range(0.0, 1.0))]
-    pub hair_shadow_strength: f32,
-    #[field(default = 0.12, advanced, at_least = 0.001)]
-    pub hair_shadow_max_depth_m: f32,
-    #[field(default = 0.2, at_least = 0.0)]
-    pub hair_specular_strength: f32,
-    #[field(default = 220.0, advanced, at_least = 1.0)]
-    pub hair_specular_exponent: f32,
-    #[field(default = 0.12, advanced)]
-    pub hair_specular_shift_ratio: f32,
-    #[field(default = 0.65, advanced, range(0.0, 1.0))]
-    pub hair_spherical_blend: f32,
-    #[field(default = 0.06, advanced, at_least = 0.0)]
-    pub hair_secondary_strength: f32,
-    #[field(default = 40.0, advanced, at_least = 1.0)]
-    pub hair_secondary_exponent: f32,
-    #[field(default = -0.18, advanced)]
-    pub hair_secondary_shift_ratio: f32,
-    #[field(default = 0.3, advanced, range(0.0, 1.0))]
-    pub hair_view_lock_blend: f32,
-    #[field(default = 0.012, advanced, range(-0.25, 0.25))]
-    pub eye_parallax_depth_uv: f32,
-    #[field(default = 1.4, at_least = 0.0)]
-    pub eye_highlight_strength: f32,
-    #[field(default = 180.0, advanced, at_least = 1.0)]
-    pub eye_highlight_exponent: f32,
-    #[field(default = 0.72, advanced, range(0.0, 1.0))]
-    pub eye_always_lit_ratio: f32,
-    #[field(default = true)]
-    pub see_through_enabled: bool,
-    #[field(default = 0.45, range(0.0, 1.0))]
-    pub see_through_brow_opacity: f32,
-    #[field(default = 0.2, advanced, range(0.0, 1.0))]
-    pub see_through_eye_opacity: f32,
-    #[field(default = 0.18, advanced, range(0.01, 2.0))]
-    pub see_through_max_depth_m: f32,
-    #[field(default = 70.0, advanced, range(5.0, 90.0))]
-    pub see_through_horizontal_angle_deg: f32,
-    #[field(default = 45.0, advanced, range(5.0, 90.0))]
-    pub see_through_vertical_angle_deg: f32,
-    #[field(default = 0.85, at_least = 0.0)]
-    pub specular_strength: f32,
-    #[field(default = 0.65, range(0.0, 1.0))]
-    pub mat_cap_strength: f32,
-    #[field(default = 0.55, advanced, range(0.0, 1.0))]
-    pub mat_cap_shadow_scale: f32,
-    #[field(default = 0.35, range(0.0, 2.0))]
-    pub fabric_sheen_strength: f32,
-    #[field(default = 0.25, advanced, range(0.0, 1.0))]
-    pub fabric_rim_darkening_strength: f32,
+    pub dark_strength: f32,
+    #[doc = "Higher keeps the edge closer to the outline."]
+    #[field(default = 2.0, advanced, range(0.25, 16.0))]
+    pub fresnel_exponent: f32,
+    #[doc = "How far behind the character the background must be for the edge to show."]
+    #[field(default = 0.06, advanced, at_least = 0.001, slider(0.001, 0.5))]
+    pub depth_threshold_m: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonLight {
+    #[doc = "Brightness of the sun and moon on characters."]
+    #[field(default = 1.0, at_least = 0.0, slider(0.0, 2.0))]
+    pub direct_scale: f32,
+    #[doc = "Brightness of the sky and the surroundings on characters. Raise it to lift dark shadows."]
+    #[field(default = 1.0, at_least = 0.0, slider(0.0, 2.0))]
+    pub ambient_scale: f32,
+    #[doc = "How much the shade takes the color of the sky instead of the sun's, so that it follows the time of day."]
+    #[field(range(0.0, 1.0))]
+    pub shade_sky_color_blend: f32,
+    #[doc = "How much skin keeps its warm color under blue light such as moonlight."]
+    #[field(advanced, range(0.0, 1.0))]
+    pub skin_warming_ratio: f32,
+    #[doc = "Most light a character takes, as a share of what shows as white. Lower it when faces wash out."]
+    #[field(default = 1.0, advanced, at_least = 0.001, slider(0.1, 2.0))]
+    pub max_ratio: f32,
+    #[doc = "Least light a shadow keeps."]
+    #[field(advanced, at_least = 0.0, slider(0.0, 1.0))]
+    pub min_shadow_ratio: f32,
+    #[doc = "How bright the side away from the light may get, as a share of the shade colors."]
+    #[field(default = 0.35, advanced, range(0.0, 1.0))]
+    pub far_side_shadow_ratio: f32,
+    #[doc = "How dark creases and corners get."]
     #[field(default = 0.5, advanced, range(0.0, 1.0))]
     pub screen_ao_strength: f32,
-    #[field(default = true)]
-    pub outline_enabled: bool,
-    #[field(default = 1.6, range(0.0, 32.0))]
-    pub outline_width_pixels: f32,
-    #[field(default = 0.004, advanced, at_least = 0.0)]
-    pub outline_max_width_m: f32,
-    #[field(default = 14.0, advanced, at_least = 0.0)]
-    pub outline_fade_start_m: f32,
-    #[field(default = 24.0, advanced, at_least = 0.01)]
-    pub outline_fade_length_m: f32,
-    #[field(default = 0.0006, advanced, range(0.0, 0.05))]
-    pub outline_depth_bias_ndc: f32,
+    #[doc = "How much overlapping lamps leave a character only as bright as the brightest of them."]
+    #[field(default = 0.8, advanced, range(0.0, 1.0))]
+    pub local_value_preserve_blend: f32,
+    #[doc = "How evenly the surroundings light a character from every side."]
+    #[field(default = 0.75, advanced, range(0.0, 1.0))]
+    pub ibl_flatten_blend: f32,
+    #[doc = "How much the light of the surroundings comes from the camera's side."]
+    #[field(default = 0.35, advanced, range(0.0, 1.0))]
+    pub indirect_camera_pull_blend: f32,
+    #[doc = "How much the surroundings light the head as if it were a ball."]
+    #[field(default = 1.0, advanced, range(0.0, 1.0))]
+    pub indirect_head_spherical_blend: f32,
+    #[doc = "Most color the surroundings may give clothes and hair."]
+    #[field(default = 0.45, advanced, range(0.0, 1.0))]
+    pub indirect_max_saturation: f32,
+    #[doc = "Most color the surroundings may give skin."]
     #[field(default = 0.6, advanced, range(0.0, 1.0))]
-    pub outline_flatten_view_z_blend: f32,
-    #[field(default = read("[0.28, 0.22, 0.26]"), linear_color)]
-    pub outline_dark_tint: Vec3,
+    pub indirect_skin_saturation: f32,
+    #[doc = "Least brightness the surroundings give, as a share of their average."]
+    #[field(default = 0.6, advanced, range(0.0, 1.0))]
+    pub indirect_min_value_ratio: f32,
+    #[doc = "Most brightness the surroundings give, as a share of their average."]
+    #[field(default = 1.25, advanced, at_least = 1.0, slider(1.0, 4.0))]
+    pub indirect_max_value_ratio: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonHairShine {
+    #[doc = "Brightness of the shine band on the hair."]
+    #[field(default = 0.2, at_least = 0.0, slider(0.0, 1.0))]
+    pub strength: f32,
+    #[doc = "Higher makes the shine band thinner and sharper."]
+    #[field(default = 220.0, at_least = 1.0, slider(1.0, 500.0))]
+    pub exponent: f32,
+    #[doc = "Moves the shine band along the hair."]
+    #[field(default = 0.12, slider(-0.5, 0.5))]
+    pub shift_ratio: f32,
+    #[doc = "How far the shine band splits into pointed teeth along the strands."]
+    #[field(range(0.0, 1.0))]
+    pub strand_split: f32,
+    #[doc = "How strongly fine strands show in the shine."]
+    #[field(range(0.0, 1.0))]
+    pub fine_strand_strength: f32,
+    #[doc = "Brightness of the wide, soft second band in the hair's own color."]
+    #[field(default = 0.06, advanced, at_least = 0.0, slider(0.0, 1.0))]
+    pub secondary_strength: f32,
+    #[doc = "Higher makes the second band thinner."]
+    #[field(default = 40.0, advanced, at_least = 1.0, slider(1.0, 200.0))]
+    pub secondary_exponent: f32,
+    #[doc = "Moves the second band along the hair."]
+    #[field(default = -0.18, advanced, slider(-0.5, 0.5))]
+    pub secondary_shift_ratio: f32,
+    #[doc = "How much the shine follows a ball around the head instead of each lock."]
+    #[field(default = 0.65, advanced, range(0.0, 1.0))]
+    pub spherical_blend: f32,
+    #[doc = "How much the shade on the hair follows a ball around the head instead of each lock."]
+    #[field(advanced, range(0.0, 1.0))]
+    pub shade_spherical_blend: f32,
+    #[doc = "How much the shine stays in place when the camera moves."]
+    #[field(default = 0.3, advanced, range(0.0, 1.0))]
+    pub view_lock_blend: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonShine {
+    #[doc = "Brightness of highlights on skin, cloth and metal."]
+    #[field(default = 0.85, at_least = 0.0, slider(0.0, 2.0))]
+    pub specular_strength: f32,
+    #[doc = "How strongly metal shows its painted reflection."]
+    #[field(default = 0.65, range(0.0, 1.0))]
+    pub mat_cap_strength: f32,
+    #[doc = "Soft glow on the edges of cloth whose material turns Fabric Sheen on."]
+    #[field(default = 0.35, range(0.0, 2.0))]
+    pub fabric_sheen_strength: f32,
+    #[doc = "How far cloth takes its feel from its roughness: rough wool gets a soft shade, smooth leather reflects."]
+    #[field(range(0.0, 1.0))]
+    pub fabric_roughness_look_blend: f32,
+    #[doc = "Light that cloth fibers return whatever their color, so that black cloth keeps its form."]
+    #[field(advanced, range(0.0, 1.0))]
+    pub fabric_fiber_ratio: f32,
+    #[doc = "How much of the metal's reflection is left in shadow."]
+    #[field(default = 0.55, advanced, range(0.0, 1.0))]
+    pub mat_cap_shadow_scale: f32,
+    #[doc = "Darkens the edges of that cloth."]
+    #[field(default = 0.25, advanced, range(0.0, 1.0))]
+    pub fabric_rim_darkening_strength: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonEyes {
+    #[doc = "Brightness of the light spot in the eyes."]
+    #[field(default = 1.4, at_least = 0.0, slider(0.0, 4.0))]
+    pub highlight_strength: f32,
+    #[doc = "How bright the eyes stay when the face is in shadow."]
+    #[field(default = 0.72, range(0.0, 1.0))]
+    pub always_lit_ratio: f32,
+    #[doc = "How far the eyes are built up of layers as in Japanese animation: the shade of the lid, a deep pupil and light gathered in the iris."]
+    #[field(range(0.0, 1.0))]
+    pub layers_blend: f32,
+    #[doc = "Higher makes the light spot smaller."]
+    #[field(default = 180.0, advanced, at_least = 1.0, slider(1.0, 500.0))]
+    pub highlight_exponent: f32,
+    #[doc = "How deep the iris seems to lie in the eye, for materials that turn Eye Parallax on."]
+    #[field(default = 0.012, advanced, range(-0.25, 0.25), slider(-0.05, 0.05))]
+    pub parallax_depth_uv: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonEyesThroughHair {
+    #[doc = "Shows the eyes and brows faintly through the hair in front of them."]
+    #[field(default = true)]
+    pub enabled: bool,
+    #[doc = "How clearly brows, eyelashes and the eye line show through."]
+    #[field(default = 0.45, range(0.0, 1.0))]
+    pub brow_opacity: f32,
+    #[doc = "How clearly the eyes show through."]
+    #[field(default = 0.2, range(0.0, 1.0))]
+    pub eye_opacity: f32,
+    #[doc = "Hair farther in front of the eyes than this hides them."]
+    #[field(default = 0.18, advanced, range(0.01, 2.0))]
+    pub max_depth_m: f32,
+    #[doc = "How far the face may turn sideways before the eyes stop showing through."]
+    #[field(default = 70.0, advanced, range(5.0, 90.0))]
+    pub horizontal_angle_deg: f32,
+    #[doc = "How far the face may tilt up or down before the eyes stop showing through."]
+    #[field(default = 45.0, advanced, range(5.0, 90.0))]
+    pub vertical_angle_deg: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonBangsShadow {
+    #[doc = "Draws the shadow the bangs cast on the face."]
+    #[field(default = true)]
+    pub enabled: bool,
+    #[doc = "How dark that shadow is."]
+    #[field(default = 0.55, range(0.0, 1.0))]
+    pub strength: f32,
+    #[doc = "How far the shadow reaches from the hair, in pixels of a 1080p picture."]
+    #[field(default = 7.0, range(0.0, 64.0), slider(0.0, 24.0))]
+    pub offset_pixels: f32,
+    #[doc = "Hair farther in front of the face than this casts no such shadow."]
+    #[field(default = 0.12, advanced, at_least = 0.001, slider(0.001, 0.5))]
+    pub max_depth_m: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonFace {
+    #[doc = "How soft the edge of the shadow on the face is, for faces with a shadow map (face_sdf)."]
+    #[field(default = 0.04, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub sdf_softness_ratio: f32,
+    #[doc = "How strong the drawn line of the nose is, for faces whose map holds one."]
+    #[field(default = 0.45, range(0.0, 1.0))]
+    pub nose_line_strength: f32,
+    #[doc = "How much a face without a shadow map is shaded as a ball, which hides bumps."]
+    #[field(default = 0.8, advanced, range(0.0, 1.0))]
+    pub spherical_normal_blend: f32,
+    #[doc = "Height of the middle of the face above the head bone."]
+    #[field(default = 0.085, advanced, slider(-0.2, 0.3))]
+    pub center_height_m: f32,
+    #[doc = "Size of the face, from its middle to its edge."]
+    #[field(default = 0.13, advanced, at_least = 0.001, slider(0.05, 0.4))]
+    pub radius_m: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonSkinGlow {
+    #[doc = "How much light seems to glow through the skin where a shadow begins."]
+    #[field(default = 0.22, at_least = 0.0, slider(0.0, 1.0))]
+    pub strength: f32,
+    #[doc = "Color of that glow."]
+    #[field(default = read("[1.0, 0.42, 0.3]"), linear_color)]
+    pub tint: Vec3,
 }
 
 #[doc = "Material showcase: ages the layered materials of its children"]
@@ -1952,22 +2120,70 @@ pub struct ThirdPersonCameraRuntime {
     pub has_started: bool,
 }
 
-#[doc = "Subculture NPR/PBR hybrid character shading look of the scene (ramp LUT, SSS, rim, face, hair, eye, fabric, outline)."]
+#[doc = "How toon characters of the scene look, one group per part of them."]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(root_only, requires(Environment))]
 pub struct Toon {
     #[field(flatten)]
-    pub ramp_default: ToonRampDefault,
+    pub skin: ToonSkin,
     #[field(flatten)]
-    pub ramp_skin: ToonRampSkin,
+    pub hair: ToonHair,
     #[field(flatten)]
-    pub ramp_hair: ToonRampHair,
+    pub cloth: ToonCloth,
     #[field(flatten)]
-    pub ramp_cloth: ToonRampCloth,
+    pub metal: ToonMetal,
     #[field(flatten)]
-    pub ramp_metal: ToonRampMetal,
+    pub other: ToonOther,
     #[field(flatten)]
-    pub shading: ToonShading,
+    pub outline: ToonOutline,
+    #[field(flatten)]
+    pub rim: ToonRim,
+    #[field(flatten)]
+    pub light: ToonLight,
+    #[field(flatten)]
+    pub hair_shine: ToonHairShine,
+    #[field(flatten)]
+    pub shine: ToonShine,
+    #[field(flatten)]
+    pub eyes: ToonEyes,
+    #[field(flatten)]
+    pub eyes_through_hair: ToonEyesThroughHair,
+    #[field(flatten)]
+    pub bangs_shadow: ToonBangsShadow,
+    #[field(flatten)]
+    pub face: ToonFace,
+    #[field(flatten)]
+    pub skin_glow: ToonSkinGlow,
+}
+
+#[doc = "Toon showcase: films the character and lights it as chosen"]
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(requires(Camera))]
+pub struct ToonStage {
+    pub screen: UiScreenPath,
+    pub lights: Vec<elements::ToonLight>,
+    pub views: Vec<elements::ToonView>,
+    pub moods: Vec<elements::ToonMood>,
+    pub poses: Vec<elements::ToonPose>,
+    #[doc = "Spawned with the mesh, skeleton and avatar of the chosen model"]
+    pub character: PrefabPath,
+    #[doc = "Eye height of the character the views are made for; they scale to a taller or smaller one"]
+    #[field(default = 1.4)]
+    pub views_eye_height_m: f32,
+    #[field(default = 4.0)]
+    pub follow_per_sec: f32,
+    #[field(transient)]
+    pub placed: bool,
+    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), transient)]
+    pub filmed: EntityRef,
+    #[field(default = 1.0, transient)]
+    pub view_scale: f32,
+    #[field(transient)]
+    pub eye: Vec3,
+    #[field(transient)]
+    pub look_at: Vec3,
+    #[field(default = 30.0, transient)]
+    pub fov_y: f32,
 }
 
 #[doc = "UI showcase: opens a screen and films it from this camera"]
@@ -2264,6 +2480,7 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<KinematicMoverRuntime>();
             world.register_component::<ViewCamera>();
             world.register_component::<AgedUnit>();
+            world.register_component::<ToonStage>();
             world.register_component::<LevelVariants>();
             world.register_component::<SpellCaster>();
             world.register_component::<SpellBolt>();
