@@ -1,4 +1,4 @@
-//! The C++ tests of `tests/platform`, and of input and files in the other folders, in Rust.
+//! The tests of `plana_platform` as one program, which links faster than one for each file.
 
 mod build_info;
 mod crash;
