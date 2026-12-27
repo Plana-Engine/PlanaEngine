@@ -6,7 +6,7 @@ use plana_asset::builtin_primitives::{BUILTIN_MESH_PATHS, build_builtin_mesh};
 use plana_asset::format::{ExtraVertex, MAX_MESH_LODS, MorphDelta, SkinnedVertex, StaticVertex};
 use plana_core::error::Result;
 use plana_core::math::Vec3;
-use plana_rhi::{Gpu, wgpu};
+use plana_rhi::{Gpu, MeshBuffers, RayTracing, wgpu};
 
 use crate::arena::Arena;
 use crate::materials::BuiltinMaterial;
@@ -129,6 +129,8 @@ pub struct Geometry {
     builtin: [MeshPart; BuiltinMesh::ALL.len()],
     builtin_indices: Range<u32>,
     builtin_reversed: Range<u32>,
+    /// Goes up when places are given to others, so that nobody takes the new mesh for the one that was there.
+    pub revision: u64,
 }
 
 impl Geometry {
@@ -175,7 +177,7 @@ impl Geometry {
         });
 
         let none = wgpu::BufferUsages::empty();
-        let rays = if gpu.ray_tracing == plana_rhi::RayTracing::Supported {
+        let rays = if gpu.ray_tracing == RayTracing::Supported {
             wgpu::BufferUsages::BLAS_INPUT
         } else {
             none
@@ -193,10 +195,14 @@ impl Geometry {
             extra_vertices: Arena::new(gpu, "extra vertices", none, 65_536),
             skin_vertices: Arena::new(gpu, "skin vertices", none, 65_536),
             morph_deltas: Arena::new(gpu, "morph deltas", none, 65_536),
+            revision: 0,
         })
     }
 
     pub fn begin_frame(&mut self) {
+        if self.indices.has_freed() {
+            self.revision += 1;
+        }
         self.vertices.begin_frame();
         self.indices.begin_frame();
         self.extra_vertices.begin_frame();
@@ -211,6 +217,14 @@ impl Geometry {
             Winding::Reversed => {
                 part.with_indices_moved(&self.builtin_indices, &self.builtin_reversed)
             }
+        }
+    }
+
+    pub fn mesh_buffers(&self) -> MeshBuffers<'_> {
+        MeshBuffers {
+            vertices: &self.vertices.buffer,
+            vertex_bytes: STATIC_VERTEX_BYTES,
+            indices: &self.indices.buffer,
         }
     }
 

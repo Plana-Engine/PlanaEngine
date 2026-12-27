@@ -3,7 +3,9 @@ use plana_core::math::{Vec2, Vec4};
 use plana_core::ui_draw::{UiDrawList, UiRect, UiRectDraw, UiScissor};
 use plana_render::{Picture, SCENE_PICTURE};
 
-use crate::pictures::{assert_looks_like, assert_no_complaints, open_renderer, sunlit_shapes};
+use crate::pictures::{
+    assert_looks_like, assert_no_complaints, no_assets, open_renderer, sunlit_shapes,
+};
 
 const SIZE: (u32, u32) = (320, 180);
 
@@ -89,13 +91,13 @@ fn the_ui_of_the_game_lies_over_the_picture_only_while_it_is_there() {
         return;
     };
     let mut scene = sunlit_shapes();
-    renderer.draw(&scene, SIZE).unwrap();
+    renderer.draw(&scene, &no_assets(), SIZE).unwrap();
     let bare = renderer.read_picture().unwrap();
     scene.ui = shapes();
-    renderer.draw(&scene, SIZE).unwrap();
+    renderer.draw(&scene, &no_assets(), SIZE).unwrap();
     assert_looks_like(&renderer.read_picture().unwrap(), "ui_shapes.png");
     scene.ui.clear();
-    renderer.draw(&scene, SIZE).unwrap();
+    renderer.draw(&scene, &no_assets(), SIZE).unwrap();
     let is_bare = renderer.read_picture().unwrap() == bare;
     assert!(is_bare, "the UI is still there");
     assert_no_complaints();
@@ -132,9 +134,13 @@ fn the_tools_show_the_picture_of_the_scene_in_their_window() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    renderer.draw(&sunlit_shapes(), (160, 90)).unwrap();
+    renderer
+        .draw(&sunlit_shapes(), &no_assets(), (160, 90))
+        .unwrap();
     // Another size makes another picture, which the tools must follow.
-    renderer.draw(&sunlit_shapes(), (100, 60)).unwrap();
+    renderer
+        .draw(&sunlit_shapes(), &no_assets(), (100, 60))
+        .unwrap();
     let tools = list_of([UiRectDraw {
         rect: rect(10.0, 20.0, 100.0, 60.0),
         texture: SCENE_PICTURE,

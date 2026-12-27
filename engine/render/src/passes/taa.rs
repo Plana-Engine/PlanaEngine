@@ -6,10 +6,10 @@ use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, TargetTexture};
 
 use super::draw_fullscreen;
-use super::surfaces::HDR_FORMAT;
 use crate::gpu_types::TaaPushConstants;
 use crate::post_process::PictureInputs;
 use crate::settings::PostProcessSettings;
+use crate::surface_pipelines::HDR_FORMAT;
 
 /// Of the picture in this frame, evenly spread over a pixel within 8 frames.
 pub fn jitter_ndc(temporal_frame: u32, (width, height): (u32, u32)) -> Vec2 {

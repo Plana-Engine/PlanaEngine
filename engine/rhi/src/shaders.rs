@@ -1,7 +1,6 @@
 //! Builds Slang modules to SPIR-V with the `slangc` program and keeps the results on disk by the contents of every
 //! file that went into them.
 
-use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -82,21 +81,26 @@ const OPTIONS: &[&str] = &[
 impl ShaderCompiler {
     pub fn build(&self, shader: &ShaderName) -> Result<BuiltShader> {
         let title = shader.title();
-        let build = || {
-            let _lock = self.lock_files_of(shader, &title)?;
-            self.find_in_cache(shader, &title)
-                .map_or_else(|| self.compile(shader, &title), Ok)
-        };
-        build().context(format_args!("Shader {title}"))
+        self.find_in_cache(shader, &title)
+            .map_or_else(|| self.compile(shader, &title), Ok)
+            .context(format_args!("Shader {title}"))
     }
 
-    /// Others that want the same shader at the same time, also from another program, wait and then find it finished.
-    fn lock_files_of(&self, shader: &ShaderName, title: &str) -> Result<File> {
-        let path = self.files_of(shader, title).with_extension("lock");
-        std::fs::create_dir_all(&self.cache_folder)
-            .and_then(|()| File::create(&path))
-            .and_then(|file| file.lock().map(|()| file))
-            .map_err(|error| Error::new(ErrorCode::IoFailed, format!("{}: {error}", path.display())))
+    pub fn write_code(&self, title: &str, code: &str) -> Result<ShaderName> {
+        let hash = to_hex(&Sha256::digest(title)[..6]);
+        let stem = Path::new(title).file_stem().unwrap_or_default();
+        let name = format!("{}-{hash}.slang", stem.to_string_lossy());
+        let folder = self.cache_folder.join("written");
+        let file = folder.join(name);
+        // The same text again leaves the file as it is, so nothing is built again.
+        if std::fs::read(&file).ok().as_deref() != Some(code.as_bytes()) {
+            std::fs::create_dir_all(&folder)
+                .and_then(|()| std::fs::write(&file, code))
+                .map_err(|error| {
+                    Error::new(ErrorCode::IoFailed, format!("{}: {error}", file.display()))
+                })?;
+        }
+        Ok(ShaderName { file, define: None })
     }
 
     fn files_of(&self, shader: &ShaderName, title: &str) -> PathBuf {
@@ -139,7 +143,16 @@ impl ShaderCompiler {
     }
 
     fn compile(&self, shader: &ShaderName, title: &str) -> Result<BuiltShader> {
-        let files = self.files_of(shader, title);
+        std::fs::create_dir_all(&self.cache_folder).map_err(|error| {
+            let folder = self.cache_folder.display();
+            Error::new(ErrorCode::IoFailed, format!("{folder}: {error}"))
+        })?;
+        // Others may read or build the same shader now, so the files take their places only when they are complete.
+        let folder = tempfile::tempdir_in(&self.cache_folder).map_err(|error| {
+            let folder = self.cache_folder.display();
+            Error::new(ErrorCode::IoFailed, format!("{folder}: {error}"))
+        })?;
+        let files = folder.path().join("shader");
         let sources_file = files.with_extension("d");
         let mut command = Command::new(&self.program);
         command
@@ -175,8 +188,13 @@ impl ShaderCompiler {
                 made_of.push('\n');
                 made_of.push_str(&source.to_string_lossy());
             }
-            // Without it the shader is only built again next time.
-            let _ = std::fs::write(files.with_extension("sources"), made_of);
+            let cached = self.files_of(shader, title);
+            // Last the sources, which vouch for the others. If this fails, the shader is only built again next time.
+            let _ = std::fs::write(files.with_extension("sources"), made_of).and_then(|()| {
+                ["spv", "json", "sources"].iter().try_for_each(|kind| {
+                    std::fs::rename(files.with_extension(kind), cached.with_extension(kind))
+                })
+            });
         }
         Ok(built)
     }

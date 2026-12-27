@@ -60,10 +60,7 @@ fn a_shader_that_several_want_at_the_same_time_is_whole_for_each() {
     let Some(compiler) = compiler_for(folder.path()) else {
         return;
     };
-    write_shader(
-        folder.path(),
-        "public uint Shared(uint A) { return A; }",
-    );
+    write_shader(folder.path(), "public uint Shared(uint A) { return A; }");
     std::thread::scope(|scope| {
         let builds: Vec<_> = (0..4)
             .map(|_| scope.spawn(|| compiler.build(&"Small".into()).unwrap().spirv))

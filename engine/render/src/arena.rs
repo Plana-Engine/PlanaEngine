@@ -147,6 +147,11 @@ impl<T: NoUninit> Arena<T> {
         self.freed.push(range);
     }
 
+    /// Something was freed since the last `begin_frame`.
+    pub fn has_freed(&self) -> bool {
+        !self.freed.is_empty()
+    }
+
     pub fn begin_frame(&mut self) {
         for range in self.freed.drain(..) {
             self.ranges.free(range);

@@ -1,4 +1,3 @@
-use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
@@ -50,35 +49,14 @@ impl Files for NoFiles {
     }
 }
 
-/// Draws scenes that need no files.
-pub struct TestRenderer {
-    renderer: Renderer,
-    assets: AssetManager,
-}
-
-impl TestRenderer {
-    pub fn draw(&mut self, scene: &RenderScene, size: (u32, u32)) -> Result<()> {
-        self.renderer.draw(scene, &self.assets, size)
-    }
-}
-
-impl Deref for TestRenderer {
-    type Target = Renderer;
-
-    fn deref(&self) -> &Renderer {
-        &self.renderer
-    }
-}
-
-impl DerefMut for TestRenderer {
-    fn deref_mut(&mut self) -> &mut Renderer {
-        &mut self.renderer
-    }
+/// For scenes that name no files.
+pub fn no_assets() -> AssetManager {
+    AssetManager::new(Arc::new(NoFiles))
 }
 
 /// The renderer that all tests share in turn, as it takes seconds to open. It knows nothing of the pictures before.
-pub fn open_renderer() -> Option<MutexGuard<'static, TestRenderer>> {
-    static RENDERER: LazyLock<Option<Mutex<TestRenderer>>> =
+pub fn open_renderer() -> Option<MutexGuard<'static, Renderer>> {
+    static RENDERER: LazyLock<Option<Mutex<Renderer>>> =
         LazyLock::new(|| make_renderer().map(Mutex::new));
     let shared = RENDERER.as_ref()?;
     let mut renderer = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -86,7 +64,7 @@ pub fn open_renderer() -> Option<MutexGuard<'static, TestRenderer>> {
     Some(renderer)
 }
 
-fn make_renderer() -> Option<TestRenderer> {
+fn make_renderer() -> Option<Renderer> {
     static LOGGER: ComplaintLogger = ComplaintLogger;
     if log::set_logger(&LOGGER).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);
@@ -104,10 +82,7 @@ fn make_renderer() -> Option<TestRenderer> {
         },
     };
     match Gpu::open(config) {
-        Ok(gpu) => Some(TestRenderer {
-            renderer: Renderer::new(gpu).unwrap(),
-            assets: AssetManager::new(Arc::new(NoFiles)),
-        }),
+        Ok(gpu) => Some(Renderer::new(gpu).unwrap()),
         Err(error) => {
             println!("SKIP: {error}");
             None
@@ -186,9 +161,9 @@ fn open_reference(name: &str) -> Picture {
 
 /// The drawn picture is left beside the build for a look at it.
 pub fn assert_looks_like(picture: &Picture, name: &str) {
-    /// Graphics devices round differently.
+    /// Graphics devices round differently, most of all where they filter a texture.
     const LARGEST_DIFFERENCE: u8 = 2;
-    const DIFFERENT_SHARE: f64 = 0.002;
+    const DIFFERENT_SHARE: f64 = 0.005;
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     save(&path, picture);
     let reference = open_reference(name);
@@ -216,16 +191,19 @@ pub fn assert_no_complaints() {
     assert!(complaints.is_empty(), "{complaints:#?}");
 }
 
-#[test]
-fn shapes_are_lit_by_the_sun_and_the_sky() {
+pub fn assert_draws(scene: &RenderScene, name: &str) {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let scene = sunlit_shapes();
+    let assets = no_assets();
     for _ in 0..3 {
-        renderer.draw(&scene, (640, 360)).unwrap();
+        renderer.draw(scene, &assets, (640, 360)).unwrap();
     }
-    let picture = renderer.read_picture().unwrap();
-    assert_looks_like(&picture, "sunlit_shapes.png");
+    assert_looks_like(&renderer.read_picture().unwrap(), name);
     assert_no_complaints();
+}
+
+#[test]
+fn shapes_are_lit_by_the_sun_and_the_sky() {
+    assert_draws(&sunlit_shapes(), "sunlit_shapes.png");
 }

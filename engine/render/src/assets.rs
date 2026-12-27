@@ -111,6 +111,10 @@ impl GpuAssets {
             .find_or_load(&mut uploads, &mut self.textures, path)
     }
 
+    #[expect(
+        dead_code,
+        reason = "the decals and lights that are being ported read it"
+    )]
     /// The place of a texture in the table; none while nothing of it is on the GPU.
     pub fn texture(
         &mut self,

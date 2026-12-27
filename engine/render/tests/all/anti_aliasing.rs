@@ -1,13 +1,13 @@
 //! What temporal anti-aliasing does to fine detail and to edges that move, measured in front of a plain wall.
 
 use plana_core::math::{Vec2, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg};
-use plana_render::Picture;
 use plana_render::camera::Projection;
 use plana_render::gpu_types::CHECKER_SQUARES_PER_UV;
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, VisualizationMode};
+use plana_render::{Picture, Renderer};
 
-use crate::pictures::{TestRenderer, assert_no_complaints, open_renderer};
+use crate::pictures::{assert_no_complaints, no_assets, open_renderer};
 
 const WIDTH: u32 = 320;
 const HEIGHT: u32 = 240;
@@ -62,14 +62,10 @@ fn add_bars(scene: &mut RenderScene, period_pixels: f32, bar_pixels: f32, bright
         .extend((0..60).map(|bar| flat_box(place(bar), 0.0, size, brightness)));
 }
 
-fn draw(
-    renderer: &mut TestRenderer,
-    frames: u32,
-    scene_at: impl Fn(f32) -> RenderScene,
-) -> Picture {
+fn draw(renderer: &mut Renderer, frames: u32, scene_at: impl Fn(f32) -> RenderScene) -> Picture {
     for frame in 0..frames {
         renderer
-            .draw(&scene_at(frame as f32), (WIDTH, HEIGHT))
+            .draw(&scene_at(frame as f32), &no_assets(), (WIDTH, HEIGHT))
             .unwrap();
     }
     renderer.read_picture().unwrap()
@@ -129,7 +125,7 @@ fn a_fine_texture_keeps_its_contrast() {
     assert_no_complaints();
 }
 
-fn stripes(renderer: &mut TestRenderer, period_pixels: f32, pixels_per_frame: f32) -> Vec<f64> {
+fn stripes(renderer: &mut Renderer, period_pixels: f32, pixels_per_frame: f32) -> Vec<f64> {
     let picture = draw(renderer, 48, |frame| {
         let mut scene = plain_wall(pixels_per_frame * frame, 0.1);
         add_bars(&mut scene, period_pixels, period_pixels * 0.5, 0.8);
@@ -306,7 +302,7 @@ fn slanted_lines_do_not_flicker_before_a_still_camera() {
 }
 
 /// The mean red of each row of a sky that gets brighter toward the horizon.
-fn dark_sky(renderer: &mut TestRenderer, mode: AntiAliasingMode, contrast: f32) -> Vec<f64> {
+fn dark_sky(renderer: &mut Renderer, mode: AntiAliasingMode, contrast: f32) -> Vec<f64> {
     let mut scene = RenderScene::default();
     scene.environment.sky_zenith_color = Vec3::splat(0.002);
     scene.environment.sky_horizon_color = Vec3::splat(0.02);
@@ -320,7 +316,7 @@ fn dark_sky(renderer: &mut TestRenderer, mode: AntiAliasingMode, contrast: f32) 
     post.color_grading.contrast = contrast;
     renderer.forget_last_frame();
     for _ in 0..2 {
-        renderer.draw(&scene, (128, 256)).unwrap();
+        renderer.draw(&scene, &no_assets(), (128, 256)).unwrap();
     }
     let picture = renderer.read_picture().unwrap();
     let mean_red = |row: &[u8]| {

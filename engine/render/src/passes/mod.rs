@@ -6,10 +6,15 @@ pub mod debug_lines;
 pub mod deform;
 pub mod depth_of_field;
 pub mod exposure;
+pub mod local_shadows;
 pub mod motion_blur;
+pub mod ray_scene;
+pub mod screen_occlusion;
+pub mod screen_reflections;
 pub mod selection_outline;
 pub mod shadows;
 pub mod sky_light;
+pub mod sun_visibility;
 pub mod surfaces;
 pub mod taa;
 pub mod tone_mapping;
@@ -23,6 +28,8 @@ use plana_rhi::{ComputePipeline, Gpu, Pipeline, RenderPipeline, RenderRecipe};
 pub struct SharedGroups {
     /// In the order of the sets in the shaders.
     pub groups: [wgpu::BindGroup; 3],
+    /// Only for passes that trace, after the ray scene is built.
+    pub rays: Option<wgpu::BindGroup>,
 }
 
 impl SharedGroups {
@@ -39,7 +46,8 @@ impl SharedGroups {
         pipeline: &Pipeline<P>,
     ) -> impl Iterator<Item = (u32, &wgpu::BindGroup)> {
         let reads = |&(index, _): &(u32, _)| pipeline.group(index).is_some();
-        (0..).zip(&self.groups).filter(reads)
+        let rays = self.rays.iter().map(|group| (ray_scene::GROUP, group));
+        (0..).zip(&self.groups).chain(rays).filter(reads)
     }
 }
 
@@ -67,13 +75,43 @@ pub fn draw_fullscreen<'a, T: bytemuck::NoUninit>(
     own_group: impl Into<Option<&'a wgpu::BindGroup>>,
     constants: &T,
 ) {
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        // The triangle covers everything, so what was there need not be read.
-        color_attachments: &[Some(color_attachment(target, Some(wgpu::Color::BLACK)))],
-        ..Default::default()
-    });
+    let mut pass = begin_fullscreen(encoder, [target]);
     pass.set_pipeline(&pipeline.pipeline);
-    if let Some(group) = own_group.into() {
+    finish_fullscreen(&mut pass, own_group.into(), constants);
+}
+
+/// The same for shaders that also read what passes share.
+pub fn draw_fullscreen_with<T: bytemuck::NoUninit, const N: usize>(
+    encoder: &mut wgpu::CommandEncoder,
+    targets: [&wgpu::TextureView; N],
+    pipeline: &RenderPipeline,
+    shared: &SharedGroups,
+    own_group: &wgpu::BindGroup,
+    constants: &T,
+) {
+    let mut pass = begin_fullscreen(encoder, targets);
+    shared.set_for_drawing(&mut pass, pipeline);
+    finish_fullscreen(&mut pass, Some(own_group), constants);
+}
+
+fn begin_fullscreen<'a, const N: usize>(
+    encoder: &'a mut wgpu::CommandEncoder,
+    targets: [&wgpu::TextureView; N],
+) -> wgpu::RenderPass<'a> {
+    // The triangle covers everything, so what was there need not be read.
+    let cleared = targets.map(|target| Some(color_attachment(target, Some(wgpu::Color::BLACK))));
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        color_attachments: &cleared,
+        ..Default::default()
+    })
+}
+
+fn finish_fullscreen<T: bytemuck::NoUninit>(
+    pass: &mut wgpu::RenderPass<'_>,
+    own_group: Option<&wgpu::BindGroup>,
+    constants: &T,
+) {
+    if let Some(group) = own_group {
         pass.set_bind_group(3, group, &[]);
     }
     pass.set_immediates(0, bytemuck::bytes_of(constants));
@@ -87,7 +125,7 @@ pub fn fullscreen_light_pipeline(
     fragment: &'static str,
 ) -> Result<RenderPipeline> {
     gpu.render_pipeline(&RenderRecipe {
-        targets: &[Some(surfaces::HDR_FORMAT.into())],
+        targets: &[Some(crate::surface_pipelines::HDR_FORMAT.into())],
         ..RenderRecipe::fullscreen(module, fragment)
     })
 }

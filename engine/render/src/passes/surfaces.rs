@@ -2,26 +2,34 @@
 //! surface that a pixel shows.
 
 use plana_core::error::Result;
+use plana_platform::files::Files;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, TargetTexture};
-use wgpu::{CompareFunction, Face, TextureFormat};
 
 use super::culling::Culling;
 use super::{SharedGroups, color_attachment};
 use crate::draw_lists::{DrawList, SurfaceKind};
-use crate::geometry::{Geometry, SURFACE_VERTICES};
-use crate::gpu_types::{PASS_FLAG_NO_SCENE_DEPTH, PbrPushConstants, SkyboxPushConstants};
+use crate::geometry::Geometry;
+use crate::gpu_types::{
+    GpuInstanceData, PASS_FLAG_APPLY_FOG, PASS_FLAG_NO_SCENE_DEPTH,
+    PASS_FLAG_NO_SCREEN_SPACE_TEXTURES, PbrPushConstants, SkyboxPushConstants,
+};
+use crate::instances::{Instances, SingleDraw};
 use crate::settings::VisualizationMode;
-
-pub const HDR_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
-const VELOCITY_FORMAT: TextureFormat = TextureFormat::Rg16Float;
-const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth32FloatStencil8;
+use crate::surface_pipelines::{
+    DEPTH_FORMAT, HDR_FORMAT, LIT_TARGETS, NORMAL_ROUGHNESS_FORMAT, REACTIVE_FORMAT,
+    SidedPipelines, SurfaceShaders, SurfaceUse, VELOCITY_FORMAT, depth_state,
+};
 
 /// The images of the main view that the surfaces are drawn into.
 pub struct SurfaceTargets {
     pub color: TargetTexture,
     pub velocity: TargetTexture,
     pub depth: TargetTexture,
+    pub normal_roughness: TargetTexture,
+    pub reactive: TargetTexture,
+    /// The surfaces and the sky without what is transparent, for surface code that looks through itself.
+    pub behind: TargetTexture,
 }
 
 impl SurfaceTargets {
@@ -30,97 +38,41 @@ impl SurfaceTargets {
             color: gpu.target("hdr color", size, HDR_FORMAT),
             velocity: gpu.target("velocity", size, VELOCITY_FORMAT),
             depth: gpu.target("depth", size, DEPTH_FORMAT),
+            normal_roughness: gpu.target("normal and roughness", size, NORMAL_ROUGHNESS_FORMAT),
+            reactive: gpu.target("reactive", size, REACTIVE_FORMAT),
+            behind: gpu.target("scene behind", size, HDR_FORMAT),
         }
     }
 }
 
-/// By `SurfaceKind::index`.
-type PipelinesOfKinds = [RenderPipeline; SurfaceKind::COUNT];
-
 pub struct Surfaces {
-    depth: PipelinesOfKinds,
-    lit: PipelinesOfKinds,
-    /// As `lit`, for all modes but `Lit`. Made when the first of them is shown.
-    debug_views: Option<PipelinesOfKinds>,
+    shaders: SurfaceShaders,
+    /// As `shaders`, for all modes but `Lit`. Made when the first of them is shown.
+    debug_views: Option<SurfaceShaders>,
+    /// Depth of surfaces without holes.
+    solid_depth: SidedPipelines,
     sky: RenderPipeline,
 }
 
-pub fn depth_state(write: bool) -> wgpu::DepthStencilState {
-    wgpu::DepthStencilState {
-        format: DEPTH_FORMAT,
-        depth_write_enabled: Some(write),
-        depth_compare: Some(CompareFunction::LessEqual),
-        stencil: wgpu::StencilState::default(),
-        bias: wgpu::DepthBiasState::default(),
-    }
-}
-
-fn pipelines_of_kinds(
-    gpu: &Gpu,
-    recipe: impl Fn(SurfaceKind) -> RenderRecipe<'static>,
-) -> Result<PipelinesOfKinds> {
-    let pipelines = SurfaceKind::all()
-        .map(|kind| {
-            gpu.render_pipeline(&RenderRecipe {
-                vertex: ShaderEntry::new("PbrLit", "VertexMain"),
-                vertex_buffers: &[Some(SURFACE_VERTICES)],
-                primitive: wgpu::PrimitiveState {
-                    cull_mode: (!kind.double_sided).then_some(Face::Back),
-                    ..Default::default()
-                },
-                ..recipe(kind)
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
-    Ok(pipelines
-        .try_into()
-        .unwrap_or_else(|_| unreachable!("one for each kind")))
-}
-
-const LIT_TARGETS: [Option<wgpu::ColorTargetState>; 2] = {
-    const fn target(format: TextureFormat) -> wgpu::ColorTargetState {
-        wgpu::ColorTargetState {
-            format,
-            blend: None,
-            write_mask: wgpu::ColorWrites::ALL,
-        }
-    }
-    [Some(target(HDR_FORMAT)), Some(target(VELOCITY_FORMAT))]
-};
-
-fn lit_pipelines(gpu: &Gpu, define: Option<&'static str>) -> Result<PipelinesOfKinds> {
-    pipelines_of_kinds(gpu, |kind| {
-        let mut fragment = ShaderEntry::new(
-            "PbrLit",
-            if kind.toon {
-                "FragmentMain"
-            } else {
-                "FragmentMainWithoutToon"
-            },
-        );
-        fragment.shader.define = define;
-        RenderRecipe {
-            fragment: Some(fragment),
-            targets: &LIT_TARGETS,
-            depth: Some(depth_state(false)),
-            ..RenderRecipe::fullscreen("PbrLit", "FragmentMain")
-        }
-    })
+/// What the passes over the surfaces of the main view draw.
+pub struct SurfaceDraws<'a> {
+    pub geometry: &'a Geometry,
+    pub culling: &'a Culling,
+    pub instances: &'a Instances,
+    pub mode: VisualizationMode,
 }
 
 impl Surfaces {
     pub fn new(gpu: &Gpu) -> Result<Self> {
-        let surface = || RenderRecipe::fullscreen("PbrLit", "FragmentMain");
+        let shaders = SurfaceShaders::new(gpu, None)?;
+        let solid_depth = RenderRecipe {
+            fragment: None,
+            ..SurfaceUse::Depth.recipe(&"PbrLit".into())
+        };
         Ok(Self {
-            depth: pipelines_of_kinds(gpu, |kind| RenderRecipe {
-                fragment: kind
-                    .cut_out
-                    .then(|| ShaderEntry::new("PbrLit", "FragmentMainDepthOnly")),
-                depth: Some(depth_state(true)),
-                ..surface()
-            })?,
-            lit: lit_pipelines(gpu, None)?,
+            shaders,
             debug_views: None,
+            solid_depth: SidedPipelines::new(gpu, &solid_depth)?,
             sky: gpu.render_pipeline(&RenderRecipe {
                 vertex: ShaderEntry::new("Fullscreen", "FarVertexMain"),
                 targets: &LIT_TARGETS,
@@ -130,27 +82,50 @@ impl Surfaces {
         })
     }
 
-    /// Before the first frame in another mode than `Lit`.
-    pub fn prepare(&mut self, gpu: &Gpu, mode: VisualizationMode) -> Result<()> {
+    /// Reads all that passes share.
+    pub fn lit_pipeline(&self) -> &RenderPipeline {
+        self.shaders.ordinary.get(SurfaceUse::Lit).get(false)
+    }
+
+    /// Builds the surface code that these draws need.
+    pub fn prepare(
+        &mut self,
+        gpu: &Gpu,
+        files: &dyn Files,
+        instances: &Instances,
+        mode: VisualizationMode,
+    ) -> Result<()> {
         if mode != VisualizationMode::Lit && self.debug_views.is_none() {
-            self.debug_views = Some(lit_pipelines(gpu, Some("DEBUG_VIEWS"))?);
+            self.debug_views = Some(SurfaceShaders::new(gpu, Some("DEBUG_VIEWS"))?);
+        }
+        let debug_views = self
+            .debug_views
+            .as_mut()
+            .filter(|_| mode != VisualizationMode::Lit);
+        for shaders in [Some(&mut self.shaders), debug_views].into_iter().flatten() {
+            for draw in &instances.singles {
+                if let Some(path) = &draw.custom_shader {
+                    shaders.prepare(gpu, files, path);
+                }
+            }
         }
         Ok(())
     }
 
-    /// Reads all that passes share.
-    pub fn lit_pipeline(&self) -> &RenderPipeline {
-        &self.lit[0]
+    /// The code that gives surfaces their color.
+    fn colors(&self, mode: VisualizationMode) -> &SurfaceShaders {
+        match &self.debug_views {
+            Some(debug_views) if mode != VisualizationMode::Lit => debug_views,
+            _ => &self.shaders,
+        }
     }
 
     pub fn record_depth(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         shared: &SharedGroups,
-        geometry: &Geometry,
-        culling: &Culling,
+        draws: &SurfaceDraws<'_>,
         targets: &SurfaceTargets,
-        has_kind: [bool; SurfaceKind::COUNT],
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("depth"),
@@ -167,30 +142,68 @@ impl Surfaces {
             }),
             ..Default::default()
         });
-        geometry.set_on(&mut pass);
+        draws.geometry.set_on(&mut pass);
         let constants = PbrPushConstants {
             pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
             ..Default::default()
         };
-        draw_kinds(
-            &mut pass,
-            &self.depth,
-            shared,
-            culling,
-            has_kind,
-            &constants,
-        );
+        draws.draw_kinds(&mut pass, shared, &constants, |kind| {
+            let pipelines = if kind.cut_out {
+                self.shaders.ordinary.get(SurfaceUse::Depth)
+            } else {
+                &self.solid_depth
+            };
+            pipelines.get(kind.double_sided)
+        });
+        for draw in draws.instances.custom_opaque() {
+            let pipeline = pipeline_of(&self.shaders, draw, SurfaceUse::Depth);
+            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+        }
+    }
+
+    /// Behind the depth of the same surfaces.
+    pub fn record_normal_roughness(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        shared: &SharedGroups,
+        draws: &SurfaceDraws<'_>,
+        targets: &SurfaceTargets,
+    ) {
+        /// Up, and fully rough.
+        const NOTHING: wgpu::Color = wgpu::Color {
+            r: 0.0,
+            g: 1.0,
+            b: 0.0,
+            a: 1.0,
+        };
+        let image = &targets.normal_roughness.view;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("normal and roughness"),
+            color_attachments: &[Some(color_attachment(image, Some(NOTHING)))],
+            depth_stencil_attachment: Some(targets.depth_to_test()),
+            ..Default::default()
+        });
+        draws.geometry.set_on(&mut pass);
+        let constants = PbrPushConstants {
+            pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
+            ..Default::default()
+        };
+        draws.draw_kinds(&mut pass, shared, &constants, |kind| {
+            let pipelines = self.shaders.ordinary.get(SurfaceUse::NormalRoughness);
+            pipelines.get(kind.double_sided)
+        });
+        for draw in draws.instances.custom_opaque() {
+            let pipeline = pipeline_of(&self.shaders, draw, SurfaceUse::NormalRoughness);
+            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+        }
     }
 
     pub fn record_lit(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         shared: &SharedGroups,
-        geometry: &Geometry,
-        culling: &Culling,
+        draws: &SurfaceDraws<'_>,
         targets: &SurfaceTargets,
-        has_kind: [bool; SurfaceKind::COUNT],
-        mode: VisualizationMode,
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("surfaces and sky"),
@@ -204,42 +217,128 @@ impl Surfaces {
                     Some(wgpu::Color::TRANSPARENT),
                 )),
             ],
-            // Not written, so the shaders may read it at the same time.
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &targets.depth.view,
-                depth_ops: None,
-                stencil_ops: None,
-            }),
+            depth_stencil_attachment: Some(targets.depth_to_test()),
             ..Default::default()
         });
-        geometry.set_on(&mut pass);
+        draws.geometry.set_on(&mut pass);
         let constants = PbrPushConstants::default();
-        let pipelines = match &self.debug_views {
-            Some(debug_views) if mode != VisualizationMode::Lit => debug_views,
-            _ => &self.lit,
-        };
-        draw_kinds(&mut pass, pipelines, shared, culling, has_kind, &constants);
+        let shaders = self.colors(draws.mode);
+        draws.draw_kinds(&mut pass, shared, &constants, |kind| {
+            let pipelines = shaders.ordinary.get(SurfaceUse::lit(kind.toon));
+            pipelines.get(kind.double_sided)
+        });
+        for draw in draws.instances.custom_opaque() {
+            let pipeline = pipeline_of(shaders, draw, SurfaceUse::lit(draw.is_toon));
+            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+        }
 
         shared.set_for_drawing(&mut pass, &self.sky);
         let constants = SkyboxPushConstants { shows_sun_disc: 1 };
         pass.set_immediates(0, bytemuck::bytes_of(&constants));
         pass.draw(0..3, 0..1);
     }
+
+    /// Draws the transparent surfaces that follow each other without anything else between them, in this order.
+    pub fn record_transparent(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        shared: &SharedGroups,
+        draws: &SurfaceDraws<'_>,
+        targets: &SurfaceTargets,
+        run: &[&SingleDraw],
+    ) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("transparent surfaces"),
+            color_attachments: &[
+                Some(color_attachment(&targets.color.view, None)),
+                Some(color_attachment(&targets.reactive.view, None)),
+            ],
+            depth_stencil_attachment: Some(targets.depth_to_test()),
+            ..Default::default()
+        });
+        draws.geometry.set_on(&mut pass);
+        let constants = PbrPushConstants {
+            pass_flags: PASS_FLAG_NO_SCREEN_SPACE_TEXTURES | PASS_FLAG_APPLY_FOG,
+            ..Default::default()
+        };
+        let shaders = self.colors(draws.mode);
+        for draw in run {
+            let pipeline = pipeline_of(shaders, draw, SurfaceUse::Transparent);
+            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+        }
+    }
 }
 
-fn draw_kinds(
-    pass: &mut wgpu::RenderPass<'_>,
-    pipelines: &PipelinesOfKinds,
-    shared: &SharedGroups,
-    culling: &Culling,
-    has_kind: [bool; SurfaceKind::COUNT],
-    constants: &PbrPushConstants,
-) {
-    for ((kind, pipeline), present) in SurfaceKind::all().zip(pipelines).zip(has_kind) {
-        if present {
-            shared.set_for_drawing(pass, pipeline);
-            pass.set_immediates(0, bytemuck::bytes_of(constants));
-            culling.draw(pass, DrawList::Surfaces(kind));
+fn pipeline_of<'a>(
+    shaders: &'a SurfaceShaders,
+    draw: &SingleDraw,
+    wanted: SurfaceUse,
+) -> &'a RenderPipeline {
+    let pipelines = shaders.find(draw.custom_shader.as_deref());
+    pipelines.get(wanted).get(draw.is_double_sided)
+}
+
+impl SurfaceTargets {
+    /// Not written, so the shaders may read it at the same time.
+    fn depth_to_test(&self) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+        wgpu::RenderPassDepthStencilAttachment {
+            view: &self.depth.view,
+            depth_ops: None,
+            stencil_ops: None,
         }
+    }
+
+    /// Before the first transparent surface of a frame.
+    pub fn start_transparent(&self, encoder: &mut wgpu::CommandEncoder, looks_behind: bool) {
+        let nothing = Some(wgpu::Color::TRANSPARENT);
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(color_attachment(&self.reactive.view, nothing))],
+            ..Default::default()
+        });
+        if looks_behind {
+            encoder.copy_texture_to_texture(
+                self.color.texture.as_image_copy(),
+                self.behind.texture.as_image_copy(),
+                self.color.texture.size(),
+            );
+        }
+    }
+}
+
+impl SurfaceDraws<'_> {
+    fn draw_kinds<'p>(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        shared: &SharedGroups,
+        constants: &PbrPushConstants,
+        pipeline: impl Fn(SurfaceKind) -> &'p RenderPipeline,
+    ) {
+        for (kind, present) in SurfaceKind::all().zip(self.instances.has_kind) {
+            if present {
+                shared.set_for_drawing(pass, pipeline(kind));
+                pass.set_immediates(0, bytemuck::bytes_of(constants));
+                self.culling.draw(pass, DrawList::Surfaces(kind));
+            }
+        }
+    }
+
+    fn draw_single(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        shared: &SharedGroups,
+        pipeline: &RenderPipeline,
+        draw: &SingleDraw,
+        constants: PbrPushConstants,
+    ) {
+        let constants = PbrPushConstants {
+            explicit_instance_index: draw.instance,
+            use_explicit_instance: 1,
+            ..constants
+        };
+        let instance: &GpuInstanceData = &self.instances.data[draw.instance as usize];
+        shared.set_for_drawing(pass, pipeline);
+        pass.set_immediates(0, bytemuck::bytes_of(&constants));
+        let indices = instance.first_index..instance.first_index + instance.index_count;
+        pass.draw_indexed(indices, instance.base_vertex, 0..instance.copy_count);
     }
 }

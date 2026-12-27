@@ -1,0 +1,232 @@
+//! Pipelines that draw meshes with the surface code of the engine or of a game.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use plana_core::error::{Result, ResultContext};
+use plana_platform::files::Files;
+use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, wgpu};
+use wgpu::{BlendState, ColorTargetState, CompareFunction, Face, TextureFormat};
+
+use crate::geometry::SURFACE_VERTICES;
+
+pub const HDR_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
+pub const VELOCITY_FORMAT: TextureFormat = TextureFormat::Rg16Float;
+/// How far a transparent surface moves on its own, which the anti-aliasing over time needs to know.
+pub const REACTIVE_FORMAT: TextureFormat = TextureFormat::R8Unorm;
+pub const NORMAL_ROUGHNESS_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
+pub const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth32FloatStencil8;
+
+pub const fn color_target(format: TextureFormat, blend: Option<BlendState>) -> ColorTargetState {
+    ColorTargetState {
+        format,
+        blend,
+        write_mask: wgpu::ColorWrites::ALL,
+    }
+}
+
+pub const LIT_TARGETS: [Option<ColorTargetState>; 2] = [
+    Some(color_target(HDR_FORMAT, None)),
+    Some(color_target(VELOCITY_FORMAT, None)),
+];
+
+const NORMAL_ROUGHNESS_TARGETS: [Option<ColorTargetState>; 1] =
+    [Some(color_target(NORMAL_ROUGHNESS_FORMAT, None))];
+
+const BLENDED_TARGETS: [Option<ColorTargetState>; 2] = [
+    Some(color_target(HDR_FORMAT, Some(BlendState::ALPHA_BLENDING))),
+    Some(color_target(
+        REACTIVE_FORMAT,
+        Some(BlendState::ALPHA_BLENDING),
+    )),
+];
+
+pub fn depth_state(write: bool) -> wgpu::DepthStencilState {
+    wgpu::DepthStencilState {
+        format: DEPTH_FORMAT,
+        depth_write_enabled: Some(write),
+        depth_compare: Some(CompareFunction::LessEqual),
+        stencil: wgpu::StencilState::default(),
+        bias: wgpu::DepthBiasState::default(),
+    }
+}
+
+/// What surface code is run for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SurfaceUse {
+    /// Depth of surfaces with holes.
+    Depth,
+    Lit,
+    /// For what is never shaded as a toon, which the shader need not ask then.
+    LitWithoutToon,
+    /// Its direction and roughness, for passes that work on the picture.
+    NormalRoughness,
+    Transparent,
+}
+
+impl SurfaceUse {
+    const ALL: [Self; 5] = [
+        Self::Depth,
+        Self::Lit,
+        Self::LitWithoutToon,
+        Self::NormalRoughness,
+        Self::Transparent,
+    ];
+
+    pub fn lit(is_toon: bool) -> Self {
+        if is_toon {
+            Self::Lit
+        } else {
+            Self::LitWithoutToon
+        }
+    }
+
+    pub fn recipe(self, shader: &ShaderName) -> RenderRecipe<'static> {
+        let (entry, targets, write_depth): (_, &[_], _) = match self {
+            Self::Depth => ("FragmentMainDepthOnly", &[], true),
+            Self::Lit => ("FragmentMain", &LIT_TARGETS, false),
+            Self::LitWithoutToon => ("FragmentMainWithoutToon", &LIT_TARGETS, false),
+            Self::NormalRoughness => (
+                "FragmentMainNormalRoughness",
+                &NORMAL_ROUGHNESS_TARGETS,
+                false,
+            ),
+            Self::Transparent => ("FragmentMainTransparent", &BLENDED_TARGETS, false),
+        };
+        RenderRecipe {
+            vertex: ShaderEntry::new("PbrLit", "VertexMain"),
+            fragment: Some(ShaderEntry {
+                shader: shader.clone(),
+                name: entry,
+            }),
+            vertex_buffers: &[Some(SURFACE_VERTICES)],
+            targets,
+            depth: Some(depth_state(write_depth)),
+            primitive: wgpu::PrimitiveState::default(),
+        }
+    }
+}
+
+/// One for meshes that are seen from the front only, and one for both sides.
+pub struct SidedPipelines([RenderPipeline; 2]);
+
+impl SidedPipelines {
+    pub fn new(gpu: &Gpu, recipe: &RenderRecipe<'_>) -> Result<Self> {
+        let pipeline = |cull_mode| {
+            gpu.render_pipeline(&RenderRecipe {
+                primitive: wgpu::PrimitiveState {
+                    cull_mode,
+                    ..recipe.primitive
+                },
+                ..recipe.clone()
+            })
+        };
+        Ok(Self([pipeline(Some(Face::Back))?, pipeline(None)?]))
+    }
+
+    pub fn get(&self, is_double_sided: bool) -> &RenderPipeline {
+        &self.0[usize::from(is_double_sided)]
+    }
+}
+
+/// Everything that one piece of surface code is run for, by `SurfaceUse`.
+pub struct SurfacePipelines([SidedPipelines; SurfaceUse::ALL.len()]);
+
+impl SurfacePipelines {
+    fn new(gpu: &Gpu, shader: &ShaderName) -> Result<Self> {
+        let [depth, lit, lit_without_toon, normal_roughness, transparent] =
+            SurfaceUse::ALL.map(|wanted| SidedPipelines::new(gpu, &wanted.recipe(shader)));
+        Ok(Self([
+            depth?,
+            lit?,
+            lit_without_toon?,
+            normal_roughness?,
+            transparent?,
+        ]))
+    }
+
+    pub fn get(&self, wanted: SurfaceUse) -> &SidedPipelines {
+        &self.0[wanted as usize]
+    }
+}
+
+/// The surface code of the games. A piece that cannot be used is drawn as an ordinary surface.
+pub struct SurfaceShaders {
+    /// For all shaders here.
+    define: Option<&'static str>,
+    pub ordinary: SurfacePipelines,
+    custom: HashMap<Arc<str>, Option<SurfacePipelines>>,
+}
+
+impl SurfaceShaders {
+    pub fn new(gpu: &Gpu, define: Option<&'static str>) -> Result<Self> {
+        let ordinary = ShaderName {
+            define,
+            ..ShaderName::from("PbrLit")
+        };
+        Ok(Self {
+            define,
+            ordinary: SurfacePipelines::new(gpu, &ordinary)?,
+            custom: HashMap::new(),
+        })
+    }
+
+    /// Builds the code at a content path if it is not known yet.
+    pub fn prepare(&mut self, gpu: &Gpu, files: &dyn Files, path: &Arc<str>) {
+        if !self.custom.contains_key(path) {
+            let built = build_custom(gpu, files, path, self.define)
+                .inspect_err(|error| log::error!("{error}"))
+                .ok();
+            self.custom.insert(Arc::clone(path), built);
+        }
+    }
+
+    pub fn find(&self, path: Option<&str>) -> &SurfacePipelines {
+        let custom = path.and_then(|path| self.custom.get(path)?.as_ref());
+        custom.unwrap_or(&self.ordinary)
+    }
+}
+
+fn build_custom(
+    gpu: &Gpu,
+    files: &dyn Files,
+    path: &str,
+    define: Option<&'static str>,
+) -> Result<SurfacePipelines> {
+    let code = files.read(path)?;
+    let code = String::from_utf8_lossy(&code);
+    let source = format!("import PbrLit;\n#line 1 \"{path}\"\n{code}\n{CUSTOM_ENTRY_POINTS}");
+    let shader = ShaderName {
+        define,
+        ..gpu.write_shader(path, &source)?
+    };
+    SurfacePipelines::new(gpu, &shader).context(format_args!("The surface shader '{path}'"))
+}
+
+/// Put behind the surface code of a game, which names its type `CustomSurface`.
+const CUSTOM_ENTRY_POINTS: &str = r#"
+[shader("fragment")]
+PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    return EvaluatePbrFragmentWithSurface<CustomSurface, true, false>(Input, IsFrontFace, CustomSurface());
+}
+[shader("fragment")]
+PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    return EvaluatePbrFragmentWithSurface<CustomSurface, false, true>(Input, IsFrontFace, CustomSurface());
+}
+[shader("fragment")]
+PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    return EvaluatePbrTransparentWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());
+}
+[shader("fragment")]
+void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    CutHolesWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());
+}
+[shader("fragment")]
+float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
+    return EvaluateOpaqueNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());
+}
+[shader("fragment")]
+float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
+    return EvaluateGlassNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());
+}
+"#;

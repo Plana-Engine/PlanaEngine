@@ -69,6 +69,12 @@ def main() -> None:
     if options.pictures:
         modules = ("render", "rhi", "asset", "platform", "core")
         build_small(engine, out, "pictures", "headless-release", "render/src/ProceduralGeometry.cpp", modules)
+        # What the models are cooked to is the same in both versions, the shaders are not.
+        content = out / "content_cpp"
+        content.mkdir(exist_ok=True)
+        for name, target in (("shaders", engine / "content/shaders"), ("cooked", out / "content/cooked")):
+            (content / name).unlink(missing_ok=True)
+            (content / name).symlink_to(target)
         return
     if options.pose:
         modules = ("anim", "weather", "world", "asset", "platform", "core")

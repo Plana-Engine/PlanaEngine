@@ -12,10 +12,10 @@ use crate::passes::bloom::{Bloom, BloomChain, Glow};
 use crate::passes::depth_of_field::DepthOfField;
 use crate::passes::exposure::{Exposure, LocalExposure};
 use crate::passes::motion_blur::MotionBlur;
-use crate::passes::surfaces::HDR_FORMAT;
 use crate::passes::taa::{Taa, TaaHistory};
 use crate::passes::tone_mapping::{Diffusion, ToneMapping, ToneMappingInputs, ToneMappingTargets};
 use crate::settings::{AntiAliasingMode, PostProcessSettings, ToneCurveSettings, ToneMapOperator};
+use crate::surface_pipelines::HDR_FORMAT;
 
 /// What the passes read beside the picture itself.
 pub struct PictureInputs<'a> {
@@ -29,8 +29,7 @@ pub struct PictureInputs<'a> {
 
 impl PictureInputs<'_> {
     pub fn inverse_resolution(&self) -> [f32; 2] {
-        let (width, height) = self.view.size;
-        [1.0 / width as f32, 1.0 / height as f32]
+        self.view.inverse_size()
     }
 }
 
@@ -72,7 +71,6 @@ impl PostProcessTargets {
 
     /// The light of the last frame's picture without noise. `None` when there is none that the next frame could follow,
     /// or without temporal anti-aliasing.
-    #[expect(dead_code, reason = "the screen reflections will read it")]
     pub fn last_picture(&self) -> Option<&wgpu::TextureView> {
         self.taa.newest()
     }
