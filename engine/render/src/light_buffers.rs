@@ -72,6 +72,12 @@ impl LightBuffers {
         self.decal_clusters.write(gpu);
     }
 
+    /// The lights that the most expensive pixels add up.
+    pub fn most_lights_in_cluster(&self) -> u32 {
+        let ranges = self.light_clusters.clusters.ranges.iter();
+        ranges.map(|&[_, count]| count).max().unwrap_or(0)
+    }
+
     /// Of the group with the scene.
     pub fn bindings(&self) -> [(&'static str, BindResource<'_>); 7] {
         [

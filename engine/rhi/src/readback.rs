@@ -42,9 +42,7 @@ impl Readback {
 
     /// `None` while the GPU still works on it.
     pub fn words(&self, gpu: &Gpu) -> Result<Option<Vec<u32>>> {
-        if let Err(error) = gpu.device.poll(wgpu::PollType::Poll) {
-            bail!("The graphics device gave nothing back: {error}");
-        }
+        gpu.poll(wgpu::PollType::Poll)?;
         if !self.has_arrived.load(Ordering::Acquire) {
             return Ok(None);
         }

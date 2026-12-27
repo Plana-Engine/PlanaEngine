@@ -344,10 +344,20 @@ impl Renderer {
         };
         let instances = Instances::new(&source, &mut self.assets);
         let mode = scene.post_process.visualization_mode;
-        self.waits_for_surface_code = !world
-            .surfaces
-            .prepare(gpu, files, &instances, mode, false)?;
+        self.waits_for_surface_code = !world.surfaces.prepare(gpu, files, &instances, mode, false);
         Ok(!self.has_assets_left())
+    }
+
+    /// The same for surface code by its content paths, so that nothing waits for it once it is drawn.
+    pub fn prepare_surface_code<'a>(
+        &mut self,
+        paths: impl Iterator<Item = &'a Arc<str>>,
+        files: &dyn Files,
+    ) -> bool {
+        let Some(world) = &mut self.passes.world else {
+            return false;
+        };
+        world.surfaces.prepare_code(&self.gpu, files, paths)
     }
 
     pub fn asset_counts(&self) -> GpuAssetCounts {
@@ -466,6 +476,12 @@ impl Renderer {
         let particles = self.live_particle_counts();
         json_object! {
             "Instances": counts.instances,
+            "Triangles": counts.triangles,
+            "SingleDraws": counts.single_draws,
+            "LocalLights": counts.local_lights,
+            "MostLightsInCluster": self.light_buffers.most_lights_in_cluster(),
+            "LocalShadows": counts.local_shadows,
+            "LightBeams": counts.light_beams,
             "MeshCopies": counts.mesh_copies,
             "DeformedVertices": counts.deformed_vertices,
             "BuiltRayMeshes": counts.built_ray_meshes,
