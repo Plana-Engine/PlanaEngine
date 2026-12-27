@@ -103,10 +103,8 @@ static const u32 SeaGridSpokes = 512u;
 
 // How the waves come ashore. Places are on the sea, along its x and z.
 struct GpuSeaShore {
-    u32 GroundBindless = InvalidBindlessIndex;
-    u32 LowerLevelBindless = InvalidBindlessIndex; // SeaShoreArrival of the baked levels around the sea's
-    u32 HigherLevelBindless = InvalidBindlessIndex;
-    f32 LevelBlend = 0.0f;
+    u32 HasMap = 0;
+    f32 LevelBlend = 0.0f; // between the two baked levels around the sea's
     f32 LevelM = 0.0f; // of the still water over the terrain of the beach
     Vec2 OriginM = {0.0f, 0.0f}; // of that terrain
     Vec2 AxisX = {1.0f, 0.0f};

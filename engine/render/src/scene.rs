@@ -304,8 +304,8 @@ pub struct SpotLight {
     pub outer_cone_radians: f32,
     /// Whether it lights toon characters as the sun does.
     pub toon_key_light: bool,
-    pub cookie_texture: TexturePath,
-    pub light_profile: LightProfilePath,
+    pub cookie_texture: Option<TexturePath>,
+    pub light_profile: Option<LightProfilePath>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -350,7 +350,7 @@ pub struct Decal {
     pub up: Vec3,
     pub forward: Vec3,
     pub half_extents_m: Vec3,
-    pub base_color_texture: TexturePath,
+    pub base_color_texture: Option<TexturePath>,
     pub color: Vec3,
     pub opacity: f32,
     pub roughness: f32,
@@ -372,7 +372,7 @@ impl Default for Decal {
             up: Vec3::UP,
             forward: Vec3::FORWARD,
             half_extents_m: Vec3::new(0.5, 0.5, 0.25),
-            base_color_texture: TexturePath::default(),
+            base_color_texture: None,
             color: Vec3::splat(1.0),
             opacity: 1.0,
             roughness: 0.5,
@@ -414,7 +414,7 @@ pub struct ParticleCollision {
 pub struct ParticleFlipbook {
     pub columns: u32,
     pub rows: u32,
-    pub motion_texture: TexturePath,
+    pub motion_texture: Option<TexturePath>,
     pub frames_per_sec: f32,
     pub random_start_frame: bool,
     pub skip_frames: u32,
@@ -469,8 +469,8 @@ pub struct ParticleEmitter {
     pub lit: bool,
     pub additive: bool,
     pub refraction_strength: f32,
-    pub texture: TexturePath,
-    pub six_way_negative_texture: TexturePath,
+    pub texture: Option<TexturePath>,
+    pub six_way_negative_texture: Option<TexturePath>,
     pub self_shadow: f32,
     pub shades_effect: bool,
     pub flipbook: ParticleFlipbook,
@@ -478,15 +478,15 @@ pub struct ParticleEmitter {
     pub faces_effect: bool,
     pub velocity_stretch_sec: f32,
     pub uv_scroll_per_sec: Vec2,
-    pub alpha_mask: TexturePath,
-    pub emission_texture: TexturePath,
-    pub distortion_texture: TexturePath,
+    pub alpha_mask: Option<TexturePath>,
+    pub emission_texture: Option<TexturePath>,
+    pub distortion_texture: Option<TexturePath>,
     pub distortion_strength: f32,
     pub distortion_scroll_per_sec: Vec2,
     pub dissolve: Option<ParticleDissolve>,
     pub shape: ParticleShape,
     pub sort_priority: i32,
-    pub material: MaterialPath,
+    pub material: Option<MaterialPath>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

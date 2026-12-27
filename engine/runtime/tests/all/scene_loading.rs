@@ -70,7 +70,7 @@ impl Play {
         }
     }
     #[track_caller]
-    fn frames_until_shown(&mut self) {
+    pub fn frames_until_shown(&mut self) {
         self.frames_while(|play| play.stage() != SceneStage::Shown);
     }
     #[track_caller]
