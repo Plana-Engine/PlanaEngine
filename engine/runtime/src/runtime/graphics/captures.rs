@@ -137,6 +137,9 @@ impl Runtime {
             let message = "the window is minimized, so nothing is drawn";
             return Err(Error::new(ErrorCode::Refused, message));
         }
+        if wait_for_assets && let Some(graphics) = &mut self.graphics {
+            graphics.renderer.finish_passes(&*self.files)?;
+        }
         let time = self
             .world
             .resource::<FixedTime>()

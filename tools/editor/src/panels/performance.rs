@@ -167,6 +167,17 @@ fn draw_graph(shown: &[&TimedFrame], picked: Option<u64>, long_ms: f64) -> Vec<E
     bars.collect()
 }
 
+fn list_gpu_passes(cx: &EditorContext, rows: &mut Vec<EditorReportItem>) {
+    let Some(times) = cx.runtime().gpu_times() else {
+        return;
+    };
+    let title = cx.text_with("editor.profiler.gpu", [("ms", show_ms(times.frame_ms))]);
+    rows.push(muted(line(title)));
+    for pass in &times.passes {
+        rows.push(line(format!("  {} : {:.3} ms", pass.pass, pass.ms)));
+    }
+}
+
 impl Performance {
     fn pick_frame(&mut self, cx: &mut EditorContext, asked: &UiRequestedAction) {
         let bar = asked.item().and_then(|bar| self.bar_frames.get(bar));
@@ -218,6 +229,7 @@ impl Panel for Performance {
             break_down(cx, frame, "editor.profiler.slowest_frame", &mut rows);
         }
         list_systems(cx, &mut rows);
+        list_gpu_passes(cx, &mut rows);
         let view = cx.shell.view::<EditorProfiler>();
         view.frame_bars = bars;
         view.rows = rows;
