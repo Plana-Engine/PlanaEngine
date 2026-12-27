@@ -43,12 +43,6 @@
         "vulkan-validationlayers"
       ]
     },
-    "launcher": {
-      "description": "WebView2, the window of the launcher (tools/launcher)",
-      "dependencies": [
-        "webview2"
-      ]
-    },
     "tests": {
       "description": "Catch2 test framework for the automated test suite",
       "dependencies": [
