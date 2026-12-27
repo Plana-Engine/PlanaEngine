@@ -3,8 +3,6 @@
 이 문서는 모듈 경계, 데이터 흐름, 여러 모듈에 걸친 결정과 그 이유만 적습니다.
 코드를 읽어도 알 수 없는 것, 특히 **일부러 두지 않은 것**이 중심입니다.
 기능의 동작(형식, 수치, 순서)은 코드와 테스트가, 에이전트 도구의 쓰임은 도구 설명이, 규칙은 [AGENTS.md](../AGENTS.md)가 원본입니다.
-엔진을 C++에서 Rust로 옮기는 중입니다. 제목에 "C++ 기준"이 붙은 절은 아직 C++ 버전의 설명이라, 이유와 경계만 따르고 타입 이름, 파일, 명령은 따르지 않습니다.
-모듈의 이식이 끝나면 그 절을 Rust에 맞게 다시 씁니다.
 적힌 것은 지금 있는 것이고, 아직 없는 것만 `(예정)`으로 표시합니다.
 
 ---
@@ -16,7 +14,7 @@
 1. **Diff 친화적 데이터**: 씬, 프리팹, 재질, 튜닝의 원본은 JSON이고, 바이너리는 쿠커가 결정적으로 만드는 캐시입니다.
    시작할 때 정해져 그 뒤로 바뀌지 않는 값은 `Config`, 실행 중 바꾸는 게임 전체 값은 `Tuning`입니다.
 2. **Headless-First와 결정성**: 모든 코어 기능은 창 없이 돌고(전용 서버의 기반), 같은 빌드·같은 플랫폼에서 결정적이라 AI가 버그를 그대로 재현합니다.
-3. **에이전트 제어 평면**: AI는 실행 중인 엔진을 `plana::agent`로 조회·수정·캡처·플레이합니다.
+3. **에이전트 제어 평면**: AI는 실행 중인 엔진을 `plana_agent`로 조회·수정·캡처·플레이합니다.
    주 작업 방식은 게임을 플레이하며 Editor의 AI 채팅으로 고치는 것입니다.
 4. **폐쇄 루프 검증**: 빌드, 테스트, 골든 이미지, 성능 점검을 AI가 스스로 끝낼 수 있어야 합니다.
 
@@ -28,22 +26,24 @@
 flowchart TD
     subgraph Tools
         Games["games/*"]
+        CLI["plana"]
+        Editor["editor"]
+        Pictures["pictures"]
         Agent["agent"]
         Cooker["cooker"]
+        Launcher["launcher"]
     end
     subgraph Composition
+        Launch["launch"]
         Runtime["runtime"]
         Gameplay["gameplay"]
         RenderExtract["render_extract"]
     end
     subgraph Simulation
         AI["ai"]
-        Navigation["navigation"]
         Physics["physics"]
         Anim["anim"]
         Water["water"]
-        Landscape["landscape"]
-        Weather["weather"]
         Net["net"]
     end
     subgraph Presentation
@@ -51,7 +51,6 @@ flowchart TD
         Particles["particles"]
         UI["ui"]
         Audio["audio"]
-        Video["video"]
     end
     subgraph Base
         World["world"]
@@ -60,19 +59,20 @@ flowchart TD
         Platform["platform"]
     end
 
-    Games --> Gameplay & AI & Water & Landscape & Particles & UI
-    Agent --> Runtime
+    Games --> Gameplay & AI & Water & Particles & UI
+    CLI --> Launch & Editor
+    Editor --> Agent --> Runtime
+    Launch --> Runtime
+    Agent --> Pictures --> Render
     Cooker --> Asset
-    Runtime --> Gameplay & RenderExtract & AI & UI & Audio & Video & Net
+    Launcher --> RHI
+    Runtime --> Gameplay & RenderExtract & AI & UI & Audio & Net
     Gameplay --> Physics & Anim
-    RenderExtract --> Render & Water & Landscape & Particles & Anim
-    AI --> Navigation --> Physics
-    Water & Landscape --> Physics
+    RenderExtract --> Render & Water & Particles & Anim
+    AI & Water --> Physics
     Physics & Anim --> World & Asset
-    Anim --> Weather
-    Weather --> World
     UI & Net --> World
-    Audio & Video --> Asset
+    Audio --> Asset
     Render --> Asset & RHI
     Particles & World & Asset & RHI --> Platform
 ```
@@ -83,7 +83,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 ### 2.1 모듈 의존성 표
 
 모듈 하나가 crate 하나이고, `engine/<모듈>`과 `tools/<도구>`에 있습니다.
-표나 위 그림이 `Cargo.toml`과 다르면 테스트(`tools/playtest/tests/module_table.rs`)가 실패합니다.
+표나 위 그림이 `Cargo.toml`과 다르면 `tests/repository`의 테스트가 실패하며 맞는 줄을 알려 줍니다.
 그래서 의존성을 더하는 일은 표를 함께 고치는 결정이 됩니다.
 crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들고, 나머지는 모듈 안의 폴더로 둡니다.
 
@@ -93,28 +93,29 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_platform` | 창, 입력, 파일, 자식 프로세스, 다운로드, 크래시 보고 | `core` |
 | `plana_asset` | CPU에서만 하는 비동기 에셋 로딩, 쿠킹 형식 | `core`, `platform` |
 | `plana_rhi` | wgpu 장치, Slang 셰이더 컴파일과 캐시 | `core`, `platform` |
-| `plana_render` | RenderGraph, PBR과 Toon. `RenderScene`만 그림 | `core`, `platform`, `asset`, `rhi` |
+| `plana_render` | 렌더 패스, PBR과 Toon. `RenderScene`만 그림 | `core`, `platform`, `asset`, `rhi` |
 | `plana_particles` | `.particle.json`과 이펙트의 진행 | `core`, `platform` |
-| `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝 | `core`, `platform` |
-| `plana_physics` | Rapier, 캐릭터 이동, 랙돌 | `core`, `asset`, `world` |
-| `plana_weather` | 씬의 날씨: 종류 사이의 전환, 젖은 땅과 쌓인 눈, 번개 | `core`, `world` |
-| `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
+| `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝, 날씨 | `core`, `platform` |
+| `plana_physics` | Rapier, 캐릭터 이동, 랙돌, 지형의 겉모습과 그 위의 풀과 꽃 | `core`, `asset`, `world` |
+| `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone` | `core`, `platform`, `asset`, `world` |
 | `plana_audio` | 소리 장치 없이도 도는 믹싱, HRTF, 잔향 | `core`, `platform`, `asset` |
-| `plana_video` | AV1 읽기와 디코딩 | `core`, `asset` |
 | `plana_net` | 패킷, 연결, 상태 복제, 멀티플레이 참가자 | `core`, `platform`, `world` |
 | `plana_ui` | `UiWorld`, 배치, 글자 | `core`, `platform`, `world` |
-| `plana_navigation` | NavMesh, 길 따라가기 | `core`, `world`, `physics` |
-| `plana_ai` | 시야와 청각, 행동 상태 머신 | `core`, `platform`, `world`, `physics`, `navigation` |
+| `plana_ai` | 시야와 청각, 행동 상태 머신, NavMesh와 길 따라가기 | `core`, `platform`, `world`, `physics` |
 | `plana_water` | 강, 고인 물, 바다: 한 지점의 수면·깊이·흐름, 부력, 수면에 닿는 것 | `core`, `platform`, `asset`, `world`, `physics` |
-| `plana_landscape` | 지형의 겉모습과 그 위의 풀과 꽃 | `core`, `world`, `physics` |
 | `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `platform`, `asset`, `world`, `physics`, `anim` |
-| `plana_engine_library` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `weather`, `anim`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay` |
-| `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `water`, `landscape` |
-| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `audio`, `video`, `net`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay`, `engine_library`, `render_extract` |
-| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
+| `plana_engine_library` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `anim`, `ui`, `ai`, `water`, `gameplay` |
+| `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
+| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `engine_library`, `render_extract` |
+| `plana_pictures` | 그림 파일(PNG), 그린 그림을 테스트의 기준 그림과 비교 | `core`, `platform`, `render` |
+| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
+| `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
+| `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
+| `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `pictures`, `agent`, `editor` |
+| `plana_launcher` | 설치 프로그램과 런처: 배포한 엔진을 설치하고 업데이트하고 삭제 | `core`, `platform`, `rhi` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
-게임(`games/*`)은 공유 라이브러리이고 `engine_library`가 묶은 모듈만 씁니다.
+게임(`games/*`)은 공유 라이브러리이고 `engine_library`가 묶은 모듈과 출시용 실행 파일의 `launch`만 씁니다.
 `tools/playtest`(게임을 통째로 돌리는 테스트 도구)와 `tools/compare`는 필요한 모듈을 모두 쓰므로 표에 없습니다.
 
 ---
@@ -126,11 +127,12 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **리플렉션**: 직렬화, Editor의 Details, 에이전트 스키마, 멀티플레이 복제가 `#[derive(Reflect)]` 하나에서 나옵니다.
   색 필드는 `linear_color`로 표시하며, 색 고르기와 스키마의 `x_linear_color`가 이 표시만 봅니다.
 - **JSON은 자체 타입**: 파일을 다시 저장해도 글자가 그대로여야 하고(키 순서, `f32`의 가장 짧은 십진수), 오류가 줄과 칸을 말해야 해서 `serde_json`을 쓰지 않습니다.
-- **수학도 자체 타입**: 결과가 C++ 버전과 비트까지 같아야 비교할 수 있습니다.
 - **콘텐츠 경로**: 코드에 쓴 경로는 `new`(리터럴만), 파일에서 읽은 경로는 `from_text`, 실행 중에 만든 이름은 `in_game`입니다.
   게임 패키지는 앞의 것을 하나씩 담고, 마지막 것 때문에 게임 자신의 콘텐츠를 모두 담습니다.
-- **로그**: `log` crate의 매크로를 쓰고, 분류는 crate 이름에서 나옵니다. 시스템이 남긴 줄에는 시스템 이름과 틱이 붙습니다.
-- **스레드**: `rayon`의 풀을 씁니다. 풀에서 기다리는 스레드가 같은 풀의 일을 대신 하므로, 에셋 로드처럼 긴 일은 프레임과 다른 풀에서 돕니다.
+- **로그**: `log` crate의 매크로를 쓰고, 분류는 crate 이름에서 나옵니다.
+  시스템이 남긴 줄에는 시스템 이름과 틱이 붙습니다.
+- **스레드**: `rayon`의 풀을 씁니다.
+  풀에서 기다리는 스레드가 같은 풀의 일을 대신 하므로, 에셋 로드처럼 긴 일은 프레임과 다른 풀에서 돕니다.
 - **창은 실행할 때 고릅니다**: 창과 게임패드는 SDL3(`sdl3` crate)이고, 창 없는 실행도 같은 `Platform`을 씁니다.
   창 없는 빌드를 따로 만들지 않습니다.
 - **콘텐츠 읽기**: 폴더와 `.pak`은 `FileSystem` 하나가 같은 경로로 읽습니다.
@@ -142,14 +144,22 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
   `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
 
-### 3.2 `plana::rhi`, `plana::render` (C++ 기준), `plana_render_extract`
-- **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
-  C++과 셰이더가 함께 쓰는 GPU 구조체와 상수는 `engine/render/shaders/GpuTypes.slang`에, 렌더 설정에도 나오는 모드는 `RenderModes.slang`에 한 번만 적습니다: C++은 이 파일들을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
+### 3.2 `plana_rhi`, `plana_render`, `plana_render_extract`
+- **wgpu 위에 얇게**: GPU는 wgpu로만 쓰고, 셰이더는 Slang 하나입니다.
+  그 위에 자체 백엔드 추상화를 두지 않으며, `plana_rhi`는 장치, 셰이더 빌드, 이름으로 하는 바인딩만 맡습니다.
+  지금 켜는 백엔드는 Vulkan이고, wgpu에 없는 것을 직접 부르는 코드는 `vulkan.rs`에만 둡니다.
+- **GPU 구조체는 셰이더에 한 번만**: `engine/render/shaders/GpuTypes.slang`이 원본이고 `build.rs`가 Rust 구조체를 만듭니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
+- **Render Graph 없음**: 배리어와 리소스 수명은 wgpu가 맡으므로, 프레임은 패스를 순서대로 부르는 코드입니다.
+  패스마다 `passes/`에 파일과 구조체가 하나씩 있고, 부르는 순서는 `frame/`에서 읽습니다.
+- **바인딩 그룹은 바뀌는 주기로 나눔** (`SceneBindings.slang`): 텍스처 표, 장면 버퍼, 조명 이미지, 패스 자신의 것, 레이 장면 순서입니다.
+  프레임에 없는 것은 빈 리소스로 채우고 `Has…` 플래그로 셰이더에 알려서, 있고 없음에 따라 파이프라인이 늘어나지 않습니다.
+- **무엇을 그릴지는 GPU가 고름** (`DrawList`): 화면 밖이거나 가려진 물체를 컴퓨트 패스가 빼므로, CPU는 물체마다 그리기 명령을 내지 않습니다.
+- **업로드는 기다리지 않음**: 메시와 텍스처는 프레임마다 정해진 양만 큐로 올리고, 아직 안 올라온 것은 그 프레임에 그리지 않습니다.
 - **렌더러는 월드를 모름**: `plana_render`는 `plana_render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
   시뮬레이션과 렌더링을 다른 스레드로 겹치기 위한 전제입니다.
   둘이 함께 쓰는 데이터는 `plana_render`의 `scene.rs`(장면), `settings.rs`(화면 설정), `camera.rs`에만 있습니다.
-- **장면은 청한 프레임에만 만듦** (`plana_render_extract`, Rust): 그릴 쪽이 `RenderExtractor::request`로 화면 비율과 기록 여부를 정하면 `Extract` 단계가 장면을 만들고, `take_scene`으로 가져갑니다.
+- **장면은 청한 프레임에만 만듦** (`plana_render_extract`): 그릴 쪽이 `RenderExtractor::request`로 화면 비율과 기록 여부를 정하면 `Extract` 단계가 장면을 만들고, `take_scene`으로 가져갑니다.
   청하지 않은 프레임은 아무것도 만들지 않습니다.
   지난 프레임의 위치와 포즈는 렌더러가 아니라 `MotionHistory`가 갖고 있어서, 창에 그리는 프레임(`HistoryUse::Record`)만 다음 프레임의 움직임이 됩니다.
   포즈 목록은 틱마다 한 번만 베끼고 그 틱의 모든 프레임이 함께 씁니다.
@@ -192,7 +202,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 ### 3.3 `plana_world` (ECS)
 
 - **무엇이 ECS인가**: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체입니다.
-  Render Graph, 오디오 믹서, 에셋 캐시 같은 것은 각 모듈의 자료구조입니다.
+  렌더 패스, 오디오 믹서, 에셋 캐시 같은 것은 각 모듈의 자료구조입니다.
   월드를 모르는 모듈(`render`, `particles`, `audio`)이 스냅샷으로 받을 컴포넌트는 `world`에, 월드를 읽는 모듈의 컴포넌트는 그 모듈에 둡니다.
 - **시스템 순서**: 단계(`SystemStage`)는 고정이고 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
   `StateTransition`까지는 고정 틱마다, 나머지는 프레임마다 돌고, 밀린 틱은 상한까지만 따라잡고 버립니다.
@@ -267,7 +277,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **월드 스트리밍** (예정 Stage 10): 그리드 셀 단위 비동기 로드와 HLOD입니다.
   에셋을 미리 읽는 일은 씬 로딩의 `SceneAssets`를 씁니다.
 
-### 3.4 `plana_anim`, `plana_physics`, `plana_navigation`, `plana_ai`
+### 3.4 `plana_anim`, `plana_physics`, `plana_ai`
 - **애니메이션**: GPU·물리와 무관한 CPU 계층이라 서버에서도 같은 결과를 냅니다.
   재생은 `AnimationClipPlayer`와 `AnimationGraphPlayer` 중 하나가 정합니다.
   틱이 돌지 않은 프레임은 `Animation` 단계를 시간 0으로 돌려 편집이 바로 보입니다.
@@ -313,7 +323,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **크레이트**: 배치는 `taffy`(flexbox), 글자 나누기와 줄바꿈은 `parley`, 글자 외곽선은 `skrifa`와 `zeno`입니다.
   글자는 거리장(SDF)으로 아틀라스에 두어 어떤 크기에서도 다시 굽지 않습니다(아주 큰 글자만 더 세밀한 것을 하나 더 둠).
 
-#### `plana_audio`와 `plana_video`
+#### 소리와 영상
 - **오디오**: 장치 없이 틱마다 믹싱하고 장치는 결과를 받아 재생만 하며, 게임은 `SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
   믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.
@@ -328,7 +338,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   런타임(`runtime/ui_videos.rs`)이 `shown_videos`를 받아 틀고, 끝난 영상의 `FinishedAction`은 버튼을 누른 것처럼 게임에 갑니다.
   그림은 `Runtime::ui_video_pictures`가 주고, GPU에 올린 쪽이 `UiWorld::set_video_frames`로 돌려줍니다.
   게임에는 AV1 디코더(`rav1d`)만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.
-  `rav1d`는 C 함수뿐이라 `unsafe`는 `av1.rs`에만 두고, 손상된 데이터에 프로그램이 멈추는 일이 있어 파일의 해시를 먼저 확인합니다.
+  `rav1d`는 C 함수뿐이라 `unsafe`는 `plana_runtime`의 `video/av1.rs`에만 두고, 손상된 데이터에 프로그램이 멈추는 일이 있어 파일의 해시를 먼저 확인합니다.
 
 ### 3.6 `plana_gameplay`, `plana_runtime`
 - **엔진과 게임**: 게임은 `games/<이름>/`의 크레이트에서 `Game` 트레이트를 구현하고, 타입은 `GameTypes`에, 시스템은 `GameSystems`에 등록합니다.
@@ -355,8 +365,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   세이브 파일은 시뮬레이션 밖의 것이라, 리플레이와 되감기는 파일을 읽거나 쓰지 않고 기록된 답을 되풀이합니다.
 - **씬보다 오래 사는 데이터**: 게임이 씬을 부르면 기본값으로 되돌릴지(`Reset`) 그대로 둘지(`Keep`)를 게임 리소스 타입마다 `#[resource(on_scene_load = ..)]`에 적습니다.
   Stop, 도구로 연 씬, 새로 켠 게임은 `Keep`도 기본값으로 되돌리고, 세이브를 불러오면 저장된 값이 됩니다.
-- **씬 로딩** (에셋을 기다리는 부분과 로딩 화면은 C++ 기준): 새 씬의 월드는 틱이 끝날 때 한 번에 바뀌고, 그 씬이 이름으로 가리키는 에셋과 재질 셰이더의 파이프라인은 백그라운드에서 준비합니다.
-  첫 틱은 에셋을 다 읽고 재질 셰이더의 파이프라인을 다 만들 때까지, 첫 화면은 그 틱이 만든 것까지 GPU에 올라갈 때까지 기다리고, 그 사이에는 틱이 하나도 돌지 않습니다.
+- **씬 로딩**: 새 씬의 월드는 틱이 끝날 때 한 번에 바뀌고, 그 씬이 이름으로 가리키는 에셋은 백그라운드에서 읽습니다.
+  첫 틱은 에셋을 다 읽을 때까지, 첫 화면은 그 틱이 만든 것까지 GPU에 올라갈 때까지 기다리고, 그 사이에는 틱이 하나도 돌지 않습니다.
   그래서 리플레이와 네트워크에는 로딩에 걸린 시간이 남지 않습니다.
   로딩 화면은 평범한 UI 화면이고 `loading_screen` 튜닝으로 바꾸거나 끄며, 진행률은 `UiBind`로 `SceneLoading`에서 옵니다.
   씬이 준비된 뒤에 할 일(문 열기, 음악)은 `SceneReadyMessage`를 읽어 시작합니다: 첫 틱은 화면이 나오기 전에 도므로, 메시지는 시간이 흐르는 두 번째 틱에 옵니다.
@@ -388,7 +398,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   바뀐 에셋을 쥐고 있던 리스는 `Unloaded`가 되므로, 에셋에서 만든 것(GPU 사본, 충돌 모양, 포즈 캐시)을 들고 있는 쪽은 그때 다시 만듭니다.
   게임 코드는 켠 채로 빌드해(`GameBuild`) 성공했을 때만 바꾸고(`GameLibrary::reload`), 월드를 JSON으로 저장·복원해 이어 갑니다.
   새 코드는 시험용 `World`에서 등록과 씬 읽기까지 성공해야 넘겨받고, 실패하면 게임은 쓰던 코드로 그대로 이어지며 AI가 이유를 받습니다.
-- **게임 코드의 Hot Reload** (Rust): 게임이 쓸 수 있는 모듈을 모두 담은 공유 라이브러리 하나(`plana_engine_library`)를 프로그램과 게임이 함께 씁니다.
+- **게임 코드의 Hot Reload**: 게임이 쓸 수 있는 모듈을 모두 담은 공유 라이브러리 하나(`plana_engine_library`)를 프로그램과 게임이 함께 씁니다.
   게임 크레이트는 `crate-type = ["rlib", "dylib"]`이고 `plana_engine_library::game_library!(게임)`으로 자기를 내놓습니다.
   - 프로그램과 게임은 cargo 명령 하나로 함께 빌드합니다.
     따로 빌드하면 크레이트의 feature가 달라져 엔진 라이브러리가 서로 맞지 않습니다.
@@ -409,7 +419,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
      새 `Uuid`는 편집이면 OS 난수, 실행 중 생성이면 시드 수열, 프리팹 인스턴스 안이면 루트와 로컬 Uuid의 해시입니다.
   3. 게임플레이는 이름 있는 입력 액션만 읽어, 사람·리플레이·AI·네트워크 입력이 같은 길을 탑니다.
 
-### 3.7 `plana_agent`, `plana::editor`, 도구 (Editor와 배포는 C++ 기준)
+### 3.7 `plana_agent`, `plana_editor`, 도구
 - **명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 `plana_agent::EditorCommands`의 `EditorCommand` 하나이고, Editor는 직접, 에이전트는 JSON-RPC·MCP로 같은 명령을 부릅니다.
   명령은 `tools/agent/src/commands/`의 함수 하나이고, 이름, 설명, 매개변수 스키마는 그 함수와 매개변수 struct에서 나옵니다.
   Editor에만 있는 동작은 화면만 바꾸는 키(창, 초점, 새 채팅)입니다.
@@ -469,12 +479,17 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   키프레임은 `World::capture_snapshot`(엔티티 할당 상태·컴포넌트 풀·리소스·요청 큐·물리 상태) 하나로 담습니다.
 - **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Details, 튜닝 슬라이더, 색·커브 편집, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류마다 따로 만든 프리뷰 창(에셋 하나를 여는 창은 모두 같은 에디터와 `PreviewStage`), 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
-  Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.
+  엔진 크레이트는 `plana_editor`를 모르고, 출시하는 게임도 링크하지 않습니다.
+- **Editor의 틀** (`tools/editor`): `Editor`가 `Runtime`의 프레임에 붙어, 게임이 받기 전의 입력을 먼저 보고 게임 화면 위에 자기 `UiWorld`를 그립니다.
+  패널은 `Panel` 하나이고, 화면은 `content/editor/ui/panels/`의 파일, 화면이 보여 주는 값은 `Panel::View` 리소스입니다: 코드는 값만 바꾸고 노드를 만들지 않습니다.
+  사람이 누른 것은 이름 있는 동작(`Panel::ACTIONS`, `ShortcutCommand`, `menus.rs`의 줄)으로 오고, 화면에 쓰인 이름에 답하는 코드가 없으면 그 화면은 열리지 않습니다.
+  동작은 모두 `EditorContext`를 받고, 씬과 파일은 `EditorContext::invoke`로 에이전트와 같은 엔진 명령을 불러 고칩니다.
+  다른 패널이나 다음 프레임이 할 일은 `EditorContext::later`로 미루고, 물어볼 것은 `Dialog`로 엽니다.
 - **Editor Preferences**: 사람마다 다른 Editor 설정(언어, 단축키, 안 쓰는 에이전트 엔진을 끄는 시간)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
   게임 결과를 바꾸는 값은 여기에 두지 않습니다.
 - **Editor 언어**: 언어를 고르지 않으면 운영체제 언어를 따르고, 사람에게 보이는 문장은 `content/editor/localization/<언어>.json`에 모두 둡니다.
   컴포넌트와 필드 이름, 로그, AI에게 보내는 글은 코드와 AI가 같은 말을 쓰도록 영어로 둡니다.
-- **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../content/editor/ui/help_ko.md), [영어](../content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
+- **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../content/editor/ui/help_ko.md), [영어](../content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `shortcuts.rs`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
 - **AI 연결**: Editor AI 채팅은 사용자의 로컬 에이전트를 Agent Client Protocol로 연결하고, 엔진은 LLM을 부르거나 API 키를 다루지 않습니다.
   PC에 없는 에이전트는 공식 ACP 목록에서 실행 파일 옆 `ai_agents/`로 받고 PC에는 아무것도 설치하지 않습니다.
   목록에 실행 파일이 없는 에이전트만 같은 폴더에 받은 Node.js로 실행하고, 런처의 제거가 이 폴더도 지웁니다.
@@ -485,17 +500,21 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   중계가 창 없이 따로 띄운 엔진은 세션이 끝나거나 정한 시간(Editor Preferences) 동안 도구 호출이 없으면 중계가 끕니다: MCP에는 에이전트의 작업이 끝났다는 신호가 없습니다.
   첫 메시지는 실행마다 만든 토큰이고, RPC의 파일 경로는 VFS 논리 경로만 받습니다(막는 대상은 웹 페이지와 다른 OS 계정).
 - **입력 포커스**: 사람의 입력은 뷰포트에 포커스가 있을 때만, 에이전트와 테스트의 입력은 언제나 게임에 갑니다.
-- **실행 옵션**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나입니다.
-  출시 게임(`PLANA_SHIPPING`)은 `launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
-- **배포와 런처**: 소스를 받지 않는 사람에게는 `PlanaEngineSetup.exe` 하나만 주고, 이 프로그램이 설치 화면이자 설치된 뒤의 런처입니다.
-  설치된 런처는 이 저장소의 최신 GitHub 릴리스에서 `manifest.json`을 읽고, 바뀐 묶음(pack)만 받습니다.
+- **실행 파일**: 만드는 동안에는 프로그램 `plana` 하나가 `--game <이름>`으로 게임의 라이브러리를 열고, 플레이어는 게임마다 있는 파일 하나짜리 프로그램(`games/<이름>/src/main.rs`)을 받습니다.
+  플레이어의 프로그램은 `plana_launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
+- **실행 옵션**: 두 프로그램에 다 있는 옵션은 `plana_launch::options`에, 만드는 사람의 옵션은 `tools/cli`에 한 번씩만 선언합니다.
+  플레이어의 프로그램에 만드는 사람의 옵션을 주면 모르는 옵션이라는 오류로 끝납니다.
+- **배포와 런처**: 소스를 받지 않는 사람에게는 인스톨러(`PlanaEngineSetup.exe`) 하나만 줍니다.
+  인스톨러는 폴더를 만들고 런처(`PlanaLauncher.exe`)를 받아 켜며, 설치와 업데이트, 복구, 삭제는 모두 런처가 합니다.
+  기본 설치 위치는 `C:\Plana`이고, 설치하는 사용자와 관리자만 그 폴더에 쓸 수 있습니다.
+  런처는 이 저장소의 최신 GitHub 릴리스에서 `manifest.json`을 읽고, 바뀐 묶음(pack)만 받습니다.
   사용자가 고친 파일은 덮어쓰지 않고 `kept_changes/`로 옮깁니다.
-  엔진을 실행할 수 있는 그래픽 드라이버인지는 엔진과 같은 조건(`rhi::CanRunEngine`)으로 검사해 알리고, 드라이버를 설치하지는 않습니다.
+  엔진을 실행할 수 있는 그래픽 드라이버인지는 엔진과 같은 조건(`plana_rhi::check_graphics`)으로 검사해 알리고, 드라이버를 설치하지는 않습니다.
 - **지형**: 높이 그림 한 장(`<이름>.terrain.json`과 16비트 회색 `.terrain.heights.png`, 땅 재질을 섞는 `.terrain.layers.png`)을 쿠커가 구우면 `Terrain` 모양의 콜라이더가 그 지형이 되고, 같은 엔티티의 `Terrain`가 그 콜라이더를 그립니다.
   그래서 보이는 땅은 언제나 막힌 땅입니다.
   그리는 삼각형, 충돌, `Terrain::sample`이 답하는 높이가 모두 같은 데이터의 같은 삼각형입니다.
   64칸씩 타일로 나눠 타일마다 LOD를 고르고, 틈은 타일 가장자리에서 아래로 늘어뜨린 면이 가립니다.
-  실행 중에 데이터를 바꾸면(`AssetManager::RegisterMemoryTerrain`) 달라진 타일만 다시 만듭니다.
+  실행 중에 지형 파일을 바꾸면 달라진 타일만 다시 만듭니다.
   땅 재질은 네 겹까지이고, `TerrainSurface.slang`이 재질 색의 알파(높이)로 경계를 섞으며 가파른 곳은 옆에서 입힙니다.
 - **풀과 꽃**: 부딪힐 일이 없는 풀·꽃·자갈은 `GroundCover`가 넓이·간격·시드로 심고, 부딪히거나 자리를 골라 놓는 것(나무, 바위)은 언제나 엔티티입니다.
   위치 목록을 받지 않으므로 물건 하나를 놓는 두 번째 방법이 되지 않습니다.
@@ -528,6 +547,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
   물이 있는 엔티티에 `WaterSplash`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
 - **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬·프리팹·소리는 테스트용 게임 콘텐츠 폴더인 [tests/content/](../tests/content)에 두고 `game://`로 읽습니다.
+  - 기준 그림: 게임 없이 pass 하나를 그리는 테스트는 `engine/render/tests/pictures/`에, 레벨을 통째로 그리는 테스트는 `tools/playtest/tests/pictures/`에 그림을 두고 `plana_pictures`로 비교합니다.
+    레벨 그림은 로딩하는 동안 게임 시간을 멈춰서 항상 같은 시각에 그리므로, 새 레벨은 `levels.rs`에 한 줄로 더합니다.
+    다르면 기준·결과·차이를 나란히 놓은 그림이 `target/failed_pictures/`에 남고, CI는 그것을 `failed-pictures` 아티팩트로 올립니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.
   - Offline Movie Output: `--write-movie`가 결정적 클럭으로 그려 GPU 없는 CI에서도 리뷰 영상을 만듭니다.
@@ -542,12 +564,13 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **교체**: 매니페스트를 다시 읽으면 쓰고 있는 에셋 중 쿠킹 결과가 바뀐 것만 새것으로 바꿉니다.
 - **쿠커**: 임포트·압축은 쿠커에만 있고, Editor의 가져오기도 `plana_cooker`를 자식 프로세스로 돌립니다.
   FBX는 쿠커 안에서 메모리의 glTF로 바꿔 glTF와 같은 코드로 쿠킹합니다.
-  모델의 텍스처나 재질의 부모처럼 쿠킹이 읽은 파일은 스탬프 옆에 적으므로(`--stamp`), 그 파일이 바뀌면 읽은 에셋만 다시 쿠킹할 수 있습니다.
 - **같은 입력은 같은 바이트**: 쿠킹한 파일의 이름이 내용의 해시라서, 스레드 수가 달라도 결과가 같아야 합니다.
-  외부 형식을 읽고 압축하는 라이브러리는 모두 crate라 `vcpkg`가 필요 없고, 결과를 바꿀 수 있는 버전은 `Cargo.lock`이 고정합니다.
+  외부 형식을 읽고 압축하는 라이브러리는 모두 crate이고, 결과를 바꿀 수 있는 버전은 `Cargo.lock`이 고정합니다.
 - **패키지**: Editor만 쓰는 콘텐츠는 `content/editor/`에 두고 게임 패키지에는 넣지 않습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
-- **빌드 중 쿠킹** (C++ 기준): 원본 파일마다 쿠킹 명령을 따로 두어(`cmake/PlanaCook.cmake`) 바뀐 것만 동시에 쿠킹하고, 쿠커 프로그램의 내용이 달라졌을 때만 전부 다시 쿠킹합니다.
+- **바뀐 것만 쿠킹**: `plana_cooker --content <폴더>`는 에셋마다 쿠킹이 읽은 파일(모델의 텍스처, 재질의 부모까지)을 쿠킹 폴더의 `cooked_sources.json`에 적고, 그중 하나라도 바뀐 에셋만 다시 쿠킹합니다.
+  쿠커 프로그램이 달라지면 전부 다시 쿠킹합니다.
+  `plana`가 게임을 열 때마다 스스로 하므로, 소스에서 일하는 사람이 쿠킹을 따로 돌릴 일은 없습니다.
 
 ### 3.9 `plana_net`, `plana_particles`
 
@@ -590,17 +613,16 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 ---
 
-## 4. 기술 선택 (C++ 기준)
+## 4. 기술 선택
 
-버전과 의존성은 `vcpkg.json`과 `CMakePresets.json`이 원본이고, 여기에는 이유가 필요한 선택만 적습니다.
+버전과 의존성은 `Cargo.toml`과 `Cargo.lock`이 원본이고, 여기에는 이유가 필요한 선택만 적습니다.
 
-- **게임 로직은 C++ 하나**: 스크립트 VM 없이 AI가 한 언어로 디버깅하고, 빠른 반복은 튜닝 JSON과 게임 DLL 교체가 맡습니다.
-- **Debug에서도 핵심 모듈은 최적화** (`plana_optimize_in_debug`): 실행기가 Debug 빌드로 씬을 열므로 Debug에서도 60 FPS여야 합니다.
-- **PC 빌드는 컴파일 결과를 worktree끼리 나눠 씀** (`cmake/CompilerCache.cmake`): 병렬 컴파일이 이미 CPU를 다 쓰므로 같은 것을 다시 컴파일하지 않는 것이 가장 빠릅니다.
+- **게임 로직은 Rust 하나**: 스크립트 VM 없이 AI가 한 언어로 디버깅하고, 빠른 반복은 튜닝 JSON과 게임 라이브러리 교체가 맡습니다.
+- **개발 빌드도 최적화** (`profile.dev`): 게임을 만드는 동안 개발 빌드로 씬을 열므로 여기서도 60 FPS여야 합니다.
 - **플랫폼**: Windows 창과 Headless, Linux는 Headless입니다(서버 후보, 창은 실험적).
 - **영상은 AV1**: 로열티 없는 코덱이고 같은 파일로 하드웨어 디코딩으로 옮길 수 있습니다.
 
-### 4.1 명령어 모음 (C++ 기준)
+### 4.1 명령어 모음
 
 빌드·테스트·포맷은 [AGENTS.md](../AGENTS.md) 2절에 있습니다.
 옵션과 예시는 각 스크립트의 머리 주석과 `--help`(`plana`, `plana_cooker`)가 원본입니다.
@@ -608,15 +630,16 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 | 하려는 일 | 명령 |
 | --- | --- |
-| 빌드 후 Editor / 실행기 메뉴 | `run_plana.bat` / `run_plana.bat menu` |
-| Visual Studio 솔루션 만들고 열기 | `open_solution.bat` (`build/visual-studio`, 커밋하지 않음) |
-| 게임을 Editor로 열기 | `scripts/dev/launcher.ps1 -Action game:<이름>` |
+| 빌드 후 Editor / 실행기 메뉴 (Windows) | `run_plana.bat` / `run_plana.bat menu` |
+| 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
+| 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
 | 새 게임 | `scripts/dev/new_game.py <이름>` |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
-| 게임 JSON 검사 | `<게임 실행 파일> --check-content` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
-| 게임 하나의 테스트만 빌드 | `cmake --build --preset <프리셋> --target plana_<게임>_tests` |
-| 성능 게이트 (`windows-release`) | `scripts/capture/benchmark.ps1` |
-| 시스템별 프레임 시간 (`windows-profile`) | Tracy 프로파일러를 실행 중인 `plana.exe`에 연결 |
+| 게임 JSON 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
+| PR 전 검사 | `scripts/check/pre_pr_check.py` |
+| 게임 하나의 테스트 | `cargo test -p <게임>` |
+| 성능 게이트 | `cargo build --release` 뒤 `scripts/capture/benchmark.py` |
+| 시스템과 렌더 패스별 시간 | Editor의 프로파일러, 에이전트는 `perf_inspect` |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |
@@ -625,28 +648,30 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `cargo test -p third_person_sample motion::quality -- --nocapture` / `scripts/capture/motion_variants.py measure <폴더>` |
 | 빠진 동작의 모션 클립 찾아 심사하기 / 추가한 클립의 효과 재기 | `scripts/capture/motion_clips.py find` / `scripts/capture/motion_variants.py clips` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
-| 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"Path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
+| 도구 한 번 호출 | `plana --game <이름> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"Path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
-| 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.ps1` |
+| 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.py` |
 | 배포본 만들기·공개 | 사용자가 받는 파일이 바뀐 main 커밋에서 CI가 모두 통과하면 GitHub Actions의 `Release`가 스스로 실행 (`scripts/release/`. 런처는 자기에게 든 공개 키와 짝인 키로 서명한 배포본만 받고, 그 키는 `main`만 쓸 수 있는 environment `release`에 있음) |
 | 잘못 나간 배포본 되돌리기 | main에서 되돌리면 CI 통과 뒤 `Release`가 실행됨 (런처는 옛 버전을 받지 않으므로 되돌린 상태가 새 버전으로 나감) |
-| 인스톨러 빌드 | `cmake --preset windows-launcher`, `cmake --build --preset windows-launcher` |
-| 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<content/ 아래 파일 경로>` |
-| 지형 굽기 | 게임 콘텐츠의 `<이름>.terrain.json`은 게임 빌드가 구움. 손으로는 `plana_cooker --input <이름>.terrain.json --output <쿠킹 폴더> --prefix game://<이름>.terrain.json` |
+| 인스톨러와 런처 빌드 | `cargo build -p plana_launcher --profile shipping` |
+| 바뀐 에셋 모두 쿠킹 (게임을 열면 저절로 함) | `plana_cooker --content <content 폴더>` |
+| 라이브러리 라이선스와 취약점 검사 | `cargo deny --workspace check` |
+| 에셋 하나 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<content/ 아래 파일 경로>` |
+| 지형 굽기 | 게임 콘텐츠의 `<이름>.terrain.json`은 게임을 열 때 구움. 손으로는 `plana_cooker --input <이름>.terrain.json --output <쿠킹 폴더> --prefix game://<이름>.terrain.json` |
 | 레시피로 소품 모델 만들기 | `uv run --script scripts/content/make_model.py <레시피>` (`uv`는 `python -m pip install uv`) |
-| 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
-| 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임 빌드가 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
-| UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
+| 물길 굽기 | 게임 콘텐츠의 `<이름>.water.json`은 게임을 열 때 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>.water.json` |
+| 해안 굽기 | 게임 콘텐츠의 `<이름>.shore.json`은 게임을 열 때 구움. 손으로는 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.shore.json --output <같은 폴더> --prefix game://water/<이름>.shore.json` |
+| UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임의 `--game`) |
 
-창이 있는 빌드는 창을 띄우고, `--frames`, `--render`, `--rpc`처럼 혼자 도는 실행의 옵션(`LaunchFlag::NeedsNoWindow`)이 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
+`plana`는 창을 띄우고, `--frames`, `--render`, `--rpc`처럼 혼자 도는 실행의 옵션이 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
 
-골든은 안티에일리어싱을 끈 Lavapipe 프레임이고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
-PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images-*`와 `GOLDEN64` 로그 줄로 남깁니다.
+다른 그림이 의도한 것이면 `PLANA_RENEW_PICTURES=1 cargo test --workspace`로 다시 만들어 눈으로 확인하고, 이유를 커밋에 적습니다.
 
 ---
 
 ## 5. 저장소 구조
 
 - `engine/<모듈>/`, `tools/`, `games/<이름>/`: crate마다 `src/`와 테스트 프로그램 하나(`tests/all/`)
-- `content/`: `engine://` 원본, `docs/research/`: 참고용 조사
-- `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `cloud/`, `release/`(배포본)
+- `tests/`: `repository/`(저장소 규칙), `scripts/`(Python 스크립트), `content/`(테스트 씬)
+- `content/`: `engine://` 원본, `cmake/`: SDL 빌드와 Windows 실행 파일에 넣는 것, `docs/research/`: 참고용 조사
+- `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `release/`(배포본)

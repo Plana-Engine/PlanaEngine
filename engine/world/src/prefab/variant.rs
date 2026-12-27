@@ -103,7 +103,7 @@ impl VariantFile {
 }
 
 fn entries(document: &Json) -> &[Json] {
-    document.get("Entities").elements()
+    document["Entities"].elements()
 }
 
 /// The entities of a whole prefab, found by UUID or by a name that only one of them has.
@@ -155,7 +155,7 @@ fn change_entity(entry: &mut Json, change: &VariantEntity) -> Result<()> {
         entry.set("Name", name);
     }
     let name = entry.str_or("Name", "").to_owned();
-    let components = entry.entry("Components");
+    let components = &mut entry["Components"];
     if !components.is_object() {
         *components = Json::object();
     }
@@ -168,7 +168,7 @@ fn change_entity(entry: &mut Json, change: &VariantEntity) -> Result<()> {
         components.remove(removed);
     }
     for (component, fields) in change.components.members() {
-        match components.find_mut(component) {
+        match components.get_mut(component) {
             Some(stored) if stored.is_object() && fields.is_object() => {
                 fields
                     .members()
@@ -265,7 +265,7 @@ fn apply_variant(source: &World, base: &Json, variant: &VariantFile) -> Result<J
 
 /// Erases the entities and everything under them.
 pub(crate) fn erase_entities(document: &mut Json, mut erased: BTreeSet<Uuid>) {
-    let Some(Json::Array(entities)) = document.find_mut("Entities") else {
+    let Some(Json::Array(entities)) = document.get_mut("Entities") else {
         return;
     };
     loop {
@@ -367,7 +367,7 @@ impl VariantWriter<'_> {
                 Some(base) => self.write_change(base, entry)?,
                 None => self.write_added(entry),
             };
-            if let Some(components) = written.find_mut("Components") {
+            if let Some(components) = written.get_mut("Components") {
                 self.name_links(components);
             }
             Some(written)
@@ -399,7 +399,7 @@ impl VariantWriter<'_> {
     /// `None` when nothing differs.
     fn write_change(&self, base: &Json, entry: &Json) -> Option<Json> {
         let (changed, removed) =
-            find_component_changes(self.source, base.get("Components"), entry.get("Components"));
+            find_component_changes(self.source, &base["Components"], &entry["Components"]);
         let (base_name, name) = (base.str_or("Name", ""), entry.str_or("Name", ""));
         if changed.is_empty() && removed.is_empty() && name == base_name {
             return None;

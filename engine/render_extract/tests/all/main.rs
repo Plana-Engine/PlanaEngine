@@ -5,12 +5,14 @@ mod characters;
 mod color_lut;
 mod graphics_quality;
 mod landscape;
+mod light_sources;
 mod look;
 mod motion_history;
 mod post_process_volume;
 mod scene;
 mod sky;
 mod stage;
+mod viewer_camera;
 
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect};

@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
+use plana_core::bytes::to_hex;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_platform::process;
 use sha2::{Digest, Sha256};
@@ -268,6 +270,20 @@ impl ShaderCompiler {
         read_build(&files, title).ok()
     }
 
+    /// Moves a build to its place. Without `made_of` nothing vouches for it, and it is built again next time, as it is
+    /// when this fails.
+    fn keep(files: &Path, place: &Path, made_of: Option<String>) {
+        let _ = std::fs::remove_file(place.with_extension("sources"));
+        let move_over =
+            |kind: &str| std::fs::rename(files.with_extension(kind), place.with_extension(kind));
+        let is_kept = ["spv", "json"].into_iter().try_for_each(move_over).is_ok();
+        if let Some(made_of) = made_of.filter(|_| is_kept) {
+            // Last, as it vouches for the others.
+            let _ = std::fs::write(files.with_extension("sources"), made_of)
+                .and_then(|()| move_over("sources"));
+        }
+    }
+
     /// `None` when one of them is gone.
     fn hash_sources(&self, sources: &[PathBuf]) -> Option<String> {
         let mut hash = Sha256::new();
@@ -294,9 +310,11 @@ impl ShaderCompiler {
         })?;
         let files = folder.path().join("shader");
         let sources_file = files.with_extension("d");
+        let main_file = self.shader_folder.join(&shader.file);
+        let main_text = std::fs::read(&main_file).ok();
         let mut command = Command::new(&self.program);
         command
-            .arg(self.shader_folder.join(&shader.file))
+            .arg(&main_file)
             .arg("-I")
             .arg(&self.shader_folder)
             .args(OPTIONS)
@@ -310,6 +328,7 @@ impl ShaderCompiler {
             command.arg(format!("-D{define}"));
         }
         process::hide_console(&mut command);
+        let started = SystemTime::now();
         let result = command.output().map_err(|error| {
             let program = self.program.display();
             Error::new(ErrorCode::IoFailed, format!("{program}: {error}"))
@@ -322,22 +341,31 @@ impl ShaderCompiler {
         let built = read_build(&files, title)?;
         let rule = read_file(&sources_file)?;
         let sources = list_sources(&String::from_utf8_lossy(&rule));
-        if let Some(hash) = self.hash_sources(&sources) {
-            let mut made_of = hash;
-            for source in &sources {
-                made_of.push('\n');
-                made_of.push_str(&source.to_string_lossy());
-            }
-            let cached = self.files_of(shader, title);
-            // Last the sources, which vouch for the others. If this fails, the shader is only built again next time.
-            let _ = std::fs::write(files.with_extension("sources"), made_of).and_then(|()| {
-                ["spv", "json", "sources"].iter().try_for_each(|kind| {
-                    std::fs::rename(files.with_extension(kind), cached.with_extension(kind))
-                })
-            });
-        }
+        let hash = self.hash_sources(&sources);
+        // Surface code is written right before it is built, so its age tells nothing.
+        let same_text = main_text.is_some() && std::fs::read(&main_file).ok() == main_text;
+        let imported = sources.iter().filter(|source| **source != main_file);
+        let is_known = same_text && are_older(imported, started);
+        let made_of = hash.filter(|_| is_known).map(|hash| {
+            let sources = sources.iter().map(|source| source.to_string_lossy());
+            std::iter::once(hash.into())
+                .chain(sources)
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+        Self::keep(&files, &self.files_of(shader, title), made_of);
         Ok(built)
     }
+}
+
+/// Whether none of the files was saved since then or just before. The compiler may have read the text before that.
+fn are_older<'a>(mut files: impl Iterator<Item = &'a PathBuf>, time: SystemTime) -> bool {
+    // Editors write a new file and rename it afterwards.
+    const LONGEST_SAVE: Duration = Duration::from_secs(1);
+    files.all(|file| {
+        let saved = std::fs::metadata(file).and_then(|data| data.modified());
+        saved.is_ok_and(|saved| saved + LONGEST_SAVE < time)
+    })
 }
 
 fn read_file(path: &Path) -> Result<Vec<u8>> {
@@ -361,7 +389,7 @@ impl BuiltShader {
     }
 }
 
-/// The files on the right side of a make rule. A backslash stands before a space that belongs to a path.
+/// The files on the right side of a make rule. Slang writes a backslash before what means something to make, and `$` twice.
 fn list_sources(rule: &str) -> Vec<PathBuf> {
     let Some((_, files)) = rule.split_once(": ") else {
         return Vec::new();
@@ -369,25 +397,20 @@ fn list_sources(rule: &str) -> Vec<PathBuf> {
     let mut sources = vec![String::new()];
     let mut characters = files.trim_end().chars().peekable();
     while let Some(character) = characters.next() {
-        match character {
-            '\\' if characters.peek() == Some(&' ') => {
-                characters.next();
-                sources.last_mut().expect("never empty").push(' ');
+        let escaped = match character {
+            '\\' => characters.next_if(|next| " :#[]\\".contains(*next)),
+            '$' => characters.next_if_eq(&'$'),
+            ' ' => {
+                sources.push(String::new());
+                continue;
             }
-            ' ' => sources.push(String::new()),
-            other => sources.last_mut().expect("never empty").push(other),
-        }
+            _ => None,
+        };
+        let source = sources.last_mut().expect("never empty");
+        source.push(escaped.unwrap_or(character));
     }
     sources.retain(|source| !source.is_empty());
     sources.into_iter().map(PathBuf::from).collect()
-}
-
-fn to_hex(bytes: &[u8]) -> String {
-    use std::fmt::Write;
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        let _ = write!(text, "{byte:02x}");
-        text
-    })
 }
 
 #[cfg(test)]
@@ -395,9 +418,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spaces_in_a_path_do_not_split_it() {
-        let sources = list_sources("/out/A.spv: /my\\ games/A.slang C:\\shaders\\B.slang\n");
-        let expected = ["/my games/A.slang", "C:\\shaders\\B.slang"].map(PathBuf::from);
+    fn sources_are_read_as_slang_writes_them() {
+        let sources = list_sources(
+            r"C\:\\out\\A.spv: /my\ games\#1/$$A.slang C\:\\shaders\\\[x\]\\B.slang D\:\c\C.slang",
+        );
+        let expected = [
+            "/my games#1/$A.slang",
+            r"C:\shaders\[x]\B.slang",
+            r"D:\c\C.slang",
+        ]
+        .map(PathBuf::from);
         assert_eq!(sources, expected);
     }
 }

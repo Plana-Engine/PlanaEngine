@@ -8,7 +8,7 @@ use plana_core::error::Result;
 use plana_core::math::{Vec4, WorldPosition};
 use plana_platform::files::Files;
 use plana_render::camera::Camera as RenderCamera;
-use plana_render::scene::{DebugLine, MaterialOverrides, RenderScene};
+use plana_render::scene::{DebugLine, MaterialOverrides, RenderScene, SceneObject};
 use plana_world::SystemParam;
 use plana_world::components::RenderExtractKey;
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
@@ -18,7 +18,7 @@ use plana_world::player_settings::GraphicsSettings;
 use plana_world::world::Service;
 use plana_world::world::params::{Res, SrvMut};
 
-use crate::camera::{Lenses, SceneToon, ViewerCamera};
+use crate::camera::{Lenses, SceneToon};
 use crate::color_lut::ColorLutCache;
 use crate::decals_and_probes::DecalsAndProbes;
 use crate::frame::{AssetAccess, Frame, MeshDetail, Problems};
@@ -30,6 +30,7 @@ use crate::particles::{ParticleInstances, extract_particles};
 use crate::render_tuning::RenderTuning;
 use crate::skinned_meshes::SkinnedMeshes;
 use crate::sky::Sky;
+use crate::viewer_camera::ViewerCamera;
 use crate::water::Water;
 
 /// What a picture knows of the one before it.
@@ -73,6 +74,8 @@ pub struct RenderExtractor {
     color_lut: ColorLutCache,
     light_sources: LightSourceMeshes,
     landscape: DrawnLandscape,
+    /// Empty, with the memory of an earlier scene.
+    spare_objects: Vec<SceneObject>,
 }
 
 impl RenderExtractor {
@@ -88,6 +91,7 @@ impl RenderExtractor {
             color_lut: ColorLutCache::default(),
             light_sources: LightSourceMeshes::default(),
             landscape: DrawnLandscape::default(),
+            spare_objects: Vec::new(),
         }
     }
 
@@ -98,6 +102,11 @@ impl RenderExtractor {
     /// The scene of the last request, once.
     pub fn take_scene(&mut self) -> Option<RenderScene> {
         self.scene.take()
+    }
+    /// After it was drawn, so that the next one goes into the same memory.
+    pub fn give_back(&mut self, scene: RenderScene) {
+        self.spare_objects = scene.objects;
+        self.spare_objects.clear();
     }
 }
 
@@ -182,10 +191,12 @@ impl RenderExtractor {
         let tuning = parts.tuning.at_quality(parts.graphics.quality);
         let sim_tick = frame.time.latest_tick;
         let mut scene = RenderScene {
+            wait_for_assets: request.wait_for_assets,
             sim_tick,
             delta_sec: frame.tick.step_sec as f32,
             elapsed_sec: (sim_tick as f64 * frame.tick.step_sec) as f32,
             material_overrides: request.material_overrides.clone(),
+            objects: std::mem::take(&mut self.spare_objects),
             ..RenderScene::default()
         };
         if let Some(aspect_ratio) = request.aspect_ratio {

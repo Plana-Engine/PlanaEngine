@@ -10,8 +10,8 @@ use plana_asset::terrain::Terrain as TerrainAsset;
 use plana_asset::texture::Texture;
 use plana_core::math::{Mat4, Vec2, Vec3};
 use plana_core::string_id::StringId;
-use plana_landscape::{GroundCover, Terrain, TerrainLayer};
 use plana_physics::components::{Collider, ColliderShapeKind};
+use plana_physics::landscape::{GroundCover, Terrain, TerrainLayer};
 use plana_render::scene::{MeshCopies, ObjectShape, SceneObject};
 use plana_world::SystemParam;
 use plana_world::components::GlobalTransform;
@@ -96,7 +96,6 @@ impl Landscape<'_> {
                 let shape = ObjectShape::Cooked(*path);
                 let mut object = SceneObject {
                     cast_shadows: terrain.cast_shadows,
-                    wait_for_assets: make.assets.wait,
                     lod_distance_scale: make.detail.lod_distance_scale,
                     forced_lod: make.detail.forced_lod,
                     ..SceneObject::new(entity_id, shape, placement_of(&place))

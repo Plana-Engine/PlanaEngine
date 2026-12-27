@@ -1,7 +1,9 @@
 //! Material looks changed live and saved, on a model that is cooked for the test.
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
+use plana_agent::unsaved::WRITE_INTERVAL;
 use plana_asset::material::Material;
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
 use plana_core::error::ErrorCode;
@@ -35,7 +37,7 @@ impl Kit {
             let folder = content.join("models/toon_test_kit");
             copy_kit(&folder);
             let options = GltfCookOptions {
-                key: KIT.to_owned(),
+                key: Some(KIT.to_owned()),
                 ..GltfCookOptions::default()
             };
             let gltf = folder.join("toon_test_kit.gltf");
@@ -92,37 +94,34 @@ impl Kit {
 fn a_material_is_inspected_and_changed_live() {
     let mut kit = Kit::new();
     let listed = kit.run("material_inspect", json_object! { "Path": KIT });
-    let materials = listed.get("Materials").elements();
+    let materials = listed["Materials"].elements();
     assert!(materials.len() >= 7);
     let cloth = materials
         .iter()
         .find(|entry| entry.str_or("Path", "") == CLOTH)
         .unwrap();
-    assert_eq!(cloth.get("SourceName").as_str(), Some("Kit_Tops_CLOTH"));
-    assert_eq!(cloth.get("Overridden").as_bool(), Some(false));
-    assert_eq!(cloth.get("Values").get("Role").as_str(), Some("Cloth"));
-    assert_eq!(
-        cloth.get("Values").get("ShadingModel").as_str(),
-        Some("Toon")
-    );
+    assert_eq!(cloth["SourceName"].as_str(), Some("Kit_Tops_CLOTH"));
+    assert_eq!(cloth["Overridden"].as_bool(), Some(false));
+    assert_eq!(cloth["Values"]["Role"].as_str(), Some("Cloth"));
+    assert_eq!(cloth["Values"]["ShadingModel"].as_str(), Some("Toon"));
 
     let patched = kit.patch(
         CLOTH,
         json_object! { "Role": "Hair", "OutlineWidthScale": 0.5 },
     );
-    assert_eq!(patched.get("Values").get("Role").as_str(), Some("Hair"));
+    assert_eq!(patched["Values"]["Role"].as_str(), Some("Hair"));
     let rule = json_object! { "Name": "Kit_Tops_CLOTH", "Role": "Hair", "OutlineWidthScale": 0.5 };
-    assert_eq!(patched.get("CookJsonRule"), &rule);
+    assert_eq!(patched["CookJsonRule"], rule);
     kit.patch(CLOTH, json_object! { "Outline": false });
 
     let one = kit.run("material_inspect", json_object! { "Path": CLOTH });
-    let [entry] = one.get("Materials").elements() else {
+    let [entry] = one["Materials"].elements() else {
         panic!("one material was asked for")
     };
-    assert_eq!(entry.get("Overridden").as_bool(), Some(true));
-    assert_eq!(entry.get("Values").get("Role").as_str(), Some("Hair"));
-    assert_eq!(entry.get("Values").get("Outline").as_bool(), Some(false));
-    assert_eq!(entry.get("Cooked").get("Role").as_str(), Some("Cloth"));
+    assert_eq!(entry["Overridden"].as_bool(), Some(true));
+    assert_eq!(entry["Values"]["Role"].as_str(), Some("Hair"));
+    assert_eq!(entry["Values"]["Outline"].as_bool(), Some(false));
+    assert_eq!(entry["Cooked"]["Role"].as_str(), Some("Cloth"));
 }
 
 #[test]
@@ -158,9 +157,9 @@ fn taking_back_an_older_step_keeps_the_newer_looks() {
     kit.patch(CLOTH, json_object! { "Outline": false });
     kit.patch(HAIR, json_object! { "Outline": false });
     kit.run("edit_revert", json_object! { "Step": 0 });
-    assert_eq!(kit.look(CLOTH).get("Role"), before.get("Role"));
-    assert_eq!(kit.look(CLOTH).get("Outline").as_bool(), Some(false));
-    assert_eq!(kit.look(HAIR).get("Outline").as_bool(), Some(false));
+    assert_eq!(&kit.look(CLOTH)["Role"], &before["Role"]);
+    assert_eq!(kit.look(CLOTH)["Outline"].as_bool(), Some(false));
+    assert_eq!(kit.look(HAIR)["Outline"].as_bool(), Some(false));
     kit.run("edit_revert", json_object! { "Step": 1 });
     assert_eq!(kit.look(CLOTH), before);
     assert!(!kit.is_changed(CLOTH));
@@ -171,28 +170,25 @@ fn a_reset_is_an_undo_step_only_when_it_took_a_change_off() {
     let mut kit = Kit::new();
     let cloth = json_object! { "Path": CLOTH };
     let reset = kit.run("material_reset", cloth.clone());
-    assert_eq!(reset.get("Reset").as_u64(), Some(0));
+    assert_eq!(reset["Reset"].as_u64(), Some(0));
     assert!(kit.engine.commands.undo_stack().steps().is_empty());
 
     kit.patch(CLOTH, json_object! { "Role": "Hair" });
     kit.patch(HAIR, json_object! { "Outline": false });
     let reset = kit.run("material_reset", cloth);
-    assert_eq!(reset.get("Reset").as_u64(), Some(1));
+    assert_eq!(reset["Reset"].as_u64(), Some(1));
     assert!(kit.is_changed(HAIR));
     let undone = kit.run("edit_undo", Json::object());
-    assert_eq!(
-        undone.get("Summary").as_str(),
-        Some("material looks restored")
-    );
-    assert_eq!(kit.look(CLOTH).get("Role").as_str(), Some("Hair"));
+    assert_eq!(undone["Summary"].as_str(), Some("material looks restored"));
+    assert_eq!(kit.look(CLOTH)["Role"].as_str(), Some("Hair"));
     let reset = kit.run("material_reset", Json::object());
-    assert_eq!(reset.get("Reset").as_u64(), Some(2));
+    assert_eq!(reset["Reset"].as_u64(), Some(2));
 }
 
 #[test]
 fn a_patch_with_the_values_that_are_there_is_no_step_and_no_change() {
     let mut kit = Kit::new();
-    let outline = kit.look(CLOTH).get("Outline").clone();
+    let outline = kit.look(CLOTH)["Outline"].clone();
     kit.patch(CLOTH, json_object! { "Outline": outline });
     assert!(kit.engine.commands.undo_stack().steps().is_empty());
     assert!(!kit.is_changed(CLOTH));
@@ -215,14 +211,14 @@ fn a_save_changes_only_the_rule_of_the_material() {
         kit.patch(CLOTH, json_object! { "Roughness": roughness });
         let saved = kit.save(CLOTH);
         assert_eq!(
-            saved.get("File").as_str(),
+            saved["File"].as_str(),
             Some(format!("{KIT}.cook.json").as_str())
         );
-        assert_eq!(saved.get("Saved"), &json_object! { "Roughness": roughness });
+        assert_eq!(saved["Saved"], json_object! { "Roughness": roughness });
         let own = json_object! { "Name": "Kit_Tops_CLOTH", "Roughness": roughness };
         let after = kit.read(sidecar);
-        assert_eq!(after.get("Materials").elements(), [shared.clone(), own]);
-        assert_eq!(after.get("OutlineNormals").as_bool(), Some(true));
+        assert_eq!(after["Materials"].elements(), [shared.clone(), own]);
+        assert_eq!(after["OutlineNormals"].as_bool(), Some(true));
     }
     assert!(kit.is_changed(CLOTH));
 }
@@ -236,7 +232,7 @@ fn a_material_file_takes_the_changed_keys_and_keeps_what_changed_in_it() {
     let cooked = kit.look(PAINT);
 
     kit.patch(PAINT, json_object! { "Role": "Hair", "Roughness": 0.25 });
-    assert_eq!(kit.save(PAINT).get("File").as_str(), Some(PAINT));
+    assert_eq!(kit.save(PAINT)["File"].as_str(), Some(PAINT));
     let saved = json_object! { "Metallic": 0.5, "Role": "Hair", "Roughness": 0.25 };
     assert_eq!(kit.read("paint.material.json"), saved);
 
@@ -250,10 +246,43 @@ fn a_material_file_takes_the_changed_keys_and_keeps_what_changed_in_it() {
     assert_eq!(kit.read("paint.material.json"), saved);
 
     // The cooked look is older than the file, so going back to it is a change to save.
-    kit.patch(PAINT, json_object! { "Role": cooked.get("Role").clone() });
+    kit.patch(PAINT, json_object! { "Role": cooked["Role"].clone() });
     kit.save(PAINT);
-    assert_eq!(
-        kit.read("paint.material.json").get("Role"),
-        cooked.get("Role")
-    );
+    assert_eq!(&kit.read("paint.material.json")["Role"], &cooked["Role"]);
+}
+
+#[test]
+fn unsaved_looks_come_back_after_a_crash() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("unsaved_edits.json");
+    let mut crashed = Kit::new();
+    crashed.engine.commands.kept_edits_mut().open(file.clone());
+    crashed.patch(CLOTH, json_object! { "Role": "Hair" });
+    let now = Instant::now() + WRITE_INTERVAL;
+    crashed.engine.commands.keep_unsaved_edits(now);
+    drop(crashed);
+
+    let mut next = Kit::new();
+    next.engine.commands.kept_edits_mut().open(file);
+    assert!(!next.is_changed(CLOTH));
+    next.run("scene_recover", Json::object());
+    assert!(next.is_changed(CLOTH) && !next.is_changed(HAIR));
+    assert_eq!(next.look(CLOTH)["Role"].as_str(), Some("Hair"));
+}
+
+#[test]
+fn unsaved_looks_outlive_a_fast_restart() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("fast_restart.json");
+    let file = file.to_str().unwrap();
+    let mut kit = Kit::new();
+    kit.patch(CLOTH, json_object! { "Role": "Hair" });
+    let runtime = kit.engine.commands.runtime();
+    runtime.write_fast_restart(file).unwrap();
+
+    let mut next = Kit::new();
+    let runtime = next.engine.commands.runtime_mut();
+    runtime.load_fast_restart(file).unwrap();
+    assert!(next.is_changed(CLOTH) && !next.is_changed(HAIR));
+    assert_eq!(next.look(CLOTH)["Role"].as_str(), Some("Hair"));
 }

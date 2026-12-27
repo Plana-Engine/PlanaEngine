@@ -82,7 +82,7 @@ fn ticks_with_root_motion(stage: &mut Stage, entity: EntityId, count: usize) {
         let mut transform = stage.world.expect::<Transform>(entity).clone();
         let step_in_world_m = transform.rotation * step.translation_m;
         transform.position = transform.position.translated(step_in_world_m);
-        transform.rotation = Quat::from_axis_angle(Vec3::UP, step.yaw_rad) * transform.rotation;
+        transform.rotation = Quat::from_axis_angle(Vec3::Y, step.yaw_rad) * transform.rotation;
         stage.world.insert(entity, transform);
     }
 }
@@ -130,7 +130,7 @@ fn a_one_shot_action_whose_clip_did_not_load_still_ends() {
 fn an_action_plays_a_clip_loaded_before_it_and_one_that_the_graph_lacks_is_ignored() {
     let (mut stage, heroine) = heroine();
     stage.ticks(4);
-    let clips_alive = |stage: &Stage| stage.assets.inspect().get("AliveAnimations").as_u64();
+    let clips_alive = |stage: &Stage| stage.assets.inspect()["AliveAnimations"].as_u64();
     let loaded_before = clips_alive(&stage);
     assert!(loaded_before > Some(0));
     ask(&mut stage, heroine, ROLL);
@@ -322,12 +322,12 @@ fn play_with_root_motion(stage: &mut Stage, entity: EntityId, clip: AnimationCli
     stage.world.insert(entity, player);
 }
 fn forward(stage: &Stage, entity: EntityId) -> Vec3 {
-    stage.world.expect::<Transform>(entity).rotation * Vec3::FORWARD
+    stage.world.expect::<Transform>(entity).rotation * Vec3::NEG_Z
 }
 
 #[test]
 fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
-    let upright = Quat::from_axis_angle(Vec3::RIGHT, FRAC_PI_2);
+    let upright = Quat::from_axis_angle(Vec3::X, FRAC_PI_2);
     let mut armature = skeleton(&[
         ("ArmatureRoot", None, Vec3::ZERO),
         ("Pelvis", Some(0), Vec3::new(0.0, 0.0, 94.0)),
@@ -345,14 +345,14 @@ fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
     };
     let mut stage = Stage::new();
     let entity = stage.spawn_made(&scaled);
-    let end = (upright * Quat::from_axis_angle(Vec3::UP, FRAC_PI_2)).normalize();
+    let end = (upright * Quat::from_axis_angle(Vec3::Y, FRAC_PI_2)).normalize();
     let turn = rotation_clip(1, &[(0.0, upright), (1.0, end)]);
     play_with_root_motion(&mut stage, entity, turn);
     ticks_with_root_motion(&mut stage, entity, 62);
 
     assert!(distance(forward(&stage, entity), Vec3::new(-1.0, 0.0, 0.0)) < 0.08);
     let shown = stage.model_matrices(entity);
-    assert_near(shown[1].0[3].y, 0.94, 0.02);
+    assert_near(shown[1].w_axis.y, 0.94, 0.02);
     let hips_as_at_the_start = extract_rotation(&shown[0]) * upright;
     let hips = extract_rotation(&shown[1]);
     assert_near(hips.dot(hips_as_at_the_start).abs(), 1.0, 1e-3);
@@ -365,12 +365,12 @@ fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
     };
     stage.world.insert_with(&GAMEPLAY_WRITE, entity, lowered);
     stage.ticks(2);
-    assert_near(stage.model_matrices(entity)[1].0[3].y, 0.74, 0.02);
+    assert_near(stage.model_matrices(entity)[1].w_axis.y, 0.74, 0.02);
 }
 
 #[test]
 fn root_motion_walks_where_the_clip_turned_to_and_starts_over_for_a_new_avatar() {
-    let turned = Quat::from_axis_angle(Vec3::UP, FRAC_PI_2);
+    let turned = Quat::from_axis_angle(Vec3::Y, FRAC_PI_2);
     let keys = [(0.0, Quat::IDENTITY), (0.5, turned), (1.0, turned)];
     let mut turn_then_walk = rotation_clip(0, &keys);
     turn_then_walk.channels.push(AnimationChannelRecord {
@@ -439,9 +439,7 @@ fn dropping_what_can_be_made_again_keeps_the_pose() {
     let (kept, dropped) = (shown_after_a_drop(false), shown_after_a_drop(true));
     assert_eq!(kept.len(), dropped.len());
     for (kept, dropped) in kept.iter().zip(&dropped) {
-        for (kept, dropped) in kept.0.iter().zip(dropped.0) {
-            assert!((*kept - dropped).length() < 1e-4);
-        }
+        assert!(kept.abs_diff_eq(*dropped, 1e-4));
     }
 }
 
@@ -451,16 +449,16 @@ fn a_character_shows_its_state_and_saves_only_its_settings() {
     stage.ticks(4);
     let components = |filter| {
         let entity = stage.world.entity_to_json(heroine, filter);
-        entity.get("Components").clone()
+        entity["Components"].clone()
     };
     let (saved, all) = (components(FieldFilter::Saved), components(FieldFilter::All));
-    assert!(saved.get("AnimationGraphPlayer").contains("Graph"));
+    assert!(saved["AnimationGraphPlayer"].contains("Graph"));
     assert!(all.contains("AnimatorRuntime"));
     assert!(!saved.contains("AnimatorRuntime"));
 
     let engine: &AnimationEngine = stage.world.service().unwrap();
     let shown: Json = engine.inspect_entity(&stage.world, heroine);
-    assert_eq!(shown.get("ActiveState").as_str(), Some("Grounded"));
+    assert_eq!(shown["ActiveState"].as_str(), Some("Grounded"));
     for key in [
         "BlendSpace2d",
         "Avatar",

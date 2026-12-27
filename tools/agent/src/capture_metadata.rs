@@ -13,7 +13,7 @@ use plana_platform::disk::{append_to_file, path_text};
 use plana_runtime::runtime::Runtime;
 
 use crate::commands::paths::find_readable_file;
-use crate::picture_file::{METADATA_KEY, read_png_metadata};
+use plana_pictures::file::{METADATA_KEY, read_png_metadata};
 
 /// Of a capture PNG or a recording; `at_sec` picks a moment of a recording.
 pub fn read_capture_metadata(runtime: &Runtime, path: &str, at_sec: Option<f64>) -> Result<Json> {
@@ -48,9 +48,8 @@ pub fn read_capture_metadata(runtime: &Runtime, path: &str, at_sec: Option<f64>)
 /// The metadata of a recording as a capture in the moment nearest to `at_sec` would have it, with where the entities
 /// that move at some time were.
 fn select_moment(mut metadata: Json, at_sec: f64) -> Result<Json> {
-    let moments = metadata.get("Recording").get("Moments").elements();
-    let distance =
-        |moment: &Json| (moment.get("AtSec").as_f64().unwrap_or_default() - at_sec).abs();
+    let moments = metadata["Recording"]["Moments"].elements();
+    let distance = |moment: &Json| (moment["AtSec"].as_f64().unwrap_or_default() - at_sec).abs();
     let nearest =
         (0..moments.len()).min_by(|&a, &b| distance(&moments[a]).total_cmp(&distance(&moments[b])));
     let Some(chosen) = nearest else {
@@ -70,18 +69,18 @@ fn select_moment(mut metadata: Json, at_sec: f64) -> Result<Json> {
 fn places_of_movers(moments: &[Json], chosen: usize) -> Vec<Json> {
     let movers: BTreeSet<_> = moments[1..]
         .iter()
-        .flat_map(|moment| moment.get("Entities").elements())
+        .flat_map(|moment| moment["Entities"].elements())
         .map(|entity| entity.str_or("Uuid", ""))
         .collect();
     let mut places = BTreeMap::new();
     for moment in &moments[..=chosen] {
-        for entity in moment.get("Entities").elements() {
+        for entity in moment["Entities"].elements() {
             let uuid = entity.str_or("Uuid", "");
             if movers.contains(uuid) {
                 places.insert(uuid, entity);
             }
         }
-        for gone in moment.get("EntitiesGone").elements() {
+        for gone in moment["EntitiesGone"].elements() {
             places.remove(gone.as_str().unwrap_or_default());
         }
     }
@@ -90,15 +89,15 @@ fn places_of_movers(moments: &[Json], chosen: usize) -> Vec<Json> {
 
 /// Leaves out what is too long to read: the moments and the ticks of the replay.
 pub fn shorten_recording(metadata: &mut Json) {
-    let Some(recording) = metadata.find_mut("Recording") else {
+    let Some(recording) = metadata.get_mut("Recording") else {
         return;
     };
-    let moments = recording.get("Moments").elements().len();
+    let moments = recording["Moments"].elements().len();
     recording.set("Moments", moments);
-    if let Some(replay) = recording.find_mut("Replay") {
+    if let Some(replay) = recording.get_mut("Replay") {
         *replay = json_object! {
-            "TickCount": replay.get("TickCount").clone(),
-            "UnreplayableChanges": replay.get("UnreplayableChanges").clone(),
+            "TickCount": replay["TickCount"].clone(),
+            "UnreplayableChanges": replay["UnreplayableChanges"].clone(),
         };
     }
 }

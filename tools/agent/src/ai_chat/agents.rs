@@ -52,15 +52,12 @@ impl AiAgent {
     }
 
     fn from_json(entry: &Json) -> Result<Self> {
-        let text = |key| {
-            let text = entry.get(key).as_str().filter(|text| !text.is_empty());
+        let text = |key: &str| {
+            let text = entry[key].as_str().filter(|text| !text.is_empty());
             text.map(str::to_owned)
         };
-        let mut commands = entry.get("Commands").elements().iter().map(strings_of);
-        let commands: Vec<_> = commands
-            .by_ref()
-            .filter(|command| !command.is_empty())
-            .collect();
+        let commands = entry["Commands"].elements().iter().map(strings_of);
+        let commands: Vec<_> = commands.filter(|command| !command.is_empty()).collect();
         let Some(id) = text("Id").filter(|_| !commands.is_empty()) else {
             bail!(r#"every agent needs an "Id" and at least one command in "Commands""#);
         };
@@ -69,7 +66,7 @@ impl AiAgent {
             id,
             commands,
             registry_id: text("RegistryId"),
-            preferred_mode_ids: strings_of(entry.get("PreferredModeIds")),
+            preferred_mode_ids: strings_of(&entry["PreferredModeIds"]),
             sign_in_method_ids: Vec::new(),
             setup_hint: text("SetupHint"),
         })
@@ -122,10 +119,10 @@ pub fn load_agents(file: &Path) -> Result<Vec<AiAgent>> {
         Err(error) => return Err(error),
     };
     let name = format!("'{}'", path_text(file));
-    if !root.get("Agents").is_array() {
+    if !root["Agents"].is_array() {
         bail!(r#"{name} needs an "Agents" array"#);
     }
-    for entry in root.get("Agents").elements() {
+    for entry in root["Agents"].elements() {
         let agent = AiAgent::from_json(entry).context(&name)?;
         match agents.iter_mut().find(|known| known.id == agent.id) {
             Some(known) => *known = agent,

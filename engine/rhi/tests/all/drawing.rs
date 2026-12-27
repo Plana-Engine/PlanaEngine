@@ -1,5 +1,6 @@
+use plana_core::error::ErrorCode;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, RenderRecipe, ShaderEntry, StorageBuffer};
+use plana_rhi::{BindResource, RayTracing, RenderRecipe, ShaderEntry, StorageBuffer};
 
 use crate::open_gpu;
 
@@ -65,6 +66,29 @@ fn a_fullscreen_pass_draws_what_its_shader_reads() {
 }
 
 #[test]
+fn frames_share_a_group_until_none_has_used_it_for_a_while() {
+    let Some((gpu, pipeline)) = ways_to_draw() else {
+        return;
+    };
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let [first, second] = ["first", "second"].map(|name| gpu.target(name, (32, 16), format));
+    let group_with = |target: &plana_rhi::TargetTexture| {
+        let source = [("Source", (&target.read_view).into())];
+        pipeline.bind(&gpu, 3, &source).unwrap()
+    };
+    let group = group_with(&first);
+    assert_ne!(group_with(&second), group);
+    for _ in 0..10 {
+        gpu.end_frame(None).unwrap();
+        assert_eq!(group_with(&first), group);
+    }
+    for _ in 0..10 {
+        gpu.end_frame(None).unwrap();
+    }
+    assert_ne!(group_with(&first), group);
+}
+
+#[test]
 fn a_missing_or_unknown_resource_is_named() {
     let Some((gpu, pipeline)) = ways_to_draw() else {
         return;
@@ -85,4 +109,43 @@ fn an_entry_point_that_does_not_exist_is_named() {
     let error = gpu.compute_pipeline(&ShaderEntry::new("CullInstances", "Nothing"));
     let error = error.err().unwrap().to_string();
     assert!(error.contains("no entry point Nothing"), "{error}");
+}
+
+#[test]
+fn a_panic_of_wgpu_while_it_asks_a_lost_device_is_an_error() {
+    let Some(gpu) = open_gpu() else {
+        return;
+    };
+    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 4,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    buffer.map_async(wgpu::MapMode::Read, .., |_| panic!("the device is lost"));
+    let error = gpu.end_frame(None).unwrap_err();
+    assert_eq!(error.code, ErrorCode::DeviceLost);
+    assert!(error.message.contains("the device is lost"), "{error}");
+    gpu.end_frame(None).unwrap();
+}
+
+#[test]
+fn a_card_without_ray_tracing_is_asked_for_no_layout_with_rays() {
+    const RAYS: u32 = 4;
+    let Some(mut gpu) = open_gpu() else {
+        return;
+    };
+    // It uses no rays, but declares them with everything else that passes share.
+    let has_rays = |gpu: &plana_rhi::Gpu| {
+        let targets = [Some(wgpu::TextureFormat::Rgba8Unorm.into())];
+        let recipe = RenderRecipe {
+            targets: &targets,
+            ..RenderRecipe::fullscreen("ToneMap", "FragmentMain")
+        };
+        let pipeline = gpu.render_pipeline(&recipe).unwrap();
+        pipeline.shared_group(RAYS).is_ok()
+    };
+    assert_eq!(has_rays(&gpu), gpu.ray_tracing == RayTracing::Supported);
+    gpu.ray_tracing = RayTracing::Unsupported;
+    assert!(!has_rays(&gpu));
 }

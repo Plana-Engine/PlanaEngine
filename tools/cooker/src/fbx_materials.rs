@@ -10,7 +10,6 @@ use crate::glb_writer::GlbWriter;
 use crate::texture::{DecodedImage, Pixels, decode_image};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math;
 use plana_platform::disk::{path_text, read_file};
 
 /// The image a material map shows. A layered or procedural texture shows its first image.
@@ -151,7 +150,7 @@ impl MaterialWriter<'_> {
             1.0
         };
         // glTF holds the color within 1 and its strength apart.
-        let brightest = math::max(math::max(math::max(color.x, color.y), color.z), 1.0);
+        let brightest = color.x.max(color.y).max(color.z).max(1.0);
         out.set(
             "emissiveFactor",
             vec![
@@ -162,7 +161,7 @@ impl MaterialWriter<'_> {
         );
         let strength = factor * brightest;
         if strength != 1.0 {
-            let extension = json_object! { "emissiveStrength": math::max(strength, 0.0) };
+            let extension = json_object! { "emissiveStrength": strength.max(0.0) };
             out.set(
                 "extensions",
                 json_object! { "KHR_materials_emissive_strength": extension },

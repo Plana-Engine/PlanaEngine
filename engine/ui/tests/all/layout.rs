@@ -48,6 +48,16 @@ fn a_row_takes_percentages_gaps_and_an_absolute_child() {
 }
 
 #[test]
+fn a_box_around_the_corner_of_the_display_keeps_its_size() {
+    let mut test = TestUi::new();
+    let sign = test.spawn(
+        r#"{"Node": {"PositionType": "Absolute", "Left": "-18.5px", "Top": "0px", "Width": "37px", "Height": "9px"}}"#,
+    );
+    test.update();
+    assert_eq!(test.area(sign), [-18.0, 0.0, 37.0, 9.0]);
+}
+
+#[test]
 fn the_reference_resolution_fits_into_any_display_and_the_user_scales_it_further() {
     let mut test = TestUi::new();
     let square = test.spawn(r#"{"Node": {"Width": "100px", "Height": "100px"}}"#);
@@ -173,6 +183,26 @@ fn the_draw_order_of_siblings_follows_z_index_edits_and_never_changes_the_layout
 }
 
 #[test]
+fn a_node_that_hides_or_loses_its_only_child_forgets_an_absolute_one() {
+    const FLOATING: &str = r#"{"Node": {"PositionType": "Absolute", "Width": "10px"}}"#;
+    let mut test = TestUi::new();
+    let root = test.spawn(COLUMN);
+    for hides in [false, true] {
+        let holder = test.spawn_in(root, BOX);
+        let floating = test.spawn_in(holder, FLOATING);
+        test.update();
+        assert_eq!(test.area(floating)[2], 10.0);
+        if hides {
+            test.set(holder, r#"{"Node": {"Display": "None"}}"#);
+            test.update();
+        }
+        test.world().despawn(floating);
+        test.update();
+        test.update_at(960, 540);
+    }
+}
+
+#[test]
 fn layout_follows_despawns_and_new_parents() {
     let mut test = TestUi::new();
     let root = test.spawn(COLUMN);
@@ -185,12 +215,12 @@ fn layout_follows_despawns_and_new_parents() {
     );
     test.update();
     assert_eq!(test.placed(second).position_pixels.y, 100.0);
-    assert_eq!(test.ui.inspect().get("LayoutNodes").as_u64(), Some(4));
+    assert_eq!(test.ui.inspect()["LayoutNodes"].as_u64(), Some(4));
 
     test.world().despawn(first);
     test.update();
     assert_eq!(test.placed(second).position_pixels.y, 0.0);
-    assert_eq!(test.ui.inspect().get("LayoutNodes").as_u64(), Some(3));
+    assert_eq!(test.ui.inspect()["LayoutNodes"].as_u64(), Some(3));
 
     test.move_into(second, panel);
     test.update();
@@ -202,7 +232,27 @@ fn layout_follows_despawns_and_new_parents() {
 
     test.world().despawn(root);
     test.update();
-    assert_eq!(test.ui.inspect().get("LayoutNodes").as_u64(), Some(1));
+    assert_eq!(test.ui.inspect()["LayoutNodes"].as_u64(), Some(1));
+}
+
+#[test]
+fn a_page_that_is_not_displayed_can_lose_what_stood_absolutely_in_it() {
+    let mut test = TestUi::new();
+    let root = test.spawn(COLUMN);
+    let page = test.spawn_in(root, BOX);
+    let badge = test.spawn_in(
+        page,
+        r#"{"Node": {"PositionType": "Absolute", "Width": "10px", "Height": "10px"}}"#,
+    );
+    test.update();
+    test.set(page, r#"{"Node": {"Display": "None"}}"#);
+    test.update();
+    assert_eq!(test.area(badge)[2..], [0.0, 0.0]);
+    test.world().despawn(badge);
+    test.update();
+    test.set(page, r#"{"Node": {"Display": "Flex"}}"#);
+    test.update();
+    assert_eq!(test.area(page), [0.0, 0.0, 1920.0, 100.0]);
 }
 
 #[test]
@@ -241,9 +291,9 @@ fn the_clock_advances_every_frame_and_inspect_reports_the_ui() {
     assert_eq!(time.frame, 2);
     assert!((time.elapsed_sec - 2.0 / 60.0).abs() < 1e-9);
     let report = test.ui.inspect();
-    assert_eq!(report.get("Frame").as_u64(), Some(2));
-    assert_eq!(report.get("ScaleFactor").as_f64(), Some(1.0));
-    assert!(report.get("Systems").is_object());
+    assert_eq!(report["Frame"].as_u64(), Some(2));
+    assert_eq!(report["ScaleFactor"].as_f64(), Some(1.0));
+    assert!(report["Systems"].is_object());
 }
 
 #[test]

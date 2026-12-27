@@ -36,7 +36,7 @@ fn the_bindings_file_of_a_game_replaces_the_defaults_and_is_written_the_same() {
         let before = world.tuning_to_json("input_bindings", FieldFilter::InFile);
         let written = tuning_file_json(&world, "input_bindings");
         world
-            .replace_tuning("input_bindings", written.get("Values"))
+            .replace_tuning("input_bindings", &written["Values"])
             .unwrap();
         assert_eq!(
             world.tuning_to_json("input_bindings", FieldFilter::InFile),

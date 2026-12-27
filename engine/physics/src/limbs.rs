@@ -3,7 +3,7 @@
 use plana_asset::humanoid::{Avatar, BoneId};
 use plana_core::angle::Degrees;
 use plana_core::math::{
-    Quat, Vec3, WorldPosition, extract_rotation, safe_normalize, safe_normalize_quat,
+    Quat, Vec3, WorldPosition, extract_rotation, normalize_or_identity, safe_normalize,
 };
 use plana_core::string_id::StringId;
 use plana_world::components::Transform;
@@ -15,7 +15,7 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::bodies::{Simulation, groups_of};
-use crate::convert::{point, pose, position_of, quat_of, rotation, vec3_of, vector};
+use crate::convert::{point, pose, position_of, quat_of, rotation, vector};
 use crate::layers::{Layers, RAGDOLL_LAYER};
 use crate::ragdoll::{LIMB_COUNT, Ragdoll, RagdollLimbPose, RagdollStart};
 use crate::surface::SurfaceType;
@@ -287,11 +287,8 @@ fn pose_limbs(start: &RagdollStart) -> [PosedLimb; LIMB_COUNT] {
         joint.filter(|joint| (*joint as usize) < matrices.len())
     };
     let scale = scale_of(start.transform);
-    let place = |joint: u32| {
-        let [.., offset] = matrices[joint as usize].0;
-        Vec3::new(offset.x, offset.y, offset.z) * scale
-    };
-    let to_world = safe_normalize_quat(start.transform.rotation);
+    let place = |joint: u32| matrices[joint as usize].w_axis.truncate() * scale;
+    let to_world = normalize_or_identity(start.transform.rotation);
     let in_world = |at: Vec3| start.transform.position.translated(to_world * at);
     std::array::from_fn(|index| {
         let limb = &LIMBS[index];
@@ -312,7 +309,7 @@ fn pose_limbs(start: &RagdollStart) -> [PosedLimb; LIMB_COUNT] {
         let t_pose_rotation = t_pose_rotation(start.avatar, bone);
         let from = place(joint);
         let rotation = extract_rotation(&matrices[joint as usize]);
-        let from_t_pose = safe_normalize_quat(rotation * t_pose_rotation.inverse());
+        let from_t_pose = normalize_or_identity(rotation * t_pose_rotation.inverse());
         let end_joint = joint_of(limb.end_bone).filter(|end| *end != joint);
         let to = match end_joint {
             _ if index == HEAD => from + from_t_pose * Vec3::new(0.0, 0.21 * scale.y, 0.0),
@@ -323,7 +320,7 @@ fn pose_limbs(start: &RagdollStart) -> [PosedLimb; LIMB_COUNT] {
             joint: Some(joint),
             start: in_world(from),
             end: in_world(to),
-            rotation: safe_normalize_quat(to_world * rotation),
+            rotation: normalize_or_identity(to_world * rotation),
             t_pose_rotation,
         }
     })
@@ -331,13 +328,12 @@ fn pose_limbs(start: &RagdollStart) -> [PosedLimb; LIMB_COUNT] {
 
 fn t_pose_rotation(avatar: Option<&Avatar>, bone: BoneId) -> Quat {
     avatar.map_or(Quat::IDENTITY, |avatar| {
-        safe_normalize_quat(avatar.bone(bone).t_pose_model_rotation)
+        normalize_or_identity(avatar.bone(bone).t_pose_model_rotation)
     })
 }
 
 fn scale_of(transform: &Transform) -> Vec3 {
-    let scale = transform.scale;
-    Vec3::new(scale.x.abs(), scale.y.abs(), scale.z.abs()).max(Vec3::splat(0.01))
+    transform.scale.abs().max(Vec3::splat(0.01))
 }
 
 impl PosedLimb {
@@ -348,7 +344,7 @@ impl PosedLimb {
         let radius = radius_m.max(MIN_RADIUS_M);
         let span = self.rotation.inverse() * self.end.offset_from(self.start).as_vec3();
         let half = (0.5 * (span.length() - 2.0 * radius)).max(MIN_HALF_LENGTH_M);
-        let along = safe_normalize(span, Vec3::UP) * half;
+        let along = safe_normalize(span, Vec3::Y) * half;
         let middle = span * 0.5;
         SharedShape::capsule(
             vector(middle - along),
@@ -456,7 +452,7 @@ impl ActiveRagdoll {
 
     pub fn pelvis_forward(&self) -> Vec3 {
         let turned = self.hips().rotation * self.hips_t_pose_rotation.inverse();
-        safe_normalize_quat(turned) * Vec3::FORWARD
+        normalize_or_identity(turned) * Vec3::NEG_Z
     }
 
     pub fn spine(&self) -> Vec3 {
@@ -606,7 +602,7 @@ impl Simulation {
         Some(RagdollMotion {
             max_speed_mps: speeds.fold(0.0, Real::max) as f32,
             mass_speed_mps: (2.0 * energy_j / mass_kg).sqrt() as f32,
-            pelvis_velocity_mps: vec3_of(limbs[HIPS].linvel()),
+            pelvis_velocity_mps: limbs[HIPS].linvel().as_vec3(),
             is_asleep: limbs.iter().all(|limb| limb.is_sleeping()),
         })
     }

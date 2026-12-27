@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the material library: a few CC0 scans, and every variant of them (wet, dirty, worn, painted) from one shader.
 
-    python scripts/content/material_library.py  # needs a built plana_cooker, Pillow and numpy
+    python scripts/content/material_library.py  # needs cargo, Pillow and numpy
     python scripts/content/material_library.py --only brick,metal --no-compress  # while tuning a material
     python scripts/capture/lookdev_capture.py --label library --presets day,night,indoor \\
         --scene-dir engine://local/scenes/material_library
@@ -36,7 +36,6 @@ from cc0_assets import (  # noqa: E402
     LOCAL_CONTENT,
     POLY_HAVEN_FILES,
     cook,
-    default_cooker,
     download_all,
     look_rotation,
     write_readme,
@@ -263,18 +262,18 @@ def write_library(chosen, directory, library_key, texture_size):
             write_canonical(folder / f"{variant.name}.material.json", material_of(base, variant, library_key))
 
 
-def cook_library(bases, cooker, compression):
+def cook_library(bases, compression):
     noise = LIBRARY / "layer_noise.png"
     if noise.is_file():
-        cook(cooker, noise, f"{LIBRARY_KEY}/layer_noise.png", *compression)
-    cook(cooker, pathlib.Path(__file__).with_name("shader_ball") / "shader_ball.gltf", BALL_KEY)
+        cook(noise, f"{LIBRARY_KEY}/layer_noise.png", *compression)
+    cook(pathlib.Path(__file__).with_name("shader_ball") / "shader_ball.gltf", BALL_KEY)
     for base in bases:
         print(f"[material_library] cooking {base.name}")
         if base.scan is not None:
-            cook(cooker, LIBRARY / base.name / "maps.glb", f"{LIBRARY_KEY}/{base.name}/maps.glb", *compression)
+            cook(LIBRARY / base.name / "maps.glb", f"{LIBRARY_KEY}/{base.name}/maps.glb", *compression)
         for variant in base.variants:
             source = LIBRARY / base.name / f"{variant.name}.material.json"
-            cook(cooker, source, f"{LIBRARY_KEY}/{base.name}/{variant.name}.material.json")
+            cook(source, f"{LIBRARY_KEY}/{base.name}/{variant.name}.material.json")
 
 
 def pick_variants(text):
@@ -424,9 +423,6 @@ def write_scene(name, ev100, lights):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument(
-        "--cooker", type=pathlib.Path, help="plana_cooker executable (default: the first one under build/)"
-    )
     parser.add_argument("--only", default="", help="comma list of materials to build (default: all)")
     parser.add_argument("--no-compress", action="store_true", help="skip the slow BC7/BC5 encoding")
     parser.add_argument("--game", type=pathlib.Path, help="game folder that gets the materials of --pick")
@@ -446,10 +442,9 @@ def main():
                 print(f"{key}  (UvScale = meters / {base.tile_m})")
         return
 
-    cooker = args.cooker or default_cooker()
     bases = [base for base, _ in pick_variants(args.only)] or LIBRARY_BASES
     write_library([(base, base.variants) for base in bases], LIBRARY, LIBRARY_KEY, args.texture_size)
-    cook_library(bases, cooker, [] if args.no_compress else ["--compress-textures"])
+    cook_library(bases, [] if args.no_compress else ["--compress-textures"])
     write_scene("day", 14.3, day_lights())
     write_scene("night", 5.0, night_lights())
     write_scene("indoor", 7.0, indoor_lights())

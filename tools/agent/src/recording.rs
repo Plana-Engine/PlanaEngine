@@ -93,7 +93,7 @@ impl RecordingMetadata {
             "TickMs": times.ticks.last_ms,
         };
         for key in MOMENT_KEYS {
-            moment.set(key, self.last_frame.get(key).clone());
+            moment.set(key, self.last_frame[key].clone());
         }
         self.add_entities(runtime, &mut moment);
         self.moments.push(moment);
@@ -196,7 +196,7 @@ impl RecordingMetadata {
         let start = self
             .moments
             .first()
-            .and_then(|moment| moment.get("TimeSec").as_f64());
+            .and_then(|moment| moment["TimeSec"].as_f64());
         let start_sec = start.unwrap_or_default();
         let inputs = runtime.recorded_play().inputs;
         inputs

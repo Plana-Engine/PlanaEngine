@@ -6,7 +6,7 @@ use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::angle::{Degrees, Radians};
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::math::{Vec2, Vec3, lerp, safe_normalize_quat};
+use plana_core::math::{FloatExt, Vec2, Vec3, normalize_or_identity};
 use plana_render::scene::{LocalLight, LocalLightShape, RenderScene, SpotLight as SpotShape};
 use plana_world::SystemParam;
 use plana_world::components::{
@@ -89,7 +89,7 @@ impl Lights<'_> {
         let rotation = keyed
             .filter(|keyed| keyed.rotation_keyed)
             .map_or(place.rotation, |keyed| keyed.rotation);
-        scene.direction_to_sun = (safe_normalize_quat(rotation) * -Vec3::FORWARD).normalize();
+        scene.direction_to_sun = (normalize_or_identity(rotation) * Vec3::Z).normalize();
         let environment = &mut scene.environment;
         environment.sun_color = keyed
             .filter(|keyed| keyed.color_keyed)
@@ -224,7 +224,7 @@ fn flicker_noise(mut time: f32, salt: u32) -> f32 {
         let cell = time.floor();
         let along = time - cell;
         let eased = along * along * (3.0 - 2.0 * along);
-        sum += lerp(lattice_value(cell), lattice_value(cell + 1.0), eased) * weight;
+        sum += lattice_value(cell).lerp(lattice_value(cell + 1.0), eased) * weight;
         time = time * 2.3 + 17.0;
         weight *= 0.55;
     }

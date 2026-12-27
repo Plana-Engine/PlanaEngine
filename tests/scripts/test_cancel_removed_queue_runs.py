@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/ci/cancel_removed_queue_runs.py (CTest `plana_cancel_removed_queue_runs_test`): which merge queue
+"""Test for scripts/ci/cancel_removed_queue_runs.py: which merge queue
 runs it cancels, with GitHub replaced by hand-made answers. No network needed. Standard library only.
 """
 

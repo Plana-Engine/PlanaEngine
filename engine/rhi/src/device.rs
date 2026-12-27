@@ -2,13 +2,17 @@ use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use bytemuck::NoUninit;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_platform::crash::catch_panic;
 use wgpu::Features;
 
+use crate::bind_groups::BindGroups;
 use crate::gpu_timer::FramesInFlight;
 use crate::pipeline_cache::PipelineCacheFile;
 use crate::pipelines::{Fallbacks, GroupLayout, Samplers};
@@ -38,8 +42,9 @@ pub struct Gpu {
     pub ray_tracing: RayTracing,
     pub(crate) samplers: Mutex<Samplers>,
     pub(crate) fallbacks: Fallbacks,
+    pub(crate) bind_groups: Mutex<BindGroups>,
     shaders: ShaderSource,
-    modules: Mutex<HashMap<ShaderName, Arc<ShaderModule>>>,
+    modules: Mutex<HashMap<ShaderName, SharedModule>>,
     is_closing: AtomicBool,
     layouts: Mutex<HashMap<GroupKey, Arc<GroupLayout>>>,
     pipeline_cache: Option<PipelineCacheFile>,
@@ -47,6 +52,9 @@ pub struct Gpu {
     /// What went wrong since the last `check`.
     fault: Arc<Mutex<Option<Error>>>,
 }
+
+/// Pipelines are made at the same time and share their shaders, so the first one builds a shader and the others wait.
+type SharedModule = Arc<OnceLock<Result<Arc<ShaderModule>>>>;
 
 type GroupKey = (Vec<Binding>, wgpu::ShaderStages);
 
@@ -119,6 +127,28 @@ fn find_card(
     .map_err(|error| unusable(format!("No graphics card with Vulkan was found: {error}")))
 }
 
+fn check_features(adapter: &wgpu::Adapter) -> Result<()> {
+    let missing = needed_features() - adapter.features();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let mut names = missing
+        .iter_names()
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    names.sort_unstable();
+    Err(unusable(format!(
+        "{} cannot run the engine. It lacks {}. A newer driver may help.",
+        adapter.get_info().name,
+        names.join(", ")
+    )))
+}
+
+/// Whether this PC can run the engine. Takes a second or more where the driver is not loaded yet.
+pub fn check_graphics() -> Result<()> {
+    check_features(&find_card(&open_vulkan(false), None)?)
+}
+
 impl Gpu {
     /// The graphics card works on one frame while the CPU prepares the next.
     pub const FRAMES_IN_FLIGHT: usize = 2;
@@ -153,19 +183,7 @@ impl Gpu {
 
     fn open_on(adapter: &wgpu::Adapter, config: GpuConfig) -> Result<Self> {
         let info = adapter.get_info();
-        let missing = needed_features() - adapter.features();
-        if !missing.is_empty() {
-            let mut names = missing
-                .iter_names()
-                .map(|(name, _)| name)
-                .collect::<Vec<_>>();
-            names.sort_unstable();
-            return Err(unusable(format!(
-                "{} cannot run the engine. It lacks {}. A newer driver may help.",
-                info.name,
-                names.join(", ")
-            )));
-        }
+        check_features(adapter)?;
         let features = needed_features() | (useful_features() & adapter.features());
         let (device, queue) = vulkan::open_device(
             adapter,
@@ -195,6 +213,7 @@ impl Gpu {
         Ok(Self {
             samplers: Mutex::new(Samplers::new(&device)),
             fallbacks: Fallbacks::new(&device),
+            bind_groups: Mutex::default(),
             ray_tracing: if features.contains(Features::EXPERIMENTAL_RAY_QUERY) {
                 RayTracing::Supported
             } else {
@@ -213,6 +232,20 @@ impl Gpu {
         })
     }
 
+    /// How much memory of the graphics card buffers and textures take. `None` where the driver manages it.
+    pub fn used_bytes(&self) -> Option<u64> {
+        let report = self.device.generate_allocator_report()?;
+        Some(report.total_allocated_bytes)
+    }
+
+    pub fn inspect(&self) -> Json {
+        json_object! {
+            "Name": self.adapter.name.as_str(),
+            "Driver": self.adapter.driver_info.as_str(),
+            "RayTracing": self.ray_tracing == RayTracing::Supported,
+        }
+    }
+
     /// Fails with the first thing that went wrong on the device since the last call. After `ErrorCode::DeviceLost` only
     /// a new `Gpu` can draw.
     pub fn check(&self) -> Result<()> {
@@ -223,16 +256,32 @@ impl Gpu {
     /// Waits until the graphics card is less than `FRAMES_IN_FLIGHT` frames behind. Takes what the last `submit` of the
     /// frame returned.
     pub fn end_frame(&self, last_commands: Option<wgpu::SubmissionIndex>) -> Result<()> {
+        self.bind_groups
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .end_frame();
         let oldest = last_commands
             .and_then(|commands| self.frames_in_flight.add(commands, Self::FRAMES_IN_FLIGHT));
         let poll = oldest.map_or(wgpu::PollType::Poll, |frame| wgpu::PollType::Wait {
             submission_index: Some(frame),
             timeout: None,
         });
-        self.device
-            .poll(poll)
-            .map_err(|error| unusable(format!("The graphics device did not answer: {error}")))?;
+        self.poll(poll)?;
         self.check()
+    }
+
+    /// Lets wgpu notice what the graphics card has finished. It panics on a lost device.
+    pub(crate) fn poll(&self, poll: wgpu::PollType) -> Result<()> {
+        let polled = catch_panic(|| self.device.poll(poll)).and_then(|polled| {
+            polled.map_err(|error| Error::new(ErrorCode::Internal, error.to_string()))
+        });
+        polled.map(drop).or_else(|error| {
+            self.check()?;
+            let error = error.message;
+            Err(unusable(format!(
+                "The graphics device did not answer: {error}"
+            )))
+        })
     }
 
     /// For a new pipeline.
@@ -274,14 +323,21 @@ impl Gpu {
 
     pub(crate) fn shader(&self, name: &ShaderName) -> Result<Arc<ShaderModule>> {
         let modules = || self.modules.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(module) = modules().get(name) {
-            return Ok(Arc::clone(module));
+        let shared = Arc::clone(modules().entry(name.clone()).or_default());
+        let module = shared.get_or_init(|| self.build_shader(name)).clone();
+        // Whoever asks again after a mistake may find it corrected.
+        if module.is_err() {
+            modules().retain(|_, kept| !Arc::ptr_eq(kept, &shared));
         }
+        module
+    }
+
+    fn build_shader(&self, name: &ShaderName) -> Result<Arc<ShaderModule>> {
         if self.is_closing.load(Ordering::Relaxed) {
             return Err(Error::new(ErrorCode::Cancelled, "the renderer is closing"));
         }
         let built = self.shaders.build(name)?;
-        let module = Arc::new(ShaderModule {
+        Ok(Arc::new(ShaderModule {
             module: vulkan::create_shader_module(
                 &self.device,
                 &built.title,
@@ -290,8 +346,7 @@ impl Gpu {
             ),
             title: built.title,
             reflection: built.reflection,
-        });
-        Ok(Arc::clone(modules().entry(name.clone()).or_insert(module)))
+        }))
     }
 
     /// The same bindings always give the same layout, so a group made for one pipeline fits all of them.
@@ -417,9 +472,7 @@ impl Gpu {
             unusable(format!("The graphics device gave nothing back: {error}"))
         };
         buffer.map_async(wgpu::MapMode::Read, .., |_| {});
-        self.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|error| lost(&error))?;
+        self.poll(wgpu::PollType::wait_indefinitely())?;
         let view = buffer.get_mapped_range(..).map_err(|error| lost(&error))?;
         Ok(view.to_vec())
     }
@@ -428,9 +481,8 @@ impl Gpu {
 /// What the owner of the device drops after it may still be in use where wgpu does not see it.
 impl Drop for Gpu {
     fn drop(&mut self) {
-        if let Err(error) = self.device.poll(wgpu::PollType::wait_indefinitely()) {
-            log::warn!("The graphics device did not finish its work: {error}");
-        }
+        // It only fails on a lost device, which has been told of.
+        _ = self.poll(wgpu::PollType::wait_indefinitely());
         self.save_pipelines();
     }
 }

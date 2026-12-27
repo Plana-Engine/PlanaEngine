@@ -12,7 +12,6 @@ use plana_core::error::Result;
 use plana_core::math::{DVec3, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_platform::files::Files;
-use plana_weather::WeatherRuntime;
 use plana_world::SystemParam;
 use plana_world::components::{
     AnimationKey, BoneSocket, ChildOf, GlobalTransform, GlobalVisibility,
@@ -21,6 +20,7 @@ use plana_world::components::{Projection, ProjectionKind, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
+use plana_world::weather::WeatherRuntime;
 use plana_world::world::params::{MessageWriter, Res, ResMut, SrvMut, Taker};
 use plana_world::world::{Entities, Service};
 use plana_world::world_systems::ActiveCamera;

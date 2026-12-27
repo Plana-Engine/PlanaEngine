@@ -1,6 +1,7 @@
 //! The graphics device: opens it, builds the Slang shaders and names what they read. Passes use `wgpu` itself for the
 //! rest.
 
+mod bind_groups;
 mod device;
 mod gpu_timer;
 mod pipeline_cache;
@@ -12,7 +13,7 @@ mod shaders;
 mod surface;
 mod vulkan;
 
-pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture};
+pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture, check_graphics};
 pub use gpu_timer::{GpuTimer, GpuTimes, PassTime};
 pub use pipelines::{
     BindResource, ComputePipeline, GroupLayout, Pipeline, RenderPipeline, RenderRecipe, ShaderEntry,

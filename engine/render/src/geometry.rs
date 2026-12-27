@@ -186,9 +186,9 @@ impl Geometry {
             made_vertices.extend(mesh.vertices.iter().map(|vertex| {
                 let normal = vertex.normal.normalize();
                 let axis = if normal.y.abs() < 0.99 {
-                    Vec3::UP
+                    Vec3::Y
                 } else {
-                    Vec3::RIGHT
+                    Vec3::X
                 };
                 StaticVertex {
                     position: vertex.position.to_array(),

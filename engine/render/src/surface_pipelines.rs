@@ -11,7 +11,7 @@ use wgpu::{
     StencilState, TextureFormat,
 };
 
-use crate::background::{Background, finish};
+use crate::background::{Background, finish, make_all};
 use crate::geometry::SURFACE_VERTICES;
 
 pub const HDR_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
@@ -155,7 +155,8 @@ impl SidedPipelines {
                 ..recipe.clone()
             })
         };
-        Ok(Self([pipeline(Some(Face::Back))?, pipeline(None)?]))
+        let [one_sided, two_sided] = make_all([Some(Face::Back), None], pipeline);
+        Ok(Self([one_sided?, two_sided?]))
     }
 
     pub fn get(&self, is_double_sided: bool) -> &RenderPipeline {
@@ -168,12 +169,10 @@ pub struct SurfacePipelines(Vec<SidedPipelines>);
 
 impl SurfacePipelines {
     fn new(gpu: &Gpu, shader: &ShaderName) -> Result<Self> {
-        let make = |wanted: SurfaceUse| SidedPipelines::new(gpu, &wanted.recipe(shader));
-        std::thread::scope(|scope| {
-            let threads = SurfaceUse::ALL.map(|wanted| scope.spawn(move || make(wanted)));
-            let pipelines = threads.into_iter().map(finish).collect::<Result<_>>()?;
-            Ok(Self(pipelines))
-        })
+        let made = make_all(SurfaceUse::ALL, |wanted| {
+            SidedPipelines::new(gpu, &wanted.recipe(shader))
+        });
+        Ok(Self(made.into_iter().collect::<Result<_>>()?))
     }
 
     pub fn get(&self, wanted: SurfaceUse) -> &SidedPipelines {
@@ -262,17 +261,36 @@ impl SurfaceShaders {
             }
             custom.insert(code.path, CustomPipelines::of(made));
         }
-        Ok(Self {
-            define,
-            through_hair: SidedPipelines::new(gpu, &through_hair)?,
-            ordinary: SurfacePipelines::new(gpu, &ordinary)?,
-            custom,
+        std::thread::scope(|scope| {
+            let through_hair = scope.spawn(|| SidedPipelines::new(gpu, &through_hair));
+            let ordinary = scope.spawn(|| SurfacePipelines::new(gpu, &ordinary));
+            Ok(Self {
+                define,
+                through_hair: finish(through_hair)?,
+                ordinary: finish(ordinary)?,
+                custom,
+            })
         })
     }
 
-    /// Makes the pipelines of the code at a content path if it is not known yet. Returns whether they are ready, which
-    /// they always are for whoever `waits`.
-    pub fn prepare(
+    /// Makes the pipelines of the code at these content paths where it is not known yet. Returns whether they are ready,
+    /// which they always are for whoever `waits`.
+    pub fn prepare<'a>(
+        &mut self,
+        gpu: &Arc<Gpu>,
+        files: &dyn Files,
+        paths: impl Iterator<Item = &'a Arc<str>>,
+        waits: bool,
+    ) -> bool {
+        // All are started at once, also behind one that is not ready.
+        let mut is_ready = true;
+        for path in paths {
+            is_ready &= self.prepare_one(gpu, files, path, waits);
+        }
+        is_ready
+    }
+
+    fn prepare_one(
         &mut self,
         gpu: &Arc<Gpu>,
         files: &dyn Files,

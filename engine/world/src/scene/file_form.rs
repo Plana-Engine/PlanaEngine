@@ -12,7 +12,7 @@ use plana_core::reader::JsonObjectReader;
 use plana_core::uuid::Uuid;
 
 fn entries_of(document: &mut Json) -> &mut [Json] {
-    match document.find_mut("Entities") {
+    match document.get_mut("Entities") {
         Some(Json::Array(entries)) => entries,
         _ => &mut [],
     }
@@ -39,7 +39,7 @@ const REQUIRED_GAME_MODULE: &str = "RequiredGameModule";
 
 /// Of the file of a scene or a prefab.
 pub(crate) fn required_game_module_of(file: &Json) -> Option<&str> {
-    let module = file.find(REQUIRED_GAME_MODULE)?.as_str()?;
+    let module = file.get(REQUIRED_GAME_MODULE)?.as_str()?;
     (!module.is_empty()).then_some(module)
 }
 
@@ -50,7 +50,7 @@ pub(crate) fn read_required_game_module(file: &JsonObjectReader) -> Result<Optio
 
 pub fn drop_default_fields(source: &World, document: &mut Json) {
     for entry in entries_of(document) {
-        let Some(Json::Object(components)) = entry.find_mut("Components") else {
+        let Some(Json::Object(components)) = entry.get_mut("Components") else {
             continue;
         };
         let is_instance = components.contains_key("Prefab");
@@ -63,7 +63,7 @@ pub fn drop_default_fields(source: &World, document: &mut Json) {
             }
             if let Some(pool) = source.pool_by_name(component) {
                 let defaults = pool.default_json();
-                fields.retain(|key, value| defaults.find(key) != Some(value));
+                fields.retain(|key, value| defaults.get(key) != Some(value));
             }
         }
     }
@@ -90,7 +90,7 @@ pub fn to_file_form(source: &World, document: &mut Json, name_prefix: &str) {
     }
     for components in entries
         .iter_mut()
-        .filter_map(|entry| entry.find_mut("Components"))
+        .filter_map(|entry| entry.get_mut("Components"))
     {
         change_links(source, components, |_, _, text| name_of.get(text).cloned());
     }
@@ -109,13 +109,13 @@ pub fn resolve_file_names(source: &World, document: &mut Json, name_prefix: &str
         if !entry.contains("Uuid") {
             entry.set("Uuid", uuid_from_name(name_prefix, &name));
         }
-        if let Some(uuid) = entry.get("Uuid").as_str() {
+        if let Some(uuid) = entry["Uuid"].as_str() {
             uuid_of.insert(name, uuid.to_owned());
         }
     }
     for entry in entries {
         let entry_name = entry.str_or("Name", "").to_owned();
-        let Some(components) = entry.find_mut("Components") else {
+        let Some(components) = entry.get_mut("Components") else {
             continue;
         };
         let mut problem = None;

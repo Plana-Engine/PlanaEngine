@@ -74,14 +74,14 @@ fn a_parent_is_refused_in_a_cycle_too_deep_or_not_alive() {
 fn transform_point_scales_turns_and_moves_and_transform_vector_skips_the_move() {
     let place = Transform {
         position: WorldPosition::new(10.0, 0.0, 0.0),
-        rotation: Quat::from_axis_angle(Vec3::UP, 90_f32.to_radians()),
+        rotation: Quat::from_axis_angle(Vec3::Y, 90_f32.to_radians()),
         scale: Vec3::splat(2.0),
         ..Transform::default()
     };
     let expected = Vec3::new(0.0, 0.0, -2.0);
-    assert!((place.transform_vector(Vec3::RIGHT) - expected).length() < 1e-5);
+    assert!((place.transform_vector(Vec3::X) - expected).length() < 1e-5);
     let offset = place
-        .transform_point3(Vec3::RIGHT)
+        .transform_point3(Vec3::X)
         .offset_from(place.position)
         .as_vec3();
     assert!((offset - expected).length() < 1e-5);
@@ -193,7 +193,7 @@ fn a_child_transform_is_relative_to_the_parent() {
         parent,
         Transform {
             position: WorldPosition::new(10.0, 0.0, 0.0),
-            rotation: Quat::from_axis_angle(Vec3::UP, std::f32::consts::FRAC_PI_2),
+            rotation: Quat::from_axis_angle(Vec3::Y, std::f32::consts::FRAC_PI_2),
             scale: Vec3::splat(2.0),
             ..Transform::default()
         },
@@ -225,17 +225,17 @@ fn every_entity_faces_minus_z() {
         transform.forward().cross(transform.up()),
         transform.right()
     ));
-    transform.rotation = Quat::from_axis_angle(Vec3::UP, std::f32::consts::FRAC_PI_2);
+    transform.rotation = Quat::from_axis_angle(Vec3::Y, std::f32::consts::FRAC_PI_2);
     assert!(near(transform.forward(), Vec3::new(-1.0, 0.0, 0.0)));
     assert!(near(transform.right(), Vec3::new(0.0, 0.0, -1.0)));
 
     transform.position = WorldPosition::new(1.0, 2.0, 3.0);
     let mut look_at = |x, y, z| {
-        transform.look_at(WorldPosition::new(x, y, z), Vec3::UP);
+        transform.look_at(WorldPosition::new(x, y, z), Vec3::Y);
         transform.clone()
     };
     let away = look_at(1.0, 2.0, -7.0);
-    assert!(near(away.forward(), Vec3::FORWARD) && near(away.up(), Vec3::UP));
+    assert!(near(away.forward(), Vec3::NEG_Z) && near(away.up(), Vec3::Y));
     assert!((away.rotation.w.abs() - 1.0).abs() < 1e-5);
     let back = look_at(1.0, 2.0, 13.0);
     assert!(
@@ -245,7 +245,7 @@ fn every_entity_faces_minus_z() {
     let up = look_at(4.0, 6.0, 3.0);
     assert!(near(up.forward(), Vec3::new(0.6, 0.8, 0.0)) && up.up().y > 0.0);
     let straight_up = look_at(1.0, 12.0, 3.0);
-    assert!(straight_up.rotation.w.is_finite() && near(straight_up.forward(), Vec3::UP));
+    assert!(straight_up.rotation.w.is_finite() && near(straight_up.forward(), Vec3::Y));
     let straight_down = look_at(1.0, -12.0, 3.0);
     assert!(
         straight_down.rotation.w.is_finite()
@@ -292,13 +292,10 @@ fn global_visibility_is_not_saved_and_not_written_by_name() {
     world.sync_transforms();
     let saved = world.entity_to_json(lamp, FieldFilter::Saved);
     assert_eq!(
-        saved
-            .get("Components")
-            .get("Visibility")
-            .str_or("Value", ""),
+        saved["Components"]["Visibility"].str_or("Value", ""),
         "Hidden"
     );
-    assert!(!saved.get("Components").contains("GlobalVisibility"));
+    assert!(!saved["Components"].contains("GlobalVisibility"));
     assert!(
         patch(
             &mut world,

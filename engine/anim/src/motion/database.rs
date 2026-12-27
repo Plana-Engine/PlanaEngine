@@ -2,7 +2,7 @@ use std::array;
 use std::ops::Range;
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Quat, Vec2, Vec3, mix, wrap_signed_rad, yaw_forward_xz, yaw_rad_of};
+use plana_core::math::{Quat, Vec2, Vec3, wrap_signed_rad, yaw_forward_xz, yaw_rad_of};
 use rayon::prelude::*;
 
 use super::root::MotionRoot;
@@ -302,7 +302,7 @@ impl MotionDatabase {
         let (from, to) = (roots[low], roots[(low + 1).min(last)]);
         let share = at - low as f32;
         MotionRoot {
-            position_m: mix(from.position_m, to.position_m, share),
+            position_m: from.position_m.lerp(to.position_m, share),
             yaw_rad: from.yaw_rad + wrap_signed_rad(to.yaw_rad - from.yaw_rad) * share,
         }
     }
@@ -385,14 +385,14 @@ impl Track {
                 &mut scratch,
             );
             compute_model_matrices(skeleton, &pose, &mut model);
-            let position = |joint: u32| model[joint as usize].0[3].xyz();
+            let position = |joint: u32| model[joint as usize].w_axis.truncate();
             track.hips.push(position(joints.hips));
             track.feet[0].push(position(joints.left_foot));
             track.feet[1].push(position(joints.right_foot));
             let mut root = MotionRoot::of_hips(&model[joints.hips as usize], hips_bind_rotation);
             if let Some([left, right]) = shoulders {
                 // Square to the line between the shoulders: it leans less toward the move than the chest bone does.
-                root.yaw_rad = yaw_rad_of(Vec3::UP.cross(position(right) - position(left)));
+                root.yaw_rad = yaw_rad_of(Vec3::Y.cross(position(right) - position(left)));
             }
             track.roots.push(root);
         }
@@ -415,13 +415,13 @@ impl Track {
             .collect();
         let resample = |positions: &Vec<Vec3>| -> Vec<Vec3> {
             let between =
-                |&(low, share): &(usize, f32)| mix(positions[low], positions[low + 1], share);
+                |&(low, share): &(usize, f32)| positions[low].lerp(positions[low + 1], share);
             places.iter().map(between).collect()
         };
         let root_between = |&(low, share): &(usize, f32)| {
             let (from, to) = (self.roots[low], self.roots[low + 1]);
             MotionRoot {
-                position_m: mix(from.position_m, to.position_m, share),
+                position_m: from.position_m.lerp(to.position_m, share),
                 yaw_rad: from.yaw_rad + wrap_signed_rad(to.yaw_rad - from.yaw_rad) * share,
             }
         };

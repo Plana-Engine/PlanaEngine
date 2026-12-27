@@ -6,7 +6,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
-use chrono::{DateTime, Local};
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ZonedDateTime};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_core::json::Json;
 
@@ -55,11 +56,15 @@ pub fn real_path(path: &Path) -> PathBuf {
 
 /// `20261227_140359` in the computer's time zone.
 pub fn local_time_stamp_for_file_name() -> String {
-    Local::now().format("%Y%m%d_%H%M%S").to_string()
+    ZonedDateTime::now().strftime("%Y%m%d_%H%M%S").to_string()
 }
 /// `14:03:59` in the computer's time zone.
 pub fn local_time_of_day(time: SystemTime) -> String {
-    DateTime::<Local>::from(time).format("%H:%M:%S").to_string()
+    // A time outside the years 1 to 9999 is no time of a file.
+    let time = Timestamp::try_from(time).unwrap_or_default();
+    time.to_zoned_datetime(TimeZone::system())
+        .strftime("%H:%M:%S")
+        .to_string()
 }
 
 /// Differs after a write; cheap, because the content is not read.
@@ -191,7 +196,7 @@ pub fn append_to_file(target: &Path, bytes: &[u8]) -> Result<()> {
 /// The system frees it when its process ends, however that happens.
 #[derive(Debug)]
 pub struct ExclusiveFileLock {
-    _file: File,
+    file: File,
 }
 
 impl ExclusiveFileLock {
@@ -200,14 +205,14 @@ impl ExclusiveFileLock {
         let file = Self::open(path)?;
         file.lock()
             .map_err(|error| Self::cannot_lock(path, &error))?;
-        Ok(Self { _file: file })
+        Ok(Self { file })
     }
 
     /// `Refused` while another holds it.
     pub fn try_acquire(path: &Path) -> Result<Self> {
         let file = Self::open(path)?;
         match file.try_lock() {
-            Ok(()) => Ok(Self { _file: file }),
+            Ok(()) => Ok(Self { file }),
             Err(TryLockError::WouldBlock) => Err(Error::new(
                 ErrorCode::Refused,
                 format!("'{}' is held by another process", path_text(path)),
@@ -228,5 +233,13 @@ impl ExclusiveFileLock {
     }
     fn cannot_lock(path: &Path, error: &std::io::Error) -> Error {
         io_failed(format!("'{}' cannot be locked: {error}", path_text(path)))
+    }
+}
+
+/// Closing the file alone would leave the lock to a program that is being started at this moment and still has a copy
+/// of the open file.
+impl Drop for ExclusiveFileLock {
+    fn drop(&mut self) {
+        _ = self.file.unlock();
     }
 }

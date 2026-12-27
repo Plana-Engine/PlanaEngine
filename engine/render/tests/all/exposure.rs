@@ -10,7 +10,7 @@ use crate::pictures::{assert_no_complaints, engine_assets, object, open_renderer
 fn dark_scene() -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::default();
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.environment.sun_intensity = 0.05;
     scene.environment.sky_intensity = 0.05;
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
@@ -18,7 +18,7 @@ fn dark_scene() -> RenderScene {
     scene.post_process.force_instant_exposure = true;
     let mut cube = object(1, BuiltinMesh::Box, WorldPosition::new(0.0, 0.0, -3.0));
     cube.placement.scale = Vec3::splat(1.6);
-    cube.placement.rotation = Quat::from_axis_angle(Vec3::UP, 0.6);
+    cube.placement.rotation = Quat::from_axis_angle(Vec3::Y, 0.6);
     scene.objects = vec![cube];
     scene
 }

@@ -168,7 +168,7 @@ fn the_editor_and_a_game_each_read_only_their_own_screens() {
         })
         .with_game(Purpose { items: Vec::new() });
         assert_eq!(test.ui.purpose(), purpose);
-        assert_eq!(test.ui.inspect().get("Purpose").as_str(), Some(name));
+        assert_eq!(test.ui.inspect()["Purpose"].as_str(), Some(name));
         let own_path = own.replace("row", "rows");
         let mut open =
             |path: &str, screen: &Json| test.ui.open_screen(path, screen, test.game.as_ref());
@@ -343,19 +343,16 @@ fn the_input_mode_and_the_cancel_action_of_a_screen_are_checked() {
 #[test]
 fn inspect_lists_the_open_screens_and_the_focused_button() {
     let mut test = stack();
-    assert_eq!(test.ui.inspect().get("Screens"), &json("[]"));
+    assert_eq!(&test.ui.inspect()["Screens"], &json("[]"));
     open(&mut test, HUD_PATH, &hud());
     open(&mut test, MENU_PATH, &pause());
-    assert_eq!(test.ui.inspect().get("Focus"), &Json::Null);
+    assert_eq!(&test.ui.inspect()["Focus"], &Json::Null);
     press_down(&mut test);
     let state = test.ui.inspect();
     let expected = format!(
-        r#"[{{"Path": "{HUD_PATH}", "InputMode": "game", "CancelAction": ""}},
+        r#"[{{"Path": "{HUD_PATH}", "InputMode": "game", "CancelAction": null}},
             {{"Path": "{MENU_PATH}", "InputMode": "menu", "CancelAction": "pause.resume"}}]"#
     );
-    assert_eq!(state.get("Screens"), &json(&expected));
-    assert_eq!(
-        state.get("Focus").get("Name").as_str(),
-        Some("pause.resume")
-    );
+    assert_eq!(state["Screens"], json(&expected));
+    assert_eq!(state["Focus"]["Name"].as_str(), Some("pause.resume"));
 }

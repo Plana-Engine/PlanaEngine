@@ -119,7 +119,7 @@ impl InteractionSlotItem {
         target.transform_point3(self.local_offset_m)
     }
     pub fn rotation_on(&self, target: &GlobalTransform) -> Quat {
-        let turn = Quat::from_axis_angle(Vec3::UP, Radians::from(self.local_yaw_deg).0);
+        let turn = Quat::from_axis_angle(Vec3::Y, Radians::from(self.local_yaw_deg).0);
         (target.rotation * turn).normalize()
     }
 }
@@ -274,7 +274,7 @@ pub struct Interactor {
     #[field(default = 0.1, at_least = 0.0)]
     pub probe_radius_m: f32,
     /// Local offset for BodyForward sweeps and line-of-sight rays
-    #[field(default = Vec3::UP)]
+    #[field(default = Vec3::Y)]
     pub probe_offset_m: Vec3,
     /// Hysteresis score bonus keeping the current proximity target across close boundaries
     #[field(default = 0.15, at_least = 0.0)]

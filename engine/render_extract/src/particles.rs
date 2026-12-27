@@ -206,7 +206,7 @@ fn particle_light(
     let offset_m = instance.axis * light.forward_offset_m;
     (intensity_lm > 0.0).then(|| LocalLight {
         direction: instance.axis,
-        color: color.xyz(),
+        color: color.truncate(),
         intensity: candela_from_lumens(intensity_lm)
             * weighted_exposure(exposure, light.exposure_weight),
         range_m: light.range_m,

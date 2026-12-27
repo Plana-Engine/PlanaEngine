@@ -26,7 +26,7 @@ use plana_world::components::{
 use plana_world::entity::EntityId;
 use plana_world::world_systems::choose_active_camera;
 
-use crate::arena::{ARENA, ArenaGame, Pause, Play, Round, write_text};
+use crate::arena::{ARENA, ArenaGame, Pause, Play, Round, TICK_SEC, write_text};
 use crate::sounds::{is_on, number, only_stream, streams, write_tone};
 
 const STAGE: &str = "game://sequences/stage.sequence.json";
@@ -77,7 +77,7 @@ fn stage_clip(duration_sec: f32) -> AnimationClip {
     let field = TargetProperty::EntityField;
     let color: [(f32, &[f32]); 2] = [(0.0, &[1.0, 0.0, 0.0]), (4.0, &[0.0, 0.0, 1.0])];
     add_channel(&mut clip, field, "DirectionalLight.Color", &color);
-    let down = rotation_facing(-Vec3::UP);
+    let down = rotation_facing(Vec3::NEG_Y);
     let down = [down.w, down.x, down.y, down.z];
     let rotation: [(f32, &[f32]); 2] = [(0.0, &down), (4.0, &down)];
     add_channel(&mut clip, field, "Transform.Rotation", &rotation);
@@ -193,7 +193,7 @@ fn is_near(a: f32, b: f32, margin: f32) -> bool {
     (a - b).abs() <= margin
 }
 fn on_orbit(yaw: f32) -> Vec3 {
-    Vec3::new(0.0, 1.0, 0.0) + Quat::from_axis_angle(Vec3::UP, yaw) * (Vec3::FORWARD * 3.0)
+    Vec3::new(0.0, 1.0, 0.0) + Quat::from_axis_angle(Vec3::Y, yaw) * (Vec3::NEG_Z * 3.0)
 }
 
 #[test]
@@ -207,15 +207,15 @@ fn camera_and_sun_follow_the_time_of_the_sequence() {
     assert!((place - on_orbit(0.25)).length() < 1e-5, "{place:?}");
     let camera = stage.world.expect::<Transform>(stage.camera).rotation;
     let to_target = (Vec3::new(0.0, 1.0, 0.0) - place).normalize();
-    assert!(is_near((camera * Vec3::FORWARD).dot(to_target), 1.0, 1e-5));
-    assert!(is_near((camera * Vec3::UP).y, 1.0, 1e-5));
+    assert!(is_near((camera * Vec3::NEG_Z).dot(to_target), 1.0, 1e-5));
+    assert!(is_near((camera * Vec3::Y).y, 1.0, 1e-5));
     let projection = stage.world.expect::<Projection>(stage.camera);
     assert!(is_near(projection.fov_y_deg.0, 35.0, 1e-4));
 
     let sun = stage.keyed_sun();
     assert!(sun.color_keyed && sun.rotation_keyed);
     assert!((sun.color - Vec3::new(0.75, 0.0, 0.25)).length() < 1e-5);
-    assert!(is_near((sun.rotation * Vec3::FORWARD).y, -1.0, 1e-5));
+    assert!(is_near((sun.rotation * Vec3::NEG_Z).y, -1.0, 1e-5));
     let authored = stage.world.expect::<DirectionalLight>(stage.sun);
     assert_eq!(authored.color, DirectionalLight::default().color);
 
@@ -485,7 +485,11 @@ fn a_track_animates_an_actor_even_in_a_pause() {
     world.insert(dancer, AnimationClipPlayer::default());
     stage.bind("Dancer", dancer);
 
-    let hips_x = |stage: &Stage| ShownPoses::of(&stage.world).model_matrices(dancer)[1].0[3].x;
+    let hips_x = |stage: &Stage| {
+        ShownPoses::of(&stage.world).model_matrices(dancer)[1]
+            .w_axis
+            .x
+    };
     let is_driven = |stage: &Stage| {
         let animator = stage.world.expect::<AnimatorRuntime>(dancer);
         animator.external_drive_applied
@@ -623,7 +627,7 @@ fn play_with_cutscene(play_on_start: bool) -> Play {
         "PlayOnStart": play_on_start,
     };
     let player = json_object! { "Transform": Json::object(), "SequencePlayer": player };
-    let mut entities = scene.get("Entities").elements().to_vec();
+    let mut entities = scene["Entities"].elements().to_vec();
     entities.push(entity("ShotCamera", camera));
     entities.push(entity("Cutscene", player));
     scene.set("Entities", Json::from(entities));
@@ -709,4 +713,35 @@ fn a_sequence_file_written_after_it_was_asked_for_plays() {
     write_text(&play, LATE, camera_only);
     play.frames(30);
     assert!(cutscene(&play).started);
+}
+
+#[test]
+fn a_rewind_into_a_cutscene_shows_what_it_showed_at_first() {
+    let mut play = play_with_cutscene(false);
+    let long_shot = SHOT.replace("\"TimeSec\": 1.0", "\"TimeSec\": 10.0");
+    write_text(&play, "game://sequences/shot.sequence.json", &long_shot);
+    play.load_scene("game://scenes/cutscene.scene.json")
+        .unwrap();
+    play.frames(120);
+    let target = play.world.entities().make_ref(named(&play, "Cutscene"));
+    play.world.send_request(SequencePlayRequest {
+        target,
+        time_sec: Some(0.0),
+        paused: false,
+    });
+    play.frames(300);
+    let shown = |play: &Play| {
+        let camera = play.world.expect::<Transform>(named(play, "ShotCamera"));
+        let run = cutscene(play);
+        assert!(run.is_running() && is_shot_active(play));
+        (camera.position, run.time_sec, play.simulation_state_hash())
+    };
+    let first = shown(&play);
+    play.frames(120);
+    let from_sec = play.rewind(420.0 * TICK_SEC).from_keyframe_sec.unwrap();
+    assert!(from_sec > 120.0 * TICK_SEC, "{from_sec}");
+    assert_eq!(shown(&play), first);
+    play.set_paused(false);
+    play.frames(330);
+    assert!(cutscene(&play).at_end && !is_shot_active(&play));
 }

@@ -2,6 +2,7 @@
 
 mod body_shapes;
 mod command_line;
+mod content;
 mod conventions;
 mod cooked_files;
 mod drawn_maps;
@@ -13,6 +14,7 @@ mod humanoid;
 mod ies;
 mod imports;
 mod material_files;
+mod mesh_emission;
 mod mesh_lods;
 mod mesh_tangents;
 mod mmd_rig;
@@ -23,6 +25,7 @@ mod skinned_mesh_space;
 mod sounds;
 mod terrain;
 mod textures;
+mod toon_materials;
 mod vmd;
 mod vrm_metadata;
 mod water_flow;
@@ -82,7 +85,7 @@ impl ContentFolder {
 
     fn try_cook_model(&self, input: &Path, key: &str) -> Result<GltfCookSummary> {
         let options = GltfCookOptions {
-            key: key.to_owned(),
+            key: Some(key.to_owned()),
             ..GltfCookOptions::default()
         };
         cook_gltf_file(input, &self.cooked(), &options)
@@ -176,7 +179,7 @@ fn quad([a, b, c, d]: [Vec3; 4]) -> [Vec3; 6] {
 /// A model of loose triangles. The cooked one faces the other way.
 fn triangles_model(corners: &[Vec3]) -> Vec<u8> {
     let mut glb = GlbWriter::default();
-    let values: Vec<f32> = corners.iter().flat_map(|at| at.to_array()).collect();
+    let values: Vec<f32> = corners.iter().flat_map(Vec3::to_array).collect();
     let positions = glb.add_floats("VEC3", corners.len(), &values);
     let primitive = json_object! {"attributes": json_object! {"POSITION": positions}};
     glb.append("meshes", json_object! {"primitives": vec![primitive]});

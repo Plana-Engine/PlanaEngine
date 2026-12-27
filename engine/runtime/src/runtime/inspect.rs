@@ -3,20 +3,27 @@
 use plana_anim::engine::AnimationEngine;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::reflect::{FieldFilter, FieldValue, NamedEnum};
 use plana_core::string_id::StringId;
 use plana_gameplay::camera_rig::inspect_camera_rigs;
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::PlayerInputs;
 use plana_physics::physics_world::PhysicsWorld;
+use plana_rhi::Gpu;
 use plana_world::entity::EntityId;
 
 use super::Runtime;
+use crate::sounds::inspect_sounds;
 
 type Inspect = fn(&Runtime) -> Json;
 
 const PARTS: &[(&str, Inspect)] = &[
     ("runtime", Runtime::inspect_run),
     ("world", |runtime| runtime.world.inspect()),
+    ("render", Runtime::inspect_renderer),
+    ("rhi", |runtime| {
+        runtime.gpu().map_or(Json::Null, Gpu::inspect)
+    }),
     ("platform", |runtime| runtime.platform.inspect()),
     ("vfs", |runtime| runtime.files.inspect()),
     ("watcher", |runtime| runtime.content.inspect_watcher()),
@@ -34,6 +41,7 @@ const PARTS: &[(&str, Inspect)] = &[
     ("camera_rig", |runtime| inspect_camera_rigs(&runtime.world)),
     ("game", Runtime::inspect_game),
     ("multiplayer", Runtime::inspect_multiplayer),
+    ("audio", |runtime| inspect_sounds(&runtime.world)),
     ("ui", |runtime| runtime.ui().inspect()),
     ("systems", |runtime| runtime.systems.inspect()),
 ];
@@ -70,8 +78,11 @@ impl Runtime {
 
     fn inspect_run(&self) -> Json {
         let rewind = self.rewind_position();
+        let loading = self.scene_load_progress();
+        let viewer = self.viewer_camera();
         json_object! {
             "Mode": if self.config.has_window() { "Window" } else { "Headless" },
+            "GraphicsActive": self.has_graphics(),
             "FixedTickHz": 1.0 / self.config.tick_sec(),
             "FixedTimestepSec": self.config.tick_sec(),
             "SimulationPaused": self.is_paused(),
@@ -82,6 +93,15 @@ impl Runtime {
                 "LengthSec": rewind.length_sec,
                 "TimeSec": rewind.current_sec,
                 "Seeking": rewind.seeking,
+            },
+            "SceneLoading": json_object! {
+                "Stage": loading.stage.name(),
+                "Assets": loading.assets,
+                "LoadedAssets": loading.loaded_assets,
+            },
+            "ViewerCamera": json_object! {
+                "Enabled": viewer.enabled,
+                "Position": viewer.pose.as_ref().map(|pose| pose.position.to_json(FieldFilter::All)),
             },
             "RandomSeed": self.world.entities().seed(),
             "Stats": json_object! {

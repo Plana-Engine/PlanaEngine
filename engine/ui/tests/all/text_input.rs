@@ -590,7 +590,7 @@ fn make_size_entry() -> Json {
         } else {
             r#""Node": {"Width": "100px", "Height": "60px", "OverflowX": "Scroll"}, "ChildOf": {"Parent": "row"}"#
         };
-        let entities = screen.entry("Entities");
+        let entities = &mut screen["Entities"];
         entities.push(json(&format!(
             r#"{{"Name": "{name}", "Components": {{{place}, "Panel": {{}}, "Button": {{"Style": "text_input"}},
                 "TextInput": {{"Style": "text_input"}}, "ScrollPosition": {{}},
@@ -687,6 +687,17 @@ fn a_field_of_many_lines_starts_new_ones_and_moves_between_them() {
     field.press(UiEditKey::Down);
     field.press(UiEditKey::Down);
     assert_eq!(field.last_edit().0, UiTextEdit::Below);
+}
+
+#[test]
+fn up_and_down_leave_the_one_line_of_a_field() {
+    let mut field = Field::edited();
+    field.typed("7");
+    field.press(UiEditKey::Up);
+    assert_eq!(field.last_edit().0, UiTextEdit::Above);
+    field.press(UiEditKey::Down);
+    assert_eq!(field.last_edit().0, UiTextEdit::Below);
+    assert_eq!(field.text(), "7");
 }
 
 #[test]

@@ -304,7 +304,8 @@ float4 SampleScreenReflection(GpuSceneGlobals Globals, float4 FragmentPosition) 
     if (HasGlass) {
         const float Traced = LinearizeSceneDepth(
             Globals, Lighting.ReflectionDepth
-                         .SampleLevel(Lighting.NearestClamp, FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, 0.0)
+                         .SampleLevel(Lighting.NearestClamp, FragmentCoordinate * Globals.ViewportSizeAndInverse.zw,
+                             0.0)
                          .r);
         const float Own = LinearizeSceneDepth(Globals, FragmentPosition.z);
         if (abs(Traced - Own) > Own * SameReflectorDepthShare) {
@@ -312,7 +313,8 @@ float4 SampleScreenReflection(GpuSceneGlobals Globals, float4 FragmentPosition) 
         }
     }
     float4 Reflection = Lighting.ScreenReflection
-                            .SampleLevel(Lighting.LinearClamp, FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, 0.0);
+                            .SampleLevel(Lighting.LinearClamp, FragmentCoordinate * Globals.ViewportSizeAndInverse.zw,
+                                0.0);
     return float4(max(Reflection.rgb, float3(0.0, 0.0, 0.0)), saturate(Reflection.a));
 }
 
@@ -936,7 +938,8 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
         if (Globals.HasBrdfLut != 0u) {
             EnvironmentBrdf = Lighting.BrdfLut
-                          .SampleLevel(Lighting.LinearClamp, float2(NdotV, Evaluated.Footprint.WidenRoughness(Roughness)), 0.0)
+                          .SampleLevel(Lighting.LinearClamp,
+                              float2(NdotV, Evaluated.Footprint.WidenRoughness(Roughness)), 0.0)
                           .rg;
         }
 

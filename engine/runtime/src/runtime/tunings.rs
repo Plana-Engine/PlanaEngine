@@ -76,7 +76,7 @@ impl Runtime {
     /// A change made while a rewind replays its ticks starts from the live values, not from those of the past.
     fn change_live_tuning(&mut self, name: &str, change: TuningChange) -> Result<()> {
         let live = self.replay.live_tuning_mut();
-        let live_file = live.and_then(|live| live.find(name).cloned());
+        let live_file = live.and_then(|live| live.get(name).cloned());
         if let Some(file) = live_file {
             self.change_tuning(name, TuningChange::File(file))?;
         }

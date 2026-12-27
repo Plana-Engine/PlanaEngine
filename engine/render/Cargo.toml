@@ -13,10 +13,13 @@ plana_asset.workspace = true
 plana_core.workspace = true
 plana_platform.workspace = true
 plana_rhi.workspace = true
+rustc-hash.workspace = true
 
 [dev-dependencies]
 plana_cooker.workspace = true
-png = "0.18"
+plana_physics.workspace = true
+plana_pictures.workspace = true
+plana_render_extract.workspace = true
 tempfile.workspace = true
 
 [lints]

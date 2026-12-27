@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use plana_agent::picture_file::{read_png, read_png_metadata};
 use plana_agent::recorder::RecordingOptions;
 use plana_agent::screenshot::save_screenshot;
 use plana_audio::{Sound, SoundCategory, write_wav_pcm16};
@@ -12,6 +11,7 @@ use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::uuid::Uuid;
+use plana_pictures::file::{read_png, read_png_metadata};
 use plana_platform::process::find_executable_on_path;
 use plana_render::Picture;
 use plana_runtime::sounds::Audio;
@@ -142,6 +142,30 @@ fn an_engine_without_a_renderer_refuses_pictures() {
 }
 
 #[test]
+fn the_renderer_tells_what_it_draws_and_on_what() {
+    let mut without = TestEngine::new();
+    for part in ["render", "rhi"] {
+        let state = without.call("engine_state", json_object! { "Part": part });
+        assert_eq!(state.unwrap(), Json::Null, "{part}");
+    }
+    let Some(mut studio) = Studio::open(SCENE, (192, 128)) else {
+        return;
+    };
+    studio.frames(3);
+    let render = studio.run("engine_state", json_object! { "Part": "render" });
+    assert_eq!(render["Width"].as_u64(), Some(192));
+    assert_eq!(render["Pictures"].as_u64(), Some(3));
+    assert_eq!(render["Instances"].as_u64(), Some(1), "the ball");
+    assert!(render["Triangles"].as_u64() > Some(100));
+    assert_eq!(render["LocalLights"].as_u64(), Some(0));
+    let card = studio.run("engine_state", json_object! { "Part": "rhi" });
+    assert_ne!(card.str_or("Name", ""), "");
+    let performance = studio.run("perf_inspect", Json::object());
+    let used = performance["Memory"]["GpuUsedMb"].as_f64();
+    assert!(used > Some(1.0), "{used:?}");
+}
+
+#[test]
 fn a_capture_from_another_place_leaves_the_camera_and_the_mode_alone() {
     let Some(mut studio) = Studio::open(SCENE, (192, 128)) else {
         return;
@@ -174,14 +198,11 @@ fn a_capture_from_another_place_leaves_the_camera_and_the_mode_alone() {
 
     let metadata = read_png_metadata(&studio.file("side.png")).unwrap();
     let metadata = Json::parse(metadata.unwrap().as_bytes()).unwrap();
-    assert_eq!(
-        metadata.get("View").to_compact_text(),
-        side.to_compact_text()
-    );
-    assert_near(metadata.get("DrawnCamera").get("Position").at(0), 6.0, 1e-9);
+    assert_eq!(metadata["View"].to_compact_text(), side.to_compact_text());
+    assert_near(&metadata["DrawnCamera"]["Position"][0], 6.0, 1e-9);
     let params = json_object! { "Path": "capture/side.png", "LoadScene": false };
     let restored = studio.run("capture_restore", params);
-    let mut warnings = restored.get("Warnings").elements().iter();
+    let mut warnings = restored["Warnings"].elements().iter();
     assert!(warnings.any(|warning| warning.as_str().unwrap().contains("LookAt")));
 
     let compare = json_object! {
@@ -193,13 +214,13 @@ fn a_capture_from_another_place_leaves_the_camera_and_the_mode_alone() {
 
     let params = json_object! { "VisualizationMode": "BaseColor", "IncludeBase64": true };
     let shown = studio.run("render_capture", params);
-    assert_eq!(shown.get("VisualizationMode").as_str(), Some("BaseColor"));
-    assert_eq!(shown.get("Path").as_str(), Some(""));
+    assert_eq!(shown["VisualizationMode"].as_str(), Some("BaseColor"));
+    assert_eq!(shown.get("Path"), Some(&Json::Null));
     assert!(shown.str_or("PngBase64", "").starts_with("iVBORw0KGgo"));
-    assert_eq!(shown.get("CenterPixelRgba").elements().len(), 4);
+    assert_eq!(shown["CenterPixelRgba"].elements().len(), 4);
     let shown = studio.run("render_capture", Json::object());
-    assert_eq!(shown.get("VisualizationMode").as_str(), Some("Lit"));
-    let luminance = shown.get("MeanLuminance").as_f64().unwrap();
+    assert_eq!(shown["VisualizationMode"].as_str(), Some("Lit"));
+    let luminance = shown["MeanLuminance"].as_f64().unwrap();
     assert!(luminance > 0.0 && luminance < 1.0, "{luminance}");
 
     let nowhere = json_object! { "View": view(1.0, 1.0, 0.0, 1.0) };
@@ -227,11 +248,11 @@ fn a_turnaround_shows_the_open_prefab_from_six_sides() {
     *shows_cameras(&mut studio) = true;
     let params = |uuid: &str| json_object! { "Path": "capture/crate.png", "Uuid": uuid };
     let sheet = studio.run("render_turnaround", params(""));
-    let views = sheet.get("Views").elements();
+    let views = sheet["Views"].elements();
     assert_eq!(views.len(), 6);
-    assert_eq!(views[1].get("Name").as_str(), Some("front"));
-    assert!(views[1].get("Position").at(2).as_f64().unwrap() < -1.0);
-    assert_near(sheet.get("BoundsMax").at(1), 1.5, 1e-6);
+    assert_eq!(views[1]["Name"].as_str(), Some("front"));
+    assert!(views[1]["Position"][2].as_f64().unwrap() < -1.0);
+    assert_near(&sheet["BoundsMax"][1], 1.5, 1e-6);
     let picture = studio.picture("crate.png");
     assert_eq!((picture.width, picture.height), (384, 256));
     assert_eq!(studio.camera(), camera);
@@ -260,8 +281,8 @@ fn a_thumbnail_frames_a_prefab_and_leaves_the_world_as_it_was() {
         }
     };
     let framed = studio.run("prefab_thumbnail", params("crate"));
-    assert_near(framed.get("BoundsMin").at(1), -0.5, 1e-6);
-    assert_near(framed.get("BoundsMax").at(1), 1.5, 1e-6);
+    assert_near(&framed["BoundsMin"][1], -0.5, 1e-6);
+    assert_near(&framed["BoundsMax"][1], 1.5, 1e-6);
     let picture = studio.picture("thumbnails/crate.png");
     assert_eq!((picture.width, picture.height), (128, 128));
     let pixels = picture.rgba8.as_chunks::<4>().0;
@@ -269,9 +290,9 @@ fn a_thumbnail_frames_a_prefab_and_leaves_the_world_as_it_was() {
 
     // A box of 1 m stands for what has no mesh, or none that can be read.
     let bare = studio.run("prefab_thumbnail", params("bare"));
-    assert_near(bare.get("BoundsMax").at(1), 0.5, 1e-6);
+    assert_near(&bare["BoundsMax"][1], 0.5, 1e-6);
     let unreadable = studio.run("prefab_thumbnail", params("unreadable"));
-    assert_near(unreadable.get("BoundsMin").at(1), -0.5, 1e-6);
+    assert_near(&unreadable["BoundsMin"][1], -0.5, 1e-6);
 
     std::fs::create_dir_all(studio.file("taken.png")).unwrap();
     let to = |path: &str| json_object! { "Prefab": CRATE, "Path": path };
@@ -313,12 +334,12 @@ fn a_recording_shows_an_effect_over_time_on_one_sheet() {
         "Path": "capture/sparks.png", "DurationSec": 1.0, "FramesPerSec": 20, "StillCount": 4,
     };
     let recorded = studio.run("render_record", params);
-    assert_eq!(recorded.get("Frames").as_u32(), Some(20));
-    assert!(recorded.get("VideoPath").is_null());
-    let stills = recorded.get("Stills").elements();
+    assert_eq!(recorded["Frames"].as_u32(), Some(20));
+    assert!(recorded["VideoPath"].is_null());
+    let stills = recorded["Stills"].elements();
     assert_eq!(stills.len(), 4);
-    assert_near(stills[3].get("AtSec"), 0.95, 1e-9);
-    assert_near(recorded.get("Sound").get("SilentSec"), 1.0, 1e-9);
+    assert_near(&stills[3]["AtSec"], 0.95, 1e-9);
+    assert_near(&recorded["Sound"]["SilentSec"], 1.0, 1e-9);
     assert!(studio.0.commands.runtime().is_paused());
     let sheet = studio.picture("sparks.png");
     assert_eq!((sheet.width, sheet.height), (640, 360));
@@ -352,8 +373,8 @@ fn a_recording_shows_an_effect_over_time_on_one_sheet() {
     assert!(commands.take_ended_recording().is_none());
     studio.frames(1);
     let ended = studio.0.commands.take_ended_recording().unwrap().unwrap();
-    assert_eq!(ended.get("Frames").as_u32(), Some(13));
-    assert_eq!(ended.get("Stills").elements().len(), 2);
+    assert_eq!(ended["Frames"].as_u32(), Some(13));
+    assert_eq!(ended["Stills"].elements().len(), 2);
     assert_eq!(studio.picture("open_end.png").height, 180);
 
     let commands = &mut studio.0.commands;
@@ -400,12 +421,12 @@ fn a_video_has_the_pictures_the_sound_and_the_moments() {
     }
     let sheet = json_object! { "Path": "capture/tone.png", "DurationSec": 1.0, "StillCount": 2 };
     let heard = studio.run("render_record", if has_ffmpeg { video } else { sheet });
-    let sound = heard.get("Sound");
-    assert_near(sound.get("PeakDb"), -6.0, 0.5);
-    assert_near(sound.get("Balance"), -1.0, 0.02);
-    assert_near(sound.get("SilentSec"), 0.5, 0.26);
-    assert!(sound.get("MiddleShare").as_f64().unwrap() > 0.5);
-    assert_eq!(sound.get("Levels").elements().len(), 4);
+    let sound = &heard["Sound"];
+    assert_near(&sound["PeakDb"], -6.0, 0.5);
+    assert_near(&sound["Balance"], -1.0, 0.02);
+    assert_near(&sound["SilentSec"], 0.5, 0.26);
+    assert!(sound["MiddleShare"].as_f64().unwrap() > 0.5);
+    assert_eq!(sound["Levels"].elements().len(), 4);
     if !has_ffmpeg {
         return;
     }
@@ -417,8 +438,8 @@ fn a_video_has_the_pictures_the_sound_and_the_moments() {
     assert_eq!(left, 2, "the video and its sheet");
     let moment = json_object! { "Path": "capture/tone.mp4", "AtSec": 0.2 };
     let read = studio.run("capture_read", moment);
-    assert_near(read.get("Metadata").get("AtSec"), 0.2, 1e-9);
-    assert!(read.get("Metadata").get("DrawnCamera").is_object());
+    assert_near(&read["Metadata"]["AtSec"], 0.2, 1e-9);
+    assert!(read["Metadata"]["DrawnCamera"].is_object());
 
     // A folder where the video should go.
     std::fs::create_dir_all(studio.file("taken.mp4/inside")).unwrap();

@@ -62,10 +62,20 @@ float3 MixedLayerColor(GpuSceneGlobals Globals, GpuMaterialData Material, float2
     return Color / Total;
 }
 
+// Always true. Without this read before the others, Mesa's software driver (25.2, which CI draws with) crashes when
+// rays drawn together read different textures: it keeps the address of the table for some of the rays only.
+bool IsTableThere() {
+    return Table.Textures[0].SampleLevel(Table.MaterialSampler, float2(0.0, 0.0), 0.0).a > 0.0;
+}
+
 // LightSourceShare is how much of the glow of a mesh the ray brings when a light already shines from that mesh.
 float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance, float TextureLod,
                 uint InstanceIndex, uint PrimitiveIndex, float2 Barycentrics, float LightSourceShare,
                 out bool OutBackFace) {
+    if (!IsTableThere()) {
+        OutBackFace = false;
+        return float3(0.0, 0.0, 0.0);
+    }
     GpuInstanceData Instance = Scene.Instances[InstanceIndex];
     GpuMaterialData Material =
         Scene.Materials[Instance.MaterialIndex];
@@ -106,10 +116,14 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     if (Material.LayerMaterials[0] != InvalidBindlessIndex) {
         BaseColor = MixedLayerColor(Globals, Material, Uv);
     }
-    float3 Emissive = TableTexture(Material.EmissiveBindlessIndex)
-                          .SampleLevel(Uv, TextureLod)
-                          .rgb *
-                      Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
+    float3 Emissive = Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
+    // Most surfaces do not glow. Reading the texture only for those that do also avoids a crash of Mesa 25.2.8's
+    // software driver, which this read caused after the one of the albedo.
+    if (any(Emissive > 0.0)) {
+        Emissive *= TableTexture(Material.EmissiveBindlessIndex)
+                        .SampleLevel(Uv, TextureLod)
+                        .rgb;
+    }
     if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
         Emissive *= LightSourceShare;
     }

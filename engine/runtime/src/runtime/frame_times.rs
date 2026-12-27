@@ -8,6 +8,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::NamedEnum;
 use plana_platform::process::process_memory_bytes;
+use plana_rhi::Gpu;
 use plana_world::debug_draw::DebugDraw;
 use plana_world::scheduler::Timing;
 use plana_world::system::{System, SystemStage};
@@ -87,6 +88,7 @@ impl TimedFrame {
 }
 
 /// The frame that runs now.
+#[derive(Clone)]
 struct RunningFrame {
     start: Instant,
     last_lap: Instant,
@@ -104,7 +106,7 @@ impl RunningFrame {
     }
 }
 
-/// What ran in the first `RuntimeConfig::warmup_frames` counts nowhere.
+#[derive(Clone)]
 pub struct FrameTimes {
     running: RunningFrame,
     pub frames: RepeatedTime,
@@ -219,16 +221,16 @@ fn ms_since(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }
 
+fn megabytes(bytes: u64) -> f64 {
+    bytes as f64 / f64::from(1 << 20)
+}
+
 impl Runtime {
     pub fn frame_times(&self) -> &FrameTimes {
         &self.times
     }
     pub fn long_frame_ms(&self) -> f64 {
         self.config.tick_sec() * 1000.0 * LONG_FRAME_TICKS
-    }
-
-    pub(super) fn is_warmed_up(&self) -> bool {
-        self.stats.frames >= self.config.warmup_frames
     }
 
     /// Those that ran, the one with the most total time first.
@@ -262,7 +264,6 @@ impl Runtime {
                 "TimedFrames": times.frames.count,
                 "LongFrames": times.long_frames,
                 "LongFrameThresholdMs": self.long_frame_ms(),
-                "WarmupFrames": self.config.warmup_frames,
                 "RecentFrames": times.recent().len(),
                 "RecentP50Ms": times.recent_percentile_ms(0.50),
                 "RecentP95Ms": times.recent_percentile_ms(0.95),
@@ -283,7 +284,7 @@ impl Runtime {
             },
             "CpuStagesMs": self.inspect_stage_times(),
             "SystemsMs": self.inspect_system_times(most_systems),
-            "Gpu": json_object! { "GraphicsActive": self.has_graphics() },
+            "Gpu": self.inspect_gpu_times(),
             "AudioOutput": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
             "World": json_object! {
                 "AliveEntities": self.world.entities().count(),
@@ -291,9 +292,23 @@ impl Runtime {
                 "HotReloadEvents": stats.files_reloaded,
             },
             "Memory": json_object! {
-                "ProcessMb": process_memory_bytes()
-                    .map_or(Json::Null, |bytes| (bytes as f64 / f64::from(1 << 20)).into()),
+                "ProcessMb": process_memory_bytes().map(megabytes),
+                "GpuUsedMb": self.gpu().and_then(Gpu::used_bytes).map(megabytes),
             },
+        }
+    }
+
+    fn inspect_gpu_times(&self) -> Json {
+        let Some(times) = self.gpu_times() else {
+            return json_object! { "GraphicsActive": false };
+        };
+        let passes = times.passes.iter();
+        json_object! {
+            "GraphicsActive": true,
+            "FrameTimeMs": times.frame_ms,
+            "Passes": passes
+                .map(|time| json_object! { "Name": time.pass, "DurationMs": time.ms })
+                .collect::<Vec<_>>(),
         }
     }
 

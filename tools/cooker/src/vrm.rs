@@ -13,7 +13,7 @@ use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::math::{Mat4, Vec3, extract_rotation, lerp};
+use plana_core::math::{FloatExt, Mat4, Vec3, extract_rotation};
 use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 use plana_core::srgb;
 
@@ -287,7 +287,7 @@ fn read_vrm0_blend_shape_group(group: &JsonObjectReader) -> Result<RawExpression
 /// VRM 0.x stores where the step from shade to light begins, so a lower shift is lit more; the engine reads the VRM
 /// 1.0 meaning, where a higher shift is lit more. Same formula as `UniVRM`'s `MToon10Migrator`.
 fn to_vrm1_shading_shift(shade_shift: f32, shade_toony: f32) -> f32 {
-    let fully_lit = lerp(1.0, shade_shift, shade_toony);
+    let fully_lit = 1.0_f32.lerp(shade_shift, shade_toony);
     (-(fully_lit + shade_shift) * 0.5).clamp(-1.0, 1.0)
 }
 
@@ -468,7 +468,7 @@ pub fn humanoid_faces_negative_z(
     let left_to_right_x = |left: BoneId, right: BoneId| {
         let place_x = |bone| {
             let node = avatar.joint_index(bone)?;
-            Some(node_global_bind[node as usize].0[3].x)
+            Some(node_global_bind[node as usize].w_axis.x)
         };
         place_x(left)
             .zip(place_x(right))

@@ -11,7 +11,7 @@ use crate::gltf::{Accessor, AnimationChannel, Gltf, GltfAnimation, KeyInterpolat
 use crate::gltf_cook::{GltfCookJob, decompose_trs};
 use plana_asset::animation::AnimationClip;
 use plana_core::error::Result;
-use plana_core::math::{Mat4, Quat, Vec3, max};
+use plana_core::math::{Mat4, Quat, Vec3};
 use plana_core::uuid::Uuid;
 
 struct ChannelSource<'a> {
@@ -64,14 +64,14 @@ fn sanitize_clip_identifier(raw_name: &str, fallback_index: usize) -> String {
 }
 
 fn append_key_times(gltf: &Gltf, times: &Accessor, clip: &mut AnimationClip) {
-    let mut latest = 0.0;
+    let mut latest = 0.0_f32;
     gltf.visit(times, |_, [time]: [f32; 1]| {
         if time.is_finite() {
-            latest = max(latest, time);
+            latest = latest.max(time);
         }
         clip.keyframe_times.push(latest);
     });
-    clip.duration_sec = max(clip.duration_sec, latest);
+    clip.duration_sec = clip.duration_sec.max(latest);
 }
 
 fn append_rotation_keys(
@@ -120,7 +120,7 @@ fn append_vector_keys(
             key = if is_scale {
                 above.scale * key
             } else {
-                (above.matrix * key.extend(1.0)).xyz()
+                (above.matrix * key.extend(1.0)).truncate()
             };
         }
         out.extend(key.to_array());

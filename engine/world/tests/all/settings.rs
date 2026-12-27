@@ -59,7 +59,7 @@ fn settings_refuse_what_they_do_not_know() {
 #[test]
 fn old_settings_are_upgraded_and_newer_ones_refused() {
     const WRAP_QUALITY: SchemaUpgradeStep = |root| {
-        let Some(quality) = root.find("GraphicsQuality").cloned() else {
+        let Some(quality) = root.get("GraphicsQuality").cloned() else {
             bail!("GraphicsQuality: missing");
         };
         root.set("Graphics", json_object! { "Quality": quality });

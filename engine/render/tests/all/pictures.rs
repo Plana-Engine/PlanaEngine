@@ -183,7 +183,7 @@ pub fn sunlit_shapes() -> RenderScene {
     };
     ball.tint_color = Vec4::new(0.8, 0.25, 0.2, 1.0);
     let mut cube = object(3, BuiltinMesh::Box, WorldPosition::new(1.3, 0.5, -0.4));
-    cube.placement.rotation = Quat::from_axis_angle(Vec3::UP, 0.6);
+    cube.placement.rotation = Quat::from_axis_angle(Vec3::Y, 0.6);
     scene.objects = vec![ground, ball, cube];
     scene
 }
@@ -228,14 +228,13 @@ impl MadeMaterial {
     }
 }
 
-fn object_of(material: &str, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
+pub fn object_of(material: &str, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
     let shape = ObjectShape::Builtin {
         mesh,
         checker: false,
     };
     SceneObject {
         material: Some(StringId::new(material)),
-        wait_for_assets: true,
         ..SceneObject::new(0, shape, placement)
     }
 }
@@ -311,57 +310,17 @@ pub fn mean_luma(picture: &Picture, columns: Range<u32>, rows: Range<u32>) -> f6
     lumas.sum::<f64>() / count
 }
 
-fn save(path: &Path, picture: &Picture) {
-    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
-    let mut encoder = png::Encoder::new(file, picture.width, picture.height);
-    encoder.set_color(png::ColorType::Rgba);
-    let mut writer = encoder.write_header().unwrap();
-    writer.write_image_data(&picture.rgba8).unwrap();
+/// Of any color of any pixel, from 0 to 255.
+pub fn largest_difference(a: &Picture, b: &Picture) -> u8 {
+    assert_eq!(a.rgba8.len(), b.rgba8.len());
+    let colors = a.rgba8.iter().zip(&b.rgba8);
+    colors.map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0)
 }
 
-fn open_reference(name: &str) -> Picture {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/pictures")
-        .join(name);
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut decoder = png::Decoder::new(file);
-    decoder.set_transformations(png::Transformations::ALPHA);
-    let mut reader = decoder.read_info().unwrap();
-    let mut rgba8 = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut rgba8).unwrap();
-    assert_eq!(info.color_type, png::ColorType::Rgba);
-    Picture {
-        width: info.width,
-        height: info.height,
-        rgba8,
-    }
-}
-
-/// The drawn picture is left beside the build for a look at it.
+#[track_caller]
 pub fn assert_looks_like(picture: &Picture, name: &str) {
-    /// Graphics devices round differently, most of all where they filter a texture.
-    const LARGEST_DIFFERENCE: u8 = 2;
-    const DIFFERENT_SHARE: f64 = 0.005;
-    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    save(&path, picture);
-    let reference = open_reference(name);
-    assert_eq!(
-        (picture.width, picture.height),
-        (reference.width, reference.height)
-    );
-    let is_different = |(a, b): &(&[u8], &[u8])| {
-        a.iter()
-            .zip(*b)
-            .any(|(a, b)| a.abs_diff(*b) > LARGEST_DIFFERENCE)
-    };
-    let pixels = picture.rgba8.chunks(4).zip(reference.rgba8.chunks(4));
-    let count = pixels.filter(is_different).count();
-    let share = count as f64 / f64::from(picture.width * picture.height);
-    assert!(
-        share <= DIFFERENT_SHARE,
-        "{count} pixels differ: {}",
-        path.display()
-    );
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pictures");
+    plana_pictures::reviewed::assert_looks_like(picture, &folder.join(name));
 }
 
 fn logged(is_wanted: impl Fn(&str) -> bool) -> Vec<String> {

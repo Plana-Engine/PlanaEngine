@@ -30,9 +30,9 @@ use crate::EditorCommands;
 use crate::command::EditorCommand;
 use crate::entity_links::find_target;
 use crate::image_sheet::{PixelRect, draw_part, filled_picture};
-use crate::picture_file::{encode_png, save_png};
 use crate::recorder::{RecordingOptions, show_cameras};
 use crate::world_editor::refused;
+use plana_pictures::file::{encode_png, save_png};
 
 pub fn commands() -> Vec<EditorCommand> {
     vec![
@@ -102,7 +102,7 @@ impl View {
             position: self.position,
             ..Transform::default()
         };
-        pose.look_at(self.look_at, Vec3::UP);
+        pose.look_at(self.look_at, Vec3::Y);
         Ok(pose)
     }
 }
@@ -153,9 +153,11 @@ fn capture(commands: &mut EditorCommands, params: Capture) -> Result<Json> {
         path => Some(find_writable_capture_png(runtime, path)?),
     };
     let (picture, mut metadata) = in_mode(runtime, params.visualization_mode, |runtime| {
-        let picture = match &pose {
-            Some(pose) => runtime.draw_settled_picture_from(pose)?,
-            None => runtime.draw_settled_picture()?,
+        let picture = if let Some(pose) = &pose {
+            runtime.draw_settled_picture_from(pose)?
+        } else {
+            let picture = runtime.draw_settled_picture()?;
+            runtime.draw_window_picture()?.unwrap_or(picture)
         };
         Ok((picture, runtime.capture_metadata()))
     })?;
@@ -165,14 +167,11 @@ fn capture(commands: &mut EditorCommands, params: Capture) -> Result<Json> {
     if let Some(file) = &file {
         save_png(file, &picture, Some(&metadata))?;
     }
-    let mode = metadata
-        .get("Tuning")
-        .get("render")
-        .get("VisualizationMode");
+    let mode = &metadata["Tuning"]["render"]["VisualizationMode"];
     let mut answer = json_object! {
         "Width": picture.width,
         "Height": picture.height,
-        "Path": file.map(|file| path_text(&file)).unwrap_or_default(),
+        "Path": file.map(|file| path_text(&file)),
         "MeanLuminance": mean_luminance(&picture),
         "CenterPixelRgba": center_pixel(&picture),
         "VisualizationMode": mode.clone(),
@@ -299,8 +298,8 @@ fn active_lens(world: &World) -> Projection {
 /// How far an entity is turned to the side.
 fn heading_of(world: &World, entity: EntityId) -> Quat {
     let place = world.get::<GlobalTransform>(entity);
-    let forward = place.map_or(Vec3::FORWARD, |place| place.rotation * Vec3::FORWARD);
-    Quat::from_axis_angle(Vec3::UP, (-forward.x).atan2(-forward.z))
+    let forward = place.map_or(Vec3::NEG_Z, |place| place.rotation * Vec3::NEG_Z);
+    Quat::from_axis_angle(Vec3::Y, (-forward.x).atan2(-forward.z))
 }
 
 /// The middle square of each picture, and how many pixels wide it is there.

@@ -42,28 +42,35 @@ pub struct ContentFolder {
     /// What the names of its files begin with.
     pub root: &'static str,
     pub folder: PathBuf,
+    cooked: PathBuf,
     manifest: Json,
 }
 
 impl ContentFolder {
-    /// Fails when nothing in the folder is cooked.
-    pub fn open(root: &'static str, folder: &Path) -> Result<Self> {
-        let manifest = load_manifest(&manifest_path_in(&folder.join("cooked")))?;
+    /// `cooked` is the folder that this content was cooked into.
+    pub fn open(root: &'static str, folder: &Path, cooked: &Path) -> Result<Self> {
+        let manifest = load_manifest(&manifest_path_in(cooked))?;
         Ok(Self {
             root,
             folder: folder.to_owned(),
+            cooked: cooked.to_owned(),
             manifest,
         })
     }
     pub fn assets(&self) -> &Json {
-        self.manifest.get("Assets")
+        &self.manifest["Assets"]
     }
     pub fn models(&self) -> &Json {
-        self.manifest.get("Models")
+        &self.manifest["Models"]
     }
     pub fn file_of(&self, name: &str) -> PathBuf {
         self.folder
             .join(name.strip_prefix(self.root).unwrap_or(name))
+    }
+    /// The file of an asset that the manifest lists as "cooked/<file>".
+    pub fn cooked_file(&self, cooked_path: &str) -> PathBuf {
+        let name = cooked_path.strip_prefix("cooked/").unwrap_or(cooked_path);
+        self.cooked.join(name)
     }
     pub fn has_file(&self, name: &str) -> bool {
         self.file_of(name).is_file()
@@ -124,14 +131,14 @@ impl<'a> AssetFollower<'a> {
     }
 
     fn follow_name(&mut self, name: &str) -> Result<()> {
-        if let Some(asset) = self.content.assets().find(name) {
+        if let Some(asset) = self.content.assets().get(name) {
             let cooked_path = cooked_path_of(asset);
             self.cooked_paths.insert(cooked_path.to_owned());
             self.add_skeleton_and_avatar(name);
             // A cooked mesh names its materials and a material its textures, in the metadata of the cooked file.
-            return self.add_names_in_file(&self.content.folder.join(cooked_path));
+            return self.add_names_in_file(&self.content.cooked_file(cooked_path));
         }
-        if let Some(model) = self.content.models().find(name) {
+        if let Some(model) = self.content.models().get(name) {
             self.add_names(model.to_compact_text().as_bytes());
         }
         if name.ends_with(".json") && self.content.has_file(name) {

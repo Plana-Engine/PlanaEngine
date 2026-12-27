@@ -347,10 +347,10 @@ impl SourceFiles {
 fn read_stamps(folder: &Path) -> Option<FileStamps> {
     let root = read_json_file(&folder.join(STAMP_FILE)).ok()?;
     let stamps = root.members().iter().filter_map(|(file, stamp)| {
-        let time_ns = u64::try_from(stamp.get("Time").as_i64()?).unwrap_or_default();
+        let time_ns = u64::try_from(stamp["Time"].as_i64()?).unwrap_or_default();
         let stamp = FileStamp {
             write_time: SystemTime::UNIX_EPOCH + Duration::from_nanos(time_ns),
-            size_bytes: stamp.get("Size").as_u64()?,
+            size_bytes: stamp["Size"].as_u64()?,
         };
         Some((file.clone(), stamp))
     });

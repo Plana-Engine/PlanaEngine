@@ -264,7 +264,7 @@ fn the_hud_shows_the_prompt_the_memo_in_hand_and_the_keys() {
     assert!(shown.memo_shown && !shown.prompt_shown);
     assert_eq!(shown.memo_text, "memo.front_desk_note");
 
-    hotel.look_toward(Vec3::FORWARD);
+    hotel.look_toward(Vec3::NEG_Z);
     hotel.ticks(1);
     assert!(!hud(&hotel).memo_shown);
 

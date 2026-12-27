@@ -12,7 +12,6 @@ use crate::water_simulation::{
     SettledWaterFlow, WaterFlowSimulation, WaterSource, settle_water_flow,
 };
 use crate::water_surface::{make_water_surface_mesh, spread_foam};
-use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::WATER_FLOW_SUFFIX;
 use plana_asset::water_flow::WaterFlowMap;
 use plana_core::error::{Result, ResultContext};
@@ -88,7 +87,7 @@ fn settle_river(
     Ok(RiverOnGrid { terrain, flow })
 }
 
-fn pack(map: &WaterFlowMap, source_hash: Uuid) -> Result<Cooked> {
+pub fn pack(map: &WaterFlowMap, source_hash: Uuid) -> Result<Cooked> {
     let chunks = [
         Chunk::new(chunk::WATER_FLOW_HEADER, bytemuck::bytes_of(&map.header)),
         Chunk::new(chunk::WATER_FLOW_CELLS, bytemuck::cast_slice(&map.cells)),
@@ -198,16 +197,11 @@ pub struct WaterFlowCookSummary {
 pub fn cook_water_flow_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     force: bool,
 ) -> Result<WaterFlowCookSummary> {
-    let key = if key.is_empty() {
-        format!("engine://water/{}", files::file_name_text(input))
-    } else {
-        key.to_owned()
-    };
+    let key = files::choose_key(key, "water", input)?;
     let surface_mesh_key = format!("{key}/surface");
-    check_asset_key(&key)?;
     let text = read_file(input)?;
     let description = parse_description(&text)?;
     let terrain = load_cooked_terrain(output, &description.terrain)?;

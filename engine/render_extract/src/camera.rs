@@ -3,13 +3,13 @@
 use plana_anim::shown_pose::ShownPoses;
 use plana_asset::humanoid::BoneId;
 use plana_core::angle::Radians;
-use plana_core::math::{Mat4, Vec3, mix, smoothing_blend};
+use plana_core::math::{FloatExt, Mat4, Vec3, smoothing_blend};
 use plana_render::camera::{Camera as RenderCamera, Projection as RenderProjection};
 use plana_render::scene::RenderScene;
 use plana_world::SystemParam;
 use plana_world::components::{
-    Camera, DepthOfField, DepthOfFieldRuntime, Environment, Exposure, FreeFlyCamera,
-    GlobalTransform, Projection, ProjectionKind, Transform,
+    Camera, DepthOfField, DepthOfFieldRuntime, Environment, Exposure, GlobalTransform, Projection,
+    ProjectionKind,
 };
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::entity::EntityId;
@@ -24,55 +24,12 @@ use crate::toon::Toon;
 
 const MIN_FOCUS_DISTANCE_M: f32 = 0.05;
 
-/// The camera of a person who looks around in the Editor.
-#[derive(Clone, Debug, Default)]
-pub struct ViewerCamera {
-    pub enabled: bool,
-    /// None until it is first drawn: it starts at the camera of the game.
-    pub pose: Option<Transform>,
-    pub controls: FreeFlyCamera,
-    /// Its own lens: what is set on the game camera shows in the game.
-    pub lens: Projection,
-    pub cut_serial: u32,
-}
-
-impl ViewerCamera {
-    pub(crate) fn place(&mut self, game_camera: &DrawnCamera) -> &Transform {
-        self.pose.get_or_insert_with(|| {
-            self.cut_serial = self.cut_serial.wrapping_add(1);
-            let mut pose = Transform::default();
-            if game_camera.entity.is_some() {
-                pose.position = game_camera.pose.position;
-                pose.rotation = game_camera.pose.rotation;
-            } else {
-                pose.position = RenderCamera::default().world_origin;
-            }
-            pose
-        })
-    }
-
-    pub(crate) fn show(&self, scene: &mut RenderScene) {
-        let Some(pose) = &self.pose else {
-            return;
-        };
-        let pose = GlobalTransform {
-            position: pose.position,
-            rotation: pose.rotation,
-            ..GlobalTransform::default()
-        };
-        scene.camera = render_camera(&pose, &self.lens, scene.camera.aspect_ratio);
-        scene.camera_cut_key = cut_key(Viewer::Editor, self.cut_serial);
-        scene.post_process.depth_of_field.enabled = false;
-        scene.post_process.motion_blur.enabled = false;
-    }
-}
-
-enum Viewer {
+pub(crate) enum Viewer {
     Game = 1,
     Editor = 2,
 }
 
-fn cut_key(viewer: Viewer, serial: u32) -> u64 {
+pub(crate) fn cut_key(viewer: Viewer, serial: u32) -> u64 {
     (viewer as u64) << 32 | u64::from(serial)
 }
 
@@ -137,7 +94,7 @@ impl FocusTargets<'_> {
         let to_world =
             Mat4::from_scale_rotation_translation(place.scale, place.rotation, Vec3::ZERO);
         let lift_m = self.toon.get().face.center_height_m * place.scale.y.abs();
-        Some((to_world * head.0[3]).xyz() + place.rotation * Vec3::UP * lift_m)
+        Some((to_world * head.w_axis).truncate() + place.rotation * Vec3::Y * lift_m)
     }
 }
 
@@ -167,7 +124,7 @@ pub(crate) fn camera_focus(
             && focus.cut_serial == cut_serial;
         focus.focus_distance_m = if follows {
             let blend = smoothing_blend(lens.focus_smoothing_per_sec, delta_sec);
-            mix(focus.focus_distance_m, wanted_m, blend)
+            focus.focus_distance_m.lerp(wanted_m, blend)
         } else {
             wanted_m
         };

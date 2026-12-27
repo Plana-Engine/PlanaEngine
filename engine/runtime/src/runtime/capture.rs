@@ -39,8 +39,8 @@ impl Runtime {
                 "Dirty": build.dirty,
                 "Config": build.config,
             },
-            "GameModule": self.game_name().unwrap_or_default(),
-            "Scene": self.scene_path().unwrap_or_default(),
+            "GameModule": self.game_name(),
+            "Scene": self.scene_path(),
             "UnsavedSceneEditEntities": self.scene_edits().len(),
             "MaterialOverrides": self.changed_material_looks().len(),
             "Frame": self.stats.frames,
@@ -58,8 +58,7 @@ impl Runtime {
 
     fn camera_to_json(&self, camera: EntityId) -> Json {
         let mut entity = self.world.entity_to_json(camera, FieldFilter::Saved);
-        entity
-            .entry("Components")
+        entity["Components"]
             .members_mut()
             .retain(|name, _| CAMERA_COMPONENTS.contains(&name.as_str()));
         entity

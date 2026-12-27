@@ -34,6 +34,14 @@ use crate::wind::BlowingWind;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FrameCounts {
     pub instances: u32,
+    /// Of the main view, before what cannot be seen is left out.
+    pub triangles: u64,
+    /// Surfaces that cannot be drawn together with others: transparent ones, eyes and brows, and surface code of games.
+    pub single_draws: u32,
+    pub local_lights: u32,
+    /// The views of local lights that shadows are drawn for.
+    pub local_shadows: u32,
+    pub light_beams: u32,
     /// Of meshes that stand in the scene many times, those near enough to be seen.
     pub mesh_copies: u32,
     /// Moved by bones and morph targets.
@@ -108,13 +116,6 @@ impl Frame<'_> {
     pub fn draw(mut self, purpose: FramePurpose) -> Result<DrawnFrame> {
         let content = self.gather()?;
         let mut shared = self.share(&content)?;
-        self.world.sea.record(
-            self.gpu,
-            &mut self.encoder,
-            &shared,
-            &self.assets.geometry,
-            &self.world.deform.moved.buffer,
-        )?;
         self.lap("sky light");
         self.record_shadows(&content, &shared)?;
         self.lap("shadows");

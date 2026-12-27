@@ -9,13 +9,13 @@
 //!   --no-http-mcp          takes no MCP server over HTTP
 //!   --system-prompt        takes the client's instructions as a system prompt
 //!
-//! A prompt that contains one of these gets that answer, any other an echo with one tool call:
+//! A prompt with a line that begins with one of these gets that answer, any other an echo with one tool call:
 //!   "please exit"  ends with code 3
 //!   "sign out"     loses its account
 //!   "wait"         none until it is cancelled
 //!   "ask"          a permission question, then the choice
 //!   "fail"         an error
-//!   "in steps"     two tool calls with words between them
+//!   "do it in steps"  two tool calls with words between them
 //!   "show setup"   the folder and MCP servers it was given
 
 use std::io::{BufRead as _, Write as _};
@@ -114,12 +114,12 @@ fn modes() -> Json {
 impl FakeAgent {
     /// Returns the code with which the program ends.
     fn take(&mut self, message: &Json) -> Option<ExitCode> {
-        let (id, params) = (message.get("id"), message.get("params"));
+        let (id, params) = (&message["id"], &message["params"]);
         match message.str_or("method", "") {
             "" => {
                 let prompt = self.open_prompt.take()?;
-                let outcome = message.get("result").get("outcome");
-                match outcome.get("optionId").as_str() {
+                let outcome = &message["result"]["outcome"];
+                match outcome["optionId"].as_str() {
                     Some(choice) => {
                         say("agent_message_chunk", &format!("chose {choice}"));
                         end_turn(&prompt, "end_turn");
@@ -192,13 +192,13 @@ impl FakeAgent {
             capabilities.set("sessionCapabilities", session);
         }
         let method = |id: &str, name: &str| json_object! {"id": id, "name": name};
-        let auth = params.get("clientCapabilities").get("auth");
+        let auth = &params["clientCapabilities"]["auth"];
         let sign_ins = if self.account_file.is_none() {
             vec![
                 method("fake-key", "API key"),
                 method("fake-login", "Fake login"),
             ]
-        } else if auth.get("terminal").as_bool() == Some(true) {
+        } else if auth["terminal"].as_bool() == Some(true) {
             let mut program = method("fake-program", "Fake account");
             program.set("type", "terminal");
             program.set("args", vec!["--sign-in"]);
@@ -217,9 +217,10 @@ impl FakeAgent {
     }
 
     fn answer(&mut self, id: &Json, params: &Json) -> Option<ExitCode> {
-        let blocks = params.get("prompt").elements().iter();
+        let blocks = params["prompt"].elements().iter();
         let prompt: String = blocks.map(|block| block.str_or("text", "")).collect();
-        let has = |text: &str| prompt.contains(text);
+        // The output of a build has such words too.
+        let has = |text: &str| prompt.lines().any(|line| line.starts_with(text));
         if has("please exit") {
             return Some(ExitCode::from(3));
         }
@@ -248,7 +249,7 @@ impl FakeAgent {
             emit(json_object! {"id": "permission-1", "method": method, "params": params});
         } else if has("fail") {
             fail(id, -32603, "Fake failure", "no reason");
-        } else if has("in steps") {
+        } else if has("do it in steps") {
             say("agent_message_chunk", "I will look at the scene first.");
             call_tool(
                 "step_1",

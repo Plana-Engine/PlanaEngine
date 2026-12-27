@@ -121,7 +121,6 @@ pub fn solid_box(center: [f32; 3], size: [f32; 3]) -> SceneObject {
     };
     SceneObject {
         tint_color: Vec4::new(0.8, 0.8, 0.8, 1.0),
-        wait_for_assets: true,
         ..SceneObject::new(0, shape, placement)
     }
 }
@@ -137,7 +136,7 @@ fn two_rooms(camera_x: f64) -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::new(camera_x, 1.0, 0.0);
     scene.camera.forward = Vec3::new(0.2, 1.0, 0.3).normalize();
-    scene.camera.up = Vec3::FORWARD;
+    scene.camera.up = Vec3::NEG_Z;
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.post_process.auto_exposure_enabled = false;
     scene.environment.sun_intensity = 0.0;
@@ -157,7 +156,7 @@ fn two_rooms(camera_x: f64) -> RenderScene {
         ..SpotLight::default()
     });
     scene.local_lights = vec![LocalLight {
-        direction: -Vec3::UP,
+        direction: Vec3::NEG_Y,
         intensity: 40.0,
         range_m: 10.0,
         volumetric_scale: 0.0,
@@ -761,7 +760,7 @@ fn the_edges_of_a_dark_closed_room_do_not_reflect_the_sky_outside() {
         volume.half_extents_m += Vec3::splat(0.1);
     }
     scene.camera.forward = Vec3::new(1.0, 0.6, 0.3).normalize();
-    scene.camera.up = Vec3::UP;
+    scene.camera.up = Vec3::Y;
     scene.post_process.anti_aliasing = AntiAliasingMode::Taa;
     scene.post_process.screen_reflections.quality = ScreenReflectionQuality::High;
     scene.post_process.screen_reflections.max_roughness = 1.0;

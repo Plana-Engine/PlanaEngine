@@ -2,7 +2,7 @@
 //! proportions puts them inside it.
 
 use plana_asset::humanoid::{Avatar, BoneId};
-use plana_core::math::{Quat, Vec3, mix};
+use plana_core::math::{FloatExt, Quat, Vec3, normalize_or_identity};
 
 use crate::pose::{JointCapsule, JointTransform};
 
@@ -168,7 +168,7 @@ fn depth_m(capsule: &JointCapsule, point_m: Vec3) -> f32 {
         1.0
     };
     let past_end = along_m * ((line_share - share) * bulge);
-    mix(capsule.start_radius_m, capsule.end_radius_m, share) - (from_line + past_end).length()
+    capsule.start_radius_m.lerp(capsule.end_radius_m, share) - (from_line + past_end).length()
 }
 
 /// How far a sphere has to move along a direction to leave the body.
@@ -197,7 +197,12 @@ fn push_out_m(
 fn turn_between(from: Vec3, to: Vec3) -> Quat {
     let lengths = (from.dot(from) * to.dot(to)).sqrt();
     let axis = from.cross(to);
-    Quat::from_xyzw(axis.x, axis.y, axis.z, lengths + from.dot(to)).normalize()
+    normalize_or_identity(Quat::from_xyzw(
+        axis.x,
+        axis.y,
+        axis.z,
+        lengths + from.dot(to),
+    ))
 }
 
 fn limit_swing(swing: Quat) -> Quat {

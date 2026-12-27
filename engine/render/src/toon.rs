@@ -1,7 +1,7 @@
 //! What all toon characters share: the settings of their look, and the images their colors are looked up in.
 
 use plana_core::NamedEnum;
-use plana_core::math::{Vec3, mix, smoothstep};
+use plana_core::math::{FloatExt, Vec3};
 use plana_rhi::{Gpu, wgpu};
 
 use crate::gpu_types::GpuSceneGlobals;
@@ -220,7 +220,7 @@ fn rgba8(color: Vec3, alpha: f32) -> [u8; 4] {
 fn bake_ramps(rows: &RampRows) -> Vec<[u8; 4]> {
     let edge = |amount: f32, softness: f32, x: f32| {
         let softness = softness.max(1e-3);
-        smoothstep(amount - softness, amount + softness, x)
+        x.smoothstep(amount - softness, amount + softness)
     };
     let lit = |row: &ToonRampRow, x| {
         let amount = edge(
@@ -237,7 +237,7 @@ fn bake_ramps(rows: &RampRows) -> Vec<[u8; 4]> {
             x,
         );
         rgba8(
-            mix(row.second_shade_tint, row.first_shade_tint, first),
+            row.second_shade_tint.lerp(row.first_shade_tint, first),
             first,
         )
     };
@@ -261,12 +261,12 @@ fn bake_mat_cap() -> Vec<[u8; 4]> {
         for x in 0..MAT_CAP_SIZE {
             let (x, y) = (across(x), -across(y));
             let normal = Vec3::new(x, y, (1.0 - (x * x + y * y).min(1.0)).sqrt());
-            let reflected = Vec3::FORWARD - normal * (2.0 * normal.dot(Vec3::FORWARD));
-            let sky = smoothstep(-0.3, -0.08, y);
-            let horizon = smoothstep(0.08, 0.16, y) * (1.0 - smoothstep(0.42, 0.56, y));
-            let highlight = smoothstep(0.8, 0.88, reflected.dot(key_light));
+            let reflected = Vec3::NEG_Z - normal * (2.0 * normal.dot(Vec3::NEG_Z));
+            let sky = y.smoothstep(-0.3, -0.08);
+            let horizon = y.smoothstep(0.08, 0.16) * (1.0 - y.smoothstep(0.42, 0.56));
+            let highlight = reflected.dot(key_light).smoothstep(0.8, 0.88);
             let fresnel = (1.0 - normal.z).powi(3);
-            let value = mix(0.12, 0.4, sky) + 0.55 * horizon + highlight + 0.22 * fresnel;
+            let value = 0.12_f32.lerp(0.4, sky) + 0.55 * horizon + highlight + 0.22 * fresnel;
             pixels.push(rgba8(Vec3::splat(value.min(1.0)), 1.0));
         }
     }

@@ -665,9 +665,9 @@ fn orbit_pose(clip: &AnimationClip, time_sec: f32) -> Option<CameraPose> {
         ChannelKeys::new(clip, orbit)?.sample_array(time_sec)?;
     let angles = Vec3::new(pitch.to_degrees(), yaw.to_degrees(), roll.to_degrees());
     let toward_camera = quat_from_pitch_yaw_roll_deg(angles);
-    let half_turn = Quat::from_axis_angle(Vec3::UP, std::f32::consts::PI);
+    let half_turn = Quat::from_axis_angle(Vec3::Y, std::f32::consts::PI);
     Some(CameraPose {
-        position: Vec3::new(x, y, z) + toward_camera * (Vec3::FORWARD * distance_m),
+        position: Vec3::new(x, y, z) + toward_camera * (Vec3::NEG_Z * distance_m),
         rotation: (toward_camera * half_turn).normalize(),
         fov_y: (fov_y.is_finite() && fov_y > 0.0).then_some(Degrees(fov_y)),
     })

@@ -70,7 +70,7 @@ impl ProgramFolder {
 fn door(runtime: &Runtime) -> Json {
     let door = runtime.world.find_by_name("LobbyDoor").unwrap();
     let entity = runtime.world.entity_to_json(door, FieldFilter::All);
-    entity.get("Components").get("Door").clone()
+    entity["Components"]["Door"].clone()
 }
 fn failure<T>(result: Result<T>) -> String {
     result.err().expect("it fails").message
@@ -92,12 +92,12 @@ fn a_built_game_takes_over_the_running_world() {
 
     for _ in 0..3 {
         let before = (door(&runtime), runtime.tick());
-        assert_eq!(before.0.get("Open").as_bool(), Some(true));
+        assert_eq!(before.0["Open"].as_bool(), Some(true));
         assert_eq!(library.reload(&mut runtime).unwrap(), [""; 0]);
         assert_eq!((door(&runtime), runtime.tick()), before);
         runtime.step_frames(FRAMES_PAST_A_KEYFRAME).unwrap();
         assert_eq!(runtime.tick(), before.1 + FRAMES_PAST_A_KEYFRAME);
-        assert_eq!(door(&runtime).get("Open").as_bool(), Some(true));
+        assert_eq!(door(&runtime)["Open"].as_bool(), Some(true));
     }
     assert_eq!(folder.count_copies_of(std::process::id()), 4);
 }

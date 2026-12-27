@@ -1,5 +1,6 @@
 // Every struct and constant the renderer shares with its shaders, written once: the build makes Rust structs of this
-// file, so the two sides cannot disagree. Shader buffers use scalar layout, which places these member types as Rust does.
+// file, so the two sides cannot disagree. Shader buffers use scalar layout, which places these member types as Rust
+// does.
 #include "RenderModes.slang"
 
 typealias u32 = uint;
@@ -819,6 +820,10 @@ struct GpuParticleEmitter {
     Vec4 SourceAndPull = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 SourceAxisAndSwirl = {0.0f, 0.0f, -1.0f, 0.0f};
     Vec4 SpawnRingAndEndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 FirstDraw = 0u; // each particle has a place of its own among the draws
+    u32 Reserved0 = 0u;
+    u32 Reserved1 = 0u;
+    u32 Reserved2 = 0u;
 };
 
 struct GpuParticleSpawn {

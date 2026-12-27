@@ -7,10 +7,10 @@ publish.workspace = true
 
 [dependencies]
 bytemuck.workspace = true
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 crash-handler = "0.8"
 dunce = "1"
 flate2 = "1.1"
+jiff = "1"
 log.workspace = true
 memchr.workspace = true
 memory-stats = "1.2"
@@ -47,6 +47,8 @@ rustix = { version = "1", features = ["process"] }
 [target.'cfg(windows)'.dependencies]
 backtrace = "0.3"
 process-wrap = { version = "11.1", default-features = false, features = ["std", "creation-flags", "job-object", "kill-on-drop"] }
+# The last three are what the launcher's file dialog adds: with others, a rebuild after a build of the workspace compiles
+# the engine again.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
@@ -56,6 +58,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_RemoteDesktop",
     "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
 ] }
 
 [dev-dependencies]

@@ -10,7 +10,7 @@ use plana_core::asset_path::{MaterialPath, MeshPath};
 use plana_core::error::{Error, ErrorCode};
 use plana_core::math::{Vec4, WorldPosition};
 use plana_platform::file_system::FileSystem;
-use plana_platform::platform::PlatformMode;
+use plana_platform::platform::{PlatformMode, WindowPlacement};
 use plana_render::Picture;
 use plana_rhi::find_shader_compiler;
 use plana_runtime::config::{GraphicsMode, HeadlessClock, RuntimeConfig};
@@ -24,7 +24,7 @@ use crate::ui_videos::{VIDEO, disk_with_video, intro};
 const SIZE: (u32, u32) = (320, 180);
 
 /// `None` on a machine that cannot draw.
-fn open(disk: Disk, mode: PlatformMode) -> Option<Play> {
+pub fn open(disk: Disk, mode: PlatformMode) -> Option<Play> {
     open_with(disk, mode, |_| {})
 }
 pub fn open_with(
@@ -54,7 +54,7 @@ pub fn open_with(
     let runtime = Runtime::new(config, Some(Box::new(ArenaGame)))
         .inspect_err(|error| println!("SKIP: {error}"))
         .ok()?;
-    let mut play = Play::running(runtime, disk);
+    let mut play = Play::of(runtime, disk);
     let camera = play.world.spawn("Eye");
     play.world.insert(camera, at(0.0, 1.0, 5.0));
     play.world.insert(camera, Camera::default());
@@ -81,7 +81,7 @@ fn at(x: f64, y: f64, z: f64) -> Transform {
 }
 
 /// The color of the pixel at this part of the width and height.
-fn color(picture: &Picture, x: f32, y: f32) -> [u8; 3] {
+pub fn color(picture: &Picture, x: f32, y: f32) -> [u8; 3] {
     let column = (x * picture.width as f32) as usize;
     let row = (y * picture.height as f32) as usize;
     let first = (row * picture.width as usize + column) * 4;
@@ -103,7 +103,7 @@ fn an_engine_without_a_renderer_takes_no_pictures() {
     for error in refused {
         assert_eq!(error.code, ErrorCode::Unsupported);
     }
-    assert!(play.capture_metadata().get("DrawnCamera").is_null());
+    assert!(play.capture_metadata()["DrawnCamera"].is_null());
 }
 
 #[test]
@@ -127,9 +127,9 @@ fn a_settled_picture_shows_the_world_and_does_not_depend_on_what_was_drawn_befor
     assert_eq!((play.tick(), play.simulation_state_hash()), (tick, state));
 
     let known = play.capture_metadata();
-    assert_eq!(known.get("SimTick").as_u64(), Some(tick));
-    assert_eq!(known.get("Camera").get("Name").as_str(), Some("Eye"));
-    assert!(known.get("DrawnCamera").get("Position").is_array());
+    assert_eq!(known["SimTick"].as_u64(), Some(tick));
+    assert_eq!(known["Camera"]["Name"].as_str(), Some("Eye"));
+    assert!(known["DrawnCamera"]["Position"].is_array());
 }
 
 #[test]
@@ -356,6 +356,21 @@ fn a_window_shows_the_game() {
     }
     let ball = play.world.spawn("Second ball");
     play.world.insert(ball, at(1.0, 1.0, 0.0));
+    play.frames(5);
+    let picture = play.draw_picture(true).unwrap();
+    assert!(is_red(color(&picture, 0.5, 0.5)));
+
+    let whole = play.platform().window_placement().unwrap();
+    for (width, height) in [(1, 1), (3, 701), (999, 1), (333, 77)] {
+        let placement = WindowPlacement {
+            width,
+            height,
+            ..whole
+        };
+        play.platform().set_window_placement(placement);
+        play.frames(5);
+    }
+    play.platform().set_window_placement(whole);
     play.frames(5);
     let picture = play.draw_picture(true).unwrap();
     assert!(is_red(color(&picture, 0.5, 0.5)));

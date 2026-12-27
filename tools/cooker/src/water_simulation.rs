@@ -6,7 +6,7 @@
 use crate::terrain_grid::WaterTerrain;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
-use plana_core::math::{Vec2, clamp, max, min};
+use plana_core::math::Vec2;
 use rayon::prelude::*;
 
 const GRAVITY_MPS2: f32 = 9.81;
@@ -123,8 +123,8 @@ fn limited_slope(before: f32, center: f32, after: f32) -> f32 {
     let backward = MINMOD_SHARPNESS * (center - before);
     let forward = MINMOD_SHARPNESS * (after - center);
     let central = 0.5 * (after - before);
-    let smaller_side = min(backward.abs(), forward.abs());
-    let smallest = min(smaller_side, central.abs());
+    let smaller_side = backward.abs().min(forward.abs());
+    let smallest = smaller_side.min(central.abs());
     if backward * forward > 0.0 {
         smallest.copysign(central)
     } else {
@@ -222,29 +222,20 @@ fn face_flux(before: &CellSides, after: &CellSides) -> FaceFlux {
 
 fn flux_over_ground(before_cell: &CellSides, after_cell: &CellSides) -> FaceFlux {
     let (before, after) = (&before_cell.high, &after_cell.low);
-    let lower_surface = min(before.surface, after.surface);
-    let bed = min(
-        max(before.surface - before.depth, after.surface - after.depth),
-        lower_surface,
-    );
-    let depth_before = clamp(before.surface - bed, 0.0, before.depth);
-    let depth_after = clamp(after.surface - bed, 0.0, after.depth);
+    let lower_surface = before.surface.min(after.surface);
+    let bed = (before.surface - before.depth)
+        .max(after.surface - after.depth)
+        .min(lower_surface);
+    let depth_before = (before.surface - bed).min(before.depth).max(0.0);
+    let depth_after = (after.surface - bed).min(after.depth).max(0.0);
     let wave_before = (GRAVITY_MPS2 * depth_before).sqrt();
     let wave_after = (GRAVITY_MPS2 * depth_after).sqrt();
-    let fastest = max(
-        max(
-            before.velocity_across + wave_before,
-            after.velocity_across + wave_after,
-        ),
-        0.0,
-    );
-    let slowest = min(
-        min(
-            before.velocity_across - wave_before,
-            after.velocity_across - wave_after,
-        ),
-        0.0,
-    );
+    let fastest = (before.velocity_across + wave_before)
+        .max(after.velocity_across + wave_after)
+        .max(0.0);
+    let slowest = (before.velocity_across - wave_before)
+        .min(after.velocity_across - wave_after)
+        .min(0.0);
     let spread = fastest - slowest;
 
     let mut mass = 0.0;
@@ -437,12 +428,10 @@ impl Grid {
                 let push_z = low_z.momentum_after - high_z.momentum_before + low_x.momentum_along
                     - high_x.momentum_along;
                 let inflow = low_x.mass - high_x.mass + low_z.mass - high_z.mass;
-                let depth = max(
-                    old.depth
-                        + step_per_cell * inflow
-                        + step_sec * self.source_depth_per_sec[index],
-                    0.0,
-                );
+                let depth = (old.depth
+                    + step_per_cell * inflow
+                    + step_sec * self.source_depth_per_sec[index])
+                    .max(0.0);
                 let mut new = State {
                     depth,
                     ..State::default()
@@ -504,7 +493,7 @@ impl Grid {
             &mut rows.corrected,
         );
 
-        let mut fastest = 0.0;
+        let mut fastest = 0.0_f32;
         for row in begin..end {
             let span = self.reached[row];
             for index in row * self.stride + span.begin..row * self.stride + span.end {
@@ -522,11 +511,9 @@ impl Grid {
                     total.depth += average_weight * f64::from(new.depth);
                     total.discharge_x += average_weight * f64::from(new.discharge_x);
                     total.discharge_z += average_weight * f64::from(new.discharge_z);
-                    let discharge = max(new.discharge_x.abs(), new.discharge_z.abs());
-                    fastest = max(
-                        fastest,
-                        discharge / new.depth + (GRAVITY_MPS2 * new.depth).sqrt(),
-                    );
+                    let discharge = new.discharge_x.abs().max(new.discharge_z.abs());
+                    fastest =
+                        fastest.max(discharge / new.depth + (GRAVITY_MPS2 * new.depth).sqrt());
                 }
                 next[own] = new;
             }
@@ -615,7 +602,7 @@ impl WaterFlowSimulation {
             .iter()
             .flatten()
             .copied()
-            .fold(f32::MAX, min);
+            .fold(f32::MAX, f32::min);
         let stride = terrain.cell_count_x as usize + 2;
         let row_count = terrain.cell_count_z as usize + 2;
         let cell_count = stride * row_count;
@@ -690,10 +677,8 @@ impl WaterFlowSimulation {
     pub fn fill_to(&mut self, surface_height_m: f32) {
         for index in 0..self.grid.current.len() {
             if self.grid.has_ground[index] {
-                let depth = max(
-                    surface_height_m - self.height_offset_m - self.grid.ground[index],
-                    0.0,
-                );
+                let depth =
+                    (surface_height_m - self.height_offset_m - self.grid.ground[index]).max(0.0);
                 self.grid.current[index] = State {
                     depth,
                     ..State::default()
@@ -726,10 +711,8 @@ impl WaterFlowSimulation {
                 }
                 let surface_height_m =
                     other_terrain.ground_heights_m[other].unwrap_or(0.0) + water.depth_m;
-                let depth = max(
-                    surface_height_m - self.height_offset_m - self.grid.ground[index],
-                    0.0,
-                );
+                let depth =
+                    (surface_height_m - self.height_offset_m - self.grid.ground[index]).max(0.0);
                 let discharge = water.discharge_xz_square_m_per_sec * (depth / water.depth_m);
                 self.grid.current[index] = State {
                     depth,
@@ -780,7 +763,7 @@ impl WaterFlowSimulation {
         self.strips
             .iter()
             .map(|strip| strip.fastest_wave)
-            .reduce(max)
+            .reduce(f32::max)
             .unwrap_or(0.0)
     }
 
@@ -789,13 +772,10 @@ impl WaterFlowSimulation {
         self.sums.fill(Sum::default());
         let mut elapsed_sec = 0.0;
         while elapsed_sec < duration_sec {
-            let step_sec = min(f64::from(self.next_step_sec), duration_sec - elapsed_sec);
+            let step_sec = f64::from(self.next_step_sec).min(duration_sec - elapsed_sec);
             let fastest = self.step_once(step_sec as f32, step_sec / duration_sec);
             self.next_step_sec = if fastest > 0.0 {
-                min(
-                    MAX_STEP_SEC,
-                    COURANT_NUMBER * self.grid.cell_size_m / fastest,
-                )
+                MAX_STEP_SEC.min(COURANT_NUMBER * self.grid.cell_size_m / fastest)
             } else {
                 MAX_STEP_SEC
             };

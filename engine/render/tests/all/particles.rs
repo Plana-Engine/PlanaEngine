@@ -28,7 +28,7 @@ pub fn emitter(key: u64, origin: WorldPosition) -> ParticleEmitter {
         effect_key: key,
         max_particles: 256,
         origin,
-        axis: Vec3::UP,
+        axis: Vec3::Y,
         moves_with_effect: false,
         spawns_continuously: false,
         cone_half_angle_radians: 0.0,
@@ -98,6 +98,7 @@ fn grey(value: f32, alpha: f32) -> Vec4 {
 }
 
 /// One step for each frame, in which every emitter spawns this many particles.
+/// They count from 1: the tests share a renderer, and the step 0 of a scene without particles may be the last it drew.
 fn emit(scene: &mut RenderScene, frame: u32, emitters: Vec<(ParticleEmitter, u32)>) {
     scene.elapsed_sec = STEP_SEC * frame as f32;
     scene.particle_frame = u64::from(frame) + 1;
@@ -236,7 +237,7 @@ fn ribbons_and_meshes_fly() {
             let turn = 0.25 * f64::from(frame);
             let ribbon = ParticleEmitter {
                 shape: ParticleShape::Ribbon,
-                axis: Vec3::UP,
+                axis: Vec3::Y,
                 speed_mps: Vec2::new(0.1, 0.1),
                 lifetime_sec: Vec2::new(0.35, 0.35),
                 size_m: Vec2::new(0.2, 0.2),

@@ -88,7 +88,7 @@ pub(crate) fn resolve_camera_shake(
     let turn = |axis: f64, around: Vec3| Quat::from_axis_angle(around, swing(axis) * angle);
     ShakePose {
         offset_m: Vec3::new(swing(0.0), swing(1.0), 0.0) * (shake.max_offset_m * amount),
-        turn: turn(4.0, -Vec3::FORWARD) * turn(3.0, Vec3::UP) * turn(2.0, Vec3::RIGHT),
+        turn: turn(4.0, Vec3::Z) * turn(3.0, Vec3::Y) * turn(2.0, Vec3::X),
     }
 }
 

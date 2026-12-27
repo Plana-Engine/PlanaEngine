@@ -148,7 +148,8 @@ BlockedRectLights TraceMain(FullscreenOutput Input) {
     Result.Specular = 0.0;
     if (DeviceDepth < 1.0) {
         const float3 GeomN =
-            CameraRelativeFromScreenView(Globals, ReconstructScreenViewNormal(Uv, ViewP, Push.Screen.InverseResolution));
+            CameraRelativeFromScreenView(Globals,
+                ReconstructScreenViewNormal(Uv, ViewP, Push.Screen.InverseResolution));
         const float3 P = CameraRelativeFromScreenView(Globals, ViewP);
         const PrepassSurface Surface = PrepassSurface.Unpack(
             Pass.NormalRoughness.SampleLevel(Pass.NearestClamp, Uv, 0.0));

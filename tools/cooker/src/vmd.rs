@@ -13,11 +13,11 @@ use crate::format::{
 use crate::skeleton::{self, JointOrder, NodeTree};
 use crate::vrm;
 use plana_asset::animation::AnimationClip;
-use plana_asset::manifest::check_asset_key;
 use plana_core::bail;
+use plana_core::bytes::to_hex;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::math::{Quat, Vec3, max, min, slerp_shortest};
+use plana_core::math::{FloatExt, Quat, Vec3};
 use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 use plana_platform::disk::{path_text, read_file};
 
@@ -374,15 +374,19 @@ impl BakedTrack {
             0.0
         };
         if metric == SampleMetric::QuatAngle {
-            let lerped = slerp_shortest(self.quat_at(from), self.quat_at(to), alpha);
+            let lerped = self.quat_at(from).slerp(self.quat_at(to), alpha);
             let between =
                 Quat::from_xyzw(-lerped.x, -lerped.y, -lerped.z, lerped.w) * self.quat_at(probe);
-            return 2.0 * min(1.0, Vec3::new(between.x, between.y, between.z).length()).asin();
+            return 2.0
+                * Vec3::new(between.x, between.y, between.z)
+                    .length()
+                    .min(1.0)
+                    .asin();
         }
-        let mut worst = 0.0;
+        let mut worst = 0.0_f32;
         for ((a, b), p) in self.at(from).iter().zip(self.at(to)).zip(self.at(probe)) {
             let lerped = a + ((b - a) * alpha);
-            worst = max(worst, (lerped - p).abs());
+            worst = worst.max((lerped - p).abs());
         }
         worst
     }
@@ -455,12 +459,6 @@ fn hex_to_bytes(hex: &str) -> Name {
         .map(|pair| Some((nibble(pair[0])? << 4) | nibble(pair[1])?))
         .collect();
     bytes.unwrap_or_default()
-}
-
-fn bytes_to_hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .fold(String::new(), |text, byte| text + &format!("{byte:02x}"))
 }
 
 fn truncated(name: &Name, length: usize) -> Name {
@@ -694,16 +692,17 @@ fn tick_times(last_frame: u32, rate_hz: f32) -> Vec<f32> {
     let ticks = ((duration * f64::from(rate_hz)) - 1e-6).ceil() as u64;
     let mut times = Vec::with_capacity(ticks as usize + 1);
     for tick in 0..=ticks {
-        times.push(min(duration, tick as f64 / f64::from(rate_hz)) as f32);
+        times.push(duration.min(tick as f64 / f64::from(rate_hz)) as f32);
     }
     times
 }
 
 #[derive(Clone)]
 pub struct VmdCookOptions {
-    pub key: String,
-    /// Cooked key prefix of the target model. Morph channels target its mesh 0, the converter's single mesh.
-    pub model_prefix: String,
+    /// `None` = "engine://motions/<file name>".
+    pub key: Option<String>,
+    /// What the keys of the cooked model start with. `None` = "engine://models/<file name>".
+    pub model_prefix: Option<String>,
     pub sample_rate_hz: f32,
     pub translation_tolerance: f32,
     pub rotation_tolerance: f32,
@@ -714,8 +713,8 @@ pub struct VmdCookOptions {
 impl Default for VmdCookOptions {
     fn default() -> Self {
         Self {
-            key: String::new(),
-            model_prefix: String::new(),
+            key: None,
+            model_prefix: None,
             sample_rate_hz: 60.0,
             translation_tolerance: 1e-4,
             rotation_tolerance: 1e-4,
@@ -747,15 +746,11 @@ struct Baker<'a> {
     stats: VmdCookStats,
 }
 
-fn mix(from: f32, to: f32, amount: f32) -> f32 {
-    from + ((to - from) * amount)
-}
-
 impl Baker<'_> {
     fn bake_bones(&mut self) {
         for (name, raw_keys) in keys_by_name(&self.motion.bones, |key| &key.name) {
             let Some(bone) = self.binding.bones_by_name.get(&name) else {
-                self.stats.unmatched_bones.push(bytes_to_hex(&name));
+                self.stats.unmatched_bones.push(to_hex(&name));
                 continue;
             };
             let keys = sorted_unique_keys(&raw_keys);
@@ -766,14 +761,10 @@ impl Baker<'_> {
             for &time in &self.times {
                 let (previous, next, alpha) = find_segment(&keys, time * VMD_FRAMES_PER_SECOND);
                 let offset = std::array::from_fn(|axis| {
-                    mix(
-                        previous.position[axis],
-                        next.position[axis],
-                        bone_curve(&next.curves, axis, alpha),
-                    )
+                    previous.position[axis]
+                        .lerp(next.position[axis], bone_curve(&next.curves, axis, alpha))
                 });
-                let turn = slerp_shortest(
-                    Quat::from_array(previous.rotation_xyzw),
+                let turn = Quat::from_array(previous.rotation_xyzw).slerp(
                     Quat::from_array(next.rotation_xyzw),
                     bone_curve(&next.curves, 3, alpha),
                 );
@@ -817,7 +808,7 @@ impl Baker<'_> {
         let mut bound = Vec::new();
         for (name, raw_keys) in keys_by_name(&self.motion.morphs, |key| &key.name) {
             match self.binding.morphs_by_name.get(&name) {
-                None => self.stats.unmatched_morphs.push(bytes_to_hex(&name)),
+                None => self.stats.unmatched_morphs.push(to_hex(&name)),
                 Some(targets) => bound.push((targets, sorted_unique_keys(&raw_keys))),
             }
         }
@@ -832,7 +823,7 @@ impl Baker<'_> {
             for (targets, keys) in &bound {
                 // Morph keys interpolate linearly in MMD.
                 let (previous, next, alpha) = find_segment(keys, time * VMD_FRAMES_PER_SECOND);
-                let weight = mix(previous.weight, next.weight, alpha);
+                let weight = previous.weight.lerp(next.weight, alpha);
                 for &(target, scale) in *targets {
                     sample[target as usize] += weight * scale;
                 }
@@ -889,25 +880,17 @@ impl Baker<'_> {
                 continue;
             }
             let target = std::array::from_fn(|axis| {
-                mix(
-                    previous.target[axis],
-                    next.target[axis],
-                    camera_curve(&next.curves, axis, alpha),
-                )
+                previous.target[axis]
+                    .lerp(next.target[axis], camera_curve(&next.curves, axis, alpha))
             });
             let turn = camera_curve(&next.curves, 3, alpha);
             let rotation =
-                std::array::from_fn(|axis| mix(previous.rotation[axis], next.rotation[axis], turn));
-            let distance = mix(
-                previous.distance,
-                next.distance,
-                camera_curve(&next.curves, 4, alpha),
-            );
-            let fov = mix(
-                previous.fov_deg as f32,
-                next.fov_deg as f32,
-                camera_curve(&next.curves, 5, alpha),
-            );
+                std::array::from_fn(|axis| previous.rotation[axis].lerp(next.rotation[axis], turn));
+            let distance = previous
+                .distance
+                .lerp(next.distance, camera_curve(&next.curves, 4, alpha));
+            let fov = (previous.fov_deg as f32)
+                .lerp(next.fov_deg as f32, camera_curve(&next.curves, 5, alpha));
             track.push(time, &camera_values(target, rotation, distance, fov), false);
         }
         let reduced = track.reduced(
@@ -967,7 +950,7 @@ impl Baker<'_> {
     fn bake_ik(&mut self) {
         for (name, raw_keys) in keys_by_name(&self.motion.iks, |key| &key.name) {
             let Some(bone) = self.binding.ik_bones_by_name.get(&name) else {
-                self.stats.unmatched_bones.push(bytes_to_hex(&name));
+                self.stats.unmatched_bones.push(to_hex(&name));
                 continue;
             };
             let mut track = BakedTrack::new(1);
@@ -1004,6 +987,7 @@ fn camera_values(
 pub fn bake_vmd_motion(
     vmd: &[u8],
     model_gltf_json: &[u8],
+    model_prefix: &str,
     options: &VmdCookOptions,
 ) -> Result<(AnimationClip, VmdCookStats)> {
     let motion = parse_vmd(vmd)?;
@@ -1036,13 +1020,9 @@ pub fn bake_vmd_motion(
         clip,
         stats: VmdCookStats::default(),
     };
-    let model = if options.model_prefix.is_empty() {
-        "model"
-    } else {
-        &options.model_prefix
-    };
     baker.bake_bones();
-    baker.bake_morphs(&files::cooked_mesh_key(model, 0));
+    // The converter puts everything into one mesh.
+    baker.bake_morphs(&files::cooked_mesh_key(model_prefix, 0));
     baker.bake_camera();
     baker.bake_lights();
     baker.bake_ik();
@@ -1069,35 +1049,23 @@ pub fn cook_vmd_file(
     output: &Path,
     options: &VmdCookOptions,
 ) -> Result<VmdCookSummary> {
-    for key in [&options.key, &options.model_prefix] {
-        if !key.is_empty() {
-            check_asset_key(key)?;
-        }
-    }
+    let key = files::choose_key(options.key.as_deref(), "motions", vmd)?;
+    let model_prefix = files::choose_model_prefix(options.model_prefix.as_deref(), model)?;
     let vmd_bytes = read_file(vmd).context("cannot open motion")?;
     let model_bytes = read_file(model).context("cannot open model")?;
-    let resolved = VmdCookOptions {
-        model_prefix: files::resolve_model_prefix(&options.model_prefix, model),
-        ..options.clone()
-    };
-    let (mut clip, stats) =
-        bake_vmd_motion(&vmd_bytes, &model_bytes, &resolved).context(path_text(vmd))?;
+    let (mut clip, stats) = bake_vmd_motion(&vmd_bytes, &model_bytes, &model_prefix, options)
+        .context(path_text(vmd))?;
     clip.clip_name = path_text(Path::new(vmd.file_stem().unwrap_or_default()));
 
-    let rate = format!("{:.6}", resolved.sample_rate_hz);
+    let rate = format!("{:.6}", options.sample_rate_hz);
     let source = [
         &vmd_bytes,
         &model_bytes,
-        resolved.model_prefix.as_bytes(),
+        model_prefix.as_bytes(),
         rate.as_bytes(),
     ]
     .concat();
     let cooked = cook_animation_data(&clip, format::content_hash(&source))?;
-    let key = if options.key.is_empty() {
-        format!("engine://motions/{}", files::file_name_text(vmd))
-    } else {
-        options.key.clone()
-    };
     let file =
         files::write_cooked_asset(output, &key, AssetKind::Animation, &cooked, options.force)?;
     Ok(VmdCookSummary {

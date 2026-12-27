@@ -83,7 +83,7 @@ pub struct BodyBuoyancyRequest {
     /// A point of the water surface; the body is in the water below it
     pub water_surface: WorldPosition,
     /// World-space direction out of the water at that point
-    #[field(default = Vec3::UP)]
+    #[field(default = Vec3::Y)]
     pub water_normal: Vec3,
     /// World-space velocity of the water
     pub water_velocity_mps: Vec3,

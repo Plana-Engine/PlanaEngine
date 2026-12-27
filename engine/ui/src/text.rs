@@ -8,7 +8,6 @@ use parley::{
     FontContext, FontFamily, FontFamilyName, Layout, LayoutContext, OverflowWrap, StyleProperty,
     TextWrapMode, WordBreak,
 };
-use plana_core::hash::FastMap;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_core::ui_draw::NO_TEXTURE;
@@ -18,6 +17,7 @@ use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::Entities;
 use plana_world::world::params::{Res, SrvMut};
+use rustc_hash::FxHashMap;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, MetadataProvider as _};
 
@@ -86,10 +86,10 @@ struct FontHeight {
 pub(crate) struct TextService {
     files: Rc<dyn Files>,
     /// `None` for one that did not load.
-    fonts: FastMap<String, Option<FontHeight>>,
+    fonts: FxHashMap<String, Option<FontHeight>>,
     font_context: FontContext,
     layout_context: LayoutContext<()>,
-    texts: FastMap<EntityId, ShownText>,
+    texts: FxHashMap<EntityId, ShownText>,
     pub atlas: GlyphAtlas,
     pub atlas_texture: u32,
     pub reported: ReportedOnce,
@@ -130,13 +130,13 @@ impl TextService {
         };
         Self {
             files,
-            fonts: FastMap::default(),
+            fonts: FxHashMap::default(),
             font_context: FontContext {
                 collection: Collection::new(options),
                 ..FontContext::default()
             },
             layout_context: LayoutContext::new(),
-            texts: FastMap::default(),
+            texts: FxHashMap::default(),
             atlas: GlyphAtlas::new(atlas_size_pixels),
             atlas_texture: NO_TEXTURE,
             reported: ReportedOnce::default(),

@@ -13,6 +13,7 @@ use plana_core::math::{Quat, Vec3};
 use crate::{ContentFolder, assert_fails, assert_near, run_cooker};
 
 // Names in Shift JIS.
+const MODEL: &str = "engine://models/test";
 const CENTER: &[u8] = b"\x83\x5a\x83\x93\x83\x5e\x81\x5b"; // センター
 const LEFT_LEG_IK: &[u8] = b"\x8d\xb6\x91\xab\x82\x68\x82\x6a"; // 左足ＩＫ
 const AA: &[u8] = b"\x82\xa0"; // あ
@@ -186,11 +187,8 @@ fn motion() -> Vec<u8> {
 }
 
 fn bake(vmd: &[u8], model: &Json) -> Result<(AnimationClip, VmdCookStats)> {
-    let options = VmdCookOptions {
-        model_prefix: "engine://models/test".to_owned(),
-        ..VmdCookOptions::default()
-    };
-    bake_vmd_motion(vmd, model.to_compact_text().as_bytes(), &options)
+    let model = model.to_compact_text();
+    bake_vmd_motion(vmd, model.as_bytes(), MODEL, &VmdCookOptions::default())
 }
 
 fn find_channel<'a>(
@@ -226,7 +224,7 @@ fn sample(clip: &AnimationClip, property: TargetProperty, target: &str, time_sec
     }
     if property == TargetProperty::Rotation {
         let quat = |key: &[f32]| Quat::from_array(key.try_into().unwrap());
-        let turned = plana_core::math::slerp_shortest(quat(from), quat(to), share);
+        let turned = quat(from).slerp(quat(to), share);
         return turned.to_array().to_vec();
     }
     let mixed = from.iter().zip(to);
@@ -312,7 +310,7 @@ fn light_and_ik_keys_are_baked() {
     assert_eq!(color, [1.0, 0.0, 0.0]);
     let rotation = sample(&clip, EntityField, "Transform.Rotation", 1.0);
     let sun = Quat::from_xyzw(rotation[1], rotation[2], rotation[3], rotation[0]);
-    assert_near((sun * Vec3::FORWARD).y, -1.0, NEAR);
+    assert_near((sun * Vec3::NEG_Z).y, -1.0, NEAR);
 
     let leg = find_channel(&clip, IkEnabled, "mmd_2").unwrap();
     assert_eq!(leg.interpolation, Interpolation::Step);
@@ -399,7 +397,7 @@ fn a_model_without_the_converters_rig_table_and_a_cut_off_motion_are_refused() {
 fn sections_are_read_to_their_exact_size_and_a_cut_off_one_is_named() {
     // A motion that parses fails next on the model, so that error means the motion was accepted.
     let bake = |vmd: &VmdWriter| {
-        bake_vmd_motion(&vmd.0, b"not json", &VmdCookOptions::default()).map(|_| ())
+        bake_vmd_motion(&vmd.0, b"not json", MODEL, &VmdCookOptions::default()).map(|_| ())
     };
     const PARSED: &str = "model is not valid glTF JSON";
 
@@ -440,7 +438,7 @@ fn sections_are_read_to_their_exact_size_and_a_cut_off_one_is_named() {
 fn the_start_of_a_motion_file_is_checked() {
     let bake = |vmd: &[u8]| {
         let model = br#"{"extras": {"mmd": {"bones": []}}}"#;
-        bake_vmd_motion(vmd, model, &VmdCookOptions::default()).map(|_| ())
+        bake_vmd_motion(vmd, model, MODEL, &VmdCookOptions::default()).map(|_| ())
     };
     const SIGNATURE: &[u8] = b"Vocaloid Motion Data 0002";
     let after_header = |more: &[u8]| {
@@ -461,7 +459,12 @@ fn the_start_of_a_motion_file_is_checked() {
         sample_rate_hz: 0.0,
         ..VmdCookOptions::default()
     };
-    let baked = bake_vmd_motion(&motion(), model().to_compact_text().as_bytes(), &no_rate);
+    let baked = bake_vmd_motion(
+        &motion(),
+        model().to_compact_text().as_bytes(),
+        MODEL,
+        &no_rate,
+    );
     assert_fails(baked.map(|_| ()), "sample rate must be 1..1000 Hz");
 }
 
@@ -486,8 +489,8 @@ fn a_motion_whose_last_key_is_more_than_a_day_in_is_refused() {
 #[test]
 fn joint_indices_follow_the_skeleton_order_the_gltf_cook_writes() {
     let mut gltf = model();
-    let nodes = gltf.entry("nodes");
-    nodes.at_mut(0).set("children", vec![4, 3]);
+    let nodes = &mut gltf["nodes"];
+    nodes[0].set("children", vec![4, 3]);
     nodes.push(json_object! {"name": "Gap", "children": vec![1]});
     let (clip, _) = bake(&motion(), &gltf).unwrap();
     let joint = |property, target| {
@@ -503,7 +506,7 @@ fn joint_indices_follow_the_skeleton_order_the_gltf_cook_writes() {
 #[test]
 fn motion_of_a_root_joint_takes_the_gltf_cooks_turn_to_the_engines_forward() {
     let mut gltf = model();
-    let skin = gltf.entry("skins").at_mut(0);
+    let skin = &mut gltf["skins"][0];
     skin.set("joints", vec![1, 2, 3]);
     let (clip, _) = bake(&motion(), &gltf).unwrap();
     // glTF (0.4, 0.64, -0.2), turned.
@@ -526,13 +529,13 @@ fn a_malformed_rig_entry_is_named() {
         assert_fails(bake(&motion(), &gltf).map(|_| ()), expected);
     };
     fn node(gltf: &mut Json, index: usize) -> &mut Json {
-        gltf.entry("nodes").at_mut(index)
+        &mut gltf["nodes"][index]
     }
     fn morphs(gltf: &mut Json) -> &mut Json {
-        gltf.entry("extras").entry("mmd").entry("morphs")
+        &mut gltf["extras"]["mmd"]["morphs"]
     }
     fn set_weights(gltf: &mut Json, weights: Json) {
-        morphs(gltf).at_mut(2).set("target_weights", weights);
+        morphs(gltf)[2].set("target_weights", weights);
     }
     refuse("translation", |gltf| {
         let mixed: Vec<Json> = vec!["x".into(), 0.64.into(), 0.0.into()];
@@ -540,7 +543,7 @@ fn a_malformed_rig_entry_is_named() {
     });
     refuse("name", |gltf| node(gltf, 2).set("name", 12));
     refuse("morphs[0]", |gltf| {
-        morphs(gltf).at_mut(0).set("target", -1);
+        morphs(gltf)[0].set("target", -1);
     });
     refuse("\"0abc\"", |gltf| {
         set_weights(gltf, json_object! {"0abc": 0.25});

@@ -12,7 +12,7 @@ const SIZE: (u32, u32) = (320, 180);
 fn scene_with(mesh: BuiltinMesh, distance_m: f64) -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::default();
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.post_process.auto_exposure_enabled = false;
     let placement = Placement {
@@ -86,6 +86,34 @@ fn a_sky_texture_is_the_visible_sky_and_the_light_from_it_turned_by_its_yaw() {
     scene.environment.sky_texture_path = String::new();
     let difference = mean_difference(&draw(&scene), &gradient);
     assert!(difference < 0.002, "{difference}");
+}
+
+#[test]
+fn a_changed_sky_texture_changes_the_visible_sky_and_the_light_from_it() {
+    const PATH: &str = "engine://tests/changing_sky";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let sky_of = |color: [u8; 4]| made_texture(64, 32, vec![color.repeat(64 * 32)]);
+    let assets = engine_assets();
+    let mut scene = scene_with(BuiltinMesh::Box, 4.0);
+    scene.environment.sky_texture_path = PATH.to_owned();
+    for (color, brightest) in [([255, 0, 0, 255], 0), ([0, 0, 255, 255], 2)] {
+        let _sky = assets.add_made(PATH, sky_of(color));
+        for _ in 0..3 {
+            renderer.draw(&scene, &assets, SIZE).unwrap();
+        }
+        assert_no_complaints();
+        let picture = renderer.read_picture().unwrap();
+        for y in [SIZE.1 / 8, SIZE.1 / 2] {
+            let channels = pixel(&picture, SIZE.0 / 2, y);
+            let others = channels[1].max(channels[2 - brightest]);
+            assert!(
+                channels[brightest] > others.saturating_add(30),
+                "{y}: {channels:?}"
+            );
+        }
+    }
 }
 
 /// Black but for a small bright patch behind the camera and above it, the same on the left and the right.

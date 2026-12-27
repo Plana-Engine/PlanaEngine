@@ -60,6 +60,19 @@ fn a_person_joins_once_and_controls_nothing_yet() {
 }
 
 #[test]
+fn a_person_joins_although_another_entity_holds_their_uuid() {
+    let mut world = engine_world();
+    let joined = join_player(&mut world, ANN, Some(0));
+    let theirs = world.entities().uuid(joined).unwrap();
+    let mut scene = engine_world();
+    let other = scene.spawn_with_uuid("Crate", theirs).unwrap();
+    let joined = join_player(&mut scene, ANN, Some(0));
+    assert!(!scene.entities().is_alive(other));
+    assert_eq!(scene.entities().uuid(joined), Some(theirs));
+    assert_eq!(player(&scene, joined).person, ANN);
+}
+
+#[test]
 fn a_person_who_comes_back_steers_the_same_entity_again() {
     let mut world = engine_world();
     let joined = join_player(&mut world, BEN, None);

@@ -1,6 +1,7 @@
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_platform::input::KeyCode;
+use plana_playtest::replays::assert_replays_are_equal_at_every_frame_rate;
 use plana_playtest::{Held, Playtest};
 use third_person_sample::ThirdPersonSample;
 
@@ -67,4 +68,34 @@ fn a_rewind_after_going_back_to_the_start_ends_in_the_state_that_was_played() {
         }
         assert_eq!(play.simulation_state_hash(), hash, "back to {back_sec} s");
     }
+}
+
+#[test]
+fn pictures_taken_during_play_change_nothing_of_the_game() {
+    let Some(mut drawn) = Playtest::with_pictures(Box::new(ThirdPersonSample), (160, 120)) else {
+        return;
+    };
+    let mut undrawn = before_first_tick();
+    for picture in 0..12_u8 {
+        let held = Held {
+            stick: Vec2::new(0.3, 1.0),
+            look_delta: Vec2::new(2.0, 0.5),
+            keys: if picture % 3 == 1 {
+                &[KeyCode::Space]
+            } else {
+                &[]
+            },
+        };
+        for play in [&mut drawn, &mut undrawn] {
+            play.hold(10, held);
+        }
+        drawn.draw_picture(true).unwrap();
+        let hashes = [&drawn, &undrawn].map(|play| play.simulation_state_hash());
+        assert_eq!(hashes[0], hashes[1], "after picture {picture}");
+    }
+}
+
+#[test]
+fn a_replay_is_the_same_at_every_frame_rate() {
+    assert_replays_are_equal_at_every_frame_rate(|| Box::new(ThirdPersonSample), None);
 }

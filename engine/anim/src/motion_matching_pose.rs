@@ -4,8 +4,7 @@
 use std::mem::take;
 
 use plana_core::math::{
-    DVec2, Mat4, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_forward_xz, yaw_rad_of,
-    yaw_rad_of_xz,
+    DVec2, Mat4, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_forward_xz, yaw_rad_of_xz,
 };
 
 use crate::clips::ClipRef;
@@ -94,10 +93,6 @@ fn step_ending_at(clip_time_sec: f32, step_sec: f32) -> [f32; 2] {
     [from_sec, from_sec + step_sec]
 }
 
-fn entity_yaw_rad(place: &EntityPlace) -> f32 {
-    yaw_rad_of(place.rotation * Vec3::FORWARD)
-}
-
 fn ground_of(position: WorldPosition) -> DVec2 {
     DVec2::new(position.x, position.z)
 }
@@ -113,7 +108,7 @@ fn rotated_on_ground(rotation: Quat, ground: Vec2) -> Vec2 {
 
 /// How far a clip goes from one root to the next, for a character shown at this yaw.
 fn clip_travel(from: MotionRoot, to: MotionRoot, shown_yaw_rad: f32, stride_scale: f32) -> Vec2 {
-    let turn = Quat::from_axis_angle(Vec3::UP, shown_yaw_rad - from.yaw_rad);
+    let turn = Quat::from_axis_angle(Vec3::Y, shown_yaw_rad - from.yaw_rad);
     let travel = turn * (to.position_m - from.position_m) * stride_scale;
     Vec2::new(travel.x, travel.z)
 }
@@ -133,7 +128,7 @@ fn predict_entity_trajectory(
     let delta_sec = item.since_last_evaluation_sec;
     let input = item.input;
     let velocity_mps = input.local_move_velocity_xz_mps;
-    let yaw_rad = entity_yaw_rad(&item.place);
+    let yaw_rad = item.place.yaw_rad();
     let motion = &mut item.run.trajectory;
     let mut acceleration_mps2 = Vec2::ZERO;
     if let Some(previous) = motion.previous.filter(|_| delta_sec > 1e-5) {
@@ -199,7 +194,7 @@ pub fn motion_goal(input: &LocomotionInputRuntime) -> Goal {
 }
 
 fn to_world_goal(place: &EntityPlace, goal: &Goal) -> WorldGoal {
-    let entity_yaw_rad = entity_yaw_rad(place);
+    let entity_yaw_rad = place.yaw_rad();
     WorldGoal {
         yaw_rad: entity_yaw_rad + goal.turn_rad,
         travel_yaw_rad: goal
@@ -350,7 +345,7 @@ fn trajectory_from_shown_root(
     let moving =
         (future.positions_m[2].length() / settings.resting_travel_m.max(1e-3)).clamp(0.0, 1.0);
     let offset = rotated_on_ground(item.place.rotation.inverse(), root.offset_m) * moving;
-    let undo_yaw = Quat::from_axis_angle(Vec3::UP, -root.yaw_offset_rad * moving);
+    let undo_yaw = Quat::from_axis_angle(Vec3::Y, -root.yaw_offset_rad * moving);
     for position_m in &mut future.positions_m {
         *position_m = rotated_on_ground(undo_yaw, *position_m - offset);
     }
@@ -373,11 +368,11 @@ fn shown_motion_pose(item: &WorkItem, scratch: &mut WorkerScratch) -> Option<Sho
     let velocity_mps = item.input.local_move_velocity_xz_mps;
     let travel_m = Vec3::new(velocity_mps.x, 0.0, velocity_mps.y) * delta_sec;
     let [previous_hips_m, previous_left_m, previous_right_m] =
-        previous.map(|joint| joint.0[3].xyz() - travel_m);
+        previous.map(|joint| joint.w_axis.truncate() - travel_m);
     Some(ShownPose {
         hips_model: now[0],
         facing_yaw_rad: item.input.local_facing_yaw_rad.map(|_| 0.0),
-        feet_m: [now[1].0[3].xyz(), now[2].0[3].xyz()],
+        feet_m: [now[1].w_axis.truncate(), now[2].w_axis.truncate()],
         previous_hips_m,
         previous_feet_m: [previous_left_m, previous_right_m],
         delta_sec,
@@ -627,7 +622,7 @@ fn send_footsteps(item: &mut WorkItem, matching: &Matching, model_matrices: &[Ma
     let Some([_, left, right]) = hips_and_feet(item) else {
         return;
     };
-    let [left_m, right_m] = [left, right].map(|foot| model_matrices[foot as usize].0[3].y);
+    let [left_m, right_m] = [left, right].map(|foot| model_matrices[foot as usize].w_axis.y);
     let motion = &mut item.run.motion_matching;
     let margin_m = matching.settings.footstep_margin_m;
     let landed = match motion.lower_foot {
@@ -719,7 +714,7 @@ fn move_capsule_with_clip(
         let max_change = settings.max_speed_change_ratio;
         let speed_ratio = travel_m.length() / (goal.speed_mps * delta_sec);
         if speed_ratio > 1.0 - 2.0 * max_change {
-            travel_m = travel_m * (1.0 / speed_ratio).clamp(1.0 - max_change, 1.0 + max_change);
+            travel_m *= (1.0 / speed_ratio).clamp(1.0 - max_change, 1.0 + max_change);
         }
         if let Some(travel_rad) = goal.travel_rad {
             let off_rad = wrap_signed_rad(travel_rad - yaw_rad_of_xz(travel_m));
@@ -744,8 +739,7 @@ fn move_capsule_with_clip(
     if jumped {
         motion.leftover_mps = motion.travel_mps - clip_mps;
     }
-    motion.leftover_mps =
-        motion.leftover_mps * share_left(delta_sec, transition_half_life_sec.max(1e-3));
+    motion.leftover_mps *= share_left(delta_sec, transition_half_life_sec.max(1e-3));
     motion.travel_mps = clip_mps + motion.leftover_mps;
     let travel_m = motion.travel_mps * delta_sec;
     let pending = &mut item.run.pending_root_motion;
@@ -761,7 +755,7 @@ fn update_root_follow(item: &mut WorkItem, matching: &Matching, at: ClipMoment) 
         motion.root_follow = None;
         return;
     }
-    let yaw_rad = entity_yaw_rad(&item.place);
+    let yaw_rad = item.place.yaw_rad();
     let position_m = ground_of(item.place.position_on_ground);
     let mut root = motion.root_follow.unwrap_or_default();
     if motion.root_follow.is_some() && delta_sec > 0.0 {
@@ -819,7 +813,7 @@ fn pull_to_capsule(
         let max_pull_m = settings.root_pull_ratio * step.step_m + idle_pull_m;
         let pull_length_m = pull_m.length();
         if pull_length_m > max_pull_m && pull_length_m > 1e-7 {
-            pull_m = pull_m * (max_pull_m / pull_length_m);
+            pull_m *= max_pull_m / pull_length_m;
         }
         let max_yaw_pull_rad = settings.root_pull_ratio * step.turn_rad.abs()
             + settings.idle_yaw_pull_deg_per_sec.to_radians() * delta_sec;
@@ -829,7 +823,7 @@ fn pull_to_capsule(
     root.yaw_offset_rad -= yaw_pull_rad;
     let length_m = root.offset_m.length();
     if length_m > settings.max_root_offset_m && length_m > 1e-6 {
-        root.offset_m = root.offset_m * (settings.max_root_offset_m / length_m);
+        root.offset_m *= settings.max_root_offset_m / length_m;
     }
     let max_yaw_rad = settings.max_root_yaw_offset_deg.to_radians();
     root.yaw_offset_rad = root.yaw_offset_rad.clamp(-max_yaw_rad, max_yaw_rad);
@@ -852,13 +846,13 @@ pub(crate) fn fade_root_offset(item: &mut WorkItem) {
         return;
     };
     let left = |half_life_sec: f32| share_left(item.playback_delta_sec, half_life_sec.max(1e-3));
-    root.offset_m = root.offset_m * left(settings.root_follow_half_life_sec);
+    root.offset_m *= left(settings.root_follow_half_life_sec);
     root.yaw_offset_rad *= left(settings.root_yaw_follow_half_life_sec);
     let is_on_capsule =
         root.offset_m.length() < ON_CAPSULE && root.yaw_offset_rad.abs() < ON_CAPSULE;
     let motion = &mut item.run.motion_matching;
     motion.previous_entity_position_m = ground_of(item.place.position_on_ground);
-    motion.previous_entity_yaw_rad = entity_yaw_rad(&item.place);
+    motion.previous_entity_yaw_rad = item.place.yaw_rad();
     motion.root_follow = (!is_on_capsule).then_some(root);
     if !is_on_capsule {
         item.root_offset = Some(to_model_offset(&item.place, root));
@@ -870,7 +864,7 @@ fn record_shown_root(item: &mut WorkItem) {
     let root = motion.root_follow.unwrap_or_default();
     motion.history.record(
         ground_of(item.place.position_on_ground) + to_f64(root.offset_m),
-        entity_yaw_rad(&item.place) + root.yaw_offset_rad,
+        item.place.yaw_rad() + root.yaw_offset_rad,
         item.playback_delta_sec,
     );
 }
@@ -884,7 +878,7 @@ fn record_debug_paths(item: &mut WorkItem, matching: &Matching, at: ClipMoment) 
 
     let root = motion.root_follow.unwrap_or_default();
     let shown_m = capsule_m + to_f64(root.offset_m);
-    let shown_yaw_rad = entity_yaw_rad(&item.place) + root.yaw_offset_rad;
+    let shown_yaw_rad = item.place.yaw_rad() + root.yaw_offset_rad;
     let DatabaseClip { source, variant } = matching.clip(at.clip);
     let root_at = |time_sec: f32| matching.database.root_at(*source, time_sec);
     let from = root_at(at.time_sec);

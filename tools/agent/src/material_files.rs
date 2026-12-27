@@ -36,7 +36,7 @@ pub fn cooked_material(runtime: &Runtime, path: &str) -> Option<Arc<Material>> {
 pub fn changed_fields(base: &Json, look: &Json) -> Json {
     let mut changed = Json::object();
     for (field, value) in look.members() {
-        if base.find(field) != Some(value) {
+        if base.get(field) != Some(value) {
             changed.set(field, value.clone());
         }
     }
@@ -75,7 +75,7 @@ pub fn check_material_can_be_saved(runtime: &Runtime, path: &str, source_name: &
 /// material and others too.
 fn find_own_last_rule(rules: &[Json], source_name: &str) -> Option<usize> {
     for (index, rule) in rules.iter().enumerate().rev() {
-        if rule.get("Name").as_str()?.eq_ignore_ascii_case(source_name) {
+        if rule["Name"].as_str()?.eq_ignore_ascii_case(source_name) {
             return Some(index);
         }
     }
@@ -88,7 +88,7 @@ fn set_rule_fields(sidecar: &mut Json, source_name: &str, changed: &Json) -> Res
     if !sidecar.contains(RULES) {
         sidecar.set(RULES, Json::array());
     }
-    let rules = sidecar.entry(RULES);
+    let rules = &mut sidecar[RULES];
     if !rules.is_array() {
         bail!("the cook.json \"{RULES}\" must be a list of rules");
     }
@@ -98,7 +98,7 @@ fn set_rule_fields(sidecar: &mut Json, source_name: &str, changed: &Json) -> Res
         rules.push(rule);
         rules.elements().len() - 1
     });
-    set_fields(rules.at_mut(own), changed);
+    set_fields(&mut rules[own], changed);
     Ok(())
 }
 

@@ -1,6 +1,6 @@
 //! The point, spot and rectangle lights of a frame, as the shaders read them, and which of them throw shadows.
 
-use plana_core::math::{self, Mat4, Vec3, Vec4, safe_normalize};
+use plana_core::math::{Mat4, Vec3, Vec4, look_to_mat4, perspective, safe_normalize};
 
 use crate::assets::SlotFinder;
 use crate::camera::{Camera, cube_face_view};
@@ -155,9 +155,9 @@ impl LocalLights {
         slots: &mut SlotFinder<'_>,
     ) {
         let position = light.position.offset_from(camera.world_origin).as_vec3();
-        let range_m = math::max(light.range_m, 0.01);
-        let direction = safe_normalize(light.direction, Vec3::FORWARD);
-        let radiance = light.color * math::max(light.intensity, 0.0);
+        let range_m = light.range_m.max(0.01);
+        let direction = safe_normalize(light.direction, Vec3::NEG_Z);
+        let radiance = light.color * light.intensity.max(0.0);
         let mut gpu = GpuLocalLight {
             position_and_range: position.extend(range_m).to_array(),
             radiance_and_type: radiance.extend(LOCAL_LIGHT_POINT).to_array(),
@@ -171,7 +171,7 @@ impl LocalLights {
             radius_m: range_m,
         };
         let across = light.right - direction * light.right.dot(direction);
-        let right = safe_normalize(across, Vec3::RIGHT);
+        let right = safe_normalize(across, Vec3::X);
         match &light.shape {
             LocalLightShape::Point => {}
             LocalLightShape::Spot(spot) => {
@@ -180,10 +180,10 @@ impl LocalLights {
                 gpu.radiance_and_type[3] = LOCAL_LIGHT_SPOT;
                 gpu.direction_and_cos_outer[3] = cos_outer;
                 gpu.spot_params[0] = cos_inner;
-                gpu.spot_params[1] = 1.0 / math::max(cos_inner - cos_outer, 1.0e-4);
-                let cookie = slots.texture(spot.cookie_texture.as_ref());
+                gpu.spot_params[1] = 1.0 / (cos_inner - cos_outer).max(1.0e-4);
+                let cookie = slots.texture(spot.cookie_texture.as_ref()).unwrap_or(0.0);
                 gpu.cookie_right_and_texture = right.extend(cookie).to_array();
-                gpu.ies_profile[0] = slots.texture(spot.light_profile.as_ref());
+                gpu.ies_profile[0] = slots.texture(spot.light_profile.as_ref()).unwrap_or(0.0);
                 sphere = Sphere::around_cone(position, direction, range_m, spot.outer_cone_radians);
                 if spot.toon_key_light && self.toon_key_light.is_none() {
                     self.toon_key_light = Some(self.lights.len() as u32);
@@ -373,23 +373,22 @@ fn fill_shadow_views(lights: &mut [GpuLocalLight], first_views: Vec<(u32, usize)
 }
 
 fn shadow_view_projection(light: &LocalLight, gpu: &GpuLocalLight, tile: &ShadowTile) -> Mat4 {
-    let position = Vec4::from(gpu.position_and_range).xyz();
+    let position = Vec4::from(gpu.position_and_range).truncate();
     let range_m = gpu.position_and_range[3];
-    let near_m = math::max(0.05, range_m * 0.002);
-    let looks_at_square =
-        |fov_y_radians: f32| Mat4::perspective_rh(fov_y_radians, 1.0, near_m, range_m);
+    let near_m = (range_m * 0.002).max(0.05);
+    let looks_at_square = |fov_y_radians: f32| perspective(fov_y_radians, 1.0, near_m, range_m);
     let LocalLightShape::Spot(spot) = &light.shape else {
         // The faces overlap, so that a soft edge can be read across the border of a tile.
         let half_slope = 1.0 + 2.0 * POINT_SHADOW_GUARD_TEXELS / tile.size.max(8) as f32;
         let face = cube_face_view(tile.face, position);
         return looks_at_square(2.0 * half_slope.atan()) * face;
     };
-    let direction = Vec4::from(gpu.direction_and_cos_outer).xyz();
+    let direction = Vec4::from(gpu.direction_and_cos_outer).truncate();
     let up = if direction.y.abs() > 0.99 {
-        -Vec3::FORWARD
+        Vec3::Z
     } else {
-        Vec3::UP
+        Vec3::Y
     };
     let fov_y = 2.0 * spot.outer_cone_radians + 2.0_f32.to_radians();
-    looks_at_square(fov_y.min(176.0_f32.to_radians())) * Mat4::look_to_rh(position, direction, up)
+    looks_at_square(fov_y.min(176.0_f32.to_radians())) * look_to_mat4(position, direction, up)
 }

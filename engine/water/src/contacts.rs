@@ -83,7 +83,7 @@ impl Movers<'_> {
         let ragdolls = ragdolls.filter(|(_, ragdoll)| ragdoll.is_physics_active());
         let parts = (bodies.map(|(entity, _)| entity))
             .chain(ragdolls.map(|(entity, _)| entity))
-            .flat_map(|entity| self.physics.body_bounds(entity).into_iter().enumerate())
+            .flat_map(|entity| self.physics.body_bounds(entity).enumerate())
             .map(|(index, part)| MovingBody::of_part(&part, index == 0));
         let is_ragdoll = |entity: EntityId| {
             let ragdoll = self.ragdolls.get(entity);
@@ -119,7 +119,7 @@ impl MovingBody {
         };
         let half_height_m = character.capsule_radius_m + cylinder_half_height_m;
         Self {
-            center: feet.position.translated(Vec3::UP * half_height_m),
+            center: feet.position.translated(Vec3::Y * half_height_m),
             velocity_mps: motion.velocity_mps,
             // Legs are thinner than the capsule around them.
             half_width_m: 0.5 * character.capsule_radius_m,

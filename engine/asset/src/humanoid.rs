@@ -6,7 +6,7 @@ use crate::rig_names::map_bones_by_name;
 use crate::skeleton::Skeleton;
 use crate::spring_bones::SpringBoneSet;
 use plana_core::NamedEnum;
-use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, max, min, shortest_arc_rotation};
+use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, shortest_arc_rotation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, NamedEnum)]
 #[repr(u8)]
@@ -396,7 +396,14 @@ impl Avatar {
         ideal: Vec3,
         parent_swing: Quat,
     ) -> Quat {
-        let place = |bone| Some(bind_model.get(self.joint_index(bone)? as usize)?.0[3].xyz());
+        let place = |bone| {
+            Some(
+                bind_model
+                    .get(self.joint_index(bone)? as usize)?
+                    .w_axis
+                    .truncate(),
+            )
+        };
         let (Some(parent_place), Some(child_place)) = (place(parent), place(child)) else {
             return parent_swing;
         };
@@ -411,7 +418,7 @@ impl Avatar {
         let direction = (parent_swing * (raw_segment / segment_length)).normalize();
         let cos_angle = direction.dot(ideal).clamp(-1.0, 1.0);
         let mut total_swing = parent_swing;
-        if cos_angle < (4.0_f32 * 0.017_453_292).cos() {
+        if cos_angle < 4.0_f32.to_radians().cos() {
             total_swing = (shortest_arc_rotation(direction, ideal) * parent_swing).normalize();
         }
         mapping.t_pose_model_rotation = (total_swing * mapping.bind_model_rotation).normalize();
@@ -426,13 +433,13 @@ impl Avatar {
                 [B::LeftUpperArm, B::LeftLowerArm, B::LeftHand],
                 B::LeftThumbMetacarpal,
                 B::LeftLittleDistal,
-                -Vec3::RIGHT,
+                Vec3::NEG_X,
             ),
             (
                 [B::RightUpperArm, B::RightLowerArm, B::RightHand],
                 B::RightThumbMetacarpal,
                 B::RightLittleDistal,
-                Vec3::RIGHT,
+                Vec3::X,
             ),
         ];
         for ([upper, lower, hand], first_finger, last_finger, axis) in arms {
@@ -454,8 +461,8 @@ impl Avatar {
             [B::RightUpperLeg, B::RightLowerLeg, B::RightFoot],
         ] {
             let thigh_swing =
-                self.calibrate_segment(bind_model, (upper, lower), -Vec3::UP, Quat::IDENTITY);
-            self.calibrate_segment(bind_model, (lower, foot), -Vec3::UP, thigh_swing);
+                self.calibrate_segment(bind_model, (upper, lower), Vec3::NEG_Y, Quat::IDENTITY);
+            self.calibrate_segment(bind_model, (lower, foot), Vec3::NEG_Y, thigh_swing);
         }
     }
 
@@ -464,7 +471,7 @@ impl Avatar {
         const HEAD_JOINT_TO_CROWN_M: f32 = 0.18;
         let height_m = |bone: BoneId| {
             self.joint_index(bone)
-                .map(|joint| bind_model[joint as usize].0[3].y)
+                .map(|joint| bind_model[joint as usize].w_axis.y)
         };
         let mut ground_y = 0.0_f32;
         for foot in [
@@ -473,18 +480,16 @@ impl Avatar {
             BoneId::LeftFoot,
             BoneId::RightFoot,
         ] {
-            ground_y = min(ground_y, height_m(foot).unwrap_or(0.0));
+            ground_y = ground_y.min(height_m(foot).unwrap_or(0.0));
         }
         let hips_y = height_m(BoneId::Hips);
         let head_y = height_m(BoneId::Head);
         if let Some(hips_y) = hips_y {
-            self.reference_hips_height_m = max(0.15, hips_y - ground_y);
+            self.reference_hips_height_m = (hips_y - ground_y).max(0.15);
         }
         if let Some(head_y) = head_y {
-            self.total_height_m = max(
-                self.reference_hips_height_m + 0.3,
-                head_y + HEAD_JOINT_TO_CROWN_M - ground_y,
-            );
+            self.total_height_m =
+                (self.reference_hips_height_m + 0.3).max(head_y + HEAD_JOINT_TO_CROWN_M - ground_y);
         }
     }
 

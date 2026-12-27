@@ -37,13 +37,10 @@ fn plays_a_sound_sample_exact_and_keeps_a_frame_clock() {
     assert_eq!(engine.clock_frames(), TICK * 8);
 
     let shown = engine.inspect();
-    assert!(shown.get("Output").is_null());
-    assert_eq!(shown.get("SampleRate").as_u32(), Some(AUDIO_SAMPLE_RATE_HZ));
-    assert_eq!(
-        shown.get("Streams").at(0).get("CursorFrames").as_u64(),
-        Some(TICK * 5)
-    );
-    assert!(shown.get("Codec").as_str().unwrap().contains("libopus"));
+    assert!(shown["Output"].is_null());
+    assert_eq!(shown["SampleRate"].as_u32(), Some(AUDIO_SAMPLE_RATE_HZ));
+    assert_eq!(shown["Streams"][0]["CursorFrames"].as_u64(), Some(TICK * 5));
+    assert!(shown["Codec"].as_str().unwrap().contains("libopus"));
 
     engine.close_stream(music);
     assert_eq!(engine.stream_count(), 0);

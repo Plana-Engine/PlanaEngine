@@ -18,6 +18,7 @@ use crate::settings::{
     DecalSettings, EnvironmentSettings, LocalLightSettings, PostProcessSettings, ToonSettings,
     VolumetricSettings, WeatherSettings, Wind,
 };
+use crate::uploads::Urgency;
 
 /// A mesh that the engine makes itself, in the order of `BUILTIN_MESH_PATHS`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -185,7 +186,6 @@ pub struct SceneObject {
     /// Index in `RenderScene::local_lights` of the light that shines from this mesh.
     pub source_of_light: Option<u32>,
     pub cast_shadows: bool,
-    pub wait_for_assets: bool,
     pub bones: Option<SkinnedBones>,
     /// In `RenderScene::morph_channels`.
     pub morph_channels: Range<u32>,
@@ -216,7 +216,6 @@ impl SceneObject {
             emission_scale: Vec3::splat(1.0),
             source_of_light: None,
             cast_shadows: true,
-            wait_for_assets: false,
             bones: None,
             morph_channels: 0..0,
             bounds_radius_m: None,
@@ -330,8 +329,8 @@ impl LocalLight {
         Self {
             shape,
             position,
-            direction: Vec3::FORWARD,
-            right: Vec3::RIGHT,
+            direction: Vec3::NEG_Z,
+            right: Vec3::X,
             color: Vec3::splat(1.0),
             intensity: 1.0,
             range_m: 8.0,
@@ -368,9 +367,9 @@ impl Default for Decal {
     fn default() -> Self {
         Self {
             position: WorldPosition::default(),
-            right: Vec3::RIGHT,
-            up: Vec3::UP,
-            forward: Vec3::FORWARD,
+            right: Vec3::X,
+            up: Vec3::Y,
+            forward: Vec3::NEG_Z,
             half_extents_m: Vec3::new(0.5, 0.5, 0.25),
             base_color_texture: None,
             color: Vec3::splat(1.0),
@@ -586,6 +585,8 @@ pub type MaterialOverrides = BTreeMap<String, Material>;
 
 #[derive(Clone, Debug)]
 pub struct RenderScene {
+    /// Else what is not on the GPU yet is drawn in a later frame.
+    pub wait_for_assets: bool,
     pub sim_tick: u64,
     pub delta_sec: f32,
     pub elapsed_sec: f32,
@@ -627,9 +628,20 @@ pub struct RenderScene {
     pub material_overrides: Arc<MaterialOverrides>,
 }
 
+impl RenderScene {
+    pub(crate) fn urgency(&self) -> Urgency {
+        if self.wait_for_assets {
+            Urgency::Now
+        } else {
+            Urgency::WhenReady
+        }
+    }
+}
+
 impl Default for RenderScene {
     fn default() -> Self {
         Self {
+            wait_for_assets: true,
             sim_tick: 0,
             delta_sec: 1.0 / 60.0,
             elapsed_sec: 0.0,

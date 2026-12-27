@@ -11,7 +11,7 @@ struct Volume(f64);
 impl JsonDocument for Volume {
     const NAME: &str = "Volume";
     fn parse(root: &Json, _path: &str) -> Result<Self> {
-        let volume = root.get("Volume").as_f64();
+        let volume = root["Volume"].as_f64();
         volume.map(Self).ok_or_else(|| Error::invalid("no Volume"))
     }
     fn inspect(&self, out: &mut Json) {

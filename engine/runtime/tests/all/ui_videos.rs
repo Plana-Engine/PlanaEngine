@@ -18,10 +18,9 @@ use plana_world::world::params::{Messages, ResMut};
 use plana_world::{Reflect, Resource};
 
 use crate::arena::{Disk, Pause, Round};
+use crate::video::TWO_COLORS;
 
 const INTRO: &str = "game://ui/intro.ui.json";
-/// 4 red frames, then 4 blue frames, in one second.
-const TWO_COLORS: &[u8] = include_bytes!("../../../video/tests/all/two_colors.ivf");
 
 /// Test game resource: videos that ended
 #[derive(Clone, Debug, PartialEq, Reflect, Resource)]
@@ -108,10 +107,7 @@ fn ended(engine: &Runtime) -> u32 {
     engine.world.resource::<VideoLog>().unwrap().ended
 }
 fn stream_count(engine: &Runtime) -> usize {
-    inspect_sounds(&engine.world)
-        .get("Streams")
-        .elements()
-        .len()
+    inspect_sounds(&engine.world)["Streams"].elements().len()
 }
 /// The revision of the picture, and whether it is the red one.
 fn picture(engine: &Runtime) -> Option<(u64, bool)> {
@@ -196,4 +192,17 @@ fn another_build_of_the_game_goes_on_with_the_ui_and_its_own_actions() {
     assert_eq!(stream_count(&engine), 1);
     engine.step_frames(90).unwrap();
     assert_eq!(ended(&engine), 1);
+}
+
+#[test]
+fn a_video_is_not_heard_while_the_viewer_camera_hides_the_ui() {
+    let (_disk, mut engine) = start(&intro(VIDEO, true, ""));
+    engine.step_frame().unwrap();
+    assert_eq!(stream_count(&engine), 1);
+    engine.viewer_camera_mut().enabled = true;
+    engine.step_frame().unwrap();
+    assert_eq!(stream_count(&engine), 0);
+    engine.viewer_camera_mut().enabled = false;
+    engine.step_frame().unwrap();
+    assert_eq!(stream_count(&engine), 1);
 }

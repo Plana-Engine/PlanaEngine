@@ -13,7 +13,7 @@ pub fn find_closest_name<'a>(
         let candidate = known.to_ascii_lowercase();
         let contained = candidate.contains(&wanted) || wanted.contains(&candidate);
         // "Shift" means "LeftShift" more than it means "KeyF", and "E" means "KeyE" more than "KeyA".
-        let edits = edit_distance(wanted.as_bytes(), candidate.as_bytes());
+        let edits = strsim::levenshtein(&wanted, &candidate);
         (
             if contained { edits.min(1) } else { edits },
             !candidate.ends_with(&wanted),
@@ -48,48 +48,6 @@ pub fn describe_unknown_name(what: &str, name: &str, known: &[impl AsRef<str>]) 
         "unknown {what} '{name}' (known: {}){hint}",
         if list.is_empty() { "none" } else { &list }
     )
-}
-
-fn edit_distance(left: &[u8], right: &[u8]) -> usize {
-    let mut row: Vec<usize> = (0..=right.len()).collect();
-    for (left_index, left_byte) in left.iter().enumerate() {
-        let mut diagonal = row[0];
-        row[0] = left_index + 1;
-        for (right_index, right_byte) in right.iter().enumerate() {
-            let replaced = diagonal + usize::from(left_byte != right_byte);
-            diagonal = row[right_index + 1];
-            row[right_index + 1] = replaced.min(diagonal + 1).min(row[right_index] + 1);
-        }
-    }
-    row[right.len()]
-}
-
-/// "hdr_scale" for both "HdrScale" and "HDRScale".
-pub fn to_snake_case(name: &str) -> String {
-    let bytes = name.as_bytes();
-    let mut snake = String::with_capacity(name.len() + 8);
-    for (index, letter) in name.char_indices() {
-        if letter.is_ascii_uppercase() && index > 0 {
-            let previous = bytes[index - 1];
-            let next_is_lower = bytes.get(index + 1).is_some_and(u8::is_ascii_lowercase);
-            if previous.is_ascii_lowercase()
-                || previous.is_ascii_digit()
-                || (previous.is_ascii_uppercase() && next_is_lower)
-            {
-                snake.push('_');
-            }
-        }
-        snake.push(letter.to_ascii_lowercase());
-    }
-    snake
-}
-
-/// "leftupperarm2" for "Left_Upper-Arm 2".
-pub fn to_lower_letters_and_digits(text: &str) -> String {
-    text.chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|letter| letter.to_ascii_lowercase())
-        .collect()
 }
 
 /// In names that the engine gives its own files: save slots and imported assets.

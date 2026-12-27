@@ -21,14 +21,13 @@ use crate::vrm::{
     extract_vrm_metadata, humanoid_faces_negative_z,
 };
 use crate::{axes, fbx};
-use plana_asset::manifest::check_asset_key;
 use plana_asset::skeleton::{Joint, Skeleton};
 use plana_asset::source_files::lower_extension;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Mat4, Quat, Vec3};
+use plana_core::math::{Mat3, Mat4, Quat, Vec3};
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file, write_file_atomic};
 
@@ -36,7 +35,8 @@ use plana_platform::disk::{path_text, read_file, write_file_atomic};
 pub struct GltfCookOptions {
     pub force: bool,
     pub compress_textures: bool,
-    pub key: String,
+    /// What the keys of its assets start with. `None` = "engine://models/<file name>".
+    pub key: Option<String>,
 }
 
 pub struct Artifact {
@@ -140,8 +140,12 @@ pub struct GltfCookJob<'a> {
 
 pub fn decompose_trs(matrix: &Mat4) -> (Vec3, Quat, Vec3) {
     const TOO_SMALL: f32 = 1e-6;
-    let translation = matrix.0[3].xyz();
-    let columns = [matrix.0[0].xyz(), matrix.0[1].xyz(), matrix.0[2].xyz()];
+    let translation = matrix.w_axis.truncate();
+    let columns = [
+        matrix.x_axis.truncate(),
+        matrix.y_axis.truncate(),
+        matrix.z_axis.truncate(),
+    ];
     let mut scale = Vec3::new(
         columns[0].length(),
         columns[1].length(),
@@ -150,16 +154,16 @@ pub fn decompose_trs(matrix: &Mat4) -> (Vec3, Quat, Vec3) {
     if scale.x <= TOO_SMALL || scale.y <= TOO_SMALL || scale.z <= TOO_SMALL {
         return (translation, Quat::IDENTITY, Vec3::splat(1.0));
     }
-    let mut rotation = plana_core::math::Mat3([
+    let mut rotation = Mat3::from_cols(
         columns[0] / scale.x,
         columns[1] / scale.y,
         columns[2] / scale.z,
-    ]);
+    );
     if rotation.determinant() < 0.0 {
         scale.x = -scale.x;
-        rotation.0[0] = columns[0] / scale.x;
+        rotation.x_axis = columns[0] / scale.x;
     }
-    (translation, rotation.to_quat().normalize(), scale)
+    (translation, Quat::from_mat3(&rotation), scale)
 }
 
 fn node_local_matrix(node: &Node) -> Mat4 {
@@ -450,7 +454,7 @@ impl GltfCookJob<'_> {
         self.summary.skeletons += 1;
 
         // Every skin of the model names the one merged skeleton.
-        let entry = self.cooked_assets.get(&saved_key).clone();
+        let entry = self.cooked_assets[&saved_key].clone();
         self.cooked_assets.set(key, entry.clone());
         for skin in 0..self.gltf.skins.len() {
             self.cooked_assets
@@ -596,7 +600,7 @@ impl GltfCookJob<'_> {
 
     fn write_manifest(&mut self) -> Result<()> {
         if let [only] = self.summary.model.nodes.as_slice() {
-            let entry = self.cooked_assets.get(&only.mesh).clone();
+            let entry = self.cooked_assets[&only.mesh].clone();
             if !entry.is_null() {
                 self.cooked_assets.set(&self.prefix, entry);
             }
@@ -605,31 +609,30 @@ impl GltfCookJob<'_> {
         update_manifest(self.output, |manifest| {
             erase_assets_of_model(manifest, &self.prefix);
             for (key, entry) in self.cooked_assets.members() {
-                manifest.entry("Assets").set(key, entry.clone());
+                manifest["Assets"].set(key, entry.clone());
             }
-            manifest.entry("Models").set(&self.prefix, model_entry);
+            manifest["Models"].set(&self.prefix, model_entry);
         })
         .context("Failed writing asset_manifest.json")
     }
 }
 
 fn erase_assets_of_model(manifest: &mut Json, model_key: &str) {
-    let model = manifest.get("Models").get(model_key).clone();
+    let model = manifest["Models"][model_key].clone();
     if model.is_null() {
         return;
     }
-    let assets = manifest.entry("Assets");
+    let assets = &mut manifest["Assets"];
     assets.remove(model_key);
-    let nodes = model
-        .get("Nodes")
+    let nodes = model["Nodes"]
         .elements()
         .iter()
-        .flat_map(|node| [node.get("Mesh"), node.get("Skeleton")]);
-    let own = [model.get("Skeleton"), model.get("Avatar")];
+        .flat_map(|node| [&node["Mesh"], &node["Skeleton"]]);
+    let own = [&model["Skeleton"], &model["Avatar"]];
     for key in own
         .into_iter()
         .chain(nodes)
-        .chain(model.get("Animations").elements())
+        .chain(model["Animations"].elements())
         .filter_map(Json::as_str)
     {
         assets.remove(key);
@@ -639,7 +642,7 @@ fn erase_assets_of_model(manifest: &mut Json, model_key: &str) {
 fn list_buffers_and_images(json: &Json, directory: &Path) -> Vec<String> {
     let items = ["buffers", "images"]
         .into_iter()
-        .flat_map(|list| json.get(list).elements());
+        .flat_map(|list| json[list].elements());
     items
         .map(|item| item.str_or("uri", ""))
         .filter(|uri| !uri.is_empty() && !uri.starts_with("data:"))
@@ -652,9 +655,7 @@ pub fn cook_gltf_file(
     output: &Path,
     options: &GltfCookOptions,
 ) -> Result<GltfCookSummary> {
-    if !options.key.is_empty() {
-        check_asset_key(&options.key)?;
-    }
+    let prefix = files::choose_model_prefix(options.key.as_deref(), input)?;
     if !input.exists() {
         return Err(Error::new(
             ErrorCode::NotFound,
@@ -688,7 +689,7 @@ pub fn cook_gltf_file(
         directory: &directory,
         output,
         options,
-        prefix: files::resolve_model_prefix(&options.key, input),
+        prefix,
         summary: GltfCookSummary {
             companion_files: list_buffers_and_images(&json, &directory),
             ..GltfCookSummary::default()

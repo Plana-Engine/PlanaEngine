@@ -1,6 +1,7 @@
-"""Builds cpp/oracle.cpp against a checkout of the C++ engine that is configured as headless-debug; with --levels,
-cpp/levels.cpp; with --pose, cpp/pose.cpp and cpp/animation.cpp; with --modules, cpp/modules.cpp; with --speed, --pictures, --ticks or --audio,
-cpp/speed.cpp, cpp/pictures.cpp, cpp/ticks.cpp or cpp/audio.cpp against one that is configured as headless-release."""
+"""Builds a program of cpp/ against a checkout of the C++ engine: cpp/oracle.cpp, or with an option another one.
+
+--levels, --pose and --modules take a checkout that is configured as headless-debug, as cpp/oracle.cpp does; --speed,
+--pictures, --ticks and --audio one that is configured as headless-release."""
 
 import argparse
 import json
@@ -11,7 +12,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-GAMES = ("showcase", "first_person_sample", "horror_sample", "third_person_sample")
+GAMES = ("showcase", "first_person_sample", "horror_sample", "template_3d", "third_person_sample")
 
 
 def run(command: list[str], folder: Path) -> None:
@@ -39,7 +40,8 @@ def build_small(engine: Path, out: Path, name: str, preset: str, source: str, mo
     others = [
         word
         for word in link
-        if word.startswith(("-l", "-Wl,-rpath")) or (re.search(r"\.(a|so[.\d]*)$", word) and not word.startswith("lib/"))
+        if word.startswith(("-l", "-Wl,-rpath"))
+        or (re.search(r"\.(a|so[.\d]*)$", word) and not word.startswith("lib/"))
     ]
     compiler = [word for word in words[:2] if not word.startswith("-")]
     libraries = [word for word in dict.fromkeys(link) if word in own]

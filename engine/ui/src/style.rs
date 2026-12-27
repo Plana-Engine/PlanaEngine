@@ -2,7 +2,6 @@
 
 use plana_core::asset_path::SoundCuePath;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
-use plana_core::hash::FastMap;
 use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec4};
 use plana_core::names::describe_unknown_name;
@@ -10,6 +9,7 @@ use plana_core::reader::{FromJson as _, JsonObjectReader, read_object};
 use plana_core::string_id::StringId;
 use plana_platform::files::Files;
 use plana_world::{NamedEnum, Resource};
+use rustc_hash::FxHashMap;
 
 use crate::UiKey;
 use crate::ui_world::UiPurpose;
@@ -138,7 +138,7 @@ pub struct UiScrollBarStyle {
     pub corner_radius_pixels: f32,
 }
 
-type Styles<T> = FastMap<StringId, T>;
+type Styles<T> = FxHashMap<StringId, T>;
 
 #[derive(Clone, Debug, Default, Resource)]
 #[resource(key = UiKey)]

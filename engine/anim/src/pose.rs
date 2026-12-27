@@ -1,7 +1,7 @@
 //! The pose of a skeleton: where each joint stands against its parent, and in the space of the model.
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, normalize_or_identity, slerp_shortest};
+use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, normalize_or_identity};
 
 /// A joint against its parent.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -177,7 +177,7 @@ impl<'a> PoseEdit<'a> {
         &self.model_matrices[joint as usize]
     }
     pub fn model_position(&self, joint: u32) -> Vec3 {
-        self.model_matrices[joint as usize].0[3].xyz()
+        self.model_matrices[joint as usize].w_axis.truncate()
     }
     pub fn model_rotation(&self, joint: u32) -> Quat {
         extract_rotation(&self.model_matrices[joint as usize])
@@ -192,15 +192,13 @@ impl<'a> PoseEdit<'a> {
     }
 
     pub fn blend_local_rotation(&mut self, joint: u32, goal: Quat, weight: f32) {
-        let blended = slerp_shortest(self.local_poses[joint as usize].rotation, goal, weight);
+        let blended = self.local_poses[joint as usize]
+            .rotation
+            .slerp(goal, weight.clamp(0.0, 1.0));
         self.set_local_rotation(joint, blended);
     }
     pub fn set_local_rotation(&mut self, joint: u32, rotation: Quat) {
         self.local_poses[joint as usize].rotation = rotation;
-        self.update_from(joint);
-    }
-    pub fn set_local_translation(&mut self, joint: u32, translation: Vec3) {
-        self.local_poses[joint as usize].translation = translation;
         self.update_from(joint);
     }
 

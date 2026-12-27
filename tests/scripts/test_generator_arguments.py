@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for the scripts/content/generate_*.py scripts (CTest `plana_generator_arguments_test`): --help and an unknown
+"""Test for the scripts/content/generate_*.py scripts: --help and an unknown
 argument write no file. Runs a copy of scripts/ in a temporary folder, so a script that fails this writes there.
 Standard library only; a script whose packages are missing here stops before it reads its arguments."""
 

@@ -522,9 +522,12 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
             // A face is one form, so its shade is one color: 0.3 is in the first shade of the ramp.
             BaseRampU = lerp(BaseRampU, lerp(0.3, 1.0, SdfLit), saturate(LhLength * 1.5));
-            // With the light behind the head the whole face is far side, like the neck.
+            // With the light behind the head the whole face is far side, like the neck. The ears and the side of the
+            // head, which the map gives to the shade first (at 20 to 30 degrees), turn away from the light like any
+            // other skin.
             const float FaceTurned = lerp(-0.1, 0.1, smoothstep(-0.95, -0.45, FdotL));
-            FacesLight = lerp(FacesLight, FaceTurned, saturate(LhLength * 1.5));
+            const float IsFront = smoothstep(0.035, 0.065, Sdf);
+            FacesLight = lerp(FacesLight, FaceTurned, IsFront * saturate(LhLength * 1.5));
             if (ActiveVisualizationMode(Globals) == VisualizationMode::ToonFaceSdf) {
                 DebugColor = float3(BaseRampU, BaseRampU, BaseRampU);
             }
@@ -600,11 +603,14 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float FirstShade = smoothstep(0.10, 0.26, SecondaryRampU);
     if (Globals.HasToonRampAtlas != 0u) {
         const float RowIndex = float(min(Role, 7u));
-        const float4 PrimaryBand = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp, float2(FormRampU, (RowIndex + 0.5) / 24.0), 0.0);
+        const float4 PrimaryBand = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+            float2(FormRampU, (RowIndex + 0.5) / 24.0), 0.0);
         RampLit = PrimaryBand.a;
         BaseTint = PrimaryBand.rgb;
-        FirstShade = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp, float2(SecondaryRampU, (RowIndex + 8.5) / 24.0), 0.0).a;
-        HighlightTint = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp, float2(0.5, (RowIndex + 16.5) / 24.0), 0.0).rgb;
+        FirstShade = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+            float2(SecondaryRampU, (RowIndex + 8.5) / 24.0), 0.0).a;
+        HighlightTint = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+            float2(0.5, (RowIndex + 16.5) / 24.0), 0.0).rgb;
     }
     // A hard shade edge reads as gloss, so rough cloth gets a wide one.
     RampLit = lerp(RampLit, smoothstep(0.15, 0.85, FormRampU), RoughFabric) * EffectiveShadow;

@@ -2,7 +2,7 @@
 
 use plana_asset::animation::{AnimationClip, numbers_per_key};
 use plana_asset::format::{AnimationChannelRecord, Interpolation, TargetProperty, channel_flag};
-use plana_core::math::mix;
+use plana_core::math::FloatExt;
 
 /// Two keys, and how far the time is from one to the other.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -226,12 +226,12 @@ impl CurveKeys {
             self.curve([self.before, self.from, self.to, self.after].map(read))
         } else {
             let (from, to) = (read(self.from), read(self.to));
-            std::array::from_fn(|axis| mix(from[axis], to[axis], self.alpha))
+            std::array::from_fn(|axis| from[axis].lerp(to[axis], self.alpha))
         }
     }
 
     pub fn rotation(&self, keys: &ChannelKeys) -> plana_core::math::Quat {
-        use plana_core::math::{Quat, normalize_or_identity, slerp_shortest};
+        use plana_core::math::{Quat, normalize_or_identity};
         let read = |index: usize| {
             normalize_or_identity(Quat::from_array(std::array::from_fn(|axis| {
                 keys.key(index)[axis]
@@ -239,7 +239,7 @@ impl CurveKeys {
         };
         let (from, to) = (read(self.from), read(self.to));
         if !self.is_curved {
-            return slerp_shortest(from, to, self.alpha);
+            return from.slerp(to, self.alpha);
         }
         let next_to = |rotation: Quat, neighbour: Quat| {
             if rotation.dot(neighbour) < 0.0 {
@@ -252,7 +252,7 @@ impl CurveKeys {
         let before = next_to(read(self.before), from);
         let after = next_to(read(self.after), to);
         normalize_or_identity(Quat::from_array(
-            self.curve([before, from, to, after].map(Quat::to_array)),
+            self.curve([before, from, to, after].map(|value| value.to_array())),
         ))
     }
 }

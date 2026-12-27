@@ -6,7 +6,7 @@ use crate::files;
 use plana_asset::mesh::Mesh;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
-use plana_core::math::{Mat4, Vec2, Vec3, Vec4, max, min};
+use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
 use plana_platform::disk::{path_text, read_file};
 
 const MAX_CELLS: u64 = 16_000_000;
@@ -52,7 +52,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
             format!("cannot read the cooked assets in '{folder}'"),
         )
     })?;
-    let model = manifest.get("Models").get(model_key);
+    let model = &manifest["Models"][model_key];
     if model.is_null() {
         let message =
             format!("the terrain model '{model_key}' is not in '{folder}'; cook it first");
@@ -62,9 +62,9 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
         triangles: Vec::new(),
         identity: Vec::new(),
     };
-    for node in model.get("Nodes").elements() {
+    for node in model["Nodes"].elements() {
         let mesh_key = node.str_or("Mesh", "");
-        let cooked_path = Path::new(files::cooked_path_of(manifest.get("Assets").get(mesh_key)));
+        let cooked_path = Path::new(files::cooked_path_of(&manifest["Assets"][mesh_key]));
         let file = cooked.join(cooked_path.file_name().unwrap_or_default());
         let bytes = read_file(&file);
         let mesh = bytes.and_then(|bytes| Mesh::read(mesh_key, &bytes));
@@ -72,7 +72,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
             log::warn!("mesh '{mesh_key}': {error}");
             Error::invalid(format!("the terrain mesh '{mesh_key}' could not be loaded"))
         })?;
-        let matrix = node.find("Matrix").map(plana_core::json::Json::elements);
+        let matrix = node.get("Matrix").map(plana_core::json::Json::elements);
         let local_to_model = node_matrix(matrix)?;
         terrain
             .identity
@@ -88,7 +88,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
                 let [x, y, z] = mesh.vertices[vertex as usize].position;
                 terrain
                     .triangles
-                    .push((local_to_model * Vec4::new(x, y, z, 1.0)).xyz());
+                    .push((local_to_model * Vec4::new(x, y, z, 1.0)).truncate());
             }
         }
     }
@@ -107,10 +107,10 @@ fn raise_ground(terrain: &mut WaterTerrain, face: &[Vec3]) {
     }
     let low = a.min(b.min(c));
     let high = a.max(b.max(c));
-    let low = [max(low.x.ceil() as i32, 0), max(low.y.ceil() as i32, 0)];
+    let low = [(low.x.ceil() as i32).max(0), (low.y.ceil() as i32).max(0)];
     let high = [
-        min(high.x.floor() as i32, terrain.cell_count_x as i32 - 1),
-        min(high.y.floor() as i32, terrain.cell_count_z as i32 - 1),
+        (high.x.floor() as i32).min(terrain.cell_count_x as i32 - 1),
+        (high.y.floor() as i32).min(terrain.cell_count_z as i32 - 1),
     ];
     for row in low[1]..=high[1] {
         for column in low[0]..=high[0] {
@@ -126,7 +126,7 @@ fn raise_ground(terrain: &mut WaterTerrain, face: &[Vec3]) {
                 face[0].y + weight_b * (face[1].y - face[0].y) + weight_c * (face[2].y - face[0].y);
             let index = row as usize * terrain.cell_count_x as usize + column as usize;
             let ground = &mut terrain.ground_heights_m[index];
-            *ground = Some(max(ground.unwrap_or(height), height));
+            *ground = Some(ground.unwrap_or(height).max(height));
         }
     }
 }

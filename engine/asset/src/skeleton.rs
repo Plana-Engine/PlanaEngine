@@ -7,7 +7,7 @@ use crate::metadata::{all_finite, name_at};
 use crate::mmd_rig::MmdRig;
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::math::{Mat4, Quat, Vec3, safe_normalize_quat};
+use plana_core::math::{Mat4, Quat, Vec3, normalize_or_identity};
 use plana_core::uuid::Uuid;
 
 #[derive(Clone, Debug)]
@@ -63,7 +63,7 @@ impl Joint {
             name: name_at(names, record.name_offset, record.name_length),
             parent,
             bind_translation: record.bind_translation.into(),
-            bind_rotation: safe_normalize_quat(Quat::from_array(record.bind_rotation_xyzw)),
+            bind_rotation: normalize_or_identity(Quat::from_array(record.bind_rotation_xyzw)),
             bind_scale: record.bind_scale.into(),
             inverse_bind_matrix: Mat4::from_cols_array(&record.inverse_bind_column_major),
         })

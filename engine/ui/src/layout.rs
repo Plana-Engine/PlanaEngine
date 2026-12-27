@@ -1,12 +1,12 @@
 //! Gives each node its place and size by flexbox.
 
-use plana_core::hash::FastMap;
 use plana_core::math::{Vec2, Vec4};
 use plana_world::components::{ChildOf, Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::Entities;
 use plana_world::world::params::{Res, ResMut, SrvMut};
+use rustc_hash::FxHashMap;
 use taffy::prelude::{
     AlignContent, AlignItems, AvailableSpace, Dimension, Display, FlexDirection, FlexWrap,
     LengthPercentage, LengthPercentageAuto, NodeId, Position, Rect, Size, Style, TaffyMaxContent,
@@ -30,7 +30,7 @@ use crate::values::UiLength;
 /// The boxes of the last frame, so that only what changed is computed again.
 pub(crate) struct LayoutService {
     boxes: TaffyTree<EntityId>,
-    nodes: FastMap<EntityId, LaidNode>,
+    nodes: FxHashMap<EntityId, LaidNode>,
 }
 
 struct LaidNode {
@@ -38,15 +38,21 @@ struct LaidNode {
     /// For a root: the whole safe area around it.
     area: Option<NodeId>,
     seen_frame: u64,
+    /// On whole pixels.
+    layout: Layout,
 }
 
 crate::service!(LayoutService, "UiLayout");
 
 impl LayoutService {
     pub fn new() -> Self {
+        let mut boxes = TaffyTree::new();
+        // taffy 0.17 does not forget the absolute children of a box that turns into a leaf or hides, and its rounding
+        // stops the program once one of them is gone.
+        boxes.disable_rounding();
         Self {
-            boxes: TaffyTree::new(),
-            nodes: FastMap::default(),
+            boxes,
+            nodes: FxHashMap::default(),
         }
     }
 
@@ -65,8 +71,30 @@ impl LayoutService {
                 id: self.boxes.new_leaf_with_context(style, entity)?,
                 area: None,
                 seen_frame: frame,
+                layout: Layout::new(),
             };
             self.nodes.insert(entity, node);
+        }
+        Ok(())
+    }
+
+    /// Taffy keeps a list of what stands absolutely in a box, and does not clear it while the box is hidden or once it
+    /// is empty. It would then look for a box that is gone, so a box that loses a child is made anew.
+    fn renew_boxes_that_lost_a_child(&mut self, tree: &NodeTree) -> Result<(), TaffyError> {
+        let mut renewed = Vec::new();
+        for (entity, node) in &self.nodes {
+            let children = tree.children(*entity);
+            let is_kept = |id: &NodeId| children.iter().any(|child| self.nodes[child].id == *id);
+            if !self.boxes.children(node.id)?.iter().all(is_kept) {
+                renewed.push(*entity);
+            }
+        }
+        for entity in renewed {
+            if let Some(node) = self.nodes.get_mut(&entity) {
+                let style = self.boxes.style(node.id)?.clone();
+                self.boxes.remove(node.id)?;
+                node.id = self.boxes.new_leaf_with_context(style, entity)?;
+            }
         }
         Ok(())
     }
@@ -101,15 +129,38 @@ impl LayoutService {
                 )
             })
             .collect();
-        // A child leaves its old parent before it gets its new one.
-        for (parent, children) in &links {
-            let linked = self.boxes.children(*parent)?;
-            for child in linked.iter().filter(|child| !children.contains(child)) {
-                self.boxes.remove_child(*parent, *child)?;
-            }
-        }
         for (parent, children) in &links {
             self.link(*parent, children)?;
+        }
+        Ok(())
+    }
+
+    /// Puts the edges on whole pixels, so that boxes side by side stay so. `parent_edge` is not rounded yet.
+    fn round_boxes(
+        &mut self,
+        tree: &NodeTree,
+        entity: EntityId,
+        parent_edge: Vec2,
+    ) -> Result<(), TaffyError> {
+        let Some(node) = self.nodes.get_mut(&entity) else {
+            return Ok(());
+        };
+        let mut layout = *self.boxes.layout(node.id)?;
+        let start = parent_edge + Vec2::new(layout.location.x, layout.location.y);
+        let end = start + Vec2::new(layout.size.width, layout.size.height);
+        layout.location.x = to_pixel(start.x) - to_pixel(parent_edge.x);
+        layout.location.y = to_pixel(start.y) - to_pixel(parent_edge.y);
+        layout.size.width = to_pixel(end.x) - to_pixel(start.x);
+        layout.size.height = to_pixel(end.y) - to_pixel(start.y);
+        for inset in [&mut layout.border, &mut layout.padding] {
+            inset.left = to_pixel(start.x + inset.left) - to_pixel(start.x);
+            inset.top = to_pixel(start.y + inset.top) - to_pixel(start.y);
+            inset.right = to_pixel(end.x) - to_pixel(end.x - inset.right);
+            inset.bottom = to_pixel(end.y) - to_pixel(end.y - inset.bottom);
+        }
+        node.layout = layout;
+        for child in tree.children(entity) {
+            self.round_boxes(tree, *child, start)?;
         }
         Ok(())
     }
@@ -423,7 +474,7 @@ impl LayoutParams<'_> {
         for (parent, children) in tree.siblings_mut() {
             match self.lists.get(parent) {
                 Some(list) if !list.rows.is_empty() => {
-                    let places: FastMap<EntityId, usize> = list
+                    let places: FxHashMap<EntityId, usize> = list
                         .rows
                         .iter()
                         .enumerate()
@@ -482,6 +533,11 @@ impl LayoutParams<'_> {
     }
 }
 
+/// Halves go up on both sides of 0, unlike with `f32::round`: a box around a point keeps its size.
+fn to_pixel(place: f32) -> f32 {
+    (place + 0.5).floor()
+}
+
 fn far_edges(layout: &Layout) -> Vec2 {
     Vec2::new(
         layout.location.x + layout.size.width + layout.margin.right,
@@ -500,8 +556,7 @@ struct Placer<'a, 'p, 'w, 'n> {
 
 impl Placer<'_, '_, '_, '_> {
     fn layout_of(&self, entity: EntityId) -> Option<&Layout> {
-        let node = self.service.nodes.get(&entity)?;
-        self.service.boxes.layout(node.id).ok()
+        self.service.nodes.get(&entity).map(|node| &node.layout)
     }
 
     fn content_size(&self, entity: EntityId, layout: &Layout) -> Vec2 {
@@ -644,6 +699,7 @@ fn compute_boxes(
         }
         service.update_box(entity, style, frame)?;
     }
+    service.renew_boxes_that_lost_a_child(tree)?;
     service.remove_unseen(frame)?;
     service.link_children(tree)?;
     for changed in params.update_texts(texts) {
@@ -653,6 +709,7 @@ fn compute_boxes(
     }
     for root in &tree.roots {
         service.compute(*root, area_pixels, texts)?;
+        service.round_boxes(tree, *root, Vec2::ZERO)?;
     }
     Ok(())
 }

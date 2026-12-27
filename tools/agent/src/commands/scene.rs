@@ -247,7 +247,7 @@ fn read_saved_field(saved: Option<&World>, uuid: Uuid, component: &str, field: &
         let values = saved
             .pool_by_name(component)?
             .read_json(entity, FieldFilter::Saved)?;
-        values.find(field).cloned()
+        values.get(field).cloned()
     };
     read().unwrap_or_default()
 }
@@ -290,7 +290,7 @@ fn list_changes(commands: &EditorCommands, _: Nothing) -> Result<Json> {
         item
     });
     Ok(json_object! {
-        "ScenePath": runtime.scene_path().unwrap_or_default(),
+        "ScenePath": runtime.scene_path(),
         "Entities": entities.collect::<Vec<_>>(),
     })
 }
@@ -327,11 +327,11 @@ enum RecoverAction {
 fn recover(commands: &mut EditorCommands, params: Recover) -> Result<Json> {
     match params.action {
         RecoverAction::Discard => {
-            commands.kept_edits().discard_leftover()?;
+            commands.kept_edits_mut().discard_leftover()?;
             Ok(json_object! { "Discarded": true })
         }
         RecoverAction::PutOff => {
-            commands.kept_edits().put_off_leftover()?;
+            commands.kept_edits_mut().put_off_leftover()?;
             Ok(json_object! { "PutOff": true })
         }
         RecoverAction::Restore => commands.restore_kept_edits(),

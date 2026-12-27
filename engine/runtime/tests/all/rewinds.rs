@@ -2,6 +2,7 @@ use plana_core::json_object;
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
 use plana_runtime::config::{HeadlessClock, InputRecording};
+use plana_world::weather::Weather;
 
 use crate::arena::{CRATE, Play, TICK_SEC};
 
@@ -172,9 +173,9 @@ fn a_rewind_runs_with_the_tuning_of_its_time_and_ends_with_the_live_one() {
         play.watch();
         assert_eq!(play.speed(), 33.0);
         let recorded = play.build_replay().unwrap();
-        let changes = recorded.get("ReplayedChanges").elements();
+        let changes = recorded["ReplayedChanges"].elements();
         assert_eq!(changes.len(), 1);
-        assert_eq!(changes[0].get("Tick").as_u64(), Some(200));
+        assert_eq!(changes[0]["Tick"].as_u64(), Some(200));
 
         let mut twice = rewinding();
         twice.rewind_to(100.0 * TICK_SEC).unwrap();
@@ -207,4 +208,33 @@ fn an_edit_made_while_playing_is_in_the_rewound_world() {
         assert!(near(play.x_of(CRATE), 7.0), "{time}");
         assert_eq!(play.scene_edits().len(), 1);
     }
+}
+
+#[test]
+fn weather_and_its_lightning_come_back_the_same() {
+    let mut play = Play::new();
+    let sky = play.world.spawn("Sky");
+    let storm = Weather {
+        lightnings_per_sec: 1.0,
+        ..Weather::default()
+    };
+    play.world.insert(sky, storm.clone());
+    play.frames(1);
+    let snow = Weather {
+        snow_per_hour_mm: 4.0,
+        change_sec: 2.0,
+        ..storm
+    };
+    play.world.insert(sky, snow);
+    play.frames(240);
+    let seen = play.simulation_state_hash();
+    let calm = Weather {
+        change_sec: 1.0,
+        ..Weather::default()
+    };
+    play.world.insert(sky, calm);
+    play.frames(120);
+    assert_ne!(play.simulation_state_hash(), seen);
+    play.rewind(241.0 * TICK_SEC);
+    assert_eq!(play.simulation_state_hash(), seen);
 }

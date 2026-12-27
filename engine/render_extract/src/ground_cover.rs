@@ -4,9 +4,9 @@ use std::f32::consts::TAU;
 
 use plana_asset::terrain::Terrain;
 use plana_core::angle::{Degrees, Radians};
-use plana_core::math::{Mat3, Mat4, Quat, Vec2, Vec3, mix, shortest_arc_rotation};
+use plana_core::math::{FloatExt, Mat3, Mat4, Quat, Vec2, Vec3, shortest_arc_rotation};
 use plana_core::random::RandomStream;
-use plana_landscape::GroundCover;
+use plana_physics::landscape::GroundCover;
 use plana_render::scene::{MeshCopies, MeshCopy, MeshCopyGroup};
 
 const MAX_COPIES: f32 = 1_000_000.0;
@@ -69,7 +69,7 @@ fn random_stance(random: &mut RandomStream, max_tilt: Degrees) -> Quat {
     let tilt_rad = Radians::from(max_tilt).0 * random.next_f32();
     let yaw_rad = random.next_f32_in(0.0, TAU);
     let tilt_axis = Vec3::new(tilt_toward_rad.cos(), 0.0, tilt_toward_rad.sin());
-    Quat::from_axis_angle(tilt_axis, tilt_rad) * Quat::from_axis_angle(Vec3::UP, yaw_rad)
+    Quat::from_axis_angle(tilt_axis, tilt_rad) * Quat::from_axis_angle(Vec3::Y, yaw_rad)
 }
 
 impl GroundUnderCover<'_> {
@@ -90,12 +90,12 @@ impl GroundUnderCover<'_> {
             return None;
         }
         let on_ground = Vec3::new(in_terrain.x, ground.height_m, in_terrain.z);
-        let to_cover = Mat3::from_mat4(&self.cover_to_terrain).transpose();
+        let to_cover = Mat3::from_mat4(self.cover_to_terrain).transpose();
         let normal = (to_cover * ground.normal).normalize();
-        let up = mix(Vec3::UP, normal, cover.slope_align_weight).normalize();
+        let up = Vec3::Y.lerp(normal, cover.slope_align_weight).normalize();
         Some(MeshCopy {
             position: self.cover_to_terrain.inverse().transform_point3(on_ground),
-            rotation: shortest_arc_rotation(Vec3::UP, up) * copy.rotation,
+            rotation: shortest_arc_rotation(Vec3::Y, up) * copy.rotation,
             ..copy
         })
     }
@@ -132,7 +132,7 @@ fn fill_patch(
             position: Vec3::new(place.x, 0.0, place.y),
             scale: random.next_f32_in(cover.min_scale, cover.max_scale),
             rotation: random_stance(&mut random, cover.max_tilt_deg),
-            visible_distance_m: mix(view_distance_m, full_density_distance_m, rank),
+            visible_distance_m: view_distance_m.lerp(full_density_distance_m, rank),
         };
         let grows_below = random.next_f32();
         let copy = match ground {

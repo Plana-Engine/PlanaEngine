@@ -16,7 +16,7 @@ fn looking_back(projection: Projection) -> Camera {
 /// Where a place shows in the picture, with its depth.
 fn ndc_of(camera: &Camera, place: Vec3) -> Vec3 {
     let clip: Vec4 = camera.camera_relative_view_projection() * place.extend(1.0);
-    clip.xyz() / clip.w
+    clip.truncate() / clip.w
 }
 
 #[test]

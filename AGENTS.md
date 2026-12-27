@@ -5,26 +5,31 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROA
 
 ## 0. This Branch Is Moving From C++ to Rust
 
-All new code is Rust. The C++ that is still here is only the original to port from: never extend it, and take no style, name rule or tool from it.
+All new code is Rust.
+The C++ that is still here is only the original to port from: never extend it, and take no style, name rule or tool from it.
 
 - **Where**: The crate `plana_<module>` lies beside the C++ of its module, in `engine/<module>/Cargo.toml` and `src/*.rs`.
   A `.cpp` or `.h` left in a module, or in `tests/<module>/`, means that this part is not finished.
   To read the C++ of a finished one: `git show origin/main:engine/core/include/plana/core/Math.h`.
 - **When a module passes**, one commit deletes its C++ with its C++ tests and rewrites its section of ARCHITECTURE for Rust.
-  A section marked "C++ 기준" still describes the C++ version: its reasons count, its types and commands do not.
-- **How**: Take the best shape for Rust, not the C++ line by line. Game rules, files and pictures stay the same; a difference that is meant is named in the commit message.
-  No new features, and no new names in files, options or messages. Our own code or a crate: `own-or-crate`.
-- **Style**: The Rust standard: rustfmt without settings, the names of the Rust API Guidelines, clippy. Our own rules below add only what these leave open, such as units in names.
+- **How**: Take the best shape for Rust, not the C++ line by line.
+  Game rules, files and pictures stay the same; a difference that is meant is named in the commit message.
+  No new features, and no new names in files, options or messages.
+  Our own code or a crate: `own-or-crate`.
+- **Style**: The Rust standard: rustfmt without settings, the names of the Rust API Guidelines, clippy.
+  Our own rules below add only what these leave open, such as units in names.
   JSON keys stay PascalCase, so that both versions read the same files.
-- **Tests**: Every C++ test comes along with its module, in `tests/all/`. A test that Rust makes pointless is dropped and a changed condition is named, both with the reason in the commit message.
+- **Tests**: Every C++ test comes along with its module, in `tests/all/`.
+  A test that Rust makes pointless is dropped and a changed condition is named, both with the reason in the commit message.
 - **Findings**: A bug, odd behavior, needed improvement or hard-to-read place that you find while porting goes in [the shared document](https://claude.ai/artifact/JPdffcpUKCSPMhHkv7FPHL), in Korean: where, what, whether C++ main has it too, and its state.
   Fix at once what is obvious and quick to fix; it still gets its line there.
 - **Compare with C++**: [tools/compare](tools/compare/README.md) gives both engines the same input and reports every difference.
-- **Left out on purpose**: Cloth physics. Coats and skirts move by spring bones, so their pictures differ from C++; whether cloth comes back is decided after the move, starting from `trials/rapier` in commit 011e505d.
-- **Fixes on main**: main stays C++ until everything here passes. After a merge of main, a conflict in a deleted file is a fix that still has to be ported.
+- **Left out on purpose**: Cloth physics.
+  Coats and skirts move by spring bones, so their pictures differ from C++; whether cloth comes back is decided after the move, starting from the folder `trials/rapier` of commit 011e505d.
+- **Fixes on main**: main stays C++ until everything here passes.
+  After a merge of main, a conflict in a deleted file is a fix that still has to be ported.
 - **Side by side**: Work on `claude/rust-engine-<topic>`; when its CI is green, merge `claude/rust-engine` into it and push the result to `claude/rust-engine`, often.
   Shared files (`Cargo.toml`, `engine/core`, `engine/world`) take only the small changes that a module needs.
-- **Experiments** are workspaces of their own in `trials/<name>`; nothing in the engine uses them.
 
 ## 1. Principles (decide by these when unclear)
 
@@ -39,16 +44,20 @@ All new code is Rust. The C++ that is still here is only the original to port fr
 ## 2. Commands
 
 ```bash
-cargo fmt --all --check
+scripts/check/format.sh            # formats all files, Rust too; --check only looks
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+PLANA_RENEW_PICTURES=1 cargo test --workspace   # overwrites the reviewed pictures that no longer fit: look at each
+cargo build   # all that is needed to play: target/debug/plana --game <name>
 ```
+
+Always write `--workspace`: without it cargo takes only the programs and the games.
 
 ## 3. Rules Only Review Catches
 
 Hold every change against these; cite rules by slug.
 
-- **Module DAG**: A crate depends only on what the table in ARCHITECTURE 2.1 lists for it; a test compares the two, so a new dependency is a decision made there.
+- **Module DAG**: A crate depends only on what the table in ARCHITECTURE 2.1 lists for it; `tests/repository` compares the two, so a new dependency is a decision made there.
   Make a new crate only to cut a dependency or when the code is big enough to need one; else it is a folder in an existing crate.
 - **Own Code or a Crate** (`own-or-crate`): What is dangerous when wrong and hard to verify (crypto, physics, unpacking) is a crate; else what decides the look, the feel or how an agent makes a game is ours.
   The rest is a crate if one does all we need equally well or better, leaves us less code, has a commercial-friendly license and brings little size, tools and dependencies for its gain; if none does, a small own one.
@@ -65,20 +74,24 @@ Hold every change against these; cite rules by slug.
   Outputs for other modules go in the owner's `*Runtime` component.
   Link entities with `EntityRef`, never an `EntityId` or a name.
 - **Axes** (`axis-convention`): Right-handed, `+Y` up, meters; everything, cameras and lights too, faces local `-Z` with `+X` right.
-  Use the names in `plana_core::math`, not literals; JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.
+  Vectors, matrices and quaternions are those of `glam`, taken from `plana_core::math`: write `Vec3::NEG_Z`, `X`, `Y` and its yaw helpers, not literals.
+  A rotation that can be zero goes through `normalize_or_identity`, a direction that can be through `safe_normalize`, one from a matrix through `extract_rotation` (`Quat::from_mat3` is wrong for a stretched one).
+  JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.
 - **Names** (`names`):
   - Type suffixes: `Config` given when a system or data is created, then never changed; `Params` tuning, Editor command arguments, values code computes and passes on, or `Gpu*Params`; `Settings` player choices, one render effect's values (saved or per frame), or this frame's debug drawing; `Description` what one resource or asset is made from, or a binary record; `Options` one call or CLI; `State` mutable runtime; `Info` query result; `Request` and `Message` what the traits of those names are for; `Item` array element or `UiList` row.
   - Undo reverts an edit (`UndoStack`), Rewind rolls back simulation, Replay plays recorded input; never a bare `Command` (`EditorCommand`, or `Commands` for ECS structural edits).
 - **Typed Names and Paths** (`string-ids`): Compared names are `StringId`, stored content paths the types in `asset_path`, closed sets enums; `String` is for the rest.
-- **Errors** (`no-panic-on-data`): Functions that can fail return `plana_core::error::Result` with `bail!` and `.context()`; bad files and input never panic. A panic is for a mistake in our own code.
+- **Errors** (`no-panic-on-data`): Functions that can fail return `plana_core::error::Result` with `bail!` and `.context()`; bad files and input never panic.
+  A panic is for a mistake in our own code.
 - **Say it in the type** (`say-it-in-the-type`):
   - A function returns what it reads; it does not fill a `&mut` target.
-  - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty path, `u32::MAX` or `-1`; convert where a file is read or written.
+  - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty text or path, `0`, `u32::MAX` or `-1`; convert where a file is read or written.
   - A value that counts only when a `bool` is set, or only for some kinds, goes into an `Option` or an enum with data.
   - No `bool` parameter that a caller cannot read; use an enum or two functions.
   - Values that belong together are one list of structs, not lists side by side; a group of fixed size is an array.
   - A type that saved files hold may change too: an upgrade step converts the old files (`save_game/upgrade.rs`).
-- **Unsafe** (`unsafe-in-one-place`): Denied for the whole workspace. Where it cannot be avoided, one small file allows it and says for each use why it is sound.
+- **Unsafe** (`unsafe-in-one-place`): Denied for the whole workspace.
+  Where it cannot be avoided, one small file allows it and says for each use why it is sound.
 - **Comments** say only what the code cannot, and never compare with the C++ code.
 - **Local-Only Content** (`local-only-content`): Non-redistributable assets and their derivatives stay in gitignored paths (`content/local/`, `downloads/`, `scratch/`, ...), licenses beside them: never commit, upload or reference them; tests that need them `SKIP`.
 - **Workflow** (`workflow`):
@@ -93,10 +106,12 @@ Hold every change against these; cite rules by slug.
 ## 4. What a Module Finds Ready
 
 - Data: `#[derive(Reflect)]` for what is saved, edited or inspected, `#[derive(NamedEnum)]` for closed sets (`#[named_enum(snake_case)]` for those that commands take), `#[derive(Component)]` for components.
-  JSON keys follow from the field names: `half_extents_m` is `HalfExtentsM` (`json-keys-from-names`). Default values are left out; renames go in `scripts/content/migrate_scenes.py`.
+  JSON keys follow from the field names: `half_extents_m` is `HalfExtentsM` (`json-keys-from-names`).
+  Default values are left out; renames go in `scripts/content/migrate_scenes.py`.
 - Systems (`scheduled-systems`): All per-tick logic is a function added to the `Scheduler`; its parameters say what it reads and writes.
   Follow [the doors example](games/horror_sample/src/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
-- Log lines: `log::info!`, `warn!`, `error!`; the crate's name is the category. `plana_core::logging::capture` gives a test the lines.
+- Log lines: `log::info!`, `warn!`, `error!`; the crate's name is the category.
+  `plana_core::logging::capture` gives a test the lines.
 - Threads: `rayon`.
 
 ## 5. Rules for Every Module

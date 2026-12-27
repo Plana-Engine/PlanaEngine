@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/capture/motion_variants.py (CTest `plana_motion_variants_test`): labels, the comparison with the
+"""Test for scripts/capture/motion_variants.py: labels, the comparison with the
 baseline and the page of a batch folder. Standard library only; does not run the engine or ffmpeg."""
 
 import json

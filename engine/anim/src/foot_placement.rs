@@ -1,7 +1,7 @@
 //! Finds the ground under the feet of a standing or walking character.
 
 use plana_asset::humanoid::{Avatar, BoneId};
-use plana_core::math::{Mat4, Vec3, WorldPosition, mix, safe_normalize, smoothing_blend};
+use plana_core::math::{FloatExt, Mat4, Vec3, WorldPosition, safe_normalize, smoothing_blend};
 use plana_world::components::Transform;
 
 use crate::components::{FootPlacementRuntime, LocomotionInputRuntime};
@@ -98,7 +98,7 @@ pub fn update_foot_placement(
     let lowest_m = left.height_m.min(right.height_m).min(0.0);
     let pelvis_goal_m = (lowest_m / scale_y).clamp(-settings.max_pelvis_drop_m, 0.0);
     let alpha = smoothing_blend(settings.pelvis_interp_per_sec, delta_sec);
-    run.pelvis_height_offset_m = mix(run.pelvis_height_offset_m, pelvis_goal_m, alpha);
+    run.pelvis_height_offset_m = run.pelvis_height_offset_m.lerp(pelvis_goal_m, alpha);
     let on_ground =
         |foot: Vec3, ground: FootGround| Vec3::new(foot.x, ground.height_m / scale_y, foot.z);
     run.left_foot_ground_model_m = on_ground(feet[0], left);
@@ -106,13 +106,13 @@ pub fn update_foot_placement(
     run.left_foot_model_normal = left.normal;
     run.right_foot_model_normal = right.normal;
     run.active = true;
-    run.weight = mix(run.weight, 1.0, alpha);
+    run.weight = run.weight.lerp(1.0, alpha);
 }
 
 fn blend_out(settings: &FootPlacementSettings, delta_sec: f32, run: &mut FootPlacementRuntime) {
     let alpha = (delta_sec * settings.blend_out_per_sec).min(1.0);
-    run.weight = mix(run.weight, 0.0, alpha);
-    run.pelvis_height_offset_m = mix(run.pelvis_height_offset_m, 0.0, alpha);
+    run.weight = run.weight.lerp(0.0, alpha);
+    run.pelvis_height_offset_m = run.pelvis_height_offset_m.lerp(0.0, alpha);
     if run.weight < 1e-3 {
         run.active = false;
     }
@@ -126,7 +126,7 @@ fn animated_feet(character: &ShownCharacter) -> [Vec3; 2] {
             .and_then(|avatar| avatar.joint_index(bone))
             .and_then(|joint| character.model_matrices.get(joint as usize))
             .map_or(without_pose, |matrix| {
-                Vec3::new(matrix.0[3].x, 0.0, matrix.0[3].z)
+                Vec3::new(matrix.w_axis.x, 0.0, matrix.w_axis.z)
             })
     };
     [
@@ -147,7 +147,7 @@ impl Default for FootGround {
     fn default() -> Self {
         Self {
             height_m: 0.0,
-            normal: Vec3::UP,
+            normal: Vec3::Y,
         }
     }
 }
@@ -170,12 +170,12 @@ impl<Probe: FnMut(WorldPosition, f64) -> Option<GroundHit>> GroundProber<'_, Pro
         let origin = self
             .transform
             .transform_point3(model_position)
-            .translated(Vec3::UP * up_m);
+            .translated(Vec3::Y * up_m);
         let hit = (self.probe)(origin, f64::from(up_m + self.settings.ray_down_margin_m))?;
         let normal = self.transform.rotation.inverse() * hit.normal;
         Some(FootGround {
             height_m: (hit.position.y - self.transform.position.y) as f32,
-            normal: safe_normalize(normal, Vec3::UP),
+            normal: safe_normalize(normal, Vec3::Y),
         })
     }
 
@@ -195,7 +195,7 @@ impl<Probe: FnMut(WorldPosition, f64) -> Option<GroundHit>> GroundProber<'_, Pro
         let swing_m =
             Vec3::new(foot_velocity_mps.x, 0.0, foot_velocity_mps.z) * SWING_LOOKAHEAD_SEC;
         let swing_m = swing_m * (MAX_SWING_AHEAD_M / swing_m.length().max(1e-4)).min(1.0);
-        let toes = foot + Vec3::FORWARD * TOE_AHEAD_M;
+        let toes = foot + Vec3::NEG_Z * TOE_AHEAD_M;
         let max_height_m = self.settings.ray_up_margin_m - 0.01;
         let height_m = [toes, toes + swing_m]
             .into_iter()

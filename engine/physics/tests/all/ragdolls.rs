@@ -83,7 +83,7 @@ impl Fall {
     }
     fn facing(&self) -> Vec3 {
         let transform = self.stage.world.expect::<Transform>(self.hero);
-        transform.rotation * Vec3::FORWARD
+        transform.rotation * Vec3::NEG_Z
     }
     /// Until the ragdoll gets up, which it does with this state.
     fn wait_for_recovery(&mut self) -> RagdollState {
@@ -106,10 +106,10 @@ fn angle_deg(from: Quat, to: Quat) -> f32 {
 fn elbows_and_knees_bend_only_their_way_and_the_body_gets_up_from_the_side_it_lies_on() {
     let limits = Ragdoll::default();
     let bends = [
-        (4, -Vec3::UP, limits.elbow_max_bend_deg.0),
-        (6, Vec3::UP, limits.elbow_max_bend_deg.0),
-        (8, -Vec3::RIGHT, limits.knee_max_bend_deg.0),
-        (10, -Vec3::RIGHT, limits.knee_max_bend_deg.0),
+        (4, Vec3::NEG_Y, limits.elbow_max_bend_deg.0),
+        (6, Vec3::Y, limits.elbow_max_bend_deg.0),
+        (8, Vec3::NEG_X, limits.knee_max_bend_deg.0),
+        (10, Vec3::NEG_X, limits.knee_max_bend_deg.0),
     ];
     let pushes = [
         (-1.0, RagdollState::GettingUpFaceDown),
@@ -191,7 +191,7 @@ fn a_ragdoll_settles_and_its_character_stands_again() {
     assert_eq!(fall.character().state, CharacterMovementState::Ragdoll);
     assert!(fall.run().current_bounds_radius_m >= 0.45);
     let physics = fall.stage.physics();
-    assert_eq!(physics.world().body_bounds(fall.hero).len(), LIMB_COUNT);
+    assert_eq!(physics.world().body_bounds(fall.hero).count(), LIMB_COUNT);
 
     fall.wait_for_recovery();
     assert_eq!(fall.limb_count(), 0);
@@ -289,7 +289,7 @@ fn a_limb_that_tips_over_late_does_not_keep_a_lying_ragdoll_from_settling() {
         let mut fall = Fall::new();
         fall.edit(|ragdoll| ragdoll.auto_recover_when_settled = false);
         let direction = yaw_forward(shove as f32 * PI / 6.0);
-        fall.start(direction * 600.0 + Vec3::UP * 200.0);
+        fall.start(direction * 600.0 + Vec3::Y * 200.0);
         fall.stage.step(60);
         for _ in 0..180 {
             fall.stage.step(1);
@@ -359,7 +359,7 @@ fn water_at(stage: &Stage, entity: EntityId, level_m: f64) -> BodyBuoyancyReques
     BodyBuoyancyRequest {
         target: stage.world.entities().make_ref(entity),
         water_surface: place([0.0, level_m, 0.0]),
-        water_normal: Vec3::UP,
+        water_normal: Vec3::Y,
         water_velocity_mps: Vec3::ZERO,
         water_has_waves: false,
     }

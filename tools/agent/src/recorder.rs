@@ -22,10 +22,10 @@ use crate::EditorCommands;
 use crate::capture_metadata::append_mp4_metadata;
 use crate::commands::paths::find_writable_capture_png;
 use crate::image_sheet::{PixelRect, draw_part, filled_picture};
-use crate::picture_file::save_png;
 use crate::recording::RecordingMetadata;
 use crate::video_writer::VideoWriter;
 use crate::world_editor::refused;
+use plana_pictures::file::save_png;
 
 const MAX_CELL_WIDTH: u32 = 480;
 const MAX_COLUMNS: u32 = 4;
@@ -328,6 +328,13 @@ impl EditorCommands {
     pub fn is_recording(&self) -> bool {
         matches!(self.recorder.state, State::Filming(_) | State::Writing(_))
     }
+    /// How much of the film is taken, 0 to 1; `None` when none is being taken.
+    pub fn recorded_share(&self) -> Option<f64> {
+        let State::Filming(film) = &self.recorder.state else {
+            return None;
+        };
+        Some(f64::from(film.frames) / f64::from(film.options.frame_count))
+    }
     /// Of the film that is being taken.
     pub fn recorded_sec(&self) -> f64 {
         match &self.recorder.state {
@@ -380,7 +387,7 @@ impl EditorCommands {
         match &ended {
             Ok(report) => {
                 let file = report.str_or("VideoPath", report.str_or("SheetPath", ""));
-                let frames = report.get("Frames").as_u64().unwrap_or_default();
+                let frames = report["Frames"].as_u64().unwrap_or_default();
                 info!("Recorded {frames} frames to '{file}'");
             }
             Err(error) => warn!("Recording failed: {}", error.message),

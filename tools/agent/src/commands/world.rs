@@ -39,9 +39,9 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
         EditorCommand::query(
             "engine_state",
             "Engine internals that are not World data, by part: 'runtime' (default) is the run itself (paused, \
-             GamePaused, play speed, rewind, frame counts), 'all' every part (very long); GPU, assets, jobs, physics \
-             and animation caches, the schedule ('systems'), the input resolved last frame, the audio device and \
-             clock, the World's storage counts ('world'). 'game' is the running game module, its scene match and the \
+             GamePaused, play speed, rewind, frame counts), 'all' every part (very long); what the renderer drew last \
+             ('render'), the graphics card ('rhi'), assets, physics and animation caches, the schedule \
+             ('systems'), the input resolved last frame, the audio device and clock ('audio'), the World's storage counts ('world'). 'game' is the running game module, its scene match and the \
              game state it is in; 'ui' the open UI screens (bottom first, input mode, cancel action) and the focused \
              button; 'hot_reload' the changed files that failed to load or cook and why, and what cooks now. Entities, \
              components and resources (tunings, game values, SequencePlayer and SequencePlayerRuntime) are \
@@ -214,7 +214,7 @@ fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
         let mut described = describe_entity(world, entity);
         if !shows_all {
             let mut kept = Json::object();
-            for (name, component) in described.get("Components").members() {
+            for (name, component) in described["Components"].members() {
                 if shown.contains(name) {
                     kept.set(name.as_str(), component.clone());
                 }

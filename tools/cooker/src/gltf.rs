@@ -4,12 +4,14 @@
 use std::path::{Path, PathBuf};
 
 use crate::format::AlphaMode;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use plana_asset::source_files::decode_percents;
 use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::math::{Mat4, max};
+use plana_core::math::Mat4;
 use plana_platform::disk::read_file;
 
 const INVALID_GLTF: &str = "The glTF is either missing something or has invalid data.";
@@ -327,12 +329,12 @@ impl Number for f32 {
     }
     fn from_i64(value: i64, normalized_max: Option<i64>) -> Self {
         normalized_max.map_or(value as f32, |largest| {
-            max(value as f32 / largest as f32, -1.0)
+            (value as f32 / largest as f32).max(-1.0)
         })
     }
     fn from_u64(value: u64, normalized_max: Option<u64>) -> Self {
         normalized_max.map_or(value as f32, |largest| {
-            max(value as f32 / largest as f32, -1.0)
+            (value as f32 / largest as f32).max(-1.0)
         })
     }
 }
@@ -571,7 +573,7 @@ impl<'a> Object<'a> {
         key: &str,
         convert: impl FnOnce(&'a Json) -> Option<T>,
     ) -> Result<Option<T>> {
-        match self.0.find(key) {
+        match self.0.get(key) {
             None => Ok(None),
             Some(value) => convert(value).map_or_else(invalid, |value| Ok(Some(value))),
         }
@@ -713,37 +715,6 @@ pub fn uri_file(uri: &str) -> Option<PathBuf> {
     is_local.then(|| decode_percents(parts.path))
 }
 
-fn decode_base64(encoded: &str) -> Option<Vec<u8>> {
-    let encoded = encoded.as_bytes();
-    if encoded.len() < 4 || !encoded.len().is_multiple_of(4) {
-        return None;
-    }
-    let padding = encoded
-        .iter()
-        .rev()
-        .take(2)
-        .take_while(|&&byte| byte == b'=')
-        .count();
-    let mut decoded = Vec::with_capacity(encoded.len() / 4 * 3);
-    for group in encoded[..encoded.len() - padding].chunks(4) {
-        let mut bits = 0u32;
-        for &byte in group {
-            let value = match byte {
-                b'A'..=b'Z' => byte - b'A',
-                b'a'..=b'z' => byte - b'a' + 26,
-                b'0'..=b'9' => byte - b'0' + 52,
-                b'+' => 62,
-                b'/' => 63,
-                _ => return None,
-            };
-            bits = bits << 6 | u32::from(value);
-        }
-        bits <<= 6 * (4 - group.len());
-        decoded.extend_from_slice(&bits.to_be_bytes()[1..group.len()]);
-    }
-    Some(decoded)
-}
-
 /// The bytes that a URI names; none for a URI that is no local file.
 fn load_uri(uri: &str, directory: &Path) -> Result<Option<Vec<u8>>> {
     let parts = split_uri(uri)?;
@@ -751,7 +722,7 @@ fn load_uri(uri: &str, directory: &Path) -> Result<Option<Vec<u8>>> {
         let (kind, encoded) = parts.path.split_once(',').unwrap_or(("", ""));
         let encoding = kind.split_once(';').map_or("", |(_, encoding)| encoding);
         let decoded = if encoding == "base64" {
-            decode_base64(encoded)
+            STANDARD.decode(encoded).ok()
         } else {
             None
         };
@@ -783,19 +754,19 @@ fn parse_version(version: &str) -> Result<[u32; 2]> {
 }
 
 fn check_asset_info(root: &Json) -> Result<()> {
-    let Some(info) = root.find("asset") else {
+    let Some(info) = root.get("asset") else {
         return refuse(MISSING_FIELD);
     };
     if !info.is_object() {
         return refuse(INVALID_JSON);
     }
-    let Some(version) = info.find("version") else {
+    let Some(version) = info.get("version") else {
         return refuse(MISSING_FIELD);
     };
     let version = version
         .as_str()
         .map_or_else(|| refuse(INVALID_VERSION), parse_version)?;
-    let min_version = info.find("minVersion").map(|min| {
+    let min_version = info.get("minVersion").map(|min| {
         min.as_str()
             .map_or_else(|| refuse(INVALID_VERSION), parse_version)
     });
@@ -824,7 +795,7 @@ fn check_required_extensions(root: &Json) -> Result<()> {
                     | "EXT_mesh_gpu_instancing"
             )
     };
-    for extension in root.get("extensionsRequired").elements() {
+    for extension in root["extensionsRequired"].elements() {
         let Some(name) = extension.as_str() else {
             return invalid();
         };
@@ -859,15 +830,13 @@ fn read_accessor(object: Object) -> Result<Accessor> {
             return invalid();
         }
     }
-    let sparse = object.0.get("sparse");
+    let sparse = &object.0["sparse"];
     let sparse = if sparse.is_object() {
         Some(read_sparse(Object(sparse))?)
     } else {
         None
     };
-    let view = object
-        .0
-        .get("bufferView")
+    let view = object.0["bufferView"]
         .as_u64()
         .map(checked_index)
         .transpose()?;
@@ -920,7 +889,7 @@ fn read_buffers(
     for (index, element) in elements.iter().enumerate() {
         let object = Object::of(element)?;
         object.required("byteLength", Json::as_u64)?;
-        buffers.push(match element.get("uri").as_str() {
+        buffers.push(match element["uri"].as_str() {
             Some(uri) => load_uri(uri, directory)?.unwrap_or_default(),
             None if index == 0 => glb_buffer.take().map_or_else(invalid, Ok)?,
             None => return invalid(),
@@ -930,8 +899,8 @@ fn read_buffers(
 }
 
 fn read_image(object: Object, directory: &Path) -> Result<ImageSource> {
-    let view = object.0.get("bufferView");
-    if let Some(uri) = object.0.get("uri").as_str() {
+    let view = &object.0["bufferView"];
+    if let Some(uri) = object.0["uri"].as_str() {
         if object.0.contains("bufferView") {
             return invalid();
         }
@@ -940,7 +909,7 @@ fn read_image(object: Object, directory: &Path) -> Result<ImageSource> {
     let Some(view) = view.as_u64() else {
         return invalid();
     };
-    if !object.0.get("mimeType").is_string() {
+    if !object.0["mimeType"].is_string() {
         return invalid();
     }
     Ok(ImageSource::View(checked_index(view)?))
@@ -958,7 +927,7 @@ fn read_texture_info(
         .map(|key| info.number(key))
         .transpose()?
         .flatten();
-    let transform = info.0.get("extensions").get("KHR_texture_transform");
+    let transform = &info.0["extensions"]["KHR_texture_transform"];
     Ok(Some(TextureInfo {
         texture: info.required_index("index")?,
         uv_set: info.index("texCoord")?.unwrap_or(0),
@@ -972,7 +941,7 @@ fn read_material(object: Object) -> Result<GltfMaterial> {
     let pbr = Object(
         object
             .0
-            .find("pbrMetallicRoughness")
+            .get("pbrMetallicRoughness")
             .filter(|pbr| pbr.is_object())
             .unwrap_or(&none),
     );
@@ -988,7 +957,7 @@ fn read_material(object: Object) -> Result<GltfMaterial> {
     let extensions = Object(
         object
             .0
-            .find("extensions")
+            .get("extensions")
             .filter(|value| value.is_object())
             .unwrap_or(&none),
     );
@@ -1084,10 +1053,8 @@ fn read_primitive(object: Object) -> Result<Primitive> {
         return invalid();
     }
     Ok(Primitive {
-        attributes: read_attributes(object.0.get("attributes"))?,
-        targets: object
-            .0
-            .get("targets")
+        attributes: read_attributes(&object.0["attributes"])?,
+        targets: object.0["targets"]
             .elements()
             .iter()
             .map(read_attributes)
@@ -1115,9 +1082,7 @@ fn read_mesh(object: Object) -> Result<Mesh> {
 
 /// Splits a matrix as fastgltf does.
 fn decompose(columns: [f32; 16]) -> Transform {
-    let mut matrix = Mat4::from_cols_array(&columns)
-        .0
-        .map(plana_core::math::Vec4::to_array);
+    let mut matrix = Mat4::from_cols_array(&columns).to_cols_array_2d();
     let translation = [matrix[3][0], matrix[3][1], matrix[3][2]];
     let length = |c: [f32; 4]| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2] + c[3] * c[3]).sqrt();
     let scale = [length(matrix[0]), length(matrix[1]), length(matrix[2])];
@@ -1132,7 +1097,7 @@ fn decompose(columns: [f32; 16]) -> Transform {
         *column = column.map(|component| component / scale);
     }
     let [m0, m1, m2, _] = matrix;
-    let half_root = |squared: f32| f64::from(max(0.0, squared)).sqrt() as f32 / 2.0;
+    let half_root = |squared: f32| f64::from(squared.max(0.0)).sqrt() as f32 / 2.0;
     Transform {
         translation,
         rotation_xyzw: [

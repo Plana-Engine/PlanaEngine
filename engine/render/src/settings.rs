@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bytemuck::NoUninit;
 use plana_asset::format::PartRole;
-use plana_core::math::{Vec2, Vec3, mix, smoothstep};
+use plana_core::math::{FloatExt, Vec2, Vec3};
 use plana_core::{NamedEnum, Reflect};
 
 /// Widths in pixels are for a picture of this height.
@@ -186,7 +186,7 @@ impl EnvironmentSettings {
     /// How far the sky has closed to an even grey. A computed sky draws its clouds one by one until they close.
     pub fn closed_cloud_share(&self) -> f32 {
         if self.sky_atmosphere.is_some() {
-            smoothstep(0.75, 1.0, self.cloud_cover)
+            self.cloud_cover.smoothstep(0.75, 1.0)
         } else {
             self.cloud_cover
         }
@@ -196,7 +196,7 @@ impl EnvironmentSettings {
     }
     /// The share of a clear day's light that is left on level ground.
     pub fn daylight_below_clouds(&self) -> f32 {
-        mix(1.0, self.cloud_transmittance, self.closed_cloud_share())
+        1.0_f32.lerp(self.cloud_transmittance, self.closed_cloud_share())
     }
 }
 
@@ -246,7 +246,7 @@ impl Default for WeatherSettings {
             puddle_fill: 0.0,
             snow_cover: 0.0,
             lightning_illuminance: 0.0,
-            lightning_direction: Vec3::FORWARD,
+            lightning_direction: Vec3::NEG_Z,
             lightning_distance_m: 1000.0,
             lightning_seed: 0,
         }

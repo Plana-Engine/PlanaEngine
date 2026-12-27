@@ -1,6 +1,7 @@
 //! Two machines in one game: characters that walk on a floor, a wave of enemies and a gate that opens.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use plana_core::asset_path::{PrefabPath, ScenePath};
 use plana_core::json::Json;
@@ -22,7 +23,8 @@ use plana_physics::character::CharacterControllerRuntime;
 use plana_platform::input::KeyCode;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_playtest::multiplayer::{ANN, BEN, GameMachine, GameTable};
-use plana_runtime::config::RuntimeConfig;
+use plana_runtime::config::{HeadlessClock, RuntimeConfig};
+use plana_runtime::runtime::SceneStage;
 use plana_world::components::Name;
 use plana_world::entity::EntityId;
 use plana_world::prefab::SpawnOptions;
@@ -33,6 +35,8 @@ use plana_world::world::Commands;
 use plana_world::world::params::{Messages, Res, ResMut, Sender};
 use plana_world::{Component, Reflect, Resource};
 use tempfile::TempDir;
+
+use crate::arena::{cook_model, engine_content};
 
 const FIELD: &str = "game://scenes/field.scene.json";
 const ARENA: &str = "game://scenes/arena.scene.json";
@@ -382,6 +386,90 @@ fn everyone_plays_the_scene_the_host_chooses() {
 }
 
 #[test]
+fn a_machine_that_still_loads_the_scene_stays_in_the_game_and_catches_up() {
+    const YARD: &str = "game://scenes/yard.scene.json";
+    let disk = Disk::new();
+    let game = disk.0.path().join("game");
+    cook_model(&game, "lookdev_kit", "game://models/kit.gltf");
+    let furniture = json_object! {
+        "Transform": Json::object(),
+        "Mesh": json_object! { "MeshAssetPath": "game://models/kit.gltf/mesh_0" },
+    };
+    let mut yard = Json::parse(FIELD_SCENE.as_bytes()).unwrap();
+    let mut entities = yard["Entities"].clone();
+    entities.push(json_object! {
+        "Uuid": "00000000-0000-4000-8000-00000000000f", "Name": "Chair", "Components": furniture,
+    });
+    yard.set("Entities", entities);
+    std::fs::write(
+        game.join("scenes/yard.scene.json"),
+        yard.to_canonical_text(),
+    )
+    .unwrap();
+
+    let in_real_time = |machine, scene, person| {
+        let mut config = disk.config(machine, scene);
+        config.files.content_root = Some(engine_content());
+        config.headless_clock = HeadlessClock::RealTime;
+        GameMachine::new(Box::new(FieldGame), person, config)
+    };
+    let host = in_real_time("host", Some(FIELD), ANN);
+    let mut table = GameTable::new(host, in_real_time("guest", None, BEN));
+    let frame = |table: &mut GameTable| {
+        std::thread::sleep(Duration::from_secs_f64(1.0 / 60.0));
+        table.frames(1);
+    };
+    let have_characters =
+        |table: &GameTable| table.host.has_both_characters() && table.guest.has_both_characters();
+    for _ in 0..3600 {
+        frame(&mut table);
+        if have_characters(&table) {
+            break;
+        }
+    }
+
+    // The guest waits this long between the first tick of the next scene and its second.
+    let shows_at_once = json_object! { "ShowAfterSec": 0.0, "MinShownSec": 1.0 };
+    table
+        .guest
+        .patch_tuning("loading_screen", &shows_at_once)
+        .unwrap();
+    table.host.world.send_request(SceneLoadRequest {
+        path: Some(ScenePath::from_text(YARD)),
+        ..SceneLoadRequest::default()
+    });
+    let mut held_frames = 0;
+    let is_in_yard = (0..3600).any(|_| {
+        frame(&mut table);
+        let is_there = table.guest.scene_path() == Some(YARD);
+        let waits = table.guest.scene_load_progress().stage != SceneStage::Shown;
+        held_frames += u32::from(is_there && waits);
+        is_there && !waits && have_characters(&table)
+    });
+    assert!(is_in_yard);
+    assert!(held_frames > 0);
+
+    let mut walk = |host: Vec2, guest: Vec2| {
+        (table.host.stick, table.guest.stick) = (host, guest);
+        for _ in 0..60 {
+            frame(&mut table);
+            assert_eq!(table.host.state(), MultiplayerState::Hosting);
+            assert_eq!(table.guest.state(), MultiplayerState::Joined);
+        }
+    };
+    walk(Vec2::ZERO, Vec2::ZERO);
+    walk(Vec2::ZERO, Vec2::new(1.0, 0.0));
+    walk(Vec2::ZERO, Vec2::ZERO);
+    walk(Vec2::new(0.0, 1.0), Vec2::ZERO);
+    walk(Vec2::ZERO, Vec2::ZERO);
+    let (host, guest) = (&table.host, &table.guest);
+    assert!(guest.place_of(BEN).x > 4.0);
+    assert!(host.place_of(BEN).distance_to(guest.place_of(BEN)) < 0.02);
+    assert!(host.place_of(ANN).z < -0.8);
+    assert!(host.place_of(ANN).distance_to(guest.place_of(ANN)) < 0.02);
+}
+
+#[test]
 fn a_joined_machine_that_opens_another_scene_leaves_the_game() {
     let disk = Disk::new();
     let mut table = disk.table();
@@ -392,6 +480,21 @@ fn a_joined_machine_that_opens_another_scene_leaves_the_game() {
     assert_eq!(table.guest.scene_path(), Some(ARENA));
     assert!(table.guest.find_character(BEN).is_some());
     assert_eq!(table.host.scene_path(), Some(FIELD));
+}
+
+#[test]
+fn stopping_the_play_or_opening_an_empty_scene_ends_the_game_of_all() {
+    let stop = |host: &mut GameMachine| assert!(host.stop_play().unwrap().is_some());
+    let open_empty = |host: &mut GameMachine| host.open_empty_scene("empty").unwrap();
+    for end in [stop, open_empty] {
+        let disk = Disk::new();
+        let mut table = disk.table();
+        table.wait_for_both_characters();
+        end(&mut table.host);
+        assert_eq!(table.host.state(), MultiplayerState::Offline);
+        table.frames(60);
+        assert_eq!(table.guest.state(), MultiplayerState::Offline);
+    }
 }
 
 #[test]

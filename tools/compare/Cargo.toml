@@ -14,8 +14,6 @@ plana_anim.workspace = true
 plana_asset.workspace = true
 plana_core.workspace = true
 plana_gameplay.workspace = true
-plana_landscape.workspace = true
-plana_navigation.workspace = true
 plana_net.workspace = true
 plana_particles.workspace = true
 plana_physics.workspace = true
@@ -24,7 +22,6 @@ plana_platform.workspace = true
 plana_render.workspace = true
 plana_rhi.workspace = true
 plana_water.workspace = true
-plana_weather.workspace = true
 plana_world.workspace = true
 third_person_sample = { path = "../../games/third_person_sample" }
 
@@ -34,8 +31,10 @@ horror_sample = { path = "../../games/horror_sample" }
 log.workspace = true
 plana_agent.workspace = true
 plana_audio.workspace = true
+plana_pictures.workspace = true
 plana_runtime.workspace = true
-png = "0.18"
+showcase = { path = "../../games/showcase" }
+template_3d = { path = "../../games/template_3d" }
 third_person_sample = { path = "../../games/third_person_sample" }
 
 [lints]

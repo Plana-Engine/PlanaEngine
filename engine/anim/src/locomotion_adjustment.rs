@@ -4,7 +4,7 @@
 use std::f32::consts::{E, LN_2};
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Mat3, Quat, Vec2, Vec3, WorldPosition, mix, slerp_shortest, smoothstep};
+use plana_core::math::{FloatExt, Mat3, Quat, Vec2, Vec3, WorldPosition};
 
 use crate::inertialization::{damp_spring, decay_spring, share_left};
 use crate::pose::{
@@ -418,7 +418,7 @@ fn move_hips_over_feet(hips_move: &HipsMove, joints: &LocomotionJoints, pose: &m
     };
     let legs = [left, right].map(|leg| (leg, pose.model_position(leg.foot)));
     let local_offset = match pose.parent(hips) {
-        Some(parent) => Mat3::from_mat4(pose.model_matrix(parent)).inverse() * hips_move.offset,
+        Some(parent) => Mat3::from_mat4(*pose.model_matrix(parent)).inverse() * hips_move.offset,
         None => hips_move.offset,
     };
     let bend_rad = hips_move.spine_bend_rad;
@@ -517,8 +517,8 @@ impl LocomotionAdjustmentState {
                     .clamp(-max_rad, max_rad)
             };
             let goal_rad = Vec2::new(
-                lean_rad(local.dot(Vec3::RIGHT)),
-                lean_rad(local.dot(Vec3::FORWARD)),
+                lean_rad(local.dot(Vec3::X)),
+                lean_rad(local.dot(Vec3::NEG_Z)),
             );
             damp_spring(
                 &mut self.lean_rad,
@@ -538,21 +538,21 @@ impl LocomotionAdjustmentState {
         let mut upper_body_rad = right_rad;
         if let Some(hips) = joints.hips.filter(|_| settings.body_fraction > 0.0) {
             let body_rad = right_rad * settings.body_fraction.min(1.0);
-            let tilt = Quat::from_axis_angle(Vec3::FORWARD, body_rad);
+            let tilt = Quat::from_axis_angle(Vec3::NEG_Z, body_rad);
             tilt_body_about_floor(skeleton, local_poses, hips, tilt);
             upper_body_rad -= body_rad;
         }
-        let lean = Quat::from_axis_angle(Vec3::FORWARD, upper_body_rad)
+        let lean = Quat::from_axis_angle(Vec3::NEG_Z, upper_body_rad)
             * Quat::from_axis_angle(LEFT, forward_rad);
         let chest = joints.chest.filter(|&chest| chest != spine);
         let spine_share = if chest.is_some() {
-            settings.spine_fraction
+            settings.spine_fraction.clamp(0.0, 1.0)
         } else {
             1.0
         };
         for (joint, share) in [(Some(spine), spine_share), (chest, 1.0 - spine_share)] {
             if let Some(joint) = joint {
-                let turn = slerp_shortest(Quat::IDENTITY, lean, share);
+                let turn = Quat::IDENTITY.slerp(lean, share);
                 turn_joint(skeleton, local_poses, joint, turn);
             }
         }
@@ -565,7 +565,7 @@ impl LocomotionAdjustmentState {
         velocity_mps: Vec3,
     ) -> Vec2 {
         let left = share_left(frame.delta_sec, settings.uphill_half_life_sec);
-        self.climb_velocity_mps = mix(velocity_mps, self.climb_velocity_mps, left);
+        self.climb_velocity_mps = velocity_mps.lerp(self.climb_velocity_mps, left);
         let local = frame.entity_rotation.inverse() * self.climb_velocity_mps;
         let speed_mps = local.x.hypot(local.z);
         if local.y <= 0.0 || speed_mps <= 1e-3 {
@@ -577,7 +577,7 @@ impl LocomotionAdjustmentState {
             .min(settings.max_uphill_deg.to_radians());
         let speed_share = (speed_mps / settings.uphill_full_speed_mps).min(1.0);
         let lean_rad = slope_rad * settings.uphill_fraction * speed_share;
-        Vec2::new(local.dot(Vec3::RIGHT), local.dot(Vec3::FORWARD)) * (lean_rad / speed_mps)
+        Vec2::new(local.dot(Vec3::X), local.dot(Vec3::NEG_Z)) * (lean_rad / speed_mps)
     }
 
     /// Sinks the hips after a fall, with the feet where they are.
@@ -611,7 +611,7 @@ impl LocomotionAdjustmentState {
         if self.landing_drop_m.abs() < 1e-4 {
             return;
         }
-        let offset = Vec3::UP * self.landing_drop_m * safe_inverse_scale(frame.entity_scale);
+        let offset = Vec3::Y * self.landing_drop_m * safe_inverse_scale(frame.entity_scale);
         let hips_move = HipsMove {
             offset,
             spine_bend_rad: settings.spine_bend_deg_per_m.to_radians() * -self.landing_drop_m,
@@ -643,7 +643,7 @@ impl LocomotionAdjustmentState {
         let bend_rad = settings.spine_bend_deg.to_radians() * self.crouch;
         let ground_drop_m = (-self.pelvis_offset_m * frame.entity_scale.y.abs()).max(0.0);
         let hips_drop_m = (settings.hips_drop_m - ground_drop_m).max(0.0);
-        let offset = Vec3::UP * -hips_drop_m - Vec3::FORWARD * settings.hips_back_m;
+        let offset = Vec3::Y * -hips_drop_m - Vec3::NEG_Z * settings.hips_back_m;
         let hips_move = HipsMove {
             offset: offset * self.crouch * safe_inverse_scale(frame.entity_scale),
             spine_bend_rad: bend_rad,
@@ -683,7 +683,7 @@ impl LocomotionAdjustmentState {
             direction = Vec3::new(local.x, 0.0, local.z) / speed_mps;
         }
         let left = share_left(frame.delta_sec.max(0.0), settings.half_life_sec);
-        self.stride_ratio = mix(goal_ratio, self.stride_ratio, left);
+        self.stride_ratio = goal_ratio.lerp(self.stride_ratio, left);
         let ratio = self.stride_ratio;
         if (ratio - 1.0).abs() < 0.01 && direction.dot(clip_direction) > 0.9999 {
             return;
@@ -723,7 +723,7 @@ impl LocomotionAdjustmentState {
         }
         if self.pinned_hips_drop_m > 1e-4 {
             let hips_move = HipsMove {
-                offset: Vec3::UP * -self.pinned_hips_drop_m,
+                offset: Vec3::Y * -self.pinned_hips_drop_m,
                 ..HipsMove::default()
             };
             move_hips_over_feet(&hips_move, joints, pose);
@@ -736,7 +736,7 @@ impl LocomotionAdjustmentState {
             let other_foot_planted = self.feet[1 - side].is_locked();
             let foot = &mut self.feet[side];
             let ankle = pose.model_position(leg.foot);
-            let raised_thigh = pose.model_position(leg.thigh) + Vec3::UP * self.pinned_hips_drop_m;
+            let raised_thigh = pose.model_position(leg.thigh) + Vec3::Y * self.pinned_hips_drop_m;
             let animated = AnimatedFoot {
                 stands_in_clip: frame.clip_contacts[side],
                 body_standing,
@@ -810,7 +810,7 @@ fn landing_kick_mps(settings: &LandingSettings, fall_speed_mps: f32, velocity_mp
     let running = (level_speed_mps / settings.running_speed_mps).clamp(0.0, 1.0);
     let hard = (2.0 * fall_speed_mps / settings.hard_landing_speed_mps - 1.0).clamp(0.0, 1.0);
     let kick_mps = (fall_speed_mps * settings.fall_speed_fraction).min(max_kick_mps);
-    kick_mps * mix(1.0, settings.running_scale, running * (1.0 - hard))
+    kick_mps * 1.0_f32.lerp(settings.running_scale, running * (1.0 - hard))
 }
 
 /// Where the clip puts a foot this tick.
@@ -884,8 +884,7 @@ impl FootStep<'_> {
             FootPhase::Settling => self.advance_settling(),
             FootPhase::Locked => {
                 let foot = &mut *self.foot;
-                foot.pin_velocity_mps =
-                    foot.pin_velocity_mps * share_left(delta_sec, settings.pin_stop_half_life_sec);
+                foot.pin_velocity_mps *= share_left(delta_sec, settings.pin_stop_half_life_sec);
                 foot.lock_position = foot
                     .lock_position
                     .translated(foot.pin_velocity_mps * delta_sec);
@@ -1060,10 +1059,9 @@ impl FootStep<'_> {
         let shown_speed_mps = animated
             .speed_mps
             .max((animated_mps + release_mps).length());
-        let swing = smoothstep(
+        let swing = shown_speed_mps.smoothstep(
             settings.contact_speed_mps,
             settings.contact_speed_mps * settings.full_swing_speed_ratio,
-            shown_speed_mps,
         );
         let sink_mps = (animated.height_m - previous.height_m).min(0.0) / delta_sec;
         let height_ahead_m = (animated.height_m + sink_mps * settings.lift_lookahead_sec).max(0.0);
@@ -1088,7 +1086,7 @@ impl FootStep<'_> {
         });
         let goal = f32::from(foot.is_locked() && animated.body_standing && animated.has_ball);
         let left = share_left(delta_sec, self.settings.flatten_half_life_sec);
-        foot.flatten_weight = mix(goal, foot.flatten_weight, left);
+        foot.flatten_weight = goal.lerp(foot.flatten_weight, left);
     }
 
     /// Moves the leg to where the foot is shown. Returns how far the hips have to sink for the leg to reach a foot that is
@@ -1178,5 +1176,5 @@ fn flat_foot_rotation(skeleton: &Skeleton, leg: &Leg, ankle_to_ball: Vec3) -> Qu
     let pitch_rad = ankle_to_ball.y.atan2(heading_m);
     let bind_pitch_rad = bind_ankle_to_ball.y.atan2(bind_heading_m);
     let heading = Vec3::new(ankle_to_ball.x, 0.0, ankle_to_ball.z) / heading_m;
-    Quat::from_axis_angle(heading.cross(Vec3::UP), bind_pitch_rad - pitch_rad)
+    Quat::from_axis_angle(heading.cross(Vec3::Y), bind_pitch_rad - pitch_rad)
 }

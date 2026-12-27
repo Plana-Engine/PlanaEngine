@@ -4,7 +4,6 @@ use std::rc::Rc;
 
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::hash::FastMap;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldInfo, FieldKind, FieldValue, Reflect, TypeInfo};
 use plana_world::components::{Visibility, VisibilityMode};
@@ -12,6 +11,7 @@ use plana_world::entity::EntityId;
 use plana_world::input::InputPrompts;
 use plana_world::query::Query;
 use plana_world::world::{GameField, World};
+use rustc_hash::FxHashMap;
 
 use crate::binding::{UiBindSource, UiBindTarget, UiBinding};
 use crate::components::{
@@ -31,8 +31,8 @@ pub(crate) struct GameValues<'g> {
     /// Stands in for the list item of a template that is opened alone.
     pub preview_item: Option<Rc<Json>>,
     /// The items of the rows that show.
-    pub row_items: FastMap<EntityId, Rc<Json>>,
-    fields: FastMap<UiBindSource, Option<Rc<Json>>>,
+    pub row_items: FxHashMap<EntityId, Rc<Json>>,
+    fields: FxHashMap<UiBindSource, Option<Rc<Json>>>,
 }
 
 impl<'g> GameValues<'g> {
@@ -40,8 +40,8 @@ impl<'g> GameValues<'g> {
         Self {
             game,
             preview_item,
-            row_items: FastMap::default(),
-            fields: FastMap::default(),
+            row_items: FxHashMap::default(),
+            fields: FxHashMap::default(),
         }
     }
 
@@ -81,13 +81,6 @@ impl ItemKind {
 
 fn is_text(kind: FieldKind) -> bool {
     matches!(kind, FieldKind::String | FieldKind::StringId)
-}
-fn is_whole_number(kind: FieldKind) -> bool {
-    use FieldKind::{I32, I64, U32, U64};
-    matches!(kind, I32 | U32 | I64 | U64)
-}
-fn is_number(kind: FieldKind) -> bool {
-    is_whole_number(kind) || matches!(kind, FieldKind::F32 | FieldKind::F64)
 }
 
 impl UiBindTarget {
@@ -129,7 +122,7 @@ impl UiBindTarget {
         match self {
             Self::TextArg(_) => {
                 is_text(kind)
-                    || is_number(kind)
+                    || kind.is_number()
                     || matches!(kind, FieldKind::Bool | FieldKind::Enum)
             }
             Self::TextKey
@@ -155,8 +148,8 @@ impl UiBindTarget {
             | Self::TransformRotation
             | Self::Opacity
             | Self::TextVisibleRatio
-            | Self::RadialFraction => is_number(kind),
-            Self::DropdownSelected | Self::AnimationReplayTrigger => is_whole_number(kind),
+            | Self::RadialFraction => kind.is_number(),
+            Self::DropdownSelected | Self::AnimationReplayTrigger => kind.is_whole_number(),
             Self::TransformTranslation | Self::TransformScale => kind == FieldKind::Vec2,
         }
     }
@@ -364,7 +357,7 @@ pub(crate) fn apply_bindings(ui: &mut World, values: &mut GameValues) {
                 if from.field.is_empty() {
                     item.cloned()
                 } else {
-                    item.and_then(|item| item.find(&from.field))
+                    item.and_then(|item| item.get(&from.field))
                         .map(|field| Rc::new(field.clone()))
                 }
             } else {
@@ -431,11 +424,11 @@ pub(crate) fn check_entity_bindings(
     game: Option<&World>,
     item: Option<&ItemKind>,
 ) -> Result<()> {
-    let Some(bind) = components.find(UiBind::NAME) else {
+    let Some(bind) = components.get(UiBind::NAME) else {
         return Ok(());
     };
     let bindings = bind
-        .find("Bindings")
+        .get("Bindings")
         .map(|bindings| Vec::<UiBinding>::from_json(bindings, FieldFilter::All))
         .transpose()
         .map_err(|error| error.context("UiBind"))?;

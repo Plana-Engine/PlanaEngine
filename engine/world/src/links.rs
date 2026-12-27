@@ -26,7 +26,7 @@ pub fn parse_link(text: &str) -> Option<Uuid> {
 pub fn visit_links_of(info: &TypeInfo, fields: &mut Json, mut visit: impl FnMut(&str, &mut Json)) {
     for field in info.fields.iter().filter(|field| holds_links(field)) {
         let key = field.key;
-        match (field.kind, fields.find_mut(key)) {
+        match (field.kind, fields.get_mut(key)) {
             (FieldKind::EntityRef, Some(link)) => visit(key, link),
             (FieldKind::Array, Some(Json::Array(links))) => {
                 for (index, link) in links.iter_mut().enumerate() {
@@ -81,7 +81,7 @@ pub fn change_links(
 
 /// The parent in the `ChildOf` of a file's entity entry.
 pub fn parent_of_entry(entry: &Json) -> Option<Uuid> {
-    parse_link(entry.get("Components").get("ChildOf").str_or("Parent", ""))
+    parse_link(entry["Components"]["ChildOf"].str_or("Parent", ""))
 }
 
 pub fn uuid_of_entry(entry: &Json) -> Option<Uuid> {
@@ -92,7 +92,7 @@ pub fn uuid_of_entry(entry: &Json) -> Option<Uuid> {
 pub fn find_changed_fields(source: &World, component: &str, old: &Json, new: &Json) -> Json {
     let mut changed = Json::object();
     for (key, value) in new.members() {
-        if old.find(key) != Some(value) {
+        if old.get(key) != Some(value) {
             changed.set(key, value.clone());
         }
     }
@@ -110,7 +110,7 @@ pub fn find_changed_fields(source: &World, component: &str, old: &Json, new: &Js
 pub fn find_component_changes(source: &World, old: &Json, new: &Json) -> (Json, Vec<String>) {
     let mut patch = Json::object();
     for (name, fields) in new.members() {
-        match old.find(name) {
+        match old.get(name) {
             None => patch.set(name, fields.clone()),
             Some(old_fields) => {
                 let changed = find_changed_fields(source, name, old_fields, fields);

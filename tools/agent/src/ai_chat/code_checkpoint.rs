@@ -6,6 +6,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use plana_core::NamedEnum;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -18,18 +19,15 @@ use plana_platform::process::{find_executable_on_path, run};
 const GIT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Where the state from before the reply is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, NamedEnum)]
+#[named_enum(snake_case)]
 pub enum FileBefore {
     Committed,
-    SavedCopy,
-    DidNotExist,
+    /// The storage folder has a copy.
+    Saved,
+    /// It did not exist.
+    Missing,
 }
-
-const FILE_BEFORE_NAMES: [(FileBefore, &str); 3] = [
-    (FileBefore::Committed, "committed"),
-    (FileBefore::SavedCopy, "saved"),
-    (FileBefore::DidNotExist, "missing"),
-];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangedFile {
@@ -167,9 +165,9 @@ impl CodeCheckpoint {
             let kept = self.kept.iter().find(|kept| kept.path == path);
             let before = match kept {
                 Some(kept) if kept.hash == hash_after => continue,
-                Some(KeptFile { hash: Some(_), .. }) => FileBefore::SavedCopy,
+                Some(KeptFile { hash: Some(_), .. }) => FileBefore::Saved,
                 None if committed.contains(path.as_str()) => FileBefore::Committed,
-                _ => FileBefore::DidNotExist,
+                _ => FileBefore::Missing,
             };
             self.changed.push(ChangedFile {
                 path,
@@ -200,6 +198,10 @@ impl CodeCheckpoint {
     /// Whether there is something that an undo would do or say.
     pub fn has_changes(&self) -> bool {
         self.head_moved || !self.changed.is_empty()
+    }
+    /// Its files are left as they are then.
+    pub fn made_commit(&self) -> bool {
+        self.head_moved
     }
     pub fn changed(&self) -> &[ChangedFile] {
         &self.changed
@@ -239,7 +241,7 @@ impl CodeCheckpoint {
                 let restore = ["restore", &source, "--worktree", "--", &changed.path];
                 git(&self.repository, &restore)?;
             }
-            FileBefore::SavedCopy => {
+            FileBefore::Saved => {
                 let mut kept = self.kept.iter();
                 let Some(place) = kept.position(|kept| kept.path == changed.path) else {
                     bail!("its saved copy is missing");
@@ -249,7 +251,7 @@ impl CodeCheckpoint {
                 }
                 std::fs::copy(self.saved_copy(place), &file).map_err(failed)?;
             }
-            FileBefore::DidNotExist => match std::fs::remove_file(&file) {
+            FileBefore::Missing => match std::fs::remove_file(&file) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
                     return Err(failed(error));
                 }
@@ -269,11 +271,9 @@ impl CodeCheckpoint {
         let kept = self.kept.iter();
         let kept = kept.map(|kept| with_hash(json_object! {"Path": &kept.path}, &kept.hash));
         let changed = self.changed.iter().map(|changed| {
-            let mut names = FILE_BEFORE_NAMES.iter();
-            let before = names.find(|(before, _)| *before == changed.before);
             let file = json_object! {
                 "Path": &changed.path,
-                "Before": before.map_or("", |(_, name)| name),
+                "Before": changed.before.name(),
             };
             with_hash(file, &changed.hash_after)
         });
@@ -305,13 +305,9 @@ impl CodeCheckpoint {
                 })
             })?,
             changed: checkpoint.array("Changed", |changed| {
-                let name: String = changed.required("Before")?;
-                let mut names = FILE_BEFORE_NAMES.iter();
-                let before = names.find(|(_, known)| *known == name);
-                let unknown = || changed.error("Before", format!("'{name}' is unknown"));
                 Ok(ChangedFile {
                     path: changed.required("Path")?,
-                    before: before.ok_or_else(unknown)?.0,
+                    before: changed.required("Before")?,
                     hash_after: changed.get("Hash")?,
                 })
             })?,

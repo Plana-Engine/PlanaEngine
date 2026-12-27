@@ -93,7 +93,7 @@ fn id(text: &str) -> StringId {
 fn flow() -> Play {
     let disk = Disk::new();
     let config = disk.config();
-    Play::of(FlowGame, disk, config)
+    Play::play_game(FlowGame, disk, config)
 }
 
 impl Play {
@@ -286,8 +286,8 @@ fn a_replay_starts_with_the_resources_the_game_keeps_across_scenes() {
     let mut play = play_with_a_diary();
     play.frames(3);
     let recording = play.build_replay().unwrap();
-    let kept = recording.get("StartKeptResources");
-    assert_eq!(kept.get("Diary").str_or("Text", ""), "better");
+    let kept = &recording["StartKeptResources"];
+    assert_eq!(kept["Diary"].str_or("Text", ""), "better");
     assert!(!kept.contains("Score"));
     play.write_diary("changed later");
     play.repeat(&recording);
@@ -425,8 +425,8 @@ fn a_save_and_a_load_in_one_tick_load_the_save_that_was_there() {
         assert_eq!(play.score(), 2, "{saved}");
     }
     let other = play.files().read_json("save://other.save.json").unwrap();
-    let score = other.get("GameResources").get("Score");
-    assert_eq!(score.get("Sparks").as_u64(), Some(9));
+    let score = &other["GameResources"]["Score"];
+    assert_eq!(score["Sparks"].as_u64(), Some(9));
 }
 
 #[test]
@@ -448,8 +448,8 @@ fn a_save_has_the_marked_entities_as_they_were_and_the_scene_has_the_rest() {
     play.save("rooms");
     play.frames(1);
     let written = play.files().read_json("save://rooms.save.json").unwrap();
-    assert_eq!(written.get("Entities").elements().len(), 2);
-    assert_eq!(written.get("Players").elements().len(), 1);
+    assert_eq!(written["Entities"].elements().len(), 2);
+    assert_eq!(written["Players"].elements().len(), 1);
 
     play.walk(5, 20);
     let ember = play.world.find_by_name("Ember").unwrap();
@@ -489,12 +489,12 @@ fn a_door_saved_while_it_opens_opens_to_the_end_after_a_load() {
     };
     let path = disk.game().join("scenes/arena.scene.json");
     let mut scene = Json::parse(&std::fs::read(&path).unwrap()).unwrap();
-    let mut entities = scene.get("Entities").elements().to_vec();
+    let mut entities = scene["Entities"].elements().to_vec();
     entities.push(entity(DOOR, "Door", door));
     scene.set("Entities", Json::from(entities));
     write(&disk.game(), "scenes/arena.scene.json", &scene);
     let config = disk.config();
-    let mut play = Play::of(FlowGame, disk, config);
+    let mut play = Play::play_game(FlowGame, disk, config);
     let move_to = |play: &mut Play, x: f32| {
         let mover = play.world.entities().make_ref(play.entity(DOOR).unwrap());
         play.ask(MoverMoveRequest {

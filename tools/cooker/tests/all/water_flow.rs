@@ -95,7 +95,7 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
     let model = folder.write("channel.glb", triangles_model(&channel()));
     folder.cook_model(&model, "game://models/channel");
 
-    let cook = || cook_water_flow_file(&water, &cooked, KEY, false).unwrap();
+    let cook = || cook_water_flow_file(&water, &cooked, Some(KEY), false).unwrap();
     let first = cook();
     assert!(first.fresh.is_some());
     let surface = folder.load::<Mesh>("game://water/channel/surface");
@@ -124,8 +124,8 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
     assert_eq!(again.cooked_path, first.cooked_path);
 
     let manifest = folder.manifest();
-    let surface_entry = manifest.get("Assets").get(&first.surface_mesh_key);
-    let surface_file = surface_entry.get("CookedPath").as_str().unwrap();
+    let surface_entry = &manifest["Assets"][&first.surface_mesh_key];
+    let surface_file = surface_entry["CookedPath"].as_str().unwrap();
     fs::remove_file(folder.path(surface_file)).unwrap();
     assert!(cook().fresh.is_some());
 }

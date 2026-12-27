@@ -78,7 +78,7 @@ impl Runtime {
     /// The same from another place, without the UI.
     pub fn draw_settled_picture_from(&mut self, view: &Transform) -> Result<Picture> {
         self.prepare_capture(true)?;
-        let replaced = self.look_from(view)?;
+        let replaced = self.look_from(view);
         let still = self.extract_now(true, HistoryUse::Ignore);
         self.set_viewer_camera(replaced);
         let still = still?;
@@ -91,10 +91,7 @@ impl Runtime {
             return Err(no_renderer());
         }
         self.stop_recording_frames();
-        let replaced_camera = match &recording.view {
-            Some(view) => Some(self.look_from(view)?),
-            None => None,
-        };
+        let replaced_camera = recording.view.as_ref().map(|view| self.look_from(view));
         self.frame_recording = Some(RunningRecording {
             frame_sec: recording.frame_sec,
             next_frame: Instant::now(),
@@ -115,7 +112,7 @@ impl Runtime {
         }
     }
 
-    pub(super) fn give_picture_to_recording(&mut self) -> Result<()> {
+    pub(in super::super) fn give_picture_to_recording(&mut self) -> Result<()> {
         if self.frame_recording.is_none() {
             return Ok(());
         }
@@ -159,6 +156,26 @@ impl Runtime {
         let ran = self.run_stages(|stage| stage == SystemStage::Animation);
         self.world.set_resource(time);
         ran
+    }
+
+    /// Whether the graphics card has all that the first picture of the scene shows.
+    pub(in crate::runtime) fn prepare_first_picture(&mut self) -> Result<bool> {
+        if self.graphics.is_none() || self.is_minimized() {
+            return Ok(true);
+        }
+        let scene = self.extract_now(false, HistoryUse::Ignore)?;
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(true);
+        };
+        let renderer = &mut graphics.renderer;
+        let code = self.loading.scene_surface_code();
+        let has_code = renderer.prepare_surface_code(code, &*self.files);
+        Ok(renderer.prepare_assets(&scene, &self.assets)? && has_code)
+    }
+
+    /// What a picture taken now would show, for tools that look for something in it.
+    pub fn picture_scene(&mut self) -> Result<RenderScene> {
+        self.extract_now(false, HistoryUse::Read)
     }
 
     /// The scene of the last tick.
@@ -226,32 +243,29 @@ impl Runtime {
     }
 
     /// Returns the camera of the tools as it was.
-    fn look_from(&mut self, view: &Transform) -> Result<ViewerCamera> {
+    fn look_from(&mut self, view: &Transform) -> ViewerCamera {
         let active = self.world.resource::<ActiveCamera>();
         let lens = active
             .and_then(|active| self.world.get::<Projection>(active.entity?))
             .cloned()
             .unwrap_or_default();
-        let extractor = self.world.service_mut::<RenderExtractor>();
-        let camera = &mut extractor.ok_or_else(no_renderer)?.viewer_camera;
+        let camera = self.viewer_camera_mut();
         let replaced = camera.clone();
         camera.enabled = true;
-        camera.pose = Some(view.clone());
         camera.lens = Projection {
             kind: ProjectionKind::Perspective,
             ..lens
         };
-        camera.cut_serial = camera.cut_serial.wrapping_add(1);
-        Ok(replaced)
+        camera.stand_at(view.position, view.rotation);
+        replaced
     }
 
     fn set_viewer_camera(&mut self, camera: ViewerCamera) {
-        if let Some(extractor) = self.world.service_mut::<RenderExtractor>() {
-            let cut_serial = extractor.viewer_camera.cut_serial.wrapping_add(1);
-            extractor.viewer_camera = ViewerCamera {
-                cut_serial,
-                ..camera
-            };
-        }
+        let shown = self.viewer_camera_mut();
+        let cut_serial = shown.cut_serial.wrapping_add(1);
+        *shown = ViewerCamera {
+            cut_serial,
+            ..camera
+        };
     }
 }

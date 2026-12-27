@@ -1,22 +1,26 @@
 //! Source files that change while a game runs: the running engine cooks them and swaps the assets.
 
+use std::f32::consts::FRAC_PI_2;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use plana_asset::format::TextureSlot;
 use plana_asset::humanoid::BoneId;
 use plana_asset::lease::{Lease, LoadState};
+use plana_asset::material::Material;
 use plana_asset::texture::Texture;
-use plana_core::asset_path::MeshPath;
+use plana_core::asset_path::{MaterialPath, MeshPath};
+use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::logging;
-use plana_core::math::{Vec3, WorldPosition};
+use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_physics::components::{Collider, ColliderShapeKind};
 use plana_physics::queries::{Physics, Raycast};
-use plana_runtime::config::RuntimeConfig;
+use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
-use plana_world::components::Transform;
+use plana_world::components::{Camera, MaterialOverride, Mesh, Transform};
 use tempfile::TempDir;
 
 use crate::content;
@@ -60,21 +64,45 @@ struct Session {
     engine: Runtime,
 }
 
+/// The folders are there, so that the first files in them are no surprise.
+fn make_game() -> TempDir {
+    let game = tempfile::tempdir().unwrap();
+    for folder in ["models/floor", "materials", "sounds"] {
+        std::fs::create_dir_all(game.path().join(folder)).unwrap();
+    }
+    game
+}
 fn start(game: &TempDir) -> Runtime {
-    let mut engine = Runtime::new(config(content(), Some(game.path().to_owned())), None).unwrap();
-    engine.open_empty_scene("recook").unwrap();
-    engine
+    open(config(content(), Some(game.path().to_owned()))).unwrap()
+}
+fn open(config: RuntimeConfig) -> Result<Runtime> {
+    let mut engine = Runtime::new(config, None)?;
+    engine.open_empty_scene("recook")?;
+    Ok(engine)
 }
 
 impl Session {
     fn new() -> Self {
-        let game = tempfile::tempdir().unwrap();
-        // The folders are there, so that the first files in them are no surprise.
-        for folder in ["models/floor", "materials", "sounds"] {
-            std::fs::create_dir_all(game.path().join(folder)).unwrap();
-        }
+        let game = make_game();
         let engine = start(&game);
         Self { game, engine }
+    }
+    /// `None` on a machine that cannot draw.
+    fn with_graphics() -> Option<Self> {
+        let game = make_game();
+        let mut config = config(content(), Some(game.path().to_owned()));
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        config.files.executable_folder = repository.join("target/debug");
+        config.platform.window.width = 160;
+        config.platform.window.height = 90;
+        config.graphics.mode = GraphicsMode::Required;
+        config.graphics.validation = true;
+        config.graphics.cache_folder =
+            Some(Path::new(env!("CARGO_TARGET_TMPDIR")).join("graphics_cache"));
+        let engine = open(config)
+            .inspect_err(|error| println!("SKIP: {error}"))
+            .ok()?;
+        Some(Self { game, engine })
     }
 
     fn file(&self, path: &str) -> PathBuf {
@@ -108,10 +136,13 @@ impl Session {
 
     /// An image of one color.
     fn write_paint(&self, red: u8) {
+        self.write_paint_of([red, 0, 0]);
+    }
+    fn write_paint_of(&self, [red, green, blue]: [u8; 3]) {
         const SIZE: u8 = 4;
         let mut tga = vec![0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, SIZE, 0, SIZE, 0, 24, 0];
         for _ in 0..SIZE * SIZE {
-            tga.extend([0, 0, red]);
+            tga.extend([blue, green, red]);
         }
         write(&self.file("materials/paint.tga"), tga);
     }
@@ -146,7 +177,7 @@ impl Session {
     fn step_until_cooked(&mut self, count: u64) {
         self.step_until(|engine| {
             let cooking = engine.inspect_hot_reload();
-            cooking.get("AssetCooking").get("Cooked").as_u64() == Some(count)
+            cooking["AssetCooking"]["Cooked"].as_u64() == Some(count)
         });
         self.engine.step_frames(1).unwrap();
     }
@@ -179,7 +210,7 @@ fn floor_height_at(engine: &Runtime, x: f64) -> Option<f64> {
     let physics = Physics::of(&engine.world)?;
     let hit = physics.raycast_closest(&Raycast {
         origin: WorldPosition::new(x, 50.0, 0.25),
-        direction: -Vec3::UP,
+        direction: Vec3::NEG_Y,
         max_distance_m: 100.0,
         ..Raycast::default()
     });
@@ -239,6 +270,71 @@ fn a_changed_model_and_texture_are_cooked_and_swapped_while_the_game_runs() {
         let paint = paint(engine);
         paint.get().is_some_and(|paint| paint.header.is_srgb == 0)
     });
+}
+
+#[test]
+fn a_changed_model_and_texture_replace_what_is_drawn() {
+    const PAINTED: &str = "game://materials/painted";
+    let Some(mut session) = Session::with_graphics() else {
+        return;
+    };
+    session.write_floor(0.0);
+    session.write_paint_of([200, 0, 0]);
+    session.step_until_cooked(2);
+
+    let mut painted = Material::default();
+    painted.textures[TextureSlot::Emissive] = Some(PAINT.to_owned());
+    painted.record.emissive_nits = [50000.0; 3];
+    let _in_use = session.engine.assets().add_made(PAINTED, painted);
+    let world = &mut session.engine.world;
+    let eye = world.spawn("Eye");
+    let looking_down = Transform {
+        rotation: Quat::from_axis_angle(Vec3::X, -FRAC_PI_2),
+        ..Transform::at(0.0, 5.0, 0.0)
+    };
+    world.insert(eye, looking_down);
+    world.insert(eye, Camera::default());
+    let floor = world.spawn("Floor");
+    world.insert(floor, Transform::default());
+    let mesh = Mesh {
+        mesh_asset_path: MeshPath::from_text(FLOOR),
+        ..Mesh::default()
+    };
+    world.insert(floor, mesh);
+    let material = MaterialOverride {
+        material_asset_path: MaterialPath::from_text(PAINTED),
+        ..MaterialOverride::default()
+    };
+    world.insert(floor, material);
+
+    let [red, green, _] = middle_of_picture(&mut session.engine);
+    assert!(red > green + 50, "{red} {green}");
+    let counts = |engine: &Runtime| {
+        let counts = engine.gpu_asset_counts().unwrap();
+        (counts.meshes, counts.textures)
+    };
+    let before = counts(&session.engine);
+
+    session.write_paint_of([0, 200, 0]);
+    session.step_until(|engine| {
+        let [red, green, _] = middle_of_picture(engine);
+        green > red + 50
+    });
+    assert_eq!(counts(&session.engine), before);
+
+    // Behind the camera.
+    session.write_floor(10.0);
+    session.step_until(|engine| {
+        let [red, green, _] = middle_of_picture(engine);
+        green < red + 30
+    });
+    assert_eq!(counts(&session.engine), before);
+}
+
+fn middle_of_picture(engine: &mut Runtime) -> [i32; 3] {
+    let picture = engine.draw_picture(true).unwrap();
+    let first = (picture.height / 2 * picture.width + picture.width / 2) as usize * 4;
+    [0, 1, 2].map(|channel| picture.rgba8[first + channel].into())
 }
 
 #[test]

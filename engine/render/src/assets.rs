@@ -20,6 +20,14 @@ use crate::scene::{MaterialOverrides, MeshCopies};
 use crate::textures::{TextureTable, create_texture};
 use crate::uploads::{UploadBudget, Uploads, Urgency};
 
+/// How many assets the GPU has, and how often one was brought there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GpuAssetCounts {
+    pub meshes: usize,
+    pub textures: usize,
+    pub uploads: u64,
+}
+
 pub struct GpuAssets {
     pub geometry: Geometry,
     pub materials: MaterialTable,
@@ -71,11 +79,19 @@ impl GpuAssets {
         self.materials.begin_frame(self.frame, overrides);
     }
 
-    /// Something that this frame needs is still loading, or has to wait for the next frame.
+    pub fn counts(&self) -> GpuAssetCounts {
+        GpuAssetCounts {
+            meshes: self.meshes.count(),
+            textures: self.textures.count(),
+            uploads: self.budget.upload_count,
+        }
+    }
+
     pub fn has_uploaded(&self) -> bool {
         self.budget.frame_bytes > 0
     }
 
+    /// Something that this frame needs is still loading, or has to wait for the next frame.
     pub fn has_assets_left(&self) -> bool {
         self.budget.has_assets_left
     }
@@ -215,17 +231,18 @@ pub struct SlotFinder<'a> {
     pub assets: &'a mut GpuAssets,
     pub gpu: &'a Gpu,
     pub manager: &'a AssetManager,
+    pub urgency: Urgency,
 }
 
 impl SlotFinder<'_> {
-    pub fn texture<K: PathKind>(&mut self, path: Option<&AssetPath<K>>) -> f32 {
+    /// None while the texture is not on the GPU.
+    pub fn texture<K: PathKind>(&mut self, path: Option<&AssetPath<K>>) -> Option<f32> {
         let Some(path) = path else {
-            return 0.0;
+            return Some(0.0);
         };
-        let urgency = Urgency::WhenReady;
         self.assets
-            .texture(self.gpu, self.manager, path.as_str(), urgency)
-            .map_or(0.0, slot_of)
+            .texture(self.gpu, self.manager, path.as_str(), self.urgency)
+            .map(slot_of)
     }
 
     /// None when the GPU cannot hold the banks.

@@ -10,7 +10,7 @@ use plana_asset::spring_bones::{
 };
 use plana_core::error::Result;
 use plana_core::json::Json;
-use plana_core::math::{Vec3, max, safe_normalize};
+use plana_core::math::{Vec3, safe_normalize};
 use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 
 /// VRM 0.x specification: leaf spring bones swing toward a virtual tail 7 cm past the bone.
@@ -102,13 +102,13 @@ fn read_vrm1_collider(collider: &JsonObjectReader) -> Result<RawCollider> {
         })
     })?;
     let shape = shape.flatten();
-    let (offset, tail, radius) = shape.unwrap_or_default();
+    let (offset, tail, radius): (_, _, f32) = shape.unwrap_or_default();
     Ok(RawCollider {
         // One without a shape stays in the list, which groups name by index, and is on no node.
         node: node.filter(|_| shape.is_some()),
         offset,
         tail,
-        radius: max(0.0, radius),
+        radius: radius.max(0.0),
     })
 }
 
@@ -120,12 +120,12 @@ fn read_vrm1_joint(
     let node = read_index(joint, "node")?;
     let normal = Swing::default();
     let mut swing = Swing {
-        hit_radius: max(0.0, joint.get_or("hitRadius", normal.hit_radius)?),
-        stiffness: max(0.0, joint.get_or("stiffness", normal.stiffness)?),
+        hit_radius: joint.get_or("hitRadius", normal.hit_radius)?.max(0.0),
+        stiffness: joint.get_or("stiffness", normal.stiffness)?.max(0.0),
         gravity_power: joint.get_or("gravityPower", normal.gravity_power)?,
         gravity_direction: safe_normalize(
             joint.get_or("gravityDir", normal.gravity_direction)?,
-            -Vec3::UP,
+            Vec3::NEG_Y,
         ),
         drag_force: joint
             .get_or("dragForce", normal.drag_force)?
@@ -135,7 +135,7 @@ fn read_vrm1_joint(
     let mut side_nodes = Vec::new();
     joint.object("extras", |extras| {
         extras.object("plana", |plana| {
-            swing.max_angle_rad = max(0.0, plana.get_or("maxAngle", swing.max_angle_rad)?);
+            swing.max_angle_rad = plana.get_or("maxAngle", swing.max_angle_rad)?.max(0.0);
             swing.turns_with_parent = plana.get_or("rigid", swing.turns_with_parent)?;
             swing.pull_toward_pose = plana
                 .get_or("posePull", swing.pull_toward_pose)?
@@ -202,7 +202,7 @@ fn read_vrm0_collider_group(group: &JsonObjectReader) -> Result<Vec<RawCollider>
             node,
             offset: unity_vector_to_gltf(offset),
             tail: None,
-            radius: max(0.0, collider.get_or_default("radius")?),
+            radius: collider.get_or_default::<f32>("radius")?.max(0.0),
         })
     })?;
     Ok(if node.is_some() {
@@ -218,7 +218,7 @@ fn read_vrm0_bone_group(group: &JsonObjectReader) -> Result<Vrm0BoneGroup> {
     let center_node = read_index(group, "center")?;
     let bones = read_nodes(group, "bones")?;
     let collider_group_indices = group.get_or_default("colliderGroups")?;
-    let hit_radius = group.get_or("hitRadius", 0.02)?;
+    let hit_radius = group.get_or("hitRadius", 0.02_f32)?;
     // "stiffiness" is the (misspelled) official VRM 0.x key.
     let stiffness = group.get_or("stiffness", normal.stiffness)?;
     let stiffness = group.get_or("stiffiness", stiffness)?;
@@ -230,10 +230,10 @@ fn read_vrm0_bone_group(group: &JsonObjectReader) -> Result<Vrm0BoneGroup> {
         bones,
         collider_group_indices,
         swing: Swing {
-            hit_radius: max(0.0, hit_radius),
-            stiffness: max(0.0, stiffness),
+            hit_radius: hit_radius.max(0.0),
+            stiffness: stiffness.max(0.0),
             gravity_power,
-            gravity_direction: safe_normalize(unity_vector_to_gltf(gravity_direction), -Vec3::UP),
+            gravity_direction: safe_normalize(unity_vector_to_gltf(gravity_direction), Vec3::NEG_Y),
             drag_force: group.get_or("dragForce", 0.4_f32)?.clamp(0.0, 1.0),
             ..normal
         },
@@ -481,7 +481,7 @@ impl Build<'_> {
 }
 
 fn vrm0_leaf_tail_offset(leaf: &Joint) -> Vec3 {
-    let direction_in_parent = safe_normalize(leaf.bind_translation, -Vec3::UP);
+    let direction_in_parent = safe_normalize(leaf.bind_translation, Vec3::NEG_Y);
     leaf.bind_rotation.inverse() * direction_in_parent * VRM0_VIRTUAL_TAIL_LENGTH_M
 }
 

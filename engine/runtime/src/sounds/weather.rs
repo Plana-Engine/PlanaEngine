@@ -6,13 +6,13 @@ use plana_audio::{AudioEngine, SoundCategory, SpatialMix, StreamHandle};
 use plana_core::asset_path::SoundPath;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Quat, Vec3, WorldPosition, lerp, smoothstep};
+use plana_core::math::{FloatExt, Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_physics::layers::DEFAULT_LAYER;
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
-use plana_weather::WeatherRuntime;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
+use plana_world::weather::WeatherRuntime;
 use plana_world::world::params::{Res, SrvMut};
 
 use super::Audio;
@@ -99,7 +99,7 @@ fn measure_openness(physics: &Physics, listener: WorldPosition) -> f32 {
     };
     let open_sides = (0..SIDES).filter(is_side_open).count();
     // What is right above counts as much as all around.
-    let above = if is_open(Vec3::UP) { 0.5 } else { 0.0 };
+    let above = if is_open(Vec3::Y) { 0.5 } else { 0.0 };
     above + 0.5 * open_sides as f32 / SIDES as f32
 }
 
@@ -157,7 +157,7 @@ impl WeatherSounds {
     fn shelter(&self) -> Shelter {
         let opening = OPEN_LOW_PASS_HZ / SHELTERED_LOW_PASS_HZ;
         Shelter {
-            gain: lerp(SHELTERED_GAIN, 1.0, self.openness),
+            gain: SHELTERED_GAIN.lerp(1.0, self.openness),
             low_pass_hz: SHELTERED_LOW_PASS_HZ * opening.powf(self.openness),
             is_paused: self.is_paused,
         }
@@ -180,7 +180,7 @@ impl WeatherSounds {
             let air_low_pass_hz = OPEN_LOW_PASS_HZ * (-thunder.distance_m / 1200.0).exp();
             let low_pass_hz = air_low_pass_hz.min(shelter.low_pass_hz);
             audio.engine.set_stream_low_pass(stream, low_pass_hz);
-            let toward = Quat::from_axis_angle(Vec3::UP, thunder.bearing_rad) * Vec3::FORWARD;
+            let toward = Quat::from_axis_angle(Vec3::Y, thunder.bearing_rad) * Vec3::NEG_Z;
             let mix = SpatialMix {
                 gain: (LOUDEST_THUNDER_M / thunder.distance_m).min(1.0) * shelter.gain,
                 direction: self.listener_rotation.inverse() * toward,
@@ -253,11 +253,7 @@ pub fn play_weather_sounds(
     let is_heard = rain_mm_per_hour > 0.0 || wind_mps > 0.0 || !sounds.thunders.is_empty();
     sounds.hear_from(&scene, is_heard, time.delta_sec);
 
-    let pouring = smoothstep(
-        FULL_RAIN_MM_PER_HOUR,
-        FULL_DOWNPOUR_MM_PER_HOUR,
-        rain_mm_per_hour,
-    );
+    let pouring = rain_mm_per_hour.smoothstep(FULL_RAIN_MM_PER_HOUR, FULL_DOWNPOUR_MM_PER_HOUR);
     let raining = (rain_mm_per_hour / FULL_RAIN_MM_PER_HOUR).min(1.0).sqrt();
     let blowing = (wind_mps / FULL_WIND_MPS).min(1.2);
     let shelter = sounds.shelter();

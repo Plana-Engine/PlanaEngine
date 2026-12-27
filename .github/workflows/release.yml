@@ -42,6 +42,9 @@ jobs:
       actions: read # the result of CI
     env:
       VERSION: 0.1.${{ github.run_number }}
+      SLANG_VERSION: "2026.12"
+      SLANG_SHA256: 6a2f63174bac4edb994b196f18024c27c4900395fd955b876ecd7a0492347dec
+      CARGO_ABOUT_VERSION: "0.9.3"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -54,46 +57,57 @@ jobs:
         shell: bash
         run: python scripts/ci/main_health.py passed "$COMMIT"
 
-      - name: Install ffmpeg
+      - name: Install ffmpeg and NASM
         shell: pwsh
         run: |
-          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-            choco install ffmpeg -y --no-progress
+          $missing = @("ffmpeg", "nasm" | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+          if ($missing) {
+            choco install @missing -y --no-progress
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          "C:\Program Files\NASM" >> $env:GITHUB_PATH
 
-      - name: Read vcpkg toolchain
-        id: vcpkg-toolchain
+      - name: Download Slang
         shell: bash
-        run: bash scripts/ci/vcpkg_toolchain_id.sh msvc >> "$GITHUB_OUTPUT"
-
-      # The archives ci.yml saves on main.
-      - name: Restore vcpkg binary archives
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~\AppData\Local\vcpkg\archives
-          key: vcpkg-win-${{ steps.vcpkg-toolchain.outputs.id }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
-          restore-keys: |
-            vcpkg-win-${{ steps.vcpkg-toolchain.outputs.id }}-
-            vcpkg-win-
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/slang.zip" \
+            "https://github.com/shader-slang/slang/releases/download/v$SLANG_VERSION/slang-$SLANG_VERSION-windows-x86_64.zip"
+          echo "$SLANG_SHA256 *$RUNNER_TEMP/slang.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/slang.zip" -d "$RUNNER_TEMP/slang"
 
       - name: Setup MSVC Developer Command Prompt
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
           arch: x64
 
-      # The compiler caches of CI stay out of it: what people install is compiled from the sources of this commit.
-      - name: Build the engine and the installer
+      # No cache of CI: what people install is compiled from the sources of this commit.
+      - name: Build the engine
+        shell: pwsh
+        run: cargo build --locked --release
+
+      # Each is one file that runs on a PC without anything of ours.
+      - name: Build the launcher and the installer
+        shell: pwsh
+        env:
+          PLANA_RELEASE_VERSION: ${{ env.VERSION }}
+          CARGO_ENCODED_RUSTFLAGS: -Ctarget-feature=+crt-static
+        run: cargo build --locked --profile shipping -p plana_launcher --bins --target-dir target/launcher
+
+      - name: Cook the assets
         shell: pwsh
         run: |
-          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
-          cmake --preset windows-release -DPLANA_BUILD_TESTS=OFF
+          $contents = @("content") + (Get-ChildItem games/*/content -Directory).FullName
+          foreach ($content in $contents) {
+            target/release/plana_cooker.exe --content $content
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+      - name: List the licenses of the libraries
+        shell: pwsh
+        run: |
+          cargo install --locked --features cli cargo-about@$env:CARGO_ABOUT_VERSION
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build --preset windows-release
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --preset windows-launcher "-DPLANA_RELEASE_VERSION=$env:VERSION"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build --preset windows-launcher
+          cargo about generate scripts/dev/licenses.hbs --workspace --fail --locked --output-file target/licenses.txt
           exit $LASTEXITCODE
 
       - name: Put the release together
@@ -121,8 +135,8 @@ jobs:
           }
           $runtime = (Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT")[0].FullName
           python -B scripts/release/build_release.py --version $env:VERSION --title $env:TITLE --notes "$env:NOTES" `
-            --bin build/windows-release/bin --launcher build/windows-launcher/bin/plana_launcher.exe `
-            --libraries build/windows-release/vcpkg_installed/x64-windows --runtime $runtime `
+            --bin target/release --launcher target/launcher/shipping --slang "$env:RUNNER_TEMP/slang" `
+            --licenses target/licenses.txt --runtime $runtime `
             --output $release @arguments
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-Content "$release/contents.txt" -Encoding utf8

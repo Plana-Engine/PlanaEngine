@@ -16,11 +16,10 @@ use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, PixelFormat, TextureHeader, chunk};
 use crate::ies;
 use crate::sidecar::parse_image_cook_sidecar;
-use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::lower_extension;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
-use plana_core::math::{Vec3, Vec4, max, min};
+use plana_core::math::{Vec3, Vec4};
 use plana_core::srgb;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
@@ -108,7 +107,7 @@ pub fn decode_image(encoded: &[u8]) -> Result<DecodedImage> {
 }
 
 fn linear_to_unorm_byte(value: f32) -> u8 {
-    let scaled = min(max(value, 0.0), 1.0) * 255.0;
+    let scaled = value.clamp(0.0, 1.0) * 255.0;
     let whole = scaled as u8;
     whole + u8::from(scaled - f32::from(whole) >= 0.5)
 }
@@ -163,10 +162,7 @@ impl TexelSpan {
     }
 
     fn covered_part(&self, texel: u32) -> f32 {
-        max(
-            min((texel + 1) as f32, self.finish) - max(texel as f32, self.begin),
-            0.0,
-        )
+        (((texel + 1) as f32).min(self.finish) - (texel as f32).max(self.begin)).max(0.0)
     }
 }
 
@@ -227,7 +223,7 @@ fn renormalize_packed_normal(packed: Vec4) -> Vec4 {
         y: 0.0,
         z: 1.0,
     };
-    let normal = packed.xyz() * 2.0 - Vec3::from([1.0; 3]);
+    let normal = packed.truncate() * 2.0 - Vec3::from([1.0; 3]);
     let length_squared = normal.dot(normal);
     let unit = if length_squared > 1e-8 {
         normal / length_squared.sqrt()
@@ -295,7 +291,7 @@ fn downsample_rgba32f(pixels: &[f32], source: Size, next: Size) -> Vec<f32> {
             pixels[texel + 3],
         ])
     };
-    average_into_next_mip(source, next, read, Vec4::to_array)
+    average_into_next_mip(source, next, read, |value| value.to_array())
 }
 
 fn is_block_format(format: PixelFormat) -> bool {
@@ -533,7 +529,16 @@ pub fn cook_decoded_texture(
             TextureSemantic::BaseColorSrgb | TextureSemantic::EmissiveSrgb
         );
     let is_normal_map = semantic == TextureSemantic::NormalMapLinear;
-    let format = pixel_format(is_hdr, is_srgb, semantic, compress_blocks);
+    // Graphics cards take blocks only for images of whole blocks.
+    let has_whole_blocks = [width, height]
+        .iter()
+        .all(|texels| texels.is_multiple_of(BLOCK_TEXELS as u32));
+    let format = pixel_format(
+        is_hdr,
+        is_srgb,
+        semantic,
+        compress_blocks && has_whole_blocks,
+    );
     let mip_levels = if has_mipmaps {
         Size { width, height }.mip_count()
     } else {
@@ -633,23 +638,16 @@ pub struct ImageCookSummary {
 pub fn cook_image_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     force: bool,
     compress_blocks: bool,
 ) -> Result<ImageCookSummary> {
-    if !key.is_empty() {
-        check_asset_key(key)?;
-    }
+    let key = files::choose_key(key, "textures", input)?;
     let source = read_file(input).context("cannot open image")?;
     let semantic = read_image_semantic(input)?;
     let extension = lower_extension(input);
     let texture = cook_image_source(&source, &extension, semantic, compress_blocks)
         .context(path_text(input))?;
-    let key = if key.is_empty() {
-        format!("engine://textures/{}", files::file_name_text(input))
-    } else {
-        key.to_owned()
-    };
     let file = files::write_cooked_asset(output, &key, AssetKind::Texture, &texture.cooked, force)?;
     Ok(ImageCookSummary {
         key,

@@ -9,12 +9,11 @@ impl Frustum {
 
     /// Of a projection with depths from 0 to 1.
     pub fn new(view_projection: &Mat4) -> Self {
-        let columns = &view_projection.0;
-        let row = |r: usize| Vec4::from(std::array::from_fn(|c| columns[c][r]));
+        let row = |r: usize| view_projection.row(r);
         let (x, y, z, w) = (row(0), row(1), row(2), row(3));
         let planes = [w + x, w - x, w + y, w - y, z, w - z];
         Self(planes.map(|plane| {
-            let length = plane.xyz().length();
+            let length = plane.truncate().length();
             if length > 1e-6 {
                 plane * (1.0 / length)
             } else {
@@ -30,7 +29,7 @@ impl Frustum {
     }
 
     pub fn sees(&self, sphere: Vec4) -> bool {
-        let distance = |plane: &Vec4| plane.xyz().dot(sphere.xyz()) + plane.w;
+        let distance = |plane: &Vec4| plane.truncate().dot(sphere.truncate()) + plane.w;
         self.0.iter().all(|plane| distance(plane) >= -sphere.w)
     }
 
@@ -38,11 +37,12 @@ impl Frustum {
     /// from it.
     pub fn sees_sun_shadow(&self, sphere: Vec4, to_sun: Vec3) -> bool {
         !self.0.iter().any(|plane| {
-            plane.xyz().dot(sphere.xyz()) + plane.w < -sphere.w && plane.xyz().dot(to_sun) >= 0.0
+            plane.truncate().dot(sphere.truncate()) + plane.w < -sphere.w
+                && plane.truncate().dot(to_sun) >= 0.0
         })
     }
 
     pub fn to_arrays(self) -> [[f32; 4]; 6] {
-        self.0.map(Vec4::to_array)
+        self.0.map(|value| value.to_array())
     }
 }

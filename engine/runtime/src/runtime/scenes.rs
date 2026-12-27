@@ -1,18 +1,20 @@
 use log::{error, warn};
+use plana_ai::navigation::navigation_state::NavigationState;
 use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimationWorldState;
 use plana_core::asset_path::ScenePath;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::uuid::{Uuid, hash_string64};
+use plana_core::uuid::Uuid;
 use plana_gameplay::game_state::{GameState, GameStateChangeRequest, SceneLoadRequest};
 use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_gameplay::save_game::SaveContents;
-use plana_navigation::navigation_state::NavigationState;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_platform::files::Files;
+use plana_render_extract::RenderExtractor;
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::prefab::authoring::{EditedScene, apply_instance_edits, put_edits_into_scene};
 use plana_world::scene::edits::SceneEditSet;
@@ -122,6 +124,7 @@ impl Runtime {
             text: String::new(),
             root: empty_scene(name, None),
         };
+        self.leave_game();
         self.open_with_edits(file, SceneEditSet::default())
             .map(|_| ())
     }
@@ -244,12 +247,13 @@ impl Runtime {
         if closed.path != self.scene.path {
             self.unwatch_closed_scene(closed.path_or_empty());
         }
+        self.loading.start_over();
         self.watch_open_scene();
+        self.move_viewer_camera_to_open_scene();
         self.set_scene_edits(SceneEditSet::default());
         self.loaded_save = None;
         self.simulation.started = false;
         self.simulation.moved_ticks = 0;
-        self.simulation.ticked_since_load = false;
         self.recorder.start_with_next_tick();
         self.forget_derived_state();
         self.forget_what_was_shown();
@@ -350,8 +354,16 @@ impl Runtime {
             view_cut_serial,
             ..DrawnCamera::default()
         });
+        self.start_time_and_motion_anew();
+    }
+
+    /// The next frame has nothing before it: no input, no time and no places that things moved from.
+    pub(super) fn start_time_and_motion_anew(&mut self) {
         self.input.forget_waiting();
         self.pace.restart(&self.config);
+        if let Some(extractor) = self.world.service_mut::<RenderExtractor>() {
+            extractor.motion_history.clear();
+        }
     }
 
     pub(super) fn warn_about_missing_game(&self) {
@@ -477,6 +489,7 @@ impl Runtime {
             None => return Ok(None),
         };
         self.stop_replay();
+        self.leave_game();
         let discarded_entities = if self.has_play_left_its_scene() {
             self.scene.edits.len()
         } else {

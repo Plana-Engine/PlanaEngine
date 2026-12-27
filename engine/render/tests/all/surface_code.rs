@@ -100,7 +100,7 @@ fn of_shader(custom_shader: String, record: MaterialRecord) -> Material {
 fn box_scene(material: StringId) -> RenderScene {
     let mut scene = sunlit_shapes();
     scene.camera.world_origin = WorldPosition::new(0.0, 1.0, 4.0);
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.camera.aspect_ratio = 16.0 / 9.0;
     scene.objects.truncate(2);
     let shown = &mut scene.objects[1];
@@ -109,7 +109,6 @@ fn box_scene(material: StringId) -> RenderScene {
         checker: false,
     };
     shown.material = Some(material);
-    shown.wait_for_assets = true;
     shown.tint_color = Vec4::splat(1.0);
     shown.placement.position = WorldPosition::new(0.0, 1.0, 0.0);
     shown.placement.scale = Vec3::splat(2.0);

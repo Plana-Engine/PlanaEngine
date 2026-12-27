@@ -1,16 +1,20 @@
 //! What a crash of this program leaves behind: a report with the callstack, on Windows also a minidump.
 //!
-//! A panic is a crash too once the handler is installed. Tests and tools that catch panics do not install it.
+//! A panic is a crash too once the handler is installed, except below `catch_panic`. Tests and tools that catch panics
+//! themselves do not install it.
 
+use std::cell::Cell;
 use std::fmt::Write;
 use std::fs::File;
 use std::io::Write as _;
-use std::panic::PanicHookInfo;
+use std::panic::{AssertUnwindSafe, PanicHookInfo, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use chrono::{Datelike as _, Timelike as _, Utc};
+use jiff::Timestamp;
+use jiff::tz::Offset;
+use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::logging;
 
 use crate::crash_calls::{self, PreparedProgram};
@@ -128,12 +132,31 @@ pub fn find_crash_report(process: u32) -> Option<PathBuf> {
         .max()
 }
 
+thread_local! {
+    static CATCHES_PANICS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// For a call into a library that panics where it should fail. Nothing that a panic leaves half done may be used after.
+pub fn catch_panic<T>(call: impl FnOnce() -> T) -> Result<T> {
+    let before = CATCHES_PANICS.replace(true);
+    let called = catch_unwind(AssertUnwindSafe(call));
+    CATCHES_PANICS.set(before);
+    called.map_err(|panic| {
+        let text = panic.downcast_ref::<String>().map(String::as_str);
+        let text = text.or_else(|| panic.downcast_ref::<&str>().copied());
+        Error::new(ErrorCode::Internal, text.unwrap_or("no message"))
+    })
+}
+
 /// Whether this is the first crash. Others are only a consequence of it, or come from another thread at the same time.
 pub(crate) fn start_reporting() -> bool {
     !IS_REPORTING.swap(true, Ordering::SeqCst)
 }
 
 fn report_panic(panic: &PanicHookInfo) {
+    if CATCHES_PANICS.get() {
+        return;
+    }
     if !start_reporting() {
         loop {
             // The thread that crashed first ends the program.
@@ -215,7 +238,7 @@ pub(crate) fn report_crash(
         );
         return Ok(());
     };
-    let now = Utc::now();
+    let now = Offset::UTC.to_datetime(Timestamp::now());
     let mut path = ShortText::new();
     write!(
         path,

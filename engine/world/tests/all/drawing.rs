@@ -2,7 +2,6 @@
 
 use std::f32::consts::PI;
 
-use plana_core::angle::Degrees;
 use plana_core::math::{Mat4, Quat, Vec3, Vec4, WorldPosition};
 use plana_core::uuid::Uuid;
 use plana_world::components::{
@@ -13,8 +12,7 @@ use plana_world::debug_draw::{DebugDraw, LineStyle};
 use plana_world::draw_pose::{DrawPoses, DrawnCamera};
 use plana_world::entity::EntityId;
 use plana_world::light_units::{
-    SUNNY_DAY_EV100, candela_from_lumens, exposure_from_ev100, spot_lumens_from_fixture_lumens,
-    weighted_exposure,
+    SUNNY_DAY_EV100, candela_from_lumens, exposure_from_ev100, weighted_exposure,
 };
 use plana_world::query::Query;
 use plana_world::skinning::SkinningPalette;
@@ -59,7 +57,7 @@ fn the_lines_of_a_wire_capsule_lie_on_it_and_reach_both_round_ends() {
 fn the_head_of_an_arrow_is_behind_its_tip_and_as_wide_sideways_as_upward() {
     let start = WorldPosition::new(1.0, 1.0, 1.0);
     let style = LineStyle::color(RED);
-    for direction in [Vec3::FORWARD, Vec3::RIGHT, Vec3::UP] {
+    for direction in [Vec3::NEG_Z, Vec3::X, Vec3::Y] {
         let mut debug = DebugDraw::default();
         let end = start.translated(direction * 2.0);
         debug.arrow(start, end, 0.5, style);
@@ -105,11 +103,6 @@ fn light_units_convert() {
     near((weighted_exposure(night, 0.5) / day).into(), 16.0);
     near((weighted_exposure(day, 0.3) / day).into(), 1.0);
     near(candela_from_lumens(4.0 * PI).into(), 1.0);
-
-    let lumens = spot_lumens_from_fixture_lumens(1000.0, Degrees(30.0));
-    let fixture_candela = 1000.0 / (2.0 * PI * (1.0 - (PI / 6.0).cos()));
-    near(candela_from_lumens(lumens).into(), fixture_candela.into());
-    assert!(spot_lumens_from_fixture_lumens(1000.0, Degrees(10.0)) > lumens);
 }
 
 #[test]
@@ -257,7 +250,24 @@ fn a_copy_of_a_palette_keeps_its_pose_when_the_next_one_is_written() {
     let mut live = SkinningPalette::default();
     live.edit().push(Mat4::IDENTITY);
     let drawn = live.clone();
-    assert!(live.is_same_pose(&drawn));
+    assert_eq!(live.revision(), drawn.revision());
     live.edit().clear();
-    assert!(!live.is_same_pose(&drawn) && drawn.matrices().len() == 1);
+    assert_ne!(live.revision(), drawn.revision());
+    assert_eq!((live.matrices().len(), drawn.matrices().len()), (0, 1));
+}
+
+#[test]
+fn a_palette_takes_turns_between_two_poses_without_new_memory() {
+    let mut live = SkinningPalette::default();
+    live.edit().push(Mat4::IDENTITY);
+    let mut before = live.clone();
+    let mut places = Vec::new();
+    for _ in 0..4 {
+        live.edit()[0] = Mat4::IDENTITY;
+        places.push(live.matrices().as_ptr());
+        before = live.clone();
+    }
+    assert_eq!(before.revision(), live.revision());
+    assert_eq!((places[0], places[1]), (places[2], places[3]));
+    assert_ne!(places[0], places[1]);
 }

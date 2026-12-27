@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{
-    Mat4, Quat, Vec3, WorldPosition, extract_rotation, mix, shortest_arc_rotation,
+    FloatExt, Mat4, Quat, Vec3, Vec4, WorldPosition, extract_rotation, shortest_arc_rotation,
 };
 use plana_world::{Reflect, Resource};
 
@@ -324,7 +324,7 @@ impl SpringBoneSim {
         let distance = world_shift.length();
         let max_distance = tuning.inertia_clamp_speed_mps * simulated_sec;
         if distance > max_distance {
-            world_shift = world_shift * (max_distance / distance);
+            world_shift *= max_distance / distance;
         }
         let shift = (step.entity_rotation.conjugate() * world_shift) * (1.0 / step.scale_or_one());
 
@@ -364,7 +364,7 @@ impl SpringBoneSim {
 impl Placement {
     fn of(matrix: &Mat4) -> Self {
         Self {
-            position: matrix.0[3].xyz(),
+            position: matrix.w_axis.truncate(),
             rotation: extract_rotation(matrix),
         }
     }
@@ -441,9 +441,9 @@ fn perpendicular_toward(axis: Vec3, directions: &[Vec3]) -> Vec3 {
             return perpendicular / length_squared.sqrt();
         }
     }
-    let across_up = axis.cross(Vec3::UP);
+    let across_up = axis.cross(Vec3::Y);
     if across_up.dot(across_up) <= MIN_LENGTH_SQUARED {
-        axis.cross(Vec3::RIGHT).normalize()
+        axis.cross(Vec3::X).normalize()
     } else {
         across_up.normalize()
     }
@@ -530,8 +530,13 @@ fn pushed_out_of(
 }
 
 fn turn_matrix(matrix: &Mat4, turn: Quat) -> Mat4 {
-    let turned = |column: usize| (turn * matrix.0[column].xyz()).extend(0.0);
-    Mat4([turned(0), turned(1), turned(2), matrix.0[3]])
+    let turned = |axis: Vec4| (turn * axis.truncate()).extend(0.0);
+    Mat4::from_cols(
+        turned(matrix.x_axis),
+        turned(matrix.y_axis),
+        turned(matrix.z_axis),
+        matrix.w_axis,
+    )
 }
 
 /// Where a joint and its tail are without swing, now and in the step before.
@@ -671,7 +676,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
 
     fn solve_joint(&mut self, index: usize, rest_matrix: &Mat4) -> Mat4 {
         let joint = &self.rig.sim_joints[index];
-        let head = rest_matrix.0[3].xyz();
+        let head = rest_matrix.w_axis.truncate();
         let tail = rest_matrix.transform_point3(self.rest_tail_local(joint));
         let length = (tail - head).length();
         let time_passes = self.step_count > 0;
@@ -772,7 +777,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         };
         let animated = &self.pose.model_matrices[joint.joint as usize];
         let shift = self.shared_body_shift(index);
-        let bone = self.animated_tail(joint) - animated.0[3].xyz();
+        let bone = self.animated_tail(joint) - animated.w_axis.truncate();
         let moved_bone = bone + shift - parent_shift;
         let lengths = bone.length() * moved_bone.length();
         let can_turn = lengths.is_finite() && lengths > MIN_BONE_LENGTH * MIN_BONE_LENGTH;
@@ -833,7 +838,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         let to_model = step.entity_rotation.conjugate();
         let gravity = swing.gravity_power * (tuning.gravity_scale * step.gravity_scale);
         let mut force =
-            to_model * (swing.gravity_direction * gravity) - Vec3::FORWARD * step.headwind_strength;
+            to_model * (swing.gravity_direction * gravity) - Vec3::NEG_Z * step.headwind_strength;
         let wind = &tuning.wind;
         if step.wind_scale != 0.0 && (wind.strength != 0.0 || wind.gust_strength != 0.0) {
             let offset = step.entity_rotation * (head * step.scale_or_one());
@@ -892,8 +897,8 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         start_alpha: f32,
         end_alpha: f32,
     ) -> impl Fn(Vec3) -> Vec3 + use<> {
-        let pivot = mix(from.position, to.position, start_alpha);
-        let pivot_end = mix(from.position, to.position, end_alpha);
+        let pivot = from.position.lerp(to.position, start_alpha);
+        let pivot_end = from.position.lerp(to.position, end_alpha);
         let rotation_at = |alpha| from.rotation.slerp(to.rotation, alpha);
         let turn = (rotation_at(end_alpha) * rotation_at(start_alpha).conjugate()).normalize();
         let carried_turn = Quat::IDENTITY.slerp(turn, self.anchor_carry).normalize();
@@ -911,8 +916,8 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
             };
         }
         let alpha = (number + 1) as f32 * (1.0 / self.step_count as f32);
-        let head = mix(rest.previous_head, rest.head, alpha);
-        let bone = mix(rest.previous_tail, rest.tail, alpha) - head;
+        let head = rest.previous_head.lerp(rest.head, alpha);
+        let bone = rest.previous_tail.lerp(rest.tail, alpha) - head;
         let length_squared = bone.dot(bone);
         Substep {
             is_last: false,
@@ -949,7 +954,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
             let mut inertia = (current - previous) * forces.retention;
             let distance = inertia.length();
             if distance > self.max_inertia {
-                inertia = inertia * (self.max_inertia / distance);
+                inertia *= self.max_inertia / distance;
             }
             let moved = current + inertia + forces.force_step + direction * forces.stiffness_step;
             next = on_bone(moved + (rest_tail - moved) * forces.pull_step);
@@ -1014,9 +1019,9 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
                     now
                 } else {
                     ModelCollider {
-                        start: mix(previous.start, now.start, substep.alpha),
-                        end: mix(previous.end, now.end, substep.alpha),
-                        radius: mix(previous.radius, now.radius, substep.alpha),
+                        start: previous.start.lerp(now.start, substep.alpha),
+                        end: previous.end.lerp(now.end, substep.alpha),
+                        radius: previous.radius.lerp(now.radius, substep.alpha),
                     }
                 };
                 let allowance = if joint.sides.is_empty() {

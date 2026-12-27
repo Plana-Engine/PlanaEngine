@@ -188,11 +188,11 @@ fn add_new_problems(commands: &EditorCommands, answer: &mut Json, log_seen: &Ato
 /// The picture goes beside the text and not into it: some clients pass that text to the model.
 fn take_picture(answer: &mut Json) -> Option<String> {
     let capture = if answer.contains("Observe") {
-        answer.find_mut("Observe")?.find_mut("Capture")?
+        answer.get_mut("Observe")?.get_mut("Capture")?
     } else {
         answer
     };
-    let png = capture.get("PngBase64").as_str()?.to_owned();
+    let png = capture["PngBase64"].as_str()?.to_owned();
     capture.remove("PngBase64");
     Some(png)
 }
@@ -205,7 +205,9 @@ pub fn serve_stdio(commands: &mut EditorCommands) -> Result<()> {
     let stopped = stopping.clone();
     let network = Network::start(stopping, async move {
         let transport = rmcp::transport::io::stdio();
-        let served = serve_directly_with_ct(service, transport, None, stopped.clone());
+        // The end of the input cancels the token of this one client.
+        let serving = stopped.child_token();
+        let served = serve_directly_with_ct(service, transport, None, serving);
         _ = served.waiting().await;
         tokio::select! {
             () = stopped.cancelled() => {}

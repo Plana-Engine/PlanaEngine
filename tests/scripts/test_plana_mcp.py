@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/dev/plana_mcp.py (CTest `plana_plana_mcp_test`): the relay finds the newest running engine by its
+"""Test for scripts/dev/plana_mcp.py: the relay finds the newest running engine by its
 token file, authenticates, passes lines through, finds an engine again after a restart, and answers from the catalog
 while none runs. A session holds its engine, and starts its own when every running one is held or built elsewhere.
 Engines here are fake agent servers; tools/agent/tests/all/server.rs checks that the real one answers MCP.
@@ -26,10 +26,11 @@ import plana_mcp  # noqa: E402
 class FakeEngine:
     """An agent server that wants `agent.auth` with its token first, then answers every request with its name."""
 
-    def __init__(self, directory, name, modified_sec, executable="", port=0):
+    def __init__(self, directory, name, modified_sec, executable="", port=0, game=""):
         self.name = name
         self.token = "token-" + name
         self.executable = executable
+        self.game = game
         self.holder = None  # the connection that claimed this engine
         self.dies_during_calls = False
         self.listener = socket.create_server(("127.0.0.1", port))
@@ -75,7 +76,7 @@ class FakeEngine:
                         authenticated = True
                         if params.get("Claim"):
                             self.holder = connection
-                        reply["result"] = {"Authenticated": True, "Executable": self.executable}
+                        reply["result"] = {"Authenticated": True, "Executable": self.executable, "Game": self.game}
                     connection.sendall(json.dumps(reply).encode("utf-8") + b"\n")
                     if not authenticated:
                         return
@@ -142,11 +143,11 @@ class PlanaMcpTest(unittest.TestCase):
         self.assertEqual(plana_mcp.agent_token_directory({}), os.path.join(tempfile.gettempdir(), "plana_agent"))
 
     def test_the_idle_time_is_read_as_the_editor_writes_it(self):
-        with open(os.path.join(ROOT, "tools", "editor", "src", "EditorPreferences.h"), encoding="utf-8") as handle:
-            default = re.search(r"IdleEngineExitMinutes = (\d+);", handle.read())
+        with open(os.path.join(ROOT, "tools", "editor", "src", "preferences.rs"), encoding="utf-8") as handle:
+            preferences = handle.read()
+        default = re.search(r"FIRST_IDLE_MINUTES: Option<u32> = Some\((\d+)\);", preferences)
         self.assertEqual(int(default.group(1)), plana_mcp.DEFAULT_IDLE_EXIT_MINUTES)
-        with open(os.path.join(ROOT, "tools", "editor", "src", "EditorPreferences.cpp"), encoding="utf-8") as handle:
-            self.assertIn(f'"{plana_mcp.IDLE_EXIT_KEY}"', handle.read())
+        self.assertIn(f'"{plana_mcp.IDLE_EXIT_KEY}"', preferences)
         file = os.path.join("plana", "editor_preferences.json")
         if os.name == "nt":
             expected = os.path.join("local", file)
@@ -247,7 +248,7 @@ for line in sys.stdin:
 class FakeOwnEngineRelay(plana_mcp.Relay):
     """Starts a Python stand-in for the engine's --mcp mode in place of the built executable."""
 
-    def own_engine_command(self, executable):
+    def own_engine_command(self, executable, game):
         return [sys.executable, "-c", FAKE_STDIO_ENGINE, executable]
 
 
@@ -259,7 +260,7 @@ class SessionEngineTest(unittest.TestCase):
         self.directory = os.path.join(self.temporary.name, "agent")
         os.makedirs(self.directory)
         self.checkout = os.path.join(self.temporary.name, "checkout")
-        self.executable = os.path.join(self.checkout, "target", "debug", "plana.exe")
+        self.executable = os.path.join(self.checkout, "target", "debug", "plana.exe" if os.name == "nt" else "plana")
         os.makedirs(os.path.dirname(self.executable))
         os.makedirs(os.path.join(self.checkout, "engine"))
         source = os.path.join(self.checkout, "engine", "runtime.rs")
@@ -283,9 +284,9 @@ class SessionEngineTest(unittest.TestCase):
     def set_build_time(self, built_sec):
         os.utime(self.executable, (built_sec, built_sec))
 
-    def start_engine(self, name, modified_sec, executable=None, port=0):
+    def start_engine(self, name, modified_sec, executable=None, port=0, game=""):
         engine = FakeEngine(
-            self.directory, name, modified_sec, self.executable if executable is None else executable, port
+            self.directory, name, modified_sec, self.executable if executable is None else executable, port, game
         )
         self.engines.append(engine)
         return engine
@@ -311,6 +312,31 @@ class SessionEngineTest(unittest.TestCase):
         self.assertIsNotNone(engine.process.poll())
         self.assertFalse(os.path.exists(engine.saves))
         self.assertEqual(json.loads(first.handle(tool_call(4)))["result"], {"engine": "window"})
+
+    def test_an_own_engine_opens_the_game_of_the_running_one(self):
+        self.start_engine("window", 1000, game="horror_sample")
+        self.relay().handle(tool_call(1))
+        session = self.relay()
+        content = json.loads(session.handle(tool_call(2)))["result"]["content"]
+        self.assertIn("horror_sample", content[1]["text"])
+        self.assertEqual(session.last_own, plana_mcp.Engine(self.executable, "horror_sample"))
+        command = plana_mcp.Relay(self.directory).own_engine_command("plana", "horror_sample")
+        self.assertEqual(command, ["plana", "--mcp", "--game", "horror_sample"])
+        self.assertEqual(plana_mcp.Relay(self.directory).own_engine_command("plana", ""), ["plana", "--mcp"])
+
+    def test_an_own_engine_that_cannot_draw_runs_without_pictures(self):
+        class CannotDraw(FakeOwnEngineRelay):
+            def own_engine_command(self, executable, game):
+                refuses = "import sys\nif sys.argv[1] == '--render': sys.exit('[ERROR] no graphics card')\n"
+                return [sys.executable, "-c", refuses + FAKE_STDIO_ENGINE]
+
+        self.start_engine("window", 1000)
+        self.relay().handle(tool_call(1))
+        session = CannotDraw(self.directory, self.checkout, 1, self.preferences_file)
+        self.relays.append(session)
+        content = json.loads(session.handle(tool_call(2)))["result"]["content"]
+        self.assertEqual(content[0]["text"], "own")
+        self.assertIn("without pictures because [ERROR] no graphics card", content[1]["text"])
 
     def test_opening_a_session_holds_no_engine(self):
         window = self.start_engine("window", 1000)

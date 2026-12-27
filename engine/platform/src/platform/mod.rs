@@ -13,6 +13,7 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
+use sdl3::messagebox::{MessageBoxFlag, show_simple_message_box};
 
 pub use self::keys::read_key_label;
 pub use self::window::DrawableWindow;
@@ -84,6 +85,15 @@ pub struct TextInputState {
     /// `None` while no text is typed.
     pub area: Option<TextInputArea>,
     pub drop_composition: bool,
+}
+
+/// Tells the person why the program ends, in a box of its own.
+pub fn show_error(message: &str) {
+    if let Err(problem) =
+        show_simple_message_box(MessageBoxFlag::ERROR, "PlanaEngine", message, None)
+    {
+        log::error!("The error was not shown: {problem}");
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -308,9 +318,9 @@ impl Platform {
             None => self.config.window.headless_safe_area,
         }
     }
-    /// For the renderer to draw into.
+    /// For the renderer to draw into. `None` also for a window that no screen shows.
     pub fn drawable_window(&self) -> Option<DrawableWindow> {
-        self.window.as_deref().map(Window::drawable)
+        self.window.as_deref().and_then(Window::drawable)
     }
     /// In lower case, such as "ko-kr", the most wanted first; none without a window.
     pub fn preferred_languages(&self) -> Vec<String> {

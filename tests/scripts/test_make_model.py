@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for the model recipes of scripts/content/make_model.py (CTest `plana_make_model_test`): their models are
+"""Test for the model recipes of scripts/content/make_model.py: their models are
 committed, and the scripts that use Blender, which are GPL, stay out of everything we hand out. Running a recipe needs
 Blender and minutes, so no test does it."""
 

@@ -8,18 +8,31 @@ publish.workspace = true
 [lib]
 crate-type = ["rlib", "dylib"]
 
+# The program that players get, in one file. While the game is made, `plana --game third_person_sample` opens its library.
+[[bin]]
+name = "plana_third_person_sample"
+path = "src/main.rs"
+required-features = ["shipping"]
+
+[features]
+shipping = ["dep:plana_launch"]
+
 [dependencies]
 plana_core.workspace = true
 plana_engine_library.workspace = true
 plana_gameplay.workspace = true
+plana_launch = { workspace = true, optional = true }
 plana_world.workspace = true
 
 [dev-dependencies]
+plana_agent.workspace = true
 plana_anim.workspace = true
 plana_asset.workspace = true
+plana_audio.workspace = true
 plana_physics.workspace = true
 plana_platform.workspace = true
 plana_playtest.workspace = true
+plana_render.workspace = true
 plana_render_extract.workspace = true
 plana_runtime.workspace = true
 tempfile.workspace = true

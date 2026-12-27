@@ -6,6 +6,8 @@ use plana_core::math::Vec4;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue};
 use plana_core::{bail, json_object};
 
+/// The key of a `Range` in a file.
+pub const RANDOM: &str = "Random";
 pub const CURVE_MAX_KEYS: usize = 8;
 
 /// A number, or a linear RGBA color.
@@ -142,6 +144,7 @@ fn schema_of<T: FieldValue>(key: &str, list: Json) -> Json {
 
 impl<T: ParticleValue> FieldValue for Range<T> {
     const KIND: FieldKind = FieldKind::Object;
+    const ELEMENT_KIND: FieldKind = T::KIND;
     fn to_json(&self, filter: FieldFilter) -> Json {
         if self.min == self.max {
             return self.min.to_json(filter);
@@ -154,7 +157,7 @@ impl<T: ParticleValue> FieldValue for Range<T> {
         }
         check_only_key(value, "Random")?;
         let wrong_shape = || Error::invalid(format!("Random must be {}", T::RANGE_SHAPE));
-        let [min, max] = value.get("Random").elements() else {
+        let [min, max] = value["Random"].elements() else {
             return Err(wrong_shape());
         };
         let read = |bound| T::from_json(bound, filter).map_err(|_| wrong_shape());
@@ -171,6 +174,7 @@ impl<T: ParticleValue> FieldValue for Range<T> {
 
 impl<T: ParticleValue> FieldValue for OverLife<T> {
     const KIND: FieldKind = FieldKind::Object;
+    const ELEMENT_KIND: FieldKind = T::KIND;
     fn to_json(&self, filter: FieldFilter) -> Json {
         if self.keys.len() < 2 {
             return self.evaluate(0.0).to_json(filter);
@@ -193,7 +197,7 @@ impl<T: ParticleValue> FieldValue for OverLife<T> {
         }
         let name = T::OVER_LIFE;
         check_only_key(value, name)?;
-        let list = value.get(name).elements();
+        let list = value[name].elements();
         if list.is_empty() || list.len() > CURVE_MAX_KEYS {
             bail!("{name} must be 1 to {CURVE_MAX_KEYS} keys [life_fraction, value]");
         }

@@ -1,6 +1,7 @@
 //! The physics service: the bodies of a world and what a tick does with them.
 
 use std::collections::BTreeSet;
+use std::slice::from_ref;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -17,7 +18,7 @@ use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
 use crate::bodies::Simulation;
 use crate::components::{BodyMotionKind, CollisionMessage, PhysicsKey};
 use crate::contacts::ContactCollector;
-use crate::convert::{position_of, vec3_of, vector};
+use crate::convert::{position_of, vector};
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
 use crate::shapes::ShapeBuilder;
 
@@ -161,7 +162,7 @@ impl PhysicsWorld {
     /// Zero without a body.
     pub fn linear_velocity(&self, entity: EntityId) -> Vec3 {
         self.body_of(entity)
-            .map_or(Vec3::ZERO, |body| vec3_of(body.linvel()))
+            .map_or(Vec3::ZERO, |body| body.linvel().as_vec3())
     }
     pub fn is_body_active(&self, entity: EntityId) -> bool {
         self.body_of(entity)
@@ -169,18 +170,18 @@ impl PhysicsWorld {
     }
 
     /// One for each limb of an active ragdoll, hips first; none for an entity without a body.
-    pub fn body_bounds(&self, entity: EntityId) -> Vec<BodyBounds> {
+    pub fn body_bounds(&self, entity: EntityId) -> impl Iterator<Item = BodyBounds> {
         let simulation = &self.simulation;
         let bodies = match (
             simulation.ragdolls.get(&entity),
             simulation.bodies.get(&entity),
         ) {
-            (Some(ragdoll), _) => ragdoll.limbs.to_vec(),
-            (None, Some(body)) => vec![body.handle],
+            (Some(ragdoll), _) => &ragdoll.limbs[..],
+            (None, Some(body)) => from_ref(&body.handle),
             (None, None) => simulation
                 .characters
                 .get(&entity)
-                .map_or(Vec::new(), |it| vec![it.body]),
+                .map_or(&[][..], |it| from_ref(&it.body)),
         };
         let bodies = bodies.iter().map(|body| &self.rapier().bodies[*body]);
         bodies
@@ -189,11 +190,10 @@ impl PhysicsWorld {
                 let bounds = self.rapier().colliders[collider].compute_aabb();
                 BodyBounds {
                     center: position_of(bounds.center()),
-                    half_extents_m: vec3_of(bounds.half_extents()),
-                    linear_velocity_mps: vec3_of(body.linvel()),
+                    half_extents_m: bounds.half_extents().as_vec3(),
+                    linear_velocity_mps: body.linvel().as_vec3(),
                 }
             })
-            .collect()
     }
 
     pub(crate) fn last_step(&self) -> Duration {

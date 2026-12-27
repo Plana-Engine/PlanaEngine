@@ -34,7 +34,7 @@ impl Runs {
     fn start_next(&mut self) {
         self.yard.reopen();
         let file = self.file();
-        self.yard.commands_mut().kept_edits().open(file);
+        self.yard.commands_mut().kept_edits_mut().open(file);
     }
     fn crash_with_post_at(&mut self, x: f64) {
         self.yard.move_to(POST, x);
@@ -42,7 +42,7 @@ impl Runs {
         self.start_next();
     }
     fn close(&mut self) {
-        self.yard.commands_mut().kept_edits().close();
+        self.yard.commands_mut().kept_edits_mut().close();
     }
     fn file(&self) -> PathBuf {
         self.file_named("unsaved_edits.json")
@@ -58,7 +58,11 @@ impl Runs {
         serde_json::from_str(&fs::read_to_string(self.file()).unwrap()).unwrap()
     }
     fn has_leftover(&mut self) -> bool {
-        self.yard.commands_mut().kept_edits().leftover().is_some()
+        self.yard
+            .commands_mut()
+            .kept_edits_mut()
+            .leftover()
+            .is_some()
     }
     fn recover(&mut self, action: &str) -> Value {
         let params = json!({ "Action": action });
@@ -80,7 +84,12 @@ fn edits_of_the_scene_and_the_settings_come_back_still_unsaved() {
     runs.keep();
     let edits = to_value(&runs.yard.runtime().scene_edits().to_json());
     runs.start_next();
-    let leftover = runs.yard.commands_mut().kept_edits().leftover().unwrap();
+    let leftover = runs
+        .yard
+        .commands_mut()
+        .kept_edits_mut()
+        .leftover()
+        .unwrap();
     assert_eq!(leftover.entity_count(), 2);
 
     // Edits of the new run never replace those that wait for an answer.
@@ -227,7 +236,7 @@ fn an_unreadable_leftover_does_not_keep_the_new_run_from_writing() {
     fs::write(runs.file(), "{").unwrap();
     runs.start_next();
     assert!(!runs.has_leftover());
-    let aside = runs.yard.commands_mut().kept_edits().take_unreadable();
+    let aside = runs.yard.commands_mut().kept_edits_mut().take_unreadable();
     assert_eq!(fs::read_to_string(aside.unwrap()).unwrap(), "{");
     runs.yard.move_to(POST, 4.0);
     runs.keep();
@@ -265,7 +274,7 @@ fn start_beside_two_others() -> (Runs, PathBuf, PathBuf, PathBuf) {
         runs.file_named("third.json"),
     );
     for (file, x) in [(&second, 5.0), (&third, 6.0)] {
-        runs.yard.commands_mut().kept_edits().open(file.clone());
+        runs.yard.commands_mut().kept_edits_mut().open(file.clone());
         runs.yard.move_to(POST, x);
         runs.keep();
         runs.start_next();
@@ -274,7 +283,7 @@ fn start_beside_two_others() -> (Runs, PathBuf, PathBuf, PathBuf) {
     let lock = runs.file_named("second.lock");
     let marks = vec![ExclusiveFileLock::try_acquire(&lock).unwrap()];
     let files = vec![second.clone(), third.clone()];
-    let kept = runs.yard.commands_mut().kept_edits();
+    let kept = runs.yard.commands_mut().kept_edits_mut();
     kept.offer_also(files, marks);
     assert!(runs.has_leftover());
     assert!(ExclusiveFileLock::try_acquire(&lock).is_err());
@@ -298,7 +307,12 @@ fn restoring_the_leftover_of_one_editor_leaves_the_next_for_another_start() {
 fn putting_off_or_discarding_one_leftover_offers_the_next() {
     let (mut runs, second, third, lock) = start_beside_two_others();
     runs.recover("put_off");
-    let next = runs.yard.commands_mut().kept_edits().leftover().unwrap();
+    let next = runs
+        .yard
+        .commands_mut()
+        .kept_edits_mut()
+        .leftover()
+        .unwrap();
     assert_eq!(next.file, third);
     runs.recover("discard");
     assert!(second.exists());

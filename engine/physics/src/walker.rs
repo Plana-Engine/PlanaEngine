@@ -2,26 +2,22 @@
 
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_world::entity::EntityId;
-use rapier3d_f64::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
 use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::parry::query::PersistentQueryDispatcher;
 use rapier3d_f64::prelude::{
     Capsule, Collider, ColliderBuilder, ColliderHandle, Pose, QueryPipeline, Ray, Real,
-    RigidBodyBuilder, RigidBodyHandle, RigidBodySet, Vector,
+    RigidBodyBuilder, RigidBodyHandle, Vector,
 };
 
 use crate::bodies::{Simulation, groups_of};
 use crate::character::CharacterController;
 use crate::convert::{point, pose, position_of, vector};
 use crate::layers::{LayerMask, Layers};
+use crate::slide::{Footing, GAP_M, Hit, Slider, flatness_of, is_edge_flat};
 use crate::surface::SurfaceType;
 use crate::tag::Tag;
 
-/// Between the capsule and what it touches; the feet are drawn on the ground all the same.
-const GAP_M: Real = 0.02;
 const TOUCH_M: Real = GAP_M + 0.01;
-/// How much ground a step must have for the capsule to climb it.
-const MIN_STEP_WIDTH_M: Real = 0.15;
 
 #[derive(Clone)]
 pub(crate) struct Character {
@@ -47,14 +43,14 @@ pub(crate) struct Ground {
     point: Vector,
     pub surface: SurfaceType,
     pub is_steep: bool,
+    /// Held up from several sides together: in a ditch, or between two rocks.
+    pub is_wedged: bool,
 }
 
 /// How a character moves in one tick.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Slide {
     pub way_m: Vector,
-    /// Stands, not only on its way down to the next stair.
-    pub is_touching: bool,
     /// On its feet it climbs steps and follows the ground down; else it slips off every edge.
     pub has_support: bool,
     pub leaves_ground: bool,
@@ -95,19 +91,12 @@ impl Character {
         Pose::from_translation(self.feet() + rise_of(&self.capsule()))
     }
 
-    /// Of the ground below the round foot when it is rolled over an edge.
-    fn is_edge_flat(&self, ground: &Collider, contact: Vector, normal: Vector) -> bool {
-        const ABOVE_M: Real = 0.05;
-        const INWARD_M: Real = 0.01;
-        let outward = Vector::new(normal.x, 0.0, normal.z).normalize_or_zero();
-        let above = Ray::new(
-            contact + Vector::Y * ABOVE_M - outward * INWARD_M,
-            -Vector::Y,
-        );
-        let shape = ground.shape();
-        shape
-            .cast_ray_and_get_normal(ground.position(), &above, ABOVE_M * 2.0, true)
-            .is_some_and(|hit| hit.normal.y >= slope_limit_rad(&self.controller).cos())
+    fn slider<'a>(&self, bodies: QueryPipeline<'a>) -> Slider<'a> {
+        Slider {
+            bodies,
+            capsule: self.capsule(),
+            steepest: slope_limit_rad(&self.controller).cos(),
+        }
     }
 }
 
@@ -268,8 +257,11 @@ impl Simulation {
         let capsule = character.capsule();
         let place = character.pose();
         let feet = character.feet();
+        /// By how much, or a bumpy slope would count as a ditch.
+        const FLATTER_TOGETHER: Real = 0.02;
         let steepest = slope_limit_rad(&character.controller).cos();
         let mut best: Option<(Real, Ground)> = None;
+        let mut normals = Vec::new();
         self.obstacles(entity, layers).ask(|bodies| {
             let bounds = rapier3d_f64::prelude::Shape::compute_aabb(&capsule, &place);
             let mut manifolds = Vec::new();
@@ -295,11 +287,17 @@ impl Simulation {
                     for contact in &manifold.points {
                         let point = *collider.position() * contact.local_p2;
                         let is_below = point.y - feet.y < capsule.radius && normal.y > 1e-3;
-                        if contact.dist > TOUCH_M || !is_below {
+                        if contact.dist > TOUCH_M {
+                            continue;
+                        }
+                        if normal.y > -1e-3 {
+                            normals.push(normal);
+                        }
+                        if !is_below {
                             continue;
                         }
                         let is_flat = normal.y >= steepest
-                            || was_on_ground && character.is_edge_flat(collider, point, normal);
+                            || was_on_ground && is_edge_flat(collider, point, normal, steepest);
                         let rank = normal.y + if is_flat { 1.0 } else { 0.0 };
                         if best.is_none_or(|(other, _)| rank > other) {
                             let ground = Ground {
@@ -307,6 +305,7 @@ impl Simulation {
                                 point,
                                 surface: Tag::of(collider).surface,
                                 is_steep: !is_flat,
+                                is_wedged: false,
                             };
                             best = Some((rank, ground));
                         }
@@ -314,7 +313,15 @@ impl Simulation {
                 }
             }
         });
-        best.map(|(_, ground)| ground)
+        let (_, ground) = best?;
+        let flattest = normals.iter().map(|normal| normal.y).fold(0.0, Real::max);
+        let flatness = flatness_of(&normals);
+        let is_wedged = flatness >= steepest && flatness > flattest + FLATTER_TOGETHER;
+        Some(Ground {
+            is_steep: ground.is_steep && !is_wedged,
+            is_wedged,
+            ..ground
+        })
     }
 
     /// How far the last step moved what was at that point of the ground before it: a lift, a turning platform, a boat.
@@ -340,6 +347,9 @@ impl Simulation {
         layers: &Layers,
     ) -> bool {
         const SLACK_M: Real = 0.05;
+        if ground.is_wedged {
+            return false;
+        }
         let character = &self.characters[&entity];
         let controller = &character.controller;
         let to_contact = ground.point - character.feet();
@@ -407,17 +417,13 @@ impl Simulation {
             left_out: ground,
             ..self.obstacles(entity, layers)
         };
-        let mover = KinematicCharacterController {
-            snap_to_ground: None,
-            ..mover_of(character)
-        };
         let moved = obstacles.ask(|bodies| {
-            let (capsule, place) = (character.capsule(), character.pose());
-            mover.move_shape(1.0, &standing_still(bodies), &capsule, &place, way, |_| ())
+            let slider = character.slider(bodies);
+            slider.slide(character.pose().translation, way, None, |_| ())
         });
         if let Some(character) = self.characters.get_mut(&entity) {
             character.pushed = Vector::ZERO;
-            character.position = position_of(character.feet() + moved.translation);
+            character.position = position_of(character.feet() + moved);
         }
     }
 
@@ -430,61 +436,32 @@ impl Simulation {
         delta_sec: f32,
     ) {
         let character = &self.characters[&entity];
-        let mut mover = mover_of(character);
-        if slide.has_support && !slide.leaves_ground {
-            // Who stands would slip back off the edge of a step before being over it. Who is over the drop has to slip.
-            mover.min_slope_slide_angle = if slide.is_touching {
-                std::f64::consts::FRAC_PI_2
-            } else {
-                0.0
-            };
-            mover.autostep = Some(CharacterAutostep {
-                max_height: CharacterLength::Absolute(
-                    character.controller.max_step_height_m.into(),
-                ),
-                min_width: CharacterLength::Absolute(MIN_STEP_WIDTH_M),
-                include_dynamic_bodies: true,
-            });
-        } else {
-            mover.snap_to_ground = None;
-            mover.min_slope_slide_angle = 0.0;
-        }
+        let controller = &character.controller;
+        let footing = (slide.has_support && !slide.leaves_ground).then(|| Footing {
+            step_up_m: controller.max_step_height_m.into(),
+            step_down_m: controller.stick_to_floor_step_down_m.into(),
+        });
         let mut bumps: Vec<Bump> = Vec::new();
         let moved = self.obstacles(entity, layers).ask(|bodies| {
-            let (capsule, place) = (character.capsule(), character.pose());
-            let note = |hit: rapier3d_f64::control::CharacterCollision| {
-                let into = -Vector::new(hit.hit.normal1.x, 0.0, hit.hit.normal1.z);
+            let note = |hit: &Hit| {
+                let into = -Vector::new(hit.normal.x, 0.0, hit.normal.z);
                 let direction = into.normalize_or_zero();
-                let remaining_m = hit.translation_remaining.dot(direction);
-                let is_new = bumps.iter().all(|bump| bump.collider != hit.handle);
+                let remaining_m = hit.remaining.dot(direction);
+                let is_new = bumps.iter().all(|bump| bump.collider != hit.collider);
                 // Something under the feet is stood on, not pushed.
                 if is_new && remaining_m > 0.0 && into.length() > 0.5 {
                     bumps.push(Bump {
-                        collider: hit.handle,
-                        point: hit.hit.witness1,
+                        collider: hit.collider,
+                        point: hit.point,
                         direction,
                         remaining_m,
                         asked_m: slide.way_m.dot(direction),
                     });
                 }
             };
-            let bodies = standing_still(bodies);
-            mover.move_shape(
-                delta_sec.into(),
-                &bodies,
-                &capsule,
-                &place,
-                slide.way_m,
-                note,
-            )
+            let start = character.pose().translation;
+            (character.slider(bodies)).slide(start, slide.way_m, footing, note)
         });
-        let mut moved = moved.translation;
-        if slide.has_support
-            && !slide.leaves_ground
-            && is_only_nudged(moved, slide.way_m, character)
-        {
-            moved.y = 0.0;
-        }
         for bump in bumps {
             self.push(entity, &bump, delta_sec);
         }
@@ -540,38 +517,5 @@ impl Simulation {
         {
             body.apply_impulse_at_point(weight_ns, ground.point, is_new);
         }
-    }
-}
-
-/// Rapier's controller moves a little off what it hits. Against a slope too steep to climb that adds up to a rise.
-fn is_only_nudged(moved: Vector, way: Vector, character: &Character) -> bool {
-    const MAX_NUDGE_M: Real = 1e-3;
-    let direction = Vector::new(way.x, 0.0, way.z).normalize_or_zero();
-    let steepest_rise =
-        moved.dot(direction).max(0.0) * slope_limit_rad(&character.controller).tan();
-    moved.y > steepest_rise * 1.01 && moved.y < MAX_NUDGE_M
-}
-
-fn mover_of(character: &Character) -> KinematicCharacterController {
-    let controller = &character.controller;
-    KinematicCharacterController {
-        offset: CharacterLength::Absolute(GAP_M),
-        max_slope_climb_angle: slope_limit_rad(controller),
-        min_slope_slide_angle: slope_limit_rad(controller),
-        snap_to_ground: Some(CharacterLength::Absolute(
-            controller.stick_to_floor_step_down_m.into(),
-        )),
-        ..KinematicCharacterController::default()
-    }
-}
-
-/// Rapier's controller adds the motion of a kinematic body only while something is in the way. Without the bodies it
-/// adds none, and `carry_character` always does.
-fn standing_still(bodies: QueryPipeline) -> QueryPipeline {
-    static NO_BODIES: std::sync::LazyLock<RigidBodySet> =
-        std::sync::LazyLock::new(RigidBodySet::new);
-    QueryPipeline {
-        bodies: &NO_BODIES,
-        ..bodies
     }
 }

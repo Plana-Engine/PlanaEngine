@@ -4,7 +4,7 @@ use std::f32::consts::PI;
 
 use plana_asset::skeleton::Skeleton;
 use plana_asset::spring_bones::{Spring, SpringBoneSet, SpringJoint, Swing};
-use plana_core::math::{Mat4, Vec3, mix, safe_normalize};
+use plana_core::math::{Mat4, Vec3, safe_normalize};
 
 pub(crate) const MIN_BONE_LENGTH: f32 = 1e-6;
 
@@ -89,7 +89,7 @@ impl RigCollider {
         ModelCollider {
             start: joint_matrix.transform_point3(self.offset),
             end: joint_matrix.transform_point3(self.tail.unwrap_or(self.offset)),
-            radius: self.radius * joint_matrix.0[0].xyz().length(),
+            radius: self.radius * joint_matrix.x_axis.truncate().length(),
         }
     }
 }
@@ -201,7 +201,7 @@ fn within_limits(source: &Swing) -> Swing {
     Swing {
         hit_radius: source.hit_radius.max(0.0),
         stiffness: source.stiffness.max(0.0),
-        gravity_direction: safe_normalize(source.gravity_direction, -Vec3::UP),
+        gravity_direction: safe_normalize(source.gravity_direction, Vec3::NEG_Y),
         drag_force: source.drag_force.clamp(0.0, 1.0),
         max_angle_rad: if source.max_angle_rad > 0.0 && source.max_angle_rad < PI {
             source.max_angle_rad
@@ -447,7 +447,7 @@ impl<'a> RigBuilder<'a> {
         let joint_of: Vec<u32> = self.rig.sim_joints.iter().map(|sim| sim.joint).collect();
         let bind_colliders = self.bind_colliders(bind_model);
         for sim in &mut self.rig.sim_joints {
-            let head = bind_model[sim.joint as usize].0[3].xyz();
+            let head = bind_model[sim.joint as usize].w_axis.truncate();
             let tail = sim.tail_in(bind_model);
             let reach = (tail - head).length() + sim.swing.hit_radius;
             let rank = node_rank[sim.joint as usize];
@@ -461,7 +461,7 @@ impl<'a> RigBuilder<'a> {
                 .sort_by_key(|known| driver_of[known.collider as usize].is_none());
             for known in &mut sim.collider_refs {
                 let collider = &bind_colliders[known.collider as usize];
-                let nearest = mix(head, tail, collider.closest_share_of_bone(head, tail));
+                let nearest = head.lerp(tail, collider.closest_share_of_bone(head, tail));
                 known.allowance = (sim.swing.hit_radius - collider.distance(nearest)).max(0.0);
             }
         }

@@ -8,10 +8,10 @@ use plana_render::settings::{
     Wind,
 };
 use plana_render::sky_atmosphere::{light_through_atmosphere, radius_km_at};
-use plana_weather::{WeatherRuntime, lightning_brightness};
 use plana_world::SystemParam;
 use plana_world::components::Environment;
 use plana_world::query::Query;
+use plana_world::weather::{WeatherRuntime, lightning_brightness};
 
 use crate::environment::{Fog, SkyAtmosphere, SkyColors};
 use crate::frame::Frame;
@@ -62,8 +62,7 @@ impl Sky<'_> {
             Fog::default()
         };
         scene.volumetrics = fog.to_settings();
-        scene.volumetrics.ambient_radiance_nits =
-            scene.volumetrics.ambient_radiance_nits * exposure;
+        scene.volumetrics.ambient_radiance_nits *= exposure;
         if let Some(weather) = self.weather.first() {
             show_weather(weather, frame, scene);
         }
@@ -115,7 +114,7 @@ fn show_weather(weather: &WeatherRuntime, frame: &Frame, scene: &mut RenderScene
     let lightning_age_sec = weather.lightning_age_sec - behind_sec;
     let lightning_lux = LIGHTNING_LUX_AT_ONE_KM / (lightning_km * lightning_km)
         * lightning_brightness(lightning_age_sec, weather.lightning_seed);
-    let to_lightning = Quat::from_axis_angle(Vec3::UP, weather.lightning_bearing_rad);
+    let to_lightning = Quat::from_axis_angle(Vec3::Y, weather.lightning_bearing_rad);
     scene.weather = WeatherSettings {
         rain_mm_per_hour: now.rain_per_hour_mm * weather.spell_scale,
         snow_mm_per_hour: now.snow_per_hour_mm * weather.spell_scale,
@@ -132,7 +131,7 @@ fn show_weather(weather: &WeatherRuntime, frame: &Frame, scene: &mut RenderScene
         puddle_fill: weather.puddle_fill_ratio,
         snow_cover: weather.snow_cover_ratio,
         lightning_illuminance: lightning_lux * scene.camera_exposure,
-        lightning_direction: to_lightning * Vec3::FORWARD,
+        lightning_direction: to_lightning * Vec3::NEG_Z,
         lightning_distance_m: weather.lightning_distance_m,
         lightning_seed: weather.lightning_seed,
     };
