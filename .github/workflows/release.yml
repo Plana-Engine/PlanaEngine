@@ -87,11 +87,21 @@ jobs:
         shell: pwsh
         run: |
           $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
-          cmake --preset windows-release -DPLANA_BUILD_TESTS=OFF
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Configuring downloads libraries, now and then from a server that is down for a moment. Both come before the
+          # long build.
+          $configures = @(
+            @("windows-release", "-DPLANA_BUILD_TESTS=OFF"),
+            @("windows-launcher", "-DPLANA_RELEASE_VERSION=$env:VERSION")
+          )
+          foreach ($configure in $configures) {
+            foreach ($attempt in 1..3) {
+              cmake --preset @configure
+              if (-not $LASTEXITCODE) { break }
+              if ($attempt -eq 3) { exit $LASTEXITCODE }
+              Start-Sleep -Seconds 60
+            }
+          }
           cmake --build --preset windows-release
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --preset windows-launcher "-DPLANA_RELEASE_VERSION=$env:VERSION"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build --preset windows-launcher
           exit $LASTEXITCODE
