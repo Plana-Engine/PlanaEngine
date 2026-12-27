@@ -189,8 +189,17 @@ pub struct InstallProgress {
     /// What is being downloaded: "Codex" or the Node.js it runs on.
     pub name: String,
     pub downloaded_bytes: u64,
-    /// 0 until it is known.
-    pub total_bytes: u64,
+    /// `None` until it is known.
+    pub total_bytes: Option<u64>,
+}
+
+impl InstallProgress {
+    fn begin(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            ..Self::default()
+        }
+    }
 }
 
 /// What installed.json keeps. The paths are relative to the installer's folder, so that the engine can be moved.
@@ -257,6 +266,7 @@ impl AgentInstaller {
             }
             *state = State {
                 is_running: true,
+                progress: InstallProgress::begin(display_name),
                 ..State::default()
             };
         }
@@ -308,15 +318,12 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
     fn begin_step(&self, name: &str) {
-        self.lock().progress = InstallProgress {
-            name: name.to_owned(),
-            ..InstallProgress::default()
-        };
+        self.lock().progress = InstallProgress::begin(name);
     }
     fn set_progress(&self, downloaded_bytes: u64, total_bytes: u64) {
         let mut state = self.lock();
         state.progress.downloaded_bytes = downloaded_bytes.min(total_bytes);
-        state.progress.total_bytes = total_bytes;
+        state.progress.total_bytes = Some(total_bytes);
     }
 
     fn installed_file(&self, id: &str) -> PathBuf {
@@ -368,7 +375,6 @@ impl Shared {
     }
 
     fn install(&self, agent_id: &str, display_name: &str) -> Result<()> {
-        self.begin_step(display_name);
         let locked = ExclusiveFileLock::try_acquire(&self.folder.join("install.lock"));
         let _lock = locked.map_err(|error| match error.code {
             ErrorCode::Refused => Error::new(

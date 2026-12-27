@@ -127,6 +127,9 @@ fn partition(
     let border = Vec3::splat(config.cell_size_m() * BORDER_CELLS as f32);
     let mut grid = BTreeMap::<TileKey, Vec<Triangle>>::new();
     for &triangle in triangles {
+        if !triangle.iter().all(|corner| corner.is_finite()) {
+            return Err(unsupported("a corner is not finite"));
+        }
         let [a, b, c] = triangle;
         let low = a.min(b.min(c)) - border;
         let high = a.max(b.max(c)) + border;

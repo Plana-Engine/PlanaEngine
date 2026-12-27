@@ -8,7 +8,7 @@ use plana_world::world::params::{Res, Srv, SrvMut};
 use rapier3d_f64::prelude::{Collider, TypedShape, Vector};
 
 use crate::components::{BodyMotionKind, CollisionMessage};
-use crate::convert::{position_of, quat_of, vec3_of};
+use crate::convert::{position_of, quat_of};
 use crate::physics_world::PhysicsWorld;
 
 const REACH_M: f64 = 150.0;
@@ -92,12 +92,12 @@ impl Pen<'_> {
             TypedShape::Ball(ball) => lines.wire_sphere(center, ball.radius as f32, style),
             TypedShape::Capsule(capsule) => {
                 let middle = place.transform_point(capsule.segment.a.midpoint(capsule.segment.b));
-                let along = vec3_of(capsule.segment.scaled_direction()).normalize();
+                let along = capsule.segment.scaled_direction().as_vec3().normalize();
                 lines.wire_capsule(
                     position_of(middle),
                     capsule.radius as f32,
                     capsule.half_height() as f32,
-                    rotation * plana_core::math::shortest_arc_rotation(Vec3::UP, along),
+                    rotation * plana_core::math::shortest_arc_rotation(Vec3::Y, along),
                     style,
                 );
             }
@@ -106,7 +106,7 @@ impl Pen<'_> {
                 self.cylinder(center, rotation, size, style);
             }
             TypedShape::Cuboid(cuboid) => {
-                lines.wire_box(center, vec3_of(cuboid.half_extents), rotation, style);
+                lines.wire_box(center, cuboid.half_extents.as_vec3(), rotation, style);
             }
             TypedShape::ConvexPolyhedron(hull) => {
                 let corner = |index: u32| {
@@ -121,7 +121,7 @@ impl Pen<'_> {
             _ => {
                 let bounds = collider.shape().compute_local_aabb();
                 let center = position_of(place.transform_point(bounds.center()));
-                lines.wire_box(center, vec3_of(bounds.half_extents()), rotation, style);
+                lines.wire_box(center, bounds.half_extents().as_vec3(), rotation, style);
             }
         }
     }
@@ -135,10 +135,10 @@ impl Pen<'_> {
     ) {
         const RING_SEGMENTS: u16 = 32;
         const SIDES: u16 = 8;
-        let up = rotation * Vec3::UP * half_height_m;
+        let up = rotation * Vec3::Y * half_height_m;
         let side = |step: u16, count: u16| {
             let (sin, cos) = (TAU * f32::from(step) / f32::from(count)).sin_cos();
-            rotation * (Vec3::RIGHT * cos + Vec3::FORWARD * sin) * radius_m
+            rotation * (Vec3::X * cos + Vec3::NEG_Z * sin) * radius_m
         };
         let mut line = |from: Vec3, to: Vec3| {
             (self.lines).line(center.translated(from), center.translated(to), style);
@@ -159,7 +159,7 @@ impl Pen<'_> {
         for body in simulation.bodies.values() {
             if body.motion() != BodyMotionKind::Static {
                 let moved = &simulation.rapier.bodies[body.handle];
-                self.velocity(body.position, vec3_of(moved.linvel()));
+                self.velocity(body.position, moved.linvel().as_vec3());
             }
         }
         for character in simulation.characters.values().filter(|it| it.is_present) {

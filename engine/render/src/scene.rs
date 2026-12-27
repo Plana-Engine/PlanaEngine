@@ -330,8 +330,8 @@ impl LocalLight {
         Self {
             shape,
             position,
-            direction: Vec3::FORWARD,
-            right: Vec3::RIGHT,
+            direction: Vec3::NEG_Z,
+            right: Vec3::X,
             color: Vec3::splat(1.0),
             intensity: 1.0,
             range_m: 8.0,
@@ -368,9 +368,9 @@ impl Default for Decal {
     fn default() -> Self {
         Self {
             position: WorldPosition::default(),
-            right: Vec3::RIGHT,
-            up: Vec3::UP,
-            forward: Vec3::FORWARD,
+            right: Vec3::X,
+            up: Vec3::Y,
+            forward: Vec3::NEG_Z,
             half_extents_m: Vec3::new(0.5, 0.5, 0.25),
             base_color_texture: None,
             color: Vec3::splat(1.0),

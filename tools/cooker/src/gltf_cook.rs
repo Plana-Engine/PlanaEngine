@@ -27,7 +27,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Mat4, Quat, Vec3};
+use plana_core::math::{Mat3, Mat4, Quat, Vec3, rotation_of};
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file, write_file_atomic};
 
@@ -140,8 +140,12 @@ pub struct GltfCookJob<'a> {
 
 pub fn decompose_trs(matrix: &Mat4) -> (Vec3, Quat, Vec3) {
     const TOO_SMALL: f32 = 1e-6;
-    let translation = matrix.0[3].xyz();
-    let columns = [matrix.0[0].xyz(), matrix.0[1].xyz(), matrix.0[2].xyz()];
+    let translation = matrix.w_axis.truncate();
+    let columns = [
+        matrix.x_axis.truncate(),
+        matrix.y_axis.truncate(),
+        matrix.z_axis.truncate(),
+    ];
     let mut scale = Vec3::new(
         columns[0].length(),
         columns[1].length(),
@@ -150,16 +154,16 @@ pub fn decompose_trs(matrix: &Mat4) -> (Vec3, Quat, Vec3) {
     if scale.x <= TOO_SMALL || scale.y <= TOO_SMALL || scale.z <= TOO_SMALL {
         return (translation, Quat::IDENTITY, Vec3::splat(1.0));
     }
-    let mut rotation = plana_core::math::Mat3([
+    let mut rotation = Mat3::from_cols(
         columns[0] / scale.x,
         columns[1] / scale.y,
         columns[2] / scale.z,
-    ]);
+    );
     if rotation.determinant() < 0.0 {
         scale.x = -scale.x;
-        rotation.0[0] = columns[0] / scale.x;
+        rotation.x_axis = columns[0] / scale.x;
     }
-    (translation, rotation.to_quat().normalize(), scale)
+    (translation, rotation_of(&rotation), scale)
 }
 
 fn node_local_matrix(node: &Node) -> Mat4 {

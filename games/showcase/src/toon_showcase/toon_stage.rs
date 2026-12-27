@@ -282,8 +282,8 @@ fn light_toon_stage(
         return;
     };
     let side = Radians::from(light.side + Degrees(shown.light_turn));
-    let turn = Quat::from_axis_angle(Vec3::UP, side.0)
-        * Quat::from_axis_angle(Vec3::RIGHT, -Radians::from(light.height).0);
+    let turn = Quat::from_axis_angle(Vec3::Y, side.0)
+        * Quat::from_axis_angle(Vec3::X, -Radians::from(light.height).0);
     place.edit(|place| place.rotation = turn);
     rays.color = light.color;
     rays.illuminance_lux = light.illuminance_lux;

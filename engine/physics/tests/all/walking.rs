@@ -364,7 +364,7 @@ fn a_character_turns_with_a_platform_and_keeps_its_place_on_it() {
     for tick in 1..=240_u8 {
         let yaw = f32::from(tick) / 60.0;
         walk.stage.edit(platform, |transform| {
-            transform.rotation = Quat::from_axis_angle(Vec3::UP, yaw);
+            transform.rotation = Quat::from_axis_angle(Vec3::Y, yaw);
         });
         walk.step(1);
         let at = walk.stage.position(walk.walker);
@@ -602,7 +602,7 @@ fn a_character_slides_along_a_wall_on_ground_that_leans() {
 fn a_character_that_runs_into_a_corner_stands_still_there() {
     let mut walk = Walk::new();
     for side in [-1.0_f32, 1.0] {
-        let turn = Quat::from_axis_angle(Vec3::UP, side * 40.0_f32.to_radians());
+        let turn = Quat::from_axis_angle(Vec3::Y, side * 40.0_f32.to_radians());
         let at = [f64::from(side) * 1.5, 1.5, -3.0];
         turned_box(&mut walk.stage, at, [3.0, 1.5, 0.1], turn);
     }
@@ -620,7 +620,7 @@ fn a_character_that_runs_into_a_corner_stands_still_there() {
 fn a_ditch_of_two_steep_slopes_holds_a_character_up_and_lets_it_jump_out() {
     let mut walk = Walk::new();
     for side in [-1.0_f32, 1.0] {
-        let turn = Quat::from_axis_angle(Vec3::FORWARD, side * -60.0_f32.to_radians());
+        let turn = Quat::from_axis_angle(Vec3::NEG_Z, side * -60.0_f32.to_radians());
         let at = [f64::from(side), 2.0, 0.0];
         turned_box(&mut walk.stage, at, [2.0, 0.1, 5.0], turn);
     }

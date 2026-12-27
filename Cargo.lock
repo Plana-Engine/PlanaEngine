@@ -1369,6 +1369,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
 dependencies = [
  "approx",
+ "bytemuck",
  "libm",
 ]
 
@@ -3286,6 +3287,7 @@ name = "plana_core"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "glam 0.33.12",
  "log",
  "plana_derive",
 ]
@@ -5094,8 +5096,10 @@ dependencies = [
 name = "third_person_sample"
 version = "0.1.0"
 dependencies = [
+ "plana_agent",
  "plana_anim",
  "plana_asset",
+ "plana_audio",
  "plana_core",
  "plana_engine_library",
  "plana_gameplay",
@@ -5103,6 +5107,7 @@ dependencies = [
  "plana_physics",
  "plana_platform",
  "plana_playtest",
+ "plana_render",
  "plana_render_extract",
  "plana_runtime",
  "plana_world",

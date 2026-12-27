@@ -51,13 +51,13 @@ impl PickedColor {
         let brightness = brightness_of(linear);
         // The rounding of a written value must not move what the person picked.
         let off = (self.to_linear() - linear).abs();
-        if largest_channel(off.xyz()).max(off.w) <= 0.0002 * brightness {
+        if largest_channel(off.truncate()).max(off.w) <= 0.0002 * brightness {
             return self;
         }
         Self {
             alpha: linear.w,
             brightness,
-            ..self.pick_screen(show_linear(linear).xyz())
+            ..self.pick_screen(show_linear(linear).truncate())
         }
     }
     fn pick_screen(self, shown: Vec3) -> Self {
@@ -121,12 +121,12 @@ fn largest_channel(color: Vec3) -> f32 {
     color.x.max(color.y).max(color.z)
 }
 fn brightness_of(linear: Vec4) -> f32 {
-    largest_channel(linear.xyz()).max(1.0)
+    largest_channel(linear.truncate()).max(1.0)
 }
 
 /// How a swatch shows a linear color: one brighter than white keeps its hue.
 pub fn show_linear(linear: Vec4) -> Vec4 {
-    let shown = linear.xyz().max(Vec3::ZERO) / brightness_of(linear);
+    let shown = linear.truncate().max(Vec3::ZERO) / brightness_of(linear);
     let shown = shown.to_array().map(srgb::from_linear);
     Vec3::from(shown).extend(linear.w.clamp(0.0, 1.0))
 }

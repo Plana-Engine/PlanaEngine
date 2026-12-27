@@ -136,6 +136,6 @@ pub fn frame_bounds(bounds: &Bounds, from_direction: DVec3, fov_y: Degrees) -> T
         position: center + from_direction.normalize() * distance_m,
         ..Transform::default()
     };
-    view.look_at(center, Vec3::UP);
+    view.look_at(center, Vec3::Y);
     view
 }

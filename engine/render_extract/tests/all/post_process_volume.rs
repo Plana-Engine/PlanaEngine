@@ -74,7 +74,7 @@ fn the_weight_falls_from_the_box_to_the_blend_distance() {
 #[test]
 fn the_box_turns_and_grows_with_the_entity() {
     let mut place = Box::new();
-    place.place.rotation = Quat::from_axis_angle(Vec3::UP, 90.0_f32.to_radians());
+    place.place.rotation = Quat::from_axis_angle(Vec3::Y, 90.0_f32.to_radians());
     assert!(is_near(place.weight_at(4.0, 0.0, 0.0), 1.0));
     assert!(is_near(place.weight_at(0.0, 0.0, 4.0), 0.0));
     place.place.scale = Vec3::new(2.0, 1.0, 1.0);

@@ -38,12 +38,12 @@ fn caster(height_m: f64, material: &str) -> SceneObject {
 fn sunlit_floor() -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::new(0.0, 0.5, 0.0);
-    scene.camera.forward = -Vec3::UP;
-    scene.camera.up = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Y;
+    scene.camera.up = Vec3::NEG_Z;
     scene.camera.projection = Projection::Orthographic {
         height_m: WIDTH_M as f32 * HEIGHT as f32 / WIDTH as f32,
     };
-    scene.direction_to_sun = Vec3::UP;
+    scene.direction_to_sun = Vec3::Y;
     scene.environment.sun_intensity = 2.0;
     let post = &mut scene.post_process;
     post.auto_exposure_enabled = false;
@@ -62,7 +62,7 @@ fn panel(position: WorldPosition, half_size_m: Vec2, color: Vec3) -> LocalLight 
         two_sided: false,
     };
     LocalLight {
-        direction: -Vec3::UP,
+        direction: Vec3::NEG_Y,
         color,
         range_m: 60.0,
         cast_shadows: true,
@@ -235,7 +235,7 @@ fn particles_that_are_meshes_throw_a_sun_shadow_for_as_long_as_they_live() {
             count: 1,
             seed: 0,
             origin,
-            axis: Vec3::UP,
+            axis: Vec3::Y,
         };
         scene.particle_frame = key * 1000;
         let mut shade_after = |delta_sec, spawns| {
@@ -280,7 +280,7 @@ fn the_edge_of_a_sun_shadow_map_shows_no_steps_of_its_texels() {
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.environment.shadow_map_resolution = 256;
     let mut turned = caster(0.6, PLAIN);
-    turned.placement.rotation = Quat::from_axis_angle(Vec3::UP, 0.2);
+    turned.placement.rotation = Quat::from_axis_angle(Vec3::Y, 0.2);
     scene.objects.push(turned);
     let picture = Stage::new().draw(&mut renderer, &scene);
 

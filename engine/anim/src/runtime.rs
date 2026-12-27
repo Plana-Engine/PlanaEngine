@@ -261,7 +261,7 @@ pub struct BoundSkeleton {
 impl BoundSkeleton {
     pub fn new(skeleton: Arc<Skeleton>, avatar_path: &str, avatar: Option<Arc<Avatar>>) -> Self {
         let bind = skeleton.bind_model_matrices();
-        let positions = || bind.iter().map(|matrix| matrix.0[3].xyz());
+        let positions = || bind.iter().map(|matrix| matrix.w_axis.truncate());
         let low = positions().fold(Vec3::splat(f32::MAX), Vec3::min);
         let high = positions().fold(Vec3::splat(f32::MIN), Vec3::max);
         let Vec3 { x, y, z } = high - low;

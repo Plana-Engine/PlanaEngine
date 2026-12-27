@@ -103,7 +103,7 @@ pub fn solve_two_bone_ik(ik: &TwoBoneIk, pose: &mut PoseEdit) {
         Bend::Toward(pole) => {
             let bend_rad =
                 limb.mid_angle_rad(posed_distance) - limb.mid_angle_rad(reached_distance);
-            let pole_axis = safe_normalize(pole.cross(to_target), -Vec3::RIGHT);
+            let pole_axis = safe_normalize(pole.cross(to_target), Vec3::NEG_X);
             let bend_axis = safe_normalize(
                 limb.upper.cross(limb.lower)
                     + pole_axis * (STRAIGHT_KNEE_OFFSET_M * limb.lower_length),
@@ -136,7 +136,7 @@ fn reach_as_posed(ik: &TwoBoneIk, limb: &Limb, reached_distance: f32, pose: &mut
     let posed_reach = (limb.upper + limb.lower).normalize();
     let posed_side = limb.upper - posed_reach * limb.upper.dot(posed_reach);
     let bind_rotation = bind_model_rotation(pose.skeleton(), ik.root);
-    let pole = pose.model_rotation(ik.root) * bind_rotation.inverse() * Vec3::FORWARD;
+    let pole = pose.model_rotation(ik.root) * bind_rotation.inverse() * Vec3::NEG_Z;
     let side = posed_side + pole * STRAIGHT_KNEE_OFFSET_M;
     let unit_side = safe_normalize(side - reach * side.dot(reach), pole);
     let root_rad = interior_angle_rad(limb.upper_length, reached_distance, limb.lower_length);
@@ -187,8 +187,8 @@ fn tilt_toward(normal: Vec3) -> Quat {
         return Quat::IDENTITY;
     }
     let unit_normal = normal / length_squared.sqrt();
-    let tilt_rad = Vec3::UP.dot(unit_normal).clamp(-1.0, 1.0).acos();
-    let axis = Vec3::UP.cross(unit_normal);
+    let tilt_rad = Vec3::Y.dot(unit_normal).clamp(-1.0, 1.0).acos();
+    let axis = Vec3::Y.cross(unit_normal);
     if tilt_rad <= 1e-4 || axis.dot(axis) <= 1e-8 {
         return Quat::IDENTITY;
     }
@@ -251,6 +251,6 @@ pub fn solve_look_at(ik: &LookAtIk, pose: &mut PoseEdit) {
 }
 
 fn yaw_then_pitch(yaw_rad: f32, pitch_rad: f32) -> Quat {
-    (Quat::from_axis_angle(Vec3::UP, yaw_rad) * Quat::from_axis_angle(Vec3::RIGHT, pitch_rad))
+    (Quat::from_axis_angle(Vec3::Y, yaw_rad) * Quat::from_axis_angle(Vec3::X, pitch_rad))
         .normalize()
 }

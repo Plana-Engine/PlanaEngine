@@ -55,7 +55,7 @@ fn add_color(painter: &mut ShapePainter, min: Vec2, max: Vec2, linear: Vec4) {
         painter,
         Vec2::new(min.x, middle),
         max,
-        shown.xyz().extend(1.0),
+        shown.truncate().extend(1.0),
     );
 }
 

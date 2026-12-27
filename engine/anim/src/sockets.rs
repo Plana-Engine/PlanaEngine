@@ -79,7 +79,7 @@ fn place_socket(
     let model = *models.get(joint as usize)? * from_joint;
     Some(BoneSocketRuntime {
         found: true,
-        offset_m: model.0[3].xyz(),
+        offset_m: model.w_axis.truncate(),
         rotation: extract_rotation(&model).normalize(),
         scale,
     })

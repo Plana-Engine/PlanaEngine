@@ -82,8 +82,8 @@ impl Walker {
         };
         position.x -= self.sway_m * (TAU * 1.6 * time_sec).sin();
         pose[HIPS as usize].translation = position;
-        pose[HIPS as usize].rotation = Quat::from_axis_angle(Vec3::UP, yaw);
-        pose[CHEST as usize].rotation = Quat::from_axis_angle(Vec3::UP, self.chest_turn_rad);
+        pose[HIPS as usize].rotation = Quat::from_axis_angle(Vec3::Y, yaw);
+        pose[CHEST as usize].rotation = Quat::from_axis_angle(Vec3::Y, self.chest_turn_rad);
         let swing = 0.25 * (TAU * time_sec * (0.8 + self.speed_mps * 0.4)).sin();
         let lift = if self.hops {
             0.12 * (TAU * 2.5 * time_sec).sin().max(0.0)

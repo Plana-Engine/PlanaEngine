@@ -44,7 +44,7 @@ impl Default for Swing {
             hit_radius: 0.0,
             stiffness: 1.0,
             gravity_power: 0.0,
-            gravity_direction: -Vec3::UP,
+            gravity_direction: Vec3::NEG_Y,
             drag_force: 0.5,
             max_angle_rad: 0.0,
             turns_with_parent: false,

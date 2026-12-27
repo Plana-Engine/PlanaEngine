@@ -41,8 +41,8 @@ fn the_name_of_a_material_tells_which_part_of_a_character_it_is() {
 #[test]
 fn a_direction_survives_its_packing_into_two_numbers() {
     for direction in [
-        Vec3::UP,
-        Vec3::FORWARD,
+        Vec3::Y,
+        Vec3::NEG_Z,
         Vec3::new(-0.3, -0.8, 0.52),
         Vec3::new(0.6, 0.5, -0.62),
     ] {
@@ -56,7 +56,7 @@ fn a_direction_survives_its_packing_into_two_numbers() {
 fn outlines_of_two_faces_that_meet_at_an_edge_go_the_same_way_there() {
     let top = [[0., 0., 0.], [1., 0., 0.], [1., 0., 1.], [0., 0., 1.]];
     let front = [[0., 0., 1.], [1., 0., 1.], [1., -1., 1.], [0., -1., 1.]];
-    let faces = [(top, Vec3::UP), (front, -Vec3::FORWARD)];
+    let faces = [(top, Vec3::Y), (front, Vec3::Z)];
     let vertices = faces.into_iter().flat_map(|(corners, normal)| {
         corners.map(|position| StaticVertex {
             position,
@@ -80,7 +80,7 @@ fn outlines_of_two_faces_that_meet_at_an_edge_go_the_same_way_there() {
         assert!(outline(index).dot(between) > 0.999, "{index}");
     }
     assert!(outline(0).y > 0.999);
-    assert_eq!(mesh.vertices[2].normal, Vec3::UP.to_array());
+    assert_eq!(mesh.vertices[2].normal, Vec3::Y.to_array());
 }
 
 #[test]

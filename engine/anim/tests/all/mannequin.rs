@@ -44,7 +44,7 @@ impl Mannequin {
 
     /// Moves on to where the character is after one tick of going forward, and tells the animation.
     pub fn walk_on(&mut self, speed_mps: f32) {
-        let forward = Quat::from_axis_angle(Vec3::UP, self.yaw_rad) * Vec3::FORWARD;
+        let forward = Quat::from_axis_angle(Vec3::Y, self.yaw_rad) * Vec3::NEG_Z;
         self.position = self.position.translated(forward * (speed_mps * TICK_SEC));
         self.stage.place(self.entity, self.position, self.yaw_rad);
         self.steer(|input| {
@@ -67,7 +67,7 @@ impl Mannequin {
             let turn_rad = asked_yaw_rad - self.yaw_rad;
             self.yaw_rad += turn_rad.clamp(-TURN_STEP_RAD, TURN_STEP_RAD);
         }
-        let step = Vec3::FORWARD * (self.speed_mps * TICK_SEC);
+        let step = Vec3::NEG_Z * (self.speed_mps * TICK_SEC);
         self.position = self.position.translated(step);
         self.stage.place(self.entity, self.position, self.yaw_rad);
 
@@ -99,7 +99,7 @@ impl Mannequin {
         self.stage.bone_position(self.entity, bone)
     }
     pub fn bone_in_world(&self, bone: BoneId) -> Vec3 {
-        let turned = Quat::from_axis_angle(Vec3::UP, self.yaw_rad) * self.bone(bone);
+        let turned = Quat::from_axis_angle(Vec3::Y, self.yaw_rad) * self.bone(bone);
         self.position
             .translated(turned)
             .offset_from(WorldPosition::default())

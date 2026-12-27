@@ -549,7 +549,7 @@ fn a_tilted_cylinder_is_drawn_around_its_own_axis() {
     };
     let center = [3.0, 2.0, -1.0];
     let pipe = stage.spawn(center, pipe);
-    let onto_z = Quat::from_axis_angle(Vec3::RIGHT, FRAC_PI_2);
+    let onto_z = Quat::from_axis_angle(Vec3::X, FRAC_PI_2);
     stage.edit(pipe, |transform| transform.rotation = onto_z);
     stage.step(1);
     let lines = draw(&mut stage);

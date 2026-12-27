@@ -233,7 +233,7 @@ fn draw_player_starts(
     let half_height_m = radius_m + shape.standing_cylinder_half_height_m;
     let style = LineStyle::color(Vec4::new(0.35, 0.55, 1.0, 1.0));
     for start in &starts {
-        let center = start.position.translated(Vec3::UP * half_height_m);
+        let center = start.position.translated(Vec3::Y * half_height_m);
         // Up close, or from inside, the lines only cross the view (a player's camera often stands at a start).
         if center.distance_to(lines.view_origin) < f64::from(2.0 * half_height_m) {
             continue;

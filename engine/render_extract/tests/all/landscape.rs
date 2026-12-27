@@ -237,7 +237,7 @@ fn ground_cover_stands_on_the_terrain_where_its_layers_let_it() {
         let ground = under(copy.position);
         assert!((copy.position.y + 3.0 - ground.height_m).abs() < 1e-3);
         assert!(ground.normal.y >= flattest - 1e-4);
-        assert!((copy.rotation * Vec3::UP).dot(ground.normal) > 0.999);
+        assert!((copy.rotation * Vec3::Y).dot(ground.normal) > 0.999);
     }
     let west = placed.copies.iter().filter(|copy| copy.position.x < 0.0);
     assert!(west.count() < count / 2);

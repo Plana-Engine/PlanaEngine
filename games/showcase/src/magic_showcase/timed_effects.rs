@@ -141,8 +141,8 @@ pub(super) fn move_parts(
         let pitch_rad = Radians::from(sway.pitch_deg).0;
         if let Some(mut place) = places.get_mut(entity) {
             place.edit(|place| {
-                place.rotation = Quat::from_axis_angle(Vec3::RIGHT, wind.x * pitch_rad)
-                    * Quat::from_axis_angle(Vec3::FORWARD, wind.y * pitch_rad * 0.5);
+                place.rotation = Quat::from_axis_angle(Vec3::X, wind.x * pitch_rad)
+                    * Quat::from_axis_angle(Vec3::NEG_Z, wind.y * pitch_rad * 0.5);
                 place.scale = Vec3::new(
                     1.0 + wind.z * sway.stretch_ratio * 0.5,
                     1.0,

@@ -89,8 +89,8 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
     let [body, hat] = &kit.nodes[..] else {
         panic!("{} nodes", kit.nodes.len());
     };
-    assert_eq!(body.local_to_model.0[3].to_array(), [2.0, 3.0, 4.0, 1.0]);
-    assert_eq!(body.local_to_model.0[0].w, 0.0);
+    assert_eq!(body.local_to_model.w_axis.to_array(), [2.0, 3.0, 4.0, 1.0]);
+    assert_eq!(body.local_to_model.x_axis.w, 0.0);
     assert_eq!(body.material_paths, ["engine://models/kit/mat0"]);
     assert_eq!(
         body.skeleton_path.as_deref(),

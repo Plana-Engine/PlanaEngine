@@ -255,7 +255,7 @@ fn a_gltf_comes_with_its_buffer_and_gets_a_prefab_that_can_be_stood_on() {
     let physics = Physics::of(&runtime.world).unwrap();
     let hit = physics.raycast_closest(&Raycast {
         origin: WorldPosition::new(0.0, 10.0, 0.0),
-        direction: -Vec3::UP,
+        direction: Vec3::NEG_Y,
         max_distance_m: 20.0,
         ..Raycast::default()
     });
