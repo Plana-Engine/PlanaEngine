@@ -61,7 +61,8 @@ pub(super) struct GameUi {
     taken_keys: KeySet,
 }
 
-fn read_image(assets: &AssetManager, path: &str) -> Option<UiImage> {
+/// An image of a UI, which is loaded for it.
+pub fn read_image(assets: &AssetManager, path: &str) -> Option<UiImage> {
     let lease = assets.load_now::<Texture>(path);
     let header = &lease.get()?.header;
     Some(UiImage {
@@ -167,12 +168,8 @@ impl GameUi {
     }
 }
 
-fn read_ui_input(
-    bindings: &InputBindingsParams,
-    input: &InputFrame,
-    pointer_pixels: Option<Vec2>,
-) -> UiInput {
-    let pressed = |action| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action, input);
+/// What the pointer does on a UI, where it is there at all.
+pub fn pointer_input(input: &InputFrame, pointer_pixels: Option<Vec2>) -> UiInput {
     UiInput {
         pointer_pixels,
         pointer_pressed: input.was_key_pressed(KeyCode::MouseLeft),
@@ -183,13 +180,24 @@ fn read_ui_input(
         menu_pressed: input.was_key_pressed(KeyCode::MouseRight),
         focus_lost: input.focus_lost,
         wheel_steps: pointer_pixels.map_or(0.0, |_| input.scroll_delta),
+        ..UiInput::default()
+    }
+}
+
+fn read_ui_input(
+    bindings: &InputBindingsParams,
+    input: &InputFrame,
+    pointer_pixels: Option<Vec2>,
+) -> UiInput {
+    let pressed = |action| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action, input);
+    UiInput {
         up_pressed: pressed(*UI_UP_ACTION),
         down_pressed: pressed(*UI_DOWN_ACTION),
         left_pressed: pressed(*UI_LEFT_ACTION),
         right_pressed: pressed(*UI_RIGHT_ACTION),
         confirm_pressed: pressed(*UI_CONFIRM_ACTION),
         cancel_pressed: pressed(*UI_CANCEL_ACTION),
-        ..UiInput::default()
+        ..pointer_input(input, pointer_pixels)
     }
 }
 
@@ -228,7 +236,7 @@ impl Runtime {
     pub fn set_game_view_area(&mut self, area: Option<GameViewArea>) {
         self.ui.view_area = area;
     }
-    fn window_size(&self) -> Vec2 {
+    pub fn window_size(&self) -> Vec2 {
         let (width, height) = (self.platform.window_width(), self.platform.window_height());
         Vec2::new(width as f32, height as f32)
     }
@@ -291,7 +299,8 @@ impl Runtime {
     pub(super) fn give_input_to_ui(&mut self, input: &mut InputFrame) {
         self.ui.return_keys(input);
         // Clicks into a paused play would wait and all act when it goes on.
-        if self.simulation.paused && !input.injected && !input.for_game {
+        let is_paused = self.simulation.paused && !input.injected;
+        if (is_paused || !self.takes_device_input()) && !input.for_game {
             self.ui.drop_input(&mut self.platform);
             return;
         }
@@ -351,17 +360,22 @@ impl Runtime {
 
     /// A click into the game locks the mouse where the camera turns with it.
     pub(super) fn update_mouse_lock(&mut self, input: &mut InputFrame) {
-        let wants_lock =
-            wants_mouse_lock(&self.world) && !self.is_in_any_pause() && !self.ui.takes_all_input;
+        let wants_lock = wants_mouse_lock(&self.world)
+            && self.takes_device_input()
+            && !self.is_in_any_pause()
+            && !self.ui.takes_all_input;
         if self.platform.is_mouse_locked() {
             if !wants_lock {
                 self.platform.unlock_mouse();
             }
-        } else if wants_lock
+            return;
+        }
+        let is_clicked = input.was_key_pressed(KeyCode::MouseLeft);
+        let is_locked = wants_lock
             && !input.for_game
-            && input.was_key_pressed(KeyCode::MouseLeft)
-            && self.platform.lock_mouse()
-        {
+            && (is_clicked || self.locks_mouse_without_click())
+            && self.platform.lock_mouse();
+        if is_locked && is_clicked {
             input.consume_key_press(KeyCode::MouseLeft);
             self.ui.taken_keys.insert(KeyCode::MouseLeft);
         }

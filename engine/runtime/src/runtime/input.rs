@@ -33,6 +33,8 @@ pub(super) struct InputReader {
     pointer: Option<PointerState>,
     device: InputDeviceKind,
     prompts_made_for: Option<PromptSource>,
+    held_back: bool,
+    locks_mouse_without_click: bool,
     /// Sent by code instead of a person, for the next tick.
     submitted: [Option<ResolvedInputActions>; MAX_PLAYER_SLOTS],
 }
@@ -81,6 +83,22 @@ impl WaitingInput {
 }
 
 impl Runtime {
+    /// The person works in a tool now, so the game and its UI get nothing from the devices.
+    pub fn hold_input_back(&mut self, held_back: bool) {
+        self.input.held_back = held_back;
+    }
+    pub(super) fn takes_device_input(&self) -> bool {
+        !self.input.held_back
+    }
+
+    /// The person entered the game already, such as by a click on its view in a tool.
+    pub fn lock_mouse_without_click(&mut self, without_click: bool) {
+        self.input.locks_mouse_without_click = without_click;
+    }
+    pub(super) fn locks_mouse_without_click(&self) -> bool {
+        self.input.locks_mouse_without_click
+    }
+
     /// The input context of the first player.
     pub fn input_context(&self) -> StringId {
         Players::of(&self.world).input_context_of(0)
@@ -109,12 +127,21 @@ impl Runtime {
         self.input.device = resolve_input_device(&input, self.input.device);
         self.update_input_prompts();
         self.give_input_to_ui(&mut input);
+        let is_held_back = self.input.held_back && !input.for_game;
+        if is_held_back {
+            input.clear_controls();
+            self.input.forget_waiting();
+        }
         self.update_mouse_lock(&mut input);
         self.hide_keys_of_ui(&mut input);
         self.world.update_active_camera();
-        let turns_camera = input.injected || self.platform.is_mouse_locked();
+        let turns_camera = !is_held_back && (input.injected || self.platform.is_mouse_locked());
         self.input.waiting.add(&input, turns_camera);
-        self.input.pointer = self.find_pointer(&input);
+        self.input.pointer = if is_held_back {
+            None
+        } else {
+            self.find_pointer(&input)
+        };
         input
     }
 

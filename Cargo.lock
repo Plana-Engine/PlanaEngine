@@ -2133,6 +2133,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_editor"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_agent",
+ "plana_anim",
+ "plana_asset",
+ "plana_core",
+ "plana_gameplay",
+ "plana_physics",
+ "plana_platform",
+ "plana_render",
+ "plana_runtime",
+ "plana_ui",
+ "plana_world",
+ "tempfile",
+]
+
+[[package]]
 name = "plana_gameplay"
 version = "0.1.0"
 dependencies = [

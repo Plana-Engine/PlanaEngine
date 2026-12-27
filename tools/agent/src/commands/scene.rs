@@ -337,11 +337,11 @@ struct Recover {
 fn recover(commands: &mut EditorCommands, params: Recover) -> Result<Json> {
     match params.action.as_str() {
         "discard" => {
-            commands.kept_edits().discard_leftover()?;
+            commands.kept_edits_mut().discard_leftover()?;
             Ok(json_object! { "Discarded": true })
         }
         "put_off" => {
-            commands.kept_edits().put_off_leftover()?;
+            commands.kept_edits_mut().put_off_leftover()?;
             Ok(json_object! { "PutOff": true })
         }
         _ => commands.restore_kept_edits(),
