@@ -9,7 +9,6 @@ use crate::components::{
 use crate::entity::EntityId;
 use crate::query::Query;
 use plana_core::error::Result;
-use plana_derive::SystemParam;
 
 #[derive(Clone, Copy, Default)]
 enum Visit {
@@ -19,7 +18,7 @@ enum Visit {
     Done,
 }
 
-#[derive(SystemParam)]
+#[derive(crate::SystemParam)]
 #[system_param(key = WorldKey)]
 pub(crate) struct TransformSync<'w> {
     entities: &'w Entities,

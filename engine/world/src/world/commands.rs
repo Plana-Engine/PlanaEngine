@@ -189,16 +189,24 @@ impl World {
         // What sets up a root may queue further spawns.
         while !self.commands.get_mut().spawns.is_empty() {
             for spawn in std::mem::take(&mut self.commands.get_mut().spawns) {
-                if let Err(refused) = self.spawn_prefab_at_runtime(spawn, self.entities.local_peer)
-                {
-                    log::error!("Prefab spawn refused, nothing spawned: {refused}");
+                let made = match self.spawn_prefab_at_runtime(spawn) {
+                    Ok(made) => made,
+                    Err(refused) => {
+                        log::error!("Prefab spawn refused, nothing spawned: {refused}");
+                        continue;
+                    }
+                };
+                let comes_from_host = !self.entities.is_host()
+                    && made.iter().any(|&entity| self.must_be_shared(entity));
+                if comes_from_host {
+                    made.into_iter().for_each(|entity| self.despawn_one(entity));
                 }
             }
         }
     }
 
-    /// Spawns a prefab that this machine or another one asked for while the game runs.
-    pub fn spawn_prefab_at_runtime(&mut self, spawn: PendingSpawn, owner_peer: u32) -> Result<()> {
+    /// Gives every entity of the new instance.
+    pub(super) fn spawn_prefab_at_runtime(&mut self, spawn: PendingSpawn) -> Result<Vec<EntityId>> {
         let root = spawn.root;
         self.spawn_prefab_now(spawn)?;
         let root = self
@@ -207,16 +215,14 @@ impl World {
             .expect("the root that was just spawned");
         let mut members = self.prefab_instance_members(root);
         members.extend(self.entities.uuid(root));
-        for member in members {
-            let Some(entity) = self.entities.find_by_uuid(member) else {
-                continue;
-            };
+        let made: Vec<_> = members
+            .into_iter()
+            .filter_map(|member| self.entities.find_by_uuid(member))
+            .collect();
+        for &entity in &made {
             self.mark_spawned_at_runtime(entity);
-            if let Some(shared) = self.get_mut::<Replicated>(entity) {
-                shared.owner_peer = owner_peer;
-            }
         }
-        Ok(())
+        Ok(made)
     }
 
     fn apply_edits(&mut self) {
@@ -226,6 +232,9 @@ impl World {
             let Some(entity) = self.find_target(edit.target) else {
                 continue;
             };
+            if self.is_edit_left_to_host(entity, edit.component, edit.adds) {
+                continue;
+            }
             let group = *group_of.entry(entity).or_insert_with(|| {
                 groups.push((entity, Vec::new()));
                 groups.len() - 1
@@ -255,10 +264,17 @@ impl World {
 
     fn despawn_pending(&mut self) {
         let despawns = std::mem::take(&mut self.commands.get_mut().despawns);
-        let mut doomed: Vec<_> = despawns
-            .into_iter()
-            .filter_map(|target| self.find_target(target))
-            .collect();
+        let mut doomed = Vec::new();
+        for target in despawns {
+            let Some(entity) = self.find_target(target) else {
+                continue;
+            };
+            if !self.is_left_to_host(entity) {
+                doomed.push(entity);
+            } else if let Some(shared) = self.get_mut::<Replicated>(entity) {
+                shared.despawned_here = true;
+            }
+        }
         doomed.sort_unstable();
         doomed.dedup();
         for entity in self.with_descendants(&doomed) {

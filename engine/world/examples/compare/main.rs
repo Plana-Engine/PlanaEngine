@@ -21,7 +21,7 @@ use plana_core::uuid::Uuid;
 use plana_platform::{file_system::FileSystem, files::Files};
 use plana_world::components::{Camera, ChildOf, DepthOfField, Projection, Transform, Visibility};
 use plana_world::entity::EntityId;
-use plana_world::prefab::authoring::{self, PatchBack};
+use plana_world::prefab::authoring::{self, PrefabFileChange};
 use plana_world::prefab::variant::{check_variants, make_prefab_file, read_whole_prefab};
 use plana_world::prefab::{PendingSpawn, PrefabTemplate, SpawnOptions};
 use plana_world::scene::{self, edits::SceneEditSet};
@@ -392,7 +392,7 @@ impl Driver {
             "rec_destroyed" => {
                 if world.entities().is_alive(entity) {
                     let gone = world.with_descendants(&[entity]);
-                    authoring::record_destroyed_with(&mut self.edits, world, entity, &gone);
+                    authoring::record_despawned_with(&mut self.edits, world, entity, &gone);
                     world.despawn(entity);
                 }
                 ok
@@ -416,8 +416,8 @@ impl Driver {
             }
             "apply_instance" => done(authoring::apply_instance_edits(world, &self.kept)),
             "patch_backs" => {
-                let taken = authoring::take_patch_backs(world, &*files, &mut self.edits);
-                let entry = |back: PatchBack| {
+                let taken = authoring::take_prefab_file_changes(world, &*files, &mut self.edits);
+                let entry = |back: PrefabFileChange| {
                     json_object! {
                         "prefab": back.prefab.as_str(), "file": back.new_file, "count": back.instance_count,
                         "overruled": back.overruled_count,

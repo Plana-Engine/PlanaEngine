@@ -1,4 +1,5 @@
-//! `#[derive(Reflect)]`, `#[derive(Component)]`, `#[derive(NamedEnum)]` and `#[derive(SystemParam)]`.
+//! `#[derive(Reflect)]`, `#[derive(Component)]`, `#[derive(Resource)]`, `#[derive(NamedEnum)]` and
+//! `#[derive(SystemParam)]`.
 
 use proc_macro::TokenStream;
 use proc_macro2::{Group, TokenStream as Tokens, TokenTree};
@@ -18,6 +19,11 @@ pub fn derive_reflect(input: TokenStream) -> TokenStream {
 #[proc_macro_derive(Component, attributes(component))]
 pub fn derive_component(input: TokenStream) -> TokenStream {
     expand(&parse_macro_input!(input as DeriveInput), component)
+}
+
+#[proc_macro_derive(Resource, attributes(resource))]
+pub fn derive_resource(input: TokenStream) -> TokenStream {
+    expand(&parse_macro_input!(input as DeriveInput), resource)
 }
 
 #[proc_macro_derive(NamedEnum)]
@@ -149,7 +155,10 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 default = quote!(#value);
             }
             "skip" => skip = true,
-            "keeps_unnamed_entries" => merges = true,
+            "keeps_unnamed_entries" => {
+                merges = true;
+                info.extend(quote!(info.keeps_unnamed_entries = true;));
+            }
             "transient" | "read_only" | "required" | "linear_color" | "advanced"
             | "view_option" => {
                 let flag = format_ident!("{word}");
@@ -233,8 +242,7 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
             ));
         }
     };
-    let text = name.to_string();
-    let type_name = text.strip_suffix("Resource").unwrap_or(&text);
+    let type_name = name.to_string();
     let description = doc_text(&input.attrs);
 
     let mut type_info = Tokens::new();
@@ -256,7 +264,7 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                 type_info
                     .extend(quote!(info.conflicting_components = &[#(<#other as crate_::reflect::Reflect>::NAME),*];));
             }
-            "key" | "by_value" | "authoring_only" => {}
+            "key" | "by_value" | "authoring_only" | "moves_entity" => {}
             _ => return Err(unknown(&meta)),
         }
     }
@@ -379,6 +387,7 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
     let mut by_value = false;
     let mut authoring_only = false;
     let mut owned = false;
+    let mut moves_entity = quote!(None);
     for meta in settings(&input.attrs, "component")? {
         let word = meta.path().require_ident()?.to_string();
         match word.as_str() {
@@ -394,6 +403,14 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
             }
             "by_value" => by_value = true,
             "authoring_only" => authoring_only = true,
+            "moves_entity" => {
+                moves_entity = if let Meta::NameValue(pair) = &meta {
+                    let is_moving = &pair.value;
+                    quote!(Some(#is_moving))
+                } else {
+                    quote!(Some(|_| true))
+                };
+            }
             _ => {}
         }
     }
@@ -442,9 +459,72 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
                 type Key = #key;
                 const OWNED: bool = #owned;
                 const RUNTIME_OF: Option<fn(&mut crate_::world::World) -> usize> = #runtime_of;
+                const MOVES_ENTITY: Option<fn(&Self) -> bool> = #moves_entity;
                 #write
             }
             #(#markers)*
+        };
+    })
+}
+
+fn resource(input: &DeriveInput) -> Result<Tokens> {
+    let name = &input.ident;
+    let mut resource_name = name.to_string();
+    let mut key = None;
+    let mut on_scene_load = None;
+    let mut is_tuning = false;
+    for meta in settings(&input.attrs, "resource")? {
+        let value = &meta.require_name_value()?.value;
+        if meta.path().is_ident("key") {
+            key = Some(quote!(#value));
+        } else if meta.path().is_ident("on_scene_load") {
+            on_scene_load = Some(value.clone());
+        } else if meta.path().is_ident("tuning") {
+            let Expr::Lit(ExprLit {
+                lit: Lit::Str(text),
+                ..
+            }) = value
+            else {
+                return Err(Error::new_spanned(value, "expected the tuning's name"));
+            };
+            resource_name = text.value();
+            is_tuning = true;
+        } else {
+            return Err(unknown(&meta));
+        }
+    }
+    if usize::from(key.is_some()) + usize::from(on_scene_load.is_some()) + usize::from(is_tuning)
+        > 1
+    {
+        return Err(Error::new_spanned(
+            name,
+            "a resource has a key, or it is of the game (on_scene_load), or it is a tuning",
+        ));
+    }
+    let key = key.unwrap_or_else(|| {
+        if is_tuning {
+            quote!(crate_::world::resources::NoOne)
+        } else {
+            quote!(crate_::pool::Open)
+        }
+    });
+    let kind = if is_tuning {
+        quote!(impl crate_::world::Tuning for #name {})
+    } else if let Some(on_scene_load) = on_scene_load {
+        quote!(impl crate_::world::GameResource for #name {
+            const ON_SCENE_LOAD: crate_::world::OnSceneLoad = crate_::world::OnSceneLoad::#on_scene_load;
+        })
+    } else {
+        quote!()
+    };
+    Ok(quote! {
+        const _: () = {
+            use ::plana_world as crate_;
+            impl crate_::world::Resource for #name {
+                const RESOURCE_NAME: &'static str = #resource_name;
+                type Key = #key;
+            }
+            #kind
         };
     })
 }

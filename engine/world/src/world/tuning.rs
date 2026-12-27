@@ -9,14 +9,6 @@ use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
 
 pub trait Tuning: Resource<Key = NoOne> + Reflect {}
 
-#[macro_export]
-macro_rules! tuning {
-    ($type:ty, $name:expr) => {
-        $crate::resource!($type, $name, key = $crate::world::resources::NoOne);
-        impl $crate::world::Tuning for $type {}
-    };
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Start {
     CurrentValues,
@@ -136,7 +128,7 @@ impl World {
         self.write_tuning(name, &next, Start::Defaults)
     }
 
-    pub fn note_tuning_is_as_in_file(&mut self, name: &str) {
+    pub fn mark_tuning_saved(&mut self, name: &str) {
         let saved = self.tuning_to_json(name, FieldFilter::InFile);
         if let Some(slot) = self.tunings.iter_mut().find(|slot| slot.name == name) {
             slot.saved = saved;

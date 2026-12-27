@@ -1,4 +1,4 @@
-use super::{Prefab, PrefabTemplate};
+use super::{Prefab, PrefabEntity, PrefabTemplate};
 use crate::components::{ChildOf, Transform};
 use crate::entity::{EntityId, EntityRef};
 use crate::links::{change_links, parse_link};
@@ -29,21 +29,27 @@ impl PrefabTemplate {
         Uuid::from_name(&format!("prefab-instance:{instance_root}/{local}"))
     }
 
+    /// The components that `entity` of the template has in the instance.
+    pub fn instance_components(
+        &self,
+        source: &World,
+        instance_root: Uuid,
+        entity: &PrefabEntity,
+    ) -> Json {
+        let mut components = entity.components.clone();
+        change_links(source, &mut components, |_, _, text| {
+            let linked = self.instance_uuid(instance_root, parse_link(text)?);
+            Some(linked.to_string())
+        });
+        components
+    }
+
     /// One for each entity of the template, in the same order: the root first.
     pub fn instance_entities(&self, source: &World, instance_root: Uuid) -> Vec<InstanceEntity> {
-        let instantiate = |entity: &super::PrefabEntity| {
-            let mut components = entity.components.clone();
-            change_links(source, &mut components, |_, _, text| {
-                Some(
-                    self.instance_uuid(instance_root, parse_link(text)?)
-                        .to_string(),
-                )
-            });
-            InstanceEntity {
-                uuid: self.instance_uuid(instance_root, entity.uuid),
-                name: entity.name.clone(),
-                components,
-            }
+        let instantiate = |entity: &PrefabEntity| InstanceEntity {
+            uuid: self.instance_uuid(instance_root, entity.uuid),
+            name: entity.name.clone(),
+            components: self.instance_components(source, instance_root, entity),
         };
         self.entities.iter().map(instantiate).collect()
     }

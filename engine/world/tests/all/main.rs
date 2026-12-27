@@ -2,6 +2,7 @@
 
 mod component_edits;
 mod conventions;
+mod drawing;
 mod prefab;
 mod prefab_reload;
 mod prefab_scene;
@@ -10,6 +11,8 @@ mod runtime_components;
 mod scene;
 mod scene_edits;
 mod scheduler;
+mod settings;
+mod sharing;
 mod snapshot;
 mod system_params;
 mod transforms;
