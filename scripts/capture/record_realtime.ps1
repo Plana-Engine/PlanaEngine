@@ -6,7 +6,7 @@
 .DESCRIPTION
     Launches plana.exe in window mode, waits until the scene (and its sequence, if any) is loaded, holds the
     sequence at time 0, starts recording, then plays the sequence. Video: ffmpeg gdigrab of the window's client
-    area on screen (grabbing a window that Vulkan draws to by title often captures black). Audio: the default playback
+    area on screen (grabbing a Vulkan swapchain window by title often captures black). Audio: the default playback
     device through WASAPI loopback (a small C# helper; ffmpeg on Windows has no WASAPI input). Both streams are
     aligned by wall clock and cut where the sequence started, so the clip starts at sequence time 0 and shows the
     real audio/video sync a player sees.
@@ -30,7 +30,7 @@
 
     Windows only. Needs an unlocked desktop with the window unobscured, ffmpeg (on PATH, ShareX's copy, or
     -Ffmpeg), and the engine playing on the default playback device. Close other apps that make sound first.
-    For frame-exact, repeatable images use the offline render path (--render --capture) instead.
+    For frame-exact, repeatable films use plana --write-movie instead.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/capture/record_realtime.ps1
@@ -144,9 +144,9 @@ function Get-FfmpegProgress([string]$LogPath) {
 }
 
 try {
-    Write-Step "Building what changed..."
-    & cargo build --release | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+    Write-Step "Building the release version..."
+    & cargo build --release --quiet
+    if ($LASTEXITCODE -ne 0) { throw "The build failed" }
     $Exe = Join-Path $RepoRoot "target\release\plana.exe"
 
     if (-not $Ffmpeg) {
@@ -338,7 +338,7 @@ public static class RealtimeRecorder {
     $ClockStartUnix = ([DateTime]::UtcNow - [DateTime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
 
     Write-Step ("Launching $SceneName (${Width}x${Height}, agent port $AgentPort); display {0:F3} Hz, capture $FpsArg fps" -f $RefreshHz)
-    $PlanaArgs = @("--window", "--no-hot-reload", "--content-root", "content", "--scene", $Scene,
+    $PlanaArgs = @("--window", "--no-hot-reload", "--scene", $Scene,
         "--width", "$Width", "--height", "$Height", "--agent-port", "$AgentPort", "--seed", "1")
     $Plana = Start-Process -FilePath $Exe -ArgumentList $PlanaArgs -WorkingDirectory $RepoRoot -PassThru
     $Agent = Connect-Agent $AgentPort $Plana 120
@@ -347,10 +347,11 @@ public static class RealtimeRecorder {
     $Sequence = $null
     $Deadline = [DateTime]::UtcNow.AddSeconds(120)
     while ($true) {
+        $Assets = Invoke-Agent $Agent "engine_state" @{ Part = "asset" }
         $Sequences = @((Invoke-Agent $Agent "world_query" @{ WithComponents = @("SequencePlayer") }).Entities)
         if ($Sequences.Count -eq 0) { $HasSequence = $false; $Sequence = $null } else { $Sequence = $Sequences[0] }
         $SequenceReady = (-not $HasSequence) -or ($Sequence.Components.SequencePlayerRuntime.ClipsReady -and $Sequence.Components.SequencePlayerRuntime.AudioReady)
-        if ($SequenceReady) { break }
+        if ($Assets.PendingAsyncLoads -eq 0 -and $SequenceReady) { break }
         if ([DateTime]::UtcNow -gt $Deadline) { throw "Scene did not finish loading within 120 s" }
         Start-Sleep -Milliseconds 250
     }
@@ -497,7 +498,7 @@ public static class RealtimeRecorder {
     $RecorderLoss = $Final.Drop + $Final.Dup
     if ($MissedTotal -ge 2 -or $UnderrunTotal -gt 0) {
         $Verdict = "engine"
-        $Explain = "engine missed $MissedTotal refresh(es) and ran out of audio $UnderrunTotal time(s); recorder dropped $($Final.Drop), duplicated $($Final.Dup)"
+        $Explain = "engine missed $MissedTotal refresh(es) and underran the audio $UnderrunTotal time(s); recorder dropped $($Final.Drop), duplicated $($Final.Dup)"
     } elseif ($RecorderLoss -gt 0) {
         $Verdict = "recorder"
         $Explain = "engine kept pace (no missed refreshes, no audio underruns); the $($Final.Drop) dropped / $($Final.Dup) duplicated frames are recorder-side (gdigrab capture timing)"

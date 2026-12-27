@@ -74,11 +74,11 @@ fn cook_beach(disk: &Disk) {
     let game = disk.game();
     let cooked = game.join("cooked");
     let options = GltfCookOptions {
-        key: "game://models/beach.gltf".to_owned(),
+        key: Some("game://models/beach.gltf".to_owned()),
         ..GltfCookOptions::default()
     };
     cook_gltf_file(&game.join("beach.gltf"), &cooked, &options).unwrap();
-    cook_sea_shore_file(&game.join("beach.shore.json"), &cooked, SHORE, false).unwrap();
+    cook_sea_shore_file(&game.join("beach.shore.json"), &cooked, Some(SHORE), false).unwrap();
 }
 
 /// The height of the water below the camera and its brightness, lowest first, over one wave of the beach.

@@ -47,7 +47,7 @@ fn key_start_of(content: &Path) -> &'static str {
 /// `cook` cooks a file to a key and returns the other files it read.
 pub fn cook_content(
     options: &ContentCook,
-    cook: impl Fn(&Path, &str) -> std::result::Result<Vec<String>, String> + Sync,
+    cook: impl Fn(&Path, &str) -> Result<Vec<String>> + Sync,
 ) -> Result<ContentCookSummary> {
     let content = &std::path::absolute(options.content)
         .map_err(|error| cannot_read(options.content, &error))?;
@@ -79,7 +79,7 @@ pub fn cook_content(
 
     let mut errors: Vec<String> = Vec::new();
     let mut cook_all = |sources: Vec<&String>, record: &mut Record| {
-        let cook_one = |source: &&String| {
+        let cook_one = |source: &&String| -> Result<(String, ReadFiles)> {
             let file = content.join(source);
             // Noted before the cook, so that a write during it counts as a change.
             let mut read = files_beside(content, source, &files);
@@ -95,7 +95,7 @@ pub fn cook_content(
         for result in results {
             match result {
                 Ok((source, read)) => _ = record.sources.insert(source, read),
-                Err(error) => errors.push(error),
+                Err(error) => errors.push(error.message),
             }
         }
         sources.len()

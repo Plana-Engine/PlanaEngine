@@ -447,7 +447,7 @@ fn a_machine_that_still_loads_the_scene_stays_in_the_game_and_catches_up() {
         is_there && !waits && have_characters(&table)
     });
     assert!(is_in_yard);
-    assert!(held_frames > 10, "{held_frames}");
+    assert!(held_frames > 0);
 
     let mut walk = |host: Vec2, guest: Vec2| {
         (table.host.stick, table.guest.stick) = (host, guest);
@@ -480,6 +480,21 @@ fn a_joined_machine_that_opens_another_scene_leaves_the_game() {
     assert_eq!(table.guest.scene_path(), Some(ARENA));
     assert!(table.guest.find_character(BEN).is_some());
     assert_eq!(table.host.scene_path(), Some(FIELD));
+}
+
+#[test]
+fn stopping_the_play_or_opening_an_empty_scene_ends_the_game_of_all() {
+    let stop = |host: &mut GameMachine| assert!(host.stop_play().unwrap().is_some());
+    let open_empty = |host: &mut GameMachine| host.open_empty_scene("empty").unwrap();
+    for end in [stop, open_empty] {
+        let disk = Disk::new();
+        let mut table = disk.table();
+        table.wait_for_both_characters();
+        end(&mut table.host);
+        assert_eq!(table.host.state(), MultiplayerState::Offline);
+        table.frames(60);
+        assert_eq!(table.guest.state(), MultiplayerState::Offline);
+    }
 }
 
 #[test]

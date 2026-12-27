@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use plana_agent::EditorCommands;
+use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
+use plana_world::world::World;
 use serde_json::{Value, json};
 use third_person_sample::ThirdPersonSample;
 
@@ -76,6 +78,37 @@ fn bad_input_is_refused_before_any_frame_runs() {
     let refused = yard.refusal("sim_step", number);
     assert!(refused.contains("Entities: element 0"), "{refused}");
     assert_eq!(yard.runtime().stats().frames, before);
+}
+
+#[test]
+fn a_step_runs_as_many_frames_as_its_inputs_hold() {
+    let mut yard = Yard::with_mover();
+    yard.run("sim_set_paused", json!({ "Paused": true }));
+    let inputs = json!([{ "Repeat": 60 }]);
+    let too_few = json!({ "Frames": 10, "Inputs": inputs });
+    let refused = yard.refusal("sim_step", too_few);
+    assert!(refused.contains("'Inputs' hold 60 frames"), "{refused}");
+    assert_eq!(yard.runtime().pending_steps(), 0);
+
+    for (params, frames) in [(json!({ "Inputs": inputs }), 60), (json!({}), 1)] {
+        let step = yard.run("sim_step", params);
+        assert_eq!(step["FramesExecuted"], frames);
+        assert_eq!(step["PausedTicksStepped"], frames);
+    }
+    assert!((yard.x_of(MOVER) - 61.0 / 60.0).abs() < 1e-3);
+}
+
+#[test]
+fn a_step_whose_frame_fails_says_why() {
+    let mut yard = Yard::plain();
+    let itself = "test.after_itself";
+    let systems = yard.runtime_mut().systems();
+    systems
+        .add(SystemStage::Physics, |_: &mut World| {})
+        .named(itself)
+        .after(itself);
+    let refused = yard.refusal("sim_step", json!({ "Frames": 1 }));
+    assert!(refused.contains(itself), "{refused}");
 }
 
 #[test]

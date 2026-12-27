@@ -98,8 +98,8 @@ impl DevelopmentOptions {
             || self.frame_rate.is_some()
             || self.draws_without_window()
             || self.agents.runs_on_request();
-        let shows_window = self.play.window || self.edit.editor;
         let has_no_frames = self.play.content_check || self.cook_shaders.is_some();
+        let shows_window = self.play.window || self.edit.editor;
         if has_no_frames || (runs_on_its_own && !shows_window) {
             PlatformMode::Headless
         } else {

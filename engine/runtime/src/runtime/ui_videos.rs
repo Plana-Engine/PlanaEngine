@@ -147,6 +147,12 @@ impl UiVideos {
         ended
     }
 
+    fn stop_all(&mut self, engine: &mut AudioEngine) {
+        for mut video in std::mem::take(&mut self.videos).into_values() {
+            video.stop(engine);
+        }
+    }
+
     pub fn pictures(&self) -> impl Iterator<Item = ShownPicture<'_>> {
         self.videos.iter().filter_map(|(node, video)| {
             let playing = video.playing.as_ref()?;
@@ -164,6 +170,13 @@ impl Runtime {
     /// The pictures of the videos that the UI shows.
     pub fn ui_video_pictures(&self) -> impl Iterator<Item = ShownPicture<'_>> {
         self.ui.videos.pictures()
+    }
+
+    /// Nobody sees the UI, so its videos are not heard either.
+    pub(super) fn stop_ui_videos(&mut self) {
+        if let Some(audio) = self.world.service_mut::<Audio>() {
+            self.ui.videos.stop_all(&mut audio.engine);
+        }
     }
 
     pub(super) fn play_ui_videos(&mut self) {

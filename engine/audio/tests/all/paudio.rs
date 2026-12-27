@@ -122,7 +122,7 @@ fn a_sound_file_goes_through_the_cooker_into_the_mixer() {
         .collect();
     std::fs::write(&source, wav(&tone, 1, 44100)).unwrap();
     let cooked = folder.path().join("cooked");
-    let summary = cook_audio_file(&source, &cooked, "", DEFAULT_BITRATE_KBPS, false).unwrap();
+    let summary = cook_audio_file(&source, &cooked, None, DEFAULT_BITRATE_KBPS, false).unwrap();
     assert!((47990..=48010).contains(&summary.total_frames));
     let manifest = std::fs::read(cooked.join("asset_manifest.json")).unwrap();
     let manifest = Json::parse(&manifest).unwrap();

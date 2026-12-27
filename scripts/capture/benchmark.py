@@ -1,117 +1,258 @@
 #!/usr/bin/env python3
-"""The performance gate of docs/ROADMAP.md, on the reference PC at the end of a Stage: draws the look-dev scenes and the
-first scene of each game without a window, plays the games' playtests, and fails when frames take too long.
+"""The 1080p 60 FPS gates (docs/ROADMAP.md, "공통 성능 게이트 기준"): draws heavy scenes without a window with the
+release build and fails where the average frame is too slow, on the CPU's clock or on the graphics card.
 
-    python scripts/capture/benchmark.py                        # every scene and game
-    python scripts/capture/benchmark.py lookdev_day horror_sample
+    cargo build --release
+    python scripts/capture/benchmark.py              # all of them
+    python scripts/capture/benchmark.py pbr horror
 
-It runs the `plana` of `cargo build --release`. The names of the slowest systems and passes: `perf_inspect`.
+- pbr: a colonnade of 256 glTF models with sun shadows, sky light and post processing
+- toon: the look-dev characters with outlines, spring bones and depth of field
+- horror: the whole escape playtest of horror_sample, then its checkpoint indoors
+
+The numbers count only on the reference PC and only between equal builds, scenes and sizes.
 """
 
 import argparse
 import json
-import os
 import subprocess
 import sys
-from statistics import median
+from pathlib import Path
+from typing import NamedTuple
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dev"))
-from built_program import REPO_ROOT, find_built_program  # noqa: E402
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
+from built_program import find_built_program, profile_of  # noqa: E402
 
-LOOKDEV_SCENES = ("lookdev_day", "lookdev_night")
-LONGEST_FRAME_MS = 1000 / 60
-# 1080p at 60 FPS on an RTX 4060, as measured on the RTX 5080 of the reference PC.
-LONGEST_GPU_MS = 6.0
-SAMPLES = 9
+COLONNADE = REPO_ROOT / "scratch" / "benchmark" / "colonnade.scene.json"
+# Frames before the measured ones: shaders are compiled, and models and textures go to the graphics card.
+WARMUP_FRAMES = 30
 
 
-def games():
-    folder = os.path.join(REPO_ROOT, "games")
-    return sorted(
-        name for name in os.listdir(folder) if os.path.isfile(os.path.join(folder, name, "plana_project.json"))
-    )
+class Measurement(NamedTuple):
+    """Commands to run, and what they must have drawn to count."""
+
+    name: str
+    setup: list
+    commands: list
+    least_instances: int
 
 
-def playtests(game):
-    folder = os.path.join(REPO_ROOT, "games", game, "content", "playtests")
-    names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
-    return [f"game://playtests/{name}" for name in names if name.endswith(".playtest.json")]
+class Benchmark(NamedTuple):
+    arguments: list
+    measurements: list
 
 
-def requests(played, frames, warmup_frames):
-    """Looks at the times after the warm-up, after each sample of the scene and after each playtest."""
-    look = ("perf_inspect", {})
-    calls = [("sim_step", {"Frames": warmup_frames}), look]
-    calls += [("sim_step", {"Frames": max(1, frames // SAMPLES)}), look] * SAMPLES
-    for playtest in played:
-        calls += [("playtest_run", {"Path": playtest}), look]
+def colonnade():
+    """A camera, a sun and 16 x 16 pillars of the PBR test kit."""
+    entities = [
+        {
+            "Name": "BenchCamera",
+            "Components": {
+                "Camera": {"IsActive": True},
+                "Projection": {"FovYDeg": 60.0, "NearPlaneM": 0.1, "FarPlaneM": 1000.0},
+                "Exposure": {"Ev100": 14.5},
+                "Transform": {"Position": [0.0, 7.5, -22.0], "Rotation": [-22.5, 180.0, 0.0]},
+            },
+        },
+        {
+            "Name": "BenchSunAndSky",
+            "Components": {
+                "Transform": {"Rotation": [-51.4618, -123.1785, 0.0]},
+                "DirectionalLight": {
+                    "Color": [1.0, 0.96, 0.89],
+                    "IlluminanceLux": 100000.0,
+                    "ShadowCascadeCount": 4,
+                    "ShadowMaxDistanceM": 85.0,
+                    "ShadowNormalBiasM": 0.025,
+                },
+                "Environment": {
+                    "SkyZenithColor": [0.09, 0.26, 0.68],
+                    "SkyHorizonColor": [0.58, 0.75, 0.95],
+                    "GroundColor": [0.15, 0.14, 0.13],
+                    "SkyLuminanceNits": 27800.0,
+                },
+            },
+        },
+        {
+            "Name": "BenchFloor",
+            "Components": {
+                "Mesh": {"MeshAssetPath": "engine://primitives/plane"},
+                "MaterialOverride": {
+                    "MaterialAssetPath": "engine://materials/checker",
+                    "TintColor": [0.82, 0.84, 0.86, 1.0],
+                    "UvScale": [24.0, 24.0],
+                },
+                "Transform": {"Scale": [80.0, 1.0, 80.0]},
+            },
+        },
+    ]
+    for row in range(16):
+        for column in range(16):
+            place = [(column - 7.5) * 2.8, 0.0, (row - 7.5) * 2.8]
+            entities.append(
+                {
+                    "Name": f"Pillar_{column}_{row}",
+                    "Components": {
+                        "Mesh": {"MeshAssetPath": "engine://models/pbr_test_kit/pbr_test_kit.gltf"},
+                        "Transform": {"Position": place},
+                    },
+                }
+            )
+    return {"SchemaVersion": 5, "SceneName": "benchmark_colonnade", "Entities": entities}
+
+
+def step(frames):
+    return ("sim_step", {"Frames": frames})
+
+
+def scene_benchmark(scene, frames, least_instances):
+    # tests/content holds the close-up of a character.
+    arguments = ["--game-content-root", str(REPO_ROOT / "tests" / "content"), "--scene", scene]
+    return Benchmark(arguments, [Measurement(scene, [step(WARMUP_FRAMES)], [step(frames)], least_instances)])
+
+
+def benchmarks_of(name, frames):
+    if name == "pbr":
+        return [scene_benchmark(str(COLONNADE), frames, 512)]
+    if name == "toon":
+        scenes = (
+            "engine://scenes/lookdev_day.scene.json",
+            "engine://scenes/lookdev_night.scene.json",
+            "game://scenes/character_closeup.scene.json",
+        )
+        return [scene_benchmark(scene, frames, 100) for scene in scenes]
+    playtest = ("playtest_run", {"Path": "game://playtests/escape.playtest.json"})
+    checkpoint = ("world_send_request", {"Type": "LoadGameRequest", "Fields": {"Slot": "checkpoint"}})
+    measurements = [
+        Measurement("horror_sample: escape playtest", [step(WARMUP_FRAMES)], [playtest], 1),
+        Measurement("horror_sample: checkpoint indoors", [checkpoint, step(WARMUP_FRAMES)], [step(frames)], 1),
+    ]
+    return [Benchmark(["--game", "horror_sample"], measurements)]
+
+
+def requests_of(benchmark):
+    """For each measurement its setup, the numbers before it, its commands, and the numbers after it."""
+    calls = []
+    for measurement in benchmark.measurements:
+        calls += [*measurement.setup, ("perf_reset", {}), ("perf_inspect", {})]
+        calls += [*measurement.commands, ("perf_inspect", {}), ("engine_state", {"Part": "render"})]
     return [
-        {"jsonrpc": "2.0", "id": at, "method": method, "params": params} for at, (method, params) in enumerate(calls)
+        {"jsonrpc": "2.0", "id": number, "method": method, "params": params}
+        for number, (method, params) in enumerate(calls)
     ]
 
 
-def average_frame_ms(before, after):
-    before, after = before["FrameWallTimeMs"], after["FrameWallTimeMs"]
-    return (after["TotalMs"] - before["TotalMs"]) / (after["TimedFrames"] - before["TimedFrames"])
+def results_of(benchmark, answers):
+    """[(measurement, numbers before, numbers after, what the renderer drew)]"""
+    results, place = [], 0
+    for measurement in benchmark.measurements:
+        before = place + len(measurement.setup) + 1
+        after = before + len(measurement.commands) + 1
+        results.append((measurement, answers[before], answers[after], answers[after + 1]))
+        place = after + 2
+    return results
 
 
-def measure(looks):
-    """What was measured -> (milliseconds, the most it may take), from the answers of `perf_inspect`."""
-    samples = looks[1 : SAMPLES + 1]
-    times = {
-        "scene, frame": (average_frame_ms(looks[0], samples[-1]), LONGEST_FRAME_MS),
-        "scene, GPU": (median(look["Gpu"]["FrameTimeMs"] for look in samples), LONGEST_GPU_MS),
-    }
-    for before, after in zip(looks[SAMPLES:], looks[SAMPLES + 1 :], strict=False):
-        times["playtest, frame"] = (average_frame_ms(before, after), LONGEST_FRAME_MS)
-    return times
+def run(plana, benchmark, size, folder):
+    """The answers of the program, in the order of the requests."""
+    requests = requests_of(benchmark)
+    folder.mkdir(parents=True, exist_ok=True)
+    request_file = folder / "requests.jsonl"
+    request_file.write_text("".join(json.dumps(request) + "\n" for request in requests), encoding="utf-8")
+    command = [str(plana), "--render", "--no-hot-reload", *benchmark.arguments]
+    command += ["--width", str(size[0]), "--height", str(size[1])]
+    done = subprocess.run(
+        [*command, "--rpc-file", str(request_file)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    answers = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+    for request, answer in zip(requests, answers, strict=False):
+        if "error" in answer:
+            raise RuntimeError(f"{request['method']}: {answer['error']['message']}")
+    if done.returncode != 0 or len(answers) != len(requests):
+        raise RuntimeError(f"plana ended with code {done.returncode}\n{done.stderr[-2000:]}")
+    return [answer["result"] for answer in answers]
 
 
-def run(program, name, args):
-    is_game = name not in LOOKDEV_SCENES
-    what = ["--game", name] if is_game else ["--scene", f"engine://scenes/{name}.scene.json"]
-    calls = requests(playtests(name) if is_game else [], args.frames, args.warmup_frames)
-    folder = os.path.join(REPO_ROOT, "scratch", "benchmark")
-    os.makedirs(folder, exist_ok=True)
-    request_file = os.path.join(folder, f"{name}.jsonl")
-    with open(request_file, "w", encoding="utf-8", newline="\n") as handle:
-        handle.writelines(json.dumps(call) + "\n" for call in calls)
-    size = ["--width", str(args.width), "--height", str(args.height)]
-    command = [program, *what, "--render", "--no-hot-reload", *size, "--rpc-file", request_file]
-    result = subprocess.run(command, stdout=subprocess.PIPE, text=True, encoding="utf-8")
-    if result.returncode != 0:
-        sys.exit(f"{name}: plana ended with exit code {result.returncode}")
-    answers = [json.loads(line)["result"] for line in result.stdout.splitlines()]
-    return measure([answer for call, answer in zip(calls, answers, strict=True) if call["method"] == "perf_inspect"])
+def judge(result, least_fps, most_gpu_ms):
+    """(a line of numbers, what is wrong with them)"""
+    measurement, before, after, drawn = result
+    before_times, after_times = before["FrameWallTimeMs"], after["FrameWallTimeMs"]
+    frames = after_times["TimedFrames"] - before_times["TimedFrames"]
+    frame_ms = (after_times["TotalMs"] - before_times["TotalMs"]) / max(frames, 1)
+    fps = 1000.0 / max(frame_ms, 1e-3)
+    gpu_ms = after["Gpu"].get("FrameTimeMs")
+    gpu = "no GPU time" if gpu_ms is None else f"GPU {gpu_ms:.2f} ms"
+    line = (
+        f"{measurement.name}: {frames} frames, {frame_ms:.2f} ms ({fps:.0f} FPS), "
+        f"p99 {after_times['RecentP99Ms']:.2f} ms, {gpu}, tick {after['Ticks']['AvgTickMs']:.2f} ms, "
+        f"{drawn['Instances']} instances"
+    )
+    problems = []
+    if drawn["Instances"] < measurement.least_instances:
+        problems.append(f"it drew {drawn['Instances']} instances, not the {measurement.least_instances} it is about")
+    if fps < least_fps:
+        problems.append(f"{fps:.1f} FPS is below {least_fps:g}")
+    if most_gpu_ms > 0 and gpu_ms is None:
+        problems.append("the graphics card gives no times (--max-gpu-ms 0 goes without)")
+    elif most_gpu_ms > 0 and gpu_ms > most_gpu_ms:
+        problems.append(f"{gpu_ms:.2f} ms on the graphics card is above {most_gpu_ms:g}")
+    return line, problems
 
 
-def main():
+def find_release_build():
+    program, why_not = find_built_program(profile="release")
+    if program is not None and profile_of(program) != "release":
+        return None, "there is no release build: cargo build --release"
+    return program, why_not
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    names = [*LOOKDEV_SCENES, *games()]
-    parser.add_argument("names", nargs="*", metavar="name", help=f"what to measure: {', '.join(names)} (default: all)")
-    parser.add_argument("--frames", type=int, default=180, help="measured frames of each scene")
-    parser.add_argument("--warmup-frames", type=int, default=60, help="frames before them, which load and compile")
+    names = ["pbr", "toon", "horror"]
+    parser.add_argument("benchmarks", nargs="*", metavar="benchmark", help=f"{', '.join(names)} (default: all)")
+    parser.add_argument("--plana", type=Path, help="the program to run (default: the release build)")
+    parser.add_argument("--frames", type=int, default=180, help="measured frames of a scene (default 180)")
     parser.add_argument("--width", type=int, default=1920)
     parser.add_argument("--height", type=int, default=1080)
-    args = parser.parse_args()
-    for name in args.names:
-        if name not in names:
-            parser.error(f"unknown name '{name}' (choose from {', '.join(names)})")
-    program, why_not = find_built_program(profile="release")
-    if program is None:
-        sys.exit(why_not)
-    if os.path.basename(os.path.dirname(program)) != "release":
-        sys.exit("there is no release build to measure; build it first (cargo build --release)")
+    parser.add_argument("--min-fps", type=float, default=60.0, help="least average (default 60)")
+    parser.add_argument(
+        "--max-gpu-ms",
+        type=float,
+        default=6.0,
+        help="most time of a frame on the graphics card, 0: any (default 6, as an RTX 4060 is 2.5 to 3 times slower)",
+    )
+    args = parser.parse_args(argv)
+    unknown = set(args.benchmarks) - set(names)
+    if unknown:
+        parser.error(f"no benchmark is called {', '.join(sorted(unknown))}; there are {', '.join(names)}")
 
-    too_long = False
-    for name in args.names or names:
-        for what, (time_ms, longest_ms) in run(program, name, args).items():
-            too_long |= time_ms > longest_ms
-            verdict = "TOO LONG" if time_ms > longest_ms else "ok"
-            print(f"{name}: {what} {time_ms:.2f} ms (at most {longest_ms:.2f}) {verdict}", flush=True)
-    sys.exit(1 if too_long else 0)
+    plana, why_not = (args.plana, None) if args.plana else find_release_build()
+    if plana is None:
+        print(f"benchmark: {why_not}", file=sys.stderr)
+        return 2
+    COLONNADE.parent.mkdir(parents=True, exist_ok=True)
+    COLONNADE.write_text(json.dumps(colonnade()), encoding="utf-8")
+    failed = 0
+    for name in args.benchmarks or names:
+        for benchmark in benchmarks_of(name, args.frames):
+            try:
+                answers = run(plana, benchmark, (args.width, args.height), COLONNADE.parent)
+            except RuntimeError as error:
+                failed += 1
+                print(f"FAIL {name}: {error}")
+                continue
+            for result in results_of(benchmark, answers):
+                line, problems = judge(result, args.min_fps, args.max_gpu_ms)
+                failed += bool(problems)
+                print(f"{'FAIL' if problems else 'PASS'} {line}", *problems, sep="\n     ", flush=True)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
