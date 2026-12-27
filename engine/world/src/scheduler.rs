@@ -744,7 +744,6 @@ impl<S: Stage> Scheduler<S> {
             }
         }
         json_object! {
-            "Subsystem": "plana_world::Scheduler",
             "Built": self.is_built(),
             "SyncPoints": sync_points,
             "BuildError": self.build_error.clone(),

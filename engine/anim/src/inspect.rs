@@ -43,7 +43,6 @@ impl AnimationEngine {
             .resource::<SpringBoneTuning>()
             .is_some_and(|tuning| tuning.enabled);
         json_object! {
-            "Subsystem": "plana_anim::AnimationEngine",
             "StepsExecuted": state.steps_executed,
             "TrackedEntities": world.query::<&AnimationCacheRuntime>().iter().count(),
             "CachedRetargetPairs": self.shared.rigs.count(),
@@ -66,13 +65,11 @@ impl AnimationEngine {
     pub fn inspect_entity(&self, world: &World, entity: EntityId) -> Json {
         let Some(uuid) = world.entities().uuid(entity) else {
             return json_object! {
-                "Subsystem": "plana_anim::AnimationEngine",
                 "Alive": false,
             };
         };
         let own_cache = world.get::<AnimationCacheRuntime>(entity);
         let mut out = json_object! {
-            "Subsystem": "plana_anim::AnimationEngine",
             "Uuid": uuid.to_string(),
             "Name": world.name_of(entity),
             "HasRuntimeState": own_cache.is_some(),
