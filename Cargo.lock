@@ -1646,6 +1646,7 @@ dependencies = [
  "bytemuck",
  "log",
  "plana_asset",
+ "plana_cooker",
  "plana_core",
  "plana_platform",
  "plana_rhi",

@@ -4,6 +4,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::water_flow::RiverBanks;
+use plana_core::asset_path::{AssetPath, PathKind};
 use plana_core::error::Result;
 use plana_core::string_id::StringId;
 use plana_rhi::{Gpu, wgpu};
@@ -15,7 +17,7 @@ use crate::instances::pack_mesh_copy;
 use crate::materials::MaterialTable;
 use crate::meshes::{DrawnMesh, MeshCache, MeshTargets};
 use crate::scene::{MaterialOverrides, MeshCopies};
-use crate::textures::TextureTable;
+use crate::textures::{TextureTable, create_texture};
 use crate::uploads::{UploadBudget, Uploads, Urgency};
 
 pub struct GpuAssets {
@@ -25,6 +27,8 @@ pub struct GpuAssets {
     /// The places of the meshes that stand in many places.
     pub copies: Arena<GpuMeshCopy>,
     copies_in_use: Vec<(Arc<MeshCopies>, Range<u32>)>,
+    /// With the places of the textures with their heights, none for banks that the GPU cannot hold.
+    banks_in_use: Vec<(Arc<RiverBanks>, Option<u32>)>,
     meshes: MeshCache,
     budget: UploadBudget,
     frame: u64,
@@ -39,6 +43,7 @@ impl GpuAssets {
             textures: TextureTable::new(gpu),
             copies: Arena::new(gpu, "mesh copies", wgpu::BufferUsages::empty(), 1024),
             copies_in_use: Vec::new(),
+            banks_in_use: Vec::new(),
             meshes: MeshCache::default(),
             budget: UploadBudget::default(),
             frame: 0,
@@ -56,6 +61,12 @@ impl GpuAssets {
             .extract_if(.., |(copies, _)| Arc::strong_count(copies) == 1)
         {
             self.copies.free(range);
+        }
+        for (_, texture) in self
+            .banks_in_use
+            .extract_if(.., |(banks, _)| Arc::strong_count(banks) == 1)
+        {
+            texture.inspect(|&texture| self.textures.remove(texture));
         }
         self.materials
             .begin_frame(self.frame, self.use_mark, overrides);
@@ -146,6 +157,27 @@ impl GpuAssets {
         Some(first)
     }
 
+    /// The place of the texture with their heights. They stay as long as someone else holds them.
+    fn river_banks(&mut self, gpu: &Gpu, banks: &Arc<RiverBanks>) -> Option<u32> {
+        let mut known = self.banks_in_use.iter();
+        if let Some((_, texture)) = known.find(|(known, _)| Arc::ptr_eq(known, banks)) {
+            return *texture;
+        }
+        let [width, height] = banks.cell_count;
+        let most = gpu.device.limits().max_texture_dimension_2d;
+        let index = if width.max(height) > most {
+            log::error!("The banks of a river stay dry: {width}x{height} cells are too many.");
+            None
+        } else {
+            let heights = bytemuck::cast_slice(&banks.wet_heights);
+            let format = wgpu::TextureFormat::R32Float;
+            let texture = create_texture(gpu, "river banks", (width, height), format, &[heights]);
+            Some(self.textures.add(&texture))
+        };
+        self.banks_in_use.push((Arc::clone(banks), index));
+        index
+    }
+
     /// `free_unused` frees what no frame draws from here on.
     pub fn mark_all_unused(&mut self) {
         self.use_mark += 1;
@@ -172,4 +204,32 @@ impl GpuAssets {
         }) + materials.free_unused(is_kept, |path| textures.keep(path))
             + textures.free_unused(is_kept)
     }
+}
+
+/// Finds the textures of lights and decals. Those name a place in the table as a number above 0; 0 is no texture.
+pub struct SlotFinder<'a> {
+    pub assets: &'a mut GpuAssets,
+    pub gpu: &'a Gpu,
+    pub manager: &'a AssetManager,
+}
+
+impl SlotFinder<'_> {
+    pub fn texture<K: PathKind>(&mut self, path: &AssetPath<K>) -> f32 {
+        if !path.is_set() {
+            return 0.0;
+        }
+        let urgency = Urgency::WhenReady;
+        self.assets
+            .texture(self.gpu, self.manager, path.as_str(), urgency)
+            .map_or(0.0, slot_of)
+    }
+
+    /// None when the GPU cannot hold the banks.
+    pub fn river_banks(&mut self, banks: &Arc<RiverBanks>) -> Option<f32> {
+        self.assets.river_banks(self.gpu, banks).map(slot_of)
+    }
+}
+
+fn slot_of(index: u32) -> f32 {
+    (index + 1) as f32
 }

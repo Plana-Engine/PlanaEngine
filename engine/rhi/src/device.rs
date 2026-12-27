@@ -49,6 +49,7 @@ fn needed_features() -> Features {
     Features::ADDRESS_MODE_CLAMP_TO_BORDER
         | Features::DEPTH_CLIP_CONTROL
         | Features::DEPTH32FLOAT_STENCIL8
+        | Features::FLOAT32_FILTERABLE
         | Features::IMMEDIATES
         | Features::INDIRECT_FIRST_INSTANCE
         | Features::MULTI_DRAW_INDIRECT_COUNT
