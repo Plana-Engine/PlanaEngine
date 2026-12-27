@@ -51,7 +51,7 @@ Hold every change against these; cite rules by slug.
 - **Module DAG**: A crate depends only on what [cmake/ModuleDependencies.cmake](cmake/ModuleDependencies.cmake) lists for its module; a new dependency also goes in the ARCHITECTURE 2.1 table.
 - **Own Code or a Crate** (`own-or-crate`): What is dangerous when wrong and hard to verify (crypto, physics, unpacking) is a crate; else what decides the look, the feel or how an agent makes a game is ours.
   The rest is a crate if one does all we need equally well or better, leaves us less code, has a commercial-friendly license and brings little size, tools and dependencies for its gain; if none does, a small own one.
-  Call a crate from one module only, so that it can be replaced when its upkeep ends; the commit that adds one with a single maintainer names the replacement.
+  Call a crate from one module only (not the workspace's shared ones, such as `log` and `rayon`), so that it can be replaced when its upkeep ends; the commit that adds one with a single maintainer names the replacement.
 - **Docs** (`single-source-of-truth`): Update ARCHITECTURE (boundaries, reasons) and ROADMAP in the change that alters them.
   Rule details go in check messages; dropping a rule means fixing every citation of its slug.
   `docs/research/` never decides anything.
