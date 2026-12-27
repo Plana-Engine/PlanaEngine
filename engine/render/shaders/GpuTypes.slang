@@ -236,12 +236,6 @@ enum class IblBakeMode : u32 {
     BrdfLut,
 };
 
-enum class BloomStep : u32 {
-    Prefilter,
-    Downsample,
-    Upsample,
-};
-
 struct GpuMaterialData {
     Vec4 BaseColorFactor = {1.0f, 1.0f, 1.0f, 1.0f};
     Vec4 EmissiveNitsAndNormalScale = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -693,7 +687,6 @@ struct PbrPushConstants {
 };
 
 struct ExposurePushConstants {
-    u32 HasTonyLut = 0;
     u32 Width = 1;
     u32 Height = 1;
     f32 MinLogLum = -8.0f;
@@ -890,13 +883,12 @@ struct ToneMapPushConstants {
     f32 BloomIntensity = 0.0f;
     u32 HasBloom = 0;
     u32 HasLut = 0;
-    u32 HasTonyLut = 0;
     Vec4 ShadowTintAndPivot = {1.0f, 1.0f, 1.0f, 0.25f};
     Vec4 MidtoneTintAndPivot = {1.0f, 1.0f, 1.0f, 0.65f};
     Vec4 HighlightTintAndSaturation = {1.0f, 1.0f, 1.0f, 1.0f};
     f32 Contrast = 1.0f;
     f32 LutStrength = 1.0f;
-    f32 LutSize = 0.0f;
+    f32 LutSize = 2.0f;
     u32 ColorGradingEnabled = 0;
     u32 HasDiffusion = 0;
     f32 DiffusionStrength = 0.0f;
@@ -1018,9 +1010,6 @@ struct GiLookupPushConstants {
 };
 
 struct BloomPushConstants {
-    u32 HasAdd = 0;
-    u32 HasExposure = 0;
-    BloomStep Step = BloomStep::Prefilter;
     Vec2 SourceTexelSize = {1.0f / 640.0f, 1.0f / 360.0f};
     f32 Threshold = 1.0f;
     f32 SoftKnee = 0.5f;

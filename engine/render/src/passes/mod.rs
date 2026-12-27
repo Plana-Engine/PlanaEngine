@@ -1,14 +1,19 @@
 //! One file for each pass, with its pipelines and what it draws into.
 
+pub mod bloom;
 pub mod culling;
+pub mod depth_of_field;
+pub mod exposure;
+pub mod motion_blur;
 pub mod shadows;
 pub mod sky_light;
 pub mod surfaces;
 pub mod taa;
 pub mod tone_mapping;
 
+use plana_core::error::Result;
 use plana_rhi::wgpu;
-use plana_rhi::{Pipeline, RenderPipeline};
+use plana_rhi::{ComputePipeline, Gpu, Pipeline, RenderPipeline, RenderRecipe};
 
 /// What the shaders of many passes read. SceneBindings.slang has the names.
 pub struct SharedGroups {
@@ -69,4 +74,31 @@ pub fn draw_fullscreen<'a, T: bytemuck::NoUninit>(
     }
     pass.set_immediates(0, bytemuck::bytes_of(constants));
     pass.draw(0..3, 0..1);
+}
+
+/// A fullscreen pass that writes the light of the picture anew.
+pub fn fullscreen_light_pipeline(
+    gpu: &Gpu,
+    module: &str,
+    fragment: &'static str,
+) -> Result<RenderPipeline> {
+    gpu.render_pipeline(&RenderRecipe {
+        targets: &[Some(surfaces::HDR_FORMAT.into())],
+        ..RenderRecipe::fullscreen(module, fragment)
+    })
+}
+
+/// Runs a compute shader that reads its own group alone.
+pub fn dispatch<T: bytemuck::NoUninit>(
+    encoder: &mut wgpu::CommandEncoder,
+    pipeline: &ComputePipeline,
+    own_group: &wgpu::BindGroup,
+    constants: &T,
+    (x, y, z): (u32, u32, u32),
+) {
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+    pass.set_pipeline(&pipeline.pipeline);
+    pass.set_bind_group(3, own_group, &[]);
+    pass.set_immediates(0, bytemuck::bytes_of(constants));
+    pass.dispatch_workgroups(x, y, z);
 }

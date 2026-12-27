@@ -43,7 +43,6 @@ impl Targets {
 struct FrameBuffers {
     globals: StorageBuffer<GpuSceneGlobals>,
     instances: StorageBuffer<GpuInstanceData>,
-    exposure: StorageBuffer<[f32; 4]>,
 }
 
 /// Rows from the top, 4 bytes for each pixel.
@@ -79,8 +78,6 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(gpu: Gpu) -> Result<Self> {
-        let mut exposure = StorageBuffer::new(&gpu, "exposure");
-        exposure.write(&gpu, &[[1.0, 1.0, 0.0, 0.0]]);
         Ok(Self {
             geometry: Geometry::new(&gpu),
             materials: MaterialTable::new(&gpu),
@@ -88,7 +85,6 @@ impl Renderer {
             buffers: FrameBuffers {
                 globals: StorageBuffer::new(&gpu, "globals"),
                 instances: StorageBuffer::new(&gpu, "instances"),
-                exposure,
             },
             sky_light: SkyLight::new(&gpu)?,
             culling: Culling::new(&gpu)?,
@@ -104,7 +100,8 @@ impl Renderer {
     /// The next frame takes nothing from the ones before it.
     pub fn forget_last_frame(&mut self) {
         self.last_frame = None;
-        self.targets.post_process.forget_last_frame();
+        self.post_process
+            .forget_last_frame(&mut self.targets.post_process);
     }
 
     pub fn draw(&mut self, scene: &RenderScene, (width, height): (u32, u32)) -> Result<()> {
@@ -167,7 +164,7 @@ impl Renderer {
                 ("Globals", (&self.buffers.globals.buffer).into()),
                 ("Instances", (&self.buffers.instances.buffer).into()),
                 ("Materials", self.materials.buffer().into()),
-                ("Exposure", (&self.buffers.exposure.buffer).into()),
+                ("Exposure", self.post_process.exposure().into()),
             ],
         )?;
         let cubes = self.sky_light.cubes();
@@ -227,6 +224,7 @@ impl Renderer {
         let surfaces = &self.targets.surfaces;
         let inputs = PictureInputs {
             view: &view,
+            delta_sec: scene.delta_sec,
             depth: &surfaces.depth.read_view,
             velocity: &surfaces.velocity.read_view,
             reactive: None,
@@ -237,7 +235,6 @@ impl Renderer {
             &scene.post_process,
             &inputs,
             &surfaces.color.read_view,
-            &self.buffers.exposure.buffer,
             &mut self.targets.post_process,
         )?;
         self.gpu.queue.submit([encoder.finish()]);
