@@ -3,6 +3,8 @@
 #![expect(clippy::unnecessary_wraps, reason = "every command has the same shape")]
 
 mod asset;
+mod capture;
+mod capture_compare;
 mod debug_draw;
 mod engine;
 mod entity;
@@ -11,7 +13,7 @@ mod humanoid;
 pub(crate) mod log;
 mod material;
 mod particle;
-mod paths;
+pub(crate) mod paths;
 mod playtest;
 mod replay;
 mod scene;
@@ -41,6 +43,8 @@ pub(crate) fn list_commands(source: &World) -> Vec<EditorCommand> {
         humanoid::commands(),
         particle::commands(),
         playtest::commands(),
+        capture::commands(),
+        capture_compare::commands(),
         engine::commands(),
     ]
     .concat()

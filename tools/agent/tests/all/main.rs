@@ -1,5 +1,7 @@
 //! Commands as agents send them, on an engine without a window.
 
+mod capture_compare;
+mod captures;
 mod content_check;
 mod engine;
 mod imports;

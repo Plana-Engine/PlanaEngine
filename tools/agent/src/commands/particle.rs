@@ -6,7 +6,7 @@ use plana_particles::patch::to_keyed;
 use plana_particles::sections;
 use plana_runtime::runtime::Runtime;
 
-use super::paths::check_can_write;
+use super::paths::find_writable_file;
 use crate::EditorCommands;
 use crate::command::EditorCommand;
 use crate::world_editor::WorldEditor;
@@ -139,7 +139,7 @@ fn save(commands: &mut EditorCommands, params: Save) -> Result<Json> {
     } else {
         params.target_path
     };
-    check_can_write(runtime, &target)?;
+    find_writable_file(runtime, &target)?;
     runtime.save_effect(&path, &target)?;
     Ok(json_object! { "Path": target, "Saved": true })
 }
@@ -153,7 +153,7 @@ struct Create {
 
 fn create(commands: &mut EditorCommands, params: Create) -> Result<Json> {
     let runtime = commands.runtime_mut();
-    check_can_write(runtime, &params.path)?;
+    find_writable_file(runtime, &params.path)?;
     runtime.create_effect(&params.path)?;
     Ok(json_object! { "Path": params.path, "Created": true })
 }
