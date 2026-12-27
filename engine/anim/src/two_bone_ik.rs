@@ -110,7 +110,7 @@ pub fn solve_two_bone_ik(ik: &TwoBoneIk, pose: &mut PoseEdit) {
                 pole_axis,
             );
             let local_axis = pose.model_rotation(ik.mid).inverse() * bend_axis;
-            let bent = pose.local(ik.mid).rotation * Quat::angle_axis(bend_rad, local_axis);
+            let bent = pose.local(ik.mid).rotation * Quat::from_axis_angle(local_axis, bend_rad);
             pose.blend_local_rotation(ik.mid, bent.normalize(), ik.weight);
 
             let swing = rotation_between(pose.model_position(ik.end) - limb.root, to_target);
@@ -177,7 +177,7 @@ fn pole_twist(upper: Vec3, pole: Vec3, to_target: Vec3) -> Quat {
         .dot(knee.cross(pole_side))
         .atan2(knee.dot(pole_side));
     let share = (knee.length() / STRAIGHT_KNEE_OFFSET_M).min(1.0);
-    Quat::angle_axis(twist_rad * share, to_target)
+    Quat::from_axis_angle(to_target, twist_rad * share)
 }
 
 fn tilt_toward(normal: Vec3) -> Quat {
@@ -192,7 +192,7 @@ fn tilt_toward(normal: Vec3) -> Quat {
     if tilt_rad <= 1e-4 || axis.dot(axis) <= 1e-8 {
         return Quat::IDENTITY;
     }
-    Quat::angle_axis(tilt_rad.min(MAX_TILT_RAD), axis.normalize())
+    Quat::from_axis_angle(axis.normalize(), tilt_rad.min(MAX_TILT_RAD))
 }
 
 /// Turns the chest, the neck, the head and the eyes, each by a share; less and less toward a target behind.
@@ -251,5 +251,6 @@ pub fn solve_look_at(ik: &LookAtIk, pose: &mut PoseEdit) {
 }
 
 fn yaw_then_pitch(yaw_rad: f32, pitch_rad: f32) -> Quat {
-    (Quat::angle_axis(yaw_rad, Vec3::UP) * Quat::angle_axis(pitch_rad, Vec3::RIGHT)).normalize()
+    (Quat::from_axis_angle(Vec3::UP, yaw_rad) * Quat::from_axis_angle(Vec3::RIGHT, pitch_rad))
+        .normalize()
 }

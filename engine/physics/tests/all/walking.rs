@@ -121,7 +121,7 @@ fn a_slope_carries_a_character_up_to_its_limit() {
         let mut walk = Walk::new();
         walk.controller().max_slope_angle_deg = Degrees(45.0);
         let ramp = walk.stage.spawn([0.0, 0.0, -5.0], box_of([3.0, 0.5, 6.0]));
-        let turn = Quat::angle_axis(slope_deg.to_radians(), Vec3::new(1.0, 0.0, 0.0));
+        let turn = Quat::from_axis_angle(Vec3::new(1.0, 0.0, 0.0), slope_deg.to_radians());
         walk.stage.edit(ramp, |transform| transform.rotation = turn);
         let start = f64::from(5.0 - 0.5 / slope_deg.to_radians().sin());
         walk.stage
@@ -139,6 +139,34 @@ fn a_slope_carries_a_character_up_to_its_limit() {
         } else {
             assert!(walk.height_m() < 0.7);
         }
+    }
+}
+
+#[test]
+fn a_slope_too_steep_to_climb_holds_a_pushing_character_and_lets_it_slide_down() {
+    let slope = 50.0_f64.to_radians().tan();
+    for speed_mps in [1.6, 4.0, 7.0] {
+        let mut walk = Walk::new();
+        let ramp = walk.stage.spawn([0.0, 0.0, -5.0], box_of([3.0, 0.5, 6.0]));
+        let turn = Quat::from_axis_angle(Vec3::new(1.0, 0.0, 0.0), 50.0_f32.to_radians());
+        walk.stage.edit(ramp, |transform| transform.rotation = turn);
+        // Where the slope comes out of the floor.
+        let foot_z = -5.0 + 0.5 / 50.0_f64.to_radians().sin();
+        (walk.stage).place_character(walk.walker, [0.0, 0.0, foot_z + 1.0]);
+        walk.walk(0.0, 1.0, speed_mps);
+        for tick in 0..360 {
+            walk.step(1);
+            let height_m = walk.height_m();
+            assert!(
+                height_m < 0.4,
+                "{speed_mps} m/s, tick {tick}: {height_m} m, {:?}",
+                walk.run()
+            );
+        }
+        walk.walk(0.0, 0.0, 0.0);
+        (walk.stage).place_character(walk.walker, [0.0, 1.05, foot_z - 1.0 / slope]);
+        walk.step(90);
+        assert!(walk.height_m() < 0.3, "{} m", walk.height_m());
     }
 }
 
@@ -203,6 +231,53 @@ fn a_character_that_stops_with_its_middle_past_an_edge_slips_off_it() {
 }
 
 #[test]
+fn a_character_never_hangs_on_the_edge_of_a_low_ledge() {
+    let mut walk = Walk::new();
+    walk.stage
+        .spawn([0.0, 0.225, -2.0], box_of([2.0, 0.225, 2.0]));
+    let mut end_at = |past_edge_m: f64| {
+        (walk.stage).place_character(walk.walker, [0.0, 0.5, past_edge_m]);
+        walk.step(60);
+        assert!(walk.run().is_grounded, "{past_edge_m} m");
+        walk.height_m()
+    };
+    assert_near(end_at(0.05), 0.45, 0.05);
+    for past_edge_m in [0.12, 0.15, 0.2, 0.25, 0.3, 0.34] {
+        assert_near(end_at(past_edge_m), 0.0, 0.05);
+    }
+
+    // Off the edge at a walk, and the stick let go over the drop.
+    for walked_ticks in 14..30 {
+        (walk.stage).place_character(walk.walker, [0.0, 0.45, -0.3]);
+        walk.walk(0.0, 0.0, 1.6);
+        walk.step(20);
+        walk.walk(0.0, -1.0, 1.6);
+        walk.step(walked_ticks);
+        walk.walk(0.0, 0.0, 1.6);
+        walk.step(60);
+        let (height, past_edge_m) = (walk.height_m(), walk.stage.position(walk.walker).z);
+        assert!(
+            height < 0.05 || (height > 0.4 && past_edge_m < 0.12),
+            "{height} m high, {past_edge_m} m past the edge"
+        );
+    }
+}
+
+#[test]
+fn a_jump_that_is_too_low_does_not_end_on_top() {
+    for start_z in [0.4, 0.8, 1.2, 1.6, 2.0] {
+        let mut walk = Walk::new();
+        (walk.stage).spawn([0.0, 0.75, -3.0], box_of([3.0, 0.75, 3.0]));
+        (walk.stage).place_character(walk.walker, [0.0, 0.0, start_z]);
+        walk.step(10);
+        walk.walk(0.0, 1.0, 4.0);
+        walk.jump();
+        walk.step(90);
+        assert_near(walk.height_m(), 0.0, 0.05);
+    }
+}
+
+#[test]
 fn a_jump_under_a_low_ceiling_falls_at_once() {
     let mut walk = Walk::new();
     walk.stage.spawn([0.0, 2.9, 0.0], box_of([50.0, 0.5, 50.0]));
@@ -261,7 +336,7 @@ fn a_character_turns_with_a_platform_and_keeps_its_place_on_it() {
     for tick in 1..=240_u8 {
         let yaw = f32::from(tick) / 60.0;
         walk.stage.edit(platform, |transform| {
-            transform.rotation = Quat::angle_axis(yaw, Vec3::UP);
+            transform.rotation = Quat::from_axis_angle(Vec3::UP, yaw);
         });
         walk.step(1);
         let at = walk.stage.position(walk.walker);

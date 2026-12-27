@@ -227,7 +227,7 @@ impl CurveKeys {
     pub fn rotation(&self, keys: &ChannelKeys) -> plana_core::math::Quat {
         use plana_core::math::{Quat, normalize_or_identity, slerp_shortest};
         let read = |index: usize| {
-            normalize_or_identity(Quat::from_xyzw(std::array::from_fn(|axis| {
+            normalize_or_identity(Quat::from_array(std::array::from_fn(|axis| {
                 keys.key(index)[axis]
             })))
         };
@@ -245,8 +245,8 @@ impl CurveKeys {
         let to = next_to(to, from);
         let before = next_to(read(self.before), from);
         let after = next_to(read(self.after), to);
-        normalize_or_identity(Quat::from_xyzw(
-            self.curve([before, from, to, after].map(Quat::to_xyzw)),
+        normalize_or_identity(Quat::from_array(
+            self.curve([before, from, to, after].map(Quat::to_array)),
         ))
     }
 }

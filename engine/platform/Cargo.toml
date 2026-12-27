@@ -61,7 +61,7 @@ windows-sys = { version = "0.61", features = [
 [dev-dependencies]
 # Tests run on threads of their own, not on the main one.
 sdl3 = { version = "0.24", features = ["test-mode"] }
-tempfile = "3"
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -120,7 +120,7 @@ fn rotated_on_ground(rotation: Quat, ground: Vec2) -> Vec2 {
 
 /// How far a clip goes from one root to the next, for a character shown at this yaw.
 fn clip_travel(from: MotionRoot, to: MotionRoot, shown_yaw_rad: f32, stride_scale: f32) -> Vec2 {
-    let turn = Quat::angle_axis(shown_yaw_rad - from.yaw_rad, Vec3::UP);
+    let turn = Quat::from_axis_angle(Vec3::UP, shown_yaw_rad - from.yaw_rad);
     let travel = turn * (to.position_m - from.position_m) * stride_scale;
     Vec2::new(travel.x, travel.z)
 }
@@ -357,7 +357,7 @@ fn trajectory_from_shown_root(
     let moving =
         (future.positions_m[2].length() / settings.resting_travel_m.max(1e-3)).clamp(0.0, 1.0);
     let offset = rotated_on_ground(item.place.rotation.inverse(), root.offset_m) * moving;
-    let undo_yaw = Quat::angle_axis(-root.yaw_offset_rad * moving, Vec3::UP);
+    let undo_yaw = Quat::from_axis_angle(Vec3::UP, -root.yaw_offset_rad * moving);
     for position_m in &mut future.positions_m {
         *position_m = rotated_on_ground(undo_yaw, *position_m - offset);
     }

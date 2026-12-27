@@ -129,7 +129,7 @@ impl SpringBoneWind {
         let direction = self.direction / length_squared.sqrt();
         let along = position
             .offset_from(WorldPosition::default())
-            .dot(direction.to_f64());
+            .dot(direction.as_dvec3());
         let phase = TAU * f64::from(self.gust_frequency_hz) * sim_time_sec
             - f64::from(self.spatial_phase_per_m) * along;
         let gust = (phase.sin() + 0.5 * (2.3 * phase + 1.7).sin()) / 1.5;
@@ -318,7 +318,7 @@ impl SpringBoneSim {
         simulated_sec: f32,
     ) {
         let moved = step.entity_position.offset_from(self.entity.position);
-        let mut world_shift = (-moved).to_f32();
+        let mut world_shift = (-moved).as_vec3();
         let distance = world_shift.length();
         let max_distance = tuning.inertia_clamp_speed_mps * simulated_sec;
         if distance > max_distance {
@@ -662,7 +662,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         let mut tail = joint.virtual_tail;
         let path = joint.tail_path.iter().rev();
         for local in path.map(|&step| &self.pose.local_poses[step as usize]) {
-            tail = local.to_matrix().transform_point(tail);
+            tail = local.to_matrix().transform_point3(tail);
         }
         tail
     }
@@ -670,7 +670,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
     fn solve_joint(&mut self, index: usize, rest_matrix: &Mat4) -> Mat4 {
         let joint = &self.rig.sim_joints[index];
         let head = rest_matrix.0[3].xyz();
-        let tail = rest_matrix.transform_point(self.rest_tail_local(joint));
+        let tail = rest_matrix.transform_point3(self.rest_tail_local(joint));
         let length = (tail - head).length();
         let time_passes = self.step_count > 0;
         let swing = &mut self.sim.joints[index];
@@ -716,7 +716,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
     }
 
     fn animated_tail(&self, joint: &SimJoint) -> Vec3 {
-        self.pose.model_matrices[joint.tail_joint() as usize].transform_point(joint.virtual_tail)
+        self.pose.model_matrices[joint.tail_joint() as usize].transform_point3(joint.virtual_tail)
     }
 
     /// Measures how far the body pushes every strand from its animated place. Reads the animated matrices of all
@@ -735,8 +735,8 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         for body in &joint.near_bodies {
             let carrier = self.rig.colliders[body.collider as usize].joint;
             let matrix = &self.pose.model_matrices[carrier as usize];
-            let outward = matrix.transform_direction(body.outward).normalize();
-            let carried = (matrix.transform_point(body.bind_tail) - tail).dot(outward);
+            let outward = matrix.transform_vector3(body.outward).normalize();
+            let carried = (matrix.transform_point3(body.bind_tail) - tail).dot(outward);
             let gap = self.sim.colliders[body.collider as usize]
                 .now
                 .distance(tail);

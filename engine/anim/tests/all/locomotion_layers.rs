@@ -204,7 +204,7 @@ fn joint(translation: Vec3, rotation: Quat) -> JointTransform {
 
 #[test]
 fn a_pose_steps_back_by_a_clips_own_motion_over_a_tick() {
-    let turn = Quat::angle_axis(0.3, Vec3::UP);
+    let turn = Quat::from_axis_angle(Vec3::UP, 0.3);
     let before = [
         joint(Vec3::new(1.0, 0.0, 0.0), Quat::IDENTITY),
         joint(Vec3::new(0.0, 2.0, 0.0), Quat::IDENTITY),
@@ -232,7 +232,7 @@ fn an_upper_body_layer_at_full_weight_replaces_the_pose_of_a_joint() {
     let turned = |angle_rad, axis: Vec3| {
         joint(
             Vec3::ZERO,
-            Quat::angle_axis(angle_rad, axis.normalize()).normalize(),
+            Quat::from_axis_angle(axis.normalize(), angle_rad).normalize(),
         )
     };
     let reference = turned(0.85, Vec3::new(0.6, 0.8, 0.0));

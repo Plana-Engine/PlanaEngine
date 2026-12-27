@@ -67,7 +67,7 @@ impl HipsPose {
     fn delta_to(self, to: Self, clip_start_yaw_rad: f32) -> RootDelta {
         let turned_rad = wrap_signed_rad(self.yaw_rad - clip_start_yaw_rad);
         RootDelta {
-            translation_m: Quat::angle_axis(-turned_rad, Vec3::UP)
+            translation_m: Quat::from_axis_angle(Vec3::UP, -turned_rad)
                 * (to.position_m - self.position_m),
             yaw_rad: wrap_signed_rad(to.yaw_rad - self.yaw_rad),
         }
@@ -128,7 +128,7 @@ fn measure_root_delta(
     let from_start = hips_at(0.0).delta_to(now, start_yaw_rad);
     RootDelta {
         translation_m: to_end.translation_m
-            + Quat::angle_axis(to_end.yaw_rad, Vec3::UP) * from_start.translation_m,
+            + Quat::from_axis_angle(Vec3::UP, to_end.yaw_rad) * from_start.translation_m,
         yaw_rad: to_end.yaw_rad + from_start.yaw_rad,
     }
 }
@@ -156,7 +156,7 @@ fn hold_hips_over_root(item: &mut WorkItem, start_yaw_rad: Option<f32>) {
             skeleton,
             pose,
             hips,
-            Quat::angle_axis(-turned_rad, Vec3::UP),
+            Quat::from_axis_angle(Vec3::UP, -turned_rad),
         );
     }
 }
@@ -660,7 +660,7 @@ pub fn apply_look_at_and_hand_ik(item: &mut WorkItem) {
         &mut mesh_run.model_matrices,
     );
     let to_model = |position: WorldPosition| {
-        let from_entity = position.offset_from(item.place.position).to_f32();
+        let from_entity = position.offset_from(item.place.position).as_vec3();
         (item.place.rotation.inverse() * from_entity) * safe_inverse_scale(item.place.scale)
     };
     let look_at = item.look_at.filter(|look_at| look_at.weight > 1e-3);

@@ -21,13 +21,6 @@ pub enum Availability {
     Hidden,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-pub enum HorrorState {
-    #[default]
-    Title,
-    Playing,
-}
-
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionActionItem {
     pub action: StringId,

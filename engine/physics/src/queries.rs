@@ -82,7 +82,7 @@ impl<'a> Raycast<'a> {
         let offset = to.offset_from(from);
         Self {
             origin: from,
-            direction: offset.to_f32(),
+            direction: offset.as_vec3(),
             max_distance_m: offset.length() - stop_short_m,
             filter,
         }

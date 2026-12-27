@@ -224,6 +224,7 @@ impl Mover<'_> {
             let asked = runtime.velocity_mps + runtime.blocked_velocity_mps;
             let slide = Slide {
                 way_m: vector(asked * self.delta_sec),
+                is_touching: runtime.is_grounded,
                 has_support: runtime.is_grounded,
                 leaves_ground: false,
             };
@@ -257,7 +258,9 @@ impl Mover<'_> {
             });
         }
         let step_down_m = self.controller.stick_to_floor_step_down_m.into();
+        let slides_down = ground.is_some_and(|ground| ground.is_steep);
         surface_before
+            .filter(|_| !slides_down)
             .filter(|_| simulation.has_ground_below(entity, ABOVE_FEET_M, step_down_m, layers))
             .map(|surface| Support {
                 surface,
@@ -277,7 +280,7 @@ impl Mover<'_> {
         (self.simulation).edit_character(entity, |character| character.is_present = true);
         let start = self.simulation.characters[&entity].position;
 
-        let ground = self.simulation.find_ground(entity, layers);
+        let ground = (self.simulation).find_ground(entity, runtime.is_grounded, layers);
         let travel = (ground.as_ref()).map_or(Vector::ZERO, |ground| {
             self.simulation.travel_of(ground, delta_sec)
         });
@@ -358,6 +361,7 @@ impl Mover<'_> {
 
         let slide = Slide {
             way_m: vector((velocity - ground_mps) * delta_sec),
+            is_touching: touched.is_some(),
             has_support: support.is_some(),
             leaves_ground,
         };
@@ -372,7 +376,7 @@ impl Mover<'_> {
         }
 
         let character = &self.simulation.characters[&entity];
-        let moved_mps = (character.position.offset_from(start)).to_f32() * (1.0 / delta_sec);
+        let moved_mps = (character.position.offset_from(start)).as_vec3() * (1.0 / delta_sec);
         // A ceiling stopped it.
         if velocity.y > 0.0 && moved_mps.y < velocity.y {
             velocity.y = moved_mps.y.max(0.0);
@@ -380,7 +384,8 @@ impl Mover<'_> {
         if let Some(character) = self.simulation.characters.get_mut(&entity) {
             character.velocity_mps = velocity;
         }
-        let ground = self.simulation.find_ground(entity, layers);
+        let stays_on_ground = support.is_some() && !leaves_ground;
+        let ground = (self.simulation).find_ground(entity, stays_on_ground, layers);
         let weight_mps = self.controller.character_mass_kg * gravity_mps2 * delta_sec;
         let weight = vector(Vec3::UP * weight_mps);
         let pressed = ground.as_ref().filter(|_| !leaves_ground);
@@ -451,7 +456,7 @@ impl Mover<'_> {
 
     fn turn_by(&mut self, yaw_rad: f32) {
         if let Some(character) = self.simulation.characters.get_mut(&self.entity) {
-            let turned = Quat::angle_axis(yaw_rad, Vec3::UP) * character.rotation;
+            let turned = Quat::from_axis_angle(Vec3::UP, yaw_rad) * character.rotation;
             character.rotation = safe_normalize_quat(turned);
         }
     }
@@ -576,7 +581,7 @@ fn store_results(runtime: &mut CharacterControllerRuntime, moved: &TickResult) {
     const BLOCKED_HALF_LIFE_SEC: f32 = 0.05;
     let delta_sec = moved.delta_sec;
     runtime.ground_velocity_mps = moved.carrying_mps;
-    runtime.ground_travel_m += moved.carrying_mps.to_f64() * f64::from(delta_sec);
+    runtime.ground_travel_m += moved.carrying_mps.as_dvec3() * f64::from(delta_sec);
     let mut blocked = moved.asked_mps - moved.moved_mps;
     blocked.y = 0.0;
     let kept = (-delta_sec / BLOCKED_HALF_LIFE_SEC).exp2();

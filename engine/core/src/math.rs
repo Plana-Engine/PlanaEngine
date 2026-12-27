@@ -80,6 +80,9 @@ impl Vec2 {
     pub const fn extend(self, z: f32) -> Vec3 {
         Vec3::new(self.x, self.y, z)
     }
+    pub fn as_dvec2(self) -> DVec2 {
+        DVec2::new(f64::from(self.x), f64::from(self.y))
+    }
     pub fn dot(self, o: Self) -> f32 {
         self.x * o.x + self.y * o.y
     }
@@ -126,12 +129,12 @@ impl Vec3 {
     pub fn extend(self, w: f32) -> Vec4 {
         Vec4::new(self.x, self.y, self.z, w)
     }
-    pub fn to_f64(self) -> DVec3 {
+    pub fn as_dvec3(self) -> DVec3 {
         DVec3::new(f64::from(self.x), f64::from(self.y), f64::from(self.z))
     }
 }
 impl DVec3 {
-    pub fn to_f32(self) -> Vec3 {
+    pub fn as_vec3(self) -> Vec3 {
         Vec3::new(self.x as f32, self.y as f32, self.z as f32)
     }
 }
@@ -152,12 +155,12 @@ impl Default for Quat {
 }
 
 impl Quat {
-    pub const IDENTITY: Self = Self::wxyz(1.0, 0.0, 0.0, 0.0);
+    pub const IDENTITY: Self = Quat::from_xyzw(0.0, 0.0, 0.0, 1.0);
 
-    pub const fn wxyz(w: f32, x: f32, y: f32, z: f32) -> Self {
+    pub const fn from_xyzw(x: f32, y: f32, z: f32, w: f32) -> Self {
         Self { x, y, z, w }
     }
-    pub fn from_xyzw(v: [f32; 4]) -> Self {
+    pub fn from_array(v: [f32; 4]) -> Self {
         Self {
             x: v[0],
             y: v[1],
@@ -165,12 +168,12 @@ impl Quat {
             w: v[3],
         }
     }
-    pub fn to_xyzw(self) -> [f32; 4] {
+    pub fn to_array(self) -> [f32; 4] {
         [self.x, self.y, self.z, self.w]
     }
-    pub fn angle_axis(angle_rad: f32, axis: Vec3) -> Self {
+    pub fn from_axis_angle(axis: Vec3, angle_rad: f32) -> Self {
         let v = axis * (angle_rad * 0.5).sin();
-        Self::wxyz((angle_rad * 0.5).cos(), v.x, v.y, v.z)
+        Quat::from_xyzw(v.x, v.y, v.z, (angle_rad * 0.5).cos())
     }
     pub fn dot(self, o: Self) -> f32 {
         (self.w * o.w + self.x * o.x) + (self.y * o.y + self.z * o.z)
@@ -186,7 +189,7 @@ impl Quat {
     }
     #[must_use]
     pub fn conjugate(self) -> Self {
-        Self::wxyz(self.w, -self.x, -self.y, -self.z)
+        Self::from_xyzw(-self.x, -self.y, -self.z, self.w)
     }
     #[must_use]
     pub fn inverse(self) -> Self {
@@ -202,11 +205,11 @@ impl Quat {
         }
         if cos_theta > 1.0 - f32::EPSILON {
             let mix = |x: f32, y: f32| x * (1.0 - alpha) + y * alpha;
-            return Self::wxyz(
-                mix(self.w, to.w),
+            return Quat::from_xyzw(
                 mix(self.x, to.x),
                 mix(self.y, to.y),
                 mix(self.z, to.z),
+                mix(self.w, to.w),
             );
         }
         let angle = cos_theta.acos();
@@ -217,11 +220,11 @@ impl Mul for Quat {
     type Output = Self;
     fn mul(self, q: Self) -> Self {
         let p = self;
-        Self::wxyz(
-            p.w * q.w - p.x * q.x - p.y * q.y - p.z * q.z,
+        Quat::from_xyzw(
             p.w * q.x + p.x * q.w + p.y * q.z - p.z * q.y,
             p.w * q.y + p.y * q.w + p.z * q.x - p.x * q.z,
             p.w * q.z + p.z * q.w + p.x * q.y - p.y * q.x,
+            p.w * q.w - p.x * q.x - p.y * q.y - p.z * q.z,
         )
     }
 }
@@ -237,25 +240,25 @@ impl Mul<Vec3> for Quat {
 impl Mul<f32> for Quat {
     type Output = Self;
     fn mul(self, s: f32) -> Self {
-        Self::wxyz(self.w * s, self.x * s, self.y * s, self.z * s)
+        Quat::from_xyzw(self.x * s, self.y * s, self.z * s, self.w * s)
     }
 }
 impl Div<f32> for Quat {
     type Output = Self;
     fn div(self, s: f32) -> Self {
-        Self::wxyz(self.w / s, self.x / s, self.y / s, self.z / s)
+        Quat::from_xyzw(self.x / s, self.y / s, self.z / s, self.w / s)
     }
 }
 impl Add for Quat {
     type Output = Self;
     fn add(self, o: Self) -> Self {
-        Self::wxyz(self.w + o.w, self.x + o.x, self.y + o.y, self.z + o.z)
+        Quat::from_xyzw(self.x + o.x, self.y + o.y, self.z + o.z, self.w + o.w)
     }
 }
 impl Neg for Quat {
     type Output = Self;
     fn neg(self) -> Self {
-        Self::wxyz(-self.w, -self.x, -self.y, -self.z)
+        Quat::from_xyzw(-self.x, -self.y, -self.z, -self.w)
     }
 }
 
@@ -299,10 +302,10 @@ impl Mat3 {
         let (dx, dy, dz) = (m[1].z - m[2].y, m[2].x - m[0].z, m[0].y - m[1].x);
         let (sx, sy, sz) = (m[1].z + m[2].y, m[2].x + m[0].z, m[0].y + m[1].x);
         match which {
-            0 => Quat::wxyz(value, dx * mult, dy * mult, dz * mult),
-            1 => Quat::wxyz(dx * mult, value, sz * mult, sy * mult),
-            2 => Quat::wxyz(dy * mult, sz * mult, value, sx * mult),
-            _ => Quat::wxyz(dz * mult, sy * mult, sx * mult, value),
+            0 => Quat::from_xyzw(dx * mult, dy * mult, dz * mult, value),
+            1 => Quat::from_xyzw(value, sz * mult, sy * mult, dx * mult),
+            2 => Quat::from_xyzw(sz * mult, value, sx * mult, dy * mult),
+            _ => Quat::from_xyzw(sy * mult, sx * mult, value, dz * mult),
         }
     }
     #[must_use]
@@ -362,12 +365,12 @@ impl Mat4 {
         Vec4::new(0.0, 0.0, 0.0, 1.0),
     ]);
 
-    pub fn from_columns(v: &[f32; 16]) -> Self {
+    pub fn from_cols_array(v: &[f32; 16]) -> Self {
         Self(std::array::from_fn(|c| {
             Vec4::new(v[c * 4], v[c * 4 + 1], v[c * 4 + 2], v[c * 4 + 3])
         }))
     }
-    pub fn to_columns(&self) -> [f32; 16] {
+    pub fn to_cols_array(&self) -> [f32; 16] {
         std::array::from_fn(|i| self.0[i / 4][i % 4])
     }
     pub fn from_quat(q: Quat) -> Self {
@@ -380,7 +383,7 @@ impl Mat4 {
         ])
     }
     /// Scales, then rotates, then moves.
-    pub fn compose(translation: Vec3, rotation: Quat, scale: Vec3) -> Self {
+    pub fn from_scale_rotation_translation(scale: Vec3, rotation: Quat, translation: Vec3) -> Self {
         let mut m = Self::from_quat(rotation);
         m.0[0] = m.0[0] * scale.x;
         m.0[1] = m.0[1] * scale.y;
@@ -388,7 +391,7 @@ impl Mat4 {
         m.0[3] = translation.extend(1.0);
         m
     }
-    pub fn translation(translation: Vec3) -> Self {
+    pub fn from_translation(translation: Vec3) -> Self {
         let mut m = Self::IDENTITY;
         m.0[3] = translation.extend(1.0);
         m
@@ -436,10 +439,10 @@ impl Mat4 {
             ),
         ])
     }
-    pub fn transform_point(&self, point: Vec3) -> Vec3 {
+    pub fn transform_point3(&self, point: Vec3) -> Vec3 {
         (*self * point.extend(1.0)).xyz()
     }
-    pub fn transform_direction(&self, direction: Vec3) -> Vec3 {
+    pub fn transform_vector3(&self, direction: Vec3) -> Vec3 {
         (*self * direction.extend(0.0)).xyz()
     }
     pub fn determinant(&self) -> f32 {
@@ -638,10 +641,10 @@ pub fn shortest_arc_rotation(from_unit: Vec3, to_unit: Vec3) -> Quat {
             axis = Vec3::UP.cross(from_unit);
         }
         axis = axis.normalize();
-        return Quat::wxyz(0.0, axis.x, axis.y, axis.z);
+        return Quat::from_xyzw(axis.x, axis.y, axis.z, 0.0);
     }
     let axis = from_unit.cross(to_unit);
-    Quat::wxyz(1.0 + cos_angle, axis.x, axis.y, axis.z).normalize()
+    Quat::from_xyzw(axis.x, axis.y, axis.z, 1.0 + cos_angle).normalize()
 }
 
 pub fn slerp_shortest(a: Quat, b: Quat, alpha: f32) -> Quat {
@@ -703,7 +706,7 @@ impl WorldPosition {
     }
     #[must_use]
     pub fn translated(self, delta: Vec3) -> Self {
-        self + delta.to_f64()
+        self + delta.as_dvec3()
     }
 }
 
@@ -720,9 +723,9 @@ impl Add<DVec3> for WorldPosition {
 
 pub fn quat_from_pitch_yaw_roll_deg(degrees: Vec3) -> Quat {
     let radians = degrees * 0.017_453_292_f32;
-    Quat::angle_axis(radians.y, Vec3::new(0.0, 1.0, 0.0))
-        * Quat::angle_axis(radians.x, Vec3::new(1.0, 0.0, 0.0))
-        * Quat::angle_axis(radians.z, Vec3::new(0.0, 0.0, 1.0))
+    Quat::from_axis_angle(Vec3::new(0.0, 1.0, 0.0), radians.y)
+        * Quat::from_axis_angle(Vec3::new(1.0, 0.0, 0.0), radians.x)
+        * Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), radians.z)
 }
 
 pub fn pitch_yaw_roll_deg_of(rotation: Quat) -> Vec3 {
@@ -752,5 +755,5 @@ pub fn pitch_yaw_roll_deg_of(rotation: Quat) -> Vec3 {
         yaw.to_degrees(),
         roll.to_degrees(),
     )
-    .to_f32()
+    .as_vec3()
 }
