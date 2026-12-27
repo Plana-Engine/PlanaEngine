@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_platform::process;
@@ -310,6 +311,7 @@ impl ShaderCompiler {
             command.arg(format!("-D{define}"));
         }
         process::hide_console(&mut command);
+        let started = SystemTime::now();
         let result = command.output().map_err(|error| {
             let program = self.program.display();
             Error::new(ErrorCode::IoFailed, format!("{program}: {error}"))
@@ -322,7 +324,8 @@ impl ShaderCompiler {
         let built = read_build(&files, title)?;
         let rule = read_file(&sources_file)?;
         let sources = list_sources(&String::from_utf8_lossy(&rule));
-        if let Some(hash) = self.hash_sources(&sources) {
+        let hash = self.hash_sources(&sources);
+        if let Some(hash) = hash.filter(|_| are_older(&sources, started)) {
             let mut made_of = hash;
             for source in &sources {
                 made_of.push('\n');
@@ -338,6 +341,16 @@ impl ShaderCompiler {
         }
         Ok(built)
     }
+}
+
+/// Whether none of the files was saved since then or just before. The compiler may have read the text before that.
+fn are_older(files: &[PathBuf], time: SystemTime) -> bool {
+    // Editors write a new file and rename it afterwards.
+    const LONGEST_SAVE: Duration = Duration::from_secs(1);
+    files.iter().all(|file| {
+        let saved = std::fs::metadata(file).and_then(|data| data.modified());
+        saved.is_ok_and(|saved| saved + LONGEST_SAVE < time)
+    })
 }
 
 fn read_file(path: &Path) -> Result<Vec<u8>> {

@@ -23,7 +23,6 @@ fn still_river() -> WaterFlowMap {
             cell_size_m: 1.0,
             min_x_m: -4.0,
             min_z_m: -4.0,
-            ..WaterFlowHeader::default()
         },
         cells: vec![water; 64],
     }
