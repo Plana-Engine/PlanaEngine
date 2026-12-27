@@ -228,10 +228,11 @@ fn a_replay_names_what_it_does_not_repeat_and_refuses_broken_files() {
         r#"{"Entities": [{"Uuid": "00000000-0000-4000-8000-0000000000ff", "RemovedComponents": ["Mesh"]}]}"#,
     );
     refused(play.start_replay(&Json::array(), None), "must be an object");
-    let broken: [(&str, Option<Json>, &str); 7] = [
+    let broken: [(&str, Option<Json>, &str); 8] = [
         ("StartScene", None, "StartScene"),
         ("SchemaVersion", Some(Json::from(99)), "SchemaVersion 99"),
         ("FixedTimestepSec", Some(Json::from(0.01)), "same tick rate"),
+        ("StartTick", Some(Json::from(u64::MAX)), "StartTick"),
         ("Ticks", Some(Json::array()), "no ticks"),
         ("Ticks", Some(parse(r#"[{"Count": 0}]"#)), "Ticks[0].Count"),
         ("StartInstanceEdits", None, "StartInstanceEdits"),

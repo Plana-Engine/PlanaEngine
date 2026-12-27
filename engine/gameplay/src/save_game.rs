@@ -210,6 +210,16 @@ impl SaveScope {
     }
 }
 
+/// The highest tick a file can name: millions of years of play, and far from where counting on would overflow.
+pub const LATEST_TICK: u64 = 1 << 53;
+
+pub fn check_tick(reader: &JsonObjectReader, key: &str, tick: u64) -> Result<u64> {
+    if tick > LATEST_TICK {
+        return Err(reader.error(key, format!("must be at most {LATEST_TICK}")));
+    }
+    Ok(tick)
+}
+
 #[derive(Clone, Debug)]
 pub struct FastRestartRun {
     pub tick: u64,
@@ -274,14 +284,18 @@ impl FastRestartRun {
             value.cloned().unwrap_or_else(Json::object)
         };
         Ok(Self {
-            tick: reader.get_or_default("Tick")?,
+            tick: check_tick(reader, "Tick", reader.get_or_default("Tick")?)?,
             random_seed: reader.get_or_default("RandomSeed")?,
             paused: reader.get_or_default("Paused")?,
             played: reader.get_or_default("Played")?,
             new_scene_name: reader.get_or_default("NewSceneName")?,
             scene_edits: object("SceneEdits"),
             play_start_scene: reader.get_or_default("PlayStartScene")?,
-            play_start_tick: reader.get_or_default("PlayStartTick")?,
+            play_start_tick: check_tick(
+                reader,
+                "PlayStartTick",
+                reader.get_or_default("PlayStartTick")?,
+            )?,
             play_start_scene_edits: object("PlayStartSceneEdits"),
             unsaved_tuning: object("UnsavedTuning"),
             unsaved_particle_effects: object("UnsavedParticleEffects"),

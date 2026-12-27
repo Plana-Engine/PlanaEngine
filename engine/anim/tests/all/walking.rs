@@ -294,3 +294,31 @@ fn eyes_close_and_open_once_in_each_interval() {
     }
     stage.tick(TICK_SEC);
 }
+
+#[test]
+fn a_snapshot_goes_on_the_same_after_the_shared_clips_were_dropped() {
+    let mut mannequin = Mannequin::new();
+    let walk = |mannequin: &mut Mannequin| {
+        for _ in 0..30 {
+            mannequin.walk_on(WALK_MPS);
+            mannequin.stage.ticks(1);
+        }
+        let phase = mannequin.run().normalized_phase;
+        (
+            phase,
+            mannequin.stage.model_matrices(mannequin.entity).to_vec(),
+        )
+    };
+    walk(&mut mannequin);
+    let start = mannequin.position;
+    let snapshot = mannequin.stage.world.capture_snapshot().unwrap();
+    let (phase, shown) = walk(&mut mannequin);
+
+    // Loading a scene again drops them, and a rewind then restores a keyframe from before that.
+    mannequin.stage.engine().drop_shared_caches();
+    mannequin.stage.world.restore_snapshot(&snapshot).unwrap();
+    mannequin.position = start;
+    let (phase_again, shown_again) = walk(&mut mannequin);
+    assert_eq!(phase_again, phase);
+    assert_eq!(shown_again, shown);
+}

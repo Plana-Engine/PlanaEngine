@@ -10,7 +10,7 @@ use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::player::MAX_PLAYER_SLOTS;
-use plana_gameplay::save_game::SaveSlotItem;
+use plana_gameplay::save_game::{SaveSlotItem, check_tick};
 use plana_world::scene::edits::SceneEditSet;
 
 use crate::input_log::{InputLog, OtherPlayersLog};
@@ -156,7 +156,7 @@ impl RecordedStart {
             None => Vec::new(),
         };
         Ok(Self {
-            tick: reader.required("StartTick")?,
+            tick: check_tick(reader, "StartTick", reader.required("StartTick")?)?,
             scene_path: reader.required("ScenePath")?,
             scene: object(reader, "StartScene")?,
             instance_edits: SceneEditSet::from_json(&object(reader, "StartInstanceEdits")?)
