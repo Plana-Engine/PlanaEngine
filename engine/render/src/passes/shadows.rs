@@ -63,7 +63,12 @@ impl ShadowMaps {
     }
 }
 
-fn pipeline(gpu: &Gpu, casters: CasterKind) -> Result<RenderPipeline> {
+/// Draws casters into a shadow map.
+pub fn caster_pipeline(
+    gpu: &Gpu,
+    casters: CasterKind,
+    primitive: wgpu::PrimitiveState,
+) -> Result<RenderPipeline> {
     gpu.render_pipeline(&RenderRecipe {
         vertex: ShaderEntry::new("ShadowDepth", "VertexMain"),
         fragment: match casters {
@@ -83,19 +88,20 @@ fn pipeline(gpu: &Gpu, casters: CasterKind) -> Result<RenderPipeline> {
                 clamp: 0.0,
             },
         }),
-        primitive: wgpu::PrimitiveState {
-            // Casters in front of the map still throw their shadow into it.
-            unclipped_depth: true,
-            ..Default::default()
-        },
+        primitive,
     })
 }
 
 impl Casters {
     pub fn new(gpu: &Gpu) -> Result<Self> {
+        let primitive = wgpu::PrimitiveState {
+            // Casters in front of the map still throw their shadow into it.
+            unclipped_depth: true,
+            ..Default::default()
+        };
         Ok(Self {
-            solid: pipeline(gpu, CasterKind::Solid)?,
-            shaded: pipeline(gpu, CasterKind::Shaded)?,
+            solid: caster_pipeline(gpu, CasterKind::Solid, primitive)?,
+            shaded: caster_pipeline(gpu, CasterKind::Shaded, primitive)?,
         })
     }
 

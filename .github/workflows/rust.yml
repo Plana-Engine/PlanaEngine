@@ -38,16 +38,8 @@ jobs:
       - name: Install the toolchain
         run: rustup toolchain install --no-self-update
 
-      # Only the outside crates: ours change with every push.
-      - name: Restore built crates
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry/cache
-            ~/.cargo/registry/index
-            target
-          key: rust-${{ matrix.runner }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-
+      # No cache of the built crates: GitHub keeps 10 GB for the whole repository, and one here (1.2 GB for each branch
+      # and Cargo.lock) pushes out the C++ libraries that main needs.
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all --check

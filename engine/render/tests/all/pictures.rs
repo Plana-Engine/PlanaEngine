@@ -138,9 +138,9 @@ fn open_reference(name: &str) -> Picture {
 
 /// The drawn picture is left beside the build for a look at it.
 pub fn assert_looks_like(picture: &Picture, name: &str) {
-    /// Graphics devices round differently.
+    /// Graphics devices round differently, most of all where they filter a texture.
     const LARGEST_DIFFERENCE: u8 = 2;
-    const DIFFERENT_SHARE: f64 = 0.002;
+    const DIFFERENT_SHARE: f64 = 0.005;
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     save(&path, picture);
     let reference = open_reference(name);
@@ -168,17 +168,19 @@ pub fn assert_no_complaints() {
     assert!(complaints.is_empty(), "{complaints:#?}");
 }
 
-#[test]
-fn shapes_are_lit_by_the_sun_and_the_sky() {
+pub fn assert_draws(scene: &RenderScene, name: &str) {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let scene = sunlit_shapes();
     let assets = engine_assets();
     for _ in 0..3 {
-        renderer.draw(&scene, &assets, (640, 360)).unwrap();
+        renderer.draw(scene, &assets, (640, 360)).unwrap();
     }
-    let picture = renderer.read_picture().unwrap();
-    assert_looks_like(&picture, "sunlit_shapes.png");
+    assert_looks_like(&renderer.read_picture().unwrap(), name);
     assert_no_complaints();
+}
+
+#[test]
+fn shapes_are_lit_by_the_sun_and_the_sky() {
+    assert_draws(&sunlit_shapes(), "sunlit_shapes.png");
 }

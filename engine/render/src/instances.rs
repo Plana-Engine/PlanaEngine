@@ -32,6 +32,7 @@ use crate::scene::{
     ShadingOverride,
 };
 use crate::settings::{ToonShadingParams, Wind};
+use crate::transparent_order::{Transparent, TransparentItem};
 use crate::uploads::Urgency;
 
 /// Rounded down to what the caster maps can tell apart.
@@ -322,7 +323,6 @@ fn face_places(
 
 /// An instance that some pass draws by a call of its own. Only those that the camera sees are listed.
 #[derive(Clone, Debug)]
-#[expect(dead_code, reason = "the glass and the particles will draw by it")]
 pub struct SingleDraw {
     pub instance: u32,
     pub is_double_sided: bool,
@@ -331,13 +331,12 @@ pub struct SingleDraw {
     /// Of a toon character: the face, the eyes and the brows.
     pub is_face_part: bool,
     /// A face part that can lie over the eyes.
+    #[expect(dead_code, reason = "the toon passes that are being ported read it")]
     pub covers_eyes: bool,
     /// 0 for what does not show through hair.
     pub opacity_through_hair: f32,
     pub custom_shader: Option<Arc<str>>,
     pub distance_squared: f32,
-    /// Orders draws at the same distance: the object, then the part of it.
-    pub order: (u32, u32),
 }
 
 /// What of the scene can show in the picture, for work that is left out when it cannot.
@@ -366,11 +365,13 @@ impl Sight {
 #[derive(Default)]
 pub struct Instances {
     pub data: Vec<GpuInstanceData>,
+    /// Of the drawn level of detail of each instance.
+    pub vertex_counts: Vec<u32>,
     /// Which kinds of surfaces the main view has, by `SurfaceKind::index`.
     pub has_kind: [bool; SurfaceKind::COUNT],
+    pub singles: Vec<SingleDraw>,
     /// The places in `data` of what is selected in the tools.
     pub selected: Vec<u32>,
-    pub singles: Vec<SingleDraw>,
     pub deform: DeformJobs,
     pub outline_count: u32,
     pub hair_count: u32,
@@ -402,7 +403,6 @@ struct Filler<'a> {
 /// What is the same for all parts of an object, some of it made when the first part needs it.
 struct PreparedObject<'a> {
     object: &'a SceneObject,
-    index: u32,
     frame: ObjectFrame,
     morphs: Option<Range<u32>>,
     character_id: Option<u32>,
@@ -418,15 +418,32 @@ impl Instances {
             character_count: 0,
             shaders: HashMap::new(),
         };
-        for (index, object) in (0..).zip(&source.scene.objects) {
+        for object in &source.scene.objects {
             let first = filler.instances.data.len() as u32;
-            filler.add_object(index, object);
+            filler.add_object(object);
             if source.scene.selected_entity_ids.contains(&object.entity_id) {
                 let end = filler.instances.data.len() as u32;
                 filler.instances.selected.extend(first..end);
             }
         }
         filler.instances
+    }
+
+    /// Opaque surfaces with surface code of their own.
+    pub fn custom_opaque(&self) -> impl Iterator<Item = &SingleDraw> {
+        let singles = self.singles.iter();
+        singles.filter(|draw| draw.custom_shader.is_some() && !draw.is_transparent)
+    }
+
+    /// For `transparent_runs`.
+    pub fn transparent(&self) -> impl Iterator<Item = TransparentItem> {
+        let singles = self.singles.iter().enumerate();
+        let transparent = singles.filter(|(_, draw)| draw.is_transparent);
+        transparent.map(|(place, draw)| TransparentItem {
+            what: Transparent::Surface(place),
+            sort_priority: 0,
+            distance_squared: draw.distance_squared,
+        })
     }
 
     /// Makes room for particles that are meshes. All are alike until the GPU gives each its place, its size and its color.
@@ -462,6 +479,8 @@ impl Instances {
         let first = self.data.len() as u32;
         for _ in 0..particle_count {
             self.data.extend_from_slice(&of_one);
+            let vertex_counts = parts.iter().map(|part| part.lods[0].vertex_count);
+            self.vertex_counts.extend(vertex_counts);
         }
         first
     }
@@ -478,12 +497,11 @@ impl Instances {
 }
 
 impl Filler<'_> {
-    fn add_object(&mut self, index: u32, object: &SceneObject) {
+    fn add_object(&mut self, object: &SceneObject) {
         let source = self.source;
         let camera = source.camera.world_origin;
         let mut prepared = PreparedObject {
             object,
-            index,
             frame: ObjectFrame::new(object, camera, source.previous_camera),
             morphs: None,
             character_id: None,
@@ -536,8 +554,8 @@ impl Filler<'_> {
 
     fn add_parts(&mut self, prepared: &mut PreparedObject<'_>, parts: &[MeshPart]) {
         let Some(copies) = prepared.object.copies else {
-            for (part_index, part) in (0..).zip(parts) {
-                self.add_part(prepared, part, part_index, ITSELF);
+            for part in parts {
+                self.add_part(prepared, part, ITSELF);
             }
             return;
         };
@@ -559,8 +577,8 @@ impl Filler<'_> {
                     first: first + group.copies.start,
                     count,
                 };
-                for (part_index, part) in (0..).zip(parts) {
-                    self.add_part(prepared, part, part_index, drawn);
+                for part in parts {
+                    self.add_part(prepared, part, drawn);
                 }
             }
         }
@@ -601,7 +619,6 @@ impl Filler<'_> {
         &mut self,
         prepared: &mut PreparedObject<'_>,
         part: &MeshPart,
-        part_index: u32,
         drawn: DrawnCopies<'_>,
     ) {
         let source = self.source;
@@ -717,9 +734,9 @@ impl Filler<'_> {
             opacity_through_hair: shading.opacity_through_hair(&scene.toon.shading),
             custom_shader,
             distance_squared: bounds.center.dot(bounds.center),
-            order: (prepared.index, part_index),
         };
         instances.data.push(instance);
+        instances.vertex_counts.push(lod.vertex_count);
         let is_single = draw.is_transparent
             || draw.is_face_part
             || draw.custom_shader.is_some()

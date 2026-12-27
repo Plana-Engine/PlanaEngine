@@ -4,16 +4,15 @@
 use plana_core::error::Result;
 use plana_core::math::Vec3;
 use plana_rhi::wgpu;
-use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, TargetTexture};
+use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry};
 
-use super::effect_image::{EffectImage, REACTIVE_FORMAT};
-use super::surfaces::HDR_FORMAT;
 use super::{SharedGroups, TRANSMITTANCE_BLEND, color_attachment};
 use crate::gpu_types::{
     PRECIPITATION_LIGHTNING, PRECIPITATION_RAIN, PRECIPITATION_SAND, PRECIPITATION_SNOW,
     PRECIPITATION_SPLASH, PrecipitationPushConstants,
 };
 use crate::settings::WeatherSettings;
+use crate::surface_pipelines::{HDR_FORMAT, REACTIVE_FORMAT};
 
 /// As Precipitation.slang draws them: the bolt itself and its branches.
 const LIGHTNING_SEGMENTS: u32 = 64 + 5 * 16;
@@ -57,7 +56,7 @@ const DROP_LAYERS: [DropLayer; 2] = [
 ];
 
 /// Things that are drawn alike.
-struct Drops {
+pub struct Drops {
     count: u32,
     constants: PrecipitationPushConstants,
 }
@@ -80,7 +79,7 @@ impl Amounts {
     }
 }
 
-fn falling_drops(weather: &WeatherSettings) -> Vec<Drops> {
+pub fn falling_drops(weather: &WeatherSettings) -> Vec<Drops> {
     let count = |most: u32, share: f32| (most as f32 * share) as u32;
     let amounts = Amounts::of(weather);
     let mut drops = Vec::new();
@@ -189,12 +188,11 @@ impl Precipitation {
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         shared: &SharedGroups,
-        weather: &WeatherSettings,
+        drops: &[Drops],
         depth: &wgpu::TextureView,
-        color: &TargetTexture,
-        reactive: &mut EffectImage,
+        color: &wgpu::TextureView,
+        reactive: &wgpu::TextureView,
     ) -> Result<()> {
-        let drops = falling_drops(weather);
         if drops.is_empty() {
             return Ok(());
         }
@@ -202,15 +200,15 @@ impl Precipitation {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("precipitation"),
             color_attachments: &[
-                Some(color_attachment(&color.view, None)),
-                Some(reactive.attachment()),
+                Some(color_attachment(color, None)),
+                Some(color_attachment(reactive, None)),
             ],
             ..Default::default()
         });
         shared.set_for_drawing(&mut pass, &self.pipeline);
         pass.set_bind_group(3, &own, &[]);
         for Drops { count, constants } in drops {
-            pass.set_immediates(0, bytemuck::bytes_of(&constants));
+            pass.set_immediates(0, bytemuck::bytes_of(constants));
             pass.draw(0..count * VERTICES_OF_DROP, 0..1);
         }
         Ok(())

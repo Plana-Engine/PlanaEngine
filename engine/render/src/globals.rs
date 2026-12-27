@@ -6,7 +6,7 @@ use plana_core::math::{Mat4, Vec2, Vec3, WorldPosition};
 
 use crate::camera::{Camera, Projection};
 use crate::clouds::clouds_of;
-use crate::gpu_types::{GpuSceneGlobals, SKY_TABLE_LIGHT, columns};
+use crate::gpu_types::{GpuSceneGlobals, SKY_TABLE_LIGHT, ScreenShape, columns};
 use crate::passes::sky_light::SkyLight;
 use crate::scene::RenderScene;
 use crate::settings::{AntiAliasingMode, WORLD_PATTERN_PERIOD_M};
@@ -33,6 +33,27 @@ pub struct FrameView {
     pub previous: PreviousView,
     /// Whether the air and what is in it belong into the picture: neither into one of plain values nor into a plan.
     pub shows_air: bool,
+}
+
+impl FrameView {
+    pub fn inverse_size(&self) -> [f32; 2] {
+        let (width, height) = self.size;
+        [1.0 / width as f32, 1.0 / height as f32]
+    }
+
+    pub fn screen_shape(&self) -> ScreenShape {
+        let camera = &self.camera;
+        let shape = camera.view_shape();
+        ScreenShape {
+            inverse_resolution: self.inverse_size(),
+            jitter_ndc: self.jitter_ndc.to_array(),
+            half_slope: shape.half_slope.to_array(),
+            half_offset: shape.half_offset.to_array(),
+            near_plane: camera.near_plane_m,
+            far_plane: camera.far_plane_m,
+            orthographic: u32::from(camera.is_orthographic()),
+        }
+    }
 }
 
 pub fn scene_globals(

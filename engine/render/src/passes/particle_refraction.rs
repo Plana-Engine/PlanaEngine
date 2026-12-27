@@ -4,9 +4,12 @@ use plana_core::error::Result;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, TargetTexture};
 
-use super::surfaces::HDR_FORMAT;
 use super::{draw_fullscreen, fullscreen_light_pipeline};
 use crate::gpu_types::ParticleRefractionPushConstants;
+use crate::surface_pipelines::HDR_FORMAT;
+
+/// How far particles bend the view behind them.
+pub const SHIFT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
 pub struct ParticleRefraction {
     pipeline: RenderPipeline,

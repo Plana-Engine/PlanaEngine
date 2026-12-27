@@ -8,6 +8,7 @@ use crate::gpu_types::{
     INSTANCE_FLAG_DOUBLE_SIDED, INSTANCE_FLAG_TOON, MAIN_BUCKET_ALPHA_MASK_BIT,
     MAIN_BUCKET_DOUBLE_SIDED_BIT, MAIN_BUCKET_TOON_BIT,
 };
+use crate::local_lights::MAX_LOCAL_SHADOWS;
 use crate::shadow_cascades::MAX_SHADOW_CASCADES;
 
 /// Surfaces of the main view that one pipeline draws.
@@ -87,6 +88,11 @@ pub enum DrawList {
         cascade: u32,
         casters: CasterKind,
     },
+    /// By the place among the shadow views of the frame.
+    LocalShadow {
+        index: u32,
+        casters: CasterKind,
+    },
     /// What keeps the rain off.
     SkyCover(CasterKind),
     Surfaces(SurfaceKind),
@@ -94,20 +100,24 @@ pub enum DrawList {
 
 impl DrawList {
     const CASCADES: u32 = MAX_SHADOW_CASCADES as u32;
-    const SKY_COVER: u32 = 2 * Self::CASCADES;
+    const LOCAL_SHADOWS: u32 = 2 * Self::CASCADES;
+    const SKY_COVER: u32 = Self::LOCAL_SHADOWS + 2 * MAX_LOCAL_SHADOWS as u32;
     const SURFACES: u32 = Self::SKY_COVER + 2;
     pub const COUNT: u32 = Self::SURFACES + SurfaceKind::COUNT as u32;
 
     pub fn index(self) -> u32 {
         match self {
-            Self::SunShadow {
-                cascade,
-                casters: CasterKind::Solid,
-            } => cascade,
-            Self::SunShadow {
-                cascade,
-                casters: CasterKind::Shaded,
-            } => Self::CASCADES + cascade,
+            Self::SunShadow { cascade, casters } => match casters {
+                CasterKind::Solid => cascade,
+                CasterKind::Shaded => Self::CASCADES + cascade,
+            },
+            Self::LocalShadow { index, casters } => {
+                Self::LOCAL_SHADOWS
+                    + match casters {
+                        CasterKind::Solid => index,
+                        CasterKind::Shaded => MAX_LOCAL_SHADOWS as u32 + index,
+                    }
+            }
             Self::SkyCover(CasterKind::Solid) => Self::SKY_COVER,
             Self::SkyCover(CasterKind::Shaded) => Self::SKY_COVER + 1,
             Self::Surfaces(kind) => Self::SURFACES + kind.index(),
@@ -116,7 +126,9 @@ impl DrawList {
 
     pub fn cull_filter(self) -> u32 {
         match self {
-            Self::SunShadow { casters, .. } => casters.cull_filter(),
+            Self::SunShadow { casters, .. } | Self::LocalShadow { casters, .. } => {
+                casters.cull_filter()
+            }
             Self::SkyCover(casters) => {
                 casters.cull_filter() | CULL_FILTER_STATIC_ONLY | CULL_FILTER_STOPS_RAIN
             }

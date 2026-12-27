@@ -41,13 +41,13 @@ float2 SunNoise(uint2 Pixel) {
 float2 TraceMain(FullscreenOutput Input) : SV_Target0 {
     const GpuSceneGlobals Globals = Scene.Globals[0];
     const uint2 Pixel = uint2(Input.Position.xy);
-    const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
+    const float2 Uv = (float2(Pixel) + 0.5) * Push.Screen.InverseResolution;
     const float DeviceDepth = SampleDeviceDepth(Uv);
     const float3 P = ScreenViewFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
     float Open = 1.0;
     float PenumbraM = 0.0;
     if (DeviceDepth < 1.0) {
-        const float3 ViewN = ReconstructScreenViewNormal(Uv, P, Push.DepthInverseResolution);
+        const float3 ViewN = ReconstructScreenViewNormal(Uv, P, Push.Screen.InverseResolution);
         const float3 N = CameraRelativeFromScreenView(Globals, ViewN);
         const float3 Origin = CameraRelativeFromScreenView(Globals, P) + N * RayStartOffsetM(P.z);
         const float3 L = normalize(Globals.DirectionToSunAndIntensity.xyz);
@@ -72,7 +72,7 @@ float2 TraceMain(FullscreenOutput Input) : SV_Target0 {
 [shader("fragment")]
 float FilterMain(FullscreenOutput Input) : SV_Target0 {
     const uint2 Pixel = uint2(Input.Position.xy);
-    const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
+    const float2 Uv = (float2(Pixel) + 0.5) * Push.Screen.InverseResolution;
     const float4 Center = LoadTraced(Uv);
     const float Turn = SunNoise(Pixel).x * 2.0 * Pi;
     const float RadiusPixels = FindFilterRadiusPixels(Uv, Center, Turn, 0.0);

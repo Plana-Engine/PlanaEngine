@@ -134,6 +134,7 @@ impl SkyCover {
             let frustum = Frustum::new(view_projection).without_near_side();
             CasterKind::ALL.map(|casters| CullView {
                 list: DrawList::SkyCover(casters),
+                leaves_out_light_sources: false,
                 frustum,
             })
         })

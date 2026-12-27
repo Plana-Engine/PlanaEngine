@@ -6,7 +6,7 @@ use plana_core::math::Vec3;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RenderPipeline, RenderRecipe, TargetTexture};
 
-use super::{draw_fullscreen, draw_fullscreen_with};
+use super::{begin_fullscreen, draw_fullscreen, finish_fullscreen};
 use crate::clouds::{clouds_of, look_alike};
 use crate::gpu_types::{
     AIR_TABLE_HEIGHT, AIR_TABLE_SLICES, AIR_TABLE_WIDTH, CLOUD_NOISE_DIMENSION, CLOUD_NOISE_MIPS,
@@ -553,8 +553,10 @@ impl SkyLight {
                     face_index,
                     clouds: atmosphere.clouds,
                 };
-                let groups = [(0, textures), (3, &group)];
-                draw_fullscreen_with(encoder, face, pipeline, &groups, &constants);
+                let mut pass = begin_fullscreen(encoder, [face]);
+                pass.set_pipeline(&pipeline.pipeline);
+                pass.set_bind_group(0, textures, &[]);
+                finish_fullscreen(&mut pass, Some(&group), &constants);
             }
         }
         Ok(())

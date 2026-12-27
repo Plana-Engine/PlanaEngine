@@ -11,11 +11,11 @@ use plana_core::string_id::StringId;
 use plana_rhi::wgpu;
 use plana_rhi::{
     BindResource, ComputePipeline, Gpu, Readback, RenderPipeline, RenderRecipe, ShaderEntry,
-    StorageBuffer, TargetTexture,
+    StorageBuffer,
 };
 
-use super::effect_image::{EffectImage, REACTIVE_FORMAT, REFRACTION_FORMAT};
-use super::surfaces::HDR_FORMAT;
+use super::particle_refraction::SHIFT_FORMAT;
+use super::surfaces::SurfaceTargets;
 use super::{SharedGroups, TRANSMITTANCE_BLEND, color_attachment};
 use crate::assets::GpuAssets;
 use crate::geometry::{MeshPart, Winding};
@@ -30,6 +30,7 @@ use crate::materials::BuiltinMaterial;
 use crate::particle_emitters::{EmitterTextures, gpu_emitter};
 use crate::particle_slots::{GpuStep, ParticleSlots};
 use crate::scene::{BuiltinMesh, ParticleEmitter, ParticleShape, RenderScene};
+use crate::surface_pipelines::{HDR_FORMAT, REACTIVE_FORMAT};
 use crate::transparent_order::{Transparent, TransparentItem, TransparentRun};
 use crate::uploads::Urgency;
 
@@ -227,7 +228,7 @@ impl Particles {
         };
         let draw = RenderRecipe {
             vertex: ShaderEntry::new("Particles", "VertexMain"),
-            targets: &[HDR_FORMAT, REACTIVE_FORMAT, REFRACTION_FORMAT].map(target),
+            targets: &[HDR_FORMAT, REACTIVE_FORMAT, SHIFT_FORMAT].map(target),
             ..RenderRecipe::fullscreen("Particles", "FragmentMain")
         };
         Ok(Self {
@@ -574,9 +575,8 @@ impl Particles {
         encoder: &mut wgpu::CommandEncoder,
         shared: &SharedGroups,
         run: usize,
-        color: &TargetTexture,
-        reactive: &mut EffectImage,
-        refraction: &mut EffectImage,
+        targets: &SurfaceTargets,
+        shift: &wgpu::TextureView,
     ) {
         let Some(frame) = &self.frame else {
             return;
@@ -598,9 +598,9 @@ impl Particles {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("particles"),
             color_attachments: &[
-                Some(color_attachment(&color.view, None)),
-                Some(reactive.attachment()),
-                Some(refraction.attachment()),
+                Some(color_attachment(&targets.color.view, None)),
+                Some(color_attachment(&targets.reactive.view, None)),
+                Some(color_attachment(shift, None)),
             ],
             ..Default::default()
         });

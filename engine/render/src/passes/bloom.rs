@@ -5,10 +5,10 @@ use plana_core::error::Result;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RenderPipeline, TargetTexture};
 
-use super::surfaces::HDR_FORMAT;
 use super::{draw_fullscreen, fullscreen_light_pipeline};
 use crate::gpu_types::BloomPushConstants;
 use crate::settings::BloomSettings;
+use crate::surface_pipelines::HDR_FORMAT;
 
 pub struct Bloom {
     prefilter: RenderPipeline,

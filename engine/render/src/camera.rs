@@ -66,6 +66,10 @@ impl Camera {
         }
     }
 
+    pub fn is_orthographic(&self) -> bool {
+        matches!(self.projection, Projection::Orthographic { .. })
+    }
+
     pub fn view_shape(&self) -> ViewShape {
         let of_height = |half: f32| Vec2::new(half * self.safe_aspect_ratio(), half);
         match self.projection {
@@ -112,4 +116,17 @@ impl Camera {
             direction: (forward + across(shape.half_slope)).normalize(),
         }
     }
+}
+
+/// The view through a face of a cube map, in the order of the faces of a cube texture.
+pub fn cube_face_view(face: u32, eye: Vec3) -> Mat4 {
+    let (direction, up) = match face {
+        0 => (Vec3::RIGHT, Vec3::UP),
+        1 => (-Vec3::RIGHT, Vec3::UP),
+        2 => (Vec3::UP, -Vec3::FORWARD),
+        3 => (-Vec3::UP, -Vec3::FORWARD),
+        4 => (-Vec3::FORWARD, Vec3::UP),
+        _ => (Vec3::FORWARD, Vec3::UP),
+    };
+    Mat4::look_to_rh(eye, direction, up)
 }

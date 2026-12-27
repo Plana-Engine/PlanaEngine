@@ -6,13 +6,13 @@ use plana_core::math::{Mat4, Vec3, Vec4, mix};
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, ComputePipeline, Gpu, RenderPipeline, RenderRecipe, ShaderEntry};
 
-use super::surfaces::HDR_FORMAT;
 use super::taa::halton;
 use super::{SharedGroups, TRANSMITTANCE_BLEND, color_attachment};
 use crate::globals::FrameView;
 use crate::gpu_types::{FOG_BEAM_METHOD_MASK, FOG_FLAG_XY_JITTER, GpuFogParams, columns};
 use crate::scene::RenderScene;
 use crate::settings::WeatherSettings;
+use crate::surface_pipelines::HDR_FORMAT;
 
 /// Of the weather's fog, which `VolumetricSettings` know nothing about.
 const WEATHER_RANGE_M: f32 = 160.0;

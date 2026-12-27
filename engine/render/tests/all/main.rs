@@ -1,7 +1,12 @@
 mod camera;
+mod decals;
+mod light_clusters;
+mod lighting;
+mod local_shadows;
 mod particles;
 mod pictures;
 mod post_process;
+mod rays;
 mod sky;
 mod ui;
 mod world_effects;
