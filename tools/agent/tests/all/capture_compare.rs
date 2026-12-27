@@ -110,7 +110,7 @@ fn an_edit_that_changed_nothing_is_told_from_a_weak_one() {
     assert!(warning.contains("did not reach this picture"), "{warning}");
     assert!(captures.compare(BEFORE).is_err());
 
-    let mut after = before.clone();
+    let mut after = before;
     for pixel in after.rgba8.as_chunks_mut::<4>().0 {
         pixel[..3].fill(105);
     }

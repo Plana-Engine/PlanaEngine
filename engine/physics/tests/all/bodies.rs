@@ -104,7 +104,7 @@ fn locked_axes_keep_a_body_from_moving_or_turning_along_them() {
     };
     let height_and_turn = LockedAxes {
         lock_rotation_y: true,
-        ..height.clone()
+        ..height
     };
     stage.world.insert(locked, height_and_turn);
     stage.step(30);

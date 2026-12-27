@@ -232,6 +232,8 @@ fn write_locomotion_input(
             (asked.facing_yaw_rad).map(|yaw| Radians(yaw_rad_of(to_local(yaw_forward(yaw.0)))));
         input.local_move_limits = ground_move_limits_of(character, asked);
         input.crouching = run.state == CharacterMovementState::Crouching;
+        input.falling = run.state == CharacterMovementState::Falling;
+        input.vertical_speed_mps = to_local(run.move_velocity_mps()).y;
         (input.posture, input.on_ground) = posture_of(Some(run), ragdoll, held.is_some());
     }
 }

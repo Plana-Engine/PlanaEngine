@@ -86,7 +86,7 @@ pub fn fetch_text(url: &str, stop: &AtomicBool) -> Result<String> {
         text.extend(piece);
         Ok(())
     })?;
-    String::from_utf8(text).map_err(|_| Error::invalid(format!("{url} is not text")))
+    String::from_utf8(text).map_err(|error| Error::invalid(format!("{url} is not text: {error}")))
 }
 
 /// How many bytes `download` will bring, without bringing them.
