@@ -92,19 +92,14 @@ def files() -> dict[str, bytes]:
         for y, row in enumerate(gray)
     ]
     sprite = {"Type": "Sprite", "BlendMode": "Additive", "EmissiveNits": 500}
-    first_values = [
+    initial = [
         {"Type": "Lifetime", "Sec": 0.5},
         {"Type": "ConeVelocity", "HalfAngleDeg": 20, "SpeedMps": 2},
         {"Type": "Size", "M": 0.2},
     ]
     sparks = [
-        {"Name": "sparks", "MaxParticles": 64, "Spawn": {"RatePerSec": 60}, "Init": first_values, "Render": sprite},
-        {
-            "Name": "smoke",
-            "Spawn": {"RatePerSec": 10},
-            "Init": [first_values[0], first_values[2]],
-            "Render": {"Type": "Sprite"},
-        },
+        {"Name": "sparks", "MaxParticles": 64, "Spawn": {"RatePerSec": 60}, "Init": initial, "Render": sprite},
+        {"Name": "smoke", "Spawn": {"RatePerSec": 10}, "Init": [initial[0], initial[2]], "Render": {"Type": "Sprite"}},
     ]
     wait = {
         "Tool": "entity_inspect",
