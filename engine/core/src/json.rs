@@ -244,6 +244,16 @@ impl Json {
             members.remove(key);
         }
     }
+    /// Puts the values of `patch` over these, object by object.
+    pub fn merge(&mut self, patch: &Json) {
+        for (key, value) in patch.members() {
+            if value.is_object() {
+                self.entry_object(key).merge(value);
+            } else {
+                self.set(key, value.clone());
+            }
+        }
+    }
     /// # Panics
     /// When the value is neither an array nor null.
     pub fn push(&mut self, element: impl Into<Json>) {
