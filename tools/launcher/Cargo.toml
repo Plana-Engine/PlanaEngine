@@ -15,9 +15,10 @@ name = "plana_launcher"
 doc = false
 
 [dependencies]
+# What the downloads use already.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.23"
 log.workspace = true
-p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 plana_core.workspace = true
 plana_platform.workspace = true
 

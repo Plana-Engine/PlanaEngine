@@ -7,8 +7,11 @@ use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
 use plana_platform::input_actions::{InputBindingsParams, UI_INPUT_CONTEXT};
 use plana_runtime::runtime::Runtime;
+use plana_world::scene::SCHEMA_VERSION;
 
-use crate::arena::{ARENA, ArenaGame, CAVE, CRATE, Disk, POST, Play, TICK_SEC, write, write_text};
+use crate::arena::{
+    ARENA, ArenaGame, CAVE, CRATE, Disk, POST, Play, TICK_SEC, file, write, write_text,
+};
 
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-9
@@ -40,6 +43,29 @@ fn a_scene_that_does_not_load_leaves_the_open_one() {
         assert!(error.message.contains(problem), "{error}");
         assert_eq!(play.simulation_state_hash(), hash);
         assert_eq!(play.scene_path(), Some(ARENA));
+    }
+}
+
+#[test]
+fn the_report_says_when_a_scene_needs_another_game() {
+    let mut play = Play::new();
+    let own_game = play.game_name().unwrap().to_owned();
+    for (needed, is_missing) in [
+        (None, false),
+        (Some(&*own_game), false),
+        (Some("pond"), true),
+    ] {
+        let mut scene = file(i64::from(SCHEMA_VERSION), Vec::new());
+        if let Some(game) = needed {
+            scene.set("RequiredGameModule", game);
+        }
+        let path = "game://scenes/needy.scene.json";
+        write_text(&play, path, &scene.to_canonical_text());
+        play.load_scene(path).unwrap();
+        assert_eq!(play.world.required_game_module.as_deref(), needed);
+        let game = play.inspect_part("game").unwrap();
+        assert_eq!(game.get("SceneRequired").as_str(), needed);
+        assert_eq!(game.get("SceneMismatch").as_bool(), Some(is_missing));
     }
 }
 
