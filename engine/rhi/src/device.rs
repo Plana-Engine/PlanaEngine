@@ -9,6 +9,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_platform::crash::catch_panic;
 use wgpu::Features;
 
 use crate::bind_groups::BindGroups;
@@ -262,10 +263,22 @@ impl Gpu {
             submission_index: Some(frame),
             timeout: None,
         });
-        self.device
-            .poll(poll)
-            .map_err(|error| unusable(format!("The graphics device did not answer: {error}")))?;
+        self.poll(poll)?;
         self.check()
+    }
+
+    /// Lets wgpu notice what the graphics card has finished. It panics on a lost device.
+    pub(crate) fn poll(&self, poll: wgpu::PollType) -> Result<()> {
+        let polled = catch_panic(|| self.device.poll(poll)).and_then(|polled| {
+            polled.map_err(|error| Error::new(ErrorCode::Internal, error.to_string()))
+        });
+        polled.map(drop).or_else(|error| {
+            self.check()?;
+            let error = error.message;
+            Err(unusable(format!(
+                "The graphics device did not answer: {error}"
+            )))
+        })
     }
 
     /// For a new pipeline.
@@ -450,9 +463,7 @@ impl Gpu {
             unusable(format!("The graphics device gave nothing back: {error}"))
         };
         buffer.map_async(wgpu::MapMode::Read, .., |_| {});
-        self.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|error| lost(&error))?;
+        self.poll(wgpu::PollType::wait_indefinitely())?;
         let view = buffer.get_mapped_range(..).map_err(|error| lost(&error))?;
         Ok(view.to_vec())
     }
@@ -461,9 +472,8 @@ impl Gpu {
 /// What the owner of the device drops after it may still be in use where wgpu does not see it.
 impl Drop for Gpu {
     fn drop(&mut self) {
-        if let Err(error) = self.device.poll(wgpu::PollType::wait_indefinitely()) {
-            log::warn!("The graphics device did not finish its work: {error}");
-        }
+        // It only fails on a lost device, which has been told of.
+        _ = self.poll(wgpu::PollType::wait_indefinitely());
         self.save_pipelines();
     }
 }
