@@ -111,3 +111,15 @@ fn a_shader_is_never_kept_under_the_text_that_its_import_got_while_it_was_built(
         assert!(built.spirv == expected, "{name}");
     }
 }
+
+#[test]
+fn a_shader_that_was_saved_just_now_is_cooked() {
+    let folder = tempfile::tempdir().unwrap();
+    let Some(compiler) = compiler_for(folder.path()) else {
+        return;
+    };
+    write_shader(folder.path(), "public uint Shared(uint A) { return A; }");
+    let cooked = folder.path().join("cooked");
+    compiler.cook(&["Small".into()], &cooked).unwrap();
+    assert!(cooked.join("Small.spv").exists());
+}

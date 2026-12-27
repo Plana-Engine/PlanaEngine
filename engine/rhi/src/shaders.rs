@@ -269,6 +269,20 @@ impl ShaderCompiler {
         read_build(&files, title).ok()
     }
 
+    /// Moves a build to its place. Without `made_of` nothing vouches for it, and it is built again next time, as it is
+    /// when this fails.
+    fn keep(files: &Path, place: &Path, made_of: Option<String>) {
+        let _ = std::fs::remove_file(place.with_extension("sources"));
+        let move_over =
+            |kind: &str| std::fs::rename(files.with_extension(kind), place.with_extension(kind));
+        let is_kept = ["spv", "json"].into_iter().try_for_each(move_over).is_ok();
+        if let Some(made_of) = made_of.filter(|_| is_kept) {
+            // Last, as it vouches for the others.
+            let _ = std::fs::write(files.with_extension("sources"), made_of)
+                .and_then(|()| move_over("sources"));
+        }
+    }
+
     /// `None` when one of them is gone.
     fn hash_sources(&self, sources: &[PathBuf]) -> Option<String> {
         let mut hash = Sha256::new();
@@ -325,20 +339,14 @@ impl ShaderCompiler {
         let rule = read_file(&sources_file)?;
         let sources = list_sources(&String::from_utf8_lossy(&rule));
         let hash = self.hash_sources(&sources);
-        if let Some(hash) = hash.filter(|_| are_older(&sources, started)) {
-            let mut made_of = hash;
-            for source in &sources {
-                made_of.push('\n');
-                made_of.push_str(&source.to_string_lossy());
-            }
-            let cached = self.files_of(shader, title);
-            // Last the sources, which vouch for the others. If this fails, the shader is only built again next time.
-            let _ = std::fs::write(files.with_extension("sources"), made_of).and_then(|()| {
-                ["spv", "json", "sources"].iter().try_for_each(|kind| {
-                    std::fs::rename(files.with_extension(kind), cached.with_extension(kind))
-                })
-            });
-        }
+        let made_of = hash.filter(|_| are_older(&sources, started)).map(|hash| {
+            let sources = sources.iter().map(|source| source.to_string_lossy());
+            std::iter::once(hash.into())
+                .chain(sources)
+                .collect::<Vec<_>>()
+                .join("\n")
+        });
+        Self::keep(&files, &self.files_of(shader, title), made_of);
         Ok(built)
     }
 }
