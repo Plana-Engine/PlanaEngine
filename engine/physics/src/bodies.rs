@@ -18,6 +18,7 @@ use crate::components::{
 };
 use crate::convert::{pose, vector};
 use crate::layers::Layers;
+use crate::limbs::ActiveRagdoll;
 use crate::shapes::{ColliderShape, ShapeBuilder};
 use crate::tag::Tag;
 use crate::walker::Character;
@@ -66,6 +67,9 @@ pub struct Simulation {
     pub(crate) rapier: RapierWorld,
     pub(crate) bodies: BTreeMap<EntityId, Body>,
     pub(crate) characters: BTreeMap<EntityId, Character>,
+    pub(crate) ragdolls: BTreeMap<EntityId, ActiveRagdoll>,
+    /// Those of which the world does not know yet, with the velocity they started with.
+    pub(crate) started_ragdolls: BTreeMap<EntityId, Vec3>,
     pub(crate) contacts: Vec<CollisionMessage>,
     pub(crate) steps: u64,
 }
@@ -85,6 +89,8 @@ impl Clone for Simulation {
             rapier,
             bodies: self.bodies.clone(),
             characters: self.characters.clone(),
+            ragdolls: self.ragdolls.clone(),
+            started_ragdolls: self.started_ragdolls.clone(),
             contacts: self.contacts.clone(),
             steps: self.steps,
         }
@@ -97,6 +103,8 @@ impl Default for Simulation {
             rapier: RapierWorld::new(),
             bodies: BTreeMap::new(),
             characters: BTreeMap::new(),
+            ragdolls: BTreeMap::new(),
+            started_ragdolls: BTreeMap::new(),
             contacts: Vec::new(),
             steps: 0,
         }

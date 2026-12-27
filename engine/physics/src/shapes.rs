@@ -234,14 +234,12 @@ fn height_field(terrain: &Terrain, scale: Vec3) -> SharedShape {
     shape
 }
 
-/// Three corners per triangle, from the origin.
-pub(crate) fn append_triangles(
-    collider: &rapier3d_f64::prelude::Collider,
-    origin: Vector,
-    triangles: &mut Vec<Vec3>,
-) {
+/// The corners and the triangles of a closed or open surface.
+pub(crate) fn triangles_of(
+    shape: &dyn rapier3d_f64::prelude::Shape,
+) -> Option<(Vec<Vector>, Vec<[u32; 3]>)> {
     const ROUND_SIDES: u32 = 16;
-    let (corners, indices) = match collider.shape().as_typed_shape() {
+    Some(match shape.as_typed_shape() {
         TypedShape::Ball(shape) => shape.to_trimesh(ROUND_SIDES, ROUND_SIDES / 2),
         TypedShape::Capsule(shape) => shape.to_trimesh(ROUND_SIDES, ROUND_SIDES / 4),
         TypedShape::Cylinder(shape) => shape.to_trimesh(ROUND_SIDES),
@@ -249,7 +247,18 @@ pub(crate) fn append_triangles(
         TypedShape::ConvexPolyhedron(shape) => shape.to_trimesh(),
         TypedShape::TriMesh(shape) => (shape.vertices().to_vec(), shape.indices().to_vec()),
         TypedShape::HeightField(shape) => shape.to_trimesh(),
-        _ => return,
+        _ => return None,
+    })
+}
+
+/// Three corners per triangle, from the origin.
+pub(crate) fn append_triangles(
+    collider: &rapier3d_f64::prelude::Collider,
+    origin: Vector,
+    triangles: &mut Vec<Vec3>,
+) {
+    let Some((corners, indices)) = triangles_of(collider.shape()) else {
+        return;
     };
     let corners: Vec<Vec3> = (corners.iter())
         .map(|corner| vec3_of(collider.position().transform_point(*corner) - origin))

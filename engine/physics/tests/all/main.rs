@@ -5,6 +5,7 @@ mod characters;
 mod colliders;
 mod components;
 mod queries;
+mod ragdolls;
 mod sensors;
 mod snapshots;
 mod walking;

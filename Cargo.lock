@@ -1257,6 +1257,7 @@ dependencies = [
  "log",
  "plana_asset",
  "plana_core",
+ "plana_platform",
  "plana_world",
  "rapier3d-f64",
 ]
