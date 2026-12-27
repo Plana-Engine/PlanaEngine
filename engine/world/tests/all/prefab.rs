@@ -61,10 +61,10 @@ fn edited(edit: impl FnOnce(&mut Json)) -> Json {
     file
 }
 fn entry(file: &mut Json, place: usize) -> &mut Json {
-    file.entry("Entities").at_mut(place)
+    &mut file["Entities"][place]
 }
 fn parts(file: &mut Json, place: usize) -> &mut Json {
-    entry(file, place).entry("Components")
+    &mut entry(file, place)["Components"]
 }
 fn pending(root: &str) -> PendingSpawn {
     PendingSpawn {
@@ -103,10 +103,8 @@ fn the_uuids_of_an_instance_come_from_its_root_and_links_follow() {
     );
     let barrel = first[1].uuid;
     assert!(barrel != uuid(BARREL) && barrel == gun.instance_uuid(first_root, uuid(BARREL)));
-    let link = |place: usize, component, field| {
-        first[place]
-            .components
-            .get(component)
+    let link = |place: usize, component: &str, field| {
+        first[place].components[component]
             .str_or(field, "")
             .to_owned()
     };
@@ -149,10 +147,10 @@ fn a_broken_prefab_is_refused_with_the_reason() {
     });
     refused("exactly one root", &|file| parts(file, 1).remove("ChildOf"));
     refused("not an entity of this prefab", &|file| {
-        parts(file, 1).entry("ChildOf").set("Parent", OUTSIDE);
+        parts(file, 1)["ChildOf"].set("Parent", OUTSIDE);
     });
     refused("cycle", &|file| {
-        parts(file, 1).entry("ChildOf").set("Parent", SIGHT);
+        parts(file, 1)["ChildOf"].set("Parent", SIGHT);
     });
     refused("NoSuchThing", &|file| {
         parts(file, 2).set("NoSuchThing", Json::object());
@@ -167,9 +165,7 @@ fn a_broken_prefab_is_refused_with_the_reason() {
         parts(file, 1).set("RigidBody", Json::object());
     });
     refused("DepthOfField.FocusTarget", &|file| {
-        parts(file, 0)
-            .entry("DepthOfField")
-            .set("FocusTarget", OUTSIDE);
+        parts(file, 0)["DepthOfField"].set("FocusTarget", OUTSIDE);
     });
 }
 
@@ -448,9 +444,7 @@ fn each_link_of_a_list_follows_its_instance_and_must_be_in_the_prefab() {
     world.register_component::<WatchList>();
     let watching = |second: &str| {
         edited(|file| {
-            parts(file, 2)
-                .entry("WatchList")
-                .set("Watched", vec![BARREL, second]);
+            parts(file, 2)["WatchList"].set("Watched", vec![BARREL, second]);
         })
     };
     let gun = read(&watching(SIGHT)).unwrap();
@@ -459,10 +453,7 @@ fn each_link_of_a_list_follows_its_instance_and_must_be_in_the_prefab() {
         instance[1].uuid.to_string(),
         instance[2].uuid.to_string(),
     ]);
-    assert_eq!(
-        *instance[0].components.get("WatchList").get("Watched"),
-        expected
-    );
+    assert_eq!(instance[0].components["WatchList"]["Watched"], expected);
     let error = message(read(&watching(OUTSIDE)));
     assert!(
         error.contains("WatchList.Watched[1]") && error.contains("not an entity of this prefab")

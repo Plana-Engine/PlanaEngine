@@ -339,7 +339,7 @@ impl Runtime {
     }
 
     fn note_dropped_time(&mut self, dropped_sec: f64) {
-        if dropped_sec <= 0.0 {
+        if dropped_sec <= 0.0 || self.simulation.paused {
             return;
         }
         if self.stats.frames_with_dropped_time == 0 {

@@ -29,7 +29,7 @@ impl Default for GlbWriter {
 impl GlbWriter {
     /// Appends to an array of the root and returns the element's index.
     pub fn append(&mut self, name: &str, element: Json) -> u32 {
-        let elements = self.root.entry(name);
+        let elements = &mut self.root[name];
         if !elements.is_array() {
             *elements = Json::array();
         }

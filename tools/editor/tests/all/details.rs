@@ -197,7 +197,7 @@ fn an_optional_field_is_set_on_every_selected_entity_and_edited_only_while_set()
     let saturation = |yard: &Yard, uuid| {
         let pool = yard.world().pool_by_name("PostProcessVolume").unwrap();
         let volume = pool.read_json(yard.find(uuid), FieldFilter::Saved);
-        volume.unwrap().get("ColorGrading.Saturation").as_f64()
+        volume.unwrap()["ColorGrading.Saturation"].as_f64()
     };
     yard.select(&[FIRST]);
     let tick = yard.in_row(&label, 0.0) + Vec2::new(33.0, 0.0);

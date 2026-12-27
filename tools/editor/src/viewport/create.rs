@@ -295,7 +295,7 @@ impl EditorContext<'_> {
         let Ok(spawned) = self.invoke("entity_spawn", &params) else {
             return;
         };
-        let uuid = spawned.get("Uuid").as_str().and_then(Uuid::parse);
+        let uuid = spawned["Uuid"].as_str().and_then(Uuid::parse);
         self.select_uuids(uuid.as_slice());
         self.say_with("editor.status.created", [("name", name.into())]);
         if let (Some(used), Some(SecondOne::Unused(note))) = (used_name, kind.second_one) {

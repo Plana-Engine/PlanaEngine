@@ -60,7 +60,7 @@ struct EditState {
 
 impl Leftover {
     pub fn entity_count(&self) -> usize {
-        self.scene_edits.get("Entities").elements().len()
+        self.scene_edits["Entities"].elements().len()
     }
 }
 

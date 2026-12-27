@@ -192,7 +192,7 @@ fn letters_that_a_font_lacks_come_from_the_default_font() {
     texts.test.set(label, r#"{"Text": {"Style": "missing"}}"#);
     let shown = texts.shown(label);
     assert_eq!((shown.line_count, shown.glyphs.len()), (1, 11));
-    assert_eq!(texts.test.ui.inspect().get("Fonts").as_u64(), Some(2));
+    assert_eq!(texts.test.ui.inspect()["Fonts"].as_u64(), Some(2));
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn a_full_glyph_atlas_is_emptied_and_every_text_placed_again() {
             .test
             .set_strings(&format!(r#"{{"text": "{string}"}}"#));
         assert_eq!(texts.shown(label).glyphs.len(), 6);
-        let count = texts.test.ui.inspect().get("AtlasGlyphs").as_u64().unwrap();
+        let count = texts.test.ui.inspect()["AtlasGlyphs"].as_u64().unwrap();
         was_emptied |= count < last_count;
         last_count = count;
         for glyph in &texts.test.text(label).glyphs {

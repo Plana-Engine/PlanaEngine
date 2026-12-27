@@ -26,7 +26,7 @@ fn an_fbx_character_cooks_into_meters_and_y_up_with_its_clip_and_morph() {
     let skeleton = folder.load::<Skeleton>("engine://models/walk/skeleton");
     assert_eq!(skeleton.joints.len(), 2);
     let bind = skeleton.bind_model_matrices();
-    let place = |joint| bind[skeleton.find_joint(joint).unwrap() as usize].0[3];
+    let place = |joint| bind[skeleton.find_joint(joint).unwrap() as usize].w_axis;
     assert_near(place("Hips").y, 1.0, 1e-5);
     assert_near(place("Spine").y, 1.5, 1e-5);
     assert_near(place("Spine").z, 0.0, 1e-5);

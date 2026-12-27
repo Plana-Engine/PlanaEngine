@@ -135,7 +135,7 @@ fn act_hero(
         } else {
             Degrees(0.0)
         };
-        let facing = Quat::from_axis_angle(Vec3::UP, Radians::from(acting.yaw + turn).0);
+        let facing = Quat::from_axis_angle(Vec3::Y, Radians::from(acting.yaw + turn).0);
         place.edit(|place| place.rotation = place.rotation.slerp(facing, blend));
     }
 }

@@ -83,13 +83,7 @@ fn a_loaded_scene_has_it_and_a_saved_one_does_not() {
     load_scene(&mut world, &parse(&scene)).unwrap();
     assert!(has_focus(&world, world.find_by_name("Camera").unwrap()));
     let saved = scene_to_json(&world);
-    assert!(
-        !saved
-            .get("Entities")
-            .at(0)
-            .get("Components")
-            .contains("DepthOfFieldRuntime")
-    );
+    assert!(!saved["Entities"][0]["Components"].contains("DepthOfFieldRuntime"));
     let mut reloaded = World::new(1);
     load_scene(&mut reloaded, &saved).unwrap();
     assert!(has_focus(

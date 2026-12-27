@@ -45,7 +45,7 @@ fn a_change_of_state_does_not_pop_and_the_feet_of_a_walk_are_locked() {
         let after = mannequin.stage.model_matrices(mannequin.entity).to_vec();
         let steps = after.iter().zip(&before);
         let largest_step_m = steps
-            .map(|(after, before)| distance(after.0[3].xyz(), before.0[3].xyz()))
+            .map(|(after, before)| distance(after.w_axis.truncate(), before.w_axis.truncate()))
             .fold(0.0, f32::max);
         (largest_step_m, has_locked, after)
     };
@@ -267,7 +267,7 @@ fn names_that_the_graph_lacks_are_reported_once_and_an_override_clip_plays() {
     let world = &mannequin.stage.world;
     let engine: &AnimationEngine = world.service().unwrap();
     let shown = engine.inspect_entity(world, entity);
-    assert_eq!(shown.get("ActiveClip").as_str(), Some(clip.as_str()));
+    assert_eq!(shown["ActiveClip"].as_str(), Some(clip.as_str()));
 }
 
 #[test]

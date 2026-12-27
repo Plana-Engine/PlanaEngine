@@ -549,7 +549,7 @@ fn a_tilted_cylinder_is_drawn_around_its_own_axis() {
     };
     let center = [3.0, 2.0, -1.0];
     let pipe = stage.spawn(center, pipe);
-    let onto_z = Quat::from_axis_angle(Vec3::RIGHT, FRAC_PI_2);
+    let onto_z = Quat::from_axis_angle(Vec3::X, FRAC_PI_2);
     stage.edit(pipe, |transform| transform.rotation = onto_z);
     stage.step(1);
     let lines = draw(&mut stage);
@@ -590,13 +590,10 @@ fn every_kind_of_shape_is_drawn_and_inspected() {
     stage.step(1);
     let physics = stage.world.service::<PhysicsWorld>().unwrap();
     let shown = physics.inspect(&stage.world);
-    assert_eq!(*shown.get("TotalBodies"), Json::from(2));
-    assert_eq!(
-        *shown.get("Characters").at(0).get("State"),
-        Json::from("Falling")
-    );
+    assert_eq!(shown["TotalBodies"], Json::from(2));
+    assert_eq!(shown["Characters"][0]["State"], Json::from("Falling"));
     let shown = physics.inspect_entity(&stage.world, body);
-    assert_eq!(*shown.get("RigidBody").get("Layer"), Json::from("default"));
+    assert_eq!(shown["RigidBody"]["Layer"], Json::from("default"));
     let shown = physics.inspect_entity(&stage.world, hero);
-    assert_eq!(*shown.get("Character").get("Grounded"), Json::from(false));
+    assert_eq!(shown["Character"]["Grounded"], Json::from(false));
 }

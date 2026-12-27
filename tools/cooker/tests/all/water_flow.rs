@@ -124,8 +124,8 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
     assert_eq!(again.cooked_path, first.cooked_path);
 
     let manifest = folder.manifest();
-    let surface_entry = manifest.get("Assets").get(&first.surface_mesh_key);
-    let surface_file = surface_entry.get("CookedPath").as_str().unwrap();
+    let surface_entry = &manifest["Assets"][&first.surface_mesh_key];
+    let surface_file = surface_entry["CookedPath"].as_str().unwrap();
     fs::remove_file(folder.path(surface_file)).unwrap();
     assert!(cook().fresh.is_some());
 }

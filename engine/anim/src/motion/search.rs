@@ -171,7 +171,7 @@ impl MotionDatabase {
         let mut root = MotionRoot::of_hips(&shown.hips_model, self.hips_bind_rotation);
         root.yaw_rad = shown.facing_yaw_rad.unwrap_or(root.yaw_rad);
         let track = Track {
-            hips: vec![shown.previous_hips_m, shown.hips_model.0[3].xyz()],
+            hips: vec![shown.previous_hips_m, shown.hips_model.w_axis.truncate()],
             feet: array::from_fn(|foot| vec![shown.previous_feet_m[foot], shown.feet_m[foot]]),
             roots: vec![root, root],
         };

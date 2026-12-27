@@ -76,7 +76,7 @@ fn bounds_of(vertices: &[StaticVertex], indices: impl Iterator<Item = u32> + Clo
 }
 
 pub fn encode_octahedral_normal(normal: Vec3) -> u32 {
-    let mut n = safe_normalize(normal, Vec3::UP);
+    let mut n = safe_normalize(normal, Vec3::Y);
     let absolute_sum = n.x.abs() + n.y.abs() + n.z.abs();
     n /= max(absolute_sum, 1e-8);
     let mut oct = [n.x, n.y];
@@ -359,11 +359,11 @@ fn generate_tangents(corners: &mut [StaticVertex], sources: &[u32]) {
         if direction == Vec3::ZERO {
             let normal = Vec3::from(corner.normal);
             let across = if normal.y.abs() < 0.99 {
-                Vec3::UP
+                Vec3::Y
             } else {
-                Vec3::RIGHT
+                Vec3::X
             };
-            direction = safe_normalize(across.cross(normal), Vec3::RIGHT);
+            direction = safe_normalize(across.cross(normal), Vec3::X);
         }
         // glTF's V points down the image, a normal map's Y up.
         let sign = -w;

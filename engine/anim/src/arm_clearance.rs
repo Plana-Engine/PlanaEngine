@@ -2,7 +2,7 @@
 //! proportions puts them inside it.
 
 use plana_asset::humanoid::{Avatar, BoneId};
-use plana_core::math::{Quat, Vec3, mix};
+use plana_core::math::{Quat, Vec3, mix, normalize_or_identity};
 
 use crate::pose::{JointCapsule, JointTransform};
 
@@ -197,7 +197,12 @@ fn push_out_m(
 fn turn_between(from: Vec3, to: Vec3) -> Quat {
     let lengths = (from.dot(from) * to.dot(to)).sqrt();
     let axis = from.cross(to);
-    Quat::from_xyzw(axis.x, axis.y, axis.z, lengths + from.dot(to)).normalize()
+    normalize_or_identity(Quat::from_xyzw(
+        axis.x,
+        axis.y,
+        axis.z,
+        lengths + from.dot(to),
+    ))
 }
 
 fn limit_swing(swing: Quat) -> Quat {

@@ -86,9 +86,7 @@ fn a_clip_player_poses_the_skeleton_and_an_animator_alone_holds_the_bind_pose() 
     let shown: &SkinnedMeshRuntime = stage.world.expect(still);
     assert_eq!(shown.local_poses.len(), shown.model_matrices.len());
     for skin in shown.skinning_matrices.matrices() {
-        for (column, identity) in skin.0.iter().zip(Mat4::IDENTITY.0) {
-            assert!((*column - identity).length() < 1e-4, "{skin:?}");
-        }
+        assert!(skin.abs_diff_eq(Mat4::IDENTITY, 1e-4), "{skin:?}");
     }
     assert!(stage.pose_distance_m(still, running) > 0.1);
 }
@@ -125,7 +123,7 @@ fn the_swing_state_follows_the_spring_bone_component_and_is_never_saved() {
     assert!(simulation.initialized);
     let has_state = |stage: &Stage, filter| {
         let entity = stage.world.entity_to_json(heroine, filter);
-        entity.get("Components").contains("SpringBoneRuntime")
+        entity["Components"].contains("SpringBoneRuntime")
     };
     assert!(has_state(&stage, FieldFilter::All));
     assert!(!has_state(&stage, FieldFilter::Saved));
@@ -168,7 +166,7 @@ fn a_character_driven_by_a_timeline_shows_its_clip_alone() {
             stage.model_matrices(standing),
         );
         for (shown, expected) in shown.iter().zip(expected) {
-            let distance_m = (shown.0[3].xyz() - expected.0[3].xyz()).length();
+            let distance_m = (shown.w_axis.truncate() - expected.w_axis.truncate()).length();
             assert!(distance_m < 1e-3, "tick {tick}: {distance_m} m");
         }
     }
@@ -227,7 +225,7 @@ fn followers_show_the_pose_of_their_leader() {
                 .unwrap()
                 .inspect(world)
         };
-        inspected.get("TrackedEntities").as_u64()
+        inspected["TrackedEntities"].as_u64()
     };
     follow(&mut stage, follower, leader);
     stage.tick(TICK_SEC);

@@ -139,13 +139,9 @@ pub fn list_gltf_files(gltf: &Path) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     for item in ["buffers", "images"]
         .iter()
-        .flat_map(|list| root.get(list).elements())
+        .flat_map(|list| root[list].elements())
     {
-        let Some(uri) = item
-            .get("uri")
-            .as_str()
-            .filter(|uri| !uri.starts_with("data:"))
-        else {
+        let Some(uri) = item["uri"].as_str().filter(|uri| !uri.starts_with("data:")) else {
             continue;
         };
         let file = decode_percents(uri);

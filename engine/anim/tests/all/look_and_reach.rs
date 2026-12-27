@@ -39,7 +39,7 @@ fn look_at(stage: &mut Stage, entity: EntityId, target: WorldPosition) -> Vec3 {
         .avatar(entity)
         .bone(BoneId::Head)
         .t_pose_model_rotation;
-    head * t_pose.inverse() * Vec3::FORWARD
+    head * t_pose.inverse() * Vec3::NEG_Z
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn a_target_that_is_no_number_shows_the_rest_pose_and_is_reported_once() {
     let reports = logs.iter().filter(|(_, text)| text.contains("rest pose"));
     assert_eq!(reports.count(), 1, "{logs:?}");
     for matrix in stage.model_matrices(heroine) {
-        assert!(matrix.0.iter().all(|column| column.xyz().is_finite()));
+        assert!(matrix.is_finite());
     }
     assert!(look_at(&mut stage, heroine, TO_THE_LEFT).x < -0.15);
 }
@@ -71,7 +71,7 @@ fn a_head_that_faces_its_target_already_does_not_turn_further() {
     let yaw_rad = 25_f32.to_radians();
     let head = skeleton(&[("Head", None, Vec3::new(0.0, 1.5, 0.0))]);
     let mut pose = bind_pose(&head);
-    pose[0].rotation = Quat::from_axis_angle(Vec3::UP, yaw_rad);
+    pose[0].rotation = Quat::from_axis_angle(Vec3::Y, yaw_rad);
     let mut model = model_matrices(&head, &pose);
     let ik = two_bone_ik::LookAtIk {
         upper_chest: None,
@@ -85,7 +85,7 @@ fn a_head_that_faces_its_target_already_does_not_turn_further() {
         head_t_pose_rotation: None,
     };
     solve_look_at(&ik, &mut PoseEdit::new(&head, &mut pose, &mut model));
-    assert_near(yaw_rad_of(pose[0].rotation * Vec3::FORWARD), yaw_rad, 1e-3);
+    assert_near(yaw_rad_of(pose[0].rotation * Vec3::NEG_Z), yaw_rad, 1e-3);
 }
 
 #[test]

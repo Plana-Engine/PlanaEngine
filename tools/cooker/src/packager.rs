@@ -65,9 +65,9 @@ fn write_engine_manifest(
     used_paths: &BTreeSet<String>,
 ) -> Result<()> {
     let of_the_editor = |key: &String| key.starts_with(EDITOR_CONTENT_PREFIX);
-    let assets = manifest.entry("Assets").members_mut();
+    let assets = manifest["Assets"].members_mut();
     assets.retain(|key, asset| !of_the_editor(key) && used_paths.contains(cooked_path_of(asset)));
-    let models = manifest.entry("Models").members_mut();
+    let models = manifest["Models"].members_mut();
     models.retain(|key, _| !of_the_editor(key));
     write_file_atomic(to, manifest.to_canonical_text().as_bytes())
 }

@@ -43,7 +43,7 @@ impl BoundAvatar {
         let bind = skeleton.bind_model_matrices();
         let position = |bone: BoneId| {
             let joint = avatar.joint_index(bone)?;
-            Some(bind.get(joint as usize)?.0[3].xyz())
+            Some(bind.get(joint as usize)?.w_axis.truncate())
         };
         let leg = [
             position(BoneId::LeftUpperLeg),
@@ -136,7 +136,7 @@ impl RetargetRig {
                 local.rotation = (parent_rotation.inverse() * rotation).normalize();
                 if mapped.is_hips {
                     let moved_m =
-                        (shown.0[3].xyz() - self.source_hips_bind_m) * self.leg_length_scale;
+                        (shown.w_axis.truncate() - self.source_hips_bind_m) * self.leg_length_scale;
                     local.translation = if parent.is_some() {
                         joint.bind_translation
                             + (parent_rotation.inverse() * moved_m)

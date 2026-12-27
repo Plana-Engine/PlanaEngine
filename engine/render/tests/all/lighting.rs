@@ -84,7 +84,7 @@ fn decals_paint_and_wet_the_ground_and_the_shapes() {
         position: WorldPosition::new(-0.9, 0.0, 0.6),
         right: Vec3::new(0.8, 0.0, 0.6),
         up: Vec3::new(0.6, 0.0, -0.8),
-        forward: -Vec3::UP,
+        forward: Vec3::NEG_Y,
         half_extents_m: Vec3::new(0.7, 0.4, 0.2),
         color: Vec3::new(0.1, 0.4, 0.9),
         opacity: 0.8,
@@ -102,8 +102,8 @@ fn decals_paint_and_wet_the_ground_and_the_shapes() {
     };
     let wet = Decal {
         position: WorldPosition::new(1.2, 0.5, 0.4),
-        up: Vec3::FORWARD,
-        forward: -Vec3::UP,
+        up: Vec3::NEG_Z,
+        forward: Vec3::NEG_Y,
         half_extents_m: Vec3::new(0.9, 0.9, 0.8),
         opacity: 0.0,
         wetness_ratio: 1.0,
@@ -123,8 +123,8 @@ fn a_polished_ground_reflects_the_shapes() {
     scene.post_process.screen_reflections.quality = ScreenReflectionQuality::High;
     scene.post_process.screen_reflections.max_roughness = 1.0;
     scene.decals = vec![Decal {
-        up: Vec3::FORWARD,
-        forward: -Vec3::UP,
+        up: Vec3::NEG_Z,
+        forward: Vec3::NEG_Y,
         half_extents_m: Vec3::new(5.0, 5.0, 0.1),
         color: Vec3::new(0.2, 0.2, 0.25),
         roughness: 0.1,
@@ -221,8 +221,8 @@ fn textures_shape_lights_and_decals() {
     };
     scene.local_lights = vec![blinds, rings];
     let on_the_ground = Decal {
-        up: Vec3::FORWARD,
-        forward: -Vec3::UP,
+        up: Vec3::NEG_Z,
+        forward: Vec3::NEG_Y,
         ..Default::default()
     };
     let scorch = Decal {
@@ -301,8 +301,8 @@ fn occlusion_takes_less_light_from_a_bright_floor_than_from_a_dark_one() {
         let material = MadeMaterial::new(&assets, matte(gray, 1.0));
         let mut scene = dark_scene();
         scene.camera.world_origin = WorldPosition::new(0.0, 2.0, 0.0);
-        scene.camera.forward = -Vec3::UP;
-        scene.camera.up = Vec3::FORWARD;
+        scene.camera.forward = Vec3::NEG_Y;
+        scene.camera.up = Vec3::NEG_Z;
         scene.camera.projection = Projection::Orthographic { height_m: 1.5 };
         scene.environment.sky_intensity = 0.5;
         let floor = WorldPosition::new(0.0, -0.05, 0.0);
@@ -366,8 +366,8 @@ fn a_hundred_lights_all_shine() {
     let material = MadeMaterial::new(&assets, matte(0.75, 0.8));
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::new(0.0, 10.0, 0.0);
-    scene.camera.forward = -Vec3::UP;
-    scene.camera.up = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Y;
+    scene.camera.up = Vec3::NEG_Z;
     scene.camera.projection = Projection::Orthographic { height_m: 10.0 };
     scene.objects = vec![material.solid_box(
         WorldPosition::new(0.0, -0.05, 0.0),
@@ -404,7 +404,7 @@ fn a_light_profile_is_as_bright_on_the_axis_of_the_light_as_beside_it() {
     // The camera sits in the light and looks along its axis at a wall.
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::default();
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.camera.projection = Projection::Perspective {
         fov_y_radians: 8.0_f32.to_radians(),
     };
@@ -457,8 +457,8 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
         Vec3::new(40.0, 0.1, 40.0),
     )];
     scene.decals = vec![Decal {
-        up: Vec3::FORWARD,
-        forward: -Vec3::UP,
+        up: Vec3::NEG_Z,
+        forward: Vec3::NEG_Y,
         half_extents_m: Vec3::new(20.0, 20.0, 0.5),
         opacity: 0.0,
         ..Default::default()
@@ -494,8 +494,8 @@ fn a_decal_waits_for_its_texture() {
     let mut scene = sunlit_shapes();
     let without = draw(&mut renderer, &assets, &scene, 1);
     scene.decals = vec![Decal {
-        up: Vec3::FORWARD,
-        forward: -Vec3::UP,
+        up: Vec3::NEG_Z,
+        forward: Vec3::NEG_Y,
         half_extents_m: Vec3::new(20.0, 20.0, 5.0),
         wetness_ratio: 1.0,
         base_color_texture: Some(AssetPath::from_text("engine://decals/missing.png")),
@@ -602,8 +602,8 @@ fn the_floor_shows_through_shallow_water() {
         let mut scene = dark_scene();
         scene.environment.sky_intensity = 1.0;
         scene.camera.world_origin = WorldPosition::new(0.0, 1.0, 0.0);
-        scene.camera.forward = -Vec3::UP;
-        scene.camera.up = Vec3::FORWARD;
+        scene.camera.forward = Vec3::NEG_Y;
+        scene.camera.up = Vec3::NEG_Z;
         let size = Vec3::new(20.0, 0.1, 20.0);
         let mut water = floor.solid_box(WorldPosition::new(0.0, 0.1, 0.0), size);
         water.material = Some(StringId::new("engine://test/water"));

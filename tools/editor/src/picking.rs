@@ -42,7 +42,7 @@ impl LocalRay {
         Self {
             origin: to_local.transform_point3(Vec3::ZERO),
             direction: to_local.transform_vector3(ray.direction),
-            is_mirrored: Mat3::from_mat4(&to_local).determinant() < 0.0,
+            is_mirrored: Mat3::from_mat4(to_local).determinant() < 0.0,
         }
     }
 
@@ -94,7 +94,11 @@ fn posed_positions(mesh: &Mesh, bones: &[Mat4]) -> Vec<Vec3> {
             sum += bone * rest.extend(1.0) * f32::from(weight);
             total += f32::from(weight);
         }
-        if total > 0.0 { sum.xyz() / total } else { rest }
+        if total > 0.0 {
+            sum.truncate() / total
+        } else {
+            rest
+        }
     };
     rest.zip(&mesh.skin_vertices).map(posed).collect()
 }

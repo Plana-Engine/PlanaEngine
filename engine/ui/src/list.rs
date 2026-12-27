@@ -52,7 +52,7 @@ impl<'g> Items<'g> {
     ) -> Option<Self> {
         if from.is_item() {
             let item = item_shown_by(ui, values, list)?;
-            let is_list = item.find(&from.field).is_some_and(Json::is_array);
+            let is_list = item.get(&from.field).is_some_and(Json::is_array);
             return is_list.then(|| Self::Of(item.clone(), from.field.clone()));
         }
         let field = find_game_field(values.game, from)?;
@@ -60,13 +60,13 @@ impl<'g> Items<'g> {
     }
     fn count(&self) -> usize {
         match self {
-            Self::Of(item, field) => item.get(field).elements().len(),
+            Self::Of(item, field) => item[field].elements().len(),
             Self::InGame(field, _) => field.element_count(),
         }
     }
     fn at(&mut self, index: usize) -> Rc<Json> {
         match self {
-            Self::Of(item, field) => Rc::new(item.get(field).at(index).clone()),
+            Self::Of(item, field) => Rc::new(item[&*field][index].clone()),
             Self::InGame(field, read) => {
                 let read = read.entry(index);
                 read.or_insert_with(|| Rc::new(field.read_element(index)))
@@ -112,7 +112,7 @@ struct Tree {
 impl Tree {
     fn read(ui: &World, list: EntityId, rows: &[UiListRow], items: &mut Items) -> Option<Self> {
         let settings = ui.get::<UiTree>(list)?;
-        let depth = |item: Rc<Json>| item.get("Depth").as_f64().unwrap_or(0.0).max(0.0) as u32;
+        let depth = |item: Rc<Json>| item["Depth"].as_f64().unwrap_or(0.0).max(0.0) as u32;
         let depths: Vec<u32> = (0..items.count())
             .map(|item| depth(items.at(item)))
             .collect();
@@ -198,10 +198,10 @@ fn find_shown_items(depths: &[u32], expanded: &[u32]) -> Vec<usize> {
 
 /// `None` when the row root of the template has no fixed height.
 pub(crate) fn find_template_row_height(template: &Json) -> Option<f32> {
-    let mut entries = template.get("Entities").elements().iter();
-    let root = entries.find(|entry| !entry.get("Components").contains(ChildOf::NAME))?;
-    let node = root.get("Components").get(Node::NAME);
-    match UiLength::from_json(node.get("Height"), FieldFilter::All) {
+    let mut entries = template["Entities"].elements().iter();
+    let root = entries.find(|entry| !entry["Components"].contains(ChildOf::NAME))?;
+    let node = &root["Components"][Node::NAME];
+    match UiLength::from_json(&node["Height"], FieldFilter::All) {
         Ok(UiLength::Px(height)) if height > 0.0 => Some(height),
         _ => None,
     }
@@ -254,13 +254,13 @@ struct WantedRow {
 }
 
 fn pick_template(list: &UiList, item: &Json) -> usize {
-    let named = item.get("Template").as_str();
+    let named = item["Template"].as_str();
     let place = named.and_then(|named| list.item_templates.iter().position(|path| path == named));
     place.map_or(0, |place| place + 1)
 }
 
 fn row_key(item: &Json, index: usize) -> String {
-    let key = item.get("Key").as_str().filter(|key| !key.is_empty());
+    let key = item["Key"].as_str().filter(|key| !key.is_empty());
     key.map_or_else(|| index.to_string(), str::to_owned)
 }
 
@@ -420,7 +420,7 @@ pub(crate) fn sync_lists(ui: &mut World, templates: &ListTemplates, values: &mut
 
 /// Returns the root of the new entities.
 pub(crate) fn spawn_template(ui: &mut World, template: &Json, parent: EntityId) -> EntityId {
-    let entries = template.get("Entities").elements();
+    let entries = template["Entities"].elements();
     let spawned: Vec<_> = entries
         .iter()
         .map(|entry| ui.spawn(entry.str_or("Name", "")))
@@ -432,8 +432,8 @@ pub(crate) fn spawn_template(ui: &mut World, template: &Json, parent: EntityId) 
         .collect();
     let mut root = parent;
     for (entry, entity) in entries.iter().zip(&spawned) {
-        let mut components = entry.get("Components").clone();
-        let own_parent = components.find(ChildOf::NAME).map(|link| {
+        let mut components = entry["Components"].clone();
+        let own_parent = components.get(ChildOf::NAME).map(|link| {
             let uuid = link.str_or("Parent", "");
             by_uuid.get(uuid).copied().unwrap_or(parent)
         });

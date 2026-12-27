@@ -178,7 +178,7 @@ impl FieldValue for UiBinding {
     }
     fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
         let (Some(to), true, 2) = (
-            value.get("To").as_str(),
+            value["To"].as_str(),
             value.contains("From"),
             value.members().len(),
         ) else {
@@ -186,7 +186,7 @@ impl FieldValue for UiBinding {
         };
         Ok(Self {
             to: to.parse()?,
-            from: UiBindSource::from_json(value.get("From"), filter)?,
+            from: UiBindSource::from_json(&value["From"], filter)?,
         })
     }
 }

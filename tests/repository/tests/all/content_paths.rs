@@ -58,7 +58,7 @@ fn problems_of_file(path: &str, folders: &BTreeSet<String>) -> Vec<String> {
     let needs_no_game = is_engine_content || path.starts_with("tests/content/");
     let file = files::read_json(path);
     let mut problems = Vec::new();
-    if needs_no_game && !file.get("RequiredGameModule").is_null() {
+    if needs_no_game && !file["RequiredGameModule"].is_null() {
         problems.push(format!(
             "{path}: a scene that needs a game belongs in games/<name>/content/scenes"
         ));

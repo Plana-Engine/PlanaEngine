@@ -84,7 +84,7 @@ fn check_prefab(game: &World, files: &dyn Files, path: &str) -> Result<()> {
     let interactables = prefab
         .entities
         .iter()
-        .filter_map(|entity| entity.components.find(Interactable::NAME));
+        .filter_map(|entity| entity.components.get(Interactable::NAME));
     for fields in interactables {
         Interactable::from_json(fields, FieldFilter::Saved)?.check_actions(bindings)?;
     }
@@ -104,8 +104,8 @@ fn check_scene(game: &World, root: &Json) -> Result<()> {
 }
 
 fn check_input_prompts(screen: &Json, bindings: &InputBindingsParams) -> Result<()> {
-    for entity in screen.get("Entities").elements() {
-        let prompt = entity.get("Components").get(InputPrompt::NAME);
+    for entity in screen["Entities"].elements() {
+        let prompt = &entity["Components"][InputPrompt::NAME];
         if let Some(action) = StringId::named(prompt.str_or("Action", "")) {
             bindings
                 .check_action_name(action)

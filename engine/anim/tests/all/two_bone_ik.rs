@@ -36,12 +36,12 @@ fn reach(thigh: Quat, calf: Quat, target: Vec3, bend: Bend) -> (Quat, Vec<Mat4>)
 
 #[test]
 fn a_bent_leg_reaches_its_target_with_the_knee_on_the_side_of_the_pole() {
-    let thigh = Quat::from_axis_angle(Vec3::RIGHT, 0.5);
-    let calf = Quat::from_axis_angle(Vec3::RIGHT, -0.9);
+    let thigh = Quat::from_axis_angle(Vec3::X, 0.5);
+    let calf = Quat::from_axis_angle(Vec3::X, -0.9);
     let target = Vec3::new(-0.05, 0.35, -0.14);
-    let (_, model) = reach(thigh, calf, target, Bend::Toward(Vec3::FORWARD));
+    let (_, model) = reach(thigh, calf, target, Bend::Toward(Vec3::NEG_Z));
     assert!(position(&model, 1).z < -0.05);
-    let (_, model) = reach(thigh, calf, target, Bend::Toward(Vec3::RIGHT));
+    let (_, model) = reach(thigh, calf, target, Bend::Toward(Vec3::X));
     assert!(position(&model, 1).x > 0.05);
 }
 
@@ -52,10 +52,10 @@ fn a_leg_passing_through_straight_does_not_flip_its_thigh() {
         // The animated knee goes from bent a little sideways, through straight, to the other side.
         let knee_rad = 0.005 * f32::from(step);
         let (thigh, _) = reach(
-            Quat::from_axis_angle(Vec3::FORWARD, -knee_rad * 0.5),
-            Quat::from_axis_angle(Vec3::FORWARD, knee_rad),
+            Quat::from_axis_angle(Vec3::NEG_Z, -knee_rad * 0.5),
+            Quat::from_axis_angle(Vec3::NEG_Z, knee_rad),
             Vec3::new(0.0, 0.101, 0.0),
-            Bend::Toward(Vec3::FORWARD),
+            Bend::Toward(Vec3::NEG_Z),
         );
         if let Some(previous) = previous {
             let cosine = previous.dot(thigh).abs();
@@ -67,17 +67,17 @@ fn a_leg_passing_through_straight_does_not_flip_its_thigh() {
 
 #[test]
 fn moving_the_foot_of_a_turned_out_leg_leaves_its_knee_turned_out() {
-    let turned_out = Quat::from_axis_angle(Vec3::UP, (-40_f32).to_radians());
+    let turned_out = Quat::from_axis_angle(Vec3::Y, (-40_f32).to_radians());
     for knee_rad in [0.0, 0.05, 0.6] {
         let (_, model) = reach(
-            turned_out * Quat::from_axis_angle(Vec3::RIGHT, knee_rad * 0.5),
-            Quat::from_axis_angle(Vec3::RIGHT, -knee_rad),
+            turned_out * Quat::from_axis_angle(Vec3::X, knee_rad * 0.5),
+            Quat::from_axis_angle(Vec3::X, -knee_rad),
             Vec3::new(0.0, 0.25, 0.0),
             Bend::AsPosed,
         );
         let knee = position(&model, 1);
         let heading = Vec3::new(knee.x, 0.0, knee.z).normalize();
-        let expected = turned_out * Vec3::FORWARD;
+        let expected = turned_out * Vec3::NEG_Z;
         assert!(heading.dot(expected) > 0.999, "knee {knee_rad} rad");
     }
 }

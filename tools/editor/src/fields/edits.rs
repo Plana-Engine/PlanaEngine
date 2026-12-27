@@ -64,7 +64,7 @@ impl TypedAngles {
                 continue;
             };
             let read = |angles: &Json| Quat::from_json(angles, FieldFilter::All).ok();
-            let both = read(typed).zip(read(values.get(field.key)));
+            let both = read(typed).zip(read(&values[field.key]));
             if both.is_some_and(|(typed, held)| typed.dot(held).abs() > SAME_ROTATION_DOT) {
                 values.set(field.key, typed.clone());
             }

@@ -242,7 +242,7 @@ impl GltfCookJob<'_> {
     }
 
     fn describe_image(&self, image: usize) -> String {
-        let uri = self.json.get("images").at(image).str_or("uri", "");
+        let uri = self.json["images"][image].str_or("uri", "");
         if uri.is_empty() || uri.starts_with("data:") {
             format!("image {image}")
         } else {

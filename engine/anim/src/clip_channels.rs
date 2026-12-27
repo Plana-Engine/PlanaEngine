@@ -252,7 +252,7 @@ impl CurveKeys {
         let before = next_to(read(self.before), from);
         let after = next_to(read(self.after), to);
         normalize_or_identity(Quat::from_array(
-            self.curve([before, from, to, after].map(Quat::to_array)),
+            self.curve([before, from, to, after].map(|value| value.to_array())),
         ))
     }
 }

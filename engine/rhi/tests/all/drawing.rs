@@ -1,5 +1,5 @@
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, RenderRecipe, ShaderEntry, StorageBuffer};
+use plana_rhi::{BindResource, RayTracing, RenderRecipe, ShaderEntry, StorageBuffer};
 
 use crate::open_gpu;
 
@@ -108,4 +108,25 @@ fn an_entry_point_that_does_not_exist_is_named() {
     let error = gpu.compute_pipeline(&ShaderEntry::new("CullInstances", "Nothing"));
     let error = error.err().unwrap().to_string();
     assert!(error.contains("no entry point Nothing"), "{error}");
+}
+
+#[test]
+fn a_card_without_ray_tracing_is_asked_for_no_layout_with_rays() {
+    const RAYS: u32 = 4;
+    let Some(mut gpu) = open_gpu() else {
+        return;
+    };
+    // It uses no rays, but declares them with everything else that passes share.
+    let has_rays = |gpu: &plana_rhi::Gpu| {
+        let targets = [Some(wgpu::TextureFormat::Rgba8Unorm.into())];
+        let recipe = RenderRecipe {
+            targets: &targets,
+            ..RenderRecipe::fullscreen("ToneMap", "FragmentMain")
+        };
+        let pipeline = gpu.render_pipeline(&recipe).unwrap();
+        pipeline.shared_group(RAYS).is_ok()
+    };
+    assert_eq!(has_rays(&gpu), gpu.ray_tracing == RayTracing::Supported);
+    gpu.ray_tracing = RayTracing::Unsupported;
+    assert!(!has_rays(&gpu));
 }

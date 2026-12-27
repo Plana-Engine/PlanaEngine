@@ -38,7 +38,7 @@ env:
 # removed entry's old run ended (a queue timeout removes the entry but leaves its run going).
 concurrency:
   group: ci-${{ github.event_name == 'schedule' && 'nightly' || (github.event_name == 'merge_group' || github.event_name == 'push' && github.run_attempt != '1') && github.run_id || github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/claude/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/claude/rust-engine-') }}
 
 # One required check: branch protection requires only "CI" (the last job), which passes when every other required
 # job succeeded or was skipped.

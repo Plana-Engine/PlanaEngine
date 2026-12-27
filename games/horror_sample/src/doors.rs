@@ -100,7 +100,7 @@ impl Door {
         };
         MoverMoveRequest {
             mover,
-            rotation_offset: Quat::from_axis_angle(Vec3::UP, angle.0.to_radians()),
+            rotation_offset: Quat::from_axis_angle(Vec3::Y, angle.0.to_radians()),
             ..MoverMoveRequest::default()
         }
     }

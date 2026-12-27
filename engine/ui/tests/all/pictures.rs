@@ -118,12 +118,12 @@ const ANCHORED_SCREEN: &str = r#"{"SchemaVersion": 5, "Screen": "prompt", "Entit
 fn camera_at(position: WorldPosition) -> UiCamera {
     UiCamera {
         position,
-        relative_view_projection: Mat4([
+        relative_view_projection: Mat4::from_cols(
             Vec4::new(9.0 / 16.0, 0.0, 0.0, 0.0),
             Vec4::new(0.0, 1.0, 0.0, 0.0),
             Vec4::new(0.0, 0.0, -1.0, -1.0),
             Vec4::new(0.0, 0.0, -0.1, 0.0),
-        ]),
+        ),
     }
 }
 

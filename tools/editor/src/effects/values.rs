@@ -43,13 +43,8 @@ fn describe_section(section: &'static Section) -> EffectSection {
     fields.extend(section.info.fields.iter().map(|field| {
         let mut info = field.clone();
         let mut shape = ValueShape::Plain;
-        for written in schema
-            .get("properties")
-            .get(field.key)
-            .get("anyOf")
-            .elements()
-        {
-            let object = written.get("properties");
+        for written in schema["properties"][field.key]["anyOf"].elements() {
+            let object = &written["properties"];
             if object.contains(RANDOM) {
                 shape = ValueShape::Range;
             } else if object.contains(life_key(field)) {
@@ -96,7 +91,7 @@ fn life_key(field: &FieldInfo) -> &'static str {
 
 /// A single value is both ends.
 fn read_ends(written: &Json) -> Json {
-    let ends = written.find(RANDOM).cloned();
+    let ends = written.get(RANDOM).cloned();
     ends.unwrap_or_else(|| Json::Array(vec![written.clone(), written.clone()]))
 }
 
@@ -105,9 +100,9 @@ pub(super) fn read_shown(field: &FieldInfo, shape: ValueShape, written: &Json) -
     match shape {
         ValueShape::Plain => written.clone(),
         ValueShape::Range => read_ends(written),
-        ValueShape::RangeEnd(end) => read_ends(written).at(end).clone(),
+        ValueShape::RangeEnd(end) => read_ends(written)[end].clone(),
         ValueShape::LifeKeys => {
-            let keys = written.find(life_key(field)).cloned();
+            let keys = written.get(life_key(field)).cloned();
             // A single value is one key at birth.
             let only = || Json::Array(vec![0.0.into(), written.clone()]);
             keys.unwrap_or_else(|| Json::Array(vec![only()]))
@@ -123,8 +118,8 @@ pub(super) fn write_shown(value: &FieldValue, shown: &Json, written: &Json) -> J
         object
     };
     let write_ends = |ends: Json| {
-        if ends.at(0) == ends.at(1) {
-            ends.at(0).clone()
+        if ends[0] == ends[1] {
+            ends[0].clone()
         } else {
             named(RANDOM, ends)
         }
@@ -135,10 +130,10 @@ pub(super) fn write_shown(value: &FieldValue, shown: &Json, written: &Json) -> J
         (ValueShape::Range, _) => write_ends(shown.clone()),
         (ValueShape::RangeEnd(end), _) => {
             let mut ends = read_ends(written);
-            *ends.at_mut(end) = shown.clone();
+            ends[end] = shown.clone();
             write_ends(ends)
         }
-        (ValueShape::LifeKeys, [only]) => only.at(1).clone(),
+        (ValueShape::LifeKeys, [only]) => only[1].clone(),
         (ValueShape::LifeKeys, _) => named(life_key(value.field), shown.clone()),
     }
 }
