@@ -1,5 +1,4 @@
-//! The C++ tests of the particles' CPU side (`tests/render/TestParticles.cpp`), and direct tests of the patch functions
-//! that C++ tests through the agent commands.
+//! The tests of `plana_particles` as one program, which links faster than one for each file.
 
 mod effect;
 mod files;

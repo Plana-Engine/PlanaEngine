@@ -131,22 +131,21 @@ pub struct MotionDatabase {
 pub trait ClipSampler: Fn(usize, f32, &mut Vec<JointTransform>, &mut WorkerScratch) + Sync {}
 impl<F: Fn(usize, f32, &mut Vec<JointTransform>, &mut WorkerScratch) + Sync> ClipSampler for F {}
 
-/// What a database is made from.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct MotionClips<'a> {
-    pub durations_sec: &'a [f32],
-    /// None: every clip plays as it is.
-    pub variants: &'a [PlaybackVariant],
-    /// A flag for each clip, or nothing. The root of an aim clip faces where the shoulders do, and aim clips do not
-    /// change how the features of the others are scaled.
-    pub aims: &'a [bool],
+pub struct SourceClip {
+    pub duration_sec: f32,
+    /// The root of an aim clip faces where the shoulders do, and aim clips do not change how the features of the others
+    /// are scaled.
+    pub aims: bool,
 }
 
 impl MotionDatabase {
+    /// Without variants every clip plays as it is.
     pub fn build(
         skeleton: &Skeleton,
         joints: &FeatureJoints,
-        clips: &MotionClips,
+        sources: &[SourceClip],
+        variants: &[PlaybackVariant],
         sampler: &impl ClipSampler,
         weights: &FeatureWeights,
         rules: &ActivityRules,
@@ -162,25 +161,23 @@ impl MotionDatabase {
             hips_bind_rotation: bind_model_rotation(skeleton, joints.hips),
         };
         let plain = [PlaybackVariant::default()];
-        let variants = if clips.variants.is_empty() {
+        let variants = if variants.is_empty() {
             &plain
         } else {
-            clips.variants
+            variants
         };
-        let is_aim = |source: usize| clips.aims.get(source).copied().unwrap_or(false);
-        let tracks: Vec<Track> = clips
-            .durations_sec
+        let tracks: Vec<Track> = sources
             .par_iter()
             .enumerate()
-            .map(|(source, duration_sec)| {
-                let shoulders = joints.upper_arms.filter(|_| is_aim(source));
+            .map(|(source, clip)| {
+                let shoulders = joints.upper_arms.filter(|_| clip.aims);
                 let bind = database.hips_bind_rotation;
                 Track::sample(
                     skeleton,
                     joints,
                     shoulders,
                     bind,
-                    *duration_sec,
+                    clip.duration_sec,
                     |time, pose, scratch| {
                         sampler(source, time, pose, scratch);
                     },
@@ -201,7 +198,7 @@ impl MotionDatabase {
                 frame.remaining_sec = next.remaining_sec + (next.time_sec - frame.time_sec);
             }
         }
-        database.normalize(weights, is_aim);
+        database.normalize(weights, sources);
         database
     }
 
@@ -245,8 +242,8 @@ impl MotionDatabase {
     }
 
     /// Brings the features to one scale, so that a weight means the same for all of them.
-    fn normalize(&mut self, weights: &FeatureWeights, is_aim: impl Fn(usize) -> bool) {
-        let is_measured = |frame: &DatabaseFrame| !is_aim(self.clips[frame.clip].source);
+    fn normalize(&mut self, weights: &FeatureWeights, sources: &[SourceClip]) {
+        let is_measured = |frame: &DatabaseFrame| !sources[self.clips[frame.clip].source].aims;
         let measured: Vec<&Features> = self
             .frames
             .iter()

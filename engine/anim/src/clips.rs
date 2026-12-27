@@ -13,8 +13,8 @@ use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 
-use crate::graph::{AnimationGraph, StateClip, UpperBodyLayer};
-use crate::motion::{FeatureJoints, MotionClips, MotionDatabase};
+use crate::graph::{AnimationGraph, UpperBodyLayer};
+use crate::motion::{FeatureJoints, MotionDatabase, SourceClip};
 use crate::pose::JointTransform;
 use crate::retarget::RetargetRig;
 use crate::runtime::BoundSkeleton;
@@ -23,26 +23,44 @@ use crate::scratch::{SamplingScratch, WorkerScratch};
 
 /// A clip on the skeleton of a character.
 #[derive(Clone, Debug, Default)]
-pub struct ClipRef {
-    /// None while it or the skeleton it was made for is loading, and when one of them failed to load.
-    pub clip: Option<Arc<AnimationClip>>,
-    /// None for a clip of the character's own skeleton.
-    pub retarget: Option<Arc<RetargetRig>>,
-    pub load_failed: bool,
+pub enum ClipRef {
+    /// None is named, or it or the skeleton it was made for is still loading.
+    #[default]
+    Absent,
+    /// The clip or the skeleton it was made for does not load.
+    Failed,
+    /// Made for the character's own skeleton.
+    Own(Arc<AnimationClip>),
+    Retargeted(Arc<AnimationClip>, Arc<RetargetRig>),
 }
 
 impl ClipRef {
-    const FAILED: Self = Self {
-        clip: None,
-        retarget: None,
-        load_failed: true,
-    };
+    fn without(asset_has_failed: bool) -> Self {
+        if asset_has_failed {
+            Self::Failed
+        } else {
+            Self::Absent
+        }
+    }
 
-    pub fn is_retargeted(&self) -> bool {
-        self.retarget.is_some()
+    /// None until it is loaded.
+    pub fn clip(&self) -> Option<&Arc<AnimationClip>> {
+        match self {
+            Self::Absent | Self::Failed => None,
+            Self::Own(clip) | Self::Retargeted(clip, _) => Some(clip),
+        }
+    }
+    pub fn retarget_rig(&self) -> Option<&Arc<RetargetRig>> {
+        match self {
+            Self::Retargeted(_, rig) => Some(rig),
+            _ => None,
+        }
+    }
+    pub fn is_loaded(&self) -> bool {
+        self.clip().is_some()
     }
     pub fn duration_sec(&self) -> f32 {
-        self.clip.as_ref().map_or(0.0, |clip| clip.duration_sec)
+        self.clip().map_or(0.0, |clip| clip.duration_sec)
     }
 
     /// The bind pose while there is no clip.
@@ -54,10 +72,12 @@ impl ClipRef {
         pose: &mut Vec<JointTransform>,
         scratch: &mut SamplingScratch,
     ) {
-        match (&self.clip, &self.retarget) {
-            (None, _) => write_bind_pose(skeleton, pose),
-            (Some(clip), None) => sample_clip(skeleton, clip, time_sec, looping, pose),
-            (Some(clip), Some(rig)) => rig.sample(skeleton, clip, time_sec, looping, pose, scratch),
+        match self {
+            Self::Absent | Self::Failed => write_bind_pose(skeleton, pose),
+            Self::Own(clip) => sample_clip(skeleton, clip, time_sec, looping, pose),
+            Self::Retargeted(clip, rig) => {
+                rig.sample(skeleton, clip, time_sec, looping, pose, scratch);
+            }
         }
     }
 }
@@ -194,24 +214,16 @@ impl ClipSlot {
             return ClipRef::default();
         }
         let Some(clip) = self.clip.follow(assets, path, wait).cloned() else {
-            return ClipRef {
-                load_failed: self.clip.has_failed(),
-                ..ClipRef::default()
-            };
+            return ClipRef::without(self.clip.has_failed());
         };
-        let avatar_path = clip.source_avatar_path.clone();
-        let plays_as_it_is = ClipRef {
-            clip: Some(clip),
-            ..ClipRef::default()
-        };
-        let Some(avatar_path) = avatar_path else {
-            return plays_as_it_is;
+        let Some(avatar_path) = clip.source_avatar_path.clone() else {
+            return ClipRef::Own(clip);
         };
         let source_skeleton_path = self
             .follow_source_avatar(assets, &avatar_path)
             .map(|avatar| avatar.skeleton_path.clone());
         if source_skeleton_path.as_ref() == Some(&target.skeleton.logical_path) {
-            return plays_as_it_is;
+            return ClipRef::Own(clip);
         }
         let source_skeleton_path = source_skeleton_path.filter(|path| !path.is_empty());
         let (Some(source_path), Some(target_avatar)) = (source_skeleton_path, &target.avatar)
@@ -229,21 +241,18 @@ impl ClipSlot {
                     }
                 );
             }
-            return ClipRef::FAILED;
+            return ClipRef::Failed;
         };
         let source = self.source_skeleton.follow(assets, &source_path, wait);
         let Some(source) = source.cloned() else {
-            return ClipRef {
-                load_failed: self.source_skeleton.has_failed(),
-                ..ClipRef::default()
-            };
+            return ClipRef::without(self.source_skeleton.has_failed());
         };
         if source.content_hash.is_valid() && source.content_hash == target.skeleton.content_hash {
-            return plays_as_it_is;
+            return ClipRef::Own(clip);
         }
         // The avatar finds its joints once its skeleton is loaded.
         let Some(source_avatar) = self.follow_source_avatar(assets, &avatar_path).cloned() else {
-            return ClipRef::FAILED;
+            return ClipRef::Failed;
         };
         let key = RigKey {
             source_skeleton: source.content_hash,
@@ -256,10 +265,7 @@ impl ClipSlot {
             _ => rigs.find_or_make(&key, &source, &target.skeleton),
         };
         self.rig = Some((key, rig.clone()));
-        ClipRef {
-            retarget: Some(rig),
-            ..plays_as_it_is
-        }
+        ClipRef::Retargeted(clip, rig)
     }
 
     fn follow_source_avatar(&mut self, assets: &AssetManager, path: &str) -> Option<&Arc<Avatar>> {
@@ -293,9 +299,15 @@ pub struct StateClips {
     pub clip: ClipRef,
     pub air_clip: ClipRef,
     pub land_clip: ClipRef,
-    pub moving_clips: Vec<ClipRef>,
-    pub moving_air_clips: Vec<ClipRef>,
-    pub moving_land_clips: Vec<ClipRef>,
+    pub moving_clips: Vec<MovingClips>,
+}
+
+/// The clips of a [`MovingStateClip`](crate::graph::MovingStateClip). Without its own the clip of the state plays.
+#[derive(Clone, Debug)]
+pub struct MovingClips {
+    pub clip: ClipRef,
+    pub air_clip: Option<ClipRef>,
+    pub land_clip: Option<ClipRef>,
 }
 
 /// The clips of one graph on one skeleton. All entities that play the graph on that skeleton share them.
@@ -335,34 +347,22 @@ impl GraphClips {
             let slot = slots.entry(path.to_owned()).or_default();
             slot.resolve(path, target, assets, rigs, wait)
         };
-        let mut resolve_all = |paths: &[AnimationClipPath]| -> Vec<ClipRef> {
-            paths.iter().map(|path| resolve(path.as_str())).collect()
-        };
         self.states.clear();
         for (&name, state) in &graph.states {
-            let StateClip {
-                clip_path,
-                air_clip_path,
-                land_clip_path,
-                ..
-            } = state;
-            let mut resolve_one = |path: &AnimationClipPath| {
-                resolve_all(std::slice::from_ref(path))
-                    .pop()
-                    .unwrap_or_default()
-            };
-            let (clip, air_clip, land_clip) = (
-                resolve_one(clip_path),
-                resolve_one(air_clip_path),
-                resolve_one(land_clip_path),
-            );
+            let mut resolve = |path: &AnimationClipPath| resolve(path.as_str());
+            let clip = resolve(&state.clip_path);
+            let air_clip = state.air.as_ref().map(|air| resolve(&air.clip_path));
+            let land_clip = state.landing.as_ref().map(|land| resolve(&land.clip_path));
+            let moving_clips = state.moving_clips.iter().map(|moving| MovingClips {
+                clip: resolve(&moving.clip_path),
+                air_clip: moving.air_clip_path.as_ref().map(&mut resolve),
+                land_clip: moving.land_clip_path.as_ref().map(&mut resolve),
+            });
             let clips = StateClips {
                 clip,
-                air_clip,
-                land_clip,
-                moving_clips: resolve_all(&state.moving_clips),
-                moving_air_clips: resolve_all(&state.moving_air_clips),
-                moving_land_clips: resolve_all(&state.moving_land_clips),
+                air_clip: air_clip.unwrap_or_default(),
+                land_clip: land_clip.unwrap_or_default(),
+                moving_clips: moving_clips.collect(),
             };
             self.states.insert(name, clips);
         }
@@ -387,11 +387,11 @@ impl GraphClips {
             .iter()
             .chain(&graph.turn_around.run_clips);
         self.turn_around = turns.map(|path| resolve(path)).collect();
-        if self.turn_around.iter().any(|clip| clip.clip.is_none()) {
+        if self.turn_around.iter().any(|clip| !clip.is_loaded()) {
             self.turn_around.clear();
         }
         let motions = &graph.motion_matching.clips;
-        self.motion = motions.iter().map(|path| resolve(path)).collect();
+        self.motion = motions.iter().map(|clip| resolve(&clip.path)).collect();
         if self.motion_database.is_none() {
             self.motion_database = self.build_motion_database(graph, target);
         }
@@ -403,7 +403,7 @@ impl GraphClips {
         target: &BoundSkeleton,
     ) -> Option<MotionDatabase> {
         let settings = &graph.motion_matching;
-        let is_loaded = self.motion.iter().all(|clip| clip.clip.is_some());
+        let is_loaded = self.motion.iter().all(ClipRef::is_loaded);
         if !settings.is_enabled() || !is_loaded {
             return None;
         }
@@ -418,7 +418,13 @@ impl GraphClips {
                 .zip(right_arm.upper_arm)
                 .map(|(left, right)| [left, right]),
         };
-        let durations_sec: Vec<f32> = self.motion.iter().map(ClipRef::duration_sec).collect();
+        let clips = self.motion.iter().zip(&settings.clips);
+        let sources: Vec<SourceClip> = clips
+            .map(|(clip, settings)| SourceClip {
+                duration_sec: clip.duration_sec(),
+                aims: settings.aims,
+            })
+            .collect();
         let sampler = |clip: usize,
                        time_sec: f32,
                        pose: &mut Vec<JointTransform>,
@@ -435,11 +441,8 @@ impl GraphClips {
         let database = MotionDatabase::build(
             &target.skeleton,
             &joints,
-            &MotionClips {
-                durations_sec: &durations_sec,
-                variants: &settings.variants,
-                aims: &settings.aim_clips,
-            },
+            &sources,
+            &settings.variants,
             &sampler,
             &settings.weights,
             &settings.activities,

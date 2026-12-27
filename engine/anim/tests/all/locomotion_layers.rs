@@ -84,12 +84,13 @@ fn a_graph_marks_its_turn_clips_by_name() {
         let text = format!(r#"{{"MotionMatching": {{{matching}}}}}"#);
         let json = Json::parse(text.as_bytes()).unwrap();
         let graph = AnimationGraph::parse(&json, "test.json").unwrap();
-        graph.motion_matching.turn_clips
+        let clips = graph.motion_matching.clips.iter();
+        clips.map(|clip| clip.turns).collect::<Vec<_>>()
     };
     let clips = r#""Clips": ["walk", "pivot", "run", "pivot_run"]"#;
     let named = format!(r#"{clips}, "TurnClips": ["pivot_run", "pivot"]"#);
     assert_eq!(turn_clips(&named), [false, true, false, true]);
-    assert_eq!(turn_clips(clips), Vec::<bool>::new());
+    assert_eq!(turn_clips(clips), [false; 4]);
 }
 
 /// The x of a joint that a clip moves through these keys.

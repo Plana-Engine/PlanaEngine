@@ -39,7 +39,7 @@ fn the_hotel_opens_on_the_title_with_everything_in_it() {
     assert_eq!((count::<Memo>(&hotel), count::<Drawer>(&hotel)), (3, 1));
     assert_eq!(count::<ReverbZone>(&hotel), 12);
     assert_eq!(count::<AmbientSound>(&hotel), 2);
-    assert!(hotel.keys().is_empty());
+    assert_eq!(hotel.keys(), Vec::<&str>::new());
     assert!(hotel.world.has::<Interactor>(hotel.character()));
 
     let points = hotel.world.query::<&PointLight>();
