@@ -1,0 +1,92 @@
+//! An engine with content of its own.
+
+use plana_agent::{EditSource, EditorCommands};
+use plana_core::error::{ErrorCode, Result};
+use plana_core::json::Json;
+use plana_core::logging::{self, History};
+use plana_platform::platform::{PlatformConfig, PlatformMode};
+use plana_runtime::config::RuntimeConfig;
+use plana_runtime::runtime::Runtime;
+use tempfile::TempDir;
+
+pub struct TestEngine {
+    pub commands: EditorCommands,
+    pub folder: TempDir,
+}
+
+impl TestEngine {
+    pub fn new() -> Self {
+        logging::start();
+        logging::set_console(false);
+        let history = History::new(History::DEFAULT_CAPACITY);
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let mut config = RuntimeConfig {
+            platform: PlatformConfig {
+                mode: PlatformMode::Headless,
+                ..PlatformConfig::default()
+            },
+            ..RuntimeConfig::default()
+        };
+        config.files.content_root = Some(folder.path().join("content"));
+        config.files.save_folder = Some(folder.path().join("save"));
+        config.files.capture_folder = Some(folder.path().join("capture"));
+        let runtime = Runtime::new(config, None).expect("the engine starts");
+        Self {
+            commands: EditorCommands::new(runtime, history),
+            folder,
+        }
+    }
+
+    pub fn call(&mut self, name: &str, params: Json) -> Result<Json> {
+        self.commands
+            .invoke(name, &params, &EditSource::agent("test"))
+    }
+}
+
+#[test]
+fn quitting_ends_the_frames_and_the_waiting() {
+    let mut engine = TestEngine::new();
+    engine.call("engine_quit", Json::object()).unwrap();
+    assert!(engine.commands.is_quit_requested());
+    engine.commands.run().unwrap();
+    engine.commands.serve_until_quit();
+}
+
+#[test]
+fn a_rebuild_needs_the_ai_chat_that_carries_it_out() {
+    use plana_agent::editor_commands::RebuildRestart;
+    use plana_core::json_object;
+
+    let mut engine = TestEngine::new();
+    let refused = engine
+        .call("engine_rebuild_restart", Json::object())
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Refused);
+    assert!(refused.message.contains("AI chat"), "{refused}");
+    assert_eq!(engine.commands.requested_rebuild_restart(), None);
+
+    engine.commands.take_rebuild_restarts(true);
+    let answer = engine
+        .call("engine_rebuild_restart", Json::object())
+        .unwrap();
+    assert_eq!(answer.get("RestartScheduled").as_bool(), Some(true));
+    let taken = engine.commands.requested_rebuild_restart();
+    assert_eq!(taken, Some(RebuildRestart::GoOn));
+    assert_eq!(engine.commands.requested_rebuild_restart(), None);
+
+    let fresh = json_object! { "Fresh": true };
+    engine.call("engine_rebuild_restart", fresh).unwrap();
+    engine.commands.take_rebuild_restarts(false);
+    assert_eq!(engine.commands.requested_rebuild_restart(), None);
+}
+
+#[test]
+fn an_unknown_command_names_the_near_ones() {
+    let mut engine = TestEngine::new();
+    let error = engine.call("log_reed", Json::object()).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotFound);
+    assert!(error.message.contains("log_read"), "{error}");
+    assert!(!error.message.contains("engine_quit"), "{error}");
+    let error = engine.call("quit", Json::object()).unwrap_err();
+    assert!(error.message.contains("engine_quit"), "{error}");
+}

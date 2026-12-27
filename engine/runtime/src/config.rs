@@ -111,6 +111,8 @@ pub struct RuntimeConfig {
     pub tick_hz: u32,
     pub max_ticks_per_frame: u32,
     pub headless_clock: HeadlessClock,
+    /// The first frames, which load and build things, are left out of the measured times.
+    pub warmup_frames: u64,
     /// `None` picks another one in each run.
     pub random_seed: Option<u64>,
     /// Who plays; `None` takes the profile of this machine, which only a run with a window makes.
@@ -139,6 +141,7 @@ impl Default for RuntimeConfig {
             tick_hz: DEFAULT_TICK_HZ,
             max_ticks_per_frame: FixedStepper::MAX_TICKS_PER_FRAME,
             headless_clock: HeadlessClock::default(),
+            warmup_frames: 0,
             random_seed: Some(DEFAULT_RANDOM_SEED),
             person: None,
             input_recording: InputRecording::default(),

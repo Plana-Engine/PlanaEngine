@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from engines import with_rust_libraries
+
 HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
 # The playtest that each sample game is played with, and how many ticks lie between two that are compared.
@@ -59,7 +61,7 @@ def main() -> None:
                     sys.exit(f"{name} did not play to its end: {log.name}")
         print(f"== {name}", flush=True)
         ticks = [str(ROOT / "target/release/examples/ticks"), name, str(cpp / "content"), plan["GameContent"], str(recording)]
-        if subprocess.run(ticks).returncode != 0:
+        if subprocess.run(ticks, env=with_rust_libraries("release")).returncode != 0:
             differing.append(name)
     if differing:
         sys.exit(f"Different: {', '.join(differing)}")
