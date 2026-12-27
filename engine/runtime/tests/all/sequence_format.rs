@@ -1,3 +1,4 @@
+use plana_audio::SoundCategory;
 use plana_core::angle::Degrees;
 use plana_core::json::Json;
 use plana_core::math::Vec3;
@@ -6,7 +7,6 @@ use plana_platform::json_library::JsonDocument;
 use plana_runtime::sequences::format::{
     CameraKey, CameraPose, SequenceDescription, TrackContent, key_cut_times, sample_keys,
 };
-use plana_world::sound_category::SoundCategory;
 
 fn parse(text: &str) -> Result<SequenceDescription, String> {
     let json = Json::parse(text.as_bytes()).unwrap();

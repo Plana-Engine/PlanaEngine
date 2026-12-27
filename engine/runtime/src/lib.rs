@@ -8,3 +8,4 @@ pub mod players;
 pub mod recording;
 pub mod runtime;
 pub mod sequences;
+pub mod sounds;

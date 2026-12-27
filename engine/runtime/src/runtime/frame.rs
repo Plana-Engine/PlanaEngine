@@ -84,6 +84,12 @@ impl Runtime {
         if self.is_minimized() {
             std::thread::sleep(Duration::from_millis(8));
         }
+        let has_focus = self.platform.has_window_focus();
+        if has_focus && !std::mem::replace(&mut self.had_focus, has_focus) {
+            // A person who plugs headphones in comes back to the window after that.
+            self.open_speaker_again();
+        }
+        self.had_focus = has_focus;
         self.world.apply_commands();
         self.end_preview_before_play();
         let mut input = self.read_frame_input(&devices);
@@ -126,7 +132,10 @@ impl Runtime {
                 deterministic: true,
             },
             None => FrameSpan {
-                sec: self.pace.pacer.advance(measured.as_secs_f64()),
+                sec: self
+                    .pace
+                    .pacer
+                    .advance(measured.as_secs_f64() * self.speaker_pace()),
                 deterministic: false,
             },
         }

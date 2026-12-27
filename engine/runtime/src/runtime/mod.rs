@@ -5,6 +5,7 @@ mod restart;
 mod saves;
 mod scenes;
 mod sequence_preview;
+mod speaker;
 mod tick;
 mod tunings;
 
@@ -13,7 +14,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use log::{error, info};
+use log::{error, info, warn};
 use plana_ai::add_ai;
 use plana_anim::engine::AnimationEngine;
 use plana_asset::asset_manager::AssetManager;
@@ -57,6 +58,7 @@ use crate::player_settings::{add_player_settings_systems, register_player_settin
 use crate::players::LocalPersons;
 use crate::recording::DEFAULT_PERSON;
 use crate::sequences::add_sequences;
+use crate::sounds::add_sounds;
 
 pub use self::frame::{FrameEnd, FrameStats};
 pub use self::replay::{
@@ -134,6 +136,7 @@ pub struct Runtime {
     save_slots_are_recorded: bool,
     rewind: Option<RewindTimeline>,
     reported_untaken_requests: BTreeSet<&'static str>,
+    had_focus: bool,
     stats: FrameStats,
 }
 
@@ -194,10 +197,15 @@ impl Runtime {
             save_slots_are_recorded: false,
             rewind: None,
             reported_untaken_requests: BTreeSet::new(),
+            had_focus: false,
             stats: FrameStats::default(),
         };
         runtime.set_random_seed(seed);
         runtime.prepare_world()?;
+        if let Err(error) = runtime.open_speaker() {
+            let problem = error.message;
+            warn!("No audio output, ticks follow the OS clock: {problem}");
+        }
         let person = match runtime.config.person {
             Some(person) => person,
             None if runtime.config.has_window() => runtime.read_or_make_player_profile(),
@@ -366,6 +374,7 @@ pub fn make_world(
     add_navigation(&mut world, &mut systems);
     add_ai(&mut world, &mut systems, shared_files);
     add_interpolation_systems(&mut systems);
+    add_sounds(&mut world, &mut systems, files.clone(), assets.clone());
     add_sequences(&mut world, &mut systems, files.clone(), assets.clone());
     if let Some(game) = game {
         game.register_types(&mut GameTypes::new(&mut world));

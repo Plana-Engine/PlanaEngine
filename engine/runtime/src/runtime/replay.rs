@@ -39,6 +39,7 @@ use crate::players::LocalPersons;
 use crate::recording::{
     AtTick, OutsideChange, PlayRecording, RecordedStart, unreplayable_changes_to_json,
 };
+use crate::sounds::{Release, release_sounds};
 
 const MAX_RECORDING_SEC: f64 = 3600.0;
 const MAX_UNREPLAYABLE_CHANGES: usize = 64;
@@ -612,6 +613,7 @@ impl Runtime {
                 self.local_persons = live_persons;
             })
             .context("replay file: StartScene with StartInstanceEdits")?;
+        release_sounds(&mut self.world, Release::AllSounds);
         self.platform
             .set_local_player_count(start.local_players as usize);
         self.loaded_save.clone_from(&start.save);
@@ -853,6 +855,7 @@ impl Runtime {
 
     fn restore_keyframe(&mut self, saved: &Keyframe) -> Result<()> {
         self.world.restore_snapshot(&saved.world)?;
+        release_sounds(&mut self.world, Release::AllSounds);
         self.open_screens.clone_from(&saved.open_screens);
         self.input.forget_waiting();
         self.pace.restart(&self.config);

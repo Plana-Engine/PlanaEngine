@@ -22,6 +22,7 @@ use plana_world::world::World;
 use super::Runtime;
 use super::saves::restore_save;
 use crate::players::{join_player, remove_local_player};
+use crate::sounds::{Release, release_sounds, restart_sound_randomness};
 
 /// The scene the world was made from, as its file was last read.
 #[derive(Default)]
@@ -199,6 +200,8 @@ impl Runtime {
         self.recorder.start_with_next_tick();
         self.forget_derived_state();
         self.forget_what_was_shown();
+        release_sounds(&mut self.world, Release::SoundsOfScene);
+        restart_sound_randomness(&mut self.world);
         for slot in 0..self.local_players {
             self.join_local_player(slot);
         }
@@ -395,6 +398,7 @@ impl Runtime {
             0
         };
         let skipped_entities = self.go_to_scene(scene.as_deref(), None).context("stop")?;
+        release_sounds(&mut self.world, Release::AllSounds);
         self.reset_session();
         self.simulation.tick = tick;
         self.choose_random_seed();
