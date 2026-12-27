@@ -276,7 +276,7 @@ impl Surfaces {
             ..Default::default()
         };
         for draw in glass {
-            let pipeline = self.pipeline_of(draw, SurfaceUse::GlassNormalRoughness);
+            let pipeline = pipeline_of(&self.shaders, draw, SurfaceUse::GlassNormalRoughness);
             draws.draw_single(&mut pass, shared, pipeline, draw, constants);
         }
     }

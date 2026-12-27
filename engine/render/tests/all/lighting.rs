@@ -15,8 +15,8 @@ use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, ToneMapO
 use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
-    add_material, assert_draws, assert_looks_like, assert_no_complaints, mean_luma, no_assets,
-    open_renderer, solid_box, sunlit_shapes,
+    MadeMaterial, assert_draws, assert_looks_like, assert_no_complaints, mean_luma, no_assets,
+    open_renderer, sunlit_shapes,
 };
 
 #[test]
@@ -295,8 +295,7 @@ fn occlusion_takes_less_light_from_a_bright_floor_than_from_a_dark_one() {
     let assets = no_assets();
     // The share of the light that is left on the floor right beside a low block.
     let mut light_left = |gray| {
-        const FLOOR: &str = "engine://test/floor";
-        let _material = add_material(&assets, FLOOR, matte(gray, 1.0));
+        let material = MadeMaterial::new(&assets, matte(gray, 1.0));
         let mut scene = dark_scene();
         scene.camera.world_origin = WorldPosition::new(0.0, 2.0, 0.0);
         scene.camera.forward = -Vec3::UP;
@@ -306,8 +305,8 @@ fn occlusion_takes_less_light_from_a_bright_floor_than_from_a_dark_one() {
         let floor = WorldPosition::new(0.0, -0.05, 0.0);
         let block = WorldPosition::new(-10.0, 0.15, 0.0);
         scene.objects = vec![
-            solid_box(floor, Vec3::new(40.0, 0.1, 40.0), FLOOR),
-            solid_box(block, Vec3::new(20.0, 0.3, 40.0), FLOOR),
+            material.solid_box(floor, Vec3::new(40.0, 0.1, 40.0)),
+            material.solid_box(block, Vec3::new(20.0, 0.3, 40.0)),
         ];
         let [with, without] = [true, false].map(|occlusion| {
             scene.post_process.ambient_occlusion.enabled = occlusion;
@@ -329,21 +328,16 @@ fn a_wall_that_reaches_past_a_light_keeps_its_shadow() {
         return;
     };
     let assets = no_assets();
-    let _material = add_material(&assets, "engine://test/gray", matte(0.75, 0.8));
+    let material = MadeMaterial::new(&assets, matte(0.75, 0.8));
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::new(0.0, 2.6, -7.2);
     scene.camera.forward = Vec3::new(0.0, -0.3, 1.0).normalize();
     scene.objects = vec![
-        solid_box(
+        material.solid_box(
             WorldPosition::new(0.0, -0.05, 0.0),
             Vec3::new(20.0, 0.1, 20.0),
-            "engine://test/gray",
         ),
-        solid_box(
-            WorldPosition::new(1.4, 2.0, 0.0),
-            Vec3::new(0.1, 4.0, 8.0),
-            "engine://test/gray",
-        ),
+        material.solid_box(WorldPosition::new(1.4, 2.0, 0.0), Vec3::new(0.1, 4.0, 8.0)),
     ];
     let mut light = LocalLight::new(LocalLightShape::Point, WorldPosition::new(1.8, 2.2, 0.0));
     light.intensity = 45.0;
@@ -366,16 +360,15 @@ fn a_hundred_lights_all_shine() {
         return;
     };
     let assets = no_assets();
-    let _material = add_material(&assets, "engine://test/gray", matte(0.75, 0.8));
+    let material = MadeMaterial::new(&assets, matte(0.75, 0.8));
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::new(0.0, 10.0, 0.0);
     scene.camera.forward = -Vec3::UP;
     scene.camera.up = Vec3::FORWARD;
     scene.camera.projection = Projection::Orthographic { height_m: 10.0 };
-    scene.objects = vec![solid_box(
+    scene.objects = vec![material.solid_box(
         WorldPosition::new(0.0, -0.05, 0.0),
         Vec3::new(20.0, 0.1, 20.0),
-        "engine://test/gray",
     )];
     let grid = (0..10).flat_map(|row| (0..10).map(move |column| (column, row)));
     let light_at = |(column, row): (u32, u32)| LocalLight {
@@ -403,7 +396,7 @@ fn a_light_profile_is_as_bright_on_the_axis_of_the_light_as_beside_it() {
     let rings = "lights/ies/halo_rings.ies";
     let assets = AssetManager::new(Arc::new(CookedImages::new("profile_content", &[rings])));
     assets.load_manifest("cooked/asset_manifest.json").unwrap();
-    let _material = add_material(&assets, "engine://test/gray", matte(0.8, 0.8));
+    let material = MadeMaterial::new(&assets, matte(0.8, 0.8));
 
     // The camera sits in the light and looks along its axis at a wall.
     let mut scene = dark_scene();
@@ -414,10 +407,9 @@ fn a_light_profile_is_as_bright_on_the_axis_of_the_light_as_beside_it() {
     };
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.post_process.bloom.enabled = false;
-    scene.objects = vec![solid_box(
+    scene.objects = vec![material.solid_box(
         WorldPosition::new(0.0, 0.0, -5.5),
         Vec3::new(20.0, 20.0, 1.0),
-        "engine://test/gray",
     )];
     let spot = SpotLight {
         inner_cone_radians: 0.7,
@@ -447,7 +439,7 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
         return;
     };
     let assets = no_assets();
-    let _material = add_material(&assets, "engine://test/asphalt", matte(0.3, 0.8));
+    let material = MadeMaterial::new(&assets, matte(0.3, 0.8));
     let mut scene = dark_scene();
     // The sun stands low in front of the camera, so the middle of the picture faces its mirror direction.
     let (rise, ahead) = 30.0_f32.to_radians().sin_cos();
@@ -457,10 +449,9 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
     scene.environment.sun_intensity = 2.54;
     scene.post_process.anti_aliasing = AntiAliasingMode::Fxaa;
     scene.post_process.tone_mapper = ToneMapOperator::default();
-    scene.objects = vec![solid_box(
+    scene.objects = vec![material.solid_box(
         WorldPosition::new(0.0, -0.05, 0.0),
         Vec3::new(40.0, 0.1, 40.0),
-        "engine://test/asphalt",
     )];
     scene.decals = vec![Decal {
         up: Vec3::FORWARD,

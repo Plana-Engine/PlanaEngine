@@ -1,5 +1,6 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use plana_asset::asset_manager::AssetManager;
@@ -138,31 +139,43 @@ pub fn sunlit_shapes() -> RenderScene {
     scene
 }
 
-/// A box of a material that the test made.
-pub fn solid_box(center: WorldPosition, size: Vec3, material: &str) -> SceneObject {
-    let shape = ObjectShape::Builtin {
-        mesh: BuiltinMesh::Box,
-        checker: false,
-    };
-    let placement = Placement {
-        position: center,
-        scale: size,
-        ..Placement::default()
-    };
-    SceneObject {
-        material: Some(StringId::new(material)),
-        wait_for_assets: true,
-        ..SceneObject::new(0, shape, placement)
-    }
+/// A material in memory. Each has a key of its own, as the renderer that all tests share keeps those it has seen.
+pub struct MadeMaterial {
+    key: String,
+    _in_use: Lease<Material>,
 }
 
-/// Holds the material in memory for as long as the lease lives.
-pub fn add_material(assets: &AssetManager, key: &str, record: MaterialRecord) -> Lease<Material> {
-    let material = Material {
-        record,
-        ..Material::default()
-    };
-    assets.add_made(key, material)
+impl MadeMaterial {
+    pub fn new(assets: &AssetManager, record: MaterialRecord) -> Self {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let key = format!("engine://made_material_{number}");
+        let material = Material {
+            record,
+            ..Material::default()
+        };
+        Self {
+            _in_use: assets.add_made(&key, material),
+            key,
+        }
+    }
+
+    pub fn solid_box(&self, center: WorldPosition, size: Vec3) -> SceneObject {
+        let shape = ObjectShape::Builtin {
+            mesh: BuiltinMesh::Box,
+            checker: false,
+        };
+        let placement = Placement {
+            position: center,
+            scale: size,
+            ..Placement::default()
+        };
+        SceneObject {
+            material: Some(StringId::new(&self.key)),
+            wait_for_assets: true,
+            ..SceneObject::new(0, shape, placement)
+        }
+    }
 }
 
 /// The mean brightness of a part of the picture, from 0 to 1 as it is stored.
