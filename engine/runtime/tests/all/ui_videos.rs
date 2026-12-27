@@ -10,6 +10,7 @@ use plana_core::uuid::Uuid;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::ui::UiActionMessage;
+use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
 use plana_runtime::sounds::inspect_sounds;
 use plana_world::system::SystemStage::Gameplay;
@@ -53,7 +54,7 @@ impl Game for VideoGame {
     }
 }
 
-fn intro(video: &str, is_looping: bool, action: &str) -> String {
+pub fn intro(video: &str, is_looping: bool, action: &str) -> String {
     let node = json_object! { "Width": "320px", "Height": "180px" };
     let video = json_object! {
         "Video": video, "Loop": is_looping, "FinishedAction": action,
@@ -67,9 +68,10 @@ fn intro(video: &str, is_looping: bool, action: &str) -> String {
     screen.to_compact_text()
 }
 
-const VIDEO: &str = "game://videos/two_colors";
+pub const VIDEO: &str = "game://videos/two_colors";
 
-fn start(screen: &str) -> (Disk, Runtime) {
+/// A game that starts with this screen, and the cooked video beside it.
+pub fn disk_with_video(screen: &str) -> (Disk, RuntimeConfig) {
     let disk = Disk::with_menu();
     let silence = DecodedAudio {
         channels: 0,
@@ -90,6 +92,11 @@ fn start(screen: &str) -> (Disk, Runtime) {
     let mut config = disk.config();
     config.asset_manifests = vec!["game://cooked/asset_manifest.json".to_owned()];
     config.ui.screen = Some(INTRO.to_owned());
+    (disk, config)
+}
+
+fn start(screen: &str) -> (Disk, Runtime) {
+    let (disk, config) = disk_with_video(screen);
     let game = VideoGame {
         action: "intro.done",
     };

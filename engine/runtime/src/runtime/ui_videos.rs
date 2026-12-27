@@ -21,6 +21,8 @@ const MICROSECONDS_PER_SEC: u64 = 1_000_000;
 #[derive(Clone, Copy, Debug)]
 pub struct ShownPicture<'a> {
     pub node: EntityId,
+    /// Its content path.
+    pub video: &'a str,
     pub picture: &'a VideoPicture,
     /// Goes up with every new picture of the node.
     pub revision: u64,
@@ -145,11 +147,12 @@ impl UiVideos {
         ended
     }
 
-    fn pictures(&self) -> impl Iterator<Item = ShownPicture<'_>> {
+    pub fn pictures(&self) -> impl Iterator<Item = ShownPicture<'_>> {
         self.videos.iter().filter_map(|(node, video)| {
             let playing = video.playing.as_ref()?;
             Some(ShownPicture {
                 node: *node,
+                video: &video.path,
                 picture: playing.decoder.picture()?,
                 revision: playing.picture_revision,
             })
@@ -158,7 +161,7 @@ impl UiVideos {
 }
 
 impl Runtime {
-    /// The pictures of the videos that the UI shows, for `UiWorld::set_video_frames` once they are on the GPU.
+    /// The pictures of the videos that the UI shows.
     pub fn ui_video_pictures(&self) -> impl Iterator<Item = ShownPicture<'_>> {
         self.ui.videos.pictures()
     }

@@ -114,7 +114,7 @@ impl Runtime {
             latest_tick: self.simulation.tick,
             scene_started: self.simulation.started,
         });
-        if self.holds_picture(span) {
+        if self.holds_picture(span)? {
             self.run_loading_frame(span)?;
         } else {
             self.close_loading_screen();

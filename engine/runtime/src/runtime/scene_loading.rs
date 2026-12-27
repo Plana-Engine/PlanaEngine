@@ -101,14 +101,14 @@ impl Runtime {
             && (self.loading.stage == SceneStage::AwaitsFirstPicture || !self.load_scene_assets())
     }
 
-    pub(super) fn holds_picture(&mut self, span: FrameSpan) -> bool {
-        match self.loading.stage {
+    pub(super) fn holds_picture(&mut self, span: FrameSpan) -> Result<bool> {
+        Ok(match self.loading.stage {
             SceneStage::AwaitsFirstTick => true,
             SceneStage::AwaitsFirstPicture => {
-                self.waits_for_assets(span) && !self.is_first_picture_ready()
+                self.waits_for_assets(span) && !self.is_first_picture_ready()?
             }
             SceneStage::Shown => false,
-        }
+        })
     }
 
     /// Whether all are loaded.
@@ -119,14 +119,14 @@ impl Runtime {
         self.loading.assets.update()
     }
 
-    fn is_first_picture_ready(&mut self) -> bool {
+    fn is_first_picture_ready(&mut self) -> Result<bool> {
         let params = self.world.tuning::<LoadingScreenParams>();
         let shortest = Duration::from_secs_f32(params.min_shown_sec);
-        self.load_scene_assets()
-            && self
-                .loading
-                .screen_shown_at
-                .is_none_or(|shown_at| shown_at.elapsed() >= shortest)
+        let is_shown_long_enough = self
+            .loading
+            .screen_shown_at
+            .is_none_or(|shown_at| shown_at.elapsed() >= shortest);
+        Ok(self.load_scene_assets() && self.prepare_first_picture()? && is_shown_long_enough)
     }
 
     /// The tick sees the game's own screens only, and a recording begins with them.

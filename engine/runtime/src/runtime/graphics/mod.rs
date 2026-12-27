@@ -3,17 +3,21 @@
 mod captures;
 mod ui_textures;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use log::{info, warn};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_platform::file_system::{FileSystem, user_data_folder};
+use plana_platform::files::Files;
 use plana_platform::platform::Platform;
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
 use plana_render::{GpuAssetCounts, Picture, Renderer};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
-use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, WindowSurface, find_shader_compiler};
+use plana_rhi::{
+    Gpu, GpuConfig, GpuTimes, ShaderCompiler, ShaderSource, WindowSurface, find_shader_compiler,
+};
 
 use super::Runtime;
 use super::frame::FrameSpan;
@@ -34,31 +38,56 @@ pub(super) struct Graphics {
     scene_generation: u64,
 }
 
-fn shader_compiler(files: &FileSystem, cache_folder: &Path) -> Result<ShaderCompiler> {
+const ANY_SHADER: &str = "shader://PbrLit.slang";
+const ANY_COOKED_SHADER: &str = "shader://cooked/PbrLit.spv";
+
+fn cache_folder_or_default(folder: Option<&Path>) -> PathBuf {
+    folder
+        .map(Path::to_owned)
+        .or_else(|| user_data_folder("plana"))
+        .unwrap_or_else(std::env::temp_dir)
+}
+
+/// With the Slang files beside the engine, as on the machine of a developer.
+pub(crate) fn find_shader_compiler_of(
+    files: &FileSystem,
+    cache_folder: Option<&Path>,
+) -> Result<ShaderCompiler> {
     let missing = |what: &str| Error::new(ErrorCode::NotFound, what.to_owned());
+    let source = files.find_loose_file(ANY_SHADER);
+    let folder = source.as_deref().and_then(Path::parent);
+    let folder =
+        folder.ok_or_else(|| missing("there are neither shaders nor cooked shaders here"))?;
     let program = find_shader_compiler().ok_or_else(|| {
         missing("the Slang compiler is not here; PLANA_SLANG_DIR can name its folder")
     })?;
-    let any_shader = files
-        .find_loose_file("shader://PbrLit.slang")
-        .ok_or_else(|| missing("the folder with the shaders of the engine is not here"))?;
     Ok(ShaderCompiler {
         program,
-        shader_folder: any_shader.parent().unwrap_or(&any_shader).to_owned(),
-        cache_folder: cache_folder.join("shader_cache"),
+        shader_folder: folder.to_owned(),
+        cache_folder: cache_folder_or_default(cache_folder).join("shader_cache"),
     })
 }
 
+/// Cooked shaders are for where the compiler or the Slang files are missing.
+fn find_shaders(files: &Arc<FileSystem>, cache_folder: Option<&Path>) -> Result<ShaderSource> {
+    let compiler = find_shader_compiler_of(files, cache_folder);
+    if compiler.is_err() && files.exists(ANY_COOKED_SHADER) {
+        let files = files.clone();
+        let read = move |name: &str| files.read(&format!("shader://cooked/{name}"));
+        return Ok(ShaderSource::Cooked(Box::new(read)));
+    }
+    compiler.map(ShaderSource::Compiler)
+}
+
 impl Graphics {
-    fn open(config: &RuntimeConfig, files: &FileSystem, platform: &Platform) -> Result<Self> {
-        let cache_folder = config.graphics.cache_folder.clone();
-        let cache_folder = cache_folder
-            .or_else(|| user_data_folder("plana"))
-            .unwrap_or_else(std::env::temp_dir);
+    fn open(config: &RuntimeConfig, files: &Arc<FileSystem>, platform: &Platform) -> Result<Self> {
+        let cache_folder = config.graphics.cache_folder.as_deref();
         let gpu = GpuConfig {
             validation: config.graphics.validation,
-            shaders: shader_compiler(files, &cache_folder)?,
-            pipeline_cache_file: Some(cache_folder.join("gpu_pipelines.cache")),
+            shaders: find_shaders(files, cache_folder)?,
+            pipeline_cache_file: Some(
+                cache_folder_or_default(cache_folder).join("gpu_pipelines.cache"),
+            ),
         };
         let (gpu, window) = match platform.drawable_window() {
             Some(window) => {
@@ -79,7 +108,7 @@ impl Graphics {
     /// `None` where the engine runs without pictures.
     pub fn start(
         config: &RuntimeConfig,
-        files: &FileSystem,
+        files: &Arc<FileSystem>,
         platform: &Platform,
     ) -> Result<Option<Self>> {
         let is_required = match config.graphics.mode {
@@ -88,7 +117,13 @@ impl Graphics {
             GraphicsMode::InWindow => false,
             GraphicsMode::Required => true,
         };
-        match Self::open(config, files, platform) {
+        let opened = Self::open(config, files, platform).and_then(|mut graphics| {
+            if is_required {
+                graphics.renderer.finish_passes(&**files)?;
+            }
+            Ok(graphics)
+        });
+        match opened {
             Ok(graphics) => Ok(Some(graphics)),
             Err(error) if is_required => Err(error.context("the renderer did not start")),
             Err(error) => {
@@ -114,6 +149,21 @@ impl Runtime {
     pub(super) fn has_drawn(&self) -> bool {
         let graphics = self.graphics.as_ref();
         graphics.is_some_and(|graphics| graphics.pictures > 0)
+    }
+
+    /// The last picture shows all that it should: the renderer has its shaders, and every asset in view is loaded.
+    /// Always so without a renderer.
+    pub fn is_picture_ready(&self) -> bool {
+        self.graphics.as_ref().is_none_or(|graphics| {
+            graphics.scene_generation == self.scene.generation
+                && !graphics.renderer.has_assets_left()
+        })
+    }
+
+    /// How long the graphics card worked on the newest frame it has finished, and on its parts. `None` without a
+    /// renderer.
+    pub fn gpu_times(&self) -> Option<&GpuTimes> {
+        Some(self.graphics.as_ref()?.renderer.gpu_times())
     }
 
     /// Width and height in pixels. Both are 0 while the window is minimized.
@@ -204,9 +254,10 @@ impl Runtime {
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
-        self.ui
-            .textures
-            .upload(&mut graphics.renderer, &mut self.ui.world)?;
+        let ui = &mut self.ui;
+        let videos = ui.videos.pictures();
+        ui.textures
+            .upload(&mut graphics.renderer, &mut ui.world, videos)?;
         if shows_game {
             scene.ui = self.ui.world.draw_list().clone();
         }
@@ -244,4 +295,63 @@ impl Runtime {
             .read_picture()
             .context("the picture was not read back")
     }
+
+    // Hot reload of shaders
+
+    pub(super) fn watch_shaders(&mut self) {
+        if self.graphics.is_none() {
+            return;
+        }
+        let any = self.files.find_loose_file(ANY_SHADER);
+        let folder = any.as_deref().and_then(Path::parent);
+        for file in folder
+            .and_then(|folder| folder.read_dir().ok())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = file.file_name();
+            if let Some(name) = name.to_str().filter(|name| is_shader_file(name)) {
+                self.content.watch(&self.files, &format!("shader://{name}"));
+            }
+        }
+    }
+
+    pub(super) fn surface_code_paths(&self) -> Vec<String> {
+        let graphics = self.graphics.iter();
+        let paths = graphics.flat_map(|graphics| graphics.renderer.surface_code_paths());
+        paths.map(str::to_owned).collect()
+    }
+
+    /// The pictures change once the shaders are built, which `take_in_reloaded_shaders` tells.
+    pub(super) fn reload_shaders(&mut self) {
+        if let Some(graphics) = &mut self.graphics {
+            graphics.renderer.reload_shaders();
+        }
+    }
+
+    /// Returns whether changed shaders are in use now.
+    pub(super) fn take_in_reloaded_shaders(&mut self) -> bool {
+        let Some(graphics) = &mut self.graphics else {
+            return false;
+        };
+        // Without a window a test may write and look at the picture at once.
+        if !self.config.has_window() {
+            // The first passes are made by now, and later ones that fail are told of below.
+            let _ = graphics.renderer.finish_passes(&*self.files);
+        }
+        let Some(reloaded) = graphics.renderer.take_reloaded_shaders() else {
+            return false;
+        };
+        self.content
+            .report_reload("shaders", "shader://", &reloaded);
+        self.watch_shaders();
+        reloaded.is_ok()
+    }
+}
+
+pub(super) fn is_shader_file(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|ending| ending == "slang")
 }

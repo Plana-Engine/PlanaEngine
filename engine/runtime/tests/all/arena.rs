@@ -273,9 +273,9 @@ impl Play {
     }
     pub fn of(game: impl Game + 'static, disk: Disk, config: RuntimeConfig) -> Self {
         let runtime = Runtime::new(config, Some(Box::new(game))).expect("the game starts");
-        Self::with_runtime(runtime, disk)
+        Self::running(runtime, disk)
     }
-    pub fn with_runtime(runtime: Runtime, disk: Disk) -> Self {
+    pub fn running(runtime: Runtime, disk: Disk) -> Self {
         Self { runtime, disk }
     }
 

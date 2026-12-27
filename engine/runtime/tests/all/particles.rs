@@ -94,7 +94,13 @@ impl Play {
         let playing = self.world.resource::<ParticleInstances>().unwrap();
         let instances = playing.by_entity.values();
         instances
-            .map(|instance| (instance.entity, instance.states.clone()))
+            .map(|instance| {
+                let mut states = instance.states.clone();
+                for state in &mut states {
+                    state.render_key = 0; // Names the particles on the GPU anew after a rewind.
+                }
+                (instance.entity, states)
+            })
             .collect()
     }
 }

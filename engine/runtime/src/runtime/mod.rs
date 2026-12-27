@@ -87,6 +87,7 @@ use crate::sounds::add_sounds;
 
 pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats};
+pub(crate) use self::graphics::find_shader_compiler_of;
 pub use self::graphics::{FrameRecording, PictureSink};
 pub use self::input::InputOwner;
 pub use self::particle_edits::EditedEffect;
@@ -280,6 +281,7 @@ impl Runtime {
         }
         runtime.watch_ui_files();
         runtime.watch_asset_sources();
+        runtime.watch_shaders();
         runtime.pace.last_frame = Instant::now();
         info!(
             "Initialized Runtime ({}, dt={:.4}s)",

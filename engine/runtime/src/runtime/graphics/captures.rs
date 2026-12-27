@@ -145,6 +145,9 @@ impl Runtime {
             let message = "the window is minimized, so nothing is drawn";
             return Err(Error::new(ErrorCode::Refused, message));
         }
+        if wait_for_assets && let Some(graphics) = &mut self.graphics {
+            graphics.renderer.finish_passes(&*self.files)?;
+        }
         let time = self
             .world
             .resource::<FixedTime>()
@@ -161,6 +164,18 @@ impl Runtime {
         let ran = self.run_stages(|stage| stage == SystemStage::Animation);
         self.world.set_resource(time);
         ran
+    }
+
+    /// Whether the graphics card has all that the first picture of the scene shows.
+    pub(in crate::runtime) fn prepare_first_picture(&mut self) -> Result<bool> {
+        if self.graphics.is_none() || self.is_minimized() {
+            return Ok(true);
+        }
+        let scene = self.extract_now(false, HistoryUse::Ignore)?;
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(true);
+        };
+        graphics.renderer.prepare_assets(&scene, &self.assets)
     }
 
     /// The scene of the last tick.

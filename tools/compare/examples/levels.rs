@@ -154,7 +154,7 @@ fn main() -> Outcome<()> {
     };
     let gpu = Gpu::open(GpuConfig {
         validation: true,
-        shaders,
+        shaders: shaders.into(),
         pipeline_cache_file: None,
     })?;
     let mut renderer = Renderer::new(gpu)?;
@@ -162,6 +162,7 @@ fn main() -> Outcome<()> {
     for (name, level) in levels.members() {
         let started = Instant::now();
         let mut runtime = open_level(root, level)?;
+        renderer.finish_passes(runtime.assets().files().as_ref())?;
         let mut world = std::mem::replace(&mut runtime.world, World::new(0));
         // The first one has nothing that moved since the frame before.
         extract(&mut runtime, &mut world)?;
