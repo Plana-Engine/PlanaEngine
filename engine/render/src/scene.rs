@@ -1,6 +1,6 @@
 //! What one picture shows.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -11,6 +11,7 @@ use plana_asset::water_flow::RiverBanks;
 use plana_core::asset_path::{LightProfilePath, MaterialPath, MeshPath, TexturePath};
 use plana_core::math::{Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_core::ui_draw::UiDrawList;
 
 use crate::camera::Camera;
 use crate::settings::{
@@ -273,6 +274,12 @@ pub struct Poses {
     pub from: Arc<BonePaletteList>,
     pub to: Arc<BonePaletteList>,
     pub alpha: f32,
+}
+
+impl Poses {
+    pub fn matrix_count(&self) -> u32 {
+        self.from.matrices.len() as u32
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -607,6 +614,10 @@ pub struct RenderScene {
     pub previous_poses: Option<Poses>,
     pub morph_channels: Vec<MorphWeight>,
     pub debug_lines: Vec<DebugLine>,
+    /// The tools outline these.
+    pub selected_entity_ids: BTreeSet<u64>,
+    /// Of the game, over everything else.
+    pub ui: UiDrawList,
     pub particle_emitters: Vec<ParticleEmitter>,
     pub particle_steps: Vec<ParticleStep>,
     pub particle_frame: u64,
@@ -644,6 +655,8 @@ impl Default for RenderScene {
             previous_poses: None,
             morph_channels: Vec::new(),
             debug_lines: Vec::new(),
+            selected_entity_ids: BTreeSet::new(),
+            ui: UiDrawList::default(),
             particle_emitters: Vec::new(),
             particle_steps: Vec::new(),
             particle_frame: 0,
