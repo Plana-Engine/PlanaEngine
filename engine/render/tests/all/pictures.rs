@@ -14,8 +14,8 @@ use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
 
-/// What anything logged as an error, and wrong use of Vulkan.
-static COMPLAINTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Everything that the tests of this process logged from warnings on.
+static LOGGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 struct ComplaintLogger;
 
@@ -28,10 +28,7 @@ impl log::Log for ComplaintLogger {
         if self.enabled(record.metadata()) {
             let text = format!("{} {}: {}", record.level(), record.target(), record.args());
             println!("{text}");
-            if record.level() != log::Level::Error && !text.contains("VALIDATION") {
-                return;
-            }
-            COMPLAINTS.lock().unwrap().push(text);
+            LOGGED.lock().unwrap().push(text);
         }
     }
 
@@ -221,8 +218,20 @@ pub fn assert_looks_like(picture: &Picture, name: &str) {
     );
 }
 
+pub fn logged_with(words: &str) -> Vec<String> {
+    let logged = LOGGED.lock().unwrap();
+    logged
+        .iter()
+        .filter(|text| text.contains(words))
+        .cloned()
+        .collect()
+}
+
+/// Nothing logged an error, and Vulkan was used right.
 pub fn assert_no_complaints() {
-    let complaints = COMPLAINTS.lock().unwrap();
+    let logged = LOGGED.lock().unwrap();
+    let is_complaint = |text: &&String| text.starts_with("ERROR") || text.contains("VALIDATION");
+    let complaints: Vec<_> = logged.iter().filter(is_complaint).collect();
     assert!(complaints.is_empty(), "{complaints:#?}");
 }
 

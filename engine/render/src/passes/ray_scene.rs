@@ -89,6 +89,21 @@ fn rows([x, y, z, origin]: [[f32; 4]; 4]) -> [[f32; 4]; 3] {
     std::array::from_fn(|row| [x[row], y[row], z[row], origin[row]])
 }
 
+/// Characters are only for rays that `hits_characters`.
+fn is_hit(instance: &GpuInstanceData, hits_characters: bool) -> bool {
+    instance.flags & (INSTANCE_FLAG_ALPHA_BLEND | INSTANCE_FLAG_PARTICLE) == 0
+        && instance.index_count > 0
+        && instance.first_copy == u32::MAX
+        && (hits_characters || !is_deformed(instance))
+}
+
+/// The instances that the rays of light probes hit, with their masks.
+pub fn hits_of_probes(instances: &Instances) -> impl Iterator<Item = (u32, u8)> {
+    let instances = (0..).zip(&instances.data);
+    let hits = instances.filter(|(_, instance)| is_hit(instance, false));
+    hits.map(|(index, instance)| (index, ray_mask(instance)))
+}
+
 impl SceneRays {
     pub fn new(gpu: &Gpu) -> Result<Self> {
         Ok(Self {
@@ -127,12 +142,7 @@ impl SceneRays {
     ) -> Result<wgpu::CommandBuffer> {
         self.frame += 1;
         self.release_unused(gpu, geometry);
-        let is_hit = |instance: &GpuInstanceData| {
-            instance.flags & (INSTANCE_FLAG_ALPHA_BLEND | INSTANCE_FLAG_PARTICLE) == 0
-                && instance.index_count > 0
-                && instance.first_copy == u32::MAX
-                && (hits_characters || !is_deformed(instance))
-        };
+        let is_hit = |instance: &GpuInstanceData| is_hit(instance, hits_characters);
         // The parts of a character move together, so one structure holds them: hits add the number of the part.
         let share_structure = |a: &GpuInstanceData, b: &GpuInstanceData| {
             [a, b].map(|part| is_hit(part) && is_deformed(part)) == [true; 2]

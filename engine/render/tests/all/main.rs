@@ -9,6 +9,7 @@ mod occlusion;
 mod particles;
 mod pictures;
 mod post_process;
+mod probe_gi;
 mod rays;
 mod reflections;
 mod sky;

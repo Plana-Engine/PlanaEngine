@@ -13,6 +13,7 @@ pub mod occlusion_culling;
 pub mod particle_refraction;
 pub mod particles;
 pub mod precipitation;
+pub mod probe_gi;
 pub mod ray_scene;
 pub mod screen_occlusion;
 pub mod screen_reflections;
@@ -174,10 +175,36 @@ pub fn dispatch<T: bytemuck::NoUninit>(
     pipeline: &ComputePipeline,
     own_group: &wgpu::BindGroup,
     constants: &T,
-    (x, y, z): (u32, u32, u32),
+    groups: (u32, u32, u32),
 ) {
     let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
     pass.set_pipeline(&pipeline.pipeline);
+    finish_dispatch(&mut pass, own_group, constants, groups);
+}
+
+/// The same for shaders that also read what passes share.
+pub fn dispatch_with<T: bytemuck::NoUninit>(
+    encoder: &mut wgpu::CommandEncoder,
+    pipeline: &ComputePipeline,
+    shared: &SharedGroups,
+    own_group: &wgpu::BindGroup,
+    constants: &T,
+    groups: (u32, u32, u32),
+) {
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+    pass.set_pipeline(&pipeline.pipeline);
+    for (index, group) in shared.read_by(pipeline) {
+        pass.set_bind_group(index, group, &[]);
+    }
+    finish_dispatch(&mut pass, own_group, constants, groups);
+}
+
+fn finish_dispatch<T: bytemuck::NoUninit>(
+    pass: &mut wgpu::ComputePass<'_>,
+    own_group: &wgpu::BindGroup,
+    constants: &T,
+    (x, y, z): (u32, u32, u32),
+) {
     pass.set_bind_group(3, own_group, &[]);
     pass.set_immediates(0, bytemuck::bytes_of(constants));
     pass.dispatch_workgroups(x, y, z);
