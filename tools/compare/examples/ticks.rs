@@ -78,6 +78,8 @@ const RENAMED: &[(&str, &str)] = &[
         "gameplay.humanoid_post_physics",
         "gameplay.locomotion_input",
     ),
+    ("navigation.build_navmesh", "ai.build_navmesh"),
+    ("navigation.follow_paths", "ai.follow_paths"),
 ];
 /// Counts that go on differently in the two engines.
 const NOT_COMPARED: &[&str] = &["PlannedMeshVersion", NOT_IN_JSON];
@@ -91,7 +93,6 @@ const RAPIER: &str = "physics.";
 /// The modules that ask physics.
 const USE_BODIES: &[&str] = &[
     "ai.",
-    "navigation.",
     "gameplay.step_camera_rigs",
     "gameplay.locomotion_input",
     "gameplay.find_interaction_candidates",
@@ -538,7 +539,7 @@ fn mark_planned_paths(world: &mut World, state: &State, version: u64) {
 }
 
 fn uses_navigation(system: &str) -> bool {
-    system.starts_with("navigation.") || system == WHOLE_TICK
+    matches!(system, "ai.build_navmesh" | "ai.follow_paths" | WHOLE_TICK)
 }
 
 /// The waits between sounds come from random numbers that are not recorded; only their countdown can be compared.
@@ -570,7 +571,7 @@ impl Comparison {
             Some(navigation) => world.set_resource(navigation.clone()),
             None if state["engine/Navigation"].get("IsBuilt").as_bool() == Some(false) => {}
             None => {
-                run_physics_system(world, systems, "navigation.build_navmesh");
+                run_physics_system(world, systems, "ai.build_navmesh");
                 // The system took the waiting requests, which belong to the run that is compared.
                 let name = "NavigationRebuildRequest";
                 let waiting = state.get(&format!("request/{name}"));
