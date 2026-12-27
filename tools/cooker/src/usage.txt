@@ -1,0 +1,35 @@
+Usage: plana_cooker [options]
+
+Offline glTF 2.0, VRM, FBX, Texture, Audio, Video, VMD Motion & River Asset Cooker:
+  --input <FILE|DIR>         Source .gltf/.glb/.vrm/.fbx file or directory to scan recursively,
+                             or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)
+                             or one .vmd motion (baked at 60 keys a second onto --model)
+                             or one .png/.jpg/.tga image (cooked to an sRGB color texture) or .hdr panorama
+                             or one .ies light profile (cooked to a linear lookup texture)
+                             or one .material.json material instance (cooked to a Material .passet)
+                             or one .water.json river (its flow is simulated over a cooked terrain model)
+                             or one .shore.json beach (when waves get to it, over a cooked terrain model)
+                             or one .mp4/.mov/.webm/.mkv video (AV1 + Opus through ffmpeg on PATH)
+  --output <COOKED_DIR>      Destination directory for Content-Addressed .passet files
+  --prefix <LOGICAL_PREFIX>  Asset key prefix naming its content root (default: engine://models/<file>,
+                             engine://music/<file> for audio, engine://motions/<file> for .vmd,
+                             engine://videos/<file> for a video,
+                             engine://textures/<file> for an image)
+  --stamp <FILE>             Write <FILE> after the cook, and the files it read as a Makefile rule to <FILE>.d
+  --model <GLTF>             .vmd only: model converted by scripts/content/convert_pmx_to_gltf.py
+  --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: engine://models/<model file>)
+  --no-lods                  Disable automatic meshoptimizer LOD1..LOD3 generation
+  --no-mips                  Disable offline mipmap chain generation
+  --force                    Force recooking even if Content-Addressed file exists
+  --compress-textures        Store textures as BC7 (BC5 normal maps): shipping cooks; slow to encode
+  --package <GAME>           Package GAME of the shipping build whose bin folder is --input into the new
+                             folder --output: the executable and Data/ (<GAME>.pak with the cooked
+                             shaders and the engine assets the game names, licenses)
+  --game-source <DIR>        With --package: games/<GAME> of the checkout, whose C++ names assets too
+  --check-game <DIR>         Fail when a package of games/<GAME> could miss an engine asset the game names;
+                             --input is the engine's content folder with its cooked/
+  --check-engine <DIR>       The same for the C++ in engine/
+  --list-textures            .fbx only: print the image files it needs beside it as JSON, and cook nothing
+  --list-level-files         Print as JSON the content files that each scene of games/<GAME>, the --input, has for itself
+  --json                     Print structured JSON cook report to stdout
+  -h, --help                 Show this help message

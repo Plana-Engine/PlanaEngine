@@ -1,0 +1,24 @@
+[package]
+name = "plana_cooker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "plana_cooker"
+path = "src/main.rs"
+doc = false
+
+[dependencies]
+bytemuck.workspace = true
+log.workspace = true
+memchr.workspace = true
+plana_core.workspace = true
+rayon.workspace = true
+
+[build-dependencies]
+cc = "1"
+
+[lints]
+workspace = true

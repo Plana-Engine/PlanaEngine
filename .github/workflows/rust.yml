@@ -1,0 +1,61 @@
+name: Rust
+
+# The Rust engine, on the branch where it is made. It becomes a part of ci.yml when it replaces the C++ one on main.
+on:
+  push:
+    branches: ["claude/rust-engine", "claude/rust-engine-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # The cooker's C and C++ libraries still come from the vcpkg folder of the C++ build, which these runners do not have.
+  PACKAGES: --workspace --exclude plana_cooker
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, runner: ubuntu-24.04 }
+          - { name: Windows, runner: windows-2025 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install the toolchain
+        run: rustup toolchain install --no-self-update
+
+      # Only the outside crates: ours change with every push.
+      - name: Restore built crates
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+          key: rust-${{ matrix.runner }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy $PACKAGES --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: cargo test $PACKAGES --locked
