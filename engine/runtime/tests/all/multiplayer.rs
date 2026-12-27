@@ -396,7 +396,7 @@ fn a_machine_that_still_loads_the_scene_stays_in_the_game_and_catches_up() {
         "Mesh": json_object! { "MeshAssetPath": "game://models/kit.gltf/mesh_0" },
     };
     let mut yard = Json::parse(FIELD_SCENE.as_bytes()).unwrap();
-    let mut entities = yard.get("Entities").clone();
+    let mut entities = yard["Entities"].clone();
     entities.push(json_object! {
         "Uuid": "00000000-0000-4000-8000-00000000000f", "Name": "Chair", "Components": furniture,
     });

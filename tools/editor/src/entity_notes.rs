@@ -101,7 +101,7 @@ fn list_missing_files(cx: &EditorContext, entity: EntityId) -> Vec<String> {
             .iter()
             .filter(|field| field.kind == FieldKind::String);
         for field in texts {
-            let path = values.get(field.key).as_str().unwrap_or_default();
+            let path = values[field.key].as_str().unwrap_or_default();
             if is_missing(cx, path) {
                 let place = format!("{}.{}", info.name, field.key);
                 let values = [("field", place.into()), ("path", path.into())];

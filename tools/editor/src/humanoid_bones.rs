@@ -123,8 +123,8 @@ impl HumanoidBones {
     /// What the .cook.json says, where an empty name takes the bone away, else what the cooker found.
     fn joint_of(answer: &Json, bone: BoneId) -> Option<&str> {
         let name = bone.vrm_name();
-        let set = answer.get("SetInFile").find(name);
-        let joint = set.unwrap_or_else(|| answer.get("Bones").get(name));
+        let set = answer["SetInFile"].get(name);
+        let joint = set.unwrap_or_else(|| &answer["Bones"][name]);
         joint.as_str().filter(|joint| !joint.is_empty())
     }
 
@@ -137,9 +137,9 @@ impl HumanoidBones {
     ) {
         let name = bone.vrm_name();
         let joint = Self::joint_of(answer, bone);
-        let is_cooked = answer.get("Bones").get(name).as_str() == joint;
+        let is_cooked = answer["Bones"][name].as_str() == joint;
         let mut value = joint.map_or_else(|| cx.text("editor.bones.none"), str::to_owned);
-        if answer.get("SetInFile").contains(name) {
+        if answer["SetInFile"].contains(name) {
             let note = if is_cooked {
                 "editor.bones.set_by_hand"
             } else {
@@ -169,8 +169,8 @@ impl HumanoidBones {
         };
         let mut missing = Vec::new();
         // A model with no humanoid bone at all is most likely an animal or a prop, which lacks nothing.
-        if !answer.get("Bones").is_empty() {
-            let names = answer.get("MissingRequiredBones").elements().iter();
+        if !answer["Bones"].is_empty() {
+            let names = answer["MissingRequiredBones"].elements().iter();
             let bones = names.filter_map(|name| BoneId::parse(name.as_str()?));
             missing.extend(bones.filter(|bone| Self::joint_of(answer, *bone).is_none()));
         }
@@ -221,7 +221,7 @@ impl HumanoidBones {
             choice(cx.text("editor.bones.find"), find_note, Json::Null),
             choice(cx.text("editor.bones.none"), none_note, Json::from("")),
         ];
-        for joint in answer.get("Joints").elements() {
+        for joint in answer["Joints"].elements() {
             let Some(name) = joint.as_str() else {
                 continue;
             };
@@ -248,7 +248,7 @@ impl HumanoidBones {
         let Ok(saved) = cx.invoke("humanoid_set_bones", &params) else {
             return;
         };
-        cx.say_with("editor.bones.saved", [("file", saved.get("File").clone())]);
+        cx.say_with("editor.bones.saved", [("file", saved["File"].clone())]);
         self.inspected = None;
     }
 }

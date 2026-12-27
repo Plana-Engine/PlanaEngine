@@ -33,7 +33,7 @@ fn start() -> Kit {
 
 impl Play {
     fn field(&self, path: &str, field: &str) -> Json {
-        self.material_look(path).unwrap().get(field).clone()
+        self.material_look(path).unwrap()[field].clone()
     }
     fn change(&mut self, path: &str, fields: Json) {
         self.change_material_look(path, &fields).unwrap();

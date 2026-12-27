@@ -183,7 +183,7 @@ impl FieldValue {
     ) -> Self {
         let mut path = path_above.to_vec();
         path.push(field.key.to_owned());
-        let held = values.get(field.key);
+        let held = &values[field.key];
         let start_of_unset = field.value_when_set.as_ref().filter(|_| held.is_null());
         Self {
             owner,
@@ -464,10 +464,10 @@ impl FieldValue {
     }
     fn with_part(&self, part: usize, number: f64) -> Json {
         let mut changed = self.current.clone();
-        *changed.at_mut(part) = Json::from(number);
+        changed[part] = Json::from(number);
         // The end that was not typed follows when the other one passes it.
-        if self.shape == ValueShape::Range && changed.at(0).as_f64() > changed.at(1).as_f64() {
-            *changed.at_mut(1 - part) = Json::from(number);
+        if self.shape == ValueShape::Range && changed[0].as_f64() > changed[1].as_f64() {
+            changed[1 - part] = Json::from(number);
         }
         changed
     }
@@ -495,7 +495,7 @@ impl FieldValue {
     pub(crate) fn keep_other_numbers(&self, mut edited: Json) -> Json {
         for (part, before) in self.current.elements().iter().enumerate() {
             if edited.elements().get(part) == Some(before) {
-                *edited.at_mut(part) = Json::Null;
+                edited[part] = Json::Null;
             }
         }
         edited
@@ -508,7 +508,7 @@ pub(crate) fn read_at<'a>(values: &'a Json, path: &[String]) -> &'a Json {
             .parse()
             .ok()
             .and_then(|place: usize| values.elements().get(place));
-        element.unwrap_or_else(|| values.get(key))
+        element.unwrap_or_else(|| &values[key])
     })
 }
 
@@ -516,17 +516,17 @@ pub(crate) fn read_at<'a>(values: &'a Json, path: &[String]) -> &'a Json {
 pub(crate) fn make_tuning_patch(live: &Json, path: &[String], value: Json) -> Json {
     let mut patch = json_object! {};
     if let Some(first) = path.first() {
-        patch.set(first, live.get(first).clone());
+        patch.set(first, live[first].clone());
     }
     let mut place = &mut patch;
     for key in path {
         let index = key
-            .parse()
+            .parse::<usize>()
             .ok()
             .filter(|index| *index < place.elements().len());
         place = match index {
-            Some(index) => place.at_mut(index),
-            None => place.entry(key),
+            Some(index) => &mut place[index],
+            None => &mut place[key],
         };
     }
     *place = value;

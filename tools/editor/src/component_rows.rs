@@ -32,7 +32,7 @@ fn read_start_values(world: &World, entity: EntityId, pool: &dyn AnyPool) -> Jso
         Some(template.instance_components(world, root, part))
     };
     if let Some(components) = of_prefab() {
-        for (key, value) in components.get(pool.info().name).members() {
+        for (key, value) in components[pool.info().name].members() {
             values.set(key, value.clone());
         }
     }

@@ -32,13 +32,13 @@ fn number(value: &Json) -> f64 {
     value.as_f64().expect("a number")
 }
 fn reason(report: &Json) -> &str {
-    let reason = report.get("Failure").get("Reason").as_str();
+    let reason = report["Failure"]["Reason"].as_str();
     reason.unwrap_or_else(|| panic!("no failure in {}", report.to_compact_text()))
 }
 #[track_caller]
 fn assert_passed(report: &Json) {
     assert_eq!(
-        report.get("Passed").as_bool(),
+        report["Passed"].as_bool(),
         Some(true),
         "{}",
         report.to_compact_text()
@@ -83,25 +83,18 @@ fn scenario(steps: &str, goal: Json) -> Json {
 fn the_third_person_scenario_hops_onto_the_higher_block() {
     let report = run(&mut third_person(), JUMP_BLOCKS).unwrap();
     assert_passed(&report);
-    assert_eq!(report.get("Scenario").as_str(), Some(JUMP_BLOCKS));
-    let steps = report.get("Steps").elements();
+    assert_eq!(report["Scenario"].as_str(), Some(JUMP_BLOCKS));
+    let steps = report["Steps"].elements();
     assert_eq!(steps.len(), 4);
-    assert!(
-        steps
-            .iter()
-            .all(|step| step.get("Ok").as_bool() == Some(true))
-    );
-    assert_eq!(steps[2].get("Do").as_str(), Some("MoveTo"));
-    assert_eq!(
-        report.get("Goal").elements()[0].get("Actual").as_bool(),
-        Some(true)
-    );
-    assert!(number(report.get("SimSec")) > 1.0);
-    let budget = report.get("FrameBudget");
+    assert!(steps.iter().all(|step| step["Ok"].as_bool() == Some(true)));
+    assert_eq!(steps[2]["Do"].as_str(), Some("MoveTo"));
+    assert_eq!(report["Goal"].elements()[0]["Actual"].as_bool(), Some(true));
+    assert!(number(&report["SimSec"]) > 1.0);
+    let budget = &report["FrameBudget"];
     for key in ["TargetFrameMs", "TickBudgetMs", "AverageTickMs"] {
-        assert!(number(budget.get(key)) > 0.0, "{key}");
+        assert!(number(&budget[key]) > 0.0, "{key}");
     }
-    assert!(report.get("Performance").contains("SlowestRecentFrame"));
+    assert!(report["Performance"].contains("SlowestRecentFrame"));
 }
 
 #[test]
@@ -109,7 +102,7 @@ fn the_first_person_scenario_knocks_the_crates() {
     let mut engine = TestEngine::playing(Box::new(FirstPersonSample), |_| {});
     let report = run(&mut engine, "game://playtests/knock_crates.playtest.json").unwrap();
     assert_passed(&report);
-    assert_eq!(report.get("Goal").elements().len(), 2);
+    assert_eq!(report["Goal"].elements().len(), 2);
 }
 
 #[test]
@@ -120,25 +113,22 @@ fn the_horror_scenario_escapes_through_the_loading_dock_again_and_again() {
     let twice = engine.call("playtest_run", json_object! { "Path": ESCAPE, "Runs": 2 });
     let report = twice.unwrap();
     assert_passed(&report);
-    let soak = report.get("Soak");
-    assert_eq!(soak.get("RunsPassed").as_u64(), Some(2));
-    assert_eq!(soak.get("EntityCountStable").as_bool(), Some(true));
+    let soak = &report["Soak"];
+    assert_eq!(soak["RunsPassed"].as_u64(), Some(2));
+    assert_eq!(soak["EntityCountStable"].as_bool(), Some(true));
 }
 
 #[test]
 fn a_missed_goal_names_no_step() {
     let scenario = scenario(r#"{"Do": "Step", "DurationSec": 0.2}"#, crouched(true));
     let report = run_written(&mut third_person(), &scenario).unwrap();
-    assert_eq!(report.get("Passed").as_bool(), Some(false));
+    assert_eq!(report["Passed"].as_bool(), Some(false));
     assert_eq!(
-        report.get("Goal").elements()[0].get("Actual").as_bool(),
+        report["Goal"].elements()[0]["Actual"].as_bool(),
         Some(false)
     );
-    assert_eq!(
-        report.get("Steps").elements()[0].get("Ok").as_bool(),
-        Some(true)
-    );
-    assert!(!report.get("Failure").contains("Step"));
+    assert_eq!(report["Steps"].elements()[0]["Ok"].as_bool(), Some(true));
+    assert!(!report["Failure"].contains("Step"));
 }
 
 #[test]
@@ -147,10 +137,10 @@ fn fail_if_ends_the_run_at_the_step_where_it_turns_true() {
     let mut scenario = scenario(steps, crouched(false));
     scenario.set("FailIf", vec![crouched(false)]);
     let report = run_written(&mut third_person(), &scenario).unwrap();
-    assert_eq!(report.get("Passed").as_bool(), Some(false));
-    assert_eq!(report.get("Failure").get("Step").as_u64(), Some(0));
+    assert_eq!(report["Passed"].as_bool(), Some(false));
+    assert_eq!(report["Failure"]["Step"].as_u64(), Some(0));
     assert!(reason(&report).starts_with("FailIf[0] is true"));
-    assert_eq!(report.get("Steps").elements().len(), 1);
+    assert_eq!(report["Steps"].elements().len(), 1);
 }
 
 #[test]
@@ -264,11 +254,11 @@ fn interacting_opens_the_door_that_the_player_looks_at() {
 fn interacting_while_looking_away_leaves_the_door_shut() {
     let scenario = scenario(&use_what_is_at("[0.0, 3.0, 20.0]"), lobby_door_open());
     let report = run_written(&mut horror(), &scenario).unwrap();
-    assert_eq!(report.get("Failure").get("Step").as_u64(), Some(5));
+    assert_eq!(report["Failure"]["Step"].as_u64(), Some(5));
     let expected = "world_query /Entities/0/Components/Door/Open is false, wanted Equals true";
     assert_eq!(reason(&report), expected);
     assert_eq!(
-        report.get("Goal").elements()[0].get("Actual").as_bool(),
+        report["Goal"].elements()[0]["Actual"].as_bool(),
         Some(false)
     );
 }
@@ -311,7 +301,7 @@ fn run_to_riser(max_sec: f64) -> (Json, u64, WorldPosition) {
         {{"Do": "MoveTo", "Position": [0.0, 0.0, -3.5], "Input": {{"MoveAxis": [0.0, 1.0]}}, "MaxSec": {max_sec}}}"#
     );
     let report = run_written(&mut engine, &scenario(&steps, crouched(false))).unwrap();
-    let moved_sec = number(report.get("Steps").elements()[1].get("SimSec"));
+    let moved_sec = number(&report["Steps"].elements()[1]["SimSec"]);
     (report, (moved_sec / TICK_SEC).round() as u64, feet(&engine))
 }
 
@@ -348,8 +338,8 @@ fn a_wait_never_runs_past_max_sec_and_judges_its_last_frame() {
             "Path": "/Stats/FramesExecuted", "AtLeast": {wanted}}}}}"#
         );
         let report = run_written(&mut engine, &scenario(&step, crouched(false))).unwrap();
-        assert_eq!(report.get("Passed").as_bool(), Some(is_in_time));
-        assert_eq!(report.get("Frames").as_u64(), Some(ALLOWED_FRAMES));
+        assert_eq!(report["Passed"].as_bool(), Some(is_in_time));
+        assert_eq!(report["Frames"].as_u64(), Some(ALLOWED_FRAMES));
         if !is_in_time {
             assert!(reason(&report).contains(" stayed "), "{}", reason(&report));
         }
@@ -373,7 +363,7 @@ fn seconds_are_simulated_ones_at_any_frame_rate_paused_or_not() {
                 ticks, 60,
                 "{frames_per_sec} frames per second, paused {paused}"
             );
-            assert!((number(report.get("SimSec")) - 1.0).abs() < 1e-6);
+            assert!((number(&report["SimSec"]) - 1.0).abs() < 1e-6);
         }
     }
 }
@@ -400,16 +390,16 @@ fn a_soak_starts_every_run_with_the_scene_anew() {
     let params = json_object! { "Path": JUMP_BLOCKS, "Runs": 3 };
     let report = engine.call("playtest_run", params).unwrap();
     assert_passed(&report);
-    let soak = report.get("Soak");
+    let soak = &report["Soak"];
     for count in ["RunsRequested", "RunsCompleted", "RunsPassed"] {
-        assert_eq!(soak.get(count).as_u64(), Some(3), "{count}");
+        assert_eq!(soak[count].as_u64(), Some(3), "{count}");
     }
-    assert_eq!(soak.get("EntityCountStable").as_bool(), Some(true));
-    let runs = soak.get("Runs").elements();
+    assert_eq!(soak["EntityCountStable"].as_bool(), Some(true));
+    let runs = soak["Runs"].elements();
     assert_eq!(runs.len(), 3);
     for run in runs {
-        assert_eq!(run.get("Frames"), runs[0].get("Frames"));
-        assert_eq!(run.get("AliveEntities"), runs[0].get("AliveEntities"));
+        assert_eq!(run["Frames"], runs[0]["Frames"]);
+        assert_eq!(run["AliveEntities"], runs[0]["AliveEntities"]);
     }
 }
 

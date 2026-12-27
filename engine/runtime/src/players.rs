@@ -1,5 +1,6 @@
 //! Who plays, and which entity stands for each of them.
 
+use log::error;
 use plana_core::person_id::PersonId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::player::{MAX_PLAYER_SLOTS, Player, Players, begin_player_join};
@@ -55,9 +56,18 @@ fn find_or_spawn_player(world: &mut World, person: PersonId, slot: Option<u32>) 
         return player;
     }
     let uuid = Uuid::from_name(&format!("plana://player/{person}"));
+    // A scene file or an edit can bring any UUID, and nobody can play without theirs.
+    if let Some(other) = world.entities().find_by_uuid(uuid) {
+        let name = world.get::<Name>(other).map(|name| name.name.clone());
+        error!(
+            "Removed entity '{}': it holds the uuid {uuid} of the player {person}",
+            name.unwrap_or_default()
+        );
+        world.despawn(other);
+    }
     let player = world
         .spawn_at_runtime(&RUNTIME_WRITE, &player_name(person, slot), uuid)
-        .unwrap_or_else(|| panic!("another entity holds the UUID of the player {person}"));
+        .expect("the UUID of a player is free");
     world.insert(
         player,
         Player {

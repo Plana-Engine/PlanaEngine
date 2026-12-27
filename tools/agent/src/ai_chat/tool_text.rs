@@ -38,7 +38,7 @@ pub(super) fn content_text(block: &Json) -> String {
 }
 
 pub(super) fn tool_input(tool_call: &Json) -> String {
-    let input = tool_call.get("rawInput");
+    let input = &tool_call["rawInput"];
     if input.is_null() {
         return String::new();
     }
@@ -52,15 +52,15 @@ pub(super) fn tool_input(tool_call: &Json) -> String {
 }
 
 pub(super) fn tool_output(update: &Json) -> String {
-    let parts = update.get("content").elements().iter();
+    let parts = update["content"].elements().iter();
     let parts = parts.map(|item| match text(item, "type") {
         "" => String::new(),
-        "content" => content_text(item.get("content")),
+        "content" => content_text(&item["content"]),
         "diff" => format!("edited {}", text(item, "path")),
         kind => format!("[{kind}]"),
     });
     let output = join_lines(parts);
-    let raw = update.get("rawOutput");
+    let raw = &update["rawOutput"];
     if output.is_empty() && !raw.is_null() {
         shown(raw)
     } else {
@@ -70,7 +70,7 @@ pub(super) fn tool_output(update: &Json) -> String {
 
 /// All that a tool call would do: the changed lines of its files, or else its whole input.
 pub(super) fn describe_tool_call(tool_call: &Json) -> String {
-    let content = tool_call.get("content").elements();
+    let content = tool_call["content"].elements();
     let is_diff = |item: &Json| text(item, "type") == "diff";
     let mut parts: Vec<String> = content
         .iter()
@@ -78,12 +78,12 @@ pub(super) fn describe_tool_call(tool_call: &Json) -> String {
             if is_diff(item) {
                 describe_diff(item)
             } else {
-                content_text(item.get("content"))
+                content_text(&item["content"])
             }
         })
         .collect();
     if !content.iter().any(is_diff) {
-        let input = tool_call.get("rawInput");
+        let input = &tool_call["rawInput"];
         let main = tool_input(tool_call);
         // Without a main value it is the whole input already.
         let is_whole = main.starts_with('{');
@@ -136,7 +136,7 @@ pub(super) fn permission_option_name(option: &Json) -> &str {
 /// The message is often only "Internal error"; the agents of the official SDK say why in the details.
 pub(super) fn describe_error(error: &Json) -> String {
     let message = text(error, "message");
-    match text(error.get("data"), "details") {
+    match text(&error["data"], "details") {
         "" => message.to_owned(),
         details => format!("{message}: {details}"),
     }

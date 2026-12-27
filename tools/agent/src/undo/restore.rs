@@ -29,7 +29,7 @@ fn one_component(name: &str, fields: Json) -> Json {
 fn select_fields(now: &Json, fields: &Json) -> Json {
     let mut selected = Json::object();
     for field in fields.members().keys() {
-        selected.set(field, now.get(field).clone());
+        selected.set(field, now[field].clone());
     }
     selected
 }
@@ -359,7 +359,7 @@ fn spawn_again(world: &mut World, uuid: Uuid, removed: &RemovedEntity, result: &
     if removed.at_runtime {
         world.insert(entity, RuntimeSpawned::default());
     }
-    let components = removed.whole.get("Components");
+    let components = &removed.whole["Components"];
     if let Err(error) = world.patch_components_json(entity, components, FieldFilter::All) {
         let problem = format!("Entity {name} came back incomplete: {error}");
         result.problems.push(problem);

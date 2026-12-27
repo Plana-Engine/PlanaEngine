@@ -92,7 +92,7 @@ impl HeldInput {
     pub fn first_frame(&self) -> Json {
         let mut frame = self.input.clone();
         if !self.press_repeatedly.is_empty() {
-            let held = frame.get("Actions").elements().iter().cloned();
+            let held = frame["Actions"].elements().iter().cloned();
             let pressed = self
                 .press_repeatedly
                 .iter()
@@ -177,7 +177,7 @@ fn find_at_pointer<'a>(root: &'a Json, pointer: &str) -> Option<&'a Json> {
         let name = name.replace("~1", "/").replace("~0", "~");
         at = match at {
             Json::Array(elements) => elements.get(name.parse::<usize>().ok()?)?,
-            _ => at.find(&name)?,
+            _ => at.get(&name)?,
         };
     }
     Some(at)

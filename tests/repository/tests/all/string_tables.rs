@@ -30,8 +30,8 @@ fn read_tables(content: &str, prefix: &str) -> BTreeMap<String, Keys> {
 
 /// The keys that the texts of a screen show.
 fn shown_keys(screen: &Json) -> Vec<&str> {
-    let entities = screen.get("Entities").elements().iter();
-    let keys = entities.map(|entity| entity.get("Components").get("Text").get("Key"));
+    let entities = screen["Entities"].elements().iter();
+    let keys = entities.map(|entity| &entity["Components"]["Text"]["Key"]);
     keys.filter_map(Json::as_str).collect()
 }
 

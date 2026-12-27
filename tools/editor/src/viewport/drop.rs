@@ -61,7 +61,7 @@ impl EditorContext<'_> {
         let Ok(spawned) = self.invoke(command, &params) else {
             return;
         };
-        let uuid = spawned.get("Uuid").as_str().and_then(Uuid::parse);
+        let uuid = spawned["Uuid"].as_str().and_then(Uuid::parse);
         self.select_uuids(uuid.as_slice());
         self.desk.picked_file = None;
         let WorldPosition { x, y, z } = place;

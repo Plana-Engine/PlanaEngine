@@ -137,6 +137,6 @@ impl EditorContext<'_> {
         let Ok(saved) = self.invoke("material_save", &json_object! { "Path": path }) else {
             return;
         };
-        self.say_with("editor.status.saved", [("name", saved.get("File").clone())]);
+        self.say_with("editor.status.saved", [("name", saved["File"].clone())]);
     }
 }

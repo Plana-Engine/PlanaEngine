@@ -23,13 +23,13 @@ const SEEN_AT_NIGHT_NITS: f64 = 1000.0;
 pub fn to_keyed(root: &Json) -> Json {
     let mut emitters = Json::object();
     let mut names = Vec::new();
-    for emitter in root.get("Emitters").elements() {
+    for emitter in root["Emitters"].elements() {
         let name = emitter.str_or("Name", "");
         let mut entry = emitter.clone();
         entry.remove("Name");
         for (key, _) in MODULE_LISTS {
             let mut modules = Json::object();
-            for module in emitter.get(key).elements() {
+            for module in emitter[key].elements() {
                 let mut values = module.clone();
                 values.remove("Type");
                 modules.set(module.str_or("Type", ""), values);
@@ -79,7 +79,7 @@ pub fn revert(before: &Json, after: &Json, now: &Json) -> Json {
     if sides.iter().all(|side| side.is_object()) {
         let mut reverted = Json::object();
         for key in before.members().keys().chain(now.members().keys()) {
-            let kept = revert(before.get(key), after.get(key), now.get(key));
+            let kept = revert(&before[key], &after[key], &now[key]);
             if !kept.is_null() {
                 reverted.set(key, kept);
             }
@@ -158,7 +158,7 @@ fn patch_values(target: &mut Json, patch: &Json) {
 
 /// The list at that key, made when it is not there.
 fn list_at<'a>(object: &'a mut Json, key: &str) -> &'a mut Vec<Json> {
-    let entry = object.entry(key);
+    let entry = &mut object[key];
     if !entry.is_array() {
         *entry = Json::array();
     }
@@ -204,7 +204,7 @@ fn start_emitter(root: &Json, name: &str, patch: &Json) -> Result<Json> {
         let glows = Effect::parse(root, "").is_ok_and(|effect| effect.gives_light());
         return Ok(make_emitter(name, glows));
     }
-    let emitters = root.get("Emitters").elements();
+    let emitters = root["Emitters"].elements();
     let index = position(emitters, "Name", copied)
         .ok_or_else(|| not_found(format!("no emitter '{copied}' to copy")))?;
     let mut copy = emitters[index].clone();
@@ -229,11 +229,11 @@ fn make_emitter(name: &str, glows: bool) -> Json {
 }
 
 fn patch_emitter(emitter: &mut Json, patch: &Json) -> Result<()> {
-    if let Some(render) = patch.find("Render") {
+    if let Some(render) = patch.get("Render") {
         patch_render(emitter, render)?;
     }
     for (key, kind) in MODULE_LISTS {
-        if let Some(modules) = patch.find(key) {
+        if let Some(modules) = patch.get(key) {
             patch_modules(emitter, key, kind, modules)?;
         }
     }
@@ -274,7 +274,7 @@ fn patch_render(emitter: &mut Json, patch: &Json) -> Result<()> {
     check_object(patch, "'Render'")?;
     let wanted = patch.str_or("Type", "");
     if let Some(kind) = RenderKind::from_name(wanted)
-        && emitter.get("Render").str_or("Type", "") != wanted
+        && emitter["Render"].str_or("Type", "") != wanted
     {
         switch_renderer(emitter, kind);
     }
@@ -305,7 +305,7 @@ fn switch_renderer(emitter: &mut Json, kind: RenderKind) {
     kept.set("Type", kind.name());
     *render = kept;
     for (key, list) in MODULE_LISTS {
-        if let Some(Json::Array(modules)) = emitter.find_mut(key) {
+        if let Some(Json::Array(modules)) = emitter.get_mut(key) {
             modules.retain(|module| {
                 sections::find(list, module.str_or("Type", ""))
                     .is_none_or(|section| section.applies_to(kind))

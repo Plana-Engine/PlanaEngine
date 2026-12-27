@@ -53,7 +53,7 @@ fn the_viewer_camera_flies_apart_from_the_scene() {
     let flown = play.viewer_place().unwrap();
     assert!(flown.y > 2.0 + 1.0e-4);
     let report = play.inspect_part("runtime").unwrap();
-    let height = report.get("ViewerCamera").get("Position").elements()[1].as_f64();
+    let height = report["ViewerCamera"]["Position"].elements()[1].as_f64();
     assert_eq!(height, Some(flown.y));
     assert_eq!(play.height_m(camera), 2.0);
     let scene = play.draw_frame();

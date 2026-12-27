@@ -49,7 +49,7 @@ struct Played {
 
 impl Played {
     fn passed(&self) -> bool {
-        self.report.get("Passed").as_bool() == Some(true)
+        self.report["Passed"].as_bool() == Some(true)
     }
 }
 
@@ -90,7 +90,7 @@ impl Run<'_> {
         let mut input = first_frame;
         while self.ticks < end {
             let step = json_object! { "Frames": 1, "Inputs": vec![input] };
-            if self.call("sim_step", &step)?.get("FramesExecuted").as_u64() == Some(0) {
+            if self.call("sim_step", &step)?["FramesExecuted"].as_u64() == Some(0) {
                 return Err(refused("the engine is closing"));
             }
             self.frames += 1;
@@ -348,7 +348,7 @@ impl Run<'_> {
                 "AliveEntities",
                 "Failure",
             ] {
-                if let Some(value) = last.report.find(key) {
+                if let Some(value) = last.report.get(key) {
                     summary.set(key, value.clone());
                 }
             }

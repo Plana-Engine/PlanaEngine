@@ -79,13 +79,13 @@ impl Fire {
     /// What the emitter named flames holds at this place.
     fn flames(&mut self, path: &str) -> Json {
         let inspected = self.inspect();
-        let flames = inspected.get("Effect").get("Emitters").get("flames");
-        let found = path.split('/').fold(flames, |object, key| object.get(key));
+        let flames = &inspected["Effect"]["Emitters"]["flames"];
+        let found = path.split('/').fold(flames, |object, key| &object[key]);
         found.clone()
     }
     fn emitters(&mut self) -> Vec<String> {
         let inspected = self.inspect();
-        let order = inspected.get("Effect").get("EmitterOrder");
+        let order = &inspected["Effect"]["EmitterOrder"];
         let names = order.elements().iter().filter_map(Json::as_str);
         names.map(str::to_owned).collect()
     }
@@ -196,9 +196,9 @@ fn a_color_that_differs_between_particles_has_a_row_for_each_end() {
     let green = fire.0.middle_of("y");
     fire.0.retype(green, "0");
     let color = fire.flames("Init/Color/Color");
-    let ends = color.get("Random");
-    assert_eq!(ends.at(0), &parse("[1.0, 0.5, 0.1, 1.0]"), "{color:?}");
-    assert_eq!(ends.at(1).at(1), &Json::from(0.0));
+    let ends = &color["Random"];
+    assert_eq!(ends[0], parse("[1.0, 0.5, 0.1, 1.0]"), "{color:?}");
+    assert_eq!(ends[1][1], Json::from(0.0));
 }
 
 #[test]
@@ -309,13 +309,10 @@ fn the_outliner_lists_the_emitters_and_their_eyes_hide_them() {
     assert_eq!(shown.count, "fire.particle.json  ·  2 emitters");
 
     fire.0.click("visibility");
-    assert_eq!(
-        fire.inspect().get("HiddenEmitters"),
-        &parse(r#"["flames"]"#)
-    );
+    assert_eq!(&fire.inspect()["HiddenEmitters"], &parse(r#"["flames"]"#));
     assert_eq!(fire.0.selected(), [""; 0]);
     fire.0.click("visibility");
-    assert!(fire.inspect().get("HiddenEmitters").is_empty());
+    assert!(fire.inspect()["HiddenEmitters"].is_empty());
 
     fire.0.click_at(fire.0.outliner_row(0), &[]);
     assert_eq!(fire.selected().as_deref(), Some("flames"));
@@ -381,10 +378,10 @@ fn a_curve_is_edited_on_its_graph() {
         let share = Vec2::new(life, 1.0 - value / top);
         graph.min_pixels + edge + (graph.size_pixels - edge * 2.0) * share
     };
-    let key = |fire: &mut Fire, place| {
+    let key = |fire: &mut Fire, place: usize| {
         let keys = fire.flames(SCALE);
-        let key = keys.get("OverLife").at(place).clone();
-        [0, 1].map(|part| key.at(part).as_f64().unwrap())
+        let key = keys["OverLife"][place].clone();
+        [0, 1].map(|part| key[part].as_f64().unwrap())
     };
     let is_near = |key: [f64; 2], life, value| {
         f64::abs(key[0] - life) < 0.01 && f64::abs(key[1] - value) < 0.02
@@ -398,7 +395,7 @@ fn a_curve_is_edited_on_its_graph() {
     fire.0.click_at(at(0.3, 0.6, 0.75), &[]);
     let added = key(&mut fire, 1);
     assert!(is_near(added, 0.3, 0.6), "{added:?}");
-    let count = |fire: &mut Fire| fire.flames(SCALE).get("OverLife").elements().len();
+    let count = |fire: &mut Fire| fire.flames(SCALE)["OverLife"].elements().len();
     assert_eq!(count(&mut fire), 4);
     fire.0.click("value_remove_key");
     assert_eq!(count(&mut fire), 3);
@@ -426,7 +423,7 @@ fn closing_asks_about_an_unsaved_effect_and_a_refused_save_keeps_it() {
             .run("particle_patch", json_object! { "Patch": emitters });
         fire.0.step(1);
     };
-    let is_unsaved = |fire: &mut Fire| fire.inspect().get("Unsaved").as_bool().unwrap();
+    let is_unsaved = |fire: &mut Fire| fire.inspect()["Unsaved"].as_bool().unwrap();
     let mut fire = Fire::open();
     set_rate(&mut fire, 90.0);
     assert!(is_unsaved(&mut fire));

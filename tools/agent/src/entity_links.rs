@@ -30,7 +30,7 @@ pub fn show_links_of(world: &World, info: &TypeInfo, fields: &mut Json) {
 /// The entity with all of its components, its links shown as in `show_links_of`.
 pub fn describe_entity(world: &World, entity: EntityId) -> Json {
     let mut described = world.entity_to_json(entity, FieldFilter::All);
-    visit_links(world, described.entry("Components"), |_, _, link| {
+    visit_links(world, &mut described["Components"], |_, _, link| {
         show_link(world, link);
     });
     described
@@ -76,7 +76,7 @@ pub fn read_link(world: &World, asked: &Json) -> Result<Option<Uuid>> {
         return Ok(None);
     }
     let target = if asked.is_object() {
-        asked.get("Uuid")
+        &asked["Uuid"]
     } else {
         asked
     };

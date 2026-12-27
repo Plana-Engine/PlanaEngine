@@ -83,7 +83,7 @@ impl World {
     /// A component as the root of a prefab has it, for an entity that takes over the prefab's values.
     pub fn read_prefab_root<T: Component>(&mut self, path: &PrefabPath) -> Result<T> {
         let template = self.load_prefab(path)?;
-        let Some(saved) = template.root().components.find(T::NAME) else {
+        let Some(saved) = template.root().components.get(T::NAME) else {
             let message = format!("prefab '{}': its root has no {}", path.as_str(), T::NAME);
             return Err(Error::new(ErrorCode::NotFound, message));
         };

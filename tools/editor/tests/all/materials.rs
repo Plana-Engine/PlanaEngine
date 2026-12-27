@@ -172,7 +172,7 @@ fn a_characters_bones_are_listed_and_another_joint_is_picked() {
     assert!(!yard.shows("dialog_box"));
     let file = fs::read(yard.file("game://models/dummy.glb.cook.json")).unwrap();
     let bones = json_object! { "leftToes": "ball_leaf_l" };
-    assert_eq!(*Json::parse(&file).unwrap().get("HumanoidBones"), bones);
+    assert_eq!(Json::parse(&file).unwrap()["HumanoidBones"], bones);
     let value = yard.row("Left Toes").value;
     assert!(value.starts_with("ball_leaf_l  ·  "), "{value}");
 }

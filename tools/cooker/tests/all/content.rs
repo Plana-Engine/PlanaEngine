@@ -138,7 +138,7 @@ impl Game {
     fn assets(&self) -> Vec<String> {
         let manifest = self.folder.path("content/cooked/asset_manifest.json");
         let manifest = crate::read_json(&manifest);
-        manifest.get("Assets").members().keys().cloned().collect()
+        manifest["Assets"].members().keys().cloned().collect()
     }
 }
 

@@ -70,15 +70,15 @@ impl Sparks {
         self.run("particle_inspect", Json::object())
     }
     fn effect(&mut self) -> Json {
-        self.inspect().get("Effect").clone()
+        self.inspect()["Effect"].clone()
     }
     fn rate(&mut self) -> Option<f64> {
         let effect = self.effect();
-        let sparks = effect.get("Emitters").get("sparks");
-        sparks.get("Spawn").get("RatePerSec").as_f64()
+        let sparks = &effect["Emitters"]["sparks"];
+        sparks["Spawn"]["RatePerSec"].as_f64()
     }
     fn is_unsaved(&mut self) -> bool {
-        self.inspect().get("Unsaved").as_bool().unwrap()
+        self.inspect()["Unsaved"].as_bool().unwrap()
     }
     fn file(&self, path: &str) -> Json {
         self.0.commands.runtime().files().read_json(path).unwrap()
@@ -107,8 +107,8 @@ fn a_change_is_undone_redone_reset_and_saved() {
     sparks.run("scene_save", Json::object());
     assert!(!sparks.is_unsaved());
     let saved = sparks.file(SPARKS);
-    let spawn = saved.get("Emitters").elements()[0].get("Spawn");
-    assert_eq!(spawn.get("RatePerSec").as_f64(), Some(120.0));
+    let spawn = &saved["Emitters"].elements()[0]["Spawn"];
+    assert_eq!(spawn["RatePerSec"].as_f64(), Some(120.0));
     let copy = "game://particles/copy.particle.json";
     sparks.run("particle_save", json_object! { "TargetPath": copy });
     assert_eq!(sparks.file(copy), saved);
@@ -131,13 +131,13 @@ fn taking_back_an_older_edit_keeps_the_newer_ones() {
     sparks.patch(r#"{"embers": {}}"#);
     sparks.run("edit_revert", json_object! { "Step": 0 });
     let kept = sparks.effect();
-    let changed = kept.get("Emitters").get("sparks");
-    assert_eq!(changed.get("Spawn").get("RatePerSec").as_f64(), Some(60.0));
-    assert_eq!(changed.get("MaxParticles").as_u64(), Some(32));
-    assert!(changed.get("Init").contains("Rotation"));
+    let changed = &kept["Emitters"]["sparks"];
+    assert_eq!(changed["Spawn"]["RatePerSec"].as_f64(), Some(60.0));
+    assert_eq!(changed["MaxParticles"].as_u64(), Some(32));
+    assert!(changed["Init"].contains("Rotation"));
     assert_eq!(
-        kept.get("EmitterOrder"),
-        &parse(r#"["sparks", "smoke", "embers"]"#)
+        kept["EmitterOrder"],
+        parse(r#"["sparks", "smoke", "embers"]"#)
     );
     sparks.run("edit_undo", Json::object());
     assert_eq!(sparks.rate(), Some(120.0));
@@ -171,34 +171,19 @@ fn emitters_and_modules_are_added_changed_and_removed_by_name() {
             "sparks": {"Init": {"Size": null}, "Update": {"Drag": {}, "Dissolve": {}}}}"#,
     );
     let effect = sparks.effect();
-    assert_eq!(
-        effect.get("EmitterOrder"),
-        &parse(r#"["sparks", "embers"]"#)
-    );
-    let changed = effect.get("Emitters").get("sparks");
-    assert!(!changed.get("Init").contains("Size"));
-    assert_eq!(
-        changed.get("Update").get("Drag").get("PerSec").as_f64(),
-        Some(1.0)
-    );
-    assert!(
-        effect
-            .get("Emitters")
-            .get("embers")
-            .get("Init")
-            .contains("Lifetime")
-    );
+    assert_eq!(effect["EmitterOrder"], parse(r#"["sparks", "embers"]"#));
+    let changed = &effect["Emitters"]["sparks"];
+    assert!(!changed["Init"].contains("Size"));
+    assert_eq!(changed["Update"]["Drag"]["PerSec"].as_f64(), Some(1.0));
+    assert!(effect["Emitters"]["embers"]["Init"].contains("Lifetime"));
 
     // A renderer keeps what it can have.
     sparks.patch(r#"{"sparks": {"Render": {"Type": "Ribbon"}}}"#);
     let effect = sparks.effect();
-    let ribbon = effect.get("Emitters").get("sparks");
-    assert_eq!(
-        ribbon.get("Render").get("EmissiveNits").as_f64(),
-        Some(500.0)
-    );
-    assert!(ribbon.get("Update").contains("Drag"));
-    assert!(!ribbon.get("Update").contains("Dissolve"));
+    let ribbon = &effect["Emitters"]["sparks"];
+    assert_eq!(ribbon["Render"]["EmissiveNits"].as_f64(), Some(500.0));
+    assert!(ribbon["Update"].contains("Drag"));
+    assert!(!ribbon["Update"].contains("Dissolve"));
 }
 
 #[test]
@@ -206,27 +191,22 @@ fn every_module_and_option_can_be_added_with_its_starting_values() {
     let mut sparks = Sparks::new();
     sparks.patch(r#"{"embers": {}}"#);
     let answer = sparks.run("particle_inspect", json_object! { "IncludeSchema": true });
-    let schema = answer.get("Schema");
+    let schema = &answer["Schema"];
     for list in ["Init", "Update"] {
-        for module in schema.get(list).members().keys() {
+        for module in schema[list].members().keys() {
             sparks.patch(&format!(
                 r#"{{"embers": {{"{list}": {{"{module}": {{}}}}}}}}"#
             ));
         }
     }
-    for option in schema.get("RenderOptions").members().keys() {
+    for option in schema["RenderOptions"].members().keys() {
         sparks.patch(&format!(
             r#"{{"embers": {{"Render": {{"{option}": {{}}}}}}}}"#
         ));
     }
     let effect = sparks.effect();
-    let updates = effect
-        .get("Emitters")
-        .get("embers")
-        .get("Update")
-        .members()
-        .len();
-    assert_eq!(updates, schema.get("Update").members().len());
+    let updates = effect["Emitters"]["embers"]["Update"].members().len();
+    assert_eq!(updates, schema["Update"].members().len());
 }
 
 #[test]
@@ -235,14 +215,14 @@ fn an_emitter_is_renamed_and_copied_and_a_new_one_glows_like_its_effect() {
     sparks.patch(r#"{"sparks_2": {"CopyOf": "sparks"}, "smoke": {"Name": "fumes"}, "dust": {}}"#);
     let effect = sparks.effect();
     let order = parse(r#"["sparks", "fumes", "dust", "sparks_2"]"#);
-    assert_eq!(effect.get("EmitterOrder"), &order);
-    let emitters = effect.get("Emitters");
-    assert_eq!(emitters.get("sparks_2"), emitters.get("sparks"));
-    let glow = emitters.get("dust").get("Render").get("EmissiveNits");
+    assert_eq!(effect["EmitterOrder"], order);
+    let emitters = &effect["Emitters"];
+    assert_eq!(emitters["sparks_2"], emitters["sparks"]);
+    let glow = &emitters["dust"]["Render"]["EmissiveNits"];
     assert!(glow.as_f64() > Some(0.0));
     sparks.run("edit_undo", Json::object());
     assert_eq!(
-        sparks.effect().get("EmitterOrder"),
+        &sparks.effect()["EmitterOrder"],
         &parse(r#"["sparks", "smoke"]"#)
     );
 }
@@ -264,7 +244,7 @@ fn a_new_effect_is_written_once_and_opens() {
             .contains(".particle.json")
     );
     sparks.run("scene_load", parse(fresh));
-    assert!(!sparks.effect().get("Emitters").is_empty());
+    assert!(!sparks.effect()["Emitters"].is_empty());
 }
 
 #[test]
@@ -272,14 +252,14 @@ fn chosen_emitters_play_alone_without_a_change_to_the_effect() {
     let mut sparks = Sparks::new();
     sparks.run("particle_play", parse(r#"{"OnlyEmitters": ["smoke"]}"#));
     let seen = sparks.inspect();
-    assert_eq!(seen.get("HiddenEmitters"), &parse(r#"["sparks"]"#));
-    assert_eq!(seen.get("Unsaved").as_bool(), Some(false));
-    assert_eq!(seen.get("Effect").get("Emitters").members().len(), 2);
+    assert_eq!(seen["HiddenEmitters"], parse(r#"["sparks"]"#));
+    assert_eq!(seen["Unsaved"].as_bool(), Some(false));
+    assert_eq!(seen["Effect"]["Emitters"].members().len(), 2);
     assert!(
         sparks
             .refusal("particle_play", r#"{"OnlyEmitters": ["fog"]}"#)
             .contains("fog")
     );
     sparks.run("particle_play", Json::object());
-    assert!(sparks.inspect().get("HiddenEmitters").is_empty());
+    assert!(sparks.inspect()["HiddenEmitters"].is_empty());
 }

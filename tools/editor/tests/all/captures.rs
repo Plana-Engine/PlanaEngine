@@ -116,7 +116,7 @@ fn reflections_are_captured_again_when_the_scene_is_edited() {
     let captures = |yard: &mut Yard| {
         yard.step(20);
         let report = yard.commands.runtime().inspect_part("render").unwrap();
-        report.get("ReflectionProbes").get("Captures").as_u64()
+        report["ReflectionProbes"]["Captures"].as_u64()
     };
     let probe = json_object! { "ReflectionProbe": json_object! {} };
     yard.run(

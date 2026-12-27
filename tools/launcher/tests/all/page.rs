@@ -54,7 +54,7 @@ fn the_page_reads_only_what_the_program_sends() {
     assert!(read.len() > 15, "{read:?}");
     assert!(read.is_subset(&keys(&page)), "{read:?}");
 
-    let product = page.get("Products").at(0);
+    let product = &page["Products"][0];
     let mut read = BTreeSet::new();
     for before in ["product.", "product?.", "selected.", "selected?."] {
         read.extend(words_after(SCRIPT, before));
