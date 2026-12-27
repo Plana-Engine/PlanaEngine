@@ -36,11 +36,11 @@ fn cook_file(content: &Path, scheme: &str, file: &str) -> Result<()> {
     let (source, output) = (content.join(file), content.join("cooked"));
     let key = format!("{scheme}{file}");
     if is_water_flow_file_name(file) {
-        cook_water_flow_file(&source, &output, &key, false)?;
+        cook_water_flow_file(&source, &output, Some(&key), false)?;
         return Ok(());
     }
     let options = GltfCookOptions {
-        key,
+        key: Some(key),
         ..GltfCookOptions::default()
     };
     cook_gltf_file(&source, &output, &options)?;

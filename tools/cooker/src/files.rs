@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION};
+use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::SIDECAR_SUFFIX;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -34,14 +35,20 @@ pub fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     name.into()
 }
 
-/// The start of the keys of a cooked model: `requested` without trailing slashes, or "engine://models/<file name>".
-pub fn resolve_model_prefix(requested: &str, model: &Path) -> String {
-    let prefix = if requested.is_empty() {
-        format!("engine://models/{}", file_name_text(model))
-    } else {
-        requested.to_owned()
+/// The key that was asked for, or "engine://<folder>/<file name>".
+pub fn choose_key(asked: Option<&str>, folder: &str, source: &Path) -> Result<String> {
+    let key = match asked {
+        Some(key) => key.to_owned(),
+        None => format!("engine://{folder}/{}", file_name_text(source)),
     };
-    prefix.trim_end_matches('/').to_owned()
+    check_asset_key(&key)?;
+    Ok(key)
+}
+
+/// The start of the keys of a cooked model.
+pub fn choose_model_prefix(asked: Option<&str>, model: &Path) -> Result<String> {
+    let prefix = choose_key(asked, "models", model)?;
+    Ok(prefix.trim_end_matches('/').to_owned())
 }
 
 /// `<file>.cook.json` beside a model or an image: what its cook needs that the file does not say.

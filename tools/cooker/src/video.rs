@@ -12,7 +12,6 @@ use crate::files::{self, CookedFile};
 use crate::format::{
     self, AUDIO_SAMPLE_RATE_HZ, AssetKind, Chunk, Cooked, VideoFrame, VideoHeader, chunk,
 };
-use plana_asset::manifest::check_asset_key;
 use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -349,15 +348,10 @@ pub struct VideoCookSummary {
 pub fn cook_video_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     force: bool,
 ) -> Result<VideoCookSummary> {
-    let key = if key.is_empty() {
-        format!("engine://videos/{}", files::file_name_text(input))
-    } else {
-        key.to_owned()
-    };
-    check_asset_key(&key)?;
+    let key = files::choose_key(key, "videos", input)?;
     let source_hash = format::content_hash(&read_file(input)?);
     if !force
         && let Some(cooked_path) =

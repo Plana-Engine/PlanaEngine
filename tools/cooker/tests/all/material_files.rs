@@ -10,7 +10,7 @@ use crate::{ContentFolder, assert_fails};
 
 fn cook(folder: &ContentFolder, name: &str, text: &str, key: &str) -> Result<MaterialCookSummary> {
     let file = folder.write(name, text);
-    cook_material_file(&file, &folder.cooked(), key, false)
+    cook_material_file(&file, &folder.cooked(), Some(key), false)
 }
 
 #[test]
@@ -134,10 +134,13 @@ fn a_bad_material_file_says_what_is_wrong() {
             "Cannot open",
         ),
     ] {
-        assert_fails(cook(&folder, "bad.material.json", text, ""), expected);
+        assert_fails(
+            cook(&folder, "bad.material.json", text, "engine://bad"),
+            expected,
+        );
     }
     let missing = folder.path("missing.material.json");
-    assert!(cook_material_file(&missing, &folder.cooked(), "", false).is_err());
+    assert!(cook_material_file(&missing, &folder.cooked(), None, false).is_err());
 
     let mask = r#"{"AlphaMode": "Mask", "AlbedoTexture": "", "CustomShader": ""}"#;
     let name = "mask.material.json";
@@ -145,7 +148,7 @@ fn a_bad_material_file_says_what_is_wrong() {
         cook(&folder, name, mask, "materials/no_root"),
         "content root",
     );
-    cook(&folder, name, mask, "").unwrap();
+    cook(&folder, name, mask, "engine://mask").unwrap();
 }
 
 #[test]

@@ -116,12 +116,11 @@ impl Game {
             let name = key.strip_prefix("game://").unwrap().to_owned();
             cooked.lock().unwrap().insert(name);
             let options = Options {
-                output: output.to_str().unwrap().to_owned(),
-                prefix: key.to_owned(),
+                output: Some(output.clone()),
                 compress_textures,
                 ..Options::default()
             };
-            app::cook_file(&options, file)
+            app::cook_file(&options, file, Some(key))
         });
         (
             cooked.into_inner().unwrap(),

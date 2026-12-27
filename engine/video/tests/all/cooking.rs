@@ -55,17 +55,18 @@ fn ffmpeg_turns_an_exported_video_into_av1_once() {
         &source,
         &["-f", "lavfi", "-i", "sine=duration=0.5", "-shortest"],
     );
-    let cook = |force| cook_video_file(&source, &output, "game://videos/intro", force).unwrap();
+    let cook =
+        |force| cook_video_file(&source, &output, Some("game://videos/intro"), force).unwrap();
     let fresh = cook(false).fresh.unwrap();
     assert_eq!((fresh.header.width, fresh.header.height), (96, 64));
     assert_eq!((fresh.frame_count, fresh.header.duration_us), (5, 500_000));
     assert!(cook(false).fresh.is_none());
     assert!(cook(true).fresh.is_some());
-    assert!(cook_video_file(&source, &output, "videos/x", false).is_err());
+    assert!(cook_video_file(&source, &output, Some("videos/x"), false).is_err());
 
     let silent = folder.path().join("silent.mp4");
     make_test_video(&silent, &[]);
-    cook_video_file(&silent, &output, "game://videos/silent", false).unwrap();
+    cook_video_file(&silent, &output, Some("game://videos/silent"), false).unwrap();
 }
 
 #[test]
@@ -85,7 +86,7 @@ fn a_sound_that_starts_after_the_picture_stays_late() {
     ];
     make_test_video(&source, &late);
     let output = folder.path().join("cooked");
-    let cooked = cook_video_file(&source, &output, "game://videos/late", false).unwrap();
+    let cooked = cook_video_file(&source, &output, Some("game://videos/late"), false).unwrap();
     let bytes = std::fs::read(folder.path().join(cooked.cooked_path)).unwrap();
     let sound = Sound::parse(VideoClip::parse(&bytes).unwrap().sound).unwrap();
 

@@ -95,7 +95,7 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
     let model = folder.write("channel.glb", triangles_model(&channel()));
     folder.cook_model(&model, "game://models/channel");
 
-    let cook = || cook_water_flow_file(&water, &cooked, KEY, false).unwrap();
+    let cook = || cook_water_flow_file(&water, &cooked, Some(KEY), false).unwrap();
     let first = cook();
     assert!(first.fresh.is_some());
     let surface = folder.load::<Mesh>("game://water/channel/surface");

@@ -14,12 +14,13 @@ const GAME_ROOT: &str = "game://";
 const SCENE_FOLDER: &str = "game://scenes/";
 const SCENE_SUFFIX: &str = ".scene.json";
 const COOKED_FOLDER: &str = "game://cooked/";
-const EVERYBODY: &str = ""; // the owner of what no single level has for itself
 
 /// Level name -> the content files ("ui/title.png") that only this level uses.
 pub type LevelFiles = BTreeMap<String, Vec<String>>;
-type Owners = BTreeSet<String>;
-type NamesOfOwners = BTreeMap<String, BTreeSet<String>>;
+/// A level, or `None` for what no single level has for itself.
+type Owner = Option<String>;
+type Owners = BTreeSet<Owner>;
+type NamesOfOwners = BTreeMap<Owner, BTreeSet<String>>;
 type OwnersOfNames = BTreeMap<String, Owners>;
 
 /// Follows names, also those that are only the start of one that the game puts together at run time.
@@ -52,7 +53,7 @@ fn follow_names(
     Ok(follower.into_parts().0)
 }
 
-/// Adds the names in code to the level whose module it is in, or else to everybody.
+/// Adds the names in code to the level whose module it is in.
 fn add_names_in_code(names: &mut NamesOfOwners, game_folder: &Path) -> Result<()> {
     let game = files::file_name_text(game_folder);
     let source = files::files_under("source", game_folder, &["content", "tests"]);
@@ -61,12 +62,12 @@ fn add_names_in_code(names: &mut NamesOfOwners, game_folder: &Path) -> Result<()
             continue;
         }
         let text = read_file(&file)?;
-        let level = names.keys().find(|level| {
+        let level = names.keys().flatten().find(|level| {
             let module = format!("/{level}_{game}");
             let is_in = |end| logical_path.contains(&format!("{module}{end}"));
-            *level != EVERYBODY && (is_in("/") || is_in(".rs"))
+            is_in("/") || is_in(".rs")
         });
-        let owner = level.cloned().unwrap_or_default();
+        let owner = level.cloned();
         let found = find_asset_names(&text, GAME_ROOT)
             .into_iter()
             .map(|found| found.name);
@@ -91,7 +92,7 @@ fn find_owners(users: &OwnersOfNames, name: &str) -> Owners {
         }
         name = &name[..name.rfind('/').unwrap_or(0)];
     }
-    Owners::from([EVERYBODY.to_owned()])
+    Owners::from([None])
 }
 
 /// The folder is games/<game> of the checkout, with its content cooked. A level uses what its scene and its code (the
@@ -104,23 +105,23 @@ pub fn find_level_files(game_folder: &Path) -> Result<LevelFiles> {
     };
     let files = files::files_under("game", &content.folder, &["local"]).list_files()?;
 
-    let mut named = NamesOfOwners::from([(EVERYBODY.to_owned(), BTreeSet::new())]);
+    let mut named = NamesOfOwners::new();
     for name in files.keys() {
         // A scene in a folder of its own is a variant that a level opens, such as its night.
         let level = name
             .strip_prefix(SCENE_FOLDER)
             .and_then(|rest| rest.strip_suffix(SCENE_SUFFIX));
         if let Some(level) = level.filter(|level| !level.contains('/')) {
-            named.insert(level.to_owned(), BTreeSet::from([name.clone()]));
+            named.insert(Some(level.to_owned()), BTreeSet::from([name.clone()]));
         }
     }
     add_names_in_code(&mut named, game_folder)?;
 
     let mut users = OwnersOfNames::new();
     let mut levels = LevelFiles::new();
-    let mut everybody = named.remove(EVERYBODY).unwrap_or_default();
+    let mut shared = named.remove(&None).unwrap_or_default();
     for (level, names) in &named {
-        levels.insert(level.clone(), Vec::new());
+        levels.extend(level.clone().map(|level| (level, Vec::new())));
         for name in follow_names(&content, &files, names)? {
             users.entry(name).or_default().insert(level.clone());
         }
@@ -131,9 +132,9 @@ pub fn find_level_files(game_folder: &Path) -> Result<LevelFiles> {
             && !name.starts_with(COOKED_FOLDER)
             && !users.contains_key(name.as_str())
     });
-    everybody.extend(unnamed.cloned());
-    for name in follow_names(&content, &files, &everybody)? {
-        users.entry(name).or_default().insert(EVERYBODY.to_owned());
+    shared.extend(unnamed.cloned());
+    for name in follow_names(&content, &files, &shared)? {
+        users.entry(name).or_default().insert(None);
     }
 
     let mut cooked_file_users = OwnersOfNames::new();
@@ -150,11 +151,9 @@ pub fn find_level_files(game_folder: &Path) -> Result<LevelFiles> {
             .cloned()
             .unwrap_or_else(|| find_owners(&users, name));
         let mut owners = owners.iter();
-        if let (Some(owner), None) = (owners.next(), owners.next())
-            && owner != EVERYBODY
-        {
+        if let (Some(Some(level)), None) = (owners.next(), owners.next()) {
             levels
-                .entry(owner.clone())
+                .entry(level.clone())
                 .or_default()
                 .push(name[GAME_ROOT.len()..].to_owned());
         }
