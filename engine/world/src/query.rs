@@ -17,21 +17,28 @@ use crate::world::{Entities, World};
 /// in rising order.
 pub trait BlockWalk {
     type Item;
+    /// The blocks that can have an item, in a group of 64 blocks, one bit each.
+    fn used_blocks(&self, group: usize) -> u64;
     /// The entities of the block that have an item, one bit each.
     fn mask(&self, block: usize) -> u64;
-    fn enter(&mut self, block: usize);
+    /// `wanted`: the bits that will be asked for.
+    fn enter(&mut self, block: usize, wanted: u64);
     fn at(&mut self, bit: u32) -> Option<Self::Item>;
 }
 
 impl<'a, T: Component> BlockWalk for Walk<'a, T> {
     type Item = &'a T;
     #[inline]
+    fn used_blocks(&self, group: usize) -> u64 {
+        self.used_blocks(group)
+    }
+    #[inline]
     fn mask(&self, block: usize) -> u64 {
         self.mask(block)
     }
     #[inline]
-    fn enter(&mut self, block: usize) {
-        self.enter(block);
+    fn enter(&mut self, block: usize, wanted: u64) {
+        self.enter(block, wanted);
     }
     #[inline]
     fn at(&mut self, bit: u32) -> Option<&'a T> {
@@ -41,12 +48,16 @@ impl<'a, T: Component> BlockWalk for Walk<'a, T> {
 impl<'a, T: Component> BlockWalk for WalkMut<'a, T> {
     type Item = T::Write<'a>;
     #[inline]
+    fn used_blocks(&self, group: usize) -> u64 {
+        self.used_blocks(group)
+    }
+    #[inline]
     fn mask(&self, block: usize) -> u64 {
         self.mask(block)
     }
     #[inline]
-    fn enter(&mut self, block: usize) {
-        self.enter(block);
+    fn enter(&mut self, block: usize, wanted: u64) {
+        self.enter(block, wanted);
     }
     #[inline]
     fn at(&mut self, bit: u32) -> Option<T::Write<'a>> {
@@ -57,12 +68,15 @@ impl<'a, T: Component> BlockWalk for WalkMut<'a, T> {
 pub struct OptionWalk<W>(W);
 impl<W: BlockWalk> BlockWalk for OptionWalk<W> {
     type Item = Option<W::Item>;
+    fn used_blocks(&self, _: usize) -> u64 {
+        u64::MAX
+    }
     fn mask(&self, _: usize) -> u64 {
         u64::MAX
     }
     #[inline]
-    fn enter(&mut self, block: usize) {
-        self.0.enter(block);
+    fn enter(&mut self, block: usize, wanted: u64) {
+        self.0.enter(block, wanted);
     }
     #[inline]
     fn at(&mut self, bit: u32) -> Option<Self::Item> {
@@ -76,11 +90,14 @@ pub struct EntityWalk<'a> {
 }
 impl BlockWalk for EntityWalk<'_> {
     type Item = EntityId;
+    fn used_blocks(&self, _: usize) -> u64 {
+        u64::MAX
+    }
     fn mask(&self, _: usize) -> u64 {
         u64::MAX
     }
     #[inline]
-    fn enter(&mut self, block: usize) {
+    fn enter(&mut self, block: usize, _: u64) {
         self.first = block * BLOCK;
     }
     #[inline]
@@ -111,7 +128,7 @@ pub trait QueryData {
     fn walk<'a>(fetch: &'a Self::Fetch<'_>) -> Self::Walk<'a>;
     fn walk_mut(fetch: Self::Fetch<'_>) -> Self::WalkMut<'_>;
     fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<Self::Shared<'a>>;
-    fn item<'w>(fetch: Self::Fetch<'w>, entity: EntityId) -> Option<Self::Item<'w>>;
+    fn item(fetch: Self::Fetch<'_>, entity: EntityId) -> Option<Self::Item<'_>>;
 }
 
 /// Asks for nothing to write, so a `&World` is enough.
@@ -155,7 +172,7 @@ impl<T: Component> QueryData for &T {
     fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<&'a T> {
         (*fetch)?.get(entity)
     }
-    fn item<'w>(fetch: Self::Fetch<'w>, entity: EntityId) -> Option<&'w T> {
+    fn item(fetch: Self::Fetch<'_>, entity: EntityId) -> Option<&T> {
         fetch?.get(entity)
     }
 }
@@ -197,7 +214,7 @@ impl<T: Component> QueryData for &mut T {
     fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<&'a T> {
         fetch.as_deref()?.get(entity)
     }
-    fn item<'w>(fetch: Self::Fetch<'w>, entity: EntityId) -> Option<T::Write<'w>> {
+    fn item(fetch: Self::Fetch<'_>, entity: EntityId) -> Option<T::Write<'_>> {
         fetch?.get_mut(entity)
     }
 }
@@ -230,7 +247,7 @@ impl<D: QueryData> QueryData for Option<D> {
     fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<Self::Shared<'a>> {
         Some(D::shared(fetch, entity))
     }
-    fn item<'w>(fetch: Self::Fetch<'w>, entity: EntityId) -> Option<Self::Item<'w>> {
+    fn item(fetch: Self::Fetch<'_>, entity: EntityId) -> Option<Self::Item<'_>> {
         Some(D::item(fetch, entity))
     }
 }
@@ -266,10 +283,10 @@ impl QueryData for EntityId {
     fn walk_mut(entities: Self::Fetch<'_>) -> EntityWalk<'_> {
         EntityWalk { entities, first: 0 }
     }
-    fn shared<'a>(_: &'a Self::Fetch<'_>, entity: EntityId) -> Option<EntityId> {
+    fn shared(_: &Self::Fetch<'_>, entity: EntityId) -> Option<EntityId> {
         Some(entity)
     }
-    fn item<'w>(_: Self::Fetch<'w>, entity: EntityId) -> Option<Self::Item<'w>> {
+    fn item(_: Self::Fetch<'_>, entity: EntityId) -> Option<Self::Item<'_>> {
         Some(entity)
     }
 }
@@ -290,6 +307,8 @@ pub trait QueryFilter {
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w>;
     fn fetch_from(world: &World) -> Self::Fetch<'_>;
     fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a>;
+    /// The blocks that it can let entities through of, in a group of 64 blocks, one bit each.
+    fn used_blocks(fetch: Self::Fetch<'_>, group: usize) -> u64;
     /// The entities of the block that it lets through, one bit each.
     fn mask(fetch: Self::Fetch<'_>, block: usize) -> u64;
     fn matches(fetch: Self::Fetch<'_>, entity: EntityId) -> bool;
@@ -299,7 +318,7 @@ pub struct With<T>(PhantomData<T>);
 pub struct Without<T>(PhantomData<T>);
 
 macro_rules! filter {
-    ($name:ident, |$has:ident| $mask:expr, |$found:ident| $matches:expr) => {
+    ($name:ident, |$used:ident| $blocks:expr, |$has:ident| $mask:expr, |$found:ident| $matches:expr) => {
         impl<T: Component> QueryFilter for $name<T> {
             type Fetch<'w> = Option<&'w Members>;
             fn declare(access: &mut Access) {
@@ -314,6 +333,10 @@ macro_rules! filter {
             fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a> {
                 fetch
             }
+            fn used_blocks(fetch: Self::Fetch<'_>, group: usize) -> u64 {
+                let $used = fetch.map_or(0, |members| members.used_blocks(group));
+                $blocks
+            }
             fn mask(fetch: Self::Fetch<'_>, block: usize) -> u64 {
                 let $has = fetch.map_or(0, |members| members.mask(block));
                 $mask
@@ -325,8 +348,8 @@ macro_rules! filter {
         }
     };
 }
-filter!(With, |has| has, |found| found);
-filter!(Without, |has| !has, |found| !found);
+filter!(With, |used| used, |has| has, |found| found);
+filter!(Without, |_used| u64::MAX, |has| !has, |found| !found);
 
 macro_rules! tuples {
     ($($name:ident $place:tt)*) => {
@@ -334,12 +357,16 @@ macro_rules! tuples {
         impl<$($name: BlockWalk),*> BlockWalk for ($($name,)*) {
             type Item = ($($name::Item,)*);
             #[inline]
+            fn used_blocks(&self, group: usize) -> u64 {
+                u64::MAX $(& self.$place.used_blocks(group))*
+            }
+            #[inline]
             fn mask(&self, block: usize) -> u64 {
                 u64::MAX $(& self.$place.mask(block))*
             }
             #[inline]
-            fn enter(&mut self, block: usize) {
-                $(self.$place.enter(block);)*
+            fn enter(&mut self, block: usize, wanted: u64) {
+                $(self.$place.enter(block, wanted);)*
             }
             #[inline]
             fn at(&mut self, bit: u32) -> Option<Self::Item> {
@@ -374,7 +401,7 @@ macro_rules! tuples {
             fn shared<'a>(fetch: &'a Self::Fetch<'_>, entity: EntityId) -> Option<Self::Shared<'a>> {
                 Some(($($name::shared(&fetch.$place, entity)?,)*))
             }
-            fn item<'w>(fetch: Self::Fetch<'w>, entity: EntityId) -> Option<Self::Item<'w>> {
+            fn item(fetch: Self::Fetch<'_>, entity: EntityId) -> Option<Self::Item<'_>> {
                 Some(($($name::item(fetch.$place, entity)?,)*))
             }
         }
@@ -404,6 +431,10 @@ macro_rules! tuples {
                 ($($name::shorten(fetch.$place),)*)
             }
             #[inline]
+            fn used_blocks(fetch: Self::Fetch<'_>, group: usize) -> u64 {
+                u64::MAX $(& $name::used_blocks(fetch.$place, group))*
+            }
+            #[inline]
             fn mask(fetch: Self::Fetch<'_>, block: usize) -> u64 {
                 u64::MAX $(& $name::mask(fetch.$place, block))*
             }
@@ -429,7 +460,7 @@ pub struct Query<'w, D: QueryData, F: QueryFilter = ()> {
     entities: &'w Entities,
 }
 
-impl<'w, D: QueryData, F: QueryFilter> Query<'w, D, F> {
+impl<D: QueryData, F: QueryFilter> Query<'_, D, F> {
     /// Goes on with every added, removed or (for a component written by value) changed component that is read.
     pub fn revision(&self) -> u64 {
         D::revision(&self.fetch)
@@ -497,7 +528,9 @@ pub struct Iter<'a, W, F: QueryFilter> {
     filter: F::Fetch<'a>,
     entities: &'a Entities,
     visited: &'a Cell<u64>,
-    next_block: usize,
+    next_group: usize,
+    /// The blocks of the group that are still to come.
+    blocks: u64,
     /// The matches of the block that are still to come.
     left: u64,
 }
@@ -509,26 +542,34 @@ impl<'a, W: BlockWalk, F: QueryFilter> Iter<'a, W, F> {
             filter,
             entities,
             visited: &entities.visited,
-            next_block: 0,
+            next_group: 0,
+            blocks: 0,
             left: 0,
         }
     }
 
     /// Whether there is another block with matches.
     fn enter_next_block(&mut self) -> bool {
-        while self.next_block < self.entities.blocks() {
-            let block = self.next_block;
-            self.next_block += 1;
+        loop {
+            while self.blocks == 0 {
+                if self.next_group * BLOCK >= self.entities.blocks() {
+                    return false;
+                }
+                self.blocks = self.walk.used_blocks(self.next_group)
+                    & F::used_blocks(self.filter, self.next_group);
+                self.next_group += 1;
+            }
+            let block = (self.next_group - 1) * BLOCK + self.blocks.trailing_zeros() as usize;
+            self.blocks &= self.blocks - 1;
             self.left =
                 self.entities.living(block) & self.walk.mask(block) & F::mask(self.filter, block);
             if self.left != 0 {
                 self.visited
                     .set(self.visited.get() + u64::from(self.left.count_ones()));
-                self.walk.enter(block);
+                self.walk.enter(block, self.left);
                 return true;
             }
         }
-        false
     }
 }
 

@@ -99,6 +99,8 @@ fn block_and_bit(entity: EntityId) -> (usize, u32) {
 #[derive(Clone, Default)]
 pub struct Members {
     masks: Vec<u64>,
+    /// One bit for each block that has members, so that a search for a rare component skips 4,096 entities at a time.
+    used_blocks: Vec<u64>,
     /// The generation of each member of a block.
     generations: Vec<Vec<u32>>,
     count: usize,
@@ -133,6 +135,10 @@ impl Members {
         self.masks.get(block).copied().unwrap_or(0)
     }
 
+    /// The blocks with members in a group of 64 blocks, one bit each.
+    pub(crate) fn used_blocks(&self, group: usize) -> u64 {
+        self.used_blocks.get(group).copied().unwrap_or(0)
+    }
     pub fn contains(&self, entity: EntityId) -> bool {
         self.find(entity).is_some()
     }
@@ -152,6 +158,7 @@ impl Members {
         if block >= self.masks.len() {
             self.masks.resize(block + 1, 0);
             self.generations.resize_with(block + 1, Vec::new);
+            self.used_blocks.resize(block / BLOCK + 1, 0);
         }
         let place = (self.masks[block] & below(bit)).count_ones() as usize;
         assert!(
@@ -159,6 +166,7 @@ impl Members {
             "the entity that lived here before still has its component"
         );
         self.masks[block] |= 1 << bit;
+        self.used_blocks[block / BLOCK] |= 1 << (block % BLOCK);
         self.generations[block].insert(place, entity.generation);
         self.count += 1;
         self.revision += 1;
@@ -168,6 +176,9 @@ impl Members {
     fn remove(&mut self, entity: EntityId) -> Option<(usize, usize)> {
         let (block, place) = self.find(entity)?;
         self.masks[block] &= !(1 << block_and_bit(entity).1);
+        if self.masks[block] == 0 {
+            self.used_blocks[block / BLOCK] &= !(1 << (block % BLOCK));
+        }
         self.generations[block].remove(place);
         self.count -= 1;
         self.revision += 1;
@@ -223,6 +234,7 @@ impl<T: Component> Pool<T> {
             next_block: 0,
             values: [].iter(),
             left: 0,
+            all_wanted: false,
         }
     }
     pub(crate) fn walk_mut(&mut self) -> WalkMut<'_, T> {
@@ -232,6 +244,7 @@ impl<T: Component> Pool<T> {
             next_block: 0,
             values: [].iter_mut(),
             left: 0,
+            all_wanted: false,
             changes: Some(&self.changes),
         }
     }
@@ -247,22 +260,29 @@ macro_rules! walk {
             values: std::slice::$values<'a, T>,
             /// The members that `values` still holds.
             left: u64,
+            /// Every member of the block is asked for, so the next value is the right one.
+            all_wanted: bool,
             $($field: $type,)?
         }
         impl<T> Default for $name<'_, T> {
             fn default() -> Self {
-                Self { members: None, blocks: $empty, next_block: 0, values: $empty, left: 0, $($field: $none,)? }
+                Self { members: None, blocks: $empty, next_block: 0, values: $empty, left: 0, all_wanted: false, $($field: $none,)? }
             }
         }
         impl<'a, T: Component> $name<'a, T> {
+            #[inline]
+            pub fn used_blocks(&self, group: usize) -> u64 {
+                self.members.map_or(0, |members| members.used_blocks(group))
+            }
             #[inline]
             pub fn mask(&self, block: usize) -> u64 {
                 self.members.map_or(0, |members| members.mask(block))
             }
             /// Blocks are entered in rising order.
             #[inline]
-            pub fn enter(&mut self, block: usize) {
+            pub fn enter(&mut self, block: usize, wanted: u64) {
                 self.left = self.mask(block);
+                self.all_wanted = self.left == wanted;
                 if self.left != 0 && let Some(values) = self.blocks.nth(block - self.next_block) {
                     self.next_block = block + 1;
                     self.values = values.$iterate();
@@ -271,14 +291,13 @@ macro_rules! walk {
             /// Bits are asked for in rising order.
             #[inline]
             pub fn at(&mut self, bit: u32) -> Option<$item_type> {
-                if self.left >> bit & 1 == 0 {
-                    return None;
-                }
-                let skipped = self.left & below(bit);
-                self.left &= !(below(bit) | 1 << bit);
-                let $value = if skipped == 0 {
+                let $value = if self.all_wanted {
                     self.values.next()
+                } else if self.left >> bit & 1 == 0 {
+                    None
                 } else {
+                    let skipped = self.left & below(bit);
+                    self.left &= !(below(bit) | 1 << bit);
                     self.values.nth(skipped.count_ones() as usize)
                 }?;
                 let $walk = self;

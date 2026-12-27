@@ -104,7 +104,7 @@ impl Entities {
         self.living.len()
     }
     pub(crate) fn living(&self, block: usize) -> u64 {
-        self.living[block]
+        self.living.get(block).copied().unwrap_or(0)
     }
     pub(crate) fn at(&self, index: usize) -> EntityId {
         EntityId {
