@@ -3,7 +3,9 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use plana_core::error::ErrorCode;
-use plana_platform::process::{ChildProcess, launch, process_memory_bytes, run, run_to_end};
+use plana_platform::process::{
+    ChildProcess, FinishedProcess, launch, process_memory_bytes, run, run_to_end,
+};
 
 use crate::wait_for;
 
@@ -154,4 +156,20 @@ fn a_child_gets_every_byte_also_when_it_reads_late() {
 #[test]
 fn the_systems_count_the_memory_of_this_process() {
     assert!(process_memory_bytes().unwrap() > 1 << 20);
+}
+
+#[test]
+fn an_engine_that_failed_is_quoted_from_its_first_error_on() {
+    let mut done = FinishedProcess {
+        exit_code: 3,
+        output_lines: vec!["[INFO][Cli] starts".to_owned()],
+        error_lines: vec![
+            "[ERROR][Cli] the name is bad".to_owned(),
+            "use small letters".to_owned(),
+        ],
+    };
+    assert_eq!(done.engine_error(), "the name is bad\nuse small letters");
+    done.output_lines.clear();
+    done.error_lines.clear();
+    assert_eq!(done.engine_error(), "exit code 3");
 }

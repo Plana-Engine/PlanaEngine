@@ -85,7 +85,7 @@ impl Stage {
             Rc::new(StageFiles),
             assets.clone(),
         );
-        plana_physics::landscape::register_landscape(&mut world);
+        plana_physics::terrain::register_terrain(&mut world);
         plana_world::weather::register_types(&mut world);
         plana_world::weather::add_systems(&mut systems);
         plana_anim::register_types(&mut world);

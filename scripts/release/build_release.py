@@ -3,7 +3,8 @@
 
     python -B scripts/release/build_release.py --version 0.1.12 --title "새 소식 제목" --notes "첫째; 둘째" \
         --bin target/release --launcher target/launcher/shipping --slang <folder of a Slang release> \
-        --runtime <Visual C++ CRT folder> --licenses licenses.txt --previous manifest.json --output ../release
+        --runtime <Visual C++ CRT folder> --licenses licenses.txt --code-tools <folder> \
+        --previous manifest.json --output ../release
 
 Writes to --output: PlanaEngineSetup.exe (the one file to hand out), the launcher that it fetches, one .tar.gz per pack
 that changed since --previous, manifest.json and contents.txt, the list of everything a user receives.
@@ -29,12 +30,22 @@ MAX_NEWS_LINES = 8
 INSTALLER_FILE_NAME = "PlanaEngineSetup.exe"
 LAUNCHER_FILE_NAME = "PlanaLauncher.exe"
 ENGINE = "plana.exe"
-ENGINE_DYLIB = "plana_dylib.dll"
+PROGRAM_FILES = [ENGINE, "plana_dylib.dll", "plana_cooker.exe", "plana_player.exe"]
 # What compiling to SPIR-V needs of the 180 MB of a Slang release.
 SLANG_FILES = ["slangc.exe", "slang.dll", "slang-compiler.dll", "slang-glslang.dll"]
 UNRELEASED_GAMES = {"horror_sample"}  # They stay in the repository only.
 GAMES_FOR_ALL = {"template_3d"}  # The start of a new game. The launcher downloads every other one when the user asks.
 GAMES_WITH_LEVELS = {"showcase"}  # Every scene of theirs is a product with a pack of its own.
+# The launcher gets it by itself for a game with code of its own (tools/launcher/src/my_games.rs).
+CODE_TOOLS_PRODUCT = {
+    "name": "code_tools",
+    "display_name": "게임 코드 도구",
+    "description": "게임에 넣은 Rust 코드를 빌드합니다.",
+    "executable": "rust/bin/cargo.exe",
+    "default_scene": "",
+    "is_game": False,
+    "packs": ["rust", "sdk"],
+}
 EDITOR_PRODUCT = {
     "name": "editor",
     "display_name": "프라나 엔진 에디터",
@@ -119,15 +130,15 @@ def list_level_files(root: Path, bin_folder: Path, game: str) -> dict[str, list[
 
 
 def collect_products_and_packs(
-    root: Path, bin_folder: Path, slang: Path, runtime: Path, licenses: Path
+    root: Path, bin_folder: Path, slang: Path, runtime: Path, licenses: Path, code_tools: Path
 ) -> tuple[list[dict], dict[str, dict[str, Path]]]:
     """The products, and pack name -> path in the engine folder -> source file. Files that change together share a pack.
 
     What the cooker takes for a level decides both.
     """
-    products = [EDITOR_PRODUCT]
+    products = [EDITOR_PRODUCT, CODE_TOOLS_PRODUCT]
 
-    packs = {"program": {name: bin_folder / name for name in [ENGINE, ENGINE_DYLIB, "plana_cooker.exe"]}}
+    packs = {"program": {name: bin_folder / name for name in PROGRAM_FILES}}
     packs["program"]["licenses/libraries.txt"] = licenses
     shaders = root / "engine" / "render" / "shaders"
     packs["program"] |= {f"shaders/{path.relative_to(shaders).as_posix()}": path for path in files_below(shaders)}
@@ -135,6 +146,11 @@ def collect_products_and_packs(
     packs["libraries"] = {path.name: path for path in [*bin_folder.glob("std-*.dll"), *runtime.glob("*.dll")]}
     packs["libraries"] |= {f"slang/bin/{name}": slang / "bin" / name for name in SLANG_FILES}
     packs["libraries"]["licenses/slang.txt"] = slang / "LICENSE"
+
+    # Apart, because the compiler changes only with the version of Rust.
+    tools = {path.relative_to(code_tools).as_posix(): path for path in files_below(code_tools)}
+    packs["rust"] = {path: file for path, file in tools.items() if path.startswith("rust/")}
+    packs["sdk"] = {path: file for path, file in tools.items() if path not in packs["rust"]}
 
     packs["content"] = {path.relative_to(root).as_posix(): path for path in tracked_files(root, "content")}
     packs["cooked"] = {path.relative_to(root).as_posix(): path for path in files_below(root / "content" / "cooked")}
@@ -222,7 +238,7 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
     previous_packs = {pack["name"]: pack for pack in previous["packs"]}
 
     products, packs = collect_products_and_packs(
-        root, arguments.bin, arguments.slang, arguments.runtime, arguments.licenses
+        root, arguments.bin, arguments.slang, arguments.runtime, arguments.licenses, arguments.code_tools
     )
     empty = [name for name, files in packs.items() if not files]
     if empty:
@@ -267,6 +283,7 @@ def main() -> int:
     parser.add_argument("--launcher", type=Path, required=True, help="folder of the launcher and the installer")
     parser.add_argument("--slang", type=Path, required=True, help="unpacked release of the Slang compiler for Windows")
     parser.add_argument("--licenses", type=Path, required=True, help="what cargo-about wrote")
+    parser.add_argument("--code-tools", type=Path, required=True, help="folder that make_code_tools.py wrote")
     parser.add_argument("--runtime", type=Path, required=True, help="folder of the redistributable Visual C++ DLLs")
     parser.add_argument("--previous", type=Path, help="manifest.json of the release before this one")
     parser.add_argument("--output", type=Path, required=True)

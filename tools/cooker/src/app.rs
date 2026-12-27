@@ -59,10 +59,13 @@ pub struct Options {
     /// Store textures as BC7 (BC5 normal maps), as games ship them; slow
     #[arg(long)]
     pub compress_textures: bool,
-    /// Package the game games/<name>, whose build is the --input, into the new folder --output: the program and Data/.
-    /// scripts/dev/package_game.py makes that build
-    #[arg(long, value_name = "DIR", requires = "output")]
+    /// Package the game in this folder, whose build is the --input, into the new folder --output: the program and
+    /// Data/. `plana --package` makes that build and calls this
+    #[arg(long, value_name = "DIR", requires_all = ["output", "engine_content"])]
     pub package: Option<PathBuf>,
+    /// The engine's content folder, for --package
+    #[arg(long, value_name = "DIR", requires = "package")]
+    pub engine_content: Option<PathBuf>,
     /// Fail when a package of games/<name> could miss an engine asset that the game names. The --input is the engine's
     /// content folder with its cooked/
     #[arg(long, value_name = "DIR")]
@@ -510,9 +513,10 @@ fn list_level_files(game: &Path) -> Result<()> {
     Ok(())
 }
 
-fn package(game: &Path, build: &Path, output: &Path) -> Result<()> {
+fn package(game: &Path, engine_content: &Path, build: &Path, output: &Path) -> Result<()> {
     let packaged = packager::package_game(&GamePackageOptions {
         game,
+        engine_content,
         build,
         output,
     })?;
@@ -572,8 +576,8 @@ fn run_options(options: &Options) -> Result<()> {
         list_level_files(input)
     } else if options.list_textures {
         list_textures(input)
-    } else if let Some(game) = &options.package {
-        package(game, input, &options.output()).context(path_text(game))
+    } else if let (Some(game), Some(content)) = (&options.package, &options.engine_content) {
+        package(game, content, input, &options.output()).context(path_text(game))
     } else if input.is_dir() {
         let sources = find_model_sources(input, key)?;
         if sources.is_empty() {

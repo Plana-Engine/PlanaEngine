@@ -60,6 +60,16 @@
       </div>
     </section>
 
+    <section id="my-games" class="for-launcher" aria-labelledby="my-games-title">
+      <div class="heading">
+        <h2 id="my-games-title">내 게임</h2>
+        <button id="new-game-button" class="plain">새 게임</button>
+        <button data-action="choose_game" id="choose-game-button" class="plain">폴더 열기</button>
+      </div>
+      <p id="no-games">새 게임을 만들거나, 만들던 게임의 폴더를 여세요.</p>
+      <ul id="game-list"></ul>
+    </section>
+
     <section class="action">
       <div id="graphics" hidden>
         <p id="graphics-text"></p>
@@ -100,6 +110,21 @@
       <button id="confirm-cancel" class="plain">취소</button>
       <button id="confirm-accept" class="main"></button>
     </div>
+  </dialog>
+
+  <dialog id="new-game">
+    <form method="dialog">
+      <h2>새 게임</h2>
+      <label for="game-title">게임 이름</label>
+      <input id="game-title" required maxlength="60" placeholder="별빛 모험" autocomplete="off">
+      <label for="game-name">폴더 이름</label>
+      <input id="game-name" required maxlength="40" pattern="[a-z][a-z0-9_]*" placeholder="star_adventure" autocomplete="off" spellcheck="false">
+      <p>영어 소문자, 숫자, 밑줄(_)만 쓰고 소문자로 시작합니다. 다음 단계에서 폴더를 둘 위치를 고릅니다.</p>
+      <div class="buttons">
+        <button type="button" id="new-game-cancel" class="plain">취소</button>
+        <button type="submit" class="main">위치 고르기</button>
+      </div>
+    </form>
   </dialog>
 </div>
 <script src="launcher.js"></script>

@@ -46,8 +46,8 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::multiplayer::Multiplayer;
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::SaveSlots;
-use plana_physics::landscape::register_landscape;
 use plana_physics::physics_world::PhysicsWorld;
+use plana_physics::terrain::register_terrain;
 use plana_platform::crash::set_crash_report_note;
 use plana_platform::file_system::FileSystem;
 use plana_platform::files::Files;
@@ -196,7 +196,13 @@ impl Runtime {
 
     fn start(mut config: RuntimeConfig, game: Option<Box<dyn Game>>) -> Result<Self> {
         config.check()?;
-        config.files.game_name = game.as_ref().map_or("", |game| game.name()).to_owned();
+        match &game {
+            None => config.files.game_name.clear(),
+            Some(game) if config.files.game_name.is_empty() => {
+                game.name().clone_into(&mut config.files.game_name);
+            }
+            Some(_) => {}
+        }
         let files = Arc::new(FileSystem::open(&config.files));
         let assets = Arc::new(AssetManager::new(files.clone()));
         let mut content = if config.hot_reload {
@@ -354,8 +360,11 @@ impl Runtime {
     pub fn config(&self) -> &RuntimeConfig {
         &self.config
     }
+    /// The name in the project of the game: several games without code of their own play the same library.
     pub fn game_name(&self) -> Option<&str> {
-        self.game.as_ref().map(|game| game.name())
+        let game = self.game.as_ref()?;
+        let name = self.config.files.game_name.as_str();
+        Some(if name.is_empty() { game.name() } else { name })
     }
     pub fn files(&self) -> &Arc<FileSystem> {
         &self.files
@@ -453,7 +462,7 @@ pub fn make_world(
     plana_render_extract::add_systems(&mut systems);
     world.set_service(RenderExtractor::new(assets.clone(), shared_files.clone()));
     world.set_service(ParticleEngine::new(shared_files.clone()));
-    register_landscape(&mut world);
+    register_terrain(&mut world);
     add_water(
         &mut world,
         &mut systems,

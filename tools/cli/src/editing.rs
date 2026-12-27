@@ -19,7 +19,7 @@ use plana_platform::platform::show_error;
 use plana_platform::process::wait_for_process_exit;
 use plana_runtime::game_library::GameLibrary;
 
-use crate::game::find_games_folder;
+use crate::game::{GameFolder, find_games_folder};
 
 #[derive(Args, Clone, Debug, Default)]
 pub struct EditOptions {
@@ -46,7 +46,7 @@ pub struct EditOptions {
 pub struct EditedProgram {
     /// Those of the command line, with the program's name.
     pub arguments: Vec<OsString>,
-    pub game: Option<(String, GameLibrary)>,
+    pub game: Option<(GameFolder, GameLibrary)>,
     pub run_before: RunBefore,
     pub agent_port: Option<u16>,
     /// It reports a crash and stops, as whoever started it waits for its end.
@@ -109,13 +109,26 @@ impl EditOptions {
             chat.folder.clone_from(folder);
         }
         let mut packages = vec!["plana".to_owned(), "plana_cooker".to_owned()];
-        let game_library = program.game.map(|(name, library)| {
-            packages.push(name);
-            library
-        });
+        let (game, mut game_library) = program.game.unzip();
+        let outside_game = match game {
+            Some(game) if game.is_outside => {
+                // The agent works there, and changes nothing of the engine.
+                chat.repository = Some(game.path.clone());
+                // Once the game gets code of its own, that is another library than the template's, which needs a restart.
+                if !game.has_outside_code() {
+                    game_library = None;
+                }
+                Some(game.path)
+            }
+            game => {
+                packages.extend(game.map(|game| game.project.name));
+                None
+            }
+        };
         let rebuild = RebuildOptions {
             packages,
             game_library,
+            outside_game,
         };
         let mut arguments = program.arguments.into_iter();
         let called = arguments.next().unwrap_or_default();

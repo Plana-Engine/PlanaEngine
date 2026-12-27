@@ -164,6 +164,7 @@ impl PlayOptions {
             files: FileSystemConfig {
                 content_root: self.content_root.clone(),
                 game_content_root: self.game_content_root.clone(),
+                game_name: project.map_or_else(String::new, |project| project.name.clone()),
                 ..default.files
             },
             // A wrong first scene is one of the files to report, not a reason to stop before the check.

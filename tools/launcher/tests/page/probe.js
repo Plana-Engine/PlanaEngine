@@ -7,7 +7,7 @@ const report = { Errors: [], Actions: [], Drawn: [], UnknownNames: [] };
 const sentNames = new Set();
 const readNames = new Set();
 const watchers = new WeakMap();
-const SHOWN = ["product-title", "product-description", "news-title", "message", "main-button", "install-folder"];
+const SHOWN = ["product-title", "product-description", "news-title", "message", "main-button", "install-folder", "game-list"];
 
 function watch(value) {
   if (typeof value !== "object" || value === null) {

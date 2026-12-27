@@ -4,11 +4,11 @@ mod bodies;
 mod characters;
 mod colliders;
 mod components;
-mod landscape;
 mod queries;
 mod ragdolls;
 mod sensors;
 mod snapshots;
+mod terrain;
 mod walking;
 
 use plana_core::math::{Vec3, WorldPosition};

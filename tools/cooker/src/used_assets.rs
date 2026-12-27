@@ -66,7 +66,7 @@ pub fn is_code(path: &str) -> bool {
 fn read_game_files(folders: &GameFolders) -> Result<Vec<GameFile>> {
     let sources = [
         files::files_under("game", &folders.game.join("content"), &["local", "cooked"]),
-        files::files_under("source", folders.game, &["content", "tests"]),
+        files::files_under("source", folders.game, &["content", "tests", "target"]),
     ];
     let mut read = Vec::new();
     for source in &sources {
