@@ -28,7 +28,6 @@ add_library(plana_runtime STATIC
     src/SequenceFormat.cpp
     src/RuntimeStartup.cpp
     src/RuntimeTuning.cpp
-    src/UiVideoPlayers.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
 plana_optimize_in_debug(plana_runtime)
@@ -54,7 +53,6 @@ target_link_libraries(plana_runtime
         plana::cloth
         plana::particles
         plana::ui
-        plana::video
         plana::gameplay
         plana::navigation
         plana::ai

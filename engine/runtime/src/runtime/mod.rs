@@ -22,6 +22,7 @@ mod tunings;
 mod ui;
 mod ui_screens;
 mod ui_text_input;
+mod ui_videos;
 mod viewer;
 
 use std::collections::BTreeSet;
@@ -97,6 +98,7 @@ pub use self::scene_loading::{SceneLoadProgress, SceneStage};
 pub use self::scenes::StoppedPlay;
 pub use self::sequence_preview::SequencePreview;
 pub use self::ui::GameViewArea;
+pub use self::ui_videos::ShownPicture;
 
 pub const PLAY_SPEED: std::ops::RangeInclusive<f64> = 0.05..=4.0;
 
