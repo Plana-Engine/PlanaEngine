@@ -508,6 +508,19 @@ fn reverting_an_older_spawn_tells_of_the_newer_children_that_go_with_it() {
 }
 
 #[test]
+fn reverting_an_older_field_brings_no_component_back_that_was_removed_later() {
+    let mut yard = Yard::plain();
+    let dim = json!({ "PointLight": { "IntensityLm": 5.0 } });
+    yard.run("entity_patch", json!({ "Uuid": LAMP, "Components": dim }));
+    let remove = json!({ "Uuid": LAMP, "RemoveComponents": ["PointLight"] });
+    yard.run("entity_patch", remove);
+    let reverted = yard.run("edit_revert", json!({ "Step": 0 }));
+    assert_eq!(count(&reverted["Problems"]), 1, "{reverted}");
+    let lamp = yard.run("world_query", json!({ "Uuid": LAMP }));
+    assert!(lamp["Entities"][0]["Components"]["PointLight"].is_null());
+}
+
+#[test]
 fn taking_an_entity_off_its_parent_moves_it_in_the_same_edit() {
     let mut yard = Yard::plain();
     yard.move_to(POST, 5.0);
