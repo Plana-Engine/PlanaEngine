@@ -447,8 +447,8 @@ fn the_start_of_a_motion_file_is_checked() {
         bytes.extend(more);
         bytes
     };
-    assert_fails(bake(b""), "too short");
-    assert_fails(bake(b"short"), "too short");
+    assert_fails(bake(b""), "ends too early");
+    assert_fails(bake(b"short"), "ends too early");
     assert_fails(bake(&[b'x'; 30]), "bad signature");
     assert_fails(bake(&[SIGNATURE, &[0; 5]].concat()), "truncated VMD header");
     assert_fails(bake(&after_header(&[1, 2])), "truncated section count");

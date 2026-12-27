@@ -662,12 +662,6 @@ pub fn cook_gltf_file(
             format!("Input glTF file does not exist: {}", path_text(input)),
         ));
     }
-    std::fs::create_dir_all(output).map_err(|error| {
-        Error::new(
-            ErrorCode::IoFailed,
-            format!("cannot make the folder {}: {error}", path_text(output)),
-        )
-    })?;
     let is_fbx = lower_extension(input) == ".fbx";
     let bytes = if is_fbx {
         fbx::convert_to_glb(input)?
