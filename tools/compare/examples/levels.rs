@@ -14,7 +14,7 @@ use plana_gameplay::game::Game;
 use plana_platform::file_system::FileSystemConfig;
 use plana_render::camera::Projection;
 use plana_render::scene::RenderScene;
-use plana_render::settings::ScreenReflectionQuality;
+use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
 use plana_rhi::{Gpu, GpuConfig, RayTracing, ShaderCompiler, find_shader_compiler};
@@ -118,6 +118,7 @@ fn turn_off_effects(scene: &mut RenderScene, level: &Json) {
     let post = &mut scene.post_process;
     for effect in level["without"].elements() {
         match effect.as_str().unwrap_or_default() {
+            "anti_aliasing" => post.anti_aliasing = AntiAliasingMode::None,
             "reflections" => post.screen_reflections.quality = ScreenReflectionQuality::Off,
             "gi" => post.gi.enabled = false,
             "occlusion" => post.ambient_occlusion.enabled = false,

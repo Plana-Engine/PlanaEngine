@@ -66,6 +66,10 @@ impl LoadingScene {
         }
     }
 
+    pub fn scene_surface_code(&self) -> impl Iterator<Item = &Arc<str>> {
+        self.assets.surface_code()
+    }
+
     pub fn start_over(&mut self) {
         self.assets.clear();
         self.stage = SceneStage::AwaitsFirstTick;

@@ -66,6 +66,7 @@ python3 -B tools/compare/compare_levels.py --cpp <that checkout>            # or
 
 At tick 0 both draw the same scene; later the bodies of physics are elsewhere.
 `--ticks 60` lets the game run before the picture, `--without gi decals` leaves effects out to find the one that differs (the names are in `turn_off_effects`), and `--no-rays` draws as on a graphics card without ray tracing (the C++ checkout needs `cpp/no_rays.patch` for it).
+Draw both sides with the same graphics driver: between Mesa 25.2 and 26.2 the edges and highlights of hair already differ in 1.4% of the pixels.
 
 The sound mixer: every cooked sound, then random commands on several streams, sample by sample (release build of the C++ engine with cooked content):
 

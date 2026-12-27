@@ -228,7 +228,7 @@ impl MadeMaterial {
     }
 }
 
-fn object_of(material: &str, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
+pub fn object_of(material: &str, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
     let shape = ObjectShape::Builtin {
         mesh,
         checker: false,

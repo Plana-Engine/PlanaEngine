@@ -115,6 +115,11 @@ impl FrameContent {
         let copies = data.filter(|one| one.first_copy != u32::MAX);
         FrameCounts {
             instances: self.instances.data.len() as u32,
+            triangles: self.instances.triangle_count,
+            single_draws: self.instances.singles.len() as u32,
+            local_lights: self.lights.lights.len() as u32,
+            local_shadows: self.lights.shadow_views.len() as u32,
+            light_beams: self.lights.beams.len() as u32,
             mesh_copies: copies.map(|group| group.copy_count).sum(),
             deformed_vertices: self.instances.deform.vertex_count,
             built_ray_meshes: 0,
@@ -189,7 +194,7 @@ impl Frame<'_> {
             &instances,
             post.visualization_mode,
             waits,
-        )?;
+        );
         lights.order.apply_to(&mut instances.data);
         let emitters = transparent_items(&scene.particle_emitters, camera.world_origin);
         let transparent_runs = transparent_runs(instances.transparent().chain(emitters).collect());

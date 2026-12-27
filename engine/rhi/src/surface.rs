@@ -30,6 +30,8 @@ pub struct WindowSurface {
     present_mode: PresentMode,
     /// What the pictures were last made with, unless they have to be made anew.
     size: Option<(u32, u32)>,
+    /// It was told that the window has no pictures now.
+    is_refused: bool,
 }
 
 /// Goes to the window with `show`.
@@ -88,6 +90,7 @@ impl WindowSurface {
             format,
             present_mode: choose_present_mode(vsync, &abilities.present_modes),
             size: None,
+            is_refused: false,
         })
     }
 
@@ -95,7 +98,9 @@ impl WindowSurface {
         self.format
     }
 
-    fn fit(&mut self, gpu: &Gpu, size: (u32, u32)) {
+    /// Returns whether the window took it. Drivers refuse while a window is changing its size.
+    fn fit(&mut self, gpu: &Gpu, size: (u32, u32)) -> bool {
+        let refusals = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
         self.surface.configure(
             &gpu.device,
             &wgpu::SurfaceConfiguration {
@@ -110,7 +115,15 @@ impl WindowSurface {
                 view_formats: Vec::new(),
             },
         );
-        self.size = Some(size);
+        let refusal = pollster::block_on(refusals.pop());
+        self.size = refusal.is_none().then_some(size);
+        let was_refused = std::mem::replace(&mut self.is_refused, refusal.is_some());
+        if let Some(refusal) = refusal.filter(|_| !was_refused) {
+            log::warn!(
+                "The window takes no pictures now, which every frame tries again: {refusal}"
+            );
+        }
+        !self.is_refused
     }
 
     /// The picture to draw into now, in the size of the window. `None` when the window shows nothing, such as while it
@@ -122,8 +135,11 @@ impl WindowSurface {
         // The second try is for a window that has changed since the last frame.
         for _ in 0..2 {
             if self.size != Some(size) {
-                self.fit(gpu, size);
+                let fits = self.fit(gpu, size);
                 gpu.check()?;
+                if !fits {
+                    return Ok(None);
+                }
             }
             match self.surface.get_current_texture() {
                 CurrentSurfaceTexture::Success(picture) => return Ok(Some(picture_of(picture))),
