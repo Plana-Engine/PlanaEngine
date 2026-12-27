@@ -87,6 +87,8 @@ def package_games(games: dict[str, Path], output: Path) -> None:
     for name, game in games.items():
         write_licenses(game)
         run([*cooker, "--package", game, "--input", BUILD, "--output", output / name])
+        # Everything that its content names is there.
+        run([output / name / f"plana_{name}{'.exe' if WINDOWS else ''}", "--content-check"])
 
 
 def main() -> int:

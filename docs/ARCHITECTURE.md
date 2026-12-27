@@ -120,10 +120,10 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `water`, `landscape` |
 | `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `audio`, `video`, `net`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay`, `engine_library`, `render_extract` |
 | `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
-| `plana_launch` | 게임과 패키지가 함께 쓰는 실행 옵션, 게임을 여는 순서 | `core`, `platform`, `gameplay`, `runtime` |
+| `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
 | `plana_editor` | Editor의 화면과 단축키, 게임 코드 다시 빌드하기 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
 | `plana` | 엔진 실행 파일: Editor 열기, 개발용 옵션, 명령 받기, 영상 만들기 | `core`, `platform`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `agent`, `editor` |
-| `plana_launcher` | 인스톨러와 런처 | `core`, `platform`, `rhi` |
+| `plana_launcher` | 설치 프로그램과 런처: 배포한 엔진을 설치하고 업데이트하고 삭제 | `core`, `platform`, `rhi` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
 게임(`games/*`)은 공유 라이브러리이고 `engine_library`가 묶은 모듈만 씁니다.
