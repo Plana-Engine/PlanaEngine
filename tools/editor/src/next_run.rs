@@ -9,6 +9,8 @@ use plana_platform::process::{stop_process, wait_for_process_exit};
 
 pub const AFTER_RESTART: &str = "--after-restart";
 pub const AFTER_CRASH: &str = "--after-crash";
+const GAME: &str = "--game";
+const GAME_CONTENT_ROOT: &str = "--game-content-root";
 const SCENE: &str = "--scene";
 const CHAT_FOLDER: &str = "--ai-chat-dir";
 const AGENT_PORT: &str = "--agent-port";
@@ -22,11 +24,22 @@ pub struct ProgramStart {
     pub arguments: Vec<String>,
     /// Where agents outside the Editor find the engine. The next run has the same.
     pub agent_port: Option<u16>,
+    /// Has a folder for each game that the program can open.
+    pub games_folder: Option<PathBuf>,
 }
 
 impl ProgramStart {
     /// The next run also keeps the folder of the AI chat, which has the conversation and the unsaved edits.
     fn next(&self, chat_folder: &Path) -> Relaunch {
+        let mut next = self.again();
+        set_option(
+            &mut next.arguments,
+            CHAT_FOLDER,
+            Some(path_text(chat_folder)),
+        );
+        next
+    }
+    fn again(&self) -> Relaunch {
         let mut next = Relaunch {
             program: self.program.clone(),
             arguments: self.arguments.clone(),
@@ -34,11 +47,6 @@ impl ProgramStart {
         for passed_once in [AFTER_RESTART, AFTER_CRASH, TAKES_OVER] {
             set_option(&mut next.arguments, passed_once, None);
         }
-        set_option(
-            &mut next.arguments,
-            CHAT_FOLDER,
-            Some(path_text(chat_folder)),
-        );
         if let Some(port) = self.agent_port {
             set_option(&mut next.arguments, AGENT_PORT, Some(port.to_string()));
         }
@@ -64,6 +72,21 @@ impl ProgramStart {
         set_option(&mut next.arguments, AFTER_CRASH, Some(process.to_string()));
         next
     }
+    /// The new run takes the place of `process`, and has a conversation of its own.
+    pub fn in_other_game(&self, game: &str, scene: &str, process: u32) -> Relaunch {
+        let mut next = self.again();
+        for of_open_game in [GAME_CONTENT_ROOT, CHAT_FOLDER] {
+            set_option(&mut next.arguments, of_open_game, None);
+        }
+        for (option, value) in [
+            (GAME, game.to_owned()),
+            (SCENE, scene.to_owned()),
+            (TAKES_OVER, process.to_string()),
+        ] {
+            set_option(&mut next.arguments, option, Some(value));
+        }
+        next
+    }
 }
 
 /// Takes the option out of the arguments, and puts it at their end when it has a value.
@@ -84,6 +107,12 @@ fn set_option(arguments: &mut Vec<String>, name: &str, value: Option<String>) {
     if let Some(value) = value {
         arguments.extend([name.to_owned(), value]);
     }
+}
+
+/// The file that the Editor which takes the place of `process` leaves once it is up.
+pub fn take_over_mark(process: u32) -> PathBuf {
+    let folder = std::env::temp_dir().join("plana_take_over");
+    folder.join(format!("{process}.up"))
 }
 
 /// Waits for the engine that started this one after a build. Says whether it had to be stopped.
@@ -161,6 +190,7 @@ mod tests {
             program: "plana".into(),
             arguments: arguments.split_whitespace().map(str::to_owned).collect(),
             agent_port: Some(4000),
+            games_folder: None,
         }
     }
 
@@ -170,10 +200,24 @@ mod tests {
         let next = start().after_crash(Path::new("ai_chat_2"), scene, 22);
         assert_eq!(
             next.arguments.join(" "),
-            "--editor --no-hot-reload --ai-chat-dir ai_chat_2 --agent-port 4000 \
+            "--editor --no-hot-reload --agent-port 4000 --ai-chat-dir ai_chat_2 \
              --scene engine://scenes/b.scene.json --after-crash 22"
         );
         assert_eq!(next.program, Path::new("plana"));
+    }
+
+    #[test]
+    fn another_game_starts_with_its_own_content_and_chat() {
+        let mut start = start();
+        let of_open_game = "--game horror_sample --game-content-root=games/horror_sample/content --ai-chat-dir ai_chat";
+        let of_open_game = of_open_game.split_whitespace().map(str::to_owned);
+        start.arguments.extend(of_open_game);
+        let next = start.in_other_game("showcase", "game://scenes/c.scene.json", 22);
+        assert_eq!(
+            next.arguments.join(" "),
+            "--editor --no-hot-reload --agent-port 4000 --game showcase --scene game://scenes/c.scene.json \
+             --takes-over 22"
+        );
     }
 
     #[test]
@@ -199,7 +243,7 @@ mod tests {
         let next = start().after_restart(Path::new("ai_chat"), None, 22);
         assert_eq!(
             next.arguments.join(" "),
-            "--editor --no-hot-reload --ai-chat-dir ai_chat --agent-port 4000 --after-restart 22"
+            "--editor --no-hot-reload --agent-port 4000 --ai-chat-dir ai_chat --after-restart 22"
         );
     }
 }

@@ -12,6 +12,7 @@ mod imports;
 mod kept_edits;
 mod layout;
 mod materials;
+mod other_games;
 mod outliner;
 mod output_log;
 mod performance;

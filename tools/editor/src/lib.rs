@@ -27,6 +27,7 @@ mod material_rows;
 mod menus;
 pub mod names;
 pub mod next_run;
+pub mod other_games;
 pub mod panel;
 pub mod panels;
 pub mod picking;

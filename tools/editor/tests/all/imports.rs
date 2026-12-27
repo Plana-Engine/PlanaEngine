@@ -76,6 +76,7 @@ fn dropped_files_are_imported_one_at_a_time() {
     );
 
     // Import does not take the next file, and says why.
+    yard.wait_until(|yard| yard.dialog().lines.len() > 1);
     let refusal = &yard.dialog().lines[1].label;
     assert!(refusal.contains("Blender"), "{refusal}");
     yard.click("dialog_discard");

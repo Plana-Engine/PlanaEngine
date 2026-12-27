@@ -82,6 +82,7 @@ fn options(folder: &Path, options: &mut EditorOptions) {
         program: folder.join("checkout/target/debug").join(program),
         arguments: vec!["--editor".to_owned(), "--scene=old".to_owned()],
         agent_port: Some(4321),
+        games_folder: None,
     };
     write_agents(folder, two_agents());
     options.chat = Some(ChatOptions {
@@ -182,7 +183,7 @@ fn a_new_engine_takes_the_editors_place_and_goes_on_where_the_game_was() {
     let mut chat = ChatYard::in_checkout(|_, _| {});
     let process = std::process::id();
     let chat_folder = path_text(&chat.0.folder.path().join("ai_chat"));
-    let passed_on = format!("--editor --ai-chat-dir {chat_folder} --agent-port 4321");
+    let passed_on = format!("--editor --agent-port 4321 --ai-chat-dir {chat_folder}");
     chat.move_post(3.0);
     write_program(&chat.checkout(), "second");
     chat.ask_as_ai(Json::object());

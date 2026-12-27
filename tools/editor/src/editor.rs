@@ -200,6 +200,7 @@ impl Editor {
             imports: &mut self.imports,
             rebuild: &mut self.rebuild,
             file_windows: &mut self.file_windows,
+            program_start: self.options.start.as_ref(),
             watched_edits: &mut self.watched_edits,
             tasks: &mut self.tasks,
         };
@@ -570,7 +571,6 @@ impl Editor {
             report_reload(cx);
             cx.report_ended_recording();
             cx.update_file_windows();
-            take_offered_files(cx, panels);
             if cx.runtime_mut().platform().take_close_request() {
                 cx.ask_to_quit();
             }
@@ -595,6 +595,8 @@ impl Editor {
             for panel in panels.all() {
                 panel.update_view(cx);
             }
+            // The AI Chat takes those that were dropped on it.
+            take_offered_files(cx, panels);
             choose_view_camera(cx, panels);
             outline_selected(cx);
             update_viewport_hint(cx);
