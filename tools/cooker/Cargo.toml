@@ -21,6 +21,7 @@ opus = "0.4"
 plana_asset.workspace = true
 plana_core.workspace = true
 plana_platform.workspace = true
+rand_mt = { version = "6.1.0", default-features = false }
 rayon.workspace = true
 rustb-vorbis = "0.3"
 rustbcx = { version = "0.9", default-features = false, features = ["std"] }

@@ -42,7 +42,7 @@ struct CustomSurfaceLoad {
 inline constexpr u32 MaxShadowCascades = 4;
 inline constexpr u32 MaxBloomMips = 6;
 inline constexpr u32 ToonRampAtlasWidth = 256;
-inline constexpr u32 ToonRampAtlasHeight = ToonRampRowCount * 2u;
+inline constexpr u32 ToonRampAtlasHeight = ToonRampRowCount * 3u;
 inline constexpr u32 ToonMatCapDimension = 128;
 inline constexpr usize InitialMaxInstances = 4096;
 inline constexpr u32 IrradianceCubeDimension = 32;
@@ -281,6 +281,7 @@ struct RenderTargetState {
     GraphTexture ReflectionDepth;
     GraphTexture ToonHairDepth;
     GraphTexture ToonFaceDepth;
+    GraphTexture ToonLidDepth;
     std::array<GraphTexture, 2> ScreenOcclusion{};
     GraphTexture TracedSunVisibility;
     GraphTexture SunVisibility;
@@ -305,8 +306,6 @@ struct LookTextureState {
     SampledTexture TonyLut;
     SampledTexture AreaLightTable;
     std::array<RenderToonRampRow, ToonRampRowCount> BakedToonRampRows{};
-    core::Vec3 BakedToonCoolTint{0.78f, 0.84f, 1.0f};
-    f32 BakedToonCoolBlend = 0.0f;
     u64 ToonRampBakeCount = 0;
     u64 UploadedLutRevision = 0;
     u32 UploadedLutSize = 0;
@@ -652,6 +651,7 @@ struct FrameState {
     std::vector<TransparentRun> TransparentRuns{};
     std::vector<ExplicitDraw> SeeThroughDraws{};
     std::vector<ExplicitDraw> FaceDepthDraws{};
+    std::vector<ExplicitDraw> LidDepthDraws{};
     std::vector<SelectedOutlineDrawItem> SelectedDraws{};
     u32 ToonInstanceCount{0};
     u32 ShadowCharacterCount{0};
@@ -663,6 +663,7 @@ struct FrameState {
     bool RunOcclusionCulling{false};
     bool RunSeeThrough{false};
     bool RunFaceDepth{false};
+    bool RunLidDepth{false};
     bool RunScreenOcclusion{false};
     bool RunScreenReflections{false};
     bool RunSunVisibility{false};

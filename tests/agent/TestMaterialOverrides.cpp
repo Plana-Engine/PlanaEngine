@@ -74,15 +74,14 @@ TEST_CASE("material_inspect / material_patch / material_reset override cooked lo
     core::Result<core::Json> PatchedResult = agent::PatchMaterial(
         Engine,
         "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5",
-        {{"Role", "Hair"}, {"ToonParams", core::Json::MakeArray({0.5})}}
+        {{"Role", "Hair"}, {"OutlineWidthScale", 0.5}}
     );
     REQUIRE(PatchedResult.has_value());
     core::Json Patched = std::move(PatchedResult).value();
     CHECK(Patched["Values"]["Role"] == "Hair");
-    CHECK(Patched["Values"]["ToonParams"] == core::Json{0.5, 1.0, 1.0, 1.0});
+    CHECK(Patched["Values"]["OutlineWidthScale"] == 0.5);
     CHECK(
-        Patched["CookJsonRule"] ==
-        core::Json{{"Name", "Kit_Tops_CLOTH"}, {"Role", "Hair"}, {"ToonParams", {0.5, 1.0, 1.0, 1.0}}}
+        Patched["CookJsonRule"] == core::Json{{"Name", "Kit_Tops_CLOTH"}, {"Role", "Hair"}, {"OutlineWidthScale", 0.5}}
     );
     const render::RenderScene Scene = Engine.BuildWorldRenderScene();
     REQUIRE(Scene.MaterialOverrides != nullptr);

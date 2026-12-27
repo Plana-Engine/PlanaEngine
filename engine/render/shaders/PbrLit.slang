@@ -550,9 +550,11 @@ uint ResolveShadingModel(GpuInstanceData Instance, GpuMaterialData Material) {
     return Material.ShadingModel;
 }
 
-float2 ComputeAlbedoUv(PbrVertexOutput Input, GpuSceneGlobals Globals, GpuMaterialData Material, SurfaceFrame Frame) {
-    return Input.Uv0 + ComputeEyeParallaxOffset(Globals, Material, normalize(-Input.CameraRelativePosition), Frame.T,
-                                                Frame.B, Frame.GeomN);
+float2 ComputeAlbedoUv(PbrVertexOutput Input, GpuSceneGlobals Globals, GpuMaterialData Material,
+                       GpuInstanceData Instance, SurfaceFrame Frame) {
+    const float3 V = normalize(-Input.CameraRelativePosition);
+    const EyeSurface Eye = {Input.Uv0, Input.Uv1, V, Frame.T, Frame.B, Frame.GeomN};
+    return Input.Uv0 + ComputeEyeParallaxOffset(Globals, Material, Instance, Eye);
 }
 
 // How a surface that turns within the pixel, such as a distant wire, reflects its surroundings on average. The grazing
@@ -664,7 +666,7 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
         : normalize(Globals.ShadingEyePosition.xyz - MeshInput.CameraRelativePosition);
     PbrVertexOutput Input = MeshInput;
     Input.Uv0 = TraceRelief(MeshInput, Material, Surface.Frame.GeomN, Surface.V);
-    Surface.AlbedoUv = ComputeAlbedoUv(Input, Globals, Material, Surface.Frame);
+    Surface.AlbedoUv = ComputeAlbedoUv(Input, Globals, Material, Instance, Surface.Frame);
     Surface.Footprint = MeasurePixelFootprint(GeomNDx, GeomNDy, Surface.V);
 
     float3 OrmSample =
@@ -921,6 +923,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         Surface.V = V;
         Surface.CameraRelativePosition = Input.CameraRelativePosition;
         Surface.Uv0 = Input.Uv0;
+        Surface.OnIris = Input.Uv1;
         Surface.FragmentCoordinate = Input.Position.xy;
         Surface.Roughness = Roughness;
         Surface.Metallic = Metallic;
@@ -1067,7 +1070,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
     } else if (Mode == VisualizationMode::ScreenOcclusion) {
         FinalHdr = float3(ScreenOcclusion.x, ScreenOcclusion.y, 0.0);
     } else if (Mode == VisualizationMode::ToonRamp || Mode == VisualizationMode::ToonShadow ||
-               Mode == VisualizationMode::ToonFaceSdf) {
+               Mode == VisualizationMode::ToonFaceSdf || Mode == VisualizationMode::ToonTones) {
         FinalHdr = ToonDebugColor;
     } else if (Mode == VisualizationMode::PartRole) {
         FinalHdr =
@@ -1186,7 +1189,7 @@ void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontF
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
     if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
         const float2 AlbedoUv =
-            ComputeAlbedoUv(Input, Globals, Material, ComputeSurfaceFrame(Input, Material, IsFrontFace));
+            ComputeAlbedoUv(Input, Globals, Material, Instance, ComputeSurfaceFrame(Input, Material, IsFrontFace));
         float Alpha =
             BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
                 .SampleBias(AlbedoUv, Globals.MaterialMipBias).a *

@@ -39,8 +39,8 @@
     {
       "MatCap": "matcap_gold.png",
       "Match": "Kit_Buckle_METAL",
-      "Role": "Metal",
-      "ToonParams": [0.6, 1.0, 1.0, 1.0]
+      "OutlineWidthScale": 0.6,
+      "Role": "Metal"
     }
   ]
 }
