@@ -1,8 +1,8 @@
 //! The foam of a settled river and the mesh it is drawn with.
 
-use crate::format::{ExtraVertex, StaticVertex, vertex_flag};
+use crate::format::{ExtraVertex, StaticVertex, WaterFlowCell, vertex_flag};
 use crate::mesh::RawMesh;
-use crate::water_flow::{WaterFlowCell, WaterFlowMap};
+use plana_asset::water_flow::WaterFlowMap;
 use plana_core::math::{Vec2, Vec3, clamp, max, min, safe_normalize};
 
 const GRAVITY_MPS2: f32 = 9.81;

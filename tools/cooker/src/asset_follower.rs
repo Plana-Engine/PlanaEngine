@@ -55,10 +55,10 @@ impl ContentFolder {
         })
     }
     pub fn assets(&self) -> &Json {
-        self.manifest.get("assets")
+        self.manifest.get("Assets")
     }
     pub fn models(&self) -> &Json {
-        self.manifest.get("models")
+        self.manifest.get("Models")
     }
     pub fn file_of(&self, name: &str) -> PathBuf {
         self.folder

@@ -4,16 +4,15 @@
 
 use std::path::Path;
 
-use bytemuck::{Pod, Zeroable};
-
 use crate::files::{self, CookedFile, path_text};
-use crate::format::{self, AssetKind, Chunk, Cooked, chunk};
+use crate::format::{self, AssetKind, Chunk, Cooked, WaterFlowCell, WaterFlowHeader, chunk};
 use crate::mesh::cook_mesh_data;
 use crate::terrain_grid::{WaterTerrain, load_cooked_terrain, measure_terrain};
 use crate::water_simulation::{
     SettledWaterFlow, WaterFlowSimulation, WaterSource, settle_water_flow,
 };
 use crate::water_surface::{make_water_surface_mesh, spread_foam};
+use plana_asset::water_flow::WaterFlowMap;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::Vec3;
@@ -25,35 +24,6 @@ const BAKE_VERSION: u32 = 2;
 const MIN_CELLS_FOR_COARSE_START: usize = 10_000;
 const MIN_WATER_DEPTH_M: f32 = 0.005; // a thinner film is left out
 const FILE_SUFFIX: &str = ".water.json";
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
-#[repr(C)]
-pub struct WaterFlowCell {
-    /// The ground where the cell is dry.
-    pub surface_height_m: f32,
-    /// 0 where the cell is dry.
-    pub depth_m: f32,
-    pub velocity_x_mps: f32,
-    pub velocity_z_mps: f32,
-    /// Part of the surface that is white, 0 to 1.
-    pub foam: f32,
-}
-
-#[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
-#[repr(C)]
-pub struct WaterFlowHeader {
-    pub cell_count_x: u32,
-    pub cell_count_z: u32,
-    pub cell_size_m: f32,
-    pub min_x_m: f32,
-    pub min_z_m: f32,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct WaterFlowMap {
-    pub header: WaterFlowHeader,
-    pub cells: Vec<WaterFlowCell>,
-}
 
 #[derive(Clone, Debug)]
 pub struct WaterFlowDescription {
@@ -133,33 +103,33 @@ pub fn parse_description(text: &[u8]) -> Result<WaterFlowDescription> {
     let root = Json::parse(text)?;
     let mut description = WaterFlowDescription::default();
     let mut reader = JsonObjectReader::new(&root, "water flow");
-    reader.read_required("terrain", &mut description.terrain);
-    reader.read_required("cell_size_m", &mut description.cell_size_m);
-    reader.read("manning_roughness", &mut description.manning_roughness);
-    reader.read("max_duration_sec", &mut description.max_duration_sec);
-    reader.read_array("sources", |item| {
+    reader.read_required("Terrain", &mut description.terrain);
+    reader.read_required("CellSizeM", &mut description.cell_size_m);
+    reader.read("ManningRoughness", &mut description.manning_roughness);
+    reader.read("MaxDurationSec", &mut description.max_duration_sec);
+    reader.read_array("Sources", |item| {
         let mut source = WaterSource::default();
-        item.read_required("position_xz_m", &mut source.position_xz_m);
-        item.read_required("radius_m", &mut source.radius_m);
-        item.read_required("flow_cubic_m_per_sec", &mut source.flow_cubic_m_per_sec);
+        item.read_required("PositionXzM", &mut source.position_xz_m);
+        item.read_required("RadiusM", &mut source.radius_m);
+        item.read_required("FlowCubicMPerSec", &mut source.flow_cubic_m_per_sec);
         if !item.has_error()
             && !(is_positive(source.radius_m) && is_positive(source.flow_cubic_m_per_sec))
         {
-            item.fail("flow_cubic_m_per_sec", "and radius_m must be above 0");
+            item.fail("FlowCubicMPerSec", "and RadiusM must be above 0");
         }
         description.sources.push(source);
     });
     if !reader.has_error() && description.sources.is_empty() {
-        reader.fail("sources", "needs at least one place where water rises");
+        reader.fail("Sources", "needs at least one place where water rises");
     }
     if !reader.has_error()
         && !(is_positive(description.cell_size_m) && is_positive(description.max_duration_sec))
     {
-        reader.fail("cell_size_m", "and max_duration_sec must be above 0");
+        reader.fail("CellSizeM", "and MaxDurationSec must be above 0");
     }
     let roughness = description.manning_roughness;
     if !reader.has_error() && !(roughness.is_finite() && roughness >= 0.0) {
-        reader.fail("manning_roughness", "must not be negative");
+        reader.fail("ManningRoughness", "must not be negative");
     }
     reader.finish()?;
     Ok(description)
@@ -262,7 +232,7 @@ pub fn cook_water_flow_file(
 
     let baked = bake_water_flow(&description, &terrain.triangles)?;
     let cooked = pack(&baked.map, source_hash)?;
-    let surface = cook_mesh_data(&make_water_surface_mesh(&baked.map), source_hash, true)
+    let surface = cook_mesh_data(&make_water_surface_mesh(&baked.map), source_hash)
         .context("water surface")?;
     files::write_cooked_asset(output, &surface_mesh_key, AssetKind::Mesh, &surface, force)?;
     let CookedFile {

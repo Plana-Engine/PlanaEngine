@@ -4,13 +4,15 @@ use crate::axes;
 use crate::body_shapes::append_body_points;
 use crate::files::cooked_mesh_key;
 use crate::format::{
-    AssetKind, ExtraVertex, MeshEmission, MorphDelta, SkinnedVertex, StaticVertex, vertex_flag,
+    AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, SkinnedVertex,
+    StaticVertex, vertex_flag,
 };
 use crate::gltf::{Accessor, Attributes, Gltf, Mesh, Number, Primitive};
 use crate::gltf_cook::{GltfCookJob, SkinBinding};
 use crate::mesh::{RawMesh, Submesh, compute_smoothed_outline_normals, cook_mesh_data};
 use crate::srgb;
 use crate::texture::{DecodedImage, Pixels};
+use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::math::{Mat3, Mat4, Vec2, Vec3, max, min, safe_normalize};
 use plana_core::uuid::Uuid;
@@ -181,58 +183,6 @@ fn generate_normals(vertices: &mut [StaticVertex], indices: &[u32]) {
     }
 }
 
-fn make_tangent(normal: Vec3, along_u: Vec3, along_v: Vec3) -> [f32; 4] {
-    let mut tangent = along_u - normal * normal.dot(along_u);
-    let length_squared = tangent.dot(tangent);
-    if length_squared <= 1e-8 {
-        let axis = if normal.y.abs() < 0.99 {
-            Vec3::UP
-        } else {
-            Vec3::RIGHT
-        };
-        let any = axis.cross(normal).normalize();
-        return [any.x, any.y, any.z, 1.0];
-    }
-    tangent /= length_squared.sqrt();
-    // glTF 2.0 UV (0,0) is top-left (+V points down), whereas the OpenGL normal map +Y bitangent points up (-dP/dv).
-    let handedness = if normal.cross(tangent).dot(along_v) > 0.0 {
-        -1.0
-    } else {
-        1.0
-    };
-    [tangent.x, tangent.y, tangent.z, handedness]
-}
-
-fn generate_tangents(vertices: &mut [StaticVertex], indices: &[u32]) {
-    let mut sums_along_u = vec![Vec3::ZERO; vertices.len()];
-    let mut sums_along_v = vec![Vec3::ZERO; vertices.len()];
-    for corners in triangles(indices, vertices.len()) {
-        let [origin, second, third] = corners.map(|corner| vertices[corner]);
-        let edge1 = Vec3::from(second.position) - Vec3::from(origin.position);
-        let edge2 = Vec3::from(third.position) - Vec3::from(origin.position);
-        let uv1 = Vec2::from(second.uv0) - Vec2::from(origin.uv0);
-        let uv2 = Vec2::from(third.uv0) - Vec2::from(origin.uv0);
-        let determinant = uv1.x * uv2.y - uv2.x * uv1.y;
-        if determinant.abs() < 1e-8 {
-            continue;
-        }
-        let inverse_determinant = 1.0 / determinant;
-        let along_u = (edge1 * uv2.y - edge2 * uv1.y) * inverse_determinant;
-        let along_v = (edge2 * uv1.x - edge1 * uv2.x) * inverse_determinant;
-        for corner in corners {
-            sums_along_u[corner] += along_u;
-            sums_along_v[corner] += along_v;
-        }
-    }
-    for (index, vertex) in vertices.iter_mut().enumerate() {
-        vertex.tangent = make_tangent(
-            vertex.normal.into(),
-            sums_along_u[index],
-            sums_along_v[index],
-        );
-    }
-}
-
 /// Returns false, without a visit, when no attribute of that name holds one value per vertex.
 fn visit_attribute<N: Number, const COUNT: usize>(
     gltf: &Gltf,
@@ -253,33 +203,31 @@ fn visit_attribute<N: Number, const COUNT: usize>(
     true
 }
 
+/// The vertices, and whether the file has their tangents.
 fn read_vertices(
     gltf: &Gltf,
     primitive: &Primitive,
     vertex_count: usize,
     indices: &[u32],
-) -> Vec<StaticVertex> {
+) -> (Vec<StaticVertex>, bool) {
     let mut vertices = vec![StaticVertex::default(); vertex_count];
     let attributes = &primitive.attributes;
     visit_attribute(gltf, attributes, "POSITION", vertex_count, |i, value| {
-        vertices[i].position = value
+        vertices[i].position = value;
     });
     let has_normals = visit_attribute(gltf, attributes, "NORMAL", vertex_count, |i, value| {
-        vertices[i].normal = value
+        vertices[i].normal = value;
     });
     let has_tangents = visit_attribute(gltf, attributes, "TANGENT", vertex_count, |i, value| {
-        vertices[i].tangent = value
+        vertices[i].tangent = value;
     });
     visit_attribute(gltf, attributes, "TEXCOORD_0", vertex_count, |i, value| {
-        vertices[i].uv0 = value
+        vertices[i].uv0 = value;
     });
     if !has_normals {
         generate_normals(&mut vertices, indices);
     }
-    if !has_tangents {
-        generate_tangents(&mut vertices, indices);
-    }
-    vertices
+    (vertices, has_tangents)
 }
 
 fn read_extra_vertices(
@@ -290,13 +238,13 @@ fn read_extra_vertices(
     let mut vertices = vec![ExtraVertex::default(); vertex_count];
     let attributes = &primitive.attributes;
     visit_attribute(gltf, attributes, "COLOR_0", vertex_count, |i, rgba| {
-        vertices[i].color0_rgba8 = pack_rgba8(rgba)
+        vertices[i].color0_rgba8 = pack_rgba8(rgba);
     });
     visit_attribute(gltf, attributes, "COLOR_0", vertex_count, |i, [r, g, b]| {
         vertices[i].color0_rgba8 = pack_rgba8([r, g, b, 1.0]);
     });
     visit_attribute(gltf, attributes, "TEXCOORD_1", vertex_count, |i, value| {
-        vertices[i].uv1 = value
+        vertices[i].uv1 = value;
     });
     vertices
 }
@@ -312,9 +260,9 @@ fn read_skin_vertices(
     let attributes = &primitive.attributes;
     let has_skin =
         visit_attribute(gltf, attributes, "JOINTS_0", vertex_count, |i, value| {
-            joints[i] = value
+            joints[i] = value;
         }) && visit_attribute(gltf, attributes, "WEIGHTS_0", vertex_count, |i, value| {
-            weights[i] = value
+            weights[i] = value;
         });
     if !has_skin {
         return vec![SkinnedVertex::default(); vertex_count];
@@ -362,10 +310,10 @@ fn read_morph(
     for (target, attributes) in primitive.targets.iter().take(target_count).enumerate() {
         let deltas = &mut deltas[target * vertex_count..(target + 1) * vertex_count];
         visit_attribute(gltf, attributes, "POSITION", vertex_count, |i, value| {
-            deltas[i].position = to_engine(value)
+            deltas[i].position = to_engine(value);
         });
         visit_attribute(gltf, attributes, "NORMAL", vertex_count, |i, value| {
-            deltas[i].normal = to_engine(value)
+            deltas[i].normal = to_engine(value);
         });
     }
     PrimitiveMorph {
@@ -462,7 +410,6 @@ fn find_vertex_flags(mesh: &Mesh) -> u32 {
 }
 
 fn count_morph_targets(mesh: &Mesh) -> usize {
-    const MAX_MORPH_TARGETS: usize = 512;
     let triangles = mesh
         .primitives
         .iter()
@@ -471,7 +418,7 @@ fn count_morph_targets(mesh: &Mesh) -> usize {
         .map(|primitive| primitive.targets.len())
         .max()
         .unwrap_or(0)
-        .min(MAX_MORPH_TARGETS)
+        .min(MAX_MORPH_TARGETS as usize)
 }
 
 /// The accessors of a primitive's positions and indices; none for one that is not a triangle list.
@@ -503,10 +450,29 @@ struct MeshCookWork {
 }
 
 impl GltfCookJob<'_> {
-    pub fn cook_meshes(&mut self) -> Result<()> {
-        self.meshes
-            .resize_with(self.gltf.meshes.len(), Default::default);
-        (0..self.gltf.meshes.len()).try_for_each(|index| self.cook_mesh(index))
+    /// Read before the skeleton and saved after it: the avatar and the cloth are measured from the meshes, and the cloth
+    /// changes what moves their vertices.
+    pub fn read_meshes(&mut self) -> Result<()> {
+        let count = self.gltf.meshes.len();
+        self.meshes.resize_with(count, Default::default);
+        for index in 0..count {
+            let mesh = self.read_mesh(index)?;
+            self.raw_meshes.push(mesh);
+        }
+        Ok(())
+    }
+
+    pub fn save_meshes(&mut self) -> Result<()> {
+        for (index, mesh) in std::mem::take(&mut self.raw_meshes).into_iter().enumerate() {
+            let key = self.meshes[index].logical_path.clone();
+            if key.is_empty() {
+                continue;
+            }
+            let cooked = cook_mesh_data(&mesh, Uuid::from_name(&key))?;
+            self.save(&key, AssetKind::Mesh, &cooked)?;
+            self.summary.meshes += 1;
+        }
+        Ok(())
     }
 
     fn name_morph_targets(&self, index: usize, target_count: usize, mesh: &mut RawMesh) {
@@ -527,7 +493,8 @@ impl GltfCookJob<'_> {
         }
     }
 
-    fn cook_mesh(&mut self, index: usize) -> Result<()> {
+    /// The logical path of a mesh without triangles stays empty.
+    fn read_mesh(&mut self, index: usize) -> Result<RawMesh> {
         let source = &self.gltf.meshes[index];
         let mut work = MeshCookWork {
             mesh: RawMesh {
@@ -549,7 +516,7 @@ impl GltfCookJob<'_> {
         }
         let mut mesh = work.mesh;
         if mesh.vertices.is_empty() || mesh.indices.is_empty() {
-            return Ok(());
+            return Ok(mesh);
         }
         let emission = work.emission;
         if emission.squared_luminance_m2 > 0.0 {
@@ -564,19 +531,17 @@ impl GltfCookJob<'_> {
         }
         mesh.morph_deltas = pack_morph_deltas(&work.primitive_morphs, work.morph_target_count);
 
-        let key = cooked_mesh_key(&self.prefix, index);
-        let cooked = cook_mesh_data(&mesh, Uuid::from_name(&key), self.options.generate_lods)?;
-        self.save(&key, AssetKind::Mesh, &cooked)?;
-        self.summary.meshes += 1;
-        self.meshes[index].logical_path = key;
-        Ok(())
+        self.meshes[index].logical_path = cooked_mesh_key(&self.prefix, index);
+        Ok(mesh)
     }
 
     fn add_material_slot(&mut self, primitive: &Primitive, work: &mut MeshCookWork) -> Result<u32> {
-        let path = if let Some(material) = primitive
-            .material
-            .and_then(|index| self.materials.get(index))
-        {
+        let path = if let Some(index) = primitive.material {
+            let material_count = self.gltf.materials.len();
+            if index >= material_count {
+                bail!("a mesh names material {index}, but the file has {material_count}");
+            }
+            let material = &self.materials[index];
             work.uses_toon_material |= material.is_toon;
             material.key.clone()
         } else {
@@ -690,7 +655,16 @@ impl GltfCookJob<'_> {
         let vertex_count = positions.count;
         let mut indices = vec![0u32; index_accessor.count];
         gltf.visit(index_accessor, |index, [value]| indices[index] = value);
-        let mut vertices = read_vertices(gltf, primitive, vertex_count, &indices);
+        if let Some(&last) = indices
+            .iter()
+            .max()
+            .filter(|&&last| last as usize >= vertex_count)
+        {
+            bail!(
+                "Mesh index out of vertex bounds: a triangle names vertex {last} of {vertex_count}"
+            );
+        }
+        let (mut vertices, has_tangents) = read_vertices(gltf, primitive, vertex_count, &indices);
         if self.turned_to_engine_forward {
             for vertex in &mut vertices {
                 let turn = |x: &mut f32, z: &mut f32| {
@@ -714,6 +688,7 @@ impl GltfCookJob<'_> {
             first_index: mesh.indices.len() as u32,
             index_count: indices.len() as u32,
             material_slot,
+            needs_tangents: !has_tangents,
         });
         mesh.indices
             .extend(indices.iter().map(|&index| first_vertex + index));

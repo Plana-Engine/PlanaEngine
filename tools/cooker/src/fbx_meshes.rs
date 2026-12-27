@@ -1,12 +1,13 @@
 //! The meshes of an FBX file: one glTF mesh per node that has one, attached to that node.
 
-use bytemuck::{Pod, Zeroable};
-
-use crate::fbx::{FbxMorph, FbxNodes, list_morphs};
-use crate::glb_writer::GlbWriter;
-use crate::ufbx::{
-    self, BlendShape, Element, Matrix, Mesh, MeshPart, Node, SkinDeformer, Vec2, Vec3,
+use ufbx::{
+    BlendShape, Matrix, Mesh, MeshPart, Node, SkinDeformer, Vec2, Vec3, VertexStream,
+    get_blend_shape_offset_index, matrix_for_normals, matrix_mul, transform_direction,
+    transform_position, vec3_normalize,
 };
+
+use crate::fbx::{FbxMorph, FbxNodes, index_of, list_morphs, scaled};
+use crate::glb_writer::GlbWriter;
 use plana_core::json::Json;
 use plana_core::json_object;
 
@@ -21,9 +22,9 @@ struct RestVertex {
     weights: [f32; INFLUENCES_PER_VERTEX],
 }
 
-/// `ufbx::generate_indices` joins corners whose bytes are the same.
+/// Has no padding, so that the same values are the same bytes.
 #[repr(C)]
-#[derive(Clone, Copy, Default, Pod, Zeroable)]
+#[derive(Clone, Copy, Default)]
 struct Corner {
     normal: [f32; 3],
     uv0: [f32; 2],
@@ -44,10 +45,25 @@ fn to_gltf_uv(uv: Vec2) -> [f32; 2] {
 fn make_rigid_vertex(geometry_to_rest: Matrix, joint: u32) -> RestVertex {
     RestVertex {
         geometry_to_rest,
-        normal_to_rest: geometry_to_rest.for_normals(),
+        normal_to_rest: matrix_for_normals(&geometry_to_rest),
         joints: [joint as u16, 0, 0, 0],
         weights: [1.0, 0.0, 0.0, 0.0],
     }
+}
+
+fn add_share(sum: &mut Matrix, share: f64, matrix: &Matrix) {
+    sum.m00 += share * matrix.m00;
+    sum.m10 += share * matrix.m10;
+    sum.m20 += share * matrix.m20;
+    sum.m01 += share * matrix.m01;
+    sum.m11 += share * matrix.m11;
+    sum.m21 += share * matrix.m21;
+    sum.m02 += share * matrix.m02;
+    sum.m12 += share * matrix.m12;
+    sum.m22 += share * matrix.m22;
+    sum.m03 += share * matrix.m03;
+    sum.m13 += share * matrix.m13;
+    sum.m23 += share * matrix.m23;
 }
 
 /// The skin's own bind may differ from the skeleton's one rest pose; blending each joint's placement covers both.
@@ -72,20 +88,25 @@ fn place_skinned_vertex(
     let mut out = RestVertex::default();
     for index in 0..count {
         let weight = weight_at(index);
-        let cluster = skin.clusters.object(weight.cluster_index as usize);
-        let bone = cluster.bone_node().expect("a cluster without a bone").id() as usize;
+        let cluster = &skin.clusters[weight.cluster_index as usize];
+        let bone = index_of(cluster.bone_node.as_ref().expect("a cluster has a bone"));
         let share = weight.weight / total;
-        let to_rest = nodes.rest_world[bone].multiply(&cluster.geometry_to_bone);
-        for (sum, column) in out.geometry_to_rest.columns.iter_mut().zip(to_rest.columns) {
-            sum.x += share * column.x;
-            sum.y += share * column.y;
-            sum.z += share * column.z;
-        }
+        let to_rest = matrix_mul(&nodes.rest_world[bone], &cluster.geometry_to_bone);
+        add_share(&mut out.geometry_to_rest, share, &to_rest);
         out.joints[index] = nodes.joint_of_node[bone] as u16;
         out.weights[index] = share as f32;
     }
-    out.normal_to_rest = out.geometry_to_rest.for_normals();
+    out.normal_to_rest = matrix_for_normals(&out.geometry_to_rest);
     out
+}
+
+/// Keeps one of each group of corners whose bytes are the same, and says which one each corner was.
+fn join_same_corners(corners: &mut Vec<Corner>) -> Vec<u32> {
+    let mut indices = vec![0; corners.len()];
+    let mut streams = [VertexStream::new(corners)];
+    let count = ufbx::generate_indices(&mut streams, &mut indices, ufbx::AllocatorOpts::default());
+    corners.truncate(count.expect("there is one index for each corner"));
+    indices
 }
 
 struct MeshWriter<'a> {
@@ -101,28 +122,30 @@ impl<'a> MeshWriter<'a> {
     fn new(nodes: &FbxNodes, node: &'a Node, mesh: &'a Mesh, glb: &'a mut GlbWriter) -> Self {
         let mut joint = Some(node);
         while let Some(candidate) = joint
-            && !nodes.is_joint[candidate.id() as usize]
+            && !nodes.is_joint[index_of(candidate)]
         {
-            joint = candidate.parent();
+            joint = candidate.parent.as_deref();
         }
-        let skin = mesh.skin_deformers.objects().next();
+        let skin = mesh.skin_deformers.first();
         let is_skinned = joint.is_some() || skin.is_some();
 
         // A mesh hanging on a joint (an eye on the head) follows it. Any other mesh is placed by its node, whose scale
         // its vertices take.
-        let id = node.id() as usize;
+        let id = index_of(node);
         let scale = nodes.rest_scale[id];
-        let mut placement = Matrix::default();
-        placement.columns[0].x = scale;
-        placement.columns[1].y = scale;
-        placement.columns[2].z = scale;
+        let placement = Matrix {
+            m00: scale,
+            m11: scale,
+            m22: scale,
+            ..Matrix::default()
+        };
         let rigid = make_rigid_vertex(
             if is_skinned {
                 nodes.rest_world[id]
             } else {
                 placement
             },
-            joint.map_or(0, |joint| nodes.joint_of_node[joint.id() as usize]),
+            joint.map_or(0, |joint| nodes.joint_of_node[index_of(joint)]),
         );
         let vertices = match skin {
             None => vec![rigid; mesh.num_vertices],
@@ -142,7 +165,7 @@ impl<'a> MeshWriter<'a> {
 
     fn write(mut self) {
         let mut primitives = Json::array();
-        for part in self.mesh.material_parts.iter() {
+        for part in &self.mesh.material_parts {
             if part.num_triangles > 0 {
                 primitives.push(self.write_part(part));
             }
@@ -150,7 +173,7 @@ impl<'a> MeshWriter<'a> {
         if primitives.is_empty() {
             return;
         }
-        let mut out = json_object! { "name": self.node.name(), "primitives": primitives };
+        let mut out = json_object! { "name": &*self.node.element.name, "primitives": primitives };
         if !self.morphs.is_empty() {
             let weights: Vec<f32> = self
                 .morphs
@@ -166,11 +189,7 @@ impl<'a> MeshWriter<'a> {
             out.set("extras", json_object! { "targetNames": names });
         }
         let mesh_index = self.glb.append("meshes", out);
-        let node = self
-            .glb
-            .root
-            .entry("nodes")
-            .at_mut(self.node.id() as usize - 1);
+        let node = self.glb.root.entry("nodes").at_mut(index_of(self.node) - 1);
         node.set("mesh", mesh_index);
         if self.is_skinned {
             node.set("skin", 0);
@@ -180,23 +199,21 @@ impl<'a> MeshWriter<'a> {
     fn read_corner(&self, index: u32) -> Corner {
         let mesh = self.mesh;
         let vertex = mesh.vertex_indices[index as usize];
-        let normal = mesh.vertex_normal.at(index);
-        let rest = self.vertices[vertex as usize]
-            .normal_to_rest
-            .transform_direction(normal);
+        let normal = mesh.vertex_normal[index as usize];
+        let rest = transform_direction(&self.vertices[vertex as usize].normal_to_rest, normal);
         let mut out = Corner {
-            normal: to_floats(rest.normalized()),
+            normal: to_floats(vec3_normalize(rest)),
             vertex,
             ..Corner::default()
         };
         if let Some(uvs) = mesh.uv_sets.first() {
-            out.uv0 = to_gltf_uv(uvs.vertex_uv.at(index));
+            out.uv0 = to_gltf_uv(uvs.vertex_uv[index as usize]);
         }
         if let Some(uvs) = mesh.uv_sets.get(1) {
-            out.uv1 = to_gltf_uv(uvs.vertex_uv.at(index));
+            out.uv1 = to_gltf_uv(uvs.vertex_uv[index as usize]);
         }
         if mesh.vertex_color.exists {
-            let color = mesh.vertex_color.at(index);
+            let color = mesh.vertex_color[index as usize];
             out.color = [
                 color.x as f32,
                 color.y as f32,
@@ -210,24 +227,26 @@ impl<'a> MeshWriter<'a> {
     fn write_part(&mut self, part: &MeshPart) -> Json {
         let mut corners = Vec::with_capacity(part.num_triangles * 3);
         let mut face_corners = vec![0; self.mesh.max_face_triangles * 3];
-        for &face in part.face_indices.iter() {
-            for &index in self.mesh.triangulate(face, &mut face_corners) {
+        for &face in &part.face_indices {
+            let face = self.mesh.faces[face as usize];
+            let triangles = ufbx::triangulate_face(&mut face_corners, self.mesh, face);
+            for &index in &face_corners[..triangles as usize * 3] {
                 corners.push(self.read_corner(index));
             }
         }
-        let indices = ufbx::generate_indices(&mut corners);
+        let indices = join_same_corners(&mut corners);
 
         let mut primitive = json_object! {
             "attributes": self.write_attributes(&corners),
             "indices": self.glb.add_indices(&indices),
         };
-        if let Some(Some(material)) = self.node.materials.get(part.index as usize) {
-            primitive.set("material", material.id());
+        if let Some(material) = self.node.materials.get(part.index as usize) {
+            primitive.set("material", material.element.typed_id);
         }
         if !self.morphs.is_empty() {
             let mut targets = Json::array();
             for index in 0..self.morphs.len() {
-                if let Some(shape) = self.morphs[index].channel.target_shape() {
+                if let Some(shape) = &self.morphs[index].channel.target_shape {
                     targets.push(self.write_morph(shape, &corners));
                 }
             }
@@ -253,7 +272,7 @@ impl<'a> MeshWriter<'a> {
         let mut attributes = json_object! {
             "POSITION": self.add_per_corner(corners, "VEC3", |mesh, corner| {
                 let vertex = corner.vertex as usize;
-                to_floats(mesh.vertices[vertex].geometry_to_rest.transform_position(mesh.mesh.vertices[vertex]))
+                to_floats(transform_position(&mesh.vertices[vertex].geometry_to_rest, mesh.mesh.vertices[vertex]))
             }),
             "NORMAL": self.add_per_corner(corners, "VEC3", |_, corner| corner.normal),
         };
@@ -291,11 +310,13 @@ impl<'a> MeshWriter<'a> {
 
     fn write_morph(&mut self, shape: &BlendShape, corners: &[Corner]) -> Json {
         let offset_at = |offsets: &[Vec3], to_rest: &Matrix, corner: &Corner| {
-            let Some(index) = shape.offset_index(corner.vertex) else {
+            let index = get_blend_shape_offset_index(shape, corner.vertex as usize);
+            if index == u32::MAX {
                 return [0.0; 3];
-            };
+            }
+            let index = index as usize;
             let weight = shape.offset_weights.get(index).copied().unwrap_or(1.0);
-            to_floats(to_rest.transform_direction(offsets[index]).scaled(weight))
+            to_floats(scaled(transform_direction(to_rest, offsets[index]), weight))
         };
         let mut target = json_object! {
             "POSITION": self.add_per_corner(corners, "VEC3", |mesh, corner| {
@@ -317,8 +338,8 @@ impl<'a> MeshWriter<'a> {
 }
 
 pub fn write_meshes(nodes: &FbxNodes, glb: &mut GlbWriter) {
-    for node in nodes.scene.nodes().objects() {
-        if let Some(mesh) = node.mesh()
+    for node in &nodes.scene.nodes {
+        if let Some(mesh) = &node.mesh
             && mesh.num_triangles > 0
         {
             MeshWriter::new(nodes, node, mesh, glb).write();

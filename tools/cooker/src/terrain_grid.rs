@@ -3,14 +3,10 @@
 use std::path::Path;
 
 use crate::files::{self, path_text};
-use crate::format;
-use crate::format::{
-    Directory, LodSlice, MeshHeader, StaticVertex, SubmeshRecord, chunk, read_pod, read_pods,
-};
+use plana_asset::mesh::Mesh;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4, max, min};
-use plana_core::uuid::Uuid;
 
 const MAX_CELLS: u64 = 16_000_000;
 
@@ -28,66 +24,6 @@ pub struct WaterTerrain {
     pub min_xz_m: Vec2,
     /// Along +X, then +Z; nothing where there is no ground.
     pub ground_heights_m: Vec<Option<f32>>,
-}
-
-struct TerrainMesh {
-    content_hash: Uuid,
-    vertices: Vec<StaticVertex>,
-    indices: Vec<u32>,
-    submeshes: Vec<SubmeshRecord>,
-}
-
-fn is_inside(slice: &LodSlice, submesh: &SubmeshRecord, indices: &[u32]) -> bool {
-    let begin = slice.first_index as usize;
-    let range = indices.get(begin..begin + slice.index_count as usize);
-    slice.index_count.is_multiple_of(3)
-        && range.is_some_and(|range| range.iter().all(|&index| index < submesh.vertex_count))
-}
-
-fn read_mesh(file: &Path) -> Result<TerrainMesh> {
-    let bytes = files::read_file(file)?;
-    let directory = Directory::parse(&bytes)?;
-    if directory.header.kind != format::AssetKind::Mesh as u8 {
-        bail!("not a mesh container");
-    }
-    let chunk = |id| directory.chunk(&bytes, id).unwrap_or_default();
-    let Some(header) = read_pod::<MeshHeader>(chunk(chunk::MESH_HEADER), 0) else {
-        bail!("the mesh has no header");
-    };
-    let submeshes: Option<Vec<SubmeshRecord>> = read_pods(chunk(chunk::SUBMESH_TABLE));
-    let vertices: Option<Vec<StaticVertex>> = read_pods(chunk(chunk::VERTEX_BASE));
-    let indices: Option<Vec<u32>> = read_pods(chunk(chunk::INDEX_U32));
-    let (Some(submeshes), Some(vertices), Some(indices)) = (submeshes, vertices, indices) else {
-        bail!("a table of the mesh is cut short");
-    };
-    let sizes = [
-        header.submesh_count as usize,
-        header.total_vertex_count as usize,
-        header.total_index_count as usize,
-    ];
-    if sizes != [submeshes.len(), vertices.len(), indices.len()] {
-        bail!("the tables of the mesh do not match its header");
-    }
-    for submesh in &submeshes {
-        let last_vertex = u64::from(submesh.base_vertex) + u64::from(submesh.vertex_count);
-        let lods = submesh
-            .lods
-            .get(..submesh.lod_count as usize)
-            .filter(|lods| !lods.is_empty());
-        if last_vertex > vertices.len() as u64
-            || !lods
-                .is_some_and(|lods| lods.iter().all(|slice| is_inside(slice, submesh, &indices)))
-        {
-            bail!("a submesh has a bad LOD count, vertex range or index range");
-        }
-    }
-    let [high, low] = directory.header.content_hash;
-    Ok(TerrainMesh {
-        content_hash: Uuid { high, low },
-        vertices,
-        indices,
-        submeshes,
-    })
 }
 
 fn node_matrix(values: Option<&[plana_core::json::Json]>) -> Result<Mat4> {
@@ -115,7 +51,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
             format!("cannot read the cooked assets in '{folder}'"),
         )
     })?;
-    let model = manifest.get("models").get(model_key);
+    let model = manifest.get("Models").get(model_key);
     if model.is_null() {
         let message =
             format!("the terrain model '{model_key}' is not in '{folder}'; cook it first");
@@ -125,15 +61,17 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
         triangles: Vec::new(),
         identity: Vec::new(),
     };
-    for node in model.get("nodes").elements() {
-        let mesh_key = node.str_or("mesh", "");
-        let cooked_path = Path::new(files::cooked_path_of(manifest.get("assets").get(mesh_key)));
+    for node in model.get("Nodes").elements() {
+        let mesh_key = node.str_or("Mesh", "");
+        let cooked_path = Path::new(files::cooked_path_of(manifest.get("Assets").get(mesh_key)));
         let file = cooked.join(cooked_path.file_name().unwrap_or_default());
-        let mesh = read_mesh(&file).map_err(|error| {
+        let bytes = files::read_file(&file);
+        let mesh = bytes.and_then(|bytes| Mesh::read(mesh_key, &bytes));
+        let mesh = mesh.map_err(|error| {
             log::warn!("mesh '{mesh_key}': {error}");
             Error::invalid(format!("the terrain mesh '{mesh_key}' could not be loaded"))
         })?;
-        let matrix = node.find("matrix").map(plana_core::json::Json::elements);
+        let matrix = node.find("Matrix").map(plana_core::json::Json::elements);
         let local_to_model = node_matrix(matrix)?;
         terrain
             .identity
@@ -214,7 +152,7 @@ pub fn measure_terrain(triangles: &[Vec3], cell_size_m: f32) -> Result<WaterTerr
     if count_x < 1.0 || count_z < 1.0 || count_x * count_z > MAX_CELLS as f64 {
         bail!(
             "the terrain is {count_x:.0} x {count_z:.0} cells of {cell_size_m} m; it has to be 1 to {MAX_CELLS} cells \
-             in all, so change cell_size_m"
+             in all, so change CellSizeM"
         );
     }
     let mut terrain = WaterTerrain {

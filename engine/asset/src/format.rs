@@ -823,8 +823,10 @@ impl<'a> Container<'a> {
             bail!("the chunk table is cut off");
         };
         let chunks: Vec<ChunkEntry> = table
-            .chunks_exact(size_of::<ChunkEntry>())
-            .map(bytemuck::pod_read_unaligned)
+            .as_chunks::<{ size_of::<ChunkEntry>() }>()
+            .0
+            .iter()
+            .map(|entry| bytemuck::pod_read_unaligned(entry))
             .collect();
         for entry in &chunks {
             if entry

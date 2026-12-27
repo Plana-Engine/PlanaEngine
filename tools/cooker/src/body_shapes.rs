@@ -6,8 +6,8 @@ use std::collections::HashSet;
 use crate::capsule_fit::{Capsule, CapsuleNumbers, SurfacePoint, fit_capsule};
 use crate::format::{SkinnedVertex, StaticVertex};
 use crate::humanoid::{Avatar, BodyShape, BoneId};
-use crate::skeleton::Skeleton;
-use crate::spring_bones::SpringBoneSet;
+use plana_asset::skeleton::Skeleton;
+use plana_asset::spring_bones::SpringBoneSet;
 use plana_core::math::{Mat4, Vec3, max};
 
 const MIN_POINTS: usize = 12;
@@ -97,9 +97,8 @@ fn find_swinging_joints(skeleton: &Skeleton, spring_bones: &SpringBoneSet) -> Ve
     let names: HashSet<&str> = joints.map(|joint| joint.joint_name.as_str()).collect();
     let mut swings: Vec<bool> = Vec::with_capacity(skeleton.joints.len());
     for joint in &skeleton.joints {
-        let parent = joint.parent_index;
-        swings
-            .push(names.contains(joint.name.as_str()) || (parent >= 0 && swings[parent as usize]));
+        let parent_swings = joint.parent.is_some_and(|parent| swings[parent as usize]);
+        swings.push(names.contains(joint.name.as_str()) || parent_swings);
     }
     swings
 }
@@ -171,10 +170,10 @@ impl<'a> BodyMeasure<'a> {
             let to_model = measure.bind_model[joint_index] * joint.inverse_bind_matrix;
             let own_bone = avatar.bone_of_joint(point.joint);
             let mut bone = own_bone;
-            let mut parent = joint.parent_index;
-            while bone.is_none() && parent >= 0 {
-                bone = avatar.bone_of_joint(parent as u32);
-                parent = skeleton.joints[parent as usize].parent_index;
+            let mut next = joint.parent;
+            while let (None, Some(parent)) = (bone, next) {
+                bone = avatar.bone_of_joint(parent);
+                next = skeleton.joints[parent as usize].parent;
             }
             let Some(mut bone) = bone else { continue };
             let position_m = to_model.transform_point(point.position_m);
@@ -196,8 +195,8 @@ impl<'a> BodyMeasure<'a> {
     }
 
     fn joint_m(&self, bone: BoneId) -> Option<Vec3> {
-        let joint = self.avatar.joint_index(bone);
-        (joint >= 0).then(|| self.bind_model[joint as usize].0[3].xyz())
+        let joint = self.avatar.joint_index(bone)?;
+        Some(self.bind_model[joint as usize].0[3].xyz())
     }
 
     /// MMD models skin the legs to helper joints that hang from the hips and copy the leg bones.
@@ -228,7 +227,10 @@ impl<'a> BodyMeasure<'a> {
     }
 
     fn add(&mut self, bone: BoneId, capsule: &Capsule, flat_ends: bool) {
-        let to_joint = self.bind_model[self.avatar.joint_index(bone) as usize].inverse();
+        let Some(joint) = self.avatar.joint_index(bone) else {
+            return;
+        };
+        let to_joint = self.bind_model[joint as usize].inverse();
         self.shapes.push(BodyShape {
             bone,
             start_m: to_joint.transform_point(capsule.start_m),

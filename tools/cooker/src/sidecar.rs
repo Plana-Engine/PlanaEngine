@@ -14,7 +14,7 @@ use plana_core::reflect::NamedEnum;
 pub struct SidecarTexture {
     pub slot: TextureSlot,
     pub semantic: TextureSemantic,
-    pub allow_mipmaps: bool,
+    pub has_mipmaps: bool,
 }
 
 /// The textures a sidecar can give a material, because glTF has no slot for them.
@@ -22,27 +22,27 @@ pub const SIDECAR_TEXTURES: [SidecarTexture; 5] = [
     SidecarTexture {
         slot: TextureSlot::Ramp,
         semantic: TextureSemantic::BaseColorSrgb,
-        allow_mipmaps: false,
+        has_mipmaps: false,
     },
     SidecarTexture {
         slot: TextureSlot::FaceSdf,
         semantic: TextureSemantic::LinearData,
-        allow_mipmaps: false,
+        has_mipmaps: false,
     },
     SidecarTexture {
         slot: TextureSlot::MatCap,
         semantic: TextureSemantic::BaseColorSrgb,
-        allow_mipmaps: false,
+        has_mipmaps: false,
     },
     SidecarTexture {
         slot: TextureSlot::DetailNormal,
         semantic: TextureSemantic::NormalMapLinear,
-        allow_mipmaps: true,
+        has_mipmaps: true,
     },
     SidecarTexture {
         slot: TextureSlot::ToonControl,
         semantic: TextureSemantic::LinearData,
-        allow_mipmaps: true,
+        has_mipmaps: true,
     },
 ];
 
@@ -140,7 +140,7 @@ pub fn parse_cook_sidecar(text: &[u8]) -> Result<CookSidecar> {
     reader.skip("Mmd");
     reader.read_array("Materials", |rule| parsed.materials.push(read_rule(rule)));
     reader.read_object("HumanoidBones", |bones| {
-        read_humanoid_bones(bones, &mut parsed.humanoid_bones)
+        read_humanoid_bones(bones, &mut parsed.humanoid_bones);
     });
     let rule_paths: Vec<_> = (0..parsed.materials.len())
         .map(|index| reader.element_path("Materials", index))

@@ -2,6 +2,7 @@
 
 pub mod animation;
 pub mod avatar_json;
+pub mod builtin_primitives;
 pub mod format;
 pub mod humanoid;
 pub mod material;

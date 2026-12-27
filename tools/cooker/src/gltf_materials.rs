@@ -12,13 +12,14 @@ use crate::format::{
 };
 use crate::gltf::{GltfMaterial, ImageSource, TextureInfo};
 use crate::gltf_cook::{GltfCookJob, WrittenCook};
-use crate::material::{Material, cook_material_data};
+use crate::material::cook_material_data;
 use crate::material_rule::apply_material_rule;
 use crate::sidecar::SIDECAR_TEXTURES;
 use crate::texture::{
     DecodedImage, TextureSemantic, combine_orm_images, cook_decoded_texture, decode_image,
 };
 use crate::vrm::MaterialHint;
+use plana_asset::material::Material;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::uuid::Uuid;
@@ -37,7 +38,7 @@ enum TextureSource {
 struct TextureRequest {
     key: String,
     semantic: TextureSemantic,
-    generate_mipmaps: bool,
+    has_mipmaps: bool,
     source: TextureSource,
     error_context: String,
 }
@@ -59,7 +60,7 @@ impl TextureRequests {
         &mut self,
         key: String,
         semantic: TextureSemantic,
-        generate_mipmaps: bool,
+        has_mipmaps: bool,
         source: TextureSource,
         what: &str,
     ) {
@@ -67,7 +68,7 @@ impl TextureRequests {
         self.requests.push(TextureRequest {
             key,
             semantic,
-            generate_mipmaps,
+            has_mipmaps,
             source,
             error_context,
         });
@@ -81,11 +82,25 @@ pub struct CookedGltfMaterial {
     pub alpha_cutoff: Option<f32>,
 }
 
-/// A material whose lowercase name holds one of the words gets the role; the first row that fits wins.
+/// A material with one of the words in its name gets the role; the first row that fits wins.
 const PART_ROLES_BY_NAME: [(PartRole, &[&str]); 8] = [
     // Eyebrow / eyelash / eyeline overlays are tested before the generic eye & face keywords.
-    (PartRole::Brow, &["brow", "lash", "eyeline"]),
-    (PartRole::Eye, &["_eye", "eye_", "iris", "pupil", "sclera"]),
+    (
+        PartRole::Brow,
+        &[
+            "brow",
+            "brows",
+            "eyebrow",
+            "eyebrows",
+            "lash",
+            "lashes",
+            "eyelash",
+            "eyelashes",
+            "eyeline",
+            "eyeliner",
+        ],
+    ),
+    (PartRole::Eye, &["eye", "eyes", "iris", "pupil", "sclera"]),
     (PartRole::Hair, &["hair", "bangs", "ponytail"]),
     // VRoid: `F00_000_00_Face_00_SKIN` is the face skin, `F00_000_00_FaceMouth_00_FACE` the mouth interior.
     (PartRole::Skin, &["mouth", "teeth", "tongue"]),
@@ -94,20 +109,44 @@ const PART_ROLES_BY_NAME: [(PartRole, &[&str]); 8] = [
     (PartRole::Metal, &["metal", "armor", "buckle", "zipper"]),
     (
         PartRole::Cloth,
-        &["cloth", "tops", "bottoms", "shoes", "onepiece", "accessory"],
+        &[
+            "cloth",
+            "clothes",
+            "clothing",
+            "tops",
+            "bottoms",
+            "shoes",
+            "onepiece",
+            "accessory",
+        ],
     ),
 ];
 
+/// The lowercase words of a name such as F00_FaceMouth_01 or eyebrow012: runs of letters, and parts in camel case.
+fn words_of_name(name: &str) -> Vec<String> {
+    let mut words = vec![String::new()];
+    let mut before = '\0';
+    for character in name.chars() {
+        let is_letter = character.is_ascii_alphabetic();
+        if !is_letter || (character.is_ascii_uppercase() && before.is_ascii_lowercase()) {
+            words.push(String::new());
+        }
+        if is_letter {
+            let word = words.last_mut().expect("starts with one word");
+            word.push(character.to_ascii_lowercase());
+        }
+        before = character;
+    }
+    words
+}
+
 /// Which part of a toon character a material name says it is.
 pub fn infer_part_role(material_name: &str) -> PartRole {
-    let name = material_name.to_ascii_lowercase();
-    if name == "eye" {
-        return PartRole::Eye;
-    }
-    let fits = |words: &[&str]| words.iter().any(|word| name.contains(word));
+    let words = words_of_name(material_name);
+    let fits = |wanted: &[&str]| words.iter().any(|word| wanted.contains(&word.as_str()));
     PART_ROLES_BY_NAME
         .iter()
-        .find(|(_, words)| fits(words))
+        .find(|(_, wanted)| fits(wanted))
         .map_or(PartRole::None, |&(role, _)| role)
 }
 
@@ -206,7 +245,7 @@ impl GltfCookJob<'_> {
         let bytes = match self.gltf.images.get(image) {
             None => bail!("it does not exist"),
             Some(ImageSource::Bytes(bytes)) => bytes.as_slice(),
-            Some(&ImageSource::View(view)) => self.gltf.image_view_bytes(view)?,
+            Some(&ImageSource::View(view)) => self.gltf.find_view_bytes(view)?,
             Some(ImageSource::Foreign) => {
                 let text = "'' is not a file in the model's folder";
                 return Err(Error::new(plana_core::error::ErrorCode::Refused, text));
@@ -243,11 +282,10 @@ impl GltfCookJob<'_> {
             return Ok(None);
         };
         let key = format!("{}/tex_{texture}_{role}", self.prefix);
-        let mipmaps = self.options.generate_mipmaps;
         self.textures.add(
             key.clone(),
             semantic,
-            mipmaps,
+            true,
             TextureSource::Image(image),
             &format!("{role} texture"),
         );
@@ -275,7 +313,7 @@ impl GltfCookJob<'_> {
         self.textures.add(
             key.clone(),
             TextureSemantic::LinearData,
-            self.options.generate_mipmaps,
+            true,
             TextureSource::Orm {
                 occlusion,
                 metallic_roughness,
@@ -289,7 +327,7 @@ impl GltfCookJob<'_> {
         &mut self,
         file: &str,
         semantic: TextureSemantic,
-        allow_mipmaps: bool,
+        has_mipmaps: bool,
     ) -> String {
         if let Some(key) = self.textures.of_sidecar.get(&(file.to_owned(), semantic)) {
             return key.clone();
@@ -317,7 +355,7 @@ impl GltfCookJob<'_> {
         self.textures.add(
             key.clone(),
             semantic,
-            self.options.generate_mipmaps && allow_mipmaps,
+            has_mipmaps,
             TextureSource::File(path),
             &format!("sidecar texture '{file}'"),
         );
@@ -376,7 +414,7 @@ impl GltfCookJob<'_> {
             image,
             request.semantic,
             Uuid::default(),
-            request.generate_mipmaps,
+            request.has_mipmaps,
             compress,
         )?;
         self.write_container(&cooked.cooked)
@@ -404,8 +442,8 @@ impl GltfCookJob<'_> {
             for texture in &SIDECAR_TEXTURES {
                 if let Some(file) = rule.texture_files.get(&texture.slot) {
                     let key =
-                        self.request_sidecar_texture(file, texture.semantic, texture.allow_mipmaps);
-                    material.textures.insert(texture.slot, key);
+                        self.request_sidecar_texture(file, texture.semantic, texture.has_mipmaps);
+                    material.textures[texture.slot] = key;
                 }
             }
         }
@@ -418,12 +456,7 @@ impl GltfCookJob<'_> {
         let record = &mut material.record;
         if hint.is_mtoon {
             record.shading_model = ShadingModel::Toon;
-            record.custom_params = [
-                hint.shading_shift,
-                hint.shading_toony,
-                hint.shade_luminance(),
-                0.0,
-            ];
+            record.shading_shift = hint.shading_shift;
             if let Some(color) = hint.shade_color {
                 record.shade_color = [color.x, color.y, color.z, 1.0];
                 record.toon_flags |= toon_flag::HAS_SHADE_COLOR;
@@ -433,7 +466,7 @@ impl GltfCookJob<'_> {
                 if let Some(key) =
                     self.request_texture(texture, TextureSemantic::BaseColorSrgb, "shade")?
                 {
-                    material.textures.insert(TextureSlot::Custom, key);
+                    material.textures[TextureSlot::Custom] = key;
                 }
             }
         }
@@ -451,7 +484,7 @@ impl GltfCookJob<'_> {
         let source = &self.gltf.materials[index];
         warn_about_uvs_not_applied(source);
         let mut material = Material {
-            key: format!("{}/mat_{index}", self.prefix),
+            logical_path: format!("{}/mat_{index}", self.prefix),
             source_name: source.name.clone(),
             record: read_factors(source),
             ..Material::default()
@@ -482,11 +515,11 @@ impl GltfCookJob<'_> {
         for (texture, semantic, role, slot) in textures {
             let Some(texture) = texture else { continue };
             if let Some(key) = self.request_texture(texture.texture, semantic, role)? {
-                material.textures.insert(slot, key);
+                material.textures[slot] = key;
             }
         }
         if let Some(key) = self.request_orm_texture(source, index)? {
-            material.textures.insert(TextureSlot::Orm, key);
+            material.textures[TextureSlot::Orm] = key;
         }
         if material.record.shading_model == ShadingModel::Toon {
             set_toon_part_role(&material.source_name, &mut material.record);
@@ -496,8 +529,8 @@ impl GltfCookJob<'_> {
     }
 
     fn save_material(&mut self, material: &Material) -> Result<()> {
-        let cooked = cook_material_data(material, Uuid::from_name(&material.key))?;
-        self.save(&material.key, AssetKind::Material, &cooked)?;
+        let cooked = cook_material_data(material, Uuid::from_name(&material.logical_path))?;
+        self.save(&material.logical_path, AssetKind::Material, &cooked)?;
         self.summary.materials += 1;
         Ok(())
     }
@@ -516,7 +549,7 @@ impl GltfCookJob<'_> {
                 .context(format_args!("material '{}'", material.source_name))?;
             let cuts = material.record.alpha_mode == AlphaMode::Mask;
             self.materials.push(CookedGltfMaterial {
-                key: material.key.clone(),
+                key: material.logical_path.clone(),
                 is_toon: material.record.shading_model == ShadingModel::Toon,
                 alpha_cutoff: cuts.then_some(material.record.alpha_cutoff),
             });
@@ -535,11 +568,11 @@ impl GltfCookJob<'_> {
     pub fn ensure_default_material(&mut self) -> Result<String> {
         if self.default_material.is_empty() {
             let material = Material {
-                key: format!("{}/mat_default", self.prefix),
+                logical_path: format!("{}/mat_default", self.prefix),
                 ..Material::default()
             };
             self.save_material(&material).context("default material")?;
-            self.default_material = material.key;
+            self.default_material = material.logical_path;
         }
         Ok(self.default_material.clone())
     }

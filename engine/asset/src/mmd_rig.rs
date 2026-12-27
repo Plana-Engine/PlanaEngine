@@ -101,10 +101,10 @@ impl MmdRig {
             reader.fail("Order", "joint index out of range");
         }
         reader.read_array("Ik", |chain| {
-            rig.ik_chains.push(read_chain(chain, joint_count))
+            rig.ik_chains.push(read_chain(chain, joint_count));
         });
         reader.read_array("Append", |append| {
-            rig.appends.push(read_append(append, joint_count))
+            rig.appends.push(read_append(append, joint_count));
         });
         reader.finish()?;
         Ok(rig)
@@ -151,7 +151,7 @@ fn read_chain(reader: &mut JsonObjectReader, joint_count: u32) -> IkChain {
         reader.fail("LimitAngle", "must be > 0");
     }
     reader.read_array("Links", |link| {
-        chain.links.push(read_link(link, joint_count))
+        chain.links.push(read_link(link, joint_count));
     });
     if chain.links.is_empty() {
         reader.fail("Links", "IK chain without links");

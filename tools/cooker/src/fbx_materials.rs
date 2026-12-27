@@ -3,22 +3,23 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use ufbx::{Material, MaterialMap, MaterialPbrMaps, SceneRoot, Texture, Vec3};
+
 use crate::fbx::find_texture_file;
 use crate::files::{self, path_text};
 use crate::glb_writer::GlbWriter;
 use crate::texture::{DecodedImage, Pixels, decode_image};
-use crate::ufbx::{self, Element, Material, MaterialMap, PbrMaps, Scene, Texture, Vec3};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math;
 
 /// The image a material map shows. A layered or procedural texture shows its first image.
 fn image_of(map: &MaterialMap) -> Option<&Texture> {
-    let texture = map.texture().filter(|_| map.texture_enabled)?;
+    let texture = map.texture.as_deref().filter(|_| map.texture_enabled)?;
     if texture.has_file {
         return Some(texture);
     }
-    texture.file_textures.objects().next()
+    texture.file_textures.first().map(|first| &**first)
 }
 
 fn show_same_image(left: Option<&Texture>, right: Option<&Texture>) -> bool {
@@ -78,7 +79,7 @@ fn mime_type_of(image: &[u8]) -> &'static str {
 }
 
 struct MaterialWriter<'a> {
-    scene: &'a Scene,
+    scene: &'a SceneRoot,
     fbx_file: &'a Path,
     glb: &'a mut GlbWriter,
     texture_of_file: BTreeMap<u32, Option<u32>>,
@@ -86,7 +87,7 @@ struct MaterialWriter<'a> {
 
 impl MaterialWriter<'_> {
     fn write(&mut self, material: &Material) {
-        let pbr = material.pbr.maps();
+        let pbr = &material.pbr;
         let base_image = image_of(&pbr.base_color);
         let mut surface = self.write_roughness_metal(pbr);
         // A connected texture replaces the color beside it.
@@ -95,11 +96,11 @@ impl MaterialWriter<'_> {
             surface.set("baseColorTexture", json_object! { "index": texture });
         } else if pbr.base_color.has_value {
             let strength = if pbr.base_factor.has_value {
-                pbr.base_factor.real()
+                pbr.base_factor.value_vec4.x
             } else {
                 1.0
             } as f32;
-            let color = pbr.base_color.color();
+            let color = pbr.base_color.value_vec4;
             base_color = [
                 color.x as f32 * strength,
                 color.y as f32 * strength,
@@ -108,15 +109,13 @@ impl MaterialWriter<'_> {
             ];
         }
 
-        let mut out =
-            json_object! { "name": material.name(), "doubleSided": material.is_double_sided() };
+        let mut out = json_object! { "name": &*material.element.name, "doubleSided": material.features.double_sided.enabled };
         write_opacity(material, base_image, &mut base_color, &mut out);
         surface.set("baseColorFactor", base_color.to_vec());
         out.set("pbrMetallicRoughness", surface);
         self.write_emission(pbr, &mut out);
         // 3ds Max writes a normal map as a bump map.
-        let normal_image =
-            image_of(&pbr.normal_map).or_else(|| image_of(&material.fbx.maps().bump));
+        let normal_image = image_of(&pbr.normal_map).or_else(|| image_of(&material.fbx.bump));
         if let Some(normal) = self.texture_for(normal_image) {
             out.set("normalTexture", json_object! { "index": normal });
         }
@@ -126,10 +125,15 @@ impl MaterialWriter<'_> {
         self.glb.append("materials", out);
     }
 
-    fn write_emission(&mut self, pbr: &PbrMaps, out: &mut Json) {
+    fn write_emission(&mut self, pbr: &MaterialPbrMaps, out: &mut Json) {
         let texture = self.texture_for(image_of(&pbr.emission_color));
         let mut color = if pbr.emission_color.has_value {
-            pbr.emission_color.color()
+            let color = pbr.emission_color.value_vec4;
+            Vec3 {
+                x: color.x,
+                y: color.y,
+                z: color.z,
+            }
         } else {
             Vec3::default()
         };
@@ -142,7 +146,7 @@ impl MaterialWriter<'_> {
             out.set("emissiveTexture", json_object! { "index": texture });
         }
         let factor = if pbr.emission_factor.has_value {
-            pbr.emission_factor.real()
+            pbr.emission_factor.value_vec4.x
         } else {
             1.0
         };
@@ -166,12 +170,12 @@ impl MaterialWriter<'_> {
         }
     }
 
-    fn write_roughness_metal(&mut self, pbr: &PbrMaps) -> Json {
+    fn write_roughness_metal(&mut self, pbr: &MaterialPbrMaps) -> Json {
         let roughness_image = image_of(&pbr.roughness);
         let metal_image = image_of(&pbr.metalness);
         let value_of = |map: &MaterialMap, missing| {
             if map.has_value {
-                map.real().clamp(0.0, 1.0)
+                map.value_vec4.x.clamp(0.0, 1.0)
             } else {
                 missing
             }
@@ -227,24 +231,24 @@ impl MaterialWriter<'_> {
         }
         log::warn!(
             "Texture '{}' is left out: it is not an 8-bit image",
-            ufbx::text(&image.filename)
+            &*image.filename
         );
         None
     }
 
     fn read(&self, image: &Texture) -> Option<Vec<u8>> {
-        let file = &self.scene.texture_files()[image.file_index as usize];
-        if !file.embedded().is_empty() {
-            return Some(file.embedded().to_vec());
+        let file = &self.scene.texture_files[image.file_index as usize];
+        if !file.content.is_empty() {
+            return Some(file.content.to_vec());
         }
         let Some(on_disk) = find_texture_file(file, self.fbx_file) else {
-            let (name, fbx) = (ufbx::text(&file.filename), path_text(self.fbx_file));
+            let (name, fbx) = (&*file.filename, path_text(self.fbx_file));
             log::warn!("Texture '{name}' of '{fbx}' is not found");
             return None;
         };
         files::read_file(&on_disk)
             .inspect_err(|error| {
-                log::warn!("Texture '{}' cannot be read: {error}", path_text(&on_disk))
+                log::warn!("Texture '{}' cannot be read: {error}", path_text(&on_disk));
             })
             .ok()
     }
@@ -278,8 +282,8 @@ fn write_opacity(
     base_color: &mut [f32; 4],
     out: &mut Json,
 ) {
-    let opacity = &material.pbr.maps().opacity;
-    let fbx = material.fbx.maps();
+    let opacity = &material.pbr.opacity;
+    let fbx = &material.fbx;
     let images = [
         image_of(opacity),
         image_of(&fbx.transparency_color),
@@ -295,27 +299,27 @@ fn write_opacity(
     if images.iter().any(Option::is_some) {
         log::warn!(
             "Material '{}': its opacity image is not cooked; put it into the alpha of the base color image",
-            material.name()
+            &*material.element.name
         );
         return;
     }
-    if opacity.has_value && opacity.real() < 1.0 {
-        base_color[3] = opacity.real() as f32;
+    if opacity.has_value && opacity.value_vec4.x < 1.0 {
+        base_color[3] = opacity.value_vec4.x as f32;
         out.set("alphaMode", "BLEND");
     }
 }
 
-pub fn write_materials(scene: &Scene, fbx_file: &Path, glb: &mut GlbWriter) {
+pub fn write_materials(scene: &SceneRoot, fbx_file: &Path, glb: &mut GlbWriter) {
     let mut writer = MaterialWriter {
         scene,
         fbx_file,
         glb,
         texture_of_file: BTreeMap::new(),
     };
-    for material in scene.materials().objects() {
+    for material in &scene.materials {
         writer.write(material);
     }
-    if !scene.materials().is_empty() {
+    if !scene.materials.is_empty() {
         glb.root
             .set("extensionsUsed", vec!["KHR_materials_emissive_strength"]);
     }

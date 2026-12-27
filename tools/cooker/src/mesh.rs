@@ -3,24 +3,24 @@
 use std::collections::HashMap;
 
 use crate::format::{
-    self, AssetKind, Chunk, Cooked, ExtraVertex, LodSlice, MAX_MESH_LODS, MeshEmission, MeshHeader,
-    MorphDelta, MorphTargetRecord, SkinnedVertex, StaticVertex, SubmeshRecord, chunk, content_hash,
-    vertex_flag,
+    self, AssetKind, Chunk, Cooked, ExtraVertex, LodSlice, MAX_MESH_LODS, MAX_MORPH_TARGETS,
+    MeshEmission, MeshHeader, MorphDelta, MorphTargetRecord, SkinnedVertex, StaticVertex,
+    SubmeshRecord, chunk, content_hash, vertex_flag,
 };
-use crate::native;
+use meshopt::{SimplifyOptions, TangentOptions, VertexDataAdapter, VertexStream};
 use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{DVec3, Vec3, max, min, safe_normalize};
 use plana_core::uuid::Uuid;
 
-const MAX_MORPH_TARGETS: usize = 512;
-
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Submesh {
     pub first_index: u32,
     pub index_count: u32,
     pub material_slot: u32,
+    /// The file has no tangents for these triangles, so the cook makes them.
+    pub needs_tangents: bool,
 }
 
 #[derive(Clone, Default)]
@@ -187,7 +187,7 @@ pub fn compute_smoothed_outline_normals(mesh: &mut RawMesh) {
         } else {
             Vec3::from(mesh.vertices[index].normal)
         };
-        extra.custom_flags = encode_octahedral_normal(smoothed);
+        extra.outline_normal_octahedral = encode_octahedral_normal(smoothed);
     }
     mesh.vertex_flags |= vertex_flag::HAS_EXTRA_STREAM | vertex_flag::HAS_OUTLINE_NORMAL;
 }
@@ -206,7 +206,7 @@ impl Layout {
         let has = |flag: u32| mesh.vertex_flags & flag != 0;
         let targets = mesh.morph_names.len();
         let has_morph = has(vertex_flag::HAS_MORPH_TARGETS)
-            && targets <= MAX_MORPH_TARGETS
+            && targets <= MAX_MORPH_TARGETS as usize
             && mesh.morph_deltas.len() == targets * mesh.vertices.len();
         Self {
             extra: has(vertex_flag::HAS_EXTRA_STREAM)
@@ -312,14 +312,18 @@ impl Streams {
             .iter()
             .map(|&source| morph_hashes[source as usize])
             .collect();
-        let mut streams: Vec<&[u8]> = vec![bytemuck::cast_slice(&self.base)];
-        let optional: [&[u8]; 3] = [
-            bytemuck::cast_slice(&self.extra),
-            bytemuck::cast_slice(&self.skin),
-            bytemuck::cast_slice(&hashes),
-        ];
-        streams.extend(optional.into_iter().filter(|stream| !stream.is_empty()));
-        native::unique_vertex_remap(self.base.len(), &streams)
+        let mut streams = vec![VertexStream::new(self.base.as_ptr())];
+        if !self.extra.is_empty() {
+            streams.push(VertexStream::new(self.extra.as_ptr()));
+        }
+        if !self.skin.is_empty() {
+            streams.push(VertexStream::new(self.skin.as_ptr()));
+        }
+        if !hashes.is_empty() {
+            streams.push(VertexStream::new(hashes.as_ptr()));
+        }
+        let (count, remap) = meshopt::generate_vertex_remap_multi(self.base.len(), &streams, None);
+        (remap, count)
     }
 
     fn remapped(&self, remap: &[u32], new_count: usize) -> Self {
@@ -339,6 +343,52 @@ impl Streams {
     }
 }
 
+/// Tangents as glTF 2.0 asks for (MikkTSpace), which is what normal maps are baked with. `corners` holds three vertices
+/// per triangle and `sources` the vertex each came from: corners of one vertex keep one tangent unless its triangles
+/// mirror the texture or turn it by more than 5 degrees, because every further tangent costs a vertex.
+fn generate_tangents(corners: &mut [StaticVertex], sources: &[u32]) {
+    let min_shared_cosine = 5f32.to_radians().cos();
+    let positions: Vec<_> = corners.iter().map(|corner| corner.position).collect();
+    let normals: Vec<_> = corners.iter().map(|corner| corner.normal).collect();
+    let uvs: Vec<_> = corners.iter().map(|corner| corner.uv0).collect();
+    let options = TangentOptions::Compatible | TangentOptions::ZeroFallback;
+    let tangents = meshopt::generate_tangents(None, &positions, &normals, &uvs, options);
+    let mut tangents_of_vertex: HashMap<u32, Vec<[f32; 4]>> = HashMap::new();
+    for ((corner, source), [x, y, z, w]) in corners.iter_mut().zip(sources).zip(tangents) {
+        let mut direction = Vec3::new(x, y, z);
+        if direction == Vec3::ZERO {
+            let normal = Vec3::from(corner.normal);
+            let across = if normal.y.abs() < 0.99 {
+                Vec3::UP
+            } else {
+                Vec3::RIGHT
+            };
+            direction = safe_normalize(across.cross(normal), Vec3::RIGHT);
+        }
+        // glTF's V points down the image, a normal map's Y up.
+        let sign = -w;
+        let kept = tangents_of_vertex.entry(*source).or_default();
+        let shared = kept.iter().find(|[x, y, z, w]| {
+            *w == sign && Vec3::new(*x, *y, *z).dot(direction) >= min_shared_cosine
+        });
+        corner.tangent = shared.copied().unwrap_or_else(|| {
+            let tangent = [direction.x, direction.y, direction.z, sign];
+            kept.push(tangent);
+            tangent
+        });
+    }
+}
+
+fn positions_of(vertices: &[StaticVertex]) -> VertexDataAdapter<'_> {
+    const POSITION_OFFSET: usize = std::mem::offset_of!(StaticVertex, position);
+    VertexDataAdapter::new(
+        bytemuck::cast_slice(vertices),
+        size_of::<StaticVertex>(),
+        POSITION_OFFSET,
+    )
+    .expect("the bytes are whole vertices")
+}
+
 #[derive(Default)]
 struct Merged {
     vertices: Streams,
@@ -346,15 +396,14 @@ struct Merged {
     submeshes: Vec<SubmeshRecord>,
 }
 
-/// One flag per vertex: 1 when a morph target moves it. A level is simplified at rest, so its error says nothing about
+/// One flag per vertex: whether a morph target moves it. A level is simplified at rest, so its error says nothing about
 /// a vertex that moves; such a vertex stays in every level.
-fn find_morphed_vertices(mesh: &RawMesh, target_count: usize, vertices: &Streams) -> Vec<u8> {
-    let mut moved = vec![0; vertices.base.len()];
+fn find_morphed_vertices(mesh: &RawMesh, target_count: usize, vertices: &Streams) -> Vec<bool> {
+    let mut moved = vec![false; vertices.base.len()];
     for (moved, &original) in moved.iter_mut().zip(&vertices.original) {
-        let moves = (0..target_count).any(|target| {
+        *moved = (0..target_count).any(|target| {
             mesh.morph_deltas[target * mesh.vertices.len() + original as usize].position != [0.0; 3]
         });
-        *moved = u8::from(moves);
     }
     moved
 }
@@ -376,7 +425,7 @@ fn longest_uv_range(vertices: &[StaticVertex]) -> f32 {
 fn append_simplified_lods(
     lod0_indices: &[u32],
     vertices: &[StaticVertex],
-    kept: &[u8],
+    kept: &[bool],
     submesh: &mut SubmeshRecord,
     merged_indices: &mut Vec<u32>,
 ) {
@@ -405,23 +454,37 @@ fn append_simplified_lods(
         uv_weight,
         uv_weight,
     ];
+    // From the first vertex's normal on; the last vertex's attributes end inside it.
+    let floats: &[f32] = bytemuck::cast_slice(vertices);
+    let attributes = &floats[std::mem::offset_of!(StaticVertex, normal) / size_of::<f32>()..];
     for (ratio, max_error) in LOD_RATIOS.into_iter().zip(MAX_ERRORS) {
         let target = usize::max(12, ((lod0_indices.len() as f32 * ratio) as usize / 3) * 3);
-        let mut simplified =
-            native::simplify(lod0_indices, vertices, &weights, kept, target, max_error);
-        let count = simplified.indices.len();
+        let mut error = 0.0;
+        let mut simplified = meshopt::simplify_with_attributes_and_locks(
+            lod0_indices,
+            &positions_of(vertices),
+            attributes,
+            &weights,
+            size_of::<StaticVertex>(),
+            kept,
+            target,
+            max_error,
+            SimplifyOptions::None,
+            Some(&mut error),
+        );
+        let count = simplified.len();
         if count < 3 || count >= submesh.lods[submesh.lod_count as usize - 1].index_count as usize {
             break;
         }
-        native::optimize_vertex_cache(&mut simplified.indices, vertices.len());
+        meshopt::optimize_vertex_cache_in_place(&mut simplified, vertices.len());
         submesh.lods[submesh.lod_count as usize] = LodSlice {
             first_index: merged_indices.len() as u32,
             index_count: count as u32,
-            simplify_error_relative: simplified.error,
+            simplify_error_relative: error,
             ..LodSlice::default()
         };
         submesh.lod_count += 1;
-        merged_indices.append(&mut simplified.indices);
+        merged_indices.append(&mut simplified);
     }
 }
 
@@ -436,7 +499,7 @@ fn coarsest_first_remap(
         let first = lod.first_index as usize;
         coarsest_first.extend_from_slice(&merged_indices[first..first + lod.index_count as usize]);
     }
-    native::vertex_fetch_remap(&coarsest_first, vertex_count)
+    meshopt::optimize_vertex_fetch_remap(&coarsest_first, vertex_count)
 }
 
 fn cook_submesh(
@@ -444,16 +507,24 @@ fn cook_submesh(
     layout: Layout,
     submesh: Submesh,
     morph_hashes: &[[u64; 2]],
-    generate_lods: bool,
     merged: &mut Merged,
 ) -> Result<()> {
     const MIN_INDICES_FOR_LODS: usize = 36;
     const OVERDRAW_THRESHOLD: f32 = 1.05;
-    let gathered = Streams::gather(mesh, layout, submesh)?;
+    let mut gathered = Streams::gather(mesh, layout, submesh)?;
+    if submesh.needs_tangents {
+        let first = submesh.first_index as usize;
+        let sources = &mesh.indices[first..first + submesh.index_count as usize];
+        generate_tangents(&mut gathered.base, sources);
+    }
     let (mut lod0_indices, unique_count) = gathered.unique_remap(morph_hashes);
     let unique = gathered.remapped(&lod0_indices, unique_count);
-    native::optimize_vertex_cache(&mut lod0_indices, unique_count);
-    native::optimize_overdraw(&mut lod0_indices, &unique.base, OVERDRAW_THRESHOLD);
+    meshopt::optimize_vertex_cache_in_place(&mut lod0_indices, unique_count);
+    meshopt::optimize_overdraw_in_place(
+        &mut lod0_indices,
+        &positions_of(&unique.base),
+        OVERDRAW_THRESHOLD,
+    );
 
     let bounds = bounds_of(&unique.base, lod0_indices.iter().copied());
     let first_index = merged.indices.len();
@@ -473,7 +544,7 @@ fn cook_submesh(
         ..LodSlice::default()
     };
     merged.indices.extend_from_slice(&lod0_indices);
-    if generate_lods && lod0_indices.len() >= MIN_INDICES_FOR_LODS {
+    if lod0_indices.len() >= MIN_INDICES_FOR_LODS {
         let kept = find_morphed_vertices(mesh, layout.morph_targets, &unique);
         append_simplified_lods(
             &lod0_indices,
@@ -555,7 +626,7 @@ fn grow_bounds(
     }
 }
 
-pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid, generate_lods: bool) -> Result<Cooked> {
+pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid) -> Result<Cooked> {
     if mesh.vertices.is_empty() || mesh.indices.is_empty() {
         bail!("Mesh has empty vertices or indices");
     }
@@ -585,14 +656,7 @@ pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid, generate_lods: bool) ->
         {
             continue;
         }
-        cook_submesh(
-            mesh,
-            layout,
-            submesh,
-            &morph_hashes,
-            generate_lods,
-            &mut merged,
-        )?;
+        cook_submesh(mesh, layout, submesh, &morph_hashes, &mut merged)?;
     }
     if merged.submeshes.is_empty() || merged.vertices.base.is_empty() || merged.indices.is_empty() {
         bail!("No valid submeshes produced during cooking");

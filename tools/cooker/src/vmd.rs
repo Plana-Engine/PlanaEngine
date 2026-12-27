@@ -3,14 +3,16 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use crate::animation::{AnimationClip, cook_animation_data};
+use crate::animation::cook_animation_data;
 use crate::axes::{self, turn_rotation_to_engine_forward, turn_to_engine_forward};
 use crate::files::{self, CookedFile, path_text};
 use crate::format::{
-    self, AnimationChannelRecord, AssetKind, Interpolation, TargetProperty, channel_flag,
+    self, AnimationChannelRecord, AssetKind, CAMERA_ORBIT_ARITY, Interpolation, TargetProperty,
+    channel_flag,
 };
 use crate::skeleton::{self, JointOrder, NodeTree};
 use crate::vrm;
+use plana_asset::animation::AnimationClip;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
@@ -18,11 +20,11 @@ use plana_core::math::{Quat, Vec3, max, min, slerp_shortest};
 use plana_core::reader::JsonObjectReader;
 
 const VMD_FRAMES_PER_SECOND: f32 = 30.0;
+const MOST_FRAMES: u32 = 24 * 60 * 60 * VMD_FRAMES_PER_SECOND as u32;
 const VMD_BONE_NAME_BYTES: usize = 15;
 const VMD_IK_NAME_BYTES: usize = 20;
 const MAX_REDUCED_SPAN: usize = 120;
 const CUT_TIME_EPSILON: f32 = 1e-5;
-const CAMERA_ORBIT_ARITY: usize = 8;
 
 /// Names stay in the file's own encoding, CP932.
 type Name = Vec<u8>;
@@ -60,6 +62,7 @@ struct Motion {
 
 struct ByteReader<'a> {
     rest: &'a [u8],
+    has_non_finite: bool,
 }
 
 impl<'a> ByteReader<'a> {
@@ -79,7 +82,9 @@ impl<'a> ByteReader<'a> {
         self.array().map(u32::from_le_bytes)
     }
     fn f32(&mut self) -> Result<f32> {
-        self.array().map(f32::from_le_bytes)
+        let value = self.array().map(f32::from_le_bytes)?;
+        self.has_non_finite |= !value.is_finite();
+        Ok(value)
     }
     fn floats<const COUNT: usize>(&mut self) -> Result<[f32; COUNT]> {
         let mut out = [0.0; COUNT];
@@ -206,7 +211,10 @@ fn skip_header(reader: &mut ByteReader) -> Result<()> {
 
 fn parse_vmd(bytes: &[u8]) -> Result<Motion> {
     const SHADOW_KEY_BYTES: usize = 9;
-    let mut reader = ByteReader { rest: bytes };
+    let mut reader = ByteReader {
+        rest: bytes,
+        has_non_finite: false,
+    };
     skip_header(&mut reader)?;
     let mut motion = Motion {
         bones: read_section(&mut reader, 111, read_bone_key)?,
@@ -218,6 +226,9 @@ fn parse_vmd(bytes: &[u8]) -> Result<Motion> {
     let shadows = read_section_count(&mut reader, SHADOW_KEY_BYTES)?;
     reader.take(shadows as usize * SHADOW_KEY_BYTES)?;
     motion.iks = read_ik_section(&mut reader)?;
+    if reader.has_non_finite {
+        bail!("a key holds a value that is not a number");
+    }
     Ok(motion)
 }
 
@@ -660,8 +671,8 @@ fn add_channel(
 ) {
     let mut channel = AnimationChannelRecord {
         target_joint_index: joint_index,
-        target_property: property as u8,
-        interpolation: interpolation as u8,
+        target_property: property,
+        interpolation,
         sample_count: track.len() as u32,
         first_time_index: clip.keyframe_times.len() as u32,
         first_value_index: clip.keyframe_values.len() as u32,
@@ -859,27 +870,23 @@ impl Baker<'_> {
         let key_values = |key: &CameraKey| {
             camera_values(key.target, key.rotation, key.distance, key.fov_deg as f32)
         };
+        // The key after each cut, and its time.
         let mut cuts = Vec::new();
-        for pair in keys.windows(2) {
+        for (index, pair) in keys.windows(2).enumerate() {
             if pair[1].frame == pair[0].frame + 1 {
-                cuts.push(pair[1].frame as f32 / VMD_FRAMES_PER_SECOND);
+                cuts.push((index + 1, pair[1].frame as f32 / VMD_FRAMES_PER_SECOND));
             }
         }
 
-        let mut track = BakedTrack::new(CAMERA_ORBIT_ARITY);
-        let mut next_cut = 0;
+        let mut track = BakedTrack::new(CAMERA_ORBIT_ARITY.into());
+        let mut next_cut = cuts.iter().peekable();
         for &time in &self.times {
             let (previous, next, alpha) = find_segment(&keys, time * VMD_FRAMES_PER_SECOND);
-            if next_cut < cuts.len() && time >= cuts[next_cut] - CUT_TIME_EPSILON {
-                let cut_time = cuts[next_cut];
-                let cut_frame = (cut_time * VMD_FRAMES_PER_SECOND).round() as u32;
-                let after = keys
-                    .iter()
-                    .position(|key| key.frame == cut_frame)
-                    .expect("every cut is at a key's frame");
+            if let Some(&(after, cut_time)) =
+                next_cut.next_if(|(_, cut_time)| time >= cut_time - CUT_TIME_EPSILON)
+            {
                 track.push(cut_time, &key_values(keys[after - 1]), true);
                 track.push(cut_time, &key_values(keys[after]), true);
-                next_cut += 1;
                 if (time - cut_time).abs() <= CUT_TIME_EPSILON {
                     continue;
                 }
@@ -925,7 +932,7 @@ impl Baker<'_> {
             0,
             "camera",
         );
-        self.clip.cut_times = cuts;
+        self.clip.cut_times = cuts.into_iter().map(|(_, time)| time).collect();
     }
 
     fn bake_lights(&mut self) {
@@ -949,8 +956,8 @@ impl Baker<'_> {
             rotation.push(time, &[turn.w, turn.x, turn.y, turn.z], false);
         }
         for (track, field) in [
-            (color, "DirectionalLight.color"),
-            (rotation, "Transform.rotation"),
+            (color, "DirectionalLight.Color"),
+            (rotation, "Transform.Rotation"),
         ] {
             let property = TargetProperty::EntityField;
             add_channel(
@@ -995,7 +1002,7 @@ fn camera_values(
     rotation: [f32; 3],
     distance: f32,
     fov_deg: f32,
-) -> [f32; CAMERA_ORBIT_ARITY] {
+) -> [f32; CAMERA_ORBIT_ARITY as usize] {
     let orbit = axes::mmd_camera_to_engine(target, rotation, distance);
     let ([x, y, z], [pitch, yaw, roll]) = (orbit.target_m, orbit.orbit_angles_rad);
     [x, y, z, pitch, yaw, roll, orbit.distance_m, fov_deg]
@@ -1017,6 +1024,11 @@ pub fn bake_vmd_motion(
         .chain(motion.lights.iter().map(Key::frame))
         .chain(motion.iks.iter().map(Key::frame));
     let last_frame = frames.max().unwrap_or(0);
+    if last_frame > MOST_FRAMES {
+        bail!(
+            "the motion has a key at frame {last_frame}; it can last {MOST_FRAMES} frames, a day"
+        );
+    }
     let clip = AnimationClip {
         clip_name: "vmd".to_owned(),
         duration_sec: last_frame as f32 / VMD_FRAMES_PER_SECOND,

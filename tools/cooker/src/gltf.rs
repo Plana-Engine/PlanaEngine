@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 
 use crate::files::read_file;
 use crate::format::AlphaMode;
-use plana_core::error::{Error, Result};
+use plana_core::bail;
+use plana_core::bytes::read_pod;
+use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{Mat4, max};
 
@@ -412,13 +414,73 @@ fn read_element<N: Number, const COUNT: usize>(
 }
 
 impl Gltf {
+    /// Elements of `element_size` bytes lie `stride` bytes apart, the first one `offset` bytes into the view.
+    fn check_elements_fit(
+        &self,
+        view: usize,
+        offset: usize,
+        count: usize,
+        [element_size, stride]: [usize; 2],
+    ) -> Result<()> {
+        let bytes = self.find_view_bytes(view)?.len();
+        if count == 0 {
+            return Ok(());
+        }
+        let after_first = bytes
+            .checked_sub(offset)
+            .and_then(|rest| rest.checked_sub(element_size));
+        if after_first.is_none_or(|rest| stride > 0 && count - 1 > rest / stride) {
+            bail!("{count} elements reach past the end of buffer view {view}");
+        }
+        Ok(())
+    }
+
+    fn check_accessor(&self, accessor: &Accessor) -> Result<()> {
+        let size = accessor.shape.element_size(accessor.component);
+        if let Some(view) = accessor.view {
+            let stride = self
+                .buffer_views
+                .get(view)
+                .and_then(|view| view.byte_stride);
+            let layout = [size, stride.unwrap_or(size)];
+            self.check_elements_fit(view, accessor.byte_offset, accessor.count, layout)?;
+        }
+        if let Some(sparse) = &accessor.sparse {
+            let index_size = sparse.index_component.size();
+            let indices = [index_size, index_size];
+            self.check_elements_fit(
+                sparse.indices_view,
+                sparse.indices_offset,
+                sparse.count,
+                indices,
+            )?;
+            let values = [size, size];
+            self.check_elements_fit(
+                sparse.values_view,
+                sparse.values_offset,
+                sparse.count,
+                values,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Whatever passes can be visited.
+    fn check_accessors_fit_their_data(&self) -> Result<()> {
+        for (index, accessor) in self.accessors.iter().enumerate() {
+            self.check_accessor(accessor)
+                .context(format_args!("accessor {index}"))?;
+        }
+        Ok(())
+    }
+
     fn view_bytes(&self, view: usize) -> &[u8] {
         let view = &self.buffer_views[view];
         &self.buffers[view.buffer][view.byte_offset..][..view.byte_length]
     }
 
-    /// The bytes of a view that holds an image; `Err` says what is wrong with it.
-    pub fn image_view_bytes(&self, index: usize) -> Result<&[u8]> {
+    /// The bytes of a view; `Err` says what is wrong with it.
+    pub fn find_view_bytes(&self, index: usize) -> Result<&[u8]> {
         let view = self.buffer_views.get(index);
         let Some((view, buffer)) =
             view.and_then(|view| Some((view, self.buffers.get(view.buffer)?)))
@@ -1252,6 +1314,7 @@ impl Gltf {
             default_scene: Object(root).index("scene")?,
         };
         gltf.generate_indices()?;
+        gltf.check_accessors_fit_their_data()?;
         Ok(gltf)
     }
 
@@ -1280,7 +1343,7 @@ impl Gltf {
         const CHUNK_HEADER_BYTES: usize = 8;
         const JSON_CHUNK: u32 = 0x4E4F_534A;
         const BINARY_CHUNK: u32 = 0x004E_4942;
-        let word = |at: usize| crate::format::read_pod::<u32>(bytes, at);
+        let word = |at: usize| read_pod::<u32>(bytes, at);
         let Some([version, length, json_length, json_kind]) = word(4)
             .zip(word(8))
             .zip(word(12).zip(word(16)))

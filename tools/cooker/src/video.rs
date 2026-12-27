@@ -10,9 +10,10 @@ use bytemuck::{Pod, Zeroable};
 use crate::audio::{DEFAULT_BITRATE_KBPS, DecodedAudio, cook_audio_data, decode_audio};
 use crate::files::{self, CookedFile, path_text};
 use crate::format::{
-    self, AUDIO_SAMPLE_RATE_HZ, AssetKind, Chunk, Cooked, VideoFrame, VideoHeader, chunk, read_pod,
+    self, AUDIO_SAMPLE_RATE_HZ, AssetKind, Chunk, Cooked, VideoFrame, VideoHeader, chunk,
 };
 use plana_core::bail;
+use plana_core::bytes::read_pod;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::uuid::Uuid;
 

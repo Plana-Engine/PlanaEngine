@@ -2,12 +2,14 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::animation::{AnimationClip, NO_TARGET_NAME, cook_animation_data};
+use crate::animation::cook_animation_data;
 use crate::format::{
-    AnimationChannelRecord, AssetKind, Interpolation, TargetProperty, channel_flag,
+    AnimationChannelRecord, AssetKind, Interpolation, MAX_MORPH_TARGETS, NO_TARGET_NAME,
+    TargetProperty, channel_flag,
 };
 use crate::gltf::{Accessor, AnimationChannel, Gltf, GltfAnimation, KeyInterpolation, Path3d};
 use crate::gltf_cook::{GltfCookJob, decompose_trs};
+use plana_asset::animation::AnimationClip;
 use plana_core::error::Result;
 use plana_core::math::{Mat4, Quat, Vec3, max};
 use plana_core::uuid::Uuid;
@@ -228,7 +230,7 @@ impl GltfCookJob<'_> {
         match channel.path {
             Path3d::Weights => self.append_morph_channel(&source, clip),
             Path3d::Translation => {
-                self.append_joint_channel(&source, TargetProperty::Translation, clip)
+                self.append_joint_channel(&source, TargetProperty::Translation, clip);
             }
             Path3d::Rotation => self.append_joint_channel(&source, TargetProperty::Rotation, clip),
             Path3d::Scale => self.append_joint_channel(&source, TargetProperty::Scale, clip),
@@ -285,8 +287,8 @@ impl GltfCookJob<'_> {
         }
         let mut channel = AnimationChannelRecord {
             target_joint_index: joint,
-            target_property: property as u8,
-            interpolation: source.cooked_interpolation() as u8,
+            target_property: property,
+            interpolation: source.cooked_interpolation(),
             sample_count: source.times.count as u32,
             first_time_index,
             first_value_index,
@@ -306,7 +308,6 @@ impl GltfCookJob<'_> {
     }
 
     fn append_morph_channel(&self, source: &ChannelSource, clip: &mut AnimationClip) {
-        const MAX_MORPHS: usize = 512;
         let node_mesh = self.node_to_mesh[source.node];
         let Some(mesh) = usize::try_from(node_mesh)
             .ok()
@@ -316,7 +317,7 @@ impl GltfCookJob<'_> {
         };
         let morph_count = mesh.morph_names.len();
         let key_count = source.times.count;
-        if !(1..=MAX_MORPHS).contains(&morph_count)
+        if !(1..=MAX_MORPH_TARGETS as usize).contains(&morph_count)
             || !Gltf::is_shaped::<1>(source.values)
             || source.values.count != key_count * morph_count * source.values_per_key()
         {
@@ -341,8 +342,8 @@ impl GltfCookJob<'_> {
         }
         let mut channel = AnimationChannelRecord {
             target_joint_index: node_mesh as u32,
-            target_property: TargetProperty::MorphWeights as u8,
-            interpolation: source.cooked_interpolation() as u8,
+            target_property: TargetProperty::MorphWeights,
+            interpolation: source.cooked_interpolation(),
             sample_count: key_count as u32,
             first_time_index,
             first_value_index,

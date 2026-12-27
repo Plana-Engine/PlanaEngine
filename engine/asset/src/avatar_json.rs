@@ -91,13 +91,13 @@ impl Avatar {
         reader.read_object("Bones", |bones| read_bones(bones, &mut avatar.bones));
         reader.read_array("Sockets", |socket| avatar.sockets.push(read_socket(socket)));
         reader.read_array("Expressions", |expression| {
-            avatar.expressions.push(read_expression(expression))
+            avatar.expressions.push(read_expression(expression));
         });
         reader.read_array("BodyShapes", |shape| {
-            avatar.body_shapes.extend(read_body_shape(shape))
+            avatar.body_shapes.extend(read_body_shape(shape));
         });
         reader.read_object("SpringBones", |springs| {
-            avatar.spring_bones = SpringBoneSet::read(springs)
+            avatar.spring_bones = SpringBoneSet::read(springs);
         });
         reader.finish()?;
         if let Some(skeleton) = skeleton {

@@ -1,19 +1,27 @@
 //! Turns images into cooked textures with a mip chain, block-compressed when asked.
 
-use rayon::prelude::*;
 use std::path::Path;
+
+use image::codecs::hdr::HdrDecoder;
+use image::{DynamicImage, ImageDecoder, Limits};
+use rayon::prelude::*;
+use rustbcx::bc7decomp::ColorRgba;
+use rustbcx::bc7enc::{Bc7Enc, CompressBlockParams};
+use rustbcx::rgbcx::{self, BC4_USE_MODE8_FLAG};
+use stb_image_nrp::{Channels, LoadOptions};
 
 use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, PixelFormat, TextureHeader, chunk};
 use crate::ies;
-pub use crate::native::DecodedPixels as Pixels;
-use crate::{native, srgb};
+use crate::sidecar::parse_image_cook_sidecar;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
-use plana_core::json::Json;
 use plana_core::math::{Vec3, Vec4, max, min};
-use plana_core::reader::JsonObjectReader;
+use plana_core::srgb;
 use plana_core::uuid::Uuid;
+
+/// 16,384 x 8,192 pixels take 1.5 GB.
+const MOST_HDR_BYTES: u64 = 2 << 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TextureSemantic {
@@ -28,18 +36,45 @@ pub enum TextureSemantic {
 }
 
 #[derive(Clone)]
+pub enum Pixels {
+    Rgba8(Vec<u8>),
+    Rgba32F(Vec<f32>),
+}
+
+#[derive(Clone)]
 pub struct DecodedImage {
     pub width: u32,
     pub height: u32,
     pub pixels: Pixels,
 }
 
-pub fn decode_image(encoded: &[u8]) -> Result<DecodedImage> {
-    let (width, height, pixels) = native::decode_image(encoded)?;
+fn decode_hdr(encoded: &[u8]) -> image::ImageResult<DecodedImage> {
+    let decoder = HdrDecoder::new_nonstrict(encoded)?;
+    let mut limits = Limits::default();
+    limits.max_alloc = Some(MOST_HDR_BYTES);
+    limits.reserve(decoder.total_bytes())?;
+    let image = DynamicImage::from_decoder(decoder)?.into_rgba32f();
     Ok(DecodedImage {
-        width,
-        height,
-        pixels,
+        width: image.width(),
+        height: image.height(),
+        pixels: Pixels::Rgba32F(image.into_raw()),
+    })
+}
+
+/// Decodes PNG, JPEG, TGA or HDR bytes to four components a pixel.
+pub fn decode_image(encoded: &[u8]) -> Result<DecodedImage> {
+    if encoded.is_empty() || i32::try_from(encoded.len()).is_err() {
+        bail!("Encoded image byte buffer is empty or exceeds maximum supported size");
+    }
+    if stb_image_nrp::is_hdr(encoded) {
+        return decode_hdr(encoded).map_err(|error| Error::invalid(error.to_string()));
+    }
+    let image = stb_image_nrp::load(encoded, Some(Channels::Rgba), &LoadOptions::default())
+        .map_err(|error| Error::invalid(error.to_string()))?;
+    Ok(DecodedImage {
+        width: image.width,
+        height: image.height,
+        pixels: Pixels::Rgba8(image.data),
     })
 }
 
@@ -252,51 +287,72 @@ fn is_block_format(format: PixelFormat) -> bool {
     )
 }
 
-fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Result<Vec<u8>> {
-    const BLOCK_TEXELS: usize = 4;
-    const BLOCK_BYTES: usize = 16;
-    let (width, height) = (size.width as usize, size.height as usize);
-    let blocks_per_row = width.div_ceil(BLOCK_TEXELS);
-    let mut blocks = vec![0; blocks_per_row * height.div_ceil(BLOCK_TEXELS) * BLOCK_BYTES];
-    let failure = std::sync::Mutex::new(None);
+/// Encodes one row of blocks; texels past the edge repeat the last ones.
+struct BlockRowEncoder<'a> {
+    rgba8: &'a [u8],
+    size: Size,
+    first_row: usize,
+}
+
+impl BlockRowEncoder<'_> {
+    fn texels(&self, block: usize) -> [[u8; 4]; 16] {
+        let (width, height) = (self.size.width as usize, self.size.height as usize);
+        std::array::from_fn(|texel| {
+            let x = (block * BLOCK_TEXELS + texel % BLOCK_TEXELS).min(width - 1);
+            let y = (self.first_row + texel / BLOCK_TEXELS).min(height - 1);
+            let source = (y * width + x) * 4;
+            std::array::from_fn(|channel| self.rgba8[source + channel])
+        })
+    }
+
+    fn encode_bc5(&self, blocks: &mut [[u8; BLOCK_BYTES]]) {
+        // The full search gains 0.3 dB more, for three times the time.
+        const SEARCH_RADIUS: u32 = 3;
+        for (index, block) in blocks.iter_mut().enumerate() {
+            let texels = self.texels(index);
+            let texels = texels.as_flattened();
+            rgbcx::encode_bc5_hq(block, texels, 0, 1, 4, SEARCH_RADIUS, BC4_USE_MODE8_FLAG);
+        }
+    }
+
+    fn encode_bc7(&self, blocks: &mut [[u8; BLOCK_BYTES]]) {
+        let encoder = Bc7Enc::new();
+        let mut parameters = CompressBlockParams::new();
+        parameters.init_linear_weights();
+        // All 64 ways to split a block in two gain at most 0.6 dB over the 8 that fit most blocks, for twice the time.
+        parameters.max_partitions = 8;
+        for (index, block) in blocks.iter_mut().enumerate() {
+            let texels = self.texels(index).map(ColorRgba::from);
+            encoder
+                .compress_block(block, &texels, &parameters)
+                .expect("the parameters allow every block");
+        }
+    }
+}
+
+const BLOCK_TEXELS: usize = 4;
+const BLOCK_BYTES: usize = 16;
+
+fn encode_blocks(rgba8: &[u8], size: Size, format: PixelFormat) -> Vec<u8> {
+    let blocks_per_row = (size.width as usize).div_ceil(BLOCK_TEXELS);
+    let row_count = (size.height as usize).div_ceil(BLOCK_TEXELS);
+    let mut blocks = vec![[0; BLOCK_BYTES]; blocks_per_row * row_count];
     blocks
-        .par_chunks_mut(blocks_per_row * BLOCK_BYTES)
+        .par_chunks_mut(blocks_per_row)
         .enumerate()
-        .for_each(|(block_row, out)| {
-            let first_row = block_row * BLOCK_TEXELS;
+        .for_each(|(row, blocks)| {
+            let encoder = BlockRowEncoder {
+                rgba8,
+                size,
+                first_row: row * BLOCK_TEXELS,
+            };
             if format == PixelFormat::Bc5Unorm {
-                let end_row = (first_row + BLOCK_TEXELS).min(height);
-                if let Err(error) = native::encode_bc5(
-                    &rgba8[first_row * width * 4..end_row * width * 4],
-                    width,
-                    out,
-                ) {
-                    failure
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .get_or_insert(error);
-                }
-                return;
+                encoder.encode_bc5(blocks);
+            } else {
+                encoder.encode_bc7(blocks);
             }
-            // Texels past the edge repeat the last ones.
-            let texels: Vec<[u8; 64]> = (0..blocks_per_row)
-                .map(|block| {
-                    let mut texels = [0; 64];
-                    for (texel, out) in texels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                        let x = (block * BLOCK_TEXELS + texel % BLOCK_TEXELS).min(width - 1);
-                        let y = (first_row + texel / BLOCK_TEXELS).min(height - 1);
-                        let source = (y * width + x) * 4;
-                        out.copy_from_slice(&rgba8[source..source + 4]);
-                    }
-                    texels
-                })
-                .collect();
-            native::encode_bc7(&texels, out);
         });
-    failure
-        .into_inner()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .map_or(Ok(blocks), Err)
+    blocks.into_flattened()
 }
 
 /// Packs separate glTF occlusion (R) and metallic-roughness (G = roughness, B = metallic) images into one linear RGBA8
@@ -423,7 +479,7 @@ fn encode_rgba8_mips(
         let next_pixels = (level < mip_levels)
             .then(|| downsample_rgba8(&pixels, size, next, is_srgb, is_normal_map));
         let bytes = if is_block_format(format) {
-            encode_blocks(&pixels, size, format)?
+            encode_blocks(&pixels, size, format)
         } else {
             pixels
         };
@@ -444,7 +500,7 @@ pub fn cook_decoded_texture(
     image: &DecodedImage,
     semantic: TextureSemantic,
     source_hash: Uuid,
-    generate_mipmaps: bool,
+    has_mipmaps: bool,
     compress_blocks: bool,
 ) -> Result<CookedTexture> {
     let (width, height) = (image.width, image.height);
@@ -460,7 +516,7 @@ pub fn cook_decoded_texture(
         );
     let is_normal_map = semantic == TextureSemantic::NormalMapLinear;
     let format = pixel_format(is_hdr, is_srgb, semantic, compress_blocks);
-    let mip_levels = if generate_mipmaps {
+    let mip_levels = if has_mipmaps {
         Size { width, height }.mip_count()
     } else {
         1
@@ -470,7 +526,7 @@ pub fn cook_decoded_texture(
         height,
         array_layers: 1,
         mip_levels,
-        pixel_format: format as u8,
+        pixel_format: format,
         is_cubemap: 0,
         is_normal_map: is_normal_map.into(),
         is_srgb: is_srgb.into(),
@@ -509,30 +565,19 @@ fn read_image_semantic(image: &Path) -> Result<TextureSemantic> {
     let Some(text) = files::read_sidecar_of(image)? else {
         return Ok(TextureSemantic::BaseColorSrgb);
     };
-    let unrelated = parse_image_cook_sidecar(&text)
+    let sidecar = parse_image_cook_sidecar(&text)
         .context(files::path_text(&files::sidecar_path_of(image)))?;
-    Ok(if unrelated {
+    Ok(if sidecar.unrelated_channels {
         TextureSemantic::UnrelatedChannels
     } else {
         TextureSemantic::BaseColorSrgb
     })
 }
 
-/// `<image file>.cook.json`: whether the channels of a standalone image have nothing to do with each other.
-pub fn parse_image_cook_sidecar(text: &[u8]) -> Result<bool> {
-    let root = Json::parse(text).context("not valid JSON")?;
-    let mut reader = JsonObjectReader::new(&root, "image cook sidecar");
-    let mut unrelated_channels = false;
-    reader.read("unrelated_channels", &mut unrelated_channels);
-    reader.finish()?;
-    Ok(unrelated_channels)
-}
-
 pub fn cook_image_source(
     source: &[u8],
     lower_extension: &str,
     semantic: TextureSemantic,
-    generate_mipmaps: bool,
     compress_blocks: bool,
 ) -> Result<CookedTexture> {
     let source_hash = format::content_hash(source);
@@ -541,7 +586,7 @@ pub fn cook_image_source(
             &decode_image(source)?,
             semantic,
             source_hash,
-            generate_mipmaps,
+            true,
             compress_blocks,
         );
     }
@@ -571,7 +616,6 @@ pub fn cook_image_file(
     input: &Path,
     output: &Path,
     key: &str,
-    generate_mipmaps: bool,
     force: bool,
     compress_blocks: bool,
 ) -> Result<ImageCookSummary> {
@@ -581,14 +625,8 @@ pub fn cook_image_file(
     let source = files::read_file(input).context("cannot open image")?;
     let semantic = read_image_semantic(input)?;
     let extension = files::lower_extension(input);
-    let texture = cook_image_source(
-        &source,
-        &extension,
-        semantic,
-        generate_mipmaps,
-        compress_blocks,
-    )
-    .context(files::path_text(input))?;
+    let texture = cook_image_source(&source, &extension, semantic, compress_blocks)
+        .context(files::path_text(input))?;
     let key = if key.is_empty() {
         format!("engine://textures/{}", files::file_name_text(input))
     } else {
@@ -601,22 +639,6 @@ pub fn cook_image_file(
         height: texture.height,
         file,
     })
-}
-
-/// An image that a model or a material names, with the hash of its file.
-pub fn cook_texture_bytes(
-    encoded: &[u8],
-    semantic: TextureSemantic,
-    generate_mipmaps: bool,
-) -> Result<CookedTexture> {
-    let hash = format::content_hash(encoded);
-    cook_decoded_texture(
-        &decode_image(encoded)?,
-        semantic,
-        hash,
-        generate_mipmaps,
-        false,
-    )
 }
 
 /// Fails with the code that callers give a file that is not there.

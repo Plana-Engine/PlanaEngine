@@ -6,42 +6,31 @@ use std::path::{Path, PathBuf};
 use memchr::memmem;
 
 use crate::asset_follower::{AssetFollower, AssetName, ContentFolder, find_asset_names};
-use crate::files::{self, MODEL_EXTENSIONS, cooked_path_of, path_text};
+use crate::files::{
+    self, MODEL_EXTENSIONS, cooked_path_of, list_cooked_paths, load_manifest, manifest_path_in,
+    path_text,
+};
 use crate::material::is_material_file_name;
 use crate::pak::{PakFileList, PakSource, list_pak_files};
 use crate::sea_shore::is_sea_shore_file_name;
 use crate::texture::is_image_extension;
 use crate::water_flow::is_water_flow_file_name;
+use plana_asset::builtin_primitives::is_builtin_asset_path;
+use plana_core::asset_path::PREFAB_SUFFIX;
+use plana_core::engine_assets::ENGINE_CODE_ASSETS;
 use plana_core::error::{Error, ErrorCode, Result};
 
 const ENGINE_ROOT: &str = "engine://";
 const ENGINE_LOCAL_ROOT: &str = "engine://local/";
 pub const EDITOR_CONTENT_PREFIX: &str = "engine://editor/";
-const PREFAB_SUFFIX: &str = ".prefab.json";
-/// Every game package holds these, because no file of the game names them; '/' stands for every asset under it.
-const ENGINE_CODE_ASSETS: [&str; 3] = [
-    "engine://ui/input_prompts/",
-    "engine://particles/textures/soft_circle.png",
-    "engine://particles/textures/noise_perlin.png",
-];
-const BUILTIN_ASSETS: &[&str] = &[
-    "engine://primitives/box",
-    "engine://primitives/sphere",
-    "engine://primitives/plane",
-    "engine://primitives/capsule",
-    "engine://primitives/cylinder",
-    "engine://primitives/cone",
-    "engine://primitives/ramp",
-    "engine://materials/checker",
-    "engine://materials/grid",
-];
+const ENGINE_ASSET_LISTS: [&str; 2] = ["/engine_assets.rs", "/EngineAssets.h"];
 
 pub struct GameFolders {
     /// With cooked/ in it.
     pub engine_content: PathBuf,
     /// Of the build, with cooked/ in it.
     pub game_content: PathBuf,
-    /// games/<name> of the checkout: its C++ names assets too.
+    /// games/<name> of the checkout: its code names assets too.
     pub game_source: PathBuf,
 }
 
@@ -59,15 +48,17 @@ fn find_quoted_names(text: &[u8]) -> Vec<AssetName<'_>> {
     names
 }
 
-/// Whether a name in C++ is written straight into a path type, as in MeshPath("engine://..."): in a plain string, code
-/// could still put more text behind it.
+/// Whether a name in code is written straight into a path type, as in `MeshPath::new("engine://...")` or, in C++,
+/// `MeshPath("engine://...")`: in a plain string, code could still put more text behind it.
 fn is_in_path_type(found: &AssetName) -> bool {
     let before = found
         .before
         .strip_suffix(b"\"")
         .unwrap_or(found.before)
         .trim_ascii_end();
-    before.ends_with(b"Path(") || before.ends_with(b"PathLiteral(")
+    ["Path::new(", "Path(", "PathLiteral("]
+        .iter()
+        .any(|start| before.ends_with(start.as_bytes()))
 }
 
 /// The function that the generated Prefabs.h gives a prefab: "red_door.prefab.json" -> "RedDoor(".
@@ -90,9 +81,12 @@ struct GameFile {
 }
 
 fn is_code(path: &str) -> bool {
-    path.ends_with(".cpp") || path.ends_with(".h")
+    [".rs", ".cpp", ".h"]
+        .iter()
+        .any(|extension| path.ends_with(extension))
 }
 
+/// Without the cooked assets, which can be gigabytes.
 fn read_game_files(folders: &GameFolders) -> Result<Vec<GameFile>> {
     let source = |alias, directory: &Path, skip_folders| PakSource {
         alias,
@@ -108,7 +102,7 @@ fn read_game_files(folders: &GameFolders) -> Result<Vec<GameFile>> {
     for source in &sources {
         for (logical_path, file) in list_pak_files(source)? {
             let is_code = is_code(&logical_path);
-            if is_code || logical_path.ends_with(".json") || logical_path.ends_with(".passet") {
+            if is_code || logical_path.ends_with(".json") {
                 read.push(GameFile {
                     text: files::read_file(&file)?,
                     logical_path,
@@ -137,17 +131,14 @@ fn is_asset(engine: &ContentFolder, name: &str) -> bool {
     // Local-only content is on some computers only; packaging refuses it.
     engine.assets().contains(name)
         || (engine.has_file(name) && !is_loaded_only_cooked(name))
-        || BUILTIN_ASSETS.contains(&name)
+        || is_builtin_asset_path(name)
         || name.starts_with(ENGINE_LOCAL_ROOT)
         || engine.models().contains(name)
 }
 
 fn check_names(engine: &ContentFolder, files: &[GameFile]) -> Result<()> {
     let mut problems = String::new();
-    for file in files
-        .iter()
-        .filter(|file| !file.logical_path.ends_with(".passet"))
-    {
+    for file in files {
         for found in find_quoted_names(&file.text) {
             let (path, name) = (&file.logical_path, &found.name);
             if !is_asset(engine, name) {
@@ -163,9 +154,9 @@ fn check_names(engine: &ContentFolder, files: &[GameFile]) -> Result<()> {
     Err(Error::new(
         ErrorCode::Refused,
         format!(
-            "packaging cannot find these engine assets. Write the whole name, in C++ straight into its path type \
-             (MeshPath(\"engine://...\")); only names of the game's own content can be put together \
-             (AssetPath::InGame):{problems}"
+            "packaging cannot find these engine assets. Write the whole name, in code straight into its path type \
+             (MeshPath::new(\"engine://...\")); only names of the game's own content can be put together \
+             (AssetPath::in_game):{problems}"
         ),
     ))
 }
@@ -177,6 +168,14 @@ fn list_engine_files(engine: &ContentFolder) -> Result<PakFileList> {
         skip_folders: &["local", "cooked", "editor"],
         ..PakSource::default()
     })
+}
+
+fn add_names_in_cooked_assets(content: &Path, follower: &mut AssetFollower) -> Result<()> {
+    let manifest = load_manifest(&manifest_path_in(&content.join("cooked")))?;
+    for cooked_path in list_cooked_paths(&manifest) {
+        follower.add_names(&files::read_file(&content.join(cooked_path))?);
+    }
+    Ok(())
 }
 
 /// Prefabs.h names engine prefabs as functions: `prefabs::engine::preview_stage::Floor()`.
@@ -234,25 +233,30 @@ fn has_its_assets(
     Ok(true)
 }
 
-/// Fails when packaging could miss an engine asset the game loads: its data or C++ names one ("engine://...") that does
-/// not exist, which is also how the start of a name put together at run time shows, or its C++ holds a name in a plain
+/// Fails when packaging could miss an engine asset the game loads: its data or code names one ("engine://...") that does
+/// not exist, which is also how the start of a name put together at run time shows, or its code holds a name in a plain
 /// string instead of a path type.
 pub fn check_engine_names(folders: &GameFolders) -> Result<()> {
     let engine = ContentFolder::open(ENGINE_ROOT, &folders.engine_content)?;
     check_names(&engine, &read_game_files(folders)?)
 }
 
-/// Fails when engine C++ names a cooked engine asset outside plana/core/EngineAssets.h: packages would miss it.
+/// Fails when engine code names a cooked engine asset outside engine/core/src/engine_assets.rs: packages would miss it.
 pub fn check_engine_code(engine_content: &Path, engine_source: &Path) -> Result<()> {
     let engine = ContentFolder::open(ENGINE_ROOT, engine_content)?;
     let source = PakSource {
         alias: "engine",
         directory: engine_source.to_owned(),
+        skip_folders: &["tests"],
         ..PakSource::default()
     };
     let mut problems = String::new();
     for (logical_path, file) in list_pak_files(&source)? {
-        if !is_code(&logical_path) || logical_path.ends_with("/EngineAssets.h") {
+        if !is_code(&logical_path)
+            || ENGINE_ASSET_LISTS
+                .iter()
+                .any(|list| logical_path.ends_with(list))
+        {
             continue;
         }
         for AssetName { name, .. } in find_quoted_names(&files::read_file(&file)?) {
@@ -275,8 +279,8 @@ pub fn check_engine_code(engine_content: &Path, engine_source: &Path) -> Result<
     Err(Error::new(
         ErrorCode::Refused,
         format!(
-            "engine C++ names cooked engine assets only in plana/core/EngineAssets.h, from which game packages take \
-             them:{problems}"
+            "engine code names cooked engine assets only in engine/core/src/engine_assets.rs, from which game packages \
+             take them:{problems}"
         ),
     ))
 }
@@ -294,6 +298,7 @@ pub fn find_used_engine_assets(folders: &GameFolders) -> Result<UsedEngineAssets
     for file in &files {
         follower.add_names(&file.text);
     }
+    add_names_in_cooked_assets(&folders.game_content, &mut follower)?;
     add_called_prefabs(&engine_files, &files, &mut follower);
     follower.follow()?;
     let (names, cooked_paths) = follower.into_parts();

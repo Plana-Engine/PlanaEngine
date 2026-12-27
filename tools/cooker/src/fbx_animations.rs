@@ -2,10 +2,13 @@
 
 use std::path::Path;
 
-use crate::fbx::{FbxNodes, list_morphs};
+use ufbx::{
+    AnimStack, Node, SceneRoot, evaluate_blend_weight, evaluate_transform, quat_fix_antipodal,
+};
+
+use crate::fbx::{FbxNodes, index_of, list_morphs, quat_array, scaled, vec3_array};
 use crate::files::path_text;
 use crate::glb_writer::GlbWriter;
-use crate::ufbx::{AnimStack, Element, Node, Scene};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math;
@@ -47,7 +50,7 @@ struct ClipWriter<'a> {
 
 impl<'a> ClipWriter<'a> {
     fn new(nodes: &'a FbxNodes<'a>, stack: &'a AnimStack, glb: &'a mut GlbWriter) -> Self {
-        let file_rate_hz = nodes.scene.frames_per_second();
+        let file_rate_hz = nodes.scene.settings.frames_per_second;
         let rate_hz = if file_rate_hz >= 1.0 {
             math::min(file_rate_hz, 60.0)
         } else {
@@ -69,12 +72,12 @@ impl<'a> ClipWriter<'a> {
     }
 
     fn write(mut self, name: &str) {
-        for node in self.nodes.scene.nodes().objects() {
+        for node in &self.nodes.scene.nodes {
             if node.is_root {
                 continue;
             }
             self.write_transform(node);
-            if node.mesh().is_some() {
+            if node.mesh.is_some() {
                 self.write_morph_weights(node);
             }
         }
@@ -87,8 +90,8 @@ impl<'a> ClipWriter<'a> {
     }
 
     fn write_transform(&mut self, node: &Node) {
-        let id = node.id() as usize;
-        let parent = node.parent().expect("only the root has none").id() as usize;
+        let id = index_of(node);
+        let parent = index_of(node.parent.as_ref().expect("only the root has none"));
         let parent_scale = self.nodes.rest_scale[parent];
         let scale_ratio = parent_scale / self.nodes.rest_scale[id];
         let rest = self.nodes.rest_local[id];
@@ -97,18 +100,17 @@ impl<'a> ClipWriter<'a> {
         let mut scale = Track::<3>::default();
         let mut last_rotation = rest.rotation;
         for &time in &self.times {
-            let local = self
-                .stack
-                .transform_at(node, self.stack.time_begin + f64::from(time));
-            last_rotation = local.rotation.nearest_to(last_rotation);
+            let time = self.stack.time_begin + f64::from(time);
+            let local = evaluate_transform(&self.stack.anim, node, time);
+            last_rotation = quat_fix_antipodal(local.rotation, last_rotation);
             translation.add(
-                local.translation.scaled(parent_scale).to_array(),
-                rest.translation.to_array(),
+                vec3_array(scaled(local.translation, parent_scale)),
+                vec3_array(rest.translation),
             );
-            rotation.add(last_rotation.to_array(), rest.rotation.to_array());
+            rotation.add(quat_array(last_rotation), quat_array(rest.rotation));
             scale.add(
-                local.scale.scaled(scale_ratio).to_array(),
-                rest.scale.to_array(),
+                vec3_array(scaled(local.scale, scale_ratio)),
+                vec3_array(rest.scale),
             );
         }
         self.add_channel(node, "translation", "VEC3", &translation, 3, 1);
@@ -117,13 +119,12 @@ impl<'a> ClipWriter<'a> {
     }
 
     fn write_morph_weights(&mut self, node: &Node) {
-        let morphs = node.mesh().map(list_morphs).unwrap_or_default();
+        let morphs = node.mesh.as_deref().map(list_morphs).unwrap_or_default();
         let mut weights = Track::<1>::default();
         for &time in &self.times {
+            let time = self.stack.time_begin + f64::from(time);
             for morph in &morphs {
-                let weight = self
-                    .stack
-                    .blend_weight_at(morph.channel, self.stack.time_begin + f64::from(time));
+                let weight = evaluate_blend_weight(&self.stack.anim, morph.channel, time);
                 weights.add([weight], [morph.channel.weight]);
             }
         }
@@ -156,7 +157,7 @@ impl<'a> ClipWriter<'a> {
         );
         self.channels.push(json_object! {
             "sampler": self.samplers.elements().len(),
-            "target": json_object! { "node": node.id() - 1, "path": path },
+            "target": json_object! { "node": node.element.typed_id - 1, "path": path },
         });
         self.samplers
             .push(json_object! { "input": input, "output": output, "interpolation": "LINEAR" });
@@ -165,17 +166,16 @@ impl<'a> ClipWriter<'a> {
 
 /// Blender writes Armature|Walk. A file of one clip is named after the clip; Mixamo and Maya call every such clip the
 /// same.
-fn clip_name_of(scene: &Scene, stack: &AnimStack, file: &Path) -> String {
-    let full = stack.name();
-    let name = full.rsplit('|').next().unwrap_or_default();
-    if scene.anim_stacks().len() == 1 && ["", "mixamo.com", "Take 001"].contains(&name) {
+fn clip_name_of(scene: &SceneRoot, stack: &AnimStack, file: &Path) -> String {
+    let name = stack.element.name.rsplit('|').next().unwrap_or_default();
+    if scene.anim_stacks.len() == 1 && ["", "mixamo.com", "Take 001"].contains(&name) {
         return path_text(Path::new(file.file_stem().unwrap_or_default()));
     }
     name.to_owned()
 }
 
 pub fn write_animations(nodes: &FbxNodes, file: &Path, glb: &mut GlbWriter) {
-    for clip in nodes.scene.anim_stacks().objects() {
+    for clip in &nodes.scene.anim_stacks {
         let name = clip_name_of(nodes.scene, clip, file);
         let duration_sec = clip.time_end - clip.time_begin;
         if !(duration_sec > 0.0 && duration_sec <= LONGEST_CLIP_SEC) {

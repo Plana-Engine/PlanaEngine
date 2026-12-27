@@ -144,7 +144,7 @@ fn read_vrm1_joint(reader: &mut JsonObjectReader) -> RawJoint {
 
 fn read_vrm1(reader: &mut JsonObjectReader, node_translations: &[Vec3], out: &mut RawSpringBones) {
     reader.read_array("colliders", |collider| {
-        out.colliders.push(read_vrm1_collider(collider))
+        out.colliders.push(read_vrm1_collider(collider));
     });
     reader.read_array("colliderGroups", |group| {
         let mut parsed = ColliderGroup {
@@ -260,10 +260,10 @@ fn read_vrm0(reader: &mut JsonObjectReader, out: &mut RawSpringBones) {
     let mut collider_groups = Vec::new();
     let mut bone_groups = Vec::new();
     reader.read_array("colliderGroups", |group| {
-        collider_groups.push(read_vrm0_collider_group(group))
+        collider_groups.push(read_vrm0_collider_group(group));
     });
     reader.read_array("boneGroups", |group| {
-        bone_groups.push(read_vrm0_bone_group(group))
+        bone_groups.push(read_vrm0_bone_group(group));
     });
 
     for (index, group) in collider_groups.into_iter().enumerate() {
@@ -312,19 +312,19 @@ pub fn extract_spring_bones(gltf_json: &Json) -> Result<RawSpringBones> {
     let mut gltf = JsonObjectReader::allowing_unknown(gltf_json, "");
     let mut node_translations = Vec::new();
     gltf.read_array("nodes", |node| {
-        node_translations.push(read_node_translation(node))
+        node_translations.push(read_node_translation(node));
     });
     let mut parsed = RawSpringBones::default();
     gltf.read_object("extensions", |extensions| {
         if extensions.has("VRMC_springBone") {
             extensions.read_object("VRMC_springBone", |springs| {
-                read_vrm1(springs, &node_translations, &mut parsed)
+                read_vrm1(springs, &node_translations, &mut parsed);
             });
             return;
         }
         extensions.read_object("VRM", |vrm| {
             vrm.read_object("secondaryAnimation", |secondary| {
-                read_vrm0(secondary, &mut parsed)
+                read_vrm0(secondary, &mut parsed);
             });
         });
     });

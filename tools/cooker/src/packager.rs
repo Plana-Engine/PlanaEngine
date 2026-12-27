@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use memchr::memmem;
 
-use crate::files::{self, cooked_path_of, load_manifest, manifest_path_in, path_text};
+use crate::files::{self, list_cooked_paths, load_manifest, manifest_path_in, path_text};
 use crate::pak::{PACKAGE_DATA_FOLDER, PakSource, list_pak_files, write_pak_file};
 use crate::used_assets::{EDITOR_CONTENT_PREFIX, GameFolders, find_used_engine_assets};
 use plana_core::bail;
@@ -13,7 +13,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::reader::JsonObjectReader;
 
-pub struct GamePackageRequest<'a> {
+pub struct GamePackageOptions<'a> {
     pub bin_directory: &'a Path,
     pub game_name: &'a str,
     pub game_source_directory: &'a Path,
@@ -44,10 +44,10 @@ fn find_game_executable(bin: &Path, game_name: &str) -> Result<String> {
     let root = Json::parse(&text).context(path_text(&registry))?;
     let mut reader = JsonObjectReader::allowing_unknown(&root, "projects.json");
     let mut found = None;
-    reader.read_array("projects", |item| {
+    reader.read_array("Projects", |item| {
         let (mut name, mut executable) = (String::new(), String::new());
-        item.read_required("name", &mut name);
-        item.read_required("executable", &mut executable);
+        item.read_required("Name", &mut name);
+        item.read_required("Executable", &mut executable);
         if name == game_name && found.is_none() {
             found = Some(executable);
         }
@@ -150,16 +150,11 @@ fn write_third_party_notices(to: &Path, mut notices: Vec<ThirdPartyNotice>) -> R
         text.extend_from_slice(&read_notice_text(&notice.file)?);
         text.push(b'\n');
     }
-    std::fs::write(to, text).map_err(|_| {
-        Error::new(
-            ErrorCode::IoFailed,
-            format!("cannot write {}", path_text(to)),
-        )
-    })
+    files::write_file_atomic(to, &text)
 }
 
-pub fn package_game(request: &GamePackageRequest) -> Result<GamePackageSummary> {
-    let (bin, out) = (request.bin_directory, request.output_directory);
+pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> {
+    let (bin, out) = (options.bin_directory, options.output_directory);
     if out.exists() && !is_empty(out).unwrap_or(false) {
         let message = format!(
             "{} already holds files: package into a new or empty folder",
@@ -167,7 +162,7 @@ pub fn package_game(request: &GamePackageRequest) -> Result<GamePackageSummary> 
         );
         return Err(Error::new(ErrorCode::Refused, message));
     }
-    let executable = find_game_executable(bin, request.game_name)?;
+    let executable = find_game_executable(bin, options.game_name)?;
     if !bin.join(&executable).is_file() {
         return Err(not_found(format!("{} has no {executable}", path_text(bin))));
     }
@@ -180,7 +175,7 @@ pub fn package_game(request: &GamePackageRequest) -> Result<GamePackageSummary> 
     }
 
     let engine_content = bin.join("content");
-    let game_content = bin.join("games").join(request.game_name).join("content");
+    let game_content = bin.join("games").join(options.game_name).join("content");
     for folder in [&engine_content.join("cooked"), &game_content] {
         if !folder.is_dir() {
             return Err(not_found(format!(
@@ -192,15 +187,10 @@ pub fn package_game(request: &GamePackageRequest) -> Result<GamePackageSummary> 
     let engine_assets = find_used_engine_assets(&GameFolders {
         engine_content: engine_content.clone(),
         game_content: game_content.clone(),
-        game_source: request.game_source_directory.to_owned(),
+        game_source: options.game_source_directory.to_owned(),
     })?;
     let game_manifest = load_manifest(&manifest_path_in(&game_content.join("cooked")))?;
-    let game_assets: BTreeSet<String> = game_manifest
-        .get("assets")
-        .members()
-        .values()
-        .map(|asset| cooked_path_of(asset).to_owned())
-        .collect();
+    let game_assets = list_cooked_paths(&game_manifest);
 
     let source = |alias, directory: PathBuf, skip_folders| PakSource {
         alias,
@@ -271,7 +261,7 @@ pub fn package_game(request: &GamePackageRequest) -> Result<GamePackageSummary> 
     }
 
     let data = out.join(PACKAGE_DATA_FOLDER);
-    let pak_path = data.join(format!("{}.pak", request.game_name));
+    let pak_path = data.join(format!("{}.pak", options.game_name));
     write_pak_file(&pak_path, &sources)?;
     write_third_party_notices(&data.join("ThirdPartyNotices.txt"), notices)?;
     let (from, to) = (bin.join(&executable), out.join(&executable));

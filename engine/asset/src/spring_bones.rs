@@ -142,7 +142,7 @@ impl SpringBoneSet {
     pub(crate) fn read(reader: &mut JsonObjectReader) -> Self {
         let (mut colliders, mut groups, mut springs) = (Vec::new(), Vec::new(), Vec::new());
         reader.read_array("Colliders", |collider| {
-            colliders.push(read_collider(collider))
+            colliders.push(read_collider(collider));
         });
         reader.read_array("ColliderGroups", |group| {
             let mut parsed = ColliderGroup::default();

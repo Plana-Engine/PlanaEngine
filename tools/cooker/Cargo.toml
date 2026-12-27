@@ -12,14 +12,19 @@ doc = false
 
 [dependencies]
 bytemuck.workspace = true
+image = { version = "0.25", default-features = false, features = ["hdr"] }
 log.workspace = true
+maudio = { version = "0.1.16", default-features = false, features = ["engine"] }
 memchr.workspace = true
+meshopt = "0.7"
+opus = "0.4"
 plana_asset.workspace = true
 plana_core.workspace = true
 rayon.workspace = true
-
-[build-dependencies]
-cc = "1"
+rustb-vorbis = "0.3"
+rustbcx = { version = "0.9", default-features = false, features = ["std"] }
+stb_image_nrp = "0.4"
+ufbx = "0.11"
 
 [lints]
 workspace = true

@@ -8,8 +8,9 @@ use crate::humanoid::{
     lower_letters_and_digits,
 };
 use crate::sidecar::BoneOverride;
-use crate::skeleton::{Joint, Skeleton};
+use plana_asset::skeleton::{Joint, Skeleton};
 use plana_core::bail;
+use plana_core::bytes::read_pod;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Vec3, extract_rotation};
@@ -22,7 +23,6 @@ pub struct MaterialHint {
     pub alpha_cutoff: f32,
     pub double_sided: Option<bool>,
     pub shading_shift: f32,
-    pub shading_toony: f32,
     pub shade_color: Option<Vec3>,
     pub shade_multiply_texture: i32,
 }
@@ -35,18 +35,9 @@ impl Default for MaterialHint {
             alpha_cutoff: 0.5,
             double_sided: None,
             shading_shift: 0.0,
-            shading_toony: 0.0,
             shade_color: None,
             shade_multiply_texture: -1,
         }
-    }
-}
-
-impl MaterialHint {
-    pub fn shade_luminance(&self) -> f32 {
-        self.shade_color.map_or(0.0, |color| {
-            0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z
-        })
     }
 }
 
@@ -108,7 +99,7 @@ pub fn extract_raw_gltf_json(gltf_or_glb: &[u8]) -> Result<Json> {
     if gltf_or_glb.is_empty() {
         bail!("the glTF file is empty");
     }
-    let header: Option<[u32; 5]> = crate::format::read_pod(gltf_or_glb, 0);
+    let header: Option<[u32; 5]> = read_pod(gltf_or_glb, 0);
     let text = match header {
         Some([0x4654_6C67, 2, _, json_bytes, 0x4E4F_534A]) => {
             let rest = &gltf_or_glb[JSON_CHUNK_OFFSET..];
@@ -168,9 +159,7 @@ fn read_vrm1_material_hint(reader: &mut JsonObjectReader) -> MaterialHint {
     reader.read_object("extensions", |extensions| {
         extensions.read_object("VRMC_materials_mtoon", |mtoon| {
             out.is_mtoon = true;
-            out.shading_toony = 0.9;
             mtoon.read("shadingShiftFactor", &mut out.shading_shift);
-            mtoon.read("shadingToonyFactor", &mut out.shading_toony);
             out.shade_color = mtoon.read_optional("shadeColorFactor");
             mtoon.read_object("shadeMultiplyTexture", |texture| {
                 texture.read("index", &mut out.shade_multiply_texture);
@@ -221,7 +210,7 @@ fn read_vrm1(reader: &mut JsonObjectReader, meta: &mut VrmMetadata) {
             for key in bones.keys() {
                 if let Some(bone_id) = BoneId::parse(key) {
                     bones.read_object(key, |bone| {
-                        bone.read("node", &mut meta.bone_nodes[bone_id as usize])
+                        bone.read("node", &mut meta.bone_nodes[bone_id as usize]);
                     });
                 }
             }
@@ -229,10 +218,10 @@ fn read_vrm1(reader: &mut JsonObjectReader, meta: &mut VrmMetadata) {
     });
     reader.read_object("expressions", |expressions| {
         expressions.read_object("preset", |group| {
-            read_vrm1_expressions(group, false, &mut meta.expressions)
+            read_vrm1_expressions(group, false, &mut meta.expressions);
         });
         expressions.read_object("custom", |group| {
-            read_vrm1_expressions(group, true, &mut meta.expressions)
+            read_vrm1_expressions(group, true, &mut meta.expressions);
         });
     });
 }
@@ -286,7 +275,6 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 fn store_as_vrm1_shade_step(shade_shift: f32, shade_toony: f32, hint: &mut MaterialHint) {
     let fully_lit = lerp(1.0, shade_shift, shade_toony);
     hint.shading_shift = (-(fully_lit + shade_shift) * 0.5).clamp(-1.0, 1.0);
-    hint.shading_toony = ((2.0 - (fully_lit - shade_shift)) * 0.5).clamp(0.0, 1.0);
 }
 
 /// `extensions.VRM.materialProperties[]` (VRM 0.x MToon); only entries whose shader names MToon change the hint.
@@ -365,7 +353,7 @@ fn read_vrm0(reader: &mut JsonObjectReader, meta: &mut VrmMetadata) {
     // hint read from the glTF material.
     let mut properties = Vec::new();
     reader.read_array("materialProperties", |material| {
-        properties.push(read_vrm0_material(material))
+        properties.push(read_vrm0_material(material));
     });
     for (hint, property) in meta.material_hints.iter_mut().zip(properties) {
         if property.is_mtoon {
@@ -392,7 +380,7 @@ pub fn extract_vrm_metadata(gltf_json: &Json) -> Result<VrmMetadata> {
         meta.mesh_default_morph_weights.push(weights);
     });
     gltf.read_array("materials", |material| {
-        meta.material_hints.push(read_vrm1_material_hint(material))
+        meta.material_hints.push(read_vrm1_material_hint(material));
     });
     gltf.read_object("extensions", |extensions| {
         if extensions.has("VRMC_vrm") {
@@ -416,21 +404,20 @@ fn apply_bone_overrides(
         if wanted.joint_name.is_empty() {
             continue;
         }
-        let joint = skeleton.find_joint(&wanted.joint_name);
-        if joint < 0 {
+        let Some(joint) = skeleton.find_joint(&wanted.joint_name) else {
             bail!(
-                "humanoid_bones.{} names '{}', which is not a bone of the model",
+                "HumanoidBones.{} names '{}', which is not a bone of the model",
                 wanted.bone.vrm_name(),
                 wanted.joint_name
             );
-        }
+        };
         for other in &mut avatar.bones {
-            if other.joint_index == joint {
+            if other.joint_index == Some(joint) {
                 *other = BoneMapping::default();
             }
         }
         let slot = &mut avatar.bones[wanted.bone as usize];
-        slot.joint_index = joint;
+        slot.joint_index = Some(joint);
         slot.joint_name.clone_from(&wanted.joint_name);
         slot.bind_model_rotation = extract_rotation(&bind_model[joint as usize]);
     }
@@ -474,11 +461,13 @@ pub fn humanoid_faces_negative_z(
     }
     // How far the left bone is on +X of the right one: positive for a model that faces +Z.
     let left_to_right_x = |left: BoneId, right: BoneId| {
-        let (left, right) = (avatar.joint_index(left), avatar.joint_index(right));
-        if left < 0 || right < 0 {
-            return 0.0;
-        }
-        node_global_bind[left as usize].0[3].x - node_global_bind[right as usize].0[3].x
+        let place_x = |bone| {
+            let node = avatar.joint_index(bone)?;
+            Some(node_global_bind[node as usize].0[3].x)
+        };
+        place_x(left)
+            .zip(place_x(right))
+            .map_or(0.0, |(left, right)| left - right)
     };
     let arms = left_to_right_x(BoneId::LeftUpperArm, BoneId::RightUpperArm);
     if arms.abs() > CLEARLY_APART_M {
@@ -539,7 +528,7 @@ fn cook_morph_bind(
     Some(MorphBind {
         mesh_path: mesh.logical_path.clone(),
         morph_name,
-        morph_index: raw.morph_target,
+        morph_index: Some(raw.morph_target as u32),
         weight_scale: raw.weight_scale,
     })
 }
@@ -615,7 +604,7 @@ fn bind_expressions_by_morph_name(meshes: &[CookedGltfMesh], avatar: &mut Avatar
             let bind = MorphBind {
                 mesh_path: mesh.logical_path.clone(),
                 morph_name: morph_name.clone(),
-                morph_index: morph as i32,
+                morph_index: Some(morph as u32),
                 weight_scale: 1.0,
             };
             match avatar

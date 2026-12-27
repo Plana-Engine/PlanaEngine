@@ -7,7 +7,7 @@ use plana_core::math;
 
 const BAKED_VERTICAL_TEXELS: u32 = 128;
 const BAKED_HORIZONTAL_TEXELS: u32 = 64;
-const PHOTOMETRIC_TYPE_C: i32 = 1;
+const PHOTOMETRIC_TYPE_C: f32 = 1.0;
 
 #[derive(Clone, Debug, Default)]
 pub struct IesProfile {
@@ -70,14 +70,17 @@ impl Numbers<'_> {
         let (number, rest) = self.0.split_at(number_length(self.0));
         let value: f32 = number.parse().ok()?;
         let digits = number.split(['e', 'E']).next().unwrap_or_default();
-        let too_large =
-            value.is_infinite() && number.contains(|letter: char| letter.is_ascii_digit());
         let too_small = value == 0.0 && digits.contains(|letter| ('1'..='9').contains(&letter));
-        if too_large || too_small {
+        if !value.is_finite() || too_small {
             return None;
         }
         self.0 = rest;
         Some(value)
+    }
+
+    /// How many numbers a list holds; nothing when the text is too short to hold that many.
+    fn to_count(&self, value: f32) -> Option<usize> {
+        (value >= 0.0 && value <= self.0.len() as f32).then_some(value as usize)
     }
 
     fn read(&mut self, count: usize) -> Option<Vec<f32>> {
@@ -148,8 +151,8 @@ fn skip_tilt(tilt: &str, numbers: &mut Numbers) -> Result<()> {
             let _geometry = numbers.next();
             let pairs = numbers
                 .next()
-                .filter(|&count| count >= 0.0)
-                .and_then(|count| numbers.read(count as usize * 2));
+                .and_then(|count| numbers.to_count(count))
+                .and_then(|count| numbers.read(count * 2));
             if pairs.is_none() {
                 bail!("IES profile: TILT=INCLUDE data is cut short");
             }
@@ -172,16 +175,20 @@ pub fn parse_ies_profile(text: &str) -> Result<IesProfile> {
         bail!("IES profile: the header numbers after TILT are cut short");
     };
     let candela_multiplier = header[2];
-    let vertical_count = header[3] as i32;
-    let horizontal_count = header[4] as i32;
-    let photometric_type = header[5] as i32;
+    let photometric_type = header[5];
+    #[allow(clippy::float_cmp)] // a whole number in the file
     if photometric_type != PHOTOMETRIC_TYPE_C {
         bail!("IES profile: photometric type {photometric_type} is not supported (only type C, 1)");
     }
-    if vertical_count < 2 || horizontal_count < 1 {
-        bail!("IES profile: needs at least 2 vertical angles and 1 horizontal angle");
-    }
-    let (vertical, horizontal) = (vertical_count as usize, horizontal_count as usize);
+    let vertical = numbers.to_count(header[3]).filter(|&count| count >= 2);
+    let horizontal = numbers.to_count(header[4]).filter(|&count| count >= 1);
+    let Some((vertical, horizontal)) = vertical.zip(horizontal) else {
+        bail!(
+            "IES profile: {} vertical and {} horizontal angles; needs at least 2 and 1, and all of them in the file",
+            header[3],
+            header[4]
+        );
+    };
     let cut_short = || Error::invalid("IES profile: the angle or candela lists are cut short");
     let mut profile = IesProfile {
         vertical_angles_deg: numbers.read(vertical).ok_or_else(cut_short)?,

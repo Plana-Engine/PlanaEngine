@@ -5,11 +5,10 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
 use std::path::Path;
 
-use bytemuck::{Pod, Zeroable};
-
 use crate::files;
-use crate::format::{self, AssetKind, Chunk, Cooked, chunk};
+use crate::format::{self, AssetKind, Chunk, Cooked, SeaShoreArrival, SeaShoreHeader, chunk};
 use crate::terrain_grid::{load_cooked_terrain, measure_terrain};
+use plana_asset::sea_shore::SeaShoreMap;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
@@ -21,35 +20,6 @@ use plana_core::uuid::Uuid;
 const BAKE_VERSION: u32 = 1;
 const UNREACHED: f32 = f32::INFINITY;
 const FILE_SUFFIX: &str = ".shore.json";
-
-#[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
-#[repr(C)]
-pub struct SeaShoreHeader {
-    pub cell_count_x: u32,
-    pub cell_count_z: u32,
-    pub cell_size_m: f32,
-    pub min_x_m: f32,
-    pub min_z_m: f32,
-    pub level_count: u32,
-    pub lowest_level_m: f32,
-    pub level_step_m: f32,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
-#[repr(C)]
-pub struct SeaShoreArrival {
-    pub time_sec: f32,
-    pub travel_x: f32,
-    pub travel_z: f32,
-    pub beach_slope: f32,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct SeaShoreMap {
-    pub header: SeaShoreHeader,
-    pub ground_heights_m: Vec<f32>,
-    pub arrivals: Vec<SeaShoreArrival>,
-}
 
 #[derive(Clone, Debug)]
 pub struct SeaShoreDescription {
@@ -404,24 +374,24 @@ pub fn parse_description(text: &[u8]) -> Result<SeaShoreDescription> {
         level_step_m: 0.5,
     };
     let mut reader = JsonObjectReader::new(&root, "sea shore");
-    reader.read_required("terrain", &mut description.terrain);
-    reader.read_required("cell_size_m", &mut description.cell_size_m);
-    reader.read_required("wave_direction_xz", &mut description.wave_direction_xz);
-    reader.read_required("lowest_level_m", &mut description.lowest_level_m);
-    reader.read_required("highest_level_m", &mut description.highest_level_m);
-    reader.read("level_step_m", &mut description.level_step_m);
+    reader.read_required("Terrain", &mut description.terrain);
+    reader.read_required("CellSizeM", &mut description.cell_size_m);
+    reader.read_required("WaveDirectionXz", &mut description.wave_direction_xz);
+    reader.read_required("LowestLevelM", &mut description.lowest_level_m);
+    reader.read_required("HighestLevelM", &mut description.highest_level_m);
+    reader.read("LevelStepM", &mut description.level_step_m);
     let is_positive = |value: f32| value.is_finite() && value > 0.0;
     if !reader.has_error()
         && !(is_positive(description.cell_size_m) && is_positive(description.level_step_m))
     {
-        reader.fail("cell_size_m", "and level_step_m must be above 0");
+        reader.fail("CellSizeM", "and LevelStepM must be above 0");
     }
     if !reader.has_error() && !is_positive(description.wave_direction_xz.length()) {
-        reader.fail("wave_direction_xz", "must point somewhere");
+        reader.fail("WaveDirectionXz", "must point somewhere");
     }
     let (lowest, highest) = (description.lowest_level_m, description.highest_level_m);
     if !reader.has_error() && !(lowest.is_finite() && highest.is_finite() && highest >= lowest) {
-        reader.fail("highest_level_m", "must not be below lowest_level_m");
+        reader.fail("HighestLevelM", "must not be below LowestLevelM");
     }
     reader.finish()?;
     description.wave_direction_xz = description.wave_direction_xz.normalize();
@@ -439,7 +409,7 @@ pub fn bake_sea_shore(
         .ceil();
     const MOST_LEVEL_STEPS: f32 = 63.0;
     if level_steps > MOST_LEVEL_STEPS {
-        bail!("there are more than 64 levels; raise level_step_m");
+        bail!("there are more than 64 levels; raise LevelStepM");
     }
     let grounds = &terrain.ground_heights_m;
     let lowest_ground_m = grounds.iter().flatten().copied().fold(f32::MAX, min);
@@ -477,7 +447,7 @@ pub fn bake_sea_shore(
         .fold(f32::MAX, min);
     if earliest_shore_sec == f32::MAX {
         bail!(
-            "no wave gets to a shore; check wave_direction_xz, the levels and that the terrain reaches into the sea"
+            "no wave gets to a shore; check WaveDirectionXz, the levels and that the terrain reaches into the sea"
         );
     }
     map.arrivals = levels.concat();
