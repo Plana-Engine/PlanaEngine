@@ -237,7 +237,7 @@ pub struct MaterialCookSummary {
 pub fn cook_material_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     force: bool,
 ) -> Result<MaterialCookSummary> {
     if !input.is_file() {
@@ -247,12 +247,7 @@ pub fn cook_material_file(
         ));
     }
     let file_name = files::file_name_text(input);
-    let key = if key.is_empty() {
-        format!("engine://materials/{file_name}")
-    } else {
-        key.to_owned()
-    };
-    check_asset_key(&key)?;
+    let key = files::choose_key(key, "materials", input)?;
     let source_name = if is_material_file_name(&file_name) {
         file_name[..file_name.len() - MATERIAL_SUFFIX.len()].to_owned()
     } else {

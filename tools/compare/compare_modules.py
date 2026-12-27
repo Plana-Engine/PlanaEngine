@@ -157,7 +157,8 @@ def random_net(chance: random.Random) -> dict:
 
     def op() -> list:
         kind = chance.choice(
-            ["move"] * 12 + ["points", "points", "fatigue", "fatigue", "mood", "only_here", "give", "give", "despawn"]
+            ["move"] * 12
+            + ["points", "points", "fatigue", "fatigue", "mood", "only_here", "give", "give", "despawn"]
             + ["burn", "stop_burning", "no_life", "wave", "spawn", "crate"]
         )
         at, rate = chance.randrange(1000), chance.choice([0, 12.5, 40, 99.25])
@@ -263,7 +264,9 @@ def main() -> None:
         if first := next(differences(json.loads(cpp), json.loads(rust), ""), None):
             different += 1
             if different <= options.show:
-                print(f"{number} {command['op']} {first[0]}\n  C++  {str(first[1])[:300]}\n  Rust {str(first[2])[:300]}")
+                print(
+                    f"{number} {command['op']} {first[0]}\n  C++  {str(first[1])[:300]}\n  Rust {str(first[2])[:300]}"
+                )
     results = {name: len(lines) for name, lines in found.items()}
     print(f"{len(commands)} commands, {results} results, {different} differ")
     sys.exit(0 if different == 0 and set(results.values()) == {len(commands)} else 1)

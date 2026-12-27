@@ -7,7 +7,6 @@ use image::DynamicImage;
 use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, TerrainHeader, chunk};
 use crate::texture::read_image;
-use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::{TERRAIN_HEIGHTS_SUFFIX, TERRAIN_LAYERS_SUFFIX, TERRAIN_SUFFIX};
 use plana_asset::terrain::Terrain;
 use plana_core::bail;
@@ -135,16 +134,11 @@ pub struct TerrainCookSummary {
 pub fn cook_terrain_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     force: bool,
 ) -> Result<TerrainCookSummary> {
     let name = files::file_name_text(input);
-    let key = if key.is_empty() {
-        format!("engine://terrain/{name}")
-    } else {
-        key.to_owned()
-    };
-    check_asset_key(&key)?;
+    let key = files::choose_key(key, "terrain", input)?;
     let description = parse_description(&read_file(input)?)?;
     let stem = &name[..name.len() - TERRAIN_SUFFIX.len()];
     let beside = |suffix| input.with_file_name(format!("{stem}{suffix}"));

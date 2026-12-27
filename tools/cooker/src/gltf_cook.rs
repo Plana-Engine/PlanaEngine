@@ -21,7 +21,6 @@ use crate::vrm::{
     extract_vrm_metadata, humanoid_faces_negative_z,
 };
 use crate::{axes, fbx};
-use plana_asset::manifest::check_asset_key;
 use plana_asset::skeleton::{Joint, Skeleton};
 use plana_asset::source_files::lower_extension;
 use plana_core::bail;
@@ -36,7 +35,8 @@ use plana_platform::disk::{path_text, read_file, write_file_atomic};
 pub struct GltfCookOptions {
     pub force: bool,
     pub compress_textures: bool,
-    pub key: String,
+    /// What the keys of its assets start with. `None` = "engine://models/<file name>".
+    pub key: Option<String>,
 }
 
 pub struct Artifact {
@@ -652,9 +652,7 @@ pub fn cook_gltf_file(
     output: &Path,
     options: &GltfCookOptions,
 ) -> Result<GltfCookSummary> {
-    if !options.key.is_empty() {
-        check_asset_key(&options.key)?;
-    }
+    let prefix = files::choose_model_prefix(options.key.as_deref(), input)?;
     if !input.exists() {
         return Err(Error::new(
             ErrorCode::NotFound,
@@ -688,7 +686,7 @@ pub fn cook_gltf_file(
         directory: &directory,
         output,
         options,
-        prefix: files::resolve_model_prefix(&options.key, input),
+        prefix,
         summary: GltfCookSummary {
             companion_files: list_buffers_and_images(&json, &directory),
             ..GltfCookSummary::default()

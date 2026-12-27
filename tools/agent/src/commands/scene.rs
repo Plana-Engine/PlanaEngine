@@ -327,11 +327,11 @@ enum RecoverAction {
 fn recover(commands: &mut EditorCommands, params: Recover) -> Result<Json> {
     match params.action {
         RecoverAction::Discard => {
-            commands.kept_edits().discard_leftover()?;
+            commands.kept_edits_mut().discard_leftover()?;
             Ok(json_object! { "Discarded": true })
         }
         RecoverAction::PutOff => {
-            commands.kept_edits().put_off_leftover()?;
+            commands.kept_edits_mut().put_off_leftover()?;
             Ok(json_object! { "PutOff": true })
         }
         RecoverAction::Restore => commands.restore_kept_edits(),

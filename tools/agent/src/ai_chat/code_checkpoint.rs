@@ -201,6 +201,10 @@ impl CodeCheckpoint {
     pub fn has_changes(&self) -> bool {
         self.head_moved || !self.changed.is_empty()
     }
+    /// Its files are left as they are then.
+    pub fn made_commit(&self) -> bool {
+        self.head_moved
+    }
     pub fn changed(&self) -> &[ChangedFile] {
         &self.changed
     }

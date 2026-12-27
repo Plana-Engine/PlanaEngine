@@ -106,7 +106,7 @@ fn silent_wav(frame_count: u32) -> Vec<u8> {
     wav
 }
 
-fn cook_sound(input: &Path, output: &Path, key: &str) -> Result<AudioCookSummary> {
+fn cook_sound(input: &Path, output: &Path, key: Option<&str>) -> Result<AudioCookSummary> {
     cook_audio_file(input, output, key, DEFAULT_BITRATE_KBPS, false)
 }
 
@@ -129,7 +129,7 @@ fn image_decoding_and_texture_cooking_fail_with_the_reason() {
     assert_fails_as(cook(2, 2, vec![1, 2, 3]), InvalidData, "size mismatch");
 
     let folder = ContentFolder::new();
-    let cook_file = |image: &Path| cook_image_file(image, &folder.cooked(), "", true, false);
+    let cook_file = |image: &Path| cook_image_file(image, &folder.cooked(), None, true, false);
     let missing = cook_file(&folder.path("missing.png"));
     assert_fails_as(missing, NotFound, "cannot open image");
     let empty = cook_file(&folder.write("empty.png", ""));
@@ -159,12 +159,12 @@ fn audio_decoding_and_cooking_fail_with_the_reason() {
 
     let folder = ContentFolder::new();
     let (missing, cooked) = (folder.path("missing.wav"), folder.cooked());
-    let no_file = cook_sound(&missing, &cooked, "");
+    let no_file = cook_sound(&missing, &cooked, None);
     assert_fails_as(no_file, NotFound, "cannot open audio source");
-    let bad_key = cook_sound(&missing, &cooked, "music/x");
+    let bad_key = cook_sound(&missing, &cooked, Some("music/x"));
     assert_fails_as(bad_key, InvalidData, "content root");
     let bad = folder.write("bad.wav", "not audio at all");
-    assert_fails(cook_sound(&bad, &cooked, ""), "bad.wav: ");
+    assert_fails(cook_sound(&bad, &cooked, None), "bad.wav: ");
 }
 
 /// A folder in the place of the manifest cannot be replaced by a file.
@@ -178,10 +178,10 @@ fn a_cook_names_the_cooked_file_or_manifest_it_cannot_write() {
     let folder = ContentFolder::new();
     let tone = folder.write("tone.wav", silent_wav(480));
     let not_a_folder = folder.write("not_a_folder", "x");
-    let cooked = cook_sound(&tone, &not_a_folder, "");
+    let cooked = cook_sound(&tone, &not_a_folder, None);
     assert_fails_as(cooked, IoFailed, "failed writing cooked file");
     block_manifest(&folder);
-    let cooked = cook_sound(&tone, &folder.cooked(), "");
+    let cooked = cook_sound(&tone, &folder.cooked(), None);
     assert_fails_as(cooked, IoFailed, "failed writing manifest");
 }
 
@@ -215,7 +215,7 @@ fn a_damaged_manifest_fails_every_cook_and_stays_as_it_is() {
     let model = Triangle::default().cook(&folder);
     assert_fails_as(model, ErrorCode::InvalidData, "is not valid JSON");
     let tone = folder.write("tone.wav", silent_wav(16));
-    let sound = cook_sound(&tone, &folder.cooked(), "");
+    let sound = cook_sound(&tone, &folder.cooked(), None);
     assert_fails_as(sound, ErrorCode::InvalidData, "is not valid JSON");
     assert_eq!(fs::read_to_string(manifest).unwrap(), DAMAGED);
 }
@@ -229,7 +229,7 @@ fn cooks_running_at_the_same_time_all_end_up_in_the_manifest() {
         for index in 0..COOK_COUNT {
             scope.spawn(move || {
                 let tone = folder.write(&format!("tone_{index}.wav"), silent_wav(480 + index));
-                cook_sound(&tone, &folder.cooked(), &key(index)).unwrap();
+                cook_sound(&tone, &folder.cooked(), Some(&key(index))).unwrap();
             });
         }
     });
@@ -448,27 +448,27 @@ fn a_missing_or_unreadable_model_or_motion_is_named() {
     use ErrorCode::{InvalidData, NotFound};
     let folder = ContentFolder::new();
     let missing = folder.path("missing.gltf");
-    let no_file = folder.try_cook_model(&missing, "");
+    let no_file = folder.try_cook_model(&missing, KEY);
     assert_fails_as(no_file, NotFound, "does not exist");
     let bad_key = folder.try_cook_model(&missing, "models/x");
     assert_fails_as(bad_key, InvalidData, "content root");
-    let broken = folder.try_cook_model(&folder.write("broken.gltf", "{ not json"), "");
+    let broken = folder.try_cook_model(&folder.write("broken.gltf", "{ not json"), KEY);
     assert_fails_as(broken, InvalidData, "loadGltf failed");
 
     let (motion, model) = (folder.path("dance.vmd"), folder.path("model.gltf"));
     let cook = |model_prefix: &str| {
         let options = VmdCookOptions {
-            model_prefix: model_prefix.to_owned(),
+            model_prefix: Some(model_prefix.to_owned()),
             ..VmdCookOptions::default()
         };
         cook_vmd_file(&motion, &model, &folder.cooked(), &options)
     };
-    assert_fails_as(cook(""), NotFound, "cannot open motion");
+    assert_fails_as(cook(KEY), NotFound, "cannot open motion");
     folder.write("dance.vmd", "Vocaloid Motion Data 0002");
-    assert_fails_as(cook(""), NotFound, "cannot open model");
+    assert_fails_as(cook(KEY), NotFound, "cannot open model");
     assert_fails_as(cook("models/m"), InvalidData, "content root");
     folder.write("model.gltf", "{}");
-    assert_fails_as(cook(""), InvalidData, "dance.vmd: not a VMD file");
+    assert_fails_as(cook(KEY), InvalidData, "dance.vmd: not a VMD file");
 }
 
 #[test]
@@ -513,7 +513,7 @@ fn an_accessor_that_reaches_past_its_data_is_refused() {
         let text = fs::read_to_string(&model).unwrap();
         assert!(text.contains(right));
         fs::write(&model, text.replacen(right, wrong, 1)).unwrap();
-        let cooked = folder.try_cook_model(&model, "");
+        let cooked = folder.try_cook_model(&model, KEY);
         assert_fails_as(cooked, ErrorCode::InvalidData, expected);
     }
 }

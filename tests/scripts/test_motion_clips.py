@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/capture/motion_clips.py and motion_clip_effect.py (CTest `plana_motion_clips_test`): the quick
+"""Test for scripts/capture/motion_clips.py and motion_clip_effect.py: the quick
 pelvis reader agrees with the retargeter, faults are judged against people at the same speed, and a clip that is never
 played or never missed is called out. Needs numpy and Pillow (CI's Linux jobs install them); does not run the engine."""
 

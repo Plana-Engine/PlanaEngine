@@ -172,7 +172,7 @@ fn raw_gltf_json_comes_from_text_or_a_glb_or_the_reason_it_cannot() {
     assert!(binary.get("asset").is_object());
 
     let folder = ContentFolder::new();
-    let missing = folder.try_cook_model(&folder.path("none.gltf"), "");
+    let missing = folder.try_cook_model(&folder.path("none.gltf"), "engine://models/none");
     assert_fails(missing, "does not exist");
     assert_fails(extract_raw_gltf_json(b""), "is empty");
     assert_fails(

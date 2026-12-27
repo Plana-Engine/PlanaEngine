@@ -14,6 +14,7 @@ use plana_runtime::game_library::{GameLibrary, library_file_name};
 const SEARCHED_LEVELS: usize = 4;
 
 pub struct OpenGame {
+    pub library: GameLibrary,
     pub game: Box<dyn Game>,
     pub project: GameProject,
 }
@@ -66,6 +67,10 @@ pub fn open_game(name: &str) -> Result<OpenGame> {
         let message = format!("the game '{name}' is built for an older engine: cargo build");
         return Err(Error::new(ErrorCode::Refused, message));
     }
-    let (_, game) = GameLibrary::open(&library)?;
-    Ok(OpenGame { game, project })
+    let (library, game) = GameLibrary::open(&library)?;
+    Ok(OpenGame {
+        library,
+        game,
+        project,
+    })
 }

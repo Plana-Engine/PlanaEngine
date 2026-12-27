@@ -1,5 +1,8 @@
 //! The sample as a player plays it.
 
+// The rules for game code: a test reads and writes files and plays many games at once.
+#![allow(clippy::disallowed_methods)]
+
 mod content;
 mod course;
 mod motion;

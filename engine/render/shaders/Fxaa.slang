@@ -19,9 +19,11 @@ float3 AntiAlias(float2 Uv) {
 
     float2 InverseResolution = Push.InverseResolution;
     float LumaM = SampleLuma(RgbM);
-    float LumaN = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(0.0, -InverseResolution.y), 0.0).rgb);
+    float LumaN = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(0.0, -InverseResolution.y),
+        0.0).rgb);
     float LumaS = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(0.0, InverseResolution.y), 0.0).rgb);
-    float LumaW = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(-InverseResolution.x, 0.0), 0.0).rgb);
+    float LumaW = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(-InverseResolution.x, 0.0),
+        0.0).rgb);
     float LumaE = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(InverseResolution.x, 0.0), 0.0).rgb);
 
     float LumaMin = min(LumaM, min(min(LumaN, LumaS), min(LumaW, LumaE)));
@@ -33,12 +35,16 @@ float3 AntiAlias(float2 Uv) {
     }
 
     float LumaNW =
-        SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(-InverseResolution.x, -InverseResolution.y), 0.0).rgb);
+        SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(-InverseResolution.x, -InverseResolution.y),
+            0.0).rgb);
     float LumaNE =
-        SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(InverseResolution.x, -InverseResolution.y), 0.0).rgb);
+        SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(InverseResolution.x, -InverseResolution.y),
+            0.0).rgb);
     float LumaSW =
-        SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(-InverseResolution.x, InverseResolution.y), 0.0).rgb);
-    float LumaSE = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(InverseResolution.x, InverseResolution.y), 0.0).rgb);
+        SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(-InverseResolution.x, InverseResolution.y),
+            0.0).rgb);
+    float LumaSE = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv +
+        float2(InverseResolution.x, InverseResolution.y), 0.0).rgb);
 
     float2 Direction;
     Direction.x = -((LumaNW + LumaNE) - (LumaSW + LumaSE));

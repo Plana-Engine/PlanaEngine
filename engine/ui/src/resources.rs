@@ -154,6 +154,13 @@ pub struct UiRequestedAction {
     pub row: Option<UiRowPlace>,
 }
 
+impl UiRequestedAction {
+    /// Index of the list item whose row the control is in.
+    pub fn item(&self) -> Option<usize> {
+        self.row.map(|row| row.item as usize)
+    }
+}
+
 #[derive(Clone, Debug, Default, Resource)]
 #[resource(key = UiKey)]
 pub struct UiInputResult {

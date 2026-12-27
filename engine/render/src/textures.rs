@@ -146,6 +146,11 @@ impl TextureTable {
         }
     }
 
+    /// Without those that are no assets.
+    pub fn count(&self) -> usize {
+        self.cached.len()
+    }
+
     /// Puts in a texture that is no asset. It stays until `remove`.
     pub fn add(&mut self, texture: &wgpu::Texture) -> u32 {
         let index = self.places.find_free();
@@ -209,8 +214,12 @@ impl TextureTable {
         match upload(uploads.gpu, texture) {
             Ok(texture) => {
                 let places = &mut self.places;
-                let index = *cached.index.get_or_insert_with(|| places.find_free());
+                let index = places.find_free();
                 places.fill(index, &texture);
+                // A new place tells the sky that it has another panorama.
+                if let Some(old) = cached.index.replace(index) {
+                    places.clear(old);
+                }
             }
             Err(error) => log::warn!("The texture '{path}' is not shown: {error}"),
         }

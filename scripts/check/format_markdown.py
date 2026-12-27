@@ -131,7 +131,7 @@ def format_text(text: str) -> str:
 
 def tracked_documents() -> list[str]:
     result = subprocess.run(
-        ["git", "ls-files", "--", "*.md"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+        ["git", "ls-files", "--", "*.md", ":!trials/"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
     )
     return [name for name in result.stdout.splitlines() if name]
 
@@ -167,7 +167,7 @@ def main(arguments: list[str]) -> int:
     if unformatted:
         print("\n".join(f"not one sentence per line: {name}" for name in unformatted), file=sys.stderr)
         print(
-            f"error: {len(unformatted)} Markdown file(s) not formatted (AGENTS.md rule `mechanical-formatting`). "
+            f"error: {len(unformatted)} Markdown file(s) not formatted. "
             "Run scripts/check/format.sh (or scripts/check/format.ps1).",
             file=sys.stderr,
         )

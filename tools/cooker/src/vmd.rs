@@ -13,7 +13,6 @@ use crate::format::{
 use crate::skeleton::{self, JointOrder, NodeTree};
 use crate::vrm;
 use plana_asset::animation::AnimationClip;
-use plana_asset::manifest::check_asset_key;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
@@ -701,9 +700,10 @@ fn tick_times(last_frame: u32, rate_hz: f32) -> Vec<f32> {
 
 #[derive(Clone)]
 pub struct VmdCookOptions {
-    pub key: String,
-    /// Cooked key prefix of the target model. Morph channels target its mesh 0, the converter's single mesh.
-    pub model_prefix: String,
+    /// `None` = "engine://motions/<file name>".
+    pub key: Option<String>,
+    /// What the keys of the cooked model start with. `None` = "engine://models/<file name>".
+    pub model_prefix: Option<String>,
     pub sample_rate_hz: f32,
     pub translation_tolerance: f32,
     pub rotation_tolerance: f32,
@@ -714,8 +714,8 @@ pub struct VmdCookOptions {
 impl Default for VmdCookOptions {
     fn default() -> Self {
         Self {
-            key: String::new(),
-            model_prefix: String::new(),
+            key: None,
+            model_prefix: None,
             sample_rate_hz: 60.0,
             translation_tolerance: 1e-4,
             rotation_tolerance: 1e-4,
@@ -1004,6 +1004,7 @@ fn camera_values(
 pub fn bake_vmd_motion(
     vmd: &[u8],
     model_gltf_json: &[u8],
+    model_prefix: &str,
     options: &VmdCookOptions,
 ) -> Result<(AnimationClip, VmdCookStats)> {
     let motion = parse_vmd(vmd)?;
@@ -1036,13 +1037,9 @@ pub fn bake_vmd_motion(
         clip,
         stats: VmdCookStats::default(),
     };
-    let model = if options.model_prefix.is_empty() {
-        "model"
-    } else {
-        &options.model_prefix
-    };
     baker.bake_bones();
-    baker.bake_morphs(&files::cooked_mesh_key(model, 0));
+    // The converter puts everything into one mesh.
+    baker.bake_morphs(&files::cooked_mesh_key(model_prefix, 0));
     baker.bake_camera();
     baker.bake_lights();
     baker.bake_ik();
@@ -1069,35 +1066,23 @@ pub fn cook_vmd_file(
     output: &Path,
     options: &VmdCookOptions,
 ) -> Result<VmdCookSummary> {
-    for key in [&options.key, &options.model_prefix] {
-        if !key.is_empty() {
-            check_asset_key(key)?;
-        }
-    }
+    let key = files::choose_key(options.key.as_deref(), "motions", vmd)?;
+    let model_prefix = files::choose_model_prefix(options.model_prefix.as_deref(), model)?;
     let vmd_bytes = read_file(vmd).context("cannot open motion")?;
     let model_bytes = read_file(model).context("cannot open model")?;
-    let resolved = VmdCookOptions {
-        model_prefix: files::resolve_model_prefix(&options.model_prefix, model),
-        ..options.clone()
-    };
-    let (mut clip, stats) =
-        bake_vmd_motion(&vmd_bytes, &model_bytes, &resolved).context(path_text(vmd))?;
+    let (mut clip, stats) = bake_vmd_motion(&vmd_bytes, &model_bytes, &model_prefix, options)
+        .context(path_text(vmd))?;
     clip.clip_name = path_text(Path::new(vmd.file_stem().unwrap_or_default()));
 
-    let rate = format!("{:.6}", resolved.sample_rate_hz);
+    let rate = format!("{:.6}", options.sample_rate_hz);
     let source = [
         &vmd_bytes,
         &model_bytes,
-        resolved.model_prefix.as_bytes(),
+        model_prefix.as_bytes(),
         rate.as_bytes(),
     ]
     .concat();
     let cooked = cook_animation_data(&clip, format::content_hash(&source))?;
-    let key = if options.key.is_empty() {
-        format!("engine://motions/{}", files::file_name_text(vmd))
-    } else {
-        options.key.clone()
-    };
     let file =
         files::write_cooked_asset(output, &key, AssetKind::Animation, &cooked, options.force)?;
     Ok(VmdCookSummary {

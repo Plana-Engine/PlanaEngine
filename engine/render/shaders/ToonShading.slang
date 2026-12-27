@@ -600,11 +600,14 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float FirstShade = smoothstep(0.10, 0.26, SecondaryRampU);
     if (Globals.HasToonRampAtlas != 0u) {
         const float RowIndex = float(min(Role, 7u));
-        const float4 PrimaryBand = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp, float2(FormRampU, (RowIndex + 0.5) / 24.0), 0.0);
+        const float4 PrimaryBand = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+            float2(FormRampU, (RowIndex + 0.5) / 24.0), 0.0);
         RampLit = PrimaryBand.a;
         BaseTint = PrimaryBand.rgb;
-        FirstShade = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp, float2(SecondaryRampU, (RowIndex + 8.5) / 24.0), 0.0).a;
-        HighlightTint = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp, float2(0.5, (RowIndex + 16.5) / 24.0), 0.0).rgb;
+        FirstShade = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+            float2(SecondaryRampU, (RowIndex + 8.5) / 24.0), 0.0).a;
+        HighlightTint = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+            float2(0.5, (RowIndex + 16.5) / 24.0), 0.0).rgb;
     }
     // A hard shade edge reads as gloss, so rough cloth gets a wide one.
     RampLit = lerp(RampLit, smoothstep(0.15, 0.85, FormRampU), RoughFabric) * EffectiveShadow;

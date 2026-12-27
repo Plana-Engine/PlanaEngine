@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when the current branch breaks the stacked pull request workflow (scripts/check/pre_pr_check.ps1, step stack).
+"""Fails when the current branch breaks the stacked pull request workflow (scripts/check/pre_pr_check.py, step stack).
 
 A change that needs another open pull request is built on top of that pull request's branch (stacked):
   1. Branch from the lower pull request's branch, push, and open the upper one against main as a draft

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Test for scripts/check/check_python_names.py (CTest `plana_check_python_names_test`): Python names follow the banned
-abbreviation list of scripts/check/check_style.py, and the repository's own scripts pass. Standard library only."""
+"""Test for scripts/check/check_python_names.py: Python names follow the banned
+abbreviation list of scripts/check/check_slang.py, and the repository's own scripts pass. Standard library only."""
 
 import os
 import sys

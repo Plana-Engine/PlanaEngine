@@ -73,7 +73,8 @@ fn every_module_of_the_engine_is_a_known_category() {
     let modules = concat!(env!("CARGO_MANIFEST_DIR"), "/../../engine");
     for module in std::fs::read_dir(modules).unwrap() {
         let module = module.unwrap().path();
-        if !module.join("Cargo.toml").exists() {
+        // The library that games link has all modules and no code of its own.
+        if !module.join("Cargo.toml").exists() || module.ends_with("engine_library") {
             continue;
         }
         // Only puts the others together.

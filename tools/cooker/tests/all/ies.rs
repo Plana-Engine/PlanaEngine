@@ -124,14 +124,14 @@ fn an_ies_file_becomes_a_linear_lookup_texture_without_mips() {
     assert!(is_image_extension(".ies"));
     let key = "engine://lights/ies/downlight.ies";
     let source = content().join("lights/ies/downlight.ies");
-    let summary = cook_image_file(&source, &folder.cooked(), key, false, false).unwrap();
+    let summary = cook_image_file(&source, &folder.cooked(), Some(key), false, false).unwrap();
     assert_eq!((summary.width, summary.height), (128, 1));
     let texture = folder.load::<Texture>(key);
     assert_eq!(texture.header.pixel_format, PixelFormat::Rgba16Float);
     assert_eq!(texture.header.mip_levels, 1);
 
     let broken = folder.write("broken.ies", "IESNA:LM-63-2002\nno tilt line\n");
-    let refused = cook_image_file(&broken, &folder.cooked(), "", false, false);
+    let refused = cook_image_file(&broken, &folder.cooked(), None, false, false);
     let error = assert_fails(refused, "broken.ies");
     assert!(error.message.contains("TILT"));
 }

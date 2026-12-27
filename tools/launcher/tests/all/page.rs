@@ -75,5 +75,6 @@ fn the_program_knows_every_action_of_the_page() {
     }
     let get = PageAction::parse(r#"{"Action": "get", "Product": "ui"}"#);
     assert_eq!(get, Ok(PageAction::Get("ui".to_owned())));
+    assert!(PageAction::parse(r#"{"Action": "get"}"#).is_err());
     assert!(PageAction::parse(r#"{"Action": "dance"}"#).is_err());
 }

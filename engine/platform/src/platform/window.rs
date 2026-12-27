@@ -235,8 +235,11 @@ impl Window {
             .capture(held.contains(KeyCode::MouseLeft) || held.contains(KeyCode::MouseRight));
     }
 
-    pub fn drawable(&self) -> DrawableWindow {
-        DrawableWindow(Arc::new(SendWrapper::new(Held::new(self.handle.clone()))))
+    pub fn drawable(&self) -> Option<DrawableWindow> {
+        // Without a screen SDL gives no handle for a surface.
+        let driver = self.handle.subsystem().current_video_driver();
+        let is_shown = !["dummy", "offscreen"].contains(&driver);
+        is_shown.then(|| DrawableWindow(Arc::new(SendWrapper::new(Held::new(self.handle.clone())))))
     }
 
     pub fn safe_area(&self, state: &State) -> WindowSafeArea {

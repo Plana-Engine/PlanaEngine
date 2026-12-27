@@ -64,6 +64,9 @@ impl ImportKind {
     }
 
     /// `None` for a file that is not imported, which `explain_refused` tells more of.
+    pub fn of_file(source: &Path) -> Option<Self> {
+        Self::of_extension(&lower_extension(source))
+    }
     pub fn of_extension(extension: &str) -> Option<Self> {
         let is_known = |kind: &Self| {
             let mut known = kind.extensions().iter();
@@ -186,7 +189,7 @@ fn quoted(names: impl IntoIterator<Item = String>) -> String {
 }
 
 /// The files below the folder of a .gltf that it names, which come with it.
-fn list_gltf_companions(source: &Path) -> Result<Vec<PathBuf>> {
+pub fn list_gltf_companions(source: &Path) -> Result<Vec<PathBuf>> {
     let files = list_gltf_files(source)?;
     let is_outside = |file: &&PathBuf| {
         let mut parts = file.components();
