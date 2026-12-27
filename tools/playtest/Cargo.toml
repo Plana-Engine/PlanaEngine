@@ -17,6 +17,7 @@ plana_platform.workspace = true
 plana_render.workspace = true
 plana_rhi.workspace = true
 plana_runtime.workspace = true
+plana_ui.workspace = true
 plana_world.workspace = true
 tempfile.workspace = true
 

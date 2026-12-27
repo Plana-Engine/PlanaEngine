@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bytemuck::NoUninit;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::json::Json;
+use plana_core::json_object;
 use wgpu::Features;
 
 use crate::bind_groups::BindGroups;
@@ -121,6 +123,28 @@ fn find_card(
     .map_err(|error| unusable(format!("No graphics card with Vulkan was found: {error}")))
 }
 
+fn check_features(adapter: &wgpu::Adapter) -> Result<()> {
+    let missing = needed_features() - adapter.features();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let mut names = missing
+        .iter_names()
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    names.sort_unstable();
+    Err(unusable(format!(
+        "{} cannot run the engine. It lacks {}. A newer driver may help.",
+        adapter.get_info().name,
+        names.join(", ")
+    )))
+}
+
+/// Whether this PC can run the engine. Takes a second or more where the driver is not loaded yet.
+pub fn check_graphics() -> Result<()> {
+    check_features(&find_card(&open_vulkan(false), None)?)
+}
+
 impl Gpu {
     /// The graphics card works on one frame while the CPU prepares the next.
     pub const FRAMES_IN_FLIGHT: usize = 2;
@@ -155,19 +179,7 @@ impl Gpu {
 
     fn open_on(adapter: &wgpu::Adapter, config: GpuConfig) -> Result<Self> {
         let info = adapter.get_info();
-        let missing = needed_features() - adapter.features();
-        if !missing.is_empty() {
-            let mut names = missing
-                .iter_names()
-                .map(|(name, _)| name)
-                .collect::<Vec<_>>();
-            names.sort_unstable();
-            return Err(unusable(format!(
-                "{} cannot run the engine. It lacks {}. A newer driver may help.",
-                info.name,
-                names.join(", ")
-            )));
-        }
+        check_features(adapter)?;
         let features = needed_features() | (useful_features() & adapter.features());
         let (device, queue) = vulkan::open_device(
             adapter,
@@ -214,6 +226,20 @@ impl Gpu {
             frames_in_flight: FramesInFlight::default(),
             fault,
         })
+    }
+
+    /// How much memory of the graphics card buffers and textures take. `None` where the driver manages it.
+    pub fn used_bytes(&self) -> Option<u64> {
+        let report = self.device.generate_allocator_report()?;
+        Some(report.total_allocated_bytes)
+    }
+
+    pub fn inspect(&self) -> Json {
+        json_object! {
+            "Name": self.adapter.name.as_str(),
+            "Driver": self.adapter.driver_info.as_str(),
+            "RayTracing": self.ray_tracing == RayTracing::Supported,
+        }
     }
 
     /// Fails with the first thing that went wrong on the device since the last call. After `ErrorCode::DeviceLost` only

@@ -29,6 +29,8 @@ import time
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "content"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dev"))
+from built_program import find_built_program  # noqa: E402
 from entity_uuid import entity_uuid  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -59,17 +61,6 @@ VIEWS = (
     "LightComplexity",
     "ScreenReflections",
 )
-
-
-def default_exe():
-    names = ("plana.exe",) if os.name == "nt" else ("plana",)
-    presets = ("windows-debug", "windows-release") if os.name == "nt" else ("headless-debug", "headless-release")
-    for preset in presets:
-        for name in names:
-            path = os.path.join(ROOT, "build", preset, "bin", name)
-            if os.path.isfile(path):
-                return path
-    return None
 
 
 def git_describe():
@@ -163,7 +154,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--label", default=None, help="output folder name under --out-root (default: git short rev)")
     parser.add_argument("--out-root", default=os.path.join(ROOT, "scratch", "lookdev"))
-    parser.add_argument("--exe", default=None, help="plana executable (default: first built preset under build/)")
+    parser.add_argument("--exe", default=None, help="plana executable (default: the newest that cargo built)")
     parser.add_argument("--content-root", default=os.path.join(ROOT, "content"))
     parser.add_argument("--scene-dir", default="engine://scenes", help="folder holding lookdev_<preset>.scene.json")
     parser.add_argument("--presets", default=",".join(PRESETS))
@@ -187,9 +178,9 @@ def main():
     args.views = split_list(args.views, VIEWS, "view")
     args.settle = max(1, args.settle)
 
-    exe = args.exe or default_exe()
-    if exe is None or not os.path.isfile(exe):
-        sys.exit("plana executable not found; build first or pass --exe")
+    exe, why_not = (args.exe, None) if args.exe else find_built_program()
+    if exe is None:
+        sys.exit(why_not)
     exe = os.path.abspath(exe)  # Windows CreateProcess does not resolve a relative path with directories
     content_root = os.path.abspath(args.content_root)
     label = args.label or git_describe()

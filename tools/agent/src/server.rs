@@ -144,6 +144,8 @@ impl Drop for AgentServer {
 struct Gate {
     token: String,
     claim: EngineClaim,
+    /// Empty without one.
+    game: String,
     service: AgentService,
     http: StreamableHttpService<AgentService, NeverSessionManager>,
     stopping: CancellationToken,
@@ -164,6 +166,11 @@ impl Gate {
         Self {
             token,
             claim: commands.claim().clone(),
+            game: commands
+                .runtime()
+                .game_name()
+                .unwrap_or_default()
+                .to_owned(),
             service,
             http: StreamableHttpService::new(
                 move || Ok(for_request.clone()),
@@ -283,7 +290,11 @@ impl Gate {
             }
         }
         let program = std::env::current_exe().unwrap_or_default();
-        let result = json_object! { "Authenticated": true, "Executable": path_text(&program) };
+        let result = json_object! {
+            "Authenticated": true,
+            "Executable": path_text(&program),
+            "Game": self.game.as_str(),
+        };
         let answer = json_object! { "jsonrpc": "2.0", "id": id.clone(), "result": result };
         Some(Ok((answer, held)))
     }

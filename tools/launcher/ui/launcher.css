@@ -268,7 +268,7 @@ h2 {
   position: absolute;
   inset: 0 auto 0 0;
   width: 440px;
-  padding: 118px 44px 0;
+  padding: 96px 44px 0;
   background: var(--panel);
 }
 
@@ -283,7 +283,7 @@ h2 {
 }
 
 .setup h2 {
-  margin-top: 44px;
+  margin-top: 28px;
 }
 
 .folder {
@@ -316,6 +316,7 @@ dl {
 }
 
 dd {
+  text-align: right;
   color: var(--text);
 }
 
@@ -365,14 +366,18 @@ dd {
   cursor: default;
 }
 
-#menu-button {
+.square {
   width: 60px;
   height: 60px;
   border-radius: 4px;
   background: var(--panel);
 }
 
-#menu-button:hover,
+.square:disabled {
+  color: #6e7078;
+}
+
+.square:hover:not(:disabled),
 #menu-button[aria-expanded="true"] {
   background: #2b2d34;
 }

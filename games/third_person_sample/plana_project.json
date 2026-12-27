@@ -5,15 +5,8 @@
   "DefaultScene": "game://scenes/third_person_sample.scene.json",
   "Description": "마네킹 캐릭터로 걷고 달리고 점프하는 기본 3인칭 레벨입니다.",
   "DisplayName": "3인칭 샘플",
-  "Executable": "plana_third_person_sample",
   "FixedTickHz": 60,
-  "GravityMps2": 9.81,
   "Languages": ["ko"],
-  "MaxContacts": 10240,
-  "MaxPhysicsBodies": 65536,
-  "ModuleClass": "plana::games::third_person_sample::ThirdPersonSampleModule",
-  "ModuleHeader": "plana/games/third_person_sample/ThirdPersonSampleModule.h",
-  "ModuleTarget": "plana_third_person_sample_lib",
   "UiReferenceHeightPixels": 1080,
   "UiReferenceWidthPixels": 1920
 }

@@ -205,7 +205,9 @@ pub fn serve_stdio(commands: &mut EditorCommands) -> Result<()> {
     let stopped = stopping.clone();
     let network = Network::start(stopping, async move {
         let transport = rmcp::transport::io::stdio();
-        let served = serve_directly_with_ct(service, transport, None, stopped.clone());
+        // The end of the input cancels the token of this one client.
+        let serving = stopped.child_token();
+        let served = serve_directly_with_ct(service, transport, None, serving);
         _ = served.waiting().await;
         tokio::select! {
             () = stopped.cancelled() => {}

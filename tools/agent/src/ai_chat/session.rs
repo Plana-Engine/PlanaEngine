@@ -655,23 +655,21 @@ impl ChatSession {
         let Some(agent) = &self.agent else {
             return;
         };
-        let method = match () {
-            () if agent.can.load_session => "session/load",
-            () if agent.can.resume_session => "session/resume",
-            () => {
-                if self.session_id.is_some() {
-                    let text = format!(
-                        "{} cannot continue a saved conversation; starting a new one",
-                        self.name()
-                    );
-                    self.transcript.push(EntryKind::Status, text);
-                }
-                return self.open_new_session();
-            }
-        };
         if self.session_id.is_none() {
             return self.open_new_session();
         }
+        let method = if agent.can.load_session {
+            "session/load"
+        } else if agent.can.resume_session {
+            "session/resume"
+        } else {
+            let text = format!(
+                "{} cannot continue a saved conversation; starting a new one",
+                self.name()
+            );
+            self.transcript.push(EntryKind::Status, text);
+            return self.open_new_session();
+        };
         let params = self.session_params();
         self.request_in_session(method, params, Request::ContinueSession);
     }

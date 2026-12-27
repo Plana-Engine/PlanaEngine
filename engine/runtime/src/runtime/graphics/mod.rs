@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use log::{info, warn};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::json::Json;
 use plana_platform::file_system::{FileSystem, user_data_folder};
 use plana_platform::files::Files;
 use plana_platform::platform::Platform;
@@ -137,6 +138,24 @@ impl Graphics {
 impl Runtime {
     pub fn has_graphics(&self) -> bool {
         self.graphics.is_some()
+    }
+
+    /// What the renderer had to do in the last frame. Null without one.
+    pub(super) fn inspect_renderer(&self) -> Json {
+        let Some(graphics) = &self.graphics else {
+            return Json::Null;
+        };
+        let mut state = graphics.renderer.inspect();
+        let (width, height) = self.picture_size();
+        state.set("Width", width);
+        state.set("Height", height);
+        state.set("Pictures", graphics.pictures);
+        state
+    }
+
+    /// `None` without a renderer.
+    pub(super) fn gpu(&self) -> Option<&Gpu> {
+        Some(self.graphics.as_ref()?.renderer.gpu())
     }
 
     /// The last picture shows all that it should: the renderer has its shaders, and every asset in view is loaded.
