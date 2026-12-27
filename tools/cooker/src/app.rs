@@ -1,10 +1,11 @@
 //! The command line of the cooker.
 
+use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
 use plana_core::logging::{self, History, Level};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use crate::files::{self, CookedFile, MODEL_EXTENSIONS};
+use crate::files::{self, CookedFile};
 use crate::format::VideoHeader;
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
 use crate::packager::{self, GamePackageOptions};
@@ -432,8 +433,7 @@ fn find_model_sources(directory: &Path, prefix: &str) -> Result<Vec<ModelSource>
             let path = entry.path();
             if entry.file_type()?.is_dir() {
                 add_files(&path, found)?;
-            } else if path.is_file()
-                && MODEL_EXTENSIONS.contains(&files::lower_extension(&path).as_str())
+            } else if path.is_file() && MODEL_EXTENSIONS.contains(&lower_extension(&path).as_str())
             {
                 found.push(path);
             }
@@ -534,7 +534,7 @@ fn cook_failure(file: &Path, error: &plana_core::error::Error) -> String {
 }
 
 fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>, String> {
-    let extension = files::lower_extension(file);
+    let extension = lower_extension(file);
     let name = files::file_name_text(file);
     let cooked = match extension.as_str() {
         ".wav" | ".flac" | ".mp3" | ".ogg" => cook_audio(options, file).map(|()| Vec::new()),

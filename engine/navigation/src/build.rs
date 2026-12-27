@@ -34,7 +34,7 @@ pub(crate) fn build_navmesh(
     }
     let origin = navigation.origin();
     let boxes = obstacles.iter().map(|(obstacle, place)| ObstacleBox {
-        center: place.position.offset_from(origin).to_f32(),
+        center: place.position.offset_from(origin).as_vec3(),
         half_extents: obstacle.half_extents_m,
     });
     navigation.update_obstacles(boxes.collect());

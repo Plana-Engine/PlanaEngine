@@ -87,7 +87,7 @@ GpuDecal LoadDecal(GpuSceneGlobals Globals, uint Slot) {
 float FindBankWetness(GpuDecal Decal, float3 Local) {
     const float2 Uv = float2(0.5 + 0.5 * Local.x, 0.5 - 0.5 * Local.y);
     const float WetHeight =
-        TableTexture(uint(Decal.UpAndBanks.w) - 1u).SampleLevel(Uv, 0.0).r;
+        TableTexture(uint(Decal.UpAndBanks.w) - 1u).SampleClamped(Uv).r;
     const float AboveWaterM = (-Local.z - WetHeight) / length(Decal.Forward.xyz);
     const float SplashedM = 0.03;
     const float SoakedM = 0.18;

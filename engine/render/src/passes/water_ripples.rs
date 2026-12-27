@@ -40,7 +40,7 @@ fn corner_around(center: WorldPosition) -> WorldPosition {
 
 fn gpu_contact(contact: &WaterContact, corner: WorldPosition) -> GpuWaterContact {
     let origin = WorldPosition::new(corner.x, contact.surface_y, corner.z);
-    let center: Vec3 = contact.center.offset_from(origin).to_f32();
+    let center: Vec3 = contact.center.offset_from(origin).as_vec3();
     GpuWaterContact {
         center_and_half_width: center.extend(contact.half_width_m).to_array(),
         moved_and_half_height: contact.moved_m.extend(contact.half_height_m).to_array(),
@@ -152,7 +152,7 @@ impl WaterRipples {
 
     pub fn fill(&self, globals: &mut GpuSceneGlobals, camera: WorldPosition) {
         if self.life_left_sec > 0.0 {
-            let corner = self.corner.offset_from(camera).to_f32();
+            let corner = self.corner.offset_from(camera).as_vec3();
             globals.has_water_ripple = 1;
             globals.water_ripple_corner = Vec2::new(corner.x, corner.z).to_array();
         }

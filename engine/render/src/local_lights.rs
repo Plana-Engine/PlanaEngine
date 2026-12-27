@@ -2,6 +2,7 @@
 
 use plana_core::math::{self, Mat4, Vec3, Vec4, safe_normalize};
 
+use crate::assets::SlotFinder;
 use crate::camera::{Camera, cube_face_view};
 use crate::gpu_types::{
     GpuInstanceData, GpuLocalLight, GpuLocalShadow, GpuSceneGlobals, INSTANCE_FLAG_LIGHT_SOURCE,
@@ -10,7 +11,8 @@ use crate::gpu_types::{
 };
 use crate::light_clusters::{ClusterView, Clusters, Sphere};
 use crate::local_shadow_atlas::{ShadowCandidate, ShadowTile, append_shadow_tiles};
-use crate::scene::{LocalLight, LocalLightShape, RenderScene};
+use crate::reflection_probes::distance_to_box;
+use crate::scene::{LocalLight, LocalLightShape, ReflectionProbe, RenderScene};
 use crate::settings::VolumetricSettings;
 
 /// Tiles of the shadow atlas; a light to all sides takes six.
@@ -88,6 +90,8 @@ pub struct LocalShadowView {
 pub struct LocalLights {
     pub order: LightOrder,
     pub lights: Vec<GpuLocalLight>,
+    /// The same with the shadows of the lamps around the probe that is captured in this frame.
+    pub lights_around_probe: Vec<GpuLocalLight>,
     /// In the space of the view.
     spheres: Vec<Sphere>,
     toon_key_light: Option<u32>,
@@ -98,10 +102,16 @@ pub struct LocalLights {
 }
 
 impl LocalLights {
-    pub fn of_scene(scene: &RenderScene, camera: &Camera) -> Self {
+    pub fn of_scene(
+        scene: &RenderScene,
+        camera: &Camera,
+        captured_probe: Option<&ReflectionProbe>,
+        slots: &mut SlotFinder<'_>,
+    ) -> Self {
         let mut placed = Self {
             order: LightOrder::new(&scene.local_lights),
             lights: Vec::new(),
+            lights_around_probe: Vec::new(),
             spheres: Vec::new(),
             toon_key_light: None,
             shadow_views: Vec::new(),
@@ -116,19 +126,35 @@ impl LocalLights {
             .collect();
         let view = camera.camera_relative_view();
         for &light in &sorted {
-            placed.add(light, camera, &view);
+            placed.add(light, camera, &view, slots);
         }
-        placed.place_shadows(
-            &sorted,
-            camera,
-            scene.local_light_settings.max_shadowed_lights,
-        );
+        let max_lights = scene.local_light_settings.max_shadowed_lights;
+        let mut tiles = Vec::new();
+        let seen = placed.lights_in_view(&sorted, camera);
+        let views = placed.place_shadows(&sorted, &mut tiles, &seen, max_lights);
+        fill_shadow_views(&mut placed.lights, views);
+        if let Some(probe) = captured_probe {
+            let around = placed.lights_around(&sorted, camera, probe);
+            let is_new =
+                |light: &ShadowCandidate| !tiles.iter().any(|tile| tile.light == light.light);
+            let around: Vec<_> = around.into_iter().filter(is_new).collect();
+            let views = placed.place_shadows(&sorted, &mut tiles, &around, max_lights);
+            placed.lights_around_probe.clone_from(&placed.lights);
+            fill_shadow_views(&mut placed.lights_around_probe, views);
+        }
+        // Only the view of the frame has beams.
         placed.choose_beams(&sorted, camera, &scene.volumetrics);
         placed
     }
 
-    fn add(&mut self, light: &LocalLight, camera: &Camera, view: &Mat4) {
-        let position = light.position.offset_from(camera.world_origin).to_f32();
+    fn add(
+        &mut self,
+        light: &LocalLight,
+        camera: &Camera,
+        view: &Mat4,
+        slots: &mut SlotFinder<'_>,
+    ) {
+        let position = light.position.offset_from(camera.world_origin).as_vec3();
         let range_m = math::max(light.range_m, 0.01);
         let direction = safe_normalize(light.direction, Vec3::FORWARD);
         let radiance = light.color * math::max(light.intensity, 0.0);
@@ -155,7 +181,9 @@ impl LocalLights {
                 gpu.direction_and_cos_outer[3] = cos_outer;
                 gpu.spot_params[0] = cos_inner;
                 gpu.spot_params[1] = 1.0 / math::max(cos_inner - cos_outer, 1.0e-4);
-                gpu.cookie_right_and_texture = right.extend(0.0).to_array();
+                let cookie = slots.texture(&spot.cookie_texture);
+                gpu.cookie_right_and_texture = right.extend(cookie).to_array();
+                gpu.ies_profile[0] = slots.texture(&spot.light_profile);
                 sphere = Sphere::around_cone(position, direction, range_m, spot.outer_cone_radians);
                 if spot.toon_key_light && self.toon_key_light.is_none() {
                     self.toon_key_light = Some(self.lights.len() as u32);
@@ -176,43 +204,76 @@ impl LocalLights {
                 ];
             }
         }
-        sphere.center = view.transform_point(sphere.center);
+        sphere.center = view.transform_point3(sphere.center);
         self.lights.push(gpu);
         self.spheres.push(sphere);
     }
 
-    fn place_shadows(&mut self, sorted: &[&LocalLight], camera: &Camera, max_lights: u32) {
+    /// Those with shadows, the ones that are large in the picture first.
+    fn lights_in_view(&self, sorted: &[&LocalLight], camera: &Camera) -> Vec<ShadowCandidate> {
         let view = ClusterView::of_camera(camera);
-        let candidates: Vec<_> = (0..)
+        (0..)
             .zip(sorted)
             .zip(self.lights.iter().zip(&self.spheres))
             .filter(|((_, light), (_, sphere))| light.cast_shadows && sphere.is_in_view(&view))
             .map(|((index, light), (gpu, _))| ShadowCandidate {
                 light: index,
                 priority: size_on_screen(gpu),
-                needs_cube: !matches!(light.shape, LocalLightShape::Spot(_)),
+                needs_cube: needs_cube(light),
             })
-            .collect();
-        let mut tiles = Vec::new();
-        append_shadow_tiles(
-            &mut tiles,
-            &candidates,
-            max_lights,
-            MAX_LOCAL_SHADOWS,
-            self.atlas_resolution,
-        );
-        for tile in tiles {
+            .collect()
+    }
+
+    /// Those with shadows that shine into the room of a probe. Without a shadow their light would pass through its walls
+    /// into the capture.
+    fn lights_around(
+        &self,
+        sorted: &[&LocalLight],
+        camera: &Camera,
+        probe: &ReflectionProbe,
+    ) -> Vec<ShadowCandidate> {
+        let center = probe.position.offset_from(camera.world_origin).as_vec3();
+        let lights = (0..).zip(sorted).zip(&self.lights);
+        lights
+            .filter(|((_, light), _)| light.cast_shadows)
+            .filter_map(|((index, light), gpu)| {
+                let [x, y, z, range_m] = gpu.position_and_range;
+                let from_probe = Vec3::new(x, y, z) - center;
+                let reaches_room = distance_to_box(from_probe, probe) < range_m;
+                reaches_room.then(|| ShadowCandidate {
+                    light: index,
+                    // Never above zero, so that they take the smallest tiles, which must not come before larger ones.
+                    priority: -from_probe.length() / range_m,
+                    needs_cube: needs_cube(light),
+                })
+            })
+            .collect()
+    }
+
+    /// Gives lights the tiles that are left. Returns the first shadow view of each that got some.
+    fn place_shadows(
+        &mut self,
+        sorted: &[&LocalLight],
+        tiles: &mut Vec<ShadowTile>,
+        candidates: &[ShadowCandidate],
+        max_lights: u32,
+    ) -> Vec<(u32, usize)> {
+        let resolution = self.atlas_resolution;
+        append_shadow_tiles(tiles, candidates, max_lights, MAX_LOCAL_SHADOWS, resolution);
+        let mut first_views = Vec::new();
+        for tile in &tiles[self.shadow_views.len()..] {
             let light = sorted[tile.light as usize];
-            let gpu = &mut self.lights[tile.light as usize];
+            let gpu = &self.lights[tile.light as usize];
             if tile.face == 0 {
-                gpu.spot_params[3] = self.shadow_views.len() as f32;
+                first_views.push((tile.light, self.shadow_views.len()));
             }
             self.shadow_views.push(LocalShadowView {
-                view_projection: shadow_view_projection(light, gpu, &tile),
-                tile,
+                view_projection: shadow_view_projection(light, gpu, tile),
+                tile: *tile,
                 leaves_out_light_sources: light.source_area_m2 > 0.0,
             });
         }
+        first_views
     }
 
     fn choose_beams(&mut self, sorted: &[&LocalLight], camera: &Camera, fog: &VolumetricSettings) {
@@ -261,6 +322,11 @@ impl LocalLights {
             .collect()
     }
 
+    /// A light shines on toon characters as the sun does, and some light throws shadows.
+    pub fn has_shadowed_key_light(&self) -> bool {
+        self.toon_key_light.is_some() && !self.shadow_views.is_empty()
+    }
+
     /// The side of the shadow atlas that this frame needs.
     pub fn atlas_resolution(&self) -> Option<u32> {
         (!self.shadow_views.is_empty()).then_some(self.atlas_resolution)
@@ -294,6 +360,16 @@ impl LocalLights {
 fn size_on_screen(light: &GpuLocalLight) -> f32 {
     let [x, y, z, range_m] = light.position_and_range;
     range_m / Vec3::new(x, y, z).length().max(0.5)
+}
+
+fn needs_cube(light: &LocalLight) -> bool {
+    !matches!(light.shape, LocalLightShape::Spot(_))
+}
+
+fn fill_shadow_views(lights: &mut [GpuLocalLight], first_views: Vec<(u32, usize)>) {
+    for (light, view) in first_views {
+        lights[light as usize].spot_params[3] = view as f32;
+    }
 }
 
 fn shadow_view_projection(light: &LocalLight, gpu: &GpuLocalLight, tile: &ShadowTile) -> Mat4 {

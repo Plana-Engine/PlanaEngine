@@ -650,7 +650,7 @@ struct IblBakePushConstants {
     IblBakeMode Mode = IblBakeMode::Sky;
     u32 FaceIndex = 0;
     u32 SampleCount = 64;
-    u32 HasSky = 0;
+    u32 SkyTextureBindless = 0xFFFFFFFFu;
     u32 HasSkyTable = 0;
     f32 SkyYawRadians = 0.0f;
     u32 PanoramaCubeDimension = 0;

@@ -72,7 +72,7 @@ fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
         assert!(socket_joint(name) < bind_model.len());
     }
     let back = avatar.socket("BackSocket").unwrap();
-    let back_m = bind_model[socket_joint("BackSocket")].transform_point(back.local_offset);
+    let back_m = bind_model[socket_joint("BackSocket")].transform_point3(back.local_offset);
     assert!(back_m.z > 0.10);
 
     let happy = avatar.expression(ExpressionPreset::Happy).unwrap();
@@ -281,7 +281,7 @@ fn vrm0_model() -> Vec<u8> {
     for (index, (bone, node_name, parent, from_parent)) in VRM0_BONES.into_iter().enumerate() {
         let parent_place = parent.map_or(Vec3::ZERO, |parent| places[parent]);
         places.push(parent_place + Vec3::from(from_parent));
-        inverse_binds.extend(Mat4::translation(-places[index]).to_columns());
+        inverse_binds.extend(Mat4::from_translation(-places[index]).to_cols_array());
         human_bones.push(json_object! {"bone": bone, "node": index});
         let children: Vec<u32> = (0..VRM0_BONES.len() as u32)
             .filter(|&child| VRM0_BONES[child as usize].2 == Some(index))

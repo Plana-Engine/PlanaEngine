@@ -34,7 +34,7 @@ impl EmitterSlots {
     fn spawn(&mut self, spawn: &ParticleSpawn) -> GpuParticleSpawn {
         let count = spawn.count.min(self.count());
         let from_anchor = |place: WorldPosition| {
-            let offset = place.offset_from(self.anchor).to_f32();
+            let offset = place.offset_from(self.anchor).as_vec3();
             offset.extend(0.0).to_array()
         };
         let packed = GpuParticleSpawn {

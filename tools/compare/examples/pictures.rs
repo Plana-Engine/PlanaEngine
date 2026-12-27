@@ -8,14 +8,15 @@ use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_core::json::Json;
-use plana_core::math::{Mat4, Quat, Vec3, Vec4, WorldPosition};
+use plana_core::math::{Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_platform::file_system::{FileSystem, FileSystemConfig};
 use plana_render::scene::{
-    BonePaletteList, BonePaletteSlice, BuiltinMesh, FaceFrame, MorphWeight, ObjectShape, Placement,
-    Poses, RenderScene, SceneObject, ShadingOverride, SkinnedBones,
+    BonePaletteList, BonePaletteSlice, BuiltinMesh, FaceFrame, GiVolume, LocalLight,
+    LocalLightShape, MorphWeight, ObjectShape, Placement, Poses, ReflectionProbe, RenderScene,
+    SceneObject, ShadingOverride, SkinnedBones, SpotLight,
 };
-use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
+use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, ToonSettings};
 use plana_render::{Picture, Renderer};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
 
@@ -40,7 +41,7 @@ fn position(value: &Json) -> WorldPosition {
 
 fn rotation(value: &Json) -> Quat {
     vector4(value).map_or(Quat::IDENTITY, |turn| {
-        Quat::angle_axis(turn.w, turn.xyz().normalize())
+        Quat::from_axis_angle(turn.xyz().normalize(), turn.w)
     })
 }
 
@@ -50,12 +51,19 @@ fn turn_off_effects(scene: &mut RenderScene, effects: &Json) {
         effects.any(|effect| effect.as_str() == Some(name))
     };
     let post = &mut scene.post_process;
-    post.anti_aliasing = AntiAliasingMode::None;
+    post.anti_aliasing = if has("temporal") {
+        AntiAliasingMode::Taa
+    } else {
+        AntiAliasingMode::None
+    };
     post.auto_exposure_enabled = false;
     if !has("contact_shadows") {
         scene.environment.contact_shadow_length_m = 0.0;
     }
-    if !has("screen_reflections") {
+    if has("screen_reflections") {
+        // They come from the averaged picture.
+        post.anti_aliasing = AntiAliasingMode::Taa;
+    } else {
         post.screen_reflections.quality = ScreenReflectionQuality::Off;
     }
     post.ambient_occlusion.enabled = has("ambient_occlusion");
@@ -74,6 +82,27 @@ fn turn_off_effects(scene: &mut RenderScene, effects: &Json) {
     }
     if !has("outline") {
         toon.outline.enabled = false;
+    }
+    if has("rich_toon_look") {
+        toon_look(&mut scene.toon);
+    }
+}
+
+/// What the default look leaves off.
+fn toon_look(toon: &mut ToonSettings) {
+    let look = &mut toon.shading;
+    look.eyes.layers_blend = 1.0;
+    look.hair_shine.strand_split = 0.6;
+    look.hair_shine.fine_strand_strength = 0.5;
+    look.hair_shine.shade_spherical_blend = 0.4;
+    look.shine.fabric_roughness_look_blend = 0.7;
+    look.shine.fabric_fiber_ratio = 0.3;
+    look.light.shade_sky_color_blend = 0.5;
+    look.light.skin_warming_ratio = 0.5;
+    for row in &mut toon.ramp_rows {
+        row.first_shade_tint = Vec3::new(0.7, 0.5, 0.6);
+        row.first_shade_amount_ratio = 0.45;
+        row.second_shade_amount_ratio = 0.3;
     }
 }
 
@@ -137,7 +166,58 @@ fn add_object(scene: &mut RenderScene, from: &Json, bone_count: u32) {
     scene.objects.push(object);
 }
 
-fn make_scene(from: &Json) -> RenderScene {
+fn add_lights(scene: &mut RenderScene, from: &Json) {
+    let numbered = |key| (1..).zip(from.get(key).elements());
+    let extents = |from: &Json| vector(from.get("half_extents")).expect("the size of a box");
+    for (id, light) in numbered("lights") {
+        let shape = match light.get("type").as_str() {
+            Some("spot") => LocalLightShape::Spot(SpotLight {
+                inner_cone_radians: light.get("inner_cone").as_f32().unwrap_or(0.4),
+                outer_cone_radians: light.get("outer_cone").as_f32().unwrap_or(0.6),
+                toon_key_light: light.get("toon_key").as_bool().unwrap_or(false),
+                ..SpotLight::default()
+            }),
+            Some("rect") => {
+                let [width, height] = numbers(light.get("half_size")).expect("a size");
+                LocalLightShape::Rect {
+                    half_size_m: Vec2::new(width as f32, height as f32),
+                    two_sided: false,
+                }
+            }
+            _ => LocalLightShape::Point,
+        };
+        let made = LocalLight::new(shape, position(light.get("position")));
+        scene.local_lights.push(LocalLight {
+            direction: vector(light.get("direction")).unwrap_or(made.direction),
+            right: vector(light.get("right")).unwrap_or(made.right),
+            color: vector(light.get("color")).unwrap_or(made.color),
+            intensity: light.get("intensity").as_f32().unwrap_or(made.intensity),
+            range_m: light.get("range").as_f32().unwrap_or(made.range_m),
+            cast_shadows: light.get("shadows").as_bool().unwrap_or(false),
+            entity_id: id,
+            ..made
+        });
+    }
+    for (entity_id, volume) in numbered("gi_volumes") {
+        scene.gi_volumes.push(GiVolume {
+            entity_id,
+            position: position(volume.get("position")),
+            half_extents_m: extents(volume),
+            probe_spacing_m: volume.get("spacing").as_f32().unwrap_or(1.0),
+        });
+    }
+    for (entity_id, probe) in numbered("reflection_probes") {
+        scene.reflection_probes.push(ReflectionProbe {
+            entity_id,
+            position: position(probe.get("position")),
+            half_extents_m: extents(probe),
+            blend_distance_m: probe.get("blend_distance").as_f32().unwrap_or(1.0),
+            recapture_serial: 0,
+        });
+    }
+}
+
+fn make_scene(from: &Json, bones: &Json) -> RenderScene {
     let mut scene = RenderScene::default();
     let camera = from.get("camera");
     scene.camera.world_origin = position(camera.get("position"));
@@ -148,9 +228,17 @@ fn make_scene(from: &Json) -> RenderScene {
     if let Some(to_sun) = vector(from.get("to_sun")) {
         scene.direction_to_sun = to_sun.normalize();
     }
+    if let Some(sky_intensity) = from.get("sky_intensity").as_f32() {
+        scene.environment.sky_intensity = sky_intensity;
+    }
+    if let Some(texture) = from.get("sky_texture").as_str() {
+        texture.clone_into(&mut scene.environment.sky_texture_path);
+        scene.environment.sky_yaw_radians = from.get("sky_yaw").as_f32().unwrap_or(0.0);
+    }
     turn_off_effects(&mut scene, from.get("effects"));
+    add_lights(&mut scene, from);
 
-    let bones = from.get("bones").elements().iter();
+    let bones = bones.elements().iter();
     let matrices: Vec<Mat4> = bones
         .map(|bone| {
             let places: [f64; 16] = numbers(bone).expect("a matrix");
@@ -208,21 +296,27 @@ fn main() -> Result<(), Box<dyn Error>> {
     let assets = AssetManager::new(Arc::new(files));
     assets.load_manifest("engine://cooked/asset_manifest.json")?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let shaders = ShaderCompiler {
-        program: find_shader_compiler().ok_or("the Slang compiler is not here")?,
+    let program = find_shader_compiler().ok_or("the Slang compiler is not here")?;
+    let shaders = || ShaderCompiler {
+        program: program.clone(),
         shader_folder: root.join("engine/render/shaders"),
         cache_folder: root.join("target/tmp/shader_cache"),
     };
-    let gpu = Gpu::open(GpuConfig {
-        validation: true,
-        shaders,
-    })?;
-    let mut renderer = Renderer::new(gpu)?;
     for (name, from) in scenes.members() {
         let size = |key: &str| from.get(key).as_u32().expect("the size of a picture");
-        let scene = make_scene(from);
-        renderer.forget_last_frame();
-        for _ in 0..from.get("frames").as_u32().unwrap_or(3) {
+        // A new one for each, as light probes and the exposure of toon characters come from the frames before.
+        let gpu = Gpu::open(GpuConfig {
+            validation: true,
+            shaders: shaders(),
+            pipeline_cache_file: None,
+        })?;
+        let mut renderer = Renderer::new(gpu)?;
+        let frame_count = from.get("frames").as_u32().unwrap_or(3);
+        let bones = from.get("bones");
+        let first_bones = from.find("first_bones").unwrap_or(bones);
+        for frame in 1..=frame_count {
+            let is_last = frame == frame_count;
+            let scene = make_scene(from, if is_last { bones } else { first_bones });
             renderer.draw(&scene, &assets, (size("width"), size("height")))?;
         }
         save(&out.join(format!("{name}.png")), &renderer.read_picture()?)?;

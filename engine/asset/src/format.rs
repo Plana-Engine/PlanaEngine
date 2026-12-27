@@ -26,7 +26,6 @@ pub mod chunk {
         TEXTURE_HEADER = b"TXHD"; TEXTURE_MIP = b"MIPS";
         MATERIAL_HEADER = b"MTHD"; JSON_METADATA = b"META";
         SKELETON_HEADER = b"SKHD"; SKELETON_JOINTS = b"SKJT"; SKELETON_NAMES = b"SKNM"; SKELETON_MMD_RIG = b"SKMR";
-        CLOTH_VERTICES = b"CLVT"; CLOTH_INDICES = b"CLIX"; CLOTH_UNDERLAY = b"CLUL";
         ANIMATION_HEADER = b"ANHD"; ANIMATION_CHANNELS = b"ANCH"; ANIMATION_TIMES = b"ANTM";
         ANIMATION_VALUES = b"ANVL"; ANIMATION_JOINT_NAMES = b"ANJN"; ANIMATION_CUTS = b"ANCT";
         AUDIO_HEADER = b"AUHD"; AUDIO_PACKETS = b"APKT";
@@ -287,29 +286,6 @@ impl Default for SkinnedVertex {
         }
     }
 }
-
-/// A particle of the simulated cloth, in the skeleton's bind pose. The skin is where the bones hold it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
-#[repr(C)]
-pub struct ClothVertex {
-    pub position_m: [f32; 3],
-    /// The way along the cloth to where it is sewn on. 0 for a vertex that only follows the bones.
-    pub hanging_length_m: f32,
-    pub skin: SkinnedVertex,
-}
-const _: () = assert!(size_of::<ClothVertex>() == 32);
-
-/// A point on the clothes or the skin under the cloth, in the skeleton's bind pose. The cloth stays outside it.
-#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
-#[repr(C)]
-pub struct ClothUnderlay {
-    pub position_m: [f32; 3],
-    pub gap_m: f32,
-    pub normal: [f32; 3],
-    pub padding0: f32,
-    pub skin: SkinnedVertex,
-}
-const _: () = assert!(size_of::<ClothUnderlay>() == 48);
 
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 #[repr(C)]
@@ -870,6 +846,18 @@ impl<'a> Container<'a> {
     pub fn content_hash(&self) -> Uuid {
         let [high, low] = self.header.content_hash;
         Uuid { high, low }
+    }
+
+    /// Whether the bytes are those that were cooked. Reads the whole file.
+    pub fn is_undamaged(&self) -> bool {
+        let header = ContainerHeader {
+            content_hash: [0; 2],
+            source_hash: [0; 2],
+            ..self.header
+        };
+        let mut hashed = self.bytes.to_vec();
+        hashed[..size_of::<ContainerHeader>()].copy_from_slice(bytemuck::bytes_of(&header));
+        content_hash(&hashed) == self.content_hash()
     }
 
     /// Nothing when the bytes end before the chunk does.

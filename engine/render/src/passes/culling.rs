@@ -51,6 +51,15 @@ impl Culling {
         })
     }
 
+    /// The draws of every list, and how many each has.
+    pub fn lists(&self) -> [&wgpu::Buffer; 2] {
+        [&self.draws, &self.counts]
+    }
+
+    pub fn instance_count(&self) -> u32 {
+        self.instance_count
+    }
+
     fn first_draw(&self, list: DrawList) -> u32 {
         list.index() * self.instance_count
     }

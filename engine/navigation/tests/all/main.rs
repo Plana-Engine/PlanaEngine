@@ -109,7 +109,7 @@ impl Level {
     /// The corners from one side of the wall to the other.
     fn way_across(&self) -> Vec<Vec3> {
         let navigation = self.navigation();
-        let on_mesh = |at| place(at).offset_from(navigation.origin()).to_f32();
+        let on_mesh = |at| place(at).offset_from(navigation.origin()).as_vec3();
         let mesh = navigation.mesh().expect("a mesh");
         mesh.find_path(on_mesh([-3.0, 0.0, -3.0]), on_mesh([3.0, 0.0, -3.0]))
     }

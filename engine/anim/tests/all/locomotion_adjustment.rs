@@ -161,8 +161,8 @@ fn the_chest_tips_toward_the_hill_it_climbs_but_not_on_the_way_down() {
 /// The left foot ahead of the hips and the right one behind.
 fn stride_pose() -> Vec<JointTransform> {
     let mut pose = bind_pose(&leg_skeleton());
-    pose[LEFT_THIGH as usize].rotation = Quat::angle_axis(0.18, Vec3::RIGHT);
-    pose[RIGHT_THIGH as usize].rotation = Quat::angle_axis(-0.18, Vec3::RIGHT);
+    pose[LEFT_THIGH as usize].rotation = Quat::from_axis_angle(Vec3::RIGHT, 0.18);
+    pose[RIGHT_THIGH as usize].rotation = Quat::from_axis_angle(Vec3::RIGHT, -0.18);
     pose
 }
 

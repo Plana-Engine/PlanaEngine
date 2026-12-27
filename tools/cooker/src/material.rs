@@ -7,6 +7,7 @@ use crate::format::{self, AssetKind, Chunk, Cooked, TextureSlot, chunk};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::material::Material;
 use plana_asset::material_rule::{apply_material_rule, is_material_rule_field};
+use plana_asset::source_files::MATERIAL_SUFFIX;
 use plana_core::asset_path::check_form;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -17,7 +18,6 @@ use plana_core::reflect::NamedEnum;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
 
-const FILE_SUFFIX: &str = ".material.json";
 const INSTANCE_SCHEMA_VERSION: u32 = 1;
 const MAX_PARENT_DEPTH: usize = 16;
 const OWN_KEYS: [&str; 4] = ["SchemaVersion", "Parent", "CustomShader", "SourceName"];
@@ -43,7 +43,7 @@ pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cook
 
 pub fn is_material_file_name(file_name: &str) -> bool {
     let lower = file_name.to_ascii_lowercase();
-    lower.len() > FILE_SUFFIX.len() && lower.ends_with(FILE_SUFFIX)
+    lower.len() > MATERIAL_SUFFIX.len() && lower.ends_with(MATERIAL_SUFFIX)
 }
 
 fn texture_key_of(slot: TextureSlot) -> String {
@@ -254,7 +254,7 @@ pub fn cook_material_file(
     };
     check_asset_key(&key)?;
     let source_name = if is_material_file_name(&file_name) {
-        file_name[..file_name.len() - FILE_SUFFIX.len()].to_owned()
+        file_name[..file_name.len() - MATERIAL_SUFFIX.len()].to_owned()
     } else {
         input
             .file_stem()

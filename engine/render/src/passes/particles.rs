@@ -116,7 +116,7 @@ pub fn transparent_items(
     camera: WorldPosition,
 ) -> impl Iterator<Item = TransparentItem> {
     emitters.iter().enumerate().map(move |(index, emitter)| {
-        let offset = emitter.origin.offset_from(camera).to_f32();
+        let offset = emitter.origin.offset_from(camera).as_vec3();
         TransparentItem {
             what: Transparent::Emitter(index),
             sort_priority: emitter.sort_priority,
@@ -320,6 +320,7 @@ impl Particles {
         }
         let (run_slots, run_of) = count_runs(source.runs, &scene.particle_emitters);
         let mut emitters = Vec::new();
+        let mut ray_instance_count = 0;
         for (emitter, run) in scene.particle_emitters.iter().zip(run_of) {
             let textures = load_textures(gpu, source.manager, assets, emitter);
             let slots = self.slots.of(emitter);
@@ -344,6 +345,8 @@ impl Particles {
                     packed.first_mesh_instance =
                         instances.add_particles(&parts, &assets.materials, packed.capacity);
                     packed.instances_per_particle = parts.len() as u32;
+                    packed.first_ray_instance = ray_instance_count;
+                    ray_instance_count += packed.capacity;
                 }
             }
             emitters.push(packed);
@@ -397,7 +400,7 @@ impl Particles {
         let camera_moved = camera
             .world_origin
             .offset_from(view.previous.camera)
-            .to_f32();
+            .as_vec3();
         self.frame = Some(ParticleFrame {
             keys: scene
                 .particle_emitters
@@ -430,11 +433,13 @@ impl Particles {
     }
 
     /// Particles that are meshes, before the culling. No group of the scene may be in use, as it has the instances too.
+    /// `ray_instances`: of `SceneRays`, if there are rays in this frame.
     pub fn record_meshes(
         &self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         instances: &wgpu::Buffer,
+        ray_instances: Option<&wgpu::Buffer>,
     ) -> Result<()> {
         let Some(frame) = self.frame.as_ref().filter(|frame| frame.has_meshes) else {
             return Ok(());
@@ -446,7 +451,7 @@ impl Particles {
             ("State", (&self.slots.states.buffer).into()),
             ("Stats", (&buffers.counts.buffer).into()),
             ("Instance", instances.into()),
-            ("RayInstances", BindResource::Nothing),
+            ("RayInstances", ray_instances.into()),
         ];
         let own = self.pipelines.update_meshes.bind(gpu, 3, &reads)?;
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -456,6 +461,7 @@ impl Particles {
         pass.set_bind_group(3, &own, &[]);
         let constants = ParticleSimulatePushConstants {
             mesh_pass: 1,
+            has_ray_instances: u32::from(ray_instances.is_some()),
             ..frame.constants
         };
         self.record_steps(&mut pass, frame, constants, |pass| {
@@ -502,13 +508,7 @@ impl Particles {
             return Ok(());
         };
         let buffers = &self.buffers;
-        let optional = |is_used: bool, buffer| {
-            if is_used {
-                BindResource::Buffer(buffer)
-            } else {
-                BindResource::Nothing
-            }
-        };
+        let optional = |is_used: bool, buffer| BindResource::from(is_used.then_some(buffer));
         let ribbons = optional(frame.has_ribbons, &buffers.ribbons.buffer);
         let drawn = [
             ("Emitter", (&buffers.emitters.buffer).into()),

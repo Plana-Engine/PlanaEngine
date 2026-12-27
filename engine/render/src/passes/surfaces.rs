@@ -7,8 +7,8 @@ use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, TargetTexture};
 
 use super::culling::Culling;
-use super::{SharedGroups, clear, color_attachment};
-use crate::draw_lists::{DrawList, SurfaceKind};
+use super::{SharedGroups, color_attachment};
+use crate::draw_lists::{DrawList, Moment, SurfaceKind};
 use crate::geometry::Geometry;
 use crate::gpu_types::{
     GpuInstanceData, PASS_FLAG_APPLY_FOG, PASS_FLAG_NO_SCENE_DEPTH,
@@ -27,6 +27,8 @@ pub struct SurfaceTargets {
     pub velocity: TargetTexture,
     pub depth: TargetTexture,
     pub normal_roughness: TargetTexture,
+    /// Of the surfaces in `normal_roughness` once glass is among them.
+    pub reflector_depth: Option<TargetTexture>,
     pub reactive: TargetTexture,
     /// The surfaces and the sky without what is transparent, for surface code that looks through itself.
     pub behind: TargetTexture,
@@ -39,6 +41,7 @@ impl SurfaceTargets {
             velocity: gpu.target("velocity", size, VELOCITY_FORMAT),
             depth: gpu.target("depth", size, DEPTH_FORMAT),
             normal_roughness: gpu.target("normal and roughness", size, NORMAL_ROUGHNESS_FORMAT),
+            reflector_depth: None,
             reactive: gpu.target("reactive", size, REACTIVE_FORMAT),
             behind: gpu.target("scene behind", size, HDR_FORMAT),
         }
@@ -103,6 +106,8 @@ pub struct SurfaceDraws<'a> {
     pub geometry: &'a Geometry,
     pub culling: &'a Culling,
     pub instances: &'a Instances,
+    /// Nothing is listed late without occlusion culling.
+    pub has_late: bool,
     pub mode: VisualizationMode,
 }
 
@@ -154,6 +159,11 @@ impl Surfaces {
         Ok(())
     }
 
+    /// For what shows through hair.
+    pub fn through_hair(&self, mode: VisualizationMode) -> &SidedPipelines {
+        &self.colors(mode).through_hair
+    }
+
     /// The code that gives surfaces their color.
     fn colors(&self, mode: VisualizationMode) -> &SurfaceShaders {
         match &self.debug_views {
@@ -168,17 +178,24 @@ impl Surfaces {
         shared: &SharedGroups,
         draws: &SurfaceDraws<'_>,
         targets: &SurfaceTargets,
+        moment: Moment,
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("depth"),
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &targets.depth.view,
                 depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
+                    load: match moment {
+                        Moment::Early => wgpu::LoadOp::Clear(1.0),
+                        Moment::Late => wgpu::LoadOp::Load,
+                    },
                     store: wgpu::StoreOp::Store,
                 }),
                 stencil_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0),
+                    load: match moment {
+                        Moment::Early => wgpu::LoadOp::Clear(0),
+                        Moment::Late => wgpu::LoadOp::Load,
+                    },
                     store: wgpu::StoreOp::Store,
                 }),
             }),
@@ -189,7 +206,7 @@ impl Surfaces {
             pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
             ..Default::default()
         };
-        draws.draw_kinds(&mut pass, shared, &constants, |kind| {
+        draws.draw_kinds(&mut pass, shared, &constants, &[moment], |kind| {
             let pipelines = if kind.cut_out {
                 self.shaders.ordinary.get(SurfaceUse::Depth)
             } else {
@@ -197,6 +214,9 @@ impl Surfaces {
             };
             pipelines.get(kind.double_sided)
         });
+        if moment == Moment::Late {
+            return;
+        }
         for draw in draws.instances.custom_opaque() {
             let pipeline = pipeline_of(&self.shaders, draw, SurfaceUse::Depth);
             draws.draw_single(&mut pass, shared, pipeline, draw, constants);
@@ -230,12 +250,52 @@ impl Surfaces {
             pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
             ..Default::default()
         };
-        draws.draw_kinds(&mut pass, shared, &constants, |kind| {
+        draws.draw_kinds(&mut pass, shared, &constants, draws.moments(), |kind| {
             let pipelines = self.shaders.ordinary.get(SurfaceUse::NormalRoughness);
             pipelines.get(kind.double_sided)
         });
         for draw in draws.instances.custom_opaque() {
             let pipeline = pipeline_of(&self.shaders, draw, SurfaceUse::NormalRoughness);
+            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+        }
+    }
+
+    /// Puts the front panes of glass over the surfaces of `record_normal_roughness`, for reflections.
+    pub fn record_glass_normal_roughness(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        shared: &SharedGroups,
+        draws: &SurfaceDraws<'_>,
+        targets: &SurfaceTargets,
+        depth: &TargetTexture,
+        glass: &[&SingleDraw],
+    ) {
+        encoder.copy_texture_to_texture(
+            targets.depth.texture.as_image_copy(),
+            depth.texture.as_image_copy(),
+            depth.texture.size(),
+        );
+        let image = &targets.normal_roughness.view;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("normal and roughness of glass"),
+            color_attachments: &[Some(color_attachment(image, None))],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &depth.view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        draws.geometry.set_on(&mut pass);
+        let constants = PbrPushConstants {
+            pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
+            ..Default::default()
+        };
+        for draw in glass {
+            let pipeline = pipeline_of(&self.shaders, draw, SurfaceUse::GlassNormalRoughness);
             draws.draw_single(&mut pass, shared, pipeline, draw, constants);
         }
     }
@@ -265,7 +325,7 @@ impl Surfaces {
         draws.geometry.set_on(&mut pass);
         let constants = PbrPushConstants::default();
         let shaders = self.colors(draws.mode);
-        draws.draw_kinds(&mut pass, shared, &constants, |kind| {
+        draws.draw_kinds(&mut pass, shared, &constants, draws.moments(), |kind| {
             let pipelines = shaders.ordinary.get(SurfaceUse::lit(kind.toon));
             pipelines.get(kind.double_sided)
         });
@@ -282,11 +342,23 @@ impl Surfaces {
                 pass_flags: PASS_FLAG_WIREFRAME,
                 ..Default::default()
             };
-            draws.draw_kinds(&mut pass, shared, &constants, |_| edges);
+            draws.draw_kinds(&mut pass, shared, &constants, draws.moments(), |_| edges);
         }
 
-        shared.set_for_drawing(&mut pass, &self.sky);
-        let constants = SkyboxPushConstants { shows_sun_disc: 1 };
+        self.draw_sky(&mut pass, shared, true);
+    }
+
+    /// Behind the surfaces that are already in the pass.
+    pub fn draw_sky(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        shared: &SharedGroups,
+        shows_sun_disc: bool,
+    ) {
+        shared.set_for_drawing(pass, &self.sky);
+        let constants = SkyboxPushConstants {
+            shows_sun_disc: u32::from(shows_sun_disc),
+        };
         pass.set_immediates(0, bytemuck::bytes_of(&constants));
         pass.draw(0..3, 0..1);
     }
@@ -332,8 +404,13 @@ fn pipeline_of<'a>(
 }
 
 impl SurfaceTargets {
+    pub fn prepare_reflector_depth(&mut self, gpu: &Gpu, size: (u32, u32)) {
+        self.reflector_depth
+            .get_or_insert_with(|| gpu.target("reflector depth", size, DEPTH_FORMAT));
+    }
+
     /// Not written, so the shaders may read it at the same time.
-    fn depth_to_test(&self) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+    pub fn depth_to_test(&self) -> wgpu::RenderPassDepthStencilAttachment<'_> {
         wgpu::RenderPassDepthStencilAttachment {
             view: &self.depth.view,
             depth_ops: None,
@@ -341,37 +418,59 @@ impl SurfaceTargets {
         }
     }
 
-    /// Before the first transparent surface of a frame.
-    pub fn start_transparent(&self, encoder: &mut wgpu::CommandEncoder, looks_behind: bool) {
-        clear(encoder, &self.reactive.view);
-        if looks_behind {
-            encoder.copy_texture_to_texture(
-                self.color.texture.as_image_copy(),
-                self.behind.texture.as_image_copy(),
-                self.color.texture.size(),
-            );
-        }
+    /// For the surface code that looks through itself.
+    pub fn copy_behind(&self, encoder: &mut wgpu::CommandEncoder) {
+        encoder.copy_texture_to_texture(
+            self.color.texture.as_image_copy(),
+            self.behind.texture.as_image_copy(),
+            self.color.texture.size(),
+        );
     }
 }
 
 impl SurfaceDraws<'_> {
+    fn moments(&self) -> &'static [Moment] {
+        if self.has_late {
+            &[Moment::Early, Moment::Late]
+        } else {
+            &[Moment::Early]
+        }
+    }
+
     fn draw_kinds<'p>(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         shared: &SharedGroups,
         constants: &PbrPushConstants,
+        moments: &[Moment],
         pipeline: impl Fn(SurfaceKind) -> &'p RenderPipeline,
     ) {
         for (kind, present) in SurfaceKind::all().zip(self.instances.has_kind) {
             if present {
                 shared.set_for_drawing(pass, pipeline(kind));
                 pass.set_immediates(0, bytemuck::bytes_of(constants));
-                self.culling.draw(pass, DrawList::Surfaces(kind));
+                for moment in moments {
+                    self.culling.draw(pass, DrawList::Surfaces(kind, *moment));
+                }
             }
         }
     }
 
-    fn draw_single(
+    pub fn draw_list(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        shared: &SharedGroups,
+        pipeline: &RenderPipeline,
+        constants: &PbrPushConstants,
+        list: DrawList,
+    ) {
+        self.geometry.set_on(pass);
+        shared.set_for_drawing(pass, pipeline);
+        pass.set_immediates(0, bytemuck::bytes_of(constants));
+        self.culling.draw(pass, list);
+    }
+
+    pub fn draw_single(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         shared: &SharedGroups,

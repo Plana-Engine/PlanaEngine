@@ -183,6 +183,17 @@ impl<S: Stage> Scheduler<S> {
             .iter()
             .position(|entry| entry.system.name == name)
     }
+    /// The system that `after` and `before` mean: by its name, or by its function when that was added once, since a
+    /// game adds functions of the engine under names of its own.
+    fn index_of_ordered(&self, name: &str) -> Option<usize> {
+        self.index_of(name).or_else(|| {
+            let mut added = self
+                .systems()
+                .filter(|(_, system)| system.function == name)
+                .map(|(index, _)| index);
+            added.next().filter(|_| added.next().is_none())
+        })
+    }
     pub fn has(&self, name: &str) -> bool {
         self.index_of(name).is_some()
     }
@@ -279,7 +290,7 @@ impl<S: Stage> Scheduler<S> {
             let after = system.after.iter().map(|name| (name, true));
             for (name, runs_after) in after.chain(system.before.iter().map(|name| (name, false))) {
                 let relation = if runs_after { "after" } else { "before" };
-                let Some(other) = self.index_of(name) else {
+                let Some(other) = self.index_of_ordered(name) else {
                     bail!(
                         "system '{}' runs {relation} unknown system '{name}'",
                         system.name

@@ -10,6 +10,7 @@ use plana_core::{NamedEnum, bail, json_object};
 use plana_platform::files::Files;
 use plana_world::Resource;
 use plana_world::components::Name;
+use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{Stage, StageRules};
 use plana_world::world::{Service, World};
@@ -22,7 +23,7 @@ use crate::list::sync_lists;
 use crate::localization::{
     EDITOR_STRING_TABLE_FOLDER, check_language_code, check_same_args, localized_text, read_language,
 };
-use crate::pictures::{Pictures, UiDrawing, UiImage, UiImageResolver, UiVideoPlayer};
+use crate::pictures::{Pictures, UiDrawing, UiImage, UiImageResolver, UiShownVideo, UiVideoFrame};
 use crate::resources::{
     FileOrder, InputFocus, NodeTree, UiCamera, UiDrawOutput, UiInput, UiInputMode, UiInputResult,
     UiLocale, UiSafeArea, UiScale, UiScreens, UiStringTable, UiTime, UiViewport, UiWorldView,
@@ -35,7 +36,7 @@ use crate::values::UiTextArgs;
 use crate::{UiKey, animation, button_look, draw, focus, layout, register_types, text, text_input};
 
 /// The language that the engine's own texts are written in.
-const ENGINE_CONTENT_LANGUAGE: &str = "ko";
+pub const ENGINE_CONTENT_LANGUAGE: &str = "ko";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, NamedEnum)]
 pub enum UiStage {
@@ -65,7 +66,6 @@ pub struct UiWorldConfig {
     pub purpose: UiPurpose,
     pub files: Rc<dyn Files>,
     pub resolve_image: Option<UiImageResolver>,
-    pub play_video: Option<UiVideoPlayer>,
     pub glyph_atlas_size_pixels: u32,
     pub default_language: String,
 }
@@ -75,7 +75,6 @@ impl UiWorldConfig {
             purpose: UiPurpose::Runtime,
             files,
             resolve_image: None,
-            play_video: None,
             glyph_atlas_size_pixels: 2048,
             default_language: String::new(),
         }
@@ -206,7 +205,7 @@ impl UiWorld {
             files.clone(),
             config.glyph_atlas_size_pixels,
         ));
-        world.set_service(Pictures::new(config.resolve_image, config.play_video));
+        world.set_service(Pictures::new(config.resolve_image));
         let mut systems = Scheduler::default();
         add_systems(&mut systems);
         systems.build()?;
@@ -261,8 +260,9 @@ impl UiWorld {
     }
 
     fn begin_frame(&mut self, frame: &UiFrame) {
-        self.service_mut::<Pictures>()
-            .follow_image_revision(frame.image_revision);
+        let pictures = self.service_mut::<Pictures>();
+        pictures.follow_image_revision(frame.image_revision);
+        pictures.shown_videos.clear();
         let time: &mut UiTime = self.resource_mut();
         time.delta_sec = frame.delta_sec.max(0.0);
         time.elapsed_sec += time.delta_sec;
@@ -449,6 +449,15 @@ impl UiWorld {
             .insert(name, drawing);
     }
 
+    /// The videos of the last frame, to be played on until a frame no longer shows them.
+    pub fn shown_videos(&self) -> &[UiShownVideo] {
+        &self.service::<Pictures>().shown_videos
+    }
+    /// The pictures of all videos that have one, by their nodes.
+    pub fn set_video_frames(&mut self, frames: impl IntoIterator<Item = (EntityId, UiVideoFrame)>) {
+        self.service_mut::<Pictures>().video_frames = frames.into_iter().collect();
+    }
+
     /// Starts typing in the text field with this name, first giving it `text` where there is one. Returns whether there
     /// is such a field.
     pub fn edit_text(&mut self, entity_name: &str, text: Option<String>) -> bool {
@@ -520,7 +529,7 @@ impl UiWorld {
             json_object! {
                 "Path": &layer.path,
                 "InputMode": if layer.input_mode == UiInputMode::Menu { "menu" } else { "game" },
-                "CancelAction": layer.cancel_action.text(),
+                "CancelAction": layer.cancel_action.map_or("", StringId::text),
             }
         });
         json_object! {

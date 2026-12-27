@@ -153,7 +153,7 @@ fn gpu_shore(
 ) -> (GpuSeaShore, usize) {
     let header = &shore.map.header;
     let to_sea = water.rotation.inverse();
-    let origin = to_sea * shore.position.offset_from(water.position).to_f32();
+    let origin = to_sea * shore.position.offset_from(water.position).as_vec3();
     let level_m = -origin.y;
     let highest = (header.level_count - 1) as f32;
     let level = ((level_m - header.lowest_level_m) / header.level_step_m).clamp(0.0, highest);
@@ -233,7 +233,7 @@ impl Sea {
         }
 
         let camera = view.camera.world_origin;
-        let origin = water.position.offset_from(camera).to_f32();
+        let origin = water.position.offset_from(camera).as_vec3();
         let patch_sizes_m = std::array::from_fn(|patch| sea.patches[patch].size_m);
         globals.has_sea_waves = 1;
         globals.sea_patch_sizes_m = patch_sizes_m;
@@ -243,7 +243,7 @@ impl Sea {
         globals.sea_shore = packed_shore;
 
         let to_sea = water.rotation.inverse();
-        let camera = to_sea * camera.offset_from(water.position).to_f32();
+        let camera = to_sea * camera.offset_from(water.position).as_vec3();
         let ahead = to_sea * view.camera.forward;
         let half_extents = sea.half_extents_xz_m;
         let passed_sec = sea.time_sec - std::mem::replace(&mut self.last_time_sec, sea.time_sec);

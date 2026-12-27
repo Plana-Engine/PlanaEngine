@@ -7,6 +7,7 @@ mod format;
 mod humanoid;
 mod manifest;
 mod material_rule;
+mod source_files;
 mod swap;
 mod terrain;
 mod water_flow;

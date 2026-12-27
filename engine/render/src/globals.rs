@@ -66,7 +66,6 @@ pub fn scene_globals(
     let mut globals = GpuSceneGlobals {
         camera_exposure: scene.camera_exposure,
         view_mode: scene.post_process.visualization_mode,
-        has_prepass_depth: 1,
         ..Default::default()
     };
     let is_averaged = scene.post_process.anti_aliasing == AntiAliasingMode::Taa;
@@ -92,7 +91,7 @@ fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView, is_averaged: boo
     let camera = &view.camera;
     let (width, height) = (view.size.0 as f32, view.size.1 as f32);
     let view_projection = columns(&view.view_projection);
-    let jitter = Mat4::translation(view.jitter_ndc.extend(0.0));
+    let jitter = Mat4::from_translation(view.jitter_ndc.extend(0.0));
     globals.camera_relative_view_proj = columns(&(jitter * view.view_projection));
     globals.unjittered_view_proj = view_projection;
     globals.previous_unjittered_view_proj = columns(&view.previous.view_projection);
@@ -127,7 +126,7 @@ fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView, is_averaged: boo
 }
 
 /// Patterns over the world repeat, so a place far away need not lose digits.
-fn within_pattern(value: f64) -> f32 {
+pub fn within_pattern(value: f64) -> f32 {
     const PERIOD: f64 = WORLD_PATTERN_PERIOD_M as f64;
     (value - (value / PERIOD).round() * PERIOD) as f32
 }

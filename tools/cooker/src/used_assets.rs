@@ -6,14 +6,13 @@ use std::path::{Path, PathBuf};
 use memchr::memmem;
 
 use crate::asset_follower::{AssetFollower, AssetName, ContentFolder, find_asset_names};
-use crate::files::{
-    self, MODEL_EXTENSIONS, cooked_path_of, list_cooked_paths, load_manifest, manifest_path_in,
-};
+use crate::files::{self, cooked_path_of, list_cooked_paths, load_manifest, manifest_path_in};
 use crate::material::is_material_file_name;
 use crate::sea_shore::is_sea_shore_file_name;
 use crate::texture::is_image_extension;
 use crate::water_flow::is_water_flow_file_name;
 use plana_asset::builtin_primitives::is_builtin_asset_path;
+use plana_asset::source_files::{MODEL_EXTENSIONS, lower_extension};
 use plana_core::asset_path::PREFAB_SUFFIX;
 use plana_core::engine_assets::ENGINE_CODE_ASSETS;
 use plana_core::error::{Error, ErrorCode, Result};
@@ -110,7 +109,7 @@ fn read_game_files(folders: &GameFolders) -> Result<Vec<GameFile>> {
 
 /// Files that games load only as cooked assets: one that no cook lists is missing at run time, though its file is there.
 fn is_loaded_only_cooked(name: &str) -> bool {
-    let extension = files::lower_extension(Path::new(name));
+    let extension = lower_extension(Path::new(name));
     is_image_extension(&extension)
         || MODEL_EXTENSIONS.contains(&extension.as_str())
         || is_material_file_name(name)

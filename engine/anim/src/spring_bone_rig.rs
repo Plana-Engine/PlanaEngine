@@ -87,8 +87,8 @@ pub struct ModelCollider {
 impl RigCollider {
     pub(crate) fn posed(&self, joint_matrix: &Mat4) -> ModelCollider {
         ModelCollider {
-            start: joint_matrix.transform_point(self.offset),
-            end: joint_matrix.transform_point(self.tail.unwrap_or(self.offset)),
+            start: joint_matrix.transform_point3(self.offset),
+            end: joint_matrix.transform_point3(self.tail.unwrap_or(self.offset)),
             radius: self.radius * joint_matrix.0[0].xyz().length(),
         }
     }
@@ -147,7 +147,7 @@ impl SimJoint {
         self.tail_path.last().copied().unwrap_or(self.joint)
     }
     fn tail_in(&self, model_matrices: &[Mat4]) -> Vec3 {
-        model_matrices[self.tail_joint() as usize].transform_point(self.virtual_tail)
+        model_matrices[self.tail_joint() as usize].transform_point3(self.virtual_tail)
     }
 }
 
@@ -504,8 +504,8 @@ impl<'a> RigBuilder<'a> {
                         collider,
                         weight: (2.0 - distance / body.radius).min(1.0),
                         bind_gap: distance - body.radius,
-                        bind_tail: to_collider.transform_point(tail),
-                        outward: to_collider.transform_direction(outward),
+                        bind_tail: to_collider.transform_point3(tail),
+                        outward: to_collider.transform_vector3(outward),
                     });
                 }
             }

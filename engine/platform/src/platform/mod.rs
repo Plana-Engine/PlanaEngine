@@ -13,9 +13,9 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
-use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 pub use self::keys::read_key_label;
+pub use self::window::DrawableWindow;
 use self::window::Window;
 use crate::input::{InputFrame, KeyCode, KeySet, MAX_LOCAL_PLAYERS, TextEdit, TextInputFrame};
 use crate::input_prompts::GamepadFamily;
@@ -70,12 +70,18 @@ pub struct WindowPlacement {
     pub maximized: bool,
 }
 
+/// Where text is typed in the window; the input method shows its own window there.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextInputArea {
+    pub min_pixels: Vec2,
+    pub size_pixels: Vec2,
+    pub caret_offset_pixels: f32,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TextInputState {
-    pub on: bool,
-    pub area_min_pixels: Vec2,
-    pub area_size_pixels: Vec2,
-    pub caret_offset_pixels: f32,
+    /// `None` while no text is typed.
+    pub area: Option<TextInputArea>,
     pub drop_composition: bool,
 }
 
@@ -302,10 +308,8 @@ impl Platform {
         }
     }
     /// For the renderer to draw into.
-    pub fn window_handles(
-        &self,
-    ) -> Option<impl HasWindowHandle + HasDisplayHandle + Send + Sync + '_> {
-        self.window.as_ref()?.handles()
+    pub fn drawable_window(&self) -> Option<DrawableWindow> {
+        self.window.as_ref().map(Window::drawable)
     }
     /// In lower case, such as "ko-kr", the most wanted first; none without a window.
     pub fn preferred_languages(&self) -> Vec<String> {
@@ -459,10 +463,10 @@ impl Platform {
         if let Some(window) = &self.window {
             window.set_text_input(text_input, self.state.text_input_on);
         }
-        if !text_input.on || text_input.drop_composition {
+        if text_input.area.is_none() || text_input.drop_composition {
             self.state.text = TextInputFrame::default();
         }
-        self.state.text_input_on = text_input.on;
+        self.state.text_input_on = text_input.area.is_some();
     }
     pub fn inject_text_input(&mut self, typed: &str) {
         if self.state.text_input_on {

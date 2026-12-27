@@ -1,7 +1,6 @@
 //! The tests of `plana_cooker` as one program, which links faster than one for each file.
 
 mod body_shapes;
-mod cloth;
 mod command_line;
 mod conventions;
 mod cooked_files;
@@ -16,6 +15,7 @@ mod material_files;
 mod mesh_lods;
 mod mesh_tangents;
 mod mmd_rig;
+mod recook;
 mod sea_shore;
 mod sidecar;
 mod skinned_mesh_space;

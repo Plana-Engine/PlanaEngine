@@ -194,7 +194,7 @@ pub enum UiInputMode {
 pub struct UiScreenLayer {
     pub path: String,
     pub input_mode: UiInputMode,
-    pub cancel_action: StringId,
+    pub cancel_action: Option<StringId>,
     pub roots: Vec<EntityRef>,
     pub saved_focus: EntityRef,
 }

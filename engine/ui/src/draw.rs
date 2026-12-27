@@ -22,7 +22,7 @@ use crate::components::{
 };
 use crate::controls::{ScrollBar, SliderTrack};
 use crate::focus::{UiDrag, UiScrollBarDrag};
-use crate::pictures::{Pictures, UiDrawing, UiVideoPlay};
+use crate::pictures::{Pictures, UiDrawing, UiShownVideo};
 use crate::resources::{NodeTree, UiDrawOutput, UiInput, UiScale, UiScreens, UiTime, UiViewport};
 use crate::style::{UiBackground, UiPanelImage, UiPanelStyle, UiStyles, UiTextInputStyle};
 use crate::text::TextService;
@@ -433,7 +433,8 @@ impl Painter<'_, '_> {
         let Some(bar) = ScrollBar::new(self.node, style, scale) else {
             return;
         };
-        let dragged = params.entities.resolve(&params.scroll_bar_drag.node);
+        let dragged = params.scroll_bar_drag.held();
+        let dragged = dragged.and_then(|drag| params.entities.resolve(&drag.node));
         let is_dragged = dragged == Some(self.entity);
         let corner_radius = style.corner_radius_pixels * scale;
         self.draw_part(&ControlPart {
@@ -525,9 +526,9 @@ impl Painter<'_, '_> {
         }
         if let Some(node) = params.videos.get(entity)
             && !node.video.is_empty()
-            && let Some(frame) = self.pictures.video_frame(&UiVideoPlay {
+            && let Some(frame) = self.pictures.video_frame(UiShownVideo {
                 node: entity,
-                video: &node.video,
+                video: node.video.clone(),
                 r#loop: node.r#loop,
                 finished_action: node.finished_action,
             })

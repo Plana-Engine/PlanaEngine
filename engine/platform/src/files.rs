@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -17,6 +18,24 @@ pub trait Files {
     }
     fn read_json(&self, path: &str) -> Result<Json> {
         Json::parse(&self.read(path)?).context(format!("'{path}' is not valid JSON"))
+    }
+}
+
+impl<T: Files + ?Sized> Files for Arc<T> {
+    fn read(&self, path: &str) -> Result<Vec<u8>> {
+        (**self).read(path)
+    }
+    fn write(&self, path: &str, text: &str) -> Result<()> {
+        (**self).write(path, text)
+    }
+    fn list(&self, folder: &str, suffix: &str) -> Vec<String> {
+        (**self).list(folder, suffix)
+    }
+    fn exists(&self, path: &str) -> bool {
+        (**self).exists(path)
+    }
+    fn read_json(&self, path: &str) -> Result<Json> {
+        (**self).read_json(path)
     }
 }
 

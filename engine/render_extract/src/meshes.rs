@@ -211,7 +211,7 @@ fn fits_in_view(assets: &AssetAccess, view: &RenderCamera, object: &SceneObject)
     match view.projection {
         Projection::Perspective { fov_y_radians } => {
             let model = object.camera_relative_model(view.world_origin);
-            let distance_m = model.transform_point(Vec3::new(x, y, z)).length();
+            let distance_m = model.transform_point3(Vec3::new(x, y, z)).length();
             distance_m >= FIT_RATIO * radius_m / (0.5 * fov_y_radians).sin()
         }
         Projection::Orthographic { height_m } => 0.5 * height_m >= FIT_RATIO * radius_m,

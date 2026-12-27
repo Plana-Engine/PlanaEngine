@@ -14,7 +14,8 @@ use crate::surface::SurfaceType;
 write_key! {
     pub PhysicsKey;
 }
-pub(crate) const PHYSICS_WRITE: PhysicsKey = PhysicsKey(());
+/// Besides physics itself, gameplay starts ragdolls with it.
+pub const PHYSICS_WRITE: PhysicsKey = PhysicsKey(());
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum BodyMotionKind {

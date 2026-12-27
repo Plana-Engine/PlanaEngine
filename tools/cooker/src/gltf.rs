@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::format::AlphaMode;
+use plana_asset::source_files::decode_percents;
 use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Error, Result, ResultContext};
@@ -705,21 +706,6 @@ fn split_uri(uri: &str) -> Result<Uri<'_>> {
     })
 }
 
-fn decode_percents(path: &str) -> PathBuf {
-    let mut bytes = path.as_bytes().to_vec();
-    let mut at = 0;
-    while at + 2 < bytes.len() {
-        let digit = |byte: u8| char::from(byte).to_digit(16);
-        if bytes[at] == b'%'
-            && let (Some(high), Some(low)) = (digit(bytes[at + 1]), digit(bytes[at + 2]))
-        {
-            bytes.splice(at..at + 3, [(high * 16 + low) as u8]);
-        }
-        at += 1;
-    }
-    PathBuf::from(String::from_utf8_lossy(&bytes).into_owned())
-}
-
 /// The local file of a URI; none for one inside the file itself or elsewhere.
 pub fn uri_file(uri: &str) -> Option<PathBuf> {
     let parts = split_uri(uri).ok()?;
@@ -1129,7 +1115,7 @@ fn read_mesh(object: Object) -> Result<Mesh> {
 
 /// Splits a matrix as fastgltf does.
 fn decompose(columns: [f32; 16]) -> Transform {
-    let mut matrix = Mat4::from_columns(&columns)
+    let mut matrix = Mat4::from_cols_array(&columns)
         .0
         .map(plana_core::math::Vec4::to_array);
     let translation = [matrix[3][0], matrix[3][1], matrix[3][2]];

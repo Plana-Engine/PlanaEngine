@@ -150,7 +150,7 @@ fn sum_welded_normals(mesh: &RawMesh, welded: &WeldedVertices) -> Vec<DVec3> {
             continue;
         }
         let positions =
-            [0, 1, 2].map(|i| Vec3::from(mesh.vertices[corners[i] as usize].position).to_f64());
+            [0, 1, 2].map(|i| Vec3::from(mesh.vertices[corners[i] as usize].position).as_dvec3());
         let face_cross = (positions[1] - positions[0]).cross(positions[2] - positions[0]);
         let face_length = face_cross.length();
         if !(face_length > 1e-14) {
@@ -183,7 +183,7 @@ pub fn compute_smoothed_outline_normals(mesh: &mut RawMesh) {
     for (index, extra) in mesh.extra_vertices.iter_mut().enumerate() {
         let sum = normal_sums[welded.weld_of_vertex[index] as usize];
         let smoothed = if sum.dot(sum) > 1e-20 {
-            sum.normalize().to_f32()
+            sum.normalize().as_vec3()
         } else {
             Vec3::from(mesh.vertices[index].normal)
         };

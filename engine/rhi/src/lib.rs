@@ -2,14 +2,18 @@
 //! rest.
 
 mod device;
+mod gpu_timer;
+mod pipeline_cache;
 mod pipelines;
 mod rays;
 mod readback;
 mod reflection;
 mod shaders;
+mod surface;
 mod vulkan;
 
 pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture};
+pub use gpu_timer::{GpuTimer, GpuTimes, PassTime};
 pub use pipelines::{
     BindResource, ComputePipeline, GroupLayout, Pipeline, RenderPipeline, RenderRecipe, ShaderEntry,
 };
@@ -18,4 +22,5 @@ pub use rays::{
 };
 pub use readback::Readback;
 pub use shaders::{ShaderCompiler, ShaderName, find_shader_compiler};
+pub use surface::{VSync, Window, WindowPicture, WindowSurface};
 pub use wgpu;

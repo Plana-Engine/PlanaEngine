@@ -206,7 +206,7 @@ impl Fog {
 
         let camera_moved = camera.world_origin.offset_from(view.previous.camera);
         let previous_from_current =
-            view.previous.view_projection * Mat4::translation(camera_moved.to_f32());
+            view.previous.view_projection * Mat4::from_translation(camera_moved.as_vec3());
         let own_fog = |density| if fog.enabled { density } else { 0.0 };
         let ambient = fog.ambient_radiance_nits * scene.environment.daylight_below_clouds();
         let advanced = &scene.post_process.advanced;

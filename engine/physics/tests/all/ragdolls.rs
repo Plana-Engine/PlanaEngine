@@ -126,7 +126,7 @@ fn elbows_and_knees_bend_only_their_way_and_the_body_gets_up_from_the_side_it_li
                 let along = turn.x * hinge.x + turn.y * hinge.y + turn.z * hinge.z;
                 let bend_deg = 2.0 * along.atan2(turn.w).to_degrees();
                 let bend_deg = (bend_deg + 180.0).rem_euclid(360.0) - 180.0;
-                let bent = Quat::angle_axis(bend_deg.to_radians(), hinge);
+                let bent = Quat::from_axis_angle(hinge, bend_deg.to_radians());
                 let past = (limits.hinge_min_angle_deg.0 - bend_deg).max(bend_deg - max_bend_deg);
                 past_limit_deg[index] = past_limit_deg[index].max(past);
                 off_hinge_deg[index] = off_hinge_deg[index].max(angle_deg(bent, turn));

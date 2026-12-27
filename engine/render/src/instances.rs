@@ -11,7 +11,7 @@ use plana_core::reflect::NamedEnum;
 use plana_rhi::Gpu;
 
 use crate::assets::GpuAssets;
-use crate::camera::Camera;
+use crate::camera::{Camera, ViewShape};
 use crate::deform_jobs::{DeformJobs, Pose};
 use crate::draw_lists::SurfaceKind;
 use crate::frustum::Frustum;
@@ -106,7 +106,7 @@ struct Bounds {
 
 impl Bounds {
     fn of_part(object: &SceneObject, part: &MeshPart, frame: &ObjectFrame) -> Self {
-        let center = frame.model.transform_point(part.center);
+        let center = frame.model.transform_point3(part.center);
         let radius_m = part.radius_m * frame.largest_scale;
         let from_root = (center - frame.root()).length();
         let rest = Self {
@@ -131,12 +131,12 @@ impl Bounds {
     }
 
     fn of_copies(group: &MeshCopyGroup, part: &MeshPart, frame: &ObjectFrame) -> Self {
-        let mesh_center = frame.copy_local_model.transform_point(part.center);
+        let mesh_center = frame.copy_local_model.transform_point3(part.center);
         let mesh_radius_m =
             mesh_center.length() + part.radius_m * largest_scale(&frame.copy_local_model);
         let copy_radius_m = mesh_radius_m * group.max_scale * frame.largest_scale;
         Self {
-            center: frame.model.transform_point(group.center),
+            center: frame.model.transform_point3(group.center),
             radius_m: group.radius_m * frame.largest_scale + copy_radius_m,
             rest_radius_m: copy_radius_m,
         }
@@ -159,6 +159,16 @@ fn wind_reach_m(material: &GpuMaterialData, wind: &Wind, height_m: f32) -> f32 {
     (push * material.wind_bend * height_m * height_m).min(height_m) + push * material.wind_flutter_m
 }
 
+/// From the camera to the nearest place of what lies in the bounds.
+fn distance_to(bounds: &Bounds) -> f32 {
+    (bounds.center.length() - bounds.radius_m.max(0.0)).max(0.0)
+}
+
+/// How much of the world a pixel covers at that distance.
+fn pixel_size_m(shape: ViewShape, picture_height: u32, distance_m: f32) -> f32 {
+    2.0 * shape.half_extent_at(distance_m).y / picture_height.max(1) as f32
+}
+
 /// The coarsest level that strays from the full mesh by no more than the allowed error.
 fn select_lod(levels: &[LodRange], allowed_error_m: f32) -> usize {
     let coarser = levels.iter().skip(1);
@@ -169,7 +179,7 @@ fn select_lod(levels: &[LodRange], allowed_error_m: f32) -> usize {
 
 /// The copies that the camera is near enough to see, which come first in the group.
 fn count_seen_copies(copies: &MeshCopies, group: &MeshCopyGroup, frame: &ObjectFrame) -> u32 {
-    let center = frame.model.transform_point(group.center);
+    let center = frame.model.transform_point3(group.center);
     let nearest_m = (center.length() - group.radius_m * frame.largest_scale).max(0.0);
     let in_group = &copies.copies[group.copies.start as usize..group.copies.end as usize];
     in_group.partition_point(|copy| copy.visible_distance_m > nearest_m) as u32
@@ -300,7 +310,7 @@ fn face_places(
     let turned = |direction: Vec3| Mat3::from_mat4(&frame.model) * direction;
     let (center, radius_m, forward, right, look) = match face {
         Some(face) => (
-            face.center.offset_from(camera).to_f32(),
+            face.center.offset_from(camera).as_vec3(),
             face.radius_m.max(0.01),
             face.forward,
             face.right,
@@ -331,7 +341,6 @@ pub struct SingleDraw {
     /// Of a toon character: the face, the eyes and the brows.
     pub is_face_part: bool,
     /// A face part that can lie over the eyes.
-    #[expect(dead_code, reason = "the toon passes that are being ported read it")]
     pub covers_eyes: bool,
     /// 0 for what does not show through hair.
     pub opacity_through_hair: f32,
@@ -361,10 +370,20 @@ impl Sight {
     }
 }
 
+/// The particles of one emitter that are meshes.
+pub struct ParticleMeshes {
+    pub instances: Range<usize>,
+    /// Of each particle, one instance for each.
+    pub part_count: usize,
+}
+
 /// The instances of a frame.
 #[derive(Default)]
 pub struct Instances {
     pub data: Vec<GpuInstanceData>,
+    pub particle_meshes: Vec<ParticleMeshes>,
+    /// Rays miss copies, so their shadows come from the shadow maps.
+    pub has_copies_with_shadows: bool,
     /// Of the drawn level of detail of each instance.
     pub vertex_counts: Vec<u32>,
     /// Which kinds of surfaces the main view has, by `SurfaceKind::index`.
@@ -477,6 +496,10 @@ impl Instances {
             let vertex_counts = parts.iter().map(|part| part.lods[0].vertex_count);
             self.vertex_counts.extend(vertex_counts);
         }
+        self.particle_meshes.push(ParticleMeshes {
+            instances: first as usize..self.data.len(),
+            part_count: parts.len(),
+        });
         first
     }
 
@@ -583,6 +606,7 @@ impl Filler<'_> {
         let Some(first) = self.assets.mesh_copies(source.gpu, copies) else {
             return;
         };
+        self.instances.has_copies_with_shadows |= prepared.object.cast_shadows;
         for group in &copies.groups {
             let count = count_seen_copies(copies, group, &prepared.frame);
             if count > 0 {
@@ -608,9 +632,8 @@ impl Filler<'_> {
         if let Some(forced) = object.forced_lod {
             return (forced as usize).min(part.lod_count - 1);
         }
-        let distance_m = (bounds.center.length() - bounds.radius_m.max(0.0)).max(0.0);
-        let half_height_m = self.source.camera.view_shape().half_extent_at(distance_m).y;
-        let pixel_m = 2.0 * half_height_m / self.source.picture_height.max(1) as f32;
+        let shape = self.source.camera.view_shape();
+        let pixel_m = pixel_size_m(shape, self.source.picture_height, distance_to(bounds));
         let allowed_m = pixel_m / (object.lod_distance_scale.max(0.1) * world_scale);
         select_lod(part.lods(), allowed_m)
     }
@@ -793,5 +816,61 @@ pub fn pack_mesh_copy(copy: &crate::scene::MeshCopy) -> crate::gpu_types::GpuMes
     crate::gpu_types::GpuMeshCopy {
         position_and_scale: copy.position.extend(copy.scale).to_array(),
         rotation_and_visible_m: [sign * x, sign * y, sign * z, copy.visible_distance_m],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use plana_core::math::Vec2;
+
+    use super::*;
+
+    fn ball(center: Vec3, radius_m: f32) -> Bounds {
+        Bounds {
+            center,
+            radius_m,
+            rest_radius_m: radius_m,
+        }
+    }
+
+    #[test]
+    fn a_large_mesh_is_as_near_as_its_nearest_place() {
+        let around_the_camera = ball(Vec3::new(30.0, -1.0, 0.0), 60.0);
+        assert_eq!(distance_to(&around_the_camera), 0.0);
+        let ahead = ball(Vec3::new(0.0, 0.0, 50.0), 0.5);
+        assert!((distance_to(&ahead) - 49.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_pixel_covers_more_the_farther_it_looks_and_the_fewer_there_are() {
+        let is_near = |size: f32, expected: f32| (size - expected).abs() < 1e-6;
+        // The view is twice as high as it is far.
+        let perspective = ViewShape {
+            half_slope: Vec2::splat(1.0),
+            half_offset: Vec2::ZERO,
+        };
+        assert!(is_near(pixel_size_m(perspective, 1000, 10.0), 0.02));
+        assert!(is_near(pixel_size_m(perspective, 500, 10.0), 0.04));
+        assert!(is_near(pixel_size_m(perspective, 1000, 0.0), 0.0));
+
+        let orthographic = ViewShape {
+            half_slope: Vec2::ZERO,
+            half_offset: Vec2::splat(5.0),
+        };
+        for distance_m in [10.0, 80.0] {
+            assert!(is_near(pixel_size_m(orthographic, 1000, distance_m), 0.01));
+        }
+    }
+
+    #[test]
+    fn the_coarsest_level_within_the_allowed_error_is_drawn() {
+        let levels = [0.0, 0.01, 0.04].map(|simplify_error_m| LodRange {
+            simplify_error_m,
+            ..LodRange::default()
+        });
+        for (allowed_error_m, chosen) in [(0.0, 0), (0.009, 0), (0.01, 1), (0.05, 2)] {
+            assert_eq!(select_lod(&levels, allowed_error_m), chosen);
+        }
+        assert_eq!(select_lod(&levels[..1], 1.0), 0);
     }
 }

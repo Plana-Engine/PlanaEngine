@@ -1,10 +1,10 @@
 use plana_core::angle::Radians;
 use plana_core::math::{Vec2, Vec4};
 use plana_core::ui_draw::{UiDrawList, UiRect, UiRectDraw, UiScissor};
-use plana_render::{Picture, SCENE_PICTURE};
+use plana_render::SCENE_PICTURE;
 
 use crate::pictures::{
-    assert_looks_like, assert_no_complaints, engine_assets, open_renderer, sunlit_shapes,
+    assert_looks_like, assert_no_complaints, engine_assets, open_renderer, pixel, sunlit_shapes,
 };
 
 const SIZE: (u32, u32) = (320, 180);
@@ -78,11 +78,6 @@ fn shapes() -> UiDrawList {
             },
         ),
     ])
-}
-
-fn pixel(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
-    let at = ((y * picture.width + x) * 4) as usize;
-    picture.rgba8[at..at + 4].try_into().unwrap()
 }
 
 #[test]

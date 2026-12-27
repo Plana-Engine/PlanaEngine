@@ -25,7 +25,7 @@ impl JointTransform {
     };
 
     pub fn to_matrix(self) -> Mat4 {
-        Mat4::compose(self.translation, self.rotation, self.scale)
+        Mat4::from_scale_rotation_translation(self.scale, self.rotation, self.translation)
     }
 }
 

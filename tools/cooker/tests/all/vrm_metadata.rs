@@ -123,7 +123,7 @@ fn vrm_0_has_bones_blend_shape_groups_and_mtoon_properties() {
     assert_eq!(hair.alpha_mode, Some(AlphaMode::Mask));
     assert_eq!(hair.alpha_cutoff, 0.3);
     assert_eq!(hair.double_sided, Some(true));
-    assert_near(hair.shade_color.unwrap().x, 0.5_f32.powf(2.2), 1e-6);
+    assert_near(hair.shade_color.unwrap().x, 0.214_041, 1e-6);
     assert_eq!(hair.shade_multiply_texture, Some(7));
     assert_near(cloth.shading_shift, -0.05, 1e-6);
     assert_eq!(cloth.alpha_mode, Some(AlphaMode::Blend));

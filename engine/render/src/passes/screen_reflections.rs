@@ -1,9 +1,10 @@
-//! Reflections of what the picture itself shows: a ray for each pixel goes along the depth of the picture and takes the
-//! light of the last frame where it hits. The noise of the few rays is spread over the neighbours and the frames before.
+//! Reflections: a ray for each pixel goes through the scene where the graphics card can trace rays, elsewhere along the
+//! depth of the picture, and takes the light of the last frame where it hits something that the picture shows. The noise
+//! of the few rays is spread over the neighbours and the frames before.
 
 use plana_core::error::Result;
 use plana_rhi::wgpu;
-use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, TargetTexture};
+use plana_rhi::{Gpu, RayTracing, RenderPipeline, RenderRecipe, TargetTexture};
 
 use super::{SharedGroups, draw_fullscreen_with};
 use crate::globals::FrameView;
@@ -14,9 +15,14 @@ use crate::settings::{AntiAliasingMode, ScreenReflectionQuality};
 const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const DISTANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 
-pub struct ScreenReflections {
+struct Pipelines {
     trace: RenderPipeline,
     resolve: RenderPipeline,
+}
+
+pub struct ScreenReflections {
+    along_depth: Pipelines,
+    through_scene: Option<Pipelines>,
 }
 
 /// The images of the surfaces, which the passes read.
@@ -102,10 +108,16 @@ impl ScreenReflectionTargets {
     }
 }
 
+/// Then surfaces above the roughness limit get rays too, at one pixel in four.
+fn traces_rough_surfaces(quality: ScreenReflectionQuality, through_scene: bool) -> bool {
+    through_scene && quality == ScreenReflectionQuality::High
+}
+
 fn constants_of(
     scene: &RenderScene,
     view: &FrameView,
     output: &TargetTexture,
+    through_scene: bool,
 ) -> ScreenReflectionPushConstants {
     let settings = &scene.post_process.screen_reflections;
     let advanced = &scene.post_process.advanced;
@@ -117,11 +129,15 @@ fn constants_of(
         has_history: 1,
         step_count: step_count(settings.quality),
         noise_frame: view.temporal_frame % 64,
-        max_roughness: settings.max_roughness.clamp(0.0, 1.0),
+        max_roughness: if traces_rough_surfaces(settings.quality, through_scene) {
+            1.0
+        } else {
+            settings.max_roughness.clamp(0.0, 1.0)
+        },
         output_inverse_resolution: [1.0 / output.width as f32, 1.0 / output.height as f32],
         max_distance_m: settings.max_distance_m.max(0.0),
         thickness_m: settings.thickness_m.max(0.0),
-        camera_origin_delta: moved.to_f32().extend(0.0).to_array(),
+        camera_origin_delta: moved.as_vec3().extend(0.0).to_array(),
         refine_step_count: advanced.screen_reflection_refine_steps.min(16),
         screen_edge_fade: advanced.screen_reflection_edge_fade_fraction.max(0.001),
         thickness_per_m: advanced.screen_reflection_thickness_per_m,
@@ -130,15 +146,26 @@ fn constants_of(
 
 impl ScreenReflections {
     pub fn new(gpu: &Gpu) -> Result<Self> {
-        let pipeline = |entry, formats: [wgpu::TextureFormat; 2]| {
+        let pipeline = |module, entry, formats: [wgpu::TextureFormat; 2]| {
             gpu.render_pipeline(&RenderRecipe {
                 targets: &formats.map(|format| Some(format.into())),
-                ..RenderRecipe::fullscreen("ScreenReflections", entry)
+                ..RenderRecipe::fullscreen(module, entry)
             })
         };
+        let trace = |module, entry| pipeline(module, entry, [COLOR_FORMAT, DISTANCE_FORMAT]);
+        let resolve = |entry| pipeline("ScreenReflections", entry, [COLOR_FORMAT; 2]);
         Ok(Self {
-            trace: pipeline("TraceMain", [COLOR_FORMAT, DISTANCE_FORMAT])?,
-            resolve: pipeline("ResolveMain", [COLOR_FORMAT, COLOR_FORMAT])?,
+            along_depth: Pipelines {
+                trace: trace("ScreenReflections", "TraceMain")?,
+                resolve: resolve("ResolveMain")?,
+            },
+            through_scene: match gpu.ray_tracing {
+                RayTracing::Supported => Some(Pipelines {
+                    trace: trace("ScreenReflectionRays", "TraceWithRaysMain")?,
+                    resolve: resolve("ResolveRaysMain")?,
+                }),
+                RayTracing::Unsupported => None,
+            },
         })
     }
 
@@ -151,6 +178,7 @@ impl ScreenReflections {
             && settings.max_roughness > 0.0
     }
 
+    /// With rays in `shared` they go through the scene.
     pub fn record(
         &self,
         gpu: &Gpu,
@@ -174,15 +202,18 @@ impl ScreenReflections {
             .images
             .get_or_insert_with(|| Images::new(gpu, targets.view_size, quality));
 
-        let constants = constants_of(scene, view, &images.traced);
+        let through_scene = self
+            .through_scene
+            .as_ref()
+            .filter(|_| shared.rays.is_some());
+        let constants = constants_of(scene, view, &images.traced, through_scene.is_some());
+        let Pipelines { trace, resolve } = through_scene.unwrap_or(&self.along_depth);
         let depth = ("Depth", inputs.depth.into());
         let normal_roughness = ("NormalRoughness", inputs.normal_roughness.into());
         let history = ("History", inputs.last_picture.into());
-        let group = self
-            .trace
-            .bind(gpu, 3, &[depth, normal_roughness, history])?;
+        let group = trace.bind(gpu, 3, &[depth, normal_roughness, history])?;
         let into = [&images.traced.view, &images.hit_distance.view];
-        draw_fullscreen_with(encoder, into, &self.trace, shared, &group, &constants);
+        draw_fullscreen_with(encoder, into, trace, shared, &group, &constants);
 
         let last = targets.newest.map(|index| &images.accumulated[index]);
         let current = targets.newest.map_or(0, |index| 1 - index);
@@ -198,10 +229,10 @@ impl ScreenReflections {
             ("History", last.map(|last| &last.color.read_view).into()),
             ("Recent", last.map(|last| &last.recent.read_view).into()),
         ];
-        let group = self.resolve.bind(gpu, 3, &reads)?;
+        let group = resolve.bind(gpu, 3, &reads)?;
         let Accumulated { color, recent } = &images.accumulated[current];
         let into = [&color.view, &recent.view];
-        draw_fullscreen_with(encoder, into, &self.resolve, shared, &group, &constants);
+        draw_fullscreen_with(encoder, into, resolve, shared, &group, &constants);
         targets.newest = Some(current);
         Ok(())
     }

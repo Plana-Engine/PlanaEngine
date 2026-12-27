@@ -197,6 +197,12 @@ impl<'a> From<&'a wgpu::Buffer> for BindResource<'a> {
         Self::Buffer(buffer)
     }
 }
+impl<'a> From<Option<&'a wgpu::Buffer>> for BindResource<'a> {
+    fn from(buffer: Option<&'a wgpu::Buffer>) -> Self {
+        buffer.map_or(Self::Nothing, Self::Buffer)
+    }
+}
+
 impl<'a> From<&'a wgpu::Tlas> for BindResource<'a> {
     fn from(structure: &'a wgpu::Tlas) -> Self {
         Self::AccelerationStructure(structure)
@@ -528,7 +534,7 @@ impl Gpu {
                     targets: recipe.targets,
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache: self.pipeline_cache(),
             });
         Ok(reads.with(pipeline))
     }
@@ -544,7 +550,7 @@ impl Gpu {
                 module: &module.module,
                 entry_point: Some(entry.name),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                cache: None,
+                cache: self.pipeline_cache(),
             });
         Ok(reads.with(pipeline))
     }

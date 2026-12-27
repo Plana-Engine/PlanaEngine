@@ -15,7 +15,6 @@
     "registries": []
   },
   "dependencies": [
-    "dav1d",
     "glm",
     "lodepng",
     "magic-enum",

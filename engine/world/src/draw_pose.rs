@@ -36,49 +36,26 @@ impl DrawnCamera {
     }
 }
 
-/// What a system needs to tell where an entity is drawn.
+/// What a system needs to show an entity between two ticks, whatever the drawn camera does.
 #[derive(SystemParam)]
-pub struct DrawPoses<'w> {
-    entities: &'w Entities,
+pub struct TickBlends<'w> {
     time: Res<'w, FrameTime>,
-    camera: Option<Res<'w, DrawnCamera>>,
     previous: Query<'w, &'static PreviousGlobalTransformRuntime>,
-    current: Query<'w, &'static GlobalTransform>,
-    visibility: Query<'w, &'static GlobalVisibility>,
-    parents: Query<'w, &'static ChildOf>,
     cameras: Query<'w, &'static Camera>,
 }
 
-impl DrawPoses<'_> {
+impl TickBlends<'_> {
     /// The entity one tick ago; `None` when the frame shows the latest tick itself.
     pub fn tick_before(&self, entity: EntityId) -> Option<&PreviousGlobalTransformRuntime> {
-        let latest = self.time.latest_tick;
-        if self.time.interpolation_alpha >= 1.0 || latest == 0 {
+        if !self.time.is_between_ticks() {
             return None;
         }
         self.previous
             .get(entity)
-            .filter(|previous| previous.tick == latest - 1)
+            .filter(|previous| previous.tick == self.time.latest_tick - 1)
     }
 
-    pub fn is_shown(&self, entity: EntityId) -> bool {
-        self.visibility
-            .get(entity)
-            .is_none_or(|global| global.visible)
-    }
-
-    /// Where a hidden entity waited was never drawn, so it appears at its place without sliding there.
-    pub fn has_appeared(&self, entity: EntityId) -> bool {
-        self.tick_before(entity)
-            .is_some_and(|previous| !previous.shown)
-            && self.is_shown(entity)
-    }
-
-    pub fn blend_between_ticks(
-        &self,
-        entity: EntityId,
-        current: &GlobalTransform,
-    ) -> GlobalTransform {
+    pub fn blend(&self, entity: EntityId, current: &GlobalTransform) -> GlobalTransform {
         let Some(previous) = self.tick_before(entity) else {
             return current.clone();
         };
@@ -97,6 +74,37 @@ impl DrawPoses<'_> {
             scale: previous.scale + (current.scale - previous.scale) * alpha as f32,
             teleport_serial: current.teleport_serial,
         }
+    }
+}
+
+/// What a system needs to tell where an entity is drawn.
+#[derive(SystemParam)]
+pub struct DrawPoses<'w> {
+    entities: &'w Entities,
+    ticks: TickBlends<'w>,
+    camera: Option<Res<'w, DrawnCamera>>,
+    current: Query<'w, &'static GlobalTransform>,
+    visibility: Query<'w, &'static GlobalVisibility>,
+    parents: Query<'w, &'static ChildOf>,
+}
+
+impl DrawPoses<'_> {
+    pub fn tick_before(&self, entity: EntityId) -> Option<&PreviousGlobalTransformRuntime> {
+        self.ticks.tick_before(entity)
+    }
+
+    pub fn is_shown(&self, entity: EntityId) -> bool {
+        self.visibility
+            .get(entity)
+            .is_none_or(|global| global.visible)
+    }
+
+    /// Where a hidden entity waited was never drawn, so it appears at its place without sliding there.
+    pub fn has_appeared(&self, entity: EntityId) -> bool {
+        self.ticks
+            .tick_before(entity)
+            .is_some_and(|previous| !previous.shown)
+            && self.is_shown(entity)
     }
 
     pub fn resolve(&self, entity: EntityId, current: &GlobalTransform) -> GlobalTransform {
@@ -119,7 +127,7 @@ impl DrawPoses<'_> {
         let blended = if appeared {
             current.clone()
         } else {
-            self.blend_between_ticks(entity, current)
+            self.ticks.blend(entity, current)
         };
         if (camera.is_none() && !appeared) || depth >= MAX_PARENT_DEPTH {
             return blended;
@@ -138,7 +146,7 @@ impl DrawPoses<'_> {
         let parent_blended = if appeared {
             parent_tick.clone()
         } else {
-            self.blend_between_ticks(parent, parent_tick)
+            self.ticks.blend(parent, parent_tick)
         };
         blended.moved_with_parent(&parent_blended, &parent_drawn)
     }
@@ -152,7 +160,7 @@ impl GlobalTransform {
             return self;
         }
         let to_parent = from.rotation.inverse();
-        let offset = to_parent * self.position.offset_from(from.position).to_f32();
+        let offset = to_parent * self.position.offset_from(from.position).as_vec3();
         Self {
             position: to.position.translated(to.rotation * offset),
             rotation: (to.rotation * to_parent * self.rotation).normalize(),

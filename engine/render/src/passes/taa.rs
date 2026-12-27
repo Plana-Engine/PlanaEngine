@@ -11,15 +11,18 @@ use crate::post_process::PictureInputs;
 use crate::settings::PostProcessSettings;
 use crate::surface_pipelines::HDR_FORMAT;
 
-/// Of the picture in this frame, evenly spread over a pixel within 8 frames.
+/// The picture moves evenly over a pixel in this many frames.
+pub const JITTER_FRAMES: u32 = 8;
+
+/// Of the picture in this frame.
 pub fn jitter_ndc(temporal_frame: u32, (width, height): (u32, u32)) -> Vec2 {
-    let sample = temporal_frame % 8 + 1;
+    let sample = temporal_frame % JITTER_FRAMES + 1;
     let offset = |base, size: u32| (0.5 - halton(sample, base)) * 2.0 / size as f32;
     Vec2::new(offset(2, width), offset(3, height))
 }
 
 /// The digits of `index` in this base, mirrored behind the point.
-pub(super) fn halton(mut index: u32, base: u32) -> f32 {
+pub fn halton(mut index: u32, base: u32) -> f32 {
     let mut result = 0.0;
     let mut fraction = 1.0 / base as f32;
     while index > 0 {

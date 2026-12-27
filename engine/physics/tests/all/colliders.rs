@@ -288,7 +288,7 @@ fn a_collider_is_mirrored_with_its_model_by_a_negative_scale() {
         for (x, scale) in [0.0, 20.0, 40.0].into_iter().zip(scales) {
             let ramp = Collider {
                 local_offset_m: Vec3::new(0.2, 0.0, 0.1),
-                local_rotation: Quat::angle_axis(0.5, Vec3::UP),
+                local_rotation: Quat::from_axis_angle(Vec3::UP, 0.5),
                 ..mesh_collider(shape, "engine://primitives/ramp")
             };
             let ramp = stage.spawn([x, 0.0, 0.0], ramp);

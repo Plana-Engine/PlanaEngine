@@ -12,7 +12,7 @@ use crate::resources::{UiLocale, UiStringTable, UiStrings};
 use crate::ui_world::UiPurpose;
 use crate::values::UiTextArgs;
 
-pub(crate) const EDITOR_STRING_TABLE_FOLDER: &str = "engine://editor/localization/";
+pub const EDITOR_STRING_TABLE_FOLDER: &str = "engine://editor/localization/";
 
 /// Problems that show again every frame are logged once.
 #[derive(Default)]
@@ -206,13 +206,13 @@ pub enum UiLanguageSource {
 /// Picks the language that a game starts in: the one the player chose, or else the first one of the OS that the game
 /// has.
 pub fn pick_start_language<'a>(
-    chosen: &'a str,
+    chosen: Option<&'a str>,
     os_languages: &'a [String],
     supported: &[String],
     default_language: &'a str,
 ) -> (&'a str, UiLanguageSource) {
     let is_supported = |language: &&str| supported.iter().any(|other| other == language);
-    if is_supported(&chosen) {
+    if let Some(chosen) = chosen.filter(is_supported) {
         return (chosen, UiLanguageSource::Chosen);
     }
     let of_os = os_languages.iter().find_map(|language| {
