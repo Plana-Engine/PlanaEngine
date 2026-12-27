@@ -22,10 +22,10 @@ use crate::EditorCommands;
 use crate::capture_metadata::append_mp4_metadata;
 use crate::commands::paths::find_writable_capture_png;
 use crate::image_sheet::{PixelRect, draw_part, filled_picture};
-use crate::picture_file::save_png;
 use crate::recording::RecordingMetadata;
 use crate::video_writer::VideoWriter;
 use crate::world_editor::refused;
+use plana_pictures::file::save_png;
 
 const MAX_CELL_WIDTH: u32 = 480;
 const MAX_COLUMNS: u32 = 4;
@@ -370,7 +370,7 @@ impl EditorCommands {
             && let Some(ended) = writing.poll().transpose()
         {
             if ended.is_err() {
-                std::fs::remove_file(&writing.file).ok();
+                _ = std::fs::remove_file(&writing.file);
             }
             self.end_recording(ended);
         }

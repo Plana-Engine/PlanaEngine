@@ -67,7 +67,6 @@ fn add_sea(scene: &mut RenderScene, level_y: f64, time_sec: f64, height_m: f32, 
     let mut water = SceneObject::new(20, ObjectShape::Sea, placement);
     let material = StringId::new("engine://materials/water/sea.material.json");
     water.material = Some(material);
-    water.wait_for_assets = true;
     water.cast_shadows = false;
     scene.objects.push(water);
 }
@@ -231,7 +230,6 @@ impl Pool {
         scene.camera.up = Vec3::NEG_Z;
         scene.objects = vec![SceneObject {
             material: Some(StringId::new(MATERIAL)),
-            wait_for_assets: true,
             ..object(1, BuiltinMesh::Box, WorldPosition::new(0.0, -0.5, 0.0))
         }];
         Self {

@@ -4,11 +4,11 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use plana_agent::picture_file::save_png;
 use plana_asset::asset_manager::AssetManager;
-use plana_core::uuid::hash_string64;
+use plana_core::hash::hash_string64;
 use plana_editor::dialogs::LoadScene;
 use plana_editor::thumbnails::SeenContent;
+use plana_pictures::file::save_png;
 use plana_platform::file_system::{Access, FileSystem};
 use plana_render::Picture;
 

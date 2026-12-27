@@ -14,7 +14,7 @@ use plana_world::{Component, Reflect};
 
 pub struct FirstPersonSample;
 
-plana_engine_library::game_library!(FirstPersonSample);
+plana_dylib::game_library!(FirstPersonSample);
 
 impl Game for FirstPersonSample {
     fn name(&self) -> &'static str {
@@ -74,8 +74,8 @@ pub struct ProjectileLauncher {
     #[field(default = 24)]
     pub max_live_projectiles: u32,
     /// What the shooter's camera shows of the weapon
-    pub first_person_model: PrefabPath,
-    pub impact_effect: PrefabPath,
+    pub first_person_model: Option<PrefabPath>,
+    pub impact_effect: Option<PrefabPath>,
 
     #[field(transient, read_only)]
     pub cooldown_remaining_sec: f32,

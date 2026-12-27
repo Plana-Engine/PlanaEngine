@@ -196,11 +196,11 @@ fn a_prefab_path_says_where_prefabs_live() {
     );
     let read = |value: Json| PrefabPath::from_json(&value, FieldFilter::All);
     let path = read(Json::from("game://prefabs/ball.prefab.json")).unwrap();
-    assert!(
-        path.is_set()
-            && path.to_json(FieldFilter::All) == Json::from("game://prefabs/ball.prefab.json")
+    assert_eq!(path.as_str(), "game://prefabs/ball.prefab.json");
+    assert_eq!(
+        path.to_json(FieldFilter::All),
+        Json::from("game://prefabs/ball.prefab.json")
     );
-    assert!(!read(Json::from("")).unwrap().is_set());
     assert!(message(read(Json::from(3))).contains("prefab path"));
     assert!(message(read(Json::from("game://prefabs/ball.json"))).contains("is not a prefab path"));
 }

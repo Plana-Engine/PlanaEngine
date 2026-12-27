@@ -5,13 +5,9 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROA
 
 ## 0. This Branch Is Moving From C++ to Rust
 
-All new code is Rust.
-The C++ that is still here is only the original to port from: never extend it, and take no style, name rule or tool from it.
+The C++ engine is gone from here except in `tools/compare`, which leaves with the last comparison.
+Take no style, name rule or tool from it; to read a part of it: `git show origin/main:engine/core/include/plana/core/Math.h`.
 
-- **Where**: The crate `plana_<module>` lies beside the C++ of its module, in `engine/<module>/Cargo.toml` and `src/*.rs`.
-  A `.cpp` or `.h` left in a module, or in `tests/<module>/`, means that this part is not finished.
-  To read the C++ of a finished one: `git show origin/main:engine/core/include/plana/core/Math.h`.
-- **When a module passes**, one commit deletes its C++ with its C++ tests and rewrites its section of ARCHITECTURE for Rust.
 - **How**: Take the best shape for Rust, not the C++ line by line.
   Game rules, files and pictures stay the same; a difference that is meant is named in the commit message.
   No new features, and no new names in files, options or messages.
@@ -19,18 +15,17 @@ The C++ that is still here is only the original to port from: never extend it, a
 - **Style**: The Rust standard: rustfmt without settings, the names of the Rust API Guidelines, clippy.
   Our own rules below add only what these leave open, such as units in names.
   JSON keys stay PascalCase, so that both versions read the same files.
-- **Tests**: Every C++ test comes along with its module, in `tests/all/`.
-  A test that Rust makes pointless is dropped and a changed condition is named, both with the reason in the commit message.
+- **Tests** of what a crate offers lie in its one test program, `tests/all/`; tests of private code lie beside it, in `mod tests`.
+  A dropped test and a changed condition are named with the reason in the commit message.
 - **Findings**: A bug, odd behavior, needed improvement or hard-to-read place that you find while porting goes in [the shared document](https://claude.ai/artifact/JPdffcpUKCSPMhHkv7FPHL), in Korean: where, what, whether C++ main has it too, and its state.
   Fix at once what is obvious and quick to fix; it still gets its line there.
 - **Compare with C++**: [tools/compare](tools/compare/README.md) gives both engines the same input and reports every difference.
 - **Left out on purpose**: Cloth physics.
-  Coats and skirts move by spring bones, so their pictures differ from C++; whether cloth comes back is decided after the move, starting from `trials/rapier` in commit 011e505d.
+  Coats and skirts move by spring bones, so their pictures differ from C++; whether cloth comes back is decided after the move, starting from the folder `trials/rapier` of commit 011e505d.
 - **Fixes on main**: main stays C++ until everything here passes.
   After a merge of main, a conflict in a deleted file is a fix that still has to be ported.
 - **Side by side**: Work on `claude/rust-engine-<topic>`; when its CI is green, merge `claude/rust-engine` into it and push the result to `claude/rust-engine`, often.
   Shared files (`Cargo.toml`, `engine/core`, `engine/world`) take only the small changes that a module needs.
-- **Experiments** are workspaces of their own in `trials/<name>`; nothing in the engine uses them.
 
 ## 1. Principles (decide by these when unclear)
 
@@ -48,6 +43,7 @@ The C++ that is still here is only the original to port from: never extend it, a
 scripts/check/format.sh            # formats all files, Rust too; --check only looks
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+PLANA_RENEW_PICTURES=1 cargo test --workspace   # overwrites the reviewed pictures that no longer fit: look at each
 cargo build   # all that is needed to play: target/debug/plana --game <name>
 ```
 
@@ -75,7 +71,7 @@ Hold every change against these; cite rules by slug.
   Link entities with `EntityRef`, never an `EntityId` or a name.
 - **Axes** (`axis-convention`): Right-handed, `+Y` up, meters; everything, cameras and lights too, faces local `-Z` with `+X` right.
   Vectors, matrices and quaternions are those of `glam`, taken from `plana_core::math`: write `Vec3::NEG_Z`, `X`, `Y` and its yaw helpers, not literals.
-  A rotation that can be zero goes through `normalize_or_identity`, one from a matrix through `rotation_of`; `min` and `max` drop a NaN.
+  A rotation from a file or a request, or one that can cancel out, goes through `normalize_or_identity` (every other takes `normalize`), a direction that can be through `safe_normalize`, one from a matrix through `extract_rotation` (`Quat::from_mat3` is wrong for a stretched one).
   JSON rotations are degrees `[pitch, yaw, roll]`, +pitch looks up, +yaw turns left.
 - **Names** (`names`):
   - Type suffixes: `Config` given when a system or data is created, then never changed; `Params` tuning, Editor command arguments, values code computes and passes on, or `Gpu*Params`; `Settings` player choices, one render effect's values (saved or per frame), or this frame's debug drawing; `Description` what one resource or asset is made from, or a binary record; `Options` one call or CLI; `State` mutable runtime; `Info` query result; `Request` and `Message` what the traits of those names are for; `Item` array element or `UiList` row.

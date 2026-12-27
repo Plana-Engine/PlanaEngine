@@ -1,6 +1,6 @@
 //! The point, spot and rectangle lights of a frame, as the shaders read them, and which of them throw shadows.
 
-use plana_core::math::{self, Mat4, Vec3, Vec4, look_to_mat4, perspective, safe_normalize};
+use plana_core::math::{Mat4, Vec3, Vec4, look_to_mat4, perspective, safe_normalize};
 
 use crate::assets::SlotFinder;
 use crate::camera::{Camera, cube_face_view};
@@ -155,9 +155,9 @@ impl LocalLights {
         slots: &mut SlotFinder<'_>,
     ) {
         let position = light.position.offset_from(camera.world_origin).as_vec3();
-        let range_m = math::max(light.range_m, 0.01);
+        let range_m = light.range_m.max(0.01);
         let direction = safe_normalize(light.direction, Vec3::NEG_Z);
-        let radiance = light.color * math::max(light.intensity, 0.0);
+        let radiance = light.color * light.intensity.max(0.0);
         let mut gpu = GpuLocalLight {
             position_and_range: position.extend(range_m).to_array(),
             radiance_and_type: radiance.extend(LOCAL_LIGHT_POINT).to_array(),
@@ -180,7 +180,7 @@ impl LocalLights {
                 gpu.radiance_and_type[3] = LOCAL_LIGHT_SPOT;
                 gpu.direction_and_cos_outer[3] = cos_outer;
                 gpu.spot_params[0] = cos_inner;
-                gpu.spot_params[1] = 1.0 / math::max(cos_inner - cos_outer, 1.0e-4);
+                gpu.spot_params[1] = 1.0 / (cos_inner - cos_outer).max(1.0e-4);
                 let cookie = slots.texture(spot.cookie_texture.as_ref()).unwrap_or(0.0);
                 gpu.cookie_right_and_texture = right.extend(cookie).to_array();
                 gpu.ies_profile[0] = slots.texture(spot.light_profile.as_ref()).unwrap_or(0.0);
@@ -375,7 +375,7 @@ fn fill_shadow_views(lights: &mut [GpuLocalLight], first_views: Vec<(u32, usize)
 fn shadow_view_projection(light: &LocalLight, gpu: &GpuLocalLight, tile: &ShadowTile) -> Mat4 {
     let position = Vec4::from(gpu.position_and_range).truncate();
     let range_m = gpu.position_and_range[3];
-    let near_m = math::max(0.05, range_m * 0.002);
+    let near_m = (range_m * 0.002).max(0.05);
     let looks_at_square = |fov_y_radians: f32| perspective(fov_y_radians, 1.0, near_m, range_m);
     let LocalLightShape::Spot(spot) = &light.shape else {
         // The faces overlap, so that a soft edge can be read across the border of a tile.

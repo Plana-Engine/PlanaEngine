@@ -157,6 +157,11 @@ impl GpuAssets {
         self.textures.find_or_load(&mut uploads, path)
     }
 
+    /// Another one whenever another texture is in this place.
+    pub fn texture_number(&self, index: u32) -> u64 {
+        self.textures.number_at(index)
+    }
+
     /// The first place of the copies in their list; none when the GPU has no room for them. They stay as long as
     /// someone else holds them.
     pub fn mesh_copies(&mut self, gpu: &Gpu, copies: &Arc<MeshCopies>) -> Option<u32> {
@@ -231,6 +236,7 @@ pub struct SlotFinder<'a> {
     pub assets: &'a mut GpuAssets,
     pub gpu: &'a Gpu,
     pub manager: &'a AssetManager,
+    pub urgency: Urgency,
 }
 
 impl SlotFinder<'_> {
@@ -239,9 +245,8 @@ impl SlotFinder<'_> {
         let Some(path) = path else {
             return Some(0.0);
         };
-        let urgency = Urgency::WhenReady;
         self.assets
-            .texture(self.gpu, self.manager, path.as_str(), urgency)
+            .texture(self.gpu, self.manager, path.as_str(), self.urgency)
             .map(slot_of)
     }
 

@@ -1,5 +1,5 @@
 [env]
-CMAKE_TOOLCHAIN_FILE_x86_64_unknown_linux_gnu = { value = "cmake/SdlOnLinux.cmake", relative = true }
+CMAKE_TOOLCHAIN_FILE = { value = "engine/platform/sdl.cmake", relative = true }
 
 # For Hot Reload the program and its game share one copy of the engine library and of `std`. A game that ships is built
 # without `prefer-dynamic` and is one file.

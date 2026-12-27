@@ -224,7 +224,7 @@ fn sample(clip: &AnimationClip, property: TargetProperty, target: &str, time_sec
     }
     if property == TargetProperty::Rotation {
         let quat = |key: &[f32]| Quat::from_array(key.try_into().unwrap());
-        let turned = plana_core::math::slerp_shortest(quat(from), quat(to), share);
+        let turned = quat(from).slerp(quat(to), share);
         return turned.to_array().to_vec();
     }
     let mixed = from.iter().zip(to);
@@ -447,8 +447,8 @@ fn the_start_of_a_motion_file_is_checked() {
         bytes.extend(more);
         bytes
     };
-    assert_fails(bake(b""), "too short");
-    assert_fails(bake(b"short"), "too short");
+    assert_fails(bake(b""), "ends too early");
+    assert_fails(bake(b"short"), "ends too early");
     assert_fails(bake(&[b'x'; 30]), "bad signature");
     assert_fails(bake(&[SIGNATURE, &[0; 5]].concat()), "truncated VMD header");
     assert_fails(bake(&after_header(&[1, 2])), "truncated section count");

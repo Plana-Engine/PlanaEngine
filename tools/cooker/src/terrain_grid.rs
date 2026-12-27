@@ -5,8 +5,8 @@ use std::path::Path;
 use crate::files;
 use plana_asset::mesh::Mesh;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
-use plana_core::math::{Mat4, Vec2, Vec3, Vec4, max, min};
+use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
 use plana_platform::disk::{path_text, read_file};
 
 const MAX_CELLS: u64 = 16_000_000;
@@ -46,12 +46,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
     } else {
         Ok(plana_core::json::Json::object())
     };
-    let manifest = manifest.map_err(|_| {
-        Error::new(
-            ErrorCode::IoFailed,
-            format!("cannot read the cooked assets in '{folder}'"),
-        )
-    })?;
+    let manifest = manifest.context(format_args!("cannot read the cooked assets in '{folder}'"))?;
     let model = &manifest["Models"][model_key];
     if model.is_null() {
         let message =
@@ -107,10 +102,10 @@ fn raise_ground(terrain: &mut WaterTerrain, face: &[Vec3]) {
     }
     let low = a.min(b.min(c));
     let high = a.max(b.max(c));
-    let low = [max(low.x.ceil() as i32, 0), max(low.y.ceil() as i32, 0)];
+    let low = [(low.x.ceil() as i32).max(0), (low.y.ceil() as i32).max(0)];
     let high = [
-        min(high.x.floor() as i32, terrain.cell_count_x as i32 - 1),
-        min(high.y.floor() as i32, terrain.cell_count_z as i32 - 1),
+        (high.x.floor() as i32).min(terrain.cell_count_x as i32 - 1),
+        (high.y.floor() as i32).min(terrain.cell_count_z as i32 - 1),
     ];
     for row in low[1]..=high[1] {
         for column in low[0]..=high[0] {
@@ -126,7 +121,7 @@ fn raise_ground(terrain: &mut WaterTerrain, face: &[Vec3]) {
                 face[0].y + weight_b * (face[1].y - face[0].y) + weight_c * (face[2].y - face[0].y);
             let index = row as usize * terrain.cell_count_x as usize + column as usize;
             let ground = &mut terrain.ground_heights_m[index];
-            *ground = Some(max(ground.unwrap_or(height), height));
+            *ground = Some(ground.unwrap_or(height).max(height));
         }
     }
 }

@@ -38,7 +38,7 @@ fn play_at_144_hz() -> Play {
 
 fn box_mesh() -> Mesh {
     Mesh {
-        mesh_asset_path: MeshPath::new(BOX_MESH_PATH),
+        mesh_asset_path: Some(MeshPath::new(BOX_MESH_PATH)),
         ..Mesh::default()
     }
 }
@@ -354,13 +354,13 @@ fn add_walker(play: &mut Play) -> Walker {
     let entity = play.spawn_at("Walker", WorldPosition::default());
     play.world.insert(entity, box_mesh());
     let skinned = SkinnedMesh {
-        skeleton_asset_path: SkeletonPath::from_text(SKELETON),
-        avatar_asset_path: AvatarPath::from_text(AVATAR),
+        skeleton_asset_path: Some(SkeletonPath::from_text(SKELETON)),
+        avatar_asset_path: Some(AvatarPath::from_text(AVATAR)),
     };
     play.world.insert(entity, skinned);
     play.world.insert(entity, Animator::default());
     let clip = AnimationClipPlayer {
-        clip_asset_path: AnimationClipPath::from_text(WALK),
+        clip_asset_path: Some(AnimationClipPath::from_text(WALK)),
         looping: false,
         extract_root_motion: true,
     };

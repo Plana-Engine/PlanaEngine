@@ -1,11 +1,11 @@
 //! Gives each button the panel and the text style of its state.
 
-use plana_core::hash::FastMap;
 use plana_core::string_id::StringId;
 use plana_world::components::ChildOf;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::params::Res;
+use rustc_hash::FxHashMap;
 
 use crate::components::{
     Button, Dropdown, InteractionRuntime, MenuRuntime, Panel, TabButton, Tabs, Text, TextInput,
@@ -71,13 +71,13 @@ impl ButtonLooks<'_> {
             return None;
         }
         let style = self.styles.text_inputs.get(&input.style)?;
-        Some(style.placeholder).filter(|style| !style.is_empty())
+        Some(style.placeholder)
     }
 
     /// The dropdown of each option that is chosen.
-    fn chosen_options(&self) -> FastMap<EntityId, EntityId> {
+    fn chosen_options(&self) -> FxHashMap<EntityId, EntityId> {
         if self.dropdowns.is_empty() {
-            return FastMap::default();
+            return FxHashMap::default();
         }
         let options = self.popups.options_by_owner();
         let chosen = self.dropdowns.iter().filter_map(|(entity, dropdown)| {
@@ -101,10 +101,10 @@ type ShownTexts<'w> = Query<
 fn find_chosen_texts(
     looks: &ButtonLooks,
     texts: &ShownTexts,
-) -> FastMap<EntityId, (StringId, UiTextArgs)> {
+) -> FxHashMap<EntityId, (Option<StringId>, UiTextArgs)> {
     let chosen = looks.chosen_options();
     if chosen.is_empty() {
-        return FastMap::default();
+        return FxHashMap::default();
     }
     let entities = looks.popups.links.entities;
     let found = texts.iter().filter_map(|(text, _, parent)| {
@@ -132,11 +132,11 @@ pub(crate) fn update_button_looks(
             continue;
         };
         if let Some(style) = looks.placeholder_style(parent) {
-            shown.style = style;
-        } else if text.style.is_empty()
+            shown.style = Some(style);
+        } else if text.style.is_none()
             && let Some(look) = looks.look_of(parent)
         {
-            shown.style = look.text;
+            shown.style = Some(look.text);
         }
         if let Some((key, args)) = chosen.get(&parent)
             && (text.key != *key || text.args != *args)

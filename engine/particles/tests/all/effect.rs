@@ -280,8 +280,8 @@ fn a_sprite_takes_a_texture_a_flipbook_rotation_and_a_velocity_stretch() {
     assert_eq!(emitter.rotation.speed_deg_per_sec.min, -90.0);
     let look = sprite(&emitter);
     assert_eq!(
-        look.texture.as_str(),
-        "engine://particles/textures/smoke_puff_4x4.png"
+        look.texture.as_deref(),
+        Some("engine://particles/textures/smoke_puff_4x4.png")
     );
     let flipbook = look.flipbook.as_ref().expect("it plays frames");
     assert_eq!((flipbook.columns, flipbook.rows), (4, 4));
@@ -290,7 +290,7 @@ fn a_sprite_takes_a_texture_a_flipbook_rotation_and_a_velocity_stretch() {
     assert_eq!(flipbook.skip_frames, 5);
     assert_eq!(look.velocity_stretch_sec, 0.02);
     assert_eq!(*sprite(&Emitter::default()), Sprite::default());
-    assert!(!Sprite::default().texture.is_set());
+    assert!(Sprite::default().texture.is_none());
 
     let cases = [
         (
@@ -395,7 +395,7 @@ fn dissolve_scrolling_distortion_and_an_alpha_mask_read_on_a_sprite() {
     assert!(!read.aligned);
     let look = sprite(&emitter);
     assert_eq!(look.uv_scroll, Vec2::new(0.0, 0.5));
-    assert_eq!(look.alpha_mask.as_str(), "engine://circle");
+    assert_eq!(look.alpha_mask.as_deref(), Some("engine://circle"));
     let distortion = look.uv_distortion.as_ref().expect("it is there");
     assert_eq!(distortion.texture.as_str(), "engine://voronoi");
     assert_eq!(distortion.strength, 0.05);
@@ -434,7 +434,7 @@ fn six_way_light_brings_its_own_textures() {
     assert_eq!(light.negative_texture.as_str(), "engine://negative");
     assert_eq!(light.self_shadow_scale, 0.5);
     let flipbook = look.flipbook.as_ref().expect("it plays frames");
-    assert_eq!(flipbook.motion_texture.as_str(), "engine://motion");
+    assert_eq!(flipbook.motion_texture.as_deref(), Some("engine://motion"));
     check_sprite_refused(
         r#"{"SixWayLight": {"PositiveTexture": "engine://positive"}}"#,
         "SixWayLight.NegativeTexture: is required",
@@ -453,8 +453,8 @@ fn a_ribbon_draws_a_strip_without_sprite_only_keys() {
     };
     assert_eq!(ribbon.blend_mode, BlendMode::Additive);
     assert_eq!(
-        ribbon.texture.as_str(),
-        "engine://particles/textures/spark_streak.png"
+        ribbon.texture.as_deref(),
+        Some("engine://particles/textures/spark_streak.png")
     );
     assert_eq!(ribbon.sort_priority, 2);
     check_refused(
@@ -482,7 +482,7 @@ fn a_mesh_renderer_names_a_mesh_and_leaves_the_look_to_its_material() {
         panic!("a mesh");
     };
     assert_eq!(mesh.as_str(), "engine://primitives/box");
-    assert_eq!(material.as_str(), "engine://materials/checker");
+    assert_eq!(material.as_deref(), Some("engine://materials/checker"));
     assert_eq!(emitter.rotation.speed_deg_per_sec.min, 360.0);
 
     let cases = [
@@ -531,8 +531,8 @@ fn a_hollow_cone_an_emission_texture_and_a_light_read_their_values() {
     ));
     assert_eq!(emitter.cone_velocity.inner_half_angle_deg.0, 80.0);
     assert_eq!(
-        sprite(&emitter).emission_texture.as_str(),
-        "engine://particles/textures/explosion_4x4.png"
+        sprite(&emitter).emission_texture.as_deref(),
+        Some("engine://particles/textures/explosion_4x4.png")
     );
     check_sprite_refused(
         r#"{"EmissionTexture": "engine://particles/textures/explosion_4x4.png"}"#,

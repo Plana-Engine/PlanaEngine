@@ -253,7 +253,7 @@ pub struct ScrollPosition {
     pub offset_pixels: Vec2,
     /// ScrollBarStyles name of the bar drawn while the content is taller than the box, its width kept free on the
     /// right; empty = none
-    pub bar: StringId,
+    pub bar: Option<StringId>,
 }
 
 /// An image stretched over the Node's box
@@ -263,7 +263,7 @@ pub struct ImageNode {
     /// Cooked texture key
     pub image: String,
     /// Palette color (ui style files) the image is multiplied with; empty = as it is
-    pub color: StringId,
+    pub color: Option<StringId>,
 }
 
 /// The key image of an input action for the device in use
@@ -283,7 +283,7 @@ pub struct VideoNode {
     /// Start over at the end
     pub r#loop: bool,
     /// A UI action the game registered, asked for once when a video that does not loop ends
-    pub finished_action: StringId,
+    pub finished_action: Option<StringId>,
 }
 
 /// Moves, scales and turns a Node after layout
@@ -752,11 +752,11 @@ pub struct TextInputRuntime {
 #[component(requires(Node))]
 pub struct Text {
     /// String table key, such as hud.ammo; empty = no text
-    pub key: StringId,
+    pub key: Option<StringId>,
     /// Values of the string's {name} places
     pub args: UiTextArgs,
     /// Text style name (ui style files)
-    pub style: StringId,
+    pub style: Option<StringId>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
@@ -798,7 +798,7 @@ pub struct UiCaretStop {
 #[component(key = UiKey, runtime_of = Text)]
 pub struct TextRuntime {
     /// The Text's own style, or the look of the Button around it.
-    pub style: StringId,
+    pub style: Option<StringId>,
     /// What the Text reads now
     pub string: String,
     /// Extent of the laid-out text

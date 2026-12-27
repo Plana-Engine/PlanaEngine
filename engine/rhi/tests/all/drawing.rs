@@ -1,3 +1,4 @@
+use plana_core::error::ErrorCode;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, RayTracing, RenderRecipe, ShaderEntry, StorageBuffer};
 
@@ -108,6 +109,24 @@ fn an_entry_point_that_does_not_exist_is_named() {
     let error = gpu.compute_pipeline(&ShaderEntry::new("CullInstances", "Nothing"));
     let error = error.err().unwrap().to_string();
     assert!(error.contains("no entry point Nothing"), "{error}");
+}
+
+#[test]
+fn a_panic_of_wgpu_while_it_asks_a_lost_device_is_an_error() {
+    let Some(gpu) = open_gpu() else {
+        return;
+    };
+    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 4,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    buffer.map_async(wgpu::MapMode::Read, .., |_| panic!("the device is lost"));
+    let error = gpu.end_frame(None).unwrap_err();
+    assert_eq!(error.code, ErrorCode::DeviceLost);
+    assert!(error.message.contains("the device is lost"), "{error}");
+    gpu.end_frame(None).unwrap();
 }
 
 #[test]

@@ -66,6 +66,10 @@ impl LoadingScene {
         }
     }
 
+    pub fn scene_surface_code(&self) -> impl Iterator<Item = &Arc<str>> {
+        self.assets.surface_code()
+    }
+
     pub fn start_over(&mut self) {
         self.assets.clear();
         self.stage = SceneStage::AwaitsFirstTick;
@@ -181,13 +185,12 @@ impl Runtime {
     fn open_loading_screen_if_due(&mut self) {
         let params = self.world.tuning::<LoadingScreenParams>();
         let wait = Duration::from_secs_f32(params.show_after_sec);
-        if self.viewer_camera().enabled
-            || !params.screen.is_set()
-            || self.loading.began.elapsed() < wait
-        {
+        if self.viewer_camera().enabled || self.loading.began.elapsed() < wait {
             return;
         }
-        let path = params.screen.as_str().to_owned();
+        let Some(path) = params.screen.as_ref().map(ToString::to_string) else {
+            return;
+        };
         let assets = &self.loading.assets;
         let loaded = assets.loaded_count() as f32 / assets.count().max(1) as f32;
         // Loaded assets name more assets, so the count grows; the player sees no step back.

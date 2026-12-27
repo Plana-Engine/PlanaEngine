@@ -8,7 +8,7 @@ const ARCHITECTURE: &str = "docs/ARCHITECTURE.md";
 /// `core` holds the derives, and the other two use whatever they test.
 const LEFT_OUT: [&str; 3] = ["derive", "compare", "playtest"];
 /// The diagram does not show these two.
-const NOT_DRAWN: [&str; 2] = ["core", "engine_library"];
+const NOT_DRAWN: [&str; 2] = ["core", "dylib"];
 
 /// The modules that each module reaches, by name without `plana_`; the program of the engine is `plana`.
 type Dependencies = BTreeMap<String, BTreeSet<String>>;
@@ -177,10 +177,10 @@ fn the_diagram_reaches_what_each_crate_reaches() {
 }
 
 #[test]
-fn games_use_only_the_engine_library_and_nothing_uses_a_game() {
+fn games_use_only_the_dylib_and_nothing_uses_a_game() {
     let crates = read_crates();
-    let mut allowed = crates["engine_library"].clone();
-    allowed.extend(["engine_library", "launch"].map(str::to_owned));
+    let mut allowed = crates["dylib"].clone();
+    allowed.extend(["dylib", "launch"].map(str::to_owned));
     let games = files::folders_in("games");
     let mut problems = Vec::new();
     for game in &games {

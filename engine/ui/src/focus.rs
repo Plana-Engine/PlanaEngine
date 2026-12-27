@@ -1,6 +1,5 @@
 //! What the pointer, the keys and the gamepad do to buttons and controls.
 
-use plana_core::hash::FastSet;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
@@ -8,6 +7,7 @@ use plana_world::Resource;
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::{Query, With};
 use plana_world::world::params::{Res, ResMut};
+use rustc_hash::FxHashSet;
 
 use crate::UiKey;
 use crate::components::{
@@ -124,8 +124,8 @@ struct MenuScreen {
 struct Targets {
     /// The highest screen that takes all input.
     menu_screen: Option<MenuScreen>,
-    roots: FastSet<EntityId>,
-    buttons: FastSet<EntityId>,
+    roots: FxHashSet<EntityId>,
+    buttons: FxHashSet<EntityId>,
     /// The dropdowns and menus that are open, each in the list of the one before.
     open_popups: Vec<EntityId>,
 }
@@ -228,12 +228,8 @@ impl Controls<'_> {
     fn play_click(&mut self, button: EntityId) {
         let button = self.popups.buttons.get(button);
         let style = button.and_then(|(_, button)| self.styles.buttons.get(&button.style));
-        if let Some(sound) = style
-            .map(|style| &style.click_sound)
-            .filter(|sound| sound.is_set())
-        {
-            self.result.sounds.push(sound.clone());
-        }
+        let sound = style.and_then(|style| style.click_sound.clone());
+        self.result.sounds.extend(sound);
     }
 
     fn slider_track(&self, entity: EntityId) -> Option<SliderTrack> {
@@ -246,7 +242,7 @@ impl Controls<'_> {
     }
 
     fn scroll_bar(&self, entity: EntityId) -> Option<ScrollBar> {
-        let bar = self.scrolls.get(entity)?.1.bar;
+        let bar = self.scrolls.get(entity)?.1.bar?;
         let style = self.styles.scroll_bars.get(&bar)?;
         let scale = self.scale.pixels_per_reference_pixel();
         ScrollBar::new(self.node(entity)?, style, scale)
@@ -533,7 +529,7 @@ impl Targets {
             return;
         };
         let options = ui.popups.options_by_owner();
-        let mut usable: FastSet<EntityId> = self.open_popups.iter().copied().collect();
+        let mut usable: FxHashSet<EntityId> = self.open_popups.iter().copied().collect();
         for owner in &self.open_popups {
             usable.extend(options.get(owner).into_iter().flatten());
         }

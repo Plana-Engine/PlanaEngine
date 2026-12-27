@@ -1,5 +1,5 @@
 use log::warn;
-use plana_core::math::{DVec3, Quat, Vec3, WorldPosition, safe_normalize_quat, slerp_shortest};
+use plana_core::math::{DVec3, Quat, Vec3, WorldPosition, normalize_or_identity};
 use plana_world::components::{GAMEPLAY_WRITE, GameplayKey, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
@@ -35,7 +35,7 @@ impl MoverPose {
     }
     fn shift(&mut self, moved_m: DVec3, turned: Quat) {
         self.position = self.position + moved_m;
-        self.rotation = safe_normalize_quat(turned * self.rotation);
+        self.rotation = (turned * self.rotation).normalize();
     }
 }
 
@@ -119,7 +119,7 @@ impl MoverMove {
             from,
             to: MoverPose {
                 position: rest.position.translated(request.offset_m),
-                rotation: safe_normalize_quat(rest.rotation * request.rotation_offset),
+                rotation: normalize_or_identity(rest.rotation * request.rotation_offset),
             },
             progress_fraction: 0.0,
         }
@@ -177,7 +177,7 @@ pub(crate) fn step_kinematic_movers(
         let way = to.position.offset_from(from.position);
         place.edit(|place| {
             place.position = from.position + way * f64::from(alpha);
-            place.rotation = slerp_shortest(from.rotation, to.rotation, alpha);
+            place.rotation = from.rotation.slerp(to.rotation, alpha);
         });
         mover.stand = Some(MoverStand {
             left: MoverPose::of(&place),

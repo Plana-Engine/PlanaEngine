@@ -1,6 +1,7 @@
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_core::reflect::Reflect;
+use plana_core::string_id::StringId;
 use plana_core::ui_control::{UiControlValue, UiRowPlace};
 use plana_ui::components::{Dropdown, DropdownRuntime, NodeRuntime, Text, UiListRuntime};
 use plana_ui::resources::UiRequestedAction;
@@ -64,7 +65,10 @@ fn selected(test: &TestUi) -> u32 {
     test.of::<Dropdown>("language").selected
 }
 fn face(test: &TestUi) -> String {
-    test.of::<Text>("face").key.text().to_owned()
+    test.of::<Text>("face")
+        .key
+        .map_or("", StringId::text)
+        .to_owned()
 }
 fn chose(option: u32) -> UiRequestedAction {
     asked_with("settings.language", UiControlValue::Option(option))
@@ -321,7 +325,7 @@ fn a_dropdown_in_a_list_row_lists_the_options_of_its_row() {
     let expected = UiRequestedAction {
         action: id("settings.pick"),
         row: Some(UiRowPlace {
-            list: id("rows"),
+            list: Some(id("rows")),
             item: 0,
         }),
         ..chose(1)

@@ -14,7 +14,7 @@ plana_anim.workspace = true
 plana_asset.workspace = true
 plana_audio.workspace = true
 plana_core.workspace = true
-plana_engine_library.workspace = true
+plana_dylib.workspace = true
 plana_gameplay.workspace = true
 plana_net.workspace = true
 plana_particles.workspace = true
@@ -29,14 +29,14 @@ plana_world.workspace = true
 # Its build needs nasm. It does not link without both bit depths.
 rav1d = { version = "1.1", default-features = false, features = ["asm", "bitdepth_8", "bitdepth_16"] }
 rayon.workspace = true
+rustc-hash.workspace = true
 
 [dev-dependencies]
 bytemuck.workspace = true
 horror_sample = { path = "../../games/horror_sample" }
 plana_cooker.workspace = true
-plana_derive.workspace = true
+plana_pictures.workspace = true
 plana_playtest.workspace = true
-png = "0.18"
 tempfile.workspace = true
 which = "8"
 

@@ -1,7 +1,6 @@
 //! Puts the nodes in the order in which they cover each other, and writes what the renderer draws.
 
 use plana_core::angle::Radians;
-use plana_core::hash::FastMap;
 use plana_core::math::{Vec2, Vec4};
 use plana_core::string_id::StringId;
 use plana_core::ui_draw::{
@@ -13,6 +12,7 @@ use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::world::Entities;
 use plana_world::world::params::{Res, ResMut, Srv, SrvMut};
+use rustc_hash::FxHashMap;
 
 use crate::components::{
     Checkbox, DrawingNode, GlobalZIndex, ImageNode, NodeRuntime, Panel, ScrollPosition, Slider,
@@ -231,7 +231,7 @@ impl DrawParams<'_> {
 
     /// `None` for a text without a style.
     fn text_color(&self, entity: EntityId, text: &TextRuntime) -> Option<Vec4> {
-        let own = self.styles.texts.get(&text.style)?.color;
+        let own = self.styles.texts.get(&text.style?)?.color;
         let transition = self.transition_of(entity).map(|shown| shown.text_color);
         let clip = self.clip_of(entity).and_then(|clip| clip.text_color);
         Some(clip.or(transition).unwrap_or(own))
@@ -425,7 +425,7 @@ impl Painter<'_, '_> {
     fn draw_scroll_bar(&mut self) {
         let params = self.params;
         let scroll = params.scrolls.get(self.entity);
-        let style = scroll.and_then(|scroll| params.styles.scroll_bars.get(&scroll.bar));
+        let style = scroll.and_then(|scroll| params.styles.scroll_bars.get(&scroll.bar?));
         let Some(style) = style else {
             return;
         };
@@ -505,7 +505,7 @@ impl Painter<'_, '_> {
             && !node.image.is_empty()
             && let Some(image) = self.pictures.image(&node.image)
         {
-            let tint = params.styles.palette.get(&node.color);
+            let tint = (node.color).and_then(|color| params.styles.palette.get(&color));
             self.out.add_rect(&UiRectDraw {
                 texture: image.texture,
                 fill_color: tint.map_or(picture.fill_color, |tint| pack_color(*tint * fade)),
@@ -530,7 +530,7 @@ impl Painter<'_, '_> {
                 node: entity,
                 video: node.video.clone(),
                 r#loop: node.r#loop,
-                finished_action: node.finished_action.non_empty(),
+                finished_action: node.finished_action,
             })
         {
             picture.texture = frame.brightness_texture;
@@ -588,7 +588,7 @@ impl Painter<'_, '_> {
             visible_ratio: layout.map_or(1.0, |layout| layout.visible_ratio),
             grow_pixels: 0.0,
         };
-        let style = params.styles.texts.get(&text.style);
+        let style = (text.style).and_then(|style| params.styles.texts.get(&style));
         if let Some(style) = style.filter(|style| style.outline_pixels > 0.0) {
             self.out.add_sdf_text(&UiTextDraw {
                 grow_pixels: style.outline_pixels * self.scale() * self.place.uniform_scale(),
@@ -745,9 +745,9 @@ impl<'w> Walk<'_, 'w, '_, '_> {
 }
 
 /// Sorts the nodes as they cover each other, and returns the screen of each root.
-fn sort_for_drawing(params: &DrawParams, tree: &mut NodeTree) -> FastMap<EntityId, usize> {
+fn sort_for_drawing(params: &DrawParams, tree: &mut NodeTree) -> FxHashMap<EntityId, usize> {
     let z_index = |entity: &EntityId| params.z_indexes.get(*entity).map_or(0, |z| z.value);
-    let mut screen_of = FastMap::default();
+    let mut screen_of = FxHashMap::default();
     for (index, layer) in params.screens.layers.iter().enumerate() {
         let roots = layer.roots.iter();
         screen_of.extend(roots.filter_map(|root| Some((params.entities.resolve(root)?, index))));

@@ -21,6 +21,7 @@ plana_core.workspace = true
 plana_gameplay.workspace = true
 plana_particles.workspace = true
 plana_physics.workspace = true
+plana_pictures.workspace = true
 plana_platform.workspace = true
 plana_render.workspace = true
 plana_render_extract.workspace = true

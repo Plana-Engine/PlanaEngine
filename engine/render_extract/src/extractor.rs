@@ -191,6 +191,7 @@ impl RenderExtractor {
         let tuning = parts.tuning.at_quality(parts.graphics.quality);
         let sim_tick = frame.time.latest_tick;
         let mut scene = RenderScene {
+            wait_for_assets: request.wait_for_assets,
             sim_tick,
             delta_sec: frame.tick.step_sec as f32,
             elapsed_sec: (sim_tick as f64 * frame.tick.step_sec) as f32,
@@ -276,11 +277,11 @@ impl RenderExtractor {
         parts.lenses.blend_volumes(frame, scene, &mut look);
         look.apply_to(&mut scene.post_process);
         let grading = &mut scene.post_process.color_grading;
-        if grading.enabled && look.lut_path.is_set() {
+        if grading.enabled
+            && let Some(path) = &look.lut_path
+        {
             let files = self.files.as_ref();
-            grading.lut = self
-                .color_lut
-                .read(files, &look.lut_path, request.changed_files);
+            grading.lut = self.color_lut.read(files, path, request.changed_files);
         }
         scene.camera_exposure = exposure_from_ev100(scene.post_process.camera_exposure_ev100);
         scene.toon = parts.toon.get().to_settings();

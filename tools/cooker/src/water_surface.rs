@@ -3,7 +3,7 @@
 use crate::format::{ExtraVertex, StaticVertex, WaterFlowCell, vertex_flag};
 use crate::mesh::RawMesh;
 use plana_asset::water_flow::WaterFlowMap;
-use plana_core::math::{Vec2, Vec3, clamp, max, min, safe_normalize};
+use plana_core::math::{Vec2, Vec3, safe_normalize};
 
 const GRAVITY_MPS2: f32 = 9.81;
 // Energy a kilogram of water loses per second: below the first the surface stays closed, above the second it is white.
@@ -134,7 +134,7 @@ fn extend_surface(map: &WaterFlowMap) -> Vec<Option<f32>> {
             }
             if count > 0.0 {
                 let ground_height_m = map.cells[index].surface_height_m - map.cells[index].depth_m;
-                heights_m[index] = Some(min(sum / count, ground_height_m - BANK_SINK_M));
+                heights_m[index] = Some((sum / count).min(ground_height_m - BANK_SINK_M));
             }
         }
     }
@@ -157,8 +157,8 @@ fn meet_at_corner(
 ) -> SurfaceCorner {
     let grid = Grid::of(map);
     let mut corner = SurfaceCorner::default();
-    let mut heights = 0.0;
-    let mut wet = 0.0;
+    let mut heights = 0.0_f32;
+    let mut wet = 0.0_f32;
     for z in corner_z - 1..=corner_z {
         for x in corner_x - 1..=corner_x {
             if !grid.has(x, z) {
@@ -176,9 +176,9 @@ fn meet_at_corner(
             }
         }
     }
-    corner.height_m /= max(heights, 1.0);
-    corner.velocity_xz_mps /= max(wet, 1.0);
-    corner.foam /= max(wet, 1.0);
+    corner.height_m /= heights.max(1.0);
+    corner.velocity_xz_mps /= wet.max(1.0);
+    corner.foam /= wet.max(1.0);
     corner
 }
 
@@ -188,13 +188,13 @@ pub fn spread_foam(map: &mut WaterFlowMap) {
     let grid = Grid::of(map);
     let size = map.header.cell_size_m;
     let mut loss_watt_per_kg = measure_energy_loss(map);
-    for _ in 0..max(1, (LOSS_BLUR_M / size) as u32) {
+    for _ in 0..((LOSS_BLUR_M / size) as u32).max(1) {
         blur(&mut loss_watt_per_kg, map);
     }
 
     // Steady upwind transport with growth and decay. The sweeps change direction so that each follows part of the flow.
     for sweep in 0..MAX_FOAM_SWEEPS {
-        let mut largest_change = 0.0;
+        let mut largest_change = 0.0_f32;
         for (column, row) in grid.cells() {
             let x = if sweep & 1 != 0 {
                 grid.count_x - 1 - column
@@ -233,11 +233,11 @@ pub fn spread_foam(map: &mut WaterFlowMap) {
             let rate_z = cell.velocity_z_mps.abs() / size;
             let strength = (loss_watt_per_kg[index] - FOAM_START_WATT_PER_KG)
                 / (FOAM_FULL_WATT_PER_KG - FOAM_START_WATT_PER_KG);
-            let growth = FOAM_GROWTH_PER_SEC * clamp(strength, 0.0, 1.0);
+            let growth = FOAM_GROWTH_PER_SEC * strength.clamp(0.0, 1.0);
             let foam_of = |from: Option<&WaterFlowCell>| from.map_or(0.0, |cell| cell.foam);
             let arriving = rate_x * foam_of(from_x) + rate_z * foam_of(from_z);
             let foam = (growth + arriving) / (growth + rate_x + rate_z + 1.0 / FOAM_LIFE_SEC);
-            largest_change = max(largest_change, (foam - cell.foam).abs());
+            largest_change = largest_change.max((foam - cell.foam).abs());
             map.cells[index].foam = foam;
         }
         if largest_change < FOAM_SWEEP_TOLERANCE {
@@ -277,7 +277,7 @@ pub fn make_water_surface_mesh(map: &WaterFlowMap) -> RawMesh {
                 uv0: [position[0], position[2]],
                 ..StaticVertex::default()
             });
-            let foam = (clamp(corner.foam, 0.0, 1.0) * 255.0).round() as u32;
+            let foam = (corner.foam.clamp(0.0, 1.0) * 255.0).round() as u32;
             mesh.extra_vertices.push(ExtraVertex {
                 color0_rgba8: 0xFF00_0000 | (foam << 16),
                 uv1: corner.velocity_xz_mps.to_array(),

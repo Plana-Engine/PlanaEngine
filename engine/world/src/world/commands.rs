@@ -10,7 +10,7 @@ use crate::pool::{Component, GameReadable, Open};
 use crate::prefab::{PendingSpawn, SpawnOptions};
 use plana_core::asset_path::PrefabPath;
 use plana_core::error::Result;
-use plana_core::hash::FastMap;
+use rustc_hash::FxHashMap;
 
 /// What a command acts on, looked up when the commands apply: the `EntityRef` of a prefab spawned in this tick works
 /// before the prefab has an `EntityId`. A target gone by then is skipped.
@@ -227,7 +227,7 @@ impl World {
 
     fn apply_edits(&mut self) {
         let mut groups: Vec<(EntityId, Vec<Edit>)> = Vec::new();
-        let mut group_of: FastMap<EntityId, usize> = FastMap::default();
+        let mut group_of: FxHashMap<EntityId, usize> = FxHashMap::default();
         for edit in std::mem::take(&mut self.commands.get_mut().edits) {
             let Some(entity) = self.find_target(edit.target) else {
                 continue;

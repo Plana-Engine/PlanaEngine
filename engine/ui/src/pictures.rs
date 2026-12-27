@@ -1,10 +1,10 @@
 //! The images, videos and drawings that nodes show, and who has them.
 
-use plana_core::hash::FastMap;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_core::ui_draw::{NO_TEXTURE, UiVertex};
 use plana_world::entity::EntityId;
+use rustc_hash::FxHashMap;
 
 /// An image on the GPU.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,10 +44,10 @@ pub type UiImageResolver = Box<dyn FnMut(&str) -> Option<UiImage>>;
 pub(crate) struct Pictures {
     resolve_image: Option<UiImageResolver>,
     pub shown_videos: Vec<UiShownVideo>,
-    pub video_frames: FastMap<EntityId, UiVideoFrame>,
-    pub textures: FastMap<StringId, UiImage>,
-    pub drawings: FastMap<StringId, UiDrawing>,
-    images: FastMap<String, UiImage>,
+    pub video_frames: FxHashMap<EntityId, UiVideoFrame>,
+    pub textures: FxHashMap<StringId, UiImage>,
+    pub drawings: FxHashMap<StringId, UiDrawing>,
+    images: FxHashMap<String, UiImage>,
     image_revision: u64,
 }
 

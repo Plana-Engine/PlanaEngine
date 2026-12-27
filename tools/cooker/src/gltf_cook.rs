@@ -27,7 +27,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Mat3, Mat4, Quat, Vec3, rotation_of};
+use plana_core::math::{Mat3, Mat4, Quat, Vec3};
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file, write_file_atomic};
 
@@ -163,7 +163,7 @@ pub fn decompose_trs(matrix: &Mat4) -> (Vec3, Quat, Vec3) {
         scale.x = -scale.x;
         rotation.x_axis = columns[0] / scale.x;
     }
-    (translation, rotation_of(&rotation), scale)
+    (translation, Quat::from_mat3(&rotation), scale)
 }
 
 fn node_local_matrix(node: &Node) -> Mat4 {
@@ -662,8 +662,6 @@ pub fn cook_gltf_file(
             format!("Input glTF file does not exist: {}", path_text(input)),
         ));
     }
-    // A folder that cannot be made shows when the first file is written.
-    let _ = std::fs::create_dir_all(output);
     let is_fbx = lower_extension(input) == ".fbx";
     let bytes = if is_fbx {
         fbx::convert_to_glb(input)?

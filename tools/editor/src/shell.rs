@@ -401,9 +401,9 @@ impl Shell {
         self.text_with(item.label.text(), [("text", item.text.as_str().into())])
     }
 
-    pub fn selected_tab(&self, tabs: &str) -> StringId {
+    pub fn is_page_selected(&self, tabs: &str, page: &str) -> bool {
         self.component::<Tabs>(tabs)
-            .map_or(StringId::EMPTY, |tabs| tabs.selected)
+            .is_some_and(|tabs| tabs.selected == StringId::new(page))
     }
     /// Brings the tab of this page to the front.
     pub fn select_page(&mut self, page: &str) {

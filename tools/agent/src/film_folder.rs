@@ -10,7 +10,7 @@ use plana_core::{AUDIO_SAMPLE_RATE_HZ, bail, json_object};
 use plana_platform::disk::{path_text, write_file_atomic};
 use plana_render::Picture;
 
-use crate::picture_file::save_png;
+use plana_pictures::file::save_png;
 
 const SOUND_FILE: &str = "audio.wav";
 const SOUND_CHANNELS: usize = size_of::<Frame>() / size_of::<f32>();

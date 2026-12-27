@@ -94,7 +94,7 @@ fn lods(levels: [(u32, u32); 2]) -> [LodSlice; plana_asset::format::MAX_MESH_LOD
 fn mesh_collider(shape: ColliderShapeKind, path: &str) -> Collider {
     Collider {
         shape,
-        mesh_asset_path: MeshPath::from_text(path),
+        mesh_asset_path: Some(MeshPath::from_text(path)),
         ..Collider::default()
     }
 }
@@ -214,7 +214,7 @@ fn a_terrain_collides_where_it_is_sampled_after_an_edit_as_well() {
     let path = "game://test/hills.terrain.json";
     let ground = Collider {
         shape: ColliderShapeKind::Terrain,
-        terrain_asset_path: TerrainPath::from_text(path),
+        terrain_asset_path: Some(TerrainPath::from_text(path)),
         ..Collider::default()
     };
     stage.spawn([100.0, 5.0, 0.0], ground);

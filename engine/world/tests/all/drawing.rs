@@ -2,7 +2,6 @@
 
 use std::f32::consts::PI;
 
-use plana_core::angle::Degrees;
 use plana_core::math::{Mat4, Quat, Vec3, Vec4, WorldPosition};
 use plana_core::uuid::Uuid;
 use plana_world::components::{
@@ -13,8 +12,7 @@ use plana_world::debug_draw::{DebugDraw, LineStyle};
 use plana_world::draw_pose::{DrawPoses, DrawnCamera};
 use plana_world::entity::EntityId;
 use plana_world::light_units::{
-    SUNNY_DAY_EV100, candela_from_lumens, exposure_from_ev100, spot_lumens_from_fixture_lumens,
-    weighted_exposure,
+    SUNNY_DAY_EV100, candela_from_lumens, exposure_from_ev100, weighted_exposure,
 };
 use plana_world::query::Query;
 use plana_world::skinning::SkinningPalette;
@@ -105,11 +103,6 @@ fn light_units_convert() {
     near((weighted_exposure(night, 0.5) / day).into(), 16.0);
     near((weighted_exposure(day, 0.3) / day).into(), 1.0);
     near(candela_from_lumens(4.0 * PI).into(), 1.0);
-
-    let lumens = spot_lumens_from_fixture_lumens(1000.0, Degrees(30.0));
-    let fixture_candela = 1000.0 / (2.0 * PI * (1.0 - (PI / 6.0).cos()));
-    near(candela_from_lumens(lumens).into(), fixture_candela.into());
-    assert!(spot_lumens_from_fixture_lumens(1000.0, Degrees(10.0)) > lumens);
 }
 
 #[test]

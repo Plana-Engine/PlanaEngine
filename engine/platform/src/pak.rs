@@ -154,7 +154,7 @@ pub fn read_pak_index(pak: &Path) -> Result<PakIndex> {
     })?;
     let mut header = [0; size_of::<Header>()];
     file.read_exact(&mut header)
-        .map_err(|_| malformed("shorter than its header"))?;
+        .map_err(|error| malformed(&format!("the header cannot be read: {error}")))?;
     let header: Header = bytemuck::pod_read_unaligned(&header);
     if header.magic != MAGIC {
         return Err(malformed("wrong magic"));
@@ -175,7 +175,7 @@ pub fn read_pak_index(pak: &Path) -> Result<PakIndex> {
     let mut bytes = Vec::new();
     file.seek(SeekFrom::Start(data_end))
         .and_then(|_| file.read_to_end(&mut bytes))
-        .map_err(|_| malformed("index cannot be read"))?;
+        .map_err(|error| malformed(&format!("the index cannot be read: {error}")))?;
 
     let mut index = PakIndex::new();
     let mut cursor = 0;

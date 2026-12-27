@@ -2,9 +2,7 @@
 
 use plana_asset::humanoid::{Avatar, BoneId};
 use plana_core::angle::Degrees;
-use plana_core::math::{
-    Quat, Vec3, WorldPosition, extract_rotation, safe_normalize, safe_normalize_quat,
-};
+use plana_core::math::{Quat, Vec3, WorldPosition, extract_rotation, safe_normalize};
 use plana_core::string_id::StringId;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
@@ -288,7 +286,7 @@ fn pose_limbs(start: &RagdollStart) -> [PosedLimb; LIMB_COUNT] {
     };
     let scale = scale_of(start.transform);
     let place = |joint: u32| matrices[joint as usize].w_axis.truncate() * scale;
-    let to_world = safe_normalize_quat(start.transform.rotation);
+    let to_world = start.transform.rotation.normalize();
     let in_world = |at: Vec3| start.transform.position.translated(to_world * at);
     std::array::from_fn(|index| {
         let limb = &LIMBS[index];
@@ -309,7 +307,7 @@ fn pose_limbs(start: &RagdollStart) -> [PosedLimb; LIMB_COUNT] {
         let t_pose_rotation = t_pose_rotation(start.avatar, bone);
         let from = place(joint);
         let rotation = extract_rotation(&matrices[joint as usize]);
-        let from_t_pose = safe_normalize_quat(rotation * t_pose_rotation.inverse());
+        let from_t_pose = (rotation * t_pose_rotation.inverse()).normalize();
         let end_joint = joint_of(limb.end_bone).filter(|end| *end != joint);
         let to = match end_joint {
             _ if index == HEAD => from + from_t_pose * Vec3::new(0.0, 0.21 * scale.y, 0.0),
@@ -320,7 +318,7 @@ fn pose_limbs(start: &RagdollStart) -> [PosedLimb; LIMB_COUNT] {
             joint: Some(joint),
             start: in_world(from),
             end: in_world(to),
-            rotation: safe_normalize_quat(to_world * rotation),
+            rotation: (to_world * rotation).normalize(),
             t_pose_rotation,
         }
     })
@@ -328,13 +326,12 @@ fn pose_limbs(start: &RagdollStart) -> [PosedLimb; LIMB_COUNT] {
 
 fn t_pose_rotation(avatar: Option<&Avatar>, bone: BoneId) -> Quat {
     avatar.map_or(Quat::IDENTITY, |avatar| {
-        safe_normalize_quat(avatar.bone(bone).t_pose_model_rotation)
+        avatar.bone(bone).t_pose_model_rotation
     })
 }
 
 fn scale_of(transform: &Transform) -> Vec3 {
-    let scale = transform.scale;
-    Vec3::new(scale.x.abs(), scale.y.abs(), scale.z.abs()).max(Vec3::splat(0.01))
+    transform.scale.abs().max(Vec3::splat(0.01))
 }
 
 impl PosedLimb {
@@ -453,7 +450,7 @@ impl ActiveRagdoll {
 
     pub fn pelvis_forward(&self) -> Vec3 {
         let turned = self.hips().rotation * self.hips_t_pose_rotation.inverse();
-        safe_normalize_quat(turned) * Vec3::NEG_Z
+        turned.normalize() * Vec3::NEG_Z
     }
 
     pub fn spine(&self) -> Vec3 {

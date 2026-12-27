@@ -48,6 +48,16 @@ fn a_row_takes_percentages_gaps_and_an_absolute_child() {
 }
 
 #[test]
+fn a_box_around_the_corner_of_the_display_keeps_its_size() {
+    let mut test = TestUi::new();
+    let sign = test.spawn(
+        r#"{"Node": {"PositionType": "Absolute", "Left": "-18.5px", "Top": "0px", "Width": "37px", "Height": "9px"}}"#,
+    );
+    test.update();
+    assert_eq!(test.area(sign), [-18.0, 0.0, 37.0, 9.0]);
+}
+
+#[test]
 fn the_reference_resolution_fits_into_any_display_and_the_user_scales_it_further() {
     let mut test = TestUi::new();
     let square = test.spawn(r#"{"Node": {"Width": "100px", "Height": "100px"}}"#);

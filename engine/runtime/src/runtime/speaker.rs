@@ -29,7 +29,7 @@ impl Runtime {
 
     /// Without a word when there is still none, as a window gets the focus often.
     pub(super) fn open_speaker_again(&mut self) {
-        self.open_speaker().ok();
+        _ = self.open_speaker();
     }
 
     /// What the time of a frame is multiplied with so that the speakers neither run out of sound nor fall behind.

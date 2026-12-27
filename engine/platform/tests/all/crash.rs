@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use plana_core::logging::{Context, in_context};
 use plana_platform::crash::{
-    Relaunch, crash_report_folder, default_crash_report_folder, find_crash_report,
+    Relaunch, catch_panic, crash_report_folder, default_crash_report_folder, find_crash_report,
     install_crash_handler, set_crash_relaunch, set_crash_report_note,
 };
 use plana_platform::process::{FinishedProcess, run, wait_for_process_exit};
@@ -38,11 +38,20 @@ fn crash_probe() {
     match std::env::var(MODE).as_deref() {
         Ok("access violation") => probe_writes_through_null(),
         Ok("panic") => {
+            let caught = catch_panic(|| probe_panics(black_box(2))).unwrap_err();
+            assert_eq!(caught.message, "crash probe assertion, value 2");
             let context = Context {
                 system: "card_game.battle",
                 tick: 7,
             };
             in_context(context, || probe_panics(black_box(3)));
+        }
+        Ok("panic and access violation") => {
+            std::thread::spawn(move || {
+                wait_for(|| std::fs::read_dir(&folder).unwrap().next().map(|_| ()));
+                probe_writes_through_null();
+            });
+            probe_panics(black_box(3));
         }
         Ok("abort") => probe_aborts(),
         Ok("heap corruption") => probe_breaks_the_heap(),
@@ -163,7 +172,7 @@ fn check_report(mode: &str, reason: &str, function: &str) {
         assert!(report.contains(part), "no '{part}' in:\n{report}");
     }
     // Linux names only the program after a signal: finding functions takes the heap.
-    let frame = if cfg!(windows) || mode == "panic" {
+    let frame = if cfg!(windows) || mode.starts_with("panic") {
         function
     } else {
         "all"
@@ -195,6 +204,12 @@ fn an_access_violation_is_reported() {
 fn a_panic_is_reported_with_the_system_that_ran() {
     let reason = "panic in system card_game.battle at tick 7: crash probe assertion, value 3 at ";
     check_report("panic", reason, "probe_panics");
+}
+
+#[test]
+fn a_second_crash_does_not_cut_off_the_report_of_the_first() {
+    let reason = "panic: crash probe assertion, value 3 at ";
+    check_report("panic and access violation", reason, "probe_panics");
 }
 
 #[test]

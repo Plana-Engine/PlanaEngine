@@ -11,6 +11,7 @@ path = "src/main.rs"
 doc = false
 
 [dependencies]
+base64.workspace = true
 bytemuck.workspace = true
 clap.workspace = true
 half = "2.7"

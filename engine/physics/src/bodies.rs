@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use plana_core::math::{Quat, Vec3, WorldPosition, safe_normalize_quat};
+use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
@@ -246,7 +246,7 @@ impl Simulation {
             shape,
             component: component.clone(),
             position: transform.position,
-            rotation: safe_normalize_quat(transform.rotation),
+            rotation: transform.rotation.normalize(),
             scale: transform.scale,
             teleport_serial: transform.teleport_serial,
             added_at_step: self.steps,
@@ -423,7 +423,7 @@ impl Simulation {
         };
         let has_teleported = transform.teleport_serial != body.teleport_serial;
         body.teleport_serial = transform.teleport_serial;
-        let rotation = safe_normalize_quat(transform.rotation);
+        let rotation = transform.rotation.normalize();
         let is_there = transform.position == body.position && rotation == body.rotation;
         if is_there || body.motion() == BodyMotionKind::Dynamic {
             return;

@@ -22,14 +22,17 @@ plana_core.workspace = true
 plana_editor.workspace = true
 plana_gameplay.workspace = true
 plana_launch.workspace = true
+plana_pictures.workspace = true
 plana_platform.workspace = true
 plana_render.workspace = true
 plana_runtime.workspace = true
 
 [dev-dependencies]
-plana_render.workspace = true
 plana_world.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+memchr.workspace = true
 
 [lints]
 workspace = true

@@ -3,6 +3,7 @@ use plana_anim::runtime::{AnimationCacheRuntime, AnimatorRuntime};
 use plana_asset::humanoid::BoneId;
 use plana_core::math::{DVec3, WorldPosition};
 use plana_core::reflect::NamedEnum;
+use plana_core::string_id::StringId;
 
 use crate::session::Session;
 
@@ -176,11 +177,8 @@ impl Body {
 pub fn shown_animation(session: &Session) -> String {
     let run = session.get::<AnimatorRuntime>(session.player);
     let cache = session.get::<AnimationCacheRuntime>(session.player);
-    let state = if run.active_custom_state_name.is_empty() {
-        run.active_state.name()
-    } else {
-        run.active_custom_state_name.text()
-    };
+    let state = run.active_custom_state_name;
+    let state = state.map_or(run.active_state.name(), StringId::text);
     let mut clip = cache.last_active_clip_path.as_str();
     if let (None, Some(graph_use)) = (run.motion_matching.playing, &cache.graph_use) {
         let samples = graph_use.graph.locomotion_samples.iter();

@@ -1,9 +1,9 @@
 //! Pictures as render_capture leaves them, before and after an edit.
 
-use plana_agent::picture_file::{read_png, save_png};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_pictures::file::{read_png, save_png};
 use plana_render::Picture;
 
 use crate::engine::TestEngine;
@@ -79,7 +79,7 @@ fn the_changed_part_is_shown_before_after_and_as_a_difference() {
     let bloom = &settings["Tuning.render.BloomIntensity"];
     assert_eq!(bloom["After"].as_f64(), Some(0.8));
 
-    // The measures of the C++ engine for the same two pictures.
+    // Reviewed for these two pictures.
     let near = |key: &str, expected: f64| {
         let measured = answer[key].as_f64().unwrap();
         assert!((measured - expected).abs() < 1e-9, "{key} {measured}");
@@ -110,7 +110,7 @@ fn an_edit_that_changed_nothing_is_told_from_a_weak_one() {
     assert!(warning.contains("did not reach this picture"), "{warning}");
     assert!(captures.compare(BEFORE).is_err());
 
-    let mut after = before.clone();
+    let mut after = before;
     for pixel in after.rgba8.as_chunks_mut::<4>().0 {
         pixel[..3].fill(105);
     }

@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use bytemuck::NoUninit;
 use plana_asset::format::PartRole;
-use plana_core::math::{Vec2, Vec3, mix, smoothstep};
+use plana_core::asset_path::TexturePath;
+use plana_core::math::{FloatExt, Vec2, Vec3};
 use plana_core::{NamedEnum, Reflect};
 
 /// Widths in pixels are for a picture of this height.
@@ -139,7 +140,7 @@ pub struct EnvironmentSettings {
     pub sky_zenith_color: Vec3,
     pub sky_horizon_color: Vec3,
     pub ground_color: Vec3,
-    pub sky_texture_path: String,
+    pub sky_texture_path: Option<TexturePath>,
     pub sky_yaw_radians: f32,
     pub sun_color: Vec3,
     pub sun_intensity: f32,
@@ -164,7 +165,7 @@ impl Default for EnvironmentSettings {
             sky_zenith_color: Vec3::new(0.1, 0.27, 0.68),
             sky_horizon_color: Vec3::new(0.58, 0.74, 0.94),
             ground_color: Vec3::new(0.14, 0.13, 0.12),
-            sky_texture_path: String::new(),
+            sky_texture_path: None,
             sky_yaw_radians: 0.0,
             sun_color: Vec3::new(1.0, 0.96, 0.9),
             sun_intensity: 0.0,
@@ -186,7 +187,7 @@ impl EnvironmentSettings {
     /// How far the sky has closed to an even grey. A computed sky draws its clouds one by one until they close.
     pub fn closed_cloud_share(&self) -> f32 {
         if self.sky_atmosphere.is_some() {
-            smoothstep(0.75, 1.0, self.cloud_cover)
+            self.cloud_cover.smoothstep(0.75, 1.0)
         } else {
             self.cloud_cover
         }
@@ -196,7 +197,7 @@ impl EnvironmentSettings {
     }
     /// The share of a clear day's light that is left on level ground.
     pub fn daylight_below_clouds(&self) -> f32 {
-        mix(1.0, self.cloud_transmittance, self.closed_cloud_share())
+        1.0_f32.lerp(self.cloud_transmittance, self.closed_cloud_share())
     }
 }
 

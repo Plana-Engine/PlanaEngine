@@ -51,8 +51,8 @@ pub(crate) fn apply_material(material: Option<&MaterialOverride>, object: &mut S
     let Some(material) = material else {
         return;
     };
-    let path = &material.material_asset_path;
-    object.material = path.is_set().then(|| StringId::new(path.as_str()));
+    let path = material.material_asset_path.as_ref();
+    object.material = path.map(|path| StringId::new(path.as_str()));
     object.tint_color = material.tint_color;
     object.shader_params = material.shader_params;
     object.uv_scale = material.uv_scale;
@@ -84,16 +84,15 @@ impl RigidMeshes<'_> {
         let (landscape, drawn_landscape) = landscape;
         let mut cooked = Vec::new();
         for (entity, place, visibility, mesh, material) in &self.meshes {
-            if !visibility.visible || !mesh.mesh_asset_path.is_set() {
+            let Some(path) = mesh.mesh_asset_path.as_ref().filter(|_| visibility.visible) else {
                 continue;
-            }
-            let path = mesh.mesh_asset_path.as_str();
+            };
+            let path = path.as_str();
             let drawn_place = frame.drawn_at(entity, place);
             let id = entity.to_bits();
-            let shape = ObjectShape::Cooked(StringId::EMPTY);
+            let shape = ObjectShape::Cooked(StringId::new(path));
             let mut object = SceneObject {
                 cast_shadows: mesh.cast_shadows,
-                wait_for_assets: make.assets.wait,
                 ..SceneObject::new(id, shape, placement_of(&drawn_place))
             };
             apply_material(material, &mut object);
@@ -153,10 +152,9 @@ impl RigidMeshes<'_> {
                 scale: Vec3::splat(1.0),
                 ..placement_of(&place)
             };
-            let shape = ObjectShape::Cooked(StringId::EMPTY);
+            let shape = ObjectShape::Cooked(StringId::new(MODEL_PATH));
             let object = SceneObject {
                 cast_shadows: false,
-                wait_for_assets: make.assets.wait,
                 ..SceneObject::new(entity.to_bits(), shape, placement)
             };
             let parts = parts_of(make.assets, MODEL_PATH, &object);

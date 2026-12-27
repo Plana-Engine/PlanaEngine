@@ -3,7 +3,7 @@
 use plana_anim::shown_pose::ShownPoses;
 use plana_asset::humanoid::BoneId;
 use plana_core::angle::Radians;
-use plana_core::math::{Mat4, Vec3, mix, smoothing_blend};
+use plana_core::math::{FloatExt, Mat4, Vec3, smoothing_blend};
 use plana_render::camera::{Camera as RenderCamera, Projection as RenderProjection};
 use plana_render::scene::RenderScene;
 use plana_world::SystemParam;
@@ -124,7 +124,7 @@ pub(crate) fn camera_focus(
             && focus.cut_serial == cut_serial;
         focus.focus_distance_m = if follows {
             let blend = smoothing_blend(lens.focus_smoothing_per_sec, delta_sec);
-            mix(focus.focus_distance_m, wanted_m, blend)
+            focus.focus_distance_m.lerp(wanted_m, blend)
         } else {
             wanted_m
         };

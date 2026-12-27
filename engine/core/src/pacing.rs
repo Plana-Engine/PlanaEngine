@@ -1,7 +1,6 @@
 //! From the time each frame took to the ticks it runs.
 
 pub const DEFAULT_TICK_HZ: u32 = 60;
-pub const DEFAULT_TICK_SEC: f64 = 1.0 / DEFAULT_TICK_HZ as f64;
 
 /// Evens out the measured frame times, so that motion stays smooth when vsync blocks in bursts. In the long run it
 /// gives as much time as was measured.

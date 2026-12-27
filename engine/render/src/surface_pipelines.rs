@@ -273,9 +273,24 @@ impl SurfaceShaders {
         })
     }
 
-    /// Makes the pipelines of the code at a content path if it is not known yet. Returns whether they are ready, which
-    /// they always are for whoever `waits`.
-    pub fn prepare(
+    /// Makes the pipelines of the code at these content paths where it is not known yet. Returns whether they are ready,
+    /// which they always are for whoever `waits`.
+    pub fn prepare<'a>(
+        &mut self,
+        gpu: &Arc<Gpu>,
+        files: &dyn Files,
+        paths: impl Iterator<Item = &'a Arc<str>>,
+        waits: bool,
+    ) -> bool {
+        // All are started at once, also behind one that is not ready.
+        let mut is_ready = true;
+        for path in paths {
+            is_ready &= self.prepare_one(gpu, files, path, waits);
+        }
+        is_ready
+    }
+
+    fn prepare_one(
         &mut self,
         gpu: &Arc<Gpu>,
         files: &dyn Files,

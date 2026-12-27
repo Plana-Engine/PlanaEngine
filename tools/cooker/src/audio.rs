@@ -40,10 +40,6 @@ pub struct CookedAudio {
     pub total_frames: u64,
 }
 
-pub fn is_audio_extension(lower_extension: &str) -> bool {
-    [".wav", ".flac", ".mp3", ".ogg"].contains(&lower_extension)
-}
-
 struct SourceAudio {
     speakers: Speakers,
     sample_rate_hz: u32,
@@ -289,7 +285,8 @@ pub fn cook_audio_data(
     let packet_count =
         (total_frames + u64::from(pre_skip)).div_ceil(u64::from(OPUS_FRAMES_PER_PACKET));
     let packet_count = u32::try_from(packet_count)
-        .map_err(|_| Error::new(ErrorCode::Unsupported, "audio is too long"))?;
+        .ok()
+        .ok_or_else(|| Error::new(ErrorCode::Unsupported, "audio is too long"))?;
     let packets = encode_packets(&mut encoder, audio, packet_count)?;
     let header = AudioHeader {
         sample_rate_hz: AUDIO_SAMPLE_RATE_HZ,

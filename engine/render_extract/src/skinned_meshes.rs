@@ -4,6 +4,7 @@ use plana_anim::shown_pose::ShownPoses;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::humanoid::BoneId;
 use plana_asset::manifest::CookedModel;
+use plana_core::asset_path::MeshPath;
 use plana_core::math::{Mat3, Mat4, Vec3};
 use plana_core::string_id::StringId;
 use plana_physics::ragdoll::RagdollRuntime;
@@ -45,6 +46,7 @@ pub(crate) struct SkinnedMeshes<'w> {
 struct Draw<'a> {
     entity: EntityId,
     mesh: &'a Mesh,
+    mesh_path: &'a MeshPath,
     material: Option<&'a MaterialOverride>,
     /// The entity whose pose the mesh shows, and where that is drawn.
     owner: EntityId,
@@ -58,9 +60,10 @@ impl SkinnedMeshes<'_> {
         // Several meshes may show one pose; it is listed once.
         let mut palettes = Vec::new();
         for (entity, place, visibility, mesh, skeleton, material) in &self.meshes {
-            if !visibility.visible || !mesh.mesh_asset_path.is_set() {
+            let Some(mesh_path) = mesh.mesh_asset_path.as_ref().filter(|_| visibility.visible)
+            else {
                 continue;
-            }
+            };
             let owner = self.poses.owner(entity);
             let palette = self.poses.find(entity).map(|pose| &pose.skinning_matrices);
             let Some(palette) = palette.filter(|palette| !palette.matrices().is_empty()) else {
@@ -70,7 +73,7 @@ impl SkinnedMeshes<'_> {
                 frame,
                 assets,
                 make.problems,
-                (entity, mesh, skeleton),
+                (entity, mesh_path, skeleton),
                 owner,
             ) {
                 continue;
@@ -79,6 +82,7 @@ impl SkinnedMeshes<'_> {
             draws.push(Draw {
                 entity,
                 mesh,
+                mesh_path,
                 material,
                 owner,
                 place: frame.drawn_at(owner, self.places.get(owner).unwrap_or(place)),
@@ -105,7 +109,7 @@ impl SkinnedMeshes<'_> {
         frame: &Frame,
         assets: &AssetManager,
         problems: &mut Problems,
-        (entity, mesh, skeleton): (EntityId, &Mesh, &SkinnedMesh),
+        (entity, mesh_path, skeleton): (EntityId, &MeshPath, &SkinnedMesh),
         owner: EntityId,
     ) -> bool {
         let is_rejected = if owner == entity {
@@ -114,13 +118,11 @@ impl SkinnedMeshes<'_> {
             leader.is_some_and(|leader| leader != entity)
         } else {
             let of_leader = self.skeletons.get(owner);
-            !skeleton.skeleton_asset_path.is_set()
-                && of_leader.is_some_and(|of_leader| {
-                    let path = of_leader.skeleton_asset_path.as_str();
-                    let expected = expected_skeleton(assets, mesh.mesh_asset_path.as_str());
-                    !path.is_empty()
-                        && expected.is_some_and(|expected| !assets.is_same_asset(&expected, path))
-                })
+            skeleton.skeleton_asset_path.is_none()
+                && of_leader
+                    .and_then(|of_leader| of_leader.skeleton_asset_path.as_ref())
+                    .zip(expected_skeleton(assets, mesh_path.as_str()))
+                    .is_some_and(|(path, expected)| !assets.is_same_asset(&expected, path.as_str()))
         };
         if is_rejected {
             problems.report(format!(
@@ -133,12 +135,12 @@ impl SkinnedMeshes<'_> {
 
     fn add_parts(&self, draw: &Draw, face: &ToonFaceParams, make: &mut ObjectMaker) {
         let pose_key = draw.owner.to_bits();
-        let shape = ObjectShape::Cooked(StringId::EMPTY);
+        let path = draw.mesh_path.as_str();
+        let shape = ObjectShape::Cooked(StringId::new(path));
         let ragdoll = self.ragdolls.get(draw.owner);
         let bounds_radius_m = ragdoll.map(RagdollRuntime::draw_bounds_radius_m);
         let mut look = SceneObject {
             cast_shadows: draw.mesh.cast_shadows,
-            wait_for_assets: make.assets.wait,
             bounds_radius_m: bounds_radius_m.filter(|&radius_m| radius_m > 0.0),
             lod_distance_scale: make.detail.lod_distance_scale,
             forced_lod: make.detail.forced_lod,
@@ -149,7 +151,6 @@ impl SkinnedMeshes<'_> {
         };
         apply_material(draw.material, &mut look);
         let weights = self.poses.morph_weights(draw.owner);
-        let path = draw.mesh.mesh_asset_path.as_str();
         let model = make.assets.manager.cooked_model(path);
         for (part, path) in (0..).zip(mesh_paths(model.as_deref(), path)) {
             let channels = &mut make.scene.morph_channels;

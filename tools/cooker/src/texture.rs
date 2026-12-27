@@ -19,7 +19,7 @@ use crate::sidecar::parse_image_cook_sidecar;
 use plana_asset::source_files::lower_extension;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
-use plana_core::math::{Vec3, Vec4, max, min};
+use plana_core::math::{Vec3, Vec4};
 use plana_core::srgb;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
@@ -107,7 +107,7 @@ pub fn decode_image(encoded: &[u8]) -> Result<DecodedImage> {
 }
 
 fn linear_to_unorm_byte(value: f32) -> u8 {
-    let scaled = min(max(value, 0.0), 1.0) * 255.0;
+    let scaled = value.clamp(0.0, 1.0) * 255.0;
     let whole = scaled as u8;
     whole + u8::from(scaled - f32::from(whole) >= 0.5)
 }
@@ -162,10 +162,7 @@ impl TexelSpan {
     }
 
     fn covered_part(&self, texel: u32) -> f32 {
-        max(
-            min((texel + 1) as f32, self.finish) - max(texel as f32, self.begin),
-            0.0,
-        )
+        (((texel + 1) as f32).min(self.finish) - (texel as f32).max(self.begin)).max(0.0)
     }
 }
 

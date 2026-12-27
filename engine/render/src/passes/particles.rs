@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use plana_asset::asset_manager::AssetManager;
-use plana_core::asset_path::{AssetPath, TexturePath};
+use plana_core::asset_path::TexturePath;
 use plana_core::error::Result;
 use plana_core::math::{Vec3, WorldPosition, safe_normalize};
 use plana_core::string_id::StringId;
@@ -22,7 +22,7 @@ use crate::geometry::{MeshPart, Winding};
 use crate::globals::FrameView;
 use crate::gpu_types::{
     GpuParticle, GpuParticleEmitter, GpuParticlePuff, GpuParticleRibbonSegment, GpuParticleSpawn,
-    GpuParticleState, MATERIAL_FLAG_ALPHA_BLEND, PARTICLE_FLAG_SIX_WAY_LIGHT,
+    GpuParticleState, MATERIAL_FLAG_ALPHA_BLEND, PARTICLE_FLAG_MESH, PARTICLE_FLAG_SIX_WAY_LIGHT,
     ParticlePushConstants, ParticleSimulatePushConstants,
 };
 use crate::instances::Instances;
@@ -42,8 +42,6 @@ const GROUP_PARTICLES: u32 = 64;
 /// What the sort brings in order within one group.
 const SORT_BLOCK: u32 = 1024;
 const SORT_STEP_GROUP: u32 = 256;
-/// In the counts, behind the number of all draws.
-const FIRST_LIVE_COUNT: u32 = 1;
 
 /// Pairs of a key and the draw it stands for.
 type SortPair = [u32; 2];
@@ -153,11 +151,12 @@ fn mesh_parts(
     assets: &mut GpuAssets,
     path: &str,
     material: Option<&str>,
+    urgency: Urgency,
 ) -> Vec<MeshPart> {
     let parts = if let Some(builtin) = BuiltinMesh::from_path(path) {
         let mut part = assets.geometry.builtin(builtin, Winding::AsCooked);
         part.material_index = material.map_or(BuiltinMaterial::Solid as u32, |material| {
-            assets.material(gpu, manager, material, Urgency::WhenReady)
+            assets.material(gpu, manager, material, urgency)
         });
         vec![part]
     } else {
@@ -168,7 +167,7 @@ fn mesh_parts(
             StringId::new(path),
             material,
             Winding::AsCooked,
-            Urgency::WhenReady,
+            urgency,
         );
         drawn.map_or_else(Vec::new, |drawn| drawn.parts.to_vec())
     };
@@ -318,6 +317,7 @@ impl Particles {
         let (run_slots, run_of) = count_runs(source.runs, &scene.particle_emitters);
         let mut emitters = Vec::new();
         let mut ray_instance_count = 0;
+        let mut draws = 0;
         for (emitter, run) in scene.particle_emitters.iter().zip(run_of) {
             let textures = load_textures(gpu, source.manager, assets, emitter);
             let slots = self.slots.of(emitter);
@@ -328,11 +328,9 @@ impl Particles {
             packed.capacity = slots.count();
             packed.next_particle = slots.next_particle;
             if let ParticleShape::Mesh(path) = &emitter.shape {
-                let (path, material) = (
-                    path.as_str(),
-                    emitter.material.as_ref().map(AssetPath::as_str),
-                );
-                let parts = mesh_parts(gpu, source.manager, assets, path, material);
+                let (path, material) = (path.as_str(), emitter.material.as_deref());
+                let urgency = source.scene.urgency();
+                let parts = mesh_parts(gpu, source.manager, assets, path, material, urgency);
                 let needed = parts.len() as u64 * u64::from(packed.capacity);
                 if needed > MOST_MESH_INSTANCES_OF_EMITTER {
                     if self.too_large_meshes.insert(path.to_owned()) {
@@ -348,6 +346,9 @@ impl Particles {
                     packed.first_ray_instance = ray_instance_count;
                     ray_instance_count += packed.capacity;
                 }
+            } else {
+                packed.first_draw = draws;
+                draws += packed.capacity;
             }
             emitters.push(packed);
         }
@@ -372,7 +373,10 @@ impl Particles {
         let has_smoke = emitters
             .iter()
             .any(|emitter| emitter.flags & PARTICLE_FLAG_SIX_WAY_LIGHT != 0);
-        let draws: u32 = run_slots.iter().sum();
+        let are_drawn = emitters
+            .iter()
+            .filter(|emitter| emitter.flags & PARTICLE_FLAG_MESH == 0);
+        let draws: u32 = are_drawn.map(|emitter| emitter.capacity).sum();
         let sort_count = draws.next_power_of_two().max(SORT_BLOCK);
 
         let buffers = &mut self.buffers;
@@ -387,7 +391,7 @@ impl Particles {
             let slots = self.slots.states.used_end();
             buffers.puffs.reserve(gpu, slots as usize);
         }
-        let count_words = FIRST_LIVE_COUNT as usize + emitters.len() + 2 * run_slots.len();
+        let count_words = emitters.len() + 2 * run_slots.len();
         buffers.counts.reserve(gpu, count_words);
         encoder.clear_buffer(&buffers.counts.buffer, 0, None);
         let sort_bytes = u64::from(sort_count) * size_of::<SortPair>() as u64;
@@ -555,14 +559,7 @@ impl Particles {
         pipelines.sort(frame.constants, run);
         drop(pass);
         let keys = std::mem::take(&mut frame.keys);
-        let first = FIRST_LIVE_COUNT;
-        let live = Readback::record(
-            gpu,
-            encoder,
-            &buffers.counts.buffer,
-            first,
-            keys.len() as u32,
-        );
+        let live = Readback::record(gpu, encoder, &buffers.counts.buffer, 0, keys.len() as u32);
         self.live_counts.on_the_way.push_back((keys, live));
         frame.draw_group = Some(pipelines.draw.bind(gpu, 3, &drawn)?);
         self.frame = Some(frame);
@@ -585,7 +582,7 @@ impl Particles {
         let Some(own) = frame.draw_group.as_ref().filter(|_| slot_count > 0) else {
             return;
         };
-        let run_count_word = FIRST_LIVE_COUNT + frame.constants.emitter_count + run as u32;
+        let run_count_word = frame.constants.emitter_count + run as u32;
         let [camera_right, camera_up, camera_forward] = frame.axes;
         let constants = ParticlePushConstants {
             slot_count,

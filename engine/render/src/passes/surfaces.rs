@@ -57,7 +57,8 @@ impl SurfaceTargets {
 pub struct Surfaces {
     shaders: SurfaceShaders,
     /// Made when a mode other than `Lit` is first shown.
-    debug_views: Option<DebugViews>,
+    /// Made when a mode first asks for them. After a mistake in a shader the lit picture stays.
+    debug_views: Option<Result<DebugViews>>,
     /// Depth of surfaces without holes.
     solid_depth: SidedPipelines,
     sky: RenderPipeline,
@@ -154,21 +155,35 @@ impl Surfaces {
         instances: &Instances,
         mode: VisualizationMode,
         waits: bool,
-    ) -> Result<bool> {
-        if mode != VisualizationMode::Lit && self.debug_views.is_none() {
-            self.debug_views = Some(DebugViews::new(gpu)?);
+    ) -> bool {
+        let paths = instances.singles.iter();
+        let paths = paths.filter_map(|draw| draw.custom_shader.as_ref());
+        let is_ready = self.shaders.prepare(gpu, files, paths.clone(), waits);
+        if mode == VisualizationMode::Lit {
+            return is_ready;
         }
-        let debug_views = self.debug_views.as_mut().map(|views| &mut views.shaders);
-        let debug_views = debug_views.filter(|_| mode != VisualizationMode::Lit);
-        let mut is_ready = true;
-        for shaders in [Some(&mut self.shaders), debug_views].into_iter().flatten() {
-            for draw in &instances.singles {
-                if let Some(path) = &draw.custom_shader {
-                    is_ready &= shaders.prepare(gpu, files, path, waits);
-                }
-            }
-        }
-        Ok(is_ready)
+        let debug_views = self.debug_views.get_or_insert_with(|| {
+            DebugViews::new(gpu)
+                .inspect_err(|error| log::error!("Debug views show the lit picture: {error}"))
+        });
+        let Ok(debug_views) = debug_views else {
+            return is_ready;
+        };
+        debug_views.shaders.prepare(gpu, files, paths, waits) && is_ready
+    }
+
+    /// The same for surface code that something may show later on.
+    pub fn prepare_code<'a>(
+        &mut self,
+        gpu: &Arc<Gpu>,
+        files: &dyn Files,
+        paths: impl Iterator<Item = &'a Arc<str>>,
+    ) -> bool {
+        self.shaders.prepare(gpu, files, paths, false)
+    }
+
+    fn made_debug_views(&self) -> Option<&DebugViews> {
+        self.debug_views.as_ref()?.as_ref().ok()
     }
 
     /// The surface code in use, as its files are now.
@@ -187,7 +202,7 @@ impl Surfaces {
 
     /// The code that gives surfaces their color.
     fn colors(&self, mode: VisualizationMode) -> &SurfaceShaders {
-        match &self.debug_views {
+        match self.made_debug_views() {
             Some(views) if mode != VisualizationMode::Lit => &views.shaders,
             _ => &self.shaders,
         }
@@ -355,8 +370,7 @@ impl Surfaces {
             draws.draw_single(&mut pass, shared, pipeline, draw, constants);
         }
         let edges = self
-            .debug_views
-            .as_ref()
+            .made_debug_views()
             .and_then(|views| views.edges.as_ref());
         if let Some(edges) = edges.filter(|_| draws.mode == VisualizationMode::Wireframe) {
             let constants = PbrPushConstants {

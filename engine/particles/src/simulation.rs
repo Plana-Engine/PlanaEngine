@@ -5,12 +5,13 @@ use std::sync::Arc;
 
 use plana_core::asset_path::ParticleEffectPath;
 use plana_core::error::Result;
+use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::particle_playback::ParticlePlayback;
 use plana_core::random::RandomStream;
-use plana_core::uuid::{Uuid, hash_string64};
+use plana_core::uuid::Uuid;
 use plana_platform::files::Files;
 
 use crate::effect::{Effect, EffectLibrary, Emitter, Spawn};
@@ -111,7 +112,7 @@ fn whole_particles(count: f64, emitter: &Emitter) -> u32 {
 #[derive(Clone, Debug)]
 pub struct EffectInstance {
     pub entity: Uuid,
-    pub effect_path: ParticleEffectPath,
+    pub effect_path: Option<ParticleEffectPath>,
     /// None until the file is read.
     pub effect: Option<Arc<Effect>>,
     /// One for each of the effect's emitters.
@@ -242,7 +243,7 @@ impl EffectInstance {
             .collect();
         json_object! {
             "EntityUuid": self.entity.to_string(),
-            "EffectPath": self.effect_path.as_str(),
+            "EffectPath": self.effect_path.as_deref(),
             "Detached": self.is_detached(),
             "LiveParticles": self.live_particle_count(),
             "SpawnedTotal": self.spawned_total(),
@@ -344,7 +345,7 @@ impl Instances {
 #[derive(Clone, Debug)]
 pub struct Source {
     pub entity: Uuid,
-    pub effect_path: ParticleEffectPath,
+    pub effect_path: Option<ParticleEffectPath>,
     pub origin: WorldPosition,
     pub axis: Vec3,
     pub emitting: bool,
@@ -357,7 +358,7 @@ impl Default for Source {
     fn default() -> Self {
         Self {
             entity: Uuid::default(),
-            effect_path: ParticleEffectPath::default(),
+            effect_path: None,
             origin: WorldPosition::default(),
             axis: Vec3::NEG_Z,
             emitting: true,
@@ -463,12 +464,8 @@ impl Simulation {
 
     /// Whether the instance started over because its effect changed.
     fn use_current_effect(&mut self, instance: &mut EffectInstance, files: &dyn Files) -> bool {
-        if !instance.effect_path.is_set() {
-            return false;
-        }
-        let Some(current) = self
-            .effects
-            .get_or_load(instance.effect_path.as_str(), files)
+        let path = instance.effect_path.as_ref();
+        let Some(current) = path.and_then(|path| self.effects.get_or_load(path.as_str(), files))
         else {
             return false;
         };
@@ -528,7 +525,10 @@ impl Simulation {
             return Ok(());
         };
         for instance in instances.by_entity.values_mut() {
-            if instance.effect_path.as_str() == path
+            if instance
+                .effect_path
+                .as_ref()
+                .is_some_and(|own| own.as_str() == path)
                 && has_same_emitters(instance.emitters(), &current.emitters)
             {
                 instance.effect = Some(current.clone());

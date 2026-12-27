@@ -17,5 +17,10 @@ sha2 = "0.11"
 tempfile = "3"
 wgpu.workspace = true
 
+# Only for their features, see the workspace.
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+windows-core = "0.62"
+
 [lints]
 workspace = true

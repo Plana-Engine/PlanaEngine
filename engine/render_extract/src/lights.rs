@@ -6,7 +6,7 @@ use plana_asset::mesh::Mesh as MeshAsset;
 use plana_core::angle::{Degrees, Radians};
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::math::{Vec2, Vec3, lerp, safe_normalize_quat};
+use plana_core::math::{FloatExt, Vec2, Vec3};
 use plana_render::scene::{LocalLight, LocalLightShape, RenderScene, SpotLight as SpotShape};
 use plana_world::SystemParam;
 use plana_world::components::{
@@ -89,7 +89,7 @@ impl Lights<'_> {
         let rotation = keyed
             .filter(|keyed| keyed.rotation_keyed)
             .map_or(place.rotation, |keyed| keyed.rotation);
-        scene.direction_to_sun = (safe_normalize_quat(rotation) * Vec3::Z).normalize();
+        scene.direction_to_sun = (rotation * Vec3::Z).normalize();
         let environment = &mut scene.environment;
         environment.sun_color = keyed
             .filter(|keyed| keyed.color_keyed)
@@ -147,8 +147,8 @@ impl Lights<'_> {
                 inner_cone_radians: inner.min(outer),
                 outer_cone_radians: outer,
                 toon_key_light: light.toon_key_light,
-                cookie_texture: light.cookie_texture_path.to_option(),
-                light_profile: light.ies_profile_path.to_option(),
+                cookie_texture: light.cookie_texture_path.clone(),
+                light_profile: light.ies_profile_path.clone(),
             };
             out.add(&emitter, LocalLightShape::Spot(shape), candela_from_lumens);
         }
@@ -224,7 +224,7 @@ fn flicker_noise(mut time: f32, salt: u32) -> f32 {
         let cell = time.floor();
         let along = time - cell;
         let eased = along * along * (3.0 - 2.0 * along);
-        sum += lerp(lattice_value(cell), lattice_value(cell + 1.0), eased) * weight;
+        sum += lattice_value(cell).lerp(lattice_value(cell + 1.0), eased) * weight;
         time = time * 2.3 + 17.0;
         weight *= 0.55;
     }
@@ -310,7 +310,7 @@ impl LocalLights<'_, '_, '_> {
         let Some((entity, (mesh, place, material))) = found else {
             bail!("the source has no Mesh");
         };
-        if material.is_some_and(|material| material.material_asset_path.is_set()) {
+        if material.is_some_and(|material| material.material_asset_path.is_some()) {
             bail!("the source replaces its material, so its cooked emission is not what it shows");
         }
         let scale = place.scale.abs();
@@ -318,7 +318,10 @@ impl LocalLights<'_, '_, '_> {
         if largest > scale.x.min(scale.y).min(scale.z) * 1.001 {
             bail!("the source is scaled differently along its axes");
         }
-        let lease: Lease<MeshAsset> = self.reader.assets.load(mesh.mesh_asset_path.as_str());
+        let Some(path) = &mesh.mesh_asset_path else {
+            bail!("the source's Mesh names no mesh");
+        };
+        let lease: Lease<MeshAsset> = self.reader.assets.load(path.as_str());
         let is_loading = lease.state() == LoadState::Loading;
         let emission = lease.get().and_then(|mesh| mesh.emission);
         self.reader.loaded.push(lease);

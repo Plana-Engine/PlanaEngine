@@ -7,11 +7,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
-use plana_engine_library::{CREATE_GAME, CreateGame, Game};
+use plana_dylib::{CREATE_GAME, CreateGame, Game};
 use plana_platform::disk::path_text;
 use plana_platform::process::wait_for_process_exit;
 
-use crate::engine_files::{ENGINE_LIBRARY, EngineFiles};
+use crate::engine_files::{ENGINE_DYLIB, EngineFiles};
 use crate::runtime::Runtime;
 
 static NEXT_COPY: AtomicU32 = AtomicU32::new(0);
@@ -38,7 +38,7 @@ impl GameLibrary {
         let library = Self {
             built: built.to_owned(),
             copies,
-            engine: EngineFiles::of([folder.join(library_file_name(ENGINE_LIBRARY))]),
+            engine: EngineFiles::of([folder.join(library_file_name(ENGINE_DYLIB))]),
         };
         let game = library.load_built()?;
         Ok((library, game))
@@ -115,9 +115,9 @@ fn create_game(file: &Path) -> Result<Box<dyn Game>> {
         })?;
         let library = Box::leak(Box::new(library));
         let create = library.get::<CreateGame>(CREATE_GAME.as_bytes());
-        let create = create.map_err(|_| {
+        let create = create.map_err(|error| {
             let message = format!(
-                "'{}' is no game library: it has no {CREATE_GAME}",
+                "'{}' is no game library: it has no {CREATE_GAME} ({error})",
                 path_text(file)
             );
             Error::invalid(message)

@@ -67,7 +67,7 @@ fn what_stands_in_a_river_is_dark_up_to_the_water() {
 
     // The front of the stone 0.2 m and 0.9 m above its foot.
     let stone_brightness = |scene: &mut DrawnScene| {
-        scene.ticks(3);
+        scene.frames(3);
         let picture = scene.draw();
         [74, 26].map(|percent| i32::from(pixel(&picture, SIZE.0 / 2, SIZE.1 * percent / 100)[1]))
     };

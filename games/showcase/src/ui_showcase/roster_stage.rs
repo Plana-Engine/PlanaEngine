@@ -2,7 +2,7 @@
 
 use plana_anim::components::{AnimationActionRequest, Expression};
 use plana_core::angle::{Degrees, Radians};
-use plana_core::math::{Quat, Vec3, mix, rotation_facing, smoothing_blend};
+use plana_core::math::{FloatExt, Quat, Vec3, rotation_facing, smoothing_blend};
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_world::components::{Camera, DepthOfField, Transform};
@@ -94,8 +94,8 @@ pub(crate) fn film_hero(
         film.placed = true;
     }
     let blend = smoothing_blend(film.follow_per_sec, time.delta_sec);
-    film.eye = mix(film.eye, view.eye, blend);
-    film.look_at = mix(film.look_at, view.look_at, blend);
+    film.eye = film.eye.lerp(view.eye, blend);
+    film.look_at = film.look_at.lerp(view.look_at, blend);
     let sight = film.look_at - film.eye;
     if let Some(mut place) = places.get_mut(camera) {
         place.edit(|place| {
@@ -125,10 +125,10 @@ fn act_hero(
             .map_or([0.0, acting.smile, 0.0, 0.0], |line| {
                 [line.happy, line.relaxed, line.sad, line.surprised]
             });
-        face.happy_weight = mix(face.happy_weight, happy, blend);
-        face.relaxed_weight = mix(face.relaxed_weight, relaxed, blend);
-        face.sad_weight = mix(face.sad_weight, sad, blend);
-        face.surprised_weight = mix(face.surprised_weight, surprised, blend);
+        face.happy_weight = face.happy_weight.lerp(happy, blend);
+        face.relaxed_weight = face.relaxed_weight.lerp(relaxed, blend);
+        face.sad_weight = face.sad_weight.lerp(sad, blend);
+        face.surprised_weight = face.surprised_weight.lerp(surprised, blend);
 
         let turn = if hero.order == shown.hero {
             shown.turn
@@ -152,7 +152,7 @@ fn greet_hero(
         if is_on_stage && !greeting.on_stage {
             actions.send(AnimationActionRequest {
                 target: entities.make_ref(entity),
-                state_name: greeting.state_name,
+                state_name: Some(greeting.state_name),
             });
         }
         greeting.on_stage = is_on_stage;

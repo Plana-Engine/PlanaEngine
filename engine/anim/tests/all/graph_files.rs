@@ -306,7 +306,7 @@ fn a_graph_reads_its_states() {
     )
     .unwrap();
     let state = |name| &graph.states[&StringId::new(name)];
-    assert_eq!(state("Roll").on_finish_state, StringId::new("Sit"));
+    assert_eq!(state("Roll").on_finish_state, Some(StringId::new("Sit")));
     assert_eq!(state("Roll").enter_half_life_sec, 0.03);
     assert_eq!(state("Sit").enter_half_life_sec, 0.0);
     assert!(state("Sit").looping);

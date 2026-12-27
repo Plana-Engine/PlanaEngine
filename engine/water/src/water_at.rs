@@ -1,7 +1,7 @@
 //! Which water is at a place, and how it moves there.
 
 use plana_asset::sea_shore::SeaShoreMap;
-use plana_core::math::{DVec2, Vec2, Vec3, WorldPosition, smoothstep};
+use plana_core::math::{DVec2, FloatExt, Vec2, Vec3, WorldPosition};
 use plana_world::SystemParam;
 use plana_world::components::GlobalTransform;
 use plana_world::entity::EntityId;
@@ -174,7 +174,7 @@ fn river_at(river: &RiverRuntime, local: Vec3) -> Option<LocalWater> {
         velocity_mps: Vec3::new(sample.velocity_xz_mps.x, 0.0, sample.velocity_xz_mps.y),
         normal: Vec3::Y,
         has_waves: false,
-        breaking: smoothstep(0.25, 0.7, sample.foam) * smoothstep(1.0, 2.4, speed_mps),
+        breaking: sample.foam.smoothstep(0.25, 0.7) * speed_mps.smoothstep(1.0, 2.4),
     })
 }
 

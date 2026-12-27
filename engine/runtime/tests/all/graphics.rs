@@ -10,7 +10,7 @@ use plana_core::asset_path::{MaterialPath, MeshPath};
 use plana_core::error::{Error, ErrorCode};
 use plana_core::math::{Vec4, WorldPosition};
 use plana_platform::file_system::FileSystem;
-use plana_platform::platform::PlatformMode;
+use plana_platform::platform::{PlatformMode, WindowPlacement};
 use plana_render::Picture;
 use plana_rhi::find_shader_compiler;
 use plana_runtime::config::{GraphicsMode, HeadlessClock, RuntimeConfig};
@@ -61,7 +61,7 @@ pub fn open_with(
     let ball = play.world.spawn("Ball");
     play.world.insert(ball, at(0.0, 1.0, 0.0));
     let mesh = Mesh {
-        mesh_asset_path: MeshPath::from_text("engine://primitives/sphere"),
+        mesh_asset_path: Some(MeshPath::from_text("engine://primitives/sphere")),
         ..Mesh::default()
     };
     play.world.insert(ball, mesh);
@@ -288,7 +288,7 @@ fn surface_code_of_the_game_is_drawn_and_so_is_its_next_version() {
     let _material = play.assets().add_made(MATERIAL, material);
     let ball = play.world.find_by_name("Ball").unwrap();
     let glowing = MaterialOverride {
-        material_asset_path: MaterialPath::from_text(MATERIAL),
+        material_asset_path: Some(MaterialPath::from_text(MATERIAL)),
         ..MaterialOverride::default()
     };
     play.world.insert(ball, glowing);
@@ -356,6 +356,21 @@ fn a_window_shows_the_game() {
     }
     let ball = play.world.spawn("Second ball");
     play.world.insert(ball, at(1.0, 1.0, 0.0));
+    play.frames(5);
+    let picture = play.draw_picture(true).unwrap();
+    assert!(is_red(color(&picture, 0.5, 0.5)));
+
+    let whole = play.platform().window_placement().unwrap();
+    for (width, height) in [(1, 1), (3, 701), (999, 1), (333, 77)] {
+        let placement = WindowPlacement {
+            width,
+            height,
+            ..whole
+        };
+        play.platform().set_window_placement(placement);
+        play.frames(5);
+    }
+    play.platform().set_window_placement(whole);
     play.frames(5);
     let picture = play.draw_picture(true).unwrap();
     assert!(is_red(color(&picture, 0.5, 0.5)));

@@ -45,7 +45,7 @@ fn change_toon(scene: &mut DrawnScene, fields: Json) {
 }
 
 fn draw_after(scene: &mut DrawnScene, ticks: u64) -> Picture {
-    scene.ticks(ticks);
+    scene.frames(ticks);
     scene.draw()
 }
 
@@ -94,7 +94,7 @@ fn every_part_of_the_toon_look_can_be_seen_and_turned_off() {
         return;
     };
     scene.change_rendering(&json_object! { "AutoExposureEnabled": false });
-    scene.ticks(2);
+    scene.frames(2);
     let mut before = scene.draw_settled_picture().unwrap();
     let is_repeated = scene.draw_settled_picture().unwrap() == before;
     assert!(is_repeated, "a settled picture depends on the world alone");

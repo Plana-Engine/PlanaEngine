@@ -3,7 +3,7 @@
 use std::f32::consts::LN_2;
 use std::ops::{Add, Mul, Sub};
 
-use plana_core::math::{self, Quat, Vec3, normalize_or_identity};
+use plana_core::math::{Quat, Vec3};
 
 use crate::pose::JointTransform;
 
@@ -13,7 +13,7 @@ const SETTLED_ROTATION_RAD_PER_SEC: f32 = 1e-2;
 const SETTLED_TRANSLATION_MPS: f32 = 1e-3;
 
 pub fn half_life_to_damping(half_life_sec: f32) -> f32 {
-    4.0 * LN_2 / (math::max(0.0, half_life_sec) + 1e-5)
+    4.0 * LN_2 / (half_life_sec.max(0.0) + 1e-5)
 }
 
 /// The share of an old value that is left after some time.
@@ -76,7 +76,7 @@ pub fn from_scaled_axis(scaled_axis: Vec3) -> Quat {
     let angle = scaled_axis.length();
     if angle < 1e-8 {
         let half = scaled_axis * 0.5;
-        normalize_or_identity(Quat::from_xyzw(half.x, half.y, half.z, 1.0))
+        Quat::from_xyzw(half.x, half.y, half.z, 1.0).normalize()
     } else {
         Quat::from_axis_angle(scaled_axis / angle, angle)
     }
@@ -183,8 +183,7 @@ impl Inertialization {
             return;
         }
         for (shown, offset) in pose.iter_mut().zip(&self.joints) {
-            shown.rotation =
-                normalize_or_identity(from_scaled_axis(offset.rotation) * shown.rotation);
+            shown.rotation = (from_scaled_axis(offset.rotation) * shown.rotation).normalize();
             shown.translation += offset.translation;
         }
     }

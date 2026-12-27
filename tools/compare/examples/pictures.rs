@@ -7,17 +7,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
+use plana_core::asset_path::TexturePath;
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_pictures::file::save_png;
 use plana_platform::file_system::{FileSystem, FileSystemConfig};
+use plana_render::Renderer;
 use plana_render::scene::{
     BonePaletteList, BonePaletteSlice, BuiltinMesh, FaceFrame, GiVolume, LocalLight,
     LocalLightShape, MorphWeight, ObjectShape, Placement, Poses, ReflectionProbe, RenderScene,
     SceneObject, ShadingOverride, SkinnedBones, SpotLight,
 };
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, ToonSettings};
-use plana_render::{Picture, Renderer};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
 
 fn numbers<const COUNT: usize>(value: &Json) -> Option<[f64; COUNT]> {
@@ -143,7 +145,6 @@ fn add_object(scene: &mut RenderScene, from: &Json, bone_count: u32) {
     let is_skinned = from["skinned"].as_bool().unwrap_or(false);
     let object = SceneObject {
         material: from["material"].as_str().map(StringId::new),
-        wait_for_assets: true,
         tint_color: vector4(&from["tint"]).unwrap_or(Vec4::splat(1.0)),
         shader_params: vector4(&from["shader_params"]).unwrap_or(Vec4::ZERO),
         forced_lod: from["lod"].as_u32(),
@@ -232,7 +233,7 @@ fn make_scene(from: &Json, bones: &Json) -> RenderScene {
         scene.environment.sky_intensity = sky_intensity;
     }
     if let Some(texture) = from["sky_texture"].as_str() {
-        texture.clone_into(&mut scene.environment.sky_texture_path);
+        scene.environment.sky_texture_path = Some(TexturePath::from_text(texture));
         scene.environment.sky_yaw_radians = from["sky_yaw"].as_f32().unwrap_or(0.0);
     }
     turn_off_effects(&mut scene, &from["effects"]);
@@ -266,15 +267,6 @@ fn make_scene(from: &Json, bones: &Json) -> RenderScene {
         add_object(&mut scene, object, bone_count);
     }
     scene
-}
-
-fn save(path: &Path, picture: &Picture) -> Result<(), Box<dyn Error>> {
-    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
-    let mut encoder = png::Encoder::new(file, picture.width, picture.height);
-    encoder.set_color(png::ColorType::Rgba);
-    let mut writer = encoder.write_header()?;
-    writer.write_image_data(&picture.rgba8)?;
-    Ok(())
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -317,7 +309,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             let scene = make_scene(from, if is_last { bones } else { first_bones });
             renderer.draw(&scene, &assets, (size("width"), size("height")))?;
         }
-        save(&out.join(format!("{name}.png")), &renderer.read_picture()?)?;
+        save_png(
+            &out.join(format!("{name}.png")),
+            &renderer.read_picture()?,
+            None,
+        )?;
         println!("{name}");
     }
     Ok(())

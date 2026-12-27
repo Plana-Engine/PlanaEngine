@@ -207,7 +207,14 @@ fn it_follows_the_player_through_a_door_and_loses_them_in_a_wardrobe() {
     assert!(hotel.is_in(HorrorState::Playing));
 }
 
-type ChaserFrame = (WorldPosition, Quat, StringId, f32, f32, WorldPosition);
+type ChaserFrame = (
+    WorldPosition,
+    Quat,
+    Option<StringId>,
+    f32,
+    f32,
+    WorldPosition,
+);
 
 fn record_chaser() -> Vec<ChaserFrame> {
     let mut hotel = Hotel::with_chaser();
@@ -239,7 +246,10 @@ fn record_chaser() -> Vec<ChaserFrame> {
 fn it_repeats_1000_ticks_exactly_on_any_number_of_threads() {
     let first = record_chaser();
     for state in ["patrol", "chase", "search"] {
-        assert!(first.iter().any(|frame| frame.2.text() == state), "{state}");
+        assert!(
+            first.iter().any(|frame| frame.2 == StringId::named(state)),
+            "{state}"
+        );
     }
     for threads in [4, 1] {
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build();
@@ -286,7 +296,7 @@ fn a_key_taken_with_the_chaser_at_hand_does_not_load_into_the_same_catch() {
         let request = InteractRequest {
             interactor: entities.make_ref(character),
             target: entities.make_ref(key),
-            action: StringId::new("take"),
+            action: Some(StringId::new("take")),
             ..InteractRequest::default()
         };
         hotel.world.send_request(request);

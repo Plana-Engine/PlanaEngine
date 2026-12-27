@@ -1,4 +1,6 @@
-use plana_core::pacing::{DEFAULT_TICK_SEC as TICK, FixedStepper, FramePacer};
+use plana_core::pacing::{DEFAULT_TICK_HZ, FixedStepper, FramePacer};
+
+const TICK: f64 = 1.0 / DEFAULT_TICK_HZ as f64;
 
 struct Run {
     min_ticks: u32,

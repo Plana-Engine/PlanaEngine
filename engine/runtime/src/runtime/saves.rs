@@ -161,10 +161,10 @@ impl Runtime {
         let root = self.files.read_json(&path).context("save")?;
         let contents =
             save_game_from_json(root.clone(), &self.world, SaveScope::Game).context(&path)?;
-        let scene = contents.scene.as_str().to_owned();
+        let scene = contents.scene.clone();
         let game_state = contents.game_state;
         // Not the scene's own code: a missing scene is a broken save, a missing slot is not.
-        self.go_to_scene(Some(&scene), Some(contents))
+        self.go_to_scene(scene.as_deref(), Some(contents))
             .map_err(|error| Error::invalid(error.context(&path).message))?;
         self.loaded_save = Some(root);
         if let Some(next) = game_state {

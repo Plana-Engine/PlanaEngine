@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use plana_asset::skeleton::Skeleton;
-use plana_core::math::{Quat, Vec3, WorldPosition};
+use plana_core::math::{Quat, Vec3, WorldPosition, yaw_rad_of};
 use plana_core::string_id::StringId;
 use plana_world::entity::EntityId;
 
@@ -125,6 +125,11 @@ pub struct EntityPlace {
     pub rotation: Quat,
     pub scale: Vec3,
     pub teleport_serial: u32,
+}
+impl EntityPlace {
+    pub fn yaw_rad(&self) -> f32 {
+        yaw_rad_of(self.rotation * Vec3::NEG_Z)
+    }
 }
 
 impl Default for EntityPlace {

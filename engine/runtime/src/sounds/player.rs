@@ -12,7 +12,7 @@ use plana_audio::{
 use plana_core::asset_path::SoundCuePath;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{WorldPosition, move_toward};
+use plana_core::math::{FloatExt, WorldPosition};
 use plana_physics::queries::{Physics, PhysicsQueryFilter, Raycast};
 use plana_platform::file_system::FileSystem;
 use plana_world::components::{
@@ -364,7 +364,7 @@ impl SoundPlayer {
                 let (_, ambient, _) = ambients.get(emitter)?;
                 let place = scene.places.find(emitter)?;
                 let mix = scene.mix_at(place.position, start.cue.attenuation);
-                Some(ambient.looping && ambient.cue == start.path && mix.gain > 0.0)
+                Some(ambient.looping && ambient.cue.as_ref() == Some(&start.path) && mix.gain > 0.0)
             };
             start.looping && !is_heard().unwrap_or(false)
         });
@@ -382,12 +382,12 @@ impl SoundPlayer {
             if ambient.looping {
                 run.wait_sec = None;
             }
-            if !ambient.cue.is_set() {
+            let Some(cue) = &ambient.cue else {
                 continue;
-            }
+            };
             let emitter = scene.entities.make_ref(entity);
             let wanted = Wanted {
-                cue: &ambient.cue,
+                cue,
                 emitter: Some(emitter),
                 volume_db: 0.0,
                 looping: ambient.looping,
@@ -431,7 +431,7 @@ impl SoundPlayer {
         }
         let wet_gain = zone.map_or(0.0, |zone| decibels_to_gain(zone.wet_db));
         let step = delta_sec / REVERB_CHANGE_SEC;
-        self.reverb_wet_gain = move_toward(self.reverb_wet_gain, wet_gain, step);
+        self.reverb_wet_gain = self.reverb_wet_gain.move_towards(wet_gain, step);
         engine.set_effects_reverb(self.reverb_decay_sec, self.reverb_wet_gain);
     }
 
@@ -453,7 +453,7 @@ impl SoundPlayer {
             {
                 let target = f32::from(u8::from(scene.is_behind_wall(listener.position, start)));
                 let before = voice.occlusion.unwrap_or(target);
-                let now = move_toward(before, target, delta_sec / OCCLUSION_CHANGE_SEC);
+                let now = before.move_towards(target, delta_sec / OCCLUSION_CHANGE_SEC);
                 voice.occlusion = Some(now);
                 if now > 0.0 || before > 0.0 {
                     let closed = start.cue.occluded_low_pass_hz / OPEN_LOW_PASS_HZ;
@@ -483,11 +483,11 @@ pub fn play_footsteps(
         let walker = entities.resolve(&notify.source);
         let sound = walker.and_then(|walker| walkers.find(walker));
         if let Some(sound) = sound
-            && sound.cue.is_set()
+            && let Some(cue) = &sound.cue
             && notify.event_name.text().starts_with("Footstep")
         {
             requests.send(SoundPlayRequest {
-                cue: sound.cue.clone(),
+                cue: cue.clone(),
                 emitter: Some(notify.source),
                 ..SoundPlayRequest::default()
             });

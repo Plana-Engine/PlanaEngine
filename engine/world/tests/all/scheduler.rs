@@ -133,7 +133,7 @@ fn a_tick_system_stops_in_a_pause_unless_it_says_it_runs_on() {
     assert_eq!(
         run_with(FixedTime {
             pause: TimePause::ByGame,
-            ..paused.clone()
+            ..paused
         }),
         ["menu", "sync", "draw"]
     );
@@ -273,7 +273,7 @@ fn systems_are_switched_off_and_removed() {
     assert!(scheduler.set_enabled("game.one", false) && !scheduler.is_enabled("game.one"));
     scheduler.run_stage(Input, &mut World::new(1)).unwrap();
     assert_eq!(*log.borrow(), ["engine.one", "game.two"]);
-    assert_eq!(scheduler.remove_with_prefix("game."), 2);
+    assert!(scheduler.remove("game.one") && scheduler.remove("game.two"));
     assert!(!scheduler.is_built() && !scheduler.remove("game.one"));
     scheduler.build().unwrap();
     assert_eq!(scheduler.stage_order(Input), ["engine.one"]);
