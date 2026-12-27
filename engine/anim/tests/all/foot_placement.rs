@@ -1,0 +1,116 @@
+use plana_anim::components::{FootPlacementRuntime, LocomotionInputRuntime};
+use plana_anim::foot_placement::{
+    FootPlacementSettings, GroundHit, ShownCharacter, update_foot_placement,
+};
+use plana_core::math::{Vec3, WorldPosition};
+use plana_world::components::Transform;
+
+use crate::{TICK_SEC, assert_near};
+
+/// A floor at 0 with a step down for x below zero, the side of the left foot.
+#[derive(Default)]
+struct SteppedGround {
+    low_y: f64,
+    probes: Vec<WorldPosition>,
+}
+
+impl SteppedGround {
+    fn cast(&mut self, origin: WorldPosition, distance_m: f64) -> Option<GroundHit> {
+        self.probes.push(origin);
+        let ground_y = if origin.x < 0.0 { self.low_y } else { 0.0 };
+        (origin.y - ground_y <= distance_m).then_some(GroundHit {
+            position: WorldPosition {
+                y: ground_y,
+                ..origin
+            },
+            normal: Vec3::UP,
+        })
+    }
+
+    fn stand(
+        &mut self,
+        ticks: u32,
+        input: &LocomotionInputRuntime,
+        only_seen_small: bool,
+        run: &mut FootPlacementRuntime,
+    ) {
+        let character = ShownCharacter {
+            transform: &Transform::default(),
+            avatar: None,
+            model_matrices: &[],
+            input: Some(input),
+            only_seen_small,
+        };
+        for _ in 0..ticks {
+            update_foot_placement(
+                &FootPlacementSettings::DEFAULT,
+                &character,
+                TICK_SEC,
+                |origin, distance_m| self.cast(origin, distance_m),
+                run,
+            );
+        }
+    }
+}
+
+#[test]
+fn the_pelvis_and_the_lower_foot_drop_onto_the_ground_that_the_rays_find() {
+    let mut run = FootPlacementRuntime::default();
+    let mut ground = SteppedGround {
+        low_y: -0.1,
+        ..SteppedGround::default()
+    };
+    ground.stand(120, &LocomotionInputRuntime::default(), false, &mut run);
+    assert!(run.active);
+    assert_near(run.weight, 1.0, 1e-3);
+    assert_near(run.pelvis_height_offset_m, -0.1, 1e-3);
+    assert_near(run.left_foot_ground_model_m.y, -0.1, 1e-4);
+    assert_near(run.right_foot_ground_model_m.y, 0.0, 1e-4);
+    let ray_up_m = FootPlacementSettings::DEFAULT.ray_up_margin_m;
+    assert_near(ground.probes[0].y as f32, ray_up_m, 1e-5);
+}
+
+#[test]
+fn off_the_ground_or_seen_small_it_blends_out_and_casts_no_rays() {
+    for (on_ground, only_seen_small) in [(false, false), (true, true)] {
+        let mut run = FootPlacementRuntime::default();
+        let mut ground = SteppedGround {
+            low_y: -0.2,
+            ..SteppedGround::default()
+        };
+        ground.stand(60, &LocomotionInputRuntime::default(), false, &mut run);
+        assert!(run.active);
+
+        ground.probes.clear();
+        let input = LocomotionInputRuntime {
+            on_ground,
+            ..LocomotionInputRuntime::default()
+        };
+        ground.stand(60, &input, only_seen_small, &mut run);
+        assert_eq!(ground.probes.len(), 0);
+        assert!(!run.active);
+        assert!(run.weight < 1e-3);
+        assert_near(run.pelvis_height_offset_m, 0.0, 1e-3);
+    }
+}
+
+#[test]
+fn without_any_ground_it_lets_go_at_once() {
+    let mut run = FootPlacementRuntime {
+        active: true,
+        weight: 1.0,
+        pelvis_height_offset_m: -0.2,
+        ..FootPlacementRuntime::default()
+    };
+    let character = ShownCharacter {
+        transform: &Transform::default(),
+        avatar: None,
+        model_matrices: &[],
+        input: Some(&LocomotionInputRuntime::default()),
+        only_seen_small: false,
+    };
+    let settings = FootPlacementSettings::DEFAULT;
+    update_foot_placement(&settings, &character, TICK_SEC, |_, _| None, &mut run);
+    assert_near(run.weight, 0.0, 0.0);
+    assert_near(run.pelvis_height_offset_m, 0.0, 0.0);
+}

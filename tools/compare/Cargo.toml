@@ -8,10 +8,13 @@ publish.workspace = true
 
 [dependencies]
 plana_core.workspace = true
+plana_net.workspace = true
+plana_particles.workspace = true
 plana_platform.workspace = true
 plana_world.workspace = true
 
 [dev-dependencies]
+plana_anim.workspace = true
 plana_asset.workspace = true
 plana_gameplay.workspace = true
 plana_navigation.workspace = true
