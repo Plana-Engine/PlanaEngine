@@ -179,6 +179,8 @@ impl Mover {
                 .aim_yaw_rad
                 .map(|aim_yaw_rad| Radians(wrap_signed_rad(aim_yaw_rad - self.yaw_rad))),
             crouching: self.crouches,
+            falling: self.in_air && self.rise_mps < 0.0,
+            vertical_speed_mps: if self.in_air { self.rise_mps } else { 0.0 },
             ..LocomotionInputRuntime::default()
         };
         if self.asked_mps > 0.0 {

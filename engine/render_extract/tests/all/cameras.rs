@@ -60,7 +60,7 @@ fn a_lens_follows_the_face_of_its_target() {
 
     let smooth = DepthOfField {
         focus_smoothing_per_sec: 8.0,
-        ..lens.clone()
+        ..lens
     };
     stage.world.insert(camera, smooth);
     move_to(&mut stage, camera, 8.0);

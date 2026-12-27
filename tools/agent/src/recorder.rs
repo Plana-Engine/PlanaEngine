@@ -370,7 +370,7 @@ impl EditorCommands {
             && let Some(ended) = writing.poll().transpose()
         {
             if ended.is_err() {
-                std::fs::remove_file(&writing.file).ok();
+                _ = std::fs::remove_file(&writing.file);
             }
             self.end_recording(ended);
         }

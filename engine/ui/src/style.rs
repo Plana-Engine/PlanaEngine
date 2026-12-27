@@ -182,9 +182,8 @@ impl UiStyles {
         let wrong = &mut problems;
         let mut styles = Self {
             palette: read_section(palette, &previous.palette, wrong, |name, color| {
-                Vec4::from_json(color).map_err(|_| {
-                    Error::invalid(format!("palette '{name}': a color is [r, g, b, a]"))
-                })
+                Vec4::from_json(color)
+                    .map_err(|error| Error::invalid(format!("palette '{name}': {error}")))
             }),
             ..Self::default()
         };

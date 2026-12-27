@@ -133,7 +133,7 @@ fn a_tick_system_stops_in_a_pause_unless_it_says_it_runs_on() {
     assert_eq!(
         run_with(FixedTime {
             pause: TimePause::ByGame,
-            ..paused.clone()
+            ..paused
         }),
         ["menu", "sync", "draw"]
     );
