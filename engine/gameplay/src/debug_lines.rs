@@ -30,8 +30,7 @@ pub fn add_debug_line_systems(systems: &mut Scheduler) {
     systems
         .add(SystemStage::Extract, draw_player_starts)
         .named("gameplay.player_start_debug_draw")
-        .after("gameplay.locomotion_debug_draw")
-        .before("render_extract.extract");
+        .after("gameplay.locomotion_debug_draw");
 }
 
 fn in_front(red: f32, green: f32, blue: f32) -> LineStyle {

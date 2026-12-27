@@ -20,8 +20,10 @@ members = [
     "engine/water",
     "engine/weather",
     "engine/world",
+    "games/third_person_sample",
     "tools/compare",
     "tools/cooker",
+    "tools/playtest",
 ]
 exclude = ["trials"]
 
@@ -45,6 +47,7 @@ plana_net = { path = "engine/net" }
 plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
+plana_playtest = { path = "tools/playtest" }
 plana_render = { path = "engine/render" }
 plana_render_extract = { path = "engine/render_extract" }
 plana_runtime = { path = "engine/runtime" }

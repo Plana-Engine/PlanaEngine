@@ -37,6 +37,8 @@ use plana_world::time::FixedTime;
 use plana_world::world::Entities;
 use plana_world::world::params::{Res, Sender, SrvMut, Taker};
 
+use crate::kinematic_mover::step_kinematic_movers;
+
 pub fn add_character_systems(systems: &mut Scheduler) {
     systems
         .add(SystemStage::PrePhysics, move_by_root_motion)
@@ -45,7 +47,7 @@ pub fn add_character_systems(systems: &mut Scheduler) {
     systems
         .add_with(&PHYSICS_WRITE, SystemStage::PrePhysics, start_ragdolls)
         .named("gameplay.ragdoll_activation")
-        .before("gameplay.kinematic_mover");
+        .before(step_kinematic_movers);
     systems
         .add_with(
             &GAMEPLAY_WRITE,
