@@ -92,8 +92,14 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
     assert_eq!(body.local_to_model.0[3].to_array(), [2.0, 3.0, 4.0, 1.0]);
     assert_eq!(body.local_to_model.0[0].w, 0.0);
     assert_eq!(body.material_paths, ["engine://models/kit/mat0"]);
-    assert_eq!(body.skeleton_path, "engine://models/kit/skeleton");
-    assert_eq!(hat.skeleton_path, "engine://models/kit/skeleton_b");
+    assert_eq!(
+        body.skeleton_path.as_deref(),
+        Some("engine://models/kit/skeleton")
+    );
+    assert_eq!(
+        hat.skeleton_path.as_deref(),
+        Some("engine://models/kit/skeleton_b")
+    );
     assert_eq!(hat.local_to_model, Mat4::IDENTITY);
 
     let changes: [(&str, fn(&mut Json)); 10] = [
@@ -134,8 +140,14 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
     cooked.files.set(MANIFEST, recooked.to_compact_text());
     assets.load_manifest(MANIFEST).unwrap();
     let new = assets.cooked_model(KIT).unwrap();
-    assert_eq!(new.skeleton_path, "engine://models/kit/skeleton_v2");
-    assert_eq!(kit.skeleton_path, "engine://models/kit/skeleton");
+    assert_eq!(
+        new.skeleton_path.as_deref(),
+        Some("engine://models/kit/skeleton_v2")
+    );
+    assert_eq!(
+        kit.skeleton_path.as_deref(),
+        Some("engine://models/kit/skeleton")
+    );
 }
 
 #[test]

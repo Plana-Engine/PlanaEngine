@@ -17,7 +17,7 @@ pub struct IesProfile {
     pub candela: Vec<f32>,
 }
 
-/// How much of the text's start is one number, as C++ `std::from_chars` reads it.
+/// How much of the text's start is one number. A plus sign or a space before it is not part of one.
 fn number_length(text: &str) -> usize {
     let bytes = text.as_bytes();
     let digits = |at: usize| {

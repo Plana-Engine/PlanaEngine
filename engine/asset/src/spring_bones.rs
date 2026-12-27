@@ -2,6 +2,7 @@
 
 use crate::avatar_json::{joint_index_json, read_joint_index, vec3_json};
 use crate::skeleton::Skeleton;
+use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec3;
@@ -11,9 +12,9 @@ use plana_core::reader::JsonObjectReader;
 pub struct Collider {
     pub joint_name: String,
     pub joint_index: Option<u32>,
-    pub is_capsule: bool,
     pub offset: Vec3,
-    pub tail: Vec3,
+    /// The other end of a capsule; a sphere has none.
+    pub tail: Option<Vec3>,
     pub radius: f32,
 }
 
@@ -109,12 +110,12 @@ impl SpringBoneSet {
             let mut json = json_object! {
                 "JointName": &collider.joint_name,
                 "JointIndex": joint_index_json(collider.joint_index),
-                "Shape": if collider.is_capsule { "capsule" } else { "sphere" },
+                "Shape": if collider.tail.is_some() { "capsule" } else { "sphere" },
                 "Offset": vec3_json(collider.offset),
                 "Radius": collider.radius,
             };
-            if collider.is_capsule {
-                json.set("Tail", vec3_json(collider.tail));
+            if let Some(tail) = collider.tail {
+                json.set("Tail", vec3_json(tail));
             }
             json
         };
@@ -139,18 +140,15 @@ impl SpringBoneSet {
     }
 
     /// Colliders and joints without a joint name are left out.
-    pub(crate) fn read(reader: &mut JsonObjectReader) -> Self {
-        let (mut colliders, mut groups, mut springs) = (Vec::new(), Vec::new(), Vec::new());
-        reader.read_array("Colliders", |collider| {
-            colliders.push(read_collider(collider));
-        });
-        reader.read_array("ColliderGroups", |group| {
-            let mut parsed = ColliderGroup::default();
-            group.read("Name", &mut parsed.name);
-            group.read("Colliders", &mut parsed.collider_indices);
-            groups.push(parsed);
-        });
-        reader.read_array("Springs", |spring| springs.push(read_spring(spring)));
+    pub(crate) fn read(set: &JsonObjectReader) -> Result<Self> {
+        let colliders = set.array("Colliders", read_collider)?;
+        let mut groups = set.array("ColliderGroups", |group| {
+            Ok(ColliderGroup {
+                name: group.get_or_default("Name")?,
+                collider_indices: group.get_or_default("Colliders")?,
+            })
+        })?;
+        let mut springs = set.array("Springs", read_spring)?;
 
         let mut set = Self::default();
         let mut kept_indices = Vec::with_capacity(colliders.len());
@@ -175,11 +173,11 @@ impl SpringBoneSet {
             spring.joints.retain(|joint| !joint.joint_name.is_empty());
         }
         springs.retain(|spring| !spring.joints.is_empty());
-        Self {
+        Ok(Self {
             collider_groups: groups,
             springs,
             ..set
-        }
+        })
     }
 
     pub(crate) fn resolve_joints(&mut self, skeleton: &Skeleton) {
@@ -202,54 +200,62 @@ fn non_negative_or(value: f32, fallback: f32) -> f32 {
     if value >= 0.0 { value } else { fallback }
 }
 
-fn read_collider(reader: &mut JsonObjectReader) -> Collider {
-    let mut out = Collider::default();
-    let mut shape = "sphere".to_owned();
-    reader.read("JointName", &mut out.joint_name);
-    out.joint_index = read_joint_index(reader, "JointIndex");
-    reader.read("Shape", &mut shape);
-    if shape != "sphere" && shape != "capsule" {
-        reader.fail("Shape", "must be sphere or capsule");
-    }
-    out.is_capsule = shape == "capsule";
-    reader.read("Offset", &mut out.offset);
-    out.tail = out.offset;
-    reader.read("Tail", &mut out.tail);
-    reader.read("Radius", &mut out.radius);
-    out.radius = non_negative_or(out.radius, 0.0);
-    out
+fn read_collider(collider: &JsonObjectReader) -> Result<Collider> {
+    let joint_name = collider.get_or_default("JointName")?;
+    let joint_index = read_joint_index(collider, "JointIndex")?;
+    let is_capsule = match collider.get::<String>("Shape")?.as_deref() {
+        Some("capsule") => true,
+        Some("sphere") | None => false,
+        Some(_) => return Err(collider.error("Shape", "must be sphere or capsule")),
+    };
+    let offset = collider.get_or_default("Offset")?;
+    let tail = collider.get_or("Tail", offset)?;
+    Ok(Collider {
+        joint_name,
+        joint_index,
+        offset,
+        tail: is_capsule.then_some(tail),
+        radius: non_negative_or(collider.get_or_default("Radius")?, 0.0),
+    })
 }
 
-fn read_spring_joint(reader: &mut JsonObjectReader) -> SpringJoint {
-    let mut out = SpringJoint::default();
-    reader.read("JointName", &mut out.joint_name);
-    out.joint_index = read_joint_index(reader, "JointIndex");
-    let swing = &mut out.swing;
-    reader.read("HitRadius", &mut swing.hit_radius);
-    reader.read("Stiffness", &mut swing.stiffness);
-    reader.read("GravityPower", &mut swing.gravity_power);
-    reader.read("GravityDirection", &mut swing.gravity_direction);
-    reader.read("DragForce", &mut swing.drag_force);
-    reader.read("MaxAngleRad", &mut swing.max_angle_rad);
-    reader.read("Rigid", &mut swing.turns_with_parent);
-    reader.read("PosePull", &mut swing.pull_toward_pose);
-    reader.read("SideJoints", &mut out.side_joint_names);
-    swing.hit_radius = non_negative_or(swing.hit_radius, 0.0);
-    swing.stiffness = non_negative_or(swing.stiffness, 1.0);
-    swing.drag_force = swing.drag_force.clamp(0.0, 1.0);
-    swing.max_angle_rad = non_negative_or(swing.max_angle_rad, 0.0);
-    swing.pull_toward_pose = swing.pull_toward_pose.clamp(0.0, 1.0);
-    out
+fn read_swing(joint: &JsonObjectReader) -> Result<Swing> {
+    let normal = Swing::default();
+    Ok(Swing {
+        hit_radius: non_negative_or(joint.get_or("HitRadius", normal.hit_radius)?, 0.0),
+        stiffness: non_negative_or(joint.get_or("Stiffness", normal.stiffness)?, 1.0),
+        gravity_power: joint.get_or("GravityPower", normal.gravity_power)?,
+        gravity_direction: joint.get_or("GravityDirection", normal.gravity_direction)?,
+        drag_force: joint
+            .get_or("DragForce", normal.drag_force)?
+            .clamp(0.0, 1.0),
+        max_angle_rad: non_negative_or(joint.get_or("MaxAngleRad", normal.max_angle_rad)?, 0.0),
+        turns_with_parent: joint.get_or("Rigid", normal.turns_with_parent)?,
+        pull_toward_pose: joint
+            .get_or("PosePull", normal.pull_toward_pose)?
+            .clamp(0.0, 1.0),
+    })
 }
 
-fn read_spring(reader: &mut JsonObjectReader) -> Spring {
-    let mut out = Spring::default();
-    reader.read("Name", &mut out.name);
-    reader.read("CenterJointName", &mut out.center_joint_name);
-    out.center_joint_index =
-        read_joint_index(reader, "CenterJointIndex").filter(|_| !out.center_joint_name.is_empty());
-    reader.read("EndTailLocalOffset", &mut out.end_tail_local_offset);
-    reader.read("ColliderGroups", &mut out.collider_group_indices);
-    reader.read_array("Joints", |joint| out.joints.push(read_spring_joint(joint)));
-    out
+fn read_spring_joint(joint: &JsonObjectReader) -> Result<SpringJoint> {
+    Ok(SpringJoint {
+        joint_name: joint.get_or_default("JointName")?,
+        joint_index: read_joint_index(joint, "JointIndex")?,
+        swing: read_swing(joint)?,
+        side_joint_names: joint.get_or_default("SideJoints")?,
+    })
+}
+
+fn read_spring(spring: &JsonObjectReader) -> Result<Spring> {
+    let name = spring.get_or_default("Name")?;
+    let center_joint_name: String = spring.get_or_default("CenterJointName")?;
+    let center_joint_index = read_joint_index(spring, "CenterJointIndex")?;
+    Ok(Spring {
+        name,
+        center_joint_index: center_joint_index.filter(|_| !center_joint_name.is_empty()),
+        center_joint_name,
+        end_tail_local_offset: spring.get_or_default("EndTailLocalOffset")?,
+        collider_group_indices: spring.get_or_default("ColliderGroups")?,
+        joints: spring.array("Joints", read_spring_joint)?,
+    })
 }

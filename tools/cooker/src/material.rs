@@ -12,7 +12,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 use plana_core::reflect::NamedEnum;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
@@ -29,8 +29,8 @@ pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cook
     }
     let mut meta =
         json_object! { "SourceName": material.source_name.as_str(), "Textures": textures };
-    if !material.custom_shader.is_empty() {
-        meta.set("CustomShaderPath", material.custom_shader.as_str());
+    if let Some(shader) = &material.custom_shader {
+        meta.set("CustomShaderPath", shader);
     }
     let meta = meta.to_compact_text();
     let chunks = [
@@ -90,46 +90,49 @@ fn check_custom_shader(path: &str) -> std::result::Result<(), String> {
     }
 }
 
-/// An empty path takes away the one that the parent gave.
+/// Sets the path that the file names. An empty one takes away the one that the parent gave.
 fn read_path(
-    reader: &mut JsonObjectReader,
+    reader: &JsonObjectReader,
     key: &str,
     check: fn(&str) -> std::result::Result<(), String>,
-) -> Option<String> {
-    let path = reader.read_optional::<String>(key)?;
-    if !path.is_empty()
-        && let Err(message) = check(&path)
-    {
-        reader.fail(key, message);
+    path: &mut Option<String>,
+) -> Result<()> {
+    let Some(named) = reader.get_nullable::<String>(key)? else {
+        return Ok(());
+    };
+    if named.is_empty() {
+        *path = None;
+        return Ok(());
     }
-    Some(path)
+    check(&named).map_err(|message| reader.error(key, message))?;
+    *path = Some(named);
+    Ok(())
 }
 
 fn apply_material_json(document: &Json, error_path: &str, material: &mut Material) -> Result<()> {
     if let Some(unknown) = document.members().keys().find(|key| !is_known_key(key)) {
         bail!("{error_path}: unknown key '{unknown}'");
     }
-    let mut reader = JsonObjectReader::allowing_unknown(document, error_path);
-    if let Some(version) = reader.read_optional::<u32>("SchemaVersion")
-        && version != INSTANCE_SCHEMA_VERSION
-    {
-        reader.fail(
-            "SchemaVersion",
-            format_args!(
+    read_object_allowing_unknown(document, error_path, |fields| {
+        if let Some(version) = fields.get_nullable::<u32>("SchemaVersion")?
+            && version != INSTANCE_SCHEMA_VERSION
+        {
+            let message = format_args!(
                 "unsupported SchemaVersion {version} (expected {INSTANCE_SCHEMA_VERSION})"
-            ),
-        );
-    }
-    reader.read("SourceName", &mut material.source_name);
-    if let Some(shader) = read_path(&mut reader, "CustomShader", check_custom_shader) {
-        material.custom_shader = shader;
-    }
-    for &(_, slot) in TextureSlot::ALL {
-        if let Some(path) = read_path(&mut reader, &texture_key_of(slot), check_texture_path) {
-            material.textures[slot] = path;
+            );
+            return Err(fields.error("SchemaVersion", message));
         }
-    }
-    reader.finish()?;
+        if let Some(name) = fields.get("SourceName")? {
+            material.source_name = name;
+        }
+        let shader = &mut material.custom_shader;
+        read_path(fields, "CustomShader", check_custom_shader, shader)?;
+        for &(_, slot) in TextureSlot::ALL {
+            let path = &mut material.textures[slot];
+            read_path(fields, &texture_key_of(slot), check_texture_path, path)?;
+        }
+        Ok(())
+    })?;
     material.record = apply_material_rule(document, &material.record, error_path)?;
     Ok(())
 }
@@ -226,7 +229,7 @@ fn load_material_hierarchy(file: &Path, material: &mut Material) -> Result<Vec<S
 
 pub struct MaterialCookSummary {
     pub key: String,
-    pub custom_shader: String,
+    pub custom_shader: Option<String>,
     pub parent_files: Vec<String>,
     pub file: CookedFile,
 }

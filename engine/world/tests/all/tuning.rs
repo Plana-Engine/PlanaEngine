@@ -11,7 +11,7 @@ use plana_world::tuning_file::{
     check_tuning_file, find_unsaved_tuning_fields, load_tuning_file, replace_tuning_from_file,
     replace_tuning_from_file_upgrading, save_tuning_file, tuning_file_json,
 };
-use plana_world::world::World;
+use plana_world::world::{TuningOwner, World};
 use plana_world::{Reflect, Resource};
 
 use crate::{fails, message, parse};
@@ -42,7 +42,7 @@ const PATH: &str = "engine://tuning/spring_bone.json";
 
 fn springs() -> World {
     let mut world = World::new(1);
-    world.register_tuning::<SpringParams>(false);
+    world.register_tuning::<SpringParams>(TuningOwner::Engine);
     world
 }
 fn rate(world: &World) -> f32 {
@@ -179,7 +179,7 @@ fn an_old_file_is_upgraded_before_it_applies() {
         Ok(())
     }
     let mut world = World::new(1);
-    world.register_tuning::<BindingParams>(true);
+    world.register_tuning::<BindingParams>(TuningOwner::Game);
     let old = parse(r#"{"SchemaVersion": 1, "Actions": {"Flashlight": ["KeyF"]}}"#);
     replace_tuning_from_file_upgrading(&mut world, "input_bindings", old, &[wrap_actions]).unwrap();
     let values = world
@@ -195,7 +195,7 @@ fn an_old_file_is_upgraded_before_it_applies() {
 fn a_file_of_named_entries_holds_only_those_that_differ() {
     const BINDINGS: &str = "input_bindings";
     let mut world = World::new(1);
-    world.register_tuning::<BindingParams>(false);
+    world.register_tuning::<BindingParams>(TuningOwner::Engine);
     let contexts = parse(r#"{"Contexts": {"Driving": {"brake": ["Space"]}}}"#);
     world.patch_tuning(BINDINGS, &contexts).unwrap();
     let written = tuning_file_json(&world, BINDINGS);

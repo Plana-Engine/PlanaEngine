@@ -10,6 +10,7 @@ use plana_physics::components::{Collider, ColliderShapeKind};
 use plana_platform::input_actions::InputBindingsParams;
 use plana_world::components::{Camera, ChildOf, FollowLag, FollowLagRuntime, Projection};
 use plana_world::entity::{EntityId, EntityRef};
+use plana_world::world::TuningOwner;
 
 use crate::{EmptyGame, Session};
 
@@ -452,7 +453,7 @@ fn a_rig_that_follows_somebody_takes_the_mouse_unless_the_context_says_otherwise
     let mut shot = Shot::first_person();
     shot.session
         .world
-        .register_tuning::<InputBindingsParams>(true);
+        .register_tuning::<InputBindingsParams>(TuningOwner::Game);
     shot.ticks(1);
     let world = &mut shot.session.world;
     assert!(wants_mouse_lock(world));

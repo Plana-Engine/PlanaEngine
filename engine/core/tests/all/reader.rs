@@ -235,6 +235,13 @@ fn the_first_wrong_value_ends_the_read_with_its_full_path() {
     ] {
         assert_eq!(message(read_object(&parse(text), "graph", read)), expected);
     }
+    let nullable = read_object(&parse(r#"{"Typo": 1, "Sec": 1.0}"#), "graph", |graph| {
+        graph.get_nullable::<f32>("Sec")
+    });
+    assert_eq!(
+        message(nullable.map(|_| ())),
+        "graph: unknown key 'Typo' (known: Sec)"
+    );
     let foreign = parse(r#"{"Vendor": 1, "Blend": {"Extra": 1}}"#);
     read_object_allowing_unknown(&foreign, "graph", read).unwrap();
 }

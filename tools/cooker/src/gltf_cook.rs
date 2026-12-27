@@ -51,16 +51,16 @@ pub struct Artifact {
 pub struct ModelNode {
     pub name: String,
     pub mesh: String,
-    /// Empty for a mesh that its node's own transform draws.
-    pub skeleton: String,
+    /// `None` for a mesh that its node's own transform draws.
+    pub skeleton: Option<String>,
     pub local_to_model: Mat4,
 }
 
 #[derive(Default)]
 pub struct Model {
     pub nodes: Vec<ModelNode>,
-    pub skeleton: String,
-    pub avatar: String,
+    pub skeleton: Option<String>,
+    pub avatar: Option<String>,
     pub animations: Vec<String>,
 }
 
@@ -117,7 +117,7 @@ pub struct GltfCookJob<'a> {
     pub node_names: Vec<String>,
     pub node_local: Vec<Mat4>,
     pub node_global: Vec<Mat4>,
-    pub node_to_mesh: Vec<i32>,
+    pub node_to_mesh: Vec<Option<usize>>,
     pub mesh_to_skin: Vec<Option<usize>>,
     pub turned_to_engine_forward: bool,
     pub axis_turn: Mat4,
@@ -285,7 +285,7 @@ impl GltfCookJob<'_> {
             .iter()
             .map(|node| node.children.clone())
             .collect();
-        self.node_to_mesh = vec![-1; gltf.nodes.len()];
+        self.node_to_mesh = vec![None; gltf.nodes.len()];
         self.mesh_to_skin = vec![None; gltf.meshes.len()];
         for (index, node) in gltf.nodes.iter().enumerate() {
             self.node_names.push(if node.name.is_empty() {
@@ -295,7 +295,7 @@ impl GltfCookJob<'_> {
             });
             self.node_local.push(node_local_matrix(node));
             if let Some(mesh) = node.mesh.filter(|&mesh| mesh < gltf.meshes.len()) {
-                self.node_to_mesh[index] = mesh as i32;
+                self.node_to_mesh[index] = Some(mesh);
                 if let Some(skin) = node.skin.filter(|&skin| skin < gltf.skins.len()) {
                     self.mesh_to_skin[mesh] = Some(skin);
                 }
@@ -304,9 +304,8 @@ impl GltfCookJob<'_> {
         self.tree = build_node_tree(&children).context(path_text(self.model_path))?;
         self.node_global = self.node_local.clone();
         for &node in &self.tree.parents_first {
-            let parent = self.tree.parents[node];
-            if parent >= 0 {
-                self.node_global[node] = self.node_global[parent as usize] * self.node_local[node];
+            if let Some(parent) = self.tree.parents[node] {
+                self.node_global[node] = self.node_global[parent] * self.node_local[node];
             }
         }
         Ok(())
@@ -405,7 +404,7 @@ impl GltfCookJob<'_> {
             bind_local = *ancestors * bind_local;
             None
         } else {
-            Some(self.node_to_joint[&(self.tree.parents[node] as usize)])
+            self.tree.parents[node].map(|parent| self.node_to_joint[&parent])
         };
         let (bind_translation, bind_rotation, bind_scale) = decompose_trs(&bind_local);
         Joint {
@@ -420,13 +419,12 @@ impl GltfCookJob<'_> {
 
     fn build_skeleton(&mut self) -> Result<Skeleton> {
         for &node in &self.joint_nodes {
-            let parent = self.tree.parents[node];
-            if parent < 0 {
-                self.root_ancestors.insert(node, self.axis_turn);
-            } else if !self.node_to_joint.contains_key(&(parent as usize)) {
-                self.root_ancestors
-                    .insert(node, self.axis_turn * self.node_global[parent as usize]);
-            }
+            let above = match self.tree.parents[node] {
+                None => self.axis_turn,
+                Some(parent) if self.node_to_joint.contains_key(&parent) => continue,
+                Some(parent) => self.axis_turn * self.node_global[parent],
+            };
+            self.root_ancestors.insert(node, above);
         }
         let joints: Vec<Joint> = self
             .joint_nodes
@@ -474,7 +472,7 @@ impl GltfCookJob<'_> {
             self.cooked_assets
                 .set(&format!("{key}_{skin}"), entry.clone());
         }
-        self.summary.model.skeleton.clone_from(key);
+        self.summary.model.skeleton = Some(key.clone());
         Ok(())
     }
 
@@ -519,7 +517,7 @@ impl GltfCookJob<'_> {
             .context("Failed writing cooked .avatar.json")?;
         let key = format!("{}/avatar", self.prefix);
         self.cooked_assets.set(&key, format!("cooked/{file_name}"));
-        self.summary.model.avatar = key;
+        self.summary.model.avatar = Some(key);
         self.avatar = Some(avatar.clone());
         Ok(avatar)
     }
@@ -542,16 +540,15 @@ impl GltfCookJob<'_> {
         let node = &self.gltf.nodes[index];
         let mesh = node
             .mesh
-            .and_then(|mesh| self.meshes.get(mesh))
-            .filter(|mesh| !mesh.logical_path.is_empty());
+            .and_then(|mesh| self.meshes.get(mesh)?.logical_path.clone());
         let Some(mesh) = mesh else { return };
         let mut model_node = ModelNode {
             name: self.node_names[index].clone(),
-            mesh: mesh.logical_path.clone(),
-            skeleton: String::new(),
+            mesh,
+            skeleton: None,
             local_to_model: Mat4::IDENTITY,
         };
-        if node.skin.is_some() && !self.summary.model.skeleton.is_empty() {
+        if node.skin.is_some() && self.summary.model.skeleton.is_some() {
             // Per glTF 2.0 §3.7.3.3, skinned mesh nodes ignore their own node transform.
             model_node.skeleton.clone_from(&self.summary.model.skeleton);
         } else {
@@ -571,7 +568,7 @@ impl GltfCookJob<'_> {
         let mut remaining: Vec<usize> = if gltf.scenes.is_empty() {
             (0..gltf.nodes.len())
                 .rev()
-                .filter(|&node| self.tree.parents[node] < 0)
+                .filter(|&node| self.tree.parents[node].is_none())
                 .collect()
         } else {
             let scene = gltf.default_scene.unwrap_or(0).min(gltf.scenes.len() - 1);
@@ -596,17 +593,17 @@ impl GltfCookJob<'_> {
                 "Mesh": node.mesh.as_str(),
                 "Matrix": node.local_to_model.to_cols_array().to_vec(),
             };
-            if !node.skeleton.is_empty() {
-                entry.set("Skeleton", node.skeleton.as_str());
+            if let Some(skeleton) = &node.skeleton {
+                entry.set("Skeleton", skeleton);
             }
             nodes.push(entry);
         }
         let mut entry = json_object! { "Nodes": nodes };
-        if !model.skeleton.is_empty() {
-            entry.set("Skeleton", model.skeleton.as_str());
+        if let Some(skeleton) = &model.skeleton {
+            entry.set("Skeleton", skeleton);
         }
-        if !model.avatar.is_empty() {
-            entry.set("Avatar", model.avatar.as_str());
+        if let Some(avatar) = &model.avatar {
+            entry.set("Avatar", avatar);
         }
         if !model.animations.is_empty() {
             entry.set("Animations", model.animations.clone());

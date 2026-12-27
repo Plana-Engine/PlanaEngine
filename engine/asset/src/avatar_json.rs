@@ -1,7 +1,8 @@
 //! An avatar's JSON file (`<hash>.avatar.json`).
 
 use crate::humanoid::{
-    Avatar, BodyShape, BoneId, BoneMapping, Expression, ExpressionPreset, MorphBind, Socket,
+    Avatar, BONE_COUNT, BodyShape, BoneId, BoneMapping, Expression, ExpressionPreset, MorphBind,
+    Socket,
 };
 use crate::skeleton::Skeleton;
 use crate::spring_bones::SpringBoneSet;
@@ -9,7 +10,7 @@ use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Quat, Vec3, Vec4, max, safe_normalize_quat};
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::NamedEnum;
 
 const SCHEMA_VERSION: u32 = 1;
@@ -22,16 +23,16 @@ fn quat_json(value: Quat) -> Json {
     [value.w, value.x, value.y, value.z].as_slice().into()
 }
 
-fn read_quat(reader: &mut JsonObjectReader, key: &str, out: &mut Quat) {
-    if let Some(Vec4 {
-        x: w,
-        y: x,
-        z: y,
-        w: z,
-    }) = reader.read_optional(key)
-    {
-        *out = safe_normalize_quat(Quat { w, x, y, z });
-    }
+fn read_quat(reader: &JsonObjectReader, key: &str) -> Result<Option<Quat>> {
+    let wxyz: Option<Vec4> = reader.get_nullable(key)?;
+    Ok(wxyz.map(
+        |Vec4 {
+             x: w,
+             y: x,
+             z: y,
+             w: z,
+         }| safe_normalize_quat(Quat { w, x, y, z }),
+    ))
 }
 
 /// The file says -1 for none.
@@ -39,10 +40,9 @@ pub(crate) fn joint_index_json(index: Option<u32>) -> Json {
     index.map_or(-1, i64::from).into()
 }
 
-pub(crate) fn read_joint_index(reader: &mut JsonObjectReader, key: &str) -> Option<u32> {
-    let mut index = -1_i32;
-    reader.read(key, &mut index);
-    u32::try_from(index).ok()
+pub(crate) fn read_joint_index(reader: &JsonObjectReader, key: &str) -> Result<Option<u32>> {
+    let index: Option<i32> = reader.get(key)?;
+    Ok(index.and_then(|index| u32::try_from(index).ok()))
 }
 
 impl Avatar {
@@ -72,39 +72,38 @@ impl Avatar {
     /// With a skeleton, finds the joints that the file names in it.
     pub fn from_json_text(text: &[u8], skeleton: Option<&Skeleton>) -> Result<Self> {
         let root = Json::parse(text).context("avatar")?;
-        let mut reader = JsonObjectReader::new(&root, "avatar");
-        let mut avatar = Self::default();
-        let mut version = SCHEMA_VERSION;
-        reader.read("SchemaVersion", &mut version);
-        if version != SCHEMA_VERSION {
-            reader.fail("SchemaVersion", format_args!("must be {SCHEMA_VERSION}"));
-        }
-        reader.read("SkeletonPath", &mut avatar.skeleton_path);
-        reader.read("ReferenceHipsHeightM", &mut avatar.reference_hips_height_m);
-        reader.read("TotalHeightM", &mut avatar.total_height_m);
-        reader.read(
-            "TurnedToEngineForward",
-            &mut avatar.turned_to_engine_forward,
-        );
-        avatar.reference_hips_height_m = max(0.10, avatar.reference_hips_height_m);
-        avatar.total_height_m = max(0.20, avatar.total_height_m);
-        reader.read_object("Bones", |bones| read_bones(bones, &mut avatar.bones));
-        reader.read_array("Sockets", |socket| avatar.sockets.push(read_socket(socket)));
-        reader.read_array("Expressions", |expression| {
-            avatar.expressions.push(read_expression(expression));
-        });
-        reader.read_array("BodyShapes", |shape| {
-            avatar.body_shapes.extend(read_body_shape(shape));
-        });
-        reader.read_object("SpringBones", |springs| {
-            avatar.spring_bones = SpringBoneSet::read(springs);
-        });
-        reader.finish()?;
+        let mut avatar = read_object(&root, "avatar", Self::read)?;
         if let Some(skeleton) = skeleton {
             avatar.resolve_joints(skeleton);
         }
         avatar.add_default_sockets();
         Ok(avatar)
+    }
+
+    fn read(avatar: &JsonObjectReader) -> Result<Self> {
+        if avatar.get_or("SchemaVersion", SCHEMA_VERSION)? != SCHEMA_VERSION {
+            let message = format_args!("must be {SCHEMA_VERSION}");
+            return Err(avatar.error("SchemaVersion", message));
+        }
+        let empty = Self::default();
+        let skeleton_path = avatar.get_or_default("SkeletonPath")?;
+        let hips_height_m = avatar.get_or("ReferenceHipsHeightM", empty.reference_hips_height_m)?;
+        let total_height_m = avatar.get_or("TotalHeightM", empty.total_height_m)?;
+        Ok(Self {
+            skeleton_path,
+            reference_hips_height_m: max(0.10, hips_height_m),
+            total_height_m: max(0.20, total_height_m),
+            turned_to_engine_forward: avatar
+                .get_or("TurnedToEngineForward", empty.turned_to_engine_forward)?,
+            bones: avatar.object("Bones", read_bones)?.unwrap_or(empty.bones),
+            sockets: avatar.array("Sockets", read_socket)?,
+            expressions: avatar.array("Expressions", read_expression)?,
+            body_shapes: avatar.array("BodyShapes", read_body_shape)?,
+            spring_bones: avatar
+                .object("SpringBones", SpringBoneSet::read)?
+                .unwrap_or_default(),
+            logical_path: empty.logical_path,
+        })
     }
 }
 
@@ -167,87 +166,81 @@ fn body_shape_json(shape: &BodyShape) -> Json {
     }
 }
 
-fn read_bones(reader: &mut JsonObjectReader, bones: &mut [BoneMapping]) {
-    for key in reader.keys() {
+fn read_bones(bones: &JsonObjectReader) -> Result<[BoneMapping; BONE_COUNT]> {
+    let mut mappings = std::array::from_fn(|_| BoneMapping::default());
+    for key in bones.keys() {
         let Some(bone) = BoneId::parse(key) else {
-            reader.fail(key, "is not a humanoid bone name");
-            return;
+            return Err(bones.error(key, "is not a humanoid bone name"));
         };
-        let mapping = &mut bones[bone as usize];
-        if reader.find(key).is_some_and(Json::is_string) {
-            reader.read(key, &mut mapping.joint_name);
-            continue;
+        let mapping = &mut mappings[bone as usize];
+        if bones.find(key).is_some_and(Json::is_string) {
+            mapping.joint_name = bones.required(key)?;
+        } else if let Some(read) = bones.object(key, read_bone_mapping)? {
+            *mapping = read;
         }
-        reader.read_object(key, |entry| {
-            mapping.joint_index = read_joint_index(entry, "JointIndex");
-            entry.read("JointName", &mut mapping.joint_name);
-            read_quat(entry, "BindModelRotation", &mut mapping.bind_model_rotation);
-            mapping.t_pose_model_rotation = mapping.bind_model_rotation;
-            read_quat(
-                entry,
-                "TPoseModelRotation",
-                &mut mapping.t_pose_model_rotation,
-            );
-        });
     }
+    Ok(mappings)
+}
+
+fn read_bone_mapping(bone: &JsonObjectReader) -> Result<BoneMapping> {
+    let joint_index = read_joint_index(bone, "JointIndex")?;
+    let joint_name = bone.get_or_default("JointName")?;
+    let bind_model_rotation = read_quat(bone, "BindModelRotation")?.unwrap_or(Quat::IDENTITY);
+    Ok(BoneMapping {
+        joint_index,
+        joint_name,
+        bind_model_rotation,
+        t_pose_model_rotation: read_quat(bone, "TPoseModelRotation")?
+            .unwrap_or(bind_model_rotation),
+    })
 }
 
 /// None for an empty name; another name that no bone has is a fault.
-fn read_bone_name(reader: &mut JsonObjectReader, key: &str) -> Option<BoneId> {
-    let mut name = String::new();
-    reader.read(key, &mut name);
-    let bone = BoneId::parse(&name);
-    if bone.is_none() && !name.is_empty() {
-        reader.fail(key, "is not a humanoid bone name");
+fn read_bone_name(reader: &JsonObjectReader, key: &str) -> Result<Option<BoneId>> {
+    let name: String = reader.get_or_default(key)?;
+    match BoneId::parse(&name) {
+        None if !name.is_empty() => Err(reader.error(key, "is not a humanoid bone name")),
+        bone => Ok(bone),
     }
-    bone
 }
 
-fn read_socket(reader: &mut JsonObjectReader) -> Socket {
-    let mut socket = Socket::default();
-    reader.read_required("Name", &mut socket.name);
-    socket.parent_bone = read_bone_name(reader, "ParentBone");
-    reader.read("JointName", &mut socket.joint_name);
-    socket.joint_index = read_joint_index(reader, "JointIndex");
-    reader.read("LocalOffset", &mut socket.local_offset);
-    read_quat(reader, "LocalRotation", &mut socket.local_rotation);
-    reader.read("LocalScale", &mut socket.local_scale);
-    socket
+fn read_socket(socket: &JsonObjectReader) -> Result<Socket> {
+    let plain = Socket::default();
+    Ok(Socket {
+        name: socket.required("Name")?,
+        parent_bone: read_bone_name(socket, "ParentBone")?,
+        joint_name: socket.get_or_default("JointName")?,
+        joint_index: read_joint_index(socket, "JointIndex")?,
+        local_offset: socket.get_or("LocalOffset", plain.local_offset)?,
+        local_rotation: read_quat(socket, "LocalRotation")?.unwrap_or(plain.local_rotation),
+        local_scale: socket.get_or("LocalScale", plain.local_scale)?,
+    })
 }
 
-fn read_expression(reader: &mut JsonObjectReader) -> Expression {
-    let mut expression = Expression::default();
-    reader.read("Preset", &mut expression.custom_name);
-    expression.preset = ExpressionPreset::parse(&expression.custom_name);
-    reader.read("IsBinary", &mut expression.is_binary);
-    reader.read_array("MorphBinds", |bind| {
-        let mut parsed = MorphBind::default();
-        bind.read("Mesh", &mut parsed.mesh_path);
-        bind.read("MorphName", &mut parsed.morph_name);
-        parsed.morph_index = read_joint_index(bind, "MorphIndex");
-        bind.read("WeightScale", &mut parsed.weight_scale);
-        expression.morph_binds.push(parsed);
-    });
-    expression
+fn read_expression(expression: &JsonObjectReader) -> Result<Expression> {
+    let custom_name: String = expression.get_or_default("Preset")?;
+    Ok(Expression {
+        preset: ExpressionPreset::parse(&custom_name),
+        custom_name,
+        is_binary: expression.get_or_default("IsBinary")?,
+        morph_binds: expression.array("MorphBinds", |bind| {
+            Ok(MorphBind {
+                mesh_path: bind.get_or_default("Mesh")?,
+                morph_name: bind.get_or_default("MorphName")?,
+                morph_index: read_joint_index(bind, "MorphIndex")?,
+                weight_scale: bind.get_or("WeightScale", 1.0)?,
+            })
+        })?,
+    })
 }
 
-fn read_body_shape(reader: &mut JsonObjectReader) -> Option<BodyShape> {
-    let bone = read_bone_name(reader, "Bone");
-    if bone.is_none() {
-        reader.fail("Bone", "is required");
-    }
-    let mut shape = BodyShape {
-        bone: bone?,
-        start_m: Vec3::ZERO,
-        end_m: Vec3::ZERO,
-        start_radius_m: 0.0,
-        end_radius_m: 0.0,
-        flat_ends: false,
-    };
-    reader.read("StartM", &mut shape.start_m);
-    reader.read("EndM", &mut shape.end_m);
-    reader.read("StartRadiusM", &mut shape.start_radius_m);
-    reader.read("EndRadiusM", &mut shape.end_radius_m);
-    reader.read("FlatEnds", &mut shape.flat_ends);
-    Some(shape)
+fn read_body_shape(shape: &JsonObjectReader) -> Result<BodyShape> {
+    Ok(BodyShape {
+        bone: read_bone_name(shape, "Bone")?.ok_or_else(|| shape.error("Bone", "is required"))?,
+        start_m: shape.get_or_default("StartM")?,
+        end_m: shape.get_or_default("EndM")?,
+        start_radius_m: shape.get_or_default("StartRadiusM")?,
+        end_radius_m: shape.get_or_default("EndRadiusM")?,
+        flat_ends: shape.get_or_default("FlatEnds")?,
+    })
 }

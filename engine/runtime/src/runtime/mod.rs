@@ -39,7 +39,7 @@ use plana_world::draw_pose::DrawnCamera;
 use plana_world::player_settings::PlayerSettings;
 use plana_world::scheduler::Scheduler;
 use plana_world::time::{FixedTime, FrameTime};
-use plana_world::world::World;
+use plana_world::world::{TuningOwner, World};
 use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
 use self::input::InputReader;
@@ -317,9 +317,9 @@ fn make_world(
     let mut world = World::new(seed);
     let shared_files: Rc<dyn Files> = Rc::new(files.clone());
     world.prefabs.files = Some(shared_files.clone());
-    world.register_tuning::<InputBindingsParams>(true);
-    world.register_tuning::<InputPromptParams>(true);
-    world.register_tuning::<DebugDrawParams>(false);
+    world.register_tuning::<InputBindingsParams>(TuningOwner::Game);
+    world.register_tuning::<InputPromptParams>(TuningOwner::Game);
+    world.register_tuning::<DebugDrawParams>(TuningOwner::Engine);
     register_player_settings(&mut world);
     plana_gameplay::register_types(&mut world);
     world.set_resource(AudioClock::default());

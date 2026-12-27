@@ -1,5 +1,5 @@
 use plana_core::asset_path::UiScreenPath;
-use plana_world::world::{Message, World};
+use plana_world::world::{Message, TuningOwner, World};
 use plana_world::{Reflect, Resource};
 
 /// The scene has loaded, its first tick has run and the player sees it
@@ -39,5 +39,5 @@ pub struct LoadingScreenParams {
 pub fn register_scene_loading_types(world: &mut World) {
     world.register_message::<SceneReadyMessage>();
     world.register_game_resource::<SceneLoading>();
-    world.register_tuning::<LoadingScreenParams>(true);
+    world.register_tuning::<LoadingScreenParams>(TuningOwner::Game);
 }

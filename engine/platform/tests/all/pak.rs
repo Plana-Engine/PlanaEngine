@@ -2,7 +2,7 @@ use std::path::Path;
 
 use plana_core::error::ErrorCode;
 use plana_core::json_object;
-use plana_platform::file_system::FileSystem;
+use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::files::Files as _;
 use plana_platform::pak::{PakSource, read_pak_index, write_pak};
 
@@ -98,7 +98,7 @@ fn a_mounted_pak_reads_the_same_paths_as_the_folders_it_was_packed_from() {
 
     let loose = root.path().join("loose");
     put(&loose.join("pak_test/a.scene.json"), "loose");
-    files.mount_folder("engine", &loose, 300, false);
+    files.mount_folder("engine", &loose, 300, Access::ReadOnly);
     assert_eq!(files.read_bytes(a).unwrap(), b"loose");
     assert_eq!(
         files.list_files("engine://pak_test", ".scene.json", true),

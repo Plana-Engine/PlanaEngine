@@ -8,7 +8,7 @@ use plana_world::pool::Open;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{Stage, System, SystemRef, SystemStage, WhilePaused};
 use plana_world::world::params::SystemFn;
-use plana_world::world::{GameResource, Message, Request, Tuning, World};
+use plana_world::world::{GameResource, Message, Request, Tuning, TuningOwner, World};
 
 use crate::game_state::{
     APPLY_PAUSE_EXIT, APPLY_STATE_ENTER, APPLY_STATE_EXIT, GameState, StateScreenItem,
@@ -47,7 +47,7 @@ impl<'w> GameTypes<'w> {
         self.world.register_request::<T>();
     }
     pub fn tuning<T: Tuning + Reflect>(&mut self) {
-        self.world.register_tuning::<T>(true);
+        self.world.register_tuning::<T>(TuningOwner::Game);
     }
     pub fn ui_action(&mut self, name: &str) {
         add_ui_action_name(self.world, name).unwrap_or_else(|problem| panic!("{problem}"));
