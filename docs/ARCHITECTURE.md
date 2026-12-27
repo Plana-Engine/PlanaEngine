@@ -28,12 +28,12 @@ flowchart TD
         Games["games/*"]
         CLI["plana"]
         Editor["editor"]
-        Launch["launch"]
-        Launcher["launcher"]
         Agent["agent"]
         Cooker["cooker"]
+        Launcher["launcher"]
     end
     subgraph Composition
+        Launch["launch"]
         Runtime["runtime"]
         Gameplay["gameplay"]
         RenderExtract["render_extract"]
@@ -63,11 +63,11 @@ flowchart TD
     end
 
     Games --> Gameplay & AI & Water & Landscape & Particles & UI
-    CLI --> Editor & Launch
-    Editor --> Agent
-    Agent & Launch --> Runtime
-    Launcher --> RHI
+    CLI --> Launch & Editor
+    Editor --> Agent --> Runtime
+    Launch --> Runtime
     Cooker --> Asset
+    Launcher --> RHI
     Runtime --> Gameplay & RenderExtract & AI & UI & Audio & Video & Net
     Gameplay --> Physics & Anim
     RenderExtract --> Render & Water & Landscape & Particles & Anim
@@ -123,7 +123,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_launcher` | 설치 프로그램과 런처: 배포한 엔진을 설치하고 업데이트하고 삭제 | `core`, `platform`, `rhi` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
-게임(`games/*`)은 공유 라이브러리이고 `engine_library`가 묶은 모듈만 씁니다.
+게임(`games/*`)은 공유 라이브러리이고 `engine_library`가 묶은 모듈과 출시용 실행 파일의 `launch`만 씁니다.
 `tools/playtest`(게임을 통째로 돌리는 테스트 도구)와 `tools/compare`는 필요한 모듈을 모두 쓰므로 표에 없습니다.
 
 ---
@@ -487,7 +487,12 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   키프레임은 `World::capture_snapshot`(엔티티 할당 상태·컴포넌트 풀·리소스·요청 큐·물리 상태) 하나로 담습니다.
 - **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Details, 튜닝 슬라이더, 색·커브 편집, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류마다 따로 만든 프리뷰 창(에셋 하나를 여는 창은 모두 같은 에디터와 `PreviewStage`), 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
-  Editor는 `plana` 프로그램에만 들어가고, 플레이어가 받는 게임에는 없습니다.
+  엔진 크레이트는 `plana_editor`를 모르고, 출시하는 게임도 링크하지 않습니다.
+- **Editor의 틀** (`tools/editor`): `Editor`가 `Runtime`의 프레임에 붙어, 게임이 받기 전의 입력을 먼저 보고 게임 화면 위에 자기 `UiWorld`를 그립니다.
+  패널은 `Panel` 하나이고, 화면은 `content/editor/ui/panels/`의 파일, 화면이 보여 주는 값은 `Panel::View` 리소스입니다: 코드는 값만 바꾸고 노드를 만들지 않습니다.
+  사람이 누른 것은 이름 있는 동작(`Panel::ACTIONS`, `ShortcutCommand`, `menus.rs`의 줄)으로 오고, 화면에 쓰인 이름에 답하는 코드가 없으면 그 화면은 열리지 않습니다.
+  동작은 모두 `EditorContext`를 받고, 씬과 파일은 `EditorContext::invoke`로 에이전트와 같은 엔진 명령을 불러 고칩니다.
+  다른 패널이나 다음 프레임이 할 일은 `EditorContext::later`로 미루고, 물어볼 것은 `Dialog`로 엽니다.
 - **Editor Preferences**: 사람마다 다른 Editor 설정(언어, 단축키, 안 쓰는 에이전트 엔진을 끄는 시간)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
   게임 결과를 바꾸는 값은 여기에 두지 않습니다.
 - **Editor 언어**: 언어를 고르지 않으면 운영체제 언어를 따르고, 사람에게 보이는 문장은 `content/editor/localization/<언어>.json`에 모두 둡니다.

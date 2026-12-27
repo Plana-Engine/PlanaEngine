@@ -322,3 +322,36 @@ impl Dialog for MakePrefabVariant {
         Next::Close
     }
 }
+
+/// Makes the file of a particle effect with one emitter, and opens it.
+pub struct NewParticleEffect;
+
+impl Dialog for NewParticleEffect {
+    fn start(&mut self, cx: &mut EditorContext, state: &mut DialogState) {
+        let mount = cx.new_file_mount();
+        state.text = format!("{mount}://particles/new_effect{PARTICLE_EFFECT_SUFFIX}");
+    }
+    fn show(&self, cx: &EditorContext, state: &DialogState, view: &mut EditorDialog) {
+        view.title = cx.text("editor.dialog.new_effect");
+        view.hint = StringId::new("editor.dialog.effect_hint");
+        view.add_line(cx.text("editor.dialog.new_effect_as"));
+        view.add_styled_line(cx.text("editor.dialog.new_effect_note"), "editor_muted");
+        let path = complete_typed(cx, &state.text, PARTICLE_EFFECT);
+        show_path(cx, state, path.as_deref(), view);
+        view.confirm = cx.text("editor.dialog.make");
+    }
+    fn confirm(&mut self, cx: &mut EditorContext, state: &mut DialogState) -> Next {
+        let Some(path) = complete_typed(cx, &state.text, PARTICLE_EFFECT) else {
+            return Next::Stay;
+        };
+        let params = json_object! { "Path": path.as_str() };
+        if let Err(error) = cx.invoke("particle_create", &params) {
+            return state.fail(error.message);
+        }
+        cx.open_file_window(&path);
+        if !cx.status.is_error {
+            cx.say_with("editor.status.created", [("name", path.into())]);
+        }
+        Next::Close
+    }
+}

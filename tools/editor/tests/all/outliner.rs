@@ -1,7 +1,7 @@
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_gameplay::player::Player;
-use plana_platform::input::{InputFrame, KeyCode};
+use plana_platform::input::KeyCode;
 use plana_world::components::{Visibility, VisibilityMode};
 use plana_world::entity::EntityId;
 
@@ -147,16 +147,7 @@ fn a_click_picks_the_entity_that_took_the_place_of_a_deleted_one() {
 fn a_right_click_on_a_row_picks_it_and_opens_its_menu() {
     let mut yard = Yard::new();
     let row = yard.outliner_row(1);
-    for down in [true, false] {
-        let mut frame = InputFrame {
-            pointer_position: Some(row),
-            ..InputFrame::default()
-        };
-        frame.keys.down.set(KeyCode::MouseRight, down);
-        frame.keys.record(KeyCode::MouseRight, down);
-        yard.commands.runtime_mut().platform().inject_input(frame);
-        yard.step(1);
-    }
+    yard.right_click_at(row);
     assert_eq!(yard.selected(), [FIRST_LAMP]);
     assert!(yard.shows("selected_menu_popup"));
 }

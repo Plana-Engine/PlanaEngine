@@ -142,7 +142,7 @@ impl EditorContext<'_> {
     /// The game that the scene is of, when it is not the one that is open.
     pub(crate) fn missing_game_module(&self) -> Option<&str> {
         let required = self.world().required_game_module.as_deref();
-        required.filter(|_| required != self.runtime().game_name())
+        required.filter(|required| self.runtime().game_name() != Some(required))
     }
     /// A scene that opens is edited first. An effect shows nothing until it plays.
     pub(crate) fn pause_new_scene(&mut self) {

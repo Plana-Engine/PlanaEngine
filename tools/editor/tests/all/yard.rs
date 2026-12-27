@@ -281,6 +281,18 @@ impl Yard {
     pub fn click(&mut self, node: &str) {
         self.click_at(self.middle_of(node), &[]);
     }
+    pub fn right_click_at(&mut self, at: Vec2) {
+        for down in [true, false] {
+            let mut frame = InputFrame {
+                pointer_position: Some(at),
+                ..InputFrame::default()
+            };
+            frame.keys.down.set(KeyCode::MouseRight, down);
+            frame.keys.record(KeyCode::MouseRight, down);
+            self.commands.runtime_mut().platform().inject_input(frame);
+            self.step(1);
+        }
+    }
     pub fn drag(&mut self, from: Vec2, to: Vec2) {
         self.point(from, true, true, &[]);
         self.point(from + Vec2::new(0.0, 12.0), true, false, &[]);
