@@ -1942,6 +1942,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 name = "plana_agent"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "first_person_sample",
  "flate2",
  "getrandom 0.4.4",
@@ -1952,6 +1953,7 @@ dependencies = [
  "hyper-util",
  "log",
  "plana_asset",
+ "plana_audio",
  "plana_cooker",
  "plana_core",
  "plana_gameplay",
@@ -1960,6 +1962,8 @@ dependencies = [
  "plana_platform",
  "plana_playtest",
  "plana_render",
+ "plana_render_extract",
+ "plana_rhi",
  "plana_runtime",
  "plana_world",
  "png",

@@ -14,5 +14,6 @@ mod log;
 mod materials;
 mod mcp;
 mod particles;
+mod pictures;
 mod playtests;
 mod server;

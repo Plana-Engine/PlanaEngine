@@ -35,7 +35,7 @@ pub(super) fn find_writable_file(runtime: &Runtime, path: &str) -> Result<PathBu
         })
 }
 
-pub(super) fn find_writable_capture_png(runtime: &Runtime, path: &str) -> Result<PathBuf> {
+pub(crate) fn find_writable_capture_png(runtime: &Runtime, path: &str) -> Result<PathBuf> {
     let is_in_captures = path.starts_with("capture/") || path.starts_with("capture://");
     let is_png = Path::new(path)
         .extension()

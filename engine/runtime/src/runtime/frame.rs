@@ -127,7 +127,8 @@ impl Runtime {
         })
     }
 
-    pub(super) fn is_minimized(&self) -> bool {
+    /// Nothing is drawn meanwhile.
+    pub fn is_minimized(&self) -> bool {
         self.config.has_window()
             && (self.platform.window_width() == 0 || self.platform.window_height() == 0)
     }

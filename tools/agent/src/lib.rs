@@ -21,10 +21,13 @@ pub mod mcp;
 mod network;
 pub mod picture_file;
 pub mod playtest;
+pub mod recorder;
 pub mod recording;
+pub mod screenshot;
 pub mod server;
 pub mod undo;
 pub mod unsaved;
+mod video_writer;
 pub mod world_editor;
 
 pub use claim::{EngineClaim, HeldEngine};

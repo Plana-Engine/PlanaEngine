@@ -15,6 +15,7 @@ mod material;
 mod particle;
 pub(crate) mod paths;
 mod playtest;
+mod render;
 mod replay;
 mod scene;
 mod simulation;
@@ -43,6 +44,7 @@ pub(crate) fn list_commands(source: &World) -> Vec<EditorCommand> {
         humanoid::commands(),
         particle::commands(),
         playtest::commands(),
+        render::commands(),
         capture::commands(),
         capture_compare::commands(),
         engine::commands(),
