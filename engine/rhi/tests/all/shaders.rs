@@ -123,3 +123,28 @@ fn a_shader_that_was_saved_just_now_is_cooked() {
     compiler.cook(&["Small".into()], &cooked).unwrap();
     assert!(cooked.join("Small.spv").exists());
 }
+
+#[test]
+fn a_shader_that_was_written_just_now_is_built_only_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let Some(compiler) = compiler_for(folder.path()) else {
+        return;
+    };
+    write_shader(folder.path(), "public uint Shared(uint A) { return A; }");
+    let imported = std::fs::File::options()
+        .write(true)
+        .open(folder.path().join("Shared.slang"))
+        .unwrap();
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_mins(1);
+    imported.set_modified(long_ago).unwrap();
+    let times_of_builds = || {
+        let files = std::fs::read_dir(folder.path().join("cache")).unwrap();
+        files
+            .map(|file| file.unwrap().metadata().unwrap().modified().unwrap())
+            .collect::<Vec<_>>()
+    };
+    compiler.build(&"Small".into()).unwrap();
+    let first = times_of_builds();
+    compiler.build(&"Small".into()).unwrap();
+    assert_eq!(first, times_of_builds());
+}
