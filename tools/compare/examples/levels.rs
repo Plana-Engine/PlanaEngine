@@ -74,11 +74,13 @@ fn extract_from(runtime: &mut Runtime, world: &mut World) -> Outcome<RenderScene
     world.update_active_camera();
     let camera = world.resource::<ActiveCamera>();
     if let Some(entity) = camera.and_then(|camera| camera.entity) {
+        // The counts of cuts go on.
+        let last = world.resource::<DrawnCamera>().cloned();
         let camera = DrawnCamera {
             entity: Some(entity),
             pose: world.expect::<GlobalTransform>(entity).clone(),
             projection: world.expect::<CameraProjection>(entity).clone(),
-            ..DrawnCamera::default()
+            ..last.unwrap_or_default()
         };
         world.set_resource(camera);
     }
