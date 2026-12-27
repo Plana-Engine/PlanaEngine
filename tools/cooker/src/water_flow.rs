@@ -13,6 +13,7 @@ use crate::water_simulation::{
 };
 use crate::water_surface::{make_water_surface_mesh, spread_foam};
 use plana_asset::manifest::check_asset_key;
+use plana_asset::source_files::WATER_FLOW_SUFFIX;
 use plana_asset::water_flow::WaterFlowMap;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
@@ -25,7 +26,6 @@ use plana_platform::disk::{path_text, read_file};
 const BAKE_VERSION: u32 = 2;
 const MIN_CELLS_FOR_COARSE_START: usize = 10_000;
 const MIN_WATER_DEPTH_M: f32 = 0.005; // a thinner film is left out
-const FILE_SUFFIX: &str = ".water.json";
 
 #[derive(Clone, Debug)]
 pub struct WaterFlowDescription {
@@ -97,7 +97,7 @@ fn pack(map: &WaterFlowMap, source_hash: Uuid) -> Result<Cooked> {
 }
 
 pub fn is_water_flow_file_name(name: &str) -> bool {
-    name.len() > FILE_SUFFIX.len() && name.to_ascii_lowercase().ends_with(FILE_SUFFIX)
+    name.len() > WATER_FLOW_SUFFIX.len() && name.to_ascii_lowercase().ends_with(WATER_FLOW_SUFFIX)
 }
 
 pub fn parse_description(text: &[u8]) -> Result<WaterFlowDescription> {

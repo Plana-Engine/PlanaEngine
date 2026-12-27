@@ -1,6 +1,8 @@
 //! Plays a game of this repository without a window, for its tests: with the real content, input as a player gives it
 //! and a save folder of its own.
 
+pub mod multiplayer;
+
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -69,6 +71,25 @@ pub fn cook_files_of(game: &str, files: &[&str]) {
     cook_files(&content, "game://", files);
 }
 
+/// The first scene of a game of this repository, with `outputs` as the folder for what it writes.
+pub fn game_config(game: &str, outputs: &Path) -> RuntimeConfig {
+    cook_characters();
+    let mut config = RuntimeConfig {
+        platform: PlatformConfig {
+            mode: PlatformMode::Headless,
+            ..PlatformConfig::default()
+        },
+        scene: Some(format!("game://scenes/{game}.scene.json")),
+        hot_reload: false,
+        ..RuntimeConfig::default()
+    };
+    config.files.content_root = Some(repository().join("content"));
+    config.files.game_content_root = Some(repository().join("games").join(game).join("content"));
+    config.files.save_folder = Some(outputs.join("save"));
+    config.files.capture_folder = Some(outputs.join("capture"));
+    config
+}
+
 /// What a player holds during a tick.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Held<'a> {
@@ -117,23 +138,8 @@ impl Playtest {
     }
 
     pub fn before_first_tick(game: Box<dyn Game>, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
-        cook_characters();
         let saves = tempfile::tempdir().expect("a folder for saves");
-        let name = game.name();
-        let mut config = RuntimeConfig {
-            platform: PlatformConfig {
-                mode: PlatformMode::Headless,
-                ..PlatformConfig::default()
-            },
-            scene: Some(format!("game://scenes/{name}.scene.json")),
-            starts_with_broken_tuning: false,
-            ..RuntimeConfig::default()
-        };
-        config.files.content_root = Some(repository().join("content"));
-        config.files.game_content_root =
-            Some(repository().join("games").join(name).join("content"));
-        config.files.save_folder = Some(saves.path().join("save"));
-        config.files.capture_folder = Some(saves.path().join("capture"));
+        let mut config = game_config(game.name(), saves.path());
         change(&mut config);
         let runtime = Runtime::new(config, Some(game)).expect("the game starts");
         Self {

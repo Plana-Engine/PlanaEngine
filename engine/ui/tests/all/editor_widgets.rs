@@ -687,7 +687,7 @@ fn lists_on_other_pages_in_closed_menus_and_in_hidden_nodes_have_no_rows_and_rea
     test.update();
     let row_counts = |test: &TestUi| {
         ["inspector_list", "menu_list", "none_list"]
-            .map(|list| test.of::<UiListRuntime>(list).row_entities.len())
+            .map(|list| test.of::<UiListRuntime>(list).rows.len())
     };
     let nothing: [&str; 0] = [];
     assert_eq!(row_counts(&test), [0, 0, 0]);

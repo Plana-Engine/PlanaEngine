@@ -74,9 +74,9 @@ fn show_items(test: &mut TestUi, items: &[&str]) {
 }
 fn rows(test: &TestUi, list: &str) -> Vec<EntityId> {
     let entities = test.ui.world().entities();
-    let rows = &test.of::<UiListRuntime>(list).row_entities;
+    let rows = &test.of::<UiListRuntime>(list).rows;
     rows.iter()
-        .map(|row| entities.resolve(row).unwrap())
+        .map(|row| entities.resolve(&row.entity).unwrap())
         .collect()
 }
 /// The text keys that the rows of the inventory show.

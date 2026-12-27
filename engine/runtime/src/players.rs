@@ -24,6 +24,14 @@ impl LocalPersons {
     pub fn owner(&self) -> PersonId {
         self.0[0]
     }
+    /// Those who play while `count` do.
+    pub fn first(&self, count: u32) -> &[PersonId] {
+        &self.0[..count as usize]
+    }
+    pub fn slot_of(&self, person: PersonId) -> Option<u32> {
+        let slot = self.0.iter().position(|&here| here == person)?;
+        Some(slot as u32)
+    }
     pub fn at(&self, slot: u32) -> PersonId {
         self.0[slot as usize]
     }
@@ -36,7 +44,7 @@ fn player_name(person: PersonId, slot: Option<u32>) -> String {
     }
 }
 
-fn find_player(world: &World, person: PersonId) -> Option<EntityId> {
+pub(crate) fn find_player(world: &World, person: PersonId) -> Option<EntityId> {
     let players = Players::of(world);
     let found = players.iter().find(|(_, player)| player.person == person);
     found.map(|(entity, _)| entity)

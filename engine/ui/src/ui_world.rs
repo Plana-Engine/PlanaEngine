@@ -520,7 +520,7 @@ impl UiWorld {
             json_object! {
                 "Path": &layer.path,
                 "InputMode": if layer.input_mode == UiInputMode::Menu { "menu" } else { "game" },
-                "CancelAction": layer.cancel_action.text(),
+                "CancelAction": layer.cancel_action.map_or("", StringId::text),
             }
         });
         json_object! {
