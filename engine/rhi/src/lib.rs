@@ -4,6 +4,7 @@
 mod device;
 mod pipelines;
 mod rays;
+mod readback;
 mod reflection;
 mod shaders;
 mod vulkan;
@@ -15,5 +16,6 @@ pub use pipelines::{
 pub use rays::{
     MeshBuffers, RayInstance, RayMesh, RayMeshBuild, RayMeshMotion, RayScene, RayTriangles,
 };
+pub use readback::Readback;
 pub use shaders::{ShaderCompiler, ShaderName, find_shader_compiler};
 pub use wgpu;

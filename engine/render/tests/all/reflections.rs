@@ -9,7 +9,7 @@ use plana_render::scene::RenderScene;
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 
 use crate::pictures::{
-    add_material, assert_looks_like, assert_no_complaints, no_assets, open_renderer, solid_box,
+    add_material, assert_looks_like, assert_no_complaints, engine_assets, open_renderer, solid_box,
 };
 
 struct MirrorFloor {
@@ -81,7 +81,7 @@ impl MirrorFloor {
     fn draw(&self) -> Option<Pictures> {
         const FRAME_COUNT: u32 = 20;
         let mut renderer = open_renderer()?;
-        let assets = no_assets();
+        let assets = engine_assets();
         let mirror = MaterialRecord {
             base_color: [1.0, 1.0, 1.0, self.opacity],
             metallic: 1.0,

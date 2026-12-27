@@ -80,10 +80,7 @@ impl Culling {
         ];
         let own = self.pipeline.bind(gpu, 3, &own)?;
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
-        pass.set_pipeline(&self.pipeline.pipeline);
-        for (index, group) in shared.read_by(&self.pipeline) {
-            pass.set_bind_group(index, group, &[]);
-        }
+        shared.set_for_computing(&mut pass, &self.pipeline);
         pass.set_bind_group(3, &own, &[]);
         for view in views {
             let mut filter_flags = view.list.cull_filter();

@@ -22,11 +22,11 @@ use plana_render::scene::{
     BuiltinMesh, GiVolume, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene,
     SceneObject, SpotLight,
 };
-use plana_render::settings::{AntiAliasingMode, SkyAtmosphereSettings};
+use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, SkyAtmosphereSettings};
 use plana_render::{Picture, Renderer};
 
 use crate::is_near;
-use crate::pictures::{assert_no_complaints, no_assets, open_renderer};
+use crate::pictures::{assert_no_complaints, engine_assets, logged_with, open_renderer};
 
 const SIZE: (u32, u32) = (160, 120);
 const FRAMES_TO_SETTLE: u32 = 90;
@@ -205,7 +205,7 @@ impl Rooms {
         }
         Some(Self {
             renderer,
-            assets: no_assets(),
+            assets: engine_assets(),
             materials: Vec::new(),
             meshes: Vec::new(),
             next_volume: 10,
@@ -711,4 +711,66 @@ fn probes_see_the_colors_and_the_alpha_of_vertices() {
     assert!(over_white > 0.05 && over_black < over_white * 0.5);
     assert!(without_sheet > 0.05 && (behind_clear - without_sheet).abs() < 0.01);
     assert_no_complaints();
+}
+
+#[test]
+fn fog_takes_its_surrounding_light_from_the_probes_of_its_room() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let mut luma_in_fog = |camera_x, gi_enabled| {
+        let mut scene = two_rooms(camera_x);
+        scene.post_process.gi.enabled = gi_enabled;
+        scene.volumetrics.enabled = true;
+        scene.volumetrics.density_per_m = 0.5;
+        scene.volumetrics.local_light_scatter_scale = 0.0;
+        scene.volumetrics.ambient_radiance_nits = Vec3::splat(0.5);
+        rooms.ceiling_luma(scene)
+    };
+    let without_probes = luma_in_fog(DARK_ROOM_X, false);
+    let dark_room = luma_in_fog(DARK_ROOM_X, true);
+    let lit_room = luma_in_fog(LIT_ROOM_X, true);
+    println!("without probes {without_probes}, dark room {dark_room}, lit room {lit_room}");
+    assert!(without_probes > 0.1 && dark_room < 0.01 && lit_room > 0.02);
+    assert_no_complaints();
+}
+
+#[test]
+fn the_edges_of_a_dark_closed_room_do_not_reflect_the_sky_outside() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let mut scene = two_rooms(DARK_ROOM_X);
+    scene.local_lights.clear();
+    scene.environment.sky_intensity = 50.0;
+    // The walls and the ceiling overlap, and a rare ray that starts right at an edge ends between them.
+    for volume in &mut scene.gi_volumes {
+        volume.half_extents_m += Vec3::splat(0.1);
+    }
+    scene.camera.forward = Vec3::new(1.0, 0.6, 0.3).normalize();
+    scene.camera.up = Vec3::UP;
+    scene.post_process.anti_aliasing = AntiAliasingMode::Taa;
+    scene.post_process.screen_reflections.quality = ScreenReflectionQuality::High;
+    scene.post_process.screen_reflections.max_roughness = 1.0;
+    let picture = rooms.draw(&scene, FRAMES_TO_SETTLE);
+    let brightest = picture.rgba8.chunks(4).flat_map(|pixel| &pixel[..3]).max();
+    assert!(brightest.is_some_and(|&value| value < 8), "{brightest:?}");
+    assert_no_complaints();
+}
+
+#[test]
+fn a_volume_that_needs_too_many_probes_is_named_in_one_warning() {
+    let Some(mut rooms) = Rooms::open() else {
+        return;
+    };
+    let mut warnings_with_spacing = |probe_spacing_m| {
+        let mut scene = two_rooms(LIT_ROOM_X);
+        scene.gi_volumes = vec![volume(1, Vec3::new(18.0, 1.5, 10.0), probe_spacing_m)];
+        rooms.draw(&scene, 3);
+        logged_with("The GI volume")
+    };
+    assert_eq!(warnings_with_spacing(0.5), [""; 0]);
+    let warnings = warnings_with_spacing(0.4);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("16384"));
 }

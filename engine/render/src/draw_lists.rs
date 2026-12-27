@@ -3,9 +3,10 @@
 use crate::gpu_types::{
     CULL_FILTER_ALPHA_MASK, CULL_FILTER_DEPTH_ONLY_CASTERS, CULL_FILTER_DOUBLE_SIDED,
     CULL_FILTER_FRAGMENT_CASTERS, CULL_FILTER_SHADOW_CASTERS, CULL_FILTER_SINGLE_SIDED,
-    CULL_FILTER_TOON, CULL_FILTER_WITHOUT_ALPHA_MASK, CULL_FILTER_WITHOUT_TOON,
-    INSTANCE_FLAG_ALPHA_MASK, INSTANCE_FLAG_DOUBLE_SIDED, INSTANCE_FLAG_TOON,
-    MAIN_BUCKET_ALPHA_MASK_BIT, MAIN_BUCKET_DOUBLE_SIDED_BIT, MAIN_BUCKET_TOON_BIT,
+    CULL_FILTER_STATIC_ONLY, CULL_FILTER_STOPS_RAIN, CULL_FILTER_TOON,
+    CULL_FILTER_WITHOUT_ALPHA_MASK, CULL_FILTER_WITHOUT_TOON, INSTANCE_FLAG_ALPHA_MASK,
+    INSTANCE_FLAG_DOUBLE_SIDED, INSTANCE_FLAG_TOON, MAIN_BUCKET_ALPHA_MASK_BIT,
+    MAIN_BUCKET_DOUBLE_SIDED_BIT, MAIN_BUCKET_TOON_BIT,
 };
 use crate::local_lights::MAX_LOCAL_SHADOWS;
 use crate::shadow_cascades::MAX_SHADOW_CASCADES;
@@ -69,6 +70,18 @@ pub enum CasterKind {
     Shaded,
 }
 
+impl CasterKind {
+    pub const ALL: [Self; 2] = [Self::Solid, Self::Shaded];
+
+    fn cull_filter(self) -> u32 {
+        CULL_FILTER_SHADOW_CASTERS
+            | match self {
+                Self::Solid => CULL_FILTER_DEPTH_ONLY_CASTERS,
+                Self::Shaded => CULL_FILTER_FRAGMENT_CASTERS,
+            }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawList {
     SunShadow {
@@ -80,13 +93,16 @@ pub enum DrawList {
         index: u32,
         casters: CasterKind,
     },
+    /// What keeps the rain off.
+    SkyCover(CasterKind),
     Surfaces(SurfaceKind),
 }
 
 impl DrawList {
     const CASCADES: u32 = MAX_SHADOW_CASCADES as u32;
     const LOCAL_SHADOWS: u32 = 2 * Self::CASCADES;
-    const SURFACES: u32 = Self::LOCAL_SHADOWS + 2 * MAX_LOCAL_SHADOWS as u32;
+    const SKY_COVER: u32 = Self::LOCAL_SHADOWS + 2 * MAX_LOCAL_SHADOWS as u32;
+    const SURFACES: u32 = Self::SKY_COVER + 2;
     pub const COUNT: u32 = Self::SURFACES + SurfaceKind::COUNT as u32;
 
     pub fn index(self) -> u32 {
@@ -102,6 +118,8 @@ impl DrawList {
                         CasterKind::Shaded => MAX_LOCAL_SHADOWS as u32 + index,
                     }
             }
+            Self::SkyCover(CasterKind::Solid) => Self::SKY_COVER,
+            Self::SkyCover(CasterKind::Shaded) => Self::SKY_COVER + 1,
             Self::Surfaces(kind) => Self::SURFACES + kind.index(),
         }
     }
@@ -109,11 +127,10 @@ impl DrawList {
     pub fn cull_filter(self) -> u32 {
         match self {
             Self::SunShadow { casters, .. } | Self::LocalShadow { casters, .. } => {
-                CULL_FILTER_SHADOW_CASTERS
-                    | match casters {
-                        CasterKind::Solid => CULL_FILTER_DEPTH_ONLY_CASTERS,
-                        CasterKind::Shaded => CULL_FILTER_FRAGMENT_CASTERS,
-                    }
+                casters.cull_filter()
+            }
+            Self::SkyCover(casters) => {
+                casters.cull_filter() | CULL_FILTER_STATIC_ONLY | CULL_FILTER_STOPS_RAIN
             }
             Self::Surfaces(kind) => kind.cull_filter(),
         }

@@ -7,7 +7,7 @@ use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, TargetTexture};
 
 use super::culling::Culling;
-use super::{SharedGroups, color_attachment};
+use super::{SharedGroups, clear, color_attachment};
 use crate::draw_lists::{DrawList, SurfaceKind};
 use crate::geometry::Geometry;
 use crate::gpu_types::{
@@ -298,11 +298,7 @@ impl SurfaceTargets {
 
     /// Before the first transparent surface of a frame.
     pub fn start_transparent(&self, encoder: &mut wgpu::CommandEncoder, looks_behind: bool) {
-        let nothing = Some(wgpu::Color::TRANSPARENT);
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &[Some(color_attachment(&self.reactive.view, nothing))],
-            ..Default::default()
-        });
+        clear(encoder, &self.reactive.view);
         if looks_behind {
             encoder.copy_texture_to_texture(
                 self.color.texture.as_image_copy(),

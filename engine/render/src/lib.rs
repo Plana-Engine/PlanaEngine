@@ -3,6 +3,7 @@
 mod arena;
 mod assets;
 pub mod camera;
+mod clouds;
 mod color_luts;
 pub mod decals;
 mod deform_jobs;
@@ -19,6 +20,8 @@ pub mod local_lights;
 pub mod local_shadow_atlas;
 mod materials;
 mod meshes;
+mod particle_emitters;
+mod particle_slots;
 mod passes;
 mod post_process;
 mod renderer;
@@ -29,6 +32,7 @@ mod shadow_cascades;
 pub mod sky_atmosphere;
 mod surface_pipelines;
 mod textures;
+mod transparent_order;
 mod ui_textures;
 mod uploads;
 

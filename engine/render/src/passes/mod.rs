@@ -6,14 +6,19 @@ pub mod debug_lines;
 pub mod deform;
 pub mod depth_of_field;
 pub mod exposure;
+pub mod fog;
 pub mod local_shadows;
 pub mod motion_blur;
+pub mod particle_refraction;
+pub mod particles;
+pub mod precipitation;
 pub mod probe_gi;
 pub mod ray_scene;
 pub mod screen_occlusion;
 pub mod screen_reflections;
 pub mod selection_outline;
 pub mod shadows;
+pub mod sky_cover;
 pub mod sky_light;
 pub mod sun_visibility;
 pub mod surfaces;
@@ -42,6 +47,14 @@ impl SharedGroups {
         }
     }
 
+    /// Like `set_for_drawing`, for a compute shader.
+    pub fn set_for_computing(&self, pass: &mut wgpu::ComputePass<'_>, pipeline: &ComputePipeline) {
+        pass.set_pipeline(&pipeline.pipeline);
+        for (index, group) in self.read_by(pipeline) {
+            pass.set_bind_group(index, group, &[]);
+        }
+    }
+
     pub fn read_by<P>(
         &self,
         pipeline: &Pipeline<P>,
@@ -51,6 +64,20 @@ impl SharedGroups {
         (0..).zip(&self.groups).chain(rays).filter(reads)
     }
 }
+
+/// Adds the light of something in the air, and keeps the share in alpha of what lies behind it.
+pub const TRANSMITTANCE_BLEND: wgpu::BlendState = wgpu::BlendState {
+    color: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::One,
+        dst_factor: wgpu::BlendFactor::SrcAlpha,
+        operation: wgpu::BlendOperation::Add,
+    },
+    alpha: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::Zero,
+        dst_factor: wgpu::BlendFactor::One,
+        operation: wgpu::BlendOperation::Add,
+    },
+};
 
 /// Clears a color target, or keeps what is in it without a color.
 pub fn color_attachment(
@@ -66,6 +93,15 @@ pub fn color_attachment(
             store: wgpu::StoreOp::Store,
         },
     }
+}
+
+/// Makes a color target black and see-through.
+pub fn clear(encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
+    let nothing = Some(wgpu::Color::TRANSPARENT);
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        color_attachments: &[Some(color_attachment(target, nothing))],
+        ..Default::default()
+    });
 }
 
 /// Draws the fullscreen triangle of Fullscreen.slang over a whole target.
