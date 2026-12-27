@@ -179,7 +179,6 @@ impl Frame<'_> {
             .deform
             .reserve(gpu, geometry, instances.deform.vertex_count)?;
         instances.place_deformed(moved);
-        let sea_vertices = instances.deform.sea_vertex_base;
         world
             .deform
             .record(gpu, &mut self.encoder, geometry, scene, &instances.deform)?;
@@ -219,6 +218,7 @@ impl Frame<'_> {
                 .check(scene, &instances, self.assets.materials.revision);
         }
         let mut singles = instances.singles.iter();
+        let sea_vertices = instances.deform.sea_vertex_base;
         Ok(FrameContent {
             looks_behind: singles.any(|draw| draw.is_transparent && draw.custom_shader.is_some()),
             toon_passes: ToonPasses::of_frame(&scene.toon.shading, &instances),

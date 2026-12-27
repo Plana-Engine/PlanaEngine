@@ -87,7 +87,7 @@ fn settle_river(
     Ok(RiverOnGrid { terrain, flow })
 }
 
-fn pack(map: &WaterFlowMap, source_hash: Uuid) -> Result<Cooked> {
+pub fn pack(map: &WaterFlowMap, source_hash: Uuid) -> Result<Cooked> {
     let chunks = [
         Chunk::new(chunk::WATER_FLOW_HEADER, bytemuck::bytes_of(&map.header)),
         Chunk::new(chunk::WATER_FLOW_CELLS, bytemuck::cast_slice(&map.cells)),

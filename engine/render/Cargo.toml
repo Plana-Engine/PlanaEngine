@@ -16,6 +16,8 @@ plana_rhi.workspace = true
 
 [dev-dependencies]
 plana_cooker.workspace = true
+plana_landscape.workspace = true
+plana_render_extract.workspace = true
 png = "0.18"
 tempfile.workspace = true
 
