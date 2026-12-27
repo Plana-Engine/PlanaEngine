@@ -3,7 +3,6 @@ apart: see README.md."""
 
 import argparse
 import json
-import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -11,9 +10,21 @@ from pathlib import Path
 from typing import Any
 
 from compare_pictures import compare
-from engines import ROOT
+from engines import ROOT, with_rust_libraries
 
-SHOWCASE = ("campfire", "explosion", "explosion/night", "magic", "material", "smoke", "smoke/night", "toon", "ui", "water", "weather")
+SHOWCASE = (
+    "campfire",
+    "explosion",
+    "explosion/night",
+    "magic",
+    "material",
+    "smoke",
+    "smoke/night",
+    "toon",
+    "ui",
+    "water",
+    "weather",
+)
 SAMPLES = ("first_person_sample", "horror_sample", "third_person_sample")
 LOOKDEV = ("lookdev_day", "lookdev_indoor", "lookdev_materials", "lookdev_night")
 FRAMES = 32
@@ -63,10 +74,7 @@ def main() -> None:
         "rust": (ROOT / "target/release/examples/levels", content),
     }
 
-    # The games are libraries of their own.
-    found = [str(ROOT / "target/release"), os.environ.get("LD_LIBRARY_PATH", "")]
-    environment = os.environ | {"LD_LIBRARY_PATH": ":".join(filter(None, found))}
-
+    environment = with_rust_libraries("release")
     if options.no_rays:
         environment["NO_RAYS"] = "1"
 
