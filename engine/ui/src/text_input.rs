@@ -336,7 +336,10 @@ impl Field<'_, '_> {
                     }
                 }
             }
-            UiEditKey::Paste => self.insert(&self.view.input.clipboard_text),
+            UiEditKey::Paste => match self.result.copied_text.clone() {
+                Some(copied_this_frame) => self.insert(&copied_this_frame),
+                None => self.insert(&self.view.input.clipboard_text),
+            },
             UiEditKey::Undo => {
                 if let Some(kept) = self.state.undo_states.pop() {
                     self.state.redo_states.push(self.capture());

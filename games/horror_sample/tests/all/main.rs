@@ -1,6 +1,7 @@
 //! The sample as a player plays it.
 
 mod chaser;
+mod content;
 mod hotel;
 mod reveal;
 mod rounds;

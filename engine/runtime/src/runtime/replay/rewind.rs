@@ -44,7 +44,7 @@ impl Runtime {
                 tick: self.simulation.tick,
                 local_players: self.local_players,
                 world,
-                open_screens: self.open_screens.clone(),
+                open_screens: self.ui.copy_open_screens(),
             }),
             Err(error) => warn!(
                 "No point to rewind to at {time_sec:.1} s: {}",
@@ -57,7 +57,7 @@ impl Runtime {
         self.world.restore_snapshot(&saved.world)?;
         release_sounds(&mut self.world, Release::AllSounds);
         self.drop_drawn_particles();
-        self.open_screens.clone_from(&saved.open_screens);
+        self.restore_screens(&saved.open_screens)?;
         self.input.forget_waiting();
         self.pace.restart(&self.config);
         self.simulation.tick = saved.tick;

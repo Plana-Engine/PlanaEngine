@@ -430,7 +430,7 @@ impl Runtime {
                 warnings.push(format!("tuning '{name}' was not restored: {problem}"));
             }
         }
-        self.open_screens.clone_from(&start.ui_screens);
+        self.restore_screens(&start.ui_screens)?;
         if let Some(state) = self.world.resource_mut::<GameState>() {
             state.go_on_in(start.game_state, start.game_pause);
         }

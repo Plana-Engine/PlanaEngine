@@ -766,6 +766,7 @@ dependencies = [
  "plana_platform",
  "plana_playtest",
  "plana_runtime",
+ "plana_ui",
  "plana_world",
  "rayon",
 ]
