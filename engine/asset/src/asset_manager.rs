@@ -301,6 +301,19 @@ impl AssetManager {
     pub fn cooked_model(&self, key: &str) -> Option<Arc<CookedModel>> {
         self.state().models.get(key).cloned()
     }
+    /// The models with a mesh and an avatar, in the order of their keys.
+    pub fn humanoid_models(&self) -> Vec<Arc<CookedModel>> {
+        let is_humanoid = |model: &&Arc<CookedModel>| {
+            model.avatar_path.is_some()
+                && model.skeleton_path.is_some()
+                && model.nodes.iter().any(|node| node.mesh_path.is_some())
+        };
+        let state = self.state();
+        let models = state.models.values().filter(is_humanoid);
+        let mut humanoids: Vec<_> = models.cloned().collect();
+        humanoids.sort_by(|a, b| a.logical_path.cmp(&b.logical_path));
+        humanoids
+    }
 
     /// The avatar that the key names, or that of the model whose skeleton or mesh it names. A skeleton without one gets
     /// an avatar from the names of its joints.

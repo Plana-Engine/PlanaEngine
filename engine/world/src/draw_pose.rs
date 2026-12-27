@@ -89,6 +89,10 @@ pub struct DrawPoses<'w> {
 }
 
 impl DrawPoses<'_> {
+    pub fn tick_before(&self, entity: EntityId) -> Option<&PreviousGlobalTransformRuntime> {
+        self.ticks.tick_before(entity)
+    }
+
     pub fn is_shown(&self, entity: EntityId) -> bool {
         self.visibility
             .get(entity)

@@ -36,6 +36,7 @@ use plana_platform::files::Files;
 use plana_platform::input_actions::InputBindingsParams;
 use plana_platform::input_prompts::InputPromptParams;
 use plana_platform::platform::Platform;
+use plana_render_extract::{ParticleEngine, RenderExtractor};
 use plana_water::add_water;
 use plana_world::audio_clock::AudioClock;
 use plana_world::debug_draw::DebugDrawParams;
@@ -353,6 +354,8 @@ pub fn make_world(
     plana_ui::register_types(&mut world);
     plana_render_extract::register_types(&mut world);
     plana_render_extract::add_systems(&mut systems);
+    world.set_service(RenderExtractor::new(assets.clone(), shared_files.clone()));
+    world.set_service(ParticleEngine::new(shared_files.clone()));
     register_landscape(&mut world);
     add_water(
         &mut world,
