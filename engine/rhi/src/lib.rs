@@ -6,6 +6,7 @@ mod gpu_timer;
 mod pipeline_cache;
 mod pipelines;
 mod rays;
+mod readback;
 mod reflection;
 mod shaders;
 mod surface;
@@ -19,6 +20,7 @@ pub use pipelines::{
 pub use rays::{
     MeshBuffers, RayInstance, RayMesh, RayMeshBuild, RayMeshMotion, RayScene, RayTriangles,
 };
+pub use readback::Readback;
 pub use shaders::{ShaderCompiler, ShaderName, find_shader_compiler};
 pub use surface::{VSync, Window, WindowPicture, WindowSurface};
 pub use wgpu;

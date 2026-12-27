@@ -433,18 +433,18 @@ impl Window {
 
     pub fn set_text_input(&self, asked: &TextInputState, was_on: bool) {
         let text_input = self.video.text_input();
-        if asked.on {
-            let (min, size) = (asked.area_min_pixels, asked.area_size_pixels);
-            let area = Rect::new(min.x as i32, min.y as i32, size.x as u32, size.y as u32);
-            text_input.set_rect(&self.handle, area, asked.caret_offset_pixels as i32);
+        if let Some(area) = &asked.area {
+            let (min, size) = (area.min_pixels, area.size_pixels);
+            let rect = Rect::new(min.x as i32, min.y as i32, size.x as u32, size.y as u32);
+            text_input.set_rect(&self.handle, rect, area.caret_offset_pixels as i32);
         }
         if asked.drop_composition {
             sdl_calls::clear_composition(&self.handle);
         }
-        if asked.on && !was_on {
-            text_input.start(&self.handle);
-        } else if !asked.on && was_on {
-            text_input.stop(&self.handle);
+        match (was_on, asked.area.is_some()) {
+            (false, true) => text_input.start(&self.handle),
+            (true, false) => text_input.stop(&self.handle),
+            _ => {}
         }
     }
 

@@ -2,6 +2,7 @@
 
 use plana_core::math::{self, Mat4, Vec3, Vec4, safe_normalize};
 
+use crate::assets::SlotFinder;
 use crate::camera::{Camera, cube_face_view};
 use crate::gpu_types::{
     GpuInstanceData, GpuLocalLight, GpuLocalShadow, GpuSceneGlobals, INSTANCE_FLAG_LIGHT_SOURCE,
@@ -91,7 +92,7 @@ pub struct LocalLights {
 }
 
 impl LocalLights {
-    pub fn of_scene(scene: &RenderScene, camera: &Camera) -> Self {
+    pub fn of_scene(scene: &RenderScene, camera: &Camera, slots: &mut SlotFinder<'_>) -> Self {
         let mut placed = Self {
             order: LightOrder::new(&scene.local_lights),
             lights: Vec::new(),
@@ -108,7 +109,7 @@ impl LocalLights {
             .collect();
         let view = camera.camera_relative_view();
         for &light in &sorted {
-            placed.add(light, camera, &view);
+            placed.add(light, camera, &view, slots);
         }
         placed.place_shadows(
             &sorted,
@@ -118,7 +119,13 @@ impl LocalLights {
         placed
     }
 
-    fn add(&mut self, light: &LocalLight, camera: &Camera, view: &Mat4) {
+    fn add(
+        &mut self,
+        light: &LocalLight,
+        camera: &Camera,
+        view: &Mat4,
+        slots: &mut SlotFinder<'_>,
+    ) {
         let position = light.position.offset_from(camera.world_origin).as_vec3();
         let range_m = math::max(light.range_m, 0.01);
         let direction = safe_normalize(light.direction, Vec3::FORWARD);
@@ -146,7 +153,9 @@ impl LocalLights {
                 gpu.direction_and_cos_outer[3] = cos_outer;
                 gpu.spot_params[0] = cos_inner;
                 gpu.spot_params[1] = 1.0 / math::max(cos_inner - cos_outer, 1.0e-4);
-                gpu.cookie_right_and_texture = right.extend(0.0).to_array();
+                let cookie = slots.texture(&spot.cookie_texture);
+                gpu.cookie_right_and_texture = right.extend(cookie).to_array();
+                gpu.ies_profile[0] = slots.texture(&spot.light_profile);
                 sphere = Sphere::around_cone(position, direction, range_m, spot.outer_cone_radians);
                 if spot.toon_key_light && self.toon_key_light.is_none() {
                     self.toon_key_light = Some(self.lights.len() as u32);
@@ -231,6 +240,11 @@ impl LocalLights {
                 },
             )
             .collect()
+    }
+
+    /// A light shines on toon characters as the sun does, and some light throws shadows.
+    pub fn has_shadowed_key_light(&self) -> bool {
+        self.toon_key_light.is_some() && !self.shadow_views.is_empty()
     }
 
     /// The side of the shadow atlas that this frame needs.

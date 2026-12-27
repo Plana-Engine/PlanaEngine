@@ -2,6 +2,7 @@
 
 use plana_core::math::{self, Vec3, WorldPosition};
 
+use crate::assets::SlotFinder;
 use crate::camera::Camera;
 use crate::gpu_types::{GpuDecal, GpuSceneGlobals};
 use crate::light_clusters::{ClusterView, Clusters, TurnedBox};
@@ -28,7 +29,7 @@ pub struct Decals {
 }
 
 impl Decals {
-    pub fn of_scene(scene: &RenderScene, camera: &Camera) -> Self {
+    pub fn of_scene(scene: &RenderScene, camera: &Camera, slots: &mut SlotFinder<'_>) -> Self {
         let view = camera.camera_relative_view();
         let mut placed = Self::default();
         let max_decals = scene.decal_settings.max_decals as usize;
@@ -36,12 +37,20 @@ impl Decals {
             let decal = &scene.decals[index];
             let center = decal.position.offset_from(camera.world_origin).as_vec3();
             let half = decal.half_extents_m;
+            let banks = match &decal.banks {
+                Some(banks) => slots.river_banks(banks),
+                None => Some(0.0),
+            };
+            let Some(banks) = banks else {
+                continue;
+            };
+            let color = slots.texture(&decal.base_color_texture);
             // Turns a place into its share of the way to the side of the box.
             let over_half =
                 |axis: Vec3, half: f32, w| (axis / math::max(half, 1.0e-4)).extend(w).to_array();
             placed.decals.push(GpuDecal {
-                right_and_texture: over_half(decal.right, half.x, 0.0),
-                up_and_banks: over_half(decal.up, half.y, 0.0),
+                right_and_texture: over_half(decal.right, half.x, color),
+                up_and_banks: over_half(decal.up, half.y, banks),
                 forward: over_half(decal.forward, half.z, 0.0),
                 center_and_wetness: center.extend(decal.wetness_ratio).to_array(),
                 color_and_opacity: decal.color.extend(decal.opacity).to_array(),

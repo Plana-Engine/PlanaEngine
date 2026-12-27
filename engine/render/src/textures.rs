@@ -82,13 +82,37 @@ struct CachedTexture {
     last_use: u64,
 }
 
-pub struct TextureTable {
+struct Places {
     /// A place without a texture shows white.
     views: Vec<Option<wgpu::TextureView>>,
-    cached: HashMap<String, CachedTexture>,
     free: Vec<u32>,
     /// Made again only when a texture comes or goes, as it holds thousands of them.
     group: Option<wgpu::BindGroup>,
+}
+
+impl Places {
+    fn find_free(&mut self) -> u32 {
+        self.free.pop().unwrap_or_else(|| {
+            self.views.push(None);
+            self.views.len() as u32 - 1
+        })
+    }
+
+    fn fill(&mut self, index: u32, texture: &wgpu::Texture) {
+        self.views[index as usize] = Some(whole_view(texture));
+        self.group = None;
+    }
+
+    fn clear(&mut self, index: u32) {
+        self.views[index as usize] = None;
+        self.free.push(index);
+        self.group = None;
+    }
+}
+
+pub struct TextureTable {
+    places: Places,
+    cached: HashMap<String, CachedTexture>,
     use_mark: u64,
 }
 
@@ -112,31 +136,45 @@ impl TextureTable {
             create_texture(gpu, "checker", checker_size, color, &checker),
         ];
         Self {
-            views: textures.iter().map(whole_view).map(Some).collect(),
+            places: Places {
+                views: textures.iter().map(whole_view).map(Some).collect(),
+                free: Vec::new(),
+                group: None,
+            },
             cached: HashMap::new(),
-            free: Vec::new(),
-            group: None,
             use_mark: 0,
         }
     }
 
-    pub fn begin_frame(&mut self, use_mark: u64) {
-        self.use_mark = use_mark;
+    /// Puts in a texture that is no asset. It stays until `remove`.
+    pub fn add(&mut self, texture: &wgpu::Texture) -> u32 {
+        let index = self.places.find_free();
+        self.places.fill(index, texture);
+        index
+    }
+
+    pub fn remove(&mut self, index: u32) {
+        self.places.clear(index);
+    }
+
+    pub fn mark_all_unused(&mut self) {
+        self.use_mark += 1;
     }
 
     pub fn group(&mut self, gpu: &Gpu, layout: &GroupLayout) -> Result<wgpu::BindGroup> {
-        if let Some(group) = &self.group {
+        let places = &mut self.places;
+        if let Some(group) = &places.group {
             return Ok(group.clone());
         }
-        let white = self.views[BuiltinTexture::White as usize].as_ref();
-        let views: Vec<_> = self
+        let white = places.views[BuiltinTexture::White as usize].as_ref();
+        let views: Vec<_> = places
             .views
             .iter()
             .filter_map(|view| view.as_ref().or(white))
             .collect();
         let textures = [("Textures", BindResource::Textures(&views))];
         let group = layout.bind(gpu, "textures", &textures)?;
-        self.group = Some(group.clone());
+        places.group = Some(group.clone());
         Ok(group)
     }
 
@@ -166,14 +204,9 @@ impl TextureTable {
         }
         match upload(uploads.gpu, texture) {
             Ok(texture) => {
-                let index = *cached.index.get_or_insert_with(|| {
-                    self.free.pop().unwrap_or_else(|| {
-                        self.views.push(None);
-                        self.views.len() as u32 - 1
-                    })
-                });
-                self.views[index as usize] = Some(whole_view(&texture));
-                self.group = None;
+                let places = &mut self.places;
+                let index = *cached.index.get_or_insert_with(|| places.find_free());
+                places.fill(index, &texture);
             }
             Err(error) => log::warn!("The texture '{path}' is not shown: {error}"),
         }
@@ -194,9 +227,7 @@ impl TextureTable {
         self.cached.retain(|path, cached| {
             let stays = cached.last_use == self.use_mark || is_kept(path);
             if let Some(index) = cached.index.filter(|_| !stays) {
-                self.views[index as usize] = None;
-                self.free.push(index);
-                self.group = None;
+                self.places.clear(index);
             }
             stays
         });

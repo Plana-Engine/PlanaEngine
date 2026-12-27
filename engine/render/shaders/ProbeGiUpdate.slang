@@ -192,7 +192,7 @@ void RelocateMain(uint3 ThreadId : SV_DispatchThreadID) {
         }
     }
 
-    float4 State = LoadGiProbeState(Globals, Probe);
+    float4 State = Pass.ProbeState[Probe];
     float3 Offset = State.xyz;
     float MinFrontDistance = 0.2 * GiMinSpacing(Volume);
     bool InsideWall = float(BackFaceCount) > GiBackFaceShare * float(Push.RaysPerProbe);

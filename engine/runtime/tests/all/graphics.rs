@@ -106,7 +106,8 @@ fn a_settled_picture_shows_the_world_and_does_not_depend_on_what_was_drawn_befor
     let (tick, state) = (play.tick(), play.simulation_state_hash());
     let aside = play.draw_settled_picture_from(&at(4.0, 1.0, 5.0)).unwrap();
     assert!(aside != first, "it was drawn from the camera of the game");
-    assert_eq!(play.draw_settled_picture().unwrap(), first);
+    let is_same = play.draw_settled_picture().unwrap() == first;
+    assert!(is_same, "the picture after other frames");
     assert_eq!((play.tick(), play.simulation_state_hash()), (tick, state));
 
     let known = play.capture_metadata();

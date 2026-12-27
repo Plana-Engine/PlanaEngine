@@ -95,7 +95,7 @@ fn start_ui_world(
         }
     }
     let (language, source) = pick_start_language(
-        config.language.as_deref().unwrap_or(""),
+        config.language.as_deref(),
         os_languages,
         &config.languages,
         &config.default_language,
@@ -132,10 +132,11 @@ impl GameUi {
     }
 
     pub fn set_text_input(&mut self, platform: &mut Platform, asked: &TextInputState) {
-        if asked.on || self.edits_text {
+        let edits_text = asked.area.is_some();
+        if edits_text || self.edits_text {
             platform.set_text_input(asked);
         }
-        self.edits_text = asked.on;
+        self.edits_text = edits_text;
     }
 
     /// A key that was let go, or pressed once more, is the game's again.

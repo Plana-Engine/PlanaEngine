@@ -70,12 +70,18 @@ pub struct WindowPlacement {
     pub maximized: bool,
 }
 
+/// Where text is typed in the window; the input method shows its own window there.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextInputArea {
+    pub min_pixels: Vec2,
+    pub size_pixels: Vec2,
+    pub caret_offset_pixels: f32,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TextInputState {
-    pub on: bool,
-    pub area_min_pixels: Vec2,
-    pub area_size_pixels: Vec2,
-    pub caret_offset_pixels: f32,
+    /// `None` while no text is typed.
+    pub area: Option<TextInputArea>,
     pub drop_composition: bool,
 }
 
@@ -457,10 +463,10 @@ impl Platform {
         if let Some(window) = &self.window {
             window.set_text_input(text_input, self.state.text_input_on);
         }
-        if !text_input.on || text_input.drop_composition {
+        if text_input.area.is_none() || text_input.drop_composition {
             self.state.text = TextInputFrame::default();
         }
-        self.state.text_input_on = text_input.on;
+        self.state.text_input_on = text_input.area.is_some();
     }
     pub fn inject_text_input(&mut self, typed: &str) {
         if self.state.text_input_on {

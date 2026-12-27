@@ -82,7 +82,7 @@ impl UiTextures {
         let format = wgpu::TextureFormat::R8Unorm;
         let has_place = |texture: &&UiTexture| texture.fits(size, format);
         if let Some(texture) = self.textures.get(&number).filter(has_place) {
-            write_mip(gpu, texture.view.texture(), 0, pixels)
+            write_mip(gpu, texture.view.texture(), 0, pixels);
         } else {
             let texture = create_texture(gpu, "ui grey", size, format, &[pixels]);
             self.set(number, &texture);

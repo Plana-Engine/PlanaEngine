@@ -7,9 +7,9 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_platform::build_info::BuildInfo;
+use plana_render::Picture;
 use plana_render::camera::Projection as RenderProjection;
 use plana_render::scene::RenderScene;
-use plana_render::{Picture, Renderer};
 use plana_render_extract::{HistoryUse, RenderExtractor, ViewerCamera};
 use plana_world::components::{Name, Projection, ProjectionKind, SequencePlayerRuntime, Transform};
 use plana_world::system::SystemStage;
@@ -218,10 +218,7 @@ impl Runtime {
         }
         let size = self.picture_size();
         let graphics = self.graphics.as_mut().ok_or_else(no_renderer)?;
-        for _ in 1..Renderer::FRAMES_TO_SETTLE {
-            graphics.renderer.draw(&still, &self.assets, size)?;
-            graphics.renderer.end_frame(None)?;
-        }
+        graphics.renderer.settle(&still, &self.assets, size)?;
         if with_ui {
             self.update_ui(0.0);
             self.draw_alone(shown)?;

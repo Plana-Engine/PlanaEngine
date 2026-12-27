@@ -60,6 +60,7 @@ fn needed_features() -> Features {
     Features::ADDRESS_MODE_CLAMP_TO_BORDER
         | Features::DEPTH_CLIP_CONTROL
         | Features::DEPTH32FLOAT_STENCIL8
+        | Features::FLOAT32_FILTERABLE
         | Features::IMMEDIATES
         | Features::INDIRECT_FIRST_INSTANCE
         | Features::MULTI_DRAW_INDIRECT_COUNT
@@ -378,6 +379,22 @@ impl Gpu {
             .flat_map(|row| &row[..row_bytes as usize])
             .copied()
             .collect())
+    }
+
+    /// Of a buffer made with `COPY_SRC`. Waits for everything handed to the queue.
+    pub fn read_buffer(&self, source: &wgpu::Buffer) -> Result<Vec<u8>> {
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("buffer read back"),
+            size: source.size(),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.copy_buffer_to_buffer(source, 0, &buffer, 0, None);
+        self.queue.submit([encoder.finish()]);
+        self.read_mapped(&buffer)
     }
 
     /// Of a buffer made with `MAP_READ`.
