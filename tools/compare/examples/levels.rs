@@ -66,7 +66,8 @@ fn open_level(root: &Path, level: &Json) -> Outcome<Runtime> {
     let game = level.str_or("game", "");
     let files = FileSystemConfig {
         content_root: Some(root.join("content")),
-        game_content_root: (!game.is_empty()).then(|| root.join("games").join(game).join("content")),
+        game_content_root: (!game.is_empty())
+            .then(|| root.join("games").join(game).join("content")),
         save_folder: Some(std::env::temp_dir().join("compare_levels_saves")),
         ..FileSystemConfig::default()
     };
@@ -154,6 +155,7 @@ fn main() -> Outcome<()> {
     let gpu = Gpu::open(GpuConfig {
         validation: true,
         shaders,
+        pipeline_cache_file: None,
     })?;
     let mut renderer = Renderer::new(gpu)?;
     let levels = Json::parse(&std::fs::read(levels)?)?;
