@@ -198,27 +198,23 @@ jobs:
           echo "::error::This job failed, so the merge queue run stops here; its other jobs end as cancelled."
           gh run cancel "$GITHUB_RUN_ID"
 
-  linux:
-    name: Linux
+  clippy:
+    name: Clippy (Linux)
     needs: changes
     if: needs.changes.outputs.linux == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: write # Stop the merge queue run
-    env:
-      TESTS: ${{ needs.changes.outputs.tests }}
-      DRAWING: ${{ needs.changes.outputs.tests }}
-      # Counting the lines that run makes the tests slower, so only the runs that read the counts do it.
-      COVERAGE: ${{ github.event_name != 'pull_request' && github.event_name != 'push' }}
     steps:
       - *checkout
       - *toolchain
 
       # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (cmake/SdlOnLinux.cmake), and
       # the tests of windows skip themselves; xvfb is their screen.
-      - name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
+      - &linux-packages
+        name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           scripts/ci/apt_update.sh
@@ -236,6 +232,57 @@ jobs:
         name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+      - *stop-queue-run
+
+  clippy-windows:
+    name: Clippy (Windows)
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    steps:
+      - *checkout
+      - *toolchain
+
+      - &windows-packages
+        name: Install nasm
+        shell: bash
+        run: |
+          choco install nasm --yes --no-progress
+          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
+
+      - *cargo-cache
+      - *clippy
+      - *stop-queue-run
+
+  linux:
+    name: Tests (Linux, ${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # scripts/ci/test.sh says what is in each.
+        part: [renderer, scenes, rest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    env:
+      DRAWING: 'true'
+      # Counting the lines that run makes the tests slower, so only the runs that read the counts do it.
+      COVERAGE: ${{ github.event_name != 'push' }}
+      PART: ${{ matrix.part }}
+    steps:
+      - *checkout
+      - *toolchain
+      - *linux-packages
+      - *cargo-cache
+
       - &slang
         name: Install the Slang compiler
         if: env.DRAWING == 'true'
@@ -243,33 +290,90 @@ jobs:
         run: scripts/ci/install_slang.sh "$RUNNER_TEMP/slang"
 
       - name: Test
-        if: env.TESTS == 'true' && env.COVERAGE != 'true'
-        run: xvfb-run --auto-servernum scripts/ci/test.sh
+        if: env.COVERAGE != 'true'
+        run: xvfb-run --auto-servernum scripts/ci/test.sh "$PART"
 
       - name: Install cargo-llvm-cov
-        if: env.TESTS == 'true' && env.COVERAGE == 'true'
+        if: env.COVERAGE == 'true'
         run: |
           rustup component add llvm-tools
           cargo install --locked cargo-llvm-cov@0.9.4
 
       - name: Test and count the lines that run
-        if: env.TESTS == 'true' && env.COVERAGE == 'true'
-        run: xvfb-run --auto-servernum scripts/ci/test.sh --coverage
+        if: env.COVERAGE == 'true'
+        run: xvfb-run --auto-servernum scripts/ci/test.sh --coverage "scratch/coverage/$PART.lcov" "$PART"
 
-      # AGENTS.md rule tests-with-every-change: fails in the merge queue when the tests run less than 80% of the lines
-      # that a pull request changes. The nightly run reports the numbers of the whole engine.
+      - name: Upload the counts
+        if: env.COVERAGE == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: line-counts-${{ matrix.part }}
+          path: scratch/coverage/
+          if-no-files-found: error
+          retention-days: 3
+
+      - *stop-queue-run
+
+  # AGENTS.md rule tests-with-every-change: fails in the merge queue when the tests run less than 80% of the lines that a
+  # pull request changes. The nightly run reports the numbers of the whole engine.
+  coverage:
+    name: Coverage
+    needs: linux
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    steps:
+      - *checkout
+
+      - name: Download the counts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: line-counts-*
+          path: scratch/coverage
+          merge-multiple: true
+
       - name: Coverage
-        if: env.TESTS == 'true' && env.COVERAGE == 'true'
         env:
           BASE: ${{ github.event_name == 'merge_group' && 'HEAD^1' || '' }}
         run: scripts/ci/coverage.sh scratch/coverage "$BASE"
 
+      # The daily quality report reads it.
+      - name: Upload engine coverage numbers
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-coverage
+          path: scratch/coverage/engine_coverage.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - *stop-queue-run
+
+  packages:
+    name: Packages
+    needs: changes
+    if: needs.changes.outputs.tests == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    env:
+      DRAWING: 'true'
+    steps:
+      - *checkout
+      - *toolchain
+      - *linux-packages
+      - *cargo-cache
+      - *slang
+
       - name: Build the programs and the games
-        if: env.TESTS == 'true'
         run: cargo build --locked
 
       - name: Run what a release and the packages of the games hold
-        if: env.TESTS == 'true'
         run: python3 -B scripts/release/check_release.py --bin target/debug
 
       # Three runs of each playtest in one process, and the last seconds as a film.
@@ -289,24 +393,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      # The daily quality report reads it.
-      - name: Upload engine coverage numbers
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v7
-        with:
-          name: engine-coverage
-          path: scratch/coverage/engine_coverage.json
-          if-no-files-found: error
-          retention-days: 30
-
       - *stop-queue-run
 
   windows:
-    name: Windows
+    name: Tests (Windows)
     needs: changes
     if: needs.changes.outputs.tests == 'true'
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
       actions: write # Stop the merge queue run
@@ -317,14 +411,8 @@ jobs:
       - *checkout
       - *toolchain
 
-      - name: Install nasm
-        shell: bash
-        run: |
-          choco install nasm --yes --no-progress
-          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
-
+      - *windows-packages
       - *cargo-cache
-      - *clippy
       - *slang
 
       - name: Install Vulkan on the CPU
@@ -383,7 +471,11 @@ jobs:
     needs:
       - changes
       - lint
+      - clippy
+      - clippy-windows
       - linux
+      - coverage
+      - packages
       - windows
     if: ${{ !cancelled() || github.event_name == 'merge_group' }}
     runs-on: ubuntu-latest
