@@ -1,10 +1,15 @@
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use plana_asset::asset_manager::AssetManager;
+use plana_asset::format::MaterialRecord;
+use plana_asset::lease::Lease;
+use plana_asset::material::Material;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
+use plana_core::string_id::StringId;
 use plana_platform::files::Files;
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
@@ -121,6 +126,46 @@ pub fn sunlit_shapes() -> RenderScene {
     cube.placement.rotation = Quat::angle_axis(0.6, Vec3::UP);
     scene.objects = vec![ground, ball, cube];
     scene
+}
+
+/// A box of a material that the test made.
+pub fn solid_box(center: WorldPosition, size: Vec3, material: &str) -> SceneObject {
+    let shape = ObjectShape::Builtin {
+        mesh: BuiltinMesh::Box,
+        checker: false,
+    };
+    let placement = Placement {
+        position: center,
+        scale: size,
+        ..Placement::default()
+    };
+    SceneObject {
+        material: Some(StringId::new(material)),
+        wait_for_assets: true,
+        ..SceneObject::new(0, shape, placement)
+    }
+}
+
+/// Holds the material in memory for as long as the lease lives.
+pub fn add_material(assets: &AssetManager, key: &str, record: MaterialRecord) -> Lease<Material> {
+    let material = Material {
+        record,
+        ..Material::default()
+    };
+    assets.add_made(key, material)
+}
+
+/// The mean brightness of a part of the picture, from 0 to 1 as it is stored.
+pub fn mean_luma(picture: &Picture, columns: Range<u32>, rows: Range<u32>) -> f64 {
+    let count = f64::from((columns.end - columns.start) * (rows.end - rows.start));
+    let lumas = rows.flat_map(|y| {
+        columns.clone().map(move |x| {
+            let start = ((y * picture.width + x) * 4) as usize;
+            let [red, green, blue] = [0, 1, 2].map(|i| f64::from(picture.rgba8[start + i]));
+            (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.0
+        })
+    });
+    lumas.sum::<f64>() / count
 }
 
 fn save(path: &Path, picture: &Picture) {

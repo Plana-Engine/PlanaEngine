@@ -61,15 +61,18 @@ pub enum SurfaceUse {
     LitWithoutToon,
     /// Its direction and roughness, for passes that work on the picture.
     NormalRoughness,
+    /// The same of transparent surfaces, which hide what is behind them here.
+    GlassNormalRoughness,
     Transparent,
 }
 
 impl SurfaceUse {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Depth,
         Self::Lit,
         Self::LitWithoutToon,
         Self::NormalRoughness,
+        Self::GlassNormalRoughness,
         Self::Transparent,
     ];
 
@@ -90,6 +93,11 @@ impl SurfaceUse {
                 "FragmentMainNormalRoughness",
                 &NORMAL_ROUGHNESS_TARGETS,
                 false,
+            ),
+            Self::GlassNormalRoughness => (
+                "FragmentMainGlassNormalRoughness",
+                &NORMAL_ROUGHNESS_TARGETS,
+                true,
             ),
             Self::Transparent => ("FragmentMainTransparent", &BLENDED_TARGETS, false),
         };
@@ -134,13 +142,20 @@ pub struct SurfacePipelines([SidedPipelines; SurfaceUse::ALL.len()]);
 
 impl SurfacePipelines {
     fn new(gpu: &Gpu, shader: &ShaderName) -> Result<Self> {
-        let [depth, lit, lit_without_toon, normal_roughness, transparent] =
-            SurfaceUse::ALL.map(|wanted| SidedPipelines::new(gpu, &wanted.recipe(shader)));
+        let [
+            depth,
+            lit,
+            lit_without_toon,
+            normal_roughness,
+            glass,
+            transparent,
+        ] = SurfaceUse::ALL.map(|wanted| SidedPipelines::new(gpu, &wanted.recipe(shader)));
         Ok(Self([
             depth?,
             lit?,
             lit_without_toon?,
             normal_roughness?,
+            glass?,
             transparent?,
         ]))
     }

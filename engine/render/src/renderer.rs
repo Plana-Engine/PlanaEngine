@@ -6,7 +6,7 @@ use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture};
 
-use crate::assets::GpuAssets;
+use crate::assets::{GpuAssets, SlotFinder};
 use crate::decals::Decals;
 use crate::draw_lists::{CasterKind, DrawList, SurfaceKind};
 use crate::frustum::Frustum;
@@ -293,14 +293,19 @@ impl Renderer {
         };
         let resolution = self.sun_shadows.resolution();
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
-        let lights = LocalLights::of_scene(scene, &camera);
-        let decals = Decals::of_scene(scene, &camera);
-        self.local_shadows.resize(gpu, lights.atlas_resolution());
         let traces_sun =
             self.rays.is_some() && traces_shadows(scene) && scene.environment.sun_intensity > 0.0;
         let rays_hit_characters =
             traces_sun && scene.environment.sun_intensity_below_clouds() > 0.0;
         self.assets.begin_frame(&scene.material_overrides);
+        let mut slots = SlotFinder {
+            assets: &mut self.assets,
+            gpu,
+            manager,
+        };
+        let lights = LocalLights::of_scene(scene, &camera, &mut slots);
+        let decals = Decals::of_scene(scene, &camera, &mut slots);
+        self.local_shadows.resize(gpu, lights.atlas_resolution());
         let source = InstanceSource {
             gpu,
             scene,
@@ -361,6 +366,8 @@ impl Renderer {
             .last_picture()
             .filter(|_| ScreenReflections::is_wanted(scene));
         globals.has_screen_reflection = u32::from(reflected_picture.is_some());
+        let has_glass_reflectors = reflected_picture.is_some() && !transparent.is_empty();
+        globals.has_reflection_depth = u32::from(has_glass_reflectors);
         globals.has_prepass_depth = 1;
         globals.has_scene_behind_color = u32::from(looks_behind);
         self.buffers.globals.write(gpu, &[globals]);
@@ -501,8 +508,21 @@ impl Renderer {
             lighting.push(("GiLookup", (&target.read_view).into()));
         }
         if let Some(last_picture) = reflected_picture {
+            let reflectors = if has_glass_reflectors {
+                self.surfaces.record_glass_reflectors(
+                    &mut encoder,
+                    &before_view,
+                    &draws,
+                    targets,
+                    &transparent,
+                );
+                &targets.reflector_depth.read_view
+            } else {
+                depth
+            };
+            lighting.push(("ReflectionDepth", reflectors.into()));
             let inputs = ReflectionInputs {
-                depth,
+                depth: reflectors,
                 normal_roughness,
                 last_picture,
             };

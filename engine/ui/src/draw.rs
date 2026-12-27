@@ -433,7 +433,8 @@ impl Painter<'_, '_> {
         let Some(bar) = ScrollBar::new(self.node, style, scale) else {
             return;
         };
-        let dragged = params.entities.resolve(&params.scroll_bar_drag.node);
+        let dragged = params.scroll_bar_drag.held();
+        let dragged = dragged.and_then(|drag| params.entities.resolve(&drag.node));
         let is_dragged = dragged == Some(self.entity);
         let corner_radius = style.corner_radius_pixels * scale;
         self.draw_part(&ControlPart {
