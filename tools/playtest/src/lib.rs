@@ -4,6 +4,7 @@
 pub mod drawn;
 pub mod multiplayer;
 pub mod pictures;
+pub mod replays;
 pub mod system_order;
 
 use std::ops::{Deref, DerefMut};
@@ -200,22 +201,26 @@ impl Playtest {
 
     pub fn hold(&mut self, ticks: u64, held: Held) {
         for _ in 0..ticks {
-            let down_before = self.held_keys.down;
-            self.held_keys = Keys::default();
-            for &key in held.keys {
-                self.held_keys.down.insert(key);
-            }
-            self.held_keys.add_changes_since(down_before);
-            let input = InputFrame {
-                injected_move: held.stick,
-                look_delta: held.look_delta,
-                keys: self.held_keys,
-                injected: true,
-                ..InputFrame::default()
-            };
-            self.runtime.platform().inject_input(input);
-            assert_eq!(self.runtime.step_frames(1).expect("a tick runs"), 1);
+            self.hold_for_frame(held);
         }
+    }
+
+    pub fn hold_for_frame(&mut self, held: Held) {
+        let down_before = self.held_keys.down;
+        self.held_keys = Keys::default();
+        for &key in held.keys {
+            self.held_keys.down.insert(key);
+        }
+        self.held_keys.add_changes_since(down_before);
+        let input = InputFrame {
+            injected_move: held.stick,
+            look_delta: held.look_delta,
+            keys: self.held_keys,
+            injected: true,
+            ..InputFrame::default()
+        };
+        self.runtime.platform().inject_input(input);
+        assert_eq!(self.runtime.step_frames(1).expect("a frame runs"), 1);
     }
 
     /// Reads every open screen as the game would show it: its styles, texts, actions and what it binds.

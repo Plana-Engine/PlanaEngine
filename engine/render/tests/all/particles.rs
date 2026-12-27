@@ -98,9 +98,10 @@ fn grey(value: f32, alpha: f32) -> Vec4 {
 }
 
 /// One step for each frame, in which every emitter spawns this many particles.
+/// They count from 1: the tests share a renderer, and the step 0 of a scene without particles may be the last it drew.
 fn emit(scene: &mut RenderScene, frame: u32, emitters: Vec<(ParticleEmitter, u32)>) {
     scene.elapsed_sec = STEP_SEC * frame as f32;
-    scene.particle_frame = u64::from(frame);
+    scene.particle_frame = u64::from(frame) + 1;
     let spawns = emitters.iter().map(|(emitter, count)| ParticleSpawn {
         emitter_key: emitter.key,
         count: *count,
