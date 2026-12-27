@@ -141,6 +141,10 @@ pub struct LocomotionInputRuntime {
     pub ground_travel_m: DVec3,
     /// The mover crouches
     pub crouching: bool,
+    /// The mover left the ground without a jump, or is past the top of one
+    pub falling: bool,
+    /// Speed up, or down when negative
+    pub vertical_speed_mps: f32,
 }
 
 /// Head / neck / chest look-at IK toward a world point

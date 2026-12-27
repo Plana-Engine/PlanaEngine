@@ -223,6 +223,11 @@ impl EditorContext<'_> {
         Ok(())
     }
 
+    /// For a caller that needs no answer. Returns whether it worked. If not, the status bar says why.
+    fn run_patch(&mut self, patch: Json) -> bool {
+        self.patch_effect(patch).is_ok()
+    }
+
     /// `path` is the place of the object that holds the value.
     pub(crate) fn write_effect_value(&mut self, path: &[String], value: &FieldValue, shown: &Json) {
         let key = value.field.key;
@@ -234,8 +239,7 @@ impl EditorContext<'_> {
             let written = values::write_shown(value, shown, &holder[key]);
             let mut place = path.to_vec();
             place.push(key.to_owned());
-            // The status bar says why a value is refused.
-            let _ = self.patch_effect(patch_at(&place, written));
+            self.run_patch(patch_at(&place, written));
         }
     }
 
@@ -243,7 +247,7 @@ impl EditorContext<'_> {
         if let [_, emitter] = path {
             self.delete_emitter(emitter);
         } else {
-            let _ = self.patch_effect(patch_at(path, Json::Null));
+            self.run_patch(patch_at(path, Json::Null));
         }
     }
 
@@ -317,14 +321,14 @@ impl EditorContext<'_> {
             started.set("CopyOf", copied);
         }
         let patch = patch_at(&rows::part(&["Emitters", &name]), started);
-        if self.patch_effect(patch).is_ok() {
+        if self.run_patch(patch) {
             self.say_with("editor.status.added", [("name", name.as_str().into())]);
             self.select_emitter(Some(name));
         }
     }
     pub(crate) fn delete_emitter(&mut self, name: &str) {
         let patch = patch_at(&rows::part(&["Emitters", name]), Json::Null);
-        if self.patch_effect(patch).is_ok() {
+        if self.run_patch(patch) {
             let keys = self.describe_key(ShortcutCommand::Undo);
             self.say_with(
                 "editor.status.deleted",
@@ -363,7 +367,7 @@ impl EditorContext<'_> {
                     detail: format!("{}: {}", self.text(kind), values.join(", ")),
                     tile: None,
                     run: Box::new(move |cx, _| {
-                        let _ = cx.patch_effect(patch_at(&place, Json::object()));
+                        cx.run_patch(patch_at(&place, Json::object()));
                     }),
                 });
             }

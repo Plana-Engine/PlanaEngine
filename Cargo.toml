@@ -149,6 +149,9 @@ bare_urls = "allow"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+map_err_ignore = "warn"
+redundant_clone = "warn"
+unused_result_ok = "warn"
 assigning_clones = "allow"
 case_sensitive_file_extension_comparisons = "allow"
 cast_possible_truncation = "allow"
