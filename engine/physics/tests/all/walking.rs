@@ -528,3 +528,18 @@ fn a_character_has_one_body_and_none_while_something_else_moves_it() {
     walk.step(1);
     assert_eq!(walk.stage.physics().world().total_body_count(), 1);
 }
+
+#[test]
+fn a_moving_wall_takes_the_character_along() {
+    for speed in [0.5, 1.5, 4.0] {
+        let mut walk = Walk::new();
+        let wall = (walk.stage).spawn_body([0.0, 1.0, 2.0], box_of([2.0, 1.0, 0.1]), kinematic());
+        walk.step(10);
+        for tick in 0..120 {
+            drive(&mut walk.stage, wall, [0.0, 0.0, -speed], 1);
+            let gap = walk.stage.position(wall).z - 0.1 - walk.stage.position(walk.walker).z;
+            assert!(gap > 0.3, "{speed} m/s, tick {tick}: {gap} m");
+        }
+        assert_near(walk.height_m(), 0.0, 0.05);
+    }
+}
