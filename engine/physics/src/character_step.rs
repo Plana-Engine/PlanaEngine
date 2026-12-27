@@ -224,7 +224,6 @@ impl Mover<'_> {
             let asked = runtime.velocity_mps + runtime.blocked_velocity_mps;
             let slide = Slide {
                 way_m: vector(asked * self.delta_sec),
-                is_touching: runtime.is_grounded,
                 has_support: runtime.is_grounded,
                 leaves_ground: false,
             };
@@ -361,7 +360,6 @@ impl Mover<'_> {
 
         let slide = Slide {
             way_m: vector((velocity - ground_mps) * delta_sec),
-            is_touching: touched.is_some(),
             has_support: support.is_some(),
             leaves_ground,
         };

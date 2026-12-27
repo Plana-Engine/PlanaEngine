@@ -1,0 +1,98 @@
+//! One run of the engine, from its options to its exit code.
+
+use std::ffi::OsString;
+use std::process::ExitCode;
+
+use clap::Parser as _;
+use plana_agent::EditorCommands;
+use plana_agent::launch::RunEnd;
+use plana_agent::server::AgentServer;
+use plana_core::error::Result;
+use plana_core::logging::History;
+use plana_launch::player::report_content_check;
+use plana_runtime::runtime::Runtime;
+
+use crate::cooking::cook_changed_content;
+use crate::editing::EditedProgram;
+use crate::game::open_game;
+use crate::options::DevelopmentOptions;
+
+const BAD_OPTIONS: u8 = 2;
+const REQUEST_FAILED: u8 = 5;
+
+/// `arguments` start with the name of the program. `--help` lists what each exit code means.
+pub fn run(arguments: Vec<OsString>) -> ExitCode {
+    let options = match DevelopmentOptions::try_parse_from(&arguments) {
+        Ok(options) => options,
+        Err(answer) => {
+            // A console that is gone cannot show it either way.
+            let _ = answer.print();
+            return ExitCode::from(answer.exit_code() as u8);
+        }
+    };
+    options.play.apply_log_levels();
+    let game = match options.game.as_deref().map(open_game).transpose() {
+        Ok(game) => game,
+        Err(error) => return fail(&error.message, BAD_OPTIONS),
+    };
+    let (project, game) = game
+        .map(|open| (open.project, (open.game, open.library)))
+        .unzip();
+    let (game, library) = game.unzip();
+    let config = match options.runtime_config(project.as_ref()) {
+        Ok(config) => config,
+        Err(error) => return fail(&error.message, BAD_OPTIONS),
+    };
+    let requests = match options.agents.read_requests() {
+        Ok(requests) => requests,
+        Err(error) => return fail(&error.message, BAD_OPTIONS),
+    };
+    let history = History::new(History::DEFAULT_CAPACITY);
+    let run_before = options.edit.wait_for_run_before();
+    cook_changed_content(&options);
+    let program = EditedProgram {
+        game: options.game.clone().zip(library),
+        run_before,
+        agent_port: None,
+        ends_by_itself: options.ends_by_itself(),
+        arguments,
+    };
+    let done = Runtime::new(config, game).and_then(|runtime| {
+        let commands = EditorCommands::new(runtime, history);
+        do_work(commands, &options, &requests, program)
+    });
+    done.unwrap_or_else(|error| fail(&error.message, 1))
+}
+
+fn fail(message: &str, exit_code: u8) -> ExitCode {
+    log::error!("{message}");
+    ExitCode::from(exit_code)
+}
+
+fn do_work(
+    mut commands: EditorCommands,
+    options: &DevelopmentOptions,
+    requests: &[String],
+    mut program: EditedProgram,
+) -> Result<ExitCode> {
+    if options.play.content_check {
+        let files = commands.runtime_mut().check_content();
+        return Ok(report_content_check(&files));
+    }
+    options.play.start_multiplayer(commands.runtime_mut())?;
+    // The agent port of the Editor before this one is free afterwards.
+    options.edit.take_over();
+    let agents = &options.agents;
+    let server = agents.start_server(&mut commands, options.mode())?;
+    program.agent_port = server.as_ref().map(AgentServer::port);
+    let editor = options.edit.start_editor(&mut commands, program)?;
+    let end = agents.run(&mut commands, requests, options.frame_run());
+    drop(server);
+    if let Some(editor) = editor {
+        editor.stop(&mut commands);
+    }
+    Ok(match end? {
+        RunEnd::Done => ExitCode::SUCCESS,
+        RunEnd::RequestFailed => ExitCode::from(REQUEST_FAILED),
+    })
+}

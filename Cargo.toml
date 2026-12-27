@@ -10,6 +10,7 @@ members = [
     "engine/engine_library",
     "engine/gameplay",
     "engine/landscape",
+    "engine/launch",
     "engine/navigation",
     "engine/net",
     "engine/particles",
@@ -24,16 +25,18 @@ members = [
     "engine/water",
     "engine/weather",
     "engine/world",
-    "games/first_person_sample",
-    "games/horror_sample",
-    "games/third_person_sample",
+    "games/*",
     "tools/compare",
     "tools/agent",
+    "tools/cli",
     "tools/cooker",
     "tools/editor",
+    "tools/launcher",
     "tools/playtest",
 ]
 exclude = ["trials"]
+# What `cargo build` makes: all that a person needs to play the games and to edit them.
+default-members = ["games/*", "tools/cli", "tools/cooker"]
 
 [workspace.package]
 version = "0.1.0"
@@ -50,9 +53,11 @@ plana_audio = { path = "engine/audio" }
 plana_core = { path = "engine/core" }
 plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }
+plana_editor = { path = "tools/editor" }
 plana_engine_library = { path = "engine/engine_library" }
 plana_gameplay = { path = "engine/gameplay" }
 plana_landscape = { path = "engine/landscape" }
+plana_launch = { path = "engine/launch" }
 plana_navigation = { path = "engine/navigation" }
 plana_net = { path = "engine/net" }
 plana_particles = { path = "engine/particles" }
@@ -83,6 +88,11 @@ wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulka
 [profile.release]
 overflow-checks = true
 debug = "line-tables-only"
+
+# What players get.
+[profile.shipping]
+inherits = "release"
+lto = "thin"
 
 [profile.dev]
 opt-level = 1

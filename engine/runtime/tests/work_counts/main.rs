@@ -162,7 +162,7 @@ fn count_crowd_work(body: &Json, enemy_count: usize) -> CrowdWork {
     std::fs::create_dir_all(game.join("prefabs")).unwrap();
     let prefab = enemy_prefab(body).to_compact_text();
     std::fs::write(game.join("prefabs/enemy.prefab.json"), prefab).unwrap();
-    let mut config = game_config("work_counts", folder.path());
+    let mut config = game_config("template_3d", folder.path());
     config.files.game_content_root = Some(game);
     config.scene = None;
     let mut runtime = Runtime::new(config, None).unwrap();
