@@ -8,6 +8,8 @@ set -euo pipefail
 
 if [ "${1:-}" = --coverage ]; then
     command=(cargo llvm-cov --no-report)
+    # Threads that count the same line wait for each other, which doubles the time of the slowest tests.
+    export RAYON_NUM_THREADS=1
 else
     command=(cargo test)
 fi
