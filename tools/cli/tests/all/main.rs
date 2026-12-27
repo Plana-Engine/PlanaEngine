@@ -118,7 +118,7 @@ fn an_unknown_game_is_answered_with_the_closest_one() {
 #[test]
 fn shaders_of_a_package_come_with_the_surface_code_of_its_game() {
     if std::env::var_os("PLANA_SLANG_DIR").is_none() {
-        eprintln!("skipped: the Slang compiler is not here");
+        println!("SKIP: the Slang compiler is not here");
         return;
     }
     let folder = tempfile::tempdir().unwrap();

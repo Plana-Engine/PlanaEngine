@@ -41,11 +41,8 @@ fn a_wrong_project_says_what_is_wrong() {
 fn every_game_has_a_project_with_the_name_of_its_folder() {
     let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games");
     let mut count = 0;
-    for game in games.read_dir().unwrap() {
-        let game = game.unwrap();
-        if !game.path().is_dir() {
-            continue;
-        }
+    let entries = games.read_dir().unwrap().map(Result::unwrap);
+    for game in entries.filter(|entry| entry.path().is_dir()) {
         let project = GameProject::read(&game.path()).unwrap();
         assert_eq!(*project.name, *game.file_name());
         let scene = project.default_scene.strip_prefix("game://").unwrap();

@@ -1,36 +1,51 @@
-#!/usr/bin/env python3
-"""Test for scripts/capture/benchmark.py: it measures only the frames after the warm-up, and those of each playtest."""
+"""Tests for scripts/capture/benchmark.py: which answers belong to a measurement, and what fails it."""
 
-import os
 import sys
 import unittest
+from pathlib import Path
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(ROOT, "scripts", "capture"))
-import benchmark  # noqa: E402
-
-
-def look(total_ms, frames, gpu_ms):
-    return {"FrameWallTimeMs": {"TotalMs": total_ms, "TimedFrames": frames}, "Gpu": {"FrameTimeMs": gpu_ms}}
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "capture"))
+import benchmark
 
 
-class BenchmarkTest(unittest.TestCase):
-    def test_it_looks_after_the_warm_up_after_each_sample_and_after_each_playtest(self):
-        methods = [call["method"] for call in benchmark.requests(["game://playtests/a.playtest.json"], 180, 60)]
-        self.assertEqual(methods.count("perf_inspect"), 1 + benchmark.SAMPLES + 1)
-        self.assertEqual(methods[-2:], ["playtest_run", "perf_inspect"])
+def numbers(frames, total_ms, gpu_ms=None):
+    gpu = {"GraphicsActive": True} if gpu_ms is None else {"GraphicsActive": True, "FrameTimeMs": gpu_ms}
+    return {
+        "FrameWallTimeMs": {"TimedFrames": frames, "TotalMs": total_ms, "RecentP99Ms": 1.0},
+        "Ticks": {"AvgTickMs": 1.0},
+        "Gpu": gpu,
+    }
 
-    def test_slow_first_frames_and_one_slow_frame_of_the_gpu_do_not_count(self):
-        looks = [look(9000.0, 60, 300.0)]
-        looks += [look(9000.0 + 200.0 * at, 60 + 20 * at, 40.0 if at == 3 else 5.0) for at in range(1, 10)]
-        looks.append(look(looks[-1]["FrameWallTimeMs"]["TotalMs"] + 2000.0, 240 + 100, 5.0))
-        times = {what: time_ms for what, (time_ms, _) in benchmark.measure(looks).items()}
-        self.assertEqual(times, {"scene, frame": 10.0, "scene, GPU": 5.0, "playtest, frame": 20.0})
 
-    def test_the_games_and_their_playtests_are_found(self):
-        self.assertIn("horror_sample", benchmark.games())
-        self.assertEqual(benchmark.playtests("horror_sample"), ["game://playtests/escape.playtest.json"])
+def judge(before, after, instances=1):
+    measurement = benchmark.Measurement("scene", [], [], 1)
+    return benchmark.judge((measurement, before, after, {"Instances": instances}), 60.0, 6.0)
+
+
+class BenchmarkTests(unittest.TestCase):
+    def test_each_measurement_gets_the_answers_around_its_own_commands(self):
+        for name in ("pbr", "toon", "horror"):
+            for bench in benchmark.benchmarks_of(name, 7):
+                requests = benchmark.requests_of(bench)
+                results = benchmark.results_of(bench, requests)
+                self.assertEqual([result[0] for result in results], bench.measurements)
+                for measurement, before, after, drawn in results:
+                    between = requests[before["id"] + 1 : after["id"]]
+                    self.assertEqual([(call["method"], call["params"]) for call in between], measurement.commands)
+                    self.assertEqual((before["method"], after["method"]), ("perf_inspect", "perf_inspect"))
+                    self.assertEqual(drawn["method"], "engine_state")
+
+    def test_only_the_measured_frames_count(self):
+        line, problems = judge(numbers(30, 9000.0), numbers(130, 10000.0, 4.0))
+        self.assertIn("100 frames, 10.00 ms (100 FPS)", line)
+        self.assertEqual(problems, [])
+
+    def test_slow_or_empty_frames_fail(self):
+        before = numbers(0, 0.0)
+        self.assertIn("below 60", judge(before, numbers(10, 200.0, 4.0))[1][0])
+        self.assertIn("above 6", judge(before, numbers(10, 50.0, 7.0))[1][0])
+        self.assertIn("gives no times", judge(before, numbers(10, 50.0))[1][0])
+        self.assertIn("drew 0 instances", judge(before, numbers(10, 50.0, 4.0), instances=0)[1][0])
 
 
 if __name__ == "__main__":
