@@ -1,10 +1,7 @@
-
 use plana_core::error::{ErrorCode, Result};
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
-use plana_world::components::{
-    Camera, DepthOfField, Name, Projection, Tag, Transform,
-};
+use plana_world::components::{Camera, DepthOfField, Name, Projection, Tag, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With, Without};
 use plana_world::world::World;

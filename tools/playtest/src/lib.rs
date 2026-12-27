@@ -2,6 +2,7 @@
 //! and a save folder of its own.
 
 pub mod multiplayer;
+pub mod system_order;
 
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};

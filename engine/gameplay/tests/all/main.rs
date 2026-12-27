@@ -93,9 +93,9 @@ impl Session {
         game.register_types(&mut GameTypes::new(&mut world));
         let mut systems = Scheduler::default();
         add_world_systems(&mut systems);
-        PhysicsWorld::new(None).add_to(&mut world, &mut systems);
-        plana_anim::register_types(&mut world);
         let assets = Arc::new(AssetManager::new(Arc::new(NoFiles)));
+        PhysicsWorld::new(Some(assets.clone())).add_to(&mut world, &mut systems);
+        plana_anim::register_types(&mut world);
         world.set_service(AnimationEngine::new(assets, Rc::new(NoFiles)));
         plana_anim::add_systems(&mut systems);
         plana_gameplay::add_systems(&mut systems);
