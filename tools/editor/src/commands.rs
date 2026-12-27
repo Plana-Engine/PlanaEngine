@@ -7,6 +7,7 @@ use plana_core::ui_control::UiControlValue;
 use plana_ui::resources::UiRequestedAction;
 use plana_world::prefab::authoring::find_instance_of;
 
+use crate::content_kind::describe_file_name;
 use crate::context::{EditorContext, Window};
 use crate::dialogs::{MakePrefab, MakePrefabVariant, Picker, Rename, SavePath};
 use crate::gizmo::GizmoMode;
@@ -150,8 +151,26 @@ pub(crate) fn can_run_command(cx: &EditorContext, command: ShortcutCommand) -> b
     }
 }
 
+/// It would be done to the file while one is picked in the Content Browser, and files are not edited here.
+fn edits_picked_file(command: ShortcutCommand) -> bool {
+    use ShortcutCommand::{
+        CopySelected, CutSelected, DeleteSelected, DuplicateSelected, RenameSelected,
+    };
+    matches!(
+        command,
+        RenameSelected | DuplicateSelected | DeleteSelected | CopySelected | CutSelected
+    )
+}
+
 pub(crate) fn run_command(cx: &mut EditorContext, panels: &mut Panels, command: ShortcutCommand) {
     use ShortcutCommand as Command;
+    if let Some(file) = cx.desk.picked_file.clone()
+        && edits_picked_file(command)
+    {
+        let name = describe_file_name(&file);
+        cx.say_with("editor.status.file_picked", [("name", name.into())]);
+        return;
+    }
     match command {
         Command::ShowHelp => cx.toggle_window(Window::Help),
         Command::OpenPreferences => cx.toggle_window(Window::Preferences),

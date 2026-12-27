@@ -6,13 +6,6 @@ use plana_world::{Reflect, Resource};
 
 use crate::shortcuts::ShortcutCommand as Command;
 
-/// What the Changes page shows
-#[derive(Clone, Debug, Reflect, Resource)]
-#[resource(on_scene_load = Reset)]
-struct EditorChanges {
-    tab: String,
-}
-
 /// What the AI Chat page shows
 #[derive(Clone, Debug, Reflect, Resource)]
 #[resource(on_scene_load = Reset)]
@@ -27,7 +20,6 @@ struct EditorChat {
 }
 
 pub(crate) fn register_views(views: &mut World) {
-    views.register_game_resource::<EditorChanges>();
     views.register_game_resource::<EditorChat>();
 }
 

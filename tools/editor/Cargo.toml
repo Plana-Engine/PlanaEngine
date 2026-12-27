@@ -19,8 +19,10 @@ plana_render_extract.workspace = true
 plana_runtime.workspace = true
 plana_ui.workspace = true
 plana_world.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
+plana_cooker.workspace = true
 tempfile.workspace = true
 
 [lints]

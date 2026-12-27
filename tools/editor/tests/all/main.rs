@@ -1,5 +1,8 @@
+mod changes;
+mod content_browser;
 mod details;
 mod environment_mixer;
+mod file_windows;
 mod git_checkout;
 mod gizmo;
 mod layout;

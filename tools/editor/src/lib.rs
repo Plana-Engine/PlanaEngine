@@ -13,6 +13,7 @@ mod entity_edits;
 mod entity_links;
 mod entity_notes;
 pub mod fields;
+pub mod file_windows;
 pub mod git_checkout;
 pub mod gizmo;
 pub mod help_topics;

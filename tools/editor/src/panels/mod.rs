@@ -7,6 +7,8 @@
 //!
 //! A row of the panel in a menu, and a key, name a `ShortcutCommand`, which `commands::run_command` runs.
 
+mod changes;
+mod content_browser;
 pub(crate) mod details;
 mod dialog;
 pub(crate) mod environment_mixer;
@@ -19,6 +21,8 @@ mod timeline;
 mod value_editor;
 pub(crate) mod waiting;
 
+pub use changes::{Changes, EditorChanges};
+pub use content_browser::{ContentBrowser, EditorContent, EditorContentItem};
 pub use details::{Details, EditorDetails};
 pub use dialog::DialogPanel;
 pub use environment_mixer::{EditorEnvironmentMixer, EnvironmentMixer};
@@ -82,8 +86,10 @@ macro_rules! panels {
 panels! {
     outliner: Outliner,
     details: Details,
+    content_browser: ContentBrowser,
     output_log: OutputLog,
     timeline: Timeline,
+    changes: Changes,
     environment_mixer: EnvironmentMixer,
     preferences: PreferencesWindow,
     project_settings: ProjectSettings,

@@ -21,6 +21,7 @@ use crate::commands::{acts_on_scene, list_action_names, press, run_action, run_c
 use crate::context::{Desk, EditorContext, EditorTask, Status, WatchedEdits};
 use crate::dialogs::Recover;
 use crate::fields::FieldEditing;
+use crate::file_windows::FileWindows;
 use crate::layout::Layout;
 use crate::menus::update_menus;
 use crate::panels::{LOG_ROWS, Panels};
@@ -49,6 +50,8 @@ pub struct EditorOptions {
     pub preferences_file: Option<PathBuf>,
     /// Without one a crash loses the unsaved edits.
     pub unsaved_edits_file: Option<PathBuf>,
+    /// The program that opens a file in a window of its own. `None` takes the one that runs.
+    pub program: Option<PathBuf>,
     /// The last run crashed, so its edits come back without a question.
     pub is_after_crash: bool,
 }
@@ -71,6 +74,7 @@ pub struct Editor {
     drag: PointerDrag,
     viewport: Viewport,
     fields: FieldEditing,
+    file_windows: FileWindows,
     watched_edits: WatchedEdits,
     tasks: VecDeque<EditorTask>,
     layout: Layout,
@@ -105,6 +109,7 @@ impl Editor {
             drag: PointerDrag::default(),
             viewport: Viewport::default(),
             fields: FieldEditing::default(),
+            file_windows: FileWindows::new(options.program.clone()),
             watched_edits: WatchedEdits::default(),
             tasks: VecDeque::new(),
             layout: Layout::default(),
@@ -153,6 +158,7 @@ impl Editor {
             viewport: &mut self.viewport,
             fields: &mut self.fields,
             layout: &mut self.layout,
+            file_windows: &mut self.file_windows,
             watched_edits: &mut self.watched_edits,
             tasks: &mut self.tasks,
         };
@@ -386,6 +392,9 @@ impl Editor {
         }
         if is_left_pressed {
             self.desk.was_pressed_on_outliner = self.shell.is_pointer_on("page_outliner");
+            if !self.shell.is_pointer_on("page_content_browser") {
+                self.desk.picked_file = None;
+            }
         }
 
         let was_menu_open = self.was_menu_open;
@@ -484,6 +493,7 @@ impl Editor {
             cx.report_returned_edits();
             ask_about_leftover_edits(cx, panels, is_after_crash);
             report_reload(cx);
+            cx.update_file_windows();
             if cx.runtime_mut().platform().take_close_request() {
                 cx.ask_to_quit();
             }
