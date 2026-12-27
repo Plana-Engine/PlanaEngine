@@ -6,11 +6,17 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytemuck.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+dunce = "1"
 log.workspace = true
+memchr.workspace = true
+memory-stats = "1.2"
 plana_core.workspace = true
 raw-window-handle = "0.6"
 sdl3 = { version = "0.24", features = ["raw-window-handle"] }
 sys-locale = "0.3"
+which = "8"
 
 # Only the window, input, clipboard and dialogs of SDL are built.
 [dependencies.sdl3-sys]
@@ -27,9 +33,17 @@ features = [
     "no-sdl-tray",
 ]
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(windows)'.dependencies]
+process-wrap = { version = "11.1", default-features = false, features = ["std", "creation-flags", "job-object", "kill-on-drop"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
 [dev-dependencies]
 # Tests run on threads of their own, not on the main one.
 sdl3 = { version = "0.24", features = ["test-mode"] }
+tempfile = "3"
 
 [lints]
 workspace = true

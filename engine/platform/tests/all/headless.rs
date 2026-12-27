@@ -135,3 +135,20 @@ fn a_clipboard_bitmap_is_bottom_up_with_24_bits() {
     );
     assert_eq!(encode_bmp_rgb24(3, 2, &rgba), None);
 }
+
+#[test]
+fn files_given_to_the_window_are_taken_once_and_oldest_first() {
+    let mut platform = headless();
+    platform.inject_opened_file("/art/rock.glb");
+    platform.inject_opened_file("/art/grass.png");
+    assert_eq!(
+        platform.take_opened_files(),
+        ["/art/rock.glb", "/art/grass.png"]
+    );
+    assert!(platform.take_opened_files().is_empty());
+    assert!(
+        !platform.show_open_file_dialog("Models", "glb"),
+        "there is no window"
+    );
+    assert!(platform.has_window_focus());
+}
