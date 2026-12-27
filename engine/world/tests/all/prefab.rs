@@ -7,14 +7,17 @@ use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::uuid::Uuid;
 use plana_platform::files::{Files, MemoryFiles};
 use plana_world::components::{
-    Camera, ChildOf, DepthOfField, GlobalTransform, Projection, Tag, Transform, Visibility, VisibilityMode,
+    Camera, ChildOf, DepthOfField, GlobalTransform, Projection, Tag, Transform, Visibility,
+    VisibilityMode,
 };
 use plana_world::entity::EntityRef;
 use plana_world::prefab::{PendingSpawn, Prefab, PrefabTemplate, SpawnOptions, list_prefab_paths};
 use plana_world::world::{MAX_PARENT_DEPTH, World};
 use plana_world::{Component, Reflect};
 
-use crate::{Content, RigidBody, fails, id_of, link_to, message, parse, prefab_path, spawn_chain, uuid};
+use crate::{
+    Content, RigidBody, fails, id_of, link_to, message, parse, prefab_path, spawn_chain, uuid,
+};
 
 const ROOT: &str = "11111111-1111-4111-8111-111111111111";
 const BARREL: &str = "22222222-2222-4222-8222-222222222222";
@@ -45,7 +48,12 @@ fn guns() -> Content {
 fn read(file: &Json) -> plana_core::error::Result<PrefabTemplate> {
     let mut content = guns();
     content.world.register_component::<WatchList>();
-    PrefabTemplate::read_json(&content.world, &MemoryFiles::default(), &prefab_path("gun"), file)
+    PrefabTemplate::read_json(
+        &content.world,
+        &MemoryFiles::default(),
+        &prefab_path("gun"),
+        file,
+    )
 }
 fn edited(edit: impl FnOnce(&mut Json)) -> Json {
     let mut file = parse(GUN);
@@ -59,7 +67,11 @@ fn parts(file: &mut Json, place: usize) -> &mut Json {
     entry(file, place).entry("Components")
 }
 fn pending(root: &str) -> PendingSpawn {
-    PendingSpawn { prefab: prefab_path("gun"), root: uuid(root), options: SpawnOptions::default() }
+    PendingSpawn {
+        prefab: prefab_path("gun"),
+        root: uuid(root),
+        options: SpawnOptions::default(),
+    }
 }
 
 #[test]
@@ -67,8 +79,14 @@ fn a_checked_prefab_lists_the_root_first_and_parents_before_children() {
     let gun = read(&parse(GUN)).unwrap();
     let names: Vec<_> = gun.entities.iter().map(|entity| &*entity.name).collect();
     assert_eq!(names, ["Gun", "Barrel", "Sight"]);
-    assert_eq!((gun.entities[0].parent, gun.entities[1].parent), (None, Some(uuid(ROOT))));
-    assert_eq!((gun.path.as_str(), gun.height), ("game://prefabs/gun.prefab.json", 2));
+    assert_eq!(
+        (gun.entities[0].parent, gun.entities[1].parent),
+        (None, Some(uuid(ROOT)))
+    );
+    assert_eq!(
+        (gun.path.as_str(), gun.height),
+        ("game://prefabs/gun.prefab.json", 2)
+    );
     let changed = read(&edited(|file| entry(file, 1).set("Name", "LongBarrel"))).unwrap();
     assert!(gun.content_hash != 0 && changed.content_hash != gun.content_hash);
 }
@@ -79,10 +97,19 @@ fn the_uuids_of_an_instance_come_from_its_root_and_links_follow() {
     let gun = read(&parse(GUN)).unwrap();
     let [first_root, second_root] = ["first instance", "second instance"].map(Uuid::from_name);
     let first = gun.instance_entities(&world, first_root);
-    assert_eq!((first.len(), first[0].uuid, &*first[0].name), (3, first_root, "Gun"));
+    assert_eq!(
+        (first.len(), first[0].uuid, &*first[0].name),
+        (3, first_root, "Gun")
+    );
     let barrel = first[1].uuid;
     assert!(barrel != uuid(BARREL) && barrel == gun.instance_uuid(first_root, uuid(BARREL)));
-    let link = |place: usize, component, field| first[place].components.get(component).str_or(field, "").to_owned();
+    let link = |place: usize, component, field| {
+        first[place]
+            .components
+            .get(component)
+            .str_or(field, "")
+            .to_owned()
+    };
     assert_eq!(link(1, "ChildOf", "Parent"), first_root.to_string());
     assert_eq!(link(2, "ChildOf", "Parent"), barrel.to_string());
     assert_eq!(link(2, "DepthOfField", "FocusTarget"), barrel.to_string());
@@ -93,28 +120,57 @@ fn the_uuids_of_an_instance_come_from_its_root_and_links_follow() {
 #[test]
 fn a_broken_prefab_is_refused_with_the_reason() {
     let refused = |expected: &str, edit: &dyn Fn(&mut Json)| {
-        fails(read(&edited(|file| edit(file))), ErrorCode::InvalidData, expected);
+        fails(
+            read(&edited(|file| edit(file))),
+            ErrorCode::InvalidData,
+            expected,
+        );
     };
-    refused("SchemaVersion must be 5", &|file| file.set("SchemaVersion", 4));
+    refused("SchemaVersion must be 5", &|file| {
+        file.set("SchemaVersion", 4);
+    });
     refused("Entities", &|file| file.erase("Entities"));
-    refused("at least one entity", &|file| file.set("Entities", Json::array()));
+    refused("at least one entity", &|file| {
+        file.set("Entities", Json::array());
+    });
     refused("Instances", &|file| file.set("Instances", Json::array()));
-    refused("must be an object", &|file| entry(file, 0).set("Components", Json::array()));
+    refused("must be an object", &|file| {
+        entry(file, 0).set("Components", Json::array());
+    });
     refused("Uuid", &|file| {
         entry(file, 2).erase("Uuid");
         entry(file, 2).erase("Name");
     });
-    refused("valid uuid", &|file| entry(file, 2).set("Uuid", "not-a-uuid"));
-    refused("used by two entities", &|file| entry(file, 0).set("Uuid", BARREL));
-    refused("exactly one root", &|file| parts(file, 1).erase("ChildOf"));
-    refused("not an entity of this prefab", &|file| parts(file, 1).entry("ChildOf").set("Parent", OUTSIDE));
-    refused("cycle", &|file| parts(file, 1).entry("ChildOf").set("Parent", SIGHT));
-    refused("NoSuchThing", &|file| parts(file, 2).set("NoSuchThing", Json::object()));
-    refused("do not nest", &|file| {
-        parts(file, 2).set("Prefab", parse(r#"{"Path": "game://prefabs/scope.prefab.json"}"#));
+    refused("valid uuid", &|file| {
+        entry(file, 2).set("Uuid", "not-a-uuid");
     });
-    refused("only works on the prefab's root", &|file| parts(file, 1).set("RigidBody", Json::object()));
-    refused("DepthOfField.FocusTarget", &|file| parts(file, 0).entry("DepthOfField").set("FocusTarget", OUTSIDE));
+    refused("used by two entities", &|file| {
+        entry(file, 0).set("Uuid", BARREL);
+    });
+    refused("exactly one root", &|file| parts(file, 1).erase("ChildOf"));
+    refused("not an entity of this prefab", &|file| {
+        parts(file, 1).entry("ChildOf").set("Parent", OUTSIDE);
+    });
+    refused("cycle", &|file| {
+        parts(file, 1).entry("ChildOf").set("Parent", SIGHT);
+    });
+    refused("NoSuchThing", &|file| {
+        parts(file, 2).set("NoSuchThing", Json::object());
+    });
+    refused("do not nest", &|file| {
+        parts(file, 2).set(
+            "Prefab",
+            parse(r#"{"Path": "game://prefabs/scope.prefab.json"}"#),
+        );
+    });
+    refused("only works on the prefab's root", &|file| {
+        parts(file, 1).set("RigidBody", Json::object());
+    });
+    refused("DepthOfField.FocusTarget", &|file| {
+        parts(file, 0)
+            .entry("DepthOfField")
+            .set("FocusTarget", OUTSIDE);
+    });
 }
 
 #[test]
@@ -138,10 +194,16 @@ fn a_prefab_path_says_where_prefabs_live() {
         assert!(!is_good(path), "{path}");
     }
     let error = message(check_form::<PrefabKind>("game://scenes/ball.prefab.json"));
-    assert!(error.contains("engine://prefabs/, game://prefabs/ or engine://local/prefabs/"), "{error}");
-    let read = |value: Json| PrefabPath::from_json(&value);
+    assert!(
+        error.contains("engine://prefabs/, game://prefabs/ or engine://local/prefabs/"),
+        "{error}"
+    );
+    let read = |value: Json| PrefabPath::from_json(&value, FieldFilter::All);
     let path = read(Json::from("game://prefabs/ball.prefab.json")).unwrap();
-    assert!(path.is_set() && path.to_json(FieldFilter::All) == Json::from("game://prefabs/ball.prefab.json"));
+    assert!(
+        path.is_set()
+            && path.to_json(FieldFilter::All) == Json::from("game://prefabs/ball.prefab.json")
+    );
     assert!(!read(Json::from("")).unwrap().is_set());
     assert!(message(read(Json::from(3))).contains("prefab path"));
     assert!(message(read(Json::from("game://prefabs/ball.json"))).contains("is not a prefab path"));
@@ -150,16 +212,47 @@ fn a_prefab_path_says_where_prefabs_live() {
 #[test]
 fn reading_a_file_names_the_path_in_every_error() {
     let content = guns();
-    content.files.write("game://prefabs/broken.prefab.json", "{ not json").unwrap();
+    content
+        .files
+        .write("game://prefabs/broken.prefab.json", "{ not json")
+        .unwrap();
     content.write("two_roots", &edited(|file| parts(file, 1).erase("ChildOf")));
-    let read = |path: &str| PrefabTemplate::read_file(&content.world, &*content.files, &PrefabPath::new(path));
-    assert_eq!(read("game://prefabs/gun.prefab.json").unwrap().entities.len(), 3);
+    let read = |path: &str| {
+        PrefabTemplate::read_file(
+            &content.world,
+            &*content.files,
+            &PrefabPath::from_text(path),
+        )
+    };
+    assert_eq!(
+        read("game://prefabs/gun.prefab.json")
+            .unwrap()
+            .entities
+            .len(),
+        3
+    );
     let missing = read("game://prefabs/missing.prefab.json");
-    fails(missing, ErrorCode::NotFound, "'game://prefabs/missing.prefab.json' not found");
-    fails(read("game://prefabs/broken.prefab.json"), ErrorCode::InvalidData, "is not valid JSON");
+    fails(
+        missing,
+        ErrorCode::NotFound,
+        "'game://prefabs/missing.prefab.json' not found",
+    );
+    fails(
+        read("game://prefabs/broken.prefab.json"),
+        ErrorCode::InvalidData,
+        "is not valid JSON",
+    );
     let two_roots = read("game://prefabs/two_roots.prefab.json");
-    fails(two_roots, ErrorCode::InvalidData, "prefab 'game://prefabs/two_roots.prefab.json': ");
-    fails(read("game://scenes/gun.scene.json"), ErrorCode::InvalidData, "is not a prefab path");
+    fails(
+        two_roots,
+        ErrorCode::InvalidData,
+        "prefab 'game://prefabs/two_roots.prefab.json': ",
+    );
+    fails(
+        read("game://scenes/gun.scene.json"),
+        ErrorCode::InvalidData,
+        "is not a prefab path",
+    );
 }
 
 #[test]
@@ -169,7 +262,9 @@ fn a_spawn_command_brings_the_whole_instance_in() {
     let mut options = SpawnOptions::at(WorldPosition::new(1.0, 2.0, 3.0))
         .edit_root::<Projection>(|lens| lens.near_plane_m = 0.5)
         .with_root(Camera::default())
-        .with_root(Tag { tag: "Spawned".to_owned() });
+        .with_root(Tag {
+            tag: "Spawned".to_owned(),
+        });
     options.scale = Some(Vec3::splat(2.0));
     options.name = "Gun7".to_owned();
     let root = world.commands().spawn_prefab(&prefab_path("gun"), options);
@@ -177,7 +272,10 @@ fn a_spawn_command_brings_the_whole_instance_in() {
 
     world.apply_commands();
     let entity = world.entities().resolve(&root).unwrap();
-    assert_eq!((world.entities().count(), world.name_of(entity)), (3, "Gun7"));
+    assert_eq!(
+        (world.entities().count(), world.name_of(entity)),
+        (3, "Gun7")
+    );
     let place = world.expect::<Transform>(entity);
     assert_eq!((place.position.y, place.scale.x), (2.0, 2.0));
     assert_eq!(world.expect::<Prefab>(entity).path, prefab_path("gun"));
@@ -185,11 +283,19 @@ fn a_spawn_command_brings_the_whole_instance_in() {
     assert_eq!(world.expect::<Tag>(entity).tag, "Spawned");
     let barrel = world.find_by_name("Barrel").unwrap();
     assert!(world.expect::<ChildOf>(barrel).parent.id == root.id && !world.has::<Prefab>(barrel));
-    let sight = world.expect::<GlobalTransform>(world.find_by_name("Sight").unwrap()).position;
+    let sight = world
+        .expect::<GlobalTransform>(world.find_by_name("Sight").unwrap())
+        .position;
     assert_eq!((sight.x, sight.y, sight.z), (1.0, 6.0, 3.0));
 
     let replay = guns().world;
-    assert_eq!(replay.commands().spawn_prefab(&prefab_path("gun"), SpawnOptions::default()).id, root.id);
+    assert_eq!(
+        replay
+            .commands()
+            .spawn_prefab(&prefab_path("gun"), SpawnOptions::default())
+            .id,
+        root.id
+    );
     world.commands().despawn(entity);
     world.apply_commands();
     assert_eq!(world.entities().count(), 0);
@@ -199,10 +305,15 @@ fn a_spawn_command_brings_the_whole_instance_in() {
 fn a_spawn_keeps_the_roots_own_rotation_and_scale_unless_it_gives_others() {
     let mut content = guns();
     let turned = parse(r#"{"Rotation": [0.0, 90.0, 0.0], "Scale": [3.0, 3.0, 3.0]}"#);
-    content.write("turned", &edited(|file| parts(file, 2).set("Transform", turned)));
+    content.write(
+        "turned",
+        &edited(|file| parts(file, 2).set("Transform", turned)),
+    );
     let world = &mut content.world;
     let path = prefab_path("turned");
-    let own = world.commands().spawn_prefab(&path, SpawnOptions::at(WorldPosition::new(1.0, 0.0, 0.0)));
+    let own = world
+        .commands()
+        .spawn_prefab(&path, SpawnOptions::at(WorldPosition::new(1.0, 0.0, 0.0)));
     let mut options = SpawnOptions::default();
     options.rotation = Some(Quat::default());
     options.scale = Some(Vec3::splat(1.0));
@@ -218,17 +329,27 @@ fn a_spawn_keeps_the_roots_own_rotation_and_scale_unless_it_gives_others() {
 fn commands_take_the_link_of_a_prefab_spawned_in_the_same_tick() {
     let mut world = guns().world;
     let gun = prefab_path("gun");
-    let spawn = |world: &World, path: &PrefabPath| world.commands().spawn_prefab(path, SpawnOptions::default());
+    let spawn = |world: &World, path: &PrefabPath| {
+        world.commands().spawn_prefab(path, SpawnOptions::default())
+    };
     let gone = spawn(&world, &gun);
     let kept = spawn(&world, &gun);
     world.commands().despawn(gone);
-    world.commands().insert(kept, Visibility { value: VisibilityMode::Hidden });
+    world.commands().insert(
+        kept,
+        Visibility {
+            value: VisibilityMode::Hidden,
+        },
+    );
     world.commands().insert(kept, Camera::default());
     world.commands().remove::<Camera, _>(kept);
     world.apply_commands();
     assert!(world.entities().resolve(&gone).is_none() && world.entities().count() == 3);
     let root = world.entities().resolve(&kept).unwrap();
-    assert!(world.expect::<Visibility>(root).value == VisibilityMode::Hidden && !world.has::<Camera>(root));
+    assert!(
+        world.expect::<Visibility>(root).value == VisibilityMode::Hidden
+            && !world.has::<Camera>(root)
+    );
 
     let missing = spawn(&world, &prefab_path("missing"));
     world.commands().insert(missing, Camera::default());
@@ -240,7 +361,11 @@ fn commands_take_the_link_of_a_prefab_spawned_in_the_same_tick() {
 #[test]
 fn a_spawn_that_cannot_complete_creates_nothing() {
     let mut no_files = World::new(1);
-    fails(no_files.spawn_prefab_now(pending(OUTSIDE)), ErrorCode::Unsupported, "no file system");
+    fails(
+        no_files.spawn_prefab_now(pending(OUTSIDE)),
+        ErrorCode::Unsupported,
+        "no file system",
+    );
 
     let mut world = guns().world;
     world.spawn_prefab_now(pending(OUTSIDE)).unwrap();
@@ -269,14 +394,30 @@ fn a_spawn_with_a_parent_attaches_the_root_or_spawns_nothing() {
         },
         ..pending(ROOT)
     };
-    let nobody = EntityRef { id: uuid(SIGHT), ..EntityRef::default() };
-    fails(world.spawn_prefab_now(under(nobody, SpawnOptions::default())), ErrorCode::InvalidData, "parent");
-    let heavy = under(link_to(&world, holster), SpawnOptions::default().with_root(RigidBody::default()));
-    fails(world.spawn_prefab_now(heavy), ErrorCode::InvalidData, "RigidBody");
+    let nobody = EntityRef {
+        id: uuid(SIGHT),
+        ..EntityRef::default()
+    };
+    fails(
+        world.spawn_prefab_now(under(nobody, SpawnOptions::default())),
+        ErrorCode::InvalidData,
+        "parent",
+    );
+    let heavy = under(
+        link_to(&world, holster),
+        SpawnOptions::default().with_root(RigidBody::default()),
+    );
+    fails(
+        world.spawn_prefab_now(heavy),
+        ErrorCode::InvalidData,
+        "RigidBody",
+    );
     assert_eq!(world.entities().count(), 1);
 
     let options = SpawnOptions::at(WorldPosition::new(0.0, 0.1, 0.0));
-    world.spawn_prefab_now(under(link_to(&world, holster), options)).unwrap();
+    world
+        .spawn_prefab_now(under(link_to(&world, holster), options))
+        .unwrap();
     let root = world.entities().find_by_uuid(uuid(ROOT)).unwrap();
     assert_eq!(world.expect::<ChildOf>(root).parent.id, uuid(OUTSIDE));
     assert_eq!(world.expect::<Transform>(root).position.y, 0.1);
@@ -284,10 +425,15 @@ fn a_spawn_with_a_parent_attaches_the_root_or_spawns_nothing() {
     assert_eq!(world.entities().count(), 0);
 
     let chain = spawn_chain(&mut world, "Link", MAX_PARENT_DEPTH - 1);
-    let below = |world: &World, place: usize| under(link_to(world, chain[place]), SpawnOptions::default());
+    let below =
+        |world: &World, place: usize| under(link_to(world, chain[place]), SpawnOptions::default());
     let max = MAX_PARENT_DEPTH as usize;
     let too_deep = below(&world, max - 2);
-    fails(world.spawn_prefab_now(too_deep), ErrorCode::InvalidData, "deepest descendant");
+    fails(
+        world.spawn_prefab_now(too_deep),
+        ErrorCode::InvalidData,
+        "deepest descendant",
+    );
     let fits = below(&world, max - 3);
     world.spawn_prefab_now(fits).unwrap();
     assert_eq!(world.entities().count(), chain.len() + 3);
@@ -299,15 +445,25 @@ fn each_link_of_a_list_follows_its_instance_and_must_be_in_the_prefab() {
     world.register_component::<WatchList>();
     let watching = |second: &str| {
         edited(|file| {
-            parts(file, 2).entry("WatchList").set("Watched", vec![BARREL, second]);
+            parts(file, 2)
+                .entry("WatchList")
+                .set("Watched", vec![BARREL, second]);
         })
     };
     let gun = read(&watching(SIGHT)).unwrap();
     let instance = gun.instance_entities(&world, Uuid::from_name("watching instance"));
-    let expected = Json::from(vec![instance[1].uuid.to_string(), instance[2].uuid.to_string()]);
-    assert_eq!(*instance[0].components.get("WatchList").get("Watched"), expected);
+    let expected = Json::from(vec![
+        instance[1].uuid.to_string(),
+        instance[2].uuid.to_string(),
+    ]);
+    assert_eq!(
+        *instance[0].components.get("WatchList").get("Watched"),
+        expected
+    );
     let error = message(read(&watching(OUTSIDE)));
-    assert!(error.contains("WatchList.Watched[1]") && error.contains("not an entity of this prefab"));
+    assert!(
+        error.contains("WatchList.Watched[1]") && error.contains("not an entity of this prefab")
+    );
 }
 
 #[test]
@@ -322,7 +478,10 @@ fn prefabs_are_listed_in_order() {
     ] {
         files.write(path, "{}").unwrap();
     }
-    let paths: Vec<_> = list_prefab_paths(&files).iter().map(|path| path.as_str().to_owned()).collect();
+    let paths: Vec<_> = list_prefab_paths(&files)
+        .iter()
+        .map(|path| path.as_str().to_owned())
+        .collect();
     assert_eq!(
         paths,
         [
@@ -339,5 +498,27 @@ fn a_link_inside_an_instance_is_live() {
     world.spawn_prefab_now(pending(OUTSIDE)).unwrap();
     let sight = world.find_by_name("Sight").unwrap();
     let barrel = world.find_by_name("Barrel").unwrap();
-    assert_eq!(world.expect::<DepthOfField>(sight).focus_target.id, id_of(&world, barrel));
+    assert_eq!(
+        world.expect::<DepthOfField>(sight).focus_target.id,
+        id_of(&world, barrel)
+    );
+}
+
+#[test]
+fn a_component_is_read_from_the_root_of_a_prefab_without_spawning_it() {
+    let mut content = guns();
+    let world = &mut content.world;
+    let transform: Transform = world.read_prefab_root(&prefab_path("gun")).unwrap();
+    assert_eq!(transform.position, WorldPosition::new(0.0, 1.0, 0.0));
+    assert_eq!(world.entities().all(), []);
+    fails(
+        world.read_prefab_root::<Camera>(&prefab_path("gun")),
+        ErrorCode::NotFound,
+        "its root has no Camera",
+    );
+    assert!(
+        world
+            .read_prefab_root::<Transform>(&prefab_path("none"))
+            .is_err()
+    );
 }

@@ -19,7 +19,11 @@ fn refused<T>(message: impl Into<String>) -> Result<T> {
 }
 
 fn in_both(first: &[&'static str], second: &[&'static str]) -> Vec<&'static str> {
-    first.iter().copied().filter(|name| second.contains(name)).collect()
+    first
+        .iter()
+        .copied()
+        .filter(|name| second.contains(name))
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -76,7 +80,13 @@ pub struct Scheduler<S: Stage = SystemStage> {
 
 impl<S: Stage> Default for Scheduler<S> {
     fn default() -> Self {
-        Self { entries: Vec::new(), schedule: None, tie_order_seed: None, build_error: String::new(), observer: None }
+        Self {
+            entries: Vec::new(),
+            schedule: None,
+            tie_order_seed: None,
+            build_error: String::new(),
+            observer: None,
+        }
     }
 }
 
@@ -92,13 +102,23 @@ impl<S: Stage> Scheduler<S> {
     }
 
     /// For a system that writes engine state of the module that holds the key.
-    pub fn add_with<K, Params>(&mut self, _key: &K, stage: S, run: impl SystemFn<K, Params>) -> &mut System<S> {
+    pub fn add_with<K, Params>(
+        &mut self,
+        _key: &K,
+        stage: S,
+        run: impl SystemFn<K, Params>,
+    ) -> &mut System<S> {
         self.add_entry(System::new(stage, run), false)
     }
 
     /// The commands apply here, not only at the end of the stage.
     pub fn add_sync_point(&mut self, name: &str, stage: S) -> &mut System<S> {
-        let system = self.add_entry(System::new::<Open, _, _>(stage, World::apply_commands), true).named(name);
+        let system = self
+            .add_entry(
+                System::new::<Open, _, _>(stage, World::apply_commands),
+                true,
+            )
+            .named(name);
         if stage.rules().on_fixed_tick {
             system.in_pause(WhilePaused::RunsInAnyPause);
         }
@@ -107,14 +127,24 @@ impl<S: Stage> Scheduler<S> {
 
     fn add_entry(&mut self, system: System<S>, is_sync_point: bool) -> &mut System<S> {
         self.schedule = None;
-        self.entries.push(Entry { system, is_sync_point, enabled: true, timing: Timing::default() });
+        self.entries.push(Entry {
+            system,
+            is_sync_point,
+            enabled: true,
+            timing: Timing::default(),
+        });
         let last = self.entries.len() - 1;
         &mut self.entries[last].system
     }
 
     fn check_systems(&self) -> Result<()> {
         let mut names = BTreeSet::new();
-        for Entry { system, is_sync_point, .. } in &self.entries {
+        for Entry {
+            system,
+            is_sync_point,
+            ..
+        } in &self.entries
+        {
             system.check()?;
             let (name, stage) = (&system.name, system.stage);
             if *is_sync_point && !stage.rules().changes_structure {
@@ -124,7 +154,9 @@ impl<S: Stage> Scheduler<S> {
                 );
             }
             if !names.insert(name) {
-                return refused(format!("two systems are named '{name}': tell them apart with .named(...)"));
+                return refused(format!(
+                    "two systems are named '{name}': tell them apart with .named(...)"
+                ));
             }
         }
         Ok(())
@@ -147,16 +179,21 @@ impl<S: Stage> Scheduler<S> {
     }
 
     fn index_of(&self, name: &str) -> Option<usize> {
-        self.entries.iter().position(|entry| entry.system.name == name)
+        self.entries
+            .iter()
+            .position(|entry| entry.system.name == name)
     }
     pub fn has(&self, name: &str) -> bool {
         self.index_of(name).is_some()
     }
     pub fn set_enabled(&mut self, name: &str, enabled: bool) -> bool {
-        self.index_of(name).map(|index| self.entries[index].enabled = enabled).is_some()
+        self.index_of(name)
+            .map(|index| self.entries[index].enabled = enabled)
+            .is_some()
     }
     pub fn is_enabled(&self, name: &str) -> bool {
-        self.index_of(name).is_some_and(|index| self.entries[index].enabled)
+        self.index_of(name)
+            .is_some_and(|index| self.entries[index].enabled)
     }
     pub fn len(&self) -> usize {
         self.entries.len()
@@ -183,13 +220,19 @@ impl<S: Stage> Scheduler<S> {
     }
 
     pub fn timings(&self) -> impl Iterator<Item = (&System<S>, &Timing)> {
-        self.entries.iter().map(|entry| (&entry.system, &entry.timing))
+        self.entries
+            .iter()
+            .map(|entry| (&entry.system, &entry.timing))
     }
     pub fn end_timing_frame(&mut self) {
-        self.entries.iter_mut().for_each(|entry| entry.timing.frame_ms = 0.0);
+        self.entries
+            .iter_mut()
+            .for_each(|entry| entry.timing.frame_ms = 0.0);
     }
     pub fn reset_timing_peaks(&mut self) {
-        self.entries.iter_mut().for_each(|entry| entry.timing.max_ms = entry.timing.last_ms);
+        self.entries
+            .iter_mut()
+            .for_each(|entry| entry.timing.max_ms = entry.timing.last_ms);
     }
 
     // Order
@@ -237,7 +280,10 @@ impl<S: Stage> Scheduler<S> {
             for (name, runs_after) in after.chain(system.before.iter().map(|name| (name, false))) {
                 let relation = if runs_after { "after" } else { "before" };
                 let Some(other) = self.index_of(name) else {
-                    bail!("system '{}' runs {relation} unknown system '{name}'", system.name);
+                    bail!(
+                        "system '{}' runs {relation} unknown system '{name}'",
+                        system.name
+                    );
                 };
                 if other == index {
                     bail!("system '{}' cannot run {relation} itself", system.name);
@@ -253,8 +299,16 @@ impl<S: Stage> Scheduler<S> {
                     );
                 }
                 if other_stage == stage {
-                    let (from, to) = if runs_after { (other, index) } else { (index, other) };
-                    edges.push(Edge { from, to, reason: format!("{relation} in {}", system.name) });
+                    let (from, to) = if runs_after {
+                        (other, index)
+                    } else {
+                        (index, other)
+                    };
+                    edges.push(Edge {
+                        from,
+                        to,
+                        reason: format!("{relation} in {}", system.name),
+                    });
                 }
             }
         }
@@ -280,7 +334,11 @@ impl<S: Stage> Scheduler<S> {
                         );
                     }
                     if writer.stage == reader.stage {
-                        edges.push(Edge { from, to, reason: format!("reads {message}") });
+                        edges.push(Edge {
+                            from,
+                            to,
+                            reason: format!("reads {message}"),
+                        });
                     }
                 }
             }
@@ -307,7 +365,11 @@ impl<S: Stage> Scheduler<S> {
                     && to != from
                     && self.system(to).stage == sender.stage
                 {
-                    edges.push(Edge { from, to, reason: format!("takes {request}") });
+                    edges.push(Edge {
+                        from,
+                        to,
+                        reason: format!("takes {request}"),
+                    });
                 }
             }
         }
@@ -322,11 +384,19 @@ impl<S: Stage> Scheduler<S> {
             match (&pair.second_reads[..], &pair.first_reads[..]) {
                 (names, []) => {
                     let reason = format!("reads {}", names.join(", "));
-                    edges.push(Edge { from: pair.first, to: pair.second, reason });
+                    edges.push(Edge {
+                        from: pair.first,
+                        to: pair.second,
+                        reason,
+                    });
                 }
                 ([], names) => {
                     let reason = format!("reads {}", names.join(", "));
-                    edges.push(Edge { from: pair.second, to: pair.first, reason });
+                    edges.push(Edge {
+                        from: pair.second,
+                        to: pair.first,
+                        reason,
+                    });
                 }
                 _ => {}
             }
@@ -334,13 +404,15 @@ impl<S: Stage> Scheduler<S> {
     }
 
     fn add_scope_edges(&self, edges: &mut Vec<Edge>) -> Result<()> {
-        for (index, scoped) in self.systems().filter(|(_, system)| !system.writes_only_with.is_empty()) {
+        for (index, scoped) in self
+            .systems()
+            .filter(|(_, system)| !system.writes_only_with.is_empty())
+        {
             for (other_index, other) in self.systems() {
                 let written_by_both = in_both(&scoped.access.writes, &other.access.writes);
-                let names_the_scope = scoped
-                    .writes_only_with
-                    .iter()
-                    .any(|name| other.access.reads.contains(name) || other.access.writes.contains(name));
+                let names_the_scope = scoped.writes_only_with.iter().any(|name| {
+                    other.access.reads.contains(name) || other.access.writes.contains(name)
+                });
                 if other_index == index
                     || other.stage != scoped.stage
                     || excludes(scoped, other)
@@ -371,7 +443,10 @@ impl<S: Stage> Scheduler<S> {
     }
 
     fn systems_in(&self, stage: S) -> Vec<usize> {
-        self.systems().filter(|(_, system)| system.stage == stage).map(|(index, _)| index).collect()
+        self.systems()
+            .filter(|(_, system)| system.stage == stage)
+            .map(|(index, _)| index)
+            .collect()
     }
 
     fn sort_stages(&self, edges: &[Edge]) -> Result<StageOrders> {
@@ -404,7 +479,11 @@ impl<S: Stage> Scheduler<S> {
 
     fn describe_cycle(&self, waiting: &[usize], edges: &[Edge]) -> String {
         // Every waiting system waits for another waiting one, so going back over the edges comes round.
-        let comes_from = |to: usize| edges.iter().find(|edge| edge.to == to && waiting.contains(&edge.from));
+        let comes_from = |to: usize| {
+            edges
+                .iter()
+                .find(|edge| edge.to == to && waiting.contains(&edge.from))
+        };
         let mut visited = Vec::new();
         let mut path = Vec::new();
         let mut current = waiting[waiting.len() - 1];
@@ -416,7 +495,10 @@ impl<S: Stage> Scheduler<S> {
             path.push(edge);
             current = edge.from;
         }
-        let start = visited.iter().position(|&index| index == current).unwrap_or(0);
+        let start = visited
+            .iter()
+            .position(|&index| index == current)
+            .unwrap_or(0);
         let mut cycle = format!("'{}'", self.system(current).name);
         for edge in path[start..].iter().rev() {
             cycle += &format!(" -> '{}' ({})", self.system(edge.to).name, edge.reason);
@@ -438,7 +520,9 @@ impl<S: Stage> Scheduler<S> {
                     let through = runs_before[edge.to].clone();
                     let row = &mut runs_before[earlier];
                     row[edge.to] = true;
-                    row.iter_mut().zip(through).for_each(|(reached, more)| *reached |= more);
+                    row.iter_mut()
+                        .zip(through)
+                        .for_each(|(reached, more)| *reached |= more);
                 }
             }
         }
@@ -462,7 +546,9 @@ impl<S: Stage> Scheduler<S> {
                         second_reads: in_both(&one.access.writes, &two.access.reads),
                         first_reads: in_both(&two.access.writes, &one.access.reads),
                     };
-                    if !(pair.written_by_both.is_empty() && pair.second_reads.is_empty() && pair.first_reads.is_empty())
+                    if !(pair.written_by_both.is_empty()
+                        && pair.second_reads.is_empty()
+                        && pair.first_reads.is_empty())
                     {
                         pairs.push(pair);
                     }
@@ -476,7 +562,8 @@ impl<S: Stage> Scheduler<S> {
         let describe = |pair: UnorderedPair| {
             let first = self.system(pair.first);
             let conflict = if pair.written_by_both.is_empty() {
-                let (first_reads, second_reads) = (pair.first_reads.join(", "), pair.second_reads.join(", "));
+                let (first_reads, second_reads) =
+                    (pair.first_reads.join(", "), pair.second_reads.join(", "));
                 format!("each reads what the other writes ({first_reads}, {second_reads})")
             } else {
                 format!("both write {}", pair.written_by_both.join(", "))
@@ -488,7 +575,11 @@ impl<S: Stage> Scheduler<S> {
                 first.stage.name()
             )
         };
-        let unordered: Vec<_> = self.unordered_pairs(order, edges).into_iter().map(describe).collect();
+        let unordered: Vec<_> = self
+            .unordered_pairs(order, edges)
+            .into_iter()
+            .map(describe)
+            .collect();
         if !unordered.is_empty() {
             bail!("{}", unordered.join("; "));
         }
@@ -502,7 +593,10 @@ impl<S: Stage> Scheduler<S> {
             self.build().context("the system schedule does not build")?;
         }
         let place = S::all().position(|known| known == stage).unwrap_or(0);
-        let order = self.schedule.as_ref().map_or(&[][..], |schedule| &schedule.order[place]);
+        let order = self
+            .schedule
+            .as_ref()
+            .map_or(&[][..], |schedule| &schedule.order[place]);
         let rules = stage.rules();
         let time = world.resource::<FixedTime>().cloned();
         let stops = |in_pause| {
@@ -516,7 +610,12 @@ impl<S: Stage> Scheduler<S> {
             }
         };
         for &index in order {
-            let Entry { system, enabled, timing, .. } = &mut self.entries[index];
+            let Entry {
+                system,
+                enabled,
+                timing,
+                ..
+            } = &mut self.entries[index];
             if !*enabled || stops(system.in_pause) {
                 continue;
             }
@@ -549,7 +648,10 @@ impl<S: Stage> Scheduler<S> {
             return Vec::new();
         };
         let place = S::all().position(|known| known == stage).unwrap_or(0);
-        schedule.order[place].iter().map(|&index| &*self.system(index).name).collect()
+        schedule.order[place]
+            .iter()
+            .map(|&index| &*self.system(index).name)
+            .collect()
     }
     pub fn stage_writes(&self, stage: S) -> Vec<&'static str> {
         let writes = self.systems().filter(|(_, system)| system.stage == stage);
@@ -561,9 +663,14 @@ impl<S: Stage> Scheduler<S> {
     }
 
     fn describe_runs_after(&self, index: usize, edges: &[Edge], runs_before: &[Vec<bool>]) -> Json {
-        let is_implied =
-            |edge: &Edge| edges.iter().any(|other| other.to == index && runs_before[edge.from][other.from]);
-        let direct = edges.iter().filter(|edge| edge.to == index && !is_implied(edge));
+        let is_implied = |edge: &Edge| {
+            edges
+                .iter()
+                .any(|other| other.to == index && runs_before[edge.from][other.from])
+        };
+        let direct = edges
+            .iter()
+            .filter(|edge| edge.to == index && !is_implied(edge));
         let describe = |edge: &Edge| {
             json_object! { "System": &self.system(edge.from).name, "Because": &edge.reason }
         };
@@ -571,8 +678,10 @@ impl<S: Stage> Scheduler<S> {
     }
 
     pub fn inspect(&self) -> Json {
-        let runs_before =
-            self.schedule.as_ref().map(|schedule| self.find_runs_before(&schedule.order, &schedule.edges));
+        let runs_before = self
+            .schedule
+            .as_ref()
+            .map(|schedule| self.find_runs_before(&schedule.order, &schedule.edges));
         let mut stages = Json::object();
         let mut sync_points = vec!["frame_start".to_owned()];
         for (place, stage) in S::all().enumerate() {
@@ -582,7 +691,12 @@ impl<S: Stage> Scheduler<S> {
             };
             let mut systems = Json::array();
             for index in order {
-                let Entry { system, is_sync_point, enabled, timing } = &self.entries[index];
+                let Entry {
+                    system,
+                    is_sync_point,
+                    enabled,
+                    timing,
+                } = &self.entries[index];
                 let runs_after = match (&self.schedule, &runs_before) {
                     (Some(schedule), Some(runs_before)) => {
                         self.describe_runs_after(index, &schedule.edges, runs_before)
@@ -609,7 +723,10 @@ impl<S: Stage> Scheduler<S> {
             }
             stages.set(stage.name(), systems);
             if stage.rules().changes_structure {
-                let points = self.entries.iter().filter(|entry| entry.is_sync_point && entry.system.stage == stage);
+                let points = self
+                    .entries
+                    .iter()
+                    .filter(|entry| entry.is_sync_point && entry.system.stage == stage);
                 sync_points.extend(points.map(|entry| entry.system.name.clone()));
                 sync_points.push(format!("{}.end", stage.name()));
             }

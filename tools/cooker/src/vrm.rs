@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use crate::format::AlphaMode;
 use crate::humanoid::{
-    Avatar, BONE_COUNT, BoneId, BoneMapping, Expression, ExpressionPreset, MorphBind, lower_letters_and_digits,
+    Avatar, BONE_COUNT, BoneId, BoneMapping, Expression, ExpressionPreset, MorphBind,
+    lower_letters_and_digits,
 };
 use crate::sidecar::BoneOverride;
 use crate::skeleton::{Joint, Skeleton};
@@ -43,7 +44,9 @@ impl Default for MaterialHint {
 
 impl MaterialHint {
     pub fn shade_luminance(&self) -> f32 {
-        self.shade_color.map_or(0.0, |color| 0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z)
+        self.shade_color.map_or(0.0, |color| {
+            0.2126 * color.x + 0.7152 * color.y + 0.0722 * color.z
+        })
     }
 }
 
@@ -57,7 +60,12 @@ struct RawMorphBind {
 
 impl Default for RawMorphBind {
     fn default() -> Self {
-        Self { node: -1, mesh: -1, morph_target: -1, weight_scale: 1.0 }
+        Self {
+            node: -1,
+            mesh: -1,
+            morph_target: -1,
+            weight_scale: 1.0,
+        }
     }
 }
 
@@ -129,7 +137,9 @@ fn read_mesh_morphs(reader: &mut JsonObjectReader) -> (Vec<String>, Vec<f32>) {
     read_target_names(reader, &mut names);
     let mut primitives: Vec<(usize, Vec<String>)> = Vec::new();
     reader.read_array("primitives", |primitive| {
-        let count = primitive.find("targets").map_or(0, |targets| targets.elements().len());
+        let count = primitive
+            .find("targets")
+            .map_or(0, |targets| targets.elements().len());
         let mut names = Vec::new();
         read_target_names(primitive, &mut names);
         primitives.push((count, names));
@@ -170,10 +180,18 @@ fn read_vrm1_material_hint(reader: &mut JsonObjectReader) -> MaterialHint {
     out
 }
 
-fn read_vrm1_expressions(group: &mut JsonObjectReader, is_custom: bool, expressions: &mut Vec<RawExpression>) {
+fn read_vrm1_expressions(
+    group: &mut JsonObjectReader,
+    is_custom: bool,
+    expressions: &mut Vec<RawExpression>,
+) {
     for name in group.keys() {
         let mut hint = RawExpression {
-            preset: if is_custom { None } else { ExpressionPreset::parse(name) },
+            preset: if is_custom {
+                None
+            } else {
+                ExpressionPreset::parse(name)
+            },
             custom_name: name.clone(),
             ..RawExpression::default()
         };
@@ -202,14 +220,20 @@ fn read_vrm1(reader: &mut JsonObjectReader, meta: &mut VrmMetadata) {
         humanoid.read_object("humanBones", |bones| {
             for key in bones.keys() {
                 if let Some(bone_id) = BoneId::parse(key) {
-                    bones.read_object(key, |bone| bone.read("node", &mut meta.bone_nodes[bone_id as usize]));
+                    bones.read_object(key, |bone| {
+                        bone.read("node", &mut meta.bone_nodes[bone_id as usize])
+                    });
                 }
             }
         });
     });
     reader.read_object("expressions", |expressions| {
-        expressions.read_object("preset", |group| read_vrm1_expressions(group, false, &mut meta.expressions));
-        expressions.read_object("custom", |group| read_vrm1_expressions(group, true, &mut meta.expressions));
+        expressions.read_object("preset", |group| {
+            read_vrm1_expressions(group, false, &mut meta.expressions)
+        });
+        expressions.read_object("custom", |group| {
+            read_vrm1_expressions(group, true, &mut meta.expressions)
+        });
     });
 }
 
@@ -219,11 +243,15 @@ fn read_vrm0_blend_shape_group(reader: &mut JsonObjectReader) -> RawExpression {
     reader.read("presetName", &mut preset_name);
     out.custom_name.clone_from(&preset_name);
     reader.read("name", &mut out.custom_name);
-    out.preset = ExpressionPreset::parse(&preset_name).or_else(|| ExpressionPreset::parse(&out.custom_name));
+    out.preset =
+        ExpressionPreset::parse(&preset_name).or_else(|| ExpressionPreset::parse(&out.custom_name));
     reader.read("isBinary", &mut out.is_binary);
     reader.read_array("binds", |bind| {
         // VRM 0.x stores the weight as a 0..100 percentage.
-        let mut parsed = RawMorphBind { weight_scale: 100.0, ..RawMorphBind::default() };
+        let mut parsed = RawMorphBind {
+            weight_scale: 100.0,
+            ..RawMorphBind::default()
+        };
         bind.read("mesh", &mut parsed.mesh);
         bind.read("index", &mut parsed.morph_target);
         bind.read("weight", &mut parsed.weight_scale);
@@ -298,7 +326,11 @@ fn read_vrm0_material(reader: &mut JsonObjectReader) -> MaterialHint {
         if shade.len() >= 3 {
             // VRM 0.x MToon colors are authored in sRGB (gamma) space.
             let to_linear = |value: f32| value.clamp(0.0, 1.0).powf(2.2);
-            hint.shade_color = Some(Vec3::new(to_linear(shade[0]), to_linear(shade[1]), to_linear(shade[2])));
+            hint.shade_color = Some(Vec3::new(
+                to_linear(shade[0]),
+                to_linear(shade[1]),
+                to_linear(shade[2]),
+            ));
         }
     });
     reader.read_object("textureProperties", |texture| {
@@ -332,7 +364,9 @@ fn read_vrm0(reader: &mut JsonObjectReader, meta: &mut VrmMetadata) {
     // Material properties line up with glTF materials[]; extra entries are ignored. A VRM 0.x MToon entry replaces the
     // hint read from the glTF material.
     let mut properties = Vec::new();
-    reader.read_array("materialProperties", |material| properties.push(read_vrm0_material(material)));
+    reader.read_array("materialProperties", |material| {
+        properties.push(read_vrm0_material(material))
+    });
     for (hint, property) in meta.material_hints.iter_mut().zip(properties) {
         if property.is_mtoon {
             *hint = property;
@@ -357,7 +391,9 @@ pub fn extract_vrm_metadata(gltf_json: &Json) -> Result<VrmMetadata> {
         meta.mesh_morph_names.push(names);
         meta.mesh_default_morph_weights.push(weights);
     });
-    gltf.read_array("materials", |material| meta.material_hints.push(read_vrm1_material_hint(material)));
+    gltf.read_array("materials", |material| {
+        meta.material_hints.push(read_vrm1_material_hint(material))
+    });
     gltf.read_object("extensions", |extensions| {
         if extensions.has("VRMC_vrm") {
             extensions.read_object("VRMC_vrm", |vrm| read_vrm1(vrm, &mut meta));
@@ -421,8 +457,17 @@ pub fn humanoid_faces_negative_z(
     if meta.is_vrm1 || node_names.len() != node_global_bind.len() || node_names.is_empty() {
         return false;
     }
-    let joints = node_names.iter().map(|name| Joint { name: name.clone(), ..Joint::default() }).collect();
-    let probe = Skeleton { joints, ..Skeleton::default() };
+    let joints = node_names
+        .iter()
+        .map(|name| Joint {
+            name: name.clone(),
+            ..Joint::default()
+        })
+        .collect();
+    let probe = Skeleton {
+        joints,
+        ..Skeleton::default()
+    };
     let mut avatar = Avatar::from_joint_names(&probe);
     if apply_bone_overrides(overrides, &probe, node_global_bind, &mut avatar).is_err() {
         return false; // build_avatar reports the wrong name.
@@ -460,7 +505,9 @@ fn map_explicit_bones(
         return;
     }
     for (slot, &node) in avatar.bones.iter_mut().zip(&meta.bone_nodes) {
-        let joint = usize::try_from(node).ok().and_then(|node| node_to_joint.get(&node));
+        let joint = usize::try_from(node)
+            .ok()
+            .and_then(|node| node_to_joint.get(&node));
         *slot = match joint {
             Some(&joint) if (joint as usize) < skeleton.joints.len() => {
                 BoneMapping::to_joint(skeleton, bind_model, joint as usize)
@@ -470,7 +517,11 @@ fn map_explicit_bones(
     }
 }
 
-fn cook_morph_bind(raw: &RawMorphBind, meshes: &[CookedGltfMesh], node_to_mesh: &[i32]) -> Option<MorphBind> {
+fn cook_morph_bind(
+    raw: &RawMorphBind,
+    meshes: &[CookedGltfMesh],
+    node_to_mesh: &[i32],
+) -> Option<MorphBind> {
     let mut mesh_index = raw.mesh;
     if mesh_index < 0 && raw.node >= 0 && (raw.node as usize) < node_to_mesh.len() {
         mesh_index = node_to_mesh[raw.node as usize];
@@ -480,8 +531,11 @@ fn cook_morph_bind(raw: &RawMorphBind, meshes: &[CookedGltfMesh], node_to_mesh: 
     if mesh.logical_path.is_empty() {
         return None;
     }
-    let morph_name =
-        if mesh.morph_names.is_empty() { String::new() } else { mesh.morph_names.get(morph_target)?.clone() };
+    let morph_name = if mesh.morph_names.is_empty() {
+        String::new()
+    } else {
+        mesh.morph_names.get(morph_target)?.clone()
+    };
     Some(MorphBind {
         mesh_path: mesh.logical_path.clone(),
         morph_name,
@@ -490,16 +544,26 @@ fn cook_morph_bind(raw: &RawMorphBind, meshes: &[CookedGltfMesh], node_to_mesh: 
     })
 }
 
-fn bind_vrm_expressions(meta: &VrmMetadata, meshes: &[CookedGltfMesh], node_to_mesh: &[i32], avatar: &mut Avatar) {
+fn bind_vrm_expressions(
+    meta: &VrmMetadata,
+    meshes: &[CookedGltfMesh],
+    node_to_mesh: &[i32],
+    avatar: &mut Avatar,
+) {
     for raw in &meta.expressions {
-        let binds = raw.morph_binds.iter().filter_map(|bind| cook_morph_bind(bind, meshes, node_to_mesh));
+        let binds = raw
+            .morph_binds
+            .iter()
+            .filter_map(|bind| cook_morph_bind(bind, meshes, node_to_mesh));
         let expression = Expression {
             preset: raw.preset,
             custom_name: raw.custom_name.clone(),
             is_binary: raw.is_binary,
             morph_binds: binds.collect(),
         };
-        if !expression.morph_binds.is_empty() || expression.preset == Some(ExpressionPreset::Neutral) {
+        if !expression.morph_binds.is_empty()
+            || expression.preset == Some(ExpressionPreset::Neutral)
+        {
             avatar.expressions.push(expression);
         }
     }
@@ -527,26 +591,38 @@ fn match_common_morph_name(morph_name: &str) -> Option<ExpressionPreset> {
     if let Some(direct) = P::parse(&name) {
         return Some(direct);
     }
-    if let Some((preset, _)) = WHOLE_NAMES.iter().find(|(_, names)| names.contains(&name.as_str())) {
+    if let Some((preset, _)) = WHOLE_NAMES
+        .iter()
+        .find(|(_, names)| names.contains(&name.as_str()))
+    {
         return Some(*preset);
     }
     if name.contains("blink") && !name.contains("left") && !name.contains("right") {
         return Some(P::Blink);
     }
-    WORDS.iter().find(|(_, words)| words.iter().any(|word| name.contains(word))).map(|(preset, _)| *preset)
+    WORDS
+        .iter()
+        .find(|(_, words)| words.iter().any(|word| name.contains(word)))
+        .map(|(preset, _)| *preset)
 }
 
 fn bind_expressions_by_morph_name(meshes: &[CookedGltfMesh], avatar: &mut Avatar) {
     for mesh in meshes.iter().filter(|mesh| !mesh.logical_path.is_empty()) {
         for (morph, morph_name) in mesh.morph_names.iter().enumerate() {
-            let Some(preset) = match_common_morph_name(morph_name) else { continue };
+            let Some(preset) = match_common_morph_name(morph_name) else {
+                continue;
+            };
             let bind = MorphBind {
                 mesh_path: mesh.logical_path.clone(),
                 morph_name: morph_name.clone(),
                 morph_index: morph as i32,
                 weight_scale: 1.0,
             };
-            match avatar.expressions.iter_mut().find(|expression| expression.preset == Some(preset)) {
+            match avatar
+                .expressions
+                .iter_mut()
+                .find(|expression| expression.preset == Some(preset))
+            {
                 Some(expression) => expression.morph_binds.push(bind),
                 None => avatar.expressions.push(Expression {
                     preset: Some(preset),
@@ -560,7 +636,9 @@ fn bind_expressions_by_morph_name(meshes: &[CookedGltfMesh], avatar: &mut Avatar
     if avatar.expression(ExpressionPreset::Blink).is_none() {
         let sides = [ExpressionPreset::BlinkLeft, ExpressionPreset::BlinkRight];
         let of_sides = sides.iter().filter_map(|&side| avatar.expression(side));
-        let morph_binds: Vec<_> = of_sides.flat_map(|expression| expression.morph_binds.clone()).collect();
+        let morph_binds: Vec<_> = of_sides
+            .flat_map(|expression| expression.morph_binds.clone())
+            .collect();
         if !morph_binds.is_empty() {
             avatar.expressions.push(Expression {
                 preset: Some(ExpressionPreset::Blink),
@@ -588,7 +666,13 @@ pub fn build_avatar(input: &AvatarInput) -> Result<Avatar> {
     let mut avatar = Avatar::from_joint_names(skeleton);
     avatar.turned_to_engine_forward = input.turned_to_engine_forward;
     let bind_model = skeleton.bind_model_matrices();
-    map_explicit_bones(meta, skeleton, input.node_to_joint, &bind_model, &mut avatar);
+    map_explicit_bones(
+        meta,
+        skeleton,
+        input.node_to_joint,
+        &bind_model,
+        &mut avatar,
+    );
     apply_bone_overrides(input.bone_overrides, skeleton, &bind_model, &mut avatar)?;
     avatar.measure_heights(&bind_model);
     let bind_pose_is_t_pose = meta.is_vrm0 || meta.is_vrm1;

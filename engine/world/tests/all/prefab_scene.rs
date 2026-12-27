@@ -63,30 +63,51 @@ fn focus() -> String {
 }
 fn barrel(content: &mut Content, root: &str) -> Option<EntityId> {
     let template = content.world.load_prefab(&prefab_path("turret")).unwrap();
-    content.world.entities().find_by_uuid(template.instance_uuid(uuid(root), uuid(BARREL)))
+    content
+        .world
+        .entities()
+        .find_by_uuid(template.instance_uuid(uuid(root), uuid(BARREL)))
 }
 fn saved(content: &Content, name: &str) -> Json {
     let scene = scene_to_json(&content.world);
-    let entry = scene.get("Entities").elements().iter().find(|entry| entry.str_or("Name", "") == name);
+    let entry = scene
+        .get("Entities")
+        .elements()
+        .iter()
+        .find(|entry| entry.str_or("Name", "") == name);
     entry.unwrap().get("Components").clone()
 }
 
 #[test]
 fn loading_brings_in_each_instance_and_saving_writes_only_its_root() {
     let mut content = turrets();
-    load_scene(&mut content.world, &scene_of(&[turret(FIRST, "TurretA", 3.0)])).unwrap();
+    load_scene(
+        &mut content.world,
+        &scene_of(&[turret(FIRST, "TurretA", 3.0)]),
+    )
+    .unwrap();
     assert_eq!(content.world.entities().count(), 2);
     let root = content.find(FIRST).unwrap();
     let place = content.world.expect::<Transform>(root).position;
-    assert_eq!((content.world.name_of(root), place.x, place.y), ("TurretA", 3.0, 0.0));
+    assert_eq!(
+        (content.world.name_of(root), place.x, place.y),
+        ("TurretA", 3.0, 0.0)
+    );
     assert!(content.world.has::<Mesh>(root));
     let of_first = barrel(&mut content, FIRST).unwrap();
-    assert_eq!(content.world.expect::<ChildOf>(of_first).parent.id, uuid(FIRST));
+    assert_eq!(
+        content.world.expect::<ChildOf>(of_first).parent.id,
+        uuid(FIRST)
+    );
 
     let scene = scene_to_json(&content.world);
     assert_eq!(scene.get("Entities").elements().len(), 1);
     let components = saved(&content, "TurretA");
-    assert!(components.contains("Prefab") && components.contains("Transform") && !components.contains("Mesh"));
+    assert!(
+        components.contains("Prefab")
+            && components.contains("Transform")
+            && !components.contains("Mesh")
+    );
     load_scene(&mut content.world, &scene).unwrap();
     assert!(content.world.entities().count() == 2 && barrel(&mut content, FIRST).is_some());
 }
@@ -94,13 +115,23 @@ fn loading_brings_in_each_instance_and_saving_writes_only_its_root() {
 #[test]
 fn an_instance_root_with_values_of_its_own_does_not_load() {
     let mut content = turrets();
-    content.world.spawn_with_uuid("Keeper", uuid(SECOND)).unwrap();
+    content
+        .world
+        .spawn_with_uuid("Keeper", uuid(SECOND))
+        .unwrap();
     let mut entry = turret(FIRST, "TurretA", 0.0);
-    entry.entry("Components").set("Mesh", json_object! { "CastShadows": false });
+    entry
+        .entry("Components")
+        .set("Mesh", json_object! { "CastShadows": false });
     let error = load_scene(&mut content.world, &scene_of(&[entry])).unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidData);
-    assert!(error.message.contains("holds only reference fields") && error.message.contains("Mesh.CastShadows"));
-    assert!(content.world.entities().count() == 1 && content.world.find_by_name("Keeper").is_some());
+    assert!(
+        error.message.contains("holds only reference fields")
+            && error.message.contains("Mesh.CastShadows")
+    );
+    assert!(
+        content.world.entities().count() == 1 && content.world.find_by_name("Keeper").is_some()
+    );
 }
 
 #[test]
@@ -111,12 +142,28 @@ fn a_scene_keeps_only_a_filled_link_list_of_an_instance_root() {
     let root = content.find(FIRST).unwrap();
     content.world.insert(root, GuardList::default());
     assert!(!saved(&content, "SpotterA").contains("GuardList"));
-    let guard = EntityRef { id: uuid(TARGET), ..EntityRef::default() };
-    content.world.insert(root, GuardList { guards: vec![guard] });
-    assert_eq!(saved(&content, "SpotterA").get("GuardList").to_compact_text(), r#"{"Guards":["Target"]}"#);
+    let guard = EntityRef {
+        id: uuid(TARGET),
+        ..EntityRef::default()
+    };
+    content.world.insert(
+        root,
+        GuardList {
+            guards: vec![guard],
+        },
+    );
+    assert_eq!(
+        saved(&content, "SpotterA")
+            .get("GuardList")
+            .to_compact_text(),
+        r#"{"Guards":["Target"]}"#
+    );
     let scene = scene_to_json(&content.world);
     load_scene(&mut content.world, &scene).unwrap();
-    let guards = &content.world.expect::<GuardList>(content.find(FIRST).unwrap()).guards;
+    let guards = &content
+        .world
+        .expect::<GuardList>(content.find(FIRST).unwrap())
+        .guards;
     assert_eq!((guards.len(), guards[0].id), (1, uuid(TARGET)));
 }
 
@@ -124,11 +171,17 @@ fn a_scene_keeps_only_a_filled_link_list_of_an_instance_root() {
 fn a_scene_with_a_missing_prefab_loads_and_keeps_the_place() {
     let mut content = turrets();
     let mut entry = turret(FIRST, "TurretA", 6.0);
-    entry.entry("Components").entry("Prefab").set("Path", "game://prefabs/missing.prefab.json");
+    entry
+        .entry("Components")
+        .entry("Prefab")
+        .set("Path", "game://prefabs/missing.prefab.json");
     let (loaded, lines) = capture(|| load_scene(&mut content.world, &scene_of(&[entry.clone()])));
     loaded.unwrap();
     assert!(!lines.is_empty() && content.world.entities().count() == 1);
-    assert_eq!(saved(&content, "TurretA").get("Prefab"), entry.get("Components").get("Prefab"));
+    assert_eq!(
+        saved(&content, "TurretA").get("Prefab"),
+        entry.get("Components").get("Prefab")
+    );
     let root = content.find(FIRST).unwrap();
     assert_eq!(content.world.expect::<Transform>(root).position.x, 6.0);
 }
@@ -136,8 +189,15 @@ fn a_scene_with_a_missing_prefab_loads_and_keeps_the_place() {
 #[test]
 fn hot_reload_adds_and_removes_whole_instances() {
     let mut content = turrets();
-    let [a, b] = [turret(FIRST, "TurretA", 0.0), turret(SECOND, "TurretB", 6.0)];
-    let files = [scene_of(std::slice::from_ref(&a)), scene_of(&[a, b.clone()]), scene_of(&[b])];
+    let [a, b] = [
+        turret(FIRST, "TurretA", 0.0),
+        turret(SECOND, "TurretB", 6.0),
+    ];
+    let files = [
+        scene_of(std::slice::from_ref(&a)),
+        scene_of(&[a, b.clone()]),
+        scene_of(&[b]),
+    ];
     load_scene(&mut content.world, &files[0]).unwrap();
     hot_reload_scene(&mut content.world, &files[1], Some(&files[0])).unwrap();
     assert_eq!(content.world.entities().count(), 4);
@@ -151,12 +211,19 @@ fn a_scene_sets_the_links_of_an_instance_root_and_nothing_else() {
     let mut content = turrets();
     let scene = scene_of(&[target(), spotter(Some(&focus()))]);
     let check = |content: &Content| {
-        let lens = content.world.expect::<DepthOfField>(content.find(FIRST).unwrap());
-        assert_eq!((lens.focus_target.id, lens.aperture_f_stop), (uuid(TARGET), 4.0));
+        let lens = content
+            .world
+            .expect::<DepthOfField>(content.find(FIRST).unwrap());
+        assert_eq!(
+            (lens.focus_target.id, lens.aperture_f_stop),
+            (uuid(TARGET), 4.0)
+        );
     };
     load_scene(&mut content.world, &scene).unwrap();
     check(&content);
-    let lens = saved(&content, "SpotterA").get("DepthOfField").to_compact_text();
+    let lens = saved(&content, "SpotterA")
+        .get("DepthOfField")
+        .to_compact_text();
     assert_eq!(lens, r#"{"FocusTarget":"Target"}"#);
     load_scene(&mut content.world, &scene_of(&[spotter(None)])).unwrap();
     assert!(!saved(&content, "SpotterA").contains("DepthOfField"));
@@ -167,7 +234,12 @@ fn a_scene_sets_the_links_of_an_instance_root_and_nothing_else() {
     hot_reload_scene(&mut reloaded.world, &scene, Some(&before)).unwrap();
     check(&reloaded);
 
-    let mut refusal = |lens: &str| message(load_scene(&mut content.world, &scene_of(&[target(), spotter(Some(lens))])));
+    let mut refusal = |lens: &str| {
+        message(load_scene(
+            &mut content.world,
+            &scene_of(&[target(), spotter(Some(lens))]),
+        ))
+    };
     let overriding = format!(r#"{{"FocusTarget": "{TARGET}", "ApertureFStop": 1.4}}"#);
     assert!(refusal(&overriding).contains("DepthOfField.ApertureFStop"));
     assert!(refusal("{}").contains("must name the reference fields"));
@@ -183,17 +255,31 @@ fn instance_edits_a_scene_cannot_hold_are_taken_out_and_made_again() {
     let world = &mut content.world;
     let mut edits = SceneEditSet::default();
     let lens = world.get_mut::<DepthOfField>(watcher).unwrap();
-    lens.focus_target = EntityRef { id: uuid(TARGET), ..EntityRef::default() };
+    lens.focus_target = EntityRef {
+        id: uuid(TARGET),
+        ..EntityRef::default()
+    };
     lens.aperture_f_stop = 8.0;
-    edits.record_fields(world, watcher, "DepthOfField", &["FocusTarget", "ApertureFStop"]);
-    world.get_mut::<Transform>(moved).unwrap().edit(|place| place.position.y = 2.5);
+    edits.record_fields(
+        world,
+        watcher,
+        "DepthOfField",
+        &["FocusTarget", "ApertureFStop"],
+    );
+    world
+        .get_mut::<Transform>(moved)
+        .unwrap()
+        .edit(|place| place.position.y = 2.5);
     edits.record_fields(world, moved, "Transform", &["Position"]);
     edits.record_component_removed(world, moved, "ChildOf");
 
     let taken = take_instance_edits(world, &*content.files, &mut edits);
     let of_watcher = &taken.find(uuid(FIRST)).unwrap().changed_fields;
     assert_eq!(
-        (of_watcher.len(), of_watcher["DepthOfField"].to_compact_text()),
+        (
+            of_watcher.len(),
+            of_watcher["DepthOfField"].to_compact_text()
+        ),
         (1, r#"{"ApertureFStop":8.0}"#.into())
     );
     let moved = id_of(world, moved);
@@ -201,12 +287,20 @@ fn instance_edits_a_scene_cannot_hold_are_taken_out_and_made_again() {
     assert!(of_barrel.changed_fields["Transform"].contains("Position"));
     assert!(of_barrel.removed_components.iter().eq(["ChildOf"]));
     assert_eq!(edits.iter().count(), 1);
-    assert!(edits.find(uuid(FIRST)).unwrap().changed_fields["DepthOfField"].contains("FocusTarget"));
+    assert!(
+        edits.find(uuid(FIRST)).unwrap().changed_fields["DepthOfField"].contains("FocusTarget")
+    );
 
     let mut again = turrets();
     load_scene(&mut again.world, &scene).unwrap();
     apply_instance_edits(&mut again.world, &taken).unwrap();
-    assert_eq!(again.world.expect::<DepthOfField>(again.find(FIRST).unwrap()).aperture_f_stop, 8.0);
+    assert_eq!(
+        again
+            .world
+            .expect::<DepthOfField>(again.find(FIRST).unwrap())
+            .aperture_f_stop,
+        8.0
+    );
     let moved = again.world.entities().find_by_uuid(moved).unwrap();
     assert_eq!(again.world.expect::<Transform>(moved).position.y, 2.5);
     assert!(!again.world.has::<ChildOf>(moved));
@@ -221,7 +315,10 @@ fn hot_reload_follows_an_entity_to_another_prefab_or_to_none() {
         [plain, turret(FIRST, "Thing", 1.0), spotter(None)].map(|entry| scene_of(&[entry]));
     let has = |content: &Content| {
         let thing = content.find(FIRST).unwrap();
-        (content.world.has::<Mesh>(thing), content.world.has::<Camera>(thing))
+        (
+            content.world.has::<Mesh>(thing),
+            content.world.has::<Camera>(thing),
+        )
     };
     load_scene(&mut content.world, &plain).unwrap();
     hot_reload_scene(&mut content.world, &as_turret, Some(&plain)).unwrap();
@@ -241,7 +338,11 @@ fn hot_reload_puts_back_the_prefabs_own_link_when_the_scene_drops_it() {
     let unlinked = scene_of(&[spotter(None), target()]);
     load_scene(&mut content.world, &linked).unwrap();
     let watcher = content.find(FIRST).unwrap();
-    content.world.get_mut::<DepthOfField>(watcher).unwrap().aperture_f_stop = 9.0;
+    content
+        .world
+        .get_mut::<DepthOfField>(watcher)
+        .unwrap()
+        .aperture_f_stop = 9.0;
     hot_reload_scene(&mut content.world, &unlinked, Some(&linked)).unwrap();
     let lens = content.world.expect::<DepthOfField>(watcher);
     assert!(!lens.focus_target.is_set() && lens.aperture_f_stop == 9.0);
@@ -250,7 +351,13 @@ fn hot_reload_puts_back_the_prefabs_own_link_when_the_scene_drops_it() {
 #[test]
 fn hot_reload_does_not_bring_back_what_is_gone_from_the_running_scene() {
     let mut content = turrets();
-    let scene = |x| scene_of(&[target(), turret(FIRST, "TurretA", x), turret(SECOND, "TurretB", 6.0)]);
+    let scene = |x| {
+        scene_of(&[
+            target(),
+            turret(FIRST, "TurretA", x),
+            turret(SECOND, "TurretB", 6.0),
+        ])
+    };
     load_scene(&mut content.world, &scene(0.0)).unwrap();
     for gone in [TARGET, FIRST] {
         let entity = content.find(gone).unwrap();
@@ -259,5 +366,9 @@ fn hot_reload_does_not_bring_back_what_is_gone_from_the_running_scene() {
     hot_reload_scene(&mut content.world, &scene(3.0), Some(&scene(0.0))).unwrap();
     assert!(content.find(TARGET).is_none() && content.find(FIRST).is_none());
     assert!(barrel(&mut content, SECOND).is_some() && content.world.entities().count() == 2);
-    fails(load_scene(&mut content.world, &parse("[]")), ErrorCode::InvalidData, "root");
+    fails(
+        load_scene(&mut content.world, &parse("[]")),
+        ErrorCode::InvalidData,
+        "root",
+    );
 }

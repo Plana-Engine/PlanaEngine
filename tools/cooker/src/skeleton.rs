@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::format::{self, AssetKind, Chunk, Cooked, MAX_SKELETON_JOINTS, SkeletonHeader, SkeletonJointRecord, chunk};
+use crate::format::{
+    self, AssetKind, Chunk, Cooked, MAX_SKELETON_JOINTS, SkeletonHeader, SkeletonJointRecord, chunk,
+};
 use crate::mmd_rig::MmdRig;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -43,14 +45,25 @@ pub struct Skeleton {
 impl Skeleton {
     /// -1 when no joint has the name.
     pub fn find_joint(&self, name: &str) -> i32 {
-        self.joints.iter().position(|joint| joint.name == name).map_or(-1, |index| index as i32)
+        self.joints
+            .iter()
+            .position(|joint| joint.name == name)
+            .map_or(-1, |index| index as i32)
     }
 
     pub fn bind_model_matrices(&self) -> Vec<Mat4> {
         let mut matrices: Vec<Mat4> = Vec::with_capacity(self.joints.len());
         for joint in &self.joints {
-            let local = Mat4::compose(joint.bind_translation, joint.bind_rotation, joint.bind_scale);
-            matrices.push(if joint.parent_index >= 0 { matrices[joint.parent_index as usize] * local } else { local });
+            let local = Mat4::compose(
+                joint.bind_translation,
+                joint.bind_rotation,
+                joint.bind_scale,
+            );
+            matrices.push(if joint.parent_index >= 0 {
+                matrices[joint.parent_index as usize] * local
+            } else {
+                local
+            });
         }
         matrices
     }
@@ -83,7 +96,11 @@ pub fn cook_skeleton_data(skeleton: &Skeleton, source_hash: Uuid) -> Result<Cook
         });
         names.push_str(&joint.name);
     }
-    let rig = if skeleton.mmd_rig.is_empty() { String::new() } else { skeleton.mmd_rig.to_json_text() };
+    let rig = if skeleton.mmd_rig.is_empty() {
+        String::new()
+    } else {
+        skeleton.mmd_rig.to_json_text()
+    };
     let mut chunks = vec![
         Chunk::new(chunk::SKELETON_HEADER, bytemuck::bytes_of(&header)),
         Chunk::new(chunk::SKELETON_JOINTS, bytemuck::cast_slice(&records)),
@@ -94,7 +111,8 @@ pub fn cook_skeleton_data(skeleton: &Skeleton, source_hash: Uuid) -> Result<Cook
     if !rig.is_empty() {
         chunks.push(Chunk::new(chunk::SKELETON_MMD_RIG, rig.as_bytes()));
     }
-    format::serialize_container(AssetKind::Skeleton, source_hash, &chunks).context("skeleton container")
+    format::serialize_container(AssetKind::Skeleton, source_hash, &chunks)
+        .context("skeleton container")
 }
 
 #[derive(Clone, Default)]
@@ -115,7 +133,10 @@ pub fn build_node_tree(node_children: &[Vec<usize>]) -> Result<NodeTree> {
                 bail!("node {node} has child {child}, but there are only {node_count} nodes");
             }
             if parents[child] >= 0 {
-                bail!("node {child} is a child of both node {} and node {node}", parents[child]);
+                bail!(
+                    "node {child} is a child of both node {} and node {node}",
+                    parents[child]
+                );
             }
             parents[child] = node as i32;
         }
@@ -128,9 +149,15 @@ pub fn build_node_tree(node_children: &[Vec<usize>]) -> Result<NodeTree> {
     }
     // With one parent per node, only the nodes of a loop cannot be reached from a root.
     if parents_first.len() != node_count {
-        bail!("{} nodes are in or below a loop of parents", node_count - parents_first.len());
+        bail!(
+            "{} nodes are in or below a loop of parents",
+            node_count - parents_first.len()
+        );
     }
-    Ok(NodeTree { parents, parents_first })
+    Ok(NodeTree {
+        parents,
+        parents_first,
+    })
 }
 
 /// A node between two joints is a joint too, so a joint's parent joint is always its parent node.
@@ -157,7 +184,11 @@ pub struct JointOrder {
 }
 
 /// `extra_joint_nodes` are further nodes that must be joints (VRM humanoid bones); negative ones are ignored.
-pub fn build_joint_order(tree: &NodeTree, skin_joints: &[Vec<usize>], extra_joint_nodes: &[i32]) -> Result<JointOrder> {
+pub fn build_joint_order(
+    tree: &NodeTree,
+    skin_joints: &[Vec<usize>],
+    extra_joint_nodes: &[i32],
+) -> Result<JointOrder> {
     if skin_joints.is_empty() {
         return Ok(JointOrder::default());
     }
@@ -195,7 +226,9 @@ pub fn build_joint_order(tree: &NodeTree, skin_joints: &[Vec<usize>], extra_join
             node = tree.parents[chain_node];
         }
         for &node in unplaced_chain.iter().rev() {
-            order.joint_of_node.insert(node, order.joint_nodes.len() as u32);
+            order
+                .joint_of_node
+                .insert(node, order.joint_nodes.len() as u32);
             order.joint_nodes.push(node);
         }
     }

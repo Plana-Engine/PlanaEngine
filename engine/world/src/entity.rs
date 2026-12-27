@@ -1,3 +1,4 @@
+use plana_core::bits::{BitReader, BitWriter, Packed};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue, kind_schema};
@@ -26,7 +27,10 @@ pub struct EntityRef {
 
 impl EntityRef {
     pub fn to(id: Uuid) -> Self {
-        Self { id, entity: EntityId::default() }
+        Self {
+            id,
+            entity: EntityId::default(),
+        }
     }
     pub fn is_set(&self) -> bool {
         self.id.is_valid()
@@ -39,12 +43,21 @@ impl PartialEq for EntityRef {
     }
 }
 
+impl Packed for EntityRef {
+    fn pack(&self, writer: &mut BitWriter, precision: f64) {
+        self.id.pack(writer, precision);
+    }
+    fn unpack(reader: &mut BitReader, precision: f64) -> Option<Self> {
+        Uuid::unpack(reader, precision).map(Self::to)
+    }
+}
+
 impl FieldValue for EntityRef {
     const KIND: FieldKind = FieldKind::EntityRef;
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(self.id.to_string())
     }
-    fn from_json(value: &Json) -> Result<Self> {
+    fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
         plana_core::reflect::read_uuid(value).map(Self::to)
     }
     fn schema() -> Json {

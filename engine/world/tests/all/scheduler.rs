@@ -7,11 +7,13 @@ use plana_core::json_object;
 use plana_world::components::{Camera, Transform};
 use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
-use plana_world::system::{Access, ScopeOrder, Stage, StageRules, System, SystemStage, WhilePaused};
-use plana_world::time::FixedTime;
+use plana_world::system::{
+    Access, ScopeOrder, Stage, StageRules, System, SystemStage, WhilePaused,
+};
+use plana_world::time::{FixedTime, TimePause};
 use plana_world::world::params::{MessageWriter, Messages, Res, ResMut, Sender, Taker};
 use plana_world::world::{Message, Request, World};
-use plana_world::{NamedEnum, Reflect, SystemParam, resource};
+use plana_world::{NamedEnum, Reflect, Resource, SystemParam};
 
 use crate::{fails, message};
 
@@ -28,18 +30,26 @@ struct PlayOnceRequest {
 }
 impl Request for PlayOnceRequest {}
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Resource)]
 struct StepClock {
     ticks: u64,
     elapsed_sec: f64,
 }
-resource!(StepClock, "StepClock");
 
 type Log = Rc<RefCell<Vec<String>>>;
 
-fn logging<'s>(systems: &'s mut Scheduler, log: &Log, name: &str, stage: SystemStage) -> &'s mut System {
+fn logging<'s>(
+    systems: &'s mut Scheduler,
+    log: &Log,
+    name: &str,
+    stage: SystemStage,
+) -> &'s mut System {
     let (log, line) = (log.clone(), name.to_owned());
-    systems.add(stage, move |_: &mut World| log.borrow_mut().push(line.clone())).named(name)
+    systems
+        .add(stage, move |_: &mut World| {
+            log.borrow_mut().push(line.clone());
+        })
+        .named(name)
 }
 fn build_error(add: impl FnOnce(&mut Scheduler)) -> String {
     let mut scheduler = Scheduler::default();
@@ -53,10 +63,16 @@ fn order_of(add: impl FnOnce(&mut Scheduler)) -> Vec<String> {
     order(&scheduler, PrePhysics)
 }
 fn order(scheduler: &Scheduler, stage: SystemStage) -> Vec<String> {
-    scheduler.stage_order(stage).into_iter().map(str::to_owned).collect()
+    scheduler
+        .stage_order(stage)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
 }
 
-use SystemStage::{Animation, Extract, FrameUpdate, Gameplay, Input, Physics, PostPhysics, PrePhysics};
+use SystemStage::{
+    Animation, Extract, FrameUpdate, Gameplay, Input, Physics, PostPhysics, PrePhysics,
+};
 
 #[test]
 fn after_and_before_decide_and_ties_keep_the_order_of_registration() {
@@ -70,12 +86,25 @@ fn after_and_before_decide_and_ties_keep_the_order_of_registration() {
     logging(&mut scheduler, &log, "engine.anim", Animation).after("game.d");
     scheduler.build().unwrap();
     assert!(scheduler.is_built());
-    assert_eq!(scheduler.stage_order(PrePhysics), ["game.a", "game.c", "game.d", "game.b"]);
+    assert_eq!(
+        scheduler.stage_order(PrePhysics),
+        ["game.a", "game.c", "game.d", "game.b"]
+    );
     let mut world = World::new(1);
     for stage in [Input, PrePhysics, Animation] {
         scheduler.run_stage(stage, &mut world).unwrap();
     }
-    assert_eq!(*log.borrow(), ["engine.input", "game.a", "game.c", "game.d", "game.b", "engine.anim"]);
+    assert_eq!(
+        *log.borrow(),
+        [
+            "engine.input",
+            "game.a",
+            "game.c",
+            "game.d",
+            "game.b",
+            "engine.anim"
+        ]
+    );
 }
 
 #[test]
@@ -93,10 +122,26 @@ fn a_tick_system_stops_in_a_pause_unless_it_says_it_runs_on() {
         scheduler.run_stage(Extract, &mut world).unwrap();
         log.take()
     };
-    assert_eq!(run_with(FixedTime::default()), ["play", "menu", "sync", "draw"]);
-    let paused = FixedTime { delta_sec: 0.0, ..FixedTime::default() };
-    assert_eq!(run_with(FixedTime { paused_by_game: true, ..paused.clone() }), ["menu", "sync", "draw"]);
-    assert_eq!(run_with(paused), ["sync", "draw"]);
+    assert_eq!(
+        run_with(FixedTime::default()),
+        ["play", "menu", "sync", "draw"]
+    );
+    let paused = FixedTime {
+        delta_sec: 0.0,
+        ..FixedTime::default()
+    };
+    assert_eq!(
+        run_with(FixedTime {
+            pause: TimePause::ByGame,
+            ..paused.clone()
+        }),
+        ["menu", "sync", "draw"]
+    );
+    let held = FixedTime {
+        pause: TimePause::ByTools,
+        ..paused
+    };
+    assert_eq!(run_with(held), ["sync", "draw"]);
 }
 
 #[test]
@@ -110,13 +155,18 @@ fn invalid_registrations_do_not_build() {
     let closure = build_error(|systems| {
         systems.add(Input, |_: &mut World| {});
     });
-    assert!(closure.contains("Input is a closure without a name"), "{closure}");
+    assert!(
+        closure.contains("Input is a closure without a name"),
+        "{closure}"
+    );
     let paused_frame = build_error(|systems| {
         logging(systems, &log, "a.draw", Extract).in_pause(WhilePaused::RunsInAnyPause);
     });
     assert!(paused_frame.contains("leave in_pause out"));
     let shared = build_error(|systems| {
-        systems.add(Input, |_: Query<&Transform>, _: Query<&mut Transform>| {}).named("a.twice");
+        systems
+            .add(Input, |_: Query<&Transform>, _: Query<&mut Transform>| {})
+            .named("a.twice");
     });
     assert!(shared.contains("two parameters for Transform"), "{shared}");
     let flush = build_error(|systems| {
@@ -143,15 +193,24 @@ fn use_clocks(mut clocks: Clocks) {
 #[test]
 fn a_function_gives_the_system_its_name() {
     let mut scheduler = Scheduler::default();
-    scheduler.add(Input, stop_clock).after(hold_clock).before(use_clocks);
+    scheduler
+        .add(Input, stop_clock)
+        .after(hold_clock)
+        .before(use_clocks);
     scheduler.add(Input, hold_clock).before(use_clocks);
     scheduler.add(Input, use_clocks);
     scheduler.build().unwrap();
-    assert_eq!(scheduler.stage_order(Input), ["all.hold_clock", "all.stop_clock", "all.use_clocks"]);
+    assert_eq!(
+        scheduler.stage_order(Input),
+        ["all.hold_clock", "all.stop_clock", "all.use_clocks"]
+    );
     let state = scheduler.inspect();
     let used = state.get("Stages").get("Input").at(2);
     assert_eq!(used.get("Reads").to_compact_text(), r#"["Transform"]"#);
-    assert_eq!(used.get("Writes").to_compact_text(), r#"["StepClock","Camera"]"#);
+    assert_eq!(
+        used.get("Writes").to_compact_text(),
+        r#"["StepClock","Camera"]"#
+    );
 }
 
 #[test]
@@ -163,7 +222,12 @@ fn a_schedule_that_does_not_build_runs_nothing() {
     let error = message(scheduler.run_stage(Input, &mut World::new(1)));
     assert!(error.contains("the system schedule does not build") && error.contains("a.typo"));
     assert!(log.borrow().is_empty());
-    assert!(scheduler.inspect().str_or("BuildError", "").contains("a.typo"));
+    assert!(
+        scheduler
+            .inspect()
+            .str_or("BuildError", "")
+            .contains("a.typo")
+    );
 
     let error = build_error(|systems| {
         logging(systems, &log, "a.early", Input).after("a.late");
@@ -176,7 +240,10 @@ fn a_schedule_that_does_not_build_runs_nothing() {
         logging(systems, &log, "a.free", Physics);
     });
     assert!(error.contains("cycle") && !error.contains("a.free"));
-    assert!(error.contains("'a.y' -> 'a.x' (after in a.x) -> 'a.y' (after in a.y)"), "{error}");
+    assert!(
+        error.contains("'a.y' -> 'a.x' (after in a.x) -> 'a.y' (after in a.y)"),
+        "{error}"
+    );
     build_error(|systems| {
         logging(systems, &log, "a.self", Input).before("a.self");
     });
@@ -197,10 +264,16 @@ fn systems_are_switched_off_and_removed() {
     scheduler.build().unwrap();
     assert_eq!(scheduler.stage_order(Input), ["engine.one"]);
     let state = scheduler.inspect();
-    assert_eq!((state.get("Built"), state.get("SystemCount")), (&Json::from(true), &Json::from(1)));
+    assert_eq!(
+        (state.get("Built"), state.get("SystemCount")),
+        (&Json::from(true), &Json::from(1))
+    );
     let stages = state.get("Stages");
     let of_input = stages.get("Input");
-    assert_eq!((of_input.elements().len(), of_input.at(0).str_or("Name", "")), (1, "engine.one"));
+    assert_eq!(
+        (of_input.elements().len(), of_input.at(0).str_or("Name", "")),
+        (1, "engine.one")
+    );
     assert_eq!(of_input.at(0).get("RunCount").as_i32(), Some(1));
     assert!(stages.get("Animation").is_empty());
 }
@@ -220,7 +293,10 @@ fn systems_read_and_write_components_and_resources() {
     let mover = world.spawn("Mover");
     world.insert(mover, Transform::default());
     world.set_resource(StepClock::default());
-    world.set_resource(FixedTime { delta_sec: 0.5, ..FixedTime::default() });
+    world.set_resource(FixedTime {
+        delta_sec: 0.5,
+        ..FixedTime::default()
+    });
     let mut scheduler = Scheduler::default();
     scheduler.add(PrePhysics, follow).named("game.move");
     scheduler.add(PrePhysics, tick).named("engine.clock");
@@ -242,14 +318,19 @@ fn requests_arrive_in_the_order_they_were_sent() {
     let seen = taken.clone();
     let mut scheduler = Scheduler::default();
     let take = move |mut taker: Taker<PlayOnceRequest>| {
-        seen.borrow_mut().extend(taker.take().iter().map(|request| request.value));
+        seen.borrow_mut()
+            .extend(taker.take().iter().map(|request| request.value));
     };
-    let send = |value| move |mut sender: Sender<PlayOnceRequest>| sender.send(PlayOnceRequest { value });
+    let send =
+        |value| move |mut sender: Sender<PlayOnceRequest>| sender.send(PlayOnceRequest { value });
     scheduler.add(PrePhysics, take).named("engine.take");
     scheduler.add(PrePhysics, send(1)).named("game.send");
     scheduler.add(PostPhysics, send(2)).named("game.late_send");
     scheduler.build().unwrap();
-    assert_eq!(scheduler.stage_order(PrePhysics), ["game.send", "engine.take"]);
+    assert_eq!(
+        scheduler.stage_order(PrePhysics),
+        ["game.send", "engine.take"]
+    );
     for _ in 0..2 {
         scheduler.run_stage(PrePhysics, &mut world).unwrap();
         scheduler.run_stage(PostPhysics, &mut world).unwrap();
@@ -261,24 +342,45 @@ fn requests_arrive_in_the_order_they_were_sent() {
     world.clear();
     assert!(world.take_requests::<PlayOnceRequest>().is_empty());
 
-    scheduler.add(Physics, |_: Taker<PlayOnceRequest>| {}).named("engine.take_too");
-    assert!(message(scheduler.build()).contains("taken by both 'engine.take' and 'engine.take_too'"));
+    scheduler
+        .add(Physics, |_: Taker<PlayOnceRequest>| {})
+        .named("engine.take_too");
+    assert!(
+        message(scheduler.build()).contains("taken by both 'engine.take' and 'engine.take_too'")
+    );
 }
 
 #[test]
 fn requests_are_sent_by_name_and_dropped_when_nobody_took_them_for_a_tick() {
     let mut world = World::new(1);
     let send = |world: &mut World, fields| world.send_request_json("PlayOnceRequest", &fields);
-    fails(send(&mut world, json_object! { "Value": 1 }), ErrorCode::NotFound, "PlayOnceRequest");
+    fails(
+        send(&mut world, json_object! { "Value": 1 }),
+        ErrorCode::NotFound,
+        "PlayOnceRequest",
+    );
     world.register_request::<PlayOnceRequest>();
-    assert!(world.request_types().iter().any(|info| info.name == "PlayOnceRequest"));
+    assert!(
+        world
+            .request_types()
+            .iter()
+            .any(|info| info.name == "PlayOnceRequest")
+    );
     send(&mut world, json_object! { "Value": 4 }).unwrap();
-    fails(send(&mut world, json_object! { "Count": 4 }), ErrorCode::InvalidData, "Count");
+    fails(
+        send(&mut world, json_object! { "Count": 4 }),
+        ErrorCode::InvalidData,
+        "Count",
+    );
     world.send_request(PlayOnceRequest { value: 5 });
     assert_eq!(world.end_request_tick(), [] as [(&str, usize); 0]);
     world.send_request(PlayOnceRequest { value: 6 });
     assert_eq!(world.end_request_tick(), [("PlayOnceRequest", 2)]);
-    let left: Vec<_> = world.take_requests::<PlayOnceRequest>().iter().map(|request| request.value).collect();
+    let left: Vec<_> = world
+        .take_requests::<PlayOnceRequest>()
+        .iter()
+        .map(|request| request.value)
+        .collect();
     assert_eq!(left, [6]);
     assert_eq!(world.end_request_tick(), [] as [(&str, usize); 0]);
 }
@@ -288,11 +390,27 @@ fn messages_are_read_by_name() {
     let mut world = World::new(1);
     assert!(world.messages_to_json("BumpMessage").is_err());
     world.register_message::<BumpMessage>();
-    assert!(world.message_types().iter().any(|info| info.name == "BumpMessage"));
-    assert!(world.request_types().iter().all(|info| info.name != "BumpMessage"));
+    assert!(
+        world
+            .message_types()
+            .iter()
+            .any(|info| info.name == "BumpMessage")
+    );
+    assert!(
+        world
+            .request_types()
+            .iter()
+            .all(|info| info.name != "BumpMessage")
+    );
     world.write_message(BumpMessage { strength: 2 });
     let this_tick = world.messages_to_json("BumpMessage").unwrap();
-    assert_eq!((this_tick.elements().len(), this_tick.at(0).get("Strength").as_i64()), (1, Some(2)));
+    assert_eq!(
+        (
+            this_tick.elements().len(),
+            this_tick.at(0).get("Strength").as_i64()
+        ),
+        (1, Some(2))
+    );
     world.clear_messages();
     assert!(world.messages::<BumpMessage>().is_empty());
 }
@@ -338,19 +456,29 @@ fn readers_of_a_message_run_after_its_writers() {
     let write = |mut bumps: MessageWriter<BumpMessage>| bumps.write(BumpMessage { strength: 2 });
     scheduler.add(PostPhysics, write).named("engine.writer");
     scheduler.build().unwrap();
-    assert_eq!(scheduler.stage_order(PostPhysics), ["engine.writer", "game.reader"]);
+    assert_eq!(
+        scheduler.stage_order(PostPhysics),
+        ["engine.writer", "game.reader"]
+    );
     for _ in 0..2 {
         world.clear_messages();
         scheduler.run_stage(PostPhysics, &mut world).unwrap();
     }
     assert_eq!(*seen.borrow(), [1, 1]);
-    scheduler.add(PrePhysics, |_: Messages<BumpMessage>| {}).named("game.early_reader");
+    scheduler
+        .add(PrePhysics, |_: Messages<BumpMessage>| {})
+        .named("game.early_reader");
     let error = message(scheduler.build());
     assert!(error.contains("game.early_reader") && error.contains("BumpMessage"));
 }
 
 /// A system that only declares what it reads and writes.
-fn with<'s>(systems: &'s mut Scheduler, name: &str, reads: &[&'static str], writes: &[&'static str]) -> &'s mut System {
+fn with<'s>(
+    systems: &'s mut Scheduler,
+    name: &str,
+    reads: &[&'static str],
+    writes: &[&'static str],
+) -> &'s mut System {
     in_stage(systems, PrePhysics, name, reads, writes)
 }
 fn in_stage<'s>(
@@ -363,8 +491,20 @@ fn in_stage<'s>(
     let system = systems.add(stage, |_: &mut World| {}).named(name);
     let access: &mut Access = &mut system.access;
     let is_message = |name: &str| name.ends_with("Message");
-    reads.iter().for_each(|name| if is_message(name) { access.read_message(name) } else { access.read(name) });
-    writes.iter().for_each(|name| if is_message(name) { access.write_message(name) } else { access.write(name) });
+    reads.iter().for_each(|name| {
+        if is_message(name) {
+            access.read_message(name);
+        } else {
+            access.read(name);
+        }
+    });
+    writes.iter().for_each(|name| {
+        if is_message(name) {
+            access.write_message(name);
+        } else {
+            access.write(name);
+        }
+    });
     system
 }
 const CLOCK: &[&str] = &["StepClock"];
@@ -378,10 +518,18 @@ fn a_reader_runs_after_the_writer_unless_it_says_before() {
     with(&mut scheduler, "game.look", CLOCK, &[]);
     with(&mut scheduler, "game.move", &[], CLOCK);
     scheduler.build().unwrap();
-    assert_eq!(scheduler.stage_order(PrePhysics), ["game.move", "game.look"]);
+    assert_eq!(
+        scheduler.stage_order(PrePhysics),
+        ["game.move", "game.look"]
+    );
     let state = scheduler.inspect();
     let runs_after = state.get("Stages").get("PrePhysics").at(1).get("RunsAfter");
-    assert_eq!(*runs_after, Json::Array(vec![json_object! { "System": "game.move", "Because": "reads StepClock" }]));
+    assert_eq!(
+        *runs_after,
+        Json::Array(vec![
+            json_object! { "System": "game.move", "Because": "reads StepClock" }
+        ])
+    );
 
     assert_eq!(
         order_of(|systems| {
@@ -407,8 +555,14 @@ fn shared_data_without_an_order_does_not_build() {
         with(systems, "game.b", OTHER, THIRD);
         with(systems, "game.c", THIRD, CLOCK);
     });
-    assert!(error.contains("ordering cycle in stage PrePhysics"), "{error}");
-    assert!(error.contains("(reads StepClock)") && error.contains("add .before"), "{error}");
+    assert!(
+        error.contains("ordering cycle in stage PrePhysics"),
+        "{error}"
+    );
+    assert!(
+        error.contains("(reads StepClock)") && error.contains("add .before"),
+        "{error}"
+    );
 
     let mut scheduler = Scheduler::default();
     with(&mut scheduler, "game.move", &[], CLOCK);
@@ -422,7 +576,10 @@ fn shared_data_without_an_order_does_not_build() {
     in_stage(&mut scheduler, PostPhysics, "game.hit", &[], BUMP);
     in_stage(&mut scheduler, PostPhysics, "game.fall", &[], BUMP);
     let error = message(scheduler.build());
-    assert!(error.contains("'game.move' and 'game.push'") && error.contains("'game.hit' and 'game.fall'"));
+    assert!(
+        error.contains("'game.move' and 'game.push'")
+            && error.contains("'game.hit' and 'game.fall'")
+    );
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
@@ -465,14 +622,23 @@ fn sync_points_apply_the_commands() {
     let mut scheduler = Scheduler::default();
     scheduler.add_sync_point("test.flush", PrePhysics);
     let queue = move |world: &mut World| world.commands().despawn(early);
-    scheduler.add(PrePhysics, queue).named("test.queue").before("test.flush");
+    scheduler
+        .add(PrePhysics, queue)
+        .named("test.queue")
+        .before("test.flush");
     let seen = Rc::new(Cell::new((false, false)));
     let kept = seen.clone();
     let read = move |world: &mut World| {
         world.commands().despawn(late);
-        kept.set((!world.entities().is_alive(early), world.entities().is_alive(late)));
+        kept.set((
+            !world.entities().is_alive(early),
+            world.entities().is_alive(late),
+        ));
     };
-    scheduler.add(PrePhysics, read).named("test.reader").after("test.flush");
+    scheduler
+        .add(PrePhysics, read)
+        .named("test.reader")
+        .after("test.flush");
     scheduler.run_stage(PrePhysics, &mut world).unwrap();
     assert_eq!(seen.get(), (true, true));
     assert!(!world.entities().is_alive(late));
@@ -493,7 +659,10 @@ fn sync_points_apply_the_commands() {
         "StateTransition.end",
     ];
     assert_eq!(*state.get("SyncPoints"), Json::from(expected.to_vec()));
-    assert_eq!(*state.get("Stages").get("PrePhysics").at(1).get("SyncPoint"), Json::from(true));
+    assert_eq!(
+        *state.get("Stages").get("PrePhysics").at(1).get("SyncPoint"),
+        Json::from(true)
+    );
 }
 
 /// The stages of another kind of world.
@@ -505,7 +674,10 @@ enum PanelStage {
 }
 impl Stage for PanelStage {
     fn rules(self) -> StageRules {
-        StageRules { on_fixed_tick: false, changes_structure: true }
+        StageRules {
+            on_fixed_tick: false,
+            changes_structure: true,
+        }
     }
 }
 
@@ -518,20 +690,31 @@ fn another_kind_of_world_has_stages_of_its_own() {
     let runs = Rc::new(Cell::new(0));
     let counted = runs.clone();
     let count = move |panels: Query<&Transform>| counted.set(panels.iter().count());
-    scheduler.add(PanelStage::Layout, count).named("panel.count");
+    scheduler
+        .add(PanelStage::Layout, count)
+        .named("panel.count");
     scheduler.add_sync_point("panel.flush", PanelStage::Draw);
     let spawn = move |world: &mut World| {
         world.commands().despawn(panel);
         world.spawn("Popup");
     };
-    scheduler.add(PanelStage::Draw, spawn).named("panel.spawn").before("panel.flush");
+    scheduler
+        .add(PanelStage::Draw, spawn)
+        .named("panel.spawn")
+        .before("panel.flush");
     scheduler.run_stage(PanelStage::Layout, &mut world).unwrap();
     scheduler.run_stage(PanelStage::Draw, &mut world).unwrap();
     assert_eq!(runs.get(), 1);
     assert!(!world.entities().is_alive(panel));
-    assert_eq!(scheduler.stage_order(PanelStage::Draw), ["panel.spawn", "panel.flush"]);
+    assert_eq!(
+        scheduler.stage_order(PanelStage::Draw),
+        ["panel.spawn", "panel.flush"]
+    );
     let state = scheduler.inspect();
-    assert!(state.get("Stages").contains("Layout") && state.get("Stages").get("Draw").elements().len() == 2);
+    assert!(
+        state.get("Stages").contains("Layout")
+            && state.get("Stages").get("Draw").elements().len() == 2
+    );
 }
 
 #[test]
@@ -546,11 +729,17 @@ fn a_system_that_writes_only_its_own_kind_of_entity_orders_itself() {
     camera(&mut scheduler, ScopeOrder::AfterOthers);
     mover(&mut scheduler);
     scheduler.build().unwrap();
-    assert_eq!(scheduler.stage_order(PrePhysics), ["game.move", "engine.camera"]);
+    assert_eq!(
+        scheduler.stage_order(PrePhysics),
+        ["game.move", "engine.camera"]
+    );
     let state = scheduler.inspect();
     let runs_after = state.get("Stages").get("PrePhysics").at(1).get("RunsAfter");
     assert_eq!(runs_after.elements().len(), 1);
-    assert_eq!(runs_after.at(0).str_or("Because", ""), "'engine.camera' writes Transform only with Camera");
+    assert_eq!(
+        runs_after.at(0).str_or("Because", ""),
+        "'engine.camera' writes Transform only with Camera"
+    );
 
     let camera_first = ["engine.camera", "game.move"];
     assert_eq!(
@@ -571,5 +760,8 @@ fn a_system_that_writes_only_its_own_kind_of_entity_orders_itself() {
         camera(systems, ScopeOrder::AfterOthers);
         with(systems, "game.shake", THIRD, OTHER);
     });
-    assert!(error.contains("'engine.camera' and 'game.shake'") && error.contains("both write Transform"));
+    assert!(
+        error.contains("'engine.camera' and 'game.shake'")
+            && error.contains("both write Transform")
+    );
 }

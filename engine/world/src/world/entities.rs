@@ -54,7 +54,8 @@ impl Entities {
         self.by_uuid.get(&uuid).copied()
     }
     pub fn make_ref(&self, entity: EntityId) -> EntityRef {
-        self.uuid(entity).map_or(EntityRef::default(), |id| EntityRef { id, entity })
+        self.uuid(entity)
+            .map_or(EntityRef::default(), |id| EntityRef { id, entity })
     }
     pub fn resolve(&self, reference: &EntityRef) -> Option<EntityId> {
         if self.uuid(reference.entity) == Some(reference.id) {
@@ -84,8 +85,14 @@ impl Entities {
 
     /// Every living entity, by index.
     pub fn all(&self) -> Vec<EntityId> {
-        self.visited.set(self.visited.get() + self.slots.len() as u64);
-        let living = |(index, slot): (u32, &Slot)| slot.uuid.map(|_| EntityId { index, generation: slot.generation });
+        self.visited
+            .set(self.visited.get() + self.slots.len() as u64);
+        let living = |(index, slot): (u32, &Slot)| {
+            slot.uuid.map(|_| EntityId {
+                index,
+                generation: slot.generation,
+            })
+        };
         (0..).zip(&self.slots).filter_map(living).collect()
     }
 
@@ -107,14 +114,20 @@ impl Entities {
         }
         let index = self.free.pop().map_or_else(
             || {
-                self.slots.push(Slot { generation: 1, uuid: None });
+                self.slots.push(Slot {
+                    generation: 1,
+                    uuid: None,
+                });
                 u32::try_from(self.slots.len() - 1).expect("fewer than 2^32 entities")
             },
             |Reverse(index)| index,
         );
         let slot = &mut self.slots[index as usize];
         slot.uuid = Some(uuid);
-        let entity = EntityId { index, generation: slot.generation };
+        let entity = EntityId {
+            index,
+            generation: slot.generation,
+        };
         self.by_uuid.insert(uuid, entity);
         Some(entity)
     }
@@ -136,12 +149,23 @@ impl Entities {
 
     /// Takes the saved entities; the seed, the machine and the visited count stay as they are now.
     pub(super) fn restore(&mut self, saved: &Self) {
-        *self = Self { seed: self.seed, local_peer: self.local_peer, visited: self.visited.clone(), ..saved.clone() };
+        *self = Self {
+            seed: self.seed,
+            local_peer: self.local_peer,
+            visited: self.visited.clone(),
+            ..saved.clone()
+        };
     }
 
     pub(super) fn clear(&mut self) {
-        self.slots.iter_mut().filter(|slot| slot.uuid.is_some()).for_each(Self::release);
-        self.free = (0..).zip(&self.slots).map(|(index, _)| Reverse(index)).collect();
+        self.slots
+            .iter_mut()
+            .filter(|slot| slot.uuid.is_some())
+            .for_each(Self::release);
+        self.free = (0..)
+            .zip(&self.slots)
+            .map(|(index, _)| Reverse(index))
+            .collect();
         self.by_uuid.clear();
         self.uuid_counter.set(0);
     }

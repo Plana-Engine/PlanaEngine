@@ -7,11 +7,13 @@ use std::ptr::NonNull;
 use crate::ufbx_sys as sys;
 pub use crate::ufbx_sys::{
     ufbx_anim as Anim, ufbx_anim_stack as AnimStack, ufbx_blend_channel as BlendChannel,
-    ufbx_blend_deformer as BlendDeformer, ufbx_blend_shape as BlendShape, ufbx_face as Face, ufbx_material as Material,
-    ufbx_material_fbx_maps__bindgen_ty_1__bindgen_ty_1 as FbxMaps, ufbx_material_map as MaterialMap,
-    ufbx_material_pbr_maps__bindgen_ty_1__bindgen_ty_1 as PbrMaps, ufbx_mesh as Mesh, ufbx_mesh_part as MeshPart,
-    ufbx_node as Node, ufbx_pose as Pose, ufbx_skin_cluster as SkinCluster, ufbx_skin_deformer as SkinDeformer,
-    ufbx_texture as Texture, ufbx_texture_file as TextureFile,
+    ufbx_blend_deformer as BlendDeformer, ufbx_blend_shape as BlendShape, ufbx_face as Face,
+    ufbx_material as Material, ufbx_material_fbx_maps__bindgen_ty_1__bindgen_ty_1 as FbxMaps,
+    ufbx_material_map as MaterialMap,
+    ufbx_material_pbr_maps__bindgen_ty_1__bindgen_ty_1 as PbrMaps, ufbx_mesh as Mesh,
+    ufbx_mesh_part as MeshPart, ufbx_node as Node, ufbx_pose as Pose,
+    ufbx_skin_cluster as SkinCluster, ufbx_skin_deformer as SkinDeformer, ufbx_texture as Texture,
+    ufbx_texture_file as TextureFile,
 };
 
 #[repr(C)]
@@ -67,7 +69,11 @@ impl Vec3 {
         [self.x, self.y, self.z]
     }
     pub fn scaled(self, by: f64) -> Self {
-        Self { x: self.x * by, y: self.y * by, z: self.z * by }
+        Self {
+            x: self.x * by,
+            y: self.y * by,
+            z: self.z * by,
+        }
     }
     pub fn normalized(self) -> Self {
         // SAFETY: a plain calculation.
@@ -88,9 +94,22 @@ impl Quat {
 
 impl Transform {
     pub const IDENTITY: Self = Self {
-        translation: Vec3 { x: 0.0, y: 0.0, z: 0.0 },
-        rotation: Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 },
-        scale: Vec3 { x: 1.0, y: 1.0, z: 1.0 },
+        translation: Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        rotation: Quat {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            w: 1.0,
+        },
+        scale: Vec3 {
+            x: 1.0,
+            y: 1.0,
+            z: 1.0,
+        },
     };
 }
 
@@ -262,7 +281,13 @@ impl MaterialMap {
 // SAFETY of these three: the union holds the maps under any name.
 impl Material {
     pub fn is_double_sided(&self) -> bool {
-        unsafe { self.features.__bindgen_anon_1.__bindgen_anon_1.double_sided.enabled }
+        unsafe {
+            self.features
+                .__bindgen_anon_1
+                .__bindgen_anon_1
+                .double_sided
+                .enabled
+        }
     }
 }
 
@@ -297,7 +322,11 @@ impl TextureFile {
     pub fn embedded(&self) -> &[u8] {
         let content = &self.content;
         // SAFETY: ufbx points at `size` bytes that live as long as the scene.
-        if content.size == 0 { &[] } else { unsafe { std::slice::from_raw_parts(content.data.cast(), content.size) } }
+        if content.size == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(content.data.cast(), content.size) }
+        }
     }
 }
 
@@ -318,7 +347,8 @@ impl Mesh {
     pub fn triangulate<'a>(&self, face: u32, corners: &'a mut [u32]) -> &'a [u32] {
         let face = self.faces[face as usize];
         // SAFETY: ufbx writes no more than the length it is given.
-        let triangles = unsafe { sys::ufbx_triangulate_face(corners.as_mut_ptr(), corners.len(), self, face) };
+        let triangles =
+            unsafe { sys::ufbx_triangulate_face(corners.as_mut_ptr(), corners.len(), self, face) };
         &corners[..triangles as usize * 3]
     }
 }
@@ -372,20 +402,29 @@ impl Scene {
             let mut options: sys::ufbx_load_opts = std::mem::zeroed();
             options.target_axes = sys::ufbx_axes_right_handed_y_up;
             options.target_unit_meters = 1.0;
-            options.space_conversion = sys::ufbx_space_conversion::UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
+            options.space_conversion =
+                sys::ufbx_space_conversion::UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
             options.geometry_transform_handling =
                 sys::ufbx_geometry_transform_handling::UFBX_GEOMETRY_TRANSFORM_HANDLING_MODIFY_GEOMETRY;
-            options.inherit_mode_handling = sys::ufbx_inherit_mode_handling::UFBX_INHERIT_MODE_HANDLING_COMPENSATE;
+            options.inherit_mode_handling =
+                sys::ufbx_inherit_mode_handling::UFBX_INHERIT_MODE_HANDLING_COMPENSATE;
             options.use_blender_pbr_material = true;
             options.generate_missing_normals = true;
             options.normalize_normals = true;
             options.clean_skin_weights = true;
             let mut error: sys::ufbx_error = std::mem::zeroed();
-            let scene = sys::ufbx_load_memory(bytes.as_ptr().cast(), bytes.len(), &raw const options, &raw mut error);
+            let scene = sys::ufbx_load_memory(
+                bytes.as_ptr().cast(),
+                bytes.len(),
+                &raw const options,
+                &raw mut error,
+            );
             NonNull::new(scene).map(Self).ok_or_else(|| {
                 let mut message = [0 as c_char; 512];
                 sys::ufbx_format_error(message.as_mut_ptr(), message.len(), &raw const error);
-                CStr::from_ptr(message.as_ptr()).to_string_lossy().into_owned()
+                CStr::from_ptr(message.as_ptr())
+                    .to_string_lossy()
+                    .into_owned()
             })
         }
     }

@@ -45,7 +45,10 @@ impl SceneEntry {
         let mut name = String::new();
         let mut components = Json::object();
         if entry.has("Tag") {
-            entry.fail("Tag", "is now the Tag component; run scripts/content/migrate_scenes.py on the scene");
+            entry.fail(
+                "Tag",
+                "is now the Tag component; run scripts/content/migrate_scenes.py on the scene",
+            );
         }
         entry.read("Uuid", &mut uuid);
         entry.read("Name", &mut name);
@@ -59,11 +62,17 @@ impl SceneEntry {
             let problem = if entry.has("Uuid") {
                 format!("'{uuid}' is not a valid uuid")
             } else {
-                format!("is missing: entity '{name}' has no uuid, so it needs a name no other entity of the file has")
+                format!(
+                    "is missing: entity '{name}' has no uuid, so it needs a name no other entity of the file has"
+                )
             };
             entry.fail("Uuid", problem);
         }
-        Self { uuid: parsed.unwrap_or_default(), name, components }
+        Self {
+            uuid: parsed.unwrap_or_default(),
+            name,
+            components,
+        }
     }
 }
 
@@ -81,7 +90,11 @@ impl SceneFile {
                 version.map_or_else(|| "none".to_owned(), Json::to_compact_text)
             );
         }
-        let mut file = Self { name: "untitled".to_owned(), required_game_module: String::new(), entities: Vec::new() };
+        let mut file = Self {
+            name: "untitled".to_owned(),
+            required_game_module: String::new(),
+            entities: Vec::new(),
+        };
         let mut reader = JsonObjectReader::new(root, "scene");
         reader.skip("SchemaVersion");
         reader.read("SceneName", &mut file.name);
@@ -89,7 +102,9 @@ impl SceneFile {
         if !reader.has("Entities") {
             reader.fail("Entities", "is required");
         }
-        reader.read_array("Entities", |entry| file.entities.push(SceneEntry::read(entry)));
+        reader.read_array("Entities", |entry| {
+            file.entities.push(SceneEntry::read(entry));
+        });
         reader.finish()?;
         Ok(file)
     }
@@ -123,12 +138,23 @@ impl SceneEntry {
         if !self.components.contains("Prefab") {
             return Ok(());
         }
-        let own = self.components.members().iter().filter(|(component, _)| !is_instance_root_component(component));
+        let own = self
+            .components
+            .members()
+            .iter()
+            .filter(|(component, _)| !is_instance_root_component(component));
         for (component, fields) in own {
             if !fields.is_object() || fields.is_empty() {
-                bail!("entity {}: {component} must name the reference fields it sets", self.uuid);
+                bail!(
+                    "entity {}: {component} must name the reference fields it sets",
+                    self.uuid
+                );
             }
-            if let Some(key) = fields.members().keys().find(|key| !is_link_field(source, component, key)) {
+            if let Some(key) = fields
+                .members()
+                .keys()
+                .find(|key| !is_link_field(source, component, key))
+            {
                 bail!(
                     "entity {} is a prefab instance root, so besides Transform, ChildOf and Prefab it holds only \
                      reference fields (links to other entities), not {component}.{key} (change the prefab file)",
@@ -146,14 +172,25 @@ struct PlacedPrefab {
 }
 
 fn apply_saved_components(world: &mut World, entity: EntityId, components: &Json) -> Result<()> {
-    world.patch_components_json(entity, components, FieldFilter::Saved).map_err(|error| Error::invalid(error.message))
+    world
+        .patch_components_json(entity, components, FieldFilter::Saved)
+        .map_err(|error| Error::invalid(error.message))
 }
 
-fn spawn_entry(world: &mut World, entry: &SceneEntry, placed: &mut Vec<PlacedPrefab>) -> Result<()> {
-    let created = world.spawn_with_uuid(&entry.name, entry.uuid).unwrap_or_default();
+fn spawn_entry(
+    world: &mut World,
+    entry: &SceneEntry,
+    placed: &mut Vec<PlacedPrefab>,
+) -> Result<()> {
+    let created = world
+        .spawn_with_uuid(&entry.name, entry.uuid)
+        .unwrap_or_default();
     let mut components = entry.components.clone();
     if components.contains("Prefab") {
-        placed.push(PlacedPrefab { root: created, scene_references: take_scene_references(&mut components) });
+        placed.push(PlacedPrefab {
+            root: created,
+            scene_references: take_scene_references(&mut components),
+        });
     }
     apply_saved_components(world, created, &components)
 }
@@ -162,7 +199,9 @@ fn spawn_entry(world: &mut World, entry: &SceneEntry, placed: &mut Vec<PlacedPre
 /// entry, so it is whole again once the prefab is, and the rest of the scene opens.
 fn expand_placed_prefabs(world: &mut World, placed: &[PlacedPrefab]) -> Vec<String> {
     let mut expand = |placed: &PlacedPrefab| {
-        let problem = world.expand_prefab_instance(placed.root, &placed.scene_references).err()?;
+        let problem = world
+            .expand_prefab_instance(placed.root, &placed.scene_references)
+            .err()?;
         Some(format!(
             "entity '{}' ({}) is in the scene without what its prefab holds: {problem}",
             world.name_of(placed.root),
@@ -172,24 +211,36 @@ fn expand_placed_prefabs(world: &mut World, placed: &[PlacedPrefab]) -> Vec<Stri
     placed.iter().filter_map(&mut expand).collect()
 }
 
-fn spawn_entries(world: &mut World, entries: &[SceneEntry], after: &InstanceEdits) -> Result<Vec<String>> {
+fn spawn_entries(
+    world: &mut World,
+    entries: &[SceneEntry],
+    after: &InstanceEdits,
+) -> Result<Vec<String>> {
     let mut placed = Vec::new();
-    entries.iter().try_for_each(|entry| spawn_entry(world, entry, &mut placed))?;
+    entries
+        .iter()
+        .try_for_each(|entry| spawn_entry(world, entry, &mut placed))?;
     let missing = expand_placed_prefabs(world, &placed);
     after(world)?;
     Ok(missing)
 }
 
 fn check_hierarchy(world: &World) -> Result<()> {
-    for (entity, child_of) in
-        world.query::<(EntityId, &ChildOf)>().into_iter().filter(|(_, child_of)| child_of.parent.is_set())
+    for (entity, child_of) in world
+        .query::<(EntityId, &ChildOf)>()
+        .into_iter()
+        .filter(|(_, child_of)| child_of.parent.is_set())
     {
         let uuid = world.entities().uuid(entity).unwrap_or_default();
         if let Some(root_only) = world.find_root_only(entity) {
-            bail!("entity {uuid} has ChildOf but its {root_only} component only works on an entity without a parent");
+            bail!(
+                "entity {uuid} has ChildOf but its {root_only} component only works on an entity without a parent"
+            );
         }
         if world.entities().find_by_uuid(child_of.parent.id).is_some() {
-            world.check_parent(entity, child_of.parent.id).context(format!("entity {uuid}"))?;
+            world
+                .check_parent(entity, child_of.parent.id)
+                .context(format!("entity {uuid}"))?;
         }
     }
     Ok(())
@@ -238,7 +289,9 @@ pub fn load_scene_with(world: &mut World, file: &Json, edits: &InstanceEdits) ->
 
     world.clear();
     world.scene_name.clone_from(&file.name);
-    world.required_game_module.clone_from(&file.required_game_module);
+    world
+        .required_game_module
+        .clone_from(&file.required_game_module);
     world.prefabs = staging.prefabs;
     for problem in spawn_entries(world, &file.entities, edits)? {
         error!("Scene '{}': {problem}", file.name);
@@ -253,14 +306,25 @@ pub fn load_scene_file(world: &mut World, files: &dyn Files, path: &str) -> Resu
 }
 
 fn instance_members(world: &World) -> BTreeSet<Uuid> {
-    world.query::<(EntityId, &Prefab)>().into_iter().flat_map(|(root, _)| world.prefab_instance_members(root)).collect()
+    world
+        .query::<(EntityId, &Prefab)>()
+        .into_iter()
+        .flat_map(|(root, _)| world.prefab_instance_members(root))
+        .collect()
 }
 
 /// What an instance's prefab says about its root.
 fn prefab_root_components(world: &World, root: EntityId) -> Json {
-    let template = world.get::<Prefab>(root).and_then(|marker| world.prefabs.find(&marker.path));
+    let template = world
+        .get::<Prefab>(root)
+        .and_then(|marker| world.prefabs.find(&marker.path));
     let uuid = world.entities().uuid(root).unwrap_or_default();
-    template.map_or_else(Json::object, |template| template.instance_entities(world, uuid).swap_remove(0).components)
+    template.map_or_else(Json::object, |template| {
+        template
+            .instance_entities(world, uuid)
+            .swap_remove(0)
+            .components
+    })
 }
 
 pub fn scene_to_json(world: &World) -> Json {
@@ -274,7 +338,10 @@ pub fn scene_to_json(world: &World) -> Json {
         .filter(|(uuid, _)| !from_prefabs.contains(uuid))
         .collect();
     entries.sort_unstable();
-    let entities = entries.into_iter().map(|(_, entity)| make_scene_entry(world, entity)).collect();
+    let entities = entries
+        .into_iter()
+        .map(|(_, entity)| make_scene_entry(world, entity))
+        .collect();
     let mut root = json_object! {
         "SchemaVersion": SCHEMA_VERSION, "SceneName": &world.scene_name, "Entities": Json::Array(entities),
     };
@@ -312,8 +379,14 @@ pub fn scene_components_of(world: &World, entity: EntityId, serialized: &Json) -
             continue;
         }
         let prefab_fields = from_prefab.get(component);
-        for (key, value) in fields.members().iter().filter(|(key, _)| is_link_field(world, component, key)) {
-            let same = prefab_fields.find(key).map_or_else(|| is_unset(value), |prefab| prefab == value);
+        for (key, value) in fields
+            .members()
+            .iter()
+            .filter(|(key, _)| is_link_field(world, component, key))
+        {
+            let same = prefab_fields
+                .find(key)
+                .map_or_else(|| is_unset(value), |prefab| prefab == value);
             if !same {
                 kept.entry_object(component).set(key, value.clone());
             }

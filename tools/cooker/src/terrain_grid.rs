@@ -4,7 +4,9 @@ use std::path::Path;
 
 use crate::files::{self, path_text};
 use crate::format;
-use crate::format::{Directory, LodSlice, MeshHeader, StaticVertex, SubmeshRecord, chunk, read_pod, read_pods};
+use crate::format::{
+    Directory, LodSlice, MeshHeader, StaticVertex, SubmeshRecord, chunk, read_pod, read_pods,
+};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4, max, min};
@@ -58,21 +60,34 @@ fn read_mesh(file: &Path) -> Result<TerrainMesh> {
     let (Some(submeshes), Some(vertices), Some(indices)) = (submeshes, vertices, indices) else {
         bail!("a table of the mesh is cut short");
     };
-    let sizes = [header.submesh_count as usize, header.total_vertex_count as usize, header.total_index_count as usize];
+    let sizes = [
+        header.submesh_count as usize,
+        header.total_vertex_count as usize,
+        header.total_index_count as usize,
+    ];
     if sizes != [submeshes.len(), vertices.len(), indices.len()] {
         bail!("the tables of the mesh do not match its header");
     }
     for submesh in &submeshes {
         let last_vertex = u64::from(submesh.base_vertex) + u64::from(submesh.vertex_count);
-        let lods = submesh.lods.get(..submesh.lod_count as usize).filter(|lods| !lods.is_empty());
+        let lods = submesh
+            .lods
+            .get(..submesh.lod_count as usize)
+            .filter(|lods| !lods.is_empty());
         if last_vertex > vertices.len() as u64
-            || !lods.is_some_and(|lods| lods.iter().all(|slice| is_inside(slice, submesh, &indices)))
+            || !lods
+                .is_some_and(|lods| lods.iter().all(|slice| is_inside(slice, submesh, &indices)))
         {
             bail!("a submesh has a bad LOD count, vertex range or index range");
         }
     }
     let [high, low] = directory.header.content_hash;
-    Ok(TerrainMesh { content_hash: Uuid { high, low }, vertices, indices, submeshes })
+    Ok(TerrainMesh {
+        content_hash: Uuid { high, low },
+        vertices,
+        indices,
+        submeshes,
+    })
 }
 
 fn node_matrix(values: Option<&[plana_core::json::Json]>) -> Result<Mat4> {
@@ -94,14 +109,22 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
     } else {
         Ok(plana_core::json::Json::object())
     };
-    let manifest = manifest
-        .map_err(|_| Error::new(ErrorCode::IoFailed, format!("cannot read the cooked assets in '{folder}'")))?;
+    let manifest = manifest.map_err(|_| {
+        Error::new(
+            ErrorCode::IoFailed,
+            format!("cannot read the cooked assets in '{folder}'"),
+        )
+    })?;
     let model = manifest.get("models").get(model_key);
     if model.is_null() {
-        let message = format!("the terrain model '{model_key}' is not in '{folder}'; cook it first");
+        let message =
+            format!("the terrain model '{model_key}' is not in '{folder}'; cook it first");
         return Err(Error::new(ErrorCode::NotFound, message));
     }
-    let mut terrain = CookedTerrain { triangles: Vec::new(), identity: Vec::new() };
+    let mut terrain = CookedTerrain {
+        triangles: Vec::new(),
+        identity: Vec::new(),
+    };
     for node in model.get("nodes").elements() {
         let mesh_key = node.str_or("mesh", "");
         let cooked_path = Path::new(files::cooked_path_of(manifest.get("assets").get(mesh_key)));
@@ -112,14 +135,21 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
         })?;
         let matrix = node.find("matrix").map(plana_core::json::Json::elements);
         let local_to_model = node_matrix(matrix)?;
-        terrain.identity.extend_from_slice(mesh.content_hash.to_string().as_bytes());
-        terrain.identity.extend_from_slice(bytemuck::bytes_of(&local_to_model.to_columns()));
+        terrain
+            .identity
+            .extend_from_slice(mesh.content_hash.to_string().as_bytes());
+        terrain
+            .identity
+            .extend_from_slice(bytemuck::bytes_of(&local_to_model.to_columns()));
         for submesh in &mesh.submeshes {
             let finest = submesh.lods[0];
             for offset in 0..finest.index_count {
-                let vertex = submesh.base_vertex + mesh.indices[(finest.first_index + offset) as usize];
+                let vertex =
+                    submesh.base_vertex + mesh.indices[(finest.first_index + offset) as usize];
                 let [x, y, z] = mesh.vertices[vertex as usize].position;
-                terrain.triangles.push((local_to_model * Vec4::new(x, y, z, 1.0)).xyz());
+                terrain
+                    .triangles
+                    .push((local_to_model * Vec4::new(x, y, z, 1.0)).xyz());
             }
         }
     }
@@ -153,7 +183,8 @@ fn raise_ground(terrain: &mut WaterTerrain, face: &[Vec3]) {
             if weight_b < -SLACK || weight_c < -SLACK || weight_b + weight_c > 1.0 + SLACK {
                 continue;
             }
-            let height = face[0].y + weight_b * (face[1].y - face[0].y) + weight_c * (face[2].y - face[0].y);
+            let height =
+                face[0].y + weight_b * (face[1].y - face[0].y) + weight_c * (face[2].y - face[0].y);
             let index = row as usize * terrain.cell_count_x as usize + column as usize;
             let ground = &mut terrain.ground_heights_m[index];
             *ground = Some(max(ground.unwrap_or(height), height));
@@ -173,7 +204,11 @@ pub fn measure_terrain(triangles: &[Vec3], cell_size_m: f32) -> Result<WaterTerr
         high = high.max(corner);
     }
     let count = |low: f32, high: f32| {
-        if triangles.is_empty() { 0.0 } else { (f64::from((high - low) / cell_size_m) + 1e-3).floor() }
+        if triangles.is_empty() {
+            0.0
+        } else {
+            (f64::from((high - low) / cell_size_m) + 1e-3).floor()
+        }
     };
     let (count_x, count_z) = (count(low.x, high.x), count(low.z, high.z));
     if count_x < 1.0 || count_z < 1.0 || count_x * count_z > MAX_CELLS as f64 {
@@ -189,7 +224,10 @@ pub fn measure_terrain(triangles: &[Vec3], cell_size_m: f32) -> Result<WaterTerr
         min_xz_m: Vec2::new(low.x, low.z),
         ground_heights_m: Vec::new(),
     };
-    terrain.ground_heights_m.resize(terrain.cell_count_x as usize * terrain.cell_count_z as usize, None);
+    terrain.ground_heights_m.resize(
+        terrain.cell_count_x as usize * terrain.cell_count_z as usize,
+        None,
+    );
     for face in triangles.as_chunks::<3>().0 {
         raise_ground(&mut terrain, face);
     }

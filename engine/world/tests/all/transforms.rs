@@ -3,8 +3,8 @@ use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_world::components::{
-    ANIMATION_WRITE, BoneSocket, BoneSocketRuntime, ChildOf, GlobalTransform, GlobalVisibility, Transform, Visibility,
-    VisibilityMode,
+    ANIMATION_WRITE, BoneSocket, BoneSocketRuntime, ChildOf, GlobalTransform, GlobalVisibility,
+    Transform, Visibility, VisibilityMode,
 };
 use plana_world::entity::EntityId;
 use plana_world::world::{MAX_PARENT_DEPTH, World};
@@ -15,7 +15,10 @@ fn global(world: &World, entity: EntityId) -> &GlobalTransform {
     world.expect(entity)
 }
 fn move_x(world: &mut World, entity: EntityId, x: f64) {
-    world.get_mut::<Transform>(entity).unwrap().edit(|local| local.position.x = x);
+    world
+        .get_mut::<Transform>(entity)
+        .unwrap()
+        .edit(|local| local.position.x = x);
 }
 fn show(world: &mut World, entity: EntityId, value: VisibilityMode) {
     world.insert(entity, Visibility { value });
@@ -31,9 +34,15 @@ fn a_parent_is_refused_when_the_subtree_would_end_too_deep() {
     let deep = |place: usize| id_of(&world, deep[place]);
 
     world.check_parent(leaf, deep(max - 1)).unwrap();
-    world.check_parent(EntityId::default(), deep(max - 1)).unwrap();
+    world
+        .check_parent(EntityId::default(), deep(max - 1))
+        .unwrap();
     world.check_parent(branch[0], deep(max - 4)).unwrap();
-    fails(world.check_parent(branch[0], deep(max - 3)), ErrorCode::InvalidData, "deepest descendant");
+    fails(
+        world.check_parent(branch[0], deep(max - 3)),
+        ErrorCode::InvalidData,
+        "deepest descendant",
+    );
     world.check_parent(branch[2], deep(max - 3)).unwrap();
 }
 
@@ -43,10 +52,22 @@ fn a_parent_is_refused_in_a_cycle_too_deep_or_not_alive() {
     let chain = spawn_chain(&mut world, "Chain", MAX_PARENT_DEPTH + 1);
     let leaf = world.spawn("Leaf");
     world.check_parent(leaf, Uuid::default()).unwrap();
-    fails(world.check_parent(chain[0], id_of(&world, chain[2])), ErrorCode::InvalidData, "cycle");
-    fails(world.check_parent(leaf, id_of(&world, *chain.last().unwrap())), ErrorCode::InvalidData, "deeper than");
+    fails(
+        world.check_parent(chain[0], id_of(&world, chain[2])),
+        ErrorCode::InvalidData,
+        "cycle",
+    );
+    fails(
+        world.check_parent(leaf, id_of(&world, *chain.last().unwrap())),
+        ErrorCode::InvalidData,
+        "deeper than",
+    );
     let gone = Uuid::from_name("not-spawned");
-    fails(world.check_parent(leaf, gone), ErrorCode::InvalidData, "is not an alive entity");
+    fails(
+        world.check_parent(leaf, gone),
+        ErrorCode::InvalidData,
+        "is not an alive entity",
+    );
 }
 
 #[test]
@@ -59,7 +80,10 @@ fn transform_point_scales_turns_and_moves_and_transform_vector_skips_the_move() 
     };
     let expected = Vec3::new(0.0, 0.0, -2.0);
     assert!((place.transform_vector(Vec3::RIGHT) - expected).length() < 1e-5);
-    let offset = place.transform_point(Vec3::RIGHT).offset_from(place.position).to_f32();
+    let offset = place
+        .transform_point(Vec3::RIGHT)
+        .offset_from(place.position)
+        .to_f32();
     assert!((offset - expected).length() < 1e-5);
 }
 
@@ -111,7 +135,9 @@ fn sync_sees_edits_while_membership_stays_the_same() {
     world.insert(parent, Visibility::default());
     world.insert(child, BoneSocket::default());
     let set_socket = |world: &mut World, x: f32| {
-        let mut socket = world.get_mut_with::<BoneSocketRuntime>(&ANIMATION_WRITE, child).unwrap();
+        let mut socket = world
+            .get_mut_with::<BoneSocketRuntime>(&ANIMATION_WRITE, child)
+            .unwrap();
         socket.edit(|socket| {
             socket.found = true;
             socket.offset_m.x = x;
@@ -123,7 +149,10 @@ fn sync_sees_edits_while_membership_stays_the_same() {
     assert_eq!(global(&world, child).position.x, 0.0);
     world.sync_transforms();
     assert_eq!(global(&world, child).position.x, 4.0);
-    world.get_mut::<Transform>(parent).unwrap().edit(Transform::mark_teleported);
+    world
+        .get_mut::<Transform>(parent)
+        .unwrap()
+        .edit(Transform::mark_teleported);
     world.sync_transforms();
     assert_eq!(global(&world, child).teleport_serial, 1);
     show(&mut world, parent, VisibilityMode::Hidden);
@@ -172,7 +201,10 @@ fn a_child_transform_is_relative_to_the_parent() {
     assert_eq!(global(&world, parent).position.x, 10.0);
     let child = world.spawn("Child");
     attach(&mut world, child, parent);
-    let local = Transform { scale: Vec3::new(0.5, 1.0, 3.0), ..Transform::at(0.0, 0.0, 1.0) };
+    let local = Transform {
+        scale: Vec3::new(0.5, 1.0, 3.0),
+        ..Transform::at(0.0, 0.0, 1.0)
+    };
     world.insert(child, local);
     world.sync_transforms();
     let pose = global(&world, child);
@@ -189,7 +221,10 @@ fn every_entity_faces_minus_z() {
     let mut transform = Transform::default();
     assert!(near(transform.forward(), Vec3::new(0.0, 0.0, -1.0)));
     assert!(near(transform.right(), Vec3::new(1.0, 0.0, 0.0)));
-    assert!(near(transform.forward().cross(transform.up()), transform.right()));
+    assert!(near(
+        transform.forward().cross(transform.up()),
+        transform.right()
+    ));
     transform.rotation = Quat::angle_axis(std::f32::consts::FRAC_PI_2, Vec3::UP);
     assert!(near(transform.forward(), Vec3::new(-1.0, 0.0, 0.0)));
     assert!(near(transform.right(), Vec3::new(0.0, 0.0, -1.0)));
@@ -203,13 +238,19 @@ fn every_entity_faces_minus_z() {
     assert!(near(away.forward(), Vec3::FORWARD) && near(away.up(), Vec3::UP));
     assert!((away.rotation.w.abs() - 1.0).abs() < 1e-5);
     let back = look_at(1.0, 2.0, 13.0);
-    assert!(near(back.forward(), Vec3::new(0.0, 0.0, 1.0)) && near(back.right(), Vec3::new(-1.0, 0.0, 0.0)));
+    assert!(
+        near(back.forward(), Vec3::new(0.0, 0.0, 1.0))
+            && near(back.right(), Vec3::new(-1.0, 0.0, 0.0))
+    );
     let up = look_at(4.0, 6.0, 3.0);
     assert!(near(up.forward(), Vec3::new(0.6, 0.8, 0.0)) && up.up().y > 0.0);
     let straight_up = look_at(1.0, 12.0, 3.0);
     assert!(straight_up.rotation.w.is_finite() && near(straight_up.forward(), Vec3::UP));
     let straight_down = look_at(1.0, -12.0, 3.0);
-    assert!(straight_down.rotation.w.is_finite() && near(straight_down.forward(), Vec3::new(0.0, -1.0, 0.0)));
+    assert!(
+        straight_down.rotation.w.is_finite()
+            && near(straight_down.forward(), Vec3::new(0.0, -1.0, 0.0))
+    );
 }
 
 #[test]
@@ -221,7 +262,8 @@ fn a_hidden_parent_hides_the_children_that_inherit() {
     world.insert(shown, Transform::default());
     attach(&mut world, shown, child);
     show(&mut world, shown, VisibilityMode::Visible);
-    let shown_now = |world: &World| [root, child, grandchild, shown].map(|entity| world.is_shown(entity));
+    let shown_now =
+        |world: &World| [root, child, grandchild, shown].map(|entity| world.is_shown(entity));
 
     world.sync_transforms();
     assert_eq!(shown_now(&world), [true; 4]);
@@ -249,8 +291,21 @@ fn global_visibility_is_not_saved_and_not_written_by_name() {
     show(&mut world, lamp, VisibilityMode::Hidden);
     world.sync_transforms();
     let saved = world.entity_to_json(lamp, FieldFilter::Saved);
-    assert_eq!(saved.get("Components").get("Visibility").str_or("Value", ""), "Hidden");
+    assert_eq!(
+        saved
+            .get("Components")
+            .get("Visibility")
+            .str_or("Value", ""),
+        "Hidden"
+    );
     assert!(!saved.get("Components").contains("GlobalVisibility"));
-    assert!(patch(&mut world, lamp, r#"{"GlobalVisibility": {"Visible": true}}"#).is_err());
+    assert!(
+        patch(
+            &mut world,
+            lamp,
+            r#"{"GlobalVisibility": {"Visible": true}}"#
+        )
+        .is_err()
+    );
     assert!(!world.is_shown(lamp));
 }

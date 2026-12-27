@@ -57,10 +57,18 @@ impl PrefabEntity {
         }
         let uuid = parse_link(&uuid);
         if !entry.has_error() && uuid.is_none() {
-            entry.fail("Uuid", "must be a valid uuid (every prefab entity keeps its own fixed uuid)");
+            entry.fail(
+                "Uuid",
+                "must be a valid uuid (every prefab entity keeps its own fixed uuid)",
+            );
         }
         let parent = Uuid::parse(components.get("ChildOf").str_or("Parent", ""));
-        Self { uuid: uuid.unwrap_or_default(), parent, name, components }
+        Self {
+            uuid: uuid.unwrap_or_default(),
+            parent,
+            name,
+            components,
+        }
     }
 
     fn check_components(&self, source: &World) -> Result<()> {
@@ -77,11 +85,21 @@ impl PrefabEntity {
 }
 
 impl PrefabTemplate {
-    pub fn read_json(source: &World, files: &dyn Files, path: &PrefabPath, file: &Json) -> Result<Self> {
+    pub fn read_json(
+        source: &World,
+        files: &dyn Files,
+        path: &PrefabPath,
+        file: &Json,
+    ) -> Result<Self> {
         Self::read_with(source, &|path| files.read_json(path.as_str()), path, file)
     }
 
-    pub(super) fn read_with(source: &World, read: FileReader, path: &PrefabPath, file: &Json) -> Result<Self> {
+    pub(super) fn read_with(
+        source: &World,
+        read: FileReader,
+        path: &PrefabPath,
+        file: &Json,
+    ) -> Result<Self> {
         Self::check(source, path, fill_in_base(source, read, path, file)?)
     }
 
@@ -103,7 +121,9 @@ impl PrefabTemplate {
     pub(super) fn check(source: &World, path: &PrefabPath, whole: WholePrefab) -> Result<Self> {
         let mut required_game_module = String::new();
         let mut entities = read_entities(&whole.document, &mut required_game_module)?;
-        entities.iter().try_for_each(|entity| entity.check_components(source))?;
+        entities
+            .iter()
+            .try_for_each(|entity| entity.check_components(source))?;
         let height = check_parents(&entities)?;
         check_rules_and_links(source, &mut entities)?;
         Ok(Self {
@@ -165,7 +185,10 @@ fn check_parents(entities: &[PrefabEntity]) -> Result<u32> {
                 entity.describe()
             ),
             (Some(parent), _) if !parent_of.contains_key(&parent) => {
-                bail!("{} has ChildOf parent {parent}, which is not an entity of this prefab", entity.describe())
+                bail!(
+                    "{} has ChildOf parent {parent}, which is not an entity of this prefab",
+                    entity.describe()
+                )
             }
             _ => {}
         }
@@ -177,7 +200,10 @@ fn check_parents(entities: &[PrefabEntity]) -> Result<u32> {
         while let Some(parent) = current {
             depth += 1;
             if depth > MAX_PARENT_DEPTH {
-                bail!("{}: parent chain is longer than {MAX_PARENT_DEPTH} or has a cycle", entity.describe());
+                bail!(
+                    "{}: parent chain is longer than {MAX_PARENT_DEPTH} or has a cycle",
+                    entity.describe()
+                );
             }
             current = parent_of[&parent];
         }
@@ -189,8 +215,13 @@ fn check_parents(entities: &[PrefabEntity]) -> Result<u32> {
 fn check_rules_and_links(source: &World, entities: &mut [PrefabEntity]) -> Result<()> {
     let uuids: Vec<_> = entities.iter().map(|entity| entity.uuid).collect();
     for entity in entities {
-        if let (Some(root_only), Some(_)) = (source.find_root_only_in(&entity.components), entity.parent) {
-            bail!("{} has a parent but its {root_only} component only works on the prefab's root", entity.describe());
+        if let (Some(root_only), Some(_)) =
+            (source.find_root_only_in(&entity.components), entity.parent)
+        {
+            bail!(
+                "{} has a parent but its {root_only} component only works on the prefab's root",
+                entity.describe()
+            );
         }
         let errors = source.find_rule_errors(None, &entity.components, &[]);
         if !errors.is_empty() {
@@ -215,11 +246,15 @@ fn check_rules_and_links(source: &World, entities: &mut [PrefabEntity]) -> Resul
 }
 
 fn sort_parents_first(entities: Vec<PrefabEntity>) -> Vec<PrefabEntity> {
-    let (mut sorted, mut waiting): (Vec<_>, Vec<_>) = entities.into_iter().partition(|entity| entity.parent.is_none());
+    let (mut sorted, mut waiting): (Vec<_>, Vec<_>) = entities
+        .into_iter()
+        .partition(|entity| entity.parent.is_none());
     let mut next = 0;
     while next < sorted.len() {
         let parent = Some(sorted[next].uuid);
-        let (children, others) = waiting.into_iter().partition::<Vec<_>, _>(|entity| entity.parent == parent);
+        let (children, others) = waiting
+            .into_iter()
+            .partition::<Vec<_>, _>(|entity| entity.parent == parent);
         sorted.extend(children);
         waiting = others;
         next += 1;

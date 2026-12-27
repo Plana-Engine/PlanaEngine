@@ -121,7 +121,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Every MSVC configuration, Release included, writes a PDB next to each executable, so crash callstacks name functions
-# and lines and minidumps open with symbols (platform/CrashHandler.h). A compiler cache (CI sets
+# and lines and minidumps open with symbols (engine/platform/src/crash.rs). A compiler cache (CI sets
 # CMAKE_CXX_COMPILER_LAUNCHER=sccache) cannot cache objects whose debug info goes to a shared PDB (/Zi), so it embeds
 # the debug info in each object (/Z7) instead; the linker still writes the PDB.
 if(MSVC)
@@ -550,12 +550,10 @@ if(PLANA_SHIPPING)
 endif()
 
 add_subdirectory(engine/core)
-add_subdirectory(engine/platform)
 add_subdirectory(engine/asset)
 add_subdirectory(engine/rhi)
 add_subdirectory(engine/render)
 add_subdirectory(engine/particles)
-add_subdirectory(engine/world)
 add_subdirectory(engine/physics)
 add_subdirectory(engine/anim)
 add_subdirectory(engine/cloth)

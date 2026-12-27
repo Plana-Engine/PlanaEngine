@@ -28,7 +28,10 @@ struct Grid {
 
 impl Grid {
     fn of(map: &WaterFlowMap) -> Self {
-        Self { count_x: i64::from(map.header.cell_count_x), count_z: i64::from(map.header.cell_count_z) }
+        Self {
+            count_x: i64::from(map.header.cell_count_x),
+            count_z: i64::from(map.header.cell_count_z),
+        }
     }
     fn has(self, x: i64, z: i64) -> bool {
         x >= 0 && z >= 0 && x < self.count_x && z < self.count_z
@@ -50,7 +53,8 @@ fn find_wet(map: &WaterFlowMap, x: i64, z: i64) -> Option<&WaterFlowCell> {
 }
 
 fn energy_per_kg(cell: &WaterFlowCell) -> f32 {
-    let speed_squared = cell.velocity_x_mps * cell.velocity_x_mps + cell.velocity_z_mps * cell.velocity_z_mps;
+    let speed_squared =
+        cell.velocity_x_mps * cell.velocity_x_mps + cell.velocity_z_mps * cell.velocity_z_mps;
     GRAVITY_MPS2 * cell.surface_height_m + 0.5 * speed_squared
 }
 
@@ -90,7 +94,11 @@ fn blur(values: &mut [f32], map: &WaterFlowMap) {
         let center = before[grid.index_of(x, z)];
         let mut sum = center;
         for (near_x, near_z) in [(x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)] {
-            sum += if grid.has(near_x, near_z) { before[grid.index_of(near_x, near_z)] } else { center };
+            sum += if grid.has(near_x, near_z) {
+                before[grid.index_of(near_x, near_z)]
+            } else {
+                center
+            };
         }
         values[grid.index_of(x, z)] = sum / 5.0;
     }
@@ -99,8 +107,11 @@ fn blur(values: &mut [f32], map: &WaterFlowMap) {
 /// The surface beside the water: the mean of the neighbors found so far, but under the ground where that lies lower.
 fn extend_surface(map: &WaterFlowMap) -> Vec<Option<f32>> {
     let grid = Grid::of(map);
-    let mut heights_m: Vec<Option<f32>> =
-        map.cells.iter().map(|cell| (cell.depth_m >= THIN_FILM_M).then_some(cell.surface_height_m)).collect();
+    let mut heights_m: Vec<Option<f32>> = map
+        .cells
+        .iter()
+        .map(|cell| (cell.depth_m >= THIN_FILM_M).then_some(cell.surface_height_m))
+        .collect();
     for _ in 0..BANK_RINGS {
         let before = heights_m.clone();
         for (x, z) in grid.cells() {
@@ -138,7 +149,12 @@ struct SurfaceCorner {
 }
 
 /// The mean of the up to four cells that meet at the corner. Flow and foam come from the wet ones only.
-fn meet_at_corner(map: &WaterFlowMap, heights_m: &[Option<f32>], corner_x: i64, corner_z: i64) -> SurfaceCorner {
+fn meet_at_corner(
+    map: &WaterFlowMap,
+    heights_m: &[Option<f32>],
+    corner_x: i64,
+    corner_z: i64,
+) -> SurfaceCorner {
     let grid = Grid::of(map);
     let mut corner = SurfaceCorner::default();
     let mut heights = 0.0;
@@ -180,19 +196,43 @@ pub fn spread_foam(map: &mut WaterFlowMap) {
     for sweep in 0..MAX_FOAM_SWEEPS {
         let mut largest_change = 0.0;
         for (column, row) in grid.cells() {
-            let x = if sweep & 1 != 0 { grid.count_x - 1 - column } else { column };
-            let z = if sweep & 2 != 0 { grid.count_z - 1 - row } else { row };
+            let x = if sweep & 1 != 0 {
+                grid.count_x - 1 - column
+            } else {
+                column
+            };
+            let z = if sweep & 2 != 0 {
+                grid.count_z - 1 - row
+            } else {
+                row
+            };
             let index = grid.index_of(x, z);
             let cell = map.cells[index];
             if cell.depth_m <= 0.0 {
                 continue;
             }
-            let from_x = find_wet(map, if cell.velocity_x_mps > 0.0 { x - 1 } else { x + 1 }, z);
-            let from_z = find_wet(map, x, if cell.velocity_z_mps > 0.0 { z - 1 } else { z + 1 });
+            let from_x = find_wet(
+                map,
+                if cell.velocity_x_mps > 0.0 {
+                    x - 1
+                } else {
+                    x + 1
+                },
+                z,
+            );
+            let from_z = find_wet(
+                map,
+                x,
+                if cell.velocity_z_mps > 0.0 {
+                    z - 1
+                } else {
+                    z + 1
+                },
+            );
             let rate_x = cell.velocity_x_mps.abs() / size;
             let rate_z = cell.velocity_z_mps.abs() / size;
-            let strength =
-                (loss_watt_per_kg[index] - FOAM_START_WATT_PER_KG) / (FOAM_FULL_WATT_PER_KG - FOAM_START_WATT_PER_KG);
+            let strength = (loss_watt_per_kg[index] - FOAM_START_WATT_PER_KG)
+                / (FOAM_FULL_WATT_PER_KG - FOAM_START_WATT_PER_KG);
             let growth = FOAM_GROWTH_PER_SEC * clamp(strength, 0.0, 1.0);
             let foam_of = |from: Option<&WaterFlowCell>| from.map_or(0.0, |cell| cell.foam);
             let arriving = rate_x * foam_of(from_x) + rate_z * foam_of(from_z);
@@ -210,10 +250,15 @@ pub fn spread_foam(map: &mut WaterFlowMap) {
 /// of the vertex color the foam. It reaches a little into the banks, where the terrain hides its edge.
 pub fn make_water_surface_mesh(map: &WaterFlowMap) -> RawMesh {
     let grid = Grid::of(map);
-    let corners = Grid { count_x: grid.count_x + 1, count_z: grid.count_z + 1 };
+    let corners = Grid {
+        count_x: grid.count_x + 1,
+        count_z: grid.count_z + 1,
+    };
     let heights_m = extend_surface(map);
     let mut mesh = RawMesh {
-        vertex_flags: vertex_flag::HAS_EXTRA_STREAM | vertex_flag::HAS_COLOR0 | vertex_flag::HAS_TEXTURE_COORDINATE1,
+        vertex_flags: vertex_flag::HAS_EXTRA_STREAM
+            | vertex_flag::HAS_COLOR0
+            | vertex_flag::HAS_TEXTURE_COORDINATE1,
         ..RawMesh::default()
     };
     let mut vertex_of_corner = vec![None; (corners.count_x * corners.count_z) as usize];
@@ -241,13 +286,19 @@ pub fn make_water_surface_mesh(map: &WaterFlowMap) -> RawMesh {
             vertex
         })
     };
-    for (x, z) in grid.cells().filter(|&(x, z)| heights_m[grid.index_of(x, z)].is_some()) {
-        let quad = [(x, z), (x, z + 1), (x + 1, z + 1), (x + 1, z)].map(|(x, z)| vertex_at(&mut mesh, x, z));
-        mesh.indices.extend([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]]);
+    for (x, z) in grid
+        .cells()
+        .filter(|&(x, z)| heights_m[grid.index_of(x, z)].is_some())
+    {
+        let quad = [(x, z), (x, z + 1), (x + 1, z + 1), (x + 1, z)]
+            .map(|(x, z)| vertex_at(&mut mesh, x, z));
+        mesh.indices
+            .extend([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]]);
     }
 
     for face in mesh.indices.as_chunks::<3>().0 {
-        let [a, b, c] = [0, 1, 2].map(|corner| Vec3::from(mesh.vertices[face[corner] as usize].position));
+        let [a, b, c] =
+            [0, 1, 2].map(|corner| Vec3::from(mesh.vertices[face[corner] as usize].position));
         let normal = (b - a).cross(c - a);
         for &vertex in face {
             for axis in 0..3 {

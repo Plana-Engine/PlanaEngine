@@ -63,7 +63,10 @@ fn add_files(source: &PakSource, folder: &Path, files: &mut PakFileList) -> std:
 pub fn list_pak_files(source: &PakSource) -> Result<PakFileList> {
     let folder = path_text(&source.directory);
     if !source.directory.is_dir() {
-        return Err(Error::new(ErrorCode::NotFound, format!("'{folder}' is not a folder")));
+        return Err(Error::new(
+            ErrorCode::NotFound,
+            format!("'{folder}' is not a folder"),
+        ));
     }
     let mut files = PakFileList::new();
     add_files(source, &source.directory, &mut files)

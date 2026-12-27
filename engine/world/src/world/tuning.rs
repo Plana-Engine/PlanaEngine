@@ -9,14 +9,6 @@ use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
 
 pub trait Tuning: Resource<Key = NoOne> + Reflect {}
 
-#[macro_export]
-macro_rules! tuning {
-    ($type:ty, $name:expr) => {
-        $crate::resource!($type, $name, key = $crate::world::resources::NoOne);
-        impl $crate::world::Tuning for $type {}
-    };
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Start {
     CurrentValues,
@@ -40,7 +32,9 @@ pub struct TuningSlot {
 
 impl TuningSlot {
     pub fn is_view_option(&self, key: &str) -> bool {
-        self.info.find_field(key).is_some_and(|field| field.flags.view_option)
+        self.info
+            .find_field(key)
+            .is_some_and(|field| field.flags.view_option)
     }
 }
 
@@ -50,7 +44,10 @@ impl World {
             return;
         }
         let name = T::RESOURCE_NAME;
-        assert!(self.find_tuning(name).is_none(), "tuning name '{name}' is registered under two types: rename one");
+        assert!(
+            self.find_tuning(name).is_none(),
+            "tuning name '{name}' is registered under two types: rename one"
+        );
         let defaults = T::default();
         self.tunings.push(TuningSlot {
             name,
@@ -62,7 +59,9 @@ impl World {
             revision: 1,
             check: |values| T::default().patch(values, FieldFilter::Editable),
             write: |world, values, start| {
-                let current = world.resource_mut::<T>().expect("a tuning that is registered");
+                let current = world
+                    .resource_mut::<T>()
+                    .expect("a tuning that is registered");
                 if start == Start::CurrentValues {
                     return current.patch(values, FieldFilter::Editable);
                 }
@@ -71,7 +70,11 @@ impl World {
                 *current = fresh;
                 Ok(())
             },
-            to_json: |world, filter| world.resource::<T>().map_or(Json::Null, |value| value.to_json(filter)),
+            to_json: |world, filter| {
+                world
+                    .resource::<T>()
+                    .map_or(Json::Null, |value| value.to_json(filter))
+            },
         });
         self.set_resource(defaults);
     }
@@ -83,16 +86,21 @@ impl World {
         self.tunings.iter().find(|slot| slot.name == name)
     }
     pub fn tuning_to_json(&self, name: &str, filter: FieldFilter) -> Json {
-        self.find_tuning(name).map_or(Json::Null, |slot| (slot.to_json)(self, filter))
+        self.find_tuning(name)
+            .map_or(Json::Null, |slot| (slot.to_json)(self, filter))
     }
     /// Goes on with every write, so that who reads the tuning knows when to apply it again.
     pub fn tuning_revision<T: Tuning>(&self) -> u64 {
-        self.find_tuning(T::RESOURCE_NAME).map_or(0, |slot| slot.revision)
+        self.find_tuning(T::RESOURCE_NAME)
+            .map_or(0, |slot| slot.revision)
     }
 
     fn write_tuning(&mut self, name: &str, values: &Json, start: Start) -> Result<()> {
         let Some(place) = self.tunings.iter().position(|slot| slot.name == name) else {
-            return Err(Error::new(ErrorCode::NotFound, format!("unknown tuning '{name}'")));
+            return Err(Error::new(
+                ErrorCode::NotFound,
+                format!("unknown tuning '{name}'"),
+            ));
         };
         if !values.is_object() {
             bail!("'{name}' tuning values must be a JSON object");
@@ -120,7 +128,7 @@ impl World {
         self.write_tuning(name, &next, Start::Defaults)
     }
 
-    pub fn note_tuning_is_as_in_file(&mut self, name: &str) {
+    pub fn mark_tuning_saved(&mut self, name: &str) {
         let saved = self.tuning_to_json(name, FieldFilter::InFile);
         if let Some(slot) = self.tunings.iter_mut().find(|slot| slot.name == name) {
             slot.saved = saved;

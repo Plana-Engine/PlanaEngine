@@ -99,8 +99,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 | Target | Holds | Allowed Engine Dependencies |
 | --- | --- | --- |
-| `plana::core` | Jobs, reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath` | *(none)* |
-| `plana::platform` | Input, VFS, file watching, optional SDL3 | `core` |
+| `plana::core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath` | *(none)* |
+| `plana::platform` | Window, input, files, child processes, downloads, crash reports | `core` |
 | `plana::asset` | CPU-only async asset loading | `core`, `platform` |
 | `plana::rhi` | Thin Vulkan 1.3 + VMA + Slang | `core`, `platform` |
 | `plana::render` | RenderGraph, PBR/Toon; draws only a `RenderScene` | `core`, `platform`, `asset`, `rhi` |
@@ -134,14 +134,26 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 ## 3. 모듈별 결정
 
-### 3.1 `plana::core` (C++ 기준)
-- **잡 풀 둘**: 프레임 작업은 `Jobs`, 에셋 로드는 `BackgroundJobs`에서 돕니다.
-  기다리는 스레드가 같은 풀의 일을 대신 하므로, 긴 디코드를 프레임 풀에 넣으면 그 프레임이 늦어집니다.
-- **리플렉션**: 직렬화, Editor의 Details, 에이전트 스키마가 타입 정의 하나에서 나옵니다.
-  색 필드는 `LinearColor()`로 표시하며, 색 고르기와 스키마의 `x_linear_color`가 이 표시만 봅니다.
-- **로그**: 엔진은 `PLANA_LOG_*`, 게임은 `PLANA_GAME_LOG_*`이고, 분류는 호출이 아니라 모듈의 `CMakeLists.txt`(`PLANA_LOG_CATEGORY`)가 정합니다.
-- **예외 없음** (AGENTS.md 규칙 `exception-boundary`): 예외는 보이지 않는 제어 흐름이라 AI가 코드만 읽고 실패 경로를 따라갈 수 없습니다.
-  실패는 `core::Fail`로 만들고, 전달할 때 `WithContext`로 맥락을 붙입니다.
+### 3.1 `plana_core`, `plana_platform`
+
+- **리플렉션**: 직렬화, Editor의 Details, 에이전트 스키마, 멀티플레이 복제가 `#[derive(Reflect)]` 하나에서 나옵니다.
+  색 필드는 `linear_color`로 표시하며, 색 고르기와 스키마의 `x_linear_color`가 이 표시만 봅니다.
+- **JSON은 자체 타입**: 파일을 다시 저장해도 글자가 그대로여야 하고(키 순서, `f32`의 가장 짧은 십진수), 오류가 줄과 칸을 말해야 해서 `serde_json`을 쓰지 않습니다.
+- **수학도 자체 타입**: 결과가 C++ 버전과 비트까지 같아야 비교할 수 있습니다.
+- **콘텐츠 경로**: 코드에 쓴 경로는 `new`(리터럴만), 파일에서 읽은 경로는 `from_text`, 실행 중에 만든 이름은 `in_game`입니다.
+  게임 패키지는 앞의 것을 하나씩 담고, 마지막 것 때문에 게임 자신의 콘텐츠를 모두 담습니다.
+- **로그**: `log` crate의 매크로를 쓰고, 분류는 crate 이름에서 나옵니다. 시스템이 남긴 줄에는 시스템 이름과 틱이 붙습니다.
+- **스레드**: `rayon`의 풀을 씁니다. 풀에서 기다리는 스레드가 같은 풀의 일을 대신 하므로, 에셋 로드처럼 긴 일은 프레임과 다른 풀에서 돕니다.
+- **창은 실행할 때 고릅니다**: 창과 게임패드는 SDL3(`sdl3` crate)이고, 창 없는 실행도 같은 `Platform`을 씁니다.
+  창 없는 빌드를 따로 만들지 않습니다.
+- **콘텐츠 읽기**: 폴더와 `.pak`은 `FileSystem` 하나가 같은 경로로 읽습니다.
+  다른 모듈은 `Files` trait만 받으므로 테스트는 `MemoryFiles`를 넣습니다.
+  쓰기는 임시 파일을 완성한 뒤 바꿔 끼우므로, 도중에 꺼져도 반만 쓴 파일이 남지 않습니다.
+- **파일 감시**: 폴더의 변경은 OS가 알려 주고(`FolderWatcher`), 에셋처럼 정해진 파일은 시각과 크기를 비교합니다(`FileWatcher`).
+- **다른 프로그램**: 시작한 프로그램은 엔진이 꺼지거나 크래시 나도 그 자식까지 함께 끝나고, 엔진보다 오래 살아야 하는 것만 `launch`로 띄웁니다.
+- **다운로드**: 인증서는 OS가 믿는 것을 쓰고, 끊긴 다운로드는 받은 곳부터 이어 받아 SHA-256으로 확인합니다.
+- **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
+  `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
 
 ### 3.2 `plana::rhi`, `plana::render`, `plana::particles` (C++ 기준)
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
@@ -190,48 +202,50 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   파일에 쓸 수 있는 값은 `ParticleSections` 표 하나가 정하고, 파일 읽기, `particle_patch`, AI가 보는 스키마, Editor의 Details가 모두 이 표에서 나옵니다.
   후보 여러 개를 나란히 비교하는 순서는 `scripts/capture/particle_preview.py` 머리말에 있습니다.
 
-### 3.3 `plana::world` (ECS) (C++ 기준)
+### 3.3 `plana_world` (ECS)
+
 - **무엇이 ECS인가**: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체입니다.
   Render Graph, 오디오 믹서, 에셋 캐시 같은 것은 각 모듈의 자료구조입니다.
   월드를 모르는 모듈(`render`, `particles`, `audio`)이 스냅샷으로 받을 컴포넌트는 `world`에, 월드를 읽는 모듈의 컴포넌트는 그 모듈에 둡니다.
-- **시스템 순서**: 단계(`world::SystemStage`)는 고정이고 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
+- **시스템 순서**: 단계(`SystemStage`)는 고정이고 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
   `StateTransition`까지는 고정 틱마다, 나머지는 프레임마다 돌고, 밀린 틱은 상한까지만 따라잡고 버립니다.
   게임 시스템은 `Input`(조작), `PrePhysics`(물리 전에 움직이기), `PostPhysics`(물리 결과를 카메라보다 먼저 고치기), `Gameplay`(게임 규칙)에 들어갑니다.
-  같은 단계에서는 선언한 접근이 순서를 정합니다.
+  같은 단계에서는 시스템 함수의 매개변수가 읽고 쓰는 것이 순서를 정합니다.
   쓰는 시스템이 먼저, 읽는 시스템이 나중이고, 엔진과 게임이 같은 규칙을 씁니다.
-  둘 다 쓰거나 서로가 쓰는 것을 읽어 접근만으로 정할 수 없으면 `After`·`Before`를 적고, 없으면 스케줄이 만들어지지 않으며 오류가 두 시스템과 그 데이터를 말합니다.
-  지난 틱의 값을 읽으려면 쓰는 시스템 앞이라고 `Before`를 적습니다.
-  엔진 시스템이 특정 컴포넌트를 가진 엔티티만 고치면 `WritesOnly`로 그 컴포넌트를 선언합니다(카메라 리그는 카메라의 `Transform`만).
-  그 컴포넌트를 쓰지도 읽지도 않는 시스템과는 순서가 저절로 정해져, 게임은 `After`·`Before` 없이 다른 엔티티의 같은 데이터를 고칩니다.
+  둘 다 쓰거나 서로가 쓰는 것을 읽어 접근만으로 정할 수 없으면 `after`·`before`를 적고, 없으면 스케줄이 만들어지지 않으며 오류가 두 시스템과 그 데이터를 말합니다.
+  지난 틱의 값을 읽으려면 쓰는 시스템 앞이라고 `before`를 적습니다.
+  엔진 시스템이 특정 컴포넌트를 가진 엔티티만 고치면 `writes_only_with`로 그 컴포넌트를 적습니다(카메라 리그는 카메라의 `Transform`만).
+  그 컴포넌트를 쓰지도 읽지도 않는 시스템과는 순서가 저절로 정해져, 게임은 `after`·`before` 없이 다른 엔티티의 같은 데이터를 고칩니다.
   실제 순서와 이유는 `engine_state`의 `Systems`(`RunsAfter`)가 보여 주고, 바뀐 순서는 `tests/games/system_order/`의 파일 차이로 PR에 드러납니다.
-  시스템 함수는 동사로 시작하고(`UseDoors`) 등록 이름은 `<모듈>.<snake_case>`(`horror_sample.use_doors`)입니다.
-  `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다(남은 `*Engine`은 그 파일을 고칠 때 바꿈).
-  JSON 함수는 `ToJson`·`FromJson`·`PatchFromJson`이고 텍스트를 다루면 `Text`를 붙입니다.
+  시스템 함수는 동사로 시작하고, 등록 이름은 crate와 함수의 이름에서 나옵니다(`horror_sample.use_doors`).
+  `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다.
 - **상태 배치** (AGENTS.md 규칙 `ecs-state-placement`): 엔진 서비스는 저장·복제에 들어가지 않습니다.
-  틱마다 바뀌는 상태는 World의 컴포넌트와 리소스에 두고, `World::CaptureSnapshot`이 전부 자동으로 담습니다.
-  World에 둘 수 없는 SDK 상태(Jolt)는 서비스가 `CaptureSnapshot`/`RestoreSnapshot`을 제공하면 함께 담깁니다.
-  둘 다 아닌 서비스를 시스템의 `Writes<>`에 적으면 컴파일되지 않습니다.
-  파일·소리 출력·화면처럼 다음 틱의 결과를 바꾸지 않는 서비스만 타입에 `OutsideSimulation`을 적어 예외가 됩니다.
+  틱마다 바뀌는 상태는 World의 컴포넌트와 리소스에 두고, `World::capture_snapshot`이 전부 자동으로 담습니다.
+  다른 라이브러리가 가진 상태(물리)는 서비스의 `capture`·`restore`(`Service` trait)가 함께 담습니다.
+  파일·소리 출력·화면처럼 다음 틱의 결과를 바꾸지 않는 서비스만 `Saved = ()`로 아무것도 담지 않습니다.
+  전역 변수(`static`)는 두지 않습니다: World마다 따로여야 하고, 게임 코드를 실행 중에 바꾸면 라이브러리마다 하나씩 생깁니다.
   다음 틱이 읽는 상태가 모두 엔티티와 게임 리소스에 있어야 그 셋이 완전합니다.
-  `.ReadOnlyNotSaved()`로 등록한 필드는 `Transient`이기도 해서 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
+  `read_only`로 표시한 필드는 저장되지 않으므로, 세이브로 돌아와야 할 값에는 쓰지 않습니다.
   엔진 모듈만 쓰는 런타임 컴포넌트는 세이브에 들어가지 않습니다.
-  플레이 진행이라 돌아와야 하면(`KinematicMover`의 원래 자세와 하던 움직임) `MarkSavedInGame()`으로 등록합니다.
+  플레이 진행이라 돌아와야 하면(`KinematicMover`의 원래 자세와 하던 움직임) `saved_in_game`으로 표시합니다.
 - **컴포넌트 분리 기준**: 컴포넌트 하나는 같이 읽고 같이 쓰는 데이터입니다.
   쓰는 시스템이 다르거나 동시에 켤 수 있는 기능이면 나누고, 여럿 중 하나는 enum 필드입니다.
-  골라 켜는 기능은 컴포넌트가 있으면 켜지고, 기본으로 켜진 성질만 bool 필드를 둡니다(`NotShadowCaster` 대신 `CastShadows`).
-  필요한 짝과 함께 둘 수 없는 짝은 `TypeBuilder::Requires`·`ConflictsWith`로 적습니다.
+  골라 켜는 기능은 컴포넌트가 있으면 켜지고, 기본으로 켜진 성질만 bool 필드를 둡니다(`NotShadowCaster` 대신 `cast_shadows`).
+  필요한 짝과 함께 둘 수 없는 짝은 `#[component(requires(..), conflicts_with(..))]`로 적습니다.
   빠진 것을 엔진이 대신 붙이지 않고 편집 전체를 거절합니다(Bevy와 다름).
   `Tag`는 찾기용 라벨이고 게임 규칙은 읽을 수 없습니다.
-- **값 변경 감지**: `WriteByValue` 컴포넌트는 `Set`으로만 바뀌고, 입력이 그대로면 동기화 시스템이 순회를 건너뜁니다.
-- **생명주기**: 시스템의 구조 변경은 `world::Commands`에 쌓여 동기화 지점에서 반영되고, `World::Spawn`/`Despawn`을 바로 부르는 것은 틱 밖의 저작 변경뿐입니다.
+- **값 변경 감지**: `by_value` 컴포넌트는 `Tracked::set`과 `edit`으로만 바뀌고, 입력이 그대로면 동기화 시스템이 순회를 건너뜁니다.
+- **생명주기**: 시스템의 구조 변경은 `Commands`에 쌓여 동기화 지점에서 반영되고, `World::spawn`·`despawn`을 바로 부르는 것은 틱 밖의 저작 변경뿐입니다.
   명령의 대상은 반영할 때 찾으므로 같은 틱에 스폰한 프리팹도 `EntityRef`로 가리킬 수 있고, 디스폰이 반영된 엔티티는 물리 쿼리에도 바로 걸리지 않습니다.
   게임은 엔티티를 프리팹으로만 만들고, 디스폰은 `ChildOf` 자손을 함께 지웁니다.
-  엔진 상태 컴포넌트(`*RuntimeComponent`)는 따르는 컴포넌트와 함께 저절로 붙고 떨어지며, 주인 모듈은 값만 씁니다.
+  엔진 상태 컴포넌트(`*Runtime`)는 따르는 컴포넌트와 함께 저절로 붙고 떨어지며, 주인 모듈은 값만 씁니다.
   훅과 옵저버는 없습니다: 새로 생기거나 사라진 것은 쿼리와 값 비교로 알아채야 호출 순서가 숨지 않고 리플레이가 맞습니다.
-- **튜닝** (`world::TuningResource`): 기본값은 코드에만 있고, 튜닝 파일은 기본값과 다른 필드만 담으며 없어도 됩니다.
-  바꾸는 길은 `Runtime::PatchTuning`·`ReplaceTuning`뿐이라 리플레이가 같은 변경을 다시 합니다.
+- **튜닝** (`#[resource(tuning = "이름")]`): 기본값은 코드에만 있고, 튜닝 파일은 기본값과 다른 필드만 담으며 없어도 됩니다.
+  실행 중에 바꾸는 길은 런타임의 `patch_tuning`·`replace_tuning`뿐이라 리플레이가 같은 변경을 다시 합니다.
   엔티티마다 다를 수 있는 값은 컴포넌트 필드, 종류별 값은 프리팹, 구조가 있는 데이터는 에셋입니다.
   튜닝 프로필은 없습니다: 같은 값을 두 곳에서 고르면 어느 쪽이 이겼는지 따져야 합니다.
+- **멀티플레이 공유**: 복제할 필드가 있는 컴포넌트나 엔티티를 움직이는 물리 바디가 있으면 저절로 공유됩니다.
+  참가한 쪽에서도 같은 규칙이 돌지만 공유 엔티티의 스폰, 디스폰, 공유 컴포넌트의 추가와 제거는 호스트의 것만 반영됩니다.
 - **씬과 레벨**: 씬(`.scene.json`)은 엔진이 저장하고 여는 단위이고, 레벨은 그중 플레이어가 한 장소로 플레이하는 씬입니다.
   코드와 데이터의 이름은 모두 `Scene`이고, 레벨은 게임을 설명하는 글과 런처에서만 씁니다.
 - **씬·프리팹·UI 파일**: 기본값과 `Uuid`는 적지 않습니다.
@@ -242,28 +256,28 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   원본에 없는 것을 가리키면 오타와 구별할 수 없으므로 오류입니다.
   변형은 읽을 때 온전한 프리팹으로 채워지므로 스폰, 씬, 세이브는 변형을 따로 알지 못합니다.
   프리팹 안에 다른 프리팹을 넣거나 씬의 인스턴스마다 값을 바꾸는 기능은 없습니다: 값이 다르면 변형을 만듭니다.
-- **대규모 좌표계** (AGENTS.md 규칙 `world-position-float64`): 월드와 물리는 `double`이고 렌더링·오디오 직전에만 카메라·리스너 기준 `float`가 됩니다.
-  셰이더의 월드 좌표 무늬는 `WorldPatternPeriodM`마다 되풀이되는 값을 받고, 내비게이션 메시는 가까운 격자 원점(`physics::NavigationGeometry`)에서 잰 `float`입니다.
+- **대규모 좌표계** (AGENTS.md 규칙 `world-position-float64`): 월드와 물리는 `f64`이고 렌더링·오디오 직전에만 카메라·리스너 기준 `f32`가 됩니다.
+  셰이더의 월드 좌표 무늬는 `WorldPatternPeriodM`마다 되풀이되는 값을 받고, 내비게이션 메시는 가까운 격자 원점에서 잰 `f32`입니다.
 - **축** (AGENTS.md 규칙 `axis-convention`): 외부 모델은 쿠커가 한 번만 돌리고, 이미 `-Z`를 보는 VRM 0.x는 돌리지 않습니다.
-- **트랜스폼 계층**: `Transform`은 부모(`ChildOf`) 기준이고, 월드 포즈 `GlobalTransform`은 저장하지 않으며 `World::SyncTransforms`만 씁니다.
+- **트랜스폼 계층**: `Transform`은 부모(`ChildOf`) 기준이고, 월드 포즈 `GlobalTransform`은 저장하지 않으며 동기화 시스템(`sync_transforms`)만 씁니다.
   본을 따라가는 엔티티도 `ChildOf` + `BoneSocket`입니다.
   물리 바디, 캐릭터, `Animator`, 카메라 리그는 부모를 가질 수 없습니다.
 - **따라가는 지연**: 대상을 조금 늦게 따라가는 움직임은 모두 `FollowLag` 하나입니다(자식은 부모를, 3인칭·고정 각도 카메라는 대상을 따라감).
-  시스템 하나가 틱마다 뒤처진 거리를 계산하고, 자식은 `World::SyncTransforms`가, 카메라는 리그가 벽 검사 전에 더합니다.
-- **카메라**: 화면 카메라는 `world::ChooseActiveCamera` 한 곳이 골라 `ActiveCamera` 리소스에 둡니다.
-  전환은 활성 카메라를 바꾸는 것이고, 블렌드(`Camera.BlendInSec`)와 흔들림(`CameraShake`, 게임은 `CameraShakeRequest`만 보냄)은 그린 시점에만 적용됩니다.
+  시스템 하나가 틱마다 뒤처진 거리를 계산하고, 자식은 `sync_transforms`가, 카메라는 리그가 벽 검사 전에 더합니다.
+- **카메라**: 화면 카메라는 `choose_active_camera` 한 곳이 골라 `ActiveCamera` 리소스에 둡니다.
+  전환은 활성 카메라를 바꾸는 것이고, 블렌드(`Camera`의 `blend_in_sec`)와 흔들림(`CameraShake`, 게임은 `CameraShakeRequest`만 보냄)은 그린 시점에만 적용됩니다.
   그래서 카메라의 `Transform`을 읽는 조준이나 판정은 흔들리지 않습니다.
-  렌더러는 보이는 폭을 `render::ViewShape`로만 계산해 원근과 직교를 같은 코드로 그립니다.
+  렌더러는 보이는 폭을 `ViewShape`로만 계산해 원근과 직교를 같은 코드로 그립니다.
   편집기 뷰어 카메라는 엔티티가 아니라 씬·시뮬레이션·리플레이에 나타나지 않습니다.
 - **광원 물리 단위**: 방향광 lux, 점·스포트·사각형 광원 루멘, 하늘과 머티리얼 발광 cd/m²(니트), 노출은 카메라 EV100입니다.
   장면이 어둡거나 밝으면 광원 값이 아니라 카메라 노출을 고칩니다.
-  자동 노출(기본 켜짐)은 한도 안에서 `Exposure`의 EV100 변경을 상쇄하므로, 이때는 `PostProcess`의 노출 보정(`ExposureCompensationEv`)을 고칩니다.
+  자동 노출(기본 켜짐)은 한도 안에서 `Exposure`의 EV100 변경을 상쇄하므로, 이때는 `PostProcess`의 노출 보정(`exposure_compensation_ev`)을 고칩니다.
   룩을 바꾸면 `scripts/capture/lookdev_capture.py`로 전후를 비교합니다.
 - **보이는 광원은 한 번만 셈**: 메시가 빛나는 모습과 그 메시가 비추는 빛은 `SourceMesh`로 묶인 광원 하나입니다.
   밝기는 광원의 루멘, 색은 메시의 발광이 정합니다.
   그 메시는 자기 빛을 가리지 않고, 광원이 이미 비춘 몫은 GI, 화면 반사, 반사 프로브에 다시 더해지지 않습니다.
-- **에셋** (`plana::asset`): CPU 쪽 로딩만 하고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
-- **디버그 드로우**: 시뮬레이션 모듈은 `render`를 부르지 않고 `world::DebugDrawBuffer`를 채웁니다.
+- **에셋** (`plana_asset`): CPU 쪽 로딩만 하고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
+- **디버그 드로우**: 시뮬레이션 모듈은 `render`를 부르지 않고 `DebugDraw` 서비스를 채웁니다.
 - **월드 스트리밍** (예정 Stage 10): 그리드 셀 단위 비동기 로드와 HLOD입니다.
   에셋을 미리 읽는 일은 씬 로딩의 `SceneAssets`를 씁니다.
 

@@ -25,8 +25,14 @@ pub fn find_asset_names<'a>(text: &'a [u8], root: &str) -> Vec<AssetName<'a>> {
         .map(|start| {
             let rest = &text[start + root.len()..];
             let tail = rest.iter().take_while(|&&letter| is_name_character(letter));
-            let name = root.chars().chain(tail.map(|&letter| char::from(letter))).collect();
-            AssetName { name, before: &text[..start] }
+            let name = root
+                .chars()
+                .chain(tail.map(|&letter| char::from(letter)))
+                .collect();
+            AssetName {
+                name,
+                before: &text[..start],
+            }
         })
         .collect()
 }
@@ -42,7 +48,11 @@ impl ContentFolder {
     /// Fails when nothing in the folder is cooked.
     pub fn open(root: &'static str, folder: &Path) -> Result<Self> {
         let manifest = load_manifest(&manifest_path_in(&folder.join("cooked")))?;
-        Ok(Self { root, folder: folder.to_owned(), manifest })
+        Ok(Self {
+            root,
+            folder: folder.to_owned(),
+            manifest,
+        })
     }
     pub fn assets(&self) -> &Json {
         self.manifest.get("assets")
@@ -51,7 +61,8 @@ impl ContentFolder {
         self.manifest.get("models")
     }
     pub fn file_of(&self, name: &str) -> PathBuf {
-        self.folder.join(name.strip_prefix(self.root).unwrap_or(name))
+        self.folder
+            .join(name.strip_prefix(self.root).unwrap_or(name))
     }
     pub fn has_file(&self, name: &str) -> bool {
         self.file_of(name).is_file()
@@ -68,7 +79,12 @@ pub struct AssetFollower<'a> {
 
 impl<'a> AssetFollower<'a> {
     pub fn new(content: &'a ContentFolder) -> Self {
-        Self { content, names: BTreeSet::new(), waiting: Vec::new(), cooked_paths: BTreeSet::new() }
+        Self {
+            content,
+            names: BTreeSet::new(),
+            waiting: Vec::new(),
+            cooked_paths: BTreeSet::new(),
+        }
     }
     pub fn names(&self) -> &BTreeSet<String> {
         &self.names
@@ -88,7 +104,13 @@ impl<'a> AssetFollower<'a> {
         }
     }
     pub fn add_assets_under(&mut self, start: &str) {
-        for key in self.content.assets().members().keys().filter(|key| key.starts_with(start)) {
+        for key in self
+            .content
+            .assets()
+            .members()
+            .keys()
+            .filter(|key| key.starts_with(start))
+        {
             self.add(key.clone());
         }
     }

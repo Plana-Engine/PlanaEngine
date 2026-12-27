@@ -9,11 +9,14 @@ All new code is Rust. The C++ that is still here is only the original to port fr
 
 - **Where**: The crate `plana_<module>` lies beside the C++ of its module, in `engine/<module>/Cargo.toml` and `src/*.rs`.
   A `.cpp` or `.h` left in a module, or in `tests/<module>/`, means that this part is not finished.
+  To read the C++ of a finished one: `git show origin/main:engine/core/include/plana/core/Math.h`.
 - **When a module passes**, one commit deletes its C++ with its C++ tests and rewrites its section of ARCHITECTURE for Rust.
   A section marked "C++ 기준" still describes the C++ version: its reasons count, its types and commands do not.
 - **How**: Take the best shape for Rust, not the C++ line by line. Game rules, files and pictures stay the same; a difference that is meant is named in the commit message.
   No new features, and no new names in files, options or messages. Use a crate where it gives equal results.
-- **Tests**: Every C++ test comes along with its module, under the same conditions, in `tests/all/`.
+- **Style**: The Rust standard: rustfmt without settings, the names of the Rust API Guidelines, clippy. Our own rules below add only what these leave open, such as units in names.
+  JSON keys stay PascalCase, so that both versions read the same files.
+- **Tests**: Every C++ test comes along with its module, in `tests/all/`. A test that Rust makes pointless is dropped and a changed condition is named, both with the reason in the commit message.
 - **Fixes on main**: main stays C++ until everything here passes. After a merge of main, a conflict in a deleted file is a fix that still has to be ported.
 - **Side by side**: Work on `claude/rust-engine-<topic>`; when its CI is green, merge `claude/rust-engine` into it and push the result to `claude/rust-engine`, often.
   Shared files (`Cargo.toml`, `engine/core`, `engine/world`) take only the small changes that a module needs.

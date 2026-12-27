@@ -4,24 +4,29 @@ use std::collections::BTreeMap;
 
 use crate::entity::EntityRef;
 use crate::prefab::Prefab;
+use crate::skinning::SkinningPalette;
 use crate::world::{Message, Request, World, WorldKey};
 use crate::{Component, NamedEnum, Reflect, write_key};
-use plana_core::angle::Degrees;
+use plana_core::angle::{Degrees, Radians};
 use plana_core::asset_path::{
-    LightProfilePath, MaterialPath, MeshPath, ParticleEffectPath, SequencePath, SoundCuePath, TexturePath,
+    LightProfilePath, MaterialPath, MeshPath, ParticleEffectPath, SequencePath, SoundCuePath,
+    TexturePath,
 };
-use plana_core::math::{self, DVec3, Mat3, Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition};
+use plana_core::math::{self, DVec3, Mat3, Quat, Vec2, Vec3, Vec4, WorldPosition};
+pub use plana_core::particle_playback::ParticlePlayback;
 use plana_core::string_id::StringId;
 
 write_key! {
-    /// Of the modules that are not part of this trial.
+    /// Each is for the module of its name; the others leave it alone.
     pub AnimationKey;
     pub GameplayKey;
+    pub NetKey;
     pub RenderExtractKey;
     pub RuntimeKey;
 }
 pub const ANIMATION_WRITE: AnimationKey = AnimationKey(());
 pub const GAMEPLAY_WRITE: GameplayKey = GameplayKey(());
+pub const NET_WRITE: NetKey = NetKey(());
 pub const RENDER_EXTRACT_WRITE: RenderExtractKey = RenderExtractKey(());
 pub const RUNTIME_WRITE: RuntimeKey = RuntimeKey(());
 
@@ -100,14 +105,6 @@ pub enum ProjectionKind {
     Orthographic,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-pub enum ParticlePlayback {
-    #[default]
-    Continuous,
-    Once,
-    Repeat,
-}
-
 /// Human/agent-readable entity name
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Name {
@@ -129,15 +126,18 @@ pub struct Tag {
 #[component(by_value)]
 pub struct Transform {
     /// [x, y, z] in meters (float64), in the parent's space when the entity has a ChildOf parent
+    #[field(replicated(owner, precision = 0.001))]
     pub position: WorldPosition,
     /// Degrees [pitch, yaw, roll] (applied yaw, then pitch, then roll), relative to the ChildOf parent when it has
     /// one
+    #[field(replicated(owner, precision = 0.0002))]
     pub rotation: Quat,
     /// Non-uniform scale [x, y, z], multiplied by the ChildOf parent's when it has one
-    #[field(default = Vec3::splat(1.0))]
+    #[field(default = Vec3::splat(1.0), replicated(precision = 0.001))]
     pub scale: Vec3,
-    /// Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once
-    #[field(transient)]
+    /// Bump to mark a jump (respawn, teleport): frames drawn between ticks show the new place at once, and a kinematic
+    /// body is put there instead of pushing what lies between
+    #[field(transient, replicated(owner))]
     pub teleport_serial: u32,
 }
 
@@ -171,7 +171,7 @@ pub struct PreviousGlobalTransformRuntime {
     #[field(default = true)]
     pub shown: bool,
     #[field(skip)]
-    pub skinning_matrices: Vec<Mat4>,
+    pub skinning_matrices: SkinningPalette,
 }
 
 /// The entity's parent: its Transform is relative to the parent, and despawning the parent despawns it
@@ -179,6 +179,7 @@ pub struct PreviousGlobalTransformRuntime {
 #[component(by_value)]
 pub struct ChildOf {
     /// Parent entity UUID
+    #[field(replicated)]
     pub parent: EntityRef,
 }
 
@@ -187,6 +188,7 @@ pub struct ChildOf {
 #[component(requires(ChildOf, Transform))]
 pub struct BoneSocket {
     /// Avatar socket of the parent (RightHandSocket, LeftHandSocket, BackSocket, HeadSocket) or joint name
+    #[field(replicated)]
     pub socket_name: StringId,
 }
 
@@ -268,7 +270,7 @@ pub struct MaterialOverride {
 #[component(by_value)]
 pub struct Visibility {
     /// Inherited follows the ChildOf parent, Visible shows it anyway, Hidden hides it and inheriting children
-    #[field(default = VisibilityMode::Inherited)]
+    #[field(default = VisibilityMode::Inherited, replicated)]
     pub value: VisibilityMode,
 }
 
@@ -304,6 +306,15 @@ pub struct Environment {
     /// Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z
     #[field(slider(-180.0, 180.0))]
     pub sky_yaw_deg: Degrees,
+    /// Moves plants whose material has WindBend or WindFlutterM: a breeze ~ 3, a storm ~ 20, 0 = still
+    #[field(default = 3.0, at_least = 0.0)]
+    pub wind_speed_mps: f32,
+    /// Where the wind blows to, also the wind of the Weather, turned about +Y (positive = left); 0 = toward -Z
+    #[field(slider(-180.0, 180.0))]
+    pub wind_yaw_deg: Degrees,
+    /// How much gusts change the speed, also of the wind of the Weather, as a share of it: 0 = steady
+    #[field(default = 0.6, range(0.0, 1.0))]
+    pub wind_gust_strength: f32,
 }
 
 /// A view into the world; the lens is in Projection, Exposure, DepthOfField
@@ -338,7 +349,7 @@ pub struct Projection {
     /// Perspective (field of view) or Orthographic (fixed view height, no foreshortening)
     #[field(default = ProjectionKind::Perspective)]
     pub kind: ProjectionKind,
-    /// Vertical field of view in degrees (Perspective)
+    /// Vertical field of view in degrees (Perspective); a camera rig writes its own FovDeg here every tick
     #[field(default = Degrees(55.0), range(CAMERA_MIN_FOV_Y.0, CAMERA_MAX_FOV_Y.0), step = 0.5)]
     pub fov_y_deg: Degrees,
     /// Meters seen from the bottom to the top of the screen (Orthographic)
@@ -370,7 +381,7 @@ pub struct DepthOfField {
     #[field(default = 2.0, at_least = 0.05, step = 0.05)]
     pub focus_distance_m: f32,
     /// Lens aperture f-number (smaller = shallower depth of field)
-    #[field(default = 2.0, range(0.5, 64.0), step = 0.1)]
+    #[field(default = 2.0, range(0.5, 64.0), slider(0.5, 22.0), step = 0.1)]
     pub aperture_f_stop: f32,
     /// Sensor height in millimeters (24 = full frame)
     #[field(default = 24.0, range(4.0, 100.0), step = 0.5)]
@@ -506,7 +517,7 @@ pub struct SpotLight {
 pub struct LightFlicker {
     /// How far the brightness swings to either side, as a share of it
     #[field(default = 0.3, range(0.0, 1.0), step = 0.05)]
-    pub swing_ratio: f32,
+    pub brightness_swing_ratio: f32,
     /// Slowest swings per second; faster, weaker ones ride on top
     #[field(default = 4.0, at_least = 0.0, step = 0.1)]
     pub speed_hz: f32,
@@ -653,11 +664,14 @@ pub struct ParticleEffectRuntime {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = RuntimeKey, runtime_of = SequencePlayer)]
 pub struct SequencePlayerRuntime {
+    /// What the values below are about
+    pub sequence: SequencePath,
     pub playing: bool,
     pub started: bool,
     pub at_end: bool,
     pub time_sec: f32,
     pub duration_sec: f32,
+    /// TimeSec before it is rounded: what each tick adds to
     pub exact_time_sec: f64,
     pub cut_count: u32,
     pub seek_count: u32,
@@ -696,16 +710,20 @@ pub struct GiVolume {
 /// Made while the game ran (a prefab a system spawned, a joining player's Player), not by the scene: scene saves
 /// leave it out (runtime only)
 #[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_only, set_when_made)]
+#[component(runtime_only, fixed_at_spawn)]
 pub struct RuntimeSpawned {}
 
-/// In a multiplayer game every machine has this entity and sees its replicated fields. Put it on a prefab's root, and
-/// on a child that changes by itself
+/// In a multiplayer game every machine has this entity and sees its replicated fields. The engine adds it to
+/// characters, moving bodies and everything with a replicated field; add it by hand only to an entity that nothing but
+/// a game system moves
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Replicated {
     /// Number of the machine that steers it, 0 for the host
     #[field(read_only)]
     pub owner_peer: u32,
+    /// A rule on this machine despawned it; it goes when the host despawns it
+    #[field(read_only)]
+    pub despawned_here: bool,
 }
 
 /// Moves a sequence player to a time and plays from there (Paused: holds there); no time: pauses or resumes in place
@@ -731,7 +749,7 @@ pub struct SoundPlayRequest {
     /// False: 2D, no emitter
     #[field(default = true)]
     pub spatial: bool,
-    /// Added to the cue's volume_db, such as louder for a harder hit; 0 plays the cue as it is
+    /// Added to the cue's VolumeDb, such as louder for a harder hit; 0 plays the cue as it is
     pub volume_db: f32,
 }
 impl Request for SoundPlayRequest {}
@@ -780,7 +798,10 @@ pose!(GlobalTransform);
 
 impl Transform {
     pub fn at(x: f64, y: f64, z: f64) -> Self {
-        Self { position: WorldPosition::new(x, y, z), ..Self::default() }
+        Self {
+            position: WorldPosition::new(x, y, z),
+            ..Self::default()
+        }
     }
 
     pub fn look_at(&mut self, target: WorldPosition, world_up: Vec3) {
@@ -791,10 +812,16 @@ impl Transform {
         let forward = (delta * (1.0 / delta.dot(delta).sqrt())).to_f32();
         let mut up = math::safe_normalize(world_up, Vec3::UP);
         if forward.dot(up).abs() > 0.9995 {
-            up = if forward.z.abs() < 0.99 { Vec3::FORWARD } else { Vec3::RIGHT };
+            up = if forward.z.abs() < 0.99 {
+                Vec3::FORWARD
+            } else {
+                Vec3::RIGHT
+            };
         }
         let right = forward.cross(up).normalize();
-        self.rotation = Mat3([right, right.cross(forward), -forward]).to_quat().normalize();
+        self.rotation = Mat3([right, right.cross(forward), -forward])
+            .to_quat()
+            .normalize();
     }
 
     /// The serial only has to differ from the last one, so it may start over.
@@ -814,6 +841,12 @@ impl GlobalTransform {
     }
 }
 
+impl Environment {
+    pub fn wind_direction(&self) -> Vec3 {
+        Quat::angle_axis(Radians::from(self.wind_yaw_deg).0, Vec3::UP) * Vec3::FORWARD
+    }
+}
+
 impl Camera {
     pub fn mark_cut(&mut self) {
         self.cut_serial = self.cut_serial.wrapping_add(1);
@@ -827,7 +860,10 @@ impl SequencePlayerRuntime {
 
 impl GlobalTransform {
     pub(crate) fn of_child(&self, local: &Transform, socket: Option<&BoneSocketRuntime>) -> Self {
-        let mut offset = local.position.offset_from(WorldPosition::default()).to_f32();
+        let mut offset = local
+            .position
+            .offset_from(WorldPosition::default())
+            .to_f32();
         let mut rotation = local.rotation;
         let mut scale = local.scale;
         if let Some(socket) = socket.filter(|socket| socket.found) {

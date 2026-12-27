@@ -167,7 +167,12 @@ const _: () = assert!(size_of::<StaticVertex>() == 48);
 
 impl Default for StaticVertex {
     fn default() -> Self {
-        Self { position: [0.0; 3], normal: [0.0, 1.0, 0.0], tangent: [1.0, 0.0, 0.0, 1.0], uv0: [0.0; 2] }
+        Self {
+            position: [0.0; 3],
+            normal: [0.0, 1.0, 0.0],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+            uv0: [0.0; 2],
+        }
     }
 }
 
@@ -180,7 +185,11 @@ pub struct ExtraVertex {
 }
 impl Default for ExtraVertex {
     fn default() -> Self {
-        Self { color0_rgba8: 0xFFFF_FFFF, uv1: [0.0; 2], custom_flags: 0 }
+        Self {
+            color0_rgba8: 0xFFFF_FFFF,
+            uv1: [0.0; 2],
+            custom_flags: 0,
+        }
     }
 }
 
@@ -192,7 +201,10 @@ pub struct SkinnedVertex {
 }
 impl Default for SkinnedVertex {
     fn default() -> Self {
-        Self { joints: [0; 4], weights: [65535, 0, 0, 0] }
+        Self {
+            joints: [0; 4],
+            weights: [65535, 0, 0, 0],
+        }
     }
 }
 
@@ -239,7 +251,11 @@ pub struct SubmeshRecord {
 const _: () = assert!(size_of::<SubmeshRecord>() == 128);
 impl Default for SubmeshRecord {
     fn default() -> Self {
-        Self { lod_count: 1, bounding_sphere: [0.0, 0.0, 0.0, 0.5], ..Self::zeroed() }
+        Self {
+            lod_count: 1,
+            bounding_sphere: [0.0, 0.0, 0.0, 0.5],
+            ..Self::zeroed()
+        }
     }
 }
 
@@ -471,7 +487,12 @@ pub struct Chunk<'a> {
 
 impl<'a> Chunk<'a> {
     pub fn new(id: u32, payload: &'a [u8]) -> Self {
-        Self { id, param0: 0, param1: 0, payload }
+        Self {
+            id,
+            param0: 0,
+            param1: 0,
+            payload,
+        }
     }
 }
 
@@ -484,8 +505,12 @@ pub struct Cooked {
 
 /// A length or an index as the u32 of the file format.
 pub fn count_u32(count: usize) -> Result<u32> {
-    u32::try_from(count)
-        .map_err(|_| Error::new(ErrorCode::Unsupported, format!("{count} does not fit into the 32 bits of the format")))
+    u32::try_from(count).map_err(|_| {
+        Error::new(
+            ErrorCode::Unsupported,
+            format!("{count} does not fit into the 32 bits of the format"),
+        )
+    })
 }
 
 pub fn content_hash(bytes: &[u8]) -> Uuid {
@@ -508,7 +533,10 @@ pub fn content_hash(bytes: &[u8]) -> Uuid {
         let mut words = [0_u64; 4];
         bytemuck::bytes_of_mut(&mut words)[..block.len()].copy_from_slice(block);
         for (lane, word) in lanes.iter_mut().zip(words) {
-            *lane = lane.wrapping_add(word.wrapping_mul(WORD_PRIME)).rotate_left(31).wrapping_mul(LANE_PRIME);
+            *lane = lane
+                .wrapping_add(word.wrapping_mul(WORD_PRIME))
+                .rotate_left(31)
+                .wrapping_mul(LANE_PRIME);
         }
     }
     let (mut high, mut low) = (0_u64, 0_u64);
@@ -524,7 +552,10 @@ pub fn content_hash(bytes: &[u8]) -> Uuid {
 
 pub fn serialize_container(kind: AssetKind, source_hash: Uuid, chunks: &[Chunk]) -> Result<Cooked> {
     if chunks.len() > MAX_CONTAINER_CHUNKS {
-        bail!("{} chunks; a container holds at most {MAX_CONTAINER_CHUNKS}", chunks.len());
+        bail!(
+            "{} chunks; a container holds at most {MAX_CONTAINER_CHUNKS}",
+            chunks.len()
+        );
     }
     let header_bytes = size_of::<ContainerHeader>();
     let mut offset = (header_bytes + size_of::<ChunkEntry>() * chunks.len()).next_multiple_of(16);
@@ -581,7 +612,10 @@ impl Directory {
         if header.schema_version != SCHEMA_VERSION {
             return Err(Error::new(
                 ErrorCode::Unsupported,
-                format!("schema {}, this build reads {SCHEMA_VERSION}; cook it again", header.schema_version),
+                format!(
+                    "schema {}, this build reads {SCHEMA_VERSION}; cook it again",
+                    header.schema_version
+                ),
             ));
         }
         let count = header.chunk_count as usize;
@@ -590,12 +624,19 @@ impl Directory {
         }
         let table_end = size_of::<ContainerHeader>() + count * size_of::<ChunkEntry>();
         let table = bytes.get(size_of::<ContainerHeader>()..table_end);
-        let Some(chunks) = table.filter(|_| header.total_file_bytes >= table_end as u64).and_then(read_pods) else {
+        let Some(chunks) = table
+            .filter(|_| header.total_file_bytes >= table_end as u64)
+            .and_then(read_pods)
+        else {
             bail!("the chunk table is cut off");
         };
         for entry in &chunks {
             let entry: &ChunkEntry = entry;
-            if entry.offset_bytes.checked_add(entry.size_bytes).is_none_or(|end| end > header.total_file_bytes) {
+            if entry
+                .offset_bytes
+                .checked_add(entry.size_bytes)
+                .is_none_or(|end| end > header.total_file_bytes)
+            {
                 bail!(
                     "chunk '{}' lies past the end of the container",
                     String::from_utf8_lossy(&entry.chunk_id.to_le_bytes())
@@ -615,11 +656,16 @@ impl Directory {
 }
 
 pub fn read_pod<T: AnyBitPattern>(bytes: &[u8], offset: usize) -> Option<T> {
-    bytes.get(offset..offset.checked_add(size_of::<T>())?).map(bytemuck::pod_read_unaligned)
+    bytes
+        .get(offset..offset.checked_add(size_of::<T>())?)
+        .map(bytemuck::pod_read_unaligned)
 }
 
 /// Every record of the bytes; nothing when they end within one.
 pub fn read_pods<T: AnyBitPattern>(bytes: &[u8]) -> Option<Vec<T>> {
     let records = bytes.chunks_exact(size_of::<T>());
-    records.remainder().is_empty().then(|| records.map(bytemuck::pod_read_unaligned).collect())
+    records
+        .remainder()
+        .is_empty()
+        .then(|| records.map(bytemuck::pod_read_unaligned).collect())
 }
