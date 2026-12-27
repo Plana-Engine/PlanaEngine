@@ -212,12 +212,15 @@ static const u32 GiMaxProbes = 16384u;
 static const u32 GiMaxProbesPerAxis = 64u;
 static const u32 GiAtlasProbesPerRow = 128u;
 
-static const u32 ShapeKindRect = 1u;
-static const u32 ShapeKindSdfText = 2u;
-static const u32 ShapeKindVideoRect = 3u;
-
 static const u32 FogBeamMethodMask = 3u;
 static const u32 FogFlagXyJitter = 4u;
+
+enum class UiShapeKind : u32 {
+    Triangles,
+    Rect,
+    SdfText,
+    Video,
+};
 
 enum class DepthPyramidSource : u32 {
     SceneDepth,
@@ -234,12 +237,6 @@ enum class IblBakeMode : u32 {
     Irradiance,
     Prefilter,
     BrdfLut,
-};
-
-enum class BloomStep : u32 {
-    Prefilter,
-    Downsample,
-    Upsample,
 };
 
 struct GpuMaterialData {
@@ -371,7 +368,6 @@ struct GpuSceneGlobals {
     u32 HasCascadeCasterMaps = 0;
     u32 HasLocalCasterMaps = 0;
     u32 CascadeCount = 4;
-    u32 HasExtraVertex = 0;
     f32 ShadowNormalBias = 0.025f;
     f32 SunShadowTexel = 1.0f / 1024.0f;
     VisualizationMode ViewMode = VisualizationMode::Lit;
@@ -693,7 +689,6 @@ struct PbrPushConstants {
 };
 
 struct ExposurePushConstants {
-    u32 HasTonyLut = 0;
     u32 Width = 1;
     u32 Height = 1;
     f32 MinLogLum = -8.0f;
@@ -874,7 +869,6 @@ struct ParticlePushConstants {
 };
 
 struct TaaPushConstants {
-    u32 HasPreviousHistory = 0;
     u32 HistoryFrames = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     f32 CurrentWeight = 0.10f;
@@ -891,13 +885,12 @@ struct ToneMapPushConstants {
     f32 BloomIntensity = 0.0f;
     u32 HasBloom = 0;
     u32 HasLut = 0;
-    u32 HasTonyLut = 0;
     Vec4 ShadowTintAndPivot = {1.0f, 1.0f, 1.0f, 0.25f};
     Vec4 MidtoneTintAndPivot = {1.0f, 1.0f, 1.0f, 0.65f};
     Vec4 HighlightTintAndSaturation = {1.0f, 1.0f, 1.0f, 1.0f};
     f32 Contrast = 1.0f;
     f32 LutStrength = 1.0f;
-    f32 LutSize = 0.0f;
+    f32 LutSize = 2.0f;
     u32 ColorGradingEnabled = 0;
     u32 HasDiffusion = 0;
     f32 DiffusionStrength = 0.0f;
@@ -931,14 +924,21 @@ struct MotionBlurPushConstants {
     u32 Orthographic = 0;
 };
 
-struct ScreenOcclusionPushConstants {
-    u32 Flags = 0;
-    u32 NoiseFrame = 0;
+// What a pass needs to find the places of the surfaces in the depth of the picture, see ScreenSpace.slang.
+struct ScreenShape {
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec2 JitterNdc = {0.0f, 0.0f};
+    Vec2 HalfSlope = {1.0f, 1.0f};
+    Vec2 HalfOffset = {0.0f, 0.0f};
     f32 NearPlane = 0.1f;
     f32 FarPlane = 1000.0f;
-    f32 HalfSlopeX = 1.0f;
-    f32 HalfSlopeY = 1.0f;
+    u32 Orthographic = 0;
+};
+
+struct ScreenOcclusionPushConstants {
+    ScreenShape Screen;
+    u32 Flags = 0;
+    u32 NoiseFrame = 0;
     f32 AoRadiusM = 0.75f;
     f32 AoFalloffRange = 0.6f;
     f32 AoPower = 1.6f;
@@ -946,82 +946,43 @@ struct ScreenOcclusionPushConstants {
     u32 AoStepsPerSlice = 4;
     f32 ContactLengthM = 0.0f;
     Vec4 SunDirectionView = {0.0f, 1.0f, 0.0f, 0.0f};
-    Vec2 JitterNdc = {0.0f, 0.0f};
     f32 ContactThicknessM = 0.02f;
     f32 ContactThicknessPerM = 0.008f;
     u32 ContactStepCount = 24;
-    u32 Orthographic = 0;
-    f32 HalfOffsetX = 0.0f;
-    f32 HalfOffsetY = 0.0f;
 };
 
 struct ScreenReflectionPushConstants {
+    ScreenShape Screen;
     // What the pass reads from the frame before: the image for the trace, the reflections for the resolve.
     u32 HasHistory = 0;
     u32 StepCount = 32;
     u32 NoiseFrame = 0;
     f32 MaxRoughness = 0.5f;
-    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     Vec2 OutputInverseResolution = {1.0f / 640.0f, 1.0f / 360.0f};
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 1000.0f;
-    f32 HalfSlopeX = 1.0f;
-    f32 HalfSlopeY = 1.0f;
     f32 MaxDistanceM = 30.0f;
     f32 ThicknessM = 0.15f;
-    Vec2 JitterNdc = {0.0f, 0.0f};
     Vec4 CameraOriginDelta = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 RefineStepCount = 5;
     f32 ScreenEdgeFade = 0.08f;
     f32 ThicknessPerM = 0.02f;
-    u32 Orthographic = 0;
-    f32 HalfOffsetX = 0.0f;
-    f32 HalfOffsetY = 0.0f;
 };
 
 struct SunVisibilityPushConstants {
+    ScreenShape Screen;
     u32 NoiseFrame = 0;
-    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    Vec2 JitterNdc = {0.0f, 0.0f};
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 1000.0f;
-    f32 HalfSlopeX = 1.0f;
-    f32 HalfSlopeY = 1.0f;
-    f32 HalfOffsetX = 0.0f;
-    f32 HalfOffsetY = 0.0f;
-    u32 Orthographic = 0;
 };
 
 struct RectLightVisibilityPushConstants {
+    ScreenShape Screen;
     // What the filter reads.
     u32 NoiseFrame = 0;
-    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    Vec2 JitterNdc = {0.0f, 0.0f};
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 1000.0f;
-    f32 HalfSlopeX = 1.0f;
-    f32 HalfSlopeY = 1.0f;
-    f32 HalfOffsetX = 0.0f;
-    f32 HalfOffsetY = 0.0f;
-    u32 Orthographic = 0;
 };
 
 struct GiLookupPushConstants {
-    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    Vec2 JitterNdc = {0.0f, 0.0f};
-    f32 NearPlane = 0.1f;
-    f32 FarPlane = 1000.0f;
-    f32 HalfSlopeX = 1.0f;
-    f32 HalfSlopeY = 1.0f;
-    f32 HalfOffsetX = 0.0f;
-    f32 HalfOffsetY = 0.0f;
-    u32 Orthographic = 0;
+    ScreenShape Screen;
 };
 
 struct BloomPushConstants {
-    u32 HasAdd = 0;
-    u32 HasExposure = 0;
-    BloomStep Step = BloomStep::Prefilter;
     Vec2 SourceTexelSize = {1.0f / 640.0f, 1.0f / 360.0f};
     f32 Threshold = 1.0f;
     f32 SoftKnee = 0.5f;
@@ -1076,33 +1037,24 @@ struct DisplayOutputPushConstants {
 };
 
 struct OverlayPushConstants {
-    Vec2 Scale = {1.0f, 1.0f};
-    Vec2 Translate = {-1.0f, -1.0f};
     Vec4 CornerRadii = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec2 RectMin = {0.0f, 0.0f};
     Vec2 RectSize = {0.0f, 0.0f};
     Vec2 GradientDirection = {0.0f, 0.0f};
-    u32 BindlessTextureIndex = InvalidBindlessIndex;
-    u32 ShapeKind = 0;
+    Vec2 ClipPerPixel = {1.0f, 1.0f};
+    UiShapeKind ShapeKind = UiShapeKind::Triangles;
     f32 BorderWidth = 0.0f;
     u32 BorderColorRgba8 = 0;
     u32 GradientEndColorRgba8 = 0;
     f32 RectRotationRadians = 0.0f;
-    u32 ChromaBlueTextureIndex = InvalidBindlessIndex;
-    u32 ChromaRedTextureIndex = InvalidBindlessIndex;
     f32 RadialFraction = 1.0f;
     f32 RadialStartRadians = 0.0f;
     f32 TextGrowPixels = 0.0f;
 };
 
 struct SelectionOutlinePushConstants {
-    Mat4 Mvp = Mat4(1.0f);
     Vec4 OutlineColor = {1.0f, 0.58f, 0.10f, 0.95f};
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    Vec2 UvScale = {1.0f, 1.0f};
-    u32 HasMask = 0;
-    u32 HasMaterial = 0;
-    u32 MaterialIndex = 0;
     f32 ThicknessPixels = 2.25f;
 };
 

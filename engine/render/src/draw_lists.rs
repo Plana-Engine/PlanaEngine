@@ -7,6 +7,7 @@ use crate::gpu_types::{
     INSTANCE_FLAG_ALPHA_MASK, INSTANCE_FLAG_DOUBLE_SIDED, INSTANCE_FLAG_TOON,
     MAIN_BUCKET_ALPHA_MASK_BIT, MAIN_BUCKET_DOUBLE_SIDED_BIT, MAIN_BUCKET_TOON_BIT,
 };
+use crate::local_lights::MAX_LOCAL_SHADOWS;
 use crate::shadow_cascades::MAX_SHADOW_CASCADES;
 
 /// Surfaces of the main view that one pipeline draws.
@@ -70,32 +71,44 @@ pub enum CasterKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawList {
-    SunShadow { cascade: u32, casters: CasterKind },
+    SunShadow {
+        cascade: u32,
+        casters: CasterKind,
+    },
+    /// By the place among the shadow views of the frame.
+    LocalShadow {
+        index: u32,
+        casters: CasterKind,
+    },
     Surfaces(SurfaceKind),
 }
 
 impl DrawList {
     const CASCADES: u32 = MAX_SHADOW_CASCADES as u32;
-    const SURFACES: u32 = 2 * Self::CASCADES;
+    const LOCAL_SHADOWS: u32 = 2 * Self::CASCADES;
+    const SURFACES: u32 = Self::LOCAL_SHADOWS + 2 * MAX_LOCAL_SHADOWS as u32;
     pub const COUNT: u32 = Self::SURFACES + SurfaceKind::COUNT as u32;
 
     pub fn index(self) -> u32 {
         match self {
-            Self::SunShadow {
-                cascade,
-                casters: CasterKind::Solid,
-            } => cascade,
-            Self::SunShadow {
-                cascade,
-                casters: CasterKind::Shaded,
-            } => Self::CASCADES + cascade,
+            Self::SunShadow { cascade, casters } => match casters {
+                CasterKind::Solid => cascade,
+                CasterKind::Shaded => Self::CASCADES + cascade,
+            },
+            Self::LocalShadow { index, casters } => {
+                Self::LOCAL_SHADOWS
+                    + match casters {
+                        CasterKind::Solid => index,
+                        CasterKind::Shaded => MAX_LOCAL_SHADOWS as u32 + index,
+                    }
+            }
             Self::Surfaces(kind) => Self::SURFACES + kind.index(),
         }
     }
 
     pub fn cull_filter(self) -> u32 {
         match self {
-            Self::SunShadow { casters, .. } => {
+            Self::SunShadow { casters, .. } | Self::LocalShadow { casters, .. } => {
                 CULL_FILTER_SHADOW_CASTERS
                     | match casters {
                         CasterKind::Solid => CULL_FILTER_DEPTH_ONLY_CASTERS,

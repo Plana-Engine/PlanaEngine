@@ -7,12 +7,12 @@ static const int FilterTaps = 8;
 static const int SearchTaps = 6;
 
 float PixelSizeAt(float ViewZ) {
-    return 2.0 * HalfExtentAt(ViewZ).y * Push.DepthInverseResolution.y;
+    return 2.0 * HalfExtentAt(ViewZ).y * Push.Screen.InverseResolution.y;
 }
 
 // Clears the surface the ray leaves. Far away the depth image is coarser than the fixed part.
 float RayStartOffsetM(float ViewZ) {
-    const float DepthStepM = (Push.Orthographic != 0u) ? 0.0 : ViewZ * ViewZ / Push.NearPlane * 6.0e-8;
+    const float DepthStepM = (Push.Screen.Orthographic != 0u) ? 0.0 : ViewZ * ViewZ / Push.Screen.NearPlane * 6.0e-8;
     return 0.005 + 4.0 * DepthStepM;
 }
 
@@ -30,7 +30,7 @@ struct SurfaceTaps {
         const float R = sqrt((float(Tap) + 0.5) / float(FilterTaps)) * RadiusM;
         const float Angle = Turn + float(Tap) * 2.3999632297;
         const float2 OnScreen = UvFromScreenView(P + (Side * cos(Angle) + Up * sin(Angle)) * R);
-        const float2 TapUv = (floor(OnScreen / Push.DepthInverseResolution) + 0.5) * Push.DepthInverseResolution;
+        const float2 TapUv = (floor(OnScreen / Push.Screen.InverseResolution) + 0.5) * Push.Screen.InverseResolution;
         const float OffPlaneM = abs(dot(LoadScreenView(TapUv) - P, N));
         return float3(TapUv, saturate(1.0 - OffPlaneM / (0.01 + 0.003 * P.z)));
     }
@@ -39,7 +39,7 @@ struct SurfaceTaps {
 SurfaceTaps MakeSurfaceTaps(float2 Uv, float RadiusPixels, float Turn) {
     SurfaceTaps Taps;
     Taps.P = LoadScreenView(Uv);
-    Taps.N = ReconstructScreenViewNormal(Uv, Taps.P, Push.DepthInverseResolution);
+    Taps.N = ReconstructScreenViewNormal(Uv, Taps.P, Push.Screen.InverseResolution);
     Taps.Side = normalize(cross(Taps.N, abs(Taps.N.y) < 0.9 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
     Taps.Up = cross(Taps.N, Taps.Side);
     Taps.RadiusM = RadiusPixels * PixelSizeAt(Taps.P.z);
@@ -74,7 +74,7 @@ float FindFilterRadiusPixels(float2 Uv, float4 Center, float Turn, float Smalles
         const float Angle = Turn + float(Tap) * (2.0 * Pi / float(SearchTaps));
         const float ReachPixels = ((Tap & 1) != 0) ? 6.0 : 2.5;
         const float4 Traced =
-            LoadTraced(Uv + float2(cos(Angle), sin(Angle)) * ReachPixels * Push.DepthInverseResolution);
+            LoadTraced(Uv + float2(cos(Angle), sin(Angle)) * ReachPixels * Push.Screen.InverseResolution);
         Lowest = min(Lowest, Traced.rgb);
         Highest = max(Highest, Traced.rgb);
         PenumbraSum += Traced.a;

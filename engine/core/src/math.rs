@@ -375,7 +375,8 @@ impl Mul<Vec3> for Mat3 {
 }
 
 /// Columns of a 4x4 matrix.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[repr(C)]
 pub struct Mat4(pub [Vec4; 4]);
 
 impl Default for Mat4 {

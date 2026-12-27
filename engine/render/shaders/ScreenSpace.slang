@@ -1,29 +1,29 @@
 // The positions that a pass reads from the depth prepass, in screen view space: the
-// camera's view space with +Z forward, so Z is the depth. The including file declares a Push with the shape of the view
-// and a Pass with Depth and NearestClamp.
+// camera's view space with +Z forward, so Z is the depth. The including file declares a Push with a ScreenShape
+// called Screen and a Pass with Depth and NearestClamp.
 float SampleDeviceDepth(float2 Uv) {
     return Pass.Depth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
 }
 
 float2 HalfExtentAt(float ViewZ) {
-    return float2(Push.HalfSlopeX, Push.HalfSlopeY) * ViewZ + float2(Push.HalfOffsetX, Push.HalfOffsetY);
+    return Push.Screen.HalfSlope * ViewZ + Push.Screen.HalfOffset;
 }
 
 float3 TowardEye(float3 P) {
-    return (Push.Orthographic != 0u) ? float3(0.0, 0.0, -1.0) : normalize(-P);
+    return (Push.Screen.Orthographic != 0u) ? float3(0.0, 0.0, -1.0) : normalize(-P);
 }
 
 float ViewDepthFromDevice(float DeviceDepth) {
-    return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane, Push.Orthographic != 0u);
+    return LinearizeViewDepth(DeviceDepth, Push.Screen.NearPlane, Push.Screen.FarPlane, Push.Screen.Orthographic != 0u);
 }
 
 float3 ScreenViewFromUv(float2 Uv, float ViewZ) {
-    float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.JitterNdc;
+    float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.Screen.JitterNdc;
     return float3(Ndc * HalfExtentAt(ViewZ), ViewZ);
 }
 
 float2 UvFromScreenView(float3 P) {
-    float2 Ndc = P.xy / HalfExtentAt(P.z) + Push.JitterNdc;
+    float2 Ndc = P.xy / HalfExtentAt(P.z) + Push.Screen.JitterNdc;
     return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
 }
 

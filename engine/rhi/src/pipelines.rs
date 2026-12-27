@@ -356,6 +356,7 @@ impl ShaderEntry {
     }
 }
 
+#[derive(Clone)]
 pub struct RenderRecipe<'a> {
     pub vertex: ShaderEntry,
     pub fragment: Option<ShaderEntry>,
