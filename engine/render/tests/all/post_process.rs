@@ -1,6 +1,8 @@
 use plana_asset::asset_manager::AssetManager;
 use plana_core::math::{Vec3, Vec4, WorldPosition};
-use plana_render::scene::{DebugLine, Placement, RenderScene};
+use plana_render::scene::{
+    DebugLine, LocalLight, LocalLightShape, Placement, RenderScene, SpotLight,
+};
 use plana_render::settings::{
     AntiAliasingMode, ColorLut, ToneCurveSettings, ToneMapOperator, VisualizationMode,
 };
@@ -272,6 +274,46 @@ fn each_value_of_a_tone_curve_changes_the_picture_at_once() {
         change(&mut scene.post_process.tone_curve);
         let changed = draw_twice(&mut renderer, &scene);
         scene.post_process.tone_curve = ToneCurveSettings::default();
+        let after = draw_twice(&mut renderer, &scene);
+        assert!(difference(&before, &changed).1 > 0.0, "change {index}");
+        assert_eq!(difference(&before, &after), (0, 0.0), "change {index}");
+    }
+    assert_no_complaints();
+}
+
+#[test]
+fn each_quality_value_of_light_and_shadow_changes_the_picture_at_once() {
+    let changes: [fn(&mut RenderScene); 8] = [
+        |scene| scene.post_process.advanced.sun_shadow_filter_scale = 3.0,
+        |scene| scene.post_process.advanced.local_shadow_filter_scale = 2.0,
+        |scene| scene.post_process.advanced.contact_shadow_thickness_m = 0.5,
+        |scene| scene.post_process.advanced.contact_shadow_steps = 4,
+        |scene| scene.post_process.advanced.sky_gradient_cube_resolution = 64,
+        |scene| scene.post_process.advanced.sky_light_sample_count = 16,
+        |scene| scene.environment.shadow_map_resolution = 1024,
+        |scene| scene.local_light_settings.shadow_atlas_resolution = 1024,
+    ];
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut scene = sunlit_shapes();
+    scene.environment.contact_shadow_length_m = 0.4;
+    let spot = LocalLightShape::Spot(SpotLight {
+        inner_cone_radians: 0.3,
+        outer_cone_radians: 0.6,
+        ..SpotLight::default()
+    });
+    scene.local_lights = vec![LocalLight {
+        direction: Vec3::new(-0.6, -1.0, 0.0).normalize(),
+        intensity: 12.0,
+        cast_shadows: true,
+        ..LocalLight::new(spot, WorldPosition::new(2.0, 3.0, 0.0))
+    }];
+    let before = draw_twice(&mut renderer, &scene);
+    for (index, change) in changes.into_iter().enumerate() {
+        let mut other = scene.clone();
+        change(&mut other);
+        let changed = draw_twice(&mut renderer, &other);
         let after = draw_twice(&mut renderer, &scene);
         assert!(difference(&before, &changed).1 > 0.0, "change {index}");
         assert_eq!(difference(&before, &after), (0, 0.0), "change {index}");

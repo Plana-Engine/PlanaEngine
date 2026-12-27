@@ -91,7 +91,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 ### 2.1 모듈 의존성 표
 
 모듈 하나가 crate 하나이고, `engine/<모듈>`과 `tools/<도구>`에 있습니다.
-표나 위 그림이 `Cargo.toml`과 다르면 테스트(`tools/playtest/tests/module_table.rs`)가 실패합니다.
+표나 위 그림이 `Cargo.toml`과 다르면 테스트(`tools/playtest/tests/all/module_table.rs`)가 실패합니다.
 그래서 의존성을 더하는 일은 표를 함께 고치는 결정이 됩니다.
 crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들고, 나머지는 모듈 안의 폴더로 둡니다.
 
@@ -101,7 +101,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_platform` | 창, 입력, 파일, 자식 프로세스, 다운로드, 크래시 보고 | `core` |
 | `plana_asset` | CPU에서만 하는 비동기 에셋 로딩, 쿠킹 형식 | `core`, `platform` |
 | `plana_rhi` | wgpu 장치, Slang 셰이더 컴파일과 캐시 | `core`, `platform` |
-| `plana_render` | RenderGraph, PBR과 Toon. `RenderScene`만 그림 | `core`, `platform`, `asset`, `rhi` |
+| `plana_render` | 렌더 패스, PBR과 Toon. `RenderScene`만 그림 | `core`, `platform`, `asset`, `rhi` |
 | `plana_particles` | `.particle.json`과 이펙트의 진행 | `core`, `platform` |
 | `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝 | `core`, `platform` |
 | `plana_physics` | Rapier, 캐릭터 이동, 랙돌 | `core`, `asset`, `world` |
@@ -156,10 +156,18 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
   `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
 
-### 3.2 `plana::rhi`, `plana::render` (C++ 기준), `plana_render_extract`
-- **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
-  C++과 셰이더가 함께 쓰는 GPU 구조체와 상수는 `engine/render/shaders/GpuTypes.slang`에, 렌더 설정에도 나오는 모드는 `RenderModes.slang`에 한 번만 적습니다: C++은 이 파일들을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
+### 3.2 `plana_rhi`, `plana_render`, `plana_render_extract`
+- **wgpu 위에 얇게**: GPU는 wgpu로만 쓰고, 셰이더는 Slang 하나입니다.
+  그 위에 자체 백엔드 추상화를 두지 않으며, `plana_rhi`는 장치, 셰이더 빌드, 이름으로 하는 바인딩만 맡습니다.
+  지금 켜는 백엔드는 Vulkan이고, wgpu에 없는 것을 직접 부르는 코드는 `vulkan.rs`에만 둡니다.
+- **GPU 구조체는 셰이더에 한 번만**: `engine/render/shaders/GpuTypes.slang`이 원본이고 `build.rs`가 Rust 구조체를 만듭니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
+- **Render Graph 없음**: 배리어와 리소스 수명은 wgpu가 맡으므로, 프레임은 패스를 순서대로 부르는 코드입니다.
+  패스마다 `passes/`에 파일과 구조체가 하나씩 있고, 부르는 순서는 `frame/`에서 읽습니다.
+- **바인딩 그룹은 바뀌는 주기로 나눔** (`SceneBindings.slang`): 텍스처 표, 장면 버퍼, 조명 이미지, 패스 자신의 것, 레이 장면 순서입니다.
+  프레임에 없는 것은 빈 리소스로 채우고 `Has…` 플래그로 셰이더에 알려서, 있고 없음에 따라 파이프라인이 늘어나지 않습니다.
+- **무엇을 그릴지는 GPU가 고름** (`DrawList`): 화면 밖이거나 가려진 물체를 컴퓨트 패스가 빼므로, CPU는 물체마다 그리기 명령을 내지 않습니다.
+- **업로드는 기다리지 않음**: 메시와 텍스처는 프레임마다 정해진 양만 큐로 올리고, 아직 안 올라온 것은 그 프레임에 그리지 않습니다.
 - **렌더러는 월드를 모름**: `plana_render`는 `plana_render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
   시뮬레이션과 렌더링을 다른 스레드로 겹치기 위한 전제입니다.
   둘이 함께 쓰는 데이터는 `plana_render`의 `scene.rs`(장면), `settings.rs`(화면 설정), `camera.rs`에만 있습니다.
