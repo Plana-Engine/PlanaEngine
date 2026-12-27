@@ -25,13 +25,6 @@
       "name": "harfbuzz",
       "default-features": false
     },
-    {
-      "name": "joltphysics",
-      "features": [
-        "debugrenderer",
-        "rtti"
-      ]
-    },
     "lodepng",
     "magic-enum",
     "miniaudio",

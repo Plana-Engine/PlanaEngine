@@ -1,12 +1,21 @@
-//! The C++ tests of `tests/physics`, in Rust.
+//! Tests of the bodies, characters and ragdolls of a small world, stepped by hand.
 
+mod bodies;
+mod characters;
+mod colliders;
 mod components;
 mod queries;
+mod ragdolls;
+mod sensors;
+mod snapshots;
+mod walking;
 
 use plana_core::math::{Vec3, WorldPosition};
+use plana_physics::character::{CharacterController, CharacterMoveInput};
 use plana_physics::components::{Collider, ColliderShapeKind, RigidBody};
 use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::queries::Physics;
+use plana_physics::teleports::teleport_to_edited_transform;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;
@@ -18,21 +27,43 @@ use plana_world::world::World;
 struct Stage {
     world: World,
     scheduler: Scheduler,
+    ticks_per_sec: f32,
 }
 
 impl Stage {
     fn new() -> Self {
+        Self::with(PhysicsWorld::new(None))
+    }
+
+    fn with(physics: PhysicsWorld) -> Self {
         let mut world = World::new(1);
         let mut scheduler = Scheduler::default();
-        PhysicsWorld::new(None).add_to(&mut world, &mut scheduler);
-        world.set_resource(FixedTime {
-            delta_sec: 1.0 / 60.0,
-            ..FixedTime::default()
-        });
-        Self { world, scheduler }
+        physics.add_to(&mut world, &mut scheduler);
+        Self {
+            world,
+            scheduler,
+            ticks_per_sec: 60.0,
+        }
     }
 
     fn step(&mut self, ticks: usize) {
+        self.world.set_resource(FixedTime {
+            delta_sec: 1.0 / self.ticks_per_sec,
+            ..FixedTime::default()
+        });
+        self.run(ticks);
+    }
+
+    /// Ticks in a pause, in which no time passes.
+    fn hold(&mut self, ticks: usize) {
+        self.world.set_resource(FixedTime {
+            delta_sec: 0.0,
+            ..FixedTime::default()
+        });
+        self.run(ticks);
+    }
+
+    fn run(&mut self, ticks: usize) {
         for _ in 0..ticks {
             self.world.clear_messages();
             self.scheduler
@@ -60,6 +91,31 @@ impl Stage {
         let entity = self.spawn(at, collider);
         self.world.insert(entity, body);
         entity
+    }
+
+    fn spawn_character(&mut self, at: [f64; 3]) -> EntityId {
+        let entity = self.world.spawn("character");
+        let transform = Transform {
+            position: place(at),
+            ..Transform::default()
+        };
+        self.world.insert(entity, transform);
+        self.world.insert(entity, CharacterController::default());
+        self.world.insert(entity, CharacterMoveInput::default());
+        entity
+    }
+
+    fn edit(&mut self, entity: EntityId, edit: impl FnOnce(&mut Transform)) {
+        self.world.get_mut::<Transform>(entity).unwrap().edit(edit);
+    }
+
+    fn put(&mut self, entity: EntityId, at: [f64; 3]) {
+        self.edit(entity, |transform| transform.position = place(at));
+    }
+
+    fn place_character(&mut self, entity: EntityId, at: [f64; 3]) {
+        self.put(entity, at);
+        teleport_to_edited_transform(&mut self.world, entity);
     }
 
     fn floor(&mut self) -> EntityId {

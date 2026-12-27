@@ -1539,12 +1539,18 @@ dependencies = [
 name = "plana_compare"
 version = "0.1.0"
 dependencies = [
+ "plana_ai",
  "plana_anim",
  "plana_asset",
  "plana_core",
+ "plana_landscape",
+ "plana_navigation",
  "plana_net",
  "plana_particles",
+ "plana_physics",
  "plana_platform",
+ "plana_water",
+ "plana_weather",
  "plana_world",
 ]
 
@@ -1590,6 +1596,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_landscape"
+version = "0.1.0"
+dependencies = [
+ "plana_core",
+ "plana_physics",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_navigation"
 version = "0.1.0"
 dependencies = [
@@ -1629,6 +1644,7 @@ dependencies = [
  "log",
  "plana_asset",
  "plana_core",
+ "plana_platform",
  "plana_world",
  "rapier3d-f64",
 ]
@@ -1665,6 +1681,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_render"
+version = "0.1.0"
+dependencies = [
+ "plana_asset",
+ "plana_core",
+]
+
+[[package]]
+name = "plana_render_extract"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_asset",
+ "plana_core",
+ "plana_platform",
+ "plana_render",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_ui"
 version = "0.1.0"
 dependencies = [
@@ -1676,6 +1712,21 @@ dependencies = [
  "skrifa",
  "taffy",
  "zeno",
+]
+
+[[package]]
+name = "plana_water"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_asset",
+ "plana_cooker",
+ "plana_core",
+ "plana_physics",
+ "plana_platform",
+ "plana_world",
+ "rayon",
+ "tempfile",
 ]
 
 [[package]]

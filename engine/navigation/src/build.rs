@@ -26,11 +26,10 @@ pub(crate) fn build_navmesh(
     navigation.finish_rebuild();
     if !navigation.is_built() || is_rebuild_asked {
         let level = physics.collect_navigation_geometry();
-        let (triangles, _) = level.triangles.as_chunks::<3>();
         if navigation.is_built() {
-            navigation.begin_rebuild(level.origin, triangles.to_vec());
+            navigation.begin_rebuild(level.origin, level.triangles);
         } else {
-            navigation.build(level.origin, triangles);
+            navigation.build(level.origin, &level.triangles);
         }
     }
     let origin = navigation.origin();

@@ -13,7 +13,7 @@ use plana_asset::sea_shore::SeaShoreMap;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
-use plana_core::math::{Vec2, Vec3, Vec4, max, min};
+use plana_core::math::{Vec2, Vec3, Vec4, max, min, smoothstep};
 use plana_core::reader::read_object;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::read_file;
@@ -55,11 +55,6 @@ fn wave_speed_mps(depth_m: f32) -> f32 {
     const GRAVITY_MPS2: f32 = 9.81;
     const LEAST_DEPTH_M: f32 = 0.03; // a wave would never get to water without depth
     (GRAVITY_MPS2 * max(depth_m, LEAST_DEPTH_M)).sqrt()
-}
-
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
-    let t = min(max((x - edge0) / (edge1 - edge0), 0.0), 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// The beach at one height of the sea.

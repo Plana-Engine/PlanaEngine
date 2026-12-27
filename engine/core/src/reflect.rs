@@ -158,6 +158,24 @@ impl FieldInfo {
         }
     }
 
+    /// For an optional field that replaces the field of `T` with the same key while it is set: it has the same meaning and
+    /// limits, and starts from the default there.
+    pub fn describe_as<T: Reflect>(&mut self) {
+        let place = T::info()
+            .fields
+            .iter()
+            .position(|field| field.key == self.key);
+        let place = place.unwrap_or_else(|| panic!("{} has no field {}", T::NAME, self.key));
+        *self = Self {
+            kind: self.kind,
+            element_kind: self.element_kind,
+            element_type: self.element_type,
+            value_when_set: Some(T::default().read_field(place, FieldFilter::Saved)),
+            schema: self.schema,
+            ..T::info().fields[place].clone()
+        };
+    }
+
     pub fn passes(&self, filter: FieldFilter) -> bool {
         match filter {
             FieldFilter::All => true,

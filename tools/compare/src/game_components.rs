@@ -3,10 +3,12 @@
 #![allow(clippy::all, clippy::pedantic, dead_code, unused_imports)]
 use std::collections::BTreeMap;
 
+use plana_anim::components::*;
 use plana_core::json::Json;
 use plana_core::math::*;
 use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
+use plana_weather::Weather;
 use plana_world::components::*;
 use plana_world::entity::EntityRef;
 use plana_world::world::World;
@@ -173,56 +175,6 @@ pub mod choices {
         Occupied,
     }
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum TargetState {
-        #[default]
-        Grounded,
-        Jumping,
-        CustomState,
-        Ragdoll,
-        GetUpFront,
-        GetUpBack,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum State {
-        #[default]
-        Grounded,
-        Jumping,
-        Falling,
-        Crouching,
-        ExternalControl,
-        Ragdoll,
-        RecoveringFromRagdoll,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum GroundSurface {
-        #[default]
-        Default,
-        Asphalt,
-        Concrete,
-        Dirt,
-        Grass,
-        Gravel,
-        Sand,
-        Metal,
-        Wood,
-        Glass,
-        Water,
-        Ice,
-        Rubber,
-        Character,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum Shape {
-        #[default]
-        Box,
-        Sphere,
-        Capsule,
-        Cylinder,
-        ConvexHull,
-        StaticTriangleMesh,
-        Terrain,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
     pub enum BeamMethod {
         #[default]
         Raymarch,
@@ -236,29 +188,6 @@ pub mod choices {
         Proximity,
         BodyForward,
         Manual,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum Status {
-        #[default]
-        Idle,
-        Moving,
-        Arrived,
-        Unreachable,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum StateChoice {
-        #[default]
-        Inactive,
-        ActivePhysics,
-        GettingUpFaceDown,
-        GettingUpFaceUp,
-    }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum MotionKind {
-        #[default]
-        Static,
-        Kinematic,
-        Dynamic,
     }
 }
 
@@ -607,6 +536,69 @@ pub mod elements {
         pub channel: Vec<elements::FlapItem>,
         pub remark: Vec<elements::FlapItem>,
     }
+    #[doc = "Toon showcase: a character to pick"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonCharacterItem {
+        pub name: String,
+        pub current: bool,
+    }
+    #[doc = "Toon showcase: a light, a view, a mood or a pose to pick"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonChoiceItem {
+        pub name_key: String,
+        pub current: bool,
+    }
+    #[doc = "Toon showcase: a sun or moon with its sky"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonLight {
+        #[doc = "Its text is the key toon_light.<Name>"]
+        pub name: StringId,
+        #[doc = "Above the horizon"]
+        #[field(default = 40.0)]
+        pub height: f32,
+        #[doc = "0 lights the character from the front, 90 from the right of the picture, 180 from behind"]
+        #[field(default = 30.0)]
+        pub side: f32,
+        #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+        pub color: Vec3,
+        #[field(default = 90000.0)]
+        pub illuminance_lux: f32,
+        pub sky_texture_path: String,
+        #[field(default = 10000.0)]
+        pub sky_luminance_nits: f32,
+        pub sky_yaw: f32,
+        #[field(default = 14.0)]
+        pub ev100: f32,
+    }
+    #[doc = "Toon showcase: what the eyes of the character tell, as in Expression"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonMood {
+        #[doc = "Its text is the key toon_mood.<Name>"]
+        pub name: StringId,
+        #[field(default = 1.0)]
+        pub pupil_scale: f32,
+        #[field(default = 1.0)]
+        pub eye_catchlight_strength: f32,
+        pub eye_tremble_strength: f32,
+    }
+    #[doc = "Toon showcase: how the character stands or moves"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonPose {
+        #[doc = "The state of the character's animation graph; its text is the key toon_pose.<Name>"]
+        pub name: StringId,
+        #[doc = "The air the character runs into, as in SpringBone"]
+        pub headwind_strength: f32,
+    }
+    #[doc = "Toon showcase: where the camera stands"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ToonView {
+        #[doc = "Its text is the key toon_view.<Name>"]
+        pub name: StringId,
+        pub eye: Vec3,
+        pub look_at: Vec3,
+        #[field(default = 30.0)]
+        pub fov_y: f32,
+    }
     #[doc = "UI showcase: a page in the menu"]
     #[derive(Clone, Debug, Reflect)]
     pub struct UiPageItem {
@@ -833,227 +825,405 @@ pub struct SkyColorsSetSun {
 }
 
 #[derive(Clone, Debug, Reflect)]
-pub struct SpringBoneRuntimeSimulation {
-    pub sim_initialized: bool,
-    pub reset_count: u32,
-}
-
-#[derive(Clone, Debug, Reflect)]
-pub struct ToonRampDefault {
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub shadow_threshold_ratio: f32,
-    #[field(default = 0.045, range(0.0, 1.0))]
-    pub shadow_softness_ratio: f32,
-    #[field(default = 0.18, range(0.0, 1.0))]
-    pub deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub deep_shadow_softness_ratio: f32,
-    #[field(default = read("[0.6, 0.58, 0.72]"), linear_color)]
-    pub shadow_tint: Vec3,
-    #[field(default = read("[0.4, 0.38, 0.55]"), linear_color)]
-    pub deep_shadow_tint: Vec3,
-}
-
-#[derive(Clone, Debug, Reflect)]
-pub struct ToonRampSkin {
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub shadow_threshold_ratio: f32,
-    #[field(default = 0.035, range(0.0, 1.0))]
-    pub shadow_softness_ratio: f32,
-    #[field(default = 0.14, range(0.0, 1.0))]
-    pub deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub deep_shadow_softness_ratio: f32,
+pub struct ToonSkin {
+    #[doc = "Color of the shine, multiplied with the shine of the light. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[doc = "Color of the lit side, multiplied with the surface's own color. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub base_tint: Vec3,
+    #[doc = "Color of the shade next to the light, multiplied with the surface's own color."]
     #[field(default = read("[0.88, 0.66, 0.66]"), linear_color)]
-    pub shadow_tint: Vec3,
+    pub first_shade_tint: Vec3,
+    #[doc = "Color of the darkest shade, farthest from the light, multiplied with the surface's own color."]
     #[field(default = read("[0.7, 0.5, 0.56]"), linear_color)]
-    pub deep_shadow_tint: Vec3,
+    pub second_shade_tint: Vec3,
+    #[doc = "How much of the surface is in shade. 0.5 puts the edge halfway round from the light."]
+    #[field(default = 0.5, advanced, range(0.0, 1.0))]
+    pub first_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation."]
+    #[field(default = 0.035, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub first_shade_softness_ratio: f32,
+    #[doc = "How much of the surface is in the darkest shade. 0 turns it off."]
+    #[field(default = 0.14, advanced, range(0.0, 1.0))]
+    pub second_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the darkest shade is."]
+    #[field(default = 0.1, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub second_shade_softness_ratio: f32,
 }
 
 #[derive(Clone, Debug, Reflect)]
-pub struct ToonRampHair {
-    #[field(default = 0.48, range(0.0, 1.0))]
-    pub shadow_threshold_ratio: f32,
-    #[field(default = 0.06, range(0.0, 1.0))]
-    pub shadow_softness_ratio: f32,
-    #[field(default = 0.16, range(0.0, 1.0))]
-    pub deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.12, range(0.0, 1.0))]
-    pub deep_shadow_softness_ratio: f32,
+pub struct ToonHair {
+    #[doc = "Color of the shine, multiplied with the shine of the light. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[doc = "Color of the lit side, multiplied with the surface's own color. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub base_tint: Vec3,
+    #[doc = "Color of the shade next to the light, multiplied with the surface's own color."]
     #[field(default = read("[0.62, 0.56, 0.7]"), linear_color)]
-    pub shadow_tint: Vec3,
+    pub first_shade_tint: Vec3,
+    #[doc = "Color of the darkest shade, farthest from the light, multiplied with the surface's own color."]
     #[field(default = read("[0.42, 0.38, 0.54]"), linear_color)]
-    pub deep_shadow_tint: Vec3,
+    pub second_shade_tint: Vec3,
+    #[doc = "How much of the surface is in shade. 0.5 puts the edge halfway round from the light."]
+    #[field(default = 0.48, advanced, range(0.0, 1.0))]
+    pub first_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation."]
+    #[field(default = 0.06, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub first_shade_softness_ratio: f32,
+    #[doc = "How much of the surface is in the darkest shade. 0 turns it off."]
+    #[field(default = 0.16, advanced, range(0.0, 1.0))]
+    pub second_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the darkest shade is."]
+    #[field(default = 0.12, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub second_shade_softness_ratio: f32,
 }
 
 #[derive(Clone, Debug, Reflect)]
-pub struct ToonRampCloth {
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub shadow_threshold_ratio: f32,
-    #[field(default = 0.045, range(0.0, 1.0))]
-    pub shadow_softness_ratio: f32,
-    #[field(default = 0.18, range(0.0, 1.0))]
-    pub deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub deep_shadow_softness_ratio: f32,
+pub struct ToonCloth {
+    #[doc = "Color of the shine, multiplied with the shine of the light. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[doc = "Color of the lit side, multiplied with the surface's own color. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub base_tint: Vec3,
+    #[doc = "Color of the shade next to the light, multiplied with the surface's own color."]
     #[field(default = read("[0.6, 0.58, 0.72]"), linear_color)]
-    pub shadow_tint: Vec3,
+    pub first_shade_tint: Vec3,
+    #[doc = "Color of the darkest shade, farthest from the light, multiplied with the surface's own color."]
     #[field(default = read("[0.4, 0.38, 0.55]"), linear_color)]
-    pub deep_shadow_tint: Vec3,
+    pub second_shade_tint: Vec3,
+    #[doc = "How much of the surface is in shade. 0.5 puts the edge halfway round from the light."]
+    #[field(default = 0.5, advanced, range(0.0, 1.0))]
+    pub first_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation."]
+    #[field(default = 0.045, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub first_shade_softness_ratio: f32,
+    #[doc = "How much of the surface is in the darkest shade. 0 turns it off."]
+    #[field(default = 0.18, advanced, range(0.0, 1.0))]
+    pub second_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the darkest shade is."]
+    #[field(default = 0.1, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub second_shade_softness_ratio: f32,
 }
 
 #[derive(Clone, Debug, Reflect)]
-pub struct ToonRampMetal {
-    #[field(default = 0.48, range(0.0, 1.0))]
-    pub shadow_threshold_ratio: f32,
-    #[field(default = 0.025, range(0.0, 1.0))]
-    pub shadow_softness_ratio: f32,
-    #[field(default = 0.18, range(0.0, 1.0))]
-    pub deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.06, range(0.0, 1.0))]
-    pub deep_shadow_softness_ratio: f32,
+pub struct ToonMetal {
+    #[doc = "Color of the shine, multiplied with the shine of the light. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[doc = "Color of the lit side, multiplied with the surface's own color. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub base_tint: Vec3,
+    #[doc = "Color of the shade next to the light, multiplied with the surface's own color."]
     #[field(default = read("[0.56, 0.56, 0.68]"), linear_color)]
-    pub shadow_tint: Vec3,
+    pub first_shade_tint: Vec3,
+    #[doc = "Color of the darkest shade, farthest from the light, multiplied with the surface's own color."]
     #[field(default = read("[0.36, 0.36, 0.5]"), linear_color)]
-    pub deep_shadow_tint: Vec3,
+    pub second_shade_tint: Vec3,
+    #[doc = "How much of the surface is in shade. 0.5 puts the edge halfway round from the light."]
+    #[field(default = 0.48, advanced, range(0.0, 1.0))]
+    pub first_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation."]
+    #[field(default = 0.025, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub first_shade_softness_ratio: f32,
+    #[doc = "How much of the surface is in the darkest shade. 0 turns it off."]
+    #[field(default = 0.18, advanced, range(0.0, 1.0))]
+    pub second_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the darkest shade is."]
+    #[field(default = 0.06, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub second_shade_softness_ratio: f32,
 }
 
 #[derive(Clone, Debug, Reflect)]
-pub struct ToonShading {
-    #[field(default = 1.0, at_least = 0.0)]
-    pub direct_light_scale: f32,
-    #[field(default = 1.0, at_least = 0.0)]
-    pub ambient_scale: f32,
-    #[field(default = 0.75, advanced, range(0.0, 1.0))]
-    pub ibl_flatten_blend: f32,
-    #[field(advanced, at_least = 0.0)]
-    pub min_shadow_light_ratio: f32,
-    #[field(default = 1.0, advanced, at_least = 0.001)]
-    pub light_max_ratio: f32,
-    #[field(default = 1.0, advanced, range(0.0, 1.0))]
-    pub rim_light_facing_blend: f32,
-    #[field(default = 0.35, advanced, range(0.0, 1.0))]
-    pub indirect_camera_pull_blend: f32,
-    #[field(default = 1.0, advanced, range(0.0, 1.0))]
-    pub indirect_head_spherical_blend: f32,
-    #[field(default = 0.45, advanced, range(0.0, 1.0))]
-    pub indirect_max_saturation: f32,
-    #[field(default = 0.6, advanced, range(0.0, 1.0))]
-    pub indirect_skin_saturation: f32,
-    #[field(default = 0.6, advanced, range(0.0, 1.0))]
-    pub indirect_min_value_ratio: f32,
-    #[field(default = 1.25, advanced, at_least = 1.0)]
-    pub indirect_max_value_ratio: f32,
-    #[field(default = 0.35, range(0.0, 1.0))]
-    pub far_side_shadow_ratio: f32,
-    #[field(default = read("[1.0, 0.42, 0.3]"), linear_color)]
-    pub sss_tint: Vec3,
-    #[field(default = 0.22, at_least = 0.0)]
-    pub sss_strength: f32,
-    #[field(default = read("[0.78, 0.84, 1.0]"), linear_color)]
-    pub shadow_cool_tint: Vec3,
-    #[field(range(0.0, 1.0))]
-    pub shadow_cool_blend: f32,
+pub struct ToonOther {
+    #[doc = "Color of the shine, multiplied with the shine of the light. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[doc = "Color of the lit side, multiplied with the surface's own color. White leaves it as it is."]
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub base_tint: Vec3,
+    #[doc = "Color of the shade next to the light, multiplied with the surface's own color."]
+    #[field(default = read("[0.6, 0.58, 0.72]"), linear_color)]
+    pub first_shade_tint: Vec3,
+    #[doc = "Color of the darkest shade, farthest from the light, multiplied with the surface's own color."]
+    #[field(default = read("[0.4, 0.38, 0.55]"), linear_color)]
+    pub second_shade_tint: Vec3,
+    #[doc = "How much of the surface is in shade. 0.5 puts the edge halfway round from the light."]
+    #[field(default = 0.5, advanced, range(0.0, 1.0))]
+    pub first_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the shade is. Near 0 cuts it sharp, as in cel animation."]
+    #[field(default = 0.045, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub first_shade_softness_ratio: f32,
+    #[doc = "How much of the surface is in the darkest shade. 0 turns it off."]
+    #[field(default = 0.18, advanced, range(0.0, 1.0))]
+    pub second_shade_amount_ratio: f32,
+    #[doc = "How soft the edge of the darkest shade is."]
+    #[field(default = 0.1, advanced, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub second_shade_softness_ratio: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonOutline {
+    #[doc = "Draws a line around the character."]
     #[field(default = true)]
-    pub rim_enabled: bool,
+    pub enabled: bool,
+    #[doc = "How thick the line is, in pixels of a 1080p picture. The line stops growing at Max Width, so raise both when a thicker line does not show."]
+    #[field(default = 1.6, range(0.0, 32.0), slider(0.0, 5.0))]
+    pub width_pixels: f32,
+    #[doc = "The thickest the line gets on the character itself, in meters. It keeps a far character from being drawn all in line."]
+    #[field(default = 0.004, at_least = 0.0, slider(0.0, 0.02))]
+    pub max_width_m: f32,
+    #[doc = "Color the line takes on. The line is a darker version of the surface it surrounds, multiplied by this."]
+    #[field(default = read("[0.28, 0.22, 0.26]"), linear_color)]
+    pub tint: Vec3,
+    #[doc = "Distance from the camera where the line starts to thin out."]
+    #[field(default = 14.0, advanced, at_least = 0.0, slider(0.0, 50.0))]
+    pub fade_start_m: f32,
+    #[doc = "Distance over which the line thins out to nothing."]
+    #[field(default = 24.0, advanced, at_least = 0.01, slider(0.01, 50.0))]
+    pub fade_length_m: f32,
+    #[doc = "Pushes the line behind the surface, so that it does not show inside the face or the clothes."]
+    #[field(default = 0.0006, advanced, range(0.0, 0.05), slider(0.0, 0.005))]
+    pub depth_bias_ndc: f32,
+    #[doc = "How much the line only grows sideways on the screen: 0 grows toward the camera too, 1 not at all."]
+    #[field(default = 0.6, advanced, range(0.0, 1.0))]
+    pub flatten_view_z_blend: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonRim {
+    #[doc = "Draws a bright edge along the character."]
+    #[field(default = true)]
+    pub enabled: bool,
+    #[doc = "How bright the edge is."]
+    #[field(default = 0.55, at_least = 0.0, slider(0.0, 3.0))]
+    pub strength: f32,
+    #[doc = "How wide the edge is, in pixels of a 1080p picture."]
+    #[field(default = 3.5, range(0.0, 64.0), slider(0.0, 12.0))]
+    pub width_pixels: f32,
+    #[doc = "Color of the edge."]
     #[field(default = read("[1.0, 0.97, 0.92]"), linear_color)]
-    pub rim_color: Vec3,
-    #[field(default = 0.55, at_least = 0.0)]
-    pub rim_strength: f32,
-    #[field(default = 3.5, range(0.0, 64.0))]
-    pub rim_width_pixels: f32,
-    #[field(default = 0.06, advanced, at_least = 0.001)]
-    pub rim_depth_threshold_m: f32,
+    pub color: Vec3,
+    #[doc = "How much of the edge is left on the side away from the light."]
     #[field(default = 0.35, advanced, range(0.0, 1.0))]
-    pub rim_shadow_side_scale: f32,
-    #[field(default = 2.0, advanced, range(0.25, 16.0))]
-    pub rim_fresnel_exponent: f32,
+    pub shadow_side_scale: f32,
+    #[doc = "How much the edge keeps to the side the light comes from."]
+    #[field(default = 1.0, advanced, range(0.0, 1.0))]
+    pub light_facing_blend: f32,
+    #[doc = "How much of the edge black surfaces show. Lower it when black clothes look gray at the edge."]
+    #[field(default = 1.0, advanced, range(0.0, 1.0))]
+    pub black_surface_scale: f32,
+    #[doc = "Darkens the edge where the light does not reach it."]
     #[field(default = 0.12, advanced, range(0.0, 1.0))]
-    pub rim_dark_strength: f32,
-    #[field(default = 0.8, advanced, range(0.0, 1.0))]
-    pub local_light_value_preserve_blend: f32,
-    #[field(default = 0.04, advanced, range(0.0, 1.0))]
-    pub face_sdf_softness_ratio: f32,
-    #[field(default = 0.8, advanced, range(0.0, 1.0))]
-    pub face_spherical_normal_blend: f32,
-    #[field(default = 0.085, advanced)]
-    pub face_center_height_m: f32,
-    #[field(default = 0.13, advanced, at_least = 0.001)]
-    pub face_radius_m: f32,
-    #[field(default = 0.45, advanced, range(0.0, 1.0))]
-    pub face_nose_line_strength: f32,
-    #[field(default = true)]
-    pub hair_shadow_enabled: bool,
-    #[field(default = 7.0, advanced, range(0.0, 64.0))]
-    pub hair_shadow_offset_pixels: f32,
-    #[field(default = 0.55, range(0.0, 1.0))]
-    pub hair_shadow_strength: f32,
-    #[field(default = 0.12, advanced, at_least = 0.001)]
-    pub hair_shadow_max_depth_m: f32,
-    #[field(default = 0.2, at_least = 0.0)]
-    pub hair_specular_strength: f32,
-    #[field(default = 220.0, advanced, at_least = 1.0)]
-    pub hair_specular_exponent: f32,
-    #[field(default = 0.12, advanced)]
-    pub hair_specular_shift_ratio: f32,
-    #[field(default = 0.65, advanced, range(0.0, 1.0))]
-    pub hair_spherical_blend: f32,
-    #[field(default = 0.06, advanced, at_least = 0.0)]
-    pub hair_secondary_strength: f32,
-    #[field(default = 40.0, advanced, at_least = 1.0)]
-    pub hair_secondary_exponent: f32,
-    #[field(default = -0.18, advanced)]
-    pub hair_secondary_shift_ratio: f32,
-    #[field(default = 0.3, advanced, range(0.0, 1.0))]
-    pub hair_view_lock_blend: f32,
-    #[field(default = 0.012, advanced, range(-0.25, 0.25))]
-    pub eye_parallax_depth_uv: f32,
-    #[field(default = 1.4, at_least = 0.0)]
-    pub eye_highlight_strength: f32,
-    #[field(default = 180.0, advanced, at_least = 1.0)]
-    pub eye_highlight_exponent: f32,
-    #[field(default = 0.72, advanced, range(0.0, 1.0))]
-    pub eye_always_lit_ratio: f32,
-    #[field(default = true)]
-    pub see_through_enabled: bool,
-    #[field(default = 0.45, range(0.0, 1.0))]
-    pub see_through_brow_opacity: f32,
-    #[field(default = 0.2, advanced, range(0.0, 1.0))]
-    pub see_through_eye_opacity: f32,
-    #[field(default = 0.18, advanced, range(0.01, 2.0))]
-    pub see_through_max_depth_m: f32,
-    #[field(default = 70.0, advanced, range(5.0, 90.0))]
-    pub see_through_horizontal_angle_deg: f32,
-    #[field(default = 45.0, advanced, range(5.0, 90.0))]
-    pub see_through_vertical_angle_deg: f32,
-    #[field(default = 0.85, at_least = 0.0)]
-    pub specular_strength: f32,
-    #[field(default = 0.65, range(0.0, 1.0))]
-    pub mat_cap_strength: f32,
-    #[field(default = 0.55, advanced, range(0.0, 1.0))]
-    pub mat_cap_shadow_scale: f32,
-    #[field(default = 0.35, range(0.0, 2.0))]
-    pub fabric_sheen_strength: f32,
-    #[field(default = 0.25, advanced, range(0.0, 1.0))]
-    pub fabric_rim_darkening_strength: f32,
+    pub dark_strength: f32,
+    #[doc = "Higher keeps the edge closer to the outline."]
+    #[field(default = 2.0, advanced, range(0.25, 16.0))]
+    pub fresnel_exponent: f32,
+    #[doc = "How far behind the character the background must be for the edge to show."]
+    #[field(default = 0.06, advanced, at_least = 0.001, slider(0.001, 0.5))]
+    pub depth_threshold_m: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonLight {
+    #[doc = "Brightness of the sun and moon on characters."]
+    #[field(default = 1.0, at_least = 0.0, slider(0.0, 2.0))]
+    pub direct_scale: f32,
+    #[doc = "Brightness of the sky and the surroundings on characters. Raise it to lift dark shadows."]
+    #[field(default = 1.0, at_least = 0.0, slider(0.0, 2.0))]
+    pub ambient_scale: f32,
+    #[doc = "How much the shade takes the color of the sky instead of the sun's, so that it follows the time of day."]
+    #[field(range(0.0, 1.0))]
+    pub shade_sky_color_blend: f32,
+    #[doc = "How much skin keeps its warm color under blue light such as moonlight."]
+    #[field(advanced, range(0.0, 1.0))]
+    pub skin_warming_ratio: f32,
+    #[doc = "Most light a character takes, as a share of what shows as white. Lower it when faces wash out."]
+    #[field(default = 1.0, advanced, at_least = 0.001, slider(0.1, 2.0))]
+    pub max_ratio: f32,
+    #[doc = "Least light a shadow keeps."]
+    #[field(advanced, at_least = 0.0, slider(0.0, 1.0))]
+    pub min_shadow_ratio: f32,
+    #[doc = "How bright the side away from the light may get, as a share of the shade colors."]
+    #[field(default = 0.35, advanced, range(0.0, 1.0))]
+    pub far_side_shadow_ratio: f32,
+    #[doc = "How dark creases and corners get."]
     #[field(default = 0.5, advanced, range(0.0, 1.0))]
     pub screen_ao_strength: f32,
-    #[field(default = true)]
-    pub outline_enabled: bool,
-    #[field(default = 1.6, range(0.0, 32.0))]
-    pub outline_width_pixels: f32,
-    #[field(default = 0.004, advanced, at_least = 0.0)]
-    pub outline_max_width_m: f32,
-    #[field(default = 14.0, advanced, at_least = 0.0)]
-    pub outline_fade_start_m: f32,
-    #[field(default = 24.0, advanced, at_least = 0.01)]
-    pub outline_fade_length_m: f32,
-    #[field(default = 0.0006, advanced, range(0.0, 0.05))]
-    pub outline_depth_bias_ndc: f32,
+    #[doc = "How much overlapping lamps leave a character only as bright as the brightest of them."]
+    #[field(default = 0.8, advanced, range(0.0, 1.0))]
+    pub local_value_preserve_blend: f32,
+    #[doc = "How evenly the surroundings light a character from every side."]
+    #[field(default = 0.75, advanced, range(0.0, 1.0))]
+    pub ibl_flatten_blend: f32,
+    #[doc = "How much the light of the surroundings comes from the camera's side."]
+    #[field(default = 0.35, advanced, range(0.0, 1.0))]
+    pub indirect_camera_pull_blend: f32,
+    #[doc = "How much the surroundings light the head as if it were a ball."]
+    #[field(default = 1.0, advanced, range(0.0, 1.0))]
+    pub indirect_head_spherical_blend: f32,
+    #[doc = "Most color the surroundings may give clothes and hair."]
+    #[field(default = 0.45, advanced, range(0.0, 1.0))]
+    pub indirect_max_saturation: f32,
+    #[doc = "Most color the surroundings may give skin."]
     #[field(default = 0.6, advanced, range(0.0, 1.0))]
-    pub outline_flatten_view_z_blend: f32,
-    #[field(default = read("[0.28, 0.22, 0.26]"), linear_color)]
-    pub outline_dark_tint: Vec3,
+    pub indirect_skin_saturation: f32,
+    #[doc = "Least brightness the surroundings give, as a share of their average."]
+    #[field(default = 0.6, advanced, range(0.0, 1.0))]
+    pub indirect_min_value_ratio: f32,
+    #[doc = "Most brightness the surroundings give, as a share of their average."]
+    #[field(default = 1.25, advanced, at_least = 1.0, slider(1.0, 4.0))]
+    pub indirect_max_value_ratio: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonHairShine {
+    #[doc = "Brightness of the shine band on the hair."]
+    #[field(default = 0.2, at_least = 0.0, slider(0.0, 1.0))]
+    pub strength: f32,
+    #[doc = "Higher makes the shine band thinner and sharper."]
+    #[field(default = 220.0, at_least = 1.0, slider(1.0, 500.0))]
+    pub exponent: f32,
+    #[doc = "Moves the shine band along the hair."]
+    #[field(default = 0.12, slider(-0.5, 0.5))]
+    pub shift_ratio: f32,
+    #[doc = "How far the shine band splits into pointed teeth along the strands."]
+    #[field(range(0.0, 1.0))]
+    pub strand_split: f32,
+    #[doc = "How strongly fine strands show in the shine."]
+    #[field(range(0.0, 1.0))]
+    pub fine_strand_strength: f32,
+    #[doc = "Brightness of the wide, soft second band in the hair's own color."]
+    #[field(default = 0.06, advanced, at_least = 0.0, slider(0.0, 1.0))]
+    pub secondary_strength: f32,
+    #[doc = "Higher makes the second band thinner."]
+    #[field(default = 40.0, advanced, at_least = 1.0, slider(1.0, 200.0))]
+    pub secondary_exponent: f32,
+    #[doc = "Moves the second band along the hair."]
+    #[field(default = -0.18, advanced, slider(-0.5, 0.5))]
+    pub secondary_shift_ratio: f32,
+    #[doc = "How much the shine follows a ball around the head instead of each lock."]
+    #[field(default = 0.65, advanced, range(0.0, 1.0))]
+    pub spherical_blend: f32,
+    #[doc = "How much the shade on the hair follows a ball around the head instead of each lock."]
+    #[field(advanced, range(0.0, 1.0))]
+    pub shade_spherical_blend: f32,
+    #[doc = "How much the shine stays in place when the camera moves."]
+    #[field(default = 0.3, advanced, range(0.0, 1.0))]
+    pub view_lock_blend: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonShine {
+    #[doc = "Brightness of highlights on skin, cloth and metal."]
+    #[field(default = 0.85, at_least = 0.0, slider(0.0, 2.0))]
+    pub specular_strength: f32,
+    #[doc = "How strongly metal shows its painted reflection."]
+    #[field(default = 0.65, range(0.0, 1.0))]
+    pub mat_cap_strength: f32,
+    #[doc = "Soft glow on the edges of cloth whose material turns Fabric Sheen on."]
+    #[field(default = 0.35, range(0.0, 2.0))]
+    pub fabric_sheen_strength: f32,
+    #[doc = "How far cloth takes its feel from its roughness: rough wool gets a soft shade, smooth leather reflects."]
+    #[field(range(0.0, 1.0))]
+    pub fabric_roughness_look_blend: f32,
+    #[doc = "Light that cloth fibers return whatever their color, so that black cloth keeps its form."]
+    #[field(advanced, range(0.0, 1.0))]
+    pub fabric_fiber_ratio: f32,
+    #[doc = "How much of the metal's reflection is left in shadow."]
+    #[field(default = 0.55, advanced, range(0.0, 1.0))]
+    pub mat_cap_shadow_scale: f32,
+    #[doc = "Darkens the edges of that cloth."]
+    #[field(default = 0.25, advanced, range(0.0, 1.0))]
+    pub fabric_rim_darkening_strength: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonEyes {
+    #[doc = "Brightness of the light spot in the eyes."]
+    #[field(default = 1.4, at_least = 0.0, slider(0.0, 4.0))]
+    pub highlight_strength: f32,
+    #[doc = "How bright the eyes stay when the face is in shadow."]
+    #[field(default = 0.72, range(0.0, 1.0))]
+    pub always_lit_ratio: f32,
+    #[doc = "How far the eyes are built up of layers as in Japanese animation: the shade of the lid, a deep pupil and light gathered in the iris."]
+    #[field(range(0.0, 1.0))]
+    pub layers_blend: f32,
+    #[doc = "Higher makes the light spot smaller."]
+    #[field(default = 180.0, advanced, at_least = 1.0, slider(1.0, 500.0))]
+    pub highlight_exponent: f32,
+    #[doc = "How deep the iris seems to lie in the eye, for materials that turn Eye Parallax on."]
+    #[field(default = 0.012, advanced, range(-0.25, 0.25), slider(-0.05, 0.05))]
+    pub parallax_depth_uv: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonEyesThroughHair {
+    #[doc = "Shows the eyes and brows faintly through the hair in front of them."]
+    #[field(default = true)]
+    pub enabled: bool,
+    #[doc = "How clearly brows, eyelashes and the eye line show through."]
+    #[field(default = 0.45, range(0.0, 1.0))]
+    pub brow_opacity: f32,
+    #[doc = "How clearly the eyes show through."]
+    #[field(default = 0.2, range(0.0, 1.0))]
+    pub eye_opacity: f32,
+    #[doc = "Hair farther in front of the eyes than this hides them."]
+    #[field(default = 0.18, advanced, range(0.01, 2.0))]
+    pub max_depth_m: f32,
+    #[doc = "How far the face may turn sideways before the eyes stop showing through."]
+    #[field(default = 70.0, advanced, range(5.0, 90.0))]
+    pub horizontal_angle_deg: f32,
+    #[doc = "How far the face may tilt up or down before the eyes stop showing through."]
+    #[field(default = 45.0, advanced, range(5.0, 90.0))]
+    pub vertical_angle_deg: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonBangsShadow {
+    #[doc = "Draws the shadow the bangs cast on the face."]
+    #[field(default = true)]
+    pub enabled: bool,
+    #[doc = "How dark that shadow is."]
+    #[field(default = 0.55, range(0.0, 1.0))]
+    pub strength: f32,
+    #[doc = "How far the shadow reaches from the hair, in pixels of a 1080p picture."]
+    #[field(default = 7.0, range(0.0, 64.0), slider(0.0, 24.0))]
+    pub offset_pixels: f32,
+    #[doc = "Hair farther in front of the face than this casts no such shadow."]
+    #[field(default = 0.12, advanced, at_least = 0.001, slider(0.001, 0.5))]
+    pub max_depth_m: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonFace {
+    #[doc = "How soft the edge of the shadow on the face is, for faces with a shadow map (face_sdf)."]
+    #[field(default = 0.04, range(0.0, 1.0), slider(0.0, 0.3))]
+    pub sdf_softness_ratio: f32,
+    #[doc = "How strong the drawn line of the nose is, for faces whose map holds one."]
+    #[field(default = 0.45, range(0.0, 1.0))]
+    pub nose_line_strength: f32,
+    #[doc = "How much a face without a shadow map is shaded as a ball, which hides bumps."]
+    #[field(default = 0.8, advanced, range(0.0, 1.0))]
+    pub spherical_normal_blend: f32,
+    #[doc = "Height of the middle of the face above the head bone."]
+    #[field(default = 0.085, advanced, slider(-0.2, 0.3))]
+    pub center_height_m: f32,
+    #[doc = "Size of the face, from its middle to its edge."]
+    #[field(default = 0.13, advanced, at_least = 0.001, slider(0.05, 0.4))]
+    pub radius_m: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonSkinGlow {
+    #[doc = "How much light seems to glow through the skin where a shadow begins."]
+    #[field(default = 0.22, at_least = 0.0, slider(0.0, 1.0))]
+    pub strength: f32,
+    #[doc = "Color of that glow."]
+    #[field(default = read("[1.0, 0.42, 0.3]"), linear_color)]
+    pub tint: Vec3,
 }
 
 #[doc = "Material showcase: ages the layered materials of its children"]
@@ -1078,100 +1248,6 @@ pub struct AgedUnit {
     pub shown: Vec3,
 }
 
-#[doc = "An NPC's controller: the entity it steers now (like Player.Controlled); it keeps the decisions, the controlled entity its senses and legs."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct AiController {
-    #[doc = "Uuid of the entity this controller steers now; unset = none"]
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub controlled: EntityRef,
-}
-
-#[doc = "What the animation keeps for one entity between ticks (runtime only): loaded clips, joint indices, rigs"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = SkinnedMesh)]
-pub struct AnimationCacheRuntime {}
-
-#[doc = "The Animator plays one clip (posed characters, timelines)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh, Animator))]
-pub struct AnimationClipPlayer {
-    #[doc = "Clip the Animator plays"]
-    pub clip_asset_path: AnimationClipPath,
-    #[doc = "Wrap clip playback at duration boundary"]
-    #[field(default = true)]
-    pub looping: bool,
-    #[doc = "The clip moves and turns the entity (graph players: ExtractRootMotion of the state)"]
-    pub extract_root_motion: bool,
-}
-
-#[doc = "The Animator plays an animation graph (locomotion blend space or motion matching, states, actions)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh, Animator), conflicts_with(AnimationClipPlayer))]
-pub struct AnimationGraphPlayer {
-    #[doc = "Animation graph file (*.animgraph.json), e.g. engine://animation_graphs/humanoid_blend_space.animgraph.json"]
-    pub graph: AnimationGraphPath,
-    #[doc = "Graph state kept while grounded (empty = locomotion blend space); actions, jumps and ragdoll play over it"]
-    pub custom_state_name: StringId,
-    #[doc = "Clip played for CustomStateName when the graph has no state of that name"]
-    pub override_clip_path: AnimationClipPath,
-}
-
-#[doc = "Playback speed, clock, state transitions, upper-body layer and root motion of the entity's clip or graph player"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(SkinnedMesh))]
-pub struct Animator {
-    #[doc = "Animation playback rate multiplier"]
-    #[field(default = 1.0)]
-    pub playback_speed_scale: f32,
-    #[doc = "Clip time the entity starts at (its animation clock begins here)"]
-    pub start_time_sec: f32,
-    #[doc = "State change: seconds for the offset to the old pose to halve (0 = cut)"]
-    #[field(default = 0.05)]
-    pub transition_half_life_sec: f32,
-    #[doc = "Upper-body masked/additive layer: a clip path, or an upper body layer of the graph player's graph"]
-    pub upper_body_action: StringId,
-    #[doc = "Upper-body layer blend weight [0..1]"]
-    pub upper_body_weight: f32,
-    #[doc = "Advance animation time on fixed ticks"]
-    #[field(default = true)]
-    pub playing: bool,
-}
-
-#[doc = "Carried animation state (runtime only): state machine, transition pose, root motion"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = SkinnedMesh)]
-pub struct AnimatorRuntime {
-    pub action_state_name: StringId,
-    #[field(default = read("\"Grounded\""))]
-    pub target_state: choices::TargetState,
-    pub target_custom_state_name: StringId,
-    pub upper_body_action_name: StringId,
-    pub upper_body_action_weight: f32,
-    pub target_upper_body_action: StringId,
-    pub target_upper_body_weight: f32,
-    pub current_time_sec: f32,
-    pub normalized_phase: f32,
-    pub clock_started: bool,
-    pub upper_body_time_sec: f32,
-    pub blink_timer_sec: f32,
-    pub external_drive_applied: bool,
-    pub external_clip_path: String,
-    pub external_time_sec: f32,
-    pub state_initialized: bool,
-    #[field(default = read("\"Grounded\""))]
-    pub active_state: choices::TargetState,
-    pub active_custom_state_name: StringId,
-    pub state_local_time_sec: f32,
-    #[field(default = -1)]
-    pub state_moving_clip: i32,
-    pub active_upper_body_action: StringId,
-    pub ragdoll_driven: bool,
-    pub teleport_serial: u32,
-    pub pending_inertialization: bool,
-    pub only_seen_small: bool,
-    pub accumulated_throttle_sec: f32,
-}
-
 #[doc = "UI showcase: the bag"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Bag {
@@ -1194,23 +1270,6 @@ pub struct BagItem {
     pub weight_kg: f32,
     #[doc = "Where its name is shown, from the thing itself"]
     pub label_offset_m: Vec3,
-}
-
-#[doc = "Moves the AI controller through the states of a behavior file, on what its controlled entity perceives"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(AiController))]
-pub struct Behavior {
-    #[doc = "The .behavior.json file"]
-    pub behavior: BehaviorPath,
-}
-
-#[doc = "The entity's behavior state (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Behavior)]
-pub struct BehaviorRuntime {
-    pub state: StringId,
-    pub state_sec: f32,
-    pub since_seen_sec: f32,
 }
 
 #[doc = "UI showcase: a camera that moves to the chosen part"]
@@ -1317,166 +1376,11 @@ pub struct CameraShot {
     pub age_sec: f32,
 }
 
-#[doc = "Capsule character movement (Jolt CharacterVirtual): wall sliding, steps, slope limit"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(Transform))]
-pub struct CharacterController {
-    #[field(default = true)]
-    pub enabled: bool,
-    #[field(default = 0.35, range(0.08, 2.0), step = 0.01)]
-    pub capsule_radius_m: f32,
-    #[field(default = 0.55, range(0.1, 3.0), step = 0.01)]
-    pub standing_cylinder_half_height_m: f32,
-    #[field(default = 0.25, range(0.05, 3.0), step = 0.01)]
-    pub crouch_cylinder_half_height_m: f32,
-    #[field(default = 75.0, at_least = 5.0, step = 1.0)]
-    pub character_mass_kg: f32,
-    #[field(default = 950.0, at_least = 10.0, step = 10.0)]
-    pub max_push_strength_n: f32,
-    #[doc = "False lets other characters walk through it, for crowds that must pass a narrow way"]
-    #[field(default = true)]
-    pub collides_with_characters: bool,
-    #[field(default = 1.6, at_least = 0.0, step = 0.05)]
-    pub walk_speed_mps: f32,
-    #[field(default = 4.0, at_least = 0.0, step = 0.05)]
-    pub sprint_speed_mps: f32,
-    #[field(default = 1.6, at_least = 0.0, step = 0.05)]
-    pub crouch_speed_mps: f32,
-    #[field(default = 34.0, at_least = 0.0, step = 0.5)]
-    pub ground_acceleration_mps2: f32,
-    #[doc = "Above 0: seconds to reach the asked speed, slow or fast; replaces GroundAccelerationMps2"]
-    #[field(at_least = 0.0, step = 0.05)]
-    pub ground_full_speed_sec: f32,
-    #[field(default = 28.0, at_least = 0.0, step = 0.5)]
-    pub ground_deceleration_mps2: f32,
-    #[field(default = 10.0, at_least = 0.0, step = 0.5)]
-    pub air_control_acceleration_mps2: f32,
-    #[field(at_least = 0.0, step = 0.5)]
-    pub ground_turn_friction_per_sec: f32,
-    pub face_before_accelerating: bool,
-    #[field(default = 1.0, range(0.1, 10.0), step = 0.1)]
-    pub facing_response_scale: f32,
-    #[field(default = 5.4, at_least = 0.0, step = 0.05)]
-    pub jump_velocity_mps: f32,
-    #[field(default = 0.12, at_least = 0.0, step = 0.01)]
-    pub coyote_time_sec: f32,
-    #[field(default = 0.12, at_least = 0.0, step = 0.01)]
-    pub jump_buffer_time_sec: f32,
-    #[field(at_least = 0.0, step = 0.01)]
-    pub jump_takeoff_delay_sec: f32,
-    #[field(default = 1.25, at_least = 0.0, step = 0.05)]
-    pub gravity_scale: f32,
-    #[field(default = 45.0, range(15.0, 80.0), step = 0.5)]
-    pub max_slope_angle_deg: f32,
-    #[doc = "Height the capsule is lifted to get over a step; its round foot climbs about 0.1 m more, so a step that must block has to be higher than that"]
-    #[field(default = 0.42, at_least = 0.0, step = 0.01)]
-    pub max_step_height_m: f32,
-    #[field(default = 0.45, at_least = 0.0, step = 0.01)]
-    pub stick_to_floor_step_down_m: f32,
-    #[field(default = 0.1, at_least = 0.0, step = 0.01)]
-    pub perch_radius_m: f32,
-    #[field(default = 540.0, at_least = 0.0, step = 5.0)]
-    pub turn_speed_deg_per_sec: f32,
-    #[field(range(0.0, 1.0), step = 0.05)]
-    pub turn_follows_animation_blend: f32,
-}
-
-#[doc = "Character movement physics produced (runtime only, added by physics): state, velocity, ground, timers"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = CharacterController)]
-pub struct CharacterControllerRuntime {
-    #[field(default = read("\"Grounded\""), replicated(owner, precision = 0.01))]
-    pub state: choices::State,
-    #[field(replicated(owner, precision = 0.01))]
-    pub velocity_mps: Vec3,
-    #[doc = "Velocity of the ground that carries it, a lift or a moving platform"]
-    #[field(replicated(owner, precision = 0.01))]
-    pub ground_velocity_mps: Vec3,
-    #[doc = "Speed over the ground it stands on"]
-    #[field(replicated(owner, precision = 0.01))]
-    pub speed_over_ground_mps: f32,
-    #[field(replicated(owner, precision = 0.01))]
-    pub is_grounded: bool,
-    #[field(default = read("\"Default\""))]
-    pub ground_surface: choices::GroundSurface,
-    pub coyote_remaining_sec: f32,
-    pub jump_buffer_remaining_sec: f32,
-    pub jump_takeoff_remaining_sec: f32,
-    #[field(replicated(owner, precision = 0.01))]
-    pub using_crouch_shape: bool,
-    #[doc = "Flies from a CharacterLaunchRequest and has not landed yet; root motion does not move it"]
-    pub is_launched: bool,
-    #[field(replicated(owner, precision = 0.01))]
-    pub blocked_velocity_mps: Vec3,
-}
-
-#[doc = "While present, physics leaves the character alone and other gameplay logic moves its Transform"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(CharacterController))]
-pub struct CharacterExternalControl {}
-
-#[doc = "Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(CharacterController))]
-pub struct CharacterMoveInput {
-    #[field(transient, replicated(owner, precision = 0.01))]
-    pub move_input: Vec2,
-    #[field(transient, replicated(owner, precision = 0.01))]
-    pub reference_yaw_rad: f32,
-    #[field(transient)]
-    pub facing_yaw_rad: Option<f32>,
-    #[field(default = 1.6, transient, at_least = 0.0, step = 0.05)]
-    pub move_speed_mps: f32,
-    #[field(transient, replicated(owner, precision = 0.01))]
-    pub crouch: bool,
-}
-
 #[doc = "Hanging cloth carried from tick to tick (runtime only, stepped by cloth.simulate)"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = SkinnedMesh)]
 pub struct ClothRuntime {
     pub teleport_serial: u32,
-}
-
-#[doc = "Collision shape, physics layer, and SurfaceType material tag"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(Transform))]
-pub struct Collider {
-    #[doc = "Geometric collision shape"]
-    #[field(default = read("\"Box\""))]
-    pub shape: choices::Shape,
-    #[doc = "Named collision layer from physics_layers tuning"]
-    #[field(default = read("\"default\""))]
-    pub layer: StringId,
-    #[doc = "Box unscaled half-extents [hx, hy, hz] (multiplied by Transform.Scale)"]
-    #[field(default = read("[0.5, 0.5, 0.5]"), at_least = 0.0, step = 0.01)]
-    pub half_extents_m: Vec3,
-    #[doc = "Sphere, Capsule, or Cylinder radius in meters"]
-    #[field(default = 0.5, at_least = 0.0, step = 0.01)]
-    pub radius_m: f32,
-    #[doc = "Capsule cylindrical segment half-height or Cylinder half-height in meters"]
-    #[field(default = 0.5, at_least = 0.0, step = 0.01)]
-    pub cylinder_half_height_m: f32,
-    #[doc = "Shape center offset in local entity space"]
-    pub local_offset_m: Vec3,
-    #[doc = "Shape orientation offset, degrees [pitch, yaw, roll]"]
-    pub local_rotation: Quat,
-    #[doc = "Physical material SurfaceType shared with audio and VFX"]
-    #[field(default = read("\"Default\""))]
-    pub surface: choices::GroundSurface,
-    #[doc = "Explicit friction (>= 0) or -1.0 to inherit from the surface_materials tuning"]
-    #[field(default = -1.0, at_least = -1.0, step = 0.01)]
-    pub override_friction: f32,
-    #[doc = "Explicit restitution [0..1] or -1.0 to inherit from the surface_materials tuning"]
-    #[field(default = -1.0, range(-1.0, 1.0), step = 0.01)]
-    pub override_restitution: f32,
-    #[doc = "Mesh for ConvexHull or StaticTriangleMesh shapes: cooked mesh key or built-in engine://primitives/<shape>"]
-    pub mesh_asset_path: MeshPath,
-    #[doc = "Terrain for the Terrain shape, cooked from a .terrain.json; the entity's Terrain component draws it"]
-    pub terrain_asset_path: TerrainPath,
-    #[doc = "Enable collision shape"]
-    #[field(default = true)]
-    pub enabled: bool,
 }
 
 #[doc = "Despawns the entity and its children when the game leaves a flow state"]
@@ -1491,43 +1395,6 @@ pub struct DespawnOnExit {
 pub struct Expire {
     #[field(default = 1.0)]
     pub remaining_sec: f32,
-}
-
-#[doc = "VRM / Humanoid facial morph target preset weights & auto-blink"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh))]
-pub struct Expression {
-    #[doc = "Happy / Smile expression weight [0..1]"]
-    pub happy_weight: f32,
-    #[doc = "Angry expression weight [0..1]"]
-    pub angry_weight: f32,
-    #[doc = "Sad expression weight [0..1]"]
-    pub sad_weight: f32,
-    #[doc = "Relaxed expression weight [0..1]"]
-    pub relaxed_weight: f32,
-    #[doc = "Surprised expression weight [0..1]"]
-    pub surprised_weight: f32,
-    #[doc = "Manual eye blink weight [0..1]"]
-    pub blink_weight: f32,
-    #[doc = "Vowel 'Aa' mouth opening weight [0..1]"]
-    pub aa_weight: f32,
-    #[doc = "Vowel 'Ih' lip-sync weight [0..1]"]
-    pub ih_weight: f32,
-    #[doc = "Vowel 'Ou' lip-sync weight [0..1]"]
-    pub ou_weight: f32,
-    #[doc = "Vowel 'Ee' lip-sync weight [0..1]"]
-    pub ee_weight: f32,
-    #[doc = "Vowel 'Oh' lip-sync weight [0..1]"]
-    pub oh_weight: f32,
-    #[doc = "Enable deterministic periodic eye blinking"]
-    #[field(default = true)]
-    pub auto_blink_enabled: bool,
-    #[doc = "Time between automatic blinks, in seconds"]
-    #[field(default = 3.8, at_least = 0.4)]
-    pub blink_interval_sec: f32,
-    #[doc = "Duration of a single blink pulse (seconds)"]
-    #[field(default = 0.14)]
-    pub blink_duration_sec: f32,
 }
 
 #[doc = "Showcase: opens a screen over the film and plays it again when it ends"]
@@ -1616,69 +1483,9 @@ pub struct Fog {
     pub fog: FogFog,
 }
 
-#[doc = "The ground under the feet of a character that an animation graph moves"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = AnimationGraphPlayer)]
-pub struct FootPlacementRuntime {
-    #[doc = "foot IK targets are valid this tick"]
-    pub active: bool,
-    #[doc = "2-bone foot IK blend weight [0..1]"]
-    pub weight: f32,
-    #[doc = "vertical pelvis offset in meters for stair/slope foot reach"]
-    pub pelvis_height_offset_m: f32,
-    #[doc = "ground under the left foot in character model space"]
-    pub left_foot_ground_model_m: Vec3,
-    #[doc = "ground under the right foot in character model space"]
-    pub right_foot_ground_model_m: Vec3,
-    #[doc = "raycast left foot ground normal in model space"]
-    #[field(default = read("[0.0, 1.0, 0.0]"))]
-    pub left_foot_model_normal: Vec3,
-    #[doc = "raycast right foot ground normal in model space"]
-    #[field(default = read("[0.0, 1.0, 0.0]"))]
-    pub right_foot_model_normal: Vec3,
-}
-
 #[doc = "Starts the game in this scene: the first tick enters the game's initial state (its title, for example). A scene without one stays in no game state until the game asks for one."]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct GameStart {}
-
-#[doc = "Grass, flowers and pebbles: repeats the entity's Mesh over an area around it, on the terrain if there is one. For what nobody bumps into; trees, rocks and anything placed on purpose are entities of their own"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Mesh))]
-pub struct GroundCover {
-    #[doc = "Size of the area along the entity's X and Z, in meters"]
-    #[field(default = read("[10.0, 10.0]"), at_least = 0.0)]
-    pub size_m: Vec2,
-    #[doc = "Distance between neighboring copies on average; an area gets at most 1,000,000 copies"]
-    #[field(default = 0.3, at_least = 0.01)]
-    pub spacing_m: f32,
-    #[doc = "Another number gives other places"]
-    pub seed: u32,
-    #[doc = "Size of the smallest copies relative to the mesh"]
-    #[field(default = 0.8, at_least = 0.0)]
-    pub min_scale: f32,
-    #[doc = "Size of the largest copies relative to the mesh"]
-    #[field(default = 1.2, at_least = 0.0)]
-    pub max_scale: f32,
-    #[doc = "How far a copy may lean from upright"]
-    #[field(default = 6.0, range(0.0, 90.0))]
-    pub max_tilt_deg: f32,
-    #[doc = "Up to this distance from the camera every copy is drawn; further away they thin out"]
-    #[field(default = 15.0, at_least = 0.0)]
-    pub full_density_distance_m: f32,
-    #[doc = "From this distance from the camera on no copy is drawn"]
-    #[field(default = 50.0, at_least = 0.0)]
-    pub view_distance_m: f32,
-    #[doc = "0: copies stand upright on a slope, 1: at a right angle to it"]
-    #[field(default = 1.0, range(0.0, 1.0))]
-    pub slope_align_weight: f32,
-    #[doc = "Nothing grows where the terrain is steeper"]
-    #[field(default = 50.0, range(0.0, 90.0))]
-    pub max_slope_deg: f32,
-    #[doc = "Share of the density on each of the terrain's four layers, 0 to 1"]
-    #[field(default = read("[1.0, 1.0, 1.0, 1.0]"), range(0.0, 1.0))]
-    pub layer_density_scale: Vec4,
-}
 
 #[doc = "Showcase: grows its entity from nothing, holds it and shrinks it away"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1694,26 +1501,6 @@ pub struct Grow {
     pub scale: Vec3,
     #[field(read_only)]
     pub age_sec: f32,
-}
-
-#[doc = "Two-bone left / right hand IK toward model-space targets"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh, Animator))]
-pub struct HandIk {
-    #[doc = "Left hand 2-bone IK target in model space"]
-    #[field(default = read("[-0.18, 1.02, -0.42]"), transient)]
-    pub left_target_model_m: Vec3,
-    #[doc = "Right hand 2-bone IK target in model space"]
-    #[field(default = read("[0.18, 1.02, -0.42]"), transient)]
-    pub right_target_model_m: Vec3,
-    #[doc = "Left elbow pole-vector hint direction in model space"]
-    #[field(default = read("[-0.45, -0.8, 0.38]"))]
-    pub left_pole_model_direction: Vec3,
-    #[doc = "Right elbow pole-vector hint direction in model space"]
-    #[field(default = read("[0.45, -0.8, 0.38]"))]
-    pub right_pole_model_direction: Vec3,
-    #[doc = "Hand 2-bone IK blend weight [0..1]; 0 turns it off"]
-    pub weight: f32,
 }
 
 #[doc = "UI showcase: a hero of the character window"]
@@ -1903,15 +1690,6 @@ pub struct KinematicMoverRuntime {
     pub has_rest: bool,
 }
 
-#[doc = "The SkinnedMesh shows the pose of Leader (an outfit part following the body), sharing its bone palette"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh))]
-pub struct LeaderPose {
-    #[doc = "Entity (Uuid) whose pose and bone palette this one shows (zero copy; skeletons must match)"]
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub leader: EntityRef,
-}
-
 #[doc = "Showcase: buttons that switch between the scenes of one level"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct LevelVariants {
@@ -1932,142 +1710,6 @@ pub struct LightPulse {
     pub fall_sec: f32,
     #[field(read_only)]
     pub age_sec: f32,
-}
-
-#[doc = "Axes a RigidBody's body may not move or turn along (without it every axis is free)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(RigidBody))]
-pub struct LockedAxes {
-    #[doc = "Keep the body from moving along world X"]
-    pub lock_translation_x: bool,
-    #[doc = "Keep the body from moving along world Y"]
-    pub lock_translation_y: bool,
-    #[doc = "Keep the body from moving along world Z"]
-    pub lock_translation_z: bool,
-    #[doc = "Keep the body from turning about world X"]
-    pub lock_rotation_x: bool,
-    #[doc = "Keep the body from turning about world Y"]
-    pub lock_rotation_y: bool,
-    #[doc = "Keep the body from turning about world Z"]
-    pub lock_rotation_z: bool,
-}
-
-#[doc = "Posture and movement the character's physics leaves it in, for its animation (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Animator)]
-pub struct LocomotionInputRuntime {
-    #[doc = "Posture"]
-    #[field(default = read("\"Grounded\""))]
-    pub posture: choices::TargetState,
-    #[doc = "The feet stand on the ground"]
-    #[field(default = true)]
-    pub on_ground: bool,
-    #[doc = "Ground speed"]
-    pub locomotion_speed_mps: f32,
-    #[doc = "Local ground velocity: x right, y = local z (forward is -y)"]
-    pub local_move_velocity_xz_mps: Vec2,
-    #[doc = "Local move input"]
-    pub local_move_input: Vec2,
-    #[doc = "Speed that the move input asks for"]
-    pub asked_speed_mps: f32,
-    #[doc = "Turn left to the asked facing; empty when the mover faces its move"]
-    pub local_facing_yaw_rad: Option<f32>,
-    #[doc = "The mover crouches"]
-    pub crouching: bool,
-}
-
-#[doc = "Head / neck / chest look-at IK toward a world point"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh, Animator))]
-pub struct LookAtIk {
-    #[doc = "WorldPosition64 target point"]
-    #[field(default = read("[0.0, 1.6, -5.0]"))]
-    pub target_world_position: WorldPosition,
-    #[doc = "Look-at IK blend weight [0..1]; 0 turns it off"]
-    pub weight: f32,
-    #[doc = "Maximum horizontal head look-at cone angle (deg)"]
-    #[field(default = 75.0)]
-    pub max_yaw_deg: f32,
-    #[doc = "Maximum vertical head look-at cone angle (deg)"]
-    #[field(default = 50.0)]
-    pub max_pitch_deg: f32,
-}
-
-#[doc = "Walks the entity's character along the navigation mesh where a NavigationMoveRequest sends it"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct NavigationAgent {
-    #[doc = "How close to the destination counts as there"]
-    #[field(default = 0.3, at_least = 0.009999999776482582)]
-    pub arrive_distance_m: f32,
-}
-
-#[doc = "Where a navigation agent is going and the way it found (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = NavigationAgent)]
-pub struct NavigationAgentRuntime {
-    #[field(default = read("\"Idle\""))]
-    pub status: choices::Status,
-    pub destination: WorldPosition,
-    pub corners: Vec<WorldPosition>,
-    pub next_corner: u32,
-    pub planned_mesh_version: Option<u64>,
-    pub progress_from_m: f32,
-    pub since_progress_sec: f32,
-    pub replanned_when_stuck: bool,
-    pub checked_size: bool,
-}
-
-#[doc = "Blocks walking inside a world-axis box centered at the entity's global position"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct NavigationObstacle {
-    #[doc = "World half-extents in meters, independent of rotation and scale"]
-    #[field(default = read("[0.5, 0.5, 0.5]"), at_least = 0.0)]
-    pub half_extents_m: Vec3,
-}
-
-#[doc = "Gives the scene a navigation mesh, built from its static colliders when the scene starts"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct NavigationSurface {}
-
-#[doc = "Lets Perception entities see the entity"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Perceivable {
-    #[doc = "Height above the entity's origin of the point an observer looks at"]
-    #[field(default = 1.0)]
-    pub center_height_m: f32,
-}
-
-#[doc = "Lets the entity see and hear"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Perception {
-    #[doc = "How far it sees"]
-    #[field(default = 15.0, at_least = 0.0)]
-    pub sight_range_m: f32,
-    #[doc = "Half the width of its sight cone around its forward"]
-    #[field(default = 45.0)]
-    pub sight_half_angle_deg: f32,
-    #[doc = "Height of its eyes and ears above the entity's origin"]
-    #[field(default = 1.6)]
-    pub eye_height_m: f32,
-    #[doc = "How much of a noise gets through each collider in the way"]
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub wall_pass_fraction: f32,
-    #[doc = "The quietest noise it notices, as a fraction of the noise's loudness at its source"]
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub hearing_threshold_fraction: f32,
-}
-
-#[doc = "What the entity saw and heard this tick (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Perception)]
-pub struct PerceptionRuntime {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub seen: EntityRef,
-    pub seen_position: WorldPosition,
-    pub heard_level_fraction: f32,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub heard_source: EntityRef,
-    pub heard_position: WorldPosition,
 }
 
 #[doc = "One person playing: their input slot and the entity they steer now (outlives that entity). The engine makes it when the player joins (runtime only)."]
@@ -2166,93 +1808,6 @@ pub struct PostProcessVolume {
     pub screen_effects: PostProcessVolumeScreenEffects,
 }
 
-#[doc = "Humanoid Jolt Ragdoll physical simulation, requested activation, and get-up recovery."]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only)]
-pub struct Ragdoll {
-    #[field(default = true)]
-    pub enabled: bool,
-    #[field(default = true)]
-    pub auto_recover_when_settled: bool,
-    #[field(default = 75.0, at_least = 10.0)]
-    pub total_mass_kg: f32,
-    #[field(default = 0.1, at_least = 0.0)]
-    pub linear_damping_per_sec: f32,
-    #[field(default = 0.5, at_least = 0.0)]
-    pub angular_damping_per_sec: f32,
-    #[field(default = 0.68, at_least = 0.0)]
-    pub friction: f32,
-    #[field(default = 0.06, range(0.0, 1.0))]
-    pub restitution: f32,
-    #[field(default = 1.5, at_least = 0.0)]
-    pub joint_max_friction_torque_nm: f32,
-    #[field(default = 0.135, at_least = 0.03)]
-    pub pelvis_radius_m: f32,
-    #[field(default = 0.145, at_least = 0.03)]
-    pub torso_radius_m: f32,
-    #[field(default = 0.105, at_least = 0.03)]
-    pub head_radius_m: f32,
-    #[field(default = 0.055, at_least = 0.02)]
-    pub upper_arm_radius_m: f32,
-    #[field(default = 0.048, at_least = 0.02)]
-    pub lower_arm_radius_m: f32,
-    #[field(default = 0.078, at_least = 0.02)]
-    pub upper_leg_radius_m: f32,
-    #[field(default = 0.062, at_least = 0.02)]
-    pub lower_leg_radius_m: f32,
-    #[field(default = 32.0, range(5.0, 120.0))]
-    pub spine_swing_limit_deg: f32,
-    #[field(default = 22.0, range(2.0, 90.0))]
-    pub spine_twist_deg: f32,
-    #[field(default = 36.0, range(5.0, 120.0))]
-    pub neck_swing_limit_deg: f32,
-    #[field(default = 35.0, range(2.0, 90.0))]
-    pub neck_twist_deg: f32,
-    #[field(default = 90.0, range(5.0, 120.0))]
-    pub shoulder_swing_limit_deg: f32,
-    #[field(default = 42.0, range(2.0, 90.0))]
-    pub shoulder_twist_deg: f32,
-    #[field(default = 132.0, range(15.0, 160.0))]
-    pub elbow_max_bend_deg: f32,
-    #[field(default = 50.0, range(5.0, 120.0))]
-    pub hip_swing_limit_deg: f32,
-    #[field(default = 35.0, range(2.0, 90.0))]
-    pub hip_twist_deg: f32,
-    #[field(default = 110.0, range(15.0, 160.0))]
-    pub knee_max_bend_deg: f32,
-    #[field(default = -3.0, range(-20.0, 0.0))]
-    pub hinge_min_angle_deg: f32,
-    #[field(default = 0.65, range(0.0, 2.0))]
-    pub hinge_friction_scale: f32,
-    #[field(default = 0.4, range(0.0, 1.0))]
-    pub torso_impulse_fraction: f32,
-    #[field(default = 0.12, at_least = 0.0)]
-    pub fallback_ground_offset_m: f32,
-    #[field(default = 0.6, at_least = 0.1)]
-    pub min_active_duration_sec: f32,
-    #[doc = "The body lies still below this speed, a root mean square over its mass with turning included; one forearm that tips over late hardly counts"]
-    #[field(default = 0.2, at_least = 0.05)]
-    pub settle_speed_mps: f32,
-    #[field(default = 0.5, at_least = 0.05)]
-    pub settle_required_duration_sec: f32,
-    #[field(default = 0.85, at_least = 0.1)]
-    pub get_up_duration_sec: f32,
-}
-
-#[doc = "Ragdoll simulation state (runtime only, added by physics): state, timers, limb speed, bounds"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Ragdoll)]
-pub struct RagdollRuntime {
-    #[field(default = read("\"Inactive\""))]
-    pub state: choices::StateChoice,
-    pub active_elapsed_sec: f32,
-    pub settled_elapsed_sec: f32,
-    pub recovery_elapsed_sec: f32,
-    pub max_limb_linear_speed_mps: f32,
-    #[field(default = 1.25)]
-    pub current_bounds_radius_m: f32,
-}
-
 #[doc = "UI showcase: the results of a round and how they come in"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Report {
@@ -2269,63 +1824,6 @@ pub struct Report {
     #[field(default = 0.6)]
     pub count_sec: f32,
 }
-
-#[doc = "Jolt double-precision rigid body simulation component"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(Collider, Transform))]
-pub struct RigidBody {
-    #[doc = "Static, Kinematic, or Dynamic simulation behavior"]
-    #[field(default = read("\"Dynamic\""))]
-    pub motion_kind: choices::MotionKind,
-    #[doc = "Body mass in kilograms"]
-    #[field(default = 25.0, at_least = 0.05, step = 0.1)]
-    pub mass_kg: f32,
-    #[doc = "Linear velocity damping factor"]
-    #[field(default = 0.05, range(0.0, 1.0), step = 0.01)]
-    pub linear_damping_per_sec: f32,
-    #[doc = "Angular velocity damping factor"]
-    #[field(default = 0.05, range(0.0, 1.0), step = 0.01)]
-    pub angular_damping_per_sec: f32,
-    #[doc = "Gravity multiplier (1.0 = normal, 0.0 = weightless)"]
-    #[field(default = 1.0)]
-    pub gravity_scale: f32,
-    #[doc = "Allow body to sleep when stationary"]
-    #[field(default = true)]
-    pub allow_sleeping: bool,
-    #[doc = "Enable LinearCast CCD to prevent high-speed tunneling"]
-    pub continuous_collision_detection: bool,
-    #[doc = "World-space linear velocity [vx, vy, vz] in m/s a dynamic body starts with (its velocity after that is RigidBodyRuntime; change it with SetBodyVelocityRequest); at most 500 m/s"]
-    pub initial_linear_velocity_mps: Vec3,
-    #[doc = "World-space angular velocity [wx, wy, wz] in rad/s a dynamic body starts with; at most 47 rad/s"]
-    pub initial_angular_velocity_rad_per_sec: Vec3,
-    #[doc = "Whether this rigid body participates in physics simulation"]
-    #[field(default = true)]
-    pub enabled: bool,
-}
-
-#[doc = "The velocity physics gives a rigid body each step (runtime only, added by physics)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = RigidBody)]
-pub struct RigidBodyRuntime {
-    #[doc = "World-space linear velocity [vx, vy, vz] in m/s"]
-    pub linear_velocity_mps: Vec3,
-    #[doc = "World-space angular velocity [wx, wy, wz] in rad/s"]
-    pub angular_velocity_rad_per_sec: Vec3,
-    #[doc = "Physics has made the body: a body made again keeps these velocities"]
-    pub had_body: bool,
-}
-
-#[doc = "Running water baked over a terrain model; place it where the terrain is"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct River {
-    #[doc = "Key of the cooked .water.json, such as game://water/stream.water.json"]
-    pub flow: WaterFlowPath,
-}
-
-#[doc = "The loaded flow of a river and what it wets"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = River)]
-pub struct RiverRuntime {}
 
 #[doc = "UI showcase: what all heroes of the character window share"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -2438,58 +1936,6 @@ pub struct ScheduledEvent {
     pub remark: StringId,
 }
 
-#[doc = "Open water with wind waves that run along the entity's -Z; its height is the tide"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Sea {
-    #[doc = "Half the size of the surface along the entity's X and Z"]
-    #[field(default = read("[2000.0, 2000.0]"))]
-    pub half_extents_xz_m: Vec2,
-    #[doc = "From the still surface down to the bottom; shallow water makes lower waves"]
-    #[field(default = 20.0, at_least = 0.1)]
-    pub depth_m: f32,
-    #[doc = "Wind that raised the waves: 4 is a light breeze, 8 fresh, 15 near a gale"]
-    #[field(default = 8.5, at_least = 0.5)]
-    pub wind_speed_mps: f32,
-    #[doc = "How far the wind blew over open water; a longer way makes higher and longer waves"]
-    #[field(default = 45000.0, at_least = 100.0)]
-    pub fetch_m: f32,
-    #[doc = "Cooked material key; its shader reads the waves. Empty: the sea moves things but is not seen"]
-    pub material: MaterialPath,
-}
-
-#[doc = "The waves of the sea at this tick"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Sea)]
-pub struct SeaRuntime {}
-
-#[doc = "A beach the waves of the sea run up; place it where its terrain is"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct SeaShore {
-    #[doc = "Key of the cooked .shore.json, such as game://water/beach.shore.json"]
-    pub shore: SeaShorePath,
-}
-
-#[doc = "The loaded beach"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = SeaShore)]
-pub struct SeaShoreRuntime {}
-
-#[doc = "Makes the collider a trigger volume: blocks nothing, reports what comes in and goes out"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Collider))]
-pub struct Sensor {
-    #[doc = "Physics layers this sensor reports (empty = characters and moving non-sensor bodies on collidable layers)"]
-    pub detect_layers: Vec<StringId>,
-}
-
-#[doc = "What is inside the sensor after the last step"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Sensor)]
-pub struct SensorRuntime {
-    #[doc = "Entities inside, sorted"]
-    pub inside: Vec<EntityRef>,
-}
-
 #[doc = "UI showcase: what the settings form starts with"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct SettingsForm {
@@ -2498,24 +1944,6 @@ pub struct SettingsForm {
     pub subtitles: bool,
     pub invert_look: bool,
     pub player_name: StringId,
-}
-
-#[doc = "Skinning of the entity's Mesh (a skinned model): skeleton and humanoid avatar"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Mesh))]
-pub struct SkinnedMesh {
-    #[doc = "Logical cooked skeleton path"]
-    pub skeleton_asset_path: SkeletonPath,
-    #[doc = "Optional .avatar.json path (auto-resolved from skeleton if empty)"]
-    pub avatar_asset_path: AvatarPath,
-}
-
-#[doc = "What the animation shows this tick (runtime only): skinning matrices, morph weights, avatar"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = SkinnedMesh)]
-pub struct SkinnedMeshRuntime {
-    pub shows_leader_pose: bool,
-    pub looks_small: bool,
 }
 
 #[doc = "Draws the sky from the air of an Earth-like planet and the direction of the sun, which also colors the sunlight. IlluminanceLux of the sun is then its light above the air (about 128000), and of the Environment only GroundColor is used."]
@@ -2606,49 +2034,6 @@ pub struct SpellCaster {
     pub bolt_spawned: bool,
 }
 
-#[doc = "Optional VRM SpringBone secondary physics (hair / cloth / accessories) multipliers"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh))]
-pub struct SpringBone {
-    #[doc = "Simulate the cooked avatar spring bone chains for this entity"]
-    #[field(default = true)]
-    pub enabled: bool,
-    #[doc = "Multiplier on the global springbone wind field force"]
-    #[field(default = 1.0)]
-    pub wind_scale: f32,
-    #[doc = "Multiplier on per-joint stiffness toward the animated rest direction"]
-    #[field(default = 1.0)]
-    pub stiffness_scale: f32,
-    #[doc = "Multiplier on per-joint gravity power"]
-    #[field(default = 1.0)]
-    pub gravity_scale: f32,
-    #[doc = "Multiplier on per-joint drag force"]
-    #[field(default = 1.0)]
-    pub drag_scale: f32,
-    #[doc = "Multiplier on the share of a chain anchor's (head / hips) motion that turns into swing"]
-    #[field(default = 1.0)]
-    pub anchor_inertia_scale: f32,
-}
-
-#[doc = "SpringBone swing carried from tick to tick (runtime only, stepped by anim.spring_bone)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = SpringBone)]
-pub struct SpringBoneRuntime {
-    #[field(flatten)]
-    pub simulation: SpringBoneRuntimeSimulation,
-}
-
-#[doc = "Water that does not run, with its surface at the entity's origin"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct StillWater {
-    #[doc = "Half the size of the surface along the entity's X and Z"]
-    #[field(default = read("[5.0, 5.0]"))]
-    pub half_extents_xz_m: Vec2,
-    #[doc = "From the surface down to the bottom"]
-    #[field(default = 2.0, at_least = 0.0)]
-    pub depth_m: f32,
-}
-
 #[doc = "UI showcase: the chest"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Storage {
@@ -2679,17 +2064,6 @@ pub struct Sway {
     pub stretch_ratio: f32,
     #[field(read_only)]
     pub age_sec: f32,
-}
-
-#[doc = "The look of hills and plains, centered on the entity. Their form is the terrain of the entity's Collider, whose shape must be Terrain"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Collider))]
-pub struct Terrain {
-    #[doc = "Up to four ground materials, in the order of the red, green, blue and alpha of the terrain's layers image: [{\"MaterialAssetPath\": ..., \"TileSizeM\": 2}]. The alpha of a base color texture is the height that decides which material sticks out where two meet"]
-    pub layers: Vec<Json>,
-    #[doc = "Hills cast shadows"]
-    #[field(default = true)]
-    pub cast_shadows: bool,
 }
 
 #[doc = "3rd-person spring-arm orbit camera controller with wall avoidance."]
@@ -2746,22 +2120,70 @@ pub struct ThirdPersonCameraRuntime {
     pub has_started: bool,
 }
 
-#[doc = "Subculture NPR/PBR hybrid character shading look of the scene (ramp LUT, SSS, rim, face, hair, eye, fabric, outline)."]
+#[doc = "How toon characters of the scene look, one group per part of them."]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(root_only, requires(Environment))]
 pub struct Toon {
     #[field(flatten)]
-    pub ramp_default: ToonRampDefault,
+    pub skin: ToonSkin,
     #[field(flatten)]
-    pub ramp_skin: ToonRampSkin,
+    pub hair: ToonHair,
     #[field(flatten)]
-    pub ramp_hair: ToonRampHair,
+    pub cloth: ToonCloth,
     #[field(flatten)]
-    pub ramp_cloth: ToonRampCloth,
+    pub metal: ToonMetal,
     #[field(flatten)]
-    pub ramp_metal: ToonRampMetal,
+    pub other: ToonOther,
     #[field(flatten)]
-    pub shading: ToonShading,
+    pub outline: ToonOutline,
+    #[field(flatten)]
+    pub rim: ToonRim,
+    #[field(flatten)]
+    pub light: ToonLight,
+    #[field(flatten)]
+    pub hair_shine: ToonHairShine,
+    #[field(flatten)]
+    pub shine: ToonShine,
+    #[field(flatten)]
+    pub eyes: ToonEyes,
+    #[field(flatten)]
+    pub eyes_through_hair: ToonEyesThroughHair,
+    #[field(flatten)]
+    pub bangs_shadow: ToonBangsShadow,
+    #[field(flatten)]
+    pub face: ToonFace,
+    #[field(flatten)]
+    pub skin_glow: ToonSkinGlow,
+}
+
+#[doc = "Toon showcase: films the character and lights it as chosen"]
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(requires(Camera))]
+pub struct ToonStage {
+    pub screen: UiScreenPath,
+    pub lights: Vec<elements::ToonLight>,
+    pub views: Vec<elements::ToonView>,
+    pub moods: Vec<elements::ToonMood>,
+    pub poses: Vec<elements::ToonPose>,
+    #[doc = "Spawned with the mesh, skeleton and avatar of the chosen model"]
+    pub character: PrefabPath,
+    #[doc = "Eye height of the character the views are made for; they scale to a taller or smaller one"]
+    #[field(default = 1.4)]
+    pub views_eye_height_m: f32,
+    #[field(default = 4.0)]
+    pub follow_per_sec: f32,
+    #[field(transient)]
+    pub placed: bool,
+    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), transient)]
+    pub filmed: EntityRef,
+    #[field(default = 1.0, transient)]
+    pub view_scale: f32,
+    #[field(transient)]
+    pub eye: Vec3,
+    #[field(transient)]
+    pub look_at: Vec3,
+    #[field(default = 30.0, transient)]
+    pub fov_y: f32,
 }
 
 #[doc = "UI showcase: opens a screen and films it from this camera"]
@@ -2795,67 +2217,6 @@ pub struct ViewCamera {
     pub fov_y: f32,
 }
 
-#[doc = "What appears where a body drops into this water"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct WaterSplash {
-    #[doc = "Spawned at the surface; it must remove itself, as a ParticleEffect that plays once does"]
-    pub prefab: PrefabPath,
-    #[doc = "A body that falls slower than this makes waves only"]
-    #[field(default = 1.0, at_least = 0.0)]
-    pub min_drop_speed_mps: f32,
-}
-
-#[doc = "What flies up where this water breaks: rapids, waves on a beach"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct WaterSpray {
-    #[doc = "Particle effect that plays near the camera while water breaks; its forward is up and downstream"]
-    pub effect: ParticleEffectPath,
-}
-
-#[doc = "The weather of the whole scene; one per scene. Clouds, sunlight, fog, rain, snow, wind and wet or snowy ground follow by themselves. Start from a prefab in engine://prefabs/weather/ (rain, storm, snow and more) and change any value, also while the game runs: rain with SnowPerHourMm 3 is sleet, a clear sky with PuddleFillRatio 1 is the street after the rain"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Weather {
-    #[doc = "Share of the sky that clouds hide (0 = none, 1 = closed); they dim the sun by the same share"]
-    #[field(range(0.0, 1.0))]
-    pub cloud_cover_ratio: f32,
-    #[doc = "Share of the daylight that comes through the clouds"]
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub cloud_transmittance_ratio: f32,
-    #[doc = "The color that light takes inside the clouds; its brightness does not count"]
-    #[field(default = read("[0.72, 0.98, 1.45]"), linear_color)]
-    pub cloud_color: Vec3,
-    #[doc = "Rainfall in mm per hour (light 2, moderate 8, violent 50)"]
-    #[field(at_least = 0.0)]
-    pub rain_per_hour_mm: f32,
-    #[doc = "Snowfall in mm of melted water per hour (light 1, heavy 5)"]
-    #[field(at_least = 0.0)]
-    pub snow_per_hour_mm: f32,
-    #[doc = "Fog per meter; one sees about 3.9 / density meters far"]
-    #[field(at_least = 0.0, step = 0.001)]
-    pub fog_density_per_m: f32,
-    #[doc = "Blown sand per meter; one sees about 3.9 / density meters far"]
-    #[field(at_least = 0.0, step = 0.001)]
-    pub dust_density_per_m: f32,
-    #[doc = "Wind that this weather adds to the scene's, in meters per second"]
-    #[field(at_least = 0.0)]
-    pub wind_speed_mps: f32,
-    #[doc = "Lightning flashes per second, on average"]
-    #[field(at_least = 0.0)]
-    pub lightnings_per_sec: f32,
-    #[doc = "Keeps open ground this wet, whatever falls (0 = dry, 1 = soaked); unset follows the rain"]
-    #[field(range(0.0, 1.0))]
-    pub ground_wetness_ratio: Option<f32>,
-    #[doc = "Keeps the puddles this full, whatever falls (0 = none, 1 = full); unset follows the rain"]
-    #[field(range(0.0, 1.0))]
-    pub puddle_fill_ratio: Option<f32>,
-    #[doc = "Keeps this much snow on open ground, whatever falls (0 = bare, 1 = white); unset follows the snow"]
-    #[field(range(0.0, 1.0))]
-    pub snow_cover_ratio: Option<f32>,
-    #[doc = "Seconds that a change of the values above takes; snow and puddles take longer to come and go"]
-    #[field(default = 20.0, at_least = 0.0)]
-    pub change_sec: f32,
-}
-
 #[doc = "Weather showcase: the weather prefabs that the screen offers"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Weather))]
@@ -2863,40 +2224,6 @@ pub struct WeatherPicker {
     pub weathers: Vec<String>,
     #[doc = "Which of Weathers the scene's Weather came from, counted from 0"]
     pub current: u32,
-}
-
-#[doc = "The weather at this moment, on its way to what the scene asks for"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Weather)]
-pub struct WeatherRuntime {
-    pub started: bool,
-    #[field(default = read("{\"ChangeSec\": 20.0, \"CloudColor\": [0.72, 0.98, 1.45], \"CloudCoverRatio\": 0.0, \"CloudTransmittanceRatio\": 0.5, \"DustDensityPerM\": 0.0, \"FogDensityPerM\": 0.0, \"GroundWetnessRatio\": null, \"LightningsPerSec\": 0.0, \"PuddleFillRatio\": null, \"RainPerHourMm\": 0.0, \"SnowCoverRatio\": null, \"SnowPerHourMm\": 0.0, \"WindSpeedMps\": 0.0}"))]
-    pub following: Weather,
-    pub change_left_sec: f32,
-    #[field(default = read("{\"ChangeSec\": 20.0, \"CloudColor\": [0.72, 0.98, 1.45], \"CloudCoverRatio\": 0.0, \"CloudTransmittanceRatio\": 0.5, \"DustDensityPerM\": 0.0, \"FogDensityPerM\": 0.0, \"GroundWetnessRatio\": null, \"LightningsPerSec\": 0.0, \"PuddleFillRatio\": null, \"RainPerHourMm\": 0.0, \"SnowCoverRatio\": null, \"SnowPerHourMm\": 0.0, \"WindSpeedMps\": 0.0}"))]
-    pub now: Weather,
-    pub age_sec: f64,
-    #[field(default = 1.0)]
-    pub gust_scale: f32,
-    #[field(default = 1.0)]
-    pub spell_scale: f32,
-    pub ground_wetness_ratio: f32,
-    pub puddle_fill_ratio: f32,
-    pub snow_cover_ratio: f32,
-    pub rain_travel_m: Vec3,
-    pub snow_travel_m: Vec3,
-    pub air_travel_m: Vec3,
-    pub cloud_travel_m: Vec3,
-    pub cloud_velocity_mps: Vec3,
-    pub rain_velocity_mps: Vec3,
-    pub snow_velocity_mps: Vec3,
-    pub wind_velocity_mps: Vec3,
-    #[field(default = 1000000.0)]
-    pub lightning_age_sec: f32,
-    pub lightning_bearing_rad: f32,
-    #[field(default = 1000.0)]
-    pub lightning_distance_m: f32,
-    pub lightning_seed: u32,
 }
 
 #[doc = "UI showcase: a thing on the bench and the parts it can get"]
@@ -3130,33 +2457,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<RigidBody>();
-            world.register_component::<RigidBodyRuntime>();
-            world.register_component::<LockedAxes>();
-            world.register_component::<Collider>();
-            world.register_component::<CharacterController>();
-            world.register_component::<CharacterMoveInput>();
-            world.register_component::<CharacterExternalControl>();
-            world.register_component::<CharacterControllerRuntime>();
-            world.register_component::<Ragdoll>();
-            world.register_component::<RagdollRuntime>();
-            world.register_component::<Sensor>();
-            world.register_component::<SensorRuntime>();
-            world.register_component::<SkinnedMesh>();
-            world.register_component::<LeaderPose>();
-            world.register_component::<Animator>();
-            world.register_component::<AnimationClipPlayer>();
-            world.register_component::<AnimationGraphPlayer>();
-            world.register_component::<FootPlacementRuntime>();
-            world.register_component::<LocomotionInputRuntime>();
-            world.register_component::<LookAtIk>();
-            world.register_component::<HandIk>();
-            world.register_component::<Expression>();
-            world.register_component::<SpringBone>();
-            world.register_component::<AnimatorRuntime>();
-            world.register_component::<SkinnedMeshRuntime>();
-            world.register_component::<SpringBoneRuntime>();
-            world.register_component::<AnimationCacheRuntime>();
             world.register_component::<ClothRuntime>();
             world.register_component::<ThirdPersonCamera>();
             world.register_component::<ThirdPersonCameraRuntime>();
@@ -3178,31 +2478,9 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<NavigationSurface>();
-            world.register_component::<NavigationObstacle>();
-            world.register_component::<NavigationAgent>();
-            world.register_component::<NavigationAgentRuntime>();
-            world.register_component::<Perception>();
-            world.register_component::<Perceivable>();
-            world.register_component::<PerceptionRuntime>();
-            world.register_component::<AiController>();
-            world.register_component::<Behavior>();
-            world.register_component::<BehaviorRuntime>();
-            world.register_component::<River>();
-            world.register_component::<RiverRuntime>();
-            world.register_component::<StillWater>();
-            world.register_component::<Sea>();
-            world.register_component::<SeaRuntime>();
-            world.register_component::<SeaShore>();
-            world.register_component::<SeaShoreRuntime>();
-            world.register_component::<WaterSplash>();
-            world.register_component::<WaterSpray>();
-            world.register_component::<GroundCover>();
-            world.register_component::<Terrain>();
-            world.register_component::<Weather>();
-            world.register_component::<WeatherRuntime>();
             world.register_component::<ViewCamera>();
             world.register_component::<AgedUnit>();
+            world.register_component::<ToonStage>();
             world.register_component::<LevelVariants>();
             world.register_component::<SpellCaster>();
             world.register_component::<SpellBolt>();
@@ -3243,33 +2521,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<RigidBody>();
-            world.register_component::<RigidBodyRuntime>();
-            world.register_component::<LockedAxes>();
-            world.register_component::<Collider>();
-            world.register_component::<CharacterController>();
-            world.register_component::<CharacterMoveInput>();
-            world.register_component::<CharacterExternalControl>();
-            world.register_component::<CharacterControllerRuntime>();
-            world.register_component::<Ragdoll>();
-            world.register_component::<RagdollRuntime>();
-            world.register_component::<Sensor>();
-            world.register_component::<SensorRuntime>();
-            world.register_component::<SkinnedMesh>();
-            world.register_component::<LeaderPose>();
-            world.register_component::<Animator>();
-            world.register_component::<AnimationClipPlayer>();
-            world.register_component::<AnimationGraphPlayer>();
-            world.register_component::<FootPlacementRuntime>();
-            world.register_component::<LocomotionInputRuntime>();
-            world.register_component::<LookAtIk>();
-            world.register_component::<HandIk>();
-            world.register_component::<Expression>();
-            world.register_component::<SpringBone>();
-            world.register_component::<AnimatorRuntime>();
-            world.register_component::<SkinnedMeshRuntime>();
-            world.register_component::<SpringBoneRuntime>();
-            world.register_component::<AnimationCacheRuntime>();
             world.register_component::<ClothRuntime>();
             world.register_component::<ThirdPersonCamera>();
             world.register_component::<ThirdPersonCameraRuntime>();
@@ -3291,29 +2542,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<NavigationSurface>();
-            world.register_component::<NavigationObstacle>();
-            world.register_component::<NavigationAgent>();
-            world.register_component::<NavigationAgentRuntime>();
-            world.register_component::<Perception>();
-            world.register_component::<Perceivable>();
-            world.register_component::<PerceptionRuntime>();
-            world.register_component::<AiController>();
-            world.register_component::<Behavior>();
-            world.register_component::<BehaviorRuntime>();
-            world.register_component::<River>();
-            world.register_component::<RiverRuntime>();
-            world.register_component::<StillWater>();
-            world.register_component::<Sea>();
-            world.register_component::<SeaRuntime>();
-            world.register_component::<SeaShore>();
-            world.register_component::<SeaShoreRuntime>();
-            world.register_component::<WaterSplash>();
-            world.register_component::<WaterSpray>();
-            world.register_component::<GroundCover>();
-            world.register_component::<Terrain>();
-            world.register_component::<Weather>();
-            world.register_component::<WeatherRuntime>();
             world.register_component::<WeaponHolder>();
             world.register_component::<ProjectileLauncher>();
             world.register_component::<FirstPersonModel>();
@@ -3326,33 +2554,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<RigidBody>();
-            world.register_component::<RigidBodyRuntime>();
-            world.register_component::<LockedAxes>();
-            world.register_component::<Collider>();
-            world.register_component::<CharacterController>();
-            world.register_component::<CharacterMoveInput>();
-            world.register_component::<CharacterExternalControl>();
-            world.register_component::<CharacterControllerRuntime>();
-            world.register_component::<Ragdoll>();
-            world.register_component::<RagdollRuntime>();
-            world.register_component::<Sensor>();
-            world.register_component::<SensorRuntime>();
-            world.register_component::<SkinnedMesh>();
-            world.register_component::<LeaderPose>();
-            world.register_component::<Animator>();
-            world.register_component::<AnimationClipPlayer>();
-            world.register_component::<AnimationGraphPlayer>();
-            world.register_component::<FootPlacementRuntime>();
-            world.register_component::<LocomotionInputRuntime>();
-            world.register_component::<LookAtIk>();
-            world.register_component::<HandIk>();
-            world.register_component::<Expression>();
-            world.register_component::<SpringBone>();
-            world.register_component::<AnimatorRuntime>();
-            world.register_component::<SkinnedMeshRuntime>();
-            world.register_component::<SpringBoneRuntime>();
-            world.register_component::<AnimationCacheRuntime>();
             world.register_component::<ClothRuntime>();
             world.register_component::<ThirdPersonCamera>();
             world.register_component::<ThirdPersonCameraRuntime>();
@@ -3374,29 +2575,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<NavigationSurface>();
-            world.register_component::<NavigationObstacle>();
-            world.register_component::<NavigationAgent>();
-            world.register_component::<NavigationAgentRuntime>();
-            world.register_component::<Perception>();
-            world.register_component::<Perceivable>();
-            world.register_component::<PerceptionRuntime>();
-            world.register_component::<AiController>();
-            world.register_component::<Behavior>();
-            world.register_component::<BehaviorRuntime>();
-            world.register_component::<River>();
-            world.register_component::<RiverRuntime>();
-            world.register_component::<StillWater>();
-            world.register_component::<Sea>();
-            world.register_component::<SeaRuntime>();
-            world.register_component::<SeaShore>();
-            world.register_component::<SeaShoreRuntime>();
-            world.register_component::<WaterSplash>();
-            world.register_component::<WaterSpray>();
-            world.register_component::<GroundCover>();
-            world.register_component::<Terrain>();
-            world.register_component::<Weather>();
-            world.register_component::<WeatherRuntime>();
             world.register_component::<ExitZone>();
             world.register_component::<KeyPickup>();
             world.register_component::<KeyRing>();
@@ -3417,33 +2595,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<RigidBody>();
-            world.register_component::<RigidBodyRuntime>();
-            world.register_component::<LockedAxes>();
-            world.register_component::<Collider>();
-            world.register_component::<CharacterController>();
-            world.register_component::<CharacterMoveInput>();
-            world.register_component::<CharacterExternalControl>();
-            world.register_component::<CharacterControllerRuntime>();
-            world.register_component::<Ragdoll>();
-            world.register_component::<RagdollRuntime>();
-            world.register_component::<Sensor>();
-            world.register_component::<SensorRuntime>();
-            world.register_component::<SkinnedMesh>();
-            world.register_component::<LeaderPose>();
-            world.register_component::<Animator>();
-            world.register_component::<AnimationClipPlayer>();
-            world.register_component::<AnimationGraphPlayer>();
-            world.register_component::<FootPlacementRuntime>();
-            world.register_component::<LocomotionInputRuntime>();
-            world.register_component::<LookAtIk>();
-            world.register_component::<HandIk>();
-            world.register_component::<Expression>();
-            world.register_component::<SpringBone>();
-            world.register_component::<AnimatorRuntime>();
-            world.register_component::<SkinnedMeshRuntime>();
-            world.register_component::<SpringBoneRuntime>();
-            world.register_component::<AnimationCacheRuntime>();
             world.register_component::<ClothRuntime>();
             world.register_component::<ThirdPersonCamera>();
             world.register_component::<ThirdPersonCameraRuntime>();
@@ -3465,29 +2616,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<NavigationSurface>();
-            world.register_component::<NavigationObstacle>();
-            world.register_component::<NavigationAgent>();
-            world.register_component::<NavigationAgentRuntime>();
-            world.register_component::<Perception>();
-            world.register_component::<Perceivable>();
-            world.register_component::<PerceptionRuntime>();
-            world.register_component::<AiController>();
-            world.register_component::<Behavior>();
-            world.register_component::<BehaviorRuntime>();
-            world.register_component::<River>();
-            world.register_component::<RiverRuntime>();
-            world.register_component::<StillWater>();
-            world.register_component::<Sea>();
-            world.register_component::<SeaRuntime>();
-            world.register_component::<SeaShore>();
-            world.register_component::<SeaShoreRuntime>();
-            world.register_component::<WaterSplash>();
-            world.register_component::<WaterSpray>();
-            world.register_component::<GroundCover>();
-            world.register_component::<Terrain>();
-            world.register_component::<Weather>();
-            world.register_component::<WeatherRuntime>();
             world.register_component::<FallRespawn>();
             world.register_component::<FallRespawnPending>();
         }
