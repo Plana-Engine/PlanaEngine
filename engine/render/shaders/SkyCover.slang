@@ -2,7 +2,7 @@
 
 // 1 where the sky rains on P, 0 under a roof. Beyond the map everything counts as open.
 float SampleSkyOpenness(GpuSceneGlobals Globals, float3 P, float SoftRadiusM) {
-    if (Globals.SkyCoverBindless == 0xFFFFFFFFu) {
+    if (Globals.HasSkyCover == 0u) {
         return 1.0;
     }
     const float3 Clip = mul(Globals.SkyCoverViewProj, float4(P, 1.0)).xyz;
@@ -18,8 +18,8 @@ float SampleSkyOpenness(GpuSceneGlobals Globals, float3 P, float SoftRadiusM) {
     float Open = 0.0;
     [unroll]
     for (uint Tap = 0u; Tap < 5u; ++Tap) {
-        const float CoverDepth = BindlessTextures[NonUniformResourceIndex(Globals.SkyCoverBindless)]
-                                     .SampleLevel(Uv + Taps[Tap] * (SoftRadiusM / Globals.SkyCoverWidthM), 0.0)
+        const float CoverDepth = Lighting.SkyCover
+                                     .SampleLevel(Lighting.LinearClamp, Uv + Taps[Tap] * (SoftRadiusM / Globals.SkyCoverWidthM), 0.0)
                                      .r;
         const float BelowCoverM = (Clip.z - CoverDepth) * Globals.SkyCoverDepthM;
         Open += 1.0 - saturate((BelowCoverM - ToleranceM) / SoftnessM);
@@ -32,14 +32,14 @@ float3 FindRainedOnPoint(GpuSceneGlobals Globals, float3 P, float3 FallDirection
     const float3 Clip = mul(Globals.SkyCoverViewProj, float4(P, 1.0)).xyz;
     const float2 Uv = float2(Clip.x * 0.5 + 0.5, 0.5 - Clip.y * 0.5);
     const float CoverDepth =
-        BindlessTextures[NonUniformResourceIndex(Globals.SkyCoverBindless)].SampleLevel(Uv, 0.0).r;
+        Lighting.SkyCover.SampleLevel(Lighting.LinearClamp, Uv, 0.0).r;
     return P + FallDirection * ((CoverDepth - Clip.z) * Globals.SkyCoverDepthM);
 }
 
 // How far P lies above what rain can hit there. Beyond the map everything counts as high up.
 float HeightAboveRainedOn(GpuSceneGlobals Globals, float3 P) {
     static const float HighUpM = 1000.0;
-    if (Globals.SkyCoverBindless == 0xFFFFFFFFu) {
+    if (Globals.HasSkyCover == 0u) {
         return HighUpM;
     }
     const float3 Clip = mul(Globals.SkyCoverViewProj, float4(P, 1.0)).xyz;
@@ -48,7 +48,7 @@ float HeightAboveRainedOn(GpuSceneGlobals Globals, float3 P) {
         return HighUpM;
     }
     const float CoverDepth =
-        BindlessTextures[NonUniformResourceIndex(Globals.SkyCoverBindless)].SampleLevel(Uv, 0.0).r;
+        Lighting.SkyCover.SampleLevel(Lighting.LinearClamp, Uv, 0.0).r;
     // The map is seen along the slanted fall, and a part of that way is height.
     const float HeightShare = abs(Globals.SkyCoverViewProj[2].y) * Globals.SkyCoverDepthM;
     return (CoverDepth - Clip.z) * Globals.SkyCoverDepthM * HeightShare;

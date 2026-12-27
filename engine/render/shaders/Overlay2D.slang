@@ -1,8 +1,7 @@
 import PbrCommon;
+import SceneBindings;
 
 static const float SdfFieldPerTexel = 1.0 / 16.0;
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
 [[vk::push_constant]] ConstantBuffer<OverlayPushConstants> Push;
 
@@ -22,7 +21,8 @@ struct OverlayVertexOutput {
 [shader("vertex")]
 OverlayVertexOutput VertexMain(OverlayVertexInput Input) {
     OverlayVertexOutput Out;
-    Out.Position = float4(Input.Position * Push.Scale + Push.Translate, 0.0, 1.0);
+    const float2 Position = Input.Position * Push.Scale + Push.Translate;
+    Out.Position = float4(Position.x, -Position.y, 0.0, 1.0);
     Out.Uv = Input.Uv;
     Out.Color = Input.Color;
     Out.DisplayPosition = Input.Position;
@@ -77,7 +77,7 @@ float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
 
 float4 ShadeSdfText(OverlayVertexOutput Input, float Field) {
     float2 AtlasSize;
-    BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)].GetDimensions(AtlasSize.x, AtlasSize.y);
+    TableTexture(Push.BindlessTextureIndex).GetDimensions(AtlasSize.x, AtlasSize.y);
     // Not fwidth(Field): the field is flat along the middle of a thin stroke, which would break the stroke there.
     const float TexelsPerPixel = length(ddx(Input.Uv) * AtlasSize);
     const float FieldPerPixel = max(TexelsPerPixel * SdfFieldPerTexel, 1e-4);
@@ -100,16 +100,16 @@ float4 VideoColor(float Luma, float ChromaBlue, float ChromaRed) {
 float4 FragmentMain(OverlayVertexOutput Input) : SV_Target0 {
     float4 TextureColor = float4(1.0, 1.0, 1.0, 1.0);
     if (Push.BindlessTextureIndex != 0xFFFFFFFFu) {
-        TextureColor = BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)]
+        TextureColor = TableTexture(Push.BindlessTextureIndex)
                        .SampleLevel(Input.Uv, 0.0);
     }
     if (Push.ShapeKind == ShapeKindRect) {
         return ShadeRect(Input, TextureColor);
     }
     if (Push.ShapeKind == ShapeKindVideoRect) {
-        const float ChromaBlue = BindlessTextures[NonUniformResourceIndex(Push.ChromaBlueTextureIndex)]
+        const float ChromaBlue = TableTexture(Push.ChromaBlueTextureIndex)
                                  .SampleLevel(Input.Uv, 0.0).r;
-        const float ChromaRed = BindlessTextures[NonUniformResourceIndex(Push.ChromaRedTextureIndex)]
+        const float ChromaRed = TableTexture(Push.ChromaRedTextureIndex)
                                 .SampleLevel(Input.Uv, 0.0).r;
         return ShadeRect(Input, VideoColor(TextureColor.r, ChromaBlue, ChromaRed));
     }

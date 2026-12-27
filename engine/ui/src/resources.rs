@@ -10,7 +10,7 @@ use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
 use plana_core::ui_draw::UiDrawList;
 use plana_world::Resource;
-use plana_world::entity::EntityRef;
+use plana_world::entity::{EntityId, EntityRef};
 
 use crate::UiKey;
 
@@ -244,3 +244,34 @@ pub struct UiLocale {
     pub default_language: String,
     pub pseudo_localized: bool,
 }
+
+/// The nodes as the last layout found them. Siblings are in the order in which they are laid out, not drawn.
+#[derive(Clone, Debug, Default, Resource)]
+#[resource(key = UiKey)]
+pub(crate) struct NodeTree {
+    pub roots: Vec<EntityId>,
+    children: FastMap<EntityId, Vec<EntityId>>,
+}
+
+impl NodeTree {
+    pub fn children(&self, parent: EntityId) -> &[EntityId] {
+        self.children.get(&parent).map_or(&[], Vec::as_slice)
+    }
+    pub fn clear(&mut self) {
+        self.roots.clear();
+        self.children.clear();
+    }
+    pub fn add_child(&mut self, parent: EntityId, child: EntityId) {
+        self.children.entry(parent).or_default().push(child);
+    }
+    pub fn siblings_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut Vec<EntityId>)> {
+        self.children
+            .iter_mut()
+            .map(|(parent, children)| (*parent, children))
+    }
+}
+
+/// Where each entity of the open screens stands in its screen file.
+#[derive(Clone, Debug, Default, Resource)]
+#[resource(key = UiKey)]
+pub(crate) struct FileOrder(pub FastMap<EntityId, usize>);

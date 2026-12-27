@@ -1,6 +1,3 @@
-[[vk::binding(1, 0)]] StructuredBuffer<GpuGiVolume> GiVolumeBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float4> GiFloat4Buffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float2> GiFloat2Buffers[];
 
 float2 GiSignNotZero(float2 V) {
     return float2(V.x >= 0.0 ? 1.0 : -1.0, V.y >= 0.0 ? 1.0 : -1.0);
@@ -52,7 +49,7 @@ float3 GiRayDirection(uint RayIndex, uint RayCount, float4 Rotation) {
 }
 
 GpuGiVolume LoadGiVolume(GpuSceneGlobals Globals, uint VolumeIndex) {
-    return GiVolumeBuffers[NonUniformResourceIndex(Globals.GiVolumeBufferBindless)][VolumeIndex];
+    return Scene.GiVolumes[VolumeIndex];
 }
 
 bool FindGiProbe(GpuSceneGlobals Globals, uint Probe, out GpuGiVolume OutVolume, out uint3 OutGrid) {
@@ -77,7 +74,7 @@ uint GiProbeIndex(GpuGiVolume Volume, uint3 Grid) {
 }
 
 float4 LoadGiProbeState(GpuSceneGlobals Globals, uint Probe) {
-    return GiFloat4Buffers[NonUniformResourceIndex(Globals.GiProbeStateBindless)][Probe];
+    return Lighting.GiProbeState[Probe];
 }
 
 float3 GiProbePosition(GpuGiVolume Volume, uint3 Grid, float4 State) {
@@ -101,12 +98,12 @@ float2 GiOctahedralUv(float3 Direction) {
 
 float3 SampleGiProbeIrradiance(GpuSceneGlobals Globals, GpuGiVolume Volume, uint Probe, float2 OctahedralUv) {
     const float2 Uv = GiAtlasUv(Volume, Probe, OctahedralUv, GiIrradianceTexels);
-    return BindlessTextures[NonUniformResourceIndex(Globals.GiIrradianceAtlasBindless)].SampleLevel(Uv, 0.0).rgb;
+    return Lighting.GiIrradianceAtlas.SampleLevel(Lighting.LinearClamp, Uv, 0.0).rgb;
 }
 
 float2 SampleGiProbeDistance(GpuSceneGlobals Globals, GpuGiVolume Volume, uint Probe, float3 Direction) {
     const float2 Uv = GiAtlasUv(Volume, Probe, GiOctahedralUv(Direction), GiDistanceTexels);
-    return BindlessTextures[NonUniformResourceIndex(Globals.GiDistanceAtlasBindless)].SampleLevel(Uv, 0.0).rg;
+    return Lighting.GiDistanceAtlas.SampleLevel(Lighting.LinearClamp, Uv, 0.0).rg;
 }
 
 // Reads the probes a little in front of the surface, towards the eye or the start of the ray that sees it. That lies

@@ -1,8 +1,11 @@
 import PbrCommon;
+import SceneBindings;
 
-[[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuIndirectDrawCommand> OutIndirectBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<uint> OutCountBuffers[];
+struct CullInstancesBindings {
+    RWStructuredBuffer<uint> Count;
+    RWStructuredBuffer<GpuIndirectDrawCommand> Indirect;
+};
+[[vk::binding(0, 3)]] ParameterBlock<CullInstancesBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<CullPushConstants> Push;
 
@@ -27,7 +30,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
 
     GpuInstanceData Instance =
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIndex];
+        Scene.Instances[InstanceIndex];
     if (Instance.IndexCount == 0u) {
         return;
     }
@@ -103,7 +106,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 
     uint Slot = 0u;
     InterlockedAdd(
-        OutCountBuffers[NonUniformResourceIndex(Push.CountBufferBindless)][Push.CountElementIndex],
+        Pass.Count[Push.CountElementIndex],
         1u, Slot);
 
     GpuIndirectDrawCommand Command;
@@ -113,6 +116,6 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Command.VertexOffset = Instance.BaseVertex;
     Command.FirstInstance = InstanceIndex;
 
-    OutIndirectBuffers[NonUniformResourceIndex(Push.IndirectBufferBindless)]
+    Pass.Indirect
                       [Push.IndirectBaseOffset + Slot] = Command;
 }

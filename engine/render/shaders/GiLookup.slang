@@ -1,8 +1,14 @@
 // Reads the light of the probes for each visible surface, so that the surface shader does not have to.
+import Fullscreen;
 import PbrCommon;
+import SceneBindings;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
+struct GiLookupBindings {
+    SamplerState NearestClamp;
+    Texture2D NormalRoughness;
+    Texture2D Depth;
+};
+[[vk::binding(0, 3)]] ParameterBlock<GiLookupBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<GiLookupPushConstants> Push;
 
@@ -18,12 +24,12 @@ float4 LookupMain(FullscreenOutput Input) : SV_Target0 {
     if (DeviceDepth >= 1.0) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
-    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    const GpuSceneGlobals Globals = Scene.Globals[0];
     const float3 PView = ScreenViewFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
     const float3 P = CameraRelativeFromScreenView(Globals, PView);
     const float3 V = CameraRelativeFromScreenView(Globals, TowardEye(PView));
     const PrepassSurface Surface = PrepassSurface.Unpack(
-        BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0));
+        Pass.NormalRoughness.SampleLevel(Pass.NearestClamp, Uv, 0.0));
     const float3 N = normalize(Surface.Normal);
     const GiLight Light = SampleGiLight(Globals, P, N, reflect(-V, N), V, length(P));
     return float4(Light.Irradiance, Light.InVolume ? max(Light.ReflectedLuminance, 1e-4) : 0.0);

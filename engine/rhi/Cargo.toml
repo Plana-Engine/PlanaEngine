@@ -1,0 +1,24 @@
+[package]
+name = "plana_rhi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The version that wgpu's Vulkan layer uses.
+ash = { version = "0.38", default-features = false }
+bytemuck.workspace = true
+log.workspace = true
+plana_core.workspace = true
+plana_platform.workspace = true
+pollster = "0.4"
+rayon.workspace = true
+sha2 = "0.11"
+wgpu.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
