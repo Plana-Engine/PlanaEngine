@@ -36,6 +36,10 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         }
     };
     options.play.apply_log_levels();
+    let fail = |message: &str, exit_code| {
+        options.edit.tell_that_it_ended(message);
+        fail(message, exit_code)
+    };
     let game = match options.game.as_deref().map(open_game).transpose() {
         Ok(game) => game,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
