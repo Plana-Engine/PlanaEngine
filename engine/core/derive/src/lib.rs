@@ -131,6 +131,8 @@ struct ReflectedField<'a> {
     default: Tokens,
     // Assignments to `info`; none for a field that is not reflected.
     info: Option<Tokens>,
+    /// The fields of this struct are fields of the outer one, as "Field.Inner".
+    flatten: bool,
     merges: bool,
     /// Of a field that travels between machines.
     precision: Option<Tokens>,
@@ -145,6 +147,7 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
     let mut default = quote!(::core::default::Default::default());
     let mut info = quote!(info.description = #description;);
     let mut skip = false;
+    let mut flatten = false;
     let mut merges = false;
     let mut precision = None;
     for meta in settings(&field.attrs, "field")? {
@@ -155,6 +158,7 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 default = quote!(#value);
             }
             "skip" => skip = true,
+            "flatten" => flatten = true,
             "keeps_unnamed_entries" => {
                 merges = true;
                 info.extend(quote!(info.keeps_unnamed_entries = true;));
@@ -215,6 +219,7 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
         value_type: &field.ty,
         default,
         info: (!skip).then_some(info),
+        flatten,
         merges,
         precision,
     })
@@ -273,40 +278,64 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
         .iter()
         .map(|ReflectedField { name, default, .. }| quote!(#name: #default));
     let seen: Vec<_> = fields.iter().filter(|field| field.info.is_some()).collect();
-    let infos = seen.iter().map(
-        |ReflectedField {
-             name,
-             value_type,
-             info,
-             ..
-         }| {
-            let key = pascal_case(&name.unraw().to_string());
-            quote!({
+    let infos = seen.iter().map(|field| {
+        let ReflectedField {
+            name,
+            value_type,
+            info,
+            ..
+        } = field;
+        let key = pascal_case(&name.unraw().to_string());
+        if field.flatten {
+            quote!(fields.extend(crate_::reflect::flattened_fields::<#value_type>(#key));)
+        } else {
+            quote!(fields.push({
                 let mut info = crate_::reflect::FieldInfo::of::<#value_type>(#key);
                 #info
                 info
-            })
-        },
-    );
-    let reads = seen.iter().enumerate().map(|(index, ReflectedField { name, .. })| {
-        quote!(#index => crate_::reflect::FieldValue::to_json(&self.#name, filter))
-    });
-    let writes = seen.iter().enumerate().map(|(index, ReflectedField { name, merges, .. })| {
-        if *merges {
-            quote!(#index => crate_::reflect::FieldValue::merge(&mut self.#name, value, filter))
-        } else {
-            quote!(#index => crate_::reflect::FieldValue::from_json(value, filter).map(|parsed| self.#name = parsed))
+            });)
         }
     });
-    let packed = seen
-        .iter()
-        .enumerate()
-        .filter_map(|(index, field)| Some((index, field.name, field.precision.as_ref()?)));
-    let packs = packed
-        .clone()
-        .map(|(index, name, precision)| quote!(#index => crate_::bits::Packed::pack(&self.#name, writer, #precision)));
-    let unpacks = packed.map(
-        |(index, name, precision)| quote!(#index => self.#name = crate_::bits::Packed::unpack(reader, #precision)?),
+    let reads = find_field(
+        &seen,
+        |ReflectedField { name, .. }| {
+            Some(quote!(crate_::reflect::FieldValue::to_json(&self.#name, filter)))
+        },
+        |name| quote!(self.#name.read_field(index, filter)),
+    );
+    let writes = find_field(
+        &seen,
+        |ReflectedField { name, merges, .. }| {
+            Some(if *merges {
+                quote!(crate_::reflect::FieldValue::merge(&mut self.#name, value, filter))
+            } else {
+                quote!(crate_::reflect::FieldValue::from_json(value, filter).map(|parsed| self.#name = parsed))
+            })
+        },
+        |name| quote!(self.#name.write_field(index, value, filter)),
+    );
+    let packs = find_field(
+        &seen,
+        |ReflectedField {
+             name, precision, ..
+         }| {
+            let precision = precision.as_ref()?;
+            Some(quote!(crate_::bits::Packed::pack(&self.#name, writer, #precision)))
+        },
+        |name| quote!(self.#name.pack_field(index, writer)),
+    );
+    let unpacks = find_field(
+        &seen,
+        |ReflectedField {
+             name, precision, ..
+         }| {
+            let precision = precision.as_ref()?;
+            Some(quote!({
+                self.#name = crate_::bits::Packed::unpack(reader, #precision)?;
+                Some(())
+            }))
+        },
+        |name| quote!(self.#name.unpack_field(index, reader)),
     );
     Ok(quote! {
         const _: () = {
@@ -322,39 +351,33 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                     static INFO: ::std::sync::OnceLock<crate_::reflect::TypeInfo> = ::std::sync::OnceLock::new();
                     INFO.get_or_init(|| {
                         #[allow(unused_mut)]
-                        let mut info = crate_::reflect::TypeInfo::new(#type_name, #description, vec![#(#infos),*]);
+                        let mut fields = Vec::new();
+                        #(#infos)*
+                        #[allow(unused_mut)]
+                        let mut info = crate_::reflect::TypeInfo::new(#type_name, #description, fields);
                         #type_info
                         info.finish()
                     })
                 }
                 #[allow(unused_variables)]
                 fn read_field(&self, index: usize, filter: crate_::reflect::FieldFilter) -> crate_::json::Json {
-                    match index {
-                        #(#reads,)*
-                        _ => panic!("{} has no field {index}", Self::NAME),
-                    }
+                    #reads
+                    panic!("{} has no field {index}", Self::NAME)
                 }
                 #[allow(unused_variables)]
                 fn write_field(&mut self, index: usize, value: &crate_::json::Json, filter: crate_::reflect::FieldFilter) -> crate_::error::Result<()> {
-                    match index {
-                        #(#writes,)*
-                        _ => panic!("{} has no field {index}", Self::NAME),
-                    }
+                    #writes
+                    panic!("{} has no field {index}", Self::NAME)
                 }
                 #[allow(unused_variables)]
                 fn pack_field(&self, index: usize, writer: &mut crate_::bits::BitWriter) {
-                    match index {
-                        #(#packs,)*
-                        _ => panic!("{} has no replicated field {index}", Self::NAME),
-                    }
+                    #packs
+                    panic!("{} has no replicated field {index}", Self::NAME)
                 }
                 #[allow(unused_variables, unreachable_code)]
                 fn unpack_field(&mut self, index: usize, reader: &mut crate_::bits::BitReader) -> Option<()> {
-                    match index {
-                        #(#unpacks,)*
-                        _ => panic!("{} has no replicated field {index}", Self::NAME),
-                    }
-                    Some(())
+                    #unpacks
+                    panic!("{} has no replicated field {index}", Self::NAME)
                 }
             }
             impl crate_::reflect::FieldValue for #name {
@@ -377,6 +400,43 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
             }
         };
     })
+}
+
+/// Code that returns `value` of the field at `index`, or goes on when it has none. A flattened struct takes as many
+/// indices as it has fields.
+fn find_field(
+    fields: &[&ReflectedField],
+    value: impl Fn(&ReflectedField) -> Option<Tokens>,
+    inner: impl Fn(&Ident) -> Tokens,
+) -> Tokens {
+    let mut code = Tokens::new();
+    for run in fields.chunk_by(|left, right| !left.flatten && !right.flatten) {
+        if run[0].flatten {
+            let (name, value_type) = (run[0].name, run[0].value_type);
+            let found = inner(name);
+            code.extend(quote! {
+                let count = <#value_type as crate_::reflect::Reflect>::info().fields.len();
+                if index < count {
+                    return #found;
+                }
+                let index = index - count;
+            });
+            continue;
+        }
+        let arms = run.iter().enumerate().filter_map(|(place, field)| {
+            let value = value(field)?;
+            Some(quote!(#place => return #value,))
+        });
+        let count = run.len();
+        code.extend(quote! {
+            match index {
+                #(#arms)*
+                _ => {}
+            }
+            let index = index.wrapping_sub(#count);
+        });
+    }
+    code
 }
 
 fn component(input: &DeriveInput) -> Result<Tokens> {

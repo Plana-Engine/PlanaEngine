@@ -477,3 +477,44 @@ fn an_enum_goes_by_its_names() {
     assert_eq!(["sphere", "Count", ""].map(Shape::from_name), [None; 3]);
     assert_eq!(refusal::<Shape>(1), "expected an enum name string");
 }
+
+#[derive(Clone, Debug, Reflect)]
+struct Bloom {
+    #[field(default = 0.5, range(0.0, 1.0))]
+    strength: f32,
+    #[field(transient)]
+    seen: u32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct Look {
+    first: bool,
+    #[field(flatten)]
+    bloom: Bloom,
+    between: i32,
+    #[field(flatten)]
+    glare: Bloom,
+    last: u32,
+}
+
+#[test]
+fn a_flattened_struct_gives_its_fields_to_the_outer_one() {
+    let mut look = Look::default();
+    look.patch(
+        &parse(r#"{"Bloom.Strength": 0.25, "Between": -1, "Glare.Seen": 3, "Last": 4}"#),
+        FieldFilter::All,
+    )
+    .unwrap();
+    assert_eq!((look.bloom.strength, look.glare.strength), (0.25, 0.5));
+    assert_eq!((look.between, look.glare.seen, look.last), (-1, 3, 4));
+    assert_eq!(
+        Reflect::to_json(&look, FieldFilter::Saved),
+        parse(
+            r#"{"First": false, "Bloom.Strength": 0.25, "Between": -1, "Glare.Strength": 0.5, "Last": 4}"#
+        )
+    );
+    assert_eq!(
+        message(look.patch(&parse(r#"{"Glare.Strength": 2}"#), FieldFilter::All)),
+        "Look.Glare.Strength: value 2 is out of range: allowed range is 0 to 1"
+    );
+}

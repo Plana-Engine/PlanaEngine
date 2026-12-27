@@ -368,13 +368,13 @@ pub fn paste_entities(
             bail!("the entity '{text}' is copied twice");
         }
         // A part of an instance that was listed before it has its new UUID already.
-        let copy = match renamed.get(&uuid.to_string()) {
-            Some(copy) => Uuid::parse(copy).unwrap_or_default(),
-            None => Uuid::new_random(),
-        };
+        let copy_text = renamed
+            .entry(uuid.to_string())
+            .or_insert(Uuid::new_random().to_string())
+            .clone();
+        let copy = Uuid::parse(&copy_text).unwrap_or_default();
         // The copy may write its UUIDs in upper case, and its links in the same way.
-        renamed.insert(uuid.to_string(), copy.to_string());
-        renamed.insert(text.to_owned(), copy.to_string());
+        renamed.insert(text.to_owned(), copy_text);
         let prefab =
             PrefabPath::from_text(entity.get("Components").get("Prefab").str_or("Path", ""));
         if let Some(template) = target.prefabs.find(&prefab) {

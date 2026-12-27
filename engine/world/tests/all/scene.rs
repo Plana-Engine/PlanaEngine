@@ -196,6 +196,8 @@ fn a_link_to_an_unknown_or_shared_name_is_refused() {
         r#"[{{"Name": "Lobby"}}, {{"Name": "Lobby"}}, {desk}]"#
     ));
     assert!(shared.contains("'Lobby' names more than one entity of this file"));
+    let nested = desk.replace(r#""Lobby""#, r#"{"Name": "Lobby"}"#);
+    assert!(refusal(format!("[{nested}]")).contains("ChildOf.Parent: expected UUID string"));
 }
 
 #[test]

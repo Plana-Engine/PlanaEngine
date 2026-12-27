@@ -75,9 +75,7 @@ impl<T: NamedEnum> FromJson for T {
 
 impl<K: PathKind> FromJson for AssetPath<K> {
     fn from_json(value: &Json) -> std::result::Result<Self, String> {
-        let path = value
-            .as_str()
-            .ok_or_else(|| format!("expected {} path", K::DESCRIPTION))?;
+        let path = value.as_str().ok_or("must be a string")?;
         check_form::<K>(path).map_err(|error| error.message)?;
         Ok(Self::from_text(path))
     }

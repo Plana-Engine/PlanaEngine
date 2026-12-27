@@ -56,7 +56,7 @@ pub fn make_empty_variant(base: &PrefabPath) -> Json {
 impl VariantFile {
     fn read(file: &Json) -> Result<Self> {
         let mut schema_version = 0;
-        let mut base = String::new();
+        let mut base = PrefabPath::default();
         let mut scene_name = String::new();
         let mut required_game_module = String::new();
         let mut entities = Vec::new();
@@ -93,13 +93,9 @@ impl VariantFile {
         });
         root.read("RemovedEntities", &mut removed_entities);
         root.finish()?;
-        if !base.is_empty() {
-            plana_core::asset_path::check_form::<plana_core::asset_path::Prefab>(&base)
-                .context(format!("prefab.{BASE_PREFAB}"))?;
-        }
         Ok(Self {
             schema_version,
-            base: PrefabPath::from_text(base),
+            base,
             scene_name,
             required_game_module,
             entities,

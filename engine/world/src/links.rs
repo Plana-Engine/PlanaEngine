@@ -35,19 +35,20 @@ pub fn change_links_of(
     };
     for field in info.fields.iter().filter(|field| holds_links(field)) {
         let key = field.key;
-        match fields.find_mut(key) {
-            Some(Json::Array(links)) => {
+        match (field.kind, fields.find_mut(key)) {
+            (FieldKind::EntityRef, Some(link)) => change(key, link),
+            (FieldKind::Array, Some(Json::Array(links))) => {
                 for (index, link) in links.iter_mut().enumerate() {
                     change(&format!("{key}[{index}]"), link);
                 }
             }
-            Some(Json::Object(links)) => {
+            (FieldKind::Object, Some(Json::Object(links))) => {
                 links
                     .iter_mut()
                     .for_each(|(name, link)| change(&format!("{key}.{name}"), link));
             }
-            Some(link) => change(key, link),
-            None => {}
+            // Missing, or refused when the field is read.
+            _ => {}
         }
     }
 }

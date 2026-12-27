@@ -33,7 +33,7 @@ pub struct EntityEdits {
     pub name: Option<String>,
     pub changed_fields: BTreeMap<String, Json>,
     pub removed_components: BTreeSet<String>,
-    /// The `record_count` of the last edit of "Name", of a component ("Light") and of its field ("Light.Color").
+    /// The `record_count` of the last edit of "name", of a component ("Light") and of its field ("Light.Color").
     pub recorded_at: BTreeMap<String, u64>,
     /// Of a spawned entity that goes into the prefab of the instance above it.
     pub prefab_local_uuid: Option<Uuid>,
@@ -98,7 +98,7 @@ impl EntityEdits {
         if let Some(name) = other.new_name() {
             let differs = self.new_name().is_some_and(|mine| mine != name);
             lost += usize::from(differs);
-            if self.new_name().is_none() || (differs && is_newer("Name")) {
+            if self.new_name().is_none() || (differs && is_newer("name")) {
                 self.set_name(name);
             }
         }
@@ -280,7 +280,7 @@ impl SceneEditSet {
     pub fn record_name(&mut self, source: &World, entity: EntityId) {
         self.record(source, entity, |edits, now| {
             edits.set_name(source.name_of(entity));
-            edits.recorded_at.insert("Name".to_owned(), now);
+            edits.recorded_at.insert("name".to_owned(), now);
         });
     }
 

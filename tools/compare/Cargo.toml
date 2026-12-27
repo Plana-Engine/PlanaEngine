@@ -1,0 +1,15 @@
+[package]
+name = "plana_compare"
+description = "Compares the engine with its C++ version while it is ported"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+plana_core.workspace = true
+plana_platform.workspace = true
+plana_world.workspace = true
+
+[lints]
+workspace = true

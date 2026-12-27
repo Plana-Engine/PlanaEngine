@@ -1,5 +1,6 @@
-//! Runs the same operations as a program of the C++ engine and writes what came out, one line per operation:
-//! `compare types <module> <out>` and `compare run <module> <game content> <operations> <out> <engine content>`.
+//! Runs the same operations as the C++ engine in `cpp/oracle.cpp` and writes what came out, one line per operation:
+//! `plana_compare types <module> <out>` and
+//! `plana_compare run <module> <game content> <operations> <out> <engine content>`.
 
 mod game_components;
 
@@ -16,7 +17,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging as log;
 use plana_core::math::{Vec3, WorldPosition};
-use plana_core::reflect::{FieldFilter, FieldInfo, Reflect, TypeInfo};
+use plana_core::reflect::{FieldDecider, FieldFilter, FieldInfo, Reflect, TypeInfo};
 use plana_core::uuid::Uuid;
 use plana_platform::{file_system::FileSystem, files::Files};
 use plana_world::components::{Camera, ChildOf, DepthOfField, Projection, Transform, Visibility};
@@ -34,6 +35,7 @@ struct Driver {
     edits: SceneEditSet,
     kept: SceneEditSet,
     clip: Json,
+    module: &'static str,
 }
 
 fn fail(error: Error) -> Json {
@@ -90,7 +92,7 @@ fn patched<T: Reflect>(fields: &Json) -> T {
 }
 
 impl Driver {
-    fn new(module: &str, files: Rc<dyn Files>) -> Self {
+    fn new(module: &'static str, files: Rc<dyn Files>) -> Self {
         let mut world = World::new(1);
         game_components::register(&mut world, module);
         world.prefabs.files = Some(files.clone());
@@ -101,6 +103,7 @@ impl Driver {
             edits: SceneEditSet::default(),
             kept: SceneEditSet::default(),
             clip: Json::Null,
+            module,
         }
     }
 
@@ -397,6 +400,20 @@ impl Driver {
                 }
                 ok
             }
+            "edits_discard" => {
+                self.edits.discard_entity_edits(self.uuid(entity));
+                ok
+            }
+            "edits_forget" => {
+                let mut saved = World::new(1);
+                game_components::register(&mut saved, self.module);
+                saved.prefabs.files = Some(files);
+                let loaded = scene::load_scene(&mut saved, op.get("scene"));
+                if loaded.is_ok() {
+                    self.edits.forget_unchanged(&saved, self.uuid(entity));
+                }
+                done(loaded)
+            }
             "edits" => self.edits.to_json(),
             "edits_inspect" => self.edits.inspect(),
             "edits_from" => done(SceneEditSet::from_json(op.get("json")).map(|edits| self.edits = edits)),
@@ -467,6 +484,13 @@ fn field_to_json(field: &FieldInfo, elements: &mut BTreeMap<String, Json>) -> Js
         "slider_max": field.slider.map_or(Json::Null, |slider| slider.1.into()),
         "when_set": field.value_when_set.clone().unwrap_or(Json::Null), "schema": field.json_schema(),
     };
+    if let Some(rule) = field.replication {
+        let by_owner = rule.decided_by == FieldDecider::Owner;
+        json.set(
+            "replicated",
+            json_object! { "by_owner": by_owner, "precision": rule.precision },
+        );
+    }
     if let Some(element) = (field.element_type)() {
         json.set("element_type", element.name);
         let described = type_to_json(element, elements);
@@ -479,7 +503,7 @@ fn type_to_json(info: &TypeInfo, elements: &mut BTreeMap<String, Json>) -> Json 
         |names: &[&'static str]| Json::Array(names.iter().map(|&name| name.into()).collect());
     json_object! {
         "name": info.name, "description": info.description, "runtime_only": info.runtime_only,
-        "root_only": info.root_only, "fixed_at_spawn": info.fixed_at_spawn,
+        "root_only": info.root_only, "fixed_at_spawn": info.fixed_at_spawn, "saved_in_game": info.saved_in_game,
         "requires": names(info.required_components), "conflicts": names(info.conflicting_components),
         "fields": Json::Array(info.fields.iter().map(|field| field_to_json(field, elements)).collect()),
     }
@@ -496,14 +520,30 @@ fn write_types(module: &str, out: &str) {
         }
         types.push(json);
     }
+    let mut requests = Json::array();
+    for info in world.request_types() {
+        requests.push(type_to_json(info, &mut elements));
+    }
+    let mut tunings = Json::array();
+    for slot in world.tunings() {
+        let mut json = type_to_json(slot.info, &mut elements);
+        json.set("tuning", slot.name);
+        json.set("default", slot.defaults.clone());
+        tunings.push(json);
+    }
     let text =
-        json_object! { "types": types, "elements": Json::Object(elements) }.to_canonical_text();
+        json_object! {
+        "types": types, "elements": Json::Object(elements), "requests": requests, "tunings": tunings,
+    }
+    .to_canonical_text();
     std::fs::write(out, text).expect("the file can be written");
 }
 
 fn main() {
-    let arguments: Vec<_> = std::env::args().skip(1).collect();
-    let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
+    let arguments: Vec<&'static str> = std::env::args()
+        .skip(1)
+        .map(|argument| &*argument.leak())
+        .collect();
     let (module, game, operations, out, engine) = match arguments[..] {
         ["types", module, out] => return write_types(module, out),
         ["run", module, game, operations, out, engine] => (module, game, operations, out, engine),

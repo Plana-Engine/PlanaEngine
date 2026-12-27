@@ -106,6 +106,7 @@ pub struct Replication {
     pub precision: f64,
 }
 
+#[derive(Clone)]
 pub struct FieldInfo {
     pub key: &'static str,
     pub description: &'static str,
@@ -276,6 +277,14 @@ pub struct TypeInfo {
     pub fixed_at_spawn: bool,
     pub required_components: &'static [&'static str],
     pub conflicting_components: &'static [&'static str],
+}
+
+/// The fields of `T` as fields of the struct that holds it as `key`.
+pub fn flattened_fields<T: Reflect>(key: &str) -> impl Iterator<Item = FieldInfo> {
+    T::info().fields.iter().map(move |field| FieldInfo {
+        key: format!("{key}.{}", field.key).leak(),
+        ..field.clone()
+    })
 }
 
 impl TypeInfo {

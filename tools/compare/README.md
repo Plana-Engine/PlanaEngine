@@ -1,0 +1,19 @@
+# Comparing with the C++ engine
+
+`cpp/oracle.cpp` and the crate `plana_compare` are one program in two languages: they do the same commands (load a scene, edit, copy, save) with their engine and write what came out.
+`compare.py` gives both the same input and reports every difference.
+
+```
+git worktree add ../PlanaEngine.worktrees/cpp <reference commit>         # the C++ engine, built as headless-debug
+python3 -B tools/compare/build_cpp.py <that checkout>                       # its program: scratch/compare/oracle
+python3 -B tools/compare/compare.py --cpp <that checkout> types             # what every component type says of itself
+python3 -B tools/compare/compare.py --cpp <that checkout> content           # every scene and prefab of the engine and the games
+python3 -B tools/compare/compare.py --cpp <that checkout> random            # sequences of random commands
+python3 -B tools/compare/compare.py --cpp <that checkout> damaged           # broken scenes, prefabs, edits and clipboards
+python3 -B tools/compare/compare.py --cpp <that checkout> bytes             # files with broken bytes
+python3 -B tools/compare/compare.py --cpp <that checkout> shrink random showcase 1 40 17   # the shortest case that still differs
+```
+
+`src/game_components.rs` stands for the components of modules that are not ported.
+`generate_components.py` writes it from what the C++ program says of them; when a module is ported, its real components take their place.
+Differences that are meant are named in `MEANT` in `compare.py`, with the reason.

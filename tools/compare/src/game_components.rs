@@ -1,12 +1,10 @@
-//! Components of the other engine modules and of the games, written by a script from what the C++ engine says of them.
-#![allow(clippy::all, clippy::pedantic)]
-use plana_core::asset_path::{
-    AnimationClipPath, AnimationGraphPath, AvatarPath, BehaviorPath, ColorLutPath, MaterialPath,
-    MeshPath, ParticleEffectPath, PrefabPath, ScenePath, SeaShorePath, SkeletonPath, SoundCuePath,
-    UiScreenPath, WaterFlowPath,
-};
+//! Components of the engine modules that are not ported and of the games, written by `generate_components.py` from
+//! what the C++ engine says of them.
+#![allow(clippy::all, clippy::pedantic, dead_code, unused_imports)]
+use std::collections::BTreeMap;
+
 use plana_core::json::Json;
-use plana_core::math::{Quat, Vec2, Vec3, WorldPosition};
+use plana_core::math::*;
 use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
 use plana_world::components::*;
@@ -18,8 +16,142 @@ fn read<T: FieldValue>(text: &str) -> T {
     T::from_json(&Json::parse(text.as_bytes()).unwrap(), FieldFilter::All).unwrap()
 }
 
+use plana_core::asset_path::{
+    AnimationClipPath, AnimationGraphPath, AvatarPath, BehaviorPath, ColorLutPath,
+    LightProfilePath, MaterialPath, MeshPath, ParticleEffectPath, PrefabPath, ScenePath,
+    SeaShorePath, SequencePath, SkeletonPath, SoundCuePath, SoundPath, TerrainPath, TexturePath,
+    UiScreenPath, WaterFlowPath,
+};
+use plana_core::game_timer::GameTimer;
+use plana_core::ui_control::UiControlValue;
 pub mod choices {
     use plana_world::NamedEnum;
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+    pub enum Key {
+        #[default]
+        KeyA,
+        KeyB,
+        KeyC,
+        KeyD,
+        KeyE,
+        KeyF,
+        KeyG,
+        KeyH,
+        KeyI,
+        KeyJ,
+        KeyK,
+        KeyL,
+        KeyM,
+        KeyN,
+        KeyO,
+        KeyP,
+        KeyQ,
+        KeyR,
+        KeyS,
+        KeyT,
+        KeyU,
+        KeyV,
+        KeyW,
+        KeyX,
+        KeyY,
+        KeyZ,
+        Digit0,
+        Digit1,
+        Digit2,
+        Digit3,
+        Digit4,
+        Digit5,
+        Digit6,
+        Digit7,
+        Digit8,
+        Digit9,
+        F1,
+        F2,
+        F3,
+        F4,
+        F5,
+        F6,
+        F7,
+        F8,
+        F9,
+        F10,
+        F11,
+        F12,
+        Space,
+        Enter,
+        Escape,
+        Backspace,
+        Tab,
+        LeftShift,
+        RightShift,
+        LeftControl,
+        RightControl,
+        LeftAlt,
+        RightAlt,
+        Up,
+        Down,
+        Left,
+        Right,
+        Home,
+        End,
+        PageUp,
+        PageDown,
+        Insert,
+        Delete,
+        CapsLock,
+        Minus,
+        Equals,
+        LeftBracket,
+        RightBracket,
+        Backslash,
+        Semicolon,
+        Apostrophe,
+        Grave,
+        Comma,
+        Period,
+        Slash,
+        MouseLeft,
+        MouseRight,
+        MouseMiddle,
+        MouseX1,
+        MouseX2,
+        GamepadSouth,
+        GamepadEast,
+        GamepadWest,
+        GamepadNorth,
+        GamepadLeftShoulder,
+        GamepadRightShoulder,
+        GamepadLeftStick,
+        GamepadRightStick,
+        GamepadStart,
+        GamepadBack,
+        GamepadLeftTrigger,
+        GamepadRightTrigger,
+        GamepadLeftStickUp,
+        GamepadLeftStickDown,
+        GamepadLeftStickLeft,
+        GamepadLeftStickRight,
+        GamepadDpadUp,
+        GamepadDpadDown,
+        GamepadDpadLeft,
+        GamepadDpadRight,
+        Numpad0,
+        Numpad1,
+        Numpad2,
+        Numpad3,
+        Numpad4,
+        Numpad5,
+        Numpad6,
+        Numpad7,
+        Numpad8,
+        Numpad9,
+        NumpadAdd,
+        NumpadSubtract,
+        NumpadMultiply,
+        NumpadDivide,
+        NumpadDecimal,
+        Pause,
+    }
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
     pub enum Availability {
         #[default]
@@ -88,9 +220,10 @@ pub mod choices {
         Cylinder,
         ConvexHull,
         StaticTriangleMesh,
+        Terrain,
     }
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum FogBeamMethod {
+    pub enum BeamMethod {
         #[default]
         Raymarch,
         Analytic,
@@ -117,8 +250,8 @@ pub mod choices {
         #[default]
         Inactive,
         ActivePhysics,
-        RecoveringFront,
-        RecoveringBack,
+        GettingUpFaceDown,
+        GettingUpFaceUp,
     }
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
     pub enum MotionKind {
@@ -127,250 +260,800 @@ pub mod choices {
         Kinematic,
         Dynamic,
     }
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-    pub enum Kind {
-        #[default]
-        Clear,
-        Cloudy,
-        Overcast,
-        Fog,
-        Rain,
-        Storm,
-        Snow,
-        Blizzard,
-        Sandstorm,
+}
+
+pub mod elements {
+    use super::*;
+    #[doc = "Material showcase: a unit to pick"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct AgedUnitItem {
+        pub name_key: String,
+        pub label_position: WorldPosition,
+        pub current: bool,
+    }
+    #[doc = "UI showcase: a thing in the bag, as a screen shows it"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct BagItem {
+        pub number: String,
+        pub name_key: String,
+        pub sort_key: String,
+        pub count: u32,
+        pub weight: String,
+        pub selected: bool,
+        #[doc = "Not selected"]
+        pub resting: bool,
+        pub label_position: WorldPosition,
+    }
+    #[doc = "UI showcase: a part that can be built"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct BenchPart {
+        #[doc = "Its texts are the keys bench.<Name> and bench.<Name>.note"]
+        pub name: StringId,
+        #[doc = "In scrap"]
+        pub cost: u32,
+        pub stat: StringId,
+        #[doc = "Added to the value"]
+        pub amount: f32,
+        #[doc = "How much stronger the light gets"]
+        #[field(default = 1.0)]
+        pub light_scale: f32,
+        #[doc = "Where the camera looks, over the origin of the thing"]
+        pub height_m: f32,
+        #[field(default = 1.0)]
+        pub distance_m: f32,
+        pub yaw: f32,
+        pub pitch: f32,
+        pub built: bool,
+    }
+    #[doc = "UI showcase: a part in the list"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct BenchPartItem {
+        pub name_key: String,
+        pub cost: String,
+        pub built: bool,
+        pub for_sale: bool,
+        pub current: bool,
+    }
+    #[doc = "UI showcase: a value of the thing on the bench"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct BenchStat {
+        #[doc = "Its text is the key stat.<Name>"]
+        pub name: StringId,
+        #[doc = "Without any part, 0 to 1"]
+        pub value: f32,
+    }
+    #[doc = "UI showcase: a value and what the chosen part adds"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct BenchStatItem {
+        pub name_key: String,
+        pub fill: String,
+        pub after_fill: String,
+        pub grows: bool,
+    }
+    #[doc = "Showcase: a place the camera films from"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct CameraView {
+        #[doc = "Its text is the key camera_view.<Name>"]
+        pub name: StringId,
+        #[doc = "From the origin that the level sets"]
+        pub eye: Vec3,
+        pub look_at: Vec3,
+        #[field(default = 35.0)]
+        pub fov_y: f32,
+    }
+    #[doc = "Showcase: a view to pick"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct CameraViewItem {
+        pub name_key: String,
+        pub current: bool,
+    }
+    #[doc = "UI showcase: a drawer, as the screen shows it"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct DrawerItem {
+        #[doc = "What a drag from it carries: its index"]
+        pub payload: String,
+        pub picture: String,
+        pub count: u32,
+        pub filled: bool,
+        pub several: bool,
+        pub selected: bool,
+    }
+    #[doc = "UI showcase: a cell of the board"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct FlapItem {
+        pub key: String,
+        #[doc = "The arg {digit} of its text"]
+        pub digit: String,
+        #[doc = "The falling flap: full, flat, full"]
+        pub flap_scale: Vec2,
+    }
+    #[doc = "UI showcase: a voice line and the face that goes with it"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct HeroLine {
+        #[doc = "Its title is the key line.<Name>, its text line.<hero>.<Name>"]
+        pub name: StringId,
+        #[doc = "Until the whole text is shown"]
+        #[field(default = 3.0)]
+        pub read_sec: f32,
+        pub happy: f32,
+        pub relaxed: f32,
+        pub sad: f32,
+        pub surprised: f32,
+    }
+    #[doc = "UI showcase: a skill in the tree"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct HeroSkill {
+        #[doc = "Its texts are the keys skill.<Name> and skill.<Name>.note"]
+        pub name: StringId,
+        #[doc = "Picture icons/<Icon>"]
+        pub icon: StringId,
+        #[doc = "The skill that has to be learned first; empty = open from the start"]
+        pub after: StringId,
+        #[doc = "Middle of its button in the tree, in pixels"]
+        pub place: Vec2,
+        pub level: u32,
+        #[field(default = 1)]
+        pub max_level: u32,
+    }
+    #[doc = "UI showcase: a value of a hero"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct HeroStat {
+        #[doc = "Its text is the key stat.<Name>, its picture icons/<Name>"]
+        pub name: StringId,
+        pub base: f32,
+        pub per_level: f32,
+        pub percent: bool,
+    }
+    #[doc = "The image one key or button shows in prompts"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct InputPromptImage {
+        pub key: choices::Key,
+        #[doc = "Cooked image key (engine:// or game://)"]
+        pub image: String,
+    }
+    #[doc = "One affordance an interactable offers to interactors"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct InteractionActionItem {
+        #[doc = "Name of the world action performed on completion (open, close, take, read)"]
+        #[field(default = read("\"interact\""))]
+        pub action: StringId,
+        #[doc = "Localization string-table key shown while this option is selected"]
+        pub prompt: String,
+        #[doc = "Player input action that triggers this option"]
+        #[field(default = read("\"interact\""))]
+        pub input_action: StringId,
+        #[doc = "Available, Disabled (shown with DisabledReason) or Hidden"]
+        #[field(default = read("\"Available\""))]
+        pub availability: choices::Availability,
+        #[doc = "Localization string-table key shown when Availability is Disabled"]
+        pub disabled_reason: String,
+        #[doc = "Higher priority options sort ahead and are selected first"]
+        pub priority: i32,
+        #[doc = "Zero completes at once; above zero runs over fixed ticks"]
+        #[field(at_least = 0.0)]
+        pub duration_sec: f32,
+        #[doc = "Hold requires keeping the input down; Toggle runs after one press"]
+        #[field(default = read("\"Hold\""))]
+        pub input_mode: choices::InputMode,
+        #[doc = "When several interactors complete this action on the same tick, only the first gets it"]
+        pub once_per_tick: bool,
+        #[doc = "True rejects targets blocked by solid world geometry"]
+        #[field(default = true)]
+        pub requires_line_of_sight: bool,
+        #[doc = "Optional slot in InteractableComponent::Slots claimed and occupied by this action"]
+        pub slot: StringId,
+    }
+    #[doc = "Evaluated visible option on the focused interactable"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct InteractionOptionItem {
+        pub action: StringId,
+        pub slot: StringId,
+        pub input_action: StringId,
+        pub prompt: String,
+        pub disabled_reason: String,
+        pub availability: choices::Availability,
+        pub priority: i32,
+        #[field(at_least = 0.0)]
+        pub duration_sec: f32,
+        pub input_mode: choices::InputMode,
+    }
+    #[doc = "Per-interactor availability and prompt override for one action on the candidate target"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct InteractionOverrideItem {
+        pub action: StringId,
+        pub slot: StringId,
+        pub availability: Option<choices::Availability>,
+        pub prompt: String,
+        pub disabled_reason: String,
+    }
+    #[doc = "One exclusive seat or station slot on an interactable"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct InteractionSlotItem {
+        #[doc = "Slot identifier matched by actions and slot requests"]
+        pub slot: StringId,
+        #[doc = "Anchor offset in the interactable's local coordinates"]
+        pub local_offset_m: Vec3,
+        #[doc = "Anchor yaw relative to the interactable's forward direction"]
+        pub local_yaw_deg: f32,
+        #[doc = "True moves the slot to Occupied on completion until released; false frees it"]
+        pub hold_after_complete: bool,
+        #[doc = "Optional string-table key shown when another interactor holds this slot"]
+        pub busy_reason: String,
+    }
+    #[doc = "Live reservation state of one slot on an interactable"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct InteractionSlotStateItem {
+        pub slot: StringId,
+        pub phase: choices::Phase,
+        pub user: EntityRef,
+    }
+    #[doc = "Showcase: one scene of a level, such as its night"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct LevelVariant {
+        pub title_key: String,
+        pub scene: String,
+    }
+    #[doc = "UI showcase: a line of the results"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ReportLine {
+        #[doc = "Its text is the key report.<Name>"]
+        pub name: StringId,
+        pub amount: u32,
+        pub record: bool,
+    }
+    #[doc = "UI showcase: a line of the results, as the screen shows it"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ReportLineItem {
+        pub name_key: String,
+        pub amount: String,
+        pub record: bool,
+    }
+    #[doc = "UI showcase: a piece of gear in the list"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct RosterGearItem {
+        pub name_key: String,
+        pub picture: String,
+        #[doc = "Picture of the hero that holds it"]
+        pub holder: String,
+        pub held: bool,
+        pub current: bool,
+    }
+    #[doc = "UI showcase: a hero in the list"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct RosterHeroItem {
+        pub portrait: String,
+        pub name_key: String,
+        pub current: bool,
+        pub other: bool,
+    }
+    #[doc = "UI showcase: a voice line in the list"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct RosterLineItem {
+        pub name_key: String,
+        pub current: bool,
+    }
+    #[doc = "UI showcase: the line from a skill to the one that opens it"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct RosterLinkItem {
+        pub left: String,
+        pub top: String,
+        pub width: String,
+        pub turn: f32,
+        pub lit: bool,
+    }
+    #[doc = "UI showcase: a skill in the tree, as the screen places it"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct RosterSkillItem {
+        pub left: String,
+        pub top: String,
+        pub icon: String,
+        pub level: String,
+        pub known: bool,
+        pub open: bool,
+        pub current: bool,
+    }
+    #[doc = "UI showcase: a star"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct RosterStarItem {
+        pub lit: bool,
+    }
+    #[doc = "UI showcase: a value with what the gear adds"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct RosterStatItem {
+        pub name_key: String,
+        pub value: String,
+        pub bonus: String,
+        pub raised: bool,
+    }
+    #[doc = "UI showcase: a tab"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct RosterTabItem {
+        pub name_key: String,
+        pub current: bool,
+        pub other: bool,
+    }
+    #[doc = "UI showcase: where the camera stands for a tab, seen from the hero"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct RosterView {
+        pub tab: StringId,
+        pub eye: Vec3,
+        pub look_at: Vec3,
+    }
+    #[doc = "A save file the player has"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct SaveSlotItem {
+        #[doc = "Save slot name"]
+        pub slot: StringId,
+        #[doc = "When the file was written: seconds since 1970-01-01 UTC"]
+        pub written_unix_sec: i64,
+    }
+    #[doc = "UI showcase: a thing the scanner names, as the screen shows it"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ScanTargetItem {
+        pub name_key: String,
+        pub distance: String,
+        pub position: WorldPosition,
+        #[doc = "A Node length"]
+        pub frame_size: String,
+        #[doc = "Half of it, to the left and up"]
+        pub frame_offset: String,
+        pub locked: bool,
+    }
+    #[doc = "UI showcase: a row of the board"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct ScheduleItem {
+        pub digits: Vec<elements::FlapItem>,
+        pub event: Vec<elements::FlapItem>,
+        pub channel: Vec<elements::FlapItem>,
+        pub remark: Vec<elements::FlapItem>,
+    }
+    #[doc = "UI showcase: a page in the menu"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct UiPageItem {
+        pub style_key: String,
+        pub title_key: String,
+        pub number: String,
+        pub current: bool,
+    }
+    #[doc = "Weather showcase: a weather to pick"]
+    #[derive(Clone, Debug, Reflect)]
+    pub struct WeatherItem {
+        pub name_key: String,
+        pub current: bool,
     }
 }
 
-#[doc = "What a weather is made of"]
 #[derive(Clone, Debug, Reflect)]
-pub struct WeatherConditions {
-    #[doc = "The color that light takes inside the clouds; its brightness does not count"]
-    #[field(default = read("[0.72, 0.98, 1.45]"), linear_color)]
-    pub cloud_color: Vec3,
-    #[doc = "Share of the sky that clouds hide (0 = none, 1 = closed); they dim the sun by the same share"]
-    #[field(range(0.0, 1.0))]
-    pub cloud_cover_ratio: f32,
-    #[doc = "Share of the daylight that comes through the clouds"]
+pub struct FogFog {
+    pub enabled: bool,
+    #[field(range(0.0, 10.0), slider(0.0, 0.2))]
+    pub density_per_m: f32,
+    #[field(range(0.0, 10.0), slider(0.0, 0.2))]
+    pub height_density_per_m: f32,
+    #[field(slider(-50.0, 50.0))]
+    pub base_height_m: f64,
+    #[field(default = 0.5, range(0.0, 100.0), slider(0.0, 2.0))]
+    pub height_falloff_per_m: f32,
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub albedo: Vec3,
+    #[field(default = 0.3, advanced, range(-0.95, 0.95))]
+    pub anisotropy: f32,
+    #[field(default = 1.0, range(0.0, 100.0), slider(0.0, 10.0))]
+    pub sun_scatter_scale: f32,
+    #[field(default = 1.0, advanced, range(0.0, 100.0), slider(0.0, 10.0))]
+    pub local_light_scatter_scale: f32,
+    #[field(advanced)]
+    pub ambient_radiance_nits: Vec3,
+    #[field(default = 64.0, range(1.0, 2000.0), slider(1.0, 500.0))]
+    pub max_distance_m: f32,
+    #[field(default = 8, advanced, range(4.0, 32.0))]
+    pub froxel_tile_size_pixels: u32,
+    #[field(default = 48, advanced, range(8.0, 256.0))]
+    pub froxel_slices: u32,
+    #[field(default = 0.85, advanced, range(0.0, 0.98))]
+    pub temporal_blend: f32,
+    pub spot_beams_enabled: bool,
+    #[field(default = 8, advanced, range(0.0, 64.0))]
+    pub beam_max_lights: u32,
+    #[field(default = 24, advanced, range(4.0, 128.0))]
+    pub beam_steps: u32,
+    #[doc = "How beams are drawn: Analytic (default) or Raymarch (quality reference)"]
+    #[field(default = read("\"Analytic\""), advanced)]
+    pub beam_method: choices::BeamMethod,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct PostProcessMotionBlur {
+    pub enabled: bool,
     #[field(default = 0.5, range(0.0, 1.0))]
-    pub cloud_transmittance_ratio: f32,
-    #[doc = "Blown sand per meter; one sees about 3.9 / density meters far"]
-    #[field(at_least = 0.0, step = 0.001)]
-    pub dust_density_per_m: f32,
-    #[doc = "Fog per meter; one sees about 3.9 / density meters far"]
-    #[field(at_least = 0.0, step = 0.001)]
-    pub fog_density_per_m: f32,
-    #[doc = "Lightning flashes per second, on average"]
-    #[field(at_least = 0.0)]
-    pub lightnings_per_sec: f32,
-    #[doc = "Rainfall in mm per hour (light 2, moderate 8, violent 50)"]
-    #[field(at_least = 0.0)]
-    pub rain_per_hour_mm: f32,
-    #[doc = "Snowfall in mm of melted water per hour (light 1, heavy 5)"]
-    #[field(at_least = 0.0)]
-    pub snow_per_hour_mm: f32,
-    #[doc = "Wind that this weather adds to the scene's, in meters per second"]
-    #[field(at_least = 0.0)]
-    pub wind_speed_mps: f32,
+    pub shutter_fraction: f32,
+    #[field(default = 24.0, advanced, range(1.0, 64.0))]
+    pub max_radius_pixels: f32,
+    #[field(default = 12, advanced, range(2.0, 32.0))]
+    pub sample_count: u32,
 }
 
-#[doc = "A game countdown a system advances with the tick's time"]
 #[derive(Clone, Debug, Reflect)]
-pub struct GameTimer {
-    #[field(default = 2.0, at_least = 0.001)]
-    pub duration_sec: f32,
-    #[field(read_only, at_least = 0.0)]
-    pub elapsed_sec: f32,
-    pub repeating: bool,
+pub struct PostProcessBloom {
+    pub enabled: bool,
+    #[field(default = 1.0, at_least = 0.0, slider(0.0, 4.0))]
+    pub threshold_ratio: f32,
+    #[field(default = 0.5, advanced, range(0.0, 1.0))]
+    pub soft_knee_ratio: f32,
+    #[field(default = 0.06, range(0.0, 4.0))]
+    pub intensity_scale: f32,
+    #[field(default = 0.7, range(0.0, 1.0))]
+    pub scatter_fraction: f32,
+    #[field(default = 5, advanced, range(1.0, 6.0))]
+    pub mip_count: u32,
+    #[field(advanced, range(0.0, 1.0))]
+    pub diffusion_strength: f32,
+    #[field(default = 0.8, advanced, range(0.0, 1.0))]
+    pub diffusion_scatter_fraction: f32,
 }
 
-#[doc = "UI showcase: a part that can be built"]
 #[derive(Clone, Debug, Reflect)]
-pub struct BenchPart {
-    #[doc = "Its texts are the keys bench.<Name> and bench.<Name>.note"]
-    pub name: StringId,
-    #[doc = "In scrap"]
-    pub cost: u32,
-    pub stat: StringId,
-    #[doc = "Added to the value"]
-    pub amount: f32,
-    #[doc = "How much stronger the light gets"]
-    #[field(default = 1.0)]
-    pub light_scale: f32,
-    #[doc = "Where the camera looks, over the origin of the thing"]
-    pub height_m: f32,
-    #[field(default = 1.0)]
-    pub distance_m: f32,
-    pub yaw: f32,
-    pub pitch: f32,
-    pub built: bool,
+pub struct PostProcessColorGrading {
+    pub enabled: bool,
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub shadow_tint: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub midtone_tint: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Vec3,
+    #[field(default = 0.25, advanced, range(0.001, 0.499))]
+    pub shadow_mid_pivot: f32,
+    #[field(default = 0.65, advanced, range(0.5, 0.999))]
+    pub mid_highlight_pivot: f32,
+    #[field(default = 1.0, range(0.0, 4.0))]
+    pub saturation: f32,
+    #[field(default = 1.0, range(0.001, 4.0))]
+    pub contrast: f32,
+    #[field(default = 1.0, range(0.0, 1.0))]
+    pub lut_strength: f32,
 }
 
-#[doc = "UI showcase: a value of the thing on the bench"]
 #[derive(Clone, Debug, Reflect)]
-pub struct BenchStat {
-    #[doc = "Its text is the key stat.<Name>"]
-    pub name: StringId,
-    #[doc = "Without any part, 0 to 1"]
-    pub value: f32,
+pub struct PostProcessAo {
+    pub enabled: bool,
+    #[field(default = 0.75, range(0.001, 8.0), slider(0.001, 3.0))]
+    pub radius_m: f32,
+    #[field(default = 0.6, advanced, range(0.001, 1.0))]
+    pub falloff_range_fraction: f32,
+    #[field(default = 1.6, range(0.5, 8.0))]
+    pub power_exponent: f32,
+    #[field(default = 4, advanced, range(1.0, 4.0))]
+    pub slice_count: u32,
+    #[field(default = 4, advanced, range(1.0, 8.0))]
+    pub steps_per_slice: u32,
 }
 
-#[doc = "Showcase: a place the camera films from"]
 #[derive(Clone, Debug, Reflect)]
-pub struct CameraView {
-    #[doc = "Its text is the key camera_view.<Name>"]
-    pub name: StringId,
-    #[doc = "From the origin that the level sets"]
-    pub eye: Vec3,
-    pub look_at: Vec3,
-    #[field(default = 35.0)]
-    pub fov_y: f32,
+pub struct PostProcessScreenEffects {
+    #[field(range(0.0, 1.0))]
+    pub vignette_strength: f32,
+    #[field(default = 0.4, range(0.0, 0.99))]
+    pub vignette_start_fraction: f32,
+    #[field(range(0.0, 1.0))]
+    pub film_grain_strength: f32,
 }
 
-#[doc = "UI showcase: a voice line and the face that goes with it"]
 #[derive(Clone, Debug, Reflect)]
-pub struct HeroLine {
-    #[doc = "Its title is the key line.<Name>, its text line.<hero>.<Name>"]
-    pub name: StringId,
-    #[doc = "Until the whole text is shown"]
-    #[field(default = 3.0)]
-    pub read_sec: f32,
-    pub happy: f32,
-    pub relaxed: f32,
-    pub sad: f32,
-    pub surprised: f32,
+pub struct PostProcessVolumeMotionBlur {
+    #[field(when_set = 0.5, range(0.0, 1.0))]
+    pub shutter_fraction: Option<f32>,
 }
 
-#[doc = "UI showcase: a skill in the tree"]
 #[derive(Clone, Debug, Reflect)]
-pub struct HeroSkill {
-    #[doc = "Its texts are the keys skill.<Name> and skill.<Name>.note"]
-    pub name: StringId,
-    #[doc = "Picture icons/<Icon>"]
-    pub icon: StringId,
-    #[doc = "The skill that has to be learned first; empty = open from the start"]
-    pub after: StringId,
-    #[doc = "Middle of its button in the tree, in pixels"]
-    pub place: Vec2,
-    pub level: u32,
-    #[field(default = 1)]
-    pub max_level: u32,
+pub struct PostProcessVolumeBloom {
+    #[field(when_set = 1.0, at_least = 0.0, slider(0.0, 4.0))]
+    pub threshold_ratio: Option<f32>,
+    #[field(when_set = 0.5, advanced, range(0.0, 1.0))]
+    pub soft_knee_ratio: Option<f32>,
+    #[field(when_set = 0.06, range(0.0, 4.0))]
+    pub intensity_scale: Option<f32>,
+    #[field(when_set = 0.7, range(0.0, 1.0))]
+    pub scatter_fraction: Option<f32>,
+    #[field(advanced, range(0.0, 1.0))]
+    pub diffusion_strength: Option<f32>,
+    #[field(when_set = 0.8, advanced, range(0.0, 1.0))]
+    pub diffusion_scatter_fraction: Option<f32>,
 }
 
-#[doc = "UI showcase: a value of a hero"]
 #[derive(Clone, Debug, Reflect)]
-pub struct HeroStat {
-    #[doc = "Its text is the key stat.<Name>, its picture icons/<Name>"]
-    pub name: StringId,
-    pub base: f32,
-    pub per_level: f32,
-    pub percent: bool,
+pub struct PostProcessVolumeColorGrading {
+    #[field(when_set = read::<Vec3>("[1.0, 1.0, 1.0]"), linear_color)]
+    pub shadow_tint: Option<Vec3>,
+    #[field(when_set = read::<Vec3>("[1.0, 1.0, 1.0]"), linear_color)]
+    pub midtone_tint: Option<Vec3>,
+    #[field(when_set = read::<Vec3>("[1.0, 1.0, 1.0]"), linear_color)]
+    pub highlight_tint: Option<Vec3>,
+    #[field(when_set = 0.25, advanced, range(0.001, 0.499))]
+    pub shadow_mid_pivot: Option<f32>,
+    #[field(when_set = 0.65, advanced, range(0.5, 0.999))]
+    pub mid_highlight_pivot: Option<f32>,
+    #[field(when_set = 1.0, range(0.0, 4.0))]
+    pub saturation: Option<f32>,
+    #[field(when_set = 1.0, range(0.001, 4.0))]
+    pub contrast: Option<f32>,
 }
 
-#[doc = "One affordance an interactable offers to interactors"]
 #[derive(Clone, Debug, Reflect)]
-pub struct InteractionActionItem {
-    #[doc = "Name of the world action performed on completion (open, close, take, read)"]
-    #[field(default = read("\"interact\""))]
-    pub action: StringId,
-    #[doc = "Localization string-table key shown while this option is selected"]
-    pub prompt: String,
-    #[doc = "Player input action that triggers this option"]
-    #[field(default = read("\"interact\""))]
-    pub input_action: StringId,
-    #[doc = "Available, Disabled (shown with DisabledReason) or Hidden"]
-    #[field(default = read("\"Available\""))]
-    pub availability: choices::Availability,
-    #[doc = "Localization string-table key shown when Availability is Disabled"]
-    pub disabled_reason: String,
-    #[doc = "Higher priority options sort ahead and are selected first"]
-    pub priority: i32,
-    #[doc = "Zero completes at once; above zero runs over fixed ticks"]
-    #[field(at_least = 0.0)]
-    pub duration_sec: f32,
-    #[doc = "Hold requires keeping the input down; Toggle runs after one press"]
-    #[field(default = read("\"Hold\""))]
-    pub input_mode: choices::InputMode,
-    #[doc = "When several interactors complete this action on the same tick, only the first gets it"]
-    pub one_taker_per_tick: bool,
-    #[doc = "True rejects targets blocked by solid world geometry"]
+pub struct PostProcessVolumeAo {
+    #[field(when_set = 0.75, range(0.001, 8.0), slider(0.001, 3.0))]
+    pub radius_m: Option<f32>,
+    #[field(when_set = 1.6, range(0.5, 8.0))]
+    pub power_exponent: Option<f32>,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct PostProcessVolumeScreenEffects {
+    #[field(range(0.0, 1.0))]
+    pub vignette_strength: Option<f32>,
+    #[field(when_set = 0.4, range(0.0, 0.99))]
+    pub vignette_start_fraction: Option<f32>,
+    #[field(range(0.0, 1.0))]
+    pub film_grain_strength: Option<f32>,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct SkyColorsHighSun {
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub zenith_factor: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub horizon_factor: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub toward_sun_factor: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub sunlight_factor: Vec3,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct SkyColorsLowSun {
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub zenith_factor: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub horizon_factor: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub toward_sun_factor: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub sunlight_factor: Vec3,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct SkyColorsSetSun {
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub zenith_factor: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub horizon_factor: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub toward_sun_factor: Vec3,
+    #[field(default = read("[1.0, 1.0, 1.0]"), range(0.0, 8.0))]
+    pub sunlight_factor: Vec3,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct SpringBoneRuntimeSimulation {
+    pub sim_initialized: bool,
+    pub reset_count: u32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonRampDefault {
+    #[field(default = 0.5, range(0.0, 1.0))]
+    pub shadow_threshold_ratio: f32,
+    #[field(default = 0.045, range(0.0, 1.0))]
+    pub shadow_softness_ratio: f32,
+    #[field(default = 0.18, range(0.0, 1.0))]
+    pub deep_shadow_threshold_ratio: f32,
+    #[field(default = 0.1, range(0.0, 1.0))]
+    pub deep_shadow_softness_ratio: f32,
+    #[field(default = read("[0.6, 0.58, 0.72]"), linear_color)]
+    pub shadow_tint: Vec3,
+    #[field(default = read("[0.4, 0.38, 0.55]"), linear_color)]
+    pub deep_shadow_tint: Vec3,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonRampSkin {
+    #[field(default = 0.5, range(0.0, 1.0))]
+    pub shadow_threshold_ratio: f32,
+    #[field(default = 0.035, range(0.0, 1.0))]
+    pub shadow_softness_ratio: f32,
+    #[field(default = 0.14, range(0.0, 1.0))]
+    pub deep_shadow_threshold_ratio: f32,
+    #[field(default = 0.1, range(0.0, 1.0))]
+    pub deep_shadow_softness_ratio: f32,
+    #[field(default = read("[0.88, 0.66, 0.66]"), linear_color)]
+    pub shadow_tint: Vec3,
+    #[field(default = read("[0.7, 0.5, 0.56]"), linear_color)]
+    pub deep_shadow_tint: Vec3,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonRampHair {
+    #[field(default = 0.48, range(0.0, 1.0))]
+    pub shadow_threshold_ratio: f32,
+    #[field(default = 0.06, range(0.0, 1.0))]
+    pub shadow_softness_ratio: f32,
+    #[field(default = 0.16, range(0.0, 1.0))]
+    pub deep_shadow_threshold_ratio: f32,
+    #[field(default = 0.12, range(0.0, 1.0))]
+    pub deep_shadow_softness_ratio: f32,
+    #[field(default = read("[0.62, 0.56, 0.7]"), linear_color)]
+    pub shadow_tint: Vec3,
+    #[field(default = read("[0.42, 0.38, 0.54]"), linear_color)]
+    pub deep_shadow_tint: Vec3,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonRampCloth {
+    #[field(default = 0.5, range(0.0, 1.0))]
+    pub shadow_threshold_ratio: f32,
+    #[field(default = 0.045, range(0.0, 1.0))]
+    pub shadow_softness_ratio: f32,
+    #[field(default = 0.18, range(0.0, 1.0))]
+    pub deep_shadow_threshold_ratio: f32,
+    #[field(default = 0.1, range(0.0, 1.0))]
+    pub deep_shadow_softness_ratio: f32,
+    #[field(default = read("[0.6, 0.58, 0.72]"), linear_color)]
+    pub shadow_tint: Vec3,
+    #[field(default = read("[0.4, 0.38, 0.55]"), linear_color)]
+    pub deep_shadow_tint: Vec3,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonRampMetal {
+    #[field(default = 0.48, range(0.0, 1.0))]
+    pub shadow_threshold_ratio: f32,
+    #[field(default = 0.025, range(0.0, 1.0))]
+    pub shadow_softness_ratio: f32,
+    #[field(default = 0.18, range(0.0, 1.0))]
+    pub deep_shadow_threshold_ratio: f32,
+    #[field(default = 0.06, range(0.0, 1.0))]
+    pub deep_shadow_softness_ratio: f32,
+    #[field(default = read("[0.56, 0.56, 0.68]"), linear_color)]
+    pub shadow_tint: Vec3,
+    #[field(default = read("[0.36, 0.36, 0.5]"), linear_color)]
+    pub deep_shadow_tint: Vec3,
+}
+
+#[derive(Clone, Debug, Reflect)]
+pub struct ToonShading {
+    #[field(default = 1.0, at_least = 0.0)]
+    pub direct_light_scale: f32,
+    #[field(default = 1.0, at_least = 0.0)]
+    pub ambient_scale: f32,
+    #[field(default = 0.75, advanced, range(0.0, 1.0))]
+    pub ibl_flatten_blend: f32,
+    #[field(advanced, at_least = 0.0)]
+    pub min_shadow_light_ratio: f32,
+    #[field(default = 1.0, advanced, at_least = 0.001)]
+    pub light_max_ratio: f32,
+    #[field(default = 1.0, advanced, range(0.0, 1.0))]
+    pub rim_light_facing_blend: f32,
+    #[field(default = 0.35, advanced, range(0.0, 1.0))]
+    pub indirect_camera_pull_blend: f32,
+    #[field(default = 1.0, advanced, range(0.0, 1.0))]
+    pub indirect_head_spherical_blend: f32,
+    #[field(default = 0.45, advanced, range(0.0, 1.0))]
+    pub indirect_max_saturation: f32,
+    #[field(default = 0.6, advanced, range(0.0, 1.0))]
+    pub indirect_skin_saturation: f32,
+    #[field(default = 0.6, advanced, range(0.0, 1.0))]
+    pub indirect_min_value_ratio: f32,
+    #[field(default = 1.25, advanced, at_least = 1.0)]
+    pub indirect_max_value_ratio: f32,
+    #[field(default = 0.35, range(0.0, 1.0))]
+    pub far_side_shadow_ratio: f32,
+    #[field(default = read("[1.0, 0.42, 0.3]"), linear_color)]
+    pub sss_tint: Vec3,
+    #[field(default = 0.22, at_least = 0.0)]
+    pub sss_strength: f32,
+    #[field(default = read("[0.78, 0.84, 1.0]"), linear_color)]
+    pub shadow_cool_tint: Vec3,
+    #[field(range(0.0, 1.0))]
+    pub shadow_cool_blend: f32,
     #[field(default = true)]
-    pub requires_line_of_sight: bool,
-    #[doc = "Optional slot in InteractableComponent::Slots claimed and occupied by this action"]
-    pub slot: StringId,
-}
-
-#[doc = "Evaluated visible option on the focused interactable"]
-#[derive(Clone, Debug, Reflect)]
-pub struct InteractionOptionItem {
-    pub action: StringId,
-    pub slot: StringId,
-    pub input_action: StringId,
-    pub prompt: String,
-    pub disabled_reason: String,
-    pub availability: choices::Availability,
-    pub priority: i32,
-    #[field(at_least = 0.0)]
-    pub duration_sec: f32,
-    pub input_mode: choices::InputMode,
-}
-
-#[doc = "Per-interactor availability and prompt override for one action on the candidate target"]
-#[derive(Clone, Debug, Reflect)]
-pub struct InteractionOverrideItem {
-    pub action: StringId,
-    pub slot: StringId,
-    #[field(default = read("\"Available\""))]
-    pub availability: choices::Availability,
-    pub prompt: String,
-    pub disabled_reason: String,
-}
-
-#[doc = "One exclusive seat or station slot on an interactable"]
-#[derive(Clone, Debug, Reflect)]
-pub struct InteractionSlotItem {
-    #[doc = "Slot identifier matched by actions and slot requests"]
-    pub slot: StringId,
-    #[doc = "Anchor offset in the interactable's local coordinates"]
-    pub local_offset_m: Vec3,
-    #[doc = "Anchor yaw relative to the interactable's forward direction"]
-    pub local_yaw_deg: f32,
-    #[doc = "True moves the slot to Occupied on completion until released; false frees it"]
-    pub hold_after_complete: bool,
-    #[doc = "Optional string-table key shown when another interactor holds this slot"]
-    pub busy_reason: String,
-}
-
-#[doc = "Live reservation state of one slot on an interactable"]
-#[derive(Clone, Debug, Reflect)]
-pub struct InteractionSlotStateItem {
-    pub slot: StringId,
-    pub phase: choices::Phase,
-    pub user: EntityRef,
-}
-
-#[doc = "Showcase: one scene of a level, such as its night"]
-#[derive(Clone, Debug, Reflect)]
-pub struct LevelVariant {
-    pub title_key: String,
-    pub scene: ScenePath,
-}
-
-#[doc = "UI showcase: a line of the results"]
-#[derive(Clone, Debug, Reflect)]
-pub struct ReportLine {
-    #[doc = "Its text is the key report.<Name>"]
-    pub name: StringId,
-    pub amount: u32,
-    pub record: bool,
-}
-
-#[doc = "UI showcase: where the camera stands for a tab, seen from the hero"]
-#[derive(Clone, Debug, Reflect)]
-pub struct RosterView {
-    pub tab: StringId,
-    pub eye: Vec3,
-    pub look_at: Vec3,
+    pub rim_enabled: bool,
+    #[field(default = read("[1.0, 0.97, 0.92]"), linear_color)]
+    pub rim_color: Vec3,
+    #[field(default = 0.55, at_least = 0.0)]
+    pub rim_strength: f32,
+    #[field(default = 3.5, range(0.0, 64.0))]
+    pub rim_width_pixels: f32,
+    #[field(default = 0.06, advanced, at_least = 0.001)]
+    pub rim_depth_threshold_m: f32,
+    #[field(default = 0.35, advanced, range(0.0, 1.0))]
+    pub rim_shadow_side_scale: f32,
+    #[field(default = 2.0, advanced, range(0.25, 16.0))]
+    pub rim_fresnel_exponent: f32,
+    #[field(default = 0.12, advanced, range(0.0, 1.0))]
+    pub rim_dark_strength: f32,
+    #[field(default = 0.8, advanced, range(0.0, 1.0))]
+    pub local_light_value_preserve_blend: f32,
+    #[field(default = 0.04, advanced, range(0.0, 1.0))]
+    pub face_sdf_softness_ratio: f32,
+    #[field(default = 0.8, advanced, range(0.0, 1.0))]
+    pub face_spherical_normal_blend: f32,
+    #[field(default = 0.085, advanced)]
+    pub face_center_height_m: f32,
+    #[field(default = 0.13, advanced, at_least = 0.001)]
+    pub face_radius_m: f32,
+    #[field(default = 0.45, advanced, range(0.0, 1.0))]
+    pub face_nose_line_strength: f32,
+    #[field(default = true)]
+    pub hair_shadow_enabled: bool,
+    #[field(default = 7.0, advanced, range(0.0, 64.0))]
+    pub hair_shadow_offset_pixels: f32,
+    #[field(default = 0.55, range(0.0, 1.0))]
+    pub hair_shadow_strength: f32,
+    #[field(default = 0.12, advanced, at_least = 0.001)]
+    pub hair_shadow_max_depth_m: f32,
+    #[field(default = 0.2, at_least = 0.0)]
+    pub hair_specular_strength: f32,
+    #[field(default = 220.0, advanced, at_least = 1.0)]
+    pub hair_specular_exponent: f32,
+    #[field(default = 0.12, advanced)]
+    pub hair_specular_shift_ratio: f32,
+    #[field(default = 0.65, advanced, range(0.0, 1.0))]
+    pub hair_spherical_blend: f32,
+    #[field(default = 0.06, advanced, at_least = 0.0)]
+    pub hair_secondary_strength: f32,
+    #[field(default = 40.0, advanced, at_least = 1.0)]
+    pub hair_secondary_exponent: f32,
+    #[field(default = -0.18, advanced)]
+    pub hair_secondary_shift_ratio: f32,
+    #[field(default = 0.3, advanced, range(0.0, 1.0))]
+    pub hair_view_lock_blend: f32,
+    #[field(default = 0.012, advanced, range(-0.25, 0.25))]
+    pub eye_parallax_depth_uv: f32,
+    #[field(default = 1.4, at_least = 0.0)]
+    pub eye_highlight_strength: f32,
+    #[field(default = 180.0, advanced, at_least = 1.0)]
+    pub eye_highlight_exponent: f32,
+    #[field(default = 0.72, advanced, range(0.0, 1.0))]
+    pub eye_always_lit_ratio: f32,
+    #[field(default = true)]
+    pub see_through_enabled: bool,
+    #[field(default = 0.45, range(0.0, 1.0))]
+    pub see_through_brow_opacity: f32,
+    #[field(default = 0.2, advanced, range(0.0, 1.0))]
+    pub see_through_eye_opacity: f32,
+    #[field(default = 0.18, advanced, range(0.01, 2.0))]
+    pub see_through_max_depth_m: f32,
+    #[field(default = 70.0, advanced, range(5.0, 90.0))]
+    pub see_through_horizontal_angle_deg: f32,
+    #[field(default = 45.0, advanced, range(5.0, 90.0))]
+    pub see_through_vertical_angle_deg: f32,
+    #[field(default = 0.85, at_least = 0.0)]
+    pub specular_strength: f32,
+    #[field(default = 0.65, range(0.0, 1.0))]
+    pub mat_cap_strength: f32,
+    #[field(default = 0.55, advanced, range(0.0, 1.0))]
+    pub mat_cap_shadow_scale: f32,
+    #[field(default = 0.35, range(0.0, 2.0))]
+    pub fabric_sheen_strength: f32,
+    #[field(default = 0.25, advanced, range(0.0, 1.0))]
+    pub fabric_rim_darkening_strength: f32,
+    #[field(default = 0.5, advanced, range(0.0, 1.0))]
+    pub screen_ao_strength: f32,
+    #[field(default = true)]
+    pub outline_enabled: bool,
+    #[field(default = 1.6, range(0.0, 32.0))]
+    pub outline_width_pixels: f32,
+    #[field(default = 0.004, advanced, at_least = 0.0)]
+    pub outline_max_width_m: f32,
+    #[field(default = 14.0, advanced, at_least = 0.0)]
+    pub outline_fade_start_m: f32,
+    #[field(default = 24.0, advanced, at_least = 0.01)]
+    pub outline_fade_length_m: f32,
+    #[field(default = 0.0006, advanced, range(0.0, 0.05))]
+    pub outline_depth_bias_ndc: f32,
+    #[field(default = 0.6, advanced, range(0.0, 1.0))]
+    pub outline_flatten_view_z_blend: f32,
+    #[field(default = read("[0.28, 0.22, 0.26]"), linear_color)]
+    pub outline_dark_tint: Vec3,
 }
 
 #[doc = "Material showcase: ages the layered materials of its children"]
@@ -417,6 +1100,8 @@ pub struct AnimationClipPlayer {
     #[doc = "Wrap clip playback at duration boundary"]
     #[field(default = true)]
     pub looping: bool,
+    #[doc = "The clip moves and turns the entity (graph players: ExtractRootMotion of the state)"]
+    pub extract_root_motion: bool,
 }
 
 #[doc = "The Animator plays an animation graph (locomotion blend space or motion matching, states, actions)"]
@@ -447,8 +1132,6 @@ pub struct Animator {
     pub upper_body_action: StringId,
     #[doc = "Upper-body layer blend weight [0..1]"]
     pub upper_body_weight: f32,
-    #[doc = "Extract horizontal root displacement from clip"]
-    pub enable_root_motion: bool,
     #[doc = "Advance animation time on fixed ticks"]
     #[field(default = true)]
     pub playing: bool,
@@ -643,9 +1326,9 @@ pub struct CharacterController {
     #[field(default = 0.35, range(0.08, 2.0), step = 0.01)]
     pub capsule_radius_m: f32,
     #[field(default = 0.55, range(0.1, 3.0), step = 0.01)]
-    pub standing_capsule_half_height_m: f32,
+    pub standing_cylinder_half_height_m: f32,
     #[field(default = 0.25, range(0.05, 3.0), step = 0.01)]
-    pub crouch_capsule_half_height_m: f32,
+    pub crouch_cylinder_half_height_m: f32,
     #[field(default = 75.0, at_least = 5.0, step = 1.0)]
     pub character_mass_kg: f32,
     #[field(default = 950.0, at_least = 10.0, step = 10.0)]
@@ -671,6 +1354,8 @@ pub struct CharacterController {
     #[field(at_least = 0.0, step = 0.5)]
     pub ground_turn_friction_per_sec: f32,
     pub face_before_accelerating: bool,
+    #[field(default = 1.0, range(0.1, 10.0), step = 0.1)]
+    pub facing_response_scale: f32,
     #[field(default = 5.4, at_least = 0.0, step = 0.05)]
     pub jump_velocity_mps: f32,
     #[field(default = 0.12, at_least = 0.0, step = 0.01)]
@@ -700,22 +1385,28 @@ pub struct CharacterController {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = CharacterController)]
 pub struct CharacterControllerRuntime {
-    #[field(default = read("\"Grounded\""))]
+    #[field(default = read("\"Grounded\""), replicated(owner, precision = 0.01))]
     pub state: choices::State,
+    #[field(replicated(owner, precision = 0.01))]
     pub velocity_mps: Vec3,
     #[doc = "Velocity of the ground that carries it, a lift or a moving platform"]
+    #[field(replicated(owner, precision = 0.01))]
     pub ground_velocity_mps: Vec3,
     #[doc = "Speed over the ground it stands on"]
-    pub horizontal_speed_mps: f32,
+    #[field(replicated(owner, precision = 0.01))]
+    pub speed_over_ground_mps: f32,
+    #[field(replicated(owner, precision = 0.01))]
     pub is_grounded: bool,
     #[field(default = read("\"Default\""))]
     pub ground_surface: choices::GroundSurface,
-    pub coyote_timer_sec: f32,
-    pub jump_buffer_timer_sec: f32,
-    pub jump_takeoff_timer_sec: f32,
+    pub coyote_remaining_sec: f32,
+    pub jump_buffer_remaining_sec: f32,
+    pub jump_takeoff_remaining_sec: f32,
+    #[field(replicated(owner, precision = 0.01))]
     pub using_crouch_shape: bool,
     #[doc = "Flies from a CharacterLaunchRequest and has not landed yet; root motion does not move it"]
     pub is_launched: bool,
+    #[field(replicated(owner, precision = 0.01))]
     pub blocked_velocity_mps: Vec3,
 }
 
@@ -728,14 +1419,23 @@ pub struct CharacterExternalControl {}
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(CharacterController))]
 pub struct CharacterMoveInput {
-    #[field(transient)]
+    #[field(transient, replicated(owner, precision = 0.01))]
     pub move_input: Vec2,
-    #[field(transient)]
+    #[field(transient, replicated(owner, precision = 0.01))]
     pub reference_yaw_rad: f32,
+    #[field(transient)]
+    pub facing_yaw_rad: Option<f32>,
     #[field(default = 1.6, transient, at_least = 0.0, step = 0.05)]
     pub move_speed_mps: f32,
-    #[field(transient)]
+    #[field(transient, replicated(owner, precision = 0.01))]
     pub crouch: bool,
+}
+
+#[doc = "Hanging cloth carried from tick to tick (runtime only, stepped by cloth.simulate)"]
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(runtime_of = SkinnedMesh)]
+pub struct ClothRuntime {
+    pub teleport_serial: u32,
 }
 
 #[doc = "Collision shape, physics layer, and SurfaceType material tag"]
@@ -756,7 +1456,7 @@ pub struct Collider {
     pub radius_m: f32,
     #[doc = "Capsule cylindrical segment half-height or Cylinder half-height in meters"]
     #[field(default = 0.5, at_least = 0.0, step = 0.01)]
-    pub half_height_m: f32,
+    pub cylinder_half_height_m: f32,
     #[doc = "Shape center offset in local entity space"]
     pub local_offset_m: Vec3,
     #[doc = "Shape orientation offset, degrees [pitch, yaw, roll]"]
@@ -772,6 +1472,8 @@ pub struct Collider {
     pub override_restitution: f32,
     #[doc = "Mesh for ConvexHull or StaticTriangleMesh shapes: cooked mesh key or built-in engine://primitives/<shape>"]
     pub mesh_asset_path: MeshPath,
+    #[doc = "Terrain for the Terrain shape, cooked from a .terrain.json; the entity's Terrain component draws it"]
+    pub terrain_asset_path: TerrainPath,
     #[doc = "Enable collision shape"]
     #[field(default = true)]
     pub enabled: bool,
@@ -910,41 +1612,8 @@ pub struct FixedAngleCamera {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(root_only, requires(Environment))]
 pub struct Fog {
-    pub fog_enabled: bool,
-    #[field(range(0.0, 10.0), slider(0.0, 0.2))]
-    pub fog_density_per_m: f32,
-    #[field(range(0.0, 10.0), slider(0.0, 0.2))]
-    pub fog_height_density_per_m: f32,
-    #[field(slider(-50.0, 50.0))]
-    pub fog_base_height_m: f64,
-    #[field(default = 0.5, range(0.0, 100.0), slider(0.0, 2.0))]
-    pub fog_height_falloff_per_m: f32,
-    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
-    pub fog_albedo: Vec3,
-    #[field(default = 0.3, advanced, range(-0.95, 0.95))]
-    pub fog_anisotropy: f32,
-    #[field(default = 1.0, range(0.0, 100.0), slider(0.0, 10.0))]
-    pub fog_sun_scatter_scale: f32,
-    #[field(default = 1.0, advanced, range(0.0, 100.0))]
-    pub fog_local_light_scatter_scale: f32,
-    #[field(advanced)]
-    pub fog_ambient_radiance_nits: Vec3,
-    #[field(default = 64.0, range(1.0, 2000.0), slider(1.0, 500.0))]
-    pub fog_max_distance_m: f32,
-    #[field(default = 8, advanced, range(4.0, 32.0))]
-    pub fog_froxel_tile_size_pixels: u32,
-    #[field(default = 48, advanced, range(8.0, 256.0))]
-    pub fog_froxel_slices: u32,
-    #[field(default = 0.85, advanced, range(0.0, 0.98))]
-    pub fog_temporal_blend: f32,
-    pub fog_spot_beams_enabled: bool,
-    #[field(default = 8, advanced, range(0.0, 64.0))]
-    pub fog_beam_max_lights: u32,
-    #[field(default = 24, advanced, range(4.0, 128.0))]
-    pub fog_beam_steps: u32,
-    #[doc = "How beams are drawn: Analytic (default) or Raymarch (quality reference)"]
-    #[field(default = read("\"Analytic\""), advanced)]
-    pub fog_beam_method: choices::FogBeamMethod,
+    #[field(flatten)]
+    pub fog: FogFog,
 }
 
 #[doc = "The ground under the feet of a character that an animation graph moves"]
@@ -972,6 +1641,44 @@ pub struct FootPlacementRuntime {
 #[doc = "Starts the game in this scene: the first tick enters the game's initial state (its title, for example). A scene without one stays in no game state until the game asks for one."]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct GameStart {}
+
+#[doc = "Grass, flowers and pebbles: repeats the entity's Mesh over an area around it, on the terrain if there is one. For what nobody bumps into; trees, rocks and anything placed on purpose are entities of their own"]
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(requires(Mesh))]
+pub struct GroundCover {
+    #[doc = "Size of the area along the entity's X and Z, in meters"]
+    #[field(default = read("[10.0, 10.0]"), at_least = 0.0)]
+    pub size_m: Vec2,
+    #[doc = "Distance between neighboring copies on average; an area gets at most 1,000,000 copies"]
+    #[field(default = 0.3, at_least = 0.01)]
+    pub spacing_m: f32,
+    #[doc = "Another number gives other places"]
+    pub seed: u32,
+    #[doc = "Size of the smallest copies relative to the mesh"]
+    #[field(default = 0.8, at_least = 0.0)]
+    pub min_scale: f32,
+    #[doc = "Size of the largest copies relative to the mesh"]
+    #[field(default = 1.2, at_least = 0.0)]
+    pub max_scale: f32,
+    #[doc = "How far a copy may lean from upright"]
+    #[field(default = 6.0, range(0.0, 90.0))]
+    pub max_tilt_deg: f32,
+    #[doc = "Up to this distance from the camera every copy is drawn; further away they thin out"]
+    #[field(default = 15.0, at_least = 0.0)]
+    pub full_density_distance_m: f32,
+    #[doc = "From this distance from the camera on no copy is drawn"]
+    #[field(default = 50.0, at_least = 0.0)]
+    pub view_distance_m: f32,
+    #[doc = "0: copies stand upright on a slope, 1: at a right angle to it"]
+    #[field(default = 1.0, range(0.0, 1.0))]
+    pub slope_align_weight: f32,
+    #[doc = "Nothing grows where the terrain is steeper"]
+    #[field(default = 50.0, range(0.0, 90.0))]
+    pub max_slope_deg: f32,
+    #[doc = "Share of the density on each of the terrain's four layers, 0 to 1"]
+    #[field(default = read("[1.0, 1.0, 1.0, 1.0]"), range(0.0, 1.0))]
+    pub layer_density_scale: Vec4,
+}
 
 #[doc = "Showcase: grows its entity from nothing, holds it and shrinks it away"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1028,12 +1735,12 @@ pub struct Hero {
     pub max_level: u32,
     #[doc = "Of what the next level takes, 0 to 1"]
     pub experience: f32,
-    pub stats: Vec<HeroStat>,
+    pub stats: Vec<elements::HeroStat>,
     pub skill_points: u32,
-    pub skills: Vec<HeroSkill>,
+    pub skills: Vec<elements::HeroSkill>,
     #[doc = "The Kind of the HeroGear it holds"]
     pub gear: StringId,
-    pub lines: Vec<HeroLine>,
+    pub lines: Vec<elements::HeroLine>,
 }
 
 #[doc = "UI showcase: the hero on the stage shows the mood of the voice line"]
@@ -1077,9 +1784,9 @@ pub struct HeroGreeting {
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Interactable {
     #[doc = "Affordances this target offers"]
-    pub actions: Vec<InteractionActionItem>,
+    pub actions: Vec<elements::InteractionActionItem>,
     #[doc = "Optional exclusive slots for multi-user contention or seating"]
-    pub slots: Vec<InteractionSlotItem>,
+    pub slots: Vec<elements::InteractionSlotItem>,
     #[doc = "Farthest an interactor can stand from this target"]
     #[field(default = 2.0, at_least = 0.0)]
     pub max_distance_m: f32,
@@ -1093,7 +1800,7 @@ pub struct Interactable {
 #[component(runtime_of = Interactable)]
 pub struct InteractableRuntime {
     pub actions_taken_this_tick: Vec<StringId>,
-    pub slots: Vec<InteractionSlotStateItem>,
+    pub slots: Vec<elements::InteractionSlotStateItem>,
 }
 
 #[doc = "A character or actor that discovers and uses interactables"]
@@ -1119,7 +1826,7 @@ pub struct Interactor {
     pub proximity_sensor: EntityRef,
     #[doc = "Input action that cycles among multiple options on the focused target"]
     #[field(default = read("\"interact_next\""))]
-    pub cycle_action: StringId,
+    pub cycle_input_action: StringId,
     #[doc = "Accessibility option turning Hold timed actions into Toggle while keeping DurationSec"]
     pub toggle_sustained_interactions: bool,
     #[doc = "True cancels active sustained progress when simulation pauses; false freezes it"]
@@ -1129,22 +1836,22 @@ pub struct Interactor {
 #[doc = "Per-tick game overrides for the interactor's candidate target"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Interactor))]
-pub struct InteractorAffordances {
+pub struct InteractorOverrides {
     #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), transient)]
     pub target: EntityRef,
     #[field(transient)]
-    pub overrides: Vec<InteractionOverrideItem>,
+    pub overrides: Vec<elements::InteractionOverrideItem>,
 }
 
 #[doc = "Candidate, evaluated options, selection and sustained progress of an Interactor (runtime only)"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = Interactor)]
 pub struct InteractorRuntime {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
+    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), replicated(owner))]
     pub candidate: EntityRef,
     #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
     pub focused: EntityRef,
-    pub options: Vec<InteractionOptionItem>,
+    pub options: Vec<elements::InteractionOptionItem>,
     pub selected_index: u32,
     pub selected_action: StringId,
     pub selected_slot: StringId,
@@ -1160,6 +1867,15 @@ pub struct InteractorRuntime {
     pub active_player: EntityRef,
     pub active_input_action: StringId,
     pub active_toggle_mode: bool,
+    #[field(replicated(owner))]
+    pub completed_count: u32,
+    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), replicated(owner))]
+    pub completed_target: EntityRef,
+    #[field(replicated(owner))]
+    pub completed_action: StringId,
+    #[field(replicated(owner))]
+    pub completed_slot: StringId,
+    pub announced_count: Option<u32>,
 }
 
 #[doc = "Moves the entity between poses when the game sends a MoverMoveRequest (doors, lifts, platforms)"]
@@ -1172,10 +1888,12 @@ pub struct KinematicMover {
 
 #[doc = "Where a kinematic mover rests and the move under way (runtime only)"]
 #[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = KinematicMover)]
+#[component(runtime_of = KinematicMover, saved_in_game)]
 pub struct KinematicMoverRuntime {
     pub rest_position: WorldPosition,
     pub rest_rotation: Quat,
+    pub left_position: WorldPosition,
+    pub left_rotation: Quat,
     pub from_position: WorldPosition,
     pub from_rotation: Quat,
     pub to_position: WorldPosition,
@@ -1198,7 +1916,7 @@ pub struct LeaderPose {
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct LevelVariants {
     pub screen: UiScreenPath,
-    pub variants: Vec<LevelVariant>,
+    pub variants: Vec<elements::LevelVariant>,
 }
 
 #[doc = "Showcase: brings its point light up and down once"]
@@ -1252,6 +1970,8 @@ pub struct LocomotionInputRuntime {
     pub local_move_input: Vec2,
     #[doc = "Speed that the move input asks for"]
     pub asked_speed_mps: f32,
+    #[doc = "Turn left to the asked facing; empty when the mover faces its move"]
+    pub local_facing_yaw_rad: Option<f32>,
     #[doc = "The mover crouches"]
     pub crouching: bool,
 }
@@ -1262,7 +1982,7 @@ pub struct LocomotionInputRuntime {
 pub struct LookAtIk {
     #[doc = "WorldPosition64 target point"]
     #[field(default = read("[0.0, 1.6, -5.0]"))]
-    pub target_world: WorldPosition,
+    pub target_world_position: WorldPosition,
     #[doc = "Look-at IK blend weight [0..1]; 0 turns it off"]
     pub weight: f32,
     #[doc = "Maximum horizontal head look-at cone angle (deg)"]
@@ -1294,6 +2014,7 @@ pub struct NavigationAgentRuntime {
     pub progress_from_m: f32,
     pub since_progress_sec: f32,
     pub replanned_when_stuck: bool,
+    pub checked_size: bool,
 }
 
 #[doc = "Blocks walking inside a world-axis box centered at the entity's global position"]
@@ -1361,8 +2082,10 @@ pub struct Player {
     #[doc = "False while the person's machine is not in the game; what they steered waits for them"]
     pub connected: bool,
     #[doc = "Uuid of the entity this player steers now; unset = none"]
+    #[field(replicated())]
     pub controlled: EntityRef,
     #[doc = "input_bindings context this player's input is read in from the next tick on, e.g. on foot or driving"]
+    #[field(replicated(owner))]
     pub input_context: StringId,
 }
 
@@ -1393,63 +2116,17 @@ pub struct PostProcess {
     pub auto_exposure_max_compensation_ev: f32,
     #[field(default = 14.0, advanced, range(1.0, 32.0))]
     pub dof_max_coc_radius_pixels: f32,
-    pub motion_blur_enabled: bool,
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub motion_blur_shutter_fraction: f32,
-    #[field(default = 24.0, advanced, range(1.0, 64.0))]
-    pub motion_blur_max_radius_pixels: f32,
-    #[field(default = 12, advanced, range(2.0, 32.0))]
-    pub motion_blur_sample_count: u32,
-    pub bloom_enabled: bool,
-    #[field(default = 1.0, at_least = 0.0, slider(0.0, 4.0))]
-    pub bloom_threshold_ratio: f32,
-    #[field(default = 0.5, advanced, range(0.0, 1.0))]
-    pub bloom_soft_knee_ratio: f32,
-    #[field(default = 0.06, range(0.0, 4.0))]
-    pub bloom_intensity_scale: f32,
-    #[field(default = 0.7, range(0.0, 1.0))]
-    pub bloom_scatter_fraction: f32,
-    #[field(default = 5, advanced, range(1.0, 6.0))]
-    pub bloom_mip_count: u32,
-    #[field(advanced, range(0.0, 1.0))]
-    pub bloom_diffusion_strength: f32,
-    #[field(default = 0.8, advanced, range(0.0, 1.0))]
-    pub bloom_diffusion_scatter_fraction: f32,
-    pub color_grading_enabled: bool,
-    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
-    pub color_grading_shadow_tint: Vec3,
-    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
-    pub color_grading_midtone_tint: Vec3,
-    #[field(default = read("[1.0, 1.0, 1.0]"), linear_color)]
-    pub color_grading_highlight_tint: Vec3,
-    #[field(default = 0.25, advanced, range(0.001, 0.499))]
-    pub color_grading_shadow_mid_pivot: f32,
-    #[field(default = 0.65, advanced, range(0.5, 0.999))]
-    pub color_grading_mid_highlight_pivot: f32,
-    #[field(default = 1.0, range(0.0, 4.0))]
-    pub color_grading_saturation: f32,
-    #[field(default = 1.0, range(0.001, 4.0))]
-    pub color_grading_contrast: f32,
+    #[field(flatten)]
+    pub motion_blur: PostProcessMotionBlur,
+    #[field(flatten)]
+    pub bloom: PostProcessBloom,
+    #[field(flatten)]
+    pub color_grading: PostProcessColorGrading,
     pub lut_path: ColorLutPath,
-    #[field(default = 1.0, range(0.0, 1.0))]
-    pub color_grading_lut_strength: f32,
-    pub ao_enabled: bool,
-    #[field(default = 0.75, range(0.001, 8.0), slider(0.001, 3.0))]
-    pub ao_radius_m: f32,
-    #[field(default = 0.6, advanced, range(0.001, 1.0))]
-    pub ao_falloff_range_fraction: f32,
-    #[field(default = 1.6, range(0.5, 8.0))]
-    pub ao_power_exponent: f32,
-    #[field(default = 4, advanced, range(1.0, 4.0))]
-    pub ao_slice_count: u32,
-    #[field(default = 4, advanced, range(1.0, 8.0))]
-    pub ao_steps_per_slice: u32,
-    #[field(range(0.0, 1.0))]
-    pub screen_effects_vignette_strength: f32,
-    #[field(default = 0.4, range(0.0, 0.99))]
-    pub screen_effects_vignette_start_fraction: f32,
-    #[field(range(0.0, 1.0))]
-    pub screen_effects_film_grain_strength: f32,
+    #[field(flatten)]
+    pub ao: PostProcessAo,
+    #[field(flatten)]
+    pub screen_effects: PostProcessScreenEffects,
 }
 
 #[doc = "Box that changes the camera's PostProcess values while the camera is in or near it. Only the values set here change; the rest stay the camera's. Volumes blend in order of Priority"]
@@ -1477,44 +2154,16 @@ pub struct PostProcessVolume {
     #[doc = "Highest auto-exposure adjustment in stops relative to the camera's EV100, local exposure of dark areas included (brightest; near 0 keeps dark rooms dark)"]
     #[field(when_set = 2.0, advanced, range(0.0, 16.0))]
     pub auto_exposure_max_compensation_ev: Option<f32>,
-    #[field(when_set = 0.5, range(0.0, 1.0))]
-    pub motion_blur_shutter_fraction: Option<f32>,
-    #[field(when_set = 1.0, at_least = 0.0, slider(0.0, 4.0))]
-    pub bloom_threshold_ratio: Option<f32>,
-    #[field(when_set = 0.5, advanced, range(0.0, 1.0))]
-    pub bloom_soft_knee_ratio: Option<f32>,
-    #[field(when_set = 0.06, range(0.0, 4.0))]
-    pub bloom_intensity_scale: Option<f32>,
-    #[field(when_set = 0.7, range(0.0, 1.0))]
-    pub bloom_scatter_fraction: Option<f32>,
-    #[field(advanced, range(0.0, 1.0))]
-    pub bloom_diffusion_strength: Option<f32>,
-    #[field(when_set = 0.8, advanced, range(0.0, 1.0))]
-    pub bloom_diffusion_scatter_fraction: Option<f32>,
-    #[field(when_set = read::<Vec3>("[1.0, 1.0, 1.0]"), linear_color)]
-    pub color_grading_shadow_tint: Option<Vec3>,
-    #[field(when_set = read::<Vec3>("[1.0, 1.0, 1.0]"), linear_color)]
-    pub color_grading_midtone_tint: Option<Vec3>,
-    #[field(when_set = read::<Vec3>("[1.0, 1.0, 1.0]"), linear_color)]
-    pub color_grading_highlight_tint: Option<Vec3>,
-    #[field(when_set = 0.25, advanced, range(0.001, 0.499))]
-    pub color_grading_shadow_mid_pivot: Option<f32>,
-    #[field(when_set = 0.65, advanced, range(0.5, 0.999))]
-    pub color_grading_mid_highlight_pivot: Option<f32>,
-    #[field(when_set = 1.0, range(0.0, 4.0))]
-    pub color_grading_saturation: Option<f32>,
-    #[field(when_set = 1.0, range(0.001, 4.0))]
-    pub color_grading_contrast: Option<f32>,
-    #[field(when_set = 0.75, range(0.001, 8.0), slider(0.001, 3.0))]
-    pub ao_radius_m: Option<f32>,
-    #[field(when_set = 1.6, range(0.5, 8.0))]
-    pub ao_power_exponent: Option<f32>,
-    #[field(range(0.0, 1.0))]
-    pub screen_effects_vignette_strength: Option<f32>,
-    #[field(when_set = 0.4, range(0.0, 0.99))]
-    pub screen_effects_vignette_start_fraction: Option<f32>,
-    #[field(range(0.0, 1.0))]
-    pub screen_effects_film_grain_strength: Option<f32>,
+    #[field(flatten)]
+    pub motion_blur: PostProcessVolumeMotionBlur,
+    #[field(flatten)]
+    pub bloom: PostProcessVolumeBloom,
+    #[field(flatten)]
+    pub color_grading: PostProcessVolumeColorGrading,
+    #[field(flatten)]
+    pub ao: PostProcessVolumeAo,
+    #[field(flatten)]
+    pub screen_effects: PostProcessVolumeScreenEffects,
 }
 
 #[doc = "Humanoid Jolt Ragdoll physical simulation, requested activation, and get-up recovery."]
@@ -1552,21 +2201,21 @@ pub struct Ragdoll {
     #[field(default = 0.062, at_least = 0.02)]
     pub lower_leg_radius_m: f32,
     #[field(default = 32.0, range(5.0, 120.0))]
-    pub spine_cone_deg: f32,
+    pub spine_swing_limit_deg: f32,
     #[field(default = 22.0, range(2.0, 90.0))]
     pub spine_twist_deg: f32,
     #[field(default = 36.0, range(5.0, 120.0))]
-    pub neck_cone_deg: f32,
+    pub neck_swing_limit_deg: f32,
     #[field(default = 35.0, range(2.0, 90.0))]
     pub neck_twist_deg: f32,
     #[field(default = 90.0, range(5.0, 120.0))]
-    pub shoulder_cone_deg: f32,
+    pub shoulder_swing_limit_deg: f32,
     #[field(default = 42.0, range(2.0, 90.0))]
     pub shoulder_twist_deg: f32,
     #[field(default = 132.0, range(15.0, 160.0))]
     pub elbow_max_bend_deg: f32,
     #[field(default = 50.0, range(5.0, 120.0))]
-    pub hip_cone_deg: f32,
+    pub hip_swing_limit_deg: f32,
     #[field(default = 35.0, range(2.0, 90.0))]
     pub hip_twist_deg: f32,
     #[field(default = 110.0, range(15.0, 160.0))]
@@ -1596,9 +2245,9 @@ pub struct Ragdoll {
 pub struct RagdollRuntime {
     #[field(default = read("\"Inactive\""))]
     pub state: choices::StateChoice,
-    pub active_timer_sec: f32,
-    pub settled_timer_sec: f32,
-    pub recovery_timer_sec: f32,
+    pub active_elapsed_sec: f32,
+    pub settled_elapsed_sec: f32,
+    pub recovery_elapsed_sec: f32,
     pub max_limb_linear_speed_mps: f32,
     #[field(default = 1.25)]
     pub current_bounds_radius_m: f32,
@@ -1607,7 +2256,7 @@ pub struct RagdollRuntime {
 #[doc = "UI showcase: the results of a round and how they come in"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Report {
-    pub lines: Vec<ReportLine>,
+    pub lines: Vec<elements::ReportLine>,
     pub score: u32,
     #[doc = "Its text is the key grade.<Grade>"]
     pub grade: StringId,
@@ -1639,7 +2288,7 @@ pub struct RigidBody {
     pub angular_damping_per_sec: f32,
     #[doc = "Gravity multiplier (1.0 = normal, 0.0 = weightless)"]
     #[field(default = 1.0)]
-    pub gravity_factor: f32,
+    pub gravity_scale: f32,
     #[doc = "Allow body to sleep when stationary"]
     #[field(default = true)]
     pub allow_sleeping: bool,
@@ -1699,7 +2348,7 @@ pub struct Roster {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Camera))]
 pub struct RosterCamera {
-    pub views: Vec<RosterView>,
+    pub views: Vec<elements::RosterView>,
     #[field(default = 4.0)]
     pub follow_per_sec: f32,
     #[doc = "How much further away the camera starts at a new hero"]
@@ -1866,6 +2515,7 @@ pub struct SkinnedMesh {
 #[component(runtime_of = SkinnedMesh)]
 pub struct SkinnedMeshRuntime {
     pub shows_leader_pose: bool,
+    pub looks_small: bool,
 }
 
 #[doc = "Draws the sky from the air of an Earth-like planet and the direction of the sun, which also colors the sunlight. IlluminanceLux of the sun is then its light above the air (about 128000), and of the Environment only GroundColor is used."]
@@ -1878,6 +2528,18 @@ pub struct SkyAtmosphere {
     #[doc = "Height of the world's y = 0 above the sea"]
     #[field(range(0.0, 20000.0), slider(0.0, 4000.0))]
     pub ground_height_m: f32,
+}
+
+#[doc = "Gives the sky of SkyAtmosphere a painted look: its colors are multiplied by these factors, and 1 leaves them as in nature. HighSun holds from 30 degrees above the horizon, LowSun at 3 degrees and SetSun from 6 degrees below it; between them the factors blend. The light on the ground and on the clouds follows."]
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(root_only, requires(SkyAtmosphere))]
+pub struct SkyColors {
+    #[field(flatten)]
+    pub high_sun: SkyColorsHighSun,
+    #[field(flatten)]
+    pub low_sun: SkyColorsLowSun,
+    #[field(flatten)]
+    pub set_sun: SkyColorsSetSun,
 }
 
 #[doc = "Showcase: spawns a prefab at its place once, after a delay"]
@@ -1972,8 +2634,8 @@ pub struct SpringBone {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = SpringBone)]
 pub struct SpringBoneRuntime {
-    pub simulation_sim_initialized: bool,
-    pub simulation_reset_count: u32,
+    #[field(flatten)]
+    pub simulation: SpringBoneRuntimeSimulation,
 }
 
 #[doc = "Water that does not run, with its surface at the entity's origin"]
@@ -2017,6 +2679,17 @@ pub struct Sway {
     pub stretch_ratio: f32,
     #[field(read_only)]
     pub age_sec: f32,
+}
+
+#[doc = "The look of hills and plains, centered on the entity. Their form is the terrain of the entity's Collider, whose shape must be Terrain"]
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(requires(Collider))]
+pub struct Terrain {
+    #[doc = "Up to four ground materials, in the order of the red, green, blue and alpha of the terrain's layers image: [{\"MaterialAssetPath\": ..., \"TileSizeM\": 2}]. The alpha of a base color texture is the height that decides which material sticks out where two meet"]
+    pub layers: Vec<Json>,
+    #[doc = "Hills cast shadows"]
+    #[field(default = true)]
+    pub cast_shadows: bool,
 }
 
 #[doc = "3rd-person spring-arm orbit camera controller with wall avoidance."]
@@ -2077,200 +2750,18 @@ pub struct ThirdPersonCameraRuntime {
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(root_only, requires(Environment))]
 pub struct Toon {
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub ramp_default_shadow_threshold_ratio: f32,
-    #[field(default = 0.045, range(0.0, 1.0))]
-    pub ramp_default_shadow_softness_ratio: f32,
-    #[field(default = 0.18, range(0.0, 1.0))]
-    pub ramp_default_deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub ramp_default_deep_shadow_softness_ratio: f32,
-    #[field(default = read("[0.6, 0.58, 0.72]"), linear_color)]
-    pub ramp_default_shadow_tint: Vec3,
-    #[field(default = read("[0.4, 0.38, 0.55]"), linear_color)]
-    pub ramp_default_deep_shadow_tint: Vec3,
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub ramp_skin_shadow_threshold_ratio: f32,
-    #[field(default = 0.035, range(0.0, 1.0))]
-    pub ramp_skin_shadow_softness_ratio: f32,
-    #[field(default = 0.14, range(0.0, 1.0))]
-    pub ramp_skin_deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub ramp_skin_deep_shadow_softness_ratio: f32,
-    #[field(default = read("[0.88, 0.66, 0.66]"), linear_color)]
-    pub ramp_skin_shadow_tint: Vec3,
-    #[field(default = read("[0.7, 0.5, 0.56]"), linear_color)]
-    pub ramp_skin_deep_shadow_tint: Vec3,
-    #[field(default = 0.48, range(0.0, 1.0))]
-    pub ramp_hair_shadow_threshold_ratio: f32,
-    #[field(default = 0.06, range(0.0, 1.0))]
-    pub ramp_hair_shadow_softness_ratio: f32,
-    #[field(default = 0.16, range(0.0, 1.0))]
-    pub ramp_hair_deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.12, range(0.0, 1.0))]
-    pub ramp_hair_deep_shadow_softness_ratio: f32,
-    #[field(default = read("[0.62, 0.56, 0.7]"), linear_color)]
-    pub ramp_hair_shadow_tint: Vec3,
-    #[field(default = read("[0.42, 0.38, 0.54]"), linear_color)]
-    pub ramp_hair_deep_shadow_tint: Vec3,
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub ramp_cloth_shadow_threshold_ratio: f32,
-    #[field(default = 0.045, range(0.0, 1.0))]
-    pub ramp_cloth_shadow_softness_ratio: f32,
-    #[field(default = 0.18, range(0.0, 1.0))]
-    pub ramp_cloth_deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub ramp_cloth_deep_shadow_softness_ratio: f32,
-    #[field(default = read("[0.6, 0.58, 0.72]"), linear_color)]
-    pub ramp_cloth_shadow_tint: Vec3,
-    #[field(default = read("[0.4, 0.38, 0.55]"), linear_color)]
-    pub ramp_cloth_deep_shadow_tint: Vec3,
-    #[field(default = 0.48, range(0.0, 1.0))]
-    pub ramp_metal_shadow_threshold_ratio: f32,
-    #[field(default = 0.025, range(0.0, 1.0))]
-    pub ramp_metal_shadow_softness_ratio: f32,
-    #[field(default = 0.18, range(0.0, 1.0))]
-    pub ramp_metal_deep_shadow_threshold_ratio: f32,
-    #[field(default = 0.06, range(0.0, 1.0))]
-    pub ramp_metal_deep_shadow_softness_ratio: f32,
-    #[field(default = read("[0.56, 0.56, 0.68]"), linear_color)]
-    pub ramp_metal_shadow_tint: Vec3,
-    #[field(default = read("[0.36, 0.36, 0.5]"), linear_color)]
-    pub ramp_metal_deep_shadow_tint: Vec3,
-    #[field(default = 1.0, at_least = 0.0)]
-    pub shading_direct_light_scale: f32,
-    #[field(default = 1.0, at_least = 0.0)]
-    pub shading_ambient_scale: f32,
-    #[field(default = 0.75, advanced, range(0.0, 1.0))]
-    pub shading_ibl_flatten_blend: f32,
-    #[field(advanced, at_least = 0.0)]
-    pub shading_min_shadow_light_ratio: f32,
-    #[field(default = 1.0, advanced, at_least = 0.001)]
-    pub shading_light_max_ratio: f32,
-    #[field(default = 1.0, advanced, range(0.0, 1.0))]
-    pub shading_rim_light_facing_blend: f32,
-    #[field(default = 0.35, advanced, range(0.0, 1.0))]
-    pub shading_indirect_camera_pull_blend: f32,
-    #[field(default = 1.0, advanced, range(0.0, 1.0))]
-    pub shading_indirect_head_spherical_blend: f32,
-    #[field(default = 0.45, advanced, range(0.0, 1.0))]
-    pub shading_indirect_max_saturation: f32,
-    #[field(default = 0.6, advanced, range(0.0, 1.0))]
-    pub shading_indirect_skin_saturation: f32,
-    #[field(default = 0.6, advanced, range(0.0, 1.0))]
-    pub shading_indirect_min_value_ratio: f32,
-    #[field(default = 1.25, advanced, at_least = 1.0)]
-    pub shading_indirect_max_value_ratio: f32,
-    #[field(default = 0.35, range(0.0, 1.0))]
-    pub shading_far_side_shadow_ratio: f32,
-    #[field(default = read("[1.0, 0.42, 0.3]"), linear_color)]
-    pub shading_sss_tint: Vec3,
-    #[field(default = 0.22, at_least = 0.0)]
-    pub shading_sss_strength: f32,
-    #[field(default = read("[0.78, 0.84, 1.0]"), linear_color)]
-    pub shading_shadow_cool_tint: Vec3,
-    #[field(range(0.0, 1.0))]
-    pub shading_shadow_cool_blend: f32,
-    #[field(default = true)]
-    pub shading_rim_enabled: bool,
-    #[field(default = read("[1.0, 0.97, 0.92]"), linear_color)]
-    pub shading_rim_color: Vec3,
-    #[field(default = 0.55, at_least = 0.0)]
-    pub shading_rim_strength: f32,
-    #[field(default = 3.5, range(0.0, 64.0))]
-    pub shading_rim_width_pixels: f32,
-    #[field(default = 0.06, advanced, at_least = 0.001)]
-    pub shading_rim_depth_threshold_m: f32,
-    #[field(default = 0.35, advanced, range(0.0, 1.0))]
-    pub shading_rim_shadow_side_scale: f32,
-    #[field(default = 2.0, advanced, range(0.25, 16.0))]
-    pub shading_rim_fresnel_exponent: f32,
-    #[field(default = 0.12, advanced, range(0.0, 1.0))]
-    pub shading_rim_dark_strength: f32,
-    #[field(default = 0.8, advanced, range(0.0, 1.0))]
-    pub shading_local_light_value_preserve_blend: f32,
-    #[field(default = 0.04, advanced, range(0.0, 1.0))]
-    pub shading_face_sdf_softness_ratio: f32,
-    #[field(default = 0.8, advanced, range(0.0, 1.0))]
-    pub shading_face_spherical_normal_blend: f32,
-    #[field(default = 0.085, advanced)]
-    pub shading_face_center_height_m: f32,
-    #[field(default = 0.13, advanced, at_least = 0.001)]
-    pub shading_face_radius_m: f32,
-    #[field(default = 0.45, advanced, range(0.0, 1.0))]
-    pub shading_face_nose_line_strength: f32,
-    #[field(default = true)]
-    pub shading_hair_shadow_enabled: bool,
-    #[field(default = 7.0, advanced, range(0.0, 64.0))]
-    pub shading_hair_shadow_offset_pixels: f32,
-    #[field(default = 0.55, range(0.0, 1.0))]
-    pub shading_hair_shadow_strength: f32,
-    #[field(default = 0.12, advanced, at_least = 0.001)]
-    pub shading_hair_shadow_max_depth_m: f32,
-    #[field(default = 0.2, at_least = 0.0)]
-    pub shading_hair_specular_strength: f32,
-    #[field(default = 220.0, advanced, at_least = 1.0)]
-    pub shading_hair_specular_exponent: f32,
-    #[field(default = 0.12, advanced)]
-    pub shading_hair_specular_shift_ratio: f32,
-    #[field(default = 0.65, advanced, range(0.0, 1.0))]
-    pub shading_hair_spherical_blend: f32,
-    #[field(default = 0.06, advanced, at_least = 0.0)]
-    pub shading_hair_secondary_strength: f32,
-    #[field(default = 40.0, advanced, at_least = 1.0)]
-    pub shading_hair_secondary_exponent: f32,
-    #[field(default = -0.18, advanced)]
-    pub shading_hair_secondary_shift_ratio: f32,
-    #[field(default = 0.3, advanced, range(0.0, 1.0))]
-    pub shading_hair_view_lock_blend: f32,
-    #[field(default = 0.012, advanced, range(-0.25, 0.25))]
-    pub shading_eye_parallax_depth_uv: f32,
-    #[field(default = 1.4, at_least = 0.0)]
-    pub shading_eye_highlight_strength: f32,
-    #[field(default = 180.0, advanced, at_least = 1.0)]
-    pub shading_eye_highlight_exponent: f32,
-    #[field(default = 0.72, advanced, range(0.0, 1.0))]
-    pub shading_eye_always_lit_ratio: f32,
-    #[field(default = true)]
-    pub shading_see_through_enabled: bool,
-    #[field(default = 0.45, range(0.0, 1.0))]
-    pub shading_see_through_brow_opacity: f32,
-    #[field(default = 0.2, advanced, range(0.0, 1.0))]
-    pub shading_see_through_eye_opacity: f32,
-    #[field(default = 0.18, advanced, range(0.01, 2.0))]
-    pub shading_see_through_max_depth_m: f32,
-    #[field(default = 70.0, advanced, range(5.0, 90.0))]
-    pub shading_see_through_horizontal_angle_deg: f32,
-    #[field(default = 45.0, advanced, range(5.0, 90.0))]
-    pub shading_see_through_vertical_angle_deg: f32,
-    #[field(default = 0.85, at_least = 0.0)]
-    pub shading_specular_strength: f32,
-    #[field(default = 0.65, range(0.0, 1.0))]
-    pub shading_mat_cap_strength: f32,
-    #[field(default = 0.55, advanced, range(0.0, 1.0))]
-    pub shading_mat_cap_shadow_scale: f32,
-    #[field(default = 0.35, range(0.0, 2.0))]
-    pub shading_fabric_sheen_strength: f32,
-    #[field(default = 0.25, advanced, range(0.0, 1.0))]
-    pub shading_fabric_rim_darkening_strength: f32,
-    #[field(default = 0.5, advanced, range(0.0, 1.0))]
-    pub shading_screen_ao_strength: f32,
-    #[field(default = true)]
-    pub shading_outline_enabled: bool,
-    #[field(default = 1.6, range(0.0, 32.0))]
-    pub shading_outline_width_pixels: f32,
-    #[field(default = 0.004, advanced, at_least = 0.0)]
-    pub shading_outline_max_width_m: f32,
-    #[field(default = 14.0, advanced, at_least = 0.0)]
-    pub shading_outline_fade_start_m: f32,
-    #[field(default = 24.0, advanced, at_least = 0.01)]
-    pub shading_outline_fade_length_m: f32,
-    #[field(default = 0.0006, advanced, range(0.0, 0.05))]
-    pub shading_outline_depth_bias_ndc: f32,
-    #[field(default = 0.6, advanced, range(0.0, 1.0))]
-    pub shading_outline_flatten_view_z_blend: f32,
-    #[field(default = read("[0.28, 0.22, 0.26]"), linear_color)]
-    pub shading_outline_dark_tint: Vec3,
+    #[field(flatten)]
+    pub ramp_default: ToonRampDefault,
+    #[field(flatten)]
+    pub ramp_skin: ToonRampSkin,
+    #[field(flatten)]
+    pub ramp_hair: ToonRampHair,
+    #[field(flatten)]
+    pub ramp_cloth: ToonRampCloth,
+    #[field(flatten)]
+    pub ramp_metal: ToonRampMetal,
+    #[field(flatten)]
+    pub shading: ToonShading,
 }
 
 #[doc = "UI showcase: opens a screen and films it from this camera"]
@@ -2291,7 +2782,7 @@ pub struct UiPage {
 #[component(requires(Camera))]
 pub struct ViewCamera {
     pub screen: UiScreenPath,
-    pub views: Vec<CameraView>,
+    pub views: Vec<elements::CameraView>,
     #[field(default = 3.0)]
     pub follow_per_sec: f32,
     #[field(transient)]
@@ -2321,35 +2812,82 @@ pub struct WaterSpray {
     pub effect: ParticleEffectPath,
 }
 
-#[doc = "The weather of the whole scene; one per scene. Clouds, sunlight, fog, rain, snow, wind and wet or snowy ground follow by themselves. Change Kind at any time, the weather turns over ChangeSec"]
+#[doc = "The weather of the whole scene; one per scene. Clouds, sunlight, fog, rain, snow, wind and wet or snowy ground follow by themselves. Start from a prefab in engine://prefabs/weather/ (rain, storm, snow and more) and change any value, also while the game runs: rain with SnowPerHourMm 3 is sleet, a clear sky with PuddleFillRatio 1 is the street after the rain"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Weather {
-    #[doc = "What the weather is, or is turning into"]
-    #[field(default = read("\"Clear\""))]
-    pub kind: choices::Kind,
-    #[doc = "Seconds until a change of Kind is complete; snow and puddles take longer to come and go"]
+    #[doc = "Share of the sky that clouds hide (0 = none, 1 = closed); they dim the sun by the same share"]
+    #[field(range(0.0, 1.0))]
+    pub cloud_cover_ratio: f32,
+    #[doc = "Share of the daylight that comes through the clouds"]
+    #[field(default = 0.5, range(0.0, 1.0))]
+    pub cloud_transmittance_ratio: f32,
+    #[doc = "The color that light takes inside the clouds; its brightness does not count"]
+    #[field(default = read("[0.72, 0.98, 1.45]"), linear_color)]
+    pub cloud_color: Vec3,
+    #[doc = "Rainfall in mm per hour (light 2, moderate 8, violent 50)"]
+    #[field(at_least = 0.0)]
+    pub rain_per_hour_mm: f32,
+    #[doc = "Snowfall in mm of melted water per hour (light 1, heavy 5)"]
+    #[field(at_least = 0.0)]
+    pub snow_per_hour_mm: f32,
+    #[doc = "Fog per meter; one sees about 3.9 / density meters far"]
+    #[field(at_least = 0.0, step = 0.001)]
+    pub fog_density_per_m: f32,
+    #[doc = "Blown sand per meter; one sees about 3.9 / density meters far"]
+    #[field(at_least = 0.0, step = 0.001)]
+    pub dust_density_per_m: f32,
+    #[doc = "Wind that this weather adds to the scene's, in meters per second"]
+    #[field(at_least = 0.0)]
+    pub wind_speed_mps: f32,
+    #[doc = "Lightning flashes per second, on average"]
+    #[field(at_least = 0.0)]
+    pub lightnings_per_sec: f32,
+    #[doc = "Keeps open ground this wet, whatever falls (0 = dry, 1 = soaked); unset follows the rain"]
+    #[field(range(0.0, 1.0))]
+    pub ground_wetness_ratio: Option<f32>,
+    #[doc = "Keeps the puddles this full, whatever falls (0 = none, 1 = full); unset follows the rain"]
+    #[field(range(0.0, 1.0))]
+    pub puddle_fill_ratio: Option<f32>,
+    #[doc = "Keeps this much snow on open ground, whatever falls (0 = bare, 1 = white); unset follows the snow"]
+    #[field(range(0.0, 1.0))]
+    pub snow_cover_ratio: Option<f32>,
+    #[doc = "Seconds that a change of the values above takes; snow and puddles take longer to come and go"]
     #[field(default = 20.0, at_least = 0.0)]
     pub change_sec: f32,
 }
 
-#[doc = "The weather at this moment, between two kinds or settled"]
+#[doc = "Weather showcase: the weather prefabs that the screen offers"]
+#[derive(Clone, Debug, Reflect, Component)]
+#[component(requires(Weather))]
+pub struct WeatherPicker {
+    pub weathers: Vec<String>,
+    #[doc = "Which of Weathers the scene's Weather came from, counted from 0"]
+    pub current: u32,
+}
+
+#[doc = "The weather at this moment, on its way to what the scene asks for"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = Weather)]
 pub struct WeatherRuntime {
     pub started: bool,
-    #[field(default = read("\"Clear\""))]
-    pub changing_to: choices::Kind,
-    pub change_elapsed_sec: f32,
-    #[field(default = read("{\"cloud_color\": [0.72, 0.98, 1.45], \"cloud_cover_ratio\": 0.0, \"cloud_transmittance_ratio\": 0.5, \"dust_density_per_m\": 0.0, \"fog_density_per_m\": 0.0, \"lightnings_per_sec\": 0.0, \"rain_per_hour_mm\": 0.0, \"snow_per_hour_mm\": 0.0, \"wind_speed_mps\": 0.0}"))]
-    pub changed_from: WeatherConditions,
-    #[field(default = read("{\"cloud_color\": [0.72, 0.98, 1.45], \"cloud_cover_ratio\": 0.0, \"cloud_transmittance_ratio\": 0.5, \"dust_density_per_m\": 0.0, \"fog_density_per_m\": 0.0, \"lightnings_per_sec\": 0.0, \"rain_per_hour_mm\": 0.0, \"snow_per_hour_mm\": 0.0, \"wind_speed_mps\": 0.0}"))]
-    pub now: WeatherConditions,
+    #[field(default = read("{\"ChangeSec\": 20.0, \"CloudColor\": [0.72, 0.98, 1.45], \"CloudCoverRatio\": 0.0, \"CloudTransmittanceRatio\": 0.5, \"DustDensityPerM\": 0.0, \"FogDensityPerM\": 0.0, \"GroundWetnessRatio\": null, \"LightningsPerSec\": 0.0, \"PuddleFillRatio\": null, \"RainPerHourMm\": 0.0, \"SnowCoverRatio\": null, \"SnowPerHourMm\": 0.0, \"WindSpeedMps\": 0.0}"))]
+    pub following: Weather,
+    pub change_left_sec: f32,
+    #[field(default = read("{\"ChangeSec\": 20.0, \"CloudColor\": [0.72, 0.98, 1.45], \"CloudCoverRatio\": 0.0, \"CloudTransmittanceRatio\": 0.5, \"DustDensityPerM\": 0.0, \"FogDensityPerM\": 0.0, \"GroundWetnessRatio\": null, \"LightningsPerSec\": 0.0, \"PuddleFillRatio\": null, \"RainPerHourMm\": 0.0, \"SnowCoverRatio\": null, \"SnowPerHourMm\": 0.0, \"WindSpeedMps\": 0.0}"))]
+    pub now: Weather,
+    pub age_sec: f64,
+    #[field(default = 1.0)]
+    pub gust_scale: f32,
+    #[field(default = 1.0)]
+    pub spell_scale: f32,
     pub ground_wetness_ratio: f32,
     pub puddle_fill_ratio: f32,
     pub snow_cover_ratio: f32,
     pub rain_travel_m: Vec3,
     pub snow_travel_m: Vec3,
     pub air_travel_m: Vec3,
+    pub cloud_travel_m: Vec3,
+    pub cloud_velocity_mps: Vec3,
     pub rain_velocity_mps: Vec3,
     pub snow_velocity_mps: Vec3,
     pub wind_velocity_mps: Vec3,
@@ -2369,11 +2907,11 @@ pub struct Workbench {
     #[doc = "How long the key is held"]
     #[field(default = 1.0)]
     pub build_sec: f32,
-    pub stats: Vec<BenchStat>,
-    pub parts: Vec<BenchPart>,
+    pub stats: Vec<elements::BenchStat>,
+    pub parts: Vec<elements::BenchPart>,
 }
 
-#[doc = "What a first-person camera shows of the weapon its character has equipped; looks only, spawned under the camera from the weapon's first_person_model prefab."]
+#[doc = "What a first-person camera shows of the weapon its character has equipped; looks only, spawned under the camera from the weapon's FirstPersonModel prefab."]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct FirstPersonModel {
     #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
@@ -2385,16 +2923,16 @@ pub struct FirstPersonModel {
 #[doc = "First-person sample ball fired by a ProjectileLauncher; removed when its lifetime runs out."]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Projectile {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
+    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), replicated())]
     pub launcher: EntityRef,
     pub remaining_lifetime_sec: f32,
     pub shot_number: u32,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), read_only)]
+    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), read_only, replicated())]
     pub first_hit: EntityRef,
-    #[field(read_only)]
+    #[field(read_only, replicated())]
     pub hit_position: WorldPosition,
     #[doc = "Away from what it hit"]
-    #[field(read_only)]
+    #[field(read_only, replicated())]
     pub hit_normal: Vec3,
     #[doc = "This machine has shown the impact effect"]
     #[field(read_only)]
@@ -2424,15 +2962,15 @@ pub struct ProjectileLauncher {
     pub impact_effect: PrefabPath,
     #[field(read_only)]
     pub cooldown_remaining_sec: f32,
-    #[field(read_only)]
+    #[field(read_only, replicated(owner))]
     pub shots_fired: u32,
     #[doc = "Eye position at the last shot"]
-    #[field(read_only)]
+    #[field(read_only, replicated(owner))]
     pub aim_position: WorldPosition,
     #[doc = "Direction of the last shot"]
-    #[field(read_only)]
+    #[field(read_only, replicated(owner))]
     pub aim_direction: Vec3,
-    #[doc = "Shots the host has made a ball for; it catches up with ShotsFired"]
+    #[doc = "Shots that a ball was made for; it catches up with ShotsFired"]
     #[field(read_only)]
     pub shots_launched: u32,
 }
@@ -2467,7 +3005,7 @@ pub struct Chaser {
     #[doc = "Height above the body's origin of the ray that looks for a door."]
     #[field(default = 1.0)]
     pub door_handle_height_m: f64,
-    #[field(default = read("{\"duration_sec\": 2.0, \"elapsed_sec\": 0.0, \"repeating\": false}"))]
+    #[field(default = read("{\"DurationSec\": 2.0, \"ElapsedSec\": 0.0, \"Repeating\": false}"))]
     pub restart_timer: GameTimer,
     #[field(default = read("\"00000000-0000-0000-0000-000000000000\""), read_only)]
     pub patrol_stop: EntityRef,
@@ -2586,355 +3124,372 @@ pub struct FallRespawnPending {}
 pub fn register(world: &mut World, module: &str) {
     match module {
         "showcase" => {
-            world.register::<PostProcess>();
-            world.register::<PostProcessVolume>();
-            world.register::<Fog>();
-            world.register::<SkyAtmosphere>();
-            world.register::<Toon>();
-            world.register::<RigidBody>();
-            world.register::<RigidBodyRuntime>();
-            world.register::<LockedAxes>();
-            world.register::<Collider>();
-            world.register::<CharacterController>();
-            world.register::<CharacterMoveInput>();
-            world.register::<CharacterExternalControl>();
-            world.register::<CharacterControllerRuntime>();
-            world.register::<Ragdoll>();
-            world.register::<RagdollRuntime>();
-            world.register::<Sensor>();
-            world.register::<SensorRuntime>();
-            world.register::<SkinnedMesh>();
-            world.register::<LeaderPose>();
-            world.register::<Animator>();
-            world.register::<AnimationClipPlayer>();
-            world.register::<AnimationGraphPlayer>();
-            world.register::<FootPlacementRuntime>();
-            world.register::<LocomotionInputRuntime>();
-            world.register::<LookAtIk>();
-            world.register::<HandIk>();
-            world.register::<Expression>();
-            world.register::<SpringBone>();
-            world.register::<AnimatorRuntime>();
-            world.register::<SkinnedMeshRuntime>();
-            world.register::<SpringBoneRuntime>();
-            world.register::<AnimationCacheRuntime>();
-            world.register::<ThirdPersonCamera>();
-            world.register::<ThirdPersonCameraRuntime>();
-            world.register::<FirstPersonCamera>();
-            world.register::<FirstPersonCameraRuntime>();
-            world.register::<FixedAngleCamera>();
-            world.register::<CameraShake>();
-            world.register::<CameraShakeRuntime>();
-            world.register::<Player>();
-            world.register::<PlayerRuntime>();
-            world.register::<PlayerStart>();
-            world.register::<GameStart>();
-            world.register::<DespawnOnExit>();
-            world.register::<Saved>();
-            world.register::<Interactable>();
-            world.register::<InteractableRuntime>();
-            world.register::<Interactor>();
-            world.register::<InteractorAffordances>();
-            world.register::<InteractorRuntime>();
-            world.register::<KinematicMover>();
-            world.register::<KinematicMoverRuntime>();
-            world.register::<NavigationSurface>();
-            world.register::<NavigationObstacle>();
-            world.register::<NavigationAgent>();
-            world.register::<NavigationAgentRuntime>();
-            world.register::<Perception>();
-            world.register::<Perceivable>();
-            world.register::<PerceptionRuntime>();
-            world.register::<AiController>();
-            world.register::<Behavior>();
-            world.register::<BehaviorRuntime>();
-            world.register::<River>();
-            world.register::<RiverRuntime>();
-            world.register::<StillWater>();
-            world.register::<Sea>();
-            world.register::<SeaRuntime>();
-            world.register::<SeaShore>();
-            world.register::<SeaShoreRuntime>();
-            world.register::<WaterSplash>();
-            world.register::<WaterSpray>();
-            world.register::<Weather>();
-            world.register::<WeatherRuntime>();
-            world.register::<ViewCamera>();
-            world.register::<AgedUnit>();
-            world.register::<LevelVariants>();
-            world.register::<SpellCaster>();
-            world.register::<SpellBolt>();
-            world.register::<LightPulse>();
-            world.register::<Grow>();
-            world.register::<Sway>();
-            world.register::<Expire>();
-            world.register::<SpawnAfter>();
-            world.register::<BreakAway>();
-            world.register::<CameraShot>();
-            world.register::<FilmLoop>();
-            world.register::<BagItem>();
-            world.register::<Bag>();
-            world.register::<ScheduledEvent>();
-            world.register::<ScheduleBoard>();
-            world.register::<Report>();
-            world.register::<Roster>();
-            world.register::<Hero>();
-            world.register::<HeroGear>();
-            world.register::<RosterCamera>();
-            world.register::<HeroFace>();
-            world.register::<HeroGreeting>();
-            world.register::<ScanTarget>();
-            world.register::<ScanView>();
-            world.register::<SettingsForm>();
-            world.register::<UiPage>();
-            world.register::<StoredItem>();
-            world.register::<Storage>();
-            world.register::<Workbench>();
-            world.register::<BenchLight>();
-            world.register::<BenchCamera>();
+            world.register_component::<PostProcess>();
+            world.register_component::<PostProcessVolume>();
+            world.register_component::<Fog>();
+            world.register_component::<SkyAtmosphere>();
+            world.register_component::<SkyColors>();
+            world.register_component::<Toon>();
+            world.register_component::<RigidBody>();
+            world.register_component::<RigidBodyRuntime>();
+            world.register_component::<LockedAxes>();
+            world.register_component::<Collider>();
+            world.register_component::<CharacterController>();
+            world.register_component::<CharacterMoveInput>();
+            world.register_component::<CharacterExternalControl>();
+            world.register_component::<CharacterControllerRuntime>();
+            world.register_component::<Ragdoll>();
+            world.register_component::<RagdollRuntime>();
+            world.register_component::<Sensor>();
+            world.register_component::<SensorRuntime>();
+            world.register_component::<SkinnedMesh>();
+            world.register_component::<LeaderPose>();
+            world.register_component::<Animator>();
+            world.register_component::<AnimationClipPlayer>();
+            world.register_component::<AnimationGraphPlayer>();
+            world.register_component::<FootPlacementRuntime>();
+            world.register_component::<LocomotionInputRuntime>();
+            world.register_component::<LookAtIk>();
+            world.register_component::<HandIk>();
+            world.register_component::<Expression>();
+            world.register_component::<SpringBone>();
+            world.register_component::<AnimatorRuntime>();
+            world.register_component::<SkinnedMeshRuntime>();
+            world.register_component::<SpringBoneRuntime>();
+            world.register_component::<AnimationCacheRuntime>();
+            world.register_component::<ClothRuntime>();
+            world.register_component::<ThirdPersonCamera>();
+            world.register_component::<ThirdPersonCameraRuntime>();
+            world.register_component::<FirstPersonCamera>();
+            world.register_component::<FirstPersonCameraRuntime>();
+            world.register_component::<FixedAngleCamera>();
+            world.register_component::<CameraShake>();
+            world.register_component::<CameraShakeRuntime>();
+            world.register_component::<Player>();
+            world.register_component::<PlayerRuntime>();
+            world.register_component::<PlayerStart>();
+            world.register_component::<GameStart>();
+            world.register_component::<DespawnOnExit>();
+            world.register_component::<Saved>();
+            world.register_component::<Interactable>();
+            world.register_component::<InteractableRuntime>();
+            world.register_component::<Interactor>();
+            world.register_component::<InteractorOverrides>();
+            world.register_component::<InteractorRuntime>();
+            world.register_component::<KinematicMover>();
+            world.register_component::<KinematicMoverRuntime>();
+            world.register_component::<NavigationSurface>();
+            world.register_component::<NavigationObstacle>();
+            world.register_component::<NavigationAgent>();
+            world.register_component::<NavigationAgentRuntime>();
+            world.register_component::<Perception>();
+            world.register_component::<Perceivable>();
+            world.register_component::<PerceptionRuntime>();
+            world.register_component::<AiController>();
+            world.register_component::<Behavior>();
+            world.register_component::<BehaviorRuntime>();
+            world.register_component::<River>();
+            world.register_component::<RiverRuntime>();
+            world.register_component::<StillWater>();
+            world.register_component::<Sea>();
+            world.register_component::<SeaRuntime>();
+            world.register_component::<SeaShore>();
+            world.register_component::<SeaShoreRuntime>();
+            world.register_component::<WaterSplash>();
+            world.register_component::<WaterSpray>();
+            world.register_component::<GroundCover>();
+            world.register_component::<Terrain>();
+            world.register_component::<Weather>();
+            world.register_component::<WeatherRuntime>();
+            world.register_component::<ViewCamera>();
+            world.register_component::<AgedUnit>();
+            world.register_component::<LevelVariants>();
+            world.register_component::<SpellCaster>();
+            world.register_component::<SpellBolt>();
+            world.register_component::<LightPulse>();
+            world.register_component::<Grow>();
+            world.register_component::<Sway>();
+            world.register_component::<Expire>();
+            world.register_component::<SpawnAfter>();
+            world.register_component::<BreakAway>();
+            world.register_component::<CameraShot>();
+            world.register_component::<FilmLoop>();
+            world.register_component::<BagItem>();
+            world.register_component::<Bag>();
+            world.register_component::<ScheduledEvent>();
+            world.register_component::<ScheduleBoard>();
+            world.register_component::<Report>();
+            world.register_component::<Roster>();
+            world.register_component::<Hero>();
+            world.register_component::<HeroGear>();
+            world.register_component::<RosterCamera>();
+            world.register_component::<HeroFace>();
+            world.register_component::<HeroGreeting>();
+            world.register_component::<ScanTarget>();
+            world.register_component::<ScanView>();
+            world.register_component::<SettingsForm>();
+            world.register_component::<UiPage>();
+            world.register_component::<StoredItem>();
+            world.register_component::<Storage>();
+            world.register_component::<Workbench>();
+            world.register_component::<BenchLight>();
+            world.register_component::<BenchCamera>();
+            world.register_component::<WeatherPicker>();
         }
         "first_person_sample" => {
-            world.register::<PostProcess>();
-            world.register::<PostProcessVolume>();
-            world.register::<Fog>();
-            world.register::<SkyAtmosphere>();
-            world.register::<Toon>();
-            world.register::<RigidBody>();
-            world.register::<RigidBodyRuntime>();
-            world.register::<LockedAxes>();
-            world.register::<Collider>();
-            world.register::<CharacterController>();
-            world.register::<CharacterMoveInput>();
-            world.register::<CharacterExternalControl>();
-            world.register::<CharacterControllerRuntime>();
-            world.register::<Ragdoll>();
-            world.register::<RagdollRuntime>();
-            world.register::<Sensor>();
-            world.register::<SensorRuntime>();
-            world.register::<SkinnedMesh>();
-            world.register::<LeaderPose>();
-            world.register::<Animator>();
-            world.register::<AnimationClipPlayer>();
-            world.register::<AnimationGraphPlayer>();
-            world.register::<FootPlacementRuntime>();
-            world.register::<LocomotionInputRuntime>();
-            world.register::<LookAtIk>();
-            world.register::<HandIk>();
-            world.register::<Expression>();
-            world.register::<SpringBone>();
-            world.register::<AnimatorRuntime>();
-            world.register::<SkinnedMeshRuntime>();
-            world.register::<SpringBoneRuntime>();
-            world.register::<AnimationCacheRuntime>();
-            world.register::<ThirdPersonCamera>();
-            world.register::<ThirdPersonCameraRuntime>();
-            world.register::<FirstPersonCamera>();
-            world.register::<FirstPersonCameraRuntime>();
-            world.register::<FixedAngleCamera>();
-            world.register::<CameraShake>();
-            world.register::<CameraShakeRuntime>();
-            world.register::<Player>();
-            world.register::<PlayerRuntime>();
-            world.register::<PlayerStart>();
-            world.register::<GameStart>();
-            world.register::<DespawnOnExit>();
-            world.register::<Saved>();
-            world.register::<Interactable>();
-            world.register::<InteractableRuntime>();
-            world.register::<Interactor>();
-            world.register::<InteractorAffordances>();
-            world.register::<InteractorRuntime>();
-            world.register::<KinematicMover>();
-            world.register::<KinematicMoverRuntime>();
-            world.register::<NavigationSurface>();
-            world.register::<NavigationObstacle>();
-            world.register::<NavigationAgent>();
-            world.register::<NavigationAgentRuntime>();
-            world.register::<Perception>();
-            world.register::<Perceivable>();
-            world.register::<PerceptionRuntime>();
-            world.register::<AiController>();
-            world.register::<Behavior>();
-            world.register::<BehaviorRuntime>();
-            world.register::<River>();
-            world.register::<RiverRuntime>();
-            world.register::<StillWater>();
-            world.register::<Sea>();
-            world.register::<SeaRuntime>();
-            world.register::<SeaShore>();
-            world.register::<SeaShoreRuntime>();
-            world.register::<WaterSplash>();
-            world.register::<WaterSpray>();
-            world.register::<Weather>();
-            world.register::<WeatherRuntime>();
-            world.register::<WeaponHolder>();
-            world.register::<ProjectileLauncher>();
-            world.register::<FirstPersonModel>();
-            world.register::<Projectile>();
+            world.register_component::<PostProcess>();
+            world.register_component::<PostProcessVolume>();
+            world.register_component::<Fog>();
+            world.register_component::<SkyAtmosphere>();
+            world.register_component::<SkyColors>();
+            world.register_component::<Toon>();
+            world.register_component::<RigidBody>();
+            world.register_component::<RigidBodyRuntime>();
+            world.register_component::<LockedAxes>();
+            world.register_component::<Collider>();
+            world.register_component::<CharacterController>();
+            world.register_component::<CharacterMoveInput>();
+            world.register_component::<CharacterExternalControl>();
+            world.register_component::<CharacterControllerRuntime>();
+            world.register_component::<Ragdoll>();
+            world.register_component::<RagdollRuntime>();
+            world.register_component::<Sensor>();
+            world.register_component::<SensorRuntime>();
+            world.register_component::<SkinnedMesh>();
+            world.register_component::<LeaderPose>();
+            world.register_component::<Animator>();
+            world.register_component::<AnimationClipPlayer>();
+            world.register_component::<AnimationGraphPlayer>();
+            world.register_component::<FootPlacementRuntime>();
+            world.register_component::<LocomotionInputRuntime>();
+            world.register_component::<LookAtIk>();
+            world.register_component::<HandIk>();
+            world.register_component::<Expression>();
+            world.register_component::<SpringBone>();
+            world.register_component::<AnimatorRuntime>();
+            world.register_component::<SkinnedMeshRuntime>();
+            world.register_component::<SpringBoneRuntime>();
+            world.register_component::<AnimationCacheRuntime>();
+            world.register_component::<ClothRuntime>();
+            world.register_component::<ThirdPersonCamera>();
+            world.register_component::<ThirdPersonCameraRuntime>();
+            world.register_component::<FirstPersonCamera>();
+            world.register_component::<FirstPersonCameraRuntime>();
+            world.register_component::<FixedAngleCamera>();
+            world.register_component::<CameraShake>();
+            world.register_component::<CameraShakeRuntime>();
+            world.register_component::<Player>();
+            world.register_component::<PlayerRuntime>();
+            world.register_component::<PlayerStart>();
+            world.register_component::<GameStart>();
+            world.register_component::<DespawnOnExit>();
+            world.register_component::<Saved>();
+            world.register_component::<Interactable>();
+            world.register_component::<InteractableRuntime>();
+            world.register_component::<Interactor>();
+            world.register_component::<InteractorOverrides>();
+            world.register_component::<InteractorRuntime>();
+            world.register_component::<KinematicMover>();
+            world.register_component::<KinematicMoverRuntime>();
+            world.register_component::<NavigationSurface>();
+            world.register_component::<NavigationObstacle>();
+            world.register_component::<NavigationAgent>();
+            world.register_component::<NavigationAgentRuntime>();
+            world.register_component::<Perception>();
+            world.register_component::<Perceivable>();
+            world.register_component::<PerceptionRuntime>();
+            world.register_component::<AiController>();
+            world.register_component::<Behavior>();
+            world.register_component::<BehaviorRuntime>();
+            world.register_component::<River>();
+            world.register_component::<RiverRuntime>();
+            world.register_component::<StillWater>();
+            world.register_component::<Sea>();
+            world.register_component::<SeaRuntime>();
+            world.register_component::<SeaShore>();
+            world.register_component::<SeaShoreRuntime>();
+            world.register_component::<WaterSplash>();
+            world.register_component::<WaterSpray>();
+            world.register_component::<GroundCover>();
+            world.register_component::<Terrain>();
+            world.register_component::<Weather>();
+            world.register_component::<WeatherRuntime>();
+            world.register_component::<WeaponHolder>();
+            world.register_component::<ProjectileLauncher>();
+            world.register_component::<FirstPersonModel>();
+            world.register_component::<Projectile>();
         }
         "horror_sample" => {
-            world.register::<PostProcess>();
-            world.register::<PostProcessVolume>();
-            world.register::<Fog>();
-            world.register::<SkyAtmosphere>();
-            world.register::<Toon>();
-            world.register::<RigidBody>();
-            world.register::<RigidBodyRuntime>();
-            world.register::<LockedAxes>();
-            world.register::<Collider>();
-            world.register::<CharacterController>();
-            world.register::<CharacterMoveInput>();
-            world.register::<CharacterExternalControl>();
-            world.register::<CharacterControllerRuntime>();
-            world.register::<Ragdoll>();
-            world.register::<RagdollRuntime>();
-            world.register::<Sensor>();
-            world.register::<SensorRuntime>();
-            world.register::<SkinnedMesh>();
-            world.register::<LeaderPose>();
-            world.register::<Animator>();
-            world.register::<AnimationClipPlayer>();
-            world.register::<AnimationGraphPlayer>();
-            world.register::<FootPlacementRuntime>();
-            world.register::<LocomotionInputRuntime>();
-            world.register::<LookAtIk>();
-            world.register::<HandIk>();
-            world.register::<Expression>();
-            world.register::<SpringBone>();
-            world.register::<AnimatorRuntime>();
-            world.register::<SkinnedMeshRuntime>();
-            world.register::<SpringBoneRuntime>();
-            world.register::<AnimationCacheRuntime>();
-            world.register::<ThirdPersonCamera>();
-            world.register::<ThirdPersonCameraRuntime>();
-            world.register::<FirstPersonCamera>();
-            world.register::<FirstPersonCameraRuntime>();
-            world.register::<FixedAngleCamera>();
-            world.register::<CameraShake>();
-            world.register::<CameraShakeRuntime>();
-            world.register::<Player>();
-            world.register::<PlayerRuntime>();
-            world.register::<PlayerStart>();
-            world.register::<GameStart>();
-            world.register::<DespawnOnExit>();
-            world.register::<Saved>();
-            world.register::<Interactable>();
-            world.register::<InteractableRuntime>();
-            world.register::<Interactor>();
-            world.register::<InteractorAffordances>();
-            world.register::<InteractorRuntime>();
-            world.register::<KinematicMover>();
-            world.register::<KinematicMoverRuntime>();
-            world.register::<NavigationSurface>();
-            world.register::<NavigationObstacle>();
-            world.register::<NavigationAgent>();
-            world.register::<NavigationAgentRuntime>();
-            world.register::<Perception>();
-            world.register::<Perceivable>();
-            world.register::<PerceptionRuntime>();
-            world.register::<AiController>();
-            world.register::<Behavior>();
-            world.register::<BehaviorRuntime>();
-            world.register::<River>();
-            world.register::<RiverRuntime>();
-            world.register::<StillWater>();
-            world.register::<Sea>();
-            world.register::<SeaRuntime>();
-            world.register::<SeaShore>();
-            world.register::<SeaShoreRuntime>();
-            world.register::<WaterSplash>();
-            world.register::<WaterSpray>();
-            world.register::<Weather>();
-            world.register::<WeatherRuntime>();
-            world.register::<ExitZone>();
-            world.register::<KeyPickup>();
-            world.register::<KeyRing>();
-            world.register::<Door>();
-            world.register::<Drawer>();
-            world.register::<Memo>();
-            world.register::<MemoLog>();
-            world.register::<ChaserStart>();
-            world.register::<ChaserPatrolPoint>();
-            world.register::<Chaser>();
-            world.register::<RunningNoise>();
-            world.register::<HidingSpot>();
+            world.register_component::<PostProcess>();
+            world.register_component::<PostProcessVolume>();
+            world.register_component::<Fog>();
+            world.register_component::<SkyAtmosphere>();
+            world.register_component::<SkyColors>();
+            world.register_component::<Toon>();
+            world.register_component::<RigidBody>();
+            world.register_component::<RigidBodyRuntime>();
+            world.register_component::<LockedAxes>();
+            world.register_component::<Collider>();
+            world.register_component::<CharacterController>();
+            world.register_component::<CharacterMoveInput>();
+            world.register_component::<CharacterExternalControl>();
+            world.register_component::<CharacterControllerRuntime>();
+            world.register_component::<Ragdoll>();
+            world.register_component::<RagdollRuntime>();
+            world.register_component::<Sensor>();
+            world.register_component::<SensorRuntime>();
+            world.register_component::<SkinnedMesh>();
+            world.register_component::<LeaderPose>();
+            world.register_component::<Animator>();
+            world.register_component::<AnimationClipPlayer>();
+            world.register_component::<AnimationGraphPlayer>();
+            world.register_component::<FootPlacementRuntime>();
+            world.register_component::<LocomotionInputRuntime>();
+            world.register_component::<LookAtIk>();
+            world.register_component::<HandIk>();
+            world.register_component::<Expression>();
+            world.register_component::<SpringBone>();
+            world.register_component::<AnimatorRuntime>();
+            world.register_component::<SkinnedMeshRuntime>();
+            world.register_component::<SpringBoneRuntime>();
+            world.register_component::<AnimationCacheRuntime>();
+            world.register_component::<ClothRuntime>();
+            world.register_component::<ThirdPersonCamera>();
+            world.register_component::<ThirdPersonCameraRuntime>();
+            world.register_component::<FirstPersonCamera>();
+            world.register_component::<FirstPersonCameraRuntime>();
+            world.register_component::<FixedAngleCamera>();
+            world.register_component::<CameraShake>();
+            world.register_component::<CameraShakeRuntime>();
+            world.register_component::<Player>();
+            world.register_component::<PlayerRuntime>();
+            world.register_component::<PlayerStart>();
+            world.register_component::<GameStart>();
+            world.register_component::<DespawnOnExit>();
+            world.register_component::<Saved>();
+            world.register_component::<Interactable>();
+            world.register_component::<InteractableRuntime>();
+            world.register_component::<Interactor>();
+            world.register_component::<InteractorOverrides>();
+            world.register_component::<InteractorRuntime>();
+            world.register_component::<KinematicMover>();
+            world.register_component::<KinematicMoverRuntime>();
+            world.register_component::<NavigationSurface>();
+            world.register_component::<NavigationObstacle>();
+            world.register_component::<NavigationAgent>();
+            world.register_component::<NavigationAgentRuntime>();
+            world.register_component::<Perception>();
+            world.register_component::<Perceivable>();
+            world.register_component::<PerceptionRuntime>();
+            world.register_component::<AiController>();
+            world.register_component::<Behavior>();
+            world.register_component::<BehaviorRuntime>();
+            world.register_component::<River>();
+            world.register_component::<RiverRuntime>();
+            world.register_component::<StillWater>();
+            world.register_component::<Sea>();
+            world.register_component::<SeaRuntime>();
+            world.register_component::<SeaShore>();
+            world.register_component::<SeaShoreRuntime>();
+            world.register_component::<WaterSplash>();
+            world.register_component::<WaterSpray>();
+            world.register_component::<GroundCover>();
+            world.register_component::<Terrain>();
+            world.register_component::<Weather>();
+            world.register_component::<WeatherRuntime>();
+            world.register_component::<ExitZone>();
+            world.register_component::<KeyPickup>();
+            world.register_component::<KeyRing>();
+            world.register_component::<Door>();
+            world.register_component::<Drawer>();
+            world.register_component::<Memo>();
+            world.register_component::<MemoLog>();
+            world.register_component::<ChaserStart>();
+            world.register_component::<ChaserPatrolPoint>();
+            world.register_component::<Chaser>();
+            world.register_component::<RunningNoise>();
+            world.register_component::<HidingSpot>();
         }
         "third_person_sample" => {
-            world.register::<PostProcess>();
-            world.register::<PostProcessVolume>();
-            world.register::<Fog>();
-            world.register::<SkyAtmosphere>();
-            world.register::<Toon>();
-            world.register::<RigidBody>();
-            world.register::<RigidBodyRuntime>();
-            world.register::<LockedAxes>();
-            world.register::<Collider>();
-            world.register::<CharacterController>();
-            world.register::<CharacterMoveInput>();
-            world.register::<CharacterExternalControl>();
-            world.register::<CharacterControllerRuntime>();
-            world.register::<Ragdoll>();
-            world.register::<RagdollRuntime>();
-            world.register::<Sensor>();
-            world.register::<SensorRuntime>();
-            world.register::<SkinnedMesh>();
-            world.register::<LeaderPose>();
-            world.register::<Animator>();
-            world.register::<AnimationClipPlayer>();
-            world.register::<AnimationGraphPlayer>();
-            world.register::<FootPlacementRuntime>();
-            world.register::<LocomotionInputRuntime>();
-            world.register::<LookAtIk>();
-            world.register::<HandIk>();
-            world.register::<Expression>();
-            world.register::<SpringBone>();
-            world.register::<AnimatorRuntime>();
-            world.register::<SkinnedMeshRuntime>();
-            world.register::<SpringBoneRuntime>();
-            world.register::<AnimationCacheRuntime>();
-            world.register::<ThirdPersonCamera>();
-            world.register::<ThirdPersonCameraRuntime>();
-            world.register::<FirstPersonCamera>();
-            world.register::<FirstPersonCameraRuntime>();
-            world.register::<FixedAngleCamera>();
-            world.register::<CameraShake>();
-            world.register::<CameraShakeRuntime>();
-            world.register::<Player>();
-            world.register::<PlayerRuntime>();
-            world.register::<PlayerStart>();
-            world.register::<GameStart>();
-            world.register::<DespawnOnExit>();
-            world.register::<Saved>();
-            world.register::<Interactable>();
-            world.register::<InteractableRuntime>();
-            world.register::<Interactor>();
-            world.register::<InteractorAffordances>();
-            world.register::<InteractorRuntime>();
-            world.register::<KinematicMover>();
-            world.register::<KinematicMoverRuntime>();
-            world.register::<NavigationSurface>();
-            world.register::<NavigationObstacle>();
-            world.register::<NavigationAgent>();
-            world.register::<NavigationAgentRuntime>();
-            world.register::<Perception>();
-            world.register::<Perceivable>();
-            world.register::<PerceptionRuntime>();
-            world.register::<AiController>();
-            world.register::<Behavior>();
-            world.register::<BehaviorRuntime>();
-            world.register::<River>();
-            world.register::<RiverRuntime>();
-            world.register::<StillWater>();
-            world.register::<Sea>();
-            world.register::<SeaRuntime>();
-            world.register::<SeaShore>();
-            world.register::<SeaShoreRuntime>();
-            world.register::<WaterSplash>();
-            world.register::<WaterSpray>();
-            world.register::<Weather>();
-            world.register::<WeatherRuntime>();
-            world.register::<FallRespawn>();
-            world.register::<FallRespawnPending>();
+            world.register_component::<PostProcess>();
+            world.register_component::<PostProcessVolume>();
+            world.register_component::<Fog>();
+            world.register_component::<SkyAtmosphere>();
+            world.register_component::<SkyColors>();
+            world.register_component::<Toon>();
+            world.register_component::<RigidBody>();
+            world.register_component::<RigidBodyRuntime>();
+            world.register_component::<LockedAxes>();
+            world.register_component::<Collider>();
+            world.register_component::<CharacterController>();
+            world.register_component::<CharacterMoveInput>();
+            world.register_component::<CharacterExternalControl>();
+            world.register_component::<CharacterControllerRuntime>();
+            world.register_component::<Ragdoll>();
+            world.register_component::<RagdollRuntime>();
+            world.register_component::<Sensor>();
+            world.register_component::<SensorRuntime>();
+            world.register_component::<SkinnedMesh>();
+            world.register_component::<LeaderPose>();
+            world.register_component::<Animator>();
+            world.register_component::<AnimationClipPlayer>();
+            world.register_component::<AnimationGraphPlayer>();
+            world.register_component::<FootPlacementRuntime>();
+            world.register_component::<LocomotionInputRuntime>();
+            world.register_component::<LookAtIk>();
+            world.register_component::<HandIk>();
+            world.register_component::<Expression>();
+            world.register_component::<SpringBone>();
+            world.register_component::<AnimatorRuntime>();
+            world.register_component::<SkinnedMeshRuntime>();
+            world.register_component::<SpringBoneRuntime>();
+            world.register_component::<AnimationCacheRuntime>();
+            world.register_component::<ClothRuntime>();
+            world.register_component::<ThirdPersonCamera>();
+            world.register_component::<ThirdPersonCameraRuntime>();
+            world.register_component::<FirstPersonCamera>();
+            world.register_component::<FirstPersonCameraRuntime>();
+            world.register_component::<FixedAngleCamera>();
+            world.register_component::<CameraShake>();
+            world.register_component::<CameraShakeRuntime>();
+            world.register_component::<Player>();
+            world.register_component::<PlayerRuntime>();
+            world.register_component::<PlayerStart>();
+            world.register_component::<GameStart>();
+            world.register_component::<DespawnOnExit>();
+            world.register_component::<Saved>();
+            world.register_component::<Interactable>();
+            world.register_component::<InteractableRuntime>();
+            world.register_component::<Interactor>();
+            world.register_component::<InteractorOverrides>();
+            world.register_component::<InteractorRuntime>();
+            world.register_component::<KinematicMover>();
+            world.register_component::<KinematicMoverRuntime>();
+            world.register_component::<NavigationSurface>();
+            world.register_component::<NavigationObstacle>();
+            world.register_component::<NavigationAgent>();
+            world.register_component::<NavigationAgentRuntime>();
+            world.register_component::<Perception>();
+            world.register_component::<Perceivable>();
+            world.register_component::<PerceptionRuntime>();
+            world.register_component::<AiController>();
+            world.register_component::<Behavior>();
+            world.register_component::<BehaviorRuntime>();
+            world.register_component::<River>();
+            world.register_component::<RiverRuntime>();
+            world.register_component::<StillWater>();
+            world.register_component::<Sea>();
+            world.register_component::<SeaRuntime>();
+            world.register_component::<SeaShore>();
+            world.register_component::<SeaShoreRuntime>();
+            world.register_component::<WaterSplash>();
+            world.register_component::<WaterSpray>();
+            world.register_component::<GroundCover>();
+            world.register_component::<Terrain>();
+            world.register_component::<Weather>();
+            world.register_component::<WeatherRuntime>();
+            world.register_component::<FallRespawn>();
+            world.register_component::<FallRespawnPending>();
         }
         _ => {}
     }
