@@ -1,5 +1,5 @@
 use rapier_trial::character::{Character, STEP_UP_M};
-use rapier_trial::ragdoll::{WorldSettings, new_world};
+use rapier_trial::ragdoll::new_world;
 use rapier_trial::rapier::prelude::*;
 use rapier_trial::starts::TICKS_PER_SEC;
 use rapier_trial::terrain::{hills, terrain};
@@ -8,7 +8,7 @@ const WALK: Vector = Vector::new(0.0, 0.0, -1.6);
 const RUN: Vector = Vector::new(0.0, 0.0, -4.0);
 
 fn world_with(boxes: &[([Real; 3], [Real; 3])]) -> PhysicsWorld {
-    let mut world = new_world(WorldSettings::default());
+    let mut world = new_world();
     world.insert_collider(ColliderBuilder::cuboid(50.0, 0.5, 50.0).translation(Vector::new(0.0, -0.5, 0.0)), None);
     for (half, center) in boxes {
         let collider = ColliderBuilder::cuboid(half[0], half[1], half[2]);
@@ -32,9 +32,9 @@ fn walk(world: &mut PhysicsWorld, character: &mut Character, velocity: Vector, s
 fn walks_at_the_speed_asked_for_in_every_direction_and_keeps_its_height() {
     for height in [0.0, 1.3, 137.7, 2049.1] {
         for direction in 0..24 {
-            let (x, z) = (direction as Real * 0.2618).sin_cos();
-            let velocity = Vector::new(x, 0.0, z) * (1.6 + 0.1 * direction as Real);
-            let mut world = new_world(WorldSettings::default());
+            let (x, z) = (Real::from(direction) * 0.2618).sin_cos();
+            let velocity = Vector::new(x, 0.0, z) * (1.6 + 0.1 * Real::from(direction));
+            let mut world = new_world();
             let floor = ColliderBuilder::cuboid(50.0, 0.5, 50.0).translation(Vector::new(0.0, height - 0.5, 0.0));
             world.insert_collider(floor, None);
             world.step();
@@ -137,7 +137,7 @@ fn rides_lifts_and_moving_platforms() {
             [(0.0, 1.0, 0.0), (1.5, 0.0, 0.0), (0.5, -0.4, 0.5), (3.7, 0.0, -2.9), (0.0, -3.0, 0.0), (0.0, 3.0, 0.0)]
         {
             let velocity = Vector::new(x, y, z);
-            let mut world = new_world(WorldSettings::default());
+            let mut world = new_world();
             let top = Vector::new(0.0, height, 0.0);
             let body = RigidBodyBuilder::kinematic_velocity_based().translation(top - Vector::Y * 0.1).linvel(velocity);
             world.insert(body, ColliderBuilder::cuboid(1.5, 0.1, 1.5));
@@ -168,7 +168,7 @@ fn pushes_a_crate_but_not_a_car() {
 
 #[test]
 fn runs_over_hills_without_getting_stuck() {
-    let mut world = new_world(WorldSettings::default());
+    let mut world = new_world();
     world.insert_collider(terrain(257, 256.0, hills), None);
     world.step();
     let mut character = Character::standing_at(Vector::new(0.0, hills(0.0, 60.0) + 0.05, 60.0));
@@ -183,7 +183,7 @@ fn runs_over_hills_without_getting_stuck() {
 
 #[test]
 fn turns_with_a_carousel() {
-    let mut world = new_world(WorldSettings::default());
+    let mut world = new_world();
     let body = RigidBodyBuilder::kinematic_velocity_based().angvel(Vector::Y * 1.5);
     let (body, _) = world.insert(body, ColliderBuilder::cylinder(0.1, 4.0));
     world.step();

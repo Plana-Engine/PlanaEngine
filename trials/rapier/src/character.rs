@@ -10,9 +10,6 @@ pub const STEP_UP_M: Real = 0.42;
 const SNAP_TO_GROUND_M: Real = 0.45;
 const MASS_KG: Real = 75.0;
 const GAP_M: Real = 0.02;
-/// Lifted this much before a move, and snapped back after it. With the feet exactly on a level floor, rounding decides
-/// whether Rapier takes the floor for a slope to stand still on, and then the character stops for a tick.
-const CLEAR_OF_FLOOR_M: Real = 1e-3;
 const GRAVITY_SCALE: Real = 1.25;
 const TICK_SEC: Real = 1.0 / TICKS_PER_SEC as Real;
 
@@ -37,8 +34,8 @@ impl Character {
                     min_width: CharacterLength::Absolute(0.15),
                     include_dynamic_bodies: false,
                 }),
-                max_slope_climb_angle: 45.0_f64.to_radians() as Real,
-                min_slope_slide_angle: 45.0_f64.to_radians() as Real,
+                max_slope_climb_angle: 45.0_f64.to_radians(),
+                min_slope_slide_angle: 45.0_f64.to_radians(),
                 snap_to_ground: Some(CharacterLength::Absolute(SNAP_TO_GROUND_M)),
                 ..KinematicCharacterController::default()
             },
@@ -73,8 +70,6 @@ impl Character {
         let mut controller = self.controller;
         if self.fall_speed < 0.0 {
             controller.snap_to_ground = None;
-        } else if self.grounded {
-            self.position += Vector::Y * CLEAR_OF_FLOOR_M;
         }
         let mut hits = Vec::new();
         let queries = queries(world, QueryFilter::default());
