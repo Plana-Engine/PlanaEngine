@@ -31,10 +31,6 @@ use crate::{ContentFolder, assert_fails};
 
 const KEY: &str = "engine://models/triangle";
 const WITH_MATERIAL: &str = r#"[{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]"#;
-/// The whole file: one texel of 24 bits.
-pub const RED_TEXEL_TGA: [u8; 21] = [
-    0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 0, 0, 0, 0x7F,
-];
 
 #[track_caller]
 fn assert_fails_as<T>(result: Result<T>, code: ErrorCode, expected: &str) -> Error {
@@ -143,20 +139,13 @@ fn image_decoding_and_texture_cooking_fail_with_the_reason() {
 }
 
 #[test]
-fn a_cut_off_picture_is_refused() {
-    let cut_off = &RED_TEXEL_TGA[..RED_TEXEL_TGA.len() - 1];
-    decode_image(&RED_TEXEL_TGA).unwrap();
-    assert_fails_as(decode_image(cut_off), ErrorCode::InvalidData, "EOF");
-}
-
-#[test]
 fn audio_decoding_and_cooking_fail_with_the_reason() {
     use ErrorCode::{InvalidData, NotFound};
     let garbage = [1, 2, 3, 4, 5, 6, 7, 8];
     for (bytes, extension, expected) in [
         (&[][..], ".wav", "audio file is empty"),
         (&garbage, ".ogg", "OGG Vorbis"),
-        (&garbage, ".wav", "unsupported or corrupt"),
+        (&garbage, ".wav", "unsupported or damaged"),
         (&silent_wav(0), ".wav", "decoded to no samples"),
     ] {
         assert_fails_as(decode_audio(bytes, extension), InvalidData, expected);

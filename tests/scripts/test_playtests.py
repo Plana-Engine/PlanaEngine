@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/ci/playtests.py (CTest `plana_playtests_test`): finding the scenarios, reading the game's JSON-RPC
+"""Test for scripts/ci/playtests.py: finding the scenarios, reading the game's JSON-RPC
 output and writing the report rows. The game runs themselves are the nightly CI step. Standard library only.
 """
 

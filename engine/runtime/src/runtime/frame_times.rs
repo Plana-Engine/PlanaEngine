@@ -8,6 +8,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::NamedEnum;
 use plana_platform::process::process_memory_bytes;
+use plana_rhi::Gpu;
 use plana_world::debug_draw::DebugDraw;
 use plana_world::scheduler::Timing;
 use plana_world::system::{System, SystemStage};
@@ -219,6 +220,10 @@ fn ms_since(start: Instant) -> f64 {
     start.elapsed().as_secs_f64() * 1000.0
 }
 
+fn megabytes(bytes: u64) -> f64 {
+    bytes as f64 / f64::from(1 << 20)
+}
+
 impl Runtime {
     pub fn frame_times(&self) -> &FrameTimes {
         &self.times
@@ -283,7 +288,7 @@ impl Runtime {
             },
             "CpuStagesMs": self.inspect_stage_times(),
             "SystemsMs": self.inspect_system_times(most_systems),
-            "Gpu": json_object! { "GraphicsActive": false },
+            "Gpu": json_object! { "GraphicsActive": self.has_graphics() },
             "AudioOutput": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
             "World": json_object! {
                 "AliveEntities": self.world.entities().count(),
@@ -291,8 +296,8 @@ impl Runtime {
                 "HotReloadEvents": stats.files_reloaded,
             },
             "Memory": json_object! {
-                "ProcessMb": process_memory_bytes()
-                    .map_or(Json::Null, |bytes| (bytes as f64 / f64::from(1 << 20)).into()),
+                "ProcessMb": process_memory_bytes().map(megabytes),
+                "GpuUsedMb": self.gpu().and_then(Gpu::used_bytes).map(megabytes),
             },
         }
     }

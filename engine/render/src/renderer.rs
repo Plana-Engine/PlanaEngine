@@ -4,10 +4,12 @@ use plana_asset::asset_manager::AssetManager;
 use plana_asset::texture::Texture;
 use plana_core::engine_assets::CLOUD_TOWERS_TEXTURE;
 use plana_core::error::Result;
+use plana_core::json::Json;
+use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture};
+use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
 
 use crate::assets::{GpuAssets, SlotFinder};
 use crate::camera::Projection;
@@ -28,6 +30,7 @@ use crate::passes::occlusion_culling::{OcclusionCounts, OcclusionCulling};
 use crate::passes::particle_refraction::{ParticleRefraction, SHIFT_FORMAT};
 use crate::passes::particles::{ParticleSource, Particles, transparent_items};
 use crate::passes::precipitation::{Precipitation, falling_drops};
+use crate::passes::present::Present;
 use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
 use crate::passes::rect_light_visibility::{RectLightVisibility, RectLightVisibilityTargets};
@@ -192,6 +195,10 @@ pub struct Renderer {
     targets: Targets,
     /// The window of the tools, once they draw one.
     window: Option<TargetTexture>,
+    /// The tools were drawn after the scene.
+    shows_tools: bool,
+    present: Present,
+    last_commands: Option<wgpu::SubmissionIndex>,
     last_frame: Option<LastFrame>,
     frame_counts: FrameCounts,
     wind: BlowingWind,
@@ -235,6 +242,9 @@ impl Renderer {
             ui_textures: UiTextures::new(&gpu),
             targets: Targets::new(&gpu, (1, 1)),
             window: None,
+            shows_tools: false,
+            present: Present::default(),
+            last_commands: None,
             last_frame: None,
             frame_counts: FrameCounts::default(),
             wind: BlowingWind::default(),
@@ -295,10 +305,12 @@ impl Renderer {
         const SMOOTH_PICTURE_FRAMES: u32 = 32;
         // The first frame draws everything, as it also moves the particles and the water.
         self.draw_frame(scene, manager, size, FramePurpose::Settling)?;
+        self.end_frame(None)?;
         let mut picture_frames = 1;
         let mut frames = 1;
         while frames.max(self.settled_light.frames) + 1 < self.light_settle_frames(scene) {
             self.draw_frame(scene, manager, size, FramePurpose::Light)?;
+            self.end_frame(None)?;
             picture_frames = 0;
             frames += 1;
         }
@@ -308,6 +320,7 @@ impl Renderer {
         let needed = self.count_settle_frames(scene).min(SMOOTH_PICTURE_FRAMES);
         for _ in picture_frames + 1..needed {
             self.draw_frame(scene, manager, size, FramePurpose::Settling)?;
+            self.end_frame(None)?;
             frames += 1;
         }
         Ok(frames)
@@ -701,7 +714,7 @@ impl Renderer {
         self.reflection_probes.record(gpu, &mut encoder, &capture)?;
         if purpose == FramePurpose::Light {
             commands.push(encoder.finish());
-            self.gpu.queue.submit(commands);
+            self.last_commands = self.gpu.queue.submit(commands);
             self.settled_light
                 .count_frame(scene, &instances, self.assets.materials.revision);
             return Ok(());
@@ -940,7 +953,8 @@ impl Renderer {
             None,
         )?;
         commands.push(encoder.finish());
-        self.gpu.queue.submit(commands);
+        self.last_commands = self.gpu.queue.submit(commands);
+        self.shows_tools = false;
         if purpose == FramePurpose::Settling && has_gi {
             self.settled_light
                 .count_frame(scene, &instances, self.assets.materials.revision);
@@ -994,25 +1008,51 @@ impl Renderer {
             window,
             Some(BACKGROUND),
         )?;
-        self.gpu.queue.submit([encoder.finish()]);
+        self.last_commands = self.gpu.queue.submit([encoder.finish()]);
+        self.shows_tools = true;
         Ok(())
     }
 
-    /// A texture for a `UiDrawList`: one channel, black until something is written, for letters and videos.
-    pub fn add_ui_texture(&mut self, size: (u32, u32)) -> u32 {
-        self.ui_textures.add_grey(&self.gpu, size)
+    /// One channel that a `UiDrawList` reads by this number, which must be larger than `SCENE_PICTURE`: letters or a
+    /// plane of a video.
+    pub fn set_ui_grey(&mut self, number: u32, size: (u32, u32), pixels: &[u8]) -> Result<()> {
+        self.ui_textures.set_grey(&self.gpu, number, size, pixels)
     }
 
-    pub fn write_ui_texture(&self, texture: u32, pixels: &[u8]) -> Result<()> {
-        self.ui_textures.write_grey(&self.gpu, texture, pixels)
-    }
-
-    pub fn add_ui_image(&mut self, image: &Texture) -> Result<u32> {
-        self.ui_textures.add_image(&self.gpu, image)
+    /// The same for an image.
+    pub fn set_ui_image(&mut self, number: u32, image: &Texture) -> Result<()> {
+        self.ui_textures.set_image(&self.gpu, number, image)
     }
 
     pub fn remove_ui_texture(&mut self, texture: u32) {
         self.ui_textures.remove(texture);
+    }
+
+    /// Shows the last picture in a window of this size, the tools with the scene in them if they were drawn last. Then
+    /// waits while the graphics card is too many frames behind.
+    pub fn end_frame(&mut self, window: Option<(&mut WindowSurface, (u32, u32))>) -> Result<()> {
+        if let Some((surface, size)) = window
+            && let Some(picture) = surface.next_picture(&self.gpu, size)?
+        {
+            let shown = match &self.window {
+                Some(window) if self.shows_tools => window,
+                _ => self.targets.post_process.display(),
+            };
+            let mut encoder = self
+                .gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            self.present.record(
+                &self.gpu,
+                &mut encoder,
+                &shown.read_view,
+                &picture.view,
+                surface.format(),
+            )?;
+            self.last_commands = self.gpu.queue.submit([encoder.finish()]);
+            picture.show(&self.gpu);
+        }
+        self.gpu.end_frame(self.last_commands.take())
     }
 
     /// Captures the light around every reflection probe again.
@@ -1021,13 +1061,32 @@ impl Renderer {
     }
 
     /// Of the last frame.
-    /// Of the last frame.
     pub fn frame_counts(&self) -> FrameCounts {
         self.frame_counts
     }
 
     pub fn reflection_probe_counts(&self) -> ReflectionProbeCounts {
         self.reflection_probes.counts()
+    }
+
+    pub fn gpu(&self) -> &Gpu {
+        &self.gpu
+    }
+
+    /// The last frame.
+    pub fn inspect(&self) -> Json {
+        let (counts, probes) = (self.frame_counts, self.reflection_probe_counts());
+        json_object! {
+            "Instances": counts.instances,
+            "MeshCopies": counts.mesh_copies,
+            "DeformedVertices": counts.deformed_vertices,
+            "BuiltRayMeshes": counts.built_ray_meshes,
+            "ReflectionProbes": json_object! {
+                "InUse": probes.in_use, "Captures": probes.captures,
+            },
+            "LiveParticles": self.live_particle_counts().values().sum::<u32>(),
+            "AssetsLeft": self.has_assets_left(),
+        }
     }
 
     /// How many particles of each emitter were alive a few frames ago, by the key of the emitter.
