@@ -123,6 +123,13 @@ impl Gpu {
     /// The graphics card works on one frame while the CPU prepares the next.
     pub const FRAMES_IN_FLIGHT: usize = 2;
 
+    /// How sharp the textures of materials stay on slanted surfaces, from 1 to 16. Returns whether it changed, as
+    /// groups that were bound before keep the value they have.
+    pub fn set_material_anisotropy(&mut self, anisotropy: u16) -> bool {
+        self.samplers
+            .set_material_anisotropy(&self.device, anisotropy)
+    }
+
     /// Without a window.
     pub fn open(config: GpuConfig) -> Result<Self> {
         let instance = open_vulkan(config.validation);

@@ -450,3 +450,25 @@ fn only_others_throw_the_shadow_of_a_key_light_on_a_character() {
     });
     is_shadowed_by_others_only(&mut renderer, scene);
 }
+
+#[test]
+fn a_light_from_behind_draws_a_bright_rim_along_the_edge() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let material = MadeMaterial::new(&assets, toon(PartRole::Cloth));
+    let mut draw_ball = |has_rim| {
+        let mut scene = ball_scene(&material);
+        scene.direction_to_sun = Vec3::new(0.3, 0.6, -1.0).normalize();
+        scene.environment.sun_intensity = 3.0;
+        scene.toon.shading.rim.enabled = has_rim;
+        scene.objects[0].tint_color = Vec4::new(0.2, 0.2, 0.2, 1.0);
+        draw(&mut renderer, &assets, &scene, BALL_SIZE)
+    };
+    let (with, without) = (draw_ball(true), draw_ball(false));
+    let top_edge = |picture| mean_luma(picture, 76..84, 39..46);
+    let middle = |picture| mean_luma(picture, 76..84, 56..64);
+    assert!(top_edge(&with) > top_edge(&without) + 0.05);
+    assert!((middle(&with) - middle(&without)).abs() < 0.02);
+}

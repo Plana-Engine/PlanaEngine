@@ -113,25 +113,33 @@ impl Stage {
     }
 
     fn draw(&self, renderer: &mut Renderer, scene: &RenderScene) -> Picture {
+        self.draw_frames(renderer, scene, 48)
+    }
+
+    fn draw_frames(&self, renderer: &mut Renderer, scene: &RenderScene, count: u32) -> Picture {
         renderer.forget_last_frame();
-        for _ in 0..48 {
+        for _ in 0..count {
             renderer.draw(scene, &self.assets, (WIDTH, HEIGHT)).unwrap();
         }
         assert_no_complaints();
         renderer.read_picture().unwrap()
     }
 
-    /// The light of each column of the picture, from the left.
     fn draw_columns(&self, renderer: &mut Renderer, scene: &RenderScene) -> Vec<f64> {
-        let picture = self.draw(renderer, scene);
-        let light = |x| mean_luma(&picture, x..x + 1, 0..HEIGHT).powf(2.2);
-        (0..WIDTH).map(light).collect()
+        columns(&self.draw(renderer, scene))
     }
 
+    /// Of the ends of the picture, which need no smooth penumbra.
     fn shade_over_lit(&self, renderer: &mut Renderer, scene: &RenderScene) -> f64 {
-        let (shade, lit) = ends(&self.draw_columns(renderer, scene));
+        let (shade, lit) = ends(&columns(&self.draw_frames(renderer, scene, 8)));
         shade / lit
     }
+}
+
+/// The light of each column of the picture, from the left.
+fn columns(picture: &Picture) -> Vec<f64> {
+    let light = |x| mean_luma(picture, x..x + 1, 0..HEIGHT).powf(2.2);
+    (0..WIDTH).map(light).collect()
 }
 
 fn mean(values: &[f64]) -> f64 {

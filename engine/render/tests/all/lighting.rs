@@ -3,12 +3,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::MaterialRecord;
+use plana_asset::format::{AlphaMode, MaterialRecord};
+use plana_asset::material::Material;
 use plana_asset::water_flow::RiverBanks;
 use plana_cooker::texture::cook_image_file;
 use plana_core::asset_path::AssetPath;
 use plana_core::error::{Error, Result};
 use plana_core::math::{Vec2, Vec3, WorldPosition};
+use plana_core::string_id::StringId;
 use plana_platform::files::Files;
 use plana_render::camera::Projection;
 use plana_render::scene::{Decal, LocalLight, LocalLightShape, RenderScene, SpotLight};
@@ -553,5 +555,43 @@ fn a_rough_metal_seen_at_a_shallow_angle_reflects_as_much_sky_as_its_microfacets
         reflected > once * 0.98 && reflected < once * 1.15,
         "{reflected}, {once}"
     );
+    assert_no_complaints();
+}
+
+#[test]
+fn the_floor_shows_through_shallow_water() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let water = Material {
+        record: MaterialRecord {
+            alpha_mode: AlphaMode::Blend,
+            ..matte(0.02, 0.2)
+        },
+        custom_shader: Some("engine://shaders/RiverWater.slang".to_owned()),
+        ..Material::default()
+    };
+    let _water = assets.add_made("engine://test/water", water);
+    let mut luma_over = |gray| {
+        let floor = MadeMaterial::new(&assets, matte(gray, 1.0));
+        let mut scene = dark_scene();
+        scene.environment.sky_intensity = 1.0;
+        scene.camera.world_origin = WorldPosition::new(0.0, 1.0, 0.0);
+        scene.camera.forward = -Vec3::UP;
+        scene.camera.up = Vec3::FORWARD;
+        let size = Vec3::new(20.0, 0.1, 20.0);
+        let mut water = floor.solid_box(WorldPosition::new(0.0, 0.1, 0.0), size);
+        water.material = Some(StringId::new("engine://test/water"));
+        scene.objects = vec![
+            floor.solid_box(WorldPosition::new(0.0, -0.05, 0.0), size),
+            water,
+        ];
+        let picture = draw(&mut renderer, &assets, &scene, 2);
+        mean_luma(&picture, 0..SMALL.0, 0..SMALL.1)
+    };
+    let (white, black) = (luma_over(0.9), luma_over(0.02));
+    println!("water over white {white}, over black {black}");
+    assert!(white > black * 1.5);
     assert_no_complaints();
 }
