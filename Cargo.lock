@@ -2069,7 +2069,6 @@ dependencies = [
  "plana_render_extract",
  "plana_rhi",
  "png",
- "rayon",
  "tempfile",
 ]
 
@@ -2102,7 +2101,6 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "pollster",
- "rayon",
  "sha2 0.11.3",
  "tempfile",
  "wgpu",
@@ -2133,6 +2131,7 @@ dependencies = [
  "plana_playtest",
  "plana_render",
  "plana_render_extract",
+ "plana_rhi",
  "plana_ui",
  "plana_video",
  "plana_water",

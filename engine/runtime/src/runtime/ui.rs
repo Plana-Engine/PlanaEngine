@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use log::{error, info};
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::texture::Texture;
 use plana_core::error::Result;
 use plana_core::math::Vec2;
 use plana_core::reflect::{FieldFilter, Reflect};
@@ -24,12 +23,13 @@ use plana_render_extract::render_camera;
 use plana_ui::resources::{
     UiCamera, UiInput, UiInputResult, UiRequestedAction, UiSafeArea, UiScale, UiViewport,
 };
-use plana_ui::{UiFrame, UiImage, UiWorld, UiWorldConfig, pick_start_language};
+use plana_ui::{UiFrame, UiWorld, UiWorldConfig, pick_start_language};
 use plana_world::components::SoundPlayRequest;
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::world::World;
 
 use super::Runtime;
+use super::graphics::{LETTERS, UiImages, UiTextures};
 use super::ui_text_input::{add_text_input, text_input_state};
 use super::ui_videos::UiVideos;
 use crate::config::UiConfig;
@@ -51,6 +51,7 @@ impl Default for GameViewArea {
 
 pub(super) struct GameUi {
     pub world: UiWorld,
+    pub textures: UiTextures,
     pub videos: UiVideos,
     /// `None` while the window shows no game.
     view_area: Option<GameViewArea>,
@@ -61,27 +62,20 @@ pub(super) struct GameUi {
     taken_keys: KeySet,
 }
 
-fn read_image(assets: &AssetManager, path: &str) -> Option<UiImage> {
-    let lease = assets.load_now::<Texture>(path);
-    let header = &lease.get()?.header;
-    Some(UiImage {
-        texture: 0,
-        size_pixels: Vec2::new(header.width as f32, header.height as f32),
-    })
-}
-
 fn start_ui_world(
     config: &UiConfig,
     files: &Arc<FileSystem>,
     assets: &Arc<AssetManager>,
     os_languages: &[String],
+    images: UiImages,
 ) -> Result<UiWorld> {
     let assets = assets.clone();
     let mut ui = UiWorld::new(UiWorldConfig {
-        resolve_image: Some(Box::new(move |path| read_image(&assets, path))),
+        resolve_image: Some(Box::new(move |path| images.read(&assets, path))),
         default_language: config.default_language.clone(),
         ..UiWorldConfig::new(Rc::new(files.clone()))
     })?;
+    ui.set_glyph_atlas_texture(LETTERS);
     if let Some(scale) = ui.world_mut().resource_mut::<UiScale>() {
         scale.reference_width_pixels = config.reference_width_pixels as f32;
         scale.reference_height_pixels = config.reference_height_pixels as f32;
@@ -122,8 +116,11 @@ impl GameUi {
         platform: &Platform,
     ) -> Result<Self> {
         let os_languages = platform.preferred_languages();
+        let textures = UiTextures::default();
+        let images = textures.images.clone();
         let mut ui = Self {
-            world: start_ui_world(config, files, assets, &os_languages)?,
+            world: start_ui_world(config, files, assets, &os_languages, images)?,
+            textures,
             videos: UiVideos::default(),
             view_area: Some(GameViewArea::default()),
             takes_all_input: false,
@@ -389,7 +386,7 @@ impl Runtime {
                 bottom_pixels: safe_area.bottom_pixels as f32,
             },
             camera,
-            image_revision: self.assets.manifest_revision(),
+            image_revision: self.assets.manifest_revision() + self.ui.textures.losses,
         };
         if let Err(problem) = self.ui.world.update(Some(&self.world), &frame) {
             error!("UI: {}", problem.message);

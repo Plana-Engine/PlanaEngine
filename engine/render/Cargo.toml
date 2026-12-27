@@ -12,7 +12,6 @@ plana_asset.workspace = true
 plana_core.workspace = true
 plana_platform.workspace = true
 plana_rhi.workspace = true
-rayon.workspace = true
 
 [dev-dependencies]
 plana_cooker = { path = "../../tools/cooker" }
