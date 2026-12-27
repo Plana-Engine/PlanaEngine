@@ -26,7 +26,7 @@ fn pool(min_drop_speed_mps: f32) -> Game {
     };
     let pool = game.spawn("Pool", [0.0; 3], water);
     let splash = WaterSplash {
-        prefab: PrefabPath::new("game://prefabs/splash.prefab.json"),
+        prefab: Some(PrefabPath::new("game://prefabs/splash.prefab.json")),
         min_drop_speed_mps,
     };
     game.world.insert(pool, splash);

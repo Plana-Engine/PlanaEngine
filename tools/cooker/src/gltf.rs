@@ -1,5 +1,4 @@
-//! Reads .gltf and .glb files as fastgltf 1.0.1 does with the cooker's options: the same defaults, and the same files
-//! refused with the same words.
+//! Reads .gltf and .glb files, and refuses those that break the rules of glTF 2.0.
 
 use std::path::{Path, PathBuf};
 
@@ -14,20 +13,16 @@ use plana_core::json::Json;
 use plana_core::math::Mat4;
 use plana_platform::disk::read_file;
 
+const CANNOT_BE_READ: &str = "The glTF cannot be read";
 const INVALID_GLTF: &str = "The glTF is either missing something or has invalid data.";
 const INVALID_JSON: &str = "An error occurred while parsing the JSON.";
 const INVALID_GLB: &str = "The GLB container is invalid.";
 const INVALID_URI: &str = "A URI from a buffer or image failed to be parsed.";
 const INVALID_VERSION: &str = "The glTF version string is invalid or not recognized.";
-const UNSUPPORTED_VERSION: &str = "The glTF version is not supported by fastgltf.";
+const UNSUPPORTED_VERSION: &str = "Only glTF 2.0 can be read.";
 const MISSING_FIELD: &str = "A field is missing that is required by the glTF spec.";
-const MISSING_FILE: &str = "An external file (a buffer or image) was not found.";
-const NOT_ENABLED_EXTENSION: &str =
-    "One or more extensions are required by the glTF but not enabled in the Parser.";
-const UNKNOWN_EXTENSION: &str = "An extension required by the glTF is not supported by fastgltf.";
 const INVALID_FILE: &str = "The file data is invalid, or the file type could not be determined.";
-const OUT_OF_RANGE: &str =
-    "A numeric value in the JSON is outside of the range fastgltf can represent.";
+const OUT_OF_RANGE: &str = "A numeric value in the JSON is outside of the range it may have.";
 
 const READ_EXTENSIONS: [&str; 7] = [
     "KHR_materials_unlit",
@@ -40,9 +35,7 @@ const READ_EXTENSIONS: [&str; 7] = [
 ];
 
 fn refuse<T>(why: &str) -> Result<T> {
-    Err(Error::invalid(format!(
-        "fastgltf Parser::loadGltf failed: {why}"
-    )))
+    Err(Error::invalid(format!("{CANNOT_BE_READ}: {why}")))
 }
 
 fn invalid<T>() -> Result<T> {
@@ -555,7 +548,7 @@ impl Gltf {
     }
 }
 
-/// Reads members the way fastgltf does: a missing one may be fine, one of a wrong type is not.
+/// Reads members: a missing one may be fine, one of a wrong type is not.
 #[derive(Clone, Copy)]
 struct Object<'a>(&'a Json);
 
@@ -636,6 +629,10 @@ impl<'a> Object<'a> {
             .collect::<Result<_>>()
             .map(Some)
     }
+}
+
+fn parse_json(text: &[u8]) -> Result<Json> {
+    Json::parse(text).context(format!("{CANNOT_BE_READ}: its JSON"))
 }
 
 fn checked_index(index: u64) -> Result<usize> {
@@ -732,10 +729,9 @@ fn load_uri(uri: &str, directory: &Path) -> Result<Option<Vec<u8>>> {
         return Ok(None);
     };
     let file = directory.join(file);
-    if !file.exists() {
-        return refuse(MISSING_FILE);
-    }
-    read_file(&file).map(Some).or_else(|_| refuse(INVALID_URI))
+    read_file(&file)
+        .context(format!("{CANNOT_BE_READ}: a buffer or image"))
+        .map(Some)
 }
 
 fn parse_version(version: &str) -> Result<[u32; 2]> {
@@ -777,34 +773,14 @@ fn check_asset_info(root: &Json) -> Result<()> {
 }
 
 fn check_required_extensions(root: &Json) -> Result<()> {
-    // Extensions that fastgltf knows and the cooker does not read.
-    let is_known = |name: &str| {
-        name.starts_with("KHR_materials_")
-            || name.starts_with("KHR_texture_")
-            || name.starts_with("EXT_texture_")
-            || name.starts_with("MSFT_")
-            || matches!(
-                name,
-                "KHR_draco_mesh_compression"
-                    | "KHR_lights_punctual"
-                    | "KHR_implicit_shapes"
-                    | "KHR_physics_rigid_bodies"
-                    | "KHR_accessor_float64"
-                    | "KHR_meshopt_compression"
-                    | "EXT_meshopt_compression"
-                    | "EXT_mesh_gpu_instancing"
-            )
-    };
     for extension in root["extensionsRequired"].elements() {
         let Some(name) = extension.as_str() else {
             return invalid();
         };
         if !READ_EXTENSIONS.contains(&name) {
-            return refuse(if is_known(name) {
-                NOT_ENABLED_EXTENSION
-            } else {
-                UNKNOWN_EXTENSION
-            });
+            return refuse(&format!(
+                "it needs the extension {name}, which the cooker does not know"
+            ));
         }
     }
     Ok(())
@@ -946,7 +922,7 @@ fn read_material(object: Object) -> Result<GltfMaterial> {
             .unwrap_or(&none),
     );
     let mut base_color = [1.0; 4];
-    if let Some(elements) = pbr.elements("baseColorFactor").ok().flatten() {
+    if let Some(elements) = pbr.elements("baseColorFactor")? {
         for (index, component) in base_color.iter_mut().enumerate() {
             *component = elements
                 .get(index)
@@ -1080,7 +1056,6 @@ fn read_mesh(object: Object) -> Result<Mesh> {
     Ok(Mesh { primitives })
 }
 
-/// Splits a matrix as fastgltf does.
 fn decompose(columns: [f32; 16]) -> Transform {
     let mut matrix = Mat4::from_cols_array(&columns).to_cols_array_2d();
     let translation = [matrix[3][0], matrix[3][1], matrix[3][2]];
@@ -1166,7 +1141,7 @@ fn read_animation(object: Object) -> Result<GltfAnimation> {
 }
 
 impl Gltf {
-    /// `validateAccessorBounds`, which fastgltf calls only for the positions it makes indices for.
+    /// Whether everything it reads lies inside its buffer.
     fn are_bounds_valid(&self, accessor: &Accessor) -> bool {
         let element_size = accessor.shape.element_size(accessor.component);
         if accessor.count < 1 || element_size == 0 {
@@ -1283,10 +1258,7 @@ impl Gltf {
         {
             return refuse(INVALID_FILE);
         }
-        Json::parse(bytes).map_or_else(
-            |_| refuse(INVALID_JSON),
-            |root| Self::from_json(&root, None, directory),
-        )
+        Self::from_json(&parse_json(bytes)?, None, directory)
     }
 
     fn parse_glb(bytes: &[u8], directory: &Path) -> Result<Self> {
@@ -1311,7 +1283,7 @@ impl Gltf {
         else {
             return refuse(INVALID_GLB);
         };
-        let root = Json::parse(json).or_else(|_| refuse(INVALID_JSON))?;
+        let root = parse_json(json)?;
         let binary_header = json_begin + json.len();
         let binary_begin = binary_header + CHUNK_HEADER_BYTES;
         let mut binary = None;

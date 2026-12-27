@@ -139,7 +139,6 @@ impl MovingBody {
         let bottom_y = self.center.y - f64::from(self.half_height_m);
         let bottom_before_y = bottom_y - f64::from(self.velocity_mps.y * delta_sec);
         self.splashes
-            && splash.prefab.is_set()
             && bottom_before_y >= water.surface.y
             && -self.velocity_mps.y >= splash.min_drop_speed_mps
     }
@@ -164,9 +163,10 @@ pub(crate) fn record_contacts(
             continue;
         }
         if let Some(splash) = splashes.get(water.water)
+            && let Some(prefab) = &splash.prefab
             && body.drops_in(&water, splash, time.delta_sec)
         {
-            commands.spawn_prefab(&splash.prefab, SpawnOptions::at(water.surface));
+            commands.spawn_prefab(prefab, SpawnOptions::at(water.surface));
         }
         let moved_m = (body.velocity_mps - water.velocity_mps) * time.delta_sec;
         if moved_m.length() >= STILL_M {

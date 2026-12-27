@@ -29,7 +29,7 @@ struct TransitionEntry {
     to: StringId,
     when: ConditionName,
     after_sec: f32,
-    event: StringId,
+    event: Option<StringId>,
 }
 
 impl JsonDocument for BehaviorDescription {
@@ -45,7 +45,7 @@ impl JsonDocument for BehaviorDescription {
                     to: item.required("To")?,
                     when: item.required("When")?,
                     after_sec: item.get_or_default("AfterSec")?,
-                    event: item.get_or_default("Event")?,
+                    event: item.get("Event")?,
                 })
             })?;
             Ok((schema_version, initial_state, entries))
@@ -105,17 +105,18 @@ impl TransitionEntry {
                 when.name()
             );
         }
-        if (when == ConditionName::Event) == event.is_empty() {
-            bail!("{path}.Event: an Event transition, and only one, names its event");
-        }
         let when = match when {
+            ConditionName::Event => match event {
+                Some(event) => BehaviorCondition::Event(event),
+                None => bail!("{path}.Event: an Event transition names its event"),
+            },
+            _ if event.is_some() => bail!("{path}.Event: only an Event transition names an event"),
             ConditionName::SeesTarget => BehaviorCondition::SeesTarget,
             ConditionName::NotSeenFor => BehaviorCondition::NotSeenFor { after_sec },
             ConditionName::HearsNoise => BehaviorCondition::HearsNoise,
             ConditionName::Arrived => BehaviorCondition::Arrived,
             ConditionName::Unreachable => BehaviorCondition::Unreachable,
             ConditionName::TimeInState => BehaviorCondition::TimeInState { after_sec },
-            ConditionName::Event => BehaviorCondition::Event(event),
         };
         Ok(BehaviorTransition { from, to, when })
     }

@@ -36,7 +36,7 @@ pub(crate) fn place_sockets(
         let placed = host.and_then(|host| {
             let bound = caches.get(poses.owner(host))?.bound.as_ref()?;
             let models = poses.model_matrices(host);
-            place_socket(bound, models, socket.socket_name, &engine.shared)
+            place_socket(bound, models, socket.socket_name?, &engine.shared)
         });
         run.set(placed.unwrap_or_default());
     }
@@ -49,7 +49,7 @@ fn place_socket(
     name: StringId,
     shared: &Shared,
 ) -> Option<BoneSocketRuntime> {
-    if models.is_empty() || name.is_empty() {
+    if models.is_empty() {
         return None;
     }
     let avatar = host.avatar.as_ref();

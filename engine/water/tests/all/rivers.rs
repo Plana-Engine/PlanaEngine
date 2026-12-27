@@ -51,7 +51,7 @@ fn cook_channel() -> ContentFolder {
 
 fn river() -> River {
     let flow = WaterFlowPath::new("game://water/channel");
-    River { flow }
+    River { flow: Some(flow) }
 }
 
 #[test]
@@ -98,7 +98,7 @@ impl Drift {
         let mut game = Game::with_content(content);
         let bed = Collider {
             shape: ColliderShapeKind::StaticTriangleMesh,
-            mesh_asset_path: MeshPath::new("game://models/channel/mesh_0"),
+            mesh_asset_path: Some(MeshPath::new("game://models/channel/mesh_0")),
             ..Collider::default()
         };
         game.spawn("Channel", [0.0; 3], bed);

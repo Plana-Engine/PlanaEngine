@@ -29,7 +29,7 @@ pub struct PostProcess {
     pub bloom: BloomSettings,
     #[field(flatten)]
     pub color_grading: ColorGradingSettings,
-    pub lut_path: ColorLutPath,
+    pub lut_path: Option<ColorLutPath>,
     #[field(flatten)]
     pub ao: AmbientOcclusionSettings,
     #[field(flatten)]

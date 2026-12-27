@@ -336,11 +336,15 @@ impl Runtime {
             .upload(&mut graphics.renderer, &mut ui.world, videos)?;
         scene.selected_entity_ids.clone_from(&graphics.outlined);
         if shows_game {
-            scene.ui = self.ui.world.draw_list().clone();
+            std::mem::swap(&mut scene.ui, ui.world.draw_list_mut());
         }
         graphics.pictures += 1;
         graphics.last_camera = Some(scene.camera);
         let drawn = graphics.renderer.draw(&scene, &self.assets, size);
+        if shows_game {
+            // Shown again until the UI changes.
+            std::mem::swap(&mut scene.ui, ui.world.draw_list_mut());
+        }
         if let Some(extractor) = self.world.service_mut::<RenderExtractor>() {
             extractor.give_back(scene);
         }

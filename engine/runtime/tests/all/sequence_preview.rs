@@ -180,7 +180,7 @@ fn another_sequence_plays_from_its_own_start() {
     play.world
         .get_mut::<SequencePlayer>(player)
         .unwrap()
-        .sequence = SequencePath::new("game://sequences/other.sequence.json");
+        .sequence = Some(SequencePath::new("game://sequences/other.sequence.json"));
     play.frames(1);
     assert!(play.cutscene().time_sec < 0.1 && play.cutscene().playing);
 }

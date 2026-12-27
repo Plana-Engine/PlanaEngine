@@ -63,7 +63,7 @@ pub(crate) fn run_transitions(
     for (transition, state, transform, opacity, panel, text) in &mut nodes {
         let panel = panel.and_then(|panel| styles.panels.get(&panel.style));
         let background = panel.and_then(|panel| panel.background.as_ref());
-        let text = text.and_then(|text| styles.texts.get(&text.style));
+        let text = text.and_then(|text| styles.texts.get(&text.style?));
         let shown = state.run.map(|run| run.shown).unwrap_or_default();
         let transform = transform.copied().unwrap_or_default();
         let wanted = UiTransitionValues {

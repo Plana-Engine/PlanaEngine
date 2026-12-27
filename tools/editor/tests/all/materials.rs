@@ -144,7 +144,9 @@ fn a_characters_bones_are_listed_and_another_joint_is_picked() {
     );
     yard.step(2);
     let drawn = yard.world().query::<(EntityId, &Mesh)>();
-    let is_dummy = |(_, mesh): &(EntityId, &Mesh)| mesh.mesh_asset_path.as_str().contains("dummy");
+    let is_dummy = |(_, mesh): &(EntityId, &Mesh)| {
+        (mesh.mesh_asset_path.as_deref()).is_some_and(|path| path.contains("dummy"))
+    };
     let dummy = drawn
         .iter()
         .find(is_dummy)

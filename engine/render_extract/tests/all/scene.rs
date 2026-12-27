@@ -16,7 +16,7 @@ use crate::stage::{Stage, objects_of};
 
 fn box_mesh() -> Mesh {
     Mesh {
-        mesh_asset_path: MeshPath::new("engine://primitives/box"),
+        mesh_asset_path: Some(MeshPath::new("engine://primitives/box")),
         ..Mesh::default()
     }
 }
@@ -197,7 +197,7 @@ fn volumes_blend_over_the_values_of_the_camera_in_the_order_of_their_priority() 
 fn a_second_sea_is_not_drawn_and_is_reported_once() {
     let (mut stage, _) = Stage::with_camera();
     let sea = Sea {
-        material: MaterialPath::new("engine://materials/checker"),
+        material: Some(MaterialPath::new("engine://materials/checker")),
         ..Sea::default()
     };
     stage.spawn("NearSea", [0.0; 3], sea.clone());

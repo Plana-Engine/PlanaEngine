@@ -19,7 +19,7 @@ use crate::messages::MemoReadMessage;
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Memo {
     pub memo: StringId,
-    pub read_sound: SoundCuePath,
+    pub read_sound: Option<SoundCuePath>,
 }
 
 /// Horror sample memos a character has read, in reading order
@@ -68,9 +68,9 @@ fn read_memos(
             memo: memo.memo,
             first_time: log.add(memo.memo),
         });
-        if memo.read_sound.is_set() {
+        if let Some(cue) = &memo.read_sound {
             sounds.send(SoundPlayRequest {
-                cue: memo.read_sound.clone(),
+                cue: cue.clone(),
                 emitter: Some(interaction.target),
                 ..SoundPlayRequest::default()
             });
