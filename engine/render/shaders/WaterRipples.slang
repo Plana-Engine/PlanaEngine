@@ -1,7 +1,11 @@
 import GpuTypes;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuWaterContact> BindlessContacts[];
+struct WaterRipplesBindings {
+    SamplerState LinearClamp;
+    Texture2D Source;
+    StructuredBuffer<GpuWaterContact> Contact;
+};
+[[vk::binding(0, 3)]] ParameterBlock<WaterRipplesBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<WaterRipplesPushConstants> Push;
 
@@ -20,10 +24,10 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
 // the window.
 float4 SamplePreviousWater(float2 Cells) {
     const float2 Uv = (Cells + Push.WindowMoveCells) / float(WaterRippleCells);
-    if (Push.SourceBindless == InvalidBindlessIndex || any(Uv < 0.0) || any(Uv > 1.0)) {
+    if (Push.HasSource == 0u || any(Uv < 0.0) || any(Uv > 1.0)) {
         return float4(0.0);
     }
-    return BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].SampleLevel(Uv, 0.0);
+    return Pass.Source.SampleLevel(Pass.LinearClamp, Uv, 0.0);
 }
 
 // Waves take the flow they started in along, so the highest wave around says how the water runs here.
@@ -65,7 +69,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float2 Flow = FlowOfHighestWave(Input.Position.xy);
     float Pushed = 0.0;
     for (uint Index = Push.FirstContact; Index < Push.FirstContact + Push.ContactCount; ++Index) {
-        const GpuWaterContact Contact = BindlessContacts[NonUniformResourceIndex(Push.ContactBufferBindless)][Index];
+        const GpuWaterContact Contact = Pass.Contact[Index];
         const float3 Center = Contact.CenterAndHalfWidth.xyz;
         const float2 HalfSize = float2(Contact.CenterAndHalfWidth.w, Contact.MovedAndHalfHeight.w);
         const float3 Moved = Contact.MovedAndHalfHeight.xyz;

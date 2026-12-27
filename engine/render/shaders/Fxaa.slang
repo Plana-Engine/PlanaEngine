@@ -1,7 +1,11 @@
 import GpuTypes;
 #include "Dither.slang"
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+struct FxaaBindings {
+    SamplerState LinearClamp;
+    Texture2D Source;
+};
+[[vk::binding(0, 3)]] ParameterBlock<FxaaBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<FxaaPushConstants> Push;
 
@@ -23,15 +27,14 @@ float SampleLuma(float3 Rgb) {
 }
 
 float3 AntiAlias(float2 Uv) {
-    Sampler2D Source = BindlessTextures[NonUniformResourceIndex(Push.SourceTextureBindless)];
-    float3 RgbM = Source.SampleLevel(Uv, 0.0).rgb;
+    float3 RgbM = Pass.Source.SampleLevel(Pass.LinearClamp, Uv, 0.0).rgb;
 
     float2 InverseResolution = Push.InverseResolution;
     float LumaM = SampleLuma(RgbM);
-    float LumaN = SampleLuma(Source.SampleLevel(Uv + float2(0.0, -InverseResolution.y), 0.0).rgb);
-    float LumaS = SampleLuma(Source.SampleLevel(Uv + float2(0.0, InverseResolution.y), 0.0).rgb);
-    float LumaW = SampleLuma(Source.SampleLevel(Uv + float2(-InverseResolution.x, 0.0), 0.0).rgb);
-    float LumaE = SampleLuma(Source.SampleLevel(Uv + float2(InverseResolution.x, 0.0), 0.0).rgb);
+    float LumaN = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(0.0, -InverseResolution.y), 0.0).rgb);
+    float LumaS = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(0.0, InverseResolution.y), 0.0).rgb);
+    float LumaW = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(-InverseResolution.x, 0.0), 0.0).rgb);
+    float LumaE = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(InverseResolution.x, 0.0), 0.0).rgb);
 
     float LumaMin = min(LumaM, min(min(LumaN, LumaS), min(LumaW, LumaE)));
     float LumaMax = max(LumaM, max(max(LumaN, LumaS), max(LumaW, LumaE)));
@@ -42,12 +45,12 @@ float3 AntiAlias(float2 Uv) {
     }
 
     float LumaNW =
-        SampleLuma(Source.SampleLevel(Uv + float2(-InverseResolution.x, -InverseResolution.y), 0.0).rgb);
+        SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(-InverseResolution.x, -InverseResolution.y), 0.0).rgb);
     float LumaNE =
-        SampleLuma(Source.SampleLevel(Uv + float2(InverseResolution.x, -InverseResolution.y), 0.0).rgb);
+        SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(InverseResolution.x, -InverseResolution.y), 0.0).rgb);
     float LumaSW =
-        SampleLuma(Source.SampleLevel(Uv + float2(-InverseResolution.x, InverseResolution.y), 0.0).rgb);
-    float LumaSE = SampleLuma(Source.SampleLevel(Uv + float2(InverseResolution.x, InverseResolution.y), 0.0).rgb);
+        SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(-InverseResolution.x, InverseResolution.y), 0.0).rgb);
+    float LumaSE = SampleLuma(Pass.Source.SampleLevel(Pass.LinearClamp, Uv + float2(InverseResolution.x, InverseResolution.y), 0.0).rgb);
 
     float2 Direction;
     Direction.x = -((LumaNW + LumaNE) - (LumaSW + LumaSE));
@@ -57,10 +60,10 @@ float3 AntiAlias(float2 Uv) {
     float RcpDirectionMin = 1.0 / (min(abs(Direction.x), abs(Direction.y)) + DirectionReduce);
     Direction = clamp(Direction * RcpDirectionMin, float2(-8.0, -8.0), float2(8.0, 8.0)) * InverseResolution;
 
-    float3 RgbA = 0.5 * (Source.SampleLevel(Uv + Direction * (1.0 / 3.0 - 0.5), 0.0).rgb +
-                         Source.SampleLevel(Uv + Direction * (2.0 / 3.0 - 0.5), 0.0).rgb);
-    float3 RgbB = RgbA * 0.5 + 0.25 * (Source.SampleLevel(Uv + Direction * -0.5, 0.0).rgb +
-                                       Source.SampleLevel(Uv + Direction * 0.5, 0.0).rgb);
+    float3 RgbA = 0.5 * (Pass.Source.SampleLevel(Pass.LinearClamp, Uv + Direction * (1.0 / 3.0 - 0.5), 0.0).rgb +
+                         Pass.Source.SampleLevel(Pass.LinearClamp, Uv + Direction * (2.0 / 3.0 - 0.5), 0.0).rgb);
+    float3 RgbB = RgbA * 0.5 + 0.25 * (Pass.Source.SampleLevel(Pass.LinearClamp, Uv + Direction * -0.5, 0.0).rgb +
+                                       Pass.Source.SampleLevel(Pass.LinearClamp, Uv + Direction * 0.5, 0.0).rgb);
     float LumaB = SampleLuma(RgbB);
     float3 FinalRgb = (LumaB < LumaMin || LumaB > LumaMax) ? RgbA : RgbB;
     return FinalRgb;

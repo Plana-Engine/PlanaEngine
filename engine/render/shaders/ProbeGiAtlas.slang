@@ -1,9 +1,13 @@
 import PbrCommon;
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
+import SceneBindings;
 
 #include "ProbeGi.slang"
+
+struct ProbeGiAtlasBindings {
+    StructuredBuffer<float4> GiIrradiance;
+    StructuredBuffer<float2> GiDistance;
+};
+[[vk::binding(0, 3)]] ParameterBlock<ProbeGiAtlasBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<GiPushConstants> Push;
 
@@ -27,14 +31,12 @@ uint AtlasSourceIndex(uint2 Pixel, uint TexelCount) {
 
 [shader("fragment")]
 float4 IrradianceMain(float4 Position : SV_Position) : SV_Target0 {
-    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     const uint Index = AtlasSourceIndex(uint2(Position.xy), GiIrradianceTexels);
-    return GiFloat4Buffers[NonUniformResourceIndex(Globals.GiIrradianceBindless)][Index] * Push.Exposure;
+    return Pass.GiIrradiance[Index] * Push.Exposure;
 }
 
 [shader("fragment")]
 float2 DistanceMain(float4 Position : SV_Position) : SV_Target0 {
-    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     const uint Index = AtlasSourceIndex(uint2(Position.xy), GiDistanceTexels);
-    return GiFloat2Buffers[NonUniformResourceIndex(Globals.GiDistanceBindless)][Index];
+    return Pass.GiDistance[Index];
 }

@@ -1,7 +1,12 @@
 import PbrCommon;
+import SceneBindings;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
+struct SelectionOutlineBindings {
+    SamplerState LinearClamp;
+    StructuredBuffer<GpuMaterialData> Material;
+    Texture2D Mask;
+};
+[[vk::binding(0, 3)]] ParameterBlock<SelectionOutlineBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<SelectionOutlinePushConstants> Push;
 
@@ -25,12 +30,12 @@ MaskVertexOutput MaskVertexMain(MaskVertexInput Input) {
 
 [shader("fragment")]
 float4 MaskFragmentMain(MaskVertexOutput Input) : SV_Target0 {
-    if (Push.MaterialBufferBindless != 0xFFFFFFFFu) {
+    if (Push.HasMaterial != 0u) {
         GpuMaterialData Material =
-            MaterialBuffers[NonUniformResourceIndex(Push.MaterialBufferBindless)]
+            Pass.Material
                            [Push.MaterialIndex];
         if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
-            float Alpha = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+            float Alpha = TableTexture(Material.AlbedoBindlessIndex)
                               .Sample(Input.Uv0)
                               .a *
                           Material.BaseColorFactor.a * Push.OutlineColor.a;
@@ -57,12 +62,12 @@ OutlineVertexOutput OutlineVertexMain(uint VertexId : SV_VertexID) {
 
 [shader("fragment")]
 float4 OutlineFragmentMain(OutlineVertexOutput Input) : SV_Target0 {
-    if (Push.MaskTextureBindless == 0xFFFFFFFFu) {
+    if (Push.HasMask == 0u) {
         discard;
     }
 
     float Center =
-        BindlessTextures[NonUniformResourceIndex(Push.MaskTextureBindless)].SampleLevel(Input.Uv, 0.0).r;
+        Pass.Mask.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0).r;
     if (Center > 0.5) {
         discard;
     }
@@ -80,11 +85,11 @@ float4 OutlineFragmentMain(OutlineVertexOutput Input) : SV_Target0 {
     for (int Index = 0; Index < 8; ++Index) {
         float2 UvInner = Input.Uv + Directions[Index] * Push.InverseResolution * 1.15;
         float2 UvOuter = Input.Uv + Directions[Index] * Push.InverseResolution * Push.ThicknessPixels;
-        float InnerValue = BindlessTextures[NonUniformResourceIndex(Push.MaskTextureBindless)]
-                             .SampleLevel(UvInner, 0.0)
+        float InnerValue = Pass.Mask
+                             .SampleLevel(Pass.LinearClamp, UvInner, 0.0)
                              .r;
-        float OuterValue = BindlessTextures[NonUniformResourceIndex(Push.MaskTextureBindless)]
-                             .SampleLevel(UvOuter, 0.0)
+        float OuterValue = Pass.Mask
+                             .SampleLevel(Pass.LinearClamp, UvOuter, 0.0)
                              .r;
         MaxInner = max(MaxInner, InnerValue);
         SumOuter += OuterValue;

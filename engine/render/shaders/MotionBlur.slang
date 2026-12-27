@@ -1,6 +1,13 @@
 import GpuTypes;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+struct MotionBlurBindings {
+    SamplerState LinearClamp;
+    SamplerState NearestClamp;
+    Texture2D Depth;
+    Texture2D Velocity;
+    Texture2D Hdr;
+};
+[[vk::binding(0, 3)]] ParameterBlock<MotionBlurBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<MotionBlurPushConstants> Push;
 
@@ -19,7 +26,7 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
 
 float SampleViewDepth(float2 Uv) {
     float DeviceDepth =
-        BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
+        Pass.Depth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
     if (Push.Orthographic != 0u) {
         return Push.NearPlane + DeviceDepth * (Push.FarPlane - Push.NearPlane);
     }
@@ -28,7 +35,7 @@ float SampleViewDepth(float2 Uv) {
 }
 
 float2 SampleBlurVectorPixels(float2 Uv) {
-    float2 VelocityUv = BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].SampleLevel(Uv, 0.0).xy;
+    float2 VelocityUv = Pass.Velocity.SampleLevel(Pass.LinearClamp, Uv, 0.0).xy;
     if (any(abs(VelocityUv) > 1.0)) {
         return float2(0.0, 0.0);
     }
@@ -60,7 +67,7 @@ float InterleavedGradientNoise(float2 PixelPosition, uint FrameIndex) {
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float2 Uv = Input.Uv;
-    float4 Center = BindlessTextures[NonUniformResourceIndex(Push.HdrTextureBindless)].SampleLevel(Uv, 0.0);
+    float4 Center = Pass.Hdr.SampleLevel(Pass.LinearClamp, Uv, 0.0);
 
     float2 CenterBlur = SampleBlurVectorPixels(Uv);
     float2 DominantBlur = CenterBlur;
@@ -110,7 +117,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
                              Cylinder(DistancePixels, SampleLength) * Cylinder(DistancePixels, CenterLength) * 2.0;
 
         float3 SampleColor =
-            BindlessTextures[NonUniformResourceIndex(Push.HdrTextureBindless)].SampleLevel(SampleUv, 0.0).rgb;
+            Pass.Hdr.SampleLevel(Pass.LinearClamp, SampleUv, 0.0).rgb;
         Accumulated += SampleColor * SampleWeight;
         Weight += SampleWeight;
     }

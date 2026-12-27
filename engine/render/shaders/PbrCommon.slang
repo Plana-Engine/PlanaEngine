@@ -56,18 +56,6 @@ public extension GpuMaterialData {
     public float GetReliefDepthM() { return ClearcoatAndRelief.z; }
 }
 
-// Smaller mips average leaves and gaps into a grey under the cutoff, so far plants would thin out until they vanish.
-// Cloth keeps its edge: beside it the texture often holds a color that is not meant to be seen.
-public bool IsCutOut(GpuMaterialData Material, Sampler2D Albedo, float2 Uv, float Alpha) {
-    static const float LeafGainPerMip = 0.25;
-    if ((Material.MaterialFlags & MaterialFlagAlphaMask) == 0u) {
-        return false;
-    }
-    const float Gain =
-        Material.Translucency > 0.0 ? 1.0 + LeafGainPerMip * Albedo.CalculateLevelOfDetail(Uv) : 1.0;
-    return Alpha * Gain < Material.GetAlphaCutoff();
-}
-
 public extension GpuInstanceData {
     public uint GetShadowCharacter() { return uint(FaceForward.w + 0.5); }
 }
@@ -385,8 +373,8 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
 }
 
 // Keeps the few very bright texels of a sky texture from showing as dots. The atmosphere has none.
-public float3 LargestSkyRadiance(uint SkyTableBindless, float InTexture) {
-    const float Largest = (SkyTableBindless != 0xFFFFFFFFu) ? 65504.0 : InTexture;
+public float3 LargestSkyRadiance(bool FromAtmosphere, float InTexture) {
+    const float Largest = FromAtmosphere ? 65504.0 : InTexture;
     return float3(Largest, Largest, Largest);
 }
 

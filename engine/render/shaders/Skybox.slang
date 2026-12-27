@@ -1,14 +1,12 @@
 import PbrCommon;
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
+import SceneBindings;
 
 [[vk::push_constant]] ConstantBuffer<SkyboxPushConstants> Push;
 
 #include "SkyLight.slang"
 #include "SkyAtmosphere.slang"
 #include "SkyClouds.slang"
+#include "SceneSky.slang"
 
 static const float SunDiscRadius = 0.00465;
 static const float SunDiscSolidAngle = Pi * SunDiscRadius * SunDiscRadius;
@@ -47,7 +45,7 @@ struct SkyboxFragmentOutput {
 [shader("fragment")]
 SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     GpuSceneGlobals Globals =
-        SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        Scene.Globals[0];
 
     float2 ClipXy = float2(Input.Uv.x * 2.0 - 1.0, 1.0 - Input.Uv.y * 2.0);
     float4 FarWorld = mul(Globals.InverseViewProj, float4(ClipXy, 1.0, 1.0));
@@ -55,18 +53,19 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
 
     float3 SkyColor;
     float CloudOpening = 1.0;
-    if (Globals.SkyTableBindless != 0xFFFFFFFFu) {
+    if (Globals.HasSkyTable != 0u) {
         const float3 LightDirection = normalize(Globals.DirectionToSunAndIntensity.xyz);
         const float PixelAngle = 2.0 * Globals.CameraParams.z * Globals.ViewportSizeAndInverse.w;
-        const float4 Clouds = CloudsBefore(Globals.Clouds, Globals.SkyTableBindless, Globals.CameraRadiusKm,
+        const SkyTextures Textures = SkyTexturesOfScene();
+        const float4 Clouds = CloudsBefore(Globals.Clouds, Textures, Globals.CameraRadiusKm,
                                            RayDirection, LightDirection, PixelAngle);
         CloudOpening = Clouds.a;
-        SkyColor = SampleSkyTable(Globals.SkyTableBindless, Globals.CameraRadiusKm, RayDirection, LightDirection) *
+        SkyColor = SampleSkyTable(Textures, Globals.CameraRadiusKm, RayDirection, LightDirection) *
                        Clouds.a +
                    Clouds.rgb;
-    } else if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
+    } else if (Globals.HasSkyCube != 0u) {
         SkyColor =
-            BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(RayDirection, 0.0).rgb;
+            Lighting.SkyCube.SampleLevel(Lighting.LinearClamp, RayDirection, 0.0).rgb;
     } else {
         SkyColor = EvaluateAnalyticalSky(RayDirection, Globals.DirectionToSunAndIntensity.xyz,
                                          Globals.DirectionToSunAndIntensity.w > 0.0,
@@ -88,7 +87,7 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
     SkyboxFragmentOutput Out;
     Out.Color = float4(DarkenByClouds(Globals, SkyColor * Globals.SunColorAndIblIntensity.w, RayDirection), 1.0);
     Out.Color.rgb *= CloudRelief(Globals, RayDirection);
-    if (Push.ShowsSunDisc != 0u && Globals.SkyTableBindless != 0xFFFFFFFFu) {
+    if (Push.ShowsSunDisc != 0u && Globals.HasSkyTable != 0u) {
         Out.Color.rgb += SunDisc(Globals, RayDirection) * (CloudOpening * (1.0 - Globals.CloudSunlightAndCover.w));
     }
     if (VisualizationModeHidesSky(Globals.ViewMode)) {

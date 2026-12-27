@@ -1,16 +1,14 @@
 import PbrCommon;
+import SceneBindings;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> GiUintBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
-[[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
-[[vk::binding(4, 0)]] RaytracingAccelerationStructure SceneAccelerationStructure;
+struct RectLightVisibilityBindings {
+    SamplerState NearestClamp;
+    Texture2D Diffuse;
+    Texture2D Specular;
+    Texture2D NormalRoughness;
+    Texture2D Depth;
+};
+[[vk::binding(0, 3)]] ParameterBlock<RectLightVisibilityBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<RectLightVisibilityPushConstants> Push;
 
@@ -19,11 +17,11 @@ import PbrCommon;
 #include "LocalLighting.slang"
 
 float4 LoadTraced(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.DiffuseBindless)].SampleLevel(Uv, 0.0);
+    return Pass.Diffuse.SampleLevel(Pass.NearestClamp, Uv, 0.0);
 }
 
 float3 LoadTracedSpecular(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.SpecularBindless)].SampleLevel(Uv, 0.0).rgb;
+    return Pass.Specular.SampleLevel(Pass.NearestClamp, Uv, 0.0).rgb;
 }
 
 #include "PenumbraFilter.slang"
@@ -90,7 +88,7 @@ BlockedRectLights TraceRectLights(GpuSceneGlobals Globals, float2 FragmentCoordi
     float3 SpecularSum = 1e-12;
     const uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
     const float3x3 Frame = MakeViewFrame(N, V);
-    const SpecularLobes Lobes = LoadSpecularLobes(Globals.AreaLightTableBindless, saturate(dot(N, V)), Roughness);
+    const SpecularLobes Lobes = LoadSpecularLobes(saturate(dot(N, V)), Roughness);
     const float3x3 SpecularFrame = mul(Lobes.F0ToCosine, Frame);
     for (uint Item = OffsetCount.x + OffsetCount.y; Item > OffsetCount.x; --Item) {
         const uint Index = LoadClusterLightIndex(Globals, Item - 1u);
@@ -139,7 +137,7 @@ BlockedRectLights TraceRectLights(GpuSceneGlobals Globals, float2 FragmentCoordi
 
 [shader("fragment")]
 BlockedRectLights TraceMain(FullscreenOutput Input) {
-    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    const GpuSceneGlobals Globals = Scene.Globals[0];
     const uint2 Pixel = uint2(Input.Position.xy);
     const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
     const float DeviceDepth = SampleDeviceDepth(Uv);
@@ -152,7 +150,7 @@ BlockedRectLights TraceMain(FullscreenOutput Input) {
             CameraRelativeFromScreenView(Globals, ReconstructScreenViewNormal(Uv, ViewP, Push.DepthInverseResolution));
         const float3 P = CameraRelativeFromScreenView(Globals, ViewP);
         const PrepassSurface Surface = PrepassSurface.Unpack(
-            BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0));
+            Pass.NormalRoughness.SampleLevel(Pass.NearestClamp, Uv, 0.0));
         Result = TraceRectLights(Globals, Input.Position.xy, P, P + GeomN * RayStartOffsetM(ViewP.z),
                              CameraRelativeFromScreenView(Globals, TowardEye(ViewP)), normalize(Surface.Normal),
                              Surface.Roughness);

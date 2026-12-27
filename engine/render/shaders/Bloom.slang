@@ -1,7 +1,12 @@
 import GpuTypes;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];
+struct BloomBindings {
+    SamplerState LinearClamp;
+    Texture2D Source;
+    StructuredBuffer<float> Exposure;
+    Texture2D Add;
+};
+[[vk::binding(0, 3)]] ParameterBlock<BloomBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<BloomPushConstants> Push;
 
@@ -19,7 +24,7 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
 }
 
 float3 SampleSource(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.SourceTextureBindless)].SampleLevel(Uv, 0.0).rgb;
+    return Pass.Source.SampleLevel(Pass.LinearClamp, Uv, 0.0).rgb;
 }
 
 float3 KawaseDownsample(float2 Uv) {
@@ -50,8 +55,8 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     if (Push.Step == BloomStep::Prefilter) {
         float3 Color = min(KawaseDownsample(Input.Uv), float3(64.0, 64.0, 64.0));
         float Exposure = 1.0;
-        if (Push.ExposureBufferBindless != 0xFFFFFFFFu) {
-            Exposure = ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
+        if (Push.HasExposure != 0u) {
+            Exposure = Pass.Exposure[0];
         }
         float Brightness = max(Color.r, max(Color.g, Color.b)) * Exposure;
         float Knee = max(Push.Threshold * Push.SoftKnee, 1e-4);
@@ -65,9 +70,9 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     }
 
     float3 Up = KawaseUpsample(Input.Uv) * Push.Scatter;
-    if (Push.AddTextureBindless != 0xFFFFFFFFu) {
-        Up += BindlessTextures[NonUniformResourceIndex(Push.AddTextureBindless)]
-                  .SampleLevel(Input.Uv, 0.0)
+    if (Push.HasAdd != 0u) {
+        Up += Pass.Add
+                  .SampleLevel(Pass.LinearClamp, Input.Uv, 0.0)
                   .rgb;
     }
     return float4(Up, 1.0);

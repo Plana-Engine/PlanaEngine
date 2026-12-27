@@ -1,7 +1,12 @@
 import GpuTypes;
 #include "Dither.slang"
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+struct DisplayOutputBindings {
+    SamplerState LinearClamp;
+    Texture2D Source;
+    Texture2D Velocity;
+};
+[[vk::binding(0, 3)]] ParameterBlock<DisplayOutputBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<DisplayOutputPushConstants> Push;
 
@@ -20,7 +25,7 @@ FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
 
 float3 LoadColor(int2 Texel) {
     const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
-    return BindlessTextures[NonUniformResourceIndex(Push.SourceTextureBindless)]
+    return Pass.Source
         .Load(int3(clamp(Texel, int2(0, 0), LastTexel), 0))
         .rgb;
 }
@@ -29,7 +34,7 @@ float3 LoadColor(int2 Texel) {
 // nearly as much as any longer way.
 float SharpnessAt(int2 Texel) {
     const float2 Velocity =
-        BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].Load(int3(Texel, 0)).xy;
+        Pass.Velocity.Load(int3(Texel, 0)).xy;
     // No previous position, so no history was resampled.
     if (any(abs(Velocity) > 1.0)) {
         return 0.0;
