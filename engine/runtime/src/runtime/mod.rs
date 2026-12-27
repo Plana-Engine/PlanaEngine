@@ -344,6 +344,9 @@ fn make_world(
     plana_anim::add_systems(&mut systems);
     plana_weather::register_types(&mut world);
     plana_weather::add_systems(&mut systems);
+    plana_ui::register_types(&mut world);
+    plana_render_extract::register_types(&mut world);
+    plana_render_extract::add_systems(&mut systems);
     register_landscape(&mut world);
     add_water(
         &mut world,

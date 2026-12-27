@@ -1443,6 +1443,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_render"
+version = "0.1.0"
+dependencies = [
+ "plana_asset",
+ "plana_core",
+]
+
+[[package]]
+name = "plana_render_extract"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_asset",
+ "plana_core",
+ "plana_platform",
+ "plana_render",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_runtime"
 version = "0.1.0"
 dependencies = [
@@ -1457,6 +1477,8 @@ dependencies = [
  "plana_navigation",
  "plana_physics",
  "plana_platform",
+ "plana_render_extract",
+ "plana_ui",
  "plana_water",
  "plana_weather",
  "plana_world",

@@ -13,6 +13,8 @@ members = [
     "engine/particles",
     "engine/physics",
     "engine/platform",
+    "engine/render",
+    "engine/render_extract",
     "engine/runtime",
     "engine/ui",
     "engine/water",
@@ -43,6 +45,10 @@ plana_net = { path = "engine/net" }
 plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
+plana_render = { path = "engine/render" }
+plana_render_extract = { path = "engine/render_extract" }
+plana_runtime = { path = "engine/runtime" }
+plana_ui = { path = "engine/ui" }
 plana_water = { path = "engine/water" }
 plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }

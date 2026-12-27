@@ -284,7 +284,7 @@ fn place_feet(
     )>,
 ) {
     let ground_layers = physics.world().wall_layers();
-    for (entity, _, transform, animator, input, mut feet) in &mut walkers {
+    for (entity, _, transform, animator, input, feet) in &mut walkers {
         if animator.locomotion.last_entity_position.is_none() {
             *feet = FootPlacementRuntime::default();
             continue;
