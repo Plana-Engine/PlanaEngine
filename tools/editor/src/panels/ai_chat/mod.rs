@@ -31,9 +31,10 @@ use plana_ui::resources::UiRequestedAction;
 use plana_world::{Reflect, Resource};
 
 use crate::context::EditorContext;
+use crate::kept_edits::{self, LastRun};
 use crate::panel::{Panel, PanelAction};
 use crate::play::PlayState;
-use crate::rebuild;
+use crate::rebuild::{self, Restarted};
 use crate::shell::Shell;
 
 use dialogs::UndoReply;
@@ -97,6 +98,17 @@ pub struct ChatOptions {
     /// `None` for an installed engine, which has no code to change.
     pub repository: Option<PathBuf>,
     pub connects_at_start: bool,
+    /// In the folder of the chat, or else a crash loses the unsaved edits.
+    pub keeps_edits: bool,
+}
+
+/// The Editor whose place this one takes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunBefore {
+    /// Its process, when it crashed: its edits come back without a question.
+    pub crashed_process: Option<u32>,
+    /// It did not end by itself after a build.
+    pub had_to_be_stopped: bool,
 }
 
 impl ChatOptions {
@@ -109,6 +121,7 @@ impl ChatOptions {
             agent_source: Arc::new(Internet),
             repository: find_repository(&program),
             connects_at_start: true,
+            keeps_edits: true,
         }
     }
 }
@@ -128,6 +141,7 @@ struct Place {
     repository: Option<PathBuf>,
     installer: AgentInstaller,
     connects_at_start: bool,
+    keeps_edits: bool,
 }
 
 #[derive(Default)]
@@ -177,18 +191,17 @@ pub struct AiChat {
 }
 
 impl AiChat {
-    /// `crashed_process`: the Editor before this one, when it crashed.
     pub(crate) fn open(
         &mut self,
         cx: &mut EditorContext,
         options: ChatOptions,
-        crashed_process: Option<u32>,
+        run_before: RunBefore,
     ) {
         let folder = ChatFolder::claim(&options.folder);
         self.undo = ReplyUndo::new(options.repository.clone(), folder.undo_folder());
-        let restarted = rebuild::come_back(cx.runtime_mut(), &folder.restart_file());
-        let continues =
-            crashed_process.is_some() || restarted.as_ref().map_or(true, Option::is_some);
+        let restarted = rebuild::come_back(cx.runtime_mut(), &folder, run_before.had_to_be_stopped);
+        let continues = run_before.crashed_process.is_some()
+            || restarted.as_ref().map_or(true, Option::is_some);
         if continues {
             self.undo.continue_saved();
             self.untold = take_kept_text(&folder.untold_file());
@@ -202,21 +215,31 @@ impl AiChat {
             repository: options.repository,
             installer: AgentInstaller::new(options.agents_folder, options.agent_source),
             connects_at_start: options.connects_at_start,
+            keeps_edits: options.keeps_edits,
         });
         self.read_agents();
         self.read_saved_chat(continues);
 
+        if let Some(place) = self.place.as_ref().filter(|place| place.keeps_edits) {
+            let last_run = match &restarted {
+                Ok(Some(restarted)) if restarted.went_on() => LastRun::GoesOn,
+                _ if run_before.crashed_process.is_some() => LastRun::Crashed,
+                _ => LastRun::Ended,
+            };
+            kept_edits::open(cx, &place.folder, last_run);
+        }
         match restarted {
-            Ok(Some((note, came_back))) => {
+            Ok(Some(Restarted { note, came_back })) => {
                 self.news_of_start = Some(note.message(&came_back));
                 self.kept_messages = note.person_messages;
             }
             Ok(None) => {}
             Err(error) => warn!("AI chat: how the restart went is not known: {error}"),
         }
-        if let Some(process) = crashed_process {
+        if let Some(process) = run_before.crashed_process {
             self.news_of_start = Some(crash_message(find_crash_report(process).as_deref()));
         }
+        cx.commands.take_rebuild_restarts(true);
     }
     /// Once the Editor has brought the unsaved edits back.
     fn send_news_of_start(&mut self, cx: &mut EditorContext) {
@@ -232,6 +255,7 @@ impl AiChat {
     }
 
     pub(crate) fn close(&mut self, cx: &mut EditorContext) {
+        cx.commands.take_rebuild_restarts(false);
         if let Some(place) = &self.place {
             place.installer.cancel();
         }
@@ -637,8 +661,10 @@ impl Panel for AiChat {
         self.save_new_session_id();
         self.send_news_of_start(cx);
         self.send_reload_notice(cx);
+        if let Some(news) = cx.rebuild.take_news() {
+            self.send_as_engine(cx, &news);
+        }
         self.update_replies(cx);
-        rebuild::update(cx, self);
         self.connect_if_wanted(cx);
         self.update_download(cx);
         if !self.chat.is_running() {

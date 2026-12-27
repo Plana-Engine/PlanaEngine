@@ -7,7 +7,6 @@ add_library(plana_agent STATIC
     src/AiAgentInstaller.cpp
     src/AiChatCodeCheckpoint.cpp
     src/AiChatReloadNotice.cpp
-    src/AiChatRestart.cpp
     src/AiChatSession.cpp
     src/AssetCommands.cpp
     src/AssetImport.cpp

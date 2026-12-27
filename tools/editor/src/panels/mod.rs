@@ -25,7 +25,7 @@ mod value_editor;
 pub(crate) use ai_chat::CHAT_ROWS;
 pub use ai_chat::{
     AiChat, CHAT_SESSION, ChatFolder, ChatOptions, EditorChat, EditorChatItem, ReplyUndo,
-    SHOWN_ROWS, UndoneReply,
+    RunBefore, SHOWN_ROWS, UndoneReply,
 };
 pub use changes::{Changes, EditorChanges};
 pub use content_browser::{ContentBrowser, EditorContent, EditorContentItem};

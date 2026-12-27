@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use plana_editor::file_windows::file_window_arguments;
-use plana_editor::{EditorOptions, RunningEditor};
+use plana_editor::{EditorOptions, ProgramStart, RunningEditor};
 
 use crate::yard::{FIRST_LAMP, LAMP, Yard, yard};
 
@@ -12,7 +12,10 @@ impl Yard {
         self.editor.stop(&mut self.commands);
         let options = EditorOptions {
             starts_paused: true,
-            program: Some(program),
+            start: Some(ProgramStart {
+                program,
+                ..ProgramStart::default()
+            }),
             ..EditorOptions::default()
         };
         self.editor = RunningEditor::start(&mut self.commands, options).unwrap();

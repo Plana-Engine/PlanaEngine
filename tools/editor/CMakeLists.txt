@@ -4,7 +4,6 @@ add_library(plana_editor_lib STATIC
     src/ColorModel.cpp
     src/ContentBrowser.cpp
     src/ContentKind.cpp
-    src/CrashRelaunch.cpp
     src/DetailsPanel.cpp
     src/DialogPanel.cpp
     src/EditorApp.cpp
