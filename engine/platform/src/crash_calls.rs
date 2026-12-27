@@ -358,7 +358,15 @@ mod system {
         _ = report_crash(reason, write_frames, Some(&write_dump));
     }
 
+    /// About 1 of 40 tries fails with ERROR_PARTIAL_COPY, probably as the threads of the program still change; the next
+    /// one works.
     fn write_minidump(path: &str, crash: Option<Crash>) -> std::io::Result<()> {
+        try_to_write_minidump(path, crash)
+            .or_else(|_| try_to_write_minidump(path, crash))
+            .or_else(|_| try_to_write_minidump(path, crash))
+    }
+
+    fn try_to_write_minidump(path: &str, crash: Option<Crash>) -> std::io::Result<()> {
         let file = File::create(path)?;
         let exception = crash.map(|crash| MINIDUMP_EXCEPTION_INFORMATION {
             ThreadId: crash.thread,
