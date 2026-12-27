@@ -4,6 +4,7 @@
 mod source;
 
 use plana_core::string_id::StringId;
+use plana_core::ui_control::UiControlValue;
 use plana_ui::resources::UiRequestedAction;
 use plana_ui::values::UiLength;
 use plana_world::{Reflect, Resource};
@@ -253,7 +254,7 @@ impl Timeline {
     }
 
     fn drag_ruler(&mut self, _: &mut EditorContext, asked: &UiRequestedAction) {
-        if let Some(place) = asked.value.slider
+        if let UiControlValue::Slider(place) = asked.value
             && self.seen.length_sec > 0.0
         {
             let place = f64::from(place.clamp(0.0, 1.0));
@@ -263,7 +264,7 @@ impl Timeline {
         }
     }
     fn drag_scroll_bar(&mut self, _: &mut EditorContext, asked: &UiRequestedAction) {
-        if let Some(place) = asked.value.slider {
+        if let UiControlValue::Slider(place) = asked.value {
             self.show_from(f64::from(place) * self.scroll_range_sec());
         }
     }

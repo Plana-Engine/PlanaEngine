@@ -1,7 +1,7 @@
 //! The modal dialog over the Editor.
 
 use plana_core::string_id::StringId;
-use plana_core::ui_control::UiTextEdit;
+use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_platform::input::{InputFrame, KeyCode};
 use plana_ui::resources::UiRequestedAction;
 
@@ -121,7 +121,7 @@ impl DialogPanel {
                 choices.pick_first();
             }
         }
-        if asked.value.text_edit == Some(UiTextEdit::Submitted) {
+        if asked.value == UiControlValue::TextEdit(UiTextEdit::Submitted) {
             self.try_confirm(cx);
         }
     }
@@ -131,8 +131,8 @@ impl DialogPanel {
             .as_mut()
             .and_then(|open| open.state.choices.as_mut());
         let runs = choices
-            .zip(asked.item)
-            .is_some_and(|(choices, row)| choices.click(row as usize, cx.desk.now_sec));
+            .zip(asked.item())
+            .is_some_and(|(choices, row)| choices.click(row, cx.desk.now_sec));
         if runs {
             self.try_confirm(cx);
         }

@@ -17,10 +17,7 @@ fn asked(action: &str) -> UiRequestedAction {
 }
 fn typed(action: &str, text: &str) -> UiRequestedAction {
     UiRequestedAction {
-        value: UiControlValue {
-            text_edit: Some(UiTextEdit::Submitted),
-            ..UiControlValue::default()
-        },
+        value: UiControlValue::TextEdit(UiTextEdit::Submitted),
         text: text.to_owned(),
         ..asked(action)
     }

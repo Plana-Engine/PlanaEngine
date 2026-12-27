@@ -358,7 +358,7 @@ fn everyone_plays_the_scene_the_host_chooses() {
     table.wait_for_both_characters();
 
     let arena = || SceneLoadRequest {
-        path: ScenePath::from_text(ARENA),
+        path: Some(ScenePath::from_text(ARENA)),
         ..SceneLoadRequest::default()
     };
     table.guest.world.send_request(arena());
@@ -435,7 +435,7 @@ fn a_machine_that_still_loads_the_scene_stays_in_the_game_and_catches_up() {
         .patch_tuning("loading_screen", &shows_at_once)
         .unwrap();
     table.host.world.send_request(SceneLoadRequest {
-        path: ScenePath::from_text(YARD),
+        path: Some(ScenePath::from_text(YARD)),
         ..SceneLoadRequest::default()
     });
     let mut held_frames = 0;
@@ -502,6 +502,6 @@ fn a_joined_machine_that_saves_or_loads_is_told_that_the_host_does_it() {
     );
     for answer in answers {
         assert_eq!(answer.slot, slot);
-        assert!(answer.error.contains("host"));
+        assert!(answer.error.unwrap().contains("host"));
     }
 }

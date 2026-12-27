@@ -6,7 +6,7 @@ use plana_anim::components::SkinnedMesh;
 use plana_core::json_object;
 use plana_core::reflect::NamedEnum as _;
 use plana_core::string_id::StringId;
-use plana_core::ui_control::UiTextEdit;
+use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_core::uuid::Uuid;
 use plana_gameplay::player_spawn::PlayerStart;
 use plana_physics::character::CharacterController;
@@ -297,7 +297,7 @@ impl Outliner {
     }
 
     fn find_row(&self, asked: &UiRequestedAction) -> Option<Row> {
-        self.rows.get(asked.item? as usize).copied()
+        self.rows.get(asked.item()?).copied()
     }
     /// The row of the entity, or of the nearest one above it that is listed.
     fn find_nearest_row(&self, world: &World, entity: Option<EntityId>) -> Option<usize> {
@@ -470,7 +470,7 @@ impl Outliner {
         // The selected row may be listed again.
         self.revealed_pick = 0;
         let first = self.rows.iter().find(|row| row.is_match);
-        if asked.value.text_edit == Some(UiTextEdit::Submitted)
+        if asked.value == UiControlValue::TextEdit(UiTextEdit::Submitted)
             && !self.search.is_empty()
             && let Some(first) = first
         {
@@ -487,8 +487,7 @@ impl Panel for Outliner {
         ("editor.outliner_search", Self::type_search),
         ("editor.deselect", |_, cx, _| cx.selection.clear()),
         ("editor.select_entity", |outliner, cx, asked| {
-            let place = asked.item.map(|item| item as usize);
-            if let Some(place) = place.filter(|place| *place < outliner.rows.len()) {
+            if let Some(place) = asked.item().filter(|place| *place < outliner.rows.len()) {
                 outliner.select_row(cx, place, cx.desk.keys_at_press);
             }
         }),

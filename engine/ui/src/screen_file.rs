@@ -309,7 +309,7 @@ fn read_preview_kind(item: &Json) -> Result<ItemKind> {
         Json::Object(_) => FieldKind::Object,
         Json::Bool(_) => FieldKind::Bool,
         Json::String(_) => FieldKind::String,
-        _ if item.is_number() => FieldKind::Float64,
+        _ if item.is_number() => FieldKind::F64,
         _ => {
             bail!("PreviewItem is an object, string, number or boolean, like one item of the list")
         }
@@ -510,7 +510,7 @@ fn read_scene(rules: &ScreenRules, path: &str, file: &Json) -> Result<Json> {
     let mut scene = file.clone();
     scene.set("SceneName", file.get("Screen").clone());
     for of_screen in ["Screen", PREVIEW_ITEM, INPUT_MODE, CANCEL_ACTION] {
-        scene.erase(of_screen);
+        scene.remove(of_screen);
     }
     resolve_entities(rules, &mut scene, path)?;
     Ok(scene)

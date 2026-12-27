@@ -38,7 +38,7 @@ fn is_default(slot: &TuningSlot, key: &str, value: &Json) -> bool {
 }
 
 /// Of a map field ("Contexts"): reading the file adds its entries to the default ones.
-fn erase_default_entries(slot: &TuningSlot, key: &str, entries: &mut Json) {
+fn remove_default_entries(slot: &TuningSlot, key: &str, entries: &mut Json) {
     let merges = slot
         .info
         .find_field(key)
@@ -55,7 +55,7 @@ pub fn tuning_file_json(source: &World, name: &str) -> Json {
     if let (Some(slot), Json::Object(values)) = (source.find_tuning(name), &mut values) {
         values.retain(|key, value| !is_default(slot, key, value));
         for (key, entries) in values {
-            erase_default_entries(slot, key, entries);
+            remove_default_entries(slot, key, entries);
         }
     }
     json_object! { "SchemaVersion": current_schema_version(UPGRADE_STEPS), "Values": values }

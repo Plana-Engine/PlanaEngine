@@ -44,7 +44,7 @@ pub struct TypedAngles(HashMap<(FieldOwner, &'static str), Json>);
 impl TypedAngles {
     /// `typed` has null for an angle that stays.
     fn remember(&mut self, value: &FieldValue, typed: &Json) {
-        if value.field.kind != FieldKind::Quaternion {
+        if value.field.kind != FieldKind::Quat {
             return;
         }
         let parts = typed.elements().iter().zip(value.current.elements());
@@ -56,7 +56,7 @@ impl TypedAngles {
     pub fn show(&self, owner: &FieldOwner, info: &TypeInfo, values: &mut Json) {
         const SAME_ROTATION_DOT: f32 = 0.999_999_9;
         let rotations = info.fields.iter();
-        for field in rotations.filter(|field| field.kind == FieldKind::Quaternion) {
+        for field in rotations.filter(|field| field.kind == FieldKind::Quat) {
             let place = (owner.clone(), field.key);
             let Some(typed) = self.0.get(&place) else {
                 continue;

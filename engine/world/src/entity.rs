@@ -71,6 +71,6 @@ impl FieldValue for EntityRef {
         plana_core::reflect::read_uuid(value).map(Self::to)
     }
     fn schema() -> Json {
-        kind_schema(FieldKind::EntityRef, FieldKind::Int32)
+        kind_schema(FieldKind::EntityRef, FieldKind::I32)
     }
 }

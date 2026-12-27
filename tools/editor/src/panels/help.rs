@@ -52,8 +52,8 @@ impl Panel for HelpWindow {
     type View = EditorHelp;
     const ACTIONS: &'static [(&'static str, PanelAction<Self>)] =
         &[("editor.help_topic", |window, cx, asked| {
-            if let Some(item) = asked.item {
-                window.picked = item as usize;
+            if let Some(item) = asked.item() {
+                window.picked = item;
                 cx.shell.scroll_to_start("help_lines");
             }
         })];

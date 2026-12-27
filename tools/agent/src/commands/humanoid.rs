@@ -125,7 +125,7 @@ fn set_bone(bones: &mut Json, bone: &str, joint: &Json, skeleton: &Skeleton) -> 
     };
     let bone = known.vrm_name();
     if joint.is_null() {
-        bones.erase(bone);
+        bones.remove(bone);
         return Ok(());
     }
     let Some(joint) = joint.as_str() else {
@@ -176,7 +176,7 @@ fn set_bones(commands: &mut EditorCommands, params: SetBones) -> Result<Json> {
     }
     check_joints_used_once(&set_in_file)?;
     if set_in_file.is_empty() {
-        sidecar.erase(BONES);
+        sidecar.remove(BONES);
     } else {
         sidecar.set(BONES, set_in_file.clone());
     }

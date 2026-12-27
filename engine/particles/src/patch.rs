@@ -26,16 +26,16 @@ pub fn to_keyed(root: &Json) -> Json {
     for emitter in root.get("Emitters").elements() {
         let name = emitter.str_or("Name", "");
         let mut entry = emitter.clone();
-        entry.erase("Name");
+        entry.remove("Name");
         for (key, _) in MODULE_LISTS {
             let mut modules = Json::object();
             for module in emitter.get(key).elements() {
                 let mut values = module.clone();
-                values.erase("Type");
+                values.remove("Type");
                 modules.set(module.str_or("Type", ""), values);
             }
             if modules.is_empty() {
-                entry.erase(key);
+                entry.remove(key);
             } else {
                 entry.set(key, modules);
             }
@@ -44,7 +44,7 @@ pub fn to_keyed(root: &Json) -> Json {
         names.push(name);
     }
     let mut keyed = root.clone();
-    keyed.erase("SchemaVersion");
+    keyed.remove("SchemaVersion");
     keyed.set("Emitters", emitters);
     keyed.set("EmitterOrder", names);
     keyed
@@ -145,7 +145,7 @@ fn starting_module(kind: SectionKind, name: &str) -> Json {
 
 fn set_or_erase(target: &mut Json, key: &str, value: &Json) {
     if value.is_null() {
-        target.erase(key);
+        target.remove(key);
     } else {
         target.set(key, value.clone());
     }
@@ -265,7 +265,7 @@ fn patch_modules(emitter: &mut Json, key: &str, kind: SectionKind, patch: &Json)
         patch_values(&mut modules[index], change);
     }
     if modules.is_empty() {
-        emitter.erase(key);
+        emitter.remove(key);
     }
     Ok(())
 }

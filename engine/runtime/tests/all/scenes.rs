@@ -16,7 +16,7 @@ fn near(a: f64, b: f64) -> bool {
 fn game_loads(play: &mut Play, scene: Option<&str>) {
     let path = scene.map(ScenePath::from_text).unwrap_or_default();
     play.world.send_request(SceneLoadRequest {
-        path,
+        path: Some(path),
         ..SceneLoadRequest::default()
     });
     play.walk(0, 2);

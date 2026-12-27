@@ -6,7 +6,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::{FieldInfo, FieldKind};
 use plana_core::string_id::StringId;
-use plana_core::ui_control::UiTextEdit;
+use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_core::uuid::Uuid;
 use plana_ui::resources::UiRequestedAction;
 
@@ -143,14 +143,14 @@ fn show_option(options: &[&str], option: &str) -> String {
 /// Up and Down in a number's field change it by one step.
 fn step_by_keys(field: &FieldInfo, asked: &UiRequestedAction) -> UiRequestedAction {
     let mut stepped = asked.clone();
-    let step = match asked.value.text_edit {
-        Some(UiTextEdit::Above) => key_step(field),
-        Some(UiTextEdit::Below) => -key_step(field),
+    let step = match asked.value {
+        UiControlValue::TextEdit(UiTextEdit::Above) => key_step(field),
+        UiControlValue::TextEdit(UiTextEdit::Below) => -key_step(field),
         _ => return stepped,
     };
     if let Some(number) = parse_number(&asked.text) {
         stepped.text = (((number + step) * 1e4).round() / 1e4).to_string();
-        stepped.value.text_edit = Some(UiTextEdit::Submitted);
+        stepped.value = UiControlValue::TextEdit(UiTextEdit::Submitted);
     }
     stepped
 }
@@ -275,7 +275,8 @@ impl FieldValue {
     pub(crate) fn check_typed(&self, asked: &UiRequestedAction) -> Option<ValueNotice> {
         let is_axis = axis_of(asked.action).is_some();
         let is_typed = is_axis || asked.action.text() == "editor.field_text";
-        if self.is_unset || !is_typed || asked.value.text_edit == Some(UiTextEdit::Typed) {
+        if self.is_unset || !is_typed || asked.value == UiControlValue::TextEdit(UiTextEdit::Typed)
+        {
             return None;
         }
         if !is_axis && !is_number(self.field.kind) {
@@ -308,7 +309,7 @@ impl FieldValue {
         let stepped = (is_number(field.kind) || vector_size(field.kind) > 0)
             .then(|| step_by_keys(field, asked));
         let asked = stepped.as_ref().unwrap_or(asked);
-        let is_checked = asked.value.checked == Some(true);
+        let is_checked = asked.value == UiControlValue::Checked(true);
         if asked.action.text() == "editor.field_set" {
             return Some(if is_checked {
                 self.current.clone()
@@ -322,11 +323,17 @@ impl FieldValue {
         match asked.action.text() {
             "editor.field_bool" => Some(Json::from(is_checked)),
             "editor.field_slider" => {
-                let number = slider_limits(field)?.number_at(asked.value.slider?);
+                let UiControlValue::Slider(place) = asked.value else {
+                    return None;
+                };
+                let number = slider_limits(field)?.number_at(place);
                 number_value(field, number)
             }
             "editor.field_enum" => {
-                let option = field.enum_names.get(asked.value.option? as usize)?;
+                let UiControlValue::Option(option) = asked.value else {
+                    return None;
+                };
+                let option = field.enum_names.get(option as usize)?;
                 Some(Json::from(*option))
             }
             "editor.field_text" if asked.value.ends_text_edit() => self.read_text(&asked.text),
@@ -360,7 +367,9 @@ impl FieldValue {
     /// The value after a drag that began at `self`; `None` for a field that is no number.
     pub(crate) fn read_drag(&self, asked: &UiRequestedAction) -> Option<Json> {
         let field = self.field;
-        let slider = asked.value.slider.unwrap_or(0.5);
+        let UiControlValue::Slider(slider) = asked.value else {
+            return None;
+        };
         let Some(part) = dragged_axis_of(asked.action) else {
             let limits = typed_limits(field);
             let number = drag_number(field, self.current.as_f64()?, slider);

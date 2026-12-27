@@ -135,9 +135,7 @@ impl OutputLog {
         self.list_again();
     }
     fn pick_line(&mut self, cx: &mut EditorContext, asked: &UiRequestedAction) {
-        let text = asked
-            .item
-            .and_then(|row| self.listed_texts.get(row as usize));
+        let text = asked.item().and_then(|row| self.listed_texts.get(row));
         show_detail(cx, text.cloned().unwrap_or_default());
     }
 }

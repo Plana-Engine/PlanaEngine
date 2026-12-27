@@ -307,11 +307,15 @@ pub(crate) fn update_menus(cx: &mut EditorContext) {
 }
 
 pub(crate) fn run_menu_row(cx: &mut EditorContext, panels: &mut Panels, asked: &UiRequestedAction) {
-    let menu = MENUS.iter().find(|menu| menu.list == asked.list.text());
-    let Some((menu, place)) = menu.zip(asked.item) else {
+    let Some(row) = asked.row else {
         return;
     };
-    let clicked = (menu.shown)(cx.shell.view()).get(place as usize).cloned();
+    let Some(menu) = MENUS.iter().find(|menu| menu.list == row.list.text()) else {
+        return;
+    };
+    let clicked = (menu.shown)(cx.shell.view())
+        .get(row.item as usize)
+        .cloned();
     // A list such as that of the recent scenes may have changed since it was shown.
     let is_clicked = |row: &MenuRow| {
         let mut shown = clicked.iter();

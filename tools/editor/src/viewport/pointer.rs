@@ -223,7 +223,11 @@ impl EditorContext<'_> {
 
     pub(super) fn draw_gizmo(&self, list: &mut UiDrawList, view: &ViewportView, panels: &Panels) {
         if let Some(pose) = self.find_gizmo_pose(panels) {
-            let dragged = self.viewport.drag.as_ref().map(|drag| drag.handle());
+            let dragged = self
+                .viewport
+                .drag
+                .as_ref()
+                .map(super::moving::EntityDrag::handle);
             let lit = dragged.or(self.viewport.hovered);
             draw_gizmo(list, view, &pose, self.viewport.gizmo, lit);
         }

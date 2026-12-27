@@ -2,6 +2,7 @@
 
 use plana_core::NamedEnum as _;
 use plana_core::string_id::StringId;
+use plana_core::ui_control::UiControlValue;
 use plana_platform::input::{InputFrame, KeyCode};
 use plana_ui::resources::UiRequestedAction;
 use plana_world::{Reflect, Resource};
@@ -164,7 +165,7 @@ impl PreferencesWindow {
     }
 
     fn find_shortcut(&self, asked: &UiRequestedAction) -> Option<usize> {
-        *self.shown_shortcuts.get(asked.item? as usize)?
+        *self.shown_shortcuts.get(asked.item()?)?
     }
 
     fn describe_shortcut(&self, cx: &EditorContext, row: usize) -> EditorKeyItem {
@@ -261,7 +262,7 @@ impl Panel for PreferencesWindow {
     const FIELD_LIST: Option<&'static str> = Some("preference_rows");
 
     fn run_row_action(&mut self, cx: &mut EditorContext, asked: &UiRequestedAction) {
-        if let Some(option) = asked.value.option {
+        if let UiControlValue::Option(option) = asked.value {
             if let Some((code, _)) = LANGUAGES.get(option as usize) {
                 cx.preferences.language = Some((*code).to_owned());
                 self.note.clear();

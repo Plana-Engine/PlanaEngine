@@ -101,23 +101,23 @@ pub fn split_unit(field_name: &str) -> (String, String) {
 
 pub(crate) fn is_whole(kind: FieldKind) -> bool {
     use FieldKind as K;
-    matches!(kind, K::Int32 | K::UInt32 | K::Int64 | K::UInt64)
+    matches!(kind, K::I32 | K::U32 | K::I64 | K::U64)
 }
 pub(crate) fn is_number(kind: FieldKind) -> bool {
-    is_whole(kind) || matches!(kind, FieldKind::Float32 | FieldKind::Float64)
+    is_whole(kind) || matches!(kind, FieldKind::F32 | FieldKind::F64)
 }
 /// How many numbers the field's row shows side by side; 0 for a field that is no vector.
 pub(crate) fn vector_size(kind: FieldKind) -> usize {
     use FieldKind as K;
     match kind {
-        K::Vector2 => 2,
-        K::Vector3 | K::Quaternion | K::WorldPosition64 => 3,
-        K::Vector4 => 4,
+        K::Vec2 => 2,
+        K::Vec3 | K::Quat | K::WorldPosition => 3,
+        K::Vec4 => 4,
         _ => 0,
     }
 }
 fn is_angle(field: &FieldInfo) -> bool {
-    field.kind == FieldKind::Quaternion || field.key.ends_with("Deg")
+    field.kind == FieldKind::Quat || field.key.ends_with("Deg")
 }
 /// How much the Up and Down keys change a number.
 pub(crate) fn key_step(field: &FieldInfo) -> f64 {
@@ -137,12 +137,12 @@ pub(crate) struct Limits {
 /// What a number of the field's kind can hold, within the field's own limits.
 pub(crate) fn typed_limits(field: &FieldInfo) -> Limits {
     let (low, high) = match field.kind {
-        FieldKind::Int32 => (f64::from(i32::MIN), f64::from(i32::MAX)),
-        FieldKind::UInt32 => (0.0, f64::from(u32::MAX)),
+        FieldKind::I32 => (f64::from(i32::MIN), f64::from(i32::MAX)),
+        FieldKind::U32 => (0.0, f64::from(u32::MAX)),
         // The largest f64 below 2^63; the one below 2^64 follows.
-        FieldKind::Int64 => (-9_223_372_036_854_774_784.0, 9_223_372_036_854_774_784.0),
-        FieldKind::UInt64 => (0.0, 18_446_744_073_709_549_568.0),
-        FieldKind::Float32 => (f64::from(f32::MIN), f64::from(f32::MAX)),
+        FieldKind::I64 => (-9_223_372_036_854_774_784.0, 9_223_372_036_854_774_784.0),
+        FieldKind::U64 => (0.0, 18_446_744_073_709_549_568.0),
+        FieldKind::F32 => (f64::from(f32::MIN), f64::from(f32::MAX)),
         _ => (f64::MIN, f64::MAX),
     };
     Limits {
@@ -163,8 +163,8 @@ pub(crate) fn number_value(field: &FieldInfo, number: f64) -> Option<Json> {
         return None;
     }
     Some(match field.kind {
-        FieldKind::UInt32 | FieldKind::UInt64 => Json::from(number as u64),
-        FieldKind::Int32 | FieldKind::Int64 => Json::from(number as i64),
+        FieldKind::U32 | FieldKind::U64 => Json::from(number as u64),
+        FieldKind::I32 | FieldKind::I64 => Json::from(number as i64),
         _ => Json::from(number),
     })
 }

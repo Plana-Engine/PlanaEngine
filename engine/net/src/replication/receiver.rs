@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::rc::Rc;
 
-use plana_core::asset_path::{self, check_form};
+use plana_core::asset_path::{self, PrefabPath, check_form};
 use plana_core::bits::{BitReader, Packed, bits_for};
 use plana_core::uuid::Uuid;
 
@@ -184,12 +184,21 @@ fn take_field(
 }
 
 fn read_announcement(reader: &mut BitReader) -> Option<ItemAnnouncement> {
-    let announcement = ItemAnnouncement {
-        id: Uuid::unpack(reader, 0.0)?,
-        prefab: String::unpack(reader, 0.0)?,
-        epoch: u32::unpack(reader, 0.0)?,
+    let entity = if reader.read_bool()? {
+        Some(Uuid::unpack(reader, 0.0)?)
+    } else {
+        None
     };
-    let is_path = announcement.prefab.is_empty()
-        || check_form::<asset_path::Prefab>(&announcement.prefab).is_ok();
-    is_path.then_some(announcement)
+    let prefab = if reader.read_bool()? {
+        let path = String::unpack(reader, 0.0)?;
+        check_form::<asset_path::Prefab>(&path).ok()?;
+        Some(PrefabPath::from_text(path))
+    } else {
+        None
+    };
+    Some(ItemAnnouncement {
+        entity,
+        prefab,
+        epoch: u32::unpack(reader, 0.0)?,
+    })
 }

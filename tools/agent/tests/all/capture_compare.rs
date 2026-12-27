@@ -153,7 +153,7 @@ fn captures_that_differ_in_more_than_the_edit_are_refused() {
     let larger = "- image size: 64x32 vs 64x40";
     assert_refused(gray(64, 40), &|_| {}, larger);
     let without_place = |changed: &mut Json| {
-        changed.erase("TimeSec");
+        changed.remove("TimeSec");
         changed.set("DrawnCamera", Json::Null);
     };
     let again = "take it again with render_capture";

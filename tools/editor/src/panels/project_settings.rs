@@ -139,7 +139,7 @@ impl ProjectSettings {
     }
     /// A search that is typed goes on in this category alone.
     fn pick_category(&mut self, cx: &mut EditorContext, asked: &UiRequestedAction) {
-        let place = asked.item.map(|item| item as usize);
+        let place = asked.item();
         let Some(&category) = place.and_then(|place| self.shown_categories.get(place)) else {
             return;
         };

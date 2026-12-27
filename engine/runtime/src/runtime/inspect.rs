@@ -3,6 +3,7 @@
 use plana_anim::engine::AnimationEngine;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::string_id::StringId;
 use plana_gameplay::camera_rig::inspect_camera_rigs;
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::PlayerInputs;
@@ -100,8 +101,10 @@ impl Runtime {
             "GameState": Json::Null,
         };
         if let Some(states) = self.world.resource::<GameState>() {
-            game.set("GameState", states.current.text());
-            game.set("GamePause", states.pause.text());
+            let name =
+                |state: Option<StringId>| state.map_or(Json::Null, |state| state.text().into());
+            game.set("GameState", name(states.current));
+            game.set("GamePause", name(states.pause));
             game.set("InitialGameState", states.initial.text());
         }
         game

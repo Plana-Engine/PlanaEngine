@@ -138,7 +138,7 @@ fn a_click_selects_the_entity_drawn_there() {
 
     let corner = yard.node("viewport_image").min_pixels + Vec2::new(3.0, 3.0);
     yard.click_at(corner, &[]);
-    assert!(yard.selected().is_empty());
+    assert_eq!(yard.selected(), [""; 0]);
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn control_adds_and_drops_parts_once_a_part_is_picked() {
     yard.click_at(at, &[]);
     assert_eq!(yard.selected(), [FIRST_LAMP]);
     yard.click_at(at, &[KeyCode::LeftControl]);
-    assert!(yard.selected().is_empty());
+    assert_eq!(yard.selected(), [""; 0]);
 }
 
 #[test]
@@ -323,7 +323,7 @@ fn escape_and_undo_take_a_gizmo_drag_back() {
         yard.point(grab, true, true, &[]);
         if moves_first {
             yard.point(raised, true, false, &[]);
-            assert!(yard.place_of(LEFT) != start);
+            assert_ne!(yard.place_of(LEFT), start);
         }
         let (key, held): (_, &[_]) = if escapes {
             (KeyCode::Escape, &[KeyCode::MouseLeft])
@@ -362,7 +362,7 @@ fn keys_and_toolbar_buttons_change_what_a_gizmo_drag_does() {
     yard.click("toolbar_move");
     let center = yard.at(LEFT);
     yard.drag_with(center, center + Vec2::new(40.0, -40.0), &[]);
-    assert!(yard.place_of(LEFT) != start);
+    assert_ne!(yard.place_of(LEFT), start);
 }
 
 #[test]

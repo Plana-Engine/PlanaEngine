@@ -1,7 +1,7 @@
 //! What an entity is part of.
 
 use plana_core::string_id::StringId;
-use plana_core::ui_control::UiControlValue;
+use plana_core::ui_control::{UiControlValue, UiRowPlace};
 use plana_world::components::{ChildOf, Name};
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
@@ -54,7 +54,7 @@ impl Links<'_> {
     }
 
     /// Where the row of the entity stands among the rows of its list.
-    pub fn row_place(&self, entity: EntityId) -> Option<usize> {
+    pub fn row_index(&self, entity: EntityId) -> Option<usize> {
         let (row, list) = self.row_of(entity)?;
         let rows = &self.lists.get(list)?.rows;
         rows.iter()
@@ -68,20 +68,22 @@ impl Links<'_> {
         value: UiControlValue,
         text: String,
     ) -> UiRequestedAction {
-        let mut asked = UiRequestedAction {
+        UiRequestedAction {
             action,
             value,
             text,
-            ..UiRequestedAction::default()
-        };
-        if let Some((_, list)) = self.row_of(control)
-            && let Some(place) = self.row_place(control)
-        {
-            let rows = self.lists.get(list);
-            asked.item = rows.and_then(|list| Some(list.rows.get(place)?.item));
-            let name = self.names.get(list);
-            asked.list = name.map_or_else(StringId::default, |name| StringId::new(&name.name));
+            row: self.row_place(control),
         }
-        asked
+    }
+
+    /// The row of the control by the names that a game knows.
+    fn row_place(&self, control: EntityId) -> Option<UiRowPlace> {
+        let (_, list) = self.row_of(control)?;
+        let row = &self.lists.get(list)?.rows[self.row_index(control)?];
+        let name = self.names.get(list);
+        Some(UiRowPlace {
+            list: name.map_or_else(StringId::default, |name| StringId::new(&name.name)),
+            item: row.item,
+        })
     }
 }

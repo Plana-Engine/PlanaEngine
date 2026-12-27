@@ -131,8 +131,8 @@ fn the_pointer_is_over_the_ui_on_a_button_and_anywhere_under_a_menu() {
 
     test.ui.clear_screens();
     let mut over_game = json(MENU);
-    over_game.erase("InputMode");
-    over_game.erase("CancelAction");
+    over_game.remove("InputMode");
+    over_game.remove("CancelAction");
     test.load_json(&over_game);
     test.update();
     assert!(test.point(ON_RESUME).pointer_over_ui);

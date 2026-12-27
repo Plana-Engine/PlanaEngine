@@ -51,7 +51,9 @@ impl<P: Panel> AnyPanel for P {
         true
     }
     fn run_field_action(&mut self, cx: &mut EditorContext, asked: &UiRequestedAction) -> bool {
-        let is_own = P::FIELD_LIST == Some(asked.list.text());
+        let is_own = asked
+            .row
+            .is_some_and(|row| P::FIELD_LIST == Some(row.list.text()));
         if is_own {
             self.run_row_action(cx, asked);
         }

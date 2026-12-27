@@ -372,7 +372,7 @@ impl FieldRow {
 impl ShownRows {
     pub(crate) const NONE: Self = Self(Vec::new());
     pub fn find(&self, asked: &UiRequestedAction) -> Option<&RowSource> {
-        self.0.get(asked.item? as usize)
+        self.0.get(asked.item()?)
     }
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()

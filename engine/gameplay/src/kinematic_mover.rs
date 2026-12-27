@@ -1,5 +1,5 @@
 use log::warn;
-use plana_core::math::{Quat, Vec3, WorldPosition, safe_normalize_quat, slerp_shortest};
+use plana_core::math::{DVec3, Quat, Vec3, WorldPosition, safe_normalize_quat, slerp_shortest};
 use plana_world::components::{GAMEPLAY_WRITE, GameplayKey, Transform};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::query::Query;
@@ -19,22 +19,49 @@ pub struct KinematicMover {
     pub move_duration_sec: f32,
 }
 
+/// Where a mover stands, in its parent's axes
+#[derive(Clone, Copy, Debug, PartialEq, Reflect)]
+pub struct MoverPose {
+    pub position: WorldPosition,
+    pub rotation: Quat,
+}
+
+impl MoverPose {
+    fn of(place: &Transform) -> Self {
+        Self {
+            position: place.position,
+            rotation: place.rotation,
+        }
+    }
+    fn shift(&mut self, moved_m: DVec3, turned: Quat) {
+        self.position = self.position + moved_m;
+        self.rotation = safe_normalize_quat(turned * self.rotation);
+    }
+}
+
+/// Where a mover rests and where it stands now
+#[derive(Clone, Copy, Debug, Reflect)]
+pub struct MoverStand {
+    pub rest: MoverPose,
+    /// Where the mover last left the entity: standing elsewhere, someone else moved it, and its rest goes along.
+    pub left: MoverPose,
+}
+
+/// A move under way
+#[derive(Clone, Copy, Debug, Reflect)]
+pub struct MoverMove {
+    pub from: MoverPose,
+    pub to: MoverPose,
+    pub progress_fraction: f32,
+}
+
 /// Where a kinematic mover rests and the move under way (runtime only)
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = GameplayKey, runtime_of = KinematicMover, saved_in_game)]
 pub struct KinematicMoverRuntime {
-    pub rest_position: WorldPosition,
-    pub rest_rotation: Quat,
-    /// Where the mover last left the entity: standing elsewhere, someone else moved it, and its rest goes along.
-    pub left_position: WorldPosition,
-    pub left_rotation: Quat,
-    pub from_position: WorldPosition,
-    pub from_rotation: Quat,
-    pub to_position: WorldPosition,
-    pub to_rotation: Quat,
-    pub move_progress_fraction: f32,
-    pub moving: bool,
-    pub has_rest: bool,
+    /// Unset until the mover's first tick
+    pub stand: Option<MoverStand>,
+    pub under_way: Option<MoverMove>,
 }
 
 /// Moves a kinematic mover to an offset from its rest pose
@@ -66,44 +93,36 @@ pub fn register_kinematic_mover_types(world: &mut World) {
 
 impl KinematicMoverRuntime {
     /// Moves the rest pose, and a move under way, as far as the entity was moved by anyone else.
-    fn follow_placing(&mut self, place: &Transform) {
-        if !self.has_rest {
-            self.rest_position = place.position;
-            self.rest_rotation = place.rotation;
-            self.has_rest = true;
-        } else if place.position != self.left_position || place.rotation != self.left_rotation {
-            let moved_m = place.position.offset_from(self.left_position);
-            let turned = place.rotation * self.left_rotation.inverse();
-            for position in [
-                &mut self.rest_position,
-                &mut self.from_position,
-                &mut self.to_position,
-            ] {
-                *position = *position + moved_m;
-            }
-            for rotation in [
-                &mut self.rest_rotation,
-                &mut self.from_rotation,
-                &mut self.to_rotation,
-            ] {
-                *rotation = safe_normalize_quat(turned * *rotation);
+    fn follow_placing(&mut self, place: &Transform) -> &mut MoverStand {
+        let now = MoverPose::of(place);
+        let stand = self.stand.get_or_insert(MoverStand {
+            rest: now,
+            left: now,
+        });
+        if now != stand.left {
+            let moved_m = now.position.offset_from(stand.left.position);
+            let turned = now.rotation * stand.left.rotation.inverse();
+            stand.rest.shift(moved_m, turned);
+            if let Some(under_way) = &mut self.under_way {
+                under_way.from.shift(moved_m, turned);
+                under_way.to.shift(moved_m, turned);
             }
         }
-        self.leave_at(place);
+        stand.left = now;
+        stand
     }
+}
 
-    fn leave_at(&mut self, place: &Transform) {
-        self.left_position = place.position;
-        self.left_rotation = place.rotation;
-    }
-
-    fn start_move(&mut self, place: &Transform, request: &MoverMoveRequest) {
-        self.from_position = place.position;
-        self.from_rotation = place.rotation;
-        self.to_position = self.rest_position.translated(request.offset_m);
-        self.to_rotation = safe_normalize_quat(self.rest_rotation * request.rotation_offset);
-        self.move_progress_fraction = 0.0;
-        self.moving = true;
+impl MoverMove {
+    fn start(from: MoverPose, rest: MoverPose, request: &MoverMoveRequest) -> Self {
+        Self {
+            from,
+            to: MoverPose {
+                position: rest.position.translated(request.offset_m),
+                rotation: safe_normalize_quat(rest.rotation * request.rotation_offset),
+            },
+            progress_fraction: 0.0,
+        }
     }
 }
 
@@ -134,31 +153,38 @@ pub(crate) fn step_kinematic_movers(
         }
     }
     for (entity, authored, mut place, mover) in &mut movers {
-        mover.follow_placing(&place);
+        let stand = *mover.follow_placing(&place);
         for (_, request) in moves.iter().filter(|(target, _)| *target == Some(entity)) {
-            mover.start_move(&place, request);
+            mover.under_way = Some(MoverMove::start(stand.left, stand.rest, request));
         }
         if steering.is_elsewhere(entity) {
-            mover.moving = false;
+            mover.under_way = None;
         }
-        if !mover.moving {
+        let Some(under_way) = &mut mover.under_way else {
             continue;
-        }
+        };
         let step = if authored.move_duration_sec > 0.0 {
             time.delta_sec / authored.move_duration_sec
         } else {
             1.0
         };
-        mover.move_progress_fraction = (mover.move_progress_fraction + step).min(1.0);
-        let alpha = mover.move_progress_fraction;
-        let way = mover.to_position.offset_from(mover.from_position);
+        under_way.progress_fraction = (under_way.progress_fraction + step).min(1.0);
+        let MoverMove {
+            from,
+            to,
+            progress_fraction: alpha,
+        } = *under_way;
+        let way = to.position.offset_from(from.position);
         place.edit(|place| {
-            place.position = mover.from_position + way * f64::from(alpha);
-            place.rotation = slerp_shortest(mover.from_rotation, mover.to_rotation, alpha);
+            place.position = from.position + way * f64::from(alpha);
+            place.rotation = slerp_shortest(from.rotation, to.rotation, alpha);
         });
-        mover.leave_at(&place);
+        mover.stand = Some(MoverStand {
+            left: MoverPose::of(&place),
+            ..stand
+        });
         if alpha >= 1.0 {
-            mover.moving = false;
+            mover.under_way = None;
             reached.write(MoverReachedMessage {
                 mover: entities.make_ref(entity),
             });
