@@ -227,7 +227,10 @@ impl<'a> JsonObjectReader<'a> {
 
     /// Accepts a key that is read somewhere else.
     pub fn skip(&self, key: &str) {
-        self.read_keys.borrow_mut().push(key.to_owned());
+        let mut read_keys = self.read_keys.borrow_mut();
+        if !read_keys.iter().any(|known| known == key) {
+            read_keys.push(key.to_owned());
+        }
     }
 
     pub fn has(&self, key: &str) -> bool {
