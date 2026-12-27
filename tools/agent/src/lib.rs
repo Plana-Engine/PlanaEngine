@@ -1,17 +1,21 @@
 //! The commands with which people and AI agents edit and drive the engine, and the ways an agent reaches them: MCP over
 //! stdio, a socket or HTTP, and JSON-RPC.
 
+pub mod asset_import;
 pub mod auth;
 mod claim;
 pub mod command;
 mod commands;
+mod cook_sidecar;
 pub mod edit_source;
 pub mod editor_commands;
 mod engine_handle;
 mod entity_links;
 pub mod json_rpc;
+pub mod material_files;
 pub mod mcp;
 mod network;
+pub mod playtest;
 pub mod server;
 pub mod undo;
 pub mod unsaved;
