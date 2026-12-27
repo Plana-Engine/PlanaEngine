@@ -1,6 +1,7 @@
 mod changed_files;
 mod content_check;
 mod frame;
+mod frame_times;
 mod input;
 mod inspect;
 mod material_edits;
@@ -79,6 +80,7 @@ use crate::sounds::add_sounds;
 
 pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats};
+pub use self::frame_times::{FrameTimes, RepeatedTime, TimedFrame};
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
     RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
@@ -163,6 +165,7 @@ pub struct Runtime {
     reported_untaken_requests: BTreeSet<&'static str>,
     had_focus: bool,
     stats: FrameStats,
+    times: FrameTimes,
 }
 
 impl Runtime {
@@ -235,6 +238,7 @@ impl Runtime {
             reported_untaken_requests: BTreeSet::new(),
             had_focus: false,
             stats: FrameStats::default(),
+            times: FrameTimes::default(),
         };
         runtime.set_random_seed(seed);
         runtime.prepare_world()?;

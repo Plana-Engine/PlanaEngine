@@ -181,7 +181,7 @@ impl<S: Stage> Scheduler<S> {
     fn index_of(&self, name: &str) -> Option<usize> {
         self.entries
             .iter()
-            .position(|entry| entry.system.name == name)
+            .position(|entry| *entry.system.name == *name)
     }
     /// The system that `after` and `before` mean: by its name, or by its function when that was added once, since a
     /// game adds functions of the engine under names of its own.
@@ -683,7 +683,7 @@ impl<S: Stage> Scheduler<S> {
             .iter()
             .filter(|edge| edge.to == index && !is_implied(edge));
         let describe = |edge: &Edge| {
-            json_object! { "System": &self.system(edge.from).name, "Because": &edge.reason }
+            json_object! { "System": &*self.system(edge.from).name, "Because": &edge.reason }
         };
         Json::Array(direct.map(describe).collect())
     }
@@ -715,7 +715,7 @@ impl<S: Stage> Scheduler<S> {
                     _ => Json::array(),
                 };
                 let mut described = json_object! {
-                    "Name": &system.name,
+                    "Name": &*system.name,
                     "SyncPoint": *is_sync_point,
                     "Enabled": *enabled,
                     "After": &system.after[..],
@@ -738,7 +738,7 @@ impl<S: Stage> Scheduler<S> {
                     .entries
                     .iter()
                     .filter(|entry| entry.is_sync_point && entry.system.stage == stage);
-                sync_points.extend(points.map(|entry| entry.system.name.clone()));
+                sync_points.extend(points.map(|entry| entry.system.name.to_string()));
                 sync_points.push(format!("{}.end", stage.name()));
             }
         }

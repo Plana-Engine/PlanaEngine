@@ -74,6 +74,7 @@ impl Runtime {
     }
 
     fn run_frame(&mut self) -> Result<FrameEnd> {
+        self.times.start_frame();
         if self.platform.should_quit() {
             return Ok(FrameEnd::Quit);
         }
@@ -96,6 +97,7 @@ impl Runtime {
         self.world.apply_commands();
         self.end_preview_before_play();
         let mut input = self.read_frame_input(&devices);
+        self.times.lap(SystemStage::Input);
 
         self.receive_multiplayer(span.sec);
         let ticks = self.run_ticks(&mut input, span);
@@ -112,7 +114,9 @@ impl Runtime {
         self.put_input_into_drawn_camera(&input, ticks.alpha);
         self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
         self.update_ui(span.sec);
+        self.times.lap(SystemStage::Extract);
 
+        self.note_frame_time();
         self.stats.frames += 1;
         self.systems.end_timing_frame();
         if std::mem::take(&mut self.game_quits) {
@@ -123,6 +127,17 @@ impl Runtime {
         } else {
             FrameEnd::Continue
         })
+    }
+
+    fn note_frame_time(&mut self) {
+        if self.is_warmed_up() {
+            self.times.end_frame(
+                self.stats.frames + 1,
+                self.stats.last_frame_ticks,
+                self.long_frame_ms(),
+                self.systems.timings(),
+            );
+        }
     }
 
     fn is_minimized(&self) -> bool {
@@ -159,6 +174,7 @@ impl Runtime {
                 self.systems
                     .run_stage(stage, &mut self.world)
                     .context(format!("stage {name} did not run"))?;
+                self.times.lap(stage);
             }
         }
         Ok(())
@@ -185,7 +201,11 @@ impl Runtime {
             if catching_up && tick > 0 {
                 self.run_undrawn_frame_update(last_tick_sec)?;
             }
+            let start = Instant::now();
             last_tick_sec = self.run_tick(input, span, pace, tick == 0)?;
+            if self.is_warmed_up() {
+                self.times.note_tick(start);
+            }
             game_sec += last_tick_sec;
         }
         self.stats.last_frame_ticks = tick_count;

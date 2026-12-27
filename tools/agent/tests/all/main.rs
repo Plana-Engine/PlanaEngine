@@ -8,6 +8,7 @@ mod json_rpc;
 mod kept_edits;
 mod log;
 mod mcp;
+mod performance;
 mod placement;
 mod play_edits;
 mod prefab_document;
