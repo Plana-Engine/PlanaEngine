@@ -1297,6 +1297,7 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "rayon",
+ "tempfile",
 ]
 
 [[package]]
@@ -1330,7 +1331,10 @@ dependencies = [
  "opus",
  "plana_asset",
  "plana_core",
+ "plana_physics",
  "plana_platform",
+ "plana_runtime",
+ "plana_world",
  "rand_mt",
  "rayon",
  "rustb-vorbis",
@@ -1514,6 +1518,7 @@ dependencies = [
  "plana_water",
  "plana_weather",
  "plana_world",
+ "rayon",
  "tempfile",
 ]
 

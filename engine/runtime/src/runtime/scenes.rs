@@ -21,6 +21,7 @@ use plana_world::world::World;
 
 use super::Runtime;
 use super::saves::restore_save;
+use super::scene_files::SceneInFiles;
 use crate::players::{join_player, remove_local_player};
 
 /// The scene the world was made from, as its file was last read.
@@ -32,6 +33,7 @@ pub(super) struct OpenScene {
     pub edits: SceneEditSet,
     /// Counts how often the world was replaced.
     pub generation: u64,
+    pub in_files: Option<SceneInFiles>,
 }
 
 impl OpenScene {
@@ -120,12 +122,11 @@ impl Runtime {
     }
 
     pub(super) fn read_scene(&self, path: &str) -> Result<SceneFile> {
-        let bytes = self.files.read(path).context("scene")?;
-        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let text = self.read_scene_text(path).context("scene")?;
         self.scene_file(Some(path.to_owned()), text)
     }
 
-    fn scene_file(&self, path: Option<String>, text: String) -> Result<SceneFile> {
+    pub(super) fn scene_file(&self, path: Option<String>, text: String) -> Result<SceneFile> {
         let root = match &path {
             None => empty_scene(&self.world.scene_name, &self.world.required_game_module),
             Some(path) => {
@@ -153,6 +154,9 @@ impl Runtime {
         edits: SceneEditSet,
         save: Option<SaveContents>,
     ) -> Result<Vec<Uuid>> {
+        if let Some(path) = &file.path {
+            self.check_prefab_file(path, &file.root)?;
+        }
         let edited = put_edits_into_scene(&self.world, &*self.files, file.root, edits.clone());
         let loaded = self.load_world(file.path, file.text, &edited, save);
         if edits.is_empty() {
@@ -186,12 +190,19 @@ impl Runtime {
             restore_save(&mut self.world, save, &self.local_persons);
         }
         let generation = self.scene.generation + 1;
-        self.scene = OpenScene {
-            path,
-            text,
-            edits: SceneEditSet::default(),
-            generation,
-        };
+        let closed = std::mem::replace(
+            &mut self.scene,
+            OpenScene {
+                path,
+                text,
+                generation,
+                ..OpenScene::default()
+            },
+        );
+        if closed.path != self.scene.path {
+            self.unwatch_closed_scene(closed.path_or_empty());
+        }
+        self.watch_open_scene();
         self.set_scene_edits(SceneEditSet::default());
         self.loaded_save = None;
         self.simulation.started = false;
@@ -279,7 +290,7 @@ impl Runtime {
         self.pace.restart(&self.config);
     }
 
-    fn warn_about_missing_game(&self) {
+    pub(super) fn warn_about_missing_game(&self) {
         let required = &self.world.required_game_module;
         let running = self.game_name();
         if required.is_empty() || required == running {

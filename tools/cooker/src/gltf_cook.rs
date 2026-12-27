@@ -26,6 +26,7 @@ use crate::vrm::{
 use crate::{axes, fbx};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::skeleton::{Joint, Skeleton};
+use plana_asset::source_files::lower_extension;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -680,7 +681,7 @@ pub fn cook_gltf_file(
     }
     // A folder that cannot be made shows when the first file is written.
     let _ = std::fs::create_dir_all(output);
-    let is_fbx = files::lower_extension(input) == ".fbx";
+    let is_fbx = lower_extension(input) == ".fbx";
     let bytes = if is_fbx {
         fbx::convert_to_glb(input)?
     } else {

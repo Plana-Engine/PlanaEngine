@@ -2,6 +2,7 @@
 
 mod arena;
 mod cameras;
+mod changed_files;
 mod frames;
 mod input_log;
 mod multiplayer;

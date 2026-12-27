@@ -22,6 +22,7 @@ plana_ui.workspace = true
 plana_water.workspace = true
 plana_weather.workspace = true
 plana_world.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
 plana_derive.workspace = true

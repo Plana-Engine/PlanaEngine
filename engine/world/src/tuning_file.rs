@@ -61,6 +61,11 @@ pub fn tuning_file_json(source: &World, name: &str) -> Json {
     json_object! { "SchemaVersion": current_schema_version(UPGRADE_STEPS), "Values": values }
 }
 
+/// As if there was no file.
+pub fn empty_tuning_file() -> Json {
+    json_object! { "SchemaVersion": current_schema_version(UPGRADE_STEPS) }
+}
+
 fn read_values(name: &str, mut file: Json, steps: &[SchemaUpgradeStep]) -> Result<Json> {
     let context = format!("{name} tuning");
     upgrade_schema_version(&mut file, steps).context(&context)?;

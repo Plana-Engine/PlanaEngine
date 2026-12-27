@@ -15,6 +15,7 @@ use crate::format::{self, AssetKind, Chunk, Cooked, PixelFormat, TextureHeader, 
 use crate::ies;
 use crate::sidecar::parse_image_cook_sidecar;
 use plana_asset::manifest::check_asset_key;
+use plana_asset::source_files::lower_extension;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::math::{Vec3, Vec4, max, min};
@@ -626,7 +627,7 @@ pub fn cook_image_file(
     }
     let source = read_file(input).context("cannot open image")?;
     let semantic = read_image_semantic(input)?;
-    let extension = files::lower_extension(input);
+    let extension = lower_extension(input);
     let texture = cook_image_source(&source, &extension, semantic, compress_blocks)
         .context(path_text(input))?;
     let key = if key.is_empty() {

@@ -50,7 +50,7 @@ pub fn game_config(game: &str, outputs: &Path) -> RuntimeConfig {
             ..PlatformConfig::default()
         },
         scene: Some(format!("game://scenes/{game}.scene.json")),
-        starts_with_broken_tuning: false,
+        hot_reload: false,
         ..RuntimeConfig::default()
     };
     config.files.content_root = Some(repository().join("content"));
