@@ -1,6 +1,7 @@
 //! Draws a scene on the GPU. What it draws and how it looks is plain data that others fill.
 
 pub mod camera;
+mod color_luts;
 pub mod decals;
 mod draw_lists;
 mod frustum;
@@ -21,5 +22,7 @@ pub mod settings;
 mod shadow_cascades;
 pub mod sky_atmosphere;
 mod textures;
+mod ui_textures;
 
 pub use renderer::{Picture, Renderer};
+pub use ui_textures::SCENE_PICTURE;

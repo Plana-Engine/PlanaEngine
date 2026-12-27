@@ -2,13 +2,14 @@
 
 use plana_core::error::Result;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, Gpu, RenderPipeline, RenderRecipe, StorageBuffer, TargetTexture};
+use plana_rhi::{BindResource, Gpu, RenderPipeline, RenderRecipe, TargetTexture};
 
-use super::draw_fullscreen;
 use super::surfaces::HDR_FORMAT;
+use super::{draw_fullscreen, fullscreen_light_pipeline};
+use crate::color_luts::ColorLuts;
 use crate::gpu_types::{DisplayOutputPushConstants, FxaaPushConstants, ToneMapPushConstants};
 use crate::post_process::PictureInputs;
-use crate::settings::{AntiAliasingMode, PostProcessSettings, ToneCurveSettings};
+use crate::settings::{AntiAliasingMode, PostProcessSettings};
 
 pub const DISPLAY_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -16,7 +17,6 @@ pub struct ToneMapping {
     tone_map: RenderPipeline,
     display: RenderPipeline,
     fxaa: RenderPipeline,
-    tone_curve: StorageBuffer<ToneCurveSettings>,
 }
 
 pub struct ToneMappingTargets {
@@ -33,15 +33,36 @@ impl ToneMappingTargets {
     }
 }
 
+/// The picture blurred by a filter before the lens.
+pub struct Diffusion<'a> {
+    pub light: &'a wgpu::TextureView,
+    /// What makes an even picture as bright as it was before the filter.
+    pub even_scale: f32,
+}
+
+/// The light of the picture and what the passes before made of it.
+pub struct ToneMappingInputs<'a> {
+    pub color: &'a wgpu::TextureView,
+    pub velocity: &'a wgpu::TextureView,
+    pub exposure: &'a wgpu::Buffer,
+    pub local_exposure: Option<&'a wgpu::Buffer>,
+    pub bloom: Option<&'a wgpu::TextureView>,
+    pub diffusion: Option<Diffusion<'a>>,
+    pub tone_curve: &'a wgpu::Buffer,
+}
+
 fn constants_of(settings: &PostProcessSettings, temporal_frame: u32) -> ToneMapPushConstants {
     let effects = &settings.screen_effects;
     let mut constants = ToneMapPushConstants {
-        has_exposure: 1,
+        has_exposure: u32::from(!settings.visualization_mode.shows_values()),
         tone_map_operator: settings.tone_mapper as u32,
         vignette_strength: effects.vignette_strength.clamp(0.0, 1.0),
         vignette_start_fraction: effects.vignette_start_fraction.clamp(0.0, 0.99),
         film_grain_strength: effects.film_grain_strength.clamp(0.0, 1.0),
         frame_index: temporal_frame,
+        bloom_intensity: settings.bloom.intensity_scale,
+        diffusion_strength: settings.bloom.diffusion_strength.clamp(0.0, 1.0),
+        lut_strength: settings.color_grading.lut_strength,
         ..Default::default()
     };
     let grading = &settings.color_grading;
@@ -58,44 +79,65 @@ fn constants_of(settings: &PostProcessSettings, temporal_frame: u32) -> ToneMapP
 
 impl ToneMapping {
     pub fn new(gpu: &Gpu) -> Result<Self> {
-        let pipeline = |module, format: wgpu::TextureFormat| {
+        let to_display = |module| {
             gpu.render_pipeline(&RenderRecipe {
-                targets: &[Some(format.into())],
+                targets: &[Some(DISPLAY_FORMAT.into())],
                 ..RenderRecipe::fullscreen(module, "FragmentMain")
             })
         };
         Ok(Self {
-            tone_map: pipeline("ToneMap", HDR_FORMAT)?,
-            display: pipeline("DisplayOutput", DISPLAY_FORMAT)?,
-            fxaa: pipeline("Fxaa", DISPLAY_FORMAT)?,
-            tone_curve: StorageBuffer::new(gpu, "tone curve"),
+            tone_map: fullscreen_light_pipeline(gpu, "ToneMap", "FragmentMain")?,
+            display: to_display("DisplayOutput")?,
+            fxaa: to_display("Fxaa")?,
         })
     }
 
     pub fn record(
-        &mut self,
+        &self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         settings: &PostProcessSettings,
-        inputs: &PictureInputs<'_>,
-        color: &wgpu::TextureView,
-        exposure: &wgpu::Buffer,
+        picture: &PictureInputs<'_>,
+        inputs: &ToneMappingInputs<'_>,
+        luts: &mut ColorLuts,
         targets: &ToneMappingTargets,
     ) -> Result<()> {
-        const DITHER_STEP: f32 = 1.0 / 255.0;
-        self.tone_curve.write(gpu, &[settings.tone_curve]);
+        let dither_step = if settings.visualization_mode.shows_values() {
+            0.0
+        } else {
+            1.0 / 255.0
+        };
+        let grading = &settings.color_grading;
+        let wanted_lut = grading.lut.as_ref().filter(|_| grading.enabled);
+        let lut = luts.grading(gpu, wanted_lut).cloned();
+        let mut constants = constants_of(settings, picture.view.temporal_frame);
+        constants.has_local_exposure_grid = u32::from(inputs.local_exposure.is_some());
+        constants.has_bloom = u32::from(inputs.bloom.is_some());
+        if let Some(diffusion) = &inputs.diffusion {
+            constants.has_diffusion = 1;
+            constants.diffusion_glow_scale = diffusion.even_scale;
+        }
+        if let (Some(_), Some(wanted)) = (&lut, wanted_lut) {
+            constants.has_lut = 1;
+            constants.lut_size = wanted.size as f32;
+        }
+        let texture = |view: Option<_>| view.map_or(BindResource::Nothing, BindResource::Texture);
+        let diffusion = inputs.diffusion.as_ref().map(|diffusion| diffusion.light);
+        let local_exposure = inputs.local_exposure;
         let reads = [
-            ("Hdr", color.into()),
-            ("Exposure", exposure.into()),
-            ("ToneCurve", (&self.tone_curve.buffer).into()),
-            ("LocalExposureGrid", BindResource::Nothing),
-            ("Bloom", BindResource::Nothing),
-            ("Diffusion", BindResource::Nothing),
-            ("Lut", BindResource::Nothing),
-            ("TonyLut", BindResource::Nothing),
+            ("Hdr", inputs.color.into()),
+            ("Exposure", inputs.exposure.into()),
+            ("ToneCurve", inputs.tone_curve.into()),
+            (
+                "LocalExposureGrid",
+                local_exposure.map_or(BindResource::Nothing, BindResource::Buffer),
+            ),
+            ("Bloom", texture(inputs.bloom)),
+            ("Diffusion", texture(diffusion)),
+            ("Lut", texture(lut.as_ref())),
+            ("TonyLut", luts.tony_mc_mapface().into()),
         ];
         let group = self.tone_map.bind(gpu, 3, &reads)?;
-        let constants = constants_of(settings, inputs.view.temporal_frame);
         draw_fullscreen(
             encoder,
             &targets.mapped.view,
@@ -104,14 +146,14 @@ impl ToneMapping {
             &constants,
         );
 
-        let inverse_resolution = inputs.inverse_resolution();
+        let inverse_resolution = picture.inverse_resolution();
         let source = ("Source", (&targets.mapped.read_view).into());
         let output = &targets.display.view;
         if settings.anti_aliasing == AntiAliasingMode::Fxaa {
             let group = self.fxaa.bind(gpu, 3, &[source])?;
             let constants = FxaaPushConstants {
+                dither_step,
                 inverse_resolution,
-                dither_step: DITHER_STEP,
             };
             draw_fullscreen(encoder, output, &self.fxaa, &group, &constants);
             return Ok(());
@@ -128,7 +170,7 @@ impl ToneMapping {
             } else {
                 0.0
             },
-            dither_step: DITHER_STEP,
+            dither_step,
         };
         draw_fullscreen(encoder, output, &self.display, &group, &constants);
         Ok(())
