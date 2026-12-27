@@ -544,8 +544,12 @@ fn a_message_has_several_lines_and_up_brings_it_back() {
     press(&mut chat, KeyCode::Up, false);
     assert_eq!(typed(&chat), "another");
     chat.0.submit();
-    chat.wait_until(|chat| chat.received().len() == 3);
-    assert!(chat.received()[2].contains("another"));
+    // The file of the stand-in may be read while it writes.
+    let has_third = |chat: &ChatYard| {
+        let received = chat.received();
+        received.get(2).is_some_and(|text| text.contains("another"))
+    };
+    chat.wait_until(has_third);
 }
 
 #[test]
