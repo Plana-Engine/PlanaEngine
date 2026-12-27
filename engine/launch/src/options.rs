@@ -154,10 +154,11 @@ impl PlayOptions {
             platform: PlatformConfig {
                 mode,
                 window: WindowDescription {
+                    title: project.map_or(window.title, |project| project.display_name.clone()),
                     width: self.width.map_or(window.width, NonZeroU32::get),
                     height: self.height.map_or(window.height, NonZeroU32::get),
                     maximized: self.maximized || (has_window && !self.window && !has_size),
-                    ..window
+                    ..WindowDescription::default()
                 },
             },
             files: FileSystemConfig {

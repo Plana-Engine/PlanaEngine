@@ -92,7 +92,9 @@ def write_licenses(game: Path) -> None:
 
 def package_games(games: dict[str, Path], output: Path) -> None:
     if not shutil.which("cargo-about"):
-        raise FileNotFoundError("cargo-about, which lists the licenses, is missing: cargo install --locked cargo-about")
+        raise FileNotFoundError(
+            "cargo-about, which lists the licenses, is missing: cargo install --locked --features cli cargo-about"
+        )
     BUILD.mkdir(parents=True, exist_ok=True)
     build_programs(list(games))
     build_tools()
