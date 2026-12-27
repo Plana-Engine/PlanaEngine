@@ -1,6 +1,7 @@
 //! The C++ tests of `tests/platform`, and of input and files in the other folders, in Rust.
 
 mod build_info;
+mod crash;
 mod disk;
 mod download;
 mod file_system;

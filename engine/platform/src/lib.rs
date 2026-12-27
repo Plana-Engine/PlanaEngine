@@ -1,6 +1,8 @@
 //! What the engine asks of the computer: windows and input, files, other programs, downloads and crash reports.
 
 pub mod build_info;
+pub mod crash;
+mod crash_calls;
 pub mod disk;
 pub mod download;
 pub mod file_system;

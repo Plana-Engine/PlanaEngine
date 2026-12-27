@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 bytemuck.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+crash-handler = "0.8"
 dunce = "1"
 flate2 = "1.1"
 log.workspace = true
@@ -40,11 +41,22 @@ features = [
 ]
 
 [target.'cfg(unix)'.dependencies]
+libc = "0.2"
 rustix = { version = "1", features = ["process"] }
 
 [target.'cfg(windows)'.dependencies]
+backtrace = "0.3"
 process-wrap = { version = "11.1", default-features = false, features = ["std", "creation-flags", "job-object", "kill-on-drop"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Kernel",
+    "Win32_System_Memory",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [dev-dependencies]
 # Tests run on threads of their own, not on the main one.
