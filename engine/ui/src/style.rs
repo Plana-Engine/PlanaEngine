@@ -1,20 +1,22 @@
 //! The looks that nodes name: colors, texts, panels and controls, read from the style files.
 
 use plana_core::asset_path::SoundCuePath;
-use plana_core::error::{Error, Result};
+use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_core::hash::FastMap;
 use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec4};
 use plana_core::names::describe_unknown_name;
 use plana_core::reader::{FromJson as _, JsonObjectReader, read_object};
 use plana_core::string_id::StringId;
+use plana_platform::files::Files;
 use plana_world::{NamedEnum, Resource};
 
 use crate::UiKey;
+use crate::ui_world::UiPurpose;
 
 /// The letters' distance fields reach no further than this share of the text size.
 pub const MAX_OUTLINE_PER_SIZE: f32 = 1.0 / 7.0;
-const DEFAULT_FONT: &str = "engine://fonts/pretendard/Pretendard-SemiBold.otf";
+pub(crate) const DEFAULT_FONT: &str = "engine://fonts/pretendard/Pretendard-SemiBold.otf";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct UiTextStyle {
@@ -49,6 +51,12 @@ pub struct UiPanelStyle {
 pub struct UiBackground {
     pub color: Vec4,
     pub gradient: Option<UiGradient>,
+}
+impl UiBackground {
+    pub(crate) fn end_color(&self) -> Vec4 {
+        self.gradient
+            .map_or(self.color, |gradient| gradient.end_color)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -418,4 +426,45 @@ fn read_section<T: Clone>(
         styles.extend(style.map(|style| (id, style)));
     }
     styles
+}
+
+/// The later file wins.
+fn style_files(purpose: UiPurpose) -> [&'static str; 2] {
+    let of_purpose = match purpose {
+        UiPurpose::Runtime => "game://ui/styles.json",
+        UiPurpose::Editor => "engine://editor/ui/styles.json",
+    };
+    ["engine://ui/default_styles.json", of_purpose]
+}
+
+/// Fails when a file cannot be read; the errors beside the styles are those of single styles.
+pub(crate) fn read_style_files(
+    files: &dyn Files,
+    purpose: UiPurpose,
+    previous: &UiStyles,
+) -> Result<(UiStyles, Vec<Error>)> {
+    let mut read = Vec::new();
+    let mut styles = UiStyles::default();
+    let mut problems: Vec<(String, Error)> = Vec::new();
+    for path in style_files(purpose) {
+        let file = files.read_json(path);
+        if path.starts_with("game://")
+            && let Err(error) = &file
+            && error.code == ErrorCode::NotFound
+        {
+            continue;
+        }
+        read.push(file.context(format!("style file '{path}'"))?);
+        // Read again with each file, so that a problem names the file that brought it.
+        let (merged, found) = UiStyles::read(&read, previous);
+        styles = merged;
+        for problem in found {
+            if !problems.iter().any(|(known, _)| *known == problem.message) {
+                let message = problem.message.clone();
+                problems.push((message, problem.context(format!("style file '{path}'"))));
+            }
+        }
+    }
+    let problems = problems.into_iter().map(|(_, problem)| problem);
+    Ok((styles, problems.collect()))
 }

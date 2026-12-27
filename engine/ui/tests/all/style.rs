@@ -1,7 +1,10 @@
 use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec4};
-use plana_core::string_id::StringId;
+use plana_ui::UiPurpose;
 use plana_ui::style::{UiButtonState, UiStyles};
+use plana_ui::values::UiTextArgs;
+
+use crate::support::{TestUi, id, json};
 
 const ENGINE_STYLES: &str = r#"{
   "Palette": {"white": [1, 1, 1, 1], "dark": [0.1, 0.1, 0.1, 1]},
@@ -12,10 +15,6 @@ const ENGINE_STYLES: &str = r#"{
     "Pressed": {"Panel": "outline", "Text": "title"}, "Disabled": {"Panel": "panel", "Text": "body"}}}
 }"#;
 const DARK: Vec4 = Vec4::new(0.1, 0.1, 0.1, 1.0);
-
-fn id(name: &str) -> StringId {
-    StringId::new(name)
-}
 
 fn read_over(files: &[&str], previous: &UiStyles) -> (UiStyles, Vec<String>) {
     let files: Vec<_> = files
@@ -169,4 +168,167 @@ fn a_wrong_style_keeps_what_it_was_and_the_others_change() {
     assert_eq!(problems.len(), 1);
     assert_eq!(styles.panels[&id("torn")], first.panels[&id("torn")]);
     assert_eq!(styles.texts[&id("body")].color, DARK);
+}
+
+#[test]
+fn the_styles_of_controls_name_panel_styles_that_exist() {
+    let panels = r#"{"Palette": {"white": [1, 1, 1, 1]}, "PanelStyles": {"box": {"BackgroundColor": "white"}}}"#;
+    let styles = read(&[
+        panels,
+        r#"{"CheckboxStyles": {"check": {"Box": "box", "Check": "box", "BoxSizePixels": 40}},
+            "SliderStyles": {"bar": {"Track": "box", "Fill": "box", "Thumb": "box", "ThumbSizePixels": [10, 30]}},
+            "ScrollBarStyles": {"bar": {"Track": "box", "Thumb": "box", "ThumbDragged": "box", "WidthPixels": 12,
+                                        "MinThumbPixels": 40}}}"#,
+    ]);
+    assert_eq!(styles.checkboxes[&id("check")].box_size_pixels, 40.0);
+    let slider = &styles.sliders[&id("bar")];
+    assert_eq!(slider.thumb_size_pixels, Vec2::new(10.0, 30.0));
+    let bar = &styles.scroll_bars[&id("bar")];
+    assert_eq!([bar.width_pixels, bar.min_thumb_pixels], [12.0, 40.0]);
+
+    for (kind, style, reason) in [
+        ("Checkbox", r#""Box": "box", "Check": "missing""#, "missing"),
+        ("Slider", r#""Track": "box", "Fill": "box""#, "Thumb"),
+        (
+            "Slider",
+            r#""Track": "box", "Fill": "box", "Thumb": "box", "TrackThicknessPixels": -1"#,
+            "TrackThicknessPixels",
+        ),
+        (
+            "ScrollBar",
+            r#""Track": "box", "Thumb": "box""#,
+            "ThumbDragged",
+        ),
+        (
+            "ScrollBar",
+            r#""Track": "box", "Thumb": "box", "ThumbDragged": "missing""#,
+            "missing",
+        ),
+        (
+            "ScrollBar",
+            r#""Track": "box", "Thumb": "box", "ThumbDragged": "box", "WidthPixels": -1"#,
+            "WidthPixels",
+        ),
+    ] {
+        let file = format!(r#"{{"{kind}Styles": {{"wrong": {{{style}}}}}}}"#);
+        let (_, problems) = read_over(&[panels, &file], &UiStyles::default());
+        assert!(problems[0].contains(reason), "{file}: {problems:?}");
+    }
+}
+
+const STYLES_OF_ENGINE: &str = "engine://ui/default_styles.json";
+const STYLES_OF_GAME: &str = "game://ui/styles.json";
+
+fn styles(test: &TestUi) -> &UiStyles {
+    test.ui.world().resource().unwrap()
+}
+fn body_size(test: &TestUi) -> f32 {
+    styles(test).texts[&id("body")].size_pixels
+}
+fn screen_with_panel(name: &str, style: &str) -> Json {
+    json(&format!(
+        r#"{{"SchemaVersion": 5, "Screen": "{name}", "Entities": [
+            {{"Name": "{name}_box", "Components": {{"Node": {{}}, "Panel": {{"Style": "{style}"}}}}}}]}}"#
+    ))
+}
+
+#[test]
+fn the_style_files_of_the_engine_and_the_game_are_read_again_as_one() {
+    let mut test = TestUi::with_files(&[(STYLES_OF_ENGINE, ENGINE_STYLES)]);
+    assert_eq!(body_size(&test), 32.0);
+    assert_eq!(test.ui.inspect().get("TextStyles").as_u64(), Some(2));
+
+    let small = r#"{"TextStyles": {"body": {"Color": "white", "SizePixels": 20}}}"#;
+    test.files.0.set(STYLES_OF_GAME, small);
+    assert_eq!(test.ui.load_styles().unwrap(), []);
+    assert_eq!(body_size(&test), 20.0);
+    test.files.0.set(STYLES_OF_GAME, "{");
+    test.ui.load_styles().unwrap_err();
+    assert_eq!(body_size(&test), 20.0);
+}
+
+#[test]
+fn styles_that_an_open_screen_uses_stay() {
+    let mut test = TestUi::with_files(&[(STYLES_OF_ENGINE, ENGINE_STYLES)]);
+    let screen = screen_with_panel("hud", "outline");
+    test.load_json(&screen);
+    let without_it = r#"{"Palette": {"w": [1, 1, 1, 1]}, "TextStyles": {"body": {"Color": "w"}}}"#;
+    test.files.0.set(STYLES_OF_ENGINE, without_it);
+    let error = test.ui.load_styles().unwrap_err();
+    assert!(error.message.contains("'outline'"), "{error}");
+    assert!(styles(&test).panels.contains_key(&id("outline")));
+}
+
+#[test]
+fn a_wrong_style_stops_only_the_screens_that_use_it() {
+    let mut test = TestUi::with_files(&[(STYLES_OF_ENGINE, ENGINE_STYLES)]);
+    let torn = r#"{"PanelStyles": {"torn": {"BackgroundColor": "whte"}}}"#;
+    test.files.0.set(STYLES_OF_GAME, torn);
+    let problems = test.ui.load_styles().unwrap();
+    assert_eq!(problems.len(), 1);
+    for part in [STYLES_OF_GAME, "PanelStyles.torn.BackgroundColor", "whte"] {
+        assert!(problems[0].message.contains(part), "{problems:?}");
+    }
+    let whole = screen_with_panel("whole", "panel");
+    let using_torn = screen_with_panel("torn", "torn");
+    let path = "game://ui/torn.ui.json";
+    test.ui
+        .open_screen("game://ui/whole.ui.json", &whole, None)
+        .unwrap();
+    let error = test.ui.open_screen(path, &using_torn, None).unwrap_err();
+    assert!(error.message.contains(path), "{error}");
+    assert_eq!(test.ui.open_screens().count(), 1);
+
+    test.files
+        .0
+        .set(STYLES_OF_GAME, torn.replace("whte", "white"));
+    assert_eq!(test.ui.load_styles().unwrap(), []);
+    test.ui.open_screen(path, &using_torn, None).unwrap();
+}
+
+#[test]
+fn the_editor_and_a_game_each_add_their_own_styles_and_strings() {
+    let body = |size_pixels: u32| {
+        format!(
+            r#"{{"TextStyles": {{"body": {{"Color": "white", "SizePixels": {size_pixels}}}}}}}"#
+        )
+    };
+    let files = [
+        (STYLES_OF_ENGINE, ENGINE_STYLES),
+        (STYLES_OF_GAME, &body(20)),
+        ("engine://editor/ui/styles.json", &body(14)),
+        (
+            "engine://localization/engine_ko.json",
+            r#"{"menu.file": "파일"}"#,
+        ),
+        ("game://localization/ko.json", r#"{"menu.file": "게임"}"#),
+        (
+            "engine://editor/localization/ko.json",
+            r#"{"menu.file": "편집"}"#,
+        ),
+    ];
+    for (purpose, size_pixels, file_menu) in [
+        (UiPurpose::Runtime, 20.0, "게임"),
+        (UiPurpose::Editor, 14.0, "편집"),
+    ] {
+        let mut test = TestUi::with(&files, |config| {
+            config.purpose = purpose;
+            config.default_language = "ko".to_owned();
+        });
+        test.ui.set_language("ko").unwrap();
+        assert_eq!(body_size(&test), size_pixels);
+        let shown = test.ui.text(id("menu.file"), &UiTextArgs::default());
+        assert_eq!(shown, file_menu);
+    }
+}
+
+#[test]
+fn a_panel_without_its_style_is_not_drawn() {
+    let mut test = TestUi::new();
+    let panel = test.spawn(r#"{"Node": {}, "Panel": {"Style": "panel"}}"#);
+    test.update();
+    assert_eq!(test.commands().len(), 1);
+    test.set(panel, r#"{"Panel": {"Style": "nothing"}}"#);
+    test.update();
+    assert_eq!(test.commands().len(), 0);
 }

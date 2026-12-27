@@ -16,15 +16,7 @@
   },
   "dependencies": [
     "dav1d",
-    {
-      "name": "freetype",
-      "default-features": false
-    },
     "glm",
-    {
-      "name": "harfbuzz",
-      "default-features": false
-    },
     "lodepng",
     "magic-enum",
     "miniaudio",
@@ -32,8 +24,7 @@
     "opus",
     "volk",
     "vulkan-headers",
-    "vulkan-memory-allocator",
-    "yoga"
+    "vulkan-memory-allocator"
   ],
   "features": {
     "cooker": {

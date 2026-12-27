@@ -1,9 +1,8 @@
+import SceneBindings;
 import SurfaceMaterial;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-
 float4 SampleMaterialTexture(uint Bindless, float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Bindless)].Sample(Uv);
+    return TableTexture(Bindless).Sample(Uv);
 }
 
 // Stone and ground beside water. Vertex color alpha: how wet it is. The custom texture is a moss tile (alpha: height).

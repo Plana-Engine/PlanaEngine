@@ -109,7 +109,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::audio` | Mixing without a sound device, HRTF, reverb | `core`, `platform`, `asset` |
 | `plana::video` | AV1 reading and decoding | `core`, `asset` |
 | `plana::net` | Packets, connections, state replication, who is in a multiplayer game | `core`, `platform`, `world` |
-| `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
+| `plana::ui` | `UiWorld`, layout, text | `core`, `platform`, `world` |
 | `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
 | `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
 | `plana::water` | Rivers, still water and the sea: surface, depth and flow at a place, buoyancy, what touches the surface | `core`, `platform`, `asset`, `world`, `physics` |
@@ -308,13 +308,21 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   `NavigationAgent`는 위치를 옮기지 않고 `CharacterMoveInput`만 채웁니다.
 - **AI**: 엔진은 감지와 `.behavior.json` 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
-### 3.5 `plana::ui`, `plana_audio`, `plana::video` (`plana_audio` 말고는 C++ 기준)
-- **UI**: 외부 UI 라이브러리 없이 노드가 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라 AI가 같은 도구로 다룹니다.
-  게임 `World`와 다른 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 게임이 멈춰도 움직입니다.
-  게임과 잇는 길은 둘입니다: `UiBind`가 화면 모델(`GameResource`)을 복사하고, 버튼은 `UiActionRequest`로 다음 틱에 갑니다.
+### 3.5 `plana_ui`
+- **구조**: 노드가 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라 AI가 같은 도구로 다룹니다.
+  게임 `World`와 다른 `UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 게임이 멈춰도 움직입니다.
+  UI 크레이트 대신 직접 만든 이유는 Editor와 게임이 한 구조를 쓰고, 화면을 데이터로만 고칠 수 있어야 하기 때문입니다.
+- **한 프레임**: `handle_input`이 이번 입력을 UI가 썼는지 답하고, `update`가 게임의 값을 복사한 뒤 배치하고 `UiDrawList`를 만듭니다.
+  `plana_ui`는 GPU를 모릅니다: 렌더러는 그리기 목록과 글자 아틀라스만 읽습니다.
+- **게임과 잇는 길**은 둘입니다: `UiBind`와 `UiList`가 게임 리소스의 필드를 복사하고, 버튼은 `UiActionRequest`로 다음 틱에 갑니다.
   UI가 쓴 입력은 게임으로 가지 않습니다.
-  문자열은 문자열 표 키, 색·글꼴은 이름 붙은 스타일로만 고릅니다(예외: `UiAnimation`의 색 키).
-  Editor UI도 같은 구조이고 `UiPurpose`로만 구분하며, 게임이 Editor 모습을 바꾸지 못하게 `engine://` 파일만 읽습니다.
+- **글과 모양**: 문자열은 문자열 표 키, 색·글꼴은 이름 붙은 스타일로만 고릅니다(예외: `UiAnimation`의 색 키).
+  틀린 스타일 하나는 그것을 쓰는 화면만 막습니다.
+- **Editor UI**도 같은 구조이고 `UiPurpose`로만 구분하며, 게임이 Editor 모습을 바꾸지 못하게 `engine://` 파일만 읽습니다.
+- **크레이트**: 배치는 `taffy`(flexbox), 글자 나누기와 줄바꿈은 `parley`, 글자 외곽선은 `skrifa`와 `zeno`입니다.
+  글자는 거리장(SDF)으로 아틀라스에 두어 어떤 크기에서도 다시 굽지 않습니다(아주 큰 글자만 더 세밀한 것을 하나 더 둠).
+
+#### `plana_audio`와 `plana::video` (영상은 C++ 기준)
 - **오디오**: 장치 없이 틱마다 믹싱하고 장치는 결과를 받아 재생만 하며, 게임은 `SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
   믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.

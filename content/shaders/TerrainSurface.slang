@@ -5,10 +5,8 @@
 // color is its height, 0 low to 1 high: where two layers meet, the higher parts of one stick out of the other.
 
 import GpuTypes;
+import SceneBindings;
 import SurfaceMaterial;
-
-// The engine's texture table; a surface shader cannot see the declaration in PbrLit.slang.
-[[vk::binding(0, 0)]] Sampler2D SurfaceTextures[];
 
 static const uint LayerCount = 4u;
 static const float LeastWeight = 1.0 / 255.0;
@@ -76,7 +74,7 @@ float ValueNoise(float2 PositionM, float CellM) {
 }
 
 float4 SampleTexture(uint Texture, Projection P, float TileM) {
-    return SurfaceTextures[NonUniformResourceIndex(Texture)].SampleGrad(P.PositionM / TileM, P.Dx / TileM,
+    return TableTexture(Texture).SampleGrad(P.PositionM / TileM, P.Dx / TileM,
                                                                          P.Dy / TileM);
 }
 
@@ -142,7 +140,7 @@ public struct CustomSurface : ISurfaceMaterial {
         const float3 Dy = ddy(Input.CameraRelativePosition);
         const float3 N = Input.GeomNormal;
         const float4 Weights =
-            SurfaceTextures[NonUniformResourceIndex(Input.Material.CustomBindlessIndex)].Sample(Input.Uv0);
+            TableTexture(Input.Material.CustomBindlessIndex).Sample(Input.Uv0);
 
         const float3 Up = float3(0.0, 1.0, 0.0);
         const Projection FromAbove = Project(P, Dx, Dy, float3(1.0, 0.0, 0.0), float3(0.0, 0.0, -1.0));

@@ -86,6 +86,23 @@ impl Vec2 {
     pub fn dot(self, o: Self) -> f32 {
         self.x * o.x + self.y * o.y
     }
+    #[must_use]
+    pub fn normalize_or_zero(self) -> Self {
+        let length = self.length();
+        if length > 0.0 {
+            self / length
+        } else {
+            Self::ZERO
+        }
+    }
+    #[must_use]
+    pub fn ceil(self) -> Self {
+        Self::new(self.x.ceil(), self.y.ceil())
+    }
+    #[must_use]
+    pub fn clamp(self, low: Self, high: Self) -> Self {
+        self.max(low).min(high)
+    }
 }
 impl DVec2 {
     pub fn dot(self, o: Self) -> f64 {
