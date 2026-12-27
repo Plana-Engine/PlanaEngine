@@ -1549,6 +1549,7 @@ dependencies = [
  "plana_particles",
  "plana_physics",
  "plana_platform",
+ "plana_render_extract",
  "plana_water",
  "plana_weather",
  "plana_world",
@@ -1693,11 +1694,18 @@ name = "plana_render_extract"
 version = "0.1.0"
 dependencies = [
  "log",
+ "plana_anim",
  "plana_asset",
  "plana_core",
+ "plana_landscape",
+ "plana_particles",
+ "plana_physics",
  "plana_platform",
  "plana_render",
+ "plana_water",
+ "plana_weather",
  "plana_world",
+ "rayon",
 ]
 
 [[package]]

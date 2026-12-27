@@ -532,6 +532,7 @@ fn swing_bones(item: &mut WorkItem) {
             entity_rotation: item.place.rotation,
             entity_scale: item.place.scale.y,
             wind_scale: scales.wind_scale,
+            headwind_strength: scales.headwind_strength,
             stiffness_scale: scales.stiffness_scale.max(0.0),
             gravity_scale: scales.gravity_scale,
             drag_scale: scales.drag_scale.max(0.0),

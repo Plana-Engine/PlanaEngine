@@ -12,7 +12,6 @@ add_library(plana_render STATIC
     src/LocalLightOrder.cpp
     src/LocalShadowAtlas.cpp
     src/MeshLod.cpp
-    src/MotionHistory.cpp
     src/ProceduralGeometry.cpp
     src/ProbeGiPlan.cpp
     src/ReflectionProbePlan.cpp
