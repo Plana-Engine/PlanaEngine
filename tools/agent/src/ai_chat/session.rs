@@ -131,7 +131,7 @@ pub struct ChatSession {
     session_id: Option<String>,
     agent_title: String,
     modes: Vec<Choice>,
-    current_mode_id: String,
+    current_mode_id: Option<String>,
     context_use: Option<ContextUse>,
     current_step: Option<String>,
     waiting: VecDeque<Turn>,
@@ -413,7 +413,7 @@ impl ChatSession {
     pub fn set_mode(&mut self, mode_id: &str) {
         let is_offered = self.modes.iter().any(|mode| mode.id == mode_id);
         if is_offered
-            && self.current_mode_id != mode_id
+            && self.current_mode_id.as_deref() != Some(mode_id)
             && self.agent.as_ref().is_some_and(|agent| agent.is_ready)
         {
             let params = json_object! {"modeId": mode_id};
@@ -566,8 +566,9 @@ impl ChatSession {
     pub fn modes(&self) -> &[Choice] {
         &self.modes
     }
-    pub fn current_mode_id(&self) -> &str {
-        &self.current_mode_id
+    /// `None` until the agent reports it.
+    pub fn current_mode_id(&self) -> Option<&str> {
+        self.current_mode_id.as_deref()
     }
     /// `None` until the agent reports it.
     pub fn context_use(&self) -> Option<ContextUse> {
@@ -592,7 +593,7 @@ impl ChatSession {
     fn launch(&mut self, shows_conversation: bool) -> Result<()> {
         self.agent_title.clear();
         self.modes.clear();
-        self.current_mode_id.clear();
+        self.current_mode_id = None;
         self.context_use = None;
         self.transcript.end_streaming();
         match RunningAgent::launch(&self.config, shows_conversation) {
@@ -837,7 +838,7 @@ impl ChatSession {
             (Request::Prompt, failure) => {
                 self.end_answer(failure, result.str_or("stopReason", ""));
             }
-            (Request::SetMode(id), None) => self.current_mode_id = id,
+            (Request::SetMode(id), None) => self.current_mode_id = Some(id),
             (Request::SetMode(_), Some(error)) => {
                 self.push_error(format!("Could not switch mode: {}", error.message));
             }
@@ -890,9 +891,7 @@ impl ChatSession {
             self.modes = read_choices(state.get("availableModes"), "id", |mode| {
                 mode.str_or("name", "")
             });
-            state
-                .str_or("currentModeId", "")
-                .clone_into(&mut self.current_mode_id);
+            self.current_mode_id = read_mode_id(state);
         }
     }
 
@@ -930,16 +929,12 @@ impl ChatSession {
             }
             "tool_call" => self.transcript.add_tool_call(update),
             "tool_call_update" => self.transcript.update_tool_call(update),
-            "current_mode_update" => {
-                update
-                    .str_or("currentModeId", "")
-                    .clone_into(&mut self.current_mode_id);
-            }
+            "current_mode_update" => self.current_mode_id = read_mode_id(update),
             "plan" if self.is_answering() => {
                 let mut steps = update.get("entries").elements().iter();
                 let step = steps.find(|step| step.str_or("status", "") == "in_progress");
-                self.current_step =
-                    step.and_then(|step| Some(step.get("content").as_str()?.to_owned()));
+                let text = step.and_then(|step| step.get("content").as_str());
+                self.current_step = text.filter(|text| !text.is_empty()).map(str::to_owned);
             }
             "usage_update" => {
                 let tokens = |key| update.get(key).as_u64().unwrap_or(0);
@@ -1106,6 +1101,10 @@ impl ChatSession {
             self.transcript.push(EntryKind::Status, text);
         }
     }
+}
+
+fn read_mode_id(state: &Json) -> Option<String> {
+    state.get("currentModeId").as_str().map(str::to_owned)
 }
 
 fn read_choices<'a>(
