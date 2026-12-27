@@ -8,16 +8,12 @@ pub struct UvVertex {
     pub uv: Vec2,
 }
 
-fn cross(a: Vec2, b: Vec2) -> f32 {
-    a.x * b.y - a.y * b.x
-}
-
 /// The place of each texel of a square map, row by row; None for a texel outside the triangles.
 pub fn find_texel_positions(triangles: &[[UvVertex; 3]], map_size: usize) -> Vec<Option<Vec3>> {
     let mut positions_m = vec![None; map_size * map_size];
     for corners in triangles {
         let [a, b, c] = corners.map(|corner| corner.uv * map_size as f32 - Vec2::splat(0.5));
-        let area = cross(b - a, c - a);
+        let area = (b - a).perp_dot(c - a);
         if area.is_nan() || area.abs() < 1e-6 {
             continue;
         }
@@ -29,8 +25,8 @@ pub fn find_texel_positions(triangles: &[[UvVertex; 3]], map_size: usize) -> Vec
             let columns = (low.x.ceil() as usize..map_size).take_while(|&x| x as f32 <= high.x);
             for x in columns {
                 let point = Vec2::new(x as f32, y as f32);
-                let second = cross(point - a, c - a) / area;
-                let third = cross(b - a, point - a) / area;
+                let second = (point - a).perp_dot(c - a) / area;
+                let third = (b - a).perp_dot(point - a) / area;
                 if second >= 0.0 && third >= 0.0 && second + third <= 1.0 {
                     let [a, b, c] = corners.map(|corner| corner.position_m);
                     positions_m[y * map_size + x] =

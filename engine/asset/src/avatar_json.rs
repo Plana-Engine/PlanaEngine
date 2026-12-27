@@ -9,7 +9,7 @@ use crate::spring_bones::SpringBoneSet;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Quat, Vec3, Vec4, max, safe_normalize_quat};
+use plana_core::math::{Quat, Vec3, Vec4, normalize_or_identity};
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::NamedEnum;
 
@@ -31,7 +31,7 @@ fn read_quat(reader: &JsonObjectReader, key: &str) -> Result<Option<Quat>> {
              y: x,
              z: y,
              w: z,
-         }| safe_normalize_quat(Quat { w, x, y, z }),
+         }| normalize_or_identity(Quat { w, x, y, z }),
     ))
 }
 
@@ -91,8 +91,8 @@ impl Avatar {
         let total_height_m = avatar.get_or("TotalHeightM", empty.total_height_m)?;
         Ok(Self {
             skeleton_path,
-            reference_hips_height_m: max(0.10, hips_height_m),
-            total_height_m: max(0.20, total_height_m),
+            reference_hips_height_m: hips_height_m.max(0.10),
+            total_height_m: total_height_m.max(0.20),
             turned_to_engine_forward: avatar
                 .get_or("TurnedToEngineForward", empty.turned_to_engine_forward)?,
             bones: avatar.object("Bones", read_bones)?.unwrap_or(empty.bones),

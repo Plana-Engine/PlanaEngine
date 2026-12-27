@@ -1,7 +1,7 @@
 //! A row of units built from the same materials, each aged in its own way. The sliders of the screen age the chosen
 //! unit, and the parts of the unit follow through the shader params of their `MaterialOverride`.
 
-use plana_core::math::{Vec3, WorldPosition, mix, smoothing_blend};
+use plana_core::math::{Vec3, WorldPosition, smoothing_blend};
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
 use plana_gameplay::game::{GameSystems, GameTypes};
@@ -162,7 +162,7 @@ fn age_units(
 ) {
     for unit in &mut units {
         let blend = smoothing_blend(unit.follow_per_sec, time.delta_sec);
-        unit.shown = mix(unit.shown, unit.goal, blend);
+        unit.shown = unit.shown.lerp(unit.goal, blend);
     }
     for (child_of, material) in &mut parts {
         let parent = entities.resolve(&child_of.parent);

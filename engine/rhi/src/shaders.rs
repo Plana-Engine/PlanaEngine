@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
+use plana_core::bytes::to_hex;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_platform::process;
 use sha2::{Digest, Sha256};
@@ -410,14 +411,6 @@ fn list_sources(rule: &str) -> Vec<PathBuf> {
     }
     sources.retain(|source| !source.is_empty());
     sources.into_iter().map(PathBuf::from).collect()
-}
-
-fn to_hex(bytes: &[u8]) -> String {
-    use std::fmt::Write;
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        let _ = write!(text, "{byte:02x}");
-        text
-    })
 }
 
 #[cfg(test)]

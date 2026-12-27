@@ -4,12 +4,12 @@ use std::rc::Rc;
 
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::hash::FastMap;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue as _, Reflect as _};
 use plana_world::components::{ChildOf, Visibility, VisibilityMode};
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::world::{GameField, World};
+use rustc_hash::FxHashMap;
 
 use crate::UiKey;
 use crate::bind::{GameValues, ItemKind, find_game_field, item_shown_by};
@@ -24,7 +24,7 @@ use crate::resources::{InputFocus, UiScale, UiViewport};
 use crate::values::UiLength;
 
 /// By path.
-pub(crate) type ListTemplates = FastMap<String, Rc<Json>>;
+pub(crate) type ListTemplates = FxHashMap<String, Rc<Json>>;
 
 pub(crate) fn find_list_item_kind(game: Option<&World>, source: &UiBindSource) -> Result<ItemKind> {
     let Some(game) = game else {
@@ -40,7 +40,7 @@ pub(crate) fn find_list_item_kind(game: Option<&World>, source: &UiBindSource) -
 /// The items of a list; those of the game are read one at a time.
 enum Items<'g> {
     Of(Rc<Json>, String),
-    InGame(GameField<'g>, FastMap<usize, Rc<Json>>),
+    InGame(GameField<'g>, FxHashMap<usize, Rc<Json>>),
 }
 
 impl<'g> Items<'g> {
@@ -56,7 +56,7 @@ impl<'g> Items<'g> {
             return is_list.then(|| Self::Of(item.clone(), from.field.clone()));
         }
         let field = find_game_field(values.game, from)?;
-        (field.info().kind == FieldKind::Array).then(|| Self::InGame(field, FastMap::default()))
+        (field.info().kind == FieldKind::Array).then(|| Self::InGame(field, FxHashMap::default()))
     }
     fn count(&self) -> usize {
         match self {
@@ -152,7 +152,7 @@ impl Tree {
 
 /// The toggles in the rows, with the items that they expand.
 fn find_toggles(ui: &World, rows: &[UiListRow]) -> Vec<(EntityId, u32)> {
-    let item_of: FastMap<EntityId, u32> = rows
+    let item_of: FxHashMap<EntityId, u32> = rows
         .iter()
         .filter_map(|row| Some((ui.entities().resolve(&row.entity)?, row.item)))
         .collect();
@@ -284,12 +284,12 @@ fn keep_wanted_rows(
     ui: &mut World,
     old: &[UiListRow],
     wanted: &[WantedRow],
-) -> FastMap<usize, EntityId> {
-    let mut wanted_by_key: FastMap<&str, &WantedRow> = FastMap::default();
+) -> FxHashMap<usize, EntityId> {
+    let mut wanted_by_key: FxHashMap<&str, &WantedRow> = FxHashMap::default();
     for row in wanted {
         wanted_by_key.entry(&row.key).or_insert(row);
     }
-    let mut kept = FastMap::default();
+    let mut kept = FxHashMap::default();
     for row in old {
         let Some(entity) = ui.entities().resolve(&row.entity) else {
             continue;
@@ -425,7 +425,7 @@ pub(crate) fn spawn_template(ui: &mut World, template: &Json, parent: EntityId) 
         .iter()
         .map(|entry| ui.spawn(entry.str_or("Name", "")))
         .collect();
-    let by_uuid: FastMap<&str, EntityId> = entries
+    let by_uuid: FxHashMap<&str, EntityId> = entries
         .iter()
         .zip(&spawned)
         .map(|(entry, entity)| (entry.str_or("Uuid", ""), *entity))
@@ -452,7 +452,7 @@ pub(crate) fn spawn_template(ui: &mut World, template: &Json, parent: EntityId) 
 }
 
 /// A splitter in a template names a node of the template; here it must name the node of this row.
-fn relink_splitter(ui: &mut World, entity: EntityId, spawned: &FastMap<&str, EntityId>) {
+fn relink_splitter(ui: &mut World, entity: EntityId, spawned: &FxHashMap<&str, EntityId>) {
     let target = |splitter: &Splitter| spawned.get(splitter.target.id.to_string().as_str());
     let found = ui.get::<Splitter>(entity).and_then(target).copied();
     if let Some(target) = found {

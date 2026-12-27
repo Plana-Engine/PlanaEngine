@@ -14,9 +14,10 @@ use crate::skeleton::{self, JointOrder, NodeTree};
 use crate::vrm;
 use plana_asset::animation::AnimationClip;
 use plana_core::bail;
+use plana_core::bytes::to_hex;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::math::{Quat, Vec3, max, min, slerp_shortest};
+use plana_core::math::{FloatExt, Quat, Vec3};
 use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 use plana_platform::disk::{path_text, read_file};
 
@@ -373,15 +374,19 @@ impl BakedTrack {
             0.0
         };
         if metric == SampleMetric::QuatAngle {
-            let lerped = slerp_shortest(self.quat_at(from), self.quat_at(to), alpha);
+            let lerped = self.quat_at(from).slerp(self.quat_at(to), alpha);
             let between =
                 Quat::from_xyzw(-lerped.x, -lerped.y, -lerped.z, lerped.w) * self.quat_at(probe);
-            return 2.0 * min(1.0, Vec3::new(between.x, between.y, between.z).length()).asin();
+            return 2.0
+                * Vec3::new(between.x, between.y, between.z)
+                    .length()
+                    .min(1.0)
+                    .asin();
         }
-        let mut worst = 0.0;
+        let mut worst = 0.0_f32;
         for ((a, b), p) in self.at(from).iter().zip(self.at(to)).zip(self.at(probe)) {
             let lerped = a + ((b - a) * alpha);
-            worst = max(worst, (lerped - p).abs());
+            worst = worst.max((lerped - p).abs());
         }
         worst
     }
@@ -454,12 +459,6 @@ fn hex_to_bytes(hex: &str) -> Name {
         .map(|pair| Some((nibble(pair[0])? << 4) | nibble(pair[1])?))
         .collect();
     bytes.unwrap_or_default()
-}
-
-fn bytes_to_hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .fold(String::new(), |text, byte| text + &format!("{byte:02x}"))
 }
 
 fn truncated(name: &Name, length: usize) -> Name {
@@ -693,7 +692,7 @@ fn tick_times(last_frame: u32, rate_hz: f32) -> Vec<f32> {
     let ticks = ((duration * f64::from(rate_hz)) - 1e-6).ceil() as u64;
     let mut times = Vec::with_capacity(ticks as usize + 1);
     for tick in 0..=ticks {
-        times.push(min(duration, tick as f64 / f64::from(rate_hz)) as f32);
+        times.push(duration.min(tick as f64 / f64::from(rate_hz)) as f32);
     }
     times
 }
@@ -747,15 +746,11 @@ struct Baker<'a> {
     stats: VmdCookStats,
 }
 
-fn mix(from: f32, to: f32, amount: f32) -> f32 {
-    from + ((to - from) * amount)
-}
-
 impl Baker<'_> {
     fn bake_bones(&mut self) {
         for (name, raw_keys) in keys_by_name(&self.motion.bones, |key| &key.name) {
             let Some(bone) = self.binding.bones_by_name.get(&name) else {
-                self.stats.unmatched_bones.push(bytes_to_hex(&name));
+                self.stats.unmatched_bones.push(to_hex(&name));
                 continue;
             };
             let keys = sorted_unique_keys(&raw_keys);
@@ -766,14 +761,10 @@ impl Baker<'_> {
             for &time in &self.times {
                 let (previous, next, alpha) = find_segment(&keys, time * VMD_FRAMES_PER_SECOND);
                 let offset = std::array::from_fn(|axis| {
-                    mix(
-                        previous.position[axis],
-                        next.position[axis],
-                        bone_curve(&next.curves, axis, alpha),
-                    )
+                    previous.position[axis]
+                        .lerp(next.position[axis], bone_curve(&next.curves, axis, alpha))
                 });
-                let turn = slerp_shortest(
-                    Quat::from_array(previous.rotation_xyzw),
+                let turn = Quat::from_array(previous.rotation_xyzw).slerp(
                     Quat::from_array(next.rotation_xyzw),
                     bone_curve(&next.curves, 3, alpha),
                 );
@@ -817,7 +808,7 @@ impl Baker<'_> {
         let mut bound = Vec::new();
         for (name, raw_keys) in keys_by_name(&self.motion.morphs, |key| &key.name) {
             match self.binding.morphs_by_name.get(&name) {
-                None => self.stats.unmatched_morphs.push(bytes_to_hex(&name)),
+                None => self.stats.unmatched_morphs.push(to_hex(&name)),
                 Some(targets) => bound.push((targets, sorted_unique_keys(&raw_keys))),
             }
         }
@@ -832,7 +823,7 @@ impl Baker<'_> {
             for (targets, keys) in &bound {
                 // Morph keys interpolate linearly in MMD.
                 let (previous, next, alpha) = find_segment(keys, time * VMD_FRAMES_PER_SECOND);
-                let weight = mix(previous.weight, next.weight, alpha);
+                let weight = previous.weight.lerp(next.weight, alpha);
                 for &(target, scale) in *targets {
                     sample[target as usize] += weight * scale;
                 }
@@ -889,25 +880,17 @@ impl Baker<'_> {
                 continue;
             }
             let target = std::array::from_fn(|axis| {
-                mix(
-                    previous.target[axis],
-                    next.target[axis],
-                    camera_curve(&next.curves, axis, alpha),
-                )
+                previous.target[axis]
+                    .lerp(next.target[axis], camera_curve(&next.curves, axis, alpha))
             });
             let turn = camera_curve(&next.curves, 3, alpha);
             let rotation =
-                std::array::from_fn(|axis| mix(previous.rotation[axis], next.rotation[axis], turn));
-            let distance = mix(
-                previous.distance,
-                next.distance,
-                camera_curve(&next.curves, 4, alpha),
-            );
-            let fov = mix(
-                previous.fov_deg as f32,
-                next.fov_deg as f32,
-                camera_curve(&next.curves, 5, alpha),
-            );
+                std::array::from_fn(|axis| previous.rotation[axis].lerp(next.rotation[axis], turn));
+            let distance = previous
+                .distance
+                .lerp(next.distance, camera_curve(&next.curves, 4, alpha));
+            let fov = (previous.fov_deg as f32)
+                .lerp(next.fov_deg as f32, camera_curve(&next.curves, 5, alpha));
             track.push(time, &camera_values(target, rotation, distance, fov), false);
         }
         let reduced = track.reduced(
@@ -967,7 +950,7 @@ impl Baker<'_> {
     fn bake_ik(&mut self) {
         for (name, raw_keys) in keys_by_name(&self.motion.iks, |key| &key.name) {
             let Some(bone) = self.binding.ik_bones_by_name.get(&name) else {
-                self.stats.unmatched_bones.push(bytes_to_hex(&name));
+                self.stats.unmatched_bones.push(to_hex(&name));
                 continue;
             };
             let mut track = BakedTrack::new(1);

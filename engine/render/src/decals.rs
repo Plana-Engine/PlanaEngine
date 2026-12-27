@@ -1,6 +1,6 @@
 //! The decals of a frame, as the shaders read them.
 
-use plana_core::math::{self, Vec3, WorldPosition};
+use plana_core::math::{Vec3, WorldPosition};
 
 use crate::assets::SlotFinder;
 use crate::camera::Camera;
@@ -48,7 +48,7 @@ impl Decals {
             };
             // Turns a place into its share of the way to the side of the box.
             let over_half =
-                |axis: Vec3, half: f32, w| (axis / math::max(half, 1.0e-4)).extend(w).to_array();
+                |axis: Vec3, half: f32, w| (axis / half.max(1.0e-4)).extend(w).to_array();
             placed.decals.push(GpuDecal {
                 right_and_texture: over_half(decal.right, half.x, color),
                 up_and_banks: over_half(decal.up, half.y, banks),

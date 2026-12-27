@@ -13,8 +13,8 @@ use plana_ui::resources::UiRequestedAction;
 
 use crate::context::EditorContext;
 use crate::fields::numbers::{
-    Limits, drag_number, is_number, key_step, number_value, parse_number, scale_number,
-    show_number, slider_limits, split_unit, typed_limits, vector_size,
+    Limits, drag_number, key_step, number_value, parse_number, scale_number, show_number,
+    slider_limits, split_unit, typed_limits, vector_size,
 };
 use crate::fields::{EditorFieldItem, row_file};
 use crate::names::space_words;
@@ -216,7 +216,7 @@ impl FieldValue {
             limits.is_none_or(|limits| limits.high - limits.low > WIDEST_SPAN)
         };
         let is_wide_number =
-            self.shape == ValueShape::Plain && is_number(self.field.kind) && is_wide();
+            self.shape == ValueShape::Plain && self.field.kind.is_number() && is_wide();
         matches!(self.owner, FieldOwner::EffectPart { .. })
             && (self.shape == ValueShape::Range || is_wide_number)
     }
@@ -312,7 +312,7 @@ impl FieldValue {
                 item.checked = true;
             }
             FieldKind::Array | FieldKind::Object => item.value = self.current.to_compact_text(),
-            kind if is_number(kind) => {
+            kind if kind.is_number() => {
                 item.value = show_number(&self.current);
                 (item.label, item.unit) = split_unit(name);
                 if self.slides_endlessly() {
@@ -377,7 +377,7 @@ impl FieldValue {
         {
             return None;
         }
-        if !is_axis && !is_number(self.field.kind) {
+        if !is_axis && !self.field.kind.is_number() {
             let is_listed = matches!(self.field.kind, FieldKind::Array | FieldKind::Object);
             let is_wrong = is_listed && Json::parse(asked.text.as_bytes()).is_err();
             return is_wrong.then_some(ValueNotice::NotJson);
@@ -404,7 +404,7 @@ impl FieldValue {
     /// value of the field's kind gives nothing.
     pub fn read_edit(&self, asked: &UiRequestedAction) -> Option<Json> {
         let field = self.field;
-        let stepped = (is_number(field.kind) || vector_size(field.kind) > 0)
+        let stepped = (field.kind.is_number() || vector_size(field.kind) > 0)
             .then(|| step_by_keys(field, asked));
         let asked = stepped.as_ref().unwrap_or(asked);
         let is_checked = asked.value == UiControlValue::Checked(true);
@@ -453,7 +453,7 @@ impl FieldValue {
     fn read_text(&self, text: &str) -> Option<Json> {
         match self.field.kind {
             // Rounded for the row, it must not replace the exact number.
-            kind if is_number(kind) => {
+            kind if kind.is_number() => {
                 let is_new = text != show_number(&self.current);
                 number_value(self.field, parse_number(text).filter(|_| is_new)?)
             }
@@ -481,7 +481,9 @@ impl FieldValue {
         let Some(part) = dragged_axis_of(asked.action) else {
             let limits = typed_limits(field);
             let number = drag_number(field, self.current.as_f64()?, slider);
-            return is_number(field.kind)
+            return field
+                .kind
+                .is_number()
                 .then(|| number_value(field, number.clamp(limits.low, limits.high)))
                 .flatten();
         };

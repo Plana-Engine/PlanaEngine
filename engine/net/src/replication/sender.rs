@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use plana_core::bits::{BitWriter, Packed, bits_for};
-use plana_core::hash::FastMap;
+use rustc_hash::FxHashMap;
 
 use super::item::{ItemAnnouncement, SharedItem, write_value};
 use crate::connection::{Connection, MAX_STATE_BYTES, StateDelivery};
@@ -56,7 +56,7 @@ pub struct Sender {
     types: Rc<ReplicatedTypes>,
     peer: u32,
     scene_serial: u32,
-    sent_items: FastMap<u32, SentItem>,
+    sent_items: FxHashMap<u32, SentItem>,
     removals_to_send: BTreeSet<u32>,
     /// Of the removals that have not arrived yet.
     farewells: BTreeMap<u32, BitWriter>,
@@ -71,7 +71,7 @@ impl Sender {
             types,
             peer,
             scene_serial,
-            sent_items: FastMap::default(),
+            sent_items: FxHashMap::default(),
             removals_to_send: BTreeSet::new(),
             farewells: BTreeMap::new(),
             in_flight: BTreeMap::new(),

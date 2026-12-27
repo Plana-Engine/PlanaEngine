@@ -8,7 +8,7 @@ use crate::format::{SkinnedVertex, StaticVertex};
 use crate::humanoid::{Avatar, BodyShape, BoneId};
 use plana_asset::skeleton::Skeleton;
 use plana_asset::spring_bones::SpringBoneSet;
-use plana_core::math::{Mat4, Vec3, max};
+use plana_core::math::{Mat4, Vec3};
 
 const MIN_POINTS: usize = 12;
 
@@ -235,8 +235,8 @@ impl<'a> BodyMeasure<'a> {
             bone,
             start_m: to_joint.transform_point3(capsule.start_m),
             end_m: to_joint.transform_point3(capsule.end_m),
-            start_radius_m: max(capsule.start_radius_m, 0.0),
-            end_radius_m: max(capsule.end_radius_m, 0.0),
+            start_radius_m: capsule.start_radius_m.max(0.0),
+            end_radius_m: capsule.end_radius_m.max(0.0),
             flat_ends,
         });
     }
@@ -360,7 +360,7 @@ impl<'a> BodyMeasure<'a> {
             2,
             |numbers| Capsule {
                 start_m: wrist,
-                end_m: wrist + along * max(numbers[0], 0.0),
+                end_m: wrist + along * numbers[0].max(0.0),
                 start_radius_m: numbers[1],
                 end_radius_m: numbers[1],
             },

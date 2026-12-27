@@ -5,6 +5,7 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 use plana_core::NamedEnum;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::hash::mix_bits;
 use plana_core::uuid::Uuid;
 
 pub const CONTAINER_MAGIC: u32 = 0x5453_4150;
@@ -673,13 +674,6 @@ pub fn count_u32(count: usize) -> Result<u32> {
 pub fn content_hash(bytes: &[u8]) -> Uuid {
     const WORD_PRIME: u64 = 0xC2B2_AE3D_27D4_EB4F;
     const LANE_PRIME: u64 = 0x9E37_79B1_85EB_CA87;
-    let mix = |mut value: u64| {
-        value ^= value >> 30;
-        value = value.wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        value ^= value >> 27;
-        value = value.wrapping_mul(0x94D0_49BB_1331_11EB);
-        value ^ (value >> 31)
-    };
     let mut lanes: [u64; 4] = [
         0x243F_6A88_85A3_08D3 ^ bytes.len() as u64,
         0x1319_8A2E_0370_7344,
@@ -698,8 +692,8 @@ pub fn content_hash(bytes: &[u8]) -> Uuid {
     }
     let (mut high, mut low) = (0_u64, 0_u64);
     for lane in lanes {
-        high = mix(high ^ lane);
-        low = mix(low.wrapping_add(lane).wrapping_mul(LANE_PRIME));
+        high = mix_bits(high ^ lane);
+        low = mix_bits(low.wrapping_add(lane).wrapping_mul(LANE_PRIME));
     }
     if high == 0 && low == 0 {
         low = 1;

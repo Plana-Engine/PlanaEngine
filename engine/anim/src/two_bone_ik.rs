@@ -1,8 +1,6 @@
 //! Bends an arm or a leg so that its end reaches a point, and turns a head toward one.
 
-use plana_core::math::{
-    Quat, Vec3, safe_normalize, shortest_arc_rotation, slerp_shortest, yaw_rad_of,
-};
+use plana_core::math::{Quat, Vec3, safe_normalize, shortest_arc_rotation, yaw_rad_of};
 
 use crate::pose::{PoseEdit, bind_model_rotation};
 
@@ -230,14 +228,11 @@ pub fn solve_look_at(ik: &LookAtIk, pose: &mut PoseEdit) {
     let mut head_share = 1.0;
     for (joint, share) in [(ik.upper_chest, UPPER_CHEST_SHARE), (ik.neck, NECK_SHARE)] {
         if let Some(joint) = joint {
-            pose.turn(
-                joint,
-                slerp_shortest(Quat::IDENTITY, full_turn, weight * share),
-            );
+            pose.turn(joint, Quat::IDENTITY.slerp(full_turn, weight * share));
             head_share -= share;
         }
     }
-    let head_turn = slerp_shortest(Quat::IDENTITY, full_turn, weight * head_share);
+    let head_turn = Quat::IDENTITY.slerp(full_turn, weight * head_share);
     pose.turn(ik.head, head_turn);
 
     let eye_yaw_rad = (target_yaw_rad - yaw_rad).clamp(-MAX_EYE_YAW_RAD, MAX_EYE_YAW_RAD);

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use log::warn;
 use plana_agent::EditorCommands;
 use plana_agent::unsaved::{list_kept_files, read_leftover};
-use plana_core::uuid::hash_bytes64;
+use plana_core::hash::hash_bytes64;
 use plana_runtime::runtime::Runtime;
 
 use crate::context::EditorContext;

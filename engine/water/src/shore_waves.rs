@@ -1,7 +1,7 @@
 //! The waves that come ashore: the longest of the sea, one after the other.
 
 use plana_asset::sea_shore::SeaShoreMap;
-use plana_core::math::{Vec2, Vec3, lerp, smoothstep};
+use plana_core::math::{FloatExt, Vec2, Vec3};
 
 use crate::sea_waves::GRAVITY_MPS2;
 
@@ -54,9 +54,9 @@ impl ShoreWater {
 /// How much of the wind waves of each patch is left in water this deep: long ones feel the bottom first.
 pub fn wind_waves_left(depth_m: f32) -> Vec3 {
     Vec3::new(
-        smoothstep(1.0, 7.0, depth_m),
-        smoothstep(0.4, 3.5, depth_m),
-        smoothstep(0.02, 0.35, depth_m),
+        depth_m.smoothstep(1.0, 7.0),
+        depth_m.smoothstep(0.4, 3.5),
+        depth_m.smoothstep(0.02, 0.35),
     )
 }
 
@@ -92,19 +92,12 @@ fn unevenness(place_m: Vec2, size_m: f32, wave: i32, kind: Vary) -> f32 {
     let (x, z) = (corner.x as i32 as u32, corner.y as i32 as u32);
     let (next_x, next_z) = (x.wrapping_add(1), z.wrapping_add(1));
     let seed = (wave as u32).wrapping_mul(8).wrapping_add(kind as u32);
-    lerp(
-        lerp(
-            random01(x, z, seed),
-            random01(next_x, z, seed),
-            blend(within.x),
-        ),
-        lerp(
-            random01(x, next_z, seed),
-            random01(next_x, next_z, seed),
-            blend(within.x),
-        ),
-        blend(within.y),
-    )
+    random01(x, z, seed)
+        .lerp(random01(next_x, z, seed), blend(within.x))
+        .lerp(
+            random01(x, next_z, seed).lerp(random01(next_x, next_z, seed), blend(within.x)),
+            blend(within.y),
+        )
 }
 
 /// Works out the same heights as engine/render/shaders/SeaShore.slang draws. None outside the map. The place is in the
@@ -171,20 +164,19 @@ pub fn find_shore_water(
             let since = since_passed_sec - wave_sec;
             let break_depth_m = height_m / 0.62 * (0.85 + 0.4 * fine);
             let risen = (height_m * wet_depth_m.max(0.3).powf(-0.2)).min(0.62 * wet_depth_m)
-                * (1.0 - smoothstep(0.3 * rise_depth_m, rise_depth_m, wet_depth_m));
-            let steep = 1.0 - smoothstep(0.9 * break_depth_m, 3.2 * break_depth_m, wet_depth_m);
+                * (1.0 - wet_depth_m.smoothstep(0.3 * rise_depth_m, rise_depth_m));
+            let steep = 1.0 - wet_depth_m.smoothstep(0.9 * break_depth_m, 3.2 * break_depth_m);
             let length_sec = pace
                 * if since < 0.0 {
-                    lerp(0.95, 0.13, steep)
+                    0.95_f32.lerp(0.13, steep)
                 } else {
-                    lerp(1.1, 0.85, steep)
+                    1.1_f32.lerp(0.85, steep)
                 };
             let sech = 1.0 / (1.6 * since.abs() / length_sec).min(20.0).cosh();
             out.height_m += risen * sech * sech;
-            let broken = 1.0 - smoothstep(0.72 * break_depth_m, 1.12 * break_depth_m, wet_depth_m);
+            let broken = 1.0 - wet_depth_m.smoothstep(0.72 * break_depth_m, 1.12 * break_depth_m);
             let from_front = since / 0.2;
-            let breaking =
-                broken * smoothstep(0.12, 0.45, risen) * (-from_front * from_front).exp();
+            let breaking = broken * risen.smoothstep(0.12, 0.45) * (-from_front * from_front).exp();
             out.breaking = out.breaking.max(breaking);
         }
         // The water that runs up the beach is thrown up it like a stone, and gravity pulls it back.
@@ -202,7 +194,7 @@ pub fn find_shore_water(
     if sheet_is_near {
         out.behind_edge_m = out.run_up_m + out.depth_m / slope;
         out.sheet_height_m = -out.depth_m
-            + 0.3 * slope * out.behind_edge_m.max(0.0) * smoothstep(0.0, 0.5, out.behind_edge_m);
+            + 0.3 * slope * out.behind_edge_m.max(0.0) * out.behind_edge_m.smoothstep(0.0, 0.5);
     }
     Some(out)
 }

@@ -6,7 +6,6 @@ use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::max;
 use plana_core::uuid::Uuid;
 
 pub fn cook_animation_data(clip: &AnimationClip, source_hash: Uuid) -> Result<Cooked> {
@@ -15,7 +14,7 @@ pub fn cook_animation_data(clip: &AnimationClip, source_hash: Uuid) -> Result<Co
         bail!("Animation clip has empty channels or keyframes");
     }
     let header = AnimationHeader {
-        duration_sec: max(0.0, clip.duration_sec),
+        duration_sec: clip.duration_sec.max(0.0),
         channel_count: clip.channels.len() as u32,
         total_time_float_count: clip.keyframe_times.len() as u32,
         total_value_float_count: clip.keyframe_values.len() as u32,

@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 use plana_asset::asset_manager::AssetManager;
+use plana_core::hash::{hash_bytes64, hash_string64};
 use plana_core::json::Json;
-use plana_core::uuid::{hash_bytes64, hash_string64};
 use plana_platform::disk::FileStamp;
 use plana_platform::file_system::FileSystem;
 

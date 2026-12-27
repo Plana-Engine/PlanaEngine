@@ -2,7 +2,7 @@
 
 use std::f32::consts::TAU;
 
-use plana_core::math::{Vec2, Vec3, mix};
+use plana_core::math::{Vec2, Vec3};
 use plana_core::ui_draw::UiDrawList;
 
 use super::{GizmoHandle, GizmoMode, GizmoPose, GizmoSettings};
@@ -62,7 +62,7 @@ fn nearest_on_segment(point: Vec2, [from, to]: [Vec2; 2]) -> f32 {
 }
 
 fn distance_to_segment(point: Vec2, [from, to]: [Vec2; 2]) -> f32 {
-    (point - mix(from, to, nearest_on_segment(point, [from, to]))).length()
+    (point - from.lerp(to, nearest_on_segment(point, [from, to]))).length()
 }
 
 fn is_inside_quad(point: Vec2, quad: &[Vec2; 4]) -> bool {
@@ -141,7 +141,7 @@ impl GizmoShape {
             let along = nearest_on_segment(pointer, segment);
             RingGrab {
                 distance_pixels: distance_to_segment(pointer, segment),
-                outward: mix(from.outward, to.outward, along).normalize(),
+                outward: from.outward.lerp(to.outward, along).normalize(),
             }
         });
         grabs.min_by(|a, b| a.distance_pixels.total_cmp(&b.distance_pixels))

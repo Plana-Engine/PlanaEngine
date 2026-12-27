@@ -11,7 +11,7 @@ use meshopt::{SimplifyOptions, TangentOptions, VertexDataAdapter, VertexStream};
 use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::math::{DVec3, Vec3, max, min, safe_normalize};
+use plana_core::math::{DVec3, Vec3, safe_normalize};
 use plana_core::uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -63,10 +63,10 @@ fn bounds_of(vertices: &[StaticVertex], indices: impl Iterator<Item = u32> + Clo
         max_point = max_point.max(point);
     }
     let center = (min_point + max_point) * 0.5;
-    let mut max_distance_squared = 1e-6;
+    let mut max_distance_squared = 1e-6_f32;
     for point in points {
         let from_center = point - center;
-        max_distance_squared = max(max_distance_squared, from_center.dot(from_center));
+        max_distance_squared = max_distance_squared.max(from_center.dot(from_center));
     }
     Bounds {
         min: min_point.to_array(),
@@ -78,7 +78,7 @@ fn bounds_of(vertices: &[StaticVertex], indices: impl Iterator<Item = u32> + Clo
 pub fn encode_octahedral_normal(normal: Vec3) -> u32 {
     let mut n = safe_normalize(normal, Vec3::Y);
     let absolute_sum = n.x.abs() + n.y.abs() + n.z.abs();
-    n /= max(absolute_sum, 1e-8);
+    n /= absolute_sum.max(1e-8);
     let mut oct = [n.x, n.y];
     if n.z < 0.0 {
         let sign_x = if oct[0] >= 0.0 { 1.0 } else { -1.0 };
@@ -94,7 +94,7 @@ pub fn decode_octahedral_normal(packed: u32) -> Vec3 {
     let x = ((packed & 0xFFFF) as f32 / 65535.0) * 2.0 - 1.0;
     let y = (((packed >> 16) & 0xFFFF) as f32 / 65535.0) * 2.0 - 1.0;
     let mut n = Vec3::new(x, y, 1.0 - x.abs() - y.abs());
-    let fold = max(x.abs() + y.abs() - 1.0, 0.0);
+    let fold = (x.abs() + y.abs() - 1.0).max(0.0);
     n.x += if n.x >= 0.0 { -fold } else { fold };
     n.y += if n.y >= 0.0 { -fold } else { fold };
     n.normalize()
@@ -409,15 +409,15 @@ fn find_morphed_vertices(mesh: &RawMesh, target_count: usize, vertices: &Streams
 }
 
 fn longest_uv_range(vertices: &[StaticVertex]) -> f32 {
-    let mut longest = 0.0;
+    let mut longest = 0.0_f32;
     for axis in 0..2 {
         let first = vertices[0].uv0[axis];
         let (mut low, mut high) = (first, first);
         for vertex in vertices {
-            low = min(low, vertex.uv0[axis]);
-            high = max(high, vertex.uv0[axis]);
+            low = low.min(vertex.uv0[axis]);
+            high = high.max(vertex.uv0[axis]);
         }
-        longest = max(longest, high - low);
+        longest = longest.max(high - low);
     }
     longest
 }
@@ -594,8 +594,9 @@ fn gather_morphs(mesh: &RawMesh, target_count: usize, vertices: &Streams) -> Coo
         for &original in &vertices.original {
             let delta = mesh.morph_deltas[target * mesh.vertices.len() + original as usize];
             morphs.deltas.push(delta);
-            morphs.longest_delta_m =
-                max(morphs.longest_delta_m, Vec3::from(delta.position).length());
+            morphs.longest_delta_m = morphs
+                .longest_delta_m
+                .max(Vec3::from(delta.position).length());
         }
     }
     morphs
@@ -616,10 +617,7 @@ fn grow_bounds(
     if has_skin {
         header.bounding_sphere[3] = loosen(header.bounding_sphere[3]);
         for submesh in submeshes {
-            let radius = max(
-                header.bounding_sphere[3],
-                loosen(submesh.bounding_sphere[3]),
-            );
+            let radius = header.bounding_sphere[3].max(loosen(submesh.bounding_sphere[3]));
             submesh.bounding_sphere = header.bounding_sphere;
             submesh.bounding_sphere[3] = radius;
         }

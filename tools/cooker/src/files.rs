@@ -11,11 +11,12 @@ use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION}
 use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::SIDECAR_SUFFIX;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::hash::hash_string64;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reader::{read_object, read_object_allowing_unknown};
 use plana_core::reflect::NamedEnum;
-use plana_core::uuid::{Uuid, hash_string64};
+use plana_core::uuid::Uuid;
 use plana_platform::disk::{ExclusiveFileLock, path_text, read_file, real_path, write_file_atomic};
 use plana_platform::pak::PakSource;
 
