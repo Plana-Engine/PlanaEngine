@@ -263,7 +263,7 @@ def main() -> int:
     parser.add_argument(
         "--notes", default="", help="lines of the news, separated by ';'; the changes since --previous when empty"
     )
-    parser.add_argument("--bin", type=Path, required=True, help="folder of the programs that `cargo build --release` made")
+    parser.add_argument("--bin", type=Path, required=True, help="folder that `cargo build --release` filled")
     parser.add_argument("--launcher", type=Path, required=True, help="folder of the launcher and the installer")
     parser.add_argument("--slang", type=Path, required=True, help="unpacked release of the Slang compiler for Windows")
     parser.add_argument("--licenses", type=Path, required=True, help="what cargo-about wrote")

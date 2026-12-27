@@ -65,6 +65,11 @@ fn shipping_build() -> ContentFolder {
                 r#"{"Prefab": "engine://prefabs/door.prefab.json"}"#,
             ),
             ("content/models/kit/LICENSE.txt", "\u{FEFF}kit license"),
+            (
+                "content/audio/rain.wav",
+                "a sound that the engine reads as it is",
+            ),
+            ("content/models/kit/kit.gltf", "the source of cooked assets"),
             ("content/local/models/private.glb", "not redistributable"),
             ("content/editor/ui/shell.ui.json", "{}"),
             (LEVEL, "{}"),
@@ -109,7 +114,7 @@ fn packed_files(folder: &ContentFolder) -> PakIndex {
     let packed = package(folder).unwrap();
     let files = read_pak_index(&packed.pak_path).unwrap();
     assert_eq!(packed.packed_file_count, files.len());
-    assert!(!files.contains_key("cooked://older_build.passet"));
+    assert!(!files.contains_key("engine://cooked/older_build.passet"));
     assert!(!files.contains_key("game://cooked/older_build.passet"));
     files
 }
@@ -117,7 +122,7 @@ fn packed_files(folder: &ContentFolder) -> PakIndex {
 /// Which of the engine's cooked assets a new package holds.
 fn packed_assets<'a>(folder: &ContentFolder, assets: &[(&'a str, &str)]) -> Vec<&'a str> {
     let files = packed_files(folder);
-    let is_packed = |index| files.contains_key(&format!("cooked://asset{index}.passet"));
+    let is_packed = |index| files.contains_key(&format!("engine://cooked/asset{index}.passet"));
     let mut packed = Vec::new();
     for (index, (key, _)) in assets.iter().enumerate() {
         if is_packed(index) {
@@ -159,7 +164,8 @@ fn a_game_package_holds_the_executable_and_a_data_folder_with_one_pak_and_one_fi
         "shader://cooked/PbrLit.VsMain.vertex.spv",
         "shader://TonyMcMapface.dds",
         "engine://scenes/menu.scene.json",
-        "cooked://asset_manifest.json",
+        "engine://audio/rain.wav",
+        "engine://cooked/asset_manifest.json",
         "game://scenes/level.scene.json",
         "game://cooked/asset_manifest.json",
     ] {
@@ -167,8 +173,8 @@ fn a_game_package_holds_the_executable_and_a_data_folder_with_one_pak_and_one_fi
     }
     for path in [
         "engine://local/models/private.glb",
+        "engine://models/kit/kit.gltf",
         "game://local/scenes/test.scene.json",
-        "engine://cooked/asset_manifest.json",
         "engine://editor/ui/shell.ui.json",
     ] {
         assert!(!files.contains_key(path), "{path} is packed");
@@ -235,7 +241,7 @@ fn a_package_holds_the_cooked_engine_assets_that_the_game_names_and_what_those_n
     ];
     write_cooked_assets(&folder, "bin/content", &assets);
     assert_eq!(packed_assets(&folder, &assets), [BUTTON_ICON]);
-    let entry = packed_files(&folder)["cooked://asset_manifest.json"];
+    let entry = packed_files(&folder)["engine://cooked/asset_manifest.json"];
     let pak = fs::read(folder.path("package/Data/demo.pak")).unwrap();
     let manifest = &pak[entry.offset_bytes as usize..][..entry.size_bytes as usize];
     let manifest = Json::parse(manifest).unwrap();

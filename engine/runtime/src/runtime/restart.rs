@@ -110,7 +110,7 @@ impl Runtime {
             SceneFile {
                 path: None,
                 text: String::new(),
-                root: empty_scene(&run.new_scene_name.unwrap_or_default(), ""),
+                root: empty_scene(&run.new_scene_name.unwrap_or_default(), None),
             }
         };
         let unedited = EditedScene {

@@ -7,7 +7,7 @@ use memchr::memmem;
 
 use crate::files::{self, cooked_path_of, list_cooked_paths, load_manifest, manifest_path_in};
 use crate::used_assets::{EDITOR_CONTENT_PREFIX, GameFolders, find_used_engine_assets};
-use plana_asset::source_files::is_only_read_cooked;
+use plana_asset::source_files::{is_only_read_cooked, is_only_read_cooked_in_engine};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -73,14 +73,18 @@ fn write_engine_manifest(
 }
 
 /// Without the sources of cooked assets, which no game reads.
-fn read_as_they_are(alias: &str, content: &Path, skip_folders: &[&str]) -> Result<PakSource> {
+fn read_as_they_are(
+    alias: &str,
+    content: &Path,
+    skip_folders: &[&str],
+    is_only_read_cooked: fn(&str) -> bool,
+) -> Result<PakSource> {
     let mut source = files::files_under(alias, content, skip_folders);
     let start = format!("{alias}://");
     for logical_path in source.list_files()?.into_keys() {
-        if is_only_read_cooked(&logical_path) {
-            source
-                .skip_files
-                .insert(logical_path[start.len()..].to_owned());
+        let path = &logical_path[start.len()..];
+        if is_only_read_cooked(path) {
+            source.skip_files.insert(path.to_owned());
         }
     }
     Ok(source)
@@ -187,28 +191,42 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
     let game_manifest = load_manifest(&manifest_path_in(&built_game_content.join("cooked")))?;
     let game_assets = list_cooked_paths(&game_manifest);
 
-    let mut engine_source =
-        read_as_they_are("engine", &engine_content, &["local", "cooked", "editor"])?;
+    let mut engine_source = read_as_they_are(
+        "engine",
+        &engine_content,
+        &["local", "cooked", "editor"],
+        is_only_read_cooked_in_engine,
+    )?;
     let without_assets = engine_assets.files_without_assets.iter();
     let without_assets = without_assets.map(|file| file["engine://".len()..].to_owned());
     engine_source.skip_files.extend(without_assets);
-    let mut cooked_engine_source =
-        cooked_files("cooked", &cooked_engine, "", &engine_assets.cooked_paths)?;
+    let mut cooked_engine_source = cooked_files(
+        "engine",
+        &build.join("content"),
+        "cooked/",
+        &engine_assets.cooked_paths,
+    )?;
     let packed_manifest = tempfile::tempdir()
         .map_err(|error| Error::new(ErrorCode::IoFailed, format!("temporary folder: {error}")))?;
     write_engine_manifest(
-        &manifest_path_in(packed_manifest.path()),
+        &manifest_path_in(&packed_manifest.path().join("cooked")),
         load_manifest(&manifest_path_in(&cooked_engine))?,
         &engine_assets.cooked_paths,
     )?;
     let manifest_name = files::file_name_text(&manifest_path_in(&cooked_engine));
-    cooked_engine_source.skip_files.insert(manifest_name);
+    let whole_manifest = format!("cooked/{manifest_name}");
+    cooked_engine_source.skip_files.insert(whole_manifest);
     let sources = [
         files::files_under("shader", &build.join("shaders"), &[]),
         engine_source,
         cooked_engine_source,
-        files::files_under("cooked", packed_manifest.path(), &[]),
-        read_as_they_are("game", &game_content, &["local", "cooked"])?,
+        files::files_under("engine", packed_manifest.path(), &[]),
+        read_as_they_are(
+            "game",
+            &game_content,
+            &["local", "cooked"],
+            is_only_read_cooked,
+        )?,
         cooked_files("game", &built_game_content, "cooked/", &game_assets)?,
     ];
     let mut notices = list_library_notices(&build.join("licenses"))?;
