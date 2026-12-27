@@ -2,59 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use crate::format::{self, AssetKind, Chunk, Cooked, MAX_SKELETON_JOINTS, SkeletonHeader, SkeletonJointRecord, chunk};
-use crate::mmd_rig::MmdRig;
+use crate::format::{
+    self, AssetKind, Chunk, Cooked, MAX_SKELETON_JOINTS, SkeletonHeader, SkeletonJointRecord, chunk,
+};
+use plana_asset::skeleton::Skeleton;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
-use plana_core::math::{Mat4, Quat, Vec3};
 use plana_core::uuid::Uuid;
-
-#[derive(Clone, Debug)]
-pub struct Joint {
-    pub name: String,
-    pub parent_index: i32,
-    pub bind_translation: Vec3,
-    pub bind_rotation: Quat,
-    pub bind_scale: Vec3,
-    pub inverse_bind_matrix: Mat4,
-}
-
-impl Default for Joint {
-    fn default() -> Self {
-        Self {
-            name: String::new(),
-            parent_index: -1,
-            bind_translation: Vec3::ZERO,
-            bind_rotation: Quat::IDENTITY,
-            bind_scale: Vec3::splat(1.0),
-            inverse_bind_matrix: Mat4::IDENTITY,
-        }
-    }
-}
-
-#[derive(Clone, Default)]
-pub struct Skeleton {
-    pub logical_path: String,
-    pub root_joint_index: u32,
-    pub joints: Vec<Joint>,
-    pub mmd_rig: MmdRig,
-}
-
-impl Skeleton {
-    /// -1 when no joint has the name.
-    pub fn find_joint(&self, name: &str) -> i32 {
-        self.joints.iter().position(|joint| joint.name == name).map_or(-1, |index| index as i32)
-    }
-
-    pub fn bind_model_matrices(&self) -> Vec<Mat4> {
-        let mut matrices: Vec<Mat4> = Vec::with_capacity(self.joints.len());
-        for joint in &self.joints {
-            let local = Mat4::compose(joint.bind_translation, joint.bind_rotation, joint.bind_scale);
-            matrices.push(if joint.parent_index >= 0 { matrices[joint.parent_index as usize] * local } else { local });
-        }
-        matrices
-    }
-}
 
 pub fn cook_skeleton_data(skeleton: &Skeleton, source_hash: Uuid) -> Result<Cooked> {
     if skeleton.joints.is_empty() || skeleton.joints.len() > MAX_SKELETON_JOINTS {
@@ -70,7 +24,7 @@ pub fn cook_skeleton_data(skeleton: &Skeleton, source_hash: Uuid) -> Result<Cook
     let mut records = Vec::with_capacity(skeleton.joints.len());
     for joint in &skeleton.joints {
         records.push(SkeletonJointRecord {
-            parent_index: joint.parent_index,
+            parent_index: joint.parent.map_or(-1, |parent| parent as i32),
             name_offset: names.len() as u32,
             name_length: joint.name.len() as u32,
             reserved: 0,
@@ -83,7 +37,11 @@ pub fn cook_skeleton_data(skeleton: &Skeleton, source_hash: Uuid) -> Result<Cook
         });
         names.push_str(&joint.name);
     }
-    let rig = if skeleton.mmd_rig.is_empty() { String::new() } else { skeleton.mmd_rig.to_json_text() };
+    let rig = if skeleton.mmd_rig.is_empty() {
+        String::new()
+    } else {
+        skeleton.mmd_rig.to_json_text()
+    };
     let mut chunks = vec![
         Chunk::new(chunk::SKELETON_HEADER, bytemuck::bytes_of(&header)),
         Chunk::new(chunk::SKELETON_JOINTS, bytemuck::cast_slice(&records)),
@@ -94,7 +52,23 @@ pub fn cook_skeleton_data(skeleton: &Skeleton, source_hash: Uuid) -> Result<Cook
     if !rig.is_empty() {
         chunks.push(Chunk::new(chunk::SKELETON_MMD_RIG, rig.as_bytes()));
     }
-    format::serialize_container(AssetKind::Skeleton, source_hash, &chunks).context("skeleton container")
+    let cloth = &skeleton.cloth;
+    if !cloth.is_empty() {
+        chunks.push(Chunk::new(
+            chunk::CLOTH_VERTICES,
+            bytemuck::cast_slice(&cloth.vertices),
+        ));
+        chunks.push(Chunk::new(
+            chunk::CLOTH_INDICES,
+            bytemuck::cast_slice(&cloth.indices),
+        ));
+        chunks.push(Chunk::new(
+            chunk::CLOTH_UNDERLAY,
+            bytemuck::cast_slice(&cloth.underlay),
+        ));
+    }
+    format::serialize_container(AssetKind::Skeleton, source_hash, &chunks)
+        .context("skeleton container")
 }
 
 #[derive(Clone, Default)]
@@ -115,7 +89,10 @@ pub fn build_node_tree(node_children: &[Vec<usize>]) -> Result<NodeTree> {
                 bail!("node {node} has child {child}, but there are only {node_count} nodes");
             }
             if parents[child] >= 0 {
-                bail!("node {child} is a child of both node {} and node {node}", parents[child]);
+                bail!(
+                    "node {child} is a child of both node {} and node {node}",
+                    parents[child]
+                );
             }
             parents[child] = node as i32;
         }
@@ -128,9 +105,15 @@ pub fn build_node_tree(node_children: &[Vec<usize>]) -> Result<NodeTree> {
     }
     // With one parent per node, only the nodes of a loop cannot be reached from a root.
     if parents_first.len() != node_count {
-        bail!("{} nodes are in or below a loop of parents", node_count - parents_first.len());
+        bail!(
+            "{} nodes are in or below a loop of parents",
+            node_count - parents_first.len()
+        );
     }
-    Ok(NodeTree { parents, parents_first })
+    Ok(NodeTree {
+        parents,
+        parents_first,
+    })
 }
 
 /// A node between two joints is a joint too, so a joint's parent joint is always its parent node.
@@ -157,7 +140,11 @@ pub struct JointOrder {
 }
 
 /// `extra_joint_nodes` are further nodes that must be joints (VRM humanoid bones); negative ones are ignored.
-pub fn build_joint_order(tree: &NodeTree, skin_joints: &[Vec<usize>], extra_joint_nodes: &[i32]) -> Result<JointOrder> {
+pub fn build_joint_order(
+    tree: &NodeTree,
+    skin_joints: &[Vec<usize>],
+    extra_joint_nodes: &[i32],
+) -> Result<JointOrder> {
     if skin_joints.is_empty() {
         return Ok(JointOrder::default());
     }
@@ -195,7 +182,9 @@ pub fn build_joint_order(tree: &NodeTree, skin_joints: &[Vec<usize>], extra_join
             node = tree.parents[chain_node];
         }
         for &node in unplaced_chain.iter().rev() {
-            order.joint_of_node.insert(node, order.joint_nodes.len() as u32);
+            order
+                .joint_of_node
+                .insert(node, order.joint_nodes.len() as u32);
             order.joint_nodes.push(node);
         }
     }

@@ -1,11 +1,19 @@
 use std::sync::LazyLock;
 
 pub fn to_linear(encoded: f32) -> f32 {
-    if encoded <= 0.04045 { encoded / 12.92 } else { ((encoded + 0.055) / 1.055).powf(2.4) }
+    if encoded <= 0.04045 {
+        encoded / 12.92
+    } else {
+        ((encoded + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 pub fn from_linear(linear: f32) -> f32 {
-    if linear <= 0.003_130_8 { linear * 12.92 } else { 1.055 * linear.powf(1.0 / 2.4) - 0.055 }
+    if linear <= 0.003_130_8 {
+        linear * 12.92
+    } else {
+        1.055 * linear.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 pub fn byte_to_linear(encoded: u8) -> f32 {
@@ -43,7 +51,9 @@ static STEPS: LazyLock<StepTable> = LazyLock::new(|| {
     smallest_linear[256] = f32::INFINITY;
     StepTable {
         smallest_linear,
-        byte_at_cell: (0..=CELL_COUNT).map(|cell| encode(cell as f32 / CELL_COUNT as f32)).collect(),
+        byte_at_cell: (0..=CELL_COUNT)
+            .map(|cell| encode(cell as f32 / CELL_COUNT as f32))
+            .collect(),
     }
 });
 

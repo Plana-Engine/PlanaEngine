@@ -1,14 +1,15 @@
-//! `<model file>.cook.json`: what a model's cook needs that the model file cannot say.
+//! `<source file>.cook.json`: what the cook of a model or an image needs that the file cannot say.
 
 use std::collections::BTreeMap;
 
 use crate::format::{MaterialRecord, TextureSlot};
-use crate::humanoid::BoneId;
-use crate::material_rule::{apply_material_rule, is_material_rule_field};
 use crate::texture::TextureSemantic;
+use plana_asset::humanoid::BoneId;
+use plana_asset::material_rule::{apply_material_rule, is_material_rule_field};
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::reader::JsonObjectReader;
+use plana_core::reflect::NamedEnum;
 
 pub struct SidecarTexture {
     pub slot: TextureSlot,
@@ -18,11 +19,31 @@ pub struct SidecarTexture {
 
 /// The textures a sidecar can give a material, because glTF has no slot for them.
 pub const SIDECAR_TEXTURES: [SidecarTexture; 5] = [
-    SidecarTexture { slot: TextureSlot::Ramp, semantic: TextureSemantic::BaseColorSrgb, allow_mipmaps: false },
-    SidecarTexture { slot: TextureSlot::FaceSdf, semantic: TextureSemantic::LinearData, allow_mipmaps: false },
-    SidecarTexture { slot: TextureSlot::MatCap, semantic: TextureSemantic::BaseColorSrgb, allow_mipmaps: false },
-    SidecarTexture { slot: TextureSlot::DetailNormal, semantic: TextureSemantic::NormalMapLinear, allow_mipmaps: true },
-    SidecarTexture { slot: TextureSlot::ToonControl, semantic: TextureSemantic::LinearData, allow_mipmaps: true },
+    SidecarTexture {
+        slot: TextureSlot::Ramp,
+        semantic: TextureSemantic::BaseColorSrgb,
+        allow_mipmaps: false,
+    },
+    SidecarTexture {
+        slot: TextureSlot::FaceSdf,
+        semantic: TextureSemantic::LinearData,
+        allow_mipmaps: false,
+    },
+    SidecarTexture {
+        slot: TextureSlot::MatCap,
+        semantic: TextureSemantic::BaseColorSrgb,
+        allow_mipmaps: false,
+    },
+    SidecarTexture {
+        slot: TextureSlot::DetailNormal,
+        semantic: TextureSemantic::NormalMapLinear,
+        allow_mipmaps: true,
+    },
+    SidecarTexture {
+        slot: TextureSlot::ToonControl,
+        semantic: TextureSemantic::LinearData,
+        allow_mipmaps: true,
+    },
 ];
 
 #[derive(Clone)]
@@ -40,7 +61,10 @@ impl MaterialRule {
         match &self.name {
             Some(name) => name.eq_ignore_ascii_case(material_name),
             None => {
-                self.pattern == "*" || material_name.to_ascii_lowercase().contains(&self.pattern.to_ascii_lowercase())
+                self.pattern == "*"
+                    || material_name
+                        .to_ascii_lowercase()
+                        .contains(&self.pattern.to_ascii_lowercase())
             }
         }
     }
@@ -62,18 +86,18 @@ pub struct CookSidecar {
 
 fn read_rule(reader: &mut JsonObjectReader) -> MaterialRule {
     let mut rule = MaterialRule {
-        name: reader.read_optional("name"),
+        name: reader.read_optional("Name"),
         pattern: "*".to_owned(),
         texture_files: BTreeMap::new(),
         look_fields: Json::object(),
     };
-    reader.read("match", &mut rule.pattern);
-    if rule.name.is_some() && reader.has("match") {
-        reader.fail("match", "cannot be used together with name");
+    reader.read("Match", &mut rule.pattern);
+    if rule.name.is_some() && reader.has("Match") {
+        reader.fail("Match", "cannot be used together with name");
     }
     for texture in &SIDECAR_TEXTURES {
         let mut file = String::new();
-        reader.read(texture.slot.key(), &mut file);
+        reader.read(texture.slot.name(), &mut file);
         if !file.is_empty() {
             rule.texture_files.insert(texture.slot, file);
         }
@@ -89,7 +113,10 @@ fn read_rule(reader: &mut JsonObjectReader) -> MaterialRule {
 fn read_humanoid_bones(reader: &mut JsonObjectReader, out: &mut Vec<BoneOverride>) {
     for key in reader.keys() {
         let Some(bone) = BoneId::parse(key) else {
-            reader.fail(key, "is not a humanoid bone name (VRM 1.0, such as leftUpperArm)");
+            reader.fail(
+                key,
+                "is not a humanoid bone name (VRM 1.0, such as leftUpperArm)",
+            );
             return;
         };
         let mut joint_name = String::new();
@@ -108,15 +135,34 @@ pub fn parse_cook_sidecar(text: &[u8]) -> Result<CookSidecar> {
     let root = Json::parse(text).context("not valid JSON")?;
     let mut reader = JsonObjectReader::new(&root, "cook sidecar");
     let mut parsed = CookSidecar::default();
-    reader.read("outline_normals", &mut parsed.outline_normals);
+    reader.read("OutlineNormals", &mut parsed.outline_normals);
     // Table sizes convert_pmx_to_gltf.py writes for people; the cooker reads the rig from the glTF itself.
-    reader.skip("mmd");
-    reader.read_array("materials", |rule| parsed.materials.push(read_rule(rule)));
-    reader.read_object("humanoid_bones", |bones| read_humanoid_bones(bones, &mut parsed.humanoid_bones));
-    let rule_paths: Vec<_> = (0..parsed.materials.len()).map(|index| reader.element_path("materials", index)).collect();
+    reader.skip("Mmd");
+    reader.read_array("Materials", |rule| parsed.materials.push(read_rule(rule)));
+    reader.read_object("HumanoidBones", |bones| {
+        read_humanoid_bones(bones, &mut parsed.humanoid_bones)
+    });
+    let rule_paths: Vec<_> = (0..parsed.materials.len())
+        .map(|index| reader.element_path("Materials", index))
+        .collect();
     reader.finish()?;
     for (rule, path) in parsed.materials.iter().zip(rule_paths) {
         apply_material_rule(&rule.look_fields, &MaterialRecord::default(), &path)?;
     }
+    Ok(parsed)
+}
+
+/// The sidecar of an image of its own.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ImageCookSidecar {
+    pub unrelated_channels: bool,
+}
+
+pub fn parse_image_cook_sidecar(text: &[u8]) -> Result<ImageCookSidecar> {
+    let root = Json::parse(text).context("not valid JSON")?;
+    let mut reader = JsonObjectReader::new(&root, "image cook sidecar");
+    let mut parsed = ImageCookSidecar::default();
+    reader.read("UnrelatedChannels", &mut parsed.unrelated_channels);
+    reader.finish()?;
     Ok(parsed)
 }

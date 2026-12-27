@@ -6,7 +6,9 @@ use std::path::Path;
 use crate::animation::{AnimationClip, cook_animation_data};
 use crate::axes::{self, turn_rotation_to_engine_forward, turn_to_engine_forward};
 use crate::files::{self, CookedFile, path_text};
-use crate::format::{self, AnimationChannelRecord, AssetKind, Interpolation, TargetProperty, channel_flag};
+use crate::format::{
+    self, AnimationChannelRecord, AssetKind, Interpolation, TargetProperty, channel_flag,
+};
 use crate::skeleton::{self, JointOrder, NodeTree};
 use crate::vrm;
 use plana_core::bail;
@@ -88,7 +90,11 @@ impl<'a> ByteReader<'a> {
     }
     fn name(&mut self, field_bytes: usize) -> Result<Name> {
         let field = self.take(field_bytes)?;
-        Ok(field.split(|&byte| byte == 0).next().unwrap_or_default().to_vec())
+        Ok(field
+            .split(|&byte| byte == 0)
+            .next()
+            .unwrap_or_default()
+            .to_vec())
     }
 }
 
@@ -98,7 +104,9 @@ fn read_section_count(reader: &mut ByteReader, record_bytes: usize) -> Result<u3
     if reader.rest.is_empty() {
         return Ok(0);
     }
-    let count = reader.u32().map_err(|_| Error::invalid("truncated section count"))?;
+    let count = reader
+        .u32()
+        .map_err(|_| Error::invalid("truncated section count"))?;
     if u64::from(count) * record_bytes as u64 > reader.rest.len() as u64 {
         bail!("section is larger than the file");
     }
@@ -125,7 +133,11 @@ fn read_bone_key(reader: &mut ByteReader) -> Result<BoneKey> {
 }
 
 fn read_morph_key(reader: &mut ByteReader) -> Result<MorphKey> {
-    Ok(MorphKey { name: reader.name(VMD_BONE_NAME_BYTES)?, frame: reader.u32()?, weight: reader.f32()? })
+    Ok(MorphKey {
+        name: reader.name(VMD_BONE_NAME_BYTES)?,
+        frame: reader.u32()?,
+        weight: reader.f32()?,
+    })
 }
 
 fn read_camera_key(reader: &mut ByteReader) -> Result<CameraKey> {
@@ -142,7 +154,11 @@ fn read_camera_key(reader: &mut ByteReader) -> Result<CameraKey> {
 }
 
 fn read_light_key(reader: &mut ByteReader) -> Result<LightKey> {
-    Ok(LightKey { frame: reader.u32()?, color: reader.floats()?, direction: reader.floats()? })
+    Ok(LightKey {
+        frame: reader.u32()?,
+        color: reader.floats()?,
+        direction: reader.floats()?,
+    })
 }
 
 /// Each record shows or hides the model and lists the IK chains it switches.
@@ -161,14 +177,20 @@ fn read_ik_section(reader: &mut ByteReader) -> Result<Vec<IkKey>> {
         }
         for _ in 0..states {
             let name = reader.name(VMD_IK_NAME_BYTES)?;
-            keys.push(IkKey { frame, name, enabled: reader.take(1)? != [0] });
+            keys.push(IkKey {
+                frame,
+                name,
+                enabled: reader.take(1)? != [0],
+            });
         }
     }
     Ok(keys)
 }
 
 fn skip_header(reader: &mut ByteReader) -> Result<()> {
-    let signature = reader.name(30).map_err(|_| Error::invalid("not a VMD file (too short)"))?;
+    let signature = reader
+        .name(30)
+        .map_err(|_| Error::invalid("not a VMD file (too short)"))?;
     let model_name_bytes = if signature.starts_with(b"Vocaloid Motion Data 0002") {
         20
     } else if signature.starts_with(b"Vocaloid Motion Data file") {
@@ -176,7 +198,9 @@ fn skip_header(reader: &mut ByteReader) -> Result<()> {
     } else {
         bail!("not a VMD file (bad signature)");
     };
-    reader.take(model_name_bytes).map_err(|_| Error::invalid("truncated VMD header"))?;
+    reader
+        .take(model_name_bytes)
+        .map_err(|_| Error::invalid("truncated VMD header"))?;
     Ok(())
 }
 
@@ -225,12 +249,24 @@ fn evaluate_bezier(x1: u8, y1: u8, x2: u8, y2: u8, t: f32) -> f32 {
 /// other curves in between, but there MMD stores its physics toggle over the first bytes of Z and rotation.
 fn bone_curve(curves: &[u8; 64], curve: usize, t: f32) -> f32 {
     let row = curve * 16;
-    evaluate_bezier(curves[row], curves[row + 4], curves[row + 8], curves[row + 12], t)
+    evaluate_bezier(
+        curves[row],
+        curves[row + 4],
+        curves[row + 8],
+        curves[row + 12],
+        t,
+    )
 }
 
 fn camera_curve(curves: &[u8; 24], curve: usize, t: f32) -> f32 {
     let base = curve * 4;
-    evaluate_bezier(curves[base], curves[base + 2], curves[base + 1], curves[base + 3], t)
+    evaluate_bezier(
+        curves[base],
+        curves[base + 2],
+        curves[base + 1],
+        curves[base + 3],
+        t,
+    )
 }
 
 /// The keys around a frame and how far between them it is.
@@ -245,7 +281,15 @@ fn find_segment<'a, K: Key>(keys: &[&'a K], frame: f32) -> (&'a K, &'a K, f32) {
     let upper = keys.partition_point(|key| !(frame < key.frame() as f32));
     let (previous, next) = (keys[upper - 1], keys[upper]);
     let span = (next.frame() - previous.frame()) as f32;
-    (previous, next, if span > 0.0 { (frame - previous.frame() as f32) / span } else { 0.0 })
+    (
+        previous,
+        next,
+        if span > 0.0 {
+            (frame - previous.frame() as f32) / span
+        } else {
+            0.0
+        },
+    )
 }
 
 /// The last key of each frame counts.
@@ -286,7 +330,12 @@ struct BakedTrack {
 
 impl BakedTrack {
     fn new(stride: usize) -> Self {
-        Self { stride, times: Vec::new(), values: Vec::new(), protected: Vec::new() }
+        Self {
+            stride,
+            times: Vec::new(),
+            values: Vec::new(),
+            protected: Vec::new(),
+        }
     }
     fn push(&mut self, time: f32, sample: &[f32], keep: bool) {
         self.times.push(time);
@@ -306,10 +355,15 @@ impl BakedTrack {
 
     fn sample_error(&self, metric: SampleMetric, from: usize, to: usize, probe: usize) -> f32 {
         let span = self.times[to] - self.times[from];
-        let alpha = if span > 0.0 { (self.times[probe] - self.times[from]) / span } else { 0.0 };
+        let alpha = if span > 0.0 {
+            (self.times[probe] - self.times[from]) / span
+        } else {
+            0.0
+        };
         if metric == SampleMetric::QuatAngle {
             let lerped = slerp_shortest(self.quat_at(from), self.quat_at(to), alpha);
-            let between = Quat::wxyz(lerped.w, -lerped.x, -lerped.y, -lerped.z) * self.quat_at(probe);
+            let between =
+                Quat::wxyz(lerped.w, -lerped.x, -lerped.y, -lerped.z) * self.quat_at(probe);
             return 2.0 * min(1.0, Vec3::new(between.x, between.y, between.z).length()).asin();
         }
         let mut worst = 0.0;
@@ -327,7 +381,9 @@ impl BakedTrack {
             return self.clone();
         }
         let mut out = Self::new(self.stride);
-        if (1..count).all(|index| !self.protected[index] && self.sample_error(metric, 0, 0, index) <= tolerance) {
+        if (1..count).all(|index| {
+            !self.protected[index] && self.sample_error(metric, 0, 0, index) <= tolerance
+        }) {
             out.push(self.times[0], self.at(0), false);
             return out;
         }
@@ -340,7 +396,8 @@ impl BakedTrack {
             let end = index + 1;
             let fits = !self.protected[index]
                 && end - anchor <= MAX_REDUCED_SPAN
-                && (anchor + 1..end).all(|probe| self.sample_error(metric, anchor, end, probe) <= tolerance);
+                && (anchor + 1..end)
+                    .all(|probe| self.sample_error(metric, anchor, end, probe) <= tolerance);
             if !fits {
                 keep[index] = true;
                 anchor = index;
@@ -377,13 +434,20 @@ struct ModelBinding {
 
 fn hex_to_bytes(hex: &str) -> Name {
     let nibble = |digit: u8| (digit as char).to_digit(16).map(|value| value as u8);
-    let bytes: Option<Name> =
-        hex.as_bytes().as_chunks::<2>().0.iter().map(|pair| Some((nibble(pair[0])? << 4) | nibble(pair[1])?)).collect();
+    let bytes: Option<Name> = hex
+        .as_bytes()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| Some((nibble(pair[0])? << 4) | nibble(pair[1])?))
+        .collect();
     bytes.unwrap_or_default()
 }
 
 fn bytes_to_hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |text, byte| text + &format!("{byte:02x}"))
+    bytes
+        .iter()
+        .fold(String::new(), |text, byte| text + &format!("{byte:02x}"))
 }
 
 fn truncated(name: &Name, length: usize) -> Name {
@@ -430,7 +494,11 @@ fn read_rig_morph(item: &mut JsonObjectReader) -> RigMorph {
     item.read_object("target_weights", |weights| {
         for target in weights.keys() {
             // Unlike Rust's own parser the file format knows no plus sign.
-            let Some(index) = target.parse::<u32>().ok().filter(|_| !target.starts_with('+')) else {
+            let Some(index) = target
+                .parse::<u32>()
+                .ok()
+                .filter(|_| !target.starts_with('+'))
+            else {
                 wrong_key = Some(target);
                 return;
             };
@@ -440,7 +508,10 @@ fn read_rig_morph(item: &mut JsonObjectReader) -> RigMorph {
         }
     });
     if let Some(key) = wrong_key {
-        item.fail("target_weights", format_args!("key \"{key}\" is not a target index"));
+        item.fail(
+            "target_weights",
+            format_args!("key \"{key}\" is not a target index"),
+        );
     }
     out
 }
@@ -469,7 +540,10 @@ fn read_bind_model_source(gltf: &Json) -> Result<BindModelSource> {
         extras.read_object("mmd", |mmd| {
             out.has_rig = mmd.has("bones");
             mmd.read_array("bones", |bone| {
-                let mut parsed = RigBone { node: bone.read_optional("node"), ..RigBone::default() };
+                let mut parsed = RigBone {
+                    node: bone.read_optional("node"),
+                    ..RigBone::default()
+                };
                 bone.read("name_sjis", &mut parsed.name_sjis);
                 out.bones.push(parsed);
             });
@@ -478,7 +552,9 @@ fn read_bind_model_source(gltf: &Json) -> Result<BindModelSource> {
     });
     root.finish()?;
     if !out.has_rig {
-        bail!("model has no extras.mmd rig table (convert it with scripts/content/convert_pmx_to_gltf.py)");
+        bail!(
+            "model has no extras.mmd rig table (convert it with scripts/content/convert_pmx_to_gltf.py)"
+        );
     }
     Ok(out)
 }
@@ -487,10 +563,19 @@ fn to_usizes(indices: &[u32]) -> Vec<usize> {
     indices.iter().map(|&index| index as usize).collect()
 }
 
-fn bind_bones(source: &BindModelSource, nodes: &NodeTree, order: &JointOrder, binding: &mut ModelBinding) {
+fn bind_bones(
+    source: &BindModelSource,
+    nodes: &NodeTree,
+    order: &JointOrder,
+    binding: &mut ModelBinding,
+) {
     for bone in &source.bones {
         let name = hex_to_bytes(&bone.name_sjis);
-        let Some(node) = bone.node.and_then(|node| usize::try_from(node).ok()).filter(|_| !name.is_empty()) else {
+        let Some(node) = bone
+            .node
+            .and_then(|node| usize::try_from(node).ok())
+            .filter(|_| !name.is_empty())
+        else {
             continue;
         };
         let Some(&joint_index) = order.joint_of_node.get(&node) else {
@@ -503,22 +588,37 @@ fn bind_bones(source: &BindModelSource, nodes: &NodeTree, order: &JointOrder, bi
             bind_translation: source.nodes[node].translation.unwrap_or_default(),
             is_root_joint: parent.is_none_or(|parent| !order.joint_of_node.contains_key(&parent)),
         };
-        binding.bones_by_name.entry(truncated(&name, VMD_BONE_NAME_BYTES)).or_insert_with(|| bound.clone());
-        binding.ik_bones_by_name.entry(truncated(&name, VMD_IK_NAME_BYTES)).or_insert(bound);
+        binding
+            .bones_by_name
+            .entry(truncated(&name, VMD_BONE_NAME_BYTES))
+            .or_insert_with(|| bound.clone());
+        binding
+            .ik_bones_by_name
+            .entry(truncated(&name, VMD_IK_NAME_BYTES))
+            .or_insert(bound);
     }
 }
 
 fn bind_morphs(source: &BindModelSource, binding: &mut ModelBinding) {
-    binding.morph_target_count = source.mesh_weights.first().map_or(0, |weights| weights.len() as u32);
+    binding.morph_target_count = source
+        .mesh_weights
+        .first()
+        .map_or(0, |weights| weights.len() as u32);
     for morph in &source.morphs {
         let name = hex_to_bytes(&morph.name_sjis);
         if name.is_empty() {
             continue;
         }
-        let mut targets = morph.target.map_or_else(|| morph.target_weights.clone(), |target| vec![(target, 1.0)]);
+        let mut targets = morph.target.map_or_else(
+            || morph.target_weights.clone(),
+            |target| vec![(target, 1.0)],
+        );
         targets.retain(|&(target, _)| target < binding.morph_target_count);
         if !targets.is_empty() {
-            binding.morphs_by_name.entry(truncated(&name, VMD_BONE_NAME_BYTES)).or_insert(targets);
+            binding
+                .morphs_by_name
+                .entry(truncated(&name, VMD_BONE_NAME_BYTES))
+                .or_insert(targets);
         }
     }
 }
@@ -528,11 +628,21 @@ fn bind_model(gltf_json: &[u8]) -> Result<ModelBinding> {
         bail!("model is not valid glTF JSON");
     };
     let source = read_bind_model_source(&gltf)?;
-    let children: Vec<Vec<usize>> = source.nodes.iter().map(|node| to_usizes(&node.children)).collect();
+    let children: Vec<Vec<usize>> = source
+        .nodes
+        .iter()
+        .map(|node| to_usizes(&node.children))
+        .collect();
     let nodes = skeleton::build_node_tree(&children).context("model")?;
     let in_model = |error: Error| Error::new(error.code, format!("model {}", error.message));
-    let skin_joints: Vec<Vec<usize>> = source.skin_joints.iter().map(|joints| to_usizes(joints)).collect();
-    let bone_nodes = vrm::extract_vrm_metadata(&gltf).map_err(in_model)?.bone_nodes;
+    let skin_joints: Vec<Vec<usize>> = source
+        .skin_joints
+        .iter()
+        .map(|joints| to_usizes(joints))
+        .collect();
+    let bone_nodes = vrm::extract_vrm_metadata(&gltf)
+        .map_err(in_model)?
+        .bone_nodes;
     let order = skeleton::build_joint_order(&nodes, &skin_joints, &bone_nodes).map_err(in_model)?;
     let mut binding = ModelBinding::default();
     bind_bones(&source, &nodes, &order, &mut binding);
@@ -561,7 +671,10 @@ fn add_channel(
     if !target_name.is_empty() {
         channel.channel_flags |= channel_flag::HAS_TARGET_NAME;
         let names = &mut clip.channel_target_names;
-        let index = names.iter().position(|known| known == target_name).unwrap_or(names.len());
+        let index = names
+            .iter()
+            .position(|known| known == target_name)
+            .unwrap_or(names.len());
         if index == names.len() {
             names.push(target_name.to_owned());
         }
@@ -649,7 +762,11 @@ impl Baker<'_> {
             for &time in &self.times {
                 let (previous, next, alpha) = find_segment(&keys, time * VMD_FRAMES_PER_SECOND);
                 let offset = std::array::from_fn(|axis| {
-                    mix(previous.position[axis], next.position[axis], bone_curve(&next.curves, axis, alpha))
+                    mix(
+                        previous.position[axis],
+                        next.position[axis],
+                        bone_curve(&next.curves, axis, alpha),
+                    )
                 });
                 let turn = slerp_shortest(
                     Quat::from_xyzw(previous.rotation_xyzw),
@@ -667,15 +784,25 @@ impl Baker<'_> {
             }
             self.stats.baked_samples += self.times.len() as u64 * if moves { 2 } else { 1 };
             let tolerance = self.options.translation_tolerance;
-            let translation = moves.then(|| translation.reduced(SampleMetric::MaxAbsolute, tolerance));
-            let rotation = rotation.reduced(SampleMetric::QuatAngle, self.options.rotation_tolerance);
-            for (track, property) in
-                [(translation.as_ref(), TargetProperty::Translation), (Some(&rotation), TargetProperty::Rotation)]
-            {
+            let translation =
+                moves.then(|| translation.reduced(SampleMetric::MaxAbsolute, tolerance));
+            let rotation =
+                rotation.reduced(SampleMetric::QuatAngle, self.options.rotation_tolerance);
+            for (track, property) in [
+                (translation.as_ref(), TargetProperty::Translation),
+                (Some(&rotation), TargetProperty::Rotation),
+            ] {
                 if let Some(track) = track {
                     self.stats.kept_samples += track.len() as u64;
                     let (index, name) = (bone.joint_index, &bone.joint_name);
-                    add_channel(&mut self.clip, track, property, Interpolation::Linear, index, name);
+                    add_channel(
+                        &mut self.clip,
+                        track,
+                        property,
+                        Interpolation::Linear,
+                        index,
+                        name,
+                    );
                 }
             }
             self.stats.bone_channels += 1;
@@ -713,7 +840,14 @@ impl Baker<'_> {
         self.stats.kept_samples += reduced.len() as u64;
         self.stats.morph_targets = target_count;
         let property = TargetProperty::MorphWeights;
-        add_channel(&mut self.clip, &reduced, property, Interpolation::Linear, 0, mesh_target);
+        add_channel(
+            &mut self.clip,
+            &reduced,
+            property,
+            Interpolation::Linear,
+            0,
+            mesh_target,
+        );
     }
 
     fn bake_camera(&mut self) {
@@ -722,7 +856,9 @@ impl Baker<'_> {
         }
         let keys = sorted_unique_keys(&self.motion.cameras.iter().collect::<Vec<_>>());
         self.stats.camera_keys = keys.len() as u32;
-        let key_values = |key: &CameraKey| camera_values(key.target, key.rotation, key.distance, key.fov_deg as f32);
+        let key_values = |key: &CameraKey| {
+            camera_values(key.target, key.rotation, key.distance, key.fov_deg as f32)
+        };
         let mut cuts = Vec::new();
         for pair in keys.windows(2) {
             if pair[1].frame == pair[0].frame + 1 {
@@ -737,7 +873,10 @@ impl Baker<'_> {
             if next_cut < cuts.len() && time >= cuts[next_cut] - CUT_TIME_EPSILON {
                 let cut_time = cuts[next_cut];
                 let cut_frame = (cut_time * VMD_FRAMES_PER_SECOND).round() as u32;
-                let after = keys.iter().position(|key| key.frame == cut_frame).expect("every cut is at a key's frame");
+                let after = keys
+                    .iter()
+                    .position(|key| key.frame == cut_frame)
+                    .expect("every cut is at a key's frame");
                 track.push(cut_time, &key_values(keys[after - 1]), true);
                 track.push(cut_time, &key_values(keys[after]), true);
                 next_cut += 1;
@@ -750,19 +889,42 @@ impl Baker<'_> {
                 continue;
             }
             let target = std::array::from_fn(|axis| {
-                mix(previous.target[axis], next.target[axis], camera_curve(&next.curves, axis, alpha))
+                mix(
+                    previous.target[axis],
+                    next.target[axis],
+                    camera_curve(&next.curves, axis, alpha),
+                )
             });
             let turn = camera_curve(&next.curves, 3, alpha);
-            let rotation = std::array::from_fn(|axis| mix(previous.rotation[axis], next.rotation[axis], turn));
-            let distance = mix(previous.distance, next.distance, camera_curve(&next.curves, 4, alpha));
-            let fov = mix(previous.fov_deg as f32, next.fov_deg as f32, camera_curve(&next.curves, 5, alpha));
+            let rotation =
+                std::array::from_fn(|axis| mix(previous.rotation[axis], next.rotation[axis], turn));
+            let distance = mix(
+                previous.distance,
+                next.distance,
+                camera_curve(&next.curves, 4, alpha),
+            );
+            let fov = mix(
+                previous.fov_deg as f32,
+                next.fov_deg as f32,
+                camera_curve(&next.curves, 5, alpha),
+            );
             track.push(time, &camera_values(target, rotation, distance, fov), false);
         }
-        let reduced = track.reduced(SampleMetric::MaxAbsolute, self.options.translation_tolerance);
+        let reduced = track.reduced(
+            SampleMetric::MaxAbsolute,
+            self.options.translation_tolerance,
+        );
         self.stats.baked_samples += track.len() as u64;
         self.stats.kept_samples += reduced.len() as u64;
         let property = TargetProperty::CameraOrbit;
-        add_channel(&mut self.clip, &reduced, property, Interpolation::Linear, 0, "camera");
+        add_channel(
+            &mut self.clip,
+            &reduced,
+            property,
+            Interpolation::Linear,
+            0,
+            "camera",
+        );
         self.clip.cut_times = cuts;
     }
 
@@ -786,9 +948,19 @@ impl Baker<'_> {
             previous = turn;
             rotation.push(time, &[turn.w, turn.x, turn.y, turn.z], false);
         }
-        for (track, field) in [(color, "DirectionalLight.color"), (rotation, "Transform.rotation")] {
+        for (track, field) in [
+            (color, "DirectionalLight.color"),
+            (rotation, "Transform.rotation"),
+        ] {
             let property = TargetProperty::EntityField;
-            add_channel(&mut self.clip, &track, property, Interpolation::Linear, 0, field);
+            add_channel(
+                &mut self.clip,
+                &track,
+                property,
+                Interpolation::Linear,
+                0,
+                field,
+            );
         }
     }
 
@@ -805,13 +977,25 @@ impl Baker<'_> {
             }
             let property = TargetProperty::IkEnabled;
             let (index, name) = (bone.joint_index, &bone.joint_name);
-            add_channel(&mut self.clip, &track, property, Interpolation::Step, index, name);
+            add_channel(
+                &mut self.clip,
+                &track,
+                property,
+                Interpolation::Step,
+                index,
+                name,
+            );
             self.stats.ik_channels += 1;
         }
     }
 }
 
-fn camera_values(target: [f32; 3], rotation: [f32; 3], distance: f32, fov_deg: f32) -> [f32; CAMERA_ORBIT_ARITY] {
+fn camera_values(
+    target: [f32; 3],
+    rotation: [f32; 3],
+    distance: f32,
+    fov_deg: f32,
+) -> [f32; CAMERA_ORBIT_ARITY] {
     let orbit = axes::mmd_camera_to_engine(target, rotation, distance);
     let ([x, y, z], [pitch, yaw, roll]) = (orbit.target_m, orbit.orbit_angles_rad);
     [x, y, z, pitch, yaw, roll, orbit.distance_m, fov_deg]
@@ -839,15 +1023,29 @@ pub fn bake_vmd_motion(
         ..AnimationClip::default()
     };
     let times = tick_times(last_frame, options.sample_rate_hz);
-    let mut baker = Baker { motion: &motion, binding: &binding, times, options, clip, stats: VmdCookStats::default() };
-    let model = if options.model_prefix.is_empty() { "model" } else { &options.model_prefix };
+    let mut baker = Baker {
+        motion: &motion,
+        binding: &binding,
+        times,
+        options,
+        clip,
+        stats: VmdCookStats::default(),
+    };
+    let model = if options.model_prefix.is_empty() {
+        "model"
+    } else {
+        &options.model_prefix
+    };
     baker.bake_bones();
     baker.bake_morphs(&files::cooked_mesh_key(model, 0));
     baker.bake_camera();
     baker.bake_lights();
     baker.bake_ik();
     if baker.clip.channel_target_names.len() >= 0xFFFF {
-        return Err(Error::new(plana_core::error::ErrorCode::Unsupported, "too many channel targets"));
+        return Err(Error::new(
+            plana_core::error::ErrorCode::Unsupported,
+            "too many channel targets",
+        ));
     }
     Ok((baker.clip, baker.stats))
 }
@@ -860,7 +1058,12 @@ pub struct VmdCookSummary {
     pub file: CookedFile,
 }
 
-pub fn cook_vmd_file(vmd: &Path, model: &Path, output: &Path, options: &VmdCookOptions) -> Result<VmdCookSummary> {
+pub fn cook_vmd_file(
+    vmd: &Path,
+    model: &Path,
+    output: &Path,
+    options: &VmdCookOptions,
+) -> Result<VmdCookSummary> {
     for key in [&options.key, &options.model_prefix] {
         if !key.is_empty() {
             files::check_content_root(key)?;
@@ -868,19 +1071,35 @@ pub fn cook_vmd_file(vmd: &Path, model: &Path, output: &Path, options: &VmdCookO
     }
     let vmd_bytes = files::read_file(vmd).context("cannot open motion")?;
     let model_bytes = files::read_file(model).context("cannot open model")?;
-    let resolved =
-        VmdCookOptions { model_prefix: files::resolve_model_prefix(&options.model_prefix, model), ..options.clone() };
-    let (mut clip, stats) = bake_vmd_motion(&vmd_bytes, &model_bytes, &resolved).context(path_text(vmd))?;
+    let resolved = VmdCookOptions {
+        model_prefix: files::resolve_model_prefix(&options.model_prefix, model),
+        ..options.clone()
+    };
+    let (mut clip, stats) =
+        bake_vmd_motion(&vmd_bytes, &model_bytes, &resolved).context(path_text(vmd))?;
     clip.clip_name = path_text(Path::new(vmd.file_stem().unwrap_or_default()));
 
     let rate = format!("{:.6}", resolved.sample_rate_hz);
-    let source = [&vmd_bytes, &model_bytes, resolved.model_prefix.as_bytes(), rate.as_bytes()].concat();
+    let source = [
+        &vmd_bytes,
+        &model_bytes,
+        resolved.model_prefix.as_bytes(),
+        rate.as_bytes(),
+    ]
+    .concat();
     let cooked = cook_animation_data(&clip, format::content_hash(&source))?;
     let key = if options.key.is_empty() {
         format!("engine://motions/{}", files::file_name_text(vmd))
     } else {
         options.key.clone()
     };
-    let file = files::write_cooked_asset(output, &key, AssetKind::Animation, &cooked, options.force)?;
-    Ok(VmdCookSummary { key, duration_sec: clip.duration_sec, cut_times: clip.cut_times, stats, file })
+    let file =
+        files::write_cooked_asset(output, &key, AssetKind::Animation, &cooked, options.force)?;
+    Ok(VmdCookSummary {
+        key,
+        duration_sec: clip.duration_sec,
+        cut_times: clip.cut_times,
+        stats,
+        file,
+    })
 }

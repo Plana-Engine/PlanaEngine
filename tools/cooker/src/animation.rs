@@ -1,6 +1,8 @@
 //! An animation clip and its cooked file.
 
-use crate::format::{self, AnimationChannelRecord, AnimationHeader, AssetKind, Chunk, Cooked, chunk};
+use crate::format::{
+    self, AnimationChannelRecord, AnimationHeader, AssetKind, Chunk, Cooked, chunk,
+};
 use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
@@ -32,7 +34,11 @@ impl AnimationClip {
         if name.is_empty() {
             return NO_TARGET_NAME;
         }
-        if let Some(index) = self.channel_target_names.iter().position(|known| known == name) {
+        if let Some(index) = self
+            .channel_target_names
+            .iter()
+            .position(|known| known == name)
+        {
             return index as u16;
         }
         if self.channel_target_names.len() >= MAX_TARGET_NAMES {
@@ -44,7 +50,8 @@ impl AnimationClip {
 }
 
 pub fn cook_animation_data(clip: &AnimationClip, source_hash: Uuid) -> Result<Cooked> {
-    if clip.channels.is_empty() || clip.keyframe_times.is_empty() || clip.keyframe_values.is_empty() {
+    if clip.channels.is_empty() || clip.keyframe_times.is_empty() || clip.keyframe_values.is_empty()
+    {
         bail!("Animation clip has empty channels or keyframes");
     }
     let header = AnimationHeader {
@@ -64,16 +71,29 @@ pub fn cook_animation_data(clip: &AnimationClip, source_hash: Uuid) -> Result<Co
     let names = Json::from(clip.channel_target_names.clone()).to_compact_text();
     let mut chunks = vec![
         Chunk::new(chunk::ANIMATION_HEADER, bytemuck::bytes_of(&header)),
-        Chunk::new(chunk::ANIMATION_CHANNELS, bytemuck::cast_slice(&clip.channels)),
-        Chunk::new(chunk::ANIMATION_TIMES, bytemuck::cast_slice(&clip.keyframe_times)),
-        Chunk::new(chunk::ANIMATION_VALUES, bytemuck::cast_slice(&clip.keyframe_values)),
+        Chunk::new(
+            chunk::ANIMATION_CHANNELS,
+            bytemuck::cast_slice(&clip.channels),
+        ),
+        Chunk::new(
+            chunk::ANIMATION_TIMES,
+            bytemuck::cast_slice(&clip.keyframe_times),
+        ),
+        Chunk::new(
+            chunk::ANIMATION_VALUES,
+            bytemuck::cast_slice(&clip.keyframe_values),
+        ),
     ];
     if !clip.cut_times.is_empty() {
-        chunks.push(Chunk::new(chunk::ANIMATION_CUTS, bytemuck::cast_slice(&clip.cut_times)));
+        chunks.push(Chunk::new(
+            chunk::ANIMATION_CUTS,
+            bytemuck::cast_slice(&clip.cut_times),
+        ));
     }
     if !clip.channel_target_names.is_empty() {
         chunks.push(Chunk::new(chunk::ANIMATION_JOINT_NAMES, names.as_bytes()));
     }
     chunks.push(Chunk::new(chunk::JSON_METADATA, meta.as_bytes()));
-    format::serialize_container(AssetKind::Animation, source_hash, &chunks).context("animation container")
+    format::serialize_container(AssetKind::Animation, source_hash, &chunks)
+        .context("animation container")
 }

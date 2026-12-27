@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytemuck.workspace = true
 plana_core.workspace = true
 
 [lints]

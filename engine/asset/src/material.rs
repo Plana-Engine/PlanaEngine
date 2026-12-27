@@ -1,0 +1,77 @@
+//! A material as it is loaded.
+
+use std::ops::{Index, IndexMut};
+
+use crate::format::{AssetKind, Container, MaterialRecord, TextureSlot, chunk};
+use crate::metadata::read_metadata;
+use plana_core::error::Result;
+use plana_core::reflect::NamedEnum;
+use plana_core::uuid::Uuid;
+
+pub const MAX_MATERIAL_LAYERS: usize = 4;
+
+/// The texture of each slot; empty where the material has none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TexturePaths([String; TextureSlot::ALL.len()]);
+
+impl TexturePaths {
+    /// The slots that have a texture.
+    pub fn iter(&self) -> impl Iterator<Item = (TextureSlot, &str)> {
+        let slots = TextureSlot::ALL.iter().map(|&(_, slot)| slot);
+        slots
+            .zip(self.0.iter().map(String::as_str))
+            .filter(|(_, path)| !path.is_empty())
+    }
+}
+
+impl Index<TextureSlot> for TexturePaths {
+    type Output = String;
+    fn index(&self, slot: TextureSlot) -> &String {
+        &self.0[slot as usize]
+    }
+}
+
+impl IndexMut<TextureSlot> for TexturePaths {
+    fn index_mut(&mut self, slot: TextureSlot) -> &mut String {
+        &mut self.0[slot as usize]
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Material {
+    pub logical_path: String,
+    pub source_name: String,
+    pub content_hash: Uuid,
+    pub record: MaterialRecord,
+    pub textures: TexturePaths,
+    pub custom_shader: String,
+    /// Whole materials that the custom shader mixes. Only a material made at run time has them, such as a terrain's.
+    pub layer_materials: [String; MAX_MATERIAL_LAYERS],
+}
+
+impl Material {
+    pub fn read(logical_path: &str, bytes: &[u8]) -> Result<Self> {
+        let container = Container::open(bytes, &[AssetKind::Material])?;
+        let mut material = Self {
+            logical_path: logical_path.to_owned(),
+            content_hash: container.content_hash(),
+            record: container.record(chunk::MATERIAL_HEADER)?,
+            ..Self::default()
+        };
+        if let Some(meta) = container
+            .chunk(chunk::JSON_METADATA)
+            .filter(|bytes| !bytes.is_empty())
+        {
+            read_metadata(meta, |meta| {
+                meta.read("SourceName", &mut material.source_name);
+                meta.read_object("Textures", |textures| {
+                    for &(name, slot) in TextureSlot::ALL {
+                        textures.read(name, &mut material.textures[slot]);
+                    }
+                });
+                meta.read("CustomShaderPath", &mut material.custom_shader);
+            })?;
+        }
+        Ok(material)
+    }
+}

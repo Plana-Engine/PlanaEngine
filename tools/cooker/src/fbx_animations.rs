@@ -28,7 +28,8 @@ impl<const WIDTH: usize> Track<WIDTH> {
             let key = value[index] as f32;
             self.leaves_rest = self.leaves_rest || (value[index] - rest[index]).abs() > SAME_VALUE;
             self.changes = self.changes
-                || (self.values.len() >= WIDTH && f64::from((key - self.values[index]).abs()) > SAME_VALUE);
+                || (self.values.len() >= WIDTH
+                    && f64::from((key - self.values[index]).abs()) > SAME_VALUE);
             self.values.push(key);
         }
     }
@@ -47,11 +48,24 @@ struct ClipWriter<'a> {
 impl<'a> ClipWriter<'a> {
     fn new(nodes: &'a FbxNodes<'a>, stack: &'a AnimStack, glb: &'a mut GlbWriter) -> Self {
         let file_rate_hz = nodes.scene.frames_per_second();
-        let rate_hz = if file_rate_hz >= 1.0 { math::min(file_rate_hz, 60.0) } else { 30.0 };
+        let rate_hz = if file_rate_hz >= 1.0 {
+            math::min(file_rate_hz, 60.0)
+        } else {
+            30.0
+        };
         let duration_sec = stack.time_end - stack.time_begin;
         let last_key = (duration_sec * rate_hz - SAME_VALUE).ceil() as usize;
-        let times = (0..=last_key).map(|key| math::min(key as f64 / rate_hz, duration_sec) as f32).collect();
-        Self { nodes, stack, glb, times, samplers: Json::array(), channels: Json::array() }
+        let times = (0..=last_key)
+            .map(|key| math::min(key as f64 / rate_hz, duration_sec) as f32)
+            .collect();
+        Self {
+            nodes,
+            stack,
+            glb,
+            times,
+            samplers: Json::array(),
+            channels: Json::array(),
+        }
     }
 
     fn write(mut self, name: &str) {
@@ -83,11 +97,19 @@ impl<'a> ClipWriter<'a> {
         let mut scale = Track::<3>::default();
         let mut last_rotation = rest.rotation;
         for &time in &self.times {
-            let local = self.stack.transform_at(node, self.stack.time_begin + f64::from(time));
+            let local = self
+                .stack
+                .transform_at(node, self.stack.time_begin + f64::from(time));
             last_rotation = local.rotation.nearest_to(last_rotation);
-            translation.add(local.translation.scaled(parent_scale).to_array(), rest.translation.to_array());
+            translation.add(
+                local.translation.scaled(parent_scale).to_array(),
+                rest.translation.to_array(),
+            );
             rotation.add(last_rotation.to_array(), rest.rotation.to_array());
-            scale.add(local.scale.scaled(scale_ratio).to_array(), rest.scale.to_array());
+            scale.add(
+                local.scale.scaled(scale_ratio).to_array(),
+                rest.scale.to_array(),
+            );
         }
         self.add_channel(node, "translation", "VEC3", &translation, 3, 1);
         self.add_channel(node, "rotation", "VEC4", &rotation, 4, 1);
@@ -99,7 +121,9 @@ impl<'a> ClipWriter<'a> {
         let mut weights = Track::<1>::default();
         for &time in &self.times {
             for morph in &morphs {
-                let weight = self.stack.blend_weight_at(morph.channel, self.stack.time_begin + f64::from(time));
+                let weight = self
+                    .stack
+                    .blend_weight_at(morph.channel, self.stack.time_begin + f64::from(time));
                 weights.add([weight], [morph.channel.weight]);
             }
         }
@@ -122,13 +146,20 @@ impl<'a> ClipWriter<'a> {
         }
         let key_count = if keys.changes { self.times.len() } else { 1 };
         let element_count = key_count * elements_per_key;
-        let input = self.glb.add_floats("SCALAR", key_count, &self.times[..key_count]);
-        let output = self.glb.add_floats(shape, element_count, &keys.values[..element_count * values_per_element]);
+        let input = self
+            .glb
+            .add_floats("SCALAR", key_count, &self.times[..key_count]);
+        let output = self.glb.add_floats(
+            shape,
+            element_count,
+            &keys.values[..element_count * values_per_element],
+        );
         self.channels.push(json_object! {
             "sampler": self.samplers.elements().len(),
             "target": json_object! { "node": node.id() - 1, "path": path },
         });
-        self.samplers.push(json_object! { "input": input, "output": output, "interpolation": "LINEAR" });
+        self.samplers
+            .push(json_object! { "input": input, "output": output, "interpolation": "LINEAR" });
     }
 }
 
@@ -148,7 +179,10 @@ pub fn write_animations(nodes: &FbxNodes, file: &Path, glb: &mut GlbWriter) {
         let name = clip_name_of(nodes.scene, clip, file);
         let duration_sec = clip.time_end - clip.time_begin;
         if !(duration_sec > 0.0 && duration_sec <= LONGEST_CLIP_SEC) {
-            log::warn!("Clip '{name}' of '{}' is left out: it is {duration_sec} s long", path_text(file));
+            log::warn!(
+                "Clip '{name}' of '{}' is left out: it is {duration_sec} s long",
+                path_text(file)
+            );
             continue;
         }
         ClipWriter::new(nodes, clip, glb).write(&name);

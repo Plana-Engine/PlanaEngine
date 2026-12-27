@@ -3,6 +3,7 @@
 use crate::humanoid::{Avatar, BoneId, BoneMapping, lower_letters_and_digits};
 use crate::skeleton::Skeleton;
 use plana_core::math::Mat4;
+use plana_core::reflect::NamedEnum;
 
 const FINGER_NAMES: [&str; 5] = ["thumb", "index", "middle", "ring", "pinky"];
 const BONES_PER_FINGER: usize = 3;
@@ -71,7 +72,10 @@ fn normalize_joint_name(raw_name: &str) -> String {
         lower.to_owned()
     };
     for (endings, side) in [([".l", "_l"], "left"), ([".r", "_r"], "right")] {
-        let before = endings.iter().find_map(|ending| lower.strip_suffix(ending)).filter(|before| !before.is_empty());
+        let before = endings
+            .iter()
+            .find_map(|ending| lower.strip_suffix(ending))
+            .filter(|before| !before.is_empty());
         if let Some(before) = before {
             lower = format!("{side}{before}");
             break;
@@ -119,30 +123,39 @@ const SIDE_ALIASES: [(&str, [BoneId; 2]); 19] = [
 /// "index2", "index02" and "handindex2" are all the second index finger bone from the palm.
 fn match_finger_bone(name_on_side: &str, first_finger_bone: BoneId) -> Option<BoneId> {
     let name = name_on_side.strip_prefix("hand").unwrap_or(name_on_side);
-    let (finger, number) =
-        FINGER_NAMES.iter().enumerate().find_map(|(finger, known)| Some((finger, name.strip_prefix(known)?)))?;
+    let (finger, number) = FINGER_NAMES
+        .iter()
+        .enumerate()
+        .find_map(|(finger, known)| Some((finger, name.strip_prefix(known)?)))?;
     let bone_in_finger = match number.strip_prefix('0').unwrap_or(number) {
         "1" => 0,
         "2" => 1,
         "3" => 2,
         _ => return None,
     };
-    Some(BoneId::ALL[first_finger_bone as usize + finger * BONES_PER_FINGER + bone_in_finger])
+    Some(BoneId::ALL[first_finger_bone as usize + finger * BONES_PER_FINGER + bone_in_finger].1)
 }
 
 fn match_bone(clean: &str) -> Option<BoneId> {
     if let Some(exact) = BoneId::parse(clean) {
         return Some(exact);
     }
-    for (side, prefix, first_finger_bone) in
-        [(0, "left", BoneId::LeftThumbMetacarpal), (1, "right", BoneId::RightThumbMetacarpal)]
-    {
+    for (side, prefix, first_finger_bone) in [
+        (0, "left", BoneId::LeftThumbMetacarpal),
+        (1, "right", BoneId::RightThumbMetacarpal),
+    ] {
         if let Some(on_side) = clean.strip_prefix(prefix) {
-            let limb = SIDE_ALIASES.iter().find(|(name, _)| *name == on_side).map(|(_, bones)| bones[side]);
+            let limb = SIDE_ALIASES
+                .iter()
+                .find(|(name, _)| *name == on_side)
+                .map(|(_, bones)| bones[side]);
             return limb.or_else(|| match_finger_bone(on_side, first_finger_bone));
         }
     }
-    CENTER_ALIASES.iter().find(|(name, _)| *name == clean).map(|&(_, bone)| bone)
+    CENTER_ALIASES
+        .iter()
+        .find(|(name, _)| *name == clean)
+        .map(|&(_, bone)| bone)
 }
 
 pub fn map_bones_by_name(skeleton: &Skeleton, bind_model: &[Mat4], avatar: &mut Avatar) {
@@ -152,7 +165,9 @@ pub fn map_bones_by_name(skeleton: &Skeleton, bind_model: &[Mat4], avatar: &mut 
         if clean == "root" && root_joint.is_none() {
             root_joint = Some(index);
         }
-        let Some(matched) = match_bone(&clean) else { continue };
+        let Some(matched) = match_bone(&clean) else {
+            continue;
+        };
         let bone = &mut avatar.bones[matched as usize];
         if !bone.is_mapped() {
             *bone = BoneMapping::to_joint(skeleton, bind_model, index);
