@@ -16,8 +16,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from engines import with_rust_libraries
+
 ROOT = Path(__file__).resolve().parents[2]
 RUST = ROOT / "target/debug/examples/agent"
+RUST_ENVIRONMENT = with_rust_libraries("debug")
 
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 YARD = "engine://scenes/yard.scene.json"
@@ -361,9 +364,9 @@ def run(program: list[str], requests: list[Request], cpp: bool) -> tuple[list, d
         arguments = [str(folder / "content")]
         if cpp:
             arguments = ["--content-root", *arguments, "--save-dir", str(folder / "save"), "--rpc-file"]
-        ran = subprocess.run(
-            [*program, *arguments, str(file)], capture_output=True, text=True, timeout=300, cwd=folder, check=False
-        )
+        command = [*program, *arguments, str(file)]
+        environment = None if cpp else RUST_ENVIRONMENT
+        ran = subprocess.run(command, capture_output=True, text=True, timeout=300, cwd=folder, env=environment)
         lines = [line for line in ran.stdout.splitlines() if line.startswith("[{")]
         if not lines:
             return [{"crashed": ran.returncode, "said": (ran.stderr or ran.stdout)[-1500:]}], {}
@@ -423,6 +426,8 @@ def as_lines(content: Any) -> list[str]:
 def compare(cpp_program: str, requests: list[Request]) -> list[tuple[str, str, Any, Any]]:
     cpp, cpp_files = run([cpp_program], requests, cpp=True)
     rust, rust_files = run([str(RUST)], requests, cpp=False)
+    if "crashed" in cpp[0] or "crashed" in rust[0]:
+        return [("no answer", " ", cpp[0], rust[0])]
     cpp_uuids, rust_uuids = Uuids(), Uuids()
     found = []
     for number in range(max(len(cpp), len(rust))):

@@ -193,7 +193,7 @@ fn take_picture(answer: &mut Json) -> Option<String> {
         answer
     };
     let png = capture.get("PngBase64").as_str()?.to_owned();
-    capture.erase("PngBase64");
+    capture.remove("PngBase64");
     Some(png)
 }
 

@@ -6,7 +6,7 @@ use plana_core::math::{Quat, Vec3};
 use plana_core::string_id::StringId;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::interaction::{Interactable, InteractionMessage};
-use plana_gameplay::kinematic_mover::{KinematicMoverRuntime, MoverMoveRequest};
+use plana_gameplay::kinematic_mover::{KinematicMoverRuntime, MoverMoveRequest, MoverStand};
 use plana_world::components::SoundPlayRequest;
 use plana_world::entity::EntityRef;
 use plana_world::prefab::SpawnOptions;
@@ -95,32 +95,30 @@ fn use_drawers(
     for interaction in interactions.iter() {
         let target = interaction.target;
         let drawer = entities.resolve(&target);
-        let Some((drawer, rest, interactable)) = drawer.and_then(|entity| drawers.get_mut(entity))
+        let Some((drawer, mover, interactable)) = drawer.and_then(|entity| drawers.get_mut(entity))
         else {
             continue;
         };
-        if !rest.has_rest {
+        let Some(MoverStand { rest, .. }) = mover.stand else {
             continue;
-        }
+        };
         let Some(change) = drawer.apply(interaction.action) else {
             continue;
         };
         if let Some(interactable) = interactable {
             offer_open_or_close(interactable, drawer.open);
         }
-        moves.send(drawer.make_move(target, rest.rest_rotation));
+        moves.send(drawer.make_move(target, rest.rotation));
         if drawer.slide_sound.is_set() {
             sounds.send(SoundPlayRequest {
                 cue: drawer.slide_sound.clone(),
-                emitter: target,
+                emitter: Some(target),
                 ..SoundPlayRequest::default()
             });
         }
         if change == DrawerChange::OpenedFirstTime && drawer.contents.is_set() {
-            let place = rest
-                .rest_position
-                .translated(drawer.offset_m(rest.rest_rotation));
-            let options = SpawnOptions::at(place).with_rotation(rest.rest_rotation);
+            let place = rest.position.translated(drawer.offset_m(rest.rotation));
+            let options = SpawnOptions::at(place).with_rotation(rest.rotation);
             commands.spawn_prefab(&drawer.contents, options);
         }
     }

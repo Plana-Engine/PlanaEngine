@@ -134,7 +134,7 @@ fn read_params<P: Reflect>(command: &str, params: &Json) -> Result<P> {
 /// The schema of the parameters, with the value that each has when it is left out.
 fn schema_with_defaults<P: Reflect>() -> Json {
     let mut schema = P::info().json_schema();
-    schema.erase("title");
+    schema.remove("title");
     for (key, value) in P::default().to_json(FieldFilter::All).members() {
         let says_nothing = match value {
             Json::Null => true,

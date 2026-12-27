@@ -365,7 +365,7 @@ impl Yard {
     #[track_caller]
     pub fn game_opens(&mut self, scene: &str) {
         let request = SceneLoadRequest {
-            path: ScenePath::from_text(scene),
+            path: Some(ScenePath::from_text(scene)),
             ..SceneLoadRequest::default()
         };
         self.runtime_mut().world.send_request(request);

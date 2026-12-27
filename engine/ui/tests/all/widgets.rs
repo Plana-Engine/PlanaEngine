@@ -53,18 +53,10 @@ fn volume(test: &TestUi) -> f32 {
     test.of::<Slider>("volume").value
 }
 fn asked_vsync(checked: bool) -> UiRequestedAction {
-    let value = UiControlValue {
-        checked: Some(checked),
-        ..UiControlValue::default()
-    };
-    asked_with("settings.vsync", value)
+    asked_with("settings.vsync", UiControlValue::Checked(checked))
 }
 fn asked_volume(volume: f32) -> UiRequestedAction {
-    let value = UiControlValue {
-        slider: Some(volume),
-        ..UiControlValue::default()
-    };
-    asked_with("settings.volume", value)
+    asked_with("settings.volume", UiControlValue::Slider(volume))
 }
 
 #[test]

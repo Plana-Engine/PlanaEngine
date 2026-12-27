@@ -44,19 +44,19 @@ pub struct GameState {
     /// State a scene with a GameStart enters on its first tick
     pub initial: StringId,
     /// State the game is in
-    pub current: StringId,
+    pub current: Option<StringId>,
     /// State left this tick
-    pub exited: StringId,
+    pub exited: Option<StringId>,
     /// State entered this tick
-    pub entered: StringId,
+    pub entered: Option<StringId>,
     /// Every pause of the game (its menu, settings), in order
     pub pause_states: Vec<StringId>,
-    /// The pause over the state; empty while the game runs
-    pub pause: StringId,
+    /// The pause over the state, if any
+    pub pause: Option<StringId>,
     /// Pause left this tick
-    pub pause_exited: StringId,
+    pub pause_exited: Option<StringId>,
     /// Pause entered this tick
-    pub pause_entered: StringId,
+    pub pause_entered: Option<StringId>,
     /// The UI screen of each state and pause that has one
     pub screens: Vec<StateScreenItem>,
 }
@@ -69,11 +69,11 @@ impl GameState {
         self.pause_states.contains(&pause)
     }
     pub fn is_paused(&self) -> bool {
-        !self.pause.is_empty()
+        self.pause.is_some()
     }
     /// Whether the game is in this state or this pause.
     pub fn is_in(&self, state: impl NamedEnum) -> bool {
-        let state = state_name(state);
+        let state = Some(state_name(state));
         self.current == state || self.pause == state
     }
     pub fn screen_of(&self, state: StringId) -> Option<&UiScreenPath> {
@@ -85,28 +85,29 @@ impl GameState {
 
     /// Puts the game into a state and pause that it does not enter now: a load or replay goes on in it.
     pub fn go_on_in(&mut self, state: Option<StringId>, pause: Option<StringId>) {
-        let nothing = StringId::default();
-        self.current = state.unwrap_or_default();
-        self.pause = pause.unwrap_or_default();
-        self.exited = nothing;
-        self.entered = nothing;
-        self.pause_exited = nothing;
-        self.pause_entered = nothing;
+        self.current = state;
+        self.pause = pause;
+        self.forget_changes();
     }
 
-    fn enter_pause(&mut self, next: StringId) {
-        if self.is_paused() {
-            self.pause_exited = self.pause;
-        }
+    fn forget_changes(&mut self) {
+        self.exited = None;
+        self.entered = None;
+        self.pause_exited = None;
+        self.pause_entered = None;
+    }
+
+    fn enter_pause(&mut self, next: Option<StringId>) {
+        self.pause_exited = self.pause.or(self.pause_exited);
         self.pause = next;
         self.pause_entered = next;
     }
 
-    fn change_pause(&mut self, next: StringId) {
-        if !next.is_empty() && !self.has_pause(next) {
-            error!("GamePauseRequest to unknown pause '{next}' refused");
-        } else if self.current.is_empty() {
-            error!("GamePauseRequest '{next}' refused: the game is in no state to pause");
+    fn change_pause(&mut self, next: Option<StringId>) {
+        if let Some(unknown) = next.filter(|&next| !self.has_pause(next)) {
+            error!("GamePauseRequest to unknown pause '{unknown}' refused");
+        } else if self.current.is_none() {
+            error!("GamePauseRequest refused: the game is in no state to pause");
         } else {
             self.enter_pause(next);
         }
@@ -138,15 +139,15 @@ impl GameStateChangeRequest {
 /// Pauses the game, changes its pause, or resumes it; its flow state stays
 #[derive(Clone, Debug, Reflect)]
 pub struct GamePauseRequest {
-    /// Pause to enter: a name from GameState.PauseStates; empty resumes the game
-    pub next: StringId,
+    /// Pause to enter: a name from GameState.PauseStates; without one the game resumes
+    pub next: Option<StringId>,
 }
 impl Request for GamePauseRequest {}
 
 impl GamePauseRequest {
     pub fn to(next: impl NamedEnum) -> Self {
         Self {
-            next: state_name(next),
+            next: Some(state_name(next)),
         }
     }
     pub fn resume() -> Self {
@@ -157,10 +158,10 @@ impl GamePauseRequest {
 /// Loads a scene, or the current one again, once the tick ends
 #[derive(Clone, Debug, Reflect)]
 pub struct SceneLoadRequest {
-    /// Scene to load (engine:// or game://); empty loads the current scene again
-    pub path: ScenePath,
-    /// Game state entered on the tick after the load; empty keeps the state
-    pub next_state: StringId,
+    /// Scene to load (engine:// or game://); without one the current scene loads again
+    pub path: Option<ScenePath>,
+    /// Game state entered on the tick after the load; without one the state stays
+    pub next_state: Option<StringId>,
 }
 impl Request for SceneLoadRequest {}
 
@@ -202,18 +203,12 @@ pub(crate) fn change_game_state(
         }
         return;
     };
-    let none = StringId::default();
-    state.exited = none;
-    state.entered = none;
-    state.pause_exited = none;
-    state.pause_entered = none;
-    let mut next = none;
-    if state.current.is_empty() && starts.iter().next().is_some() {
-        next = state.initial;
-    }
+    state.forget_changes();
+    let is_starting = state.current.is_none() && starts.first().is_some();
+    let mut next = is_starting.then_some(state.initial);
     if let Some(asked) = asked {
         if state.has(asked.next) {
-            next = asked.next;
+            next = Some(asked.next);
         } else {
             error!(
                 "GameStateChangeRequest to unknown state '{}' refused",
@@ -221,8 +216,8 @@ pub(crate) fn change_game_state(
             );
         }
     }
-    if !next.is_empty() {
-        state.enter_pause(none);
+    if next.is_some() {
+        state.enter_pause(None);
         state.exited = state.current;
         state.current = next;
         state.entered = next;
@@ -250,7 +245,7 @@ pub(crate) fn despawn_on_exit(
     let Some(state) = state else {
         return;
     };
-    if state.exited.is_empty() && state.pause_exited.is_empty() {
+    if state.exited.is_none() && state.pause_exited.is_none() {
         return;
     }
     for (entity, DespawnOnExit { state: until }) in &marked {
@@ -258,7 +253,7 @@ pub(crate) fn despawn_on_exit(
         if until.is_empty() {
             continue;
         }
-        if until == state.exited || until == state.pause_exited {
+        if [state.exited, state.pause_exited].contains(&Some(until)) {
             commands.despawn(entity);
         } else if !state.has(until) && !state.has_pause(until) {
             error!(
@@ -281,8 +276,8 @@ fn change_state_screens(
         (state.exited, state.entered),
         (state.pause_exited, state.pause_entered),
     ] {
-        let closed = state.screen_of(exited);
-        let opened = state.screen_of(entered);
+        let closed = exited.and_then(|exited| state.screen_of(exited));
+        let opened = entered.and_then(|entered| state.screen_of(entered));
         // A screen that the next state also has stays as it is; a state entered again opens its screen anew.
         if exited != entered && closed == opened {
             continue;

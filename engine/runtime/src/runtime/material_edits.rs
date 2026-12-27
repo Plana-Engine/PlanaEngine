@@ -47,7 +47,7 @@ impl Runtime {
         let mut look = self.material_look(path)?;
         for (field, value) in fields.members() {
             if value.is_null() {
-                look.erase(field);
+                look.remove(field);
             } else {
                 look.set(field, value.clone());
             }

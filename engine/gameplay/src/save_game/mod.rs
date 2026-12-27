@@ -2,6 +2,7 @@
 
 mod dropping;
 mod reading;
+mod upgrade;
 mod writing;
 
 use plana_core::asset_path::{Scene, ScenePath, check_form};
@@ -69,14 +70,14 @@ pub struct SaveSlotResultMessage {
     pub slot: StringId,
     /// What the request asked for
     pub operation: SaveSlotOperation,
-    /// Why it failed; empty when it worked
-    pub error: String,
+    /// Why it failed, if it did
+    pub error: Option<String>,
 }
 impl Message for SaveSlotResultMessage {}
 
 impl SaveSlotResultMessage {
     pub fn succeeded(&self) -> bool {
-        self.error.is_empty()
+        self.error.is_none()
     }
 }
 
@@ -109,12 +110,8 @@ impl SaveSlots {
 pub struct SaveSlotsUpdateRequest {
     /// Every save file
     pub slots: Vec<SaveSlotItem>,
-    /// The slot a request named; empty when only the list changed
-    pub answered_slot: StringId,
-    /// What that request asked for
-    pub operation: SaveSlotOperation,
-    /// Why it failed; empty when it worked
-    pub error: String,
+    /// What became of a request; without it only the list changed
+    pub result: Option<SaveSlotResultMessage>,
 }
 impl Request for SaveSlotsUpdateRequest {}
 
@@ -139,12 +136,8 @@ fn update_save_slots(
 ) {
     for update in updates.take() {
         known.slots = update.slots;
-        if !update.answered_slot.is_empty() {
-            results.write(SaveSlotResultMessage {
-                slot: update.answered_slot,
-                operation: update.operation,
-                error: update.error,
-            });
+        if let Some(result) = update.result {
+            results.write(result);
         }
     }
 }
@@ -176,7 +169,10 @@ pub fn slot_of_save_file(path: &str) -> Option<StringId> {
     save_slot_path(slot).is_ok().then_some(slot)
 }
 
-const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[];
+const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[|root| {
+    upgrade::group_mover_poses(root);
+    Ok(())
+}];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum SaveScope {

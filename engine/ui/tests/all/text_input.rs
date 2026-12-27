@@ -1,7 +1,7 @@
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_core::reflect::Reflect;
-use plana_core::ui_control::UiTextEdit;
+use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_ui::components::{
     NodeRuntime, Panel, ScrollPosition, TextInput, TextInputRuntime, TextRuntime,
 };
@@ -140,11 +140,14 @@ impl Field {
     }
     fn last_edit(&self) -> (UiTextEdit, &str) {
         let last = self.asked.last().unwrap();
-        (last.value.text_edit.unwrap(), &last.text)
+        let UiControlValue::TextEdit(edit) = last.value else {
+            panic!("{:?} is no edit", last.value);
+        };
+        (edit, &last.text)
     }
     fn was_left_with(&self, text: &str) -> bool {
         let mut asked = self.asked.iter();
-        asked.any(|it| it.value.text_edit == Some(UiTextEdit::Left) && it.text == text)
+        asked.any(|it| it.value == UiControlValue::TextEdit(UiTextEdit::Left) && it.text == text)
     }
 }
 
@@ -178,7 +181,7 @@ fn typing_asks_for_the_action_of_the_field_with_its_text() {
     assert_eq!(field.caret(), 4);
     assert_eq!(field.asked.len(), 1);
     assert_eq!(field.asked[0].action, id("profile.name"));
-    assert_eq!(field.asked[0].item, None);
+    assert_eq!(field.asked[0].row, None);
     assert_eq!(field.last_edit(), (UiTextEdit::Typed, "Mina"));
 
     // The value of the game waits until the field is not edited.
