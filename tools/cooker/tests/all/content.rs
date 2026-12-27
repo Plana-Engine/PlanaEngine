@@ -215,12 +215,11 @@ fn assets_cooked_on_their_own_stay_in_the_manifest() {
     game.write("local/rock.material.json", r#"{"Roughness": 0.5}"#);
     let output = game.folder.path("content/cooked");
     let options = Options {
-        output: output.to_str().unwrap().to_owned(),
-        prefix: own.to_owned(),
+        output: Some(output),
         ..Options::default()
     };
     let file = game.folder.path("content/local/rock.material.json");
-    app::cook_file(&options, &file).unwrap();
+    app::cook_file(&options, &file, Some(own)).unwrap();
     game.try_cook(false).1.unwrap();
     std::fs::remove_file(game.folder.path("content/materials/other.material.json")).unwrap();
     game.try_cook(false).1.unwrap();

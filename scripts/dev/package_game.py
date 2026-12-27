@@ -59,7 +59,7 @@ def build_programs(games: list[str]) -> None:
 
 
 def build_tools() -> None:
-    """All that `cargo build` makes, because a build of single packages has other features and builds every crate anew."""
+    """All that `cargo build` makes: a build of single packages has other features and builds every crate anew."""
     run(["cargo", "build", "--locked", "--release"])
 
 
