@@ -1,0 +1,138 @@
+# The trial of a game outside the engine's folder (trials/outside_game) on Windows. Goes away with the trial.
+name: Outside game trial
+
+on:
+  push:
+    branches: ["claude/project-thread-4ebxoa"]
+    paths: ["trials/**", ".github/workflows/outside-game-trial.yml", "engine/**", "tools/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: outside-game-trial
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: never
+  PYTHONUTF8: '1'
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools of the engine's own build
+        shell: bash
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          choco install nasm --yes --no-progress > /dev/null
+          echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
+          scripts/ci/install_slang.sh "$RUNNER_TEMP/slang" > /dev/null
+
+      - name: Vulkan on the CPU
+        run: ./scripts/ci/install_software_vulkan.ps1
+
+      - name: Build the engine
+        env:
+          PLANA_ENGINE_BUILD: trial-1
+        run: cargo build --release --locked
+
+      - name: Cook the engine's content
+        run: target/release/plana_cooker.exe --content content --output content/cooked > "$env:RUNNER_TEMP/cook.log"
+
+      - name: Lay out the installed engine and the game
+        env:
+          PLANA_ENGINE_BUILD: trial-1
+        run: |
+          $redist = Get-ChildItem 'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT' | Select-Object -Last 1
+          "REDIST=$redist" >> $env:GITHUB_ENV
+          python -B trials/outside_game/make_engine.py --output C:\t\engine --slang "$env:RUNNER_TEMP/slang" --redist $redist
+          if ($LASTEXITCODE) { exit 1 }
+          python -B trials/outside_game/make_game.py --output C:\games\my_game
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item trials/outside_game C:\t\scripts -Recurse
+          python -B trials/outside_game/winlib/make_winlib.py --output C:\t\winlib
+          if ($LASTEXITCODE) { exit 1 }
+          (Get-ChildItem C:\t\engine\sdk | Measure-Object Length -Sum).Sum / 1MB
+          tar -czf C:\t\sdk.tar.gz -C C:\t\engine sdk
+          (Get-Item C:\t\sdk.tar.gz).Length / 1MB
+
+      - name: 1. Build, play and change it, with Visual Studio installed
+        run: python -B C:\t\scripts\try_game.py --engine C:\t\engine --game C:\games\my_game
+
+      - name: 2. Update the engine
+        env:
+          PLANA_ENGINE_BUILD: trial-2
+        run: |
+          cargo build --release --locked
+          if ($LASTEXITCODE) { exit 1 }
+          python -B trials/outside_game/make_engine.py --output C:\t\engine --slang "$env:RUNNER_TEMP/slang" --redist $env:REDIST
+          if ($LASTEXITCODE) { exit 1 }
+          C:\t\engine\plana.exe --project C:\games\my_game --frames 10 2>&1 | Tee-Object C:\t\refused.log
+          if (!$LASTEXITCODE -or !(Select-String 'trial-1' C:\t\refused.log)) { 'FAILED: the old library was not refused'; exit 1 }
+          'OK the old library was refused'
+          exit 0
+
+      - name: Take Visual Studio, the Windows SDK and rustup away
+        run: |
+          python -I C:\t\scripts\get_rust.py --output C:\t\engine\rust --version 1.101.0
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item C:\t\engine\vcruntime140*.dll C:\t\engine\rust\bin
+          Get-Process | Where-Object Path -like '*Visual Studio*' | Stop-Process -Force -ErrorAction Continue
+          foreach ($folder in 'C:\Program Files\Microsoft Visual Studio', 'C:\Program Files (x86)\Microsoft Visual Studio', 'C:\Program Files (x86)\Windows Kits') {
+            if (Test-Path $folder) { Rename-Item $folder "$(Split-Path $folder -Leaf) away" }
+          }
+          Rename-Item "$env:USERPROFILE\.cargo" .cargo_away
+          Rename-Item "$env:USERPROFILE\.rustup" .rustup_away
+          Rename-Item "$env:GITHUB_WORKSPACE\target" target_away
+          foreach ($name in 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            Rename-Item "C:\Windows\System32\$name" "$name.away" -ErrorAction Continue
+          }
+          $python = Split-Path (Get-Command python).Source
+          "CLEAN_PATH=$python;C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0" >> $env:GITHUB_ENV
+
+      - name: Control. Without the libraries of the trial nothing can be linked
+        run: |
+          $env:PATH = $env:CLEAN_PATH
+          python -B C:\t\scripts\try_game.py --engine C:\t\engine --game C:\games\my_game --headless
+          if (!$LASTEXITCODE) { 'FAILED: it was linked, so something of Visual Studio is still here'; exit 1 }
+          'OK it cannot be linked'
+          exit 0
+
+      - name: 3. Build, play and change it without Visual Studio
+        run: |
+          Copy-Item C:\t\winlib C:\t\engine\sdk\winlib -Recurse
+          "-Clinker=rust-lld`n-Lnative={engine}\sdk\winlib" | Set-Content C:\t\engine\sdk\flags.txt
+          $env:PATH = $env:CLEAN_PATH
+          python -B C:\t\scripts\try_game.py --engine C:\t\engine --game C:\games\my_game
+
+      - name: 4. Package it without a compiler
+        if: ${{ !cancelled() }}
+        run: |
+          $env:PATH = $env:CLEAN_PATH
+          python -B C:\t\scripts\package_outside.py --engine C:\t\engine --game C:\games\my_game --output C:\t\package
+
+  # What Microsoft's own tools would cost: the size and time of a silent install of the smallest set.
+  build_tools:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Download the smallest set of the C++ Build Tools
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o vs_BuildTools.exe https://aka.ms/vs/17/release/vs_BuildTools.exe
+          $start = Get-Date
+          Start-Process -Wait .\vs_BuildTools.exe -ArgumentList '--layout', 'C:\layout', '--lang', 'en-US', '--quiet', '--wait', '--add', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.26100'
+          "layout: {0:N0} MB in {1:N0} s" -f ((Get-ChildItem C:\layout -Recurse | Measure-Object Length -Sum).Sum / 1MB), ((Get-Date) - $start).TotalSeconds
+          $free = (Get-PSDrive C).Free
+          $start = Get-Date
+          $done = Start-Process -Wait -PassThru .\vs_BuildTools.exe -ArgumentList '--quiet', '--wait', '--norestart', '--nocache', '--installPath', 'C:\BuildTools', '--add', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.26100'
+          "install: exit {0}, {1:N0} MB in {2:N0} s" -f $done.ExitCode, ((Get-ChildItem C:\BuildTools -Recurse -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB), ((Get-Date) - $start).TotalSeconds
+          "disk used: {0:N0} MB (the runner has a Windows SDK already)" -f (($free - (Get-PSDrive C).Free) / 1MB)
