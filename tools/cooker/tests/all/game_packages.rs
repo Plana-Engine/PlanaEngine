@@ -70,6 +70,7 @@ fn shipping_build() -> ContentFolder {
             ("content/models/kit/kit.gltf", "the source of cooked assets"),
             ("content/local/models/private.glb", "not redistributable"),
             ("content/editor/ui/shell.ui.json", "{}"),
+            ("games/demo/plana_project.json", r#"{"Name": "demo"}"#),
             (LEVEL, "{}"),
             ("games/demo/content/local/scenes/test.scene.json", "{}"),
             (DEMO_CODE, "fn demo() {}"),
@@ -87,6 +88,7 @@ fn demo_program() -> String {
 fn package_as(folder: &ContentFolder, game: &str) -> Result<GamePackageSummary> {
     package_game(&GamePackageOptions {
         game: &folder.path(game),
+        engine_content: &folder.path("content"),
         build: &folder.path("bin"),
         output: &folder.path("package"),
     })
@@ -97,9 +99,18 @@ fn package(folder: &ContentFolder) -> Result<GamePackageSummary> {
 }
 
 fn run_package(folder: &ContentFolder, output: &str) -> u8 {
-    let [game, bin, output] =
-        ["games/demo", "bin", output].map(|name| folder.path(name).to_str().unwrap().to_owned());
-    let args = ["--package", &game, "--input", &bin, "--output", &output];
+    let [game, content, bin, output] = ["games/demo", "content", "bin", output]
+        .map(|name| folder.path(name).to_str().unwrap().to_owned());
+    let args = [
+        "--package",
+        &game,
+        "--engine-content",
+        &content,
+        "--input",
+        &bin,
+        "--output",
+        &output,
+    ];
     run_cooker(&args)
 }
 
@@ -200,7 +211,7 @@ fn a_game_whose_content_names_files_the_package_lacks_is_refused() {
 }
 
 #[test]
-fn a_build_without_shaders_content_or_licenses_says_how_to_make_a_package() {
+fn a_build_without_shaders_content_or_licenses_is_refused() {
     for missing in [
         "shaders/cooked",
         "content/cooked",
@@ -209,7 +220,7 @@ fn a_build_without_shaders_content_or_licenses_says_how_to_make_a_package() {
     ] {
         let folder = shipping_build();
         fs::remove_dir_all(folder.path("bin").join(missing)).unwrap();
-        let error = assert_fails(package(&folder), "scripts/dev/package_game.py");
+        let error = assert_fails(package(&folder), missing);
         assert_eq!(error.code, ErrorCode::NotFound);
         assert!(!folder.path("package").exists());
     }

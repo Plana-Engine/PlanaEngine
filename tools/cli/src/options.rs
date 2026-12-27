@@ -1,14 +1,13 @@
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
-use clap::Parser;
+use clap::{Args, Parser};
 use plana_agent::launch::{AgentOptions, FrameRun};
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::person_id::PersonId;
 use plana_core::uuid::Uuid;
 use plana_launch::options::{CONTENT, FRAMES, MULTIPLAYER, PlayOptions, WINDOW};
-use plana_launch::project::GameProject;
 use plana_platform::file_system::FileSystemConfig;
 use plana_platform::platform::PlatformMode;
 use plana_runtime::config::{
@@ -16,11 +15,14 @@ use plana_runtime::config::{
 };
 
 use crate::editing::EditOptions;
+use crate::game::GameFolder;
 
+const PROJECT: &str = "Game projects";
 const EXIT_CODES: &str = "\
 Exit codes:
   0  done
-  1  the engine failed to start or run, --content-check found a wrong file, or a shader did not compile
+  1  the engine failed to start or run, --content-check found a wrong file, a shader did not compile, or a
+     game was not made or packaged
   2  bad options
   5  a request of --rpc or --rpc-file failed, or its result says \"Passed\": false";
 
@@ -28,9 +30,12 @@ Exit codes:
 #[derive(Clone, Debug, Parser)]
 #[command(name = "plana", after_help = EXIT_CODES)]
 pub struct DevelopmentOptions {
-    /// Game to open: a folder in games/. Without one, an empty world
-    #[arg(long, value_name = "NAME")]
+    /// Game to open: the name of a folder in games/, or the path of a game's folder anywhere, whose code is built first.
+    /// Without one, an empty world
+    #[arg(long, value_name = "NAME|DIR")]
     pub game: Option<String>,
+    #[command(flatten)]
+    pub task: ProjectTask,
     #[command(flatten)]
     pub play: PlayOptions,
 
@@ -81,6 +86,24 @@ pub struct DevelopmentOptions {
     pub agents: AgentOptions,
 }
 
+/// What is done to the folder of a game instead of playing it.
+#[derive(Args, Clone, Debug, Default)]
+pub struct ProjectTask {
+    /// Only make a new game in this folder, whose name (snake_case) is the game's too. It needs no compiler: the
+    /// engine's template plays it until --add-code
+    #[arg(long, value_name = "DIR", conflicts_with = "game", help_heading = PROJECT)]
+    pub new_game: Option<PathBuf>,
+    /// The name that people see [default: that of the folder]
+    #[arg(long, value_name = "NAME", requires = "new_game", help_heading = PROJECT)]
+    pub display_name: Option<String>,
+    /// Only give the game Rust code of its own: Cargo.toml and src/lib.rs, which do what the template does
+    #[arg(long, requires = "game", help_heading = PROJECT)]
+    pub add_code: bool,
+    /// Only make the game's package in this new folder: its program and its data, to copy to any PC
+    #[arg(long, value_name = "DIR", requires = "game", conflicts_with = "add_code", help_heading = PROJECT)]
+    pub package: Option<PathBuf>,
+}
+
 fn parse_ui_screen(text: &str) -> std::result::Result<String, &'static str> {
     if text.ends_with(".ui.json") {
         Ok(text.to_owned())
@@ -123,13 +146,15 @@ impl DevelopmentOptions {
         count.map_or(FrameRun::UntilQuit, FrameRun::Count)
     }
 
-    pub fn runtime_config(&self, project: Option<&GameProject>) -> Result<RuntimeConfig> {
+    pub fn runtime_config(&self, game: Option<&GameFolder>) -> Result<RuntimeConfig> {
         let mode = self.mode();
         let is_drawn = mode == PlatformMode::Window || self.draws_without_window();
         if self.ui_screen.is_some() && !is_drawn {
             bail!("--ui-screen needs --window or --render to show the screen");
         }
+        let project = game.map(|game| &game.project);
         let config = self.play.runtime_config(project, mode)?;
+        let outside = game.filter(|game| game.is_outside);
         let repeated_seed = RuntimeConfig::default()
             .random_seed
             .filter(|_| self.agents.takes_requests());
@@ -137,6 +162,7 @@ impl DevelopmentOptions {
             files: FileSystemConfig {
                 capture_folder: self.capture_dir.clone(),
                 save_folder: self.save_dir.clone(),
+                game_folder: outside.map(|game| game.path.clone()),
                 ..config.files
             },
             ui: UiConfig {

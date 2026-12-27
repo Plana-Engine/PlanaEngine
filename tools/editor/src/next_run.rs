@@ -73,6 +73,19 @@ impl ProgramStart {
         set_option(&mut next.arguments, AFTER_CRASH, Some(process.to_string()));
         next
     }
+    /// What `--game` says: a name in the games folder, or the folder of a game.
+    pub fn opened_game(&self) -> Option<&str> {
+        let mut arguments = self.arguments.iter();
+        while let Some(argument) = arguments.next() {
+            if argument == GAME {
+                return arguments.next().map(String::as_str);
+            }
+            if let Some((GAME, game)) = argument.split_once('=') {
+                return Some(game);
+            }
+        }
+        None
+    }
     /// The new run takes the place of `process`, and has a conversation of its own.
     pub fn in_other_game(&self, game: &str, scene: &str, process: u32) -> Relaunch {
         let mut next = self.again();

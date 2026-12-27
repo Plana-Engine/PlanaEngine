@@ -6,6 +6,7 @@ use plana_core::NamedEnum;
 use plana_core::error::{Error, ErrorCode};
 use plana_core::json::Json;
 use plana_launcher::manifest::{ReleaseManifest, ReleasePack, ReleaseProduct};
+use plana_launcher::my_games::MyGame;
 use plana_launcher::page::{PageContext, PageMode, page_json};
 use plana_launcher::session::{DownloadProgress, LauncherPhase, LauncherState};
 use plana_platform::process::find_executable_on_path;
@@ -97,6 +98,7 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         installed: older.clone(),
         download: DownloadProgress::default(),
         kept_change_count: 0,
+        made_package: None,
         failure: None,
     };
     let launcher = PageContext {
@@ -105,6 +107,7 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         free_bytes: 100,
         notice: None,
         unsupported_graphics: None,
+        my_games: &[],
     };
     let installer = PageContext {
         mode: PageMode::Install,
@@ -161,6 +164,15 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         unsupported_graphics: Some("GPU"),
         ..launcher
     };
+    let my_games = [MyGame {
+        folder: "/games/star".into(),
+        name: "star".to_owned(),
+        display_name: "별".to_owned(),
+    }];
+    let with_games = PageContext {
+        my_games: &my_games,
+        ..launcher
+    };
     let mut shown = vec![
         (ready.clone(), launcher),
         (not_installed.clone(), installer),
@@ -175,6 +187,7 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         (failed, launcher),
         (ready.clone(), noticed),
         (ready.clone(), old_graphics),
+        (ready.clone(), with_games),
         (ready, uninstaller),
     ];
     let phases = LauncherPhase::ALL.iter().map(|(_, phase)| *phase);
@@ -195,6 +208,8 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
         LauncherPhase::Installing,
         LauncherPhase::Verifying,
         LauncherPhase::Removing,
+        LauncherPhase::OpeningGame,
+        LauncherPhase::PackagingGame,
         LauncherPhase::Uninstalling,
     ];
     for ((state, context), page) in shown.iter().zip(drawn) {
@@ -208,6 +223,8 @@ fn the_page_draws_every_state_of_the_installer_and_the_launcher() {
     assert_eq!(drawn[0]["product-title"], Json::from("Editor"));
     assert_eq!(drawn[0]["product-description"], Json::from("Makes games"));
     assert_eq!(drawn[0]["news-title"], Json::from("News 2"));
+    assert_eq!(drawn[0]["game-list"], Json::from(""));
+    assert_eq!(drawn[13]["game-list"], Json::from("별편집플레이패키징"));
     assert_eq!(drawn[1]["install-folder"], Json::from("/engine"));
     assert_eq!(drawn[1]["main-button"], Json::from("설치"));
 }
