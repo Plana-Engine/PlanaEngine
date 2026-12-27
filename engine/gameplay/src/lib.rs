@@ -1,6 +1,8 @@
 //! What games are made of: states, players, cameras, interaction, saves, and the interface of a game to the engine.
 
+pub mod camera_rig;
 pub mod camera_shake;
+pub mod follow_lag;
 pub mod game;
 pub mod game_state;
 pub mod kinematic_mover;
@@ -23,10 +25,13 @@ pub fn register_types(world: &mut World) {
     scene_loading::register_scene_loading_types(world);
     ui::register_ui_types(world);
     kinematic_mover::register_kinematic_mover_types(world);
+    camera_rig::register_camera_rig_types(world);
     camera_shake::register_camera_shake_types(world);
 }
 
 pub fn add_systems(systems: &mut Scheduler) {
+    camera_rig::add_camera_rig_systems(systems);
+    follow_lag::add_follow_lag_systems(systems);
     camera_shake::add_camera_shake_systems(systems);
     game_state::add_game_state_systems(systems);
     player_spawn::add_player_join_systems(systems);

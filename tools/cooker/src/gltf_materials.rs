@@ -468,18 +468,18 @@ impl GltfCookJob<'_> {
                 if let Some(file) = rule.texture_files.get(&texture.slot) {
                     let key =
                         self.request_sidecar_texture(file, texture.semantic, texture.has_mipmaps);
-                    material.textures[texture.slot] = key;
+                    material.textures[texture.slot] = Some(key);
                 }
             }
             if let Some(landmarks) = rule.face_shade {
                 let map = draw_face_shade(landmarks, &self.read_uv_triangles(index));
                 let key = self.request_drawn_map(map, "face_shade", index)?;
-                material.textures[TextureSlot::FaceSdf] = key;
+                material.textures[TextureSlot::FaceSdf] = Some(key);
             }
             if let Some(locks) = rule.hair_shade_locks {
                 let map = draw_hair_shade(locks, &self.read_uv_triangles(index));
                 let key = self.request_drawn_map(map, "hair_shade", index)?;
-                material.textures[TextureSlot::ToonControl] = key;
+                material.textures[TextureSlot::ToonControl] = Some(key);
             }
         }
         self.sidecar.materials = rules;
@@ -496,13 +496,11 @@ impl GltfCookJob<'_> {
                 record.shade_color = [color.x, color.y, color.z, 1.0];
                 record.toon_flags |= toon_flag::HAS_SHADE_COLOR;
             }
-            if hint.shade_multiply_texture >= 0 {
-                let texture = hint.shade_multiply_texture as usize;
-                if let Some(key) =
+            if let Some(texture) = hint.shade_multiply_texture
+                && let Some(key) =
                     self.request_texture(texture, TextureSemantic::BaseColorSrgb, "shade")?
-                {
-                    material.textures[TextureSlot::Custom] = key;
-                }
+            {
+                material.textures[TextureSlot::Custom] = Some(key);
             }
         }
         if let Some(alpha_mode) = hint.alpha_mode {
@@ -550,11 +548,11 @@ impl GltfCookJob<'_> {
         for (texture, semantic, role, slot) in textures {
             let Some(texture) = texture else { continue };
             if let Some(key) = self.request_texture(texture.texture, semantic, role)? {
-                material.textures[slot] = key;
+                material.textures[slot] = Some(key);
             }
         }
         if let Some(key) = self.request_orm_texture(source, index)? {
-            material.textures[TextureSlot::Orm] = key;
+            material.textures[TextureSlot::Orm] = Some(key);
         }
         if material.record.shading_model == ShadingModel::Toon {
             set_toon_part_role(&material.source_name, &mut material.record);

@@ -98,7 +98,7 @@ fn the_history_keeps_the_newest_messages_and_reads_only_what_is_new() {
             1000,
             "HistoryTest"
         ),
-        [] as [(u64, std::string::String); 0]
+        Vec::<(u64, String)>::new()
     );
 
     let entries = history.read(0, Level::Trace, 1000).entries;

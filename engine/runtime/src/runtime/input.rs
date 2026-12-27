@@ -1,5 +1,6 @@
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
+use plana_gameplay::camera_rig::DrawnCameraInput;
 use plana_gameplay::player::{MAX_PLAYER_SLOTS, PlayerInputs, Players};
 use plana_platform::input::InputFrame;
 use plana_platform::input_actions::{
@@ -97,9 +98,29 @@ impl Runtime {
         let input = self.platform.take_game_input(devices);
         self.input.device = resolve_input_device(&input, self.input.device);
         self.update_input_prompts();
+        self.world.update_active_camera();
         let turns_camera = input.injected || self.platform.is_mouse_locked();
         self.input.waiting.add(&input, turns_camera);
         input
+    }
+
+    /// The look input that waits for the next tick turns the drawn view already.
+    pub(super) fn put_input_into_drawn_camera(&mut self, frame: &InputFrame, alpha: f64) {
+        let mut pending_look = Vec2::ZERO;
+        if alpha < 1.0 {
+            let mut look = frame.clone();
+            look.look_delta = self.input.waiting.look_delta;
+            look.delta_sec = (self.config.tick_sec() * alpha) as f32;
+            if alpha <= 0.0 {
+                look.gamepad = None;
+            }
+            let bindings = self.world.tuning::<InputBindingsParams>();
+            pending_look = bindings.look_delta(self.input_context(), &look);
+        }
+        self.world.set_resource(DrawnCameraInput {
+            pending_look,
+            free_fly_moves_per_frame: false,
+        });
     }
 
     fn update_input_prompts(&mut self) {

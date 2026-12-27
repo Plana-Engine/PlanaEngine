@@ -57,20 +57,12 @@ pub fn register_camera_shake_types(world: &mut World) {
 
 /// What a shake adds to the drawn camera, in the camera's own axes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-#[expect(
-    dead_code,
-    reason = "the camera rig, which is not ported yet, draws with it"
-)]
 pub(crate) struct ShakePose {
     pub offset_m: Vec3,
     pub turn: Quat,
 }
 
 /// `alpha` goes from the previous tick (0) to the current one (1).
-#[expect(
-    dead_code,
-    reason = "the camera rig, which is not ported yet, draws with it"
-)]
 pub(crate) fn resolve_camera_shake(
     shake: &CameraShake,
     run: &CameraShakeRuntime,

@@ -1,4 +1,4 @@
-//! The C++ tests of `tests/core`, in Rust.
+//! The tests of `plana_core` as one program, which links faster than one for each file.
 
 mod asset_path;
 mod bits;

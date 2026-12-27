@@ -37,11 +37,13 @@ fn cook_engine_model(key: &str) -> (ContentFolder, AssetManager) {
 fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
     let (folder, assets) = cook_engine_model(VROID);
     let model = assets.cooked_model(VROID).unwrap();
-    assert_eq!(model.skeleton_path, format!("{VROID}/skeleton"));
-    assert_eq!(model.avatar_path, format!("{VROID}/avatar"));
+    assert_eq!(model.skeleton_path, Some(format!("{VROID}/skeleton")));
+    assert_eq!(model.avatar_path, Some(format!("{VROID}/avatar")));
     assert_ne!(model.nodes.len(), 0);
 
-    let avatar = assets.find_or_load_avatar(&model.avatar_path).unwrap();
+    let avatar = assets
+        .find_or_load_avatar(model.avatar_path.as_deref().unwrap())
+        .unwrap();
     assert_eq!(avatar.mapped_bone_count(), 54);
     for thumb in [
         BoneId::LeftThumbMetacarpal,
@@ -57,7 +59,7 @@ fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
     assert!(avatar.reference_hips_height_m > 0.65);
     assert!(avatar.total_height_m > 1.40);
 
-    let skeleton = folder.load::<Skeleton>(&model.skeleton_path);
+    let skeleton = folder.load::<Skeleton>(model.skeleton_path.as_deref().unwrap());
     let bind_model = skeleton.bind_model_matrices();
     let socket_joint = |name: &str| avatar.socket(name).unwrap().joint_index.unwrap() as usize;
     for name in [
@@ -83,8 +85,12 @@ fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
 
     let mut has_moving_morph = false;
     let mut materials = Vec::new();
-    for node in model.nodes.iter().filter(|node| !node.mesh_path.is_empty()) {
-        let mesh = folder.load::<Mesh>(&node.mesh_path);
+    for mesh_path in model
+        .nodes
+        .iter()
+        .filter_map(|node| node.mesh_path.as_deref())
+    {
+        let mesh = folder.load::<Mesh>(mesh_path);
         assert_eq!(mesh.skin_vertices.len(), mesh.vertices.len());
         let moves = |delta: [f32; 3]| Vec3::from(delta).length() > 1e-3;
         has_moving_morph |= mesh.morph_deltas.iter().any(|delta| moves(delta.position));
@@ -128,11 +134,13 @@ fn bind_dot_t_pose(avatar: &Avatar, bone: BoneId) -> f32 {
 fn the_mpfb2_human_has_a_standard_humanoid_whose_rest_pose_is_not_a_t_pose() {
     let (folder, assets) = cook_engine_model(HUMAN);
     let model = assets.cooked_model(HUMAN).unwrap();
-    assert_eq!(model.skeleton_path, format!("{HUMAN}/skeleton"));
-    assert_eq!(model.avatar_path, format!("{HUMAN}/avatar"));
+    assert_eq!(model.skeleton_path, Some(format!("{HUMAN}/skeleton")));
+    assert_eq!(model.avatar_path, Some(format!("{HUMAN}/avatar")));
     assert_eq!(model.nodes.len(), 0);
 
-    let avatar = assets.find_or_load_avatar(&model.avatar_path).unwrap();
+    let avatar = assets
+        .find_or_load_avatar(model.avatar_path.as_deref().unwrap())
+        .unwrap();
     assert_standard_humanoid(&avatar);
     assert_eq!(avatar.mapped_bone_count(), 52);
     assert!(avatar.total_height_m > 1.52);
@@ -414,7 +422,7 @@ fn mpfb2_bone_names_give_an_avatar_with_blinks_and_a_sidecar_can_move_bones() {
         .map(|joint| (joint, joint as u32))
         .collect();
     let meshes = [CookedGltfMesh {
-        logical_path: "engine://mpfb/mesh_0".to_owned(),
+        logical_path: Some("engine://mpfb/mesh_0".to_owned()),
         morph_names: ["eyeBlinkLeft", "eyeBlinkRight", "mouthSmileLeft", "jawOpen"]
             .map(str::to_owned)
             .to_vec(),
@@ -429,7 +437,7 @@ fn mpfb2_bone_names_give_an_avatar_with_blinks_and_a_sidecar_can_move_bones() {
             meta: &meta,
             node_to_joint: &node_to_joint,
             meshes: &meshes,
-            node_to_mesh: &[0],
+            node_to_mesh: &[Some(0)],
             turned_to_engine_forward: false,
             bone_overrides: &overrides.iter().map(to_override).collect::<Vec<_>>(),
         })

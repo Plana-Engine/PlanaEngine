@@ -6,7 +6,6 @@ use plana_gameplay::player::{Player, PlayerRuntime};
 use plana_gameplay::save_game::SavedPlayer;
 use plana_platform::input::{GamepadAnalog, GamepadFrame, InputFrame};
 use plana_runtime::players::{LocalPersons, disconnect_player, join_player, restore_players};
-use plana_runtime::runtime::register_engine_types;
 use plana_world::components::Name;
 use plana_world::entity::EntityId;
 use plana_world::world::World;
@@ -18,7 +17,7 @@ const BEN: PersonId = PersonId(Uuid { high: 2, low: 2 });
 
 fn engine_world() -> World {
     let mut world = World::new(1);
-    register_engine_types(&mut world);
+    plana_gameplay::register_types(&mut world);
     world
 }
 fn player(world: &World, entity: EntityId) -> &Player {

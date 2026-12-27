@@ -5,7 +5,7 @@ use plana_core::Reflect;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec3, Vec4};
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 use plana_core::reflect::{FieldFilter, FieldInfo, FieldKind};
 
 /// A material's look in the cook.json / .material.json rule vocabulary
@@ -243,41 +243,38 @@ fn complete_value(
 }
 
 fn read_field(
-    reader: &mut JsonObjectReader,
+    rule: &JsonObjectReader,
     index: usize,
     field: &FieldInfo,
     look: &mut MaterialLook,
-) {
-    let Some(value) = reader.find(field.key) else {
-        return;
+) -> Result<()> {
+    let Some(value) = rule.find(field.key) else {
+        return Ok(());
     };
-    let written =
-        complete_value(field, value, &look.read_field(index, FieldFilter::All)).and_then(|whole| {
-            field
-                .check(&whole)
-                .and_then(|()| look.write_field(index, &whole, FieldFilter::All))
-                .map_err(|error| error.message)
-        });
-    if let Err(message) = written {
-        reader.fail(field.key, message);
-    }
+    let whole = complete_value(field, value, &look.read_field(index, FieldFilter::All))
+        .map_err(|message| rule.error(field.key, message))?;
+    field
+        .check(&whole)
+        .and_then(|()| look.write_field(index, &whole, FieldFilter::All))
+        .map_err(|error| rule.error(field.key, error))
 }
 
-fn check_look(reader: &mut JsonObjectReader, look: &MaterialLook) {
-    if reader.has("Ior") && look.ior != 0.0 && look.ior < 1.0 {
-        reader.fail("Ior", "must be 0 or at least 1");
+fn check_look(rule: &JsonObjectReader, look: &MaterialLook) -> Result<()> {
+    if rule.has("Ior") && look.ior != 0.0 && look.ior < 1.0 {
+        return Err(rule.error("Ior", "must be 0 or at least 1"));
     }
-    if reader.has("DetailUvScale") && look.detail_uv_scale <= 0.0 {
-        reader.fail("DetailUvScale", "must be greater than 0");
+    if rule.has("DetailUvScale") && look.detail_uv_scale <= 0.0 {
+        return Err(rule.error("DetailUvScale", "must be greater than 0"));
     }
     if look.relief_depth_m > 0.0
         && (look.alpha_mode != AlphaMode::Opaque || look.shading_model != ShadingModel::LitPbr)
     {
-        reader.fail(
+        return Err(rule.error(
             "ReliefDepthM",
             "needs ShadingModel LitPbr and AlphaMode Opaque, because the albedo's alpha is the height",
-        );
+        ));
     }
+    Ok(())
 }
 
 /// The material with the fields that the rule names; other keys of the rule are not looked at.
@@ -286,16 +283,16 @@ pub fn apply_material_rule(
     material: &MaterialRecord,
     error_path: &str,
 ) -> Result<MaterialRecord> {
-    let mut reader = JsonObjectReader::allowing_unknown(rule, error_path);
-    let mut look = MaterialLook::of(material);
-    for (index, field) in MaterialLook::info().fields.iter().enumerate() {
-        read_field(&mut reader, index, field, &mut look);
-    }
-    check_look(&mut reader, &look);
-    let sets_shade_color = reader.has("ShadeColor");
-    reader.finish()?;
+    let look = read_object_allowing_unknown(rule, error_path, |rule| {
+        let mut look = MaterialLook::of(material);
+        for (index, field) in MaterialLook::info().fields.iter().enumerate() {
+            read_field(rule, index, field, &mut look)?;
+        }
+        check_look(rule, &look)?;
+        Ok(look)
+    })?;
     let mut next = look.write_over(material);
-    if sets_shade_color {
+    if rule.contains("ShadeColor") {
         next.toon_flags |= toon_flag::HAS_SHADE_COLOR;
     }
     Ok(next)

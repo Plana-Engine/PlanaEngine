@@ -492,10 +492,9 @@ impl GltfCookJob<'_> {
 
     pub fn save_meshes(&mut self) -> Result<()> {
         for (index, mesh) in std::mem::take(&mut self.raw_meshes).into_iter().enumerate() {
-            let key = self.meshes[index].logical_path.clone();
-            if key.is_empty() {
+            let Some(key) = self.meshes[index].logical_path.clone() else {
                 continue;
-            }
+            };
             let cooked = cook_mesh_data(&mesh, Uuid::from_name(&key))?;
             self.save(&key, AssetKind::Mesh, &cooked)?;
             self.summary.meshes += 1;
@@ -521,7 +520,7 @@ impl GltfCookJob<'_> {
         }
     }
 
-    /// The logical path of a mesh without triangles stays empty.
+    /// A mesh without triangles gets no logical path.
     fn read_mesh(&mut self, index: usize) -> Result<RawMesh> {
         let source = &self.gltf.meshes[index];
         let mut vertex_flags = find_vertex_flags(source);
@@ -567,7 +566,7 @@ impl GltfCookJob<'_> {
         }
         mesh.morph_deltas = pack_morph_deltas(&work.primitive_morphs, work.morph_target_count);
 
-        self.meshes[index].logical_path = cooked_mesh_key(&self.prefix, index);
+        self.meshes[index].logical_path = Some(cooked_mesh_key(&self.prefix, index));
         Ok(mesh)
     }
 

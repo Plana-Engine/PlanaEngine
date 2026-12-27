@@ -18,6 +18,7 @@ use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::{
     SaveScope, SaveSlots, SaveSlotsUpdateRequest, save_game_from_json,
 };
+use plana_physics::physics_world::PhysicsWorld;
 use plana_world::components::FreeFlyCamera;
 use plana_world::prefab::authoring::{EditedScene, apply_instance_edits, put_edits_into_scene};
 use plana_world::scene::edits::SceneEditSet;
@@ -337,10 +338,14 @@ impl Runtime {
                 scene_edits: SceneEditSet::default(),
             });
         }
-        if std::mem::take(&mut self.recorder.starts_with_next_tick)
-            && self.config.input_recording != InputRecording::Off
-        {
-            self.recorder.recording = Some(self.begin_recording());
+        if std::mem::take(&mut self.recorder.starts_with_next_tick) {
+            // A replay begins without the bodies that edits before the play have left.
+            if let Some(physics) = self.world.service_mut::<PhysicsWorld>() {
+                physics.reset();
+            }
+            if self.config.input_recording != InputRecording::Off {
+                self.recorder.recording = Some(self.begin_recording());
+            }
         }
     }
 

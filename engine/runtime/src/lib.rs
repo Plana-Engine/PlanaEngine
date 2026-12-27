@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod input_log;
+mod interpolation;
 mod player_settings;
 pub mod players;
 pub mod recording;

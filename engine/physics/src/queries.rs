@@ -186,10 +186,12 @@ struct Found {
 impl<'w> Physics<'w> {
     /// Outside systems. `None` for a world without physics.
     pub fn of(world: &'w World) -> Option<Self> {
-        Some(Self {
-            entities: world.entities(),
-            physics: world.service::<PhysicsWorld>()?.into(),
-        })
+        Some(Self::new(world.entities(), world.service()?))
+    }
+
+    pub(crate) fn new(entities: &'w Entities, physics: &'w PhysicsWorld) -> Self {
+        let physics = physics.into();
+        Self { entities, physics }
     }
 
     /// For what an entity's own body answers: its velocity, its limbs.
@@ -199,7 +201,10 @@ impl<'w> Physics<'w> {
 
     fn finds(&self, filter: &PhysicsQueryFilter, collider: &Collider) -> bool {
         let layers = LayerMask(collider.collision_groups().memberships.bits());
-        if !filter.layers.overlaps(layers) || (collider.is_sensor() && !filter.include_sensors) {
+        if !collider.is_enabled()
+            || !filter.layers.overlaps(layers)
+            || (collider.is_sensor() && !filter.include_sensors)
+        {
             return false;
         }
         let body = collider
@@ -224,6 +229,27 @@ impl<'w> Physics<'w> {
         let finds = |_: ColliderHandle, collider: &Collider| self.finds(filter, collider);
         let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&finds);
         ask(self.physics.rapier().query_pipeline_with_filter(filter))
+    }
+
+    /// The moving bodies that a sensor touches, in order.
+    pub(crate) fn find_inside(&self, sensor: EntityId, layers: LayerMask) -> Vec<EntityId> {
+        let Some(sensor) = (self.physics.collider_of(sensor)).filter(|found| found.is_sensor())
+        else {
+            return Vec::new();
+        };
+        let filter = PhysicsQueryFilter {
+            layers,
+            motions: MotionMask::KINEMATIC_AND_DYNAMIC,
+            ..PhysicsQueryFilter::default()
+        };
+        let mut inside: Vec<_> = self.with_pipeline(&filter, |bodies| {
+            (bodies.intersect_shape(*sensor.position(), sensor.shape()))
+                .map(|(_, collider)| Tag::of(collider).entity)
+                .collect()
+        });
+        inside.sort_unstable();
+        inside.dedup();
+        inside
     }
 
     fn found(&self, collider: &Collider) -> Found {

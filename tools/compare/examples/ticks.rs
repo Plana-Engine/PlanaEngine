@@ -7,13 +7,13 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
 use plana_core::json::Json;
-use plana_core::reflect::{FieldFilter, NamedEnum, Reflect};
+use plana_core::math::Quat;
+use plana_core::reflect::{FieldFilter, FieldValue, NamedEnum, Reflect};
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::game_state::GameState;
@@ -21,57 +21,40 @@ use plana_gameplay::multiplayer::{Multiplayer, MultiplayerState};
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::{SaveSlotItem, SaveSlots};
 use plana_navigation::navigation_state::NavigationState;
-use plana_physics::physics_world::PhysicsWorld;
 use plana_platform::file_system::{FileSystem, FileSystemConfig};
-use plana_platform::files::Files;
 use plana_runtime::input_log::InputLog;
-use plana_runtime::runtime::register_engine_types;
+use plana_runtime::runtime::make_world;
 use plana_world::audio_clock::AudioClock;
 use plana_world::entity::EntityId;
 use plana_world::player_settings::{GraphicsSettings, SoundSettings};
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
-use plana_world::time::{FixedTime, FrameTime, TimePause};
+use plana_world::time::{FixedTime, TimePause};
 use plana_world::world::World;
-use plana_world::world_systems::{ActiveCamera, add_world_systems};
+use plana_world::world_systems::ActiveCamera;
 
 /// What a world holds, by a path such as `component/Transform/<uuid>`.
 type State = BTreeMap<String, Json>;
 
 /// Systems that have another name in Rust.
 const RENAMED: &[(&str, &str)] = &[
+    ("gameplay.camera_rig", "gameplay.step_camera_rigs"),
+    ("gameplay.follow_lag", "gameplay.step_follow_lags"),
+    ("gameplay.ui_actions", "gameplay.relay_ui_actions"),
+    ("gameplay.state_screens", "gameplay.change_state_screens"),
     ("gameplay.camera_shake", "gameplay.step_camera_shakes"),
     ("gameplay.kinematic_mover", "gameplay.step_kinematic_movers"),
     ("gameplay.state_transition", "gameplay.change_game_state"),
 ];
 /// Counts that go on differently in the two engines.
 const NOT_COMPARED: &[&str] = &["PlannedMeshVersion"];
+const WHOLE_TICK: &str = "(whole tick)";
 const DIFFERENCES_SHOWN: usize = 12;
 
 /// The systems of physics move bodies by Rapier's rules, not by Jolt's.
 const RAPIER: &str = "physics.";
-/// The modules that ask physics or walk on the navigation mesh.
-const USE_BODIES: &[&str] = &["ai.", "navigation."];
-
-fn make_world(files: &Arc<FileSystem>, assets: &Arc<AssetManager>) -> (World, Scheduler) {
-    let mut world = World::new(1);
-    let files = Rc::new(files.clone()) as Rc<dyn Files>;
-    register_engine_types(&mut world);
-    world.prefabs.files = Some(files.clone());
-    world.set_resource(AudioClock::default());
-    world.set_resource(FixedTime::default());
-    world.set_resource(FrameTime::default());
-    world.set_resource(ActiveCamera::default());
-    world.set_resource(PlayerInputs::default());
-    world.set_resource(Multiplayer::default());
-    let mut systems = Scheduler::default();
-    add_world_systems(&mut systems);
-    plana_gameplay::add_systems(&mut systems);
-    plana_navigation::add_navigation(&mut world, &mut systems);
-    plana_ai::add_ai(&mut world, &mut systems, files);
-    PhysicsWorld::new(Some(assets.clone())).add_to(&mut world, &mut systems);
-    (world, systems)
-}
+/// The modules that ask physics.
+const USE_BODIES: &[&str] = &["ai.", "navigation.", "gameplay.step_camera_rigs"];
 
 fn stage_named(name: &str) -> SystemStage {
     SystemStage::from_name(name).expect("a stage that both engines have")
@@ -315,12 +298,14 @@ fn read_state(world: &World) -> State {
         state.insert("engine/ActiveCamera".into(), uuid.into());
     }
     if let Some(game) = world.resource::<GameState>() {
-        let values = game.to_json(FieldFilter::All);
+        let values = Reflect::to_json(game, FieldFilter::All);
         state.insert("engine/GameState".into(), values);
     }
     if let Some(saves) = world.resource::<SaveSlots>() {
         let slots = saves.slots.iter();
-        let slots: Vec<_> = slots.map(|slot| slot.to_json(FieldFilter::All)).collect();
+        let slots: Vec<_> = slots
+            .map(|slot| Reflect::to_json(slot, FieldFilter::All))
+            .collect();
         state.insert("engine/SaveSlots".into(), Json::Array(slots));
     }
     state
@@ -352,9 +337,6 @@ fn tolerance_of(field: &str, larger: f64) -> f64 {
         .any(|ending| field.ends_with(ending));
     let own: f64 = if is_length {
         0.001
-    } else if field.ends_with("Rotation") {
-        // Half of the angle's sine.
-        0.000_87
     } else if field.ends_with("Deg") {
         0.1
     } else if field.ends_with("Rad") {
@@ -363,6 +345,16 @@ fn tolerance_of(field: &str, larger: f64) -> f64 {
         0.000_01
     };
     own.max(larger * 0.000_1)
+}
+
+fn read_rotation(value: &Json) -> Option<Quat> {
+    FieldValue::from_json(value, FieldFilter::All).ok()
+}
+
+fn angle_between_deg(one: Quat, other: Quat) -> f32 {
+    let turn = one.inverse() * other;
+    let sine = turn.x.hypot(turn.y).hypot(turn.z);
+    2.0 * sine.atan2(turn.w.abs()).to_degrees()
 }
 
 /// Adds each value that differs, with where it is.
@@ -380,19 +372,16 @@ fn compare(path: &str, field: &str, cpp: &Json, rust: &Json, out: &mut Vec<Strin
             false
         }
         (Json::Array(left), Json::Array(right)) if left.len() == right.len() => {
-            // q and -q are the same rotation.
-            let numbers = |list: &[Json]| list.iter().filter_map(Json::as_f64).collect::<Vec<_>>();
-            let (first, second) = (numbers(left), numbers(right));
-            let dot: f64 = std::iter::zip(&first, &second).map(|(a, b)| a * b).sum();
-            if field.ends_with("Rotation") && first.len() == 4 && dot < 0.0 {
-                let turned = second.iter().map(|value| Json::from(-value)).collect();
-                compare(path, field, cpp, &Json::Array(turned), out);
-                return;
+            // Looking straight up, one rotation has many angles.
+            let rotations = (read_rotation(cpp), read_rotation(rust));
+            if let (true, (Some(one), Some(other))) = (field.ends_with("Rotation"), rotations) {
+                angle_between_deg(one, other) > 0.1
+            } else {
+                for (index, (one, other)) in std::iter::zip(left, right).enumerate() {
+                    compare(&format!("{path}[{index}]"), field, one, other, out);
+                }
+                false
             }
-            for (index, (one, other)) in std::iter::zip(left, right).enumerate() {
-                compare(&format!("{path}[{index}]"), field, one, other, out);
-            }
-            false
         }
         _ => match (cpp.as_f64(), rust.as_f64()) {
             (Some(one), Some(other)) => {
@@ -450,36 +439,30 @@ fn run_physics_system(world: &mut World, systems: &mut Scheduler, name: &str) {
         .expect("a schedule that builds");
 }
 
-/// The bodies of physics and the navigation mesh are not in the state but follow from it. Paths planned on the current
-/// mesh stay so.
-fn load_what_follows(
-    world: &mut World,
-    systems: &mut Scheduler,
-    state: &State,
-    faults: &mut Vec<String>,
-) {
-    run_physics_system(world, systems, "physics.sync_from_world");
-    load_components(world, state, true, faults);
-    if of_kind(state, "component/NavigationAgentRuntime/")
-        .next()
-        .is_none()
-    {
-        return;
-    }
-    run_physics_system(world, systems, "navigation.build_navmesh");
-    let cpp_version = state.get("engine/NavigationVersion").and_then(Json::as_u64);
-    let version = world
+fn cpp_mesh_version(state: &State) -> Option<u64> {
+    state.get("engine/Navigation")?.get("MeshVersion").as_u64()
+}
+
+fn version_of_mesh(world: &World) -> u64 {
+    world
         .resource::<NavigationState>()
-        .map(NavigationState::mesh_version);
+        .map_or(0, NavigationState::mesh_version)
+}
+
+/// Which mesh a path was planned on is a count of its own in each engine: planned on the current one stays so.
+fn mark_planned_paths(world: &mut World, state: &State, version: u64) {
+    let cpp_version = cpp_mesh_version(state);
     for (uuid, runtime) in of_kind(state, "component/NavigationAgentRuntime/") {
         let planned = runtime.get("PlannedMeshVersion").as_u64();
         let is_current = planned.is_some() && planned == cpp_version;
         let mut values = Json::object();
         values.set(
             "PlannedMeshVersion",
-            version
-                .filter(|_| is_current)
-                .map_or(Json::Null, Json::from),
+            if is_current {
+                version.into()
+            } else {
+                Json::Null
+            },
         );
         let mut one = Json::object();
         one.set("NavigationAgentRuntime", values);
@@ -491,10 +474,16 @@ fn load_what_follows(
     }
 }
 
+fn uses_navigation(system: &str) -> bool {
+    system.starts_with("navigation.") || system == WHOLE_TICK
+}
+
 struct Comparison {
     files: Arc<FileSystem>,
     assets: Arc<AssetManager>,
     ported: BTreeSet<String>,
+    /// Goes on from tick to tick, because a mesh arrives the tick after its obstacles moved. `None` after a gap.
+    navigation: Option<NavigationState>,
     outcomes: BTreeMap<String, Outcome>,
 }
 
@@ -503,14 +492,31 @@ impl Comparison {
         self.outcomes.entry(name.to_owned()).or_default()
     }
 
+    /// Returns the version of the mesh.
+    fn load_navigation(&self, world: &mut World, systems: &mut Scheduler, state: &State) -> u64 {
+        match &self.navigation {
+            Some(navigation) => world.set_resource(navigation.clone()),
+            None if state["engine/Navigation"].get("IsBuilt").as_bool() == Some(false) => {}
+            None => run_physics_system(world, systems, "navigation.build_navmesh"),
+        }
+        let version = version_of_mesh(world);
+        mark_planned_paths(world, state, version);
+        version
+    }
+
     /// `system` is `None` for a whole tick.
     fn run(&mut self, tick: u64, system: Option<(&str, SystemStage)>, before: &State, cpp: &State) {
-        let (mut world, mut systems) = make_world(&self.files, &self.assets);
-        let name = system.map_or("(whole tick)", |(name, _)| name);
+        let (mut world, mut systems) =
+            make_world(1, &self.files, &self.assets, None).expect("an engine that starts");
+        let name = system.map_or(WHOLE_TICK, |(name, _)| name);
         let mut faults = load_state(&mut world, before);
         if system.is_none() || USE_BODIES.iter().any(|module| name.starts_with(module)) {
-            load_what_follows(&mut world, &mut systems, before, &mut faults);
+            // Neither the bodies nor the mesh are in the state, but they follow from it.
+            run_physics_system(&mut world, &mut systems, "physics.sync_from_world");
+            load_components(&mut world, before, true, &mut faults);
         }
+        let mesh_version =
+            uses_navigation(name).then(|| self.load_navigation(&mut world, &mut systems, before));
         let loaded = read_state(&world);
         let mut differences = faults;
         for (path, value) in before.iter().filter(|(path, _)| is_known(&world, path)) {
@@ -550,6 +556,13 @@ impl Comparison {
             let [cpp, rust] = [cpp, &rust].map(|state| state.get(path).unwrap_or(&Json::Null));
             compare(path, "", cpp, rust, &mut differences);
         }
+        if let Some(loaded_version) = mesh_version {
+            let [old, new] = [before, cpp].map(cpp_mesh_version);
+            if (old != new) != (version_of_mesh(&world) != loaded_version) {
+                differences.push(format!("a new mesh arrived: C++ {}", old != new));
+            }
+            self.navigation = world.resource().cloned();
+        }
         let outcome = self.outcome(name);
         outcome.runs += 1;
         outcome.changing_runs += usize::from(has_changed);
@@ -567,7 +580,11 @@ impl Comparison {
         for line in BufReader::new(file).lines() {
             let line = Json::parse(line.expect("a line of text").as_bytes()).expect("JSON");
             if let Some(whole) = line.find("State") {
-                tick = line.get("Tick").as_u64().unwrap_or_default();
+                let next = line.get("Tick").as_u64().unwrap_or_default();
+                if next != tick + 1 {
+                    self.navigation = None;
+                }
+                tick = next;
                 state = whole.members().clone();
                 continue;
             }
@@ -617,11 +634,12 @@ fn main() -> ExitCode {
         ..FileSystemConfig::default()
     }));
     let assets = Arc::new(AssetManager::new(files.clone()));
-    let (_, systems) = make_world(&files, &assets);
+    let (_, systems) = make_world(1, &files, &assets, None).expect("an engine that starts");
     let ported = system_names(&systems).filter(|name| !name.starts_with(RAPIER));
     let mut comparison = Comparison {
         ported: ported.collect(),
         assets,
+        navigation: None,
         files,
         outcomes: BTreeMap::new(),
     };

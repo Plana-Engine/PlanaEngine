@@ -96,6 +96,7 @@ impl Runtime {
             latest_tick: self.simulation.tick,
             scene_started: self.simulation.started,
         });
+        self.put_input_into_drawn_camera(&input, ticks.alpha);
         self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
 
         self.stats.frames += 1;

@@ -14,7 +14,7 @@ use plana_core::bytes::read_pod;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Vec3, extract_rotation, lerp};
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 
 #[derive(Clone, Debug)]
 pub struct MaterialHint {
@@ -24,7 +24,7 @@ pub struct MaterialHint {
     pub double_sided: Option<bool>,
     pub shading_shift: f32,
     pub shade_color: Option<Vec3>,
-    pub shade_multiply_texture: i32,
+    pub shade_multiply_texture: Option<usize>,
 }
 
 impl Default for MaterialHint {
@@ -36,28 +36,25 @@ impl Default for MaterialHint {
             double_sided: None,
             shading_shift: 0.0,
             shade_color: None,
-            shade_multiply_texture: -1,
+            shade_multiply_texture: None,
         }
     }
+}
+
+/// What a file names as the holder of a morph target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MorphOwner {
+    /// VRM 1.0
+    Node(usize),
+    /// VRM 0.x
+    Mesh(usize),
 }
 
 #[derive(Clone, Debug)]
 pub struct RawMorphBind {
-    pub node: i32,
-    pub mesh: i32,
-    pub morph_target: i32,
+    pub owner: MorphOwner,
+    pub morph_target: usize,
     pub weight_scale: f32,
-}
-
-impl Default for RawMorphBind {
-    fn default() -> Self {
-        Self {
-            node: -1,
-            mesh: -1,
-            morph_target: -1,
-            weight_scale: 1.0,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -68,11 +65,21 @@ pub struct RawExpression {
     pub morph_binds: Vec<RawMorphBind>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VrmVersion {
+    /// 0.x
+    V0,
+    /// 1.0
+    V1,
+}
+
+/// The glTF node of each bone that the file names.
+pub type BoneNodes = [Option<usize>; BONE_COUNT];
+
 pub struct VrmMetadata {
-    pub is_vrm0: bool,
-    pub is_vrm1: bool,
-    /// The glTF node of each bone; -1 when the file names none.
-    pub bone_nodes: [i32; BONE_COUNT],
+    /// `None` for a file without VRM's extension.
+    pub version: Option<VrmVersion>,
+    pub bone_nodes: BoneNodes,
     pub material_hints: Vec<MaterialHint>,
     pub mesh_morph_names: Vec<Vec<String>>,
     pub mesh_default_morph_weights: Vec<Vec<f32>>,
@@ -82,15 +89,23 @@ pub struct VrmMetadata {
 impl Default for VrmMetadata {
     fn default() -> Self {
         Self {
-            is_vrm0: false,
-            is_vrm1: false,
-            bone_nodes: [-1; BONE_COUNT],
+            version: None,
+            bone_nodes: [None; BONE_COUNT],
             material_hints: Vec::new(),
             mesh_morph_names: Vec::new(),
             mesh_default_morph_weights: Vec::new(),
             expressions: Vec::new(),
         }
     }
+}
+
+/// What the extension `VRMC_vrm` or `VRM` says.
+struct VrmExtension {
+    version: VrmVersion,
+    bone_nodes: BoneNodes,
+    expressions: Vec<RawExpression>,
+    /// By glTF material, where they replace the hint from the material itself.
+    material_hints: Vec<Option<MaterialHint>>,
 }
 
 /// Returns the JSON of a .gltf, or the JSON chunk of a .glb.
@@ -117,25 +132,26 @@ pub fn extract_raw_gltf_json(gltf_or_glb: &[u8]) -> Result<Json> {
     Ok(parsed)
 }
 
-fn read_target_names(reader: &mut JsonObjectReader, names: &mut Vec<String>) {
-    reader.read_object("extras", |extras| extras.read("targetNames", names));
+/// The index of a node, mesh or texture. Some exporters write -1 for none.
+pub(crate) fn read_index(reader: &JsonObjectReader, key: &str) -> Result<Option<usize>> {
+    let index: Option<i32> = reader.get(key)?;
+    Ok(index.and_then(|index| usize::try_from(index).ok()))
+}
+
+fn read_target_names(reader: &JsonObjectReader) -> Result<Vec<String>> {
+    let names = reader.object("extras", |extras| extras.get_or_default("targetNames"))?;
+    Ok(names.unwrap_or_default())
 }
 
 /// The names and default weights of a mesh's morph targets.
-fn read_mesh_morphs(reader: &mut JsonObjectReader) -> (Vec<String>, Vec<f32>) {
+fn read_mesh_morphs(mesh: &JsonObjectReader) -> Result<(Vec<String>, Vec<f32>)> {
+    let mut names = read_target_names(mesh)?;
+    let primitives = mesh.array("primitives", |primitive| {
+        let targets = primitive.find("targets");
+        let count = targets.map_or(0, |targets| targets.elements().len());
+        Ok((count, read_target_names(primitive)?))
+    })?;
     let mut target_count = 0;
-    let mut names: Vec<String> = Vec::new();
-    read_target_names(reader, &mut names);
-    let mut primitives: Vec<(usize, Vec<String>)> = Vec::new();
-    reader.read_array("primitives", |primitive| {
-        let count = primitive
-            .find("targets")
-            .map_or(0, |targets| targets.elements().len());
-        let mut names = Vec::new();
-        read_target_names(primitive, &mut names);
-        primitives.push((count, names));
-    });
-    let weights: Option<Vec<f32>> = reader.read_optional("weights");
     for (count, primitive_names) in primitives {
         target_count = target_count.max(count);
         if names.is_empty() {
@@ -146,233 +162,237 @@ fn read_mesh_morphs(reader: &mut JsonObjectReader) -> (Vec<String>, Vec<f32>) {
     for index in names.len()..target_count {
         names.push(format!("morph_{index}"));
     }
-    let weights = weights.map_or(Vec::new(), |mut weights| {
+    let mut weights: Option<Vec<f32>> = mesh.get_nullable("weights")?;
+    if let Some(weights) = &mut weights {
         weights.resize(target_count, 0.0);
-        weights
-    });
-    (names, weights)
+    }
+    Ok((names, weights.unwrap_or_default()))
 }
 
 /// glTF `materials[].extensions.VRMC_materials_mtoon` (VRM 1.0).
-fn read_vrm1_material_hint(reader: &mut JsonObjectReader) -> MaterialHint {
-    let mut out = MaterialHint::default();
-    reader.read_object("extensions", |extensions| {
-        extensions.read_object("VRMC_materials_mtoon", |mtoon| {
-            out.is_mtoon = true;
-            mtoon.read("shadingShiftFactor", &mut out.shading_shift);
-            out.shade_color = mtoon.read_optional("shadeColorFactor");
-            mtoon.read_object("shadeMultiplyTexture", |texture| {
-                texture.read("index", &mut out.shade_multiply_texture);
-            });
-        });
-    });
-    out
+fn read_vrm1_material_hint(material: &JsonObjectReader) -> Result<MaterialHint> {
+    let hint = material.object("extensions", |extensions| {
+        extensions.object("VRMC_materials_mtoon", |mtoon| {
+            Ok(MaterialHint {
+                is_mtoon: true,
+                shading_shift: mtoon.get_or_default("shadingShiftFactor")?,
+                shade_color: mtoon.get_nullable("shadeColorFactor")?,
+                shade_multiply_texture: mtoon
+                    .object("shadeMultiplyTexture", |texture| {
+                        read_index(texture, "index")
+                    })?
+                    .flatten(),
+                ..MaterialHint::default()
+            })
+        })
+    })?;
+    Ok(hint.flatten().unwrap_or_default())
 }
 
-fn read_vrm1_expressions(
-    group: &mut JsonObjectReader,
-    is_custom: bool,
-    expressions: &mut Vec<RawExpression>,
-) {
+/// `None` for a bind that names no node or no morph target.
+fn read_vrm1_morph_bind(bind: &JsonObjectReader) -> Result<Option<RawMorphBind>> {
+    let node = read_index(bind, "node")?;
+    let morph_target = read_index(bind, "index")?;
+    let weight_scale = bind.get_or("weight", 1.0)?;
+    Ok(node
+        .zip(morph_target)
+        .map(|(node, morph_target)| RawMorphBind {
+            owner: MorphOwner::Node(node),
+            morph_target,
+            weight_scale,
+        }))
+}
+
+fn read_vrm1_expressions(group: &JsonObjectReader, is_custom: bool) -> Result<Vec<RawExpression>> {
+    let mut expressions = Vec::new();
     for name in group.keys() {
-        let mut hint = RawExpression {
-            preset: if is_custom {
-                None
-            } else {
-                ExpressionPreset::parse(name)
-            },
-            custom_name: name.clone(),
-            ..RawExpression::default()
-        };
-        group.read_object(name, |expression| {
-            expression.read("isBinary", &mut hint.is_binary);
-            expression.read_array("morphTargetBinds", |bind| {
-                let mut parsed = RawMorphBind::default();
-                bind.read("node", &mut parsed.node);
-                bind.read("index", &mut parsed.morph_target);
-                bind.read("weight", &mut parsed.weight_scale);
-                if parsed.node >= 0 && parsed.morph_target >= 0 {
-                    hint.morph_binds.push(parsed);
-                }
-            });
-        });
-        if !hint.morph_binds.is_empty() || hint.preset == Some(ExpressionPreset::Neutral) {
-            expressions.push(hint);
+        let read = group.object(name, |expression| {
+            let is_binary = expression.get_or_default("isBinary")?;
+            let binds = expression.array("morphTargetBinds", read_vrm1_morph_bind)?;
+            Ok(RawExpression {
+                preset: ExpressionPreset::parse(name).filter(|_| !is_custom),
+                custom_name: name.clone(),
+                is_binary,
+                morph_binds: binds.into_iter().flatten().collect(),
+            })
+        })?;
+        expressions.extend(read.filter(|read| {
+            !read.morph_binds.is_empty() || read.preset == Some(ExpressionPreset::Neutral)
+        }));
+    }
+    Ok(expressions)
+}
+
+fn read_vrm1_bones(bones: &JsonObjectReader) -> Result<BoneNodes> {
+    let mut nodes = [None; BONE_COUNT];
+    for key in bones.keys() {
+        if let Some(bone) = BoneId::parse(key) {
+            nodes[bone as usize] = bones
+                .object(key, |bone| read_index(bone, "node"))?
+                .flatten();
         }
     }
+    Ok(nodes)
 }
 
 /// `extensions.VRMC_vrm` (VRM 1.0): humanoid bone nodes and expressions.
-fn read_vrm1(reader: &mut JsonObjectReader, meta: &mut VrmMetadata) {
-    meta.is_vrm1 = true;
-    reader.read_object("humanoid", |humanoid| {
-        humanoid.read_object("humanBones", |bones| {
-            for key in bones.keys() {
-                if let Some(bone_id) = BoneId::parse(key) {
-                    bones.read_object(key, |bone| {
-                        bone.read("node", &mut meta.bone_nodes[bone_id as usize]);
-                    });
-                }
-            }
-        });
-    });
-    reader.read_object("expressions", |expressions| {
-        expressions.read_object("preset", |group| {
-            read_vrm1_expressions(group, false, &mut meta.expressions);
-        });
-        expressions.read_object("custom", |group| {
-            read_vrm1_expressions(group, true, &mut meta.expressions);
-        });
-    });
+fn read_vrm1(vrm: &JsonObjectReader) -> Result<VrmExtension> {
+    let bone_nodes = vrm.object("humanoid", |humanoid| {
+        humanoid.object("humanBones", read_vrm1_bones)
+    })?;
+    let expressions = vrm.object("expressions", |groups| {
+        let preset = groups.object("preset", |group| read_vrm1_expressions(group, false))?;
+        let custom = groups.object("custom", |group| read_vrm1_expressions(group, true))?;
+        Ok(preset.into_iter().chain(custom).flatten().collect())
+    })?;
+    Ok(VrmExtension {
+        version: VrmVersion::V1,
+        bone_nodes: bone_nodes.flatten().unwrap_or([None; BONE_COUNT]),
+        expressions: expressions.unwrap_or_default(),
+        material_hints: Vec::new(),
+    })
 }
 
-fn read_vrm0_blend_shape_group(reader: &mut JsonObjectReader) -> RawExpression {
-    let mut out = RawExpression::default();
-    let mut preset_name = String::new();
-    reader.read("presetName", &mut preset_name);
-    out.custom_name.clone_from(&preset_name);
-    reader.read("name", &mut out.custom_name);
-    out.preset =
-        ExpressionPreset::parse(&preset_name).or_else(|| ExpressionPreset::parse(&out.custom_name));
-    reader.read("isBinary", &mut out.is_binary);
-    reader.read_array("binds", |bind| {
-        // VRM 0.x stores the weight as a 0..100 percentage.
-        let mut parsed = RawMorphBind {
-            weight_scale: 100.0,
-            ..RawMorphBind::default()
-        };
-        bind.read("mesh", &mut parsed.mesh);
-        bind.read("index", &mut parsed.morph_target);
-        bind.read("weight", &mut parsed.weight_scale);
-        parsed.weight_scale *= 0.01;
-        if parsed.mesh >= 0 && parsed.morph_target >= 0 {
-            out.morph_binds.push(parsed);
-        }
-    });
-    out
+/// `None` for a bind that names no mesh or no morph target.
+fn read_vrm0_morph_bind(bind: &JsonObjectReader) -> Result<Option<RawMorphBind>> {
+    // VRM 0.x stores the weight as a 0..100 percentage.
+    const PERCENT: f32 = 0.01;
+    let mesh = read_index(bind, "mesh")?;
+    let morph_target = read_index(bind, "index")?;
+    let weight_percent = bind.get_or("weight", 100.0_f32)?;
+    Ok(mesh
+        .zip(morph_target)
+        .map(|(mesh, morph_target)| RawMorphBind {
+            owner: MorphOwner::Mesh(mesh),
+            morph_target,
+            weight_scale: weight_percent * PERCENT,
+        }))
+}
+
+fn read_vrm0_blend_shape_group(group: &JsonObjectReader) -> Result<RawExpression> {
+    let preset_name: String = group.get_or_default("presetName")?;
+    let custom_name = group.get_or("name", preset_name.clone())?;
+    let is_binary = group.get_or_default("isBinary")?;
+    let binds = group.array("binds", read_vrm0_morph_bind)?;
+    Ok(RawExpression {
+        preset: ExpressionPreset::parse(&preset_name)
+            .or_else(|| ExpressionPreset::parse(&custom_name)),
+        custom_name,
+        is_binary,
+        morph_binds: binds.into_iter().flatten().collect(),
+    })
 }
 
 /// VRM 0.x stores where the step from shade to light begins, so a lower shift is lit more; the engine reads the VRM
 /// 1.0 meaning, where a higher shift is lit more. Same formula as `UniVRM`'s `MToon10Migrator`.
-fn store_as_vrm1_shade_step(shade_shift: f32, shade_toony: f32, hint: &mut MaterialHint) {
+fn to_vrm1_shading_shift(shade_shift: f32, shade_toony: f32) -> f32 {
     let fully_lit = lerp(1.0, shade_shift, shade_toony);
-    hint.shading_shift = (-(fully_lit + shade_shift) * 0.5).clamp(-1.0, 1.0);
+    (-(fully_lit + shade_shift) * 0.5).clamp(-1.0, 1.0)
 }
 
-/// `extensions.VRM.materialProperties[]` (VRM 0.x MToon); only entries whose shader names MToon change the hint.
-fn read_vrm0_material(reader: &mut JsonObjectReader) -> MaterialHint {
-    let mut hint = MaterialHint::default();
-    let mut shader = String::new();
-    reader.read("shader", &mut shader);
+/// `extensions.VRM.materialProperties[]` (VRM 0.x MToon); `None` for an entry whose shader is another.
+fn read_vrm0_material(material: &JsonObjectReader) -> Result<Option<MaterialHint>> {
+    let shader: String = material.get_or_default("shader")?;
     if !shader.contains("MToon") {
-        return hint;
+        return Ok(None);
     }
-    hint.is_mtoon = true;
-    let mut shade_shift = 0.0;
-    let mut shade_toony = 0.9;
-    reader.read_object("floatProperties", |float| {
-        float.read("_ShadeShift", &mut shade_shift);
-        float.read("_ShadeToony", &mut shade_toony);
-        let mut blend_mode = -1.0_f32;
-        float.read("_BlendMode", &mut blend_mode);
-        match blend_mode as i32 {
-            1 => {
+    let mut hint = MaterialHint {
+        is_mtoon: true,
+        ..MaterialHint::default()
+    };
+    let (mut shade_shift, mut shade_toony) = (0.0, 0.9);
+    material.object("floatProperties", |float| {
+        shade_shift = float.get_or("_ShadeShift", shade_shift)?;
+        shade_toony = float.get_or("_ShadeToony", shade_toony)?;
+        match float.get::<f32>("_BlendMode")?.map(|mode| mode as i32) {
+            Some(1) => {
                 hint.alpha_mode = Some(AlphaMode::Mask);
-                float.read("_Cutoff", &mut hint.alpha_cutoff);
+                hint.alpha_cutoff = float.get_or("_Cutoff", hint.alpha_cutoff)?;
             }
-            2 | 3 => hint.alpha_mode = Some(AlphaMode::Blend),
+            Some(2 | 3) => hint.alpha_mode = Some(AlphaMode::Blend),
             _ => {}
         }
-        let mut cull_mode = -1.0_f32;
-        float.read("_CullMode", &mut cull_mode);
-        if cull_mode as i32 >= 0 {
-            hint.double_sided = Some(cull_mode as i32 == 0);
+        let cull_mode = float.get::<f32>("_CullMode")?.map(|mode| mode as i32);
+        hint.double_sided = cull_mode.filter(|&mode| mode >= 0).map(|mode| mode == 0);
+        Ok(())
+    })?;
+    hint.shading_shift = to_vrm1_shading_shift(shade_shift, shade_toony);
+    material.object("vectorProperties", |vector| {
+        let shade: Vec<f32> = vector.get_or_default("_ShadeColor")?;
+        // VRM 0.x MToon colors are authored in sRGB (gamma) space.
+        let to_linear = |value: f32| value.clamp(0.0, 1.0).powf(2.2);
+        if let [r, g, b, ..] = shade[..] {
+            hint.shade_color = Some(Vec3::new(to_linear(r), to_linear(g), to_linear(b)));
         }
-    });
-    store_as_vrm1_shade_step(shade_shift, shade_toony, &mut hint);
-    reader.read_object("vectorProperties", |vector| {
-        let mut shade: Vec<f32> = Vec::new();
-        vector.read("_ShadeColor", &mut shade);
-        if shade.len() >= 3 {
-            // VRM 0.x MToon colors are authored in sRGB (gamma) space.
-            let to_linear = |value: f32| value.clamp(0.0, 1.0).powf(2.2);
-            hint.shade_color = Some(Vec3::new(
-                to_linear(shade[0]),
-                to_linear(shade[1]),
-                to_linear(shade[2]),
-            ));
+        Ok(())
+    })?;
+    material.object("textureProperties", |texture| {
+        hint.shade_multiply_texture = read_index(texture, "_ShadeTexture")?;
+        Ok(())
+    })?;
+    Ok(Some(hint))
+}
+
+fn read_vrm0_bones(humanoid: &JsonObjectReader) -> Result<BoneNodes> {
+    let named = humanoid.array("humanBones", |entry| {
+        let bone: String = entry.get_or_default("bone")?;
+        Ok((BoneId::parse_vrm0(&bone), read_index(entry, "node")?))
+    })?;
+    let mut nodes = [None; BONE_COUNT];
+    for (bone, node) in named {
+        if let (Some(bone), Some(node)) = (bone, node) {
+            nodes[bone as usize] = Some(node);
         }
-    });
-    reader.read_object("textureProperties", |texture| {
-        texture.read("_ShadeTexture", &mut hint.shade_multiply_texture);
-    });
-    hint
+    }
+    Ok(nodes)
 }
 
 /// `extensions.VRM` (VRM 0.x): humanoid bone nodes, blend shape groups and `MToon` material properties.
-fn read_vrm0(reader: &mut JsonObjectReader, meta: &mut VrmMetadata) {
-    meta.is_vrm0 = true;
-    reader.read_object("humanoid", |humanoid| {
-        humanoid.read_array("humanBones", |entry| {
-            let mut bone = String::new();
-            let mut node = -1;
-            entry.read("bone", &mut bone);
-            entry.read("node", &mut node);
-            if let (Some(bone), true) = (BoneId::parse_vrm0(&bone), node >= 0) {
-                meta.bone_nodes[bone as usize] = node;
-            }
-        });
-    });
-    reader.read_object("blendShapeMaster", |master| {
-        master.read_array("blendShapeGroups", |group| {
-            let parsed = read_vrm0_blend_shape_group(group);
-            if !parsed.morph_binds.is_empty() {
-                meta.expressions.push(parsed);
-            }
-        });
-    });
-    // Material properties line up with glTF materials[]; extra entries are ignored. A VRM 0.x MToon entry replaces the
-    // hint read from the glTF material.
-    let mut properties = Vec::new();
-    reader.read_array("materialProperties", |material| {
-        properties.push(read_vrm0_material(material));
-    });
-    for (hint, property) in meta.material_hints.iter_mut().zip(properties) {
-        if property.is_mtoon {
-            *hint = property;
-        }
-    }
+fn read_vrm0(vrm: &JsonObjectReader) -> Result<VrmExtension> {
+    let bone_nodes = vrm.object("humanoid", read_vrm0_bones)?;
+    let groups = vrm.object("blendShapeMaster", |master| {
+        master.array("blendShapeGroups", read_vrm0_blend_shape_group)
+    })?;
+    let mut expressions = groups.unwrap_or_default();
+    expressions.retain(|expression| !expression.morph_binds.is_empty());
+    Ok(VrmExtension {
+        version: VrmVersion::V0,
+        bone_nodes: bone_nodes.unwrap_or([None; BONE_COUNT]),
+        expressions,
+        material_hints: vrm.array("materialProperties", read_vrm0_material)?,
+    })
 }
 
 pub fn extract_vrm_metadata(gltf_json: &Json) -> Result<VrmMetadata> {
     // glTF and its VRM extensions carry many keys the cooker does not use.
-    let mut gltf = JsonObjectReader::allowing_unknown(gltf_json, "");
-    let mut meta = VrmMetadata {
-        is_vrm0: false,
-        is_vrm1: false,
-        bone_nodes: [-1; BONE_COUNT],
-        material_hints: Vec::new(),
-        mesh_morph_names: Vec::new(),
-        mesh_default_morph_weights: Vec::new(),
-        expressions: Vec::new(),
-    };
-    gltf.read_array("meshes", |mesh| {
-        let (names, weights) = read_mesh_morphs(mesh);
-        meta.mesh_morph_names.push(names);
-        meta.mesh_default_morph_weights.push(weights);
-    });
-    gltf.read_array("materials", |material| {
-        meta.material_hints.push(read_vrm1_material_hint(material));
-    });
-    gltf.read_object("extensions", |extensions| {
-        if extensions.has("VRMC_vrm") {
-            extensions.read_object("VRMC_vrm", |vrm| read_vrm1(vrm, &mut meta));
-        } else {
-            extensions.read_object("VRM", |vrm| read_vrm0(vrm, &mut meta));
+    read_object_allowing_unknown(gltf_json, "", |gltf| {
+        let morphs = gltf.array("meshes", read_mesh_morphs)?;
+        let (mesh_morph_names, mesh_default_morph_weights) = morphs.into_iter().unzip();
+        let mut meta = VrmMetadata {
+            mesh_morph_names,
+            mesh_default_morph_weights,
+            material_hints: gltf.array("materials", read_vrm1_material_hint)?,
+            ..VrmMetadata::default()
+        };
+        let extension = gltf.object("extensions", |extensions| {
+            if extensions.has("VRMC_vrm") {
+                extensions.object("VRMC_vrm", read_vrm1)
+            } else {
+                extensions.object("VRM", read_vrm0)
+            }
+        })?;
+        if let Some(vrm) = extension.flatten() {
+            meta.version = Some(vrm.version);
+            meta.bone_nodes = vrm.bone_nodes;
+            meta.expressions = vrm.expressions;
+            for (hint, of_vrm) in meta.material_hints.iter_mut().zip(vrm.material_hints) {
+                if let Some(of_vrm) = of_vrm {
+                    *hint = of_vrm;
+                }
+            }
         }
-    });
-    gltf.finish()?;
-    Ok(meta)
+        Ok(meta)
+    })
 }
 
 fn apply_bone_overrides(
@@ -420,10 +440,12 @@ pub fn humanoid_faces_negative_z(
     node_global_bind: &[Mat4],
 ) -> bool {
     const CLEARLY_APART_M: f32 = 0.02;
-    if meta.is_vrm0 {
-        return true;
+    match meta.version {
+        Some(VrmVersion::V0) => return true,
+        Some(VrmVersion::V1) => return false,
+        None => {}
     }
-    if meta.is_vrm1 || node_names.len() != node_global_bind.len() || node_names.is_empty() {
+    if node_names.len() != node_global_bind.len() || node_names.is_empty() {
         return false;
     }
     let joints = node_names
@@ -461,8 +483,14 @@ pub fn humanoid_faces_negative_z(
 /// A mesh without triangles has no path.
 #[derive(Clone, Default)]
 pub struct CookedGltfMesh {
-    pub logical_path: String,
+    pub logical_path: Option<String>,
     pub morph_names: Vec<String>,
+}
+
+impl CookedGltfMesh {
+    pub fn path_text(&self) -> &str {
+        self.logical_path.as_deref().unwrap_or_default()
+    }
 }
 
 fn map_explicit_bones(
@@ -472,13 +500,11 @@ fn map_explicit_bones(
     bind_model: &[Mat4],
     avatar: &mut Avatar,
 ) {
-    if meta.bone_nodes.iter().all(|&node| node < 0) {
+    if meta.bone_nodes.iter().all(Option::is_none) {
         return;
     }
     for (slot, &node) in avatar.bones.iter_mut().zip(&meta.bone_nodes) {
-        let joint = usize::try_from(node)
-            .ok()
-            .and_then(|node| node_to_joint.get(&node));
+        let joint = node.and_then(|node| node_to_joint.get(&node));
         *slot = match joint {
             Some(&joint) if (joint as usize) < skeleton.joints.len() => {
                 BoneMapping::to_joint(skeleton, bind_model, joint as usize)
@@ -491,24 +517,21 @@ fn map_explicit_bones(
 fn cook_morph_bind(
     raw: &RawMorphBind,
     meshes: &[CookedGltfMesh],
-    node_to_mesh: &[i32],
+    node_to_mesh: &[Option<usize>],
 ) -> Option<MorphBind> {
-    let mut mesh_index = raw.mesh;
-    if mesh_index < 0 && raw.node >= 0 && (raw.node as usize) < node_to_mesh.len() {
-        mesh_index = node_to_mesh[raw.node as usize];
-    }
-    let mesh = meshes.get(usize::try_from(mesh_index).ok()?)?;
-    let morph_target = usize::try_from(raw.morph_target).ok()?;
-    if mesh.logical_path.is_empty() {
-        return None;
-    }
+    let mesh_index = match raw.owner {
+        MorphOwner::Mesh(mesh) => mesh,
+        MorphOwner::Node(node) => (*node_to_mesh.get(node)?)?,
+    };
+    let mesh = meshes.get(mesh_index)?;
+    let mesh_path = mesh.logical_path.clone()?;
     let morph_name = if mesh.morph_names.is_empty() {
         String::new()
     } else {
-        mesh.morph_names.get(morph_target)?.clone()
+        mesh.morph_names.get(raw.morph_target)?.clone()
     };
     Some(MorphBind {
-        mesh_path: mesh.logical_path.clone(),
+        mesh_path,
         morph_name,
         morph_index: Some(raw.morph_target as u32),
         weight_scale: raw.weight_scale,
@@ -518,7 +541,7 @@ fn cook_morph_bind(
 fn bind_vrm_expressions(
     meta: &VrmMetadata,
     meshes: &[CookedGltfMesh],
-    node_to_mesh: &[i32],
+    node_to_mesh: &[Option<usize>],
     avatar: &mut Avatar,
 ) {
     for raw in &meta.expressions {
@@ -578,13 +601,16 @@ fn match_common_morph_name(morph_name: &str) -> Option<ExpressionPreset> {
 }
 
 fn bind_expressions_by_morph_name(meshes: &[CookedGltfMesh], avatar: &mut Avatar) {
-    for mesh in meshes.iter().filter(|mesh| !mesh.logical_path.is_empty()) {
+    for mesh in meshes {
+        let Some(mesh_path) = &mesh.logical_path else {
+            continue;
+        };
         for (morph, morph_name) in mesh.morph_names.iter().enumerate() {
             let Some(preset) = match_common_morph_name(morph_name) else {
                 continue;
             };
             let bind = MorphBind {
-                mesh_path: mesh.logical_path.clone(),
+                mesh_path: mesh_path.clone(),
                 morph_name: morph_name.clone(),
                 morph_index: Some(morph as u32),
                 weight_scale: 1.0,
@@ -626,7 +652,7 @@ pub struct AvatarInput<'a> {
     pub meta: &'a VrmMetadata,
     pub node_to_joint: &'a BTreeMap<usize, u32>,
     pub meshes: &'a [CookedGltfMesh],
-    pub node_to_mesh: &'a [i32],
+    pub node_to_mesh: &'a [Option<usize>],
     pub turned_to_engine_forward: bool,
     pub bone_overrides: &'a [BoneOverride],
 }
@@ -646,8 +672,8 @@ pub fn build_avatar(input: &AvatarInput) -> Result<Avatar> {
     );
     apply_bone_overrides(input.bone_overrides, skeleton, &bind_model, &mut avatar)?;
     avatar.measure_heights(&bind_model);
-    let bind_pose_is_t_pose = meta.is_vrm0 || meta.is_vrm1;
-    if !bind_pose_is_t_pose {
+    // The bind pose of a VRM model is a T-pose.
+    if meta.version.is_none() {
         avatar.calibrate_t_pose(&bind_model);
     }
     avatar.sockets.clear();

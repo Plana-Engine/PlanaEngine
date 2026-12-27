@@ -21,6 +21,8 @@ use crate::convert::{position_of, vec3_of, vector};
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
 use crate::shapes::ShapeBuilder;
 
+pub(crate) const GRAVITY_MPS2: f32 = -9.81;
+
 /// Where a body is, as a box around it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BodyBounds {
@@ -32,7 +34,7 @@ pub struct BodyBounds {
 pub struct PhysicsWorld {
     assets: Option<Arc<AssetManager>>,
     layer_params: PhysicsLayersParams,
-    layers: Layers,
+    pub(crate) layers: Layers,
     warned_meshes: BTreeSet<String>,
     pub(crate) warned_moved_by_others: BTreeSet<EntityId>,
     last_step: Duration,
@@ -125,8 +127,12 @@ impl PhysicsWorld {
     }
 
     pub(crate) fn collider_of(&self, entity: EntityId) -> Option<&Collider> {
-        let body = self.simulation.bodies.get(&entity)?;
-        self.rapier().colliders.get(body.collider)
+        let simulation = &self.simulation;
+        let collider = match simulation.bodies.get(&entity) {
+            Some(body) => body.collider,
+            None => simulation.characters.get(&entity)?.collider,
+        };
+        simulation.rapier.colliders.get(collider)
     }
     pub(crate) fn standing_colliders(&self) -> impl Iterator<Item = &Collider> {
         (self.simulation.bodies.values())

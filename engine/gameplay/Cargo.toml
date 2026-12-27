@@ -9,6 +9,7 @@ publish.workspace = true
 log.workspace = true
 plana_core.workspace = true
 plana_derive.workspace = true
+plana_physics.workspace = true
 plana_platform.workspace = true
 plana_world.workspace = true
 

@@ -145,7 +145,7 @@ fn files_given_to_the_window_are_taken_once_and_oldest_first() {
         platform.take_opened_files(),
         ["/art/rock.glb", "/art/grass.png"]
     );
-    assert_eq!(platform.take_opened_files(), [] as [std::string::String; 0]);
+    assert_eq!(platform.take_opened_files(), Vec::<String>::new());
     assert!(
         !platform.show_open_file_dialog("Models", "glb"),
         "there is no window"

@@ -308,13 +308,10 @@ impl GltfCookJob<'_> {
     }
 
     fn append_morph_channel(&self, source: &ChannelSource, clip: &mut AnimationClip) {
-        let node_mesh = self.node_to_mesh[source.node];
-        let Some(mesh) = usize::try_from(node_mesh)
-            .ok()
-            .and_then(|mesh| self.meshes.get(mesh))
-        else {
+        let Some(mesh_index) = self.node_to_mesh[source.node] else {
             return;
         };
+        let mesh = &self.meshes[mesh_index];
         let morph_count = mesh.morph_names.len();
         let key_count = source.times.count;
         if !(1..=MAX_MORPH_TARGETS as usize).contains(&morph_count)
@@ -324,7 +321,7 @@ impl GltfCookJob<'_> {
             log::warn!(
                 "A morph channel of '{}' for '{}' is left out: its values do not fit {morph_count} morphs (1 to 512)",
                 clip.logical_path,
-                mesh.logical_path
+                mesh.path_text()
             );
             return;
         }
@@ -341,7 +338,7 @@ impl GltfCookJob<'_> {
                 .extend_from_slice(&weights[row * morph_count..(row + 1) * morph_count]);
         }
         let mut channel = AnimationChannelRecord {
-            target_joint_index: node_mesh as u32,
+            target_joint_index: mesh_index as u32,
             target_property: TargetProperty::MorphWeights,
             interpolation: source.cooked_interpolation(),
             sample_count: key_count as u32,
@@ -350,7 +347,7 @@ impl GltfCookJob<'_> {
             value_arity: morph_count as u16,
             ..AnimationChannelRecord::default()
         };
-        name_target(&mut channel, &mesh.logical_path, clip);
+        name_target(&mut channel, mesh.path_text(), clip);
         clip.channels.push(channel);
     }
 }

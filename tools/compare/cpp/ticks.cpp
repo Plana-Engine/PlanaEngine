@@ -147,6 +147,19 @@ Json FindChanges(const State& Before, const State& After) {
     return Out;
 }
 
+// "@Name" stands for the entity of that name.
+void SendRequest(world::World& World, const Json& Request) {
+    Json Fields = Json::MakeObject();
+    for (const auto& [Key, Value] : Request["Fields"].Members()) {
+        const std::string* const Text = Value.AsString();
+        const bool NamesEntity = Text != nullptr && Text->starts_with('@');
+        Fields[Key] = NamesEntity ? Json(World.GetUuid(World.FindEntityByName(Text->substr(1))).ToString()) : Value;
+    }
+    if (const auto Sent = World.SendRequestJson(Request.StringOr("Request"), Fields); !Sent) {
+        std::cerr << Request.StringOr("Request") << ": " << Sent.error().Message << '\n';
+    }
+}
+
 class Recorder {
 public:
     Recorder(runtime::Runtime::Impl& InEngine, const Json& Plan, std::ofstream& InOut)
@@ -199,7 +212,8 @@ public:
 private:
     State Read() const {
         State Out = ReadState(Engine.ActiveWorld);
-        Out["engine/NavigationVersion"] = std::as_const(Engine.ActiveWorld).TryGetResource<navigation::NavigationState>()->GetMeshVersion();
+        const auto& Navigation = *std::as_const(Engine.ActiveWorld).TryGetResource<navigation::NavigationState>();
+        Out["engine/Navigation"] = Json{{"MeshVersion", Navigation.GetMeshVersion()}, {"IsBuilt", Navigation.IsBuilt()}};
         return Out;
     }
     void Write(const Json& Line) {
@@ -268,7 +282,12 @@ i32 main(i32 Argc, char** Argv) {
         std::cerr << core::ToCompactJsonText(Answer).substr(0, 600) << '\n';
         Passed = !Answer.Contains("error");
     } else {
-        for (u64 Frame = 0; Passed && Frame < NumberOr(*Plan, "Frames", 60); ++Frame) Passed = Engine.StepFrame().has_value();
+        for (u64 Frame = 0; Passed && Frame < NumberOr(*Plan, "Frames", 60); ++Frame) {
+            for (const Json& Request : (*Plan)["Requests"].Elements()) {
+                if (NumberOr(Request, "Frame", 0) == Frame) SendRequest(Engine.Self->ActiveWorld, Request);
+            }
+            Passed = Engine.StepFrame().has_value();
+        }
     }
     Record.Finish();
     Engine.Self->Systems.SetRunObserver({});

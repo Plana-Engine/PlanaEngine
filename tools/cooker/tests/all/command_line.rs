@@ -30,7 +30,7 @@ fn every_option_is_read_and_a_bad_one_is_named() {
         input: "models".to_owned(),
         output: "out".to_owned(),
         prefix: "engine://models/x".to_owned(),
-        model: "m.gltf".to_owned(),
+        model: Some("m.gltf".to_owned()),
         model_prefix: "engine://models/m".to_owned(),
         force: true,
         print_json: true,
