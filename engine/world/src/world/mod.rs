@@ -19,7 +19,7 @@ pub use commands::{Commands, Target};
 pub use entities::{Entities, HOST_PEER};
 pub use events::{Message, Request};
 pub use resources::{GameResource, OnSceneLoad, Resource, Service};
-pub use sharing::LastValues;
+pub use sharing::{LastValues, PeerEdit, PeerValue};
 pub use snapshot::Snapshot;
 pub use tuning::{Tuning, TuningOwner};
 

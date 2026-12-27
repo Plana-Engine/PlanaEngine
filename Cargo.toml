@@ -9,6 +9,8 @@ members = [
     "engine/gameplay",
     "engine/landscape",
     "engine/navigation",
+    "engine/net",
+    "engine/particles",
     "engine/physics",
     "engine/platform",
     "engine/runtime",
@@ -36,6 +38,8 @@ plana_derive = { path = "engine/core/derive" }
 plana_gameplay = { path = "engine/gameplay" }
 plana_landscape = { path = "engine/landscape" }
 plana_navigation = { path = "engine/navigation" }
+plana_net = { path = "engine/net" }
+plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
 plana_water = { path = "engine/water" }

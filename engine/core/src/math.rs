@@ -78,6 +78,9 @@ impl Vec2 {
     pub const fn extend(self, z: f32) -> Vec3 {
         Vec3::new(self.x, self.y, z)
     }
+    pub fn as_dvec2(self) -> DVec2 {
+        DVec2::new(f64::from(self.x), f64::from(self.y))
+    }
     pub fn dot(self, o: Self) -> f32 {
         self.x * o.x + self.y * o.y
     }

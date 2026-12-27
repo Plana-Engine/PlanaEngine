@@ -2,6 +2,8 @@
 
 pub mod camera_rig;
 pub mod camera_shake;
+pub mod character_systems;
+mod debug_lines;
 pub mod follow_lag;
 pub mod game;
 pub mod game_state;
@@ -42,4 +44,6 @@ pub fn add_systems(systems: &mut Scheduler) {
     save_game::add_save_game_systems(systems);
     kinematic_mover::add_kinematic_mover_systems(systems);
     interaction::add_interaction_systems(systems);
+    character_systems::add_character_systems(systems);
+    debug_lines::add_debug_line_systems(systems);
 }
