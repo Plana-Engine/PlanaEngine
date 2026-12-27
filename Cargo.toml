@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engine/ai", "engine/anim", "engine/asset", "engine/core", "engine/core/derive", "engine/navigation", "engine/physics", "engine/platform", "engine/render", "engine/render_extract", "engine/weather", "engine/world", "tools/compare", "tools/cooker"]
+members = ["engine/ai", "engine/anim", "engine/asset", "engine/core", "engine/core/derive", "engine/navigation", "engine/net", "engine/particles", "engine/physics", "engine/platform", "engine/render", "engine/render_extract", "engine/weather", "engine/world", "tools/compare", "tools/cooker"]
 exclude = ["trials"]
 
 [workspace.package]
@@ -16,6 +16,8 @@ plana_core = { path = "engine/core" }
 plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }
 plana_navigation = { path = "engine/navigation" }
+plana_net = { path = "engine/net" }
+plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
 plana_render = { path = "engine/render" }
