@@ -411,6 +411,8 @@ impl Renderer {
     /// The last frame.
     pub fn inspect(&self) -> Json {
         let (counts, probes) = (self.frame_counts, self.reflection_probe_counts());
+        let live_particles = self.live_particle_counts();
+        let live_particles: u32 = live_particles.map_or(0, |counts| counts.values().sum());
         json_object! {
             "Instances": counts.instances,
             "MeshCopies": counts.mesh_copies,
@@ -419,7 +421,7 @@ impl Renderer {
             "ReflectionProbes": json_object! {
                 "InUse": probes.in_use, "Captures": probes.captures,
             },
-            "LiveParticles": self.live_particle_counts().map_or(0, |counts| counts.values().sum::<u32>()),
+            "LiveParticles": live_particles,
             "AssetsLeft": self.has_assets_left(),
         }
     }

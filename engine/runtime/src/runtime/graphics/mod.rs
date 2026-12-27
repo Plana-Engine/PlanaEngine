@@ -140,21 +140,6 @@ impl Runtime {
         self.graphics.is_some()
     }
 
-    /// The last picture shows all that it should: the renderer has its shaders, and every asset in view is loaded.
-    /// Always so without a renderer.
-    pub fn is_picture_ready(&self) -> bool {
-        self.graphics.as_ref().is_none_or(|graphics| {
-            graphics.scene_generation == self.scene.generation
-                && !graphics.renderer.has_assets_left()
-        })
-    }
-
-    /// How long the graphics card worked on the newest frame it has finished, and on its parts. `None` without a
-    /// renderer.
-    pub fn gpu_times(&self) -> Option<&GpuTimes> {
-        Some(self.graphics.as_ref()?.renderer.gpu_times())
-    }
-
     /// What the renderer had to do in the last frame. Null without one.
     pub(super) fn inspect_renderer(&self) -> Json {
         let Some(graphics) = &self.graphics else {
@@ -171,6 +156,21 @@ impl Runtime {
     /// `None` without a renderer.
     pub(super) fn gpu(&self) -> Option<&Gpu> {
         Some(self.graphics.as_ref()?.renderer.gpu())
+    }
+
+    /// The last picture shows all that it should: the renderer has its shaders, and every asset in view is loaded.
+    /// Always so without a renderer.
+    pub fn is_picture_ready(&self) -> bool {
+        self.graphics.as_ref().is_none_or(|graphics| {
+            graphics.scene_generation == self.scene.generation
+                && !graphics.renderer.has_assets_left()
+        })
+    }
+
+    /// How long the graphics card worked on the newest frame it has finished, and on its parts. `None` without a
+    /// renderer.
+    pub fn gpu_times(&self) -> Option<&GpuTimes> {
+        Some(self.graphics.as_ref()?.renderer.gpu_times())
     }
 
     /// Width and height in pixels. Both are 0 while the window is minimized.

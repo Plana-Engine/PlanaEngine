@@ -7,7 +7,8 @@
 Builds what a package is made of from the sources as they are now: the game as one program without the tools, the
 cooked assets with compressed textures, the shaders and the licenses. What did not change since the last package is not
 built again. The output must be outside the checkout: a game started inside it also reads the checkout's content, so a
-file missing from the package would not show.
+file missing from the package would not show. Needs cargo-about, and the Slang compiler (slangc) on PATH or in the folder
+that PLANA_SLANG_DIR names.
 """
 
 import argparse
@@ -65,6 +66,14 @@ def copy_shader_files() -> None:
         shutil.copy2(file, BUILD / "shaders" / file.name)
 
 
+def cook_shaders(game: Path) -> None:
+    cooked = BUILD / "shaders" / "cooked"
+    # Neither a shader that no longer exists nor one of another game may stay in the package.
+    shutil.rmtree(cooked, ignore_errors=True)
+    plana = ["cargo", "run", "--locked", "--release", "-p", "plana", "--"]
+    run([*plana, "--cook-shaders", cooked, "--game-content-root", game / "content"])
+
+
 def write_licenses(game: Path) -> None:
     """Of every library in the program, for the package's ThirdPartyNotices.txt."""
     command = ["cargo", "about", "generate", REPO_ROOT / "scripts" / "dev" / "licenses.hbs", "--fail", "--locked"]
@@ -85,6 +94,7 @@ def package_games(games: dict[str, Path], output: Path) -> None:
         cooked = BUILD / content.relative_to(REPO_ROOT) / "cooked"
         run([*cooker, "--content", content, "--output", cooked, "--compress-textures"])
     for name, game in games.items():
+        cook_shaders(game)
         write_licenses(game)
         run([*cooker, "--package", game, "--input", BUILD, "--output", output / name])
         # Everything that its content names is there.
