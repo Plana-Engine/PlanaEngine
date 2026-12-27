@@ -243,7 +243,7 @@ impl<'a> RigBuilder<'a> {
                 self.rig.colliders.push(RigCollider {
                     joint,
                     offset: source.offset,
-                    tail: source.is_capsule.then_some(source.tail),
+                    tail: source.tail,
                     radius: source.radius.max(0.0),
                 });
                 self.rig.colliders.len() as u32 - 1

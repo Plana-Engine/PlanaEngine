@@ -11,7 +11,7 @@ use plana_asset::spring_bones::{
 };
 use plana_core::json_object;
 use plana_core::math::{Mat4, Quat, Vec3, WorldPosition};
-use plana_world::world::World;
+use plana_world::world::{TuningOwner, World};
 
 use crate::{TICK_SEC, assert_near, distance, model_matrices, position, skeleton};
 
@@ -80,7 +80,6 @@ fn sphere(joint_name: &str, offset: Vec3, radius: f32) -> Collider {
     Collider {
         joint_name: joint_name.to_owned(),
         offset,
-        tail: offset,
         radius,
         ..Collider::default()
     }
@@ -347,7 +346,11 @@ fn tails_never_end_inside_a_collider() {
             swinging.tick();
             for tail in [RIBBON_B, RIBBON_C] {
                 let tail = swinging.position(tail);
-                let gap_m = distance_to_segment(tail, collider.offset, collider.tail);
+                let gap_m = distance_to_segment(
+                    tail,
+                    collider.offset,
+                    collider.tail.unwrap_or(collider.offset),
+                );
                 clearance_m = clearance_m.min(gap_m - RADIUS - HIT_RADIUS);
             }
         }
@@ -355,9 +358,8 @@ fn tails_never_end_inside_a_collider() {
     };
     let ball = sphere("Root", Vec3::new(0.1, 1.32, 0.0), RADIUS);
     let capsule = Collider {
-        is_capsule: true,
         offset: Vec3::new(0.1, 1.32, -0.3),
-        tail: Vec3::new(0.1, 1.32, 0.3),
+        tail: Some(Vec3::new(0.1, 1.32, 0.3)),
         ..ball.clone()
     };
     for collider in [ball, capsule] {
@@ -817,7 +819,7 @@ fn a_step_without_time_never_changes_later_ticks() {
 #[test]
 fn the_tuning_is_patched_by_the_names_of_its_fields() {
     let mut world = World::new(1);
-    world.register_tuning::<SpringBoneTuning>(false);
+    world.register_tuning::<SpringBoneTuning>(TuningOwner::Engine);
     let patch = json_object! {
         "Substeps": 4,
         "Wind.Strength": 0.8,

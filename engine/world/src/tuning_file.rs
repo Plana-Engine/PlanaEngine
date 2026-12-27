@@ -1,7 +1,7 @@
 //! Tuning files: only the values that differ from the defaults.
 
-use crate::world::World;
 use crate::world::tuning::TuningSlot;
+use crate::world::{TuningOwner, World};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -18,7 +18,10 @@ const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[];
 pub fn tuning_file_path(slot: &TuningSlot) -> String {
     format!(
         "{}://tuning/{}.json",
-        if slot.game_owned { "game" } else { "engine" },
+        match slot.owner {
+            TuningOwner::Engine => "engine",
+            TuningOwner::Game => "game",
+        },
         slot.name
     )
 }

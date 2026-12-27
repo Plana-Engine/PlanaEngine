@@ -7,7 +7,7 @@ pub use components::{Weather, WeatherRuntime, WeatherTuning, lightning_brightnes
 
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
-use plana_world::world::World;
+use plana_world::world::{TuningOwner, World};
 
 plana_world::write_key! {
     pub WeatherKey;
@@ -16,7 +16,7 @@ plana_world::write_key! {
 pub fn register_types(world: &mut World) {
     world.register::<Weather>();
     world.register::<WeatherRuntime>();
-    world.register_tuning::<WeatherTuning>(true);
+    world.register_tuning::<WeatherTuning>(TuningOwner::Game);
 }
 
 pub fn add_systems(systems: &mut Scheduler) {

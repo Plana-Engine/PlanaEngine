@@ -200,9 +200,9 @@ impl ClipSlot {
             clip: Some(clip),
             ..ClipRef::default()
         };
-        if avatar_path.is_empty() {
+        let Some(avatar_path) = avatar_path else {
             return plays_as_it_is;
-        }
+        };
         let source_skeleton_path = self
             .follow_source_avatar(assets, &avatar_path)
             .map(|avatar| avatar.skeleton_path.clone());

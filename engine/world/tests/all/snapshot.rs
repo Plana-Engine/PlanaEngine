@@ -4,7 +4,7 @@ use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_world::components::{ParticleBurstRequest, RuntimeKey, Transform, Visibility};
 use plana_world::pool::Open;
-use plana_world::world::{Service, World};
+use plana_world::world::{Service, TuningOwner, World};
 use plana_world::{Reflect, Resource};
 
 use crate::{Mover, id_of};
@@ -147,7 +147,7 @@ fn it_is_refused_across_a_registration_or_with_commands_waiting() {
 #[test]
 fn it_tells_the_readers_of_a_tuning_only_when_the_values_changed() {
     let mut world = World::new(1);
-    world.register_tuning::<DrawParams>(false);
+    world.register_tuning::<DrawParams>(TuningOwner::Engine);
     let revision = |world: &World| world.tuning_revision::<DrawParams>();
     world
         .patch_tuning("draw", &json_object! { "Cameras": true })

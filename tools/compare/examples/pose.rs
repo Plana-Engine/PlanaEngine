@@ -437,9 +437,8 @@ fn collider(joint: u32, offset: Vec3, tail: Vec3, radius: f32, is_capsule: bool)
     Collider {
         joint_name: joint_name(joint),
         joint_index: Some(joint),
-        is_capsule,
         offset,
-        tail,
+        tail: is_capsule.then_some(tail),
         radius,
     }
 }

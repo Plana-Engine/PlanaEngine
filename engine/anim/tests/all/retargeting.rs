@@ -106,7 +106,7 @@ fn play(stage: &mut Stage, entity: EntityId, clip: &AnimationClip) {
 
 fn lean_from(source_avatar_path: &str) -> AnimationClip {
     AnimationClip {
-        source_avatar_path: source_avatar_path.to_owned(),
+        source_avatar_path: Some(source_avatar_path.to_owned()),
         ..held_rotation_clip(0, Quat::angle_axis(0.6, Vec3::RIGHT))
     }
 }
@@ -229,7 +229,7 @@ fn a_clip_retargeted_to_an_mmd_rig_keeps_its_legs_and_the_own_clip_of_the_rig_so
         }
     };
     let retargeted = AnimationClip {
-        source_avatar_path: "engine://made/source/avatar".to_owned(),
+        source_avatar_path: Some("engine://made/source/avatar".to_owned()),
         ..held_rotation_clip(1, kick)
     };
     let own = held_rotation_clip(MMD_THIGH, kick);

@@ -11,7 +11,7 @@ use plana_asset::terrain::Terrain;
 use plana_core::bail;
 use plana_core::error::{Error, Result};
 use plana_core::json::Json;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::read_object;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
 
@@ -31,13 +31,13 @@ pub struct TerrainDescription {
 
 pub fn parse_description(text: &[u8]) -> Result<TerrainDescription> {
     let root = Json::parse(text)?;
-    let mut description = TerrainDescription::default();
-    let mut reader = JsonObjectReader::new(&root, "terrain");
-    reader.read_required("CellSizeM", &mut description.cell_size_m);
-    reader.read_required("LowestM", &mut description.lowest_m);
-    reader.read_required("HighestM", &mut description.highest_m);
-    reader.finish()?;
-    Ok(description)
+    read_object(&root, "terrain", |terrain| {
+        Ok(TerrainDescription {
+            cell_size_m: terrain.required("CellSizeM")?,
+            lowest_m: terrain.required("LowestM")?,
+            highest_m: terrain.required("HighestM")?,
+        })
+    })
 }
 
 fn image_error(suffix: &str, error: LoadError) -> Error {

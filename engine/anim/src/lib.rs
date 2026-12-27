@@ -35,7 +35,7 @@ pub mod two_bone_ik;
 use plana_world::components::ANIMATION_WRITE;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{SystemStage, WhilePaused};
-use plana_world::world::World;
+use plana_world::world::{TuningOwner, World};
 
 pub fn register_types(world: &mut World) {
     world.register::<components::SkinnedMesh>();
@@ -54,7 +54,7 @@ pub fn register_types(world: &mut World) {
     world.register::<runtime::SpringBoneRuntime>();
     world.register::<runtime::AnimationCacheRuntime>();
     world.set_resource(runtime::AnimationWorldState::default());
-    world.register_tuning::<spring_bone::SpringBoneTuning>(false);
+    world.register_tuning::<spring_bone::SpringBoneTuning>(TuningOwner::Engine);
     world.register_request::<components::AnimationActionRequest>();
     world.register_request::<components::AnimationUpperBodyActionRequest>();
     world.register_request::<components::AnimationExternalDriveRequest>();
