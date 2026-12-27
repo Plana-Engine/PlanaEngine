@@ -35,7 +35,7 @@
               "Ev100": 14.9,
               "Height": 34,
               "IlluminanceLux": 125000,
-              "Side": -62,
+              "Side": -88,
               "SkyLuminanceNits": 26000,
               "SkyTexturePath": "game://materials/toon_showcase/sky_day/sky_day.hdr",
               "SkyYaw": 0
@@ -46,7 +46,7 @@
               "Ev100": 11.4,
               "Height": 26,
               "IlluminanceLux": 9000,
-              "Side": 60,
+              "Side": 86,
               "SkyLuminanceNits": 2200,
               "SkyTexturePath": "game://materials/toon_showcase/sky_sunset/sky_sunset.hdr",
               "SkyYaw": 130

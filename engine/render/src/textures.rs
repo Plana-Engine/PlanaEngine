@@ -276,11 +276,20 @@ fn upload(gpu: &Gpu, texture: &Texture) -> Result<wgpu::Texture> {
             mips.len()
         );
     }
+    let format = texture_format(header.pixel_format);
+    let (block_width, block_height) = format.block_dimensions();
+    if !header.width.is_multiple_of(block_width) || !header.height.is_multiple_of(block_height) {
+        bail!(
+            "{}x{} texels are no whole blocks of 4x4; cook it again with --force",
+            header.width,
+            header.height
+        );
+    }
     Ok(create_texture(
         gpu,
         &texture.logical_path,
         (header.width, header.height),
-        texture_format(header.pixel_format),
+        format,
         &mips,
     ))
 }

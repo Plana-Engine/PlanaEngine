@@ -196,7 +196,7 @@ pub fn append_to_file(target: &Path, bytes: &[u8]) -> Result<()> {
 /// The system frees it when its process ends, however that happens.
 #[derive(Debug)]
 pub struct ExclusiveFileLock {
-    _file: File,
+    file: File,
 }
 
 impl ExclusiveFileLock {
@@ -205,14 +205,14 @@ impl ExclusiveFileLock {
         let file = Self::open(path)?;
         file.lock()
             .map_err(|error| Self::cannot_lock(path, &error))?;
-        Ok(Self { _file: file })
+        Ok(Self { file })
     }
 
     /// `Refused` while another holds it.
     pub fn try_acquire(path: &Path) -> Result<Self> {
         let file = Self::open(path)?;
         match file.try_lock() {
-            Ok(()) => Ok(Self { _file: file }),
+            Ok(()) => Ok(Self { file }),
             Err(TryLockError::WouldBlock) => Err(Error::new(
                 ErrorCode::Refused,
                 format!("'{}' is held by another process", path_text(path)),
@@ -233,5 +233,13 @@ impl ExclusiveFileLock {
     }
     fn cannot_lock(path: &Path, error: &std::io::Error) -> Error {
         io_failed(format!("'{}' cannot be locked: {error}", path_text(path)))
+    }
+}
+
+/// Closing the file alone would leave the lock to a program that is being started at this moment and still has a copy
+/// of the open file.
+impl Drop for ExclusiveFileLock {
+    fn drop(&mut self) {
+        _ = self.file.unlock();
     }
 }
