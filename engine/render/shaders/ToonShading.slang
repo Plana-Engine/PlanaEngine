@@ -866,6 +866,11 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         const float LightBehind = saturate(dot(S.L, -S.V));
         Ambient *= lerp(float3(1.0, 1.0, 1.0), RampTint, 0.55 * (1.0 - 0.8 * LightBehind));
     }
+    if (Role == PartRoleHair) {
+        // Dark hair would lose its strands in one black mass.
+        const float Peak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
+        Ambient *= lerp(float3(1.0, 1.0, 1.0), RampTint, 0.6 * smoothstep(0.02, 0.2, Peak));
+    }
 
     // Light that reaches the shade comes from the sky, so the shade takes the sky's color at the light's own
     // brightness.

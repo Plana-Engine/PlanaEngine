@@ -474,7 +474,7 @@ impl GltfCookJob<'_> {
         key
     }
 
-    fn apply_sidecar(&mut self, index: usize, material: &mut Material) -> Result<()> {
+    fn apply_sidecar(&mut self, material: &mut Material) -> Result<()> {
         let rules = std::mem::take(&mut self.sidecar.materials);
         for rule in rules.iter().filter(|rule| rule.fits(&material.source_name)) {
             material.record = apply_material_rule(&rule.look_fields, &material.record, "")
@@ -484,12 +484,6 @@ impl GltfCookJob<'_> {
                     let key = self.request_sidecar_texture(file, texture);
                     material.textures[texture.slot] = Some(key);
                 }
-            }
-            if let Some(locks) = rule.hair_shade_locks {
-                let map =
-                    draw_hair_shade(locks, &self.read_uv_triangles(index)).context("hair_shade")?;
-                let key = self.request_drawn_map(map, "hair_shade", index);
-                material.textures[TextureSlot::ToonControl] = Some(key);
             }
         }
         self.sidecar.materials = rules;
@@ -571,11 +565,19 @@ impl GltfCookJob<'_> {
         if face.is_some() {
             material.record.part_role = PartRole::Face;
         }
-        self.apply_sidecar(index, &mut material)?;
-        let has_face_shade = material.record.shading_model == ShadingModel::Toon
-            && material.record.part_role == PartRole::Face;
+        self.apply_sidecar(&mut material)?;
+        let is_toon = material.record.shading_model == ShadingModel::Toon;
+        if is_toon
+            && material.record.part_role == PartRole::Hair
+            && material.textures[TextureSlot::ToonControl].is_none()
+        {
+            let map = draw_hair_shade(&self.read_uv_triangles(index));
+            let key = self.request_drawn_map(map, "hair_shade", index);
+            material.textures[TextureSlot::ToonControl] = Some(key);
+        }
         if let Some(face) = face
-            && has_face_shade
+            && is_toon
+            && material.record.part_role == PartRole::Face
             && material.textures[TextureSlot::FaceSdf].is_none()
         {
             match draw_face_shade(face.landmarks, &self.read_uv_triangles(index)) {
