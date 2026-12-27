@@ -960,17 +960,13 @@ bool TrajectoryTurns(const MotionTrajectoryQuery& Trajectory, f32 MinTurnDeg) no
 
 void BlendAirPose(EvaluationWorkItem& Item) {
     const AnimatorRuntimeComponent& Run = *Item.Run;
-    const LocomotionAdjustmentState& Motion = Item.Run->Locomotion;
-    if (!Item.AirStateClip.Clip || !Motion.HasLastEntity) {
+    if (!Item.AirStateClip.Clip) {
         return;
     }
-    const f32 VerticalSpeedMps = Item.SinceLastEvaluationSec > 0.0f
-        ? static_cast<f32>(Item.PositionOnGround.OffsetFrom(Motion.LastEntityWorld).y) / Item.SinceLastEvaluationSec
-        : Motion.LastVelocityMps.y;
     const AirPoseBlend Air = ComputeAirPoseBlend(
         Run.StateLocalTimeSec - Item.StateSettings->AirStartSec,
         Item.StateSettings->AirBlendSec,
-        VerticalSpeedMps,
+        Item.Input->VerticalSpeedMps,
         Item.StateSettings->AirRiseSpeedMps,
         Item.StateSettings->AirFallSpeedMps
     );
@@ -1009,9 +1005,7 @@ void BlendLandPose(EvaluationWorkItem& Item) {
 }
 
 f32 StateStartSec(const EvaluationWorkItem& Item) {
-    const LocomotionAdjustmentState& Motion = Item.Run->Locomotion;
-    const bool Falling = Motion.HasLastEntity && Item.PositionOnGround.OffsetFrom(Motion.LastEntityWorld).y < -1e-3f;
-    return Falling ? Item.StateSettings->FallStartSec : 0.0f;
+    return Item.Input->Falling ? Item.StateSettings->FallStartSec : 0.0f;
 }
 
 i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 PlaybackDeltaSec) {

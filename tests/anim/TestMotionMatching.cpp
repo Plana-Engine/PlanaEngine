@@ -1355,6 +1355,7 @@ JumpLanding LandFromJump(f32 SpeedMps) {
         Motion.AskedSpeedMps = Speed;
         Motion.LocomotionSpeedMps = Speed;
         Motion.OnGround = !InAir;
+        Motion.VerticalSpeedMps = InAir ? JumpUpMps - GravityMps2 * AirTimeSec : 0.0f;
         Motion.Posture = InAir ? anim::LocomotionAnimationState::Jumping : anim::LocomotionAnimationState::Grounded;
         World.ClearMessages();
         test::RunAnimationTick(Animation, World, Assets, Jobs, DeltaSec);

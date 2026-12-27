@@ -143,6 +143,10 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
             .Describe("Turn left to the asked facing; empty when the mover faces its move")
             .Field("Crouching", &LocomotionInputRuntimeComponent::Crouching)
             .Describe("The mover crouches")
+            .Field("Falling", &LocomotionInputRuntimeComponent::Falling)
+            .Describe("The mover left the ground without a jump, or is past the top of one")
+            .Field("VerticalSpeedMps", &LocomotionInputRuntimeComponent::VerticalSpeedMps)
+            .Describe("Speed up, or down when negative")
             .Build();
     return Description;
 }
