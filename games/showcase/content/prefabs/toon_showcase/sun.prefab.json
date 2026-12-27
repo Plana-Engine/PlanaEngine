@@ -55,8 +55,8 @@
           "Shine.MatCapStrength": 1.0,
           "Skin.BaseTint": [1.0, 0.93, 0.89],
           "Skin.FirstShadeAmountRatio": 0.56,
-          "Skin.FirstShadeTint": [0.86, 0.62, 0.63],
-          "Skin.SecondShadeTint": [0.72, 0.56, 0.7],
+          "Skin.FirstShadeTint": [0.8, 0.53, 0.54],
+          "Skin.SecondShadeTint": [0.66, 0.48, 0.6],
           "SkinGlow.Strength": 0.12
         }
       }

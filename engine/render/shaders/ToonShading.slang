@@ -678,6 +678,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         const float Pile = Darkness * RoughOnly * Globals.GetFabricSheenStrength();
         Diffuse *= 1.0 + Pile * 2.4 * smoothstep(-0.2, 0.9, NdotL);
         SurfaceColor *= 1.0 + Pile * 0.8;
+        Diffuse *= 1.0 + Darkness * FabricSmoothness * LookBlend * 0.5 * RampLit;
     }
 
     if (Role == PartRoleHair && HasFaceFrame && Globals.GetHairFineStrandStrength() > 0.0) {
@@ -717,7 +718,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             const float3 FoldN = normalize(lerp(S.GeomN, S.N, 0.6));
             const float TowardLight = dot(FoldN, normalize(S.V + S.L * 0.6));
             const float Shine =
-                0.55 * smoothstep(0.88, 0.97, TowardLight) + 0.45 * smoothstep(0.965, 0.98, TowardLight);
+                0.55 * smoothstep(0.88, 0.96, TowardLight) + 0.45 * smoothstep(0.962, 0.974, TowardLight);
             const float Peak = max(max(S.BaseColor.r, S.BaseColor.g), max(S.BaseColor.b, 0.02));
             const float3 Tint = lerp(ToonHighlightTint(S.BaseColor), S.BaseColor / Peak, 0.6);
             Specular = Tint * (Shine * FabricSmoothness * Globals.GetFabricSheenStrength() *
@@ -854,6 +855,11 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float EffectiveAo = S.Ao * PermanentShadow;
     float3 Ambient = lerp(SurfaceColor, SurfaceColor * BaseTint, RampLit) * AmbientLight *
                      (lerp(1.0, EffectiveAo, 0.5) * ScreenAo);
+    if (Role == PartRoleFace || Role == PartRoleSkin) {
+        // The sky alone would fill the drawn shade of pale skin until it is hardly seen.
+        const float LightBehind = saturate(dot(S.L, -S.V));
+        Ambient *= lerp(float3(1.0, 1.0, 1.0), RampTint, 0.55 * (1.0 - 0.8 * LightBehind));
+    }
 
     // Light that reaches the shade comes from the sky, so the shade takes the sky's color at the light's own
     // brightness.
