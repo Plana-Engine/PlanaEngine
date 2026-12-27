@@ -133,7 +133,7 @@ mod launches {
     use plana_editor::next_run::take_over_mark;
 
     use super::{MILL, has_line, pick_mill, yard_beside_mill};
-    use crate::yard::{POST, Yard};
+    use crate::yard::POST;
 
     #[test]
     fn the_editor_ends_once_the_one_with_the_other_game_is_up() {
