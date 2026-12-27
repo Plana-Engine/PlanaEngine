@@ -397,7 +397,6 @@ impl AssetManager {
     pub fn inspect(&self) -> Json {
         let state = self.state();
         let mut report = json_object! {
-            "Subsystem": "plana_asset::AssetManager",
             "ManifestRoutes": state.cooked_assets.len(),
             "ModelPrefabs": state.models.len(),
             "PendingAsyncLoads": state.tables.count_loading(),

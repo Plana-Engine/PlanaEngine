@@ -73,11 +73,11 @@ pub struct StoppedPlay {
     pub skipped_entities: Vec<Uuid>,
 }
 
-pub(super) fn empty_scene(name: &str, required_game: &str) -> Json {
+pub(super) fn empty_scene(name: &str, required_game: Option<&str>) -> Json {
     let mut scene = json_object! {
         "SchemaVersion": SCHEMA_VERSION, "SceneName": name, "Entities": Json::array(),
     };
-    if !required_game.is_empty() {
+    if let Some(required_game) = required_game {
         scene.set("RequiredGameModule", required_game);
     }
     scene
@@ -120,7 +120,7 @@ impl Runtime {
         let file = SceneFile {
             path: None,
             text: String::new(),
-            root: empty_scene(name, ""),
+            root: empty_scene(name, None),
         };
         self.open_with_edits(file, SceneEditSet::default())
             .map(|_| ())
@@ -138,7 +138,7 @@ impl Runtime {
             None => SceneFile {
                 path: None,
                 text: String::new(),
-                root: empty_scene("", ""),
+                root: empty_scene("", None),
             },
         };
         self.open_with_edits(file, edits)
@@ -159,11 +159,14 @@ impl Runtime {
 
     pub(super) fn scene_file(&self, path: Option<String>, text: String) -> Result<SceneFile> {
         let root = match &path {
-            None => empty_scene(&self.world.scene_name, &self.world.required_game_module),
+            None => empty_scene(
+                &self.world.scene_name,
+                self.world.required_game_module.as_deref(),
+            ),
             Some(path) if is_effect_file(path) => {
                 parse_effect(path, text.as_bytes())?;
                 let name = path.rsplit('/').next().unwrap_or_default();
-                empty_scene(name.trim_end_matches(EFFECT_SUFFIX), "")
+                empty_scene(name.trim_end_matches(EFFECT_SUFFIX), None)
             }
             Some(path) => {
                 let mut root = Json::parse(text.as_bytes())
@@ -353,9 +356,11 @@ impl Runtime {
     }
 
     pub(super) fn warn_about_missing_game(&self) {
-        let required = &self.world.required_game_module;
+        let Some(required) = self.world.required_game_module.as_deref() else {
+            return;
+        };
         let running = self.game_name();
-        if required.is_empty() || running == Some(required) {
+        if running == Some(required) {
             return;
         }
         let running = match running {

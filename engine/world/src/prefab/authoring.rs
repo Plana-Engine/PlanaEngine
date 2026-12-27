@@ -126,8 +126,8 @@ pub fn build_prefab_from_entities(source: &World, root: EntityId) -> Result<Json
     }
 
     let mut prefab = json_object! { "SchemaVersion": SCHEMA_VERSION, "Entities": entries };
-    if !source.required_game_module.is_empty() {
-        prefab.set("RequiredGameModule", &source.required_game_module);
+    if let Some(module) = &source.required_game_module {
+        prefab.set("RequiredGameModule", module);
     }
     drop_default_fields(source, &mut prefab);
     Ok(prefab)
