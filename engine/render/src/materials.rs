@@ -102,11 +102,15 @@ impl MaterialTable {
     }
 
     /// Writes the changes of this frame.
-    pub fn upload(&mut self, gpu: &Gpu) -> &wgpu::Buffer {
+    pub fn upload(&mut self, gpu: &Gpu) {
         if std::mem::replace(&mut self.uploaded_revision, self.revision) != self.revision {
             let data: Vec<_> = self.entries.iter().map(|entry| entry.data).collect();
             self.buffer.write(gpu, &data);
         }
+    }
+
+    /// As of the last `upload`.
+    pub fn uploaded(&self) -> &wgpu::Buffer {
         &self.buffer.buffer
     }
 

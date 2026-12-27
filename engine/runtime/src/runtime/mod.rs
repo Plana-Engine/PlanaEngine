@@ -86,6 +86,7 @@ pub use self::capture::CAPTURE_VERSION;
 pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats};
 pub use self::frame_times::{FrameTimes, RepeatedTime, TimedFrame};
+pub(crate) use self::graphics::find_shader_compiler_of;
 pub use self::graphics::{FrameRecording, PictureSink};
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
@@ -275,6 +276,7 @@ impl Runtime {
         }
         runtime.watch_ui_files();
         runtime.watch_asset_sources();
+        runtime.watch_shaders();
         runtime.pace.last_frame = Instant::now();
         info!(
             "Initialized Runtime ({}, dt={:.4}s)",
