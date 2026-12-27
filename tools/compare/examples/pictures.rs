@@ -164,7 +164,6 @@ fn make_scene(from: &Json) -> RenderScene {
     if bone_count > 0 {
         let slice = BonePaletteSlice {
             pose_key: 1,
-            revision: 1,
             offset: 0,
             count: bone_count,
         };

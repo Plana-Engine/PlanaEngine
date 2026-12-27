@@ -275,6 +275,18 @@ fn wind_pushes_hanging_hair_downwind() {
 }
 
 #[test]
+fn a_headwind_blows_hair_to_the_back_whichever_way_the_character_faces() {
+    let springs = only(vec![hair(&swing(0.3, 0.0, 0.4))]);
+    let mut swinging = Swinging::new(&springs);
+    swinging.step.headwind_strength = 1.0;
+    swinging.step.entity_rotation = Quat::angle_axis(PI / 2.0, Vec3::UP);
+    swinging.run(240);
+    let moved = swinging.position(HAIR_D) - swinging.rest_position(HAIR_D);
+    assert!(moved.dot(Vec3::FORWARD) < -0.03);
+    assert_near(moved.x, 0.0, 1e-4);
+}
+
+#[test]
 fn the_wind_depends_only_on_the_time_and_the_place_along_it() {
     let mut wind = SpringBoneWind {
         direction: Vec3::new(2.0, 0.0, 0.0),

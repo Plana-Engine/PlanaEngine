@@ -44,6 +44,7 @@ cargo run --release -p plana_compare --example animation scratch/compare/animati
 
 A strand of hair that just touches the body can turn by a degree from one rounding step in its position, so a few `model` results of the VRM model may be off.
 A graph with `MovingLandLeaveSec` leaves the landing of a running jump early when the character is asked to stop or to walk; C++ does not know the field and plays the landing to its end.
+For the comparison, `humanoid_motion_matching.animgraph.json` comes from the C++ checkout.
 
 The pictures of the two renderers, in scenes that `compare_pictures.py` describes, with the C++ picture, the Rust one and 16 times their difference side by side in `scratch/compare/drawn` (the C++ checkout is configured as headless-release; `cooked` is a content folder into which `plana_cooker` cooked the models that the scenes name):
 
