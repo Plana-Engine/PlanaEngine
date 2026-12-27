@@ -1297,6 +1297,7 @@ dependencies = [
  "plana_particles",
  "plana_platform",
  "plana_runtime",
+ "plana_weather",
  "plana_world",
 ]
 

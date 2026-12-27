@@ -56,6 +56,17 @@ const RAPIER: &str = "physics.";
 /// The modules that ask physics.
 const USE_BODIES: &[&str] = &["ai.", "navigation.", "gameplay.step_camera_rigs"];
 
+fn make_engine(files: &Arc<FileSystem>, assets: &Arc<AssetManager>) -> (World, Scheduler) {
+    let (mut world, mut systems) =
+        make_world(1, files, assets, None).expect("an engine that starts");
+    // The runtime does not have the weather yet.
+    if !systems.has("weather.update") {
+        plana_weather::register_types(&mut world);
+        plana_weather::add_systems(&mut systems);
+    }
+    (world, systems)
+}
+
 fn stage_named(name: &str) -> SystemStage {
     SystemStage::from_name(name).expect("a stage that both engines have")
 }
@@ -506,8 +517,7 @@ impl Comparison {
 
     /// `system` is `None` for a whole tick.
     fn run(&mut self, tick: u64, system: Option<(&str, SystemStage)>, before: &State, cpp: &State) {
-        let (mut world, mut systems) =
-            make_world(1, &self.files, &self.assets, None).expect("an engine that starts");
+        let (mut world, mut systems) = make_engine(&self.files, &self.assets);
         let name = system.map_or(WHOLE_TICK, |(name, _)| name);
         let mut faults = load_state(&mut world, before);
         if system.is_none() || USE_BODIES.iter().any(|module| name.starts_with(module)) {
@@ -634,7 +644,7 @@ fn main() -> ExitCode {
         ..FileSystemConfig::default()
     }));
     let assets = Arc::new(AssetManager::new(files.clone()));
-    let (_, systems) = make_world(1, &files, &assets, None).expect("an engine that starts");
+    let (_, systems) = make_engine(&files, &assets);
     let ported = system_names(&systems).filter(|name| !name.starts_with(RAPIER));
     let mut comparison = Comparison {
         ported: ported.collect(),

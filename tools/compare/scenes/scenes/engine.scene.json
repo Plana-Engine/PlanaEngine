@@ -281,6 +281,18 @@
           "YawDeg": 45
         }
       }
+    },
+    {
+      "Name": "Storm",
+      "Components": {
+        "Weather": {
+          "ChangeSec": 1.5,
+          "CloudCoverRatio": 0.9,
+          "LightningsPerSec": 0.4,
+          "RainPerHourMm": 20,
+          "WindSpeedMps": 12
+        }
+      }
     }
   ]
 }
