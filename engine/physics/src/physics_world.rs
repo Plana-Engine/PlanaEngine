@@ -196,6 +196,9 @@ impl PhysicsWorld {
             .collect()
     }
 
+    pub(crate) fn last_step(&self) -> Duration {
+        self.last_step
+    }
     pub fn total_body_count(&self) -> usize {
         self.rapier().bodies.len()
     }

@@ -7,6 +7,8 @@ mod character_step;
 pub mod components;
 mod contacts;
 mod convert;
+mod draw;
+mod inspect;
 pub mod layers;
 mod limbs;
 pub mod physics_world;

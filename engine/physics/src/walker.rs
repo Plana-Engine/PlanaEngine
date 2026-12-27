@@ -77,6 +77,10 @@ fn slope_limit_rad(controller: &CharacterController) -> Real {
 }
 
 impl Character {
+    pub fn is_standing(&self) -> bool {
+        self.stands_on.is_some()
+    }
+
     fn capsule(&self) -> Capsule {
         capsule_of(&self.controller, self.is_crouching)
     }

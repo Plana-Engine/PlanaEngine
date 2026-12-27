@@ -25,6 +25,7 @@ use crate::components::{
     RigidBodyRuntime, Sensor, SensorEnteredMessage, SensorExitedMessage, SensorRuntime,
 };
 use crate::convert::{position_of, quat_of, vec3_of};
+use crate::draw::debug_draw;
 use crate::layers::{DEFAULT_LAYER, Layers, PhysicsLayersParams};
 use crate::physics_world::PhysicsWorld;
 use crate::ragdoll::{Ragdoll, RagdollRuntime};
@@ -83,6 +84,9 @@ pub(crate) fn add(scheduler: &mut Scheduler) {
         .named("physics.sync_to_world")
         .after("physics.step")
         .in_pause(WhilePaused::RunsInAnyPause);
+    scheduler
+        .add(SystemStage::Extract, debug_draw)
+        .named("physics.debug_draw");
 }
 
 type ColliderParts = (
@@ -292,12 +296,18 @@ fn read_wanted(
     }
 }
 
+#[derive(SystemParam)]
+#[system_param(key = PhysicsKey)]
+struct Pushes<'w> {
+    impulses: Taker<'w, BodyImpulseRequest>,
+    waters: Taker<'w, BodyBuoyancyRequest>,
+}
+
 fn step(
     mut physics: SrvMut<PhysicsWorld>,
     time: Res<FixedTime>,
     entities: &Entities,
-    mut impulses: Taker<BodyImpulseRequest>,
-    mut waters: Taker<BodyBuoyancyRequest>,
+    mut pushes: Pushes,
     mut contacts: MessageWriter<CollisionMessage>,
     characters: Characters,
     sensors: Sensors,
@@ -305,13 +315,13 @@ fn step(
     if time.delta_sec <= 0.0 {
         return;
     }
-    for impulse in impulses.take() {
+    for impulse in pushes.impulses.take() {
         if let Some(entity) = entities.resolve(&impulse.target) {
             physics.add_impulse(entity, impulse.impulse_ns);
         }
     }
     let mut floated = Vec::new();
-    for water in waters.take() {
+    for water in pushes.waters.take() {
         if let Some(entity) = entities.resolve(&water.target) {
             floated.extend(physics.simulation.float(entity, &water, time.delta_sec));
         }

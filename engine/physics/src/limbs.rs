@@ -110,24 +110,24 @@ const fn swing_twist(
     limits: Limits,
     parent_axis: Vec3,
     child_axis: Vec3,
-) -> Option<LimbJoint> {
-    Some(LimbJoint {
+) -> LimbJoint {
+    LimbJoint {
         parent,
         limits,
         parent_axis,
         child_axis,
         secondary_axis: FORWARD,
-    })
+    }
 }
 
-const fn hinge(parent: usize, limits: Limits, axis: Vec3, secondary: Vec3) -> Option<LimbJoint> {
-    Some(LimbJoint {
+const fn hinge(parent: usize, limits: Limits, axis: Vec3, secondary: Vec3) -> LimbJoint {
+    LimbJoint {
         parent,
         limits,
         parent_axis: axis,
         child_axis: axis,
         secondary_axis: secondary,
-    })
+    }
 }
 
 const fn upper_arm(side: f32, bone: BoneId, end_bone: BoneId) -> Limb {
@@ -141,7 +141,7 @@ const fn upper_arm(side: f32, bone: BoneId, end_bone: BoneId) -> Limb {
         end: Vec3::new(side * 0.46, 1.44, 0.0),
         mass_share: 0.05,
         radius_m: |it| it.upper_arm_radius_m,
-        joint: swing_twist(CHEST, SHOULDER, at_ease, outward),
+        joint: Some(swing_twist(CHEST, SHOULDER, at_ease, outward)),
     }
 }
 
@@ -154,7 +154,7 @@ const fn lower_arm(parent: usize, axis: Vec3, outward: Vec3, bone: BoneId, end: 
         end: Vec3::new(outward.x * 0.72, 1.44, 0.0),
         mass_share: 0.03,
         radius_m: |it| it.lower_arm_radius_m,
-        joint: hinge(parent, ELBOW, axis, outward),
+        joint: Some(hinge(parent, ELBOW, axis, outward)),
     }
 }
 
@@ -168,7 +168,7 @@ const fn upper_leg(x: f32, bone: BoneId, end_bone: BoneId) -> Limb {
         end: Vec3::new(x, 0.50, 0.0),
         mass_share: 0.09,
         radius_m: |it| it.upper_leg_radius_m,
-        joint: swing_twist(HIPS, HIP, at_ease, DOWN),
+        joint: Some(swing_twist(HIPS, HIP, at_ease, DOWN)),
     }
 }
 
@@ -181,7 +181,7 @@ const fn lower_leg(parent: usize, x: f32, bone: BoneId, end_bone: BoneId) -> Lim
         end: Vec3::new(x, 0.08, 0.0),
         mass_share: 0.06,
         radius_m: |it| it.lower_leg_radius_m,
-        joint: hinge(parent, KNEE, LEFT, DOWN),
+        joint: Some(hinge(parent, KNEE, LEFT, DOWN)),
     }
 }
 
@@ -205,7 +205,12 @@ const LIMBS: [Limb; LIMB_COUNT] = [
         end: Vec3::new(0.0, 1.50, 0.0),
         mass_share: 0.26,
         radius_m: |it| it.torso_radius_m,
-        joint: swing_twist(HIPS, SPINE, Vec3::new(0.0, 0.990_268_05, -0.139_173_1), UP),
+        joint: Some(swing_twist(
+            HIPS,
+            SPINE,
+            Vec3::new(0.0, 0.990_268_05, -0.139_173_1),
+            UP,
+        )),
     },
     Limb {
         bone: BoneId::Head,
@@ -215,7 +220,7 @@ const LIMBS: [Limb; LIMB_COUNT] = [
         end: Vec3::new(0.0, 1.72, 0.0),
         mass_share: 0.08,
         radius_m: |it| it.head_radius_m,
-        joint: swing_twist(CHEST, NECK, UP, UP),
+        joint: Some(swing_twist(CHEST, NECK, UP, UP)),
     },
     upper_arm(-1.0, BoneId::LeftUpperArm, BoneId::LeftLowerArm),
     lower_arm(
@@ -458,14 +463,6 @@ impl ActiveRagdoll {
         let chest = self.poses[CHEST].position;
         chest.offset_from(self.hips().position).to_f32()
     }
-
-    pub fn radius_m(&self, limb: usize) -> f32 {
-        (LIMBS[limb].radius_m)(&self.component)
-    }
-}
-
-pub(crate) fn parent_of(limb: usize) -> Option<usize> {
-    Some(LIMBS[limb].joint.as_ref()?.parent)
 }
 
 /// The speed a push gives every limb. Shares by mass start them all at one speed, so that a push does not spin the body

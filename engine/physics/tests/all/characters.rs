@@ -151,7 +151,8 @@ fn input_and_external_control_need_a_controller() {
     for name in ["CharacterMoveInput", "CharacterExternalControl"] {
         let components = format!(r#"{{"Transform": {{}}, "{name}": {{}}}}"#);
         let components = Json::parse(components.as_bytes()).unwrap();
-        let error = (walk.stage.world).find_rule_errors(None, &components, &[]);
+        let checked = (walk.stage.world).check_rules_after(None, &components, &[]);
+        let error = checked.unwrap_err().message;
         assert!(
             error.contains(&format!("{name} needs CharacterController")),
             "{error}"

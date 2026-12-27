@@ -1,7 +1,11 @@
 //! How bodies move, sleep, wake and follow what is written over them.
 
+use std::f32::consts::FRAC_PI_2;
+
 use log::Level;
+use plana_core::NamedEnum;
 use plana_core::asset_path::MeshPath;
+use plana_core::json::Json;
 use plana_core::logging::capture;
 use plana_core::math::{Quat, Vec3};
 use plana_core::string_id::StringId;
@@ -9,11 +13,14 @@ use plana_physics::components::{
     BodyMotionKind, Collider, ColliderShapeKind, LockedAxes, RigidBody, RigidBodyRuntime,
 };
 use plana_physics::layers::DEBRIS_LAYER;
+use plana_physics::physics_world::PhysicsWorld;
 use plana_physics::queries::Raycast;
 use plana_physics::requests::{SetBodyVelocityRequest, TeleportRequest};
 use plana_physics::surface::SurfaceType;
 use plana_world::components::Transform;
+use plana_world::debug_draw::{DebugDraw, DebugDrawParams, DebugLine};
 use plana_world::entity::EntityId;
+use plana_world::system::SystemStage;
 
 use crate::{Stage, assert_near, ball_of, box_of, place};
 
@@ -516,4 +523,80 @@ fn an_enormous_body_is_still_made_and_pushed() {
             }
         }
     }
+}
+
+fn draw(stage: &mut Stage) -> Vec<DebugLine> {
+    let params = DebugDrawParams {
+        physics_colliders: true,
+        ..DebugDrawParams::default()
+    };
+    stage.world.set_resource(params);
+    (stage.scheduler)
+        .run_stage(SystemStage::Extract, &mut stage.world)
+        .unwrap();
+    let lines = stage.world.service::<DebugDraw>().unwrap();
+    lines.lines().to_vec()
+}
+
+#[test]
+fn a_tilted_cylinder_is_drawn_around_its_own_axis() {
+    let mut stage = Stage::new();
+    let pipe = Collider {
+        shape: ColliderShapeKind::Cylinder,
+        radius_m: 0.5,
+        cylinder_half_height_m: 1.0,
+        ..Collider::default()
+    };
+    let center = [3.0, 2.0, -1.0];
+    let pipe = stage.spawn(center, pipe);
+    let onto_z = Quat::angle_axis(FRAC_PI_2, Vec3::RIGHT);
+    stage.edit(pipe, |transform| transform.rotation = onto_z);
+    stage.step(1);
+    let lines = draw(&mut stage);
+    assert_eq!(lines.len(), 2 * 32 + 8);
+    let mut side_count = 0;
+    for line in lines {
+        for end in [line.start, line.end] {
+            let out = end.offset_from(place(center));
+            assert_near(out.z.abs(), 1.0, 1e-4);
+            assert_near(out.x.hypot(out.y), 0.5, 1e-4);
+        }
+        let along = line.end.offset_from(line.start);
+        if along.z.abs() > 1.0 {
+            side_count += 1;
+            assert_near(along.x.hypot(along.y), 0.0, 1e-4);
+        }
+    }
+    assert_eq!(side_count, 8);
+}
+
+#[test]
+fn every_kind_of_shape_is_drawn_and_inspected() {
+    let mut stage = Stage::new();
+    let mesh = MeshPath::from_text("engine://primitives/ramp");
+    for (x, (_, shape)) in ColliderShapeKind::ALL.iter().enumerate() {
+        let mut one = Stage::new();
+        let collider = Collider {
+            shape: *shape,
+            mesh_asset_path: mesh.clone(),
+            ..Collider::default()
+        };
+        one.spawn([x as f64, 0.0, 0.0], collider);
+        one.step(1);
+        assert!(draw(&mut one).len() >= 9, "{shape:?}");
+    }
+    let body = crate_at(&mut stage, [0.0, 5.0, 0.0]);
+    let hero = stage.spawn_character([5.0, 0.0, 0.0]);
+    stage.step(1);
+    let physics = stage.world.service::<PhysicsWorld>().unwrap();
+    let shown = physics.inspect(&stage.world);
+    assert_eq!(*shown.get("TotalBodies"), Json::from(2));
+    assert_eq!(
+        *shown.get("Characters").at(0).get("State"),
+        Json::from("Falling")
+    );
+    let shown = physics.inspect_entity(&stage.world, body);
+    assert_eq!(*shown.get("RigidBody").get("Layer"), Json::from("default"));
+    let shown = physics.inspect_entity(&stage.world, hero);
+    assert_eq!(*shown.get("Character").get("Grounded"), Json::from(false));
 }

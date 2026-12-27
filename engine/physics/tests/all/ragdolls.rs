@@ -352,7 +352,7 @@ fn a_ragdoll_replays_the_same_from_a_snapshot() {
     };
     let first = play_on(&mut fall);
     fall.stage.world.restore_snapshot(&saved).unwrap();
-    assert!(play_on(&mut fall) == first);
+    assert_eq!(play_on(&mut fall), first);
 }
 
 fn water_at(stage: &Stage, entity: EntityId, level_m: f64) -> BodyBuoyancyRequest {
