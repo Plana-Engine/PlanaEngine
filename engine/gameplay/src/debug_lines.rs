@@ -10,7 +10,7 @@ use plana_physics::character::{CharacterController, CharacterMoveInput};
 use plana_world::components::{GlobalTransform, GlobalVisibility, Transform};
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
 use plana_world::entity::EntityId;
-use plana_world::query::Query;
+use plana_world::query::{Query, With};
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
 use plana_world::time::FrameTime;
@@ -43,18 +43,20 @@ fn draw_skeletons(
     mut lines: SrvMut<DebugDraw>,
     poses: ShownPoses,
     caches: Query<&AnimationCacheRuntime>,
-    characters: Query<(
-        EntityId,
-        &SkinnedMesh,
-        &GlobalTransform,
-        Option<&GlobalVisibility>,
-        Option<&FootPlacementRuntime>,
-    )>,
+    characters: Query<
+        (
+            EntityId,
+            &GlobalTransform,
+            Option<&GlobalVisibility>,
+            Option<&FootPlacementRuntime>,
+        ),
+        With<SkinnedMesh>,
+    >,
 ) {
     if !params.humanoid_skeleton {
         return;
     }
-    for (entity, _, transform, visibility, feet) in &characters {
+    for (entity, transform, visibility, feet) in &characters {
         let joints = poses.model_matrices(entity);
         let bound = caches
             .get(poses.owner(entity))
@@ -221,7 +223,7 @@ fn draw_player_starts(
     params: Res<DebugDrawParams>,
     time: Res<FrameTime>,
     mut lines: SrvMut<DebugDraw>,
-    starts: Query<(&PlayerStart, &Transform)>,
+    starts: Query<&Transform, With<PlayerStart>>,
 ) {
     if !params.player_starts || time.scene_started {
         return;
@@ -230,7 +232,7 @@ fn draw_player_starts(
     let radius_m = shape.capsule_radius_m;
     let half_height_m = radius_m + shape.standing_cylinder_half_height_m;
     let style = LineStyle::color(Vec4::new(0.35, 0.55, 1.0, 1.0));
-    for (_, start) in &starts {
+    for start in &starts {
         let center = start.position.translated(Vec3::UP * half_height_m);
         // Up close, or from inside, the lines only cross the view (a player's camera often stands at a start).
         if center.distance_to(lines.view_origin) < f64::from(2.0 * half_height_m) {

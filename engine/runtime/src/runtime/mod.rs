@@ -4,8 +4,10 @@ mod input;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;
+mod player_files;
 mod replay;
 mod restart;
+mod restore_save;
 mod saves;
 mod scene_files;
 mod scenes;
@@ -298,8 +300,8 @@ impl Runtime {
     pub fn config(&self) -> &RuntimeConfig {
         &self.config
     }
-    pub fn game_name(&self) -> &str {
-        self.game.as_ref().map_or("", |game| game.name())
+    pub fn game_name(&self) -> Option<&str> {
+        self.game.as_ref().map(|game| game.name())
     }
     pub fn files(&self) -> &FileSystem {
         &self.files

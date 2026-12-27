@@ -27,7 +27,8 @@ pub const DEFAULT_PERSON: PersonId = PersonId(Uuid {
 #[derive(Clone, Debug, Default)]
 pub struct RecordedStart {
     pub tick: u64,
-    pub scene_path: String,
+    /// `None` for a scene made empty.
+    pub scene_path: Option<String>,
     pub scene: Json,
     pub instance_edits: SceneEditSet,
     /// The save game or Fast Restart that was loaded into the scene.
@@ -39,8 +40,8 @@ pub struct RecordedStart {
     pub local_players: u32,
     /// Who played at slot 0.
     pub person: PersonId,
-    pub game_state: StringId,
-    pub game_pause: StringId,
+    pub game_state: Option<StringId>,
+    pub game_pause: Option<StringId>,
     pub save_slots: Vec<SaveSlotItem>,
     /// The game resources that outlive a scene.
     pub kept_resources: Json,
@@ -76,8 +77,8 @@ pub struct PlayRecording {
     pub replayed_changes: Vec<AtTick<OutsideChange>>,
     pub unreplayable_changes: Vec<AtTick<String>>,
     pub tick_sec: f64,
-    /// Empty for a run without a game.
-    pub game: String,
+    /// `None` for a run without a game.
+    pub game: Option<String>,
     /// By path, as 16 hexadecimal digits.
     pub prefab_hashes: Json,
     pub end_state_hash: Option<String>,
@@ -136,10 +137,11 @@ fn object(reader: &JsonObjectReader, key: &str) -> Result<Json> {
 
 impl RecordedStart {
     fn read(reader: &JsonObjectReader) -> Result<Self> {
-        let name = |key| -> Result<StringId> {
+        let name = |key| -> Result<Option<StringId>> {
             let name: Option<String> = reader.get(key)?;
-            Ok(name.map(|name| StringId::new(&name)).unwrap_or_default())
+            Ok(name.and_then(|name| StringId::named(&name)))
         };
+        let scene_path: String = reader.required("ScenePath")?;
         let local_players = reader.get_or("StartLocalPlayers", 1)?;
         if !(1..=MAX_PLAYER_SLOTS as u32).contains(&local_players) {
             let expected = format!("must be 1 to {MAX_PLAYER_SLOTS}");
@@ -157,7 +159,7 @@ impl RecordedStart {
         };
         Ok(Self {
             tick: check_tick(reader, "StartTick", reader.required("StartTick")?)?,
-            scene_path: reader.required("ScenePath")?,
+            scene_path: Some(scene_path).filter(|path| !path.is_empty()),
             scene: object(reader, "StartScene")?,
             instance_edits: SceneEditSet::from_json(&object(reader, "StartInstanceEdits")?)
                 .map_err(|error| reader.error("StartInstanceEdits", error))?,
@@ -187,15 +189,15 @@ impl PlayRecording {
         let replayed = self.replayed_changes.iter();
         let mut root = json_object! {
             "SchemaVersion": SCHEMA_VERSION,
-            "ScenePath": &start.scene_path,
+            "ScenePath": start.scene_path.as_deref().unwrap_or_default(),
             "StartScene": start.scene.clone(),
             "StartInstanceEdits": start.instance_edits.to_json(),
             "StartSave": start.save.clone().unwrap_or(Json::Null),
             "StartUiScreens": start.ui_screens.clone(),
             "Tuning": start.tuning.clone(),
             "RandomSeed": start.random_seed,
-            "StartGameState": start.game_state.text(),
-            "StartGamePause": start.game_pause.text(),
+            "StartGameState": start.game_state.map_or("", StringId::text),
+            "StartGamePause": start.game_pause.map_or("", StringId::text),
             "StartSaveSlots": start.save_slots.to_json(FieldFilter::All),
             "StartKeptResources": start.kept_resources.clone(),
             "FixedTimestepSec": self.tick_sec,
@@ -203,7 +205,7 @@ impl PlayRecording {
             "StartLocalPlayers": start.local_players,
             "StartPerson": start.person.to_string(),
             "TickCount": self.ticks.tick_count(),
-            "GameModule": &self.game,
+            "GameModule": self.game.as_deref().unwrap_or_default(),
             "EndStateHash": self.end_state_hash.as_deref().unwrap_or_default(),
             "UnreplayableChanges": unreplayable_changes_to_json(&self.unreplayable_changes),
             "ReplayedChanges": Json::Array(replayed.map(AtTick::to_json).collect()),
@@ -251,7 +253,9 @@ impl PlayRecording {
                     })
                 })?,
                 tick_sec,
-                game: reader.get_or_default("GameModule")?,
+                game: reader
+                    .get::<String>("GameModule")?
+                    .filter(|game| !game.is_empty()),
                 prefab_hashes: reader.find("Prefabs").cloned().unwrap_or_else(Json::object),
                 end_state_hash: reader
                     .get::<String>("EndStateHash")?

@@ -35,6 +35,16 @@ impl StringId {
         Self(hash)
     }
 
+    /// `None` for an empty text.
+    pub fn named(text: &str) -> Option<Self> {
+        (!text.is_empty()).then(|| Self::new(text))
+    }
+
+    /// `None` for the empty id.
+    pub fn non_empty(self) -> Option<Self> {
+        (!self.is_empty()).then_some(self)
+    }
+
     pub fn value(self) -> u64 {
         self.0
     }

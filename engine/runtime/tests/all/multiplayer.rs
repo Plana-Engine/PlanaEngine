@@ -372,7 +372,7 @@ fn everyone_plays_the_scene_the_host_chooses() {
     table.frames(30);
     let left = table.guest.multiplayer();
     assert_eq!(left.state, MultiplayerState::Offline);
-    assert_eq!(left.end_reason, StringId::new("Left"));
+    assert_eq!(left.end_reason, StringId::named("Left"));
     assert!(table.guest.world.entities().is_host());
     let before = table.guest.place_of(BEN).x;
     table.guest.stick = Vec2::new(1.0, 0.0);

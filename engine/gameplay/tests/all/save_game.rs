@@ -125,7 +125,7 @@ fn a_save_is_checked_against_the_game_before_anything_changes() {
     world.resource_mut::<Progress>().unwrap().keys_found = 4;
     let contents = read(valid(), &world).unwrap();
     assert_eq!(contents.scene.as_str(), SCENE);
-    assert_eq!(contents.game_state, id("Playing"));
+    assert_eq!(contents.game_state, Some(id("Playing")));
     assert_eq!(progress(&world).keys_found, 4);
     for set in contents.game_resources {
         set(&mut world);
@@ -301,8 +301,8 @@ fn a_fast_restart_into_a_changed_build_keeps_the_rest_and_says_what_it_dropped()
     assert!(read(written.clone(), &new).is_err());
     let contents = save_game_from_json(written, &new, SaveScope::FastRestart).unwrap();
     assert_eq!((contents.run.tick, contents.run.paused), (77, true));
-    assert_eq!(contents.game_state, id("Playing"));
-    assert!(contents.game_pause.is_empty());
+    assert_eq!(contents.game_state, Some(id("Playing")));
+    assert_eq!(contents.game_pause, None);
     let dropped: Vec<_> = contents.dropped.iter().map(String::as_str).collect();
     let [angle, code, inventory, pause] = dropped[..] else {
         panic!("{dropped:?}")

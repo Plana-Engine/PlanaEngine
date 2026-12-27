@@ -5,7 +5,6 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::string_id::StringId;
 use plana_core::uuid::{Uuid, hash_string64};
 use plana_gameplay::game_state::{GameState, GameStateChangeRequest, SceneLoadRequest};
 use plana_gameplay::player::MAX_PLAYER_SLOTS;
@@ -21,7 +20,7 @@ use plana_world::world::World;
 
 use super::Runtime;
 use super::particle_edits::{EFFECT_SUFFIX, is_effect_file, parse_effect};
-use super::saves::restore_save;
+use super::restore_save::restore_save;
 use super::scene_files::{SceneInFiles, find_authored_root, is_prefab_file};
 use crate::entity_bounds::measure_entities;
 use crate::players::{join_player, remove_local_player};
@@ -270,7 +269,7 @@ impl Runtime {
     fn navigation_file(&self, scene: &str) -> String {
         format!(
             "cooked://navigation/{:016x}/{:016x}.navmesh",
-            hash_string64(self.game_name()),
+            hash_string64(self.game_name().unwrap_or_default()),
             hash_string64(scene)
         )
     }
@@ -323,13 +322,12 @@ impl Runtime {
     pub(super) fn warn_about_missing_game(&self) {
         let required = &self.world.required_game_module;
         let running = self.game_name();
-        if required.is_empty() || required == running {
+        if required.is_empty() || running == Some(required) {
             return;
         }
-        let running = if running.is_empty() {
-            "no game module is attached".to_owned()
-        } else {
-            format!("'{running}' is attached")
+        let running = match running {
+            None => "no game module is attached".to_owned(),
+            Some(running) => format!("'{running}' is attached"),
         };
         warn!(
             "Scene '{}' requires game module '{required}' but {running}; its game-rule interactions are inactive. \
@@ -462,7 +460,7 @@ impl Runtime {
         self.set_local_players(1);
         self.open_screens.clear();
         if let Some(state) = self.world.resource_mut::<GameState>() {
-            state.go_on_in(StringId::default(), StringId::default());
+            state.go_on_in(None, None);
         }
     }
 
