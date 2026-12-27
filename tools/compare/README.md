@@ -74,6 +74,13 @@ python3 -B tools/compare/compare_audio.py --cpp-content <that checkout> --script
 
 The scripts leave out what the C++ mixer does wrong: with several streams open, a sound with a delay, a direction, a filter or effects starts there up to 480 frames late.
 
+The commands of agents: written plays and random ones of someone who edits, undoes, saves and plays a small scene, with the answers and the files that come out (`plana` is that of the C++ checkout):
+
+```
+cargo build -p plana_compare --example agent
+python3 -B tools/compare/compare_agent.py --cpp <that checkout>/build/headless-debug/bin/plana --random 40
+```
+
 How fast both do the same steps with 100,000 entities (release builds, so the checkout is configured as headless-release):
 
 ```
