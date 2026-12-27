@@ -26,10 +26,9 @@ fn the_mount_with_the_highest_priority_is_read_and_written() {
     files.write_bytes(path, b"2").unwrap();
     let place = files.find_loose_file(path).unwrap();
     assert_eq!(files.list_files_written_since(written), [place]);
-    assert!(
-        files
-            .list_files_written_since(files.write_count())
-            .is_empty()
+    assert_eq!(
+        files.list_files_written_since(files.write_count()),
+        [] as [std::path::PathBuf; 0]
     );
 
     put(&other.path().join("tuning/live.json"), "other");
@@ -83,7 +82,7 @@ fn a_write_that_names_no_mount_is_refused() {
         assert!(error.message.contains(reason), "{error}");
         assert_eq!(files.resolve_write_path(path), None);
     }
-    let (_, logged) = capture(|| {
+    let ((), logged) = capture(|| {
         assert!(files.read_bytes("plana_bare_write.json").is_err());
         assert!(
             files
@@ -124,7 +123,10 @@ fn a_failed_read_says_which_file_and_why() {
     let content = temporary_folder();
     put(&content.path().join("empty.txt"), "");
     let files = with_content(content.path());
-    assert!(files.read_bytes("engine://empty.txt").unwrap().is_empty());
+    assert_eq!(
+        files.read_bytes("engine://empty.txt").unwrap(),
+        [] as [u8; 0]
+    );
     let missing = files.read_bytes("engine://absent.txt").unwrap_err();
     assert_eq!(missing.code, ErrorCode::NotFound);
     assert_eq!(missing.message, "'engine://absent.txt': file not found");

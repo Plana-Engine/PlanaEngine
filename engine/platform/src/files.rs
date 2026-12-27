@@ -12,6 +12,9 @@ pub trait Files {
     /// The files under a folder and its subfolders that end in `suffix`, sorted.
     fn list(&self, folder: &str, suffix: &str) -> Vec<String>;
 
+    fn exists(&self, path: &str) -> bool {
+        self.read(path).is_ok()
+    }
     fn read_json(&self, path: &str) -> Result<Json> {
         Json::parse(&self.read(path)?).context(format!("'{path}' is not valid JSON"))
     }

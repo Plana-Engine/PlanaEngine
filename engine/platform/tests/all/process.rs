@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 use plana_core::error::ErrorCode;
 use plana_platform::process::{ChildProcess, launch, process_memory_bytes, run, run_to_end};
 
+use crate::wait_for;
+
 static NEVER: AtomicBool = AtomicBool::new(false);
 
 /// Runs a line in the system's own shell.
@@ -17,17 +19,6 @@ fn shell(line: &str) -> Command {
     let mut command = Command::new(program);
     command.args([option, line]);
     command
-}
-
-fn wait_for<T>(mut answer: impl FnMut() -> Option<T>) -> T {
-    let start = Instant::now();
-    loop {
-        if let Some(answer) = answer() {
-            return answer;
-        }
-        assert!(start.elapsed() < Duration::from_secs(20), "waited too long");
-        std::thread::sleep(Duration::from_millis(5));
-    }
 }
 
 #[test]
@@ -84,7 +75,7 @@ fn a_run_can_be_stopped() {
         "sleep 60"
     };
     let stopped = run(shell(line), &stop, || {
-        stop.store(true, std::sync::atomic::Ordering::Relaxed)
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
     });
     assert_eq!(stopped.unwrap_err().code, ErrorCode::Cancelled);
     assert!(start.elapsed() < Duration::from_secs(30));

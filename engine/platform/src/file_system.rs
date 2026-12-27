@@ -631,6 +631,9 @@ impl Files for FileSystem {
     fn list(&self, folder: &str, suffix: &str) -> Vec<String> {
         self.list_files(folder, suffix, true)
     }
+    fn exists(&self, path: &str) -> bool {
+        Self::exists(self, path)
+    }
 }
 
 fn no_writable_location(path: &str) -> String {
