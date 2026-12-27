@@ -50,15 +50,11 @@ add_library(plana_editor_lib STATIC
     src/PreferencesPanel.cpp
     src/ProjectSettingsPanel.cpp
     src/SceneHandoff.cpp
-    src/ShapePainter.cpp
     src/Shortcuts.cpp
     src/ThumbnailCache.cpp
     src/TimelinePanel.cpp
-    src/TransformGizmo.cpp
     src/ValueEditor.cpp
     src/ViewMenu.cpp
-    src/ViewportPicking.cpp
-    src/ViewportView.cpp
 )
 add_library(plana::editor ALIAS plana_editor_lib)
 

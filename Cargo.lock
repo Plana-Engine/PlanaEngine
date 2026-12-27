@@ -2104,6 +2104,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_editor"
+version = "0.1.0"
+dependencies = [
+ "plana_asset",
+ "plana_core",
+ "plana_render",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_engine_library"
 version = "0.1.0"
 dependencies = [
