@@ -9,7 +9,6 @@ use plana_agent::ai_chat::code_checkpoint::{
     CodeCheckpoint, FileBefore, is_built_file, read_checkpoints, write_checkpoints,
 };
 use plana_core::error::ErrorCode;
-use plana_core::json::Json;
 use plana_core::json_object;
 use plana_platform::process::{find_executable_on_path, run_to_end};
 use tempfile::TempDir;
@@ -265,21 +264,4 @@ fn only_what_a_persons_command_wrote_is_the_persons_file() {
     };
     assert_eq!(save(&EditSource::agent("chat")), 0);
     assert_eq!(save(&EditSource::Person), 1);
-}
-
-#[test]
-fn a_new_scene_without_a_file_outlives_a_fast_restart() {
-    let mut engine = TestEngine::new();
-    engine.call("scene_new", Json::object()).unwrap();
-    let fence = json_object! {"Name": "Fence"};
-    engine.call("entity_spawn", fence).unwrap();
-    let file = engine.folder.path().join("fast_restart.json");
-    let file = file.to_str().unwrap();
-    engine.commands.runtime().write_fast_restart(file).unwrap();
-
-    let mut next = TestEngine::new();
-    let runtime = next.commands.runtime_mut();
-    runtime.load_fast_restart(file).unwrap();
-    assert!(runtime.world.find_by_name("Fence").is_some());
-    assert_eq!(runtime.scene_path(), None);
 }

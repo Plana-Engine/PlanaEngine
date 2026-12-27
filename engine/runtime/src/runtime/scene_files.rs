@@ -411,6 +411,7 @@ impl Runtime {
         {
             start.scene = self.scene.path.clone();
         }
+        self.viewer_places.continue_scene_in(left.as_deref(), path);
         self.unwatch_closed_scene(left.as_deref().unwrap_or_default());
         let edits = &mut self.scene.edits;
         let saved: Vec<_> = edits.iter().map(|(uuid, _)| uuid).collect();
@@ -526,5 +527,10 @@ impl Runtime {
             return None;
         }
         find_authored_root(&self.world)
+    }
+
+    /// A prefab or an effect is open by itself, so the entities spawned at runtime are only its stage.
+    pub fn is_preview_stage_shown(&self) -> bool {
+        self.find_open_prefab_root().is_some() || self.find_open_effect().is_some()
     }
 }

@@ -62,8 +62,8 @@ float3 MixedLayerColor(GpuSceneGlobals Globals, GpuMaterialData Material, float2
     return Color / Total;
 }
 
-// Always true. Without this read before the others, Mesa's software driver (25.2, which CI draws with) crashes when rays
-// drawn together read different textures: it keeps the address of the table for some of the rays only.
+// Always true. Without this read before the others, Mesa's software driver (25.2, which CI draws with) crashes when
+// rays drawn together read different textures: it keeps the address of the table for some of the rays only.
 bool IsTableThere() {
     return Table.Textures[0].SampleLevel(Table.MaterialSampler, float2(0.0, 0.0), 0.0).a > 0.0;
 }

@@ -1,13 +1,8 @@
 # CI only: gives a Windows runner, which has no GPU, a Vulkan driver that draws on the CPU (Mesa's Lavapipe), so the
 # tests that draw run there too.
 #
-# The Vulkan loader ignores VK_DRIVER_FILES and VK_LAYER_PATH in an elevated process, and a runner's processes are
-# elevated. So the driver and the validation layer are registered in the registry, like an installer does.
-#
-# usage: install_software_vulkan.ps1 -ValidationLayer <path of VkLayer_khronos_validation.json; may be built later>
-param(
-    [Parameter(Mandatory = $true)][string]$ValidationLayer
-)
+# The Vulkan loader ignores VK_DRIVER_FILES in an elevated process, and a runner's processes are elevated. So the driver
+# is registered in the registry, like an installer does.
 $ErrorActionPreference = 'Stop'
 
 function Get-Archive([string]$Url, [string]$Sha256, [string]$Destination) {
@@ -20,12 +15,6 @@ function Get-Archive([string]$Url, [string]$Sha256, [string]$Destination) {
     if ($LASTEXITCODE) { throw "unpacking failed: $file" }
 }
 
-function Register-Manifest([string]$Kind, [string]$Manifest) {
-    $key = "HKLM:\SOFTWARE\Khronos\Vulkan\$Kind"
-    New-Item -Path $key -Force | Out-Null
-    New-ItemProperty -Path $key -Name $Manifest -Value 0 -PropertyType DWord -Force | Out-Null
-}
-
 $root = Join-Path $env:RUNNER_TEMP 'software-vulkan'
 New-Item -ItemType Directory -Force $root | Out-Null
 Get-Archive 'https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z' `
@@ -35,8 +24,9 @@ Get-Archive 'https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtim
 
 $driver = Get-ChildItem "$root\mesa\x64" -Filter 'lvp_icd*.json' | Select-Object -First 1
 if (-not $driver) { throw 'the Mesa package has no Lavapipe driver' }
-Register-Manifest 'Drivers' $driver.FullName
-Register-Manifest 'ExplicitLayers' $ValidationLayer
+$key = 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers'
+New-Item -Path $key -Force | Out-Null
+New-ItemProperty -Path $key -Name $driver.FullName -Value 0 -PropertyType DWord -Force | Out-Null
 
 $runtime = Get-ChildItem "$root\runtime" -Recurse -Directory -Filter x64 | Select-Object -First 1
 Copy-Item "$($runtime.FullName)\vulkan-1.dll" "$env:WINDIR\System32\vulkan-1.dll" -Force

@@ -32,7 +32,7 @@ impl Runtime {
         self.ui.world.load_screen(path, &file, Some(&self.world))
     }
 
-    fn open_screen(&mut self, path: &str) -> Result<()> {
+    pub(super) fn open_screen(&mut self, path: &str) -> Result<()> {
         if self.ui.world.is_screen_open(path) {
             return Ok(());
         }

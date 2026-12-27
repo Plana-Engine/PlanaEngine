@@ -12,6 +12,7 @@ mod post_process_volume;
 mod scene;
 mod sky;
 mod stage;
+mod viewer_camera;
 
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect};

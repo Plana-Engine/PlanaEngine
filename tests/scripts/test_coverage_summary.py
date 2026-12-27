@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Test for scripts/ci/coverage_summary.py (CTest `plana_coverage_summary_test`): whole-engine and per-module line
-coverage from a hand-made gcovr JSON summary. Standard library only.
+"""Test for scripts/ci/coverage_summary.py: whole-engine and per-module line
+coverage from a hand-made summary of cargo-llvm-cov. Standard library only.
 """
 
 import json
@@ -15,23 +15,32 @@ SCRIPT = REPO_ROOT / "scripts" / "ci" / "coverage_summary.py"
 sys.path.insert(0, str(SCRIPT.parent))
 import coverage_summary as coverage  # noqa: E402
 
-GCOVR = {
-    "files": [
-        {"filename": "engine/world/src/World.cpp", "line_covered": 80, "line_total": 100},
-        {"filename": "engine/world/include/plana/world/World.h", "line_covered": 10, "line_total": 20},
-        {"filename": "tools/editor/src/Panel.cpp", "line_covered": 0, "line_total": 30},
-        {"filename": "games/third_person_sample/src/Game.cpp", "line_covered": 5, "line_total": 10},
+
+def file(name: str, covered: int, count: int) -> dict:
+    return {"filename": str(REPO_ROOT / name), "summary": {"lines": {"covered": covered, "count": count}}}
+
+
+SUMMARY = {
+    "data": [
+        {
+            "files": [
+                file("engine/world/src/world.rs", 80, 100),
+                file("engine/world/src/lib.rs", 10, 20),
+                file("tools/editor/src/panel.rs", 0, 30),
+                file("games/third_person_sample/src/game.rs", 5, 10),
+            ]
+        }
     ]
 }
 
 
 class Summarize(unittest.TestCase):
     def test_modules_are_the_first_two_path_parts(self) -> None:
-        self.assertEqual(coverage.module_of("engine/world/src/World.cpp"), "engine/world")
-        self.assertEqual(coverage.module_of("games/third_person_sample/src/Game.cpp"), "games/third_person_sample")
+        self.assertEqual(coverage.module_of("engine/world/src/world.rs"), "engine/world")
+        self.assertEqual(coverage.module_of("games/third_person_sample/src/game.rs"), "games/third_person_sample")
 
     def test_totals_and_modules(self) -> None:
-        result = coverage.summarize(GCOVR)
+        result = coverage.summarize(SUMMARY)
         self.assertEqual((result["line_covered"], result["line_total"]), (95, 160))
         self.assertEqual(result["line_percent"], 59.4)
         by_module = {m["module"]: m for m in result["modules"]}
@@ -40,20 +49,20 @@ class Summarize(unittest.TestCase):
         self.assertEqual([m["module"] for m in result["modules"]], sorted(by_module))
 
     def test_no_lines_is_zero_percent(self) -> None:
-        self.assertEqual(coverage.summarize({"files": []})["line_percent"], 0.0)
+        self.assertEqual(coverage.summarize({"data": [{"files": []}]})["line_percent"], 0.0)
 
 
 class CommandLine(unittest.TestCase):
     def test_writes_summary_and_json(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
-            (root / "gcovr.json").write_text(json.dumps(GCOVR), encoding="utf-8")
+            (root / "llvm.json").write_text(json.dumps(SUMMARY), encoding="utf-8")
             completed = subprocess.run(
                 [
                     sys.executable,
                     "-B",
                     str(SCRIPT),
-                    str(root / "gcovr.json"),
+                    str(root / "llvm.json"),
                     "--summary",
                     str(root / "summary.md"),
                     "--json",

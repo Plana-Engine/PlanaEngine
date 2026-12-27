@@ -3,6 +3,7 @@ use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_physics::components::{Collider, RigidBody};
 use plana_platform::input::KeyCode;
 use plana_playtest::{Held, Playtest};
+use plana_render_extract::ParticleInstances;
 use plana_world::components::Transform;
 use plana_world::entity::{EntityId, EntityRef};
 use plana_world::prefab::Prefab;
@@ -165,4 +166,43 @@ fn a_gun_whose_shot_count_starts_over_still_fires() {
     launcher.shots_launched = u32::MAX;
     play.hold(1, FIRE);
     assert_eq!((shots(&play), live_balls(&play)), (0, 1));
+}
+
+#[test]
+fn a_shot_flashes_at_the_muzzle_and_throws_debris_where_it_hits() {
+    let mut play = start();
+    play.ticks(30);
+    let flash = play
+        .world
+        .entities()
+        .uuid(play.named("MuzzleFlash"))
+        .unwrap();
+    let flashed = |play: &Playtest| {
+        let playing = play.world.resource::<ParticleInstances>().unwrap();
+        let flash = playing.by_entity.values().find(|one| one.entity == flash);
+        flash.map_or(0, |flash| {
+            flash.states.iter().map(|state| state.spawned_total).sum()
+        })
+    };
+    let debris = |play: &Playtest| -> u64 {
+        let playing = play.world.resource::<ParticleInstances>().unwrap();
+        let states = playing
+            .by_entity
+            .values()
+            .filter(|one| {
+                one.effect_path.as_str() == "game://particles/impact_debris.particle.json"
+            })
+            .flat_map(|one| &one.states);
+        states.map(|state| state.spawned_total).sum()
+    };
+    assert_eq!(flashed(&play), 0);
+    play.hold(1, FIRE);
+    assert_eq!((flashed(&play), debris(&play)), (10, 0));
+    let mut most_debris = 0;
+    for _ in 0..30 {
+        play.ticks(1);
+        most_debris = most_debris.max(debris(&play));
+    }
+    assert_eq!(flashed(&play), 10);
+    assert!(most_debris >= 16, "{most_debris}");
 }

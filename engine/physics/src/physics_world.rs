@@ -1,6 +1,7 @@
 //! The physics service: the bodies of a world and what a tick does with them.
 
 use std::collections::BTreeSet;
+use std::slice::from_ref;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -169,18 +170,18 @@ impl PhysicsWorld {
     }
 
     /// One for each limb of an active ragdoll, hips first; none for an entity without a body.
-    pub fn body_bounds(&self, entity: EntityId) -> Vec<BodyBounds> {
+    pub fn body_bounds(&self, entity: EntityId) -> impl Iterator<Item = BodyBounds> {
         let simulation = &self.simulation;
         let bodies = match (
             simulation.ragdolls.get(&entity),
             simulation.bodies.get(&entity),
         ) {
-            (Some(ragdoll), _) => ragdoll.limbs.to_vec(),
-            (None, Some(body)) => vec![body.handle],
+            (Some(ragdoll), _) => &ragdoll.limbs[..],
+            (None, Some(body)) => from_ref(&body.handle),
             (None, None) => simulation
                 .characters
                 .get(&entity)
-                .map_or(Vec::new(), |it| vec![it.body]),
+                .map_or(&[][..], |it| from_ref(&it.body)),
         };
         let bodies = bodies.iter().map(|body| &self.rapier().bodies[*body]);
         bodies
@@ -193,7 +194,6 @@ impl PhysicsWorld {
                     linear_velocity_mps: vec3_of(body.linvel()),
                 }
             })
-            .collect()
     }
 
     pub(crate) fn last_step(&self) -> Duration {

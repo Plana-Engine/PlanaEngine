@@ -3,7 +3,6 @@ and the steps every such script shares (download, README, cooking, camera aim)."
 
 import hashlib
 import math
-import os
 import pathlib
 import posixpath
 import subprocess
@@ -146,19 +145,12 @@ def write_readme(name, source, directory):
     )
 
 
-def default_cooker():
-    name = "plana_cooker.exe" if os.name == "nt" else "plana_cooker"
-    for preset in ("windows-release", "windows-debug", "headless-release", "headless-debug"):
-        path = ROOT / "build" / preset / "bin" / name
-        if path.is_file():
-            return path
-    sys.exit("plana_cooker not found: build first or pass --cooker")
-
-
-def cook(cooker, source, logical_key, *options):
+def cook(source, logical_key, *options):
+    cooker = ["cargo", "run", "--quiet", "--release", "-p", "plana_cooker", "--"]
     subprocess.run(
-        [cooker, "--input", source, "--output", ROOT / "content" / "cooked", "--prefix", logical_key, "--json"]
+        [*cooker, "--input", source, "--output", ROOT / "content" / "cooked", "--prefix", logical_key, "--json"]
         + list(options),
+        cwd=ROOT,
         check=True,
         stdout=subprocess.DEVNULL,
     )

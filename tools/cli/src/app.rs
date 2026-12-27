@@ -1,11 +1,13 @@
 //! One run of the engine, from its options to its exit code.
 
 use std::ffi::OsString;
+use std::path::Path;
 use std::process::ExitCode;
 
 use clap::Parser as _;
 use plana_agent::EditorCommands;
 use plana_agent::launch::{FrameRun, RunEnd};
+use plana_agent::server::AgentServer;
 use plana_core::error::Result;
 use plana_core::logging::History;
 use plana_launch::player::report_content_check;
@@ -15,6 +17,7 @@ use plana_runtime::runtime::Runtime;
 use plana_runtime::shader_cooking::cook_shaders;
 
 use crate::cooking::cook_changed_content;
+use crate::editing::EditedProgram;
 use crate::film::Film;
 use crate::game::open_game;
 use crate::options::DevelopmentOptions;
@@ -24,7 +27,7 @@ const REQUEST_FAILED: u8 = 5;
 
 /// `arguments` start with the name of the program. `--help` lists what each exit code means.
 pub fn run(arguments: Vec<OsString>) -> ExitCode {
-    let options = match DevelopmentOptions::try_parse_from(arguments) {
+    let options = match DevelopmentOptions::try_parse_from(&arguments) {
         Ok(options) => options,
         Err(answer) => {
             // A console that is gone cannot show it either way.
@@ -37,7 +40,10 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         Ok(game) => game,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
-    let (game, project) = game.map(|open| (open.game, open.project)).unzip();
+    let (project, game) = game
+        .map(|open| (open.project, (open.game, open.library)))
+        .unzip();
+    let (game, library) = game.unzip();
     let config = match options.runtime_config(project.as_ref()) {
         Ok(config) => config,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
@@ -56,10 +62,18 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
     let history = History::new(History::DEFAULT_CAPACITY);
+    let run_before = options.edit.wait_for_run_before();
     cook_changed_content(&options);
+    let program = EditedProgram {
+        game: options.game.clone().zip(library),
+        run_before,
+        agent_port: None,
+        ends_by_itself: options.ends_by_itself(),
+        arguments,
+    };
     let done = Runtime::new(config, game).and_then(|runtime| {
         let commands = EditorCommands::new(runtime, history);
-        do_work(commands, &options, &requests)
+        do_work(commands, &options, &requests, program)
     });
     done.unwrap_or_else(|error| fail(&error.message, 1))
 }
@@ -73,27 +87,44 @@ fn do_work(
     mut commands: EditorCommands,
     options: &DevelopmentOptions,
     requests: &[String],
+    mut program: EditedProgram,
 ) -> Result<ExitCode> {
     if options.play.content_check {
         let files = commands.runtime_mut().check_content();
         return Ok(report_content_check(&files));
     }
     options.play.start_multiplayer(commands.runtime_mut())?;
+    // The agent port of the Editor before this one is free afterwards.
+    options.edit.take_over();
     let agents = &options.agents;
-    let _server = agents.start_server(&mut commands, options.mode())?;
+    let server = agents.start_server(&mut commands, options.mode())?;
+    program.agent_port = server.as_ref().map(AgentServer::port);
+    let editor = options.edit.start_editor(&mut commands, program)?;
     let end = match &options.write_movie {
-        None => agents.run(&mut commands, requests, options.frame_run())?,
-        Some(folder) => {
-            let film = Film::new(folder, options.play.frames, commands.runtime().config())?;
-            let end = agents.run(&mut commands, requests, FrameRun::Count(0))?;
-            if end == RunEnd::Done {
-                film.shoot(&mut commands)?;
-            }
-            end
-        }
+        None => agents.run(&mut commands, requests, options.frame_run()),
+        Some(folder) => shoot_film(&mut commands, options, requests, folder),
     };
-    Ok(match end {
+    drop(server);
+    if let Some(editor) = editor {
+        editor.stop(&mut commands);
+    }
+    Ok(match end? {
         RunEnd::Done => ExitCode::SUCCESS,
         RunEnd::RequestFailed => ExitCode::from(REQUEST_FAILED),
     })
+}
+
+/// The requests set up what it shows.
+fn shoot_film(
+    commands: &mut EditorCommands,
+    options: &DevelopmentOptions,
+    requests: &[String],
+    folder: &Path,
+) -> Result<RunEnd> {
+    let film = Film::new(folder, options.play.frames, commands.runtime().config())?;
+    let end = options.agents.run(commands, requests, FrameRun::Count(0))?;
+    if end == RunEnd::Done {
+        film.shoot(commands)?;
+    }
+    Ok(end)
 }

@@ -3,7 +3,7 @@
 
     python scripts/capture/capture_info.py scratch/captures/screenshot_20261203_183000.png
 
-Every PNG the engine saves (PrtScr in a window, agent render_capture, plana --capture) holds a `plana_capture` iTXt
+Every PNG the engine saves (PrtScr in a window, agent render_capture, the Editor) holds a `plana_capture` iTXt
 chunk with JSON: build commit/config, scene, Frame/SimTick, random seed, the active camera's Transform/Camera,
 timeline times and engine Tuning. A recording (.mp4 and the .png beside it) also holds `Recording`: the camera, game
 time and entity positions every tenth of a second, the input, the log and the replay. To put that view back in a
@@ -77,6 +77,7 @@ def main(argv=None):
     if metadata is None:
         print(f"{args.file}: no plana_capture metadata", file=sys.stderr)
         return 1
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows has another one for a pipe.
     print(json.dumps(metadata, indent=2, ensure_ascii=False))
     return 0
 

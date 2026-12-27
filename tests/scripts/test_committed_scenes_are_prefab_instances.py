@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Committed scenes hold only prefab instances (CTest `plana_committed_scenes_are_prefab_instances_test`).
+"""Committed scenes hold only prefab instances.
 
 The scene loader still accepts entities written inline (a scratch scene, a scene a tool writes), but a committed scene
 places prefabs: each entry is an instance root with Prefab, Transform, ChildOf and reference fields only. Turn an

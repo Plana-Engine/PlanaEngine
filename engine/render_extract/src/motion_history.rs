@@ -68,7 +68,8 @@ impl DrawnFrame {
 }
 
 struct SharedPalettes {
-    made_from: Vec<(u64, SkinningPalette)>,
+    /// The keys of the poses and their revisions.
+    made_from: Vec<(u64, u64)>,
     list: Arc<BonePaletteList>,
 }
 
@@ -138,20 +139,14 @@ impl MotionHistory {
 
     /// One list of the palettes, which are sorted by their keys. The same poses give the same list: frames between the
     /// same ticks share it, and the poses a tick starts from are the list of the tick before.
-    pub fn share_palettes(
-        &mut self,
-        palettes: Vec<(u64, SkinningPalette)>,
-    ) -> Arc<BonePaletteList> {
-        let has_same_poses =
-            |shared: &&SharedPalettes| {
-                shared.made_from.len() == palettes.len()
-                    && shared.made_from.iter().zip(&palettes).all(
-                        |((old_key, old), (key, palette))| {
-                            old_key == key && old.is_same_pose(palette)
-                        },
-                    )
-            };
-        if let Some(shared) = self.palettes.iter().find(has_same_poses) {
+    pub fn share_palettes(&mut self, palettes: &[(u64, SkinningPalette)]) -> Arc<BonePaletteList> {
+        let revisions = || {
+            palettes
+                .iter()
+                .map(|(key, palette)| (*key, palette.revision()))
+        };
+        let is_same = |shared: &&SharedPalettes| shared.made_from.iter().copied().eq(revisions());
+        if let Some(shared) = self.palettes.iter().find(is_same) {
             return shared.list.clone();
         }
         let free = self
@@ -159,9 +154,9 @@ impl MotionHistory {
             .iter_mut()
             .position(|shared| Arc::get_mut(&mut shared.list).is_some());
         let mut list = free.map_or_else(Arc::default, |free| self.palettes.swap_remove(free).list);
-        fill_palettes(Arc::make_mut(&mut list), &palettes);
+        fill_palettes(Arc::make_mut(&mut list), palettes);
         self.palettes.push(SharedPalettes {
-            made_from: palettes,
+            made_from: revisions().collect(),
             list: list.clone(),
         });
         list

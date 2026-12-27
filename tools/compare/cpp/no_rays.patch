@@ -1,0 +1,13 @@
+diff --git a/engine/rhi/src/Device.cpp b/engine/rhi/src/Device.cpp
+index ec79a18ee..90032b1bb 100644
+--- a/engine/rhi/src/Device.cpp
++++ b/engine/rhi/src/Device.cpp
+@@ -471,7 +471,7 @@ struct AdapterLimits {
+     EnableRayQuery.pNext = &EnableAccelerationStructure;
+     EnableRayQuery.rayQuery = VK_TRUE;
+ 
+-    State.Properties.SupportsRayQuery = SupportsRayQuery(State.PhysicalDevice);
++    State.Properties.SupportsRayQuery = std::getenv("NO_RAYS") == nullptr && SupportsRayQuery(State.PhysicalDevice);
+     void* FeatureChain = &Enable11;
+     if (State.Properties.SupportsRayQuery) {
+         FeatureChain = &EnableRayQuery;

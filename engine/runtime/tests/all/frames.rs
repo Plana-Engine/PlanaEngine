@@ -131,7 +131,7 @@ fn a_frame_that_owes_too_many_ticks_drops_the_rest_and_counts_it() {
     play.frames(2);
     assert_eq!(play.tick(), 6);
     let stats = play.stats();
-    assert_eq!(stats.last_frame_ticks, 3);
+    assert_eq!(play.stats().last_frame_ticks, 3);
     assert_eq!(stats.frames_with_dropped_time, 2);
     assert!((stats.dropped_sec - 2.0 * (0.5 - 3.0 * TICK_SEC)).abs() < 1.0e-9);
 }

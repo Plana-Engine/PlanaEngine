@@ -13,6 +13,8 @@ use plana_platform::file_system::FileSystemConfig;
 use plana_platform::platform::PlatformMode;
 use plana_runtime::config::{GraphicsConfig, GraphicsMode, HeadlessClock, RuntimeConfig, UiConfig};
 
+use crate::editing::EditOptions;
+
 const EXIT_CODES: &str = "\
 Exit codes:
   0  done
@@ -36,7 +38,7 @@ pub struct DevelopmentOptions {
     /// Write a film: every frame as <DIR>/frame_NNNNNN.png, audio.wav and movie.json, all at --frame-rate and without a
     /// window. Runs after the requests of --rpc, --frames long [default: 15 s]. For an MP4:
     /// python scripts/capture/encode_movie.py <DIR>
-    #[arg(long, value_name = "DIR", conflicts_with_all = ["window", "content_check", "mcp"], help_heading = WINDOW)]
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["window", "editor", "content_check", "mcp"], help_heading = WINDOW)]
     pub write_movie: Option<PathBuf>,
 
     /// UI screen to show (a .ui.json under engine:// or game://); saving the file shows the change at once. Needs a
@@ -60,7 +62,7 @@ pub struct DevelopmentOptions {
     pub cook_shaders: Option<PathBuf>,
 
     /// Frames per second of a run without a window [default: the tick rate]. Another rate draws frames between ticks
-    #[arg(long, value_name = "HZ", conflicts_with = "window", help_heading = FRAMES)]
+    #[arg(long, value_name = "HZ", conflicts_with_all = ["window", "editor"], help_heading = FRAMES)]
     pub frame_rate: Option<NonZeroU32>,
     /// Simulation ticks per second instead of the game's FixedTickHz (10..240)
     #[arg(long, value_name = "HZ", help_heading = FRAMES)]
@@ -71,6 +73,8 @@ pub struct DevelopmentOptions {
     #[arg(long, value_name = "NAME", help_heading = MULTIPLAYER)]
     pub player: Option<String>,
 
+    #[command(flatten)]
+    pub edit: EditOptions,
     #[command(flatten)]
     pub agents: AgentOptions,
 }
@@ -84,13 +88,19 @@ fn parse_ui_screen(text: &str) -> std::result::Result<String, &'static str> {
 }
 
 impl DevelopmentOptions {
+    /// Its caller waits for the end.
+    pub fn ends_by_itself(&self) -> bool {
+        matches!(self.frame_run(), FrameRun::Count(_)) || self.agents.takes_requests()
+    }
+
     pub fn mode(&self) -> PlatformMode {
         let runs_on_its_own = self.play.runs_on_its_own()
             || self.frame_rate.is_some()
             || self.draws_without_window()
             || self.agents.runs_on_request();
         let has_no_frames = self.play.content_check || self.cook_shaders.is_some();
-        if has_no_frames || (runs_on_its_own && !self.play.window) {
+        let shows_window = self.play.window || self.edit.editor;
+        if has_no_frames || (runs_on_its_own && !shows_window) {
             PlatformMode::Headless
         } else {
             PlatformMode::Window

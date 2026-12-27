@@ -24,7 +24,7 @@ fn palette(x: f32) -> SkinningPalette {
 }
 
 fn draw_pose(history: &mut MotionHistory, x: f32) -> Arc<BonePaletteList> {
-    let list = history.share_palettes(vec![(42, palette(x))]);
+    let list = history.share_palettes(&[(42, palette(x))]);
     history.record_poses(&Poses {
         from: list.clone(),
         to: list.clone(),

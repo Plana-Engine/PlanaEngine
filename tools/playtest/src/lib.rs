@@ -21,7 +21,7 @@ use plana_physics::requests::TeleportRequest;
 use plana_platform::files::Files;
 use plana_platform::input::{InputFrame, KeyCode, Keys};
 use plana_platform::platform::{PlatformConfig, PlatformMode};
-use plana_runtime::config::RuntimeConfig;
+use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
 use plana_ui::{UiWorld, UiWorldConfig};
 use plana_world::Component;
@@ -146,15 +146,30 @@ impl Playtest {
     }
 
     pub fn before_first_tick(game: Box<dyn Game>, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
+        Self::start(game, change).expect("the game starts")
+    }
+
+    /// Before the first tick, with small pictures. `None` on a machine that cannot draw.
+    pub fn with_pictures(game: Box<dyn Game>) -> Option<Self> {
+        Self::start(game, |config| {
+            config.files.executable_folder = repository().join("target/debug");
+            config.graphics.mode = GraphicsMode::Required;
+            config.platform.window.width = 160;
+            config.platform.window.height = 120;
+        })
+        .inspect_err(|error| println!("SKIP: {error}"))
+        .ok()
+    }
+
+    fn start(game: Box<dyn Game>, change: impl FnOnce(&mut RuntimeConfig)) -> Result<Self> {
         let saves = tempfile::tempdir().expect("a folder for saves");
         let mut config = game_config(game.name(), saves.path());
         change(&mut config);
-        let runtime = Runtime::new(config, Some(game)).expect("the game starts");
-        Self {
-            runtime,
+        Ok(Self {
+            runtime: Runtime::new(config, Some(game))?,
             held_keys: Keys::default(),
             saves,
-        }
+        })
     }
 
     /// What is wrong with the JSON files of the game and the engine. That a part of a model is not cooked is no fault of

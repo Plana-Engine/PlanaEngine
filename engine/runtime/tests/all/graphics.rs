@@ -24,7 +24,7 @@ use crate::ui_videos::{VIDEO, disk_with_video, intro};
 const SIZE: (u32, u32) = (320, 180);
 
 /// `None` on a machine that cannot draw.
-fn open(disk: Disk, mode: PlatformMode) -> Option<Play> {
+pub fn open(disk: Disk, mode: PlatformMode) -> Option<Play> {
     open_with(disk, mode, |_| {})
 }
 pub fn open_with(
@@ -54,7 +54,7 @@ pub fn open_with(
     let runtime = Runtime::new(config, Some(Box::new(ArenaGame)))
         .inspect_err(|error| println!("SKIP: {error}"))
         .ok()?;
-    let mut play = Play::running(runtime, disk);
+    let mut play = Play::of(runtime, disk);
     let camera = play.world.spawn("Eye");
     play.world.insert(camera, at(0.0, 1.0, 5.0));
     play.world.insert(camera, Camera::default());
@@ -81,7 +81,7 @@ fn at(x: f64, y: f64, z: f64) -> Transform {
 }
 
 /// The color of the pixel at this part of the width and height.
-fn color(picture: &Picture, x: f32, y: f32) -> [u8; 3] {
+pub fn color(picture: &Picture, x: f32, y: f32) -> [u8; 3] {
     let column = (x * picture.width as f32) as usize;
     let row = (y * picture.height as f32) as usize;
     let first = (row * picture.width as usize + column) * 4;

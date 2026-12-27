@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Checks that Python names spell words out (AGENTS.md rule `names`), with the same banned list the C++ and Slang check
-uses: `BANNED_ABBREVIATIONS` and `EXTERNAL_NAMES` live in scripts/check/check_style.py, so the list has one home. Run by
+"""Checks that Python names spell words out (AGENTS.md rule `names`), with the same banned list the Slang check
+uses: `BANNED_ABBREVIATIONS` and `EXTERNAL_NAMES` live in scripts/check/check_slang.py, so the list has one home. Run by
 scripts/check/format_code.py; standard library only.
 
     python3 -B scripts/check/check_python_names.py               # every tracked .py file
@@ -11,7 +11,7 @@ variables (loop, `with ... as`, `except ... as`, comprehension targets included)
 `import ... as` aliases. Names it only reads (third-party calls such as `os.path.splitext`), keyword arguments of calls,
 string contents (JSON keys, command-line flags) and comments are not checked. A name is split into words at `_` and at
 case changes (`foo_idx`, `FooIdx`, `FOO_IDX` all contain `idx`); `vec3`/`mat4` and `rec709` count as whole words, like
-in the C++ check. Dunder names (`__init__`) are Python's own.
+in the Slang check. Dunder names (`__init__`) are Python's own.
 """
 
 import ast
@@ -26,7 +26,7 @@ SCRIPT_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIRECTORY not in sys.path:
     sys.path.insert(0, SCRIPT_DIRECTORY)
 
-import check_style  # noqa: E402
+import check_slang  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(SCRIPT_DIRECTORY, "..", ".."))
 WORD_PATTERN = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
@@ -35,8 +35,8 @@ WHOLE_WORD_PATTERN = re.compile(r"(?i)(vec|mat)[2-4]+|rec(709|2020)")
 
 def load_rules():
     """Returns ({banned word lower case: (word, guidance_or_none)}, external names) from
-    scripts/check/check_style.py."""
-    return check_style.parse_banned_abbreviations(), set(check_style.EXTERNAL_NAMES)
+    scripts/check/check_slang.py."""
+    return check_slang.parse_banned_abbreviations(), set(check_slang.EXTERNAL_NAMES)
 
 
 def split_words(name):
@@ -128,7 +128,7 @@ def check_source(path, source, banned, external_names):
 
 def tracked_python_files():
     output = subprocess.run(
-        ["git", "ls-files", "--", "*.py"], cwd=ROOT, check=True, capture_output=True, text=True
+        ["git", "ls-files", "--", "*.py", ":!trials/"], cwd=ROOT, check=True, capture_output=True, text=True
     ).stdout
     return [line for line in output.splitlines() if line and os.path.isfile(os.path.join(ROOT, line))]
 
@@ -147,7 +147,7 @@ def main(argv):
             "Words are matched per snake_case or PascalCase part. Spell out the full word that fits the variable's "
             "actual meaning and type; do not respell the short form (`indx`). A name a third-party API forces on you "
             "(an override's name, a bpy property) keeps its spelling: add it to EXTERNAL_NAMES in "
-            "scripts/check/check_style.py.",
+            "scripts/check/check_slang.py.",
             file=sys.stderr,
         )
         return 1

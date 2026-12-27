@@ -14,7 +14,6 @@ try { $Host.UI.RawUI.WindowTitle = "PlanaEngine Launcher" } catch {}
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $BuildDir = Join-Path $RepoRoot "target\debug"
 $PlanaExe = Join-Path $BuildDir "plana.exe"
-. (Join-Path $PSScriptRoot "build_helpers.ps1")
 $ContentDir = Join-Path $RepoRoot "content"
 $LogDir = Join-Path $RepoRoot "scratch\logs"
 $KeptEngineLogs = 20
@@ -349,8 +348,8 @@ function Find-NextEnabledIndex {
 function Get-ItemsSignature {
     param([array]$Items)
     $AliveFlag = if (Test-EngineAlive) { "1" } else { "0" }
-    Receive-BuildCleanupWarning
-    $Parts = @("$AliveFlag`:$($Script:EnginePort)`:$($Script:EngineSceneRaw)`:$($Script:BuildCleanupWarning)`:$($Script:EngineFailure)")
+    Receive-LeftoversWarning
+    $Parts = @("$AliveFlag`:$($Script:EnginePort)`:$($Script:EngineSceneRaw)`:$($Script:LeftoversWarning)`:$($Script:EngineFailure)")
     foreach ($Item in $Items) {
         $En = if (Test-ItemEnabled $Item) { "1" } else { "0" }
         $Parts += "$($Item.Id)=$En"
@@ -711,6 +710,18 @@ function Unlock-BuiltFiles {
         Remove-Item -ErrorAction SilentlyContinue
 }
 
+# For Start-Process -ArgumentList, which joins the arguments with spaces and quotes none of them.
+function ConvertTo-QuotedArguments {
+    param([Parameter(Mandatory = $true)][string[]]$Arguments)
+    return @($Arguments | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } })
+}
+
+# A prefab or a particle effect opens in a process of its own, of the same program as the Editor it was opened from.
+function Test-FileWindowCommandLine {
+    param([string]$CommandLine)
+    return $CommandLine -match '--scene\s+("[^"]*|\S*)\.(prefab|particle)\.json'
+}
+
 # The Editors that show a scene of this game, or of no game, whoever started them.
 function Get-SceneEditors {
     param($Project = $null)
@@ -936,8 +947,8 @@ $RenderMainHeader = {
             -Prefix "  로컬 씬    : " -Indent "               " -LineCount 4 |
             ForEach-Object { Write-Host $_ -ForegroundColor Red }
     }
-    if (-not [string]::IsNullOrWhiteSpace($Script:BuildCleanupWarning)) {
-        Write-Host ("  build 정리 : {0} [4] build 정리 목록에서 확인하세요." -f $Script:BuildCleanupWarning) -ForegroundColor Yellow
+    if (-not [string]::IsNullOrWhiteSpace($Script:LeftoversWarning)) {
+        Write-Host ("  폴더 정리  : {0} [4] 정리할 폴더 목록에서 확인하세요." -f $Script:LeftoversWarning) -ForegroundColor Yellow
     }
     Write-Host "----------------------------------------------------------------------------" -ForegroundColor DarkCyan
 }
@@ -950,74 +961,74 @@ $RenderSandboxControls = {
     Write-Host (Format-FixedColumn -Text "   우클릭 누른 채 E / Q: 위 / 아래로 이동" -TargetColumns $Cols) -ForegroundColor Gray
 }
 
-function Get-CleanBuildCommand {
+function Get-LeftoversCommand {
     foreach ($Name in @("py", "python")) {
         $Command = Get-Command $Name -ErrorAction SilentlyContinue
         if ($null -ne $Command) {
             [string[]]$Prefix = if ($Name -eq "py") { "-3" } else { @() }
-            return @{ Exe = $Command.Source; Args = @($Prefix + @("-B", (Join-Path $PSScriptRoot "clean_build.py"))) }
+            return @{ Exe = $Command.Source; Args = @($Prefix + @("-B", (Join-Path $PSScriptRoot "clean_leftovers.py"))) }
         }
     }
     return $null
 }
 
-function Invoke-CleanBuildScript {
+function Invoke-LeftoversScript {
     param([string[]]$Arguments = @())
-    $Command = Get-CleanBuildCommand
+    $Command = Get-LeftoversCommand
     if ($null -eq $Command) { return $null }
     $CommandArgs = $Command.Args
     return @(& $Command.Exe @CommandArgs @Arguments 2>$null)
 }
 
-$Script:BuildCleanupWarning = ""
-$Script:BuildCleanupProcess = $null
-$Script:BuildCleanupOutput = ""
-function Start-BuildCleanupWarning {
-    if ($null -ne $Script:BuildCleanupProcess) { return }
-    $Command = Get-CleanBuildCommand
+$Script:LeftoversWarning = ""
+$Script:LeftoversProcess = $null
+$Script:LeftoversOutput = ""
+function Start-LeftoversWarning {
+    if ($null -ne $Script:LeftoversProcess) { return }
+    $Command = Get-LeftoversCommand
     if ($null -eq $Command) { return }
     try {
-        $Script:BuildCleanupOutput = [System.IO.Path]::GetTempFileName()
+        $Script:LeftoversOutput = [System.IO.Path]::GetTempFileName()
         $QuotedArgs = ConvertTo-QuotedArguments ($Command.Args + @("--warn"))
-        $Script:BuildCleanupProcess = Start-Process -FilePath $Command.Exe -ArgumentList $QuotedArgs `
-            -WorkingDirectory $RepoRoot -WindowStyle Hidden -RedirectStandardOutput $Script:BuildCleanupOutput -PassThru
+        $Script:LeftoversProcess = Start-Process -FilePath $Command.Exe -ArgumentList $QuotedArgs `
+            -WorkingDirectory $RepoRoot -WindowStyle Hidden -RedirectStandardOutput $Script:LeftoversOutput -PassThru
     } catch {
-        $Script:BuildCleanupProcess = $null
+        $Script:LeftoversProcess = $null
     }
 }
 
-function Receive-BuildCleanupWarning {
-    if ($null -eq $Script:BuildCleanupProcess -or -not $Script:BuildCleanupProcess.HasExited) { return }
-    $Script:BuildCleanupProcess = $null
+function Receive-LeftoversWarning {
+    if ($null -eq $Script:LeftoversProcess -or -not $Script:LeftoversProcess.HasExited) { return }
+    $Script:LeftoversProcess = $null
     try {
-        $Script:BuildCleanupWarning = ((Get-Content -Encoding UTF8 -Path $Script:BuildCleanupOutput -ErrorAction Stop) -join " ").Trim()
-        Remove-Item -Path $Script:BuildCleanupOutput -ErrorAction SilentlyContinue
+        $Script:LeftoversWarning = ((Get-Content -Encoding UTF8 -Path $Script:LeftoversOutput -ErrorAction Stop) -join " ").Trim()
+        Remove-Item -Path $Script:LeftoversOutput -ErrorAction SilentlyContinue
     } catch {}
 }
 
-function Invoke-BuildCleanupMenu {
+function Invoke-LeftoversMenu {
     Clear-Host
-    Write-Host "build 폴더를 살펴보는 중입니다. 1분쯤 걸릴 수 있습니다..." -ForegroundColor Cyan
-    $Listing = Invoke-CleanBuildScript
+    Write-Host "남은 worktree와 scratch 폴더를 살펴보는 중입니다. 1분쯤 걸릴 수 있습니다..." -ForegroundColor Cyan
+    $Listing = Invoke-LeftoversScript
     if ($null -eq $Listing) {
-        Write-Host "Python을 찾지 못해 build 정리 목록을 만들 수 없습니다." -ForegroundColor Yellow
+        Write-Host "Python을 찾지 못해 정리 목록을 만들 수 없습니다." -ForegroundColor Yellow
         Wait-ForContinue
         return
     }
     $Listing | ForEach-Object { Write-Host $_ }
     Write-Host "`n위 목록은 자동으로 지우지 않습니다. 확인한 뒤 필요 없는 것만 직접 지우세요." -ForegroundColor Yellow
-    Write-Host "`n빈 폴더 지우기 (.git과 build 등 git이 무시하는 폴더는 건드리지 않음):" -ForegroundColor Cyan
-    Invoke-CleanBuildScript -Arguments @("--remove-empty-dirs") | ForEach-Object { Write-Host $_ }
-    Start-BuildCleanupWarning
+    Write-Host "`n빈 폴더 지우기 (.git과 target 등 git이 무시하는 폴더는 건드리지 않음):" -ForegroundColor Cyan
+    Invoke-LeftoversScript -Arguments @("--remove-empty-dirs") | ForEach-Object { Write-Host $_ }
+    Start-LeftoversWarning
     Wait-ForContinue
 }
 
 function Get-MainMenuItems {
     return @(
         @{ Id = "1"; Key = "1"; Label = "씬 열기"; Color = "Green"; Enabled = $true },
-        @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Color = "White"; Enabled = $true },
+        @{ Id = "2"; Key = "2"; Label = "빌드 후 재실행"; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "전체 테스트 실행"; Color = "White"; Enabled = $true },
-        @{ Id = "4"; Key = "4"; Label = "build 정리 목록"; Color = "White"; Enabled = $true },
+        @{ Id = "4"; Key = "4"; Label = "정리할 폴더 목록"; Color = "White"; Enabled = $true },
         @{ Id = "Q"; Key = "5"; Label = "실행기 종료 (열린 에디터는 그대로 둠)"; Color = "White"; Enabled = $true }
     )
 }
@@ -1071,7 +1082,7 @@ if (-not [string]::IsNullOrWhiteSpace($Action)) {
 }
 
 Initialize-LogSessionFiles
-Start-BuildCleanupWarning
+Start-LeftoversWarning
 
 $CurrentSelectionIdx = 0
 
@@ -1105,7 +1116,7 @@ while ($true) {
             Clear-Host
         }
         "4" {
-            Invoke-BuildCleanupMenu
+            Invoke-LeftoversMenu
             Clear-Host
         }
         { $_ -eq "Q" -or $_ -eq "__CANCEL__" } {

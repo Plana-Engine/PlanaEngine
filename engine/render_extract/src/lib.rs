@@ -18,9 +18,10 @@ mod skinned_meshes;
 mod sky;
 mod terrain_mesh;
 mod toon;
+mod viewer_camera;
 mod water;
 
-pub use camera::{ViewerCamera, render_camera};
+pub use camera::render_camera;
 pub use color_lut::{ColorLutCache, parse_cube_lut};
 pub use environment::{Fog, SkyAtmosphere, SkyColors};
 pub use extractor::{FrameRequest, HistoryUse, RenderExtractor};
@@ -36,6 +37,7 @@ pub use terrain_mesh::{
     is_same_tile, make_terrain_material, make_terrain_tile, make_weights_texture,
 };
 pub use toon::Toon;
+pub use viewer_camera::{FlightInput, FlightKeys, ViewerCamera};
 
 use plana_world::components::RENDER_EXTRACT_WRITE;
 use plana_world::player_settings::{GraphicsSettings, GraphicsSettingsRequest};

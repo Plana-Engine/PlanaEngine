@@ -289,13 +289,7 @@ impl Field<'_, '_> {
         let selection = self.state.selection();
         match &press.key {
             UiEditKey::Type(typed) => self.insert(typed),
-            UiEditKey::Up | UiEditKey::Down => {
-                return self
-                    .input
-                    .multi_line
-                    .then(|| self.move_to_line(press))
-                    .flatten();
-            }
+            UiEditKey::Up | UiEditKey::Down => return self.move_to_line(press),
             UiEditKey::NewLine => {
                 if self.input.multi_line {
                     self.insert("\n");

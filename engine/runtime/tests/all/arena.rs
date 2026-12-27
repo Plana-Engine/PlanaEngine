@@ -5,6 +5,7 @@ use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
 use plana_core::asset_path::PrefabPath;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -189,6 +190,19 @@ fn write_content(root: &Path) {
     write(root, "prefabs/spark.prefab.json", &file(5, vec![spark]));
 }
 
+pub fn engine_content() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+}
+/// Cooks a model of the engine's content into this game.
+pub fn cook_model(game: &Path, name: &str, key: &str) {
+    let options = GltfCookOptions {
+        key: Some(key.to_owned()),
+        ..GltfCookOptions::default()
+    };
+    let source = engine_content().join(format!("models/{name}/{name}.gltf"));
+    cook_gltf_file(&source, &game.join("cooked"), &options).unwrap();
+}
+
 /// The files of one player: content, saves and settings.
 pub struct Disk {
     pub folder: TempDir,
@@ -255,13 +269,13 @@ impl Play {
     pub fn on(disk: Disk, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
         let mut config = disk.config();
         change(&mut config);
-        Self::of(ArenaGame, disk, config)
+        Self::play_game(ArenaGame, disk, config)
     }
-    pub fn of(game: impl Game + 'static, disk: Disk, config: RuntimeConfig) -> Self {
+    pub fn play_game(game: impl Game + 'static, disk: Disk, config: RuntimeConfig) -> Self {
         let runtime = Runtime::new(config, Some(Box::new(game))).expect("the game starts");
-        Self::running(runtime, disk)
+        Self::of(runtime, disk)
     }
-    pub fn running(runtime: Runtime, disk: Disk) -> Self {
+    pub fn of(runtime: Runtime, disk: Disk) -> Self {
         Self { runtime, disk }
     }
 

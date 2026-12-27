@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/content/migrate_scenes.py (CTest `plana_migrate_scenes_test`): old keys are renamed or removed once,
+"""Test for scripts/content/migrate_scenes.py: old keys are renamed or removed once,
 with a backup, current scenes stay untouched, and a scene on an older SchemaVersion is refused."""
 
 import json
@@ -125,7 +125,7 @@ class MigrateScenesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 migrate_scenes.name_sidecar_after_its_file(folder / "hero.cook.json")
 
-    def test_names_keys_like_the_cpp_fields_and_keeps_chosen_names(self):
+    def test_names_keys_like_the_fields_and_keeps_chosen_names(self):
         old = {
             "schema_version": 5,
             "entities": [
