@@ -12,7 +12,6 @@ The C++ that is still here is only the original to port from: never extend it, a
   A `.cpp` or `.h` left in a module, or in `tests/<module>/`, means that this part is not finished.
   To read the C++ of a finished one: `git show origin/main:engine/core/include/plana/core/Math.h`.
 - **When a module passes**, one commit deletes its C++ with its C++ tests and rewrites its section of ARCHITECTURE for Rust.
-  A section marked "C++ 기준" still describes the C++ version: its reasons count, its types and commands do not.
 - **How**: Take the best shape for Rust, not the C++ line by line.
   Game rules, files and pictures stay the same; a difference that is meant is named in the commit message.
   No new features, and no new names in files, options or messages.

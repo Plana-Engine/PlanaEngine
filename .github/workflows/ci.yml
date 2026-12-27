@@ -163,6 +163,19 @@ jobs:
       - name: Tests of the scripts
         run: python3 -B -m unittest discover -s tests/scripts
 
+      # Known security holes, licenses that we may not hand out, and crates from other places than crates.io.
+      - name: Check the libraries
+        env:
+          VERSION: 0.22.3
+          SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+        run: |
+          name="cargo-deny-$VERSION-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/deny.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/$VERSION/$name.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/deny.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/cargo-deny" --workspace check
+
       # Report only: lists copy-pasted blocks in the job summary and never fails.
       - name: Report copy-pasted code (jscpd)
         if: ${{ !cancelled() }}
@@ -231,6 +244,12 @@ jobs:
         if: env.TESTS == 'true' && env.COVERAGE != 'true'
         run: scripts/ci/test.sh
 
+      - name: Run what a release and the packages of the games hold
+        if: env.TESTS == 'true'
+        run: |
+          cargo build --locked
+          python3 -B scripts/release/check_release.py --bin target/debug
+
       - name: Install cargo-llvm-cov
         if: env.TESTS == 'true' && env.COVERAGE == 'true'
         run: |
@@ -295,6 +314,14 @@ jobs:
       - name: Test
         shell: bash
         run: scripts/ci/test.sh
+
+      # The Lint job runs all of them on Linux, where those of the launcher for developers skip themselves.
+      - name: Tests of the scripts for Windows
+        shell: bash
+        run: |
+          for name in build_release built_program launcher new_game package_game plana_mcp smoke_scenes; do
+            python -B "tests/scripts/test_$name.py"
+          done
 
       - *stop-queue-run
 

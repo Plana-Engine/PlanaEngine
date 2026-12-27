@@ -13,17 +13,20 @@ const NOT_DRAWN: [&str; 2] = ["core", "engine_library"];
 /// The modules that each module reaches, by name without `plana_`.
 type Dependencies = BTreeMap<String, BTreeSet<String>>;
 
-/// The crates that a crate uses outside its tests.
+/// The crates that a crate uses outside its tests, on any system.
 fn used_crates(folder: &str) -> Vec<String> {
     let manifest = files::read(&format!("{folder}/Cargo.toml"));
-    let lines = manifest
-        .lines()
-        .skip_while(|line| *line != "[dependencies]")
-        .skip(1)
-        .take_while(|line| !line.starts_with('['));
-    lines
-        .map(|line| line.split(['.', ' ', '=']).next().unwrap().to_owned())
-        .collect()
+    let mut is_used = false;
+    let mut names = Vec::new();
+    for line in manifest.lines() {
+        if line.starts_with('[') {
+            is_used = line == "[dependencies]"
+                || (line.starts_with("[target.") && line.ends_with(".dependencies]"));
+        } else if is_used {
+            names.push(line.split(['.', ' ', '=']).next().unwrap().to_owned());
+        }
+    }
+    names
 }
 
 /// The modules that a crate uses.
@@ -36,32 +39,50 @@ fn dependencies_of(folder: &str) -> BTreeSet<String> {
         .collect()
 }
 
-fn read_crates() -> Dependencies {
-    let mut crates = Dependencies::new();
+/// The folder of each module by its name, which for the program `plana` is not the name of the folder.
+fn module_folders() -> BTreeMap<String, String> {
+    let mut folders = BTreeMap::new();
     for group in ["engine", "tools"] {
         for name in files::folders_in(group) {
             let folder = format!("{group}/{name}");
-            if files::exists(&format!("{folder}/Cargo.toml")) && !LEFT_OUT.contains(&name.as_str())
-            {
-                crates.insert(name, dependencies_of(&folder));
+            if !files::exists(&format!("{folder}/Cargo.toml")) {
+                continue;
+            }
+            let manifest = files::read(&format!("{folder}/Cargo.toml"));
+            let name = manifest
+                .lines()
+                .find_map(|line| line.strip_prefix("name = "));
+            let name = module_name(name.unwrap().trim_matches('"'));
+            if !LEFT_OUT.contains(&name.as_str()) {
+                folders.insert(name, folder);
             }
         }
     }
-    crates
+    folders
+}
+
+fn module_name(crate_name: &str) -> String {
+    let name = crate_name.strip_prefix("plana_");
+    name.unwrap_or(crate_name).to_owned()
+}
+
+fn read_crates() -> Dependencies {
+    let folders = module_folders().into_iter();
+    folders
+        .map(|(name, folder)| (name, dependencies_of(&folder)))
+        .collect()
 }
 
 /// The names in backticks of a cell.
 fn names_in_cell(cell: &str) -> BTreeSet<String> {
     let names = cell.split('`').skip(1).step_by(2);
-    names
-        .map(|name| name.trim_start_matches("plana_").to_owned())
-        .collect()
+    names.map(module_name).collect()
 }
 
 fn read_table(architecture: &str) -> Dependencies {
     let rows = architecture
         .lines()
-        .filter(|line| line.starts_with("| `plana_"));
+        .filter(|line| line.starts_with("| `plana_") || line.starts_with("| `plana` |"));
     rows.map(|row| {
         let cells: Vec<&str> = row.split('|').map(str::trim).collect();
         let name = names_in_cell(cells[1]).pop_first().unwrap();
@@ -118,7 +139,7 @@ fn the_table_lists_what_each_crate_uses() {
     for (module, uses) in &crates {
         if table.get(module) != Some(uses) {
             let uses: Vec<String> = uses.iter().map(|name| format!("`{name}`")).collect();
-            problems.push(format!("| `plana_{module}` | ... | {} |", uses.join(", ")));
+            problems.push(format!("{module}: | ... | {} |", uses.join(", ")));
         }
     }
     let gone = table.keys().filter(|module| !crates.contains_key(*module));
@@ -172,10 +193,7 @@ fn games_use_only_the_engine_library_and_nothing_uses_a_game() {
             problems.extend(forbidden.map(|module| format!("{folder} uses plana_{module}")));
         }
     }
-    for module in crates.keys() {
-        let folder = ["engine", "tools"].map(|group| format!("{group}/{module}"));
-        let has_crate = |folder: &&String| files::exists(&format!("{folder}/Cargo.toml"));
-        let folder = folder.iter().find(has_crate).unwrap();
+    for folder in module_folders().values() {
         let used = used_crates(folder);
         let used = used.iter().filter(|name| games.contains(name));
         problems.extend(used.map(|game| format!("{folder} uses the game {game}")));

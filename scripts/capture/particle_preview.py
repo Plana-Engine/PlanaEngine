@@ -27,7 +27,7 @@ it plays, render_record shows it over time. This script puts candidates, or a ca
 3. Show the user 2 or 3 candidates that go in different directions, side by side, and let them pick.
 4. Move the picked file to content/particles/ (of the game, if only that game uses it) and point the prefab at it.
 
-Needs a built plana (build/<preset>/bin) and ffmpeg on PATH. Standard library only.
+Needs a built plana (cargo build --release) and ffmpeg on PATH. Standard library only.
 """
 
 import argparse

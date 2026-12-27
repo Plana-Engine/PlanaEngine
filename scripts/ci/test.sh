@@ -14,7 +14,7 @@ else
     command=(cargo test)
 fi
 log="${RUNNER_TEMP:-$(mktemp -d)}/tests.log"
-"${command[@]}" --workspace --locked -- --show-output 2>&1 | tee "$log"
+"${command[@]}" --workspace --locked --no-fail-fast -- --show-output 2>&1 | tee "$log"
 
 if [ -n "${PLANA_SLANG_DIR:-}" ] && grep --quiet '^SKIP: ' "$log"; then
     echo "::error::Tests skipped themselves: $(grep '^SKIP: ' "$log" | sort | uniq --count)"

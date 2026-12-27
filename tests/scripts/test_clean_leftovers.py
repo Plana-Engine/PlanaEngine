@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/dev/clean_build.py: in a throwaway git repository, finished
+"""Test for scripts/dev/clean_leftovers.py: in a throwaway git repository, finished
 worktrees and old scratch/ outputs are listed as leftovers; worktrees in use or with uncommitted changes and recent
 outputs are kept. Listing never deletes anything.
 --remove-finished-worktrees removes only clean, fully pushed worktrees whose branch is merged or whose upstream is
@@ -19,7 +19,7 @@ import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "dev"))
-import clean_build  # noqa: E402
+import clean_leftovers  # noqa: E402
 
 OLD_SEC = 30 * 24 * 3600
 
@@ -68,10 +68,10 @@ class CleanBuildTest(unittest.TestCase):
             write(os.path.join(scratch, "captures", "new.png"))
             write(os.path.join(scratch, "old_note.txt"), age_sec=OLD_SEC)
 
-            original_root = clean_build.REPO_ROOT
-            clean_build.REPO_ROOT = repo
+            original_root = clean_leftovers.REPO_ROOT
+            clean_leftovers.REPO_ROOT = repo
             try:
-                leftovers, kept = clean_build.collect(scratch, 7.0, time.time())
+                leftovers, kept = clean_leftovers.collect(scratch, 7.0, time.time())
                 names = sorted(os.path.relpath(item["path"], repo) for item in leftovers)
                 expected = [
                     os.path.join("..", "repo.worktrees", "merged"),
@@ -87,14 +87,14 @@ class CleanBuildTest(unittest.TestCase):
                     self.assertIn(name, kept_names)
 
                 with contextlib.redirect_stdout(io.StringIO()) as warning:
-                    clean_build.main(["--warn", "--scratch-dir", scratch])
+                    clean_leftovers.main(["--warn", "--scratch-dir", scratch])
                 self.assertIn("1 finished worktrees", warning.getvalue())
 
                 with contextlib.redirect_stdout(io.StringIO()) as listing:
-                    clean_build.main(["--scratch-dir", scratch])
+                    clean_leftovers.main(["--scratch-dir", scratch])
                 self.assertIn("old_note.txt", listing.getvalue())
             finally:
-                clean_build.REPO_ROOT = original_root
+                clean_leftovers.REPO_ROOT = original_root
 
             for path in (
                 os.path.join(trees, "merged"),
@@ -179,13 +179,13 @@ class CleanBuildTest(unittest.TestCase):
             except (OSError, subprocess.CalledProcessError):
                 linked = False
 
-            original_root = clean_build.REPO_ROOT
-            clean_build.REPO_ROOT = repo
+            original_root = clean_leftovers.REPO_ROOT
+            clean_leftovers.REPO_ROOT = repo
             try:
                 with contextlib.redirect_stdout(io.StringIO()) as output:
-                    self.assertEqual(clean_build.main(["--remove-finished-worktrees"]), 0)
+                    self.assertEqual(clean_leftovers.main(["--remove-finished-worktrees"]), 0)
             finally:
-                clean_build.REPO_ROOT = original_root
+                clean_leftovers.REPO_ROOT = original_root
 
             for path in (merged, squashed):
                 self.assertFalse(os.path.exists(path), path)
@@ -237,13 +237,13 @@ class CleanBuildTest(unittest.TestCase):
             git_empty = os.path.join(repo, ".git", "refs", "tags")
             os.makedirs(git_empty, exist_ok=True)
 
-            original_root = clean_build.REPO_ROOT
-            clean_build.REPO_ROOT = repo
+            original_root = clean_leftovers.REPO_ROOT
+            clean_leftovers.REPO_ROOT = repo
             try:
                 with contextlib.redirect_stdout(io.StringIO()) as output:
-                    clean_build.main(["--remove-empty-dirs"])
+                    clean_leftovers.main(["--remove-empty-dirs"])
             finally:
-                clean_build.REPO_ROOT = original_root
+                clean_leftovers.REPO_ROOT = original_root
 
             for folder in empty_folders:
                 self.assertFalse(os.path.exists(os.path.join(repo, folder)), folder)

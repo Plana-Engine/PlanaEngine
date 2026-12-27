@@ -121,7 +121,7 @@ fn the_editor_has_every_string_in_every_language() {
         let missing = all.difference(keys);
         problems.extend(missing.map(|key| format!("editor: '{key}' has no string in {language}")));
     }
-    for path in files::list("tools/editor", &[".rs", ".cpp", ".h"]) {
+    for path in files::list("tools/editor", &[".rs"]) {
         let source = files::read(&path);
         let missing = editor_keys(&source).filter(|key| !all.contains(*key));
         problems.extend(missing.map(|key| format!("{path}: '{key}' has no string")));

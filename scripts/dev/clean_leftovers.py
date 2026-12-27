@@ -22,10 +22,10 @@ Leftovers are:
 Worktrees go next to the repository; outputs go to the gitignored scratch/ at the repository root, which may be emptied
 at any time.
 
-  python scripts/dev/clean_build.py               # list leftovers and kept items, with sizes
-  python scripts/dev/clean_build.py --warn        # one warning line when leftovers pile up (launcher)
-  python scripts/dev/clean_build.py --remove-finished-worktrees   # remove merged worktrees and their branches
-  python scripts/dev/clean_build.py --remove-empty-dirs   # remove empty folders outside .git and git-ignored folders
+  python scripts/dev/clean_leftovers.py               # list leftovers and kept items, with sizes
+  python scripts/dev/clean_leftovers.py --warn        # one warning line when leftovers pile up (launcher)
+  python scripts/dev/clean_leftovers.py --remove-finished-worktrees   # remove merged worktrees and their branches
+  python scripts/dev/clean_leftovers.py --remove-empty-dirs   # remove empty folders that git does not ignore
 
 --remove-empty-dirs never enters .git, folders git ignores (target/, scratch/, downloads/,
 content/local/, content/cooked/, ...) or nested repositories: there empty folders are places tools make on purpose
@@ -335,7 +335,7 @@ def warn_about_leftovers(leftovers: list[dict]) -> None:
     if stale_trees or total >= WARN_BYTES:
         print(
             f"worktrees and scratch/ have {format_size(total)} of leftovers "
-            f"({stale_trees} finished worktrees); run: python scripts/dev/clean_build.py"
+            f"({stale_trees} finished worktrees); run: python scripts/dev/clean_leftovers.py"
         )
 
 

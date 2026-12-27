@@ -143,11 +143,11 @@ class PlanaMcpTest(unittest.TestCase):
         self.assertEqual(plana_mcp.agent_token_directory({}), os.path.join(tempfile.gettempdir(), "plana_agent"))
 
     def test_the_idle_time_is_read_as_the_editor_writes_it(self):
-        with open(os.path.join(ROOT, "tools", "editor", "src", "EditorPreferences.h"), encoding="utf-8") as handle:
-            default = re.search(r"IdleEngineExitMinutes = (\d+);", handle.read())
+        with open(os.path.join(ROOT, "tools", "editor", "src", "preferences.rs"), encoding="utf-8") as handle:
+            preferences = handle.read()
+        default = re.search(r"FIRST_IDLE_MINUTES: Option<u32> = Some\((\d+)\);", preferences)
         self.assertEqual(int(default.group(1)), plana_mcp.DEFAULT_IDLE_EXIT_MINUTES)
-        with open(os.path.join(ROOT, "tools", "editor", "src", "EditorPreferences.cpp"), encoding="utf-8") as handle:
-            self.assertIn(f'"{plana_mcp.IDLE_EXIT_KEY}"', handle.read())
+        self.assertIn(f'"{plana_mcp.IDLE_EXIT_KEY}"', preferences)
         file = os.path.join("plana", "editor_preferences.json")
         if os.name == "nt":
             expected = os.path.join("local", file)

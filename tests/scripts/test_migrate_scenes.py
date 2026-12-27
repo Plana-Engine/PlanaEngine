@@ -125,7 +125,7 @@ class MigrateScenesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 migrate_scenes.name_sidecar_after_its_file(folder / "hero.cook.json")
 
-    def test_names_keys_like_the_cpp_fields_and_keeps_chosen_names(self):
+    def test_names_keys_like_the_fields_and_keeps_chosen_names(self):
         old = {
             "schema_version": 5,
             "entities": [

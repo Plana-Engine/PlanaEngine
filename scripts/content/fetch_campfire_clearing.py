@@ -2,9 +2,9 @@
 """Downloads CC0 scans and builds a forest clearing at night around the campfire prefab: the scene for judging fire,
 smoke and the light they give.
 
-    python scripts/content/fetch_campfire_clearing.py  # needs a built plana_cooker, numpy, scipy and Pillow
+    python scripts/content/fetch_campfire_clearing.py  # needs cargo, numpy, scipy and Pillow
     python scripts/content/fetch_campfire_clearing.py --scene-only  # after an edit of the scene: writes only the scene
-    .\\build\\windows-release\\bin\\plana.exe --editor --maximized \\
+    target/release/plana --editor --maximized \\
         --scene engine://local/scenes/campfire_clearing.scene.json
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
@@ -31,7 +31,7 @@ from scipy.sparse.csgraph import connected_components
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "check"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from cc0_assets import LOCAL_CONTENT, PolyHaven, PolyHavenModel, cook, default_cooker, download_all  # noqa: E402
+from cc0_assets import LOCAL_CONTENT, PolyHaven, PolyHavenModel, cook, download_all  # noqa: E402
 from downloads_directory import downloads_directory  # noqa: E402
 from format_json import write_canonical  # noqa: E402
 from generate_campfire_model import BARK, around, fractal_noise, smoothstep  # noqa: E402
@@ -481,13 +481,11 @@ def write_scene():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--cooker", type=pathlib.Path, help="plana_cooker to use (default: the newest preset's build)")
     parser.add_argument("--scene-only", action="store_true", help="write only the scene")
     arguments = parser.parse_args()
     if not arguments.scene_only:
-        cooker = arguments.cooker or default_cooker()
         download_all(SOURCES, DOWNLOADS)
-        cook(cooker, write_model(), MODEL_KEY)
+        cook(write_model(), MODEL_KEY)
     write_scene()
 
 

@@ -66,7 +66,7 @@ Open a closed panel again from the Window menu.
 - {keys:capture_viewport} or the camera button in the toolbar saves the game view as a picture.
   It is also copied to the clipboard, ready to paste into a messenger.
 - {keys:record_viewport} or the video button starts a recording, and pressing it again stops it.
-  A recording is up to 30 seconds long and has no sound.
+  A recording is up to 30 seconds long and has the sound of the game.
 - Saved pictures and videos also hold the scene, the camera, the input and the log.
   Record something odd, tell the AI where the file is and at which second it happens, and the AI replays the same play to find the cause.
 - The status bar at the bottom shows where the file was saved.
