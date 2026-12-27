@@ -108,7 +108,7 @@ fn return_to_title(actions: Messages<UiActionMessage>, mut loads: Sender<SceneLo
         .any(|message| message.action.text() == ENDING_DONE)
     {
         loads.send(SceneLoadRequest {
-            next_state: state_name(HorrorState::Title),
+            next_state: Some(state_name(HorrorState::Title)),
             ..SceneLoadRequest::default()
         });
     }

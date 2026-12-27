@@ -488,7 +488,7 @@ pub fn play_footsteps(
         {
             requests.send(SoundPlayRequest {
                 cue: sound.cue.clone(),
-                emitter: notify.source,
+                emitter: Some(notify.source),
                 ..SoundPlayRequest::default()
             });
         }
@@ -513,7 +513,7 @@ pub fn play_sounds(
     for request in requests.take() {
         let wanted = Wanted {
             cue: &request.cue,
-            emitter: request.spatial.then_some(request.emitter),
+            emitter: request.emitter,
             volume_db: request.volume_db,
             looping: false,
         };

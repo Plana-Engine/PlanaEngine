@@ -83,11 +83,11 @@ fn is_text(kind: FieldKind) -> bool {
     matches!(kind, FieldKind::String | FieldKind::StringId)
 }
 fn is_whole_number(kind: FieldKind) -> bool {
-    use FieldKind::{Int32, Int64, UInt32, UInt64};
-    matches!(kind, Int32 | UInt32 | Int64 | UInt64)
+    use FieldKind::{I32, I64, U32, U64};
+    matches!(kind, I32 | U32 | I64 | U64)
 }
 fn is_number(kind: FieldKind) -> bool {
-    is_whole_number(kind) || matches!(kind, FieldKind::Float32 | FieldKind::Float64)
+    is_whole_number(kind) || matches!(kind, FieldKind::F32 | FieldKind::F64)
 }
 
 impl UiBindTarget {
@@ -150,14 +150,14 @@ impl UiBindTarget {
             | Self::SliderEndless
             | Self::NodeDisplay
             | Self::ButtonDisabled => kind == FieldKind::Bool,
-            Self::WorldAnchor => matches!(kind, FieldKind::WorldPosition64 | FieldKind::Vector3),
+            Self::WorldAnchor => matches!(kind, FieldKind::WorldPosition | FieldKind::Vec3),
             Self::SliderValue
             | Self::TransformRotation
             | Self::Opacity
             | Self::TextVisibleRatio
             | Self::RadialFraction => is_number(kind),
             Self::DropdownSelected | Self::AnimationReplayTrigger => is_whole_number(kind),
-            Self::TransformTranslation | Self::TransformScale => kind == FieldKind::Vector2,
+            Self::TransformTranslation | Self::TransformScale => kind == FieldKind::Vec2,
         }
     }
 }

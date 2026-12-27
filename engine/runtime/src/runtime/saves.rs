@@ -7,8 +7,9 @@ use plana_core::reflect::{FieldFilter, NamedEnum, Reflect};
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::GameStateChangeRequest;
 use plana_gameplay::save_game::{
-    SLOT_FILE_SUFFIX, SaveScope, SaveSlotItem, SaveSlotOperation, SaveSlotsUpdateRequest,
-    save_game_from_json, save_game_to_json, save_slot_path, slot_of_save_file,
+    SLOT_FILE_SUFFIX, SaveScope, SaveSlotItem, SaveSlotOperation, SaveSlotResultMessage,
+    SaveSlotsUpdateRequest, save_game_from_json, save_game_to_json, save_slot_path,
+    slot_of_save_file,
 };
 use plana_platform::files::Files;
 
@@ -100,17 +101,18 @@ impl Runtime {
 
     /// Tells the game which slots there are now, and what became of its last request.
     pub(super) fn send_save_slots(&mut self, answered: Option<&SaveResult>) {
-        let mut update = SaveSlotsUpdateRequest {
+        let update = SaveSlotsUpdateRequest {
             slots: self.list_save_slots(),
-            ..SaveSlotsUpdateRequest::default()
+            result: answered.map(|answered| SaveSlotResultMessage {
+                slot: answered.slot,
+                operation: answered.operation,
+                error: answered
+                    .outcome
+                    .as_ref()
+                    .err()
+                    .map(|error| error.message.clone()),
+            }),
         };
-        if let Some(result) = answered {
-            update.answered_slot = result.slot;
-            update.operation = result.operation;
-            if let Err(error) = &result.outcome {
-                update.error.clone_from(&error.message);
-            }
-        }
         self.record_change(OutsideChange::Request {
             name: SaveSlotsUpdateRequest::NAME.to_owned(),
             fields: update.to_json(FieldFilter::Saved),

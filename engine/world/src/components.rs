@@ -744,11 +744,8 @@ impl Request for SequencePlayRequest {}
 pub struct SoundPlayRequest {
     /// Sound cue
     pub cue: SoundCuePath,
-    /// Entity it plays at and follows
-    pub emitter: EntityRef,
-    /// False: 2D, no emitter
-    #[field(default = true)]
-    pub spatial: bool,
+    /// Entity it plays at and follows; without one it plays in 2D
+    pub emitter: Option<EntityRef>,
     /// Added to the cue's VolumeDb, such as louder for a harder hit; 0 plays the cue as it is
     pub volume_db: f32,
 }

@@ -49,11 +49,13 @@ fn write_save(world: &World, scene: &str, scope: SaveScope) -> Result<Json> {
         "GameResources": world.game_resources_to_json(filter),
     };
     if let Some(state) = world.resource::<GameState>()
-        && !state.current.is_empty()
+        && let Some(current) = state.current
     {
-        root.set("GameState", state.current.text());
-        if scope == SaveScope::FastRestart && state.is_paused() {
-            root.set("GamePause", state.pause.text());
+        root.set("GameState", current.text());
+        if scope == SaveScope::FastRestart
+            && let Some(pause) = state.pause
+        {
+            root.set("GamePause", pause.text());
         }
     }
     let saved = saved_entities(world, scope);

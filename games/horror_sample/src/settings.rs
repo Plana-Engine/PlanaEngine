@@ -2,6 +2,7 @@
 //! keeps the quality that its dropdown picks in the player settings file.
 
 use plana_core::asset_path::UiScreenPath;
+use plana_core::ui_control::UiControlValue;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::player::{PlayerInputs, Players};
 use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest, UiActionMessage};
@@ -51,8 +52,9 @@ fn handle_settings_actions(
     for message in actions.iter() {
         match message.action.text() {
             CHOOSE_QUALITY => {
-                let row = message.value.option;
-                if let Some(&quality) = row.and_then(|row| QUALITY_OF_ROW.get(row as usize)) {
+                if let UiControlValue::Option(row) = message.value
+                    && let Some(&quality) = QUALITY_OF_ROW.get(row as usize)
+                {
                     settings.send(GraphicsSettingsRequest { quality });
                 }
             }

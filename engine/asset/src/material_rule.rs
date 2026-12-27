@@ -302,7 +302,7 @@ pub fn apply_material_rule(
 pub fn describe_material(material: &MaterialRecord) -> Json {
     let mut fields = MaterialLook::of(material).to_json(FieldFilter::All);
     if material.toon_flags & toon_flag::HAS_SHADE_COLOR == 0 {
-        fields.erase("ShadeColor");
+        fields.remove("ShadeColor");
     }
     fields
 }

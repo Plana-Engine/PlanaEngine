@@ -118,8 +118,8 @@ fn all_types() -> Vec<&'static TypeInfo> {
 
 #[test]
 fn every_measurement_names_its_unit() {
-    use FieldKind::{Float32, Float64, Vector2, Vector3, Vector4};
-    let measured = [Float32, Float64, Vector2, Vector3, Vector4];
+    use FieldKind::{F32, F64, Vec2, Vec3, Vec4};
+    let measured = [F32, F64, Vec2, Vec3, Vec4];
     let missing: Vec<String> = all_types()
         .iter()
         .flat_map(|info| info.fields.iter().map(|field| (info.name, field)))
@@ -139,7 +139,7 @@ fn every_saved_color_is_marked_so_that_the_editor_shows_its_color_picker() {
     let unmarked: Vec<String> = all_types()
         .iter()
         .flat_map(|info| info.fields.iter().map(|field| (info.name, field)))
-        .filter(|(_, field)| matches!(field.kind, FieldKind::Vector3 | FieldKind::Vector4))
+        .filter(|(_, field)| matches!(field.kind, FieldKind::Vec3 | FieldKind::Vec4))
         .filter(|(_, field)| {
             ["Color", "Tint", "Albedo"]
                 .iter()
@@ -207,12 +207,12 @@ fn an_entity_with_every_component_saves_and_loads_the_same() {
         }
     }
     let conflicting = types.iter().flat_map(|info| info.conflicting_components);
-    conflicting.for_each(|name| whole.erase(name));
+    conflicting.for_each(|name| whole.remove(name));
     for name in NEEDS_A_VALUE
         .iter()
         .chain(&["Prefab", "ChildOf", "BoneSocket"])
     {
-        whole.erase(name);
+        whole.remove(name);
     }
     let has_all = |whole: &Json, info: &TypeInfo| {
         let mut required = info.required_components.iter();
@@ -222,7 +222,7 @@ fn an_entity_with_every_component_saves_and_loads_the_same() {
         .iter()
         .find(|info| whole.contains(info.name) && !has_all(&whole, info))
     {
-        whole.erase(info.name);
+        whole.remove(info.name);
     }
     let probe = world.spawn("Probe");
     world

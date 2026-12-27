@@ -310,7 +310,7 @@ fn instance_edits_a_scene_cannot_hold_are_taken_out_and_made_again() {
 fn hot_reload_follows_an_entity_to_another_prefab_or_to_none() {
     let mut content = turrets();
     let mut plain = turret(FIRST, "Thing", 1.0);
-    plain.entry("Components").erase("Prefab");
+    plain.entry("Components").remove("Prefab");
     let [plain, as_turret, as_spotter] =
         [plain, turret(FIRST, "Thing", 1.0), spotter(None)].map(|entry| scene_of(&[entry]));
     let has = |content: &Content| {

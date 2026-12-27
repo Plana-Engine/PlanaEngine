@@ -1,6 +1,7 @@
 use log::{error, warn};
 use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimationWorldState;
+use plana_core::asset_path::ScenePath;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -404,21 +405,16 @@ impl Runtime {
     }
 
     pub(super) fn load_asked_scene(&mut self, request: SceneLoadRequest) {
-        let path = if request.path.is_set() {
-            request.path.as_str().to_owned()
-        } else if let Some(path) = self.scene_path() {
-            path.to_owned()
-        } else {
+        let asked = request.path.as_ref().map(ScenePath::as_str);
+        let Some(path) = asked.or(self.scene_path()).map(str::to_owned) else {
             error!("SceneLoadRequest refused: it names no scene and none is loaded");
             return;
         };
         if let Err(problem) = self.load_scene_and_keep_resources(&path) {
             let problem = problem.message;
             error!("SceneLoadRequest for '{path}' failed: {problem}");
-        } else if !request.next_state.is_empty() {
-            self.world.send_request(GameStateChangeRequest {
-                next: request.next_state,
-            });
+        } else if let Some(next) = request.next_state {
+            self.world.send_request(GameStateChangeRequest { next });
         }
     }
 

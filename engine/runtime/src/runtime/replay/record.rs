@@ -48,7 +48,7 @@ impl Runtime {
             let components = json.entry("Components");
             drawn
                 .iter()
-                .for_each(|component| components.erase(component));
+                .for_each(|component| components.remove(component));
             hash.add(json.to_compact_text().as_bytes());
             let joints = poses.model_matrices(entity).iter();
             for number in joints.flat_map(Mat4::to_cols_array) {
@@ -147,8 +147,8 @@ impl Runtime {
             random_seed: self.world.entities().seed(),
             local_players: self.local_players,
             person: self.local_persons.owner(),
-            game_state: state.and_then(|state| state.current.non_empty()),
-            game_pause: state.and_then(|state| state.pause.non_empty()),
+            game_state: state.and_then(|state| state.current),
+            game_pause: state.and_then(|state| state.pause),
             save_slots: slots.map(|slots| slots.slots.clone()).unwrap_or_default(),
             kept_resources: self.world.resources_kept_across_scenes_to_json(),
         }

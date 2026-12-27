@@ -316,7 +316,7 @@ fn a_game_changes_its_scene_and_its_state_follows() {
     play.go_to(Round::Second);
     let spill = play.world.spawn("Spill");
     play.ask(SceneLoadRequest {
-        next_state: id("First"),
+        next_state: Some(id("First")),
         ..SceneLoadRequest::default()
     });
     play.frames(1);
@@ -328,8 +328,8 @@ fn a_game_changes_its_scene_and_its_state_follows() {
 
     // One that cannot be loaded changes nothing.
     let missing = || SceneLoadRequest {
-        path: ScenePath::from_text("game://scenes/missing.scene.json"),
-        next_state: id("Second"),
+        path: Some(ScenePath::from_text("game://scenes/missing.scene.json")),
+        next_state: Some(id("Second")),
     };
     let kept = play.world.spawn("Kept");
     play.ask(missing());
@@ -341,8 +341,8 @@ fn a_game_changes_its_scene_and_its_state_follows() {
     // The last one of a tick counts.
     play.ask(missing());
     play.ask(SceneLoadRequest {
-        path: ScenePath::from_text(CAVE),
-        next_state: id("Second"),
+        path: Some(ScenePath::from_text(CAVE)),
+        next_state: Some(id("Second")),
     });
     play.frames(2);
     assert_eq!(play.scene_path(), Some(CAVE));
