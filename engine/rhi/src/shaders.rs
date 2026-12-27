@@ -361,7 +361,7 @@ impl BuiltShader {
     }
 }
 
-/// The files on the right side of a make rule. A backslash stands before a space that belongs to a path.
+/// The files on the right side of a make rule. Slang writes a backslash before what means something to make, and `$` twice.
 fn list_sources(rule: &str) -> Vec<PathBuf> {
     let Some((_, files)) = rule.split_once(": ") else {
         return Vec::new();
@@ -369,14 +369,17 @@ fn list_sources(rule: &str) -> Vec<PathBuf> {
     let mut sources = vec![String::new()];
     let mut characters = files.trim_end().chars().peekable();
     while let Some(character) = characters.next() {
-        match character {
-            '\\' if characters.peek() == Some(&' ') => {
-                characters.next();
-                sources.last_mut().expect("never empty").push(' ');
+        let escaped = match character {
+            '\\' => characters.next_if(|next| " :#[]\\".contains(*next)),
+            '$' => characters.next_if_eq(&'$'),
+            ' ' => {
+                sources.push(String::new());
+                continue;
             }
-            ' ' => sources.push(String::new()),
-            other => sources.last_mut().expect("never empty").push(other),
-        }
+            _ => None,
+        };
+        let source = sources.last_mut().expect("never empty");
+        source.push(escaped.unwrap_or(character));
     }
     sources.retain(|source| !source.is_empty());
     sources.into_iter().map(PathBuf::from).collect()
@@ -395,9 +398,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spaces_in_a_path_do_not_split_it() {
-        let sources = list_sources("/out/A.spv: /my\\ games/A.slang C:\\shaders\\B.slang\n");
-        let expected = ["/my games/A.slang", "C:\\shaders\\B.slang"].map(PathBuf::from);
+    fn sources_are_read_as_slang_writes_them() {
+        let sources = list_sources(
+            r"C\:\\out\\A.spv: /my\ games\#1/$$A.slang C\:\\shaders\\\[x\]\\B.slang D\:\c\C.slang",
+        );
+        let expected = [
+            "/my games#1/$A.slang",
+            r"C:\shaders\[x]\B.slang",
+            r"D:\c\C.slang",
+        ]
+        .map(PathBuf::from);
         assert_eq!(sources, expected);
     }
 }
