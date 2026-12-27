@@ -1,0 +1,81 @@
+//! Brings assets to the GPU, a limited amount in each frame so that none takes long.
+
+use plana_asset::asset_manager::{AssetManager, LoadedAsset};
+use plana_asset::lease::{Lease, LoadState};
+use plana_rhi::Gpu;
+
+/// How much one frame uploads, unless a single asset is larger.
+const MOST_BYTES_PER_FRAME: usize = 16 * 1024 * 1024;
+
+#[derive(Debug, Default)]
+pub struct UploadBudget {
+    frame_bytes: usize,
+    /// Something that this frame needs is still loading, or has to wait for the next frame.
+    pub has_assets_left: bool,
+}
+
+impl UploadBudget {
+    pub fn begin_frame(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Urgency {
+    /// What is not there yet is drawn in a later frame.
+    WhenReady,
+    /// The frame waits for it.
+    Now,
+}
+
+/// What it takes to upload assets.
+pub struct Uploads<'a> {
+    pub gpu: &'a Gpu,
+    pub assets: &'a AssetManager,
+    pub budget: &'a mut UploadBudget,
+    pub urgency: Urgency,
+}
+
+/// An asset and whether the GPU has it.
+pub struct AssetInUse<T: LoadedAsset> {
+    lease: Lease<T>,
+    pub is_uploaded: bool,
+}
+
+impl<T: LoadedAsset> AssetInUse<T> {
+    pub fn new(assets: &AssetManager, key: &str) -> Self {
+        Self {
+            lease: assets.load(key),
+            is_uploaded: false,
+        }
+    }
+
+    /// Moves on to the new asset when a changed one took the place of the old one.
+    pub fn update(&mut self, uploads: &mut Uploads<'_>, key: &str) {
+        if self.lease.state() == LoadState::Unloaded {
+            *self = Self::new(uploads.assets, key);
+        }
+        if uploads.urgency == Urgency::Now {
+            self.lease.wait();
+        }
+        uploads.budget.has_assets_left |= self.lease.state() == LoadState::Loading;
+    }
+
+    pub fn get(&self) -> Option<&std::sync::Arc<T>> {
+        self.lease.get()
+    }
+}
+
+impl Uploads<'_> {
+    /// Counts the bytes when this frame may upload them.
+    pub fn take(&mut self, bytes: usize) -> bool {
+        let budget = &mut *self.budget;
+        let fits = budget.frame_bytes == 0 || budget.frame_bytes + bytes <= MOST_BYTES_PER_FRAME;
+        if fits || self.urgency == Urgency::Now {
+            budget.frame_bytes += bytes;
+            return true;
+        }
+        budget.has_assets_left = true;
+        false
+    }
+}

@@ -20,6 +20,7 @@ use crate::config::InputRecording;
 use crate::recording::{OutsideChange, PlayRecording, RecordedStart};
 use crate::runtime::Runtime;
 use crate::runtime::tunings::all_tuning_files;
+use crate::sounds::{Release, release_sounds};
 
 impl Runtime {
     pub(in crate::runtime) fn capture_keyframe_if_due(&mut self) {
@@ -54,6 +55,7 @@ impl Runtime {
 
     fn restore_keyframe(&mut self, saved: &Keyframe) -> Result<()> {
         self.world.restore_snapshot(&saved.world)?;
+        release_sounds(&mut self.world, Release::AllSounds);
         self.drop_drawn_particles();
         self.restore_screens(&saved.open_screens)?;
         self.input.forget_waiting();

@@ -230,19 +230,19 @@ fn pseudo_localization_makes_every_string_longer_and_puts_it_in_brackets() {
 fn a_game_starts_in_the_chosen_language_or_else_in_that_of_the_os_or_else_in_the_default() {
     let supported = ["ko", "en", "pt-br"].map(str::to_owned);
     for (chosen, of_os, language, source) in [
-        ("en", &["ko-kr"][..], "en", UiLanguageSource::Chosen),
+        (Some("en"), &["ko-kr"][..], "en", UiLanguageSource::Chosen),
         (
-            "fr",
+            Some("fr"),
             &["fr-fr", "en-us", "ko-kr"],
             "en",
             UiLanguageSource::Os,
         ),
-        ("", &["pt-br"], "pt-br", UiLanguageSource::Os),
-        ("", &["fr-fr", "de"], "ko", UiLanguageSource::Default),
-        ("", &[], "ko", UiLanguageSource::Default),
+        (None, &["pt-br"], "pt-br", UiLanguageSource::Os),
+        (None, &["fr-fr", "de"], "ko", UiLanguageSource::Default),
+        (None, &[], "ko", UiLanguageSource::Default),
     ] {
         let of_os: Vec<_> = of_os.iter().map(|&code| code.to_owned()).collect();
         let picked = pick_start_language(chosen, &of_os, &supported, "ko");
-        assert_eq!(picked, (language, source), "{chosen} {of_os:?}");
+        assert_eq!(picked, (language, source), "{chosen:?} {of_os:?}");
     }
 }

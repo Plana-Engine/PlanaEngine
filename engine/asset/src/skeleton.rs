@@ -1,8 +1,7 @@
-//! The joints of a model, its hanging cloth and its MMD rig.
+//! The joints of a model, and its MMD rig.
 
 use crate::format::{
-    AssetKind, ClothUnderlay, ClothVertex, Container, MAX_SKELETON_JOINTS, SkeletonHeader,
-    SkeletonJointRecord, SkinnedVertex, chunk,
+    AssetKind, Container, MAX_SKELETON_JOINTS, SkeletonHeader, SkeletonJointRecord, chunk,
 };
 use crate::metadata::{all_finite, name_at};
 use crate::mmd_rig::MmdRig;
@@ -35,53 +34,6 @@ impl Default for Joint {
     }
 }
 
-/// The hanging cloth of a model. Its vertices move the drawn mesh as joints that stand after the skeleton's own.
-#[derive(Clone, Debug, Default)]
-pub struct Cloth {
-    pub vertices: Vec<ClothVertex>,
-    pub indices: Vec<u32>,
-    pub underlay: Vec<ClothUnderlay>,
-}
-
-impl Cloth {
-    fn read(container: &Container, joint_count: u32) -> Result<Self> {
-        let cloth = Self {
-            vertices: container.optional_array(chunk::CLOTH_VERTICES)?,
-            indices: container.optional_array(chunk::CLOTH_INDICES)?,
-            underlay: container.optional_array(chunk::CLOTH_UNDERLAY)?,
-        };
-        let is_on_skeleton = |skin: &SkinnedVertex| {
-            skin.joints
-                .iter()
-                .all(|&joint| u32::from(joint) < joint_count)
-        };
-        if !cloth
-            .vertices
-            .iter()
-            .all(|vertex| is_on_skeleton(&vertex.skin))
-            || !cloth
-                .underlay
-                .iter()
-                .all(|point| is_on_skeleton(&point.skin))
-        {
-            bail!("a cloth point names a joint past the skeleton");
-        }
-        if !cloth.indices.len().is_multiple_of(3)
-            || cloth
-                .indices
-                .iter()
-                .any(|&index| index as usize >= cloth.vertices.len())
-        {
-            bail!("the cloth triangles are malformed");
-        }
-        Ok(cloth)
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.vertices.is_empty()
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct Skeleton {
     pub logical_path: String,
@@ -89,7 +41,6 @@ pub struct Skeleton {
     pub root_joint_index: u32,
     pub joints: Vec<Joint>,
     pub mmd_rig: MmdRig,
-    pub cloth: Cloth,
 }
 
 impl Joint {
@@ -130,7 +81,6 @@ impl Skeleton {
         let records: Vec<SkeletonJointRecord> =
             container.array(chunk::SKELETON_JOINTS, joint_count.into())?;
         let names = container.chunk(chunk::SKELETON_NAMES).unwrap_or_default();
-        let cloth = Cloth::read(&container, joint_count)?;
         let joints = records
             .iter()
             .enumerate()
@@ -147,7 +97,6 @@ impl Skeleton {
                 || Ok(MmdRig::default()),
                 |text| MmdRig::from_json_text(text, joint_count),
             )?,
-            cloth,
         })
     }
 

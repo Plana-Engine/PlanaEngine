@@ -185,35 +185,27 @@ float3 ToneMapGt7(ToneCurveSettings Curve, float3 Color) {
     return saturate(mul(Rec2020ToRec709, min(Blended, float3(Peak, Peak, Peak)) / Peak));
 }
 
-// A cube of colors as a row of square slices.
-struct LutStrip {
-    Texture2D Colors;
+// The first and the last color of a cube are in the middle of its outer texels.
+struct ColorCube {
+    Texture3D Colors;
     SamplerState Clamp;
-    bool Exists;
-};
+    float Size;
 
-float3 SampleLutStrip(LutStrip Lut, float Size, float3 Coordinate) {
-    float3 Scaled = saturate(Coordinate) * (Size - 1.0);
-    float Slice0 = floor(Scaled.b);
-    float Slice1 = min(Slice0 + 1.0, Size - 1.0);
-    float SliceFraction = Scaled.b - Slice0;
-    float U = (Scaled.r + 0.5) / Size;
-    float V = (Scaled.g + 0.5) / Size;
-    float3 A = Lut.Colors.SampleLevel(Lut.Clamp, float2((Slice0 + U) / Size, V), 0.0).rgb;
-    float3 B = Lut.Colors.SampleLevel(Lut.Clamp, float2((Slice1 + U) / Size, V), 0.0).rgb;
-    return lerp(A, B, SliceFraction);
-}
+    float3 Sample(float3 Coordinate) {
+        return Colors.SampleLevel(Clamp, (saturate(Coordinate) * (Size - 1.0) + 0.5) / Size, 0.0).rgb;
+    }
+};
 
 // Tony McMapface (https://github.com/h3r2tic/tony-mc-mapface, Copyright (c) 2023 Tomasz Stachowiak, used under
 // the MIT license, unmodified TonyMcMapface.dds).
 static const float TonyLutSize = 48.0;
 
-float3 ToneMapTonyMcMapface(LutStrip Lut, float3 Color) {
+float3 ToneMapTonyMcMapface(ColorCube Lut, float3 Color) {
     float3 X = max(Color, float3(0.0, 0.0, 0.0));
-    return SampleLutStrip(Lut, TonyLutSize, X / (X + 1.0));
+    return Lut.Sample(X / (X + 1.0));
 }
 
-float3 ApplyToneMapper(float3 Exposed, uint Operator, ToneCurveSettings Curve, LutStrip TonyLut) {
+float3 ApplyToneMapper(float3 Exposed, uint Operator, ToneCurveSettings Curve, ColorCube TonyLut) {
     if (Operator == 1u) {
         return ToneMapAgx(Curve, Exposed, false);
     }
@@ -223,10 +215,10 @@ float3 ApplyToneMapper(float3 Exposed, uint Operator, ToneCurveSettings Curve, L
     if (Operator == 5u) {
         return ToneMapGt7(Curve, Exposed);
     }
-    if (Operator == 6u && TonyLut.Exists) {
+    if (Operator == 6u) {
         return saturate(ToneMapTonyMcMapface(TonyLut, Exposed));
     }
-    if (Operator == 2u || Operator == 6u) {
+    if (Operator == 2u) {
         return ToneMapKhronosNeutral(Curve, Exposed);
     }
     if (Operator == 3u) {
@@ -237,7 +229,7 @@ float3 ApplyToneMapper(float3 Exposed, uint Operator, ToneCurveSettings Curve, L
 
 // The exposed light the tone mapper shows as display white: sRGB 254 of 255, the last step that is not clipped. A curve
 // that stays under it clips nothing, so it gets the top of the searched range.
-float DisplayWhiteLight(uint Operator, ToneCurveSettings Curve, LutStrip TonyLut) {
+float DisplayWhiteLight(uint Operator, ToneCurveSettings Curve, ColorCube TonyLut) {
     const float DisplayWhite = 0.9911;
     float LowEv = -4.0;
     float HighEv = 6.0;

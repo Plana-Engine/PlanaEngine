@@ -18,7 +18,6 @@ pub mod query;
 pub mod scene;
 pub mod scheduler;
 pub mod skinning;
-pub mod sound_category;
 pub mod system;
 pub mod time;
 pub mod tuning_file;
