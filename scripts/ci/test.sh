@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CI only: runs the tests, all of them or one part, so that CI can run the parts side by side. A new crate is in
 # `rest`.
-#   test.sh [--coverage <lcov file>] [renderer|light|looks|runtime|rest]
+#   test.sh [--coverage <lcov file>] [renderer|light|looks|levels|runtime|rest]
 # With --coverage it also writes how often each line runs, for scripts/ci/coverage.sh; the documentation tests are left
 # out then.
 #
@@ -14,6 +14,8 @@ RENDERER=(plana_render)
 LIGHT=(fog:: light_clusters:: lighting:: local_shadows:: probe_gi:: rays:: reflection_probes:: reflections:: sky::
     sky_texture:: traced_shadows::)
 LOOKS=(plana_playtest showcase)
+# `levels` has these tests of them, and `looks` the others.
+LEVELS=(levels::)
 RUNTIME=(plana_runtime)
 
 report=
@@ -34,7 +36,14 @@ case "$part" in
         packages=("${RENDERER[@]/#/--package=}")
         names=("${LIGHT[@]}")
         ;;
-    looks) packages=("${LOOKS[@]/#/--package=}") ;;
+    looks)
+        packages=("${LOOKS[@]/#/--package=}")
+        names=("${LEVELS[@]/#/--skip=}")
+        ;;
+    levels)
+        packages=("${LOOKS[@]/#/--package=}")
+        names=("${LEVELS[@]}")
+        ;;
     runtime) packages=("${RUNTIME[@]/#/--package=}") ;;
     rest)
         # cargo-llvm-cov's own --exclude also leaves the crate out of the report.
@@ -42,7 +51,7 @@ case "$part" in
         others=("${RENDERER[@]}" "${LOOKS[@]}" "${RUNTIME[@]}")
         packages=(--workspace "${others[@]/#/$exclude=}")
         ;;
-    *) echo "usage: test.sh [--coverage <lcov file>] [renderer|light|looks|runtime|rest]" >&2 && exit 2 ;;
+    *) echo "usage: test.sh [--coverage <lcov file>] [renderer|light|looks|levels|runtime|rest]" >&2 && exit 2 ;;
 esac
 
 if [ -n "$report" ]; then
