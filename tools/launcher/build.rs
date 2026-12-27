@@ -12,7 +12,10 @@ fn main() {
         .expect("the icon can be linked");
     println!("cargo::rerun-if-changed={windows}");
     println!("cargo::rerun-if-env-changed=PLANA_RELEASE_VERSION");
-    if std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
+    // Only what is handed out: a development build needs the shared standard library, which is no DLL of Windows.
+    let features = std::env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
+    let is_one_file = features.split(',').any(|feature| feature == "crt-static");
+    if is_one_file && std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc") {
         // Windows takes DLLs from System32 only, not from the folder the program runs in, where a web page can leave
         // one: 0x800 = LOAD_LIBRARY_SEARCH_SYSTEM32 covers those the program names. Some system DLLs load others by
         // name as they start, so all that Windows does not hold ready itself (KnownDLLs) start after
