@@ -94,7 +94,7 @@ G가 정상이더라도 서로 다른 UV를 사용하면 밝은 눈의 영역과
 R이 `[0.1, 0.8)`에 속하면 `_EyeAlwaysLit`으로 조명에 의한 변화량을 줄일 수 있다.
 G가 높아서 스텐실이 쓰인 모든 곳이 이 구간에 해당하는 것은 아니다.
 정수리 광원에서는 수평 투영 길이가 0에 가까워진다.
-[Plana의 SDF](../../engine/render/shaders/ToonShading.slang#L107-L128)는 이 길이로 원래 램프와 섞으므로 그 동작은 유지할 가치가 있다.
+[Plana의 SDF](../../engine/render/shaders/ToonFace.slang)는 이 길이로 원래 램프와 섞으므로 그 동작은 유지할 가치가 있다.
 
 ### 3.2 앞머리 그림자와 눈 보존은 독립적이다
 
@@ -177,7 +177,7 @@ G가 높아서 스텐실이 쓰인 모든 곳이 이 구간에 해당하는 것�
   광원 방향이 바뀌면 반사 위치도 바뀐다.
 - [머리카락](https://github.com/stalomeow/StarRailNPRShader/blob/bf44567f389834b8be5e3095e5ff507caa8764fb/Shaders/Character/CharHairCore.hlsl#L110-L183)은 빛을 받는 쪽에서 `q=N·V`를 쓰고 반대쪽이면 0을 넣는다.
   카메라와 머리 자세를 고정하고 광원만 움직일 때 위치는 시선에 묶이고 감쇠와 조명 방향 조건은 변한다.
-- [Plana](../../engine/render/shaders/ToonShading.slang#L196-L226)는 접선과 반각 벡터를 이용한다.
+- [Plana](../../engine/render/shaders/ToonHair.slang)는 접선과 반각 벡터를 이용한다.
   머리카락의 빛 띠가 어느 쪽을 따라가야 하는지는 두 구현을 동일한 궤도에서 촬영해 선택할 수 있다.
 
 [스타킹 처리](https://github.com/stalomeow/StarRailNPRShader/blob/bf44567f389834b8be5e3095e5ff507caa8764fb/Shaders/Character/CharBodyCore.hlsl#L113-L136)는 기본색 단계에서 두 번 샘플한다.
@@ -255,7 +255,7 @@ R은 적용 영역과 어두운 가장자리 강도, G는 밝은 성분, 별도 
 
 [Plana의 기존 스텐실](../../engine/render/src/RendererPipelines.cpp#L540-L590)은 헤어를 표시한 뒤 일치하는 픽셀에서 깊이 검사를 끄는 경로가 있다.
 위 표의 눈 비트와 의미가 다르므로 같은 참조값을 재사용하기 전에 쓰는 패스와 읽는 패스를 짝지어야 한다.
-[현재 그림자](../../engine/render/shaders/ToonShading.slang#L143-L164)는 장면 깊이를 읽는다.
+[현재 그림자](../../engine/render/shaders/ToonFace.slang)는 장면 깊이를 읽는다.
 우선 가림의 출처만 바꾸고 거리 판정과 램프는 고정한다.
 
 ```text
