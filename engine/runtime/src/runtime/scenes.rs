@@ -1,4 +1,5 @@
 use log::{error, warn};
+use plana_ai::navigation::navigation_state::NavigationState;
 use plana_anim::engine::AnimationEngine;
 use plana_anim::runtime::AnimationWorldState;
 use plana_core::asset_path::ScenePath;
@@ -10,7 +11,6 @@ use plana_core::uuid::{Uuid, hash_string64};
 use plana_gameplay::game_state::{GameState, GameStateChangeRequest, SceneLoadRequest};
 use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_gameplay::save_game::SaveContents;
-use plana_navigation::navigation_state::NavigationState;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_platform::files::Files;
 use plana_render_extract::RenderExtractor;

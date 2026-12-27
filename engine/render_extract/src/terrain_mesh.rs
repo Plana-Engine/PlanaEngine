@@ -10,7 +10,7 @@ use plana_asset::terrain::{TILE_CELLS, Terrain};
 use plana_asset::texture::{Mip, Texture};
 use plana_core::math::Vec3;
 use plana_core::uuid::Uuid;
-use plana_landscape::TerrainLayer;
+use plana_physics::landscape::TerrainLayer;
 
 const TILE_CORNERS: u32 = TILE_CELLS + 1;
 

@@ -1,12 +1,13 @@
 mod behavior;
 mod behavior_file;
+mod navigation;
 mod perception;
 
 use std::rc::Rc;
 
 use plana_ai::add_ai;
+use plana_ai::navigation::add_navigation;
 use plana_core::math::WorldPosition;
-use plana_navigation::add_navigation;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_platform::files::MemoryFiles;
 use plana_world::components::Transform;

@@ -11,8 +11,8 @@ Input horror_sample.steer_chaser
     <- horror_sample.apply_player_character_input (after in horror_sample.steer_chaser)
     <- runtime.play_sequences (reads SequencePlayerRuntime, Transform)
 PrePhysics horror_sample.open_doors_for_chaser
+    <- ai.follow_paths (reads NavigationAgentRuntime)
     <- gameplay.step_kinematic_movers (reads Transform)
-    <- navigation.follow_paths (reads NavigationAgentRuntime)
 PrePhysics horror_sample.search_hiding_spots
     <- horror_sample.open_doors_for_chaser (after in horror_sample.search_hiding_spots)
 PostPhysics horror_sample.restore_checkpoint

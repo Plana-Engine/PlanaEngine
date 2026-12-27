@@ -143,6 +143,34 @@ fn a_slope_carries_a_character_up_to_its_limit() {
 }
 
 #[test]
+fn a_character_steps_over_a_low_steep_bank_onto_flat_ground() {
+    let bank_rad = 50.0_f32.to_radians();
+    for (height_m, climbs) in [(0.35_f32, true), (0.7, false)] {
+        let mut walk = Walk::new();
+        walk.controller().max_slope_angle_deg = Degrees(45.0);
+        let half = height_m * 0.5;
+        walk.stage
+            .spawn([0.0, half.into(), -4.0], box_of([3.0, half, 3.0]));
+        // Its face goes from the floor up to just below the edge of the block.
+        const BELOW_M: f32 = 0.01;
+        let half = Vec3::new(3.0, 0.05, half / bank_rad.sin());
+        let turn = Quat::from_axis_angle(Vec3::new(1.0, 0.0, 0.0), bank_rad);
+        let edge = turn * Vec3::new(0.0, half.y, -half.z);
+        let at = [
+            0.0,
+            f64::from(height_m - BELOW_M - edge.y),
+            -1.0 - f64::from(edge.z),
+        ];
+        let bank = walk.stage.spawn(at, box_of([half.x, half.y, half.z]));
+        walk.stage.edit(bank, |transform| transform.rotation = turn);
+        walk.walk(0.0, 1.0, 2.0);
+        walk.step(90);
+        let is_up = walk.height_m() > f64::from(height_m) - 0.01;
+        assert_eq!(is_up, climbs, "a bank of {height_m} m");
+    }
+}
+
+#[test]
 fn a_slope_too_steep_to_climb_holds_a_pushing_character_and_lets_it_slide_down() {
     let slope = 50.0_f64.to_radians().tan();
     for speed_mps in [1.6, 4.0, 7.0] {

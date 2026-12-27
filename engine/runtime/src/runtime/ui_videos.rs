@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::video::{VideoClip, VideoDecoder, VideoPicture};
 use log::warn;
 use plana_audio::{AudioEngine, Sound, SoundCategory, StreamHandle};
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
@@ -9,7 +10,6 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_platform::files::Files;
 use plana_ui::UiShownVideo;
 use plana_ui::resources::UiRequestedAction;
-use plana_video::{VideoClip, VideoDecoder, VideoPicture};
 use plana_world::entity::EntityId;
 
 use super::Runtime;
