@@ -49,10 +49,14 @@ pub struct Held<'a> {
 }
 
 impl Held<'_> {
-    pub const FORWARD: Held<'static> = Held {
-        stick: Vec2::new(0.0, 1.0),
+    pub const NOTHING: Held<'static> = Held {
+        stick: Vec2::ZERO,
         look_delta: Vec2::ZERO,
         keys: &[],
+    };
+    pub const FORWARD: Held<'static> = Held {
+        stick: Vec2::new(0.0, 1.0),
+        ..Self::NOTHING
     };
 }
 
@@ -110,7 +114,7 @@ impl Playtest {
     }
 
     pub fn ticks(&mut self, count: u64) {
-        self.hold(count, Held::default());
+        self.hold(count, Held::NOTHING);
     }
 
     pub fn hold(&mut self, ticks: u64, held: Held) {
