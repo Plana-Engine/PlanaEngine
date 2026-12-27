@@ -5,8 +5,10 @@ pub mod culling;
 pub mod depth_of_field;
 pub mod exposure;
 pub mod motion_blur;
+pub mod ray_scene;
 pub mod shadows;
 pub mod sky_light;
+pub mod sun_visibility;
 pub mod surfaces;
 pub mod taa;
 pub mod tone_mapping;
@@ -19,6 +21,8 @@ use plana_rhi::{ComputePipeline, Gpu, Pipeline, RenderPipeline, RenderRecipe};
 pub struct SharedGroups {
     /// In the order of the sets in the shaders.
     pub groups: [wgpu::BindGroup; 3],
+    /// Only for passes that trace, after the ray scene is built.
+    pub rays: Option<wgpu::BindGroup>,
 }
 
 impl SharedGroups {
@@ -35,7 +39,8 @@ impl SharedGroups {
         pipeline: &Pipeline<P>,
     ) -> impl Iterator<Item = (u32, &wgpu::BindGroup)> {
         let reads = |&(index, _): &(u32, _)| pipeline.group(index).is_some();
-        (0..).zip(&self.groups).filter(reads)
+        let rays = self.rays.iter().map(|group| (ray_scene::GROUP, group));
+        (0..).zip(&self.groups).chain(rays).filter(reads)
     }
 }
 

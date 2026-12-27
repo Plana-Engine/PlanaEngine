@@ -1,7 +1,7 @@
 use plana_core::error::Result;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, Gpu, StorageBuffer};
+use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer};
 
 use crate::draw_lists::{CasterKind, DrawList, SurfaceKind};
 use crate::frustum::Frustum;
@@ -12,8 +12,10 @@ use crate::instances::Instances;
 use crate::materials::MaterialTable;
 use crate::passes::SharedGroups;
 use crate::passes::culling::{CullView, Culling};
+use crate::passes::ray_scene::SceneRays;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_light::SkyLight;
+use crate::passes::sun_visibility::{SunVisibility, SunVisibilityTargets};
 use crate::passes::surfaces::{SurfaceTargets, Surfaces};
 use crate::passes::taa;
 use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
@@ -26,6 +28,7 @@ use crate::textures::TextureTable;
 struct Targets {
     size: (u32, u32),
     surfaces: SurfaceTargets,
+    sun_visibility: SunVisibilityTargets,
     post_process: PostProcessTargets,
 }
 
@@ -34,6 +37,7 @@ impl Targets {
         Self {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
+            sun_visibility: SunVisibilityTargets::new(gpu, size),
             post_process: PostProcessTargets::new(gpu, size),
         }
     }
@@ -61,6 +65,27 @@ struct LastFrame {
     camera_cut_key: u64,
 }
 
+/// The passes that trace rays, on graphics cards that can.
+struct RayPasses {
+    scene: SceneRays,
+    sun_visibility: SunVisibility,
+}
+
+impl RayPasses {
+    fn new(gpu: &Gpu) -> Result<Self> {
+        Ok(Self {
+            scene: SceneRays::new(gpu)?,
+            sun_visibility: SunVisibility::new(gpu)?,
+        })
+    }
+}
+
+/// One ray for each pixel is noise until the frames are blended.
+fn traces_shadows(scene: &RenderScene) -> bool {
+    let post = &scene.post_process;
+    post.ray_traced_shadows && post.anti_aliasing == AntiAliasingMode::Taa
+}
+
 pub struct Renderer {
     gpu: Gpu,
     geometry: Geometry,
@@ -71,6 +96,7 @@ pub struct Renderer {
     culling: Culling,
     sun_shadows: SunShadows,
     surfaces: Surfaces,
+    rays: Option<RayPasses>,
     post_process: PostProcess,
     targets: Targets,
     last_frame: Option<LastFrame>,
@@ -90,6 +116,10 @@ impl Renderer {
             culling: Culling::new(&gpu)?,
             sun_shadows: SunShadows::new(&gpu)?,
             surfaces: Surfaces::new(&gpu)?,
+            rays: match gpu.ray_tracing {
+                RayTracing::Supported => Some(RayPasses::new(&gpu)?),
+                RayTracing::Unsupported => None,
+            },
             post_process: PostProcess::new(&gpu)?,
             targets: Targets::new(&gpu, (1, 1)),
             last_frame: None,
@@ -150,7 +180,12 @@ impl Renderer {
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
         let instances =
             Instances::of_scene(scene, view.previous.camera, &self.geometry, &self.materials);
-        let globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
+        let traces_sun = self.rays.is_some()
+            && traces_shadows(scene)
+            && scene.environment.sun_intensity > 0.0
+            && !instances.data.is_empty();
+        let mut globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
+        globals.has_sun_visibility = u32::from(traces_sun);
         self.buffers.globals.write(gpu, &[globals]);
         self.buffers.instances.write(gpu, &instances.data);
 
@@ -169,6 +204,7 @@ impl Renderer {
         )?;
         let cubes = self.sky_light.cubes();
         let depth = &self.targets.surfaces.depth.read_view;
+        let sun_visibility = self.targets.sun_visibility.finished();
         let lighting = [
             ("ShadowArray", self.sun_shadows.maps().into()),
             ("SkyCube", (&cubes.sky.view).into()),
@@ -178,16 +214,18 @@ impl Renderer {
             ("SkyTable", self.sky_light.sky_table().into()),
             ("AirTable", self.sky_light.air_table().into()),
             ("PrepassDepth", depth.into()),
+            ("SunVisibility", sun_visibility.into()),
         ];
         let layout = layouts.shared_group(2)?;
-        let images_of_view = 1;
+        let images_of_view = 2;
         let shared = |lighting: &[(&str, BindResource<'_>)]| -> Result<SharedGroups> {
             let lighting = layout.bind(gpu, "lighting", lighting)?;
             Ok(SharedGroups {
                 groups: [table.clone(), scene_group.clone(), lighting],
+                rays: None,
             })
         };
-        let before_view = shared(&lighting[..lighting.len() - images_of_view])?;
+        let mut before_view = shared(&lighting[..lighting.len() - images_of_view])?;
         let of_view = shared(&lighting)?;
         let views = cull_views(&view, &cascades, instances.has_kind);
         self.culling.record(
@@ -213,6 +251,34 @@ impl Renderer {
             &self.targets.surfaces,
             instances.has_kind,
         );
+        let mut commands = Vec::new();
+        if let Some(rays) = self.rays.as_mut().filter(|_| traces_sun) {
+            let hits_characters = scene.environment.sun_intensity_below_clouds() > 0.0;
+            let built = rays.scene.record(
+                gpu,
+                &mut encoder,
+                &self.geometry,
+                &instances.data,
+                hits_characters,
+            )?;
+            let next = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            commands.extend([std::mem::replace(&mut encoder, next).finish(), built]);
+            let sun = &rays.sun_visibility;
+            before_view.rays = Some(
+                rays.scene
+                    .group(gpu, sun.trace_pipeline(), &self.geometry)?,
+            );
+            sun.record(
+                gpu,
+                &mut encoder,
+                &before_view,
+                &view,
+                depth,
+                &self.targets.sun_visibility,
+            )?;
+        }
         self.surfaces.record_lit(
             &mut encoder,
             &of_view,
@@ -237,7 +303,8 @@ impl Renderer {
             &surfaces.color.read_view,
             &mut self.targets.post_process,
         )?;
-        self.gpu.queue.submit([encoder.finish()]);
+        commands.push(encoder.finish());
+        self.gpu.queue.submit(commands);
         self.last_frame = Some(LastFrame {
             view: now,
             temporal_frame,

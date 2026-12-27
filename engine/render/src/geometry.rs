@@ -4,7 +4,7 @@ use plana_asset::builtin_primitives::{BUILTIN_MESH_PATHS, build_builtin_mesh};
 use plana_asset::format::StaticVertex;
 use plana_core::math::Vec3;
 use plana_rhi::wgpu;
-use plana_rhi::{Gpu, StorageBuffer};
+use plana_rhi::{Gpu, MeshBuffers, RayTracing, StorageBuffer};
 
 use crate::scene::BuiltinMesh;
 
@@ -116,16 +116,20 @@ impl Geometry {
             .collect();
         indices.extend(reversed);
 
+        let traced = match gpu.ray_tracing {
+            RayTracing::Supported => wgpu::BufferUsages::BLAS_INPUT,
+            RayTracing::Unsupported => wgpu::BufferUsages::empty(),
+        };
         let mut geometry = Self {
             vertices: StorageBuffer::with_usage(
                 gpu,
                 "vertices",
-                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE,
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE | traced,
             ),
             indices: StorageBuffer::with_usage(
                 gpu,
                 "indices",
-                wgpu::BufferUsages::INDEX | wgpu::BufferUsages::STORAGE,
+                wgpu::BufferUsages::INDEX | wgpu::BufferUsages::STORAGE | traced,
             ),
             builtin,
             builtin_index_count,
@@ -141,6 +145,18 @@ impl Geometry {
             part.first_index += self.builtin_index_count;
         }
         part
+    }
+
+    pub fn mesh_buffers(&self) -> MeshBuffers<'_> {
+        MeshBuffers {
+            vertices: &self.vertices.buffer,
+            vertex_bytes: STATIC_VERTEX_BYTES,
+            indices: &self.indices.buffer,
+        }
+    }
+
+    pub fn vertex_count(&self) -> u32 {
+        (self.vertices.buffer.size() / STATIC_VERTEX_BYTES) as u32
     }
 
     pub fn set_on(&self, pass: &mut wgpu::RenderPass<'_>) {

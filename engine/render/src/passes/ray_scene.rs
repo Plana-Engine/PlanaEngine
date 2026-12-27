@@ -1,0 +1,217 @@
+//! What the rays of a frame can hit: a structure for each mesh and one over all objects.
+
+use std::collections::HashMap;
+
+use plana_core::error::Result;
+use plana_rhi::wgpu;
+use plana_rhi::{
+    BindResource, Gpu, Pipeline, RayInstance, RayMesh, RayMeshBuild, RayMeshMotion, RayScene,
+    RayTriangles,
+};
+
+use crate::geometry::Geometry;
+use crate::gpu_types::{
+    GpuInstanceData, INSTANCE_FLAG_ALPHA_BLEND, INSTANCE_FLAG_ALPHA_MASK,
+    INSTANCE_FLAG_CAST_SHADOW, INSTANCE_FLAG_DEFORMED, INSTANCE_FLAG_LIGHT_SOURCE,
+    INSTANCE_FLAG_PARTICLE, RAY_MASK_LIGHT_SOURCE, RAY_MASK_MOVING, RAY_MASK_SHADOW_CASTER,
+    RAY_MASK_SHADOW_CASTER_NO_LIGHT_SOURCE, RAY_MASK_STATIC,
+};
+
+const FRAMES_BEFORE_RELEASE: u64 = 60;
+/// In the shaders.
+pub const GROUP: u32 = 4;
+
+/// The same triangles share a structure, wherever their objects stand.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Part {
+    first_index: u32,
+    index_count: u32,
+    cut_out: bool,
+    deformed: bool,
+}
+
+impl Part {
+    fn new(instance: &GpuInstanceData) -> Self {
+        Self {
+            first_index: instance.first_index,
+            index_count: instance.index_count,
+            cut_out: instance.flags & INSTANCE_FLAG_ALPHA_MASK != 0,
+            deformed: is_deformed(instance),
+        }
+    }
+}
+
+struct KnownMesh {
+    mesh: RayMesh,
+    last_used_frame: u64,
+    to_build: Option<RayMeshBuild>,
+}
+
+/// Characters with the same parts each take a structure of their own, as they stand in different poses.
+#[derive(Default)]
+struct KnownMeshes {
+    meshes: Vec<KnownMesh>,
+    taken: usize,
+}
+
+pub struct SceneRays {
+    scene: RayScene,
+    meshes: HashMap<Vec<Part>, KnownMeshes>,
+    frame: u64,
+}
+
+fn is_deformed(instance: &GpuInstanceData) -> bool {
+    instance.flags & INSTANCE_FLAG_DEFORMED != 0
+}
+
+/// Which rays hit the instance.
+fn ray_mask(instance: &GpuInstanceData) -> u8 {
+    let light_source = instance.flags & INSTANCE_FLAG_LIGHT_SOURCE != 0;
+    let mut mask = if is_deformed(instance) {
+        RAY_MASK_MOVING
+    } else if light_source {
+        RAY_MASK_LIGHT_SOURCE
+    } else {
+        RAY_MASK_STATIC
+    };
+    if instance.flags & INSTANCE_FLAG_CAST_SHADOW != 0 {
+        mask |= RAY_MASK_SHADOW_CASTER;
+        if !light_source {
+            mask |= RAY_MASK_SHADOW_CASTER_NO_LIGHT_SOURCE;
+        }
+    }
+    mask as u8
+}
+
+fn rows([x, y, z, origin]: [[f32; 4]; 4]) -> [[f32; 4]; 3] {
+    std::array::from_fn(|row| [x[row], y[row], z[row], origin[row]])
+}
+
+impl SceneRays {
+    pub fn new(gpu: &Gpu) -> Result<Self> {
+        Ok(Self {
+            scene: RayScene::new(gpu)?,
+            meshes: HashMap::new(),
+            frame: 0,
+        })
+    }
+
+    /// For the shaders that trace, of which `pipeline` is one.
+    pub fn group<P>(
+        &self,
+        gpu: &Gpu,
+        pipeline: &Pipeline<P>,
+        geometry: &Geometry,
+    ) -> Result<wgpu::BindGroup> {
+        let buffers = geometry.mesh_buffers();
+        let resources = [
+            ("Tlas", BindResource::from(self.scene.structure())),
+            ("Vertices", buffers.vertices.into()),
+            ("Indices", buffers.indices.into()),
+        ];
+        pipeline.shared_group(GROUP)?.bind(gpu, "rays", &resources)
+    }
+
+    /// The commands go to the graphics card right after what `encoder` has recorded until now. Only shadow and
+    /// reflection rays hit characters, so without them `hits_characters` saves the work.
+    pub fn record(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        geometry: &Geometry,
+        instances: &[GpuInstanceData],
+        hits_characters: bool,
+    ) -> Result<wgpu::CommandBuffer> {
+        self.frame += 1;
+        self.release_unused(gpu);
+        let is_hit = |instance: &GpuInstanceData| {
+            instance.flags & (INSTANCE_FLAG_ALPHA_BLEND | INSTANCE_FLAG_PARTICLE) == 0
+                && instance.index_count > 0
+                && instance.first_copy == u32::MAX
+                && (hits_characters || !is_deformed(instance))
+        };
+        // The parts of a character move together, so one structure holds them: hits add the number of the part.
+        let share_structure = |a: &GpuInstanceData, b: &GpuInstanceData| {
+            [a, b].map(|part| is_hit(part) && is_deformed(part)) == [true; 2]
+                && ray_mask(a) == ray_mask(b)
+                && a.camera_relative_model == b.camera_relative_model
+        };
+        let mut placed = Vec::new();
+        let mut first_instance = 0;
+        for parts in instances.chunk_by(share_structure) {
+            if is_hit(&parts[0]) {
+                let mesh = self.find_mesh(gpu, geometry, parts);
+                placed.push(RayInstance::new(
+                    rows(parts[0].camera_relative_model),
+                    first_instance,
+                    ray_mask(&parts[0]),
+                    mesh,
+                ));
+            }
+            first_instance += parts.len() as u32;
+        }
+        self.scene.place(gpu, &placed);
+        let to_build = self
+            .meshes
+            .values_mut()
+            .flat_map(|known| &mut known.meshes)
+            .filter_map(|known| Some((&mut known.mesh, known.to_build.take()?)))
+            .collect();
+        self.scene
+            .build(gpu, encoder, geometry.mesh_buffers(), to_build)
+    }
+
+    fn find_mesh(&mut self, gpu: &Gpu, geometry: &Geometry, parts: &[GpuInstanceData]) -> &RayMesh {
+        let deformed = is_deformed(&parts[0]);
+        let known = self
+            .meshes
+            .entry(parts.iter().map(Part::new).collect())
+            .or_default();
+        let place = if deformed { known.taken } else { 0 };
+        known.taken += 1;
+        if let Some(found) = known.meshes.get_mut(place) {
+            found.last_used_frame = self.frame;
+            if deformed {
+                let first_vertices = parts.iter().map(|part| part.base_vertex as u32);
+                found.mesh.move_vertices(first_vertices);
+                found.to_build = Some(RayMeshBuild::Refit);
+            }
+        } else {
+            let triangles = parts
+                .iter()
+                .map(|part| RayTriangles {
+                    first_vertex: part.base_vertex as u32,
+                    vertex_count: geometry.vertex_count() - part.base_vertex as u32,
+                    first_index: part.first_index,
+                    index_count: part.index_count,
+                    opaque: part.flags & INSTANCE_FLAG_ALPHA_MASK == 0,
+                })
+                .collect();
+            let motion = if deformed {
+                RayMeshMotion::Deforming
+            } else {
+                RayMeshMotion::Rigid
+            };
+            known.meshes.push(KnownMesh {
+                mesh: RayMesh::new(gpu, triangles, motion),
+                last_used_frame: self.frame,
+                to_build: Some(RayMeshBuild::New),
+            });
+        }
+        &known.meshes[place].mesh
+    }
+
+    fn release_unused(&mut self, gpu: &Gpu) {
+        let is_unused =
+            |known: &mut KnownMesh| known.last_used_frame + FRAMES_BEFORE_RELEASE < self.frame;
+        let mut released = Vec::new();
+        self.meshes.retain(|_, known| {
+            known.taken = 0;
+            released.extend(known.meshes.extract_if(.., is_unused));
+            !known.meshes.is_empty()
+        });
+        if !released.is_empty() {
+            gpu.release_after_use(released);
+        }
+    }
+}
