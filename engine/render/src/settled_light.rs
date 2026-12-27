@@ -31,7 +31,6 @@ struct ProbeLight {
 fn as_probes_see(object: &SceneObject) -> SceneObject {
     SceneObject {
         previous_placement: None,
-        wait_for_assets: false,
         bones: None,
         morph_channels: 0..0,
         face: None,

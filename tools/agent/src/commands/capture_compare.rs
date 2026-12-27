@@ -15,8 +15,8 @@ use crate::EditorCommands;
 use crate::capture_metadata::read_capture_metadata;
 use crate::command::EditorCommand;
 use crate::image_sheet::{PixelRect, draw_part, filled_picture};
-use crate::picture_file::{read_png, save_png};
 use crate::world_editor::refused;
+use plana_pictures::file::{read_png, save_png};
 
 /// Two captures of one unchanged moment differ by less than this in every channel.
 const VISIBLE_DIFFERENCE: u8 = 8;

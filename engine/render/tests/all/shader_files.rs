@@ -164,10 +164,8 @@ fn cooked_shaders_draw_the_same_without_a_compiler() {
         bytes.map_err(|error| plana_core::error::Error::invalid(error.to_string()))
     };
     let mut renderer = make_renderer_with(ShaderSource::Cooked(Box::new(read))).unwrap();
-    // Nothing waits for this box, so its own look comes in a later frame.
-    for object in &mut game.scene.objects {
-        object.wait_for_assets = false;
-    }
+    // The scene does not wait for this box, so its own look comes in a later frame.
+    game.scene.wait_for_assets = false;
     let started = Instant::now();
     loop {
         renderer.draw(&game.scene, &game.assets, SIZE).unwrap();

@@ -155,6 +155,7 @@ impl Frame<'_> {
             assets: self.assets,
             gpu,
             manager: self.manager,
+            urgency: scene.urgency(),
         };
         let captured_probe = world.reflection_probes.next(scene);
         let lights = LocalLights::of_scene(scene, &camera, captured_probe, &mut slots);
@@ -187,13 +188,12 @@ impl Frame<'_> {
         world
             .deform
             .record(gpu, &mut self.encoder, geometry, scene, &instances.deform)?;
-        let waits = scene.objects.iter().any(|object| object.wait_for_assets);
         let has_surface_code = world.surfaces.prepare(
             gpu,
             self.manager.files().as_ref(),
             &instances,
             post.visualization_mode,
-            waits,
+            scene.wait_for_assets,
         );
         lights.order.apply_to(&mut instances.data);
         let emitters = transparent_items(&scene.particle_emitters, camera.world_origin);

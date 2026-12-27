@@ -28,6 +28,7 @@ members = [
     "tools/cooker",
     "tools/editor",
     "tools/launcher",
+    "tools/pictures",
     "tools/playtest",
     "tests/repository",
 ]
@@ -57,6 +58,7 @@ plana_net = { path = "engine/net" }
 plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
+plana_pictures = { path = "tools/pictures" }
 plana_playtest = { path = "tools/playtest" }
 plana_render = { path = "engine/render" }
 plana_rhi = { path = "engine/rhi" }

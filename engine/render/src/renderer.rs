@@ -324,6 +324,7 @@ impl Renderer {
             assets: &mut self.assets,
             gpu,
             manager,
+            urgency: scene.urgency(),
         };
         LocalLights::of_scene(scene, &camera, None, &mut slots);
         Decals::of_scene(scene, &camera, &mut slots);

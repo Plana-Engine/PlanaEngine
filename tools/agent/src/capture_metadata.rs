@@ -13,7 +13,7 @@ use plana_platform::disk::{append_to_file, path_text};
 use plana_runtime::runtime::Runtime;
 
 use crate::commands::paths::find_readable_file;
-use crate::picture_file::{METADATA_KEY, read_png_metadata};
+use plana_pictures::file::{METADATA_KEY, read_png_metadata};
 
 /// Of a capture PNG or a recording; `at_sec` picks a moment of a recording.
 pub fn read_capture_metadata(runtime: &Runtime, path: &str, at_sec: Option<f64>) -> Result<Json> {

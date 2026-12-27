@@ -95,7 +95,6 @@ impl Landscape<'_> {
                 let shape = ObjectShape::Cooked(*path);
                 let mut object = SceneObject {
                     cast_shadows: terrain.cast_shadows,
-                    wait_for_assets: make.assets.wait,
                     lod_distance_scale: make.detail.lod_distance_scale,
                     forced_lod: make.detail.forced_lod,
                     ..SceneObject::new(entity_id, shape, placement_of(&place))

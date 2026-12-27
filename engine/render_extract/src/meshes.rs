@@ -93,7 +93,6 @@ impl RigidMeshes<'_> {
             let shape = ObjectShape::Cooked(StringId::new(path));
             let mut object = SceneObject {
                 cast_shadows: mesh.cast_shadows,
-                wait_for_assets: make.assets.wait,
                 ..SceneObject::new(id, shape, placement_of(&drawn_place))
             };
             apply_material(material, &mut object);
@@ -156,7 +155,6 @@ impl RigidMeshes<'_> {
             let shape = ObjectShape::Cooked(StringId::new(MODEL_PATH));
             let object = SceneObject {
                 cast_shadows: false,
-                wait_for_assets: make.assets.wait,
                 ..SceneObject::new(entity.to_bits(), shape, placement)
             };
             let parts = parts_of(make.assets, MODEL_PATH, &object);
