@@ -159,7 +159,7 @@ def write_files(folder: Path) -> None:
 
 
 def as_json_text(file: Path) -> str:
-    """A file that is no JSON is told apart by its bytes, and a picture by its pixels, which each engine packs its way."""
+    """A file that is no JSON is told apart by its bytes, and a picture by its pixels: engines pack them their way."""
     if file.suffix == ".json":
         return file.read_text(errors="replace")
     data = file.read_bytes()
