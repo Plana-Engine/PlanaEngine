@@ -1,0 +1,168 @@
+{
+  "FirstTick": 0,
+  "Frames": 400,
+  "Scene": "game://scenes/engine.scene.json",
+  "TickCount": 400,
+  "Requests": [
+    {
+      "Frame": 5,
+      "Request": "NavigationMoveRequest",
+      "Fields": {
+        "Agent": "@Guard1",
+        "Destination": [6, 0, -8]
+      }
+    },
+    {
+      "Frame": 5,
+      "Request": "NavigationMoveRequest",
+      "Fields": {
+        "Agent": "@Guard2",
+        "Destination": [-9, 0, -3]
+      }
+    },
+    {
+      "Frame": 10,
+      "Request": "CameraShakeRequest",
+      "Fields": {
+        "StrengthFraction": 0.8
+      }
+    },
+    {
+      "Frame": 25,
+      "Request": "CameraShakeRequest",
+      "Fields": {
+        "StrengthFraction": 0.5
+      }
+    },
+    {
+      "Frame": 20,
+      "Request": "MoverMoveRequest",
+      "Fields": {
+        "Mover": "@Door",
+        "OffsetM": [1.6, 0, 0]
+      }
+    },
+    {
+      "Frame": 30,
+      "Request": "MoverMoveRequest",
+      "Fields": {
+        "Mover": "@Lift",
+        "OffsetM": [0, 3, -1],
+        "RotationOffset": [0, 45, 0]
+      }
+    },
+    {
+      "Frame": 40,
+      "Request": "MoverMoveRequest",
+      "Fields": {
+        "Mover": "@Pivot",
+        "OffsetM": [0, 1, 2],
+        "RotationOffset": [45, 0, 0]
+      }
+    },
+    {
+      "Frame": 45,
+      "Request": "MoverMoveRequest",
+      "Fields": {
+        "Mover": "@Arm",
+        "OffsetM": [0.5, 0, 0],
+        "RotationOffset": [0, 0, 45]
+      }
+    },
+    {
+      "Frame": 60,
+      "Request": "MoverMoveRequest",
+      "Fields": {
+        "Mover": "@Lift",
+        "OffsetM": [0, 0, 0]
+      }
+    },
+    {
+      "Frame": 70,
+      "Request": "NoiseRequest",
+      "Fields": {
+        "Position": [8, 0, -8],
+        "RangeM": 15,
+        "Source": "@Guard3"
+      }
+    },
+    {
+      "Frame": 90,
+      "Request": "NavigationMoveRequest",
+      "Fields": {
+        "Agent": "@Guard1",
+        "Destination": [0, 20, 0]
+      }
+    },
+    {
+      "Frame": 100,
+      "Request": "NavigationMoveRequest",
+      "Fields": {
+        "Agent": "@Guard3",
+        "Destination": [-9, 0, 9]
+      }
+    },
+    {
+      "Frame": 120,
+      "Request": "BehaviorEventRequest",
+      "Fields": {
+        "Agent": "@Guard1",
+        "Event": "alarm"
+      }
+    },
+    {
+      "Frame": 120,
+      "Request": "BehaviorEventRequest",
+      "Fields": {
+        "Agent": "@Mind1",
+        "Event": "alarm"
+      }
+    },
+    {
+      "Frame": 150,
+      "Request": "MoverMoveRequest",
+      "Fields": {
+        "Mover": "@Door",
+        "OffsetM": [0, 0, 0]
+      }
+    },
+    {
+      "Frame": 160,
+      "Request": "NavigationStopRequest",
+      "Fields": {
+        "Agent": "@Guard2"
+      }
+    },
+    {
+      "Frame": 180,
+      "Request": "CameraAimRequest",
+      "Fields": {
+        "Camera": "@OrbitCamera",
+        "PitchDeg": 10,
+        "YawDeg": -100
+      }
+    },
+    {
+      "Frame": 181,
+      "Request": "CameraAimRequest",
+      "Fields": {
+        "Camera": "@EyeCamera",
+        "PitchDeg": 5,
+        "YawDeg": 15
+      }
+    },
+    {
+      "Fields": {},
+      "Frame": 200,
+      "Request": "NavigationRebuildRequest"
+    },
+    {
+      "Frame": 220,
+      "Request": "NavigationMoveRequest",
+      "Fields": {
+        "Agent": "@Guard2",
+        "Destination": [7, 0, 8]
+      }
+    }
+  ]
+}

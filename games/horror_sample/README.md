@@ -41,7 +41,7 @@ Stage 3 공포 샘플입니다.
   시야(90도, 15 m)에 들어오면 본 자리로 쫓아오고(1.9 m/s, 뛰지 않음), 8초 동안 못 보면 마지막으로 보거나 들은 자리로 가서 그 앞·오른쪽·뒤·왼쪽 2 m 지점을 차례로 걸으며 15초 수색한 뒤 순찰로 돌아갑니다.
   플레이어가 뛰는 소리(10.5 m)와 문 쓰는 소리(4.5 m)를 듣고, 벽 하나마다 절반으로 줄어듭니다.
   길은 내비게이션 메시로 찾고, 길을 막은 잠기지 않은 문은 열고 지나갑니다; 플레이어가 보이는 채로 1.2 m 안에 들면 잡혀 2초 뒤 마지막 체크포인트에서 다시 합니다.
-- 객실 101·102, 리넨실, 경비실에 옷장이 하나씩 있습니다(`Hiding.cpp`).
+- 객실 101·102, 리넨실, 경비실에 옷장이 하나씩 있습니다(`hiding.rs`).
   들어가서 문을 닫으면 추적자가 보지 못해 바로 앞에서도 잡히지 않습니다.
   다만 들어가는 모습을 본 추적자는 그 옷장 앞으로 와서 문을 열고 잡습니다.
   상태 전이는 `games/horror_sample/content/behaviors/chaser.behavior.json`에 있습니다.
@@ -61,8 +61,8 @@ Stage 3 공포 샘플입니다.
 
 - 레벨은 JSON 파일을 직접 고칩니다(생성 스크립트는 없습니다).
   씬 `games/horror_sample/content/scenes/horror_sample.scene.json`은 프리팹(`games/horror_sample/content/prefabs/horror_sample/`)의 배치만 담습니다.
-- 기능마다 파일 하나와 등록 함수가 있고, `HorrorSampleModule`은 그것을 나열만 합니다.
-  판에서 일어난 일은 게임 메시지(`Messages.h`)로 주고받아, 쓰는 시스템은 읽는 시스템을 모릅니다.
+- 기능마다 파일 하나와 등록 함수가 있고, `HorrorSample`은 그것을 나열만 합니다.
+  판에서 일어난 일은 게임 메시지(`messages.rs`)로 주고받아, 쓰는 시스템은 읽는 시스템을 모릅니다.
   - `Players`: 참가한 플레이어에게 `horror_character` 프리팹(보이지 않는 캡슐, `Interactor`, `KeyRing`)을 `PlayerStart`에 만들어 주고, 손전등이 달린 장면 카메라를 그 캐릭터에 태웁니다.
   - `Keys`: `KeyPickup`을 바라보고 `interact`하면 그 열쇠가 캐릭터의 `KeyRing`에 들어가고 물건은 사라지며, `KeyPickedUp` 메시지를 남깁니다.
   - `Flow`: 판 상태 `HorrorState`(Title, Playing, Caught, Escaped)와 탈출 구역(`ExitZone`, 엔진 `Sensor` 콜라이더); 플레이어 캐릭터가 들어오면 `PlayerEscaped` 메시지를 남기고, `end_round`가 `PlayerCaught`·`PlayerEscaped` 메시지로 판을 끝냅니다.

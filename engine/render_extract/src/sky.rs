@@ -115,7 +115,7 @@ fn show_weather(weather: &WeatherRuntime, frame: &Frame, scene: &mut RenderScene
     let lightning_age_sec = weather.lightning_age_sec - behind_sec;
     let lightning_lux = LIGHTNING_LUX_AT_ONE_KM / (lightning_km * lightning_km)
         * lightning_brightness(lightning_age_sec, weather.lightning_seed);
-    let to_lightning = Quat::angle_axis(weather.lightning_bearing_rad, Vec3::UP);
+    let to_lightning = Quat::from_axis_angle(Vec3::UP, weather.lightning_bearing_rad);
     scene.weather = WeatherSettings {
         rain_mm_per_hour: now.rain_per_hour_mm * weather.spell_scale,
         snow_mm_per_hour: now.snow_per_hour_mm * weather.spell_scale,

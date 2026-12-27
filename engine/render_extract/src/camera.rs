@@ -124,7 +124,7 @@ impl FocusTargets<'_> {
         let place = self.places.get(target)?;
         let face = self.face_offset(target, place).unwrap_or(Vec3::ZERO);
         let to_target = place.position.translated(face).offset_from(camera.position);
-        let distance_m = to_target.to_f32().dot(camera.forward());
+        let distance_m = to_target.as_vec3().dot(camera.forward());
         distance_m
             .is_finite()
             .then(|| distance_m.max(MIN_FOCUS_DISTANCE_M))
@@ -134,7 +134,8 @@ impl FocusTargets<'_> {
     fn face_offset(&self, target: EntityId, place: &GlobalTransform) -> Option<Vec3> {
         let head = self.poses.avatar(target)?.bones[BoneId::Head as usize].joint_index?;
         let head = self.poses.model_matrices(target).get(head as usize)?;
-        let to_world = Mat4::compose(Vec3::ZERO, place.rotation, place.scale);
+        let to_world =
+            Mat4::from_scale_rotation_translation(place.scale, place.rotation, Vec3::ZERO);
         let lift_m = self.toon.get().face.center_height_m * place.scale.y.abs();
         Some((to_world * head.0[3]).xyz() + place.rotation * Vec3::UP * lift_m)
     }

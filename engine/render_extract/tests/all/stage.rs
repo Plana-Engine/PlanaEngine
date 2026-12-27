@@ -220,7 +220,7 @@ impl Stage {
     pub fn set_pose(&mut self, entity: EntityId, avatar: Option<Avatar>, joints: &[Vec3]) {
         let mut pose = SkinnedMeshRuntime {
             avatar: avatar.map(Arc::new),
-            model_matrices: joints.iter().copied().map(Mat4::translation).collect(),
+            model_matrices: joints.iter().copied().map(Mat4::from_translation).collect(),
             ..SkinnedMeshRuntime::default()
         };
         pose.skinning_matrices

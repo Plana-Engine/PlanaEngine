@@ -209,7 +209,7 @@ fn ground_cover_stands_on_the_terrain_where_its_layers_let_it() {
     // The entity stands 3 m above the terrain's origin and 5 m beside it.
     let ground = GroundUnderCover {
         terrain: &hills,
-        cover_to_terrain: Mat4::translation(Vec3::new(5.0, 3.0, 0.0)),
+        cover_to_terrain: Mat4::from_translation(Vec3::new(5.0, 3.0, 0.0)),
     };
     let under = |position: Vec3| sample(&hills, position.x + 5.0, position.z);
     let mut cover = GroundCover {

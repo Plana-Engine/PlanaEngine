@@ -174,7 +174,9 @@ impl SkinnedMeshes<'_> {
         let matrices = self.poses.model_matrices(draw.owner);
         let to_model = matrices.get(head.joint_index? as usize)?;
         let place = &draw.place;
-        let to_world = Mat4::compose(Vec3::ZERO, place.rotation, place.scale) * *to_model;
+        let to_world =
+            Mat4::from_scale_rotation_translation(place.scale, place.rotation, Vec3::ZERO)
+                * *to_model;
         let to_bind = Mat3::from_quat(head.bind_model_rotation).transpose();
         let turn = |axis: Vec3| {
             let in_head = to_bind * axis;
@@ -182,7 +184,7 @@ impl SkinnedMeshes<'_> {
                 .into_iter()
                 .zip(in_head.to_array())
                 .map(|(column, share)| {
-                    let turned = to_world.transform_direction(column);
+                    let turned = to_world.transform_vector3(column);
                     let length = turned.length();
                     let turned = if length > 1e-6 {
                         turned / length

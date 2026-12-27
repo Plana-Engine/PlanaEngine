@@ -25,12 +25,11 @@ ureq = { version = "3.6", default-features = false, features = ["rustls", "platf
 which = "8"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
-# Only the window, input, clipboard and dialogs of SDL are built.
+# Only the window, input, clipboard, dialogs and sound output of SDL are built.
 [dependencies.sdl3-sys]
 version = "0.7"
 features = [
     "build-from-source-static",
-    "no-sdl-audio",
     "no-sdl-camera",
     "no-sdl-gpu",
     "no-sdl-haptic",
@@ -61,7 +60,7 @@ windows-sys = { version = "0.61", features = [
 [dev-dependencies]
 # Tests run on threads of their own, not on the main one.
 sdl3 = { version = "0.24", features = ["test-mode"] }
-tempfile = "3"
+tempfile.workspace = true
 
 [lints]
 workspace = true

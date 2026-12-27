@@ -121,7 +121,7 @@ fn a_slope_carries_a_character_up_to_its_limit() {
         let mut walk = Walk::new();
         walk.controller().max_slope_angle_deg = Degrees(45.0);
         let ramp = walk.stage.spawn([0.0, 0.0, -5.0], box_of([3.0, 0.5, 6.0]));
-        let turn = Quat::angle_axis(slope_deg.to_radians(), Vec3::new(1.0, 0.0, 0.0));
+        let turn = Quat::from_axis_angle(Vec3::new(1.0, 0.0, 0.0), slope_deg.to_radians());
         walk.stage.edit(ramp, |transform| transform.rotation = turn);
         let start = f64::from(5.0 - 0.5 / slope_deg.to_radians().sin());
         walk.stage
@@ -261,7 +261,7 @@ fn a_character_turns_with_a_platform_and_keeps_its_place_on_it() {
     for tick in 1..=240_u8 {
         let yaw = f32::from(tick) / 60.0;
         walk.stage.edit(platform, |transform| {
-            transform.rotation = Quat::angle_axis(yaw, Vec3::UP);
+            transform.rotation = Quat::from_axis_angle(Vec3::UP, yaw);
         });
         walk.step(1);
         let at = walk.stage.position(walk.walker);

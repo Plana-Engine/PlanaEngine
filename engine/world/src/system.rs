@@ -139,6 +139,8 @@ pub(crate) type Run = Box<dyn Fn(&mut World)>;
 /// access cannot: both write the same data, each reads what the other writes, or the value of the last tick is wanted.
 pub struct System<S = SystemStage> {
     pub(crate) name: String,
+    /// The name it had before `named`, by which `after` and `before` know a function.
+    pub(crate) function: String,
     pub(crate) stage: S,
     pub(crate) after: Vec<String>,
     pub(crate) before: Vec<String>,
@@ -146,6 +148,7 @@ pub struct System<S = SystemStage> {
     pub(crate) writes_only_with: Vec<&'static str>,
     pub(crate) scope_order: ScopeOrder,
     pub(crate) only_in: Option<(&'static str, &'static str)>,
+    fault: Option<String>,
     pub(crate) in_pause: WhilePaused,
     pub(crate) run: Run,
 }
@@ -197,8 +200,10 @@ impl<S: Stage> System<S> {
         F::declare(&mut access);
         // What a system writes it also reads, and one name is enough.
         access.reads.retain(|name| !access.writes.contains(name));
+        let function = name_of_function(type_name::<F>());
         Self {
-            name: name_of_function(type_name::<F>()),
+            name: function.clone(),
+            function,
             stage,
             after: Vec::new(),
             before: Vec::new(),
@@ -206,6 +211,7 @@ impl<S: Stage> System<S> {
             writes_only_with: Vec::new(),
             scope_order: ScopeOrder::default(),
             only_in: None,
+            fault: None,
             in_pause: WhilePaused::default(),
             run: Box::new(move |world| run.run(world)),
         }
@@ -238,9 +244,26 @@ impl<S: Stage> System<S> {
         self.scope_order = order;
         self
     }
-    /// Systems in different cases of one state never run in the same tick, so they need no order between them.
-    pub fn only_in<State: reflect::NamedEnum>(&mut self, state: State) -> &mut Self {
-        self.only_in = Some((type_name::<State>(), state.name()));
+    /// It runs only while `holds`. Systems in different cases of one switch never run in the same tick, so they need
+    /// no order between them.
+    pub fn only_in(
+        &mut self,
+        switch: &'static str,
+        case: &'static str,
+        holds: impl Fn(&World) -> bool + 'static,
+    ) -> &mut Self {
+        self.only_in = Some((switch, case));
+        let run = std::mem::replace(&mut self.run, Box::new(|_| {}));
+        self.run = Box::new(move |world| {
+            if holds(world) {
+                run(world);
+            }
+        });
+        self
+    }
+    /// `Scheduler::build` fails with the first of these.
+    pub fn refuse(&mut self, message: impl Into<String>) -> &mut Self {
+        self.fault.get_or_insert(message.into());
         self
     }
     pub fn in_pause(&mut self, in_pause: WhilePaused) -> &mut Self {
@@ -250,6 +273,9 @@ impl<S: Stage> System<S> {
 
     pub(crate) fn check(&self) -> Result<()> {
         let name = &self.name;
+        if let Some(fault) = &self.fault {
+            bail!("system '{name}' {fault}");
+        }
         if name.is_empty() || name.ends_with("{{closure}}") {
             bail!(
                 "a system of the stage {} is a closure without a name: add .named(...)",

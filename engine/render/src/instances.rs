@@ -49,7 +49,7 @@ impl ObjectFrame {
 }
 
 fn bounding_sphere(object: &SceneObject, part: &MeshPart, frame: &ObjectFrame) -> Vec4 {
-    let center = frame.model.transform_point(part.center);
+    let center = frame.model.transform_point3(part.center);
     let radius = part.radius_m * frame.largest_scale;
     if let Some(wanted) = object.bounds_radius_m {
         return frame

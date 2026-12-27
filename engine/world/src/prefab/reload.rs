@@ -196,11 +196,11 @@ impl World {
                     break;
                 };
                 if let Some(under) = self.get::<Transform>(part) {
-                    placed.position = under.transform_point(
+                    placed.position = under.transform_point3(
                         placed
                             .position
                             .offset_from(WorldPosition::default())
-                            .to_f32(),
+                            .as_vec3(),
                     );
                     placed.rotation = (under.rotation * placed.rotation).normalize();
                     placed.scale = under.scale * placed.scale;

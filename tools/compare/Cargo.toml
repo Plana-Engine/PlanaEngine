@@ -22,5 +22,10 @@ plana_water.workspace = true
 plana_weather.workspace = true
 plana_world.workspace = true
 
+[dev-dependencies]
+plana_audio.workspace = true
+plana_gameplay.workspace = true
+plana_runtime.workspace = true
+
 [lints]
 workspace = true

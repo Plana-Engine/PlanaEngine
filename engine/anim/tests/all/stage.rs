@@ -271,7 +271,7 @@ impl Stage {
     pub fn place(&mut self, entity: EntityId, position: WorldPosition, yaw_rad: f32) {
         let transform = Transform {
             position,
-            rotation: Quat::angle_axis(yaw_rad, Vec3::UP),
+            rotation: Quat::from_axis_angle(Vec3::UP, yaw_rad),
             ..self.world.expect::<Transform>(entity).clone()
         };
         self.world.insert(entity, transform);

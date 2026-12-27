@@ -1,0 +1,43 @@
+use plana_core::asset_path::UiScreenPath;
+use plana_world::world::{Message, TuningOwner, World};
+use plana_world::{Reflect, Resource};
+
+/// The scene has loaded, its first tick has run and the player sees it
+///
+/// It comes in the second tick in which time moves, whatever the loading took, so a replay and a headless run get it
+/// in the same tick.
+#[derive(Clone, Debug, Reflect)]
+pub struct SceneReadyMessage {}
+impl Message for SceneReadyMessage {}
+
+/// How far the scene has loaded, for the loading screen to show
+///
+/// No tick runs while a scene loads, so every system reads 1.
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct SceneLoading {
+    /// 0 nothing, 1 everything
+    #[field(default = 1.0, transient)]
+    pub progress: f32,
+}
+
+/// The UI screen shown while a scene loads
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(tuning = "loading_screen")]
+pub struct LoadingScreenParams {
+    /// Shown over everything; empty keeps the last picture until the scene is ready
+    #[field(default = UiScreenPath::new("engine://ui/loading.ui.json"))]
+    pub screen: UiScreenPath,
+    /// A scene that is ready sooner shows no loading screen
+    #[field(default = 0.3, range(0.0, 10.0))]
+    pub show_after_sec: f32,
+    /// Once shown, the screen stays at least this long, so it never flashes by
+    #[field(default = 0.5, range(0.0, 10.0))]
+    pub min_shown_sec: f32,
+}
+
+pub fn register_scene_loading_types(world: &mut World) {
+    world.register_message::<SceneReadyMessage>();
+    world.register_game_resource::<SceneLoading>();
+    world.register_tuning::<LoadingScreenParams>(TuningOwner::Game);
+}

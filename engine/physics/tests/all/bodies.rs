@@ -237,7 +237,7 @@ fn a_standing_body_follows_a_turn_of_a_third_of_a_degree() {
     let mut stage = Stage::new();
     let floor = stage.spawn([0.0; 3], box_of([20.0, 0.5, 20.0]));
     let turn_rad = 0.3_f32.to_radians();
-    let small_turn = Quat::angle_axis(turn_rad, Vec3::new(0.0, 0.0, 1.0));
+    let small_turn = Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), turn_rad);
     let turned = 0.5 + 19.0 * f64::from(turn_rad).tan();
     stage.step(1);
     assert_near(height_at(&stage, 19.0, 0.0).unwrap(), 0.5, 1e-3);
@@ -549,7 +549,7 @@ fn a_tilted_cylinder_is_drawn_around_its_own_axis() {
     };
     let center = [3.0, 2.0, -1.0];
     let pipe = stage.spawn(center, pipe);
-    let onto_z = Quat::angle_axis(FRAC_PI_2, Vec3::RIGHT);
+    let onto_z = Quat::from_axis_angle(Vec3::RIGHT, FRAC_PI_2);
     stage.edit(pipe, |transform| transform.rotation = onto_z);
     stage.step(1);
     let lines = draw(&mut stage);
