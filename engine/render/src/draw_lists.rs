@@ -2,10 +2,11 @@
 
 use crate::gpu_types::{
     CULL_FILTER_ALPHA_MASK, CULL_FILTER_DEPTH_ONLY_CASTERS, CULL_FILTER_DOUBLE_SIDED,
-    CULL_FILTER_FRAGMENT_CASTERS, CULL_FILTER_SHADOW_CASTERS, CULL_FILTER_SINGLE_SIDED,
-    CULL_FILTER_TOON, CULL_FILTER_WITHOUT_ALPHA_MASK, CULL_FILTER_WITHOUT_TOON,
-    INSTANCE_FLAG_ALPHA_MASK, INSTANCE_FLAG_DOUBLE_SIDED, INSTANCE_FLAG_TOON,
-    MAIN_BUCKET_ALPHA_MASK_BIT, MAIN_BUCKET_DOUBLE_SIDED_BIT, MAIN_BUCKET_TOON_BIT,
+    CULL_FILTER_FRAGMENT_CASTERS, CULL_FILTER_HAIR_STENCIL, CULL_FILTER_OUTLINE,
+    CULL_FILTER_SHADOW_CASTERS, CULL_FILTER_SINGLE_SIDED, CULL_FILTER_TOON,
+    CULL_FILTER_WITHOUT_ALPHA_MASK, CULL_FILTER_WITHOUT_TOON, INSTANCE_FLAG_ALPHA_MASK,
+    INSTANCE_FLAG_DOUBLE_SIDED, INSTANCE_FLAG_TOON, MAIN_BUCKET_ALPHA_MASK_BIT,
+    MAIN_BUCKET_DOUBLE_SIDED_BIT, MAIN_BUCKET_TOON_BIT,
 };
 use crate::local_lights::MAX_LOCAL_SHADOWS;
 use crate::shadow_cascades::MAX_SHADOW_CASCADES;
@@ -96,13 +97,16 @@ pub enum DrawList {
         casters: CasterKind,
     },
     Surfaces(SurfaceKind, Moment),
+    ToonOutline,
+    ToonHair,
 }
 
 impl DrawList {
     const CASCADES: u32 = MAX_SHADOW_CASCADES as u32;
     const LOCAL_SHADOWS: u32 = 2 * Self::CASCADES;
     const SURFACES: u32 = Self::LOCAL_SHADOWS + 2 * MAX_LOCAL_SHADOWS as u32;
-    pub const COUNT: u32 = Self::SURFACES + 2 * SurfaceKind::COUNT as u32;
+    const TOON: u32 = Self::SURFACES + 2 * SurfaceKind::COUNT as u32;
+    pub const COUNT: u32 = Self::TOON + 2;
 
     pub fn index(self) -> u32 {
         match self {
@@ -117,6 +121,8 @@ impl DrawList {
                         CasterKind::Shaded => MAX_LOCAL_SHADOWS as u32 + index,
                     }
             }
+            Self::ToonOutline => Self::TOON,
+            Self::ToonHair => Self::TOON + 1,
             Self::Surfaces(kind, moment) => {
                 Self::SURFACES
                     + match moment {
@@ -136,6 +142,8 @@ impl DrawList {
                         CasterKind::Shaded => CULL_FILTER_FRAGMENT_CASTERS,
                     }
             }
+            Self::ToonOutline => CULL_FILTER_OUTLINE,
+            Self::ToonHair => CULL_FILTER_HAIR_STENCIL,
             Self::Surfaces(kind, _) => kind.cull_filter(),
         }
     }

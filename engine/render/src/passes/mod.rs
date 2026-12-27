@@ -19,6 +19,7 @@ pub mod sun_visibility;
 pub mod surfaces;
 pub mod taa;
 pub mod tone_mapping;
+pub mod toon;
 pub mod ui_overlay;
 
 use plana_core::error::Result;

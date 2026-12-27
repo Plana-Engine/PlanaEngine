@@ -27,6 +27,7 @@ mod shadow_cascades;
 pub mod sky_atmosphere;
 mod surface_pipelines;
 mod textures;
+mod toon;
 mod ui_textures;
 mod uploads;
 

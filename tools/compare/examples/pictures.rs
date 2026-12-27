@@ -12,10 +12,11 @@ use plana_core::math::{Mat4, Quat, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_platform::file_system::{FileSystem, FileSystemConfig};
 use plana_render::scene::{
-    BonePaletteList, BonePaletteSlice, BuiltinMesh, FaceFrame, MorphWeight, ObjectShape, Placement,
-    Poses, RenderScene, SceneObject, ShadingOverride, SkinnedBones,
+    BonePaletteList, BonePaletteSlice, BuiltinMesh, FaceFrame, LocalLight, LocalLightShape,
+    MorphWeight, ObjectShape, Placement, Poses, RenderScene, SceneObject, ShadingOverride,
+    SkinnedBones, SpotLight,
 };
-use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
+use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, ToonSettings};
 use plana_render::{Picture, Renderer};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
 
@@ -74,6 +75,44 @@ fn turn_off_effects(scene: &mut RenderScene, effects: &Json) {
     }
     if !has("outline") {
         toon.outline.enabled = false;
+    }
+    if has("rich_toon_look") {
+        toon_look(&mut scene.toon);
+    }
+}
+
+/// What the default look leaves off.
+fn toon_look(toon: &mut ToonSettings) {
+    let look = &mut toon.shading;
+    look.eyes.layers_blend = 1.0;
+    look.hair_shine.strand_split = 0.6;
+    look.hair_shine.fine_strand_strength = 0.5;
+    look.hair_shine.shade_spherical_blend = 0.4;
+    look.shine.fabric_roughness_look_blend = 0.7;
+    look.shine.fabric_fiber_ratio = 0.3;
+    look.light.shade_sky_color_blend = 0.5;
+    look.light.skin_warming_ratio = 0.5;
+    for row in &mut toon.ramp_rows {
+        row.first_shade_tint = Vec3::new(0.7, 0.5, 0.6);
+        row.first_shade_amount_ratio = 0.45;
+        row.second_shade_amount_ratio = 0.3;
+    }
+}
+
+fn spot(from: &Json) -> LocalLight {
+    let shape = LocalLightShape::Spot(SpotLight {
+        inner_cone_radians: 0.4,
+        outer_cone_radians: 0.5,
+        toon_key_light: from.get("toon_key").as_bool().unwrap_or(false),
+        ..Default::default()
+    });
+    let direction = vector(from.get("direction")).unwrap_or(Vec3::FORWARD);
+    LocalLight {
+        direction: direction.normalize(),
+        color: Vec3::new(1.0, 0.8, 0.6),
+        intensity: from.get("intensity").as_f32().unwrap_or(1.0),
+        cast_shadows: true,
+        ..LocalLight::new(shape, position(from.get("position")))
     }
 }
 
@@ -149,6 +188,7 @@ fn make_scene(from: &Json) -> RenderScene {
         scene.direction_to_sun = to_sun.normalize();
     }
     turn_off_effects(&mut scene, from.get("effects"));
+    scene.local_lights = from.get("spots").elements().iter().map(spot).collect();
 
     let bones = from.get("bones").elements().iter();
     let matrices: Vec<Mat4> = bones

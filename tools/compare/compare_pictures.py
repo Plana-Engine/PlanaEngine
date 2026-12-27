@@ -39,6 +39,7 @@ COOKED: list[tuple[Path, str | None]] = [
 # Graphics devices round differently.
 LARGEST_DIFFERENCE = 2
 METAL = "game://materials/material_showcase/metal_green"
+TOON = ["outline", "eyes_through_hair", "bangs_shadow"]
 RIVER = "engine://materials/water/river"
 
 
@@ -68,7 +69,7 @@ def mannequin(**more: Any) -> dict:
 
 
 def girl(mesh: int, **more: Any) -> dict:
-    face = {"center": [0, 1.35, 0], "forward": [0, 0, 1], "right": [-1, 0, 0]}
+    face = {"center": [0, 1.42, 0], "forward": [0, 0, -1], "right": [1, 0, 0]}
     path = f"{KITS}/vroid_sample_a.vrm/mesh_{mesh}"
     return {"mesh": path, "position": [0, 0, 0], "character": 1, "face": face, **more}
 
@@ -93,10 +94,27 @@ def scenes() -> dict[str, Scene]:
                 {"mesh": BOX, "position": [1.4, 0.1, 0.0], "scale": [0.4, 0.5, 0.4], "tint": [0.8, 0.2, 0.1, 1]},
             ],
         ),
-        "morphed": scene(
-            [0, 1.4, 0.8],
-            [0, -0.02, -1],
+        "toon_morphed": scene(
+            [0.1, 1.42, -0.62],
+            [-0.1, -0.05, 1],
             [girl(0, morphs=[{"index": 3, "weight": 0.8}, {"index": 15, "weight": 1.0}]), girl(1), girl(2)],
+            to_sun=[0.6, 0.7, -0.6],
+            effects=TOON,
+        ),
+        "toon_rich_look": scene(
+            [0.5, 1.4, -0.9],
+            [-0.45, -0.1, 1],
+            [girl(0), girl(1), girl(2)],
+            to_sun=[-0.4, 0.9, -0.5],
+            effects=[*TOON, "rich_toon_look"],
+        ),
+        "toon_lamp": scene(
+            [0, 1.1, -2.2],
+            [0, -0.1, 1],
+            [girl(0), girl(1), girl(2), {"mesh": BOX, "position": [0.5, 1.3, -0.8], "scale": [0.3, 0.3, 0.3]}],
+            sun_intensity=0.05,
+            effects=TOON,
+            spots=[{"position": [1.4, 2.4, -2.2], "direction": [-1.4, -1.2, 2.2], "intensity": 30, "toon_key": True}],
         ),
     }
 

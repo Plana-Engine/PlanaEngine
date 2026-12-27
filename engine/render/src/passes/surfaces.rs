@@ -259,7 +259,7 @@ impl Surfaces {
 
 impl SurfaceTargets {
     /// Not written, so the shaders may read it at the same time.
-    fn depth_to_test(&self) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+    pub fn depth_to_test(&self) -> wgpu::RenderPassDepthStencilAttachment<'_> {
         wgpu::RenderPassDepthStencilAttachment {
             view: &self.depth.view,
             depth_ops: None,
@@ -267,20 +267,22 @@ impl SurfaceTargets {
         }
     }
 
-    /// Before the first transparent surface of a frame.
-    pub fn start_transparent(&self, encoder: &mut wgpu::CommandEncoder, looks_behind: bool) {
+    /// Before the first surface of a frame that lets others shine through.
+    pub fn clear_reactive(&self, encoder: &mut wgpu::CommandEncoder) {
         let nothing = Some(wgpu::Color::TRANSPARENT);
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(color_attachment(&self.reactive.view, nothing))],
             ..Default::default()
         });
-        if looks_behind {
-            encoder.copy_texture_to_texture(
-                self.color.texture.as_image_copy(),
-                self.behind.texture.as_image_copy(),
-                self.color.texture.size(),
-            );
-        }
+    }
+
+    /// For the surface code that looks through itself.
+    pub fn copy_behind(&self, encoder: &mut wgpu::CommandEncoder) {
+        encoder.copy_texture_to_texture(
+            self.color.texture.as_image_copy(),
+            self.behind.texture.as_image_copy(),
+            self.color.texture.size(),
+        );
     }
 }
 
@@ -312,7 +314,21 @@ impl SurfaceDraws<'_> {
         }
     }
 
-    fn draw_single(
+    pub fn draw_list(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        shared: &SharedGroups,
+        pipeline: &RenderPipeline,
+        constants: &PbrPushConstants,
+        list: DrawList,
+    ) {
+        self.geometry.set_on(pass);
+        shared.set_for_drawing(pass, pipeline);
+        pass.set_immediates(0, bytemuck::bytes_of(constants));
+        self.culling.draw(pass, list);
+    }
+
+    pub fn draw_single(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         shared: &SharedGroups,

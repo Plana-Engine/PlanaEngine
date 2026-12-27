@@ -54,6 +54,23 @@ core::Quat Rotation(const core::Json& Value) {
                            : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
+// What the default look leaves off.
+void ToonLook(render::RenderToonSettings& Toon) {
+    Toon.Shading.Eyes.LayersBlend = 1.0f;
+    Toon.Shading.HairShine.StrandSplit = 0.6f;
+    Toon.Shading.HairShine.FineStrandStrength = 0.5f;
+    Toon.Shading.HairShine.ShadeSphericalBlend = 0.4f;
+    Toon.Shading.Shine.FabricRoughnessLookBlend = 0.7f;
+    Toon.Shading.Shine.FabricFiberRatio = 0.3f;
+    Toon.Shading.Light.ShadeSkyColorBlend = 0.5f;
+    Toon.Shading.Light.SkinWarmingRatio = 0.5f;
+    for (render::RenderToonRampRow& Row : Toon.RampRows) {
+        Row.FirstShadeTint = {0.7f, 0.5f, 0.6f};
+        Row.FirstShadeAmountRatio = 0.45f;
+        Row.SecondShadeAmountRatio = 0.3f;
+    }
+}
+
 void TurnOffEffects(render::RenderScene& Scene, const core::Json& Effects) {
     const auto Has = [&Effects](std::string_view Name) {
         for (const core::Json& Effect : Effects.Elements()) {
@@ -88,6 +105,23 @@ void TurnOffEffects(render::RenderScene& Scene, const core::Json& Effects) {
     if (!Has("outline")) {
         Scene.Toon.Shading.Outline.Enabled = false;
     }
+    if (Has("rich_toon_look")) {
+        ToonLook(Scene.Toon);
+    }
+}
+
+render::RenderLocalLight MakeSpot(const core::Json& From) {
+    render::RenderLocalLight Spot;
+    Spot.Type = render::RenderLocalLightType::Spot;
+    Spot.WorldPosition = Position(From["position"]);
+    Spot.Direction = glm::normalize(Vector(From["direction"], core::Axis::Forward));
+    Spot.Color = {1.0f, 0.8f, 0.6f};
+    Spot.Intensity = Number(From["intensity"], 1.0f);
+    Spot.InnerConeRadians = 0.4f;
+    Spot.OuterConeRadians = 0.5f;
+    Spot.CastShadows = true;
+    Spot.ToonKeyLight = From["toon_key"].AsBool().value_or(false);
+    return Spot;
 }
 
 render::RenderObject MakeObject(render::RenderScene& Scene, const core::Json& From, u32 BoneCount) {
@@ -150,6 +184,9 @@ render::RenderScene MakeScene(const core::Json& From) {
     Scene.Environment.SunIntensity = Number(From["sun_intensity"], 3.2f);
     Scene.DirectionToSun = glm::normalize(Vector(From["to_sun"], Scene.DirectionToSun));
     TurnOffEffects(Scene, From["effects"]);
+    for (const core::Json& Spot : From["spots"].Elements()) {
+        Scene.LocalLights.push_back(MakeSpot(Spot));
+    }
 
     auto Palette = std::make_shared<render::BonePaletteList>();
     for (const core::Json& Matrix : From["bones"].Elements()) {
