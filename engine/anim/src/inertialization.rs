@@ -76,9 +76,9 @@ pub fn from_scaled_axis(scaled_axis: Vec3) -> Quat {
     let angle = scaled_axis.length();
     if angle < 1e-8 {
         let half = scaled_axis * 0.5;
-        normalize_or_identity(Quat::wxyz(1.0, half.x, half.y, half.z))
+        normalize_or_identity(Quat::from_xyzw(half.x, half.y, half.z, 1.0))
     } else {
-        Quat::angle_axis(angle, scaled_axis / angle)
+        Quat::from_axis_angle(scaled_axis / angle, angle)
     }
 }
 

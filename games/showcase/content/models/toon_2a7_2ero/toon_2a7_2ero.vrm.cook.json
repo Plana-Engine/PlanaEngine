@@ -1,0 +1,70 @@
+{
+  "OutlineNormals": true,
+  "HumanoidBones": {
+    "leftToes": "J_Bip_L_ToeBase",
+    "rightToes": "J_Bip_R_ToeBase"
+  },
+  "Materials": [
+    {
+      "Match": "*",
+      "ShadingModel": "Toon"
+    },
+    {
+      "Match": "Face_SKIN",
+      "Role": "Face",
+      "FaceShade": {
+        "ChinHeightM": 1.355,
+        "EyeHeightM": 1.435,
+        "MouthHeightM": 1.385,
+        "NoseTipHeightM": 1.407
+      }
+    },
+    {
+      "Match": "Ear_SKIN",
+      "Role": "Skin"
+    },
+    {
+      "Match": "Body_SKIN",
+      "Role": "Skin"
+    },
+    {
+      "HairShadeLocks": 26,
+      "Match": "Hair",
+      "Role": "Hair"
+    },
+    {
+      "Match": "Brow",
+      "Role": "Brow"
+    },
+    {
+      "EyeParallax": true,
+      "Match": "EyeIris",
+      "Role": "Eye"
+    },
+    {
+      "Match": "EyeHighlight",
+      "PaintedEyeHighlights": true,
+      "Role": "Eye"
+    },
+    {
+      "Match": "EyeWhite",
+      "Role": "Eye"
+    },
+    {
+      "Match": "MachineLeg",
+      "Role": "Cloth",
+      "ToonControl": "leg_control.png"
+    },
+    {
+      "FabricSheen": true,
+      "Match": "Rag_CLOTH",
+      "Role": "Cloth",
+      "ToonControl": "armor_control.png"
+    },
+    {
+      "Match": "Armor",
+      "Role": "Cloth",
+      "ToonControl": "armor_control.png"
+    }
+  ]
+}

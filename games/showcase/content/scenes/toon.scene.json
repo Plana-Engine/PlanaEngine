@@ -1,0 +1,52 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "toon",
+  "Entities": [
+    {
+      "Name": "2A7",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/toon_showcase/character.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0, 0],
+          "Rotation": [0, 180, 0]
+        }
+      }
+    },
+    {
+      "Name": "Floor",
+      "Components": {
+        "Transform": {},
+        "Prefab": {
+          "Path": "game://prefabs/toon_showcase/floor.prefab.json"
+        }
+      }
+    },
+    {
+      "Name": "Sun",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/toon_showcase/sun.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 0, 0],
+          "Rotation": [-40, 35, 0]
+        }
+      }
+    },
+    {
+      "Name": "Camera",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/toon_showcase/camera.prefab.json"
+        },
+        "Transform": {
+          "Position": [0, 1.1, 4.2],
+          "Rotation": [-2, 0, 0]
+        }
+      }
+    }
+  ]
+}

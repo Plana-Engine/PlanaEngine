@@ -1,0 +1,486 @@
+use log::{error, warn};
+use plana_anim::engine::AnimationEngine;
+use plana_anim::runtime::AnimationWorldState;
+use plana_core::bail;
+use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::uuid::{Uuid, hash_string64};
+use plana_gameplay::game_state::{GameState, GameStateChangeRequest, SceneLoadRequest};
+use plana_gameplay::player::MAX_PLAYER_SLOTS;
+use plana_gameplay::save_game::SaveContents;
+use plana_navigation::navigation_state::NavigationState;
+use plana_physics::physics_world::PhysicsWorld;
+use plana_platform::files::Files;
+use plana_world::draw_pose::DrawnCamera;
+use plana_world::prefab::authoring::{EditedScene, apply_instance_edits, put_edits_into_scene};
+use plana_world::scene::edits::SceneEditSet;
+use plana_world::scene::{SCHEMA_VERSION, load_scene_with, resolve_file_names};
+use plana_world::world::World;
+
+use super::Runtime;
+use super::particle_edits::{EFFECT_SUFFIX, is_effect_file, parse_effect};
+use super::saves::restore_save;
+use super::scene_files::{SceneInFiles, find_authored_root, is_prefab_file};
+use crate::entity_bounds::measure_entities;
+use crate::players::{join_player, remove_local_player};
+use crate::preview_stage::{spawn_particle_stage, spawn_prefab_stage};
+
+/// The scene the world was made from, as its file was last read.
+#[derive(Default)]
+pub(super) struct OpenScene {
+    /// `None` for a scene made empty.
+    pub path: Option<String>,
+    pub text: String,
+    pub edits: SceneEditSet,
+    /// Counts how often the world was replaced.
+    pub generation: u64,
+    pub in_files: Option<SceneInFiles>,
+}
+
+impl OpenScene {
+    pub fn path_or_empty(&self) -> &str {
+        self.path.as_deref().unwrap_or_default()
+    }
+}
+
+/// Where the play began, which stopping it goes back to.
+pub(super) struct PlayStart {
+    pub scene: Option<String>,
+    pub tick: u64,
+    /// The edits of that scene while the game has another one loaded; else they are the open scene's.
+    pub scene_edits: SceneEditSet,
+}
+
+pub(super) struct SceneFile {
+    pub path: Option<String>,
+    pub text: String,
+    /// Every entity with its UUID.
+    pub root: Json,
+}
+
+/// What stopping a play did.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoppedPlay {
+    /// `None` for a scene that was made empty.
+    pub scene: Option<String>,
+    pub unsaved_entities: usize,
+    /// Entities with edits made in a scene the play went to.
+    pub discarded_entities: usize,
+    /// Entities with edits that the scene file no longer has.
+    pub skipped_entities: Vec<Uuid>,
+}
+
+pub(super) fn empty_scene(name: &str, required_game: &str) -> Json {
+    let mut scene = json_object! {
+        "SchemaVersion": SCHEMA_VERSION, "SceneName": name, "Entities": Json::array(),
+    };
+    if !required_game.is_empty() {
+        scene.set("RequiredGameModule", required_game);
+    }
+    scene
+}
+
+impl Runtime {
+    /// The path of the open scene file; `None` for a scene made empty.
+    pub fn scene_path(&self) -> Option<&str> {
+        self.scene.path.as_deref()
+    }
+    /// Another number after every load of a scene.
+    pub fn scene_generation(&self) -> u64 {
+        self.scene.generation
+    }
+    pub fn scene_edits(&self) -> &SceneEditSet {
+        &self.scene.edits
+    }
+    /// To change the scene and write down what changed in it.
+    pub fn world_and_edits(&mut self) -> (&mut World, &mut SceneEditSet) {
+        (&mut self.world, &mut self.scene.edits)
+    }
+
+    /// Opens a scene file in place of everything that is loaded.
+    pub fn load_scene(&mut self, path: &str) -> Result<()> {
+        let file = self.read_scene(path)?;
+        if is_effect_file(path) {
+            self.take_effect_file(path, &Json::parse(file.text.as_bytes())?)?;
+            self.forget_effect_edits(path);
+        }
+        let persons = std::mem::replace(&mut self.local_persons, self.own_persons);
+        self.replace_world(file, SceneEditSet::default(), None)
+            .inspect_err(|_| self.local_persons = persons)?;
+        self.stop_replay();
+        self.reset_session();
+        self.play_start = None;
+        Ok(())
+    }
+
+    pub fn open_empty_scene(&mut self, name: &str) -> Result<()> {
+        let file = SceneFile {
+            path: None,
+            text: String::new(),
+            root: empty_scene(name, ""),
+        };
+        self.replace_world(file, SceneEditSet::default(), None)?;
+        self.stop_replay();
+        self.reset_session();
+        self.play_start = None;
+        Ok(())
+    }
+
+    pub(super) fn read_scene(&self, path: &str) -> Result<SceneFile> {
+        let text = self.read_scene_text(path).context("scene")?;
+        self.scene_file(Some(path.to_owned()), text)
+    }
+
+    pub(super) fn scene_file(&self, path: Option<String>, text: String) -> Result<SceneFile> {
+        let root = match &path {
+            None => empty_scene(&self.world.scene_name, &self.world.required_game_module),
+            Some(path) if is_effect_file(path) => {
+                parse_effect(path, text.as_bytes())?;
+                let name = path.rsplit('/').next().unwrap_or_default();
+                empty_scene(name.trim_end_matches(EFFECT_SUFFIX), "")
+            }
+            Some(path) => {
+                let mut root = Json::parse(text.as_bytes())
+                    .context(format!("scene: '{path}' is not valid JSON"))?;
+                if !root.is_object() {
+                    bail!("scene: '{path}' must hold a JSON object");
+                }
+                resolve_file_names(&self.world, &mut root, "").context(path)?;
+                root
+            }
+        };
+        Ok(SceneFile { path, text, root })
+    }
+
+    /// The open scene without its file, which may be gone or broken by now.
+    pub(super) fn scene_as_last_read(&self) -> Result<SceneFile> {
+        self.scene_file(self.scene.path.clone(), self.scene.text.clone())
+    }
+
+    /// Makes the world from the scene with the edits on it. Returns the entities with edits that the file does not have.
+    fn replace_world(
+        &mut self,
+        file: SceneFile,
+        edits: SceneEditSet,
+        save: Option<SaveContents>,
+    ) -> Result<Vec<Uuid>> {
+        if let Some(path) = &file.path {
+            self.check_prefab_file(path, &file.root)?;
+        }
+        let edited = put_edits_into_scene(&self.world, &*self.files, file.root, edits.clone());
+        let loaded = self.load_world(file.path, file.text, &edited, save);
+        if edits.is_empty() {
+            loaded?;
+        } else {
+            loaded.context("scene with its unsaved edits")?;
+        }
+        self.set_scene_edits(edits);
+        Ok(edited.skipped)
+    }
+
+    pub(super) fn set_scene_edits(&mut self, mut edits: SceneEditSet) {
+        if edits.opening == 0 {
+            edits.opening = self.scene.generation;
+        }
+        self.scene.edits = edits;
+    }
+
+    /// Leaves everything as it was when the scene does not load.
+    pub(super) fn load_world(
+        &mut self,
+        path: Option<String>,
+        text: String,
+        edited: &EditedScene,
+        save: Option<SaveContents>,
+    ) -> Result<()> {
+        load_scene_with(&mut self.world, &edited.scene, &|world| {
+            apply_instance_edits(world, &edited.instance_edits)
+        })?;
+        self.spawn_preview_stage(path.as_deref().unwrap_or_default());
+        if let Some(save) = save {
+            restore_save(&mut self.world, save, &self.local_persons);
+        }
+        let generation = self.scene.generation + 1;
+        let closed = std::mem::replace(
+            &mut self.scene,
+            OpenScene {
+                path,
+                text,
+                generation,
+                ..OpenScene::default()
+            },
+        );
+        if closed.path != self.scene.path {
+            self.unwatch_closed_scene(closed.path_or_empty());
+        }
+        self.watch_open_scene();
+        self.set_scene_edits(SceneEditSet::default());
+        self.loaded_save = None;
+        self.simulation.started = false;
+        self.simulation.moved_ticks = 0;
+        self.recorder.start_with_next_tick();
+        self.forget_derived_state();
+        self.forget_what_was_shown();
+        for slot in 0..self.local_players {
+            self.join_local_player(slot);
+        }
+        self.enter_multiplayer_scene();
+        self.warn_about_missing_game();
+        Ok(())
+    }
+
+    /// Around a prefab or a particle effect that is opened by itself.
+    fn spawn_preview_stage(&mut self, path: &str) {
+        if is_prefab_file(path) {
+            let world = &self.world;
+            let parts = find_authored_root(world).map(|root| world.with_descendants(&[root]));
+            let bounds = parts.and_then(|parts| measure_entities(world, &self.assets, &parts));
+            spawn_prefab_stage(&mut self.world, &bounds.unwrap_or_default());
+        } else if is_effect_file(path) {
+            let files = self.files.clone();
+            if let Some(effect) = self.effect_library().get_or_load(path, &*files) {
+                spawn_particle_stage(&mut self.world, &effect);
+            }
+        }
+    }
+
+    /// What the modules made from the scene before: bodies, poses, particles and navigation.
+    fn forget_derived_state(&mut self) {
+        let cooked = self.navigation_file(self.scene.path_or_empty());
+        let cooked = self.files.exists(&cooked).then(|| self.files.read(&cooked));
+        if let Some(physics) = self.world.service_mut::<PhysicsWorld>() {
+            physics.reset();
+        }
+        if let Some(animation) = self.world.service_mut::<AnimationEngine>() {
+            animation.drop_shared_caches();
+        }
+        self.world.set_resource(AnimationWorldState::default());
+        self.restart_effects();
+        if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
+            // Counts mesh versions from the start again, so that a replay in another engine agrees with it.
+            *navigation = NavigationState::default();
+            if let Some(Ok(cooked)) = cooked {
+                navigation.set_cooked_tiles(cooked);
+            }
+        }
+    }
+
+    fn navigation_file(&self, scene: &str) -> String {
+        format!(
+            "cooked://navigation/{:016x}/{:016x}.navmesh",
+            hash_string64(self.game_name().unwrap_or_default()),
+            hash_string64(scene)
+        )
+    }
+
+    /// Writes the navigation mesh of the open scene to its cooked file, which later loads start from.
+    pub fn bake_navigation(&self) -> Result<String> {
+        let scene = self.scene.path_or_empty();
+        let is_shared = scene.starts_with("engine://") || scene.starts_with("game://");
+        if !is_shared || scene.contains("://local/") {
+            return Err(Error::new(
+                ErrorCode::Refused,
+                "navigation_bake needs a non-local engine or game scene",
+            ));
+        }
+        let navigation = self.world.resource::<NavigationState>();
+        let Some(mesh) = navigation.and_then(NavigationState::mesh) else {
+            bail!("navigation_bake needs a walkable NavigationSurface after sim_step");
+        };
+        let path = self.navigation_file(scene);
+        self.files.write_bytes(&path, &mesh.cook())?;
+        Ok(path)
+    }
+
+    /// The mesh that stood while the scene was edited does not fit the edits: the first tick played builds it again.
+    pub(super) fn drop_navigation_of_edited_scene(&mut self, play_starts: bool) {
+        let edits = self.scene.edits.record_count();
+        let Some(navigation) = self.world.resource_mut::<NavigationState>() else {
+            return;
+        };
+        if !navigation.is_built() {
+            self.simulation.navigation_edits = edits;
+        } else if play_starts && self.simulation.navigation_edits != edits {
+            navigation.reset();
+        }
+    }
+
+    /// What was drawn before is no pose to blend from, and the time of loading is not played.
+    pub(super) fn forget_what_was_shown(&mut self) {
+        let drawn = self.world.resource::<DrawnCamera>();
+        // The count of view cuts goes on.
+        let view_cut_serial = drawn.map_or(0, |drawn| drawn.view_cut_serial);
+        self.world.set_resource(DrawnCamera {
+            view_cut_serial,
+            ..DrawnCamera::default()
+        });
+        self.input.forget_waiting();
+        self.pace.restart(&self.config);
+    }
+
+    pub(super) fn warn_about_missing_game(&self) {
+        let required = &self.world.required_game_module;
+        let running = self.game_name();
+        if required.is_empty() || running == Some(required) {
+            return;
+        }
+        let running = match running {
+            None => "no game module is attached".to_owned(),
+            Some(running) => format!("'{running}' is attached"),
+        };
+        warn!(
+            "Scene '{}' requires game module '{required}' but {running}; its game-rule interactions are inactive. \
+             Launch the game executable that provides '{required}' (see its plana_project.json).",
+            self.world.scene_name
+        );
+    }
+
+    /// Loads a scene as part of the play: the edits of the scene the play began in stay for when it comes back.
+    pub(super) fn go_to_scene(
+        &mut self,
+        path: Option<&str>,
+        save: Option<SaveContents>,
+    ) -> Result<Vec<Uuid>> {
+        let is_same = path == self.scene_path();
+        let is_play_start = |start: &PlayStart, scene| start.scene.as_deref() == scene;
+        let start = self.play_start.as_ref();
+        let returns_to_start = !is_same && start.is_some_and(|start| is_play_start(start, path));
+        let edits = match start {
+            _ if is_same => self.scene.edits.clone(),
+            Some(start) if returns_to_start => start.scene_edits.clone(),
+            _ => SceneEditSet::default(),
+        };
+        let file = match path {
+            None => self.scene_file(None, String::new()),
+            Some(path) => match self.read_scene(path) {
+                Err(error) if is_same => {
+                    let problem = error.message;
+                    warn!("The scene goes on as its file was last read: {problem}");
+                    self.scene_as_last_read()
+                }
+                read => read,
+            },
+        }?;
+        let left_scene = self.scene.path.clone();
+        let left_edits = self.scene.edits.clone();
+        let skipped = self.replace_world(file, edits, save)?;
+        if is_same {
+            return Ok(skipped);
+        }
+        match &mut self.play_start {
+            Some(start) if returns_to_start => start.scene_edits = SceneEditSet::default(),
+            Some(start) if is_play_start(start, left_scene.as_deref()) => {
+                start.scene_edits = left_edits;
+                return Ok(skipped);
+            }
+            _ => {}
+        }
+        if !left_edits.is_empty() {
+            let left_scene = left_scene.unwrap_or_default();
+            warn!(
+                "Unsaved edits of {} entities in '{left_scene}' are gone",
+                left_edits.len()
+            );
+        }
+        Ok(skipped)
+    }
+
+    pub(super) fn load_scene_and_keep_resources(&mut self, path: &str) -> Result<()> {
+        let kept = self.world.copy_resources_kept_across_scenes();
+        let loaded = self.go_to_scene(Some(path), None);
+        for set in kept {
+            set(&mut self.world);
+        }
+        loaded.map(|_| ())
+    }
+
+    pub(super) fn load_asked_scene(&mut self, request: SceneLoadRequest) {
+        let path = if request.path.is_set() {
+            request.path.as_str().to_owned()
+        } else if let Some(path) = self.scene_path() {
+            path.to_owned()
+        } else {
+            error!("SceneLoadRequest refused: it names no scene and none is loaded");
+            return;
+        };
+        if let Err(problem) = self.load_scene_and_keep_resources(&path) {
+            let problem = problem.message;
+            error!("SceneLoadRequest for '{path}' failed: {problem}");
+        } else if !request.next_state.is_empty() {
+            self.world.send_request(GameStateChangeRequest {
+                next: request.next_state,
+            });
+        }
+    }
+
+    /// Whether the game has another scene loaded than the one the play began in.
+    fn has_play_left_its_scene(&self) -> bool {
+        self.play_start
+            .as_ref()
+            .is_some_and(|start| start.scene.as_deref() != self.scene_path())
+    }
+
+    /// Goes back to the scene as it was before the play or the preview of a sequence, paused. `None` when there was
+    /// neither.
+    pub fn stop_play(&mut self) -> Result<Option<StoppedPlay>> {
+        self.replay.check_not_playing("stopping play")?;
+        let (scene, tick) = match &self.play_start {
+            Some(start) => (start.scene.clone(), start.tick),
+            None if self.sequence_preview.is_some() => {
+                (self.scene.path.clone(), self.simulation.tick)
+            }
+            None => return Ok(None),
+        };
+        self.stop_replay();
+        let discarded_entities = if self.has_play_left_its_scene() {
+            self.scene.edits.len()
+        } else {
+            0
+        };
+        let skipped_entities = self.go_to_scene(scene.as_deref(), None).context("stop")?;
+        self.reset_session();
+        self.simulation.tick = tick;
+        self.choose_random_seed();
+        self.rewind = None;
+        self.play_start = None;
+        self.simulation.paused = true;
+        self.simulation.pending_steps = 0;
+        Ok(Some(StoppedPlay {
+            scene,
+            unsaved_entities: self.scene.edits.len(),
+            discarded_entities,
+            skipped_entities,
+        }))
+    }
+
+    /// One player, no menu, and no state of the game, as when the program starts.
+    fn reset_session(&mut self) {
+        self.sequence_preview = None;
+        self.set_local_players(1);
+        self.open_screens.clear();
+        if let Some(state) = self.world.resource_mut::<GameState>() {
+            state.go_on_in(None, None);
+        }
+    }
+
+    pub(super) fn set_local_players(&mut self, count: u32) {
+        let count = count.clamp(1, MAX_PLAYER_SLOTS as u32);
+        let before = std::mem::replace(&mut self.local_players, count);
+        self.platform.set_local_player_count(count as usize);
+        // Player 0 joined when the scene loaded.
+        for slot in 1..count {
+            self.join_local_player(slot);
+        }
+        for slot in count..before {
+            remove_local_player(&mut self.world, slot);
+        }
+    }
+
+    pub(super) fn join_local_player(&mut self, slot: u32) {
+        // The host tells the other machines who plays.
+        if self.world.entities().is_host() {
+            join_player(&mut self.world, self.local_persons.at(slot), Some(slot));
+        }
+    }
+}

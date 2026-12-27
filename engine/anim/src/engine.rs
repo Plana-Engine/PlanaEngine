@@ -132,18 +132,16 @@ impl Shared {
         let Some(bound) = &cache.bound else {
             return;
         };
+        // A restored snapshot can hold a use whose clips were dropped since.
         if cache
             .graph_use
             .as_ref()
-            .is_some_and(|held| held.is_for(graph, bound))
+            .is_some_and(|held| held.is_for(graph, bound) && self.clips_of(held).is_some())
         {
             return;
         }
-        let known = self.graph_clips.iter().map(|(known, _)| known);
-        let shared = known
-            .clone()
-            .find(|known| known.is_for(graph, bound))
-            .cloned();
+        let mut known = self.graph_clips.iter().map(|(known, _)| known);
+        let shared = known.find(|known| known.is_for(graph, bound)).cloned();
         cache.graph_use = Some(shared.unwrap_or_else(|| {
             let new = Arc::new(GraphUse {
                 graph: graph.clone(),

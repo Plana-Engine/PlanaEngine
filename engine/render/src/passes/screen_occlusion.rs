@@ -42,9 +42,7 @@ fn constants_of(scene: &RenderScene, view: &FrameView) -> ScreenOcclusionPushCon
     let occlusion = &scene.post_process.ambient_occlusion;
     let advanced = &scene.post_process.advanced;
     let camera = &view.camera;
-    let to_sun = camera
-        .camera_relative_view()
-        .transform_direction(view.to_sun);
+    let to_sun = camera.camera_relative_view().transform_vector3(view.to_sun);
     // The shader looks along +Z.
     let to_sun = Vec3::new(to_sun.x, to_sun.y, -to_sun.z).normalize();
     let contact_length_m = scene.environment.contact_shadow_length_m;

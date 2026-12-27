@@ -2,7 +2,7 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
 실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
 
@@ -41,6 +41,26 @@
 - 건물 모델을 고치면 `python scripts/content/bake_surface_aging.py --game games/showcase`로 때와 녹의 자리를 다시 굽습니다(약 20초).
   재질은 `custom_mask_texture`로 읽습니다.
 - 스캔과 하늘은 Poly Haven의 CC0이며 각 폴더의 `README.md`나 `LICENSE.txt`에 적혀 있습니다.
+
+## Toon Showcase
+
+캐릭터 한 명을 네 가지 빛(낮, 노을, 달밤, 역광)과 여섯 시점(전신, 상반신, 얼굴, 눈, 머리, 옷)으로 보여 줍니다.
+`감정`은 동공의 크기와 눈에 비친 빛으로 평온, 놀람, 울컥, 빛을 잃은 눈을 보여 줍니다.
+`자세`는 허리에 손, 편하게 서기, 제자리 걷기와 달리기를 바꿔 옷과 머리카락의 움직임을 보여 줍니다.
+`빛 돌리기`는 빛을 캐릭터 둘레로 돌려 얼굴 그림자가 넘어가는 모습을 보여 줍니다.
+
+- 왼쪽 목록에는 쿠킹한 휴머노이드 모델이 모두 나옵니다.
+  누르면 그 캐릭터가 같은 자세로 서고, 시점은 키에 맞춰집니다.
+  새 모델은 `games/showcase/content/models/`에 넣고 빌드하면 저절로 나옵니다.
+  엔진 콘텐츠로 쿠킹한 모델도 나옵니다.
+- 빛, 시점, 감정, 자세는 `prefabs/toon_showcase/camera.prefab.json`의 `ToonStage`에 있습니다.
+  한 줄을 더하고 `ko.json`에 `toon_light.<이름>`, `toon_view.<이름>`, `toon_mood.<이름>`, `toon_pose.<이름>`을 넣으면 단추가 생깁니다.
+  자세의 이름은 `animation_graphs/toon_2a7.animgraph.json`의 상태 이름입니다.
+- 캐릭터의 카툰 데이터(얼굴 그림자 맵, 제어 맵, 부위별 역할)는 모델 옆의 `.cook.json`에 있습니다.
+- 캐릭터는 NEFCO의 [2A-7/2ERO](https://booth.pm/ja/items/1197108)(CC BY 4.0)입니다.
+  같은 묶음의 의상 셋(코트, 차이나 드레스, 2ERO 전투복)을 넣었습니다.
+  모양과 색 텍스처는 원본 그대로 쓰고, 음영용 맵만 더했습니다.
+  이 레벨을 배포할 때 제작자 표기를 함께 넣습니다.
 
 ## Weather Showcase
 
@@ -147,6 +167,7 @@
 
 - `QuitAction`이 `showcase.quit`을 받아 게임을 끝냅니다.
 - `ViewCamera`가 카메라에 적어 둔 자리 사이를 옮겨 다닙니다: 재질과 날씨 레벨이 함께 씁니다.
+- `toon_showcase/ToonStage`가 카툰 레벨의 빛, 카메라, 화면을 맡습니다.
 - `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`games/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.

@@ -197,7 +197,7 @@ fn push_out_m(
 fn turn_between(from: Vec3, to: Vec3) -> Quat {
     let lengths = (from.dot(from) * to.dot(to)).sqrt();
     let axis = from.cross(to);
-    Quat::wxyz(lengths + from.dot(to), axis.x, axis.y, axis.z).normalize()
+    Quat::from_xyzw(axis.x, axis.y, axis.z, lengths + from.dot(to)).normalize()
 }
 
 fn limit_swing(swing: Quat) -> Quat {
@@ -210,5 +210,5 @@ fn limit_swing(swing: Quat) -> Quat {
         return swing;
     }
     let limited_rad = FREE_RAD + SOFT_RAD * ((angle_rad - FREE_RAD) / SOFT_RAD).tanh();
-    Quat::angle_axis(limited_rad, axis / sin_half)
+    Quat::from_axis_angle(axis / sin_half, limited_rad)
 }

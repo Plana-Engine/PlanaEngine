@@ -1,0 +1,415 @@
+mod changed_files;
+mod frame;
+mod input;
+mod material_edits;
+mod multiplayer;
+mod particle_edits;
+mod replay;
+mod restart;
+mod saves;
+mod scene_files;
+mod scenes;
+mod sequence_preview;
+mod tick;
+mod tunings;
+
+use std::collections::BTreeSet;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Instant;
+
+use log::{error, info};
+use plana_ai::add_ai;
+use plana_anim::engine::AnimationEngine;
+use plana_asset::asset_manager::AssetManager;
+use plana_core::error::{Result, ResultContext};
+use plana_core::json::Json;
+use plana_core::pacing::{FixedStepper, FramePacer};
+use plana_core::person_id::PersonId;
+use plana_core::uuid::Uuid;
+use plana_gameplay::camera_rig::DrawnCameraInput;
+use plana_gameplay::game::{Game, GameSystems, GameTypes};
+use plana_gameplay::multiplayer::Multiplayer;
+use plana_gameplay::player::PlayerInputs;
+use plana_gameplay::save_game::SaveSlots;
+use plana_landscape::register_landscape;
+use plana_navigation::add_navigation;
+use plana_physics::physics_world::PhysicsWorld;
+use plana_platform::crash::set_crash_report_note;
+use plana_platform::file_system::FileSystem;
+use plana_platform::files::Files;
+use plana_platform::input_actions::InputBindingsParams;
+use plana_platform::input_prompts::InputPromptParams;
+use plana_platform::platform::Platform;
+use plana_render_extract::{ParticleEngine, RenderExtractor};
+use plana_water::add_water;
+use plana_world::audio_clock::AudioClock;
+use plana_world::debug_draw::DebugDrawParams;
+use plana_world::draw_pose::DrawnCamera;
+use plana_world::player_settings::PlayerSettings;
+use plana_world::scheduler::Scheduler;
+use plana_world::time::{FixedTime, FrameTime};
+use plana_world::world::{TuningOwner, World};
+use plana_world::world_systems::{ActiveCamera, add_world_systems};
+
+use self::changed_files::WatchedContent;
+use self::input::InputReader;
+use self::material_edits::MaterialEdits;
+use self::multiplayer::MultiplayerGame;
+use self::particle_edits::ParticleEdits;
+use self::replay::{InputRecorder, Replay, RewindTimeline};
+use self::scenes::{OpenScene, PlayStart};
+use self::sequence_preview::PreviewState;
+use crate::config::RuntimeConfig;
+use crate::interpolation::add_interpolation_systems;
+use crate::player_settings::{add_player_settings_systems, register_player_settings};
+use crate::players::LocalPersons;
+use crate::recording::DEFAULT_PERSON;
+use crate::sequences::add_sequences;
+
+pub use self::frame::{FrameEnd, FrameStats};
+pub use self::particle_edits::EditedEffect;
+pub use self::replay::{
+    RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
+};
+pub use self::scene_files::{SavedScene, UnsavedScene};
+pub use self::scenes::StoppedPlay;
+pub use self::sequence_preview::SequencePreview;
+
+pub const PLAY_SPEED: std::ops::RangeInclusive<f64> = 0.05..=4.0;
+
+/// Turns the time of the frames into ticks.
+struct Pace {
+    stepper: FixedStepper,
+    pacer: FramePacer,
+    last_frame: Instant,
+}
+
+impl Pace {
+    fn new(config: &RuntimeConfig) -> Self {
+        Self {
+            stepper: FixedStepper::new(config.tick_sec(), config.max_ticks_per_frame),
+            pacer: FramePacer::new(config.tick_sec()),
+            last_frame: Instant::now(),
+        }
+    }
+    /// The time spent on loading is not played.
+    fn restart(&mut self, config: &RuntimeConfig) {
+        self.stepper.reset();
+        self.pacer = FramePacer::new(config.tick_sec());
+    }
+}
+
+/// The time of the simulation, as tools control it.
+struct Simulation {
+    tick: u64,
+    paused: bool,
+    /// Ticks to run although it is paused.
+    pending_steps: u32,
+    play_speed: f64,
+    /// Time has passed in the scene.
+    started: bool,
+    /// How many edits the scene had when its navigation mesh was built.
+    navigation_edits: u64,
+    /// Counts up to the tick that says the scene is ready.
+    moved_ticks: u32,
+}
+
+/// One running engine.
+pub struct Runtime {
+    config: RuntimeConfig,
+    game: Option<Box<dyn Game>>,
+    files: Arc<FileSystem>,
+    assets: Arc<AssetManager>,
+    content: WatchedContent,
+    platform: Platform,
+    pub world: World,
+    systems: Scheduler,
+    pace: Pace,
+    simulation: Simulation,
+    input: InputReader,
+    scene: OpenScene,
+    particle_edits: ParticleEdits,
+    material_edits: MaterialEdits,
+    /// The save game or Fast Restart the scene was loaded with.
+    loaded_save: Option<Json>,
+    play_start: Option<PlayStart>,
+    sequence_preview: Option<PreviewState>,
+    local_players: u32,
+    /// A replay plays as the persons who were recorded; the next scene file is played by this machine's own again.
+    own_persons: LocalPersons,
+    local_persons: LocalPersons,
+    settings_in_file: PlayerSettings,
+    open_screens: Vec<String>,
+    game_quits: bool,
+    multiplayer: Option<MultiplayerGame>,
+    recorder: InputRecorder,
+    replay: Replay,
+    /// The slots are those of a replayed play; the first tick played after it looks at the files again.
+    save_slots_are_recorded: bool,
+    rewind: Option<RewindTimeline>,
+    reported_untaken_requests: BTreeSet<&'static str>,
+    stats: FrameStats,
+}
+
+impl Runtime {
+    pub fn new(config: RuntimeConfig, game: Option<Box<dyn Game>>) -> Result<Self> {
+        Self::start(config, game)
+            .inspect_err(|error| error!("Runtime did not start: {}", error.message))
+    }
+
+    fn start(mut config: RuntimeConfig, game: Option<Box<dyn Game>>) -> Result<Self> {
+        config.check()?;
+        config.files.game_name = game.as_ref().map_or("", |game| game.name()).to_owned();
+        let files = Arc::new(FileSystem::open(&config.files));
+        let assets = Arc::new(AssetManager::new(files.clone()));
+        let mut content = if config.hot_reload {
+            WatchedContent::new(&files)
+        } else {
+            WatchedContent::default()
+        };
+        for manifest in config
+            .asset_manifests
+            .iter()
+            .filter(|path| files.exists(path))
+        {
+            if let Err(error) = content.load_manifest(manifest, &files, &assets) {
+                error!("{}; its cooked assets do not load", error.message);
+            }
+        }
+        let seed = config.random_seed.unwrap_or_else(pick_random_seed);
+        let (world, systems) = make_world(seed, &files, &assets, game.as_deref())?;
+        let default_persons = LocalPersons::of_owner(DEFAULT_PERSON);
+        let mut runtime = Self {
+            platform: Platform::new(config.platform.clone()).context("platform")?,
+            pace: Pace::new(&config),
+            simulation: Simulation {
+                tick: 0,
+                paused: false,
+                pending_steps: 0,
+                play_speed: 1.0,
+                started: false,
+                navigation_edits: 0,
+                moved_ticks: 0,
+            },
+            config,
+            game,
+            files,
+            assets,
+            content,
+            world,
+            systems,
+            input: InputReader::default(),
+            scene: OpenScene::default(),
+            particle_edits: ParticleEdits::default(),
+            material_edits: MaterialEdits::default(),
+            loaded_save: None,
+            play_start: None,
+            sequence_preview: None,
+            local_players: 1,
+            own_persons: default_persons,
+            local_persons: default_persons,
+            settings_in_file: PlayerSettings::default(),
+            open_screens: Vec::new(),
+            game_quits: false,
+            multiplayer: None,
+            recorder: InputRecorder::default(),
+            replay: Replay::default(),
+            save_slots_are_recorded: false,
+            rewind: None,
+            reported_untaken_requests: BTreeSet::new(),
+            stats: FrameStats::default(),
+        };
+        runtime.set_random_seed(seed);
+        runtime.prepare_world()?;
+        let person = match runtime.config.person {
+            Some(person) => person,
+            None if runtime.config.has_window() => runtime.read_or_make_player_profile(),
+            None => DEFAULT_PERSON,
+        };
+        runtime.own_persons = LocalPersons::of_owner(person);
+        runtime.local_persons = runtime.own_persons;
+        if let Some(scene) = runtime.config.scene.clone() {
+            runtime.load_first_scene(&scene)?;
+        }
+        runtime.watch_asset_sources();
+        runtime.pace.last_frame = Instant::now();
+        info!(
+            "Initialized Runtime ({}, dt={:.4}s)",
+            if runtime.config.has_window() {
+                "Window"
+            } else {
+                "Headless"
+            },
+            runtime.config.tick_sec()
+        );
+        Ok(runtime)
+    }
+
+    /// The values of the files in a world just made.
+    fn prepare_world(&mut self) -> Result<()> {
+        let time = FixedTime {
+            step_sec: self.config.tick_sec(),
+            delta_sec: self.config.tick_sec() as f32,
+            deterministic: self.config.fixed_frame_sec().is_some(),
+            ..FixedTime::default()
+        };
+        self.world.set_resource(time);
+        if let Err(problems) = tunings::load_tuning_files(&mut self.world, &*self.files) {
+            if !self.config.hot_reload {
+                return Err(problems);
+            }
+            error!(
+                "Tuning keeps its defaults until corrected: {}",
+                problems.message
+            );
+        }
+        self.watch_tuning_files();
+        self.load_player_settings();
+        let slots = self.list_save_slots();
+        self.world.set_resource(SaveSlots { slots });
+        Ok(())
+    }
+
+    fn load_first_scene(&mut self, path: &str) -> Result<()> {
+        let Err(error) = self.load_scene(path) else {
+            return Ok(());
+        };
+        if !self.config.starts_empty_if_scene_is_broken {
+            return Err(error.context(format!("initial scene '{path}'")));
+        }
+        self.content.note_problem(path, &error.message);
+        error!(
+            "Started with an empty world, because '{path}' did not load: {}",
+            error.message
+        );
+        self.open_empty_scene("empty")
+    }
+
+    fn set_random_seed(&mut self, seed: u64) {
+        self.world.set_seed(seed);
+        set_crash_report_note(format!("random seed: {seed}"));
+        info!("Random seed {seed} (--seed {seed} starts with it again)");
+    }
+    fn choose_random_seed(&mut self) {
+        self.set_random_seed(self.config.random_seed.unwrap_or_else(pick_random_seed));
+    }
+
+    pub fn config(&self) -> &RuntimeConfig {
+        &self.config
+    }
+    pub fn game_name(&self) -> Option<&str> {
+        self.game.as_ref().map(|game| game.name())
+    }
+    pub fn files(&self) -> &FileSystem {
+        &self.files
+    }
+    pub fn assets(&self) -> &AssetManager {
+        &self.assets
+    }
+    pub fn platform(&mut self) -> &mut Platform {
+        &mut self.platform
+    }
+    pub fn systems(&mut self) -> &mut Scheduler {
+        &mut self.systems
+    }
+    pub fn stats(&self) -> &FrameStats {
+        &self.stats
+    }
+    /// The number of the next tick.
+    pub fn tick(&self) -> u64 {
+        self.simulation.tick
+    }
+    pub fn local_person(&self) -> PersonId {
+        self.local_persons.owner()
+    }
+    pub fn open_screens(&self) -> &[String] {
+        &self.open_screens
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.simulation.paused
+    }
+    pub fn set_paused(&mut self, paused: bool) {
+        self.simulation.paused = paused;
+        if !paused {
+            self.simulation.pending_steps = 0;
+        }
+    }
+    /// Runs this many ticks, one per frame, while the simulation is paused.
+    pub fn step_while_paused(&mut self, ticks: u32) {
+        if self.simulation.paused {
+            self.simulation.pending_steps = self.simulation.pending_steps.saturating_add(ticks);
+        }
+    }
+    pub fn set_play_speed(&mut self, speed: f64) {
+        self.simulation.play_speed = if speed.is_finite() {
+            speed.clamp(*PLAY_SPEED.start(), *PLAY_SPEED.end())
+        } else {
+            1.0
+        };
+    }
+}
+
+/// 32 bits stay exact in every JSON reader and are short to type.
+fn pick_random_seed() -> u64 {
+    Uuid::new_random().low & 0xFFFF_FFFF
+}
+
+/// A world with the types of the engine and the game, and the systems that run over it.
+pub fn make_world(
+    seed: u64,
+    files: &Arc<FileSystem>,
+    assets: &Arc<AssetManager>,
+    game: Option<&dyn Game>,
+) -> Result<(World, Scheduler)> {
+    let mut world = World::new(seed);
+    let shared_files: Rc<dyn Files> = Rc::new(files.clone());
+    world.prefabs.files = Some(shared_files.clone());
+    world.register_tuning::<InputBindingsParams>(TuningOwner::Game);
+    world.register_tuning::<InputPromptParams>(TuningOwner::Game);
+    world.register_tuning::<DebugDrawParams>(TuningOwner::Engine);
+    register_player_settings(&mut world);
+    plana_gameplay::register_types(&mut world);
+    world.set_resource(AudioClock::default());
+    world.set_resource(FixedTime::default());
+    world.set_resource(FrameTime::default());
+    world.set_resource(ActiveCamera::default());
+    world.set_resource(DrawnCamera::default());
+    world.set_resource(DrawnCameraInput::default());
+    world.set_resource(PlayerInputs::default());
+    world.set_resource(Multiplayer::default());
+
+    let mut systems = Scheduler::default();
+    add_world_systems(&mut systems);
+    add_player_settings_systems(&mut systems);
+    PhysicsWorld::new(Some(assets.clone())).add_to(&mut world, &mut systems);
+    plana_gameplay::add_systems(&mut systems);
+    plana_anim::register_types(&mut world);
+    world.set_service(AnimationEngine::new(assets.clone(), shared_files.clone()));
+    plana_anim::add_systems(&mut systems);
+    plana_weather::register_types(&mut world);
+    plana_weather::add_systems(&mut systems);
+    plana_ui::register_types(&mut world);
+    plana_render_extract::register_types(&mut world);
+    plana_render_extract::add_systems(&mut systems);
+    world.set_service(RenderExtractor::new(assets.clone(), shared_files.clone()));
+    world.set_service(ParticleEngine::new(shared_files.clone()));
+    register_landscape(&mut world);
+    add_water(
+        &mut world,
+        &mut systems,
+        shared_files.clone(),
+        assets.clone(),
+    );
+    add_navigation(&mut world, &mut systems);
+    add_ai(&mut world, &mut systems, shared_files);
+    add_interpolation_systems(&mut systems);
+    add_sequences(&mut world, &mut systems, files.clone(), assets.clone());
+    if let Some(game) = game {
+        game.register_types(&mut GameTypes::new(&mut world));
+        game.add_systems(&mut GameSystems::new(&mut systems, &world, game.name()));
+    }
+    systems.build().context("the system schedule is invalid")?;
+    Ok((world, systems))
+}

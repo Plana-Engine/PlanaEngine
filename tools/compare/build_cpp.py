@@ -1,6 +1,6 @@
 """Builds cpp/oracle.cpp against a checkout of the C++ engine that is configured as headless-debug; with --pose,
-cpp/pose.cpp and cpp/animation.cpp; with --modules, cpp/modules.cpp; with --speed or --pictures, cpp/speed.cpp or
-cpp/pictures.cpp against one that is configured as headless-release."""
+cpp/pose.cpp and cpp/animation.cpp; with --modules, cpp/modules.cpp; with --speed, --pictures, --ticks or --audio,
+cpp/speed.cpp, cpp/pictures.cpp, cpp/ticks.cpp or cpp/audio.cpp against one that is configured as headless-release."""
 
 import argparse
 import json
@@ -35,7 +35,7 @@ def build_small(engine: Path, out: Path, name: str, preset: str, source: str, mo
         ["ninja", "-t", "commands", "bin/plana_showcase"], cwd=build, capture_output=True, text=True, check=True
     ).stdout
     link = shlex.split(printed.strip().splitlines()[-1])
-    own = {f"lib/libplana_{module}.a" for module in modules}
+    own = {"lib/libminiaudio_backend.a", *(f"lib/libplana_{module}.a" for module in modules)}
     others = [
         word
         for word in link
@@ -49,6 +49,38 @@ def build_small(engine: Path, out: Path, name: str, preset: str, source: str, mo
     print(out / name)
 
 
+def build_with_games(engine: Path, build: Path, out: Path, program: str) -> None:
+    libraries = [f"plana_{game}_lib" for game in GAMES]
+    run(["ninja", "plana_agent", "plana_runtime", *libraries], build)
+    # The runtime sees every module, so its flags compile the program too.
+    commands = json.loads((build / "compile_commands.json").read_text())
+    compile_command = next(entry["command"] for entry in commands if entry["file"].endswith("RuntimeScene.cpp"))
+    compiler = shlex.split(compile_command.replace(" -Werror", ""))
+    compiler[compiler.index("-o") + 1] = str(out / f"{program}.o")
+    compiler[compiler.index("-c") + 1] = str(HERE / f"cpp/{program}.cpp")
+    includes = ["", "engine/agent/include", "engine/runtime/src", *(f"games/{game}/include" for game in GAMES)]
+    compiler += ["-fno-access-control", *(f"-I{engine / folder}" for folder in includes)]
+    run(compiler, build)
+
+    printed = subprocess.run(
+        ["ninja", "-t", "commands", "bin/plana_showcase"], cwd=build, capture_output=True, text=True, check=True
+    ).stdout
+    linker = shlex.split(re.split(r"&&", printed.strip().splitlines()[-1])[1])
+    linker[linker.index("-o") + 1] = str(out / program)
+    # The Editor takes as long to build as the rest, and neither program uses it.
+    unused = {f"lib/libplana_{name}.a" for name in ("editor_lib", "cli_lib", "launch")}
+    linker = [word for word in linker if word not in unused]
+    linker = [str(out / f"{program}.o") if "GameMain.cpp.o" in word else word for word in linker]
+    last_object = max(place for place, word in enumerate(linker) if word.endswith(".o"))
+    linker[last_object + 1 : last_object + 1] = [
+        # Uuid::NewRandom is replaced, so that both programs make the same "random" UUIDs.
+        "-Wl,--allow-multiple-definition",
+        *(f"lib/lib{library}.a" for library in libraries),
+    ]
+    run(linker, build)
+    print(out / program)
+
+
 def main() -> None:
     arguments = argparse.ArgumentParser(description=__doc__)
     arguments.add_argument("cpp", type=Path)
@@ -57,9 +89,10 @@ def main() -> None:
     arguments.add_argument("--pose", action="store_true")
     arguments.add_argument("--modules", action="store_true")
     arguments.add_argument("--pictures", action="store_true")
+    arguments.add_argument("--ticks", action="store_true")
+    arguments.add_argument("--audio", action="store_true")
     options = arguments.parse_args()
     engine = options.cpp.resolve()
-    build = engine / "build/headless-debug"
     out = options.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     if options.speed:
@@ -85,32 +118,14 @@ def main() -> None:
         modules = ("net", "particles", "world", "platform", "core")
         build_small(engine, out, "modules", "headless-debug", "world/src/World.cpp", modules)
         return
-
-    libraries = [f"plana_{game}_lib" for game in GAMES]
-    run(["ninja", "bin/plana_showcase", *libraries], build)
-    # The runtime sees every module, so its flags compile the program too.
-    commands = json.loads((build / "compile_commands.json").read_text())
-    compile_command = next(entry["command"] for entry in commands if entry["file"].endswith("RuntimeScene.cpp"))
-    compiler = shlex.split(compile_command.replace(" -Werror", ""))
-    compiler[compiler.index("-o") + 1] = str(out / "oracle.o")
-    compiler[compiler.index("-c") + 1] = str(HERE / "cpp/oracle.cpp")
-    compiler += ["-fno-access-control", f"-I{engine}", *(f"-I{engine}/games/{game}/include" for game in GAMES)]
-    run(compiler, build)
-
-    printed = subprocess.run(
-        ["ninja", "-t", "commands", "bin/plana_showcase"], cwd=build, capture_output=True, text=True, check=True
-    ).stdout
-    linker = shlex.split(re.split(r"&&", printed.strip().splitlines()[-1])[1])
-    linker[linker.index("-o") + 1] = str(out / "oracle")
-    linker = [str(out / "oracle.o") if "GameMain.cpp.o" in word else word for word in linker]
-    last_object = max(place for place, word in enumerate(linker) if word.endswith(".o"))
-    linker[last_object + 1 : last_object + 1] = [
-        # Uuid::NewRandom is replaced, so that both programs make the same "random" UUIDs.
-        "-Wl,--allow-multiple-definition",
-        *(f"lib/lib{library}.a" for library in libraries),
-    ]
-    run(linker, build)
-    print(out / "oracle")
+    if options.audio:
+        modules = ("audio", "asset", "platform", "core")
+        build_small(engine, out, "audio", "headless-release", "audio/src/AudioEngine.cpp", modules)
+        return
+    if options.ticks:
+        build_with_games(engine, engine / "build/headless-release", out, "ticks")
+    else:
+        build_with_games(engine, engine / "build/headless-debug", out, "oracle")
 
 
 if __name__ == "__main__":

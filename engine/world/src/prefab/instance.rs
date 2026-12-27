@@ -98,6 +98,28 @@ impl SpawnOptions {
             ..Self::default()
         }
     }
+    /// Placed relative to the parent, which takes it along when it moves or despawns.
+    pub fn under(parent: EntityRef) -> Self {
+        Self {
+            parent,
+            ..Self::default()
+        }
+    }
+    #[must_use]
+    pub fn with_rotation(mut self, rotation: Quat) -> Self {
+        self.rotation = Some(rotation);
+        self
+    }
+    #[must_use]
+    pub fn with_scale(mut self, scale: Vec3) -> Self {
+        self.scale = Some(scale);
+        self
+    }
+    #[must_use]
+    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
     #[must_use]
     pub fn with_root<T: Component<Key = Open>>(mut self, component: T) -> Self {
         self.root_setters

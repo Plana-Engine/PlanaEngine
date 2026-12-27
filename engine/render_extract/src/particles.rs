@@ -174,7 +174,7 @@ pub(crate) fn extract_particles(instances: &Instances, exposure: f32, scene: &mu
             continue;
         };
         let offset = instance.origin.offset_from(scene.camera.world_origin);
-        if offset.to_f32().length() > effect.cull_distance_m {
+        if offset.as_vec3().length() > effect.cull_distance_m {
             continue;
         }
         for (emitter, state) in effect.emitters.iter().zip(&instance.states) {

@@ -1,0 +1,350 @@
+//! A game in which each player's hero walks by its input, a little off course by chance, and leaves a spark behind
+//! every ten steps.
+
+use std::ops::{Deref, DerefMut};
+use std::path::{Path, PathBuf};
+
+use plana_core::asset_path::PrefabPath;
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::math::Vec2;
+use plana_core::uuid::Uuid;
+use plana_gameplay::game::{Game, GameSystems, GameTypes};
+use plana_gameplay::game_state::GameState;
+use plana_gameplay::player::{Player, PlayerInputs, Players};
+use plana_gameplay::player_spawn::PlayerSpawns;
+use plana_platform::files::Files;
+use plana_platform::input::InputFrame;
+use plana_platform::platform::{PlatformConfig, PlatformMode};
+use plana_runtime::config::RuntimeConfig;
+use plana_runtime::runtime::{Runtime, StartedRewind};
+use plana_world::components::{Name, Transform};
+use plana_world::entity::EntityId;
+use plana_world::prefab::SpawnOptions;
+use plana_world::query::Query;
+use plana_world::system::SystemStage::Gameplay;
+use plana_world::time::FixedTime;
+use plana_world::world::Commands;
+use plana_world::world::params::{Res, ResMut, TickRandom};
+use plana_world::{Component, NamedEnum, Reflect, Resource};
+use tempfile::TempDir;
+
+pub const ARENA: &str = "game://scenes/arena.scene.json";
+pub const CAVE: &str = "game://scenes/cave.scene.json";
+const SCENE_SCHEMA: i64 = plana_world::scene::SCHEMA_VERSION as i64;
+pub const TICK_SEC: f64 = 1.0 / 60.0;
+
+/// Test character that walks by the input of a player
+#[derive(Clone, Debug, Reflect, Component)]
+pub struct Hero {
+    pub steps: u32,
+}
+
+/// How test characters walk
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(tuning = "hero")]
+pub struct HeroParams {
+    #[field(default = 3.0, range(0.0, 100.0))]
+    pub speed_mps: f32,
+    #[field(default = 0.1, range(0.0, 1.0))]
+    pub stagger_mps: f32,
+    /// Changes nothing in the simulation
+    #[field(view_option)]
+    pub show_path: bool,
+}
+
+/// Test game resource: sparks left behind
+#[derive(Clone, Debug, PartialEq, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
+pub struct Score {
+    pub sparks: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
+pub enum Round {
+    #[default]
+    First,
+    Second,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
+pub enum Pause {
+    #[default]
+    Menu,
+}
+
+fn prefab(name: &str) -> PrefabPath {
+    PrefabPath::from_text(format!("game://prefabs/{name}.prefab.json"))
+}
+
+fn give_heroes(mut spawns: PlayerSpawns) {
+    for player in spawns.joining() {
+        spawns.spawn_at_start(player, &prefab("hero"));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn walk(
+    players: Players,
+    mut heroes: Query<(&mut Hero, &mut Transform)>,
+    inputs: Res<PlayerInputs>,
+    params: Res<HeroParams>,
+    time: Res<FixedTime>,
+    random: TickRandom,
+    mut score: ResMut<Score>,
+    commands: Commands,
+) {
+    for (_, player) in players.iter() {
+        let input = inputs.for_player(player).move_vector;
+        let hero = players.controlled_by(player);
+        let Some((hero, mut place)) = hero.and_then(|hero| heroes.get_mut(hero)) else {
+            continue;
+        };
+        if input == Vec2::ZERO {
+            continue;
+        }
+        let stagger = random
+            .stream(player.controlled.id, 0)
+            .next_f32_in(-params.stagger_mps, params.stagger_mps);
+        let moved = f64::from(time.delta_sec);
+        place.edit(|place| {
+            place.position.x += f64::from(input.x * params.speed_mps + stagger) * moved;
+            place.position.z -= f64::from(input.y * params.speed_mps) * moved;
+        });
+        hero.steps += 1;
+        if hero.steps % 10 == 0 {
+            score.sparks += 1;
+            commands.spawn_prefab(&prefab("spark"), SpawnOptions::at(place.position));
+        }
+    }
+}
+
+pub struct ArenaGame;
+impl Game for ArenaGame {
+    fn name(&self) -> &'static str {
+        "arena"
+    }
+    fn register_types(&self, types: &mut GameTypes) {
+        types.component::<Hero>();
+        types.tuning::<HeroParams>();
+        types.resource::<Score>();
+        types.states(Round::First);
+        types.pauses::<Pause>();
+    }
+    fn add_systems(&self, systems: &mut GameSystems) {
+        systems.on_player_joined(give_heroes);
+        systems.add(Gameplay, walk);
+    }
+}
+
+pub fn uuid(last: u8) -> Uuid {
+    Uuid::parse(&format!("00000000-0000-4000-8000-0000000000{last:02x}")).unwrap()
+}
+pub const CRATE: u8 = 1;
+pub const POST: u8 = 2;
+
+pub fn entity(last: u8, name: &str, components: Json) -> Json {
+    json_object! { "Uuid": uuid(last).to_string(), "Name": name, "Components": components }
+}
+pub fn at(x: f64) -> Json {
+    json_object! { "Position": Json::from(vec![Json::from(x), Json::from(0.0), Json::from(0.0)]) }
+}
+pub fn file(schema: i64, entities: Vec<Json>) -> Json {
+    json_object! { "SchemaVersion": schema, "Entities": Json::from(entities) }
+}
+pub fn write(root: &Path, path: &str, json: &Json) {
+    let path = root.join(path);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, json.to_canonical_text()).unwrap();
+}
+
+fn write_content(root: &Path) {
+    let placed = |last, name, x| entity(last, name, json_object! { "Transform": at(x) });
+    let start = json_object! { "Transform": at(0.0), "PlayerStart": Json::object() };
+    let kept = json_object! { "Transform": at(5.0), "Saved": Json::object() };
+    let mut arena = file(
+        SCENE_SCHEMA,
+        vec![
+            entity(CRATE, "Crate", kept),
+            placed(POST, "Post", 8.0),
+            entity(3, "Start", start.clone()),
+        ],
+    );
+    arena.set("SceneName", "arena");
+    write(root, "scenes/arena.scene.json", &arena);
+    let mut cave = file(SCENE_SCHEMA, vec![entity(4, "Start", start)]);
+    cave.set("SceneName", "cave");
+    write(root, "scenes/cave.scene.json", &cave);
+
+    let hero = json_object! {
+        "Transform": Json::object(), "Hero": Json::object(), "Saved": Json::object(),
+    };
+    write(
+        root,
+        "prefabs/hero.prefab.json",
+        &file(5, vec![entity(5, "Hero", hero)]),
+    );
+    let spark = placed(6, "Spark", 0.0);
+    write(root, "prefabs/spark.prefab.json", &file(5, vec![spark]));
+}
+
+/// The files of one player: content, saves and settings.
+pub struct Disk {
+    pub folder: TempDir,
+}
+
+impl Disk {
+    pub fn new() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        write_content(&folder.path().join("game"));
+        // Only the sticks and what a test injects moves a player.
+        let sticks = json_object! { "Default": json_object! { "Move": Json::object() } };
+        let bindings = json_object! {
+            "SchemaVersion": 1, "Values": json_object! { "Contexts": sticks },
+        };
+        let game = folder.path().join("game");
+        write(&game, "tuning/input_bindings.json", &bindings);
+        Self { folder }
+    }
+    pub fn game(&self) -> PathBuf {
+        self.folder.path().join("game")
+    }
+    pub fn config(&self) -> RuntimeConfig {
+        let folder = |name| Some(self.folder.path().join(name));
+        let mut config = RuntimeConfig {
+            platform: PlatformConfig {
+                mode: PlatformMode::Headless,
+                ..PlatformConfig::default()
+            },
+            scene: Some(ARENA.to_owned()),
+            hot_reload: false,
+            ..RuntimeConfig::default()
+        };
+        config.files.content_root = folder("engine");
+        config.files.game_content_root = folder("game");
+        config.files.save_folder = folder("save");
+        config.files.capture_folder = folder("capture");
+        config
+    }
+}
+
+pub struct Play {
+    runtime: Runtime,
+    pub disk: Disk,
+}
+impl Deref for Play {
+    type Target = Runtime;
+    fn deref(&self) -> &Runtime {
+        &self.runtime
+    }
+}
+impl DerefMut for Play {
+    fn deref_mut(&mut self) -> &mut Runtime {
+        &mut self.runtime
+    }
+}
+
+impl Play {
+    pub fn new() -> Self {
+        Self::with(|_| {})
+    }
+    pub fn with(change: impl FnOnce(&mut RuntimeConfig)) -> Self {
+        Self::on(Disk::new(), change)
+    }
+    pub fn on(disk: Disk, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
+        let mut config = disk.config();
+        change(&mut config);
+        let runtime = Runtime::new(config, Some(Box::new(ArenaGame))).expect("the arena starts");
+        Self { runtime, disk }
+    }
+
+    pub fn frames(&mut self, count: u64) {
+        assert_eq!(self.step_frames(count).unwrap(), count);
+    }
+    pub fn input(&mut self, move_x: f32, move_y: f32) {
+        self.platform().inject_input(InputFrame {
+            injected_move: Vec2::new(move_x, move_y),
+            injected: true,
+            ..InputFrame::default()
+        });
+    }
+    /// Walks in a way that depends on the number of the frame.
+    pub fn walk(&mut self, from: u64, frames: u64) {
+        for frame in from..from + frames {
+            let turn = (frame / 25) % 4;
+            self.input([0.0, 1.0, 0.0, -1.0][turn as usize], 1.0);
+            self.frames(1);
+        }
+    }
+    /// Until the replay or rewind has ended.
+    pub fn watch(&mut self) {
+        for _ in 0..1000 {
+            if !self.is_replaying() {
+                return;
+            }
+            self.frames(1);
+        }
+        panic!("the replay does not end");
+    }
+    pub fn rewind(&mut self, time_sec: f64) -> StartedRewind {
+        let started = self.rewind_to(time_sec).unwrap();
+        self.watch();
+        started
+    }
+
+    pub fn state(&self) -> String {
+        self.world
+            .resource::<GameState>()
+            .unwrap()
+            .current
+            .to_string()
+    }
+    pub fn score(&self) -> u32 {
+        self.world.resource::<Score>().unwrap().sparks
+    }
+    pub fn speed(&self) -> f32 {
+        self.world.resource::<HeroParams>().unwrap().speed_mps
+    }
+    pub fn set_speed(&mut self, speed: f64) {
+        self.patch_tuning("hero", &json_object! { "SpeedMps": speed })
+            .unwrap();
+    }
+    pub fn moved(&self) -> Vec2 {
+        self.moved_by(0)
+    }
+    pub fn moved_by(&self, slot: usize) -> Vec2 {
+        self.world.resource::<PlayerInputs>().unwrap().slots[slot].move_vector
+    }
+    pub fn x_of(&self, last: u8) -> f64 {
+        let entity = self.entity(last).expect("the scene has it");
+        self.world.expect::<Transform>(entity).position.x
+    }
+    pub fn entity(&self, last: u8) -> Option<EntityId> {
+        self.world.entities().find_by_uuid(uuid(last))
+    }
+    pub fn count_named(&self, name: &str) -> usize {
+        let names = self.world.query::<&Name>();
+        names.iter().filter(|found| found.name == name).count()
+    }
+    pub fn count_players(&self) -> usize {
+        self.world.query::<&Player>().iter().count()
+    }
+    /// Moves an entity of the scene as the Editor does.
+    pub fn edit_x(&mut self, last: u8, x: f64) {
+        let entity = self.entity(last).unwrap();
+        let (world, edits) = self.runtime.world_and_edits();
+        let mut place = world.get_mut::<Transform>(entity).unwrap();
+        place.edit(|place| place.position.x = x);
+        edits.record_fields(world, entity, "Transform", &["Position"]);
+    }
+    pub fn phase(&self) -> String {
+        self.inspect_replay().str_or("Phase", "").to_owned()
+    }
+    pub fn matches_recording(&self) -> Option<bool> {
+        self.inspect_replay().get("Result").get("Matches").as_bool()
+    }
+}
+
+pub fn write_text(play: &Play, path: &str, text: &str) {
+    play.files().write(path, text).unwrap();
+}

@@ -242,7 +242,7 @@ impl LocomotionFrame {
         self.entity_position.translated(offset)
     }
     fn model_position(&self, position: WorldPosition) -> Vec3 {
-        let offset = position.offset_from(self.entity_position).to_f32();
+        let offset = position.offset_from(self.entity_position).as_vec3();
         (self.entity_rotation.inverse() * offset) * safe_inverse_scale(self.entity_scale)
     }
 }
@@ -382,7 +382,7 @@ fn settle_height_rate(progress: f32, lift_fraction: f32) -> f32 {
 }
 
 fn level_offset(to: WorldPosition, from: WorldPosition) -> Vec3 {
-    let offset = to.offset_from(from).to_f32();
+    let offset = to.offset_from(from).as_vec3();
     Vec3::new(offset.x, 0.0, offset.z)
 }
 
@@ -437,7 +437,7 @@ fn move_hips_over_feet(hips_move: &HipsMove, joints: &LocomotionJoints, pose: &m
                     skeleton,
                     local_poses,
                     joint,
-                    Quat::angle_axis(angle_rad, LEFT),
+                    Quat::from_axis_angle(LEFT, angle_rad),
                 );
             }
         }
@@ -479,7 +479,7 @@ impl LocomotionAdjustmentState {
         let Some(last_position) = self.last_entity_position.replace(frame.entity_position) else {
             return LocomotionMotion::default();
         };
-        let moved = frame.entity_position.offset_from(last_position).to_f32();
+        let moved = frame.entity_position.offset_from(last_position).as_vec3();
         let velocity_mps = moved / frame.delta_sec;
         let last_velocity_mps = self.last_velocity_mps.replace(velocity_mps);
         LocomotionMotion {
@@ -538,12 +538,12 @@ impl LocomotionAdjustmentState {
         let mut upper_body_rad = right_rad;
         if let Some(hips) = joints.hips.filter(|_| settings.body_fraction > 0.0) {
             let body_rad = right_rad * settings.body_fraction.min(1.0);
-            let tilt = Quat::angle_axis(body_rad, Vec3::FORWARD);
+            let tilt = Quat::from_axis_angle(Vec3::FORWARD, body_rad);
             tilt_body_about_floor(skeleton, local_poses, hips, tilt);
             upper_body_rad -= body_rad;
         }
-        let lean =
-            Quat::angle_axis(upper_body_rad, Vec3::FORWARD) * Quat::angle_axis(forward_rad, LEFT);
+        let lean = Quat::from_axis_angle(Vec3::FORWARD, upper_body_rad)
+            * Quat::from_axis_angle(LEFT, forward_rad);
         let chest = joints.chest.filter(|&chest| chest != spine);
         let spine_share = if chest.is_some() {
             settings.spine_fraction
@@ -1157,7 +1157,7 @@ fn raise_heel(ball_to_ankle: Vec3, ball_to_thigh: Vec3, reach_m: f32) -> Quat {
         (foot_m * foot_m + thigh_m * thigh_m - reach_m * reach_m) / (2.0 * foot_m * thigh_m);
     let posed_cos = ball_to_ankle.dot(ball_to_thigh) / (foot_m * thigh_m);
     let turn_rad = posed_cos.clamp(-1.0, 1.0).acos() - reached_cos.clamp(-1.0, 1.0).acos();
-    Quat::angle_axis(turn_rad, axis.normalize())
+    Quat::from_axis_angle(axis.normalize(), turn_rad)
 }
 
 /// Turns a foot to the pitch that it has in the bind pose.
@@ -1178,5 +1178,5 @@ fn flat_foot_rotation(skeleton: &Skeleton, leg: &Leg, ankle_to_ball: Vec3) -> Qu
     let pitch_rad = ankle_to_ball.y.atan2(heading_m);
     let bind_pitch_rad = bind_ankle_to_ball.y.atan2(bind_heading_m);
     let heading = Vec3::new(ankle_to_ball.x, 0.0, ankle_to_ball.z) / heading_m;
-    Quat::angle_axis(bind_pitch_rad - pitch_rad, heading.cross(Vec3::UP))
+    Quat::from_axis_angle(heading.cross(Vec3::UP), bind_pitch_rad - pitch_rad)
 }

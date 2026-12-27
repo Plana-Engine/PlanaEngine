@@ -206,5 +206,7 @@ jobs:
           Set-Content (Join-Path $release "manifest.json.sig") $env:SIGNATURE -Encoding ascii
           $manifest = Get-Content (Join-Path $release "manifest.json") -Raw -Encoding utf8 | ConvertFrom-Json
           $files = @(Get-ChildItem $release -File | Where-Object Name -ne contents.txt | ForEach-Object FullName)
-          gh release create "v$($manifest.version)" $files --target $env:COMMIT --title $manifest.title --notes "" --latest
+          # The tag goes on main's newest commit; manifest.json names the one that was built. GitHub lets no workflow tag
+          # an older commit when main's workflows have changed since.
+          gh release create "v$($manifest.version)" $files --title $manifest.title --notes "Built from $env:COMMIT" --latest
           exit $LASTEXITCODE
