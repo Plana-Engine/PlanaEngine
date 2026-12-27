@@ -1323,6 +1323,7 @@ dependencies = [
 name = "plana_compare"
 version = "0.1.0"
 dependencies = [
+ "first_person_sample",
  "plana_ai",
  "plana_anim",
  "plana_asset",
@@ -1339,6 +1340,7 @@ dependencies = [
  "plana_water",
  "plana_weather",
  "plana_world",
+ "third_person_sample",
 ]
 
 [[package]]

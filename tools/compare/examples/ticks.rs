@@ -1,6 +1,6 @@
 //! Loads the states that `cpp/ticks.cpp` wrote, runs each system of a tick once in the Rust engine and compares what it
 //! left with what the C++ engine left:
-//! `cargo run --release -p plana_compare --example ticks -- <engine content> <game content> <recording.jsonl>...`
+//! `cargo run --release -p plana_compare --example ticks -- <game> <engine content> <game content> <recording.jsonl>...`
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use first_person_sample::FirstPersonSample;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
 use plana_core::json::Json;
@@ -16,12 +17,15 @@ use plana_core::math::Quat;
 use plana_core::reflect::{FieldFilter, FieldValue, NamedEnum, Reflect};
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
+use plana_gameplay::game::Game;
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::multiplayer::{Multiplayer, MultiplayerState};
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::{SaveSlotItem, SaveSlots};
 use plana_navigation::navigation_state::NavigationState;
 use plana_platform::file_system::{FileSystem, FileSystemConfig};
+use plana_platform::input::InputFrame;
+use plana_platform::input_actions::{InputActionMap, InputBindingsParams};
 use plana_runtime::input_log::InputLog;
 use plana_runtime::runtime::make_world;
 use plana_world::audio_clock::AudioClock;
@@ -32,6 +36,7 @@ use plana_world::system::SystemStage;
 use plana_world::time::{FixedTime, TimePause};
 use plana_world::world::World;
 use plana_world::world_systems::ActiveCamera;
+use third_person_sample::ThirdPersonSample;
 
 /// What a world holds, by a path such as `component/Transform/<uuid>`.
 type State = BTreeMap<String, Json>;
@@ -45,26 +50,54 @@ const RENAMED: &[(&str, &str)] = &[
     ("gameplay.camera_shake", "gameplay.step_camera_shakes"),
     ("gameplay.kinematic_mover", "gameplay.step_kinematic_movers"),
     ("gameplay.state_transition", "gameplay.change_game_state"),
+    ("gameplay.interaction", "gameplay.step_interactions"),
+    (
+        "gameplay.interaction_candidates",
+        "gameplay.find_interaction_candidates",
+    ),
+    (
+        "runtime.record_tick_start_poses",
+        "runtime.record_tick_start_places",
+    ),
+    (
+        "first_person_sample.spawn_player",
+        "first_person_sample.spawn_players",
+    ),
+    (
+        "third_person_sample.spawn_player",
+        "third_person_sample.spawn_players",
+    ),
+    // It also hands poses to the ragdolls and places the feet, which needs the pose: `examples/pose.rs` compares that.
+    (
+        "gameplay.humanoid_post_physics",
+        "gameplay.locomotion_input",
+    ),
 ];
 /// Counts that go on differently in the two engines.
-const NOT_COMPARED: &[&str] = &["PlannedMeshVersion"];
+const NOT_COMPARED: &[&str] = &["PlannedMeshVersion", NOT_IN_JSON];
+/// Of `AnimatorRuntime`; Rust only keeps it in memory.
+const NOT_IN_JSON: &str = "StateMovingClip";
 const WHOLE_TICK: &str = "(whole tick)";
 const DIFFERENCES_SHOWN: usize = 12;
 
 /// The systems of physics move bodies by Rapier's rules, not by Jolt's.
 const RAPIER: &str = "physics.";
 /// The modules that ask physics.
-const USE_BODIES: &[&str] = &["ai.", "navigation.", "gameplay.step_camera_rigs"];
+const USE_BODIES: &[&str] = &[
+    "ai.",
+    "navigation.",
+    "gameplay.step_camera_rigs",
+    "gameplay.locomotion_input",
+    "gameplay.find_interaction_candidates",
+];
 
-fn make_engine(files: &Arc<FileSystem>, assets: &Arc<AssetManager>) -> (World, Scheduler) {
-    let (mut world, mut systems) =
-        make_world(1, files, assets, None).expect("an engine that starts");
-    // The runtime does not have the weather yet.
-    if !systems.has("weather.update") {
-        plana_weather::register_types(&mut world);
-        plana_weather::add_systems(&mut systems);
+/// The sample games by the names that C++ gives them.
+fn game_named(name: &str) -> Option<Box<dyn Game>> {
+    match name {
+        "first_person_sample" => Some(Box::new(FirstPersonSample)),
+        "third_person_sample" => Some(Box::new(ThirdPersonSample)),
+        _ => None,
     }
-    (world, systems)
 }
 
 fn stage_named(name: &str) -> SystemStage {
@@ -154,8 +187,10 @@ fn load_components(world: &mut World, state: &State, are_owned: bool, faults: &m
         }
         let uuid = Uuid::parse(uuid).expect("the UUID of an entity");
         let entity = world.entities().find_by_uuid(uuid).expect("an entity");
+        let mut values = values.clone();
+        values.members_mut().remove(NOT_IN_JSON);
         let mut one = Json::object();
-        one.set(name, values.clone());
+        one.set(name, values);
         let read = if are_owned {
             world.restore_engine_state_json(entity, &one)
         } else {
@@ -245,11 +280,21 @@ fn load_engine_resources(world: &mut World, state: &State) {
         let slots = slots.elements().iter().map(read).collect();
         world.set_resource(SaveSlots { slots });
     }
+    let known_names = InputActionMap::default()
+        .resolve(
+            world.tuning::<InputBindingsParams>(),
+            0,
+            StringId::default(),
+            &InputFrame::default(),
+            None,
+        )
+        .known_names;
     let mut inputs = PlayerInputs::default();
     for (slot, input) in inputs.slots.iter_mut().enumerate() {
         if let Some(log) = state.get(&format!("engine/PlayerInputs{slot}")) {
             let log = InputLog::from_json(log, 1.0).expect("the input of a tick");
             *input = log.tick(0).expect("one tick").actions.clone();
+            input.known_names.clone_from(&known_names);
         }
     }
     world.set_resource(inputs);
@@ -492,6 +537,7 @@ fn uses_navigation(system: &str) -> bool {
 struct Comparison {
     files: Arc<FileSystem>,
     assets: Arc<AssetManager>,
+    game: Option<Box<dyn Game>>,
     ported: BTreeSet<String>,
     /// Goes on from tick to tick, because a mesh arrives the tick after its obstacles moved. `None` after a gap.
     navigation: Option<NavigationState>,
@@ -515,9 +561,14 @@ impl Comparison {
         version
     }
 
+    fn make_engine(&self) -> (World, Scheduler) {
+        make_world(1, &self.files, &self.assets, self.game.as_deref())
+            .expect("an engine that starts")
+    }
+
     /// `system` is `None` for a whole tick.
     fn run(&mut self, tick: u64, system: Option<(&str, SystemStage)>, before: &State, cpp: &State) {
-        let (mut world, mut systems) = make_engine(&self.files, &self.assets);
+        let (mut world, mut systems) = self.make_engine();
         let name = system.map_or(WHOLE_TICK, |(name, _)| name);
         let mut faults = load_state(&mut world, before);
         if system.is_none() || USE_BODIES.iter().any(|module| name.starts_with(module)) {
@@ -634,8 +685,8 @@ impl Comparison {
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
-    let [content, game_content, recordings @ ..] = &arguments[..] else {
-        eprintln!("usage: ticks <engine content> <game content> <recording.jsonl>...");
+    let [game, content, game_content, recordings @ ..] = &arguments[..] else {
+        eprintln!("usage: ticks <game> <engine content> <game content> <recording.jsonl>...");
         return ExitCode::FAILURE;
     };
     let files = Arc::new(FileSystem::open(&FileSystemConfig {
@@ -644,15 +695,17 @@ fn main() -> ExitCode {
         ..FileSystemConfig::default()
     }));
     let assets = Arc::new(AssetManager::new(files.clone()));
-    let (_, systems) = make_engine(&files, &assets);
-    let ported = system_names(&systems).filter(|name| !name.starts_with(RAPIER));
     let mut comparison = Comparison {
-        ported: ported.collect(),
+        ported: BTreeSet::new(),
+        game: game_named(game),
         assets,
         navigation: None,
         files,
         outcomes: BTreeMap::new(),
     };
+    let (_, systems) = comparison.make_engine();
+    let ported = system_names(&systems).filter(|name| !name.starts_with(RAPIER));
+    comparison.ported = ported.collect();
     for recording in recordings {
         comparison.read_recording(recording);
     }
