@@ -71,6 +71,7 @@ void TurnOffEffects(render::RenderScene& Scene, const core::Json& Level) {
     render::RenderPostProcessSettings& Post = Scene.PostProcess;
     for (const core::Json& Effect : Level["without"].Elements()) {
         const std::string Name = Text(Effect);
+        if (Name == "anti_aliasing") Post.AntiAliasing = render::AntiAliasingMode::None;
         if (Name == "reflections") Post.ScreenReflections.Quality = render::ScreenReflectionQuality::Off;
         if (Name == "gi") Post.Gi.Enabled = false;
         if (Name == "occlusion") Post.AmbientOcclusion.Enabled = false;

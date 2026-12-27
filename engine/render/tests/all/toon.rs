@@ -1,5 +1,6 @@
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::{MaterialRecord, PartRole, ShadingModel, toon_flag};
+use plana_asset::format::{MaterialRecord, PartRole, ShadingModel, TextureSlot, toon_flag};
+use plana_asset::material::{Material, TexturePaths};
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_core::reflect::NamedEnum;
 use plana_render::camera::Projection;
@@ -11,7 +12,8 @@ use plana_render::settings::{AntiAliasingMode, ToneMapOperator};
 use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
-    MadeMaterial, assert_no_complaints, engine_assets, mean_luma, open_renderer,
+    MadeMaterial, assert_no_complaints, engine_assets, made_texture, mean_luma, object_of,
+    open_renderer,
 };
 
 fn draw(
@@ -284,6 +286,55 @@ fn the_layers_of_an_eye_are_shaded_under_a_lid_only_and_keep_painted_black_and_h
         let luma = luma_at(vec![black_iris.clone()], height_m);
         assert!(luma < 0.03, "{luma} at {height_m} m");
     }
+}
+
+#[test]
+fn an_ear_away_from_the_light_is_darker_than_the_shade_of_the_face() {
+    const FACE: &str = "engine://made_face";
+    const SHADE_MAP: &str = "engine://made_face_shade";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    // The angle of the light at which the whole ball falls into shade. The light comes from 40 degrees to the right.
+    let mut draw_ball = |shade_from_deg: f32| {
+        let shade = 0.5 - 0.5 * shade_from_deg.to_radians().cos();
+        let texel = [(shade * 255.0).round() as u8; 4];
+        let _map = assets.add_made(SHADE_MAP, made_texture(1, 1, vec![texel.to_vec()]));
+        let mut textures = TexturePaths::default();
+        textures[TextureSlot::FaceSdf] = Some(SHADE_MAP.to_owned());
+        let face = Material {
+            record: toon(PartRole::Face),
+            textures,
+            ..Material::default()
+        };
+        let _face = assets.add_made(FACE, face);
+        let mut scene = plain_scene();
+        scene.camera.world_origin = WorldPosition::new(0.0, 0.0, 3.0);
+        scene.camera.aspect_ratio = 160.0 / 120.0;
+        scene.direction_to_sun = Vec3::new(40_f32.to_radians().tan(), 0.0, 1.0).normalize();
+        scene.environment.sun_intensity = 3.0;
+        scene.toon.shading.rim.enabled = false;
+        scene.objects = vec![SceneObject {
+            face: Some(FaceFrame {
+                center: WorldPosition::default(),
+                forward: Vec3::Z,
+                right: Vec3::NEG_X,
+                radius_m: 0.5,
+                eye_look: EyeLook::default(),
+            }),
+            tint_color: Vec4::new(0.3, 0.3, 0.3, 1.0),
+            ..object_of(FACE, BuiltinMesh::Sphere, Placement::default())
+        }];
+        draw(&mut renderer, &assets, &scene, BALL_SIZE)
+    };
+    let [ear, cheek] = [20.0, 32.0].map(&mut draw_ball);
+    let away = |picture| mean_luma(picture, 62..66, 57..63);
+    let toward = |picture| mean_luma(picture, 84..92, 57..63);
+    let [dark, shaded] = [&ear, &cheek].map(away);
+    assert!(dark < shaded * 0.95, "{dark} of {shaded}");
+    let [one, other] = [&ear, &cheek].map(toward);
+    assert!((one - other).abs() < 0.01, "{one} {other}");
 }
 
 const BOXES_SIZE: (u32, u32) = (320, 240);

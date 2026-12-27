@@ -142,6 +142,7 @@ impl Renderer {
         self.last_frame = None;
         if let Some(world) = &mut self.passes.world {
             world.fog.forget_last_frame();
+            world.particles.forget_last_frame();
             let targets = &mut self.targets.post_process;
             world.post_process.forget_last_frame(targets);
         }
