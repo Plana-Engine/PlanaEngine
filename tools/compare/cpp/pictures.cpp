@@ -183,8 +183,7 @@ int main(int Count, char** Arguments) {
     const core::Json Scenes = Check(core::Json::Parse(Text.str()));
 
     platform::VirtualFileSystem Files;
-    Files.Initialize();
-    Files.MountDirectory("engine", Arguments[1]);
+    Files.Initialize({.CustomContentRoot = Arguments[1]});
     core::JobPool Jobs;
     Jobs.Initialize();
     asset::AssetManager Assets;
