@@ -5,8 +5,9 @@ const PATH_STARTS: [&str; 8] = [
 ];
 /// Made by a person or by the cooker.
 const MADE_LATER: [&str; 2] = ["content/local", "content/cooked"];
-const NOT_PATHS: [&str; 4] = [
+const NOT_PATHS: [&str; 5] = [
     "tests/all",       // in each crate
+    "tests/pictures",  // in crates that draw
     "tools/list",      // a method of MCP
     "games/mini_city", // planned in the ROADMAP
     "content/ui",      // planned in the study of the runtime UI
