@@ -341,8 +341,7 @@ impl RigWorld<'_> {
                 lerp(current, free, recovered)
             }
         };
-        run.shoulder_fraction =
-            follow(run.shoulder_fraction, room.shoulder_fraction(center, look));
+        run.shoulder_fraction = follow(run.shoulder_fraction, room.shoulder_fraction(center, look));
         let shoulder = center.translated(rig.shoulder_at(look) * run.shoulder_fraction);
         let free_arm_m = room.arm_length_m(shoulder, look);
         run.wall_occluded = free_arm_m < rig.arm_length_m;
@@ -412,7 +411,128 @@ struct RigPlace {
 }
 
 impl RigPlace {
-    fn give_to(self, mut camera: impl std::ops::DerefMut<Target = Transform>) {
-        camera.position = self.position;
+    fn give_to(self, fov: Degrees, transform: &mut Transform, projection: Option<&mut Projection>) {
+        transform.position = self.position;
+        transform.rotation = self.look.rotation();
+        if self.is_cut {
+            transform.mark_teleported();
+        }
+        if let Some(projection) = projection {
+            projection.fov_y_deg = fov;
+        }
+    }
+}
+
+type ThirdPersonCameras<'w> = Query<
+    'w,
+    (
+        EntityId,
+        &'static ThirdPersonCamera,
+        &'static mut ThirdPersonCameraRuntime,
+    ),
+    With<Camera>,
+>;
+type FirstPersonCameras<'w> = Query<
+    'w,
+    (
+        EntityId,
+        &'static FirstPersonCamera,
+        &'static mut FirstPersonCameraRuntime,
+    ),
+    With<Camera>,
+>;
+
+fn step_camera_rigs(
+    rigs: RigWorld,
+    mut aims: Taker<CameraAimRequest>,
+    mut third_person: ThirdPersonCameras,
+    mut first_person: FirstPersonCameras,
+    fixed_angle: Query<(EntityId, &FixedAngleCamera), With<Camera>>,
+    mut lags: Query<&mut FollowLagRuntime>,
+    mut projections: Query<&mut Projection>,
+    mut places: Places,
+) {
+    let aims: AimByCamera = (aims.take().into_iter())
+        .filter_map(|aim| Some((rigs.entities.resolve(&aim.camera)?, aim)))
+        .collect();
+    let mut put = |places: &mut Places, camera, place: Option<RigPlace>, fov| {
+        if let (Some(place), Some(mut transform)) = (place, places.get_mut(camera)) {
+            transform.edit(|transform| place.give_to(fov, transform, projections.get_mut(camera)));
+        }
+    };
+    for (camera, rig, run) in &mut third_person {
+        let mut lag = lags.get(camera).cloned();
+        let place = rigs.third_person_place(&places, aims.get(&camera), rig, run, lag.as_mut());
+        if let (Some(lag), Some(mut stored)) = (lag, lags.get_mut(camera)) {
+            stored.set(lag);
+        }
+        put(&mut places, camera, place, rig.fov_deg);
+    }
+    for (camera, rig, run) in &mut first_person {
+        let place = rigs.first_person_place(&places, aims.get(&camera), rig, run);
+        put(&mut places, camera, place, rig.fov_deg);
+    }
+    for (camera, rig) in &fixed_angle {
+        let place = rigs.fixed_angle_place(&places, rig, lags.get(camera));
+        put(&mut places, camera, place, rig.fov_deg);
+    }
+}
+
+pub fn add_camera_rig_systems(systems: &mut Scheduler) {
+    systems
+        .add_with(&GAMEPLAY_WRITE, SystemStage::Gameplay, step_camera_rigs)
+        .before("world.sync_camera_transforms")
+        .writes_only_with::<Camera>(ScopeOrder::AfterOthers)
+        .writes_only_with::<ThirdPersonCamera>(ScopeOrder::AfterOthers)
+        .writes_only_with::<FirstPersonCamera>(ScopeOrder::AfterOthers)
+        .writes_only_with::<FixedAngleCamera>(ScopeOrder::AfterOthers)
+        .in_pause(WhilePaused::RunsInAnyPause);
+    systems.add_with(
+        &GAMEPLAY_WRITE,
+        SystemStage::Extract,
+        drawn::place_drawn_camera,
+    );
+}
+
+/// Whether the mouse turns the view of player 0, the only one with a mouse, instead of moving a pointer.
+pub fn wants_mouse_lock(world: &World) -> bool {
+    let players = Players::of(world);
+    let bindings = world.tuning::<InputBindingsParams>();
+    let mouse_mode = (bindings.contexts.get(&players.input_context_of(0)))
+        .map_or(InputMouseMode::FollowsCamera, |context| context.mouse_mode);
+    if mouse_mode != InputMouseMode::FollowsCamera {
+        return mouse_mode == InputMouseMode::Locked;
+    }
+    let camera = world
+        .resource::<ActiveCamera>()
+        .and_then(|active| active.entity);
+    let Some(camera) = camera else {
+        return false;
+    };
+    let first_person = world.get::<FirstPersonCamera>(camera);
+    let third_person = world.get::<ThirdPersonCamera>(camera);
+    first_person
+        .map_or_else(
+            || third_person.and_then(|rig| rig.followed(&players)),
+            |rig| rig.followed(&players),
+        )
+        .is_some()
+}
+
+pub fn inspect_camera_rigs(world: &World) -> Json {
+    fn following<R: CameraRig + Component>(world: &World, players: &Players) -> usize {
+        let rigs = world.query::<&R>();
+        rigs.iter()
+            .filter(|rig| rig.followed(players).is_some())
+            .count()
+    }
+    let players = Players::of(world);
+    let active = following::<FirstPersonCamera>(world, &players)
+        + following::<ThirdPersonCamera>(world, &players)
+        + following::<FixedAngleCamera>(world, &players);
+    json_object! {
+        "Subsystem": "plana::gameplay camera rigs",
+        "ActiveRigs": active as i64,
+        "WantsMouseLock": wants_mouse_lock(world),
     }
 }

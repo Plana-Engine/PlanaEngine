@@ -1,0 +1,151 @@
+use plana_ai::behavior::{AiController, Behavior, BehaviorEventRequest, BehaviorRuntime};
+use plana_ai::perception::{Perceivable, Perception};
+use plana_core::asset_path::BehaviorPath;
+use plana_core::logging::capture;
+use plana_core::string_id::StringId;
+use plana_platform::files::MemoryFiles;
+use plana_world::entity::{EntityId, EntityRef};
+use plana_world::time::{FixedTime, TimePause};
+
+use crate::Scene;
+
+pub const WATCHER: &str = r#"{
+    "SchemaVersion": 1,
+    "InitialState": "patrol",
+    "Transitions": [
+        {"From": "patrol", "To": "chase", "When": "SeesTarget"},
+        {"From": "chase", "To": "patrol", "When": "Event", "Event": "calm"},
+        {"From": "chase", "To": "search", "When": "NotSeenFor", "AfterSec": 0.5},
+        {"From": "search", "To": "chase", "When": "SeesTarget"},
+        {"From": "search", "To": "patrol", "When": "TimeInState", "AfterSec": 1.0}
+    ]
+}"#;
+const TICKS_PER_SEC: usize = 60;
+const IN_SIGHT_Z: f64 = -5.0;
+const OUT_OF_SIGHT_Z: f64 = 20.0;
+
+struct Watch {
+    scene: Scene,
+    watcher: EntityId,
+    controller: EntityId,
+    target: EntityId,
+}
+
+impl Watch {
+    fn new() -> Self {
+        const PATH: &str = "engine://ai/watcher.behavior.json";
+        let files = MemoryFiles::default();
+        files.set(PATH, WATCHER);
+        let mut scene = Scene::new(files);
+        let watcher = scene.spawn("Watcher", [0.0; 3]);
+        scene.world.insert(watcher, Perception::default());
+        let controller = scene.world.spawn("WatcherController");
+        let behavior = Behavior {
+            behavior: BehaviorPath::from_text(PATH),
+        };
+        scene.world.insert(controller, behavior);
+        let target = scene.spawn("Target", [0.0, 0.0, OUT_OF_SIGHT_Z]);
+        scene.world.insert(target, Perceivable::default());
+        let mut watch = Self {
+            scene,
+            watcher,
+            controller,
+            target,
+        };
+        let watcher = watch.scene.make_ref(watch.watcher);
+        watch.steer(watcher);
+        watch
+    }
+
+    fn steer(&mut self, controlled: EntityRef) {
+        (self.scene.world).insert(self.controller, AiController { controlled });
+    }
+
+    fn move_target(&mut self, z: f64) {
+        self.scene.put(self.target, [0.0, 0.0, z]);
+    }
+
+    fn set_time(&mut self, delta_sec: f32, pause: TimePause) {
+        self.scene.world.set_resource(FixedTime {
+            delta_sec,
+            pause,
+            ..FixedTime::default()
+        });
+    }
+
+    fn after(&mut self, ticks: usize) -> &str {
+        for _ in 0..ticks {
+            self.scene.tick();
+        }
+        let runtime = self.scene.world.expect::<BehaviorRuntime>(self.controller);
+        runtime.state.text()
+    }
+
+    fn send_event(&mut self, agent: EntityId, event: &str) {
+        let request = BehaviorEventRequest {
+            agent: self.scene.make_ref(agent),
+            event: StringId::new(event),
+        };
+        self.scene.world.send_request(request);
+    }
+}
+
+#[test]
+fn a_behavior_moves_between_states_on_sight_lost_sight_and_time() {
+    let mut watch = Watch::new();
+    assert_eq!(watch.after(10), "patrol");
+    watch.move_target(IN_SIGHT_Z);
+    assert_eq!(watch.after(1), "chase");
+
+    watch.move_target(OUT_OF_SIGHT_Z);
+    assert_eq!(watch.after(TICKS_PER_SEC / 2 - 1), "chase");
+    assert_eq!(watch.after(1), "search");
+    assert_eq!(watch.after(TICKS_PER_SEC - 1), "search");
+    assert_eq!(watch.after(1), "patrol");
+}
+
+#[test]
+fn time_in_a_state_stands_still_in_a_pause_and_runs_slower_in_slow_motion() {
+    let mut watch = Watch::new();
+    watch.move_target(IN_SIGHT_Z);
+    watch.after(1);
+    watch.move_target(OUT_OF_SIGHT_Z);
+    assert_eq!(watch.after(TICKS_PER_SEC / 2), "search");
+
+    let tick_sec = FixedTime::default().delta_sec;
+    watch.set_time(tick_sec, TimePause::ByTools);
+    assert_eq!(watch.after(TICKS_PER_SEC), "search");
+    watch.set_time(tick_sec * 0.25, TimePause::None);
+    assert_eq!(watch.after(TICKS_PER_SEC), "search");
+    watch.set_time(tick_sec, TimePause::None);
+    assert_eq!(watch.after(TICKS_PER_SEC * 3 / 4), "patrol");
+}
+
+#[test]
+fn a_behavior_takes_the_events_of_the_game_and_the_first_transition_that_holds() {
+    let mut watch = Watch::new();
+    watch.move_target(IN_SIGHT_Z);
+    assert_eq!(watch.after(2), "chase");
+    let controller = watch.controller;
+    watch.send_event(controller, "loud");
+    assert_eq!(watch.after(1), "chase");
+    watch.send_event(controller, "calm");
+    assert_eq!(watch.after(1), "patrol");
+    assert_eq!(watch.after(1), "chase");
+
+    let watcher = watch.watcher;
+    watch.send_event(watcher, "calm");
+    let ((), logged) = capture(|| assert_eq!(watch.after(1), "chase"));
+    assert!((logged.iter()).any(|(_, text)| text.ends_with("has no Behavior")));
+}
+
+#[test]
+fn a_behavior_reads_the_senses_of_the_entity_its_controller_steers() {
+    let mut watch = Watch::new();
+    watch.steer(EntityRef::default());
+    watch.move_target(IN_SIGHT_Z);
+    assert_eq!(watch.after(2), "patrol");
+    let watcher = watch.scene.make_ref(watch.watcher);
+    watch.steer(watcher);
+    assert_eq!(watch.after(1), "chase");
+}

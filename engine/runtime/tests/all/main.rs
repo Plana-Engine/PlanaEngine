@@ -1,6 +1,7 @@
 //! A whole engine without a window, playing the small game in `arena`.
 
 mod arena;
+mod cameras;
 mod frames;
 mod input_log;
 mod players;

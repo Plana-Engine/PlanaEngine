@@ -50,6 +50,9 @@ impl Runtime {
         let catching_up = self.replay.is_catching_up();
         let played_sec = self.replay_next_tick(&mut inputs).unwrap_or(live_sec);
         let time_passes = played_sec > 0.0;
+        if !self.simulation.started {
+            self.drop_navigation_of_edited_scene(time_passes);
+        }
         if time_passes && !self.simulation.started {
             // A scene made empty has no player until it is played.
             self.join_local_player(0);

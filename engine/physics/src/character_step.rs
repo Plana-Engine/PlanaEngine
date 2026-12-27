@@ -372,7 +372,7 @@ impl Mover<'_> {
         }
 
         let character = &self.simulation.characters[&entity];
-        let moved_mps = (character.position.offset_from(start)).to_f32() * (1.0 / delta_sec);
+        let moved_mps = (character.position.offset_from(start)).as_vec3() * (1.0 / delta_sec);
         // A ceiling stopped it.
         if velocity.y > 0.0 && moved_mps.y < velocity.y {
             velocity.y = moved_mps.y.max(0.0);
@@ -451,7 +451,7 @@ impl Mover<'_> {
 
     fn turn_by(&mut self, yaw_rad: f32) {
         if let Some(character) = self.simulation.characters.get_mut(&self.entity) {
-            let turned = Quat::angle_axis(yaw_rad, Vec3::UP) * character.rotation;
+            let turned = Quat::from_axis_angle(Vec3::UP, yaw_rad) * character.rotation;
             character.rotation = safe_normalize_quat(turned);
         }
     }
@@ -576,7 +576,7 @@ fn store_results(runtime: &mut CharacterControllerRuntime, moved: &TickResult) {
     const BLOCKED_HALF_LIFE_SEC: f32 = 0.05;
     let delta_sec = moved.delta_sec;
     runtime.ground_velocity_mps = moved.carrying_mps;
-    runtime.ground_travel_m += moved.carrying_mps.to_f64() * f64::from(delta_sec);
+    runtime.ground_travel_m += moved.carrying_mps.as_dvec3() * f64::from(delta_sec);
     let mut blocked = moved.asked_mps - moved.moved_mps;
     blocked.y = 0.0;
     let kept = (-delta_sec / BLOCKED_HALF_LIFE_SEC).exp2();

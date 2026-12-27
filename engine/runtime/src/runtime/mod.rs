@@ -13,16 +13,20 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use log::{error, info};
+use plana_ai::add_ai;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::pacing::{FixedStepper, FramePacer};
 use plana_core::person_id::PersonId;
 use plana_core::uuid::Uuid;
+use plana_gameplay::camera_rig::DrawnCameraInput;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::multiplayer::Multiplayer;
 use plana_gameplay::player::PlayerInputs;
 use plana_gameplay::save_game::SaveSlots;
+use plana_navigation::add_navigation;
+use plana_physics::physics_world::PhysicsWorld;
 use plana_platform::crash::set_crash_report_note;
 use plana_platform::file_system::FileSystem;
 use plana_platform::files::Files;
@@ -42,6 +46,7 @@ use self::input::InputReader;
 use self::replay::{InputRecorder, Replay, RewindTimeline};
 use self::scenes::{OpenScene, PlayStart};
 use crate::config::RuntimeConfig;
+use crate::interpolation::add_interpolation_systems;
 use crate::player_settings::{add_player_settings_systems, register_player_settings};
 use crate::players::LocalPersons;
 use crate::recording::DEFAULT_PERSON;
@@ -85,6 +90,8 @@ struct Simulation {
     play_speed: f64,
     /// Time has passed in the scene.
     started: bool,
+    /// How many edits the scene had when its navigation mesh was built.
+    navigation_edits: u64,
     /// Counts up to the tick that says the scene is ready.
     moved_ticks: u32,
 }
@@ -94,7 +101,7 @@ pub struct Runtime {
     config: RuntimeConfig,
     game: Option<Box<dyn Game>>,
     files: Arc<FileSystem>,
-    assets: AssetManager,
+    assets: Arc<AssetManager>,
     platform: Platform,
     pub world: World,
     systems: Scheduler,
@@ -131,7 +138,7 @@ impl Runtime {
         config.check()?;
         config.files.game_name = game.as_ref().map_or("", |game| game.name()).to_owned();
         let files = Arc::new(FileSystem::open(&config.files));
-        let assets = AssetManager::new(files.clone());
+        let assets = Arc::new(AssetManager::new(files.clone()));
         for manifest in config
             .asset_manifests
             .iter()
@@ -142,7 +149,7 @@ impl Runtime {
             }
         }
         let seed = config.random_seed.unwrap_or_else(pick_random_seed);
-        let (world, systems) = make_world(seed, &files, game.as_deref())?;
+        let (world, systems) = make_world(seed, &files, &assets, game.as_deref())?;
         let default_persons = LocalPersons::of_owner(DEFAULT_PERSON);
         let mut runtime = Self {
             platform: Platform::new(config.platform.clone()).context("platform")?,
@@ -153,6 +160,7 @@ impl Runtime {
                 pending_steps: 0,
                 play_speed: 1.0,
                 started: false,
+                navigation_edits: 0,
                 moved_ticks: 0,
             },
             config,
@@ -299,40 +307,40 @@ fn pick_random_seed() -> u64 {
     Uuid::new_random().low & 0xFFFF_FFFF
 }
 
-/// Every type of the engine's modules.
-pub fn register_engine_types(world: &mut World) {
-    world.register_tuning::<InputBindingsParams>(true);
-    world.register_tuning::<InputPromptParams>(true);
-    world.register_tuning::<DebugDrawParams>(false);
-    register_player_settings(world);
-    plana_gameplay::register_types(world);
-}
-
 /// A world with the types of the engine and the game, and the systems that run over it.
 fn make_world(
     seed: u64,
     files: &Arc<FileSystem>,
+    assets: &Arc<AssetManager>,
     game: Option<&dyn Game>,
 ) -> Result<(World, Scheduler)> {
     let mut world = World::new(seed);
-    register_engine_types(&mut world);
-    world.prefabs.files = Some(Rc::new(files.clone()) as Rc<dyn Files>);
+    let shared_files: Rc<dyn Files> = Rc::new(files.clone());
+    world.prefabs.files = Some(shared_files.clone());
+    world.register_tuning::<InputBindingsParams>(true);
+    world.register_tuning::<InputPromptParams>(true);
+    world.register_tuning::<DebugDrawParams>(false);
+    register_player_settings(&mut world);
+    plana_gameplay::register_types(&mut world);
     world.set_resource(AudioClock::default());
     world.set_resource(FixedTime::default());
     world.set_resource(FrameTime::default());
     world.set_resource(ActiveCamera::default());
     world.set_resource(DrawnCamera::default());
+    world.set_resource(DrawnCameraInput::default());
     world.set_resource(PlayerInputs::default());
     world.set_resource(Multiplayer::default());
-    if let Some(game) = game {
-        game.register_types(&mut GameTypes::new(&mut world));
-    }
 
     let mut systems = Scheduler::default();
     add_world_systems(&mut systems);
     add_player_settings_systems(&mut systems);
+    PhysicsWorld::new(Some(assets.clone())).add_to(&mut world, &mut systems);
     plana_gameplay::add_systems(&mut systems);
+    add_navigation(&mut world, &mut systems);
+    add_ai(&mut world, &mut systems, shared_files);
+    add_interpolation_systems(&mut systems);
     if let Some(game) = game {
+        game.register_types(&mut GameTypes::new(&mut world));
         game.add_systems(&mut GameSystems::new(&mut systems, &world, game.name()));
     }
     systems.build().context("the system schedule is invalid")?;

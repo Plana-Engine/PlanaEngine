@@ -1,5 +1,7 @@
 //! Games stepped without a runtime: the fixed-tick stages of the gameplay systems, over a world in memory.
 
+mod camera_rig;
+mod follow_lag;
 mod game_state;
 mod kinematic_mover;
 mod player_spawn;
@@ -8,14 +10,24 @@ mod save_game;
 mod ui_actions;
 
 use plana_core::error::Result;
-use plana_core::reflect::NamedEnum;
+use plana_core::json::Json;
+use plana_core::math::Vec2;
+use plana_core::reflect::{FieldFilter, NamedEnum};
 use plana_core::string_id::StringId;
+use plana_gameplay::camera_rig::DrawnCameraInput;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::GameState;
+use plana_gameplay::player::Player;
+use plana_gameplay::player::PlayerInputs;
+use plana_physics::physics_world::PhysicsWorld;
+use plana_world::components::Transform;
+use plana_world::draw_pose::DrawnCamera;
+use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{Stage, SystemStage};
-use plana_world::time::{FixedTime, TimePause};
+use plana_world::time::{FixedTime, FrameTime, TimePause};
 use plana_world::world::World;
+use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
 fn id(text: &str) -> StringId {
     StringId::new(text)
@@ -46,8 +58,15 @@ impl Session {
         let mut world = World::new(1);
         plana_gameplay::register_types(&mut world);
         world.set_resource(FixedTime::default());
+        world.set_resource(FrameTime::default());
+        world.set_resource(PlayerInputs::default());
+        world.set_resource(ActiveCamera::default());
+        world.set_resource(DrawnCamera::default());
+        world.set_resource(DrawnCameraInput::default());
         game.register_types(&mut GameTypes::new(&mut world));
         let mut systems = Scheduler::default();
+        add_world_systems(&mut systems);
+        PhysicsWorld::new(None).add_to(&mut world, &mut systems);
         plana_gameplay::add_systems(&mut systems);
         game.add_systems(&mut GameSystems::new(&mut systems, &world, game.name()));
         systems.build()?;
@@ -59,6 +78,7 @@ impl Session {
     }
 
     fn tick(&mut self) {
+        self.world.update_active_camera();
         let paused_by_game = self
             .world
             .resource::<GameState>()
@@ -74,6 +94,7 @@ impl Session {
         } else {
             time.step_sec as f32
         };
+        time.scene_started |= !time.is_paused();
         if !self.paused_by_tools {
             self.world.clear_messages();
         }
@@ -93,6 +114,46 @@ impl Session {
         for _ in 0..count {
             self.tick();
         }
+    }
+
+    fn place(&self, entity: EntityId) -> &Transform {
+        self.world.expect(entity)
+    }
+    fn spawn_at(&mut self, name: &str, x: f64, y: f64, z: f64) -> EntityId {
+        let entity = self.world.spawn(name);
+        self.world.insert(entity, Transform::at(x, y, z));
+        entity
+    }
+    fn edit_place(&mut self, entity: EntityId, change: impl FnOnce(&mut Transform)) {
+        self.world
+            .get_mut::<Transform>(entity)
+            .unwrap()
+            .edit(change);
+    }
+    fn patch(&mut self, entity: EntityId, components: &Json) -> Result<()> {
+        self.world
+            .patch_components_json(entity, components, FieldFilter::All)
+    }
+    /// The player in slot 1, who has no mouse, steers `character`.
+    fn give_to_player(&mut self, character: EntityId) {
+        let player = self.world.spawn("Player");
+        let controlled = self.world.entities().make_ref(character);
+        self.world.insert(
+            player,
+            Player {
+                slot: Some(1),
+                controlled,
+                ..Player::default()
+            },
+        );
+    }
+    /// One tick in which that player looks around.
+    fn look(&mut self, x: f32, y: f32) {
+        let mut inputs = PlayerInputs::default();
+        inputs.slots[1].look_delta = Vec2::new(x, y);
+        self.world.set_resource(inputs);
+        self.tick();
+        self.world.set_resource(PlayerInputs::default());
     }
 
     fn state(&self) -> &GameState {

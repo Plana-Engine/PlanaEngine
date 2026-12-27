@@ -1,13 +1,15 @@
 use log::{error, warn};
 use plana_core::bail;
-use plana_core::error::{Result, ResultContext};
+use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::string_id::StringId;
-use plana_core::uuid::Uuid;
+use plana_core::uuid::{Uuid, hash_string64};
 use plana_gameplay::game_state::{GameState, GameStateChangeRequest, SceneLoadRequest};
 use plana_gameplay::player::MAX_PLAYER_SLOTS;
 use plana_gameplay::save_game::SaveContents;
+use plana_navigation::navigation_state::NavigationState;
+use plana_physics::physics_world::PhysicsWorld;
 use plana_platform::files::Files;
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::prefab::authoring::{EditedScene, apply_instance_edits, put_edits_into_scene};
@@ -193,12 +195,67 @@ impl Runtime {
         self.simulation.started = false;
         self.simulation.moved_ticks = 0;
         self.recorder.start_with_next_tick();
+        self.forget_bodies_and_navigation();
         self.forget_what_was_shown();
         for slot in 0..self.local_players {
             self.join_local_player(slot);
         }
         self.warn_about_missing_game();
         Ok(())
+    }
+
+    fn forget_bodies_and_navigation(&mut self) {
+        let cooked = self.navigation_file(self.scene.path_or_empty());
+        let cooked = self.files.exists(&cooked).then(|| self.files.read(&cooked));
+        if let Some(physics) = self.world.service_mut::<PhysicsWorld>() {
+            physics.reset();
+        }
+        if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
+            navigation.reset();
+            if let Some(Ok(cooked)) = cooked {
+                navigation.set_cooked_tiles(cooked);
+            }
+        }
+    }
+
+    fn navigation_file(&self, scene: &str) -> String {
+        format!(
+            "cooked://navigation/{:016x}/{:016x}.navmesh",
+            hash_string64(self.game_name()),
+            hash_string64(scene)
+        )
+    }
+
+    /// Writes the navigation mesh of the open scene to its cooked file, which later loads start from.
+    pub fn bake_navigation(&self) -> Result<String> {
+        let scene = self.scene.path_or_empty();
+        let is_shared = scene.starts_with("engine://") || scene.starts_with("game://");
+        if !is_shared || scene.contains("://local/") {
+            return Err(Error::new(
+                ErrorCode::Refused,
+                "navigation_bake needs a non-local engine or game scene",
+            ));
+        }
+        let navigation = self.world.resource::<NavigationState>();
+        let Some(mesh) = navigation.and_then(NavigationState::mesh) else {
+            bail!("navigation_bake needs a walkable NavigationSurface after sim_step");
+        };
+        let path = self.navigation_file(scene);
+        self.files.write_bytes(&path, &mesh.cook())?;
+        Ok(path)
+    }
+
+    /// The mesh that stood while the scene was edited does not fit the edits: the first tick played builds it again.
+    pub(super) fn drop_navigation_of_edited_scene(&mut self, play_starts: bool) {
+        let edits = self.scene.edits.record_count();
+        let Some(navigation) = self.world.resource_mut::<NavigationState>() else {
+            return;
+        };
+        if !navigation.is_built() {
+            self.simulation.navigation_edits = edits;
+        } else if play_starts && self.simulation.navigation_edits != edits {
+            navigation.reset();
+        }
     }
 
     /// What was drawn before is no pose to blend from, and the time of loading is not played.

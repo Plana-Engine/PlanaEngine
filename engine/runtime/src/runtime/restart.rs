@@ -149,7 +149,7 @@ impl Runtime {
             rewind.drop_keyframes();
         }
         let seed = self.world.entities().seed();
-        (self.world, self.systems) = make_world(seed, &self.files, game.as_deref())?;
+        (self.world, self.systems) = make_world(seed, &self.files, &self.assets, game.as_deref())?;
         self.game = game;
         self.prepare_world()?;
         let dropped = self.restore_fast_restart(saved).context("rebuilt world")?;
@@ -163,7 +163,12 @@ impl Runtime {
 
     /// Finds in a world of its own whether the game can go on with this build.
     fn try_restart(&self, game: Option<&dyn Game>, saved: Json) -> Result<()> {
-        let (mut trial, _) = make_world(self.world.entities().seed(), &self.files, game)?;
+        let (mut trial, _) = make_world(
+            self.world.entities().seed(),
+            &self.files,
+            &self.assets,
+            game,
+        )?;
         load_tuning_files(&mut trial, &*self.files)?;
         let contents = save_game_from_json(saved, &trial, SaveScope::FastRestart)?;
         if contents.scene.is_set() {

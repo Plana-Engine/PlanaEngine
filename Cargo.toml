@@ -1,10 +1,12 @@
 [workspace]
 resolver = "3"
 members = [
+    "engine/ai",
     "engine/asset",
     "engine/core",
     "engine/core/derive",
     "engine/gameplay",
+    "engine/navigation",
     "engine/physics",
     "engine/platform",
     "engine/runtime",
@@ -21,10 +23,13 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+plana_ai = { path = "engine/ai" }
 plana_asset = { path = "engine/asset" }
 plana_core = { path = "engine/core" }
 plana_derive = { path = "engine/core/derive" }
 plana_gameplay = { path = "engine/gameplay" }
+plana_navigation = { path = "engine/navigation" }
+plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
 plana_world = { path = "engine/world" }
 
@@ -81,5 +86,7 @@ nonminimal_bool = "allow"
 return_self_not_must_use = "allow"
 similar_names = "allow"
 struct_excessive_bools = "allow"
+# A system takes one argument for each thing it uses.
+too_many_arguments = "allow"
 too_many_lines = "allow"
 type_complexity = "allow"
