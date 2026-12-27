@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Puts the Rust compiler into one folder without rustup: rustc, cargo and std, as static.rust-lang.org has them.
 
-    python3 -I trials/outside_game/get_rust.py --output <engine folder>/rust --version 1.101.0
+python3 -I trials/outside_game/get_rust.py --output <engine folder>/rust --version 1.101.0
 """
 
 import argparse

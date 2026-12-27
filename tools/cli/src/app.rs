@@ -38,7 +38,10 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     options.play.apply_log_levels();
     if let Some(folder) = options.project.take() {
         let folder = std::path::absolute(&folder).unwrap_or(folder);
-        options.play.game_content_root.get_or_insert(folder.join("content"));
+        options
+            .play
+            .game_content_root
+            .get_or_insert(folder.join("content"));
         options.project = Some(folder);
     }
     let fail = |message: &str, exit_code| {

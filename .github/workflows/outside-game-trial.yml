@@ -14,12 +14,14 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  ENGINE_RUN: ''
   CARGO_INCREMENTAL: '0'
   CARGO_TERM_COLOR: never
   PYTHONUTF8: '1'
 
 jobs:
-  windows:
+  # Two builds of the engine, laid out as installed ones.
+  engine:
     runs-on: windows-2025
     timeout-minutes: 120
     defaults:
@@ -57,24 +59,66 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           python -B trials/outside_game/make_game.py --output C:\games\my_game
           if ($LASTEXITCODE) { exit 1 }
-          Copy-Item trials/outside_game C:\t\scripts -Recurse
-          python -B trials/outside_game/winlib/make_winlib.py --output C:\t\winlib
-          if ($LASTEXITCODE) { exit 1 }
-          (Get-ChildItem C:\t\engine\sdk | Measure-Object Length -Sum).Sum / 1MB
-          tar -czf C:\t\sdk.tar.gz -C C:\t\engine sdk
-          (Get-Item C:\t\sdk.tar.gz).Length / 1MB
+          (Get-ChildItem C:\t\engine\sdk -Recurse | Measure-Object Length -Sum).Sum / 1MB
 
-      - name: 1. Build, play and change it, with Visual Studio installed
-        run: python -B C:\t\scripts\try_game.py --engine C:\t\engine --game C:\games\my_game
-
-      - name: 2. Update the engine
+      - name: Build the next version of the engine
         env:
           PLANA_ENGINE_BUILD: trial-2
         run: |
           cargo build --release --locked
           if ($LASTEXITCODE) { exit 1 }
-          python -B trials/outside_game/make_engine.py --output C:\t\engine --slang "$env:RUNNER_TEMP/slang" --redist $env:REDIST
+          python -B trials/outside_game/make_engine.py --output C:\t\engine_2 --slang "$env:RUNNER_TEMP/slang" --redist $env:REDIST
           if ($LASTEXITCODE) { exit 1 }
+          foreach ($name in 'content', 'shaders', 'slang') { Remove-Item "C:\t\engine_2\$name" -Recurse }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engines
+          path: C:\t
+          retention-days: 3
+          compression-level: 1
+
+  try:
+    needs: engine
+    if: ${{ !cancelled() }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      # ENGINE_RUN names an earlier run while only the scripts change; empty takes the engines of this run.
+      - uses: actions/download-artifact@v8
+        with:
+          name: engines
+          path: C:\t
+          run-id: ${{ env.ENGINE_RUN || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Vulkan on the CPU
+        run: ./scripts/ci/install_software_vulkan.ps1
+
+      - name: Make the game and the link libraries
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          python -B trials/outside_game/make_game.py --output C:\games\my_game
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item trials/outside_game C:\t\scripts -Recurse
+          python -B trials/outside_game/winlib/make_winlib.py --output C:\t\winlib
+          exit $LASTEXITCODE
+
+      - name: 1. Build, play and change it, with Visual Studio installed
+        run: python -B C:\t\scripts\try_game.py --engine C:\t\engine --game C:\games\my_game
+
+      - name: 2. Update the engine
+        run: |
+          Remove-Item C:\t\engine\sdk -Recurse
+          Copy-Item C:\t\engine_2\* C:\t\engine -Recurse -Force
           C:\t\engine\plana.exe --project C:\games\my_game --frames 10 2>&1 | Tee-Object C:\t\refused.log
           if (!$LASTEXITCODE -or !(Select-String 'trial-1' C:\t\refused.log)) { 'FAILED: the old library was not refused'; exit 1 }
           'OK the old library was refused'
@@ -91,7 +135,6 @@ jobs:
           }
           Rename-Item "$env:USERPROFILE\.cargo" .cargo_away
           Rename-Item "$env:USERPROFILE\.rustup" .rustup_away
-          Rename-Item "$env:GITHUB_WORKSPACE\target" target_away
           foreach ($name in 'vcruntime140.dll', 'vcruntime140_1.dll') {
             Rename-Item "C:\Windows\System32\$name" "$name.away" -ErrorAction Continue
           }
@@ -109,30 +152,12 @@ jobs:
       - name: 3. Build, play and change it without Visual Studio
         run: |
           Copy-Item C:\t\winlib C:\t\engine\sdk\winlib -Recurse
-          "-Clinker=rust-lld`n-Lnative={engine}\sdk\winlib" | Set-Content C:\t\engine\sdk\flags.txt
+          '-Lnative={engine}\sdk\winlib' | Add-Content C:\t\engine\sdk\flags.txt
           $env:PATH = $env:CLEAN_PATH
           python -B C:\t\scripts\try_game.py --engine C:\t\engine --game C:\games\my_game
 
       - name: 4. Package it without a compiler
-        if: ${{ !cancelled() }}
         run: |
           $env:PATH = $env:CLEAN_PATH
           python -B C:\t\scripts\package_outside.py --engine C:\t\engine --game C:\games\my_game --output C:\t\package
 
-  # What Microsoft's own tools would cost: the size and time of a silent install of the smallest set.
-  build_tools:
-    runs-on: windows-2025
-    timeout-minutes: 60
-    steps:
-      - name: Download the smallest set of the C++ Build Tools
-        shell: pwsh
-        run: |
-          curl.exe -fsSL -o vs_BuildTools.exe https://aka.ms/vs/17/release/vs_BuildTools.exe
-          $start = Get-Date
-          Start-Process -Wait .\vs_BuildTools.exe -ArgumentList '--layout', 'C:\layout', '--lang', 'en-US', '--quiet', '--wait', '--add', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.26100'
-          "layout: {0:N0} MB in {1:N0} s" -f ((Get-ChildItem C:\layout -Recurse | Measure-Object Length -Sum).Sum / 1MB), ((Get-Date) - $start).TotalSeconds
-          $free = (Get-PSDrive C).Free
-          $start = Get-Date
-          $done = Start-Process -Wait -PassThru .\vs_BuildTools.exe -ArgumentList '--quiet', '--wait', '--norestart', '--nocache', '--installPath', 'C:\BuildTools', '--add', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.26100'
-          "install: exit {0}, {1:N0} MB in {2:N0} s" -f $done.ExitCode, ((Get-ChildItem C:\BuildTools -Recurse -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB), ((Get-Date) - $start).TotalSeconds
-          "disk used: {0:N0} MB (the runner has a Windows SDK already)" -f (($free - (Get-PSDrive C).Free) / 1MB)

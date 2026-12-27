@@ -50,7 +50,14 @@ def main() -> None:
     shutil.copy2(engine / f"plana_player{EXE}", build / f"plana_{name}{EXE}")
     (build / "licenses").mkdir()
     (build / "licenses" / "Libraries.txt").write_text("Trial: the engine brings this list.\n", encoding="utf-8")
-    run(cooker, "--content", copied / "content", "--output", build / "games" / name / "content/cooked", "--compress-textures")
+    run(
+        cooker,
+        "--content",
+        copied / "content",
+        "--output",
+        build / "games" / name / "content/cooked",
+        "--compress-textures",
+    )
     run(cooker, "--content", work / "content", "--output", build / "content/cooked", "--compress-textures")
     (build / "shaders").mkdir()
     for file in (engine / "shaders").glob("*.dds"):

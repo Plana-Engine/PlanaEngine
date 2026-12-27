@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lays out an installed engine in a folder of its own, from what `cargo build --release` made and the cooker cooked.
 
-    python3 -B trials/outside_game/make_engine.py --output <engine folder> --slang <folder of a Slang release>
+python3 -B trials/outside_game/make_engine.py --output <engine folder> --slang <folder of a Slang release>
 """
 
 import argparse
@@ -37,7 +37,9 @@ def main() -> None:
     pairs = [(file, output / file.relative_to(ROOT)) for file in files]
     pairs += [(file, output / "shaders" / file.relative_to(shaders)) for file in shaders.rglob("*") if file.is_file()]
     for folder in ["bin", *([] if WINDOWS else ["lib"])]:
-        pairs += [(file, output / "slang" / folder / file.name) for file in (slang / folder).glob("*") if file.is_file()]
+        pairs += [
+            (file, output / "slang" / folder / file.name) for file in (slang / folder).glob("*") if file.is_file()
+        ]
     for source, target in pairs:
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists() or target.stat().st_mtime != source.stat().st_mtime:
@@ -46,7 +48,9 @@ def main() -> None:
     toolchain = (ROOT / "rust-toolchain.toml").read_text(encoding="utf-8").split('channel = "')[1].split('"')[0]
     (output / "sdk" / "rust_version.txt").write_text(toolchain, encoding="utf-8")
     if WINDOWS:
-        (output / "sdk" / "flags.txt").write_text("-Clinker=rust-lld\n", encoding="utf-8")
+        (output / "sdk" / "flags.txt").write_text(
+            "-Clinker=rust-lld\n-Lnative={engine}\\sdk\\native\n", encoding="utf-8"
+        )
         for library in engine.redist.glob("vcruntime140*.dll"):
             shutil.copy2(library, output)
     print(f"{output}: {sum(file.stat().st_size for file in output.rglob('*') if file.is_file()) / 1e6:.0f} MB")

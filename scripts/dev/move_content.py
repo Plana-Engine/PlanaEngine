@@ -8,6 +8,7 @@ and says which rules met nothing and which lines it left alone although they nam
 content of the games, and the folders of an installed engine and of a game's package stay as they are.
 """
 
+# ruff: noqa: E501
 import argparse
 import re
 import subprocess
@@ -48,6 +49,7 @@ RULES = [
     (r"(engine|tools)/.*\.rs", r"\b(repository(?:\(\))?)\.join\(\"content(?=[\"/])", r'\1.join("engine/content', True),
     (r"(engine/(core/tests/all/json|particles/tests/all/files|ui/tests/all/components)|tools/cli/src/cooking)\.rs",
      r"\broot\.join\(\"content\"\)", 'root.join("engine/content")', True),
+    (r"tools/playtest/src/drawn\.rs", r"\bcook\(\"content\"\)", 'cook("engine/content")', True),
     # The engine finds it: beside a program as content/, in a checkout as engine/content/.
     (r"engine/platform/src/file_system\.rs", r"files\.mount_content_of\(executable_folder, ",
      'files.mount_content_of(executable_folder, "content", ', True),

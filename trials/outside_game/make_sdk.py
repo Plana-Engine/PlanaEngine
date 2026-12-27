@@ -49,6 +49,23 @@ def closure(names: list[str]) -> set[str]:
     return found
 
 
+def add_native_libraries(message: dict, output: Path) -> None:
+    """The engine library holds the C code that its crates use, but a game's link still names the libraries of it.
+
+    An empty one is enough: a game finds all of it in the engine library. Import libraries go along as they are.
+    """
+    folders = [Path(path.split("=", 1)[-1]) for path in message["linked_paths"]]
+    names = [f"{name.split('=')[-1]}.lib" for name in message["linked_libs"]]
+    if "windows_x86_64_msvc" in message["package_id"]:
+        names = [file.name for folder in folders for file in folder.glob("*.lib")]
+    for name in names:
+        found = next((folder / name for folder in folders if (folder / name).is_file()), None)
+        if found and "windows_x86_64_msvc" in message["package_id"]:
+            shutil.copy2(found, output / name)
+        elif found:
+            (output / name).write_bytes(b"!<arch>\n")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", type=Path, required=True)
@@ -68,7 +85,11 @@ def main() -> None:
     shutil.rmtree(output, ignore_errors=True)
     output.mkdir(parents=True)
     externs = {}
+    native = output / "native"
+    native.mkdir()
     for message in cargo_json(command, environment):
+        if message["reason"] == "build-script-executed" and WINDOWS:
+            add_native_libraries(message, native)
         if message["reason"] != "compiler-artifact" or message["package_id"] not in needed:
             continue
         target = message["target"]
@@ -94,7 +115,7 @@ def main() -> None:
             externs[name] = next(file.name for file in chosen if file.suffix != ".lib")
     lines = [f"{name}={file}\n" for name, file in sorted(externs.items())]
     (output / "externs.txt").write_text("".join(lines), encoding="utf-8", newline="\n")
-    size = sum(file.stat().st_size for file in output.iterdir())
+    size = sum(file.stat().st_size for file in output.rglob("*") if file.is_file())
     print(f"{output}: {len(list(output.iterdir()))} files, {size / 1e6:.1f} MB")
 
 

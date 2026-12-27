@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes a game outside the checkout from games/template_3d: with a component, a system and a crate of its own.
 
-    python3 -B trials/outside_game/make_game.py --output <game folder>
+python3 -B trials/outside_game/make_game.py --output <game folder>
 """
 
 import argparse
@@ -76,7 +76,9 @@ def main() -> None:
     library = game / "src" / "lib.rs"
     code = library.read_text(encoding="utf-8")
     code = code.replace("pub struct MyGame;", "pub mod spinner;\n\npub struct MyGame;", 1)
-    code = code.replace("_: &mut GameTypes) {}", "types: &mut GameTypes) {\n        types.component::<spinner::Spinner>();\n    }")
+    code = code.replace(
+        "_: &mut GameTypes) {}", "types: &mut GameTypes) {\n        types.component::<spinner::Spinner>();\n    }"
+    )
     code = code.replace(
         "        systems.on_player_joined",
         "        systems.add(SystemStage::Gameplay, spinner::spin);\n        systems.on_player_joined",

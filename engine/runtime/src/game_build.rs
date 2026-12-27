@@ -139,6 +139,20 @@ impl GameBuild {
 pub fn outside_build(project: &Path, profile: &str) -> Result<Command> {
     let engine = plana_platform::process::executable_folder();
     let sdk = engine.join("sdk");
+    if !sdk.is_dir() {
+        // Way B of the trial: the game's own Cargo.toml names the engine's source.
+        let mut cargo = Command::new("cargo");
+        cargo.current_dir(project);
+        cargo.args([
+            "build",
+            "--workspace",
+            "--color",
+            "never",
+            "--profile",
+            profile,
+        ]);
+        return Ok(cargo);
+    }
     let crates = plana_platform::disk::read_file(&sdk.join("externs.txt"))?;
     let crates = String::from_utf8_lossy(&crates);
     let mut flags = vec!["-Cprefer-dynamic".to_owned(), "-L".to_owned()];
@@ -149,11 +163,18 @@ pub fn outside_build(project: &Path, profile: &str) -> Result<Command> {
         flags.push(format!("{name}={}", file.display()));
     }
     let own_flags = std::fs::read_to_string(sdk.join("flags.txt")).unwrap_or_default();
-    flags.extend(own_flags.lines().map(|line| line.replace("{engine}", &engine.display().to_string())));
+    flags.extend(
+        own_flags
+            .lines()
+            .map(|line| line.replace("{engine}", &engine.display().to_string())),
+    );
     let rust = engine.join("rust/bin");
     let mut cargo = if rust.is_dir() {
         let mut cargo = Command::new(rust.join(format!("cargo{}", std::env::consts::EXE_SUFFIX)));
-        cargo.env("RUSTC", rust.join(format!("rustc{}", std::env::consts::EXE_SUFFIX)));
+        cargo.env(
+            "RUSTC",
+            rust.join(format!("rustc{}", std::env::consts::EXE_SUFFIX)),
+        );
         cargo
     } else {
         Command::new("cargo")

@@ -72,7 +72,9 @@ pub fn open_outside_game(folder: &Path, builds: bool) -> Result<OpenGame> {
         }
         log::info!("Built the game in {:.1} s", start.elapsed().as_secs_f64());
     }
-    let library = folder.join("target/debug").join(library_file_name(&project.name));
+    let library = folder
+        .join("target/debug")
+        .join(library_file_name(&project.name));
     let (library, game) = GameLibrary::open(&library)?;
     Ok(OpenGame {
         library,

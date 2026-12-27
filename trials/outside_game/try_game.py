@@ -76,22 +76,7 @@ class Engine:
         return {"Turns": read("Turns"), "Code": read("Code"), "text": text}
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--engine", type=Path, required=True)
-    parser.add_argument("--game", type=Path, required=True)
-    parser.add_argument("--swaps", type=int, default=5)
-    parser.add_argument("--headless", action="store_true", help="only build and play it")
-    options = parser.parse_args()
-    engine, game = options.engine.resolve(), options.game.resolve()
-    environment = {name: value for name, value in os.environ.items() if not name.startswith("CARGO_")}
-    environment["PLANA_SLANG_DIR"] = str(engine / "slang")
-    environment["CARGO_INCREMENTAL"] = "1"
-    work = Path(tempfile.mkdtemp())
-    if "CARGO_HOME" in os.environ:
-        environment["CARGO_HOME"] = os.environ["CARGO_HOME"]
-    program = engine / ("plana.exe" if WINDOWS else "plana")
-
+def first_build(program: Path, game: Path, environment: dict[str, str], work: Path) -> None:
     shutil.rmtree(game / "target", ignore_errors=True)
     start = time.time()
     done = subprocess.run(
@@ -103,6 +88,27 @@ def main() -> None:
         print(done.stdout)
         sys.exit(f"FAILED: build and 120 frames, exit code {done.returncode}")
     print(f"OK first build {built[1]} s; with cooking and 120 frames {time.time() - start:.1f} s", flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--engine", type=Path, required=True)
+    parser.add_argument("--game", type=Path, required=True)
+    parser.add_argument("--swaps", type=int, default=5)
+    parser.add_argument("--headless", action="store_true", help="only build and play it")
+    parser.add_argument("--built", action="store_true", help="way B: the game is built, only change it")
+    options = parser.parse_args()
+    engine, game = options.engine.resolve(), options.game.resolve()
+    environment = {name: value for name, value in os.environ.items() if not name.startswith("CARGO_")}
+    environment["PLANA_SLANG_DIR"] = str(engine / "slang")
+    environment["CARGO_INCREMENTAL"] = "1"
+    work = Path(tempfile.mkdtemp())
+    if "CARGO_HOME" in os.environ:
+        environment["CARGO_HOME"] = os.environ["CARGO_HOME"]
+    program = engine / ("plana.exe" if WINDOWS else "plana")
+
+    if not options.built:
+        first_build(program, game, environment, work)
     if options.headless:
         return
 
@@ -110,6 +116,8 @@ def main() -> None:
     original = code.read_text(encoding="utf-8")
     chat = work / "chat"
     arguments = ["--project", str(game), "--editor", "--width", "640", "--height", "360", "--ai-chat-dir", str(chat)]
+    if options.built:  # the program lies in the game's target folder, so it takes the game's content for the engine's
+        arguments += ["--content-root", str(engine / "content")]
     running = Engine(engine, arguments, environment, work)
     try:
         print(f"OK Editor answers after {running.up:.1f} s", flush=True)
@@ -127,12 +135,12 @@ def main() -> None:
                     print(running.log()[-3000:], build_log.read_text(encoding="utf-8") if build_log else "")
                     sys.exit("FAILED: the new code did not run")
                 time.sleep(0.01)
-            seconds = time.time() - start
+            swap_sec = time.time() - start
             running.call("sim_step", {"Frames": 10})
             after = running.spinner()
             line = running.log().split("The new game code runs: ")[-1].splitlines()[0]
             is_right = after["Code"] == number and after["Turns"] >= before["Turns"] + 10
-            print(f"{'OK' if is_right else 'FAILED'} swap {seconds:.2f} s ({line}); turns {before['Turns']} -> "
+            print(f"{'OK' if is_right else 'FAILED'} swap {swap_sec:.2f} s ({line}); turns {before['Turns']} -> "
                   f"{after['Turns']}, code {after['Code']}", flush=True)  # fmt: skip
             if not is_right:
                 sys.exit(after["text"][:2000])
