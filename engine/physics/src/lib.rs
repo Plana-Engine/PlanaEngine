@@ -18,6 +18,7 @@ mod ragdoll_step;
 pub mod requests;
 mod sensors;
 mod shapes;
+mod slide;
 pub mod surface;
 mod systems;
 mod tag;
