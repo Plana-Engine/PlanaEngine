@@ -1,4 +1,5 @@
 mod agents;
+mod editing;
 
 use std::process::{Command, ExitCode};
 

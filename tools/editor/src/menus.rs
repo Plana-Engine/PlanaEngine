@@ -1,12 +1,13 @@
 //! The rows of every menu, and the list of all commands to search in.
 
+use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_ui::resources::UiRequestedAction;
 
 use crate::commands::{can_run_command, run_command};
 use crate::content_kind::{describe_file_name, find_content_kind};
 use crate::context::{EditorContext, EditorTask};
-use crate::dialogs::{DialogChoice, LoadScene, SavePath};
+use crate::dialogs::{DialogChoice, LoadScene, SavePath, pick_files_to_import};
 use crate::panels::Details;
 use crate::panels::Panels;
 use crate::shell_view::{EditorMenuItem, EditorShell};
@@ -151,6 +152,7 @@ fn list_file_rows(cx: &EditorContext) -> Vec<MenuRow> {
         MenuRow::new("editor.item.save_scene_as", |cx, _| {
             cx.open_dialog(SavePath::new(None));
         }),
+        MenuRow::new("editor.item.import", |cx, _| pick_files_to_import(cx)).starts_group(),
         MenuRow::of_command(cx, "editor.item.reload_all", ShortcutCommand::ReloadAll)
             .starts_group(),
     ];
@@ -208,10 +210,16 @@ fn list_selected_rows(cx: &EditorContext) -> Vec<MenuRow> {
 fn list_content_rows(cx: &EditorContext) -> Vec<MenuRow> {
     let picked = cx.desk.picked_file.clone().unwrap_or_default();
     let kind = find_content_kind(&picked);
-    let opened = picked.clone();
+    let (opened, placed) = (picked.clone(), picked.clone());
     vec![
         MenuRow::new("editor.item.open_file", move |cx, _| cx.open_file(&opened))
             .disabled(kind.is_none_or(|kind| !kind.opens)),
+        MenuRow::new("editor.item.place_file", move |cx, _| {
+            if let Some(place) = cx.find_place_in_view(Vec2::ZERO) {
+                cx.place_content(&placed, place);
+            }
+        })
+        .disabled(kind.is_none_or(|kind| !kind.places)),
         MenuRow::new("editor.item.copy_path", move |cx, _| {
             let clipboard = cx.runtime_mut().platform();
             clipboard.set_clipboard_text(&picked);

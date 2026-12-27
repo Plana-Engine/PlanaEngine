@@ -170,8 +170,8 @@ impl Panel for DialogPanel {
     ];
 
     fn update(&mut self, cx: &mut EditorContext) {
-        if let Some(open) = &self.open
-            && open.dialog.is_answered(cx)
+        if let Some(open) = &mut self.open
+            && open.dialog.update(cx, &mut open.state) == Next::Close
         {
             self.open = None;
         }

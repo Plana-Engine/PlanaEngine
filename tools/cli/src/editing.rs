@@ -17,6 +17,8 @@ use plana_platform::crash::set_crash_notice;
 use plana_platform::process::wait_for_process_exit;
 use plana_runtime::game_library::GameLibrary;
 
+use crate::game::find_games_folder;
+
 #[derive(Args, Clone, Debug, Default)]
 pub struct EditOptions {
     /// Edit the scene in a window
@@ -108,6 +110,7 @@ impl EditOptions {
                     .map(|argument| argument.to_string_lossy().into_owned())
                     .collect(),
                 agent_port: program.agent_port,
+                games_folder: find_games_folder(),
             }),
             starts_after_crash: !program.ends_by_itself,
             // An installed engine has no code to build.

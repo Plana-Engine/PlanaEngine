@@ -19,7 +19,7 @@ use plana_ui::resources::UiRequestedAction;
 
 use crate::commands::{acts_on_scene, list_action_names, press, run_action, run_command};
 use crate::context::{Desk, EditorContext, EditorTask, Status, WatchedEdits};
-use crate::dialogs::Recover;
+use crate::dialogs::{FileImports, Recover, take_offered_files};
 use crate::fields::FieldEditing;
 use crate::file_windows::FileWindows;
 use crate::kept_edits;
@@ -100,6 +100,7 @@ pub struct Editor {
     drag: PointerDrag,
     viewport: Viewport,
     fields: FieldEditing,
+    imports: FileImports,
     rebuild: Rebuild,
     crash_relaunch: Option<CrashRelaunch>,
     file_windows: FileWindows,
@@ -138,6 +139,7 @@ impl Editor {
             drag: PointerDrag::default(),
             viewport: Viewport::default(),
             fields: FieldEditing::default(),
+            imports: FileImports::default(),
             rebuild: Rebuild::new(options.rebuild.take(), options.start.as_ref()),
             crash_relaunch: None,
             file_windows: FileWindows::new(
@@ -195,8 +197,10 @@ impl Editor {
             viewport: &mut self.viewport,
             fields: &mut self.fields,
             layout: &mut self.layout,
+            imports: &mut self.imports,
             rebuild: &mut self.rebuild,
             file_windows: &mut self.file_windows,
+            program_start: self.options.start.as_ref(),
             watched_edits: &mut self.watched_edits,
             tasks: &mut self.tasks,
         };
@@ -591,6 +595,8 @@ impl Editor {
             for panel in panels.all() {
                 panel.update_view(cx);
             }
+            // The AI Chat takes those that were dropped on it.
+            take_offered_files(cx, panels);
             choose_view_camera(cx, panels);
             outline_selected(cx);
             update_viewport_hint(cx);

@@ -14,6 +14,7 @@ use crate::entity_links::LinkField;
 use crate::fields::EditorFieldItem;
 use crate::fields::rows::{FieldButton, FieldRow, RowSource, ShownRows};
 use crate::fields::value::{FieldOwner, FieldValue, is_number_drag, make_tuning_patch};
+use crate::material_rows::read_material_look;
 use crate::panels::{details, environment_mixer, project_settings};
 use crate::play::PlayState;
 use crate::value_drawings::draw_previews;
@@ -109,6 +110,9 @@ impl EditorContext<'_> {
             RowSource::Button { owner, button } => self.run_field_button(&owner, button),
             RowSource::Value(value) => self.run_value_action(&value, asked),
             RowSource::Keys(keys) => self.type_keys(&keys, asked),
+            RowSource::Bone(bone) => {
+                self.later(move |cx, panels| panels.details.bones.pick_joint(cx, bone));
+            }
             RowSource::Heading => {}
         }
         None
@@ -160,7 +164,7 @@ impl EditorContext<'_> {
         }
         let entity = match edited.owner {
             FieldOwner::Component { entity, .. } => entity,
-            FieldOwner::Tuning(_) => Uuid::default(),
+            FieldOwner::Tuning(_) | FieldOwner::Material(_) => Uuid::default(),
         };
         let start = self.drag.starts.entry(entity);
         let start = start.or_insert_with(|| edited.current.clone()).clone();
@@ -185,6 +189,7 @@ impl EditorContext<'_> {
             held.push(match &edited.owner {
                 FieldOwner::Component { entity, .. } => entity.to_string(),
                 FieldOwner::Tuning(name) => (*name).to_owned(),
+                FieldOwner::Material(path) => path.clone(),
             });
             let changed = read_edit(self, &edited);
             if let Some(changed) = changed.filter(|changed| *changed != edited.held()) {
@@ -244,6 +249,7 @@ impl EditorContext<'_> {
                 world.find_tuning(name)?;
                 Some(world.tuning_to_json(name, FieldFilter::Saved))
             }
+            FieldOwner::Material(path) => read_material_look(self.runtime(), path),
         }
     }
 
@@ -256,6 +262,12 @@ impl EditorContext<'_> {
                 self.edit_component(*entity, name, &fields);
             }
             FieldOwner::Tuning(name) => self.edit_tuning(name, &value.path, changed.clone()),
+            FieldOwner::Material(path) => {
+                let mut patch = Json::object();
+                patch.set(value.field.key, changed.clone());
+                let params = json_object! { "Path": path.as_str(), "Patch": patch };
+                self.run("material_patch", &params);
+            }
         }
     }
     pub(crate) fn edit_tuning(&mut self, name: &str, path: &[String], value: Json) {
@@ -308,6 +320,10 @@ impl EditorContext<'_> {
                 self.run("tuning_reset", &json_object! { "Domain": *name });
             }
             (FieldOwner::Tuning(name), _) => self.save_tuning(name),
+            (FieldOwner::Material(path), FieldButton::Reset) => {
+                self.run("material_reset", &json_object! { "Path": path.as_str() });
+            }
+            (FieldOwner::Material(path), _) => self.save_material(path),
         }
     }
 

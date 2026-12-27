@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
+use plana_asset::humanoid::BoneId;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldInfo, TypeInfo};
 use plana_core::string_id::StringId;
@@ -49,6 +50,8 @@ pub enum RowSource {
     },
     /// The keys of an input action.
     Keys(KeyRow),
+    /// Which joint of a character is this bone.
+    Bone(BoneId),
     /// Text over the rows below it.
     Heading,
 }
@@ -282,6 +285,7 @@ impl FieldOwner {
         match self {
             Self::Component { entity, name } => format!("{entity}|{name}"),
             Self::Tuning(name) => (*name).to_owned(),
+            Self::Material(path) => path.clone(),
         }
     }
 }
@@ -294,6 +298,7 @@ impl RowSource {
             Self::Value(value) => format!("{}|{}", value.owner.key(), value.path.join("|")),
             Self::Button { owner, button } => format!("{button:?}|{}", owner.key()),
             Self::Keys(keys) => format!("{}|{}", KeyRow::OWNER, keys.path.join("|")),
+            Self::Bone(bone) => format!("Bone|{}", bone.vrm_name()),
             Self::Heading => "Heading".to_owned(),
         }
     }
@@ -327,7 +332,7 @@ fn keep_matching(rows: Vec<FieldRow>, search: &str) -> Vec<FieldRow> {
                     Some(RowSource::Button { owner: before, .. }) => before == owner,
                     _ => false,
                 },
-                RowSource::Keys(_) | RowSource::Heading => false,
+                RowSource::Keys(_) | RowSource::Bone(_) | RowSource::Heading => false,
             };
         let is_under_match = |above: &[Above]| above.iter().any(|above| above.matches);
         if let RowSource::Opener { level, .. } = row.source {

@@ -2,6 +2,7 @@
 
 mod choices;
 mod files;
+mod import;
 mod pickers;
 mod rename;
 mod unsaved;
@@ -14,6 +15,7 @@ use crate::shell_view::EditorReportItem;
 
 pub use choices::{ChoiceList, DialogChoice, DialogTile};
 pub use files::{LoadScene, MakePrefab, MakePrefabVariant, SavePath, complete_file_path};
+pub(crate) use import::{FileImports, pick_files_to_import, take_offered_files};
 pub use pickers::Picker;
 pub use rename::Rename;
 pub use unsaved::{Recover, Unsaved};
@@ -125,8 +127,8 @@ pub trait Dialog {
     fn is_about_saving(&self) -> bool {
         false
     }
-    /// Somebody else answered it.
-    fn is_answered(&self, _cx: &EditorContext) -> bool {
-        false
+    /// In every frame. It closes when somebody else answered it, or when what it waited for is done.
+    fn update(&mut self, _cx: &mut EditorContext, _state: &mut DialogState) -> Next {
+        Next::Stay
     }
 }

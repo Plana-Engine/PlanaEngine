@@ -63,6 +63,7 @@ impl EditorContext<'_> {
         };
         let uuid = spawned.get("Uuid").as_str().and_then(Uuid::parse);
         self.select_uuids(uuid.as_slice());
+        self.desk.picked_file = None;
         let WorldPosition { x, y, z } = place;
         let position = format!("({x:.2}, {y:.2}, {z:.2})");
         let values = [("name", name.into()), ("position", position.into())];

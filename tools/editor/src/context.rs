@@ -17,11 +17,12 @@ use plana_world::components::{ChildOf, Name};
 use plana_world::world::World;
 
 use crate::commands::run_action;
-use crate::dialogs::Dialog;
+use crate::dialogs::{Dialog, FileImports};
 use crate::entity_links::LinkField;
 use crate::fields::FieldEditing;
 use crate::file_windows::FileWindows;
 use crate::layout::Layout;
+use crate::next_run::ProgramStart;
 use crate::panels::Panels;
 use crate::pointer_drag::PointerDrag;
 use crate::preferences::Preferences;
@@ -124,8 +125,11 @@ pub struct EditorContext<'a> {
     pub fields: &'a mut FieldEditing,
     /// Brought back at the next start.
     pub layout: &'a mut Layout,
+    /// Files that wait to be imported.
+    pub(crate) imports: &'a mut FileImports,
     pub rebuild: &'a mut Rebuild,
     pub(crate) file_windows: &'a mut FileWindows,
+    pub(crate) program_start: Option<&'a ProgramStart>,
     pub(crate) watched_edits: &'a mut WatchedEdits,
     pub(crate) tasks: &'a mut VecDeque<EditorTask>,
 }

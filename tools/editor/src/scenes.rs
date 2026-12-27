@@ -11,6 +11,7 @@ use crate::context::{EditorContext, EditorTask};
 use crate::dialogs::{DialogChoice, DialogTile, SavePath, Unsaved};
 use crate::entity_edits::read_uuids;
 use crate::names::SCENE_SUFFIX;
+use crate::other_games::Reopen;
 use crate::panels::Panels;
 
 const SCENE_FOLDERS: [&str; 4] = [
@@ -66,6 +67,18 @@ impl EditorContext<'_> {
             (is_of_engine, choice)
         });
         let (of_engine, mut all): (Vec<_>, Vec<_>) = choices.partition(|(is_engine, _)| *is_engine);
+        all.extend(self.scenes_of_other_games().into_iter().map(|scene| {
+            let choice = DialogChoice {
+                label: format!("{}: {}", scene.game, scene.path),
+                detail: String::new(),
+                tile: Some(DialogTile {
+                    group: game_group.clone(),
+                    name: describe_file_name(&scene.path).to_owned(),
+                }),
+                run: Box::new(move |cx, _| cx.open_dialog(Reopen::new(scene))),
+            };
+            (false, choice)
+        }));
         all.extend(of_engine);
         all.into_iter().map(|(_, choice)| choice).collect()
     }
@@ -81,7 +94,11 @@ impl EditorContext<'_> {
     }
 
     /// Opens the scene, first asking about unsaved work.
-    pub(crate) fn pick_scene(&mut self, path: &str) {
+    pub fn pick_scene(&mut self, path: &str) {
+        if let Some(scene) = self.find_other_game_of(path) {
+            self.open_dialog(Reopen::new(scene));
+            return;
+        }
         let path = path.to_owned();
         self.ask_about_unsaved(WorkLostBy::OpeningAnotherScene, move |cx, _| {
             // The status bar says why it did not open.
