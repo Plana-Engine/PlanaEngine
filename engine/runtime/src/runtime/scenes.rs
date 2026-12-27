@@ -259,7 +259,8 @@ impl Runtime {
         self.world.set_resource(AnimationWorldState::default());
         self.restart_effects();
         if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
-            navigation.reset();
+            // Counts mesh versions from the start again, so that a replay in another engine agrees with it.
+            *navigation = NavigationState::default();
             if let Some(Ok(cooked)) = cooked {
                 navigation.set_cooked_tiles(cooked);
             }

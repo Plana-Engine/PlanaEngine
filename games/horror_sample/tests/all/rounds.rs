@@ -213,6 +213,39 @@ fn a_checkpoint_loads_in_a_new_run_with_its_keys_doors_and_drawer() {
 }
 
 #[test]
+fn a_catch_starts_the_round_again_when_the_checkpoint_file_is_gone() {
+    let mut hotel = Hotel::with_chaser();
+    std::fs::remove_file(hotel.saves.path().join("save/checkpoint.save.json")).unwrap();
+    let chaser = hotel.get::<Transform>(hotel.named("Chaser"));
+    let in_front = chaser.position.translated(chaser.forward());
+    hotel.move_character(on_floor(in_front.x, in_front.z));
+    hotel.ticks(2);
+    assert!(hotel.is_in(HorrorState::Caught));
+    hotel.ticks(150);
+    assert!(hotel.is_in(HorrorState::Playing));
+    assert_eq!((hotel.chaser_count(), hotel.keys().len()), (0, 0));
+}
+
+#[test]
+fn a_play_since_a_checkpoint_replays_the_same_in_another_engine() {
+    let mut hotel = Hotel::with_chaser();
+    let slot = checkpoint_slot();
+    for _ in 0..2 {
+        hotel.world.send_request(LoadGameRequest { slot });
+        hotel.ticks(60);
+    }
+    let replay = hotel.build_replay().unwrap();
+
+    let mut again = Hotel::at_title();
+    again.start_replay(&replay, Some(0.0)).unwrap();
+    while again.is_replaying() {
+        again.ticks(1);
+    }
+    assert_eq!(again.tick(), hotel.tick());
+    assert_eq!(again.simulation_state_hash(), hotel.simulation_state_hash());
+}
+
+#[test]
 fn the_hud_shows_the_prompt_the_memo_in_hand_and_the_keys() {
     let mut hotel = Hotel::in_round();
     let hud = |hotel: &Hotel| hotel.world.resource::<HorrorHud>().unwrap().clone();
