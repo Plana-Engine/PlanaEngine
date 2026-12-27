@@ -7,6 +7,7 @@
 //!
 //! A row of the panel in a menu, and a key, name a `ShortcutCommand`, which `commands::run_command` runs.
 
+mod ai_chat;
 mod changes;
 mod content_browser;
 pub(crate) mod details;
@@ -15,12 +16,17 @@ pub(crate) mod environment_mixer;
 mod help;
 mod outliner;
 mod output_log;
+mod performance;
 mod preferences;
 pub(crate) mod project_settings;
 mod timeline;
 mod value_editor;
-pub(crate) mod waiting;
 
+pub(crate) use ai_chat::CHAT_ROWS;
+pub use ai_chat::{
+    AiChat, CHAT_SESSION, ChatFolder, ChatOptions, EditorChat, EditorChatItem, ReplyUndo,
+    SHOWN_ROWS, UndoneReply,
+};
 pub use changes::{Changes, EditorChanges};
 pub use content_browser::{ContentBrowser, EditorContent, EditorContentItem};
 pub use details::{Details, EditorDetails};
@@ -30,6 +36,7 @@ pub use help::{EditorHelp, HelpWindow};
 pub use outliner::{EditorEntityItem, EditorOutliner, Outliner};
 pub(crate) use output_log::LOG_ROWS;
 pub use output_log::{EditorOutputLog, OutputLog};
+pub use performance::{EditorBarItem, EditorProfiler, Performance};
 pub use preferences::{EditorKeyItem, EditorPreferences, PreferencesWindow};
 pub use project_settings::{EditorProjectSettings, ProjectSettings};
 pub use timeline::{EditorTimeline, Timeline};
@@ -87,9 +94,11 @@ panels! {
     outliner: Outliner,
     details: Details,
     content_browser: ContentBrowser,
+    changes: Changes,
+    ai_chat: AiChat,
     output_log: OutputLog,
     timeline: Timeline,
-    changes: Changes,
+    performance: Performance,
     environment_mixer: EnvironmentMixer,
     preferences: PreferencesWindow,
     project_settings: ProjectSettings,

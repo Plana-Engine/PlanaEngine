@@ -33,6 +33,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "anstyle"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
+
+[[package]]
 name = "approx"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -276,6 +282,46 @@ dependencies = [
  "num-traits",
  "windows-link 0.2.1",
 ]
+
+[[package]]
+name = "clap"
+version = "4.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3"
+dependencies = [
+ "clap_builder",
+ "clap_derive",
+]
+
+[[package]]
+name = "clap_builder"
+version = "4.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
+dependencies = [
+ "anstyle",
+ "clap_lex",
+ "strsim",
+ "terminal_size",
+]
+
+[[package]]
+name = "clap_derive"
+version = "4.6.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4c174f11f949b9ca8c60580925e282b9cbd5454750e506f08648b2038080cd7"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "clap_lex"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "cmake"
@@ -1992,6 +2038,8 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 name = "plana_agent"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "clap",
  "first_person_sample",
  "flate2",
  "getrandom 0.4.4",
@@ -2002,14 +2050,18 @@ dependencies = [
  "hyper-util",
  "log",
  "plana_asset",
+ "plana_audio",
  "plana_cooker",
  "plana_core",
  "plana_gameplay",
+ "plana_navigation",
  "plana_particles",
  "plana_physics",
  "plana_platform",
  "plana_playtest",
  "plana_render",
+ "plana_render_extract",
+ "plana_rhi",
  "plana_runtime",
  "plana_world",
  "png",
@@ -2082,6 +2134,7 @@ dependencies = [
  "first_person_sample",
  "horror_sample",
  "log",
+ "plana_agent",
  "plana_ai",
  "plana_anim",
  "plana_asset",
@@ -2166,6 +2219,7 @@ dependencies = [
  "plana_platform",
  "plana_render",
  "plana_render_extract",
+ "plana_rhi",
  "plana_runtime",
  "plana_ui",
  "plana_world",
@@ -2320,6 +2374,8 @@ dependencies = [
  "plana_platform",
  "plana_rhi",
  "png",
+ "rayon",
+ "tempfile",
 ]
 
 [[package]]
@@ -2351,7 +2407,6 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "pollster",
- "rayon",
  "sha2 0.11.3",
  "tempfile",
  "wgpu",
@@ -3282,6 +3337,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d73f0433cbb793acb62c581bb689f99685c5c9931886412bf1c520dd924ad54"
 
 [[package]]
+name = "strsim"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
+
+[[package]]
 name = "strum"
 version = "0.26.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3381,6 +3442,16 @@ dependencies = [
  "fastrand",
  "getrandom 0.4.4",
  "once_cell",
+ "rustix",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "terminal_size"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
+dependencies = [
  "rustix",
  "windows-sys 0.61.2",
 ]

@@ -17,6 +17,15 @@ pub struct Door {
     token: String,
 }
 
+impl Door {
+    pub fn of(server: &AgentServer) -> Self {
+        Self {
+            port: server.port(),
+            token: server.token().to_owned(),
+        }
+    }
+}
+
 /// Quits the engine when the clients are done, or when one of them panicked.
 struct QuitAtEnd(EngineHandle);
 impl Drop for QuitAtEnd {
@@ -36,10 +45,7 @@ pub fn with_server(clients: impl FnOnce(&Door) + Send) -> Json {
         ..AgentServerConfig::default()
     };
     let server = AgentServer::start(&mut engine.commands, config).unwrap();
-    let door = Door {
-        port: server.port(),
-        token: server.token().to_owned(),
-    };
+    let door = Door::of(&server);
     let quit = QuitAtEnd(engine.commands.handle());
     std::thread::scope(|scope| {
         scope.spawn(move || {
@@ -275,4 +281,22 @@ fn a_server_says_why_it_cannot_start() {
         .err()
         .expect("the token has no place");
     assert!(error.message.contains("cannot be written"), "{error}");
+}
+
+#[test]
+fn a_server_for_one_session_is_not_announced() {
+    let mut engine = TestEngine::new();
+    let folder = engine.folder.path().join("agent");
+    let config = AgentServerConfig {
+        token_folder: Some(folder.clone()),
+        for_session: Some("ai_chat".to_owned()),
+        ..AgentServerConfig::default()
+    };
+    let server = AgentServer::start(&mut engine.commands, config).unwrap();
+    let door = Door {
+        port: server.port(),
+        token: server.token().to_owned(),
+    };
+    let _knows_the_token = Client::new(&door);
+    assert!(!folder.exists());
 }

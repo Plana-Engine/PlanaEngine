@@ -51,7 +51,7 @@ impl LinkField {
         };
         let entities = edited.iter().filter_map(|value| match value.owner {
             FieldOwner::Component { entity, .. } => Some(entity),
-            FieldOwner::Tuning(_) => None,
+            FieldOwner::Tuning(_) | FieldOwner::Material(_) => None,
         });
         Some(Self {
             entities: entities.collect(),

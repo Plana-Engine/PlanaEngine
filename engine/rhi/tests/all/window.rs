@@ -10,7 +10,7 @@ fn open_window() -> Option<(Platform, Gpu, WindowSurface)> {
         mode: PlatformMode::Window,
         ..Default::default()
     };
-    let shaders = shader_compiler()?;
+    let shaders = shader_compiler()?.into();
     let platform = Platform::new(config)
         .inspect_err(|error| println!("SKIP: {error}"))
         .ok()?;

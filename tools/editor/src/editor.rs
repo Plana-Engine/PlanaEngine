@@ -4,7 +4,7 @@ use std::cell::{Ref, RefCell, RefMut};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use log::{error, warn};
 use plana_agent::{EditorCommands, FrameTool};
@@ -24,9 +24,11 @@ use crate::fields::FieldEditing;
 use crate::file_windows::FileWindows;
 use crate::layout::Layout;
 use crate::menus::update_menus;
-use crate::panels::{LOG_ROWS, Panels};
+use crate::panels::{CHAT_ROWS, ChatOptions, LOG_ROWS, Panels};
+use crate::play::PlayState;
 use crate::pointer_drag::PointerDrag;
 use crate::preferences::Preferences;
+use crate::rebuild::Rebuild;
 use crate::scenes::is_in_scene_folder;
 use crate::selection::Selection;
 use crate::shell::{LANGUAGES, Shell};
@@ -42,7 +44,7 @@ const LAYOUT_FILE: &str = "editor_layout.json";
 /// Below this the dialogs do not fit.
 const SMALLEST_WINDOW: (u32, u32) = (800, 600);
 
-#[derive(Clone, Debug, Default)]
+#[derive(Default)]
 pub struct EditorOptions {
     /// Scenes open paused, to be edited.
     pub starts_paused: bool,
@@ -52,8 +54,10 @@ pub struct EditorOptions {
     pub unsaved_edits_file: Option<PathBuf>,
     /// The program that opens a file in a window of its own. `None` takes the one that runs.
     pub program: Option<PathBuf>,
-    /// The last run crashed, so its edits come back without a question.
-    pub is_after_crash: bool,
+    /// Without them nobody answers in the AI Chat.
+    pub chat: Option<ChatOptions>,
+    /// The process of the last run, when it crashed: its edits come back without a question.
+    pub crashed_process: Option<u32>,
 }
 
 /// Which entities were selected in which opening of a scene. A world that is made again gives them new ids.
@@ -62,6 +66,25 @@ struct KeptSelection {
     uuids: Vec<Uuid>,
     scene_generation: u64,
     opening: u64,
+}
+
+/// Slows the frames down while nobody uses the Editor, so that it leaves the machine to others.
+struct Rest {
+    used_at: Instant,
+    commands_run: u64,
+}
+
+impl Rest {
+    fn update(&mut self, now: Instant, is_used: bool, commands_run: u64) {
+        const AFTER: Duration = Duration::from_secs(10);
+        const PAUSE: Duration = Duration::from_millis(50);
+        if is_used || std::mem::replace(&mut self.commands_run, commands_run) != commands_run {
+            self.used_at = now;
+        }
+        if now - self.used_at > AFTER {
+            std::thread::sleep(PAUSE);
+        }
+    }
 }
 
 pub struct Editor {
@@ -76,6 +99,7 @@ pub struct Editor {
     fields: FieldEditing,
     imports: FileImports,
     file_windows: FileWindows,
+    rebuild: Rebuild,
     watched_edits: WatchedEdits,
     tasks: VecDeque<EditorTask>,
     layout: Layout,
@@ -88,6 +112,7 @@ pub struct Editor {
     shortcut_repeats: Vec<ChordRepeat>,
     /// It was open when the frame's keys came, so they are for it.
     was_menu_open: bool,
+    rest: Rest,
 }
 
 impl Editor {
@@ -112,6 +137,7 @@ impl Editor {
             fields: FieldEditing::default(),
             imports: FileImports::default(),
             file_windows: FileWindows::new(options.program.clone()),
+            rebuild: Rebuild::default(),
             watched_edits: WatchedEdits::default(),
             tasks: VecDeque::new(),
             layout: Layout::default(),
@@ -122,6 +148,10 @@ impl Editor {
             kept_selection: KeptSelection::default(),
             shortcut_repeats: vec![ChordRepeat::default(); SHORTCUTS.len()],
             was_menu_open: false,
+            rest: Rest {
+                used_at: Instant::now(),
+                commands_run: 0,
+            },
         })
     }
 
@@ -162,6 +192,7 @@ impl Editor {
             layout: &mut self.layout,
             imports: &mut self.imports,
             file_windows: &mut self.file_windows,
+            rebuild: &mut self.rebuild,
             watched_edits: &mut self.watched_edits,
             tasks: &mut self.tasks,
         };
@@ -197,14 +228,20 @@ impl Editor {
         }
         self.read_preferences(commands);
         self.restore_layout(commands);
-        self.act(commands, |cx, _| {
+        let chat = self.options.chat.take();
+        let crashed_process = self.options.crashed_process;
+        self.act(commands, |cx, panels| {
+            if let Some(chat) = chat {
+                panels.ai_chat.open(cx, chat, crashed_process);
+            }
             cx.pause_new_scene();
             cx.show_guides();
         });
     }
 
     fn stop(&mut self, commands: &mut EditorCommands) {
-        self.act(commands, |cx, _| {
+        self.act(commands, |cx, panels| {
+            panels.ai_chat.close(cx);
             cx.end_pointer_drag();
             cx.set_immersive(false);
         });
@@ -217,6 +254,7 @@ impl Editor {
         runtime.set_input_owner(InputOwner::Game);
         runtime.viewer_camera_mut().enabled = false;
         runtime.outline_entities(&[]);
+        runtime.hide_tools();
         runtime.set_game_view_area(Some(plana_runtime::runtime::GameViewArea::default()));
         runtime.set_paused(false);
     }
@@ -389,6 +427,7 @@ impl Editor {
             let asked = self.shell.handle_input(commands.runtime_mut(), input);
             self.tasks.extend(asked.into_iter().map(run_later));
         }
+        self.desk.is_pointer_down = input.is_key_down(KeyCode::MouseLeft);
         let is_left_pressed = input.was_key_pressed(KeyCode::MouseLeft);
         if is_left_pressed || input.was_key_pressed(KeyCode::MouseRight) {
             self.desk.keys_at_press = input.keys.down;
@@ -491,13 +530,14 @@ impl Editor {
         if self.desk.window_has_focus && !had_focus {
             self.read_preferences(commands);
         }
-        let is_after_crash = std::mem::take(&mut self.options.is_after_crash);
+        let is_after_crash = self.options.crashed_process.take().is_some();
         self.act(commands, |cx, panels| {
             cx.report_returned_edits();
             ask_about_leftover_edits(cx, panels, is_after_crash);
             report_reload(cx);
             cx.update_file_windows();
             take_offered_files(cx, panels);
+            cx.report_ended_recording();
             if cx.runtime_mut().platform().take_close_request() {
                 cx.ask_to_quit();
             }
@@ -532,9 +572,13 @@ impl Editor {
             update_shell(cx);
         });
         let follows_log = self.shell.is_scrolled_to_end(LOG_ROWS);
+        let follows_chat = self.panels.ai_chat.take_follows_end(&self.shell);
         self.shell.update(commands.runtime(), frame.delta_sec());
         if follows_log {
             self.shell.scroll_to_end(LOG_ROWS);
+        }
+        if follows_chat {
+            self.shell.scroll_to_end(CHAT_ROWS);
         }
         let (mut cx, panels) = self.split(commands);
         place_viewport(&mut cx);
@@ -543,7 +587,15 @@ impl Editor {
         if let Err(problem) = shown {
             error!("Editor: {}", problem.message);
         }
-        commands.keep_unsaved_edits(Instant::now());
+        let now = Instant::now();
+        commands.keep_unsaved_edits(now);
+        let has_window = commands.runtime().config().has_window();
+        let is_used = !has_window
+            || self.desk.window_has_focus
+            || PlayState::of(commands.runtime()) == PlayState::Playing
+            || self.desk.ai_works
+            || commands.is_recording();
+        self.rest.update(now, is_used, commands.commands_run());
     }
 }
 

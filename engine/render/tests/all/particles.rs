@@ -21,7 +21,7 @@ use crate::post_process::{assert_frames_look_like, assert_frames_with_assets_loo
 
 const STEP_SEC: f32 = 1.0 / 60.0;
 
-fn emitter(key: u64, origin: WorldPosition) -> ParticleEmitter {
+pub fn emitter(key: u64, origin: WorldPosition) -> ParticleEmitter {
     ParticleEmitter {
         key,
         effect_key: key,
@@ -501,7 +501,7 @@ fn living_particles_are_counted_and_stay_when_others_come_and_go() {
         renderer
             .draw(&sunlit_shapes_with(emitters, frame), &assets, (64, 36))
             .unwrap();
-        let counts = renderer.live_particle_counts();
+        let counts = renderer.live_particle_counts().unwrap();
         emitters
             .iter()
             .map(|(emitter, _)| counts.get(&emitter.key).copied())

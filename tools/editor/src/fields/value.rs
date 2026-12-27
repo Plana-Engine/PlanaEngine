@@ -27,6 +27,8 @@ pub enum FieldOwner {
     },
     /// By its name.
     Tuning(&'static str),
+    /// By its path.
+    Material(String),
 }
 
 /// How a row shows and edits a value.

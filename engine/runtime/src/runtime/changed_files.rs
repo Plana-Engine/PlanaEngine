@@ -23,6 +23,7 @@ use plana_world::tuning_file::{
 use plana_world::world::World;
 
 use super::Runtime;
+use super::graphics::is_shader_file;
 use super::particle_edits::is_effect_file;
 use crate::asset_cooking::find_cooker;
 use crate::asset_recooker::{AssetRecooker, CookedSource, IsCooked};
@@ -296,7 +297,13 @@ impl Runtime {
             Some(watcher) if reads_all => watcher.read_all_for_changes(),
             Some(watcher) => watcher.take_changes(),
         };
-        let mut reloaded = 0;
+        let (shaders, changes): (Vec<_>, Vec<_>) = changes
+            .into_iter()
+            .partition(|change| is_shader_file(&change.content_path));
+        if !shaders.is_empty() {
+            self.reload_shaders();
+        }
+        let mut reloaded = u32::from(self.take_in_reloaded_shaders());
         for change in changes {
             reloaded += u32::from(self.take_in_change(change));
         }
@@ -308,6 +315,7 @@ impl Runtime {
             return;
         };
         let mut paths = self.world.prefabs.take_newly_read();
+        paths.extend(self.surface_code_paths());
         for_each_library(&mut self.world, |library| {
             paths.extend(library.take_newly_read_paths(&*self.files));
         });

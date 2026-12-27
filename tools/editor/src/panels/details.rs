@@ -1,4 +1,5 @@
-//! The Details page: the components of the selected entity. An edit goes to every selected one.
+//! The Details page: the components, materials and humanoid bones of the selected entity. An edit of a component goes to
+//! every selected one.
 
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -16,6 +17,8 @@ use crate::context::EditorContext;
 use crate::dialogs::{DialogChoice, Picker};
 use crate::entity_notes::list_entity_notes;
 use crate::fields::{EditorFieldItem, FieldRow, FieldRows, Section, Sections, ShownRows};
+use crate::humanoid_bones::HumanoidBones;
+use crate::material_rows::add_material_rows;
 use crate::names::{UNSAVED_MARK, entity_label, file_name, space_words};
 use crate::panel::{Panel, PanelAction};
 
@@ -39,6 +42,7 @@ pub struct Details {
     shown_entity: Option<EntityId>,
     /// A component that was added, to scroll to.
     added: Option<&'static str>,
+    pub(crate) bones: HumanoidBones,
 }
 
 fn is_under_instance(world: &World, entity: EntityId) -> bool {
@@ -106,7 +110,7 @@ impl Details {
         note
     }
 
-    fn list_components(&self, cx: &EditorContext, entity: EntityId) -> Vec<FieldRow> {
+    fn list_rows(&self, cx: &EditorContext, entity: EntityId) -> Vec<FieldRow> {
         let world = cx.world();
         let mut rows = FieldRows::new(Sections {
             flipped: &cx.layout.flipped_sections,
@@ -126,6 +130,8 @@ impl Details {
             };
             add_component_rows(cx, &mut rows, &section, entity, pool);
         }
+        add_material_rows(cx, &mut rows, entity);
+        self.bones.add_rows(cx, &mut rows);
         rows.finish(&self.search)
     }
 
@@ -286,7 +292,8 @@ impl Panel for Details {
         }
         let mut note = Self::describe_note(cx, entity);
         let can_open_prefab = find_instance_of(world, entity).is_some();
-        let rows = self.list_components(cx, entity);
+        self.bones.inspect(cx, entity);
+        let rows = self.list_rows(cx, entity);
         let rows = cx.show_rows(LIST, rows);
         if rows.is_empty() && !search.is_empty() {
             let search = [("search", search.as_str().into())];

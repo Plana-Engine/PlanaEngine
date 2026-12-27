@@ -21,7 +21,7 @@ fn find_cooker() -> PathBuf {
     cooker
 }
 
-fn yard_with_cooker() -> Yard {
+pub fn yard_with_cooker() -> Yard {
     Yard::with_files(&[(YARD, &yard())], |config| {
         config.asset_cooker = Some(find_cooker());
     })

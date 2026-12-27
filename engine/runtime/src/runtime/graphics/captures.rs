@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_render::Picture;
+use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
 use plana_render_extract::{HistoryUse, RenderExtractor, ViewerCamera};
 use plana_world::components::{Projection, ProjectionKind, Transform};
@@ -47,6 +48,13 @@ impl RunningRecording {
 }
 
 impl Runtime {
+    /// The one its picture was drawn from, or else the one of the game.
+    pub(in super::super) fn camera_of_last_picture(&self) -> Option<RenderCamera> {
+        let graphics = self.graphics.as_ref();
+        let drawn = graphics.and_then(|graphics| graphics.last_camera);
+        drawn.or_else(|| self.drawn_camera())
+    }
+
     /// The world as it is now, with the UI, drawn as the next frame of the game. Assets that are still loading are left
     /// out unless it waits for them.
     pub fn draw_picture(&mut self, wait_for_assets: bool) -> Result<Picture> {
@@ -129,6 +137,9 @@ impl Runtime {
             let message = "the window is minimized, so nothing is drawn";
             return Err(Error::new(ErrorCode::Refused, message));
         }
+        if wait_for_assets && let Some(graphics) = &mut self.graphics {
+            graphics.renderer.finish_passes(&*self.files)?;
+        }
         let time = self
             .world
             .resource::<FixedTime>()
@@ -209,6 +220,7 @@ impl Runtime {
             self.update_ui(0.0);
             self.draw_alone(shown)?;
         } else {
+            graphics.last_camera = Some(shown.camera);
             graphics.renderer.draw(&shown, &self.assets, size)?;
             graphics.renderer.end_frame(None)?;
         }

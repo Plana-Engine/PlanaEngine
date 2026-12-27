@@ -1,3 +1,4 @@
+mod captures;
 mod changes;
 mod content_browser;
 mod details;
@@ -7,8 +8,10 @@ mod git_checkout;
 mod gizmo;
 mod imports;
 mod layout;
+mod materials;
 mod outliner;
 mod output_log;
+mod performance;
 mod preferences;
 mod project_settings;
 mod shell;

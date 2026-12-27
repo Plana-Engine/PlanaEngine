@@ -559,16 +559,17 @@ fn cannot_write(path: &Path, error: &std::io::Error) -> Error {
     Error::new(ErrorCode::IoFailed, message)
 }
 
+#[cfg(unix)]
 fn make_executable(file: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let mut permissions = std::fs::metadata(file)?.permissions();
-        permissions.set_mode(permissions.mode() | 0o100);
-        std::fs::set_permissions(file, permissions)?;
-    }
-    #[cfg(not(unix))]
-    let _ = file;
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut permissions = std::fs::metadata(file)?.permissions();
+    permissions.set_mode(permissions.mode() | 0o100);
+    std::fs::set_permissions(file, permissions)
+}
+/// Every file can be run on Windows.
+#[cfg(not(unix))]
+#[expect(clippy::unnecessary_wraps, reason = "as on the other systems")]
+fn make_executable(_file: &Path) -> std::io::Result<()> {
     Ok(())
 }
 

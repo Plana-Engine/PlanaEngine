@@ -127,3 +127,27 @@ fn the_picked_file_takes_the_keys_that_would_delete_the_selected_entity() {
     delete(&mut yard);
     assert_eq!(yard.count_entities(), before - 1);
 }
+
+#[test]
+fn a_tile_dragged_onto_the_view_spawns_its_prefab_there() {
+    let mut yard = Yard::new();
+    yard.open_content_browser();
+    let before = yard.count_entities();
+    let view = yard.middle_of("viewport_image");
+    yard.drag(yard.tile(LAMP), view);
+    // The lamp and its bulb.
+    assert_eq!(yard.count_entities(), before + 2);
+    assert_eq!(yard.selected().len(), 1);
+    let spawned = yard.selected().remove(0);
+    // A level view puts it on the ground ahead.
+    let place = yard.place_of(&spawned);
+    assert_eq!(place.y, 0.0);
+    assert!((yard.pixels_of(place).x - view.x).abs() < 2.0);
+    assert!(yard.status().contains("lamp"), "{}", yard.status());
+    assert!(
+        yard.content()
+            .tiles
+            .iter()
+            .all(|tile| tile.label_style.text() != "editor_selected")
+    );
+}

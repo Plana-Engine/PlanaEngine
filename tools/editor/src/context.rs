@@ -25,6 +25,7 @@ use crate::layout::Layout;
 use crate::panels::Panels;
 use crate::pointer_drag::PointerDrag;
 use crate::preferences::Preferences;
+use crate::rebuild::Rebuild;
 use crate::selection::Selection;
 use crate::shell::Shell;
 use crate::shell_view::EditorShell;
@@ -69,6 +70,8 @@ pub struct Desk {
     /// The keys that were down at the last press of a mouse button: a click counts them, also when they are let go
     /// before it ends.
     pub keys_at_press: KeySet,
+    /// The left button is held.
+    pub(crate) is_pointer_down: bool,
     /// The last press of the left button was on the page of the Outliner.
     pub(crate) was_pressed_on_outliner: bool,
     /// A person started the play that runs, not an agent.
@@ -81,7 +84,7 @@ pub struct Desk {
     pub window_has_focus: bool,
     /// Where the preferences file went that could not be read.
     pub(crate) broken_preferences: Option<String>,
-    /// The AI of the chat is answering.
+    /// The AI of the chat is answering, or its new code is on the way.
     pub ai_works: bool,
 }
 
@@ -124,6 +127,7 @@ pub struct EditorContext<'a> {
     /// Files that wait to be imported.
     pub(crate) imports: &'a mut FileImports,
     pub(crate) file_windows: &'a mut FileWindows,
+    pub rebuild: &'a mut Rebuild,
     pub(crate) watched_edits: &'a mut WatchedEdits,
     pub(crate) tasks: &'a mut VecDeque<EditorTask>,
 }

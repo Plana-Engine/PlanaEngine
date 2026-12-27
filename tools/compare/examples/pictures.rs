@@ -304,13 +304,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     for (name, from) in scenes.members() {
         let size = |key: &str| from.get(key).as_u32().expect("the size of a picture");
-        // A new one for each, as the first frame of toon characters goes by the exposure of the frame before.
+        // A new one for each, as light probes and the exposure of toon characters come from the frames before.
         let gpu = Gpu::open(GpuConfig {
             validation: true,
-            shaders: shaders(),
+            shaders: shaders().into(),
             pipeline_cache_file: None,
         })?;
         let mut renderer = Renderer::new(gpu)?;
+        renderer.finish_passes(assets.files().as_ref())?;
         let frame_count = from.get("frames").as_u32().unwrap_or(3);
         let bones = from.get("bones");
         let first_bones = from.find("first_bones").unwrap_or(bones);

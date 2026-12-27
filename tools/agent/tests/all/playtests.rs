@@ -97,6 +97,11 @@ fn the_third_person_scenario_hops_onto_the_higher_block() {
         Some(true)
     );
     assert!(number(report.get("SimSec")) > 1.0);
+    let budget = report.get("FrameBudget");
+    for key in ["TargetFrameMs", "TickBudgetMs", "AverageTickMs"] {
+        assert!(number(budget.get(key)) > 0.0, "{key}");
+    }
+    assert!(report.get("Performance").contains("SlowestRecentFrame"));
 }
 
 #[test]

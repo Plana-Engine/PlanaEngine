@@ -210,6 +210,13 @@ struct Spawn {
     look_at: Option<WorldPosition>,
 }
 
+fn add_placement_problems(editor: &WorldEditor, entity: EntityId, answer: &mut Json) {
+    let problems = editor.describe_placement_problems(entity);
+    if !problems.is_empty() {
+        answer.set("PlacementProblems", problems);
+    }
+}
+
 fn spawn(editor: &mut WorldEditor, params: Spawn) -> Result<Json> {
     let uuid = read_new_uuid(&params.uuid)?;
     let primitive = params.primitive.filter(|path| !path.is_empty());
@@ -235,7 +242,9 @@ fn spawn(editor: &mut WorldEditor, params: Spawn) -> Result<Json> {
         "Spawned entity '{}' (uuid={uuid}, alive={count})",
         params.name
     );
-    Ok(describe_entity(world, created))
+    let mut answer = describe_entity(world, created);
+    add_placement_problems(editor, created, &mut answer);
+    Ok(answer)
 }
 
 #[derive(Clone, Debug, Reflect)]
@@ -279,6 +288,9 @@ fn patch(editor: &mut WorldEditor, params: Patch) -> Result<Json> {
             "LiveInstances": instance.live_instance_count,
         };
         answer.set("PrefabInstance", shared);
+    }
+    if changes.moves_entity() {
+        add_placement_problems(editor, entity, &mut answer);
     }
     Ok(answer)
 }
@@ -377,6 +389,7 @@ fn spawn_prefab(editor: &mut WorldEditor, params: SpawnPrefab) -> Result<Json> {
     let mut answer = describe_entity(world, root);
     answer.set("Prefab", params.path);
     answer.set("EntityUuids", entity_uuids);
+    add_placement_problems(editor, root, &mut answer);
     Ok(answer)
 }
 

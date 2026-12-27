@@ -625,6 +625,50 @@ fn a_view_along_an_axis_and_a_step_into_the_selected_entity() {
 }
 
 #[test]
+fn a_file_dropped_on_the_view_is_placed_where_the_pointer_is() {
+    let mut yard = two_boxes();
+    let drop_at = |yard: &mut Yard, at, path: &str| {
+        yard.point(at, false, false, &[]);
+        let mut editor = yard.editor.borrow_mut();
+        editor.act(&mut yard.commands, |cx, panels| {
+            cx.drop_on_viewport(panels, path);
+        });
+    };
+    let count = yard.count_entities();
+    let outliner = yard.middle_of("outliner_rows");
+    drop_at(&mut yard, outliner, LAMP);
+    let on_box = yard.at(LEFT);
+    drop_at(&mut yard, on_box, RIGHT);
+    assert_eq!(yard.count_entities(), count);
+
+    // The box has no collider, and still the lamp lands on its near side.
+    drop_at(&mut yard, on_box, LAMP);
+    let lamp = yard.selected_one();
+    assert!(
+        yard.status().starts_with("Spawned lamp at"),
+        "{}",
+        yard.status()
+    );
+    let from_middle = yard.place_of(&lamp).offset_from(yard.place_of(LEFT)).abs();
+    let farthest = from_middle.x.max(from_middle.y).max(from_middle.z);
+    assert!((farthest - 0.5).abs() < 0.001, "{from_middle:?}");
+
+    drop_at(&mut yard, on_box, "engine://models/crate.glb");
+    let made = yard.selected_one();
+    assert_eq!(yard.name_of(&made), "crate");
+    assert!(yard.has::<Mesh>(&made));
+
+    let count = yard.count_entities();
+    drop_at(&mut yard, on_box, "game://sounds/bell.wav");
+    assert_eq!(yard.count_entities(), count);
+    assert!(
+        yard.status().contains("field of Details"),
+        "{}",
+        yard.status()
+    );
+}
+
+#[test]
 fn every_row_of_the_create_menu_makes_its_entity() {
     let mut yard = look_at(&scene(Vec::new()));
     let names = [
@@ -799,4 +843,26 @@ fn the_game_is_drawn_and_pointed_at_from_the_corner_of_the_view() {
         yard.commands.runtime().game_view_size(),
         Vec2::new(1280.0, 720.0)
     );
+}
+
+#[test]
+fn keys_change_the_play_speed_step_by_step_until_its_ends() {
+    let mut yard = Yard::new();
+    let mut press_to_the_end = |key| {
+        let mut speeds = vec![yard.commands.runtime().play_speed()];
+        loop {
+            yard.press(key, &[KeyCode::LeftControl]);
+            let speed = yard.commands.runtime().play_speed();
+            if speeds.last() == Some(&speed) {
+                return speeds;
+            }
+            speeds.push(speed);
+        }
+    };
+    let slower = press_to_the_end(KeyCode::Minus);
+    assert!(slower[0] == 1.0 && slower.len() > 2);
+    assert!(slower.is_sorted_by(|a, b| a > b) && slower.iter().all(|speed| *speed > 0.0));
+    let faster = press_to_the_end(KeyCode::Equals);
+    assert!(faster.is_sorted_by(|a, b| a < b) && faster.contains(&1.0));
+    assert!(faster.last() > Some(&1.0));
 }

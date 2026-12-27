@@ -1,5 +1,6 @@
 //! The rows of every menu, and the list of all commands to search in.
 
+use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_ui::resources::UiRequestedAction;
 
@@ -209,10 +210,16 @@ fn list_selected_rows(cx: &EditorContext) -> Vec<MenuRow> {
 fn list_content_rows(cx: &EditorContext) -> Vec<MenuRow> {
     let picked = cx.desk.picked_file.clone().unwrap_or_default();
     let kind = find_content_kind(&picked);
-    let opened = picked.clone();
+    let (opened, placed) = (picked.clone(), picked.clone());
     vec![
         MenuRow::new("editor.item.open_file", move |cx, _| cx.open_file(&opened))
             .disabled(kind.is_none_or(|kind| !kind.opens)),
+        MenuRow::new("editor.item.place_file", move |cx, _| {
+            if let Some(place) = cx.find_place_in_view(Vec2::ZERO) {
+                cx.place_content(&placed, place);
+            }
+        })
+        .disabled(kind.is_none_or(|kind| !kind.places)),
         MenuRow::new("editor.item.copy_path", move |cx, _| {
             let clipboard = cx.runtime_mut().platform();
             clipboard.set_clipboard_text(&picked);
@@ -282,7 +289,11 @@ fn list_view_rows(cx: &EditorContext) -> Vec<MenuRow> {
         )
         .starts_group(),
         row(
-            "editor.item.record_viewport",
+            if cx.commands.is_filming() {
+                "editor.item.stop_recording"
+            } else {
+                "editor.item.record_viewport"
+            },
             ShortcutCommand::ToggleRecording,
         ),
     ]
