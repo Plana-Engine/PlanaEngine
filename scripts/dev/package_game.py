@@ -7,7 +7,8 @@
 Builds what a package is made of from the sources as they are now: the game as one program without the tools, the
 cooked assets with compressed textures, the shaders and the licenses. What did not change since the last package is not
 built again. The output must be outside the checkout: a game started inside it also reads the checkout's content, so a
-file missing from the package would not show.
+file missing from the package would not show. Needs cargo-about, and the Slang compiler (slangc) on PATH or in the
+folder that PLANA_SLANG_DIR names.
 """
 
 import argparse
@@ -57,12 +58,28 @@ def build_programs(games: list[str]) -> None:
         shutil.copy2(BUILD.parent / "player" / "shipping" / name, BUILD / name)
 
 
+def build_tools() -> None:
+    """All that `cargo build` makes: a build of single packages has other features and builds every crate anew."""
+    run(["cargo", "build", "--locked", "--release"])
+
+
+def tool(name: str) -> Path:
+    return REPO_ROOT / "target" / "release" / f"{name}{'.exe' if WINDOWS else ''}"
+
+
 def copy_shader_files() -> None:
     """The tables that shaders read, and their licenses."""
     source = REPO_ROOT / "engine" / "render" / "shaders"
     (BUILD / "shaders").mkdir(exist_ok=True)
     for file in [*source.glob("*.dds"), source / "LICENSE.txt"]:
         shutil.copy2(file, BUILD / "shaders" / file.name)
+
+
+def cook_shaders(game: Path) -> None:
+    cooked = BUILD / "shaders" / "cooked"
+    # Neither a shader that no longer exists nor one of another game may stay in the package.
+    shutil.rmtree(cooked, ignore_errors=True)
+    run([tool("plana"), "--cook-shaders", cooked, "--game-content-root", game / "content"])
 
 
 def write_licenses(game: Path) -> None:
@@ -77,16 +94,17 @@ def package_games(games: dict[str, Path], output: Path) -> None:
     if not shutil.which("cargo-about"):
         raise FileNotFoundError("cargo-about, which lists the licenses, is missing: cargo install --locked cargo-about")
     BUILD.mkdir(parents=True, exist_ok=True)
-    cooker = ["cargo", "run", "--locked", "--release", "-p", "plana_cooker", "--"]
     build_programs(list(games))
+    build_tools()
     copy_shader_files()
     contents = [REPO_ROOT / "content", *(game / "content" for game in games.values())]
     for content in contents:
         cooked = BUILD / content.relative_to(REPO_ROOT) / "cooked"
-        run([*cooker, "--content", content, "--output", cooked, "--compress-textures"])
+        run([tool("plana_cooker"), "--content", content, "--output", cooked, "--compress-textures"])
     for name, game in games.items():
+        cook_shaders(game)
         write_licenses(game)
-        run([*cooker, "--package", game, "--input", BUILD, "--output", output / name])
+        run([tool("plana_cooker"), "--package", game, "--input", BUILD, "--output", output / name])
         # Everything that its content names is there.
         run([output / name / f"plana_{name}{'.exe' if WINDOWS else ''}", "--content-check"])
 

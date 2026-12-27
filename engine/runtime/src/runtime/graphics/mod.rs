@@ -333,7 +333,11 @@ impl Runtime {
         }
         graphics.pictures += 1;
         graphics.last_camera = Some(scene.camera);
-        graphics.renderer.draw(&scene, &self.assets, size)
+        let drawn = graphics.renderer.draw(&scene, &self.assets, size);
+        if let Some(extractor) = self.world.service_mut::<RenderExtractor>() {
+            extractor.give_back(scene);
+        }
+        drawn
     }
 
     fn free_assets_of_last_scene(&mut self) {

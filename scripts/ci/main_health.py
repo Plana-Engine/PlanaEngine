@@ -34,9 +34,9 @@ def open_issue() -> dict | None:
 
 
 def failed_tests(log: str) -> list[str]:
-    """The lines of CTest's closing list: `12 - name (Failed)`."""
-    _, _, summary = log.partition("The following tests FAILED:")
-    return re.findall(r"\d+ - (.+ \([^()]*\))", summary)
+    """The lines `test drawing::a_cube ... FAILED` of cargo test and `FAIL: test_a (test_b.B.test_a)` of unittest."""
+    found = re.findall(r" test (\S+) \.\.\. FAILED| (?:FAIL|ERROR): \w+ \((\S+)\)", log)
+    return [rust or python for rust, python in found]
 
 
 def describe(jobs: list[dict], tests: dict[int, list[str]], commits: list[str], run_url: str) -> str:

@@ -3,7 +3,7 @@ module SeaShore;
 import PbrCommon;
 import SceneBindings;
 
-// The waves that run up a beach. water::FindShoreWater (engine/water/src/ShoreWaves.cpp) works out the same heights for
+// The waves that run up a beach. find_shore_water (engine/water/src/shore_waves.rs) works out the same heights for
 // what floats; TestSea compares the two.
 
 static const float GravityMps2 = 9.81;

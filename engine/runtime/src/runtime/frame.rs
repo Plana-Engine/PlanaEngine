@@ -252,6 +252,7 @@ impl Runtime {
     }
 
     fn run_ticks(&mut self, input: &mut InputFrame, span: FrameSpan) -> Result<TicksRun> {
+        self.stats.last_frame_ticks = 0;
         if self.holds_ticks(span) {
             return Ok(TicksRun {
                 alpha: 1.0,
@@ -273,7 +274,6 @@ impl Runtime {
         let catching_up = self.replay.is_catching_up();
         let mut game_sec = 0.0;
         let mut last_tick_sec = 0.0;
-        self.stats.last_frame_ticks = 0;
         let tick_count = self.ticks_this_frame(steps.ticks);
         for tick in 0..tick_count {
             if catching_up && tick > 0 {

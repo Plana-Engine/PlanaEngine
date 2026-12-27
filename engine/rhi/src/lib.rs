@@ -1,6 +1,7 @@
 //! The graphics device: opens it, builds the Slang shaders and names what they read. Passes use `wgpu` itself for the
 //! rest.
 
+mod bind_groups;
 mod device;
 mod gpu_timer;
 mod pipeline_cache;

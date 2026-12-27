@@ -405,6 +405,7 @@ impl Runtime {
 
     pub(super) fn update_ui(&mut self, delta_sec: f64) {
         if self.viewer_camera().enabled {
+            self.stop_ui_videos();
             return;
         }
         let view = self.game_view_size();

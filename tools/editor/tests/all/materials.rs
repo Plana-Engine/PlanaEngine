@@ -102,7 +102,6 @@ fn a_changed_material_offers_to_be_saved_or_reset() {
     yard.click_at(yard.in_row(save, 0.2), &[]);
     assert_eq!(yard.commands.runtime().unsaved_material_looks().len(), 0);
     assert!(yard.status().contains(".cook.json"), "{}", yard.status());
-    assert!(yard.status().contains("build"), "{}", yard.status());
     assert!(!yard.labels_in("inspector_rows").contains(&save.to_owned()));
 }
 

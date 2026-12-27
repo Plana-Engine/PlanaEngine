@@ -12,6 +12,7 @@
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/horror_sample/HorrorSampleModule.h"
 #include "plana/games/showcase/ShowcaseModule.h"
+#include "plana/games/template_3d/Template3dModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -38,6 +39,7 @@ std::unique_ptr<gameplay::IGameModule> MakeGame(const std::string& Name) {
     if (Name == "third_person_sample") return std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
     if (Name == "first_person_sample") return std::make_unique<games::first_person_sample::FirstPersonSampleModule>();
     if (Name == "horror_sample") return std::make_unique<games::horror_sample::HorrorSampleModule>();
+    if (Name == "template_3d") return std::make_unique<games::template_3d::Template3dModule>();
     return nullptr;
 }
 
@@ -64,6 +66,23 @@ void PlaceCamera(render::RenderScene& Scene, const core::Json& Level, u32 Width,
     }
 }
 
+// Leaves out effects, to find out which one makes a difference.
+void TurnOffEffects(render::RenderScene& Scene, const core::Json& Level) {
+    render::RenderPostProcessSettings& Post = Scene.PostProcess;
+    for (const core::Json& Effect : Level["without"].Elements()) {
+        const std::string Name = Text(Effect);
+        if (Name == "reflections") Post.ScreenReflections.Quality = render::ScreenReflectionQuality::Off;
+        if (Name == "gi") Post.Gi.Enabled = false;
+        if (Name == "occlusion") Post.AmbientOcclusion.Enabled = false;
+        if (Name == "ray_traced_shadows") Post.RayTracedShadows = false;
+        if (Name == "local_lights") Scene.LocalLights.clear();
+        if (Name == "decals") Scene.Decals.clear();
+        if (Name == "particles") Scene.ParticleEmitters.clear();
+        if (Name == "volumetrics") Scene.Volumetrics.Enabled = false;
+        if (Name == "reflection_probes") Scene.ReflectionProbes.clear();
+    }
+}
+
 void Draw(const std::string& Root, const std::string& Name, const core::Json& Level, const std::string& Out) {
     const auto Started = std::chrono::steady_clock::now();
     const std::string GameName = Text(Level["game"]);
@@ -83,15 +102,6 @@ void Draw(const std::string& Root, const std::string& Name, const core::Json& Le
     const std::unique_ptr<gameplay::IGameModule> Game = MakeGame(GameName);
     runtime::Runtime Engine;
     Check(Engine.Initialize(Config, Game.get()));
-    if (const u64 Ticks = Level["ticks"].AsU64().value_or(0); Ticks > 0) {
-        (void)Engine.StepFrames(Ticks);
-    }
-    const render_extract::RenderExtractOptions Options{.CommitMotionHistory = true, .WaitForAssets = true};
-    // The first one has nothing that moved since the frame before.
-    (void)Engine.BuildWorldRenderScene(Options);
-    render::RenderScene Scene = Engine.BuildWorldRenderScene(Options);
-    PlaceCamera(Scene, Level, Width, Height);
-
     render::Renderer Renderer;
     Check(Renderer.Initialize({
         .Width = Width,
@@ -101,10 +111,24 @@ void Draw(const std::string& Root, const std::string& Name, const core::Json& Le
         .Files = &Engine.GetVfs(),
         .Assets = &Engine.GetAssetManager(),
     }));
-    for (u32 Frame = 0; Frame < *Level["frames"].AsU32(); ++Frame) {
-        Renderer.SetRenderScene(Scene);
-        Check(Renderer.RenderFrame(true));
+    const auto Extract = [&] { return Engine.BuildWorldRenderScene({.CommitMotionHistory = true, .WaitForAssets = true}); };
+    const auto DrawFrames = [&](u32 FrameCount) {
+        render::RenderScene Scene = Extract();
+        PlaceCamera(Scene, Level, Width, Height);
+        TurnOffEffects(Scene, Level);
+        for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+            Renderer.SetRenderScene(Scene);
+            Check(Renderer.RenderFrame(true));
+        }
+    };
+    // Each tick is drawn, as particles and accumulated light go on from frame to frame.
+    for (u32 Tick = 0; Tick < Level["ticks"].AsU32().value_or(0); ++Tick) {
+        DrawFrames(1);
+        (void)Engine.StepFrames(1);
     }
+    // The first one has things that moved since the frame before.
+    (void)Extract();
+    DrawFrames(*Level["frames"].AsU32());
     render::ImageRgba8 Image;
     if (!Renderer.ReadLastFrameImage(Image) || !render::SavePng(Out + "/" + Name + ".png", Image, "")) {
         std::fprintf(stderr, "ERROR no picture of '%s'\n", Name.c_str());

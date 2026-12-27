@@ -14,6 +14,7 @@ mod humanoid;
 mod ies;
 mod imports;
 mod material_files;
+mod mesh_emission;
 mod mesh_lods;
 mod mesh_tangents;
 mod mmd_rig;
@@ -24,6 +25,7 @@ mod skinned_mesh_space;
 mod sounds;
 mod terrain;
 mod textures;
+mod toon_materials;
 mod vmd;
 mod vrm_metadata;
 mod water_flow;
@@ -83,7 +85,7 @@ impl ContentFolder {
 
     fn try_cook_model(&self, input: &Path, key: &str) -> Result<GltfCookSummary> {
         let options = GltfCookOptions {
-            key: key.to_owned(),
+            key: Some(key.to_owned()),
             ..GltfCookOptions::default()
         };
         cook_gltf_file(input, &self.cooked(), &options)

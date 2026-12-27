@@ -150,7 +150,7 @@ impl CookedImages {
             cook_image_file(
                 &content.join(image),
                 &folder.join("cooked"),
-                &key,
+                Some(&key),
                 false,
                 true,
             )
@@ -482,6 +482,30 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
     let puddle = light_at(1.0);
     assert!(puddle.0 > dry.0, "{puddle:?}, {dry:?}");
     assert!(puddle.1 < dry.1, "{puddle:?}, {dry:?}");
+    assert_no_complaints();
+}
+
+#[test]
+fn a_decal_waits_for_its_texture() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let mut scene = sunlit_shapes();
+    let without = draw(&mut renderer, &assets, &scene, 1);
+    scene.decals = vec![Decal {
+        up: Vec3::FORWARD,
+        forward: -Vec3::UP,
+        half_extents_m: Vec3::new(20.0, 20.0, 5.0),
+        wetness_ratio: 1.0,
+        base_color_texture: Some(AssetPath::from_text("engine://decals/missing.png")),
+        ..Default::default()
+    }];
+    let waiting = draw(&mut renderer, &assets, &scene, 1);
+    assert_eq!(waiting.rgba8, without.rgba8);
+    scene.decals[0].base_color_texture = None;
+    let shown = draw(&mut renderer, &assets, &scene, 1);
+    assert_ne!(shown.rgba8, without.rgba8);
     assert_no_complaints();
 }
 

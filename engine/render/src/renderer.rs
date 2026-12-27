@@ -6,7 +6,6 @@ use plana_asset::texture::Texture;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Vec3, safe_normalize};
 use plana_core::ui_draw::UiDrawList;
 use plana_platform::files::Files;
 use plana_rhi::wgpu;
@@ -318,7 +317,8 @@ impl Renderer {
         let Some(world) = &mut self.passes.world else {
             return Ok(false);
         };
-        let camera = scene.camera;
+        let view = FrameView::new(scene, self.targets.size, None);
+        let camera = view.camera;
         self.assets.begin_frame(&scene.material_overrides);
         let mut slots = SlotFinder {
             assets: &mut self.assets,
@@ -332,10 +332,10 @@ impl Renderer {
             scene,
             camera,
             previous_camera: camera.world_origin,
-            picture_height: self.targets.size.1,
+            picture_height: view.size.1,
             sight: Sight {
-                camera: Frustum::new(&camera.camera_relative_view_projection()),
-                to_sun: safe_normalize(scene.direction_to_sun, Vec3::UP),
+                camera: Frustum::new(&view.view_projection),
+                to_sun: view.to_sun,
                 lights_with_shadows: Vec::new(),
                 reaches_everything: true,
             },

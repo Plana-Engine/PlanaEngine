@@ -47,7 +47,7 @@ fn key_start_of(content: &Path) -> &'static str {
 /// `cook` cooks a file to a key and returns the other files it read.
 pub fn cook_content(
     options: &ContentCook,
-    cook: impl Fn(&Path, &str) -> std::result::Result<Vec<String>, String> + Sync,
+    cook: impl Fn(&Path, &str) -> Result<Vec<String>> + Sync,
 ) -> Result<ContentCookSummary> {
     let content = &std::path::absolute(options.content)
         .map_err(|error| cannot_read(options.content, &error))?;
@@ -64,18 +64,22 @@ pub fn cook_content(
         .partition(|file| file.ends_with(WATER_FLOW_SUFFIX) || file.ends_with(SEA_SHORE_SUFFIX));
 
     let mut record = Record::read(options)?;
-    let has_manifest = manifest_path_in(options.output).is_file();
-    let is_source_gone = record.sources.keys().any(|source| !files.contains(source));
-    if options.force || is_source_gone || !has_manifest {
-        // The manifest does not say which of its assets came from a removed source, so a new one is made.
-        _ = std::fs::remove_file(manifest_path_in(options.output));
-        update_manifest(options.output, |_| {})?;
+    if options.force || !manifest_path_in(options.output).is_file() {
         record.sources.clear();
     }
+    let known = std::mem::take(&mut record.known);
+    let gone: Vec<String> = known.difference(&files).cloned().collect();
+    // Assets of no known source stay: somebody cooked them on their own.
+    update_manifest(options.output, |manifest| {
+        for source in &gone {
+            remove_assets_of(manifest, &format!("{key_start}{source}"));
+        }
+    })?;
+    record.sources.retain(|source, _| files.contains(source));
 
     let mut errors: Vec<String> = Vec::new();
     let mut cook_all = |sources: Vec<&String>, record: &mut Record| {
-        let cook_one = |source: &&String| {
+        let cook_one = |source: &&String| -> Result<(String, ReadFiles)> {
             let file = content.join(source);
             // Noted before the cook, so that a write during it counts as a change.
             let mut read = files_beside(content, source, &files);
@@ -91,7 +95,7 @@ pub fn cook_content(
         for result in results {
             match result {
                 Ok((source, read)) => _ = record.sources.insert(source, read),
-                Err(error) => errors.push(error),
+                Err(error) => errors.push(error.message),
             }
         }
         sources.len()
@@ -105,7 +109,7 @@ pub fn cook_content(
     };
     tried += cook_all(changed_waters, &mut record);
 
-    if tried > 0 {
+    if tried > 0 || !gone.is_empty() {
         record.write(options.output)?;
     }
     let source_count = others.len() + waters.len();
@@ -122,6 +126,16 @@ pub fn cook_content(
     })
 }
 
+/// Every asset has the key of its source, or one below it: a model's meshes, materials and clips.
+fn remove_assets_of(manifest: &mut Json, source_key: &str) {
+    for table in ["Assets", "Models"] {
+        manifest.entry(table).members_mut().retain(|key, _| {
+            let rest = key.strip_prefix(source_key);
+            !rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        });
+    }
+}
+
 /// The files one cook read, by their path in the content folder, as they were. `None` for one that it would have read
 /// if it existed.
 type ReadFiles = BTreeMap<String, Option<FileStamp>>;
@@ -130,6 +144,8 @@ struct Record {
     /// Another cooker, or another way to cook, makes other files of the same sources.
     cooker: String,
     sources: BTreeMap<String, ReadFiles>,
+    /// The sources of the last cook, whichever cooker did it.
+    known: BTreeSet<String>,
 }
 
 impl Record {
@@ -143,6 +159,7 @@ impl Record {
         let cooker = format!("{:016x}{compressed}", hash_bytes64(&read_file(&program)?));
         let mut sources = BTreeMap::new();
         let last = read_json_file(&options.output.join(RECORD_FILE)).unwrap_or_default();
+        let known = last.get("Sources").members().keys().cloned().collect();
         if last.str_or("Cooker", "") == cooker {
             for (source, files) in last.get("Sources").members() {
                 let files = files.members().iter();
@@ -150,7 +167,11 @@ impl Record {
                 sources.insert(source.clone(), files.collect());
             }
         }
-        Ok(Self { cooker, sources })
+        Ok(Self {
+            cooker,
+            sources,
+            known,
+        })
     }
 
     /// Whether the last cook of the source read the files as they are now.

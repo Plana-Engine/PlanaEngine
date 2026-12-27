@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/capture/motion_judge.py and the modules it uses (CTest `plana_motion_judge_test`): a motion like
+"""Test for scripts/capture/motion_judge.py and the modules it uses: a motion like
 the reference scores as human, sliding and pops do not, and a move nobody recorded is named. Needs numpy and Pillow
 (CI's Linux jobs install them); does not run the engine."""
 

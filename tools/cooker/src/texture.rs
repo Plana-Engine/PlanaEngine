@@ -16,7 +16,6 @@ use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, PixelFormat, TextureHeader, chunk};
 use crate::ies;
 use crate::sidecar::parse_image_cook_sidecar;
-use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::lower_extension;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -533,7 +532,16 @@ pub fn cook_decoded_texture(
             TextureSemantic::BaseColorSrgb | TextureSemantic::EmissiveSrgb
         );
     let is_normal_map = semantic == TextureSemantic::NormalMapLinear;
-    let format = pixel_format(is_hdr, is_srgb, semantic, compress_blocks);
+    // Graphics cards take blocks only for images of whole blocks.
+    let has_whole_blocks = [width, height]
+        .iter()
+        .all(|texels| texels.is_multiple_of(BLOCK_TEXELS as u32));
+    let format = pixel_format(
+        is_hdr,
+        is_srgb,
+        semantic,
+        compress_blocks && has_whole_blocks,
+    );
     let mip_levels = if has_mipmaps {
         Size { width, height }.mip_count()
     } else {
@@ -633,23 +641,16 @@ pub struct ImageCookSummary {
 pub fn cook_image_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     force: bool,
     compress_blocks: bool,
 ) -> Result<ImageCookSummary> {
-    if !key.is_empty() {
-        check_asset_key(key)?;
-    }
+    let key = files::choose_key(key, "textures", input)?;
     let source = read_file(input).context("cannot open image")?;
     let semantic = read_image_semantic(input)?;
     let extension = lower_extension(input);
     let texture = cook_image_source(&source, &extension, semantic, compress_blocks)
         .context(path_text(input))?;
-    let key = if key.is_empty() {
-        format!("engine://textures/{}", files::file_name_text(input))
-    } else {
-        key.to_owned()
-    };
     let file = files::write_cooked_asset(output, &key, AssetKind::Texture, &texture.cooked, force)?;
     Ok(ImageCookSummary {
         key,

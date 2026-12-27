@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/capture/encode_movie.py (CTest `plana_encode_movie_test`): reads movie.json of a plana --write-movie
+"""Test for scripts/capture/encode_movie.py: reads movie.json of a plana --write-movie
 folder and builds the ffmpeg command. Standard library only; does not run ffmpeg or the engine."""
 
 import json

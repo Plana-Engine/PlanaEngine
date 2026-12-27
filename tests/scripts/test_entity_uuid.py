@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Test for scripts/content/entity_uuid.py: the uuid of an entity without "uuid" in its file is
-core::Uuid::FromName(name).
+Uuid::from_name(name).
 
-The expected texts come from the engine (tests/world/TestSceneSerializer.cpp checks the first one there too).
+The expected texts come from the engine (engine/world/tests/all checks the first one there too).
 """
 
 import os

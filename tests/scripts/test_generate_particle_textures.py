@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/content/generate_particle_textures.py (CTest `plana_generate_particle_textures_test`): every texture
+"""Test for scripts/content/generate_particle_textures.py: every texture
 the generator lists is committed under content/particles/textures, the tiling noise repeats, and small builds return
 images of the asked size. Standard library only; writes nothing."""
 

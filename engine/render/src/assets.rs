@@ -87,11 +87,11 @@ impl GpuAssets {
         }
     }
 
-    /// Something that this frame needs is still loading, or has to wait for the next frame.
     pub fn has_uploaded(&self) -> bool {
         self.budget.frame_bytes > 0
     }
 
+    /// Something that this frame needs is still loading, or has to wait for the next frame.
     pub fn has_assets_left(&self) -> bool {
         self.budget.has_assets_left
     }
@@ -234,14 +234,15 @@ pub struct SlotFinder<'a> {
 }
 
 impl SlotFinder<'_> {
-    pub fn texture<K: PathKind>(&mut self, path: Option<&AssetPath<K>>) -> f32 {
+    /// None while the texture is not on the GPU.
+    pub fn texture<K: PathKind>(&mut self, path: Option<&AssetPath<K>>) -> Option<f32> {
         let Some(path) = path else {
-            return 0.0;
+            return Some(0.0);
         };
         let urgency = Urgency::WhenReady;
         self.assets
             .texture(self.gpu, self.manager, path.as_str(), urgency)
-            .map_or(0.0, slot_of)
+            .map(slot_of)
     }
 
     /// None when the GPU cannot hold the banks.

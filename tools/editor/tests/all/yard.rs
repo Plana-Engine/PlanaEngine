@@ -168,7 +168,7 @@ impl Yard {
                 copy_folder(&engine.join(part), &own.join(part));
             }
             let options = GltfCookOptions {
-                key: TOON_KIT.to_owned(),
+                key: Some(TOON_KIT.to_owned()),
                 ..GltfCookOptions::default()
             };
             let model = own.join(TOON_KIT.trim_start_matches("engine://"));

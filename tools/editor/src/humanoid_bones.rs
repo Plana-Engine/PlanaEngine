@@ -235,12 +235,7 @@ impl HumanoidBones {
         let Ok(saved) = cx.invoke("humanoid_set_bones", &params) else {
             return;
         };
-        let told = if model.starts_with("engine://") {
-            "editor.bones.saved_engine"
-        } else {
-            "editor.bones.saved_game"
-        };
-        cx.say_with(told, [("file", saved.get("File").clone())]);
+        cx.say_with("editor.bones.saved", [("file", saved.get("File").clone())]);
         self.inspected = None;
     }
 }

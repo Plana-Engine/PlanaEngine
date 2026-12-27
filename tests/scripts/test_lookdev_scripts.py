@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for the look-dev scripts (CTest `plana_lookdev_scripts_test`).
+"""Test for the look-dev scripts.
 
 Checks that the committed look-dev kit is exactly what its generator writes (so a hand edit or a generator change
 without regenerating fails here), that lookdev_capture.py builds one capture per

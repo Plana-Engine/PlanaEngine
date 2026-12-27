@@ -20,7 +20,7 @@ const STAR: &str = "particles/textures/sparkle_star.png";
 const STAR_KEY: &str = "engine://particles/textures/sparkle_star.png";
 
 fn cook_image(folder: &ContentFolder, input: &Path, key: &str) -> Result<ImageCookSummary> {
-    cook_image_file(input, &folder.cooked(), key, false, false)
+    cook_image_file(input, &folder.cooked(), Some(key), false, false)
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn an_image_becomes_a_texture_under_its_key() {
 
     let summary = cook_image(&folder, &source, STAR_KEY).unwrap();
     assert_eq!((summary.width, summary.height), (64, 64));
-    let again = cook_image(&folder, &source, "").unwrap();
+    let again = cook_image_file(&source, &folder.cooked(), None, false, false).unwrap();
     assert_eq!(again.key, "engine://textures/sparkle_star.png");
     assert!(again.file.skipped_up_to_date);
     let no_root = cook_image(&folder, &source, "textures/sparkle_star");
@@ -66,7 +66,7 @@ fn a_game_has_cooked_files_of_its_own_next_to_the_engines() {
     let source = content().join(STAR);
     cook_image(&folder, &source, STAR_KEY).unwrap();
     let game_cooked = folder.path("game/cooked");
-    cook_image_file(&source, &game_cooked, "game://ui/star", false, false).unwrap();
+    cook_image_file(&source, &game_cooked, Some("game://ui/star"), false, false).unwrap();
 
     let assets = folder.assets();
     assets
@@ -107,7 +107,15 @@ fn files_that_differ_only_in_their_extension_have_each_its_own_sidecar() {
 fn a_compressed_cook_keeps_an_image_of_unrelated_channels_uncompressed_and_linear() {
     let folder = ContentFolder::new();
     let source = folder.copy(STAR, "noise.png");
-    let cook = || cook_image_file(&source, &folder.cooked(), "engine://noise", false, true);
+    let cook = || {
+        cook_image_file(
+            &source,
+            &folder.cooked(),
+            Some("engine://noise"),
+            false,
+            true,
+        )
+    };
 
     let sidecar = folder.write("noise.png.cook.json", r#"{"UnrelatedChannel": true}"#);
     let error = assert_fails(cook(), "UnrelatedChannel");
@@ -136,7 +144,7 @@ fn cook_compressed(image: &DecodedImage, semantic: TextureSemantic) -> (TextureH
 fn a_compressed_cook_stores_color_as_bc7_normals_as_bc5_and_hdr_as_half_floats() {
     let folder = ContentFolder::new();
     let source = content().join(STAR);
-    cook_image_file(&source, &folder.cooked(), STAR_KEY, false, true).unwrap();
+    cook_image_file(&source, &folder.cooked(), Some(STAR_KEY), false, true).unwrap();
     let star = folder.load::<Texture>(STAR_KEY);
     assert_eq!(star.header.pixel_format, PixelFormat::Bc7Srgb);
     assert_eq!(star.mips.len(), 7);
@@ -164,9 +172,8 @@ fn a_compressed_cook_stores_color_as_bc7_normals_as_bc5_and_hdr_as_half_floats()
     assert_eq!(bytes[..8], halves.concat());
 }
 
-/// No multiple of 4, so the last blocks reach past the edge.
-const WIDTH: usize = 30;
-const HEIGHT: usize = 21;
+const WIDTH: usize = 28;
+const HEIGHT: usize = 20;
 
 /// Cooks a gradient, decodes its blocks and returns the largest difference in the first channels.
 fn measure_block_error(
@@ -189,10 +196,10 @@ fn measure_block_error(
     let (header, bytes) = cook_compressed(&image, semantic);
     assert_eq!(header.pixel_format, format);
     let blocks = bytes.as_chunks::<16>().0;
-    assert_eq!(blocks.len(), WIDTH.div_ceil(4) * HEIGHT.div_ceil(4));
+    assert_eq!(blocks.len(), WIDTH / 4 * HEIGHT / 4);
     let mut worst = 0;
     for ((x, y), source) in places.zip(&texels) {
-        let decoded = decode(&blocks[y / 4 * WIDTH.div_ceil(4) + x / 4])[y % 4 * 4 + x % 4];
+        let decoded = decode(&blocks[y / 4 * (WIDTH / 4) + x / 4])[y % 4 * 4 + x % 4];
         for channel in 0..channels {
             worst = worst.max(decoded[channel].abs_diff(source[channel]));
         }
@@ -226,6 +233,23 @@ fn blocks_decode_to_the_image_that_they_were_made_from() {
         },
     );
     assert!(normals <= 4, "{normals}");
+}
+
+#[test]
+fn an_image_that_is_no_whole_number_of_blocks_stays_uncompressed() {
+    for (width, height, expected) in [
+        (8, 4, PixelFormat::Bc7Srgb),
+        (6, 4, PixelFormat::Rgba8Srgb),
+        (8, 1, PixelFormat::Rgba8Srgb),
+    ] {
+        let image = DecodedImage {
+            width,
+            height,
+            pixels: Pixels::Rgba8(vec![255; (width * height * 4) as usize]),
+        };
+        let (header, _) = cook_compressed(&image, TextureSemantic::BaseColorSrgb);
+        assert_eq!(header.pixel_format, expected, "{width}x{height}");
+    }
 }
 
 #[test]

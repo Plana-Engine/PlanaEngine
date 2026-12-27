@@ -5,6 +5,7 @@ mod characters;
 mod color_lut;
 mod graphics_quality;
 mod landscape;
+mod light_sources;
 mod look;
 mod motion_history;
 mod post_process_volume;
