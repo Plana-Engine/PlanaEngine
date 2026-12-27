@@ -105,18 +105,13 @@ fn describe_frames(cx: &EditorContext, frames: &FrameTimes, long_ms: f64) -> Edi
     line(cx.text_with("editor.profiler.frame", values))
 }
 
-fn break_down(
-    cx: &EditorContext,
-    frame: &TimedFrame,
-    title: &str,
-    rows: &mut Vec<EditorReportItem>,
-) {
+fn break_down(cx: &EditorContext, frame: &TimedFrame, title: &str) -> Vec<EditorReportItem> {
     let values = [
         ("frame", frame.number.into()),
         ("ms", show_ms(frame.wall_ms)),
         ("ticks", frame.ticks.into()),
     ];
-    rows.push(line(cx.text_with(title, values)));
+    let mut rows = vec![line(cx.text_with(title, values))];
     for &(name, stage) in SystemStage::ALL {
         let ms = frame.stage_ms(stage);
         rows.push(EditorReportItem {
@@ -131,15 +126,16 @@ fn break_down(
     for (name, ms) in frame.slowest_systems.iter().flatten() {
         rows.push(line(format!("  {name} : {ms:.3} ms")));
     }
+    rows
 }
 
-fn list_systems(cx: &EditorContext, rows: &mut Vec<EditorReportItem>) {
-    rows.push(muted(columns([
+fn list_systems(cx: &EditorContext) -> Vec<EditorReportItem> {
+    let mut rows = vec![muted(columns([
         cx.text("editor.profiler.system"),
         cx.text("editor.profiler.total_ms"),
         cx.text("editor.profiler.average_ms"),
         cx.text("editor.profiler.longest_ms"),
-    ])));
+    ]))];
     let systems = cx.runtime().systems_by_total_time();
     for (system, timing) in systems.into_iter().take(LISTED_SYSTEMS) {
         rows.push(columns([
@@ -149,6 +145,7 @@ fn list_systems(cx: &EditorContext, rows: &mut Vec<EditorReportItem>) {
             format!("{:.3}", timing.max_ms),
         ]));
     }
+    rows
 }
 
 fn draw_graph(shown: &[&TimedFrame], picked: Option<u64>, long_ms: f64) -> Vec<EditorBarItem> {
@@ -167,15 +164,16 @@ fn draw_graph(shown: &[&TimedFrame], picked: Option<u64>, long_ms: f64) -> Vec<E
     bars.collect()
 }
 
-fn list_gpu_passes(cx: &EditorContext, rows: &mut Vec<EditorReportItem>) {
+fn list_gpu_passes(cx: &EditorContext) -> Vec<EditorReportItem> {
     let Some(times) = cx.runtime().gpu_times() else {
-        return;
+        return Vec::new();
     };
     let title = cx.text_with("editor.profiler.gpu", [("ms", show_ms(times.frame_ms))]);
-    rows.push(muted(line(title)));
+    let mut rows = vec![muted(line(title))];
     for pass in &times.passes {
         rows.push(line(format!("  {} : {:.3} ms", pass.pass, pass.ms)));
     }
+    rows
 }
 
 impl Performance {
@@ -224,12 +222,12 @@ impl Panel for Performance {
                 label: cx.text("editor.profiler.show_slowest"),
                 ..EditorReportItem::default()
             });
-            break_down(cx, frame, "editor.profiler.picked_frame", &mut rows);
+            rows.extend(break_down(cx, frame, "editor.profiler.picked_frame"));
         } else if let Some(frame) = frames.slowest_recent() {
-            break_down(cx, frame, "editor.profiler.slowest_frame", &mut rows);
+            rows.extend(break_down(cx, frame, "editor.profiler.slowest_frame"));
         }
-        list_systems(cx, &mut rows);
-        list_gpu_passes(cx, &mut rows);
+        rows.extend(list_systems(cx));
+        rows.extend(list_gpu_passes(cx));
         let view = cx.shell.view::<EditorProfiler>();
         view.frame_bars = bars;
         view.rows = rows;

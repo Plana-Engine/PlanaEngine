@@ -83,7 +83,7 @@ Hold every change against these; cite rules by slug.
   A panic is for a mistake in our own code.
 - **Say it in the type** (`say-it-in-the-type`):
   - A function returns what it reads; it does not fill a `&mut` target.
-  - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty path, `u32::MAX` or `-1`; convert where a file is read or written.
+  - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty text or path, `0`, `u32::MAX` or `-1`; convert where a file is read or written.
   - A value that counts only when a `bool` is set, or only for some kinds, goes into an `Option` or an enum with data.
   - No `bool` parameter that a caller cannot read; use an enum or two functions.
   - Values that belong together are one list of structs, not lists side by side; a group of fixed size is an array.

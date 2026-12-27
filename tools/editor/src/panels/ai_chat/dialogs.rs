@@ -82,7 +82,7 @@ impl AiChat {
     pub(super) fn ask_for_mode(&mut self, cx: &mut EditorContext) {
         let current = self.chat.current_mode_id();
         let choices = self.chat.modes().iter().map(|mode| {
-            let is_selected = mode.id == current;
+            let is_selected = current == Some(mode.id.as_str());
             let id = mode.id.clone();
             DialogChoice {
                 label: mode.name.clone(),

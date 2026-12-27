@@ -280,20 +280,18 @@ fn describe_download(
 ) -> String {
     const MEGABYTE: u64 = 1_000_000;
     let name = ("name", progress.name.as_str().into());
-    if progress.total_bytes == 0 {
-        if progress.name.is_empty() {
-            cx.text("editor.chat.downloading")
-        } else {
-            cx.text_with("editor.chat.downloading_agent", [name])
+    match progress.total_bytes {
+        None => cx.text_with("editor.chat.downloading_agent", [name]),
+        Some(total) if total == progress.downloaded_bytes => {
+            cx.text_with("editor.chat.unpacking_agent", [name])
         }
-    } else if progress.downloaded_bytes == progress.total_bytes {
-        cx.text_with("editor.chat.unpacking_agent", [name])
-    } else {
-        let done = progress.downloaded_bytes / MEGABYTE;
-        let total = (progress.total_bytes / MEGABYTE).max(1);
-        cx.text_with(
-            "editor.chat.downloading_amount",
-            [name, ("done", done.into()), ("total", total.into())],
-        )
+        Some(total) => {
+            let done = progress.downloaded_bytes / MEGABYTE;
+            let total = (total / MEGABYTE).max(1);
+            cx.text_with(
+                "editor.chat.downloading_amount",
+                [name, ("done", done.into()), ("total", total.into())],
+            )
+        }
     }
 }
