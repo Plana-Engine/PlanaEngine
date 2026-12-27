@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["engine/core", "engine/core/derive", "engine/platform", "engine/world", "tools/cooker"]
+members = ["engine/asset", "engine/core", "engine/core/derive", "engine/platform", "engine/world", "tools/cooker"]
+exclude = ["trials"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,9 +10,11 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+plana_asset = { path = "engine/asset" }
 plana_core = { path = "engine/core" }
 plana_derive = { path = "engine/core/derive" }
 plana_platform = { path = "engine/platform" }
+plana_world = { path = "engine/world" }
 
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
 log = "0.4"
