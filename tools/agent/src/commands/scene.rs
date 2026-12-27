@@ -290,7 +290,7 @@ fn list_changes(commands: &EditorCommands, _: Nothing) -> Result<Json> {
         item
     });
     Ok(json_object! {
-        "ScenePath": runtime.scene_path().unwrap_or_default(),
+        "ScenePath": runtime.scene_path(),
         "Entities": entities.collect::<Vec<_>>(),
     })
 }

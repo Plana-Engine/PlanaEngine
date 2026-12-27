@@ -712,7 +712,7 @@ impl Session {
             "Role": if self.is_host() { "Host" } else { "Client" },
             "State": self.state().name(),
             "LocalPeer": self.local_peer(),
-            "Scene": self.scene.as_ref().map_or("", |scene| scene.path.as_str()),
+            "Scene": self.scene.as_ref().map(|scene| scene.path.as_str()),
             "Players": players.collect::<Vec<_>>(),
             "Connections": connections.collect::<Vec<_>>(),
         };
