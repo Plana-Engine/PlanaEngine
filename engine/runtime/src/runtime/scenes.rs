@@ -198,6 +198,8 @@ impl Runtime {
         load_scene_with(&mut self.world, &edited.scene, &|world| {
             apply_instance_edits(world, &edited.instance_edits)
         })?;
+        // A scene made empty has no player until it is played.
+        let players_join = path.is_some() || save.is_some();
         self.spawn_preview_stage(path.as_deref().unwrap_or_default());
         if let Some(save) = save {
             restore_save(&mut self.world, save, &self.local_persons);
@@ -220,13 +222,16 @@ impl Runtime {
         self.loaded_save = None;
         self.simulation.started = false;
         self.simulation.moved_ticks = 0;
+        self.simulation.ticked_since_load = false;
         self.recorder.start_with_next_tick();
         self.forget_derived_state();
         self.forget_what_was_shown();
         release_sounds(&mut self.world, Release::SoundsOfScene);
         restart_sound_randomness(&mut self.world);
-        for slot in 0..self.local_players {
-            self.join_local_player(slot);
+        if players_join {
+            for slot in 0..self.local_players {
+                self.join_local_player(slot);
+            }
         }
         self.enter_multiplayer_scene();
         self.warn_about_missing_game();

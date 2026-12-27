@@ -243,6 +243,8 @@ pub struct FastRestartRun {
     pub unsaved_particle_effects: Json,
     /// Material path to its fields as edited.
     pub unsaved_materials: Json,
+    /// What the systems were asked for and did not take yet, as `World::waiting_requests_to_json` gives it.
+    pub waiting_requests: Json,
 }
 
 impl Default for FastRestartRun {
@@ -257,6 +259,7 @@ impl Default for FastRestartRun {
             unsaved_tuning: Json::object(),
             unsaved_particle_effects: Json::object(),
             unsaved_materials: Json::object(),
+            waiting_requests: Json::Array(Vec::new()),
         }
     }
 }
@@ -283,6 +286,7 @@ impl FastRestartRun {
             self.unsaved_particle_effects.clone(),
         );
         root.set("UnsavedMaterials", self.unsaved_materials.clone());
+        root.set("WaitingRequests", self.waiting_requests.clone());
     }
 
     fn read(reader: &JsonObjectReader) -> Result<Self> {
@@ -314,6 +318,7 @@ impl FastRestartRun {
             unsaved_tuning: object("UnsavedTuning"),
             unsaved_particle_effects: object("UnsavedParticleEffects"),
             unsaved_materials: object("UnsavedMaterials"),
+            waiting_requests: reader.find("WaitingRequests").cloned().unwrap_or_default(),
         })
     }
 }
