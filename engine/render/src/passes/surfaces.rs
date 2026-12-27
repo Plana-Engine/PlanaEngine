@@ -8,7 +8,7 @@ use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, TargetTexture};
 
 use super::culling::Culling;
 use super::{SharedGroups, color_attachment};
-use crate::draw_lists::{DrawList, SurfaceKind};
+use crate::draw_lists::{DrawList, Moment, SurfaceKind};
 use crate::geometry::Geometry;
 use crate::gpu_types::{
     GpuInstanceData, PASS_FLAG_APPLY_FOG, PASS_FLAG_NO_SCENE_DEPTH,
@@ -56,6 +56,8 @@ pub struct SurfaceDraws<'a> {
     pub geometry: &'a Geometry,
     pub culling: &'a Culling,
     pub instances: &'a Instances,
+    /// Nothing is listed late without occlusion culling.
+    pub has_late: bool,
 }
 
 impl Surfaces {
@@ -99,17 +101,24 @@ impl Surfaces {
         shared: &SharedGroups,
         draws: &SurfaceDraws<'_>,
         targets: &SurfaceTargets,
+        moment: Moment,
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("depth"),
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &targets.depth.view,
                 depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
+                    load: match moment {
+                        Moment::Early => wgpu::LoadOp::Clear(1.0),
+                        Moment::Late => wgpu::LoadOp::Load,
+                    },
                     store: wgpu::StoreOp::Store,
                 }),
                 stencil_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0),
+                    load: match moment {
+                        Moment::Early => wgpu::LoadOp::Clear(0),
+                        Moment::Late => wgpu::LoadOp::Load,
+                    },
                     store: wgpu::StoreOp::Store,
                 }),
             }),
@@ -120,7 +129,7 @@ impl Surfaces {
             pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
             ..Default::default()
         };
-        draws.draw_kinds(&mut pass, shared, &constants, |kind| {
+        draws.draw_kinds(&mut pass, shared, &constants, &[moment], |kind| {
             let pipelines = if kind.cut_out {
                 self.shaders.ordinary.get(SurfaceUse::Depth)
             } else {
@@ -128,6 +137,9 @@ impl Surfaces {
             };
             pipelines.get(kind.double_sided)
         });
+        if moment == Moment::Late {
+            return;
+        }
         for draw in draws.instances.custom_opaque() {
             let pipeline = self.pipeline_of(draw, SurfaceUse::Depth);
             draws.draw_single(&mut pass, shared, pipeline, draw, constants);
@@ -161,7 +173,7 @@ impl Surfaces {
             pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
             ..Default::default()
         };
-        draws.draw_kinds(&mut pass, shared, &constants, |kind| {
+        draws.draw_kinds(&mut pass, shared, &constants, draws.moments(), |kind| {
             let pipelines = self.shaders.ordinary.get(SurfaceUse::NormalRoughness);
             pipelines.get(kind.double_sided)
         });
@@ -195,7 +207,7 @@ impl Surfaces {
         });
         draws.geometry.set_on(&mut pass);
         let constants = PbrPushConstants::default();
-        draws.draw_kinds(&mut pass, shared, &constants, |kind| {
+        draws.draw_kinds(&mut pass, shared, &constants, draws.moments(), |kind| {
             let pipelines = self.shaders.ordinary.get(SurfaceUse::lit(kind.toon));
             pipelines.get(kind.double_sided)
         });
@@ -273,18 +285,29 @@ impl SurfaceTargets {
 }
 
 impl SurfaceDraws<'_> {
+    fn moments(&self) -> &'static [Moment] {
+        if self.has_late {
+            &[Moment::Early, Moment::Late]
+        } else {
+            &[Moment::Early]
+        }
+    }
+
     fn draw_kinds<'p>(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         shared: &SharedGroups,
         constants: &PbrPushConstants,
+        moments: &[Moment],
         pipeline: impl Fn(SurfaceKind) -> &'p RenderPipeline,
     ) {
         for (kind, present) in SurfaceKind::all().zip(self.instances.has_kind) {
             if present {
                 shared.set_for_drawing(pass, pipeline(kind));
                 pass.set_immediates(0, bytemuck::bytes_of(constants));
-                self.culling.draw(pass, DrawList::Surfaces(kind));
+                for moment in moments {
+                    self.culling.draw(pass, DrawList::Surfaces(kind, *moment));
+                }
             }
         }
     }

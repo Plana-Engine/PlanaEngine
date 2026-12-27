@@ -3,6 +3,7 @@ mod decals;
 mod light_clusters;
 mod lighting;
 mod local_shadows;
+mod occlusion;
 mod pictures;
 mod post_process;
 mod rays;

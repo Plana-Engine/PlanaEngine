@@ -20,6 +20,12 @@ pub struct SurfaceKind {
 
 impl SurfaceKind {
     pub const COUNT: usize = 8;
+    /// Of index 0.
+    pub const FIRST: Self = Self {
+        double_sided: false,
+        toon: false,
+        cut_out: false,
+    };
 
     pub fn all() -> impl Iterator<Item = Self> {
         (0..Self::COUNT as u32).map(|bits| Self {
@@ -69,6 +75,15 @@ pub enum CasterKind {
     Shaded,
 }
 
+/// When surfaces of the main view are found to be visible.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// Before anything of the view is drawn.
+    Early,
+    /// By the depth of the early ones. See `OcclusionCulling`.
+    Late,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawList {
     SunShadow {
@@ -80,14 +95,14 @@ pub enum DrawList {
         index: u32,
         casters: CasterKind,
     },
-    Surfaces(SurfaceKind),
+    Surfaces(SurfaceKind, Moment),
 }
 
 impl DrawList {
     const CASCADES: u32 = MAX_SHADOW_CASCADES as u32;
     const LOCAL_SHADOWS: u32 = 2 * Self::CASCADES;
     const SURFACES: u32 = Self::LOCAL_SHADOWS + 2 * MAX_LOCAL_SHADOWS as u32;
-    pub const COUNT: u32 = Self::SURFACES + SurfaceKind::COUNT as u32;
+    pub const COUNT: u32 = Self::SURFACES + 2 * SurfaceKind::COUNT as u32;
 
     pub fn index(self) -> u32 {
         match self {
@@ -102,7 +117,13 @@ impl DrawList {
                         CasterKind::Shaded => MAX_LOCAL_SHADOWS as u32 + index,
                     }
             }
-            Self::Surfaces(kind) => Self::SURFACES + kind.index(),
+            Self::Surfaces(kind, moment) => {
+                Self::SURFACES
+                    + match moment {
+                        Moment::Early => kind.index(),
+                        Moment::Late => SurfaceKind::COUNT as u32 + kind.index(),
+                    }
+            }
         }
     }
 
@@ -115,7 +136,7 @@ impl DrawList {
                         CasterKind::Shaded => CULL_FILTER_FRAGMENT_CASTERS,
                     }
             }
-            Self::Surfaces(kind) => kind.cull_filter(),
+            Self::Surfaces(kind, _) => kind.cull_filter(),
         }
     }
 }

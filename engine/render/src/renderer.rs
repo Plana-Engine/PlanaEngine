@@ -8,7 +8,7 @@ use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture};
 
 use crate::assets::GpuAssets;
 use crate::decals::Decals;
-use crate::draw_lists::{CasterKind, DrawList, SurfaceKind};
+use crate::draw_lists::{CasterKind, DrawList, Moment, SurfaceKind};
 use crate::frustum::Frustum;
 use crate::globals::{FrameView, PreviousView, scene_globals};
 use crate::gpu_types::{GpuInstanceData, GpuSceneGlobals};
@@ -20,6 +20,7 @@ use crate::passes::culling::{CullView, Culling};
 use crate::passes::debug_lines::DebugLines;
 use crate::passes::deform::Deform;
 use crate::passes::local_shadows::LocalShadows;
+use crate::passes::occlusion_culling::{OcclusionCounts, OcclusionCulling};
 use crate::passes::ray_scene::SceneRays;
 use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
 use crate::passes::screen_reflections::{
@@ -113,6 +114,7 @@ pub struct Renderer {
     light_buffers: LightBuffers,
     sky_light: SkyLight,
     culling: Culling,
+    occlusion_culling: OcclusionCulling,
     sun_shadows: SunShadows,
     local_shadows: LocalShadows,
     surfaces: Surfaces,
@@ -142,6 +144,7 @@ impl Renderer {
             light_buffers: LightBuffers::new(&gpu),
             sky_light: SkyLight::new(&gpu)?,
             culling: Culling::new(&gpu)?,
+            occlusion_culling: OcclusionCulling::new(&gpu)?,
             sun_shadows: SunShadows::new(&gpu)?,
             local_shadows: LocalShadows::new(&gpu)?,
             surfaces: Surfaces::new(&gpu)?,
@@ -322,7 +325,14 @@ impl Renderer {
         };
         let mut before_view = shared(&lighting)?;
         lighting.push(("PrepassDepth", depth.into()));
-        let views = cull_views(&view, &cascades, &lights.shadow_views, instances.has_kind);
+        let post = &scene.post_process;
+        let culls_hidden = post.gpu_culling_enabled
+            && post.occlusion_culling_enabled
+            && !instances.data.is_empty();
+        let mut views = shadow_cull_views(&cascades, &lights.shadow_views);
+        if !culls_hidden {
+            views.extend(main_cull_views(&view, instances.has_kind));
+        }
         self.culling.record(
             gpu,
             &mut encoder,
@@ -331,6 +341,15 @@ impl Renderer {
             instances.data.len() as u32,
             scene.post_process.gpu_culling_enabled,
         )?;
+        if culls_hidden {
+            self.occlusion_culling.record_early(
+                gpu,
+                &mut encoder,
+                &before_view,
+                &self.culling,
+                &view,
+            )?;
+        }
         self.sun_shadows.record(
             &mut encoder,
             &before_view,
@@ -349,10 +368,23 @@ impl Renderer {
             geometry: &self.assets.geometry,
             culling: &self.culling,
             instances: &instances,
+            has_late: culls_hidden,
         };
         let targets = &self.targets.surfaces;
         self.surfaces
-            .record_depth(&mut encoder, &before_view, &draws, targets);
+            .record_depth(&mut encoder, &before_view, &draws, targets, Moment::Early);
+        if culls_hidden {
+            self.occlusion_culling.record_late(
+                gpu,
+                &mut encoder,
+                &before_view,
+                &self.culling,
+                depth,
+                size,
+            )?;
+            self.surfaces
+                .record_depth(&mut encoder, &before_view, &draws, targets, Moment::Late);
+        }
         let mut commands = Vec::new();
         if let Some(rays) = self.rays.as_mut().filter(|_| traces_sun) {
             let built = rays.scene.record(
@@ -548,6 +580,11 @@ impl Renderer {
             .transpose()
     }
 
+    /// How much occlusion culling left out. Waits for the last frame.
+    pub fn read_occlusion_counts(&self) -> Result<OcclusionCounts> {
+        self.occlusion_culling.read_counts(&self.gpu)
+    }
+
     fn read(&self, TargetTexture { texture, .. }: &TargetTexture) -> Result<Picture> {
         Ok(Picture {
             width: texture.width(),
@@ -557,11 +594,9 @@ impl Renderer {
     }
 }
 
-fn cull_views(
-    view: &FrameView,
+fn shadow_cull_views(
     cascades: &ShadowCascades,
     local_shadows: &[LocalShadowView],
-    has_kind: [bool; SurfaceKind::COUNT],
 ) -> Vec<CullView> {
     let mut views = Vec::new();
     for (cascade, view_projection) in (0..).zip(&cascades.view_projections) {
@@ -584,12 +619,19 @@ fn cull_views(
             });
         }
     }
-    let frustum = Frustum::new(&view.view_projection);
-    let present = |kind: &SurfaceKind| has_kind[kind.index() as usize];
-    views.extend(SurfaceKind::all().filter(present).map(|kind| CullView {
-        list: DrawList::Surfaces(kind),
-        frustum,
-        leaves_out_light_sources: false,
-    }));
     views
+}
+
+fn main_cull_views(
+    view: &FrameView,
+    has_kind: [bool; SurfaceKind::COUNT],
+) -> impl Iterator<Item = CullView> {
+    let frustum = Frustum::new(&view.view_projection);
+    SurfaceKind::all()
+        .filter(move |kind| has_kind[kind.index() as usize])
+        .map(move |kind| CullView {
+            list: DrawList::Surfaces(kind, Moment::Early),
+            frustum,
+            leaves_out_light_sources: false,
+        })
 }
