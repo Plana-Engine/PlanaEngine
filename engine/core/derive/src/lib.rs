@@ -207,6 +207,10 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 );
                 precision = Some(places);
             }
+            "overrides" => {
+                let value = &meta.require_name_value()?.value;
+                info.extend(quote!(info.describe_as::<#value>();));
+            }
             "one_of" => {
                 let list = &meta.require_list()?.tokens;
                 info.extend(quote!(info.allowed_strings = &[#list];));
