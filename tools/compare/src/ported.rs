@@ -22,7 +22,7 @@ pub fn register(world: &mut World, files: &Rc<dyn Files>, module: &str) {
     plana_ai::navigation::add_navigation(world, &mut systems);
     plana_ai::add_ai(world, &mut systems, files.clone());
     plana_water::add_water(world, &mut systems, files.clone(), assets);
-    plana_physics::landscape::register_landscape(world);
+    plana_physics::terrain::register_terrain(world);
     plana_world::weather::register_types(world);
     plana_anim::register_types(world);
     plana_render_extract::register_types(world);
