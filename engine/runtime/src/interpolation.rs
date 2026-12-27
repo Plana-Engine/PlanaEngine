@@ -1,5 +1,6 @@
 //! Keeps where everything stood when a tick began, so that frames can be drawn between two ticks.
 
+use plana_anim::runtime::SkinnedMeshRuntime;
 use plana_world::components::{
     Camera, GlobalTransform, GlobalVisibility, PreviousGlobalTransformRuntime, RUNTIME_WRITE,
 };
@@ -16,11 +17,12 @@ type RecordedPlaces<'w> = Query<
         &'static GlobalTransform,
         Option<&'static GlobalVisibility>,
         Option<&'static Camera>,
+        Option<&'static SkinnedMeshRuntime>,
     ),
 >;
 
 fn record_tick_start_places(time: Res<FixedTime>, mut places: RecordedPlaces) {
-    for (previous, current, visibility, camera) in &mut places {
+    for (previous, current, visibility, camera, shown) in &mut places {
         previous.position = current.position;
         previous.rotation = current.rotation;
         previous.scale = current.scale;
@@ -28,6 +30,10 @@ fn record_tick_start_places(time: Res<FixedTime>, mut places: RecordedPlaces) {
         previous.camera_cut_serial = camera.map_or(0, |camera| camera.cut_serial);
         previous.tick = time.tick;
         previous.shown = visibility.is_none_or(|global| global.visible);
+        previous.skinning_matrices = shown
+            .filter(|shown| !shown.shows_leader_pose)
+            .map(|shown| shown.skinning_matrices.clone())
+            .unwrap_or_default();
     }
 }
 

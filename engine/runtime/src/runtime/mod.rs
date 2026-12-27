@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use log::{error, info};
 use plana_ai::add_ai;
+use plana_anim::engine::AnimationEngine;
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
@@ -336,6 +337,11 @@ fn make_world(
     add_player_settings_systems(&mut systems);
     PhysicsWorld::new(Some(assets.clone())).add_to(&mut world, &mut systems);
     plana_gameplay::add_systems(&mut systems);
+    plana_anim::register_types(&mut world);
+    world.set_service(AnimationEngine::new(assets.clone(), shared_files.clone()));
+    plana_anim::add_systems(&mut systems);
+    plana_weather::register_types(&mut world);
+    plana_weather::add_systems(&mut systems);
     add_navigation(&mut world, &mut systems);
     add_ai(&mut world, &mut systems, shared_files);
     add_interpolation_systems(&mut systems);

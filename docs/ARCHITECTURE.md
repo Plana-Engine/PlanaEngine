@@ -184,7 +184,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **날씨는 씬에 하나**: 엔티티의 `Weather`에 적힌 값이 곧 날씨이고, 구름, 햇빛, 안개, 비와 눈, 바람, 소리, 젖거나 덮인 땅이 저절로 따라옵니다.
   씬이나 재질에 따로 켤 것은 없습니다.
   비나 폭풍우 같은 시작값은 `content/prefabs/weather/`의 prefab이고, 땅이 젖고 마르는 속도는 튜닝 `"weather"`에 있습니다.
-  땅의 물과 눈은 `WeatherRuntimeComponent`에 쌓이므로 저장, 되감기, 리플레이가 이어집니다.
+  땅의 물과 눈은 `WeatherRuntime`에 쌓이므로 저장, 되감기, 리플레이가 이어집니다.
   떨어지는 비와 눈은 상태 없이 카메라 둘레에 그리고, 떨어지는 방향으로 본 깊이 맵 하나로 지붕 아래를 가립니다.
   하늘을 읽는 셰이더는 모두 `SkyLight.slang`을 거쳐 구름이 한 번만 적용됩니다.
 - **캐릭터 변형은 프레임마다 한 번**: 컴퓨트 패스 하나가 모프와 스키닝을 계산해 정점 버퍼에 씁니다.
@@ -280,21 +280,29 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **월드 스트리밍** (예정 Stage 10): 그리드 셀 단위 비동기 로드와 HLOD입니다.
   에셋을 미리 읽는 일은 씬 로딩의 `SceneAssets`를 씁니다.
 
-### 3.4 `plana::physics`, `plana::anim` (C++ 기준), `plana_navigation`, `plana_ai`
+### 3.4 `plana::physics` (C++ 기준), `plana_anim`, `plana_navigation`, `plana_ai`
 - **물리**: 엔진은 컴포넌트와 요청만 받고, 장르 규칙(언제 래그돌이 되는가)은 게임에 있습니다.
   충돌 여부는 `ColliderComponent::Layer`와 `physics_layers.json`만 정하고, 센서와 `MotionKind`는 레이어를 바꾸지 않습니다.
   AI의 시야와 소리, 소리 차단, 카메라, 발 IK가 벽과 바닥으로 보는 레이어도 같은 파일의 `IsWall`이 정합니다.
   플레이어, AI, 네트워크 모두 `CharacterMoveInputComponent`를 써서 캐릭터를 움직입니다(Unreal `AddMovementInput`).
   속도를 한 번에 바꾸는 일(점프대, 밟고 튀기, 넉백)은 `CharacterLaunchRequest`로 합니다(Unreal `LaunchCharacter`).
+
+`plana_anim`, `plana_navigation`, `plana_ai`는 Rust로 옮겼습니다.
 - **애니메이션**: GPU·물리와 무관한 CPU 계층이라 서버에서도 같은 결과를 냅니다.
   재생은 `AnimationClipPlayer`와 `AnimationGraphPlayer` 중 하나가 정합니다.
   틱이 돌지 않은 프레임은 `Animation` 단계를 시간 0으로 돌려 편집이 바로 보입니다.
-- **표준 휴머노이드**: 사람 규격은 VRM 1.0 휴머노이드(`HumanoidBoneId`)입니다.
+- **한 틱의 흐름**: `anim.evaluate`가 캐릭터마다 상태, 클립, 자세 보정을 한 번에 끝까지 계산합니다.
+  다른 엔티티를 보는 일(리더 포즈, 본 소켓을 쓰는지)은 먼저 한 스레드에서 읽고, 나머지는 캐릭터를 몇 묶음으로 나눠 모든 스레드에서 돌립니다.
+  `anim.finish`는 결과를 모아 메시지를 보내고 본 소켓의 자리를 적고, 래그돌의 자세는 `Physics` 단계의 `anim.ragdoll_pose`가 받습니다.
+  이어지는 상태는 `AnimatorRuntime`에, 다시 만들 수 있는 것은 `AnimationCacheRuntime`과 `AnimationEngine`에 두어 캐시를 버려도 자세가 같습니다.
+  지금 보이는 자세는 `ShownPoses`로만 읽습니다(리더 포즈를 따라가는 메시까지 처리).
+- **땅 위의 움직임**: 그래프가 블렌드 스페이스, 모션 매칭, 둘을 섞은 방식 중 하나를 고릅니다.
+  모션 매칭은 클립을 미리 읽은 데이터베이스에서 지금 자세와 앞으로 갈 길에 가장 맞는 프레임을 찾습니다.
+  발 고정, 기울기, 보폭 같은 보정은 컴포넌트 없이 늘 켜져 있고, 발밑 지면은 `foot_placement`에 레이캐스트를 넘겨 구합니다.
+- **표준 휴머노이드**: 사람 규격은 VRM 1.0 휴머노이드(`BoneId`)입니다.
   샘플·영상·테스트의 사람은 `ual_mannequin` 하나이고, 클립은 모두 표준 뼈대 `mpfb2_human`에 두어 리타깃합니다.
   쿠커가 이름으로 찾지 못한 뼈는 `<모델 파일>.cook.json`(예: `hero.glb.cook.json`)의 `HumanoidBones`에 적고, 나머지(T-pose, 키, 소켓)는 늘 쿠커가 계산합니다.
   리타깃은 관절 각도를 그대로 옮기므로, 쿠커가 옷까지 포함해 몸을 캡슐(`BodyShapes`)로 재 두고 손이 그 안에 들어가면 어깨를 돌려 빼냅니다.
-
-`plana_navigation`과 `plana_ai`는 Rust로 옮겼습니다.
 - **내비게이션**: NavMesh는 정적 콜라이더로 미리 구운 타일이고, 문 같은 동적 제한은 `NavigationObstacle`로 따로 둡니다.
   Recast와 Detour를 Rust로 옮긴 `navmesh-rs`를 씁니다(`rerecast`에는 길 찾기와 장애물이 없음).
   첫 메시는 그 틱에 바로 굽고, `NavigationRebuildRequest`는 바뀐 타일만 뒤에서 구워 다음 틱에 바꿉니다.

@@ -183,8 +183,12 @@ impl Quat {
         }
     }
     #[must_use]
+    pub fn conjugate(self) -> Self {
+        Self::from_xyzw(-self.x, -self.y, -self.z, self.w)
+    }
+    #[must_use]
     pub fn inverse(self) -> Self {
-        Quat::from_xyzw(-self.x, -self.y, -self.z, self.w) / self.dot(self)
+        self.conjugate() / self.dot(self)
     }
     #[must_use]
     pub fn slerp(self, to: Self, alpha: f32) -> Self {
@@ -390,6 +394,9 @@ impl Mat4 {
     pub fn transform_point3(&self, point: Vec3) -> Vec3 {
         (*self * point.extend(1.0)).xyz()
     }
+    pub fn transform_vector3(&self, direction: Vec3) -> Vec3 {
+        (*self * direction.extend(0.0)).xyz()
+    }
     pub fn determinant(&self) -> f32 {
         let m = &self.0;
         let s00 = m[2].z * m[3].w - m[3].z * m[2].w;
@@ -442,6 +449,28 @@ impl Mul for Mat4 {
     fn mul(self, o: Self) -> Self {
         Self(o.0.map(|c| self.0[0] * c.x + self.0[1] * c.y + self.0[2] * c.z + self.0[3] * c.w))
     }
+}
+
+/// `from` at 0, `to` at 1.
+pub fn mix<T: Add<Output = T> + Mul<f32, Output = T>>(from: T, to: T, alpha: f32) -> T {
+    from * (1.0 - alpha) + to * alpha
+}
+
+/// 0 below `low`, 1 above `high`, and a soft S between them.
+pub fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
+    let share = ((value - low) / (high - low)).clamp(0.0, 1.0);
+    share * share * (3.0 - 2.0 * share)
+}
+
+/// What is left of `value` after the nearest whole number of `divisor`, as in C.
+pub fn remainder(value: f32, divisor: f32) -> f32 {
+    let (value, divisor) = (f64::from(value), f64::from(divisor));
+    (value - (value / divisor).round_ties_even() * divisor) as f32
+}
+
+/// The same angle, from -π to π.
+pub fn wrap_signed_rad(angle_rad: f32) -> f32 {
+    remainder(angle_rad, std::f32::consts::TAU)
 }
 
 /// How much of the way to its target a value goes in one step; the same speed at every step length.

@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "engine/ai",
+    "engine/anim",
     "engine/asset",
     "engine/core",
     "engine/core/derive",
@@ -10,6 +11,7 @@ members = [
     "engine/physics",
     "engine/platform",
     "engine/runtime",
+    "engine/weather",
     "engine/world",
     "tools/compare",
     "tools/cooker",
@@ -24,13 +26,16 @@ publish = false
 
 [workspace.dependencies]
 plana_ai = { path = "engine/ai" }
+plana_anim = { path = "engine/anim" }
 plana_asset = { path = "engine/asset" }
 plana_core = { path = "engine/core" }
+plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }
 plana_gameplay = { path = "engine/gameplay" }
 plana_navigation = { path = "engine/navigation" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
+plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }
 
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
