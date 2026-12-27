@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::json::Json;
 use plana_core::math::Mat4;
 use plana_core::reader::JsonObjectReader;
 use plana_core::reflect::NamedEnum;
@@ -84,7 +85,7 @@ fn read_assets(
     for key in reader.keys() {
         let mut path = String::new();
         let mut kind = String::new();
-        if reader.find(key).is_some_and(|value| value.is_object()) {
+        if reader.find(key).is_some_and(Json::is_object) {
             reader.read_object(key, |asset| {
                 asset.read_required("CookedPath", &mut path);
                 asset.skip("ContentHash");
