@@ -55,8 +55,25 @@ struct LauncherState {
     std::optional<core::Error> Failure;
 };
 
-// What the page of tools/launcher/ui draws. Leaves out the file lists.
-[[nodiscard]] core::Json ToPageJson(const LauncherState& State);
+// Which screen the page shows.
+enum class PageMode : u8 {
+    Install,
+    Launcher,
+    Uninstall,
+};
+
+// What the page shows beside the session's state.
+struct PageContext {
+    PageMode Mode = PageMode::Launcher;
+    std::string InstallFolder;
+    u64 FreeBytes = 0;
+    std::string StartError;
+    bool IsGraphicsUnsupported = false;
+    std::string GraphicsAdapter;
+};
+
+// Everything the page of tools/launcher/ui draws. Leaves out the file lists.
+[[nodiscard]] core::Json ToPageJson(const LauncherState& State, const PageContext& Context);
 
 enum class ProductMode : u8 {
     Play,

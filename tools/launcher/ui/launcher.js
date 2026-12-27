@@ -1,7 +1,6 @@
 "use strict";
 
-// Draws the state the launcher program sends (LauncherSession.cpp ToPageJson, Main.cpp Tick) and sends back what the
-// user clicks.
+// Draws the state the launcher program sends (LauncherSession.cpp ToPageJson) and sends back what the user clicks.
 
 const host = window.chrome.webview;
 const byId = (id) => document.getElementById(id);

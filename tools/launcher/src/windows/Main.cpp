@@ -35,25 +35,6 @@ namespace fs = std::filesystem;
 
 constexpr i32 TicksPerEngineCheck = 10;
 
-// Which screen the page shows.
-enum class PageMode : u8 {
-    Install,
-    Launcher,
-    Uninstall,
-};
-
-const char* GetPageModeName(PageMode Mode) {
-    switch (Mode) {
-        case PageMode::Install:
-            return "install";
-        case PageMode::Launcher:
-            return "launcher";
-        case PageMode::Uninstall:
-            return "uninstall";
-    }
-    return "";
-}
-
 void ShowError(std::string_view Text) {
     MessageBoxW(nullptr, ToWide(Text).c_str(), L"프라나 엔진", MB_ICONERROR);
 }
@@ -133,14 +114,16 @@ private:
             IsUninstalled = true;
             UnregisterInstall();
         }
-        core::Json Page = ToPageJson(State);
-        Page["Mode"] = GetPageModeName(Mode);
-        Page["InstallFolder"] = ToUtf8(GetInstallFolder().wstring());
-        Page["FreeBytes"] = GetFreeBytes(GetInstallFolder());
-        Page["StartError"] = StartError;
         const bool IsUnsupported = IsGraphicsUnsupported;
-        Page["IsGraphicsUnsupported"] = IsUnsupported;
-        Page["GraphicsAdapter"] = IsUnsupported ? Adapter.Name : std::string{};
+        const core::Json Page = ToPageJson(
+            State,
+            {.Mode = Mode,
+             .InstallFolder = ToUtf8(GetInstallFolder().wstring()),
+             .FreeBytes = GetFreeBytes(GetInstallFolder()),
+             .StartError = StartError,
+             .IsGraphicsUnsupported = IsUnsupported,
+             .GraphicsAdapter = IsUnsupported ? Adapter.Name : std::string{}}
+        );
         std::string Text = core::ToCompactJsonText(Page);
         if (Text != LastPageText) {
             Window.SendToPage(Page);

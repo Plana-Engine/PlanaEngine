@@ -48,6 +48,8 @@ function(plana_configure_test_sources TARGET)
             PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_variants"
             PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
             PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"
+            PLANA_TEST_LAUNCHER_PAGE_DIR="${CMAKE_SOURCE_DIR}/tools/launcher/ui"
+            PLANA_TEST_LAUNCHER_PAGE_PROBE="${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher_page_probe.js"
             PLANA_TEST_CLI_PATH="$<TARGET_FILE:plana_cli>"
             PLANA_TEST_CMAKE_COMMAND="${CMAKE_COMMAND}"
             PLANA_TEST_CMAKE_GENERATOR="${CMAKE_GENERATOR}"
