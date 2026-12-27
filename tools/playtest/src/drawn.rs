@@ -2,6 +2,7 @@
 //! software.
 
 use std::ops::{Deref, DerefMut};
+use std::path::Path;
 use std::sync::{Arc, Mutex, Once, PoisonError};
 
 use log::Level;
@@ -79,7 +80,11 @@ impl Drop for DrawnScene {
 
 impl DrawnScene {
     /// `game://` is `tests/content`. `None` on a machine that cannot draw.
-    pub fn open(scene: &str, (width, height): (u32, u32)) -> Option<Self> {
+    pub fn open(scene: &str, size: (u32, u32)) -> Option<Self> {
+        Self::open_in(&repository().join("tests/content"), scene, size)
+    }
+
+    pub fn open_in(game_content: &Path, scene: &str, (width, height): (u32, u32)) -> Option<Self> {
         if find_shader_compiler().is_none() {
             println!("SKIP: the Slang compiler is not here");
             return None;
@@ -109,7 +114,7 @@ impl DrawnScene {
         config.platform.window.height = height;
         config.files.executable_folder = repository().join("target/debug");
         config.files.content_root = Some(repository().join("content"));
-        config.files.game_content_root = Some(repository().join("tests/content"));
+        config.files.game_content_root = Some(game_content.to_owned());
         config.files.save_folder = Some(outputs.path().join("save"));
         config.files.capture_folder = Some(outputs.path().join("capture"));
         config.graphics.mode = GraphicsMode::Required;
@@ -133,6 +138,13 @@ impl DrawnScene {
     /// The world as it is now, as the next frame.
     pub fn draw(&mut self) -> Picture {
         self.draw_picture(true).expect("the scene is drawn")
+    }
+
+    /// Adds an entity with these components.
+    pub fn add(&mut self, name: &str, components: &Json) -> EntityId {
+        let entity = self.world.spawn(name);
+        self.change(name, components);
+        entity
     }
 
     pub fn named(&self, name: &str) -> EntityId {

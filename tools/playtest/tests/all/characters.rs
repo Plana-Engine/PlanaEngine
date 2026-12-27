@@ -175,8 +175,7 @@ fn eyes_show_through_hair_that_is_near_and_seen_from_the_front() {
         return;
     };
     look_at_bust_from(&mut scene, 1.434, -0.34);
-    scene.world.spawn("Hair");
-    scene.change("Hair", &plate(2, -0.128));
+    scene.add("Hair", &plate(2, -0.128));
     change_toon(
         &mut scene,
         json_object! {
@@ -211,8 +210,7 @@ fn eyes_show_through_hair_that_is_near_and_seen_from_the_front() {
         );
     };
 
-    let skin = scene.world.spawn("Skin");
-    scene.change("Skin", &plate(0, -0.120));
+    let skin = scene.add("Skin", &plate(0, -0.120));
     assert_hidden(&mut scene, "skin lies between the hair and the eyes");
     scene.world.despawn(skin);
 
@@ -251,8 +249,7 @@ fn lights_that_overlap_do_not_bleach_a_toon_surface() {
             "Position": list(&[-0.42, 3.0, 0.0]), "Scale": list(&[0.25, 0.25, 0.25]),
         },
     };
-    scene.world.spawn("Ball");
-    scene.change("Ball", &ball);
+    scene.add("Ball", &ball);
     look_at_bust_from(&mut scene, 3.0, -0.75);
     let exposed = json_object! {
         "Exposure": json_object! { "Ev100": 6.0 },
@@ -264,8 +261,7 @@ fn lights_that_overlap_do_not_bleach_a_toon_surface() {
             "Color": list(&[1.0, 0.85, 0.75]), "IntensityLm": 220.0, "RangeM": 3.0,
         };
         let place = at([-0.42, 3.0, -0.55]);
-        scene.world.spawn(name);
-        scene.change(
+        scene.add(
             name,
             &json_object! { "PointLight": light, "Transform": place },
         );

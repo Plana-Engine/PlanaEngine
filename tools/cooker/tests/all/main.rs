@@ -12,6 +12,7 @@ mod gltf;
 mod humanoid;
 mod ies;
 mod material_files;
+mod mesh_emission;
 mod mesh_lods;
 mod mesh_tangents;
 mod mmd_rig;
