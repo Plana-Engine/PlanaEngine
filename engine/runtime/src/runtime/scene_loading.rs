@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use log::{error, info};
 use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
+use plana_core::reflect::NamedEnum;
 use plana_gameplay::scene_loading::{LoadingScreenParams, SceneLoading};
 use plana_platform::file_system::FileSystem;
 
@@ -15,7 +16,7 @@ use super::Runtime;
 use super::frame::FrameSpan;
 use crate::scene_assets::SceneAssets;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
 pub enum SceneStage {
     /// The first tick poses the characters and spawns what the scene file does not hold, such as the character of the
     /// player, so until then there is nothing to draw.

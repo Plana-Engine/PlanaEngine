@@ -13,7 +13,9 @@ use plana_physics::surface::SurfaceType;
 use plana_world::components::{GlobalTransform, Mesh, Transform};
 use serde_json::{Value, json};
 
-use crate::yard::{FENCE, FIRST_LAMP as LAMP, POST, Yard, at, child_of, count, text, uuid};
+use crate::yard::{
+    FENCE, FIRST_LAMP as LAMP, MOVER, POST, Yard, at, child_of, count, drifting, text, uuid,
+};
 
 const NOBODY: &str = "018f3a10-0000-4000-8000-0000000000b9";
 
@@ -69,6 +71,27 @@ fn a_uuid_is_well_formed_and_free() {
     let told = format!("an entity with uuid {POST} already exists; use entity_patch to change it");
     assert_eq!(refused, told);
     assert!(!yard.has_edits());
+}
+
+#[test]
+fn an_edit_moves_a_body_that_only_physics_moves() {
+    let mut body = drifting([0.0; 3]);
+    body["Transform"] = json!({});
+    let mut yard = Yard::of_scene(
+        &json!({ "SchemaVersion": 5, "SceneName": "yard", "Entities": [
+        { "Uuid": MOVER, "Name": "Ball", "Components": body },
+    ] }),
+    );
+    yard.step(2);
+    yard.game_moves(MOVER, 4.0);
+    yard.step(1);
+    assert_eq!(yard.x_of(MOVER), 0.0);
+
+    yard.patch(MOVER, at(4.0));
+    let global = yard.world().expect::<GlobalTransform>(yard.entity(MOVER));
+    assert_eq!(global.position.x, 4.0);
+    yard.step(1);
+    assert_eq!(yard.x_of(MOVER), 4.0);
 }
 
 #[test]

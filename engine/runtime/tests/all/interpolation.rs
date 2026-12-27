@@ -16,7 +16,7 @@ use plana_gameplay::camera_rig::{FirstPersonCamera, FirstPersonCameraRuntime};
 use plana_platform::input::InputFrame;
 use plana_render::scene::{RenderScene, SceneObject};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
-use plana_runtime::config::HeadlessClock;
+use plana_runtime::config::{HeadlessClock, InputRecording};
 use plana_world::components::{
     Camera, ChildOf, FreeFlyCamera, GlobalTransform, Mesh, Transform, Visibility, VisibilityMode,
 };
@@ -402,4 +402,28 @@ fn a_character_appears_with_its_first_pose_and_not_before() {
     assert!(object_of(&scene, walker.entity).is_none());
     play.draw_until_tick();
     assert!(object_of(&play.draw_frame(), walker.entity).is_some());
+}
+
+#[test]
+fn nothing_moves_from_where_it_was_drawn_before_a_rewind() {
+    let mut play = Play::with(|config| {
+        config.headless_clock = HeadlessClock::FrameSec(FRAME_SEC);
+        config.input_recording = InputRecording::InputAndKeyframes;
+    });
+    let ball = play.world.spawn("Ball");
+    play.world.insert(ball, Transform::default());
+    play.world.insert(ball, box_mesh());
+    let has_previous = |scene: &RenderScene| {
+        let mut objects = scene.objects.iter();
+        let ball = objects.find(|object| object.entity_id == ball.to_bits());
+        ball.unwrap().previous_placement.is_some()
+    };
+    while play.rewind_position().length_sec < 3.0 {
+        play.draw_frame();
+    }
+    assert!(has_previous(&play.draw_frame()));
+    let rewound = play.rewind(2.5);
+    assert!(rewound.from_keyframe_sec.is_some());
+    assert!(!has_previous(&play.draw_frame()));
+    assert!(has_previous(&play.draw_frame()));
 }

@@ -13,6 +13,7 @@ use plana_gameplay::save_game::SaveContents;
 use plana_navigation::navigation_state::NavigationState;
 use plana_physics::physics_world::PhysicsWorld;
 use plana_platform::files::Files;
+use plana_render_extract::RenderExtractor;
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::prefab::authoring::{EditedScene, apply_instance_edits, put_edits_into_scene};
 use plana_world::scene::edits::SceneEditSet;
@@ -122,6 +123,7 @@ impl Runtime {
             text: String::new(),
             root: empty_scene(name, None),
         };
+        self.leave_game();
         self.open_with_edits(file, SceneEditSet::default())
             .map(|_| ())
     }
@@ -351,8 +353,16 @@ impl Runtime {
             view_cut_serial,
             ..DrawnCamera::default()
         });
+        self.start_time_and_motion_anew();
+    }
+
+    /// The next frame has nothing before it: no input, no time and no places that things moved from.
+    pub(super) fn start_time_and_motion_anew(&mut self) {
         self.input.forget_waiting();
         self.pace.restart(&self.config);
+        if let Some(extractor) = self.world.service_mut::<RenderExtractor>() {
+            extractor.motion_history.clear();
+        }
     }
 
     pub(super) fn warn_about_missing_game(&self) {
@@ -478,6 +488,7 @@ impl Runtime {
             None => return Ok(None),
         };
         self.stop_replay();
+        self.leave_game();
         let discarded_entities = if self.has_play_left_its_scene() {
             self.scene.edits.len()
         } else {

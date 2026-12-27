@@ -411,6 +411,7 @@ impl Runtime {
         {
             start.scene = self.scene.path.clone();
         }
+        self.viewer_places.continue_scene_in(left.as_deref(), path);
         self.unwatch_closed_scene(left.as_deref().unwrap_or_default());
         let edits = &mut self.scene.edits;
         let saved: Vec<_> = edits.iter().map(|(uuid, _)| uuid).collect();

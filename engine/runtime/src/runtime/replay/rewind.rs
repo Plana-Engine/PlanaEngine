@@ -63,8 +63,7 @@ impl Runtime {
         release_sounds(&mut self.world, Release::AllSounds);
         self.drop_drawn_particles();
         self.restore_screens(&saved.open_screens)?;
-        self.input.forget_waiting();
-        self.pace.restart(&self.config);
+        self.start_time_and_motion_anew();
         self.simulation.tick = saved.tick;
         self.set_local_players(saved.local_players);
         // The keyframe was taken before the FrameUpdate stage of its tick ran.

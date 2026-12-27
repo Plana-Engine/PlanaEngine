@@ -87,11 +87,11 @@ impl GpuAssets {
         }
     }
 
-    /// Something that this frame needs is still loading, or has to wait for the next frame.
     pub fn has_uploaded(&self) -> bool {
         self.budget.frame_bytes > 0
     }
 
+    /// Something that this frame needs is still loading, or has to wait for the next frame.
     pub fn has_assets_left(&self) -> bool {
         self.budget.has_assets_left
     }

@@ -26,7 +26,6 @@ set(PLANA_MODULE_DEPENDENCIES
     "plana::net|core platform world"
     "plana::gameplay|core platform asset world physics anim navigation ai water weather"
     "plana::render_extract|core platform asset render particles world physics anim cloth water landscape weather"
-    "plana::runtime|core platform asset rhi render particles world physics anim cloth audio video gameplay render_extract ui navigation ai water landscape weather net"
     "plana::launch|core platform gameplay runtime"
     "plana::agent|core platform asset particles render audio world gameplay render_extract runtime"
     "plana::cooker_lib|core platform asset"

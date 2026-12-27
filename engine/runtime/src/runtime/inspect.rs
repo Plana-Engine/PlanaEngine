@@ -3,6 +3,7 @@
 use plana_anim::engine::AnimationEngine;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::reflect::{FieldFilter, FieldValue, NamedEnum};
 use plana_core::string_id::StringId;
 use plana_gameplay::camera_rig::inspect_camera_rigs;
 use plana_gameplay::game_state::GameState;
@@ -77,8 +78,11 @@ impl Runtime {
 
     fn inspect_run(&self) -> Json {
         let rewind = self.rewind_position();
+        let loading = self.scene_load_progress();
+        let viewer = self.viewer_camera();
         json_object! {
             "Mode": if self.config.has_window() { "Window" } else { "Headless" },
+            "GraphicsActive": self.has_graphics(),
             "FixedTickHz": 1.0 / self.config.tick_sec(),
             "FixedTimestepSec": self.config.tick_sec(),
             "SimulationPaused": self.is_paused(),
@@ -89,6 +93,15 @@ impl Runtime {
                 "LengthSec": rewind.length_sec,
                 "TimeSec": rewind.current_sec,
                 "Seeking": rewind.seeking,
+            },
+            "SceneLoading": json_object! {
+                "Stage": loading.stage.name(),
+                "Assets": loading.assets,
+                "LoadedAssets": loading.loaded_assets,
+            },
+            "ViewerCamera": json_object! {
+                "Enabled": viewer.enabled,
+                "Position": viewer.pose.as_ref().map(|pose| pose.position.to_json(FieldFilter::All)),
             },
             "RandomSeed": self.world.entities().seed(),
             "Stats": json_object! {
