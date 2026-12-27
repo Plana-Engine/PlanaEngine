@@ -11,8 +11,9 @@ use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition};
 use plana_core::uuid::Uuid;
 use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{
-    ParticleCollision, ParticleCurveKey, ParticleDissolve, ParticleEmitter, ParticleFlipbook,
-    ParticleShape, ParticleSpawn, ParticleStep, RenderScene,
+    LocalLight, LocalLightShape, ParticleCollision, ParticleCurveKey, ParticleDissolve,
+    ParticleEmitter, ParticleFlipbook, ParticleShape, ParticleSpawn, ParticleStep, RenderScene,
+    SpotLight,
 };
 use plana_render::settings::AntiAliasingMode;
 
@@ -449,6 +450,47 @@ fn textures_give_sprites_their_look() {
                 };
                 let of_each = vec![(dissolving, once), (flowing, once), (burning, once)];
                 emit(scene, frame, of_each);
+            }),
+            ("particles_by_lamps", 24, |scene, frame| {
+                scene.post_process.anti_aliasing = AntiAliasingMode::Taa;
+                scene.environment.sun_intensity = 0.1;
+                scene.environment.sky_intensity = 0.1;
+                let beside_the_puffs = LocalLight {
+                    direction: Vec3::new(0.0, -1.0, 0.0),
+                    color: Vec3::new(1.0, 0.7, 0.4),
+                    intensity: 20.0,
+                    cast_shadows: true,
+                    ..LocalLight::new(
+                        LocalLightShape::Spot(SpotLight {
+                            inner_cone_radians: 0.3,
+                            outer_cone_radians: 0.32,
+                            ..Default::default()
+                        }),
+                        WorldPosition::new(1.4, 2.6, 1.0),
+                    )
+                };
+                let near_the_ball = LocalLight {
+                    color: Vec3::new(0.3, 0.5, 1.0),
+                    intensity: 3.0,
+                    ..LocalLight::new(LocalLightShape::Point, WorldPosition::new(-1.4, 0.8, 1.4))
+                };
+                scene.local_lights = vec![beside_the_puffs, near_the_ball];
+                let puffs = ParticleEmitter {
+                    texture: pattern("smoke_positive"),
+                    six_way_negative_texture: pattern("smoke_negative"),
+                    ..smoke(71)
+                };
+                let plain = ParticleEmitter {
+                    origin: WorldPosition::new(-1.0, 0.3, 1.2),
+                    ..smoke(72)
+                };
+                let hollow = ParticleEmitter {
+                    cone_half_angle_radians: 0.7,
+                    cone_inner_half_angle_radians: 0.6,
+                    collision: None,
+                    ..sparks(73)
+                };
+                emit(scene, frame, vec![(puffs, 1), (plain, 1), (hollow, 4)]);
             }),
             ("particles_refraction", 16, |scene, frame| {
                 scene.post_process.anti_aliasing = AntiAliasingMode::Taa;

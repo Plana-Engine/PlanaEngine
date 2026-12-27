@@ -7,7 +7,7 @@ use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, Scen
 use plana_render::settings::{AntiAliasingMode, VisualizationMode};
 use plana_render::{Picture, Renderer};
 
-use crate::pictures::{assert_no_complaints, engine_assets, open_renderer};
+use crate::pictures::{assert_no_complaints, engine_assets, open_renderer, sunlit_shapes};
 
 const WIDTH: u32 = 320;
 const HEIGHT: u32 = 240;
@@ -350,5 +350,25 @@ fn dark_gradients_have_no_bands_and_are_not_cut_to_black() {
             assert!(is_darker, "{mode:?}, row {y}: {contrasted} from {row}");
         }
     }
+    assert_no_complaints();
+}
+
+#[test]
+fn the_sharpness_of_slanted_textures_changes_between_frames() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut scene = sunlit_shapes();
+    scene.camera.world_origin.y = 0.6;
+    scene.camera.forward = Vec3::FORWARD;
+    let mut picture_with = |anisotropy| {
+        scene.post_process.texture_max_anisotropy = anisotropy;
+        let size = (WIDTH, HEIGHT);
+        renderer.draw(&scene, &engine_assets(), size).unwrap();
+        renderer.read_picture().unwrap()
+    };
+    let sharp = picture_with(8);
+    assert_ne!(picture_with(1), sharp);
+    assert_eq!(picture_with(8), sharp);
     assert_no_complaints();
 }

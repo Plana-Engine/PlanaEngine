@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{MaterialRecord, PixelFormat, TextureHeader};
@@ -38,12 +38,46 @@ impl log::Log for ComplaintLogger {
     fn flush(&self) {}
 }
 
+/// The cooked assets of the engine that the tests draw.
+fn cooked_engine_content() -> &'static Path {
+    const DRAWN: [&str; 3] = [
+        "materials/water/foam_pattern.png",
+        "materials/water/sea.material.json",
+        "skies/cloud_towers.png",
+    ];
+    static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+    FOLDER.get_or_init(|| {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("engine_content");
+        for asset in DRAWN {
+            let options = [
+                ("--input", content().join(asset).display().to_string()),
+                ("--output", folder.join("cooked").display().to_string()),
+                ("--prefix", format!("engine://{asset}")),
+            ];
+            let arguments: Vec<_> = options
+                .into_iter()
+                .flat_map(|(name, value)| [name.to_owned(), value])
+                .collect();
+            assert_eq!(plana_cooker::app::run(&arguments), 0, "{asset}");
+        }
+        folder
+    })
+}
+
+fn content() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+}
+
 /// Of the engine itself, no game.
 pub fn engine_assets() -> AssetManager {
-    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let mut files = FileSystem::default();
-    files.mount_folder("engine", &content, 0, Access::ReadOnly);
-    AssetManager::new(Arc::new(files))
+    files.mount_folder("engine", &content(), 0, Access::ReadOnly);
+    files.mount_folder("engine", cooked_engine_content(), 1, Access::ReadOnly);
+    let assets = AssetManager::new(Arc::new(files));
+    assets
+        .load_manifest("engine://cooked/asset_manifest.json")
+        .unwrap();
+    assets
 }
 
 /// The renderer that all tests share in turn, as it takes seconds to open. It knows nothing of the pictures before.
@@ -178,7 +212,7 @@ pub fn solid_box(center: WorldPosition, size: Vec3, material: &str) -> SceneObje
     object_of(material, BuiltinMesh::Box, placement)
 }
 
-/// Holds the material in memory for as long as the lease lives.
+/// For tests that draw the same few materials in many scenes: only one test at a time may use the key.
 pub fn add_material(assets: &AssetManager, key: &str, record: MaterialRecord) -> Lease<Material> {
     let material = Material {
         record,

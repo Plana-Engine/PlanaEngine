@@ -4,13 +4,12 @@ use std::ops::Range;
 
 use plana_asset::format::{AlphaMode, MaterialRecord};
 use plana_core::math::{Vec3, WorldPosition};
-use plana_core::string_id::StringId;
 use plana_render::Picture;
 use plana_render::scene::RenderScene;
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 
 use crate::pictures::{
-    add_material, assert_looks_like, assert_no_complaints, engine_assets, open_renderer, solid_box,
+    MadeMaterial, assert_looks_like, assert_no_complaints, engine_assets, open_renderer,
 };
 
 struct MirrorFloor {
@@ -61,7 +60,7 @@ struct Pictures {
 }
 
 impl MirrorFloor {
-    fn scene(&self) -> RenderScene {
+    fn scene(&self, [mirror, rough, glow, pane]: &[MadeMaterial; 4]) -> RenderScene {
         let mut scene = RenderScene::default();
         scene.camera.forward = self.camera_forward;
         scene.camera.aspect_ratio = 320.0 / 240.0;
@@ -70,32 +69,30 @@ impl MirrorFloor {
         post.auto_exposure_enabled = false;
         post.anti_aliasing = self.anti_aliasing;
         post.screen_reflections.quality = self.quality;
-        let slab = |x: f32, material| {
+        let slab = |x: f32, material: &MadeMaterial| {
             let center = WorldPosition::new(f64::from(x), -0.05, 0.0);
-            solid_box(center, Vec3::new(40.0, 0.1, 40.0), material)
+            material.solid_box(center, Vec3::new(40.0, 0.1, 40.0))
         };
-        let wall = solid_box(
+        let wall = glow.solid_box(
             WorldPosition::new(0.0, f64::from(self.wall_height_m) * 0.5, -10.0),
             Vec3::new(self.wall_width_m, self.wall_height_m, 0.02),
-            "engine://test/glow",
         );
         scene.objects = vec![
-            slab(self.rough_left_of_m + 20.0, "engine://test/mirror"),
-            slab(self.rough_left_of_m - 20.0, "engine://test/rough"),
+            slab(self.rough_left_of_m + 20.0, mirror),
+            slab(self.rough_left_of_m - 20.0, rough),
             wall,
         ];
         if self.pane_glow > 0.0 {
-            let mut pane = scene.objects[2].clone();
-            pane.material = Some(StringId::new("engine://test/pane"));
-            pane.placement.position.z = -9.95;
-            scene.objects.push(pane);
+            let center = WorldPosition::new(0.0, f64::from(self.wall_height_m) * 0.5, -9.95);
+            let size = Vec3::new(self.wall_width_m, self.wall_height_m, 0.02);
+            scene.objects.push(pane.solid_box(center, size));
         }
         if self.bar_width_m > 0.0 {
             scene.objects.extend((-40..=40).map(|bar| {
                 let x = bar as f32 * self.bar_width_m * 4.0;
                 let center = WorldPosition::new(f64::from(x), 0.3, 0.0);
                 let size = Vec3::new(self.bar_width_m, 0.01, 8.0);
-                solid_box(center, size, "engine://test/mirror")
+                mirror.solid_box(center, size)
             }));
         }
         scene
@@ -135,16 +132,10 @@ impl MirrorFloor {
             emissive_nits: [self.pane_glow, 0.0, 0.0],
             ..Default::default()
         };
-        let materials = [
-            ("mirror", mirror),
-            ("rough", rough),
-            ("glow", glow),
-            ("pane", pane),
-        ];
-        let _materials = materials
-            .map(|(name, record)| add_material(&assets, &format!("engine://test/{name}"), record));
+        let materials =
+            [mirror, rough, glow, pane].map(|record| MadeMaterial::new(&assets, record));
 
-        let mut scene = self.scene();
+        let mut scene = self.scene(&materials);
         let mut draw_frames = |frames_left: Range<u32>| {
             for frames_left in frames_left.rev() {
                 let x = -self.camera_step_m * f64::from(frames_left);

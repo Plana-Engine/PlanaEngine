@@ -53,7 +53,7 @@ public struct SeaShore {
     public GpuSeaShore Data;
 
     public bool Exists() {
-        return Data.GroundBindless != 0xFFFFFFFFu;
+        return Data.HasMap != 0u;
     }
 
     // From the space the origin and the axis are given in to the terrain of the beach.
@@ -72,15 +72,15 @@ public struct SeaShore {
         if (!Exists() || any(Uv < 0.0) || any(Uv > 1.0)) {
             return 1000.0;
         }
-        return Data.LevelM - TableTexture(Data.GroundBindless).SampleLevel(Uv, 0.0).r;
+        return Data.LevelM - Lighting.SeaGround.SampleLevel(Lighting.LinearClamp, Uv, 0.0).r;
     }
 
     // asset::SeaShoreArrival at the level of the sea.
     float4 ArrivalAt(float2 PlaceM) {
         const float2 Uv = (PlaceM - Data.MinM) / Data.SizeM;
         return lerp(
-            TableTexture(Data.LowerLevelBindless).SampleLevel(Uv, 0.0),
-            TableTexture(Data.HigherLevelBindless).SampleLevel(Uv, 0.0),
+            Lighting.SeaArrivalLower.SampleLevel(Lighting.LinearClamp, Uv, 0.0),
+            Lighting.SeaArrivalHigher.SampleLevel(Lighting.LinearClamp, Uv, 0.0),
             Data.LevelBlend
         );
     }
