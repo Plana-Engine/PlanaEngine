@@ -61,7 +61,6 @@ function(plana_configure_test_sources TARGET)
             plana::rhi
             plana::render
             plana::world
-            plana::particles
             plana::physics
             plana::anim
             plana::cloth

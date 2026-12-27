@@ -155,7 +155,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
   `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
 
-### 3.2 `plana::rhi`, `plana::render`, `plana::particles` (C++ 기준)
+### 3.2 `plana::rhi`, `plana::render` (C++ 기준)
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
   C++과 셰이더가 함께 쓰는 GPU 구조체와 상수는 `engine/render/shaders/GpuTypes.slang`에, 렌더 설정에도 나오는 모드는 `RenderModes.slang`에 한 번만 적습니다: C++은 이 파일들을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
@@ -196,11 +196,6 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   무엇을 그려 볼지(디버그 보기)도 튜닝 `"render"`의 `VisualizationMode` 하나입니다.
   보는 방식만 바꾸는 값(`VisualizationMode`, `DebugDraw`의 `ViewOption` 필드)은 파일에 저장하지 않고 되돌리기 기록에도 남기지 않습니다.
   Editor도 저장되는 곳으로 나눕니다: `Env. Mixer`는 씬에 저장되는 룩, Project Settings 창은 `tuning/`에 저장되는 튜닝입니다.
-- **파티클**: 저작 컴포넌트는 `world`에, 스폰과 수명은 `render_extract`에 있습니다.
-  파티클 하나하나는 GPU에만 있는 표시용이라 저장·네트워크·결정성 대상이 아닙니다.
-  한 번 터지는 효과도 엔티티입니다.
-  파일에 쓸 수 있는 값은 `ParticleSections` 표 하나가 정하고, 파일 읽기, `particle_patch`, AI가 보는 스키마, Editor의 Details가 모두 이 표에서 나옵니다.
-  후보 여러 개를 나란히 비교하는 순서는 `scripts/capture/particle_preview.py` 머리말에 있습니다.
 
 ### 3.3 `plana_world` (ECS)
 
@@ -549,6 +544,14 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - 멀티플레이 중에는 되감지 않고, 그 구간의 입력 기록은 리플레이하지 않습니다.
 - **받은 값은 믿지 않음**: 상대가 보낸 필드 값은 파일의 값과 똑같이 범위와 허용 목록을 검사하고, 번호와 길이는 넘치지 않는지 확인한 뒤에만 셈합니다.
   깨진 패킷은 그 패킷만 버립니다.
+- **파티클**: 저작 컴포넌트는 `world`에, 어떤 효과가 언제 몇 개를 내보내는지는 `plana_particles`에, 이를 엔티티와 잇는 시스템은 `render_extract`에 있습니다.
+  파티클 하나하나는 GPU에만 있는 표시용이라 저장·네트워크·결정성 대상이 아닙니다.
+  한 번 터지는 효과도 엔티티입니다.
+  `plana_particles`는 `world`를 모르므로 `Instances`를 월드의 리소스로 감싸는 일도 `render_extract`가 합니다.
+- **효과 파일의 값**: 파일의 객체마다 `#[derive(Reflect)]` struct가 하나씩 있고(`effect.rs`), 범위와 설명은 그 필드에 적습니다.
+  파일 읽기, `particle_patch`, AI가 보는 스키마, Editor의 Details가 모두 이것을 모은 `sections.rs`의 목록에서 나옵니다.
+  Sprite, Ribbon, Mesh, Light는 `Render` enum이라, 한 렌더러의 값을 다른 렌더러에서 읽을 수 없습니다.
+  후보 여러 개를 나란히 비교하는 순서는 `scripts/capture/particle_preview.py` 머리말에 있습니다.
 
 ---
 
