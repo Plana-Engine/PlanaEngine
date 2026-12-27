@@ -298,8 +298,8 @@ impl Runtime {
     pub fn config(&self) -> &RuntimeConfig {
         &self.config
     }
-    pub fn game_name(&self) -> &str {
-        self.game.as_ref().map_or("", |game| game.name())
+    pub fn game_name(&self) -> Option<&str> {
+        self.game.as_ref().map(|game| game.name())
     }
     pub fn files(&self) -> &FileSystem {
         &self.files

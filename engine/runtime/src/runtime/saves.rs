@@ -119,11 +119,11 @@ pub(super) fn restore_save(world: &mut World, save: SaveContents, persons: &Loca
     }
     restore_players(world, &save.players, persons);
     if save.scope == SaveScope::FastRestart
-        && !save.game_state.is_empty()
+        && let Some(current) = save.game_state
         && let Some(state) = world.resource_mut::<GameState>()
     {
-        state.current = save.game_state;
-        state.pause = save.game_pause;
+        state.current = current;
+        state.pause = save.game_pause.unwrap_or_default();
     }
     world.sync_transforms();
 }
@@ -258,9 +258,8 @@ impl Runtime {
         self.go_to_scene(Some(&scene), Some(contents))
             .map_err(|error| Error::invalid(error.context(&path).message))?;
         self.loaded_save = Some(root);
-        if !game_state.is_empty() {
-            self.world
-                .send_request(GameStateChangeRequest { next: game_state });
+        if let Some(next) = game_state {
+            self.world.send_request(GameStateChangeRequest { next });
         }
         Ok(())
     }

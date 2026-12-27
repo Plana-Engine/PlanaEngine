@@ -220,18 +220,25 @@ pub fn check_tick(reader: &JsonObjectReader, key: &str, tick: u64) -> Result<u64
     Ok(tick)
 }
 
+/// Where the play began, which stopping it goes back to.
+#[derive(Clone, Debug)]
+pub struct SavedPlayStart {
+    /// `None` for a scene that has no file yet.
+    pub scene: Option<String>,
+    pub tick: u64,
+    pub scene_edits: Json,
+}
+
 #[derive(Clone, Debug)]
 pub struct FastRestartRun {
     pub tick: u64,
     pub random_seed: u64,
     pub paused: bool,
-    pub played: bool,
+    /// `None` before the first tick of a play.
+    pub play_start: Option<SavedPlayStart>,
     /// Of a scene that has no file yet.
-    pub new_scene_name: String,
+    pub new_scene_name: Option<String>,
     pub scene_edits: Json,
-    pub play_start_scene: String,
-    pub play_start_tick: u64,
-    pub play_start_scene_edits: Json,
     /// Changed fields by tuning.
     pub unsaved_tuning: Json,
     /// File path to the effect as edited.
@@ -246,12 +253,9 @@ impl Default for FastRestartRun {
             tick: 0,
             random_seed: 0,
             paused: false,
-            played: false,
-            new_scene_name: String::new(),
+            play_start: None,
+            new_scene_name: None,
             scene_edits: Json::object(),
-            play_start_scene: String::new(),
-            play_start_tick: 0,
-            play_start_scene_edits: Json::object(),
             unsaved_tuning: Json::object(),
             unsaved_particle_effects: Json::object(),
             unsaved_materials: Json::object(),
@@ -264,12 +268,17 @@ impl FastRestartRun {
         root.set("Tick", self.tick);
         root.set("RandomSeed", self.random_seed);
         root.set("Paused", self.paused);
-        root.set("Played", self.played);
-        root.set("NewSceneName", self.new_scene_name.clone());
+        root.set("Played", self.play_start.is_some());
+        root.set(
+            "NewSceneName",
+            self.new_scene_name.clone().unwrap_or_default(),
+        );
         root.set("SceneEdits", self.scene_edits.clone());
-        root.set("PlayStartScene", self.play_start_scene.clone());
-        root.set("PlayStartTick", self.play_start_tick);
-        root.set("PlayStartSceneEdits", self.play_start_scene_edits.clone());
+        if let Some(start) = &self.play_start {
+            root.set("PlayStartScene", start.scene.clone().unwrap_or_default());
+            root.set("PlayStartTick", start.tick);
+            root.set("PlayStartSceneEdits", start.scene_edits.clone());
+        }
         root.set("UnsavedTuning", self.unsaved_tuning.clone());
         root.set(
             "UnsavedParticleEffects",
@@ -283,20 +292,27 @@ impl FastRestartRun {
             let value = reader.find(key);
             value.cloned().unwrap_or_else(Json::object)
         };
-        Ok(Self {
-            tick: check_tick(reader, "Tick", reader.get_or_default("Tick")?)?,
-            random_seed: reader.get_or_default("RandomSeed")?,
-            paused: reader.get_or_default("Paused")?,
-            played: reader.get_or_default("Played")?,
-            new_scene_name: reader.get_or_default("NewSceneName")?,
-            scene_edits: object("SceneEdits"),
-            play_start_scene: reader.get_or_default("PlayStartScene")?,
-            play_start_tick: check_tick(
+        let text = |key| -> Result<Option<String>> {
+            let text: Option<String> = reader.get(key)?;
+            Ok(text.filter(|text| !text.is_empty()))
+        };
+        let play_start = SavedPlayStart {
+            scene: text("PlayStartScene")?,
+            tick: check_tick(
                 reader,
                 "PlayStartTick",
                 reader.get_or_default("PlayStartTick")?,
             )?,
-            play_start_scene_edits: object("PlayStartSceneEdits"),
+            scene_edits: object("PlayStartSceneEdits"),
+        };
+        let played: bool = reader.get_or_default("Played")?;
+        Ok(Self {
+            tick: check_tick(reader, "Tick", reader.get_or_default("Tick")?)?,
+            random_seed: reader.get_or_default("RandomSeed")?,
+            paused: reader.get_or_default("Paused")?,
+            play_start: played.then_some(play_start),
+            new_scene_name: text("NewSceneName")?,
+            scene_edits: object("SceneEdits"),
             unsaved_tuning: object("UnsavedTuning"),
             unsaved_particle_effects: object("UnsavedParticleEffects"),
             unsaved_materials: object("UnsavedMaterials"),
@@ -325,9 +341,9 @@ pub struct SavedPlayer {
 pub struct SaveContents {
     pub scope: SaveScope,
     pub scene: ScenePath,
-    pub game_state: StringId,
+    pub game_state: Option<StringId>,
     /// Only a Fast Restart comes back paused.
-    pub game_pause: StringId,
+    pub game_pause: Option<StringId>,
     pub game_resources: Vec<ResourceSetter>,
     pub entities: Vec<SavedEntity>,
     pub players: Vec<SavedPlayer>,
@@ -479,7 +495,7 @@ fn read_contents(
     if scope == SaveScope::FastRestart {
         reader.skip("Scope");
         let pause: String = reader.get_or_default("GamePause")?;
-        contents.game_pause = StringId::new(&pause);
+        contents.game_pause = StringId::named(&pause);
         contents.run = FastRestartRun::read(reader)?;
     }
 
@@ -489,8 +505,11 @@ fn read_contents(
         .context(format!("save.Scene '{scene}'"))?;
     contents.scene = ScenePath::from_text(scene);
     let state: String = reader.get_or_default("GameState")?;
-    contents.game_state = StringId::new(&state);
-    if !state.is_empty() && !has_state(world, contents.game_state) {
+    contents.game_state = StringId::named(&state);
+    if contents
+        .game_state
+        .is_some_and(|state| !has_state(world, state))
+    {
         bail!("save.GameState: '{state}' is not a state of this game");
     }
     let resources = reader.find("GameResources").cloned();

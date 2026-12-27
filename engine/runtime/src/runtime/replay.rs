@@ -383,7 +383,7 @@ impl Runtime {
             replayed_changes: waiting.elements().iter().map(to_change).collect(),
             unreplayable_changes: Vec::new(),
             tick_sec,
-            game: self.game_name().to_owned(),
+            game: self.game_name().map(str::to_owned),
             prefab_hashes: Json::object(),
             end_state_hash: None,
         };
@@ -412,7 +412,7 @@ impl Runtime {
         let slots = self.world.resource::<SaveSlots>();
         RecordedStart {
             tick: self.simulation.tick,
-            scene_path: self.scene.path_or_empty().to_owned(),
+            scene_path: self.scene.path.clone(),
             scene: edited.scene,
             instance_edits: edited.instance_edits,
             save: self.loaded_save.clone(),
@@ -421,8 +421,8 @@ impl Runtime {
             random_seed: self.world.entities().seed(),
             local_players: self.local_players,
             person: self.local_persons.owner(),
-            game_state: state.map(|state| state.current).unwrap_or_default(),
-            game_pause: state.map(|state| state.pause).unwrap_or_default(),
+            game_state: state.and_then(|state| state.current.non_empty()),
+            game_pause: state.and_then(|state| state.pause.non_empty()),
             save_slots: slots.map(|slots| slots.slots.clone()).unwrap_or_default(),
             kept_resources: self.world.resources_kept_across_scenes_to_json(),
         }
@@ -519,7 +519,7 @@ impl Runtime {
         });
         info!(
             "Replaying {tick_count} ticks of '{}'",
-            recorded.start.scene_path
+            recorded.start.scene_path.as_deref().unwrap_or_default()
         );
         let fast_until_tick = tick_count - watched_ticks;
         self.run_replay(RunningReplay {
@@ -556,11 +556,11 @@ impl Runtime {
     fn restore_recorded_start(&mut self, recorded: &PlayRecording) -> Result<Vec<String>> {
         let start = &recorded.start;
         let mut warnings = Vec::new();
-        if recorded.game != self.game_name() {
+        if recorded.game.as_deref() != self.game_name() {
             warnings.push(format!(
                 "recorded with game module '{}', this engine runs '{}'",
-                recorded.game,
-                self.game_name()
+                recorded.game.as_deref().unwrap_or_default(),
+                self.game_name().unwrap_or_default()
             ));
         }
         if !recorded.unreplayable_changes.is_empty() {
@@ -605,13 +605,17 @@ impl Runtime {
             instance_edits: start.instance_edits.clone(),
             skipped: Vec::new(),
         };
-        let path = Some(start.scene_path.clone()).filter(|path| !path.is_empty());
-        self.load_world(path, start.scene.to_canonical_text(), &edited, save)
-            .inspect_err(|_| {
-                self.local_players = live_players;
-                self.local_persons = live_persons;
-            })
-            .context("replay file: StartScene with StartInstanceEdits")?;
+        self.load_world(
+            start.scene_path.clone(),
+            start.scene.to_canonical_text(),
+            &edited,
+            save,
+        )
+        .inspect_err(|_| {
+            self.local_players = live_players;
+            self.local_persons = live_persons;
+        })
+        .context("replay file: StartScene with StartInstanceEdits")?;
         self.platform
             .set_local_player_count(start.local_players as usize);
         self.loaded_save.clone_from(&start.save);

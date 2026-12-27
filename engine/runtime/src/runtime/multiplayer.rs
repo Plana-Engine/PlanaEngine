@@ -230,7 +230,7 @@ impl Runtime {
 
     fn session_config(&self, max_players: u32) -> SessionConfig {
         SessionConfig {
-            game_name: self.game_name().to_owned(),
+            game_name: self.game_name().unwrap_or_default().to_owned(),
             tick_hz: self.config.tick_hz,
             max_players: max_players as usize,
         }
@@ -274,7 +274,7 @@ impl Runtime {
         sync_players(world, &only_here, &self.local_persons);
         world.set_resource(Multiplayer {
             state: MultiplayerState::Offline,
-            end_reason: StringId::new(reason),
+            end_reason: Some(StringId::new(reason)),
         });
         info!("The multiplayer game ended: {reason}");
     }
@@ -283,7 +283,7 @@ impl Runtime {
         if let Some(game) = &self.multiplayer {
             self.world.set_resource(Multiplayer {
                 state: game.shown_state(),
-                end_reason: StringId::default(),
+                end_reason: None,
             });
         }
     }
@@ -420,8 +420,8 @@ impl Runtime {
             .copied()
             .unwrap_or_default();
         described.set("GameState", shown.state.name());
-        if !shown.end_reason.is_empty() {
-            described.set("EndReason", shown.end_reason.to_string());
+        if let Some(reason) = shown.end_reason {
+            described.set("EndReason", reason.text());
         }
         described
     }

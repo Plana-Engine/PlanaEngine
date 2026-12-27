@@ -632,12 +632,10 @@ impl Interactions<'_> {
         }
         focus.show(&offers, selected);
 
-        let mut started = requests
-            .iter()
-            .filter(|request| self.entities.resolve(&request.interactor) == Some(actor.entity))
-            .collect::<Vec<_>>()
-            .into_iter()
-            .any(|request| self.try_start_requested(actor, request, focus));
+        let mut started = requests.iter().any(|request| {
+            self.entities.resolve(&request.interactor) == Some(actor.entity)
+                && self.try_start_requested(actor, request, focus)
+        });
         if !started
             && let Some((player, input)) = steering
             && let Some(pressed) = offers.find_pressed(selected, &input)
