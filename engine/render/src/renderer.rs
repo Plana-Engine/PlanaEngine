@@ -4,6 +4,8 @@ use plana_asset::asset_manager::AssetManager;
 use plana_asset::texture::Texture;
 use plana_core::engine_assets::CLOUD_TOWERS_TEXTURE;
 use plana_core::error::Result;
+use plana_core::json::Json;
+use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
@@ -1065,6 +1067,26 @@ impl Renderer {
 
     pub fn reflection_probe_counts(&self) -> ReflectionProbeCounts {
         self.reflection_probes.counts()
+    }
+
+    pub fn gpu(&self) -> &Gpu {
+        &self.gpu
+    }
+
+    /// The last frame.
+    pub fn inspect(&self) -> Json {
+        let (counts, probes) = (self.frame_counts, self.reflection_probe_counts());
+        json_object! {
+            "Instances": counts.instances,
+            "MeshCopies": counts.mesh_copies,
+            "DeformedVertices": counts.deformed_vertices,
+            "BuiltRayMeshes": counts.built_ray_meshes,
+            "ReflectionProbes": json_object! {
+                "InUse": probes.in_use, "Captures": probes.captures,
+            },
+            "LiveParticles": self.live_particle_counts().values().sum::<u32>(),
+            "AssetsLeft": self.has_assets_left(),
+        }
     }
 
     /// How many particles of each emitter were alive a few frames ago, by the key of the emitter.
