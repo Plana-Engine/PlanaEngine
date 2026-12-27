@@ -41,6 +41,8 @@ macro_rules! vector {
             pub fn min(self, other: Self) -> Self { Self { $($field: min(self.$field, other.$field)),* } }
             #[must_use]
             pub fn max(self, other: Self) -> Self { Self { $($field: max(self.$field, other.$field)),* } }
+            #[must_use]
+            pub fn abs(self) -> Self { Self { $($field: self.$field.abs()),* } }
             pub fn is_finite(self) -> bool { true $(&& self.$field.is_finite())* }
         }
         impl From<[$scalar; $count]> for $name {

@@ -1,4 +1,0 @@
-joltphysics provides CMake targets:
-
-    find_package(Jolt CONFIG REQUIRED)
-    target_link_libraries(main PRIVATE Jolt::Jolt)
