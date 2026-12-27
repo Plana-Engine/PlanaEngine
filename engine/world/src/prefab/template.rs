@@ -8,7 +8,7 @@ use plana_core::asset_path::{PrefabPath, check_form};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::{Uuid, hash_string64};
 use plana_platform::files::Files;
@@ -44,31 +44,28 @@ impl PrefabEntity {
         format!("entity '{}' ({})", self.name, self.uuid)
     }
 
-    fn read(entry: &mut JsonObjectReader) -> Self {
-        let mut uuid = String::new();
-        let mut name = String::new();
-        let mut components = Json::object();
-        entry.read_required("Uuid", &mut uuid);
-        entry.read("Name", &mut name);
-        match entry.find("Components") {
-            Some(found) if !found.is_object() => entry.fail("Components", "must be an object"),
-            Some(found) => components = found.clone(),
-            None => {}
-        }
-        let uuid = parse_link(&uuid);
-        if !entry.has_error() && uuid.is_none() {
-            entry.fail(
+    fn read(entry: &JsonObjectReader) -> Result<Self> {
+        let uuid: String = entry.required("Uuid")?;
+        let name = entry.get_or_default("Name")?;
+        let components = match entry.find("Components") {
+            Some(found) if !found.is_object() => {
+                return Err(entry.error("Components", "must be an object"));
+            }
+            Some(found) => found.clone(),
+            None => Json::object(),
+        };
+        let uuid = parse_link(&uuid).ok_or_else(|| {
+            entry.error(
                 "Uuid",
                 "must be a valid uuid (every prefab entity keeps its own fixed uuid)",
-            );
-        }
-        let parent = Uuid::parse(components.get("ChildOf").str_or("Parent", ""));
-        Self {
-            uuid: uuid.unwrap_or_default(),
-            parent,
+            )
+        })?;
+        Ok(Self {
+            uuid,
+            parent: Uuid::parse(components.get("ChildOf").str_or("Parent", "")),
             name,
             components,
-        }
+        })
     }
 
     fn check_components(&self, source: &World) -> Result<()> {
@@ -119,8 +116,11 @@ impl PrefabTemplate {
     }
 
     pub(super) fn check(source: &World, path: &PrefabPath, whole: WholePrefab) -> Result<Self> {
-        let mut required_game_module = String::new();
-        let mut entities = read_entities(&whole.document, &mut required_game_module)?;
+        let PrefabFile {
+            required_game_module,
+            mut entities,
+            ..
+        } = read_prefab_file(&whole.document)?;
         entities
             .iter()
             .try_for_each(|entity| entity.check_components(source))?;
@@ -142,28 +142,36 @@ impl PrefabTemplate {
     }
 }
 
-fn read_entities(document: &Json, required_game_module: &mut String) -> Result<Vec<PrefabEntity>> {
-    let mut root = JsonObjectReader::new(document, "prefab");
-    let mut schema_version = 0;
-    let mut entities = Vec::new();
-    root.read_required("SchemaVersion", &mut schema_version);
-    root.read("SceneName", &mut String::new());
-    root.read("RequiredGameModule", required_game_module);
-    if !root.has("Entities") {
-        root.fail("Entities", "is required");
-    }
-    root.read_array("Entities", |entry| entities.push(PrefabEntity::read(entry)));
-    root.finish()?;
-    if schema_version != SCHEMA_VERSION {
+struct PrefabFile {
+    schema_version: i32,
+    required_game_module: String,
+    entities: Vec<PrefabEntity>,
+}
+
+fn read_prefab_file(document: &Json) -> Result<PrefabFile> {
+    let file = read_object(document, "prefab", |root| {
+        let schema_version = root.required("SchemaVersion")?;
+        root.get::<String>("SceneName")?;
+        let required_game_module = root.get_or_default("RequiredGameModule")?;
+        if !root.has("Entities") {
+            return Err(root.error("Entities", "is required"));
+        }
+        Ok(PrefabFile {
+            schema_version,
+            required_game_module,
+            entities: root.array("Entities", PrefabEntity::read)?,
+        })
+    })?;
+    if file.schema_version != SCHEMA_VERSION {
         bail!(
             "SchemaVersion must be {SCHEMA_VERSION} (prefabs use the scene file format; convert with python \
              scripts/content/migrate_scenes.py)"
         );
     }
-    if entities.is_empty() {
+    if file.entities.is_empty() {
         bail!("a prefab needs at least one entity");
     }
-    Ok(entities)
+    Ok(file)
 }
 
 /// Returns how many levels of descendants the root has.
@@ -223,10 +231,9 @@ fn check_rules_and_links(source: &World, entities: &mut [PrefabEntity]) -> Resul
                 entity.describe()
             );
         }
-        let errors = source.find_rule_errors(None, &entity.components, &[]);
-        if !errors.is_empty() {
-            bail!("{}: {errors}", entity.describe());
-        }
+        source
+            .check_rules_after(None, &entity.components, &[])
+            .context(entity.describe())?;
         let mut outside = None;
         change_links(source, &mut entity.components, |component, label, text| {
             let linked = parse_link(text).filter(|linked| !uuids.contains(linked));

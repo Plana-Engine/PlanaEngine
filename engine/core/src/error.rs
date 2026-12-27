@@ -47,6 +47,8 @@ impl fmt::Display for Error {
     }
 }
 
+impl std::error::Error for Error {}
+
 pub trait ResultContext<T> {
     fn context(self, context: impl fmt::Display) -> Result<T>;
 }

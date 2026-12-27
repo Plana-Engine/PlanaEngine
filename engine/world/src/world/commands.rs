@@ -250,14 +250,16 @@ impl World {
                     held.remove(edit.component);
                 }
             }
-            let errors = self.check_rules(&held);
-            if errors.is_empty() {
-                edits
+            match self.check_rules(&held) {
+                Ok(()) => edits
                     .into_iter()
-                    .for_each(|edit| (edit.apply)(self, entity));
-            } else {
-                let uuid = self.entities.uuid(entity).unwrap_or_default();
-                log::error!("Component edits on entity {uuid} refused, nothing changed: {errors}");
+                    .for_each(|edit| (edit.apply)(self, entity)),
+                Err(errors) => {
+                    let uuid = self.entities.uuid(entity).unwrap_or_default();
+                    log::error!(
+                        "Component edits on entity {uuid} refused, nothing changed: {errors}"
+                    );
+                }
             }
         }
     }
