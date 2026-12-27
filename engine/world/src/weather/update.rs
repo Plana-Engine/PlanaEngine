@@ -6,7 +6,7 @@ use crate::query::Query;
 use crate::time::FixedTime;
 use crate::world::Entities;
 use crate::world::params::{Res, TickRandom};
-use plana_core::math::{Vec3, mix, move_toward, smoothstep};
+use plana_core::math::{FloatExt, Vec3};
 use plana_core::random::RandomStream;
 
 use super::{Weather, WeatherRuntime, WeatherTuning};
@@ -56,8 +56,8 @@ fn wander(age_sec: f64, period_sec: f64, seed: u64) -> f32 {
         _ => RandomStream::from_keys(&[seed, index]).next_f32_in(-1.0, 1.0),
     };
     let index = turn as u64;
-    let share = smoothstep(0.0, 1.0, (turns - turn) as f32);
-    mix(at(index), at(index + 1), share)
+    let share = ((turns - turn) as f32).smoothstep(0.0, 1.0);
+    at(index).lerp(at(index + 1), share)
 }
 
 /// Rain washes away its share of the snow, so sleet leaves slush.
@@ -74,7 +74,7 @@ fn lasting_snow_cover(weather: &Weather) -> f32 {
 fn approach(now: &Weather, wanted: &Weather, share: f32) -> Weather {
     macro_rules! blended {
         ($($field:ident),*) => {
-            Weather { $($field: mix(now.$field, wanted.$field, share),)* ..wanted.clone() }
+            Weather { $($field: now.$field.lerp(wanted.$field, share),)* ..wanted.clone() }
         };
     }
     blended!(
@@ -177,8 +177,8 @@ impl WeatherRuntime {
         let melts = !snows && self.snow_cover_ratio > 0.0;
         let change = |value: &mut f32, set: Option<f32>, target, rate_per_sec: f32| {
             *value = match set {
-                Some(set) => mix(*value, set, share_of_left),
-                None => move_toward(*value, target, delta_sec * rate_per_sec),
+                Some(set) => (*value).lerp(set, share_of_left),
+                None => (*value).move_towards(target, delta_sec * rate_per_sec),
             };
         };
 

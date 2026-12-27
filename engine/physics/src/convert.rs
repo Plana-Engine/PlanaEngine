@@ -1,6 +1,6 @@
 //! Between the engine's numbers and Rapier's.
 
-use plana_core::math::{Quat, Vec3, WorldPosition, safe_normalize_quat};
+use plana_core::math::{Quat, Vec3, WorldPosition, normalize_or_identity};
 use rapier3d_f64::prelude::{Pose, Rotation, Vector};
 
 pub(crate) fn point(position: WorldPosition) -> Vector {
@@ -18,10 +18,10 @@ pub(crate) fn vector(value: Vec3) -> Vector {
     }
 }
 pub(crate) fn rotation(value: Quat) -> Rotation {
-    safe_normalize_quat(value).as_dquat().normalize()
+    normalize_or_identity(value).as_dquat().normalize()
 }
 pub(crate) fn quat_of(rotation: &Rotation) -> Quat {
-    safe_normalize_quat(rotation.as_quat())
+    normalize_or_identity(rotation.as_quat())
 }
 pub(crate) fn pose(position: WorldPosition, turn: Quat) -> Pose {
     Pose::from_parts(point(position), rotation(turn))

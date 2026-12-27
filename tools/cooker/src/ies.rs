@@ -3,7 +3,6 @@
 use crate::texture::{DecodedImage, Pixels};
 use plana_core::bail;
 use plana_core::error::{Error, Result};
-use plana_core::math;
 
 const BAKED_VERTICAL_TEXELS: u32 = 128;
 const BAKED_HORIZONTAL_TEXELS: u32 = 64;
@@ -199,7 +198,7 @@ pub fn parse_ies_profile(text: &str) -> Result<IesProfile> {
         bail!("IES profile: angles must be listed in ascending order");
     }
     for candela in &mut profile.candela {
-        *candela = math::max(*candela * candela_multiplier, 0.0);
+        *candela = (*candela * candela_multiplier).max(0.0);
     }
     if peak(&profile) <= 0.0 {
         bail!("IES profile: every candela value is zero");

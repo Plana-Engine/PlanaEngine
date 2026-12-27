@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use plana_core::angle::Degrees;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Vec3, WorldPosition, lerp, smoothing_blend};
+use plana_core::math::{FloatExt, Vec3, WorldPosition, smoothing_blend};
 use plana_physics::queries::Physics;
 use plana_platform::input_actions::{InputBindingsParams, InputMouseMode};
 use plana_world::components::{
@@ -338,7 +338,7 @@ impl RigWorld<'_> {
             if free < current {
                 free
             } else {
-                lerp(current, free, recovered)
+                current.lerp(free, recovered)
             }
         };
         run.shoulder_fraction = follow(run.shoulder_fraction, room.shoulder_fraction(center, look));

@@ -5,7 +5,7 @@ use plana_anim::runtime::{CharacterModels, SkinnedMeshRuntime};
 use plana_asset::humanoid::BoneId;
 use plana_core::angle::{Degrees, Radians};
 use plana_core::asset_path::{MeshPath, PrefabPath, TexturePath, UiScreenPath};
-use plana_core::math::{Quat, Vec3, WorldPosition, mix, rotation_facing, smoothing_blend};
+use plana_core::math::{FloatExt, Quat, Vec3, WorldPosition, rotation_facing, smoothing_blend};
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
 use plana_gameplay::game::{GameSystems, GameTypes};
@@ -344,9 +344,9 @@ fn film_toon_stage(
         1.0
     };
     stage.placed = true;
-    stage.eye = mix(stage.eye, view.eye * stage.view_scale, blend);
-    stage.look_at = mix(stage.look_at, view.look_at * stage.view_scale, blend);
-    stage.fov_y = Degrees(mix(stage.fov_y.0, view.fov_y.0, blend));
+    stage.eye = stage.eye.lerp(view.eye * stage.view_scale, blend);
+    stage.look_at = stage.look_at.lerp(view.look_at * stage.view_scale, blend);
+    stage.fov_y = stage.fov_y.lerp(view.fov_y, blend);
     place.edit(|place| {
         place.position = WorldPosition::default().translated(stage.eye);
         place.rotation = rotation_facing(stage.look_at - stage.eye);
@@ -374,7 +374,7 @@ fn express_toon_stage(
         return;
     };
     let blend = smoothing_blend(stage.follow_per_sec, time.delta_sec);
-    let follow = |value: &mut f32, goal| *value = mix(*value, goal, blend);
+    let follow = |value: &mut f32, goal| *value = (*value).lerp(goal, blend);
     player.custom_state_name = pose.name;
     if let Some(springs) = springs {
         follow(&mut springs.headwind_strength, pose.headwind_strength);

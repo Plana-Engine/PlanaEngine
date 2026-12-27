@@ -22,23 +22,14 @@ use crate::recording::{AtTick, OutsideChange, PlayRecording, RecordedStart};
 use crate::runtime::Runtime;
 use crate::runtime::scenes::{PlayStart, empty_scene};
 use crate::runtime::tunings::all_tuning_files;
-
-struct Fnv1a64(u64);
-
-impl Fnv1a64 {
-    fn add(&mut self, bytes: &[u8]) {
-        for byte in bytes {
-            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01B3);
-        }
-    }
-}
+use plana_core::hash::hash_bytes64;
 
 impl Runtime {
     /// Two plays with the same hash are in the same state. What only the drawing changes is not part of it.
     pub fn simulation_state_hash(&self) -> String {
         let mut drawn = self.systems.written_components(SystemStage::FrameUpdate);
         drawn.extend(self.systems.written_components(SystemStage::Extract));
-        let mut hash = Fnv1a64(0xCBF2_9CE4_8422_2325);
+        let mut state: Vec<u8> = Vec::new();
         let poses = ShownPoses::of(&self.world);
         for entity in self.world.entities().all() {
             if self.world.has::<FreeFlyCamera>(entity) {
@@ -53,17 +44,17 @@ impl Runtime {
             for component in components.members_mut().values_mut() {
                 component.remove("TeleportSerial");
             }
-            hash.add(json.to_compact_text().as_bytes());
+            state.extend(json.to_compact_text().as_bytes());
             let joints = poses.model_matrices(entity).iter();
             for number in joints.flat_map(Mat4::to_cols_array) {
-                hash.add(&number.to_le_bytes());
+                state.extend(&number.to_le_bytes());
             }
         }
         let resources = self.world.game_resources_to_json(FieldFilter::All);
         if !resources.is_empty() {
-            hash.add(resources.to_compact_text().as_bytes());
+            state.extend(resources.to_compact_text().as_bytes());
         }
-        format!("fnv1a64:{:016x}", hash.0)
+        format!("fnv1a64:{:016x}", hash_bytes64(&state))
     }
 
     /// Called by every tick in which game time passes.

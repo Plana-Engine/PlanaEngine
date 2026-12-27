@@ -893,6 +893,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
+name = "embed-resource"
+version = "3.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6168487b5e7eb2673e6efe1200b1848016e436a6ca0b8031bf04bd9d493a249f"
+dependencies = [
+ "cc",
+ "memchr",
+ "rustc_version",
+ "toml",
+ "vswhom",
+ "winreg",
+]
+
+[[package]]
 name = "ena"
 version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3116,6 +3130,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "log",
+ "memchr",
  "plana_agent",
  "plana_audio",
  "plana_core",
@@ -3258,6 +3273,7 @@ dependencies = [
 name = "plana_cooker"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "bytemuck",
  "clap",
  "half",
@@ -3290,6 +3306,7 @@ dependencies = [
  "glam 0.33.12",
  "log",
  "plana_derive",
+ "strsim",
 ]
 
 [[package]]
@@ -3362,6 +3379,7 @@ name = "plana_launch"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "embed-resource",
  "log",
  "plana_core",
  "plana_gameplay",
@@ -3400,6 +3418,7 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "plana_world",
+ "rustc-hash 2.1.5",
  "socket2",
 ]
 
@@ -3508,6 +3527,7 @@ dependencies = [
  "plana_platform",
  "plana_render_extract",
  "plana_rhi",
+ "rustc-hash 2.1.5",
  "tempfile",
 ]
 
@@ -3549,6 +3569,8 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "wgpu",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -3582,6 +3604,7 @@ dependencies = [
  "plana_world",
  "rav1d",
  "rayon",
+ "rustc-hash 2.1.5",
  "tempfile",
  "which",
 ]
@@ -3595,6 +3618,7 @@ dependencies = [
  "plana_core",
  "plana_platform",
  "plana_world",
+ "rustc-hash 2.1.5",
  "skrifa",
  "taffy",
  "zeno",
@@ -3623,6 +3647,7 @@ dependencies = [
  "plana_core",
  "plana_derive",
  "plana_platform",
+ "rustc-hash 2.1.5",
 ]
 
 [[package]]
@@ -5544,6 +5569,26 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "vswhom"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be979b7f07507105799e854203b470ff7c78a1639e330a58f183b5fea574608b"
+dependencies = [
+ "libc",
+ "vswhom-sys",
+]
+
+[[package]]
+name = "vswhom-sys"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb067e4cbd1ff067d1df46c9194b5de0e98efd2810bbc95c5d5e5f25a3231150"
+dependencies = [
+ "cc",
+ "libc",
 ]
 
 [[package]]

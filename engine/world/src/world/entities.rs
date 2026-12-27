@@ -3,8 +3,8 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use crate::entity::{EntityId, EntityRef};
-use plana_core::hash::FastMap;
 use plana_core::uuid::Uuid;
+use rustc_hash::FxHashMap;
 
 #[derive(Clone, Copy)]
 struct Slot {
@@ -18,7 +18,7 @@ struct Slot {
 pub struct Entities {
     slots: Vec<Slot>,
     free: BinaryHeap<Reverse<u32>>,
-    by_uuid: FastMap<Uuid, EntityId>,
+    by_uuid: FxHashMap<Uuid, EntityId>,
     /// A cell, because a system that queues a prefab spawn takes a UUID while others read the entities.
     pub(super) uuid_counter: Cell<u64>,
     pub(super) seed: u64,
@@ -35,7 +35,7 @@ impl Entities {
         Self {
             slots: Vec::new(),
             free: BinaryHeap::new(),
-            by_uuid: FastMap::default(),
+            by_uuid: FxHashMap::default(),
             uuid_counter: Cell::new(0),
             seed,
             local_peer: HOST_PEER,

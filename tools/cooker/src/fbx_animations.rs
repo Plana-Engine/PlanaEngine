@@ -10,7 +10,6 @@ use crate::fbx::{FbxNodes, index_of, list_morphs, quat_array, scaled, vec3_array
 use crate::glb_writer::GlbWriter;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math;
 use plana_platform::disk::path_text;
 
 /// Below this a channel only repeats the rest pose, or its first key.
@@ -52,14 +51,14 @@ impl<'a> ClipWriter<'a> {
     fn new(nodes: &'a FbxNodes<'a>, stack: &'a AnimStack, glb: &'a mut GlbWriter) -> Self {
         let file_rate_hz = nodes.scene.settings.frames_per_second;
         let rate_hz = if file_rate_hz >= 1.0 {
-            math::min(file_rate_hz, 60.0)
+            file_rate_hz.min(60.0)
         } else {
             30.0
         };
         let duration_sec = stack.time_end - stack.time_begin;
         let last_key = (duration_sec * rate_hz - SAME_VALUE).ceil() as usize;
         let times = (0..=last_key)
-            .map(|key| math::min(key as f64 / rate_hz, duration_sec) as f32)
+            .map(|key| (key as f64 / rate_hz).min(duration_sec) as f32)
             .collect();
         Self {
             nodes,

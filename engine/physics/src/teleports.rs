@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use log::warn;
-use plana_core::math::{Vec3, safe_normalize_quat};
+use plana_core::math::{Vec3, normalize_or_identity};
 use plana_world::SystemParam;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
@@ -117,7 +117,7 @@ impl Simulation {
                 );
                 continue;
             }
-            let rotation = safe_normalize_quat(request.rotation);
+            let rotation = normalize_or_identity(request.rotation);
             self.teleport_character(entity, request.position, rotation);
             if self.bodies.contains_key(&entity) {
                 self.place(entity, request.position, rotation);

@@ -3,7 +3,7 @@
 use std::f32::consts::LN_2;
 use std::ops::{Add, Mul, Sub};
 
-use plana_core::math::{self, Quat, Vec3, normalize_or_identity};
+use plana_core::math::{Quat, Vec3, normalize_or_identity};
 
 use crate::pose::JointTransform;
 
@@ -13,7 +13,7 @@ const SETTLED_ROTATION_RAD_PER_SEC: f32 = 1e-2;
 const SETTLED_TRANSLATION_MPS: f32 = 1e-3;
 
 pub fn half_life_to_damping(half_life_sec: f32) -> f32 {
-    4.0 * LN_2 / (math::max(0.0, half_life_sec) + 1e-5)
+    4.0 * LN_2 / (half_life_sec.max(0.0) + 1e-5)
 }
 
 /// The share of an old value that is left after some time.

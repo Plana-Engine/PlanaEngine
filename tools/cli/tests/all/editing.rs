@@ -80,10 +80,8 @@ fn an_editor_takes_the_place_of_the_one_before_it() {
     }
 }
 
-/// Else the first rebuild of a game after `cargo test --workspace` compiles the whole engine again. On Windows it
-/// still does: the launcher's window needs more of the `windows` crate than the engine.
+/// Else the first rebuild of a game after `cargo test --workspace` compiles the whole engine again.
 #[test]
-#[cfg(target_os = "linux")]
 fn a_rebuild_uses_the_crates_that_the_workspace_built() {
     use std::collections::BTreeSet;
 

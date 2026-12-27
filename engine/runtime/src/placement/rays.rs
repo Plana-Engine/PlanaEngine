@@ -188,10 +188,6 @@ struct ProjectedTriangle {
     area: f64,
 }
 
-fn cross(a: DVec2, b: DVec2) -> f64 {
-    a.x * b.y - a.y * b.x
-}
-
 impl ProjectedTriangle {
     fn new(triangle: &Triangle, grid: &RayGrid) -> Self {
         let [side_u, side_v] = grid.sides;
@@ -199,7 +195,7 @@ impl ProjectedTriangle {
         Self {
             corners,
             distances_m: triangle.map(|corner| corner[grid.axis]),
-            area: cross(corners[1] - corners[0], corners[2] - corners[0]),
+            area: (corners[1] - corners[0]).perp_dot(corners[2] - corners[0]),
         }
     }
     fn distance_at(&self, point: DVec2) -> Option<f64> {
@@ -207,8 +203,8 @@ impl ProjectedTriangle {
             return None;
         }
         let [a, b, c] = self.corners.map(|corner| corner - point);
-        let share_a = cross(b, c) / self.area;
-        let share_b = cross(c, a) / self.area;
+        let share_a = b.perp_dot(c) / self.area;
+        let share_b = c.perp_dot(a) / self.area;
         let shares = [share_a, share_b, 1.0 - share_a - share_b];
         let is_inside = shares.iter().all(|&share| share >= 0.0);
         let weighted = shares.iter().zip(self.distances_m);

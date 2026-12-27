@@ -1,8 +1,8 @@
 use std::fmt::Write;
 use std::ops::Range;
 
+use plana_core::hash::hash_string64;
 use plana_core::reflect::{FieldDecider, FieldInfo, Reflect, Replication, TypeInfo};
-use plana_core::uuid::hash_string64;
 use plana_world::components::Transform;
 use plana_world::world::World;
 

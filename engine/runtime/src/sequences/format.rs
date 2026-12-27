@@ -9,7 +9,7 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Quat, Vec3, mix, quat_from_pitch_yaw_roll_deg, slerp_shortest};
+use plana_core::math::{Quat, Vec3, quat_from_pitch_yaw_roll_deg};
 use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::string_id::StringId;
 use plana_platform::json_library::JsonDocument;
@@ -250,10 +250,10 @@ pub fn sample_keys(keys: &[CameraKey], time_sec: f32) -> Option<CameraPose> {
     let (from, to) = (from.pose, to.pose);
     let blended_fov = from.fov_y.zip(to.fov_y);
     Some(CameraPose {
-        position: mix(from.position, to.position, alpha),
-        rotation: slerp_shortest(from.rotation, to.rotation, alpha),
+        position: from.position.lerp(to.position, alpha),
+        rotation: from.rotation.slerp(to.rotation, alpha),
         fov_y: blended_fov
-            .map(|(from, to)| Degrees(mix(from.0, to.0, alpha)))
+            .map(|(from, to)| from.lerp(to, alpha))
             .or(from.fov_y),
     })
 }

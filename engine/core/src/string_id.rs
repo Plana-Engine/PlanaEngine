@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::{LazyLock, PoisonError, RwLock};
 
-use crate::uuid::hash_string64;
+use crate::hash::hash_string64;
 
 /// A name held as its hash: cheap to compare and copy. Its text is kept for as long as the program runs.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

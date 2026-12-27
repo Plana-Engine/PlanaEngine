@@ -36,6 +36,15 @@ pub enum FieldKind {
     Object,
     StringId,
 }
+impl FieldKind {
+    pub fn is_whole_number(self) -> bool {
+        matches!(self, Self::I32 | Self::U32 | Self::I64 | Self::U64)
+    }
+    /// One number; a vector is several.
+    pub fn is_number(self) -> bool {
+        self.is_whole_number() || matches!(self, Self::F32 | Self::F64)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldFilter {
@@ -184,7 +193,7 @@ impl FieldInfo {
     }
 
     fn supports_range(&self) -> bool {
-        is_number(if self.kind == FieldKind::Array {
+        has_limits(if self.kind == FieldKind::Array {
             self.element_kind
         } else {
             self.kind
@@ -233,12 +242,8 @@ fn numbers_in(schema: &mut Json) -> &mut Json {
     }
 }
 
-fn is_number(kind: FieldKind) -> bool {
-    use FieldKind as K;
-    matches!(
-        kind,
-        K::I32 | K::U32 | K::I64 | K::U64 | K::F32 | K::F64 | K::Vec2 | K::Vec3 | K::Vec4
-    )
+fn has_limits(kind: FieldKind) -> bool {
+    kind.is_number() || matches!(kind, FieldKind::Vec2 | FieldKind::Vec3 | FieldKind::Vec4)
 }
 
 pub fn check_limits(minimum: Option<f64>, maximum: Option<f64>, value: &Json) -> Result<()> {
