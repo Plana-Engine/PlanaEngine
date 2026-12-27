@@ -10,19 +10,36 @@ const LEFT_OUT: [&str; 3] = ["derive", "compare", "playtest"];
 /// The diagram does not show these two.
 const NOT_DRAWN: [&str; 2] = ["core", "engine_library"];
 
-/// The modules that each module reaches, by name without `plana_`.
+/// The modules that each module reaches, by name without `plana_`; the program of the engine is `plana`.
 type Dependencies = BTreeMap<String, BTreeSet<String>>;
 
 /// The crates that a crate uses outside its tests.
 fn used_crates(folder: &str) -> Vec<String> {
     let manifest = files::read(&format!("{folder}/Cargo.toml"));
-    let lines = manifest
-        .lines()
-        .skip_while(|line| *line != "[dependencies]")
-        .skip(1)
-        .take_while(|line| !line.starts_with('['));
-    lines
-        .map(|line| line.split(['.', ' ', '=']).next().unwrap().to_owned())
+    let mut is_dependency = false;
+    let mut names = Vec::new();
+    for line in manifest.lines() {
+        if line.starts_with('[') {
+            // Also `[target.'cfg(windows)'.dependencies]`.
+            is_dependency = line == "[dependencies]" || line.ends_with(".dependencies]");
+        } else if is_dependency && line.starts_with(|first: char| first.is_ascii_alphabetic()) {
+            names.push(line.split(['.', ' ', '=']).next().unwrap().to_owned());
+        }
+    }
+    names
+}
+
+/// The folders of the crates of the engine and its tools.
+fn crate_folders() -> Vec<String> {
+    let folders = ["engine", "tools"].into_iter().flat_map(|group| {
+        let names = files::folders_in(group);
+        names
+            .into_iter()
+            .filter(|name| !LEFT_OUT.contains(&name.as_str()))
+            .map(move |name| format!("{group}/{name}"))
+    });
+    folders
+        .filter(|folder| files::exists(&format!("{folder}/Cargo.toml")))
         .collect()
 }
 
@@ -37,17 +54,19 @@ fn dependencies_of(folder: &str) -> BTreeSet<String> {
 }
 
 fn read_crates() -> Dependencies {
-    let mut crates = Dependencies::new();
-    for group in ["engine", "tools"] {
-        for name in files::folders_in(group) {
-            let folder = format!("{group}/{name}");
-            if files::exists(&format!("{folder}/Cargo.toml")) && !LEFT_OUT.contains(&name.as_str())
-            {
-                crates.insert(name, dependencies_of(&folder));
-            }
-        }
-    }
-    crates
+    let folders = crate_folders().into_iter();
+    folders
+        .map(|folder| {
+            let manifest = files::read(&format!("{folder}/Cargo.toml"));
+            let name = manifest
+                .lines()
+                .find_map(|line| line.strip_prefix("name = \""))
+                .unwrap()
+                .trim_end_matches('"');
+            let module = name.trim_start_matches("plana_").to_owned();
+            (module, dependencies_of(&folder))
+        })
+        .collect()
 }
 
 /// The names in backticks of a cell.
@@ -61,7 +80,7 @@ fn names_in_cell(cell: &str) -> BTreeSet<String> {
 fn read_table(architecture: &str) -> Dependencies {
     let rows = architecture
         .lines()
-        .filter(|line| line.starts_with("| `plana_"));
+        .filter(|line| line.starts_with("| `plana_") || line.starts_with("| `plana`"));
     rows.map(|row| {
         let cells: Vec<&str> = row.split('|').map(str::trim).collect();
         let name = names_in_cell(cells[1]).pop_first().unwrap();
@@ -172,11 +191,8 @@ fn games_use_only_the_engine_library_and_nothing_uses_a_game() {
             problems.extend(forbidden.map(|module| format!("{folder} uses plana_{module}")));
         }
     }
-    for module in crates.keys() {
-        let folder = ["engine", "tools"].map(|group| format!("{group}/{module}"));
-        let has_crate = |folder: &&String| files::exists(&format!("{folder}/Cargo.toml"));
-        let folder = folder.iter().find(has_crate).unwrap();
-        let used = used_crates(folder);
+    for folder in crate_folders() {
+        let used = used_crates(&folder);
         let used = used.iter().filter(|name| games.contains(name));
         problems.extend(used.map(|game| format!("{folder} uses the game {game}")));
     }

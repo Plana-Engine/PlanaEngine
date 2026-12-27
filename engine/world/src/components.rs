@@ -120,7 +120,7 @@ pub struct Tag {
     pub tag: String,
 }
 
-/// Placement relative to the ChildOf parent, or world placement without one: 64-bit position (WorldPosition64),
+/// Placement relative to the ChildOf parent, or world placement without one: 64-bit position,
 /// orientation and scale. The world pose is GlobalTransform
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
 #[component(by_value)]

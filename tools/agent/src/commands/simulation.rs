@@ -67,7 +67,7 @@ pub fn commands() -> Vec<EditorCommand> {
             "Show one moment of a cutscene without starting the game, like dragging Editor's Timeline: the entity's \
              SequencePlayer goes to TimeSec and its camera, animation and lights show that moment (render_capture to \
              see it); Playing true lets it play on from there with its sound. Only while editing (sim_stop first). \
-             Nothing else in the scene moves, and no save keeps what it moved. Hair and cloth start from rest at every \
+             Nothing else in the scene moves, and no save keeps what it moved. Hair starts from rest at every \
              jump. sim_stop ends it; so does starting play",
             preview_sequence,
         ),
@@ -306,7 +306,7 @@ fn stop(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let skipped = stopped.skipped_entities.iter().map(ToString::to_string);
     Ok(json_object! {
         "Stopped": true,
-        "ScenePath": stopped.scene.unwrap_or_default(),
+        "ScenePath": stopped.scene,
         "UnsavedSceneEditEntities": stopped.unsaved_entities,
         "DiscardedEditedEntities": stopped.discarded_entities,
         "SkippedEditEntities": skipped.collect::<Vec<_>>(),

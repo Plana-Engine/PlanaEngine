@@ -12,7 +12,7 @@ mod shaders;
 mod surface;
 mod vulkan;
 
-pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture};
+pub use device::{Gpu, GpuConfig, RayTracing, StorageBuffer, TargetTexture, check_graphics};
 pub use gpu_timer::{GpuTimer, GpuTimes, PassTime};
 pub use pipelines::{
     BindResource, ComputePipeline, GroupLayout, Pipeline, RenderPipeline, RenderRecipe, ShaderEntry,
@@ -21,6 +21,6 @@ pub use rays::{
     MeshBuffers, RayInstance, RayMesh, RayMeshBuild, RayMeshMotion, RayScene, RayTriangles,
 };
 pub use readback::Readback;
-pub use shaders::{ShaderCompiler, ShaderName, find_shader_compiler};
+pub use shaders::{ReadShaderFile, ShaderCompiler, ShaderName, ShaderSource, find_shader_compiler};
 pub use surface::{VSync, Window, WindowPicture, WindowSurface};
 pub use wgpu;

@@ -4,7 +4,6 @@
 /scratch/
 /out/
 /install/
-/vcpkg_installed/
 compile_commands.json
 .cache/
 .ninja_deps
@@ -48,3 +47,4 @@ Thumbs.db
 # Cargo
 /target/
 *system_order.new.txt
+__pycache__/

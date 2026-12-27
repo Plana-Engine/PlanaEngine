@@ -108,8 +108,8 @@ pub struct RestartNote {
 impl RestartNote {
     pub fn write(&self, file: &Path) -> Result<()> {
         let json = json_object! {
-            "ScenePath": self.scene.clone().unwrap_or_default(),
-            "FastRestartPath": self.fast_restart.as_deref().map_or(String::new(), path_text),
+            "ScenePath": self.scene.clone(),
+            "FastRestartPath": self.fast_restart.as_deref().map(path_text),
             "BuildSec": self.build_sec,
             "LaunchedUnixMs": self.launched_unix_ms,
             "PersonMessages": self.person_messages.clone(),
@@ -126,14 +126,11 @@ impl RestartNote {
         _ = std::fs::remove_file(file);
         let json = read?;
         let note = read_object(&json, path_text(file), |note| {
-            let text = |key: &str| -> Result<Option<String>> {
-                Ok(note
-                    .get::<String>(key)?
-                    .filter(|text: &String| !text.is_empty()))
-            };
             Ok(Self {
-                scene: text("ScenePath")?,
-                fast_restart: text("FastRestartPath")?.map(PathBuf::from),
+                scene: note.get_nullable("ScenePath")?,
+                fast_restart: note
+                    .get_nullable::<String>("FastRestartPath")?
+                    .map(PathBuf::from),
                 build_sec: note.get_or("BuildSec", 0.0)?,
                 launched_unix_ms: note.get_or("LaunchedUnixMs", 0)?,
                 person_messages: note.get_or("PersonMessages", Vec::new())?,

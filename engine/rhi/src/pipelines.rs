@@ -1,7 +1,7 @@
 //! Pipelines with the layouts that their shaders ask for, and binding groups filled by the names in the shaders.
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use plana_core::bail;
 use plana_core::error::Result;
@@ -271,6 +271,7 @@ impl GroupLayout {
             bail!("{label}: the shader has no binding {name}.");
         }
         let empty_table = [&gpu.fallbacks.flat];
+        let samplers = gpu.samplers.lock().unwrap_or_else(PoisonError::into_inner);
         let mut entries = Vec::with_capacity(self.bindings.len());
         for (place, binding) in (0..).zip(&self.bindings) {
             let given = resources.iter().find(|(name, _)| binding.name == *name);
@@ -282,7 +283,7 @@ impl GroupLayout {
                 Some((_, BindResource::Buffer(buffer))) => buffer.as_entire_binding(),
                 Some((_, BindResource::AccelerationStructure(structure))) => structure.as_binding(),
                 Some((_, BindResource::Nothing)) | None => {
-                    let sampler = gpu.samplers.find(&binding.name);
+                    let sampler = samplers.find(&binding.name);
                     let sampler = sampler.map(wgpu::BindingResource::Sampler);
                     let fallback = || gpu.fallbacks.find(binding.kind, &empty_table);
                     let may_be_empty =
@@ -409,6 +410,7 @@ pub struct Pipeline<P> {
     pub pipeline: P,
     label: String,
     groups: Vec<Option<Arc<GroupLayout>>>,
+    declared: BTreeMap<u32, Arc<GroupLayout>>,
     used: HashSet<(u32, u32)>,
 }
 
@@ -421,10 +423,10 @@ impl<P> Pipeline<P> {
         self.groups.get(group as usize)?.as_ref()
     }
 
-    /// Fails when no shader of this pipeline reads the group.
+    /// Also when the shaders only declare the group: a line that someone tries out may leave the rest unread.
     pub fn shared_group(&self, group: u32) -> Result<&GroupLayout> {
-        let Some(layout) = self.group(group) else {
-            bail!("{}: its shaders read nothing of group {group}.", self.label);
+        let Some(layout) = self.declared.get(&group) else {
+            bail!("{}: its shaders have no group {group}.", self.label);
         };
         Ok(layout)
     }
@@ -446,6 +448,7 @@ impl<P> Pipeline<P> {
 struct Reads {
     label: String,
     groups: Vec<Option<Arc<GroupLayout>>>,
+    declared: BTreeMap<u32, Arc<GroupLayout>>,
     used: HashSet<(u32, u32)>,
     layout: wgpu::PipelineLayout,
 }
@@ -480,16 +483,27 @@ impl Reads {
         let label = entries.last().map_or(String::new(), |(module, name)| {
             format!("{} {name}", module.title)
         });
+        let layout_of = |group, bindings| {
+            let stages = if group == OWN_GROUP {
+                own_stages
+            } else {
+                ShaderStages::VERTEX_FRAGMENT | ShaderStages::COMPUTE
+            };
+            gpu.group_layout(bindings, stages)
+        };
+        let mut declared = BTreeMap::new();
+        for (module, _) in entries {
+            for (&group, bindings) in &module.reflection.groups {
+                let bindings = groups.get(&group).copied().unwrap_or(bindings);
+                declared.insert(group, layout_of(group, bindings));
+            }
+        }
         let count = groups.keys().last().map_or(0, |last| last + 1);
         let groups: Vec<_> = (0..count)
             .map(|group| {
-                let bindings = groups.get(&group)?;
-                let stages = if group == OWN_GROUP {
-                    own_stages
-                } else {
-                    ShaderStages::VERTEX_FRAGMENT | ShaderStages::COMPUTE
-                };
-                Some(gpu.group_layout(bindings, stages))
+                groups
+                    .contains_key(&group)
+                    .then(|| Arc::clone(&declared[&group]))
             })
             .collect();
         let layouts: Vec<_> = groups
@@ -506,6 +520,7 @@ impl Reads {
         Ok(Self {
             label,
             groups,
+            declared,
             used,
             layout,
         })
@@ -516,6 +531,7 @@ impl Reads {
             pipeline,
             label: self.label,
             groups: self.groups,
+            declared: self.declared,
             used: self.used,
         }
     }

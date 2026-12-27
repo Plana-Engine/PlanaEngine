@@ -36,8 +36,8 @@ impl Fnv1a64 {
 impl Runtime {
     /// Two plays with the same hash are in the same state. What only the drawing changes is not part of it.
     pub fn simulation_state_hash(&self) -> String {
-        let mut drawn = self.systems.stage_writes(SystemStage::FrameUpdate);
-        drawn.extend(self.systems.stage_writes(SystemStage::Extract));
+        let mut drawn = self.systems.written_components(SystemStage::FrameUpdate);
+        drawn.extend(self.systems.written_components(SystemStage::Extract));
         let mut hash = Fnv1a64(0xCBF2_9CE4_8422_2325);
         let poses = ShownPoses::of(&self.world);
         for entity in self.world.entities().all() {
@@ -127,7 +127,7 @@ impl Runtime {
                 let problem = error.message;
                 error!("Input recording starts from an empty scene: {problem}");
                 EditedScene {
-                    scene: empty_scene("", ""),
+                    scene: empty_scene("", None),
                     instance_edits: SceneEditSet::default(),
                     skipped: Vec::new(),
                 }

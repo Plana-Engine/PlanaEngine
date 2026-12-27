@@ -20,6 +20,7 @@ use crate::commands::list_commands;
 use crate::edit_source::EditSource;
 use crate::engine_handle::{EngineHandle, Job};
 use crate::recorder::Recorder;
+use crate::screenshot::save_screenshot_on_key_press;
 use crate::undo::{UndoResult, UndoStack};
 use crate::unsaved::{KeptEdits, UnsavedWork, WorkLostBy};
 use crate::world_editor::WorldEditor;
@@ -284,7 +285,10 @@ impl EditorCommands {
 
     /// Plays until the player or an agent quits.
     pub fn run(&mut self) -> Result<()> {
-        while self.step_frame()? == FrameEnd::Continue {}
+        while self.step_frame()? == FrameEnd::Continue {
+            // The log tells how it went.
+            save_screenshot_on_key_press(&mut self.runtime);
+        }
         Ok(())
     }
 
@@ -344,7 +348,6 @@ impl EditorCommands {
 
     pub fn inspect(&self) -> Json {
         json_object! {
-            "Subsystem": "plana_agent::EditorCommands",
             "CommandsRun": self.commands_run,
             "CommandsFailed": self.commands_failed,
             "QuitRequested": self.quit_requested,

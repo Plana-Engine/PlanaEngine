@@ -49,7 +49,10 @@ The C++ that is still here is only the original to port from: never extend it, a
 scripts/check/format.sh            # formats all files, Rust too; --check only looks
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo build   # all that is needed to play: target/debug/plana --game <name>
 ```
+
+Always write `--workspace`: without it cargo takes only the programs and the games.
 
 ## 3. Rules Only Review Catches
 
@@ -101,7 +104,7 @@ Hold every change against these; cite rules by slug.
 
 ## 4. What a Module Finds Ready
 
-- Data: `#[derive(Reflect)]` for what is saved, edited or inspected, `#[derive(NamedEnum)]` for closed sets, `#[derive(Component)]` for components.
+- Data: `#[derive(Reflect)]` for what is saved, edited or inspected, `#[derive(NamedEnum)]` for closed sets (`#[named_enum(snake_case)]` for those that commands take), `#[derive(Component)]` for components.
   JSON keys follow from the field names: `half_extents_m` is `HalfExtentsM` (`json-keys-from-names`).
   Default values are left out; renames go in `scripts/content/migrate_scenes.py`.
 - Systems (`scheduled-systems`): All per-tick logic is a function added to the `Scheduler`; its parameters say what it reads and writes.

@@ -4,7 +4,7 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::names::shorten;
-use plana_core::reflect::{FieldFilter, Reflect};
+use plana_core::reflect::{FieldFilter, NamedEnum, Reflect};
 use plana_core::uuid::Uuid;
 use plana_platform::disk::path_text;
 use plana_world::prefab::authoring::find_instance_of;
@@ -290,7 +290,7 @@ fn list_changes(commands: &EditorCommands, _: Nothing) -> Result<Json> {
         item
     });
     Ok(json_object! {
-        "ScenePath": runtime.scene_path().unwrap_or_default(),
+        "ScenePath": runtime.scene_path(),
         "Entities": entities.collect::<Vec<_>>(),
     })
 }
@@ -312,21 +312,29 @@ fn discard(editor: &mut WorldEditor, params: Discard) -> Result<Json> {
 struct Recover {
     /// restore puts the edits back; discard deletes them, only when the person asks; put_off keeps them for the next
     /// start and goes on without them
-    #[field(default = "restore".to_owned(), one_of("restore", "discard", "put_off"))]
-    action: String,
+    action: RecoverAction,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+#[named_enum(snake_case)]
+enum RecoverAction {
+    #[default]
+    Restore,
+    Discard,
+    PutOff,
 }
 
 fn recover(commands: &mut EditorCommands, params: Recover) -> Result<Json> {
-    match params.action.as_str() {
-        "discard" => {
+    match params.action {
+        RecoverAction::Discard => {
             commands.kept_edits().discard_leftover()?;
             Ok(json_object! { "Discarded": true })
         }
-        "put_off" => {
+        RecoverAction::PutOff => {
             commands.kept_edits().put_off_leftover()?;
             Ok(json_object! { "PutOff": true })
         }
-        _ => commands.restore_kept_edits(),
+        RecoverAction::Restore => commands.restore_kept_edits(),
     }
 }
 

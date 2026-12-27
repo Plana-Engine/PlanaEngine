@@ -6,16 +6,23 @@ pub mod system_order;
 
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
+use plana_cooker::water_flow::{cook_water_flow_file, is_water_flow_file_name};
+use plana_core::error::Result;
+use plana_core::json::Json;
 use plana_core::math::{Quat, Vec2, WorldPosition};
 use plana_gameplay::game::Game;
+use plana_gameplay::ui::UiActionNames;
 use plana_physics::requests::TeleportRequest;
+use plana_platform::files::Files;
 use plana_platform::input::{InputFrame, KeyCode, Keys};
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
+use plana_ui::{UiWorld, UiWorldConfig};
 use plana_world::Component;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
@@ -25,37 +32,66 @@ fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+fn cook_file(content: &Path, scheme: &str, file: &str) -> Result<()> {
+    let (source, output) = (content.join(file), content.join("cooked"));
+    let key = format!("{scheme}{file}");
+    if is_water_flow_file_name(file) {
+        cook_water_flow_file(&source, &output, &key, false)?;
+        return Ok(());
+    }
+    let options = GltfCookOptions {
+        key,
+        ..GltfCookOptions::default()
+    };
+    cook_gltf_file(&source, &output, &options)?;
+    Ok(())
+}
+
+fn cook_files(content: &Path, scheme: &str, files: &[&str]) {
+    for file in files {
+        cook_file(content, scheme, file)
+            .unwrap_or_else(|error| panic!("'{file}' does not cook: {error}"));
+    }
+}
+
 /// The characters that move in every sample. What only shows or sounds is not cooked: nothing here is drawn or heard.
 fn cook_characters() {
     static COOKED: OnceLock<()> = OnceLock::new();
     COOKED.get_or_init(|| {
-        let content = repository().join("content");
-        for model in ["ual_mannequin", "mpfb2_human"] {
-            let file = format!("models/{model}/{model}.glb");
-            let options = GltfCookOptions {
-                key: format!("engine://{file}"),
-                ..GltfCookOptions::default()
-            };
-            cook_gltf_file(&content.join(file), &content.join("cooked"), &options)
-                .expect("the content of the engine cooks");
-        }
+        let files = [
+            "models/ual_mannequin/ual_mannequin.glb",
+            "models/mpfb2_human/mpfb2_human.glb",
+        ];
+        cook_files(&repository().join("content"), "engine://", &files);
     });
+}
+
+/// The characters, colliders and rivers that a game brings itself; a river after its terrain. Call it once, before the
+/// first `Playtest`.
+pub fn cook_files_of(game: &str, files: &[&str]) {
+    let content = repository().join("games").join(game).join("content");
+    cook_files(&content, "game://", files);
 }
 
 /// The first scene of a game of this repository, with `outputs` as the folder for what it writes.
 pub fn game_config(game: &str, outputs: &Path) -> RuntimeConfig {
     cook_characters();
+    let folder = repository().join("games").join(game);
+    let project = std::fs::read(folder.join("plana_project.json"))
+        .ok()
+        .and_then(|text| Json::parse(&text).ok())
+        .expect("the game has a plana_project.json");
     let mut config = RuntimeConfig {
         platform: PlatformConfig {
             mode: PlatformMode::Headless,
             ..PlatformConfig::default()
         },
-        scene: Some(format!("game://scenes/{game}.scene.json")),
+        scene: Some(project.str_or("DefaultScene", "").into()),
         hot_reload: false,
         ..RuntimeConfig::default()
     };
     config.files.content_root = Some(repository().join("content"));
-    config.files.game_content_root = Some(repository().join("games").join(game).join("content"));
+    config.files.game_content_root = Some(folder.join("content"));
     config.files.save_folder = Some(outputs.join("save"));
     config.files.capture_folder = Some(outputs.join("capture"));
     config
@@ -163,6 +199,23 @@ impl Playtest {
             self.runtime.platform().inject_input(input);
             assert_eq!(self.runtime.step_frames(1).expect("a tick runs"), 1);
         }
+    }
+
+    /// Reads every open screen as the game would show it: its styles, texts, actions and what it binds.
+    pub fn check_open_screens(&self) -> Result<()> {
+        let files: Rc<dyn Files> = Rc::new(self.files().clone());
+        let mut ui = UiWorld::new(UiWorldConfig::new(files))?;
+        if let Some(problem) = ui.load_styles()?.into_iter().next() {
+            return Err(problem);
+        }
+        if let Some(actions) = self.world.resource::<UiActionNames>() {
+            ui.set_action_names(actions.iter());
+        }
+        for path in self.open_screens() {
+            let file = self.files().read_json(path)?;
+            ui.check_screen(path, &file, Some(&self.world))?;
+        }
+        Ok(())
     }
 
     pub fn find(&self, name: &str) -> Option<EntityId> {

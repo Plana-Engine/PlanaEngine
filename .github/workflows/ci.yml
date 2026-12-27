@@ -163,6 +163,19 @@ jobs:
       - name: Tests of the scripts
         run: python3 -B -m unittest discover -s tests/scripts
 
+      # Known security holes, licenses that we may not hand out, and crates from other places than crates.io (deny.toml).
+      - name: Check the libraries
+        env:
+          VERSION: 0.22.3
+          SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+        run: |
+          name="cargo-deny-$VERSION-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/deny.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/$VERSION/$name.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/deny.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/cargo-deny" --workspace check
+
       # Report only: lists copy-pasted blocks in the job summary and never fails.
       - name: Report copy-pasted code (jscpd)
         if: ${{ !cancelled() }}
@@ -251,6 +264,31 @@ jobs:
           BASE: ${{ github.event_name == 'merge_group' && 'HEAD^1' || '' }}
         run: scripts/ci/coverage.sh scratch/coverage "$BASE"
 
+      - name: Build the programs and the games
+        if: env.TESTS == 'true'
+        run: cargo build --locked
+
+      - name: Run what a release and the packages of the games hold
+        if: env.TESTS == 'true'
+        run: python3 -B scripts/release/check_release.py --bin target/debug
+
+      # Three runs of each playtest in one process, and the last seconds as a film.
+      - name: Play the games
+        id: playtests
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: >
+          python3 -B scripts/ci/playtests.py --output scratch/playtests --runs 3 --video-sec 15
+          --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the playtest reports
+        if: ${{ !cancelled() && steps.playtests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai-playtests
+          path: scratch/playtests/
+          if-no-files-found: ignore
+          retention-days: 30
+
       # The daily quality report reads it.
       - name: Upload engine coverage numbers
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -297,6 +335,13 @@ jobs:
       - name: Test
         shell: bash
         run: scripts/ci/test.sh
+
+      # The Lint job runs them all; those of PowerShell scripts skip themselves there.
+      - name: Tests of the scripts
+        shell: bash
+        run: |
+          python -m pip install numpy pillow
+          python -B -m unittest discover -s tests/scripts
 
       - *stop-queue-run
 

@@ -1,27 +1,28 @@
 use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bytemuck::NoUninit;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
-use rayon::prelude::*;
+use plana_core::json::Json;
+use plana_core::json_object;
 use wgpu::Features;
 
 use crate::gpu_timer::FramesInFlight;
 use crate::pipeline_cache::PipelineCacheFile;
 use crate::pipelines::{Fallbacks, GroupLayout, Samplers};
 use crate::reflection::{Binding, ModuleReflection};
-use crate::shaders::{ShaderCompiler, ShaderName};
+use crate::shaders::{ShaderName, ShaderSource};
 use crate::surface::{VSync, Window, WindowSurface, make_surface};
 use crate::vulkan;
 
 pub struct GpuConfig {
     /// Reports wrong use of Vulkan through the log. Needs the validation layer of the Vulkan SDK.
     pub validation: bool,
-    pub shaders: ShaderCompiler,
+    pub shaders: ShaderSource,
     /// Where the driver keeps finished pipelines for the next start. `None` makes them all again.
     pub pipeline_cache_file: Option<PathBuf>,
 }
@@ -37,10 +38,11 @@ pub struct Gpu {
     pub queue: wgpu::Queue,
     pub adapter: wgpu::AdapterInfo,
     pub ray_tracing: RayTracing,
-    pub(crate) samplers: Samplers,
+    pub(crate) samplers: Mutex<Samplers>,
     pub(crate) fallbacks: Fallbacks,
-    shaders: ShaderCompiler,
+    shaders: ShaderSource,
     modules: Mutex<HashMap<ShaderName, Arc<ShaderModule>>>,
+    is_closing: AtomicBool,
     layouts: Mutex<HashMap<GroupKey, Arc<GroupLayout>>>,
     pipeline_cache: Option<PipelineCacheFile>,
     frames_in_flight: FramesInFlight,
@@ -119,15 +121,37 @@ fn find_card(
     .map_err(|error| unusable(format!("No graphics card with Vulkan was found: {error}")))
 }
 
+fn check_features(adapter: &wgpu::Adapter) -> Result<()> {
+    let missing = needed_features() - adapter.features();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let mut names = missing
+        .iter_names()
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>();
+    names.sort_unstable();
+    Err(unusable(format!(
+        "{} cannot run the engine. It lacks {}. A newer driver may help.",
+        adapter.get_info().name,
+        names.join(", ")
+    )))
+}
+
+/// Whether this PC can run the engine. Takes a second or more where the driver is not loaded yet.
+pub fn check_graphics() -> Result<()> {
+    check_features(&find_card(&open_vulkan(false), None)?)
+}
+
 impl Gpu {
     /// The graphics card works on one frame while the CPU prepares the next.
     pub const FRAMES_IN_FLIGHT: usize = 2;
 
     /// How sharp the textures of materials stay on slanted surfaces, from 1 to 16. Returns whether it changed, as
     /// groups that were bound before keep the value they have.
-    pub fn set_material_anisotropy(&mut self, anisotropy: u16) -> bool {
-        self.samplers
-            .set_material_anisotropy(&self.device, anisotropy)
+    pub fn set_material_anisotropy(&self, anisotropy: u16) -> bool {
+        let mut samplers = self.samplers.lock().unwrap_or_else(PoisonError::into_inner);
+        samplers.set_material_anisotropy(&self.device, anisotropy)
     }
 
     /// Without a window.
@@ -153,19 +177,7 @@ impl Gpu {
 
     fn open_on(adapter: &wgpu::Adapter, config: GpuConfig) -> Result<Self> {
         let info = adapter.get_info();
-        let missing = needed_features() - adapter.features();
-        if !missing.is_empty() {
-            let mut names = missing
-                .iter_names()
-                .map(|(name, _)| name)
-                .collect::<Vec<_>>();
-            names.sort_unstable();
-            return Err(unusable(format!(
-                "{} cannot run the engine. It lacks {}. A newer driver may help.",
-                info.name,
-                names.join(", ")
-            )));
-        }
+        check_features(adapter)?;
         let features = needed_features() | (useful_features() & adapter.features());
         let (device, queue) = vulkan::open_device(
             adapter,
@@ -193,7 +205,7 @@ impl Gpu {
             .pipeline_cache_file
             .and_then(|file| PipelineCacheFile::open(&device, file));
         Ok(Self {
-            samplers: Samplers::new(&device),
+            samplers: Mutex::new(Samplers::new(&device)),
             fallbacks: Fallbacks::new(&device),
             ray_tracing: if features.contains(Features::EXPERIMENTAL_RAY_QUERY) {
                 RayTracing::Supported
@@ -205,11 +217,26 @@ impl Gpu {
             adapter: info,
             shaders: config.shaders,
             modules: Mutex::default(),
+            is_closing: AtomicBool::new(false),
             layouts: Mutex::default(),
             pipeline_cache,
             frames_in_flight: FramesInFlight::default(),
             fault,
         })
+    }
+
+    /// How much memory of the graphics card buffers and textures take. `None` where the driver manages it.
+    pub fn used_bytes(&self) -> Option<u64> {
+        let report = self.device.generate_allocator_report()?;
+        Some(report.total_allocated_bytes)
+    }
+
+    pub fn inspect(&self) -> Json {
+        json_object! {
+            "Name": self.adapter.name.as_str(),
+            "Driver": self.adapter.driver_info.as_str(),
+            "RayTracing": self.ray_tracing == RayTracing::Supported,
+        }
     }
 
     /// Fails with the first thing that went wrong on the device since the last call. After `ErrorCode::DeviceLost` only
@@ -248,11 +275,14 @@ impl Gpu {
         }
     }
 
-    /// Builds shaders side by side, so that the pipelines after it find them ready.
-    pub fn prepare_shaders(&self, names: &[ShaderName]) -> Result<()> {
-        names
-            .par_iter()
-            .try_for_each(|name| self.shader(name).map(|_| ()))
+    /// Builds the changed shaders of the engine side by side, so that the pipelines after it find them ready.
+    pub fn prepare_shaders(&self) {
+        self.shaders.build_all(&self.is_closing);
+    }
+
+    /// Whoever waits for shaders on another thread gets an error instead, so that the program can end.
+    pub fn stop_building_shaders(&self) {
+        self.is_closing.store(true, Ordering::Relaxed);
     }
 
     /// Makes the shaders of the next pipelines from the files as they are then.
@@ -265,13 +295,16 @@ impl Gpu {
 
     /// Makes a shader of code that is not in the shader folder. The title tells it from others.
     pub fn write_shader(&self, title: &str, code: &str) -> Result<ShaderName> {
-        self.shaders.write_code(title, code)
+        self.shaders.add_code(title, code)
     }
 
     pub(crate) fn shader(&self, name: &ShaderName) -> Result<Arc<ShaderModule>> {
         let modules = || self.modules.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(module) = modules().get(name) {
             return Ok(Arc::clone(module));
+        }
+        if self.is_closing.load(Ordering::Relaxed) {
+            return Err(Error::new(ErrorCode::Cancelled, "the renderer is closing"));
         }
         let built = self.shaders.build(name)?;
         let module = Arc::new(ShaderModule {

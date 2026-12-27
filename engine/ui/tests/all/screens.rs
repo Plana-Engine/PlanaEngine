@@ -350,7 +350,7 @@ fn inspect_lists_the_open_screens_and_the_focused_button() {
     press_down(&mut test);
     let state = test.ui.inspect();
     let expected = format!(
-        r#"[{{"Path": "{HUD_PATH}", "InputMode": "game", "CancelAction": ""}},
+        r#"[{{"Path": "{HUD_PATH}", "InputMode": "game", "CancelAction": null}},
             {{"Path": "{MENU_PATH}", "InputMode": "menu", "CancelAction": "pause.resume"}}]"#
     );
     assert_eq!(state.get("Screens"), &json(&expected));
