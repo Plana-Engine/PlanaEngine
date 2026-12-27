@@ -73,7 +73,7 @@ pub fn teleport_to_edited_transform(world: &mut World, entity: EntityId) {
 pub(crate) struct Movables<'a, 'w> {
     pub entities: &'a Entities,
     pub steering: &'a Steering<'w>,
-    pub characters: &'a Query<'w, &'static CharacterController>,
+    pub characters: &'a Query<'w, (EntityId, &'static CharacterController)>,
     pub held: &'a Query<'w, &'static CharacterExternalControl>,
     pub ragdolls: &'a Query<'w, &'static mut RagdollRuntime>,
     pub bodies: &'a Query<'w, (&'static RigidBody, &'static Collider)>,
@@ -83,7 +83,7 @@ impl Movables<'_, '_> {
     fn is_moved(&self, entity: EntityId) -> bool {
         let (body, collider) = self.bodies.get(entity).unzip();
         is_moved_by_physics(
-            self.characters.get(entity),
+            self.characters.get(entity).map(|(_, character)| character),
             self.held.contains(entity),
             self.ragdolls.get(entity),
             body,

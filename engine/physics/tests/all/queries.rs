@@ -5,7 +5,8 @@ use plana_physics::components::{
     BodyMotionKind, Collider, ColliderShapeKind, RigidBody, RigidBodyRuntime, Sensor,
 };
 use plana_physics::queries::{
-    MotionMask, PhysicsQueryFilter, ProbeShape, Raycast, ShapeOverlap, ShapeSweep,
+    MotionMask, NavigationGeometry, PhysicsQueryFilter, ProbeShape, Raycast, ShapeOverlap,
+    ShapeSweep,
 };
 use plana_physics::surface::SurfaceType;
 
@@ -207,11 +208,51 @@ fn queries_pass_through_an_entity_from_the_moment_it_is_despawned() {
     stage.world.despawn(block);
     let physics = stage.physics();
     assert_eq!(physics.raycast_closest(&ray), None);
-    assert_eq!(physics.collect_navigation_geometry().triangles, []);
+    assert_eq!(
+        physics.collect_navigation_geometry(),
+        NavigationGeometry::default()
+    );
     let next = stage.spawn([0.0, 1.0, 0.0], box_of([1.0, 1.0, 1.0]));
     stage.step(1);
     let hit = stage.physics().raycast_closest(&ray).unwrap();
     assert_eq!(hit.entity, next);
+}
+
+#[test]
+fn every_query_passes_through_a_character_that_is_gone() {
+    let mut stage = Stage::new();
+    let front = stage.spawn_character([0.0; 3]);
+    let behind = stage.spawn([5.0, 0.0, 0.0], box_of([0.5, 0.5, 0.5]));
+    stage.step(1);
+    stage.world.despawn(front);
+    let physics = stage.physics();
+    let ray = Raycast {
+        origin: place([-5.0, 0.3, 0.0]),
+        direction: Vec3::RIGHT,
+        max_distance_m: 15.0,
+        ..Raycast::default()
+    };
+    let hits = physics.raycast_all(&ray);
+    assert_eq!(
+        hits.iter().map(|hit| hit.entity).collect::<Vec<_>>(),
+        [behind]
+    );
+    let sweep = ShapeSweep {
+        shape: ProbeShape::Sphere { radius_m: 0.1 },
+        rotation: Quat::IDENTITY,
+        start: ray.origin,
+        end: place([10.0, 0.3, 0.0]),
+        filter: PhysicsQueryFilter::default(),
+    };
+    assert_eq!(physics.sweep_closest(&sweep).unwrap().entity, behind);
+    assert_eq!(physics.sweep_all(&sweep).len(), 1);
+    let overlap = ShapeOverlap {
+        shape: ProbeShape::Sphere { radius_m: 1.0 },
+        rotation: Quat::IDENTITY,
+        center: place([0.0, 0.3, 0.0]),
+        filter: PhysicsQueryFilter::default(),
+    };
+    assert_eq!(physics.overlap(&overlap), []);
 }
 
 #[test]
@@ -243,14 +284,14 @@ fn navigation_gets_the_triangles_of_what_stands_and_blocks() {
     stage.step(1);
     let geometry = stage.physics().collect_navigation_geometry();
     assert_eq!(geometry.origin, place([1024.0, 0.0, 0.0]));
-    assert_eq!(geometry.triangles.len() % 3, 0);
-    assert!(geometry.triangles.len() > 12 * 3);
+    assert!(geometry.triangles.len() > 12);
     let highest = geometry
         .triangles
+        .as_flattened()
         .iter()
         .fold(0.0, |top: f32, at| top.max(at.y));
     assert_near(highest.into(), 0.5, 1e-5);
-    for corners in geometry.triangles.chunks(3).take(12) {
+    for corners in geometry.triangles.iter().take(12) {
         let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]);
         let outward = corners[0] - Vec3::new(476.0, 0.0, 0.0);
         assert!(normal.dot(outward) > 0.0, "a triangle faces inward");

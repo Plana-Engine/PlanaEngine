@@ -3,13 +3,19 @@
 mod camera_rig;
 mod follow_lag;
 mod game_state;
+mod interaction;
 mod kinematic_mover;
 mod player_spawn;
 mod registration;
 mod save_game;
 mod ui_actions;
 
-use plana_core::error::Result;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use plana_anim::engine::AnimationEngine;
+use plana_asset::asset_manager::AssetManager;
+use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_core::reflect::{FieldFilter, NamedEnum};
@@ -20,17 +26,35 @@ use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::Player;
 use plana_gameplay::player::PlayerInputs;
 use plana_physics::physics_world::PhysicsWorld;
+use plana_platform::files::Files;
 use plana_world::components::Transform;
+use plana_world::debug_draw::DebugDrawParams;
 use plana_world::draw_pose::DrawnCamera;
 use plana_world::entity::EntityId;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{Stage, SystemStage};
 use plana_world::time::{FixedTime, FrameTime, TimePause};
-use plana_world::world::World;
+use plana_world::world::{TuningOwner, World};
 use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
 fn id(text: &str) -> StringId {
     StringId::new(text)
+}
+
+struct NoFiles;
+impl Files for NoFiles {
+    fn read(&self, path: &str) -> Result<Vec<u8>> {
+        Err(Error::new(
+            ErrorCode::NotFound,
+            format!("no file: '{path}'"),
+        ))
+    }
+    fn write(&self, _: &str, _: &str) -> Result<()> {
+        unreachable!("no test writes a file")
+    }
+    fn list(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Has no types and systems.
@@ -57,6 +81,7 @@ impl Session {
     fn try_new(game: &dyn Game) -> Result<Self> {
         let mut world = World::new(1);
         plana_gameplay::register_types(&mut world);
+        world.register_tuning::<DebugDrawParams>(TuningOwner::Engine);
         world.set_resource(FixedTime::default());
         world.set_resource(FrameTime::default());
         world.set_resource(PlayerInputs::default());
@@ -67,6 +92,10 @@ impl Session {
         let mut systems = Scheduler::default();
         add_world_systems(&mut systems);
         PhysicsWorld::new(None).add_to(&mut world, &mut systems);
+        plana_anim::register_types(&mut world);
+        let assets = Arc::new(AssetManager::new(Arc::new(NoFiles)));
+        world.set_service(AnimationEngine::new(assets, Rc::new(NoFiles)));
+        plana_anim::add_systems(&mut systems);
         plana_gameplay::add_systems(&mut systems);
         game.add_systems(&mut GameSystems::new(&mut systems, &world, game.name()));
         systems.build()?;

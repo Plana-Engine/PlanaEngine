@@ -505,7 +505,7 @@ impl<'a> RigBuilder<'a> {
                         weight: (2.0 - distance / body.radius).min(1.0),
                         bind_gap: distance - body.radius,
                         bind_tail: to_collider.transform_point3(tail),
-                        outward: to_collider.transform_direction(outward),
+                        outward: to_collider.transform_vector3(outward),
                     });
                 }
             }

@@ -41,6 +41,8 @@ macro_rules! vector {
             pub fn min(self, other: Self) -> Self { Self { $($field: min(self.$field, other.$field)),* } }
             #[must_use]
             pub fn max(self, other: Self) -> Self { Self { $($field: max(self.$field, other.$field)),* } }
+            #[must_use]
+            pub fn abs(self) -> Self { Self { $($field: self.$field.abs()),* } }
             pub fn is_finite(self) -> bool { true $(&& self.$field.is_finite())* }
         }
         impl From<[$scalar; $count]> for $name {
@@ -77,6 +79,9 @@ vector!(DVec3, f64, 3, x 0, y 1, z 2);
 impl Vec2 {
     pub const fn extend(self, z: f32) -> Vec3 {
         Vec3::new(self.x, self.y, z)
+    }
+    pub fn as_dvec2(self) -> DVec2 {
+        DVec2::new(f64::from(self.x), f64::from(self.y))
     }
     pub fn dot(self, o: Self) -> f32 {
         self.x * o.x + self.y * o.y
@@ -391,10 +396,53 @@ impl Mat4 {
         m.0[3] = translation.extend(1.0);
         m
     }
+    /// The view from `eye` along `direction`.
+    pub fn look_to_rh(eye: Vec3, direction: Vec3, up: Vec3) -> Self {
+        let forward = direction.normalize();
+        let right = forward.cross(up).normalize();
+        let up = right.cross(forward);
+        Self([
+            Vec4::new(right.x, up.x, -forward.x, 0.0),
+            Vec4::new(right.y, up.y, -forward.y, 0.0),
+            Vec4::new(right.z, up.z, -forward.z, 0.0),
+            Vec4::new(-right.dot(eye), -up.dot(eye), forward.dot(eye), 1.0),
+        ])
+    }
+    /// Depth from 0 at the near plane to 1 at the far one.
+    pub fn perspective_rh(fov_y_radians: f32, aspect_ratio: f32, z_near: f32, z_far: f32) -> Self {
+        let half_slope = (fov_y_radians / 2.0).tan();
+        Self([
+            Vec4::new(1.0 / (aspect_ratio * half_slope), 0.0, 0.0, 0.0),
+            Vec4::new(0.0, 1.0 / half_slope, 0.0, 0.0),
+            Vec4::new(0.0, 0.0, z_far / (z_near - z_far), -1.0),
+            Vec4::new(0.0, 0.0, -(z_far * z_near) / (z_far - z_near), 0.0),
+        ])
+    }
+    /// Depth from 0 at the near plane to 1 at the far one.
+    pub fn orthographic_rh(
+        left: f32,
+        right: f32,
+        bottom: f32,
+        top: f32,
+        near: f32,
+        far: f32,
+    ) -> Self {
+        Self([
+            Vec4::new(2.0 / (right - left), 0.0, 0.0, 0.0),
+            Vec4::new(0.0, 2.0 / (top - bottom), 0.0, 0.0),
+            Vec4::new(0.0, 0.0, -1.0 / (far - near), 0.0),
+            Vec4::new(
+                -(right + left) / (right - left),
+                -(top + bottom) / (top - bottom),
+                -near / (far - near),
+                1.0,
+            ),
+        ])
+    }
     pub fn transform_point3(&self, point: Vec3) -> Vec3 {
         (*self * point.extend(1.0)).xyz()
     }
-    pub fn transform_direction(&self, direction: Vec3) -> Vec3 {
+    pub fn transform_vector3(&self, direction: Vec3) -> Vec3 {
         (*self * direction.extend(0.0)).xyz()
     }
     pub fn determinant(&self) -> f32 {
@@ -456,12 +504,6 @@ pub fn mix<T: Add<Output = T> + Mul<f32, Output = T>>(from: T, to: T, alpha: f32
     from * (1.0 - alpha) + to * alpha
 }
 
-/// 0 below `low`, 1 above `high`, and a soft S between them.
-pub fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
-    let share = ((value - low) / (high - low)).clamp(0.0, 1.0);
-    share * share * (3.0 - 2.0 * share)
-}
-
 /// What is left of `value` after the nearest whole number of `divisor`, as in C.
 pub fn remainder(value: f32, divisor: f32) -> f32 {
     let (value, divisor) = (f64::from(value), f64::from(divisor));
@@ -494,6 +536,12 @@ pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
     } else {
         b
     }
+}
+
+/// 0 up to `low`, 1 from `high` on, with a soft start and end.
+pub fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
+    let t = min(max((value - low) / (high - low), 0.0), 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 pub fn move_toward(value: f32, target: f32, step: f32) -> f32 {

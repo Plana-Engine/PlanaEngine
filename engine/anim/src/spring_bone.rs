@@ -735,7 +735,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         for body in &joint.near_bodies {
             let carrier = self.rig.colliders[body.collider as usize].joint;
             let matrix = &self.pose.model_matrices[carrier as usize];
-            let outward = matrix.transform_direction(body.outward).normalize();
+            let outward = matrix.transform_vector3(body.outward).normalize();
             let carried = (matrix.transform_point3(body.bind_tail) - tail).dot(outward);
             let gap = self.sim.colliders[body.collider as usize]
                 .now

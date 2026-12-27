@@ -11,10 +11,3 @@ mutex:libvulkan_lvp.so
 # its own and releases a fence's lock there after the fence signals, so a fence destroyed after vkDeviceWaitIdle
 # looks like a race with that thread.
 race:libVkLayer_khronos_validation.so
-# Jolt is a vcpkg library built without -fsanitize=thread: its job reference count (Ref<Job>::Release) synchronizes
-# the worker that ran a job with the thread that frees it, but TSan cannot see that, so freeing a finished job looks
-# like a race with its Execute().
-race:JPH::JobSystem::Job::
-# Inside one PhysicsSystem::Update, Jolt orders the jobs that share its TempAllocator through job dependency counters
-# in that same uninstrumented code, so consecutive Allocate/Free calls from different workers look like races.
-race:JPH::TempAllocatorImpl::

@@ -8,16 +8,24 @@ members = [
     "engine/core",
     "engine/core/derive",
     "engine/gameplay",
+    "engine/landscape",
     "engine/navigation",
     "engine/net",
     "engine/particles",
     "engine/physics",
     "engine/platform",
+    "engine/render",
+    "engine/render_extract",
     "engine/runtime",
+    "engine/ui",
+    "engine/water",
     "engine/weather",
     "engine/world",
+    "games/first_person_sample",
+    "games/third_person_sample",
     "tools/compare",
     "tools/cooker",
+    "tools/playtest",
 ]
 exclude = ["trials"]
 
@@ -36,12 +44,18 @@ plana_core = { path = "engine/core" }
 plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }
 plana_gameplay = { path = "engine/gameplay" }
+plana_landscape = { path = "engine/landscape" }
 plana_navigation = { path = "engine/navigation" }
 plana_net = { path = "engine/net" }
 plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
+plana_playtest = { path = "tools/playtest" }
+plana_render = { path = "engine/render" }
+plana_render_extract = { path = "engine/render_extract" }
 plana_runtime = { path = "engine/runtime" }
+plana_ui = { path = "engine/ui" }
+plana_water = { path = "engine/water" }
 plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }
 

@@ -1078,14 +1078,6 @@ pub struct AgedUnit {
     pub shown: Vec3,
 }
 
-#[doc = "An NPC's controller: the entity it steers now (like Player.Controlled); it keeps the decisions, the controlled entity its senses and legs."]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct AiController {
-    #[doc = "Uuid of the entity this controller steers now; unset = none"]
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub controlled: EntityRef,
-}
-
 #[doc = "What the animation keeps for one entity between ticks (runtime only): loaded clips, joint indices, rigs"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = SkinnedMesh)]
@@ -1196,23 +1188,6 @@ pub struct BagItem {
     pub label_offset_m: Vec3,
 }
 
-#[doc = "Moves the AI controller through the states of a behavior file, on what its controlled entity perceives"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(AiController))]
-pub struct Behavior {
-    #[doc = "The .behavior.json file"]
-    pub behavior: BehaviorPath,
-}
-
-#[doc = "The entity's behavior state (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Behavior)]
-pub struct BehaviorRuntime {
-    pub state: StringId,
-    pub state_sec: f32,
-    pub since_seen_sec: f32,
-}
-
 #[doc = "UI showcase: a camera that moves to the chosen part"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Camera))]
@@ -1317,166 +1292,11 @@ pub struct CameraShot {
     pub age_sec: f32,
 }
 
-#[doc = "Capsule character movement (Jolt CharacterVirtual): wall sliding, steps, slope limit"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(Transform))]
-pub struct CharacterController {
-    #[field(default = true)]
-    pub enabled: bool,
-    #[field(default = 0.35, range(0.08, 2.0), step = 0.01)]
-    pub capsule_radius_m: f32,
-    #[field(default = 0.55, range(0.1, 3.0), step = 0.01)]
-    pub standing_cylinder_half_height_m: f32,
-    #[field(default = 0.25, range(0.05, 3.0), step = 0.01)]
-    pub crouch_cylinder_half_height_m: f32,
-    #[field(default = 75.0, at_least = 5.0, step = 1.0)]
-    pub character_mass_kg: f32,
-    #[field(default = 950.0, at_least = 10.0, step = 10.0)]
-    pub max_push_strength_n: f32,
-    #[doc = "False lets other characters walk through it, for crowds that must pass a narrow way"]
-    #[field(default = true)]
-    pub collides_with_characters: bool,
-    #[field(default = 1.6, at_least = 0.0, step = 0.05)]
-    pub walk_speed_mps: f32,
-    #[field(default = 4.0, at_least = 0.0, step = 0.05)]
-    pub sprint_speed_mps: f32,
-    #[field(default = 1.6, at_least = 0.0, step = 0.05)]
-    pub crouch_speed_mps: f32,
-    #[field(default = 34.0, at_least = 0.0, step = 0.5)]
-    pub ground_acceleration_mps2: f32,
-    #[doc = "Above 0: seconds to reach the asked speed, slow or fast; replaces GroundAccelerationMps2"]
-    #[field(at_least = 0.0, step = 0.05)]
-    pub ground_full_speed_sec: f32,
-    #[field(default = 28.0, at_least = 0.0, step = 0.5)]
-    pub ground_deceleration_mps2: f32,
-    #[field(default = 10.0, at_least = 0.0, step = 0.5)]
-    pub air_control_acceleration_mps2: f32,
-    #[field(at_least = 0.0, step = 0.5)]
-    pub ground_turn_friction_per_sec: f32,
-    pub face_before_accelerating: bool,
-    #[field(default = 1.0, range(0.1, 10.0), step = 0.1)]
-    pub facing_response_scale: f32,
-    #[field(default = 5.4, at_least = 0.0, step = 0.05)]
-    pub jump_velocity_mps: f32,
-    #[field(default = 0.12, at_least = 0.0, step = 0.01)]
-    pub coyote_time_sec: f32,
-    #[field(default = 0.12, at_least = 0.0, step = 0.01)]
-    pub jump_buffer_time_sec: f32,
-    #[field(at_least = 0.0, step = 0.01)]
-    pub jump_takeoff_delay_sec: f32,
-    #[field(default = 1.25, at_least = 0.0, step = 0.05)]
-    pub gravity_scale: f32,
-    #[field(default = 45.0, range(15.0, 80.0), step = 0.5)]
-    pub max_slope_angle_deg: f32,
-    #[doc = "Height the capsule is lifted to get over a step; its round foot climbs about 0.1 m more, so a step that must block has to be higher than that"]
-    #[field(default = 0.42, at_least = 0.0, step = 0.01)]
-    pub max_step_height_m: f32,
-    #[field(default = 0.45, at_least = 0.0, step = 0.01)]
-    pub stick_to_floor_step_down_m: f32,
-    #[field(default = 0.1, at_least = 0.0, step = 0.01)]
-    pub perch_radius_m: f32,
-    #[field(default = 540.0, at_least = 0.0, step = 5.0)]
-    pub turn_speed_deg_per_sec: f32,
-    #[field(range(0.0, 1.0), step = 0.05)]
-    pub turn_follows_animation_blend: f32,
-}
-
-#[doc = "Character movement physics produced (runtime only, added by physics): state, velocity, ground, timers"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = CharacterController)]
-pub struct CharacterControllerRuntime {
-    #[field(default = read("\"Grounded\""), replicated(owner, precision = 0.01))]
-    pub state: choices::State,
-    #[field(replicated(owner, precision = 0.01))]
-    pub velocity_mps: Vec3,
-    #[doc = "Velocity of the ground that carries it, a lift or a moving platform"]
-    #[field(replicated(owner, precision = 0.01))]
-    pub ground_velocity_mps: Vec3,
-    #[doc = "Speed over the ground it stands on"]
-    #[field(replicated(owner, precision = 0.01))]
-    pub speed_over_ground_mps: f32,
-    #[field(replicated(owner, precision = 0.01))]
-    pub is_grounded: bool,
-    #[field(default = read("\"Default\""))]
-    pub ground_surface: choices::GroundSurface,
-    pub coyote_remaining_sec: f32,
-    pub jump_buffer_remaining_sec: f32,
-    pub jump_takeoff_remaining_sec: f32,
-    #[field(replicated(owner, precision = 0.01))]
-    pub using_crouch_shape: bool,
-    #[doc = "Flies from a CharacterLaunchRequest and has not landed yet; root motion does not move it"]
-    pub is_launched: bool,
-    #[field(replicated(owner, precision = 0.01))]
-    pub blocked_velocity_mps: Vec3,
-}
-
-#[doc = "While present, physics leaves the character alone and other gameplay logic moves its Transform"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(CharacterController))]
-pub struct CharacterExternalControl {}
-
-#[doc = "Where the game or an AI asks a character to move this tick (physics reads it; none: it stands still)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(CharacterController))]
-pub struct CharacterMoveInput {
-    #[field(transient, replicated(owner, precision = 0.01))]
-    pub move_input: Vec2,
-    #[field(transient, replicated(owner, precision = 0.01))]
-    pub reference_yaw_rad: f32,
-    #[field(transient)]
-    pub facing_yaw_rad: Option<f32>,
-    #[field(default = 1.6, transient, at_least = 0.0, step = 0.05)]
-    pub move_speed_mps: f32,
-    #[field(transient, replicated(owner, precision = 0.01))]
-    pub crouch: bool,
-}
-
 #[doc = "Hanging cloth carried from tick to tick (runtime only, stepped by cloth.simulate)"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = SkinnedMesh)]
 pub struct ClothRuntime {
     pub teleport_serial: u32,
-}
-
-#[doc = "Collision shape, physics layer, and SurfaceType material tag"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(Transform))]
-pub struct Collider {
-    #[doc = "Geometric collision shape"]
-    #[field(default = read("\"Box\""))]
-    pub shape: choices::Shape,
-    #[doc = "Named collision layer from physics_layers tuning"]
-    #[field(default = read("\"default\""))]
-    pub layer: StringId,
-    #[doc = "Box unscaled half-extents [hx, hy, hz] (multiplied by Transform.Scale)"]
-    #[field(default = read("[0.5, 0.5, 0.5]"), at_least = 0.0, step = 0.01)]
-    pub half_extents_m: Vec3,
-    #[doc = "Sphere, Capsule, or Cylinder radius in meters"]
-    #[field(default = 0.5, at_least = 0.0, step = 0.01)]
-    pub radius_m: f32,
-    #[doc = "Capsule cylindrical segment half-height or Cylinder half-height in meters"]
-    #[field(default = 0.5, at_least = 0.0, step = 0.01)]
-    pub cylinder_half_height_m: f32,
-    #[doc = "Shape center offset in local entity space"]
-    pub local_offset_m: Vec3,
-    #[doc = "Shape orientation offset, degrees [pitch, yaw, roll]"]
-    pub local_rotation: Quat,
-    #[doc = "Physical material SurfaceType shared with audio and VFX"]
-    #[field(default = read("\"Default\""))]
-    pub surface: choices::GroundSurface,
-    #[doc = "Explicit friction (>= 0) or -1.0 to inherit from the surface_materials tuning"]
-    #[field(default = -1.0, at_least = -1.0, step = 0.01)]
-    pub override_friction: f32,
-    #[doc = "Explicit restitution [0..1] or -1.0 to inherit from the surface_materials tuning"]
-    #[field(default = -1.0, range(-1.0, 1.0), step = 0.01)]
-    pub override_restitution: f32,
-    #[doc = "Mesh for ConvexHull or StaticTriangleMesh shapes: cooked mesh key or built-in engine://primitives/<shape>"]
-    pub mesh_asset_path: MeshPath,
-    #[doc = "Terrain for the Terrain shape, cooked from a .terrain.json; the entity's Terrain component draws it"]
-    pub terrain_asset_path: TerrainPath,
-    #[doc = "Enable collision shape"]
-    #[field(default = true)]
-    pub enabled: bool,
 }
 
 #[doc = "Despawns the entity and its children when the game leaves a flow state"]
@@ -1641,44 +1461,6 @@ pub struct FootPlacementRuntime {
 #[doc = "Starts the game in this scene: the first tick enters the game's initial state (its title, for example). A scene without one stays in no game state until the game asks for one."]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct GameStart {}
-
-#[doc = "Grass, flowers and pebbles: repeats the entity's Mesh over an area around it, on the terrain if there is one. For what nobody bumps into; trees, rocks and anything placed on purpose are entities of their own"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Mesh))]
-pub struct GroundCover {
-    #[doc = "Size of the area along the entity's X and Z, in meters"]
-    #[field(default = read("[10.0, 10.0]"), at_least = 0.0)]
-    pub size_m: Vec2,
-    #[doc = "Distance between neighboring copies on average; an area gets at most 1,000,000 copies"]
-    #[field(default = 0.3, at_least = 0.01)]
-    pub spacing_m: f32,
-    #[doc = "Another number gives other places"]
-    pub seed: u32,
-    #[doc = "Size of the smallest copies relative to the mesh"]
-    #[field(default = 0.8, at_least = 0.0)]
-    pub min_scale: f32,
-    #[doc = "Size of the largest copies relative to the mesh"]
-    #[field(default = 1.2, at_least = 0.0)]
-    pub max_scale: f32,
-    #[doc = "How far a copy may lean from upright"]
-    #[field(default = 6.0, range(0.0, 90.0))]
-    pub max_tilt_deg: f32,
-    #[doc = "Up to this distance from the camera every copy is drawn; further away they thin out"]
-    #[field(default = 15.0, at_least = 0.0)]
-    pub full_density_distance_m: f32,
-    #[doc = "From this distance from the camera on no copy is drawn"]
-    #[field(default = 50.0, at_least = 0.0)]
-    pub view_distance_m: f32,
-    #[doc = "0: copies stand upright on a slope, 1: at a right angle to it"]
-    #[field(default = 1.0, range(0.0, 1.0))]
-    pub slope_align_weight: f32,
-    #[doc = "Nothing grows where the terrain is steeper"]
-    #[field(default = 50.0, range(0.0, 90.0))]
-    pub max_slope_deg: f32,
-    #[doc = "Share of the density on each of the terrain's four layers, 0 to 1"]
-    #[field(default = read("[1.0, 1.0, 1.0, 1.0]"), range(0.0, 1.0))]
-    pub layer_density_scale: Vec4,
-}
 
 #[doc = "Showcase: grows its entity from nothing, holds it and shrinks it away"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -1934,24 +1716,6 @@ pub struct LightPulse {
     pub age_sec: f32,
 }
 
-#[doc = "Axes a RigidBody's body may not move or turn along (without it every axis is free)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(RigidBody))]
-pub struct LockedAxes {
-    #[doc = "Keep the body from moving along world X"]
-    pub lock_translation_x: bool,
-    #[doc = "Keep the body from moving along world Y"]
-    pub lock_translation_y: bool,
-    #[doc = "Keep the body from moving along world Z"]
-    pub lock_translation_z: bool,
-    #[doc = "Keep the body from turning about world X"]
-    pub lock_rotation_x: bool,
-    #[doc = "Keep the body from turning about world Y"]
-    pub lock_rotation_y: bool,
-    #[doc = "Keep the body from turning about world Z"]
-    pub lock_rotation_z: bool,
-}
-
 #[doc = "Posture and movement the character's physics leaves it in, for its animation (runtime only)"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(runtime_of = Animator)]
@@ -1991,83 +1755,6 @@ pub struct LookAtIk {
     #[doc = "Maximum vertical head look-at cone angle (deg)"]
     #[field(default = 50.0)]
     pub max_pitch_deg: f32,
-}
-
-#[doc = "Walks the entity's character along the navigation mesh where a NavigationMoveRequest sends it"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct NavigationAgent {
-    #[doc = "How close to the destination counts as there"]
-    #[field(default = 0.3, at_least = 0.009999999776482582)]
-    pub arrive_distance_m: f32,
-}
-
-#[doc = "Where a navigation agent is going and the way it found (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = NavigationAgent)]
-pub struct NavigationAgentRuntime {
-    #[field(default = read("\"Idle\""))]
-    pub status: choices::Status,
-    pub destination: WorldPosition,
-    pub corners: Vec<WorldPosition>,
-    pub next_corner: u32,
-    pub planned_mesh_version: Option<u64>,
-    pub progress_from_m: f32,
-    pub since_progress_sec: f32,
-    pub replanned_when_stuck: bool,
-    pub checked_size: bool,
-}
-
-#[doc = "Blocks walking inside a world-axis box centered at the entity's global position"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct NavigationObstacle {
-    #[doc = "World half-extents in meters, independent of rotation and scale"]
-    #[field(default = read("[0.5, 0.5, 0.5]"), at_least = 0.0)]
-    pub half_extents_m: Vec3,
-}
-
-#[doc = "Gives the scene a navigation mesh, built from its static colliders when the scene starts"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct NavigationSurface {}
-
-#[doc = "Lets Perception entities see the entity"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Perceivable {
-    #[doc = "Height above the entity's origin of the point an observer looks at"]
-    #[field(default = 1.0)]
-    pub center_height_m: f32,
-}
-
-#[doc = "Lets the entity see and hear"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Perception {
-    #[doc = "How far it sees"]
-    #[field(default = 15.0, at_least = 0.0)]
-    pub sight_range_m: f32,
-    #[doc = "Half the width of its sight cone around its forward"]
-    #[field(default = 45.0)]
-    pub sight_half_angle_deg: f32,
-    #[doc = "Height of its eyes and ears above the entity's origin"]
-    #[field(default = 1.6)]
-    pub eye_height_m: f32,
-    #[doc = "How much of a noise gets through each collider in the way"]
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub wall_pass_fraction: f32,
-    #[doc = "The quietest noise it notices, as a fraction of the noise's loudness at its source"]
-    #[field(default = 0.1, range(0.0, 1.0))]
-    pub hearing_threshold_fraction: f32,
-}
-
-#[doc = "What the entity saw and heard this tick (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Perception)]
-pub struct PerceptionRuntime {
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub seen: EntityRef,
-    pub seen_position: WorldPosition,
-    pub heard_level_fraction: f32,
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub heard_source: EntityRef,
-    pub heard_position: WorldPosition,
 }
 
 #[doc = "One person playing: their input slot and the entity they steer now (outlives that entity). The engine makes it when the player joins (runtime only)."]
@@ -2166,93 +1853,6 @@ pub struct PostProcessVolume {
     pub screen_effects: PostProcessVolumeScreenEffects,
 }
 
-#[doc = "Humanoid Jolt Ragdoll physical simulation, requested activation, and get-up recovery."]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only)]
-pub struct Ragdoll {
-    #[field(default = true)]
-    pub enabled: bool,
-    #[field(default = true)]
-    pub auto_recover_when_settled: bool,
-    #[field(default = 75.0, at_least = 10.0)]
-    pub total_mass_kg: f32,
-    #[field(default = 0.1, at_least = 0.0)]
-    pub linear_damping_per_sec: f32,
-    #[field(default = 0.5, at_least = 0.0)]
-    pub angular_damping_per_sec: f32,
-    #[field(default = 0.68, at_least = 0.0)]
-    pub friction: f32,
-    #[field(default = 0.06, range(0.0, 1.0))]
-    pub restitution: f32,
-    #[field(default = 1.5, at_least = 0.0)]
-    pub joint_max_friction_torque_nm: f32,
-    #[field(default = 0.135, at_least = 0.03)]
-    pub pelvis_radius_m: f32,
-    #[field(default = 0.145, at_least = 0.03)]
-    pub torso_radius_m: f32,
-    #[field(default = 0.105, at_least = 0.03)]
-    pub head_radius_m: f32,
-    #[field(default = 0.055, at_least = 0.02)]
-    pub upper_arm_radius_m: f32,
-    #[field(default = 0.048, at_least = 0.02)]
-    pub lower_arm_radius_m: f32,
-    #[field(default = 0.078, at_least = 0.02)]
-    pub upper_leg_radius_m: f32,
-    #[field(default = 0.062, at_least = 0.02)]
-    pub lower_leg_radius_m: f32,
-    #[field(default = 32.0, range(5.0, 120.0))]
-    pub spine_swing_limit_deg: f32,
-    #[field(default = 22.0, range(2.0, 90.0))]
-    pub spine_twist_deg: f32,
-    #[field(default = 36.0, range(5.0, 120.0))]
-    pub neck_swing_limit_deg: f32,
-    #[field(default = 35.0, range(2.0, 90.0))]
-    pub neck_twist_deg: f32,
-    #[field(default = 90.0, range(5.0, 120.0))]
-    pub shoulder_swing_limit_deg: f32,
-    #[field(default = 42.0, range(2.0, 90.0))]
-    pub shoulder_twist_deg: f32,
-    #[field(default = 132.0, range(15.0, 160.0))]
-    pub elbow_max_bend_deg: f32,
-    #[field(default = 50.0, range(5.0, 120.0))]
-    pub hip_swing_limit_deg: f32,
-    #[field(default = 35.0, range(2.0, 90.0))]
-    pub hip_twist_deg: f32,
-    #[field(default = 110.0, range(15.0, 160.0))]
-    pub knee_max_bend_deg: f32,
-    #[field(default = -3.0, range(-20.0, 0.0))]
-    pub hinge_min_angle_deg: f32,
-    #[field(default = 0.65, range(0.0, 2.0))]
-    pub hinge_friction_scale: f32,
-    #[field(default = 0.4, range(0.0, 1.0))]
-    pub torso_impulse_fraction: f32,
-    #[field(default = 0.12, at_least = 0.0)]
-    pub fallback_ground_offset_m: f32,
-    #[field(default = 0.6, at_least = 0.1)]
-    pub min_active_duration_sec: f32,
-    #[doc = "The body lies still below this speed, a root mean square over its mass with turning included; one forearm that tips over late hardly counts"]
-    #[field(default = 0.2, at_least = 0.05)]
-    pub settle_speed_mps: f32,
-    #[field(default = 0.5, at_least = 0.05)]
-    pub settle_required_duration_sec: f32,
-    #[field(default = 0.85, at_least = 0.1)]
-    pub get_up_duration_sec: f32,
-}
-
-#[doc = "Ragdoll simulation state (runtime only, added by physics): state, timers, limb speed, bounds"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Ragdoll)]
-pub struct RagdollRuntime {
-    #[field(default = read("\"Inactive\""))]
-    pub state: choices::StateChoice,
-    pub active_elapsed_sec: f32,
-    pub settled_elapsed_sec: f32,
-    pub recovery_elapsed_sec: f32,
-    pub max_limb_linear_speed_mps: f32,
-    #[field(default = 1.25)]
-    pub current_bounds_radius_m: f32,
-}
-
 #[doc = "UI showcase: the results of a round and how they come in"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Report {
@@ -2269,63 +1869,6 @@ pub struct Report {
     #[field(default = 0.6)]
     pub count_sec: f32,
 }
-
-#[doc = "Jolt double-precision rigid body simulation component"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(Collider, Transform))]
-pub struct RigidBody {
-    #[doc = "Static, Kinematic, or Dynamic simulation behavior"]
-    #[field(default = read("\"Dynamic\""))]
-    pub motion_kind: choices::MotionKind,
-    #[doc = "Body mass in kilograms"]
-    #[field(default = 25.0, at_least = 0.05, step = 0.1)]
-    pub mass_kg: f32,
-    #[doc = "Linear velocity damping factor"]
-    #[field(default = 0.05, range(0.0, 1.0), step = 0.01)]
-    pub linear_damping_per_sec: f32,
-    #[doc = "Angular velocity damping factor"]
-    #[field(default = 0.05, range(0.0, 1.0), step = 0.01)]
-    pub angular_damping_per_sec: f32,
-    #[doc = "Gravity multiplier (1.0 = normal, 0.0 = weightless)"]
-    #[field(default = 1.0)]
-    pub gravity_scale: f32,
-    #[doc = "Allow body to sleep when stationary"]
-    #[field(default = true)]
-    pub allow_sleeping: bool,
-    #[doc = "Enable LinearCast CCD to prevent high-speed tunneling"]
-    pub continuous_collision_detection: bool,
-    #[doc = "World-space linear velocity [vx, vy, vz] in m/s a dynamic body starts with (its velocity after that is RigidBodyRuntime; change it with SetBodyVelocityRequest); at most 500 m/s"]
-    pub initial_linear_velocity_mps: Vec3,
-    #[doc = "World-space angular velocity [wx, wy, wz] in rad/s a dynamic body starts with; at most 47 rad/s"]
-    pub initial_angular_velocity_rad_per_sec: Vec3,
-    #[doc = "Whether this rigid body participates in physics simulation"]
-    #[field(default = true)]
-    pub enabled: bool,
-}
-
-#[doc = "The velocity physics gives a rigid body each step (runtime only, added by physics)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = RigidBody)]
-pub struct RigidBodyRuntime {
-    #[doc = "World-space linear velocity [vx, vy, vz] in m/s"]
-    pub linear_velocity_mps: Vec3,
-    #[doc = "World-space angular velocity [wx, wy, wz] in rad/s"]
-    pub angular_velocity_rad_per_sec: Vec3,
-    #[doc = "Physics has made the body: a body made again keeps these velocities"]
-    pub had_body: bool,
-}
-
-#[doc = "Running water baked over a terrain model; place it where the terrain is"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct River {
-    #[doc = "Key of the cooked .water.json, such as game://water/stream.water.json"]
-    pub flow: WaterFlowPath,
-}
-
-#[doc = "The loaded flow of a river and what it wets"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = River)]
-pub struct RiverRuntime {}
 
 #[doc = "UI showcase: what all heroes of the character window share"]
 #[derive(Clone, Debug, Reflect, Component)]
@@ -2436,58 +1979,6 @@ pub struct ScheduledEvent {
     pub channel: u32,
     #[doc = "Its text is the key remark.<Remark>"]
     pub remark: StringId,
-}
-
-#[doc = "Open water with wind waves that run along the entity's -Z; its height is the tide"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Sea {
-    #[doc = "Half the size of the surface along the entity's X and Z"]
-    #[field(default = read("[2000.0, 2000.0]"))]
-    pub half_extents_xz_m: Vec2,
-    #[doc = "From the still surface down to the bottom; shallow water makes lower waves"]
-    #[field(default = 20.0, at_least = 0.1)]
-    pub depth_m: f32,
-    #[doc = "Wind that raised the waves: 4 is a light breeze, 8 fresh, 15 near a gale"]
-    #[field(default = 8.5, at_least = 0.5)]
-    pub wind_speed_mps: f32,
-    #[doc = "How far the wind blew over open water; a longer way makes higher and longer waves"]
-    #[field(default = 45000.0, at_least = 100.0)]
-    pub fetch_m: f32,
-    #[doc = "Cooked material key; its shader reads the waves. Empty: the sea moves things but is not seen"]
-    pub material: MaterialPath,
-}
-
-#[doc = "The waves of the sea at this tick"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Sea)]
-pub struct SeaRuntime {}
-
-#[doc = "A beach the waves of the sea run up; place it where its terrain is"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct SeaShore {
-    #[doc = "Key of the cooked .shore.json, such as game://water/beach.shore.json"]
-    pub shore: SeaShorePath,
-}
-
-#[doc = "The loaded beach"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = SeaShore)]
-pub struct SeaShoreRuntime {}
-
-#[doc = "Makes the collider a trigger volume: blocks nothing, reports what comes in and goes out"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Collider))]
-pub struct Sensor {
-    #[doc = "Physics layers this sensor reports (empty = characters and moving non-sensor bodies on collidable layers)"]
-    pub detect_layers: Vec<StringId>,
-}
-
-#[doc = "What is inside the sensor after the last step"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Sensor)]
-pub struct SensorRuntime {
-    #[doc = "Entities inside, sorted"]
-    pub inside: Vec<EntityRef>,
 }
 
 #[doc = "UI showcase: what the settings form starts with"]
@@ -2638,17 +2129,6 @@ pub struct SpringBoneRuntime {
     pub simulation: SpringBoneRuntimeSimulation,
 }
 
-#[doc = "Water that does not run, with its surface at the entity's origin"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct StillWater {
-    #[doc = "Half the size of the surface along the entity's X and Z"]
-    #[field(default = read("[5.0, 5.0]"))]
-    pub half_extents_xz_m: Vec2,
-    #[doc = "From the surface down to the bottom"]
-    #[field(default = 2.0, at_least = 0.0)]
-    pub depth_m: f32,
-}
-
 #[doc = "UI showcase: the chest"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Storage {
@@ -2679,17 +2159,6 @@ pub struct Sway {
     pub stretch_ratio: f32,
     #[field(read_only)]
     pub age_sec: f32,
-}
-
-#[doc = "The look of hills and plains, centered on the entity. Their form is the terrain of the entity's Collider, whose shape must be Terrain"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Collider))]
-pub struct Terrain {
-    #[doc = "Up to four ground materials, in the order of the red, green, blue and alpha of the terrain's layers image: [{\"MaterialAssetPath\": ..., \"TileSizeM\": 2}]. The alpha of a base color texture is the height that decides which material sticks out where two meet"]
-    pub layers: Vec<Json>,
-    #[doc = "Hills cast shadows"]
-    #[field(default = true)]
-    pub cast_shadows: bool,
 }
 
 #[doc = "3rd-person spring-arm orbit camera controller with wall avoidance."]
@@ -2793,23 +2262,6 @@ pub struct ViewCamera {
     pub look_at: Vec3,
     #[field(default = 35.0, transient)]
     pub fov_y: f32,
-}
-
-#[doc = "What appears where a body drops into this water"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct WaterSplash {
-    #[doc = "Spawned at the surface; it must remove itself, as a ParticleEffect that plays once does"]
-    pub prefab: PrefabPath,
-    #[doc = "A body that falls slower than this makes waves only"]
-    #[field(default = 1.0, at_least = 0.0)]
-    pub min_drop_speed_mps: f32,
-}
-
-#[doc = "What flies up where this water breaks: rapids, waves on a beach"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct WaterSpray {
-    #[doc = "Particle effect that plays near the camera while water breaks; its forward is up and downstream"]
-    pub effect: ParticleEffectPath,
 }
 
 #[doc = "The weather of the whole scene; one per scene. Clouds, sunlight, fog, rain, snow, wind and wet or snowy ground follow by themselves. Start from a prefab in engine://prefabs/weather/ (rain, storm, snow and more) and change any value, also while the game runs: rain with SnowPerHourMm 3 is sleet, a clear sky with PuddleFillRatio 1 is the street after the rain"]
@@ -3130,18 +2582,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<RigidBody>();
-            world.register_component::<RigidBodyRuntime>();
-            world.register_component::<LockedAxes>();
-            world.register_component::<Collider>();
-            world.register_component::<CharacterController>();
-            world.register_component::<CharacterMoveInput>();
-            world.register_component::<CharacterExternalControl>();
-            world.register_component::<CharacterControllerRuntime>();
-            world.register_component::<Ragdoll>();
-            world.register_component::<RagdollRuntime>();
-            world.register_component::<Sensor>();
-            world.register_component::<SensorRuntime>();
             world.register_component::<SkinnedMesh>();
             world.register_component::<LeaderPose>();
             world.register_component::<Animator>();
@@ -3178,27 +2618,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<NavigationSurface>();
-            world.register_component::<NavigationObstacle>();
-            world.register_component::<NavigationAgent>();
-            world.register_component::<NavigationAgentRuntime>();
-            world.register_component::<Perception>();
-            world.register_component::<Perceivable>();
-            world.register_component::<PerceptionRuntime>();
-            world.register_component::<AiController>();
-            world.register_component::<Behavior>();
-            world.register_component::<BehaviorRuntime>();
-            world.register_component::<River>();
-            world.register_component::<RiverRuntime>();
-            world.register_component::<StillWater>();
-            world.register_component::<Sea>();
-            world.register_component::<SeaRuntime>();
-            world.register_component::<SeaShore>();
-            world.register_component::<SeaShoreRuntime>();
-            world.register_component::<WaterSplash>();
-            world.register_component::<WaterSpray>();
-            world.register_component::<GroundCover>();
-            world.register_component::<Terrain>();
             world.register_component::<Weather>();
             world.register_component::<WeatherRuntime>();
             world.register_component::<ViewCamera>();
@@ -3243,18 +2662,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<RigidBody>();
-            world.register_component::<RigidBodyRuntime>();
-            world.register_component::<LockedAxes>();
-            world.register_component::<Collider>();
-            world.register_component::<CharacterController>();
-            world.register_component::<CharacterMoveInput>();
-            world.register_component::<CharacterExternalControl>();
-            world.register_component::<CharacterControllerRuntime>();
-            world.register_component::<Ragdoll>();
-            world.register_component::<RagdollRuntime>();
-            world.register_component::<Sensor>();
-            world.register_component::<SensorRuntime>();
             world.register_component::<SkinnedMesh>();
             world.register_component::<LeaderPose>();
             world.register_component::<Animator>();
@@ -3291,27 +2698,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<NavigationSurface>();
-            world.register_component::<NavigationObstacle>();
-            world.register_component::<NavigationAgent>();
-            world.register_component::<NavigationAgentRuntime>();
-            world.register_component::<Perception>();
-            world.register_component::<Perceivable>();
-            world.register_component::<PerceptionRuntime>();
-            world.register_component::<AiController>();
-            world.register_component::<Behavior>();
-            world.register_component::<BehaviorRuntime>();
-            world.register_component::<River>();
-            world.register_component::<RiverRuntime>();
-            world.register_component::<StillWater>();
-            world.register_component::<Sea>();
-            world.register_component::<SeaRuntime>();
-            world.register_component::<SeaShore>();
-            world.register_component::<SeaShoreRuntime>();
-            world.register_component::<WaterSplash>();
-            world.register_component::<WaterSpray>();
-            world.register_component::<GroundCover>();
-            world.register_component::<Terrain>();
             world.register_component::<Weather>();
             world.register_component::<WeatherRuntime>();
             world.register_component::<WeaponHolder>();
@@ -3326,18 +2712,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<RigidBody>();
-            world.register_component::<RigidBodyRuntime>();
-            world.register_component::<LockedAxes>();
-            world.register_component::<Collider>();
-            world.register_component::<CharacterController>();
-            world.register_component::<CharacterMoveInput>();
-            world.register_component::<CharacterExternalControl>();
-            world.register_component::<CharacterControllerRuntime>();
-            world.register_component::<Ragdoll>();
-            world.register_component::<RagdollRuntime>();
-            world.register_component::<Sensor>();
-            world.register_component::<SensorRuntime>();
             world.register_component::<SkinnedMesh>();
             world.register_component::<LeaderPose>();
             world.register_component::<Animator>();
@@ -3374,27 +2748,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<NavigationSurface>();
-            world.register_component::<NavigationObstacle>();
-            world.register_component::<NavigationAgent>();
-            world.register_component::<NavigationAgentRuntime>();
-            world.register_component::<Perception>();
-            world.register_component::<Perceivable>();
-            world.register_component::<PerceptionRuntime>();
-            world.register_component::<AiController>();
-            world.register_component::<Behavior>();
-            world.register_component::<BehaviorRuntime>();
-            world.register_component::<River>();
-            world.register_component::<RiverRuntime>();
-            world.register_component::<StillWater>();
-            world.register_component::<Sea>();
-            world.register_component::<SeaRuntime>();
-            world.register_component::<SeaShore>();
-            world.register_component::<SeaShoreRuntime>();
-            world.register_component::<WaterSplash>();
-            world.register_component::<WaterSpray>();
-            world.register_component::<GroundCover>();
-            world.register_component::<Terrain>();
             world.register_component::<Weather>();
             world.register_component::<WeatherRuntime>();
             world.register_component::<ExitZone>();
@@ -3417,18 +2770,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<RigidBody>();
-            world.register_component::<RigidBodyRuntime>();
-            world.register_component::<LockedAxes>();
-            world.register_component::<Collider>();
-            world.register_component::<CharacterController>();
-            world.register_component::<CharacterMoveInput>();
-            world.register_component::<CharacterExternalControl>();
-            world.register_component::<CharacterControllerRuntime>();
-            world.register_component::<Ragdoll>();
-            world.register_component::<RagdollRuntime>();
-            world.register_component::<Sensor>();
-            world.register_component::<SensorRuntime>();
             world.register_component::<SkinnedMesh>();
             world.register_component::<LeaderPose>();
             world.register_component::<Animator>();
@@ -3465,27 +2806,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<NavigationSurface>();
-            world.register_component::<NavigationObstacle>();
-            world.register_component::<NavigationAgent>();
-            world.register_component::<NavigationAgentRuntime>();
-            world.register_component::<Perception>();
-            world.register_component::<Perceivable>();
-            world.register_component::<PerceptionRuntime>();
-            world.register_component::<AiController>();
-            world.register_component::<Behavior>();
-            world.register_component::<BehaviorRuntime>();
-            world.register_component::<River>();
-            world.register_component::<RiverRuntime>();
-            world.register_component::<StillWater>();
-            world.register_component::<Sea>();
-            world.register_component::<SeaRuntime>();
-            world.register_component::<SeaShore>();
-            world.register_component::<SeaShoreRuntime>();
-            world.register_component::<WaterSplash>();
-            world.register_component::<WaterSpray>();
-            world.register_component::<GroundCover>();
-            world.register_component::<Terrain>();
             world.register_component::<Weather>();
             world.register_component::<WeatherRuntime>();
             world.register_component::<FallRespawn>();

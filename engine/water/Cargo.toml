@@ -1,0 +1,22 @@
+[package]
+name = "plana_water"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+plana_asset.workspace = true
+plana_core.workspace = true
+plana_physics.workspace = true
+plana_platform.workspace = true
+plana_world.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+plana_cooker = { path = "../../tools/cooker" }
+tempfile = "3"
+
+[lints]
+workspace = true

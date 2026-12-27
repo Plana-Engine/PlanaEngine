@@ -126,11 +126,13 @@ def compare_types(engines: Engines, module: str, report: Report) -> None:
         return value
 
     cpp, rust = engines.types(module), engines.rust_types(module)
-    # Of a game only the components are generated.
-    for part in ("types", "elements", "requests", "tunings") if module == "world" else ("types",):
+    for part in ("types", "elements", "requests", "tunings"):
         left, right = plain(cpp[part]), plain(rust[part])
         if isinstance(left, list):
             left, right = ({kind["name"]: kind for kind in kinds} for kinds in (left, right))
+        if module != "world" and part != "types":
+            # Of a module that is not ported only the components are generated.
+            left = {name: kind for name, kind in left.items() if name in right}
         walk(left, right, part)
 
 

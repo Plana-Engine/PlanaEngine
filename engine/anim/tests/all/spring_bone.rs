@@ -375,7 +375,7 @@ fn a_joint_stays_within_its_swing_limit() {
         [(HEAD, RIBBON_A), (RIBBON_A, RIBBON_B)]
             .map(|(parent, joint)| {
                 let to_tail = swinging.local_poses[joint as usize + 1].translation;
-                let rest = swinging.model[parent as usize].transform_direction(to_tail);
+                let rest = swinging.model[parent as usize].transform_vector3(to_tail);
                 let bone = swinging.position(joint + 1) - swinging.position(joint);
                 let cosine = rest.normalize().dot(bone.normalize());
                 cosine.clamp(-1.0, 1.0).acos()

@@ -1,4 +1,6 @@
 use log::{error, warn};
+use plana_anim::engine::AnimationEngine;
+use plana_anim::runtime::AnimationWorldState;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
@@ -195,7 +197,7 @@ impl Runtime {
         self.simulation.started = false;
         self.simulation.moved_ticks = 0;
         self.recorder.start_with_next_tick();
-        self.forget_bodies_and_navigation();
+        self.forget_derived_state();
         self.forget_what_was_shown();
         for slot in 0..self.local_players {
             self.join_local_player(slot);
@@ -204,12 +206,17 @@ impl Runtime {
         Ok(())
     }
 
-    fn forget_bodies_and_navigation(&mut self) {
+    /// What the modules made from the scene before: bodies, poses and navigation.
+    fn forget_derived_state(&mut self) {
         let cooked = self.navigation_file(self.scene.path_or_empty());
         let cooked = self.files.exists(&cooked).then(|| self.files.read(&cooked));
         if let Some(physics) = self.world.service_mut::<PhysicsWorld>() {
             physics.reset();
         }
+        if let Some(animation) = self.world.service_mut::<AnimationEngine>() {
+            animation.drop_shared_caches();
+        }
+        self.world.set_resource(AnimationWorldState::default());
         if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
             navigation.reset();
             if let Some(Ok(cooked)) = cooked {

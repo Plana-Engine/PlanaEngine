@@ -7,6 +7,8 @@ publish.workspace = true
 
 [dependencies]
 log.workspace = true
+plana_anim.workspace = true
+plana_asset.workspace = true
 plana_core.workspace = true
 plana_derive.workspace = true
 plana_physics.workspace = true

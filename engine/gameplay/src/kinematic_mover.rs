@@ -107,7 +107,7 @@ impl KinematicMoverRuntime {
     }
 }
 
-fn step_kinematic_movers(
+pub(crate) fn step_kinematic_movers(
     entities: &Entities,
     time: Res<FixedTime>,
     steering: Steering,

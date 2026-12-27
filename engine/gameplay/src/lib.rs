@@ -2,12 +2,16 @@
 
 pub mod camera_rig;
 pub mod camera_shake;
+pub mod character_systems;
+mod debug_lines;
 pub mod follow_lag;
 pub mod game;
 pub mod game_state;
+pub mod interaction;
 pub mod kinematic_mover;
 pub mod multiplayer;
 pub mod player;
+pub mod player_character_input;
 pub mod player_spawn;
 pub mod save_game;
 pub mod scene_loading;
@@ -27,6 +31,7 @@ pub fn register_types(world: &mut World) {
     kinematic_mover::register_kinematic_mover_types(world);
     camera_rig::register_camera_rig_types(world);
     camera_shake::register_camera_shake_types(world);
+    interaction::register_interaction_types(world);
 }
 
 pub fn add_systems(systems: &mut Scheduler) {
@@ -38,4 +43,7 @@ pub fn add_systems(systems: &mut Scheduler) {
     ui::add_ui_action_systems(systems);
     save_game::add_save_game_systems(systems);
     kinematic_mover::add_kinematic_mover_systems(systems);
+    interaction::add_interaction_systems(systems);
+    character_systems::add_character_systems(systems);
+    debug_lines::add_debug_line_systems(systems);
 }

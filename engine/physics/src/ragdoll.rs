@@ -1,8 +1,10 @@
-//! Ragdolls: their components.
+//! Ragdolls: their components, and how one starts.
 
-use plana_asset::humanoid::BoneId;
+use plana_asset::humanoid::{Avatar, BoneId};
 use plana_core::angle::Degrees;
-use plana_core::math::{Quat, WorldPosition};
+use plana_core::math::{Mat4, Quat, Vec3, WorldPosition};
+use plana_world::components::Transform;
+use plana_world::entity::EntityId;
 use plana_world::{Component, NamedEnum, Reflect};
 
 use crate::components::PhysicsKey;
@@ -14,6 +16,22 @@ pub enum RagdollState {
     ActivePhysics,
     GettingUpFaceDown,
     GettingUpFaceUp,
+}
+
+pub const LIMB_COUNT: usize = 11;
+
+/// A body in the pose in which it starts to fall.
+#[derive(Clone, Copy)]
+pub struct RagdollStart<'a> {
+    pub entity: EntityId,
+    pub transform: &'a Transform,
+    pub ragdoll: &'a Ragdoll,
+    /// Without one the limbs are those of a grown person in the T pose.
+    pub avatar: Option<&'a Avatar>,
+    /// Where every joint of the avatar is in the space of the model.
+    pub model_matrices: &'a [Mat4],
+    pub velocity_mps: Vec3,
+    pub impulse_ns: Vec3,
 }
 
 /// Where physics has a limb.

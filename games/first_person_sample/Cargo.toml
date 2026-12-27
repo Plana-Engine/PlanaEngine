@@ -1,0 +1,21 @@
+[package]
+name = "first_person_sample"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+plana_anim.workspace = true
+plana_core.workspace = true
+plana_gameplay.workspace = true
+plana_physics.workspace = true
+plana_world.workspace = true
+
+[dev-dependencies]
+plana_platform.workspace = true
+plana_playtest.workspace = true
+plana_runtime.workspace = true
+
+[lints]
+workspace = true

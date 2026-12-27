@@ -4,6 +4,7 @@
 
 mod game_components;
 mod modules;
+mod ported;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
@@ -21,7 +22,7 @@ use plana_core::math::{Vec3, WorldPosition};
 use plana_core::reflect::{FieldDecider, FieldFilter, FieldInfo, Reflect, TypeInfo};
 use plana_core::uuid::Uuid;
 use plana_platform::file_system::{Access, FileSystem};
-use plana_platform::files::Files;
+use plana_platform::files::{Files, MemoryFiles};
 use plana_world::components::{Camera, ChildOf, DepthOfField, Projection, Transform, Visibility};
 use plana_world::entity::EntityId;
 use plana_world::prefab::authoring::{self, PrefabFileChange};
@@ -100,10 +101,18 @@ fn patched<T: Reflect>(fields: &Json) -> T {
     value
 }
 
+/// "world" has only the types of that module, "ported" those of every module that is ported, a game also its own.
+fn register(world: &mut World, module: &str, files: &Rc<dyn Files>) {
+    if module != "world" {
+        ported::register(world, files);
+    }
+    game_components::register(world, module);
+}
+
 impl Driver {
     fn new(module: &'static str, files: Rc<dyn Files>) -> Self {
         let mut world = World::new(1);
-        game_components::register(&mut world, module);
+        register(&mut world, module, &files);
         world.prefabs.files = Some(files.clone());
         Self {
             files,
@@ -415,7 +424,7 @@ impl Driver {
             }
             "edits_forget" => {
                 let mut saved = World::new(1);
-                game_components::register(&mut saved, self.module);
+                register(&mut saved, self.module, &files);
                 saved.prefabs.files = Some(files);
                 let loaded = scene::load_scene(&mut saved, op.get("scene"));
                 if loaded.is_ok() {
@@ -519,7 +528,8 @@ fn type_to_json(info: &TypeInfo, elements: &mut BTreeMap<String, Json>) -> Json 
 }
 fn write_types(module: &str, out: &str) {
     let mut world = World::new(1);
-    game_components::register(&mut world, module);
+    let files: Rc<dyn Files> = Rc::new(MemoryFiles::default());
+    register(&mut world, module, &files);
     let mut elements = BTreeMap::new();
     let mut types = Json::array();
     for info in world.component_types() {
