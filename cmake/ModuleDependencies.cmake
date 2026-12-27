@@ -18,7 +18,7 @@ set(PLANA_MODULE_DEPENDENCIES
     "plana::cloth|core asset world physics anim"
     "plana::audio|core platform asset"
     "plana::video|core asset"
-    "plana::ui|core world"
+    "plana::ui|core platform world"
     "plana::navigation|core world physics"
     "plana::ai|core platform world physics navigation"
     "plana::water|core platform asset world physics"

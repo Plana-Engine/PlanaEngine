@@ -6,7 +6,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::read_object;
 use plana_core::reflect::FieldFilter;
 use plana_core::schema_upgrade::{
     SchemaUpgradeStep, current_schema_version, upgrade_schema_version,
@@ -64,11 +64,11 @@ pub fn tuning_file_json(source: &World, name: &str) -> Json {
 fn read_values(name: &str, mut file: Json, steps: &[SchemaUpgradeStep]) -> Result<Json> {
     let context = format!("{name} tuning");
     upgrade_schema_version(&mut file, steps).context(&context)?;
-    let reader = JsonObjectReader::new(&file, context);
-    reader.skip("SchemaVersion");
-    let values = reader.find("Values");
-    reader.finish()?;
-    Ok(values.cloned().unwrap_or_else(Json::object))
+    read_object(&file, context, |reader| {
+        reader.skip("SchemaVersion");
+        let values = reader.find("Values");
+        Ok(values.cloned().unwrap_or_else(Json::object))
+    })
 }
 
 pub fn check_tuning_file(slot: &TuningSlot, file: Json) -> Result<()> {
