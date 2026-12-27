@@ -32,7 +32,11 @@ pub struct Interactable {
 }
 impl Interactable {
     pub fn set_availability(&mut self, action: &str, availability: Availability) {
-        for item in self.actions.iter_mut().filter(|item| item.action.text() == action) {
+        for item in self
+            .actions
+            .iter_mut()
+            .filter(|item| item.action.text() == action)
+        {
             item.availability = availability;
         }
     }

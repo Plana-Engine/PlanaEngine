@@ -5,8 +5,8 @@ use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage::Gameplay;
 use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, ResMut, TickRandom};
-use plana_world::world::{Commands, Entities, GameResource, World};
-use plana_world::{Component, Reflect, resource};
+use plana_world::world::{Commands, Entities, World};
+use plana_world::{Component, Reflect, Resource};
 
 const TURN_AT_M: f64 = 5.0;
 
@@ -22,12 +22,11 @@ pub struct Patrol {
     pub turns: u32,
 }
 
-#[derive(Clone, Debug, Reflect)]
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
 pub struct AlarmResource {
     pub turns: u32,
 }
-resource!(AlarmResource, "AlarmResource");
-impl GameResource for AlarmResource {}
 
 fn walk(
     entities: &Entities,

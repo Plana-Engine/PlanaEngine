@@ -14,8 +14,8 @@ use plana_world::world::{Entities, World};
 use plana_world::{Component, Reflect, SystemParam};
 
 use trial_engine::interaction::{
-    Availability, HorrorState, Interactable, InteractionMessage, InteractionOverrideItem, InteractorAffordances,
-    InteractorRuntime, KeyRing, MoverMoveRequest, NoiseRequest,
+    Availability, HorrorState, Interactable, InteractionMessage, InteractionOverrideItem,
+    InteractorAffordances, InteractorRuntime, KeyRing, MoverMoveRequest, NoiseRequest,
 };
 
 pub const OPEN_DOOR: &str = "open";
@@ -48,7 +48,9 @@ pub enum DoorChange {
 
 impl Door {
     pub fn can_operate(&self, ring: Option<&KeyRing>) -> bool {
-        self.required_key.is_empty() || self.unlocked || ring.is_some_and(|ring| ring.has(self.required_key))
+        self.required_key.is_empty()
+            || self.unlocked
+            || ring.is_some_and(|ring| ring.has(self.required_key))
     }
 
     /// `None` when the action does nothing.
@@ -70,7 +72,11 @@ impl Door {
 
     pub fn sync_affordances(&self, interactable: &mut Interactable) {
         let shown_if = |shown| {
-            if shown { Availability::Available } else { Availability::Hidden }
+            if shown {
+                Availability::Available
+            } else {
+                Availability::Hidden
+            }
         };
         interactable.set_availability(OPEN_DOOR, shown_if(!self.open));
         interactable.set_availability(CLOSE_DOOR, shown_if(self.open));
@@ -78,7 +84,11 @@ impl Door {
 
     /// The move that takes the door to its pose: turned by `open_angle_deg` while open, at rest otherwise.
     pub fn make_move(&self, mover: EntityRef) -> MoverMoveRequest {
-        let angle = if self.open { self.open_angle_deg } else { Degrees(0.0) };
+        let angle = if self.open {
+            self.open_angle_deg
+        } else {
+            Degrees(0.0)
+        };
         MoverMoveRequest {
             mover,
             rotation_offset: Quat::angle_axis(angle.0.to_radians(), Vec3::UP),
@@ -95,10 +105,17 @@ fn evaluate_door_affordances(
     for (ring, interactor, affordances) in &mut users {
         affordances.target = interactor.candidate;
         affordances.overrides.clear();
-        let Some(door) = entities.resolve(&interactor.candidate).and_then(|entity| doors.get(entity)) else {
+        let Some(door) = entities
+            .resolve(&interactor.candidate)
+            .and_then(|entity| doors.get(entity))
+        else {
             continue;
         };
-        if !door.open && !door.unlocked && !door.required_key.is_empty() && ring.has(door.required_key) {
+        if !door.open
+            && !door.unlocked
+            && !door.required_key.is_empty()
+            && ring.has(door.required_key)
+        {
             affordances.overrides.push(InteractionOverrideItem {
                 action: StringId::new(OPEN_DOOR),
                 availability: Availability::Available,
@@ -122,8 +139,15 @@ fn use_doors(
     mut doors: Query<(&mut Door, Option<&mut Interactable>, Option<&Transform>)>,
     mut requests: DoorRequests,
 ) {
-    for &InteractionMessage { interactor: user, target, action } in interactions.iter() {
-        let Some((door, interactable, place)) = entities.resolve(&target).and_then(|entity| doors.get_mut(entity))
+    for &InteractionMessage {
+        interactor: user,
+        target,
+        action,
+    } in interactions.iter()
+    {
+        let Some((door, interactable, place)) = entities
+            .resolve(&target)
+            .and_then(|entity| doors.get_mut(entity))
         else {
             continue;
         };
@@ -138,10 +162,18 @@ fn use_doors(
             DoorChange::Locked => &door.locked_sound,
         };
         if sound.is_set() {
-            requests.sounds.send(SoundPlayRequest { cue: sound.clone(), emitter: target, ..Default::default() });
+            requests.sounds.send(SoundPlayRequest {
+                cue: sound.clone(),
+                emitter: target,
+                ..Default::default()
+            });
         }
         if let Some(place) = place {
-            requests.noises.send(NoiseRequest { source: user, position: place.position, range_m: door.noise_range_m });
+            requests.noises.send(NoiseRequest {
+                source: user,
+                position: place.position,
+                range_m: door.noise_range_m,
+            });
         }
         if change == DoorChange::Locked {
             continue;
@@ -158,6 +190,11 @@ pub fn register_door_components(world: &mut World) {
 }
 
 pub fn add_door_systems(systems: &mut Scheduler) {
-    systems.add(Gameplay, evaluate_door_affordances).only_in(HorrorState::Playing).before("gameplay.interaction");
-    systems.add(Gameplay, use_doors).only_in(HorrorState::Playing);
+    systems
+        .add(Gameplay, evaluate_door_affordances)
+        .only_in(HorrorState::Playing)
+        .before("gameplay.interaction");
+    systems
+        .add(Gameplay, use_doors)
+        .only_in(HorrorState::Playing);
 }
