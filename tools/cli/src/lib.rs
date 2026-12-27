@@ -2,7 +2,7 @@
 //! it. A game that ships has its own program instead (`plana_launch::player`).
 
 pub mod app;
-mod cooking;
+pub mod cooking;
 pub mod editing;
 mod film;
 mod game;

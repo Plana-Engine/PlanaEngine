@@ -8,9 +8,9 @@ use plana_render::Picture;
 
 use crate::file::{read_png, save_png};
 
-/// Graphics devices round differently, most of all where they filter a texture.
-const LARGEST_ROUNDING: u8 = 2;
-const DIFFERENT_SHARE: f64 = 0.005;
+/// Graphics devices round differently, most of all where they filter a texture. The pictures were drawn on Linux.
+const LARGEST_ROUNDING: u8 = if cfg!(windows) { 3 } else { 2 };
+const DIFFERENT_SHARE: f64 = if cfg!(windows) { 0.01 } else { 0.005 };
 
 /// With this environment variable the tests replace the reviewed pictures that no longer fit.
 pub const RENEW: &str = "PLANA_RENEW_PICTURES";
