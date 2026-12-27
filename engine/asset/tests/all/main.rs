@@ -9,6 +9,7 @@ mod manifest;
 mod material_rule;
 mod swap;
 mod terrain;
+mod water_flow;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};

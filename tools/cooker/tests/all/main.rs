@@ -2,10 +2,14 @@
 
 mod body_shapes;
 mod cloth;
+mod command_line;
 mod conventions;
 mod cooked_files;
+mod errors;
 mod fbx;
+mod game_packages;
 mod gltf;
+mod humanoid;
 mod ies;
 mod material_files;
 mod mesh_lods;
@@ -16,6 +20,7 @@ mod sidecar;
 mod skinned_mesh_space;
 mod terrain;
 mod textures;
+mod vmd;
 mod vrm_metadata;
 mod water_flow;
 mod water_simulation;

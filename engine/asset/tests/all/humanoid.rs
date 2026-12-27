@@ -1,5 +1,6 @@
 use plana_asset::humanoid::{Avatar, BoneId, ExpressionPreset};
 use plana_asset::skeleton::{Joint, Skeleton};
+use plana_core::error::ErrorCode;
 
 fn avatar_of(joint_names: &[&str]) -> Avatar {
     let joint = |name: &&str| Joint {
@@ -77,4 +78,18 @@ fn upper_body_bones_and_expression_names() {
     let parsed = ExpressionPreset::parse("lookRight");
     assert_eq!(parsed, Some(ExpressionPreset::LookRight));
     assert_eq!(ExpressionPreset::parse("invalid"), None);
+}
+
+#[test]
+fn an_avatar_file_with_wrong_value_types_is_refused_with_a_reason() {
+    let malformed = br#"{
+        "SchemaVersion": "bad_type",
+        "SkeletonPath": null,
+        "Bones": {"hips": {"JointName": null, "JointIndex": "bad"}},
+        "Sockets": [{"Name": null, "ParentBone": 123, "LocalOffset": ["bad"]}],
+        "Expressions": [{"IsBinary": "nope", "Morphs": [{"Mesh": null, "Index": "x"}]}]
+    }"#;
+    let error = Avatar::from_json_text(malformed, None).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidData);
+    assert!(error.to_string().contains("SchemaVersion"), "{error}");
 }

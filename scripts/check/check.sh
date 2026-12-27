@@ -4,8 +4,6 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-# The cooker needs C and C++ libraries that a fresh clone does not have.
-PACKAGES=(--workspace)
 cargo fmt --all --check
-cargo clippy "${PACKAGES[@]}" --all-targets --locked -- -D warnings
-cargo test "${PACKAGES[@]}" --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
