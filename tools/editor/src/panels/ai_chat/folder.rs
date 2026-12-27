@@ -80,6 +80,18 @@ impl ChatFolder {
     pub(super) fn agents_file(&self) -> PathBuf {
         self.shared.join("agents.json")
     }
+    /// The folders that other Editors use or used.
+    pub(crate) fn others(&self) -> Vec<PathBuf> {
+        let mut folders = Self::list_choices(&self.shared);
+        folders.retain(|folder| *folder != self.path && folder.is_dir());
+        folders
+    }
+    pub(crate) fn fast_restart_file(&self) -> PathBuf {
+        self.path.join("fast_restart.json")
+    }
+    pub(crate) fn build_log_file(&self) -> PathBuf {
+        self.path.join("rebuild.log")
+    }
     pub fn restart_file(&self) -> PathBuf {
         self.path.join("restart.json")
     }

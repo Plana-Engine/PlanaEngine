@@ -403,13 +403,12 @@ impl ComponentBefore {
                 .remove_components_by_name(entity, &[component.to_owned()]),
             Self::Missing => Ok(()),
             Self::Present(present) => {
+                if !is_there && present.removed.is_none() {
+                    return Err(Error::invalid("it is gone"));
+                }
                 let patch = present.patch();
-                if patch.is_empty() && present.removed.is_none() {
-                    return if is_there {
-                        Ok(())
-                    } else {
-                        Err(Error::invalid("it is gone"))
-                    };
+                if patch.is_empty() && is_there {
+                    return Ok(());
                 }
                 let components = one_component(component, patch);
                 runtime.edit_components(entity, &components, FieldFilter::All)

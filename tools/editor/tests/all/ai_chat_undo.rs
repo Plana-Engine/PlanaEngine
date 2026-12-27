@@ -32,11 +32,15 @@ fn git(folder: &Path, arguments: &[&str]) {
 fn make_repository(folder: &Path) {
     fs::create_dir(folder).unwrap();
     fs::write(folder.join("code.txt"), "committed").unwrap();
+    commit_all(folder);
+    fs::write(folder.join("code.txt"), "mine").unwrap();
+}
+/// Makes a repository of the folder.
+pub fn commit_all(folder: &Path) {
     git(folder, &["init", "-q"]);
     git(folder, &["config", "core.autocrlf", "false"]);
     git(folder, &["add", "-A"]);
     git(folder, &["commit", "-q", "-m", "base"]);
-    fs::write(folder.join("code.txt"), "mine").unwrap();
 }
 
 fn move_to(yard: &mut Yard, source: &EditSource, uuid: &str, x: f64) {

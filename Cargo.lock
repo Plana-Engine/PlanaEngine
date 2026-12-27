@@ -2208,10 +2208,12 @@ dependencies = [
 name = "plana_editor"
 version = "0.1.0"
 dependencies = [
+ "horror_sample",
  "log",
  "plana_agent",
  "plana_anim",
  "plana_asset",
+ "plana_cooker",
  "plana_core",
  "plana_gameplay",
  "plana_particles",
@@ -2223,6 +2225,7 @@ dependencies = [
  "plana_runtime",
  "plana_ui",
  "plana_world",
+ "rayon",
  "tempfile",
 ]
 

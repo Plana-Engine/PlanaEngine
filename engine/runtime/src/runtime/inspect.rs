@@ -102,10 +102,8 @@ impl Runtime {
             "GameState": Json::Null,
         };
         if let Some(states) = self.world.resource::<GameState>() {
-            let name =
-                |state: Option<StringId>| state.map_or(Json::Null, |state| state.text().into());
-            game.set("GameState", name(states.current));
-            game.set("GamePause", name(states.pause));
+            game.set("GameState", states.current.map(StringId::text));
+            game.set("GamePause", states.pause.map(StringId::text));
             game.set("InitialGameState", states.initial.text());
         }
         game

@@ -39,7 +39,7 @@ fn downloaded_agent() -> Json {
     agent.set("RegistryId", "ready");
     agent
 }
-fn write_agents(yard: &Path, agents: Vec<Json>) {
+pub fn write_agents(yard: &Path, agents: Vec<Json>) {
     let agents = json_object! { "Agents": Json::Array(agents) };
     let folder = yard.join("ai_chat");
     fs::create_dir_all(&folder).unwrap();
@@ -64,13 +64,14 @@ impl AgentSource for NoInternet {
     }
 }
 
-fn chat_options(yard: &Path) -> ChatOptions {
+pub fn chat_options(yard: &Path) -> ChatOptions {
     ChatOptions {
         folder: yard.join("ai_chat"),
         agents_folder: yard.join("ai_agents"),
         agent_source: Arc::new(NoInternet),
         repository: None,
         connects_at_start: false,
+        keeps_edits: false,
     }
 }
 
@@ -119,13 +120,13 @@ impl ChatYard {
         }
         self.0.step(2);
     }
-    fn is_connected(&self) -> bool {
+    pub fn is_connected(&self) -> bool {
         self.view().status.text() == "editor.chat.connected"
     }
     fn has_choices(&self) -> bool {
         self.0.shows("choice")
     }
-    fn rows_with(&self, text: &str) -> Vec<EditorChatItem> {
+    pub fn rows_with(&self, text: &str) -> Vec<EditorChatItem> {
         let rows = self.view().rows.into_iter();
         rows.filter(|row| row.text.contains(text) || row.title.contains(text))
             .collect()
@@ -173,7 +174,7 @@ impl ChatYard {
     }
 }
 
-fn two_agents() -> Vec<Json> {
+pub fn two_agents() -> Vec<Json> {
     vec![
         agent("claude", "First Agent", &[FAKE_AGENT, "--system-prompt"]),
         agent("codex", "Second Agent", &[FAKE_AGENT, "--system-prompt"]),
@@ -301,10 +302,14 @@ fn the_chat_says_which_file_that_it_kept_over_a_restart_is_broken() {
 
 #[test]
 fn after_a_crash_the_conversation_and_the_unsaved_edits_go_on() {
-    let edits = |folder: &Path| folder.join("unsaved_edits.json");
-    let mut yard = Yard::with_options(|folder, options| {
-        options.unsaved_edits_file = Some(edits(folder));
-    });
+    let edits = |folder: &Path| folder.join("ai_chat/unsaved_edits_engine.json");
+    let keep_edits = |folder: &Path, options: &mut EditorOptions| {
+        options.chat = Some(ChatOptions {
+            keeps_edits: true,
+            ..chat_options(folder)
+        });
+    };
+    let mut yard = Yard::with_options(keep_edits);
     yard.run("entity_spawn", json_object! { "Name": "Kept" });
     yard.commands
         .keep_unsaved_edits(Instant::now() + Duration::from_mins(1));
@@ -314,9 +319,8 @@ fn after_a_crash_the_conversation_and_the_unsaved_edits_go_on() {
         fs::write(edits(folder), kept).unwrap();
         write_agents(folder, two_agents());
         save_chat(&folder.join("ai_chat"), "earlier-session");
-        options.unsaved_edits_file = Some(edits(folder));
-        options.chat = Some(chat_options(folder));
-        options.crashed_process = Some(4711);
+        keep_edits(folder, options);
+        options.run_before.crashed_process = Some(4711);
     }));
     chat.wait_until(|chat| chat.has_reached("The Editor crashed"));
     assert_eq!(chat.saved_session(), "earlier-session");
@@ -628,8 +632,10 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
         told.contains("edit_undo: the person ran it on your edit: "),
         "{told}"
     );
-    assert!(told.contains("[Plana Editor] log: "), "{told}");
-    assert!(!chat.view().show_log);
+    let log_note = "[Plana Editor] log: ";
+    let after = told.split_once(log_note).expect("the error is told").1;
+    let told_after = &after[after.find("AfterSequence=").unwrap()..];
+    let told_after = told_after.lines().next().unwrap().to_owned();
 
     let runtime = chat.0.commands.runtime_mut();
     runtime.load_scene(LAMP).unwrap();
@@ -641,6 +647,8 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
         "{told}"
     );
     assert!(!told.contains("scene="), "{told}");
+    // Tests that run beside this one write errors of their own.
+    assert!(!told.contains(&told_after), "{told}");
 
     const CAMPFIRE: &str = "engine://particles/campfire.particle.json";
     chat.0.run("scene_load", json_object! { "Path": CAMPFIRE });

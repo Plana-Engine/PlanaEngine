@@ -142,7 +142,6 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerCache.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VisualStudioSolution.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildRecord.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/LinkWhileRunning.cmake")
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/RebuildCommand.cmake")
 
 # ------------------------------------------------------------------------------
 # Automated Coding Style & Naming Enforcement (clang-tidy + clang-format)
@@ -550,10 +549,6 @@ add_subdirectory(engine/gameplay)
 add_subdirectory(engine/runtime)
 add_subdirectory(engine/launch)
 add_subdirectory(tools/launcher)
-if(NOT PLANA_SHIPPING)
-    add_subdirectory(engine/agent)
-endif()
-
 if(NOT PLANA_SHIPPING)
     if(PLANA_BUILD_EDITOR)
         add_subdirectory(tools/editor)

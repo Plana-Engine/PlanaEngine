@@ -32,7 +32,6 @@ use plana_world::pool::Component;
 use plana_world::world::{GameResource, World};
 
 use crate::layout::Layout;
-use crate::panels::waiting;
 use crate::shell_view::{EditorMenuItem, EditorShell};
 use crate::shortcuts::TypedField;
 
@@ -95,7 +94,6 @@ impl Shell {
     ) -> Result<Self> {
         let mut views = World::default();
         views.register_game_resource::<EditorShell>();
-        waiting::register_views(&mut views);
         for panel in panels {
             (panel.register_view)(&mut views);
         }

@@ -4,7 +4,7 @@ use plana_core::string_id::StringId;
 use plana_ui::resources::UiRequestedAction;
 
 use crate::commands::{can_run_command, run_command};
-use crate::content_kind::describe_file_name;
+use crate::content_kind::{describe_file_name, find_content_kind};
 use crate::context::{EditorContext, EditorTask};
 use crate::dialogs::{DialogChoice, LoadScene, SavePath};
 use crate::panels::Details;
@@ -122,6 +122,12 @@ const MENUS: &[Menu] = &[
         shown: |shell| &mut shell.selected_menu,
         list_rows: list_selected_rows,
     },
+    Menu {
+        list: "content_rows",
+        name: None,
+        shown: |shell| &mut shell.content_menu,
+        list_rows: list_content_rows,
+    },
 ];
 
 const PAGES: [(&str, &str); 9] = [
@@ -196,6 +202,23 @@ fn list_selected_rows(cx: &EditorContext) -> Vec<MenuRow> {
             .disabled(cx.find_unpackable().is_none()),
     ]);
     rows
+}
+
+/// Of the file picked in the Content Browser.
+fn list_content_rows(cx: &EditorContext) -> Vec<MenuRow> {
+    let picked = cx.desk.picked_file.clone().unwrap_or_default();
+    let kind = find_content_kind(&picked);
+    let opened = picked.clone();
+    vec![
+        MenuRow::new("editor.item.open_file", move |cx, _| cx.open_file(&opened))
+            .disabled(kind.is_none_or(|kind| !kind.opens)),
+        MenuRow::new("editor.item.copy_path", move |cx, _| {
+            let clipboard = cx.runtime_mut().platform();
+            clipboard.set_clipboard_text(&picked);
+            cx.say_with("editor.status.path_copied", [("path", picked.into())]);
+        })
+        .disabled(kind.is_none()),
+    ]
 }
 
 fn list_edit_rows(cx: &EditorContext) -> Vec<MenuRow> {

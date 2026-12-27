@@ -244,7 +244,7 @@ impl Disk {
 }
 
 pub struct Play {
-    runtime: Runtime,
+    pub runtime: Runtime,
     pub disk: Disk,
 }
 impl Deref for Play {

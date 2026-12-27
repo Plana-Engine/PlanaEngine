@@ -22,13 +22,16 @@ use crate::context::{Desk, EditorContext, EditorTask, Status, WatchedEdits};
 use crate::dialogs::Recover;
 use crate::effects::OpenEffect;
 use crate::fields::FieldEditing;
+use crate::file_windows::FileWindows;
+use crate::kept_edits;
 use crate::layout::Layout;
 use crate::menus::update_menus;
-use crate::panels::{CHAT_ROWS, ChatOptions, LOG_ROWS, Panels};
+use crate::next_run::{CrashRelaunch, ProgramStart};
+use crate::panels::{CHAT_ROWS, ChatOptions, LOG_ROWS, Panels, RunBefore};
 use crate::play::PlayState;
 use crate::pointer_drag::PointerDrag;
 use crate::preferences::Preferences;
-use crate::rebuild::Rebuild;
+use crate::rebuild::{self, Rebuild, RebuildOptions};
 use crate::scenes::is_in_scene_folder;
 use crate::selection::Selection;
 use crate::shell::{LANGUAGES, Shell};
@@ -50,12 +53,15 @@ pub struct EditorOptions {
     pub starts_paused: bool,
     /// Without one the preferences and the layout are not kept.
     pub preferences_file: Option<PathBuf>,
-    /// Without one a crash loses the unsaved edits.
-    pub unsaved_edits_file: Option<PathBuf>,
     /// Without them nobody answers in the AI Chat.
     pub chat: Option<ChatOptions>,
-    /// The process of the last run, when it crashed: its edits come back without a question.
-    pub crashed_process: Option<u32>,
+    pub run_before: RunBefore,
+    /// How this program was started. Without it nothing starts the Editor again.
+    pub start: Option<ProgramStart>,
+    /// A crash starts the Editor again.
+    pub starts_after_crash: bool,
+    /// Without it nothing builds the engine from the Editor.
+    pub rebuild: Option<RebuildOptions>,
 }
 
 /// Which entities were selected in which opening of a scene. A world that is made again gives them new ids.
@@ -97,6 +103,8 @@ pub struct Editor {
     viewport: Viewport,
     fields: FieldEditing,
     rebuild: Rebuild,
+    crash_relaunch: Option<CrashRelaunch>,
+    file_windows: FileWindows,
     watched_edits: WatchedEdits,
     tasks: VecDeque<EditorTask>,
     layout: Layout,
@@ -113,7 +121,7 @@ pub struct Editor {
 }
 
 impl Editor {
-    fn new(commands: &EditorCommands, options: EditorOptions) -> Result<Self> {
+    fn new(commands: &EditorCommands, mut options: EditorOptions) -> Result<Self> {
         let mut panels = Panels::default();
         let own_names = list_action_names().into_iter().map(StringId::new);
         let mut names: Vec<_> = own_names.collect();
@@ -133,7 +141,11 @@ impl Editor {
             drag: PointerDrag::default(),
             viewport: Viewport::default(),
             fields: FieldEditing::default(),
-            rebuild: Rebuild::default(),
+            rebuild: Rebuild::new(options.rebuild.take(), options.start.as_ref()),
+            crash_relaunch: None,
+            file_windows: FileWindows::new(
+                options.start.as_ref().map(|start| start.program.clone()),
+            ),
             watched_edits: WatchedEdits::default(),
             tasks: VecDeque::new(),
             layout: Layout::default(),
@@ -188,6 +200,7 @@ impl Editor {
             fields: &mut self.fields,
             layout: &mut self.layout,
             rebuild: &mut self.rebuild,
+            file_windows: &mut self.file_windows,
             watched_edits: &mut self.watched_edits,
             tasks: &mut self.tasks,
         };
@@ -218,23 +231,34 @@ impl Editor {
             .platform()
             .set_full_screen_key_enabled(false);
         commands.set_person_present(true);
-        if let Some(file) = self.options.unsaved_edits_file.clone() {
-            commands.kept_edits_mut().open(file);
-        }
         self.read_preferences(commands);
         self.restore_layout(commands);
         let chat = self.options.chat.take();
-        let crashed_process = self.options.crashed_process;
+        let run_before = self.options.run_before;
         self.act(commands, |cx, panels| {
             if let Some(chat) = chat {
-                panels.ai_chat.open(cx, chat, crashed_process);
+                panels.ai_chat.open(cx, chat, run_before);
             }
             cx.pause_new_scene();
             cx.show_guides();
         });
+        self.crash_relaunch = self.make_crash_relaunch(run_before);
+    }
+    fn make_crash_relaunch(&self, run_before: RunBefore) -> Option<CrashRelaunch> {
+        let start = self.options.start.clone();
+        let start = start.filter(|_| self.options.starts_after_crash)?;
+        let folder = self.panels.ai_chat.folder()?.path().to_owned();
+        let is_after_crash = run_before.crashed_process.is_some();
+        Some(CrashRelaunch::new(
+            start,
+            folder,
+            is_after_crash,
+            Instant::now(),
+        ))
     }
 
     fn stop(&mut self, commands: &mut EditorCommands) {
+        self.crash_relaunch = None;
         self.act(commands, |cx, panels| {
             panels.ai_chat.close(cx);
             cx.end_pointer_drag();
@@ -380,6 +404,17 @@ impl Editor {
         };
     }
 
+    fn prepare_for_crash(&mut self, commands: &mut EditorCommands) {
+        if let Some(folder) = self.panels.ai_chat.folder() {
+            kept_edits::follow_open_file(commands, folder.path());
+        }
+        let now = Instant::now();
+        commands.keep_unsaved_edits(now);
+        if let Some(relaunch) = &mut self.crash_relaunch {
+            relaunch.update(commands.runtime().scene_path(), now);
+        }
+    }
+
     /// The keys that work without a shortcut: Escape goes back one step.
     fn take_plain_keys(&mut self, commands: &mut EditorCommands, frame: &StartedFrame) {
         let input = &frame.devices;
@@ -409,8 +444,12 @@ impl Editor {
     }
 
     fn before_ticks(&mut self, commands: &mut EditorCommands, frame: &StartedFrame) {
+        self.act(commands, |cx, panels| {
+            rebuild::update(cx, &mut panels.ai_chat);
+        });
+        self.keep_selection_of_reloaded_scene(commands);
         // An edit that makes a tick crash is kept already.
-        commands.keep_unsaved_edits(Instant::now());
+        self.prepare_for_crash(commands);
         let input = &frame.devices;
         self.was_menu_open = self.shell.is_menu_open();
         if !self.was_menu_open {
@@ -429,6 +468,9 @@ impl Editor {
         }
         if is_left_pressed {
             self.desk.was_pressed_on_outliner = self.shell.is_pointer_on("page_outliner");
+            if !self.shell.is_pointer_on("page_content_browser") {
+                self.desk.picked_file = None;
+            }
         }
 
         let was_menu_open = self.was_menu_open;
@@ -523,12 +565,13 @@ impl Editor {
         if self.desk.window_has_focus && !had_focus {
             self.read_preferences(commands);
         }
-        let is_after_crash = self.options.crashed_process.take().is_some();
+        let is_after_crash = self.options.run_before.crashed_process.take().is_some();
         self.act(commands, |cx, panels| {
             cx.report_returned_edits();
             ask_about_leftover_edits(cx, panels, is_after_crash);
             report_reload(cx);
             cx.report_ended_recording();
+            cx.update_file_windows();
             if cx.runtime_mut().platform().take_close_request() {
                 cx.ask_to_quit();
             }
@@ -580,7 +623,7 @@ impl Editor {
             error!("Editor: {}", problem.message);
         }
         let now = Instant::now();
-        commands.keep_unsaved_edits(now);
+        self.prepare_for_crash(commands);
         let has_window = commands.runtime().config().has_window();
         let is_used = !has_window
             || self.desk.window_has_focus

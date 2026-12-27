@@ -6,7 +6,7 @@ use crate::names::{PARTICLE_EFFECT_SUFFIX, SCENE_SUFFIX, file_name};
 
 #[expect(
     dead_code,
-    reason = "the content browser, which reads them, is not ported yet"
+    reason = "the pictures of the tiles, which read has_picture, are not ported yet"
 )]
 #[derive(Clone, Copy, Debug)]
 pub struct ContentKind {

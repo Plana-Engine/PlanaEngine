@@ -240,6 +240,14 @@ impl Details {
     }
 }
 
+fn open_prefab_of_selected(cx: &mut EditorContext) {
+    let selected = cx.selection.active();
+    let instance = selected.and_then(|entity| find_instance_of(cx.world(), entity));
+    if let Some(prefab) = instance.map(|instance| instance.prefab.as_str().to_owned()) {
+        cx.open_file_window(&prefab);
+    }
+}
+
 impl Panel for Details {
     const SCREEN: &'static str = "engine://editor/ui/panels/details.ui.json";
     const PARENT: &'static str = "details";
@@ -251,7 +259,7 @@ impl Panel for Details {
         ("editor.add_component", |_, cx, _| {
             Self::ask_for_component(cx);
         }),
-        ("editor.open_prefab", |_, _, _| {}),
+        ("editor.open_prefab", |_, cx, _| open_prefab_of_selected(cx)),
     ];
     const FIELD_LIST: Option<&'static str> = Some(LIST);
 

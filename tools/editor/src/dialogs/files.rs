@@ -315,7 +315,10 @@ impl Dialog for MakePrefabVariant {
         if let Err(error) = cx.invoke("prefab_create_variant", &params) {
             return state.fail(error.message);
         }
-        cx.say_with("editor.status.made_prefab", [("path", path.into())]);
+        cx.open_file_window(&path);
+        if !cx.status.is_error {
+            cx.say_with("editor.status.made_prefab", [("path", path.into())]);
+        }
         Next::Close
     }
 }

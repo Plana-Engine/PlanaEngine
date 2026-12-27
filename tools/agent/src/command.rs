@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use plana_core::error::Result;
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect, read_whole};
 
@@ -103,9 +103,7 @@ impl EditorCommand {
             description: format!("{description}. {}", kind.note()),
             for_editor_only: false,
             input_schema: schema_with_defaults::<P>(),
-            run: Rc::new(move |commands, params| {
-                run(commands, read_whole(params, FieldFilter::All)?)
-            }),
+            run: Rc::new(move |commands, params| run(commands, read_params(name, params)?)),
         }
     }
 
@@ -129,9 +127,20 @@ impl EditorCommand {
     }
 }
 
+/// Tells what is wrong by the name of the command, as agents do not know that of the parameter struct.
+fn read_params<P: Reflect>(command: &str, params: &Json) -> Result<P> {
+    read_whole(params, FieldFilter::All).map_err(|error| {
+        match error.message.strip_prefix(P::info().name) {
+            Some(what) => Error::new(error.code, format!("{command}{what}")),
+            None => error,
+        }
+    })
+}
+
 /// The schema of the parameters, with the value that each has when it is left out.
 fn schema_with_defaults<P: Reflect>() -> Json {
     let mut schema = P::info().json_schema();
+    schema.remove("title");
     for (key, value) in P::default().to_json(FieldFilter::All).members() {
         let says_nothing = match value {
             Json::Null => true,

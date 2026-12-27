@@ -3,11 +3,13 @@
 //!    The fields of the resource are what its screen `engine://editor/ui/panels/<name>.ui.json` binds.
 //! 2. Implement `Panel`: `update` fills the resource in every frame, and `ACTIONS` answer the screen's buttons. Every
 //!    edit goes through `EditorContext::invoke` or `run`, so that a person and an agent do the same thing.
-//! 3. Add a line to `panels!` below, and take the names it answers out of `waiting.rs`.
+//! 3. Add a line to `panels!` below.
 //!
 //! A row of the panel in a menu, and a key, name a `ShortcutCommand`, which `commands::run_command` runs.
 
 mod ai_chat;
+mod changes;
+mod content_browser;
 pub(crate) mod details;
 mod dialog;
 pub(crate) mod environment_mixer;
@@ -19,13 +21,14 @@ mod preferences;
 pub(crate) mod project_settings;
 mod timeline;
 mod value_editor;
-pub(crate) mod waiting;
 
 pub(crate) use ai_chat::CHAT_ROWS;
 pub use ai_chat::{
     AiChat, CHAT_SESSION, ChatFolder, ChatOptions, EditorChat, EditorChatItem, ReplyUndo,
-    SHOWN_ROWS, UndoneReply,
+    RunBefore, SHOWN_ROWS, UndoneReply,
 };
+pub use changes::{Changes, EditorChanges};
+pub use content_browser::{ContentBrowser, EditorContent, EditorContentItem};
 pub use details::{Details, EditorDetails};
 pub use dialog::DialogPanel;
 pub use environment_mixer::{EditorEnvironmentMixer, EnvironmentMixer};
@@ -94,6 +97,8 @@ panels! {
     output_log: OutputLog,
     timeline: Timeline,
     performance: Performance,
+    content_browser: ContentBrowser,
+    changes: Changes,
     environment_mixer: EnvironmentMixer,
     preferences: PreferencesWindow,
     project_settings: ProjectSettings,

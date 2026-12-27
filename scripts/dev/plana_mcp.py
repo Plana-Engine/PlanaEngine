@@ -7,13 +7,13 @@ speaks HTTP with the engine. It holds no engine file open, so builds can relink 
 Tool calls go to the newest engine or game running in a window on this machine that was built in this
 checkout and that no other agent session holds; a session holds its engine until it ends, also through an Editor
 rebuild-and-restart. When every running engine is held or built elsewhere, the session starts its own: the same
-executable from this checkout's build folder, without a window (--mcp), saving to a temporary folder (at most
+executable from this checkout's target folder, without a window (--mcp), saving to a temporary folder (at most
 PLANA_MCP_MAX_OWN_ENGINES of them at once, default 3). It ends with the session, and earlier once no tool call has used
 it for the time set in Editor Preferences, because MCP never says that an agent has finished its work; the next call
 then gets an engine again, with a notice that the earlier one's scene and unsaved changes are gone.
 
 Running engines announce themselves with a `<port>.token` file in the agent token directory (the rules of
-GetDefaultAgentTokenDirectory in engine/agent/src/AgentAuth.cpp); the relay sends that token in `agent.auth` first.
+default_token_folder in tools/agent/src/auth.rs); the relay sends that token in `agent.auth` first.
 While no engine runs, initialize and tools/list are answered from the catalog the newest started engine wrote there
 (mcp_catalog.json), and a tool call says how to start one.
 
@@ -25,6 +25,7 @@ import glob
 import json
 import os
 import queue
+import re
 import select
 import shutil
 import socket
@@ -49,8 +50,6 @@ DEFAULT_IDLE_EXIT_MINUTES = 15
 # start its own.
 HELD_ENGINE_RESTART_SEC = 15 * 60
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SOURCE_FOLDERS = ("engine", "tools", "games")
-SOURCE_EXTENSIONS = (".cpp", ".h", ".hpp", ".inl", ".cmake")
 NO_ENGINE_TEXT = (
     "no running PlanaEngine: open the engine or a game in a window (plana --window, --editor or the launcher), "
     "then call again (running engines announce themselves in {directory})"
@@ -62,7 +61,7 @@ CALL_LOST_TEXT = (
 
 
 def agent_token_directory(environment=None):
-    """The directory running engines write `<port>.token` to, as GetDefaultAgentTokenDirectory finds it."""
+    """The directory running engines write `<port>.token` to, as default_token_folder finds it."""
     environment = os.environ if environment is None else environment
     if environment.get("PLANA_AGENT_TOKEN_DIR"):
         return environment["PLANA_AGENT_TOKEN_DIR"]
@@ -183,49 +182,39 @@ class FileLock:
         self.handle.close()
 
 
-def newest_source(repo_root):
-    """(mtime, path) of the newest C++ or CMake source in engine/, tools/ and games/; (0, "") when there is none."""
-    newest = (0.0, "")
-    for folder in SOURCE_FOLDERS:
-        for directory, _, names in os.walk(os.path.join(repo_root, folder)):
-            for name in names:
-                if name.endswith(SOURCE_EXTENSIONS) or name == "CMakeLists.txt":
-                    path = os.path.join(directory, name)
-                    try:
-                        newest = max(newest, (os.path.getmtime(path), path))
-                    except OSError:
-                        continue
-    return newest
+def newer_source(executable):
+    """A source that changed after cargo built the executable, which wrote down what it is made of; "" when none did."""
+    built_sec = modified_sec(executable)
+    listed = read_text(os.path.splitext(executable)[0] + ".d").partition(": ")[2]
+    sources = [path.replace("\\ ", " ") for path in re.split(r"(?<!\\)\s+", listed) if path]
+    return next((path for path in sources if modified_sec(path) > built_sec), "")
 
 
-def build_start_sec(executable):
-    """When the last build that finished this executable started (cmake/BuildRecord.cmake); 0 when none says so."""
+def modified_sec(path):
     try:
-        return float(read_text(executable + ".built").partition("\n")[0])
-    except ValueError:
+        return os.path.getmtime(path)
+    except OSError:
         return 0.0
 
 
 def find_own_executable(repo_root, running_executable):
-    """This checkout's build of the executable another session's engine runs (plana when unknown): the one in the
-    same preset folder, else the newest. (path, None) or (None, why not)."""
+    """This checkout's build of the executable another session's engine runs (plana when unknown): the one of the
+    same profile, else the newest. (path, None) or (None, why not)."""
     name = os.path.basename(running_executable) if running_executable else ("plana.exe" if os.name == "nt" else "plana")
-    found = glob.glob(os.path.join(repo_root, "build", "*", "bin", name))
+    found = glob.glob(os.path.join(repo_root, "target", "*", name))
     if not found:
-        return None, f"no {name} in {os.path.join(repo_root, 'build')}; build it first (cmake --build build/<preset>)"
-    running_preset = (
-        os.path.basename(os.path.dirname(os.path.dirname(running_executable))) if running_executable else ""
-    )
-    same_preset = [path for path in found if os.path.basename(os.path.dirname(os.path.dirname(path))) == running_preset]
-    executable = max(same_preset or found, key=build_start_sec)
-    source_sec, source = newest_source(repo_root)
-    if source_sec > build_start_sec(executable):
-        preset = os.path.basename(os.path.dirname(os.path.dirname(executable)))
-        return None, (
-            f"{executable} is older than {os.path.relpath(source, repo_root)}; build it first "
-            f"(cmake --build build/{preset})"
-        )
+        return None, f"no {name} in {os.path.join(repo_root, 'target')}; build it first (cargo build)"
+    same_profile = [path for path in found if profile_of(path) == profile_of(running_executable)]
+    executable = max(same_profile or found, key=modified_sec)
+    source = newer_source(executable)
+    if source:
+        profile = "" if profile_of(executable) == "debug" else f" --profile {profile_of(executable)}"
+        return None, f"{executable} is older than {source}; build it first (cargo build{profile})"
     return executable, None
+
+
+def profile_of(executable):
+    return os.path.basename(os.path.dirname(executable))
 
 
 def tie_to_this_process(process):
