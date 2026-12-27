@@ -29,6 +29,8 @@ function watch(value) {
   return watchers.get(value);
 }
 
+// The browser's virtual time can run out before it draws a frame.
+window.requestAnimationFrame = (draw) => setTimeout(draw, 16);
 window.chrome ??= {};
 window.chrome.webview = {
   addEventListener: (_type, listener) => {

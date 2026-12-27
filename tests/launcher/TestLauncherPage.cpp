@@ -163,6 +163,7 @@ TEST_CASE("The launcher's page draws every state the launcher sends", "[launcher
         {.IsGraphicsUnsupported = true, .GraphicsAdapter = "GPU"}
     );
     Send({.Phase = LauncherPhase::Uninstalled}, {.Mode = PageMode::Uninstall});
+    Send({.Phase = LauncherPhase::Uninstalling}, {.Mode = PageMode::Uninstall});
 
     const core::Json Report = DrawPage(Browser, States);
     INFO(core::ToCompactJsonText(Report));
@@ -174,6 +175,7 @@ TEST_CASE("The launcher's page draws every state the launcher sends", "[launcher
         INFO(Index);
         CHECK_FALSE(Report["Drawn"][Index]["main-button"] == core::Json(""));
     }
+    CHECK(Report["Drawn"][States.Size() - 1]["main-button"] == core::Json(""));
     const core::Json& Ready = Report["Drawn"][3];
     CHECK(Ready["product-title"] == core::Json("Editor"));
     CHECK(Ready["product-description"] == core::Json("Makes games"));

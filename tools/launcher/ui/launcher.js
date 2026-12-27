@@ -220,6 +220,9 @@ function getMessage() {
 
 // What the big button says and does, or null while nothing can be pressed.
 function getMainButton() {
+  if (state.Phase === "Uninstalling") {
+    return null;
+  }
   if (state.Mode === "uninstall") {
     return state.Phase === "Uninstalled"
       ? { label: "닫기", run: () => send("close") }
