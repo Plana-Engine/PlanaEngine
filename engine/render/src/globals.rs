@@ -1,0 +1,159 @@
+//! The values that every shader of a frame reads.
+
+use std::f32::consts::FRAC_1_PI;
+
+use plana_core::math::{Mat4, Vec3, WorldPosition};
+
+use crate::camera::{Camera, Projection};
+use crate::gpu_types::{GpuSceneGlobals, SKY_TABLE_LIGHT, columns};
+use crate::passes::sky_light::SkyLight;
+use crate::scene::RenderScene;
+use crate::settings::WORLD_PATTERN_PERIOD_M;
+use crate::shadow_cascades::ShadowCascades;
+
+/// What the camera saw in the last frame.
+#[derive(Clone, Copy, Debug)]
+pub struct PreviousView {
+    pub camera: WorldPosition,
+    pub view_projection: Mat4,
+}
+
+/// The view that a frame draws.
+pub struct FrameView {
+    pub camera: Camera,
+    pub size: (u32, u32),
+    pub to_sun: Vec3,
+    /// Relative to the camera.
+    pub view_projection: Mat4,
+    pub previous: PreviousView,
+}
+
+pub fn scene_globals(
+    scene: &RenderScene,
+    view: &FrameView,
+    cascades: &ShadowCascades,
+    shadow_resolution: u32,
+    sky_light: &SkyLight,
+) -> GpuSceneGlobals {
+    let mut globals = GpuSceneGlobals {
+        camera_exposure: scene.camera_exposure,
+        view_mode: scene.post_process.visualization_mode,
+        has_prepass_depth: 1,
+        ..Default::default()
+    };
+    fill_camera(&mut globals, view);
+    globals.pattern_origin_and_time[3] = scene.elapsed_sec;
+    fill_environment(&mut globals, scene, view, sky_light);
+    fill_weather(&mut globals, scene, view.to_sun);
+    for (matrix, cascade) in globals
+        .cascade_view_proj
+        .iter_mut()
+        .zip(&cascades.view_projections)
+    {
+        *matrix = columns(cascade);
+    }
+    globals.cascade_end_distances = cascades.end_distances_m;
+    globals.cascade_count = cascades.view_projections.len() as u32;
+    globals.has_shadow_array = 1;
+    globals.sun_shadow_texel = 1.0 / shadow_resolution as f32;
+    globals
+}
+
+fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView) {
+    let camera = &view.camera;
+    let (width, height) = (view.size.0 as f32, view.size.1 as f32);
+    let view_projection = columns(&view.view_projection);
+    globals.camera_relative_view_proj = view_projection;
+    globals.unjittered_view_proj = view_projection;
+    globals.previous_unjittered_view_proj = columns(&view.previous.view_projection);
+    globals.inverse_view_proj = columns(&view.view_projection.inverse());
+    globals.camera_relative_view = columns(&camera.camera_relative_view());
+    let half_slope = match camera.projection {
+        Projection::Perspective { fov_y_radians } => (fov_y_radians * 0.5).tan(),
+        Projection::Orthographic { height_m } => {
+            globals.camera_orthographic = 1;
+            globals.camera_orthographic_half_height = 0.5 * height_m;
+            0.0
+        }
+    };
+    globals.viewport_size_and_inverse = [width, height, 1.0 / width, 1.0 / height];
+    globals.camera_params = [
+        camera.near_plane_m,
+        camera.far_plane_m,
+        half_slope,
+        camera.aspect_ratio,
+    ];
+    let origin = camera.world_origin;
+    globals.pattern_origin_and_time = [
+        within_pattern(origin.x),
+        within_pattern(origin.y),
+        within_pattern(origin.z),
+        0.0,
+    ];
+}
+
+/// Patterns over the world repeat, so a place far away need not lose digits.
+fn within_pattern(value: f64) -> f32 {
+    const PERIOD: f64 = WORLD_PATTERN_PERIOD_M as f64;
+    (value - (value / PERIOD).round() * PERIOD) as f32
+}
+
+fn fill_environment(
+    globals: &mut GpuSceneGlobals,
+    scene: &RenderScene,
+    view: &FrameView,
+    sky_light: &SkyLight,
+) {
+    let environment = &scene.environment;
+    let advanced = &scene.post_process.advanced;
+    let color = |color: Vec3| color.extend(1.0).to_array();
+    let sun_intensity = environment.sun_intensity_below_clouds();
+    globals.direction_to_sun_and_intensity = view.to_sun.extend(sun_intensity).to_array();
+    globals.sun_color_and_ibl_intensity = environment
+        .sun_color
+        .extend(environment.sky_intensity)
+        .to_array();
+    globals.sky_horizon_color = color(environment.sky_horizon_color);
+    globals.sky_zenith_color = color(environment.sky_zenith_color);
+    globals.ground_albedo_color = color(environment.ground_color);
+    globals.has_sky_cube = 1;
+    globals.has_irradiance_cube = 1;
+    globals.has_prefiltered_cube = 1;
+    globals.has_brdf_lut = 1;
+    if let Some(radius_km) = sky_light.tables_radius_km() {
+        globals.has_sky_table = 1;
+        globals.has_air_table = 1;
+        globals.camera_radius_km = radius_km;
+        globals.sun_color_and_ibl_intensity[3] /= SKY_TABLE_LIGHT;
+    }
+    globals.shadow_normal_bias = environment.shadow_normal_bias_m;
+    globals.sun_shadow_filter_scale = advanced.sun_shadow_filter_scale;
+    globals.local_shadow_filter_scale = advanced.local_shadow_filter_scale;
+    globals.gi_surface_bias_fraction = advanced.gi_surface_bias_fraction;
+}
+
+fn fill_weather(globals: &mut GpuSceneGlobals, scene: &RenderScene, to_sun: Vec3) {
+    let (environment, weather) = (&scene.environment, &scene.weather);
+    let level_sunlight = environment.sun_intensity * to_sun.y.max(0.0) * FRAC_1_PI;
+    globals.cloud_sunlight_and_cover = (environment.sun_color * level_sunlight)
+        .extend(environment.closed_cloud_share())
+        .to_array();
+    globals.cloud_transmittance = environment.cloud_transmittance;
+    let luminance = environment
+        .cloud_color
+        .dot(Vec3::new(0.2126, 0.7152, 0.0722));
+    globals.cloud_color = (environment.cloud_color * (1.0 / luminance.max(1.0e-3)))
+        .extend(0.0)
+        .to_array();
+    let travel_km = weather.cloud_travel_m * 0.001;
+    globals.cloud_travel_km = [travel_km.x, travel_km.z, 0.0, 0.0];
+    globals.ground_wetness = weather.ground_wetness;
+    globals.puddle_fill = weather.puddle_fill;
+    globals.snow_cover = weather.snow_cover;
+    globals.rain_mm_per_hour = weather.rain_mm_per_hour;
+    globals.lightning_direction_and_light = weather
+        .lightning_direction
+        .extend(weather.lightning_illuminance * FRAC_1_PI)
+        .to_array();
+    globals.weather_wind_mps = weather.wind_velocity_mps.extend(0.0).to_array();
+}

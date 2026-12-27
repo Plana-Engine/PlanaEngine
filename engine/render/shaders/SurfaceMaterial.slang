@@ -1,22 +1,20 @@
 module SurfaceMaterial;
 
 import PbrCommon;
+import SceneBindings;
 import SeaShore;
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
 
 // The waves that bodies make on water around the camera, in camera-relative meters.
 public struct WaterRipples {
-    public uint HeightBindless;
+    public bool Exist;
     public float2 Corner;
 
     public float Height(float2 PositionXz) {
         const float2 Uv = (PositionXz - Corner) / (WaterRippleCells * WaterRippleCellM);
-        if (HeightBindless == 0xFFFFFFFFu || any(Uv < 0.0) || any(Uv > 1.0)) {
+        if (!Exist || any(Uv < 0.0) || any(Uv > 1.0)) {
             return 0.0;
         }
-        return BindlessTextures[NonUniformResourceIndex(HeightBindless)].SampleLevel(Uv, 0.0).r;
+        return Lighting.WaterRipple.SampleLevel(Lighting.LinearClamp, Uv, 0.0).r;
     }
 
     // How much the surface climbs along x and z.
@@ -40,7 +38,7 @@ public struct SeaSurfacePoint {
 
 // The waves of the sea in the scene.
 public struct SeaWaves {
-    public uint3 PatchBindless;
+    public bool HasWaves;
     public float3 PatchSizesM;
     public float LevelY; // of the still water, camera-relative
     public float2 AxisX;
@@ -52,7 +50,7 @@ public struct SeaWaves {
     }
 
     float4 PatchWaves(uint Patch, float2 RestM) {
-        return BindlessTextures[NonUniformResourceIndex(PatchBindless[Patch])].Sample(RestM / PatchSizesM[Patch]);
+        return Lighting.SeaWaves.Sample(Lighting.MaterialSampler, float3(RestM / PatchSizesM[Patch], float(Patch)));
     }
 
     // RestM: Uv0 of the sea surface.
@@ -63,7 +61,7 @@ public struct SeaWaves {
         Out.Foam = 0.0;
         Out.FlowMps = float2(0.0, 0.0);
         Out.IsWater = true;
-        if (any(PatchBindless == 0xFFFFFFFFu)) {
+        if (!HasWaves) {
             return Out;
         }
         // Ripples too short to be worked out: the finest patch again, smaller, and pushed on because its waves would
@@ -101,14 +99,13 @@ public struct SeaWaves {
 
 // The opaque scene behind a transparent surface, in camera-relative meters. An opaque surface has none.
 public struct SceneBehind {
-    public uint ColorBindless;
-    public uint DepthBindless;
+    public bool IsSeen;
     public float CameraExposure;
     public float4x4 ViewProj;
     public float4x4 InverseViewProj;
 
     public bool Exists() {
-        return ColorBindless != 0xFFFFFFFFu && DepthBindless != 0xFFFFFFFFu;
+        return IsSeen;
     }
 
     public float2 ScreenUv(float3 Position) {
@@ -117,12 +114,11 @@ public struct SceneBehind {
     }
 
     public float3 ColorNits(float2 Uv) {
-        return BindlessTextures[NonUniformResourceIndex(ColorBindless)].SampleLevel(saturate(Uv), 0.0).rgb /
-            CameraExposure;
+        return Lighting.SceneBehindColor.SampleLevel(Lighting.LinearClamp, saturate(Uv), 0.0).rgb / CameraExposure;
     }
 
     public float3 Position(float2 Uv) {
-        float Depth = BindlessTextures[NonUniformResourceIndex(DepthBindless)].SampleLevel(saturate(Uv), 0.0).r;
+        float Depth = Lighting.PrepassDepth.SampleLevel(Lighting.NearestClamp, saturate(Uv), 0.0).r;
         float4 World = mul(InverseViewProj, float4(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0, min(Depth, 0.999999), 1.0));
         return World.xyz / World.w;
     }
@@ -151,7 +147,6 @@ public struct SurfaceEvaluationInput {
     public float3 DielectricF0;
     public float TimeSec;
     public GpuMaterialData Material;
-    public uint MaterialBufferBindless;
 };
 
 public struct SurfaceEvaluationOutput {
@@ -169,8 +164,7 @@ public struct SurfaceEvaluationOutput {
 
 // One of the materials that the surface's own material mixes.
 public GpuMaterialData LoadLayerMaterial(SurfaceEvaluationInput Input, uint Layer) {
-    return MaterialBuffers[NonUniformResourceIndex(Input.MaterialBufferBindless)]
-                          [NonUniformResourceIndex(Input.Material.LayerMaterials[Layer])];
+    return Scene.Materials[Input.Material.LayerMaterials[Layer]];
 }
 
 public interface ISurfaceMaterial {

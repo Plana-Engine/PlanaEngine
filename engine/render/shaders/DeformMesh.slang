@@ -25,23 +25,26 @@ struct MorphDeltaVertex {
     float Pad1;
 };
 
-[[vk::binding(1, 0)]] RWStructuredBuffer<MeshVertex> MeshVertexBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuDeformedVertex> DeformedVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<SkinVertex> SkinVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float4x4> BonePaletteBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<MorphDeltaVertex> MorphDeltaBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuActiveMorphChannel> ActiveMorphBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuDeformJob> DeformJobBuffers[];
+struct DeformMeshBindings {
+    StructuredBuffer<float4x4> BonePalette;
+    StructuredBuffer<GpuDeformJob> Job;
+    RWStructuredBuffer<MeshVertex> Vertex;
+    StructuredBuffer<GpuActiveMorphChannel> ActiveMorph;
+    StructuredBuffer<MorphDeltaVertex> MorphDelta;
+    StructuredBuffer<GpuExtraVertex> ExtraVertex;
+    StructuredBuffer<SkinVertex> SkinVertex;
+    RWStructuredBuffer<GpuDeformedVertex> DeformedVertex;
+};
+[[vk::binding(0, 3)]] ParameterBlock<DeformMeshBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<DeformPushConstants> Push;
 
 float4x4 BlendBones(GpuDeformJob Job, uint PaletteOffset, uint4 Joints, float4 Weights) {
     const uint4 Bones = PaletteOffset + min(Joints, Job.BoneCount - 1u);
-    return BonePaletteBuffers[Push.BonePaletteBufferBindless][Bones.x] * Weights.x +
-           BonePaletteBuffers[Push.BonePaletteBufferBindless][Bones.y] * Weights.y +
-           BonePaletteBuffers[Push.BonePaletteBufferBindless][Bones.z] * Weights.z +
-           BonePaletteBuffers[Push.BonePaletteBufferBindless][Bones.w] * Weights.w;
+    return Pass.BonePalette[Bones.x] * Weights.x +
+           Pass.BonePalette[Bones.y] * Weights.y +
+           Pass.BonePalette[Bones.z] * Weights.z +
+           Pass.BonePalette[Bones.w] * Weights.w;
 }
 
 float3 NormalizeOrZero(float3 Value) {
@@ -52,11 +55,11 @@ float3 NormalizeOrZero(float3 Value) {
 [numthreads(DeformGroupSize, 1, 1)]
 void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     const uint Vertex = DispatchThreadId.x;
-    const GpuDeformJob Job = DeformJobBuffers[Push.JobBufferBindless][Push.FirstJob + DispatchThreadId.y];
+    const GpuDeformJob Job = Pass.Job[Push.FirstJob + DispatchThreadId.y];
     if (Vertex >= Job.VertexCount) {
         return;
     }
-    MeshVertex Mesh = MeshVertexBuffers[Push.VertexBufferBindless][Job.SourceVertexBase + Vertex];
+    MeshVertex Mesh = Pass.Vertex[Job.SourceVertexBase + Vertex];
     float3 Position = float3(Mesh.Position[0], Mesh.Position[1], Mesh.Position[2]);
     float3 PreviousPosition = Position;
     float3 Normal = float3(Mesh.Normal[0], Mesh.Normal[1], Mesh.Normal[2]);
@@ -66,9 +69,9 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (Job.ActiveMorphCount > 0u) {
         for (uint Index = 0u; Index < Job.ActiveMorphCount; ++Index) {
             const GpuActiveMorphChannel Channel =
-                ActiveMorphBuffers[Push.ActiveMorphBufferBindless][Job.ActiveMorphOffset + Index];
+                Pass.ActiveMorph[Job.ActiveMorphOffset + Index];
             const MorphDeltaVertex Delta =
-                MorphDeltaBuffers[Push.MorphDeltaBufferBindless]
+                Pass.MorphDelta
                                  [Job.MorphDeltaBase + Channel.TargetIndex * Job.MorphVertexStride + Vertex];
             Position += Delta.DeltaPosition * Channel.Weight;
             PreviousPosition += Delta.DeltaPosition * Channel.PreviousWeight;
@@ -80,12 +83,12 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     float3 OutlineNormal = Normal;
     if (Job.HasOutlineNormal != 0u) {
         OutlineNormal =
-            DecodeOctahedralNormal(ExtraVertexBuffers[Push.ExtraVertexBufferBindless][Job.ExtraVertexBase + Vertex]
+            DecodeOctahedralNormal(Pass.ExtraVertex[Job.ExtraVertexBase + Vertex]
                                        .OutlineNormalOctahedral);
     }
 
     if (Job.BoneCount > 0u) {
-        const SkinVertex Skin = SkinVertexBuffers[Push.SkinVertexBufferBindless][Job.SkinVertexBase + Vertex];
+        const SkinVertex Skin = Pass.SkinVertex[Job.SkinVertexBase + Vertex];
         const uint4 Joints = uint4(Skin.Joints01 & 0xFFFFu, Skin.Joints01 >> 16u, Skin.Joints23 & 0xFFFFu,
                                    Skin.Joints23 >> 16u);
         const float4 Weights = float4(uint4(Skin.Weights01 & 0xFFFFu, Skin.Weights01 >> 16u, Skin.Weights23 & 0xFFFFu,
@@ -106,10 +109,10 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Mesh.Position = { Position.x, Position.y, Position.z };
     Mesh.Normal = { Normal.x, Normal.y, Normal.z };
     Mesh.Tangent = { Tangent.x, Tangent.y, Tangent.z, TangentSign };
-    MeshVertexBuffers[Push.VertexBufferBindless][Job.OutputVertexBase + Vertex] = Mesh;
+    Pass.Vertex[Job.OutputVertexBase + Vertex] = Mesh;
 
     GpuDeformedVertex Deformed;
     Deformed.PreviousPosition = PreviousPosition;
     Deformed.OutlineNormal = EncodeOctahedralNormal(OutlineNormal);
-    DeformedVertexBuffers[Push.DeformedVertexBufferBindless][Job.DeformedVertexBase + Vertex] = Deformed;
+    Pass.DeformedVertex[Job.DeformedVertexBase + Vertex] = Deformed;
 }

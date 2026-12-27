@@ -11,7 +11,7 @@ uint ComputeLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate
 }
 
 GpuLocalLight LoadLocalLight(GpuSceneGlobals Globals, uint LightIndex) {
-    return LocalLightBuffers[NonUniformResourceIndex(Globals.LocalLightBufferBindless)][LightIndex];
+    return Scene.LocalLights[LightIndex];
 }
 
 float3 EvaluateSpotCookie(GpuLocalLight Light, float3 P) {
@@ -29,7 +29,7 @@ float3 EvaluateSpotCookie(GpuLocalLight Light, float3 P) {
     float2 Plane = float2(dot(FromLight, Right), dot(FromLight, Up)) / (Depth * TangentOuter);
     float2 Uv = float2(0.5 + 0.5 * Plane.x, 0.5 - 0.5 * Plane.y);
     uint Texture = uint(Slot) - 1u;
-    return BindlessTextures[NonUniformResourceIndex(Texture)].SampleLevel(saturate(Uv), 0.0).rgb;
+    return TableTexture(Texture).SampleLevel(saturate(Uv), 0.0).rgb;
 }
 
 float EvaluateSpotIesProfile(GpuLocalLight Light, float3 P) {
@@ -46,11 +46,11 @@ float EvaluateSpotIesProfile(GpuLocalLight Light, float3 P) {
     uint Texture = uint(Slot) - 1u;
     uint Width;
     uint Height;
-    BindlessTextures[NonUniformResourceIndex(Texture)].GetDimensions(Width, Height);
+    TableTexture(Texture).GetDimensions(Width, Height);
     // The sampler repeats: right around the light, but the axis must not blend with the angle behind the light.
     float HalfTexel = 0.5 / float(Width);
     float2 Uv = float2(clamp(Vertical, HalfTexel, 1.0 - HalfTexel), Horizontal);
-    return BindlessTextures[NonUniformResourceIndex(Texture)].SampleLevel(Uv, 0.0).r;
+    return TableTexture(Texture).SampleLevel(Uv, 0.0).r;
 }
 
 // How much of the highlight of a light's source mesh is left to reflection rays; the light adds the rest. A ray finds a
@@ -133,7 +133,7 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     if (Tile == 0xFFFFFFFFu) {
         return 1.0;
     }
-    GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
+    GpuLocalShadow Shadow = Scene.LocalShadows[Tile];
     float Texel = Globals.LocalShadowAtlasTexel;
     const float FilterScale = Globals.LocalShadowFilterScale;
     const float FilterReach = 2.0 * FilterScale + 0.5;
@@ -157,8 +157,8 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     const float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * 0.5;
     float RefDepth = saturate(Ndc.z - 0.00005);
 
-    return SampleShadowSmooth(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, AtlasUv, Texel,
-                              FilterScale, TileMin, TileMax, 0.0, RefDepth, ReceiverCharacter);
+    const ShadowMaps Maps = {Lighting.LocalShadowAtlas, Lighting.LocalCasterMaps, Globals.HasLocalCasterMaps != 0u};
+    return SampleShadowSmooth(Maps, AtlasUv, Texel, FilterScale, TileMin, TileMax, 0.0, RefDepth, ReceiverCharacter);
 }
 
 uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition) {
@@ -168,15 +168,15 @@ uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, 
     float ViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).z;
     uint Cluster = ComputeLocalLightCluster(Globals, FragmentCoordinate, ViewDepth);
     uint OffsetSlot = Cluster * 2u;
-    return uint2(ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterGridBindless)][OffsetSlot],
-                 ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterGridBindless)][OffsetSlot + 1u]);
+    return uint2(Scene.ClusterGrid[OffsetSlot],
+                 Scene.ClusterGrid[OffsetSlot + 1u]);
 }
 
 uint LoadClusterLightIndex(GpuSceneGlobals Globals, uint Slot) {
     if (Globals.ClusterTilesX == 0u) {
         return Slot;
     }
-    return ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterLightIndexBindless)][Slot];
+    return Scene.ClusterLightIndices[Slot];
 }
 
 // Leaves out of the highlight what reflections already show of the light's source mesh.
@@ -247,7 +247,7 @@ float3 EvaluateRectLightsPbr(GpuSceneGlobals Globals, float3 P, float3 GeomN, Pb
             continue;
         }
         LeaveOutTracedHighlight(Light, P, ReflectedShare, Surface);
-        const RectReflection One = EvaluateRectLightPbr(Globals.AreaLightTableBindless, Light, P, Surface);
+        const RectReflection One = EvaluateRectLightPbr(Light, P, Surface);
         Sum.Diffuse += One.Diffuse * (Light.RadianceAndType.rgb * Reach);
         Sum.Specular += One.Specular * (Light.RadianceAndType.rgb * Reach);
     }

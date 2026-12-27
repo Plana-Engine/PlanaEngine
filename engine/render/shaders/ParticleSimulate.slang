@@ -1,25 +1,24 @@
 import PbrCommon;
+import SceneBindings;
 
 static const uint SortLocalSize = 1024u;
 static const uint SortThreadCount = SortLocalSize / 2u;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuParticleEmitter> EmitterBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuParticleSpawn> SpawnBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticleState> StateBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticle> DrawBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticleRibbonSegment> RibbonBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<uint2> SortKeyBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<uint> StatsBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuInstanceData> InstanceBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<uint> RayInstanceBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticlePuff> PuffBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
-[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
-[[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
+struct ParticleSimulateBindings {
+    SamplerState NearestClamp;
+    Texture2D Depth;
+    RWStructuredBuffer<uint> Stats;
+    StructuredBuffer<GpuParticleSpawn> Spawn;
+    StructuredBuffer<GpuParticleEmitter> Emitter;
+    RWStructuredBuffer<GpuParticleState> State;
+    RWStructuredBuffer<GpuParticlePuff> Puff;
+    RWStructuredBuffer<GpuParticle> Draw;
+    RWStructuredBuffer<uint2> SortKey;
+    RWStructuredBuffer<GpuInstanceData> Instance;
+    RWStructuredBuffer<uint> RayInstances;
+    RWStructuredBuffer<GpuParticleRibbonSegment> Ribbon;
+};
+[[vk::binding(0, 3)]] ParameterBlock<ParticleSimulateBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<ParticleSimulatePushConstants> Push;
 
@@ -114,7 +113,7 @@ float3 AirVelocityAt(GpuParticleEmitter Emitter, float3 Offset) {
     if (Push.MeshPass != 0u || Emitter.AnchorAndDrag.w <= 0.0) {
         return float3(0.0, 0.0, 0.0);
     }
-    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    const GpuSceneGlobals Globals = Scene.Globals[0];
     if (all(Globals.WeatherWindMps.xyz == 0.0)) {
         return float3(0.0, 0.0, 0.0);
     }
@@ -206,7 +205,7 @@ float FlipbookFrame(GpuParticleEmitter Emitter, GpuParticleState State, float Li
 
 float3 SurfaceAtPixel(GpuSceneGlobals Globals, float2 Pixel, out float DeviceDepth) {
     float2 Uv = (floor(Pixel) + 0.5) * Globals.ViewportSizeAndInverse.zw;
-    DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
+    DeviceDepth = Pass.Depth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
     float4 World = mul(Globals.InverseViewProj, float4(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0, DeviceDepth, 1.0));
     return World.xyz / World.w;
 }
@@ -219,7 +218,7 @@ void CollideWithDepth(
     inout float3 Velocity,
     inout float AgeSec
 ) {
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    GpuSceneGlobals Globals = Scene.Globals[0];
     float4 Clip = mul(Globals.UnjitteredViewProj, float4(Position, 1.0));
     bool BeforeNearPlane = (Globals.CameraOrthographic != 0u) ? (Clip.z < 0.0) : (Clip.w <= Globals.CameraParams.x);
     if (BeforeNearPlane) {
@@ -283,13 +282,13 @@ uint RunFirstDrawWord(uint Run) {
 
 void CountLiveParticle(uint EmitterIndex) {
     uint CountWord = FirstEmitterCountWord + EmitterIndex;
-    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][CountWord], 1u);
+    InterlockedAdd(Pass.Stats[CountWord], 1u);
 }
 
 uint ReserveDrawIndex(uint Run) {
     uint DrawIndex = 0u;
-    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][TotalDrawCountWord], 1u, DrawIndex);
-    InterlockedAdd(StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][RunDrawCountWord(Run)], 1u);
+    InterlockedAdd(Pass.Stats[TotalDrawCountWord], 1u, DrawIndex);
+    InterlockedAdd(Pass.Stats[RunDrawCountWord(Run)], 1u);
     return DrawIndex;
 }
 
@@ -306,9 +305,9 @@ bool IsMeshEmitter(GpuParticleEmitter Emitter) {
 [numthreads(64, 1, 1)]
 void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     GpuParticleSpawn Spawn =
-        SpawnBuffers[NonUniformResourceIndex(Push.SpawnBufferBindless)][Push.FirstSpawn + DispatchThreadId.y];
+        Pass.Spawn[Push.FirstSpawn + DispatchThreadId.y];
     GpuParticleEmitter Emitter =
-        EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][Spawn.EmitterIndex];
+        Pass.Emitter[Spawn.EmitterIndex];
     uint SpawnIndex = DispatchThreadId.x;
     uint Capacity = Emitter.Capacity;
     if (SpawnIndex >= Spawn.Count || Capacity == 0u || IsMeshEmitter(Emitter) != (Push.MeshPass != 0u)) {
@@ -354,7 +353,7 @@ void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     State.VelocityAndLifetime = float4(Direction * Speed, Lifetime);
     State.SizeBlendAndRotation = float4(Size, ColorBlend, Angle, TurnRate);
     uint Slot = Emitter.SlotOffset + (Spawn.FirstParticle + SpawnIndex) % Capacity;
-    StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
+    Pass.State[Slot] = State;
 }
 
 [shader("compute")]
@@ -364,16 +363,16 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (EmitterIndex >= Push.EmitterCount) {
         return;
     }
-    GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
+    GpuParticleEmitter Emitter = Pass.Emitter[EmitterIndex];
     if (DispatchThreadId.x >= Emitter.Capacity || IsMeshEmitter(Emitter)) {
         return;
     }
     uint Slot = Emitter.SlotOffset + DispatchThreadId.x;
     bool SixWayLit = (Emitter.Flags & ParticleFlagSixWayLight) != 0u;
     if (SixWayLit) {
-        PuffBuffers[NonUniformResourceIndex(Push.PuffBufferBindless)][Slot].DrawIndex = InvalidBindlessIndex;
+        Pass.Puff[Slot].DrawIndex = InvalidBindlessIndex;
     }
-    GpuParticleState State = StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot];
+    GpuParticleState State = Pass.State[Slot];
     float Lifetime = State.VelocityAndLifetime.w;
     if (State.OffsetAndAge.w >= Lifetime) {
         return;
@@ -389,7 +388,7 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         State.OffsetAndAge.xyz = Position - Emitter.AnchorAndDrag.xyz;
     }
     State.VelocityAndLifetime.xyz = Velocity;
-    StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
+    Pass.State[Slot] = State;
     if (State.OffsetAndAge.w >= Lifetime || Push.LastStep == 0u) {
         return;
     }
@@ -423,9 +422,9 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         Puff.Reserved0 = 0u;
         Puff.Reserved1 = 0u;
         Puff.Reserved2 = 0u;
-        PuffBuffers[NonUniformResourceIndex(Push.PuffBufferBindless)][Slot] = Puff;
+        Pass.Puff[Slot] = Puff;
     } else if ((Flags & ParticleFlagLit) != 0u) {
-        const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        const GpuSceneGlobals Globals = Scene.Globals[0];
         Radiance += Color.rgb * LightAtPoint(Globals, Position);
     }
     Particle.PositionAndSize = float4(Position, Size);
@@ -449,8 +448,8 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
                                    ? 0.0
                                    : float(ParticleRandom(State, 7u) >> 8u) * (1.0 / 16777216.0),
                                asfloat(EmitterIndex));
-    DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex] = Particle;
-    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][DrawIndex] =
+    Pass.Draw[DrawIndex] = Particle;
+    Pass.SortKey[DrawIndex] =
         uint2(ParticleSortKey(Run, Position), DrawIndex);
 }
 
@@ -465,7 +464,7 @@ float PuffTransmittance(GpuParticleEmitter Emitter, uint OwnLocal, float3 P, flo
     float Depth = 0.0;
     for (uint Index = 0u; Index < Emitter.EffectEmitterCount; ++Index) {
         GpuParticleEmitter Smoke =
-            EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][Emitter.FirstEffectEmitter + Index];
+            Pass.Emitter[Emitter.FirstEffectEmitter + Index];
         bool Own = Smoke.SlotOffset == Emitter.SlotOffset;
         if ((Smoke.Flags & ParticleFlagSixWayLight) == 0u || (!Own && (Smoke.Flags & ParticleFlagShadesEffect) == 0u)) {
             continue;
@@ -474,7 +473,7 @@ float PuffTransmittance(GpuParticleEmitter Emitter, uint OwnLocal, float3 P, flo
         float EmitterDepth = 0.0;
         for (uint Local = OwnLocal % Stride; Local < Smoke.Capacity; Local += Stride) {
             uint Slot = Smoke.SlotOffset + Local;
-            GpuParticlePuff Other = PuffBuffers[NonUniformResourceIndex(Push.PuffBufferBindless)][Slot];
+            GpuParticlePuff Other = Pass.Puff[Slot];
             if (Other.DrawIndex == InvalidBindlessIndex || Slot == Emitter.SlotOffset + OwnLocal) {
                 continue;
             }
@@ -561,19 +560,19 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (EmitterIndex >= Push.EmitterCount) {
         return;
     }
-    GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
+    GpuParticleEmitter Emitter = Pass.Emitter[EmitterIndex];
     uint Local = DispatchThreadId.x;
     if (Local >= Emitter.Capacity || (Emitter.Flags & ParticleFlagSixWayLight) == 0u) {
         return;
     }
     GpuParticlePuff Puff =
-        PuffBuffers[NonUniformResourceIndex(Push.PuffBufferBindless)][Emitter.SlotOffset + Local];
+        Pass.Puff[Emitter.SlotOffset + Local];
     uint DrawIndex = Puff.DrawIndex;
     if (DrawIndex == InvalidBindlessIndex) {
         return;
     }
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-    GpuParticle Particle = DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex];
+    GpuSceneGlobals Globals = Scene.Globals[0];
+    GpuParticle Particle = Pass.Draw[DrawIndex];
     float3 P = Particle.PositionAndSize.xyz;
     SpriteAxes Axes = MakeSpriteAxes(Particle, Globals.CameraRelativeView[0].xyz, Globals.CameraRelativeView[1].xyz);
     SpriteSides Sides;
@@ -645,7 +644,7 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         Particle.LightFromLeftDownBack[Side] = PackSharedExponent(Light.FromNegative[Side] * Color);
     }
     Particle.LightFromRightUpFront.w = PackCornerShares(CornerLuminance);
-    DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex] = Particle;
+    Pass.Draw[DrawIndex] = Particle;
 }
 
 static const uint RayInstanceWords = 16u;
@@ -675,13 +674,13 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (EmitterIndex >= Push.EmitterCount) {
         return;
     }
-    GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
+    GpuParticleEmitter Emitter = Pass.Emitter[EmitterIndex];
     uint Local = DispatchThreadId.x;
     if (Local >= Emitter.Capacity || !IsMeshEmitter(Emitter)) {
         return;
     }
     uint Slot = Emitter.SlotOffset + Local;
-    GpuParticleState State = StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot];
+    GpuParticleState State = Pass.State[Slot];
     float Lifetime = State.VelocityAndLifetime.w;
     float DeltaSec = Push.DeltaSec;
     bool Alive = State.OffsetAndAge.w < Lifetime;
@@ -689,7 +688,7 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (Alive) {
         MoveParticle(Emitter, State);
         Velocity = State.VelocityAndLifetime.xyz;
-        StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
+        Pass.State[Slot] = State;
         Alive = State.OffsetAndAge.w < Lifetime;
     }
     if (Push.LastStep == 0u) {
@@ -704,7 +703,7 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     float Size = max(State.SizeBlendAndRotation.x * EvaluateSizeCurve(Emitter, LifeFraction), 0.0);
     if (!Alive || !(Size > 0.0)) {
         for (uint Part = 0u; Part < PerParticle; ++Part) {
-            InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][First + Part].IndexCount = 0u;
+            Pass.Instance[First + Part].IndexCount = 0u;
         }
         return;
     }
@@ -721,19 +720,19 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         Size,
         Position - Velocity * DeltaSec + CameraMove);
     for (uint Part = 0u; Part < PerParticle; ++Part) {
-        GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][First + Part];
+        GpuInstanceData Instance = Pass.Instance[First + Part];
         float4 LocalSphere = Instance.BoundingSphere;
         Instance.CameraRelativeModel = Model;
         Instance.PreviousCameraRelativeModel = PreviousModel;
         Instance.BoundingSphere = float4(mul(Model, float4(LocalSphere.xyz, 1.0)).xyz, LocalSphere.w * Size);
         Instance.TintColor = float4(max(Color.rgb, float3(0.0, 0.0, 0.0)), 1.0);
-        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][First + Part] = Instance;
+        Pass.Instance[First + Part] = Instance;
     }
-    if (PerParticle > 0u && Push.RayInstancesBindless != 0xFFFFFFFFu) {
+    if (PerParticle > 0u && Push.HasRayInstances != 0u) {
         // Rays do not meet the particle until its transform is written.
         const uint FirstWord = (Emitter.FirstRayInstance + Local) * RayInstanceWords;
         for (uint Word = 0u; Word < 12u; ++Word) {
-            RayInstanceBuffers[NonUniformResourceIndex(Push.RayInstancesBindless)][FirstWord + Word] =
+            Pass.RayInstances[FirstWord + Word] =
                 asuint(Model[Word / 4u][Word % 4u]);
         }
     }
@@ -751,7 +750,7 @@ bool IsAlive(GpuParticleState State) {
 }
 
 GpuParticleState LoadRibbonState(GpuParticleEmitter Emitter, uint Local) {
-    return StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Emitter.SlotOffset + Local];
+    return Pass.State[Emitter.SlotOffset + Local];
 }
 
 bool RibbonLinked(GpuParticleEmitter Emitter, uint Older) {
@@ -791,7 +790,7 @@ RibbonPoint MakeRibbonPoint(GpuParticleEmitter Emitter, uint Local) {
         EvaluateColorGradient(Emitter, LifeFraction);
     float3 Radiance = Color.rgb * Emitter.SizeAndEmissive.z;
     if ((Emitter.Flags & ParticleFlagLit) != 0u) {
-        const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        const GpuSceneGlobals Globals = Scene.Globals[0];
         Radiance += Color.rgb * LightAtPoint(Globals, Point.Position);
     }
     Point.RadianceAndOpacity = float4(Radiance, max(Color.a, 0.0));
@@ -806,7 +805,7 @@ void RibbonMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (EmitterIndex >= Push.EmitterCount) {
         return;
     }
-    GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
+    GpuParticleEmitter Emitter = Pass.Emitter[EmitterIndex];
     uint Capacity = Emitter.Capacity;
     uint Local = DispatchThreadId.x;
     if ((Emitter.Flags & ParticleFlagRibbon) == 0u || Local >= Capacity) {
@@ -832,9 +831,9 @@ void RibbonMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Segment.NewerRadianceAndOpacity = Newer.RadianceAndOpacity;
     Segment.OlderRadianceAndOpacity = Older.RadianceAndOpacity;
     Segment.Texture = uint4(Emitter.TextureBindless, Emitter.Flags, 0u, 0u);
-    RibbonBuffers[NonUniformResourceIndex(Push.RibbonBufferBindless)][DrawIndex] = Segment;
+    Pass.Ribbon[DrawIndex] = Segment;
     float3 Middle = (Newer.Position + Older.Position) * 0.5;
-    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][DrawIndex] =
+    Pass.SortKey[DrawIndex] =
         uint2(ParticleSortKey(Run, Middle), DrawIndex | ParticleRibbonDrawBit);
 }
 
@@ -843,8 +842,8 @@ void RibbonMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 void RunRangesMain() {
     uint First = 0u;
     for (uint Run = 0u; Run < Push.RunCount; ++Run) {
-        StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][RunFirstDrawWord(Run)] = First;
-        First += StatsBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][RunDrawCountWord(Run)];
+        Pass.Stats[RunFirstDrawWord(Run)] = First;
+        First += Pass.Stats[RunDrawCountWord(Run)];
     }
 }
 
@@ -868,9 +867,9 @@ uint BitonicPairStart(uint Thread, uint Distance) {
 void SortLocalMain(uint3 GroupId : SV_GroupID, uint3 GroupThreadId : SV_GroupThreadID) {
     uint Base = GroupId.x * SortLocalSize;
     uint Thread = GroupThreadId.x;
-    SortShared[Thread] = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread];
+    SortShared[Thread] = Pass.SortKey[Base + Thread];
     SortShared[Thread + SortThreadCount] =
-        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + SortThreadCount];
+        Pass.SortKey[Base + Thread + SortThreadCount];
     for (uint BlockSize = 2u; BlockSize <= SortLocalSize; BlockSize <<= 1u) {
         for (uint Distance = BlockSize >> 1u; Distance > 0u; Distance >>= 1u) {
             GroupMemoryBarrierWithGroupSync();
@@ -879,8 +878,8 @@ void SortLocalMain(uint3 GroupId : SV_GroupID, uint3 GroupThreadId : SV_GroupThr
         }
     }
     GroupMemoryBarrierWithGroupSync();
-    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread] = SortShared[Thread];
-    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + SortThreadCount] =
+    Pass.SortKey[Base + Thread] = SortShared[Thread];
+    Pass.SortKey[Base + Thread + SortThreadCount] =
         SortShared[Thread + SortThreadCount];
 }
 
@@ -895,11 +894,11 @@ void SortStepMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     uint Left = BitonicPairStart(Thread, Distance);
     uint Right = Left + Distance;
     bool Ascending = (Left & Push.SortBlockSize) == 0u;
-    uint2 A = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Left];
-    uint2 B = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Right];
+    uint2 A = Pass.SortKey[Left];
+    uint2 B = Pass.SortKey[Right];
     if ((A.x > B.x) == Ascending) {
-        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Left] = B;
-        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Right] = A;
+        Pass.SortKey[Left] = B;
+        Pass.SortKey[Right] = A;
     }
 }
 
@@ -908,16 +907,16 @@ void SortStepMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 void SortMergeMain(uint3 GroupId : SV_GroupID, uint3 GroupThreadId : SV_GroupThreadID) {
     uint Base = GroupId.x * SortLocalSize;
     uint Thread = GroupThreadId.x;
-    SortShared[Thread] = SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread];
+    SortShared[Thread] = Pass.SortKey[Base + Thread];
     SortShared[Thread + SortThreadCount] =
-        SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + SortThreadCount];
+        Pass.SortKey[Base + Thread + SortThreadCount];
     for (uint Distance = SortLocalSize >> 1u; Distance > 0u; Distance >>= 1u) {
         GroupMemoryBarrierWithGroupSync();
         uint Left = BitonicPairStart(Thread, Distance);
         CompareAndSwapShared(Left, Left + Distance, ((Base + Left) & Push.SortBlockSize) == 0u);
     }
     GroupMemoryBarrierWithGroupSync();
-    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread] = SortShared[Thread];
-    SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][Base + Thread + SortThreadCount] =
+    Pass.SortKey[Base + Thread] = SortShared[Thread];
+    Pass.SortKey[Base + Thread + SortThreadCount] =
         SortShared[Thread + SortThreadCount];
 }

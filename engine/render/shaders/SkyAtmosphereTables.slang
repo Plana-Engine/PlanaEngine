@@ -1,6 +1,17 @@
+import Fullscreen;
 import PbrCommon;
+import SceneBindings;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+struct SkyAtmosphereTablesBindings {
+    SamplerState LinearClamp;
+    SamplerState MaterialSampler;
+    Texture2D Transmittance;
+    Texture2D MultiScattering;
+    Texture2D SkyTable;
+    Texture2D AirTable;
+    Texture2D CloudNoise;
+};
+[[vk::binding(0, 3)]] ParameterBlock<SkyAtmosphereTablesBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<SkyAtmospherePushConstants> Push;
 [[vk::push_constant]] ConstantBuffer<SkyCubePushConstants> CubePush;
@@ -8,32 +19,18 @@ import PbrCommon;
 #include "SkyAtmosphere.slang"
 #include "SkyClouds.slang"
 
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
-
 // The light that reaches a place, 0 in the shadow of the planet.
 float3 LightAt(float RadiusKm, float CosLightZenith) {
     if (CosLightZenith < 0.0 && DistanceToSphereKm(RadiusKm, CosLightZenith, GroundRadiusKm) >= 0.0) {
         return float3(0.0, 0.0, 0.0);
     }
     const float2 Uv = TransmittanceUv(RadiusKm, CosLightZenith);
-    const uint Table = NonUniformResourceIndex(Push.TransmittanceBindless);
-    return SkyTableLight * BindlessTextures[Table].SampleLevel(Uv, 0.0).rgb;
+    return SkyTableLight * Pass.Transmittance.SampleLevel(Pass.LinearClamp, Uv, 0.0).rgb;
 }
 
 float3 MultiScatteringAt(float RadiusKm, float CosLightZenith) {
     const float2 Uv = MultiScatteringUv(RadiusKm, CosLightZenith);
-    return BindlessTextures[NonUniformResourceIndex(Push.MultiScatteringBindless)].SampleLevel(Uv, 0.0).rgb;
+    return Pass.MultiScattering.SampleLevel(Pass.LinearClamp, Uv, 0.0).rgb;
 }
 
 [shader("fragment")]
@@ -175,10 +172,12 @@ float4 AirTableMain(FullscreenOutput Input) : SV_Target0 {
 float4 SkyCubeMain(FullscreenOutput Input) : SV_Target0 {
     const float3 Direction = CubeFaceUvToDirection(CubePush.FaceIndex, Input.Uv);
     const float PixelAngle = 2.0 * ddx(Input.Uv.x);
+    const SkyTextures Textures = {Pass.SkyTable, Pass.AirTable, Pass.CloudNoise, Pass.LinearClamp,
+                                  Pass.MaterialSampler};
     const float4 Clouds =
-        CloudsBefore(CubePush.Clouds, CubePush.SkyTableBindless, CubePush.CameraRadiusKm, Direction,
+        CloudsBefore(CubePush.Clouds, Textures, CubePush.CameraRadiusKm, Direction,
                      CubePush.LightDirection.xyz, PixelAngle);
-    const float3 Sky = SampleSkyTable(CubePush.SkyTableBindless, CubePush.CameraRadiusKm, Direction,
+    const float3 Sky = SampleSkyTable(Textures, CubePush.CameraRadiusKm, Direction,
                                       CubePush.LightDirection.xyz);
     return float4(Sky * Clouds.a + Clouds.rgb, 1.0);
 }

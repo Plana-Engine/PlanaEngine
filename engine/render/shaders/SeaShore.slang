@@ -1,11 +1,10 @@
 module SeaShore;
 
 import PbrCommon;
+import SceneBindings;
 
 // The waves that run up a beach. water::FindShoreWater (engine/water/src/ShoreWaves.cpp) works out the same heights for
 // what floats; TestSea compares the two.
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
 static const float GravityMps2 = 9.81;
 static const float SheetDepthM = 0.6; // where the water that runs up the beach is lost under the waves
@@ -73,15 +72,15 @@ public struct SeaShore {
         if (!Exists() || any(Uv < 0.0) || any(Uv > 1.0)) {
             return 1000.0;
         }
-        return Data.LevelM - BindlessTextures[NonUniformResourceIndex(Data.GroundBindless)].SampleLevel(Uv, 0.0).r;
+        return Data.LevelM - TableTexture(Data.GroundBindless).SampleLevel(Uv, 0.0).r;
     }
 
     // asset::SeaShoreArrival at the level of the sea.
     float4 ArrivalAt(float2 PlaceM) {
         const float2 Uv = (PlaceM - Data.MinM) / Data.SizeM;
         return lerp(
-            BindlessTextures[NonUniformResourceIndex(Data.LowerLevelBindless)].SampleLevel(Uv, 0.0),
-            BindlessTextures[NonUniformResourceIndex(Data.HigherLevelBindless)].SampleLevel(Uv, 0.0),
+            TableTexture(Data.LowerLevelBindless).SampleLevel(Uv, 0.0),
+            TableTexture(Data.HigherLevelBindless).SampleLevel(Uv, 0.0),
             Data.LevelBlend
         );
     }
