@@ -137,7 +137,6 @@ impl SkinnedMeshes<'_> {
         let bounds_radius_m = ragdoll.map(RagdollRuntime::draw_bounds_radius_m);
         let mut look = SceneObject {
             cast_shadows: draw.mesh.cast_shadows,
-            wait_for_assets: make.assets.wait,
             bounds_radius_m: bounds_radius_m.filter(|&radius_m| radius_m > 0.0),
             lod_distance_scale: make.detail.lod_distance_scale,
             forced_lod: make.detail.forced_lod,

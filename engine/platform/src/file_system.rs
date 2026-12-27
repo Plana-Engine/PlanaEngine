@@ -239,14 +239,6 @@ impl FileSystem {
             chosen,
             Access::ReadWrite,
         );
-        if let Some(repository) = repository {
-            files.mount_folder(
-                "golden",
-                &repository.join("tests/golden"),
-                priority::SOURCE_TREE,
-                Access::ReadOnly,
-            );
-        }
         files
     }
 

@@ -33,7 +33,6 @@ use crate::scene::{
 };
 use crate::settings::{ToonShadingParams, Wind};
 use crate::transparent_order::{Transparent, TransparentItem};
-use crate::uploads::Urgency;
 
 /// Rounded down to what the caster maps can tell apart.
 const MAX_CHARACTER_ID: u32 = 255;
@@ -524,11 +523,7 @@ impl Filler<'_> {
             morphs: None,
             character_id: None,
         };
-        let urgency = if object.wait_for_assets {
-            Urgency::Now
-        } else {
-            Urgency::WhenReady
-        };
+        let urgency = source.scene.urgency();
         let winding = prepared.frame.winding;
         match object.shape {
             ObjectShape::Builtin { mesh, checker } => {

@@ -192,7 +192,6 @@ fn object(mesh: &str, position: WorldPosition) -> SceneObject {
         ..Default::default()
     };
     SceneObject {
-        wait_for_assets: true,
         ..SceneObject::new(0, ObjectShape::Cooked(StringId::new(mesh)), placement)
     }
 }

@@ -2,7 +2,9 @@
 
 use first_person_sample::FirstPersonSample;
 use horror_sample::HorrorSample;
+use horror_sample::flow::HorrorState;
 use plana_gameplay::game::Game;
+use plana_gameplay::game_state::GameStateChangeRequest;
 use plana_playtest::drawn::DrawnScene;
 use showcase::Showcase;
 use template_3d::Template3d;
@@ -15,9 +17,8 @@ const SIZE: (u32, u32) = (320, 180);
 const FRAMES: u64 = 8;
 
 fn draw_level(scene: &mut DrawnScene, name: &str) {
-    scene.start_anew_with_all_assets();
-    scene.frames(FRAMES);
-    assert_looks_like(&scene.draw(), &format!("level_{name}.png"));
+    let picture = scene.draw_after_frames(FRAMES, |_| {});
+    assert_looks_like(&picture, &format!("level_{name}.png"));
 }
 
 fn draw_level_of(game: Box<dyn Game>, name: &str, scene: &str, picture: &str) {
@@ -102,7 +103,16 @@ fn first_person_sample_level() {
 
 #[test]
 fn horror_sample_level() {
-    draw_sample(Box::new(HorrorSample), "horror_sample");
+    let path = "game://scenes/horror_sample.scene.json";
+    let game = Box::new(HorrorSample);
+    let Some(mut scene) = DrawnScene::of_game(game, "horror_sample", path, SIZE) else {
+        return;
+    };
+    let picture = scene.draw_after_frames(FRAMES, |play| {
+        let start = GameStateChangeRequest::to(HorrorState::Playing);
+        play.world.send_request(start);
+    });
+    assert_looks_like(&picture, "level_horror_sample.png");
 }
 
 #[test]

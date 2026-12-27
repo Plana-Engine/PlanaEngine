@@ -109,7 +109,6 @@ fn box_scene(material: StringId) -> RenderScene {
         checker: false,
     };
     shown.material = Some(material);
-    shown.wait_for_assets = true;
     shown.tint_color = Vec4::splat(1.0);
     shown.placement.position = WorldPosition::new(0.0, 1.0, 0.0);
     shown.placement.scale = Vec3::splat(2.0);

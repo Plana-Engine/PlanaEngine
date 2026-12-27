@@ -145,13 +145,26 @@ impl DrawnScene {
         self.draw_picture(true).expect("the scene is drawn")
     }
 
-    /// Loads the scene again once all that it shows is there: how long that took leaves no trace in the pictures.
-    pub fn start_anew_with_all_assets(&mut self) {
+    /// The scene `count` frames after `begin`, which gets it as it starts. It was played as long before and is loaded again, so that all that it
+    /// shows is there. How long that took leaves no trace in the picture, as time stands still meanwhile.
+    pub fn draw_after_frames(&mut self, count: u64, begin: impl Fn(&mut Runtime)) -> Picture {
+        self.load_with_time_standing();
+        begin(self);
+        self.frames(count);
+        self.load_with_time_standing();
+        let path = self.scene_path().expect("it shows a scene").to_owned();
+        self.load_scene(&path).expect("the scene loads again");
+        begin(self);
+        self.frames(count);
+        self.draw()
+    }
+
+    fn load_with_time_standing(&mut self) {
+        self.set_paused(true);
         while !self.is_picture_ready() {
             self.frames(1);
         }
-        let path = self.scene_path().expect("it shows a scene").to_owned();
-        self.load_scene(&path).expect("the scene loads again");
+        self.set_paused(false);
     }
 
     /// Adds an entity with these components.

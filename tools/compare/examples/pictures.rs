@@ -144,7 +144,6 @@ fn add_object(scene: &mut RenderScene, from: &Json, bone_count: u32) {
     let is_skinned = from.get("skinned").as_bool().unwrap_or(false);
     let object = SceneObject {
         material: from.get("material").as_str().map(StringId::new),
-        wait_for_assets: true,
         tint_color: vector4(from.get("tint")).unwrap_or(Vec4::splat(1.0)),
         shader_params: vector4(from.get("shader_params")).unwrap_or(Vec4::ZERO),
         forced_lod: from.get("lod").as_u32(),

@@ -235,7 +235,6 @@ fn object_of(material: &str, mesh: BuiltinMesh, placement: Placement) -> SceneOb
     };
     SceneObject {
         material: Some(StringId::new(material)),
-        wait_for_assets: true,
         ..SceneObject::new(0, shape, placement)
     }
 }

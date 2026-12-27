@@ -215,6 +215,7 @@ pub struct SlotFinder<'a> {
     pub assets: &'a mut GpuAssets,
     pub gpu: &'a Gpu,
     pub manager: &'a AssetManager,
+    pub urgency: Urgency,
 }
 
 impl SlotFinder<'_> {
@@ -223,9 +224,8 @@ impl SlotFinder<'_> {
         let Some(path) = path else {
             return Some(0.0);
         };
-        let urgency = Urgency::WhenReady;
         self.assets
-            .texture(self.gpu, self.manager, path.as_str(), urgency)
+            .texture(self.gpu, self.manager, path.as_str(), self.urgency)
             .map(slot_of)
     }
 

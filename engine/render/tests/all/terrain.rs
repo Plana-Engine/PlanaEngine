@@ -86,7 +86,6 @@ fn a_terrain_shows_each_ground_material_where_its_weight_is_on_every_level() {
         scene.post_process.tone_mapper = ToneMapOperator::Neutral;
         let shape = ObjectShape::Cooked(StringId::new(TILE));
         scene.objects = vec![SceneObject {
-            wait_for_assets: true,
             forced_lod: Some(lod),
             ..SceneObject::new(1, shape, Placement::default())
         }];

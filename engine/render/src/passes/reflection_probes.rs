@@ -446,8 +446,7 @@ impl ReflectionProbes {
         };
         let source = &targets.source;
         let faces = &targets.irradiance.probes[slot];
-        let sky_light = inputs.sky_light;
-        let [table, ..] = &inputs.shared.groups;
+        let (sky_light, table) = (inputs.sky_light, &inputs.shared.groups[0]);
         sky_light.gather(gpu, encoder, table, faces, 0, source, irradiance)?;
         let faces = &targets.prefiltered.probes[slot];
         for mip in 0..PREFILTERED_MIPS {

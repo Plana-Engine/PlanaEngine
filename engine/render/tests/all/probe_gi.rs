@@ -121,7 +121,6 @@ pub fn solid_box(center: [f32; 3], size: [f32; 3]) -> SceneObject {
     };
     SceneObject {
         tint_color: Vec4::new(0.8, 0.8, 0.8, 1.0),
-        wait_for_assets: true,
         ..SceneObject::new(0, shape, placement)
     }
 }

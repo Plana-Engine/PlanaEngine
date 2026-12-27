@@ -135,7 +135,6 @@ fn a_mesh_larger_than_all_room_for_meshes_arrives_whole_and_leaves_the_others_al
                 ..Placement::default()
             };
             SceneObject {
-                wait_for_assets: true,
                 ..SceneObject::new(id, ObjectShape::Cooked(StringId::new(mesh)), placement)
             }
         });
