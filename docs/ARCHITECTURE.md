@@ -110,7 +110,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `platform`, `asset`, `world`, `physics`, `anim` |
 | `plana_engine_library` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `weather`, `anim`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay` |
 | `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `water`, `landscape` |
-| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `audio`, `video`, `net`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay`, `engine_library`, `render_extract` |
+| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `audio`, `video`, `net`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay`, `engine_library`, `render_extract` |
 | `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅 | `core`, `platform`, `asset`, `world`, `runtime` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
