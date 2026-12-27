@@ -82,6 +82,7 @@ Hold every change against these; cite rules by slug.
 - **Typed Names and Paths** (`string-ids`): Compared names are `StringId`, stored content paths the types in `asset_path`, closed sets enums; `String` is for the rest.
 - **Errors** (`no-panic-on-data`): Functions that can fail return `plana_core::error::Result` with `bail!` and `.context()`; bad files and input never panic.
   A panic is for a mistake in our own code.
+  No `.ok()`, `unwrap_or_default()` or `let _ =` on a failure that nobody hears of; where the default is meant, a comment says who reports it.
 - **Say it in the type** (`say-it-in-the-type`):
   - A function returns what it reads; it does not fill a `&mut` target.
   - "None" is `Option`, never a nil `Uuid`, an unset `EntityRef`, an empty text or path, `0`, `u32::MAX` or `-1`; convert where a file is read or written.
