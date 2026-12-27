@@ -42,8 +42,6 @@ jobs:
       actions: read # the result of CI
     env:
       VERSION: 0.1.${{ github.run_number }}
-      SLANG_VERSION: "2026.12"
-      SLANG_SHA256: 6a2f63174bac4edb994b196f18024c27c4900395fd955b876ecd7a0492347dec
       CARGO_ABOUT_VERSION: "0.9.3"
     steps:
       - name: Checkout repository
@@ -67,13 +65,9 @@ jobs:
           }
           "C:\Program Files\NASM" >> $env:GITHUB_PATH
 
-      - name: Download Slang
+      - name: Install Slang
         shell: bash
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/slang.zip" \
-            "https://github.com/shader-slang/slang/releases/download/v$SLANG_VERSION/slang-$SLANG_VERSION-windows-x86_64.zip"
-          echo "$SLANG_SHA256 *$RUNNER_TEMP/slang.zip" | sha256sum --check
-          unzip -q "$RUNNER_TEMP/slang.zip" -d "$RUNNER_TEMP/slang"
+        run: scripts/ci/install_slang.sh "$RUNNER_TEMP/slang"
 
       - name: Setup MSVC Developer Command Prompt
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
@@ -135,7 +129,7 @@ jobs:
           }
           $runtime = (Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT")[0].FullName
           python -B scripts/release/build_release.py --version $env:VERSION --title $env:TITLE --notes "$env:NOTES" `
-            --bin target/release --launcher target/launcher/shipping --slang "$env:RUNNER_TEMP/slang" `
+            --bin target/release --launcher target/launcher/shipping --slang $env:PLANA_SLANG_DIR `
             --licenses target/licenses.txt --runtime $runtime `
             --output $release @arguments
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
