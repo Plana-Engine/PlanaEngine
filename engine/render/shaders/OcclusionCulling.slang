@@ -2,13 +2,12 @@ import PbrCommon;
 import SceneBindings;
 
 struct OcclusionCullingBindings {
-    SamplerState NearestClamp;
     Texture2D SourceDepth;
     RWStructuredBuffer<float> DepthPyramid;
     RWStructuredBuffer<uint> Count;
     RWStructuredBuffer<GpuIndirectDrawCommand> Indirect;
     StructuredBuffer<GpuOcclusionCullParams> Params;
-    RWStructuredBuffer<uint> Visibility;
+    RWStructuredBuffer<uint> Hidden;
     RWStructuredBuffer<uint> Stats;
 };
 [[vk::binding(0, 3)]] ParameterBlock<OcclusionCullingBindings> Pass;
@@ -30,8 +29,7 @@ void BuildDepthPyramid(uint3 DispatchThreadId : SV_DispatchThreadID) {
             uint2 Source = min(DispatchThreadId.xy * 2u + uint2(X, Y), BuildPush.SourceSize - 1u);
             float Depth;
             if (BuildPush.Source == DepthPyramidSource::SceneDepth) {
-                float2 Uv = (float2(Source) + 0.5) / float2(BuildPush.SourceSize);
-                Depth = Pass.SourceDepth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
+                Depth = Pass.SourceDepth.Load(int3(Source, 0)).r;
             } else {
                 Depth = Pass.DepthPyramid
                                     [BuildPush.SourceOffset + Source.y * BuildPush.SourceSize.x + Source.x];
@@ -136,7 +134,7 @@ void CullMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
                     ((Instance.Flags & InstanceFlagToon) != 0u ? MainBucketToonBit : 0u) |
                     ((Instance.Flags & InstanceFlagAlphaMask) != 0u ? MainBucketAlphaMaskBit : 0u);
     bool InFrustum = IsSphereInFrustum(Params, Instance.BoundingSphere);
-    bool WasVisible = Pass.Visibility[InstanceIndex] != 0u;
+    bool WasVisible = Pass.Hidden[InstanceIndex] == 0u;
 
     if (Push.Phase == OcclusionPhaseEarly) {
         if (InFrustum && WasVisible) {
@@ -146,7 +144,7 @@ void CullMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
 
     bool Visible = InFrustum && !IsSphereOccluded(Params, Instance.BoundingSphere);
-    Pass.Visibility[InstanceIndex] = Visible ? 1u : 0u;
+    Pass.Hidden[InstanceIndex] = Visible ? 0u : 1u;
     if (InFrustum && !Visible) {
         InterlockedAdd(Pass.Stats[OcclusionStatOccluded], 1u);
     }

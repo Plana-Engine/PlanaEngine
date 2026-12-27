@@ -184,6 +184,11 @@ impl ReflectionProbes {
         }
     }
 
+    pub fn forget(&mut self) {
+        self.schedule = ProbeSchedule::default();
+        self.has_said_no_room = false;
+    }
+
     pub fn recapture(&mut self) {
         self.schedule.recapture();
     }

@@ -142,14 +142,14 @@ impl MirrorFloor {
             ("pane", pane),
         ];
         let _materials = materials
-            .map(|(name, record)| add_material(assets, &format!("engine://test/{name}"), record));
+            .map(|(name, record)| add_material(&assets, &format!("engine://test/{name}"), record));
 
         let mut scene = self.scene();
         let mut draw_frames = |frames_left: Range<u32>| {
             for frames_left in frames_left.rev() {
                 let x = -self.camera_step_m * f64::from(frames_left);
                 scene.camera.world_origin = WorldPosition::new(x, 1.5, 4.0);
-                renderer.draw(&scene, assets, (320, 240)).unwrap();
+                renderer.draw(&scene, &assets, (320, 240)).unwrap();
             }
             renderer.read_picture().unwrap()
         };

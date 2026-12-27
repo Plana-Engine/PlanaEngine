@@ -3,8 +3,8 @@
 
 use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 
+use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{
     LodSlice, MaterialRecord, MeshHeader, MorphDelta, SkinnedVertex, StaticVertex, SubmeshRecord,
     vertex_flag,
@@ -240,6 +240,7 @@ fn add_deformed(scene: &mut RenderScene, position: WorldPosition, pose: &Pose) {
 }
 
 struct Stage {
+    assets: AssetManager,
     renderer: std::sync::MutexGuard<'static, Renderer>,
     meshes: Vec<Lease<Mesh>>,
     _mirror: Lease<Material>,
@@ -257,7 +258,8 @@ impl Stage {
         Some(Self {
             renderer,
             meshes: vec![assets.add_made(COLUMN, column())],
-            _mirror: add_material(assets, MIRROR, mirror),
+            _mirror: add_material(&assets, MIRROR, mirror),
+            assets,
         })
     }
 
@@ -266,10 +268,8 @@ impl Stage {
     }
 
     fn add_mesh(&mut self, mesh: Mesh) -> String {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = format!("engine://test/expected_column_{number}");
-        self.meshes.push(engine_assets().add_made(&path, mesh));
+        let path = format!("engine://test/expected_column_{}", self.meshes.len());
+        self.meshes.push(self.assets.add_made(&path, mesh));
         path
     }
 
@@ -285,9 +285,7 @@ impl Stage {
 
     fn draw_next(&mut self, scene: &RenderScene, frame_count: u32) {
         for _ in 0..frame_count {
-            self.renderer
-                .draw(scene, engine_assets(), (320, 240))
-                .unwrap();
+            self.renderer.draw(scene, &self.assets, (320, 240)).unwrap();
         }
         assert_no_complaints();
     }

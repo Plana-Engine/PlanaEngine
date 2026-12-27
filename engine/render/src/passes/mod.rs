@@ -9,6 +9,7 @@ pub mod exposure;
 pub mod fog;
 pub mod local_shadows;
 pub mod motion_blur;
+pub mod occlusion_culling;
 pub mod particle_refraction;
 pub mod particles;
 pub mod precipitation;
@@ -26,6 +27,7 @@ pub mod sun_visibility;
 pub mod surfaces;
 pub mod taa;
 pub mod tone_mapping;
+pub mod toon;
 pub mod ui_overlay;
 
 use plana_core::error::Result;

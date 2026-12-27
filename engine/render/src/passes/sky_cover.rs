@@ -6,11 +6,11 @@ use plana_rhi::{Gpu, TargetTexture};
 
 use super::SharedGroups;
 use super::culling::{CullView, Culling};
-use super::shadows::Casters;
+use super::shadows::CasterPipelines;
 use crate::draw_lists::{CasterKind, DrawList};
 use crate::frustum::Frustum;
 use crate::geometry::Geometry;
-use crate::gpu_types::{GpuSceneGlobals, columns};
+use crate::gpu_types::{GpuSceneGlobals, ShadowPushConstants, columns};
 use crate::settings::WeatherSettings;
 
 const TEXELS: u32 = 2048;
@@ -146,18 +146,18 @@ impl SkyCover {
         shared: &SharedGroups,
         geometry: &Geometry,
         culling: &Culling,
-        casters: &Casters,
+        casters: &CasterPipelines,
     ) {
         if let Some(view_projection) = self.drawn_from() {
-            casters.record(
-                encoder,
-                shared,
-                geometry,
-                culling,
-                &self.map.view,
-                view_projection,
-                DrawList::SkyCover,
-            );
+            let constants = ShadowPushConstants {
+                light_view_proj: columns(view_projection),
+            };
+            casters.record(encoder, &self.map.view, None, |pass, pipeline, casters| {
+                geometry.set_on(pass);
+                shared.set_for_drawing(pass, pipeline);
+                pass.set_immediates(0, bytemuck::bytes_of(&constants));
+                culling.draw(pass, DrawList::SkyCover(casters));
+            });
         }
     }
 }

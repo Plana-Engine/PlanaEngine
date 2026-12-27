@@ -54,6 +54,23 @@ core::Quat Rotation(const core::Json& Value) {
                            : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
+// What the default look leaves off.
+void ToonLook(render::RenderToonSettings& Toon) {
+    Toon.Shading.Eyes.LayersBlend = 1.0f;
+    Toon.Shading.HairShine.StrandSplit = 0.6f;
+    Toon.Shading.HairShine.FineStrandStrength = 0.5f;
+    Toon.Shading.HairShine.ShadeSphericalBlend = 0.4f;
+    Toon.Shading.Shine.FabricRoughnessLookBlend = 0.7f;
+    Toon.Shading.Shine.FabricFiberRatio = 0.3f;
+    Toon.Shading.Light.ShadeSkyColorBlend = 0.5f;
+    Toon.Shading.Light.SkinWarmingRatio = 0.5f;
+    for (render::RenderToonRampRow& Row : Toon.RampRows) {
+        Row.FirstShadeTint = {0.7f, 0.5f, 0.6f};
+        Row.FirstShadeAmountRatio = 0.45f;
+        Row.SecondShadeAmountRatio = 0.3f;
+    }
+}
+
 void TurnOffEffects(render::RenderScene& Scene, const core::Json& Effects) {
     const auto Has = [&Effects](std::string_view Name) {
         for (const core::Json& Effect : Effects.Elements()) {
@@ -69,7 +86,10 @@ void TurnOffEffects(render::RenderScene& Scene, const core::Json& Effects) {
     if (!Has("contact_shadows")) {
         Scene.Environment.ContactShadowLengthM = 0.0f;
     }
-    if (!Has("screen_reflections")) {
+    if (Has("screen_reflections")) {
+        // They come from the averaged picture.
+        Post.AntiAliasing = render::AntiAliasingMode::Taa;
+    } else {
         Post.ScreenReflections.Quality = render::ScreenReflectionQuality::Off;
     }
     Post.AmbientOcclusion.Enabled = Has("ambient_occlusion");
@@ -87,6 +107,9 @@ void TurnOffEffects(render::RenderScene& Scene, const core::Json& Effects) {
     }
     if (!Has("outline")) {
         Scene.Toon.Shading.Outline.Enabled = false;
+    }
+    if (Has("rich_toon_look")) {
+        ToonLook(Scene.Toon);
     }
 }
 
@@ -149,6 +172,7 @@ void AddLights(render::RenderScene& Scene, const core::Json& From) {
             Made.Type = render::RenderLocalLightType::Spot;
             Made.InnerConeRadians = Number(Light["inner_cone"], 0.4f);
             Made.OuterConeRadians = Number(Light["outer_cone"], 0.6f);
+            Made.ToonKeyLight = Light["toon_key"].AsBool().value_or(false);
         } else if (Type != nullptr && *Type == "rect") {
             Made.Type = render::RenderLocalLightType::Rect;
             const core::Json& Size = Light["half_size"];

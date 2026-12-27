@@ -26,7 +26,7 @@ fn dark_scene() -> RenderScene {
 /// The mean brightness of the picture, 1 for white.
 fn brightness(renderer: &mut Renderer, scene: &RenderScene) -> f64 {
     for _ in 0..2 {
-        renderer.draw(scene, engine_assets(), (320, 240)).unwrap();
+        renderer.draw(scene, &engine_assets(), (320, 240)).unwrap();
     }
     let picture = renderer.read_picture().unwrap();
     let luma = |pixel: &[u8]| {

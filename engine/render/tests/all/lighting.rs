@@ -130,7 +130,7 @@ fn a_polished_ground_reflects_the_shapes() {
         ..Default::default()
     }];
     for _ in 0..16 {
-        renderer.draw(&scene, engine_assets(), (640, 360)).unwrap();
+        renderer.draw(&scene, &engine_assets(), (640, 360)).unwrap();
     }
     assert_looks_like(&renderer.read_picture().unwrap(), "screen_reflections.png");
     assert_no_complaints();
@@ -297,7 +297,7 @@ fn occlusion_takes_less_light_from_a_bright_floor_than_from_a_dark_one() {
     // The share of the light that is left on the floor right beside a low block.
     let mut light_left = |gray| {
         const FLOOR: &str = "engine://test/floor";
-        let _material = add_material(assets, FLOOR, matte(gray, 1.0));
+        let _material = add_material(&assets, FLOOR, matte(gray, 1.0));
         let mut scene = dark_scene();
         scene.camera.world_origin = WorldPosition::new(0.0, 2.0, 0.0);
         scene.camera.forward = -Vec3::UP;
@@ -312,7 +312,7 @@ fn occlusion_takes_less_light_from_a_bright_floor_than_from_a_dark_one() {
         ];
         let [with, without] = [true, false].map(|occlusion| {
             scene.post_process.ambient_occlusion.enabled = occlusion;
-            let picture = draw(&mut renderer, assets, &scene, 32);
+            let picture = draw(&mut renderer, &assets, &scene, 32);
             mean_luma(&picture, 164..176, 0..240).powf(2.2)
         });
         with / without
@@ -330,7 +330,7 @@ fn a_wall_that_reaches_past_a_light_keeps_its_shadow() {
         return;
     };
     let assets = engine_assets();
-    let _material = add_material(assets, "engine://test/gray", matte(0.75, 0.8));
+    let _material = add_material(&assets, "engine://test/gray", matte(0.75, 0.8));
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::new(0.0, 2.6, -7.2);
     scene.camera.forward = Vec3::new(0.0, -0.3, 1.0).normalize();
@@ -352,7 +352,7 @@ fn a_wall_that_reaches_past_a_light_keeps_its_shadow() {
     let [shadowed, open] = [true, false].map(|cast_shadows| {
         light.cast_shadows = cast_shadows;
         scene.local_lights = vec![light.clone()];
-        draw(&mut renderer, assets, &scene, 8)
+        draw(&mut renderer, &assets, &scene, 8)
     });
     // The camera looks back, so the floor behind the wall is on the right.
     let behind = |picture| mean_luma(picture, 170..230, 130..200);
@@ -367,7 +367,7 @@ fn a_hundred_lights_all_shine() {
         return;
     };
     let assets = engine_assets();
-    let _material = add_material(assets, "engine://test/gray", matte(0.75, 0.8));
+    let _material = add_material(&assets, "engine://test/gray", matte(0.75, 0.8));
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::new(0.0, 10.0, 0.0);
     scene.camera.forward = -Vec3::UP;
@@ -387,7 +387,7 @@ fn a_hundred_lights_all_shine() {
         )
     };
     scene.local_lights = grid.clone().map(light_at).collect();
-    let picture = draw(&mut renderer, assets, &scene, 4);
+    let picture = draw(&mut renderer, &assets, &scene, 4);
     for (column, row) in grid {
         let (x, y) = (52 + column * 24, 12 + row * 24);
         let light = mean_luma(&picture, x - 1..x + 1, y - 1..y + 1);
@@ -448,7 +448,7 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
         return;
     };
     let assets = engine_assets();
-    let _material = add_material(assets, "engine://test/asphalt", matte(0.3, 0.8));
+    let _material = add_material(&assets, "engine://test/asphalt", matte(0.3, 0.8));
     let mut scene = dark_scene();
     // The sun stands low in front of the camera, so the middle of the picture faces its mirror direction.
     let (rise, ahead) = 30.0_f32.to_radians().sin_cos();
@@ -472,7 +472,7 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
     }];
     let mut light_at = |wetness_ratio| {
         scene.decals[0].wetness_ratio = wetness_ratio;
-        let picture = draw(&mut renderer, assets, &scene, 4);
+        let picture = draw(&mut renderer, &assets, &scene, 4);
         let glare = mean_luma(&picture, 159..161, 119..121);
         let side = mean_luma(&picture, 19..21, 209..211);
         (glare, side)
@@ -527,7 +527,8 @@ fn a_rough_metal_seen_at_a_shallow_angle_reflects_as_much_sky_as_its_microfacets
         roughness: 1.0,
         ..Default::default()
     };
-    let _metal = add_material(engine_assets(), METAL, metal);
+    let assets = engine_assets();
+    let _metal = add_material(&assets, METAL, metal);
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::new(0.0, 1.0, 0.0);
     scene.camera.forward = Vec3::new(0.0, -N_DOT_V, -(1.0 - N_DOT_V * N_DOT_V).sqrt());
@@ -540,7 +541,7 @@ fn a_rough_metal_seen_at_a_shallow_angle_reflects_as_much_sky_as_its_microfacets
     let mut luma_of = |reflectance, compensation_ev| {
         scene.objects[0].tint_color = Vec3::splat(reflectance).extend(1.0);
         scene.post_process.exposure_compensation_ev = compensation_ev;
-        let picture = draw(&mut renderer, engine_assets(), &scene, 3);
+        let picture = draw(&mut renderer, &assets, &scene, 3);
         mean_luma(&picture, 156..164, 116..124)
     };
     let floor = luma_of(REFLECTANCE, 0.0);

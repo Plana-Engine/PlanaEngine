@@ -331,7 +331,6 @@ pub struct SingleDraw {
     /// Of a toon character: the face, the eyes and the brows.
     pub is_face_part: bool,
     /// A face part that can lie over the eyes.
-    #[expect(dead_code, reason = "the toon passes that are being ported read it")]
     pub covers_eyes: bool,
     /// 0 for what does not show through hair.
     pub opacity_through_hair: f32,

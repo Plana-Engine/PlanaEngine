@@ -33,10 +33,12 @@ mod shadow_cascades;
 pub mod sky_atmosphere;
 mod surface_pipelines;
 mod textures;
+mod toon;
 mod transparent_order;
 mod ui_textures;
 mod uploads;
 mod wind;
 
+pub use passes::occlusion_culling::OcclusionCounts;
 pub use renderer::{FrameCounts, Picture, Renderer};
 pub use ui_textures::SCENE_PICTURE;

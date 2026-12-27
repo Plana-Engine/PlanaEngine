@@ -7,6 +7,7 @@ mod light_clusters;
 mod lighting;
 mod local_shadows;
 mod mesh_copies;
+mod occlusion;
 mod particles;
 mod pictures;
 mod post_process;

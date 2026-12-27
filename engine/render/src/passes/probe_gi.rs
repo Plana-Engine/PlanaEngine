@@ -154,6 +154,11 @@ impl ProbeGi {
         gpu.target("gi lookup", size, LOOKUP_FORMAT)
     }
 
+    pub fn forget(&mut self) {
+        self.probes = None;
+        self.unlit.clear();
+    }
+
     /// Places the probes. Returns how many volumes have some.
     pub fn place(
         &mut self,

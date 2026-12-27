@@ -12,7 +12,7 @@ use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture};
 use crate::assets::{GpuAssets, SlotFinder};
 use crate::camera::Projection;
 use crate::decals::Decals;
-use crate::draw_lists::{CasterKind, DrawList, SurfaceKind};
+use crate::draw_lists::{CasterKind, DrawList, Moment, SurfaceKind};
 use crate::frustum::Frustum;
 use crate::globals::{FrameView, PreviousView, scene_globals};
 use crate::gpu_types::{GpuInstanceData, GpuSceneGlobals};
@@ -24,6 +24,7 @@ use crate::passes::debug_lines::DebugLines;
 use crate::passes::deform::Deform;
 use crate::passes::fog::Fog;
 use crate::passes::local_shadows::LocalShadows;
+use crate::passes::occlusion_culling::{OcclusionCounts, OcclusionCulling};
 use crate::passes::particle_refraction::{ParticleRefraction, SHIFT_FORMAT};
 use crate::passes::particles::{ParticleSource, Particles, transparent_items};
 use crate::passes::precipitation::{Precipitation, falling_drops};
@@ -43,6 +44,7 @@ use crate::passes::sun_visibility::{SunVisibility, SunVisibilityTargets};
 use crate::passes::surfaces::{SurfaceDraws, SurfaceTargets, Surfaces};
 use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
+use crate::passes::toon::{Toon, ToonTargets, record_eyes_through_hair};
 use crate::passes::ui_overlay::UiOverlay;
 use crate::passes::{SharedGroups, clear};
 use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
@@ -51,6 +53,7 @@ use crate::scene::{ParticleEmitter, RenderScene};
 use crate::settings::AntiAliasingMode;
 use crate::settled_light::SettledLight;
 use crate::shadow_cascades::ShadowCascades;
+use crate::toon::{ToonImages, ToonPasses, fill_toon_globals};
 use crate::transparent_order::{TransparentRun, transparent_runs};
 use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 use crate::uploads::Urgency;
@@ -60,6 +63,7 @@ use crate::wind::BlowingWind;
 struct Targets {
     size: (u32, u32),
     surfaces: SurfaceTargets,
+    toon: ToonTargets,
     /// How far particles bend the view.
     shift: TargetTexture,
     sun_visibility: SunVisibilityTargets,
@@ -76,6 +80,7 @@ impl Targets {
         Self {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
+            toon: ToonTargets::default(),
             shift: gpu.target("particle shift", size, SHIFT_FORMAT),
             sun_visibility: SunVisibilityTargets::new(gpu, size),
             rect_light_visibility: None,
@@ -164,10 +169,13 @@ pub struct Renderer {
     light_buffers: LightBuffers,
     sky_light: SkyLight,
     culling: Culling,
+    occlusion_culling: OcclusionCulling,
     sun_shadows: SunShadows,
     local_shadows: LocalShadows,
     sky_cover: SkyCover,
     surfaces: Surfaces,
+    toon: Toon,
+    toon_images: ToonImages,
     rays: Option<RayPasses>,
     occlusion: ScreenOcclusion,
     reflections: ScreenReflections,
@@ -202,10 +210,13 @@ impl Renderer {
             light_buffers: LightBuffers::new(&gpu),
             sky_light: SkyLight::new(&gpu)?,
             culling: Culling::new(&gpu)?,
+            occlusion_culling: OcclusionCulling::new(&gpu)?,
             sun_shadows: SunShadows::new(&gpu)?,
             local_shadows: LocalShadows::new(&gpu)?,
             sky_cover: SkyCover::new(&gpu),
             surfaces: Surfaces::new(&gpu)?,
+            toon: Toon::new(&gpu)?,
+            toon_images: ToonImages::new(&gpu),
             rays: match gpu.ray_tracing {
                 RayTracing::Supported => Some(RayPasses::new(&gpu)?),
                 RayTracing::Unsupported => None,
@@ -243,6 +254,15 @@ impl Renderer {
         self.fog.forget_last_frame();
         self.post_process
             .forget_last_frame(&mut self.targets.post_process);
+    }
+
+    /// Light and reflection probes start dark again, for a scene that may give its volumes and probes the ids of others.
+    pub fn forget_light_probes(&mut self) {
+        if let Some(rays) = &mut self.rays {
+            rays.probe_gi.forget();
+        }
+        self.reflection_probes.forget();
+        self.settled_light = SettledLight::default();
     }
 
     pub fn draw(
@@ -495,18 +515,25 @@ impl Renderer {
         let has_occlusion = ScreenOcclusion::is_wanted(scene);
         globals.has_screen_occlusion = u32::from(has_occlusion);
         globals.has_screen_reflection = u32::from(reflected_picture.is_some());
-        let glass: Vec<_> = runs
-            .iter()
-            .filter_map(|run| match run {
-                TransparentRun::Surfaces(places) => Some(places),
-                TransparentRun::Emitters(_) => None,
-            })
-            .flatten()
-            .map(|&place| &instances.singles[place])
-            .collect();
-        let has_glass_reflectors = reflected_picture.is_some() && !glass.is_empty();
-        globals.has_reflection_depth = u32::from(has_glass_reflectors);
-        globals.has_prepass_depth = 1;
+        let singles = instances.singles.iter();
+        let glass: Vec<_> = singles.filter(|draw| draw.is_transparent).collect();
+        let glass_reflects = reflected_picture.is_some() && !glass.is_empty();
+        globals.has_reflection_depth = u32::from(glass_reflects);
+        let toon = &scene.toon.shading;
+        let toon_passes = ToonPasses::of_frame(toon, &instances);
+        fill_toon_globals(&mut globals, toon, toon_passes, size.1);
+        self.toon_images.update(gpu, &scene.toon.ramp_rows);
+        if glass_reflects {
+            self.targets.surfaces.prepare_reflector_depth(gpu, size);
+        }
+        self.targets.toon.prepare(gpu, size, toon_passes);
+        let has_toon = instances.toon_count > 0;
+        self.sun_shadows.set_marks_characters(gpu, has_toon);
+        self.local_shadows
+            .set_marks_characters(gpu, has_toon && lights.has_shadowed_key_light());
+        let local_characters = self.local_shadows.characters();
+        globals.has_cascade_caster_maps = u32::from(has_toon);
+        globals.has_local_caster_maps = u32::from(local_characters.is_some());
         globals.has_scene_behind_color = u32::from(looks_behind);
         globals.has_fog_params = u32::from(self.fog.is_in_frame());
         self.buffers.globals.write(gpu, &[globals]);
@@ -555,6 +582,14 @@ impl Renderer {
                 self.light_buffers.area_light_table().into(),
             ),
         ];
+        if let Some(maps) = self.sun_shadows.characters() {
+            lighting.push(("CascadeCasterMaps", maps.into()));
+        }
+        if let Some(map) = self.local_shadows.characters() {
+            lighting.push(("LocalCasterMaps", map.into()));
+        }
+        lighting.push(("ToonRampAtlas", self.toon_images.ramps().into()));
+        lighting.push(("ToonMatCap", self.toon_images.mat_cap().into()));
         if let Some(atlas) = self.local_shadows.atlas() {
             lighting.push(("LocalShadowAtlas", atlas.into()));
         }
@@ -570,7 +605,15 @@ impl Renderer {
         };
         let mut before_view = shared(&lighting)?;
         lighting.push(("PrepassDepth", depth.into()));
-        let mut views = cull_views(&view, &cascades, &lights.shadow_views, instances.has_kind);
+        let post = &scene.post_process;
+        let culls_hidden = post.gpu_culling_enabled
+            && post.occlusion_culling_enabled
+            && !instances.data.is_empty();
+        let mut views = shadow_cull_views(&cascades, &lights.shadow_views);
+        if !culls_hidden {
+            views.extend(main_cull_views(&view, instances.has_kind));
+        }
+        views.extend(toon_cull_views(&view, toon_passes));
         views.extend(self.sky_cover.cull_views());
         views.extend(self.reflection_probes.cull_views());
         self.culling.record(
@@ -581,6 +624,15 @@ impl Renderer {
             instances.data.len() as u32,
             scene.post_process.gpu_culling_enabled,
         )?;
+        if culls_hidden {
+            self.occlusion_culling.record_early(
+                gpu,
+                &mut encoder,
+                &before_view,
+                &self.culling,
+                &view,
+            )?;
+        }
         self.sun_shadows.record(
             &mut encoder,
             &before_view,
@@ -606,6 +658,7 @@ impl Renderer {
             geometry: &self.assets.geometry,
             culling: &self.culling,
             instances: &instances,
+            has_late: culls_hidden,
             mode,
         };
         let targets = &self.targets.surfaces;
@@ -643,7 +696,37 @@ impl Renderer {
             return Ok(());
         }
         self.surfaces
-            .record_depth(&mut encoder, &before_view, &draws, targets);
+            .record_depth(&mut encoder, &before_view, &draws, targets, Moment::Early);
+        if culls_hidden {
+            self.occlusion_culling.record_late(
+                gpu,
+                &mut encoder,
+                &before_view,
+                &self.culling,
+                depth,
+                size,
+            )?;
+            self.surfaces
+                .record_depth(&mut encoder, &before_view, &draws, targets, Moment::Late);
+        }
+        let toon_depths = &self.targets.toon;
+        self.toon.record_depths(
+            &mut encoder,
+            &before_view,
+            &draws,
+            targets,
+            toon_depths,
+            toon_passes,
+        );
+        for (name, wanted, target) in [
+            ("ToonHairDepth", toon_passes.hair_depth, &toon_depths.hair),
+            ("ToonFaceDepth", toon_passes.face_depth, &toon_depths.face),
+            ("ToonLidDepth", toon_passes.lid_depth, &toon_depths.lids),
+        ] {
+            if let Some(target) = target.as_ref().filter(|_| wanted) {
+                lighting.push((name, (&target.read_view).into()));
+            }
+        }
         if let Some((sun, _)) = shadow_rays.filter(|_| traces_sun) {
             let own = &self.targets.sun_visibility;
             sun.record(gpu, &mut encoder, &before_view, &view, depth, own)?;
@@ -691,21 +774,21 @@ impl Renderer {
             lighting.push(("GiLookup", (&target.read_view).into()));
         }
         if let Some(last_picture) = reflected_picture {
-            let reflectors = if has_glass_reflectors {
-                self.surfaces.record_glass_reflectors(
+            let glass_depth = targets.reflector_depth.as_ref();
+            let glass_depth = glass_depth.filter(|_| glass_reflects);
+            if let Some(glass_depth) = glass_depth {
+                self.surfaces.record_glass_normal_roughness(
                     &mut encoder,
                     &before_view,
                     &draws,
                     targets,
+                    glass_depth,
                     &glass,
                 );
-                &targets.reflector_depth.read_view
-            } else {
-                depth
-            };
-            lighting.push(("ReflectionDepth", reflectors.into()));
+                lighting.push(("ReflectionDepth", (&glass_depth.read_view).into()));
+            }
             let inputs = ReflectionInputs {
-                depth: reflectors,
+                depth: glass_depth.map_or(depth, |glass| &glass.read_view),
                 normal_roughness,
                 last_picture,
             };
@@ -727,6 +810,28 @@ impl Renderer {
         let of_view = shared(&lighting)?;
         self.surfaces
             .record_lit(&mut encoder, &of_view, &draws, targets);
+        if toon_passes.outline {
+            self.toon
+                .record_outline(&mut encoder, &before_view, &draws, targets);
+        }
+        let drops = if view.shows_air {
+            falling_drops(&scene.weather)
+        } else {
+            Vec::new()
+        };
+        let lets_through = toon_passes.eyes_through_hair || !runs.is_empty() || !drops.is_empty();
+        if lets_through {
+            clear(&mut encoder, &targets.reactive.view);
+        }
+        if toon_passes.eyes_through_hair {
+            record_eyes_through_hair(
+                &mut encoder,
+                &of_view,
+                &draws,
+                targets,
+                self.surfaces.through_hair(mode),
+            );
+        }
         let has_air = globals.has_air_table != 0;
         self.fog.record_cells(gpu, &mut encoder, &before_view)?;
         if self.fog.is_in_frame() || has_air {
@@ -735,14 +840,8 @@ impl Renderer {
         }
         self.particles
             .record_sprites(gpu, &mut encoder, &of_view, depth)?;
-        let drops = if view.shows_air {
-            falling_drops(&scene.weather)
-        } else {
-            Vec::new()
-        };
-        let has_transparent = !runs.is_empty() || !drops.is_empty();
-        if has_transparent {
-            targets.start_transparent(&mut encoder, looks_behind);
+        if looks_behind {
+            targets.copy_behind(&mut encoder);
         }
         let shift = &self.targets.shift;
         if !scene.particle_emitters.is_empty() {
@@ -793,7 +892,7 @@ impl Renderer {
             delta_sec: scene.delta_sec,
             depth: &targets.depth.read_view,
             velocity: &targets.velocity.read_view,
-            reactive: has_transparent.then_some(&targets.reactive.view),
+            reactive: lets_through.then_some(&targets.reactive.view),
         };
         self.post_process.record(
             &self.gpu,
@@ -938,6 +1037,11 @@ impl Renderer {
             .transpose()
     }
 
+    /// How much occlusion culling left out. Waits for the last frame.
+    pub fn read_occlusion_counts(&self) -> Result<OcclusionCounts> {
+        self.occlusion_culling.read_counts(&self.gpu)
+    }
+
     fn read(&self, TargetTexture { texture, .. }: &TargetTexture) -> Result<Picture> {
         Ok(Picture {
             width: texture.width(),
@@ -947,11 +1051,9 @@ impl Renderer {
     }
 }
 
-fn cull_views(
-    view: &FrameView,
+fn shadow_cull_views(
     cascades: &ShadowCascades,
     local_shadows: &[LocalShadowView],
-    has_kind: [bool; SurfaceKind::COUNT],
 ) -> Vec<CullView> {
     let mut views = Vec::new();
     for (cascade, view_projection) in (0..).zip(&cascades.view_projections) {
@@ -974,12 +1076,33 @@ fn cull_views(
             });
         }
     }
+    views
+}
+
+fn main_cull_views(
+    view: &FrameView,
+    has_kind: [bool; SurfaceKind::COUNT],
+) -> impl Iterator<Item = CullView> {
     let frustum = Frustum::new(&view.view_projection);
-    let present = |kind: &SurfaceKind| has_kind[kind.index() as usize];
-    views.extend(SurfaceKind::all().filter(present).map(|kind| CullView {
-        list: DrawList::Surfaces(kind),
+    SurfaceKind::all()
+        .filter(move |kind| has_kind[kind.index() as usize])
+        .map(move |kind| CullView {
+            list: DrawList::Surfaces(kind, Moment::Early),
+            frustum,
+            leaves_out_light_sources: false,
+        })
+}
+
+fn toon_cull_views(view: &FrameView, passes: ToonPasses) -> impl Iterator<Item = CullView> {
+    let frustum = Frustum::new(&view.view_projection);
+    let lists = [
+        (DrawList::ToonOutline, passes.outline),
+        (DrawList::ToonHair, passes.hair_depth),
+    ];
+    let wanted = lists.into_iter().filter(|(_, is_wanted)| *is_wanted);
+    wanted.map(move |(list, _)| CullView {
+        list,
         frustum,
         leaves_out_light_sources: false,
-    }));
-    views
+    })
 }

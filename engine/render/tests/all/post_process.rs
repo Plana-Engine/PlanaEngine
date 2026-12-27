@@ -12,7 +12,7 @@ use crate::pictures::{
 
 /// Draws the shapes in the sun with a change for each frame, and compares the last frame with C++.
 pub fn assert_frames_look_like<const N: usize>(cases: [(&str, u32, fn(&mut RenderScene, u32)); N]) {
-    assert_frames_with_assets_look_like(engine_assets(), cases);
+    assert_frames_with_assets_look_like(&engine_assets(), cases);
 }
 
 pub fn assert_frames_with_assets_look_like<const N: usize>(
@@ -167,7 +167,7 @@ fn debug_lines_and_the_outline_of_a_selection_lie_over_the_picture() {
 
 fn draw_twice(renderer: &mut Renderer, scene: &RenderScene) -> Picture {
     for _ in 0..2 {
-        renderer.draw(scene, engine_assets(), (320, 180)).unwrap();
+        renderer.draw(scene, &engine_assets(), (320, 180)).unwrap();
     }
     renderer.read_picture().unwrap()
 }

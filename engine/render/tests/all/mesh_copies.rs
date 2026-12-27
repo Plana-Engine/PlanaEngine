@@ -1,6 +1,9 @@
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard};
 
+use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::MaterialRecord;
+use plana_asset::lease::Lease;
+use plana_asset::material::Material;
 use plana_core::math::{Mat4, Quat, Vec2, Vec3, WorldPosition};
 use plana_render::scene::{MeshCopies, MeshCopy, MeshCopyGroup, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ToneMapOperator};
@@ -59,9 +62,27 @@ fn floor() -> RenderScene {
     scene
 }
 
-fn draw(renderer: &mut Renderer, scene: &RenderScene, frame_count: u32) -> Picture {
-    let assets = engine_assets();
-    let _plain = add_material(assets, PLAIN, MaterialRecord::default());
+struct Stage {
+    renderer: MutexGuard<'static, Renderer>,
+    assets: AssetManager,
+    _plain: Lease<Material>,
+}
+
+impl Stage {
+    fn open() -> Option<Self> {
+        let assets = engine_assets();
+        Some(Self {
+            renderer: open_renderer()?,
+            _plain: add_material(&assets, PLAIN, MaterialRecord::default()),
+            assets,
+        })
+    }
+}
+
+fn draw(stage: &mut Stage, scene: &RenderScene, frame_count: u32) -> Picture {
+    let Stage {
+        renderer, assets, ..
+    } = stage;
     for _ in 0..frame_count {
         renderer.draw(scene, assets, (320, 240)).unwrap();
     }
@@ -83,7 +104,7 @@ fn middle_red(picture: &Picture) -> i32 {
 
 #[test]
 fn copies_of_a_mesh_look_the_same_as_objects_of_their_own() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut stage) = Stage::open() else {
         return;
     };
     let turn = Quat::angle_axis(0.5, Vec3::UP);
@@ -120,29 +141,29 @@ fn copies_of_a_mesh_look_the_same_as_objects_of_their_own() {
     let mut together = floor();
     add_copies(&mut together, shape(position, turn, 1.0), copies);
 
-    let empty = draw(&mut renderer, &floor(), 3);
-    let apart = draw(&mut renderer, &apart, 3);
-    let instances_apart = renderer.frame_counts().instances;
-    let together = draw(&mut renderer, &together, 3);
+    let empty = draw(&mut stage, &floor(), 3);
+    let apart = draw(&mut stage, &apart, 3);
+    let instances_apart = stage.renderer.frame_counts().instances;
+    let together = draw(&mut stage, &together, 3);
     assert!(differing_share(&empty, &apart) > 0.05);
     let share = differing_share(&apart, &together);
     assert!(share < 0.001, "{share}");
-    let counts = renderer.frame_counts();
+    let counts = stage.renderer.frame_counts();
     assert_eq!(counts.mesh_copies, 3);
     assert_eq!(counts.instances, instances_apart - 2);
 }
 
 #[test]
 fn copies_further_away_than_they_are_seen_are_not_drawn() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut stage) = Stage::open() else {
         return;
     };
     let mut draw_copies = |copies| {
         let mut scene = floor();
         let center = Vec3::new(0.0, 0.0, -30.0);
         add_copies(&mut scene, boxed(center, Vec3::splat(1.0), PLAIN), copies);
-        let picture = draw(&mut renderer, &scene, 3);
-        (picture, renderer.frame_counts().mesh_copies)
+        let picture = draw(&mut stage, &scene, 3);
+        (picture, stage.renderer.frame_counts().mesh_copies)
     };
     let seen = copy(Vec3::new(-1.0, 0.5, 0.0), 60.0);
     let (all, count) = draw_copies(vec![
@@ -159,14 +180,14 @@ fn copies_further_away_than_they_are_seen_are_not_drawn() {
 #[test]
 fn wind_bends_plants_from_the_root_up_and_their_shadows_with_them() {
     const PLANT: &str = "engine://test/plant";
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut stage) = Stage::open() else {
         return;
     };
     let plant = MaterialRecord {
         wind_bend: 0.3,
         ..Default::default()
     };
-    let _plant = add_material(engine_assets(), PLANT, plant);
+    let _plant = add_material(&stage.assets, PLANT, plant);
     let windy = |speed_mps, material| {
         let mut scene = floor();
         scene.wind.velocity_mps = Vec2::new(speed_mps, 0.0);
@@ -179,9 +200,9 @@ fn wind_bends_plants_from_the_root_up_and_their_shadows_with_them() {
         add_copies(&mut scene, pole, vec![copy(Vec3::ZERO, 500.0)]);
         scene
     };
-    let still = draw(&mut renderer, &windy(0.0, PLANT), 3);
-    let stiff = draw(&mut renderer, &windy(10.0, PLAIN), 3);
-    let bent = draw(&mut renderer, &windy(10.0, PLANT), 3);
+    let still = draw(&mut stage, &windy(0.0, PLANT), 3);
+    let stiff = draw(&mut stage, &windy(10.0, PLAIN), 3);
+    let bent = draw(&mut stage, &windy(10.0, PLANT), 3);
     assert_eq!(differing_share(&still, &stiff), 0.0);
     assert!(differing_share(&still, &bent) > 0.01);
 
@@ -191,7 +212,7 @@ fn wind_bends_plants_from_the_root_up_and_their_shadows_with_them() {
         scene.camera.world_origin = WorldPosition::new(1.2, 0.6, -0.8);
         scene.camera.forward = Vec3::new(0.05, -1.0, -0.05).normalize();
         scene.camera.up = Vec3::FORWARD;
-        draw(&mut renderer, &scene, 3)
+        draw(&mut stage, &scene, 3)
     });
     assert!(differing_share(&still, &bent) > 0.02);
 }
@@ -199,14 +220,14 @@ fn wind_bends_plants_from_the_root_up_and_their_shadows_with_them() {
 #[test]
 fn sunlight_comes_through_a_leaf_from_behind() {
     const LEAF: &str = "engine://test/leaf";
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut stage) = Stage::open() else {
         return;
     };
     let leaf = MaterialRecord {
         translucency: 0.8,
         ..Default::default()
     };
-    let _leaf = add_material(engine_assets(), LEAF, leaf);
+    let _leaf = add_material(&stage.assets, LEAF, leaf);
     let [leaf, plain] = [LEAF, PLAIN].map(|material| {
         let mut scene = floor();
         scene.direction_to_sun = Vec3::new(0.0, 0.5, -1.0).normalize();
@@ -215,7 +236,7 @@ fn sunlight_comes_through_a_leaf_from_behind() {
         scene
             .objects
             .push(boxed(center, Vec3::new(2.0, 2.0, 0.001), material));
-        middle_red(&draw(&mut renderer, &scene, 3))
+        middle_red(&draw(&mut stage, &scene, 3))
     });
     assert!(leaf > plain + 40, "{leaf}, {plain}");
 }
@@ -236,7 +257,7 @@ fn under_roof(is_copy: bool) -> RenderScene {
 
 #[test]
 fn copies_throw_shadows_where_the_sun_is_ray_traced_too() {
-    let Some(mut renderer) = open_renderer().filter(|renderer| renderer.traces_rays()) else {
+    let Some(mut stage) = Stage::open().filter(|stage| stage.renderer.traces_rays()) else {
         return;
     };
     let [of_copy, of_object] = [true, false].map(|is_copy| {
@@ -244,7 +265,7 @@ fn copies_throw_shadows_where_the_sun_is_ray_traced_too() {
         scene.post_process.anti_aliasing = AntiAliasingMode::Taa;
         scene.post_process.ray_traced_shadows = true;
         scene.direction_to_sun = Vec3::UP;
-        middle_red(&draw(&mut renderer, &scene, 12))
+        middle_red(&draw(&mut stage, &scene, 12))
     });
     assert!((of_copy - of_object).abs() <= 4, "{of_copy}, {of_object}");
 }
@@ -252,20 +273,20 @@ fn copies_throw_shadows_where_the_sun_is_ray_traced_too() {
 #[test]
 fn snow_falls_through_copies_onto_the_ground_but_not_through_a_roof() {
     const DARK: &str = "engine://test/dark";
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut stage) = Stage::open() else {
         return;
     };
     let dark = MaterialRecord {
         base_color: [0.05, 0.05, 0.05, 1.0],
         ..Default::default()
     };
-    let _dark = add_material(engine_assets(), DARK, dark);
+    let _dark = add_material(&stage.assets, DARK, dark);
     let [under_copy, under_object] = [true, false].map(|is_copy| {
         let mut scene = under_roof(is_copy);
         scene.weather.snow_cover = 1.0;
         scene.environment.sun_intensity = 0.0;
         scene.objects[0].material = Some(plana_core::string_id::StringId::new(DARK));
-        middle_red(&draw(&mut renderer, &scene, 12))
+        middle_red(&draw(&mut stage, &scene, 12))
     });
     assert!(
         under_copy > under_object + 20,

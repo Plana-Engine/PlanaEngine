@@ -68,9 +68,7 @@ impl GpuAssets {
         {
             texture.inspect(|&texture| self.textures.remove(texture));
         }
-        self.materials
-            .begin_frame(self.frame, self.use_mark, overrides);
-        self.textures.begin_frame(self.use_mark);
+        self.materials.begin_frame(self.frame, overrides);
     }
 
     /// Something that this frame needs is still loading, or has to wait for the next frame.
@@ -185,6 +183,8 @@ impl GpuAssets {
     /// `free_unused` frees what no frame draws from here on.
     pub fn mark_all_unused(&mut self) {
         self.use_mark += 1;
+        self.materials.mark_all_unused();
+        self.textures.mark_all_unused();
     }
 
     /// `still_named`: paths that stay, with everything under them. Returns how much was freed.

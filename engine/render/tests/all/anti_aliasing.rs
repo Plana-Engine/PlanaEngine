@@ -65,7 +65,7 @@ fn add_bars(scene: &mut RenderScene, period_pixels: f32, bar_pixels: f32, bright
 fn draw(renderer: &mut Renderer, frames: u32, scene_at: impl Fn(f32) -> RenderScene) -> Picture {
     for frame in 0..frames {
         renderer
-            .draw(&scene_at(frame as f32), engine_assets(), (WIDTH, HEIGHT))
+            .draw(&scene_at(frame as f32), &engine_assets(), (WIDTH, HEIGHT))
             .unwrap();
     }
     renderer.read_picture().unwrap()
@@ -316,7 +316,7 @@ fn dark_sky(renderer: &mut Renderer, mode: AntiAliasingMode, contrast: f32) -> V
     post.color_grading.contrast = contrast;
     renderer.forget_last_frame();
     for _ in 0..2 {
-        renderer.draw(&scene, engine_assets(), (128, 256)).unwrap();
+        renderer.draw(&scene, &engine_assets(), (128, 256)).unwrap();
     }
     let picture = renderer.read_picture().unwrap();
     let mean_red = |row: &[u8]| {

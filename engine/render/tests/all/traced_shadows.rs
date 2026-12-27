@@ -85,7 +85,7 @@ fn floor_under_panel() -> RenderScene {
 }
 
 struct Stage {
-    assets: &'static AssetManager,
+    assets: AssetManager,
     _materials: [Lease<Material>; 3],
 }
 
@@ -107,7 +107,7 @@ impl Stage {
             (GLOSSY, glossy),
         ];
         Self {
-            _materials: materials.map(|(key, record)| add_material(assets, key, record)),
+            _materials: materials.map(|(key, record)| add_material(&assets, key, record)),
             assets,
         }
     }
@@ -115,7 +115,7 @@ impl Stage {
     fn draw(&self, renderer: &mut Renderer, scene: &RenderScene) -> Picture {
         renderer.forget_last_frame();
         for _ in 0..48 {
-            renderer.draw(scene, self.assets, (WIDTH, HEIGHT)).unwrap();
+            renderer.draw(scene, &self.assets, (WIDTH, HEIGHT)).unwrap();
         }
         assert_no_complaints();
         renderer.read_picture().unwrap()

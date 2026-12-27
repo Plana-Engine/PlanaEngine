@@ -16,7 +16,7 @@ use plana_render::scene::{
     LocalLightShape, MorphWeight, ObjectShape, Placement, Poses, ReflectionProbe, RenderScene,
     SceneObject, ShadingOverride, SkinnedBones, SpotLight,
 };
-use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
+use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, ToonSettings};
 use plana_render::{Picture, Renderer};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
 
@@ -60,7 +60,10 @@ fn turn_off_effects(scene: &mut RenderScene, effects: &Json) {
     if !has("contact_shadows") {
         scene.environment.contact_shadow_length_m = 0.0;
     }
-    if !has("screen_reflections") {
+    if has("screen_reflections") {
+        // They come from the averaged picture.
+        post.anti_aliasing = AntiAliasingMode::Taa;
+    } else {
         post.screen_reflections.quality = ScreenReflectionQuality::Off;
     }
     post.ambient_occlusion.enabled = has("ambient_occlusion");
@@ -79,6 +82,27 @@ fn turn_off_effects(scene: &mut RenderScene, effects: &Json) {
     }
     if !has("outline") {
         toon.outline.enabled = false;
+    }
+    if has("rich_toon_look") {
+        toon_look(&mut scene.toon);
+    }
+}
+
+/// What the default look leaves off.
+fn toon_look(toon: &mut ToonSettings) {
+    let look = &mut toon.shading;
+    look.eyes.layers_blend = 1.0;
+    look.hair_shine.strand_split = 0.6;
+    look.hair_shine.fine_strand_strength = 0.5;
+    look.hair_shine.shade_spherical_blend = 0.4;
+    look.shine.fabric_roughness_look_blend = 0.7;
+    look.shine.fabric_fiber_ratio = 0.3;
+    look.light.shade_sky_color_blend = 0.5;
+    look.light.skin_warming_ratio = 0.5;
+    for row in &mut toon.ramp_rows {
+        row.first_shade_tint = Vec3::new(0.7, 0.5, 0.6);
+        row.first_shade_amount_ratio = 0.45;
+        row.second_shade_amount_ratio = 0.3;
     }
 }
 
@@ -150,6 +174,7 @@ fn add_lights(scene: &mut RenderScene, from: &Json) {
             Some("spot") => LocalLightShape::Spot(SpotLight {
                 inner_cone_radians: light.get("inner_cone").as_f32().unwrap_or(0.4),
                 outer_cone_radians: light.get("outer_cone").as_f32().unwrap_or(0.6),
+                toon_key_light: light.get("toon_key").as_bool().unwrap_or(false),
                 ..SpotLight::default()
             }),
             Some("rect") => {
@@ -267,18 +292,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     let assets = AssetManager::new(Arc::new(files));
     assets.load_manifest("engine://cooked/asset_manifest.json")?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let compiler = find_shader_compiler().ok_or("the Slang compiler is not here")?;
+    let program = find_shader_compiler().ok_or("the Slang compiler is not here")?;
+    let shaders = || ShaderCompiler {
+        program: program.clone(),
+        shader_folder: root.join("engine/render/shaders"),
+        cache_folder: root.join("target/tmp/shader_cache"),
+    };
     for (name, from) in scenes.members() {
         let size = |key: &str| from.get(key).as_u32().expect("the size of a picture");
-        // Light probes keep what they know from frame to frame, so every scene has a renderer of its own as in C++.
-        let shaders = ShaderCompiler {
-            program: compiler.clone(),
-            shader_folder: root.join("engine/render/shaders"),
-            cache_folder: root.join("target/tmp/shader_cache"),
-        };
+        // A new one for each, as light probes and the exposure of toon characters come from the frames before.
         let gpu = Gpu::open(GpuConfig {
             validation: true,
-            shaders,
+            shaders: shaders(),
         })?;
         let mut renderer = Renderer::new(gpu)?;
         let frame_count = from.get("frames").as_u32().unwrap_or(3);

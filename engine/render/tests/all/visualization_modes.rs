@@ -27,7 +27,7 @@ fn each_visualization_mode_shows_its_values() {
             let mut scene = sunlit_shapes();
             scene.post_process.visualization_mode = mode;
             scene.camera.world_origin = WorldPosition::new(moved_m, 1.6, 3.6);
-            renderer.draw(&scene, engine_assets(), (160, 90)).unwrap();
+            renderer.draw(&scene, &engine_assets(), (160, 90)).unwrap();
         }
         let shown = renderer.read_picture().unwrap();
         all.height += shown.height;

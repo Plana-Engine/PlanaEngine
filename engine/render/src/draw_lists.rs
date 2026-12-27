@@ -2,11 +2,12 @@
 
 use crate::gpu_types::{
     CULL_FILTER_ALPHA_MASK, CULL_FILTER_DEPTH_ONLY_CASTERS, CULL_FILTER_DOUBLE_SIDED,
-    CULL_FILTER_FRAGMENT_CASTERS, CULL_FILTER_SHADOW_CASTERS, CULL_FILTER_SINGLE_SIDED,
-    CULL_FILTER_STATIC_ONLY, CULL_FILTER_STOPS_RAIN, CULL_FILTER_TOON,
-    CULL_FILTER_WITHOUT_ALPHA_MASK, CULL_FILTER_WITHOUT_TOON, INSTANCE_FLAG_ALPHA_MASK,
-    INSTANCE_FLAG_DOUBLE_SIDED, INSTANCE_FLAG_TOON, MAIN_BUCKET_ALPHA_MASK_BIT,
-    MAIN_BUCKET_DOUBLE_SIDED_BIT, MAIN_BUCKET_TOON_BIT,
+    CULL_FILTER_FRAGMENT_CASTERS, CULL_FILTER_HAIR_STENCIL, CULL_FILTER_OUTLINE,
+    CULL_FILTER_SHADOW_CASTERS, CULL_FILTER_SINGLE_SIDED, CULL_FILTER_STATIC_ONLY,
+    CULL_FILTER_STOPS_RAIN, CULL_FILTER_TOON, CULL_FILTER_WITHOUT_ALPHA_MASK,
+    CULL_FILTER_WITHOUT_TOON, INSTANCE_FLAG_ALPHA_MASK, INSTANCE_FLAG_DOUBLE_SIDED,
+    INSTANCE_FLAG_TOON, MAIN_BUCKET_ALPHA_MASK_BIT, MAIN_BUCKET_DOUBLE_SIDED_BIT,
+    MAIN_BUCKET_TOON_BIT,
 };
 use crate::local_lights::MAX_LOCAL_SHADOWS;
 use crate::shadow_cascades::MAX_SHADOW_CASCADES;
@@ -21,6 +22,12 @@ pub struct SurfaceKind {
 
 impl SurfaceKind {
     pub const COUNT: usize = 8;
+    /// Of index 0.
+    pub const FIRST: Self = Self {
+        double_sided: false,
+        toon: false,
+        cut_out: false,
+    };
 
     pub fn all() -> impl Iterator<Item = Self> {
         (0..Self::COUNT as u32).map(|bits| Self {
@@ -70,6 +77,15 @@ pub enum CasterKind {
     Shaded,
 }
 
+/// When surfaces of the main view are found to be visible.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// Before anything of the view is drawn.
+    Early,
+    /// By the depth of the early ones. See `OcclusionCulling`.
+    Late,
+}
+
 impl CasterKind {
     pub const ALL: [Self; 2] = [Self::Solid, Self::Shaded];
 
@@ -93,11 +109,13 @@ pub enum DrawList {
         index: u32,
         casters: CasterKind,
     },
+    Surfaces(SurfaceKind, Moment),
+    ToonOutline,
+    ToonHair,
     /// What keeps the rain off.
     SkyCover(CasterKind),
     /// What a side of the cube around a reflection probe shows.
     ProbeFace(u32),
-    Surfaces(SurfaceKind),
 }
 
 impl DrawList {
@@ -106,7 +124,8 @@ impl DrawList {
     const SKY_COVER: u32 = Self::LOCAL_SHADOWS + 2 * MAX_LOCAL_SHADOWS as u32;
     const PROBE_FACES: u32 = Self::SKY_COVER + 2;
     const SURFACES: u32 = Self::PROBE_FACES + 6;
-    pub const COUNT: u32 = Self::SURFACES + SurfaceKind::COUNT as u32;
+    const TOON: u32 = Self::SURFACES + 2 * SurfaceKind::COUNT as u32;
+    pub const COUNT: u32 = Self::TOON + 2;
 
     pub fn index(self) -> u32 {
         match self {
@@ -121,10 +140,18 @@ impl DrawList {
                         CasterKind::Shaded => MAX_LOCAL_SHADOWS as u32 + index,
                     }
             }
+            Self::ToonOutline => Self::TOON,
+            Self::ToonHair => Self::TOON + 1,
+            Self::Surfaces(kind, moment) => {
+                Self::SURFACES
+                    + match moment {
+                        Moment::Early => kind.index(),
+                        Moment::Late => SurfaceKind::COUNT as u32 + kind.index(),
+                    }
+            }
             Self::SkyCover(CasterKind::Solid) => Self::SKY_COVER,
             Self::SkyCover(CasterKind::Shaded) => Self::SKY_COVER + 1,
             Self::ProbeFace(face) => Self::PROBE_FACES + face,
-            Self::Surfaces(kind) => Self::SURFACES + kind.index(),
         }
     }
 
@@ -137,7 +164,9 @@ impl DrawList {
                 casters.cull_filter() | CULL_FILTER_STATIC_ONLY | CULL_FILTER_STOPS_RAIN
             }
             Self::ProbeFace(_) => CULL_FILTER_STATIC_ONLY,
-            Self::Surfaces(kind) => kind.cull_filter(),
+            Self::ToonOutline => CULL_FILTER_OUTLINE,
+            Self::ToonHair => CULL_FILTER_HAIR_STENCIL,
+            Self::Surfaces(kind, _) => kind.cull_filter(),
         }
     }
 }

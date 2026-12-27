@@ -1,22 +1,23 @@
 //! The shadow map that the local lights share.
 
 use plana_core::error::Result;
+use plana_rhi::Gpu;
 use plana_rhi::wgpu;
-use plana_rhi::{Gpu, RenderPipeline};
 
 use super::SharedGroups;
 use super::culling::Culling;
-use super::shadows::caster_pipeline;
-use crate::draw_lists::{CasterKind, DrawList};
+use super::shadows::{CHARACTER_FORMAT, CasterPipelines};
+use crate::draw_lists::DrawList;
 use crate::geometry::Geometry;
 use crate::gpu_types::{ShadowPushConstants, columns};
 use crate::local_lights::LocalShadowView;
 
 pub struct LocalShadows {
-    solid: RenderPipeline,
-    shaded: RenderPipeline,
+    casters: CasterPipelines,
     /// None until a light throws a shadow.
     atlas: Option<Atlas>,
+    /// None unless a light shines on toon characters as the sun does.
+    characters: Option<Atlas>,
 }
 
 struct Atlas {
@@ -27,12 +28,8 @@ struct Atlas {
 }
 
 impl Atlas {
-    fn new(gpu: &Gpu, resolution: u32) -> Self {
-        let texture = gpu.target(
-            "local shadow atlas",
-            (resolution, resolution),
-            wgpu::TextureFormat::Depth32Float,
-        );
+    fn new(gpu: &Gpu, label: &str, resolution: u32, format: wgpu::TextureFormat) -> Self {
+        let texture = gpu.target(label, (resolution, resolution), format);
         Self {
             resolution,
             layer: texture.view,
@@ -46,11 +43,10 @@ impl Atlas {
 
 impl LocalShadows {
     pub fn new(gpu: &Gpu) -> Result<Self> {
-        let pipeline = |casters| caster_pipeline(gpu, casters, wgpu::PrimitiveState::default());
         Ok(Self {
-            solid: pipeline(CasterKind::Solid)?,
-            shaded: pipeline(CasterKind::Shaded)?,
+            casters: CasterPipelines::new(gpu, wgpu::PrimitiveState::default())?,
             atlas: None,
+            characters: None,
         })
     }
 
@@ -66,8 +62,26 @@ impl LocalShadows {
                 .as_ref()
                 .is_none_or(|atlas| atlas.resolution != wanted)
         {
-            self.atlas = Some(Atlas::new(gpu, wanted));
+            let format = wgpu::TextureFormat::Depth32Float;
+            self.atlas = Some(Atlas::new(gpu, "local shadow atlas", wanted, format));
         }
+    }
+
+    /// Makes room to tell the casters of the characters apart, or gives it back.
+    pub fn set_marks_characters(&mut self, gpu: &Gpu, marks: bool) {
+        let Some(resolution) = self.atlas.as_ref().map(|atlas| atlas.resolution) else {
+            return;
+        };
+        let old = self.characters.take().filter(|_| marks);
+        let old = old.filter(|atlas| atlas.resolution == resolution);
+        self.characters = old.or_else(|| {
+            let label = "local shadow characters";
+            marks.then(|| Atlas::new(gpu, label, resolution, CHARACTER_FORMAT))
+        });
+    }
+
+    pub fn characters(&self) -> Option<&wgpu::TextureView> {
+        self.characters.as_ref().map(|atlas| &atlas.array)
     }
 
     pub fn record(
@@ -81,41 +95,25 @@ impl LocalShadows {
         let Some(atlas) = self.atlas.as_ref().filter(|_| !views.is_empty()) else {
             return;
         };
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("local shadows"),
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &atlas.layer,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            ..Default::default()
-        });
-        geometry.set_on(&mut pass);
-        for (casters, pipeline) in [
-            (CasterKind::Solid, &self.solid),
-            (CasterKind::Shaded, &self.shaded),
-        ] {
-            shared.set_for_drawing(&mut pass, pipeline);
-            for (
-                index,
-                LocalShadowView {
-                    view_projection,
-                    tile,
-                    ..
-                },
-            ) in (0..).zip(views)
-            {
-                let [x, y, size] = [tile.x, tile.y, tile.size].map(|texels| texels as f32);
-                pass.set_viewport(x, y, size, size, 0.0, 1.0);
-                let constants = ShadowPushConstants {
-                    light_view_proj: columns(view_projection),
-                };
-                pass.set_immediates(0, bytemuck::bytes_of(&constants));
-                culling.draw(&mut pass, DrawList::LocalShadow { index, casters });
-            }
-        }
+        let characters = self.characters.as_ref().map(|atlas| &atlas.layer);
+        self.casters.record(
+            encoder,
+            &atlas.layer,
+            characters,
+            |pass, pipeline, casters| {
+                geometry.set_on(pass);
+                shared.set_for_drawing(pass, pipeline);
+                for (index, view) in (0..).zip(views) {
+                    let tile = &view.tile;
+                    let [x, y, size] = [tile.x, tile.y, tile.size].map(|texels| texels as f32);
+                    pass.set_viewport(x, y, size, size, 0.0, 1.0);
+                    let constants = ShadowPushConstants {
+                        light_view_proj: columns(&view.view_projection),
+                    };
+                    pass.set_immediates(0, bytemuck::bytes_of(&constants));
+                    culling.draw(pass, DrawList::LocalShadow { index, casters });
+                }
+            },
+        );
     }
 }

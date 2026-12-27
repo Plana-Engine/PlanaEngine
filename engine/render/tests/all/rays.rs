@@ -22,7 +22,7 @@ fn the_sun_throws_traced_shadows() {
                 mirrored.scale = Vec3::new(-1.0, 1.0, 1.0);
                 mirrored.position.y = 0.5 + moved_m;
             }
-            renderer.draw(&scene, engine_assets(), (320, 180)).unwrap();
+            renderer.draw(&scene, &engine_assets(), (320, 180)).unwrap();
         }
         let name = if moves {
             "traced_sun_moving.png"

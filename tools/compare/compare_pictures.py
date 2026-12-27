@@ -40,6 +40,7 @@ COOKED: list[tuple[Path, str | None]] = [
 # Graphics devices round differently.
 LARGEST_DIFFERENCE = 2
 METAL = "game://materials/material_showcase/metal_green"
+TOON = ["outline", "eyes_through_hair", "bangs_shadow"]
 RIVER = "engine://materials/water/river"
 
 
@@ -69,7 +70,7 @@ def mannequin(**more: Any) -> dict:
 
 
 def girl(mesh: int, **more: Any) -> dict:
-    face = {"center": [0, 1.35, 0], "forward": [0, 0, 1], "right": [-1, 0, 0]}
+    face = {"center": [0, 1.42, 0], "forward": [0, 0, -1], "right": [1, 0, 0]}
     path = f"{KITS}/vroid_sample_a.vrm/mesh_{mesh}"
     return {"mesh": path, "position": [0, 0, 0], "character": 1, "face": face, **more}
 
@@ -115,7 +116,7 @@ def scenes() -> dict[str, Scene]:
         "color_chart": kit("lookdev_kit", 28, 0.9, 1.1),
         "test_kit": kit("pbr_test_kit", 2, 2.5, 0.8),
         "mirrored": scene(whole, [0, -0.1, -1], [mannequin(scale=[-1, 1, 1], **turned)]),
-        "levels_of_detail": scene([0, 2.0, 5.0], [0, -0.12, -1], many),
+        "levels_of_detail": scene([0, 2.0, 5.0], [0, -0.12, -1], many, effects=["occlusion_culling"]),
         "skinned": scene(whole, [0, -0.1, -1], [mannequin(skinned=True, **turned)], bones=twisted_bones(80)),
         # The structures for rays are made from the first pose and moved into the second one.
         "traced_shadows": scene(
@@ -189,10 +190,40 @@ def scenes() -> dict[str, Scene]:
             frames=60,
         ),
         "probe_gi": rooms(gi_volumes=[room(0), room(6.2)], effects=["gi"], frames=40),
-        "morphed": scene(
-            [0, 1.4, 0.8],
-            [0, -0.02, -1],
+        "glass_reflections": kit("pbr_material_kit", 12, 2.2, 0.9)
+        | {"effects": ["screen_reflections"], "frames": 8},
+        "toon_morphed": scene(
+            [0.1, 1.42, -0.62],
+            [-0.1, -0.05, 1],
             [girl(0, morphs=[{"index": 3, "weight": 0.8}, {"index": 15, "weight": 1.0}]), girl(1), girl(2)],
+            to_sun=[0.6, 0.7, -0.6],
+            effects=TOON,
+        ),
+        "toon_rich_look": scene(
+            [0.5, 1.4, -0.9],
+            [-0.45, -0.1, 1],
+            [girl(0), girl(1), girl(2)],
+            to_sun=[-0.4, 0.9, -0.5],
+            effects=[*TOON, "rich_toon_look"],
+        ),
+        "toon_lamp": scene(
+            [0, 1.1, -2.2],
+            [0, -0.1, 1],
+            [girl(0), girl(1), girl(2), {"mesh": BOX, "position": [0.5, 1.3, -0.8], "scale": [0.3, 0.3, 0.3]}],
+            sun_intensity=0.05,
+            effects=TOON,
+            lights=[
+                {
+                    "type": "spot",
+                    "position": [1.4, 2.4, -2.2],
+                    "direction": [-0.489, -0.419, 0.769],
+                    "outer_cone": 0.5,
+                    "color": [1, 0.8, 0.6],
+                    "intensity": 30,
+                    "shadows": True,
+                    "toon_key": True,
+                }
+            ],
         ),
     }
 
