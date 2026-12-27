@@ -488,3 +488,33 @@ fn a_graph_can_be_changed_while_it_plays() {
     assert_near(wave.chest_feather_weight, 0.95, 1e-6);
     stage.tick(TICK_SEC);
 }
+
+#[test]
+fn a_clip_plays_on_when_an_action_ends_that_never_ran() {
+    let mut stage = Stage::new();
+    let entity = stage.spawn_with_graph("Extra", HUMAN, BLEND_SPACE_GRAPH);
+    stage.world.remove::<AnimationGraphPlayer>(entity);
+    stage.ticks(10);
+    let run = stage.world.expect::<AnimatorRuntime>(entity);
+    let played_sec = run.state_local_time_sec;
+    ask(&mut stage, entity, "");
+    let ((), lines) = capture(|| stage.ticks(1));
+    let run = stage.world.expect::<AnimatorRuntime>(entity);
+    assert!(run.state_local_time_sec > played_sec);
+    assert!(lines[0].1.contains("plays no animation graph"), "{lines:?}");
+}
+
+#[test]
+fn a_graph_player_without_a_graph_is_told_of_once() {
+    let (mut stage, heroine) = heroine();
+    let player = AnimationGraphPlayer::default();
+    let ((), logged) = capture(|| {
+        stage.world.insert(heroine, player);
+        stage.ticks(3);
+    });
+    let warnings: Vec<_> = logged.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(
+        warnings,
+        ["Animation graph: a component names no file, so it does nothing"]
+    );
+}

@@ -151,7 +151,7 @@ impl Runtime {
             speed: 0.0,
             real_time: false,
             deterministic: wait_for_assets,
-            ..time.clone()
+            ..time
         });
         let ran = self.run_stages(|stage| stage == SystemStage::Animation);
         self.world.set_resource(time);

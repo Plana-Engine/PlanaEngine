@@ -173,9 +173,9 @@ pub(crate) fn run_behaviors(
     }
     let BehaviorService { behaviors, files } = &mut *service;
     for (entity, controller, settings, behavior) in &mut agents {
-        let path = settings.behavior.as_ref();
-        let machine = path.and_then(|path| behaviors.get_or_load(path.as_str(), &**files));
-        let Some(machine) = machine else {
+        // Asked for without a path too, as the library then warns.
+        let path = settings.behavior.as_deref().unwrap_or_default();
+        let Some(machine) = behaviors.get_or_load(path, &**files) else {
             continue;
         };
         let body = entities.resolve(&controller.controlled);

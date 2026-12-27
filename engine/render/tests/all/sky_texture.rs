@@ -1,8 +1,9 @@
+use plana_asset::texture::Texture;
 use plana_core::asset_path::TexturePath;
 use plana_core::math::{Vec3, WorldPosition};
-use plana_render::Picture;
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::AntiAliasingMode;
+use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
     assert_no_complaints, engine_assets, made_texture, mean_difference, open_renderer, pixel,
@@ -89,31 +90,64 @@ fn a_sky_texture_is_the_visible_sky_and_the_light_from_it_turned_by_its_yaw() {
     assert!(difference < 0.002, "{difference}");
 }
 
+fn plain_sky(color: [u8; 4]) -> Texture {
+    made_texture(64, 32, vec![color.repeat(64 * 32)])
+}
+
+/// Of the sky and of the light on the box.
+#[track_caller]
+fn check_brightest_channel(renderer: &Renderer, brightest: usize) {
+    let picture = renderer.read_picture().unwrap();
+    for y in [SIZE.1 / 8, SIZE.1 / 2] {
+        let channels = pixel(&picture, SIZE.0 / 2, y);
+        let others = channels[1].max(channels[2 - brightest]);
+        assert!(
+            channels[brightest] > others.saturating_add(30),
+            "{y}: {channels:?}"
+        );
+    }
+}
+
 #[test]
 fn a_changed_sky_texture_changes_the_visible_sky_and_the_light_from_it() {
     const PATH: &str = "engine://tests/changing_sky";
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let sky_of = |color: [u8; 4]| made_texture(64, 32, vec![color.repeat(64 * 32)]);
     let assets = engine_assets();
     let mut scene = scene_with(BuiltinMesh::Box, 4.0);
     scene.environment.sky_texture_path = Some(TexturePath::from_text(PATH));
     for (color, brightest) in [([255, 0, 0, 255], 0), ([0, 0, 255, 255], 2)] {
-        let _sky = assets.add_made(PATH, sky_of(color));
+        let _sky = assets.add_made(PATH, plain_sky(color));
         for _ in 0..3 {
             renderer.draw(&scene, &assets, SIZE).unwrap();
         }
         assert_no_complaints();
-        let picture = renderer.read_picture().unwrap();
-        for y in [SIZE.1 / 8, SIZE.1 / 2] {
-            let channels = pixel(&picture, SIZE.0 / 2, y);
-            let others = channels[1].max(channels[2 - brightest]);
-            assert!(
-                channels[brightest] > others.saturating_add(30),
-                "{y}: {channels:?}"
-            );
+        check_brightest_channel(&renderer, brightest);
+    }
+}
+
+#[test]
+fn the_sky_texture_of_the_next_scene_replaces_that_of_the_scene_before() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let mut scene = scene_with(BuiltinMesh::Box, 4.0);
+    for (path, color, brightest) in [
+        ("engine://tests/red_sky", [255, 0, 0, 255], 0),
+        ("engine://tests/blue_sky", [0, 0, 255, 255], 2),
+    ] {
+        // As at a change of the scene: the new texture may lie where the old one was.
+        renderer.mark_assets_unused();
+        renderer.free_unused_assets(&[]);
+        let _sky = assets.add_made(path, plain_sky(color));
+        scene.environment.sky_texture_path = Some(TexturePath::from_text(path));
+        for _ in 0..3 {
+            renderer.draw(&scene, &assets, SIZE).unwrap();
         }
+        assert_no_complaints();
+        check_brightest_channel(&renderer, brightest);
     }
 }
 

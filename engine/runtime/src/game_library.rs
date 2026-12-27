@@ -120,9 +120,9 @@ fn create_game(file: &Path) -> Result<Box<dyn Game>> {
         })?;
         let library = Box::leak(Box::new(library));
         let create = library.get::<CreateGame>(CREATE_GAME.as_bytes());
-        let create = create.map_err(|_| {
+        let create = create.map_err(|error| {
             let message = format!(
-                "'{}' is no game library: it has no {CREATE_GAME}",
+                "'{}' is no game library: it has no {CREATE_GAME} ({error})",
                 path_text(file)
             );
             Error::invalid(message)

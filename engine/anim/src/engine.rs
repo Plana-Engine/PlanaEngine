@@ -410,10 +410,9 @@ pub(crate) fn evaluate_characters(
     let required = RequiredPoses::collect(entities, &around);
     for character in &mut characters {
         character.graph = character.graph_player.and_then(|player| {
-            let files = engine.files.as_ref();
-            engine
-                .graphs
-                .get_or_load(player.graph.as_ref()?.as_str(), files)
+            // Asked for without a path too, as the library then warns.
+            let path = player.graph.as_deref().unwrap_or_default();
+            engine.graphs.get_or_load(path, engine.files.as_ref())
         });
         character.look_around(entities, &around, &required, &engine.shared.assets);
     }
@@ -625,8 +624,7 @@ impl<'a> Character<'a> {
             self.run.external_drive_applied = drive.is_some();
         }
         let action = requests.actions.get(&self.entity).copied();
-        let can_play = |state: &Option<_>| state.is_none_or(|state| self.can_play_action(state));
-        if let Some(state) = action.filter(can_play) {
+        if let Some(state) = action.filter(|&state| self.can_play_action(state)) {
             self.run.action_restart = state == self.run.action_state_name;
             self.run.action_state_name = state;
             self.run.action_in_air = self.input.posture == Posture::Jumping;
@@ -644,21 +642,22 @@ impl<'a> Character<'a> {
             .aim_at_state(animator, self.graph_player, self.input.posture);
     }
 
-    fn can_play_action(&self, state: StringId) -> bool {
+    fn can_play_action(&self, state: Option<StringId>) -> bool {
+        let name = state.map_or("", StringId::text);
         if self.graph_player.is_none() {
             log::warn!(
-                "AnimationActionRequest '{}' ignored: the entity plays no animation graph",
-                state.text()
+                "AnimationActionRequest '{name}' ignored: the entity plays no animation graph"
             );
             return false;
         }
-        let is_known = |graph: &Arc<AnimationGraph>| graph.states.contains_key(&state);
+        let is_known = |graph: &Arc<AnimationGraph>| {
+            state.is_none_or(|state| graph.states.contains_key(&state))
+        };
         let can_play = self.graph.as_ref().is_none_or(is_known);
         if !can_play {
             log::warn!(
-                "AnimationActionRequest ignored: animation graph '{}' has no state '{}'",
-                self.graph_path(),
-                state.text()
+                "AnimationActionRequest ignored: animation graph '{}' has no state '{name}'",
+                self.graph_path()
             );
         }
         can_play

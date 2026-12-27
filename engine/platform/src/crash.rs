@@ -11,6 +11,7 @@ use std::panic::{AssertUnwindSafe, PanicHookInfo, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use jiff::Timestamp;
 use jiff::tz::Offset;
@@ -148,9 +149,14 @@ pub fn catch_panic<T>(call: impl FnOnce() -> T) -> Result<T> {
     })
 }
 
-/// Whether this is the first crash. Others are only a consequence of it, or come from another thread at the same time.
+/// Whether this is the first crash. Others are only a consequence of it, or come from another thread at the same time:
+/// they wait until the first one is reported, which ends the program. Not forever, as the report itself may crash.
 pub(crate) fn start_reporting() -> bool {
-    !IS_REPORTING.swap(true, Ordering::SeqCst)
+    let is_first = !IS_REPORTING.swap(true, Ordering::SeqCst);
+    if !is_first {
+        std::thread::sleep(Duration::from_secs(10));
+    }
+    is_first
 }
 
 fn report_panic(panic: &PanicHookInfo) {
@@ -158,10 +164,7 @@ fn report_panic(panic: &PanicHookInfo) {
         return;
     }
     if !start_reporting() {
-        loop {
-            // The thread that crashed first ends the program.
-            std::thread::park();
-        }
+        crash_calls::end_process();
     }
     let message = panic.payload_as_str().unwrap_or("no message");
     let logging::Context { system, tick } = logging::context();

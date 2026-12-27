@@ -261,7 +261,8 @@ impl Frame<'_> {
         };
         if environment.sky_atmosphere.is_none() {
             if let Some(panorama) = &environment.sky_texture_path {
-                textures.panorama = load(panorama.as_str());
+                textures.panorama =
+                    load(panorama.as_str()).map(|index| (index, self.assets.texture_number(index)));
             }
         } else if environment.cloud_cover > 0.0 {
             textures.cloud_towers = load(CLOUD_TOWERS_TEXTURE);

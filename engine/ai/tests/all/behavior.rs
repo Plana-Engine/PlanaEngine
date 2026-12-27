@@ -1,7 +1,10 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use plana_ai::behavior::{AiController, Behavior, BehaviorEventRequest, BehaviorRuntime};
 use plana_ai::perception::{Perceivable, Perception};
 use plana_core::asset_path::BehaviorPath;
-use plana_core::logging::capture;
+use plana_core::logging::{capture, listen, start};
 use plana_core::string_id::StringId;
 use plana_platform::files::MemoryFiles;
 use plana_world::entity::{EntityId, EntityRef};
@@ -148,4 +151,23 @@ fn a_behavior_reads_the_senses_of_the_entity_its_controller_steers() {
     let watcher = watch.scene.make_ref(watch.watcher);
     watch.steer(watcher);
     assert_eq!(watch.after(1), "chase");
+}
+
+#[test]
+fn a_behavior_without_a_file_is_told_of_once() {
+    let mut watch = Watch::new();
+    let nobody = watch.scene.world.spawn("Nobody");
+    watch.scene.world.insert(nobody, AiController::default());
+    watch.scene.world.insert(nobody, Behavior::default());
+    start();
+    let warned = Arc::new(AtomicU32::new(0));
+    let count = warned.clone();
+    let listening = listen(move |message| {
+        if message.text == "Behavior: a component names no file, so it does nothing" {
+            count.fetch_add(1, Ordering::Relaxed);
+        }
+    });
+    watch.after(3);
+    drop(listening);
+    assert_eq!(warned.load(Ordering::Relaxed), 1);
 }
