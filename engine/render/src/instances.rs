@@ -548,7 +548,26 @@ impl Filler<'_> {
                     self.add_parts(&mut prepared, &drawn.parts);
                 }
             }
-            ObjectShape::Sea => {}
+            ObjectShape::Sea => {
+                let Some(sea) = &source.scene.sea else {
+                    return;
+                };
+                match self.assets.geometry.sea_grid(source.gpu) {
+                    Ok(mut part) => {
+                        part.radius_m = sea.half_extents_xz_m.length();
+                        if let Some(path) = object.material {
+                            part.material_index = self.assets.material(
+                                source.gpu,
+                                source.manager,
+                                path.text(),
+                                urgency,
+                            );
+                        }
+                        self.add_parts(&mut prepared, &[part]);
+                    }
+                    Err(error) => log::warn!("The sea is not drawn: {error}"),
+                }
+            }
         }
     }
 
@@ -711,6 +730,11 @@ impl Filler<'_> {
                 instance.index_count = 0;
             }
         }
+        let is_sea = matches!(object.shape, ObjectShape::Sea);
+        if is_sea {
+            flags |= INSTANCE_FLAG_DEFORMED;
+            instance.deformed_vertex_base = self.instances.deform.add_sea();
+        }
         instance.flags = flags;
 
         let instances = &mut self.instances;
@@ -733,7 +757,12 @@ impl Filler<'_> {
             covers_eyes: is_face_part && shading.role != PartRole::Eye,
             opacity_through_hair: shading.opacity_through_hair(&scene.toon.shading),
             custom_shader,
-            distance_squared: bounds.center.dot(bounds.center),
+            distance_squared: if is_sea {
+                // What floats on the sea or flies over it is drawn on top.
+                f32::MAX
+            } else {
+                bounds.center.dot(bounds.center)
+            },
         };
         instances.data.push(instance);
         instances.vertex_counts.push(lod.vertex_count);

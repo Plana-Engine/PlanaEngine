@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use plana_asset::asset_manager::AssetManager;
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
@@ -33,12 +33,46 @@ impl log::Log for ComplaintLogger {
     fn flush(&self) {}
 }
 
+/// The cooked assets of the engine that the tests draw.
+fn cooked_engine_content() -> &'static Path {
+    const DRAWN: [&str; 3] = [
+        "materials/water/foam_pattern.png",
+        "materials/water/sea.material.json",
+        "skies/cloud_towers.png",
+    ];
+    static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+    FOLDER.get_or_init(|| {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("engine_content");
+        for asset in DRAWN {
+            let options = [
+                ("--input", content().join(asset).display().to_string()),
+                ("--output", folder.join("cooked").display().to_string()),
+                ("--prefix", format!("engine://{asset}")),
+            ];
+            let arguments: Vec<_> = options
+                .into_iter()
+                .flat_map(|(name, value)| [name.to_owned(), value])
+                .collect();
+            assert_eq!(plana_cooker::app::run(&arguments), 0, "{asset}");
+        }
+        folder
+    })
+}
+
+fn content() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+}
+
 /// Of the engine itself, no game.
 pub fn engine_assets() -> AssetManager {
-    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let mut files = FileSystem::default();
-    files.mount_folder("engine", &content, 0, Access::ReadOnly);
-    AssetManager::new(Arc::new(files))
+    files.mount_folder("engine", &content(), 0, Access::ReadOnly);
+    files.mount_folder("engine", cooked_engine_content(), 1, Access::ReadOnly);
+    let assets = AssetManager::new(Arc::new(files));
+    assets
+        .load_manifest("engine://cooked/asset_manifest.json")
+        .unwrap();
+    assets
 }
 
 pub fn open_renderer() -> Option<Renderer> {

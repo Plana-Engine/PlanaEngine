@@ -165,8 +165,8 @@ impl Fog {
             .map_or(BindResource::Nothing, |cells| (&cells.integrated).into())
     }
 
-    /// Before the groups that the passes share.
-    pub fn prepare(&mut self, gpu: &Gpu, scene: &RenderScene, view: &FrameView) {
+    /// `beams` are the spot lights whose cones are seen. Before the groups that the passes share.
+    pub fn prepare(&mut self, gpu: &Gpu, scene: &RenderScene, view: &FrameView, beams: &[u32]) {
         let fog = &scene.volumetrics;
         let weather_density = scene.weather.air_density_per_m();
         let camera = &view.camera;
@@ -238,6 +238,7 @@ impl Fog {
                     0.5
                 })
                 .to_array(),
+            beam_count: beams.len() as u32,
             beam_steps: fog.beam_steps,
             frame_index: view.temporal_frame,
             flags: fog.beam_method as u32 & FOG_BEAM_METHOD_MASK,
@@ -249,6 +250,7 @@ impl Fog {
         if is_averaged {
             params.flags |= FOG_FLAG_XY_JITTER;
         }
+        params.beam_light_indices.as_flattened_mut()[..beams.len()].copy_from_slice(beams);
         add_weather(&mut params, &scene.weather);
         gpu.queue
             .write_buffer(&self.params, 0, bytemuck::bytes_of(&params));

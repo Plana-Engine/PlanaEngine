@@ -9,6 +9,7 @@ mod post_process;
 mod rays;
 mod sky;
 mod ui;
+mod water;
 mod world_effects;
 
 fn is_near(value: f32, expected: f32, tolerance: f32) -> bool {

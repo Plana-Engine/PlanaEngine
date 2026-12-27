@@ -5,14 +5,19 @@ use plana_core::math::{self, Mat4, Vec3, Vec4, safe_normalize};
 use crate::camera::{Camera, cube_face_view};
 use crate::gpu_types::{
     GpuInstanceData, GpuLocalLight, GpuLocalShadow, GpuSceneGlobals, INSTANCE_FLAG_LIGHT_SOURCE,
-    LOCAL_LIGHT_POINT, LOCAL_LIGHT_RECT, LOCAL_LIGHT_SPOT, POINT_SHADOW_GUARD_TEXELS, columns,
+    LOCAL_LIGHT_POINT, LOCAL_LIGHT_RECT, LOCAL_LIGHT_SPOT, LOCAL_LIGHT_SPOT_BEAM,
+    POINT_SHADOW_GUARD_TEXELS, columns,
 };
 use crate::light_clusters::{ClusterView, Clusters, Sphere};
 use crate::local_shadow_atlas::{ShadowCandidate, ShadowTile, append_shadow_tiles};
 use crate::scene::{LocalLight, LocalLightShape, RenderScene};
+use crate::settings::VolumetricSettings;
 
 /// Tiles of the shadow atlas; a light to all sides takes six.
 pub const MAX_LOCAL_SHADOWS: usize = 32;
+
+/// Places for them in `GpuFogParams`.
+const MAX_BEAMS: usize = 64;
 
 /// The shaders go through each kind on its own, so the lights stand in this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -87,6 +92,8 @@ pub struct LocalLights {
     spheres: Vec<Sphere>,
     toon_key_light: Option<u32>,
     pub shadow_views: Vec<LocalShadowView>,
+    /// The spot lights whose cones are seen in the fog.
+    pub beams: Vec<u32>,
     atlas_resolution: u32,
 }
 
@@ -98,6 +105,7 @@ impl LocalLights {
             spheres: Vec::new(),
             toon_key_light: None,
             shadow_views: Vec::new(),
+            beams: Vec::new(),
             atlas_resolution: scene.local_light_settings.shadow_atlas_resolution,
         };
         let sorted: Vec<_> = placed
@@ -115,6 +123,7 @@ impl LocalLights {
             camera,
             scene.local_light_settings.max_shadowed_lights,
         );
+        placed.choose_beams(&sorted, camera, &scene.volumetrics);
         placed
     }
 
@@ -178,14 +187,10 @@ impl LocalLights {
             .zip(sorted)
             .zip(self.lights.iter().zip(&self.spheres))
             .filter(|((_, light), (_, sphere))| light.cast_shadows && sphere.is_in_view(&view))
-            .map(|((index, light), (gpu, _))| {
-                let [x, y, z, range_m] = gpu.position_and_range;
-                let distance_m = Vec3::new(x, y, z).length().max(0.5);
-                ShadowCandidate {
-                    light: index,
-                    priority: range_m / distance_m,
-                    needs_cube: !matches!(light.shape, LocalLightShape::Spot(_)),
-                }
+            .map(|((index, light), (gpu, _))| ShadowCandidate {
+                light: index,
+                priority: size_on_screen(gpu),
+                needs_cube: !matches!(light.shape, LocalLightShape::Spot(_)),
             })
             .collect();
         let mut tiles = Vec::new();
@@ -207,6 +212,29 @@ impl LocalLights {
                 tile,
                 leaves_out_light_sources: light.source_area_m2 > 0.0,
             });
+        }
+    }
+
+    fn choose_beams(&mut self, sorted: &[&LocalLight], camera: &Camera, fog: &VolumetricSettings) {
+        if !fog.enabled || !fog.spot_beams_enabled {
+            return;
+        }
+        let view = ClusterView::of_camera(camera);
+        self.beams = (0..)
+            .zip(sorted.iter().zip(&self.spheres))
+            .filter(|(_, (light, sphere))| {
+                matches!(light.shape, LocalLightShape::Spot(_))
+                    && light.volumetric_scale > 0.0
+                    && sphere.is_in_view(&view)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        let size = |&beam: &u32| size_on_screen(&self.lights[beam as usize]);
+        self.beams.sort_by(|a, b| size(b).total_cmp(&size(a)));
+        self.beams
+            .truncate(MAX_BEAMS.min(fog.beam_max_lights as usize));
+        for &beam in &self.beams {
+            self.lights[beam as usize].radiance_and_type[3] = LOCAL_LIGHT_SPOT_BEAM;
         }
     }
 
@@ -260,6 +288,12 @@ impl LocalLights {
             globals.local_shadow_atlas_texel = 1.0 / resolution as f32;
         }
     }
+}
+
+/// Larger for a light that reaches farther and is nearer to the camera.
+fn size_on_screen(light: &GpuLocalLight) -> f32 {
+    let [x, y, z, range_m] = light.position_and_range;
+    range_m / Vec3::new(x, y, z).length().max(0.5)
 }
 
 fn shadow_view_projection(light: &LocalLight, gpu: &GpuLocalLight, tile: &ShadowTile) -> Mat4 {
