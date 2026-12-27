@@ -9,10 +9,14 @@ use plana_platform::files::Files;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, GpuTimer, GpuTimes, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
 
-use crate::assets::GpuAssets;
+use crate::assets::{GpuAssetCounts, GpuAssets, SlotFinder};
+use crate::decals::Decals;
 use crate::frame::{Frame, FrameBuffers, FrameCounts, FramePurpose, Targets};
+use crate::frustum::Frustum;
 use crate::globals::FrameView;
+use crate::instances::{InstanceSource, Instances, Sight};
 use crate::light_buffers::LightBuffers;
+use crate::local_lights::LocalLights;
 use crate::pass_set::PassSet;
 use crate::passes::occlusion_culling::OcclusionCounts;
 use crate::passes::reflection_probes::ReflectionProbeCounts;
@@ -294,10 +298,57 @@ impl Renderer {
         Ok(())
     }
 
+    /// Brings what the scene shows to the GPU, a limited amount in each call. Returns whether all of it is there, so
+    /// that the first picture of the scene leaves nothing out.
+    pub fn prepare_assets(&mut self, scene: &RenderScene, manager: &AssetManager) -> Result<bool> {
+        let files = manager.files().as_ref();
+        if self.passes.update(&self.gpu, files)? {
+            self.start_anew();
+        }
+        let gpu = &self.gpu;
+        let Some(world) = &mut self.passes.world else {
+            return Ok(false);
+        };
+        let view = FrameView::new(scene, self.targets.size, None);
+        let camera = view.camera;
+        self.assets.begin_frame(&scene.material_overrides);
+        let mut slots = SlotFinder {
+            assets: &mut self.assets,
+            gpu,
+            manager,
+        };
+        LocalLights::of_scene(scene, &camera, None, &mut slots);
+        Decals::of_scene(scene, &camera, &mut slots);
+        let source = InstanceSource {
+            gpu,
+            scene,
+            camera,
+            previous_camera: camera.world_origin,
+            picture_height: view.size.1,
+            sight: Sight {
+                camera: Frustum::new(&view.view_projection),
+                to_sun: view.to_sun,
+                lights_with_shadows: Vec::new(),
+                reaches_everything: true,
+            },
+            manager,
+        };
+        let instances = Instances::new(&source, &mut self.assets);
+        let mode = scene.post_process.visualization_mode;
+        self.waits_for_surface_code = !world
+            .surfaces
+            .prepare(gpu, files, &instances, mode, false)?;
+        Ok(!self.has_assets_left())
+    }
+
     /// The last frame left something out that is still loading, or that has to wait for a later frame.
     pub fn has_assets_left(&self) -> bool {
         let is_ready = self.passes.world.is_some() && !self.waits_for_surface_code;
         !is_ready || self.assets.has_assets_left()
+    }
+
+    pub fn asset_counts(&self) -> GpuAssetCounts {
+        self.assets.counts()
     }
 
     /// `free_unused_assets` frees what no frame draws from here on.

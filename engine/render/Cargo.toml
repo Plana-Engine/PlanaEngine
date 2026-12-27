@@ -7,14 +7,16 @@ publish.workspace = true
 
 [dependencies]
 bytemuck.workspace = true
+half.workspace = true
 log.workspace = true
 plana_asset.workspace = true
 plana_core.workspace = true
 plana_platform.workspace = true
 plana_rhi.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
-plana_cooker = { path = "../../tools/cooker" }
+plana_cooker.workspace = true
 png = "0.18"
 tempfile.workspace = true
 

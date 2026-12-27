@@ -15,18 +15,13 @@ add_library(plana_editor_lib STATIC
     src/EditorLayout.cpp
     src/EditorPreferences.cpp
     src/EditorSessionActions.cpp
-    src/EditorSessionCapture.cpp
     src/EditorSessionCommands.cpp
-    src/EditorSessionCreate.cpp
     src/EditorSessionDialogs.cpp
     src/EditorSessionFields.cpp
     src/EditorSessionLayout.cpp
-    src/EditorSessionGizmo.cpp
     src/EditorSessionMenus.cpp
     src/EditorSessionParticles.cpp
     src/EditorSessionScenes.cpp
-    src/EditorSessionSequence.cpp
-    src/EditorSessionViewport.cpp
     src/EditorShell.cpp
     src/EntityLinkPicker.cpp
     src/EntityNotes.cpp
@@ -43,22 +38,14 @@ add_library(plana_editor_lib STATIC
     src/HumanoidBoneRows.cpp
     src/InputRows.cpp
     src/OutlinerPanel.cpp
-    src/OutputLogPanel.cpp
     src/PanelRows.cpp
     src/ParticlePanel.cpp
-    src/PerformancePanel.cpp
     src/PreferencesPanel.cpp
     src/ProjectSettingsPanel.cpp
     src/SceneHandoff.cpp
-    src/ShapePainter.cpp
     src/Shortcuts.cpp
     src/ThumbnailCache.cpp
-    src/TimelinePanel.cpp
-    src/TransformGizmo.cpp
     src/ValueEditor.cpp
-    src/ViewMenu.cpp
-    src/ViewportPicking.cpp
-    src/ViewportView.cpp
 )
 add_library(plana::editor ALIAS plana_editor_lib)
 

@@ -3,31 +3,16 @@
 use std::time::{Duration, Instant};
 
 use plana_core::error::{Error, ErrorCode, Result};
-use plana_core::json::Json;
-use plana_core::json_object;
-use plana_core::reflect::{FieldFilter, FieldValue};
-use plana_platform::build_info::BuildInfo;
 use plana_render::Picture;
-use plana_render::camera::Projection as RenderProjection;
+use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
 use plana_render_extract::{HistoryUse, RenderExtractor, ViewerCamera};
-use plana_world::components::{Name, Projection, ProjectionKind, SequencePlayerRuntime, Transform};
+use plana_world::components::{Projection, ProjectionKind, Transform};
 use plana_world::system::SystemStage;
 use plana_world::time::{FixedTime, FrameTime, TimePause};
 use plana_world::world_systems::ActiveCamera;
 
 use super::super::Runtime;
-
-pub const CAPTURE_METADATA_VERSION: i64 = 2;
-
-/// What makes the look of the camera's view.
-const VIEW_COMPONENTS: [&str; 5] = [
-    "Transform",
-    "Camera",
-    "Projection",
-    "Exposure",
-    "DepthOfField",
-];
 
 pub(super) fn no_renderer() -> Error {
     let message = "a picture needs an engine that was started with a renderer";
@@ -63,6 +48,13 @@ impl RunningRecording {
 }
 
 impl Runtime {
+    /// The one its picture was drawn from, or else the one of the game.
+    pub(in super::super) fn camera_of_last_picture(&self) -> Option<RenderCamera> {
+        let graphics = self.graphics.as_ref();
+        let drawn = graphics.and_then(|graphics| graphics.last_camera);
+        drawn.or_else(|| self.drawn_camera())
+    }
+
     /// The world as it is now, with the UI, drawn as the next frame of the game. Assets that are still loading are left
     /// out unless it waits for them.
     pub fn draw_picture(&mut self, wait_for_assets: bool) -> Result<Picture> {
@@ -86,7 +78,7 @@ impl Runtime {
     /// The same from another place, without the UI.
     pub fn draw_settled_picture_from(&mut self, view: &Transform) -> Result<Picture> {
         self.prepare_capture(true)?;
-        let replaced = self.look_from(view)?;
+        let replaced = self.look_from(view);
         let still = self.extract_now(true, HistoryUse::Ignore);
         self.set_viewer_camera(replaced);
         let still = still?;
@@ -99,10 +91,7 @@ impl Runtime {
             return Err(no_renderer());
         }
         self.stop_recording_frames();
-        let replaced_camera = match &recording.view {
-            Some(view) => Some(self.look_from(view)?),
-            None => None,
-        };
+        let replaced_camera = recording.view.as_ref().map(|view| self.look_from(view));
         self.frame_recording = Some(RunningRecording {
             frame_sec: recording.frame_sec,
             next_frame: Instant::now(),
@@ -123,7 +112,7 @@ impl Runtime {
         }
     }
 
-    pub(super) fn give_picture_to_recording(&mut self) -> Result<()> {
+    pub(in super::super) fn give_picture_to_recording(&mut self) -> Result<()> {
         if self.frame_recording.is_none() {
             return Ok(());
         }
@@ -167,6 +156,23 @@ impl Runtime {
         let ran = self.run_stages(|stage| stage == SystemStage::Animation);
         self.world.set_resource(time);
         ran
+    }
+
+    /// Whether the graphics card has all that the first picture of the scene shows.
+    pub(in crate::runtime) fn prepare_first_picture(&mut self) -> Result<bool> {
+        if self.graphics.is_none() || self.is_minimized() {
+            return Ok(true);
+        }
+        let scene = self.extract_now(false, HistoryUse::Ignore)?;
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(true);
+        };
+        graphics.renderer.prepare_assets(&scene, &self.assets)
+    }
+
+    /// What a picture taken now would show, for tools that look for something in it.
+    pub fn picture_scene(&mut self) -> Result<RenderScene> {
+        self.extract_now(false, HistoryUse::Read)
     }
 
     /// The scene of the last tick.
@@ -226,6 +232,7 @@ impl Runtime {
             self.update_ui(0.0);
             self.draw_alone(shown)?;
         } else {
+            graphics.last_camera = Some(shown.camera);
             graphics.renderer.draw(&shown, &self.assets, size)?;
             graphics.renderer.end_frame(None)?;
         }
@@ -233,120 +240,29 @@ impl Runtime {
     }
 
     /// Returns the camera of the tools as it was.
-    fn look_from(&mut self, view: &Transform) -> Result<ViewerCamera> {
+    fn look_from(&mut self, view: &Transform) -> ViewerCamera {
         let active = self.world.resource::<ActiveCamera>();
         let lens = active
             .and_then(|active| self.world.get::<Projection>(active.entity?))
             .cloned()
             .unwrap_or_default();
-        let extractor = self.world.service_mut::<RenderExtractor>();
-        let camera = &mut extractor.ok_or_else(no_renderer)?.viewer_camera;
+        let camera = self.viewer_camera_mut();
         let replaced = camera.clone();
         camera.enabled = true;
-        camera.pose = Some(view.clone());
         camera.lens = Projection {
             kind: ProjectionKind::Perspective,
             ..lens
         };
-        camera.cut_serial = camera.cut_serial.wrapping_add(1);
-        Ok(replaced)
+        camera.stand_at(view.position, view.rotation);
+        replaced
     }
 
     fn set_viewer_camera(&mut self, camera: ViewerCamera) {
-        if let Some(extractor) = self.world.service_mut::<RenderExtractor>() {
-            let cut_serial = extractor.viewer_camera.cut_serial.wrapping_add(1);
-            extractor.viewer_camera = ViewerCamera {
-                cut_serial,
-                ..camera
-            };
-        }
-    }
-
-    /// What a picture shows and how the engine was set, to write beside it.
-    pub fn capture_metadata(&mut self) -> Json {
-        let build = BuildInfo::read();
-        let camera = self.world.update_active_camera();
-        let camera = camera.map_or(Json::Null, |camera| {
-            let all = self.world.entity_to_json(camera, FieldFilter::Saved);
-            let mut components = Json::object();
-            for name in VIEW_COMPONENTS {
-                let fields = all.get("Components").get(name);
-                if !fields.is_null() {
-                    components.set(name, fields.clone());
-                }
-            }
-            let name = self.world.get::<Name>(camera);
-            json_object! {
-                "Uuid": self.uuid_text(camera),
-                "Name": name.map_or("", |name| name.name.as_str()),
-                "Components": components,
-            }
-        });
-        let mut sequences = Json::array();
-        for (entity, run) in &self
-            .world
-            .query::<(plana_world::entity::EntityId, &SequencePlayerRuntime)>()
-        {
-            if run.started {
-                sequences.push(json_object! {
-                    "Uuid": self.uuid_text(entity), "TimeSec": run.time_sec, "Playing": run.playing,
-                });
-            }
-        }
-        let mut tuning = Json::object();
-        for slot in self.world.tunings() {
-            let values = self.world.tuning_to_json(slot.name, FieldFilter::Editable);
-            tuning.set(slot.name, values);
-        }
-        json_object! {
-            "Version": CAPTURE_METADATA_VERSION,
-            "Build": json_object! {
-                "Commit": build.commit, "Dirty": build.dirty, "Config": build.config,
-            },
-            "GameModule": self.game_name().unwrap_or_default(),
-            "Scene": self.scene_path().unwrap_or_default(),
-            "UnsavedSceneEditEntities": self.scene.edits.len(),
-            "MaterialOverrides": self.material_overrides().len(),
-            "Frame": self.stats.frames,
-            "SimTick": self.simulation.tick,
-            "RandomSeed": self.world.entities().seed(),
-            "FixedTickHz": self.config.tick_hz,
-            "SimPaused": self.simulation.paused,
-            "TimeSec": self.rewind_position().current_sec,
-            "DrawnCamera": self.drawn_camera_json(),
-            "Camera": camera,
-            "Sequences": sequences,
-            "Tuning": tuning,
-        }
-    }
-
-    fn uuid_text(&self, entity: plana_world::entity::EntityId) -> String {
-        let uuid = self.world.entities().uuid(entity);
-        uuid.map_or_else(String::new, |uuid| uuid.to_string())
-    }
-
-    /// The camera of the last picture.
-    fn drawn_camera_json(&self) -> Json {
-        let camera = self
-            .graphics
-            .as_ref()
-            .and_then(|graphics| graphics.last_camera);
-        let Some(camera) = camera else {
-            return Json::Null;
+        let shown = self.viewer_camera_mut();
+        let cut_serial = shown.cut_serial.wrapping_add(1);
+        *shown = ViewerCamera {
+            cut_serial,
+            ..camera
         };
-        let (orthographic, fov_y_deg, height_m) = match camera.projection {
-            RenderProjection::Perspective { fov_y_radians } => {
-                (false, fov_y_radians.to_degrees(), 0.0)
-            }
-            RenderProjection::Orthographic { height_m } => (true, 0.0, height_m),
-        };
-        json_object! {
-            "Position": camera.world_origin.to_json(FieldFilter::Saved),
-            "Forward": camera.forward.to_json(FieldFilter::Saved),
-            "Up": camera.up.to_json(FieldFilter::Saved),
-            "Orthographic": orthographic,
-            "FovYDeg": fov_y_deg,
-            "OrthographicHeightM": height_m,
-        }
     }
 }

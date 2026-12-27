@@ -3,6 +3,7 @@ mod camera;
 mod character_deform;
 mod decals;
 mod exposure;
+mod fog;
 mod light_clusters;
 mod lighting;
 mod local_shadows;
@@ -24,6 +25,7 @@ mod toon;
 mod traced_shadows;
 mod ui;
 mod visualization_modes;
+mod water;
 mod world_effects;
 
 fn is_near(value: f32, expected: f32, tolerance: f32) -> bool {

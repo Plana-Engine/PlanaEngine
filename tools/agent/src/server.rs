@@ -3,7 +3,7 @@
 
 use std::convert::Infallible;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -43,6 +43,8 @@ use crate::json_rpc::failure;
 use crate::mcp::{AgentService, describe_server};
 use crate::network::Network;
 
+/// Where MCP over HTTP is.
+pub(crate) const MCP_PATH: &str = "/mcp";
 const MAX_CONNECTIONS: usize = 16;
 const MAX_LOGIN_BYTES: u64 = 4096;
 const LOGIN_DEADLINE: Duration = Duration::from_secs(5);
@@ -61,12 +63,16 @@ pub struct AgentServerConfig {
     pub token: Option<String>,
     /// `None` is the folder in which clients look.
     pub token_folder: Option<PathBuf>,
+    /// Under this name its agents edit, and only one that is told the port and the token finds the server. `None`
+    /// writes both into the token folder, for every agent of this person.
+    pub for_session: Option<String>,
 }
 
 /// Serves the agents that connect until it is dropped.
 pub struct AgentServer {
     port: u16,
-    token_file: PathBuf,
+    /// `None` while it is for one session.
+    token_file: Option<PathBuf>,
     gate: Arc<Gate>,
     network: Option<Network>,
 }
@@ -88,16 +94,15 @@ impl AgentServer {
         let port = listener.local_addr().map_err(failed)?.port();
 
         let token = config.token.map_or_else(new_token, Ok)?;
-        let folder = config.token_folder.unwrap_or_else(default_token_folder);
-        let token_file = token_file(&folder, port);
-        write_token(&token_file, &token).context("the agent token file cannot be written")?;
-        let catalog = describe_server(commands).to_canonical_text();
-        if let Err(error) = write_file_atomic(&tool_catalog_file(&folder), catalog.as_bytes()) {
-            warn!("Could not write the agent tool catalog: {error}");
+        let mut announced = None;
+        if config.for_session.is_none() {
+            let folder = config.token_folder.unwrap_or_else(default_token_folder);
+            announced = Some(announce(commands, &folder, port, &token)?);
         }
 
         let stopping = CancellationToken::new();
-        let gate = Arc::new(Gate::new(commands, token, stopping.clone()));
+        let session = config.for_session.as_deref().unwrap_or("agent_port");
+        let gate = Arc::new(Gate::new(commands, token, session, stopping.clone()));
         let entrance = gate.clone();
         let network = Network::start(stopping, async move {
             // Needs the runtime of the network thread.
@@ -109,7 +114,7 @@ impl AgentServer {
         info!("Listening on 127.0.0.1:{port}");
         Ok(Self {
             port,
-            token_file,
+            token_file: announced,
             gate,
             network: Some(network),
         })
@@ -127,7 +132,7 @@ impl AgentServer {
             "BoundPort": self.port,
             "TotalConnectionsAccepted": self.gate.accepted.load(Ordering::Relaxed),
             "RejectedConnections": self.gate.rejected.load(Ordering::Relaxed),
-            "TokenFile": path_text(&self.token_file),
+            "TokenFile": self.token_file.as_deref().map(path_text),
         }
     }
 }
@@ -135,8 +140,26 @@ impl AgentServer {
 impl Drop for AgentServer {
     fn drop(&mut self) {
         self.network = None;
-        remove_token(&self.token_file, &self.gate.token);
+        if let Some(file) = &self.token_file {
+            remove_token(file, &self.gate.token);
+        }
     }
+}
+
+/// Returns the token file.
+fn announce(
+    commands: &mut EditorCommands,
+    folder: &Path,
+    port: u16,
+    token: &str,
+) -> Result<PathBuf> {
+    let file = token_file(folder, port);
+    write_token(&file, token).context("the agent token file cannot be written")?;
+    let catalog = describe_server(commands).to_canonical_text();
+    if let Err(error) = write_file_atomic(&tool_catalog_file(folder), catalog.as_bytes()) {
+        warn!("Could not write the agent tool catalog: {error}");
+    }
+    Ok(file)
 }
 
 /// Decides who comes in.
@@ -152,8 +175,13 @@ struct Gate {
 }
 
 impl Gate {
-    fn new(commands: &EditorCommands, token: String, stopping: CancellationToken) -> Self {
-        let service = AgentService::new(commands, "agent_port", stopping.clone());
+    fn new(
+        commands: &EditorCommands,
+        token: String,
+        session: &str,
+        stopping: CancellationToken,
+    ) -> Self {
+        let service = AgentService::new(commands, session, stopping.clone());
         let config = StreamableHttpServerConfig::default()
             .with_legacy_session_mode(false)
             .with_json_response(true)
@@ -337,7 +365,7 @@ impl Gate {
     }
 
     async fn answer_http(&self, request: Request<Incoming>) -> HttpAnswer {
-        if request.uri().path() != "/mcp" {
+        if request.uri().path() != MCP_PATH {
             empty_answer(StatusCode::NOT_FOUND)
         } else if request.method() != Method::POST {
             empty_answer(StatusCode::METHOD_NOT_ALLOWED)

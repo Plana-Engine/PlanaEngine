@@ -1,0 +1,28 @@
+[package]
+name = "plana_editor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+plana_agent.workspace = true
+plana_anim.workspace = true
+plana_asset.workspace = true
+plana_core.workspace = true
+plana_gameplay.workspace = true
+plana_physics.workspace = true
+plana_platform.workspace = true
+plana_render.workspace = true
+plana_render_extract.workspace = true
+plana_runtime.workspace = true
+plana_ui.workspace = true
+plana_world.workspace = true
+
+[dev-dependencies]
+plana_rhi.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

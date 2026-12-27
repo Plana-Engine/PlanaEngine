@@ -12,10 +12,8 @@ add_library(plana_runtime STATIC
     src/PlayerJoin.cpp
     src/PreviewStage.cpp
     src/Runtime.cpp
-    src/RuntimeCamera.cpp
     src/RuntimeFrame.cpp
     src/OtherPlayersTickLog.cpp
-    src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp
     src/RuntimeMultiplayer.cpp
@@ -23,10 +21,8 @@ add_library(plana_runtime STATIC
     src/ParticleEffectEdits.cpp
     src/RuntimeReplay.cpp
     src/RuntimeScene.cpp
-    src/RuntimeSceneLoading.cpp
     src/RuntimeSystems.cpp
     src/RuntimeSequence.cpp
-    src/SceneAssets.cpp
     src/SequenceFormat.cpp
     src/RuntimeStartup.cpp
     src/RuntimeTuning.cpp

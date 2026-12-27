@@ -173,6 +173,26 @@ fn the_draw_order_of_siblings_follows_z_index_edits_and_never_changes_the_layout
 }
 
 #[test]
+fn a_node_that_hides_or_loses_its_only_child_forgets_an_absolute_one() {
+    const FLOATING: &str = r#"{"Node": {"PositionType": "Absolute", "Width": "10px"}}"#;
+    let mut test = TestUi::new();
+    let root = test.spawn(COLUMN);
+    for hides in [false, true] {
+        let holder = test.spawn_in(root, BOX);
+        let floating = test.spawn_in(holder, FLOATING);
+        test.update();
+        assert_eq!(test.area(floating)[2], 10.0);
+        if hides {
+            test.set(holder, r#"{"Node": {"Display": "None"}}"#);
+            test.update();
+        }
+        test.world().despawn(floating);
+        test.update();
+        test.update_at(960, 540);
+    }
+}
+
+#[test]
 fn layout_follows_despawns_and_new_parents() {
     let mut test = TestUi::new();
     let root = test.spawn(COLUMN);

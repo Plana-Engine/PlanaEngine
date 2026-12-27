@@ -67,6 +67,7 @@ impl Frame<'_> {
             ("AirTable", sky.air_table().into()),
             ("CloudNoise", sky.cloud_noise().into()),
             ("SkyCover", world.sky_cover.map().into()),
+            ("WaterRipple", world.water_ripples.heights().into()),
             ("FogIntegrated", world.fog.in_front_of_cells()),
             (
                 "AreaLightTable",
@@ -77,6 +78,7 @@ impl Frame<'_> {
         ];
         light.extend(lit_gi(world, content).iter().flat_map(|gi| gi.light()));
         light.extend(world.reflection_probes.light());
+        light.extend(world.sea.bindings());
         light
     }
 
@@ -151,7 +153,13 @@ impl Frame<'_> {
         world
             .sky_cover
             .place(&scene.weather, view.camera.world_origin);
-        world.fog.prepare(gpu, scene, &view);
+        world.fog.prepare(gpu, scene, &view, &content.lights.beams);
+        world.water_ripples.record(
+            gpu,
+            &mut self.encoder,
+            &scene.water_steps,
+            view.camera.world_origin,
+        )?;
         world.toon_images.update(gpu, &scene.toon.ramp_rows);
         let has_toon = content.has_toon();
         world.sun_shadows.set_marks_characters(gpu, has_toon);
@@ -240,6 +248,12 @@ impl Frame<'_> {
             &mut globals,
         );
         world.sky_cover.fill(&mut globals);
+        world
+            .water_ripples
+            .fill(&mut globals, view.camera.world_origin);
+        world
+            .sea
+            .prepare(gpu, scene, view, content.sea_vertices, &mut globals);
         let around = AroundProbes {
             to_sun: view.to_sun,
             sky_changes: world.sky_light.changes,

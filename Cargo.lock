@@ -624,6 +624,7 @@ dependencies = [
  "plana_physics",
  "plana_platform",
  "plana_playtest",
+ "plana_render_extract",
  "plana_runtime",
  "plana_world",
  "tempfile",
@@ -867,6 +868,7 @@ version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
 dependencies = [
+ "bytemuck",
  "cfg-if",
  "crunchy",
  "num-traits",
@@ -2038,23 +2040,36 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 name = "plana_agent"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "clap",
+ "first_person_sample",
+ "flate2",
  "getrandom 0.4.4",
+ "horror_sample",
  "http",
  "http-body-util",
  "hyper",
  "hyper-util",
  "log",
  "plana_asset",
+ "plana_audio",
+ "plana_cooker",
  "plana_core",
  "plana_gameplay",
  "plana_navigation",
+ "plana_particles",
  "plana_physics",
  "plana_platform",
+ "plana_playtest",
+ "plana_render",
+ "plana_render_extract",
+ "plana_rhi",
  "plana_runtime",
  "plana_world",
+ "png",
  "rmcp",
  "serde_json",
+ "tar",
  "tempfile",
  "third_person_sample",
  "tokio",
@@ -2157,6 +2172,7 @@ dependencies = [
  "memchr",
  "meshopt",
  "opus",
+ "plana_agent",
  "plana_asset",
  "plana_core",
  "plana_physics",
@@ -2188,6 +2204,27 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "plana_editor"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_agent",
+ "plana_anim",
+ "plana_asset",
+ "plana_core",
+ "plana_gameplay",
+ "plana_physics",
+ "plana_platform",
+ "plana_render",
+ "plana_render_extract",
+ "plana_rhi",
+ "plana_runtime",
+ "plana_ui",
+ "plana_world",
+ "tempfile",
 ]
 
 [[package]]
@@ -2330,6 +2367,7 @@ name = "plana_render"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "half",
  "log",
  "plana_asset",
  "plana_cooker",
@@ -2337,6 +2375,7 @@ dependencies = [
  "plana_platform",
  "plana_rhi",
  "png",
+ "rayon",
  "tempfile",
 ]
 

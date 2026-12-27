@@ -1,0 +1,16 @@
+mod captures;
+mod details;
+mod environment_mixer;
+mod git_checkout;
+mod gizmo;
+mod layout;
+mod outliner;
+mod output_log;
+mod performance;
+mod preferences;
+mod project_settings;
+mod shell;
+mod timeline;
+mod value_editor;
+mod viewport;
+mod yard;

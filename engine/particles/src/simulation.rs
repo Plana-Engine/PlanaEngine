@@ -15,13 +15,13 @@ use plana_platform::files::Files;
 
 use crate::effect::{Effect, EffectLibrary, Emitter, Spawn};
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct DelayedBursts {
     in_sec: f32,
     count: u32,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct EmitterState {
     /// Names the emitter's particles on the GPU.
     pub render_key: u64,

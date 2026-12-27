@@ -3,21 +3,25 @@
 mod captures;
 mod ui_textures;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use log::{info, warn};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::ui_draw::UiDrawList;
 use plana_platform::file_system::{FileSystem, user_data_folder};
 use plana_platform::files::Files;
 use plana_platform::platform::Platform;
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
-use plana_render::{Picture, Renderer};
+use plana_render::{GpuAssetCounts, Picture, Renderer};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
 use plana_rhi::{
     Gpu, GpuConfig, GpuTimes, ShaderCompiler, ShaderSource, WindowSurface, find_shader_compiler,
 };
+use plana_ui::UiWorld;
+use plana_world::entity::EntityId;
 
 use super::Runtime;
 use super::frame::FrameSpan;
@@ -25,7 +29,8 @@ use crate::config::{GraphicsMode, RuntimeConfig};
 
 pub(super) use self::captures::RunningRecording;
 pub use self::captures::{FrameRecording, PictureSink};
-pub(super) use self::ui_textures::{LETTERS, UiImages, UiTextures};
+pub(super) use self::ui_textures::{LETTERS, UiTextures};
+pub use self::ui_textures::{TOOL_LETTERS, UiImages};
 
 /// The renderer, and the window it shows its pictures in.
 pub(super) struct Graphics {
@@ -34,6 +39,9 @@ pub(super) struct Graphics {
     /// Since the graphics card was opened.
     pictures: u64,
     last_camera: Option<RenderCamera>,
+    /// What the tools draw over the window in this frame, with the game in it.
+    tools: Option<UiDrawList>,
+    outlined: BTreeSet<u64>,
     /// The `scene_generation` that the assets on the graphics card belong to.
     scene_generation: u64,
 }
@@ -101,6 +109,8 @@ impl Graphics {
             window,
             pictures: 0,
             last_camera: None,
+            tools: None,
+            outlined: BTreeSet::new(),
             scene_generation: 0,
         })
     }
@@ -139,6 +149,18 @@ impl Runtime {
         self.graphics.is_some()
     }
 
+    /// `None` without a renderer.
+    pub fn gpu_asset_counts(&self) -> Option<GpuAssetCounts> {
+        let graphics = self.graphics.as_ref()?;
+        Some(graphics.renderer.asset_counts())
+    }
+
+    /// Whether there is a last picture.
+    pub(super) fn has_drawn(&self) -> bool {
+        let graphics = self.graphics.as_ref();
+        graphics.is_some_and(|graphics| graphics.pictures > 0)
+    }
+
     /// The last picture shows all that it should: the renderer has its shaders, and every asset in view is loaded.
     /// Always so without a renderer.
     pub fn is_picture_ready(&self) -> bool {
@@ -156,7 +178,44 @@ impl Runtime {
 
     /// Width and height in pixels. Both are 0 while the window is minimized.
     fn picture_size(&self) -> (u32, u32) {
-        (self.platform.window_width(), self.platform.window_height())
+        let size = self.game_view_size();
+        (size.x as u32, size.y as u32)
+    }
+
+    /// Pictures outline them from now on.
+    pub fn outline_entities(&mut self, entities: &[EntityId]) {
+        if let Some(graphics) = &mut self.graphics {
+            graphics.outlined = entities.iter().map(|entity| entity.to_bits()).collect();
+        }
+    }
+
+    /// From the next frame on this list covers the whole window: what the tools drew, and what they add. Its letters
+    /// are the texture `TOOL_LETTERS`, and `SCENE_PICTURE` is the game.
+    pub fn show_tools(&mut self, tools: &UiWorld, list: UiDrawList) -> Result<()> {
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(());
+        };
+        let textures = &mut self.ui.textures;
+        textures.upload_for_tools(&mut graphics.renderer, tools)?;
+        graphics.tools = Some(list);
+        Ok(())
+    }
+
+    pub fn hide_tools(&mut self) {
+        if let Some(graphics) = &mut self.graphics {
+            graphics.tools = None;
+        }
+    }
+
+    /// The whole window with the last picture in it. `None` without tools.
+    pub fn draw_window_picture(&mut self) -> Result<Option<Picture>> {
+        let size = (self.platform.window_width(), self.platform.window_height());
+        let graphics = self.graphics.as_mut().ok_or_else(captures::no_renderer)?;
+        let Some(tools) = &graphics.tools else {
+            return Ok(None);
+        };
+        graphics.renderer.draw_window(tools, size)?;
+        graphics.renderer.read_window()
     }
 
     /// What every scene of this moment is asked for with.
@@ -188,6 +247,9 @@ impl Runtime {
     }
 
     pub(super) fn draw_frame(&mut self) -> Result<()> {
+        if self.graphics.is_none() {
+            return Ok(());
+        }
         let scene = self
             .world
             .service_mut::<RenderExtractor>()
@@ -213,12 +275,24 @@ impl Runtime {
         self.give_picture_to_recording()
     }
 
+    /// Over nothing, for a loading screen.
+    pub(super) fn draw_ui_alone(&mut self) -> Result<()> {
+        if self.graphics.is_none() || self.is_minimized() {
+            return Ok(());
+        }
+        self.draw_and_show(RenderScene::default())
+            .or_else(|error| self.reopen_graphics(error))
+    }
+
     fn draw_and_show(&mut self, scene: RenderScene) -> Result<()> {
-        let size = self.picture_size();
+        let size = (self.platform.window_width(), self.platform.window_height());
         self.draw(scene)?;
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
+        if let Some(tools) = &graphics.tools {
+            graphics.renderer.draw_window(tools, size)?;
+        }
         let window = graphics.window.as_mut().map(|window| (window, size));
         graphics.renderer.end_frame(window)
     }
@@ -226,6 +300,7 @@ impl Runtime {
     /// The scene with the UI over it, into the picture alone.
     fn draw(&mut self, mut scene: RenderScene) -> Result<()> {
         let size = self.picture_size();
+        let shows_game = !self.viewer_camera().enabled;
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
@@ -233,7 +308,10 @@ impl Runtime {
         let videos = ui.videos.pictures();
         ui.textures
             .upload(&mut graphics.renderer, &mut ui.world, videos)?;
-        scene.ui = self.ui.world.draw_list().clone();
+        scene.selected_entity_ids.clone_from(&graphics.outlined);
+        if shows_game {
+            scene.ui = self.ui.world.draw_list().clone();
+        }
         graphics.pictures += 1;
         graphics.last_camera = Some(scene.camera);
         graphics.renderer.draw(&scene, &self.assets, size)

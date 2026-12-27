@@ -12,6 +12,7 @@ use plana_world::scene::edits::{EditKind, EntityEdits, SceneEditSet};
 use plana_world::world::World;
 
 use super::history::kind_of;
+use super::paths::find_readable_file;
 use crate::EditorCommands;
 use crate::command::EditorCommand;
 use crate::unsaved::WorkLostBy;
@@ -95,28 +96,9 @@ struct Load {
     path: String,
 }
 
-fn check_can_read(commands: &EditorCommands, path: &str) -> Result<()> {
-    if commands
-        .runtime()
-        .files()
-        .find_mounted_loose_file(path)
-        .is_some()
-    {
-        return Ok(());
-    }
-    Err(Error::new(
-        ErrorCode::NotFound,
-        format!(
-            "'{path}' is not an existing file inside a VFS mount; pass a logical path such as \
-             'engine://scenes/<name>.scene.json' or 'game://scenes/<name>.scene.json' (absolute and '..' paths are \
-             rejected)"
-        ),
-    ))
-}
-
 fn load(commands: &mut EditorCommands, params: Load) -> Result<Json> {
     let path = params.path;
-    check_can_read(commands, &path)?;
+    find_readable_file(commands.runtime(), &path)?;
     commands.check_no_work_lost(WorkLostBy::OpeningAnotherScene)?;
     commands.runtime_mut().load_scene(&path)?;
     let runtime = commands.runtime();
@@ -337,11 +319,11 @@ struct Recover {
 fn recover(commands: &mut EditorCommands, params: Recover) -> Result<Json> {
     match params.action.as_str() {
         "discard" => {
-            commands.kept_edits().discard_leftover()?;
+            commands.kept_edits_mut().discard_leftover()?;
             Ok(json_object! { "Discarded": true })
         }
         "put_off" => {
-            commands.kept_edits().put_off_leftover()?;
+            commands.kept_edits_mut().put_off_leftover()?;
             Ok(json_object! { "PutOff": true })
         }
         _ => commands.restore_kept_edits(),
