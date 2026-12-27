@@ -14,7 +14,7 @@ use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
-use plana_world::world::params::{Res, Sender, SrvMut, Taker, TickRandom};
+use plana_world::world::params::{Res, ResMut, Sender, SrvMut, Taker, TickRandom};
 use plana_world::world::{Commands, Request, Service, TuningOwner, World};
 use plana_world::{Component, Reflect, Resource};
 
@@ -294,4 +294,41 @@ fn the_work_of_a_query_follows_the_smallest_pool() {
             .get("Components")
             .contains("Transform")
     );
+}
+
+#[test]
+fn a_component_and_a_resource_of_one_name_are_two_things() {
+    /// What the player carries
+    #[derive(Clone, Debug, Reflect, Component)]
+    struct Bag {
+        count: u32,
+    }
+    mod shown {
+        use plana_world::Resource;
+
+        #[derive(Clone, Debug, Default, Resource)]
+        pub struct Bag {
+            pub count: u32,
+        }
+    }
+    fn show_bag(bags: Query<&Bag>, mut shown: ResMut<shown::Bag>) {
+        shown.count = bags.iter().map(|bag| bag.count).sum();
+    }
+    fn fill_bag(mut bags: Query<&mut Bag>) {
+        bags.iter_mut().for_each(|bag| bag.count += 1);
+    }
+    let mut world = World::new(1);
+    world.register::<Bag>();
+    world.set_resource(shown::Bag::default());
+    let bag = world.spawn("bag");
+    world.insert(bag, Bag { count: 1 });
+    let mut scheduler = Scheduler::default();
+    scheduler.add(SystemStage::Gameplay, show_bag);
+    scheduler.add(SystemStage::Gameplay, fill_bag);
+    scheduler
+        .run_stage(SystemStage::Gameplay, &mut world)
+        .unwrap();
+    assert_eq!(world.resource::<shown::Bag>().unwrap().count, 2);
+    let written = scheduler.written_components(SystemStage::Gameplay);
+    assert_eq!(written.into_iter().collect::<Vec<_>>(), ["Bag"]);
 }

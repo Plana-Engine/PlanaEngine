@@ -262,7 +262,7 @@ impl Runtime {
     pub fn game_name(&self) -> &str {
         self.game.as_ref().map_or("", |game| game.name())
     }
-    pub fn files(&self) -> &FileSystem {
+    pub fn files(&self) -> &Arc<FileSystem> {
         &self.files
     }
     pub fn assets(&self) -> &AssetManager {
