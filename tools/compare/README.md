@@ -77,9 +77,12 @@ The scripts leave out what the C++ mixer does wrong: with several streams open, 
 The commands of agents: written plays and random ones of someone who edits, undoes, saves and plays a small scene, with the answers and the files that come out (`plana` is that of the C++ checkout):
 
 ```
-cargo build -p plana_compare --example agent
+cargo build -p plana_compare --example agent && cargo build -p plana_cooker
 python3 -B tools/compare/compare_agent.py --cpp <that checkout>/build/headless-debug/bin/plana --random 40
 ```
+
+`agent_content_cases.py` holds the requests about materials, particle effects, playtests, captures and imports.
+What remains there comes from one fault of C++: a material that got the values it had, or whose change was undone, counts as changed and makes undo steps without a change.
 
 How fast both do the same steps with 100,000 entities (release builds, so the checkout is configured as headless-release):
 

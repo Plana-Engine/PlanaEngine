@@ -114,10 +114,13 @@ impl Runtime {
         self.put_input_into_drawn_camera(&input, ticks.alpha);
         // The first tick poses the characters and spawns what the scene file does not hold: the player's character.
         if self.simulation.ticked_since_load {
+            self.request_drawn_frame(span);
             self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
         }
         self.update_ui(span.sec);
         self.times.lap(SystemStage::Extract);
+        self.draw_frame()?;
+        self.times.lap(SystemStage::Render);
 
         self.note_frame_time();
         self.stats.frames += 1;
@@ -143,7 +146,8 @@ impl Runtime {
         }
     }
 
-    fn is_minimized(&self) -> bool {
+    /// Nothing is drawn meanwhile.
+    pub fn is_minimized(&self) -> bool {
         self.config.has_window()
             && (self.platform.window_width() == 0 || self.platform.window_height() == 0)
     }
@@ -151,6 +155,15 @@ impl Runtime {
     fn advance_clock(&mut self) -> FrameSpan {
         let now = Instant::now();
         let measured = now.duration_since(std::mem::replace(&mut self.pace.last_frame, now));
+        if let Some(recording) = &mut self.frame_recording {
+            if self.config.has_window() {
+                recording.wait_for_next_frame();
+            }
+            return FrameSpan {
+                sec: recording.frame_sec,
+                deterministic: true,
+            };
+        }
         match self.config.fixed_frame_sec() {
             Some(sec) => {
                 if let Some(game) = &mut self.multiplayer {

@@ -9,6 +9,7 @@ mod frames;
 mod game_build;
 mod game_flow;
 mod game_library;
+mod graphics;
 mod input_log;
 mod material_edits;
 mod multiplayer;

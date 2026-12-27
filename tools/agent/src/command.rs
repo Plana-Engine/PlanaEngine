@@ -107,6 +107,12 @@ impl EditorCommand {
         }
     }
 
+    #[must_use]
+    pub(crate) fn only_for_editor(mut self) -> Self {
+        self.for_editor_only = true;
+        self
+    }
+
     /// Describes a parameter by what the world of this game holds, such as the names of its component types.
     #[must_use]
     pub(crate) fn with_parameter_schema(mut self, key: &str, schema: Json) -> Self {

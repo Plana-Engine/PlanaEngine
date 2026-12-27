@@ -12,6 +12,7 @@ mod game_packages;
 mod gltf;
 mod humanoid;
 mod ies;
+mod imports;
 mod material_files;
 mod mesh_lods;
 mod mesh_tangents;
