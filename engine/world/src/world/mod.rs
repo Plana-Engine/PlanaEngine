@@ -54,7 +54,8 @@ const DEFAULT_SEED: u64 = 0x504C_414E_415F_5732;
 
 pub struct World {
     pub scene_name: String,
-    pub required_game_module: String,
+    /// The game that the scene cannot be played without.
+    pub required_game_module: Option<String>,
     pub prefabs: PrefabLibrary,
     entities: Entities,
     pools: Table<dyn AnyPool>,
@@ -82,7 +83,7 @@ impl World {
     pub fn new(seed: u64) -> Self {
         let mut world = Self {
             scene_name: String::from("untitled"),
-            required_game_module: String::new(),
+            required_game_module: None,
             prefabs: PrefabLibrary::default(),
             entities: Entities::new(seed),
             pools: Table::default(),
@@ -682,7 +683,7 @@ impl World {
         }
         json_object! {
             "SceneName": &self.scene_name,
-            "RequiredGameModule": &self.required_game_module,
+            "RequiredGameModule": self.required_game_module.as_deref(),
             "RandomSeed": self.entities.seed,
             "LocalPeer": self.entities.local_peer,
             "UuidCounter": self.uuid_counter(),

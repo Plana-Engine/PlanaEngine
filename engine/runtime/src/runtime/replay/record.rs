@@ -127,7 +127,7 @@ impl Runtime {
                 let problem = error.message;
                 error!("Input recording starts from an empty scene: {problem}");
                 EditedScene {
-                    scene: empty_scene("", ""),
+                    scene: empty_scene("", None),
                     instance_edits: SceneEditSet::default(),
                     skipped: Vec::new(),
                 }

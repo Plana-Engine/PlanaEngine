@@ -5,7 +5,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::names::describe_unknown_name;
-use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
+use plana_core::reflect::{FieldFilter, NamedEnum, Reflect, TypeInfo};
 use plana_runtime::runtime::Runtime;
 use plana_world::components::Tag;
 use plana_world::entity::EntityId;
@@ -84,11 +84,18 @@ fn known_parts() -> Vec<&'static str> {
         .collect()
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+#[named_enum(snake_case)]
+enum QueriedWorld {
+    #[default]
+    Game,
+    Ui,
+}
+
 #[derive(Clone, Debug, Reflect)]
 struct Query {
     /// ui: the entities of the open UI screens
-    #[field(default = "game".to_owned(), one_of("game", "ui"))]
-    world: String,
+    world: QueriedWorld,
     /// Only entities that have all of these
     with_components: Vec<String>,
     /// Only entities that have none of these
@@ -170,10 +177,9 @@ fn describe_resources(world: &World) -> Json {
 
 fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
     let runtime = commands.runtime();
-    let world = if params.world == "ui" {
-        runtime.ui().world()
-    } else {
-        &runtime.world
+    let world = match params.world {
+        QueriedWorld::Game => &runtime.world,
+        QueriedWorld::Ui => runtime.ui().world(),
     };
     let required = find_pools(world, &params.with_components).context("WithComponents")?;
     let excluded = find_pools(world, &params.without_components).context("WithoutComponents")?;
