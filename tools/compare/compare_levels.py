@@ -41,7 +41,7 @@ def levels() -> dict[str, dict[str, Any]]:
 
 
 def link_content(folder: Path, engine: Path) -> None:
-    """The content of this checkout with what is cooked in the C++ one: both cook to the same bytes."""
+    """The content of this checkout with what is cooked in the C++ one."""
     for content in ("content", *(f"games/{game}/content" for game in ("showcase", "template_3d", *SAMPLES))):
         (folder / content).mkdir(parents=True, exist_ok=True)
         for entry in (folder / content).iterdir():

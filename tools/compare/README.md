@@ -56,7 +56,8 @@ python3 -B tools/compare/compare_pictures.py                                # or
 ```
 
 Whole levels of the engine and the games, from their own camera or from a view that `--levels <file>` names (`from`, `to`, `fov_y_deg`, `ticks`; the names are those of `levels()` in the program).
-Both sides read the assets that are cooked in the C++ checkout, as the Rust cooker rounds HDR pictures and reads the shade colors of VRM 0.x differently on purpose:
+Both sides read the assets that are cooked in the C++ checkout, as the Rust cooker rounds HDR pictures and reads the shade colors of VRM 0.x differently on purpose.
+Cook them with the Rust cooker, its own models of characters too: C++ cooks skirts and coats for its cloth physics, and Rust then draws them wrong:
 
 ```
 python3 -B tools/compare/build_cpp.py --levels <that checkout> && cargo build --release -p plana_compare --example levels
