@@ -397,9 +397,6 @@ impl World {
     pub fn remove<T: Component<Key = Open>>(&mut self, entity: EntityId) {
         self.take_off::<T>(entity);
     }
-    pub fn remove_with<T: Component>(&mut self, _key: &T::Key, entity: EntityId) {
-        self.take_off::<T>(entity);
-    }
     /// The component, added with its default when it is missing.
     pub fn get_or_add<T: Component<Key = Open>>(&mut self, entity: EntityId) -> T::Write<'_> {
         if !self.has::<T>(entity) {

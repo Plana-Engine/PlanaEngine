@@ -242,9 +242,6 @@ impl Connection {
         std::mem::take(&mut self.states)
     }
 
-    pub fn has_sent_everything(&self) -> bool {
-        self.outgoing.is_empty()
-    }
     pub fn stats(&self) -> &ConnectionStats {
         &self.stats
     }

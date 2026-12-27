@@ -8,7 +8,7 @@ use plana_core::math::Vec2;
 use plana_editor::shell_view::EditorShell;
 use plana_platform::input::KeyCode;
 
-use crate::yard::Yard;
+use crate::yard::{POST, Yard};
 
 impl Yard {
     /// With what the Editor adds to the last status.
@@ -106,4 +106,26 @@ fn the_panels_are_in_the_picture_that_an_agent_takes() {
     };
     assert!(differs_in(tab.min_pixels, tab.min_pixels + tab.size_pixels));
     assert!(!differs_in(Vec2::ZERO, Vec2::new(600.0, 24.0)));
+}
+
+#[test]
+fn reflections_are_captured_again_when_the_scene_is_edited() {
+    let Some(mut yard) = Yard::drawing() else {
+        return;
+    };
+    let captures = |yard: &mut Yard| {
+        yard.step(20);
+        let report = yard.commands.runtime().inspect_part("render").unwrap();
+        report.get("ReflectionProbes").get("Captures").as_u64()
+    };
+    let probe = json_object! { "ReflectionProbe": json_object! {} };
+    yard.run(
+        "entity_spawn",
+        json_object! { "Name": "Probe", "Components": probe },
+    );
+    let before = captures(&mut yard);
+    assert!(before > Some(0));
+    assert_eq!(captures(&mut yard), before);
+    yard.move_to(POST, 3.0);
+    assert!(captures(&mut yard) > before);
 }
