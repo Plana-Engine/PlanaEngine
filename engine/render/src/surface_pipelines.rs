@@ -6,7 +6,10 @@ use std::sync::Arc;
 use plana_core::error::{Result, ResultContext};
 use plana_platform::files::Files;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, wgpu};
-use wgpu::{BlendState, ColorTargetState, CompareFunction, Face, TextureFormat};
+use wgpu::{
+    BlendState, ColorTargetState, CompareFunction, Face, StencilFaceState, StencilOperation,
+    StencilState, TextureFormat,
+};
 
 use crate::geometry::SURFACE_VERTICES;
 
@@ -48,6 +51,28 @@ pub fn depth_state(write: bool) -> wgpu::DepthStencilState {
         depth_compare: Some(CompareFunction::LessEqual),
         stencil: wgpu::StencilState::default(),
         bias: wgpu::DepthBiasState::default(),
+    }
+}
+
+/// In the stencil where hair is the nearest surface.
+pub const HAIR_MARK: u32 = 1;
+
+pub fn stencil(
+    compare: CompareFunction,
+    pass_op: StencilOperation,
+    write_mask: u32,
+) -> StencilState {
+    let side = StencilFaceState {
+        compare,
+        fail_op: StencilOperation::Keep,
+        depth_fail_op: StencilOperation::Keep,
+        pass_op,
+    };
+    StencilState {
+        front: side,
+        back: side,
+        read_mask: 0xff,
+        write_mask,
     }
 }
 
@@ -156,14 +181,37 @@ impl SurfacePipelines {
 
 /// The surface code of the games. A piece that cannot be used is drawn as an ordinary surface.
 pub struct SurfaceShaders {
+    /// For all shaders here.
+    define: Option<&'static str>,
     pub ordinary: SurfacePipelines,
+    /// Where the stencil has `HAIR_MARK`, whatever the depth.
+    pub through_hair: SidedPipelines,
     custom: HashMap<Arc<str>, Option<SurfacePipelines>>,
 }
 
 impl SurfaceShaders {
-    pub fn new(gpu: &Gpu) -> Result<Self> {
+    pub fn new(gpu: &Gpu, define: Option<&'static str>) -> Result<Self> {
+        let ordinary = ShaderName {
+            define,
+            ..ShaderName::from("PbrLit")
+        };
+        let transparent = SurfaceUse::Transparent.recipe(&ordinary);
+        let where_marked = transparent
+            .depth
+            .clone()
+            .map(|state| wgpu::DepthStencilState {
+                depth_compare: Some(CompareFunction::Always),
+                stencil: stencil(CompareFunction::Equal, StencilOperation::Keep, 0),
+                ..state
+            });
+        let through_hair = RenderRecipe {
+            depth: where_marked,
+            ..transparent
+        };
         Ok(Self {
-            ordinary: SurfacePipelines::new(gpu, &"PbrLit".into())?,
+            define,
+            through_hair: SidedPipelines::new(gpu, &through_hair)?,
+            ordinary: SurfacePipelines::new(gpu, &ordinary)?,
             custom: HashMap::new(),
         })
     }
@@ -171,7 +219,7 @@ impl SurfaceShaders {
     /// Builds the code at a content path if it is not known yet.
     pub fn prepare(&mut self, gpu: &Gpu, files: &dyn Files, path: &Arc<str>) {
         if !self.custom.contains_key(path) {
-            let built = build_custom(gpu, files, path)
+            let built = build_custom(gpu, files, path, self.define)
                 .inspect_err(|error| log::error!("{error}"))
                 .ok();
             self.custom.insert(Arc::clone(path), built);
@@ -184,11 +232,19 @@ impl SurfaceShaders {
     }
 }
 
-fn build_custom(gpu: &Gpu, files: &dyn Files, path: &str) -> Result<SurfacePipelines> {
+fn build_custom(
+    gpu: &Gpu,
+    files: &dyn Files,
+    path: &str,
+    define: Option<&'static str>,
+) -> Result<SurfacePipelines> {
     let code = files.read(path)?;
     let code = String::from_utf8_lossy(&code);
     let source = format!("import PbrLit;\n#line 1 \"{path}\"\n{code}\n{CUSTOM_ENTRY_POINTS}");
-    let shader = gpu.write_shader(path, &source)?;
+    let shader = ShaderName {
+        define,
+        ..gpu.write_shader(path, &source)?
+    };
     SurfacePipelines::new(gpu, &shader).context(format_args!("The surface shader '{path}'"))
 }
 

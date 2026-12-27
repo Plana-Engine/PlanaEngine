@@ -4,7 +4,7 @@
 use plana_core::error::Result;
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, TargetTexture};
-use wgpu::{CompareFunction, Face, StencilFaceState, StencilOperation, StencilState};
+use wgpu::{CompareFunction, Face, StencilOperation};
 
 use super::surfaces::{SurfaceDraws, SurfaceTargets};
 use super::{SharedGroups, color_attachment};
@@ -14,18 +14,15 @@ use crate::gpu_types::{
     PbrPushConstants,
 };
 use crate::instances::SingleDraw;
-use crate::surface_pipelines::{SidedPipelines, SurfaceUse};
+use crate::surface_pipelines::{HAIR_MARK, SidedPipelines, SurfaceUse, stencil};
 use crate::toon::ToonPasses;
 
 const OWN_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-/// In the stencil where hair is the nearest surface.
-const HAIR_MARK: u32 = 1;
 
 pub struct Toon {
     own_depth: RenderPipeline,
     hair_mark: RenderPipeline,
     outline: RenderPipeline,
-    through_hair: SidedPipelines,
 }
 
 /// Each is made when a frame first needs it.
@@ -50,21 +47,6 @@ impl ToonTargets {
     }
 }
 
-fn stencil(compare: CompareFunction, pass_op: StencilOperation, write_mask: u32) -> StencilState {
-    let side = StencilFaceState {
-        compare,
-        fail_op: StencilOperation::Keep,
-        depth_fail_op: StencilOperation::Keep,
-        pass_op,
-    };
-    StencilState {
-        front: side,
-        back: side,
-        read_mask: 0xff,
-        write_mask,
-    }
-}
-
 fn depth_constants() -> PbrPushConstants {
     PbrPushConstants {
         pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
@@ -85,15 +67,6 @@ impl Toon {
             stencil: stencil(CompareFunction::Always, StencilOperation::Replace, 0xff),
             ..state
         });
-        let through_hair = recipe(SurfaceUse::Transparent);
-        let where_marked = through_hair
-            .depth
-            .clone()
-            .map(|state| wgpu::DepthStencilState {
-                depth_compare: Some(CompareFunction::Always),
-                stencil: stencil(CompareFunction::Equal, StencilOperation::Keep, 0),
-                ..state
-            });
         Ok(Self {
             own_depth: gpu.render_pipeline(&RenderRecipe {
                 depth: own_depth,
@@ -113,13 +86,6 @@ impl Toon {
                 },
                 ..recipe(SurfaceUse::Lit)
             })?,
-            through_hair: SidedPipelines::new(
-                gpu,
-                &RenderRecipe {
-                    depth: where_marked,
-                    ..through_hair
-                },
-            )?,
         })
     }
 
@@ -215,13 +181,14 @@ impl Toon {
         );
     }
 
-    /// Eyes and brows, faintly, where hair lies over them. `SurfaceTargets::reactive` has to be cleared before.
+    /// Eyes and brows, faintly, where hair lies over them, with `Surfaces::through_hair`. `SurfaceTargets::reactive` has to be cleared before.
     pub fn record_eyes_through_hair(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         shared: &SharedGroups,
         draws: &SurfaceDraws<'_>,
         surfaces: &SurfaceTargets,
+        pipelines: &SidedPipelines,
     ) {
         let mut shown: Vec<_> = draws
             .instances
@@ -249,7 +216,7 @@ impl Toon {
                 pass_alpha_scale: draw.opacity_through_hair.min(1.0),
                 ..Default::default()
             };
-            let pipeline = self.through_hair.get(draw.is_double_sided);
+            let pipeline = pipelines.get(draw.is_double_sided);
             draws.draw_single(&mut pass, shared, pipeline, draw, constants);
         }
     }

@@ -432,12 +432,7 @@ impl Instances {
             shaders: HashMap::new(),
         };
         for (index, object) in (0..).zip(&source.scene.objects) {
-            let first = filler.instances.data.len() as u32;
             filler.add_object(index, object);
-            if source.scene.selected_entity_ids.contains(&object.entity_id) {
-                let end = filler.instances.data.len() as u32;
-                filler.instances.selected.extend(first..end);
-            }
         }
         filler.instances
     }
@@ -709,6 +704,9 @@ impl Filler<'_> {
             distance_squared: bounds.center.dot(bounds.center),
             order: (prepared.index, part_index),
         };
+        if drawn.group.is_none() && scene.selected_entity_ids.contains(&object.entity_id) {
+            instances.selected.push(draw.instance);
+        }
         instances.data.push(instance);
         instances.vertex_counts.push(lod.vertex_count);
         let is_single = draw.is_transparent

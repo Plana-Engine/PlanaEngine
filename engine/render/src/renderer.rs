@@ -264,8 +264,9 @@ impl Renderer {
         instances.place_deformed(self.deform.reserve(gpu, geometry, moved_count)?);
         self.deform
             .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
+        let mode = scene.post_process.visualization_mode;
         self.surfaces
-            .prepare(gpu, manager.files().as_ref(), &instances);
+            .prepare(gpu, manager.files().as_ref(), &instances, mode)?;
         lights.order.apply_to(&mut instances.data);
         let transparent = instances.transparent();
         let looks_behind = transparent.iter().any(|draw| draw.custom_shader.is_some());
@@ -402,6 +403,7 @@ impl Renderer {
             culling: &self.culling,
             instances: &instances,
             has_late: culls_hidden,
+            mode,
         };
         let targets = &self.targets.surfaces;
         self.surfaces
@@ -522,8 +524,13 @@ impl Renderer {
             targets.clear_reactive(&mut encoder);
         }
         if toon_passes.eyes_through_hair {
-            self.toon
-                .record_eyes_through_hair(&mut encoder, &of_view, &draws, targets);
+            self.toon.record_eyes_through_hair(
+                &mut encoder,
+                &of_view,
+                &draws,
+                targets,
+                self.surfaces.through_hair(mode),
+            );
         }
         if looks_behind {
             targets.copy_behind(&mut encoder);
