@@ -42,7 +42,6 @@ fn constants_of(scene: &RenderScene, view: &FrameView) -> ScreenOcclusionPushCon
     let occlusion = &scene.post_process.ambient_occlusion;
     let advanced = &scene.post_process.advanced;
     let camera = &view.camera;
-    let shape = camera.view_shape();
     let to_sun = camera
         .camera_relative_view()
         .transform_direction(view.to_sun);
@@ -51,6 +50,7 @@ fn constants_of(scene: &RenderScene, view: &FrameView) -> ScreenOcclusionPushCon
     let contact_length_m = scene.environment.contact_shadow_length_m;
     let flag = |set, flag| if set { flag } else { 0 };
     ScreenOcclusionPushConstants {
+        screen: view.screen_shape(),
         flags: flag(occlusion.enabled, SCREEN_OCCLUSION_FLAG_AO)
             | flag(contact_length_m > 0.0, SCREEN_OCCLUSION_FLAG_CONTACT),
         noise_frame: if scene.post_process.anti_aliasing == AntiAliasingMode::Taa {
@@ -58,15 +58,6 @@ fn constants_of(scene: &RenderScene, view: &FrameView) -> ScreenOcclusionPushCon
         } else {
             0
         },
-        inverse_resolution: view.inverse_size(),
-        jitter_ndc: view.jitter_ndc.to_array(),
-        near_plane: camera.near_plane_m,
-        far_plane: camera.far_plane_m,
-        half_slope_x: shape.half_slope.x,
-        half_slope_y: shape.half_slope.y,
-        half_offset_x: shape.half_offset.x,
-        half_offset_y: shape.half_offset.y,
-        orthographic: u32::from(camera.is_orthographic()),
         ao_radius_m: occlusion.radius_m,
         ao_falloff_range: occlusion.falloff_range_fraction,
         ao_power: occlusion.power_exponent,

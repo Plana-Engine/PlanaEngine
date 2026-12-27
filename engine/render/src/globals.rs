@@ -5,7 +5,7 @@ use std::f32::consts::FRAC_1_PI;
 use plana_core::math::{Mat4, Vec2, Vec3, WorldPosition};
 
 use crate::camera::{Camera, Projection};
-use crate::gpu_types::{GpuSceneGlobals, SKY_TABLE_LIGHT, columns};
+use crate::gpu_types::{GpuSceneGlobals, SKY_TABLE_LIGHT, ScreenShape, columns};
 use crate::passes::sky_light::SkyLight;
 use crate::scene::RenderScene;
 use crate::settings::{AntiAliasingMode, WORLD_PATTERN_PERIOD_M};
@@ -36,6 +36,20 @@ impl FrameView {
     pub fn inverse_size(&self) -> [f32; 2] {
         let (width, height) = self.size;
         [1.0 / width as f32, 1.0 / height as f32]
+    }
+
+    pub fn screen_shape(&self) -> ScreenShape {
+        let camera = &self.camera;
+        let shape = camera.view_shape();
+        ScreenShape {
+            inverse_resolution: self.inverse_size(),
+            jitter_ndc: self.jitter_ndc.to_array(),
+            half_slope: shape.half_slope.to_array(),
+            half_offset: shape.half_offset.to_array(),
+            near_plane: camera.near_plane_m,
+            far_plane: camera.far_plane_m,
+            orthographic: u32::from(camera.is_orthographic()),
+        }
     }
 }
 

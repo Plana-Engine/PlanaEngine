@@ -110,26 +110,17 @@ fn constants_of(
     let settings = &scene.post_process.screen_reflections;
     let advanced = &scene.post_process.advanced;
     let camera = &view.camera;
-    let shape = camera.view_shape();
     let moved = camera.world_origin.offset_from(view.previous.camera);
     let output = output.texture.size();
     ScreenReflectionPushConstants {
+        screen: view.screen_shape(),
         has_history: 1,
         step_count: step_count(settings.quality),
         noise_frame: view.temporal_frame % 64,
         max_roughness: settings.max_roughness.clamp(0.0, 1.0),
-        depth_inverse_resolution: view.inverse_size(),
         output_inverse_resolution: [1.0 / output.width as f32, 1.0 / output.height as f32],
-        near_plane: camera.near_plane_m,
-        far_plane: camera.far_plane_m,
-        half_slope_x: shape.half_slope.x,
-        half_slope_y: shape.half_slope.y,
-        half_offset_x: shape.half_offset.x,
-        half_offset_y: shape.half_offset.y,
-        orthographic: u32::from(camera.is_orthographic()),
         max_distance_m: settings.max_distance_m.max(0.0),
         thickness_m: settings.thickness_m.max(0.0),
-        jitter_ndc: view.jitter_ndc.to_array(),
         camera_origin_delta: moved.to_f32().extend(0.0).to_array(),
         refine_step_count: advanced.screen_reflection_refine_steps.min(16),
         screen_edge_fade: advanced.screen_reflection_edge_fade_fraction.max(0.001),
