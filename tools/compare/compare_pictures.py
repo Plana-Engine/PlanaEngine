@@ -94,6 +94,8 @@ def scenes() -> dict[str, Scene]:
                 {"mesh": BOX, "position": [1.4, 0.1, 0.0], "scale": [0.4, 0.5, 0.4], "tint": [0.8, 0.2, 0.1, 1]},
             ],
         ),
+        "glass_reflections": kit("pbr_material_kit", 12, 2.2, 0.9)
+        | {"effects": ["screen_reflections"], "frames": 8},
         "toon_morphed": scene(
             [0.1, 1.42, -0.62],
             [-0.1, -0.05, 1],

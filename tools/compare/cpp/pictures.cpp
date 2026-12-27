@@ -86,7 +86,10 @@ void TurnOffEffects(render::RenderScene& Scene, const core::Json& Effects) {
     if (!Has("contact_shadows")) {
         Scene.Environment.ContactShadowLengthM = 0.0f;
     }
-    if (!Has("screen_reflections")) {
+    if (Has("screen_reflections")) {
+        // They come from the averaged picture.
+        Post.AntiAliasing = render::AntiAliasingMode::Taa;
+    } else {
         Post.ScreenReflections.Quality = render::ScreenReflectionQuality::Off;
     }
     Post.AmbientOcclusion.Enabled = Has("ambient_occlusion");

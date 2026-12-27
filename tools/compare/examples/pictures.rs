@@ -56,7 +56,10 @@ fn turn_off_effects(scene: &mut RenderScene, effects: &Json) {
     if !has("contact_shadows") {
         scene.environment.contact_shadow_length_m = 0.0;
     }
-    if !has("screen_reflections") {
+    if has("screen_reflections") {
+        // They come from the averaged picture.
+        post.anti_aliasing = AntiAliasingMode::Taa;
+    } else {
         post.screen_reflections.quality = ScreenReflectionQuality::Off;
     }
     post.ambient_occlusion.enabled = has("ambient_occlusion");

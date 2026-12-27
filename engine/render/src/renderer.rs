@@ -282,10 +282,15 @@ impl Renderer {
             .last_picture()
             .filter(|_| ScreenReflections::is_wanted(scene));
         globals.has_screen_reflection = u32::from(reflected_picture.is_some());
+        let glass_reflects = reflected_picture.is_some() && !transparent.is_empty();
+        globals.has_reflection_depth = u32::from(glass_reflects);
         let toon = &scene.toon.shading;
         let toon_passes = ToonPasses::of_frame(toon, &instances);
         fill_toon_globals(&mut globals, toon, toon_passes, size.1);
         self.toon_images.update(gpu, &scene.toon.ramp_rows);
+        if glass_reflects {
+            self.targets.surfaces.prepare_reflector_depth(gpu, size);
+        }
         self.targets.toon.prepare(gpu, size, toon_passes);
         let has_toon = instances.toon_count > 0;
         self.sun_shadows.set_marks_characters(gpu, has_toon);
@@ -472,8 +477,21 @@ impl Renderer {
         if let Some(last_picture) = reflected_picture {
             self.surfaces
                 .record_normal_roughness(&mut encoder, &before_view, &draws, targets);
+            let glass_depth = targets.reflector_depth.as_ref();
+            let glass_depth = glass_depth.filter(|_| glass_reflects);
+            if let Some(glass_depth) = glass_depth {
+                self.surfaces.record_glass_normal_roughness(
+                    &mut encoder,
+                    &before_view,
+                    &draws,
+                    targets,
+                    glass_depth,
+                    &transparent,
+                );
+                lighting.push(("ReflectionDepth", (&glass_depth.read_view).into()));
+            }
             let inputs = ReflectionInputs {
-                depth,
+                depth: glass_depth.map_or(depth, |glass| &glass.read_view),
                 normal_roughness: &targets.normal_roughness.read_view,
                 last_picture,
             };
