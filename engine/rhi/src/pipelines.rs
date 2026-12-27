@@ -528,7 +528,7 @@ impl Gpu {
                     targets: recipe.targets,
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache: self.pipeline_cache(),
             });
         Ok(reads.with(pipeline))
     }
@@ -544,7 +544,7 @@ impl Gpu {
                 module: &module.module,
                 entry_point: Some(entry.name),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                cache: None,
+                cache: self.pipeline_cache(),
             });
         Ok(reads.with(pipeline))
     }

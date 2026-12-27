@@ -80,6 +80,7 @@ fn make_renderer() -> Option<Renderer> {
             shader_folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("shaders"),
             cache_folder: Path::new(env!("CARGO_TARGET_TMPDIR")).join("shader_cache"),
         },
+        pipeline_cache_file: None,
     };
     match Gpu::open(config) {
         Ok(gpu) => Some(Renderer::new(gpu).unwrap()),

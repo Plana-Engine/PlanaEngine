@@ -216,6 +216,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let gpu = Gpu::open(GpuConfig {
         validation: true,
         shaders,
+        pipeline_cache_file: None,
     })?;
     let mut renderer = Renderer::new(gpu)?;
     for (name, from) in scenes.members() {
