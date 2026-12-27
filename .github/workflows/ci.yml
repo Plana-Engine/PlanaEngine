@@ -253,6 +253,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.windows) }}
     env: &windows-env
+      PRESET: ${{ matrix.preset }}
       # The part (1 to SHARDS) of the objects a clang-tidy or compile job builds, empty for the build job.
       OBJECT_SHARD: ${{ matrix.object_shard }}
       SHARDS: ${{ matrix.shards }}
@@ -311,6 +312,19 @@ jobs:
           restore-keys: |
             vcpkg-win-${{ steps.vcpkg-toolchain.outputs.id }}-
             vcpkg-win-
+
+      # vcpkg's clone of the port registry, and the lock file that lets vcpkg use it. Without them every configure
+      # fetches the registry from GitHub, usually in 20 s but now and then in 5 min. vcpkg still compares every port
+      # with vcpkg.json and fetches what the clone lacks.
+      - &windows-vcpkg-registry
+        name: Restore the vcpkg registry
+        id: vcpkg-registry
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~\AppData\Local\vcpkg\registries
+            build/${{ env.PRESET }}/vcpkg_installed/vcpkg/vcpkg-lock.json
+          key: vcpkg-registry-${{ env.PRESET }}-${{ hashFiles('vcpkg.json') }}
 
       - name: Count restored vcpkg archives
         id: vcpkg-archives
@@ -506,6 +520,16 @@ jobs:
           path: ~\AppData\Local\vcpkg\archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
+      - name: Save the vcpkg registry
+        if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && steps.vcpkg-registry.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~\AppData\Local\vcpkg\registries
+            build/${{ env.PRESET }}/vcpkg_installed/vcpkg/vcpkg-lock.json
+          key: ${{ steps.vcpkg-registry.outputs.cache-primary-key }}
+
       - *stop-queue-run
 
   # In the merge queue the debug objects are compiled on several runners; the build job then takes them all from the
@@ -546,6 +570,7 @@ jobs:
       - *windows-ffmpeg
       - *windows-vcpkg-toolchain
       - *windows-vcpkg-restore
+      - *windows-vcpkg-registry
       - *windows-msvc
       - *windows-vcpkg
       - *windows-sccache
@@ -795,6 +820,16 @@ jobs:
             vcpkg-linux-${{ steps.vcpkg-toolchain.outputs.id }}-
             vcpkg-linux-
 
+      # See the Windows job.
+      - name: Restore the vcpkg registry
+        id: vcpkg-registry
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/vcpkg/registries
+            build/${{ matrix.preset }}/vcpkg_installed/vcpkg/vcpkg-lock.json
+          key: vcpkg-registry-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}
+
       - name: Count restored vcpkg archives
         id: vcpkg-archives
         shell: bash
@@ -1001,6 +1036,16 @@ jobs:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
+      - name: Save the vcpkg registry
+        if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && steps.vcpkg-registry.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/vcpkg/registries
+            build/${{ matrix.preset }}/vcpkg_installed/vcpkg/vcpkg-lock.json
+          key: ${{ steps.vcpkg-registry.outputs.cache-primary-key }}
+
       - *stop-queue-run
 
   # See windows-compile.
@@ -1059,9 +1104,9 @@ jobs:
     env: *linux-build-env
     steps: *linux-build-steps
 
-  # The headless-debug tests, dealt to the shards by CTest number: `tests 1/6` runs tests 1, 7, 13, ..., `tests 2/6` runs
-  # 2, 8, 14, .... Lavapipe draws on the runner's 4 CPU cores, so one runner took half an hour for all of them. Tests
-  # tagged [slow] are dealt in turn, so that no shard gets several of them.
+  # The headless-debug tests, dealt to the shards in turn. Lavapipe draws on the runner's 4 CPU cores, so one runner took
+  # half an hour for all of them. The [slow], [gi] and [render] tests are dealt first, each kind on its own, so that no
+  # shard gets many of the long ones.
   linux-debug-tests:
     name: Linux (${{ matrix.preset }}) ${{ matrix.name }}
     needs: [changes, linux-debug-build]
@@ -1119,9 +1164,11 @@ jobs:
         run: |
           numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
           mine=$({
-            numbers -LE '^(slow|repo_checks)$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
-            numbers -L '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
-          } | paste -sd, -)
+            numbers -L '^slow$' -LE '^repo_checks$'
+            numbers -L '^gi$' -LE '^(slow|repo_checks)$'
+            numbers -L '^render$' -LE '^(slow|gi|repo_checks)$'
+            numbers -LE '^(slow|gi|render|repo_checks)$'
+          } | awk -v s="$TEST_SHARD" -v n="$SHARDS" 'NR % n == s % n' | paste -sd, -)
           if [ -z "$mine" ]; then
             echo "::error::The downloaded build lists no tests for this shard."
             exit 1
