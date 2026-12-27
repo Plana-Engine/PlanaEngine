@@ -163,7 +163,7 @@ fn restoring_a_capture_puts_the_camera_the_tuning_and_the_scene_back() {
 
     let metadata = stage.metadata();
     assert_eq!(metadata.get("Scene").as_str(), Some(SCENE));
-    assert_eq!(metadata.get("GameModule").as_str(), Some(""));
+    assert_eq!(metadata.find("GameModule"), Some(&Json::Null));
     assert_eq!(metadata.get("FixedTickHz").as_u32(), Some(60));
     let ticks = stage.engine.commands.runtime().tick();
     assert_eq!(metadata.get("SimTick").as_u64(), Some(ticks));

@@ -172,7 +172,7 @@ fn capture(commands: &mut EditorCommands, params: Capture) -> Result<Json> {
     let mut answer = json_object! {
         "Width": picture.width,
         "Height": picture.height,
-        "Path": file.map(|file| path_text(&file)).unwrap_or_default(),
+        "Path": file.map(|file| path_text(&file)),
         "MeanLuminance": mean_luminance(&picture),
         "CenterPixelRgba": center_pixel(&picture),
         "VisualizationMode": mode.clone(),

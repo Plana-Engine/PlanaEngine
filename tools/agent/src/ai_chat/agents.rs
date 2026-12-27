@@ -56,11 +56,8 @@ impl AiAgent {
             let text = entry.get(key).as_str().filter(|text| !text.is_empty());
             text.map(str::to_owned)
         };
-        let mut commands = entry.get("Commands").elements().iter().map(strings_of);
-        let commands: Vec<_> = commands
-            .by_ref()
-            .filter(|command| !command.is_empty())
-            .collect();
+        let commands = entry.get("Commands").elements().iter().map(strings_of);
+        let commands: Vec<_> = commands.filter(|command| !command.is_empty()).collect();
         let Some(id) = text("Id").filter(|_| !commands.is_empty()) else {
             bail!(r#"every agent needs an "Id" and at least one command in "Commands""#);
         };
