@@ -13,6 +13,7 @@ use plana_core::logging::History;
 use plana_launch::player::report_content_check;
 use plana_platform::disk::path_text;
 use plana_platform::file_system::FileSystem;
+use plana_platform::known_games::{default_list_file, remember_game};
 use plana_runtime::runtime::Runtime;
 use plana_runtime::shader_cooking::cook_shaders;
 
@@ -57,6 +58,13 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         if let Some(output) = &options.task.package {
             return end_task(package_game(folder, output));
         }
+    }
+    if options.edit.editor
+        && let Some(game) = folder.as_ref().filter(|game| game.is_outside)
+        && let Some(list) = default_list_file()
+        && let Err(error) = remember_game(&list, &game.path)
+    {
+        log::warn!("The launcher will not list the game: {}", error.message);
     }
     let opened = folder.as_ref().map(|game| game.open(options.edit.editor));
     let (library, game) = match opened.transpose() {

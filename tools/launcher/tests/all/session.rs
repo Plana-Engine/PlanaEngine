@@ -18,7 +18,7 @@ use plana_platform::download::sha256_hex;
 
 use crate::release;
 
-fn put(file: &Path, text: &str) {
+pub fn put(file: &Path, text: &str) {
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(file, text).unwrap();
 }
@@ -84,16 +84,16 @@ impl ReleaseSource for FolderReleases {
 
 const NONE: [&str; 0] = [];
 
-type Files<'a> = &'a [(&'a str, &'a str)];
+pub type Files<'a> = &'a [(&'a str, &'a str)];
 
-struct Engine {
-    folder: tempfile::TempDir,
+pub struct Engine {
+    pub folder: tempfile::TempDir,
     releases: Arc<FolderReleases>,
-    session: LauncherSession,
+    pub session: LauncherSession,
 }
 
 impl Engine {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let releases = Arc::new(FolderReleases {
             folder: folder.path().join("releases"),
@@ -132,7 +132,7 @@ impl Engine {
         self.offer().latest = release(version);
     }
 
-    fn add_pack(&self, name: &str, files: Files) {
+    pub fn add_pack(&self, name: &str, files: Files) {
         let latest = &mut self.offer().latest;
         let version = latest.version.clone().unwrap();
         let mut archive = tar::Builder::new(flate2::write::GzEncoder::new(
@@ -170,6 +170,19 @@ impl Engine {
         });
     }
 
+    pub fn add_product(&self, name: &str, packs: &[&str]) {
+        self.offer().latest.products.push(ReleaseProduct {
+            name: name.to_owned(),
+            display_name: name.to_owned(),
+            description: String::new(),
+            executable: "plana.exe".to_owned(),
+            game: None,
+            default_scene: String::new(),
+            is_game: false,
+            packs: packs.iter().map(|&pack| pack.to_owned()).collect(),
+        });
+    }
+
     /// Two levels of one game: they share its program.
     fn add_levels(&self) {
         for name in ["ui", "toon"] {
@@ -192,7 +205,7 @@ impl Engine {
         self.session.check_for_update();
         self.session.wait_until_idle();
     }
-    fn update(&mut self) {
+    pub fn update(&mut self) {
         self.session.update(None);
         self.session.wait_until_idle();
     }
@@ -205,7 +218,7 @@ impl Engine {
         self.session.wait_until_idle();
     }
 
-    fn state(&self) -> LauncherState {
+    pub fn state(&self) -> LauncherState {
         self.session.state()
     }
     fn phase(&self) -> LauncherPhase {
@@ -363,6 +376,7 @@ fn a_game_comes_when_the_user_asks_and_goes_when_the_user_removes_it() {
         free_bytes: 0,
         notice: None,
         unsupported_graphics: None,
+        my_games: &[],
     };
     let page = page_json(&engine.state(), context);
     let products = &page["Products"];

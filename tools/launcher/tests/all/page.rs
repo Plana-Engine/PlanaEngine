@@ -24,7 +24,8 @@ fn the_program_knows_every_action_of_the_page() {
     actions.extend(words_after(PAGE, "data-confirm=\""));
     assert!(actions.len() > 15, "{actions:?}");
     for action in actions {
-        let message = format!(r#"{{"Action": "{action}", "Product": "ui"}}"#);
+        let named = r#""Product": "ui", "Folder": "/a", "Name": "a", "DisplayName": "A""#;
+        let message = format!(r#"{{"Action": "{action}", {named}}}"#);
         assert!(PageAction::parse(&message).is_ok(), "{action}");
     }
     let get = PageAction::parse(r#"{"Action": "get", "Product": "ui"}"#);
