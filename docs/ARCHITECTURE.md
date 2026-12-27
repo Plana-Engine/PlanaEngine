@@ -106,7 +106,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::world` | ECS, `SystemScheduler`, scenes, tuning | `core`, `platform` |
 | `plana::physics` | Rapier, character controller, ragdoll | `core`, `platform`, `asset`, `world` |
 | `plana::anim` | Humanoid animation, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
-| `plana::audio` | miniaudio offline mixing | `core`, `platform`, `asset` |
+| `plana::audio` | Mixing without a sound device, HRTF, reverb | `core`, `platform`, `asset` |
 | `plana::video` | AV1 reading and decoding | `core`, `asset` |
 | `plana::net` | Packets, connections, state replication, who is in a multiplayer game | `core`, `platform`, `world` |
 | `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
@@ -303,19 +303,22 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   `NavigationAgent`는 위치를 옮기지 않고 `CharacterMoveInput`만 채웁니다.
 - **AI**: 엔진은 감지와 `.behavior.json` 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
-### 3.5 `plana::ui`, `plana::audio`, `plana::video` (C++ 기준)
+### 3.5 `plana::ui`, `plana_audio`, `plana::video` (`plana_audio` 말고는 C++ 기준)
 - **UI**: 외부 UI 라이브러리 없이 노드가 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라 AI가 같은 도구로 다룹니다.
   게임 `World`와 다른 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 게임이 멈춰도 움직입니다.
   게임과 잇는 길은 둘입니다: `UiBind`가 화면 모델(`GameResource`)을 복사하고, 버튼은 `UiActionRequest`로 다음 틱에 갑니다.
   UI가 쓴 입력은 게임으로 가지 않습니다.
   문자열은 문자열 표 키, 색·글꼴은 이름 붙은 스타일로만 고릅니다(예외: `UiAnimation`의 색 키).
   Editor UI도 같은 구조이고 `UiPurpose`로만 구분하며, 게임이 Editor 모습을 바꾸지 못하게 `engine://` 파일만 읽습니다.
-- **오디오**: 장치 없이 믹싱하고 장치는 듣기만 하며, 게임은 `world::SoundPlayRequest`로만 소리를 냅니다.
+- **오디오**: 장치 없이 틱마다 믹싱하고 장치는 결과를 받아 재생만 하며, 게임은 `SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
-  방향은 `SpatialPanner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest.Headphones`) 머리 전달 함수(HRTF)입니다.
+  믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.
+  `AudioEngine`은 장치를 모르고, 스피커(`plana_platform`의 `Speaker`, SDL3)는 `AudioDevice`로 잇습니다.
+  장치의 시계와 게임의 시계는 조금씩 어긋나므로 `Pacer`가 한 틱에 믹싱할 양을 조절합니다.
+  방향은 `panner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest`의 `headphones`) 머리 전달 함수(HRTF)입니다.
   HRTF만 필요해서 Steam Audio 같은 라이브러리 대신 믹서 안에서 직접 필터를 겁니다: 반사나 경로 계산까지 필요해지면 다시 비교합니다.
-  동시에 나는 소리는 큐의 `MaxVoices`와 전체 상한으로 막고, 넘치면 `Priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
-  스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨(`world::SoundSettingsRequest`)은 `AudioEngine` 한 곳에서 곱합니다.
+  동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
+  스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨은 `AudioEngine` 한 곳에서 곱합니다.
   게임이 일시정지해도 믹싱은 계속되어 UI와 2D 소리, UI 영상은 이어지고, 월드에 놓인 소리와 시퀀스 음악만 멈췄다가 그 자리에서 이어집니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
   게임에는 AV1 디코더만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.

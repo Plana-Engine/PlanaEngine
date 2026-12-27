@@ -45,12 +45,35 @@ cargo run --release -p plana_compare --example animation scratch/compare/animati
 A strand of hair that just touches the body can turn by a degree from one rounding step in its position, so a few `model` results of the VRM model may be off.
 A graph with `MovingLandLeaveSec` leaves the landing of a running jump early when the character is asked to stop or to walk; C++ does not know the field and plays the landing to its end.
 
+The sound mixer: every cooked sound, then random commands on several streams, sample by sample (release build of the C++ engine with cooked content):
+
+```
+python3 -B tools/compare/build_cpp.py --audio <that checkout> && cargo build --release -p plana_compare --example audio
+python3 -B tools/compare/compare_audio.py --cpp-content <that checkout> --scripts 400
+```
+
+The scripts leave out what the C++ mixer does wrong: with several streams open, a sound with a delay, a direction, a filter or effects starts there up to 480 frames late.
+
 How fast both do the same steps with 100,000 entities (release builds, so the checkout is configured as headless-release):
 
 ```
 python3 -B tools/compare/build_cpp.py --speed <that checkout> && scratch/compare/speed
 cargo run --release -p plana_compare --example speed
 ```
+
+One tick at a time, system by system, from the same state (release build of the C++ engine; `--ticks` leaves its Editor out):
+
+```
+python3 -B tools/compare/build_cpp.py --ticks <that checkout>               # its program: scratch/compare/ticks
+python3 -B tools/compare/compare_ticks.py --cpp <that checkout>             # engine and the three sample games; name some to do only those
+python3 -B tools/compare/compare_ticks.py --cpp <that checkout> --recorded engine   # only the Rust side again
+```
+
+`cpp/ticks.cpp` plays the playtest of a sample game, or a scene of `scenes/` with the requests in its `.plan.json`, and writes the state of the World at the start of a tick and what each system changed.
+`examples/ticks.rs` loads the state before a system, runs that system alone and compares: 1 mm, 0.1 degrees, 0.0001 of a number, and everything else equal.
+A system that is only in C++ is listed as "not ported", and components, resources and messages that Rust does not know are left out.
+The systems of physics are not compared, because Rapier moves bodies by other rules than Jolt.
+A system with a new name goes into `RENAMED`; a state that is in no component is made again in `Comparison::run`, as the bodies and the navigation mesh are.
 
 `src/game_components.rs` stands for the components of modules that are not ported.
 `generate_components.py` writes it from what the C++ program says of them; when a module is ported, its real components take their place.
