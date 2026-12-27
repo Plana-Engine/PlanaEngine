@@ -6,7 +6,11 @@ use std::sync::Arc;
 use plana_core::error::{Result, ResultContext};
 use plana_platform::files::Files;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, wgpu};
-use wgpu::{BlendState, ColorTargetState, CompareFunction, Face, TextureFormat};
+use rayon::prelude::*;
+use wgpu::{
+    BlendState, ColorTargetState, CompareFunction, Face, StencilFaceState, StencilOperation,
+    StencilState, TextureFormat,
+};
 
 use crate::geometry::SURFACE_VERTICES;
 
@@ -51,6 +55,28 @@ pub fn depth_state(write: bool) -> wgpu::DepthStencilState {
     }
 }
 
+/// In the stencil where hair is the nearest surface.
+pub const HAIR_MARK: u32 = 1;
+
+pub fn stencil(
+    compare: CompareFunction,
+    pass_op: StencilOperation,
+    write_mask: u32,
+) -> StencilState {
+    let side = StencilFaceState {
+        compare,
+        fail_op: StencilOperation::Keep,
+        depth_fail_op: StencilOperation::Keep,
+        pass_op,
+    };
+    StencilState {
+        front: side,
+        back: side,
+        read_mask: 0xff,
+        write_mask,
+    }
+}
+
 /// What surface code is run for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SurfaceUse {
@@ -61,7 +87,7 @@ pub enum SurfaceUse {
     LitWithoutToon,
     /// Its direction and roughness, for passes that work on the picture.
     NormalRoughness,
-    /// The same of transparent surfaces, which hide what is behind them here.
+    /// The same of transparent surfaces, which others then lie behind.
     GlassNormalRoughness,
     Transparent,
 }
@@ -129,7 +155,8 @@ impl SidedPipelines {
                 ..recipe.clone()
             })
         };
-        Ok(Self([pipeline(Some(Face::Back))?, pipeline(None)?]))
+        let (one_sided, two_sided) = rayon::join(|| pipeline(Some(Face::Back)), || pipeline(None));
+        Ok(Self([one_sided?, two_sided?]))
     }
 
     pub fn get(&self, is_double_sided: bool) -> &RenderPipeline {
@@ -138,26 +165,15 @@ impl SidedPipelines {
 }
 
 /// Everything that one piece of surface code is run for, by `SurfaceUse`.
-pub struct SurfacePipelines([SidedPipelines; SurfaceUse::ALL.len()]);
+pub struct SurfacePipelines(Vec<SidedPipelines>);
 
 impl SurfacePipelines {
     fn new(gpu: &Gpu, shader: &ShaderName) -> Result<Self> {
-        let [
-            depth,
-            lit,
-            lit_without_toon,
-            normal_roughness,
-            glass,
-            transparent,
-        ] = SurfaceUse::ALL.map(|wanted| SidedPipelines::new(gpu, &wanted.recipe(shader)));
-        Ok(Self([
-            depth?,
-            lit?,
-            lit_without_toon?,
-            normal_roughness?,
-            glass?,
-            transparent?,
-        ]))
+        let pipelines = SurfaceUse::ALL
+            .par_iter()
+            .map(|wanted| SidedPipelines::new(gpu, &wanted.recipe(shader)))
+            .collect::<Result<_>>()?;
+        Ok(Self(pipelines))
     }
 
     pub fn get(&self, wanted: SurfaceUse) -> &SidedPipelines {
@@ -170,6 +186,8 @@ pub struct SurfaceShaders {
     /// For all shaders here.
     define: Option<&'static str>,
     pub ordinary: SurfacePipelines,
+    /// Where the stencil has `HAIR_MARK`, whatever the depth.
+    pub through_hair: SidedPipelines,
     custom: HashMap<Arc<str>, Option<SurfacePipelines>>,
 }
 
@@ -179,8 +197,22 @@ impl SurfaceShaders {
             define,
             ..ShaderName::from("PbrLit")
         };
+        let transparent = SurfaceUse::Transparent.recipe(&ordinary);
+        let where_marked = transparent
+            .depth
+            .clone()
+            .map(|state| wgpu::DepthStencilState {
+                depth_compare: Some(CompareFunction::Always),
+                stencil: stencil(CompareFunction::Equal, StencilOperation::Keep, 0),
+                ..state
+            });
+        let through_hair = RenderRecipe {
+            depth: where_marked,
+            ..transparent
+        };
         Ok(Self {
             define,
+            through_hair: SidedPipelines::new(gpu, &through_hair)?,
             ordinary: SurfacePipelines::new(gpu, &ordinary)?,
             custom: HashMap::new(),
         })

@@ -54,6 +54,19 @@ pub fn open_device(
     }
 }
 
+/// `saved` is what `PipelineCache::get_data` gave in an earlier run, or empty.
+pub fn create_pipeline_cache(device: &wgpu::Device, saved: &[u8]) -> wgpu::PipelineCache {
+    // SAFETY: the file is only taken when its hash says that it is whole, and wgpu refuses the data of another graphics
+    // card or driver.
+    unsafe {
+        device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor {
+            label: Some("pipelines"),
+            data: (!saved.is_empty()).then_some(saved),
+            fallback: true,
+        })
+    }
+}
+
 pub fn create_shader_module(
     device: &wgpu::Device,
     label: &str,

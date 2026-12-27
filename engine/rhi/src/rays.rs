@@ -130,6 +130,21 @@ impl RayInstance {
             mesh_address: mesh.structure.handle().unwrap_or_default(),
         }
     }
+
+    /// No ray meets it until a shader has written its transform.
+    pub fn hidden(gpu: &Gpu, index: u32, mask: u8, mesh: &RayMesh) -> Self {
+        // Mesa's software driver numbers such instances but leaves out their data, and a ray to them crashes.
+        const FAR_AWAY_AND_TINY: [[f32; 4]; 3] = [
+            [1e-3, 0.0, 0.0, 0.0],
+            [0.0, 1e-3, 0.0, -1e5],
+            [0.0, 0.0, 1e-3, 0.0],
+        ];
+        let transform = match gpu.adapter.device_type {
+            wgpu::DeviceType::Cpu => FAR_AWAY_AND_TINY,
+            _ => [[f32::NAN, 0.0, 0.0, 0.0], [0.0; 4], [0.0; 4]],
+        };
+        Self::new(transform, index, mask, mesh)
+    }
 }
 
 /// More structures than fit into this are built one group after the other.

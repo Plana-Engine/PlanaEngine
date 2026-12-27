@@ -16,29 +16,37 @@ pub(crate) struct Samplers {
     linear_clamp: wgpu::Sampler,
     nearest_clamp: wgpu::Sampler,
     material: wgpu::Sampler,
+    material_anisotropy: u16,
     shadow_compare: wgpu::Sampler,
+}
+
+fn linear_sampler() -> wgpu::SamplerDescriptor<'static> {
+    wgpu::SamplerDescriptor {
+        label: Some("LinearClamp"),
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        ..Default::default()
+    }
+}
+
+fn material_sampler(device: &wgpu::Device, anisotropy: u16) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("MaterialSampler"),
+        address_mode_u: wgpu::AddressMode::Repeat,
+        address_mode_v: wgpu::AddressMode::Repeat,
+        address_mode_w: wgpu::AddressMode::Repeat,
+        anisotropy_clamp: anisotropy,
+        ..linear_sampler()
+    })
 }
 
 impl Samplers {
     pub fn new(device: &wgpu::Device) -> Self {
-        let linear = wgpu::SamplerDescriptor {
-            label: Some("LinearClamp"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            ..Default::default()
-        };
+        const ANISOTROPY: u16 = 8;
         let nearest = wgpu::SamplerDescriptor {
             label: Some("NearestClamp"),
             ..Default::default()
-        };
-        let material = wgpu::SamplerDescriptor {
-            label: Some("MaterialSampler"),
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            address_mode_w: wgpu::AddressMode::Repeat,
-            anisotropy_clamp: 8,
-            ..linear.clone()
         };
         let shadow = wgpu::SamplerDescriptor {
             label: Some("ShadowCompare"),
@@ -48,14 +56,24 @@ impl Samplers {
             border_color: Some(wgpu::SamplerBorderColor::OpaqueWhite),
             compare: Some(wgpu::CompareFunction::LessEqual),
             mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-            ..linear.clone()
+            ..linear_sampler()
         };
         Self {
-            linear_clamp: device.create_sampler(&linear),
+            linear_clamp: device.create_sampler(&linear_sampler()),
             nearest_clamp: device.create_sampler(&nearest),
-            material: device.create_sampler(&material),
+            material: material_sampler(device, ANISOTROPY),
+            material_anisotropy: ANISOTROPY,
             shadow_compare: device.create_sampler(&shadow),
         }
+    }
+
+    pub fn set_material_anisotropy(&mut self, device: &wgpu::Device, anisotropy: u16) -> bool {
+        let changed = self.material_anisotropy != anisotropy;
+        if changed {
+            self.material = material_sampler(device, anisotropy);
+            self.material_anisotropy = anisotropy;
+        }
+        changed
     }
 
     fn find(&self, name: &str) -> Option<&wgpu::Sampler> {
@@ -197,6 +215,12 @@ impl<'a> From<&'a wgpu::Buffer> for BindResource<'a> {
         Self::Buffer(buffer)
     }
 }
+impl<'a> From<Option<&'a wgpu::Buffer>> for BindResource<'a> {
+    fn from(buffer: Option<&'a wgpu::Buffer>) -> Self {
+        buffer.map_or(Self::Nothing, Self::Buffer)
+    }
+}
+
 impl<'a> From<&'a wgpu::Tlas> for BindResource<'a> {
     fn from(structure: &'a wgpu::Tlas) -> Self {
         Self::AccelerationStructure(structure)
@@ -528,7 +552,7 @@ impl Gpu {
                     targets: recipe.targets,
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache: self.pipeline_cache(),
             });
         Ok(reads.with(pipeline))
     }
@@ -544,7 +568,7 @@ impl Gpu {
                 module: &module.module,
                 entry_point: Some(entry.name),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                cache: None,
+                cache: self.pipeline_cache(),
             });
         Ok(reads.with(pipeline))
     }

@@ -13,9 +13,9 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
-use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 pub use self::keys::read_key_label;
+pub use self::window::DrawableWindow;
 use self::window::Window;
 use crate::held::Held;
 use crate::input::{InputFrame, KeyCode, KeySet, MAX_LOCAL_PLAYERS, TextEdit, TextInputFrame};
@@ -309,10 +309,8 @@ impl Platform {
         }
     }
     /// For the renderer to draw into.
-    pub fn window_handles(
-        &self,
-    ) -> Option<impl HasWindowHandle + HasDisplayHandle + Send + Sync + '_> {
-        self.window.as_deref()?.handles()
+    pub fn drawable_window(&self) -> Option<DrawableWindow> {
+        self.window.as_deref().map(Window::drawable)
     }
     /// In lower case, such as "ko-kr", the most wanted first; none without a window.
     pub fn preferred_languages(&self) -> Vec<String> {
