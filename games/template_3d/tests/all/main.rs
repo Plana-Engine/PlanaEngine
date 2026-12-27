@@ -1,5 +1,6 @@
 //! The empty game as a player plays it.
 
+mod replays;
 mod system_order;
 
 use plana_gameplay::player::Players;
