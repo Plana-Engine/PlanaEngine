@@ -4,7 +4,7 @@
 use plana_core::error::Result;
 use plana_platform::files::Files;
 use plana_rhi::wgpu;
-use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, TargetTexture};
+use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, TargetTexture};
 
 use super::culling::Culling;
 use super::{SharedGroups, color_attachment};
@@ -12,7 +12,7 @@ use crate::draw_lists::{DrawList, SurfaceKind};
 use crate::geometry::Geometry;
 use crate::gpu_types::{
     GpuInstanceData, PASS_FLAG_APPLY_FOG, PASS_FLAG_NO_SCENE_DEPTH,
-    PASS_FLAG_NO_SCREEN_SPACE_TEXTURES, PbrPushConstants, SkyboxPushConstants,
+    PASS_FLAG_NO_SCREEN_SPACE_TEXTURES, PASS_FLAG_WIREFRAME, PbrPushConstants, SkyboxPushConstants,
 };
 use crate::instances::{Instances, SingleDraw};
 use crate::settings::VisualizationMode;
@@ -47,11 +47,55 @@ impl SurfaceTargets {
 
 pub struct Surfaces {
     shaders: SurfaceShaders,
-    /// As `shaders`, for all modes but `Lit`. Made when the first of them is shown.
-    debug_views: Option<SurfaceShaders>,
+    /// Made when a mode other than `Lit` is first shown.
+    debug_views: Option<DebugViews>,
     /// Depth of surfaces without holes.
     solid_depth: SidedPipelines,
     sky: RenderPipeline,
+}
+
+/// The surfaces in all modes but `Lit`.
+struct DebugViews {
+    shaders: SurfaceShaders,
+    /// Drawn over the surfaces. Not every graphics card can draw them.
+    edges: Option<RenderPipeline>,
+}
+
+impl DebugViews {
+    fn new(gpu: &Gpu) -> Result<Self> {
+        let define = Some("DEBUG_VIEWS");
+        let shader = ShaderName {
+            define,
+            ..ShaderName::from("PbrLit")
+        };
+        let filled = SurfaceUse::Lit.recipe(&shader);
+        let can_draw_edges = gpu
+            .device
+            .features()
+            .contains(wgpu::Features::POLYGON_MODE_LINE);
+        let edges = can_draw_edges.then(|| {
+            gpu.render_pipeline(&RenderRecipe {
+                primitive: wgpu::PrimitiveState {
+                    polygon_mode: wgpu::PolygonMode::Line,
+                    ..filled.primitive
+                },
+                depth: filled.depth.clone().map(|depth| wgpu::DepthStencilState {
+                    // In front of the surface that they lie on.
+                    bias: wgpu::DepthBiasState {
+                        constant: -4,
+                        slope_scale: -1.5,
+                        clamp: 0.0,
+                    },
+                    ..depth
+                }),
+                ..filled
+            })
+        });
+        Ok(Self {
+            shaders: SurfaceShaders::new(gpu, define)?,
+            edges: edges.transpose()?,
+        })
+    }
 }
 
 /// What the passes over the surfaces of the main view draw.
@@ -96,12 +140,10 @@ impl Surfaces {
         mode: VisualizationMode,
     ) -> Result<()> {
         if mode != VisualizationMode::Lit && self.debug_views.is_none() {
-            self.debug_views = Some(SurfaceShaders::new(gpu, Some("DEBUG_VIEWS"))?);
+            self.debug_views = Some(DebugViews::new(gpu)?);
         }
-        let debug_views = self
-            .debug_views
-            .as_mut()
-            .filter(|_| mode != VisualizationMode::Lit);
+        let debug_views = self.debug_views.as_mut().map(|views| &mut views.shaders);
+        let debug_views = debug_views.filter(|_| mode != VisualizationMode::Lit);
         for shaders in [Some(&mut self.shaders), debug_views].into_iter().flatten() {
             for draw in &instances.singles {
                 if let Some(path) = &draw.custom_shader {
@@ -115,7 +157,7 @@ impl Surfaces {
     /// The code that gives surfaces their color.
     fn colors(&self, mode: VisualizationMode) -> &SurfaceShaders {
         match &self.debug_views {
-            Some(debug_views) if mode != VisualizationMode::Lit => debug_views,
+            Some(views) if mode != VisualizationMode::Lit => &views.shaders,
             _ => &self.shaders,
         }
     }
@@ -230,6 +272,17 @@ impl Surfaces {
         for draw in draws.instances.custom_opaque() {
             let pipeline = pipeline_of(shaders, draw, SurfaceUse::lit(draw.is_toon));
             draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+        }
+        let edges = self
+            .debug_views
+            .as_ref()
+            .and_then(|views| views.edges.as_ref());
+        if let Some(edges) = edges.filter(|_| draws.mode == VisualizationMode::Wireframe) {
+            let constants = PbrPushConstants {
+                pass_flags: PASS_FLAG_WIREFRAME,
+                ..Default::default()
+            };
+            draws.draw_kinds(&mut pass, shared, &constants, |_| edges);
         }
 
         shared.set_for_drawing(&mut pass, &self.sky);
