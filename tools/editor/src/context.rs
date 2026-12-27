@@ -126,8 +126,8 @@ pub struct EditorContext<'a> {
     pub layout: &'a mut Layout,
     /// Files that wait to be imported.
     pub(crate) imports: &'a mut FileImports,
-    pub(crate) file_windows: &'a mut FileWindows,
     pub rebuild: &'a mut Rebuild,
+    pub(crate) file_windows: &'a mut FileWindows,
     pub(crate) watched_edits: &'a mut WatchedEdits,
     pub(crate) tasks: &'a mut VecDeque<EditorTask>,
 }

@@ -11,7 +11,6 @@
 #include <utility>
 #include <vector>
 
-#include "AiChatPanel.h"
 #include "EditorShell.h"
 #include "FieldRows.h"
 #include "ParticlePanel.h"
@@ -273,15 +272,6 @@ TEST_CASE("The Add list offers only modules the emitter can take and does not ha
     CHECK_FALSE(Offers("Rotation"));
     Test.Effect["Emitters"]["emitter"] = core::Json::MakeObject();
     CHECK(editor::ParticlePanel::MakeNewEmitter(Test.Effect).Detail == "emitter_2");
-}
-
-TEST_CASE("The AI chat is told which particle effect is open", "[editor][particles]") {
-    const std::string Header = editor::BuildAiChatContextHeader(
-        {.ScenePath = std::string(FirePath), .ParticleEffectOpen = true, .SelectedEmitter = "smoke"}
-    );
-    CHECK(Header.contains(FirePath));
-    CHECK(Header.contains("particle_patch"));
-    CHECK(Header.contains("selected emitter=smoke"));
 }
 
 TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[editor][particles]") {

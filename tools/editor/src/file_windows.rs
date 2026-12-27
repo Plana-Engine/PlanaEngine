@@ -111,6 +111,10 @@ impl FileWindows {
     }
 }
 
+pub(crate) fn is_open_in_a_window(runtime: &Runtime, path: &str) -> bool {
+    WindowNotes::of(runtime, path).is_open_somewhere()
+}
+
 impl EditorContext<'_> {
     /// Opens a scene here, and a prefab or an effect in a window of its own.
     pub(crate) fn open_file(&mut self, path: &str) {
