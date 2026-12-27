@@ -1,7 +1,6 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Runtime)
 add_library(plana_runtime STATIC
     src/Runtime.cpp
-    src/RuntimeCapture.cpp
     src/RuntimeFrame.cpp
     src/RuntimeInspect.cpp
 )
