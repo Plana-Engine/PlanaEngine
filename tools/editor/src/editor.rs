@@ -587,6 +587,8 @@ impl Editor {
         }
         self.run_shortcuts(commands, frame);
         self.write_preferences(commands);
+        // A button or a key may have ended the play just now.
+        self.keep_selection_of_reloaded_scene(commands);
         self.remember_selection(commands);
 
         let looks = self.desk.now_sec >= self.next_look_sec;
