@@ -85,6 +85,10 @@ impl World {
     pub fn find_tuning(&self, name: &str) -> Option<&TuningSlot> {
         self.tunings.iter().find(|slot| slot.name == name)
     }
+    pub fn tuning<T: Tuning>(&self) -> &T {
+        self.resource()
+            .unwrap_or_else(|| panic!("the tuning '{}' is not registered", T::RESOURCE_NAME))
+    }
     pub fn tuning_to_json(&self, name: &str, filter: FieldFilter) -> Json {
         self.find_tuning(name)
             .map_or(Json::Null, |slot| (slot.to_json)(self, filter))

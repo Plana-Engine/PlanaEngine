@@ -1321,6 +1321,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_gameplay"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_core",
+ "plana_derive",
+ "plana_platform",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_navigation"
 version = "0.1.0"
 dependencies = [
@@ -1373,6 +1384,20 @@ dependencies = [
  "which",
  "windows-sys 0.61.2",
  "zip",
+]
+
+[[package]]
+name = "plana_runtime"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_asset",
+ "plana_core",
+ "plana_derive",
+ "plana_gameplay",
+ "plana_platform",
+ "plana_world",
+ "tempfile",
 ]
 
 [[package]]

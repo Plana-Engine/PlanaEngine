@@ -134,7 +134,7 @@ fn read_node(reader: &mut JsonObjectReader) -> CookedModelNode {
     read_paths(reader, "Materials", &mut node.material_paths);
     let matrix: Option<Vec<f32>> = reader.read_optional("Matrix");
     match matrix.as_deref().map(<&[f32; 16]>::try_from) {
-        Some(Ok(columns)) => node.local_to_model = Mat4::from_columns(columns),
+        Some(Ok(columns)) => node.local_to_model = Mat4::from_cols_array(columns),
         Some(Err(_)) => reader.fail("Matrix", "must hold 16 numbers (column-major 4x4)"),
         None => {}
     }

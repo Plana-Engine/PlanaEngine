@@ -1,0 +1,252 @@
+use std::time::{Duration, Instant};
+
+use log::{error, info, warn};
+use plana_core::error::{Result, ResultContext};
+use plana_core::reflect::NamedEnum;
+use plana_gameplay::game_state::GameState;
+use plana_platform::input::InputFrame;
+use plana_world::system::{Stage, SystemStage};
+use plana_world::time::FrameTime;
+
+use super::Runtime;
+use crate::config::{GameQuit, HeadlessClock};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameEnd {
+    Continue,
+    Quit,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FrameStats {
+    pub frames: u64,
+    pub last_frame_ticks: u32,
+    /// Game time given up because the simulation could not keep up.
+    pub dropped_sec: f64,
+    pub frames_with_dropped_time: u64,
+}
+
+/// The time of a frame, before the play speed.
+#[derive(Clone, Copy)]
+pub(super) struct FrameSpan {
+    pub sec: f64,
+    pub deterministic: bool,
+}
+
+/// How a frame's time becomes the time of its ticks.
+#[derive(Clone, Copy)]
+pub(super) struct TickPace {
+    /// More ticks per frame.
+    pub fast_forward: f64,
+    /// Shorter ticks.
+    pub slow_motion: f64,
+}
+
+struct TicksRun {
+    alpha: f64,
+    game_sec: f64,
+}
+
+impl Runtime {
+    pub fn step_frame(&mut self) -> Result<FrameEnd> {
+        self.run_frame().inspect_err(|error| {
+            let (frame, tick) = (self.stats.frames, self.simulation.tick);
+            error!("Frame {frame} (tick {tick}) failed: {}", error.message);
+        })
+    }
+
+    /// Returns how many frames ran before the program was asked to quit.
+    pub fn step_frames(&mut self, count: u64) -> Result<u64> {
+        for frame in 0..count {
+            if self.step_frame()? == FrameEnd::Quit {
+                return Ok(frame);
+            }
+        }
+        Ok(count)
+    }
+
+    /// Until the program is asked to quit.
+    pub fn run(&mut self) -> Result<()> {
+        while self.step_frame()? == FrameEnd::Continue {}
+        Ok(())
+    }
+
+    fn run_frame(&mut self) -> Result<FrameEnd> {
+        if self.platform.should_quit() {
+            return Ok(FrameEnd::Quit);
+        }
+        let span = self.advance_clock();
+        let tick = self.simulation.tick;
+        let devices = self.platform.poll_events(tick, span.sec as f32);
+        if devices.quit_requested {
+            return Ok(FrameEnd::Quit);
+        }
+        if self.is_minimized() {
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        self.world.apply_commands();
+        let mut input = self.read_frame_input(&devices);
+
+        let ticks = self.run_ticks(&mut input, span)?;
+        self.world.set_resource(FrameTime {
+            frame: self.stats.frames,
+            delta_sec: span.sec,
+            game_delta_sec: ticks.game_sec,
+            interpolation_alpha: ticks.alpha,
+            latest_tick: self.simulation.tick,
+            scene_started: self.simulation.started,
+        });
+        self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
+
+        self.stats.frames += 1;
+        self.systems.end_timing_frame();
+        if std::mem::take(&mut self.game_quits) {
+            self.quit_game();
+        }
+        Ok(if self.platform.should_quit() {
+            FrameEnd::Quit
+        } else {
+            FrameEnd::Continue
+        })
+    }
+
+    fn is_minimized(&self) -> bool {
+        self.config.has_window()
+            && (self.platform.window_width() == 0 || self.platform.window_height() == 0)
+    }
+
+    fn advance_clock(&mut self) -> FrameSpan {
+        let now = Instant::now();
+        let measured = now.duration_since(std::mem::replace(&mut self.pace.last_frame, now));
+        match self.config.fixed_frame_sec() {
+            Some(sec) => FrameSpan {
+                sec,
+                deterministic: true,
+            },
+            None => FrameSpan {
+                sec: self.pace.pacer.advance(measured.as_secs_f64()),
+                deterministic: false,
+            },
+        }
+    }
+
+    pub(super) fn run_stages(&mut self, runs: impl Fn(SystemStage) -> bool) -> Result<()> {
+        for &(name, stage) in SystemStage::ALL {
+            if runs(stage) {
+                self.systems
+                    .run_stage(stage, &mut self.world)
+                    .context(format!("stage {name} did not run"))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn run_ticks(&mut self, input: &mut InputFrame, span: FrameSpan) -> Result<TicksRun> {
+        let speed = self.simulation.play_speed;
+        let pace = TickPace {
+            fast_forward: match self.replay.running() {
+                _ if span.deterministic => 1.0,
+                Some(_) => speed,
+                None => speed.max(1.0),
+            },
+            slow_motion: speed.min(1.0),
+        };
+        let steps = self.pace.stepper.advance(span.sec * pace.fast_forward);
+        self.note_dropped_time(steps.dropped_sec);
+        let replaying = self.replay.running().is_some();
+        let catching_up = self.replay.is_catching_up();
+        let mut game_sec = 0.0;
+        let mut last_tick_sec = 0.0;
+        let tick_count = self.ticks_this_frame(steps.ticks);
+        for tick in 0..tick_count {
+            if catching_up && tick > 0 {
+                self.run_undrawn_frame_update(last_tick_sec)?;
+            }
+            last_tick_sec = self.run_tick(input, span, pace, tick == 0)?;
+            game_sec += last_tick_sec;
+        }
+        self.stats.last_frame_ticks = tick_count;
+        self.finish_replay_if_done();
+
+        let in_pause = self.is_in_any_pause();
+        Ok(TicksRun {
+            alpha: if replaying || in_pause || self.draws_whole_ticks(span) {
+                1.0
+            } else {
+                steps.alpha
+            },
+            game_sec: if catching_up {
+                last_tick_sec
+            } else if replaying || in_pause {
+                game_sec
+            } else {
+                span.sec * pace.fast_forward * pace.slow_motion
+            },
+        })
+    }
+
+    fn draws_whole_ticks(&self, span: FrameSpan) -> bool {
+        span.deterministic && self.config.headless_clock == HeadlessClock::OneTickPerFrame
+    }
+
+    fn ticks_this_frame(&self, clock_ticks: u32) -> u32 {
+        let is_paused = self.simulation.paused;
+        if is_paused && self.simulation.pending_steps > 0 {
+            // One a frame, whatever the clock says: a frame of input reaches exactly one tick.
+            return 1;
+        }
+        match self.replay.running() {
+            Some(_) if is_paused => 0,
+            Some(running) => running.ticks_this_frame(clock_ticks),
+            None => clock_ticks,
+        }
+    }
+
+    /// A replay that catches up draws one frame for many ticks. What moves per frame still takes every tick.
+    pub(super) fn run_undrawn_frame_update(&mut self, tick_sec: f64) -> Result<()> {
+        self.world.set_resource(FrameTime {
+            frame: self.stats.frames,
+            delta_sec: tick_sec,
+            game_delta_sec: tick_sec,
+            latest_tick: self.simulation.tick,
+            scene_started: self.simulation.started,
+            ..FrameTime::default()
+        });
+        self.run_stages(|stage| stage == SystemStage::FrameUpdate)
+    }
+
+    fn note_dropped_time(&mut self, dropped_sec: f64) {
+        if dropped_sec <= 0.0 {
+            return;
+        }
+        if self.stats.frames_with_dropped_time == 0 {
+            warn!(
+                "Simulation fell behind: a frame owed more than {} fixed ticks, so {:.1} ms of game time was dropped \
+                 and the game plays slower than real time while this lasts (logged once)",
+                self.config.max_ticks_per_frame,
+                dropped_sec * 1000.0
+            );
+        }
+        self.stats.dropped_sec += dropped_sec;
+        self.stats.frames_with_dropped_time += 1;
+    }
+
+    pub fn is_paused_by_game(&self) -> bool {
+        self.world
+            .resource::<GameState>()
+            .is_some_and(GameState::is_paused)
+    }
+    fn is_in_any_pause(&self) -> bool {
+        self.simulation.paused || self.is_paused_by_game()
+    }
+
+    fn quit_game(&mut self) {
+        match self.config.game_quit {
+            GameQuit::Program => self.platform.request_quit(),
+            GameQuit::Play => match self.stop_play() {
+                Ok(_) => info!("The game quit; the scene is as it was before the play"),
+                Err(error) => error!("GameQuitRequest failed: {}", error.message),
+            },
+        }
+    }
+}

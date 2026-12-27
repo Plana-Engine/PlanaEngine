@@ -206,6 +206,13 @@ impl World {
         all
     }
 
+    pub fn game_resource_type(&self, name: &str) -> Option<&'static TypeInfo> {
+        self.game_resources
+            .iter()
+            .map(|slot| slot.info)
+            .find(|info| info.name == name)
+    }
+
     /// Checks all of the values now; the setters write them.
     pub fn read_game_resources(
         &self,

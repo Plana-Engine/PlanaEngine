@@ -24,8 +24,8 @@ pub use snapshot::Snapshot;
 pub use tuning::Tuning;
 
 use crate::components::{
-    ChildOf, GlobalTransform, GlobalVisibility, Name, Replicated, RuntimeSpawned, Transform,
-    Visibility, VisibilityMode, register_world_components,
+    ChildOf, GlobalTransform, GlobalVisibility, Name, Replicated, RuntimeKey, RuntimeSpawned,
+    Transform, Visibility, VisibilityMode, register_world_components,
 };
 use crate::debug_draw::DebugDraw;
 use crate::entity::EntityId;
@@ -150,6 +150,17 @@ impl World {
         Some(entity)
     }
 
+    /// For an entity that no save of the scene file writes. `None` when the UUID is not valid or in use.
+    pub fn spawn_at_runtime(
+        &mut self,
+        _key: &RuntimeKey,
+        name: &str,
+        uuid: Uuid,
+    ) -> Option<EntityId> {
+        let entity = self.spawn_with_uuid(name, uuid)?;
+        self.mark_spawned_at_runtime(entity);
+        Some(entity)
+    }
     pub(crate) fn mark_spawned_at_runtime(&mut self, entity: EntityId) {
         self.add(entity, RuntimeSpawned::default());
     }

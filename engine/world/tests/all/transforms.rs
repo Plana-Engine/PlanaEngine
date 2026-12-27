@@ -74,16 +74,16 @@ fn a_parent_is_refused_in_a_cycle_too_deep_or_not_alive() {
 fn transform_point_scales_turns_and_moves_and_transform_vector_skips_the_move() {
     let place = Transform {
         position: WorldPosition::new(10.0, 0.0, 0.0),
-        rotation: Quat::angle_axis(90_f32.to_radians(), Vec3::UP),
+        rotation: Quat::from_axis_angle(Vec3::UP, 90_f32.to_radians()),
         scale: Vec3::splat(2.0),
         ..Transform::default()
     };
     let expected = Vec3::new(0.0, 0.0, -2.0);
     assert!((place.transform_vector(Vec3::RIGHT) - expected).length() < 1e-5);
     let offset = place
-        .transform_point(Vec3::RIGHT)
+        .transform_point3(Vec3::RIGHT)
         .offset_from(place.position)
-        .to_f32();
+        .as_vec3();
     assert!((offset - expected).length() < 1e-5);
 }
 
@@ -193,7 +193,7 @@ fn a_child_transform_is_relative_to_the_parent() {
         parent,
         Transform {
             position: WorldPosition::new(10.0, 0.0, 0.0),
-            rotation: Quat::angle_axis(std::f32::consts::FRAC_PI_2, Vec3::UP),
+            rotation: Quat::from_axis_angle(Vec3::UP, std::f32::consts::FRAC_PI_2),
             scale: Vec3::splat(2.0),
             ..Transform::default()
         },
@@ -225,7 +225,7 @@ fn every_entity_faces_minus_z() {
         transform.forward().cross(transform.up()),
         transform.right()
     ));
-    transform.rotation = Quat::angle_axis(std::f32::consts::FRAC_PI_2, Vec3::UP);
+    transform.rotation = Quat::from_axis_angle(Vec3::UP, std::f32::consts::FRAC_PI_2);
     assert!(near(transform.forward(), Vec3::new(-1.0, 0.0, 0.0)));
     assert!(near(transform.right(), Vec3::new(0.0, 0.0, -1.0)));
 

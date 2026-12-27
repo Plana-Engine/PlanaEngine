@@ -1129,7 +1129,7 @@ fn read_mesh(object: Object) -> Result<Mesh> {
 
 /// Splits a matrix as fastgltf does.
 fn decompose(columns: [f32; 16]) -> Transform {
-    let mut matrix = Mat4::from_columns(&columns)
+    let mut matrix = Mat4::from_cols_array(&columns)
         .0
         .map(plana_core::math::Vec4::to_array);
     let translation = [matrix[3][0], matrix[3][1], matrix[3][2]];

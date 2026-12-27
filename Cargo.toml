@@ -1,6 +1,19 @@
 [workspace]
 resolver = "3"
-members = ["engine/ai", "engine/asset", "engine/core", "engine/core/derive", "engine/navigation", "engine/physics", "engine/platform", "engine/world", "tools/compare", "tools/cooker"]
+members = [
+    "engine/ai",
+    "engine/asset",
+    "engine/core",
+    "engine/core/derive",
+    "engine/gameplay",
+    "engine/navigation",
+    "engine/physics",
+    "engine/platform",
+    "engine/runtime",
+    "engine/world",
+    "tools/compare",
+    "tools/cooker",
+]
 exclude = ["trials"]
 
 [workspace.package]
@@ -13,6 +26,7 @@ publish = false
 plana_asset = { path = "engine/asset" }
 plana_core = { path = "engine/core" }
 plana_derive = { path = "engine/core/derive" }
+plana_gameplay = { path = "engine/gameplay" }
 plana_navigation = { path = "engine/navigation" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
@@ -22,6 +36,7 @@ bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
 log = "0.4"
 memchr = "2"
 rayon = "1"
+tempfile = "3"
 
 # Every arithmetic overflow stops the program instead of giving a wrong number.
 [profile.release]

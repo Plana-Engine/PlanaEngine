@@ -10,7 +10,7 @@ use plana_world::time::{FixedTime, TimePause};
 use crate::{Level, place};
 
 fn quarter_turn() -> Quat {
-    Quat::angle_axis(std::f32::consts::FRAC_PI_2, Vec3::new(0.0, 1.0, 0.0))
+    Quat::from_axis_angle(Vec3::new(0.0, 1.0, 0.0), std::f32::consts::FRAC_PI_2)
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn only_what_stands_still_and_blocks_shapes_the_mesh() {
     wall.local_offset_m = Vec3::new(0.0, 1.0, 0.0);
     let ramp = level.spawn_box("Ramp", [-4.0, 0.2, -4.0], [0.5; 3]);
     level.edit_transform(ramp, |ramp| {
-        ramp.rotation = Quat::wxyz(0.992_546_15, 0.121_869_34, 0.0, 0.0);
+        ramp.rotation = Quat::from_xyzw(0.121_869_34, 0.0, 0.0, 0.992_546_15);
         ramp.scale = Vec3::new(0.46, 0.2, 0.58);
     });
     let door = level.spawn_box("Door", [0.0, 1.0, 4.0], [0.25, 1.0, 1.0]);
@@ -182,7 +182,7 @@ fn a_level_far_from_the_world_origin_has_an_exact_mesh() {
     let center = place(CENTER).offset_from(geometry.origin);
     let highest_x = (geometry.triangles.iter()).fold(f32::MIN, |highest, at| highest.max(at.x));
     assert!((f64::from(highest_x) - (center.x + 5.0)).abs() < 1e-3);
-    let on_floor = |x| center.to_f32() + Vec3::new(x, 0.1, 0.0);
+    let on_floor = |x| center.as_vec3() + Vec3::new(x, 0.1, 0.0);
     let way = build(&geometry.triangles).find_path(on_floor(-3.0), on_floor(3.0));
     assert_eq!(way.len(), 2);
 }

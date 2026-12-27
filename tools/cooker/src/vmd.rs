@@ -363,7 +363,7 @@ impl BakedTrack {
     }
     fn quat_at(&self, index: usize) -> Quat {
         let value = self.at(index);
-        Quat::from_xyzw([value[0], value[1], value[2], value[3]])
+        Quat::from_array([value[0], value[1], value[2], value[3]])
     }
 
     fn sample_error(&self, metric: SampleMetric, from: usize, to: usize, probe: usize) -> f32 {
@@ -376,7 +376,7 @@ impl BakedTrack {
         if metric == SampleMetric::QuatAngle {
             let lerped = slerp_shortest(self.quat_at(from), self.quat_at(to), alpha);
             let between =
-                Quat::wxyz(lerped.w, -lerped.x, -lerped.y, -lerped.z) * self.quat_at(probe);
+                Quat::from_xyzw(-lerped.x, -lerped.y, -lerped.z, lerped.w) * self.quat_at(probe);
             return 2.0 * min(1.0, Vec3::new(between.x, between.y, between.z).length()).asin();
         }
         let mut worst = 0.0;
@@ -782,8 +782,8 @@ impl Baker<'_> {
                     )
                 });
                 let turn = slerp_shortest(
-                    Quat::from_xyzw(previous.rotation_xyzw),
-                    Quat::from_xyzw(next.rotation_xyzw),
+                    Quat::from_array(previous.rotation_xyzw),
+                    Quat::from_array(next.rotation_xyzw),
                     bone_curve(&next.curves, 3, alpha),
                 );
                 let mut local = bone.bind_translation + axes::mmd_position_to_gltf(offset);
@@ -793,7 +793,7 @@ impl Baker<'_> {
                     local_turn = turn_rotation_to_engine_forward(local_turn);
                 }
                 translation.push(time, &local.to_array(), false);
-                rotation.push(time, &local_turn.to_xyzw(), false);
+                rotation.push(time, &local_turn.to_array(), false);
             }
             self.stats.baked_samples += self.times.len() as u64 * if moves { 2 } else { 1 };
             let tolerance = self.options.translation_tolerance;
