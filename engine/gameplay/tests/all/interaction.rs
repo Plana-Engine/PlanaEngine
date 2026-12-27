@@ -1,7 +1,8 @@
 use log::Level;
 use plana_core::angle::Degrees;
+use plana_core::asset_path::MeshPath;
 use plana_core::logging::capture;
-use plana_core::math::{Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg};
+use plana_core::math::{Quat, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg};
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::camera_rig::FirstPersonCamera;
@@ -14,7 +15,7 @@ use plana_gameplay::interaction::{
     InteractionSlotStateItem, Interactor, InteractorOverrides, InteractorRuntime,
 };
 use plana_gameplay::player::{Player, PlayerInputs};
-use plana_physics::components::{BodyMotionKind, Collider, RigidBody, Sensor};
+use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody, Sensor};
 use plana_platform::input_actions::{ActionState, ResolvedInputActions};
 use plana_world::components::{Camera, GlobalTransform, Transform};
 use plana_world::entity::{EntityId, EntityRef};
@@ -885,4 +886,39 @@ fn a_system_of_the_game_hears_of_an_interaction_on_the_same_tick() {
     room.step();
     let note: &LastUsed = room.session.world.expect(door);
     assert_eq!(note.action, id("open"));
+}
+
+#[test]
+fn the_reach_to_a_mesh_is_measured_to_the_mesh_and_not_to_a_box_around_its_origin() {
+    for shape in [
+        ColliderShapeKind::ConvexHull,
+        ColliderShapeKind::StaticTriangleMesh,
+    ] {
+        let mut room = Room::new();
+        // A capsule that lies toward the character: its near end is 2 m from its origin.
+        let door = room.door;
+        room.session.edit_place(door, |place| {
+            place.rotation = Quat::from_axis_angle(Vec3::RIGHT, 90.0_f32.to_radians());
+            place.scale = Vec3::splat(2.0);
+        });
+        let mesh = Collider {
+            shape,
+            mesh_asset_path: MeshPath::from_text("engine://primitives/capsule"),
+            ..Collider::default()
+        };
+        room.session.world.insert(door, mesh);
+        let mut is_reached_from = |z: f64| {
+            let (character, camera) = (room.character, room.camera);
+            room.session
+                .edit_place(character, |place| place.position.z = z);
+            room.session.edit_place(camera, |place| {
+                place.position = WorldPosition::new(0.0, 1.0, z + 1.0);
+            });
+            room.step();
+            room.press();
+            room.step().len() == 1
+        };
+        assert!(is_reached_from(4.5), "{shape:?}");
+        assert!(!is_reached_from(5.5), "{shape:?}");
+    }
 }

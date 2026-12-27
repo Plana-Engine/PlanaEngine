@@ -1,3 +1,5 @@
+use horror_sample::HorrorSample;
+use horror_sample::chaser::Chaser;
 use horror_sample::checkpoints::checkpoint_slot;
 use horror_sample::flow::HorrorState;
 use plana_anim::runtime::AnimatorRuntime;
@@ -53,4 +55,26 @@ fn the_first_key_plays_the_reveal_once_while_player_and_chaser_wait() {
     let start = hotel.named("ChaserStart");
     let run = hotel.world.get::<SequencePlayerRuntime>(start);
     assert!(run.is_none_or(|run| !run.is_running()));
+}
+
+#[test]
+fn a_game_swap_in_the_tick_of_the_first_key_does_not_lose_the_reveal() {
+    let mut hotel = Hotel::in_round();
+    hotel.stand_and_aim_at(AT_KEY, "OfficeKeyItem");
+    hotel.tap_interact();
+    let waits = |hotel: &Hotel| {
+        let chasers = hotel.world.query::<&Chaser>();
+        chasers.iter().any(|chaser| chaser.waits_for_reveal)
+    };
+    while !waits(&hotel) {
+        hotel.ticks(1);
+        assert!(hotel.tick() < 1000);
+    }
+    let dropped = hotel.swap_game(Some(Box::new(HorrorSample))).unwrap();
+    assert_eq!(dropped, Vec::<String>::new());
+    hotel.ticks(30);
+    let start = hotel.named("ChaserStart");
+    assert!(hotel.get::<SequencePlayerRuntime>(start).is_running());
+    hotel.ticks(450);
+    assert!(!waits(&hotel));
 }

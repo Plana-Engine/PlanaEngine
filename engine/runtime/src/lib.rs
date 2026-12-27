@@ -3,7 +3,10 @@
 pub mod asset_cooking;
 mod asset_recooker;
 pub mod config;
+mod engine_files;
 pub mod entity_bounds;
+pub mod game_build;
+pub mod game_library;
 pub mod input_log;
 mod interpolation;
 mod player_settings;
