@@ -6,6 +6,7 @@ use std::ops::Deref;
 
 use crate::entity::EntityId;
 use crate::world::World;
+use crate::world::sharing::{PeerValue, unpack_checked};
 use plana_core::bits::BitWriter;
 use plana_core::error::Result;
 use plana_core::json::Json;
@@ -228,6 +229,8 @@ pub trait AnyPool: Any {
     fn shares(&self, entity: EntityId) -> bool;
     /// Writes a field that has a `FieldInfo::replication`.
     fn pack_field(&self, entity: EntityId, index: usize, writer: &mut BitWriter);
+    /// The entity's value, or the default one, with what another machine sent; `store` takes it.
+    fn with_peer_values(&self, entity: EntityId, sent: &[PeerValue]) -> Option<Box<dyn Any>>;
 
     fn len(&self) -> usize {
         self.members().dense().len()
@@ -292,6 +295,10 @@ impl<T: Component> AnyPool for Pool<T> {
         if let Some(value) = self.get(entity) {
             value.pack_field(index, writer);
         }
+    }
+    fn with_peer_values(&self, entity: EntityId, sent: &[PeerValue]) -> Option<Box<dyn Any>> {
+        let value = self.get(entity).cloned().unwrap_or_default();
+        Some(Box::new(unpack_checked(value, sent)?))
     }
     fn clone_empty(&self) -> Box<dyn AnyPool> {
         Box::new(Self {

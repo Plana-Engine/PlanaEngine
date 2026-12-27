@@ -56,7 +56,6 @@ function(plana_configure_test_sources TARGET)
             Catch2::Catch2WithMain
             lodepng
             plana::core
-            plana::net
             plana::platform
             plana::asset
             plana::rhi
