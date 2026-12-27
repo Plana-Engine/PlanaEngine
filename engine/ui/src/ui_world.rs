@@ -515,7 +515,7 @@ impl UiWorld {
         };
         let name = self.world.get::<Name>(focused);
         json_object! {
-            "Uuid": entities.uuid(focused).map_or_else(String::new, |uuid| uuid.to_string()),
+            "Uuid": entities.uuid(focused).map(|uuid| uuid.to_string()),
             "Name": name.map_or("", |name| &name.name),
         }
     }
@@ -529,7 +529,7 @@ impl UiWorld {
             json_object! {
                 "Path": &layer.path,
                 "InputMode": if layer.input_mode == UiInputMode::Menu { "menu" } else { "game" },
-                "CancelAction": layer.cancel_action.map_or("", StringId::text),
+                "CancelAction": layer.cancel_action.map(StringId::text),
             }
         });
         json_object! {

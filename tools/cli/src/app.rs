@@ -11,7 +11,10 @@ use plana_agent::server::AgentServer;
 use plana_core::error::Result;
 use plana_core::logging::History;
 use plana_launch::player::report_content_check;
+use plana_platform::disk::path_text;
+use plana_platform::file_system::FileSystem;
 use plana_runtime::runtime::Runtime;
+use plana_runtime::shader_cooking::cook_shaders;
 
 use crate::cooking::cook_changed_content;
 use crate::editing::EditedProgram;
@@ -45,6 +48,15 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         Ok(config) => config,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
+    if let Some(folder) = &options.cook_shaders {
+        return match cook_shaders(&FileSystem::open(&config.files), folder) {
+            Ok(count) => {
+                log::info!("{count} shaders are in {}", path_text(folder));
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error.message, 1),
+        };
+    }
     let requests = match options.agents.read_requests() {
         Ok(requests) => requests,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
