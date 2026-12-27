@@ -1,62 +1,21 @@
 import Fullscreen;
-import PbrCommon;
-import SceneBindings;
+import GpuTypes;
 
 struct SelectionOutlineBindings {
     SamplerState LinearClamp;
-    StructuredBuffer<GpuMaterialData> Material;
     Texture2D Mask;
 };
 [[vk::binding(0, 3)]] ParameterBlock<SelectionOutlineBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<SelectionOutlinePushConstants> Push;
 
-struct MaskVertexInput {
-    [[vk::location(0)]] float3 Position : POSITION;
-    [[vk::location(1)]] float2 Uv0 : TEXCOORD0;
-};
-
-struct MaskVertexOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv0 : TEXCOORD0;
-};
-
-[shader("vertex")]
-MaskVertexOutput MaskVertexMain(MaskVertexInput Input) {
-    MaskVertexOutput Out;
-    Out.Position = mul(Push.Mvp, float4(Input.Position, 1.0));
-    Out.Uv0 = Input.Uv0 * Push.UvScale;
-    return Out;
+float MaskAt(float2 Uv) {
+    return Pass.Mask.SampleLevel(Pass.LinearClamp, Uv, 0.0).r;
 }
 
 [shader("fragment")]
-float4 MaskFragmentMain(MaskVertexOutput Input) : SV_Target0 {
-    if (Push.HasMaterial != 0u) {
-        GpuMaterialData Material =
-            Pass.Material
-                           [Push.MaterialIndex];
-        if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
-            float Alpha = TableTexture(Material.AlbedoBindlessIndex)
-                              .Sample(Input.Uv0)
-                              .a *
-                          Material.BaseColorFactor.a * Push.OutlineColor.a;
-            if (Alpha < Material.GetAlphaCutoff()) {
-                discard;
-            }
-        }
-    }
-    return float4(1.0, 0.0, 0.0, 1.0);
-}
-
-[shader("fragment")]
-float4 OutlineFragmentMain(FullscreenOutput Input) : SV_Target0 {
-    if (Push.HasMask == 0u) {
-        discard;
-    }
-
-    float Center =
-        Pass.Mask.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0).r;
-    if (Center > 0.5) {
+float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
+    if (MaskAt(Input.Uv) > 0.5) {
         discard;
     }
 
@@ -71,16 +30,9 @@ float4 OutlineFragmentMain(FullscreenOutput Input) : SV_Target0 {
     float SumOuter = 0.0;
     [unroll]
     for (int Index = 0; Index < 8; ++Index) {
-        float2 UvInner = Input.Uv + Directions[Index] * Push.InverseResolution * 1.15;
-        float2 UvOuter = Input.Uv + Directions[Index] * Push.InverseResolution * Push.ThicknessPixels;
-        float InnerValue = Pass.Mask
-                             .SampleLevel(Pass.LinearClamp, UvInner, 0.0)
-                             .r;
-        float OuterValue = Pass.Mask
-                             .SampleLevel(Pass.LinearClamp, UvOuter, 0.0)
-                             .r;
-        MaxInner = max(MaxInner, InnerValue);
-        SumOuter += OuterValue;
+        const float2 Direction = Directions[Index] * Push.InverseResolution;
+        MaxInner = max(MaxInner, MaskAt(Input.Uv + Direction * 1.15));
+        SumOuter += MaskAt(Input.Uv + Direction * Push.ThicknessPixels);
     }
 
     float Coverage = saturate(max(MaxInner, SumOuter * 0.25));
