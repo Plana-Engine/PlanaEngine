@@ -8,7 +8,7 @@ use plana_playtest::drawn::DrawnScene;
 use plana_render::Picture;
 use plana_world::components::DepthOfField;
 
-use crate::pictures::{mean_luma_of, pixels};
+use plana_playtest::pictures::{mean_luma_of, pixels};
 
 const CLOSE_UP: &str = "game://scenes/character_closeup.scene.json";
 const GIRL: &str = "engine://models/vroid_sample_a/vroid_sample_a.vrm";
