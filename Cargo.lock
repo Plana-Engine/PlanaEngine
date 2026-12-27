@@ -235,7 +235,10 @@ name = "plana_asset"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "log",
  "plana_core",
+ "plana_platform",
+ "rayon",
 ]
 
 [[package]]

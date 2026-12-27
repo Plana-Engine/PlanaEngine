@@ -1,13 +1,17 @@
 //! Cooked asset files: their formats, how they are read, and what is loaded while the game runs.
 
 pub mod animation;
+pub mod asset_manager;
 pub mod avatar_json;
 pub mod builtin_primitives;
 pub mod format;
 pub mod humanoid;
+pub mod lease;
+pub mod manifest;
 pub mod material;
 pub mod material_rule;
 pub mod mesh;
+pub mod mesh_geometry;
 mod metadata;
 pub mod mmd_rig;
 pub mod rig_names;

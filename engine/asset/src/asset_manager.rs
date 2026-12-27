@@ -1,0 +1,402 @@
+//! Loads cooked assets in the background and swaps those whose cooked file changed.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use plana_core::error::{ErrorCode, Result};
+use plana_core::json::Json;
+use plana_core::json_object;
+
+use crate::animation::AnimationClip;
+use crate::format::AssetKind;
+use crate::humanoid::Avatar;
+use crate::lease::{Asset, Lease, LoadCounts, MovedAsset, SharedFiles, Table};
+use crate::manifest::{CookedAsset, CookedModel, Manifest, check_asset_key};
+use crate::material::Material;
+use crate::mesh::Mesh;
+use crate::skeleton::Skeleton;
+use crate::terrain::Terrain;
+use crate::texture::Texture;
+
+struct KnownAvatar {
+    avatar: Arc<Avatar>,
+    is_made: bool,
+    /// Its bones name joints of a skeleton that was not loaded.
+    awaits_skeleton: bool,
+}
+
+/// What a manifest named when it was last read: what it names no longer goes away with the next read.
+#[derive(Default)]
+struct ManifestKeys {
+    assets: Vec<String>,
+    models: Vec<String>,
+}
+
+#[derive(Default)]
+struct State {
+    cooked_assets: HashMap<String, CookedAsset>,
+    models: HashMap<String, Arc<CookedModel>>,
+    keys_by_manifest: HashMap<String, ManifestKeys>,
+    avatars: HashMap<String, KnownAvatar>,
+    tables: Tables,
+}
+
+/// A kind that has a table in the asset manager.
+pub trait LoadedAsset: Asset {
+    #[doc(hidden)]
+    fn table(tables: &Tables) -> &Table<Self>;
+    #[doc(hidden)]
+    fn table_mut(tables: &mut Tables) -> &mut Table<Self>;
+}
+
+macro_rules! loaded_assets {
+    ($($field:ident: $kind:ty = $name:literal, $count:literal;)*) => {
+        #[doc(hidden)]
+        #[derive(Default)]
+        pub struct Tables { $($field: Table<$kind>,)* }
+
+        $(impl Asset for $kind {
+            const NAME: &'static str = $name;
+            fn read(logical_path: &str, bytes: &[u8]) -> Result<Self> { Self::read(logical_path, bytes) }
+            fn set_logical_path(&mut self, path: String) { self.logical_path = path; }
+        }
+        impl LoadedAsset for $kind {
+            fn table(tables: &Tables) -> &Table<Self> { &tables.$field }
+            fn table_mut(tables: &mut Tables) -> &mut Table<Self> { &mut tables.$field }
+        })*
+
+        /// Keys whose assets were in use when their file changed.
+        struct MovedInUse { $($field: Vec<String>,)* }
+
+        impl Tables {
+            fn unload_moved(&mut self, moved: &[MovedAsset]) -> MovedInUse {
+                MovedInUse { $($field: self.$field.unload_moved(moved),)* }
+            }
+            fn unload_failed(&mut self) { $(self.$field.unload_failed();)* }
+            fn unload_unused(&mut self) -> usize { 0 $(+ self.$field.unload_unused())* }
+            fn count_loading(&self) -> usize { 0 $(+ self.$field.count_loading())* }
+            fn add_counts(&self, report: &mut Json) { $(report.set($count, self.$field.count());)* }
+        }
+
+        impl AssetManager {
+            /// Every part of a changed model is ready before the next frame asks for it, so that a frame never mixes
+            /// old and new parts.
+            fn load_all_now(&self, keys: &MovedInUse) {
+                $(let $field: Vec<Lease<$kind>> = keys.$field.iter().map(|key| self.load(key)).collect();)*
+                $($field.iter().for_each(Lease::wait);)*
+            }
+        }
+    };
+}
+
+loaded_assets! {
+    meshes: Mesh = "mesh", "AliveMeshes";
+    textures: Texture = "texture", "AliveTextures";
+    materials: Material = "material", "AliveMaterials";
+    skeletons: Skeleton = "skeleton", "AliveSkeletons";
+    animations: AnimationClip = "animation", "AliveAnimations";
+    terrains: Terrain = "terrain", "AliveTerrains";
+}
+
+impl State {
+    fn cooked_path_of<'a>(&'a self, key: &'a str) -> &'a str {
+        self.cooked_assets.get(key).map_or(key, |asset| &asset.path)
+    }
+
+    fn find_ready_skeleton(&self, key: &str) -> Option<Arc<Skeleton>> {
+        let skeletons = &self.tables.skeletons;
+        let ready = skeletons.find_ready(key);
+        ready.or_else(|| skeletons.find_ready(self.cooked_path_of(key)))
+    }
+
+    /// The files that may hold the avatar, and the key of its skeleton. The key names the avatar itself, or a skeleton
+    /// or mesh of the model that has it.
+    fn avatar_sources(&self, key: &str) -> (Vec<String>, String) {
+        let is_part = |name: &str| {
+            name == "skeleton"
+                || name == "avatar"
+                || name.starts_with("skeleton_")
+                || name.starts_with("mesh_")
+        };
+        let model_key = match key.rsplit_once('/') {
+            Some((model, part)) if is_part(part) => model,
+            _ => key,
+        };
+        let model = self.models.get(model_key);
+        let of_model = format!("{model_key}/avatar");
+        let mut paths = vec![key, self.cooked_path_of(key)];
+        if let Some(model) = model {
+            paths.push(self.cooked_path_of(&model.avatar_path));
+            paths.push(&model.avatar_path);
+        }
+        paths.push(self.cooked_path_of(&of_model));
+        let mut files: Vec<String> = Vec::new();
+        for path in paths {
+            if path.ends_with(".json") && !files.iter().any(|known| known == path) {
+                files.push(path.to_owned());
+            }
+        }
+        let of_model = model.map(|model| model.skeleton_path.clone());
+        let skeleton = of_model.filter(|path| !path.is_empty()).unwrap_or_else(|| {
+            if key.contains("/skeleton") {
+                key.to_owned()
+            } else {
+                format!("{model_key}/skeleton")
+            }
+        });
+        (files, skeleton)
+    }
+}
+
+pub struct AssetManager {
+    files: SharedFiles,
+    state: RwLock<State>,
+    counts: Arc<LoadCounts>,
+    manifest_revision: AtomicU64,
+    reported_keys: Mutex<HashSet<String>>,
+}
+
+impl AssetManager {
+    pub fn new(files: SharedFiles) -> Self {
+        Self {
+            files,
+            state: RwLock::default(),
+            counts: Arc::default(),
+            manifest_revision: AtomicU64::new(0),
+            reported_keys: Mutex::default(),
+        }
+    }
+
+    fn state(&self) -> RwLockReadGuard<'_, State> {
+        self.state.read().unwrap_or_else(PoisonError::into_inner)
+    }
+    fn state_mut(&self) -> RwLockWriteGuard<'_, State> {
+        self.state.write().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Reports each bad key once.
+    fn check_key(&self, key: &str) -> Result<()> {
+        let checked = check_asset_key(key);
+        if let Err(error) = &checked {
+            const MOST_REPORTED: usize = 256;
+            let mut reported = self
+                .reported_keys
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if !key.is_empty() && reported.len() < MOST_REPORTED && reported.insert(key.to_owned())
+            {
+                log::error!("{error}");
+            }
+        }
+        checked
+    }
+
+    /// Reads a manifest for the first time or again. An asset in use whose cooked file changed is swapped: its old
+    /// leases are `Unloaded`, and the new one is ready. Without an error a manifest that failed changes nothing.
+    pub fn load_manifest(&self, path: &str) -> Result<()> {
+        let manifest = Manifest::read(self.files.as_ref(), path)?;
+        let in_use = {
+            let state = &mut *self.state_mut();
+            let keys = state.keys_by_manifest.entry(path.to_owned()).or_default();
+            let mut moved = Vec::new();
+            for key in keys.assets.drain(..) {
+                if !manifest.assets.contains_key(&key)
+                    && let Some(gone) = state.cooked_assets.remove(&key)
+                {
+                    moved.push(MovedAsset {
+                        key,
+                        old_cooked_path: gone.path,
+                    });
+                }
+            }
+            for key in keys.models.drain(..) {
+                if !manifest.models.contains_key(&key) {
+                    state.models.remove(&key);
+                }
+            }
+            for (key, asset) in manifest.assets {
+                keys.assets.push(key.clone());
+                let path = asset.path.clone();
+                if let Some(old) = state.cooked_assets.insert(key.clone(), asset)
+                    && old.path != path
+                {
+                    moved.push(MovedAsset {
+                        key,
+                        old_cooked_path: old.path,
+                    });
+                }
+            }
+            for (key, model) in manifest.models {
+                keys.models.push(key.clone());
+                state.models.insert(key, Arc::new(model));
+            }
+            state.avatars.retain(|_, known| known.is_made);
+            state.tables.unload_failed();
+            state.tables.unload_moved(&moved)
+        };
+        self.load_all_now(&in_use);
+        self.manifest_revision.fetch_add(1, Ordering::Release);
+        Ok(())
+    }
+
+    /// Moves with every manifest that was read: what was worked out from assets before it can be out of date.
+    pub fn manifest_revision(&self) -> u64 {
+        self.manifest_revision.load(Ordering::Acquire)
+    }
+
+    /// Loads in the background unless it is loaded already. A bad key gives a lease that has failed.
+    pub fn load<T: LoadedAsset>(&self, key: &str) -> Lease<T> {
+        if let Err(error) = self.check_key(key) {
+            return Lease::failed(key, error);
+        }
+        if let Some(lease) = T::table(&self.state().tables).find(key) {
+            return lease;
+        }
+        let (lease, new) = {
+            let mut state = self.state_mut();
+            let cooked_path = state.cooked_path_of(key).to_owned();
+            let table = T::table_mut(&mut state.tables);
+            table.find_or_add(key, &cooked_path, &self.files, &self.counts)
+        };
+        if let Some(slot) = new {
+            rayon::spawn(move || slot.load());
+        }
+        lease
+    }
+
+    /// Returns once the asset is loaded or that failed.
+    pub fn load_now<T: LoadedAsset>(&self, key: &str) -> Lease<T> {
+        let lease = self.load(key);
+        lease.wait();
+        lease
+    }
+
+    /// An asset made in memory, in place of what the key stood for so far.
+    pub fn add_made<T: LoadedAsset>(&self, key: &str, data: T) -> Lease<T> {
+        if let Err(error) = self.check_key(key) {
+            return Lease::failed(key, error);
+        }
+        T::table_mut(&mut self.state_mut().tables).add_made(key, data)
+    }
+
+    /// Unloads what no lease holds and returns how many that were.
+    pub fn unload_unused(&self) -> usize {
+        self.state_mut().tables.unload_unused()
+    }
+
+    /// The cooked file of a key that a manifest lists.
+    pub fn cooked_path(&self, key: &str) -> Option<String> {
+        self.check_key(key).ok()?;
+        Some(self.state().cooked_assets.get(key)?.path.clone())
+    }
+    pub fn cooked_kind(&self, key: &str) -> Option<AssetKind> {
+        self.state().cooked_assets.get(key)?.kind
+    }
+    /// Several keys may name one cooked file.
+    pub fn is_same_asset(&self, key: &str, other: &str) -> bool {
+        let state = self.state();
+        state.cooked_path_of(key) == state.cooked_path_of(other)
+    }
+    pub fn cooked_model(&self, key: &str) -> Option<Arc<CookedModel>> {
+        self.state().models.get(key).cloned()
+    }
+
+    /// The avatar that the key names, or that of the model whose skeleton or mesh it names. A skeleton without one gets
+    /// an avatar from the names of its joints.
+    pub fn find_or_load_avatar(&self, key: &str) -> Option<Arc<Avatar>> {
+        self.check_key(key).ok()?;
+        let (files, skeleton) = {
+            let state = &mut *self.state_mut();
+            let known = state.avatars.get(key);
+            if let Some(known) = known.filter(|known| !known.awaits_skeleton) {
+                return Some(known.avatar.clone());
+            }
+            let known = known.map(|known| known.avatar.clone());
+            let (files, skeleton_key) = state.avatar_sources(key);
+            let skeleton = state
+                .find_ready_skeleton(key)
+                .or_else(|| state.find_ready_skeleton(&skeleton_key));
+            if let Some(waiting) = known {
+                let skeleton =
+                    skeleton.or_else(|| state.find_ready_skeleton(&waiting.skeleton_path));
+                let Some(skeleton) = skeleton else {
+                    return Some(waiting);
+                };
+                let mut avatar = (*waiting).clone();
+                avatar.resolve_joints(&skeleton);
+                return Some(state.keep_avatar(key, avatar, false));
+            }
+            (files, skeleton)
+        };
+        for file in &files {
+            if let Some(avatar) = self.read_avatar(file, skeleton.as_deref()) {
+                let awaits_skeleton = avatar.has_unresolved_joint();
+                return Some(self.state_mut().keep_avatar(key, avatar, awaits_skeleton));
+            }
+        }
+        let avatar = Avatar::from_joint_names(&*skeleton?);
+        Some(self.state_mut().keep_avatar(key, avatar, false))
+    }
+
+    fn read_avatar(&self, file: &str, skeleton: Option<&Skeleton>) -> Option<Avatar> {
+        let bytes = self.files.read(file);
+        if bytes
+            .as_ref()
+            .is_err_and(|error| error.code == ErrorCode::NotFound)
+        {
+            return None;
+        }
+        let avatar = bytes.and_then(|bytes| Avatar::from_json_text(&bytes, skeleton));
+        let mut avatar = avatar
+            .inspect_err(|error| log::warn!("Humanoid avatar '{file}': {error}"))
+            .ok()?;
+        if skeleton.is_none()
+            && let Some(named) = self.state().find_ready_skeleton(&avatar.skeleton_path)
+        {
+            avatar.resolve_joints(&named);
+        }
+        Some(avatar)
+    }
+
+    /// An avatar made in memory; it stays when manifests are read again.
+    pub fn add_made_avatar(&self, key: &str, mut avatar: Avatar) {
+        if self.check_key(key).is_ok() {
+            key.clone_into(&mut avatar.logical_path);
+            let known = KnownAvatar {
+                avatar: Arc::new(avatar),
+                is_made: true,
+                awaits_skeleton: false,
+            };
+            self.state_mut().avatars.insert(key.to_owned(), known);
+        }
+    }
+
+    pub fn inspect(&self) -> Json {
+        let state = self.state();
+        let mut report = json_object! {
+            "Subsystem": "plana::asset::AssetManager",
+            "ManifestRoutes": state.cooked_assets.len(),
+            "ModelPrefabs": state.models.len(),
+            "PendingAsyncLoads": state.tables.count_loading(),
+            "CompletedAsyncLoads": self.counts.completed.load(Ordering::Relaxed),
+            "FailedLoads": self.counts.failed.load(Ordering::Relaxed),
+        };
+        state.tables.add_counts(&mut report);
+        report
+    }
+}
+
+impl State {
+    fn keep_avatar(&mut self, key: &str, mut avatar: Avatar, awaits_skeleton: bool) -> Arc<Avatar> {
+        key.clone_into(&mut avatar.logical_path);
+        let avatar = Arc::new(avatar);
+        let known = KnownAvatar {
+            avatar: avatar.clone(),
+            is_made: false,
+            awaits_skeleton,
+        };
+        self.avatars.insert(key.to_owned(), known);
+        avatar
+    }
+}
