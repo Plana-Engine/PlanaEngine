@@ -42,11 +42,11 @@ impl Default for MaterialHint {
 }
 
 #[derive(Clone, Debug)]
-struct RawMorphBind {
-    node: i32,
-    mesh: i32,
-    morph_target: i32,
-    weight_scale: f32,
+pub struct RawMorphBind {
+    pub node: i32,
+    pub mesh: i32,
+    pub morph_target: i32,
+    pub weight_scale: f32,
 }
 
 impl Default for RawMorphBind {
@@ -61,11 +61,11 @@ impl Default for RawMorphBind {
 }
 
 #[derive(Clone, Debug, Default)]
-struct RawExpression {
-    preset: Option<ExpressionPreset>,
-    custom_name: String,
-    is_binary: bool,
-    morph_binds: Vec<RawMorphBind>,
+pub struct RawExpression {
+    pub preset: Option<ExpressionPreset>,
+    pub custom_name: String,
+    pub is_binary: bool,
+    pub morph_binds: Vec<RawMorphBind>,
 }
 
 pub struct VrmMetadata {
@@ -76,7 +76,7 @@ pub struct VrmMetadata {
     pub material_hints: Vec<MaterialHint>,
     pub mesh_morph_names: Vec<Vec<String>>,
     pub mesh_default_morph_weights: Vec<Vec<f32>>,
-    expressions: Vec<RawExpression>,
+    pub expressions: Vec<RawExpression>,
 }
 
 impl Default for VrmMetadata {

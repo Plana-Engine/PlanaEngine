@@ -1,15 +1,24 @@
 //! The C++ tests of `tests/cooker`, in Rust.
 
 mod body_shapes;
+mod cloth;
 mod conventions;
 mod cooked_files;
+mod fbx;
 mod gltf;
 mod ies;
 mod material_files;
 mod mesh_lods;
 mod mesh_tangents;
+mod mmd_rig;
+mod sea_shore;
 mod sidecar;
+mod skinned_mesh_space;
+mod terrain;
 mod textures;
+mod vrm_metadata;
+mod water_flow;
+mod water_simulation;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,10 +26,14 @@ use std::sync::Arc;
 use bytemuck::CheckedBitPattern;
 use plana_asset::asset_manager::{AssetManager, LoadedAsset};
 use plana_asset::format::{Container, SubmeshRecord, chunk};
+use plana_cooker::app;
+use plana_cooker::glb_writer::GlbWriter;
 use plana_cooker::gltf_cook::{GltfCookOptions, GltfCookSummary, cook_gltf_file};
 use plana_cooker::mesh::{RawMesh, cook_mesh_data};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::math::Vec3;
 use plana_core::uuid::Uuid;
 use plana_platform::files::Files;
 use tempfile::TempDir;
@@ -140,4 +153,27 @@ fn assert_near(value: f32, expected: f32, margin: f32) {
         (value - expected).abs() <= margin,
         "{value} is not {expected}"
     );
+}
+
+/// Runs the cooker's command line and returns its exit code.
+fn run_cooker(args: &[&str]) -> u8 {
+    app::run(&args.iter().map(|&arg| arg.to_owned()).collect::<Vec<_>>())
+}
+
+/// The corners of the two triangles of a quad.
+fn quad([a, b, c, d]: [Vec3; 4]) -> [Vec3; 6] {
+    [a, b, c, a, c, d]
+}
+
+/// A model of loose triangles. The cooked one faces the other way.
+fn triangles_model(corners: &[Vec3]) -> Vec<u8> {
+    let mut glb = GlbWriter::default();
+    let values: Vec<f32> = corners.iter().flat_map(|at| at.to_array()).collect();
+    let positions = glb.add_floats("VEC3", corners.len(), &values);
+    let primitive = json_object! {"attributes": json_object! {"POSITION": positions}};
+    glb.append("meshes", json_object! {"primitives": vec![primitive]});
+    glb.append("nodes", json_object! {"mesh": 0});
+    glb.append("scenes", json_object! {"nodes": vec![0]});
+    glb.root.set("scene", 0);
+    glb.finish()
 }
