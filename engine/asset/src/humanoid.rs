@@ -7,7 +7,6 @@ use crate::skeleton::Skeleton;
 use crate::spring_bones::SpringBoneSet;
 use plana_core::NamedEnum;
 use plana_core::math::{Mat4, Quat, Vec3, extract_rotation, max, min, shortest_arc_rotation};
-use plana_core::reflect::NamedEnum as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, NamedEnum)]
 #[repr(u8)]

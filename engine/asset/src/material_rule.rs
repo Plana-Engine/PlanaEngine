@@ -6,7 +6,7 @@ use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::math::{Vec2, Vec3, Vec4};
 use plana_core::reader::JsonObjectReader;
-use plana_core::reflect::{FieldFilter, FieldInfo, FieldKind, Reflect as _};
+use plana_core::reflect::{FieldFilter, FieldInfo, FieldKind};
 
 /// A material's look in the cook.json / .material.json rule vocabulary
 #[derive(Clone, Debug, PartialEq, Reflect)]
@@ -221,7 +221,7 @@ fn read_field(
         complete_value(field, value, &look.read_field(index, FieldFilter::All)).and_then(|whole| {
             field
                 .check(&whole)
-                .and_then(|()| look.write_field(index, &whole))
+                .and_then(|()| look.write_field(index, &whole, FieldFilter::All))
                 .map_err(|error| error.message)
         });
     if let Err(message) = written {

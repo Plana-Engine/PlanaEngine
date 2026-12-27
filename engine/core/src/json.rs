@@ -125,7 +125,9 @@ impl Json {
         }
     }
     pub fn as_f32(&self) -> Option<f32> {
-        self.as_f64().filter(|value| value.abs() <= f64::from(f32::MAX)).map(|value| value as f32)
+        self.as_f64()
+            .filter(|value| value.abs() <= f64::from(f32::MAX))
+            .map(|value| value as f32)
     }
     pub fn as_i64(&self) -> Option<i64> {
         match self {
@@ -263,8 +265,14 @@ impl Json {
         value.map_err(|(at, what)| {
             let before = &text[..at.min(text.len())];
             let line = before.iter().filter(|&&c| c == b'\n').count() + 1;
-            let line_begin = before.iter().rposition(|&c| c == b'\n').map_or(0, |i| i + 1);
-            Error::invalid(format!("parse error at line {line}, column {}: {what}", before.len() - line_begin + 1))
+            let line_begin = before
+                .iter()
+                .rposition(|&c| c == b'\n')
+                .map_or(0, |i| i + 1);
+            Error::invalid(format!(
+                "parse error at line {line}, column {}: {what}",
+                before.len() - line_begin + 1
+            ))
         })
     }
 
@@ -286,7 +294,9 @@ impl Json {
     }
 
     fn fits_on_one_line(&self) -> bool {
-        self.is_scalar() || self.is_empty() || (self.is_array() && self.elements().iter().all(Json::is_scalar))
+        self.is_scalar()
+            || self.is_empty()
+            || (self.is_array() && self.elements().iter().all(Json::is_scalar))
     }
 
     fn write_scalar(&self, canonical: bool, out: &mut String) {
@@ -362,7 +372,11 @@ impl Json {
                 write_quoted(key, out);
                 out.push_str(": ");
                 value.write_canonical(indent + 2, out);
-                out.push_str(if index + 1 < entries.len() { ",\n" } else { "\n" });
+                out.push_str(if index + 1 < entries.len() {
+                    ",\n"
+                } else {
+                    "\n"
+                });
             }
             push_spaces(indent, out);
             out.push('}');
@@ -378,7 +392,9 @@ impl PartialEq for Json {
             (Json::String(a), Json::String(b)) => a == b,
             (Json::Array(a), Json::Array(b)) => a == b,
             (Json::Object(a), Json::Object(b)) => a == b,
-            (Json::Number(_), b) if b.is_number() => self.as_f64().is_some() && self.as_f64() == b.as_f64(),
+            (Json::Number(_), b) if b.is_number() => {
+                self.as_f64().is_some() && self.as_f64() == b.as_f64()
+            }
             (a, Json::Number(_)) if a.is_number() => other == self,
             (a, b) if a.is_number() && b.is_number() => {
                 if a.as_i64().is_some() {
@@ -398,18 +414,29 @@ fn push_spaces(count: usize, out: &mut String) {
 
 fn lead_rank(key: &str) -> usize {
     const LEAD_KEYS: [&str; 5] = ["SchemaVersion", "Name", "Type", "Do", "Tool"];
-    LEAD_KEYS.iter().position(|lead| *lead == key).unwrap_or(LEAD_KEYS.len())
+    LEAD_KEYS
+        .iter()
+        .position(|lead| *lead == key)
+        .unwrap_or(LEAD_KEYS.len())
 }
 
 /// Shortest text that reads back as the same number, always with a decimal point.
 fn write_number(value: f64, canonical: bool, out: &mut String) {
     if value == 0.0 {
-        out.push_str(if !canonical && value.is_sign_negative() { "-0.0" } else { "0.0" });
+        out.push_str(if !canonical && value.is_sign_negative() {
+            "-0.0"
+        } else {
+            "0.0"
+        });
         return;
     }
     let magnitude = value.abs();
     // The compact form is nlohmann::json's, which goes to exponents at other sizes and pads them to two digits.
-    let fixed = if canonical { (1e-5..1e16).contains(&magnitude) } else { (1e-4..1e15).contains(&magnitude) };
+    let fixed = if canonical {
+        (1e-5..1e16).contains(&magnitude)
+    } else {
+        (1e-4..1e15).contains(&magnitude)
+    };
     if fixed {
         let text = format!("{value}");
         out.push_str(&text);
@@ -428,7 +455,9 @@ fn write_number(value: f64, canonical: bool, out: &mut String) {
         _ = write!(out, "e{exponent}");
         return;
     }
-    let (sign, size) = exponent.strip_prefix('-').map_or(('+', exponent), |size| ('-', size));
+    let (sign, size) = exponent
+        .strip_prefix('-')
+        .map_or(('+', exponent), |size| ('-', size));
     _ = write!(out, "e{sign}{size:0>2}");
 }
 
@@ -452,8 +481,10 @@ fn write_quoted(text: &str, out: &mut String) {
 
 type ParseResult<T> = std::result::Result<T, (usize, &'static str)>;
 
-/// Reads standard JSON and skips `//` and `/* */` comments. Holds open containers on a stack of its own, so that
-/// deeply nested text cannot use up the thread's stack.
+/// Text nested deeper is refused, because comparing, writing or dropping the value would use up the thread's stack.
+const DEEPEST_LEVEL: usize = 256;
+
+/// Reads standard JSON and skips `//` and `/* */` comments.
 struct Parser<'a> {
     text: &'a [u8],
     at: usize,
@@ -469,6 +500,12 @@ impl Parser<'_> {
         let mut open: Vec<Open> = Vec::new();
         loop {
             self.skip_blank()?;
+            if open.len() == DEEPEST_LEVEL && matches!(self.peek(), Some(b'[' | b'{')) {
+                return Err((
+                    self.at,
+                    "arrays and objects are nested more than 256 levels deep",
+                ));
+            }
             let mut value = match self.peek() {
                 Some(b'[') => {
                     self.at += 1;
@@ -582,7 +619,11 @@ impl Parser<'_> {
             Some(b'"') => Ok(Json::String(self.string()?)),
             Some(b'-' | b'0'..=b'9') => self.number(),
             _ => {
-                let words = [("true", Json::Bool(true)), ("false", Json::Bool(false)), ("null", Json::Null)];
+                let words = [
+                    ("true", Json::Bool(true)),
+                    ("false", Json::Bool(false)),
+                    ("null", Json::Null),
+                ];
                 for (word, value) in words {
                     if self.text[self.at..].starts_with(word.as_bytes()) {
                         self.at += word.len();
@@ -599,7 +640,11 @@ impl Parser<'_> {
         while matches!(self.peek(), Some(b'0'..=b'9')) {
             self.at += 1;
         }
-        if self.at == begin { Err((self.at, "expected a digit")) } else { Ok(()) }
+        if self.at == begin {
+            Err((self.at, "expected a digit"))
+        } else {
+            Ok(())
+        }
     }
 
     fn number(&mut self) -> ParseResult<Json> {
@@ -627,7 +672,8 @@ impl Parser<'_> {
             }
             self.digits()?;
         }
-        let text = std::str::from_utf8(&self.text[begin..self.at]).map_err(|_| (begin, "not a number"))?;
+        let text =
+            std::str::from_utf8(&self.text[begin..self.at]).map_err(|_| (begin, "not a number"))?;
         if whole && negative {
             if let Ok(value) = text.parse() {
                 return Ok(Json::Integer(value));
@@ -642,10 +688,16 @@ impl Parser<'_> {
     }
 
     fn hex4(&mut self) -> ParseResult<u32> {
-        let digits = self.text.get(self.at..self.at + 4).ok_or((self.at, "expected 4 hex digits"))?;
+        let digits = self
+            .text
+            .get(self.at..self.at + 4)
+            .ok_or((self.at, "expected 4 hex digits"))?;
         let mut value = 0;
         for &digit in digits {
-            value = value * 16 + char::from(digit).to_digit(16).ok_or((self.at, "expected 4 hex digits"))?;
+            value = value * 16
+                + char::from(digit)
+                    .to_digit(16)
+                    .ok_or((self.at, "expected 4 hex digits"))?;
         }
         self.at += 4;
         Ok(value)
@@ -684,7 +736,8 @@ impl Parser<'_> {
                                 }
                                 code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
                             }
-                            let character = char::from_u32(code).ok_or((self.at, "half of a surrogate pair"))?;
+                            let character = char::from_u32(code)
+                                .ok_or((self.at, "half of a surrogate pair"))?;
                             out.extend_from_slice(character.encode_utf8(&mut [0; 4]).as_bytes());
                         }
                         _ => return Err((self.at - 1, "an unknown escape")),

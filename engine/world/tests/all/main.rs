@@ -1,12 +1,11 @@
-//! The C++ tests of `tests/world` and of reflection in `tests/core`, in Rust.
+//! The C++ tests of `tests/world`, in Rust.
 
 mod component_edits;
-mod json_text;
+mod conventions;
 mod prefab;
 mod prefab_reload;
 mod prefab_scene;
 mod prefab_variant;
-mod reflection;
 mod runtime_components;
 mod scene;
 mod scene_edits;
@@ -54,13 +53,19 @@ fn uuid(text: &str) -> Uuid {
     Uuid::parse(text).expect("a valid UUID")
 }
 fn prefab_path(name: &str) -> PrefabPath {
-    PrefabPath::new(format!("game://prefabs/{name}.prefab.json"))
+    PrefabPath::from_text(format!("game://prefabs/{name}.prefab.json"))
 }
 
 #[track_caller]
 fn fails<T>(result: Result<T>, code: ErrorCode, text: &str) {
-    let Err(error) = result else { panic!("should have failed with '{text}'") };
-    assert!(error.message.contains(text), "'{}' does not contain '{text}'", error.message);
+    let Err(error) = result else {
+        panic!("should have failed with '{text}'")
+    };
+    assert!(
+        error.message.contains(text),
+        "'{}' does not contain '{text}'",
+        error.message
+    );
     assert_eq!(error.code, code, "{}", error.message);
 }
 #[track_caller]
@@ -77,13 +82,16 @@ impl Content {
     fn new(files: &[(&str, &Json)]) -> Self {
         let mut world = World::new(1);
         let kept = Rc::new(MemoryFiles::default());
-        files.iter().for_each(|(name, file)| kept.set(prefab_path(name).as_str(), file.to_canonical_text()));
+        files.iter().for_each(|(name, file)| {
+            kept.set(prefab_path(name).as_str(), file.to_canonical_text());
+        });
         world.register_component::<RigidBody>();
         world.prefabs.files = Some(kept.clone());
         Self { files: kept, world }
     }
     fn write(&self, name: &str, file: &Json) {
-        self.files.set(prefab_path(name).as_str(), file.to_canonical_text());
+        self.files
+            .set(prefab_path(name).as_str(), file.to_canonical_text());
     }
     fn find(&self, text: &str) -> Option<EntityId> {
         self.world.entities().find_by_uuid(uuid(text))
@@ -91,7 +99,9 @@ impl Content {
 }
 
 fn child_of(world: &World, parent: EntityId) -> ChildOf {
-    ChildOf { parent: world.entities().make_ref(parent) }
+    ChildOf {
+        parent: world.entities().make_ref(parent),
+    }
 }
 fn attach(world: &mut World, child: EntityId, parent: EntityId) {
     let link = child_of(world, parent);

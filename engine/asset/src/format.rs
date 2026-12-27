@@ -5,7 +5,6 @@ use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 use plana_core::NamedEnum;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
-use plana_core::reflect::NamedEnum as _;
 use plana_core::uuid::Uuid;
 
 pub const CONTAINER_MAGIC: u32 = 0x5453_4150;

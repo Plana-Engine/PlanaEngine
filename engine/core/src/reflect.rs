@@ -3,11 +3,14 @@
 
 use std::collections::BTreeMap;
 
+pub use plana_derive::{NamedEnum, Reflect};
+
 use crate::angle::{Degrees, Radians};
+use crate::bits::{BitReader, BitWriter};
 use crate::error::{Error, ErrorCode, Result};
 use crate::json::Json;
 use crate::math::{self, Quat, Vec2, Vec3, Vec4, WorldPosition};
-use crate::reader::describe_unknown_name;
+use crate::names::describe_unknown_name;
 use crate::string_id::StringId;
 use crate::uuid::Uuid;
 use crate::{bail, json_object};
@@ -62,10 +65,11 @@ pub trait FieldValue: Sized {
     const KIND: FieldKind;
     const ELEMENT_KIND: FieldKind = FieldKind::Int32;
     fn to_json(&self, filter: FieldFilter) -> Json;
-    fn from_json(value: &Json) -> Result<Self>;
+    /// `filter` says which fields of a value inside this one may be named.
+    fn from_json(value: &Json, filter: FieldFilter) -> Result<Self>;
     /// Takes what `value` names and keeps the rest; only a map or a reflected struct has a rest.
-    fn merge(&mut self, value: &Json) -> Result<()> {
-        *self = Self::from_json(value)?;
+    fn merge(&mut self, value: &Json, filter: FieldFilter) -> Result<()> {
+        *self = Self::from_json(value, filter)?;
         Ok(())
     }
     fn schema() -> Json {
@@ -86,6 +90,22 @@ pub trait FieldValue: Sized {
     }
 }
 
+/// Whose value of a field counts in a multiplayer game.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FieldDecider {
+    #[default]
+    Host,
+    /// The machine that steers the entity.
+    Owner,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Replication {
+    pub decided_by: FieldDecider,
+    /// Numbers are rounded to a multiple of it, which saves bandwidth; 0 sends them exactly.
+    pub precision: f64,
+}
+
 pub struct FieldInfo {
     pub key: &'static str,
     pub description: &'static str,
@@ -101,6 +121,8 @@ pub struct FieldInfo {
     pub slider: Option<(f64, f64)>,
     pub step: f64,
     pub value_when_set: Option<Json>,
+    /// Every machine of a multiplayer game sees the field.
+    pub replication: Option<Replication>,
     schema: fn() -> Json,
 }
 
@@ -120,6 +142,7 @@ impl FieldInfo {
             slider: None,
             step: 0.0,
             value_when_set: T::value_when_set(),
+            replication: None,
             schema: T::schema,
         }
     }
@@ -134,16 +157,23 @@ impl FieldInfo {
     }
 
     fn supports_range(&self) -> bool {
-        is_number(if self.kind == FieldKind::Array { self.element_kind } else { self.kind })
+        is_number(if self.kind == FieldKind::Array {
+            self.element_kind
+        } else {
+            self.kind
+        })
     }
 
     /// Whether the field may hold the value, as far as its limits say.
-    fn check(&self, value: &Json) -> Result<()> {
+    pub fn check(&self, value: &Json) -> Result<()> {
         if let Some(text) = value.as_str()
             && !self.allowed_strings.is_empty()
             && !self.allowed_strings.contains(&text)
         {
-            bail!("{}", describe_unknown_name("value", text, self.allowed_strings));
+            bail!(
+                "{}",
+                describe_unknown_name("value", text, self.allowed_strings)
+            );
         }
         check_limits(self.minimum, self.maximum, value)
     }
@@ -192,18 +222,31 @@ fn is_number(kind: FieldKind) -> bool {
     use FieldKind as K;
     matches!(
         kind,
-        K::Int32 | K::UInt32 | K::Int64 | K::UInt64 | K::Float32 | K::Float64 | K::Vector2 | K::Vector3 | K::Vector4
+        K::Int32
+            | K::UInt32
+            | K::Int64
+            | K::UInt64
+            | K::Float32
+            | K::Float64
+            | K::Vector2
+            | K::Vector3
+            | K::Vector4
     )
 }
 
 pub fn check_limits(minimum: Option<f64>, maximum: Option<f64>, value: &Json) -> Result<()> {
     if value.is_array() {
-        return value.elements().iter().try_for_each(|item| check_limits(minimum, maximum, item));
+        return value
+            .elements()
+            .iter()
+            .try_for_each(|item| check_limits(minimum, maximum, item));
     }
     let Some(number) = value.as_f64() else {
         return Ok(());
     };
-    if minimum.is_none_or(|minimum| number >= minimum) && maximum.is_none_or(|maximum| number <= maximum) {
+    if minimum.is_none_or(|minimum| number >= minimum)
+        && maximum.is_none_or(|maximum| number <= maximum)
+    {
         return Ok(());
     }
     let allowed = match (minimum, maximum) {
@@ -212,7 +255,10 @@ pub fn check_limits(minimum: Option<f64>, maximum: Option<f64>, value: &Json) ->
         (None, Some(maximum)) => format!("allowed values are {maximum} or less"),
         (None, None) => return Ok(()),
     };
-    bail!("value {} is out of range: {allowed}", value.to_compact_text())
+    bail!(
+        "value {} is out of range: {allowed}",
+        value.to_compact_text()
+    )
 }
 
 pub struct TypeInfo {
@@ -221,8 +267,10 @@ pub struct TypeInfo {
     pub fields: Vec<FieldInfo>,
     pub runtime_only: bool,
     pub root_only: bool,
+    /// Runtime state that a save game keeps; a scene file never holds it.
+    pub saved_in_game: bool,
     /// Says how the entity came to be, so no edit adds, changes or removes it.
-    pub set_when_made: bool,
+    pub fixed_at_spawn: bool,
     pub required_components: &'static [&'static str],
     pub conflicting_components: &'static [&'static str],
 }
@@ -235,7 +283,8 @@ impl TypeInfo {
             fields,
             runtime_only: false,
             root_only: false,
-            set_when_made: false,
+            saved_in_game: false,
+            fixed_at_spawn: false,
             required_components: &[],
             conflicting_components: &[],
         }
@@ -255,15 +304,22 @@ impl TypeInfo {
                 field.flags.read_only = true;
             }
             field.flags.transient |= field.flags.read_only;
-            let limited = field.minimum.is_some() || field.maximum.is_some() || field.slider.is_some();
-            assert!(!limited || field.supports_range(), "{place}: a range needs a number or vector field");
+            let limited =
+                field.minimum.is_some() || field.maximum.is_some() || field.slider.is_some();
+            assert!(
+                !limited || field.supports_range(),
+                "{place}: a range needs a number or vector field"
+            );
             assert!(
                 field.allowed_strings.is_empty() || field.kind == FieldKind::String,
                 "{place}: one_of needs a string field"
             );
             assert!(
                 !field.flags.linear_color
-                    || matches!(field.kind, FieldKind::Vector3 | FieldKind::Vector4 | FieldKind::Object),
+                    || matches!(
+                        field.kind,
+                        FieldKind::Vector3 | FieldKind::Vector4 | FieldKind::Object
+                    ),
                 "{place}: linear_color needs a Vec3 or Vec4 field, or one that holds such colors"
             );
         }
@@ -274,12 +330,23 @@ impl TypeInfo {
         self.fields.iter().find(|field| field.key == key)
     }
 
+    pub fn has_replicated_field(&self) -> bool {
+        self.fields.iter().any(|field| field.replication.is_some())
+    }
+
     pub fn check_required_fields(&self, object: &Json) -> Result<()> {
         for field in self.fields.iter().filter(|field| field.flags.required) {
             if object.get(field.key).is_null() {
-                let about =
-                    if field.description.is_empty() { String::new() } else { format!(" ({})", field.description) };
-                bail!("{}: missing required field '{}'{about}", self.name, field.key);
+                let about = if field.description.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", field.description)
+                };
+                bail!(
+                    "{}: missing required field '{}'{about}",
+                    self.name,
+                    field.key
+                );
             }
         }
         Ok(())
@@ -290,7 +357,12 @@ impl TypeInfo {
         for field in &self.fields {
             properties.set(field.key, field.json_schema());
         }
-        let required: Vec<_> = self.fields.iter().filter(|field| field.flags.required).map(|field| field.key).collect();
+        let required: Vec<_> = self
+            .fields
+            .iter()
+            .filter(|field| field.flags.required)
+            .map(|field| field.key)
+            .collect();
         let mut schema = json_object! {
             "type": "object", "title": self.name, "additionalProperties": false, "properties": properties,
         };
@@ -311,7 +383,10 @@ pub trait Reflect: Clone + Default + 'static {
     /// The field at `index` of `info().fields`.
     fn read_field(&self, index: usize, filter: FieldFilter) -> Json;
     /// Stores the value without checking the field's limits; `patch` checks them.
-    fn write_field(&mut self, index: usize, value: &Json) -> Result<()>;
+    fn write_field(&mut self, index: usize, value: &Json, filter: FieldFilter) -> Result<()>;
+    /// Only a field with `FieldInfo::replication` travels between machines.
+    fn pack_field(&self, index: usize, writer: &mut BitWriter);
+    fn unpack_field(&mut self, index: usize, reader: &mut BitReader) -> Option<()>;
 
     fn to_json(&self, filter: FieldFilter) -> Json {
         let mut object = Json::object();
@@ -332,8 +407,12 @@ pub trait Reflect: Clone + Default + 'static {
         }
         for key in patch.members().keys() {
             let Some(field) = info.find_field(key) else {
-                let known: Vec<_> =
-                    info.fields.iter().filter(|field| field.passes(filter)).map(|field| field.key).collect();
+                let known: Vec<_> = info
+                    .fields
+                    .iter()
+                    .filter(|field| field.passes(filter))
+                    .map(|field| field.key)
+                    .collect();
                 bail!("{name}: {}", describe_unknown_name("field", key, &known));
             };
             if !field.passes(filter) {
@@ -342,16 +421,24 @@ pub trait Reflect: Clone + Default + 'static {
                 } else {
                     "transient field is not saved in files"
                 };
-                return Err(Error::new(ErrorCode::Refused, format!("{name}.{key}: {reason}")));
+                return Err(Error::new(
+                    ErrorCode::Refused,
+                    format!("{name}.{key}: {reason}"),
+                ));
             }
         }
         let mut edited = self.clone();
         // In the order of the keys, so that the first bad one is the one reported.
         for (key, value) in patch.members() {
-            for (index, field) in info.fields.iter().enumerate().filter(|(_, field)| field.key == key) {
+            for (index, field) in info
+                .fields
+                .iter()
+                .enumerate()
+                .filter(|(_, field)| field.key == key)
+            {
                 field
                     .check(value)
-                    .and_then(|()| edited.write_field(index, value))
+                    .and_then(|()| edited.write_field(index, value, filter))
                     .map_err(|error| error.context(format!("{name}.{key}")))?;
             }
         }
@@ -361,9 +448,9 @@ pub trait Reflect: Clone + Default + 'static {
 }
 
 /// A value of its own from JSON: what is left out keeps its default, and required fields must be there.
-pub fn read_whole<T: Reflect>(value: &Json) -> Result<T> {
+pub fn read_whole<T: Reflect>(value: &Json, filter: FieldFilter) -> Result<T> {
     let mut read = T::default();
-    read.patch(value, FieldFilter::All)?;
+    read.patch(value, filter)?;
     T::info().check_required_fields(value)?;
     Ok(read)
 }
@@ -373,15 +460,23 @@ pub trait NamedEnum: Copy + PartialEq + 'static {
     const ALL: &'static [(&'static str, Self)];
 
     fn name(self) -> &'static str {
-        Self::ALL.iter().find(|(_, value)| *value == self).map_or("", |(name, _)| name)
+        Self::ALL
+            .iter()
+            .find(|(_, value)| *value == self)
+            .map_or("", |(name, _)| name)
     }
     fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.iter().find(|(known, _)| *known == name).map(|(_, value)| *value)
+        Self::ALL
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, value)| *value)
     }
 }
 
 pub fn read_enum<T: NamedEnum>(value: &Json) -> Result<T> {
-    let Some(name) = value.as_str() else { bail!("expected an enum name string") };
+    let Some(name) = value.as_str() else {
+        bail!("expected an enum name string")
+    };
     T::from_name(name).ok_or_else(|| {
         let known: Vec<_> = T::ALL.iter().map(|(name, _)| *name).collect();
         Error::invalid(describe_unknown_name("name", name, &known))
@@ -427,7 +522,7 @@ macro_rules! number_field {
             fn to_json(&self, _: FieldFilter) -> Json {
                 Json::from(*self)
             }
-            fn from_json(value: &Json) -> Result<Self> {
+            fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
                 if !$is(value) {
                     bail!($wrong_kind);
                 }
@@ -462,7 +557,7 @@ macro_rules! angle_field {
             fn to_json(&self, _: FieldFilter) -> Json {
                 Json::from(self.0)
             }
-            fn from_json(value: &Json) -> Result<Self> {
+            fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
                 if !value.is_number() {
                     bail!("expected angle number");
                 }
@@ -478,8 +573,11 @@ impl FieldValue for String {
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(self)
     }
-    fn from_json(value: &Json) -> Result<Self> {
-        value.as_str().map(str::to_owned).ok_or_else(|| Error::invalid("expected string"))
+    fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
+        value
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| Error::invalid("expected string"))
     }
 }
 
@@ -488,8 +586,11 @@ impl FieldValue for StringId {
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(self.text())
     }
-    fn from_json(value: &Json) -> Result<Self> {
-        value.as_str().map(StringId::new).ok_or_else(|| Error::invalid("expected string"))
+    fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
+        value
+            .as_str()
+            .map(StringId::new)
+            .ok_or_else(|| Error::invalid("expected string"))
     }
 }
 
@@ -518,7 +619,7 @@ macro_rules! vector_field {
             fn to_json(&self, _: FieldFilter) -> Json {
                 Json::from(self.to_array().to_vec())
             }
-            fn from_json(value: &Json) -> Result<Self> {
+            fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
                 read_numbers(
                     value,
                     Json::as_f32,
@@ -549,9 +650,14 @@ impl FieldValue for Quat {
                 snapped
             }
         };
-        Json::from(math::pitch_yaw_roll_deg_of(*self).to_array().map(rounded).to_vec())
+        Json::from(
+            math::pitch_yaw_roll_deg_of(*self)
+                .to_array()
+                .map(rounded)
+                .to_vec(),
+        )
     }
-    fn from_json(value: &Json) -> Result<Self> {
+    fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
         let degrees: [f32; 3] = read_numbers(
             value,
             Json::as_f32,
@@ -568,7 +674,7 @@ impl FieldValue for WorldPosition {
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(vec![self.x, self.y, self.z])
     }
-    fn from_json(value: &Json) -> Result<Self> {
+    fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
         let [x, y, z] = read_numbers(
             value,
             Json::as_f64,
@@ -581,7 +687,9 @@ impl FieldValue for WorldPosition {
 
 /// A `Uuid` itself is no field: a link to an entity is an `EntityRef`.
 pub fn read_uuid(value: &Json) -> Result<Uuid> {
-    let Some(text) = value.as_str() else { bail!("expected UUID string") };
+    let Some(text) = value.as_str() else {
+        bail!("expected UUID string")
+    };
     Uuid::parse(text).ok_or_else(|| Error::invalid("invalid UUID format (expected 8-4-4-4-12 hex)"))
 }
 
@@ -590,7 +698,7 @@ impl FieldValue for Json {
     fn to_json(&self, _: FieldFilter) -> Json {
         self.clone()
     }
-    fn from_json(value: &Json) -> Result<Self> {
+    fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
         Ok(value.clone())
     }
     fn schema() -> Json {
@@ -604,11 +712,13 @@ impl<T: FieldValue> FieldValue for Vec<T> {
     fn to_json(&self, filter: FieldFilter) -> Json {
         Json::Array(self.iter().map(|element| element.to_json(filter)).collect())
     }
-    fn from_json(value: &Json) -> Result<Self> {
+    fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
         if !value.is_array() {
             bail!("expected an array");
         }
-        let read = |(index, element)| T::from_json(element).map_err(|error| error.context(format!("element {index}")));
+        let read = |(index, element)| {
+            T::from_json(element, filter).map_err(|error| error.context(format!("element {index}")))
+        };
         value.elements().iter().enumerate().map(read).collect()
     }
     fn schema() -> Json {
@@ -623,9 +733,13 @@ impl<T: FieldValue> FieldValue for BTreeMap<StringId, T> {
     const KIND: FieldKind = FieldKind::Object;
     const ELEMENT_KIND: FieldKind = T::KIND;
     fn to_json(&self, filter: FieldFilter) -> Json {
-        Json::Object(self.iter().map(|(name, value)| (name.text().to_owned(), value.to_json(filter))).collect())
+        Json::Object(
+            self.iter()
+                .map(|(name, value)| (name.text().to_owned(), value.to_json(filter)))
+                .collect(),
+        )
     }
-    fn from_json(value: &Json) -> Result<Self> {
+    fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
         if !value.is_object() {
             bail!("expected an object keyed by name");
         }
@@ -633,13 +747,14 @@ impl<T: FieldValue> FieldValue for BTreeMap<StringId, T> {
             if name.is_empty() {
                 bail!("a name cannot be empty");
             }
-            let entry = T::from_json(entry).map_err(|error| error.context(format!("'{name}'")))?;
+            let entry =
+                T::from_json(entry, filter).map_err(|error| error.context(format!("'{name}'")))?;
             Ok((StringId::new(name), entry))
         };
         value.members().iter().map(read).collect()
     }
-    fn merge(&mut self, value: &Json) -> Result<()> {
-        self.extend(Self::from_json(value)?);
+    fn merge(&mut self, value: &Json, filter: FieldFilter) -> Result<()> {
+        self.extend(Self::from_json(value, filter)?);
         Ok(())
     }
     fn schema() -> Json {
@@ -650,10 +765,15 @@ impl<T: FieldValue> FieldValue for BTreeMap<StringId, T> {
 impl<T: FieldValue + Default> FieldValue for Option<T> {
     const KIND: FieldKind = T::KIND;
     fn to_json(&self, filter: FieldFilter) -> Json {
-        self.as_ref().map_or(Json::Null, |value| value.to_json(filter))
+        self.as_ref()
+            .map_or(Json::Null, |value| value.to_json(filter))
     }
-    fn from_json(value: &Json) -> Result<Self> {
-        if value.is_null() { Ok(None) } else { T::from_json(value).map(Some) }
+    fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
+        if value.is_null() {
+            Ok(None)
+        } else {
+            T::from_json(value, filter).map(Some)
+        }
     }
     fn schema() -> Json {
         json_object! { "anyOf": vec![T::schema(), json_object! { "type": "null" }] }

@@ -36,7 +36,11 @@ impl Service for Library {
     type Key = Open;
     type Saved = u32;
     fn capture(&self) -> Result<u32> {
-        if self.refuses { Err(Error::new(ErrorCode::Refused, "test")) } else { Ok(self.steps) }
+        if self.refuses {
+            Err(Error::new(ErrorCode::Refused, "test"))
+        } else {
+            Ok(self.steps)
+        }
     }
     fn restore(&mut self, saved: &u32) -> Result<()> {
         self.steps = *saved;
@@ -52,7 +56,15 @@ tuning!(DrawParams, "draw");
 
 fn describe(world: &World) -> Vec<(Json, u32, u32)> {
     let entities = world.entities().all().into_iter();
-    entities.map(|e| (world.entity_to_json(e, FieldFilter::All), e.index, e.generation)).collect()
+    entities
+        .map(|e| {
+            (
+                world.entity_to_json(e, FieldFilter::All),
+                e.index,
+                e.generation,
+            )
+        })
+        .collect()
 }
 
 #[test]
@@ -65,7 +77,10 @@ fn it_puts_back_entities_components_resources_and_requests() {
     world.insert(gone, Transform::default());
     let freed = world.spawn("Freed");
     world.despawn(freed);
-    *world.resource_mut::<Score>().unwrap() = Score { points: 7, log: vec!["start".to_owned()] };
+    *world.resource_mut::<Score>().unwrap() = Score {
+        points: 7,
+        log: vec!["start".to_owned()],
+    };
     world.send_request(ParticleBurstRequest::default());
     world.set_resource(Earlier(5));
     let before = describe(&world);
@@ -78,7 +93,11 @@ fn it_puts_back_entities_components_resources_and_requests() {
     world.insert(kept, Transform::at(9.0, 9.0, 9.0));
     world.insert(kept, Visibility::default());
     world.resource_mut::<Score>().unwrap().points = 99;
-    world.resource_mut::<Score>().unwrap().log.push("hit".to_owned());
+    world
+        .resource_mut::<Score>()
+        .unwrap()
+        .log
+        .push("hit".to_owned());
     world.set_resource(Later(3));
     world.remove_resource::<Earlier>();
     assert_eq!(world.take_requests::<ParticleBurstRequest>().len(), 1);
@@ -87,7 +106,10 @@ fn it_puts_back_entities_components_resources_and_requests() {
     assert_eq!(describe(&world), before);
     assert!(world.entities().is_alive(gone) && !world.entities().is_alive(first));
     let score = world.resource::<Score>().unwrap();
-    assert_eq!((score.points, &score.log[..]), (7, &["start".to_owned()][..]));
+    assert_eq!(
+        (score.points, &score.log[..]),
+        (7, &["start".to_owned()][..])
+    );
     assert!(world.resource::<Later>().is_none());
     assert_eq!(world.resource::<Earlier>().unwrap().0, 5);
     assert_eq!(world.take_requests::<ParticleBurstRequest>().len(), 1);
@@ -101,7 +123,10 @@ fn it_puts_back_entities_components_resources_and_requests() {
 #[test]
 fn it_holds_the_state_of_a_library() {
     let mut world = World::new(1);
-    world.set_service(Library { steps: 3, refuses: false });
+    world.set_service(Library {
+        steps: 3,
+        refuses: false,
+    });
     let saved = world.capture_snapshot().unwrap();
     world.service_mut::<Library>().unwrap().steps = 9;
     world.restore_snapshot(&saved).unwrap();
@@ -127,12 +152,16 @@ fn it_tells_the_readers_of_a_tuning_only_when_the_values_changed() {
     let mut world = World::new(1);
     world.register_tuning::<DrawParams>(false);
     let revision = |world: &World| world.tuning_revision::<DrawParams>();
-    world.patch_tuning("draw", &json_object! { "Cameras": true }).unwrap();
+    world
+        .patch_tuning("draw", &json_object! { "Cameras": true })
+        .unwrap();
     let saved = world.capture_snapshot().unwrap();
     let kept = revision(&world);
     world.restore_snapshot(&saved).unwrap();
     assert_eq!(revision(&world), kept);
-    world.patch_tuning("draw", &json_object! { "Cameras": false }).unwrap();
+    world
+        .patch_tuning("draw", &json_object! { "Cameras": false })
+        .unwrap();
     let edited = revision(&world);
     world.restore_snapshot(&saved).unwrap();
     assert!(world.resource::<DrawParams>().unwrap().cameras && revision(&world) > edited);

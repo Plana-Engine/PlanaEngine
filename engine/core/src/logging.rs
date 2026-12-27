@@ -51,10 +51,14 @@ thread_local! {
 /// "Cooker" for `plana_cooker::texture`, "RenderExtract" for `plana_render_extract`, "wgpu" for a library.
 fn category_of(target: &str) -> String {
     let crate_name = target.split("::").next().unwrap_or_default();
-    let Some(module) = crate_name.strip_prefix("plana_") else { return crate_name.to_owned() };
+    let Some(module) = crate_name.strip_prefix("plana_") else {
+        return crate_name.to_owned();
+    };
     let capitalized = |word: &str| {
         let mut letters = word.chars();
-        letters.next().map_or_else(String::new, |first| first.to_ascii_uppercase().to_string() + letters.as_str())
+        letters.next().map_or_else(String::new, |first| {
+            first.to_ascii_uppercase().to_string() + letters.as_str()
+        })
     };
     module.split('_').map(capitalized).collect()
 }
@@ -94,7 +98,11 @@ impl Log for Logger {
             eprintln!("[{}][{category}] {text}", message.level);
         }
         // Copied, so that a listener may log or stop listening.
-        let listeners: Vec<Listener> = lock(&self.listeners).1.iter().map(|(_, listener)| listener.clone()).collect();
+        let listeners: Vec<Listener> = lock(&self.listeners)
+            .1
+            .iter()
+            .map(|(_, listener)| listener.clone())
+            .collect();
         for listener in listeners {
             listener(&message);
         }
@@ -114,7 +122,10 @@ pub fn start() {
 }
 
 fn change_levels(change: impl FnOnce(&mut (LevelFilter, BTreeMap<String, LevelFilter>))) {
-    let mut levels = LOGGER.levels.write().unwrap_or_else(PoisonError::into_inner);
+    let mut levels = LOGGER
+        .levels
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
     change(&mut levels);
     log::set_max_level(levels.1.values().copied().fold(levels.0, Ord::max));
 }
@@ -146,6 +157,11 @@ impl Drop for Listening {
     fn drop(&mut self) {
         lock(&LOGGER.listeners).1.retain(|(id, _)| *id != self.0);
     }
+}
+
+/// The system that runs on this thread, for a crash report.
+pub fn context() -> Context {
+    CONTEXT.get()
 }
 
 /// What this thread logs in `body` is marked with the system and tick.
@@ -213,17 +229,30 @@ impl History {
     pub const MAX_TEXT_BYTES: usize = 4000;
 
     pub fn new(capacity: usize) -> Self {
-        let kept = Arc::new(Mutex::new(Kept { entries: VecDeque::new(), last_sequence: 0 }));
+        let kept = Arc::new(Mutex::new(Kept {
+            entries: VecDeque::new(),
+            last_sequence: 0,
+        }));
         let shared = kept.clone();
         let listening = listen(move |message| lock(&shared).add(message, capacity.max(1)));
-        Self { kept, _listening: listening }
+        Self {
+            kept,
+            _listening: listening,
+        }
     }
 
     /// The newest `limit` entries after a sequence that are at least as severe as `least`, oldest first.
     pub fn read(&self, after: u64, least: Level, limit: usize) -> HistoryPart {
         let kept = lock(&self.kept);
-        let oldest = kept.entries.front().map_or(after, |entry| entry.sequence - 1);
-        let wanted = || kept.entries.iter().filter(|entry| entry.sequence > after && entry.level <= least);
+        let oldest = kept
+            .entries
+            .front()
+            .map_or(after, |entry| entry.sequence - 1);
+        let wanted = || {
+            kept.entries
+                .iter()
+                .filter(|entry| entry.sequence > after && entry.level <= least)
+        };
         let over_limit = wanted().count().saturating_sub(limit);
         HistoryPart {
             entries: wanted().skip(over_limit).cloned().collect(),
@@ -234,7 +263,11 @@ impl History {
     }
 
     pub fn count_after(&self, after: u64, level: Level) -> usize {
-        lock(&self.kept).entries.iter().filter(|entry| entry.sequence > after && entry.level == level).count()
+        lock(&self.kept)
+            .entries
+            .iter()
+            .filter(|entry| entry.sequence > after && entry.level == level)
+            .count()
     }
 
     pub fn last_sequence(&self) -> u64 {
@@ -249,7 +282,10 @@ impl Kept {
             text.truncate(text.floor_char_boundary(History::MAX_TEXT_BYTES));
             text += "...";
         }
-        let file = Path::new(message.file).file_name().unwrap_or_default().to_string_lossy();
+        let file = Path::new(message.file)
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy();
         let source = if message.level <= Level::Warn && !file.is_empty() {
             format!("{file}:{}", message.line)
         } else {
@@ -273,5 +309,9 @@ impl Kept {
 
 /// "warn", "Warning" or "ERROR" as a level.
 pub fn parse_level(name: &str) -> Option<Level> {
-    if name.eq_ignore_ascii_case("warning") { Some(Level::Warn) } else { name.parse().ok() }
+    if name.eq_ignore_ascii_case("warning") {
+        Some(Level::Warn)
+    } else {
+        name.parse().ok()
+    }
 }
