@@ -12,6 +12,7 @@
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/horror_sample/HorrorSampleModule.h"
 #include "plana/games/showcase/ShowcaseModule.h"
+#include "plana/games/template_3d/Template3dModule.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
@@ -38,6 +39,7 @@ std::unique_ptr<gameplay::IGameModule> MakeGame(const std::string& Name) {
     if (Name == "third_person_sample") return std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
     if (Name == "first_person_sample") return std::make_unique<games::first_person_sample::FirstPersonSampleModule>();
     if (Name == "horror_sample") return std::make_unique<games::horror_sample::HorrorSampleModule>();
+    if (Name == "template_3d") return std::make_unique<games::template_3d::Template3dModule>();
     return nullptr;
 }
 

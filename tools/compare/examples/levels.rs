@@ -26,6 +26,7 @@ use plana_world::system::SystemStage;
 use plana_world::world::World;
 use plana_world::world_systems::ActiveCamera;
 use showcase::Showcase;
+use template_3d::Template3d;
 use third_person_sample::ThirdPersonSample;
 
 type Outcome<T> = Result<T, Box<dyn Error>>;
@@ -36,6 +37,7 @@ fn game_named(name: &str) -> Option<Box<dyn Game>> {
         "first_person_sample" => Box::new(FirstPersonSample),
         "horror_sample" => Box::new(HorrorSample),
         "third_person_sample" => Box::new(ThirdPersonSample),
+        "template_3d" => Box::new(Template3d),
         _ => return None,
     })
 }

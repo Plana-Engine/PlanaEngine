@@ -34,6 +34,7 @@ def levels() -> dict[str, dict[str, Any]]:
     """A level by the name of its picture. `from`, `to` and `fov_y_deg` replace its own camera."""
     paths = {name: ("", f"engine://scenes/{name}.scene.json") for name in ("default_sandbox", *LOOKDEV)}
     paths |= {name: (name, f"game://scenes/{name}.scene.json") for name in SAMPLES}
+    paths["template_3d"] = ("template_3d", "game://scenes/main.scene.json")
     paths |= {name.replace("/", "_"): ("showcase", f"game://scenes/{name}.scene.json") for name in SHOWCASE}
     size = {"width": 640, "height": 360, "frames": FRAMES}
     return {name: {"game": game, "scene": scene, **size} for name, (game, scene) in paths.items()}
@@ -41,7 +42,7 @@ def levels() -> dict[str, dict[str, Any]]:
 
 def link_content(folder: Path, engine: Path) -> None:
     """The content of this checkout with what is cooked in the C++ one: both cook to the same bytes."""
-    for content in ("content", *(f"games/{game}/content" for game in ("showcase", *SAMPLES))):
+    for content in ("content", *(f"games/{game}/content" for game in ("showcase", "template_3d", *SAMPLES))):
         (folder / content).mkdir(parents=True, exist_ok=True)
         for entry in (folder / content).iterdir():
             entry.unlink()

@@ -3342,6 +3342,7 @@ dependencies = [
  "plana_world",
  "png",
  "showcase",
+ "template_3d",
  "third_person_sample",
 ]
 
