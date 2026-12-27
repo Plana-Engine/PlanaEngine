@@ -2318,6 +2318,8 @@ dependencies = [
  "plana_platform",
  "plana_rhi",
  "png",
+ "rayon",
+ "tempfile",
 ]
 
 [[package]]
