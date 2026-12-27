@@ -437,7 +437,7 @@ impl UndoStep {
                 .is_some_and(|left| left.opening == self.opening)
     }
     /// The files of prefabs are part of the scene: its saved form points to them.
-    pub(super) fn forget_scene(&mut self) {
+    pub(crate) fn forget_scene(&mut self) {
         self.entities.clear();
         self.scene_edits.clear();
         self.prefab_files.clear();
@@ -496,7 +496,7 @@ impl UndoStep {
             is_of_replaced_scene: self.is_of_replaced_scene(runtime),
         }
     }
-    pub(super) fn is_of_replaced_scene(&self, runtime: &Runtime) -> bool {
+    pub(crate) fn is_of_replaced_scene(&self, runtime: &Runtime) -> bool {
         self.changes_scene() && !self.is_of_open_scene(runtime)
     }
 
