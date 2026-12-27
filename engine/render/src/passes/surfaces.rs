@@ -1,6 +1,8 @@
 //! The opaque surfaces and the sky behind them. The depth comes first, so that the light is worked out only for the
 //! surface that a pixel shows.
 
+use std::sync::Arc;
+
 use plana_core::error::Result;
 use plana_platform::files::Files;
 use plana_rhi::wgpu;
@@ -18,8 +20,11 @@ use crate::instances::{Instances, SingleDraw};
 use crate::settings::VisualizationMode;
 use crate::surface_pipelines::{
     DEPTH_FORMAT, HDR_FORMAT, LIT_TARGETS, NORMAL_ROUGHNESS_FORMAT, REACTIVE_FORMAT,
-    SidedPipelines, SurfaceShaders, SurfaceUse, VELOCITY_FORMAT, depth_state,
+    SidedPipelines, SurfaceCode, SurfaceShaders, SurfaceUse, VELOCITY_FORMAT, depth_state,
 };
+
+/// Defined for the surface code that shows single values instead of light.
+pub const DEBUG_VIEWS: &str = "DEBUG_VIEWS";
 
 /// The images of the main view that the surfaces are drawn into.
 pub struct SurfaceTargets {
@@ -66,7 +71,7 @@ struct DebugViews {
 
 impl DebugViews {
     fn new(gpu: &Gpu) -> Result<Self> {
-        let define = Some("DEBUG_VIEWS");
+        let define = Some(DEBUG_VIEWS);
         let shader = ShaderName {
             define,
             ..ShaderName::from("PbrLit")
@@ -95,7 +100,7 @@ impl DebugViews {
             })
         });
         Ok(Self {
-            shaders: SurfaceShaders::new(gpu, define)?,
+            shaders: SurfaceShaders::new(gpu, define, Vec::new())?,
             edges: edges.transpose()?,
         })
     }
@@ -112,8 +117,8 @@ pub struct SurfaceDraws<'a> {
 }
 
 impl Surfaces {
-    pub fn new(gpu: &Gpu) -> Result<Self> {
-        let shaders = SurfaceShaders::new(gpu, None)?;
+    pub fn new(gpu: &Gpu, surface_code: Vec<SurfaceCode>) -> Result<Self> {
+        let shaders = SurfaceShaders::new(gpu, None, surface_code)?;
         let solid_depth = RenderRecipe {
             fragment: None,
             ..SurfaceUse::Depth.recipe(&"PbrLit".into())
@@ -136,27 +141,39 @@ impl Surfaces {
         self.shaders.ordinary.get(SurfaceUse::Lit).get(false)
     }
 
-    /// Builds the surface code that these draws need.
+    /// Makes the pipelines of the surface code that these draws need. Returns whether all are ready, which they always
+    /// are for whoever `waits`.
     pub fn prepare(
         &mut self,
-        gpu: &Gpu,
+        gpu: &Arc<Gpu>,
         files: &dyn Files,
         instances: &Instances,
         mode: VisualizationMode,
-    ) -> Result<()> {
+        waits: bool,
+    ) -> Result<bool> {
         if mode != VisualizationMode::Lit && self.debug_views.is_none() {
             self.debug_views = Some(DebugViews::new(gpu)?);
         }
         let debug_views = self.debug_views.as_mut().map(|views| &mut views.shaders);
         let debug_views = debug_views.filter(|_| mode != VisualizationMode::Lit);
+        let mut is_ready = true;
         for shaders in [Some(&mut self.shaders), debug_views].into_iter().flatten() {
             for draw in &instances.singles {
                 if let Some(path) = &draw.custom_shader {
-                    shaders.prepare(gpu, files, path);
+                    is_ready &= shaders.prepare(gpu, files, path, waits);
                 }
             }
         }
-        Ok(())
+        Ok(is_ready)
+    }
+
+    /// The surface code in use, as its files are now.
+    pub fn read_code_again(&self, files: &dyn Files) -> Vec<SurfaceCode> {
+        self.shaders.read_code_again(files)
+    }
+    /// The content paths of the surface code in use.
+    pub fn code_paths(&self) -> impl Iterator<Item = &str> {
+        self.shaders.code_paths()
     }
 
     /// For what shows through hair.

@@ -1,8 +1,11 @@
 //! Builds Slang modules to SPIR-V with the `slangc` program and keeps the results on disk by the contents of every
 //! file that went into them.
 
+use std::num::NonZero;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_platform::process;
@@ -50,6 +53,83 @@ pub struct ShaderCompiler {
     pub cache_folder: PathBuf,
 }
 
+/// Reads a file of a folder by its name.
+pub type ReadShaderFile = Box<dyn Fn(&str) -> Result<Vec<u8>> + Send + Sync>;
+
+/// Where the shaders come from.
+pub enum ShaderSource {
+    /// Slang files, which are built when they are needed.
+    Compiler(ShaderCompiler),
+    /// What `ShaderCompiler::cook` wrote, for a game that is played without a compiler.
+    Cooked(ReadShaderFile),
+}
+
+impl From<ShaderCompiler> for ShaderSource {
+    fn from(compiler: ShaderCompiler) -> Self {
+        Self::Compiler(compiler)
+    }
+}
+
+impl ShaderSource {
+    pub fn build(&self, shader: &ShaderName) -> Result<BuiltShader> {
+        match self {
+            Self::Compiler(compiler) => compiler.build(shader),
+            Self::Cooked(read) => {
+                let title = shader.title();
+                let code = read(&format!("{title}.spv"));
+                code.and_then(|code| {
+                    BuiltShader::read(&title, &code, &read(&format!("{title}.json"))?)
+                })
+                .context(format_args!("Cooked shader {title}"))
+            }
+        }
+    }
+
+    /// Makes a shader of code that is not in the shader folder. The title tells it from others.
+    pub fn add_code(&self, title: &str, code: &str) -> Result<ShaderName> {
+        match self {
+            Self::Compiler(compiler) => compiler.write_code(title, code),
+            Self::Cooked(_) => Ok(ShaderName {
+                file: name_of_code(title).into(),
+                define: None,
+            }),
+        }
+    }
+
+    /// Leaves what does not build to `build`, which tells why.
+    pub fn build_all(&self, is_cancelled: &AtomicBool) {
+        if let Self::Compiler(compiler) = self {
+            let shaders = compiler.list_shaders().unwrap_or_default();
+            for_each_side_by_side(&shaders, |shader| {
+                if !is_cancelled.load(Ordering::Relaxed) {
+                    let _ = compiler.build(shader);
+                }
+            });
+        }
+    }
+}
+
+/// The threads mostly wait for the compiler, so they are not those that the frames calculate with.
+fn for_each_side_by_side<T: Sync>(items: &[T], work: impl Fn(&T) + Sync) {
+    let next = AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(4, NonZero::get);
+    std::thread::scope(|scope| {
+        for _ in 0..threads.min(items.len()) {
+            scope.spawn(|| {
+                while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    work(item);
+                }
+            });
+        }
+    });
+}
+
+fn name_of_code(title: &str) -> String {
+    let hash = to_hex(&Sha256::digest(title)[..6]);
+    let stem = Path::new(title).file_stem().unwrap_or_default();
+    format!("{}-{hash}.slang", stem.to_string_lossy())
+}
+
 /// Next to the engine's program, in the folder that `PLANA_SLANG_DIR` names, or on the search path.
 pub fn find_shader_compiler() -> Option<PathBuf> {
     let name = format!("slangc{}", std::env::consts::EXE_SUFFIX);
@@ -79,6 +159,69 @@ const OPTIONS: &[&str] = &[
 ];
 
 impl ShaderCompiler {
+    /// Those of the shader folder that something is drawn with.
+    pub fn list_shaders(&self) -> Result<Vec<ShaderName>> {
+        let failed = |error: std::io::Error| {
+            let folder = self.shader_folder.display();
+            Error::new(ErrorCode::IoFailed, format!("{folder}: {error}"))
+        };
+        let mut shaders = Vec::new();
+        for file in std::fs::read_dir(&self.shader_folder).map_err(failed)? {
+            let path = file.map_err(failed)?.path();
+            let is_slang = path.extension().is_some_and(|ending| ending == "slang");
+            let has_entry_points = |code: &[u8]| code.windows(8).any(|part| part == b"[shader(");
+            if let Some(name) = path.file_name()
+                && is_slang
+                && has_entry_points(&read_file(&path)?)
+            {
+                shaders.push(ShaderName {
+                    file: name.into(),
+                    define: None,
+                });
+            }
+        }
+        shaders.sort();
+        Ok(shaders)
+    }
+
+    /// Writes the files that `ShaderSource::Cooked` reads.
+    pub fn cook(&self, shaders: &[ShaderName], folder: &Path) -> Result<()> {
+        std::fs::create_dir_all(folder).map_err(|error| {
+            Error::new(
+                ErrorCode::IoFailed,
+                format!("{}: {error}", folder.display()),
+            )
+        })?;
+        let problems = Mutex::new(Vec::new());
+        for_each_side_by_side(shaders, |shader| {
+            if let Err(error) = self.cook_one(shader, folder) {
+                let mut problems = problems.lock().unwrap_or_else(PoisonError::into_inner);
+                problems.push(error.message);
+            }
+        });
+        let mut problems = problems
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        if problems.is_empty() {
+            return Ok(());
+        }
+        problems.sort();
+        Err(Error::invalid(problems.join("\n")))
+    }
+
+    fn cook_one(&self, shader: &ShaderName, folder: &Path) -> Result<()> {
+        self.build(shader)?;
+        let title = shader.title();
+        let built = self.files_of(shader, &title);
+        for kind in ["spv", "json"] {
+            let to = folder.join(format!("{title}.{kind}"));
+            std::fs::copy(built.with_extension(kind), &to).map_err(|error| {
+                Error::new(ErrorCode::IoFailed, format!("{}: {error}", to.display()))
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn build(&self, shader: &ShaderName) -> Result<BuiltShader> {
         let title = shader.title();
         self.find_in_cache(shader, &title)
@@ -87,11 +230,8 @@ impl ShaderCompiler {
     }
 
     pub fn write_code(&self, title: &str, code: &str) -> Result<ShaderName> {
-        let hash = to_hex(&Sha256::digest(title)[..6]);
-        let stem = Path::new(title).file_stem().unwrap_or_default();
-        let name = format!("{}-{hash}.slang", stem.to_string_lossy());
         let folder = self.cache_folder.join("written");
-        let file = folder.join(name);
+        let file = folder.join(name_of_code(title));
         // The same text again leaves the file as it is, so nothing is built again.
         if std::fs::read(&file).ok().as_deref() != Some(code.as_bytes()) {
             std::fs::create_dir_all(&folder)
@@ -206,14 +346,19 @@ fn read_file(path: &Path) -> Result<Vec<u8>> {
 }
 
 fn read_build(files: &Path, title: &str) -> Result<BuiltShader> {
-    let bytes = read_file(&files.with_extension("spv"))?;
-    let spirv: Vec<u32> = bytemuck::pod_collect_to_vec(&bytes);
-    let report = read_file(&files.with_extension("json"))?;
-    Ok(BuiltShader {
-        title: title.to_owned(),
-        reflection: ModuleReflection::read(&report, &spirv)?,
-        spirv,
-    })
+    let code = read_file(&files.with_extension("spv"))?;
+    BuiltShader::read(title, &code, &read_file(&files.with_extension("json"))?)
+}
+
+impl BuiltShader {
+    fn read(title: &str, code: &[u8], report: &[u8]) -> Result<Self> {
+        let spirv: Vec<u32> = bytemuck::pod_collect_to_vec(code);
+        Ok(Self {
+            title: title.to_owned(),
+            reflection: ModuleReflection::read(report, &spirv)?,
+            spirv,
+        })
+    }
 }
 
 /// The files on the right side of a make rule. A backslash stands before a space that belongs to a path.
