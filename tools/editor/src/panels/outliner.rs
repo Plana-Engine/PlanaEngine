@@ -88,6 +88,8 @@ struct Row {
 pub struct Outliner {
     search: String,
     rows: Vec<Row>,
+    /// The listed ones of an effect that is open by itself.
+    emitters: Vec<String>,
     /// Those whose children are listed, by UUID so that they stay open when Stop or a load makes the entities again.
     open: BTreeSet<Uuid>,
     /// `Selection::pick_count` of the pick last scrolled to.
@@ -296,6 +298,45 @@ impl Outliner {
         }
     }
 
+    fn show_emitters(&mut self, cx: &mut EditorContext) {
+        let Some(effect) = cx.effect.as_ref() else {
+            return;
+        };
+        let names = effect.emitter_names();
+        let found = names.filter(|name| matches_search(name, &self.search));
+        self.emitters = found.map(str::to_owned).collect();
+        let rows = self.emitters.iter().map(|name| {
+            let is_selected = effect.selected_emitter.as_ref() == Some(name);
+            let is_hidden = effect.hidden_emitters.contains(name);
+            EditorEntityItem {
+                text: name.clone(),
+                style: StringId::new(if is_selected {
+                    "editor_selected"
+                } else {
+                    "row"
+                }),
+                visibility_icon: StringId::new(if is_hidden {
+                    "editor.icon.eye_off"
+                } else {
+                    "editor.icon.eye"
+                }),
+                ..EditorEntityItem::default()
+            }
+        });
+        let values = [
+            ("effect", file_name(&effect.path).into()),
+            ("count", effect.emitter_names().count().into()),
+        ];
+        *cx.shell.view() = EditorOutliner {
+            entities: rows.collect(),
+            search: self.search.clone(),
+            count: cx.shell.text_with("editor.outliner.emitters", values),
+        };
+    }
+    fn find_emitter(&self, asked: &UiRequestedAction) -> Option<String> {
+        self.emitters.get(asked.item()?).cloned()
+    }
+
     fn find_row(&self, asked: &UiRequestedAction) -> Option<Row> {
         self.rows.get(asked.item()?).copied()
     }
@@ -485,8 +526,14 @@ impl Panel for Outliner {
     type View = EditorOutliner;
     const ACTIONS: &'static [(&'static str, PanelAction<Self>)] = &[
         ("editor.outliner_search", Self::type_search),
-        ("editor.deselect", |_, cx, _| cx.selection.clear()),
+        ("editor.deselect", |_, cx, _| cx.select_none()),
         ("editor.select_entity", |outliner, cx, asked| {
+            if cx.effect.is_some() {
+                let clicked = outliner.find_emitter(asked);
+                let is_selected = clicked.as_deref() == cx.selected_emitter();
+                cx.select_emitter(clicked.filter(|_| !is_selected));
+                return;
+            }
             if let Some(place) = asked.item().filter(|place| *place < outliner.rows.len()) {
                 outliner.select_row(cx, place, cx.desk.keys_at_press);
             }
@@ -497,7 +544,11 @@ impl Panel for Outliner {
             }
         }),
         ("editor.toggle_visibility", |outliner, cx, asked| {
-            if let Some(row) = outliner.find_row(asked) {
+            if cx.effect.is_some() {
+                if let Some(emitter) = outliner.find_emitter(asked) {
+                    cx.toggle_emitter(&emitter);
+                }
+            } else if let Some(row) = outliner.find_row(asked) {
                 outliner.toggle_visibility(cx, row.entity);
             }
         }),
@@ -510,6 +561,12 @@ impl Panel for Outliner {
 
     fn update(&mut self, cx: &mut EditorContext) {
         self.follow_scene(cx);
+        self.emitters.clear();
+        if cx.effect.is_some() {
+            self.rows.clear();
+            self.show_emitters(cx);
+            return;
+        }
         self.open_ancestors_of_new_selection(cx);
         let world = cx.world();
         let mut entities = world.entities().all();

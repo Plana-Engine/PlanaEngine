@@ -2,6 +2,7 @@ mod ai_chat;
 mod ai_chat_undo;
 mod captures;
 mod details;
+mod effects;
 mod environment_mixer;
 mod git_checkout;
 mod gizmo;

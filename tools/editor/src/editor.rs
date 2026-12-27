@@ -20,6 +20,7 @@ use plana_ui::resources::UiRequestedAction;
 use crate::commands::{acts_on_scene, list_action_names, press, run_action, run_command};
 use crate::context::{Desk, EditorContext, EditorTask, Status, WatchedEdits};
 use crate::dialogs::Recover;
+use crate::effects::OpenEffect;
 use crate::fields::FieldEditing;
 use crate::layout::Layout;
 use crate::menus::update_menus;
@@ -88,6 +89,7 @@ pub struct Editor {
     shell: Shell,
     panels: Panels,
     selection: Selection,
+    effect: Option<OpenEffect>,
     preferences: Preferences,
     status: Status,
     desk: Desk,
@@ -124,6 +126,7 @@ impl Editor {
             shell: Shell::new(commands.runtime(), Panels::SCREENS, names)?,
             panels,
             selection: Selection::default(),
+            effect: None,
             preferences: Preferences::default(),
             status: Status::default(),
             desk,
@@ -176,6 +179,7 @@ impl Editor {
             commands,
             shell: &mut self.shell,
             selection: &mut self.selection,
+            effect: &mut self.effect,
             preferences: &mut self.preferences,
             status: &mut self.status,
             desk: &mut self.desk,
@@ -430,6 +434,7 @@ impl Editor {
         let was_menu_open = self.was_menu_open;
         let (mut cx, panels) = self.split(commands);
         let walks_rows = cx.desk.was_pressed_on_outliner
+            && cx.effect.is_none()
             && !was_menu_open
             && !panels.dialog.is_open()
             && !cx.game_has_input()
@@ -545,6 +550,7 @@ impl Editor {
             self.remember_layout(commands);
         }
         self.act(commands, |cx, panels| {
+            cx.read_open_effect();
             for panel in panels.all() {
                 panel.update_view(cx);
             }

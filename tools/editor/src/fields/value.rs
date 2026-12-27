@@ -1,6 +1,7 @@
 //! One value that a row shows: what it belongs to, how it reads and what a person's edit makes of it.
 
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -12,8 +13,8 @@ use plana_ui::resources::UiRequestedAction;
 
 use crate::context::EditorContext;
 use crate::fields::numbers::{
-    Limits, drag_number, is_number, key_step, number_value, parse_number, show_number,
-    slider_limits, split_unit, typed_limits, vector_size,
+    Limits, drag_number, is_number, key_step, number_value, parse_number, scale_number,
+    show_number, slider_limits, split_unit, typed_limits, vector_size,
 };
 use crate::fields::{EditorFieldItem, row_file};
 use crate::names::space_words;
@@ -27,6 +28,12 @@ pub enum FieldOwner {
     },
     /// By its name.
     Tuning(&'static str),
+    /// An object of the particle effect in the file `effect`, by the keys that lead to it in
+    /// `plana_particles::patch::to_keyed`.
+    EffectPart {
+        effect: String,
+        path: Vec<String>,
+    },
 }
 
 /// How a row shows and edits a value.
@@ -37,6 +44,10 @@ pub enum ValueShape {
     Plain,
     /// `current` lists keys of [life, value], each value of the field's kind.
     LifeKeys,
+    /// `current` lists the two ends between which every particle gets its own number.
+    Range,
+    /// This one of the two ends, for values that are no numbers.
+    RangeEnd(usize),
 }
 
 /// A field of its owner, or a value inside one.
@@ -53,6 +64,8 @@ pub struct FieldValue {
     pub is_unset: bool,
     /// What the field starts from, while it holds something else.
     pub start: Option<Json>,
+    /// The files that a list offers for the path that the field holds.
+    pub files: Option<Arc<[String]>>,
 }
 
 /// Why a typed value was not taken as it stands.
@@ -90,6 +103,9 @@ impl ValueNotice {
         }
     }
 }
+
+/// Where the UI starts every drag of a slider without ends.
+pub(crate) const RESTING_FRACTION: f32 = 0.5;
 
 const AXES: [&str; 4] = [
     "editor.field_x",
@@ -175,6 +191,7 @@ impl FieldValue {
             current: start_of_unset.unwrap_or(held).clone(),
             is_unset: start_of_unset.is_some(),
             start: None,
+            files: None,
         }
     }
 
@@ -189,6 +206,42 @@ impl FieldValue {
     pub(crate) fn opens_editor(&self) -> bool {
         self.is_color() || self.shape == ValueShape::LifeKeys
     }
+    /// No slider can span what an effect may hold here, so a drag multiplies the value that it began with.
+    pub(crate) fn slides_endlessly(&self) -> bool {
+        const WIDEST_SPAN: f64 = 1000.0;
+        let is_wide = || {
+            let limits = slider_limits(self.field);
+            limits.is_none_or(|limits| limits.high - limits.low > WIDEST_SPAN)
+        };
+        let is_wide_number =
+            self.shape == ValueShape::Plain && is_number(self.field.kind) && is_wide();
+        matches!(self.owner, FieldOwner::EffectPart { .. })
+            && (self.shape == ValueShape::Range || is_wide_number)
+    }
+    /// The value after a slider without ends was dragged by this part of its length.
+    pub(crate) fn scale(&self, moved: f32) -> Option<Json> {
+        let scale = |start: &Json| scale_number(self.field, start, moved);
+        if self.shape != ValueShape::Range {
+            return scale(&self.current);
+        }
+        // An end at 0 stays there while the other one grows, so the ends never pass each other.
+        let [low, high] = self.current.elements() else {
+            return None;
+        };
+        let is_zero = |end: &Json| end.as_f64() == Some(0.0);
+        let scale_end = |end: &Json, other: &Json| {
+            if is_zero(end) && !is_zero(other) {
+                Some(end.clone())
+            } else {
+                scale(end)
+            }
+        };
+        Some(Json::Array(vec![
+            scale_end(low, high)?,
+            scale_end(high, low)?,
+        ]))
+    }
+
     /// The JSON of the field in its owner's file.
     pub(crate) fn held(&self) -> Json {
         if self.is_unset {
@@ -214,6 +267,23 @@ impl FieldValue {
         };
         if self.is_unset {
             item.label_style = StringId::new("editor_muted");
+        }
+        if self.shape == ValueShape::Range {
+            self.describe_vector(2, &mut item);
+            item.template = row_file("spread");
+            item.fraction = RESTING_FRACTION;
+            item.tip.push_str(" (random between the two)");
+            return item;
+        }
+        if self.shape == ValueShape::LifeKeys {
+            item.template = row_file("life_keys");
+            item.tip
+                .push_str(" (over the particle's life; click to edit)");
+            return item;
+        }
+        if let Some(files) = &self.files {
+            self.describe_file(files, &mut item);
+            return item;
         }
         let size = vector_size(field.kind);
         let text = || self.current.as_str().unwrap_or_default().to_owned();
@@ -243,14 +313,40 @@ impl FieldValue {
             kind if is_number(kind) => {
                 item.value = show_number(&self.current);
                 (item.label, item.unit) = split_unit(name);
-                if let Some(limits) = slider_limits(field) {
+                if self.slides_endlessly() {
+                    item.template = row_file("range");
+                    item.endless = true;
+                    item.fraction = RESTING_FRACTION;
+                } else if let Some(limits) = slider_limits(field) {
                     item.template = row_file("range");
                     item.fraction = limits.fraction_of(self.current.as_f64().unwrap_or(0.0));
                 }
             }
             _ => item.value = text(),
         }
+        if let ValueShape::RangeEnd(end) = self.shape {
+            item.label.push_str(if end == 0 { " from" } else { " to" });
+        }
         item
+    }
+    /// The first option takes the file away. One that is not offered shows all the same, because the field holds it.
+    fn describe_file(&self, files: &[String], item: &mut EditorFieldItem) {
+        let held = self.current.as_str().unwrap_or_default();
+        item.template = row_file("enum");
+        held.clone_into(&mut item.value);
+        let mut options: Vec<&str> = std::iter::once("")
+            .chain(files.iter().map(String::as_str))
+            .collect();
+        let place = options.iter().position(|option| *option == held);
+        item.selected = place.unwrap_or(options.len()) as u32;
+        if place.is_none() {
+            options.push(held);
+        }
+        let shown = options.iter().map(|option| show_option(&options, option));
+        item.options = shown.collect();
+        if !held.is_empty() {
+            write!(item.tip, "\n{held}").expect("a String takes all text");
+        }
     }
     fn describe_vector(&self, size: usize, item: &mut EditorFieldItem) {
         let is_color = self.is_color();
@@ -333,8 +429,14 @@ impl FieldValue {
                 let UiControlValue::Option(option) = asked.value else {
                     return None;
                 };
-                let option = field.enum_names.get(option as usize)?;
-                Some(Json::from(*option))
+                let option = option as usize;
+                if let Some(files) = &self.files {
+                    return match option.checked_sub(1) {
+                        Some(place) => files.get(place).map(|file| Json::from(file.as_str())),
+                        None => Some(Json::from("")),
+                    };
+                }
+                Some(Json::from(*field.enum_names.get(option)?))
             }
             "editor.field_text" if asked.value.ends_text_edit() => self.read_text(&asked.text),
             _ if asked.value.ends_text_edit() => {
@@ -361,6 +463,10 @@ impl FieldValue {
     fn with_part(&self, part: usize, number: f64) -> Json {
         let mut changed = self.current.clone();
         *changed.at_mut(part) = Json::from(number);
+        // The end that was not typed follows when the other one passes it.
+        if self.shape == ValueShape::Range && changed.at(0).as_f64() > changed.at(1).as_f64() {
+            *changed.at_mut(1 - part) = Json::from(number);
+        }
         changed
     }
 

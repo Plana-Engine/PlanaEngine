@@ -15,7 +15,7 @@ use crate::shell_view::EditorReportItem;
 pub use choices::{ChoiceList, DialogChoice, DialogTile};
 pub use files::{LoadScene, MakePrefab, MakePrefabVariant, SavePath, complete_file_path};
 pub use pickers::Picker;
-pub use rename::Rename;
+pub use rename::{Rename, RenameEmitter};
 pub use unsaved::{Recover, Unsaved};
 
 /// One tile, or the heading of a group of them, in the modal dialog

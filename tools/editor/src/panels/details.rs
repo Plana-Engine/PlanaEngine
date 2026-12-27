@@ -129,6 +129,26 @@ impl Details {
         rows.finish(&self.search)
     }
 
+    fn show_effect(&self, cx: &mut EditorContext) {
+        let rows = cx.list_effect_rows(&self.search);
+        let rows = cx.show_rows(LIST, rows);
+        let Some(effect) = cx.effect.as_ref() else {
+            return;
+        };
+        let note = match &effect.problem {
+            Some(problem) => problem.clone(),
+            None if effect.is_unsaved => cx.text("editor.effect.unsaved_note"),
+            None => cx.text("editor.asset.particle"),
+        };
+        *cx.shell.view() = EditorDetails {
+            title: file_name(&effect.path).to_owned(),
+            note,
+            search: self.search.clone(),
+            rows,
+            ..EditorDetails::default()
+        };
+    }
+
     fn scroll_to_added(&mut self, cx: &mut EditorContext) {
         const SHOWN_ROWS: usize = 4;
         let added = self.added.take();
@@ -142,6 +162,10 @@ impl Details {
 
     /// A list of the components that the entity can get.
     pub(crate) fn ask_for_component(cx: &mut EditorContext) {
+        if cx.effect.is_some() {
+            cx.ask_for_effect_part();
+            return;
+        }
         let world = cx.world();
         let entity = cx.selection.active();
         let Some(entity) = entity.filter(|entity| world.entities().is_alive(*entity)) else {
@@ -252,6 +276,10 @@ impl Panel for Details {
             .filter_map(|entity| entities.uuid(*entity))
             .collect();
         cx.fields.edited_entities = edited;
+        if cx.effect.is_some() {
+            self.show_effect(cx);
+            return;
+        }
 
         let search = self.search.clone();
         let world = cx.world();

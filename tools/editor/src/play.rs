@@ -93,6 +93,11 @@ impl EditorContext<'_> {
         let Ok(stopped) = self.invoke("sim_stop", &json_object! {}) else {
             return;
         };
+        if self.effect.is_some() {
+            self.play_effect_from_start();
+            self.say("editor.status.effect_restarted");
+            return;
+        }
         self.say(if was_editing {
             "editor.status.preview_ended"
         } else {
