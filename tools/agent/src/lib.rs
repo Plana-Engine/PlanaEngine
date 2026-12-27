@@ -1,0 +1,33 @@
+//! The commands with which people and AI agents edit and drive the engine, and the ways an agent reaches them: MCP over
+//! stdio, a socket or HTTP, and JSON-RPC.
+
+pub mod ai_chat;
+pub mod asset_import;
+pub mod auth;
+pub mod capture_metadata;
+mod claim;
+pub mod command;
+mod commands;
+pub mod content_check;
+mod cook_sidecar;
+pub mod edit_source;
+pub mod editor_commands;
+mod engine_handle;
+mod entity_links;
+mod image_sheet;
+pub mod json_rpc;
+pub mod material_files;
+pub mod mcp;
+mod network;
+pub mod picture_file;
+pub mod playtest;
+pub mod recording;
+pub mod server;
+pub mod undo;
+pub mod unsaved;
+pub mod world_editor;
+
+pub use claim::{EngineClaim, HeldEngine};
+pub use edit_source::EditSource;
+pub use editor_commands::EditorCommands;
+pub use engine_handle::EngineHandle;

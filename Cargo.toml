@@ -27,6 +27,7 @@ members = [
     "games/horror_sample",
     "games/third_person_sample",
     "tools/compare",
+    "tools/agent",
     "tools/cooker",
     "tools/playtest",
 ]
@@ -39,6 +40,7 @@ rust-version = "1.101"
 publish = false
 
 [workspace.dependencies]
+plana_agent = { path = "tools/agent" }
 plana_ai = { path = "engine/ai" }
 plana_anim = { path = "engine/anim" }
 plana_asset = { path = "engine/asset" }

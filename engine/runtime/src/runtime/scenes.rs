@@ -121,11 +121,34 @@ impl Runtime {
             text: String::new(),
             root: empty_scene(name, ""),
         };
-        self.replace_world(file, SceneEditSet::default(), None)?;
+        self.open_with_edits(file, SceneEditSet::default())
+            .map(|_| ())
+    }
+
+    /// Opens a scene (`None`: one made empty) with these edits still unsaved. Returns the entities with edits that the
+    /// file does not have.
+    pub fn open_scene_with_edits(
+        &mut self,
+        path: Option<&str>,
+        edits: SceneEditSet,
+    ) -> Result<Vec<Uuid>> {
+        let file = match path {
+            Some(path) => self.read_scene(path)?,
+            None => SceneFile {
+                path: None,
+                text: String::new(),
+                root: empty_scene("", ""),
+            },
+        };
+        self.open_with_edits(file, edits)
+    }
+
+    fn open_with_edits(&mut self, file: SceneFile, edits: SceneEditSet) -> Result<Vec<Uuid>> {
+        let skipped = self.replace_world(file, edits, None)?;
         self.stop_replay();
         self.reset_session();
         self.play_start = None;
-        Ok(())
+        Ok(skipped)
     }
 
     pub(super) fn read_scene(&self, path: &str) -> Result<SceneFile> {
@@ -420,6 +443,18 @@ impl Runtime {
                 next: request.next_state,
             });
         }
+    }
+
+    /// The game has moved on from the scene as it was edited, and was not stopped yet.
+    pub fn has_play_started(&self) -> bool {
+        self.play_start.is_some()
+    }
+    /// The edits of the scene that stopping goes back to, while the game has another one loaded.
+    pub fn edits_of_left_scene(&self) -> Option<&SceneEditSet> {
+        let start = self.play_start.as_ref();
+        start
+            .filter(|_| self.has_play_left_its_scene())
+            .map(|start| &start.scene_edits)
     }
 
     /// Whether the game has another scene loaded than the one the play began in.

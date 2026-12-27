@@ -1,7 +1,9 @@
+mod capture;
 mod changed_files;
 mod content_check;
 mod frame;
 mod input;
+mod inspect;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;
@@ -76,6 +78,7 @@ use crate::recording::DEFAULT_PERSON;
 use crate::sequences::add_sequences;
 use crate::sounds::add_sounds;
 
+pub use self::capture::CAPTURE_VERSION;
 pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats};
 pub use self::particle_edits::EditedEffect;
@@ -364,6 +367,15 @@ impl Runtime {
         if self.simulation.paused {
             self.simulation.pending_steps = self.simulation.pending_steps.saturating_add(ticks);
         }
+    }
+    pub fn pending_steps(&self) -> u32 {
+        self.simulation.pending_steps
+    }
+    pub fn drop_pending_steps(&mut self) {
+        self.simulation.pending_steps = 0;
+    }
+    pub fn play_speed(&self) -> f64 {
+        self.simulation.play_speed
     }
     pub fn set_play_speed(&mut self, speed: f64) {
         self.simulation.play_speed = if speed.is_finite() {
