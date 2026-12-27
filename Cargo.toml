@@ -19,6 +19,7 @@ members = [
     "engine/rhi",
     "engine/runtime",
     "engine/ui",
+    "engine/video",
     "engine/water",
     "engine/weather",
     "engine/world",
@@ -58,6 +59,7 @@ plana_rhi = { path = "engine/rhi" }
 plana_render_extract = { path = "engine/render_extract" }
 plana_runtime = { path = "engine/runtime" }
 plana_ui = { path = "engine/ui" }
+plana_video = { path = "engine/video" }
 plana_water = { path = "engine/water" }
 plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }

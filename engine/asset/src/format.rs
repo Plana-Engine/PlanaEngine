@@ -872,6 +872,18 @@ impl<'a> Container<'a> {
         Uuid { high, low }
     }
 
+    /// Whether the bytes are those that were cooked. Reads the whole file.
+    pub fn is_undamaged(&self) -> bool {
+        let header = ContainerHeader {
+            content_hash: [0; 2],
+            source_hash: [0; 2],
+            ..self.header
+        };
+        let mut hashed = self.bytes.to_vec();
+        hashed[..size_of::<ContainerHeader>()].copy_from_slice(bytemuck::bytes_of(&header));
+        content_hash(&hashed) == self.content_hash()
+    }
+
     /// Nothing when the bytes end before the chunk does.
     pub fn payload(&self, entry: &ChunkEntry) -> Option<&'a [u8]> {
         let begin = usize::try_from(entry.offset_bytes).ok()?;
