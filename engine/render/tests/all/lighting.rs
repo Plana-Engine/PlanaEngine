@@ -15,7 +15,7 @@ use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, ToneMapO
 use plana_render::{Picture, Renderer};
 
 use crate::pictures::{
-    MadeMaterial, assert_draws, assert_looks_like, assert_no_complaints, mean_luma, no_assets,
+    MadeMaterial, assert_draws, assert_looks_like, assert_no_complaints, engine_assets, mean_luma,
     open_renderer, sunlit_shapes,
 };
 
@@ -129,7 +129,7 @@ fn a_polished_ground_reflects_the_shapes() {
         ..Default::default()
     }];
     for _ in 0..16 {
-        renderer.draw(&scene, &no_assets(), (640, 360)).unwrap();
+        renderer.draw(&scene, &engine_assets(), (640, 360)).unwrap();
     }
     assert_looks_like(&renderer.read_picture().unwrap(), "screen_reflections.png");
     assert_no_complaints();
@@ -292,7 +292,7 @@ fn occlusion_takes_less_light_from_a_bright_floor_than_from_a_dark_one() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let assets = no_assets();
+    let assets = engine_assets();
     // The share of the light that is left on the floor right beside a low block.
     let mut light_left = |gray| {
         let material = MadeMaterial::new(&assets, matte(gray, 1.0));
@@ -327,7 +327,7 @@ fn a_wall_that_reaches_past_a_light_keeps_its_shadow() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let assets = no_assets();
+    let assets = engine_assets();
     let material = MadeMaterial::new(&assets, matte(0.75, 0.8));
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::new(0.0, 2.6, -7.2);
@@ -359,7 +359,7 @@ fn a_hundred_lights_all_shine() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let assets = no_assets();
+    let assets = engine_assets();
     let material = MadeMaterial::new(&assets, matte(0.75, 0.8));
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::new(0.0, 10.0, 0.0);
@@ -438,7 +438,7 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let assets = no_assets();
+    let assets = engine_assets();
     let material = MadeMaterial::new(&assets, matte(0.3, 0.8));
     let mut scene = dark_scene();
     // The sun stands low in front of the camera, so the middle of the picture faces its mirror direction.

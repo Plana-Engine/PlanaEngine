@@ -6,6 +6,7 @@ use plana_core::pacing::{DEFAULT_TICK_HZ, FixedStepper};
 use plana_core::person_id::PersonId;
 use plana_platform::file_system::FileSystemConfig;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
+use plana_rhi::VSync;
 use plana_ui::ENGINE_CONTENT_LANGUAGE;
 
 /// Of the engine's cooked assets.
@@ -43,6 +44,27 @@ pub enum GameQuit {
     Program,
     /// The Editor goes back to the scene as it was before the play.
     Play,
+}
+
+/// Whether the engine draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GraphicsMode {
+    Off,
+    /// Into the window. Without a window nothing is drawn, and a graphics card that cannot be used is no error.
+    #[default]
+    InWindow,
+    /// Without a window too, for captures. The engine does not start when it cannot draw.
+    Required,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct GraphicsConfig {
+    pub mode: GraphicsMode,
+    pub vsync: VSync,
+    /// Checks every use of the graphics card, which is slow.
+    pub validation: bool,
+    /// Keeps what was compiled for the next start. `None` takes the one of the engine on this machine.
+    pub cache_folder: Option<PathBuf>,
 }
 
 /// How the game's UI starts.
@@ -85,6 +107,7 @@ pub struct RuntimeConfig {
     pub asset_manifests: Vec<String>,
     pub scene: Option<String>,
     pub ui: UiConfig,
+    pub graphics: GraphicsConfig,
     pub tick_hz: u32,
     pub max_ticks_per_frame: u32,
     pub headless_clock: HeadlessClock,
@@ -114,6 +137,7 @@ impl Default for RuntimeConfig {
             asset_manifests: vec![ENGINE_MANIFEST.to_owned(), GAME_MANIFEST.to_owned()],
             scene: None,
             ui: UiConfig::default(),
+            graphics: GraphicsConfig::default(),
             tick_hz: DEFAULT_TICK_HZ,
             max_ticks_per_frame: FixedStepper::MAX_TICKS_PER_FRAME,
             headless_clock: HeadlessClock::default(),

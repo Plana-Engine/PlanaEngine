@@ -6,6 +6,7 @@ mod changed_files;
 mod content_check;
 mod frame_times;
 mod frames;
+mod graphics;
 mod input_log;
 mod interpolation;
 mod material_edits;

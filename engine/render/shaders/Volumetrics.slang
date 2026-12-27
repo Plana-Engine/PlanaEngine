@@ -15,8 +15,6 @@ struct VolumetricsBindings {
 };
 [[vk::binding(0, 3)]] ParameterBlock<VolumetricsBindings> Pass;
 
-[[vk::push_constant]] ConstantBuffer<VolumetricPushConstants> Push;
-
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
 #include "SkyLight.slang"
@@ -241,8 +239,7 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
                     int3 Offset = int3(0, 0, 0);
                     Offset[Tap >> 1u] = ((Tap & 1u) != 0u) ? 1 : -1;
                     int3 C = clamp(int3(Id) + Offset, int3(0, 0, 0), Max);
-                    float4 V = Pass.Raw
-                                                [FroxelIndex(Fog, uint(C.x), uint(C.y), uint(C.z))];
+                    float4 V = Pass.Raw[FroxelIndex(Fog, uint(C.x), uint(C.y), uint(C.z))];
                     Sum += V;
                     SumSquared += V * V;
                     Low = min(Low, V);
@@ -282,8 +279,7 @@ void IntegrateFroxels(uint3 Id : SV_DispatchThreadID) {
         float3 Scatter = (Value.rgb - Value.rgb * SliceT) / Sigma;
         Accumulated += Transmittance * Scatter;
         Transmittance *= SliceT;
-        Pass.Integrated[Index] =
-            float4(Accumulated, Transmittance);
+        Pass.Integrated[Index] = float4(Accumulated, Transmittance);
     }
 }
 

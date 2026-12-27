@@ -1,10 +1,9 @@
 import Fullscreen;
 import PbrCommon;
+import SceneBindings;
 
 struct IblBakeBindings {
     SamplerState LinearClamp;
-    SamplerState MaterialSampler;
-    Texture2D Sky;
     TextureCube SourceCube;
 };
 [[vk::binding(0, 3)]] ParameterBlock<IblBakeBindings> Pass;
@@ -14,11 +13,12 @@ struct IblBakeBindings {
 float3 SamplePanorama(float3 Direction) {
     uint Width;
     uint Height;
-    Pass.Sky.GetDimensions(Width, Height);
+    const TableTexture Sky = TableTexture(Push.SkyTextureBindless);
+    Sky.GetDimensions(Width, Height);
     float2 Uv = float2((atan2(Direction.x, -Direction.z) + Push.SkyYawRadians) / (2.0 * Pi) + 0.5,
                        acos(clamp(Direction.y, -1.0, 1.0)) / Pi);
     float Lod = max(log2(float(Width) / float(4u * Push.PanoramaCubeDimension)), 0.0);
-    return Pass.Sky.SampleLevel(Pass.MaterialSampler, Uv, Lod).rgb;
+    return Sky.SampleLevel(Uv, Lod).rgb;
 }
 
 float FilteredSampleLod(float Pdf, uint Samples) {
@@ -121,7 +121,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 Direction = CubeFaceUvToDirection(Push.FaceIndex, Input.Uv);
 
     if (Push.Mode == IblBakeMode::Sky) {
-        if (Push.HasSky != 0u) {
+        if (Push.SkyTextureBindless != 0xFFFFFFFFu) {
             return float4(SamplePanorama(Direction), 1.0);
         }
         // The texels of the coarse mips are wider than the glow around the sun.
