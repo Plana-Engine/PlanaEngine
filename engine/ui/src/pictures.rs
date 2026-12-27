@@ -21,11 +21,11 @@ pub struct UiDrawing {
     pub indices: Vec<u32>,
 }
 
-/// The video that a node shows this frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct UiVideoPlay<'a> {
+/// The video that a node shows in the last frame.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UiShownVideo {
     pub node: EntityId,
-    pub video: &'a str,
+    pub video: String,
     pub r#loop: bool,
     pub finished_action: StringId,
 }
@@ -39,13 +39,12 @@ pub struct UiVideoFrame {
 
 /// `None` while the image at a path is not loaded.
 pub type UiImageResolver = Box<dyn FnMut(&str) -> Option<UiImage>>;
-/// `None` while the video has no picture yet.
-pub type UiVideoPlayer = Box<dyn FnMut(&UiVideoPlay) -> Option<UiVideoFrame>>;
 
 #[derive(Default)]
 pub(crate) struct Pictures {
     resolve_image: Option<UiImageResolver>,
-    play_video: Option<UiVideoPlayer>,
+    pub shown_videos: Vec<UiShownVideo>,
+    pub video_frames: FastMap<EntityId, UiVideoFrame>,
     pub textures: FastMap<StringId, UiImage>,
     pub drawings: FastMap<StringId, UiDrawing>,
     images: FastMap<String, UiImage>,
@@ -55,10 +54,9 @@ pub(crate) struct Pictures {
 crate::service!(Pictures, "UiPictures");
 
 impl Pictures {
-    pub fn new(resolve_image: Option<UiImageResolver>, play_video: Option<UiVideoPlayer>) -> Self {
+    pub fn new(resolve_image: Option<UiImageResolver>) -> Self {
         Self {
             resolve_image,
-            play_video,
             ..Self::default()
         }
     }
@@ -83,7 +81,9 @@ impl Pictures {
         self.images.insert(path.to_owned(), image);
         Some(image)
     }
-    pub fn video_frame(&mut self, play: &UiVideoPlay) -> Option<UiVideoFrame> {
-        self.play_video.as_mut()?(play)
+    pub fn video_frame(&mut self, shown: UiShownVideo) -> Option<UiVideoFrame> {
+        let frame = self.video_frames.get(&shown.node).copied();
+        self.shown_videos.push(shown);
+        frame
     }
 }

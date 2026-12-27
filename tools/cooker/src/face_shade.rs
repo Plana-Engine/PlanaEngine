@@ -1,27 +1,20 @@
-//! Draws the face shadow map (`FaceSdf`) of a face whose UVs mirror about u = 0.5: how far round the light can go, from
-//! the front to the character's left, before each point falls into shade. The shade shapes that an artist would draw
+//! Draws the face shadow map (`FaceSdf`): how far round the light can go from the front before each point falls into
+//! shade, toward the character's left in red and toward the right in alpha. The shade shapes that an artist would draw
 //! for each light angle are stored for one average anime face and fitted to the landmarks.
 
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::math::{Vec2, Vec3, lerp, max, min};
 
+use crate::face_landmarks::FaceLandmarks;
 use crate::texel_positions::{UvVertex, find_texel_positions, pad_islands};
 use crate::texture::{DecodedImage, Pixels};
 
 const MAP_SIZE: usize = 512;
 
-/// Where an upright face carries its features, as heights in the model.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct FaceShadeLandmarks {
-    pub eye_height_m: f32,
-    pub nose_tip_height_m: f32,
-    pub mouth_height_m: f32,
-    pub chin_height_m: f32,
-}
-
 // The average face, in its own millimeters: x toward the light from the middle, y up from the tip of the nose.
 const AVERAGE_HALF_WIDTH: f32 = 60.0;
+const AVERAGE_EYE_SIDE: f32 = 37.5;
 const AVERAGE_EYE_HEIGHT: f32 = 28.0;
 const AVERAGE_MOUTH_HEIGHT: f32 = -22.0;
 const AVERAGE_CHIN_HEIGHT: f32 = -52.0;
@@ -80,9 +73,10 @@ const SHADE_SHAPES: [ShadeShape; 12] = [
     shape(20.0, [-90.0; 11]),
     shape(30.0, [-84.0, -82.0, -80.0, -82.0, -82.0, -80.0, -74.0, -66.0, -56.0, -46.0, -36.0])
         .with_nose_shade([[0.0, -5.0], [-2.0, -8.0], [0.0, -9.0]]),
-    shape(45.0, [-60.0, -58.0, -56.0, -59.0, -59.0, -56.0, -51.0, -45.0, -38.0, -29.0, -22.0])
+    shape(45.0, [-54.0, -51.0, -48.0, -52.0, -54.0, -51.0, -46.0, -40.0, -33.0, -25.0, -18.0])
         .with_nose_shade([[0.0, -2.5], [-3.8, -8.7], [0.0, -10.0]]),
-    shape(60.0, [-50.0, -46.0, -42.0, -48.0, -52.0, -50.0, -44.0, -35.0, -27.0, -19.0, -12.0])
+    shape(60.0, [-43.0, -39.0, -34.0, -34.0, -33.0, -30.0, -32.0, -39.0, -31.0, -21.0, -14.0])
+        .with_cheek(14.5, 21.0, 38.0)
         .with_nose_shade([[0.0, 3.0], [-6.5, -8.6], [-1.0, -10.7]]),
     shape(73.0, [-36.0, -31.0, -22.0, -17.0, -11.0, -5.0, -10.0, -18.0, -12.0, -9.0, -5.0])
         .with_cheek(13.0, 17.0, 30.0),
@@ -210,28 +204,25 @@ impl AverageFaceShade {
 
 /// Moves a point of the model's face to the same feature of the average face.
 struct FaceFit {
-    landmarks: FaceShadeLandmarks,
+    landmarks: FaceLandmarks,
     half_width_m: f32,
     nose_forward_m: f32,
 }
 
 impl FaceFit {
-    /// None when no part of the face lies at the heights.
-    fn new(landmarks: FaceShadeLandmarks, positions_m: &[Option<Vec3>]) -> Option<Self> {
+    /// None when no part of the face lies at the height of the nose.
+    fn new(landmarks: FaceLandmarks, positions_m: &[Option<Vec3>]) -> Option<Self> {
         let eye_to_nose_m = landmarks.eye_height_m - landmarks.nose_tip_height_m;
-        let near = |height_m: f32, distance_m: f32| {
-            let positions_m = positions_m.iter().flatten();
-            positions_m.filter(move |position_m| (position_m.y - height_m).abs() < distance_m)
-        };
-        let half_width_m = near(landmarks.eye_height_m, eye_to_nose_m * 0.5)
-            .map(|position_m| position_m.x.abs())
-            .reduce(max)?;
-        let nose_forward_m = near(landmarks.nose_tip_height_m, eye_to_nose_m * 0.25)
+        let from_nose_m = |position_m: &Vec3| position_m.y - landmarks.nose_tip_height_m;
+        let nose_forward_m = positions_m
+            .iter()
+            .flatten()
+            .filter(|position_m| from_nose_m(position_m).abs() < eye_to_nose_m * 0.25)
             .map(|position_m| position_m.dot(Vec3::FORWARD))
             .reduce(max)?;
-        (half_width_m > 0.0).then_some(Self {
+        Some(Self {
             landmarks,
-            half_width_m,
+            half_width_m: landmarks.eye_side_m * AVERAGE_HALF_WIDTH / AVERAGE_EYE_SIDE,
             nose_forward_m,
         })
     }
@@ -266,58 +257,55 @@ impl FaceFit {
     }
 }
 
-/// How far, on average, a texel and its mirror image are from mirrored places on the face.
-fn find_mirror_error_m(positions_m: &[Option<Vec3>]) -> f32 {
-    let mut sum_m = 0.0;
-    let mut count = 0;
-    for row in positions_m.chunks(MAP_SIZE) {
-        for (position_m, mirrored_m) in row.iter().zip(row.iter().rev()) {
-            if let (Some(position_m), Some(mirrored_m)) = (position_m, mirrored_m) {
-                sum_m += (position_m.x + mirrored_m.x).abs();
-                count += 1;
-            }
-        }
-    }
-    if count == 0 {
-        f32::MAX
-    } else {
-        sum_m / count as f32
-    }
-}
-
 pub fn draw_face_shade(
-    landmarks: FaceShadeLandmarks,
+    landmarks: FaceLandmarks,
     triangles: &[[UvVertex; 3]],
 ) -> Result<DecodedImage> {
-    let from_high_to_low = landmarks.eye_height_m > landmarks.nose_tip_height_m
+    let is_face = landmarks.eye_side_m > 0.0
+        && landmarks.eye_height_m > landmarks.nose_tip_height_m
         && landmarks.nose_tip_height_m > landmarks.mouth_height_m
         && landmarks.mouth_height_m > landmarks.chin_height_m;
-    if !from_high_to_low {
-        bail!("the heights of eye, nose tip, mouth and chin must follow from high to low");
+    if !is_face {
+        bail!("eye, nose tip, mouth and chin must follow from high to low: {landmarks:?}");
     }
     let positions_m = find_texel_positions(triangles, MAP_SIZE);
     let Some(fit) = FaceFit::new(landmarks, &positions_m) else {
         bail!("no part of the face lies at the given heights");
     };
-    if find_mirror_error_m(&positions_m) > fit.half_width_m * 0.1 {
-        bail!("the UVs of the face must mirror about u = 0.5");
-    }
 
     let shade = AverageFaceShade::new();
-    let value_at = |position_m: Vec3| {
-        let limit_deg = shade.limit_deg_at(fit.to_average_face(position_m));
-        0.5 - 0.5 * limit_deg.to_radians().cos()
+    let draw_side = |side: f32| {
+        let value_at = |position_m: Vec3| {
+            let Vec2 { x, y } = fit.to_average_face(position_m);
+            let limit_deg = shade.limit_deg_at(Vec2::new(x * side, y));
+            0.5 - 0.5 * limit_deg.to_radians().cos()
+        };
+        let values = positions_m.iter();
+        let values = values.map(|position_m| position_m.map(value_at)).collect();
+        pad_islands(values, MAP_SIZE, 0.5)
     };
-    let values = positions_m
-        .iter()
-        .map(|position_m| position_m.map(value_at))
-        .collect();
-    let texels = pad_islands(values, MAP_SIZE, 0.5)
+    let to_byte = |value: f32| (value * 255.0).round() as u8;
+    let texels = draw_side(1.0)
         .into_iter()
-        .flat_map(|value| [(value * 255.0).round() as u8, 0, 0, 255]);
+        .zip(draw_side(-1.0))
+        .flat_map(|(left, right)| [to_byte(left), 0, 0, to_byte(right)]);
     Ok(DecodedImage {
         width: MAP_SIZE as u32,
         height: MAP_SIZE as u32,
         pixels: Pixels::Rgba8(texels.collect()),
     })
+}
+
+/// Makes a map that was painted for light from the character's left, on UVs that mirror about u = 0.5, one for both
+/// sides.
+pub fn mirror_painted_shade(map: &mut DecodedImage) {
+    let Pixels::Rgba8(bytes) = &mut map.pixels else {
+        return;
+    };
+    let texels = bytes.as_chunks_mut::<4>().0;
+    for row in texels.chunks_exact_mut(map.width as usize) {
+        for x in 0..row.len() {
+            row[x][3] = row[row.len() - 1 - x][0];
+        }
+    }
 }
