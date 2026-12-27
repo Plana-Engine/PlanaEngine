@@ -449,6 +449,24 @@ pub fn smoothing_blend(rate_per_sec: f32, delta_sec: f32) -> f32 {
     1.0 - (-rate_per_sec * delta_sec).exp()
 }
 
+/// The mix of both, exactly `a` at 0 and `b` at 1 (as `std::lerp` of C++).
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    if (a <= 0.0 && b >= 0.0) || (a >= 0.0 && b <= 0.0) {
+        return t * b + (1.0 - t) * a;
+    }
+    if t == 1.0 {
+        return b;
+    }
+    let x = a + t * (b - a);
+    if (t > 1.0) == (b > a) {
+        if b < x { x } else { b }
+    } else if x < b {
+        x
+    } else {
+        b
+    }
+}
+
 pub fn move_toward(value: f32, target: f32, step: f32) -> f32 {
     if value < target {
         (value + step).min(target)

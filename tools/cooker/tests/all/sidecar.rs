@@ -1,4 +1,5 @@
 use plana_asset::format::TextureSlot;
+use plana_cooker::face_shade::FaceShadeLandmarks;
 use plana_cooker::sidecar::{CookSidecar, parse_cook_sidecar};
 use plana_core::error::ErrorCode;
 use plana_core::json_object;
@@ -61,6 +62,19 @@ fn a_rule_can_name_one_material_and_a_pmx_summary_is_left_alone() {
 }
 
 #[test]
+fn a_rule_can_name_the_heights_of_a_face_to_draw_the_shade_for() {
+    let sidecar = parse_cook_sidecar(
+        br#"{"Materials": [{"Match": "Face", "FaceShade": {"EyeHeightM": 1.4, "ChinHeightM": 1.3}}]}"#,
+    );
+    let expected = FaceShadeLandmarks {
+        eye_height_m: 1.4,
+        chin_height_m: 1.3,
+        ..FaceShadeLandmarks::default()
+    };
+    assert_eq!(sidecar.unwrap().materials[0].face_shade, Some(expected));
+}
+
+#[test]
 fn a_malformed_sidecar_names_the_bad_key() {
     for (text, expected) in [
         ("{", "not valid JSON"),
@@ -80,8 +94,16 @@ fn a_malformed_sidecar_names_the_bad_key() {
             "Materials[1].Role",
         ),
         (
-            r#"{"Materials": [{"ToonParams": [1, 2, 3, 4, 5]}]}"#,
-            "ToonParams",
+            r#"{"Materials": [{"CustomParams": [1, 2, 3, 4, 5]}]}"#,
+            "CustomParams",
+        ),
+        (
+            r#"{"Materials": [{"FaceSdf": "a.png", "FaceShade": {}}]}"#,
+            "FaceShade",
+        ),
+        (
+            r#"{"Materials": [{"ToonControl": "a.png", "HairShadeLocks": 9}]}"#,
+            "HairShadeLocks",
         ),
         (r#"{"Textures": []}"#, "Textures"),
         (

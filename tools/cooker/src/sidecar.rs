@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::face_shade::FaceShadeLandmarks;
 use crate::format::{MaterialRecord, TextureSlot};
 use crate::texture::TextureSemantic;
 use plana_asset::humanoid::BoneId;
@@ -52,6 +53,10 @@ pub struct MaterialRule {
     pub pattern: String,
     /// Image files beside the model, only for the slots of `SIDECAR_TEXTURES`.
     pub texture_files: BTreeMap<TextureSlot, String>,
+    /// Draws the face shadow map instead of reading one.
+    pub face_shade: Option<FaceShadeLandmarks>,
+    /// Draws the control map of hair with this many locks around the head instead of reading one.
+    pub hair_shade_locks: Option<u32>,
     pub look_fields: Json,
 }
 
@@ -89,6 +94,8 @@ fn read_rule(reader: &mut JsonObjectReader) -> MaterialRule {
         name: reader.read_optional("Name"),
         pattern: "*".to_owned(),
         texture_files: BTreeMap::new(),
+        face_shade: None,
+        hair_shade_locks: reader.read_optional("HairShadeLocks"),
         look_fields: Json::object(),
     };
     reader.read("Match", &mut rule.pattern);
@@ -101,6 +108,20 @@ fn read_rule(reader: &mut JsonObjectReader) -> MaterialRule {
         if !file.is_empty() {
             rule.texture_files.insert(texture.slot, file);
         }
+    }
+    reader.read_object("FaceShade", |heights| {
+        let face = rule.face_shade.insert(FaceShadeLandmarks::default());
+        heights.read("EyeHeightM", &mut face.eye_height_m);
+        heights.read("NoseTipHeightM", &mut face.nose_tip_height_m);
+        heights.read("MouthHeightM", &mut face.mouth_height_m);
+        heights.read("ChinHeightM", &mut face.chin_height_m);
+    });
+    if rule.face_shade.is_some() && rule.texture_files.contains_key(&TextureSlot::FaceSdf) {
+        reader.fail("FaceShade", "cannot be used together with FaceSdf");
+    }
+    let reads_control_map = rule.texture_files.contains_key(&TextureSlot::ToonControl);
+    if rule.hair_shade_locks.is_some() && reads_control_map {
+        reader.fail("HairShadeLocks", "cannot be used together with ToonControl");
     }
     for key in reader.keys().filter(|key| is_material_rule_field(key)) {
         if let Some(value) = reader.find(key) {

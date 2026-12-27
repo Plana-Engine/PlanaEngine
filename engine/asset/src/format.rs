@@ -8,7 +8,7 @@ use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::uuid::Uuid;
 
 pub const CONTAINER_MAGIC: u32 = 0x5453_4150;
-pub const SCHEMA_VERSION: u32 = 12;
+pub const SCHEMA_VERSION: u32 = 13;
 pub const MANIFEST_SCHEMA_VERSION: u32 = 3;
 pub const MAX_MESH_LODS: usize = 4;
 pub const MAX_CONTAINER_CHUNKS: usize = 4096;
@@ -196,6 +196,7 @@ pub mod toon_flag {
     pub const EYE_PARALLAX: u32 = 1 << 3;
     pub const FABRIC_SHEEN: u32 = 1 << 4;
     pub const FACE_FEATURE_MAP: u32 = 1 << 5;
+    pub const PAINTED_EYE_HIGHLIGHTS: u32 = 1 << 6;
 }
 
 pub mod vertex_flag {
@@ -492,8 +493,9 @@ pub struct MaterialRecord {
     pub wind_bend: f32,
     pub wind_flutter_m: f32,
     pub translucency: f32,
+    pub skin_under_fabric: [f32; 4],
 }
-const _: () = assert!(size_of::<MaterialRecord>() == 176);
+const _: () = assert!(size_of::<MaterialRecord>() == 192);
 impl Default for MaterialRecord {
     fn default() -> Self {
         Self {
@@ -524,6 +526,7 @@ impl Default for MaterialRecord {
             wind_bend: 0.0,
             wind_flutter_m: 0.0,
             translucency: 0.0,
+            skin_under_fabric: [0.0; 4],
         }
     }
 }

@@ -1,6 +1,7 @@
 use plana_core::NamedEnum;
+use plana_core::error::Result;
 use plana_core::math::Vec4;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object, read_object_allowing_unknown};
 
 use crate::{message, parse};
 
@@ -174,4 +175,66 @@ fn an_object_of_any_keys_is_read_key_by_key() {
         weights,
         [(&"2".to_owned(), Some(0.5)), (&"7".to_owned(), Some(1.0))]
     );
+}
+
+type Reader<'a> = JsonObjectReader<'a>;
+
+fn read_clip(item: &Reader) -> Result<(String, f32)> {
+    Ok((item.required("Clip")?, item.get_or("Weight", 1.0)?))
+}
+
+#[test]
+fn values_come_back_as_results() {
+    let file = parse(
+        r#"{"Name": "run", "Null": null, "Blend": {"Sec": 0.2}, "Items": [{"Clip": "a"}, {"Clip": "b", "Weight": 0.5}]}"#,
+    );
+    let read = |graph: &Reader| {
+        assert_eq!(graph.required::<String>("Name")?, "run");
+        assert_eq!(graph.get::<f32>("Absent")?, None);
+        assert_eq!(graph.get_nullable::<f32>("Null")?, None);
+        assert_eq!(graph.get_or_default::<u32>("Absent")?, 0);
+        assert_eq!(graph.object("Absent", read_clip)?, None);
+        assert_eq!(graph.array("Absent", read_clip)?.len(), 0);
+        let sec = graph.object("Blend", |blend| blend.get_or("Sec", 0.0_f32))?;
+        assert_eq!(sec, Some(0.2));
+        graph.array("Items", read_clip)
+    };
+    let items = read_object(&file, "graph", read).unwrap();
+    assert_eq!(items, [("a".to_owned(), 1.0), ("b".to_owned(), 0.5)]);
+}
+
+#[test]
+fn the_first_wrong_value_ends_the_read_with_its_full_path() {
+    let read = |graph: &Reader| -> Result<()> {
+        graph.array("Items", read_clip)?;
+        graph.object("Blend", |blend| blend.get::<f32>("Sec"))?;
+        match graph.get::<i32>("Version")? {
+            Some(1) | None => Ok(()),
+            Some(_) => Err(graph.error("Version", "must be 1")),
+        }
+    };
+    for (text, expected) in [
+        ("[]", "graph must be an object"),
+        (
+            r#"{"Items": [{"Clip": "a"}, {"Clip": "b", "Wieght": 0.5}], "Blend": 1}"#,
+            "graph.Items[1]: unknown key 'Wieght' (known: Clip, Weight)",
+        ),
+        (r#"{"Items": [{}]}"#, "graph.Items[0].Clip: is required"),
+        (r#"{"Items": [1]}"#, "graph.Items[0] must be an object"),
+        (r#"{"Items": 2}"#, "graph.Items: must be an array"),
+        (r#"{"Blend": 2}"#, "graph.Blend: must be an object"),
+        (
+            r#"{"Blend": {"Sec": null}}"#,
+            "graph.Blend.Sec: must be a finite number",
+        ),
+        (r#"{"Version": 2, "Typo": 1}"#, "graph.Version: must be 1"),
+        (
+            r#"{"Typo": 1}"#,
+            "graph: unknown key 'Typo' (known: Items, Blend, Version)",
+        ),
+    ] {
+        assert_eq!(message(read_object(&parse(text), "graph", read)), expected);
+    }
+    let foreign = parse(r#"{"Vendor": 1, "Blend": {"Extra": 1}}"#);
+    read_object_allowing_unknown(&foreign, "graph", read).unwrap();
 }

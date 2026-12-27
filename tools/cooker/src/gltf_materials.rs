@@ -6,11 +6,13 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::face_shade::draw_face_shade;
 use crate::format::{
     AlphaMode, AssetKind, MaterialRecord, PartRole, ShadingModel, TextureSlot, toon_flag,
 };
 use crate::gltf::{GltfMaterial, ImageSource, TextureInfo};
 use crate::gltf_cook::{GltfCookJob, WrittenCook};
+use crate::hair_shade::draw_hair_shade;
 use crate::material::cook_material_data;
 use crate::material_rule::apply_material_rule;
 use crate::sidecar::SIDECAR_TEXTURES;
@@ -33,6 +35,8 @@ enum TextureSource {
     },
     /// An image file that the sidecar names.
     File(String),
+    /// A map that the cook has drawn.
+    Drawn(DecodedImage),
 }
 
 struct TextureRequest {
@@ -78,6 +82,7 @@ impl TextureRequests {
 pub struct CookedGltfMaterial {
     pub key: String,
     pub is_toon: bool,
+    pub is_iris: bool,
     /// The base color alpha below which nothing is drawn. None when the material cuts nothing away.
     pub alpha_cutoff: Option<f32>,
 }
@@ -395,6 +400,7 @@ impl GltfCookJob<'_> {
         let own;
         let image = match &request.source {
             TextureSource::Image(image) => &self.textures.decoded[image],
+            TextureSource::Drawn(image) => image,
             &TextureSource::Orm {
                 occlusion,
                 metallic_roughness,
@@ -434,7 +440,26 @@ impl GltfCookJob<'_> {
         Ok(())
     }
 
-    fn apply_sidecar(&mut self, material: &mut Material) -> Result<()> {
+    fn request_drawn_map(
+        &mut self,
+        map: Result<DecodedImage>,
+        name: &str,
+        index: usize,
+    ) -> Result<String> {
+        let map = map.context(name)?;
+        let key = format!("{}/tex_{name}_{index}", self.prefix);
+        let source = TextureSource::Drawn(map);
+        self.textures.add(
+            key.clone(),
+            TextureSemantic::LinearData,
+            false,
+            source,
+            name,
+        );
+        Ok(key)
+    }
+
+    fn apply_sidecar(&mut self, index: usize, material: &mut Material) -> Result<()> {
         let rules = std::mem::take(&mut self.sidecar.materials);
         for rule in rules.iter().filter(|rule| rule.fits(&material.source_name)) {
             material.record = apply_material_rule(&rule.look_fields, &material.record, "")
@@ -445,6 +470,16 @@ impl GltfCookJob<'_> {
                         self.request_sidecar_texture(file, texture.semantic, texture.has_mipmaps);
                     material.textures[texture.slot] = key;
                 }
+            }
+            if let Some(landmarks) = rule.face_shade {
+                let map = draw_face_shade(landmarks, &self.read_uv_triangles(index));
+                let key = self.request_drawn_map(map, "face_shade", index)?;
+                material.textures[TextureSlot::FaceSdf] = key;
+            }
+            if let Some(locks) = rule.hair_shade_locks {
+                let map = draw_hair_shade(locks, &self.read_uv_triangles(index));
+                let key = self.request_drawn_map(map, "hair_shade", index)?;
+                material.textures[TextureSlot::ToonControl] = key;
             }
         }
         self.sidecar.materials = rules;
@@ -524,7 +559,7 @@ impl GltfCookJob<'_> {
         if material.record.shading_model == ShadingModel::Toon {
             set_toon_part_role(&material.source_name, &mut material.record);
         }
-        self.apply_sidecar(&mut material)?;
+        self.apply_sidecar(index, &mut material)?;
         Ok(material)
     }
 
@@ -551,6 +586,7 @@ impl GltfCookJob<'_> {
             self.materials.push(CookedGltfMaterial {
                 key: material.logical_path.clone(),
                 is_toon: material.record.shading_model == ShadingModel::Toon,
+                is_iris: material.record.toon_flags & toon_flag::EYE_PARALLAX != 0,
                 alpha_cutoff: cuts.then_some(material.record.alpha_cutoff),
             });
         }
@@ -559,6 +595,7 @@ impl GltfCookJob<'_> {
             self.materials.push(CookedGltfMaterial {
                 key,
                 is_toon: false,
+                is_iris: false,
                 alpha_cutoff: None,
             });
         }

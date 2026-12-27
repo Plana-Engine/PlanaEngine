@@ -163,6 +163,7 @@ static const u32 ToonFlagDisableSeeThrough = 4u;
 static const u32 ToonFlagEyeParallax = 8u;
 static const u32 ToonFlagFabricSheen = 16u;
 static const u32 ToonFlagFaceFeatureMap = 32u;
+static const u32 ToonFlagPaintedEyeHighlights = 64u;
 
 static const u32 InstanceFlagCastShadow = 1u;
 static const u32 InstanceFlagHasExtra = 2u;
@@ -306,6 +307,7 @@ struct GpuMaterialData {
     u32 Reserved0 = 0;
     u32 Reserved1 = 0;
     u32 Reserved2 = 0;
+    Vec4 SkinUnderFabric = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct LinePushConstants {
@@ -345,7 +347,7 @@ struct GpuInstanceData {
     u32 SourceOfLight = 0xFFFFFFFFu;
     Vec4 FaceCenterAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
-    Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f}; // w: packed eye look
     Vec4 ShaderParams = {0.0f, 0.0f, 0.0f, 0.0f};
     // A draw repeats the mesh this many times. With no first copy it stands once, where the model matrix says.
     u32 CopyCount = 1;
@@ -417,6 +419,7 @@ struct GpuSceneGlobals {
     u32 ToonMatCapBindless = InvalidBindlessIndex;
     u32 PrepassDepthBindless = InvalidBindlessIndex;
     f32 ToonScreenAoStrength = 0.5f;
+    f32 ToonShadeSkyColorBlend = 0.0f;
 
     u32 LocalLightBufferBindless = InvalidBindlessIndex;
     u32 ClusterGridBindless = InvalidBindlessIndex;
@@ -434,9 +437,10 @@ struct GpuSceneGlobals {
     f32 LocalShadowAtlasTexel = 0.0f;
 
     Vec4 ToonIndirectParams = {0.35f, 1.0f, 0.45f, 0.6f};
-    Vec4 ToonIndirectRangeAndOutline = {0.6f, 1.25f, 0.5f, 0.6f};
+    Vec4 ToonIndirectRangeAndOutline = {0.6f, 1.25f, 0.0f, 0.6f};
 
     Vec4 ToonLightLimitParams = {1.0f, 1.0f, 2.0f, 0.12f};
+    Vec4 ToonSurfaceParams = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 ToonSeeThroughParams = {0.18f, 0.658f, 0.293f, 0.80f};
     Vec4 ToonFabricParams = {0.35f, 0.25f, 0.0f, 0.0f};
 
@@ -445,6 +449,7 @@ struct GpuSceneGlobals {
     u32 ScreenReflectionBindless = InvalidBindlessIndex;
     u32 ToonHairDepthBindless = InvalidBindlessIndex;
     u32 ToonFaceDepthBindless = InvalidBindlessIndex;
+    u32 ToonLidDepthBindless = InvalidBindlessIndex;
     Vec4 ShadingEyePosition = {0.0f, 0.0f, 0.0f, 0.0f};
 
     u32 FogParamsBindless = InvalidBindlessIndex;

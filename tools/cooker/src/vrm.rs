@@ -13,7 +13,7 @@ use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::math::{Mat4, Vec3, extract_rotation};
+use plana_core::math::{Mat4, Vec3, extract_rotation, lerp};
 use plana_core::reader::JsonObjectReader;
 
 #[derive(Clone, Debug)]
@@ -250,24 +250,6 @@ fn read_vrm0_blend_shape_group(reader: &mut JsonObjectReader) -> RawExpression {
         }
     });
     out
-}
-
-/// C++ `std::lerp`.
-fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    if (a <= 0.0 && b >= 0.0) || (a >= 0.0 && b <= 0.0) {
-        return t * b + (1.0 - t) * a;
-    }
-    if t == 1.0 {
-        return b;
-    }
-    let x = a + t * (b - a);
-    if (t > 1.0) == (b > a) {
-        if b < x { x } else { b }
-    } else if x < b {
-        x
-    } else {
-        b
-    }
 }
 
 /// VRM 0.x stores where the step from shade to light begins, so a lower shift is lit more; the engine reads the VRM
