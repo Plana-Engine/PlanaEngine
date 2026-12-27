@@ -503,3 +503,22 @@ fn a_link_inside_an_instance_is_live() {
         id_of(&world, barrel)
     );
 }
+
+#[test]
+fn a_component_is_read_from_the_root_of_a_prefab_without_spawning_it() {
+    let mut content = guns();
+    let world = &mut content.world;
+    let transform: Transform = world.read_prefab_root(&prefab_path("gun")).unwrap();
+    assert_eq!(transform.position, WorldPosition::new(0.0, 1.0, 0.0));
+    assert_eq!(world.entities().all(), []);
+    fails(
+        world.read_prefab_root::<Camera>(&prefab_path("gun")),
+        ErrorCode::NotFound,
+        "its root has no Camera",
+    );
+    assert!(
+        world
+            .read_prefab_root::<Transform>(&prefab_path("none"))
+            .is_err()
+    );
+}

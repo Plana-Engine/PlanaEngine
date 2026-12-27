@@ -6,12 +6,15 @@ use std::ops::Deref;
 
 use crate::entity::EntityId;
 use crate::world::World;
+use plana_core::bits::BitWriter;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
+pub use plana_derive::Component;
 
 /// Data on an entity. `#[derive(Component)]` writes it, from `#[component(...)]`:
 /// `key = K`: only the module that holds a `K` writes it. `runtime_of = C`: engine state that comes and goes with `C`.
+/// `moves_entity`, or `moves_entity = Self::is_moving`: the engine moves an entity that has it, or whose value says so.
 /// `by_value`: written through `Tracked::set`, so that readers notice real changes. `authoring_only`: systems cannot
 /// read it.
 pub trait Component: Reflect {
@@ -19,6 +22,8 @@ pub trait Component: Reflect {
     const OWNED: bool;
     /// Registers the component this one is the runtime state of.
     const RUNTIME_OF: Option<fn(&mut World) -> usize>;
+    /// Whether the engine moves the entity because of it, so that all machines of a multiplayer game share the entity.
+    const MOVES_ENTITY: Option<fn(&Self) -> bool>;
     type Write<'a>;
     fn write<'a>(stored: &'a mut Self, changes: &'a Cell<u64>) -> Self::Write<'a>;
     fn replace(stored: &mut Self, value: Self, changes: &Cell<u64>);
@@ -218,6 +223,12 @@ pub trait AnyPool: Any {
     fn remove(&mut self, entity: EntityId);
     fn clear(&mut self);
 
+    /// Whether some values of the component make their entity one that all machines of a multiplayer game share.
+    fn can_share(&self) -> bool;
+    fn shares(&self, entity: EntityId) -> bool;
+    /// Writes a field that has a `FieldInfo::replication`.
+    fn pack_field(&self, entity: EntityId, index: usize, writer: &mut BitWriter);
+
     fn len(&self) -> usize {
         self.members().dense().len()
     }
@@ -267,6 +278,20 @@ impl<T: Component> AnyPool for Pool<T> {
             .downcast::<T>()
             .expect("a value of this pool's component");
         self.insert(entity, *value);
+    }
+    fn can_share(&self) -> bool {
+        T::MOVES_ENTITY.is_some() || T::info().has_replicated_field()
+    }
+    fn shares(&self, entity: EntityId) -> bool {
+        self.get(entity).is_some_and(|value| {
+            T::info().has_replicated_field()
+                || T::MOVES_ENTITY.is_some_and(|is_moving| is_moving(value))
+        })
+    }
+    fn pack_field(&self, entity: EntityId, index: usize, writer: &mut BitWriter) {
+        if let Some(value) = self.get(entity) {
+            value.pack_field(index, writer);
+        }
     }
     fn clone_empty(&self) -> Box<dyn AnyPool> {
         Box::new(Self {

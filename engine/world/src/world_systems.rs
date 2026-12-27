@@ -1,9 +1,11 @@
 //! The systems of the world module: transforms and the active camera.
 
-use crate::components::{Camera, Name, Transform};
+use crate::Resource;
+use crate::components::{
+    Camera, DirectionalLight, GlobalTransform, GlobalVisibility, Name, Transform,
+};
 use crate::entity::EntityId;
-use crate::query::Query;
-use crate::resource;
+use crate::query::{Query, With};
 use crate::scheduler::Scheduler;
 use crate::system::{SystemStage, WhilePaused};
 use crate::world::params::ResMut;
@@ -11,11 +13,11 @@ use crate::world::transform_sync::{sync_animated_transforms, sync_transforms};
 use crate::world::{Entities, WORLD_WRITE, World, WorldKey};
 use log::warn;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Resource)]
+#[resource(key = WorldKey)]
 pub struct ActiveCamera {
     pub entity: Option<EntityId>,
 }
-resource!(ActiveCamera, "ActiveCamera", key = WorldKey);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ActiveCameraChoice {
@@ -83,6 +85,11 @@ fn pick_active_camera(
 }
 
 impl World {
+    /// The one `DirectionalLight` that is drawn: of the shown ones, the one with the lowest UUID.
+    pub fn find_drawn_sun(&self) -> Option<EntityId> {
+        find_drawn_sun(self.entities(), &self.query_filtered())
+    }
+
     pub fn update_active_camera(&mut self) -> Option<EntityId> {
         let previous = self
             .resource::<ActiveCamera>()
@@ -93,7 +100,22 @@ impl World {
     }
 }
 
-fn select_active_camera(entities: &Entities, cameras: Cameras, mut active: ResMut<ActiveCamera>) {
+pub type Suns<'w> = Query<
+    'w,
+    (EntityId, &'static GlobalVisibility),
+    (With<DirectionalLight>, With<GlobalTransform>),
+>;
+
+/// `World::find_drawn_sun` for a system.
+pub fn find_drawn_sun(entities: &Entities, suns: &Suns) -> Option<EntityId> {
+    // Entity ids change when a scene is loaded again; UUIDs do not.
+    suns.iter()
+        .filter(|(_, visibility)| visibility.visible)
+        .map(|(entity, _)| entity)
+        .min_by_key(|&entity| entities.uuid(entity))
+}
+
+fn update_active_camera(entities: &Entities, cameras: Cameras, mut active: ResMut<ActiveCamera>) {
     active.entity = pick_active_camera(entities, &cameras, active.entity);
 }
 
@@ -118,5 +140,5 @@ pub fn add_world_systems(systems: &mut Scheduler) {
     systems
         .add_with(&WORLD_WRITE, SystemStage::FrameUpdate, sync_transforms)
         .named("world.sync_frame_transforms");
-    systems.add_with(&WORLD_WRITE, SystemStage::FrameUpdate, select_active_camera);
+    systems.add_with(&WORLD_WRITE, SystemStage::FrameUpdate, update_active_camera);
 }

@@ -9,27 +9,33 @@ use plana_core::string_id::StringId;
 use plana_platform::files::{Files, MemoryFiles};
 use plana_world::tuning_file::{
     check_tuning_file, find_unsaved_tuning_fields, load_tuning_file, replace_tuning_from_file,
-    replace_tuning_from_file_upgrading, save_tuning_file,
+    replace_tuning_from_file_upgrading, save_tuning_file, tuning_file_json,
 };
 use plana_world::world::World;
-use plana_world::{Reflect, tuning};
+use plana_world::{Reflect, Resource};
 
 use crate::{fails, message, parse};
 
-#[derive(Clone, Debug, Reflect)]
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(tuning = "spring_bone")]
 struct SpringParams {
     #[field(default = 60.0, at_least = 1.0)]
     reference_rate_hz: f32,
     #[field(view_option)]
     shows_bones: bool,
 }
-tuning!(SpringParams, "spring_bone");
 
-#[derive(Clone, Debug, Reflect)]
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(tuning = "input_bindings")]
 struct BindingParams {
+    #[field(keeps_unnamed_entries, default = default_contexts())]
     contexts: BTreeMap<StringId, BTreeMap<StringId, Vec<String>>>,
 }
-tuning!(BindingParams, "input_bindings");
+
+fn default_contexts() -> BTreeMap<StringId, BTreeMap<StringId, Vec<String>>> {
+    let jump = BTreeMap::from([(StringId::new("jump"), vec!["Space".to_owned()])]);
+    BTreeMap::from([(StringId::new("Default"), jump)])
+}
 
 const NAME: &str = "spring_bone";
 const PATH: &str = "engine://tuning/spring_bone.json";
@@ -183,4 +189,20 @@ fn an_old_file_is_upgraded_before_it_applies() {
         values,
         r#"{"Contexts":{"Default":{"Flashlight":["KeyF"]}}}"#
     );
+}
+
+#[test]
+fn a_file_of_named_entries_holds_only_those_that_differ() {
+    const BINDINGS: &str = "input_bindings";
+    let mut world = World::new(1);
+    world.register_tuning::<BindingParams>(false);
+    let contexts = parse(r#"{"Contexts": {"Driving": {"brake": ["Space"]}}}"#);
+    world.patch_tuning(BINDINGS, &contexts).unwrap();
+    let written = tuning_file_json(&world, BINDINGS);
+    let names = written.get("Values").get("Contexts").members();
+    assert_eq!(names.keys().collect::<Vec<_>>(), ["Driving"]);
+
+    let before = world.tuning_to_json(BINDINGS, FieldFilter::InFile);
+    replace_tuning_from_file(&mut world, BINDINGS, written).unwrap();
+    assert_eq!(world.tuning_to_json(BINDINGS, FieldFilter::InFile), before);
 }

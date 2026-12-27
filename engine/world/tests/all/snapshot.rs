@@ -4,27 +4,24 @@ use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_world::components::{ParticleBurstRequest, RuntimeKey, Transform, Visibility};
 use plana_world::pool::Open;
-use plana_world::world::{GameResource, Service, World};
-use plana_world::{Reflect, resource, tuning};
+use plana_world::world::{Service, World};
+use plana_world::{Reflect, Resource};
 
 use crate::{Mover, id_of};
 
-#[derive(Clone, Debug, Reflect)]
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(on_scene_load = Reset)]
 struct Score {
     points: u32,
     log: Vec<String>,
 }
-resource!(Score, "Score");
-impl GameResource for Score {}
 
-#[derive(Clone)]
+#[derive(Clone, Resource)]
 #[allow(dead_code)]
 struct Later(u32);
-resource!(Later, "Later");
-#[derive(Clone)]
+#[derive(Clone, Resource)]
 #[allow(dead_code)]
 struct Earlier(u32);
-resource!(Earlier, "Earlier");
 
 /// Stands for a third-party library that keeps its own state.
 struct Library {
@@ -48,11 +45,11 @@ impl Service for Library {
     }
 }
 
-#[derive(Clone, Debug, Reflect)]
+#[derive(Clone, Debug, Reflect, Resource)]
+#[resource(tuning = "draw")]
 struct DrawParams {
     cameras: bool,
 }
-tuning!(DrawParams, "draw");
 
 fn describe(world: &World) -> Vec<(Json, u32, u32)> {
     let entities = world.entities().all().into_iter();

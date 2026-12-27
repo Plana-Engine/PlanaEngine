@@ -123,6 +123,8 @@ pub struct FieldInfo {
     pub value_when_set: Option<Json>,
     /// Every machine of a multiplayer game sees the field.
     pub replication: Option<Replication>,
+    /// Writing the field keeps the entries of a map that the new value does not name.
+    pub keeps_unnamed_entries: bool,
     schema: fn() -> Json,
 }
 
@@ -143,6 +145,7 @@ impl FieldInfo {
             step: 0.0,
             value_when_set: T::value_when_set(),
             replication: None,
+            keeps_unnamed_entries: false,
             schema: T::schema,
         }
     }

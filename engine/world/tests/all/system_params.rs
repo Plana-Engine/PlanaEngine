@@ -15,8 +15,8 @@ use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, Sender, SrvMut, Taker, TickRandom};
-use plana_world::world::{Commands, GameResource, Request, Service, World};
-use plana_world::{Component, Reflect, resource, tuning};
+use plana_world::world::{Commands, Request, Service, World};
+use plana_world::{Component, Reflect, Resource};
 
 use crate::patch;
 
@@ -217,26 +217,24 @@ fn a_component_is_not_added_to_an_entity_that_is_gone() {
 
 mod engine_side {
     use super::*;
-    #[derive(Clone, Debug, Reflect)]
+    #[derive(Clone, Debug, Reflect, Resource)]
+    #[resource(on_scene_load = Reset)]
     pub struct NameClash {}
-    resource!(NameClash, "NameClash");
-    impl GameResource for NameClash {}
-    #[derive(Clone, Debug, Reflect)]
+    #[derive(Clone, Debug, Reflect, Resource)]
+    #[resource(tuning = "name_clash")]
     pub struct ClashParams {}
-    tuning!(ClashParams, "name_clash");
     #[derive(Clone, Debug, Reflect)]
     pub struct ClashRequest {}
     impl Request for ClashRequest {}
 }
 mod game_side {
     use super::*;
-    #[derive(Clone, Debug, Reflect)]
+    #[derive(Clone, Debug, Reflect, Resource)]
+    #[resource(on_scene_load = Reset)]
     pub struct NameClash {}
-    resource!(NameClash, "NameClash");
-    impl GameResource for NameClash {}
-    #[derive(Clone, Debug, Reflect)]
+    #[derive(Clone, Debug, Reflect, Resource)]
+    #[resource(tuning = "name_clash")]
     pub struct ClashParams {}
-    tuning!(ClashParams, "name_clash");
     #[derive(Clone, Debug, Reflect)]
     pub struct ClashRequest {}
     impl Request for ClashRequest {}

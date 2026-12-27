@@ -18,6 +18,7 @@ use crate::system::Access;
 use crate::time::FixedTime;
 use plana_core::random::RandomStream;
 use plana_core::uuid::Uuid;
+pub use plana_derive::SystemParam;
 
 /// The world while its parts are lent out.
 pub struct WorldParts<'w> {
