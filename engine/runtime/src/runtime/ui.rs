@@ -31,6 +31,7 @@ use plana_world::world::World;
 
 use super::Runtime;
 use super::ui_text_input::{add_text_input, text_input_state};
+use super::ui_videos::UiVideos;
 use crate::config::UiConfig;
 
 /// Where in the window the game is shown, in parts of the window's size.
@@ -50,6 +51,7 @@ impl Default for GameViewArea {
 
 pub(super) struct GameUi {
     pub world: UiWorld,
+    pub videos: UiVideos,
     /// `None` while the window shows no game.
     view_area: Option<GameViewArea>,
     takes_all_input: bool,
@@ -72,7 +74,6 @@ fn start_ui_world(
     config: &UiConfig,
     files: &Arc<FileSystem>,
     assets: &Arc<AssetManager>,
-    game: &World,
     os_languages: &[String],
 ) -> Result<UiWorld> {
     let assets = assets.clone();
@@ -84,9 +85,6 @@ fn start_ui_world(
     if let Some(scale) = ui.world_mut().resource_mut::<UiScale>() {
         scale.reference_width_pixels = config.reference_width_pixels as f32;
         scale.reference_height_pixels = config.reference_height_pixels as f32;
-    }
-    if let Some(actions) = game.resource::<UiActionNames>() {
-        ui.set_action_names(actions.iter());
     }
     match ui.load_styles() {
         Err(problem) => error!(
@@ -124,14 +122,25 @@ impl GameUi {
         platform: &Platform,
     ) -> Result<Self> {
         let os_languages = platform.preferred_languages();
-        Ok(Self {
-            world: start_ui_world(config, files, assets, game, &os_languages)?,
+        let mut ui = Self {
+            world: start_ui_world(config, files, assets, &os_languages)?,
+            videos: UiVideos::default(),
             view_area: Some(GameViewArea::default()),
             takes_all_input: false,
             pointer_is_over_ui: false,
             edits_text: false,
             taken_keys: KeySet::default(),
-        })
+        };
+        ui.follow_game(game);
+        Ok(ui)
+    }
+
+    /// Takes the actions of a game whose world was made anew. The mixer is a new one too, so videos start again.
+    pub fn follow_game(&mut self, game: &World) {
+        if let Some(actions) = game.resource::<UiActionNames>() {
+            self.world.set_action_names(actions.iter());
+        }
+        self.videos = UiVideos::default();
     }
 
     pub fn set_text_input(&mut self, platform: &mut Platform, asked: &TextInputState) {
@@ -321,7 +330,7 @@ impl Runtime {
         }
     }
 
-    fn send_ui_action(&mut self, asked: UiRequestedAction) {
+    pub(super) fn send_ui_action(&mut self, asked: UiRequestedAction) {
         // A replay sends the recorded actions itself.
         if self.replay.running().is_some() {
             return;
@@ -385,6 +394,8 @@ impl Runtime {
         };
         if let Err(problem) = self.ui.world.update(Some(&self.world), &frame) {
             error!("UI: {}", problem.message);
+            return;
         }
+        self.play_ui_videos();
     }
 }
