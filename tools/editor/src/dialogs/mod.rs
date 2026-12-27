@@ -14,7 +14,9 @@ use crate::context::EditorContext;
 use crate::shell_view::EditorReportItem;
 
 pub use choices::{ChoiceList, DialogChoice, DialogTile};
-pub use files::{LoadScene, MakePrefab, MakePrefabVariant, SavePath, complete_file_path};
+pub use files::{
+    LoadScene, MakePrefab, MakePrefabVariant, PathDefaults, SavePath, complete_file_path,
+};
 pub(crate) use import::{FileImports, pick_files_to_import, take_offered_files};
 pub use pickers::Picker;
 pub use rename::Rename;

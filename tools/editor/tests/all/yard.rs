@@ -11,10 +11,13 @@ use plana_core::json_object;
 use plana_core::logging::{self, History};
 use plana_core::math::{Vec2, WorldPosition};
 use plana_core::uuid::Uuid;
+use plana_editor::dialogs::EditorDialog;
 use plana_editor::fields::EditorFieldItem;
 use plana_editor::panels::{EditorDetails, EditorEnvironmentMixer, EditorProjectSettings};
+use plana_editor::play::PlayState;
 use plana_editor::viewport_view::ViewportView;
 use plana_editor::{EditorOptions, RunningEditor};
+use plana_gameplay::game::Game;
 use plana_platform::input::{InputFrame, KeyCode};
 use plana_platform::platform::{PlatformConfig, PlatformMode, WindowDescription};
 use plana_rhi::find_shader_compiler;
@@ -124,6 +127,11 @@ impl Yard {
     pub fn with_files(files: &[(&str, &Json)], change: impl FnOnce(&mut RuntimeConfig)) -> Self {
         Self::start(make_folder(files), change, |_, _| {})
     }
+    /// One of the files has to be the scene `YARD`.
+    pub fn with_game(files: &[(&str, &Json)], game: Box<dyn Game>) -> Self {
+        Self::try_start(make_folder(files), Some(game), |_| {}, |_, _| {})
+            .expect("the engine starts")
+    }
 
     /// `None` on a machine that cannot draw.
     pub fn drawing() -> Option<Self> {
@@ -139,7 +147,7 @@ impl Yard {
             config.graphics.validation = true;
             config.graphics.cache_folder = Some(target.join("graphics_cache"));
         };
-        let started = Self::try_start(folder, draws, |_, _| {});
+        let started = Self::try_start(folder, None, draws, |_, _| {});
         started.inspect_err(|error| println!("SKIP: {error}")).ok()
     }
 
@@ -175,10 +183,11 @@ impl Yard {
         change: impl FnOnce(&mut RuntimeConfig),
         change_options: impl FnOnce(&Path, &mut EditorOptions),
     ) -> Self {
-        Self::try_start(folder, change, change_options).expect("the engine starts")
+        Self::try_start(folder, None, change, change_options).expect("the engine starts")
     }
     fn try_start(
         folder: TempDir,
+        game: Option<Box<dyn Game>>,
         change: impl FnOnce(&mut RuntimeConfig),
         change_options: impl FnOnce(&Path, &mut EditorOptions),
     ) -> Result<Self> {
@@ -202,7 +211,7 @@ impl Yard {
         config.files.capture_folder = Some(folder.path().join("capture"));
         change(&mut config);
         let history = History::new(History::DEFAULT_CAPACITY);
-        let mut runtime = Runtime::new(config, None)?;
+        let mut runtime = Runtime::new(config, game)?;
         runtime.set_paused(true);
         runtime.load_scene(YARD).expect("the yard opens");
         let mut commands = EditorCommands::new(runtime, history);
@@ -315,6 +324,44 @@ impl Yard {
         let platform = self.commands.runtime_mut().platform();
         platform.inject_text_edit_key(KeyCode::Enter, false);
         self.step(2);
+    }
+
+    /// Runs what the search in all commands finds first.
+    pub fn run_by_name(&mut self, name: &str) {
+        self.press(KeyCode::KeyP, &[KeyCode::LeftControl]);
+        self.type_text(name);
+        self.submit();
+        self.step(2);
+    }
+    /// Replaces what the field of the dialog holds and confirms it.
+    pub fn answer(&mut self, text: &str) {
+        let editor = self.editor.borrow();
+        let shown = editor.shell().field_text("dialog_field").chars().count();
+        drop(editor);
+        for _ in 0..shown {
+            let platform = self.commands.runtime_mut().platform();
+            platform.inject_text_edit_key(KeyCode::Backspace, false);
+        }
+        self.step(1);
+        self.type_text(text);
+        self.click("dialog_confirm");
+        self.step(1);
+    }
+    pub fn dialog(&self) -> EditorDialog {
+        let editor = self.editor.borrow();
+        let dialog = editor.shell().views().resource::<EditorDialog>();
+        dialog.expect("the dialog has a view").clone()
+    }
+    pub fn close_window(&mut self) {
+        let close = InputFrame {
+            quit_requested: true,
+            ..InputFrame::default()
+        };
+        self.commands.runtime_mut().platform().inject_input(close);
+        self.step(2);
+    }
+    pub fn is_closed(&mut self) -> bool {
+        self.commands.runtime_mut().platform().should_quit()
     }
 
     pub fn shows(&self, node: &str) -> bool {
@@ -472,6 +519,9 @@ impl Yard {
         drop(editor);
         self.step(1);
     }
+    pub fn play_state(&self) -> PlayState {
+        PlayState::of(self.commands.runtime())
+    }
     pub fn status(&self) -> String {
         self.editor.borrow().status().text.clone()
     }
@@ -480,6 +530,13 @@ impl Yard {
     pub fn run(&mut self, command: &str, params: Json) -> Json {
         let answer = self.commands.invoke(command, &params, &EditSource::Person);
         answer.unwrap_or_else(|error| panic!("{command}: {error}"))
+    }
+    pub fn run_as_ai(&mut self, command: &str, params: Json) -> Result<Json> {
+        let answer = self
+            .commands
+            .invoke(command, &params, &EditSource::agent("chat"));
+        self.step(2);
+        answer
     }
     pub fn open(&mut self, path: &str) {
         self.run("scene_load", json_object! { "Path": path });

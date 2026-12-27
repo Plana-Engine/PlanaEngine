@@ -1,9 +1,11 @@
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_platform::input::KeyCode;
+use plana_gameplay::player::Player;
+use plana_platform::input::{InputFrame, KeyCode};
 use plana_world::components::{Visibility, VisibilityMode};
+use plana_world::entity::EntityId;
 
-use crate::yard::{FIRST_LAMP, POST, SECOND_LAMP, Yard, entity, place, scene};
+use crate::yard::{FIRST_LAMP, LAMP, POST, SECOND_LAMP, Yard, entity, place, scene};
 
 const FIRST: &str = "018f3a10-0000-4000-8000-0000000000a1";
 const SECOND: &str = "018f3a10-0000-4000-8000-0000000000a2";
@@ -122,4 +124,78 @@ fn the_eye_hides_an_entity_and_brings_its_own_value_back() {
     assert_eq!(value_of(&yard), Some(VisibilityMode::Hidden));
     yard.press(KeyCode::KeyH, &[]);
     assert_eq!(value_of(&yard), Some(VisibilityMode::Visible));
+}
+
+#[test]
+fn a_click_picks_the_entity_that_took_the_place_of_a_deleted_one() {
+    let mut yard = Yard::new();
+    let old = yard.find(POST);
+    let world = &mut yard.commands.runtime_mut().world;
+    world.despawn(old);
+    let new = world.spawn("Post");
+    assert_eq!(new.index, old.index);
+    yard.step(1);
+    let rows = yard.count_entities() - 2;
+    let picked = (0..rows as u32).any(|row| {
+        yard.click_at(yard.outliner_row(row), &[]);
+        yard.editor.borrow().selection().active() == Some(new)
+    });
+    assert!(picked);
+}
+
+#[test]
+fn a_right_click_on_a_row_picks_it_and_opens_its_menu() {
+    let mut yard = Yard::new();
+    let row = yard.outliner_row(1);
+    for down in [true, false] {
+        let mut frame = InputFrame {
+            pointer_position: Some(row),
+            ..InputFrame::default()
+        };
+        frame.keys.down.set(KeyCode::MouseRight, down);
+        frame.keys.record(KeyCode::MouseRight, down);
+        yard.commands.runtime_mut().platform().inject_input(frame);
+        yard.step(1);
+    }
+    assert_eq!(yard.selected(), [FIRST_LAMP]);
+    assert!(yard.shows("selected_menu_popup"));
+}
+
+#[test]
+fn what_the_game_made_is_listed_only_while_it_plays() {
+    let mut yard = Yard::new();
+    let player = {
+        let players = yard.world().query::<(EntityId, &Player)>();
+        let (player, _) = players.into_iter().next().expect("the level has a player");
+        player
+    };
+    let can_pick = |yard: &mut Yard| {
+        (0..5).any(|row| {
+            yard.click_at(yard.outliner_row(row), &[]);
+            yard.editor.borrow().selection().active() == Some(player)
+        })
+    };
+    assert!(!can_pick(&mut yard));
+    yard.commands.runtime_mut().set_paused(false);
+    yard.step(3);
+    yard.commands.runtime_mut().set_paused(true);
+    yard.step(1);
+    assert!(can_pick(&mut yard));
+}
+
+#[test]
+fn an_open_prefab_is_listed_without_its_preview_stage() {
+    let mut yard = Yard::new();
+    yard.open(LAMP);
+    let name_of_row = |yard: &mut Yard, row| {
+        yard.click_at(yard.outliner_row(row), &[]);
+        let editor = yard.editor.borrow();
+        let active = editor.selection().active().expect("a row is picked");
+        yard.world().name_of(active).to_owned()
+    };
+    // The root starts open, so its part is listed under it.
+    assert_eq!(name_of_row(&mut yard, 0), "Lamp");
+    assert_eq!(name_of_row(&mut yard, 1), "Bulb");
+    // Nothing is in the third row to pick.
+    assert_eq!(name_of_row(&mut yard, 2), "Bulb");
 }

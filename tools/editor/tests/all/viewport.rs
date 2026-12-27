@@ -101,13 +101,6 @@ impl Yard {
     fn mode(&self) -> VisualizationMode {
         self.world().tuning::<RenderTuning>().visualization_mode
     }
-    /// Runs what the search in all commands finds first.
-    fn run_by_name(&mut self, name: &str) {
-        self.press(KeyCode::KeyP, &[KeyCode::LeftControl]);
-        self.type_text(name);
-        self.submit();
-        self.step(2);
-    }
     fn selected_one(&self) -> String {
         let selected = self.selected();
         assert_eq!(selected.len(), 1, "{}", self.status());

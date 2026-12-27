@@ -57,9 +57,9 @@ fn a_prefab_that_another_window_has_open_is_closed_again() {
     assert_eq!(second.open_path(), Some(LAMP));
 }
 
-/// The program of a new window is a script here.
+/// The program is a script, which Windows cannot start.
 #[cfg(unix)]
-mod with_a_script {
+mod launches {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::PathBuf;

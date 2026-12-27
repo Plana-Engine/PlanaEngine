@@ -4,10 +4,6 @@ use plana_platform::input::KeyCode;
 
 use crate::yard::{FIRST_LAMP, POST, YARD, Yard};
 
-fn play_state(yard: &Yard) -> PlayState {
-    PlayState::of(yard.commands.runtime())
-}
-
 #[test]
 fn the_menu_bar_the_toolbar_and_one_page_of_every_region_show() {
     let yard = Yard::new();
@@ -32,19 +28,19 @@ fn the_menu_bar_the_toolbar_and_one_page_of_every_region_show() {
     let status_bar = yard.node("status_bar");
     assert_eq!(status_bar.size_pixels.x, 1280.0);
     assert_eq!(status_bar.max_pixels().y, 720.0);
-    assert_eq!(play_state(&yard), PlayState::Editing);
+    assert_eq!(yard.play_state(), PlayState::Editing);
 }
 
 #[test]
 fn the_play_button_plays_and_pauses_and_the_stop_button_stops() {
     let mut yard = Yard::new();
     yard.click("play_pause");
-    assert_eq!(play_state(&yard), PlayState::Playing);
+    assert_eq!(yard.play_state(), PlayState::Playing);
     yard.click("play_pause");
-    assert_eq!(play_state(&yard), PlayState::Paused);
+    assert_eq!(yard.play_state(), PlayState::Paused);
     yard.click("stop");
     yard.step(1);
-    assert_eq!(play_state(&yard), PlayState::Editing);
+    assert_eq!(yard.play_state(), PlayState::Editing);
 }
 
 #[test]
@@ -124,4 +120,89 @@ fn ctrl_s_writes_the_scene_and_the_next_start_reads_it() {
 
     let yard = yard.reopen();
     assert_eq!(yard.count_entities(), before - 1);
+}
+
+#[test]
+fn the_toolbar_undoes_and_redoes_what_the_create_menu_made() {
+    let mut yard = Yard::new();
+    let before = yard.count_entities();
+    yard.run_by_name("Create: Cube");
+    assert_eq!(yard.count_entities(), before + 1);
+    let made = yard.selected();
+    yard.click("toolbar_undo");
+    assert_eq!(yard.count_entities(), before);
+    yard.click("toolbar_redo");
+    assert_eq!(yard.count_entities(), before + 1);
+    yard.find(&made[0]);
+}
+
+#[test]
+fn a_command_that_is_searched_can_open_the_next_dialog() {
+    let mut yard = Yard::new();
+    yard.select(&[POST]);
+    yard.run_by_name("add comp");
+    assert!(yard.shows("dialog_choices"));
+    assert_eq!(yard.dialog().title, "Add component");
+    yard.press(KeyCode::Escape, &[]);
+    assert!(!yard.shows("dialog_box"));
+
+    // The rows of a menu keep their order: the empty entity, the cube, the sphere.
+    yard.press(KeyCode::KeyP, &[KeyCode::LeftControl]);
+    yard.type_text("create: ");
+    yard.press(KeyCode::Down, &[]);
+    yard.press(KeyCode::Down, &[]);
+    yard.click("dialog_confirm");
+    let made = yard.selected();
+    assert_eq!(yard.world().name_of(yard.find(&made[0])), "Sphere");
+}
+
+#[test]
+fn a_tab_shows_its_page_and_hides_the_others_of_the_region() {
+    let mut yard = Yard::new();
+    for (tab, page, hidden) in [
+        ("tab_profiler", "page_profiler", "page_output_log"),
+        ("tab_output_log", "page_output_log", "page_profiler"),
+        ("tab_env_mixer", "page_env_mixer", "page_details"),
+    ] {
+        yard.click(tab);
+        assert!(yard.shows(page) && !yard.shows(hidden), "{page}");
+    }
+}
+
+#[test]
+fn the_bottom_panel_hides_and_a_button_of_the_status_bar_brings_it_back() {
+    let mut yard = Yard::new();
+    let view_height = |yard: &Yard| yard.node("viewport_image").size_pixels.y;
+    let before = view_height(&yard);
+    for page in ["profiler", "ai_chat", "changes", "timeline"] {
+        // The buttons are there only while the panel is hidden.
+        let button = format!("status_{page}");
+        assert!(!yard.shows(&button));
+        yard.click("bottom_hide");
+        assert!(view_height(&yard) > before + 200.0);
+        yard.click(&button);
+        assert!(yard.shows(&format!("page_{page}")), "{page}");
+        assert_eq!(view_height(&yard), before);
+    }
+}
+
+#[test]
+fn a_click_in_a_window_does_not_reach_the_view_behind_it() {
+    let mut yard = Yard::new();
+    yard.select(&[POST]);
+    let ctrl = [KeyCode::LeftControl];
+    for (window, key, held) in [
+        ("preferences_window", KeyCode::Comma, &ctrl[..]),
+        ("help_window", KeyCode::F1, &[]),
+    ] {
+        yard.press(key, held);
+        let area = yard.node(window);
+        for along in [0.02, 0.35, 0.5, 0.98] {
+            let at = area.min_pixels + area.size_pixels * Vec2::new(along, 0.995);
+            yard.click_at(at, &[]);
+        }
+        assert_eq!(yard.selected(), [POST], "{window}");
+        assert!(!yard.editor.borrow().desk().viewport_has_focus, "{window}");
+        yard.press(KeyCode::Escape, &[]);
+    }
 }
