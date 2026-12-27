@@ -135,8 +135,10 @@ fn a_game_that_was_built_before_the_engine_is_not_loaded() {
     let folder = ProgramFolder::new();
     let game = folder.file("horror_sample");
     let file = std::fs::File::options().write(true).open(&game).unwrap();
-    let before = SystemTime::now() - Duration::from_secs(60);
-    file.set_modified(before).unwrap();
+    let engine = std::fs::metadata(folder.file("plana_dylib")).unwrap();
+    let engine_time = engine.modified().unwrap();
+    file.set_modified(engine_time - Duration::from_secs(1))
+        .unwrap();
     drop(file);
     assert!(failure(GameLibrary::open(&game)).contains("older engine"));
 }
