@@ -54,6 +54,16 @@ fn is_older(file: &Path, other: &Path) -> bool {
 /// A game that lies anywhere.
 pub fn open_outside_game(folder: &Path, builds: bool) -> Result<OpenGame> {
     let project = GameProject::read(folder)?;
+    // Without code of its own it is played by the engine's template.
+    if !folder.join("Cargo.toml").is_file() {
+        let library = executable_folder().join(library_file_name("template_3d"));
+        let (library, game) = GameLibrary::open(&library)?;
+        return Ok(OpenGame {
+            library,
+            game,
+            project,
+        });
+    }
     if builds {
         let start = std::time::Instant::now();
         let status = plana_runtime::game_build::outside_build(folder, "dev")?.status();

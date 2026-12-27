@@ -67,6 +67,12 @@ impl GameLibrary {
     }
 }
 
+/// The game of a player's package, which nobody builds again.
+pub fn open_shipped_game(library: &Path) -> Result<Box<dyn Game>> {
+    check_engine_build(library)?;
+    create_game(library).context("game library")
+}
+
 /// The system would load a game of another engine, whose types may lie differently in memory.
 fn check_engine_build(library: &Path) -> Result<()> {
     if ENGINE_BUILD.is_empty() {
