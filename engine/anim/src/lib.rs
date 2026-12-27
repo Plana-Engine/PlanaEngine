@@ -3,6 +3,8 @@
 pub mod arm_clearance;
 pub mod clip_channels;
 pub mod clips;
+pub mod cloth;
+pub mod cloth_rig;
 pub mod components;
 pub mod engine;
 pub mod evaluation;

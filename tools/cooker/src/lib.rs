@@ -5,6 +5,8 @@ pub mod audio;
 pub mod axes;
 pub mod body_shapes;
 pub mod capsule_fit;
+pub mod cloth;
+pub mod cloth_split;
 pub mod content;
 pub mod face_landmarks;
 pub mod face_shade;

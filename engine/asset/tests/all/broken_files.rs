@@ -3,8 +3,8 @@
 use bytemuck::{bytes_of, cast_slice};
 use plana_asset::animation::AnimationClip;
 use plana_asset::format::{
-    AnimationChannelRecord, AnimationHeader, AssetKind, Chunk, MorphDelta, MorphTargetRecord,
-    SkeletonHeader, SkeletonJointRecord, TextureHeader, chunk, vertex_flag,
+    AnimationChannelRecord, AnimationHeader, AssetKind, Chunk, ClothVertex, MorphDelta,
+    MorphTargetRecord, SkeletonHeader, SkeletonJointRecord, TextureHeader, chunk, vertex_flag,
 };
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
@@ -143,6 +143,19 @@ fn a_broken_skeleton() {
     );
     let rig = Chunk::new(chunk::SKELETON_MMD_RIG, b"not rig json");
     assert!(read(&[ROOT_JOINT], Some(rig)).is_err());
+
+    let mut vertex = ClothVertex::default();
+    vertex.skin.joints[0] = 1;
+    let vertices = Chunk::new(chunk::CLOTH_VERTICES, bytes_of(&vertex));
+    assert_fails(
+        read(&[ROOT_JOINT], Some(vertices)),
+        "a cloth point names a joint past the skeleton",
+    );
+    let triangle = Chunk::new(chunk::CLOTH_TRIANGLES, bytes_of(&[0_u32; 3]));
+    assert_fails(
+        read(&[ROOT_JOINT], Some(triangle)),
+        "a cloth triangle names a vertex past the cloth",
+    );
 }
 
 struct TestClip {

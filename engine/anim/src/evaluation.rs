@@ -150,6 +150,8 @@ pub struct SwingingBones<'a> {
     pub tuning: &'a SpringBoneTuning,
     pub tick_sec: f32,
     pub sim_time_sec: f64,
+    /// Otherwise nobody sees more of its cloth than that it follows the bones.
+    pub moves_cloth: bool,
 }
 
 /// A character with an [`Animator`].

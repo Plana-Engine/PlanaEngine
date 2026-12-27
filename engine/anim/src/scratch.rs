@@ -11,6 +11,10 @@ pub struct WorkerScratch {
     pub pose_c: Vec<JointTransform>,
     pub pose_d: Vec<JointTransform>,
     pub model_matrices: Vec<Mat4>,
+    pub cloth_model_matrices: Vec<Mat4>,
+    pub cloth_skinning_matrices: Vec<Mat4>,
+    /// Empty when nothing but the bones moves the cloth.
+    pub cloth_matrices: Vec<Mat4>,
     pub bone_mask: Vec<f32>,
     pub blend_velocities: Vec<Vec2>,
     pub blend_weights: Vec<f32>,

@@ -496,16 +496,20 @@ struct MeshCookWork {
 }
 
 impl GltfCookJob<'_> {
-    /// Cooked before the avatar, which is measured from the meshes.
-    pub fn cook_meshes(&mut self) -> Result<()> {
+    /// Read before the skeleton and saved after it: the avatar and the cloth are measured from the meshes, and the cloth
+    /// changes them.
+    pub fn read_meshes(&mut self) -> Result<Vec<RawMesh>> {
         let count = self.gltf.meshes.len();
         self.meshes.resize_with(count, Default::default);
-        for index in 0..count {
-            let mesh = self.read_mesh(index)?;
+        (0..count).map(|index| self.read_mesh(index)).collect()
+    }
+
+    pub fn save_meshes(&mut self, meshes: &[RawMesh]) -> Result<()> {
+        for (index, mesh) in meshes.iter().enumerate() {
             let Some(key) = self.meshes[index].logical_path.clone() else {
                 continue;
             };
-            let cooked = cook_mesh_data(&mesh, Uuid::from_name(&key))?;
+            let cooked = cook_mesh_data(mesh, Uuid::from_name(&key))?;
             self.save(&key, AssetKind::Mesh, &cooked)?;
             self.summary.meshes += 1;
         }

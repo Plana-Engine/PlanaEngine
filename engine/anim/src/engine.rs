@@ -353,7 +353,9 @@ struct Character<'a> {
 
     graph: Option<Arc<AnimationGraph>>,
     leader: Option<EntityRef>,
-    /// It is shown, or another entity looks at its pose.
+    /// It is shown, or another one that is shown has its pose.
+    is_seen: bool,
+    /// It is seen, or something hangs on a bone of it.
     needs_pose: bool,
     hosts_socket: bool,
     next: Next,
@@ -530,6 +532,7 @@ impl<'a> Character<'a> {
             corrects_pose: graph_player.is_some(),
             graph: None,
             leader: None,
+            is_seen: false,
             needs_pose: false,
             hosts_socket: false,
             next: Next::Nothing,
@@ -544,9 +547,8 @@ impl<'a> Character<'a> {
         assets: &AssetManager,
     ) {
         self.hosts_socket = required.socket_hosts.contains(&self.entity);
-        self.needs_pose = self.hosts_socket
-            || required.leaders.contains(&self.entity)
-            || around.is_shown(self.entity);
+        self.is_seen = required.leaders.contains(&self.entity) || around.is_shown(self.entity);
+        self.needs_pose = self.hosts_socket || self.is_seen;
         self.leader = around
             .pose_leader(entities, assets, self.entity, self.mesh)
             .map(|leader| entities.make_ref(leader));
@@ -616,7 +618,7 @@ impl<'a> Character<'a> {
             self.run.external_clip_path = Some(drive.clip_path.clone());
             self.run.external_time_sec = drive.time_sec;
             if let Some(spring) = self.spring_run.as_mut().filter(|_| drive.cut) {
-                spring.simulation.reset();
+                spring.reset();
             }
         }
         // A paused tick keeps the last drive, so the frames drawn until the next tick show the same pose.
@@ -723,7 +725,7 @@ impl<'a> Character<'a> {
         let is_enabled = tuning.enabled && self.spring.is_some_and(|spring| spring.enabled);
         let Some(springs) = springs.filter(|_| is_enabled) else {
             if run.simulation.initialized {
-                run.simulation.reset();
+                run.reset();
             }
             self.spring = None;
             return;
@@ -814,6 +816,7 @@ impl<'a> Character<'a> {
                     tuning: &tick.spring_tuning,
                     tick_sec: tick.time.delta_sec,
                     sim_time_sec: tick.state.sim_time_sec,
+                    moves_cloth: self.is_seen && !self.mesh_run.looks_small,
                 })
             }
             _ => None,

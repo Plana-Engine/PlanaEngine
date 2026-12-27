@@ -52,6 +52,17 @@ pub fn cook_skeleton_data(skeleton: &Skeleton, source_hash: Uuid) -> Result<Cook
     if !rig.is_empty() {
         chunks.push(Chunk::new(chunk::SKELETON_MMD_RIG, rig.as_bytes()));
     }
+    let cloth = &skeleton.cloth;
+    if !cloth.is_empty() {
+        chunks.extend([
+            Chunk::new(chunk::CLOTH_VERTICES, bytemuck::cast_slice(&cloth.vertices)),
+            Chunk::new(
+                chunk::CLOTH_TRIANGLES,
+                bytemuck::cast_slice(&cloth.triangles),
+            ),
+            Chunk::new(chunk::CLOTH_UNDERLAY, bytemuck::cast_slice(&cloth.underlay)),
+        ]);
+    }
     format::serialize_container(AssetKind::Skeleton, source_hash, &chunks)
         .context("skeleton container")
 }

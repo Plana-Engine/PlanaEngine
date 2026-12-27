@@ -13,6 +13,8 @@ use plana_world::skinning::SkinningPalette;
 use plana_world::{Component, Reflect, Resource};
 
 use crate::clips::{ClipSlot, FollowedAsset};
+use crate::cloth::ClothSim;
+use crate::cloth_rig::ClothRig;
 use crate::components::{AnimationGraphPlayer, Animator, Posture, SkinnedMesh, SpringBone};
 use crate::graph::AnimationGraph;
 use crate::humanoid_joints::HumanoidJoints;
@@ -221,6 +223,7 @@ pub struct SkinnedMeshRuntime {
     pub local_poses: Vec<JointTransform>,
     #[field(skip)]
     pub model_matrices: Vec<Mat4>,
+    // Of the joints, then of each vertex of the cloth.
     #[field(skip)]
     pub skinning_matrices: SkinningPalette,
     #[field(skip)]
@@ -229,12 +232,22 @@ pub struct SkinnedMeshRuntime {
     pub previous_morph_weights: Vec<MorphWeight>,
 }
 
-/// SpringBone swing carried from tick to tick (runtime only, stepped by anim.evaluate)
+/// SpringBone swing and hanging cloth carried from tick to tick (runtime only, stepped by anim.evaluate)
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = AnimationKey, runtime_of = SpringBone)]
 pub struct SpringBoneRuntime {
     #[field(skip)]
     pub simulation: SpringBoneSim,
+    #[field(skip)]
+    pub cloth: ClothSim,
+}
+
+impl SpringBoneRuntime {
+    /// Lets hair and cloth start again from the animated pose.
+    pub fn reset(&mut self) {
+        self.simulation.reset();
+        self.cloth.reset();
+    }
 }
 
 /// The yaw of the hips where a clip with root motion starts.
@@ -255,6 +268,7 @@ pub struct BoundSkeleton {
     /// Longest side of the box around the bind pose's joints.
     pub size_m: f32,
     pub appends_above_humanoid_bones: Vec<u32>,
+    pub cloth: Option<ClothRig>,
 }
 
 impl BoundSkeleton {
@@ -270,6 +284,7 @@ impl BoundSkeleton {
             appends_above_humanoid_bones: avatar.as_deref().map_or_else(Vec::new, |avatar| {
                 find_appends_above_humanoid_bones(&skeleton, avatar)
             }),
+            cloth: ClothRig::new(&skeleton, avatar.as_deref()),
             skeleton,
             avatar,
             avatar_path: avatar_path.to_owned(),

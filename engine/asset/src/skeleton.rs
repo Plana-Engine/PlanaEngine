@@ -1,5 +1,6 @@
 //! The joints of a model, and its MMD rig.
 
+use crate::cloth::Cloth;
 use crate::format::{
     AssetKind, Container, MAX_SKELETON_JOINTS, SkeletonHeader, SkeletonJointRecord, chunk,
 };
@@ -41,6 +42,8 @@ pub struct Skeleton {
     pub root_joint_index: u32,
     pub joints: Vec<Joint>,
     pub mmd_rig: MmdRig,
+    /// Empty for most models.
+    pub cloth: Cloth,
 }
 
 impl Joint {
@@ -97,6 +100,7 @@ impl Skeleton {
                 || Ok(MmdRig::default()),
                 |text| MmdRig::from_json_text(text, joint_count),
             )?,
+            cloth: Cloth::read(&container, joint_count)?,
         })
     }
 

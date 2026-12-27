@@ -6,6 +6,7 @@ use plana_core::string_id::StringId;
 
 use crate::clip_channels::{clip_time_sec, precise_loop_time_sec};
 use crate::clips::ClipRef;
+use crate::cloth::{ClothPose, ClothStep, follow_bones};
 use crate::components::{AnimationNotifyMessage, Posture};
 use crate::evaluation::{Player, RootMotionSpan, WorkItem};
 use crate::graph::upper_body_mask;
@@ -30,7 +31,7 @@ use crate::pose_adjustment::{
 use crate::runtime::{AnimatorRuntime, Landing};
 use crate::sampling::{accumulate_morph_weight, sample_morph_weights, write_bind_pose};
 use crate::scratch::WorkerScratch;
-use crate::spring_bone::{SpringBoneStep, SwungPose};
+use crate::spring_bone::{FORCE_PER_MPS, SpringBoneStep, SwungPose};
 use crate::turn_around_pose::update_turn_around;
 
 pub fn evaluate(item: &mut WorkItem, scratch: &mut WorkerScratch) {
@@ -55,8 +56,10 @@ pub fn evaluate(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         }
     }
     make_matrices_current(item);
+    simulate_cloth(item, scratch);
     swing_bones(item);
     replace_broken_pose(item);
+    show_cloth(item, scratch);
     show_morphs(item);
 }
 
@@ -99,7 +102,7 @@ fn forget_motion_before_teleport(item: &mut WorkItem) {
     motion.travel_mps = Vec2::default();
     motion.commitment = None;
     if let Some(spring) = &mut item.spring {
-        spring.run.simulation.reset();
+        spring.run.reset();
     }
 }
 
@@ -511,10 +514,84 @@ fn make_matrices_current(item: &mut WorkItem) {
     item.matrices_current = true;
 }
 
+/// Before the bones swing: the cloth has a swing of its own and hangs where the strands would rest.
+fn simulate_cloth(item: &mut WorkItem, scratch: &mut WorkerScratch) {
+    scratch.cloth_matrices.clear();
+    let (Some(spring), Some(rig)) = (&mut item.spring, &item.bound.cloth) else {
+        return;
+    };
+    if !spring.moves_cloth {
+        spring.run.cloth.reset();
+        return;
+    }
+    let skeleton = &item.bound.skeleton;
+    let models = &mut scratch.cloth_model_matrices;
+    let skinning = &mut scratch.cloth_skinning_matrices;
+    models.clone_from(&item.mesh_run.model_matrices);
+    compute_skinning_matrices(skeleton, models, skinning);
+    if let Some(strands) = &item.cache.spring_rig
+        && !item.hold_ragdoll_pose
+    {
+        spring.run.simulation.rest_beside_body(
+            &strands.rig,
+            spring.tuning,
+            &mut SwungPose {
+                skeleton,
+                local_poses: &item.mesh_run.local_poses,
+                model_matrices: models,
+                skinning_matrices: skinning,
+            },
+        );
+    }
+    let pose = ClothPose {
+        cloth: &skeleton.cloth,
+        rig,
+        model_matrices: models,
+        skinning_matrices: skinning,
+    };
+    let place = &item.place;
+    let scale = place.scale.y.abs().max(1e-4);
+    let (scales, tuning) = (spring.component, spring.tuning);
+    let wind = tuning.wind.force_at(spring.sim_time_sec, place.position) * scales.wind_scale
+        - place.rotation * Vec3::NEG_Z * scales.headwind_strength;
+    let gravity_scale = scales.gravity_scale * tuning.gravity_scale;
+    let usual = ClothStep::default();
+    let step = ClothStep {
+        delta_sec: item.since_last_evaluation_sec,
+        entity_position: place.position_on_ground,
+        entity_rotation: place.rotation,
+        entity_scale: scale,
+        gravity_mps2: usual.gravity_mps2 * (gravity_scale / scale),
+        wind_mps: wind / (FORCE_PER_MPS * scale),
+        air_drag_per_sec: usual.air_drag_per_sec * (scales.drag_scale * tuning.drag_scale).max(0.0),
+        freedom_scale: 1.0 / (scales.stiffness_scale * tuning.stiffness_scale).max(0.1),
+    };
+    let cloth = &mut spring.run.cloth;
+    cloth.step(&pose, &step);
+    if !cloth.positions_m.is_empty() {
+        cloth.add_matrices(&pose, place.rotation, &mut scratch.cloth_matrices);
+    }
+}
+
+fn show_cloth(item: &mut WorkItem, scratch: &WorkerScratch) {
+    let skeleton = &item.bound.skeleton;
+    if skeleton.cloth.is_empty() {
+        return;
+    }
+    let shown = item.mesh_run.skinning_matrices.edit();
+    shown.truncate(skeleton.joints.len());
+    if scratch.cloth_matrices.is_empty() {
+        follow_bones(&skeleton.cloth, shown);
+    } else {
+        shown.extend_from_slice(&scratch.cloth_matrices);
+    }
+}
+
 fn swing_bones(item: &mut WorkItem) {
     let (Some(spring), Some(rig)) = (&mut item.spring, &item.cache.spring_rig) else {
         return;
     };
+    let joint_count = item.bound.skeleton.joints.len();
     let is_ragdoll = item.hold_ragdoll_pose
         || (item.animated.is_some() && item.run.active_state == Posture::Ragdoll);
     if is_ragdoll {
@@ -544,7 +621,7 @@ fn swing_bones(item: &mut WorkItem) {
             skeleton: &item.bound.skeleton,
             local_poses: &mesh_run.local_poses,
             model_matrices: &mut mesh_run.model_matrices,
-            skinning_matrices: mesh_run.skinning_matrices.edit(),
+            skinning_matrices: &mut mesh_run.skinning_matrices.edit()[..joint_count],
         },
     );
 }
@@ -569,7 +646,7 @@ fn replace_broken_pose(item: &mut WorkItem) {
     let animator = item.animated.as_ref().map(|animated| &animated.animator);
     *item.run = AnimatorRuntime::starting_at(animator);
     if let Some(spring) = &mut item.spring {
-        spring.run.simulation.reset();
+        spring.run.reset();
     }
     write_bind_pose(skeleton, &mut mesh_run.local_poses);
     item.hold_ragdoll_pose = false;

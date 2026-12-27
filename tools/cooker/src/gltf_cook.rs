@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::body_shapes::{BodyPoint, measure_body_shapes};
+use crate::cloth::cook_cloth;
+use crate::cloth_split::split_along_cloth;
 use crate::files::{
     self, cooked_file_name, manifest_asset_entry, manifest_path_in, update_manifest,
     write_cooked_file,
@@ -12,6 +14,7 @@ use crate::format::{AssetKind, Cooked};
 use crate::gltf::{Gltf, Node, uri_file};
 use crate::gltf_materials::{CookedGltfMaterial, TextureRequests};
 use crate::humanoid::Avatar;
+use crate::mesh::RawMesh;
 use crate::mmd_rig::build_mmd_rig;
 use crate::sidecar::{CookSidecar, parse_cook_sidecar};
 use crate::skeleton::{NodeTree, build_joint_order, build_node_tree, cook_skeleton_data};
@@ -260,8 +263,12 @@ impl GltfCookJob<'_> {
         self.merge_skins()?;
         self.summary.manifest_path = path_text(&manifest_path_in(self.output));
         self.cook_materials()?;
-        self.cook_meshes()?;
-        self.cook_skeleton_and_avatar()?;
+        let mut meshes = self.read_meshes()?;
+        let skeleton = self.make_skeleton_and_avatar(&mut meshes)?;
+        self.save_meshes(&meshes)?;
+        if let Some(skeleton) = skeleton {
+            self.save_skeleton(&skeleton)?;
+        }
         self.cook_animations()?;
         self.build_model();
         self.write_manifest()
@@ -510,17 +517,28 @@ impl GltfCookJob<'_> {
         Ok(avatar)
     }
 
-    fn cook_skeleton_and_avatar(&mut self) -> Result<()> {
+    /// None for a model without joints. Hangs the meshes on the cloth that they have.
+    fn make_skeleton_and_avatar(&mut self, meshes: &mut [RawMesh]) -> Result<Option<Skeleton>> {
         if self.joint_nodes.is_empty() {
             if !self.sidecar.humanoid_bones.is_empty() {
                 let model = path_text(self.model_path);
                 bail!("the cook sidecar has HumanoidBones, but '{model}' has no skeleton");
             }
-            return Ok(());
+            return Ok(None);
         }
-        let skeleton = self.build_skeleton()?;
-        self.cook_avatar(&skeleton)?;
-        self.save_skeleton(&skeleton)
+        let mut skeleton = self.build_skeleton()?;
+        let avatar = self.cook_avatar(&skeleton)?;
+        skeleton.cloth = cook_cloth(&skeleton, &avatar, meshes);
+        if !skeleton.cloth.is_empty() {
+            let first_joint = skeleton.joints.len() as u32;
+            let skinned = meshes
+                .iter_mut()
+                .filter(|mesh| !mesh.skin_vertices.is_empty());
+            for mesh in skinned {
+                split_along_cloth(&skeleton.cloth, first_joint, mesh);
+            }
+        }
+        Ok(Some(skeleton))
     }
 
     fn append_model_node(&mut self, index: usize) {

@@ -91,11 +91,13 @@ pub struct SpringBoneTuning {
     pub wind: SpringBoneWind,
 }
 
+/// The force of a wind on a strand.
+pub(crate) const FORCE_PER_MPS: f32 = 0.03;
+
 impl SpringBoneWind {
     /// Turns a wind in the world into the force that swings hair and cloth, on top of this one.
     #[must_use]
     pub fn with_weather(&self, velocity_mps: Vec3) -> Self {
-        const FORCE_PER_MPS: f32 = 0.03;
         const GUST_SHARE: f32 = 0.8;
         let speed_mps = velocity_mps.length();
         if speed_mps <= 0.0 {
@@ -310,6 +312,32 @@ impl SpringBoneSim {
             self.last_max_angular_speed_rad_per_sec = tally.max_angular_speed_rad_per_sec;
         }
         self.last_substeps = timing.step_count;
+    }
+
+    /// Moves the strands to where they rest beside the body, as if they had never swung. Changes no swing.
+    pub fn rest_beside_body(
+        &mut self,
+        rig: &SpringBoneRig,
+        tuning: &SpringBoneTuning,
+        pose: &mut SwungPose,
+    ) {
+        self.fit_to(rig);
+        for index in 0..rig.colliders.len() {
+            let joint_matrix = pose.model_matrices[rig.colliders[index].joint as usize];
+            self.pose_collider(rig, index, &joint_matrix);
+        }
+        let step = SpringBoneStep::default();
+        let timing = StepTiming::new(tuning, &step);
+        let mut stepper = Stepper::new(rig, self, tuning, &step, &timing, pose);
+        stepper.measure_body_shifts();
+        for node in &rig.nodes {
+            let rest = stepper.rest_matrix(node.joint);
+            let rest = match node.sim_joint {
+                Some(sim_joint) => stepper.follow_body(sim_joint as usize, &rest),
+                None => rest,
+            };
+            stepper.place(node.joint, rest);
+        }
     }
 
     /// Moves the strands along with a root that moves faster than the tuning lets turn into swing.
@@ -631,13 +659,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
     }
 
     fn solve_node(&mut self, joint: u32, sim_joint: Option<u32>) {
-        let index = joint as usize;
-        let skeleton = self.pose.skeleton;
-        let local = self.pose.local_poses[index].to_matrix();
-        let rest = match skeleton.joints[index].parent {
-            Some(parent) => self.pose.model_matrices[parent as usize] * local,
-            None => local,
-        };
+        let rest = self.rest_matrix(joint);
         let solved = match sim_joint {
             Some(sim_joint) => {
                 let followed = self.follow_body(sim_joint as usize, &rest);
@@ -647,8 +669,23 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
             }
             None => rest,
         };
-        self.pose.model_matrices[index] = solved;
-        self.pose.skinning_matrices[index] = solved * skeleton.joints[index].inverse_bind_matrix;
+        self.place(joint, solved);
+    }
+
+    fn rest_matrix(&self, joint: u32) -> Mat4 {
+        let index = joint as usize;
+        let local = self.pose.local_poses[index].to_matrix();
+        match self.pose.skeleton.joints[index].parent {
+            Some(parent) => self.pose.model_matrices[parent as usize] * local,
+            None => local,
+        }
+    }
+
+    fn place(&mut self, joint: u32, matrix: Mat4) {
+        let index = joint as usize;
+        self.pose.model_matrices[index] = matrix;
+        self.pose.skinning_matrices[index] =
+            matrix * self.pose.skeleton.joints[index].inverse_bind_matrix;
     }
 
     fn pose_driven_colliders(&mut self, sim_joint: usize, solved: &Mat4) {

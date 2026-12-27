@@ -27,6 +27,7 @@ pub mod chunk {
         TEXTURE_HEADER = b"TXHD"; TEXTURE_MIP = b"MIPS";
         MATERIAL_HEADER = b"MTHD"; JSON_METADATA = b"META";
         SKELETON_HEADER = b"SKHD"; SKELETON_JOINTS = b"SKJT"; SKELETON_NAMES = b"SKNM"; SKELETON_MMD_RIG = b"SKMR";
+        CLOTH_VERTICES = b"CLVT"; CLOTH_TRIANGLES = b"CLIX"; CLOTH_UNDERLAY = b"CLUL";
         ANIMATION_HEADER = b"ANHD"; ANIMATION_CHANNELS = b"ANCH"; ANIMATION_TIMES = b"ANTM";
         ANIMATION_VALUES = b"ANVL"; ANIMATION_JOINT_NAMES = b"ANJN"; ANIMATION_CUTS = b"ANCT";
         AUDIO_HEADER = b"AUHD"; AUDIO_PACKETS = b"APKT";
@@ -287,6 +288,31 @@ impl Default for SkinnedVertex {
         }
     }
 }
+
+/// A point of the simulated cloth in the skeleton's bind pose.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+pub struct ClothVertex {
+    pub position_m: [f32; 3],
+    /// The way along the cloth to where it is sewn on. 0 for a vertex that only follows the bones.
+    pub hanging_length_m: f32,
+    /// Where the bones hold it.
+    pub skin: SkinnedVertex,
+}
+const _: () = assert!(size_of::<ClothVertex>() == 32);
+
+/// A point of the skin or the clothes under the cloth, in the skeleton's bind pose.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+pub struct UnderlayPoint {
+    pub position_m: [f32; 3],
+    /// To the cloth over it.
+    pub gap_m: f32,
+    pub normal: [f32; 3],
+    pub padding0: f32,
+    pub skin: SkinnedVertex,
+}
+const _: () = assert!(size_of::<UnderlayPoint>() == 48);
 
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 #[repr(C)]
