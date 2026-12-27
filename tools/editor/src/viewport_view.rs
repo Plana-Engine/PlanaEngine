@@ -1,5 +1,5 @@
 use plana_core::math::{Vec2, Vec3, WorldPosition};
-use plana_core::ui_draw::{UiDrawList, UiScissor};
+use plana_core::ui_draw::{UiDrawCommand, UiDrawList, UiScissor, UiShape};
 use plana_render::camera::Camera;
 
 use crate::shape_painter::{ShapePainter, paint_shapes};
@@ -61,13 +61,25 @@ impl ViewportView {
     }
 
     /// Draws shapes over the view, cut at its edges.
-    pub fn paint(&self, list: &mut UiDrawList, paint: impl FnOnce(&mut ShapePainter)) {
-        let scissor = UiScissor {
-            x: self.min_pixels.x as i32,
-            y: self.min_pixels.y as i32,
-            width: self.size_pixels.x as u32,
-            height: self.size_pixels.y as u32,
-        };
-        paint_shapes(list, scissor, paint);
+    pub(crate) fn paint(&self, list: &mut UiDrawList, paint: impl FnOnce(&mut ShapePainter)) {
+        let shapes = paint_shapes(self.size_pixels, paint);
+        if shapes.indices.is_empty() {
+            return;
+        }
+        list.commands.push(UiDrawCommand {
+            first_index: list.indices.len() as u32,
+            index_count: shapes.indices.len() as u32,
+            vertex_offset: list.vertices.len() as i32,
+            scissor: UiScissor {
+                x: self.min_pixels.x as i32,
+                y: self.min_pixels.y as i32,
+                width: self.size_pixels.x as u32,
+                height: self.size_pixels.y as u32,
+            },
+            texture: 0,
+            shape: UiShape::Triangles,
+        });
+        list.vertices.extend(shapes.vertices);
+        list.indices.extend(shapes.indices);
     }
 }

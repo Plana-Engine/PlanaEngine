@@ -18,6 +18,8 @@ use plana_world::world::World;
 
 use crate::commands::run_action;
 use crate::dialogs::Dialog;
+use crate::entity_links::LinkField;
+use crate::fields::FieldEditing;
 use crate::layout::Layout;
 use crate::panels::Panels;
 use crate::pointer_drag::PointerDrag;
@@ -71,7 +73,11 @@ pub struct Desk {
     /// A person started the play that runs, not an agent.
     pub person_plays: bool,
     pub(crate) starts_paused: bool,
+    /// The next click on an entity in the 3D Viewport links this field to it.
+    pub waiting_link: Option<LinkField>,
     pub window_has_focus: bool,
+    /// Where the preferences file went that could not be read.
+    pub(crate) broken_preferences: Option<String>,
     /// The AI of the chat is answering.
     pub ai_works: bool,
 }
@@ -109,6 +115,7 @@ pub struct EditorContext<'a> {
     pub desk: &'a mut Desk,
     pub drag: &'a mut PointerDrag,
     pub viewport: &'a mut Viewport,
+    pub fields: &'a mut FieldEditing,
     /// Brought back at the next start.
     pub layout: &'a mut Layout,
     pub(crate) watched_edits: &'a mut WatchedEdits,

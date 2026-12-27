@@ -7,15 +7,18 @@ use plana_agent::{EditSource, EditorCommands};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::{self, History};
-use plana_core::math::Vec2;
+use plana_core::math::{Vec2, WorldPosition};
 use plana_core::uuid::Uuid;
+use plana_editor::fields::EditorFieldItem;
+use plana_editor::panels::{EditorDetails, EditorEnvironmentMixer, EditorProjectSettings};
+use plana_editor::viewport_view::ViewportView;
 use plana_editor::{EditorOptions, RunningEditor};
 use plana_platform::input::{InputFrame, KeyCode};
 use plana_platform::platform::{PlatformConfig, PlatformMode, WindowDescription};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
 use plana_ui::components::NodeArea;
-use plana_world::components::{ChildOf, Name, Transform};
+use plana_world::components::{ChildOf, GlobalTransform, Name, Transform};
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 use tempfile::TempDir;
@@ -242,6 +245,103 @@ impl Yard {
     pub fn outliner_row(&self, row: u32) -> Vec2 {
         let rows = self.node("outliner_rows");
         rows.min_pixels + Vec2::new(90.0, 22.0 * row as f32 + 11.0)
+    }
+
+    pub fn details(&self) -> EditorDetails {
+        let editor = self.editor.borrow();
+        let details = editor.shell().views().resource::<EditorDetails>();
+        details.expect("the Details page has a view").clone()
+    }
+    /// The rows of any list of fields.
+    fn field_rows(&self, list: &str) -> Vec<EditorFieldItem> {
+        let editor = self.editor.borrow();
+        let views = editor.shell().views();
+        let rows = match list {
+            "inspector_rows" => views.resource::<EditorDetails>().map(|view| &view.rows),
+            "env_mixer_rows" => views
+                .resource()
+                .map(|view: &EditorEnvironmentMixer| &view.rows),
+            "project_settings_rows" => views
+                .resource()
+                .map(|view: &EditorProjectSettings| &view.rows),
+            _ => None,
+        };
+        rows.expect("the list has a view").clone()
+    }
+    #[track_caller]
+    fn place_of_row(&self, list: &str, label: &str) -> usize {
+        let rows = self.field_rows(list);
+        // A field with an unsaved change has a mark after its name.
+        let name = |row: &EditorFieldItem| row.label.split(" *").next() == Some(label);
+        let place = rows.iter().position(|row| row.label == label || name(row));
+        let labels = || {
+            rows.iter()
+                .map(|row| row.label.as_str())
+                .collect::<Vec<_>>()
+        };
+        place.unwrap_or_else(|| panic!("no row '{label}' in {:?}", labels()))
+    }
+    pub fn labels_in(&self, list: &str) -> Vec<String> {
+        let rows = self.field_rows(list).into_iter();
+        rows.map(|row| row.label).collect()
+    }
+    #[track_caller]
+    pub fn row_in(&self, list: &str, label: &str) -> EditorFieldItem {
+        let place = self.place_of_row(list, label);
+        self.field_rows(list).swap_remove(place)
+    }
+    /// A place in the row, by its part of the row's width.
+    #[track_caller]
+    pub fn place_in(&self, list: &str, label: &str, part: f32) -> Vec2 {
+        let y = 24.0 * self.place_of_row(list, label) as f32 + 12.0;
+        let scrolled = self.editor.borrow().shell().scroll_pixels(list);
+        let list = self.node(list);
+        list.min_pixels + Vec2::new(list.size_pixels.x * part, y - scrolled)
+    }
+    #[track_caller]
+    pub fn row(&self, label: &str) -> EditorFieldItem {
+        self.row_in("inspector_rows", label)
+    }
+    /// In the row of Details.
+    #[track_caller]
+    pub fn in_row(&self, label: &str, part: f32) -> Vec2 {
+        self.place_in("inspector_rows", label, part)
+    }
+    /// Replaces what was searched before.
+    pub fn search_details(&mut self, text: &str) {
+        self.click("details_search");
+        for _ in 0..self.details().search.len() {
+            let platform = self.commands.runtime_mut().platform();
+            platform.inject_text_edit_key(KeyCode::Backspace, false);
+        }
+        self.type_text(text);
+    }
+    /// Replaces the text of the field at `at` and ends the typing.
+    pub fn retype(&mut self, at: Vec2, text: &str) {
+        self.click_at(at, &[]);
+        self.type_text(text);
+        self.submit();
+    }
+
+    /// The 3D view as the person sees it.
+    #[track_caller]
+    pub fn view(&self) -> ViewportView {
+        let image = self.node("viewport_image");
+        let camera = self.commands.runtime().view_camera();
+        ViewportView {
+            camera: camera.expect("the view has a camera"),
+            min_pixels: image.min_pixels,
+            size_pixels: image.size_pixels,
+        }
+    }
+    #[track_caller]
+    pub fn pixels_of(&self, place: WorldPosition) -> Vec2 {
+        let pixels = self.view().to_pixels(place);
+        pixels.expect("the place is in front of the camera")
+    }
+    pub fn place_of(&self, uuid: &str) -> WorldPosition {
+        let place = self.world().get::<GlobalTransform>(self.find(uuid));
+        place.expect("the entity has a place").position
     }
 
     pub fn world(&self) -> &World {

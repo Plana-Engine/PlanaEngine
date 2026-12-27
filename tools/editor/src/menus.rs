@@ -7,6 +7,7 @@ use crate::commands::{can_run_command, run_command};
 use crate::content_kind::describe_file_name;
 use crate::context::{EditorContext, EditorTask};
 use crate::dialogs::{DialogChoice, LoadScene, SavePath};
+use crate::panels::Details;
 use crate::panels::Panels;
 use crate::shell_view::{EditorMenuItem, EditorShell};
 use crate::shortcuts::{SHORTCUTS, ShortcutCommand};
@@ -182,8 +183,8 @@ fn list_selected_rows(cx: &EditorContext) -> Vec<MenuRow> {
     .map(|(label, command)| MenuRow::of_command(cx, label, command))
     .collect();
     rows.extend([
-        MenuRow::new("editor.item.add_component", |cx, panels| {
-            panels.details.ask_for_component(cx);
+        MenuRow::new("editor.item.add_component", |cx, _| {
+            Details::ask_for_component(cx);
         })
         .disabled(!has_selected)
         .starts_group(),

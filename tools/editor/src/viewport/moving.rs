@@ -13,6 +13,7 @@ use plana_world::world::World;
 
 use super::camera::center_of;
 use crate::context::EditorContext;
+use crate::fields::round_to;
 use crate::gizmo::{GizmoDrag, GizmoHandle, GizmoMode, GizmoPose, GizmoSnap};
 use crate::menus::MenuRow;
 use crate::names::uuid_text;
@@ -56,8 +57,7 @@ impl Snapping {
 
 /// What a scene file holds is short enough to read, and exact to a tenth of a millimeter.
 pub(super) fn round_for_saving(value: f64) -> f64 {
-    const STEPS: f64 = 10_000.0;
-    (value * STEPS).round() / STEPS
+    round_to(value, 10_000.0)
 }
 pub(super) fn position_to_json(position: WorldPosition) -> Json {
     let WorldPosition { x, y, z } = position;

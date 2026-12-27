@@ -63,6 +63,12 @@ fn read_window(written: &Json) -> Option<WindowPlacement> {
 }
 
 impl Layout {
+    pub fn flip_section(&mut self, section: &str) {
+        if !self.flipped_sections.remove(section) {
+            self.flipped_sections.insert(section.to_owned());
+        }
+    }
+
     pub fn add_recent_scene(&mut self, game: &str, scene: &str) {
         const MOST: usize = 8;
         let scenes = self.recent_scenes.entry(game.to_owned()).or_default();

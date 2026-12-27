@@ -175,7 +175,7 @@ fn find_outlined_trees(world: &World) -> HashSet<EntityId> {
 }
 
 /// A box and axes where a selected entity and what is under it draw no mesh to outline.
-pub(crate) fn mark_undrawn_entities(cx: &mut EditorContext) {
+pub fn mark_undrawn_entities(cx: &mut EditorContext) {
     const HALF_SIZE_M: f32 = 0.35;
     const AXIS_LENGTH_M: f32 = 0.65;
     const ORANGE: Vec4 = Vec4::new(1.0, 0.58, 0.10, 0.95);
@@ -212,7 +212,10 @@ pub(crate) fn update_viewport_hint(cx: &mut EditorContext) {
     let has_focus = cx.desk.viewport_has_focus;
     let has_no_camera = is_playing && choose_active_camera(cx.world()).entity.is_none();
     let is_viewer_used = cx.is_viewer_camera_used();
-    let hint = if has_no_camera {
+    let picks_entity = cx.desk.waiting_link.is_some();
+    let hint = if picks_entity {
+        "editor.viewport.pick_entity"
+    } else if has_no_camera {
         "editor.viewport.no_camera"
     } else if is_playing && !is_viewer_used {
         if has_focus {
@@ -248,7 +251,7 @@ pub(crate) fn update_viewport_hint(cx: &mut EditorContext) {
     );
     let view = cx.shell.view::<EditorShell>();
     view.viewport_hint = StringId::new(hint);
-    view.viewport_hint_style = StringId::new(if has_focus {
+    view.viewport_hint_style = StringId::new(if has_focus || picks_entity {
         "editor_body"
     } else {
         "editor_muted"

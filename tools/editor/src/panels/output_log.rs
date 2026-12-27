@@ -14,7 +14,7 @@ use crate::names::matches_search;
 use crate::panel::{Panel, PanelAction};
 use crate::shell_view::{EditorReportItem, EditorShell};
 
-const LIST: &str = "output_log_rows";
+pub(crate) const LOG_ROWS: &str = "output_log_rows";
 const SHOWN_LINES: usize = 500;
 
 /// What the Output Log page shows
@@ -80,7 +80,7 @@ impl OutputLog {
         // While a person reads further up, the first line stays, so that new lines do not push the others away.
         let first_read = self
             .first_listed
-            .filter(|_| !cx.shell.is_scrolled_to_end(LIST));
+            .filter(|_| !cx.shell.is_scrolled_to_end(LOG_ROWS));
         let after = first_read.map_or(self.cleared_after, |first| {
             self.cleared_after.max(first - 1)
         });

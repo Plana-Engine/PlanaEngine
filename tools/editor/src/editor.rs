@@ -20,9 +20,10 @@ use plana_ui::resources::UiRequestedAction;
 use crate::commands::{acts_on_scene, list_action_names, press, run_action, run_command};
 use crate::context::{Desk, EditorContext, EditorTask, Status, WatchedEdits};
 use crate::dialogs::Recover;
+use crate::fields::FieldEditing;
 use crate::layout::Layout;
 use crate::menus::update_menus;
-use crate::panels::Panels;
+use crate::panels::{LOG_ROWS, Panels};
 use crate::pointer_drag::PointerDrag;
 use crate::preferences::Preferences;
 use crate::scenes::is_in_scene_folder;
@@ -69,12 +70,14 @@ pub struct Editor {
     desk: Desk,
     drag: PointerDrag,
     viewport: Viewport,
+    fields: FieldEditing,
     watched_edits: WatchedEdits,
     tasks: VecDeque<EditorTask>,
     layout: Layout,
 
     options: EditorOptions,
     written_layout: Layout,
+    written_preferences: Preferences,
     next_look_sec: f64,
     kept_selection: KeptSelection,
     shortcut_repeats: Vec<ChordRepeat>,
@@ -101,11 +104,13 @@ impl Editor {
             desk,
             drag: PointerDrag::default(),
             viewport: Viewport::default(),
+            fields: FieldEditing::default(),
             watched_edits: WatchedEdits::default(),
             tasks: VecDeque::new(),
             layout: Layout::default(),
             options,
             written_layout: Layout::default(),
+            written_preferences: Preferences::default(),
             next_look_sec: 0.0,
             kept_selection: KeptSelection::default(),
             shortcut_repeats: vec![ChordRepeat::default(); SHORTCUTS.len()],
@@ -146,6 +151,7 @@ impl Editor {
             desk: &mut self.desk,
             drag: &mut self.drag,
             viewport: &mut self.viewport,
+            fields: &mut self.fields,
             layout: &mut self.layout,
             watched_edits: &mut self.watched_edits,
             tasks: &mut self.tasks,
@@ -215,11 +221,22 @@ impl Editor {
                 Err(error) => {
                     warn!("Editor preferences are not read: {}", error.message);
                     if error.code == ErrorCode::InvalidData {
-                        broken_file = set_aside(file);
+                        broken_file = set_aside(file).map(|aside| path_text(&aside));
                     }
                 }
             }
         }
+        self.written_preferences = self.preferences.clone();
+        self.show_language(commands);
+        if let Some(file) = broken_file {
+            self.desk.broken_preferences = Some(file.clone());
+            self.act(commands, |cx, _| {
+                cx.say_with("editor.preferences.broken_file", [("path", file.into())]);
+            });
+        }
+    }
+    /// The person's own one, or the system's.
+    fn show_language(&mut self, commands: &mut EditorCommands) {
         let of_system = commands.runtime_mut().platform().preferred_languages();
         let known: Vec<_> = LANGUAGES
             .iter()
@@ -232,10 +249,18 @@ impl Editor {
         {
             warn!("The Editor's language: {}", error.message);
         }
-        if let Some(file) = broken_file {
-            let path = [("path", path_text(&file).into())];
+    }
+    fn write_preferences(&mut self, commands: &mut EditorCommands) {
+        if self.preferences == self.written_preferences {
+            return;
+        }
+        self.written_preferences = self.preferences.clone();
+        self.show_language(commands);
+        let file = self.options.preferences_file.as_ref();
+        if let Some(Err(error)) = file.map(|file| self.preferences.write(file)) {
             self.act(commands, |cx, _| {
-                cx.say_with("editor.preferences.broken_file", path);
+                let reason = [("reason", error.message.into())];
+                cx.show_error(cx.text_with("editor.preferences.not_saved", reason));
             });
         }
     }
@@ -326,6 +351,12 @@ impl Editor {
             }
         } else if panels.dialog.is_open() {
             panels.dialog.take_keys(&mut cx, input, frame.delta_sec());
+        } else if is_escape && cx.desk.waiting_link.take().is_some() {
+            // Only the picking ends.
+        } else if panels.preferences.is_waiting_for_key()
+            || panels.project_settings.is_waiting_for_key()
+        {
+            // The key is for the window.
         } else if is_escape && !cx.game_has_input() && cx.shell.typed_field().is_none() {
             if cx.desk.open_window.is_some() {
                 cx.later(|cx, panels| run_action(cx, panels, &press("editor.window_close")));
@@ -408,6 +439,13 @@ impl Editor {
         let game_has_input = self.split(commands).0.game_has_input();
         // While the right mouse button flies the camera, the keys that move it are no shortcuts.
         let is_flying = !game_has_input && input.is_key_down(KeyCode::MouseRight);
+        let (mut cx, panels) = self.split(commands);
+        let is_left = cx.desk.viewport_has_focus || typed.is_some() || panels.dialog.is_open();
+        if panels.preferences.take_key(&mut cx, input, is_left)
+            || panels.project_settings.take_key(&mut cx, input, is_left)
+        {
+            return;
+        }
         for (place, shortcut) in SHORTCUTS.iter().enumerate() {
             let Some(chord) = self.preferences.keys.chord(place) else {
                 continue;
@@ -458,6 +496,7 @@ impl Editor {
             });
         }
         self.run_shortcuts(commands, frame);
+        self.write_preferences(commands);
         self.remember_selection(commands);
 
         let looks = self.desk.now_sec >= self.next_look_sec;
@@ -478,7 +517,11 @@ impl Editor {
             update_menus(cx);
             update_shell(cx);
         });
+        let follows_log = self.shell.is_scrolled_to_end(LOG_ROWS);
         self.shell.update(commands.runtime(), frame.delta_sec());
+        if follows_log {
+            self.shell.scroll_to_end(LOG_ROWS);
+        }
         let (mut cx, panels) = self.split(commands);
         place_viewport(&mut cx);
         let drawn = draw_tools(&mut cx, panels);

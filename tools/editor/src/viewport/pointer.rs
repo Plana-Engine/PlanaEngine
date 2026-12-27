@@ -48,6 +48,12 @@ fn choose_along_ray(
 pub(crate) fn update_viewport_pointer(cx: &mut EditorContext, panels: &Panels, input: &InputFrame) {
     cx.viewport.hovered = None;
     let is_down = input.is_key_down(KeyCode::MouseLeft);
+    let is_pressed = input.was_key_pressed(KeyCode::MouseLeft);
+    let is_on_viewport = is_pointer_on_viewport(cx, panels);
+    let picks_nothing = cx.desk.is_immersive() || cx.play_state() == PlayState::Playing;
+    if picks_nothing || (is_pressed && !is_on_viewport) {
+        cx.desk.waiting_link = None;
+    }
     let pose = cx.find_gizmo_pose(panels);
     if !is_down || pose.is_none() {
         cx.end_entity_drag();
@@ -67,12 +73,7 @@ pub(crate) fn update_viewport_pointer(cx: &mut EditorContext, panels: &Panels, i
         return;
     }
     let is_orbiting = matches!(cx.viewport.camera_drag, Some(CameraDrag::Orbit(_)));
-    if cx.desk.is_immersive()
-        || cx.play_state() == PlayState::Playing
-        || !is_pointer_on_viewport(cx, panels)
-        || input.is_key_down(KeyCode::MouseRight)
-        || is_orbiting
-    {
+    if picks_nothing || !is_on_viewport || input.is_key_down(KeyCode::MouseRight) || is_orbiting {
         return;
     }
     let gizmo = cx.viewport.gizmo;
@@ -80,7 +81,7 @@ pub(crate) fn update_viewport_pointer(cx: &mut EditorContext, panels: &Panels, i
         .as_ref()
         .and_then(|pose| find_handle(&view, pose, gizmo, pointer));
     cx.viewport.hovered = hovered;
-    if !input.was_key_pressed(KeyCode::MouseLeft) {
+    if !is_pressed {
         return;
     }
     if let Some((pose, handle)) = pose.zip(hovered) {
@@ -97,7 +98,8 @@ impl EditorContext<'_> {
         let is_covered = self.desk.is_immersive()
             || self.shell.is_menu_open()
             || panels.dialog.is_open()
-            || self.desk.open_window.is_some();
+            || self.desk.open_window.is_some()
+            || self.desk.waiting_link.is_some();
         if is_covered
             || self.play_state() == PlayState::Playing
             || self.viewport.shows_sequence_camera
@@ -129,7 +131,8 @@ impl EditorContext<'_> {
         }
     }
 
-    fn select_at(&mut self, view: &ViewportView, pointer: Vec2, input: &InputFrame) {
+    /// The entities drawn under the pointer, the nearest first.
+    fn find_clickable(&mut self, view: &ViewportView, pointer: Vec2) -> Vec<EntityId> {
         let surfaces = self.find_surfaces(&view.ray_through(pointer));
         let runtime = self.runtime();
         // The floor and the lights that a prefab or an effect is shown with belong to no file.
@@ -143,7 +146,26 @@ impl EditorContext<'_> {
                 hits.push(entity);
             }
         }
+        hits
+    }
 
+    fn link_to(&mut self, hit: Option<EntityId>) {
+        let target = hit.map(|hit| choose_clicked(self.world(), hit, None));
+        let target = target.and_then(|target| self.world().entities().uuid(target));
+        if let Some((target, link)) = target.zip(self.desk.waiting_link.clone()) {
+            self.desk.waiting_link = None;
+            self.write_link(&link, Some(target));
+        }
+    }
+
+    fn select_at(&mut self, view: &ViewportView, pointer: Vec2, input: &InputFrame) {
+        let hits = self.find_clickable(view, pointer);
+        if self.desk.waiting_link.is_some() {
+            self.link_to(hits.first().copied());
+            return;
+        }
+
+        let world = self.world();
         let change = SelectionChange::of_keys(input.keys.down);
         let is_replaced = change == SelectionChange::Replace;
         let now_sec = self.desk.now_sec;

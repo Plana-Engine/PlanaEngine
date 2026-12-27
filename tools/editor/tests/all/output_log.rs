@@ -4,10 +4,12 @@ use plana_core::math::Vec2;
 
 use crate::yard::Yard;
 
-fn open_log() -> Yard {
+/// Shows only lines with this word, because every test of the program writes into the same log.
+fn open_log(word: &str) -> Yard {
     let mut yard = Yard::new();
     yard.click("tab_output_log");
-    yard.click("output_log_clear");
+    yard.click("output_log_search");
+    yard.type_text(word);
     yard.step(1);
     assert!(!yard.shows("log_line"));
     yard
@@ -15,8 +17,8 @@ fn open_log() -> Yard {
 
 #[test]
 fn new_lines_are_listed_until_they_are_cleared() {
-    let mut yard = open_log();
-    warn!("output log probe line");
+    let mut yard = open_log("cleared");
+    warn!("a cleared line");
     yard.step(2);
     let top = |yard: &Yard, node| yard.node(node).min_pixels.y;
     assert_eq!(top(&yard, "log_line"), top(&yard, "output_log_rows"));
@@ -28,11 +30,10 @@ fn new_lines_are_listed_until_they_are_cleared() {
 
 #[test]
 fn a_search_finds_lines_by_their_words() {
-    let mut yard = open_log();
+    let mut yard = open_log("crate");
     warn!("the probe crate fell over");
     yard.step(2);
-    yard.click("output_log_search");
-    yard.type_text("crate probe");
+    yard.type_text(" probe");
     assert!(yard.shows("log_line"));
     yard.type_text(" nothing");
     assert!(!yard.shows("log_line"));
@@ -40,9 +41,9 @@ fn a_search_finds_lines_by_their_words() {
 
 #[test]
 fn a_picked_line_shows_in_full_until_it_is_picked_again() {
-    let mut yard = open_log();
+    let mut yard = open_log("picked");
     assert!(!yard.shows("output_log_detail"));
-    warn!("a long line\nof three\nlines");
+    warn!("a picked line\nof three\nlines");
     yard.step(2);
     yard.click("log_line");
     let height = |yard: &Yard, node| yard.node(node).size_pixels.y;
@@ -53,9 +54,9 @@ fn a_picked_line_shows_in_full_until_it_is_picked_again() {
 
 #[test]
 fn a_person_who_reads_further_up_keeps_the_place() {
-    let mut yard = open_log();
+    let mut yard = open_log("followed");
     for line in 0..200 {
-        warn!("line {line}");
+        warn!("followed line {line}");
     }
     yard.step(3);
     let at = yard.middle_of("output_log_rows");
@@ -68,7 +69,7 @@ fn a_person_who_reads_further_up_keeps_the_place() {
     };
     let place = scrolled(&yard);
     assert!(place > 0.0);
-    warn!("one more line");
+    warn!("one more followed line");
     yard.step(3);
     assert_eq!(scrolled(&yard), place);
     yard.turn_wheel(at, -200.0);
