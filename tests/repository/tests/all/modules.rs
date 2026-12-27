@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::files;
 
 const ARCHITECTURE: &str = "docs/ARCHITECTURE.md";
-/// These still have no crate; the change that adds one takes its name out here.
-const STILL_CPP: [&str; 5] = ["agent", "cli", "editor", "launch", "launcher"];
-/// `core` holds the derives, and the comparison with C++ is not a part of the engine.
-const LEFT_OUT: [&str; 2] = ["derive", "compare"];
+/// `core` holds the derives, and the other two use whatever they test.
+const LEFT_OUT: [&str; 3] = ["derive", "compare", "playtest"];
+/// The diagram does not show these two.
+const NOT_DRAWN: [&str; 2] = ["core", "engine_library"];
 
 /// The modules that each module reaches, by name without `plana_`.
 type Dependencies = BTreeMap<String, BTreeSet<String>>;
@@ -79,7 +79,6 @@ fn read_diagram(architecture: &str) -> Dependencies {
         if let Some((node, name)) = line.split_once("[\"") {
             names.insert(node, name.trim_end_matches("\"]"));
         }
-        let line = line.replace("-.->|dev build|", "-->");
         let ends: Vec<Vec<&str>> = line
             .split("-->")
             .map(|end| end.split('&').map(str::trim).collect())
@@ -114,14 +113,8 @@ fn reached_from(module: &str, dependencies: &Dependencies) -> BTreeSet<String> {
 #[test]
 fn the_table_lists_what_each_crate_uses() {
     let crates = read_crates();
-    let mut table = read_table(&files::read(ARCHITECTURE));
+    let table = read_table(&files::read(ARCHITECTURE));
     let mut problems = Vec::new();
-    for module in STILL_CPP {
-        let has_row = table.remove(module).is_some();
-        if crates.contains_key(module) || !has_row {
-            problems.push(format!("{module}: take it out of STILL_CPP"));
-        }
-    }
     for (module, uses) in &crates {
         if table.get(module) != Some(uses) {
             let uses: Vec<String> = uses.iter().map(|name| format!("`{name}`")).collect();
@@ -141,12 +134,17 @@ fn the_diagram_reaches_what_each_crate_reaches() {
     let crates = read_crates();
     let diagram = read_diagram(&files::read(ARCHITECTURE));
     let mut problems = Vec::new();
-    for module in crates.keys().filter(|module| diagram.contains_key(*module)) {
-        let mut drawn = reached_from(module, &diagram);
-        drawn.insert("core".to_owned());
+    for module in crates
+        .keys()
+        .filter(|name| !NOT_DRAWN.contains(&name.as_str()))
+    {
+        if !diagram.contains_key(module) {
+            problems.push(format!("no box for {module}"));
+            continue;
+        }
+        let drawn = reached_from(module, &diagram);
         let mut real = reached_from(module, &crates);
-        real.insert("core".to_owned());
-        real.retain(|name| name == "core" || diagram.contains_key(name));
+        real.retain(|name| !NOT_DRAWN.contains(&name.as_str()));
         let missing = real
             .difference(&drawn)
             .map(|to| format!("no arrow leads from {module} to {to}"));
@@ -163,7 +161,7 @@ fn the_diagram_reaches_what_each_crate_reaches() {
 fn games_use_only_the_engine_library_and_nothing_uses_a_game() {
     let crates = read_crates();
     let mut allowed = crates["engine_library"].clone();
-    allowed.insert("engine_library".to_owned());
+    allowed.extend(["engine_library", "launch"].map(str::to_owned));
     let games = files::folders_in("games");
     let mut problems = Vec::new();
     for game in &games {
@@ -176,7 +174,8 @@ fn games_use_only_the_engine_library_and_nothing_uses_a_game() {
     }
     for module in crates.keys() {
         let folder = ["engine", "tools"].map(|group| format!("{group}/{module}"));
-        let folder = folder.iter().find(|folder| files::exists(folder)).unwrap();
+        let has_crate = |folder: &&String| files::exists(&format!("{folder}/Cargo.toml"));
+        let folder = folder.iter().find(has_crate).unwrap();
         let used = used_crates(folder);
         let used = used.iter().filter(|name| games.contains(name));
         problems.extend(used.map(|game| format!("{folder} uses the game {game}")));

@@ -29,16 +29,11 @@
 flowchart TD
     subgraph Tools
         Games["games/*"]
-        CLI["cli"]
-        Editor["editor"]
         Agent["agent"]
-        Launch["launch"]
         Cooker["cooker"]
-        Launcher["launcher"]
     end
     subgraph Composition
         Runtime["runtime"]
-        EngineLibrary["engine_library"]
         Gameplay["gameplay"]
         RenderExtract["render_extract"]
     end
@@ -66,17 +61,12 @@ flowchart TD
         Platform["platform"]
     end
 
-    Games --> EngineLibrary
-    Games -.->|dev build| CLI
-    CLI --> Launch & Editor
-    Editor --> Agent --> Runtime
-    Launch --> Runtime
+    Games --> Gameplay & AI & Water & Landscape & Particles & UI
+    Agent --> Runtime
     Cooker --> Asset
-    Launcher --> Platform
-    Runtime --> EngineLibrary & RenderExtract & Audio & Video & Net
-    EngineLibrary --> Gameplay & UI & AI & Water & Landscape & Particles
+    Runtime --> Gameplay & RenderExtract & AI & UI & Audio & Video & Net
     Gameplay --> Physics & Anim
-    RenderExtract --> Render & Anim & Water & Landscape & Particles
+    RenderExtract --> Render & Water & Landscape & Particles & Anim
     AI --> Navigation --> Physics
     Water & Landscape --> Physics
     Physics & Anim --> World & Asset
@@ -88,49 +78,45 @@ flowchart TD
     Particles & World & Asset & RHI --> Platform
 ```
 
-화살표는 "닿을 수 있다"이고 다른 경로로 닿는 간선은 뺐습니다(`core`는 생략).
-Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentation 모듈은 스냅샷·`UiWorld`·스트림만 다루는 출력이라 `gameplay`에서 링크할 수 없습니다.
+화살표는 "닿을 수 있다"이고 다른 경로로 닿는 간선은 뺐습니다(`core`와 `engine_library`는 생략).
+Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentation 모듈은 스냅샷·`UiWorld`·스트림만 다루는 출력이라 `gameplay`에서 쓸 수 없습니다.
 
 ### 2.1 모듈 의존성 표
 
-원본은 각 crate의 `Cargo.toml`이고, 이 표나 위 그림이 그것과 다르면 `tests/repository`의 테스트가 실패하며 맞는 줄을 알려 줍니다.
-소스는 `engine/<모듈>`, 쿠커·Editor·CLI는 `tools/`에 있습니다.
-테스트에서만 쓰는 의존성은 적지 않습니다.
+모듈 하나가 crate 하나이고, `engine/<모듈>`과 `tools/<도구>`에 있습니다.
+표나 위 그림이 `Cargo.toml`과 다르면 `tests/repository`의 테스트가 실패하며 맞는 줄을 알려 줍니다.
+그래서 의존성을 더하는 일은 표를 함께 고치는 결정이 됩니다.
+crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들고, 나머지는 모듈 안의 폴더로 둡니다.
 
-| Crate | Holds | Engine Dependencies |
+| Crate | 하는 일 | 쓰는 모듈 |
 | --- | --- | --- |
-| `plana_core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath` | *(none)* |
-| `plana_platform` | Window, input, files, child processes, downloads, crash reports | `core` |
-| `plana_asset` | CPU-only async asset loading | `core`, `platform` |
-| `plana_rhi` | Thin Vulkan 1.3 + VMA + Slang | `core`, `platform` |
-| `plana_render` | RenderGraph, PBR/Toon; draws only a `RenderScene` | `core`, `platform`, `asset`, `rhi` |
-| `plana_particles` | `.particle.json`, GPU simulation | `core`, `platform` |
-| `plana_world` | ECS, `SystemScheduler`, scenes, tuning | `core`, `platform` |
-| `plana_physics` | Rapier, character controller, ragdoll | `core`, `asset`, `world` |
-| `plana_anim` | Humanoid animation, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
-| `plana_audio` | Mixing without a sound device, HRTF, reverb | `core`, `platform`, `asset` |
-| `plana_video` | AV1 reading and decoding | `core`, `asset` |
-| `plana_net` | Packets, connections, state replication, who is in a multiplayer game | `core`, `platform`, `world` |
-| `plana_ui` | `UiWorld`, layout, text | `core`, `platform`, `world` |
-| `plana_navigation` | NavMesh, path following | `core`, `world`, `physics` |
-| `plana_ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
-| `plana_water` | Rivers, still water and the sea: surface, depth and flow at a place, buoyancy, what touches the surface | `core`, `platform`, `asset`, `world`, `physics` |
-| `plana_landscape` | Look of terrain, and the grass and flowers on it | `core`, `world`, `physics` |
-| `plana_weather` | The scene's weather: its blend from one kind to another, wet and snowy ground, lightning | `core`, `world` |
-| `plana_gameplay` | API for games (`GameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim` |
-| `plana_engine_library` | What a game is built against, in one library that the running program and its game share | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `anim`, `ui`, `navigation`, `ai`, `water`, `landscape`, `weather`, `gameplay` |
-| `plana_render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water`, `landscape`, `weather` |
-| `plana_runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `engine_library`, `render_extract`, `ui`, `navigation`, `ai`, `water`, `landscape`, `weather`, `net` |
-| `plana_launch` | Command-line option table, shipping entry point | `core`, `runtime` |
-| `plana_agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `audio`, `world`, `render_extract`, `runtime` |
-| `plana_cooker` | Offline import, compression, packaging | `core`, `platform`, `asset` |
-| `plana_playtest` | Plays whole games in tests, alone and over the network | `core`, `platform`, `world`, `physics`, `gameplay`, `net`, `runtime`, `cooker` |
-| `plana_launcher` | Installs and updates released engines | `core`, `platform` |
-| `plana_editor` | Editor panels and shortcuts (`PLANA_BUILD_EDITOR`) | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
-| `plana_cli` | Development entry point (`editor` only with `PLANA_BUILD_EDITOR`) | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` |
+| `plana_core` | Reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath`, 수학 | 없음 |
+| `plana_platform` | 창, 입력, 파일, 자식 프로세스, 다운로드, 크래시 보고 | `core` |
+| `plana_asset` | CPU에서만 하는 비동기 에셋 로딩, 쿠킹 형식 | `core`, `platform` |
+| `plana_rhi` | wgpu 장치, Slang 셰이더 컴파일과 캐시 | `core`, `platform` |
+| `plana_render` | RenderGraph, PBR과 Toon. `RenderScene`만 그림 | `core`, `platform`, `asset`, `rhi` |
+| `plana_particles` | `.particle.json`과 이펙트의 진행 | `core`, `platform` |
+| `plana_world` | ECS, 시스템 스케줄러, 씬, 프리팹, 튜닝 | `core`, `platform` |
+| `plana_physics` | Rapier, 캐릭터 이동, 랙돌 | `core`, `asset`, `world` |
+| `plana_weather` | 씬의 날씨: 종류 사이의 전환, 젖은 땅과 쌓인 눈, 번개 | `core`, `world` |
+| `plana_anim` | Humanoid 애니메이션, 모션 매칭, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
+| `plana_audio` | 소리 장치 없이도 도는 믹싱, HRTF, 잔향 | `core`, `platform`, `asset` |
+| `plana_video` | AV1 읽기와 디코딩 | `core`, `asset` |
+| `plana_net` | 패킷, 연결, 상태 복제, 멀티플레이 참가자 | `core`, `platform`, `world` |
+| `plana_ui` | `UiWorld`, 배치, 글자 | `core`, `platform`, `world` |
+| `plana_navigation` | NavMesh, 길 따라가기 | `core`, `world`, `physics` |
+| `plana_ai` | 시야와 청각, 행동 상태 머신 | `core`, `platform`, `world`, `physics`, `navigation` |
+| `plana_water` | 강, 고인 물, 바다: 한 지점의 수면·깊이·흐름, 부력, 수면에 닿는 것 | `core`, `platform`, `asset`, `world`, `physics` |
+| `plana_landscape` | 지형의 겉모습과 그 위의 풀과 꽃 | `core`, `world`, `physics` |
+| `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `platform`, `asset`, `world`, `physics`, `anim` |
+| `plana_engine_library` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `weather`, `anim`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay` |
+| `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `water`, `landscape` |
+| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `weather`, `anim`, `audio`, `video`, `net`, `ui`, `navigation`, `ai`, `water`, `landscape`, `gameplay`, `engine_library`, `render_extract` |
+| `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅 | `core`, `platform`, `asset`, `world`, `runtime` |
+| `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
-게임(`games/*`)은 공유 라이브러리이고, 게임이 쓸 수 있는 모듈은 `engine/engine_library`가 다시 내보내는 것뿐입니다.
-게임이 링크하는 엔진 모듈은 여기에 출시용 실행 파일의 `launch`가 전부입니다.
+게임(`games/*`)은 공유 라이브러리이고 `engine_library`가 묶은 모듈만 씁니다.
+`tools/playtest`(게임을 통째로 돌리는 테스트 도구)와 `tools/compare`는 필요한 모듈을 모두 쓰므로 표에 없습니다.
 
 ---
 
@@ -663,7 +649,7 @@ PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images-*
 
 ## 5. 저장소 구조
 
-- `engine/<모듈>/`, `tools/`(cli, cooker, editor, launcher), `games/<이름>/`: crate마다 `src/`와 `tests/all/`
+- `engine/<모듈>/`, `tools/`, `games/<이름>/`: crate마다 `src/`와 테스트 프로그램 하나(`tests/all/`)
 - `tests/`: `repository/`(저장소 규칙), `scripts/`(Python 스크립트), `content/`(테스트 씬)
 - `content/`: `engine://` 원본, `cmake/`: SDL 빌드와 Windows 실행 파일에 넣는 것, `docs/research/`: 참고용 조사
 - `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `release/`(배포본)
