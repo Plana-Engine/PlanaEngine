@@ -58,6 +58,10 @@ fn escape_on_the_title_opens_the_settings_until_they_are_closed() {
     hotel.hold(1, escape);
     hotel.ticks(1);
     assert_eq!(hotel.open_screens(), [TITLE, "game://ui/settings.ui.json"]);
+    assert_eq!(hotel.shown_text("settings_heading"), "그래픽 설정");
+    assert_eq!(hotel.shown_text("quality_face"), "높음");
+    hotel.send_action("horror.graphics_quality", Some(1));
+    assert_eq!(hotel.shown_text("quality_face"), "중간");
     hotel.send_action("horror.close_settings", None);
     assert_eq!(hotel.open_screens(), [TITLE]);
 }

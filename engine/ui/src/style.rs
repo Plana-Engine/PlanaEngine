@@ -428,8 +428,8 @@ fn read_section<T: Clone>(
     styles
 }
 
-/// The later file wins.
-fn style_files(purpose: UiPurpose) -> [&'static str; 2] {
+/// The files the styles are read from, there or not. The later one wins.
+pub fn list_style_files(purpose: UiPurpose) -> [&'static str; 2] {
     let of_purpose = match purpose {
         UiPurpose::Runtime => "game://ui/styles.json",
         UiPurpose::Editor => "engine://editor/ui/styles.json",
@@ -446,7 +446,7 @@ pub(crate) fn read_style_files(
     let mut read = Vec::new();
     let mut styles = UiStyles::default();
     let mut problems: Vec<(String, Error)> = Vec::new();
-    for path in style_files(purpose) {
+    for path in list_style_files(purpose) {
         let file = files.read_json(path);
         if path.starts_with("game://")
             && let Err(error) = &file
