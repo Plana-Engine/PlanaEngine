@@ -21,6 +21,7 @@ mod sidecar;
 mod skinned_mesh_space;
 mod terrain;
 mod textures;
+mod toon_materials;
 mod vmd;
 mod vrm_metadata;
 mod water_flow;
