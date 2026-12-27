@@ -40,7 +40,7 @@ pub(crate) fn scroll_into_view(
     links: &Links,
     placed: &Query<&NodeRuntime>,
     scrolls_down: impl Fn(EntityId) -> bool,
-    scrolls: &mut Query<&mut ScrollPosition>,
+    scrolls: &mut Query<(EntityId, &mut ScrollPosition)>,
     scale: &UiScale,
 ) {
     let around = links
@@ -49,7 +49,7 @@ pub(crate) fn scroll_into_view(
         .find(|at| scrolls.contains(*at) && placed.contains(*at) && scrolls_down(*at));
     if let Some(around) = around
         && let (Some(item), Some(view)) = (placed.get(entity), placed.get(around))
-        && let Some(scroll) = scrolls.get_mut(around)
+        && let Some((_, scroll)) = scrolls.get_mut(around)
     {
         let pixels = pixels_to_show(item, view);
         let reference_pixels = pixels / scale.pixels_per_reference_pixel();

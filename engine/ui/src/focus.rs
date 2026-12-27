@@ -75,7 +75,6 @@ pub(crate) struct Controls<'w> {
     popups: Popups<'w>,
     placed: Query<'w, &'static NodeRuntime>,
     placed_buttons: Query<'w, (EntityId, &'static NodeRuntime), With<Button>>,
-    placed_scrollers: Query<'w, (EntityId, &'static NodeRuntime), With<ScrollPosition>>,
     drop_targets: Query<'w, (EntityId, &'static DropTarget, &'static NodeRuntime)>,
     drag_sources: Query<'w, (EntityId, &'static DragSource)>,
     actions: Query<'w, &'static UiAction>,
@@ -92,7 +91,7 @@ pub(crate) struct Controls<'w> {
     menu_states: Query<'w, (EntityId, &'static mut MenuRuntime)>,
     tabs: Query<'w, &'static mut Tabs>,
     splitter_states: Query<'w, &'static mut SplitterRuntime>,
-    scrolls: Query<'w, &'static mut ScrollPosition>,
+    scrolls: Query<'w, (EntityId, &'static mut ScrollPosition)>,
     tree: Res<'w, NodeTree>,
     input: Res<'w, UiInput>,
     screens: Res<'w, UiScreens>,
@@ -233,7 +232,7 @@ impl Controls<'_> {
     }
 
     fn scroll_bar(&self, entity: EntityId) -> Option<ScrollBar> {
-        let bar = self.scrolls.get(entity)?.bar;
+        let bar = self.scrolls.get(entity)?.1.bar;
         let style = self.styles.scroll_bars.get(&bar)?;
         let scale = self.scale.pixels_per_reference_pixel();
         ScrollBar::new(self.node(entity)?, style, scale)
@@ -599,7 +598,9 @@ impl Focusing<'_> {
         matches: impl Fn(EntityId, &NodeRuntime) -> bool,
     ) -> Option<EntityId> {
         let ui = &self.ui;
-        let scroller = find_topmost(ui.placed_scrollers.iter().filter(|(entity, placed)| {
+        let scrollers = ui.scrolls.iter();
+        let scrollers = scrollers.filter_map(|(entity, _)| Some((entity, ui.node(entity)?)));
+        let scroller = find_topmost(scrollers.filter(|(entity, placed)| {
             placed.shown
                 && ui.scrolls_down(*entity)
                 && self.is_reachable(*entity)
@@ -621,7 +622,7 @@ impl Focusing<'_> {
         let ui = &mut self.ui;
         if let Some(scroller) = scroller
             && let Some(placed) = ui.placed.get(scroller)
-            && let Some(scroll) = ui.scrolls.get_mut(scroller)
+            && let Some((_, scroll)) = ui.scrolls.get_mut(scroller)
         {
             scroll_by(
                 scroll,
@@ -667,7 +668,7 @@ impl Focusing<'_> {
         }
         if let Some(bar) = ui.scroll_bar(node)
             && let Some(pointer_pixels) = ui.input.pointer_pixels
-            && let Some(scroll) = ui.scrolls.get_mut(node)
+            && let Some((_, scroll)) = ui.scrolls.get_mut(node)
         {
             let thumb_top = pointer_pixels.y - drag.grab_pixels - bar.track_min.y;
             let fraction = if bar.travel_pixels > 0.0 {

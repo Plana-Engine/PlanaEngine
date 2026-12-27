@@ -625,7 +625,7 @@ fn find_field_beside(
 pub(crate) fn type_in_fields(
     view: FieldView,
     mut fields: FieldQuery,
-    mut scrolls: Query<&mut ScrollPosition>,
+    mut scrolls: Query<(EntityId, &mut ScrollPosition)>,
     mut focus: ResMut<InputFocus>,
     mut result: ResMut<UiInputResult>,
 ) {

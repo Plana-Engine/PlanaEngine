@@ -10,7 +10,7 @@ use plana_core::ui_draw::{
 };
 use plana_world::components::ChildOf;
 use plana_world::entity::EntityId;
-use plana_world::query::{Query, With};
+use plana_world::query::Query;
 use plana_world::world::Entities;
 use plana_world::world::params::{Res, ResMut, Srv, SrvMut};
 
@@ -651,7 +651,7 @@ struct DeferredNode {
 struct Walk<'a, 'w, 'q, 'n> {
     params: &'a DrawParams<'w>,
     tree: &'a NodeTree,
-    nodes: Query<'q, &'n mut NodeRuntime, With<NodeRuntime>>,
+    nodes: Query<'q, &'n mut NodeRuntime>,
     pictures: &'a mut Pictures,
     out: &'a mut UiDrawList,
     /// The dragged node, with how far the pointer took it.
@@ -761,7 +761,7 @@ fn sort_for_drawing(params: &DrawParams, tree: &mut NodeTree) -> FastMap<EntityI
 
 pub(crate) fn draw_nodes(
     params: DrawParams,
-    nodes: Query<&mut NodeRuntime, With<NodeRuntime>>,
+    nodes: Query<&mut NodeRuntime>,
     mut tree: ResMut<NodeTree>,
     mut pictures: SrvMut<Pictures>,
     mut output: ResMut<UiDrawOutput>,
