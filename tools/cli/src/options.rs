@@ -13,6 +13,8 @@ use plana_platform::file_system::FileSystemConfig;
 use plana_platform::platform::PlatformMode;
 use plana_runtime::config::{HeadlessClock, RuntimeConfig, UiConfig};
 
+use crate::editing::EditOptions;
+
 const EXIT_CODES: &str = "\
 Exit codes:
   0  done
@@ -60,6 +62,8 @@ pub struct DevelopmentOptions {
     pub player: Option<String>,
 
     #[command(flatten)]
+    pub edit: EditOptions,
+    #[command(flatten)]
     pub agents: AgentOptions,
 }
 
@@ -72,11 +76,17 @@ fn parse_ui_screen(text: &str) -> std::result::Result<String, &'static str> {
 }
 
 impl DevelopmentOptions {
+    /// Its caller waits for the end.
+    pub fn ends_by_itself(&self) -> bool {
+        matches!(self.frame_run(), FrameRun::Count(_)) || self.agents.takes_requests()
+    }
+
     pub fn mode(&self) -> PlatformMode {
         let runs_on_its_own = self.play.runs_on_its_own()
             || self.frame_rate.is_some()
             || self.agents.runs_on_request();
-        if self.play.content_check || (runs_on_its_own && !self.play.window) {
+        let shows_window = self.play.window || self.edit.editor;
+        if self.play.content_check || (runs_on_its_own && !shows_window) {
             PlatformMode::Headless
         } else {
             PlatformMode::Window

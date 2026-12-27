@@ -3227,6 +3227,7 @@ dependencies = [
  "log",
  "plana_agent",
  "plana_core",
+ "plana_editor",
  "plana_gameplay",
  "plana_launch",
  "plana_platform",

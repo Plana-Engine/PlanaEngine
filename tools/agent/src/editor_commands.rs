@@ -20,6 +20,7 @@ use crate::commands::list_commands;
 use crate::edit_source::EditSource;
 use crate::engine_handle::{EngineHandle, Job};
 use crate::recorder::Recorder;
+use crate::screenshot::save_screenshot_on_key_press;
 use crate::undo::{UndoResult, UndoStack};
 use crate::unsaved::{KeptEdits, UnsavedWork, WorkLostBy};
 use crate::world_editor::WorldEditor;
@@ -39,6 +40,8 @@ pub trait FrameTool {
     fn before_ticks(&mut self, commands: &mut EditorCommands, frame: &StartedFrame);
     /// Before the frame is shown.
     fn before_shown(&mut self, commands: &mut EditorCommands, frame: &StartedFrame);
+    /// The person pressed the key for a screenshot.
+    fn show_screenshot_outcome(&mut self, commands: &mut EditorCommands, outcome: Result<String>);
 }
 
 /// The running engine together with every command that edits or drives it.
@@ -289,6 +292,9 @@ impl EditorCommands {
         let is_command_stopped = self.running_source.is_some() && self.stop_asked;
         if is_command_stopped || self.quit_requested {
             return Ok(FrameEnd::Quit);
+        }
+        if let Some(outcome) = save_screenshot_on_key_press(&mut self.runtime) {
+            self.with_frame_tool(|tool, commands| tool.show_screenshot_outcome(commands, outcome));
         }
         let Some(mut frame) = self.runtime.start_frame() else {
             return Ok(FrameEnd::Quit);

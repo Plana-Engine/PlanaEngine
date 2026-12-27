@@ -3,16 +3,17 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use log::warn;
 use plana_platform::crash::{Relaunch, set_crash_relaunch};
-use plana_platform::disk::path_text;
+use plana_platform::disk::{path_text, write_file_atomic};
 use plana_platform::process::{stop_process, wait_for_process_exit};
 
 pub const AFTER_RESTART: &str = "--after-restart";
 pub const AFTER_CRASH: &str = "--after-crash";
+const TAKES_OVER: &str = "--takes-over";
 const SCENE: &str = "--scene";
 const CHAT_FOLDER: &str = "--ai-chat-dir";
 const AGENT_PORT: &str = "--agent-port";
-const TAKES_OVER: &str = "--takes-over";
 
 /// How the program that runs the Editor was started.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -86,10 +87,39 @@ fn set_option(arguments: &mut Vec<String>, name: &str, value: Option<String>) {
     }
 }
 
+/// The file that says to the Editor of this process that the one that takes its place has opened its scene.
+pub fn take_over_mark(process: u32) -> PathBuf {
+    let marks = std::env::temp_dir().join("plana_take_over");
+    marks.join(format!("{process}.up"))
+}
+
+/// Tells the Editor of this process to close, whose agent port and chat this one goes on with, and waits for its end.
+pub fn take_over(process: u32) {
+    const LONGEST_END: Duration = Duration::from_secs(30);
+    if let Err(error) = write_file_atomic(&take_over_mark(process), &[]) {
+        warn!(
+            "The Editor before this one is not told to close: {}",
+            error.message
+        );
+    }
+    if !wait_for_process_exit(process, LONGEST_END) {
+        warn!(
+            "The Editor before this one (process {process}) still runs; its agent port may be taken"
+        );
+    }
+}
+
 /// Waits for the engine that started this one after a build. Says whether it had to be stopped.
 pub fn wait_for_old_engine(process: u32) -> bool {
     const LONGEST_END: Duration = Duration::from_secs(60);
-    !wait_for_process_exit(process, LONGEST_END) && stop_process(process)
+    if wait_for_process_exit(process, LONGEST_END) {
+        return false;
+    }
+    let is_stopped = stop_process(process);
+    if !is_stopped {
+        warn!("The process before this one ({process}) has not ended; its agent port may be taken");
+    }
+    is_stopped
 }
 
 /// Keeps the crash handler ready to start the Editor again where it is.

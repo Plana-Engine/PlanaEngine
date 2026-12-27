@@ -711,4 +711,11 @@ impl FrameTool for RunningEditor {
     fn before_shown(&mut self, commands: &mut EditorCommands, frame: &StartedFrame) {
         self.0.borrow_mut().before_shown(commands, frame);
     }
+    fn show_screenshot_outcome(&mut self, commands: &mut EditorCommands, outcome: Result<String>) {
+        let mut editor = self.0.borrow_mut();
+        editor.act(commands, |cx, _| match outcome {
+            Ok(text) => cx.show_status(text),
+            Err(error) => cx.show_error(error.message),
+        });
+    }
 }
