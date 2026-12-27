@@ -96,7 +96,10 @@ fn run() -> Result<()> {
     let mut host = Host { folder, engine, loaded: 0 };
     let patrol = "game/src/patrol.rs";
 
-    println!("first build: {:?}", build_game(&host.engine)?);
+    build_game(&host.engine)?;
+    let start = Instant::now();
+    build_game(&host.engine)?;
+    println!("nothing changed: {:.2} s", start.elapsed().as_secs_f64());
     let game = host.load_game()?;
     let mut running = Session::start(&*game)?;
     let mut never_swapped = Session::start(&*game)?;

@@ -17,17 +17,18 @@ concurrency:
 
 jobs:
   swap:
-    name: ${{ matrix.system }}, ${{ matrix.crates }}
+    name: ${{ matrix.system }}, ${{ matrix.crates }}, ${{ matrix.linker }} linker
     runs-on: ${{ matrix.system == 'Windows' && 'windows-2025' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        system: [Windows, Linux]
-        crates: [ours, game_side, everything]
-        exclude:
-          - { system: Linux, crates: game_side }
-          - { system: Linux, crates: everything }
+        include:
+          - { system: Linux, crates: ours, linker: default }
+          - { system: Windows, crates: ours, linker: default }
+          - { system: Windows, crates: ours, linker: rust-lld }
+          - { system: Windows, crates: everything, linker: default }
+          - { system: Windows, crates: everything, linker: rust-lld }
     defaults:
       run:
         shell: bash
@@ -36,6 +37,11 @@ jobs:
       CARGO_TERM_COLOR: never
       FEATURES: ${{ matrix.crates != 'ours' && format('--features trial_host/{0}', matrix.crates) || '' }}
     steps:
+      - name: Use the linker that comes with Rust
+        if: matrix.linker == 'rust-lld'
+        working-directory: .
+        run: echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=${{ matrix.linker }}" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v7
 
       - name: Install the toolchain
