@@ -21,7 +21,7 @@ use crate::weather_showcase::weather_picker;
 
 pub struct Showcase;
 
-plana_engine_library::game_library!(Showcase);
+plana_dylib::game_library!(Showcase);
 
 impl Game for Showcase {
     fn name(&self) -> &'static str {

@@ -663,7 +663,7 @@ pub struct Cooked {
 
 /// A length or an index as the u32 of the file format.
 pub fn count_u32(count: usize) -> Result<u32> {
-    u32::try_from(count).map_err(|_| {
+    u32::try_from(count).ok().ok_or_else(|| {
         Error::new(
             ErrorCode::Unsupported,
             format!("{count} does not fit into the 32 bits of the format"),

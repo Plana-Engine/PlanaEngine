@@ -163,7 +163,7 @@ pub fn spawn_particle_stage(world: &mut World, effect: &Effect) {
     spawn_camera(&commands, &camera, &subject, PARTICLES_VIEW_FROM);
 
     let shown = ParticleEffect {
-        effect_path: ParticleEffectPath::from_text(&effect.path),
+        effect_path: Some(ParticleEffectPath::from_text(&effect.path)),
         playback: playback_of(effect),
     };
     let playing = SpawnOptions::at(WorldPosition::new(0.0, height_m, 0.0))
@@ -178,7 +178,8 @@ pub fn spawn_particle_stage(world: &mut World, effect: &Effect) {
 pub fn update_particle_stage(world: &mut World, effect: &Effect) {
     let playback = playback_of(effect);
     for shown in &mut world.split::<Query<&mut ParticleEffect>>() {
-        if shown.effect_path.as_str() == effect.path && shown.playback != playback {
+        let shows_it = shown.effect_path.as_deref() == Some(&effect.path);
+        if shows_it && shown.playback != playback {
             shown.playback = playback;
         }
     }

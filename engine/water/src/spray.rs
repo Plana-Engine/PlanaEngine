@@ -19,7 +19,7 @@ use crate::water_at::Waters;
 /// A place where water breaks and throws up spray for a moment. Its effect lets go of it when the moment is over.
 #[derive(Clone, Debug, Default)]
 pub struct WaterSpraySource {
-    pub effect: ParticleEffectPath,
+    pub effect: Option<ParticleEffectPath>,
     pub position: WorldPosition,
     pub direction: Vec3,
     pub left_sec: f32,
@@ -48,7 +48,7 @@ fn find_spray(
     if water.breaking <= random.next_f32() {
         return None;
     }
-    let spray = sprays.get(water.water).filter(|it| it.effect.is_set())?;
+    let spray = sprays.get(water.water).filter(|it| it.effect.is_some())?;
     Some(WaterSpraySource {
         effect: spray.effect.clone(),
         position: water.surface,

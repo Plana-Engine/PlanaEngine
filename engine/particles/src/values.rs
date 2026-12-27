@@ -1,6 +1,6 @@
 //! Values of an effect that differ from particle to particle or change over its life, and how a file writes them.
 
-use plana_core::error::{Error, Result};
+use plana_core::error::{Error, Result, ResultContext as _};
 use plana_core::json::Json;
 use plana_core::math::Vec4;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue};
@@ -156,11 +156,12 @@ impl<T: ParticleValue> FieldValue for Range<T> {
             return T::from_json(value, filter).map(Self::constant);
         }
         check_only_key(value, "Random")?;
-        let wrong_shape = || Error::invalid(format!("Random must be {}", T::RANGE_SHAPE));
         let [min, max] = value["Random"].elements() else {
-            return Err(wrong_shape());
+            bail!("Random must be {}", T::RANGE_SHAPE);
         };
-        let read = |bound| T::from_json(bound, filter).map_err(|_| wrong_shape());
+        let read = |bound| {
+            T::from_json(bound, filter).context(format_args!("Random must be {}", T::RANGE_SHAPE))
+        };
         let (min, max) = (read(min)?, read(max)?);
         T::check_range(min, max)?;
         Ok(Self { min, max })

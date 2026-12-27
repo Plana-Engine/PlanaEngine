@@ -110,7 +110,7 @@ fn spray_flies_up_only_where_waves_break_on_the_beach_near_the_camera() {
     let mut game = Game::with_content(&content);
     let sea = game.spawn("Sea", [0.0; 3], Sea::default());
     let shore = SeaShorePath::new("game://water/beach.shore.json");
-    game.spawn("Beach", [0.0; 3], SeaShore { shore });
+    game.spawn("Beach", [0.0; 3], SeaShore { shore: Some(shore) });
     let viewer = [30.0, 2.0, 5.0];
     game.spawn("Camera", viewer, Camera::default());
     game.tick(1);
@@ -125,7 +125,12 @@ fn spray_flies_up_only_where_waves_break_on_the_beach_near_the_camera() {
 
     assert_eq!(count_raised(&mut game, viewer), 0);
     let effect = ParticleEffectPath::new("engine://particles/wave_spray.particle.json");
-    game.world.insert(sea, WaterSpray { effect });
+    game.world.insert(
+        sea,
+        WaterSpray {
+            effect: Some(effect),
+        },
+    );
     let raised = count_raised(&mut game, viewer);
     assert!(raised > 20, "{raised}");
 }

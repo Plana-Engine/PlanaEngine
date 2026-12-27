@@ -7,7 +7,7 @@ members = [
     "engine/audio",
     "engine/core",
     "engine/core/derive",
-    "engine/engine_library",
+    "engine/dylib",
     "engine/gameplay",
     "engine/launch",
     "engine/net",
@@ -50,8 +50,8 @@ plana_audio = { path = "engine/audio" }
 plana_core = { path = "engine/core" }
 plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }
+plana_dylib = { path = "engine/dylib" }
 plana_editor = { path = "tools/editor" }
-plana_engine_library = { path = "engine/engine_library" }
 plana_gameplay = { path = "engine/gameplay" }
 plana_launch = { path = "engine/launch" }
 plana_net = { path = "engine/net" }
@@ -149,6 +149,9 @@ bare_urls = "allow"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+map_err_ignore = "warn"
+redundant_clone = "warn"
+unused_result_ok = "warn"
 assigning_clones = "allow"
 case_sensitive_file_extension_comparisons = "allow"
 cast_possible_truncation = "allow"

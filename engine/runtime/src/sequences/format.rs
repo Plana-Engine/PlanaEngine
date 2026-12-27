@@ -27,8 +27,8 @@ pub enum TrackType {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SequenceTrack {
-    /// What the Bindings of the player link an entity to; empty for some sounds.
-    pub name: StringId,
+    /// What the Bindings of the player link an entity to; only a sound may do without.
+    pub name: Option<StringId>,
     pub content: TrackContent,
 }
 
@@ -115,7 +115,7 @@ impl JsonDocument for SequenceDescription {
 
     fn inspect(&self, out: &mut Json) {
         let tracks = self.tracks.iter().map(|track| {
-            json_object! { "Name": track.name.text(), "Type": track.track_type().name() }
+            json_object! { "Name": track.name.map_or("", StringId::text), "Type": track.track_type().name() }
         });
         out.set("Tracks", tracks.collect::<Vec<_>>());
         out.set("LockPlayerInput", self.lock_player_input);
@@ -127,8 +127,7 @@ impl SequenceDescription {
     fn check_tracks(&self, path: &str) -> Result<()> {
         let mut names = BTreeSet::new();
         for (index, track) in self.tracks.iter().enumerate() {
-            let name = track.name;
-            if !name.is_empty() && !names.insert(name) {
+            if let Some(name) = track.name.filter(|&name| !names.insert(name)) {
                 bail!("{path}.Tracks[{index}].Name: '{name}' names another track too");
             }
         }
@@ -141,7 +140,7 @@ impl SequenceDescription {
 }
 
 fn read_track(reader: &JsonObjectReader) -> Result<SequenceTrack> {
-    let name: StringId = reader.get_or_default("Name")?;
+    let name = reader.get::<StringId>("Name")?;
     let track_type: TrackType = reader.required("Type")?;
     let clip: Option<AnimationClipPath> = reader.get("Clip")?;
     let sound: Option<SoundPath> = reader.get("Sound")?;
@@ -170,7 +169,7 @@ fn read_track(reader: &JsonObjectReader) -> Result<SequenceTrack> {
     if sound.is_some() || category.is_some() || offset_sec.is_some() {
         return Err(reader.error("Type", "only an Audio track has a sound"));
     }
-    if name.is_empty() {
+    if name.is_none() {
         let expected = "names the entity it moves, as the player's Bindings link it";
         return Err(reader.error("Name", expected));
     }

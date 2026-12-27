@@ -179,6 +179,8 @@ impl Mover {
                 .aim_yaw_rad
                 .map(|aim_yaw_rad| Radians(wrap_signed_rad(aim_yaw_rad - self.yaw_rad))),
             crouching: self.crouches,
+            falling: self.in_air && self.rise_mps < 0.0,
+            vertical_speed_mps: if self.in_air { self.rise_mps } else { 0.0 },
             ..LocomotionInputRuntime::default()
         };
         if self.asked_mps > 0.0 {
@@ -253,8 +255,8 @@ impl Stage {
         world.insert(
             entity,
             SkinnedMesh {
-                skeleton_asset_path: SkeletonPath::from_text(format!("{model}/skeleton")),
-                avatar_asset_path: AvatarPath::from_text(format!("{model}/avatar")),
+                skeleton_asset_path: Some(SkeletonPath::from_text(format!("{model}/skeleton"))),
+                avatar_asset_path: Some(AvatarPath::from_text(format!("{model}/avatar"))),
             },
         );
         world.insert(
@@ -270,7 +272,7 @@ impl Stage {
             world.insert(
                 entity,
                 AnimationGraphPlayer {
-                    graph: AnimationGraphPath::from_text(graph),
+                    graph: Some(AnimationGraphPath::from_text(graph)),
                     ..AnimationGraphPlayer::default()
                 },
             );
@@ -278,7 +280,7 @@ impl Stage {
             world.insert(
                 entity,
                 AnimationClipPlayer {
-                    clip_asset_path: mpfb_clip("RollRootMotion"),
+                    clip_asset_path: Some(mpfb_clip("RollRootMotion")),
                     extract_root_motion: true,
                     ..AnimationClipPlayer::default()
                 },
@@ -426,7 +428,7 @@ impl Character {
             let state = pick(random, ["Rolling", "GetUpBack", "GetUpFront", ""]);
             world.send_request(AnimationActionRequest {
                 target,
-                state_name: StringId::new(state),
+                state_name: StringId::named(state),
             });
         }
         if random.one_in(200) {
@@ -434,13 +436,13 @@ impl Character {
             let action = pick(random, ["HitRecoil", "Wave", clip.as_str(), ""]);
             world.send_request(AnimationUpperBodyActionRequest {
                 target,
-                action_name: StringId::new(action),
+                action_name: StringId::named(action),
                 weight: random.within(0.3, 1.0),
             });
         }
         if random.one_in(250) {
             let animator = world.get_mut::<Animator>(self.entity).expect("an animator");
-            animator.upper_body_action = StringId::new(if random.one_in(2) { "Wave" } else { "" });
+            animator.upper_body_action = random.one_in(2).then(|| StringId::new("Wave"));
             animator.upper_body_weight = random.within(0.0, 1.0);
         }
         if random.one_in(800) {
@@ -465,9 +467,9 @@ impl Character {
             .get_mut::<AnimationGraphPlayer>(self.entity)
             .expect("a graph player");
         player.override_clip_path = if self.override_ticks > 0 {
-            mpfb_clip("RunFwd")
+            Some(mpfb_clip("RunFwd"))
         } else {
-            AnimationClipPath::default()
+            Some(AnimationClipPath::default())
         };
         self.override_ticks = self.override_ticks.saturating_sub(1);
     }

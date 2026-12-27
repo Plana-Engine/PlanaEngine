@@ -280,6 +280,11 @@ fn land_from_jump(run_mps: f32, then_asked_mps: f32) -> JumpLanding {
                 0.0
             };
             input.on_ground = !in_air;
+            input.vertical_speed_mps = if in_air {
+                JUMP_UP_MPS - GRAVITY_MPS2 * air_sec
+            } else {
+                0.0
+            };
             input.posture = if in_air {
                 Posture::Jumping
             } else {

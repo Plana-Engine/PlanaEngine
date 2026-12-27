@@ -60,7 +60,7 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.root / "games/sample/content/cooked/b.passet", "cooked")
         for name in [
             "plana.exe",
-            "plana_engine_library.dll",
+            "plana_dylib.dll",
             "plana_cooker.exe",
             "sample.dll",
             "template_3d.dll",
@@ -102,7 +102,7 @@ class BuildReleaseTest(unittest.TestCase):
                     "licenses/libraries.txt",
                     "plana.exe",
                     "plana_cooker.exe",
-                    "plana_engine_library.dll",
+                    "plana_dylib.dll",
                     "shaders/pbr.slang",
                     "template_3d.dll",
                 ],

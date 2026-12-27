@@ -378,7 +378,8 @@ impl Runtime {
         }
         if let Some(HostGameRequest { port, max_players }) = host {
             let hosted = u16::try_from(port)
-                .map_err(|_| Error::invalid(format!("there is no UDP port {port}")))
+                .ok()
+                .ok_or_else(|| Error::invalid(format!("there is no UDP port {port}")))
                 .and_then(|port| self.host_game(port, max_players));
             if let Err(error) = hosted {
                 error!("HostGameRequest failed: {}", error.message);

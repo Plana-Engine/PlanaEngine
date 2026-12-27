@@ -257,7 +257,7 @@ fn an_edited_terrain_makes_only_the_changed_tiles_and_the_cover_on_it_anew() {
     let _source = stage.assets.add_made(PATH, hills());
     let collider = Collider {
         shape: ColliderShapeKind::Terrain,
-        terrain_asset_path: TerrainPath::new(PATH),
+        terrain_asset_path: Some(TerrainPath::new(PATH)),
         ..Collider::default()
     };
     let terrain = stage.spawn("Hills", [0.0; 3], Terrain::default());
@@ -266,7 +266,7 @@ fn an_edited_terrain_makes_only_the_changed_tiles_and_the_cover_on_it_anew() {
     stage.world.insert(
         grass,
         MeshComponent {
-            mesh_asset_path: MeshPath::new("engine://primitives/box"),
+            mesh_asset_path: Some(MeshPath::new("engine://primitives/box")),
             ..MeshComponent::default()
         },
     );

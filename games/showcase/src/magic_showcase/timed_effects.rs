@@ -92,7 +92,7 @@ pub struct BreakAway {
     /// Spawned where the loose piece hits something
     pub dust: PrefabPath,
     /// Effect the entity's ParticleEffect plays once it is loose
-    pub trail: ParticleEffectPath,
+    pub trail: Option<ParticleEffectPath>,
     /// Losing this much speed in one tick counts as a hit
     #[field(default = 2.5)]
     pub dust_slowdown_mps: f32,

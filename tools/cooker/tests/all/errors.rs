@@ -453,7 +453,7 @@ fn a_missing_or_unreadable_model_or_motion_is_named() {
     let bad_key = folder.try_cook_model(&missing, "models/x");
     assert_fails_as(bad_key, InvalidData, "content root");
     let broken = folder.try_cook_model(&folder.write("broken.gltf", "{ not json"), KEY);
-    assert_fails_as(broken, InvalidData, "loadGltf failed");
+    assert_fails_as(broken, InvalidData, "The glTF cannot be read");
 
     let (motion, model) = (folder.path("dance.vmd"), folder.path("model.gltf"));
     let cook = |model_prefix: &str| {

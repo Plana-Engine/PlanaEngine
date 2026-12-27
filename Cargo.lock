@@ -1003,7 +1003,7 @@ version = "0.1.0"
 dependencies = [
  "plana_anim",
  "plana_core",
- "plana_engine_library",
+ "plana_dylib",
  "plana_gameplay",
  "plana_launch",
  "plana_physics",
@@ -1608,7 +1608,7 @@ dependencies = [
  "plana_ai",
  "plana_anim",
  "plana_core",
- "plana_engine_library",
+ "plana_dylib",
  "plana_gameplay",
  "plana_launch",
  "plana_physics",
@@ -3319,6 +3319,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_dylib"
+version = "0.1.0"
+dependencies = [
+ "plana_ai",
+ "plana_anim",
+ "plana_asset",
+ "plana_core",
+ "plana_gameplay",
+ "plana_particles",
+ "plana_physics",
+ "plana_platform",
+ "plana_ui",
+ "plana_water",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_editor"
 version = "0.1.0"
 dependencies = [
@@ -3342,23 +3359,6 @@ dependencies = [
  "plana_world",
  "rayon",
  "tempfile",
-]
-
-[[package]]
-name = "plana_engine_library"
-version = "0.1.0"
-dependencies = [
- "plana_ai",
- "plana_anim",
- "plana_asset",
- "plana_core",
- "plana_gameplay",
- "plana_particles",
- "plana_physics",
- "plana_platform",
- "plana_ui",
- "plana_water",
- "plana_world",
 ]
 
 [[package]]
@@ -3588,7 +3588,7 @@ dependencies = [
  "plana_audio",
  "plana_cooker",
  "plana_core",
- "plana_engine_library",
+ "plana_dylib",
  "plana_gameplay",
  "plana_net",
  "plana_particles",
@@ -4561,7 +4561,7 @@ dependencies = [
  "plana_anim",
  "plana_asset",
  "plana_core",
- "plana_engine_library",
+ "plana_dylib",
  "plana_gameplay",
  "plana_launch",
  "plana_physics",
@@ -5102,7 +5102,7 @@ name = "template_3d"
 version = "0.1.0"
 dependencies = [
  "plana_core",
- "plana_engine_library",
+ "plana_dylib",
  "plana_gameplay",
  "plana_launch",
  "plana_physics",
@@ -5138,7 +5138,7 @@ dependencies = [
  "plana_asset",
  "plana_audio",
  "plana_core",
- "plana_engine_library",
+ "plana_dylib",
  "plana_gameplay",
  "plana_launch",
  "plana_physics",

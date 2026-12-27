@@ -102,10 +102,10 @@ pub enum ChaserState {
 }
 
 impl ChaserState {
-    pub fn of(behavior_state: StringId) -> Self {
-        match behavior_state.text() {
-            "chase" => Self::Chase,
-            "search" => Self::Search,
+    pub fn of(behavior_state: Option<StringId>) -> Self {
+        match behavior_state.map(StringId::text) {
+            Some("chase") => Self::Chase,
+            Some("search") => Self::Search,
             _ => Self::Patrol,
         }
     }
@@ -356,7 +356,7 @@ pub(crate) fn open_doors_for_chaser(
             interactions.send(InteractRequest {
                 interactor: steers.controlled,
                 target,
-                action: StringId::new(OPEN),
+                action: Some(StringId::new(OPEN)),
                 ..InteractRequest::default()
             });
         }

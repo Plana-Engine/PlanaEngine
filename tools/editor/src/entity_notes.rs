@@ -82,10 +82,8 @@ fn needs_skinned_mesh(cx: &EditorContext, entity: EntityId) -> bool {
     let Some(mesh) = world.get::<Mesh>(entity) else {
         return false;
     };
-    let model = cx
-        .runtime()
-        .assets()
-        .cooked_model(mesh.mesh_asset_path.as_str());
+    let path = mesh.mesh_asset_path.as_deref();
+    let model = path.and_then(|path| cx.runtime().assets().cooked_model(path));
     let has_bones = model.is_some_and(|model| model.skeleton_path.is_some());
     has_bones && !world.has::<SkinnedMesh>(entity)
 }

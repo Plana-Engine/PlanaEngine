@@ -111,9 +111,7 @@ fn read_section_count(reader: &mut ByteReader, record_bytes: usize) -> Result<u3
     if reader.rest.is_empty() {
         return Ok(0);
     }
-    let count = reader
-        .u32()
-        .map_err(|_| Error::invalid("truncated section count"))?;
+    let count = reader.u32().context("truncated section count")?;
     if u64::from(count) * record_bytes as u64 > reader.rest.len() as u64 {
         bail!("section is larger than the file");
     }
@@ -195,9 +193,7 @@ fn read_ik_section(reader: &mut ByteReader) -> Result<Vec<IkKey>> {
 }
 
 fn skip_header(reader: &mut ByteReader) -> Result<()> {
-    let signature = reader
-        .name(30)
-        .map_err(|_| Error::invalid("not a VMD file (too short)"))?;
+    let signature = reader.name(30).context("not a VMD file")?;
     let model_name_bytes = if signature.starts_with(b"Vocaloid Motion Data 0002") {
         20
     } else if signature.starts_with(b"Vocaloid Motion Data file") {
@@ -207,7 +203,7 @@ fn skip_header(reader: &mut ByteReader) -> Result<()> {
     };
     reader
         .take(model_name_bytes)
-        .map_err(|_| Error::invalid("truncated VMD header"))?;
+        .context("truncated VMD header")?;
     Ok(())
 }
 

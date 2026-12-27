@@ -29,7 +29,7 @@ MAX_NEWS_LINES = 8
 INSTALLER_FILE_NAME = "PlanaEngineSetup.exe"
 LAUNCHER_FILE_NAME = "PlanaLauncher.exe"
 ENGINE = "plana.exe"
-ENGINE_LIBRARY = "plana_engine_library.dll"
+ENGINE_DYLIB = "plana_dylib.dll"
 # What compiling to SPIR-V needs of the 180 MB of a Slang release.
 SLANG_FILES = ["slangc.exe", "slang.dll", "slang-compiler.dll", "slang-glslang.dll"]
 UNRELEASED_GAMES = {"horror_sample"}  # They stay in the repository only.
@@ -127,7 +127,7 @@ def collect_products_and_packs(
     """
     products = [EDITOR_PRODUCT]
 
-    packs = {"program": {name: bin_folder / name for name in [ENGINE, ENGINE_LIBRARY, "plana_cooker.exe"]}}
+    packs = {"program": {name: bin_folder / name for name in [ENGINE, ENGINE_DYLIB, "plana_cooker.exe"]}}
     packs["program"]["licenses/libraries.txt"] = licenses
     shaders = root / "engine" / "render" / "shaders"
     packs["program"] |= {f"shaders/{path.relative_to(shaders).as_posix()}": path for path in files_below(shaders)}

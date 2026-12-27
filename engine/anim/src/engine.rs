@@ -224,13 +224,10 @@ impl Surroundings<'_> {
         if leader == entity {
             return None;
         }
-        let own = &mesh.skeleton_asset_path;
-        let of_leader = self
-            .meshes
-            .get(leader)
-            .map(|mesh| &mesh.skeleton_asset_path);
-        match of_leader {
-            Some(of_leader) if own.is_set() && of_leader.is_set() => assets
+        let leader_mesh = self.meshes.get(leader);
+        let of_leader = leader_mesh.and_then(|mesh| mesh.skeleton_asset_path.as_ref());
+        match (&mesh.skeleton_asset_path, of_leader) {
+            (Some(own), Some(of_leader)) => assets
                 .is_same_asset(own.as_str(), of_leader.as_str())
                 .then_some(leader),
             _ => Some(leader),
@@ -255,7 +252,7 @@ impl RequiredPoses {
             }
         }
         for (socket, child_of) in &around.sockets {
-            if !socket.socket_name.is_empty() {
+            if socket.socket_name.is_some() {
                 required
                     .socket_hosts
                     .extend(entities.resolve(&child_of.parent));
@@ -276,7 +273,7 @@ pub struct AnimationRequests<'w> {
 /// The last request of each kind for an entity counts.
 struct TickRequests {
     drives: HashMap<EntityId, AnimationExternalDriveRequest>,
-    actions: HashMap<EntityId, StringId>,
+    actions: HashMap<EntityId, Option<StringId>>,
     upper_body_actions: HashMap<EntityId, AnimationUpperBodyActionRequest>,
 }
 
@@ -414,7 +411,9 @@ pub(crate) fn evaluate_characters(
     for character in &mut characters {
         character.graph = character.graph_player.and_then(|player| {
             let files = engine.files.as_ref();
-            engine.graphs.get_or_load(player.graph.as_str(), files)
+            engine
+                .graphs
+                .get_or_load(player.graph.as_ref()?.as_str(), files)
         });
         character.look_around(entities, &around, &required, &engine.shared.assets);
     }
@@ -615,7 +614,7 @@ impl<'a> Character<'a> {
         let requests = &tick.requests;
         let drive = requests.drives.get(&self.entity);
         if let Some(drive) = drive {
-            self.run.external_clip_path.clone_from(&drive.clip_path);
+            self.run.external_clip_path = Some(drive.clip_path.clone());
             self.run.external_time_sec = drive.time_sec;
             if let Some(spring) = self.spring_run.as_mut().filter(|_| drive.cut) {
                 spring.simulation.reset();
@@ -632,42 +631,48 @@ impl<'a> Character<'a> {
             self.run.action_in_air = self.input.posture == Posture::Jumping;
         }
         let upper = requests.upper_body_actions.get(&self.entity);
-        if let Some(upper) =
-            upper.filter(|upper| self.can_play_upper_body_action(upper.action_name))
-        {
+        if let Some(upper) = upper.filter(|upper| {
+            (upper.action_name).is_none_or(|name| self.can_play_upper_body_action(name))
+        }) {
             self.run.upper_body_action_name = upper.action_name;
             self.run.upper_body_action_weight = upper.weight;
             self.run.upper_body_time_sec = 0.0;
-            self.run.active_upper_body_action = StringId::EMPTY;
+            self.run.active_upper_body_action = None;
         }
         self.run
             .aim_at_state(animator, self.graph_player, self.input.posture);
     }
 
-    fn can_play_action(&self, state: StringId) -> bool {
-        let Some(player) = self.graph_player else {
+    fn can_play_action(&self, state: Option<StringId>) -> bool {
+        let name = state.map_or("", StringId::text);
+        if self.graph_player.is_none() {
             log::warn!(
-                "AnimationActionRequest '{}' ignored: the entity plays no animation graph",
-                state.text()
+                "AnimationActionRequest '{name}' ignored: the entity plays no animation graph"
             );
             return false;
+        }
+        let is_known = |graph: &Arc<AnimationGraph>| {
+            state.is_none_or(|state| graph.states.contains_key(&state))
         };
-        let is_known =
-            |graph: &Arc<AnimationGraph>| state.is_empty() || graph.states.contains_key(&state);
         let can_play = self.graph.as_ref().is_none_or(is_known);
         if !can_play {
             log::warn!(
-                "AnimationActionRequest ignored: animation graph '{}' has no state '{}'",
-                player.graph.as_str(),
-                state.text()
+                "AnimationActionRequest ignored: animation graph '{}' has no state '{name}'",
+                self.graph_path()
             );
         }
         can_play
     }
 
+    /// For messages.
+    fn graph_path(&self) -> &str {
+        let path = self.graph_player.and_then(|player| player.graph.as_deref());
+        path.unwrap_or_default()
+    }
+
     fn has_upper_body_layer(&self, action: StringId) -> bool {
         let is_known = |graph: &Arc<AnimationGraph>| graph.upper_body_layers.contains_key(&action);
-        action.is_empty() || is_clip_path(action) || self.graph.as_ref().is_some_and(is_known)
+        is_clip_path(action) || self.graph.as_ref().is_some_and(is_known)
     }
 
     fn can_play_upper_body_action(&self, action: StringId) -> bool {
@@ -683,7 +688,7 @@ impl<'a> Character<'a> {
     }
 
     fn warn_unknown_names(&self, shared: &Shared) {
-        let graph_path = self.graph_player.map_or("", |player| player.graph.as_str());
+        let graph_path = self.graph_path();
         let warn = |field: &str, name: StringId, wanted: &str| {
             let name = name.text();
             if shared.is_first_report(format!("{graph_path} {field} {name}")) {
@@ -692,21 +697,18 @@ impl<'a> Character<'a> {
                 );
             }
         };
-        if let (Some(player), Some(graph)) = (self.graph_player, &self.graph) {
-            let state = player.custom_state_name;
-            let is_known = state.is_empty() || graph.states.contains_key(&state);
-            if !is_known && !player.override_clip_path.is_set() {
-                warn("AnimationGraphPlayer CustomStateName", state, "such state");
-            }
-        }
-        if let Some(animator) = self.animator
-            && !self.has_upper_body_layer(animator.upper_body_action)
+        if let (Some(player), Some(graph)) = (self.graph_player, &self.graph)
+            && let Some(state) = player.custom_state_name
+            && !graph.states.contains_key(&state)
+            && player.override_clip_path.is_none()
         {
-            warn(
-                "Animator UpperBodyAction",
-                animator.upper_body_action,
-                "such upper body layer",
-            );
+            warn("AnimationGraphPlayer CustomStateName", state, "such state");
+        }
+        let action = self
+            .animator
+            .and_then(|animator| animator.upper_body_action);
+        if let Some(action) = action.filter(|&action| !self.has_upper_body_layer(action)) {
+            warn("Animator UpperBodyAction", action, "such upper body layer");
         }
     }
 
@@ -752,7 +754,7 @@ impl<'a> Character<'a> {
         let run = &*self.run;
         if self.mesh_run.model_matrices.is_empty()
             || run.ragdoll_driven
-            || !run.upper_body_action_name.is_empty()
+            || run.upper_body_action_name.is_some()
         {
             return false;
         }
@@ -886,8 +888,9 @@ impl<'a> Character<'a> {
             settings: &NO_LAYER,
             clip: ClipRef::default(),
         };
-        let action = run.target_upper_body_action;
-        if !action.is_empty() && run.target_upper_body_weight > 1e-3 {
+        if let Some(action) = run.target_upper_body_action
+            && run.target_upper_body_weight > 1e-3
+        {
             let of_graph = graph_clips.and_then(|(graph_use, clips)| {
                 let settings = graph_use.graph.upper_body_layers.get(&action)?;
                 Some((settings, clips.upper_body.get(&action)?))
@@ -901,9 +904,10 @@ impl<'a> Character<'a> {
             }
         }
 
-        if run.external_drive_applied {
-            let path = run.external_clip_path.as_str();
-            let clip = cache.player_clip.resolve(path, bound, assets, rigs, wait);
+        if let Some(path) = (run.external_clip_path.as_ref()).filter(|_| run.external_drive_applied)
+        {
+            let slot = &mut cache.player_clip;
+            let clip = slot.resolve(path.as_str(), bound, assets, rigs, wait);
             return Some(Animated {
                 animator: Animator {
                     playing: false,
@@ -918,7 +922,7 @@ impl<'a> Character<'a> {
             });
         }
         let player = if let Some(player) = self.clip_player {
-            let path = player.clip_asset_path.as_str();
+            let path = player.clip_asset_path.as_deref().unwrap_or_default();
             Player::Clip(PlayedClip {
                 clip: cache.player_clip.resolve(path, bound, assets, rigs, wait),
                 looping: player.looping,
@@ -927,9 +931,8 @@ impl<'a> Character<'a> {
         } else if let (Some(player), Some((graph_use, clips))) = (self.graph_player, graph_clips) {
             let graph = &*graph_use.graph;
             let mut played = PlayedGraph::new(graph, clips, run);
-            let path = &player.override_clip_path;
             if run.target_state == Posture::CustomState
-                && path.is_set()
+                && let Some(path) = &player.override_clip_path
                 && graph.find_target_state(run).is_none()
             {
                 played.state = &LOOPING_OVERRIDE;
@@ -977,10 +980,10 @@ fn bind_skeleton(
     wait: bool,
 ) -> Option<Arc<BoundSkeleton>> {
     let skeleton = follow_skeleton(mesh, cache, assets, wait)?;
-    let path = if mesh.avatar_asset_path.is_set() {
-        mesh.avatar_asset_path.as_str()
-    } else {
-        mesh.skeleton_asset_path.as_str()
+    let path = match (&mesh.avatar_asset_path, &mesh.skeleton_asset_path) {
+        (Some(avatar), _) => avatar.as_str(),
+        (None, Some(skeleton)) => skeleton.as_str(),
+        (None, None) => return None,
     };
     let known = cache
         .bound
@@ -1006,10 +1009,7 @@ pub(crate) fn follow_skeleton(
     assets: &AssetManager,
     wait: bool,
 ) -> Option<Arc<Skeleton>> {
-    let path = &mesh.skeleton_asset_path;
-    if !path.is_set() {
-        return None;
-    }
+    let path = mesh.skeleton_asset_path.as_ref()?;
     let skeleton = cache.skeleton.follow(assets, path.as_str(), wait)?;
     (!skeleton.joints.is_empty()).then(|| skeleton.clone())
 }

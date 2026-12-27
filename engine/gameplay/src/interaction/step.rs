@@ -36,6 +36,9 @@ impl Offer {
     }
 }
 
+/// An action and the slot it uses, if any.
+type Choice = (StringId, Option<StringId>);
+
 /// What a target offers one interactor now, highest priority first; empty when it offers nothing or is disabled.
 struct Offers {
     target: EntityRef,
@@ -44,26 +47,25 @@ struct Offers {
 }
 
 impl Offers {
-    fn find(&self, action: StringId, slot: StringId) -> Option<usize> {
+    fn find(&self, (action, slot): Choice) -> Option<usize> {
         self.list
             .iter()
             .position(|offer| offer.option.action == action && offer.option.slot == slot)
     }
 
     /// The one selected before while the target is the same, else the first that can be used.
-    fn choose(&self, previous: Option<(StringId, StringId)>) -> usize {
+    fn choose(&self, previous: Option<Choice>) -> usize {
         previous
-            .and_then(|(action, slot)| self.find(action, slot))
+            .and_then(|previous| self.find(previous))
             .or_else(|| self.list.iter().position(Offer::is_available))
             .unwrap_or(0)
     }
 
     fn find_requested(&self, request: &InteractRequest) -> Option<usize> {
-        let matches = |wanted: StringId, name| wanted.is_empty() || wanted == name;
         self.list.iter().position(|offer| {
             offer.is_available()
-                && matches(request.action, offer.option.action)
-                && matches(request.slot, offer.option.slot)
+                && (request.action).is_none_or(|action| action == offer.option.action)
+                && (request.slot).is_none_or(|slot| Some(slot) == offer.option.slot)
         })
     }
 
@@ -71,7 +73,7 @@ impl Offers {
     fn find_pressed(&self, selected: usize, input: &ResolvedInputActions) -> Option<usize> {
         let is_pressed = |offer: &Offer| {
             let pressed = offer.option.input_action;
-            offer.is_available() && !pressed.is_empty() && input.was_action_pressed(pressed)
+            offer.is_available() && pressed.is_some_and(|pressed| input.was_action_pressed(pressed))
         };
         let selected_offer = self.list.get(selected)?;
         if is_pressed(selected_offer) {
@@ -94,12 +96,14 @@ impl InteractableRuntime {
 }
 
 impl InteractorRuntime {
-    fn selection(&self) -> (StringId, StringId) {
-        (self.selected_action, self.selected_slot)
+    fn selection(&self) -> Option<Choice> {
+        Some((self.selected_action?, self.selected_slot))
     }
 
     fn show(&mut self, offers: &Offers, selected: usize) {
-        let option = match offers.list.get(selected) {
+        let offer = offers.list.get(selected);
+        self.selected_action = offer.map(|offer| offer.option.action);
+        let option = match offer {
             Some(offer) => offer.option.clone(),
             None => InteractionOptionItem {
                 availability: InteractionAvailability::Hidden,
@@ -115,7 +119,6 @@ impl InteractorRuntime {
             offers.target
         };
         self.selected_index = selected as u32;
-        self.selected_action = option.action;
         self.selected_slot = option.slot;
         self.selected_availability = option.availability;
         self.prompt = option.prompt;
@@ -132,7 +135,7 @@ impl InteractorRuntime {
         self.duration_sec = 0.0;
         self.progress_fraction = 0.0;
         self.active_player = EntityRef::default();
-        self.active_input_action = StringId::default();
+        self.active_input_action = None;
         self.active_toggle_mode = false;
     }
 }
@@ -141,8 +144,8 @@ impl InteractorRuntime {
 struct Cause {
     /// Unset = nobody's player.
     player: EntityRef,
-    /// Empty for a request: that runs to its end by itself.
-    pressed: StringId,
+    /// `None` for a request: that runs to its end by itself.
+    pressed: Option<StringId>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -202,7 +205,7 @@ impl Interactions<'_> {
             return;
         };
         for slot in &mut runtime.slots {
-            let is_named = request.slot.is_empty() || slot.slot == request.slot;
+            let is_named = request.slot.is_none_or(|wanted| wanted == slot.slot);
             if is_named && slot.is_held_by(request.interactor) {
                 slot.free();
             }
@@ -214,12 +217,14 @@ impl Interactions<'_> {
         let interactable = target
             .and_then(|target| self.targets.interactables.find(target))
             .map(|(_, interactable)| interactable)
-            .filter(|found| request.slot.is_empty() || found.slot(request.slot).is_some())
+            .filter(|found| request.slot.is_none_or(|slot| found.slot(slot).is_some()))
             .filter(|_| is_interactor);
         let Some(interactable) = interactable else {
             warn!(
                 "InteractionClaimSlotRequest dropped: '{}' needs an Interactor, and '{}' an Interactable with slot '{}'",
-                request.interactor.id, request.target.id, request.slot
+                request.interactor.id,
+                request.target.id,
+                request.slot.map_or("", StringId::text)
             );
             return;
         };
@@ -227,11 +232,11 @@ impl Interactions<'_> {
         let Some(runtime) = self.runtime_of(&request.target) else {
             return;
         };
-        let takes_any = request.slot.is_empty();
+        let takes_any = request.slot.is_none();
         let has_one = runtime.slots.iter().any(|slot| slot.is_held_by(interactor));
         let wanted = runtime.slots.iter().position(|slot| {
             let can_take = slot.phase == InteractionSlotPhase::Free || slot.is_held_by(interactor);
-            can_take && (takes_any || slot.slot == request.slot)
+            can_take && (takes_any || Some(slot.slot) == request.slot)
         });
         if let Some(wanted) = wanted
             && interactable.enabled
@@ -256,14 +261,16 @@ impl Interactions<'_> {
         if let Some(slot) = slot {
             slot.free();
         }
-        self.canceled.write(InteractionCanceledMessage {
-            player: focus.active_player,
-            interactor,
-            target: focus.focused,
-            action: focus.selected_action,
-            slot: focus.selected_slot,
-            reason,
-        });
+        if let Some((action, slot)) = focus.selection() {
+            self.canceled.write(InteractionCanceledMessage {
+                player: focus.active_player,
+                interactor,
+                target: focus.focused,
+                action,
+                slot,
+                reason,
+            });
+        }
         focus.reset_progress();
     }
 
@@ -278,11 +285,11 @@ impl Interactions<'_> {
         if self.entities.resolve(&given.target) != Some(target) {
             return None;
         }
-        let for_slot = |slot: StringId| {
+        let for_slot = |slot: Option<StringId>| {
             (given.overrides.iter())
                 .find(move |item| item.action == authored.action && item.slot == slot)
         };
-        for_slot(authored.slot).or_else(|| for_slot(StringId::default()))
+        for_slot(authored.slot).or_else(|| for_slot(None))
     }
 
     /// `None` when the action is not to be shown at all: hidden, already taken this tick, or without its slot.
@@ -327,9 +334,9 @@ impl Interactions<'_> {
         if option.availability == InteractionAvailability::Hidden {
             return None;
         }
-        if !authored.slot.is_empty() {
-            let definition = target.settings.slot(authored.slot)?;
-            let state = runtime.slot(authored.slot)?;
+        if let Some(slot) = authored.slot {
+            let definition = target.settings.slot(slot)?;
+            let state = runtime.slot(slot)?;
             let is_free = state.phase == InteractionSlotPhase::Free;
             if !is_free && !state.is_held_by(self.entities.make_ref(actor.entity)) {
                 option.availability = InteractionAvailability::Disabled;
@@ -381,7 +388,7 @@ impl Interactions<'_> {
         let (action, slot) = (offer.option.action, offer.option.slot);
         let definition = (self.entities.resolve(&target))
             .and_then(|target| self.targets.interactables.find(target))
-            .and_then(|(_, interactable)| interactable.slot(slot));
+            .and_then(|(_, interactable)| interactable.slot(slot?));
         let Some(runtime) = self.runtime_of(&target) else {
             return;
         };
@@ -406,7 +413,7 @@ impl Interactions<'_> {
         if !self.steering.is_elsewhere(actor.entity) {
             focus.completed_count = focus.completed_count.wrapping_add(1);
             focus.completed_target = target;
-            focus.completed_action = action;
+            focus.completed_action = Some(action);
             focus.completed_slot = slot;
         }
         focus.announced_count = Some(focus.completed_count);
@@ -480,11 +487,9 @@ impl Interactions<'_> {
         let Some((_, player)) = player else {
             return Some(InteractionCancelReason::ControlLost);
         };
-        let pressed = focus.active_input_action;
+        let pressed = focus.active_input_action?;
         let input = self.inputs.for_player(player);
-        if pressed.is_empty() {
-            None
-        } else if focus.active_toggle_mode {
+        if focus.active_toggle_mode {
             input
                 .was_action_pressed(pressed)
                 .then_some(InteractionCancelReason::Canceled)
@@ -518,7 +523,7 @@ impl Interactions<'_> {
     fn step_held(&mut self, actor: &Actor, focus: &mut InteractorRuntime) -> AfterHold {
         let interactor = self.entities.make_ref(actor.entity);
         let offers = self.offers_of(actor, &focus.focused);
-        let held = offers.find(focus.selected_action, focus.selected_slot);
+        let held = focus.selection().and_then(|held| offers.find(held));
         if self.time.is_paused() {
             if actor.settings.cancel_on_pause {
                 self.cancel(interactor, focus, InteractionCancelReason::Paused);
@@ -565,14 +570,14 @@ impl Interactions<'_> {
             } else {
                 controlling.unwrap_or_default()
             },
-            pressed: StringId::default(),
+            pressed: None,
         };
         let started =
             chosen.is_some_and(|chosen| self.try_start(actor, &offers, chosen, &cause, focus));
         if !started {
             debug!(
                 "InteractRequest refused: '{}' on entity {} is {}",
-                request.action,
+                request.action.map_or("any action", StringId::text),
                 request.target.id,
                 if chosen.is_some() {
                     "out of reach or out of sight"
@@ -592,8 +597,9 @@ impl Interactions<'_> {
             return;
         }
         let offers = self.offers_of(actor, &focus.completed_target);
-        let chosen = offers
-            .find(focus.completed_action, focus.completed_slot)
+        let completed = (focus.completed_action).map(|action| (action, focus.completed_slot));
+        let chosen = completed
+            .and_then(|completed| offers.find(completed))
             .map(|chosen| &offers.list[chosen])
             .filter(|chosen| chosen.is_available());
         if let Some(chosen) = chosen {
@@ -617,7 +623,7 @@ impl Interactions<'_> {
             return;
         }
         let offers = self.offers_of(actor, &focus.candidate);
-        let mut selected = offers.choose((offers.entity == previous_target).then_some(previous));
+        let mut selected = offers.choose(previous.filter(|_| offers.entity == previous_target));
 
         let is_paused = self.time.is_paused();
         let steering = (self.players.controlling(actor.entity))
@@ -625,7 +631,7 @@ impl Interactions<'_> {
             .map(|(entity, player)| (entity, self.inputs.for_player(player).clone()));
         let cycles = steering.as_ref().is_some_and(|(_, input)| {
             let cycle = actor.settings.cycle_input_action;
-            !cycle.is_empty() && input.was_action_pressed(cycle)
+            cycle.is_some_and(|cycle| input.was_action_pressed(cycle))
         });
         if cycles && offers.list.len() > 1 {
             selected = (selected + 1) % offers.list.len();
@@ -648,7 +654,7 @@ impl Interactions<'_> {
         }
         if started && !focus.in_progress && offers.entity.is_some() {
             let after = self.offers_of(actor, &offers.target);
-            let selected = after.choose(Some(focus.selection()));
+            let selected = after.choose(focus.selection());
             focus.show(&after, selected);
         }
     }

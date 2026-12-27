@@ -70,7 +70,9 @@ fn reversing_plays_a_turn_and_ends_facing_the_new_way() {
 fn a_character_without_its_graph_can_turn_back() {
     let mut mannequin = Mannequin::new();
     let player = AnimationGraphPlayer {
-        graph: AnimationGraphPath::from_text("engine://animation_graphs/missing.animgraph.json"),
+        graph: Some(AnimationGraphPath::from_text(
+            "engine://animation_graphs/missing.animgraph.json",
+        )),
         ..AnimationGraphPlayer::default()
     };
     mannequin.stage.world.insert(mannequin.entity, player);
@@ -117,6 +119,21 @@ fn a_change_of_state_does_not_lean_the_body_twice() {
     mannequin.take_posture(Posture::Jumping);
     mannequin.step(RUN_MPS);
     assert!(distance(mannequin.bone(BoneId::Head), before) < 0.02);
+}
+
+#[test]
+fn walking_off_an_edge_skips_the_takeoff_of_a_jump() {
+    let start_sec_of = |falling| {
+        let mut mannequin = Mannequin::new();
+        mannequin.step(WALK_MPS);
+        mannequin.steer(|input| {
+            input.posture = Posture::Jumping;
+            input.falling = falling;
+        });
+        mannequin.step(WALK_MPS).state_local_time_sec
+    };
+    assert_eq!(start_sec_of(false), 0.0);
+    assert!(start_sec_of(true) > 0.0);
 }
 
 #[test]
