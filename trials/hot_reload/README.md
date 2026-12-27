@@ -16,3 +16,17 @@ Edits the source of a game while it runs, builds it, and goes on with the new co
 - A loaded game library stays until the program ends. Names and type descriptions in it are `'static`.
 - The old world, its systems and its snapshots go before the new code runs on. An old and a new version of a type have the same `TypeId`, but not always the same layout.
 - `-C prefer-dynamic` is the one switch. With it the program uses the dynamic engine library; without it (a game that ships) the same sources give one static program.
+
+## Measured on GitHub's runners
+
+From save to swapped, with incremental builds. The lower number is a changed constant, the higher one a changed struct.
+
+| Runner | Outside crates in the engine library | Linker | Seconds | Exports of the engine library |
+| --- | --- | --- | --- | --- |
+| Windows | none | Microsoft | 1.7 to 4.0 | 2,441 |
+| Windows | none | rust-lld | 1.1 to 2.6 | 2,441 |
+| Windows | wgpu, Rapier, navmesh, text, images, sound | rust-lld | 1.8 to 3.6 | 17,933 of at most 65,535 |
+| Linux | none | default | 0.7 to 1.6 | |
+
+Loading the library and moving 300 entities over takes about 0.01 s of it; the rest is the build.
+These are not the numbers of the PC on which the C++ engine was measured (3.9 to 5.1 s); that comparison is still to be made.
