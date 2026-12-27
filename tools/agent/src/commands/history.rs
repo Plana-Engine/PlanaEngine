@@ -88,7 +88,11 @@ fn undo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     let next = next.ok_or_else(|| refused("there is nothing to undo"))?;
     check_may_take_back(commands, next, "undo")?;
     let by = kind_of(next.source());
-    let changes = describe_changes(next, commands.runtime());
+    let mut undoable = next.clone();
+    if undoable.is_of_replaced_scene(commands.runtime()) {
+        undoable.forget_scene();
+    }
+    let changes = describe_changes(&undoable, commands.runtime());
     let mut answer = describe_result(&commands.undo_newest());
     answer.set("By", by);
     answer.set("Changes", changes);
