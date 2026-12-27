@@ -4,11 +4,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::MaterialRecord;
+use plana_asset::format::{MaterialRecord, PixelFormat, TextureHeader};
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
+use plana_asset::texture::{Mip, Texture};
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_core::uuid::Uuid;
 use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
@@ -145,12 +147,38 @@ impl MadeMaterial {
         }
     }
 
+    pub fn object(&self, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
+        object_of(&self.key, mesh, placement)
+    }
+
     pub fn solid_box(&self, center: WorldPosition, size: Vec3) -> SceneObject {
         solid_box(center, size, &self.key)
     }
 }
 
-/// For tests that draw the same few materials in many scenes: only one test at a time may use the key.
+fn object_of(material: &str, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
+    let shape = ObjectShape::Builtin {
+        mesh,
+        checker: false,
+    };
+    SceneObject {
+        material: Some(StringId::new(material)),
+        wait_for_assets: true,
+        ..SceneObject::new(0, shape, placement)
+    }
+}
+
+/// A box of a material that the test made.
+pub fn solid_box(center: WorldPosition, size: Vec3, material: &str) -> SceneObject {
+    let placement = Placement {
+        position: center,
+        scale: size,
+        ..Placement::default()
+    };
+    object_of(material, BuiltinMesh::Box, placement)
+}
+
+/// Holds the material in memory for as long as the lease lives.
 pub fn add_material(assets: &AssetManager, key: &str, record: MaterialRecord) -> Lease<Material> {
     let material = Material {
         record,
@@ -159,21 +187,43 @@ pub fn add_material(assets: &AssetManager, key: &str, record: MaterialRecord) ->
     assets.add_made(key, material)
 }
 
-pub fn solid_box(center: WorldPosition, size: Vec3, material: &str) -> SceneObject {
-    let shape = ObjectShape::Builtin {
-        mesh: BuiltinMesh::Box,
-        checker: false,
+/// A texture of 8 bits for each of 4 channels, by the bytes of its mips from the largest on.
+pub fn made_texture(width: u32, height: u32, mips: Vec<Vec<u8>>) -> Texture {
+    let header = TextureHeader {
+        width,
+        height,
+        array_layers: 1,
+        mip_levels: mips.len() as u32,
+        pixel_format: PixelFormat::Rgba8Unorm,
+        is_cubemap: 0,
+        is_normal_map: 0,
+        is_srgb: 0,
+        reserved: [0; 3],
     };
-    let placement = Placement {
-        position: center,
-        scale: size,
-        ..Placement::default()
-    };
-    SceneObject {
-        material: Some(StringId::new(material)),
-        wait_for_assets: true,
-        ..SceneObject::new(0, shape, placement)
+    let mips = (0..).zip(mips).map(|(level, pixels)| Mip {
+        level,
+        layer: 0,
+        width: (width >> level).max(1),
+        height: (height >> level).max(1),
+        pixels,
+    });
+    Texture {
+        header,
+        mips: mips.collect(),
+        logical_path: String::new(),
+        content_hash: Uuid::default(),
     }
+}
+
+pub fn mean_difference(a: &Picture, b: &Picture) -> f64 {
+    let bytes = a.rgba8.iter().zip(&b.rgba8);
+    let sum: f64 = bytes.map(|(a, b)| f64::from(a.abs_diff(*b))).sum();
+    sum / (255.0 * a.rgba8.len() as f64)
+}
+
+pub fn pixel(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
+    let at = ((y * picture.width + x) * 4) as usize;
+    picture.rgba8[at..at + 4].try_into().unwrap()
 }
 
 /// The mean brightness of a part of the picture, from 0 to 1 as it is stored.

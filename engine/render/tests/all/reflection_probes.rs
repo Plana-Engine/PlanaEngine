@@ -11,9 +11,10 @@ use plana_render::scene::{
 use plana_render::settings::AntiAliasingMode;
 
 use crate::pictures::{
-    add_material, assert_no_complaints, engine_assets, logged_with, mean_luma, open_renderer,
+    add_material, assert_no_complaints, engine_assets, logged_with, mean_difference, mean_luma,
+    open_renderer,
 };
-use crate::probe_gi::{mean_difference, solid_box};
+use crate::probe_gi::solid_box;
 
 const SIZE: (u32, u32) = (320, 240);
 

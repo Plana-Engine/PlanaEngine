@@ -3,16 +3,14 @@ use std::sync::{Arc, MutexGuard};
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{
-    AlphaMode, ExtraVertex, MaterialRecord, MeshHeader, PixelFormat, StaticVertex, SubmeshRecord,
-    TextureHeader, TextureSlot, vertex_flag,
+    AlphaMode, ExtraVertex, MaterialRecord, MeshHeader, StaticVertex, SubmeshRecord, TextureSlot,
+    vertex_flag,
 };
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
-use plana_asset::texture::{Mip, Texture};
 use plana_core::math::{Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
-use plana_core::uuid::Uuid;
 use plana_render::gi_volumes::{
     GiVolumeLayout, MIN_CELL_SIZE_M, ProbeUpdate, count_settle_frames, round_rays_per_probe,
     select_gi_volumes,
@@ -28,7 +26,9 @@ use plana_render::settings::{
 use plana_render::{Picture, Renderer};
 
 use crate::is_near;
-use crate::pictures::{assert_no_complaints, engine_assets, logged_with, open_renderer};
+use crate::pictures::{
+    assert_no_complaints, engine_assets, logged_with, made_texture, mean_difference, open_renderer,
+};
 
 const SIZE: (u32, u32) = (64, 48);
 /// Of the probes that `two_rooms` makes.
@@ -193,12 +193,6 @@ fn mean_luma(picture: &Picture) -> f64 {
     let pixels = picture.rgba8.chunks(4);
     let count = pixels.len() as f64;
     pixels.map(luma).sum::<f64>() / (255.0 * count)
-}
-
-pub fn mean_difference(a: &Picture, b: &Picture) -> f64 {
-    let bytes = a.rgba8.iter().zip(&b.rgba8);
-    let sum: f64 = bytes.map(|(a, b)| f64::from(a.abs_diff(*b))).sum();
-    sum / (255.0 * a.rgba8.len() as f64)
 }
 
 struct Rooms {
@@ -420,28 +414,7 @@ fn light_bounces_off_metal_and_off_what_other_surfaces_reflect() {
         return;
     };
     // Blue is the metallic part.
-    let not_metal = Texture {
-        header: TextureHeader {
-            width: 1,
-            height: 1,
-            array_layers: 1,
-            mip_levels: 1,
-            pixel_format: PixelFormat::Rgba8Unorm,
-            is_cubemap: 0,
-            is_normal_map: 0,
-            is_srgb: 0,
-            reserved: [0; 3],
-        },
-        mips: vec![Mip {
-            level: 0,
-            layer: 0,
-            width: 1,
-            height: 1,
-            pixels: vec![255, 255, 0, 255],
-        }],
-        logical_path: String::new(),
-        content_hash: Uuid::default(),
-    };
+    let not_metal = made_texture(1, 1, vec![vec![255, 255, 0, 255]]);
     let _texture = rooms.assets.add_made("engine://test/not_metal", not_metal);
     let metallic = |metallic| MaterialRecord {
         metallic,

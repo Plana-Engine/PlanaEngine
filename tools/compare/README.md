@@ -55,6 +55,16 @@ cargo build -p plana_cooker && cargo build -p plana_compare --example pictures
 python3 -B tools/compare/compare_pictures.py                                # or only the scenes that are named after it
 ```
 
+Whole levels of the engine and the games, from their own camera or from a view that `--levels <file>` names (`from`, `to`, `fov_y_deg`, `ticks`; the names are those of `levels()` in the program).
+Both sides read the assets that are cooked in the C++ checkout, as the Rust cooker rounds HDR pictures and reads the shade colors of VRM 0.x differently on purpose:
+
+```
+python3 -B tools/compare/build_cpp.py --levels <that checkout> && cargo build --release -p plana_compare --example levels
+python3 -B tools/compare/compare_levels.py --cpp <that checkout>            # or only the levels that are named after it
+```
+
+At tick 0 both draw the same scene; later the bodies of physics are elsewhere.
+
 The sound mixer: every cooked sound, then random commands on several streams, sample by sample (release build of the C++ engine with cooked content):
 
 ```
@@ -83,6 +93,7 @@ python3 -B tools/compare/compare_ticks.py --cpp <that checkout> --recorded engin
 `examples/ticks.rs` loads the state before a system, runs that system alone and compares: 1 mm, 0.1 degrees, 0.0001 of a number, and everything else equal.
 A system that is only in C++ is listed as "not ported", and components, resources and messages that Rust does not know are left out.
 The systems of physics are not compared, because Rapier moves bodies by other rules than Jolt.
+A new wait between two ambient sounds is not compared, because it comes from random numbers that are not recorded.
 A system with a new name goes into `RENAMED`; a state that is in no component is made again in `Comparison::run`, as the bodies and the navigation mesh are.
 
 `src/game_components.rs` stands for the components of modules that are not ported.

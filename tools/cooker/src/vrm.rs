@@ -15,6 +15,7 @@ use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Vec3, extract_rotation, lerp};
 use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
+use plana_core::srgb;
 
 #[derive(Clone, Debug)]
 pub struct MaterialHint {
@@ -320,7 +321,7 @@ fn read_vrm0_material(material: &JsonObjectReader) -> Result<Option<MaterialHint
     material.object("vectorProperties", |vector| {
         let shade: Vec<f32> = vector.get_or_default("_ShadeColor")?;
         // VRM 0.x MToon colors are authored in sRGB (gamma) space.
-        let to_linear = |value: f32| value.clamp(0.0, 1.0).powf(2.2);
+        let to_linear = |value: f32| srgb::to_linear(value.clamp(0.0, 1.0));
         if let [r, g, b, ..] = shade[..] {
             hint.shade_color = Some(Vec3::new(to_linear(r), to_linear(g), to_linear(b)));
         }

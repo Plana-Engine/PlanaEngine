@@ -20,4 +20,6 @@ mod scenes;
 mod sequence_format;
 mod sequence_preview;
 mod sequences;
+mod sounds;
 mod ui;
+mod ui_videos;
