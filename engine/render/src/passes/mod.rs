@@ -14,6 +14,7 @@ pub mod particles;
 pub mod precipitation;
 pub mod probe_gi;
 pub mod ray_scene;
+pub mod rect_light_visibility;
 pub mod reflection_probes;
 pub mod screen_occlusion;
 pub mod screen_reflections;

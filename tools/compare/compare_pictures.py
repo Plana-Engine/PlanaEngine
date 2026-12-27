@@ -101,6 +101,12 @@ def rooms(objects: Iterable[dict] = (), **more: Any) -> Scene:
     return scene([0, 1.6, 2.7], [0, -0.05, -1], inside, **{**dark, **more})
 
 
+def panel(position: list[float], direction: list[float], color: list[float]) -> dict:
+    length = math.hypot(*direction)
+    size = {"half_size": [0.6, 0.4], "intensity": 12, "range": 12, "shadows": True}
+    return {"type": "rect", "position": position, "direction": [part / length for part in direction], "color": color, **size}
+
+
 def scenes() -> dict[str, Scene]:
     whole, turned = [0, 1.1, 3.0], {"rotation": [0, 1, 0, 0.5]}
     many = [mannequin(position=[(index % 5 - 2) * 1.6, 0, -4.0 * index]) for index in range(15)]
@@ -121,6 +127,40 @@ def scenes() -> dict[str, Scene]:
             to_sun=[-0.6, 0.7, 0.4],
             effects=["temporal", "ray_traced_shadows"],
             frames=4,
+        ),
+        # Mirrors show what stands beside and behind the camera too.
+        "reflections": scene(
+            [0, 1.3, 3.4],
+            [0, -0.3, -1],
+            [
+                {"mesh": SPHERE, "position": [0.4, 0.6, -0.4], "material": METAL},
+                {"mesh": PLANE, "position": [0, 0.02, 0.8], "scale": [6, 1, 2.5], "material": RIVER},
+                {"mesh": BOX, "position": [-2.6, 1, 0.5], "tint": [0.8, 0.2, 0.1, 1], "scale": [0.4, 2, 2]},
+                {"mesh": BOX, "position": [0.5, 1, 6], "tint": [0.1, 0.5, 0.9, 1], "scale": [2, 2, 0.4]},
+                mannequin(skinned=True, position=[-0.9, 0, -0.6], **turned),
+            ],
+            first_bones=twisted_bones(80),
+            bones=twisted_bones(80, 0.08),
+            effects=["temporal", "screen_reflections"],
+            frames=6,
+        ),
+        "traced_panels": scene(
+            [0, 1.6, 3.4],
+            [0, -0.3, -1],
+            [
+                mannequin(skinned=True, **turned),
+                {"mesh": BOX, "position": [1.1, 0.5, -0.3], **turned},
+                {"mesh": SPHERE, "position": [-1.0, 0.5, -0.6], "material": METAL},
+            ],
+            bones=twisted_bones(80),
+            sun_intensity=0,
+            sky_intensity=0.1,
+            lights=[
+                panel([-2.0, 2.2, 1.0], [2.0, -1.8, -1.2], [1.0, 0.6, 0.3]),
+                panel([2.2, 2.4, 0.6], [-2.0, -2.0, -0.8], [0.3, 0.5, 1.0]),
+            ],
+            effects=["temporal", "ray_traced_shadows"],
+            frames=6,
         ),
         "surface_code": scene(
             [0, 1.3, 3.4],

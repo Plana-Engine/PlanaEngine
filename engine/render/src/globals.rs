@@ -126,7 +126,7 @@ fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView, is_averaged: boo
 }
 
 /// Patterns over the world repeat, so a place far away need not lose digits.
-fn within_pattern(value: f64) -> f32 {
+pub fn within_pattern(value: f64) -> f32 {
     const PERIOD: f64 = WORLD_PATTERN_PERIOD_M as f64;
     (value - (value / PERIOD).round() * PERIOD) as f32
 }

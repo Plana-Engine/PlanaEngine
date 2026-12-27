@@ -21,7 +21,7 @@ use crate::post_process::{assert_frames_look_like, assert_frames_with_assets_loo
 
 const STEP_SEC: f32 = 1.0 / 60.0;
 
-fn emitter(key: u64, origin: WorldPosition) -> ParticleEmitter {
+pub fn emitter(key: u64, origin: WorldPosition) -> ParticleEmitter {
     ParticleEmitter {
         key,
         effect_key: key,
@@ -494,12 +494,12 @@ fn living_particles_are_counted_and_stay_when_others_come_and_go() {
             };
             emit(&mut scene, frame, emitters.iter().map(spawned).collect());
             frame += 1;
-            renderer.draw(&scene, &assets, (64, 36)).unwrap();
+            renderer.draw(&scene, assets, (64, 36)).unwrap();
             renderer.read_picture().unwrap();
         }
         // The counts of the frame before arrive with the next one.
         renderer
-            .draw(&sunlit_shapes_with(emitters, frame), &assets, (64, 36))
+            .draw(&sunlit_shapes_with(emitters, frame), assets, (64, 36))
             .unwrap();
         let counts = renderer.live_particle_counts();
         emitters

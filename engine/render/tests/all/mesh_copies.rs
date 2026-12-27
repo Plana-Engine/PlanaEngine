@@ -1,0 +1,274 @@
+use std::sync::Arc;
+
+use plana_asset::format::MaterialRecord;
+use plana_core::math::{Mat4, Quat, Vec2, Vec3, WorldPosition};
+use plana_render::scene::{MeshCopies, MeshCopy, MeshCopyGroup, RenderScene, SceneObject};
+use plana_render::settings::{AntiAliasingMode, ToneMapOperator};
+use plana_render::{Picture, Renderer};
+
+use crate::pictures::{
+    add_material, assert_no_complaints, engine_assets, open_renderer, solid_box,
+};
+
+const PLAIN: &str = "engine://test/plain";
+
+fn boxed(center: Vec3, size: Vec3, material: &str) -> SceneObject {
+    let [x, y, z] = center.to_array().map(f64::from);
+    solid_box(WorldPosition::new(x, y, z), size, material)
+}
+
+fn copy(position: Vec3, visible_distance_m: f32) -> MeshCopy {
+    MeshCopy {
+        position,
+        scale: 1.0,
+        rotation: Quat::IDENTITY,
+        visible_distance_m,
+    }
+}
+
+/// Puts an object into the scene as often as there are copies.
+fn add_copies(scene: &mut RenderScene, object: SceneObject, copies: Vec<MeshCopy>) {
+    let group = MeshCopyGroup {
+        copies: 0..copies.len() as u32,
+        center: Vec3::ZERO,
+        radius_m: 10.0,
+        max_scale: 2.0,
+    };
+    let groups = vec![group];
+    scene.mesh_copies = vec![Arc::new(MeshCopies { copies, groups })];
+    scene.objects.push(SceneObject {
+        copies: Some(0),
+        ..object
+    });
+}
+
+/// The camera looks north and a little down at a floor, with the sun behind it on the left.
+fn floor() -> RenderScene {
+    let mut scene = RenderScene::default();
+    scene.camera.world_origin = WorldPosition::new(0.0, 2.5, 6.0);
+    scene.camera.forward = Vec3::new(0.0, -0.35, -1.0).normalize();
+    scene.direction_to_sun = Vec3::new(-0.6, 1.0, 0.4).normalize();
+    scene.environment.sun_intensity = 2.0;
+    let post = &mut scene.post_process;
+    post.auto_exposure_enabled = false;
+    post.tone_mapper = ToneMapOperator::Neutral;
+    post.anti_aliasing = AntiAliasingMode::None;
+    post.ambient_occlusion.enabled = false;
+    let size = Vec3::new(40.0, 0.1, 40.0);
+    scene.objects = vec![boxed(Vec3::new(0.0, -0.05, 0.0), size, PLAIN)];
+    scene
+}
+
+fn draw(renderer: &mut Renderer, scene: &RenderScene, frame_count: u32) -> Picture {
+    let assets = engine_assets();
+    let _plain = add_material(assets, PLAIN, MaterialRecord::default());
+    for _ in 0..frame_count {
+        renderer.draw(scene, assets, (320, 240)).unwrap();
+    }
+    assert_no_complaints();
+    renderer.read_picture().unwrap()
+}
+
+/// The share of pixels that differ by more than a rounding step.
+fn differing_share(a: &Picture, b: &Picture) -> f64 {
+    let reds = a.rgba8.iter().zip(&b.rgba8).step_by(4);
+    let differing = reds.filter(|(a, b)| a.abs_diff(**b) > 2).count();
+    differing as f64 / f64::from(a.width * a.height)
+}
+
+fn middle_red(picture: &Picture) -> i32 {
+    let pixel = picture.height / 2 * picture.width + picture.width / 2;
+    i32::from(picture.rgba8[pixel as usize * 4])
+}
+
+#[test]
+fn copies_of_a_mesh_look_the_same_as_objects_of_their_own() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let turn = Quat::angle_axis(0.5, Vec3::UP);
+    let position = Vec3::new(0.4, 0.0, 0.3);
+    let in_model = Mat4::compose(
+        Vec3::new(0.2, 0.8, 0.0),
+        Quat::IDENTITY,
+        Vec3::new(0.6, 1.6, 1.0),
+    );
+    let copies = vec![
+        copy(Vec3::new(-1.8, 0.0, 0.0), 500.0),
+        MeshCopy {
+            scale: 1.5,
+            rotation: Quat::angle_axis(0.7, Vec3::new(0.3, 1.0, 0.2).normalize()),
+            ..copy(Vec3::new(0.0, 0.0, -1.0), 500.0)
+        },
+        MeshCopy {
+            scale: 0.6,
+            rotation: Quat::angle_axis(3.9, Vec3::UP),
+            ..copy(Vec3::new(1.6, 0.0, 0.5), 500.0)
+        },
+    ];
+    let shape = |position, rotation, scale| {
+        let mut object = boxed(position, Vec3::splat(scale), PLAIN);
+        object.placement.rotation = rotation;
+        object.mesh_to_model = Some(in_model);
+        object
+    };
+    let mut apart = floor();
+    apart.objects.extend(copies.iter().map(|copy| {
+        let center = position + turn * copy.position;
+        shape(center, turn * copy.rotation, copy.scale)
+    }));
+    let mut together = floor();
+    add_copies(&mut together, shape(position, turn, 1.0), copies);
+
+    let empty = draw(&mut renderer, &floor(), 3);
+    let apart = draw(&mut renderer, &apart, 3);
+    let instances_apart = renderer.frame_counts().instances;
+    let together = draw(&mut renderer, &together, 3);
+    assert!(differing_share(&empty, &apart) > 0.05);
+    let share = differing_share(&apart, &together);
+    assert!(share < 0.001, "{share}");
+    let counts = renderer.frame_counts();
+    assert_eq!(counts.mesh_copies, 3);
+    assert_eq!(counts.instances, instances_apart - 2);
+}
+
+#[test]
+fn copies_further_away_than_they_are_seen_are_not_drawn() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let mut draw_copies = |copies| {
+        let mut scene = floor();
+        let center = Vec3::new(0.0, 0.0, -30.0);
+        add_copies(&mut scene, boxed(center, Vec3::splat(1.0), PLAIN), copies);
+        let picture = draw(&mut renderer, &scene, 3);
+        (picture, renderer.frame_counts().mesh_copies)
+    };
+    let seen = copy(Vec3::new(-1.0, 0.5, 0.0), 60.0);
+    let (all, count) = draw_copies(vec![
+        seen,
+        copy(Vec3::new(1.0, 0.5, 0.0), 30.0),
+        copy(Vec3::new(2.0, 0.5, 0.0), 20.0),
+    ]);
+    // The second one is near enough for its group, but has shrunk to nothing itself.
+    assert_eq!(count, 2);
+    let (only_seen, _) = draw_copies(vec![seen]);
+    assert_eq!(differing_share(&all, &only_seen), 0.0);
+}
+
+#[test]
+fn wind_bends_plants_from_the_root_up_and_their_shadows_with_them() {
+    const PLANT: &str = "engine://test/plant";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let plant = MaterialRecord {
+        wind_bend: 0.3,
+        ..Default::default()
+    };
+    let _plant = add_material(engine_assets(), PLANT, plant);
+    let windy = |speed_mps, material| {
+        let mut scene = floor();
+        scene.wind.velocity_mps = Vec2::new(speed_mps, 0.0);
+        let mut pole = boxed(Vec3::ZERO, Vec3::splat(1.0), material);
+        pole.mesh_to_model = Some(Mat4::compose(
+            Vec3::UP,
+            Quat::IDENTITY,
+            Vec3::new(0.3, 2.0, 0.3),
+        ));
+        add_copies(&mut scene, pole, vec![copy(Vec3::ZERO, 500.0)]);
+        scene
+    };
+    let still = draw(&mut renderer, &windy(0.0, PLANT), 3);
+    let stiff = draw(&mut renderer, &windy(10.0, PLAIN), 3);
+    let bent = draw(&mut renderer, &windy(10.0, PLANT), 3);
+    assert_eq!(differing_share(&still, &stiff), 0.0);
+    assert!(differing_share(&still, &bent) > 0.01);
+
+    // The pole hides its shadow from the camera; without the pole in the picture only the shadow is left to change.
+    let [still, bent] = [0.0, 10.0].map(|speed_mps| {
+        let mut scene = windy(speed_mps, PLANT);
+        scene.camera.world_origin = WorldPosition::new(1.2, 0.6, -0.8);
+        scene.camera.forward = Vec3::new(0.05, -1.0, -0.05).normalize();
+        scene.camera.up = Vec3::FORWARD;
+        draw(&mut renderer, &scene, 3)
+    });
+    assert!(differing_share(&still, &bent) > 0.02);
+}
+
+#[test]
+fn sunlight_comes_through_a_leaf_from_behind() {
+    const LEAF: &str = "engine://test/leaf";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let leaf = MaterialRecord {
+        translucency: 0.8,
+        ..Default::default()
+    };
+    let _leaf = add_material(engine_assets(), LEAF, leaf);
+    let [leaf, plain] = [LEAF, PLAIN].map(|material| {
+        let mut scene = floor();
+        scene.direction_to_sun = Vec3::new(0.0, 0.5, -1.0).normalize();
+        scene.environment.sky_intensity = 0.0;
+        let center = Vec3::new(0.0, 1.0, 3.0);
+        scene
+            .objects
+            .push(boxed(center, Vec3::new(2.0, 2.0, 0.001), material));
+        middle_red(&draw(&mut renderer, &scene, 3))
+    });
+    assert!(leaf > plain + 40, "{leaf}, {plain}");
+}
+
+/// The camera looks down at the floor under a roof, which is a copy or an object of its own.
+fn under_roof(is_copy: bool) -> RenderScene {
+    let mut scene = floor();
+    scene.camera.world_origin = WorldPosition::new(0.0, 1.0, 0.0);
+    scene.camera.forward = Vec3::new(0.0, -1.0, -0.01).normalize();
+    let roof = boxed(Vec3::new(0.0, 2.0, 0.0), Vec3::new(8.0, 0.1, 8.0), PLAIN);
+    if is_copy {
+        add_copies(&mut scene, roof, vec![copy(Vec3::ZERO, 500.0)]);
+    } else {
+        scene.objects.push(roof);
+    }
+    scene
+}
+
+#[test]
+fn copies_throw_shadows_where_the_sun_is_ray_traced_too() {
+    let Some(mut renderer) = open_renderer().filter(|renderer| renderer.traces_rays()) else {
+        return;
+    };
+    let [of_copy, of_object] = [true, false].map(|is_copy| {
+        let mut scene = under_roof(is_copy);
+        scene.post_process.anti_aliasing = AntiAliasingMode::Taa;
+        scene.post_process.ray_traced_shadows = true;
+        scene.direction_to_sun = Vec3::UP;
+        middle_red(&draw(&mut renderer, &scene, 12))
+    });
+    assert!((of_copy - of_object).abs() <= 4, "{of_copy}, {of_object}");
+}
+
+#[test]
+fn snow_falls_through_copies_onto_the_ground_but_not_through_a_roof() {
+    const DARK: &str = "engine://test/dark";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let dark = MaterialRecord {
+        base_color: [0.05, 0.05, 0.05, 1.0],
+        ..Default::default()
+    };
+    let _dark = add_material(engine_assets(), DARK, dark);
+    let [under_copy, under_object] = [true, false].map(|is_copy| {
+        let mut scene = under_roof(is_copy);
+        scene.weather.snow_cover = 1.0;
+        scene.environment.sun_intensity = 0.0;
+        scene.objects[0].material = Some(plana_core::string_id::StringId::new(DARK));
+        middle_red(&draw(&mut renderer, &scene, 12))
+    });
+    assert!(
+        under_copy > under_object + 20,
+        "{under_copy}, {under_object}"
+    );
+}

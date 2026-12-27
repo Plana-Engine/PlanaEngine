@@ -11,7 +11,7 @@ use plana_render::scene::{
 use plana_render::settings::AntiAliasingMode;
 
 use crate::pictures::{
-    add_material, assert_no_complaints, engine_assets, logged_with, make_renderer, mean_luma,
+    add_material, assert_no_complaints, logged_with, make_assets, make_renderer, mean_luma,
 };
 use crate::probe_gi::{mean_difference, solid_box};
 
@@ -96,7 +96,7 @@ fn lamp(position: WorldPosition, intensity: f32) -> LocalLight {
 }
 
 fn draw(renderer: &mut Renderer, scene: &RenderScene, frames: u32) {
-    let assets = engine_assets();
+    let assets = make_assets();
     for _ in 0..frames {
         renderer.draw(scene, &assets, SIZE).unwrap();
     }
@@ -295,7 +295,7 @@ fn a_probe_shows_the_light_that_gi_brings_into_the_room() {
         println!("SKIP: the graphics device traces no rays");
         return;
     }
-    let assets = engine_assets();
+    let assets = make_assets();
     let mirror = MaterialRecord {
         metallic: 1.0,
         roughness: 0.0,

@@ -361,10 +361,20 @@ impl Sight {
     }
 }
 
+/// The particles of one emitter that are meshes.
+pub struct ParticleMeshes {
+    pub instances: Range<usize>,
+    /// Of each particle, one instance for each.
+    pub part_count: usize,
+}
+
 /// The instances of a frame.
 #[derive(Default)]
 pub struct Instances {
     pub data: Vec<GpuInstanceData>,
+    pub particle_meshes: Vec<ParticleMeshes>,
+    /// Rays miss copies, so their shadows come from the shadow maps.
+    pub has_copies_with_shadows: bool,
     /// Of the drawn level of detail of each instance.
     pub vertex_counts: Vec<u32>,
     /// Which kinds of surfaces the main view has, by `SurfaceKind::index`.
@@ -477,6 +487,10 @@ impl Instances {
             let vertex_counts = parts.iter().map(|part| part.lods[0].vertex_count);
             self.vertex_counts.extend(vertex_counts);
         }
+        self.particle_meshes.push(ParticleMeshes {
+            instances: first as usize..self.data.len(),
+            part_count: parts.len(),
+        });
         first
     }
 
@@ -564,6 +578,7 @@ impl Filler<'_> {
         let Some(first) = self.assets.mesh_copies(source.gpu, copies) else {
             return;
         };
+        self.instances.has_copies_with_shadows |= prepared.object.cast_shadows;
         for group in &copies.groups {
             let count = count_seen_copies(copies, group, &prepared.frame);
             if count > 0 {

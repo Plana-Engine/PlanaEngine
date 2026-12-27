@@ -26,7 +26,7 @@ use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, SkyAtmos
 use plana_render::{Picture, Renderer};
 
 use crate::is_near;
-use crate::pictures::{assert_no_complaints, engine_assets, logged_with, make_renderer};
+use crate::pictures::{assert_no_complaints, logged_with, make_assets, make_renderer};
 
 const SIZE: (u32, u32) = (160, 120);
 const FRAMES_TO_SETTLE: u32 = 90;
@@ -205,7 +205,7 @@ impl Rooms {
         }
         Some(Self {
             renderer,
-            assets: engine_assets(),
+            assets: make_assets(),
             materials: Vec::new(),
             meshes: Vec::new(),
             next_volume: 10,

@@ -1,3 +1,4 @@
+use std::f64::consts::{PI, TAU};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -112,7 +113,7 @@ fn decals_paint_and_wet_the_ground_and_the_shapes() {
 
 #[test]
 fn a_polished_ground_reflects_the_shapes() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = open_renderer().filter(|renderer| renderer.traces_rays()) else {
         return;
     };
     let mut scene = sunlit_shapes();
@@ -129,7 +130,7 @@ fn a_polished_ground_reflects_the_shapes() {
         ..Default::default()
     }];
     for _ in 0..16 {
-        renderer.draw(&scene, &engine_assets(), (640, 360)).unwrap();
+        renderer.draw(&scene, engine_assets(), (640, 360)).unwrap();
     }
     assert_looks_like(&renderer.read_picture().unwrap(), "screen_reflections.png");
     assert_no_complaints();
@@ -296,7 +297,7 @@ fn occlusion_takes_less_light_from_a_bright_floor_than_from_a_dark_one() {
     // The share of the light that is left on the floor right beside a low block.
     let mut light_left = |gray| {
         const FLOOR: &str = "engine://test/floor";
-        let _material = add_material(&assets, FLOOR, matte(gray, 1.0));
+        let _material = add_material(assets, FLOOR, matte(gray, 1.0));
         let mut scene = dark_scene();
         scene.camera.world_origin = WorldPosition::new(0.0, 2.0, 0.0);
         scene.camera.forward = -Vec3::UP;
@@ -311,7 +312,7 @@ fn occlusion_takes_less_light_from_a_bright_floor_than_from_a_dark_one() {
         ];
         let [with, without] = [true, false].map(|occlusion| {
             scene.post_process.ambient_occlusion.enabled = occlusion;
-            let picture = draw(&mut renderer, &assets, &scene, 32);
+            let picture = draw(&mut renderer, assets, &scene, 32);
             mean_luma(&picture, 164..176, 0..240).powf(2.2)
         });
         with / without
@@ -329,7 +330,7 @@ fn a_wall_that_reaches_past_a_light_keeps_its_shadow() {
         return;
     };
     let assets = engine_assets();
-    let _material = add_material(&assets, "engine://test/gray", matte(0.75, 0.8));
+    let _material = add_material(assets, "engine://test/gray", matte(0.75, 0.8));
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::new(0.0, 2.6, -7.2);
     scene.camera.forward = Vec3::new(0.0, -0.3, 1.0).normalize();
@@ -351,7 +352,7 @@ fn a_wall_that_reaches_past_a_light_keeps_its_shadow() {
     let [shadowed, open] = [true, false].map(|cast_shadows| {
         light.cast_shadows = cast_shadows;
         scene.local_lights = vec![light.clone()];
-        draw(&mut renderer, &assets, &scene, 8)
+        draw(&mut renderer, assets, &scene, 8)
     });
     // The camera looks back, so the floor behind the wall is on the right.
     let behind = |picture| mean_luma(picture, 170..230, 130..200);
@@ -366,7 +367,7 @@ fn a_hundred_lights_all_shine() {
         return;
     };
     let assets = engine_assets();
-    let _material = add_material(&assets, "engine://test/gray", matte(0.75, 0.8));
+    let _material = add_material(assets, "engine://test/gray", matte(0.75, 0.8));
     let mut scene = dark_scene();
     scene.camera.world_origin = WorldPosition::new(0.0, 10.0, 0.0);
     scene.camera.forward = -Vec3::UP;
@@ -386,7 +387,7 @@ fn a_hundred_lights_all_shine() {
         )
     };
     scene.local_lights = grid.clone().map(light_at).collect();
-    let picture = draw(&mut renderer, &assets, &scene, 4);
+    let picture = draw(&mut renderer, assets, &scene, 4);
     for (column, row) in grid {
         let (x, y) = (52 + column * 24, 12 + row * 24);
         let light = mean_luma(&picture, x - 1..x + 1, y - 1..y + 1);
@@ -447,7 +448,7 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
         return;
     };
     let assets = engine_assets();
-    let _material = add_material(&assets, "engine://test/asphalt", matte(0.3, 0.8));
+    let _material = add_material(assets, "engine://test/asphalt", matte(0.3, 0.8));
     let mut scene = dark_scene();
     // The sun stands low in front of the camera, so the middle of the picture faces its mirror direction.
     let (rise, ahead) = 30.0_f32.to_radians().sin_cos();
@@ -471,7 +472,7 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
     }];
     let mut light_at = |wetness_ratio| {
         scene.decals[0].wetness_ratio = wetness_ratio;
-        let picture = draw(&mut renderer, &assets, &scene, 4);
+        let picture = draw(&mut renderer, assets, &scene, 4);
         let glare = mean_luma(&picture, 159..161, 119..121);
         let side = mean_luma(&picture, 19..21, 209..211);
         (glare, side)
@@ -488,5 +489,78 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
     let puddle = light_at(1.0);
     assert!(puddle.0 > dry.0, "{puddle:?}, {dry:?}");
     assert!(puddle.1 < dry.1, "{puddle:?}, {dry:?}");
+    assert_no_complaints();
+}
+
+/// The share of an even light that GGX microfacets of roughness 1 reflect once: the height-correlated Smith form and
+/// Schlick's Fresnel, summed over the hemisphere. At roughness 1 the facets point everywhere alike (D = 1 / pi).
+fn reflected_once_at_full_roughness(reflectance: f64, n_dot_v: f64) -> f64 {
+    const STEPS: u32 = 400;
+    let view_x = (1.0 - n_dot_v * n_dot_v).sqrt();
+    let middle = |step: u32| (f64::from(step) + 0.5) / f64::from(STEPS);
+    let from_height = |n_dot_l: f64| {
+        let light_radius = (1.0 - n_dot_l * n_dot_l).sqrt();
+        let reflected = |column| {
+            let azimuth = TAU * middle(column);
+            let v_dot_l = view_x * light_radius * azimuth.cos() + n_dot_v * n_dot_l;
+            let v_dot_h = f64::midpoint(1.0, v_dot_l).sqrt();
+            let fresnel = reflectance + (1.0 - reflectance) * (1.0 - v_dot_h).powi(5);
+            let visibility = 0.5 / (n_dot_l + n_dot_v);
+            fresnel * visibility * n_dot_l / PI
+        };
+        (0..STEPS).map(reflected).sum::<f64>()
+    };
+    let sum: f64 = (0..STEPS).map(|row| from_height(middle(row))).sum();
+    sum * TAU / f64::from(STEPS * STEPS)
+}
+
+#[test]
+fn a_rough_metal_seen_at_a_shallow_angle_reflects_as_much_sky_as_its_microfacets_do() {
+    const METAL: &str = "engine://test/metal";
+    const REFLECTANCE: f32 = 0.3;
+    const N_DOT_V: f32 = 0.1;
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let metal = MaterialRecord {
+        metallic: 1.0,
+        roughness: 1.0,
+        ..Default::default()
+    };
+    let _metal = add_material(engine_assets(), METAL, metal);
+    let mut scene = dark_scene();
+    scene.camera.world_origin = WorldPosition::new(0.0, 1.0, 0.0);
+    scene.camera.forward = Vec3::new(0.0, -N_DOT_V, -(1.0 - N_DOT_V * N_DOT_V).sqrt());
+    scene.camera.projection = Projection::Perspective {
+        fov_y_radians: 5.0_f32.to_radians(),
+    };
+    scene.environment.sky_intensity = 1.0;
+    let floor = WorldPosition::new(0.0, -0.5, 0.0);
+    scene.objects = vec![solid_box(floor, Vec3::new(200.0, 1.0, 200.0), METAL)];
+    let mut luma_of = |reflectance, compensation_ev| {
+        scene.objects[0].tint_color = Vec3::splat(reflectance).extend(1.0);
+        scene.post_process.exposure_compensation_ev = compensation_ev;
+        let picture = draw(&mut renderer, engine_assets(), &scene, 3);
+        mean_luma(&picture, 156..164, 116..124)
+    };
+    let floor = luma_of(REFLECTANCE, 0.0);
+    assert!(floor > 0.2 && floor < 0.8, "{floor}");
+    // White metal reflects everything, so the exposure that shows it as bright as the floor tells the floor's share.
+    let (mut dark_ev, mut bright_ev) = (-4.0, 0.0);
+    for _ in 0..10 {
+        let middle_ev = f32::midpoint(dark_ev, bright_ev);
+        if luma_of(1.0, middle_ev) < floor {
+            dark_ev = middle_ev;
+        } else {
+            bright_ev = middle_ev;
+        }
+    }
+    let reflected = f64::from(f32::midpoint(dark_ev, bright_ev)).exp2();
+    let once = reflected_once_at_full_roughness(REFLECTANCE.into(), N_DOT_V.into());
+    // Light that bounces between the facets first adds a little.
+    assert!(
+        reflected > once * 0.98 && reflected < once * 1.15,
+        "{reflected}, {once}"
+    );
     assert_no_complaints();
 }

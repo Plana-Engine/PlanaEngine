@@ -36,6 +36,7 @@ mod textures;
 mod transparent_order;
 mod ui_textures;
 mod uploads;
+mod wind;
 
-pub use renderer::{Picture, Renderer};
+pub use renderer::{FrameCounts, Picture, Renderer};
 pub use ui_textures::SCENE_PICTURE;

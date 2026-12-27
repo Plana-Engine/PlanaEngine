@@ -29,6 +29,7 @@ use crate::passes::particles::{ParticleSource, Particles, transparent_items};
 use crate::passes::precipitation::{Precipitation, falling_drops};
 use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
+use crate::passes::rect_light_visibility::{RectLightVisibility, RectLightVisibilityTargets};
 use crate::passes::reflection_probes::{CaptureInputs, ReflectionProbeCounts, ReflectionProbes};
 use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
 use crate::passes::screen_reflections::{
@@ -53,6 +54,7 @@ use crate::shadow_cascades::ShadowCascades;
 use crate::transparent_order::{TransparentRun, transparent_runs};
 use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 use crate::uploads::Urgency;
+use crate::wind::BlowingWind;
 
 /// Images in the size of the view.
 struct Targets {
@@ -61,6 +63,8 @@ struct Targets {
     /// How far particles bend the view.
     shift: TargetTexture,
     sun_visibility: SunVisibilityTargets,
+    /// Once there is such a light.
+    rect_light_visibility: Option<RectLightVisibilityTargets>,
     gi_lookup: TargetTexture,
     occlusion: ScreenOcclusionTargets,
     reflections: ScreenReflectionTargets,
@@ -74,6 +78,7 @@ impl Targets {
             surfaces: SurfaceTargets::new(gpu, size),
             shift: gpu.target("particle shift", size, SHIFT_FORMAT),
             sun_visibility: SunVisibilityTargets::new(gpu, size),
+            rect_light_visibility: None,
             gi_lookup: ProbeGi::lookup_target(gpu, size),
             occlusion: ScreenOcclusionTargets::new(gpu, size),
             reflections: ScreenReflectionTargets::new(size),
@@ -96,6 +101,18 @@ pub struct Picture {
     pub rgba8: Vec<u8>,
 }
 
+/// How much there was to do in a frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameCounts {
+    pub instances: u32,
+    /// Of meshes that stand in the scene many times, those near enough to be seen.
+    pub mesh_copies: u32,
+    /// Moved by bones and morph targets.
+    pub deformed_vertices: u32,
+    /// Structures for rays, without those that only follow a new pose.
+    pub built_ray_meshes: u32,
+}
+
 /// What the next frame of the same view goes on from.
 #[derive(Clone, Copy)]
 struct LastFrame {
@@ -108,6 +125,7 @@ struct LastFrame {
 struct RayPasses {
     scene: SceneRays,
     sun_visibility: SunVisibility,
+    rect_light_visibility: RectLightVisibility,
     probe_gi: ProbeGi,
 }
 
@@ -116,6 +134,7 @@ impl RayPasses {
         Ok(Self {
             scene: SceneRays::new(gpu)?,
             sun_visibility: SunVisibility::new(gpu)?,
+            rect_light_visibility: RectLightVisibility::new(gpu)?,
             probe_gi: ProbeGi::new(gpu)?,
         })
     }
@@ -166,6 +185,8 @@ pub struct Renderer {
     /// The window of the tools, once they draw one.
     window: Option<TargetTexture>,
     last_frame: Option<LastFrame>,
+    frame_counts: FrameCounts,
+    wind: BlowingWind,
     settled_light: SettledLight,
 }
 
@@ -204,6 +225,8 @@ impl Renderer {
             targets: Targets::new(&gpu, (1, 1)),
             window: None,
             last_frame: None,
+            frame_counts: FrameCounts::default(),
+            wind: BlowingWind::default(),
             settled_light: SettledLight::default(),
             gpu,
         })
@@ -321,10 +344,15 @@ impl Renderer {
         };
         let resolution = self.sun_shadows.resolution();
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
-        let traces_sun =
-            self.rays.is_some() && traces_shadows(scene) && scene.environment.sun_intensity > 0.0;
+        let traces_shadows = self.rays.is_some() && traces_shadows(scene);
+        let traces_sun = traces_shadows && scene.environment.sun_intensity > 0.0;
+        let traces_rect_lights =
+            traces_shadows && RectLightVisibility::is_wanted(&scene.local_lights);
+        let traces_reflections = self.rays.is_some() && ScreenReflections::is_wanted(scene);
+        // Those to the sun hit only what throws a shadow into the picture.
+        let rays_go_anywhere = traces_rect_lights || traces_reflections;
         let rays_hit_characters =
-            traces_sun && scene.environment.sun_intensity_below_clouds() > 0.0;
+            rays_go_anywhere || traces_sun && scene.environment.sun_intensity_below_clouds() > 0.0;
         self.assets.begin_frame(&scene.material_overrides);
         let mut slots = SlotFinder {
             assets: &mut self.assets,
@@ -349,7 +377,7 @@ impl Renderer {
                     .iter()
                     .map(|light| Frustum::new(&light.view_projection))
                     .collect(),
-                reaches_everything: rays_hit_characters || !scene.post_process.gpu_culling_enabled,
+                reaches_everything: rays_go_anywhere || !scene.post_process.gpu_culling_enabled,
             },
             manager,
         };
@@ -400,8 +428,29 @@ impl Renderer {
 
         let mut singles = instances.singles.iter();
         let looks_behind = singles.any(|draw| draw.is_transparent && draw.custom_shader.is_some());
-        let traces_sun = traces_sun && !instances.data.is_empty();
+        let copies = instances
+            .data
+            .iter()
+            .filter(|one| one.first_copy != u32::MAX);
+        self.frame_counts = FrameCounts {
+            instances: instances.data.len() as u32,
+            mesh_copies: copies.map(|group| group.copy_count).sum(),
+            deformed_vertices: moved_count,
+            built_ray_meshes: 0,
+        };
+        let has_objects = !instances.data.is_empty();
+        let traces_sun = traces_sun && has_objects;
+        let traces_rect_lights = traces_rect_lights && has_objects;
+        let reflected_picture = self
+            .targets
+            .post_process
+            .last_picture()
+            .filter(|_| ScreenReflections::is_wanted(scene));
+        let traces_reflections = traces_reflections && reflected_picture.is_some();
         let mut globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
+        self.wind.blow(&scene.wind, !first_frame);
+        self.wind.fill(&scene.wind, &mut globals);
+        globals.rays_miss_casters = u32::from(instances.has_copies_with_shadows);
         let mut needed_light_frames = 0;
         if let Some(rays) = self.rays.as_mut().filter(|_| ProbeGi::is_wanted(scene)) {
             globals.gi_volume_count = rays.probe_gi.place(gpu, &mut encoder, scene, &camera);
@@ -414,11 +463,15 @@ impl Renderer {
         let (mut ray_scene, ray_passes) = self
             .rays
             .as_mut()
-            .filter(|_| traces_sun || has_gi)
-            .map(|rays| (&mut rays.scene, (&rays.sun_visibility, &rays.probe_gi)))
+            .filter(|_| traces_sun || traces_rect_lights || traces_reflections || has_gi)
+            .map(|rays| {
+                let shadows = (&rays.sun_visibility, &rays.rect_light_visibility);
+                (&mut rays.scene, (shadows, &rays.probe_gi))
+            })
             .unzip();
-        let probe_gi = ray_passes.map(|(_, probe_gi)| probe_gi).filter(|_| has_gi);
-        let looks_up_gi = has_gi && !instances.data.is_empty();
+        let (shadow_rays, probe_gi) = ray_passes.unzip();
+        let probe_gi = probe_gi.filter(|_| has_gi);
+        let looks_up_gi = has_gi && has_objects;
         self.light_buffers
             .write(gpu, &camera, &lights, &decals, &mut globals);
         self.sky_cover.fill(&mut globals);
@@ -437,14 +490,10 @@ impl Renderer {
             &mut globals,
         );
         globals.has_sun_visibility = u32::from(traces_sun);
+        globals.has_rect_light_diffuse = u32::from(traces_rect_lights);
         globals.has_gi_lookup = u32::from(looks_up_gi);
         let has_occlusion = ScreenOcclusion::is_wanted(scene);
         globals.has_screen_occlusion = u32::from(has_occlusion);
-        let reflected_picture = self
-            .targets
-            .post_process
-            .last_picture()
-            .filter(|_| ScreenReflections::is_wanted(scene));
         globals.has_screen_reflection = u32::from(reflected_picture.is_some());
         let glass: Vec<_> = runs
             .iter()
@@ -463,8 +512,12 @@ impl Renderer {
         self.buffers.globals.write(gpu, &[globals]);
         self.buffers.instances.write(gpu, &instances.data);
         let instance_buffer = &self.buffers.instances.buffer;
+        if let Some(ray_scene) = &mut ray_scene {
+            ray_scene.place(gpu, &self.assets.geometry, &instances, rays_hit_characters);
+        }
+        let ray_instances = ray_scene.as_deref().map(SceneRays::instances);
         self.particles
-            .record_meshes(gpu, &mut encoder, instance_buffer)?;
+            .record_meshes(gpu, &mut encoder, instance_buffer, ray_instances)?;
 
         let mut of_scene = vec![
             ("Globals", (&self.buffers.globals.buffer).into()),
@@ -557,21 +610,18 @@ impl Renderer {
         };
         let targets = &self.targets.surfaces;
         let mut commands = Vec::new();
-        if let (Some(ray_scene), Some((sun, probe_gi))) = (&mut ray_scene, ray_passes) {
-            let built = ray_scene.record(
-                gpu,
-                &mut encoder,
-                &self.assets.geometry,
-                &instances,
-                rays_hit_characters,
-            )?;
+        if let (Some(ray_scene), Some((sun, _))) = (&mut ray_scene, shadow_rays) {
+            let built = ray_scene.build(gpu, &mut encoder, &self.assets.geometry)?;
+            self.frame_counts.built_ray_meshes = ray_scene.built_count;
             let next = gpu
                 .device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
             commands.extend([std::mem::replace(&mut encoder, next).finish(), built]);
             before_view.rays =
                 Some(ray_scene.group(gpu, sun.trace_pipeline(), &self.assets.geometry)?);
-            if has_gi && !self.settled_light.is_settled(needed_light_frames) {
+            if let Some(probe_gi) = probe_gi
+                && !self.settled_light.is_settled(needed_light_frames)
+            {
                 probe_gi.record(gpu, &mut encoder, &before_view)?;
             }
         }
@@ -594,7 +644,7 @@ impl Renderer {
         }
         self.surfaces
             .record_depth(&mut encoder, &before_view, &draws, targets);
-        if let Some((sun, _)) = ray_passes.filter(|_| traces_sun) {
+        if let Some((sun, _)) = shadow_rays.filter(|_| traces_sun) {
             let own = &self.targets.sun_visibility;
             sun.record(gpu, &mut encoder, &before_view, &view, depth, own)?;
             lighting.push(("SunVisibility", own.finished().into()));
@@ -606,9 +656,26 @@ impl Renderer {
             lighting.push(("ScreenOcclusion", (&own.finished.read_view).into()));
         }
         let normal_roughness = &targets.normal_roughness.read_view;
-        if reflected_picture.is_some() || looks_up_gi {
+        if reflected_picture.is_some() || looks_up_gi || traces_rect_lights {
             self.surfaces
                 .record_normal_roughness(&mut encoder, &before_view, &draws, targets);
+        }
+        if let Some((_, rect_lights)) = shadow_rays.filter(|_| traces_rect_lights) {
+            let own = self
+                .targets
+                .rect_light_visibility
+                .get_or_insert_with(|| RectLightVisibilityTargets::new(gpu, size));
+            rect_lights.record(
+                gpu,
+                &mut encoder,
+                &before_view,
+                &view,
+                depth,
+                normal_roughness,
+                own,
+            )?;
+            lighting.push(("RectLightDiffuse", own.diffuse().into()));
+            lighting.push(("RectLightSpecular", own.specular().into()));
         }
         if let Some(gi) = probe_gi.filter(|_| looks_up_gi) {
             let target = &self.targets.gi_lookup;
@@ -844,6 +911,11 @@ impl Renderer {
     }
 
     /// Of the last frame.
+    /// Of the last frame.
+    pub fn frame_counts(&self) -> FrameCounts {
+        self.frame_counts
+    }
+
     pub fn reflection_probe_counts(&self) -> ReflectionProbeCounts {
         self.reflection_probes.counts()
     }

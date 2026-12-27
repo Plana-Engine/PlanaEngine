@@ -36,11 +36,18 @@ impl log::Log for ComplaintLogger {
 }
 
 /// Of the engine itself, no game.
-pub fn engine_assets() -> AssetManager {
+pub fn make_assets() -> AssetManager {
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let mut files = FileSystem::default();
     files.mount_folder("engine", &content, 0, Access::ReadOnly);
     AssetManager::new(Arc::new(files))
+}
+
+/// For the renderer that all tests share: it takes a material that another test made anew only from where it got the
+/// one before.
+pub fn engine_assets() -> &'static AssetManager {
+    static ASSETS: LazyLock<AssetManager> = LazyLock::new(make_assets);
+    &ASSETS
 }
 
 /// The renderer that all tests share in turn, as it takes seconds to open. It knows nothing of the pictures before.
@@ -53,7 +60,7 @@ pub fn open_renderer() -> Option<MutexGuard<'static, Renderer>> {
     Some(renderer)
 }
 
-/// Of its own, for tests that depend on what light probes keep from frame to frame.
+/// Of its own, for tests that depend on what light probes keep from frame to frame. It needs `make_assets`.
 pub fn make_renderer() -> Option<Renderer> {
     static LOGGER: ComplaintLogger = ComplaintLogger;
     if log::set_logger(&LOGGER).is_ok() {
@@ -238,7 +245,7 @@ pub fn assert_draws(scene: &RenderScene, name: &str) {
     };
     let assets = engine_assets();
     for _ in 0..3 {
-        renderer.draw(scene, &assets, (640, 360)).unwrap();
+        renderer.draw(scene, assets, (640, 360)).unwrap();
     }
     assert_looks_like(&renderer.read_picture().unwrap(), name);
     assert_no_complaints();
