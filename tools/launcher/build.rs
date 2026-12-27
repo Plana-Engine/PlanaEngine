@@ -4,7 +4,7 @@ fn main() {
     if std::env::var("CARGO_CFG_WINDOWS").is_err() {
         return;
     }
-    let windows = "../../cmake/windows";
+    let windows = "../../engine/launch/windows";
     winresource::WindowsResource::new()
         .set_icon(&format!("{windows}/plana.ico"))
         .set_manifest_file(&format!("{windows}/utf8_code_page.manifest"))

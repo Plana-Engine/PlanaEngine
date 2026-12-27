@@ -73,6 +73,8 @@ pub struct FieldFlags {
 pub trait FieldValue: Sized {
     const KIND: FieldKind;
     const ELEMENT_KIND: FieldKind = FieldKind::I32;
+    /// How an `Option` of it writes `None`: as an empty text, which is no value of this type, or as null.
+    const NONE_IS_EMPTY_TEXT: bool = false;
     fn to_json(&self, filter: FieldFilter) -> Json;
     /// `filter` says which fields of a value inside this one may be named.
     fn from_json(value: &Json, filter: FieldFilter) -> Result<Self>;
@@ -602,6 +604,7 @@ impl FieldValue for String {
 
 impl FieldValue for StringId {
     const KIND: FieldKind = FieldKind::StringId;
+    const NONE_IS_EMPTY_TEXT: bool = true;
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(self.text())
     }
@@ -791,20 +794,26 @@ impl<T: FieldValue> FieldValue for BTreeMap<StringId, T> {
 impl<T: FieldValue + Default> FieldValue for Option<T> {
     const KIND: FieldKind = T::KIND;
     fn to_json(&self, filter: FieldFilter) -> Json {
-        self.as_ref()
-            .map_or(Json::Null, |value| value.to_json(filter))
+        match self {
+            Some(value) => value.to_json(filter),
+            None if T::NONE_IS_EMPTY_TEXT => Json::from(""),
+            None => Json::Null,
+        }
     }
     fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
-        if value.is_null() {
+        if value.is_null() || (T::NONE_IS_EMPTY_TEXT && value.as_str() == Some("")) {
             Ok(None)
         } else {
             T::from_json(value, filter).map(Some)
         }
     }
     fn schema() -> Json {
+        if T::NONE_IS_EMPTY_TEXT {
+            return T::schema();
+        }
         json_object! { "anyOf": vec![T::schema(), json_object! { "type": "null" }] }
     }
     fn value_when_set() -> Option<Json> {
-        Some(T::default().to_json(FieldFilter::Saved))
+        (!T::NONE_IS_EMPTY_TEXT).then(|| T::default().to_json(FieldFilter::Saved))
     }
 }

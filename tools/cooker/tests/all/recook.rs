@@ -190,7 +190,7 @@ impl Session {
             floor,
             Collider {
                 shape: ColliderShapeKind::StaticTriangleMesh,
-                mesh_asset_path: MeshPath::from_text(FLOOR),
+                mesh_asset_path: Some(MeshPath::from_text(FLOOR)),
                 ..Collider::default()
             },
         );
@@ -297,12 +297,12 @@ fn a_changed_model_and_texture_replace_what_is_drawn() {
     let floor = world.spawn("Floor");
     world.insert(floor, Transform::default());
     let mesh = Mesh {
-        mesh_asset_path: MeshPath::from_text(FLOOR),
+        mesh_asset_path: Some(MeshPath::from_text(FLOOR)),
         ..Mesh::default()
     };
     world.insert(floor, mesh);
     let material = MaterialOverride {
-        material_asset_path: MaterialPath::from_text(PAINTED),
+        material_asset_path: Some(MaterialPath::from_text(PAINTED)),
         ..MaterialOverride::default()
     };
     world.insert(floor, material);

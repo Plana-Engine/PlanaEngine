@@ -269,7 +269,7 @@ impl Runtime {
         Ok(edits.collect_with_save_dependencies(&file.root, entities))
     }
 
-    /// The prefab files that a save of these edits writes.
+    /// The prefab files that a save of these edits writes; none where the save fails, which tells why.
     pub fn prefab_files_of_save(&self, mut edits: SceneEditSet) -> Vec<PrefabPath> {
         let changes = take_prefab_file_changes(&self.world, &*self.files, &mut edits);
         let changes = changes.unwrap_or_default();

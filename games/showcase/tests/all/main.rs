@@ -44,10 +44,7 @@ impl DerefMut for Level {
 
 /// The levels look only at the item, not at the list it is in.
 fn row(item: u32) -> UiRowPlace {
-    UiRowPlace {
-        list: StringId::default(),
-        item,
-    }
+    UiRowPlace { list: None, item }
 }
 
 fn cook_characters_and_water() {

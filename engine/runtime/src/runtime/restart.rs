@@ -107,8 +107,8 @@ impl Runtime {
             path,
             text,
             root: scene,
-        } = if contents.scene.is_set() {
-            self.read_scene(contents.scene.as_str())?
+        } = if let Some(scene) = &contents.scene {
+            self.read_scene(scene.as_str())?
         } else {
             SceneFile {
                 path: None,
@@ -196,8 +196,8 @@ impl Runtime {
         )?;
         load_tuning_files(&mut trial, &*self.files)?;
         let contents = save_game_from_json(saved, &trial, SaveScope::FastRestart)?;
-        if contents.scene.is_set() {
-            let scene = self.read_scene(contents.scene.as_str())?;
+        if let Some(scene) = &contents.scene {
+            let scene = self.read_scene(scene.as_str())?;
             load_scene(&mut trial, &scene.root).context("scene")?;
         }
         Ok(())

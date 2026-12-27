@@ -4,7 +4,7 @@ fn main() {
     if std::env::var("CARGO_CFG_WINDOWS").is_err() {
         return;
     }
-    let windows = "../../cmake/windows";
+    let windows = "windows";
     println!("cargo::rerun-if-changed={windows}");
     // For no program by name: only a library that this crate names reaches the programs that link it.
     let no_programs = std::iter::empty::<&str>();

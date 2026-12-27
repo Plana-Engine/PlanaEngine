@@ -71,7 +71,7 @@ impl ButtonLooks<'_> {
             return None;
         }
         let style = self.styles.text_inputs.get(&input.style)?;
-        Some(style.placeholder).filter(|style| !style.is_empty())
+        Some(style.placeholder)
     }
 
     /// The dropdown of each option that is chosen.
@@ -101,7 +101,7 @@ type ShownTexts<'w> = Query<
 fn find_chosen_texts(
     looks: &ButtonLooks,
     texts: &ShownTexts,
-) -> FxHashMap<EntityId, (StringId, UiTextArgs)> {
+) -> FxHashMap<EntityId, (Option<StringId>, UiTextArgs)> {
     let chosen = looks.chosen_options();
     if chosen.is_empty() {
         return FxHashMap::default();
@@ -132,11 +132,11 @@ pub(crate) fn update_button_looks(
             continue;
         };
         if let Some(style) = looks.placeholder_style(parent) {
-            shown.style = style;
-        } else if text.style.is_empty()
+            shown.style = Some(style);
+        } else if text.style.is_none()
             && let Some(look) = looks.look_of(parent)
         {
-            shown.style = look.text;
+            shown.style = Some(look.text);
         }
         if let Some((key, args)) = chosen.get(&parent)
             && (text.key != *key || text.args != *args)

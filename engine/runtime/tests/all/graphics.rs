@@ -61,7 +61,7 @@ pub fn open_with(
     let ball = play.world.spawn("Ball");
     play.world.insert(ball, at(0.0, 1.0, 0.0));
     let mesh = Mesh {
-        mesh_asset_path: MeshPath::from_text("engine://primitives/sphere"),
+        mesh_asset_path: Some(MeshPath::from_text("engine://primitives/sphere")),
         ..Mesh::default()
     };
     play.world.insert(ball, mesh);
@@ -288,7 +288,7 @@ fn surface_code_of_the_game_is_drawn_and_so_is_its_next_version() {
     let _material = play.assets().add_made(MATERIAL, material);
     let ball = play.world.find_by_name("Ball").unwrap();
     let glowing = MaterialOverride {
-        material_asset_path: MaterialPath::from_text(MATERIAL),
+        material_asset_path: Some(MaterialPath::from_text(MATERIAL)),
         ..MaterialOverride::default()
     };
     play.world.insert(ball, glowing);

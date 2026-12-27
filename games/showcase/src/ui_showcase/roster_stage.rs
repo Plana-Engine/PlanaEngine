@@ -152,7 +152,7 @@ fn greet_hero(
         if is_on_stage && !greeting.on_stage {
             actions.send(AnimationActionRequest {
                 target: entities.make_ref(entity),
-                state_name: greeting.state_name,
+                state_name: Some(greeting.state_name),
             });
         }
         greeting.on_stage = is_on_stage;

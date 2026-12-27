@@ -30,7 +30,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-INCLUDE_PREFIXES = ("content/", "games/", "tests/content/")
+INCLUDE_PREFIXES = ("content/", "games/", "tools/playtest/content/")
 EXCLUDE_PREFIXES = ("content/local/",)
 
 MIN_FIXED_EXPONENT = -5

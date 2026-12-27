@@ -35,7 +35,7 @@ fn a_key_goes_on_the_ring_once_and_opens_only_its_own_door() {
     assert_eq!(plain.apply(close, None), None);
 
     let with_key = |key| Door {
-        required_key: id(key),
+        required_key: Some(id(key)),
         ..Door::default()
     };
     let mut kitchen = with_key("access_card");
@@ -74,7 +74,7 @@ fn keys_and_memos_have_a_text_in_the_string_table() {
 
 #[test]
 fn the_state_of_the_chaser_sets_its_pace_and_whether_it_opens_a_hiding_spot() {
-    let states = ["chase", "search", "patrol", ""].map(|state| ChaserState::of(id(state)));
+    let states = ["chase", "search", "patrol", ""].map(|state| ChaserState::of(Some(id(state))));
     let [chase, search, patrol, unset] = states;
     assert_eq!(
         (chase, search, patrol, unset),

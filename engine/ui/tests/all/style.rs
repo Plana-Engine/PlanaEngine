@@ -126,8 +126,11 @@ fn the_click_sound_of_a_button_style_is_a_sound_cue_path() {
         &with_sound("game://audio/click.soundcue.json"),
     ]);
     let sound = |name| &styles.buttons[&id(name)].click_sound;
-    assert_eq!(sound("clicky").as_str(), "game://audio/click.soundcue.json");
-    assert_eq!(sound("button").as_str(), "");
+    assert_eq!(
+        sound("clicky").as_deref(),
+        Some("game://audio/click.soundcue.json")
+    );
+    assert_eq!(sound("button").as_deref(), None);
     let wrong = with_sound("game://audio/click.wav");
     let (_, problems) = read_over(&[ENGINE_STYLES, &wrong], &UiStyles::default());
     assert!(

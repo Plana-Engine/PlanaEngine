@@ -144,7 +144,7 @@ impl Room {
     }
     pub fn add_ambient(&mut self, entity: EntityId, cue: &str) {
         let sound = AmbientSound {
-            cue: SoundCuePath::from_text(cue),
+            cue: Some(SoundCuePath::from_text(cue)),
             ..AmbientSound::default()
         };
         self.world.insert(entity, sound);
@@ -230,7 +230,7 @@ fn an_entity_with_a_footstep_sound_is_heard_on_each_footstep_of_its_animation() 
     let mut room = Room::new();
     let walker = room.spawn_at(0.0, 0.0, 0.0);
     let sound = FootstepSound {
-        cue: SoundCuePath::from_text(BLIP),
+        cue: Some(SoundCuePath::from_text(BLIP)),
     };
     room.world.insert(walker, sound);
     let source = room.reference(walker);
@@ -349,7 +349,7 @@ fn an_ambient_sound_loops_while_it_is_heard_or_plays_once_every_interval() {
 
     let pipe = room.spawn_at(0.0, 0.0, 10.0);
     let drip = AmbientSound {
-        cue: SoundCuePath::from_text(BLIP),
+        cue: Some(SoundCuePath::from_text(BLIP)),
         looping: false,
         min_interval_sec: 0.5,
         max_interval_sec: 0.5,
@@ -545,7 +545,7 @@ fn rain_is_heard_and_muffled_under_a_roof() {
         rain_per_hour_mm: 6.0,
         ..Weather::default()
     };
-    room.world.insert(weather, raining.clone());
+    room.world.insert(weather, raining);
     let heard = |room: &Room, key| {
         let sounds = room.world.service::<WeatherSounds>().unwrap();
         number(&sounds.inspect(), key)

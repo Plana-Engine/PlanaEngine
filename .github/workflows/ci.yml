@@ -211,7 +211,7 @@ jobs:
       - *checkout
       - *toolchain
 
-      # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (cmake/Sdl.cmake), and
+      # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (engine/platform/sdl.cmake), and
       # the tests of windows skip themselves; xvfb is their screen.
       - &linux-packages
         name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
@@ -267,7 +267,7 @@ jobs:
       fail-fast: false
       matrix:
         # scripts/ci/test.sh says what is in each.
-        part: [renderer, looks, runtime, rest]
+        part: [renderer, light, looks, levels, runtime, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -415,7 +415,7 @@ jobs:
       fail-fast: false
       matrix:
         # Mesa keeps no compiled shaders on Windows, so the parts that draw take half an hour each.
-        part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["renderer", "looks", "runtime", "rest"]' || '["all"]') }}
+        part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["renderer", "light", "looks", "levels", "runtime", "rest"]' || '["all"]') }}
     runs-on: windows-2025
     timeout-minutes: 120
     permissions:
@@ -436,6 +436,11 @@ jobs:
         if: env.DRAWING == 'true'
         shell: pwsh
         run: ./scripts/ci/install_software_vulkan.ps1
+
+      # The levels that are drawn have videos to cook.
+      - name: Install ffmpeg
+        if: env.DRAWING == 'true'
+        run: choco install ffmpeg --yes --no-progress
 
       - name: Test
         shell: bash

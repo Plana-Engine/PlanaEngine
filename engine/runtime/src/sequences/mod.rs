@@ -17,7 +17,7 @@ use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::angle::Degrees;
 use plana_core::asset_path::SequencePath;
 use plana_core::error::Result;
-use plana_core::math::{Quat, Vec3, normalize_or_identity, quat_from_pitch_yaw_roll_deg};
+use plana_core::math::{Quat, Vec3, quat_from_pitch_yaw_roll_deg};
 use plana_core::string_id::StringId;
 use plana_platform::file_system::FileSystem;
 use plana_platform::json_library::JsonLibrary;
@@ -44,7 +44,7 @@ use crate::sounds::Audio;
 /// What one entity plays, and the clips of its tracks.
 #[derive(Default)]
 struct OpenSequence {
-    path: SequencePath,
+    path: Option<SequencePath>,
     description: Option<Arc<SequenceDescription>>,
     tracks: Vec<OpenTrack>,
 }
@@ -92,7 +92,7 @@ pub struct TrackSpan {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrackInfo {
-    pub name: StringId,
+    pub name: Option<StringId>,
     pub track_type: TrackType,
     /// One per shot, from cut to cut, for the camera; otherwise the clip or the sound.
     pub spans: Vec<TrackSpan>,
@@ -116,15 +116,15 @@ impl SequenceService {
     }
 
     pub fn get_or_load(&mut self, path: &SequencePath) -> Option<Arc<SequenceDescription>> {
-        path.is_set()
-            .then(|| self.sequences.get_or_load(path.as_str(), &*self.files))?
+        self.sequences.get_or_load(path.as_str(), &*self.files)
     }
 
     /// Whether a cutscene that runs keeps the input from the players.
     pub fn locks_player_input(&self, world: &World) -> bool {
         let players = world.query::<(&SequencePlayer, &SequencePlayerRuntime)>();
         players.iter().any(|(player, run)| {
-            let description = self.sequences.find(player.sequence.as_str());
+            let description =
+                (player.sequence.as_ref()).and_then(|path| self.sequences.find(path.as_str()));
             run.is_running() && description.is_some_and(|sequence| sequence.lock_player_input)
         })
     }
@@ -306,10 +306,13 @@ fn play_sequences(
         let play = plays.get(&entity);
         let was_at_end = run.at_end;
         service.step(entity, player, run, anchor, play, &time, &mut stage);
-        if run.at_end && (!was_at_end || play.is_some()) {
+        if run.at_end
+            && (!was_at_end || play.is_some())
+            && let Some(sequence) = &player.sequence
+        {
             finished.write(SequenceFinishedMessage {
                 player: stage.entities.make_ref(entity),
-                sequence: player.sequence.clone(),
+                sequence: sequence.clone(),
             });
         }
     }
@@ -327,9 +330,10 @@ impl SequenceService {
         time: &FixedTime,
         stage: &mut Stage,
     ) {
-        let description = self.get_or_load(&player.sequence);
+        let path = player.sequence.as_ref();
+        let description = path.and_then(|path| self.get_or_load(path));
         let open = self.open.entry(entity).or_default();
-        open.follow(&player.sequence, description, &mut stage.audio);
+        open.follow(path, description, &mut stage.audio);
         let Some(description) = open.description.clone() else {
             run.clips_ready = false;
             run.clips_loading = false;
@@ -390,7 +394,7 @@ impl OpenSequence {
 
     fn follow(
         &mut self,
-        path: &SequencePath,
+        path: Option<&SequencePath>,
         description: Option<Arc<SequenceDescription>>,
         audio: &mut Audio,
     ) {
@@ -399,11 +403,11 @@ impl OpenSequence {
             (None, None) => true,
             _ => false,
         };
-        if is_same && self.path == *path {
+        if is_same && self.path.as_ref() == path {
             return;
         }
         let track_count = description.as_ref().map_or(0, |new| new.tracks.len());
-        self.path = path.clone();
+        self.path = path.cloned();
         self.description = description;
         audio.close(self.streams());
         self.tracks.clear();
@@ -437,8 +441,8 @@ impl OpenSequence {
             if !open.clip.has_failed() {
                 run.clips_loading = true;
             } else if !std::mem::replace(&mut open.reported_failure, true) {
-                let sequence = &self.path;
-                let name = track.name;
+                let sequence = self.path.as_deref().unwrap_or_default();
+                let name = track.name.map_or("", StringId::text);
                 error!(
                     "Sequence '{sequence}' plays without its track '{name}': the clip '{path}' did not load"
                 );
@@ -491,7 +495,7 @@ fn follow_authored_start(
     run: &mut SequencePlayerRuntime,
 ) {
     if run.sequence != player.sequence {
-        let is_change = run.sequence.is_set();
+        let is_change = run.sequence.is_some();
         let goes_on = is_change && run.playing;
         *run = SequencePlayerRuntime {
             sequence: player.sequence.clone(),
@@ -548,12 +552,13 @@ fn warn_about_unbound_tracks(
     entities: &Entities,
 ) {
     for track in &description.tracks {
-        let bound = player.bindings.get(&track.name);
+        let bound = track.name.and_then(|name| player.bindings.get(&name));
         let is_bound = bound.is_some_and(|bound| entities.resolve(bound).is_some());
         if track.track_type() != TrackType::Audio && !is_bound {
             warn!(
                 "Sequence '{}' track '{}' moves nothing: the player's Bindings link no entity to it",
-                player.sequence, track.name
+                player.sequence.as_deref().unwrap_or_default(),
+                track.name.map_or("", StringId::text)
             );
         }
     }
@@ -580,7 +585,7 @@ impl Stage<'_> {
         moment: Moment,
         run: &mut SequencePlayerRuntime,
     ) {
-        let Some(bound) = player.bindings.get(&track.name) else {
+        let Some(bound) = track.name.and_then(|name| player.bindings.get(&name)) else {
             return;
         };
         let Some(entity) = self.entities.resolve(bound) else {
@@ -687,7 +692,7 @@ fn key_light(light: &mut DirectionalLightRuntime, clip: &AnimationClip, time_sec
     if let Some([w, x, y, z]) = rotation {
         let rotation = Quat::from_xyzw(x, y, z, w);
         if rotation.dot(rotation) > 1e-8 {
-            light.rotation = normalize_or_identity(rotation);
+            light.rotation = rotation.normalize();
             light.rotation_keyed = true;
         }
     }

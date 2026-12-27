@@ -81,7 +81,7 @@ fn with_two_rigs_the_character_walks_relative_to_the_active_one() {
 #[test]
 fn in_a_scene_without_a_player_start_the_player_controls_nothing() {
     let mut play = Playtest::before_first_tick(Box::new(FirstPersonSample), |config| {
-        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/content");
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/playtest/content");
         config.files.game_content_root = Some(content);
         config.scene = Some("game://scenes/humanoid_showcase.scene.json".to_owned());
     });

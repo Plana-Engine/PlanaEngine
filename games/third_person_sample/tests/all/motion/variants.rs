@@ -98,6 +98,7 @@ impl MotionVariant {
             .context(format!("{}: PlayerComponents", self.id))?;
         if !self.graph_patch.is_empty() {
             let path = session.get::<AnimationGraphPlayer>(player).graph.clone();
+            let path = path.expect("the player plays a graph");
             let mut graph = session.files().read_json(path.as_str())?;
             graph.merge(&self.graph_patch);
             let world = session.world_and_edits().0;
@@ -170,8 +171,8 @@ fn a_variant_sets_the_fields_of_the_player_and_patches_the_graph_it_plays() {
     parse(patched).unwrap().apply(&mut session).unwrap();
     let player = session.player;
     assert_eq!(
-        session.get::<AnimationGraphPlayer>(player).graph.as_str(),
-        GRAPH
+        session.get::<AnimationGraphPlayer>(player).graph.as_deref(),
+        Some(GRAPH)
     );
     assert_eq!(
         session.get::<Animator>(player).transition_half_life_sec,

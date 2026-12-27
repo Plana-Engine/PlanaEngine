@@ -3,7 +3,7 @@ use std::f32::consts::FRAC_PI_2;
 use plana_core::math::{
     Mat3, Mat4, Quat, Vec3, WorldPosition, extract_rotation, normalize_or_identity,
     quat_from_pitch_yaw_roll_deg, rotation_facing, shortest_arc_rotation, smoothing_blend,
-    yaw_forward, yaw_forward_xz, yaw_pitch_forward, yaw_rad_of, yaw_rad_of_xz, yaw_right,
+    yaw_forward, yaw_forward_xz, yaw_rad_of, yaw_rad_of_xz,
 };
 
 use crate::{assert_near, assert_near3};
@@ -28,11 +28,9 @@ fn the_engine_faces_minus_z_with_x_on_its_right_and_y_up() {
 fn a_positive_yaw_turns_left_like_a_rotation_about_up() {
     assert_near3(yaw_forward(0.0), Vec3::NEG_Z, 1e-6);
     assert_near3(yaw_forward(FRAC_PI_2), Vec3::NEG_X, 1e-6);
-    assert_near3(yaw_right(FRAC_PI_2), Vec3::NEG_Z, 1e-6);
     for yaw_rad in [-2.5, -0.4, 0.3, 1.2, 3.0] {
         let turn = Quat::from_axis_angle(Vec3::Y, yaw_rad);
         assert_near3(yaw_forward(yaw_rad), turn * Vec3::NEG_Z, 1e-6);
-        assert_near3(yaw_right(yaw_rad), turn * Vec3::X, 1e-6);
         assert_near(yaw_rad_of(yaw_forward(yaw_rad) * 3.0), yaw_rad, 1e-5);
         let (level, xz) = (yaw_forward(yaw_rad), yaw_forward_xz(yaw_rad));
         assert_eq!((xz.x, xz.y), (level.x, level.z));
@@ -42,10 +40,12 @@ fn a_positive_yaw_turns_left_like_a_rotation_about_up() {
 
 #[test]
 fn a_yaw_and_pitch_face_where_a_transform_with_them_does() {
-    assert!(yaw_pitch_forward(0.0, 0.35).y > 0.0);
+    let raised = quat_from_pitch_yaw_roll_deg(Vec3::new(20.0, 0.0, 0.0));
+    assert!((raised * Vec3::NEG_Z).y > 0.0);
     for (yaw, pitch) in [(0.0, 20.0), (135.0, -40.0), (-60.0, 75.0_f32)] {
         let rotation = quat_from_pitch_yaw_roll_deg(Vec3::new(pitch, yaw, 0.0));
-        let forward = yaw_pitch_forward(f32::to_radians(yaw), pitch.to_radians());
+        let level = yaw_forward(f32::to_radians(yaw)) * pitch.to_radians().cos();
+        let forward = level + Vec3::Y * pitch.to_radians().sin();
         assert_near3(forward, rotation * Vec3::NEG_Z, 1e-6);
     }
 }
