@@ -1,5 +1,5 @@
-use plana_core::math::{Vec3, WorldPosition};
-use plana_render::scene::RenderScene;
+use plana_core::math::{Vec3, Vec4, WorldPosition};
+use plana_render::scene::{DebugLine, RenderScene};
 use plana_render::settings::{AntiAliasingMode, ColorLut, ToneMapOperator};
 
 use crate::pictures::{assert_looks_like, assert_no_complaints, open_renderer, sunlit_shapes};
@@ -123,6 +123,31 @@ fn colors_are_graded_and_mapped_by_tables() {
         }),
         ("tony_mc_mapface", 2, |scene, _| {
             scene.post_process.tone_mapper = ToneMapOperator::TonyMcMapface;
+        }),
+    ]);
+}
+
+#[test]
+fn debug_lines_and_the_outline_of_a_selection_lie_over_the_picture() {
+    assert_frames_look_like([
+        ("debug_lines", 2, |scene, _| {
+            scene.debug_lines = vec![
+                DebugLine {
+                    start: Vec3::new(-2.0, -1.1, -3.6),
+                    end: Vec3::new(2.0, -1.1, -3.7),
+                    color: Vec4::new(0.0, 1.0, 0.0, 1.0),
+                    depth_test: true,
+                },
+                DebugLine {
+                    start: Vec3::new(-2.0, -1.0, -4.2),
+                    end: Vec3::new(2.0, -0.9, -4.2),
+                    color: Vec4::new(1.0, 1.0, 0.0, 1.0),
+                    depth_test: false,
+                },
+            ];
+        }),
+        ("selection", 2, |scene, _| {
+            scene.selected_entity_ids.insert(3);
         }),
     ]);
 }

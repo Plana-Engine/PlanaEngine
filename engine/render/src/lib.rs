@@ -17,5 +17,7 @@ pub mod settings;
 mod shadow_cascades;
 pub mod sky_atmosphere;
 mod textures;
+mod ui_textures;
 
 pub use renderer::{Picture, Renderer};
+pub use ui_textures::SCENE_PICTURE;

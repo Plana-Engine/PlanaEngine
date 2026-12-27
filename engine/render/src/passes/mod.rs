@@ -2,14 +2,17 @@
 
 pub mod bloom;
 pub mod culling;
+pub mod debug_lines;
 pub mod depth_of_field;
 pub mod exposure;
 pub mod motion_blur;
+pub mod selection_outline;
 pub mod shadows;
 pub mod sky_light;
 pub mod surfaces;
 pub mod taa;
 pub mod tone_mapping;
+pub mod ui_overlay;
 
 use plana_core::error::Result;
 use plana_rhi::wgpu;

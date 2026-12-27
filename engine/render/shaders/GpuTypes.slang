@@ -212,12 +212,15 @@ static const u32 GiMaxProbes = 16384u;
 static const u32 GiMaxProbesPerAxis = 64u;
 static const u32 GiAtlasProbesPerRow = 128u;
 
-static const u32 ShapeKindRect = 1u;
-static const u32 ShapeKindSdfText = 2u;
-static const u32 ShapeKindVideoRect = 3u;
-
 static const u32 FogBeamMethodMask = 3u;
 static const u32 FogFlagXyJitter = 4u;
+
+enum class UiShapeKind : u32 {
+    Triangles,
+    Rect,
+    SdfText,
+    Video,
+};
 
 enum class DepthPyramidSource : u32 {
     SceneDepth,
@@ -1064,33 +1067,24 @@ struct DisplayOutputPushConstants {
 };
 
 struct OverlayPushConstants {
-    Vec2 Scale = {1.0f, 1.0f};
-    Vec2 Translate = {-1.0f, -1.0f};
     Vec4 CornerRadii = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec2 RectMin = {0.0f, 0.0f};
     Vec2 RectSize = {0.0f, 0.0f};
     Vec2 GradientDirection = {0.0f, 0.0f};
-    u32 BindlessTextureIndex = InvalidBindlessIndex;
-    u32 ShapeKind = 0;
+    Vec2 ClipPerPixel = {1.0f, 1.0f};
+    UiShapeKind ShapeKind = UiShapeKind::Triangles;
     f32 BorderWidth = 0.0f;
     u32 BorderColorRgba8 = 0;
     u32 GradientEndColorRgba8 = 0;
     f32 RectRotationRadians = 0.0f;
-    u32 ChromaBlueTextureIndex = InvalidBindlessIndex;
-    u32 ChromaRedTextureIndex = InvalidBindlessIndex;
     f32 RadialFraction = 1.0f;
     f32 RadialStartRadians = 0.0f;
     f32 TextGrowPixels = 0.0f;
 };
 
 struct SelectionOutlinePushConstants {
-    Mat4 Mvp = Mat4(1.0f);
     Vec4 OutlineColor = {1.0f, 0.58f, 0.10f, 0.95f};
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
-    Vec2 UvScale = {1.0f, 1.0f};
-    u32 HasMask = 0;
-    u32 HasMaterial = 0;
-    u32 MaterialIndex = 0;
     f32 ThicknessPixels = 2.25f;
 };
 

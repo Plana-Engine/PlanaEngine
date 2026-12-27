@@ -1,7 +1,9 @@
+use plana_asset::texture::Texture;
 use plana_core::error::Result;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
+use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, Gpu, StorageBuffer};
+use plana_rhi::{BindResource, Gpu, StorageBuffer, TargetTexture};
 
 use crate::draw_lists::{CasterKind, DrawList, SurfaceKind};
 use crate::frustum::Frustum;
@@ -12,15 +14,20 @@ use crate::instances::Instances;
 use crate::materials::MaterialTable;
 use crate::passes::SharedGroups;
 use crate::passes::culling::{CullView, Culling};
+use crate::passes::debug_lines::DebugLines;
+use crate::passes::selection_outline::SelectionOutline;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_light::SkyLight;
 use crate::passes::surfaces::{SurfaceTargets, Surfaces};
 use crate::passes::taa;
+use crate::passes::tone_mapping::DISPLAY_FORMAT;
+use crate::passes::ui_overlay::UiOverlay;
 use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
 use crate::scene::RenderScene;
 use crate::settings::AntiAliasingMode;
 use crate::shadow_cascades::ShadowCascades;
 use crate::textures::TextureTable;
+use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 
 /// Images in the size of the view.
 struct Targets {
@@ -72,7 +79,13 @@ pub struct Renderer {
     sun_shadows: SunShadows,
     surfaces: Surfaces,
     post_process: PostProcess,
+    selection_outline: SelectionOutline,
+    debug_lines: DebugLines,
+    ui_overlay: UiOverlay,
+    ui_textures: UiTextures,
     targets: Targets,
+    /// The window of the tools, once they draw one.
+    window: Option<TargetTexture>,
     last_frame: Option<LastFrame>,
 }
 
@@ -91,7 +104,12 @@ impl Renderer {
             sun_shadows: SunShadows::new(&gpu)?,
             surfaces: Surfaces::new(&gpu)?,
             post_process: PostProcess::new(&gpu)?,
+            selection_outline: SelectionOutline::new(&gpu)?,
+            debug_lines: DebugLines::new(&gpu)?,
+            ui_overlay: UiOverlay::new(&gpu)?,
+            ui_textures: UiTextures::new(&gpu),
             targets: Targets::new(&gpu, (1, 1)),
+            window: None,
             last_frame: None,
             gpu,
         })
@@ -108,6 +126,8 @@ impl Renderer {
         let size = (width.max(1), height.max(1));
         if self.targets.size != size {
             self.targets = Targets::new(&self.gpu, size);
+            let display = &self.targets.post_process.display().texture;
+            self.ui_textures.set(SCENE_PICTURE, display);
         }
         let is_other_shot = |last: LastFrame| last.camera_cut_key != scene.camera_cut_key;
         if self.last_frame.is_some_and(is_other_shot) {
@@ -237,6 +257,32 @@ impl Renderer {
             &surfaces.color.read_view,
             &mut self.targets.post_process,
         )?;
+        let display = self.targets.post_process.display();
+        self.selection_outline.record(
+            gpu,
+            &mut encoder,
+            &before_view,
+            &self.geometry,
+            &instances,
+            &view,
+            display,
+        )?;
+        self.debug_lines.record(
+            gpu,
+            &mut encoder,
+            &scene.debug_lines,
+            &view,
+            &surfaces.depth,
+            display,
+        );
+        self.ui_overlay.record(
+            gpu,
+            &mut encoder,
+            &scene.ui,
+            &mut self.ui_textures,
+            display,
+            None,
+        )?;
         self.gpu.queue.submit([encoder.finish()]);
         self.last_frame = Some(LastFrame {
             view: now,
@@ -246,13 +292,71 @@ impl Renderer {
         Ok(())
     }
 
+    /// Draws the tools around the last picture of the scene, which they show as `SCENE_PICTURE`.
+    pub fn draw_window(&mut self, tools: &UiDrawList, size: (u32, u32)) -> Result<()> {
+        const BACKGROUND: wgpu::Color = wgpu::Color {
+            r: 0.09,
+            g: 0.10,
+            b: 0.12,
+            a: 1.0,
+        };
+        let size = (size.0.max(1), size.1.max(1));
+        let fits =
+            |window: &TargetTexture| (window.texture.width(), window.texture.height()) == size;
+        let window = self.window.take().filter(fits);
+        let window = window.unwrap_or_else(|| self.gpu.target("window", size, DISPLAY_FORMAT));
+        let window = self.window.insert(window);
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.ui_overlay.record(
+            &self.gpu,
+            &mut encoder,
+            tools,
+            &mut self.ui_textures,
+            window,
+            Some(BACKGROUND),
+        )?;
+        self.gpu.queue.submit([encoder.finish()]);
+        Ok(())
+    }
+
+    /// A texture for a `UiDrawList`: one channel, black until something is written, for letters and videos.
+    pub fn add_ui_texture(&mut self, size: (u32, u32)) -> u32 {
+        self.ui_textures.add_grey(&self.gpu, size)
+    }
+
+    pub fn write_ui_texture(&self, texture: u32, pixels: &[u8]) -> Result<()> {
+        self.ui_textures.write_grey(&self.gpu, texture, pixels)
+    }
+
+    pub fn add_ui_image(&mut self, image: &Texture) -> Result<u32> {
+        self.ui_textures.add_image(&self.gpu, image)
+    }
+
+    pub fn remove_ui_texture(&mut self, texture: u32) {
+        self.ui_textures.remove(texture);
+    }
+
     /// Waits for the last frame.
     pub fn read_picture(&self) -> Result<Picture> {
-        let display = &self.targets.post_process.display().texture;
+        self.read(self.targets.post_process.display())
+    }
+
+    /// The window of the tools, or `None` when there is none.
+    pub fn read_window(&self) -> Result<Option<Picture>> {
+        self.window
+            .as_ref()
+            .map(|window| self.read(window))
+            .transpose()
+    }
+
+    fn read(&self, TargetTexture { texture, .. }: &TargetTexture) -> Result<Picture> {
         Ok(Picture {
-            width: display.width(),
-            height: display.height(),
-            rgba8: self.gpu.read_texture(display)?,
+            width: texture.width(),
+            height: texture.height(),
+            rgba8: self.gpu.read_texture(texture)?,
         })
     }
 }

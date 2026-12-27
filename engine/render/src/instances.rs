@@ -92,6 +92,8 @@ pub struct Instances {
     pub data: Vec<GpuInstanceData>,
     /// Which kinds of surfaces the main view has, by `SurfaceKind::index`.
     pub has_kind: [bool; SurfaceKind::COUNT],
+    /// The places in `data` of what is selected in the tools.
+    pub selected: Vec<u32>,
 }
 
 impl Instances {
@@ -103,6 +105,7 @@ impl Instances {
     ) -> Self {
         let mut instances = Self::default();
         for object in &scene.objects {
+            let first = instances.data.len() as u32;
             let frame = ObjectFrame::new(object, scene.camera.world_origin, previous_camera);
             if let ObjectShape::Builtin { mesh, checker } = object.shape {
                 let part = geometry.builtin(mesh, frame.winding);
@@ -112,6 +115,11 @@ impl Instances {
                     BuiltinMaterial::Solid
                 };
                 instances.add(object, &frame, &part, material as u32, materials);
+            }
+            if scene.selected_entity_ids.contains(&object.entity_id) {
+                instances
+                    .selected
+                    .extend(first..instances.data.len() as u32);
             }
         }
         instances
