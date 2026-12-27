@@ -632,8 +632,10 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
         told.contains("edit_undo: the person ran it on your edit: "),
         "{told}"
     );
-    assert!(told.contains("[Plana Editor] log: "), "{told}");
-    assert!(!chat.view().show_log);
+    let log_note = "[Plana Editor] log: ";
+    let after = told.split_once(log_note).expect("the error is told").1;
+    let told_after = &after[after.find("AfterSequence=").unwrap()..];
+    let told_after = told_after.lines().next().unwrap().to_owned();
 
     let runtime = chat.0.commands.runtime_mut();
     runtime.load_scene(LAMP).unwrap();
@@ -645,6 +647,8 @@ fn the_ai_is_told_what_is_open_what_is_selected_and_what_the_person_did() {
         "{told}"
     );
     assert!(!told.contains("scene="), "{told}");
+    // Tests that run beside this one write errors of their own.
+    assert!(!told.contains(&told_after), "{told}");
 }
 
 #[test]
