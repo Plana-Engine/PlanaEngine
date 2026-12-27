@@ -3,6 +3,7 @@
 mod camera_rig;
 mod follow_lag;
 mod game_state;
+mod interaction;
 mod kinematic_mover;
 mod player_spawn;
 mod registration;
