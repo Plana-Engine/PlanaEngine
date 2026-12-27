@@ -2212,6 +2212,7 @@ dependencies = [
  "plana_agent",
  "plana_anim",
  "plana_asset",
+ "plana_cooker",
  "plana_core",
  "plana_gameplay",
  "plana_physics",
@@ -2222,6 +2223,7 @@ dependencies = [
  "plana_runtime",
  "plana_ui",
  "plana_world",
+ "rayon",
  "tempfile",
 ]
 

@@ -149,7 +149,7 @@ impl EditorContext<'_> {
             return Ok(self.text_with("editor.status.scene_unchanged", [("path", path.into())]));
         }
         let saved = self.invoke("scene_save", &Json::object())?;
-        Ok(self.describe_saved(&path, &saved))
+        Ok(self.describe_saved(&format!("'{path}'"), &saved))
     }
 
     pub(crate) fn save_scene_as(&mut self, path: &str) -> Result<()> {
@@ -167,7 +167,7 @@ impl EditorContext<'_> {
             let skipped = read_uuids(saved.get("SkippedUuids"));
             self.runtime_mut().continue_scene_in(path, &skipped);
         }
-        let status = self.describe_saved(path, &saved);
+        let status = self.describe_saved(&format!("'{path}'"), &saved);
         self.save_all_but_scene(Ok(status));
         Ok(())
     }
@@ -252,9 +252,9 @@ impl EditorContext<'_> {
         }
     }
 
-    /// What the status bar says about the answer of `scene_save`.
-    fn describe_saved(&self, path: &str, saved: &Json) -> String {
-        let name = [("name", format!("'{path}'").into())];
+    /// What the status bar says about the answer of `scene_save` or of another command that saves.
+    pub(crate) fn describe_saved(&self, name: &str, saved: &Json) -> String {
+        let name = [("name", name.into())];
         let mut text = self.text_with("editor.status.saved", name);
         let skipped = saved.get("SkippedUuids").elements().len();
         if skipped > 0 {

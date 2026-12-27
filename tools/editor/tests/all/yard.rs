@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use plana_agent::{EditSource, EditorCommands};
+use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -29,6 +30,7 @@ pub const POST: &str = "018f3a10-0000-4000-8000-0000000000e1";
 pub const FIRST_LAMP: &str = "018f3a10-0000-4000-8000-0000000000e2";
 pub const SECOND_LAMP: &str = "018f3a10-0000-4000-8000-0000000000e3";
 pub const YARD: &str = "game://scenes/yard.scene.json";
+pub const TOON_KIT: &str = "engine://models/toon_test_kit/toon_test_kit.gltf";
 pub const LAMP: &str = "game://prefabs/lamp.prefab.json";
 
 pub fn entity(uuid: &str, name: &str, components: Json) -> Json {
@@ -72,6 +74,19 @@ pub fn yard() -> Json {
         lamp(SECOND_LAMP, 4.0),
     ];
     scene(entities.into())
+}
+
+fn copy_folder(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let copy = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_folder(&entry.path(), &copy);
+        } else {
+            fs::copy(entry.path(), copy).unwrap();
+        }
+    }
 }
 
 pub struct Yard {
@@ -121,6 +136,33 @@ impl Yard {
             config.graphics.cache_folder = Some(target.join("graphics_cache"));
         });
         started.inspect_err(|error| println!("SKIP: {error}")).ok()
+    }
+
+    /// With engine files of its own, among them the cooked model `TOON_KIT`, so that a save may change them.
+    pub fn with_toon_kit(scene: &Json) -> Self {
+        const PARTS: [&str; 5] = [
+            "editor",
+            "fonts",
+            "localization",
+            "ui",
+            "models/toon_test_kit",
+        ];
+        let own_files = |config: &mut RuntimeConfig| {
+            let engine = config.files.content_root.take().unwrap();
+            let game = config.files.game_content_root.as_ref().unwrap();
+            let own = game.with_file_name("engine");
+            for part in PARTS {
+                copy_folder(&engine.join(part), &own.join(part));
+            }
+            let options = GltfCookOptions {
+                key: TOON_KIT.to_owned(),
+                ..GltfCookOptions::default()
+            };
+            let model = own.join(TOON_KIT.trim_start_matches("engine://"));
+            cook_gltf_file(&model, &own.join("cooked"), &options).expect("the model cooks");
+            config.files.content_root = Some(own);
+        };
+        Self::with_files(&[(YARD, scene)], own_files)
     }
 
     fn start(folder: TempDir, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
@@ -418,6 +460,10 @@ impl Yard {
     pub fn run(&mut self, command: &str, params: Json) -> Json {
         let answer = self.commands.invoke(command, &params, &EditSource::Person);
         answer.unwrap_or_else(|error| panic!("{command}: {error}"))
+    }
+    pub fn open(&mut self, path: &str) {
+        self.run("scene_load", json_object! { "Path": path });
+        self.step(2);
     }
     pub fn undo(&mut self) {
         self.run("edit_undo", Json::object());

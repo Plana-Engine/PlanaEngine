@@ -20,6 +20,7 @@ use crate::commands::run_action;
 use crate::dialogs::Dialog;
 use crate::entity_links::LinkField;
 use crate::fields::FieldEditing;
+use crate::file_windows::FileWindows;
 use crate::layout::Layout;
 use crate::panels::Panels;
 use crate::pointer_drag::PointerDrag;
@@ -78,6 +79,8 @@ pub struct Desk {
     pub(crate) starts_paused: bool,
     /// The next click on an entity in the 3D Viewport links this field to it.
     pub waiting_link: Option<LinkField>,
+    /// The file clicked last in the Content Browser, while nothing outside of it was clicked since.
+    pub picked_file: Option<String>,
     pub window_has_focus: bool,
     /// Where the preferences file went that could not be read.
     pub(crate) broken_preferences: Option<String>,
@@ -122,6 +125,7 @@ pub struct EditorContext<'a> {
     /// Brought back at the next start.
     pub layout: &'a mut Layout,
     pub rebuild: &'a mut Rebuild,
+    pub(crate) file_windows: &'a mut FileWindows,
     pub(crate) watched_edits: &'a mut WatchedEdits,
     pub(crate) tasks: &'a mut VecDeque<EditorTask>,
 }
