@@ -86,6 +86,23 @@ impl ShaderCompiler {
             .context(format_args!("Shader {title}"))
     }
 
+    pub fn write_code(&self, title: &str, code: &str) -> Result<ShaderName> {
+        let hash = to_hex(&Sha256::digest(title)[..6]);
+        let stem = Path::new(title).file_stem().unwrap_or_default();
+        let name = format!("{}-{hash}.slang", stem.to_string_lossy());
+        let folder = self.cache_folder.join("written");
+        let file = folder.join(name);
+        // The same text again leaves the file as it is, so nothing is built again.
+        if std::fs::read(&file).ok().as_deref() != Some(code.as_bytes()) {
+            std::fs::create_dir_all(&folder)
+                .and_then(|()| std::fs::write(&file, code))
+                .map_err(|error| {
+                    Error::new(ErrorCode::IoFailed, format!("{}: {error}", file.display()))
+                })?;
+        }
+        Ok(ShaderName { file, define: None })
+    }
+
     fn files_of(&self, shader: &ShaderName, title: &str) -> PathBuf {
         let mut hash = Sha256::new();
         hash.update(self.program.to_string_lossy().as_bytes());
@@ -130,7 +147,12 @@ impl ShaderCompiler {
             let folder = self.cache_folder.display();
             Error::new(ErrorCode::IoFailed, format!("{folder}: {error}"))
         })?;
-        let files = self.files_of(shader, title);
+        // Others may read or build the same shader now, so the files take their places only when they are complete.
+        let folder = tempfile::tempdir_in(&self.cache_folder).map_err(|error| {
+            let folder = self.cache_folder.display();
+            Error::new(ErrorCode::IoFailed, format!("{folder}: {error}"))
+        })?;
+        let files = folder.path().join("shader");
         let sources_file = files.with_extension("d");
         let mut command = Command::new(&self.program);
         command
@@ -166,8 +188,13 @@ impl ShaderCompiler {
                 made_of.push('\n');
                 made_of.push_str(&source.to_string_lossy());
             }
-            // Without it the shader is only built again next time.
-            let _ = std::fs::write(files.with_extension("sources"), made_of);
+            let cached = self.files_of(shader, title);
+            // Last the sources, which vouch for the others. If this fails, the shader is only built again next time.
+            let _ = std::fs::write(files.with_extension("sources"), made_of).and_then(|()| {
+                ["spv", "json", "sources"].iter().try_for_each(|kind| {
+                    std::fs::rename(files.with_extension(kind), cached.with_extension(kind))
+                })
+            });
         }
         Ok(built)
     }

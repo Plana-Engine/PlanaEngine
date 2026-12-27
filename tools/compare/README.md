@@ -46,6 +46,15 @@ A strand of hair that just touches the body can turn by a degree from one roundi
 A graph with `MovingLandLeaveSec` leaves the landing of a running jump early when the character is asked to stop or to walk; C++ does not know the field and plays the landing to its end.
 For the comparison, `humanoid_motion_matching.animgraph.json` comes from the C++ checkout.
 
+The pictures of the two renderers, in scenes that `compare_pictures.py` describes; `scratch/compare/drawn` then has the C++ picture, the Rust one and 16 times their difference side by side.
+It needs the C++ checkout configured as headless-release, and cooks what the scenes show into `scratch/compare/content` when that is not there:
+
+```
+python3 -B tools/compare/build_cpp.py --pictures <that checkout>
+cargo build -p plana_cooker && cargo build -p plana_compare --example pictures
+python3 -B tools/compare/compare_pictures.py                                # or only the scenes that are named after it
+```
+
 The sound mixer: every cooked sound, then random commands on several streams, sample by sample (release build of the C++ engine with cooked content):
 
 ```
@@ -74,6 +83,7 @@ python3 -B tools/compare/compare_ticks.py --cpp <that checkout> --recorded engin
 `examples/ticks.rs` loads the state before a system, runs that system alone and compares: 1 mm, 0.1 degrees, 0.0001 of a number, and everything else equal.
 A system that is only in C++ is listed as "not ported", and components, resources and messages that Rust does not know are left out.
 The systems of physics are not compared, because Rapier moves bodies by other rules than Jolt.
+A new wait between two ambient sounds is not compared, because it comes from random numbers that are not recorded.
 A system with a new name goes into `RENAMED`; a state that is in no component is made again in `Comparison::run`, as the bodies and the navigation mesh are.
 
 `src/game_components.rs` stands for the components of modules that are not ported.

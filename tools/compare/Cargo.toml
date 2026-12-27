@@ -21,14 +21,21 @@ plana_particles.workspace = true
 plana_physics.workspace = true
 plana_render_extract.workspace = true
 plana_platform.workspace = true
+plana_render.workspace = true
+plana_rhi.workspace = true
 plana_water.workspace = true
 plana_weather.workspace = true
 plana_world.workspace = true
 third_person_sample = { path = "../../games/third_person_sample" }
 
 [dev-dependencies]
+first_person_sample = { path = "../../games/first_person_sample" }
+horror_sample = { path = "../../games/horror_sample" }
+log.workspace = true
 plana_audio.workspace = true
 plana_runtime.workspace = true
+png = "0.18"
+third_person_sample = { path = "../../games/third_person_sample" }
 
 [lints]
 workspace = true

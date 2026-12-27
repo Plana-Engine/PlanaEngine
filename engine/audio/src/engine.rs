@@ -248,6 +248,9 @@ impl AudioEngine {
         self.output = Some(Output::new(device, capacity_frames, prefill_frames)?);
         Ok(())
     }
+    pub fn has_output(&self) -> bool {
+        self.output.is_some()
+    }
     pub fn stop_output(&mut self) {
         self.output = None;
     }

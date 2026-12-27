@@ -45,6 +45,16 @@ pub enum VisualizationMode {
     ToonTones,
 }
 
+impl VisualizationMode {
+    /// Whether the colors stand for values, so that nothing may change them on their way to the display.
+    pub fn shows_values(self) -> bool {
+        !matches!(
+            self,
+            Self::Lit | Self::CsmCascades | Self::LightingOnly | Self::DetailLighting
+        )
+    }
+}
+
 /// In the order of RenderModes.slang.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum, NoUninit)]
 #[repr(u32)]

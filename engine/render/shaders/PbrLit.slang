@@ -110,7 +110,7 @@ PbrVertexOutput EvaluatePbrVertex(
     float4 VColor = float4(1.0, 1.0, 1.0, 1.0);
     float2 Uv1 = 0.0;
     bool HasUv1 = false;
-    if ((Instance.Flags & InstanceFlagHasExtra) != 0u && Globals.HasExtraVertex != 0u) {
+    if ((Instance.Flags & InstanceFlagHasExtra) != 0u) {
         uint LocalVertexIndex = VertexId;
         GpuExtraVertex Extra =
             Scene.ExtraVertices

@@ -53,3 +53,19 @@ fn a_mistake_in_a_shader_is_told_with_its_place() {
     assert!(error.contains("Shader Small"), "{error}");
     assert!(error.contains("Shared.slang"), "{error}");
 }
+
+#[test]
+fn a_shader_that_several_want_at_the_same_time_is_whole_for_each() {
+    let folder = tempfile::tempdir().unwrap();
+    let Some(compiler) = compiler_for(folder.path()) else {
+        return;
+    };
+    write_shader(folder.path(), "public uint Shared(uint A) { return A; }");
+    std::thread::scope(|scope| {
+        let builds: Vec<_> = (0..4)
+            .map(|_| scope.spawn(|| compiler.build(&"Small".into()).unwrap().spirv))
+            .collect();
+        let built: Vec<_> = builds.into_iter().map(|b| b.join().unwrap()).collect();
+        assert!(built.windows(2).all(|pair| pair[0] == pair[1]));
+    });
+}

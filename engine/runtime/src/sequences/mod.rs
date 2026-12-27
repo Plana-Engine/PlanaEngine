@@ -12,6 +12,8 @@ use plana_anim::components::AnimationExternalDriveRequest;
 use plana_asset::animation::AnimationClip;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::TargetProperty;
+use plana_audio::{AudioEngine, StreamHandle};
+use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::angle::Degrees;
 use plana_core::asset_path::SequencePath;
 use plana_core::error::Result;
@@ -37,6 +39,7 @@ use self::format::{
     CameraKey, CameraPose, SequenceDescription, SequenceTrack, TrackContent, TrackType,
     key_cut_times, sample_keys,
 };
+use crate::sounds::Audio;
 
 /// What one entity plays, and the clips of its tracks.
 #[derive(Default)]
@@ -50,6 +53,13 @@ struct OpenSequence {
 struct OpenTrack {
     clip: FollowedAsset<AnimationClip>,
     reported_failure: bool,
+    sound: Option<OpenSound>,
+}
+
+struct OpenSound {
+    stream: StreamHandle,
+    length_sec: f64,
+    plays: bool,
 }
 
 /// The sequence files that were read and the clips that the players hold.
@@ -119,6 +129,12 @@ impl SequenceService {
         })
     }
 
+    /// Forgets what the sequences have open. Returns the streams of their sounds, which are to be closed.
+    pub(crate) fn release(&mut self) -> Vec<StreamHandle> {
+        let open = std::mem::take(&mut self.open);
+        open.values().flat_map(OpenSequence::streams).collect()
+    }
+
     /// `None` when the entity plays no sequence that could be read.
     pub fn describe(&self, player: EntityId) -> Option<SequenceInfo> {
         let open = self.open.get(&player)?;
@@ -145,16 +161,33 @@ fn spans_of(track: &SequenceTrack, open: &OpenTrack) -> Vec<TrackSpan> {
             shots(clip.cut_times.iter().copied(), clip.duration_sec)
         }
         (TrackContent::Animation { clip: path, .. } | TrackContent::Light(path), Some(clip)) => {
-            let path = path.as_str();
-            let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
             vec![TrackSpan {
                 start_sec: 0.0,
                 end_sec: f64::from(clip.duration_sec),
-                label: name.to_owned(),
+                label: file_name(path.as_str()),
             }]
+        }
+        (
+            TrackContent::Audio {
+                sound, offset_sec, ..
+            },
+            _,
+        ) => {
+            let start_sec = -f64::from(*offset_sec);
+            let span = open.sound.as_ref().map(|open| TrackSpan {
+                start_sec: start_sec.max(0.0),
+                end_sec: (start_sec + open.length_sec).max(0.0),
+                label: file_name(sound.as_str()),
+            });
+            span.into_iter().collect()
         }
         _ => Vec::new(),
     }
+}
+
+fn file_name(path: &str) -> String {
+    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+    name.to_owned()
 }
 
 fn shots(cuts: impl Iterator<Item = f32>, end_sec: f32) -> Vec<TrackSpan> {
@@ -204,6 +237,7 @@ struct Stage<'w> {
     cameras: Cameras<'w>,
     lights: Query<'w, &'static mut DirectionalLightRuntime>,
     drives: Sender<'w, AnimationExternalDriveRequest>,
+    audio: SrvMut<'w, Audio>,
 }
 
 /// Where a sequence stands in this tick.
@@ -225,6 +259,7 @@ pub fn add_sequences(
     world.set_service(SequenceService::new(files, assets));
     systems
         .add_with(&RUNTIME_WRITE, SystemStage::Input, play_sequences)
+        .after("runtime.mix_sounds")
         .after("gameplay.end_player_joins")
         .after("runtime.record_tick_start_places")
         .in_pause(WhilePaused::RunsInAnyPause);
@@ -260,7 +295,13 @@ fn play_sequences(
         light.rotation_keyed = false;
     }
     stage.give_back_cameras();
-    service.open.retain(|&player, _| players.contains(player));
+    service.open.retain(|&player, open| {
+        let is_there = players.contains(player);
+        if !is_there {
+            stage.audio.close(open.streams());
+        }
+        is_there
+    });
     for (entity, player, run, anchor) in &mut players {
         let play = plays.get(&entity);
         let was_at_end = run.at_end;
@@ -288,7 +329,7 @@ impl SequenceService {
     ) {
         let description = self.get_or_load(&player.sequence);
         let open = self.open.entry(entity).or_default();
-        open.follow(&player.sequence, description);
+        open.follow(&player.sequence, description, &mut stage.audio);
         let Some(description) = open.description.clone() else {
             run.clips_ready = false;
             run.clips_loading = false;
@@ -304,8 +345,18 @@ impl SequenceService {
         if starts_by_itself || play.is_some_and(|play| play.time_sec.is_some() || !run.started) {
             warn_about_unbound_tracks(player, &description, stage.entities);
         }
-        run.duration_sec = open.load_clips(&description, &self.assets, time.deterministic, run);
+        let clips_sec = open.load_clips(&description, &self.assets, time.deterministic, run);
+        let sounds_sec = open.load_sounds(&description, &mut stage.audio, run);
+        run.duration_sec = clips_sec.max(sounds_sec);
         let moment = advance(run, play, time, !was_started);
+        let sounds_play = run.playing && !time.is_paused_by_game();
+        for (track, open) in description.tracks.iter().zip(&mut open.tracks) {
+            if let (TrackContent::Audio { offset_sec, .. }, Some(sound)) =
+                (&track.content, &mut open.sound)
+            {
+                sound.follow(moment, *offset_sec, sounds_play, &mut stage.audio.engine);
+            }
+        }
         if run.started && (!run.at_end || description.hold_at_end) {
             for (track, open) in description.tracks.iter().zip(&open.tracks) {
                 stage.drive(track, open, player, anchor, moment, run);
@@ -314,8 +365,35 @@ impl SequenceService {
     }
 }
 
+impl OpenSound {
+    /// The sound and the sequence move by the same time each tick, so the sound is placed only when it starts.
+    fn follow(&mut self, moment: Moment, offset_sec: f32, plays: bool, engine: &mut AudioEngine) {
+        if self.plays && (moment.jumped || !plays) {
+            engine.pause(self.stream);
+            self.plays = false;
+        }
+        if plays && !self.plays {
+            let sound_sec = f64::from(moment.time_sec) + f64::from(offset_sec);
+            let frames = |sec: f64| (sec.max(0.0) * f64::from(AUDIO_SAMPLE_RATE_HZ)).round() as u64;
+            engine.seek_to_frame(self.stream, frames(sound_sec));
+            engine.play(self.stream, frames(-sound_sec));
+            self.plays = true;
+        }
+    }
+}
+
 impl OpenSequence {
-    fn follow(&mut self, path: &SequencePath, description: Option<Arc<SequenceDescription>>) {
+    fn streams(&self) -> impl Iterator<Item = StreamHandle> {
+        let sounds = self.tracks.iter().filter_map(|track| track.sound.as_ref());
+        sounds.map(|sound| sound.stream)
+    }
+
+    fn follow(
+        &mut self,
+        path: &SequencePath,
+        description: Option<Arc<SequenceDescription>>,
+        audio: &mut Audio,
+    ) {
         let is_same = match (&self.description, &description) {
             (Some(open), Some(new)) => Arc::ptr_eq(open, new),
             (None, None) => true,
@@ -327,6 +405,7 @@ impl OpenSequence {
         let track_count = description.as_ref().map_or(0, |new| new.tracks.len());
         self.path = path.clone();
         self.description = description;
+        audio.close(self.streams());
         self.tracks.clear();
         self.tracks.resize_with(track_count, OpenTrack::default);
     }
@@ -341,11 +420,6 @@ impl OpenSequence {
     ) -> f32 {
         run.clips_ready = true;
         run.clips_loading = false;
-        // Sounds do not play yet.
-        run.audio_ready = !description
-            .tracks
-            .iter()
-            .any(|track| track.track_type() == TrackType::Audio);
         let mut duration_sec = 0.0_f32;
         for (track, open) in description.tracks.iter().zip(&mut self.tracks) {
             if let TrackContent::CameraKeys(keys) = &track.content {
@@ -371,6 +445,42 @@ impl OpenSequence {
             }
         }
         duration_sec
+    }
+
+    /// Returns when the last sound ends.
+    fn load_sounds(
+        &mut self,
+        description: &SequenceDescription,
+        audio: &mut Audio,
+        run: &mut SequencePlayerRuntime,
+    ) -> f32 {
+        run.audio_ready = true;
+        let mut end_sec = 0.0_f64;
+        for (track, open) in description.tracks.iter().zip(&mut self.tracks) {
+            let TrackContent::Audio {
+                sound,
+                category,
+                offset_sec,
+            } = &track.content
+            else {
+                continue;
+            };
+            if open.sound.is_none() {
+                open.sound = audio.open(sound, *category).map(|stream| {
+                    let frames = audio.engine.stream_length_frames(stream);
+                    OpenSound {
+                        stream,
+                        length_sec: frames as f64 / f64::from(AUDIO_SAMPLE_RATE_HZ),
+                        plays: false,
+                    }
+                });
+            }
+            match &open.sound {
+                Some(sound) => end_sec = end_sec.max(sound.length_sec - f64::from(*offset_sec)),
+                None => run.audio_ready = false,
+            }
+        }
+        end_sec as f32
     }
 }
 
