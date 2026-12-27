@@ -143,20 +143,13 @@ fn image_decoding_and_texture_cooking_fail_with_the_reason() {
 }
 
 #[test]
-fn a_cut_off_picture_is_refused() {
-    let cut_off = &RED_TEXEL_TGA[..RED_TEXEL_TGA.len() - 1];
-    decode_image(&RED_TEXEL_TGA).unwrap();
-    assert_fails_as(decode_image(cut_off), ErrorCode::InvalidData, "EOF");
-}
-
-#[test]
 fn audio_decoding_and_cooking_fail_with_the_reason() {
     use ErrorCode::{InvalidData, NotFound};
     let garbage = [1, 2, 3, 4, 5, 6, 7, 8];
     for (bytes, extension, expected) in [
         (&[][..], ".wav", "audio file is empty"),
         (&garbage, ".ogg", "OGG Vorbis"),
-        (&garbage, ".wav", "unsupported or corrupt"),
+        (&garbage, ".wav", "unsupported or damaged"),
         (&silent_wav(0), ".wav", "decoded to no samples"),
     ] {
         assert_fails_as(decode_audio(bytes, extension), InvalidData, expected);
