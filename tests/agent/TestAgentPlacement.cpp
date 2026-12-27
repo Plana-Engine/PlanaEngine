@@ -51,7 +51,7 @@ struct Room {
     }
     static Problems Read(const core::Json& Response) {
         Problems Told;
-        if (const core::Json* const Listed = Response.Find("placement_problems")) {
+        if (const core::Json* const Listed = Response.Find("PlacementProblems")) {
             for (const core::Json& Problem : Listed->Elements()) {
                 const std::string* const Text = Problem.AsString();
                 REQUIRE(Text != nullptr);
@@ -64,14 +64,14 @@ struct Room {
     core::Json SpawnEntity(const Shape& Asked, const core::Json& MoreComponents = core::Json::MakeObject()) {
         core::Json Components = MoreComponents;
         Components["Transform"] = core::Json{
-            {"position", ToJson(Asked.Position)},
-            {"rotation", ToJson(Asked.RotationDeg)},
-            {"scale", ToJson(Asked.SizeM)},
+            {"Position", ToJson(Asked.Position)},
+            {"Rotation", ToJson(Asked.RotationDeg)},
+            {"Scale", ToJson(Asked.SizeM)},
         };
         if (!Asked.Parent.empty()) {
-            Components["ChildOf"] = core::Json{{"parent", Asked.Parent}};
+            Components["ChildOf"] = core::Json{{"Parent", Asked.Parent}};
         }
-        return Run("entity_spawn", {{"name", Asked.Name}, {"primitive", Asked.Mesh}, {"components", Components}});
+        return Run("entity_spawn", {{"Name", Asked.Name}, {"Primitive", Asked.Mesh}, {"Components", Components}});
     }
     Problems Spawn(const Shape& Asked, const core::Json& MoreComponents = core::Json::MakeObject()) {
         return Read(SpawnEntity(Asked, MoreComponents));
@@ -82,8 +82,8 @@ struct Room {
     // 1.6 m wide, 0.75 m high: a board on four legs.
     void SpawnDesk() {
         CHECK(
-            Run("entity_spawn", {{"name", "Desk"}, {"components", {{"Transform", core::Json::MakeObject()}}}})
-                .Find("placement_problems") == nullptr
+            Run("entity_spawn", {{"Name", "Desk"}, {"Components", {{"Transform", core::Json::MakeObject()}}}})
+                .Find("PlacementProblems") == nullptr
         );
         for (const f64 X : {-0.75, 0.75}) {
             for (const f64 Z : {-0.35, 0.35}) {
@@ -115,13 +115,13 @@ TEST_CASE("A spawned or moved thing that touches nothing is told how high it flo
 
     const auto Patch = [&](const core::Json& Changes) {
         core::Json Params = Changes;
-        Params["uuid"] = Chair["uuid"];
+        Params["Uuid"] = Chair["Uuid"];
         return Room::Read(Yard.Run("entity_patch", Params));
     };
     const auto MoveTo = [&](const core::DVec3& Position) {
-        return Patch({{"components", {{"Transform", {{"position", ToJson(Position)}}}}}});
+        return Patch({{"Components", {{"Transform", {{"Position", ToJson(Position)}}}}}});
     };
-    CHECK(Patch({{"set_name", "Stool"}}).empty());
+    CHECK(Patch({{"SetName", "Stool"}}).empty());
     CHECK(MoveTo({0.0, 0.5, 0.0}).empty());
     CHECK(MoveTo({0.0, 1.5, 0.0}) == Problems{"floats 1.00 m above 'Floor'"});
     CHECK(MoveTo({20.0, 0.5, 0.0}) == Problems{"floats, with nothing below it"});
@@ -184,9 +184,9 @@ TEST_CASE("A thing that falls by itself does not float", "[agent][placement]") {
     Room Yard;
     Yard.SpawnFloor();
     const Shape InTheAir{.Name = "Barrel", .Position = {0.0, 1.0, 0.0}};
-    CHECK(Yard.Spawn(InTheAir, {{"RigidBody", {{"motion_kind", "Dynamic"}}}}).empty());
+    CHECK(Yard.Spawn(InTheAir, {{"RigidBody", {{"MotionKind", "Dynamic"}}}}).empty());
     CHECK(
-        Yard.Spawn({.Name = "Lift", .Position = {3.0, 1.0, 0.0}}, {{"RigidBody", {{"motion_kind", "Kinematic"}}}})
+        Yard.Spawn({.Name = "Lift", .Position = {3.0, 1.0, 0.0}}, {{"RigidBody", {{"MotionKind", "Kinematic"}}}})
             .size() == 1u
     );
 }
@@ -223,12 +223,12 @@ TEST_CASE("A thing on a terrain may stand on a slope, but not float or be buried
     CHECK(
         Yard.Run(
                 "entity_spawn",
-                {{"name", "Hill"},
-                 {"components",
-                  {{"Transform", {{"position", {0.0, -16.0, 0.0}}}},
+                {{"Name", "Hill"},
+                 {"Components",
+                  {{"Transform", {{"Position", {0.0, -16.0, 0.0}}}},
                    {"Terrain", core::Json::MakeObject()},
-                   {"Collider", {{"shape", "Terrain"}, {"terrain_asset_path", "game://test/slope.terrain.json"}}}}}}
-        ).Find("placement_problems") == nullptr
+                   {"Collider", {{"Shape", "Terrain"}, {"TerrainAssetPath", "game://test/slope.terrain.json"}}}}}}
+        ).Find("PlacementProblems") == nullptr
     );
 
     CHECK(Yard.Spawn({.Name = "Crate", .Position = {0.0, 0.5, 0.0}}).empty());

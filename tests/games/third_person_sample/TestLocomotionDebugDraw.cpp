@@ -35,7 +35,7 @@ std::vector<FlatLine> LinesOfColor(const world::DebugDrawBuffer& Debug, const co
 std::vector<FlatLine> DrawLocomotion(ThirdPersonSampleSession& Session) {
     world::World& World = Session.Engine.GetWorld();
     World.GetDebugDraw().Clear();
-    REQUIRE(Session.Engine.PatchTuning("debug_draw", core::Json{{"locomotion", true}}));
+    REQUIRE(Session.Engine.PatchTuning("debug_draw", core::Json{{"Locomotion", true}}));
     gameplay::LocomotionDebugDrawWorld View(World);
     gameplay::EmitLocomotionDebugDraw(View);
     return LinesOfColor(World.GetDebugDraw(), core::Vec4{0.25f, 0.55f, 1.0f, 1.0f});

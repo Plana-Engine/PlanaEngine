@@ -42,21 +42,21 @@ TEST_CASE("Stop keeps the undo steps of the edits before and during Play", "[age
     Game.PlayAndPause(3);
     const std::string Bulb = Game.GetBulb(Yard::FirstLampUuid);
     Game.MoveTo(Bulb, 5.0);
-    Game.Do("entity_despawn", {{"uuid", Yard::SecondLampUuid}});
+    Game.Do("entity_despawn", {{"Uuid", Yard::SecondLampUuid}});
     Game.Do("sim_stop");
 
-    CHECK(Game.Undo()["problems"].IsEmpty());
+    CHECK(Game.Undo()["Problems"].IsEmpty());
     CHECK(Game.HasEntity(Yard::SecondLampUuid));
     CHECK(Game.CountBulbs(Yard::SecondLampUuid) == 1u);
-    CHECK(Game.Undo()["problems"].IsEmpty());
+    CHECK(Game.Undo()["Problems"].IsEmpty());
     CHECK(Game.GetX(Bulb) == 0.0);
     CHECK(Game.GetX(Yard::PostUuid) == 7.0);
-    CHECK(Game.Undo()["problems"].IsEmpty());
+    CHECK(Game.Undo()["Problems"].IsEmpty());
     CHECK(Game.GetX(Yard::PostUuid) == 0.0);
     CHECK_FALSE(Game.HasEdits());
 
     for (u32 Step = 0; Step < 3; ++Step) {
-        CHECK(Game.Do("edit_redo")["problems"].IsEmpty());
+        CHECK(Game.Do("edit_redo")["Problems"].IsEmpty());
     }
     CHECK(Game.GetX(Yard::PostUuid) == 7.0);
     CHECK(Game.GetX(Bulb) == 5.0);
@@ -83,7 +83,7 @@ TEST_CASE("An edit of the scene Stop returns to waits for Stop to be undone", "[
     Yard Game;
     OpenToPlay(Game);
     core::Json Other = Yard::MakeYard();
-    Other["scene_name"] = "other";
+    Other["SceneName"] = "other";
     Game.Write(OtherPath, Other);
     Game.MoveTo(Yard::PostUuid, 7.0);
     Game.Play();
@@ -91,10 +91,10 @@ TEST_CASE("An edit of the scene Stop returns to waits for Stop to be undone", "[
     REQUIRE(Game.GetEngine().StepFrames(3) == 3u);
     REQUIRE(Game.GetEngine().GetLoadedScenePath() == OtherPath);
 
-    CHECK_FALSE(Game.Undo()["problems"].IsEmpty());
+    CHECK_FALSE(Game.Undo()["Problems"].IsEmpty());
     Game.Do("sim_stop");
     CHECK(Game.GetX(Yard::PostUuid) == 7.0);
-    CHECK(Game.Undo()["problems"].IsEmpty());
+    CHECK(Game.Undo()["Problems"].IsEmpty());
     CHECK(Game.GetX(Yard::PostUuid) == 0.0);
 }
 
@@ -103,13 +103,13 @@ TEST_CASE("A scene saved under another name goes on in the new file", "[agent][u
     OpenToPlay(Game);
     Game.MoveTo(Yard::PostUuid, 7.0);
     const world::EntityId Post = Game.Find(Yard::PostUuid);
-    Game.Do("scene_save", {{"path", OtherPath}});
+    Game.Do("scene_save", {{"Path", OtherPath}});
     Game.GetEngine().ContinueSceneIn(OtherPath, {});
     CHECK(Game.GetEngine().GetLoadedScenePath() == OtherPath);
     CHECK_FALSE(Game.HasEdits());
     CHECK(Game.Find(Yard::PostUuid) == Post);
 
-    CHECK(Game.Undo()["problems"].IsEmpty());
+    CHECK(Game.Undo()["Problems"].IsEmpty());
     CHECK(Game.GetX(Yard::PostUuid) == 0.0);
     Game.Do("scene_save");
     REQUIRE(Game.GetEngine().LoadScene(OtherPath));
@@ -130,10 +130,10 @@ TEST_CASE("A rewind keeps the edits made since the play began", "[agent][rewind]
     Game.MoveTo(Yard::PostUuid, 1.0);
     PlayToKeyframe(WithKeyframes);
     const std::string Bulb = Game.GetBulb(Yard::FirstLampUuid);
-    const std::string Made = Game.Make("entity_spawn", {{"name", "Fence"}});
+    const std::string Made = Game.Make("entity_spawn", {{"Name", "Fence"}});
     Game.MoveTo(Yard::PostUuid, 7.0);
     Game.MoveTo(Bulb, 5.0);
-    Game.Do("entity_despawn", {{"uuid", Yard::SecondLampUuid}});
+    Game.Do("entity_despawn", {{"Uuid", Yard::SecondLampUuid}});
 
     Game.RewindTo(WithKeyframes ? 4.8 : 0.4);
     CHECK(Game.GetX(Yard::PostUuid) == 7.0);
@@ -142,7 +142,7 @@ TEST_CASE("A rewind keeps the edits made since the play began", "[agent][rewind]
     CHECK_FALSE(Game.HasEntity(Yard::SecondLampUuid));
 
     for (u32 Step = 0; Step < 4; ++Step) {
-        CHECK(Game.Undo()["problems"].IsEmpty());
+        CHECK(Game.Undo()["Problems"].IsEmpty());
     }
     CHECK(Game.GetX(Yard::PostUuid) == 1.0);
     CHECK(Game.HasEntity(Yard::SecondLampUuid));
@@ -191,18 +191,18 @@ TEST_CASE("The screen keeps the unsaved edits when the file changes outside", "[
     const std::string Bulb = Game.GetBulb(Yard::FirstLampUuid);
     Game.MoveTo(Yard::PostUuid, 1.0);
     Game.MoveTo(Bulb, 5.0);
-    Game.Do("entity_despawn", {{"uuid", Yard::SecondLampUuid}});
+    Game.Do("entity_despawn", {{"Uuid", Yard::SecondLampUuid}});
     SECTION("the scene") {
         core::Json Changed = Yard::MakeYard();
-        Changed["entities"][0]["components"]["Transform"]["position"] = {5.0, 0.0, 0.0};
-        Changed["entities"][1]["components"]["Transform"]["position"] = {8.0, 0.0, 0.0};
+        Changed["Entities"][0]["Components"]["Transform"]["Position"] = {5.0, 0.0, 0.0};
+        Changed["Entities"][1]["Components"]["Transform"]["Position"] = {8.0, 0.0, 0.0};
         Game.Write(Yard::YardPath, Changed);
         REQUIRE(Game.GetEngine().PollHotReload() == 1u);
         CHECK(Game.GetX(Yard::FirstLampUuid) == 8.0);
     }
     SECTION("the prefab") {
         core::Json Changed = Yard::MakeLamp();
-        Changed["entities"][1]["components"]["Transform"]["position"] = {3.0, 1.0, 0.0};
+        Changed["Entities"][1]["Components"]["Transform"]["Position"] = {3.0, 1.0, 0.0};
         Game.Write(Yard::LampPath, Changed);
         REQUIRE(Game.GetEngine().PollHotReload() == 1u);
     }
@@ -216,13 +216,13 @@ TEST_CASE("An edit of an entity the file lost outside stays unsaved", "[agent][o
     OpenToPlay(Game);
     Game.MoveTo(Yard::PostUuid, 1.0);
     core::Json Changed = Yard::MakeYard();
-    Changed["entities"].EraseElement(0);
+    Changed["Entities"].EraseElement(0);
     Game.Write(Yard::YardPath, Changed);
     REQUIRE(Game.GetEngine().PollHotReload() == 1u);
     CHECK_FALSE(Game.HasEntity(Yard::PostUuid));
-    CHECK(Game.Do("scene_save")["skipped_uuids"].Size() == 1u);
+    CHECK(Game.Do("scene_save")["SkippedUuids"].Size() == 1u);
     CHECK(Game.HasEdits());
-    Game.Do("scene_discard", {{"uuids", {Yard::PostUuid}}});
+    Game.Do("scene_discard", {{"Uuids", {Yard::PostUuid}}});
     CHECK_FALSE(Game.HasEdits());
 }
 
@@ -235,16 +235,16 @@ TEST_CASE("A value set back to the file's is no unsaved change", "[agent][unsave
         Game.MoveTo(Yard::PostUuid, 0.0);
     }
     SECTION("renamed back") {
-        Game.Do("entity_patch", {{"uuid", Yard::PostUuid}, {"set_name", "Pole"}});
+        Game.Do("entity_patch", {{"Uuid", Yard::PostUuid}, {"SetName", "Pole"}});
         CHECK(Game.HasEdits());
-        Game.Do("entity_patch", {{"uuid", Yard::PostUuid}, {"set_name", "Post"}});
+        Game.Do("entity_patch", {{"Uuid", Yard::PostUuid}, {"SetName", "Post"}});
     }
     SECTION("undone after a save, then redone") {
         Game.MoveTo(Yard::PostUuid, 1.0);
         Game.Do("scene_save");
-        CHECK(Game.Undo()["problems"].IsEmpty());
+        CHECK(Game.Undo()["Problems"].IsEmpty());
         CHECK(Game.HasEdits());
-        CHECK(Game.Do("edit_redo")["problems"].IsEmpty());
+        CHECK(Game.Do("edit_redo")["Problems"].IsEmpty());
     }
     CHECK_FALSE(Game.HasEdits());
 }
@@ -261,7 +261,7 @@ TEST_CASE("Undoing an edit made in Play leaves the scene what it had, not what p
         world::TransformComponent{.Position = core::WorldPosition64{4.0, 0.0, 0.0}}
     );
     Game.MoveTo(Yard::PostUuid, 9.0);
-    CHECK(Game.Undo()["problems"].IsEmpty());
+    CHECK(Game.Undo()["Problems"].IsEmpty());
     CHECK(Game.GetX(Yard::PostUuid) == 4.0);
     CHECK_FALSE(Game.HasEdits());
     Game.Do("sim_stop");
@@ -274,8 +274,8 @@ TEST_CASE("Who made a change stays known after Stop", "[agent][scene_changes][pl
     Game.MoveAsAgent(Yard::PostUuid, 3.0);
     Game.PlayAndPause(3);
     Game.Do("sim_stop");
-    const core::Json Change = Game.Do("scene_changes")["entities"][0]["changes"][0];
-    CHECK(Change["by"] == "agent");
-    CHECK(Change["in_file"] == "[0.0,0.0,0.0]");
-    CHECK(Change["now"] == "[3.0,0.0,0.0]");
+    const core::Json Change = Game.Do("scene_changes")["Entities"][0]["Changes"][0];
+    CHECK(Change["By"] == "agent");
+    CHECK(Change["InFile"] == "[0.0,0.0,0.0]");
+    CHECK(Change["Now"] == "[3.0,0.0,0.0]");
 }

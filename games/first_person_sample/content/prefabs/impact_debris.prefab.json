@@ -1,15 +1,15 @@
 {
-  "schema_version": 5,
-  "required_game_module": "first_person_sample",
-  "scene_name": "impact_debris",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "first_person_sample",
+  "SceneName": "impact_debris",
+  "Entities": [
     {
-      "name": "ImpactDebris",
-      "components": {
+      "Name": "ImpactDebris",
+      "Components": {
         "Transform": {},
         "ParticleEffect": {
-          "effect_path": "game://particles/impact_debris.particle.json",
-          "playback": "Once"
+          "EffectPath": "game://particles/impact_debris.particle.json",
+          "Playback": "Once"
         }
       }
     }

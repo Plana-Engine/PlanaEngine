@@ -134,13 +134,13 @@ private:
             UnregisterInstall();
         }
         core::Json Page = ToPageJson(State);
-        Page["mode"] = GetPageModeName(Mode);
-        Page["install_folder"] = ToUtf8(GetInstallFolder().wstring());
-        Page["free_bytes"] = GetFreeBytes(GetInstallFolder());
-        Page["start_error"] = StartError;
+        Page["Mode"] = GetPageModeName(Mode);
+        Page["InstallFolder"] = ToUtf8(GetInstallFolder().wstring());
+        Page["FreeBytes"] = GetFreeBytes(GetInstallFolder());
+        Page["StartError"] = StartError;
         const bool IsUnsupported = IsGraphicsUnsupported;
-        Page["is_graphics_unsupported"] = IsUnsupported;
-        Page["graphics_adapter"] = IsUnsupported ? Adapter.Name : std::string{};
+        Page["IsGraphicsUnsupported"] = IsUnsupported;
+        Page["GraphicsAdapter"] = IsUnsupported ? Adapter.Name : std::string{};
         std::string Text = core::ToCompactJsonText(Page);
         if (Text != LastPageText) {
             Window.SendToPage(Page);
@@ -149,7 +149,7 @@ private:
     }
 
     void HandlePageMessage(const core::Json& Message) {
-        const std::string Action = Message.StringOr("action");
+        const std::string Action = Message.StringOr("Action");
         if (Action == "loaded") {
             LastPageText.clear();
         } else if (Action == "drawn") {
@@ -166,9 +166,9 @@ private:
         } else if (Action == "update") {
             Session->Update();
         } else if (Action == "get") {
-            Session->Update(Message.StringOr("product"));
+            Session->Update(Message.StringOr("Product"));
         } else if (Action == "remove") {
-            Session->RemoveProduct(Message.StringOr("product"));
+            Session->RemoveProduct(Message.StringOr("Product"));
         } else if (Action == "pause") {
             Session->Pause();
         } else if (Action == "repair") {
@@ -176,9 +176,9 @@ private:
         } else if (Action == "uninstall") {
             Session->Uninstall();
         } else if (Action == "start") {
-            StartProduct(Message.StringOr("product"), ProductMode::Play);
+            StartProduct(Message.StringOr("Product"), ProductMode::Play);
         } else if (Action == "edit") {
-            StartProduct(Message.StringOr("product"), ProductMode::Edit);
+            StartProduct(Message.StringOr("Product"), ProductMode::Edit);
         } else if (Action == "choose_folder") {
             ChooseInstallFolder();
         } else if (Action == "update_driver") {

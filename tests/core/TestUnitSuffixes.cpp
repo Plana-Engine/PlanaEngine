@@ -48,8 +48,8 @@ std::vector<std::string> SplitWords(std::string_view Name) {
     return Words;
 }
 
-bool EndsWithKnownSuffix(std::string_view CppName) {
-    const std::vector<std::string> Words = SplitWords(CppName);
+bool EndsWithKnownSuffix(std::string_view FieldName) {
+    const std::vector<std::string> Words = SplitWords(FieldName);
     for (plana::usize Count = 1u; Count <= 3u && Count <= Words.size(); ++Count) {
         std::string Suffix;
         for (plana::usize Index = Words.size() - Count; Index < Words.size(); ++Index) {
@@ -131,10 +131,10 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
             continue;
         }
         for (const core::FieldDescriptor& Field : Type->Fields) {
-            if (!IsMeasuredKind(Field.Kind) || EndsWithKnownSuffix(Field.CppName)) {
+            if (!IsMeasuredKind(Field.Kind) || EndsWithKnownSuffix(Field.Name)) {
                 continue;
             }
-            Missing << "\n  " << Type->Name << "." << Field.CppName;
+            Missing << "\n  " << Type->Name << "." << Field.Name;
         }
     }
     INFO(
@@ -157,7 +157,7 @@ TEST_CASE(
     std::ostringstream Missing;
     for (const core::TypeDescriptor* Type : Types) {
         for (const core::FieldDescriptor& Field : Type->Fields) {
-            const std::string_view Name = Field.CppName;
+            const std::string_view Name = Field.Name;
             const bool Vector = Field.Kind == core::FieldKind::Vector3 || Field.Kind == core::FieldKind::Vector4;
             const bool Named = Name.ends_with("Color") || Name.ends_with("Tint") || Name.ends_with("Albedo");
             const bool Marked = core::HasFieldFlag(Field.Flags, core::FieldFlags::LinearColor);

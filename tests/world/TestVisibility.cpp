@@ -78,14 +78,14 @@ TEST_CASE("GlobalVisibility is runtime only and refuses name-based writes", "[wo
     World.SyncTransforms();
 
     const core::Json Saved = World.SerializeEntity(Entity, core::FieldFilter::Saved);
-    REQUIRE(Saved.Contains("components"));
-    const core::Json& Components = Saved["components"];
+    REQUIRE(Saved.Contains("Components"));
+    const core::Json& Components = Saved["Components"];
     REQUIRE(Components.Contains("Visibility"));
-    CHECK(Components["Visibility"]["value"] == "Hidden");
+    CHECK(Components["Visibility"]["Value"] == "Hidden");
     CHECK_FALSE(Components.Contains("GlobalVisibility"));
 
     CHECK_FALSE(
-        World.ApplyEntityComponentsJson(Entity, {{"GlobalVisibility", {{"visible", true}}}}, core::FieldFilter::All)
+        World.ApplyEntityComponentsJson(Entity, {{"GlobalVisibility", {{"Visible", true}}}}, core::FieldFilter::All)
     );
     CHECK_FALSE(world::IsShown(World, Entity));
 }

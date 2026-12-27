@@ -29,18 +29,18 @@ def write_png(path, text_chunks):
 
 class CaptureInfoTest(unittest.TestCase):
     def test_reads_itxt_metadata(self):
-        text = '{"scene": "game://scenes/무대.scene.json", "version": 1}'
+        text = '{"Scene": "game://scenes/무대.scene.json", "Version": 1}'
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "shot.png")
             itxt = b"plana_capture\x00\x00\x00\x00\x00" + text.encode("utf-8")
             write_png(path, [(b"tEXt", b"LodePNG\x00x"), (b"iTXt", itxt)])
             self.assertEqual(
-                capture_info.read_capture_metadata(path), {"scene": "game://scenes/무대.scene.json", "version": 1}
+                capture_info.read_capture_metadata(path), {"Scene": "game://scenes/무대.scene.json", "Version": 1}
             )
             self.assertEqual(capture_info.main([path]), 0)
 
     def test_reads_recording_metadata(self):
-        text = b'{"version": 2, "recording": {"frames": 3}}'
+        text = b'{"Version": 2, "Recording": {"Frames": 3}}'
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "play.mp4")
             boxes = struct.pack(">I", 12) + b"ftypisom" + struct.pack(">IIQ", 1, 0x6D646174, 20) + b"data"
@@ -49,7 +49,7 @@ class CaptureInfoTest(unittest.TestCase):
             self.assertIsNone(capture_info.read_capture_metadata(path))
             with open(path, "ab") as handle:
                 handle.write(struct.pack(">I", 24 + len(text)) + b"uuid" + capture_info.MP4_OWNER + text)
-            self.assertEqual(capture_info.read_capture_metadata(path)["recording"], {"frames": 3})
+            self.assertEqual(capture_info.read_capture_metadata(path)["Recording"], {"Frames": 3})
 
     def test_png_without_metadata(self):
         with tempfile.TemporaryDirectory() as folder:

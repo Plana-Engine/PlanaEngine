@@ -1,8 +1,8 @@
 #pragma once
 
 // Cooks a terrain. <name>.terrain.json gives the size of the images beside it:
-//   {"cell_size_m": 1.0, "lowest_m": 0.0, "highest_m": 80.0}
-// <name>.terrain.heights.png is gray with 16 bits, black at lowest_m and white at highest_m, one pixel per corner of a
+//   {"CellSizeM": 1.0, "LowestM": 0.0, "HighestM": 80.0}
+// <name>.terrain.heights.png is gray with 16 bits, black at LowestM and white at HighestM, one pixel per corner of a
 // cell. <name>.terrain.layers.png of the same size mixes up to four ground materials: red, green, blue and alpha are
 // how much of the first to the fourth lies there. Without it the first covers everything.
 

@@ -88,8 +88,8 @@ void EditorSession::ImplState::UpdateRecording() {
     if (const core::Result<core::Json>& Done = Recorder.GetResult(); !Done) {
         Editor.ShowError(Editor.Translate("editor.status.recording_failed", {{"reason", Done.error().Message}}));
     } else {
-        const std::string Sheet = Done->StringOr("sheet_path");
-        Editor.ShowStatus(Editor.Translate("editor.status.recorded", {{"file", Done->StringOr("video_path", Sheet)}}));
+        const std::string Sheet = Done->StringOr("SheetPath");
+        Editor.ShowStatus(Editor.Translate("editor.status.recorded", {{"file", Done->StringOr("VideoPath", Sheet)}}));
     }
 }
 

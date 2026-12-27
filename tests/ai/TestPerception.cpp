@@ -211,9 +211,9 @@ TEST_CASE("Only layers marked as walls hide a target and muffle a noise", "[ai][
     REQUIRE(World.PatchTuning(
         "physics_layers",
         core::Json{
-            {"layers",
-             {{"fence", {{"collides_with", {"default"}}, {"is_wall", true}}},
-              {"smoke", {{"collides_with", {"default"}}}}}},
+            {"Layers",
+             {{"Fence", {{"CollidesWith", {"default"}}, {"IsWall", true}}},
+              {"smoke", {{"CollidesWith", {"default"}}}}}},
         }
     ));
     const world::EntityId Observer = SpawnObserver(World);

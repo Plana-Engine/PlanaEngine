@@ -39,11 +39,11 @@ class NewGameTest(unittest.TestCase):
                 self.assertNotIn(old, path.as_posix())
                 self.assertNotIn(old, text, path)
         project = json.loads((target / "plana_project.json").read_text(encoding="utf-8"))
-        self.assertEqual(project["name"], "space_race")
-        self.assertEqual(project["display_name"], "우주 경주")
-        self.assertEqual(project["executable"], "plana_space_race")
-        self.assertEqual(project["module_class"], "plana::games::space_race::SpaceRaceModule")
-        self.assertEqual(project["description"], "")
+        self.assertEqual(project["Name"], "space_race")
+        self.assertEqual(project["DisplayName"], "우주 경주")
+        self.assertEqual(project["Executable"], "plana_space_race")
+        self.assertEqual(project["ModuleClass"], "plana::games::space_race::SpaceRaceModule")
+        self.assertEqual(project["Description"], "")
 
     def test_writes_the_system_order_of_the_new_game(self):
         new_game.create_game(self.games, self.orders, "a_race", "a_race")
@@ -57,7 +57,7 @@ class NewGameTest(unittest.TestCase):
         display_name = 'The "Last" C:\\new Game'
         target = new_game.create_game(self.games, self.orders, "space_race", display_name)
         project = json.loads((target / "plana_project.json").read_text(encoding="utf-8"))
-        self.assertEqual(project["display_name"], display_name)
+        self.assertEqual(project["DisplayName"], display_name)
 
     def test_refuses_a_name_the_build_cannot_take(self):
         for name in ("render", "editor", "class", "con"):

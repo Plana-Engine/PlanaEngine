@@ -73,20 +73,20 @@ struct GameFiles {
 
     GameFiles() {
         const core::Json Prefab{
-            {"schema_version", 5},
-            {"entities",
+            {"SchemaVersion", 5},
+            {"Entities",
              {
-                 {{"uuid", "11111111-1111-4111-8111-111111111111"},
-                  {"name", "Crate"},
-                  {"components",
+                 {{"Uuid", "11111111-1111-4111-8111-111111111111"},
+                  {"Name", "Crate"},
+                  {"Components",
                    {{"Transform", core::Json::MakeObject()},
-                    {"Life", {{"points", 50.0}}},
+                    {"Life", {{"Points", 50.0}}},
                     {"Replicated", core::Json::MakeObject()}}}},
-                 {{"uuid", "22222222-2222-4222-8222-222222222222"},
-                  {"name", "Lid"},
-                  {"components",
+                 {{"Uuid", "22222222-2222-4222-8222-222222222222"},
+                  {"Name", "Lid"},
+                  {"Components",
                    {{"Transform", core::Json::MakeObject()},
-                    {"ChildOf", {{"parent", "11111111-1111-4111-8111-111111111111"}}},
+                    {"ChildOf", {{"Parent", "11111111-1111-4111-8111-111111111111"}}},
                     {"Replicated", core::Json::MakeObject()}}}},
              }},
         };

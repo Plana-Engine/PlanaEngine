@@ -1,36 +1,36 @@
 {
-  "schema_version": 5,
-  "scene_name": "default_sandbox",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "default_sandbox",
+  "Entities": [
     {
-      "name": "MainCamera",
-      "components": {
+      "Name": "MainCamera",
+      "Components": {
         "Prefab": {
-          "path": "engine://prefabs/default_sandbox/main_camera.prefab.json"
+          "Path": "engine://prefabs/default_sandbox/main_camera.prefab.json"
         },
         "Transform": {
-          "position": [0.0, 2.8, -6.8],
-          "rotation": [-22.5, 180.0, 0.0]
+          "Position": [0.0, 2.8, -6.8],
+          "Rotation": [-22.5, 180.0, 0.0]
         }
       }
     },
     {
-      "name": "SunLight",
-      "components": {
+      "Name": "SunLight",
+      "Components": {
         "Prefab": {
-          "path": "engine://prefabs/default_sandbox/sun_light.prefab.json"
+          "Path": "engine://prefabs/default_sandbox/sun_light.prefab.json"
         },
         "Transform": {
-          "rotation": [-51.2142, -123.9436, 0.0]
+          "Rotation": [-51.2142, -123.9436, 0.0]
         }
       }
     },
     {
-      "name": "Props",
-      "components": {
+      "Name": "Props",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "engine://prefabs/default_sandbox/props.prefab.json"
+          "Path": "engine://prefabs/default_sandbox/props.prefab.json"
         }
       }
     }

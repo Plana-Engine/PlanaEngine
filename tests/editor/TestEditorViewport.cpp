@@ -55,7 +55,7 @@ struct ViewportTestEditor {
             Session.Initialize(Commands, editor::EditorConfig{.StartPaused = true}) && Engine.StepFrames(3) == 3;
         if (Started) {
             // The scene's cameras stand where the tests put their boxes.
-            REQUIRE(Engine.GetWorld().PatchTuning(world::DebugDrawParams::TuningName, {{"cameras", false}}));
+            REQUIRE(Engine.GetWorld().PatchTuning(world::DebugDrawParams::TuningName, {{"Cameras", false}}));
         }
     }
 
@@ -358,8 +358,8 @@ TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into"
     Test.Pointer((Grab + Raised) * 0.5f, true, false);
     CHECK(World.Get<world::GlobalTransformComponent>(Box).Position.Y > Start.Y + 0.05);
     const core::Json Patch{
-        {"uuid", World.GetUuid(Box).ToString()},
-        {"components", {{"Transform", {{"position", {0.0, 0.0, 0.0}}}}}},
+        {"Uuid", World.GetUuid(Box).ToString()},
+        {"Components", {{"Transform", {{"Position", {0.0, 0.0, 0.0}}}}}},
     };
     CHECK_FALSE(Test.Commands.Invoke("entity_patch", Patch, agent::EditSource::Agent("mcp")).has_value());
     Test.Pointer(Raised, true, false);
@@ -385,7 +385,7 @@ TEST_CASE("plana::editor undo in the middle of a gizmo drag takes the drag back"
     }
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Box = Test.SpawnBox("box", 0.0);
-    const core::Json Rename{{"uuid", World.GetUuid(Box).ToString()}, {"set_name", "crate"}};
+    const core::Json Rename{{"Uuid", World.GetUuid(Box).ToString()}, {"SetName", "crate"}};
     REQUIRE(Test.Commands.Invoke("entity_patch", Rename, agent::EditSource::Person()));
     Test.Session.SelectEntity(Box);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
@@ -489,7 +489,7 @@ TEST_CASE("plana::editor several selected entities move, copy and go together", 
     const core::Vec2 Center = Test.PixelsOf(RightStart);
     Test.Pointer(Center, true, true);
     Test.Pointer(Center + core::Vec2{0.0f, -40.0f}, true, false);
-    const core::Json Patch{{"uuid", World.GetUuid(Left).ToString()}, {"set_name", "mine"}};
+    const core::Json Patch{{"Uuid", World.GetUuid(Left).ToString()}, {"SetName", "mine"}};
     CHECK_FALSE(Test.Commands.Invoke("entity_patch", Patch, agent::EditSource::Agent("mcp")).has_value());
     Test.Pointer(Center + core::Vec2{0.0f, -40.0f}, false, true);
     REQUIRE(Test.Engine.StepFrames(1) == 1);

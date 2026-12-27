@@ -56,7 +56,7 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     if (!Engine.Initialize(MakeConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping local light test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
 
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
@@ -65,11 +65,11 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     CHECK(Stats.LocalLights == 4u);
     CHECK(Stats.LightClustersNonEmpty > 0u);
     CHECK(Stats.MaxLightsPerCluster >= 2u);
-    const core::Json LightJson = TargetRenderer->Inspect()["local_lights"];
-    CHECK(LightJson["light_count"] == 4u);
-    CHECK(LightJson["toon_key_light_index"] == -1);
-    CHECK(LightJson["dropped_cluster_entries"] == 0u);
-    CHECK(test::ValueOf(TargetRenderer->Inspect()["exposure"]["camera_ev100"].AsF32()) == Catch::Approx(5.0f));
+    const core::Json LightJson = TargetRenderer->Inspect()["LocalLights"];
+    CHECK(LightJson["LightCount"] == 4u);
+    CHECK(LightJson["ToonKeyLightIndex"] == -1);
+    CHECK(LightJson["DroppedClusterEntries"] == 0u);
+    CHECK(test::ValueOf(TargetRenderer->Inspect()["Exposure"]["CameraEv100"].AsF32()) == Catch::Approx(5.0f));
 
     render::ImageRgba8 Lit{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Lit, true));
@@ -79,7 +79,7 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     ShowLocalLights(Engine.GetWorld(), world::Visibility::Hidden);
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     CHECK(TargetRenderer->GetLastFrameStats().LocalLights == 0u);
-    CHECK(TargetRenderer->Inspect()["local_lights"]["light_count"] == 0u);
+    CHECK(TargetRenderer->Inspect()["LocalLights"]["LightCount"] == 0u);
     render::ImageRgba8 Unlit{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unlit, true));
 
@@ -139,7 +139,7 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot cookie test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}, {"tone_mapper", "Neutral"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}, {"ToneMapper", "Neutral"}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Plain{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));
@@ -197,7 +197,7 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot IES profile test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}, {"tone_mapper", "Neutral"}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AutoExposureEnabled", false}, {"ToneMapper", "Neutral"}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Plain{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));

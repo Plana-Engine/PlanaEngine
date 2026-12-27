@@ -1,31 +1,31 @@
 {
-  "schema_version": 5,
-  "scene_name": "mannequin",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "mannequin",
+  "Entities": [
     {
-      "name": "Mannequin",
-      "components": {
+      "Name": "Mannequin",
+      "Components": {
         "Ragdoll": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+          "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Animator": {
-          "start_time_sec": 0.15
+          "StartTimeSec": 0.15
         },
         "LookAtIk": {
-          "target_world_position": [0.0, 1.48, -1.55],
-          "weight": 0.7
+          "TargetWorldPosition": [0.0, 1.48, -1.55],
+          "Weight": 0.7
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
+          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         },
         "Tag": {
-          "tag": "HumanoidNpc"
+          "Tag": "HumanoidNpc"
         }
       }
     }

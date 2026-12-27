@@ -1,108 +1,108 @@
 {
-  "schema_version": 5,
-  "screen": "weather_tab",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "weather_tab",
+  "Entities": [
     {
-      "name": "weather_tab",
-      "components": {
+      "Name": "weather_tab",
+      "Components": {
         "Panel": {},
         "Button": {
-          "style": "material_tab"
+          "Style": "material_tab"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "72px",
-          "padding_left": "22px",
-          "padding_right": "22px"
+          "AlignItems": "Center",
+          "Height": "72px",
+          "Padding.Left": "22px",
+          "Padding.Right": "22px"
         },
         "UiAction": {
-          "name": "weather_showcase.choose_weather"
+          "Name": "weather_showcase.choose_weather"
         },
         "UiTransition": {
-          "duration_sec": 0.12
+          "DurationSec": 0.12
         }
       }
     },
     {
-      "name": "label",
-      "components": {
+      "Name": "label",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "weather_tab"
+          "Parent": "weather_tab"
         },
         "Text": {
-          "key": "weather.rain",
-          "style": "material_tab"
+          "Key": "weather.rain",
+          "Style": "material_tab"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "current",
-      "components": {
+      "Name": "current",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "weather_tab"
+          "Parent": "weather_tab"
         },
         "Node": {
-          "align_items": "Center",
-          "height": "100%",
-          "justify_content": "Center",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "AlignItems": "Center",
+          "Height": "100%",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "yellow"
+          "Style": "yellow"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.current",
-              "to": "Visibility.value"
+              "From": "item.Current",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "label_on",
-      "components": {
+      "Name": "label_on",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "current"
+          "Parent": "current"
         },
         "Text": {
-          "key": "weather.rain",
-          "style": "material_tab_on"
+          "Key": "weather.rain",
+          "Style": "material_tab_on"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     }
   ],
-  "preview_item": {
-    "current": false,
-    "name_key": "weather.rain"
+  "PreviewItem": {
+    "Current": false,
+    "NameKey": "weather.rain"
   }
 }

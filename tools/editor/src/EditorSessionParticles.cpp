@@ -36,7 +36,7 @@ constexpr u32 EffectRecordingSec = 3;
     std::string Names;
     for (const auto& [Emitter, Had] : Before.Members()) {
         const core::Json& Has = Now[Emitter];
-        if (!Has.IsObject() || Had["render"]["type"] == Has["render"]["type"]) {
+        if (!Has.IsObject() || Had["Render"]["Type"] == Has["Render"]["Type"]) {
             continue;
         }
         for (const std::string_view List : {"render", "init", "update"}) {
@@ -76,7 +76,7 @@ void EditorSession::ImplState::ReadOpenEffect() {
     Effect.Root = runtime::ParticleEffectEdits::KeyByName(State->Root);
     Effect.HiddenEmitters = std::move(State->HiddenEmitters);
     Effect.Unsaved = State->Unsaved;
-    if (!Effect.SelectedEmitter.empty() && !Effect.Root["emitters"].Contains(Effect.SelectedEmitter)) {
+    if (!Effect.SelectedEmitter.empty() && !Effect.Root["Emitters"].Contains(Effect.SelectedEmitter)) {
         Effect.SelectedEmitter.clear();
     }
 }
@@ -118,12 +118,12 @@ void EditorSession::ImplState::UpdateEffectRows() {
 }
 
 void EditorSession::ImplState::PatchEffect(core::Json Patch) {
-    const core::Json Before = Effect.Root["emitters"];
-    if (!Editor.InvokeAsPerson("particle_patch", {{"path", Effect.Path}, {"patch", std::move(Patch)}})) {
+    const core::Json Before = Effect.Root["Emitters"];
+    if (!Editor.InvokeAsPerson("particle_patch", {{"Path", Effect.Path}, {"Patch", std::move(Patch)}})) {
         return;
     }
     ReadOpenEffect();
-    if (const std::string Lost = ListLostWithRenderer(Before, Effect.Root["emitters"]); !Lost.empty()) {
+    if (const std::string Lost = ListLostWithRenderer(Before, Effect.Root["Emitters"]); !Lost.empty()) {
         Editor.ShowStatus(Editor.Translate(
             "editor.effect.lost_with_renderer",
             {{"names", Lost}, {"keys", Editor.DescribeKey(ShortcutCommand::Undo)}}
@@ -137,7 +137,7 @@ void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
             SaveAll();
             return;
         case FieldButton::Reset:
-            Editor.RunAsPerson("particle_reset", {{"path", Effect.Path}});
+            Editor.RunAsPerson("particle_reset", {{"Path", Effect.Path}});
             return;
         case FieldButton::Play:
             ShowOnlyEmitters(ListShownEmitters());
@@ -197,7 +197,7 @@ std::vector<DialogChoice> EditorSession::ImplState::ListEffectAdditions() {
 
 void EditorSession::ImplState::AddEmitter(std::string_view CopyOf) {
     const ParticlePanel::Addition Added = ParticlePanel::MakeNewEmitter(Effect.Root, CopyOf);
-    if (Editor.InvokeAsPerson("particle_patch", {{"path", Effect.Path}, {"patch", Added.Patch}})) {
+    if (Editor.InvokeAsPerson("particle_patch", {{"Path", Effect.Path}, {"Patch", Added.Patch}})) {
         ReadOpenEffect();
         Effect.SelectedEmitter = Added.Detail;
         Editor.ShowStatus(Editor.Translate("editor.status.added", {{"name", Added.Detail}}));
@@ -207,7 +207,7 @@ void EditorSession::ImplState::AddEmitter(std::string_view CopyOf) {
 void EditorSession::ImplState::DeleteEmitter() {
     const std::string Name = Effect.SelectedEmitter;
     PatchEffect(ParticlePanel::MakeRemoval(ParticleValuePlace{.Emitter = Name}));
-    if (!Effect.Root["emitters"].Contains(Name)) {
+    if (!Effect.Root["Emitters"].Contains(Name)) {
         Editor.ShowStatus(Editor.Translate(
             "editor.status.deleted",
             {{"name", Name}, {"keys", Editor.DescribeKey(ShortcutCommand::Undo)}}
@@ -217,9 +217,9 @@ void EditorSession::ImplState::DeleteEmitter() {
 
 core::Result<void> EditorSession::ImplState::RenameEmitter(const std::string& NewName) {
     const std::string Name = Effect.SelectedEmitter;
-    const core::Json Patch{{"emitters", {{Name, {{"name", NewName}}}}}};
+    const core::Json Patch{{"Emitters", {{Name, {{"Name", NewName}}}}}};
     if (const core::Result<core::Json> Renamed =
-            Editor.InvokeAsPerson("particle_patch", {{"path", Effect.Path}, {"patch", Patch}});
+            Editor.InvokeAsPerson("particle_patch", {{"Path", Effect.Path}, {"Patch", Patch}});
         !Renamed) {
         return core::Fail(Renamed.error());
     }
@@ -229,7 +229,7 @@ core::Result<void> EditorSession::ImplState::RenameEmitter(const std::string& Ne
 }
 
 void EditorSession::ImplState::MakeParticleEffect(const std::string& Path) {
-    if (const core::Result<core::Json> Made = Editor.InvokeAsPerson("particle_create", {{"path", Path}}); !Made) {
+    if (const core::Result<core::Json> Made = Editor.InvokeAsPerson("particle_create", {{"Path", Path}}); !Made) {
         KeepDialog(EditorDialog::NewParticleEffect, Made.error().Message);
         return;
     }
@@ -239,7 +239,7 @@ void EditorSession::ImplState::MakeParticleEffect(const std::string& Path) {
 
 std::vector<std::string> EditorSession::ImplState::ListShownEmitters() const {
     std::vector<std::string> Shown;
-    for (const auto& [Name, Unused] : Effect.Root["emitters"].Members()) {
+    for (const auto& [Name, Unused] : Effect.Root["Emitters"].Members()) {
         if (!std::ranges::contains(Effect.HiddenEmitters, Name)) {
             Shown.push_back(Name);
         }
@@ -252,7 +252,7 @@ void EditorSession::ImplState::ShowOnlyEmitters(const std::vector<std::string>& 
         Editor.ShowStatus(Editor.Translate("editor.effect.one_emitter"));
         return;
     }
-    Editor.RunAsPerson("particle_play", {{"path", Effect.Path}, {"only_emitters", Names}});
+    Editor.RunAsPerson("particle_play", {{"Path", Effect.Path}, {"OnlyEmitters", Names}});
 }
 
 void EditorSession::ImplState::ToggleEmitter(const std::string& Name) {

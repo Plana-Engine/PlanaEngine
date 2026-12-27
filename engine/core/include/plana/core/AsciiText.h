@@ -54,4 +54,21 @@ namespace plana::core {
     return Lower;
 }
 
+// "HdrScale" and "HDRScale" both give "hdr_scale".
+[[nodiscard]] inline std::string ToSnakeCase(std::string_view Name) {
+    std::string Snake;
+    Snake.reserve(Name.size() + 8u);
+    for (usize Index = 0; Index < Name.size(); ++Index) {
+        if (IsAsciiUpper(Name[Index]) && Index > 0u) {
+            const char Previous = Name[Index - 1u];
+            const bool NextIsLower = Index + 1u < Name.size() && IsAsciiLower(Name[Index + 1u]);
+            if (IsAsciiLower(Previous) || IsAsciiDigit(Previous) || (IsAsciiUpper(Previous) && NextIsLower)) {
+                Snake.push_back('_');
+            }
+        }
+        Snake.push_back(ToLowerAscii(Name[Index]));
+    }
+    return Snake;
+}
+
 }  // namespace plana::core

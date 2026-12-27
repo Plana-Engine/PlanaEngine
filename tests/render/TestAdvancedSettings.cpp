@@ -74,7 +74,7 @@ TEST_CASE("Advanced render tuning changes the picture live and its defaults brin
     if (!Engine.Initialize(test::MakeGpuSceneConfig("plana-advanced-settings", ""))) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping advanced render settings test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}, {"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "Fxaa"}, {"AutoExposureEnabled", false}}));
     SpawnLitScene(Engine.GetWorld());
 
     const auto CaptureWith = [&Engine](const core::Json& Patch) {
@@ -85,24 +85,24 @@ TEST_CASE("Advanced render tuning changes the picture live and its defaults brin
         return Image;
     };
     const std::vector<LiveValue> LiveValues{
-        {.ToneMapper = "Neutral", .Key = "advanced_sun_shadow_filter_scale", .Changed = 3.0, .Default = 1.0},
-        {.ToneMapper = "Neutral", .Key = "advanced_local_shadow_filter_scale", .Changed = 2.0, .Default = 1.0},
-        {.ToneMapper = "Neutral", .Key = "advanced_contact_shadow_thickness_m", .Changed = 0.5, .Default = 0.02},
-        {.ToneMapper = "Neutral", .Key = "advanced_contact_shadow_steps", .Changed = 4, .Default = 24},
-        {.ToneMapper = "Neutral", .Key = "advanced_sky_gradient_cube_resolution", .Changed = 64, .Default = 128},
-        {.ToneMapper = "Neutral", .Key = "advanced_sky_light_sample_count", .Changed = 16, .Default = 64},
-        {.ToneMapper = "Neutral", .Key = "tone_curve_neutral_compression_start_ratio", .Changed = 0.3, .Default = 0.76},
-        {.ToneMapper = "AgxPunchy", .Key = "tone_curve_agx_punchy_exponent", .Changed = 2.0, .Default = 1.35},
-        {.ToneMapper = "AgxPunchy", .Key = "tone_curve_agx_punchy_saturation", .Changed = 0.0, .Default = 1.4},
-        {.ToneMapper = "Gt", .Key = "tone_curve_gt_toe_exponent", .Changed = 2.5, .Default = 1.33},
-        {.ToneMapper = "Gt", .Key = "tone_curve_gt_pedestal_fraction", .Changed = 0.1, .Default = 0.0},
-        {.ToneMapper = "Gt7", .Key = "tone_curve_gt7_paper_white_nits", .Changed = 600.0, .Default = 250.0},
-        {.ToneMapper = "Gt7", .Key = "tone_curve_gt7_toe_strength", .Changed = 2.5, .Default = 1.28},
-        {.ToneMapper = "Gt7", .Key = "tone_curve_gt7_linear_section_fraction", .Changed = 0.1, .Default = 0.444},
+        {.ToneMapper = "Neutral", .Key = "Advanced.SunShadowFilterScale", .Changed = 3.0, .Default = 1.0},
+        {.ToneMapper = "Neutral", .Key = "Advanced.LocalShadowFilterScale", .Changed = 2.0, .Default = 1.0},
+        {.ToneMapper = "Neutral", .Key = "Advanced.ContactShadowThicknessM", .Changed = 0.5, .Default = 0.02},
+        {.ToneMapper = "Neutral", .Key = "Advanced.ContactShadowSteps", .Changed = 4, .Default = 24},
+        {.ToneMapper = "Neutral", .Key = "Advanced.SkyGradientCubeResolution", .Changed = 64, .Default = 128},
+        {.ToneMapper = "Neutral", .Key = "Advanced.SkyLightSampleCount", .Changed = 16, .Default = 64},
+        {.ToneMapper = "Neutral", .Key = "ToneCurve.NeutralCompressionStartRatio", .Changed = 0.3, .Default = 0.76},
+        {.ToneMapper = "AgxPunchy", .Key = "ToneCurve.AgxPunchyExponent", .Changed = 2.0, .Default = 1.35},
+        {.ToneMapper = "AgxPunchy", .Key = "ToneCurve.AgxPunchySaturation", .Changed = 0.0, .Default = 1.4},
+        {.ToneMapper = "Gt", .Key = "ToneCurve.GtToeExponent", .Changed = 2.5, .Default = 1.33},
+        {.ToneMapper = "Gt", .Key = "ToneCurve.GtPedestalFraction", .Changed = 0.1, .Default = 0.0},
+        {.ToneMapper = "Gt7", .Key = "ToneCurve.Gt7PaperWhiteNits", .Changed = 600.0, .Default = 250.0},
+        {.ToneMapper = "Gt7", .Key = "ToneCurve.Gt7ToeStrength", .Changed = 2.5, .Default = 1.28},
+        {.ToneMapper = "Gt7", .Key = "ToneCurve.Gt7LinearSectionFraction", .Changed = 0.1, .Default = 0.444},
     };
     for (const LiveValue& Value : LiveValues) {
         INFO(Value.ToneMapper << " " << Value.Key);
-        const render::ImageRgba8 Before = CaptureWith(core::Json{{"tone_mapper", Value.ToneMapper}});
+        const render::ImageRgba8 Before = CaptureWith(core::Json{{"ToneMapper", Value.ToneMapper}});
         const render::ImageRgba8 Changed = CaptureWith(core::Json{{Value.Key, Value.Changed}});
         const render::ImageRgba8 After = CaptureWith(core::Json{{Value.Key, Value.Default}});
         test::SaveTestImage("advanced_settings_" + Value.Key, Changed);

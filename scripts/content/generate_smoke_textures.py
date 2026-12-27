@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Simulates a puff of smoke and bakes it into a flipbook for a particle's "six_way_light" (self-made, no outside
+"""Simulates a puff of smoke and bakes it into a flipbook for a particle's "SixWayLight" (self-made, no outside
 source). Writes three PNGs to content/particles/textures/, 64 frames in an 8 x 8 grid each:
 
 - <kind>_positive.png: light from the right, above and the viewer in red, green, blue; opacity in alpha.
 - <kind>_negative.png: light from the left, below and behind in red, green, blue.
-- <kind>_motion.png: how far the smoke moves by the next frame, for the flipbook's "motion_texture".
+- <kind>_motion.png: how far the smoke moves by the next frame, for the flipbook's "MotionTexture".
 
 Colors are sRGB, as in every particle texture. A light value of 1 is what a white surface facing the light would send
 back, and smoke lit evenly from all sides comes out as bright as its surroundings.

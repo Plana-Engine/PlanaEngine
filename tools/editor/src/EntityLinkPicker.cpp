@@ -58,11 +58,11 @@ void ShowEntityLinks(const EditorContext& Editor, FieldRows& Rows, usize First) 
 void EntityLinkPicker::SetField(const std::vector<FieldRowSource>& Rows) {
     WaitsForClick = false;
     const FieldRowSource& Row = Rows.front();
-    const std::string_view Name = Row.Field->CppName;
+    const std::string_view Name = Row.Field->Name;
     Field = LinkField{
         .Entities = {},
         .Component = Row.Owner,
-        .Key = Row.Field->JsonKey,
+        .Key = Row.Field->Name,
         .Label = SpaceWords(Name.substr(Name.find('.') + 1u)),
     };
     for (const FieldRowSource& Edited : Rows) {

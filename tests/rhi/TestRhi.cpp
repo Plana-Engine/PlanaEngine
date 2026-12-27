@@ -76,7 +76,7 @@ TEST_CASE("Compiled pipelines are kept in a file, and a damaged file is not used
         const plana::rhi::PipelineHandles Pipelines =
             Device.CreatePipelines({}, std::vector{plana::rhi::ComputePipelineDescription{.ComputeShader = Shader}});
         CHECK(Pipelines.Compute[0].IsValid());
-        const std::optional<plana::u64> LoadedBytes = Device.Inspect()["loaded_pipeline_cache_bytes"].AsU64();
+        const std::optional<plana::u64> LoadedBytes = Device.Inspect()["LoadedPipelineCacheBytes"].AsU64();
         CHECK(Device.GetValidationStats().ErrorCount == 0u);
         return LoadedBytes;
     };
@@ -179,8 +179,8 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     REQUIRE(Compiled->Reflection.Bindings[0].Set == 0);
     REQUIRE(Compiled->Reflection.Bindings[0].Binding == 1);
     const plana::core::Json ReflectionJson = Compiled->Reflection.ToJson();
-    CHECK(ReflectionJson["stage"] == "Compute");
-    CHECK(ReflectionJson["bindings"][0]["kind"] == "StorageBuffer");
+    CHECK(ReflectionJson["Stage"] == "Compute");
+    CHECK(ReflectionJson["Bindings"][0]["Kind"] == "StorageBuffer");
 
     const auto Invalid = Compiler.Compile(
         plana::rhi::ShaderCompileOptions{
@@ -282,7 +282,7 @@ TEST_CASE(
     REQUIRE(LwcDiff.Rmse == Catch::Approx(0.0).margin(1e-12));
 
     const plana::core::Json RendererJson = OffscreenRenderer.Inspect();
-    REQUIRE(RendererJson["initialized"] == true);
+    REQUIRE(RendererJson["Initialized"] == true);
 
     const auto ValidationStats = RhiDevice.GetValidationStats();
     INFO("Validation Errors=" << ValidationStats.ErrorCount << " Warnings=" << ValidationStats.WarningCount);
@@ -296,7 +296,7 @@ TEST_CASE(
     const std::string CaptureArg = CliOutPng.string();
     const std::string GameContentArg = plana::test::GetTestGameContentDirectory().string();
     const std::string_view AntiAliasingOff =
-        R"({"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"anti_aliasing":"None"}}})";
+        R"({"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"Domain":"render","Patch":{"AntiAliasing":"None"}}})";
     const std::array<std::string_view, 14> CliArgs = {
         "--game-content-root",
         GameContentArg,

@@ -1,17 +1,17 @@
 {
-  "schema_version": 5,
-  "scene_name": "fog",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "fog",
+  "Entities": [
     {
-      "name": "Weather",
-      "components": {
+      "Name": "Weather",
+      "Components": {
         "Transform": {},
         "Weather": {
-          "cloud_color": [0.7, 1.0, 1.5],
-          "cloud_cover_ratio": 1.0,
-          "cloud_transmittance_ratio": 0.75,
-          "fog_density_per_m": 0.045,
-          "wind_speed_mps": 0.8
+          "CloudColor": [0.7, 1.0, 1.5],
+          "CloudCoverRatio": 1.0,
+          "CloudTransmittanceRatio": 0.75,
+          "FogDensityPerM": 0.045,
+          "WindSpeedMps": 0.8
         }
       }
     }

@@ -62,7 +62,7 @@ const core::TypeDescriptor& TerrainComponent::DescribeType() {
             .Field("Layers", &TerrainComponent::Layers)
             .Describe(
                 "Up to four ground materials, in the order of the red, green, blue and alpha of the terrain's layers "
-                "image: [{\"material_asset_path\": ..., \"tile_size_m\": 2}]. The alpha of a base color texture is the "
+                "image: [{\"MaterialAssetPath\": ..., \"TileSizeM\": 2}]. The alpha of a base color texture is the "
                 "height that decides which material sticks out where two meet"
             )
             .Field("CastShadows", &TerrainComponent::CastShadows)
@@ -82,8 +82,8 @@ namespace plana::core {
 
 Json FieldCodec<landscape::TerrainLayer>::ToJson(const landscape::TerrainLayer& Value) {
     return Json{
-        {"material_asset_path", FieldCodec<MaterialPath>::ToJson(Value.MaterialAssetPath)},
-        {"tile_size_m", Value.TileSizeM},
+        {"MaterialAssetPath", FieldCodec<MaterialPath>::ToJson(Value.MaterialAssetPath)},
+        {"TileSizeM", Value.TileSizeM},
     };
 }
 
@@ -91,18 +91,18 @@ Result<landscape::TerrainLayer> FieldCodec<landscape::TerrainLayer>::FromJson(co
     if (!Value.IsObject()) {
         return Fail(
             ErrorCode::InvalidData,
-            R"(expected a layer such as {"material_asset_path": "game://materials/grass", "tile_size_m": 2})"
+            R"(expected a layer such as {"MaterialAssetPath": "game://materials/grass", "TileSizeM": 2})"
         );
     }
     JsonObjectReader Reader(Value, "Terrain layer");
     landscape::TerrainLayer Parsed;
-    Reader.ReadRequired("material_asset_path", Parsed.MaterialAssetPath);
-    Reader.Read("tile_size_m", Parsed.TileSizeM);
+    Reader.ReadRequired("MaterialAssetPath", Parsed.MaterialAssetPath);
+    Reader.Read("TileSizeM", Parsed.TileSizeM);
     if (Result<void> Read = Reader.Finish(); !Read) {
         return Fail(std::move(Read).error());
     }
     if (Parsed.TileSizeM < landscape::MinTerrainLayerTileSizeM) {
-        return Fail(ErrorCode::InvalidData, "Terrain layer: tile_size_m is above 0");
+        return Fail(ErrorCode::InvalidData, "Terrain layer: TileSizeM is above 0");
     }
     return Parsed;
 }

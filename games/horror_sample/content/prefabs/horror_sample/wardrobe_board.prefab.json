@@ -1,20 +1,20 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "wardrobe_board",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "wardrobe_board",
+  "Entities": [
     {
-      "name": "wardrobe_board",
-      "components": {
+      "Name": "wardrobe_board",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "surface": "Wood"
+          "Surface": "Wood"
         },
         "MaterialOverride": {
-          "tint_color": [0.3, 0.22, 0.15, 1.0]
+          "TintColor": [0.3, 0.22, 0.15, 1.0]
         },
         "Mesh": {
-          "mesh_asset_path": "engine://primitives/box"
+          "MeshAssetPath": "engine://primitives/box"
         }
       }
     }

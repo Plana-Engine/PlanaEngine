@@ -35,7 +35,7 @@ public:
         std::optional<std::string> Name;
         std::map<std::string, core::Json> ChangedFields;
         std::set<std::string> RemovedComponents;
-        // The GetRecordCount of the last edit of "name", of a component ("Light") and of its field ("Light.color").
+        // The GetRecordCount of the last edit of "Name", of a component ("Light") and of its field ("Light.Color").
         std::map<std::string, u64, std::less<>> RecordedAt;
         // Set on a spawned entity that goes into the prefab of the instance above it, under this uuid.
         core::Uuid PrefabLocalUuid{};

@@ -111,7 +111,7 @@ def check_game_package(root: Path, name: str, game: package_game.Game, programs:
     shipping = work / "bin"
     for path, text in {
         executable: "",  # the real one is linked into the package, a copy of a debug build takes long
-        "projects.json": json.dumps({"projects": [{"name": name, "executable": executable}]}),
+        "projects.json": json.dumps({"Projects": [{"Name": name, "Executable": executable}]}),
         "licenses/library.txt": "A license.",
         "shaders/cooked/shader.spv": "A shader.",
     }.items():
@@ -122,7 +122,7 @@ def check_game_package(root: Path, name: str, game: package_game.Game, programs:
             link(file, shipping / target / file.relative_to(folder))
     manifest = shipping / "content/cooked/asset_manifest.json"
     cooked = json.loads(manifest.read_text(encoding="utf-8"))
-    for section in ["assets", "models"]:
+    for section in ["Assets", "Models"]:
         cooked[section] = {
             name: entry for name, entry in cooked[section].items() if not name.startswith("engine://editor/")
         }

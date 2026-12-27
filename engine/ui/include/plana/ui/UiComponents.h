@@ -670,7 +670,7 @@ struct UiBindComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// An item with a "key" field keeps its row, and what is typed or dragged in it, when items are added or removed before
+// An item with a "Key" field keeps its row, and what is typed or dragged in it, when items are added or removed before
 // it. Only a virtual list places its rows itself, so only there keys may move.
 struct UiListComponent {
     UiBindSource From;

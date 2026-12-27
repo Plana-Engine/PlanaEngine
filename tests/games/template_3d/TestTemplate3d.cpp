@@ -25,7 +25,7 @@ TEST_CASE("Template 3D: the player's character spawns at the PlayerStart and wal
     CHECK(Prefab->Path == games::template_3d::prefabs::PlayerCharacter());
     CHECK(World.TryGet<physics::CharacterControllerComponent>(Character) != nullptr);
 
-    Session.Step(60, {{"move_axis", {0.0f, 1.0f}}});
+    Session.Step(60, {{"MoveAxis", {0.0f, 1.0f}}});
     const auto* Transform = World.TryGet<world::TransformComponent>(Character);
     REQUIRE(Transform != nullptr);
     CHECK(Transform->Position.Z < -0.5);

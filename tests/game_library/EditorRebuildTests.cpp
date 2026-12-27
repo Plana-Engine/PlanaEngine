@@ -244,10 +244,10 @@ bool WriteDownIfNextEditor() noexcept {
         return false;
     }
     const core::Json Next{
-        {"process", platform::GetCurrentProcessIdentifier()},
-        {"executable", platform::GetCurrentExecutablePath()},
-        {"after_restart", FindArgument(Arguments, "--after-restart")},
-        {"scene", FindArgument(Arguments, "--scene")},
+        {"Process", platform::GetCurrentProcessIdentifier()},
+        {"Executable", platform::GetCurrentExecutablePath()},
+        {"AfterRestart", FindArgument(Arguments, "--after-restart")},
+        {"Scene", FindArgument(Arguments, "--scene")},
     };
     const fs::path File = platform::Utf8ToPath(FindArgument(Arguments, "--ai-chat-dir")) / NextEditorFile;
     fs::path Unfinished = File;
@@ -266,8 +266,8 @@ public:
         : StateDirectory(InRepository / "build" / "ai_chat")
         , Library(LoadGameLibrary()) {
         const core::Json Agent{
-            {"id", "claude"},
-            {"commands",
+            {"Id", "claude"},
+            {"Commands",
              core::Json::MakeArray({std::vector<std::string>{
                  PLANA_TEST_FAKE_ACP_AGENT_PATH,
                  "--system-prompt",
@@ -277,7 +277,7 @@ public:
         };
         WriteText(
             StateDirectory / "agents.json",
-            core::ToCompactJsonText(core::Json{{"agents", core::Json::MakeArray({Agent})}})
+            core::ToCompactJsonText(core::Json{{"Agents", core::Json::MakeArray({Agent})}})
         );
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-editor-rebuild-test", GameScene);
         Config.GameContentRootDirectory =
@@ -394,7 +394,7 @@ public:
     }
 
     void OpenDoor() {
-        REQUIRE(Engine.EditEntityComponents(Find("LobbyDoor"), {{"Door", {{"open", true}}}}, core::FieldFilter::All));
+        REQUIRE(Engine.EditEntityComponents(Find("LobbyDoor"), {{"Door", {{"Open", true}}}}, core::FieldFilter::All));
         Step();
     }
 
@@ -402,7 +402,7 @@ public:
         return Engine.GetWorld().SerializeEntity(
                    Find("LobbyDoor"),
                    core::FieldFilter::All
-               )["components"]["Door"]["open"] == true;
+               )["Components"]["Door"]["Open"] == true;
     }
 
     // How the Editor started the next one before it quit.
@@ -418,8 +418,8 @@ public:
         REQUIRE(fs::exists(File));
         const core::Json Next = ReadJson(File);
         fs::remove(File);
-        CHECK(platform::WaitForProcessExit(test::ValueOf(Next["process"].AsU32()), std::chrono::minutes(1)));
-        CHECK(fs::equivalent(platform::Utf8ToPath(Next.StringOr("executable")), OwnExecutable()));
+        CHECK(platform::WaitForProcessExit(test::ValueOf(Next["Process"].AsU32()), std::chrono::minutes(1)));
+        CHECK(fs::equivalent(platform::Utf8ToPath(Next.StringOr("Executable")), OwnExecutable()));
         return Next;
     }
 
@@ -480,11 +480,11 @@ TEST_CASE("The Editor restarts for new engine code and goes on where the game wa
             Editor.OpenDoor();
             Editor.AsAi("engine_rebuild_restart", core::Json::MakeObject());
             const core::Json Next = Editor.WaitForNextEditor();
-            CHECK(Next.StringOr("after_restart") == std::to_string(platform::GetCurrentProcessIdentifier()));
+            CHECK(Next.StringOr("AfterRestart") == std::to_string(platform::GetCurrentProcessIdentifier()));
             CHECK(ReadText(StateDirectory / "rebuild.log").contains("built"));
             const core::Json Restart = ReadJson(StateDirectory / "restart.json");
-            CHECK(Restart.StringOr("scene_path") == GameScene);
-            CHECK(fs::exists(platform::Utf8ToPath(Restart.StringOr("fast_restart_path"))));
+            CHECK(Restart.StringOr("ScenePath") == GameScene);
+            CHECK(fs::exists(platform::Utf8ToPath(Restart.StringOr("FastRestartPath"))));
         }
 
         GameEditor Restarted(Repository, false);
@@ -493,10 +493,10 @@ TEST_CASE("The Editor restarts for new engine code and goes on where the game wa
         CHECK_FALSE(fs::exists(StateDirectory / "fast_restart.json"));
 
         // A fresh restart starts the scene from its file.
-        Restarted.AsAi("engine_rebuild_restart", {{"fresh", true}});
+        Restarted.AsAi("engine_rebuild_restart", {{"Fresh", true}});
         const core::Json Next = Restarted.WaitForNextEditor();
-        CHECK(ReadJson(StateDirectory / "restart.json").StringOr("fast_restart_path").empty());
-        CHECK(Next.StringOr("scene") == GameScene);
+        CHECK(ReadJson(StateDirectory / "restart.json").StringOr("FastRestartPath").empty());
+        CHECK(Next.StringOr("Scene") == GameScene);
     });
 }
 
@@ -504,10 +504,10 @@ TEST_CASE("The AI chat's Undo button takes back the last reply only", "[editor][
     RunInOwnRepository([](const fs::path& Repository) {
         GameEditor Editor(Repository, false);
         Editor.LetTheAiWork([&] {
-            Editor.AsAi("entity_spawn", {{"name", "FirstReply"}});
+            Editor.AsAi("entity_spawn", {{"Name", "FirstReply"}});
         });
         Editor.LetTheAiWork([&] {
-            Editor.AsAi("entity_spawn", {{"name", "SecondReply"}});
+            Editor.AsAi("entity_spawn", {{"Name", "SecondReply"}});
             WriteText(Repository / "notes.txt", "changed by the AI\n");
             WriteText(Repository / "added.txt", "added by the AI\n");
         });

@@ -1,157 +1,157 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "mora",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "mora",
+  "Entities": [
     {
-      "name": "Mora",
-      "components": {
+      "Name": "Mora",
+      "Components": {
         "Animator": {},
         "Expression": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "graph": "game://animation_graphs/hero_mora.animgraph.json"
+          "Graph": "game://animation_graphs/hero_mora.animgraph.json"
         },
         "Hero": {
-          "name": "mora",
-          "element": "moon",
-          "experience": 0.42,
-          "gear": "ember_lantern",
-          "level": 63,
-          "max_level": 80,
-          "order": 0,
-          "path": "guard",
-          "skill_points": 3,
-          "stars": 5,
-          "lines": [
+          "Name": "mora",
+          "Element": "moon",
+          "Experience": 0.42,
+          "Gear": "ember_lantern",
+          "Level": 63,
+          "MaxLevel": 80,
+          "Order": 0,
+          "Path": "guard",
+          "SkillPoints": 3,
+          "Stars": 5,
+          "Lines": [
             {
-              "name": "hello",
-              "read_sec": 4.0,
-              "relaxed": 0.5
+              "Name": "hello",
+              "ReadSec": 4.0,
+              "Relaxed": 0.5
             },
             {
-              "name": "stars",
-              "read_sec": 4.6,
-              "relaxed": 0.7,
-              "sad": 0.25
+              "Name": "stars",
+              "ReadSec": 4.6,
+              "Relaxed": 0.7,
+              "Sad": 0.25
             },
             {
-              "name": "thanks",
-              "happy": 0.1,
-              "read_sec": 3.6,
-              "relaxed": 0.75
+              "Name": "thanks",
+              "Happy": 0.1,
+              "ReadSec": 3.6,
+              "Relaxed": 0.75
             },
             {
-              "name": "battle",
-              "read_sec": 4.0,
-              "sad": 0.1,
-              "surprised": 0.45
+              "Name": "battle",
+              "ReadSec": 4.0,
+              "Sad": 0.1,
+              "Surprised": 0.45
             }
           ],
-          "skills": [
+          "Skills": [
             {
-              "name": "mora_moonlight",
-              "icon": "moonlight",
-              "level": 3,
-              "max_level": 3,
-              "place": [280.0, 690.0]
+              "Name": "mora_moonlight",
+              "Icon": "moonlight",
+              "Level": 3,
+              "MaxLevel": 3,
+              "Place": [280.0, 690.0]
             },
             {
-              "name": "mora_longnight",
-              "after": "mora_moonlight",
-              "icon": "shield",
-              "level": 2,
-              "max_level": 3,
-              "place": [150.0, 560.0]
+              "Name": "mora_longnight",
+              "After": "mora_moonlight",
+              "Icon": "shield",
+              "Level": 2,
+              "MaxLevel": 3,
+              "Place": [150.0, 560.0]
             },
             {
-              "name": "mora_veil",
-              "after": "mora_moonlight",
-              "icon": "fog",
-              "level": 1,
-              "max_level": 3,
-              "place": [410.0, 560.0]
+              "Name": "mora_veil",
+              "After": "mora_moonlight",
+              "Icon": "fog",
+              "Level": 1,
+              "MaxLevel": 3,
+              "Place": [410.0, 560.0]
             },
             {
-              "name": "mora_vigil",
-              "after": "mora_longnight",
-              "icon": "eye",
-              "level": 1,
-              "max_level": 1,
-              "place": [80.0, 400.0]
+              "Name": "mora_vigil",
+              "After": "mora_longnight",
+              "Icon": "eye",
+              "Level": 1,
+              "MaxLevel": 1,
+              "Place": [80.0, 400.0]
             },
             {
-              "name": "mora_triple",
-              "after": "mora_moonlight",
-              "icon": "star4",
-              "max_level": 3,
-              "place": [280.0, 430.0]
+              "Name": "mora_triple",
+              "After": "mora_moonlight",
+              "Icon": "star4",
+              "MaxLevel": 3,
+              "Place": [280.0, 430.0]
             },
             {
-              "name": "mora_stance",
-              "after": "mora_veil",
-              "icon": "stance",
-              "max_level": 1,
-              "place": [480.0, 400.0]
+              "Name": "mora_stance",
+              "After": "mora_veil",
+              "Icon": "stance",
+              "MaxLevel": 1,
+              "Place": [480.0, 400.0]
             },
             {
-              "name": "mora_undying",
-              "after": "mora_triple",
-              "icon": "flame",
-              "max_level": 3,
-              "place": [280.0, 240.0]
+              "Name": "mora_undying",
+              "After": "mora_triple",
+              "Icon": "flame",
+              "MaxLevel": 3,
+              "Place": [280.0, 240.0]
             },
             {
-              "name": "mora_dawn",
-              "after": "mora_undying",
-              "icon": "sunrise",
-              "max_level": 1,
-              "place": [280.0, 80.0]
+              "Name": "mora_dawn",
+              "After": "mora_undying",
+              "Icon": "sunrise",
+              "MaxLevel": 1,
+              "Place": [280.0, 80.0]
             }
           ],
-          "stats": [
+          "Stats": [
             {
-              "name": "health",
-              "base": 1240.0,
-              "per_level": 32.0
+              "Name": "health",
+              "Base": 1240.0,
+              "PerLevel": 32.0
             },
             {
-              "name": "mastery",
-              "base": 82.0,
-              "per_level": 2.4
+              "Name": "mastery",
+              "Base": 82.0,
+              "PerLevel": 2.4
             },
             {
-              "name": "defense",
-              "base": 96.0,
-              "per_level": 2.1
+              "Name": "defense",
+              "Base": 96.0,
+              "PerLevel": 2.1
             },
             {
-              "name": "speed",
-              "base": 101.0
+              "Name": "speed",
+              "Base": 101.0
             },
             {
-              "name": "attack",
-              "base": 540.0,
-              "per_level": 9.0
+              "Name": "attack",
+              "Base": 540.0,
+              "PerLevel": 9.0
             }
           ]
         },
         "HeroFace": {
-          "smile": 0.2,
-          "yaw": 172.0
+          "Smile": 0.2,
+          "Yaw": 172.0
         },
         "HeroGreeting": {
-          "state_name": "Greeting"
+          "StateName": "Greeting"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/avatar_mora/avatar_mora.vrm"
+          "MeshAssetPath": "game://models/avatar_mora/avatar_mora.vrm"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "game://models/avatar_mora/avatar_mora.vrm/avatar",
-          "skeleton_asset_path": "game://models/avatar_mora/avatar_mora.vrm/skeleton"
+          "AvatarAssetPath": "game://models/avatar_mora/avatar_mora.vrm/avatar",
+          "SkeletonAssetPath": "game://models/avatar_mora/avatar_mora.vrm/skeleton"
         },
         "SpringBone": {
-          "wind_scale": 0.8
+          "WindScale": 0.8
         }
       }
     }

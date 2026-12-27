@@ -1,24 +1,24 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "river_stone",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "river_stone",
+  "Entities": [
     {
-      "name": "RiverStone",
-      "components": {
+      "Name": "RiverStone",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "radius_m": 0.13,
-          "shape": "Sphere"
+          "RadiusM": 0.13,
+          "Shape": "Sphere"
         },
         "MaterialOverride": {
-          "material_asset_path": "game://materials/water_showcase/rock_moss_set_02.material.json"
+          "MaterialAssetPath": "game://materials/water_showcase/rock_moss_set_02.material.json"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/water_showcase/river_stone.glb/mesh_0"
+          "MeshAssetPath": "game://models/water_showcase/river_stone.glb/mesh_0"
         },
         "RigidBody": {
-          "mass_kg": 25
+          "MassKg": 25
         }
       }
     }

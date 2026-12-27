@@ -349,9 +349,9 @@ void Runtime::Impl::DropRequestsOnlyTheHostMayMake() {
 core::Json Runtime::Impl::InspectMultiplayer() const {
     core::Json Described = Multiplayer.Session != nullptr ? Multiplayer.Session->Describe() : core::Json::MakeObject();
     const auto* const Shown = ActiveWorld.TryGetResource<gameplay::MultiplayerResource>();
-    Described["game_state"] = core::EnumName(Shown != nullptr ? Shown->State : gameplay::MultiplayerState::Offline);
+    Described["GameState"] = core::EnumName(Shown != nullptr ? Shown->State : gameplay::MultiplayerState::Offline);
     if (Shown != nullptr && !Shown->EndReason.IsEmpty()) {
-        Described["end_reason"] = std::string(Shown->EndReason.GetText());
+        Described["EndReason"] = std::string(Shown->EndReason.GetText());
     }
     return Described;
 }

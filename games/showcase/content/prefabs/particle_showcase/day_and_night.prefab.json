@@ -1,22 +1,22 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "day_and_night",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "day_and_night",
+  "Entities": [
     {
-      "name": "DayAndNight",
-      "components": {
+      "Name": "DayAndNight",
+      "Components": {
         "Transform": {},
         "LevelVariants": {
-          "screen": "game://ui/level_variants/bar.ui.json",
-          "variants": [
+          "Screen": "game://ui/level_variants/bar.ui.json",
+          "Variants": [
             {
-              "scene": "game://scenes/smoke.scene.json",
-              "title_key": "variant.day"
+              "Scene": "game://scenes/smoke.scene.json",
+              "TitleKey": "variant.day"
             },
             {
-              "scene": "game://scenes/smoke/night.scene.json",
-              "title_key": "variant.night"
+              "Scene": "game://scenes/smoke/night.scene.json",
+              "TitleKey": "variant.night"
             }
           ]
         }

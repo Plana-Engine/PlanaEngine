@@ -1,145 +1,145 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "hero_window_page",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "hero_window_page",
+  "Entities": [
     {
-      "name": "HeroWindowPage",
-      "components": {
+      "Name": "HeroWindowPage",
+      "Components": {
         "Transform": {},
         "Camera": {
-          "is_active": false
+          "IsActive": false
         },
         "DepthOfField": {
-          "aperture_f_stop": 2.8,
-          "focus_distance_m": 3.7
+          "ApertureFStop": 2.8,
+          "FocusDistanceM": 3.7
         },
         "Exposure": {
-          "ev100": 3.0
+          "Ev100": 3.0
         },
         "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity_scale": 0.06,
-          "color_grading_enabled": true,
-          "screen_effects_film_grain_strength": 0.03,
-          "screen_effects_vignette_strength": 0.35
+          "Ao.Enabled": true,
+          "Bloom.Enabled": true,
+          "Bloom.IntensityScale": 0.06,
+          "ColorGrading.Enabled": true,
+          "ScreenEffects.FilmGrainStrength": 0.03,
+          "ScreenEffects.VignetteStrength": 0.35
         },
         "Projection": {
-          "far_plane_m": 50.0,
-          "fov_y_deg": 27.0,
-          "near_plane_m": 0.02
+          "FarPlaneM": 50.0,
+          "FovYDeg": 27.0,
+          "NearPlaneM": 0.02
         },
         "RosterCamera": {
-          "arrive_scale": 1.32,
-          "follow_per_sec": 3.2,
-          "views": [
+          "ArriveScale": 1.32,
+          "FollowPerSec": 3.2,
+          "Views": [
             {
-              "eye": [0.3, 1.22, 3.7],
-              "look_at": [0.42, 1.05, 0.0],
-              "tab": "stats"
+              "Eye": [0.3, 1.22, 3.7],
+              "LookAt": [0.42, 1.05, 0.0],
+              "Tab": "stats"
             },
             {
-              "eye": [0.52, 1.18, 3.3],
-              "look_at": [0.66, 1.12, 0.0],
-              "tab": "gear"
+              "Eye": [0.52, 1.18, 3.3],
+              "LookAt": [0.66, 1.12, 0.0],
+              "Tab": "gear"
             },
             {
-              "eye": [0.62, 1.16, 3.7],
-              "look_at": [0.8, 1.06, 0.0],
-              "tab": "skills"
+              "Eye": [0.62, 1.16, 3.7],
+              "LookAt": [0.8, 1.06, 0.0],
+              "Tab": "skills"
             },
             {
-              "eye": [0.19, 1.44, 1.45],
-              "look_at": [0.23, 1.405, 0.0],
-              "tab": "record"
+              "Eye": [0.19, 1.44, 1.45],
+              "LookAt": [0.23, 1.405, 0.0],
+              "Tab": "record"
             }
           ]
         },
         "UiPage": {
-          "order": 10,
-          "screen": "game://ui/ui_showcase/hero_window.ui.json",
-          "style": "anime",
-          "title": "character"
+          "Order": 10,
+          "Screen": "game://ui/ui_showcase/hero_window.ui.json",
+          "Style": "anime",
+          "Title": "character"
         }
       }
     },
     {
-      "name": "Roster",
-      "components": {
+      "Name": "Roster",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "HeroWindowPage"
+          "Parent": "HeroWindowPage"
         },
         "Roster": {
-          "experience_per_material": 0.09,
-          "materials": 46,
-          "materials_per_press": 4,
-          "tabs": ["stats", "gear", "skills", "record"]
+          "ExperiencePerMaterial": 0.09,
+          "Materials": 46,
+          "MaterialsPerPress": 4,
+          "Tabs": ["stats", "gear", "skills", "record"]
         }
       }
     },
     {
-      "name": "GearEmberLantern",
-      "components": {
+      "Name": "GearEmberLantern",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "HeroWindowPage"
+          "Parent": "HeroWindowPage"
         },
         "HeroGear": {
-          "amount": 148.0,
-          "kind": "ember_lantern",
-          "order": 0,
-          "stars": 5,
-          "stat": "attack"
+          "Amount": 148.0,
+          "Kind": "ember_lantern",
+          "Order": 0,
+          "Stars": 5,
+          "Stat": "attack"
         }
       }
     },
     {
-      "name": "GearStarCompass",
-      "components": {
+      "Name": "GearStarCompass",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "HeroWindowPage"
+          "Parent": "HeroWindowPage"
         },
         "HeroGear": {
-          "amount": 12.0,
-          "kind": "star_compass",
-          "order": 1,
-          "stars": 5,
-          "stat": "speed"
+          "Amount": 12.0,
+          "Kind": "star_compass",
+          "Order": 1,
+          "Stars": 5,
+          "Stat": "speed"
         }
       }
     },
     {
-      "name": "GearStillWatch",
-      "components": {
+      "Name": "GearStillWatch",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "HeroWindowPage"
+          "Parent": "HeroWindowPage"
         },
         "HeroGear": {
-          "amount": 36.0,
-          "kind": "still_watch",
-          "order": 2,
-          "stars": 4,
-          "stat": "mastery"
+          "Amount": 36.0,
+          "Kind": "still_watch",
+          "Order": 2,
+          "Stars": 4,
+          "Stat": "mastery"
         }
       }
     },
     {
-      "name": "GearFarGlass",
-      "components": {
+      "Name": "GearFarGlass",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "HeroWindowPage"
+          "Parent": "HeroWindowPage"
         },
         "HeroGear": {
-          "amount": 96.0,
-          "kind": "far_glass",
-          "order": 3,
-          "stars": 4,
-          "stat": "attack"
+          "Amount": 96.0,
+          "Kind": "far_glass",
+          "Order": 3,
+          "Stars": 4,
+          "Stat": "attack"
         }
       }
     }

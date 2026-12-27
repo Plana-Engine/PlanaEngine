@@ -284,25 +284,25 @@ core::Result<SeaShoreDescription> ParseSeaShoreDescription(std::string_view Json
     }
     SeaShoreDescription Description{};
     core::JsonObjectReader Reader(*Root, "sea shore");
-    Reader.ReadRequired("terrain", Description.Terrain);
-    Reader.ReadRequired("cell_size_m", Description.CellSizeM);
-    Reader.ReadRequired("wave_direction_xz", Description.WaveDirectionXz);
-    Reader.ReadRequired("lowest_level_m", Description.LowestLevelM);
-    Reader.ReadRequired("highest_level_m", Description.HighestLevelM);
-    Reader.Read("level_step_m", Description.LevelStepM);
+    Reader.ReadRequired("Terrain", Description.Terrain);
+    Reader.ReadRequired("CellSizeM", Description.CellSizeM);
+    Reader.ReadRequired("WaveDirectionXz", Description.WaveDirectionXz);
+    Reader.ReadRequired("LowestLevelM", Description.LowestLevelM);
+    Reader.ReadRequired("HighestLevelM", Description.HighestLevelM);
+    Reader.Read("LevelStepM", Description.LevelStepM);
     const auto IsPositive = [](f32 Value) {
         return std::isfinite(Value) && Value > 0.0f;
     };
     if (!Reader.HasError() && !(IsPositive(Description.CellSizeM) && IsPositive(Description.LevelStepM))) {
-        Reader.Fail("cell_size_m", "and level_step_m must be above 0");
+        Reader.Fail("CellSizeM", "and LevelStepM must be above 0");
     }
     if (!Reader.HasError() && !IsPositive(glm::length(Description.WaveDirectionXz))) {
-        Reader.Fail("wave_direction_xz", "must point somewhere");
+        Reader.Fail("WaveDirectionXz", "must point somewhere");
     }
     if (!Reader.HasError() &&
         !(std::isfinite(Description.LowestLevelM) && std::isfinite(Description.HighestLevelM) &&
           Description.HighestLevelM >= Description.LowestLevelM)) {
-        Reader.Fail("highest_level_m", "must not be below lowest_level_m");
+        Reader.Fail("HighestLevelM", "must not be below LowestLevelM");
     }
     if (const core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(Read.error());
@@ -324,7 +324,7 @@ core::Result<asset::SeaShoreMap> BakeSeaShore(
         std::ceil(((Description.HighestLevelM - Description.LowestLevelM) / Description.LevelStepM) - 1e-3f);
     constexpr f32 MostLevelSteps = 63.0f;
     if (LevelSteps > MostLevelSteps) {
-        return core::Fail(core::ErrorCode::InvalidData, "there are more than 64 levels; raise level_step_m");
+        return core::Fail(core::ErrorCode::InvalidData, "there are more than 64 levels; raise LevelStepM");
     }
     asset::SeaShoreMap Map{
         .Header = {
@@ -363,7 +363,7 @@ core::Result<asset::SeaShoreMap> BakeSeaShore(
     if (EarliestShoreSec == std::numeric_limits<f32>::max()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "no wave gets to a shore; check wave_direction_xz, the levels and that the terrain reaches into the sea"
+            "no wave gets to a shore; check WaveDirectionXz, the levels and that the terrain reaches into the sea"
         );
     }
     Map.Arrivals.reserve(Map.GroundHeightsM.size() * Levels.size());

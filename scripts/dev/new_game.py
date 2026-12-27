@@ -9,7 +9,7 @@ expects of it.
 The copy builds on the next CMake configure like every games/*/plana_project.json, and CI builds, packages, tests
 and runs it with no manual lists to edit.
 Every file of the copy says the new name instead of template_3d (folders, file names, C++ namespace and class, module
-target, executable, system names, required_game_module); its plana_project.json description is left empty.
+target, executable, system names, RequiredGameModule); its plana_project.json description is left empty.
 """
 
 import argparse
@@ -103,7 +103,7 @@ def create_game(games_root: Path, orders_root: Path, name: str, display_name: st
         shown_name = json.dumps(display_name, ensure_ascii=False)[1:-1] if is_json else display_name
         text = renamed(source.read_text(encoding="utf-8"), name, shown_name)
         if relative.as_posix() == "plana_project.json":
-            text = re.sub(r'"description": ".*"', '"description": ""', text)
+            text = re.sub(r'"Description": ".*"', '"Description": ""', text)
         destination.write_text(text, encoding="utf-8", newline="\n")
     order = (orders_root / f"{TEMPLATE_NAME}.txt").read_text(encoding="utf-8")
     (orders_root / f"{name}.txt").write_text(renamed_system_order(order, name), encoding="utf-8", newline="\n")

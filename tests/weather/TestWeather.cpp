@@ -74,7 +74,7 @@ struct WeatherGame {
     }
 
     [[nodiscard]] core::Json Sounds() {
-        return Engine.Inspect()["audio"]["weather"];
+        return Engine.Inspect()["Audio"]["Weather"];
     }
 };
 
@@ -314,19 +314,19 @@ TEST_CASE("A storm has lightning, flashing for less than a second", "[weather][r
 TEST_CASE("Rain is heard, and muffled under a roof", "[weather][runtime][audio]") {
     WeatherGame Game("rain");
     Game.Step(TicksPerSec);
-    CHECK(Game.SoundGain("rain_gain") == Approx(1.0f).margin(0.01));
-    CHECK(Game.SoundGain("downpour_gain") < 0.1f);
-    CHECK(Game.SoundGain("openness") == 1.0f);
+    CHECK(Game.SoundGain("RainGain") == Approx(1.0f).margin(0.01));
+    CHECK(Game.SoundGain("DownpourGain") < 0.1f);
+    CHECK(Game.SoundGain("Openness") == 1.0f);
 
     world::World& World = Game.Engine.GetWorld();
     const world::EntityId Roof = World.Spawn("Roof");
     World.AddOrReplace<world::TransformComponent>(Roof, world::TransformComponent{.Position = {0.0, 4.0, 0.0}});
     World.AddOrReplace<physics::ColliderComponent>(Roof).HalfExtentsM = {20.0f, 0.1f, 20.0f};
     Game.Step(TicksPerSec);
-    CHECK(Game.SoundGain("openness") == 0.0f);
+    CHECK(Game.SoundGain("Openness") == 0.0f);
 
     Game.TurnTo("clear", 0.0f);
     Game.Step(2);
-    CHECK(Game.SoundGain("rain_gain") == 0.0f);
+    CHECK(Game.SoundGain("RainGain") == 0.0f);
     CHECK(Game.Engine.GetAudioEngine().GetStreamCount() == 0u);
 }

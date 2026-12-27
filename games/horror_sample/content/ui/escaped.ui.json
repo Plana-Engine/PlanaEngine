@@ -1,82 +1,82 @@
 {
-  "schema_version": 5,
-  "cancel_action": "horror.ending_done",
-  "input_mode": "menu",
-  "screen": "escaped",
-  "entities": [
+  "SchemaVersion": 5,
+  "CancelAction": "horror.ending_done",
+  "InputMode": "menu",
+  "Screen": "escaped",
+  "Entities": [
     {
-      "name": "escaped_root",
-      "components": {
+      "Name": "escaped_root",
+      "Components": {
         "Node": {
-          "height": "100%",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "0px",
-          "width": "100%"
+          "Height": "100%",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "horror_settings"
+          "Style": "horror_settings"
         }
       }
     },
     {
-      "name": "ending_video",
-      "components": {
+      "Name": "ending_video",
+      "Components": {
         "ChildOf": {
-          "parent": "escaped_root"
+          "Parent": "escaped_root"
         },
         "Node": {
-          "height": "100%",
-          "width": "100%"
+          "Height": "100%",
+          "Width": "100%"
         },
         "VideoNode": {
-          "finished_action": "horror.ending_done",
-          "video": "game://videos/ending.mp4"
+          "FinishedAction": "horror.ending_done",
+          "Video": "game://videos/ending.mp4"
         }
       }
     },
     {
-      "name": "ending_skip",
-      "components": {
+      "Name": "ending_skip",
+      "Components": {
         "ChildOf": {
-          "parent": "escaped_root"
+          "Parent": "escaped_root"
         },
         "Node": {
-          "align_items": "Center",
-          "bottom": "40px",
-          "column_gap": "12px",
-          "flex_direction": "Row",
-          "position_type": "Absolute",
-          "right": "56px"
+          "AlignItems": "Center",
+          "Bottom": "40px",
+          "ColumnGap": "12px",
+          "FlexDirection": "Row",
+          "PositionType": "Absolute",
+          "Right": "56px"
         }
       }
     },
     {
-      "name": "ending_skip_key",
-      "components": {
+      "Name": "ending_skip_key",
+      "Components": {
         "ImageNode": {},
         "ChildOf": {
-          "parent": "ending_skip"
+          "Parent": "ending_skip"
         },
         "InputPrompt": {
-          "action": "ui_cancel"
+          "Action": "ui_cancel"
         },
         "Node": {
-          "height": "44px",
-          "width": "44px"
+          "Height": "44px",
+          "Width": "44px"
         }
       }
     },
     {
-      "name": "ending_skip_text",
-      "components": {
+      "Name": "ending_skip_text",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "ending_skip"
+          "Parent": "ending_skip"
         },
         "Text": {
-          "key": "screen.ending_skip",
-          "style": "horror_hint"
+          "Key": "screen.ending_skip",
+          "Style": "horror_hint"
         }
       }
     }

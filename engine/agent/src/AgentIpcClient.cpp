@@ -105,7 +105,7 @@ core::Result<void> AgentIpcClient::Connect(u16 Port, std::string_view Host) {
 }
 
 core::Result<void> AgentIpcClient::Authenticate(std::string_view Token) {
-    core::Result<core::Json> Answer = Call(AgentAuthMethod, core::Json{{"token", Token}});
+    core::Result<core::Json> Answer = Call(AgentAuthMethod, core::Json{{"Token", Token}});
     if (!Answer) {
         return core::Fail(std::move(Answer).error().WithContext("agent authentication failed"));
     }
@@ -116,7 +116,7 @@ core::Result<void> AgentIpcClient::Authenticate(std::string_view Token) {
         );
     }
     const core::Json* Result = Answer->Find("result");
-    const core::Json* Authenticated = Result != nullptr ? Result->Find("authenticated") : nullptr;
+    const core::Json* Authenticated = Result != nullptr ? Result->Find("Authenticated") : nullptr;
     if (Authenticated == nullptr || !Authenticated->AsBool().value_or(false)) {
         return core::Fail(
             core::ErrorCode::IoFailed,

@@ -55,15 +55,15 @@ TEST_CASE("The person stops a long sim_step, and the next one runs", "[agent][si
                 Commands.StopRunningCommand();
             }
         });
-    const core::Result<core::Json> Stopped = Commands.Invoke("sim_step", {{"frames", 1000}}, Agent);
+    const core::Result<core::Json> Stopped = Commands.Invoke("sim_step", {{"Frames", 1000}}, Agent);
     REQUIRE_FALSE(Stopped.has_value());
     CHECK(Stopped.error().Message.contains("stopped"));
     CHECK(Engine.GetStats().FramesExecuted < 10u);
     CHECK(Engine.GetPendingSimulationSteps() == 0u);
 
-    const core::Result<core::Json> Next = Commands.Invoke("sim_step", {{"frames", 5}}, Agent);
+    const core::Result<core::Json> Next = Commands.Invoke("sim_step", {{"Frames", 5}}, Agent);
     REQUIRE(Next.has_value());
-    CHECK((*Next)["frames_executed"] == 5);
+    CHECK((*Next)["FramesExecuted"] == 5);
     Engine.UnregisterFrameHook(Hook);
     Engine.Shutdown();
 }

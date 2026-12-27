@@ -61,7 +61,7 @@ struct CompareFixture {
         Out.Done = test::InvokeTool(
             Dispatcher,
             "capture_compare",
-            {{"before", "capture/before.png"}, {"after", "capture/after.png"}, {"path", OutputPath}},
+            {{"Before", "capture/before.png"}, {"After", "capture/after.png"}, {"Path", OutputPath}},
             Out.Result,
             ErrorCode,
             Out.Error
@@ -78,19 +78,19 @@ struct CompareFixture {
 
 [[nodiscard]] core::Json CaptureMetadata() {
     return core::Json{
-        {"version", runtime::CaptureMetadataVersion},
-        {"scene", "engine://scenes/sandbox.scene.json"},
-        {"fixed_tick_hz", 60},
-        {"time_sec", 1.0},
-        {"sequences", core::Json::MakeArray()},
-        {"tuning", {{"render", {{"visualization_mode", "Lit"}, {"bloom_intensity", 0.5}}}}},
-        {"drawn_camera",
+        {"Version", runtime::CaptureMetadataVersion},
+        {"Scene", "engine://scenes/sandbox.scene.json"},
+        {"FixedTickHz", 60},
+        {"TimeSec", 1.0},
+        {"Sequences", core::Json::MakeArray()},
+        {"Tuning", {{"render", {{"VisualizationMode", "Lit"}, {"BloomIntensity", 0.5}}}}},
+        {"DrawnCamera",
          {
-             {"position", {0.0, 1.5, 4.0}},
-             {"forward", {0.0, 0.0, -1.0}},
-             {"up", {0.0, 1.0, 0.0}},
-             {"orthographic", false},
-             {"fov_y_deg", 40.0},
+             {"Position", {0.0, 1.5, 4.0}},
+             {"Forward", {0.0, 0.0, -1.0}},
+             {"Up", {0.0, 1.0, 0.0}},
+             {"Orthographic", false},
+             {"FovYDeg", 40.0},
          }},
     };
 }
@@ -108,29 +108,29 @@ TEST_CASE("capture_compare shows the changed part before, after and as a differe
         }
     }
     core::Json AfterMetadata = CaptureMetadata();
-    AfterMetadata["tuning"]["render"]["bloom_intensity"] = 0.8;
+    AfterMetadata["Tuning"]["render"]["BloomIntensity"] = 0.8;
     Fixture.Save("capture/before.png", Before, CaptureMetadata());
     Fixture.Save("capture/after.png", After, AfterMetadata);
 
     const CompareFixture::Compared Compared = Fixture.Compare();
     INFO(Compared.Error);
     REQUIRE(Compared.Done);
-    CHECK_FALSE(Compared.Result.Contains("warning"));
-    CHECK(Compared.Result["changed_pixel_ratio"] == 200.0 / (160.0 * 80.0));
-    CHECK(Compared.Result["changed_settings"].Size() == 1u);
-    CHECK(Compared.Result["changed_settings"]["tuning.render.bloom_intensity"]["after"] == 0.8);
+    CHECK_FALSE(Compared.Result.Contains("Warning"));
+    CHECK(Compared.Result["ChangedPixelRatio"] == 200.0 / (160.0 * 80.0));
+    CHECK(Compared.Result["ChangedSettings"].Size() == 1u);
+    CHECK(Compared.Result["ChangedSettings"]["Tuning.render.BloomIntensity"]["After"] == 0.8);
 
-    const core::Json& Shown = Compared.Result["shown_part"];
-    const u32 ShownX = test::ValueOf(Shown["x"].AsU32());
-    const u32 ShownY = test::ValueOf(Shown["y"].AsU32());
-    const u32 ShownWidth = test::ValueOf(Shown["width"].AsU32());
-    const u32 ShownHeight = test::ValueOf(Shown["height"].AsU32());
+    const core::Json& Shown = Compared.Result["ShownPart"];
+    const u32 ShownX = test::ValueOf(Shown["X"].AsU32());
+    const u32 ShownY = test::ValueOf(Shown["Y"].AsU32());
+    const u32 ShownWidth = test::ValueOf(Shown["Width"].AsU32());
+    const u32 ShownHeight = test::ValueOf(Shown["Height"].AsU32());
     CHECK(ShownX <= 100u);
     CHECK(ShownX + ShownWidth >= 120u);
     CHECK(ShownY <= 30u);
     CHECK(ShownY + ShownHeight >= 40u);
 
-    const core::Result<render::ImageRgba8> Sheet = render::LoadPng(Compared.Result.StringOr("path"));
+    const core::Result<render::ImageRgba8> Sheet = render::LoadPng(Compared.Result.StringOr("Path"));
     REQUIRE(Sheet);
     REQUIRE(Sheet->Width == ShownWidth * 3u + 16u);
     REQUIRE(Sheet->Height == ShownHeight);
@@ -150,7 +150,7 @@ TEST_CASE("capture_compare says when the edit changed nothing in the picture", "
     Fixture.Save("capture/after.png", GrayImage(64, 32), CaptureMetadata());
     const CompareFixture::Compared Compared = Fixture.Compare();
     REQUIRE(Compared.Done);
-    CHECK(Compared.Result.StringOr("warning").starts_with("no visible change"));
+    CHECK(Compared.Result.StringOr("Warning").starts_with("no visible change"));
     CHECK_FALSE(Fixture.Compare("capture/before.png").Done);
 }
 
@@ -162,32 +162,32 @@ TEST_CASE("capture_compare refuses captures that differ in more than the edit", 
     render::ImageRgba8 Image = GrayImage(64, 32);
     std::string Expected;
     SECTION("scene") {
-        Changed["scene"] = "engine://scenes/lookdev_day.scene.json";
-        Expected = "- scene: ";
+        Changed["Scene"] = "engine://scenes/lookdev_day.scene.json";
+        Expected = "- Scene: ";
     }
     SECTION("game time, with the steps back to it") {
-        Changed["time_sec"] = 1.5;
-        Expected = "sim_step frames=60";
+        Changed["TimeSec"] = 1.5;
+        Expected = "sim_step Frames=60";
     }
     SECTION("camera") {
-        Changed["drawn_camera"]["position"] = {0.0, 1.5, 4.1};
+        Changed["DrawnCamera"]["Position"] = {0.0, 1.5, 4.1};
         Expected = "- camera: ";
     }
     SECTION("a chosen view, which leaves out the UI") {
-        Changed["view"] = {{"position", {0.0, 1.5, 4.0}}, {"look_at", {0.0, 1.5, 0.0}}};
+        Changed["View"] = {{"Position", {0.0, 1.5, 4.0}}, {"LookAt", {0.0, 1.5, 0.0}}};
         Expected = "- camera: ";
     }
     SECTION("visualization mode") {
-        Changed["tuning"]["render"]["visualization_mode"] = "Wireframe";
-        Expected = "- visualization_mode: ";
+        Changed["Tuning"]["render"]["VisualizationMode"] = "Wireframe";
+        Expected = "- VisualizationMode: ";
     }
     SECTION("image size") {
         Image = GrayImage(64, 40);
         Expected = "- image size: 64x32 vs 64x40";
     }
     SECTION("a capture without its game time and camera") {
-        Changed.Erase("time_sec");
-        Changed["drawn_camera"] = nullptr;
+        Changed.Erase("TimeSec");
+        Changed["DrawnCamera"] = nullptr;
         Expected = "take it again with render_capture";
     }
     Fixture.Save("capture/after.png", Image, Changed);
@@ -213,6 +213,6 @@ TEST_CASE("capture_compare does not call a small change an edit that was not app
     const CompareFixture::Compared Compared = Fixture.Compare();
     INFO(Compared.Error);
     REQUIRE(Compared.Done);
-    REQUIRE(test::ValueOf(Compared.Result["rmse"].AsF64()) > 0.0);
-    CHECK_FALSE(Compared.Result.StringOr("warning").contains("did not reach this picture"));
+    REQUIRE(test::ValueOf(Compared.Result["Rmse"].AsF64()) > 0.0);
+    CHECK_FALSE(Compared.Result.StringOr("Warning").contains("did not reach this picture"));
 }

@@ -30,86 +30,86 @@ void ReadJoint(core::JsonObjectReader& Reader, std::string_view Key, u32 JointCo
 }
 
 void ReadIkLink(core::JsonObjectReader& Reader, u32 JointCount, MmdIkLinkDescription& Out) {
-    ReadJoint(Reader, "joint", JointCount, Out.Joint);
-    const bool HasMin = Reader.Has("min");
-    const bool HasMax = Reader.Has("max");
+    ReadJoint(Reader, "Joint", JointCount, Out.Joint);
+    const bool HasMin = Reader.Has("Min");
+    const bool HasMax = Reader.Has("Max");
     if (HasMin != HasMax) {
-        Reader.Fail("min", "min and max come together");
+        Reader.Fail("Min", "min and max come together");
     }
     Out.HasLimit = HasMin && HasMax;
-    Reader.Read("min", Out.LimitMin);
-    Reader.Read("max", Out.LimitMax);
+    Reader.Read("Min", Out.LimitMin);
+    Reader.Read("Max", Out.LimitMax);
 }
 
 void ReadIkChain(core::JsonObjectReader& Reader, u32 JointCount, MmdIkChainDescription& Out) {
-    ReadJoint(Reader, "joint", JointCount, Out.IkJoint);
-    ReadJoint(Reader, "effector", JointCount, Out.EffectorJoint);
-    Reader.Read("loops", Out.LoopCount);
-    Reader.Read("limit_angle", Out.LimitAngle);
+    ReadJoint(Reader, "Joint", JointCount, Out.IkJoint);
+    ReadJoint(Reader, "Effector", JointCount, Out.EffectorJoint);
+    Reader.Read("Loops", Out.LoopCount);
+    Reader.Read("LimitAngle", Out.LimitAngle);
     if (Out.LoopCount == 0u || Out.LoopCount > MaxIkLoops) {
-        Reader.Fail("loops", "must be from 1 to 1024");
+        Reader.Fail("Loops", "must be from 1 to 1024");
     }
     if (Out.LimitAngle <= 0.0f) {
-        Reader.Fail("limit_angle", "must be > 0");
+        Reader.Fail("LimitAngle", "must be > 0");
     }
-    Reader.ReadArray("links", Out.Links, [JointCount](core::JsonObjectReader& Link, MmdIkLinkDescription& Parsed) {
+    Reader.ReadArray("Links", Out.Links, [JointCount](core::JsonObjectReader& Link, MmdIkLinkDescription& Parsed) {
         ReadIkLink(Link, JointCount, Parsed);
     });
     if (!Reader.HasError() && Out.Links.empty()) {
-        Reader.Fail("links", "IK chain without links");
+        Reader.Fail("Links", "IK chain without links");
     }
 }
 
 void ReadAppend(core::JsonObjectReader& Reader, u32 JointCount, MmdAppendDescription& Out) {
-    ReadJoint(Reader, "joint", JointCount, Out.Joint);
-    ReadJoint(Reader, "source", JointCount, Out.Source);
+    ReadJoint(Reader, "Joint", JointCount, Out.Joint);
+    ReadJoint(Reader, "Source", JointCount, Out.Source);
     if (!Reader.HasError() && Out.Joint == Out.Source) {
-        Reader.Fail("source", "must differ from joint");
+        Reader.Fail("Source", "must differ from joint");
     }
-    Reader.Read("ratio", Out.Ratio);
-    Reader.Read("rotation", Out.Rotation);
-    Reader.Read("translation", Out.Translation);
-    Reader.Read("local", Out.Local);
+    Reader.Read("Ratio", Out.Ratio);
+    Reader.Read("Rotation", Out.Rotation);
+    Reader.Read("Translation", Out.Translation);
+    Reader.Read("Local", Out.Local);
 }
 
 }  // namespace
 
 std::string MmdRigToJsonText(const MmdRigData& Rig) {
     core::Json Root = core::Json::MakeObject();
-    Root["version"] = MmdRigVersion;
-    Root["order"] = Rig.EvaluationOrder;
+    Root["Version"] = MmdRigVersion;
+    Root["Order"] = Rig.EvaluationOrder;
     core::Json Chains = core::Json::MakeArray();
     for (const MmdIkChainDescription& Chain : Rig.IkChains) {
         core::Json Links = core::Json::MakeArray();
         for (const MmdIkLinkDescription& Link : Chain.Links) {
-            core::Json Entry = {{"joint", Link.Joint}};
+            core::Json Entry = {{"Joint", Link.Joint}};
             if (Link.HasLimit) {
-                Entry["min"] = Vec3ToJson(Link.LimitMin);
-                Entry["max"] = Vec3ToJson(Link.LimitMax);
+                Entry["Min"] = Vec3ToJson(Link.LimitMin);
+                Entry["Max"] = Vec3ToJson(Link.LimitMax);
             }
             Links.PushBack(std::move(Entry));
         }
         Chains.PushBack({
-            {"joint", Chain.IkJoint},
-            {"effector", Chain.EffectorJoint},
-            {"loops", Chain.LoopCount},
-            {"limit_angle", Chain.LimitAngle},
-            {"links", std::move(Links)},
+            {"Joint", Chain.IkJoint},
+            {"Effector", Chain.EffectorJoint},
+            {"Loops", Chain.LoopCount},
+            {"LimitAngle", Chain.LimitAngle},
+            {"Links", std::move(Links)},
         });
     }
-    Root["ik"] = std::move(Chains);
+    Root["Ik"] = std::move(Chains);
     core::Json Appends = core::Json::MakeArray();
     for (const MmdAppendDescription& Append : Rig.Appends) {
         Appends.PushBack({
-            {"joint", Append.Joint},
-            {"source", Append.Source},
-            {"ratio", Append.Ratio},
-            {"rotation", Append.Rotation},
-            {"translation", Append.Translation},
-            {"local", Append.Local},
+            {"Joint", Append.Joint},
+            {"Source", Append.Source},
+            {"Ratio", Append.Ratio},
+            {"Rotation", Append.Rotation},
+            {"Translation", Append.Translation},
+            {"Local", Append.Local},
         });
     }
-    Root["append"] = std::move(Appends);
+    Root["Append"] = std::move(Appends);
     return core::ToCanonicalJsonText(Root);
 }
 
@@ -120,22 +120,22 @@ core::Result<MmdRigData> MmdRigFromJsonText(std::string_view Text, u32 JointCoun
     }
     core::JsonObjectReader Reader(*Root, "MMD rig");
     u32 Version = 0;
-    Reader.ReadRequired("version", Version);
+    Reader.ReadRequired("Version", Version);
     if (!Reader.HasError() && Version != MmdRigVersion) {
-        Reader.Fail("version", "must be 1");
+        Reader.Fail("Version", "must be 1");
     }
     MmdRigData Rig{};
-    Reader.ReadRequired("order", Rig.EvaluationOrder);
+    Reader.ReadRequired("Order", Rig.EvaluationOrder);
     const auto OutOfRange = [JointCount](u32 Joint) {
         return Joint >= JointCount;
     };
     if (!Reader.HasError() && std::ranges::any_of(Rig.EvaluationOrder, OutOfRange)) {
-        Reader.Fail("order", "joint index out of range");
+        Reader.Fail("Order", "joint index out of range");
     }
-    Reader.ReadArray("ik", Rig.IkChains, [JointCount](core::JsonObjectReader& Chain, MmdIkChainDescription& Parsed) {
+    Reader.ReadArray("Ik", Rig.IkChains, [JointCount](core::JsonObjectReader& Chain, MmdIkChainDescription& Parsed) {
         ReadIkChain(Chain, JointCount, Parsed);
     });
-    Reader.ReadArray("append", Rig.Appends, [JointCount](core::JsonObjectReader& Append, MmdAppendDescription& Parsed) {
+    Reader.ReadArray("Append", Rig.Appends, [JointCount](core::JsonObjectReader& Append, MmdAppendDescription& Parsed) {
         ReadAppend(Append, JointCount, Parsed);
     });
     if (core::Result<void> Read = Reader.Finish(); !Read) {

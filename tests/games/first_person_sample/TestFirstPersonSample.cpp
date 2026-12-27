@@ -52,7 +52,7 @@ using SampleSession = plana::test::GameSession<plana::games::first_person_sample
     plana::core::Json Inputs = plana::core::Json::MakeArray();
     for (plana::i32 Frame = 0; Frame < Frames; ++Frame) {
         Inputs.PushBack(
-            Frame % 2 == 0 ? plana::core::Json{{"actions", {"primary_action"}}} : plana::core::Json::MakeObject()
+            Frame % 2 == 0 ? plana::core::Json{{"Actions", {"primary_action"}}} : plana::core::Json::MakeObject()
         );
     }
     return Inputs;
@@ -79,34 +79,33 @@ using SampleSession = plana::test::GameSession<plana::games::first_person_sample
 [[nodiscard]] plana::core::Json GameState(SampleSession& Session) {
     using plana::core::Json;
     Json Launchers = Json::MakeArray();
-    const Json LauncherEntities =
-        Session.Call("world_query", {{"with_components", {"ProjectileLauncher"}}})["entities"];
+    const Json LauncherEntities = Session.Call("world_query", {{"WithComponents", {"ProjectileLauncher"}}})["Entities"];
     for (const Json& Entity : LauncherEntities.Elements()) {
-        const Json& Launcher = Entity["components"]["ProjectileLauncher"];
+        const Json& Launcher = Entity["Components"]["ProjectileLauncher"];
         Launchers.PushBack({
-            {"name", Entity["name"]},
-            {"enabled", Launcher["enabled"]},
-            {"shots_fired", Launcher["shots_fired"]},
-            {"cooldown_remaining_sec", Launcher["cooldown_remaining_sec"]},
+            {"Name", Entity["Name"]},
+            {"Enabled", Launcher["Enabled"]},
+            {"ShotsFired", Launcher["ShotsFired"]},
+            {"CooldownRemainingSec", Launcher["CooldownRemainingSec"]},
         });
     }
     Json Projectiles = Json::MakeArray();
     const Json ProjectileEntities =
-        Session.Call("world_query", {{"with_components", {"Projectile", "Transform"}}})["entities"];
+        Session.Call("world_query", {{"WithComponents", {"Projectile", "Transform"}}})["Entities"];
     for (const Json& Entity : ProjectileEntities.Elements()) {
-        const Json& Projectile = Entity["components"]["Projectile"];
-        if (Projectile["remaining_lifetime_sec"].AsF64().value_or(std::numeric_limits<plana::f64>::infinity()) <= 0.0) {
+        const Json& Projectile = Entity["Components"]["Projectile"];
+        if (Projectile["RemainingLifetimeSec"].AsF64().value_or(std::numeric_limits<plana::f64>::infinity()) <= 0.0) {
             continue;
         }
         Projectiles.PushBack({
-            {"name", Entity["name"]},
-            {"launcher", Projectile["launcher"].StringOr("name")},
-            {"position", Entity["components"]["Transform"]["position"]},
-            {"remaining_lifetime_sec", Projectile["remaining_lifetime_sec"]},
-            {"first_hit", Projectile["first_hit"].StringOr("name")},
+            {"Name", Entity["Name"]},
+            {"Launcher", Projectile["Launcher"].StringOr("Name")},
+            {"Position", Entity["Components"]["Transform"]["Position"]},
+            {"RemainingLifetimeSec", Projectile["RemainingLifetimeSec"]},
+            {"FirstHit", Projectile["FirstHit"].StringOr("Name")},
         });
     }
-    return Json{{"launchers", std::move(Launchers)}, {"projectiles", std::move(Projectiles)}};
+    return Json{{"Launchers", std::move(Launchers)}, {"Projectiles", std::move(Projectiles)}};
 }
 
 }  // namespace
@@ -117,13 +116,13 @@ TEST_CASE("First Person Sample: an agent fires a ball that knocks the crates", "
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
 
-    const core::Json Start = Session.Call("engine_state", {{"subsystem", "game"}});
-    CHECK(Start["active"] == "first_person_sample");
+    const core::Json Start = Session.Call("engine_state", {{"Subsystem", "game"}});
+    CHECK(Start["Active"] == "first_person_sample");
     const core::Json StartState = GameState(Session);
-    REQUIRE(StartState["launchers"].Size() == 1u);
-    CHECK(StartState["launchers"][0]["name"] == "Gun");
-    CHECK(StartState["launchers"][0]["shots_fired"] == 0);
-    CHECK(StartState["projectiles"].IsEmpty());
+    REQUIRE(StartState["Launchers"].Size() == 1u);
+    CHECK(StartState["Launchers"][0]["Name"] == "Gun");
+    CHECK(StartState["Launchers"][0]["ShotsFired"] == 0);
+    CHECK(StartState["Projectiles"].IsEmpty());
 
     Session.Step(60);
     const auto CratesBefore = CaptureCrates(World);
@@ -132,9 +131,9 @@ TEST_CASE("First Person Sample: an agent fires a ball that knocks the crates", "
     Session.StepWithInputs(1, BuildFireInputs(1));
     const core::Json ShotState = GameState(Session);
     INFO("game state after the shot: " << core::ToCompactJsonText(ShotState));
-    CHECK(ShotState["launchers"][0]["shots_fired"] == 1);
-    REQUIRE(ShotState["projectiles"].Size() == 1u);
-    CHECK(ShotState["projectiles"][0]["launcher"] == "Gun");
+    CHECK(ShotState["Launchers"][0]["ShotsFired"] == 1);
+    REQUIRE(ShotState["Projectiles"].Size() == 1u);
+    CHECK(ShotState["Projectiles"][0]["Launcher"] == "Gun");
     const world::EntityId Ball = World.FindEntityByName("Projectile1");
     REQUIRE(Ball.IsValid());
     const auto* BallPrefab = World.TryGet<world::PrefabComponent>(Ball);
@@ -148,8 +147,8 @@ TEST_CASE("First Person Sample: an agent fires a ball that knocks the crates", "
     Session.Step(45);
     const core::Json FlightState = GameState(Session);
     INFO("game state after the flight: " << core::ToCompactJsonText(FlightState));
-    REQUIRE(FlightState["projectiles"].Size() == 1u);
-    CHECK(FlightState["projectiles"][0]["first_hit"].AsString()->starts_with("Crate"));
+    REQUIRE(FlightState["Projectiles"].Size() == 1u);
+    CHECK(FlightState["Projectiles"][0]["FirstHit"].AsString()->starts_with("Crate"));
 
     f64 LargestMoveM = 0.0;
     for (const auto& [Entity, Before] : CratesBefore) {
@@ -220,13 +219,13 @@ TEST_CASE(
     World.Get<sample::WeaponHolderComponent>(Character).Equipped = {};
     Session.StepWithInputs(2, BuildFireInputs(2));
     const core::Json Unarmed = GameState(Session);
-    CHECK(Unarmed["launchers"][0]["shots_fired"] == 0);
-    CHECK(Unarmed["projectiles"].IsEmpty());
+    CHECK(Unarmed["Launchers"][0]["ShotsFired"] == 0);
+    CHECK(Unarmed["Projectiles"].IsEmpty());
     CHECK_FALSE(World.FindEntityByName("FirstPersonGun").IsValid());
 
     World.Get<sample::WeaponHolderComponent>(Character).Equipped = World.MakeRef(Gun);
     Session.StepWithInputs(1, BuildFireInputs(1));
-    CHECK(GameState(Session)["launchers"][0]["shots_fired"] == 1);
+    CHECK(GameState(Session)["Launchers"][0]["ShotsFired"] == 1);
     CHECK(World.FindEntityByName("FirstPersonGun").IsValid());
 }
 
@@ -259,7 +258,7 @@ TEST_CASE(
         }
     );
     // Walks up to the wall until it stops there.
-    const core::Json Walk = core::Json{{"keys", {"KeyW"}}, {"repeat", 60}};
+    const core::Json Walk = core::Json{{"Keys", {"KeyW"}}, {"Repeat", 60}};
     Session.StepWithInputs(60, core::Json::MakeArray({Walk}));
     REQUIRE(World.Get<world::TransformComponent>(Player).Position.Z < WallFaceZ + 0.6);
 
@@ -304,11 +303,11 @@ TEST_CASE("First Person Sample: balls expire and the live count stays capped", "
     Session.StepWithInputs(6, BuildFireInputs(6));
     const core::Json BurstState = GameState(Session);
     INFO("game state after the burst: " << core::ToCompactJsonText(BurstState));
-    CHECK(BurstState["launchers"][0]["shots_fired"] == 3);
-    CHECK(BurstState["projectiles"].Size() == 2u);
+    CHECK(BurstState["Launchers"][0]["ShotsFired"] == 3);
+    CHECK(BurstState["Projectiles"].Size() == 2u);
 
     Session.Step(40);
-    CHECK(GameState(Session)["projectiles"].IsEmpty());
+    CHECK(GameState(Session)["Projectiles"].IsEmpty());
     usize LiveBalls = 0;
     World.Each<games::first_person_sample::ProjectileComponent>(
         [&LiveBalls](world::EntityId, const games::first_person_sample::ProjectileComponent&) {
@@ -332,7 +331,7 @@ TEST_CASE(
     REQUIRE(Camera.IsValid());
     REQUIRE(Player.IsValid());
 
-    Session.Step(1, {{"look_delta", {100.0f, 0.0f}}});
+    Session.Step(1, {{"LookDelta", {100.0f, 0.0f}}});
     const auto* Rig = World.TryGet<gameplay::FirstPersonCameraComponent>(Camera);
     const auto* Look = World.TryGet<gameplay::FirstPersonCameraRuntimeComponent>(Camera);
     const auto* MoveIntent = World.TryGet<physics::CharacterMoveInputComponent>(Player);
@@ -509,8 +508,8 @@ TEST_CASE(
 
     const auto HasScheduledPass = [&Engine](std::string_view PassName) {
         const core::Json Inspected = Engine.TryGetRenderer()->Inspect();
-        for (const core::Json& Pass : Inspected["render_graph"]["scheduled_passes"].Elements()) {
-            if (Pass["name"] == PassName) {
+        for (const core::Json& Pass : Inspected["RenderGraph"]["ScheduledPasses"].Elements()) {
+            if (Pass["Name"] == PassName) {
                 return true;
             }
         }

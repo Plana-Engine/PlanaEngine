@@ -43,37 +43,37 @@ struct OutlineResource {
 };
 
 constexpr const char* OutlineScreen = R"({
-  "schema_version": 5,
-  "screen": "outline",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "outline", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "600px", "height": "400px",
-               "overflow_y": "Scroll"},
+  "SchemaVersion": 5,
+  "Screen": "outline",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "outline", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "600px", "Height": "400px",
+               "OverflowY": "Scroll"},
       "ScrollPosition": {},
-      "UiList": {"from": "Outline.items", "template": "game://ui/outline_row.ui.json", "virtual": true},
-      "UiTree": {"indent_pixels": 20}}}
+      "UiList": {"From": "Outline.Items", "Template": "game://ui/outline_row.ui.json", "Virtual": true},
+      "UiTree": {"IndentPixels": 20}}}
   ]
 })";
 
 constexpr const char* RowTemplate = R"({
-  "schema_version": 5,
-  "screen": "outline_row",
-  "entities": [
-    {"name": "row", "components": {
-      "Node": {"height": "40px", "flex_direction": "Row"}}},
-    {"name": "toggle", "components": {
-      "Node": {"width": "40px", "height": "40px"},
-      "Button": {"style": "row"},
-      "Checkbox": {"style": "checkbox"},
+  "SchemaVersion": 5,
+  "Screen": "outline_row",
+  "Entities": [
+    {"Name": "row", "Components": {
+      "Node": {"Height": "40px", "FlexDirection": "Row"}}},
+    {"Name": "toggle", "Components": {
+      "Node": {"Width": "40px", "Height": "40px"},
+      "Button": {"Style": "row"},
+      "Checkbox": {"Style": "checkbox"},
       "TreeToggle": {},
-      "Visibility": {"value": "Inherited"},
-      "ChildOf": {"parent": "row"}}},
-    {"name": "label", "components": {
+      "Visibility": {"Value": "Inherited"},
+      "ChildOf": {"Parent": "row"}}},
+    {"Name": "label", "Components": {
       "Node": {},
-      "Text": {"key": "file", "style": "body"},
-      "UiBind": {"bindings": [{"to": "Text.args.name", "from": "item.name"}]},
-      "ChildOf": {"parent": "row"}}}
+      "Text": {"Key": "file", "Style": "body"},
+      "UiBind": {"Bindings": [{"To": "Text.Args.name", "From": "item.Name"}]},
+      "ChildOf": {"Parent": "row"}}}
   ]
 })";
 
@@ -228,5 +228,5 @@ TEST_CASE("A tree toggle expands and collapses its item", "[ui][tree]") {
 TEST_CASE("A tree that is not a virtual list is refused", "[ui][tree]") {
     test::ScopedConsoleSilence Quiet;
     OutlineWorld Test;
-    CHECK_FALSE(Test.Ui.LoadScreen("game://ui/outline.ui.json", Edited(OutlineScreen, R"(, "virtual": true)", "")));
+    CHECK_FALSE(Test.Ui.LoadScreen("game://ui/outline.ui.json", Edited(OutlineScreen, R"(, "Virtual": true)", "")));
 }

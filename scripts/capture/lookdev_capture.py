@@ -4,7 +4,7 @@ a shader, lighting, exposure or post-process change before and after under the s
 
     python scripts/capture/lookdev_capture.py --label before  # -> scratch/lookdev/before/*.png + manifest.json
     python scripts/capture/lookdev_capture.py --label after --views Lit,WorldNormal,ScreenOcclusion
-    python scripts/capture/lookdev_capture.py --label after --patch render '{"auto_exposure_enabled":false}'  # A/B
+    python scripts/capture/lookdev_capture.py --label after --patch render '{"AutoExposureEnabled":false}'  # A/B
     python scripts/capture/lookdev_capture.py --label chisa --scene-dir engine://local/scenes/lookdev
 
 Images are named <preset>_<shot>.png (Lit) or <preset>_<shot>.<view>.png; scripts/capture/lookdev_compare.py turns two
@@ -105,12 +105,12 @@ def scene_file(content_root, scene_directory, preset):
 
 def root_components(entity, content_root):
     """An entity's components; a prefab instance root's come from its prefab file (engine:// paths only)."""
-    components = entity.get("components", {})
-    path = components.get("Prefab", {}).get("path", "")
+    components = entity.get("Components", {})
+    path = components.get("Prefab", {}).get("Path", "")
     if not path.startswith("engine://"):
         return components
     with open(os.path.join(content_root, path[len("engine://") :]), encoding="utf-8") as handle:
-        return json.load(handle)["entities"][0]["components"]
+        return json.load(handle)["Entities"][0]["Components"]
 
 
 def shot_cameras(path, content_root):
@@ -118,8 +118,8 @@ def shot_cameras(path, content_root):
     with open(path, encoding="utf-8") as handle:
         scene = json.load(handle)
     cameras = {}
-    for entity in scene["entities"]:
-        name = entity.get("name", "")
+    for entity in scene["Entities"]:
+        name = entity.get("Name", "")
         if name.startswith("Shot_") and "Camera" in root_components(entity, content_root):
             cameras[name[len("Shot_") :].lower()] = entity_uuid(entity)
     return cameras
@@ -133,29 +133,29 @@ def build_commands(args, content_root):
         commands.append({"jsonrpc": "2.0", "id": len(commands) + 1, "method": method, "params": params})
 
     for domain, patch in args.patch:
-        rpc("tuning_patch", {"domain": domain, "patch": json.loads(patch)})
+        rpc("tuning_patch", {"Domain": domain, "Patch": json.loads(patch)})
     for preset_index, preset in enumerate(args.presets):
         logical, physical = scene_file(content_root, args.scene_dir, preset)
         if not os.path.isfile(physical):
             sys.exit(f"missing scene {physical} (copy a preset scene there)")
         cameras = shot_cameras(physical, content_root)
         if preset_index > 0:
-            rpc("scene_load", {"path": logical})
-        rpc("sim_step", {"frames": args.warmup_ticks})
+            rpc("scene_load", {"Path": logical})
+        rpc("sim_step", {"Frames": args.warmup_ticks})
         shots = [shot for shot in cameras if not args.shots or shot in args.shots]
         if not shots:
             print(f"[lookdev_capture] {preset}: none of the shots {', '.join(args.shots)}, skipped", file=sys.stderr)
         for shot in shots:
             for other, uuid in cameras.items():
-                rpc("entity_patch", {"uuid": uuid, "components": {"Camera": {"is_active": other == shot}}})
+                rpc("entity_patch", {"Uuid": uuid, "Components": {"Camera": {"IsActive": other == shot}}})
             for view in args.views:
-                rpc("tuning_patch", {"domain": "render", "patch": {"visualization_mode": view}})
+                rpc("tuning_patch", {"Domain": "render", "Patch": {"VisualizationMode": view}})
                 for _ in range(args.settle - 1):
                     rpc("render_capture", {})
                 file_name = f"{preset}_{shot}.png" if view == "Lit" else f"{preset}_{shot}.{view}.png"
-                rpc("render_capture", {"path": f"capture/{file_name}"})
+                rpc("render_capture", {"Path": f"capture/{file_name}"})
                 images.append({"preset": preset, "shot": shot, "view": view, "file": file_name})
-    rpc("tuning_patch", {"domain": "render", "patch": {"visualization_mode": "Lit"}})
+    rpc("tuning_patch", {"Domain": "render", "Patch": {"VisualizationMode": "Lit"}})
     return commands, images
 
 

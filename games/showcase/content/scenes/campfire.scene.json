@@ -1,56 +1,56 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "campfire",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "campfire",
+  "Entities": [
     {
-      "name": "Yard",
-      "components": {
+      "Name": "Yard",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/particle_showcase/yard.prefab.json"
+          "Path": "game://prefabs/particle_showcase/yard.prefab.json"
         }
       }
     },
     {
-      "name": "Campfire",
-      "components": {
+      "Name": "Campfire",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "engine://prefabs/campfire/campfire.prefab.json"
+          "Path": "engine://prefabs/campfire/campfire.prefab.json"
         }
       }
     },
     {
-      "name": "OakBarrel",
-      "components": {
+      "Name": "OakBarrel",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/props/oak_barrel.prefab.json"
+          "Path": "game://prefabs/props/oak_barrel.prefab.json"
         },
         "Transform": {
-          "position": [-1.7, 0, -0.9],
-          "rotation": [0, 25, 0]
+          "Position": [-1.7, 0, -0.9],
+          "Rotation": [0, 25, 0]
         }
       }
     },
     {
-      "name": "NightLights",
-      "components": {
+      "Name": "NightLights",
+      "Components": {
         "Transform": {},
         "Prefab": {
-          "path": "game://prefabs/particle_showcase/campfire_night.prefab.json"
+          "Path": "game://prefabs/particle_showcase/campfire_night.prefab.json"
         }
       }
     },
     {
-      "name": "NightView",
-      "components": {
+      "Name": "NightView",
+      "Components": {
         "Prefab": {
-          "path": "game://prefabs/particle_showcase/night_view.prefab.json"
+          "Path": "game://prefabs/particle_showcase/night_view.prefab.json"
         },
         "Transform": {
-          "position": [0.9, 1.15, 4.2],
-          "rotation": [-5.32, 12.095, 0.0]
+          "Position": [0.9, 1.15, 4.2],
+          "Rotation": [-5.32, 12.095, 0.0]
         }
       }
     }

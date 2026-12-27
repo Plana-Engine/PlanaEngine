@@ -185,9 +185,9 @@ TEST_CASE("MakeSystem declares the view's access and runs the free function", "[
     );
     REQUIRE(Scheduler.Build());
     const core::Json Systems = Scheduler.Inspect();
-    const core::Json& Entry = Systems["stages"]["Input"][0];
-    CHECK(Entry["reads"][0] == "Name");
-    CHECK(Entry["writes"][0] == "CounterService");
+    const core::Json& Entry = Systems["Stages"]["Input"][0];
+    CHECK(Entry["Reads"][0] == "Name");
+    CHECK(Entry["Writes"][0] == "CounterService");
 
     world::SystemContext Context{.TargetWorld = &Target, .Stage = world::SystemStage::Input};
     REQUIRE(Scheduler.RunStage(world::SystemStage::Input, Context));

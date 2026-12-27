@@ -24,27 +24,27 @@ void ReadRequiredJsonObject(core::JsonObjectReader& Reader, std::string_view Key
 [[nodiscard]] core::Json ReplayedChangeToJson(const ReplayedChange& Change) {
     switch (Change.What) {
         case ReplayedChange::Kind::Request:
-            return {{"tick", Change.RecordingTick}, {"request", Change.Name}, {"fields", Change.Value}};
+            return {{"Tick", Change.RecordingTick}, {"Request", Change.Name}, {"Fields", Change.Value}};
         case ReplayedChange::Kind::TuningPatch:
-            return {{"tick", Change.RecordingTick}, {"domain", Change.Name}, {"patch", Change.Value}};
+            return {{"Tick", Change.RecordingTick}, {"Domain", Change.Name}, {"Patch", Change.Value}};
         case ReplayedChange::Kind::TuningReplace:
-            return {{"tick", Change.RecordingTick}, {"domain", Change.Name}, {"replace", Change.Value}};
+            return {{"Tick", Change.RecordingTick}, {"Domain", Change.Name}, {"Replace", Change.Value}};
     }
     std::unreachable();
 }
 
 void ReadReplayedChange(core::JsonObjectReader& Reader, ReplayedChange& Out) {
-    Reader.ReadRequired("tick", Out.RecordingTick);
-    if (Reader.Has("request")) {
+    Reader.ReadRequired("Tick", Out.RecordingTick);
+    if (Reader.Has("Request")) {
         Out.What = ReplayedChange::Kind::Request;
-        Reader.Read("request", Out.Name);
-        Reader.ReadRequired("fields", Out.Value);
+        Reader.Read("Request", Out.Name);
+        Reader.ReadRequired("Fields", Out.Value);
         return;
     }
-    Reader.ReadRequired("domain", Out.Name);
-    const bool Replaces = Reader.Has("replace");
+    Reader.ReadRequired("Domain", Out.Name);
+    const bool Replaces = Reader.Has("Replace");
     Out.What = Replaces ? ReplayedChange::Kind::TuningReplace : ReplayedChange::Kind::TuningPatch;
-    Reader.ReadRequired(Replaces ? "replace" : "patch", Out.Value);
+    Reader.ReadRequired(Replaces ? "Replace" : "Patch", Out.Value);
 }
 
 }  // namespace
@@ -52,7 +52,7 @@ void ReadReplayedChange(core::JsonObjectReader& Reader, ReplayedChange& Out) {
 core::Json UnreplayableChangesToJson(const std::vector<UnreplayableChange>& Changes) {
     core::Json List = core::Json::MakeArray();
     for (const UnreplayableChange& Change : Changes) {
-        List.PushBack({{"tick", Change.RecordingTick}, {"change", Change.What}});
+        List.PushBack({{"Tick", Change.RecordingTick}, {"Change", Change.What}});
     }
     return List;
 }
@@ -67,34 +67,34 @@ core::Json PlayRecording::ToJson() const {
         Repeated.PushBack(ReplayedChangeToJson(Change));
     }
     core::Json Root{
-        {"schema_version", ReplaySchemaVersion},
-        {"scene_path", Start.ScenePath},
-        {"start_scene", Start.Scene},
-        {"start_instance_edits", Start.InstanceEdits.ToJson()},
-        {"start_save", Start.Save},
-        {"start_ui_screens", std::move(UiScreens)},
-        {"tuning", Start.Tuning},
-        {"random_seed", Start.RandomSeed},
-        {"start_game_state", Start.GameState.GetText()},
-        {"start_game_pause", Start.GamePause.GetText()},
-        {"start_save_slots",
+        {"SchemaVersion", ReplaySchemaVersion},
+        {"ScenePath", Start.ScenePath},
+        {"StartScene", Start.Scene},
+        {"StartInstanceEdits", Start.InstanceEdits.ToJson()},
+        {"StartSave", Start.Save},
+        {"StartUiScreens", std::move(UiScreens)},
+        {"Tuning", Start.Tuning},
+        {"RandomSeed", Start.RandomSeed},
+        {"StartGameState", Start.GameState.GetText()},
+        {"StartGamePause", Start.GamePause.GetText()},
+        {"StartSaveSlots",
          core::FieldCodec<std::vector<gameplay::SaveSlotItem>>::ToJson(Start.SaveSlots, core::FieldFilter::All)},
-        {"start_kept_resources", Start.KeptResources},
-        {"fixed_timestep_sec", FixedTimestepSec},
-        {"start_tick", Start.SimTick},
-        {"start_local_players", Start.LocalPlayerCount},
-        {"start_person", Start.Person.ToString()},
-        {"tick_count", Ticks.GetTickCount()},
-        {"game_module", GameModule},
-        {"end_state_hash", EndStateHash},
-        {"unreplayable_changes", UnreplayableChangesToJson(UnreplayableChanges)},
-        {"replayed_changes", std::move(Repeated)},
-        {"ticks", Ticks.ToJson(FixedTimestepSec)},
-        {"other_player_ticks", OtherPlayerTicks.ToJson(FixedTimestepSec)},
-        {"prefabs", PrefabHashes},
+        {"StartKeptResources", Start.KeptResources},
+        {"FixedTimestepSec", FixedTimestepSec},
+        {"StartTick", Start.SimTick},
+        {"StartLocalPlayers", Start.LocalPlayerCount},
+        {"StartPerson", Start.Person.ToString()},
+        {"TickCount", Ticks.GetTickCount()},
+        {"GameModule", GameModule},
+        {"EndStateHash", EndStateHash},
+        {"UnreplayableChanges", UnreplayableChangesToJson(UnreplayableChanges)},
+        {"ReplayedChanges", std::move(Repeated)},
+        {"Ticks", Ticks.ToJson(FixedTimestepSec)},
+        {"OtherPlayerTicks", OtherPlayerTicks.ToJson(FixedTimestepSec)},
+        {"Prefabs", PrefabHashes},
     };
     if (Ticks.IsFull()) {
-        Root["truncated"] = true;
+        Root["Truncated"] = true;
     }
     return Root;
 }
@@ -105,12 +105,12 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     }
     core::JsonObjectReader Reader(Root, "replay file", core::JsonObjectReader::UnknownKeys::Allow);
     u64 SchemaVersion = 0;
-    Reader.ReadRequired("schema_version", SchemaVersion);
+    Reader.ReadRequired("SchemaVersion", SchemaVersion);
     if (!Reader.HasError() && SchemaVersion != ReplaySchemaVersion) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
-                "replay file: schema_version {} is not supported (this build reads {})",
+                "replay file: SchemaVersion {} is not supported (this build reads {})",
                 SchemaVersion,
                 ReplaySchemaVersion
             )
@@ -118,53 +118,53 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     }
     PlayRecording Recording;
     RecordedStart& Start = Recording.Start;
-    Reader.ReadRequired("scene_path", Start.ScenePath);
-    ReadRequiredJsonObject(Reader, "start_scene", Start.Scene);
+    Reader.ReadRequired("ScenePath", Start.ScenePath);
+    ReadRequiredJsonObject(Reader, "StartScene", Start.Scene);
     core::Json InstanceEdits;
-    ReadRequiredJsonObject(Reader, "start_instance_edits", InstanceEdits);
-    Reader.Read("start_save", Start.Save);
-    Reader.Read("start_ui_screens", Start.UiScreens);
-    ReadRequiredJsonObject(Reader, "tuning", Start.Tuning);
-    Reader.ReadRequired("random_seed", Start.RandomSeed);
-    Reader.Read("start_game_state", Start.GameState);
-    Reader.Read("start_game_pause", Start.GamePause);
+    ReadRequiredJsonObject(Reader, "StartInstanceEdits", InstanceEdits);
+    Reader.Read("StartSave", Start.Save);
+    Reader.Read("StartUiScreens", Start.UiScreens);
+    ReadRequiredJsonObject(Reader, "Tuning", Start.Tuning);
+    Reader.ReadRequired("RandomSeed", Start.RandomSeed);
+    Reader.Read("StartGameState", Start.GameState);
+    Reader.Read("StartGamePause", Start.GamePause);
     core::Json SaveSlots = core::Json::MakeArray();
-    Reader.Read("start_save_slots", SaveSlots);
-    Reader.Read("start_kept_resources", Start.KeptResources);
-    Reader.ReadRequired("start_tick", Start.SimTick);
-    Reader.Read("start_local_players", Start.LocalPlayerCount);
+    Reader.Read("StartSaveSlots", SaveSlots);
+    Reader.Read("StartKeptResources", Start.KeptResources);
+    Reader.ReadRequired("StartTick", Start.SimTick);
+    Reader.Read("StartLocalPlayers", Start.LocalPlayerCount);
     if (!Reader.HasError() && (Start.LocalPlayerCount < 1u || Start.LocalPlayerCount > gameplay::MaxPlayerSlots)) {
-        Reader.Fail("start_local_players", std::format("must be 1 to {}", gameplay::MaxPlayerSlots));
+        Reader.Fail("StartLocalPlayers", std::format("must be 1 to {}", gameplay::MaxPlayerSlots));
     }
     std::string PersonText = DefaultPerson.ToString();
-    Reader.Read("start_person", PersonText);
+    Reader.Read("StartPerson", PersonText);
     Start.Person = core::PersonId::Parse(PersonText).value_or(core::PersonId{});
     if (!Reader.HasError() && !Start.Person.IsValid()) {
-        Reader.Fail("start_person", std::format("'{}' is not a Uuid", PersonText));
+        Reader.Fail("StartPerson", std::format("'{}' is not a Uuid", PersonText));
     }
-    Reader.ReadRequired("fixed_timestep_sec", Recording.FixedTimestepSec);
-    Reader.Read("game_module", Recording.GameModule);
-    Reader.Read("end_state_hash", Recording.EndStateHash);
-    Reader.ReadArray("replayed_changes", Recording.ReplayedChanges, ReadReplayedChange);
+    Reader.ReadRequired("FixedTimestepSec", Recording.FixedTimestepSec);
+    Reader.Read("GameModule", Recording.GameModule);
+    Reader.Read("EndStateHash", Recording.EndStateHash);
+    Reader.ReadArray("ReplayedChanges", Recording.ReplayedChanges, ReadReplayedChange);
     Reader.ReadArray(
-        "unreplayable_changes",
+        "UnreplayableChanges",
         Recording.UnreplayableChanges,
         [](core::JsonObjectReader& Item, UnreplayableChange& Out) {
-            Item.ReadRequired("tick", Out.RecordingTick);
-            Item.ReadRequired("change", Out.What);
+            Item.ReadRequired("Tick", Out.RecordingTick);
+            Item.ReadRequired("Change", Out.What);
         }
     );
-    Reader.Read("prefabs", Recording.PrefabHashes);
+    Reader.Read("Prefabs", Recording.PrefabHashes);
     core::Json Ticks;
-    Reader.ReadRequired("ticks", Ticks);
+    Reader.ReadRequired("Ticks", Ticks);
     core::Json OtherPlayerTicks;
-    Reader.Read("other_player_ticks", OtherPlayerTicks);
+    Reader.Read("OtherPlayerTicks", OtherPlayerTicks);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
     core::Result<world::SceneEditSet> ReadEdits = world::SceneEditSet::FromJson(InstanceEdits);
     if (!ReadEdits) {
-        return core::Fail(std::move(ReadEdits).error().WithContext("replay file: start_instance_edits"));
+        return core::Fail(std::move(ReadEdits).error().WithContext("replay file: StartInstanceEdits"));
     }
     Start.InstanceEdits = *std::move(ReadEdits);
     if (core::Result<void> Read = Recording.Ticks.FromJson(Ticks, Recording.FixedTimestepSec); !Read) {
@@ -173,7 +173,7 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     core::Result<std::vector<gameplay::SaveSlotItem>> Slots =
         core::FieldCodec<std::vector<gameplay::SaveSlotItem>>::FromJson(SaveSlots);
     if (!Slots) {
-        return core::Fail(std::move(Slots).error().WithContext("replay file: start_save_slots"));
+        return core::Fail(std::move(Slots).error().WithContext("replay file: StartSaveSlots"));
     }
     Start.SaveSlots = *std::move(Slots);
     if (!OtherPlayerTicks.IsNull()) {

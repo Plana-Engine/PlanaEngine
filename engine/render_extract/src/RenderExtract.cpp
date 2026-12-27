@@ -147,7 +147,7 @@ void ReportUnskinnedModel(
     ReportOnce(
         Context,
         std::format(
-            "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its skeleton_asset_path) "
+            "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its SkeletonAssetPath) "
             "to pose it; it is not drawn until then",
             NameOf(Context, Entity),
             MeshAssetPath
@@ -320,7 +320,7 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     if (!Emission) {
         ReportOnce(
             Context,
-            std::format("Light '{}' ignores its source_mesh: {}", NameOf(Context, Light), Emission.error().Message)
+            std::format("Light '{}' ignores its SourceMesh: {}", NameOf(Context, Light), Emission.error().Message)
         );
         return {};
     }

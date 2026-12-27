@@ -39,11 +39,11 @@ runtime::RuntimeConfig InRealTime(runtime::RuntimeConfig Config) {
 }
 
 core::Json InspectLoading(const runtime::Runtime& Engine) {
-    return *test::ValueOf(Engine.InspectSubsystem("runtime")).Find("scene_loading");
+    return *test::ValueOf(Engine.InspectSubsystem("runtime")).Find("SceneLoading");
 }
 
 std::string StageOf(const runtime::Runtime& Engine) {
-    return *InspectLoading(Engine).Find("stage")->AsString();
+    return *InspectLoading(Engine).Find("Stage")->AsString();
 }
 
 // Gives up at the time limit; the caller checks what it waited for.
@@ -76,7 +76,7 @@ usize CountReady(const runtime::Runtime& Engine) {
 }
 
 void ShowLoadingScreenAtOnce(runtime::Runtime& Engine, f32 MinShownSec) {
-    REQUIRE(Engine.PatchTuning("loading_screen", {{"show_after_sec", 0.0}, {"min_shown_sec", MinShownSec}}));
+    REQUIRE(Engine.PatchTuning("loading_screen", {{"ShowAfterSec", 0.0}, {"MinShownSec", MinShownSec}}));
 }
 
 }  // namespace
@@ -98,14 +98,14 @@ TEST_CASE("No tick runs until everything a scene names has loaded", "[runtime][s
     CHECK(Engine.GetSimTick() == 1u);
     const core::Json Loading = InspectLoading(Engine);
     // The character is named as a whole model, which stands for its meshes, their materials and textures.
-    CHECK(test::ValueOf(Loading.Find("assets")->AsU64()) > 20u);
-    CHECK(Loading.Find("loaded_assets")->AsU64() == Loading.Find("assets")->AsU64());
+    CHECK(test::ValueOf(Loading.Find("Assets")->AsU64()) > 20u);
+    CHECK(Loading.Find("LoadedAssets")->AsU64() == Loading.Find("Assets")->AsU64());
 
     StepUntilShown(Engine);
     CHECK(Engine.GetSimTick() == 1u);
     CHECK(Assets.GetPendingAsyncCount() == 0u);
     // Named by a material, which a mesh names, which the scene names.
-    CHECK(test::ValueOf(Assets.Inspect().Find("alive_textures")->AsU64()) > 0u);
+    CHECK(test::ValueOf(Assets.Inspect().Find("AliveTextures")->AsU64()) > 0u);
 
     StepTicks(Engine, 2);
     REQUIRE(Engine.LoadScene(SandboxScene));
@@ -124,7 +124,7 @@ TEST_CASE("A paused scene and one that counts time in ticks are not held", "[run
             return Engine.GetSimTick() == 0u;
         });
         CHECK(StageOf(Engine) == "Shown");
-        CHECK(InspectLoading(Engine).Find("assets")->AsU64() == 0u);
+        CHECK(InspectLoading(Engine).Find("Assets")->AsU64() == 0u);
     }
     SECTION("counting ticks") {
         REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-loading-ticks", LookdevScene)));
@@ -174,7 +174,7 @@ TEST_CASE("A game without a loading screen keeps its last picture", "[runtime][s
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(InRealTime(test::MakeHeadlessConfig("plana-no-loading-screen", SandboxScene))));
     ShowLoadingScreenAtOnce(Engine, 0.0f);
-    REQUIRE(Engine.PatchTuning("loading_screen", {{"screen", ""}}));
+    REQUIRE(Engine.PatchTuning("loading_screen", {{"Screen", ""}}));
     StepWhile(Engine, [&] {
         CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
         return StageOf(Engine) != "Shown";
@@ -217,10 +217,10 @@ TEST_CASE("A play that began with a loading screen replays to the same end", "[r
     REQUIRE(Recording);
     REQUIRE(Engine.StartReplay(*Recording, -1.0));
     StepWhile(Engine, [&] {
-        return !Engine.InspectReplay()["result"]["matches"].IsBool();
+        return !Engine.InspectReplay()["Result"]["Matches"].IsBool();
     });
     INFO(core::ToCompactJsonText(Engine.InspectReplay()));
-    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    CHECK(Engine.InspectReplay()["Result"]["Matches"] == true);
 }
 
 TEST_CASE("The first picture of a scene has every asset on the GPU", "[runtime][scene][loading][gpu]") {
@@ -231,12 +231,12 @@ TEST_CASE("The first picture of a scene has every asset on the GPU", "[runtime][
     }
     StepUntilShown(Engine);
     const f32 ShowAfterSec = GENERATE(0.0f, 10.0f);
-    REQUIRE(Engine.PatchTuning("loading_screen", {{"show_after_sec", ShowAfterSec}, {"min_shown_sec", 0.0}}));
+    REQUIRE(Engine.PatchTuning("loading_screen", {{"ShowAfterSec", ShowAfterSec}, {"MinShownSec", 0.0}}));
     REQUIRE(Engine.LoadScene(LookdevScene));
     StepUntilShown(Engine);
 
     const auto Uploaded = [&Engine] {
-        return *Engine.TryGetRenderer()->GetGpuAssetCache().Inspect().Find("total_uploaded_bytes")->AsU64();
+        return *Engine.TryGetRenderer()->GetGpuAssetCache().Inspect().Find("TotalUploadedBytes")->AsU64();
     };
     const u64 WithFirstPicture = Uploaded();
     REQUIRE(Engine.StepFrames(4) == 4u);

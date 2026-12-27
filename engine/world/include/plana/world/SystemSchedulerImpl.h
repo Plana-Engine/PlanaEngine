@@ -633,7 +633,7 @@ core::Json BasicSystemScheduler<StageType>::DescribeRunsAfter(
             return Other.To == Index && RunsBefore[Edge.From][Other.From];
         });
         if (Edge.To == Index && !Implied) {
-            RunsAfter.PushBack(core::Json{{"system", Systems[Edge.From].Description.Name}, {"because", Edge.Reason}});
+            RunsAfter.PushBack(core::Json{{"System", Systems[Edge.From].Description.Name}, {"Because", Edge.Reason}});
         }
     }
     return RunsAfter;
@@ -744,20 +744,20 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
         for (const usize Index : Dirty ? ListSystemsIn(Stage) : StageOrder[static_cast<usize>(Stage)]) {
             const SystemEntry& Entry = Systems[Index];
             core::Json Described{
-                {"name", Entry.Description.Name},
-                {"sync_point", Entry.IsSyncPoint},
-                {"enabled", Entry.Enabled},
-                {"after", detail::ToJsonArray(Entry.Description.After)},
-                {"before", detail::ToJsonArray(Entry.Description.Before)},
-                {"runs_after", Dirty ? core::Json::MakeArray() : DescribeRunsAfter(Index, RunsBefore)},
-                {"reads", detail::ToJsonArray(Entry.Description.Reads.Names())},
-                {"writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
-                {"sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
-                {"takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
-                {"run_count", Entry.Timing.RunCount},
+                {"Name", Entry.Description.Name},
+                {"SyncPoint", Entry.IsSyncPoint},
+                {"Enabled", Entry.Enabled},
+                {"After", detail::ToJsonArray(Entry.Description.After)},
+                {"Before", detail::ToJsonArray(Entry.Description.Before)},
+                {"RunsAfter", Dirty ? core::Json::MakeArray() : DescribeRunsAfter(Index, RunsBefore)},
+                {"Reads", detail::ToJsonArray(Entry.Description.Reads.Names())},
+                {"Writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
+                {"Sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
+                {"Takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
+                {"RunCount", Entry.Timing.RunCount},
             };
             if (IsFixedTickStage(Stage)) {
-                Described["while_paused"] = core::EnumName(Entry.Description.InPause);
+                Described["WhilePaused"] = core::EnumName(Entry.Description.InPause);
             }
             StageSystems.PushBack(std::move(Described));
         }
@@ -779,13 +779,13 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
     }
 
     return core::Json{
-        {"subsystem", "plana::world::SystemScheduler"},
-        {"built", !Dirty},
-        {"sync_points", std::move(SyncPoints)},
-        {"build_error", LastBuildError},
-        {"system_count", Systems.size()},
-        {"tie_order_seed", TieOrderSeed.has_value() ? core::Json(*TieOrderSeed) : core::Json(nullptr)},
-        {"stages", std::move(Stages)},
+        {"Subsystem", "plana::world::SystemScheduler"},
+        {"Built", !Dirty},
+        {"SyncPoints", std::move(SyncPoints)},
+        {"BuildError", LastBuildError},
+        {"SystemCount", Systems.size()},
+        {"TieOrderSeed", TieOrderSeed.has_value() ? core::Json(*TieOrderSeed) : core::Json(nullptr)},
+        {"Stages", std::move(Stages)},
     };
 }
 

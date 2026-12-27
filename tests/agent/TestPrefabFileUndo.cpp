@@ -33,7 +33,7 @@ using Yard = test::PrefabYard;
 constexpr std::string_view PostPrefabPath = "game://prefabs/post.prefab.json";
 
 void MakePostPrefab(Yard& Game) {
-    Game.Do("prefab_create", {{"uuid", Yard::PostUuid}, {"path", PostPrefabPath}});
+    Game.Do("prefab_create", {{"Uuid", Yard::PostUuid}, {"Path", PostPrefabPath}});
     REQUIRE(std::filesystem::exists(Game.FileOf(PostPrefabPath)));
 }
 
@@ -53,7 +53,7 @@ TEST_CASE("Undo of a made prefab keeps what others need of its file", "[agent][p
 
     SECTION("work done on the file since") {
         core::Json File = test::ValueOf(core::Json::Parse(Game.ReadText(PostPrefabPath)));
-        File["entities"][0u]["components"]["PointLight"] = core::Json::MakeObject();
+        File["Entities"][0u]["Components"]["PointLight"] = core::Json::MakeObject();
         Game.Write(PostPrefabPath, File);
         const std::string Worked = Game.ReadText(PostPrefabPath);
         Game.Attempt("edit_undo");
@@ -101,13 +101,13 @@ TEST_CASE("Undo of a prefab file step leaves the other instances linked to their
     }
     SECTION("a save of the prefab elsewhere still reaches the instances") {
         core::Json Raised = Yard::MakeLamp();
-        Raised["entities"][1u]["components"]["Transform"]["position"] = {5.0, 1.0, 0.0};
+        Raised["Entities"][1u]["Components"]["Transform"]["Position"] = {5.0, 1.0, 0.0};
         Game.Write(Yard::LampPath, Raised);
         CHECK(Game.GetEngine().PollHotReload() == 1u);
         CHECK(Game.GetX(Game.GetBulb(Yard::FirstLampUuid)) == 5.0);
     }
     SECTION("a duplicate has its parts once after a save") {
-        const std::string Copy = Game.Make("entity_duplicate", {{"uuid", Yard::FirstLampUuid}});
+        const std::string Copy = Game.Make("entity_duplicate", {{"Uuid", Yard::FirstLampUuid}});
         Game.Do("scene_save");
         CheckReopens(Game);
         CHECK(Game.CountBulbs(Copy) == 1u);
@@ -117,7 +117,7 @@ TEST_CASE("Undo of a prefab file step leaves the other instances linked to their
 TEST_CASE("A made prefab with parts can be undone, saved, redone and saved", "[agent][prefab][undo][reopen]") {
     Yard Game;
     REQUIRE(Game.Open());
-    Game.Do("entity_spawn", {{"name", "Flag"}, {"components", {{"ChildOf", {{"parent", Yard::PostUuid}}}}}});
+    Game.Do("entity_spawn", {{"Name", "Flag"}, {"Components", {{"ChildOf", {{"Parent", Yard::PostUuid}}}}}});
     MakePostPrefab(Game);
     Game.Do("edit_undo");
     Game.Do("scene_save");
@@ -137,8 +137,8 @@ TEST_CASE(
     agent::UndoStack& Undo = Game.GetCommands().GetUndoStack();
     Undo.BeginGroup(Chat);
     const core::Json Raise{
-        {"uuid", Game.GetBulb(Yard::FirstLampUuid)},
-        {"components", {{"Transform", {{"position", {5.0, 1.0, 0.0}}}}}},
+        {"Uuid", Game.GetBulb(Yard::FirstLampUuid)},
+        {"Components", {{"Transform", {{"Position", {5.0, 1.0, 0.0}}}}}},
     };
     REQUIRE(Game.GetCommands().Invoke("entity_patch", Raise, Chat));
     REQUIRE(Game.GetCommands().Invoke("scene_save", core::Json::MakeObject(), Chat));
@@ -153,9 +153,9 @@ TEST_CASE(
 TEST_CASE("An undone delete of an instance deletes nothing in its prefab", "[agent][prefab][undo]") {
     Yard Game;
     REQUIRE(Game.Open());
-    Game.Do("entity_despawn", {{"uuid", Yard::FirstLampUuid}});
+    Game.Do("entity_despawn", {{"Uuid", Yard::FirstLampUuid}});
     Game.MoveTo(Yard::PostUuid, 1.0);
-    Game.Do("scene_save", {{"uuids", {Yard::PostUuid}}});
+    Game.Do("scene_save", {{"Uuids", {Yard::PostUuid}}});
     Game.Do("edit_undo");
     Game.Do("edit_undo");
     REQUIRE(Game.CountBulbs(Yard::FirstLampUuid) == 1u);
@@ -167,7 +167,7 @@ TEST_CASE("An undone delete of an instance deletes nothing in its prefab", "[age
     Game.Do("scene_save");
     CHECK(Game.CountBulbs(Yard::FirstLampUuid) == 1u);
     CHECK(Game.CountBulbs(Yard::SecondLampUuid) == 1u);
-    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::LampPath)))["entities"].Size() == 2u);
+    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::LampPath)))["Entities"].Size() == 2u);
 }
 
 TEST_CASE("An instance the game spawned, deleted while playing, deletes nothing in its prefab", "[agent][prefab]") {
@@ -182,7 +182,7 @@ TEST_CASE("An instance the game spawned, deleted while playing, deletes nothing 
     };
     const std::string Spawned = SpawnLamp();
     REQUIRE(Game.CountBulbs(Spawned) == 1u);
-    Game.Do("entity_despawn", {{"uuid", Spawned}});
+    Game.Do("entity_despawn", {{"Uuid", Spawned}});
     SECTION("undone") {
         Game.Do("edit_undo");
         CHECK(Game.GetWorld().IsSpawnedAtRuntime(Game.Find(Spawned)));
@@ -193,14 +193,14 @@ TEST_CASE("An instance the game spawned, deleted while playing, deletes nothing 
     }
     Game.Do("scene_save");
     CHECK(Game.CountBulbs(Spawned) == 1u);
-    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::LampPath)))["entities"].Size() == 2u);
-    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::YardPath)))["entities"].Size() == 3u);
+    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::LampPath)))["Entities"].Size() == 2u);
+    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::YardPath)))["Entities"].Size() == 3u);
 }
 
 TEST_CASE("Undo of a deleted and saved prefab part treats every instance the same", "[agent][prefab][undo]") {
     Yard Game;
     REQUIRE(Game.Open());
-    Game.Do("entity_despawn", {{"uuid", Game.GetBulb(Yard::FirstLampUuid)}});
+    Game.Do("entity_despawn", {{"Uuid", Game.GetBulb(Yard::FirstLampUuid)}});
     Game.Do("scene_save");
     REQUIRE(Game.CountBulbs(Yard::SecondLampUuid) == 0u);
 
@@ -222,8 +222,8 @@ TEST_CASE("Undo of a deleted and saved prefab part treats every instance the sam
     Game.Do("scene_save");
     CHECK(Game.CountBulbs(Yard::FirstLampUuid) == 1u);
     CHECK(Game.CountBulbs(Yard::SecondLampUuid) == 1u);
-    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::LampPath)))["entities"].Size() == 2u);
-    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::YardPath)))["entities"].Size() == 3u);
+    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::LampPath)))["Entities"].Size() == 2u);
+    CHECK(test::ValueOf(core::Json::Parse(Game.ReadText(Yard::YardPath)))["Entities"].Size() == 3u);
     CheckReopens(Game);
     CHECK(Game.CountBulbs(Yard::FirstLampUuid) == 1u);
 }
@@ -236,10 +236,10 @@ TEST_CASE("A part removed from a prefab file leaves the scene's own entities und
     REQUIRE(Game.GetEngine().PollHotReload() == 0u);  // watches the prefab from now on
     const std::string Moth = Game.Make(
         "entity_spawn",
-        {{"name", "Moth"},
-         {"components",
-          {{"Transform", {{"position", {0.0, 0.5, 0.0}}}},
-           {"ChildOf", {{"parent", Game.GetBulb(Yard::SecondLampUuid)}}}}}}
+        {{"Name", "Moth"},
+         {"Components",
+          {{"Transform", {{"Position", {0.0, 0.5, 0.0}}}},
+           {"ChildOf", {{"Parent", Game.GetBulb(Yard::SecondLampUuid)}}}}}}
     );
     SECTION("the file changed, and the scene was saved") {
         Game.Do("scene_save");
@@ -252,7 +252,7 @@ TEST_CASE("A part removed from a prefab file leaves the scene's own entities und
         REQUIRE(Game.GetEngine().PollHotReload() == 1u);
     }
     SECTION("the part was deleted in another instance") {
-        Game.Do("entity_despawn", {{"uuid", Game.GetBulb(Yard::FirstLampUuid)}});
+        Game.Do("entity_despawn", {{"Uuid", Game.GetBulb(Yard::FirstLampUuid)}});
     }
     Game.Do("scene_save");
     CHECK(Game.GetEngine().GetSceneEdits().IsEmpty());

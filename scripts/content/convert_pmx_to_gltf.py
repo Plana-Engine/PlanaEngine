@@ -325,7 +325,17 @@ def build_mmd_rig(model, node_of_bone, target_of_morph):
 
 
 def summarize_mmd_rig(rig):
-    return {key: len(rig[key]) for key in ("bones", "ik", "append", "rigid_bodies", "joints", "morphs")}
+    return {
+        name: len(rig[key])
+        for name, key in (
+            ("Bones", "bones"),
+            ("Ik", "ik"),
+            ("Append", "append"),
+            ("RigidBodies", "rigid_bodies"),
+            ("Joints", "joints"),
+            ("Morphs", "morphs"),
+        )
+    }
 
 
 def infer_role(material_name):
@@ -898,14 +908,14 @@ def build_cook_rule(material, built_material, role):
     """How the cooker shades the material: its part role, outline and eye parallax."""
     is_blend = built_material.get("alphaMode") == "BLEND"
     has_outline = material.has_edge and role not in ("Eye", "Brow") and not is_blend
-    rule = {"match": built_material["name"], "role": role, "outline": has_outline}
+    rule = {"Match": built_material["name"], "Role": role, "Outline": has_outline}
     if has_outline:
-        rule["toon_params"] = [round(max(0.2, min(2.0, material.edge_size * 1.6)), 3), 1.0, 1.0, 1.0]
+        rule["ToonParams"] = [round(max(0.2, min(2.0, material.edge_size * 1.6)), 3), 1.0, 1.0, 1.0]
         red, green, blue = material.edge_color[:3]
         if max(red, green, blue) > 0.02:
-            rule["outline_color"] = [red, green, blue, 1.0]
+            rule["OutlineColor"] = [red, green, blue, 1.0]
     if role == "Eye" and material.name in PARALLAX_EXACT_NAMES:
-        rule["eye_parallax"] = True
+        rule["EyeParallax"] = True
     return rule
 
 
@@ -965,7 +975,7 @@ class SkinnedMesh:
         self.cook_rules.append(rule)
         self.report.append(
             f"  mat {index:2d} {material.name:<8} -> {built['name']:<24} verts={len(vertices):5d} "
-            f"tris={len(local_indices) // 3:5d} alpha={built.get('alphaMode', 'OPAQUE'):<6} outline={rule['outline']}"
+            f"tris={len(local_indices) // 3:5d} alpha={built.get('alphaMode', 'OPAQUE'):<6} outline={rule['Outline']}"
         )
 
     def texture_index(self, pmx_texture_index):
@@ -1061,16 +1071,16 @@ def convert(input_path, output_directory, name, skip_materials, rigid_locked_joi
     mesh_morphs = [index for index, morph in enumerate(model.morphs) if is_mesh_morph(morph)]
     target_of_morph = {morph_index: target for target, morph_index in enumerate(mesh_morphs)}
     mmd_rig = build_mmd_rig(model, node_of_bone, target_of_morph)
-    gltf["extras"] = {"mmd": mmd_rig}
+    gltf["extras"] = {"Mmd": mmd_rig}
 
     output = os.path.join(output_directory, name)
     with open(output + ".bin", "wb") as handle:
         handle.write(bytes(mesh.builder.data))
     write_json(output + ".gltf", gltf)
     sidecar = {
-        "outline_normals": True,
-        "materials": [{"match": "*", "shading_model": "Toon"}, *mesh.cook_rules],
-        "mmd": summarize_mmd_rig(mmd_rig),
+        "OutlineNormals": True,
+        "Materials": [{"Match": "*", "ShadingModel": "Toon"}, *mesh.cook_rules],
+        "Mmd": summarize_mmd_rig(mmd_rig),
     }
     write_json(output + ".gltf.cook.json", sidecar, indent=2)
     print_summary(model, joint_names, mesh, spring_extension, mmd_rig)

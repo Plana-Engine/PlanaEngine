@@ -64,12 +64,12 @@ struct WorkEditor {
         std::filesystem::create_directories(ChatDirectory);
         // An agent that never starts, so a test never reaches a real one.
         std::ofstream(ChatDirectory / "agents.json") << core::ToCompactJsonText({
-            {"agents",
+            {"Agents",
              core::Json::MakeArray({{
-                 {"id", "none"},
-                 {"display_name", "No Agent"},
-                 {"commands", core::Json::MakeArray({core::Json::MakeArray({"plana-test-no-such-agent"})})},
-                 {"setup_hint", ""},
+                 {"Id", "none"},
+                 {"DisplayName", "No Agent"},
+                 {"Commands", core::Json::MakeArray({core::Json::MakeArray({"plana-test-no-such-agent"})})},
+                 {"SetupHint", ""},
              }})},
         });
         WriteScene("yard");
@@ -94,12 +94,12 @@ struct WorkEditor {
 
     void WriteScene(const std::string& Name) const {
         std::ofstream(GameRoot / "scenes" / (Name + ".scene.json")) << core::ToCanonicalJsonText({
-            {"schema_version", 5},
-            {"scene_name", Name},
-            {"entities",
-             {{{"uuid", PostUuid},
-               {"name", "Post"},
-               {"components", {{"Transform", core::Json::MakeObject()}, {"PointLight", core::Json::MakeObject()}}}}}},
+            {"SchemaVersion", 5},
+            {"SceneName", Name},
+            {"Entities",
+             {{{"Uuid", PostUuid},
+               {"Name", "Post"},
+               {"Components", {{"Transform", core::Json::MakeObject()}, {"PointLight", core::Json::MakeObject()}}}}}},
         });
     }
     void OpenEditor() {
@@ -120,7 +120,7 @@ struct WorkEditor {
         REQUIRE(Done.has_value());
     }
     void MovePost(f64 X) {
-        Run("entity_patch", {{"uuid", PostUuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}});
+        Run("entity_patch", {{"Uuid", PostUuid}, {"Components", {{"Transform", {{"Position", {X, 0.0, 0.0}}}}}}});
     }
     [[nodiscard]] world::EntityId FindPost() const {
         return Engine.GetWorld().FindEntityByUuid(test::ValueOf(core::Uuid::Parse(PostUuid)));
@@ -198,18 +198,18 @@ struct WorkEditor {
 };
 
 [[nodiscard]] core::Json MakeTuningPatch() {
-    return {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 77.0}}}};
+    return {{"Domain", "spring_bone"}, {"Patch", {{"ReferenceRateHz", 77.0}}}};
 }
 
 [[nodiscard]] core::Json MakeFire() {
     return {
-        {"schema_version", 1},
-        {"emitters",
+        {"SchemaVersion", 1},
+        {"Emitters",
          core::Json::MakeArray({
-             {{"name", "flames"},
-              {"spawn", {{"rate_per_sec", 40.0}}},
-              {"init", core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.5}}, {{"type", "Size"}, {"m", 0.2}}})},
-              {"render", {{"type", "Sprite"}}}},
+             {{"Name", "flames"},
+              {"Spawn", {{"RatePerSec", 40.0}}},
+              {"Init", core::Json::MakeArray({{{"Type", "Lifetime"}, {"Sec", 0.5}}, {{"Type", "Size"}, {"M", 0.2}}})},
+              {"Render", {{"Type", "Sprite"}}}},
          })},
     };
 }
@@ -223,7 +223,7 @@ TEST_CASE("plana::editor closing asks about every kind of unsaved edit", "[edito
         Test.OpenEditor();
         Test.Run(
             "material_patch",
-            {{"path", "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5"}, {"fields", {{"role", "Hair"}}}}
+            {{"Path", "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5"}, {"Fields", {{"Role", "Hair"}}}}
         );
     }
     SECTION("a tuning value an AI changed") {
@@ -276,7 +276,7 @@ TEST_CASE("plana::editor Changes lists settings and materials too", "[editor][sh
     };
     constexpr const char* Material = "engine://models/toon_test_kit/toon_test_kit.gltf/mat_5";
     Test.Run("tuning_patch", MakeTuningPatch());
-    Test.Run("material_patch", {{"path", Material}, {"fields", {{"role", "Hair"}}}});
+    Test.Run("material_patch", {{"Path", Material}, {"Fields", {{"Role", "Hair"}}}});
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.ClickNode("tab_changes");
     // The setting comes first, then the material.
@@ -287,12 +287,12 @@ TEST_CASE("plana::editor Changes lists settings and materials too", "[editor][sh
     CHECK(ListUnsaved().IsEmpty());
     CHECK_FALSE(Test.Session.FindShellNode("changes_save").has_value());
 
-    Test.Run("tuning_patch", {{"domain", "spring_bone"}, {"patch", {{"reference_rate_hz", 88.0}}}});
+    Test.Run("tuning_patch", {{"Domain", "spring_bone"}, {"Patch", {{"ReferenceRateHz", 88.0}}}});
     Test.MovePost(3.0);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.ClickNode("changes_discard_all");
     CHECK(ListUnsaved().IsEmpty());
-    CHECK(Test.Engine.GetWorld().TuningToJson("spring_bone", core::FieldFilter::Saved)["reference_rate_hz"] == 77.0);
+    CHECK(Test.Engine.GetWorld().TuningToJson("spring_bone", core::FieldFilter::Saved)["ReferenceRateHz"] == 77.0);
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     CHECK(Test.IsPostMoved(3.0));
     CHECK(ListUnsaved().Tunings.size() == 1u);
@@ -304,7 +304,7 @@ TEST_CASE("plana::editor Changes shows the change made after an undo", "[editor]
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
     Test.OpenEditor();
-    Test.Run("entity_spawn", {{"name", "Fence"}});
+    Test.Run("entity_spawn", {{"Name", "Fence"}});
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.ClickNode("tab_changes");
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
@@ -357,12 +357,12 @@ TEST_CASE("plana::editor F6 shows and hides colliders and leaves the Editor's gu
     const auto IsShown = [&Test](std::string_view Field) {
         return Test.Engine.GetWorld().TuningToJson("debug_draw", core::FieldFilter::Saved)[Field] == true;
     };
-    REQUIRE(IsShown("player_starts"));
+    REQUIRE(IsShown("PlayerStarts"));
     for (const bool Colliders : {true, false, true}) {
         Test.Press(platform::KeyCode::F6);
-        CHECK(IsShown("physics_colliders") == Colliders);
-        CHECK(IsShown("player_starts"));
-        CHECK(IsShown("cameras"));
+        CHECK(IsShown("PhysicsColliders") == Colliders);
+        CHECK(IsShown("PlayerStarts"));
+        CHECK(IsShown("Cameras"));
     }
 }
 
@@ -444,7 +444,7 @@ TEST_CASE("plana::editor saving to a new name asks before it replaces another sc
     Test.OpenEditor();
     Test.RunMenuRow("empty scene");
     REQUIRE(Test.Engine.GetLoadedScenePath().empty());
-    Test.Run("entity_spawn", {{"name", "Bench"}});
+    Test.Run("entity_spawn", {{"Name", "Bench"}});
     Test.Save();
     REQUIRE(Test.Asks());
     Test.ClickNode("dialog_confirm");
@@ -466,10 +466,10 @@ TEST_CASE("plana::editor Play, a rewind and Stop keep the selection", "[editor][
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     REQUIRE(IsPostSelected());
 
-    Test.Run("sim_set_paused", {{"paused", false}});
+    Test.Run("sim_set_paused", {{"Paused", false}});
     REQUIRE(Test.Engine.StepFrames(4) == 4);
     CHECK(IsPostSelected());
-    Test.Run("sim_set_paused", {{"paused", true}});
+    Test.Run("sim_set_paused", {{"Paused", true}});
     REQUIRE(Test.Engine.RewindTo(0.0));
     REQUIRE(Test.Engine.StepFrames(3) == 3);
     CHECK(IsPostSelected());
@@ -490,7 +490,7 @@ TEST_CASE("plana::editor an AI does not drop the person's unsaved edits", "[edit
         Test.Engine.StepFrames(2);
     };
     SECTION("opening a scene") {
-        Ask("scene_load", {{"path", RoomPath}});
+        Ask("scene_load", {{"Path", RoomPath}});
     }
     SECTION("reloading the scene") {
         Ask("scene_reload", core::Json::MakeObject());
@@ -537,7 +537,7 @@ TEST_CASE("plana::editor a restart loses no unsaved work", "[editor][unsaved_edi
     }
     SECTION("a next run that cannot read the save offers the edits") {
         std::string Text = test::ValueOf(Test.Engine.GetVfs().ReadText(platform::PathToUtf8(Kept)));
-        const std::string_view Version = "\"schema_version\"";
+        const std::string_view Version = "\"SchemaVersion\"";
         REQUIRE(Text.contains(Version));
         Text.replace(Text.find(Version), Version.size(), "\"other_version\"");
         std::ofstream(Kept) << Text;
@@ -596,7 +596,7 @@ TEST_CASE(
     const std::string FireFile = test::ValueOf(Test.Engine.GetVfs().ReadText(FirePath));
     REQUIRE(Test.Engine.LoadScene(FirePath));
     Test.OpenEditor();
-    Test.Run("particle_patch", {{"patch", {{"emitters", {{"flames", {{"spawn", {{"rate_per_sec", 90.0}}}}}}}}}});
+    Test.Run("particle_patch", {{"Patch", {{"Emitters", {{"flames", {{"Spawn", {{"RatePerSec", 90.0}}}}}}}}}});
     Test.RunMenuRow("save scene as");
     REQUIRE(Test.Asks());
     test::EraseText(Test.Engine.GetPlatform(), FirePath);

@@ -1,25 +1,25 @@
 {
-  "schema_version": 5,
-  "scene_name": "sun_and_ibl_sky",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "sun_and_ibl_sky",
+  "Entities": [
     {
-      "name": "SunAndIblSky",
-      "components": {
+      "Name": "SunAndIblSky",
+      "Components": {
         "Transform": {},
         "DirectionalLight": {
-          "color": [1.0, 0.97, 0.92],
-          "illuminance_lux": 94500.0,
-          "shadow_max_distance_m": 80.0,
-          "shadow_normal_bias_m": 0.02
+          "Color": [1.0, 0.97, 0.92],
+          "IlluminanceLux": 94500.0,
+          "ShadowMaxDistanceM": 80.0,
+          "ShadowNormalBiasM": 0.02
         },
         "Environment": {
-          "ground_color": [0.16, 0.15, 0.14],
-          "sky_horizon_color": [0.6, 0.76, 0.95],
-          "sky_luminance_nits": 29200.0,
-          "sky_zenith_color": [0.1, 0.28, 0.7]
+          "GroundColor": [0.16, 0.15, 0.14],
+          "SkyHorizonColor": [0.6, 0.76, 0.95],
+          "SkyLuminanceNits": 29200.0,
+          "SkyZenithColor": [0.1, 0.28, 0.7]
         },
         "Tag": {
-          "tag": "Environment"
+          "Tag": "Environment"
         }
       }
     }

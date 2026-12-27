@@ -1,56 +1,56 @@
 {
-  "schema_version": 5,
-  "scene_name": "lights",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "lights",
+  "Entities": [
     {
-      "name": "Lights",
-      "components": {
+      "Name": "Lights",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "NightSky",
-      "components": {
+      "Name": "NightSky",
+      "Components": {
         "ChildOf": {
-          "parent": "Lights"
+          "Parent": "Lights"
         },
         "DirectionalLight": {
-          "color": [0.55, 0.62, 0.85],
-          "illuminance_lux": 1.92,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias_m": 0.02
+          "Color": [0.55, 0.62, 0.85],
+          "IlluminanceLux": 1.92,
+          "ShadowMaxDistanceM": 40.0,
+          "ShadowNormalBiasM": 0.02
         },
         "Environment": {
-          "ground_color": [0.03, 0.03, 0.035],
-          "sky_horizon_color": [0.05, 0.06, 0.09],
-          "sky_luminance_nits": 3.84,
-          "sky_zenith_color": [0.01, 0.015, 0.04]
+          "GroundColor": [0.03, 0.03, 0.035],
+          "SkyHorizonColor": [0.05, 0.06, 0.09],
+          "SkyLuminanceNits": 3.84,
+          "SkyZenithColor": [0.01, 0.015, 0.04]
         },
         "Tag": {
-          "tag": "Lighting"
+          "Tag": "Lighting"
         },
         "Transform": {
-          "rotation": [-59.5345, -143.1301, 0.0]
+          "Rotation": [-59.5345, -143.1301, 0.0]
         }
       }
     },
     {
-      "name": "ShadowPoint",
-      "components": {
+      "Name": "ShadowPoint",
+      "Components": {
         "ChildOf": {
-          "parent": "Lights"
+          "Parent": "Lights"
         },
         "PointLight": {
-          "cast_shadows": true,
-          "color": [1.0, 0.9, 0.75],
-          "intensity_lm": 21700.0,
-          "range_m": 10.0
+          "CastShadows": true,
+          "Color": [1.0, 0.9, 0.75],
+          "IntensityLm": 21700.0,
+          "RangeM": 10.0
         },
         "Tag": {
-          "tag": "Lighting"
+          "Tag": "Lighting"
         },
         "Transform": {
-          "position": [2.8, 2.2, 0.0]
+          "Position": [2.8, 2.2, 0.0]
         }
       }
     }

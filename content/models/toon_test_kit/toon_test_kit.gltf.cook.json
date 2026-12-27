@@ -1,46 +1,46 @@
 {
-  "outline_normals": true,
-  "materials": [
+  "OutlineNormals": true,
+  "Materials": [
     {
-      "match": "*",
-      "shading_model": "Toon"
+      "Match": "*",
+      "ShadingModel": "Toon"
     },
     {
-      "face_feature_map": true,
-      "face_sdf": "face_sdf.png",
-      "match": "Kit_Face_SKIN",
-      "role": "Face"
+      "FaceFeatureMap": true,
+      "FaceSdf": "face_sdf.png",
+      "Match": "Kit_Face_SKIN",
+      "Role": "Face"
     },
     {
-      "match": "Kit_Body_SKIN",
-      "role": "Skin"
+      "Match": "Kit_Body_SKIN",
+      "Role": "Skin"
     },
     {
-      "match": "Kit_Hair_HAIR",
-      "role": "Hair"
+      "Match": "Kit_Hair_HAIR",
+      "Role": "Hair"
     },
     {
-      "eye_parallax": true,
-      "match": "Kit_EyeIris_EYE",
-      "role": "Eye"
+      "EyeParallax": true,
+      "Match": "Kit_EyeIris_EYE",
+      "Role": "Eye"
     },
     {
-      "match": "Kit_FaceBrow_FACE",
-      "role": "Brow"
+      "Match": "Kit_FaceBrow_FACE",
+      "Role": "Brow"
     },
     {
-      "fabric_sheen": true,
-      "match": "Kit_Tops_CLOTH",
-      "outline_color": [0.2, 0.22, 0.45, 1.0],
-      "ramp": "ramp_cloth.png",
-      "role": "Cloth",
-      "toon_control": "toon_control_cloth.png"
+      "FabricSheen": true,
+      "Match": "Kit_Tops_CLOTH",
+      "OutlineColor": [0.2, 0.22, 0.45, 1.0],
+      "Ramp": "ramp_cloth.png",
+      "Role": "Cloth",
+      "ToonControl": "toon_control_cloth.png"
     },
     {
-      "matcap": "matcap_gold.png",
-      "match": "Kit_Buckle_METAL",
-      "role": "Metal",
-      "toon_params": [0.6, 1.0, 1.0, 1.0]
+      "MatCap": "matcap_gold.png",
+      "Match": "Kit_Buckle_METAL",
+      "Role": "Metal",
+      "ToonParams": [0.6, 1.0, 1.0, 1.0]
     }
   ]
 }

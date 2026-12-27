@@ -109,9 +109,9 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config, &Module));
-    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
-    Contexts["Dialogue"] = core::Json{{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
-    const core::Json DialoguePatch{{"contexts", std::move(Contexts)}};
+    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["Contexts"];
+    Contexts["Dialogue"] = core::Json{{"Actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
+    const core::Json DialoguePatch{{"Contexts", std::move(Contexts)}};
     REQUIRE(Engine.PatchTuning("input_bindings", DialoguePatch));
     auto* const Speaker =
         Engine.GetWorld().TryGet<gameplay::PlayerComponent>(Engine.GetWorld().FindEntityByName("PlayerSlot0"));
@@ -130,7 +130,7 @@ TEST_CASE(
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "sim_step"},
-        {"params", {{"frames", 2}, {"inputs", {{{"keys", {"KeyW", "LeftShift", "KeyI", "Digit1"}}, {"repeat", 2}}}}}},
+        {"params", {{"Frames", 2}, {"Inputs", {{{"Keys", {"KeyW", "LeftShift", "KeyI", "Digit1"}}, {"Repeat", 2}}}}}},
     });
     REQUIRE(Response.Contains("result"));
 
@@ -379,9 +379,9 @@ TEST_CASE("A game without jump, sprint and crouch actions still walks its charac
         test::MakeHeadlessConfig("plana-walk-only-game", "game://scenes/humanoid_showcase.scene.json");
     runtime::Runtime Engine;
     REQUIRE(test::StartPlayerInputGame(Engine, Config));
-    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
-    Contexts["Default"] = core::Json{{"move", {{"forward", {"KeyW"}}}}};
-    const core::Json WalkOnlyPatch{{"contexts", std::move(Contexts)}};
+    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["Contexts"];
+    Contexts["Default"] = core::Json{{"Move", {{"Forward", {"KeyW"}}}}};
+    const core::Json WalkOnlyPatch{{"Contexts", std::move(Contexts)}};
     REQUIRE(Engine.PatchTuning("input_bindings", WalkOnlyPatch));
 
     for (u64 Tick = 0; Tick < 40; ++Tick) {

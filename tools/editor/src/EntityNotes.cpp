@@ -111,11 +111,11 @@ private:
             const core::Json Values =
                 Pool->SerializeEntityJson(Entity, core::FieldFilter::Editable).value_or(core::Json{});
             for (const core::FieldDescriptor& Field : Type.Fields) {
-                const core::Json* const Value = Values.Find(Field.JsonKey);
+                const core::Json* const Value = Values.Find(Field.Name);
                 const std::string* const Path = Value != nullptr ? Value->AsString() : nullptr;
                 if (Path != nullptr && Field.Kind == core::FieldKind::String && IsMissing(*Path)) {
                     Add("editor.note.missing_file",
-                        {{"field", std::format("{}.{}", Type.Name, Field.JsonKey)}, {"path", *Path}});
+                        {{"field", std::format("{}.{}", Type.Name, Field.Name)}, {"path", *Path}});
                 }
             }
         }

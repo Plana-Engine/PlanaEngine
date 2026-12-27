@@ -16,13 +16,13 @@ using namespace plana;
 namespace {
 
 constexpr const char* PromptScreen = R"({
-  "schema_version": 5,
-  "screen": "prompt",
-  "entities": [
-    {"name": "prompt", "components": {
-      "Node": {"width": "48px", "height": "48px"},
+  "SchemaVersion": 5,
+  "Screen": "prompt",
+  "Entities": [
+    {"Name": "prompt", "Components": {
+      "Node": {"Width": "48px", "Height": "48px"},
       "ImageNode": {},
-      "InputPrompt": {"action": "interact"}}}
+      "InputPrompt": {"Action": "interact"}}}
   ]
 })";
 

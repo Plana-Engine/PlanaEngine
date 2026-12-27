@@ -132,7 +132,7 @@ TEST_CASE("A terrain no wave gets to is refused", "[water][cooker]") {
     cooker::SeaShoreDescription Description{.Terrain = "game://models/beach.gltf", .CellSizeM = 0.5f};
     Description.WaveDirectionXz = {0.0f, 1.0f};
     CHECK_FALSE(cooker::BakeSeaShore(Description, MakeBeach(), Jobs));
-    CHECK_FALSE(cooker::ParseSeaShoreDescription(R"({"terrain": "game://models/beach.gltf", "cell_size_m": 0.5})"));
+    CHECK_FALSE(cooker::ParseSeaShoreDescription(R"({"Terrain": "game://models/beach.gltf", "CellSizeM": 0.5})"));
 }
 
 TEST_CASE("Waves run up a beach and back, one after the other", "[water][cooker]") {
@@ -178,8 +178,8 @@ TEST_CASE("Spray flies up only where waves break on the beach near the camera", 
     test::WriteTerrainModel(Game.Path, "beach", Corners);
     test::WriteBytes(
         Game.Path / "beach.shore.json",
-        R"({"terrain": "game://models/beach.gltf", "cell_size_m": 0.5, "wave_direction_xz": [0, -1],
-            "lowest_level_m": 0.0, "highest_level_m": 0.5})"
+        R"({"Terrain": "game://models/beach.gltf", "CellSizeM": 0.5, "WaveDirectionXz": [0, -1],
+            "LowestLevelM": 0.0, "HighestLevelM": 0.5})"
     );
     const std::string Cooked = platform::PathToUtf8(Game.Path / "cooked");
     for (const auto& [File, Key] :

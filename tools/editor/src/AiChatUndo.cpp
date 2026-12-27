@@ -317,8 +317,8 @@ void AiChatUndo::TakeBackWorldEdits(Reply& Of, std::vector<std::string>& Done, s
             Problems.push_back(Step.error().Message);
             return false;
         }
-        Done.push_back(Step->StringOr("summary"));
-        for (const core::Json& Problem : (*Step)["problems"].Elements()) {
+        Done.push_back(Step->StringOr("Summary"));
+        for (const core::Json& Problem : (*Step)["Problems"].Elements()) {
             Problems.push_back(*Problem.AsString());
         }
         return true;
@@ -336,7 +336,7 @@ void AiChatUndo::TakeBackWorldEdits(Reply& Of, std::vector<std::string>& Done, s
         if (Steps[Index].GetGroup() != Of.Group) {
             continue;
         }
-        if (!Run("edit_revert", {{"step", Index}})) {
+        if (!Run("edit_revert", {{"Step", Index}})) {
             return;
         }
         Of.WorldReverted = true;

@@ -555,7 +555,7 @@ core::Result<SettledWaterFlow> SettleWaterFlow(
         core::ErrorCode::InvalidData,
         std::format(
             "the water did not settle in {:.0f} simulated seconds: the flow still changes by {:.1f} % and {:.1f} % of "
-            "the inflow has not left; check that it has a way out, or raise max_duration_sec",
+            "the inflow has not left; check that it has a way out, or raise MaxDurationSec",
             Flow.SimulatedSec,
             Flow.FlowChange * 100.0,
             Flow.InflowImbalance * 100.0

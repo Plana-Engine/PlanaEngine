@@ -27,12 +27,12 @@ namespace {
 [[nodiscard]] core::Json WithoutEmitters(const core::Json& Root, const std::set<std::string, std::less<>>& Hidden) {
     core::Json Shown = Root;
     core::Json Emitters = core::Json::MakeArray();
-    for (const core::Json& Emitter : Root["emitters"].Elements()) {
-        if (!Hidden.contains(Emitter.StringOr("name"))) {
+    for (const core::Json& Emitter : Root["Emitters"].Elements()) {
+        if (!Hidden.contains(Emitter.StringOr("Name"))) {
             Emitters.PushBack(Emitter);
         }
     }
-    Shown["emitters"] = std::move(Emitters);
+    Shown["Emitters"] = std::move(Emitters);
     return Shown;
 }
 
@@ -153,11 +153,11 @@ core::Result<void> ParticleEffectEdits::Edit(std::string_view Path, const core::
     OpenEffect& Target = **Effect;
     Target.Root = Root;
     std::erase_if(Target.HiddenEmitters, [&Root](const std::string& Hidden) {
-        return std::ranges::none_of(Root["emitters"].Elements(), [&Hidden](const core::Json& Emitter) {
-            return Emitter.StringOr("name") == Hidden;
+        return std::ranges::none_of(Root["Emitters"].Elements(), [&Hidden](const core::Json& Emitter) {
+            return Emitter.StringOr("Name") == Hidden;
         });
     });
-    if (Target.HiddenEmitters.size() == Root["emitters"].Size()) {
+    if (Target.HiddenEmitters.size() == Root["Emitters"].Size()) {
         Target.HiddenEmitters.clear();
     }
     return Show(Path, Target);
@@ -198,10 +198,10 @@ core::Result<void> ParticleEffectEdits::Create(std::string_view Path) {
         return core::Fail(core::ErrorCode::Refused, std::format("'{}' already exists; pick another name", Path));
     }
     const core::Json Empty{
-        {"schema_version", particles::ParticleEffectSchemaVersion},
-        {"emitters", core::Json::MakeArray()},
+        {"SchemaVersion", particles::ParticleEffectSchemaVersion},
+        {"Emitters", core::Json::MakeArray()},
     };
-    const core::Json OneEmitter{{"emitters", {{"emitter", core::Json::MakeObject()}}}};
+    const core::Json OneEmitter{{"Emitters", {{"Emitter", core::Json::MakeObject()}}}};
     const core::Result<core::Json> Made = particles::PatchParticleEffect(Empty, OneEmitter);
     if (!Made) {
         return core::Fail(Made.error());
@@ -306,10 +306,10 @@ core::Result<void> ParticleEffectEdits::HideEmitters(std::string_view Path, cons
         return core::Fail(std::move(Opened).error());
     }
     OpenEffect& Effect = **Opened;
-    const std::span<const core::Json> Emitters = std::as_const(Effect.Root)["emitters"].Elements();
+    const std::span<const core::Json> Emitters = std::as_const(Effect.Root)["Emitters"].Elements();
     for (const std::string& Name : Names) {
         if (std::ranges::none_of(Emitters, [&Name](const core::Json& Emitter) {
-                return Emitter.StringOr("name") == Name;
+                return Emitter.StringOr("Name") == Name;
             })) {
             return core::Fail(core::ErrorCode::NotFound, std::format("no emitter '{}' in '{}'", Name, Path));
         }

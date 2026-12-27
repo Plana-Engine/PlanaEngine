@@ -26,9 +26,9 @@ TEST_CASE("One tick per frame keeps up: no simulation time is dropped", "[runtim
     CHECK(Stats.MaxTickTimeMs >= Stats.AverageTickTimeMs);
     CHECK(Stats.DroppedSimTimeSec == 0.0);
     CHECK(Stats.FramesWithDroppedSimTime == 0u);
-    const core::Json Ticks = Engine.CapturePerformanceSnapshot()["ticks"];
-    CHECK(test::ValueOf(Ticks["tick_budget_ms"].AsF64()) == Catch::Approx(TickSec * 1000.0));
-    CHECK(Ticks["dropped_sim_time_sec"] == 0.0);
+    const core::Json Ticks = Engine.CapturePerformanceSnapshot()["Ticks"];
+    CHECK(test::ValueOf(Ticks["TickBudgetMs"].AsF64()) == Catch::Approx(TickSec * 1000.0));
+    CHECK(Ticks["DroppedSimTimeSec"] == 0.0);
     Engine.Shutdown();
 }
 
@@ -48,9 +48,9 @@ TEST_CASE("Frames owing more than MaxTicksPerFrame ticks drop the rest and count
     CHECK(Stats.FramesWithDroppedSimTime == 2u);
     CHECK(Stats.DroppedSimTimeSec == Catch::Approx(2.0 * (0.5 - 3.0 * TickSec)).margin(1.0e-9));
 
-    const core::Json Ticks = Engine.CapturePerformanceSnapshot()["ticks"];
-    CHECK(Ticks["max_ticks_per_frame"] == 3u);
-    CHECK(Ticks["frames_with_dropped_sim_time"] == 2u);
-    CHECK(test::ValueOf(Ticks["dropped_sim_time_sec"].AsF64()) == Catch::Approx(Stats.DroppedSimTimeSec));
+    const core::Json Ticks = Engine.CapturePerformanceSnapshot()["Ticks"];
+    CHECK(Ticks["MaxTicksPerFrame"] == 3u);
+    CHECK(Ticks["FramesWithDroppedSimTime"] == 2u);
+    CHECK(test::ValueOf(Ticks["DroppedSimTimeSec"].AsF64()) == Catch::Approx(Stats.DroppedSimTimeSec));
     Engine.Shutdown();
 }

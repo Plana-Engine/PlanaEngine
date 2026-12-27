@@ -48,12 +48,12 @@ void EditorContext::RunAsPerson(std::string_view CommandName, const core::Json& 
 }
 
 void EditorContext::EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed) {
-    core::Json Params{{"uuid", Entity.ToString()}};
+    core::Json Params{{"Uuid", Entity.ToString()}};
     if (ComponentName == world::NameComponent::DescribeType().Name) {
-        Params["set_name"] = std::move(Changed["name"]);
+        Params["SetName"] = std::move(Changed["Name"]);
     } else {
-        Params["keep_world_transform"] = ComponentName == world::ChildOfComponent::DescribeType().Name;
-        Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
+        Params["KeepWorldTransform"] = ComponentName == world::ChildOfComponent::DescribeType().Name;
+        Params["Components"] = core::Json{{ComponentName, std::move(Changed)}};
     }
     core::Json Before = ReadComponent(Entity, ComponentName);
     RunAsPerson("entity_patch", Params);
@@ -84,18 +84,18 @@ void EditorContext::ReportReturnedEdit() {
 
 std::string EditorContext::DescribeSaved(std::string_view Name, const core::Json& Saved) const {
     std::string Text = Translate("editor.status.saved", {{"name", Name}});
-    if (const core::Json* const Skipped = Saved.Find("skipped_uuids"); Skipped != nullptr && !Skipped->IsEmpty()) {
+    if (const core::Json* const Skipped = Saved.Find("SkippedUuids"); Skipped != nullptr && !Skipped->IsEmpty()) {
         Text += "; " + Translate("editor.status.save_skipped", {{"count", Skipped->Size()}});
     }
-    const core::Json* const Prefabs = Saved.Find("prefabs");
+    const core::Json* const Prefabs = Saved.Find("Prefabs");
     if (Prefabs == nullptr) {
         return Text;
     }
     for (const core::Json& Prefab : Prefabs->Elements()) {
-        const core::Json* const Live = Prefab.Find("live_instances");
+        const core::Json* const Live = Prefab.Find("LiveInstances");
         const u32 LiveCount = Live != nullptr ? Live->AsU32().value_or(0u) : 0u;
-        Text += Translate("editor.status.saved_prefab", {{"path", Prefab.StringOr("path")}, {"count", LiveCount}});
-        const core::Json* const Overruled = Prefab.Find("overruled_values");
+        Text += Translate("editor.status.saved_prefab", {{"path", Prefab.StringOr("Path")}, {"count", LiveCount}});
+        const core::Json* const Overruled = Prefab.Find("OverruledValues");
         if (const u32 Count = Overruled != nullptr ? Overruled->AsU32().value_or(0u) : 0u; Count > 0u) {
             Text += "; " + Translate("editor.status.save_overruled", {{"count", Count}});
         }
@@ -106,16 +106,16 @@ std::string EditorContext::DescribeSaved(std::string_view Name, const core::Json
 std::string EditorContext::DescribeTakenBack(const core::Json& Answer) const {
     std::vector<std::string> Targets;
     std::vector<std::string> Fields;
-    for (const core::Json& Change : Answer["changes"].Elements()) {
-        if (const std::string Target = Change.StringOr("target"); !std::ranges::contains(Targets, Target)) {
+    for (const core::Json& Change : Answer["Changes"].Elements()) {
+        if (const std::string Target = Change.StringOr("Target"); !std::ranges::contains(Targets, Target)) {
             Targets.push_back(Target);
         }
-        if (const std::string What = Change.StringOr("what"); !std::ranges::contains(Fields, What)) {
+        if (const std::string What = Change.StringOr("What"); !std::ranges::contains(Fields, What)) {
             Fields.push_back(What);
         }
     }
     if (Targets.empty()) {
-        return Answer.StringOr("summary");
+        return Answer.StringOr("Summary");
     }
     std::string What = Targets.size() == 1u
         ? Targets.front()
@@ -123,7 +123,7 @@ std::string EditorContext::DescribeTakenBack(const core::Json& Answer) const {
     if (Fields.size() == 1u) {
         What += ", " + Fields.front();
     }
-    return Answer["by"] == "agent" ? Translate("editor.status.taken_back_by_ai", {{"what", What}}) : What;
+    return Answer["By"] == "agent" ? Translate("editor.status.taken_back_by_ai", {{"what", What}}) : What;
 }
 
 void EditorContext::RunAsOneStep(const std::function<void()>& Edits) {
@@ -140,7 +140,7 @@ void EditorContext::RunAsOneStep(const std::function<void()>& Edits) {
 void EditorContext::EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value) {
     const core::Json Live = RuntimePtr->GetWorld().TuningToJson(Name, core::FieldFilter::Saved);
     core::Json Patch = MakeTuningPatch(Live, Path, std::move(Value));
-    RunAsPerson("tuning_patch", {{"domain", Name}, {"patch", std::move(Patch)}});
+    RunAsPerson("tuning_patch", {{"Domain", Name}, {"Patch", std::move(Patch)}});
 }
 
 void EditorContext::DiscardTuningEdits(std::string_view Name) {
@@ -155,12 +155,12 @@ void EditorContext::DiscardTuningEdits(std::string_view Name) {
         const core::Json* const Saved = Slot->Saved.Find(Key);
         InFile[Key] = Saved != nullptr ? *Saved : Slot->Defaults[Key];
     }
-    RunAsPerson("tuning_patch", {{"domain", std::string(Name)}, {"patch", std::move(InFile)}});
+    RunAsPerson("tuning_patch", {{"Domain", std::string(Name)}, {"Patch", std::move(InFile)}});
 }
 
 void EditorContext::SaveTuning(std::string_view Name) {
-    if (const core::Result<core::Json> Saved = InvokeAsPerson("tuning_save", {{"domain", std::string(Name)}})) {
-        ShowStatus(Translate("editor.status.saved", {{"name", Saved->StringOr("path")}}));
+    if (const core::Result<core::Json> Saved = InvokeAsPerson("tuning_save", {{"Domain", std::string(Name)}})) {
+        ShowStatus(Translate("editor.status.saved", {{"name", Saved->StringOr("Path")}}));
     }
 }
 

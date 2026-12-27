@@ -34,22 +34,22 @@ using namespace plana;
     runtime::Runtime EngineRuntime;
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("SystemOrder");
     REQUIRE(EngineRuntime.Initialize(Config, Module));
-    const core::Json Stages = EngineRuntime.GetSystemScheduler().Inspect()["stages"];
+    const core::Json Stages = EngineRuntime.GetSystemScheduler().Inspect()["Stages"];
     std::vector<std::string> Lines;
     for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
         std::vector<std::string> StageLines;
         const core::Json& Systems = Stages[std::string(core::EnumName(Stage))];
         for (usize Index = 0; Index < Systems.Size(); ++Index) {
-            const core::Json& RunsAfter = Systems[Index]["runs_after"];
+            const core::Json& RunsAfter = Systems[Index]["RunsAfter"];
             std::vector<std::string> Reasons;
             Reasons.reserve(RunsAfter.Size());
             for (usize Reason = 0; Reason < RunsAfter.Size(); ++Reason) {
                 Reasons.push_back(
-                    std::format("{} ({})", TextOf(RunsAfter[Reason]["system"]), TextOf(RunsAfter[Reason]["because"]))
+                    std::format("{} ({})", TextOf(RunsAfter[Reason]["System"]), TextOf(RunsAfter[Reason]["Because"]))
                 );
             }
             std::ranges::sort(Reasons);
-            std::string Line = std::format("{} {}", core::EnumName(Stage), TextOf(Systems[Index]["name"]));
+            std::string Line = std::format("{} {}", core::EnumName(Stage), TextOf(Systems[Index]["Name"]));
             for (const std::string& Reason : Reasons) {
                 Line += std::format("\n    <- {}", Reason);
             }

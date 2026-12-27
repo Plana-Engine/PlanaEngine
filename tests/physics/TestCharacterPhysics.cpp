@@ -182,7 +182,7 @@ TEST_CASE("Character scene physics debug draw renders without validation errors"
     REQUIRE(Engine.PatchTuning(
         "debug_draw",
         core::Json{
-            {"physics_colliders", true},
+            {"PhysicsColliders", true},
         }
     ));
     render::ImageRgba8 DebugCaptured{};
@@ -279,9 +279,9 @@ TEST_CASE(
     World.Despawn(ZoneTrigger);
 
     const core::Json PhysicsInspect = Physics.Inspect(World);
-    REQUIRE(PhysicsInspect["tracked_characters"] == 1u);
-    REQUIRE(PhysicsInspect["characters"].Size() == 1u);
-    CHECK(PhysicsInspect["characters"][0]["state"] == "Grounded");
+    REQUIRE(PhysicsInspect["TrackedCharacters"] == 1u);
+    REQUIRE(PhysicsInspect["Characters"].Size() == 1u);
+    CHECK(PhysicsInspect["Characters"][0]["State"] == "Grounded");
 
     World.AddOrReplace<physics::CharacterExternalControlComponent>(Driver);
     plana::test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);

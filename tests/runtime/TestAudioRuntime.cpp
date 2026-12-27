@@ -89,17 +89,17 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     CHECK(Engine.GetAudioEngine().GetStreamCursorFrames(Music) == 4800u);
 
     const core::Json Json = Engine.Inspect();
-    const core::Json& Audio = Json["audio"];
-    CHECK(Audio["initialized"] == true);
-    CHECK(Audio["device_open"] == false);
-    CHECK(Audio["clock"]["frames"] == ClockFrames(Engine));
-    CHECK(Audio["clock"]["sample_rate"] == 48000u);
-    REQUIRE(Audio["streams"].Size() == 1u);
+    const core::Json& Audio = Json["Audio"];
+    CHECK(Audio["Initialized"] == true);
+    CHECK(Audio["DeviceOpen"] == false);
+    CHECK(Audio["Clock"]["Frames"] == ClockFrames(Engine));
+    CHECK(Audio["Clock"]["SampleRate"] == 48000u);
+    REQUIRE(Audio["Streams"].Size() == 1u);
 
-    const core::Json& InputStage = Json["systems"]["stages"]["Input"];
+    const core::Json& InputStage = Json["Systems"]["Stages"]["Input"];
     REQUIRE(InputStage.Size() > 1u);
-    CHECK(InputStage[1]["name"] == "audio.update");
-    CHECK(plana::test::ValueOf(InputStage[1]["run_count"].AsU64()) > 0u);
+    CHECK(InputStage[1]["Name"] == "audio.update");
+    CHECK(plana::test::ValueOf(InputStage[1]["RunCount"].AsU64()) > 0u);
 
     Engine.Shutdown();
     CHECK_FALSE(Engine.GetAudioEngine().IsInitialized());

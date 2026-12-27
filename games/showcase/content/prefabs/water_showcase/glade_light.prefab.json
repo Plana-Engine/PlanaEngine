@@ -1,14 +1,14 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "glade_light",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "glade_light",
+  "Entities": [
     {
-      "name": "GladeLight",
-      "components": {
+      "Name": "GladeLight",
+      "Components": {
         "Transform": {},
         "GiVolume": {
-          "half_extents_m": [6.5, 3.5, 9.0]
+          "HalfExtentsM": [6.5, 3.5, 9.0]
         }
       }
     }

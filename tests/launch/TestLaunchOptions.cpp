@@ -281,7 +281,7 @@ TEST_CASE("An unknown option names the closest one the build has", "[launch]") {
     CHECK_FALSE(Parse({"--rpc-fil"}, LaunchBuild::Shipping).ErrorMessage.contains("--rpc-file"));
 }
 
-TEST_CASE("The tick-rate option replaces the game's fixed_tick_hz", "[launch][tick_rate]") {
+TEST_CASE("The tick-rate option replaces the game's FixedTickHz", "[launch][tick_rate]") {
     const plana::runtime::GameProjectConfig Game{.FixedTickHz = 60u};
     const ParseOutcome Plain = Parse({});
     REQUIRE(Plain.Ok);

@@ -53,7 +53,7 @@ using FileStamps = std::map<std::string, platform::FileStamp, std::less<>>;
 
 [[nodiscard]] bool HasParentMaterial(const std::filesystem::path& Material) {
     const core::Result<core::Json> Root = platform::ReadJsonFile(Material);
-    return Root && Root->Contains("parent");
+    return Root && Root->Contains("Parent");
 }
 
 [[nodiscard]] bool GltfNames(const std::filesystem::path& Root, const std::string& Gltf, const std::string& File) {
@@ -123,8 +123,8 @@ constexpr std::string_view StampFile = "cooked/source_stamps.json";
     }
     FileStamps Stamps;
     for (const auto& [Path, Stamp] : Parsed->Members()) {
-        const core::Json* const Time = Stamp.Find("time");
-        const core::Json* const Size = Stamp.Find("size");
+        const core::Json* const Time = Stamp.Find("Time");
+        const core::Json* const Size = Stamp.Find("Size");
         if (Time != nullptr && Size != nullptr) {
             const std::filesystem::file_time_type::duration Since(Time->AsI64().value_or(0));
             Stamps[Path] = {
@@ -140,8 +140,8 @@ void SaveStamps(const std::filesystem::path& Root, const FileStamps& Stamps) {
     core::Json Files = core::Json::MakeObject();
     for (const auto& [Path, Stamp] : Stamps) {
         Files[Path] = core::Json{
-            {"time", static_cast<i64>(Stamp.WriteTime.time_since_epoch().count())},
-            {"size", Stamp.SizeBytes},
+            {"Time", static_cast<i64>(Stamp.WriteTime.time_since_epoch().count())},
+            {"Size", Stamp.SizeBytes},
         };
     }
     if (const core::Result<void> Written =
@@ -331,9 +331,9 @@ std::optional<AssetRecooker::Outcome> AssetRecooker::StartNextCook() {
 
 core::Json AssetRecooker::Inspect() const {
     return core::Json{
-        {"cooking", Cooking.has_value() ? core::Json(CookingSource) : core::Json()},
-        {"waiting", static_cast<u64>(Waiting.size())},
-        {"cooked", CookedCount},
+        {"Cooking", Cooking.has_value() ? core::Json(CookingSource) : core::Json()},
+        {"Waiting", static_cast<u64>(Waiting.size())},
+        {"Cooked", CookedCount},
     };
 }
 

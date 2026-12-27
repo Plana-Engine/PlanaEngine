@@ -10,17 +10,17 @@ Result<void> UpgradeSchemaVersion(Json& Root, std::span<const SchemaUpgradeStep>
     if (!Root.IsObject()) {
         return Fail(ErrorCode::InvalidData, "expected a JSON object");
     }
-    const Json* const VersionJson = Root.Find("schema_version");
+    const Json* const VersionJson = Root.Find("SchemaVersion");
     const std::optional<i32> Version =
         (VersionJson != nullptr && VersionJson->IsInteger()) ? VersionJson->AsI32() : std::nullopt;
     if (!Version.has_value() || *Version < 1) {
-        return Fail(ErrorCode::InvalidData, "schema_version: expected a positive integer");
+        return Fail(ErrorCode::InvalidData, "SchemaVersion: expected a positive integer");
     }
     const i32 Current = CurrentSchemaVersion(Steps);
     if (*Version > Current) {
         return Fail(
             ErrorCode::Unsupported,
-            std::format("schema_version {} is newer than this build reads ({})", *Version, Current)
+            std::format("SchemaVersion {} is newer than this build reads ({})", *Version, Current)
         );
     }
     if (*Version == Current) {
@@ -29,10 +29,10 @@ Result<void> UpgradeSchemaVersion(Json& Root, std::span<const SchemaUpgradeStep>
     Json Upgraded = Root;
     for (i32 From = *Version; From < Current; ++From) {
         if (Result<void> Stepped = Steps[static_cast<usize>(From - 1)](Upgraded); !Stepped) {
-            return Fail(std::move(Stepped).error().WithContext(std::format("schema_version {} -> {}", From, From + 1)));
+            return Fail(std::move(Stepped).error().WithContext(std::format("SchemaVersion {} -> {}", From, From + 1)));
         }
     }
-    Upgraded["schema_version"] = Current;
+    Upgraded["SchemaVersion"] = Current;
     Root = std::move(Upgraded);
     return {};
 }

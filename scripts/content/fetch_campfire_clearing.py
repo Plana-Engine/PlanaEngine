@@ -436,47 +436,47 @@ def write_scene():
     camera = {
         "Camera": {},
         "FreeFlyCamera": {},
-        "Transform": {"position": [0.0, 1.15, -2.9], "rotation": [-13.0, 180.0, 0.0]},
-        "Projection": {"fov_y_deg": 38.0, "far_plane_m": 200.0, "near_plane_m": 0.05},
-        "Exposure": {"ev100": 5.6},
-        "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity_scale": 0.09},
+        "Transform": {"Position": [0.0, 1.15, -2.9], "Rotation": [-13.0, 180.0, 0.0]},
+        "Projection": {"FovYDeg": 38.0, "FarPlaneM": 200.0, "NearPlaneM": 0.05},
+        "Exposure": {"Ev100": 5.6},
+        "PostProcess": {"Ao.Enabled": True, "Bloom.Enabled": True, "Bloom.IntensityScale": 0.09},
     }
     moon = {
-        "Transform": {"rotation": [-42.0, 215.0, 0.0]},
-        "DirectionalLight": {"color": [0.55, 0.68, 1.0], "illuminance_lux": 11.0, "shadow_max_distance_m": 30.0},
+        "Transform": {"Rotation": [-42.0, 215.0, 0.0]},
+        "DirectionalLight": {"Color": [0.55, 0.68, 1.0], "IlluminanceLux": 11.0, "ShadowMaxDistanceM": 30.0},
         "Environment": {
-            "ground_color": [0.03, 0.03, 0.035],
-            "sky_horizon_color": [0.10, 0.14, 0.24],
-            "sky_zenith_color": [0.03, 0.05, 0.12],
-            "sky_luminance_nits": 0.55,
+            "GroundColor": [0.03, 0.03, 0.035],
+            "SkyHorizonColor": [0.10, 0.14, 0.24],
+            "SkyZenithColor": [0.03, 0.05, 0.12],
+            "SkyLuminanceNits": 0.55,
         },
     }
     bounce = {
-        "Transform": {"position": [0.0, 1.2, 0.0]},
-        "GiVolume": {"half_extents_m": [5.0, 1.6, 5.0], "probe_spacing_m": 0.8},
+        "Transform": {"Position": [0.0, 1.2, 0.0]},
+        "GiVolume": {"HalfExtentsM": [5.0, 1.6, 5.0], "ProbeSpacingM": 0.8},
     }
     campfire = {
-        "Prefab": {"path": "engine://prefabs/campfire/campfire.prefab.json"},
-        "Transform": {"position": [0.0, 0.02, 0.0]},
+        "Prefab": {"Path": "engine://prefabs/campfire/campfire.prefab.json"},
+        "Transform": {"Position": [0.0, 0.02, 0.0]},
     }
     entities = [
-        {"name": "MainCamera", "components": camera},
-        {"name": "MoonAndSky", "components": moon},
-        {"name": "FireBounce", "components": bounce},
-        {"name": "Campfire", "components": campfire},
+        {"Name": "MainCamera", "Components": camera},
+        {"Name": "MoonAndSky", "Components": moon},
+        {"Name": "FireBounce", "Components": bounce},
+        {"Name": "Campfire", "Components": campfire},
         # The cooker turns glTF models by 180 degrees about +Y; this turns the clearing back.
-        {"name": "Forest", "components": {"Transform": {"rotation": [0.0, 180.0, 0.0]}}},
+        {"Name": "Forest", "Components": {"Transform": {"Rotation": [0.0, 180.0, 0.0]}}},
     ]
     for index, name in enumerate(MESH_NAMES):
         components = {
-            "ChildOf": {"parent": "Forest"},
+            "ChildOf": {"Parent": "Forest"},
             "Transform": {},
-            "Mesh": {"mesh_asset_path": f"{MODEL_KEY}/mesh_{index}"},
-            "MaterialOverride": {"material_asset_path": f"{MODEL_KEY}/mat_{index}"},
+            "Mesh": {"MeshAssetPath": f"{MODEL_KEY}/mesh_{index}"},
+            "MaterialOverride": {"MaterialAssetPath": f"{MODEL_KEY}/mat_{index}"},
         }
-        entities.append({"name": name, "components": components})
+        entities.append({"Name": name, "Components": components})
     SCENE.parent.mkdir(parents=True, exist_ok=True)
-    write_canonical(SCENE, {"schema_version": 5, "scene_name": "campfire_clearing", "entities": entities})
+    write_canonical(SCENE, {"SchemaVersion": 5, "SceneName": "campfire_clearing", "Entities": entities})
 
 
 def main():

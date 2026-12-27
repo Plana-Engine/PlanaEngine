@@ -59,7 +59,7 @@ constexpr std::string_view ExitCodeHelp =
     "  1  the engine failed to start or run, or --check-content found a wrong file\n"
     "  2  bad options\n"
     "  4  the Vulkan validation layers reported an error or a warning\n"
-    "  5  a request of --rpc or --rpc-file failed, or its result says \"passed\": false\n";
+    "  5  a request of --rpc or --rpc-file failed, or its result says \"Passed\": false\n";
 
 [[nodiscard]] core::Result<void> CheckModeIsInThisBuild([[maybe_unused]] const launch::LaunchOptions& Options) {
 #if defined(PLANA_HEADLESS_ONLY)
@@ -102,13 +102,13 @@ constexpr std::string_view ExitCodeHelp =
     return Commands;
 }
 
-// False for an error and for a result that says "passed": false.
+// False for an error and for a result that says "Passed": false.
 [[nodiscard]] bool SaysSuccess(const core::Json& Response) {
     if (!Response.IsObject() || Response.Contains("error")) {
         return false;
     }
     const core::Json* const Result = Response.Find("result");
-    const core::Json* const Passed = Result == nullptr ? nullptr : Result->Find("passed");
+    const core::Json* const Passed = Result == nullptr ? nullptr : Result->Find("Passed");
     return Passed == nullptr || Passed->AsBool().value_or(true);
 }
 
@@ -268,9 +268,9 @@ constexpr std::string_view ExitCodeHelp =
     core::Json InspectJson = core::Json::MakeObject();
     if (Options.PrintInspectJson) {
         InspectJson = EngineRuntime.Inspect();
-        InspectJson["performance"] = EngineRuntime.CapturePerformanceSnapshot();
+        InspectJson["Performance"] = EngineRuntime.CapturePerformanceSnapshot();
         if (AgentServer != nullptr) {
-            InspectJson["agent_ipc"] = AgentServer->Inspect();
+            InspectJson["AgentIpc"] = AgentServer->Inspect();
         }
     }
     if (const ExitCode CaptureExit = SaveCapture(EngineRuntime, Options); CaptureExit != ExitCode::Ok) {

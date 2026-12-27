@@ -69,14 +69,14 @@ core::Result<core::Json> HandleContentCheck(EditorCommandRegistry& Commands, con
     const runtime::ContentCheck Check = Commands.CheckContent();
     core::Json Problems = core::Json::MakeArray();
     for (const runtime::ContentProblem& Problem : Check.Problems) {
-        Problems.PushBack(core::Json{{"path", Problem.Path}, {"error", Problem.Message}});
+        Problems.PushBack(core::Json{{"Path", Problem.Path}, {"Error", Problem.Message}});
     }
-    return core::Json{{"checked_files", Check.CheckedFiles}, {"problems", std::move(Problems)}};
+    return core::Json{{"CheckedFiles", Check.CheckedFiles}, {"Problems", std::move(Problems)}};
 }
 
 core::Result<core::Json> HandleContentReload(EditorCommandRegistry& Commands, const ContentReloadParams&) {
     Commands.GetRuntime().RequestFullReload();
-    return core::Json{{"requested", true}};
+    return core::Json{{"Requested", true}};
 }
 
 }  // namespace
@@ -85,7 +85,7 @@ std::vector<EditorCommand> ListAssetCommands(const world::World&) {
     return {
         MakeCommand<EditorCommandKind::Control, &HandleAssetImport>(
             "asset_import",
-            "Import a file from this computer into the open game's content: copies it to target (game://<folder>/"
+            "Import a file from this computer into the open game's content: copies it to Target (game://<folder>/"
             "<name>) and cooks it with plana_cooker to the asset key the game's build gives it: models "
             "(.gltf/.glb/.vrm/.fbx), images (.png/.jpg/.jpeg/.tga/.hdr/.ies), sounds (.wav/.mp3/.flac) and videos "
             "(.mp4/.mov/.webm/.mkv). A model also gets game://prefabs/<name>.prefab.json (one entity showing it, "

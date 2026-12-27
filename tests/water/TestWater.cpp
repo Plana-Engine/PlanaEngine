@@ -201,10 +201,10 @@ TEST_CASE("A box on the sea and the foam around it are the same after a rewind",
     std::filesystem::create_directories(Game.Path / "scenes");
     test::WriteBytes(
         Game.Path / "scenes/sea.scene.json",
-        R"({"schema_version": 5, "scene_name": "sea", "entities": [
-            {"name": "Sea", "components": {"Transform": {}, "Sea": {"wind_speed_mps": 14}}},
-            {"name": "Box", "components": {"Transform": {"position": [0, 1, 0]}, "Collider": {},
-                "RigidBody": {"mass_kg": 500}}}]})"
+        R"({"SchemaVersion": 5, "SceneName": "sea", "Entities": [
+            {"Name": "Sea", "Components": {"Transform": {}, "Sea": {"WindSpeedMps": 14}}},
+            {"Name": "Box", "Components": {"Transform": {"Position": [0, 1, 0]}, "Collider": {},
+                "RigidBody": {"MassKg": 500}}}]})"
     );
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-sea-rewind", "game://scenes/sea.scene.json");
     Config.GameContentRootDirectory = Game.Path.string();

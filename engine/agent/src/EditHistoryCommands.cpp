@@ -26,7 +26,7 @@ namespace {
     core::Json Changes = core::Json::MakeArray();
     for (const UndoChange& Change : Step.ListChanges(TargetRuntime)) {
         Changes.PushBack(
-            core::Json{{"target", Change.Target}, {"what", Change.What}, {"before", Change.Before}, {"now", Change.Now}}
+            core::Json{{"Target", Change.Target}, {"What", Change.What}, {"Before", Change.Before}, {"Now", Change.Now}}
         );
     }
     return Changes;
@@ -42,9 +42,9 @@ namespace {
         Revived.PushBack(Id.ToString());
     }
     return core::Json{
-        {"summary", Result.Describe()},
-        {"problems", std::move(Problems)},
-        {"revived_uuids", std::move(Revived)}
+        {"Summary", Result.Describe()},
+        {"Problems", std::move(Problems)},
+        {"RevivedUuids", std::move(Revived)}
     };
 }
 
@@ -56,8 +56,8 @@ namespace {
     core::Json By(DescribeEditor(Next));
     core::Json Changes = DescribeChanges(Next, Commands.GetRuntime());
     core::Json Answer = DescribeUndo((Commands.GetUndoStack().*TakeBack)(Commands.GetRuntime()));
-    Answer["by"] = std::move(By);
-    Answer["changes"] = std::move(Changes);
+    Answer["By"] = std::move(By);
+    Answer["Changes"] = std::move(Changes);
     return Answer;
 }
 
@@ -148,16 +148,16 @@ core::Result<core::Json> HandleEditHistory(EditorCommandRegistry& Commands, cons
         const UndoStep& Step = Steps[Index];
         const bool ByAgent = Step.GetSource().GetKind() == EditSource::Kind::Agent;
         core::Json Entry{
-            {"step", Index},
-            {"by", DescribeEditor(Step)},
-            {"changes", DescribeChanges(Step, Commands.GetRuntime())}
+            {"Step", Index},
+            {"By", DescribeEditor(Step)},
+            {"Changes", DescribeChanges(Step, Commands.GetRuntime())}
         };
         if (ByAgent) {
-            Entry["session"] = Step.GetSource().GetSessionId();
+            Entry["Session"] = Step.GetSource().GetSessionId();
         }
         Listed.PushBack(std::move(Entry));
     }
-    return core::Json{{"steps", std::move(Listed)}, {"redo_count", Commands.GetUndoStack().GetUndone().size()}};
+    return core::Json{{"Steps", std::move(Listed)}, {"RedoCount", Commands.GetUndoStack().GetUndone().size()}};
 }
 
 core::Result<core::Json> HandleEditRevert(EditorCommandRegistry& Commands, const EditRevertParams& Params) {
@@ -198,7 +198,7 @@ std::vector<EditorCommand> ListEditHistoryCommands(const world::World&) {
             "edit_history",
             "List the undo history of the person and agents, newest first: each step's number, who made "
             "it (person or agent and its session) and what it changed (entity, component.field, value "
-            "before the step and now). redo_count says how many undone steps edit_redo can bring back"
+            "before the step and now). RedoCount says how many undone steps edit_redo can bring back"
         ),
         MakeCommand<EditorCommandKind::Control, &HandleEditRevert>(
             "edit_revert",

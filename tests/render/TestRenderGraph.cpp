@@ -65,9 +65,9 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     REQUIRE(Graph.GetTotalBarrierCount() == 7);
 
     const plana::core::Json GraphJson = Graph.Inspect();
-    REQUIRE(GraphJson["compiled"] == true);
-    REQUIRE(GraphJson["culled_pass_count"] == 1);
-    REQUIRE(GraphJson["culled_passes"][0] == "DeadUnusedPass");
+    REQUIRE(GraphJson["Compiled"] == true);
+    REQUIRE(GraphJson["CulledPassCount"] == 1);
+    REQUIRE(GraphJson["CulledPasses"][0] == "DeadUnusedPass");
 
     RenderGraph CyclicGraph;
     GraphTexture TextureA(plana::rhi::TextureHandle{.Index = 1, .Generation = 1});
@@ -137,12 +137,12 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     REQUIRE(ScratchBuffer.GetState() == plana::rhi::ResourceState::StorageReadWrite);
 
     const plana::core::Json Inspected = Graph.Inspect();
-    const auto& Scheduled = Inspected["scheduled_passes"];
+    const auto& Scheduled = Inspected["ScheduledPasses"];
     REQUIRE(Scheduled.Size() == 3u);
-    REQUIRE(Scheduled[0]["barriers"].Size() == 1u);
-    REQUIRE(Scheduled[1]["barriers"].Size() == 1u);
-    REQUIRE(Scheduled[1]["barriers"][0]["before"] == "Undefined");
-    REQUIRE(Scheduled[2]["barriers"].Size() == 3u);
+    REQUIRE(Scheduled[0]["Barriers"].Size() == 1u);
+    REQUIRE(Scheduled[1]["Barriers"].Size() == 1u);
+    REQUIRE(Scheduled[1]["Barriers"][0]["Before"] == "Undefined");
+    REQUIRE(Scheduled[2]["Barriers"].Size() == 3u);
 
     plana::render::RenderGraph OrderGraph;
     plana::render::GraphBuffer ReadWriteBuffer(DummyBuffer, plana::rhi::ResourceState::ShaderRead);
@@ -165,7 +165,7 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     REQUIRE(OrderGraph.Compile());
     REQUIRE(ReadWriteBuffer.GetState() == plana::rhi::ResourceState::IndirectArgument);
     const plana::core::Json OrderJson = OrderGraph.Inspect();
-    REQUIRE(OrderJson["scheduled_passes"][0]["barriers"][0]["after"] == "StorageReadWrite");
-    REQUIRE(OrderJson["scheduled_passes"][1]["barriers"][0]["before"] == "StorageReadWrite");
-    REQUIRE(OrderJson["scheduled_passes"][1]["barriers"][0]["after"] == "IndirectArgument");
+    REQUIRE(OrderJson["ScheduledPasses"][0]["Barriers"][0]["After"] == "StorageReadWrite");
+    REQUIRE(OrderJson["ScheduledPasses"][1]["Barriers"][0]["Before"] == "StorageReadWrite");
+    REQUIRE(OrderJson["ScheduledPasses"][1]["Barriers"][0]["After"] == "IndirectArgument");
 }

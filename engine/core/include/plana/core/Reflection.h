@@ -292,8 +292,6 @@ struct FieldCodec<Json> {
     }
 };
 
-[[nodiscard]] std::string JsonKeyFromCppName(std::string_view CppName);
-
 class TypeDescriptor;
 
 template <typename ValueType>
@@ -501,8 +499,8 @@ struct FieldReplication {
 };
 
 struct FieldDescriptor {
-    std::string JsonKey;
-    std::string CppName;
+    // The C++ name of the member, which JSON uses as it is.
+    std::string Name;
     std::string Description;
     FieldKind Kind = FieldKind::Int32;
     FieldKind ElementKind = FieldKind::Int32;
@@ -564,7 +562,7 @@ public:
     // Runs the edit on a copy and keeps the copy only if the edit succeeds. Empty for a type that cannot be copied.
     std::function<Result<void>(void*, const std::function<Result<void>(void*)>&)> EditCopyThenCommit;
 
-    [[nodiscard]] const FieldDescriptor* FindField(std::string_view JsonKey) const noexcept;
+    [[nodiscard]] const FieldDescriptor* FindField(std::string_view FieldName) const noexcept;
     [[nodiscard]] bool HasReplicatedField() const noexcept {
         return std::ranges::any_of(Fields, [](const FieldDescriptor& Field) {
             return Field.Replication.has_value();
@@ -660,26 +658,22 @@ public:
     }
 
     template <typename MemberType>
-    TypeBuilder& Field(std::string_view CppName, MemberType ClassType::* MemberPtr) {
-        return AddField<MemberType>(CppName, [MemberPtr](auto& Instance) -> auto& {
+    TypeBuilder& Field(std::string_view Name, MemberType ClassType::* MemberPtr) {
+        return AddField<MemberType>(Name, [MemberPtr](auto& Instance) -> auto& {
             return Instance.*MemberPtr;
         });
     }
 
     template <typename NestedType, typename MemberType>
-    TypeBuilder& Field(
-        std::string_view CppName,
-        NestedType ClassType::* NestedPtr,
-        MemberType NestedType::* MemberPtr
-    ) {
-        return AddField<MemberType>(CppName, [NestedPtr, MemberPtr](auto& Instance) -> auto& {
+    TypeBuilder& Field(std::string_view Name, NestedType ClassType::* NestedPtr, MemberType NestedType::* MemberPtr) {
+        return AddField<MemberType>(Name, [NestedPtr, MemberPtr](auto& Instance) -> auto& {
             return (Instance.*NestedPtr).*MemberPtr;
         });
     }
 
     template <typename MemberType>
-    TypeBuilder& Field(std::string_view CppName, MemberType ClassType::* MemberPtr, const Replicated& Rule) {
-        Field(CppName, MemberPtr);
+    TypeBuilder& Field(std::string_view Name, MemberType ClassType::* MemberPtr, const Replicated& Rule) {
+        Field(Name, MemberPtr);
         LastField().Replication = FieldReplication{
             .Rule = Rule,
             .Write =
@@ -743,7 +737,7 @@ public:
             Last.Kind == FieldKind::Vector3 || Last.Kind == FieldKind::Vector4 || Last.Kind == FieldKind::Object,
             "{}.{}: LinearColor() needs a Vec3 or Vec4 field, or one whose codec holds such colors",
             Descriptor.Name,
-            Last.CppName
+            Last.Name
         );
         Last.Flags = Last.Flags | FieldFlags::LinearColor;
         return *this;
@@ -757,7 +751,7 @@ public:
             static_cast<bool>(Last.MergeJson),
             "{}.{}: KeepsUnnamedEntries() needs a name map or an object with fields",
             Descriptor.Name,
-            Last.CppName
+            Last.Name
         );
         Last.AssignJson = Last.MergeJson;
         return *this;
@@ -769,12 +763,7 @@ public:
 
     TypeBuilder& OneOf(std::span<const std::string_view> Values) {
         FieldDescriptor& Last = LastField();
-        PLANA_ASSERT(
-            Last.Kind == FieldKind::String,
-            "{}.{}: OneOf() needs a string field",
-            Descriptor.Name,
-            Last.CppName
-        );
+        PLANA_ASSERT(Last.Kind == FieldKind::String, "{}.{}: OneOf() needs a string field", Descriptor.Name, Last.Name);
         Last.AllowedStrings.assign(Values.begin(), Values.end());
         return *this;
     }
@@ -794,8 +783,8 @@ public:
 
     TypeBuilder& SliderRange(f64 Min, f64 Max) {
         FieldDescriptor& Last = LastField();
-        PLANA_ASSERT(Min < Max, "{}.{}: SliderRange({}, {})", Descriptor.Name, Last.CppName, Min, Max);
-        PLANA_ASSERT(Last.SupportsRange(), "{}.{}: SliderRange() needs a number", Descriptor.Name, Last.CppName);
+        PLANA_ASSERT(Min < Max, "{}.{}: SliderRange({}, {})", Descriptor.Name, Last.Name, Min, Max);
+        PLANA_ASSERT(Last.SupportsRange(), "{}.{}: SliderRange() needs a number", Descriptor.Name, Last.Name);
         Last.SliderMinimum = Min;
         Last.SliderMaximum = Max;
         return *this;
@@ -814,7 +803,7 @@ public:
                     Field.Flags == FieldFlags::None,
                     "{}.{}: fields of a runtime-only type take no flags (they are all Transient | ReadOnly)",
                     Descriptor.Name,
-                    Field.CppName
+                    Field.Name
                 );
                 Field.Flags = FieldFlags::Transient | FieldFlags::ReadOnly;
             }
@@ -824,8 +813,8 @@ public:
 
 private:
     template <typename MemberType, typename AccessFunction>
-    TypeBuilder& AddField(std::string_view CppName, AccessFunction Access) {
-        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName);
+    TypeBuilder& AddField(std::string_view Name, AccessFunction Access) {
+        FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(Name);
         NewField.ReadJson = [Access](const void* RawInstance, FieldFilter Filter) -> Json {
             return FieldValueToJson<MemberType>(Access(*static_cast<const ClassType*>(RawInstance)), Filter);
         };
@@ -866,19 +855,18 @@ private:
             Last.SupportsRange(),
             "{}.{}: Range()/AtLeast()/AtMost() needs a number or vector field",
             Descriptor.Name,
-            Last.CppName
+            Last.Name
         );
-        PLANA_ASSERT(!Last.HasRange(), "{}.{}: range set twice", Descriptor.Name, Last.CppName);
+        PLANA_ASSERT(!Last.HasRange(), "{}.{}: range set twice", Descriptor.Name, Last.Name);
         Last.Minimum = Min;
         Last.Maximum = Max;
         return *this;
     }
 
     template <typename MemberType>
-    [[nodiscard]] static FieldDescriptor MakeFieldDescriptor(std::string_view CppName) {
+    [[nodiscard]] static FieldDescriptor MakeFieldDescriptor(std::string_view Name) {
         FieldDescriptor NewField{};
-        NewField.JsonKey = JsonKeyFromCppName(CppName);
-        NewField.CppName = std::string(CppName);
+        NewField.Name = std::string(Name);
         NewField.Kind = FieldCodec<MemberType>::Kind;
         if constexpr (requires { FieldCodec<MemberType>::ElementKind; }) {
             NewField.ElementKind = FieldCodec<MemberType>::ElementKind;

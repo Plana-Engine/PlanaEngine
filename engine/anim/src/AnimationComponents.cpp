@@ -71,7 +71,7 @@ const core::TypeDescriptor& AnimationClipPlayerComponent::DescribeType() {
             .Field("Looping", &AnimationClipPlayerComponent::Looping)
             .Describe("Wrap clip playback at duration boundary")
             .Field("ExtractRootMotion", &AnimationClipPlayerComponent::ExtractRootMotion)
-            .Describe("The clip moves and turns the entity (graph players: extract_root_motion of the state)")
+            .Describe("The clip moves and turns the entity (graph players: ExtractRootMotion of the state)")
             .Build();
     return Description;
 }
@@ -352,7 +352,7 @@ void ResolveTargetState(
 const core::TypeDescriptor& AnimationActionRequest::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimationActionRequest>(
-            "Plays a graph state once on Target (a roll, a hit reaction), then follows its on_finish"
+            "Plays a graph state once on Target (a roll, a hit reaction), then follows its OnFinish"
         )
             .Field("Target", &AnimationActionRequest::Target)
             .Describe("Entity with an Animator")

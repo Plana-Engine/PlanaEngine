@@ -109,12 +109,12 @@ TEST_CASE("A loaded scene has its runtime components before the first tick", "[w
     LensPairWorld Pair;
     world::World& World = Pair.World;
     const core::Json Scene{
-        {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-        {"scene_name", "lens"},
-        {"entities",
+        {"SchemaVersion", world::SceneSerializer::CurrentSchemaVersion},
+        {"SceneName", "lens"},
+        {"Entities",
          core::Json::MakeArray({core::Json{
-             {"name", "Camera"},
-             {"components",
+             {"Name", "Camera"},
+             {"Components",
               {{"Transform", core::Json::MakeObject()},
                {"Camera", core::Json::MakeObject()},
                {"DepthOfField", core::Json::MakeObject()}}},
@@ -126,7 +126,7 @@ TEST_CASE("A loaded scene has its runtime components before the first tick", "[w
     CHECK(HasFocus(World, Camera));
 
     const core::Json Saved = world::SceneSerializer::ToJson(World);
-    CHECK_FALSE(Saved["entities"][plana::usize{0}]["components"].Contains("DepthOfFieldRuntime"));
+    CHECK_FALSE(Saved["Entities"][plana::usize{0}]["Components"].Contains("DepthOfFieldRuntime"));
     LensPairWorld Reloaded;
     REQUIRE(world::SceneSerializer::FromJson(Reloaded.World, Saved));
     CHECK(HasFocus(Reloaded.World, Reloaded.World.FindEntityByName("Camera")));
@@ -136,12 +136,12 @@ TEST_CASE("A spawned prefab has its runtime components before the first tick", "
     const test::ScopedTemporaryDirectory Directory("plana_runtime_followers_prefab");
     std::filesystem::create_directories(Directory.Path / "prefabs");
     const core::Json Prefab = {
-        {"schema_version", 5},
-        {"entities",
+        {"SchemaVersion", 5},
+        {"Entities",
          {
-             {{"uuid", "11111111-1111-4111-8111-111111111111"},
-              {"name", "Lens"},
-              {"components",
+             {{"Uuid", "11111111-1111-4111-8111-111111111111"},
+              {"Name", "Lens"},
+              {"Components",
                {{"Transform", core::Json::MakeObject()},
                 {"Camera", core::Json::MakeObject()},
                 {"DepthOfField", core::Json::MakeObject()}}}},

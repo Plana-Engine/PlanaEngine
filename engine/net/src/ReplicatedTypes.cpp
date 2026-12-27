@@ -44,7 +44,7 @@ ReplicatedTypes::ReplicatedTypes(const world::World& Source) {
         Description += std::format(
             "{}.{} {} {} {} {}",
             GroupName,
-            Descriptor.CppName,
+            Descriptor.Name,
             static_cast<u32>(Descriptor.Kind),
             static_cast<u32>(Descriptor.ElementKind),
             static_cast<u32>(Entry.DecidedBy),
@@ -74,15 +74,15 @@ void ReplicatedTypes::AddGroup(const core::TypeDescriptor& Type, const world::IC
             Pool != nullptr || DecidedBy == core::FieldDecider::Host,
             "{}.{}: no machine owns a game resource, so the host decides its fields",
             Type.Name,
-            Descriptor.CppName
+            Descriptor.Name
         );
         if (Type.Name == core::ReflectedName<world::TransformComponent>()) {
             const u32 Index = GetFieldCount();
-            if (Descriptor.CppName == "Position") {
+            if (Descriptor.Name == "Position") {
                 Transform.Position = Index;
-            } else if (Descriptor.CppName == "Rotation") {
+            } else if (Descriptor.Name == "Rotation") {
                 Transform.Rotation = Index;
-            } else if (Descriptor.CppName == "TeleportSerial") {
+            } else if (Descriptor.Name == "TeleportSerial") {
                 Transform.TeleportSerial = Index;
             }
         }
