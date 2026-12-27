@@ -29,7 +29,7 @@ pub mod values;
 pub use localization::{
     EDITOR_STRING_TABLE_FOLDER, UiLanguageSource, list_string_tables, pick_start_language,
 };
-pub use pictures::{UiDrawing, UiImage, UiImageResolver, UiVideoFrame, UiVideoPlay, UiVideoPlayer};
+pub use pictures::{UiDrawing, UiImage, UiImageResolver, UiShownVideo, UiVideoFrame};
 pub use screen_file::EDITOR_SCREEN_FOLDER;
 pub use style::list_style_files;
 pub use ui_world::{

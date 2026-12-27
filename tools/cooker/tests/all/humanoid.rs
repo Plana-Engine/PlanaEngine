@@ -1,8 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use plana_asset::animation::AnimationClip;
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::{AlphaMode, ShadingModel, TargetProperty, channel_flag};
+use plana_asset::format::{
+    AlphaMode, PartRole, ShadingModel, TargetProperty, TextureSlot, channel_flag, vertex_flag,
+};
 use plana_asset::humanoid::{Avatar, BoneId, ExpressionPreset};
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
@@ -58,6 +60,24 @@ fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
     assert!(!avatar.turned_to_engine_forward);
     assert!(avatar.reference_hips_height_m > 0.65);
     assert!(avatar.total_height_m > 1.40);
+
+    let meshes = model
+        .nodes
+        .iter()
+        .filter_map(|node| node.mesh_path.as_ref());
+    let paths: BTreeSet<String> = meshes
+        .flat_map(|path| folder.load::<Mesh>(path).material_paths.clone())
+        .collect();
+    let shaded: Vec<_> = paths
+        .iter()
+        .map(|path| folder.load::<Material>(path))
+        .filter(|material| material.textures[TextureSlot::FaceSdf].is_some())
+        .collect();
+    let [face] = &shaded[..] else {
+        panic!("one material has the shade of a face");
+    };
+    assert_eq!(face.source_name, "F00_000_00_Face_00_SKIN");
+    assert_eq!(face.record.part_role, PartRole::Face);
 
     let skeleton = folder.load::<Skeleton>(model.skeleton_path.as_deref().unwrap());
     let bind_model = skeleton.bind_model_matrices();
@@ -246,6 +266,7 @@ fn vrm0_model() -> Vec<u8> {
     let attributes = json_object! {
         "POSITION": glb.add_floats("VEC3", 4, &corners.concat()),
         "NORMAL": glb.add_floats("VEC3", 4, &[0.0, 0.0, -1.0].repeat(4)),
+        "COLOR_0": glb.add_floats("VEC4", 4, &[0.0; 16]),
         "JOINTS_0": glb.add_joints(&[[4, 0, 0, 0]; 4]),
         "WEIGHTS_0": glb.add_floats("VEC4", 4, &[1.0, 0.0, 0.0, 0.0].repeat(4)),
     };
@@ -352,6 +373,9 @@ fn a_vrm_0_file_cooks_to_an_avatar_toon_materials_and_morph_clips() {
     assert_eq!(happy.morph_binds[0].morph_index, Some(0));
     let material = folder.load::<Material>(&format!("{KEY}/mat_0"));
     assert_eq!(material.record.shading_model, ShadingModel::Toon);
+    // MToon ignores vertex colors.
+    let mesh = folder.load::<Mesh>(&format!("{KEY}/mesh_0"));
+    assert_eq!(mesh.header.vertex_flags & vertex_flag::HAS_COLOR0, 0);
 
     let clip = folder.load::<AnimationClip>(&format!("{KEY}/anim_FaceSmilePulse"));
     let mut channels = clip.channels.iter();
