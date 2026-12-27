@@ -49,7 +49,7 @@ impl Runtime {
             "FixedTickHz": self.config.tick_hz,
             "SimPaused": self.is_paused(),
             "TimeSec": self.rewind_position().current_sec,
-            "DrawnCamera": self.drawn_camera().map_or(Json::Null, |camera| view_to_json(&camera)),
+            "DrawnCamera": self.camera_of_last_picture().map_or(Json::Null, |camera| view_to_json(&camera)),
             "Camera": camera.map_or(Json::Null, |camera| self.camera_to_json(camera)),
             "Sequences": self.started_sequences_to_json(),
             "Tuning": tuning,

@@ -110,8 +110,10 @@ impl Runtime {
             scene_started: self.simulation.started,
         });
         self.put_input_into_drawn_camera(&input, ticks.alpha);
+        self.request_drawn_frame(span);
         self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
         self.update_ui(span.sec);
+        self.draw_frame()?;
 
         self.stats.frames += 1;
         self.systems.end_timing_frame();
@@ -125,7 +127,7 @@ impl Runtime {
         })
     }
 
-    fn is_minimized(&self) -> bool {
+    pub(super) fn is_minimized(&self) -> bool {
         self.config.has_window()
             && (self.platform.window_width() == 0 || self.platform.window_height() == 0)
     }
@@ -133,6 +135,15 @@ impl Runtime {
     fn advance_clock(&mut self) -> FrameSpan {
         let now = Instant::now();
         let measured = now.duration_since(std::mem::replace(&mut self.pace.last_frame, now));
+        if let Some(recording) = &mut self.frame_recording {
+            if self.config.has_window() {
+                recording.wait_for_next_frame();
+            }
+            return FrameSpan {
+                sec: recording.frame_sec,
+                deterministic: true,
+            };
+        }
         match self.config.fixed_frame_sec() {
             Some(sec) => {
                 if let Some(game) = &mut self.multiplayer {

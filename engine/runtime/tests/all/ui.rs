@@ -99,7 +99,7 @@ impl Disk {
         disk.write("game/ui/menu.ui.json", MENU_FILE);
         disk
     }
-    fn write(&self, path: &str, text: &str) {
+    pub fn write(&self, path: &str, text: &str) {
         let path = self.folder.path().join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();

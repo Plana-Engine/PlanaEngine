@@ -5,6 +5,7 @@ mod cameras;
 mod changed_files;
 mod content_check;
 mod frames;
+mod graphics;
 mod input_log;
 mod material_edits;
 mod multiplayer;
