@@ -77,6 +77,7 @@ def main(argv=None):
     if metadata is None:
         print(f"{args.file}: no plana_capture metadata", file=sys.stderr)
         return 1
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows has another one for a pipe.
     print(json.dumps(metadata, indent=2, ensure_ascii=False))
     return 0
 
