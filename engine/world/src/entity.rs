@@ -16,6 +16,10 @@ impl EntityId {
     pub fn is_valid(self) -> bool {
         self.generation != 0
     }
+    /// For code that does not know entities, such as the renderer.
+    pub fn to_bits(self) -> u64 {
+        u64::from(self.generation) << 32 | u64::from(self.index)
+    }
 }
 
 /// A link to an entity: saved as the entity's UUID, resolved to its id when a system needs it.

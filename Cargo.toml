@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engine/ai", "engine/anim", "engine/asset", "engine/core", "engine/core/derive", "engine/landscape", "engine/navigation", "engine/net", "engine/particles", "engine/physics", "engine/platform", "engine/render", "engine/render_extract", "engine/ui", "engine/water", "engine/weather", "engine/world", "tools/compare", "tools/cooker"]
+members = ["engine/ai", "engine/anim", "engine/asset", "engine/core", "engine/core/derive", "engine/landscape", "engine/navigation", "engine/net", "engine/particles", "engine/physics", "engine/platform", "engine/render", "engine/render_extract", "engine/rhi", "engine/ui", "engine/water", "engine/weather", "engine/world", "tools/compare", "tools/cooker"]
 exclude = ["trials"]
 
 [workspace.package]
@@ -23,6 +23,8 @@ plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
 plana_render = { path = "engine/render" }
+plana_rhi = { path = "engine/rhi" }
+plana_render_extract = { path = "engine/render_extract" }
 plana_water = { path = "engine/water" }
 plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }
@@ -31,6 +33,8 @@ bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
 log = "0.4"
 memchr = "2"
 rayon = "1"
+# Vulkan only: the shaders are SPIR-V, made by Slang.
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan"] }
 
 # Every arithmetic overflow stops the program instead of giving a wrong number.
 [profile.release]

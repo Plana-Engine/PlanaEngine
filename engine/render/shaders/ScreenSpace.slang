@@ -1,21 +1,8 @@
-// The fullscreen triangle and the positions that a pass reads from the depth prepass, in screen view space: the
-// camera's view space with +Z forward, so Z is the depth. The including file declares BindlessTextures and a Push with
-// DepthBindless and the shape of the view.
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
-
+// The positions that a pass reads from the depth prepass, in screen view space: the
+// camera's view space with +Z forward, so Z is the depth. The including file declares a Push with the shape of the view
+// and a Pass with Depth and NearestClamp.
 float SampleDeviceDepth(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.DepthBindless)].SampleLevel(Uv, 0.0).r;
+    return Pass.Depth.SampleLevel(Pass.NearestClamp, Uv, 0.0).r;
 }
 
 float2 HalfExtentAt(float ViewZ) {

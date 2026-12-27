@@ -1,23 +1,15 @@
 import PbrCommon;
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> GiUintBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<float4> GiRayWriteBuffers[];
-[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
-[[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
-[[vk::binding(4, 0)]] RaytracingAccelerationStructure SceneAccelerationStructure;
+import SceneBindings;
 
 // Probes keep light for many frames, so a moving character would leave its shadow behind.
 static const uint SceneRayMask = RayMaskStatic | RayMaskLightSource;
 
 #include "ProbeGi.slang"
+
+struct ProbeGiTraceBindings {
+    RWStructuredBuffer<float4> Ray;
+};
+[[vk::binding(0, 3)]] ParameterBlock<ProbeGiTraceBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<GiPushConstants> Push;
 
@@ -35,7 +27,7 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
     if (RayIndex >= Push.RaysPerProbe || Slot >= Push.ProbeCount) {
         return;
     }
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    GpuSceneGlobals Globals = Scene.Globals[0];
     uint Probe = GiTracedProbe(Push, Slot);
     GpuGiVolume Volume;
     uint3 Grid;
@@ -63,5 +55,5 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
             Result = float4(SampleSkyRadiance(Globals, Direction), GiMissDistance);
         }
     }
-    GiRayWriteBuffers[NonUniformResourceIndex(Push.RayBufferBindless)][Slot * Push.RaysPerProbe + RayIndex] = Result;
+    Pass.Ray[Slot * Push.RaysPerProbe + RayIndex] = Result;
 }

@@ -1,11 +1,10 @@
 module WaterSurface;
 
 import SurfaceMaterial;
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+import SceneBindings;
 
 public float4 SampleWaterTexture(uint Bindless, float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Bindless)].Sample(Uv);
+    return TableTexture(Bindless).Sample(Uv);
 }
 
 // Where the water of a place came from, twice.
@@ -92,7 +91,7 @@ public struct WaterSurface {
         const float PathM = length(Seen - Surface);
         Out.Transmittance = exp(-AbsorptionPerM * PathM);
 
-        Sampler2D Pattern = BindlessTextures[NonUniformResourceIndex(Input.Material.AlbedoBindlessIndex)];
+        TableTexture Pattern = TableTexture(Input.Material.AlbedoBindlessIndex);
         const float2 GroundSeen = GroundM + (Seen - Surface).xz;
         const float NetA = Pattern.Sample(GroundSeen * 0.62 + float2(0.105, 0.052) * Input.TimeSec + Slope * 0.05).a;
         const float NetB = Pattern.Sample(GroundSeen.yx * 0.71 - float2(0.066, 0.118) * Input.TimeSec + 0.31).a;

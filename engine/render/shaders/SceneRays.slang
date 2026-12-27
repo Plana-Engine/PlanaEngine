@@ -3,7 +3,7 @@ static const uint StaticVertexWords = 12u;
 
 uint LoadVertexWord(GpuSceneGlobals Globals, uint Vertex, uint Word) {
     const uint Index = Vertex * StaticVertexWords + Word;
-    return GiUintBuffers[NonUniformResourceIndex(Globals.VertexBufferBindless)][Index];
+    return Rays.Vertices[Index];
 }
 
 float3 LoadVertexFloat3(GpuSceneGlobals Globals, uint Vertex, uint Word) {
@@ -16,7 +16,7 @@ float2 LoadVertexUv(GpuSceneGlobals Globals, uint Vertex) {
 }
 
 uint LoadIndex(GpuSceneGlobals Globals, uint Index) {
-    return GiUintBuffers[NonUniformResourceIndex(Globals.IndexBufferBindless)][Index];
+    return Rays.Indices[Index];
 }
 
 // The corners of the triangle a ray hit and how much each one counts at the hit.
@@ -46,7 +46,7 @@ float2 HitUv(GpuSceneGlobals Globals, HitCorners Corners) {
 
 float4 LoadVertexColor(GpuSceneGlobals Globals, uint ExtraVertex) {
     return UnpackRgba8Unorm(
-        ExtraVertexBuffers[NonUniformResourceIndex(Globals.ExtraVertexBufferBindless)][ExtraVertex].Color0Rgba8);
+        Scene.ExtraVertices[ExtraVertex].Color0Rgba8);
 }
 
 // The colour that a drawn picture multiplies the material with.
@@ -62,11 +62,11 @@ float4 HitTint(GpuSceneGlobals Globals, GpuInstanceData Instance, HitCorners Cor
 
 // Whether a ray stops at a triangle of a cut-out material, by the same test as in the shadow maps.
 bool IsSolidAt(GpuSceneGlobals Globals, uint InstanceIndex, uint PrimitiveIndex, float2 Barycentrics) {
-    GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
+    GpuInstanceData Instance = Scene.Instances[InstanceIndex];
     GpuMaterialData Material =
-        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+        Scene.Materials[Instance.MaterialIndex];
     const HitCorners Corners = FindHitCorners(Globals, Instance, PrimitiveIndex, Barycentrics);
-    const float Alpha = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+    const float Alpha = TableTexture(Material.AlbedoBindlessIndex)
                             .SampleLevel(HitUv(Globals, Corners) * Instance.UvScale, 0.0)
                             .a *
                         Material.BaseColorFactor.a * HitTint(Globals, Instance, Corners).a;
@@ -74,7 +74,7 @@ bool IsSolidAt(GpuSceneGlobals Globals, uint InstanceIndex, uint PrimitiveIndex,
 }
 
 void TraceScene<let Flags : uint>(GpuSceneGlobals Globals, RayDesc Ray, uint Mask, inout RayQuery<Flags> Query) {
-    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, Mask, Ray);
+    Query.TraceRayInline(Rays.Tlas, RAY_FLAG_NONE, Mask, Ray);
     while (Query.Proceed()) {
         if (Query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
             IsSolidAt(Globals, Query.CandidateInstanceID() + Query.CandidateGeometryIndex(),

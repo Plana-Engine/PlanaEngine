@@ -1,7 +1,18 @@
+import Fullscreen;
 import PbrCommon;
+import SceneBindings;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
+struct ScreenReflectionsBindings {
+    SamplerState LinearClamp;
+    SamplerState NearestClamp;
+    Texture2D NormalRoughness;
+    Texture2D History;
+    Texture2D Source;
+    Texture2D Recent;
+    Texture2D HitDistance;
+    Texture2D Depth;
+};
+[[vk::binding(0, 3)]] ParameterBlock<ScreenReflectionsBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<ScreenReflectionPushConstants> Push;
 
@@ -15,7 +26,7 @@ float2 DepthPixelUv(float2 Uv) {
 
 PrepassSurface LoadPrepassSurface(float2 Uv) {
     return PrepassSurface.Unpack(
-        BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0));
+        Pass.NormalRoughness.SampleLevel(Pass.NearestClamp, Uv, 0.0));
 }
 
 bool IsGlassAt(float2 Uv) {
@@ -286,7 +297,7 @@ float4 SampleLastFrame(GpuSceneGlobals Globals, float3 HitView, float2 HitUv, fl
         return float4(0.0, 0.0, 0.0, 0.0);
     }
     const float3 Color =
-        BindlessTextures[NonUniformResourceIndex(Push.HistoryBindless)].SampleLevel(PreviousUv, 0.0).rgb;
+        Pass.History.SampleLevel(Pass.LinearClamp, PreviousUv, 0.0).rgb;
     if (any(isnan(Color)) || any(isinf(Color))) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
@@ -314,7 +325,7 @@ ReflectionOutput SampleScreenHit(GpuSceneGlobals Globals, ReflectionRay Ray) {
 
 [shader("fragment")]
 ReflectionOutput TraceMain(FullscreenOutput Input) {
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    GpuSceneGlobals Globals = Scene.Globals[0];
     const ReflectionRay Ray = MakeReflectionRay(Globals, uint2(Input.Position.xy), false);
     if (!Ray.Valid) {
         return NoReflection();
@@ -335,8 +346,8 @@ static const float RecentRadiusLobeShare = 0.25;
 static const float RecentRadiusMinPixels = 1.5;
 static const float RecentRadiusMaxPixels = 16.0;
 
-float4 LoadReflection(uint Bindless, float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Bindless)].SampleLevel(Uv, 0.0);
+float4 LoadReflection(Texture2D Reflection, float2 Uv) {
+    return Reflection.SampleLevel(Pass.LinearClamp, Uv, 0.0);
 }
 
 struct AccumulatedReflection {
@@ -357,7 +368,7 @@ float LobeRadiusPixels(float Roughness, float ViewZ, float HitDistance) {
 float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterNormalRoughness, float Spread) {
     // Half a pixel off the grid the sampler blends two pixels, so the taps leave no gaps.
     const float Radius = 1.0 + 0.5 * Spread;
-    float4 Sum = LoadReflection(Push.SourceBindless, Uv);
+    float4 Sum = LoadReflection(Pass.Source, Uv);
     float WeightSum = 1.0;
     for (int Dy = -1; Dy <= 1; ++Dy) {
         for (int Dx = -1; Dx <= 1; ++Dx) {
@@ -370,7 +381,7 @@ float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterN
             const float3 TapPosition = ScreenViewFromUv(TapDepthUv, TapZ);
             const float Weight = Spread * SamePlaneShare(TapPosition, Position, ViewNormal) *
                                  SameLobeShare(SampleNormalRoughness(TapDepthUv), CenterNormalRoughness);
-            Sum += LoadReflection(Push.SourceBindless, TapUv) * Weight;
+            Sum += LoadReflection(Pass.Source, TapUv) * Weight;
             WeightSum += Weight;
         }
     }
@@ -384,7 +395,7 @@ bool IsSameSurfaceDepth(float PreviousZ, float ViewZ) {
 // A pixel on a thin bar shows the bar in one frame and the wall behind it in the next, so the surface may have been
 // seen by a neighbour in the last frame. Returns where, or `HistoryUv` where the surface was not seen at all.
 float2 FindSurfaceInHistory(float2 HistoryUv, float ViewZ) {
-    if (IsSameSurfaceDepth(LoadReflection(Push.RecentBindless, HistoryUv).a, ViewZ)) {
+    if (IsSameSurfaceDepth(LoadReflection(Pass.Recent, HistoryUv).a, ViewZ)) {
         return HistoryUv;
     }
     const float2 Middle = (floor(HistoryUv / Push.OutputInverseResolution) + 0.5) * Push.OutputInverseResolution;
@@ -393,7 +404,7 @@ float2 FindSurfaceInHistory(float2 HistoryUv, float ViewZ) {
     for (int Dy = -1; Dy <= 1; ++Dy) {
         for (int Dx = -1; Dx <= 1; ++Dx) {
             const float2 TapUv = Middle + float2(float(Dx), float(Dy)) * Push.OutputInverseResolution;
-            const float Gap = abs(LoadReflection(Push.RecentBindless, TapUv).a - ViewZ);
+            const float Gap = abs(LoadReflection(Pass.Recent, TapUv).a - ViewZ);
             if (Gap < ClosestGap) {
                 Closest = TapUv;
                 ClosestGap = Gap;
@@ -414,7 +425,7 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     // A mirror has no noise, so it takes neither neighbours nor history.
     const float Spread = saturate(CenterNormalRoughness.a * 4.0);
     float HistoryShare = saturate(CenterNormalRoughness.a * 10.0);
-    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    const GpuSceneGlobals Globals = Scene.Globals[0];
     const float3 P = ScreenViewFromUv(CenterUv, CenterZ);
     const float3 ViewNormal = ScreenViewFromWorldDirection(Globals, CenterNormalRoughness.xyz);
     const float ReflectedShare = TracedShare(CenterNormalRoughness.a, IsGlassAt(CenterUv));
@@ -427,14 +438,14 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     AccumulatedReflection Out;
     Out.Color = Current;
     Out.RecentAndDepth = float4(Current.rgb, CenterZ);
-    if (Push.HistoryBindless == 0xFFFFFFFFu) {
+    if (Push.HasHistory == 0u) {
         return Out;
     }
 
     const uint2 Pixel = uint2(Input.Position.xy);
     const uint2 RayPixel = Sparse ? FindRayPixel(Pixel, P, ViewNormal, CenterNormalRoughness) : Pixel;
     const float HitDistance =
-        LoadReflection(Push.HitDistanceBindless, (float2(RayPixel) + 0.5) * Push.OutputInverseResolution).r;
+        LoadReflection(Pass.HitDistance, (float2(RayPixel) + 0.5) * Push.OutputInverseResolution).r;
     float2 PreviousUv;
     if (!FindPreviousUv(Globals, P - TowardEye(P) * HitDistance, PreviousUv)) {
         return Out;
@@ -442,7 +453,7 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     // Both ends of the motion leave the jitter out, so a still camera reads the same texel and nothing blurs.
     const float2 SeenUv = PreviousUv + Uv - CenterUv + float2(Push.JitterNdc.x, -Push.JitterNdc.y) * 0.5;
     const float2 HistoryUv = FindSurfaceInHistory(SeenUv, CenterZ);
-    const float4 PreviousRecent = LoadReflection(Push.RecentBindless, HistoryUv);
+    const float4 PreviousRecent = LoadReflection(Pass.Recent, HistoryUv);
     if (!IsSameSurfaceDepth(PreviousRecent.a, CenterZ)) {
         return Out;
     }
@@ -461,7 +472,7 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
         const float Angle = FirstAngle + float(Item) * 2.39996323;
         const float Distance = sqrt((float(Item) + 0.5) / float(RecentTapCount)) * DiscRadius;
         const float2 Offset = float2(cos(Angle), sin(Angle)) * Distance * Push.OutputInverseResolution;
-        const float4 Tap = LoadReflection(Push.RecentBindless, HistoryUv + Offset);
+        const float4 Tap = LoadReflection(Pass.Recent, HistoryUv + Offset);
         const float Weight = SamePlaneShare(ScreenViewFromUv(CenterUv + Offset, Tap.a), RecentPosition, ViewNormal) *
                              SameLobeShare(SampleNormalRoughness(DepthPixelUv(Uv + Offset)), CenterNormalRoughness);
         Sum += Tap.rgb * Weight;
@@ -470,7 +481,7 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     }
     const float3 Mean = Sum / WeightSum;
     const float3 Range = sqrt(max(SquareSum / WeightSum - Mean * Mean, float3(0.0, 0.0, 0.0))) * RecentClampSigma;
-    float4 History = LoadReflection(Push.HistoryBindless, HistoryUv);
+    float4 History = LoadReflection(Pass.History, HistoryUv);
     // The place the reflection was seen at before can belong to a neighbour too rough to trace, which holds no light.
     HistoryShare *= saturate(History.a / max(Current.a, 1e-4));
     // A reflection moves across its surface as the camera moves, so at the shore of a puddle the history can come from

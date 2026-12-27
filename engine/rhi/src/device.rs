@@ -1,0 +1,343 @@
+use std::collections::HashMap;
+use std::marker::PhantomData;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use bytemuck::NoUninit;
+use plana_core::bail;
+use plana_core::error::{Error, ErrorCode, Result};
+use rayon::prelude::*;
+use wgpu::Features;
+
+use crate::pipelines::{Fallbacks, GroupLayout, Samplers};
+use crate::reflection::{Binding, ModuleReflection};
+use crate::shaders::{ShaderCompiler, ShaderName};
+use crate::vulkan;
+
+pub struct GpuConfig {
+    /// Reports wrong use of Vulkan through the log. Needs the validation layer of the Vulkan SDK.
+    pub validation: bool,
+    pub shaders: ShaderCompiler,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RayTracing {
+    Supported,
+    Unsupported,
+}
+
+pub struct Gpu {
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub adapter: wgpu::AdapterInfo,
+    pub ray_tracing: RayTracing,
+    pub(crate) samplers: Samplers,
+    pub(crate) fallbacks: Fallbacks,
+    shaders: ShaderCompiler,
+    modules: Mutex<HashMap<ShaderName, Arc<ShaderModule>>>,
+    layouts: Mutex<HashMap<GroupKey, Arc<GroupLayout>>>,
+}
+
+type GroupKey = (Vec<Binding>, wgpu::ShaderStages);
+
+pub(crate) struct ShaderModule {
+    pub title: String,
+    pub module: wgpu::ShaderModule,
+    pub reflection: ModuleReflection,
+}
+
+fn needed_features() -> Features {
+    Features::ADDRESS_MODE_CLAMP_TO_BORDER
+        | Features::DEPTH_CLIP_CONTROL
+        | Features::DEPTH32FLOAT_STENCIL8
+        | Features::IMMEDIATES
+        | Features::INDIRECT_FIRST_INSTANCE
+        | Features::MULTI_DRAW_INDIRECT_COUNT
+        | Features::PARTIALLY_BOUND_BINDING_ARRAY
+        | Features::PASSTHROUGH_SHADERS
+        | Features::RG11B10UFLOAT_RENDERABLE
+        | Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING
+        | Features::SHADER_DRAW_INDEX
+        | Features::TEXTURE_BINDING_ARRAY
+        | Features::TEXTURE_COMPRESSION_BC
+        | Features::TEXTURE_FORMAT_16BIT_NORM
+}
+
+/// Taken where the card has them.
+fn useful_features() -> Features {
+    Features::EXPERIMENTAL_RAY_QUERY
+        | Features::POLYGON_MODE_LINE
+        | Features::TIMESTAMP_QUERY
+        | Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
+}
+
+fn unusable(message: impl Into<String>) -> Error {
+    Error::new(ErrorCode::DeviceLost, message)
+}
+
+impl Gpu {
+    /// Without a window.
+    pub fn open(config: GpuConfig) -> Result<Self> {
+        let mut description = wgpu::InstanceDescriptor::new_without_display_handle();
+        description.backends = wgpu::Backends::VULKAN;
+        description.flags = if config.validation {
+            wgpu::InstanceFlags::debugging()
+        } else {
+            wgpu::InstanceFlags::empty()
+        };
+        let instance = wgpu::Instance::new(description);
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            ..Default::default()
+        }))
+        .map_err(|error| unusable(format!("No graphics card with Vulkan was found: {error}")))?;
+        Self::open_on(&adapter, config.shaders)
+    }
+
+    fn open_on(adapter: &wgpu::Adapter, shaders: ShaderCompiler) -> Result<Self> {
+        let info = adapter.get_info();
+        let missing = needed_features() - adapter.features();
+        if !missing.is_empty() {
+            let mut names = missing
+                .iter_names()
+                .map(|(name, _)| name)
+                .collect::<Vec<_>>();
+            names.sort_unstable();
+            return Err(unusable(format!(
+                "{} cannot run the engine. It lacks {}. A newer driver may help.",
+                info.name,
+                names.join(", ")
+            )));
+        }
+        let features = needed_features() | (useful_features() & adapter.features());
+        let (device, queue) = vulkan::open_device(
+            adapter,
+            wgpu::DeviceDescriptor {
+                label: Some("plana"),
+                required_features: features,
+                required_limits: adapter.limits(),
+                ..Default::default()
+            },
+        )?;
+        log::info!("Graphics device: {} ({})", info.name, info.driver_info);
+        Ok(Self {
+            samplers: Samplers::new(&device),
+            fallbacks: Fallbacks::new(&device),
+            ray_tracing: if features.contains(Features::EXPERIMENTAL_RAY_QUERY) {
+                RayTracing::Supported
+            } else {
+                RayTracing::Unsupported
+            },
+            device,
+            queue,
+            adapter: info,
+            shaders,
+            modules: Mutex::default(),
+            layouts: Mutex::default(),
+        })
+    }
+
+    /// Builds shaders side by side, so that the pipelines after it find them ready.
+    pub fn prepare_shaders(&self, names: &[ShaderName]) -> Result<()> {
+        names
+            .par_iter()
+            .try_for_each(|name| self.shader(name).map(|_| ()))
+    }
+
+    /// Makes the shaders of the next pipelines from the files as they are then.
+    pub fn forget_shaders(&self) {
+        self.modules
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+
+    pub(crate) fn shader(&self, name: &ShaderName) -> Result<Arc<ShaderModule>> {
+        let modules = || self.modules.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(module) = modules().get(name) {
+            return Ok(Arc::clone(module));
+        }
+        let built = self.shaders.build(name)?;
+        let module = Arc::new(ShaderModule {
+            module: vulkan::create_shader_module(
+                &self.device,
+                &built.title,
+                &built.spirv,
+                &built.reflection.entry_points,
+            ),
+            title: built.title,
+            reflection: built.reflection,
+        });
+        Ok(Arc::clone(modules().entry(name.clone()).or_insert(module)))
+    }
+
+    /// The same bindings always give the same layout, so a group made for one pipeline fits all of them.
+    pub(crate) fn group_layout(
+        &self,
+        bindings: &[Binding],
+        stages: wgpu::ShaderStages,
+    ) -> Arc<GroupLayout> {
+        let mut layouts = self.layouts.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = (bindings.to_vec(), stages);
+        let layout = layouts
+            .entry(key)
+            .or_insert_with(|| Arc::new(GroupLayout::new(&self.device, bindings, stages)));
+        Arc::clone(layout)
+    }
+
+    /// A texture that passes draw into and later ones read.
+    pub fn target(
+        &self,
+        label: &str,
+        size: (u32, u32),
+        format: wgpu::TextureFormat,
+    ) -> TargetTexture {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        // A shader reads the depth of a depth and stencil texture, a pass writes both.
+        let read_view = texture.create_view(&wgpu::TextureViewDescriptor {
+            aspect: if format.has_stencil_aspect() {
+                wgpu::TextureAspect::DepthOnly
+            } else {
+                wgpu::TextureAspect::All
+            },
+            ..Default::default()
+        });
+        TargetTexture {
+            view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
+            read_view,
+            texture,
+        }
+    }
+
+    /// The first mip and layer, its rows without gaps. Waits for everything handed to the queue.
+    pub fn read_texture(&self, texture: &wgpu::Texture) -> Result<Vec<u8>> {
+        let Some(texel_bytes) = texture.format().block_copy_size(None) else {
+            bail!("A {:?} texture cannot be read back.", texture.format());
+        };
+        let row_bytes = texture.width() * texel_bytes;
+        let padded_bytes = row_bytes.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("texture read back"),
+            size: u64::from(padded_bytes) * u64::from(texture.height()),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_bytes),
+                    rows_per_image: None,
+                },
+            },
+            wgpu::Extent3d {
+                depth_or_array_layers: 1,
+                ..texture.size()
+            },
+        );
+        self.queue.submit([encoder.finish()]);
+        let rows = self.read_mapped(&buffer)?;
+        Ok(rows
+            .chunks(padded_bytes as usize)
+            .flat_map(|row| &row[..row_bytes as usize])
+            .copied()
+            .collect())
+    }
+
+    /// Of a buffer made with `MAP_READ`.
+    fn read_mapped(&self, buffer: &wgpu::Buffer) -> Result<Vec<u8>> {
+        let lost = |error: &dyn std::fmt::Display| {
+            unusable(format!("The graphics device gave nothing back: {error}"))
+        };
+        buffer.map_async(wgpu::MapMode::Read, .., |_| {});
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| lost(&error))?;
+        let view = buffer.get_mapped_range(..).map_err(|error| lost(&error))?;
+        Ok(view.to_vec())
+    }
+}
+
+pub struct TargetTexture {
+    pub texture: wgpu::Texture,
+    /// To draw into.
+    pub view: wgpu::TextureView,
+    /// For shaders.
+    pub read_view: wgpu::TextureView,
+}
+
+/// A list that shaders read and the CPU writes. It grows with what is written.
+pub struct StorageBuffer<T> {
+    pub buffer: wgpu::Buffer,
+    label: &'static str,
+    usage: wgpu::BufferUsages,
+    element: PhantomData<fn(T)>,
+}
+
+impl<T: NoUninit> StorageBuffer<T> {
+    pub fn new(gpu: &Gpu, label: &'static str) -> Self {
+        Self::with_usage(gpu, label, wgpu::BufferUsages::STORAGE)
+    }
+
+    pub fn with_usage(gpu: &Gpu, label: &'static str, usage: wgpu::BufferUsages) -> Self {
+        let usage = usage | wgpu::BufferUsages::COPY_DST;
+        Self {
+            buffer: Self::allocate(gpu, label, usage, 1),
+            label,
+            usage,
+            element: PhantomData,
+        }
+    }
+
+    fn allocate(
+        gpu: &Gpu,
+        label: &str,
+        usage: wgpu::BufferUsages,
+        elements: usize,
+    ) -> wgpu::Buffer {
+        let bytes = (elements * size_of::<T>()) as u64;
+        gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: bytes.next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT),
+            usage,
+            mapped_at_creation: false,
+        })
+    }
+
+    /// Makes room without keeping what is in it.
+    pub fn reserve(&mut self, gpu: &Gpu, elements: usize) {
+        if (elements * size_of::<T>()) as u64 > self.buffer.size() {
+            let elements = elements.next_power_of_two();
+            self.buffer = Self::allocate(gpu, self.label, self.usage, elements);
+        }
+    }
+
+    pub fn write(&mut self, gpu: &Gpu, values: &[T]) {
+        self.reserve(gpu, values.len());
+        if !values.is_empty() {
+            gpu.queue
+                .write_buffer(&self.buffer, 0, bytemuck::cast_slice(values));
+        }
+    }
+}
