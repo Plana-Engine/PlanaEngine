@@ -64,6 +64,23 @@ void PlaceCamera(render::RenderScene& Scene, const core::Json& Level, u32 Width,
     }
 }
 
+// Leaves out effects, to find out which one makes a difference.
+void TurnOffEffects(render::RenderScene& Scene, const core::Json& Level) {
+    render::RenderPostProcessSettings& Post = Scene.PostProcess;
+    for (const core::Json& Effect : Level["without"].Elements()) {
+        const std::string Name = Text(Effect);
+        if (Name == "reflections") Post.ScreenReflections.Quality = render::ScreenReflectionQuality::Off;
+        if (Name == "gi") Post.Gi.Enabled = false;
+        if (Name == "occlusion") Post.AmbientOcclusion.Enabled = false;
+        if (Name == "ray_traced_shadows") Post.RayTracedShadows = false;
+        if (Name == "local_lights") Scene.LocalLights.clear();
+        if (Name == "decals") Scene.Decals.clear();
+        if (Name == "particles") Scene.ParticleEmitters.clear();
+        if (Name == "volumetrics") Scene.Volumetrics.Enabled = false;
+        if (Name == "reflection_probes") Scene.ReflectionProbes.clear();
+    }
+}
+
 void Draw(const std::string& Root, const std::string& Name, const core::Json& Level, const std::string& Out) {
     const auto Started = std::chrono::steady_clock::now();
     const std::string GameName = Text(Level["game"]);
@@ -91,6 +108,7 @@ void Draw(const std::string& Root, const std::string& Name, const core::Json& Le
     (void)Engine.BuildWorldRenderScene(Options);
     render::RenderScene Scene = Engine.BuildWorldRenderScene(Options);
     PlaceCamera(Scene, Level, Width, Height);
+    TurnOffEffects(Scene, Level);
 
     render::Renderer Renderer;
     Check(Renderer.Initialize({

@@ -45,10 +45,13 @@ def main() -> None:
     arguments.add_argument("--cpp", type=Path, required=True, help="the C++ checkout, with cooked content")
     arguments.add_argument("--out", type=Path, default=ROOT / "scratch/compare")
     arguments.add_argument("--levels", type=Path, help="other levels or views than those of this file")
+    arguments.add_argument("--without", nargs="+", default=[], help="effects to leave out, such as reflections")
     arguments.add_argument("--keep-cpp", action="store_true", help="take the C++ pictures of the last run")
     options = arguments.parse_args()
     every = json.loads(options.levels.read_text()) if options.levels else levels()
     chosen = {name: level for name, level in every.items() if not options.names or name in options.names}
+    for level in chosen.values():
+        level["without"] = options.without
     engine, folder, content = options.cpp.resolve(), options.out / "levels_drawn", options.out / "levels_content"
     link_content(content, engine)
     programs = {

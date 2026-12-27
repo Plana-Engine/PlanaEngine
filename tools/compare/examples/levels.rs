@@ -17,6 +17,7 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_platform::file_system::FileSystemConfig;
 use plana_render::camera::Projection;
 use plana_render::scene::RenderScene;
+use plana_render::settings::ScreenReflectionQuality;
 use plana_render::{Picture, Renderer};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
@@ -131,6 +132,25 @@ fn place_camera(scene: &mut RenderScene, level: &Json, (width, height): (u32, u3
     }
 }
 
+/// Leaves out effects, to find out which one makes a difference.
+fn turn_off_effects(scene: &mut RenderScene, level: &Json) {
+    let post = &mut scene.post_process;
+    for effect in level.get("without").elements() {
+        match effect.as_str().unwrap_or_default() {
+            "reflections" => post.screen_reflections.quality = ScreenReflectionQuality::Off,
+            "gi" => post.gi.enabled = false,
+            "occlusion" => post.ambient_occlusion.enabled = false,
+            "ray_traced_shadows" => post.ray_traced_shadows = false,
+            "local_lights" => scene.local_lights.clear(),
+            "decals" => scene.decals.clear(),
+            "particles" => scene.particle_emitters.clear(),
+            "volumetrics" => scene.volumetrics.enabled = false,
+            "reflection_probes" => scene.reflection_probes.clear(),
+            unknown => panic!("there is no effect '{unknown}'"),
+        }
+    }
+}
+
 fn save(path: &Path, picture: &Picture) -> Outcome<()> {
     let file = std::io::BufWriter::new(std::fs::File::create(path)?);
     let mut encoder = png::Encoder::new(file, picture.width, picture.height);
@@ -169,6 +189,7 @@ fn main() -> Outcome<()> {
         let size = |key: &str| level.get(key).as_u32().expect("the size of a picture");
         let size = (size("width"), size("height"));
         place_camera(&mut scene, level, size);
+        turn_off_effects(&mut scene, level);
         renderer.forget_last_frame();
         for _ in 0..level.get("frames").as_u32().expect("a number of frames") {
             renderer.draw(&scene, runtime.assets(), size)?;
