@@ -9,6 +9,7 @@ mod contacts;
 mod convert;
 mod draw;
 mod inspect;
+pub mod landscape;
 pub mod layers;
 mod limbs;
 pub mod physics_world;

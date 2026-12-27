@@ -18,10 +18,9 @@ use plana_world::world::params::{Messages, ResMut};
 use plana_world::{Reflect, Resource};
 
 use crate::arena::{Disk, Pause, Round};
+use crate::video::TWO_COLORS;
 
 const INTRO: &str = "game://ui/intro.ui.json";
-/// 4 red frames, then 4 blue frames, in one second.
-const TWO_COLORS: &[u8] = include_bytes!("../../../video/tests/all/two_colors.ivf");
 
 /// Test game resource: videos that ended
 #[derive(Clone, Debug, PartialEq, Reflect, Resource)]

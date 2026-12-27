@@ -161,7 +161,9 @@ fn undo_and_redo_answer_whose_edit_it_was_and_what_came_back() {
     assert_eq!(undone["By"], "agent");
     assert_ne!(count(&undone["Changes"]), 0);
     assert_eq!(count(&undone["RevivedUuids"]), 2);
-    assert_eq!(count(&yard.redo()["RevivedUuids"]), 0);
+    let made_again = yard.redo();
+    assert_eq!(count(&made_again["RevivedUuids"]), 0);
+    assert_eq!(made_again["Changes"][0]["What"], "removed");
 
     yard.undo();
     yard.agent_moves(POST, 4.0);

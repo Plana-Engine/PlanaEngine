@@ -72,6 +72,8 @@ pub struct Desk {
     /// The keys that were down at the last press of a mouse button: a click counts them, also when they are let go
     /// before it ends.
     pub keys_at_press: KeySet,
+    /// When the frame began: a click on a menu is over once the menu closed, and is none on what was behind it.
+    pub(crate) was_menu_open: bool,
     /// The left button is held.
     pub(crate) is_pointer_down: bool,
     /// The last press of the left button was on the page of the Outliner.

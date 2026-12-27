@@ -2,11 +2,11 @@
 
 use std::rc::Rc;
 
+use crate::navigation::components::{NavigationAgentRuntime, NavigationAgentStatus};
 use log::warn;
 use plana_core::asset_path::BehaviorPath;
 use plana_core::error::Result;
 use plana_core::string_id::StringId;
-use plana_navigation::components::{NavigationAgentRuntime, NavigationAgentStatus};
 use plana_platform::files::Files;
 use plana_platform::json_library::JsonLibrary;
 use plana_world::entity::{EntityId, EntityRef};

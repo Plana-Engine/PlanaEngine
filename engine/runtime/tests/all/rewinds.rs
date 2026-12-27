@@ -2,7 +2,7 @@ use plana_core::json_object;
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::SceneLoadRequest;
 use plana_runtime::config::{HeadlessClock, InputRecording};
-use plana_weather::Weather;
+use plana_world::weather::Weather;
 
 use crate::arena::{CRATE, Play, TICK_SEC};
 

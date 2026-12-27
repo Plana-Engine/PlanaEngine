@@ -226,12 +226,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "base16ct"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd307490d624467aa6f74b0eabb77633d1f758a7b25f12bceb0b22e08d9726f6"
-
-[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -463,12 +457,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cmov"
-version = "0.5.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
-
-[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -562,12 +550,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cpubits"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "15b85f9c39137c3a891689859392b1bd49812121d0d61c9caf00d46ed5ce06ae"
-
-[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -659,21 +641,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
-name = "crypto-bigint"
-version = "0.7.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c20ddcb723ddbfd26159cd407e040dcfd3b07b1021a0d9548a8a63d3bdd47ddd"
-dependencies = [
- "cpubits",
- "ctutils",
- "hybrid-array",
- "num-traits",
- "rand_core",
- "subtle",
- "zeroize",
-]
-
-[[package]]
 name = "crypto-common"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -690,7 +657,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
  "hybrid-array",
- "rand_core",
 ]
 
 [[package]]
@@ -717,16 +683,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ctutils"
-version = "0.4.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
-dependencies = [
- "cmov",
- "subtle",
-]
-
-[[package]]
 name = "dbus"
 version = "0.9.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -735,16 +691,6 @@ dependencies = [
  "libc",
  "libdbus-sys",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "der"
-version = "0.8.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a996a108feb8b427a6e12fcf6af4aa83409b79d72c15337d7741368131ee004"
-dependencies = [
- "const-oid",
- "zeroize",
 ]
 
 [[package]]
@@ -793,7 +739,6 @@ dependencies = [
  "block-buffer 0.12.3",
  "const-oid",
  "crypto-common 0.2.2",
- "ctutils",
 ]
 
 [[package]]
@@ -942,43 +887,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
-name = "ecdsa"
-version = "0.17.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
-dependencies = [
- "der",
- "digest 0.11.3",
- "elliptic-curve",
- "rfc6979",
- "signature",
- "zeroize",
-]
-
-[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
-
-[[package]]
-name = "elliptic-curve"
-version = "0.14.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "900f37e7e18d74a2347389af6cd69e3a30d5cc9e697f40004865679aa75e9c7c"
-dependencies = [
- "base16ct",
- "crypto-bigint",
- "crypto-common 0.2.2",
- "digest 0.11.3",
- "ff",
- "group",
- "hybrid-array",
- "rand_core",
- "sec1",
- "subtle",
- "zeroize",
-]
 
 [[package]]
 name = "ena"
@@ -1044,16 +956,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
 dependencies = [
  "simd-adler32",
-]
-
-[[package]]
-name = "ff"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1f686ab92a9fb0eaf188f6c6c87b89490baa6fdb0db4544ba4dc47f7942489f"
-dependencies = [
- "rand_core",
- "subtle",
 ]
 
 [[package]]
@@ -1564,17 +1466,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "group"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7fd1a1c7a5206c5b7a3f5a0d7ccd3ff85d0c8f5133d62a02680255b0004af5f4"
-dependencies = [
- "ff",
- "rand_core",
- "subtle",
-]
-
-[[package]]
 name = "gtk"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1697,15 +1588,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
-name = "hmac"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
-dependencies = [
- "digest 0.11.3",
-]
-
-[[package]]
 name = "horror_sample"
 version = "0.1.0"
 dependencies = [
@@ -1715,7 +1597,6 @@ dependencies = [
  "plana_engine_library",
  "plana_gameplay",
  "plana_launch",
- "plana_navigation",
  "plana_physics",
  "plana_platform",
  "plana_playtest",
@@ -1793,9 +1674,7 @@ version = "0.4.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
 dependencies = [
- "subtle",
  "typenum",
- "zeroize",
 ]
 
 [[package]]
@@ -3014,19 +2893,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "p256"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2c9239b2dbc807adbbe147e8cf72ea7450c3a0aabe62cb8e75ff4ec22e1f72a"
-dependencies = [
- "ecdsa",
- "elliptic-curve",
- "primefield",
- "primeorder",
- "sha2 0.11.3",
-]
-
-[[package]]
 name = "pango"
 version = "0.22.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3278,12 +3144,12 @@ dependencies = [
  "hyper",
  "hyper-util",
  "log",
+ "plana_ai",
  "plana_asset",
  "plana_audio",
  "plana_cooker",
  "plana_core",
  "plana_gameplay",
- "plana_navigation",
  "plana_particles",
  "plana_physics",
  "plana_platform",
@@ -3307,12 +3173,14 @@ dependencies = [
 name = "plana_ai"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "log",
+ "navmesh-rs",
  "plana_core",
- "plana_navigation",
  "plana_physics",
  "plana_platform",
  "plana_world",
+ "rayon",
 ]
 
 [[package]]
@@ -3324,7 +3192,6 @@ dependencies = [
  "plana_cooker",
  "plana_core",
  "plana_platform",
- "plana_weather",
  "plana_world",
  "rayon",
 ]
@@ -3370,8 +3237,6 @@ dependencies = [
  "plana_audio",
  "plana_core",
  "plana_gameplay",
- "plana_landscape",
- "plana_navigation",
  "plana_net",
  "plana_particles",
  "plana_physics",
@@ -3381,7 +3246,6 @@ dependencies = [
  "plana_rhi",
  "plana_runtime",
  "plana_water",
- "plana_weather",
  "plana_world",
  "png",
  "showcase",
@@ -3469,14 +3333,11 @@ dependencies = [
  "plana_asset",
  "plana_core",
  "plana_gameplay",
- "plana_landscape",
- "plana_navigation",
  "plana_particles",
  "plana_physics",
  "plana_platform",
  "plana_ui",
  "plana_water",
- "plana_weather",
  "plana_world",
 ]
 
@@ -3491,15 +3352,6 @@ dependencies = [
  "plana_derive",
  "plana_physics",
  "plana_platform",
- "plana_world",
-]
-
-[[package]]
-name = "plana_landscape"
-version = "0.1.0"
-dependencies = [
- "plana_core",
- "plana_physics",
  "plana_world",
 ]
 
@@ -3519,10 +3371,10 @@ dependencies = [
 name = "plana_launcher"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "base64",
  "flate2",
  "log",
- "p256",
  "plana_core",
  "plana_platform",
  "plana_rhi",
@@ -3536,19 +3388,6 @@ dependencies = [
  "windows-registry",
  "winresource",
  "wry",
-]
-
-[[package]]
-name = "plana_navigation"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "log",
- "navmesh-rs",
- "plana_core",
- "plana_physics",
- "plana_world",
- "rayon",
 ]
 
 [[package]]
@@ -3646,7 +3485,7 @@ dependencies = [
  "plana_asset",
  "plana_cooker",
  "plana_core",
- "plana_landscape",
+ "plana_physics",
  "plana_platform",
  "plana_render_extract",
  "plana_rhi",
@@ -3662,13 +3501,11 @@ dependencies = [
  "plana_anim",
  "plana_asset",
  "plana_core",
- "plana_landscape",
  "plana_particles",
  "plana_physics",
  "plana_platform",
  "plana_render",
  "plana_water",
- "plana_weather",
  "plana_world",
  "rayon",
 ]
@@ -3700,7 +3537,9 @@ dependencies = [
 name = "plana_runtime"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "horror_sample",
+ "libc",
  "libloading",
  "log",
  "plana_ai",
@@ -3712,8 +3551,6 @@ dependencies = [
  "plana_derive",
  "plana_engine_library",
  "plana_gameplay",
- "plana_landscape",
- "plana_navigation",
  "plana_net",
  "plana_particles",
  "plana_physics",
@@ -3723,13 +3560,13 @@ dependencies = [
  "plana_render_extract",
  "plana_rhi",
  "plana_ui",
- "plana_video",
  "plana_water",
- "plana_weather",
  "plana_world",
  "png",
+ "rav1d",
  "rayon",
  "tempfile",
+ "which",
 ]
 
 [[package]]
@@ -3747,21 +3584,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "plana_video"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "libc",
- "plana_asset",
- "plana_audio",
- "plana_cooker",
- "plana_core",
- "rav1d",
- "tempfile",
- "which",
-]
-
-[[package]]
 name = "plana_water"
 version = "0.1.0"
 dependencies = [
@@ -3774,15 +3596,6 @@ dependencies = [
  "plana_world",
  "rayon",
  "tempfile",
-]
-
-[[package]]
-name = "plana_weather"
-version = "0.1.0"
-dependencies = [
- "plana_core",
- "plana_platform",
- "plana_world",
 ]
 
 [[package]]
@@ -3871,31 +3684,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc0d895b311e3af9902528fbb8f928688abbd95872819320517cc24ca6b2bd08"
 dependencies = [
  "num-integer",
-]
-
-[[package]]
-name = "primefield"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c555a6e4eb7d4e158fcb028c835c3b8642206ddc279b5c6b202ef9a8bdb592f4"
-dependencies = [
- "crypto-bigint",
- "crypto-common 0.2.2",
- "ff",
- "rand_core",
- "subtle",
- "zeroize",
-]
-
-[[package]]
-name = "primeorder"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c9f42978c78a00e3d68f69fc03e57a234debae69da4020a4fb588fcdcd07b06"
-dependencies = [
- "elliptic-curve",
- "primefield",
- "wnaf",
 ]
 
 [[package]]
@@ -4185,16 +3973,6 @@ name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
-
-[[package]]
-name = "rfc6979"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4a459cddafb3fe76b31fd8f1108007566c40301feb64dc7b54656eb7388172b"
-dependencies = [
- "crypto-bigint",
- "hmac",
-]
 
 [[package]]
 name = "rfd"
@@ -4582,20 +4360,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sec1"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d56d437c2f19203ce5f7122e507831de96f3d2d4d3be5af44a0b0a09d8a80e4d"
-dependencies = [
- "base16ct",
- "ctutils",
- "der",
- "hybrid-array",
- "subtle",
- "zeroize",
-]
-
-[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4762,18 +4526,7 @@ dependencies = [
  "plana_platform",
  "plana_playtest",
  "plana_runtime",
- "plana_weather",
  "plana_world",
-]
-
-[[package]]
-name = "signature"
-version = "3.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
-dependencies = [
- "digest 0.11.3",
- "rand_core",
 ]
 
 [[package]]
@@ -6691,18 +6444,6 @@ checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
 dependencies = [
  "toml",
  "version_check",
-]
-
-[[package]]
-name = "wnaf"
-version = "0.14.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "795ca18b3fdb5e62bf982199278341ddcf7ebf7d32e25e212ad05d496e95f6fa"
-dependencies = [
- "ff",
- "group",
- "hybrid-array",
- "primefield",
 ]
 
 [[package]]

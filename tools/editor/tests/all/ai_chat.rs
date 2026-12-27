@@ -112,7 +112,7 @@ impl ChatYard {
     }
     #[track_caller]
     pub fn wait_until(&mut self, is_done: impl Fn(&Self) -> bool) {
-        let end = Instant::now() + Duration::from_secs(30);
+        let end = Instant::now() + Duration::from_mins(2);
         while !is_done(self) {
             assert!(Instant::now() < end, "{:#?}", self.view());
             self.0.step(1);

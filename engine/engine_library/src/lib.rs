@@ -4,14 +4,11 @@
 extern crate plana_ai as _;
 extern crate plana_anim as _;
 extern crate plana_asset as _;
-extern crate plana_landscape as _;
-extern crate plana_navigation as _;
 extern crate plana_particles as _;
 extern crate plana_physics as _;
 extern crate plana_platform as _;
 extern crate plana_ui as _;
 extern crate plana_water as _;
-extern crate plana_weather as _;
 extern crate plana_world as _;
 
 pub use plana_gameplay::game::Game;
