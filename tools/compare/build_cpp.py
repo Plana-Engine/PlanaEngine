@@ -1,6 +1,6 @@
 """Builds cpp/oracle.cpp against a checkout of the C++ engine that is configured as headless-debug; with --pose,
-cpp/pose.cpp and cpp/animation.cpp; with --modules, cpp/modules.cpp; with --speed, --ticks, --audio or --pictures,
-cpp/speed.cpp, cpp/ticks.cpp, cpp/audio.cpp or cpp/pictures.cpp against one that is configured as headless-release."""
+cpp/pose.cpp and cpp/animation.cpp; with --modules, cpp/modules.cpp; with --speed, --pictures, --ticks or --audio,
+cpp/speed.cpp, cpp/pictures.cpp, cpp/ticks.cpp or cpp/audio.cpp against one that is configured as headless-release."""
 
 import argparse
 import json
