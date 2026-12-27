@@ -1,7 +1,8 @@
-//! Brings what the UI draws with to the graphics card: its letters and images.
+//! Brings what the UI draws with to the graphics card: its letters, images and videos.
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use log::error;
 use plana_asset::asset_manager::AssetManager;
@@ -11,7 +12,10 @@ use plana_core::hash::FastMap;
 use plana_core::math::Vec2;
 use plana_core::uuid::Uuid;
 use plana_render::{Renderer, SCENE_PICTURE};
-use plana_ui::{UiImage, UiWorld};
+use plana_ui::{UiImage, UiVideoFrame, UiWorld};
+use plana_world::entity::EntityId;
+
+use crate::runtime::ui_videos::ShownPicture;
 
 /// The number of the texture with the letters.
 pub const LETTERS: u32 = SCENE_PICTURE + 1;
@@ -25,7 +29,16 @@ struct KnownImage {
 #[derive(Default)]
 struct Images {
     by_path: FastMap<String, KnownImage>,
-    waiting: Vec<(u32, std::sync::Arc<Texture>)>,
+    waiting: Vec<(u32, Arc<Texture>)>,
+    /// Videos take some of the numbers too.
+    numbers_taken: u32,
+}
+
+impl Images {
+    fn take_number(&mut self) -> u32 {
+        self.numbers_taken += 1;
+        LETTERS + self.numbers_taken
+    }
 }
 
 #[derive(Clone, Default)]
@@ -37,14 +50,15 @@ impl UiImages {
         let image = lease.get()?;
         let size_pixels = Vec2::new(image.header.width as f32, image.header.height as f32);
         let mut images = self.0.borrow_mut();
-        let next = LETTERS + 1 + images.by_path.len() as u32;
-        let known = images.by_path.entry(path.to_owned()).or_insert(KnownImage {
-            number: next,
-            content: Uuid::default(),
-        });
-        let texture = known.number;
-        if known.content != image.content_hash {
-            known.content = image.content_hash;
+        let known = images.by_path.get(path);
+        let texture = known.map(|known| known.number);
+        let texture = texture.unwrap_or_else(|| images.take_number());
+        let known = KnownImage {
+            number: texture,
+            content: image.content_hash,
+        };
+        let before = images.by_path.insert(path.to_owned(), known);
+        if before.is_none_or(|before| before.content != image.content_hash) {
             images.waiting.push((texture, image.clone()));
         }
         Some(UiImage {
@@ -54,9 +68,17 @@ impl UiImages {
     }
 }
 
+/// The three planes of a video on the graphics card.
+struct UploadedVideo {
+    frame: UiVideoFrame,
+    /// With the revision of its picture.
+    video: (String, u64),
+}
+
 #[derive(Default)]
 pub struct UiTextures {
     pub images: UiImages,
+    videos: FastMap<EntityId, UploadedVideo>,
     /// Of the letters on the graphics card; 0 before the first upload.
     letters_revision: u64,
     /// How often a new graphics card had to get everything again.
@@ -65,7 +87,12 @@ pub struct UiTextures {
 
 impl UiTextures {
     /// Before the picture that shows them is drawn.
-    pub fn upload(&mut self, renderer: &mut Renderer, ui: &mut UiWorld) -> Result<()> {
+    pub fn upload<'a>(
+        &mut self,
+        renderer: &mut Renderer,
+        ui: &mut UiWorld,
+        videos: impl Iterator<Item = ShownPicture<'a>>,
+    ) -> Result<()> {
         for (number, image) in self.images.0.borrow_mut().waiting.drain(..) {
             if let Err(problem) = renderer.set_ui_image(number, &image) {
                 error!("UI image: {}", problem.message);
@@ -77,12 +104,55 @@ impl UiTextures {
             renderer.set_ui_grey(LETTERS, (side, side), letters.levels)?;
             self.letters_revision = letters.revision;
         }
+        self.upload_videos(renderer, videos)?;
+        ui.set_video_frames(self.videos.iter().map(|(node, video)| (*node, video.frame)));
+        Ok(())
+    }
+
+    fn upload_videos<'a>(
+        &mut self,
+        renderer: &mut Renderer,
+        shown: impl Iterator<Item = ShownPicture<'a>>,
+    ) -> Result<()> {
+        let mut gone = std::mem::take(&mut self.videos);
+        for shown in shown {
+            let before = gone.remove(&shown.node);
+            let is_there = before.as_ref().is_some_and(|before| {
+                (before.video.0.as_str(), before.video.1) == (shown.video, shown.revision)
+            });
+            let frame = before.as_ref().map(|before| before.frame);
+            let frame = frame.unwrap_or_else(|| {
+                let mut numbers = self.images.0.borrow_mut();
+                UiVideoFrame {
+                    brightness_texture: numbers.take_number(),
+                    chroma_blue_texture: numbers.take_number(),
+                    chroma_red_texture: numbers.take_number(),
+                }
+            });
+            if !is_there {
+                let picture = shown.picture;
+                let size = (picture.width, picture.height);
+                let half = (size.0.div_ceil(2), size.1.div_ceil(2));
+                renderer.set_ui_grey(frame.brightness_texture, size, &picture.brightness)?;
+                renderer.set_ui_grey(frame.chroma_blue_texture, half, &picture.chroma_blue)?;
+                renderer.set_ui_grey(frame.chroma_red_texture, half, &picture.chroma_red)?;
+            }
+            let video = (shown.video.to_owned(), shown.revision);
+            self.videos
+                .insert(shown.node, UploadedVideo { frame, video });
+        }
+        for video in gone.into_values() {
+            renderer.remove_ui_texture(video.frame.brightness_texture);
+            renderer.remove_ui_texture(video.frame.chroma_blue_texture);
+            renderer.remove_ui_texture(video.frame.chroma_red_texture);
+        }
         Ok(())
     }
 
     /// The UI asks for its images again when `losses` has changed.
     pub fn forget_uploads(&mut self) {
         *self.images.0.borrow_mut() = Images::default();
+        self.videos.clear();
         self.letters_revision = 0;
         self.losses += 1;
     }
