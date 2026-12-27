@@ -379,9 +379,9 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
         const float Along = length(HeadOffset) / Radius - 1.7 + dot(H, HeadUp) * 0.5;
         const float BesideFace = 1.0 - smoothstep(0.1, 0.5, dot(HeadOffset, FaceForward) / Radius);
         const float BandStart = CrownEdge * 2.0;
-        const float BandEnd = 0.06 + ToothLength * 2.8;
-        LengthBand = BesideFace * smoothstep(0.14, 0.34, StrandNoise(Around * 5.0 + 512.0)) *
-                     smoothstep(BandStart, BandStart + 0.06, Along) *
+        const float BandEnd = 0.10 + ToothLength * 1.7;
+        const float OfLock = lerp(0.4, 0.95, StrandNoise(Around * 5.0 + 512.0));
+        LengthBand = BesideFace * OfLock * smoothstep(BandStart, BandStart + 0.10, Along) *
                      (1.0 - smoothstep(BandEnd - 0.05, BandEnd + 0.05, Along));
     }
 
@@ -522,7 +522,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float Threshold = 1.0 - (FdotL * 0.5 + 0.5);
             float Soft = max(Globals.GetFaceSdfSoftness(), 1e-3);
             float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
-            BaseRampU = lerp(BaseRampU, SdfLit, saturate(LhLength * 1.5));
+            // A face is one form, so its shade is one color: 0.3 is in the first shade of the ramp.
+            BaseRampU = lerp(BaseRampU, lerp(0.3, 1.0, SdfLit), saturate(LhLength * 1.5));
             // With the light behind the head the whole face is far side, like the neck.
             const float FaceTurned = lerp(-0.1, 0.1, smoothstep(-0.95, -0.45, FdotL));
             FacesLight = lerp(FacesLight, FaceTurned, saturate(LhLength * 1.5));
@@ -704,10 +705,14 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         float BandHigh = max(BandLow + 0.25, clamp(0.45 - ThresholdBias, 0.12, 0.90));
         float Band = smoothstep(BandLow, BandHigh, Lobe);
         if (IsFabric) {
-            // One clean-edged patch by the large form of the cloth: a lobe turns to smears on dark, folded cloth.
-            const float TowardLight = dot(S.GeomN, normalize(S.V + S.L * 0.6));
-            Specular = ToonHighlightTint(S.BaseColor) * (smoothstep(0.915, 0.925, TowardLight) * FabricSmoothness *
-                                                         Globals.GetFabricSheenStrength() * 0.3 * RampLit);
+            // Glossy cloth shines softly along its folds, in its own color.
+            const float3 FoldN = normalize(lerp(S.GeomN, S.N, 0.6));
+            const float TowardLight = dot(FoldN, normalize(S.V + S.L * 0.6));
+            const float Shine =
+                0.55 * smoothstep(0.88, 0.97, TowardLight) + 0.45 * smoothstep(0.965, 0.98, TowardLight);
+            const float Peak = max(max(S.BaseColor.r, S.BaseColor.g), max(S.BaseColor.b, 0.02));
+            const float3 Tint = lerp(ToonHighlightTint(S.BaseColor), S.BaseColor / Peak, 0.6);
+            Specular = Tint * (Shine * FabricSmoothness * Globals.GetFabricSheenStrength() * 0.16 * RampLit);
         } else {
             Specular = FresnelSchlick(VdotH, F0) *
                        (Band * (1.0 - S.Roughness) * Globals.ToonSpecularParams.x * RampLit * 4.0 *
