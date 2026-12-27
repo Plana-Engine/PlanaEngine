@@ -14,16 +14,21 @@ plana_core.workspace = true
 plana_gameplay.workspace = true
 plana_landscape.workspace = true
 plana_navigation.workspace = true
+plana_net.workspace = true
+plana_particles.workspace = true
 plana_physics.workspace = true
 plana_platform.workspace = true
+plana_render.workspace = true
 plana_render_extract.workspace = true
 plana_ui.workspace = true
 plana_water.workspace = true
 plana_weather.workspace = true
 plana_world.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
 plana_derive.workspace = true
+plana_playtest.workspace = true
 tempfile.workspace = true
 
 [lints]

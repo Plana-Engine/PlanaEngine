@@ -590,3 +590,24 @@ fn a_cutscene_goes_on_after_a_fast_restart() {
     restarted.load_fast_restart(file).unwrap();
     check_it_goes_on(&mut restarted);
 }
+
+#[test]
+fn a_sequence_file_written_after_it_was_asked_for_plays() {
+    const LATE: &str = "game://sequences/late.sequence.json";
+    let mut play = Play::with(|config| config.hot_reload = true);
+    let sequence = SequencePlayer {
+        sequence: SequencePath::new(LATE),
+        play_on_start: true,
+        ..SequencePlayer::default()
+    };
+    let player = play.world.spawn("Cutscene");
+    play.world.insert(player, Transform::default());
+    play.world.insert(player, sequence);
+    play.frames(3);
+    let camera_only = r#"{"SchemaVersion": 1, "Tracks": [
+        {"Name": "Camera", "Type": "Camera", "Keys": [
+            {"TimeSec": 0, "Position": [0, 1, 0]}, {"TimeSec": 5, "Position": [0, 2, 0]}]}]}"#;
+    write_text(&play, LATE, camera_only);
+    play.frames(30);
+    assert!(cutscene(&play).started);
+}

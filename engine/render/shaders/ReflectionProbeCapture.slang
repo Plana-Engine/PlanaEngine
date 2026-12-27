@@ -1,22 +1,14 @@
+import Fullscreen;
 import PbrCommon;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
+struct ReflectionProbeCaptureBindings {
+    SamplerState LinearClamp;
+    Texture2D Source;
+    TextureCube SourceCube;
+};
+[[vk::binding(0, 3)]] ParameterBlock<ReflectionProbeCaptureBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<ReflectionProbeCapturePushConstants> Push;
-
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
 
 float3 CubeFaceUvToDirectionUnnormalized(uint FaceIndex, float2 Uv) {
     float U = Uv.x * 2.0 - 1.0;
@@ -47,7 +39,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         float2 Ndc = Clip.xy / max(Clip.w, 1e-6);
         float2 SourceUv = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
         float3 Color =
-            BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].SampleLevel(saturate(SourceUv), 0.0).rgb;
+            Pass.Source.SampleLevel(Pass.LinearClamp, saturate(SourceUv), 0.0).rgb;
         return float4(max(Color, float3(0.0, 0.0, 0.0)), 1.0);
     }
 
@@ -55,14 +47,14 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 Sum = float3(0.0, 0.0, 0.0);
     uint Width;
     uint Height;
-    BindlessCubemaps[NonUniformResourceIndex(Push.SourceBindless)].GetDimensions(Width, Height);
+    Pass.SourceCube.GetDimensions(Width, Height);
     // One tap covers two by two texels of the source.
     uint TapsPerAxis = max(Width / (2u * max(Push.TargetDimension, 1u)), 4u);
     for (uint Y = 0u; Y < TapsPerAxis; ++Y) {
         for (uint X = 0u; X < TapsPerAxis; ++X) {
             float2 Offset = ((float2(float(X), float(Y)) + 0.5) / float(TapsPerAxis) - 0.5) * TexelUv;
             float3 Direction = normalize(CubeFaceUvToDirectionUnnormalized(Push.FaceIndex, Input.Uv + Offset));
-            Sum += BindlessCubemaps[NonUniformResourceIndex(Push.SourceBindless)].SampleLevel(Direction, 0.0).rgb;
+            Sum += Pass.SourceCube.SampleLevel(Pass.LinearClamp, Direction, 0.0).rgb;
         }
     }
     return float4(Sum / float(TapsPerAxis * TapsPerAxis), 1.0);

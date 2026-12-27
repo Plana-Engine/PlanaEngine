@@ -370,19 +370,21 @@ impl Default for UiTransitionValues {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UiTransitionRun {
+    pub from: UiTransitionValues,
+    pub to: UiTransitionValues,
+    pub shown: UiTransitionValues,
+    pub start_sec: f64,
+}
+
 /// Where a UiTransition is
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = UiKey, runtime_of = UiTransition)]
 pub struct UiTransitionRuntime {
+    /// From the first frame that the node shows.
     #[field(skip)]
-    pub from: UiTransitionValues,
-    #[field(skip)]
-    pub to: UiTransitionValues,
-    #[field(skip)]
-    pub shown: UiTransitionValues,
-    pub start_sec: f64,
-    #[field(skip)]
-    pub started: bool,
+    pub run: Option<UiTransitionRun>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Reflect)]
@@ -417,31 +419,32 @@ pub struct UiAnimation {
     pub replay_trigger: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UiAnimationPose {
+    pub translation_pixels: Vec2,
+    pub scale: Vec2,
+    pub rotation: Degrees,
+    pub opacity: f32,
+    pub fill_color: Option<Vec4>,
+    pub border_color: Option<Vec4>,
+    pub text_color: Option<Vec4>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UiAnimationRun {
+    /// `None` shows the last key.
+    pub start_sec: Option<f64>,
+    pub replay_trigger: u32,
+    pub pose: UiAnimationPose,
+}
+
 /// Where a UiAnimation is
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = UiKey, runtime_of = UiAnimation)]
 pub struct UiAnimationRuntime {
-    pub start_sec: f64,
+    /// From the first frame that the node shows.
     #[field(skip)]
-    pub started: bool,
-    #[field(skip)]
-    pub played: bool,
-    #[field(skip)]
-    pub replay_trigger: u32,
-    #[field(skip)]
-    pub translation_pixels: Vec2,
-    #[field(default = Vec2::splat(1.0), skip)]
-    pub scale: Vec2,
-    #[field(skip)]
-    pub rotation: Degrees,
-    #[field(default = 1.0, skip)]
-    pub opacity: f32,
-    #[field(skip)]
-    pub fill_color: Option<Vec4>,
-    #[field(skip)]
-    pub border_color: Option<Vec4>,
-    #[field(skip)]
-    pub text_color: Option<Vec4>,
+    pub run: Option<UiAnimationRun>,
 }
 
 /// Draw order among siblings: higher draws on top
@@ -701,6 +704,15 @@ pub struct TextInputState {
     pub anchor_byte: u32,
 }
 
+/// The click that placed the caret.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextInputPress {
+    pub at_sec: f64,
+    pub pointer_pixels: Vec2,
+    /// The pointer has moved since, so it selects. Before, what the click selected stays selected.
+    pub selects: bool,
+}
+
 /// A TextInput's editing state
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = UiKey, runtime_of = TextInput)]
@@ -718,11 +730,8 @@ pub struct TextInputRuntime {
     pub by_pointer: bool,
     /// UI clock time of the last edit, which restarts the caret's blink
     pub caret_moved_sec: f64,
-    #[field(default = -1.0, skip)]
-    pub pressed_sec: f64,
-    /// The pointer that placed the caret, until it moves: what a click selected stays selected.
-    #[field(default = Vec2::splat(-1.0), skip)]
-    pub pressed_pixels: Vec2,
+    #[field(skip)]
+    pub press: Option<TextInputPress>,
     /// What the field held before each edit since editing began, and what an undo took back.
     #[field(skip)]
     pub undo_states: Vec<TextInputState>,
@@ -844,18 +853,23 @@ pub struct UiTreeRuntime {
 #[component(requires(Checkbox, Visibility))]
 pub struct TreeToggle {}
 
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct UiListRow {
+    #[field(skip)]
+    pub entity: EntityRef,
+    /// The array item it shows
+    pub item: u32,
+    /// The file it copies: 0 for Template, n for ItemTemplates[n - 1]
+    pub template: u32,
+    /// What it is kept by: its item's key, or the item's index
+    pub key: String,
+}
+
 /// The rows a UiList made
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = UiKey, runtime_of = UiList)]
 pub struct UiListRuntime {
-    #[field(skip)]
-    pub row_entities: Vec<EntityRef>,
-    /// The array item each row shows
-    pub row_item_indexes: Vec<u32>,
-    /// The file each row copies: 0 for Template, n for ItemTemplates[n - 1]
-    pub template_indexes: Vec<u32>,
-    /// What each row is kept by: its item's key, or the item's index
-    pub keys: Vec<String>,
+    pub rows: Vec<UiListRow>,
     /// Rows the list has: every array item, for a UiTree those whose ancestors are expanded
     pub shown_item_count: u32,
     /// A virtual list's row height in reference pixels; 0 when every item has a row

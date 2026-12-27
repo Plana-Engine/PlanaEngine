@@ -1,10 +1,16 @@
 import GpuTypes;
+import SceneBindings;
 #include "ToneCurves.slang"
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<uint> HistogramBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<float> ExposureBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<ToneCurveSettings> ToneCurveBuffers[];
+struct LuminanceHistogramBindings {
+    SamplerState LinearClamp;
+    Texture2D Hdr;
+    RWStructuredBuffer<uint> Histogram;
+    RWStructuredBuffer<float> Exposure;
+    StructuredBuffer<ToneCurveSettings> ToneCurve;
+    Texture2D TonyLut;
+};
+[[vk::binding(0, 3)]] ParameterBlock<LuminanceHistogramBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<ExposurePushConstants> Push;
 
@@ -32,7 +38,7 @@ void BuildHistogram(uint3 DispatchThreadId : SV_DispatchThreadID, uint GroupInde
         float2 Uv = (float2(DispatchThreadId.xy) + 0.5) /
                     float2(float(max(Push.Width, 1u)), float(max(Push.Height, 1u)));
         float3 Hdr =
-            BindlessTextures[NonUniformResourceIndex(Push.HdrTextureBindless)].SampleLevel(Uv, 0.0).rgb;
+            Pass.Hdr.SampleLevel(Pass.LinearClamp, Uv, 0.0).rgb;
         uint Bin = ColorToHistogramBin(Hdr);
         InterlockedAdd(SharedBins[Bin], 1u);
     }
@@ -42,7 +48,7 @@ void BuildHistogram(uint3 DispatchThreadId : SV_DispatchThreadID, uint GroupInde
     uint LocalCount = SharedBins[GroupIndex];
     if (LocalCount > 0u) {
         InterlockedAdd(
-            HistogramBuffers[NonUniformResourceIndex(Push.HistogramBufferBindless)][GroupIndex],
+            Pass.Histogram[GroupIndex],
             LocalCount);
     }
 }
@@ -71,16 +77,15 @@ float MeteredLogLuminance() {
 [shader("compute")]
 [numthreads(256, 1, 1)]
 void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
-    SharedBins[GroupIndex] = HistogramBuffers[NonUniformResourceIndex(Push.HistogramBufferBindless)][GroupIndex];
-    HistogramBuffers[NonUniformResourceIndex(Push.HistogramBufferBindless)][GroupIndex] = 0u;
+    SharedBins[GroupIndex] = Pass.Histogram[GroupIndex];
+    Pass.Histogram[GroupIndex] = 0u;
     GroupMemoryBarrierWithGroupSync();
 
     if (GroupIndex == 0u) {
-        ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][1] = DisplayWhiteLight(
-            Push.ToneMapOperator, ToneCurveBuffers[NonUniformResourceIndex(Push.ToneCurveBufferBindless)][0],
-            Push.TonyLutBindless);
+        Pass.Exposure[1] = DisplayWhiteLight(
+            Push.ToneMapOperator, Pass.ToneCurve[0], {Pass.TonyLut, Pass.LinearClamp, Push.HasTonyLut != 0u});
         if (Push.AutoExposureEnabled == 0u) {
-            ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
+            Pass.Exposure[0] =
                 Push.ManualExposureLinear;
             return;
         }
@@ -91,14 +96,14 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
                   Push.MinExposureScale, Push.MaxExposureScale);
 
         float PreviousExposure =
-            ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
+            Pass.Exposure[0];
         if (Push.ForceInstantAdapt != 0u || PreviousExposure <= 0.0001) {
-            ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
+            Pass.Exposure[0] =
                 TargetExposure;
         } else {
             float T = saturate(1.0 - exp(-Push.DeltaSec * Push.ExposureAdaptationPerSec));
             // Unlike lerp, which rounds two products, this leaves an exposure that has arrived exactly as it is.
-            ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
+            Pass.Exposure[0] =
                 PreviousExposure + (TargetExposure - PreviousExposure) * T;
         }
     }

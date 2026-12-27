@@ -58,12 +58,12 @@ fn a_tuning_file_with_a_mistake_is_named() {
     };
     write(&disk.game(), "tuning/hero.json", &file);
     let mut config = disk.config();
-    config.starts_with_broken_tuning = false;
+    config.hot_reload = false;
     let refused = Runtime::new(config.clone(), Some(Box::new(ArenaGame)));
     let error = refused.err().expect("must be refused");
     assert!(error.message.contains("game://tuning/hero.json"), "{error}");
 
-    config.starts_with_broken_tuning = true;
+    config.hot_reload = true;
     Runtime::new(config, Some(Box::new(ArenaGame))).unwrap();
 }
 

@@ -17,6 +17,7 @@ pub mod mmd_rig;
 pub mod rig_names;
 pub mod sea_shore;
 pub mod skeleton;
+pub mod source_files;
 pub mod spring_bones;
 pub mod terrain;
 pub mod texture;

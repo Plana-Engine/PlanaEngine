@@ -3,6 +3,7 @@
 GitHub replaced by hand-made answers. No network needed. Standard library only.
 """
 
+import json
 import pathlib
 import sys
 import unittest
@@ -45,8 +46,7 @@ class MainHealthTest(unittest.TestCase):
             "compare/old...new": {
                 "commits": [{"commit": {"message": m}} for m in ("Faster jumps (#41)\n\nMore.", "New maze (#42)")]
             },
-            "releases/latest": {"tag_name": "v1"},
-            "compare/v1...new": {"files": [{"filename": name} for name in changed]},
+            "compare/released...new": {"files": [{"filename": name} for name in changed]},
         }
         changes = []
 
@@ -59,6 +59,8 @@ class MainHealthTest(unittest.TestCase):
         def gh(*arguments: str) -> str:
             if arguments[0] == "workflow":
                 changes.append(arguments)
+            if arguments[0] == "release":
+                return json.dumps({"version": "0.1.60", "commit": "released"})
             return LOG
 
         with (

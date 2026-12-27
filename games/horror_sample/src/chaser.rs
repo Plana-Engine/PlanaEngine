@@ -21,7 +21,7 @@ use plana_gameplay::game_state::{SceneLoadRequest, state_name};
 use plana_gameplay::interaction::InteractRequest;
 use plana_gameplay::player::Players;
 use plana_gameplay::player_character_input::apply_player_character_input;
-use plana_gameplay::save_game::LoadGameRequest;
+use plana_gameplay::save_game::{LoadGameRequest, SaveSlotOperation, SaveSlotResultMessage};
 use plana_navigation::components::{
     NavigationAgentRuntime, NavigationAgentStatus, NavigationMoveRequest,
 };
@@ -402,18 +402,24 @@ fn catch_player(
 fn restart_after_catch(
     time: Res<FixedTime>,
     checkpoint: Res<Checkpoint>,
+    save_results: Messages<SaveSlotResultMessage>,
     mut chasers: Query<&mut Chaser>,
     mut scenes: Sender<SceneLoadRequest>,
     mut saves: Sender<LoadGameRequest>,
 ) {
-    let mut is_time = false;
+    let has_load_failed = save_results.iter().any(|result| {
+        result.operation == SaveSlotOperation::Load
+            && result.slot == checkpoint_slot()
+            && !result.succeeded()
+    });
+    let mut is_time = has_load_failed;
     for chaser in &mut chasers {
         is_time |= chaser.restart_timer.tick(time.delta_sec);
     }
     if !is_time {
         return;
     }
-    if checkpoint.reached {
+    if checkpoint.reached && !has_load_failed {
         saves.send(LoadGameRequest {
             slot: checkpoint_slot(),
         });

@@ -51,7 +51,6 @@ fn check_ankles_on_ground(session: &Session) {
 }
 
 #[test]
-#[ignore = "plana_physics: it rests on the edge, 0.15 m above the ground"]
 fn a_character_slides_off_an_edge_instead_of_hanging_in_the_air() {
     const LEDGE_X_M: f64 = -25.0;
     const LEDGE_TOP_M: f64 = 0.45;
@@ -83,7 +82,6 @@ fn a_character_slides_off_an_edge_instead_of_hanging_in_the_air() {
 }
 
 #[test]
-#[ignore = "plana_physics: after 3.5 s of pushing it climbs the slope while its fall speed grows"]
 fn a_steep_slope_cannot_be_walked_up_and_is_slid_down() {
     const X_M: f64 = -25.0;
     const START_Z_M: f64 = -12.0;

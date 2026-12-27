@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use bytemuck::NoUninit;
 use plana_asset::format::PartRole;
 use plana_core::math::{Vec2, Vec3, mix, smoothstep};
 use plana_core::{NamedEnum, Reflect};
@@ -15,7 +16,8 @@ pub const WORLD_PATTERN_PERIOD_M: u32 = 1024;
 pub const CLOUD_TILE_KM: u32 = 36;
 
 /// In the order of RenderModes.slang.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum, NoUninit)]
+#[repr(u32)]
 pub enum VisualizationMode {
     #[default]
     Lit,
@@ -44,7 +46,8 @@ pub enum VisualizationMode {
 }
 
 /// In the order of RenderModes.slang.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum, NoUninit)]
+#[repr(u32)]
 pub enum SpotBeamMethod {
     Raymarch,
     #[default]
@@ -502,7 +505,8 @@ pub struct AdvancedSettings {
     pub sky_light_sample_count: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Reflect)]
+#[derive(Clone, Copy, Debug, PartialEq, Reflect, NoUninit)]
+#[repr(C)]
 pub struct ToneCurveSettings {
     /// Neutral: brightness where highlight compression starts
     #[field(default = 0.76, range(0.0, 0.95))]

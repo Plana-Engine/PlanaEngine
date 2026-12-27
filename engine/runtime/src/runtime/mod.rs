@@ -1,8 +1,13 @@
+mod changed_files;
 mod frame;
 mod input;
+mod material_edits;
+mod multiplayer;
+mod particle_edits;
 mod replay;
 mod restart;
 mod saves;
+mod scene_files;
 mod scenes;
 mod sequence_preview;
 mod tick;
@@ -47,7 +52,11 @@ use plana_world::time::{FixedTime, FrameTime};
 use plana_world::world::{TuningOwner, World};
 use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
+use self::changed_files::WatchedContent;
 use self::input::InputReader;
+use self::material_edits::MaterialEdits;
+use self::multiplayer::MultiplayerGame;
+use self::particle_edits::ParticleEdits;
 use self::replay::{InputRecorder, Replay, RewindTimeline};
 use self::scenes::{OpenScene, PlayStart};
 use self::sequence_preview::PreviewState;
@@ -59,9 +68,11 @@ use crate::recording::DEFAULT_PERSON;
 use crate::sequences::add_sequences;
 
 pub use self::frame::{FrameEnd, FrameStats};
+pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
     RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
 };
+pub use self::scene_files::{SavedScene, UnsavedScene};
 pub use self::scenes::StoppedPlay;
 pub use self::sequence_preview::SequencePreview;
 
@@ -110,6 +121,7 @@ pub struct Runtime {
     game: Option<Box<dyn Game>>,
     files: Arc<FileSystem>,
     assets: Arc<AssetManager>,
+    content: WatchedContent,
     platform: Platform,
     pub world: World,
     systems: Scheduler,
@@ -117,6 +129,8 @@ pub struct Runtime {
     simulation: Simulation,
     input: InputReader,
     scene: OpenScene,
+    particle_edits: ParticleEdits,
+    material_edits: MaterialEdits,
     /// The save game or Fast Restart the scene was loaded with.
     loaded_save: Option<Json>,
     play_start: Option<PlayStart>,
@@ -128,6 +142,7 @@ pub struct Runtime {
     settings_in_file: PlayerSettings,
     open_screens: Vec<String>,
     game_quits: bool,
+    multiplayer: Option<MultiplayerGame>,
     recorder: InputRecorder,
     replay: Replay,
     /// The slots are those of a replayed play; the first tick played after it looks at the files again.
@@ -148,12 +163,17 @@ impl Runtime {
         config.files.game_name = game.as_ref().map_or("", |game| game.name()).to_owned();
         let files = Arc::new(FileSystem::open(&config.files));
         let assets = Arc::new(AssetManager::new(files.clone()));
+        let mut content = if config.hot_reload {
+            WatchedContent::new(&files)
+        } else {
+            WatchedContent::default()
+        };
         for manifest in config
             .asset_manifests
             .iter()
             .filter(|path| files.exists(path))
         {
-            if let Err(error) = assets.load_manifest(manifest) {
+            if let Err(error) = content.load_manifest(manifest, &files, &assets) {
                 error!("{}; its cooked assets do not load", error.message);
             }
         }
@@ -176,10 +196,13 @@ impl Runtime {
             game,
             files,
             assets,
+            content,
             world,
             systems,
             input: InputReader::default(),
             scene: OpenScene::default(),
+            particle_edits: ParticleEdits::default(),
+            material_edits: MaterialEdits::default(),
             loaded_save: None,
             play_start: None,
             sequence_preview: None,
@@ -189,6 +212,7 @@ impl Runtime {
             settings_in_file: PlayerSettings::default(),
             open_screens: Vec::new(),
             game_quits: false,
+            multiplayer: None,
             recorder: InputRecorder::default(),
             replay: Replay::default(),
             save_slots_are_recorded: false,
@@ -206,10 +230,9 @@ impl Runtime {
         runtime.own_persons = LocalPersons::of_owner(person);
         runtime.local_persons = runtime.own_persons;
         if let Some(scene) = runtime.config.scene.clone() {
-            runtime
-                .load_scene(&scene)
-                .context(format!("initial scene '{scene}'"))?;
+            runtime.load_first_scene(&scene)?;
         }
+        runtime.watch_asset_sources();
         runtime.pace.last_frame = Instant::now();
         info!(
             "Initialized Runtime ({}, dt={:.4}s)",
@@ -233,7 +256,7 @@ impl Runtime {
         };
         self.world.set_resource(time);
         if let Err(problems) = tunings::load_tuning_files(&mut self.world, &*self.files) {
-            if !self.config.starts_with_broken_tuning {
+            if !self.config.hot_reload {
                 return Err(problems);
             }
             error!(
@@ -241,10 +264,26 @@ impl Runtime {
                 problems.message
             );
         }
+        self.watch_tuning_files();
         self.load_player_settings();
         let slots = self.list_save_slots();
         self.world.set_resource(SaveSlots { slots });
         Ok(())
+    }
+
+    fn load_first_scene(&mut self, path: &str) -> Result<()> {
+        let Err(error) = self.load_scene(path) else {
+            return Ok(());
+        };
+        if !self.config.starts_empty_if_scene_is_broken {
+            return Err(error.context(format!("initial scene '{path}'")));
+        }
+        self.content.note_problem(path, &error.message);
+        error!(
+            "Started with an empty world, because '{path}' did not load: {}",
+            error.message
+        );
+        self.open_empty_scene("empty")
     }
 
     fn set_random_seed(&mut self, seed: u64) {

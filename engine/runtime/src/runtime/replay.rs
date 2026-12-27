@@ -22,7 +22,7 @@ use plana_gameplay::save_game::{
 };
 use plana_physics::physics_world::PhysicsWorld;
 use plana_world::components::FreeFlyCamera;
-use plana_world::prefab::authoring::{EditedScene, apply_instance_edits, put_edits_into_scene};
+use plana_world::prefab::authoring::{EditedScene, apply_instance_edits};
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::scene::{apply_world_difference, load_scene_with};
 use plana_world::system::SystemStage;
@@ -143,6 +143,12 @@ impl Default for InputRecorder {
 impl InputRecorder {
     pub fn start_with_next_tick(&mut self) {
         *self = Self::default();
+    }
+    /// A file changed that a replay does not read again.
+    pub fn note_hot_reload(&mut self) {
+        if let Some(recording) = &mut self.recording {
+            recording.note_unreplayable("hot_reload");
+        }
     }
     pub fn drop_keyframes(&mut self) {
         if let Some(recording) = &mut self.recording {
@@ -384,28 +390,18 @@ impl Runtime {
         Recording::new(play, self.scene.edits.record_count())
     }
 
-    /// The open scene, its file as last read, with the unsaved edits on it.
-    fn edited_scene(&self) -> Result<EditedScene> {
-        let file = self.scene_as_last_read()?;
-        let edits = self.scene.edits.clone();
-        Ok(put_edits_into_scene(
-            &self.world,
-            &*self.files,
-            file.root,
-            edits,
-        ))
-    }
-
     fn capture_recorded_start(&self) -> RecordedStart {
-        let edited = self.edited_scene().unwrap_or_else(|error| {
-            let problem = error.message;
-            log::error!("Input recording starts from an empty scene: {problem}");
-            EditedScene {
-                scene: super::scenes::empty_scene("", ""),
-                instance_edits: SceneEditSet::default(),
-                skipped: Vec::new(),
-            }
-        });
+        let edited = self
+            .scene_with_edits(&self.scene.edits)
+            .unwrap_or_else(|error| {
+                let problem = error.message;
+                log::error!("Input recording starts from an empty scene: {problem}");
+                EditedScene {
+                    scene: super::scenes::empty_scene("", ""),
+                    instance_edits: SceneEditSet::default(),
+                    skipped: Vec::new(),
+                }
+            });
         if !edited.skipped.is_empty() {
             warn!(
                 "Input recording leaves out edits of {} entities the scene file does not have",
@@ -434,6 +430,7 @@ impl Runtime {
 
     pub(super) fn record_tick(&mut self, inputs: &PlayerInputs, delta_sec: f64) {
         let has_submitted = self.input.has_submitted();
+        let in_multiplayer_game = self.is_in_multiplayer_game();
         let Some(recording) = &mut self.recorder.recording else {
             return;
         };
@@ -443,6 +440,9 @@ impl Runtime {
         }
         if has_submitted {
             recording.note_unreplayable("player_input");
+        }
+        if in_multiplayer_game {
+            recording.note_unreplayable("multiplayer");
         }
         if recording.play.ticks.append(&inputs.slots[0], delta_sec) {
             recording.play.other_players.append(inputs, delta_sec);
@@ -853,6 +853,7 @@ impl Runtime {
 
     fn restore_keyframe(&mut self, saved: &Keyframe) -> Result<()> {
         self.world.restore_snapshot(&saved.world)?;
+        self.drop_drawn_particles();
         self.open_screens.clone_from(&saved.open_screens);
         self.input.forget_waiting();
         self.pace.restart(&self.config);
@@ -875,6 +876,9 @@ impl Runtime {
     /// Goes back, or forth again, to a time of the play. The game is paused there once the ticks up to it ran.
     pub fn rewind_to(&mut self, time_sec: f64) -> Result<StartedRewind> {
         self.replay.check_not_playing("a rewind")?;
+        if self.is_in_multiplayer_game() {
+            return refused("other machines play along; leave the multiplayer game to rewind");
+        }
         if self.rewind_timeline().is_none() {
             self.rewind = Some(self.make_rewind_timeline()?);
         }
@@ -998,7 +1002,7 @@ impl Runtime {
 
     /// A rewind goes back to a world without the edits made since the recording began, but the scene keeps them.
     fn put_later_edits_into_world(&mut self, start: &RecordedStart) -> Result<()> {
-        let now = self.edited_scene()?;
+        let now = self.scene_with_edits(&self.scene.edits)?;
         if now.scene == start.scene
             && now.instance_edits.to_json() == start.instance_edits.to_json()
         {
@@ -1015,7 +1019,11 @@ impl Runtime {
         Ok(())
     }
 
-    fn make_scratch_world(&self, scene: &Json, instance_edits: &SceneEditSet) -> Result<World> {
+    pub(super) fn make_scratch_world(
+        &self,
+        scene: &Json,
+        instance_edits: &SceneEditSet,
+    ) -> Result<World> {
         let mut world = World::new(self.world.entities().seed());
         self.world.register_components_in(&mut world);
         world.prefabs = self.world.prefabs.clone();

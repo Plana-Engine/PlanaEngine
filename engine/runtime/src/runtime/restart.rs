@@ -1,5 +1,7 @@
 //! Fast Restart: the whole game goes on in a new world, after its code changed or in a new process.
 
+use std::collections::BTreeMap;
+
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -15,9 +17,18 @@ use plana_world::scene::edits::SceneEditSet;
 use plana_world::scene::load_scene;
 use plana_world::tuning_file::find_unsaved_tuning_fields;
 
+use super::particle_edits::ParticleEdits;
 use super::scenes::{PlayStart, SceneFile, empty_scene};
 use super::tunings::load_tuning_files;
 use super::{Runtime, make_world};
+
+fn json_of<Path: AsRef<str>>(edited: BTreeMap<Path, Json>) -> Json {
+    let mut json = Json::object();
+    for (path, edits) in edited {
+        json.set(path.as_ref(), edits);
+    }
+    json
+}
 
 impl Runtime {
     fn unsaved_tuning(&self) -> Json {
@@ -60,7 +71,8 @@ impl Runtime {
                 |start| edits_to_json(&start.scene_edits),
             ),
             unsaved_tuning: self.unsaved_tuning(),
-            ..FastRestartRun::default()
+            unsaved_particle_effects: json_of(self.unsaved_effects()),
+            unsaved_materials: json_of(self.changed_material_looks()),
         };
         fast_restart_to_json(&self.world, self.scene.path_or_empty(), &run)
     }
@@ -118,6 +130,8 @@ impl Runtime {
                 }
             }
         }
+        dropped.extend(self.restore_unsaved_effects(&run.unsaved_particle_effects));
+        dropped.extend(self.restore_material_looks(&run.unsaved_materials));
         self.loaded_save = Some(root);
         self.set_scene_edits(edits);
         self.simulation.tick = run.tick;
@@ -151,6 +165,7 @@ impl Runtime {
         let seed = self.world.entities().seed();
         (self.world, self.systems) = make_world(seed, &self.files, &self.assets, game.as_deref())?;
         self.game = game;
+        self.particle_edits = ParticleEdits::default();
         self.prepare_world()?;
         let dropped = self.restore_fast_restart(saved).context("rebuilt world")?;
         // The same scenes go on, so their undo steps still fit.
@@ -172,8 +187,8 @@ impl Runtime {
         load_tuning_files(&mut trial, &*self.files)?;
         let contents = save_game_from_json(saved, &trial, SaveScope::FastRestart)?;
         if contents.scene.is_set() {
-            let scene = self.files.read_json(contents.scene.as_str())?;
-            load_scene(&mut trial, &scene).context("scene")?;
+            let scene = self.read_scene(contents.scene.as_str())?;
+            load_scene(&mut trial, &scene.root).context("scene")?;
         }
         Ok(())
     }
