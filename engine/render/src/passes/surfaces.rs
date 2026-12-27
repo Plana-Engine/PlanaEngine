@@ -406,15 +406,6 @@ impl SurfaceTargets {
         }
     }
 
-    /// Before the first surface of a frame that lets others shine through.
-    pub fn clear_reactive(&self, encoder: &mut wgpu::CommandEncoder) {
-        let nothing = Some(wgpu::Color::TRANSPARENT);
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &[Some(color_attachment(&self.reactive.view, nothing))],
-            ..Default::default()
-        });
-    }
-
     /// For the surface code that looks through itself.
     pub fn copy_behind(&self, encoder: &mut wgpu::CommandEncoder) {
         encoder.copy_texture_to_texture(

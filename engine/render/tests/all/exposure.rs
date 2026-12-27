@@ -4,7 +4,7 @@ use plana_render::Renderer;
 use plana_render::scene::{BuiltinMesh, RenderScene};
 use plana_render::settings::AntiAliasingMode;
 
-use crate::pictures::{assert_no_complaints, no_assets, object, open_renderer};
+use crate::pictures::{assert_no_complaints, engine_assets, object, open_renderer};
 
 /// A box in the little light of a dark room.
 fn dark_scene() -> RenderScene {
@@ -26,7 +26,7 @@ fn dark_scene() -> RenderScene {
 /// The mean brightness of the picture, 1 for white.
 fn brightness(renderer: &mut Renderer, scene: &RenderScene) -> f64 {
     for _ in 0..2 {
-        renderer.draw(scene, &no_assets(), (320, 240)).unwrap();
+        renderer.draw(scene, &engine_assets(), (320, 240)).unwrap();
     }
     let picture = renderer.read_picture().unwrap();
     let luma = |pixel: &[u8]| {

@@ -159,6 +159,11 @@ impl SunShadows {
         })
     }
 
+    /// For other maps of depth.
+    pub fn casters(&self) -> &CasterPipelines {
+        &self.casters
+    }
+
     pub fn maps(&self) -> &wgpu::TextureView {
         &self.maps.all
     }

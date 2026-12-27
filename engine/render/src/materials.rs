@@ -81,10 +81,13 @@ impl MaterialTable {
         }
     }
 
-    pub fn begin_frame(&mut self, frame: u64, use_mark: u64, overrides: &Arc<MaterialOverrides>) {
+    pub fn begin_frame(&mut self, frame: u64, overrides: &Arc<MaterialOverrides>) {
         self.frame = frame;
-        self.use_mark = use_mark;
         self.overrides = Arc::clone(overrides);
+    }
+
+    pub fn mark_all_unused(&mut self) {
+        self.use_mark += 1;
     }
 
     pub fn get(&self, index: u32) -> &GpuMaterialData {

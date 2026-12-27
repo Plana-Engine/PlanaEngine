@@ -196,7 +196,7 @@ pub fn record_eyes_through_hair(
         .iter()
         .filter(|draw| draw.opacity_through_hair > 0.0)
         .collect();
-    shown.sort_by(|a, b| a.compare_order(b));
+    shown.sort_by(|a, b| b.distance_squared.total_cmp(&a.distance_squared));
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("eyes through hair"),
         color_attachments: &[

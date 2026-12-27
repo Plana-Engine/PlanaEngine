@@ -157,8 +157,8 @@ impl TextureTable {
         self.places.clear(index);
     }
 
-    pub fn begin_frame(&mut self, use_mark: u64) {
-        self.use_mark = use_mark;
+    pub fn mark_all_unused(&mut self) {
+        self.use_mark += 1;
     }
 
     pub fn group(&mut self, gpu: &Gpu, layout: &GroupLayout) -> Result<wgpu::BindGroup> {

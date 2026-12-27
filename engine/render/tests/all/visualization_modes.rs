@@ -4,7 +4,7 @@ use plana_render::Picture;
 use plana_render::settings::VisualizationMode;
 
 use crate::pictures::{
-    assert_looks_like, assert_no_complaints, no_assets, open_renderer, sunlit_shapes,
+    assert_looks_like, assert_no_complaints, engine_assets, open_renderer, sunlit_shapes,
 };
 
 #[test]
@@ -27,7 +27,7 @@ fn each_visualization_mode_shows_its_values() {
             let mut scene = sunlit_shapes();
             scene.post_process.visualization_mode = mode;
             scene.camera.world_origin = WorldPosition::new(moved_m, 1.6, 3.6);
-            renderer.draw(&scene, &no_assets(), (160, 90)).unwrap();
+            renderer.draw(&scene, &engine_assets(), (160, 90)).unwrap();
         }
         let shown = renderer.read_picture().unwrap();
         all.height += shown.height;

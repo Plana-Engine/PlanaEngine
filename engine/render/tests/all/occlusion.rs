@@ -3,7 +3,7 @@ use plana_render::scene::{
     BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject, ShadingOverride,
 };
 
-use crate::pictures::{assert_no_complaints, no_assets, open_renderer, sunlit_shapes};
+use crate::pictures::{assert_no_complaints, engine_assets, open_renderer, sunlit_shapes};
 
 const HIDDEN_BOXES: u32 = 30;
 
@@ -59,7 +59,7 @@ fn what_a_wall_hides_is_not_drawn_and_comes_back_at_once() {
     };
     let mut draw = |scene: &RenderScene, frames| {
         for _ in 0..frames {
-            renderer.draw(scene, &no_assets(), (320, 240)).unwrap();
+            renderer.draw(scene, &engine_assets(), (320, 240)).unwrap();
         }
         let counts = renderer.read_occlusion_counts().unwrap();
         (renderer.read_picture().unwrap(), counts)
