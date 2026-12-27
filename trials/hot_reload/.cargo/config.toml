@@ -1,0 +1,5 @@
+# One copy of `std` for the engine, the game and the program. Without it, cargo decides by which package was asked for,
+# and `cargo build` for the whole workspace does not link.
+[build]
+rustflags = ["-C", "prefer-dynamic"]
+target-dir = "../../target/hot_reload"
