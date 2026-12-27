@@ -3,6 +3,8 @@
 이 문서는 모듈 경계, 데이터 흐름, 여러 모듈에 걸친 결정과 그 이유만 적습니다.
 코드를 읽어도 알 수 없는 것, 특히 **일부러 두지 않은 것**이 중심입니다.
 기능의 동작(형식, 수치, 순서)은 코드와 테스트가, 에이전트 도구의 쓰임은 도구 설명이, 규칙은 [AGENTS.md](../AGENTS.md)가 원본입니다.
+엔진을 C++에서 Rust로 옮기는 중입니다. 제목에 "C++ 기준"이 붙은 절은 아직 C++ 버전의 설명이라, 이유와 경계만 따르고 타입 이름, 파일, 명령은 따르지 않습니다.
+모듈의 이식이 끝나면 그 절을 Rust에 맞게 다시 씁니다.
 적힌 것은 지금 있는 것이고, 아직 없는 것만 `(예정)`으로 표시합니다.
 
 ---
@@ -20,7 +22,7 @@
 
 ---
 
-## 2. 모듈 구조
+## 2. 모듈 구조 (C++ 기준)
 
 ```mermaid
 flowchart TD
@@ -88,7 +90,7 @@ flowchart TD
 화살표는 "닿을 수 있다"이고 다른 경로로 닿는 간선은 뺐습니다(`core`는 생략).
 Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentation 모듈은 스냅샷·`UiWorld`·스트림만 다루는 출력이라 `gameplay`에서 링크할 수 없습니다.
 
-### 2.1 모듈 의존성 표
+### 2.1 모듈 의존성 표 (C++ 기준)
 
 원본은 [cmake/ModuleDependencies.cmake](../cmake/ModuleDependencies.cmake)입니다.
 실제 링크가 목록과 다르면 CMake 구성이 실패하고, 이 표나 위 그림이 목록과 다르면 아키텍처 검사(CI의 Lint)가 실패합니다.
@@ -132,7 +134,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 ## 3. 모듈별 결정
 
-### 3.1 `plana::core`
+### 3.1 `plana::core` (C++ 기준)
 - **잡 풀 둘**: 프레임 작업은 `Jobs`, 에셋 로드는 `BackgroundJobs`에서 돕니다.
   기다리는 스레드가 같은 풀의 일을 대신 하므로, 긴 디코드를 프레임 풀에 넣으면 그 프레임이 늦어집니다.
 - **리플렉션**: 직렬화, Editor의 Details, 에이전트 스키마가 타입 정의 하나에서 나옵니다.
@@ -141,7 +143,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **예외 없음** (AGENTS.md 규칙 `exception-boundary`): 예외는 보이지 않는 제어 흐름이라 AI가 코드만 읽고 실패 경로를 따라갈 수 없습니다.
   실패는 `core::Fail`로 만들고, 전달할 때 `WithContext`로 맥락을 붙입니다.
 
-### 3.2 `plana::rhi`, `plana::render`, `plana::particles`
+### 3.2 `plana::rhi`, `plana::render`, `plana::particles` (C++ 기준)
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
   C++과 셰이더가 함께 쓰는 GPU 구조체와 상수는 `engine/render/shaders/GpuTypes.slang`에, 렌더 설정에도 나오는 모드는 `RenderModes.slang`에 한 번만 적습니다: C++은 이 파일들을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
@@ -188,7 +190,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   파일에 쓸 수 있는 값은 `ParticleSections` 표 하나가 정하고, 파일 읽기, `particle_patch`, AI가 보는 스키마, Editor의 Details가 모두 이 표에서 나옵니다.
   후보 여러 개를 나란히 비교하는 순서는 `scripts/capture/particle_preview.py` 머리말에 있습니다.
 
-### 3.3 `plana::world` (ECS)
+### 3.3 `plana::world` (ECS) (C++ 기준)
 - **무엇이 ECS인가**: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체입니다.
   Render Graph, 오디오 믹서, 에셋 캐시 같은 것은 각 모듈의 자료구조입니다.
   월드를 모르는 모듈(`render`, `particles`, `audio`)이 스냅샷으로 받을 컴포넌트는 `world`에, 월드를 읽는 모듈의 컴포넌트는 그 모듈에 둡니다.
@@ -265,7 +267,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **월드 스트리밍** (예정 Stage 10): 그리드 셀 단위 비동기 로드와 HLOD입니다.
   에셋을 미리 읽는 일은 씬 로딩의 `SceneAssets`를 씁니다.
 
-### 3.4 `plana::physics`, `plana::anim`, `plana::navigation`, `plana::ai`
+### 3.4 `plana::physics`, `plana::anim`, `plana::navigation`, `plana::ai` (C++ 기준)
 - **물리**: 엔진은 컴포넌트와 요청만 받고, 장르 규칙(언제 래그돌이 되는가)은 게임에 있습니다.
   충돌 여부는 `ColliderComponent::Layer`와 `physics_layers.json`만 정하고, 센서와 `MotionKind`는 레이어를 바꾸지 않습니다.
   AI의 시야와 소리, 소리 차단, 카메라, 발 IK가 벽과 바닥으로 보는 레이어도 같은 파일의 `IsWall`이 정합니다.
@@ -281,7 +283,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **내비게이션**: NavMesh는 정적 콜라이더로 미리 구운 타일이고, 문 같은 동적 제한은 `NavigationObstacleComponent`로 따로 둡니다.
 - **AI**: 엔진은 감지와 `.behavior.json` 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
-### 3.5 `plana::ui`, `plana::audio`, `plana::video`
+### 3.5 `plana::ui`, `plana::audio`, `plana::video` (C++ 기준)
 - **UI**: 외부 UI 라이브러리 없이 노드가 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라 AI가 같은 도구로 다룹니다.
   게임 `World`와 다른 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 게임이 멈춰도 움직입니다.
   게임과 잇는 길은 둘입니다: `UiBind`가 화면 모델(`GameResource`)을 복사하고, 버튼은 `UiActionRequest`로 다음 틱에 갑니다.
@@ -298,7 +300,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
   게임에는 AV1 디코더만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.
 
-### 3.6 `plana::gameplay`, `plana::runtime`, `plana::net`
+### 3.6 `plana::gameplay`, `plana::runtime`, `plana::net` (C++ 기준)
 - **엔진과 게임**: 게임은 `games/<이름>/`에서 `IGameModule`을 구현하고 `plana::gameplay`와 그 `PUBLIC` 링크의 헤더만 씁니다.
   출시 빌드와 테스트는 정적 링크이고, 개발 빌드만 게임 모듈을 DLL로 만들어 켠 채로 바꿔 끼웁니다(`PLANA_GAME_MODULE_DLL`).
   엔진 모듈은 DLL로 나누지 않고, 따로 만든 플러그인 DLL도 없습니다.
@@ -395,7 +397,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
     패킷을 나르는 쪽은 `INetTransport`(UDP, 테스트용 루프백)뿐이고 재전송·순서·쪼개기는 그 위에 한 번만 있습니다.
   - 멀티플레이 중에는 되감지 않고, 그 구간의 입력 기록은 리플레이하지 않습니다.
 
-### 3.7 `plana::agent`, `plana::editor`, 도구
+### 3.7 `plana::agent`, `plana::editor`, 도구 (C++ 기준)
 - **명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 `agent::EditorCommandRegistry`의 `EditorCommand` 하나이고, Editor는 직접, 에이전트는 JSON-RPC·MCP로 같은 명령을 부릅니다.
   Editor에만 있는 동작은 화면만 바꾸는 키(창, 초점, 새 채팅)입니다.
   종류는 query(읽기), edit(변경 세트에 기록), control(실행을 움직이고 저장되지 않음)이고 프레임 경계에서 트랜잭션으로 실행됩니다.
@@ -523,7 +525,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 ---
 
-## 4. 기술 선택
+## 4. 기술 선택 (C++ 기준)
 
 버전과 의존성은 `vcpkg.json`과 `CMakePresets.json`이 원본이고, 여기에는 이유가 필요한 선택만 적습니다.
 
@@ -533,7 +535,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **플랫폼**: Windows 창과 Headless, Linux는 Headless입니다(서버 후보, 창은 실험적).
 - **영상은 AV1**: 로열티 없는 코덱이고 같은 파일로 하드웨어 디코딩으로 옮길 수 있습니다.
 
-### 4.1 명령어 모음
+### 4.1 명령어 모음 (C++ 기준)
 
 빌드·테스트·포맷은 [AGENTS.md](../AGENTS.md) 2절에 있습니다.
 옵션과 예시는 각 스크립트의 머리 주석과 `--help`(`plana`, `plana_cooker`)가 원본입니다.
@@ -578,7 +580,7 @@ PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images-*
 
 ---
 
-## 5. 저장소 구조
+## 5. 저장소 구조 (C++ 기준)
 
 - `engine/<모듈>/`, `tools/`(cli, cooker, editor, launcher), `games/<이름>/`, `tests/`(모듈별 테스트, 테스트 씬, 골든)
 - `content/`: `engine://` 원본, `cmake/`: 빌드 도우미와 구조 검사, `docs/research/`: 참고용 조사

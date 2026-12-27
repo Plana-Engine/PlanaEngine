@@ -2,7 +2,8 @@
 
 # 프라나 엔진
 
-실사와 애니메이션풍을 함께 그리는 C++ 게임 엔진입니다.
+실사와 애니메이션풍을 함께 그리는 Rust 게임 엔진입니다.
+이 브랜치에서 C++에서 Rust로 옮기고 있으며, 내려받을 수 있는 버전은 아직 C++입니다.
 AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 
 - 사람과 AI가 같은 에디터 명령으로 게임을 만듭니다.
@@ -21,18 +22,13 @@ AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 - Windows x64 (Linux는 Headless만 검증)
 - Vulkan 1.3 GPU (레이 트레이싱 GPU면 프로브 GI, 아니면 IBL만)
 
-소스로 개발할 때는 더 필요합니다.
-
-- Visual Studio C++ x64 도구(C++23), CMake 3.25+, Ninja, vcpkg
-- Python 3 (스크립트용)
-- Vulkan SDK는 필요 없음 (vcpkg가 받음)
-
 ## 소스로 개발하기
 
-1. `git clone https://github.com/Plana-Engine/PlanaEngine.git`
-2. `run_plana.bat` 실행 → 소스가 바뀌었으면 빌드한 뒤 에디터가 바로 열림 (처음 빌드는 vcpkg 의존성 받느라 오래 걸림).
-   씬 고르기·테스트·전체 빌드 메뉴는 `run_plana.bat menu`.
-3. Visual Studio로 코드를 볼 때는 `open_solution.bat` 실행 → 최신 코드로 솔루션을 만들어 엶 (F5는 Editor 디버깅).
+1. [rustup](https://rustup.rs)을 설치합니다. 컴파일러 버전은 `rust-toolchain.toml`에 있고 저절로 설치됩니다.
+2. `git clone -b claude/rust-engine https://github.com/Plana-Engine/PlanaEngine.git`
+3. `cargo test --workspace --exclude plana_cooker`
+
+아직 엔진 전체를 실행할 수는 없습니다.
 
 ## 문서
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
