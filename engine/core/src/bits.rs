@@ -22,7 +22,7 @@ fn low_bits(value: u64, count: u32) -> u64 {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BitWriter {
     bytes: Vec<u8>,
     bit_count: usize,
