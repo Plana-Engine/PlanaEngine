@@ -1,13 +1,16 @@
+use std::f64::consts::{PI, TAU};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::MaterialRecord;
+use plana_asset::format::{AlphaMode, MaterialRecord};
+use plana_asset::material::Material;
 use plana_asset::water_flow::RiverBanks;
 use plana_cooker::texture::cook_image_file;
 use plana_core::asset_path::AssetPath;
 use plana_core::error::{Error, Result};
 use plana_core::math::{Vec2, Vec3, WorldPosition};
+use plana_core::string_id::StringId;
 use plana_platform::files::Files;
 use plana_render::camera::Projection;
 use plana_render::scene::{Decal, LocalLight, LocalLightShape, RenderScene, SpotLight};
@@ -112,7 +115,7 @@ fn decals_paint_and_wet_the_ground_and_the_shapes() {
 
 #[test]
 fn a_polished_ground_reflects_the_shapes() {
-    let Some(mut renderer) = open_renderer() else {
+    let Some(mut renderer) = open_renderer().filter(|renderer| renderer.traces_rays()) else {
         return;
     };
     let mut scene = sunlit_shapes();
@@ -479,5 +482,116 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
     let puddle = light_at(1.0);
     assert!(puddle.0 > dry.0, "{puddle:?}, {dry:?}");
     assert!(puddle.1 < dry.1, "{puddle:?}, {dry:?}");
+    assert_no_complaints();
+}
+
+/// The share of an even light that GGX microfacets of roughness 1 reflect once: the height-correlated Smith form and
+/// Schlick's Fresnel, summed over the hemisphere. At roughness 1 the facets point everywhere alike (D = 1 / pi).
+fn reflected_once_at_full_roughness(reflectance: f64, n_dot_v: f64) -> f64 {
+    const STEPS: u32 = 400;
+    let view_x = (1.0 - n_dot_v * n_dot_v).sqrt();
+    let middle = |step: u32| (f64::from(step) + 0.5) / f64::from(STEPS);
+    let from_height = |n_dot_l: f64| {
+        let light_radius = (1.0 - n_dot_l * n_dot_l).sqrt();
+        let reflected = |column| {
+            let azimuth = TAU * middle(column);
+            let v_dot_l = view_x * light_radius * azimuth.cos() + n_dot_v * n_dot_l;
+            let v_dot_h = f64::midpoint(1.0, v_dot_l).sqrt();
+            let fresnel = reflectance + (1.0 - reflectance) * (1.0 - v_dot_h).powi(5);
+            let visibility = 0.5 / (n_dot_l + n_dot_v);
+            fresnel * visibility * n_dot_l / PI
+        };
+        (0..STEPS).map(reflected).sum::<f64>()
+    };
+    let sum: f64 = (0..STEPS).map(|row| from_height(middle(row))).sum();
+    sum * TAU / f64::from(STEPS * STEPS)
+}
+
+#[test]
+fn a_rough_metal_seen_at_a_shallow_angle_reflects_as_much_sky_as_its_microfacets_do() {
+    const REFLECTANCE: f32 = 0.3;
+    const N_DOT_V: f32 = 0.1;
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let metal = MaterialRecord {
+        metallic: 1.0,
+        roughness: 1.0,
+        ..Default::default()
+    };
+    let assets = engine_assets();
+    let metal = MadeMaterial::new(&assets, metal);
+    let mut scene = dark_scene();
+    scene.camera.world_origin = WorldPosition::new(0.0, 1.0, 0.0);
+    scene.camera.forward = Vec3::new(0.0, -N_DOT_V, -(1.0 - N_DOT_V * N_DOT_V).sqrt());
+    scene.camera.projection = Projection::Perspective {
+        fov_y_radians: 5.0_f32.to_radians(),
+    };
+    scene.environment.sky_intensity = 1.0;
+    let floor = WorldPosition::new(0.0, -0.5, 0.0);
+    scene.objects = vec![metal.solid_box(floor, Vec3::new(200.0, 1.0, 200.0))];
+    let mut luma_of = |reflectance, compensation_ev| {
+        scene.objects[0].tint_color = Vec3::splat(reflectance).extend(1.0);
+        scene.post_process.exposure_compensation_ev = compensation_ev;
+        let picture = draw(&mut renderer, &assets, &scene, 3);
+        mean_luma(&picture, 156..164, 116..124)
+    };
+    let floor = luma_of(REFLECTANCE, 0.0);
+    assert!(floor > 0.2 && floor < 0.8, "{floor}");
+    // White metal reflects everything, so the exposure that shows it as bright as the floor tells the floor's share.
+    let (mut dark_ev, mut bright_ev) = (-4.0, 0.0);
+    for _ in 0..10 {
+        let middle_ev = f32::midpoint(dark_ev, bright_ev);
+        if luma_of(1.0, middle_ev) < floor {
+            dark_ev = middle_ev;
+        } else {
+            bright_ev = middle_ev;
+        }
+    }
+    let reflected = f64::from(f32::midpoint(dark_ev, bright_ev)).exp2();
+    let once = reflected_once_at_full_roughness(REFLECTANCE.into(), N_DOT_V.into());
+    // Light that bounces between the facets first adds a little.
+    assert!(
+        reflected > once * 0.98 && reflected < once * 1.15,
+        "{reflected}, {once}"
+    );
+    assert_no_complaints();
+}
+
+#[test]
+fn the_floor_shows_through_shallow_water() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let water = Material {
+        record: MaterialRecord {
+            alpha_mode: AlphaMode::Blend,
+            ..matte(0.02, 0.2)
+        },
+        custom_shader: Some("engine://shaders/RiverWater.slang".to_owned()),
+        ..Material::default()
+    };
+    let _water = assets.add_made("engine://test/water", water);
+    let mut luma_over = |gray| {
+        let floor = MadeMaterial::new(&assets, matte(gray, 1.0));
+        let mut scene = dark_scene();
+        scene.environment.sky_intensity = 1.0;
+        scene.camera.world_origin = WorldPosition::new(0.0, 1.0, 0.0);
+        scene.camera.forward = -Vec3::UP;
+        scene.camera.up = Vec3::FORWARD;
+        let size = Vec3::new(20.0, 0.1, 20.0);
+        let mut water = floor.solid_box(WorldPosition::new(0.0, 0.1, 0.0), size);
+        water.material = Some(StringId::new("engine://test/water"));
+        scene.objects = vec![
+            floor.solid_box(WorldPosition::new(0.0, -0.05, 0.0), size),
+            water,
+        ];
+        let picture = draw(&mut renderer, &assets, &scene, 2);
+        mean_luma(&picture, 0..SMALL.0, 0..SMALL.1)
+    };
+    let (white, black) = (luma_over(0.9), luma_over(0.02));
+    println!("water over white {white}, over black {black}");
+    assert!(white > black * 1.5);
     assert_no_complaints();
 }

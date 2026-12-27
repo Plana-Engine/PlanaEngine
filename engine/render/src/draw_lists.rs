@@ -114,13 +114,16 @@ pub enum DrawList {
     ToonHair,
     /// What keeps the rain off.
     SkyCover(CasterKind),
+    /// What a side of the cube around a reflection probe shows.
+    ProbeFace(u32),
 }
 
 impl DrawList {
     const CASCADES: u32 = MAX_SHADOW_CASCADES as u32;
     const LOCAL_SHADOWS: u32 = 2 * Self::CASCADES;
     const SKY_COVER: u32 = Self::LOCAL_SHADOWS + 2 * MAX_LOCAL_SHADOWS as u32;
-    const SURFACES: u32 = Self::SKY_COVER + 2;
+    const PROBE_FACES: u32 = Self::SKY_COVER + 2;
+    const SURFACES: u32 = Self::PROBE_FACES + 6;
     const TOON: u32 = Self::SURFACES + 2 * SurfaceKind::COUNT as u32;
     pub const COUNT: u32 = Self::TOON + 2;
 
@@ -148,6 +151,7 @@ impl DrawList {
             }
             Self::SkyCover(CasterKind::Solid) => Self::SKY_COVER,
             Self::SkyCover(CasterKind::Shaded) => Self::SKY_COVER + 1,
+            Self::ProbeFace(face) => Self::PROBE_FACES + face,
         }
     }
 
@@ -159,6 +163,7 @@ impl DrawList {
             Self::SkyCover(casters) => {
                 casters.cull_filter() | CULL_FILTER_STATIC_ONLY | CULL_FILTER_STOPS_RAIN
             }
+            Self::ProbeFace(_) => CULL_FILTER_STATIC_ONLY,
             Self::ToonOutline => CULL_FILTER_OUTLINE,
             Self::ToonHair => CULL_FILTER_HAIR_STENCIL,
             Self::Surfaces(kind, _) => kind.cull_filter(),

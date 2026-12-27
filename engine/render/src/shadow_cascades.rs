@@ -124,3 +124,21 @@ fn turn(basis: &Mat4, v: DVec3) -> DVec3 {
     let axis = |c: usize| basis.0[c].xyz().as_dvec3();
     axis(0) * v.x + axis(1) * v.y + axis(2) * v.z
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_cascade_ends_nearer_the_more_the_split_is_logarithmic() {
+        let first_end_m = |shadow_cascade_split_blend| {
+            let environment = EnvironmentSettings {
+                shadow_cascade_split_blend,
+                ..EnvironmentSettings::default()
+            };
+            let cascades = ShadowCascades::new(&Camera::default(), Vec3::UP, &environment, 2048);
+            cascades.end_distances_m[0]
+        };
+        assert!(first_end_m(1.0) < first_end_m(0.0) * 0.5);
+    }
+}
