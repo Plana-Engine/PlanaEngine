@@ -30,9 +30,9 @@ use crate::EditorCommands;
 use crate::command::EditorCommand;
 use crate::entity_links::find_target;
 use crate::image_sheet::{PixelRect, draw_part, filled_picture};
-use crate::picture_file::{encode_png, save_png};
 use crate::recorder::{RecordingOptions, show_cameras};
 use crate::world_editor::refused;
+use plana_pictures::file::{encode_png, save_png};
 
 pub fn commands() -> Vec<EditorCommand> {
     vec![

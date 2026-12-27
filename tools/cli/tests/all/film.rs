@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::process::Output;
 
-use plana_agent::picture_file::read_png;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_pictures::file::read_png;
 use plana_platform::platform::PlatformMode;
 use plana_runtime::config::GraphicsMode;
 use tempfile::TempDir;

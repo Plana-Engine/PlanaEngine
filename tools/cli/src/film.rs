@@ -7,11 +7,11 @@ use std::rc::Rc;
 
 use log::info;
 use plana_agent::EditorCommands;
-use plana_agent::picture_file::save_png;
 use plana_audio::{Frame, write_wav_pcm16};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::{AUDIO_SAMPLE_RATE_HZ, bail, json_object};
+use plana_pictures::file::save_png;
 use plana_platform::disk::{path_text, write_file_atomic};
 use plana_render::Picture;
 use plana_runtime::config::RuntimeConfig;

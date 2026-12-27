@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use plana_agent::picture_file::{read_png, read_png_metadata};
 use plana_agent::recorder::RecordingOptions;
 use plana_agent::screenshot::save_screenshot;
 use plana_audio::{Sound, SoundCategory, write_wav_pcm16};
@@ -12,6 +11,7 @@ use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::uuid::Uuid;
+use plana_pictures::file::{read_png, read_png_metadata};
 use plana_platform::process::find_executable_on_path;
 use plana_render::Picture;
 use plana_runtime::sounds::Audio;

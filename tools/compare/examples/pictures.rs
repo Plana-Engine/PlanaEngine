@@ -10,14 +10,15 @@ use plana_asset::asset_manager::AssetManager;
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition};
 use plana_core::string_id::StringId;
+use plana_pictures::file::save_png;
 use plana_platform::file_system::{FileSystem, FileSystemConfig};
+use plana_render::Renderer;
 use plana_render::scene::{
     BonePaletteList, BonePaletteSlice, BuiltinMesh, FaceFrame, GiVolume, LocalLight,
     LocalLightShape, MorphWeight, ObjectShape, Placement, Poses, ReflectionProbe, RenderScene,
     SceneObject, ShadingOverride, SkinnedBones, SpotLight,
 };
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, ToonSettings};
-use plana_render::{Picture, Renderer};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
 
 fn numbers<const COUNT: usize>(value: &Json) -> Option<[f64; COUNT]> {
@@ -271,15 +272,6 @@ fn make_scene(from: &Json, bones: &Json) -> RenderScene {
     scene
 }
 
-fn save(path: &Path, picture: &Picture) -> Result<(), Box<dyn Error>> {
-    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
-    let mut encoder = png::Encoder::new(file, picture.width, picture.height);
-    encoder.set_color(png::ColorType::Rgba);
-    let mut writer = encoder.write_header()?;
-    writer.write_image_data(&picture.rgba8)?;
-    Ok(())
-}
-
 fn main() -> Result<(), Box<dyn Error>> {
     print_log();
     let [content, scenes, out] = args_os()
@@ -320,7 +312,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             let scene = make_scene(from, if is_last { bones } else { first_bones });
             renderer.draw(&scene, &assets, (size("width"), size("height")))?;
         }
-        save(&out.join(format!("{name}.png")), &renderer.read_picture()?)?;
+        save_png(
+            &out.join(format!("{name}.png")),
+            &renderer.read_picture()?,
+            None,
+        )?;
         println!("{name}");
     }
     Ok(())

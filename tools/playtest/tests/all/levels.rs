@@ -1,0 +1,129 @@
+//! One picture of each level of the engine and its games, with all that the renderer can do.
+
+use first_person_sample::FirstPersonSample;
+use horror_sample::HorrorSample;
+use plana_gameplay::game::Game;
+use plana_playtest::drawn::DrawnScene;
+use showcase::Showcase;
+use template_3d::Template3d;
+use third_person_sample::ThirdPersonSample;
+
+use crate::pictures::assert_looks_like;
+
+const SIZE: (u32, u32) = (320, 180);
+/// Until weather, fire and water are under way, and the light of the frames before has added up.
+const FRAMES: u64 = 8;
+
+fn draw_level(scene: &mut DrawnScene, name: &str) {
+    scene.start_anew_with_all_assets();
+    scene.frames(FRAMES);
+    assert_looks_like(&scene.draw(), &format!("level_{name}.png"));
+}
+
+fn draw_level_of(game: Box<dyn Game>, name: &str, scene: &str, picture: &str) {
+    let path = format!("game://scenes/{scene}.scene.json");
+    if let Some(mut drawn) = DrawnScene::of_game(game, name, &path, SIZE) {
+        draw_level(&mut drawn, picture);
+    }
+}
+
+fn draw_showcase(level: &str) {
+    draw_level_of(
+        Box::new(Showcase),
+        "showcase",
+        level,
+        &level.replace('/', "_"),
+    );
+}
+
+fn draw_sample(game: Box<dyn Game>, name: &str) {
+    draw_level_of(game, name, name, name);
+}
+
+#[test]
+fn showcase_campfire() {
+    draw_showcase("campfire");
+}
+
+#[test]
+fn showcase_explosion() {
+    draw_showcase("explosion");
+}
+
+#[test]
+fn showcase_explosion_night() {
+    draw_showcase("explosion/night");
+}
+
+#[test]
+fn showcase_magic() {
+    draw_showcase("magic");
+}
+
+#[test]
+fn showcase_material() {
+    draw_showcase("material");
+}
+
+#[test]
+fn showcase_smoke() {
+    draw_showcase("smoke");
+}
+
+#[test]
+fn showcase_smoke_night() {
+    draw_showcase("smoke/night");
+}
+
+#[test]
+fn showcase_toon() {
+    draw_showcase("toon");
+}
+
+#[test]
+fn showcase_ui() {
+    draw_showcase("ui");
+}
+
+#[test]
+fn showcase_water() {
+    draw_showcase("water");
+}
+
+#[test]
+fn showcase_weather() {
+    draw_showcase("weather");
+}
+
+#[test]
+fn first_person_sample_level() {
+    draw_sample(Box::new(FirstPersonSample), "first_person_sample");
+}
+
+#[test]
+fn horror_sample_level() {
+    draw_sample(Box::new(HorrorSample), "horror_sample");
+}
+
+#[test]
+fn third_person_sample_level() {
+    draw_sample(Box::new(ThirdPersonSample), "third_person_sample");
+}
+
+#[test]
+fn template_3d_level() {
+    draw_level_of(Box::new(Template3d), "template_3d", "main", "template_3d");
+}
+
+#[test]
+fn scenes_of_the_engine() {
+    let path = |name| format!("engine://scenes/{name}.scene.json");
+    let names = ["default_sandbox", "lookdev_indoor", "lookdev_materials"];
+    let Some(mut scene) = DrawnScene::open(&path(names[0]), SIZE) else {
+        return;
+    };
+    for name in names {
+        scene.load_scene(&path(name)).unwrap();
+        draw_level(&mut scene, name);
+    }
+}

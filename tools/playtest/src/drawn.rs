@@ -3,13 +3,14 @@
 
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
-use std::sync::{Arc, Mutex, Once, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use log::Level;
 use plana_cooker::app;
 use plana_core::json::Json;
 use plana_core::logging::{self, Listening};
 use plana_core::reflect::FieldFilter;
+use plana_gameplay::game::Game;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_render::Picture;
 use plana_rhi::find_shader_compiler;
@@ -20,35 +21,20 @@ use tempfile::TempDir;
 
 use crate::repository;
 
-/// What the look-dev scenes and the scenes of the tests show.
-const MODELS_AND_SKIES: [&str; 6] = [
-    "models/vroid_sample_a/vroid_sample_a.vrm",
-    "models/mpfb2_human/mpfb2_human.glb",
-    "models/lookdev_kit/lookdev_kit.gltf",
-    "models/toon_test_kit/toon_test_kit.gltf",
-    "models/pbr_material_kit/pbr_material_kit.gltf",
-    "skies/rural_asphalt_road_1k/rural_asphalt_road_1k.hdr",
-];
-
-fn cook_models_and_skies() {
-    static COOKED: Once = Once::new();
-    COOKED.call_once(|| {
-        let content = repository().join("content");
-        for file in MODELS_AND_SKIES {
-            let args = [
-                "--input".to_owned(),
-                content.join(file).to_string_lossy().into_owned(),
-                "--output".to_owned(),
-                content.join("cooked").to_string_lossy().into_owned(),
-                "--prefix".to_owned(),
-                format!("engine://{file}"),
-            ];
-            assert_eq!(app::run(&args), 0, "{file} cooks");
-        }
-    });
+/// The whole content: `content` or `games/<name>/content`.
+fn cook(folder: &str) {
+    static COOKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let mut cooked = COOKED.lock().unwrap_or_else(PoisonError::into_inner);
+    if cooked.iter().any(|done| done == folder) {
+        return;
+    }
+    let content = repository().join(folder).to_string_lossy().into_owned();
+    let failures = app::run(&["--content".to_owned(), content]);
+    assert_eq!(failures, 0, "{folder} cooks");
+    cooked.push(folder.to_owned());
 }
 
-/// An engine without a game that draws a scene. The test fails when anything went wrong on the graphics card.
+/// An engine that draws a scene. The test fails when anything went wrong on the graphics card.
 pub struct DrawnScene {
     runtime: Runtime,
     errors: Arc<Mutex<Vec<String>>>,
@@ -79,17 +65,36 @@ impl Drop for DrawnScene {
 }
 
 impl DrawnScene {
-    /// `game://` is `tests/content`. `None` on a machine that cannot draw.
+    /// Without a game; `game://` is `tests/content`. `None` on a machine that cannot draw.
     pub fn open(scene: &str, size: (u32, u32)) -> Option<Self> {
         Self::open_in(&repository().join("tests/content"), scene, size)
     }
 
-    pub fn open_in(game_content: &Path, scene: &str, (width, height): (u32, u32)) -> Option<Self> {
+    /// Without a game.
+    pub fn open_in(game_content: &Path, scene: &str, size: (u32, u32)) -> Option<Self> {
+        Self::open_with(None, game_content, scene, size, 1.0 / 60.0)
+    }
+
+    /// `name` is the folder of the game in `games`. From frame to frame a tenth of a second goes by.
+    pub fn of_game(game: Box<dyn Game>, name: &str, scene: &str, size: (u32, u32)) -> Option<Self> {
+        find_shader_compiler()?;
+        let content = format!("games/{name}/content");
+        cook(&content);
+        Self::open_with(Some(game), &repository().join(content), scene, size, 0.1)
+    }
+
+    fn open_with(
+        game: Option<Box<dyn Game>>,
+        game_content: &Path,
+        scene: &str,
+        (width, height): (u32, u32),
+        frame_sec: f64,
+    ) -> Option<Self> {
         if find_shader_compiler().is_none() {
             println!("SKIP: the Slang compiler is not here");
             return None;
         }
-        cook_models_and_skies();
+        cook("content");
         logging::start();
         let errors = Arc::new(Mutex::new(Vec::new()));
         let kept = errors.clone();
@@ -107,7 +112,7 @@ impl DrawnScene {
             },
             scene: Some(scene.to_owned()),
             hot_reload: false,
-            headless_clock: HeadlessClock::FrameSec(1.0 / 60.0),
+            headless_clock: HeadlessClock::FrameSec(frame_sec),
             ..RuntimeConfig::default()
         };
         config.platform.window.width = width;
@@ -120,7 +125,7 @@ impl DrawnScene {
         config.graphics.mode = GraphicsMode::Required;
         config.graphics.validation = true;
         config.graphics.cache_folder = Some(repository().join("target/tmp/graphics_cache"));
-        let runtime = Runtime::new(config, None)
+        let runtime = Runtime::new(config, game)
             .inspect_err(|error| println!("SKIP: {error}"))
             .ok()?;
         Some(Self {
@@ -131,13 +136,22 @@ impl DrawnScene {
         })
     }
 
-    pub fn ticks(&mut self, count: u64) {
+    pub fn frames(&mut self, count: u64) {
         assert_eq!(self.step_frames(count).expect("the frames run"), count);
     }
 
     /// The world as it is now, as the next frame.
     pub fn draw(&mut self) -> Picture {
         self.draw_picture(true).expect("the scene is drawn")
+    }
+
+    /// Loads the scene again once all that it shows is there: how long that took leaves no trace in the pictures.
+    pub fn start_anew_with_all_assets(&mut self) {
+        while !self.is_picture_ready() {
+            self.frames(1);
+        }
+        let path = self.scene_path().expect("it shows a scene").to_owned();
+        self.load_scene(&path).expect("the scene loads again");
     }
 
     /// Adds an entity with these components.

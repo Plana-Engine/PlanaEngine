@@ -3254,6 +3254,7 @@ dependencies = [
  "plana_core",
  "plana_gameplay",
  "plana_launch",
+ "plana_pictures",
  "plana_platform",
  "plana_render",
  "plana_runtime",
@@ -3283,6 +3284,7 @@ dependencies = [
  "plana_navigation",
  "plana_particles",
  "plana_physics",
+ "plana_pictures",
  "plana_platform",
  "plana_playtest",
  "plana_render",
@@ -3290,7 +3292,6 @@ dependencies = [
  "plana_rhi",
  "plana_runtime",
  "plana_world",
- "png",
  "rmcp",
  "serde_json",
  "tar",
@@ -3372,6 +3373,7 @@ dependencies = [
  "plana_net",
  "plana_particles",
  "plana_physics",
+ "plana_pictures",
  "plana_platform",
  "plana_render",
  "plana_render_extract",
@@ -3380,7 +3382,6 @@ dependencies = [
  "plana_water",
  "plana_weather",
  "plana_world",
- "png",
  "showcase",
  "template_3d",
  "third_person_sample",
@@ -3555,6 +3556,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_pictures"
+version = "0.1.0"
+dependencies = [
+ "plana_core",
+ "plana_platform",
+ "plana_render",
+ "png",
+ "tempfile",
+]
+
+[[package]]
 name = "plana_platform"
 version = "0.1.0"
 dependencies = [
@@ -3590,6 +3602,8 @@ dependencies = [
 name = "plana_playtest"
 version = "0.1.0"
 dependencies = [
+ "first_person_sample",
+ "horror_sample",
  "log",
  "plana_asset",
  "plana_cooker",
@@ -3597,14 +3611,17 @@ dependencies = [
  "plana_gameplay",
  "plana_net",
  "plana_physics",
+ "plana_pictures",
  "plana_platform",
  "plana_render",
  "plana_rhi",
  "plana_runtime",
  "plana_ui",
  "plana_world",
- "png",
+ "showcase",
  "tempfile",
+ "template_3d",
+ "third_person_sample",
 ]
 
 [[package]]
@@ -3618,10 +3635,10 @@ dependencies = [
  "plana_cooker",
  "plana_core",
  "plana_landscape",
+ "plana_pictures",
  "plana_platform",
  "plana_render_extract",
  "plana_rhi",
- "png",
  "tempfile",
 ]
 
@@ -3680,6 +3697,7 @@ dependencies = [
  "plana_net",
  "plana_particles",
  "plana_physics",
+ "plana_pictures",
  "plana_platform",
  "plana_playtest",
  "plana_render",
@@ -3690,7 +3708,6 @@ dependencies = [
  "plana_water",
  "plana_weather",
  "plana_world",
- "png",
  "rayon",
  "tempfile",
 ]

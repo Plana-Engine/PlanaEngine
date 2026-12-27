@@ -31,6 +31,7 @@ members = [
     "tools/cli",
     "tools/cooker",
     "tools/launcher",
+    "tools/pictures",
     "tools/playtest",
 ]
 exclude = ["trials"]
@@ -61,6 +62,7 @@ plana_net = { path = "engine/net" }
 plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
+plana_pictures = { path = "tools/pictures" }
 plana_playtest = { path = "tools/playtest" }
 plana_render = { path = "engine/render" }
 plana_rhi = { path = "engine/rhi" }

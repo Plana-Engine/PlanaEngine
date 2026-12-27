@@ -134,7 +134,7 @@ impl DarkRoom {
 
     /// Of the floor in the middle of the picture, and nearer to the camera.
     fn floor_luma(&mut self) -> [f64; 2] {
-        self.scene.ticks(8);
+        self.scene.frames(8);
         let picture = self.scene.draw();
         [
             mean_luma_of(&picture, 140..180, 110..130),
@@ -236,7 +236,7 @@ fn a_reflection_probe_leaves_out_the_glow_of_the_source_of_a_light() {
             .change("Light", &json_object! { "PointLight": light });
         room.scene.world.despawn(square);
         room.scene.world.despawn(new_probe);
-        room.scene.ticks(1);
+        room.scene.frames(1);
         luma
     };
     let own_glow = floor_with(-1.1, None);

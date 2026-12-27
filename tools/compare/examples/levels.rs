@@ -11,11 +11,12 @@ use horror_sample::HorrorSample;
 use plana_core::json::Json;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_gameplay::game::Game;
+use plana_pictures::file::save_png;
 use plana_platform::file_system::FileSystemConfig;
+use plana_render::Renderer;
 use plana_render::camera::Projection;
 use plana_render::scene::RenderScene;
 use plana_render::settings::ScreenReflectionQuality;
-use plana_render::{Picture, Renderer};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
 use plana_rhi::{Gpu, GpuConfig, RayTracing, ShaderCompiler, find_shader_compiler};
 use plana_runtime::config::RuntimeConfig;
@@ -132,15 +133,6 @@ fn turn_off_effects(scene: &mut RenderScene, level: &Json) {
     }
 }
 
-fn save(path: &Path, picture: &Picture) -> Outcome<()> {
-    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
-    let mut encoder = png::Encoder::new(file, picture.width, picture.height);
-    encoder.set_color(png::ColorType::Rgba);
-    let mut writer = encoder.write_header()?;
-    writer.write_image_data(&picture.rgba8)?;
-    Ok(())
-}
-
 fn main() -> Outcome<()> {
     print_log();
     let arguments: Vec<_> = args_os().skip(1).map(PathBuf::from).collect();
@@ -195,7 +187,11 @@ fn main() -> Outcome<()> {
         extract(&mut runtime)?;
         let frames = level.get("frames").as_u32().expect("a number of frames");
         draw(&mut renderer, &mut runtime, frames)?;
-        save(&out.join(format!("{name}.png")), &renderer.read_picture()?)?;
+        save_png(
+            &out.join(format!("{name}.png")),
+            &renderer.read_picture()?,
+            None,
+        )?;
         println!("{name}: {:.1} s", started.elapsed().as_secs_f32());
     }
     Ok(())
