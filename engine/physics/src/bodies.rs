@@ -10,7 +10,7 @@ use rapier3d_f64::parry::bounding_volume::BoundingVolume;
 use rapier3d_f64::prelude::{
     ActiveEvents, CoefficientCombineRule, ColliderBuilder, ColliderHandle, Group,
     InteractionGroups, InteractionTestMode, PhysicsWorld as RapierWorld, QueryFilter,
-    RigidBodyActivation, RigidBodyBuilder, RigidBodyHandle,
+    RigidBodyActivation, RigidBodyBuilder, RigidBodyHandle, Vector,
 };
 
 use crate::components::{
@@ -20,6 +20,7 @@ use crate::convert::{pose, vector};
 use crate::layers::Layers;
 use crate::shapes::{ColliderShape, ShapeBuilder};
 use crate::tag::Tag;
+use crate::walker::Character;
 
 /// What a change of the components changes in the body that is there.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,6 +65,7 @@ impl Body {
 pub struct Simulation {
     pub(crate) rapier: RapierWorld,
     pub(crate) bodies: BTreeMap<EntityId, Body>,
+    pub(crate) characters: BTreeMap<EntityId, Character>,
     pub(crate) contacts: Vec<CollisionMessage>,
     pub(crate) steps: u64,
 }
@@ -82,6 +84,7 @@ impl Clone for Simulation {
         Self {
             rapier,
             bodies: self.bodies.clone(),
+            characters: self.characters.clone(),
             contacts: self.contacts.clone(),
             steps: self.steps,
         }
@@ -93,6 +96,7 @@ impl Default for Simulation {
         Self {
             rapier: RapierWorld::new(),
             bodies: BTreeMap::new(),
+            characters: BTreeMap::new(),
             contacts: Vec::new(),
             steps: 0,
         }
@@ -112,6 +116,28 @@ fn locked_axes(locked: &LockedAxes) -> rapier3d_f64::prelude::LockedAxes {
     axes.into_iter()
         .filter_map(|(is_locked, axis)| is_locked.then_some(axis))
         .collect()
+}
+
+/// Rapier lets a body go on along an axis that is locked, only nothing pushes it there.
+pub(crate) fn stop_along_locked_axes(body: &mut rapier3d_f64::prelude::RigidBody) {
+    use rapier3d_f64::prelude::LockedAxes as Axes;
+    let locked = body.locked_axes();
+    if locked.is_empty() {
+        return;
+    }
+    let free = |axis| if locked.contains(axis) { 0.0 } else { 1.0 };
+    let linear = Vector::new(
+        free(Axes::TRANSLATION_LOCKED_X),
+        free(Axes::TRANSLATION_LOCKED_Y),
+        free(Axes::TRANSLATION_LOCKED_Z),
+    );
+    let angular = Vector::new(
+        free(Axes::ROTATION_LOCKED_X),
+        free(Axes::ROTATION_LOCKED_Y),
+        free(Axes::ROTATION_LOCKED_Z),
+    );
+    body.set_linvel(body.linvel() * linear, false);
+    body.set_angvel(body.angvel() * angular, false);
 }
 
 pub(crate) fn locks_everything(locked: &LockedAxes) -> bool {
@@ -203,6 +229,7 @@ impl Simulation {
             .sensor(wanted.is_sensor)
             .mass(body.mass_kg.into());
         let (handle, collider) = self.rapier.insert(builder, collider);
+        stop_along_locked_axes(&mut self.rapier.bodies[handle]);
         self.show_to_queries(collider);
         let body = Body {
             handle,
@@ -220,7 +247,7 @@ impl Simulation {
     }
 
     /// Rapier itself shows a change to queries only in the next step.
-    fn show_to_queries(&mut self, collider: ColliderHandle) {
+    pub(crate) fn show_to_queries(&mut self, collider: ColliderHandle) {
         let rapier = &mut self.rapier;
         let Some(moved) = rapier.colliders.get_mut(collider) else {
             return;
@@ -374,6 +401,7 @@ impl Simulation {
             moved.set_linvel(vector(wanted.initial_linear_velocity_mps), false);
             moved.set_angvel(vector(wanted.initial_angular_velocity_rad_per_sec), false);
         }
+        stop_along_locked_axes(moved);
         // A body that fell asleep under the old rules may have to move under the new ones, such as an axis set free.
         if *wanted != last.body || settings.locked != last.locked {
             self.rapier.wake_up(body.handle, true);

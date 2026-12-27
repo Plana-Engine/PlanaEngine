@@ -8,7 +8,6 @@ use plana_physics::queries::{
     MotionMask, PhysicsQueryFilter, ProbeShape, Raycast, ShapeOverlap, ShapeSweep,
 };
 use plana_physics::surface::SurfaceType;
-use plana_world::components::Transform;
 
 use crate::{Stage, assert_near, ball_of, box_of, place};
 
@@ -220,19 +219,8 @@ fn a_body_is_found_where_it_was_put_before_the_next_step() {
     let mut stage = Stage::new();
     let block = stage.spawn([0.0, 0.0, 0.0], box_of([1.0, 1.0, 1.0]));
     stage.step(1);
-    stage
-        .world
-        .get_mut::<Transform>(block)
-        .unwrap()
-        .edit(|transform| {
-            transform.position = place([100.0, 0.0, 0.0]);
-        });
-    stage
-        .world
-        .resource_mut::<plana_world::time::FixedTime>()
-        .unwrap()
-        .delta_sec = 0.0;
-    stage.step(1);
+    stage.put(block, [100.0, 0.0, 0.0]);
+    stage.hold(1);
     let physics = stage.physics();
     assert_eq!(physics.raycast_closest(&down_from([0.0, 5.0, 0.0])), None);
     let hit = physics.raycast_closest(&down_from([100.0, 5.0, 0.0]));
