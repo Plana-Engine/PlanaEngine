@@ -4,8 +4,7 @@
 use std::mem::take;
 
 use plana_core::math::{
-    DVec2, Mat4, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_forward_xz, yaw_rad_of,
-    yaw_rad_of_xz,
+    DVec2, Mat4, Quat, Vec2, Vec3, WorldPosition, wrap_signed_rad, yaw_forward_xz, yaw_rad_of_xz,
 };
 
 use crate::clips::ClipRef;
@@ -94,10 +93,6 @@ fn step_ending_at(clip_time_sec: f32, step_sec: f32) -> [f32; 2] {
     [from_sec, from_sec + step_sec]
 }
 
-fn entity_yaw_rad(place: &EntityPlace) -> f32 {
-    yaw_rad_of(place.rotation * Vec3::NEG_Z)
-}
-
 fn ground_of(position: WorldPosition) -> DVec2 {
     DVec2::new(position.x, position.z)
 }
@@ -133,7 +128,7 @@ fn predict_entity_trajectory(
     let delta_sec = item.since_last_evaluation_sec;
     let input = item.input;
     let velocity_mps = input.local_move_velocity_xz_mps;
-    let yaw_rad = entity_yaw_rad(&item.place);
+    let yaw_rad = item.place.yaw_rad();
     let motion = &mut item.run.trajectory;
     let mut acceleration_mps2 = Vec2::ZERO;
     if let Some(previous) = motion.previous.filter(|_| delta_sec > 1e-5) {
@@ -199,7 +194,7 @@ pub fn motion_goal(input: &LocomotionInputRuntime) -> Goal {
 }
 
 fn to_world_goal(place: &EntityPlace, goal: &Goal) -> WorldGoal {
-    let entity_yaw_rad = entity_yaw_rad(place);
+    let entity_yaw_rad = place.yaw_rad();
     WorldGoal {
         yaw_rad: entity_yaw_rad + goal.turn_rad,
         travel_yaw_rad: goal
@@ -760,7 +755,7 @@ fn update_root_follow(item: &mut WorkItem, matching: &Matching, at: ClipMoment) 
         motion.root_follow = None;
         return;
     }
-    let yaw_rad = entity_yaw_rad(&item.place);
+    let yaw_rad = item.place.yaw_rad();
     let position_m = ground_of(item.place.position_on_ground);
     let mut root = motion.root_follow.unwrap_or_default();
     if motion.root_follow.is_some() && delta_sec > 0.0 {
@@ -857,7 +852,7 @@ pub(crate) fn fade_root_offset(item: &mut WorkItem) {
         root.offset_m.length() < ON_CAPSULE && root.yaw_offset_rad.abs() < ON_CAPSULE;
     let motion = &mut item.run.motion_matching;
     motion.previous_entity_position_m = ground_of(item.place.position_on_ground);
-    motion.previous_entity_yaw_rad = entity_yaw_rad(&item.place);
+    motion.previous_entity_yaw_rad = item.place.yaw_rad();
     motion.root_follow = (!is_on_capsule).then_some(root);
     if !is_on_capsule {
         item.root_offset = Some(to_model_offset(&item.place, root));
@@ -869,7 +864,7 @@ fn record_shown_root(item: &mut WorkItem) {
     let root = motion.root_follow.unwrap_or_default();
     motion.history.record(
         ground_of(item.place.position_on_ground) + to_f64(root.offset_m),
-        entity_yaw_rad(&item.place) + root.yaw_offset_rad,
+        item.place.yaw_rad() + root.yaw_offset_rad,
         item.playback_delta_sec,
     );
 }
@@ -883,7 +878,7 @@ fn record_debug_paths(item: &mut WorkItem, matching: &Matching, at: ClipMoment) 
 
     let root = motion.root_follow.unwrap_or_default();
     let shown_m = capsule_m + to_f64(root.offset_m);
-    let shown_yaw_rad = entity_yaw_rad(&item.place) + root.yaw_offset_rad;
+    let shown_yaw_rad = item.place.yaw_rad() + root.yaw_offset_rad;
     let DatabaseClip { source, variant } = matching.clip(at.clip);
     let root_at = |time_sec: f32| matching.database.root_at(*source, time_sec);
     let from = root_at(at.time_sec);

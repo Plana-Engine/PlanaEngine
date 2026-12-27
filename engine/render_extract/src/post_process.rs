@@ -1,5 +1,5 @@
 use plana_core::asset_path::ColorLutPath;
-use plana_core::math::{Vec3, WorldPosition, mix};
+use plana_core::math::{FloatExt, Vec3, WorldPosition};
 use plana_render::settings::{
     AmbientOcclusionSettings, BloomSettings, ColorGradingSettings, MotionBlurSettings,
     PostProcessSettings, ScreenEffectSettings,
@@ -170,7 +170,7 @@ impl PostProcessVolume {
         macro_rules! blend {
             ($look:expr, $set:expr; $($field:ident)*) => { $(
                 if let Some(value) = $set.$field {
-                    $look.$field = mix($look.$field, value, weight);
+                    $look.$field = $look.$field.lerp(value, weight);
                 }
             )* };
         }

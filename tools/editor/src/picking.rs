@@ -6,7 +6,7 @@ use plana_asset::asset_manager::AssetManager;
 use plana_asset::builtin_primitives::{BUILTIN_MATERIAL_PATHS, build_builtin_mesh};
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
-use plana_core::math::{Mat3, Mat4, Vec2, Vec3, Vec4, cross_triangle};
+use plana_core::math::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use plana_core::string_id::StringId;
 use plana_render::scene::{ObjectShape, RenderScene, SceneObject};
 use plana_world::components::GlobalTransform;
@@ -46,10 +46,22 @@ impl LocalRay {
         }
     }
 
-    fn hit_triangle(&self, corners: [Vec3; 3], sides: Sides) -> Option<f32> {
-        let hit = cross_triangle(self.origin, self.direction, corners);
-        let is_drawn = sides == Sides::Both || (hit.determinant < 0.0) == self.is_mirrored;
-        (is_drawn && hit.is_inside() && hit.along > 0.0).then_some(hit.along)
+    /// How far along the ray it goes through the triangle (Moller-Trumbore).
+    fn hit_triangle(&self, [a, b, c]: [Vec3; 3], sides: Sides) -> Option<f32> {
+        let (edge1, edge2) = (b - a, c - a);
+        let p = self.direction.cross(edge2);
+        // Positive where the ray meets the counterclockwise side, 0 where it runs along the plane.
+        let determinant = edge1.dot(p);
+        let is_drawn = sides == Sides::Both || (determinant < 0.0) == self.is_mirrored;
+        if determinant == 0.0 || !is_drawn {
+            return None;
+        }
+        let from_a = self.origin - a;
+        let q = from_a.cross(edge1);
+        let u = from_a.dot(p) / determinant;
+        let v = self.direction.dot(q) / determinant;
+        let along = edge2.dot(q) / determinant;
+        (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && along > 0.0).then_some(along)
     }
 
     fn hit_triangles(&self, positions: &[Vec3], indices: &[u32], sides: Sides) -> Option<f32> {

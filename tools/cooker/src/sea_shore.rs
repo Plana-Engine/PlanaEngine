@@ -13,7 +13,7 @@ use plana_asset::source_files::SEA_SHORE_SUFFIX;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
-use plana_core::math::{Vec2, Vec3, Vec4, max, min, smoothstep};
+use plana_core::math::{FloatExt, Vec2, Vec3, Vec4};
 use plana_core::reader::read_object;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::read_file;
@@ -53,7 +53,7 @@ type NearestFirst = BinaryHeap<Reverse<QueuedCell>>;
 fn wave_speed_mps(depth_m: f32) -> f32 {
     const GRAVITY_MPS2: f32 = 9.81;
     const LEAST_DEPTH_M: f32 = 0.03; // a wave would never get to water without depth
-    (GRAVITY_MPS2 * max(depth_m, LEAST_DEPTH_M)).sqrt()
+    (GRAVITY_MPS2 * depth_m.max(LEAST_DEPTH_M)).sqrt()
 }
 
 /// The beach at one height of the sea.
@@ -150,7 +150,7 @@ impl<'a> ShoreAtLevel<'a> {
             .ground_heights_m
             .iter()
             .copied()
-            .reduce(min)
+            .reduce(f32::min)
             .unwrap_or(0.0);
         let open_speed = wave_speed_mps(self.level_m - lowest);
         for cell in 0..self.times_sec.len() as u32 {
@@ -196,7 +196,7 @@ impl<'a> ShoreAtLevel<'a> {
     fn time_through(&self, cell: u32) -> f32 {
         let mut earliest = [UNREACHED; 2];
         for (neighbor, side) in self.neighbors(cell, 4) {
-            earliest[side / 2] = min(earliest[side / 2], self.times_sec[neighbor as usize]);
+            earliest[side / 2] = earliest[side / 2].min(self.times_sec[neighbor as usize]);
         }
         let crossing_sec = self.cell_size_m / wave_speed_mps(self.depth_m(cell));
         let (first, second) = if earliest[1] < earliest[0] {
@@ -228,20 +228,19 @@ impl<'a> ShoreAtLevel<'a> {
             return Vec2::ZERO;
         }
         let direction = growth / length;
-        direction * smoothstep(-0.2, 0.6, direction.dot(self.wave_direction))
+        direction * direction.dot(self.wave_direction).smoothstep(-0.2, 0.6)
     }
 
     /// From the ground around the cell, wide enough to pass over single stones.
     fn find_beach_slope(&self, cell: u32) -> f32 {
         const REACH_M: f32 = 2.0;
-        let reach = max((REACH_M / self.cell_size_m).round() as u32, 1);
+        let reach = ((REACH_M / self.cell_size_m).round() as u32).max(1);
         let (x, z) = (cell % self.count_x, cell / self.count_x);
-        let columns = [x - min(x, reach), min(x + reach, self.count_x - 1)];
-        let rows = [z - min(z, reach), min(z + reach, self.count_z - 1)];
+        let columns = [x - x.min(reach), (x + reach).min(self.count_x - 1)];
+        let rows = [z - z.min(reach), (z + reach).min(self.count_z - 1)];
         let ground = &self.map.ground_heights_m;
         let climb = |from: u32, to: u32, cells: u32| {
-            (ground[to as usize] - ground[from as usize])
-                / (max(cells, 1) as f32 * self.cell_size_m)
+            (ground[to as usize] - ground[from as usize]) / (cells.max(1) as f32 * self.cell_size_m)
         };
         let row_start = z * self.count_x;
         let slope = Vec2::new(
@@ -402,7 +401,7 @@ pub fn bake_sea_shore(
         bail!("there are more than 64 levels; raise LevelStepM");
     }
     let grounds = &terrain.ground_heights_m;
-    let lowest_ground_m = grounds.iter().flatten().copied().fold(f32::MAX, min);
+    let lowest_ground_m = grounds.iter().flatten().copied().fold(f32::MAX, f32::min);
     let mut map = SeaShoreMap {
         header: SeaShoreHeader {
             cell_count_x: terrain.cell_count_x,
@@ -434,7 +433,7 @@ pub fn bake_sea_shore(
             **ground_m >= description.lowest_level_m && arrival.beach_slope > 0.0
         })
         .map(|(_, arrival)| arrival.time_sec)
-        .fold(f32::MAX, min);
+        .fold(f32::MAX, f32::min);
     if earliest_shore_sec == f32::MAX {
         bail!(
             "no wave gets to a shore; check WaveDirectionXz, the levels and that the terrain reaches into the sea"

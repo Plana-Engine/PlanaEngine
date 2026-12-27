@@ -3,7 +3,7 @@
 
 use plana_core::angle::Degrees;
 use plana_core::asset_path::{ScenePath, UiScreenPath};
-use plana_core::math::{Vec3, WorldPosition, mix, rotation_facing};
+use plana_core::math::{Vec3, WorldPosition, rotation_facing};
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::game_state::SceneLoadRequest;
 use plana_gameplay::ui::OpenScreenRequest;
@@ -91,8 +91,8 @@ impl CameraShot {
         let sway = wobble(self.age_sec, HANDHELD_HZ) * self.handheld_m;
         let jolt = wobble(self.age_sec, SHAKE_HZ) * shake_m;
         let progress = self.progress();
-        let here = mix(self.from_m, self.to_m, progress) + sway * 0.75 + jolt * 0.6;
-        let look_at = mix(self.look_from_m, self.look_to_m, progress);
+        let here = self.from_m.lerp(self.to_m, progress) + sway * 0.75 + jolt * 0.6;
+        let look_at = self.look_from_m.lerp(self.look_to_m, progress);
         let aim = look_at + (sway + jolt) * ((look_at - here).length() * AIM_SWAY_PER_METER);
         (here, aim)
     }
@@ -128,7 +128,7 @@ fn direct_camera(
         place.rotation = rotation_facing(aim - here);
     });
     if let Some(lens) = lens {
-        lens.fov_y_deg = mix(shot.fov_from_deg, shot.fov_to_deg, shot.progress());
+        lens.fov_y_deg = shot.fov_from_deg.lerp(shot.fov_to_deg, shot.progress());
     }
     if let Some(focus) = focus {
         focus.focus_distance_m = shot.focus_distance_m;

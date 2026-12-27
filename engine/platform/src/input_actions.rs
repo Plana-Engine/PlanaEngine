@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
-use plana_core::math::{self, Vec2, Vec3, WorldPosition};
+use plana_core::math::{Vec2, Vec3, WorldPosition};
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue, enum_schema};
 use plana_core::string_id::StringId;
 use plana_core::{NamedEnum, Reflect, bail, json_object};
@@ -252,7 +252,7 @@ fn longer(best: Vec2, offered: Vec2) -> Vec2 {
 
 /// A raw stick position without its dead zones, bent by the response curve.
 pub fn shape_stick(raw: Vec2, radial_deadzone: f32, axial_deadzone: f32, exponent: f32) -> Vec2 {
-    let axial = math::clamp(axial_deadzone, 0.0, 0.50);
+    let axial = axial_deadzone.clamp(0.0, 0.50);
     let without_axial = |raw: f32| {
         let pushed = raw.abs().min(1.0);
         if pushed <= axial {
@@ -263,21 +263,17 @@ pub fn shape_stick(raw: Vec2, radial_deadzone: f32, axial_deadzone: f32, exponen
     };
     let stick = Vec2::new(without_axial(raw.x), without_axial(raw.y));
     let magnitude = stick.length();
-    let radial = math::clamp(radial_deadzone, 0.0, 0.85);
+    let radial = radial_deadzone.clamp(0.0, 0.85);
     if magnitude <= radial || magnitude <= 1e-6 {
         return Vec2::ZERO;
     }
-    let rescaled = math::clamp((magnitude - radial) / (1.0 - radial), 0.0, 1.0);
-    stick / magnitude * rescaled.powf(math::clamp(exponent, 0.25, 4.0))
+    let rescaled = ((magnitude - radial) / (1.0 - radial)).clamp(0.0, 1.0);
+    stick / magnitude * rescaled.powf(exponent.clamp(0.25, 4.0))
 }
 
 pub fn shape_trigger(raw: f32, deadzone: f32) -> f32 {
-    let deadzone = math::clamp(deadzone, 0.0, 0.85);
-    math::clamp(
-        (math::clamp(raw, 0.0, 1.0) - deadzone) / (1.0 - deadzone),
-        0.0,
-        1.0,
-    )
+    let deadzone = deadzone.clamp(0.0, 0.85);
+    ((raw.clamp(0.0, 1.0) - deadzone) / (1.0 - deadzone)).clamp(0.0, 1.0)
 }
 
 impl GamepadCurveParams {
@@ -374,7 +370,7 @@ impl GamepadCurveParams {
         };
         let mut value = 0.0_f32;
         let mut offer = |offered: f32| {
-            let in_range = math::clamp(offered, axis.min_value, axis.max_value);
+            let in_range = offered.clamp(axis.min_value, axis.max_value);
             if in_range.abs() > value.abs() {
                 value = in_range;
             }
@@ -586,7 +582,7 @@ impl InputBindingsParams {
         let Some((name, axis)) = found else {
             return Err(self.unknown("axis", axis_name, |context| context.axes.keys().collect()));
         };
-        let value = math::clamp(value, axis.min_value, axis.max_value);
+        let value = value.clamp(axis.min_value, axis.max_value);
         if value.abs() < 1e-6 {
             return Ok(name);
         }

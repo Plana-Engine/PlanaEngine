@@ -4,7 +4,7 @@ use std::f32::consts::PI;
 
 use plana_asset::skeleton::Skeleton;
 use plana_asset::spring_bones::{Spring, SpringBoneSet, SpringJoint, Swing};
-use plana_core::math::{Mat4, Vec3, mix, safe_normalize};
+use plana_core::math::{Mat4, Vec3, safe_normalize};
 
 pub(crate) const MIN_BONE_LENGTH: f32 = 1e-6;
 
@@ -461,7 +461,7 @@ impl<'a> RigBuilder<'a> {
                 .sort_by_key(|known| driver_of[known.collider as usize].is_none());
             for known in &mut sim.collider_refs {
                 let collider = &bind_colliders[known.collider as usize];
-                let nearest = mix(head, tail, collider.closest_share_of_bone(head, tail));
+                let nearest = head.lerp(tail, collider.closest_share_of_bone(head, tail));
                 known.allowance = (sim.swing.hit_radius - collider.distance(nearest)).max(0.0);
             }
         }

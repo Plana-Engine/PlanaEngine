@@ -2,9 +2,9 @@
 
 use plana_agent::unsaved::{UnsavedWork, WorkLostBy};
 use plana_core::error::Result;
+use plana_core::hash::hash_bytes64;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::uuid::hash_bytes64;
 use plana_platform::files::Files as _;
 
 use crate::content_kind::describe_file_name;

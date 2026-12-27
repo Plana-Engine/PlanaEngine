@@ -2,7 +2,7 @@
 
 use std::mem::take;
 
-use plana_core::math::{Vec3, mix, smoothstep, wrap_signed_rad, yaw_rad_of, yaw_rad_of_xz};
+use plana_core::math::{FloatExt, wrap_signed_rad, yaw_rad_of_xz};
 
 use crate::clips::ClipRef;
 use crate::components::Posture;
@@ -96,7 +96,7 @@ impl<'a> Turning<'a> {
 
     fn is_over(&self, item: &WorkItem, turn: &Turn) -> bool {
         let settings = self.settings();
-        let wanted_yaw_rad = entity_yaw_rad(item) + yaw_rad_of_xz(item.input.local_move_input);
+        let wanted_yaw_rad = item.place.yaw_rad() + yaw_rad_of_xz(item.input.local_move_input);
         let error_rad = wrap_signed_rad(wanted_yaw_rad - turn.start_yaw_rad - turn.turn_yaw_rad);
         !asks_to_move(item)
             || error_rad.abs() > settings.cancel_angle_deg.0.to_radians()
@@ -154,7 +154,7 @@ impl<'a> Turning<'a> {
             clip,
             clip_start_sec,
             elapsed_sec: 0.0,
-            start_yaw_rad: entity_yaw_rad(item),
+            start_yaw_rad: item.place.yaw_rad(),
             turn_yaw_rad,
         })
     }
@@ -200,10 +200,6 @@ fn sign(turn_rad: f32) -> f32 {
     if turn_rad >= 0.0 { 1.0 } else { -1.0 }
 }
 
-fn entity_yaw_rad(item: &WorkItem) -> f32 {
-    yaw_rad_of(item.place.rotation * Vec3::NEG_Z)
-}
-
 pub fn update_turn_around(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let can_turn = !item.run.pending_inertialization && knows_shown_motion(item);
     let Some(turning) = Turning::of(item).filter(|_| can_turn) else {
@@ -247,9 +243,9 @@ pub(crate) fn apply_turn_around_pose(item: &mut WorkItem, scratch: &mut WorkerSc
         TurnAroundState::None => return,
         TurnAroundState::Turning(turn) => turn,
         TurnAroundState::Ended { since_sec } => {
-            let returned = smoothstep(0.0, settings.stride_return_sec, since_sec);
+            let returned = since_sec.smoothstep(0.0, settings.stride_return_sec);
             let speed_mps = &mut item.run.pose_output.clip_speed_mps;
-            *speed_mps = mix(item.input.locomotion_speed_mps, *speed_mps, returned);
+            *speed_mps = item.input.locomotion_speed_mps.lerp(*speed_mps, returned);
             return;
         }
     };
@@ -263,7 +259,7 @@ pub(crate) fn apply_turn_around_pose(item: &mut WorkItem, scratch: &mut WorkerSc
     let clip_turn_rad = continuous_turn_rad(end_yaw_rad, start_yaw_rad, sign);
     let turned_rad = continuous_turn_rad(now_yaw_rad, start_yaw_rad, sign);
     let progress = turned_rad / (sign * (sign * clip_turn_rad).max(0.5));
-    let facing_yaw_rad = turn.start_yaw_rad + turn.turn_yaw_rad * progress - entity_yaw_rad(item);
+    let facing_yaw_rad = turn.start_yaw_rad + turn.turn_yaw_rad * progress - item.place.yaw_rad();
     let mut pose = take(&mut item.mesh_run.local_poses);
     turning.sample(item, clip, time_sec, facing_yaw_rad, &mut pose, scratch);
     item.mesh_run.local_poses = pose;

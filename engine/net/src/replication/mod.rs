@@ -9,7 +9,6 @@ use std::rc::Rc;
 
 use plana_core::asset_path::PrefabPath;
 use plana_core::bits::{BitReader, BitWriter, bits_for};
-use plana_core::hash::FastMap;
 use plana_core::uuid::Uuid;
 use plana_world::components::{NET_WRITE, Replicated, Transform};
 use plana_world::entity::EntityId;
@@ -17,6 +16,7 @@ use plana_world::pool::AnyPool;
 use plana_world::prefab::{PendingSpawn, Prefab, SpawnOptions};
 use plana_world::world::entities::HOST_PEER;
 use plana_world::world::{LastValues, PeerEdit, PeerValue, World};
+use rustc_hash::FxHashMap;
 
 use crate::connection::{Connection, MAX_STATE_BYTES, ReceivedState, StateDelivery};
 use crate::replicated_types::{Group, GroupKind, ReplicatedTypes};
@@ -63,10 +63,10 @@ pub struct WorldReplication {
     local_peer: u32,
     items: BTreeMap<u32, SharedItem>,
     /// Of the entities, and under `None` of the game resources.
-    net_ids: FastMap<Option<Uuid>, u32>,
+    net_ids: FxHashMap<Option<Uuid>, u32>,
     next_net_id: u32,
     /// On a machine that joined: the entities the host handed to it, with the number of the hand-over.
-    handed_over: FastMap<Uuid, u32>,
+    handed_over: FxHashMap<Uuid, u32>,
     peers: BTreeMap<u32, PeerLink>,
     /// Of the entities that were despawned here since the last `collect`.
     ended: Vec<LastValues>,
@@ -83,9 +83,9 @@ impl WorldReplication {
             scene_serial,
             local_peer: world.entities().local_peer(),
             items: BTreeMap::new(),
-            net_ids: FastMap::default(),
+            net_ids: FxHashMap::default(),
             next_net_id: 1,
-            handed_over: FastMap::default(),
+            handed_over: FxHashMap::default(),
             peers: BTreeMap::new(),
             ended: Vec::new(),
             reported: BTreeSet::new(),

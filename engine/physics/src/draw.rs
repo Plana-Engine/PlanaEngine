@@ -2,7 +2,7 @@
 
 use std::f32::consts::TAU;
 
-use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
+use plana_core::math::{Quat, Vec3, Vec4, WorldPosition, shortest_arc_rotation};
 use plana_world::debug_draw::{DebugDraw, DebugDrawParams, LineStyle};
 use plana_world::world::params::{Res, Srv, SrvMut};
 use rapier3d_f64::prelude::{Collider, TypedShape, Vector};
@@ -97,7 +97,7 @@ impl Pen<'_> {
                     position_of(middle),
                     capsule.radius as f32,
                     capsule.half_height() as f32,
-                    rotation * plana_core::math::shortest_arc_rotation(Vec3::Y, along),
+                    rotation * shortest_arc_rotation(Vec3::Y, along),
                     style,
                 );
             }

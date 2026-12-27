@@ -3,7 +3,6 @@
 use plana_core::asset_path::SoundCuePath;
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::hash::FastMap;
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Vec2, WorldPosition};
 use plana_core::string_id::StringId;
@@ -11,6 +10,7 @@ use plana_core::ui_control::{UiControlValue, UiRowPlace};
 use plana_core::ui_draw::UiDrawList;
 use plana_world::Resource;
 use plana_world::entity::{EntityId, EntityRef};
+use rustc_hash::FxHashMap;
 
 use crate::UiKey;
 
@@ -218,7 +218,7 @@ pub struct UiDrawOutput {
     pub draw_list: UiDrawList,
 }
 
-pub type UiStrings = FastMap<StringId, String>;
+pub type UiStrings = FxHashMap<StringId, String>;
 
 #[derive(Clone, Debug, Default, Resource)]
 #[resource(key = UiKey)]
@@ -256,7 +256,7 @@ pub struct UiLocale {
 #[resource(key = UiKey)]
 pub(crate) struct NodeTree {
     pub roots: Vec<EntityId>,
-    children: FastMap<EntityId, Vec<EntityId>>,
+    children: FxHashMap<EntityId, Vec<EntityId>>,
 }
 
 impl NodeTree {
@@ -280,4 +280,4 @@ impl NodeTree {
 /// Where each entity of the open screens stands in its screen file.
 #[derive(Clone, Debug, Default, Resource)]
 #[resource(key = UiKey)]
-pub(crate) struct FileOrder(pub FastMap<EntityId, usize>);
+pub(crate) struct FileOrder(pub FxHashMap<EntityId, usize>);

@@ -2,6 +2,9 @@ use std::cell::Cell;
 use std::fmt;
 use std::hash::{BuildHasher, RandomState};
 
+use crate::hash::hash_string64;
+use crate::random::RandomStream;
+
 thread_local! {
     static REPEATED: Cell<Option<u64>> = const { Cell::new(None) };
 }
@@ -10,26 +13,6 @@ thread_local! {
 pub struct Uuid {
     pub high: u64,
     pub low: u64,
-}
-
-pub fn hash_string64(text: &str) -> u64 {
-    hash_bytes64(text.as_bytes())
-}
-
-/// The same for the same bytes on every machine, so files may hold it.
-pub fn hash_bytes64(bytes: &[u8]) -> u64 {
-    bytes
-        .iter()
-        .fold(14_695_981_039_346_656_037, |hash, &byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(1_099_511_628_211)
-        })
-}
-
-fn split_mix64(state: u64) -> u64 {
-    let mut z = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
 }
 
 impl Uuid {
@@ -55,7 +38,10 @@ impl Uuid {
         let (left, right) = ROUND_KEYS
             .iter()
             .fold((seed, counter), |(left, right), round_key| {
-                (right, left ^ split_mix64(right ^ round_key))
+                (
+                    right,
+                    left ^ RandomStream::new(right ^ round_key).next_u64(),
+                )
             });
         Self::with_version(4, left, right)
     }
@@ -104,7 +90,8 @@ impl Uuid {
         let low = name
             .bytes()
             .fold(0xCBF2_9CE4_8422_2325 ^ name.len() as u64, |low, byte| {
-                split_mix64(low ^ u64::from(byte).wrapping_add(0x9E37_79B9_7F4A_7C15))
+                RandomStream::new(low ^ u64::from(byte).wrapping_add(0x9E37_79B9_7F4A_7C15))
+                    .next_u64()
             });
         Self::with_version(5, high, low)
     }

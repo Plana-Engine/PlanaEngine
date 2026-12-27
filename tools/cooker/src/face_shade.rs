@@ -4,7 +4,7 @@
 
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::math::{Vec2, Vec3, lerp, max, min};
+use plana_core::math::{FloatExt, Vec2, Vec3};
 
 use crate::face_landmarks::FaceLandmarks;
 use crate::texel_positions::{UvVertex, find_texel_positions, pad_islands};
@@ -94,7 +94,7 @@ const SHADE_SHAPES: [ShadeShape; 12] = [
 /// Above zero on the lit side of the edge of the shade, which is a smooth curve through its points.
 fn distance_from_edge(edge: &[f32; 11], point: Vec2) -> f32 {
     let slope = |index: usize| {
-        let (above, below) = (index.saturating_sub(1), min(index + 1, edge.len() - 1));
+        let (above, below) = (index.saturating_sub(1), (index + 1).min(edge.len() - 1));
         (edge[below] - edge[above]) / (EDGE_HEIGHTS[below] - EDGE_HEIGHTS[above])
     };
     let height = point.y.clamp(EDGE_HEIGHTS[10], EDGE_HEIGHTS[0]);
@@ -110,7 +110,7 @@ fn distance_from_edge(edge: &[f32; 11], point: Vec2) -> f32 {
         + (t3 - 2.0 * t2 + t) * span * slope(upper)
         + (3.0 * t2 - 2.0 * t3) * edge[upper + 1]
         + (t3 - t2) * span * slope(upper + 1);
-    let lean = lerp(slope(upper), slope(upper + 1), t);
+    let lean = slope(upper).lerp(slope(upper + 1), t);
     (point.x - x) / (1.0 + lean * lean).sqrt()
 }
 
@@ -122,7 +122,7 @@ fn distance_inside(polygon: &[Vec2], point: Vec2) -> f32 {
         let side = polygon[(index + 1) % polygon.len()] - from;
         let offset = point - from;
         let along = (offset.dot(side) / side.dot(side)).clamp(0.0, 1.0);
-        nearest = min(nearest, (offset - side * along).length());
+        nearest = nearest.min((offset - side * along).length());
         let crosses = (from.y > point.y) != (from.y + side.y > point.y);
         if crosses && point.x < from.x + side.x * (point.y - from.y) / side.y {
             is_inside = !is_inside;
@@ -177,10 +177,10 @@ impl AverageFaceShade {
         let shape = &SHADE_SHAPES[index];
         let mut light = distance_from_edge(&shape.edge, point);
         if let Some(nose_shade) = &shape.nose_shade {
-            light = min(light, -distance_inside(nose_shade, point));
+            light = light.min(-distance_inside(nose_shade, point));
         }
         if shape.cheek.is_some() {
-            light = max(light, distance_inside(&self.cheek_outlines[index], point));
+            light = light.max(distance_inside(&self.cheek_outlines[index], point));
         }
         light
     }
@@ -191,10 +191,10 @@ impl AverageFaceShade {
         for index in 1..SHADE_SHAPES.len() {
             let light = self.light_at(index, point);
             if light <= 0.0 {
-                let before = max(before, 0.0);
+                let before = before.max(0.0);
                 let ratio = before / (before - light + 1e-4);
                 let [from, to] = [index - 1, index].map(|index| SHADE_SHAPES[index].light_deg);
-                return lerp(from, to, ratio);
+                return from.lerp(to, ratio);
             }
             before = light;
         }
@@ -219,7 +219,7 @@ impl FaceFit {
             .flatten()
             .filter(|position_m| from_nose_m(position_m).abs() < eye_to_nose_m * 0.25)
             .map(|position_m| position_m.dot(Vec3::NEG_Z))
-            .reduce(max)?;
+            .reduce(f32::max)?;
         Some(Self {
             landmarks,
             half_width_m: landmarks.eye_side_m * AVERAGE_HALF_WIDTH / AVERAGE_EYE_SIDE,
@@ -233,7 +233,7 @@ impl FaceFit {
         let scale = AVERAGE_HALF_WIDTH / self.half_width_m;
         let toward_light = -position_m.dot(Vec3::X) * scale;
         let behind_nose = (self.nose_forward_m - position_m.dot(Vec3::NEG_Z)) * scale;
-        let around_side = max(behind_nose - CHEEK_BEHIND_NOSE, 0.0)
+        let around_side = (behind_nose - CHEEK_BEHIND_NOSE).max(0.0)
             * ((toward_light.abs() - 40.0) / 12.0).clamp(0.0, 1.0);
         Vec2::new(
             toward_light + around_side.copysign(toward_light),

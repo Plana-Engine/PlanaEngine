@@ -201,6 +201,13 @@ impl Runtime {
         (size.x as u32, size.y as u32)
     }
 
+    /// For after an edit, which reflections do not notice themselves.
+    pub fn recapture_reflections(&mut self) {
+        if let Some(graphics) = &mut self.graphics {
+            graphics.renderer.recapture_reflection_probes();
+        }
+    }
+
     /// Pictures outline them from now on.
     pub fn outline_entities(&mut self, entities: &[EntityId]) {
         if let Some(graphics) = &mut self.graphics {

@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use plana_core::bytes::to_hex;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use sha2::{Digest as _, Sha256};
 use ureq::http::Response;
@@ -130,7 +131,7 @@ pub fn download(
 
 /// In lowercase hex digits.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    hex(&Sha256::digest(bytes))
+    to_hex(&Sha256::digest(bytes))
 }
 
 pub fn sha256_hex_of_file(path: &Path) -> Result<String> {
@@ -146,17 +147,10 @@ pub fn sha256_hex_of_file(path: &Path) -> Result<String> {
     loop {
         let size = file.read(&mut buffer).map_err(failed)?;
         if size == 0 {
-            return Ok(hex(&hash.finalize()));
+            return Ok(to_hex(&hash.finalize()));
         }
         hash.update(&buffer[..size]);
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    let digits = bytes.iter().flat_map(|byte| [byte >> 4, byte & 15]);
-    digits
-        .filter_map(|digit| char::from_digit(digit.into(), 16))
-        .collect()
 }
 
 /// Unpacks a `.tar.gz` or a `.zip` into `folder`, which is emptied first. `Cancelled` once `stop` is set, which leaves

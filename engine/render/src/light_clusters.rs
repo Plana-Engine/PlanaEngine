@@ -1,7 +1,7 @@
 //! Which lights and decals reach each part of the view, so that a pixel looks only at those near it. The view is cut
 //! into tiles across the picture and into slices of growing depth.
 
-use plana_core::math::{self, Vec2, Vec3};
+use plana_core::math::{Vec2, Vec3};
 
 use crate::camera::{Camera, ViewShape};
 
@@ -208,8 +208,8 @@ impl Clusters {
 
     pub fn build<S: ClusterShape>(&mut self, view: &ClusterView, shapes: &[S]) {
         let grid = self.grid;
-        let near_m = math::max(view.near_plane_m, 1.0e-3);
-        let far_m = math::max(view.far_plane_m, near_m * 1.01);
+        let near_m = view.near_plane_m.max(1.0e-3);
+        let far_m = view.far_plane_m.max(near_m * 1.01);
         let slices = grid.slices as f32;
         let log_range = (far_m / near_m).ln();
         self.z_scale = slices / log_range;
@@ -241,7 +241,7 @@ impl Clusters {
     }
 
     fn slice_of(&self, depth: f32) -> u32 {
-        let slice = math::max(depth, 1.0e-4).ln() * self.z_scale + self.z_bias;
+        let slice = depth.max(1.0e-4).ln() * self.z_scale + self.z_bias;
         (slice.max(0.0) as u32).min(self.grid.slices - 1)
     }
 

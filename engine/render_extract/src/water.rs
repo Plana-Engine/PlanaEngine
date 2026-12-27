@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use plana_asset::water_flow::RiverBanks;
-use plana_core::math::{Vec3, lerp, mix};
+use plana_core::math::{FloatExt, Vec3};
 use plana_core::string_id::StringId;
 use plana_render::scene::{
     Decal, ObjectShape, RenderScene, SceneObject, Sea as RenderSea, SeaPatch, SeaPoint,
@@ -121,10 +121,10 @@ fn blend_patches(before: Option<&SeaSurface>, now: &SeaSurface, alpha: f32) -> [
         let (before, now) = (&from.patches[index], &now.patches[index]);
         let points = before.points.iter().zip(&now.points);
         let points = points.map(|(before, now)| SeaPoint {
-            offset_m: mix(before.offset_m, now.offset_m, alpha),
-            velocity_mps: mix(before.velocity_mps, now.velocity_mps, alpha),
-            slope: mix(before.slope, now.slope, alpha),
-            foam: lerp(before.foam, now.foam, alpha),
+            offset_m: before.offset_m.lerp(now.offset_m, alpha),
+            velocity_mps: before.velocity_mps.lerp(now.velocity_mps, alpha),
+            slope: before.slope.lerp(now.slope, alpha),
+            foam: before.foam.lerp(now.foam, alpha),
         });
         SeaPatch {
             size_m: now.size_m,

@@ -6,11 +6,11 @@ pub mod timed_effects;
 
 use std::f32::consts::TAU;
 
-use plana_core::math::{self, Vec3};
+use plana_core::math::{FloatExt, Vec3};
 
 /// 0 below 0, 1 above 1 and an eased curve between.
 fn smooth_ramp(value: f32) -> f32 {
-    math::smoothstep(0.0, 1.0, value)
+    value.smoothstep(0.0, 1.0)
 }
 
 /// A repeatable, uneven swing between about -1 and 1 on each axis: wind, a hand-held camera, a jolt.

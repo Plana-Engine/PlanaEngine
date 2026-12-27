@@ -99,13 +99,6 @@ pub fn split_unit(field_name: &str) -> (String, String) {
     (name.to_owned(), format!("{upper}/{sign}"))
 }
 
-pub(crate) fn is_whole(kind: FieldKind) -> bool {
-    use FieldKind as K;
-    matches!(kind, K::I32 | K::U32 | K::I64 | K::U64)
-}
-pub(crate) fn is_number(kind: FieldKind) -> bool {
-    is_whole(kind) || matches!(kind, FieldKind::F32 | FieldKind::F64)
-}
 /// How many numbers the field's row shows side by side; 0 for a field that is no vector.
 pub(crate) fn vector_size(kind: FieldKind) -> usize {
     use FieldKind as K;
@@ -121,7 +114,7 @@ fn is_angle(field: &FieldInfo) -> bool {
 }
 /// How much the Up and Down keys change a number.
 pub(crate) fn key_step(field: &FieldInfo) -> f64 {
-    if is_whole(field.kind) || is_angle(field) {
+    if field.kind.is_whole_number() || is_angle(field) {
         1.0
     } else {
         0.1
@@ -153,7 +146,7 @@ pub(crate) fn typed_limits(field: &FieldInfo) -> Limits {
 
 /// The number as the field's kind holds it: whole kinds round, and a number outside the field's limits is refused.
 pub(crate) fn number_value(field: &FieldInfo, number: f64) -> Option<Json> {
-    let number = if is_whole(field.kind) {
+    let number = if field.kind.is_whole_number() {
         number.round()
     } else {
         number

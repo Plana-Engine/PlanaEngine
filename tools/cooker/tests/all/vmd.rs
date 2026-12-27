@@ -224,7 +224,7 @@ fn sample(clip: &AnimationClip, property: TargetProperty, target: &str, time_sec
     }
     if property == TargetProperty::Rotation {
         let quat = |key: &[f32]| Quat::from_array(key.try_into().unwrap());
-        let turned = plana_core::math::slerp_shortest(quat(from), quat(to), share);
+        let turned = quat(from).slerp(quat(to), share);
         return turned.to_array().to_vec();
     }
     let mixed = from.iter().zip(to);

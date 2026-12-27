@@ -2,17 +2,17 @@
 
 use std::any::TypeId;
 
-use plana_core::hash::FastMap;
+use rustc_hash::FxHashMap;
 
 pub(crate) struct Table<A: ?Sized> {
-    places: FastMap<TypeId, usize>,
+    places: FxHashMap<TypeId, usize>,
     items: Vec<Option<Box<A>>>,
 }
 
 impl<A: ?Sized> Default for Table<A> {
     fn default() -> Self {
         Self {
-            places: FastMap::default(),
+            places: FxHashMap::default(),
             items: Vec::new(),
         }
     }
@@ -88,7 +88,7 @@ enum Slot<'w, A: ?Sized> {
 
 /// The items of a table, each lent once to write or any number of times to read.
 pub(crate) struct Loans<'w, A: ?Sized> {
-    places: &'w FastMap<TypeId, usize>,
+    places: &'w FxHashMap<TypeId, usize>,
     slots: Vec<Slot<'w, A>>,
 }
 

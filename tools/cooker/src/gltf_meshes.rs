@@ -18,7 +18,7 @@ use crate::vrm::{VrmMetadata, find_bound_mesh};
 use plana_asset::humanoid::ExpressionPreset;
 use plana_core::bail;
 use plana_core::error::Result;
-use plana_core::math::{Mat3, Mat4, Vec2, Vec3, max, min, safe_normalize};
+use plana_core::math::{Mat3, Mat4, Vec2, Vec3, safe_normalize};
 use plana_core::uuid::Uuid;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,7 +43,7 @@ fn texels_of(image: &DecodedImage) -> Option<&[u8]> {
 fn texel_at(image: &DecodedImage, texels: &[u8], uv: Vec2) -> [u8; 4] {
     let wrap = |coordinate: f32, size: u32| {
         let fraction = coordinate - coordinate.floor();
-        min((fraction * size as f32) as u32, size - 1)
+        ((fraction * size as f32) as u32).min(size - 1)
     };
     let texel = (wrap(uv.y, image.height) as usize * image.width as usize
         + wrap(uv.x, image.width) as usize)
@@ -67,11 +67,11 @@ fn visit_texels(
     const THIRD: f32 = 1.0 / 3.0;
     let [a, b, c] = corners;
     let size = Vec2::new(image.width as f32, image.height as f32);
-    let longest_edge = max(
-        max(((b - a) * size).length(), ((c - a) * size).length()),
-        1.0,
-    );
-    let steps = min(longest_edge, MAX_STEPS).ceil() as u32;
+    let longest_edge = ((b - a) * size)
+        .length()
+        .max(((c - a) * size).length())
+        .max(1.0);
+    let steps = longest_edge.min(MAX_STEPS).ceil() as u32;
     for row in 0..steps {
         for column in 0..steps - row {
             let weight_b = (row as f32 + THIRD) / steps as f32;
@@ -120,7 +120,7 @@ fn pack_skin_weights(joints: [u32; 4], raw_weights: [f32; 4]) -> SkinnedVertex {
     const FULL: i32 = 65535;
     let clean = raw_weights.map(|weight| {
         if weight.is_finite() {
-            max(0.0, f64::from(weight))
+            f64::from(weight).max(0.0)
         } else {
             0.0
         }
@@ -146,7 +146,7 @@ fn pack_skin_weights(joints: [u32; 4], raw_weights: [f32; 4]) -> SkinnedVertex {
     let missing = FULL - weights.iter().map(|&weight| i32::from(weight)).sum::<i32>();
     weights[heaviest] = (i32::from(weights[heaviest]) + missing).clamp(0, FULL) as u16;
     let mut packed = SkinnedVertex {
-        joints: joints.map(|joint| min(joint, 65535) as u16),
+        joints: joints.map(|joint| joint.min(65535) as u16),
         weights,
     };
     for index in 0..4 {
