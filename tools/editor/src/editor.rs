@@ -116,8 +116,6 @@ pub struct Editor {
     next_look_sec: f64,
     kept_selection: KeptSelection,
     shortcut_repeats: Vec<ChordRepeat>,
-    /// It was open when the frame's keys came, so they are for it.
-    was_menu_open: bool,
     rest: Rest,
 }
 
@@ -157,7 +155,6 @@ impl Editor {
             next_look_sec: 0.0,
             kept_selection: KeptSelection::default(),
             shortcut_repeats: vec![ChordRepeat::default(); SHORTCUTS.len()],
-            was_menu_open: false,
             rest: Rest {
                 used_at: Instant::now(),
                 commands_run: 0,
@@ -455,8 +452,8 @@ impl Editor {
         // An edit that makes a tick crash is kept already.
         self.prepare_for_crash(commands);
         let input = &frame.devices;
-        self.was_menu_open = self.shell.is_menu_open();
-        if !self.was_menu_open {
+        self.desk.was_menu_open = self.shell.is_menu_open();
+        if !self.desk.was_menu_open {
             self.take_plain_keys(commands, frame);
         }
 
@@ -477,7 +474,7 @@ impl Editor {
             }
         }
 
-        let was_menu_open = self.was_menu_open;
+        let was_menu_open = self.desk.was_menu_open;
         let (mut cx, panels) = self.split(commands);
         let walks_rows = cx.desk.was_pressed_on_outliner
             && cx.effect.is_none()
@@ -525,7 +522,7 @@ impl Editor {
     fn run_shortcuts(&mut self, commands: &mut EditorCommands, frame: &StartedFrame) {
         let input: &InputFrame = &frame.devices;
         let typed = self.shell.typed_field();
-        let is_menu_open = self.was_menu_open;
+        let is_menu_open = self.desk.was_menu_open;
         let game_has_input = self.split(commands).0.game_has_input();
         // While the right mouse button flies the camera, the keys that move it are no shortcuts.
         let is_flying = !game_has_input && input.is_key_down(KeyCode::MouseRight);

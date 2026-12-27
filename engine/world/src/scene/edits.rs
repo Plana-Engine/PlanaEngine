@@ -335,6 +335,41 @@ impl SceneEditSet {
         self.entities.remove(&uuid);
     }
 
+    /// Drops the values of components and fields that `world` does not know: another build of the game wrote them, and
+    /// no file could take them.
+    pub fn forget_unknown_types(&mut self, world: &World) {
+        let keep_known = |component: &str, fields: &mut Json| {
+            let Some(pool) = world.pool_by_name(component) else {
+                return false;
+            };
+            let known = &pool.info().fields;
+            fields
+                .members_mut()
+                .retain(|key, _| known.iter().any(|field| field.key == key));
+            true
+        };
+        self.entities.retain(|_, edits| {
+            edits.changed_fields.retain(|component, fields| {
+                let had_fields = !fields.members().is_empty();
+                // Without a field it is a component that was added with its defaults.
+                keep_known(component, fields) && !(had_fields && fields.members().is_empty())
+            });
+            if let Some(components) = edits.spawned_entry.find_mut("Components") {
+                components
+                    .members_mut()
+                    .retain(|name, fields| keep_known(name, fields));
+            }
+            let removed = &edits.removed_components;
+            edits.recorded_at.retain(|key, _| {
+                let component = key.split('.').next().unwrap_or(key);
+                key == "name"
+                    || removed.contains(component)
+                    || world.pool_by_name(component).is_some()
+            });
+            !edits.is_empty()
+        });
+    }
+
     /// Drops what the entity's edits set to the value that `saved`, the scene as its file has it, holds already.
     pub fn forget_unchanged(&mut self, saved: &World, uuid: Uuid) {
         let (Some(edits), Some(in_file)) = (

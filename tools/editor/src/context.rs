@@ -76,6 +76,8 @@ pub struct Desk {
     pub(crate) is_pointer_down: bool,
     /// The last press of the left button was on the page of the Outliner.
     pub(crate) was_pressed_on_outliner: bool,
+    /// A menu was open when the frame's keys and clicks came, so they are for it, also when one of them closes it.
+    pub(crate) was_menu_open: bool,
     /// A person started the play that runs, not an agent.
     pub person_plays: bool,
     pub(crate) starts_paused: bool,

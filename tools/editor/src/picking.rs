@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::builtin_primitives::build_builtin_mesh;
+use plana_asset::builtin_primitives::{build_builtin_mesh, is_builtin_asset_path};
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_core::math::{Mat3, Mat4, Vec2, Vec3, Vec4, cross_triangle};
@@ -101,7 +101,7 @@ fn posed_positions(mesh: &Mesh, bones: &[Mat4]) -> Vec<Vec3> {
 
 /// A material that is not loaded yet is hit on both sides.
 fn drawn_sides(assets: &AssetManager, material: Option<&str>) -> Sides {
-    let Some(path) = material else {
+    let Some(path) = material.filter(|path| !is_builtin_asset_path(path)) else {
         return Sides::Front;
     };
     let is_one_sided = |material: &Material| material.record.double_sided == 0;

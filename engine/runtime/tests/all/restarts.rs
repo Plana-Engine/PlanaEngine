@@ -78,6 +78,24 @@ fn a_swapped_game_runs_the_new_code() {
     assert!(play.world.pool_by_name(Shield::NAME).is_some());
 }
 
+#[test]
+fn unsaved_values_of_a_component_the_new_build_lacks_do_not_block_saving() {
+    let mut play = Play::new();
+    play.swap_game(Some(Box::new(NextBuild))).unwrap();
+    let entity = play.entity(CRATE).unwrap();
+    let (world, edits) = play.world_and_edits();
+    world.insert(entity, Shield { strength: 2.0 });
+    edits.record_fields(world, entity, Shield::NAME, &["Strength"]);
+    play.edit_x(CRATE, 6.0);
+
+    let dropped = play.swap_game(Some(Box::new(ArenaGame))).unwrap();
+    assert_eq!(dropped, ["Shield: no such component in this build"]);
+    let edits = play.scene_edits().to_json().to_canonical_text();
+    assert!(!edits.contains("Shield") && edits.contains("Transform"));
+    let scene = play.scene_path().unwrap().to_owned();
+    play.save_scene(&scene).unwrap();
+}
+
 /// Two systems in a circle.
 struct BrokenBuild;
 fn first(_: Query<&Hero>) {}

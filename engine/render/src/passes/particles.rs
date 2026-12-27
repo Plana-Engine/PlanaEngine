@@ -96,7 +96,8 @@ pub struct Particles {
     slots: ParticleSlots,
     buffers: Buffers,
     frame: Option<ParticleFrame>,
-    last_particle_frame: u64,
+    /// None until the first frame, whose number is 0.
+    last_particle_frame: Option<u64>,
     has_reported_no_room: bool,
     too_large_meshes: HashSet<String>,
     live_counts: LiveCounts,
@@ -255,7 +256,7 @@ impl Particles {
                 sort_pairs: StorageBuffer::new(gpu, "particle sort pairs"),
             },
             frame: None,
-            last_particle_frame: 0,
+            last_particle_frame: None,
             has_reported_no_room: false,
             too_large_meshes: HashSet::new(),
             live_counts: LiveCounts::default(),
@@ -279,8 +280,8 @@ impl Particles {
         self.frame = None;
         self.live_counts.collect(gpu)?;
         let scene = source.scene;
-        let is_new_step = scene.particle_frame != self.last_particle_frame;
-        self.last_particle_frame = scene.particle_frame;
+        let last_frame = self.last_particle_frame.replace(scene.particle_frame);
+        let is_new_step = last_frame != Some(scene.particle_frame);
         let new_ranges = match self.slots.lay_out(gpu, &scene.particle_emitters) {
             Ok(new_ranges) => new_ranges,
             Err(error) => {

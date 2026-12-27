@@ -10,6 +10,7 @@ use plana_asset::builtin_primitives::{
     CAPSULE_MESH_PATH, CONE_MESH_PATH, CYLINDER_MESH_PATH, PLANE_MESH_PATH, RAMP_MESH_PATH,
     SPHERE_MESH_PATH,
 };
+use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -191,7 +192,8 @@ impl<'a> WorldEditor<'a> {
         self.check_no_effect_open()?;
         let mut components = match components {
             Json::Null => Json::object(),
-            given => given.clone(),
+            Json::Object(_) => components.clone(),
+            _ => bail!("'Components' must be a JSON object"),
         };
         if let Some(root) = self.runtime.find_open_prefab_root()
             && changes::sets_no_parent(&components)

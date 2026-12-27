@@ -135,6 +135,48 @@ fn a_click_selects_the_entity_drawn_there() {
 }
 
 #[test]
+fn a_click_on_a_menu_never_reaches_the_view_under_it() {
+    let mut yard = two_boxes();
+    yard.click_at(yard.at(LEFT), &[]);
+    yard.click("menu_edit");
+    // "Focus Selected", pressed and let go within one frame: the menu is closed when the view looks at the click.
+    let popup = yard.node("menu_edit_popup").min_pixels;
+    let row = popup + Vec2::new(40.0, 24.0 + 31.0 * 8.0);
+    assert_ne!(yard.node("viewport_image").min_pixels.min(row), row);
+    let mut frame = InputFrame {
+        pointer_position: Some(row),
+        ..InputFrame::default()
+    };
+    frame.keys.record(KeyCode::MouseLeft, true);
+    frame.keys.record(KeyCode::MouseLeft, false);
+    yard.commands.runtime_mut().platform().inject_input(frame);
+    yard.step(2);
+    assert!(!yard.shows("menu_edit_popup"));
+    assert_eq!(yard.selected(), [LEFT]);
+}
+
+#[test]
+fn a_click_on_a_built_in_material_looks_for_no_file() {
+    let floor = json_object! {
+        "Transform": json_object! { "Position": Json::from(vec![0.0, 0.0, 0.0]) },
+        "Mesh": mesh("engine://primitives/plane"),
+        "MaterialOverride": json_object! { "MaterialAssetPath": "engine://materials/grid" },
+    };
+    let mut yard = look_at(&scene(vec![entity(LEFT, "floor", floor)]));
+    let count_failed = |yard: &Yard| {
+        let assets = yard.commands.runtime().assets();
+        while assets.loading_count() > 0 {
+            std::thread::yield_now();
+        }
+        assets.inspect().get("FailedLoads").clone()
+    };
+    let failed = count_failed(&yard);
+    yard.click_at(yard.at(LEFT), &[]);
+    assert_eq!(yard.selected(), [LEFT]);
+    assert_eq!(count_failed(&yard), failed);
+}
+
+#[test]
 fn a_click_passes_through_the_side_of_a_surface_that_is_not_drawn() {
     let click_through = |forward_turn_deg: f64, scale_x: f64| {
         let wall = json_object! {
