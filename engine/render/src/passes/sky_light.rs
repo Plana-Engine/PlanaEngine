@@ -151,6 +151,8 @@ enum SkySource {
     Colors,
     Panorama {
         texture: u32,
+        /// A later texture may get the place of this one.
+        texture_number: u64,
         yaw_radians: f32,
     },
     Atmosphere(Atmosphere),
@@ -160,8 +162,8 @@ enum SkySource {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SkyTextures {
     pub cloud_towers: Option<u32>,
-    /// Not used where there is an atmosphere.
-    pub panorama: Option<u32>,
+    /// With its number. Not used where there is an atmosphere.
+    pub panorama: Option<(u32, u64)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -183,9 +185,10 @@ impl Sky {
                 clouds: clouds_of(scene, to_sun, textures.cloud_towers),
                 cloud_towers: textures.cloud_towers,
             })
-        } else if let Some(texture) = textures.panorama {
+        } else if let Some((texture, texture_number)) = textures.panorama {
             SkySource::Panorama {
                 texture,
+                texture_number,
                 yaw_radians: environment.sky_yaw_radians,
             }
         } else {
@@ -670,6 +673,7 @@ impl SkyLight {
             SkySource::Panorama {
                 texture,
                 yaw_radians,
+                ..
             } => (texture, yaw_radians),
             _ => (u32::MAX, 0.0),
         };
