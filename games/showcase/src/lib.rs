@@ -4,6 +4,7 @@ pub mod level_variants;
 pub mod magic_showcase;
 pub mod material_showcase;
 pub mod quit_action;
+pub mod toon_showcase;
 pub mod ui_showcase;
 pub mod view_camera;
 pub mod weather_showcase;
@@ -12,6 +13,7 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 
 use crate::magic_showcase::{film_shots, spell_cast, timed_effects};
 use crate::material_showcase::aged_units;
+use crate::toon_showcase::toon_stage;
 use crate::ui_showcase::{
     bag, report, roster, roster_stage, scan, schedule, settings_form, storage, ui_pages, workbench,
 };
@@ -29,6 +31,7 @@ impl Game for Showcase {
         view_camera::register_types(types);
         level_variants::register_types(types);
         aged_units::register_types(types);
+        toon_stage::register_types(types);
         weather_picker::register_types(types);
         spell_cast::register_types(types);
         timed_effects::register_types(types);
@@ -50,6 +53,7 @@ impl Game for Showcase {
         view_camera::add_systems(systems);
         level_variants::add_systems(systems);
         aged_units::add_systems(systems);
+        toon_stage::add_systems(systems);
         weather_picker::add_systems(systems);
         spell_cast::add_systems(systems);
         timed_effects::add_systems(systems);

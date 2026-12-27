@@ -2638,6 +2638,7 @@ version = "0.1.0"
 dependencies = [
  "log",
  "plana_anim",
+ "plana_asset",
  "plana_core",
  "plana_gameplay",
  "plana_physics",

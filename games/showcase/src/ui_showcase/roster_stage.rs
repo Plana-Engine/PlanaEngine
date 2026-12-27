@@ -68,7 +68,7 @@ pub struct HeroGreeting {
 }
 
 /// Cuts to a new hero and arrives from a little further away; a new tab moves the camera on the same stage.
-fn film_hero(
+pub(crate) fn film_hero(
     time: Res<FixedTime>,
     shown: Res<shown::Roster>,
     heroes: Query<(EntityId, &Hero)>,

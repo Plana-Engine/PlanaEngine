@@ -3,6 +3,7 @@
 mod character_window;
 mod magic_showcase;
 mod material_showcase;
+mod toon_showcase;
 mod ui_showcase;
 mod water_showcase;
 mod weather_showcase;
@@ -46,6 +47,7 @@ impl Level {
                 "models/avatar_flora/avatar_flora.vrm",
                 "models/avatar_lumen/avatar_lumen.vrm",
                 "models/avatar_mora/avatar_mora.vrm",
+                "models/toon_2a7/toon_2a7.vrm",
                 "models/water_showcase/stream_terrain.glb",
                 "water/water_showcase/stream.water.json",
             ];
