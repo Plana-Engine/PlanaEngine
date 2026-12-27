@@ -318,10 +318,12 @@ impl<T: Component> AnyPool for Pool<T> {
         let saved = (saved as &dyn Any)
             .downcast_ref::<Self>()
             .expect("a copy of the same component's pool");
+        // Copied before anything changes, as a component's own `clone` can panic: queries rely on a value for each member.
+        let values = saved.values.clone();
         let revision = self.members.revision;
         self.members = saved.members.clone();
         self.members.revision = revision + 1;
-        self.values.clone_from(&saved.values);
+        self.values = values;
         self.changes.set(self.changes.get() + 1);
     }
     fn remove(&mut self, entity: EntityId) {

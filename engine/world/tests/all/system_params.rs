@@ -18,7 +18,7 @@ use plana_world::world::params::{Res, ResMut, Sender, SrvMut, Taker, TickRandom}
 use plana_world::world::{Commands, Request, Service, TuningOwner, World};
 use plana_world::{Component, Reflect, Resource};
 
-use crate::patch;
+use crate::{Mover, RigidBody, patch};
 
 struct Counter {
     calls: Rc<Cell<u32>>,
@@ -323,4 +323,32 @@ fn a_component_and_a_resource_of_one_name_are_two_things() {
     assert_eq!(world.resource::<shown::Bag>().unwrap().count, 2);
     let written = scheduler.written_components(SystemStage::Gameplay);
     assert_eq!(written.into_iter().collect::<Vec<_>>(), ["Bag"]);
+}
+
+#[test]
+fn a_query_lends_the_values_of_all_entities_at_once() {
+    let mut world = World::new(1);
+    let entities = ["a", "b", "c"].map(|name| world.spawn(name));
+    // Not in the order of the entities, and only some of them have both.
+    for (index, speed_mps) in [(2, 3.0), (0, 1.0), (1, 2.0)] {
+        world.insert(entities[index], Mover { speed_mps });
+    }
+    world.insert(entities[1], RigidBody::default());
+
+    let mut query = world.split::<Query<(&mut Mover, Option<&mut RigidBody>)>>();
+    let mut lent: Vec<_> = query.iter_mut().collect();
+    for (mover, body) in &mut lent {
+        mover.speed_mps *= 10.0;
+        if let Some(body) = body {
+            body.mass_kg = mover.speed_mps;
+        }
+    }
+    let read: Vec<_> = lent.iter().map(|(mover, _)| mover.speed_mps).collect();
+    assert_eq!(read, [10.0, 20.0, 30.0]);
+    let (mover, body) = query.get_mut(entities[1]).unwrap();
+    mover.speed_mps += body.unwrap().mass_kg;
+    let shared: Vec<_> = query.iter().zip(&query).collect();
+    assert_eq!(shared[1].0.0.speed_mps, 40.0);
+    assert_eq!(shared[1].1.1.unwrap().mass_kg, 20.0);
+    assert!(query.get(entities[2]).unwrap().1.is_none());
 }

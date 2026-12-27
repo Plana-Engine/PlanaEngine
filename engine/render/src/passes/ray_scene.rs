@@ -5,8 +5,7 @@ use std::collections::HashMap;
 use plana_core::error::Result;
 use plana_rhi::wgpu;
 use plana_rhi::{
-    BindResource, Gpu, Pipeline, RayInstance, RayMesh, RayMeshBuild, RayMeshMotion, RayScene,
-    RayTriangles,
+    BindResource, Gpu, Pipeline, RayInstance, RayMesh, RayMeshMotion, RayScene, RayTriangles,
 };
 
 use crate::geometry::Geometry;
@@ -45,7 +44,8 @@ impl Part {
 struct KnownMesh {
     mesh: RayMesh,
     last_used_frame: u64,
-    to_build: Option<RayMeshBuild>,
+    /// It is new, or its vertices moved.
+    to_build: bool,
 }
 
 /// Characters with the same parts each take a structure of their own, as they stand in different poses.
@@ -204,11 +204,9 @@ impl SceneRays {
             .meshes
             .values_mut()
             .flat_map(|known| &mut known.meshes)
-            .filter_map(|known| Some((&mut known.mesh, known.to_build.take()?)))
+            .filter_map(|known| std::mem::take(&mut known.to_build).then_some(&mut known.mesh))
             .collect();
-        let new = to_build
-            .iter()
-            .filter(|(_, build)| *build == RayMeshBuild::New);
+        let new = to_build.iter().filter(|mesh| !mesh.is_built());
         self.built_count = new.count() as u32;
         self.scene
             .build(gpu, encoder, geometry.mesh_buffers(), to_build)
@@ -232,7 +230,7 @@ impl SceneRays {
             if deformed {
                 let first_vertices = parts.iter().map(|part| part.base_vertex as u32);
                 found.mesh.move_vertices(first_vertices);
-                found.to_build = Some(RayMeshBuild::Refit);
+                found.to_build = true;
             }
         } else {
             let triangles = parts
@@ -254,7 +252,7 @@ impl SceneRays {
             known.meshes.push(KnownMesh {
                 mesh: RayMesh::new(gpu, triangles, motion),
                 last_used_frame: self.frame,
-                to_build: Some(RayMeshBuild::New),
+                to_build: true,
             });
         }
         &known.meshes[place].mesh
