@@ -94,6 +94,8 @@ struct HostRole {
 
 struct GuestRole {
     host: ConnectionId,
+    /// `None` until the host has let this machine in.
+    peer: Option<u32>,
     scene_is_new: bool,
     missing_at_host: Vec<Uuid>,
 }
@@ -101,6 +103,22 @@ struct GuestRole {
 enum Role {
     Host(HostRole),
     Guest(GuestRole),
+}
+
+/// The scene that the host plays.
+struct HostScene {
+    /// Counts the scenes of the session from 1.
+    serial: u32,
+    path: String,
+}
+
+impl HostScene {
+    fn message(&self) -> BitWriter {
+        let mut message = wire::begin(MessageKind::Scene);
+        message.write_unsigned(self.serial.into());
+        message.write_text(&self.path);
+        message
+    }
 }
 
 /// Who is in the game, which scene everyone plays and what the machines tell each other every tick. The host makes a
@@ -112,15 +130,14 @@ pub struct Session {
     config: SessionConfig,
     connections: Connections,
     role: Role,
-    state: SessionState,
+    /// Set once it is closed.
     close_reason: Option<CloseReason>,
-    local_peer: u32,
 
     people_here: Vec<PersonId>,
     players: Vec<Player>,
 
-    scene_serial: u32,
-    scene_path: String,
+    scene: Option<HostScene>,
+    /// `None` while the scene is not loaded here.
     replication: Option<WorldReplication>,
     tick_count: u64,
 }
@@ -144,13 +161,7 @@ impl Session {
             guests: BTreeMap::new(),
             next_peer: HOST_PEER + 1,
         });
-        let mut session = Self::new(
-            config,
-            connections,
-            role,
-            SessionState::Playing,
-            people_here,
-        );
+        let mut session = Self::new(config, connections, role, people_here);
         session.update_players();
         session
     }
@@ -164,23 +175,17 @@ impl Session {
         let mut connections = Connections::new(transport, ConnectionsConfig::default());
         let role = Role::Guest(GuestRole {
             host: connections.connect(host),
+            peer: None,
             scene_is_new: false,
             missing_at_host: Vec::new(),
         });
-        Self::new(
-            config,
-            connections,
-            role,
-            SessionState::Connecting,
-            people_here,
-        )
+        Self::new(config, connections, role, people_here)
     }
 
     fn new(
         config: SessionConfig,
         connections: Connections,
         role: Role,
-        state: SessionState,
         people_here: Vec<PersonId>,
     ) -> Self {
         assert!(
@@ -192,13 +197,10 @@ impl Session {
             config,
             connections,
             role,
-            state,
             close_reason: None,
-            local_peer: HOST_PEER,
             people_here,
             players: Vec::new(),
-            scene_serial: 0,
-            scene_path: String::new(),
+            scene: None,
             replication: None,
             tick_count: 0,
         }
@@ -208,15 +210,25 @@ impl Session {
         matches!(self.role, Role::Host(_))
     }
     pub fn state(&self) -> SessionState {
-        self.state
+        if self.close_reason.is_some() {
+            return SessionState::Closed;
+        }
+        match &self.role {
+            Role::Guest(guest) if guest.peer.is_none() => SessionState::Connecting,
+            Role::Guest(_) if self.replication.is_none() => SessionState::Loading,
+            Role::Host(_) | Role::Guest(_) => SessionState::Playing,
+        }
     }
     /// Once it is closed.
     pub fn close_reason(&self) -> Option<CloseReason> {
         self.close_reason
     }
-    /// On a machine that joined: known once the host has let it in.
+    /// `HOST_PEER` as well on a machine that the host has not let in yet.
     pub fn local_peer(&self) -> u32 {
-        self.local_peer
+        match &self.role {
+            Role::Host(_) => HOST_PEER,
+            Role::Guest(guest) => guest.peer.unwrap_or(HOST_PEER),
+        }
     }
     pub fn players(&self) -> &[Player] {
         &self.players
@@ -231,7 +243,7 @@ impl Session {
     }
 
     pub fn close(&mut self, reason: CloseReason) {
-        if self.state == SessionState::Closed {
+        if self.close_reason.is_some() {
             return;
         }
         self.connections.close_all(reason);
@@ -240,14 +252,13 @@ impl Session {
         }
         self.players.clear();
         self.replication = None;
-        self.state = SessionState::Closed;
         self.close_reason = Some(reason);
     }
 
     // What arrives
 
     pub fn receive(&mut self, world: &World, now_sec: f64) {
-        if self.state == SessionState::Closed {
+        if self.close_reason.is_some() {
             return;
         }
         self.connections.receive(now_sec);
@@ -370,9 +381,8 @@ impl Session {
         welcome.write_unsigned(peer.into());
         send_message(&mut self.connections, from, &welcome);
         self.update_players();
-        if self.scene_serial != 0 {
-            let scene = self.scene_message();
-            send_message(&mut self.connections, from, &scene);
+        if let Some(scene) = &self.scene {
+            send_message(&mut self.connections, from, &scene.message());
         }
         log::info!("Peer {peer} joined with {count} player(s)");
         Some(())
@@ -386,12 +396,12 @@ impl Session {
     ) -> Option<()> {
         let serial = reader.read_unsigned()?;
         let entities = read_uuids(reader)?;
+        let current = self.scene_serial();
         let Role::Host(host) = &mut self.role else {
             return None;
         };
         let guest = host.guests.get_mut(&from)?;
         let peer = guest.peer?;
-        let current = u64::from(self.scene_serial);
         if serial != current {
             // The next scene is already on its way to it.
             return (serial < current).then_some(());
@@ -410,11 +420,13 @@ impl Session {
 
     fn take_welcome(&mut self, reader: &mut BitReader) -> Option<()> {
         let peer = u32::unpack(reader, 0.0)?;
-        if peer == HOST_PEER || self.local_peer != HOST_PEER {
+        let Role::Guest(guest) = &mut self.role else {
+            return None;
+        };
+        if peer == HOST_PEER || guest.peer.is_some() {
             return None;
         }
-        self.local_peer = peer;
-        self.state = SessionState::Loading;
+        guest.peer = Some(peer);
         Some(())
     }
 
@@ -439,26 +451,26 @@ impl Session {
     fn take_scene(&mut self, reader: &mut BitReader) -> Option<()> {
         let serial = u32::unpack(reader, 0.0)?;
         let path = String::unpack(reader, 0.0)?;
+        let current = self.scene_serial();
         let Role::Guest(guest) = &mut self.role else {
             return None;
         };
-        if self.local_peer == HOST_PEER || serial <= self.scene_serial {
+        if guest.peer.is_none() || u64::from(serial) <= current {
             return None;
         }
         guest.scene_is_new = true;
         guest.missing_at_host.clear();
-        self.scene_serial = serial;
-        self.scene_path = path;
+        self.scene = Some(HostScene { serial, path });
         self.replication = None;
-        self.state = SessionState::Loading;
         Some(())
     }
 
     fn take_missing(&mut self, reader: &mut BitReader) -> Option<()> {
         let serial = reader.read_unsigned()?;
         let entities = read_uuids(reader)?;
+        let current = self.scene_serial();
         if let Role::Guest(guest) = &mut self.role
-            && serial == u64::from(self.scene_serial)
+            && serial == current
         {
             guest.missing_at_host = entities;
         }
@@ -535,7 +547,7 @@ impl Session {
     // What is sent
 
     pub fn send(&mut self, now_sec: f64) {
-        if self.state != SessionState::Closed {
+        if self.close_reason.is_none() {
             self.connections.send(now_sec);
         }
     }
@@ -548,13 +560,6 @@ impl Session {
         let people: Vec<_> = self.people_here.iter().map(|person| person.0).collect();
         write_uuids(&mut hello, &people);
         send_message(&mut self.connections, host, &hello);
-    }
-
-    fn scene_message(&self) -> BitWriter {
-        let mut scene = wire::begin(MessageKind::Scene);
-        scene.write_unsigned(self.scene_serial.into());
-        scene.write_text(&self.scene_path);
-        scene
     }
 
     /// Lists everyone anew and tells the guests.
@@ -588,43 +593,52 @@ impl Session {
 
     // The scene and its ticks
 
+    /// 0 before the first scene.
+    fn scene_serial(&self) -> u64 {
+        self.scene.as_ref().map_or(0, |scene| scene.serial.into())
+    }
+
     /// On a machine that joined: the scene that the host plays, once for each time it has to be loaded. Load it with
     /// `World::set_local_peer(local_peer())`, then call `enter_scene`.
     pub fn take_scene_to_load(&mut self) -> Option<String> {
         let Role::Guest(guest) = &mut self.role else {
             return None;
         };
-        std::mem::take(&mut guest.scene_is_new).then(|| self.scene_path.clone())
+        let scene = self.scene.as_ref()?;
+        std::mem::take(&mut guest.scene_is_new).then(|| scene.path.clone())
     }
 
     /// Everything in the world was replaced, by this scene. The host's call makes the others load it.
     pub fn enter_scene(&mut self, world: &mut World, path: &str) {
-        if self.state == SessionState::Closed {
+        if self.close_reason.is_some() {
             return;
         }
         world.share_all_with_peers(&NET_WRITE);
         if self.is_host() {
-            self.scene_serial += 1;
-            path.clone_into(&mut self.scene_path);
+            self.scene = Some(HostScene {
+                serial: self.scene.as_ref().map_or(1, |scene| scene.serial + 1),
+                path: path.to_owned(),
+            });
         }
-        let mut replication = WorldReplication::new(world, self.scene_serial);
-        let scene = self.scene_message();
+        let Some(scene) = &self.scene else {
+            return;
+        };
+        let mut replication = WorldReplication::new(world, scene.serial);
         match &mut self.role {
             Role::Host(host) => {
                 for (&connection, guest) in &mut host.guests {
                     guest.in_scene = false;
                     if guest.peer.is_some() {
-                        send_message(&mut self.connections, connection, &scene);
+                        send_message(&mut self.connections, connection, &scene.message());
                     }
                 }
             }
             Role::Guest(guest) => {
                 replication.add_peer(HOST_PEER);
                 let mut ready = wire::begin(MessageKind::Ready);
-                ready.write_unsigned(self.scene_serial.into());
+                ready.write_unsigned(scene.serial.into());
                 write_uuids(&mut ready, &list_replicated(world));
                 send_message(&mut self.connections, guest.host, &ready);
-                self.state = SessionState::Playing;
             }
         }
         self.replication = Some(replication);
@@ -696,9 +710,9 @@ impl Session {
         });
         let mut described = json_object! {
             "Role": if self.is_host() { "Host" } else { "Client" },
-            "State": self.state.name(),
-            "LocalPeer": self.local_peer,
-            "Scene": self.scene_path.as_str(),
+            "State": self.state().name(),
+            "LocalPeer": self.local_peer(),
+            "Scene": self.scene.as_ref().map_or("", |scene| scene.path.as_str()),
             "Players": players.collect::<Vec<_>>(),
             "Connections": connections.collect::<Vec<_>>(),
         };

@@ -16,6 +16,7 @@ use crate::gpu_types::{
     INSTANCE_FLAG_PARTICLE, RAY_MASK_LIGHT_SOURCE, RAY_MASK_MOVING, RAY_MASK_SHADOW_CASTER,
     RAY_MASK_SHADOW_CASTER_NO_LIGHT_SOURCE, RAY_MASK_STATIC,
 };
+use crate::instances::Instances;
 
 const FRAMES_BEFORE_RELEASE: u64 = 60;
 /// In the shaders.
@@ -57,6 +58,7 @@ struct KnownMeshes {
 pub struct SceneRays {
     scene: RayScene,
     meshes: HashMap<Vec<Part>, KnownMeshes>,
+    geometry_revision: u64,
     frame: u64,
 }
 
@@ -92,6 +94,7 @@ impl SceneRays {
         Ok(Self {
             scene: RayScene::new(gpu)?,
             meshes: HashMap::new(),
+            geometry_revision: 0,
             frame: 0,
         })
     }
@@ -119,11 +122,11 @@ impl SceneRays {
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         geometry: &Geometry,
-        instances: &[GpuInstanceData],
+        instances: &Instances,
         hits_characters: bool,
     ) -> Result<wgpu::CommandBuffer> {
         self.frame += 1;
-        self.release_unused(gpu);
+        self.release_unused(gpu, geometry);
         let is_hit = |instance: &GpuInstanceData| {
             instance.flags & (INSTANCE_FLAG_ALPHA_BLEND | INSTANCE_FLAG_PARTICLE) == 0
                 && instance.index_count > 0
@@ -138,17 +141,17 @@ impl SceneRays {
         };
         let mut placed = Vec::new();
         let mut first_instance = 0;
-        for parts in instances.chunk_by(share_structure) {
+        for parts in instances.data.chunk_by(share_structure) {
             if is_hit(&parts[0]) {
-                let mesh = self.find_mesh(gpu, geometry, parts);
+                let mesh = self.find_mesh(gpu, parts, &instances.vertex_counts[first_instance..]);
                 placed.push(RayInstance::new(
                     rows(parts[0].camera_relative_model),
-                    first_instance,
+                    first_instance as u32,
                     ray_mask(&parts[0]),
                     mesh,
                 ));
             }
-            first_instance += parts.len() as u32;
+            first_instance += parts.len();
         }
         self.scene.place(gpu, &placed);
         let to_build = self
@@ -161,7 +164,12 @@ impl SceneRays {
             .build(gpu, encoder, geometry.mesh_buffers(), to_build)
     }
 
-    fn find_mesh(&mut self, gpu: &Gpu, geometry: &Geometry, parts: &[GpuInstanceData]) -> &RayMesh {
+    fn find_mesh(
+        &mut self,
+        gpu: &Gpu,
+        parts: &[GpuInstanceData],
+        vertex_counts: &[u32],
+    ) -> &RayMesh {
         let deformed = is_deformed(&parts[0]);
         let known = self
             .meshes
@@ -179,9 +187,10 @@ impl SceneRays {
         } else {
             let triangles = parts
                 .iter()
-                .map(|part| RayTriangles {
+                .zip(vertex_counts)
+                .map(|(part, &vertex_count)| RayTriangles {
                     first_vertex: part.base_vertex as u32,
-                    vertex_count: geometry.vertex_count() - part.base_vertex as u32,
+                    vertex_count,
                     first_index: part.first_index,
                     index_count: part.index_count,
                     opaque: part.flags & INSTANCE_FLAG_ALPHA_MASK == 0,
@@ -201,9 +210,12 @@ impl SceneRays {
         &known.meshes[place].mesh
     }
 
-    fn release_unused(&mut self, gpu: &Gpu) {
-        let is_unused =
-            |known: &mut KnownMesh| known.last_used_frame + FRAMES_BEFORE_RELEASE < self.frame;
+    fn release_unused(&mut self, gpu: &Gpu, geometry: &Geometry) {
+        let are_all_old = geometry.revision != self.geometry_revision;
+        self.geometry_revision = geometry.revision;
+        let is_unused = |known: &mut KnownMesh| {
+            are_all_old || known.last_used_frame + FRAMES_BEFORE_RELEASE < self.frame
+        };
         let mut released = Vec::new();
         self.meshes.retain(|_, known| {
             known.taken = 0;

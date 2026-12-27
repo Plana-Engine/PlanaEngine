@@ -27,6 +27,20 @@ use sender::Sender;
 /// Leaves room in a packet for what comes with it.
 const LARGEST_FAREWELL_BITS: usize = MAX_STATE_BYTES * 4;
 
+/// What to do with the fields that the owner of an entity decides.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OwnerFields {
+    Include,
+    Skip,
+}
+
+/// What to do with the entities that another machine despawned.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Leaving {
+    Despawn,
+    Keep,
+}
+
 struct PeerLink {
     sender: Sender,
     receiver: Receiver,
@@ -122,10 +136,11 @@ impl WorldReplication {
             .map(|item| item.announcement.id)
             .collect();
         for id in unseen {
-            let is_gone = find_replicated(world, id).is_none();
-            self.remove_item(id, is_gone);
-            if is_gone {
+            if find_replicated(world, id).is_none() {
+                self.end_item(id);
                 self.handed_over.remove(&id);
+            } else {
+                self.forget_item(id);
             }
         }
         self.ended.clear();
@@ -153,19 +168,22 @@ impl WorldReplication {
         self.items.insert(self.net_ids[&item.announcement.id], item);
     }
 
-    fn remove_item(&mut self, id: Uuid, entity_is_gone: bool) {
-        let Some(net_id) = self.net_ids.remove(&id) else {
-            return;
-        };
-        let Some(item) = self.items.remove(&net_id) else {
-            return;
-        };
-        if entity_is_gone {
+    fn remove_item(&mut self, id: Uuid) -> Option<(u32, SharedItem)> {
+        let net_id = self.net_ids.remove(&id)?;
+        Some((net_id, self.items.remove(&net_id)?))
+    }
+    /// The entity is gone, and the others learn that.
+    fn end_item(&mut self, id: Uuid) {
+        if let Some((net_id, item)) = self.remove_item(id) {
             let farewell = self.write_farewell(&item);
             for to in self.peers.values_mut() {
                 to.sender.remove(net_id, &farewell);
             }
-        } else {
+        }
+    }
+    /// The entity lives on, but this machine has nothing more to say about it.
+    fn forget_item(&mut self, id: Uuid) {
+        if let Some((net_id, _)) = self.remove_item(id) {
             for to in self.peers.values_mut() {
                 to.sender.forget(net_id);
             }
@@ -232,13 +250,18 @@ impl WorldReplication {
         if is_host {
             let host_moved_it = !steers && item.teleport_serial != teleport_serial;
             if is_new || item.owner.peer != owner_peer || host_moved_it {
-                self.read_fields(pools, entity, &mut item, true);
+                self.read_fields(pools, entity, &mut item, OwnerFields::Include);
                 hand_over(&self.types, &mut item, owner_peer);
             }
         } else if is_new {
             item.owner.peer = self.local_peer;
         }
-        self.read_fields(pools, entity, &mut item, steers);
+        let owner_fields = if steers {
+            OwnerFields::Include
+        } else {
+            OwnerFields::Skip
+        };
+        self.read_fields(pools, entity, &mut item, owner_fields);
         item.teleport_serial = teleport_serial;
         self.put_item(item);
     }
@@ -248,7 +271,7 @@ impl WorldReplication {
         pools: &[(&Group, &dyn AnyPool)],
         entity: EntityId,
         item: &mut SharedItem,
-        with_owner_fields: bool,
+        owner_fields: OwnerFields,
     ) {
         let bits = &mut self.scratch;
         for (group, pool) in pools {
@@ -265,7 +288,7 @@ impl WorldReplication {
             }
             for field in group.fields.clone() {
                 if let Some(index) = self.types.field(field).index
-                    && (with_owner_fields || !self.types.is_owner_decided(field))
+                    && (owner_fields == OwnerFields::Include || !self.types.is_owner_decided(field))
                 {
                     bits.clear();
                     pool.pack_field(entity, index, bits);
@@ -301,7 +324,7 @@ impl WorldReplication {
         for from in self.peers.values_mut() {
             from.receiver.advance_playback();
         }
-        self.apply_items(world, true);
+        self.apply_items(world, Leaving::Despawn);
         if world.entities().is_host() {
             world.keep_last_values(&NET_WRITE);
         } else {
@@ -312,11 +335,11 @@ impl WorldReplication {
     /// At the end of every tick, before `collect` and before anything is drawn: the rules of the game ran here too, so
     /// what they wrote into a value that another machine decides is undone.
     pub fn restore_decisions(&mut self, world: &mut World) {
-        self.apply_items(world, false);
+        self.apply_items(world, Leaving::Keep);
         self.ended.extend(world.take_last_values(&NET_WRITE));
     }
 
-    fn apply_items(&mut self, world: &mut World, despawns: bool) {
+    fn apply_items(&mut self, world: &mut World, leaving: Leaving) {
         let peers: Vec<_> = self.peers.keys().copied().collect();
         for peer in peers {
             let Some(from) = self.peers.get_mut(&peer) else {
@@ -325,7 +348,7 @@ impl WorldReplication {
             let playback_tick = from.receiver.playback_tick();
             let mut items = std::mem::take(&mut from.receiver.items);
             items.retain(|_, item| {
-                !(despawns && is_gone_now(world, item))
+                !(leaving == Leaving::Despawn && is_gone_now(world, item))
                     && self.apply_item(world, peer, playback_tick, item)
             });
             if let Some(from) = self.peers.get_mut(&peer) {
@@ -357,11 +380,11 @@ impl WorldReplication {
                 return true;
             };
             self.apply_owner(world, entity, id, item);
-            let steered_here = owner_of(world, entity) == self.local_peer;
-            self.apply_fields(world, entity, item, !steered_here);
-            if steered_here {
+            if owner_of(world, entity) == self.local_peer {
+                self.apply_fields(world, entity, item, OwnerFields::Skip);
                 item.track.clear();
             } else {
+                self.apply_fields(world, entity, item, OwnerFields::Include);
                 apply_track(world, entity, playback_tick, item);
             }
             return true;
@@ -386,7 +409,7 @@ impl WorldReplication {
                 shared.set_field(field, &received.value);
             }
         }
-        self.apply_fields(world, entity, item, true);
+        self.apply_fields(world, entity, item, OwnerFields::Include);
         apply_track(world, entity, playback_tick, item);
         if let Some(shared) = self.items.get_mut(&self.net_ids[&id]) {
             shared.teleport_serial = teleport_serial(world, entity);
@@ -412,7 +435,7 @@ impl WorldReplication {
         if let Some(shared) = world.get_mut::<Replicated>(entity) {
             shared.owner_peer = owner_peer;
         }
-        self.remove_item(id, false);
+        self.forget_item(id);
         self.handed_over.remove(&id);
         if owner_peer != self.local_peer {
             return;
@@ -436,7 +459,7 @@ impl WorldReplication {
         world: &mut World,
         entity: EntityId,
         item: &mut ReceivedItem,
-        takes_owner_fields: bool,
+        owner_fields: OwnerFields,
     ) {
         let mut scratch = std::mem::take(&mut self.scratch);
         let is_host = world.entities().is_host();
@@ -456,7 +479,7 @@ impl WorldReplication {
             for (&field, received) in item.fields.range_mut(group.fields.clone()) {
                 let known = self.types.field(field);
                 let is_decided_there = if self.types.is_owner_decided(field) {
-                    takes_owner_fields
+                    owner_fields == OwnerFields::Include
                 } else {
                     !is_host
                 };

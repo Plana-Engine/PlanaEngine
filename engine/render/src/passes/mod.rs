@@ -2,6 +2,7 @@
 
 pub mod bloom;
 pub mod culling;
+pub mod deform;
 pub mod depth_of_field;
 pub mod exposure;
 pub mod motion_blur;

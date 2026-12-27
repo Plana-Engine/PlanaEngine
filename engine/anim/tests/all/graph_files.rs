@@ -1,4 +1,5 @@
 use plana_anim::graph::{AnimationGraph, Foot, blend_space_weights};
+use plana_core::asset_path::AnimationClipPath;
 use plana_core::error::{ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::math::Vec2;
@@ -106,7 +107,11 @@ fn with(root: &str, fields: &str) -> Result<AnimationGraph> {
 fn a_graph_reads_its_motion_matching() {
     let matching = parse(MOTION_MATCHING).unwrap().motion_matching;
     assert!(matching.is_enabled());
-    assert_eq!(matching.clips, ["a/anim_X", "a/anim_Y"]);
+    let [first, second] = &matching.clips[..] else {
+        panic!("{:?}", matching.clips);
+    };
+    assert_eq!([&first.path, &second.path], ["a/anim_X", "a/anim_Y"]);
+    assert!(!first.turns && second.turns);
     assert_eq!(matching.search_interval_sec, 0.2);
     assert_eq!(matching.weights.trajectory_direction, 2.0);
     assert_eq!(matching.root_follow_half_life_sec, 0.3);
@@ -121,7 +126,6 @@ fn a_graph_reads_its_motion_matching() {
         matching.predict_from_intent && matching.gait_from_speed && matching.gait_flight_also_runs
     );
     assert_eq!(matching.min_remaining_sec, 0.3);
-    assert_eq!(matching.turn_clips, [false, true]);
     assert_eq!(matching.turn_clip_min_deg, 120.0);
     assert_eq!(matching.variants.len(), 1);
     assert_eq!(matching.variants[0].playback_scale, 1.3);
@@ -130,7 +134,6 @@ fn a_graph_reads_its_motion_matching() {
     let empty = parse("{}").unwrap().motion_matching;
     assert!(!empty.is_enabled());
     assert!(!empty.gait_from_speed && !empty.predict_from_intent && !empty.steady_gait_blend);
-    assert_eq!(empty.clip_costs, [] as [f32; 0]);
 
     let patched = |fields: &str| {
         let fields = format!(r#"{{"MotionMatching": {fields}}}"#);
@@ -140,7 +143,8 @@ fn a_graph_reads_its_motion_matching() {
         r#"{"ClipCosts": {"a/anim_Y": 12}, "ClipMovesCapsule": true, "MissGoalCost": 60, "SteerDegPerSec": 45}"#,
     )
     .unwrap();
-    assert_eq!(arriving.clip_costs, [0.0, 12.0]);
+    assert_eq!(arriving.clips[0].cost, 0.0);
+    assert_eq!(arriving.clips[1].cost, 12.0);
     assert!(arriving.clip_moves_capsule);
     assert_eq!(arriving.arrival.miss_cost, 60.0);
     assert_eq!(arriving.steer_deg_per_sec, 45.0);
@@ -157,10 +161,8 @@ fn a_graph_reads_its_motion_matching() {
     assert_eq!(hybrid.steady_gait_hold_sec, 0.5);
     assert_eq!(hybrid.steady_gait_max_turn_deg, 15.0);
     assert_eq!(hybrid.steady_gait_max_root_offset_m, 0.08);
-    assert_eq!(
-        patched(r#"{"AimClips": ["a/anim_Y"]}"#).unwrap().aim_clips,
-        [false, true]
-    );
+    let aiming = patched(r#"{"AimClips": ["a/anim_Y"]}"#).unwrap();
+    assert!(!aiming.clips[0].aims && aiming.clips[1].aims);
 
     for bad in [
         r#"{"SearchIntervalSec": -1}"#,
@@ -309,16 +311,23 @@ fn a_graph_reads_its_states() {
     assert_eq!(state("Sit").enter_half_life_sec, 0.0);
     assert!(state("Sit").looping);
     let jump = state("Jumping");
-    assert_eq!(jump.air_clip_path.as_str(), "engine://a/air");
-    assert_eq!(jump.moving_air_clips[0].as_str(), "engine://a/run_air");
-    assert_eq!(jump.air_start_sec, 0.1);
-    assert_eq!(jump.air_blend_sec, 0.2);
-    assert_eq!(jump.air_rise_speed_mps, 4.0);
-    assert_eq!(jump.air_fall_speed_mps, 7.0);
-    assert_eq!(jump.land_clip_path.as_str(), "engine://a/land");
-    assert_eq!(jump.moving_land_clips[0].as_str(), "engine://a/run_land");
-    assert_eq!(jump.land_contact_sec, 0.05);
-    assert_eq!(jump.land_blend_out_sec, 0.3);
-    assert_eq!(jump.moving_land_min_speed_mps, 2.5);
-    assert_eq!(jump.moving_land_leave_sec, 0.1);
+    let [moving] = &jump.moving_clips[..] else {
+        panic!("{:?}", jump.moving_clips);
+    };
+    let path = |path: &Option<AnimationClipPath>| path.as_ref().unwrap().as_str().to_owned();
+    assert_eq!(path(&moving.air_clip_path), "engine://a/run_air");
+    assert_eq!(path(&moving.land_clip_path), "engine://a/run_land");
+    let air = jump.air.as_ref().unwrap();
+    assert_eq!(air.clip_path.as_str(), "engine://a/air");
+    assert_eq!(air.start_sec, 0.1);
+    assert_eq!(air.blend_sec, 0.2);
+    assert_eq!(air.rise_speed_mps, 4.0);
+    assert_eq!(air.fall_speed_mps, 7.0);
+    let landing = jump.landing.as_ref().unwrap();
+    assert_eq!(landing.clip_path.as_str(), "engine://a/land");
+    assert_eq!(landing.contact_sec, 0.05);
+    assert_eq!(landing.blend_out_sec, 0.3);
+    assert_eq!(landing.moving_min_speed_mps, 2.5);
+    assert_eq!(landing.moving_leave_sec, 0.1);
+    assert!(state("Sit").air.is_none() && state("Sit").landing.is_none());
 }

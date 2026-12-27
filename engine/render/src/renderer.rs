@@ -1,17 +1,18 @@
+use plana_asset::asset_manager::AssetManager;
 use plana_core::error::Result;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer};
 
+use crate::assets::GpuAssets;
 use crate::draw_lists::{CasterKind, DrawList, SurfaceKind};
 use crate::frustum::Frustum;
-use crate::geometry::Geometry;
 use crate::globals::{FrameView, PreviousView, scene_globals};
 use crate::gpu_types::{GpuInstanceData, GpuSceneGlobals};
-use crate::instances::Instances;
-use crate::materials::MaterialTable;
+use crate::instances::{InstanceSource, Instances, Sight};
 use crate::passes::SharedGroups;
 use crate::passes::culling::{CullView, Culling};
+use crate::passes::deform::Deform;
 use crate::passes::ray_scene::SceneRays;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_light::SkyLight;
@@ -22,7 +23,6 @@ use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
 use crate::scene::RenderScene;
 use crate::settings::AntiAliasingMode;
 use crate::shadow_cascades::ShadowCascades;
-use crate::textures::TextureTable;
 
 /// Images in the size of the view.
 struct Targets {
@@ -88,9 +88,8 @@ fn traces_shadows(scene: &RenderScene) -> bool {
 
 pub struct Renderer {
     gpu: Gpu,
-    geometry: Geometry,
-    materials: MaterialTable,
-    textures: TextureTable,
+    assets: GpuAssets,
+    deform: Deform,
     buffers: FrameBuffers,
     sky_light: SkyLight,
     culling: Culling,
@@ -105,9 +104,8 @@ pub struct Renderer {
 impl Renderer {
     pub fn new(gpu: Gpu) -> Result<Self> {
         Ok(Self {
-            geometry: Geometry::new(&gpu),
-            materials: MaterialTable::new(&gpu),
-            textures: TextureTable::new(&gpu),
+            assets: GpuAssets::new(&gpu)?,
+            deform: Deform::new(&gpu)?,
             buffers: FrameBuffers {
                 globals: StorageBuffer::new(&gpu, "globals"),
                 instances: StorageBuffer::new(&gpu, "instances"),
@@ -134,7 +132,12 @@ impl Renderer {
             .forget_last_frame(&mut self.targets.post_process);
     }
 
-    pub fn draw(&mut self, scene: &RenderScene, (width, height): (u32, u32)) -> Result<()> {
+    pub fn draw(
+        &mut self,
+        scene: &RenderScene,
+        manager: &AssetManager,
+        (width, height): (u32, u32),
+    ) -> Result<()> {
         let size = (width.max(1), height.max(1));
         if self.targets.size != size {
             self.targets = Targets::new(&self.gpu, size);
@@ -178,12 +181,32 @@ impl Renderer {
         };
         let resolution = self.sun_shadows.resolution();
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
-        let instances =
-            Instances::of_scene(scene, view.previous.camera, &self.geometry, &self.materials);
-        let traces_sun = self.rays.is_some()
-            && traces_shadows(scene)
-            && scene.environment.sun_intensity > 0.0
-            && !instances.data.is_empty();
+        let traces_sun =
+            self.rays.is_some() && traces_shadows(scene) && scene.environment.sun_intensity > 0.0;
+        let rays_hit_characters =
+            traces_sun && scene.environment.sun_intensity_below_clouds() > 0.0;
+        self.assets.begin_frame(&scene.material_overrides);
+        let source = InstanceSource {
+            gpu,
+            scene,
+            camera,
+            previous_camera: view.previous.camera,
+            picture_height: size.1,
+            sight: Sight {
+                camera: Frustum::new(&view.view_projection),
+                to_sun,
+                lights_with_shadows: Vec::new(),
+                reaches_everything: rays_hit_characters || !scene.post_process.gpu_culling_enabled,
+            },
+            manager,
+        };
+        let mut instances = Instances::new(&source, &mut self.assets);
+        let moved_count = instances.deform.vertex_count;
+        let geometry = &mut self.assets.geometry;
+        instances.place_deformed(self.deform.reserve(gpu, geometry, moved_count)?);
+        self.deform
+            .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
+        let traces_sun = traces_sun && !instances.data.is_empty();
         let mut globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
         globals.has_sun_visibility = u32::from(traces_sun);
         self.buffers.globals.write(gpu, &[globals]);
@@ -191,14 +214,20 @@ impl Renderer {
 
         let layouts = self.surfaces.lit_pipeline();
         let table = layouts.shared_group(0)?;
-        let table = self.textures.group(gpu, table)?;
+        let table = self.assets.textures.group(gpu, table)?;
         let scene_group = layouts.shared_group(1)?.bind(
             gpu,
             "scene",
             &[
                 ("Globals", (&self.buffers.globals.buffer).into()),
                 ("Instances", (&self.buffers.instances.buffer).into()),
-                ("Materials", self.materials.buffer().into()),
+                ("Materials", self.assets.materials.upload(gpu).into()),
+                (
+                    "ExtraVertices",
+                    (&self.assets.geometry.extra_vertices.buffer).into(),
+                ),
+                ("MeshCopies", (&self.assets.copies.buffer).into()),
+                ("DeformedVertices", (&self.deform.moved.buffer).into()),
                 ("Exposure", self.post_process.exposure().into()),
             ],
         )?;
@@ -239,37 +268,37 @@ impl Renderer {
         self.sun_shadows.record(
             &mut encoder,
             &before_view,
-            &self.geometry,
+            &self.assets.geometry,
             &self.culling,
             &cascades,
         );
         self.surfaces.record_depth(
             &mut encoder,
             &before_view,
-            &self.geometry,
+            &self.assets.geometry,
             &self.culling,
             &self.targets.surfaces,
             instances.has_kind,
         );
         let mut commands = Vec::new();
         if let Some(rays) = self.rays.as_mut().filter(|_| traces_sun) {
-            let hits_characters = scene.environment.sun_intensity_below_clouds() > 0.0;
             let built = rays.scene.record(
                 gpu,
                 &mut encoder,
-                &self.geometry,
-                &instances.data,
-                hits_characters,
+                &self.assets.geometry,
+                &instances,
+                rays_hit_characters,
             )?;
             let next = gpu
                 .device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
             commands.extend([std::mem::replace(&mut encoder, next).finish(), built]);
             let sun = &rays.sun_visibility;
-            before_view.rays = Some(
-                rays.scene
-                    .group(gpu, sun.trace_pipeline(), &self.geometry)?,
-            );
+            before_view.rays = Some(rays.scene.group(
+                gpu,
+                sun.trace_pipeline(),
+                &self.assets.geometry,
+            )?);
             sun.record(
                 gpu,
                 &mut encoder,
@@ -282,7 +311,7 @@ impl Renderer {
         self.surfaces.record_lit(
             &mut encoder,
             &of_view,
-            &self.geometry,
+            &self.assets.geometry,
             &self.culling,
             &self.targets.surfaces,
             instances.has_kind,
@@ -311,6 +340,21 @@ impl Renderer {
             camera_cut_key: scene.camera_cut_key,
         });
         Ok(())
+    }
+
+    /// The last frame left something out that is still loading, or that has to wait for a later frame.
+    pub fn has_assets_left(&self) -> bool {
+        self.assets.has_assets_left()
+    }
+
+    /// `free_unused_assets` frees what no frame draws from here on.
+    pub fn mark_assets_unused(&mut self) {
+        self.assets.mark_all_unused();
+    }
+
+    /// `still_named`: paths that stay, with everything under them. Returns how many assets left the GPU.
+    pub fn free_unused_assets(&mut self, still_named: &[String]) -> usize {
+        self.assets.free_unused(still_named)
     }
 
     /// Waits for the last frame.

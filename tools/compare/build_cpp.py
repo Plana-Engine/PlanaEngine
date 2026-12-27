@@ -1,6 +1,6 @@
 """Builds cpp/oracle.cpp against a checkout of the C++ engine that is configured as headless-debug; with --pose,
-cpp/pose.cpp and cpp/animation.cpp; with --modules, cpp/modules.cpp; with --speed, cpp/speed.cpp against one that is
-configured as headless-release."""
+cpp/pose.cpp and cpp/animation.cpp; with --modules, cpp/modules.cpp; with --speed or --pictures, cpp/speed.cpp or
+cpp/pictures.cpp against one that is configured as headless-release."""
 
 import argparse
 import json
@@ -36,7 +36,11 @@ def build_small(engine: Path, out: Path, name: str, preset: str, source: str, mo
     ).stdout
     link = shlex.split(printed.strip().splitlines()[-1])
     own = {f"lib/libplana_{module}.a" for module in modules}
-    others = [word for word in link if word.startswith("-l") or (word.endswith(".a") and not word.startswith("lib/"))]
+    others = [
+        word
+        for word in link
+        if word.startswith(("-l", "-Wl,-rpath")) or (re.search(r"\.(a|so[.\d]*)$", word) and not word.startswith("lib/"))
+    ]
     compiler = [word for word in words[:2] if not word.startswith("-")]
     libraries = [word for word in dict.fromkeys(link) if word in own]
     # Uuid::NewRandom is replaced, so that both programs make the same "random" UUIDs.
@@ -52,6 +56,7 @@ def main() -> None:
     arguments.add_argument("--speed", action="store_true")
     arguments.add_argument("--pose", action="store_true")
     arguments.add_argument("--modules", action="store_true")
+    arguments.add_argument("--pictures", action="store_true")
     options = arguments.parse_args()
     engine = options.cpp.resolve()
     build = engine / "build/headless-debug"
@@ -60,6 +65,10 @@ def main() -> None:
     if options.speed:
         modules = ("world", "platform", "core")
         build_small(engine, out, "speed", "headless-release", "world/src/World.cpp", modules)
+        return
+    if options.pictures:
+        modules = ("render", "rhi", "asset", "platform", "core")
+        build_small(engine, out, "pictures", "headless-release", "render/src/ProceduralGeometry.cpp", modules)
         return
     if options.pose:
         modules = ("anim", "weather", "world", "asset", "platform", "core")

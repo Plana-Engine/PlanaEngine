@@ -47,9 +47,8 @@ pub struct RootFollow {
 /// What motion matching carries to the next tick.
 #[derive(Clone, Debug, Default)]
 pub struct MotionMatchingState {
-    pub active: bool,
-    pub clip: Option<usize>,
-    pub clip_time_sec: f32,
+    /// None while no clip of the database is shown.
+    pub playing: Option<ClipMoment>,
     pub since_search_sec: f32,
     pub current_frame: Option<usize>,
     pub jump_pending: bool,
