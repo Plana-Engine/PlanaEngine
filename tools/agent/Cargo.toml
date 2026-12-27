@@ -41,8 +41,8 @@ tokio-util = { version = "0.7", features = ["rt"] }
 first_person_sample = { path = "../../games/first_person_sample" }
 flate2 = "1.1"
 horror_sample = { path = "../../games/horror_sample" }
+plana_ai.workspace = true
 plana_cooker.workspace = true
-plana_navigation.workspace = true
 plana_physics.workspace = true
 plana_playtest.workspace = true
 plana_rhi.workspace = true

@@ -19,11 +19,11 @@ pub fn register(world: &mut World, files: &Rc<dyn Files>, module: &str) {
     // Components need no content, only services that load some do.
     let assets = Arc::new(AssetManager::new(Arc::new(FileSystem::default())));
     PhysicsWorld::new(None).add_to(world, &mut systems);
-    plana_navigation::add_navigation(world, &mut systems);
+    plana_ai::navigation::add_navigation(world, &mut systems);
     plana_ai::add_ai(world, &mut systems, files.clone());
     plana_water::add_water(world, &mut systems, files.clone(), assets);
-    plana_landscape::register_landscape(world);
-    plana_weather::register_types(world);
+    plana_physics::landscape::register_landscape(world);
+    plana_world::weather::register_types(world);
     plana_anim::register_types(world);
     plana_render_extract::register_types(world);
     plana_gameplay::register_types(world);

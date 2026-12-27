@@ -2,6 +2,7 @@
 //! player (`Caught`: after a short pause the last checkpoint loads, or the round starts again) or the player reaches
 //! the exit zone past the loading-dock door (`Escaped`: back to the title once the ending ends or is skipped).
 
+use plana_ai::navigation::components::{NavigationAgent, NavigationStopRequest};
 use plana_core::NamedEnum;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
@@ -9,7 +10,6 @@ use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::game_state::{GameStateChangeRequest, SceneLoadRequest, state_name};
 use plana_gameplay::player::{PlayerInputs, Players};
 use plana_gameplay::ui::UiActionMessage;
-use plana_navigation::components::{NavigationAgent, NavigationStopRequest};
 use plana_physics::character::CharacterMoveInput;
 use plana_physics::components::SensorEnteredMessage;
 use plana_world::entity::EntityId;
