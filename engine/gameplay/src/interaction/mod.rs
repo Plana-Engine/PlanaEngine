@@ -129,19 +129,20 @@ impl InteractionSlotItem {
 pub struct InteractionSlotStateItem {
     pub slot: StringId,
     pub phase: InteractionSlotPhase,
-    pub user: EntityRef,
+    pub user: Option<EntityRef>,
 }
 
 impl InteractionSlotStateItem {
     fn is_held_by(&self, interactor: EntityRef) -> bool {
-        self.phase != InteractionSlotPhase::Free && self.user == interactor
+        self.phase != InteractionSlotPhase::Free && self.user == Some(interactor)
     }
     fn hold(&mut self, phase: InteractionSlotPhase, interactor: EntityRef) {
         self.phase = phase;
-        self.user = interactor;
+        self.user = Some(interactor);
     }
     fn free(&mut self) {
-        self.hold(InteractionSlotPhase::Free, EntityRef::default());
+        self.phase = InteractionSlotPhase::Free;
+        self.user = None;
     }
 }
 
@@ -278,7 +279,7 @@ pub struct Interactor {
     #[field(default = 0.15, at_least = 0.0)]
     pub focus_stickiness_weight: f32,
     /// Optional Sensor entity gathering nearby candidates in Proximity modes
-    pub proximity_sensor: EntityRef,
+    pub proximity_sensor: Option<EntityRef>,
     /// Input action that cycles among multiple options on the focused target
     #[field(default = Some(StringId::new("interact_next")))]
     pub cycle_input_action: Option<StringId>,
@@ -293,7 +294,7 @@ pub struct Interactor {
 #[component(requires(Interactor))]
 pub struct InteractorOverrides {
     #[field(transient)]
-    pub target: EntityRef,
+    pub target: Option<EntityRef>,
     #[field(transient)]
     pub overrides: Vec<InteractionOverrideItem>,
 }
@@ -303,8 +304,8 @@ pub struct InteractorOverrides {
 #[component(key = GameplayKey, runtime_of = Interactor)]
 pub struct InteractorRuntime {
     #[field(replicated(owner))]
-    pub candidate: EntityRef,
-    pub focused: EntityRef,
+    pub candidate: Option<EntityRef>,
+    pub focused: Option<EntityRef>,
     pub options: Vec<InteractionOptionItem>,
     pub selected_index: u32,
     pub selected_action: Option<StringId>,
@@ -317,14 +318,14 @@ pub struct InteractorRuntime {
     pub elapsed_sec: f32,
     pub duration_sec: f32,
     pub progress_fraction: f32,
-    pub active_player: EntityRef,
+    pub active_player: Option<EntityRef>,
     pub active_input_action: Option<StringId>,
     pub active_toggle_mode: bool,
     // The last completed interaction. In a multiplayer game the other machines learn of it here.
     #[field(replicated(owner))]
     pub completed_count: u32,
     #[field(replicated(owner))]
-    pub completed_target: EntityRef,
+    pub completed_target: Option<EntityRef>,
     #[field(replicated(owner))]
     pub completed_action: Option<StringId>,
     #[field(replicated(owner))]
@@ -337,7 +338,7 @@ pub struct InteractorRuntime {
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractRequest {
     /// Optional player entity initiating the interaction
-    pub player: EntityRef,
+    pub player: Option<EntityRef>,
     /// Uuid of the character performing the interaction
     pub interactor: EntityRef,
     /// Uuid of the Interactable entity
@@ -385,7 +386,7 @@ impl Request for InteractionReleaseSlotRequest {}
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionMessage {
     /// Uuid of the controlling player, if any
-    pub player: EntityRef,
+    pub player: Option<EntityRef>,
     /// Uuid of the character that interacted
     pub interactor: EntityRef,
     /// Uuid of the interactable target
@@ -400,7 +401,7 @@ impl Message for InteractionMessage {}
 /// An active sustained interaction stopped before completion
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionCanceledMessage {
-    pub player: EntityRef,
+    pub player: Option<EntityRef>,
     pub interactor: EntityRef,
     pub target: EntityRef,
     pub action: StringId,

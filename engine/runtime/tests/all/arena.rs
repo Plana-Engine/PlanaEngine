@@ -106,7 +106,7 @@ fn walk(
             continue;
         }
         let stagger = random
-            .stream(player.controlled.id, 0)
+            .stream(player.controlled.unwrap().id, 0)
             .next_f32_in(-params.stagger_mps, params.stagger_mps);
         let moved = f64::from(time.delta_sec);
         place.edit(|place| {

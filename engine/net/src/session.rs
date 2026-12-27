@@ -753,7 +753,8 @@ fn read_uuids(reader: &mut BitReader) -> Option<Vec<Uuid>> {
 
 fn has_everyone_once(mut people: Vec<PersonId>) -> bool {
     people.sort_unstable();
-    people.iter().all(|person| person.is_valid()) && people.is_sorted_by(|left, right| left < right)
+    people.iter().all(|person| person.0 != Uuid::NIL)
+        && people.is_sorted_by(|left, right| left < right)
 }
 fn can_play_at_one_machine(people: &[PersonId]) -> bool {
     !people.is_empty()

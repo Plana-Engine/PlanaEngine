@@ -105,7 +105,7 @@ impl Content {
 
 fn child_of(world: &World, parent: EntityId) -> ChildOf {
     ChildOf {
-        parent: world.entities().make_ref(parent),
+        parent: Some(world.entities().make_ref(parent)),
     }
 }
 fn attach(world: &mut World, child: EntityId, parent: EntityId) {

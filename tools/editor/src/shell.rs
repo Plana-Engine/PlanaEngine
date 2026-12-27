@@ -374,7 +374,7 @@ impl Shell {
             return;
         };
         if world.parent_of(node) != Some(parent) {
-            let parent = world.entities().make_ref(parent);
+            let parent = world.entities().find_ref(parent);
             world.insert(node, ChildOf { parent });
         }
     }

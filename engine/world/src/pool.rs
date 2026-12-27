@@ -116,7 +116,7 @@ impl Members {
     pub fn place_of(&self, entity: EntityId) -> Option<usize> {
         let index = entity.index as usize;
         let place = self.pages.get(index / PAGE)?.as_ref()?[index % PAGE] as usize;
-        (self.dense.get(place) == Some(&entity) && entity.is_valid()).then_some(place)
+        (self.dense.get(place) == Some(&entity)).then_some(place)
     }
 
     fn changed(&mut self) {
@@ -184,11 +184,6 @@ impl<T: Component> Pool<T> {
         Some(T::write(&mut self.values[place], &self.changes))
     }
     pub fn insert(&mut self, entity: EntityId, value: T) {
-        assert!(
-            entity.is_valid(),
-            "cannot add {} to an entity id that names none",
-            T::NAME
-        );
         if let Some(place) = self.members.place_of(entity) {
             T::replace(&mut self.values[place], value, &self.changes);
         } else {
@@ -215,7 +210,12 @@ pub trait AnyPool: Any {
     fn read_json(&self, entity: EntityId, filter: FieldFilter) -> Option<Json>;
     fn default_json(&self) -> Json;
     /// The entity's value, or the default one, with the patch applied; `store` takes it.
-    fn patched(&self, entity: EntityId, patch: &Json, filter: FieldFilter) -> Result<Box<dyn Any>>;
+    fn patched(
+        &self,
+        entity: Option<EntityId>,
+        patch: &Json,
+        filter: FieldFilter,
+    ) -> Result<Box<dyn Any>>;
     fn store(&mut self, entity: EntityId, value: Box<dyn Any>);
     fn clone_empty(&self) -> Box<dyn AnyPool>;
     fn clone_full(&self) -> Box<dyn AnyPool>;
@@ -271,8 +271,14 @@ impl<T: Component> AnyPool for Pool<T> {
     fn default_json(&self) -> Json {
         T::default().to_json(FieldFilter::Saved)
     }
-    fn patched(&self, entity: EntityId, patch: &Json, filter: FieldFilter) -> Result<Box<dyn Any>> {
-        let mut value = self.get(entity).cloned().unwrap_or_default();
+    fn patched(
+        &self,
+        entity: Option<EntityId>,
+        patch: &Json,
+        filter: FieldFilter,
+    ) -> Result<Box<dyn Any>> {
+        let held = entity.and_then(|entity| self.get(entity));
+        let mut value = held.cloned().unwrap_or_default();
         value.patch(patch, filter)?;
         Ok(Box::new(value))
     }

@@ -27,7 +27,7 @@ fn a_container_gives_back_its_chunks() {
     ];
     let source = Uuid::from_name("unit-test-source");
     let cooked = serialize_container(AssetKind::Mesh, source, &chunks).unwrap();
-    assert_ne!(cooked.hash, Uuid::default());
+    assert_ne!(cooked.hash, Uuid::NIL);
     let read = Container::open(&cooked.bytes, &[AssetKind::Mesh]).unwrap();
     assert_eq!(read.content_hash(), cooked.hash);
     assert_eq!(read.chunk(chunk::MESH_HEADER), Some(&first[..]));
@@ -41,7 +41,7 @@ fn a_container_with_too_many_chunks_is_not_written() {
         .map(|_| Chunk::new(chunk::MESH_HEADER, &[1, 2, 3, 4]))
         .collect();
     assert_fails(
-        serialize_container(AssetKind::Mesh, Uuid::default(), &chunks),
+        serialize_container(AssetKind::Mesh, Uuid::NIL, &chunks),
         "4097 chunks; a container holds at most 4096",
     );
 }

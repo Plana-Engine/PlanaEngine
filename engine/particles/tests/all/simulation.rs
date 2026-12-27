@@ -36,10 +36,9 @@ impl Stage {
     fn add(&mut self, playback: ParticlePlayback) -> Uuid {
         let entity = Uuid::new_random();
         self.sources.push(Source {
-            entity,
             effect_path: Some(plana_core::asset_path::ParticleEffectPath::from_text(PATH)),
             playback,
-            ..Source::default()
+            ..Source::new(entity)
         });
         entity
     }

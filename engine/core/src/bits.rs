@@ -332,16 +332,10 @@ impl Packed for Quat {
 
 impl Packed for Uuid {
     fn pack(&self, writer: &mut BitWriter, _: f64) {
-        writer.write_bool(self.is_valid());
-        if self.is_valid() {
-            writer.write_bits(self.high, 64);
-            writer.write_bits(self.low, 64);
-        }
+        writer.write_bits(self.high, 64);
+        writer.write_bits(self.low, 64);
     }
     fn unpack(reader: &mut BitReader, _: f64) -> Option<Self> {
-        if !reader.read_bool()? {
-            return Some(Self::default());
-        }
         Some(Self {
             high: reader.read_bits(64)?,
             low: reader.read_bits(64)?,

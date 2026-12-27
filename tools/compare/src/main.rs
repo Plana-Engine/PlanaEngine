@@ -9,6 +9,7 @@ mod ported;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::num::NonZeroU32;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::rc::Rc;
@@ -93,7 +94,7 @@ fn uuids(list: impl IntoIterator<Item = Uuid>) -> Json {
     )
 }
 fn list(uuid: Option<Uuid>) -> String {
-    uuid.unwrap_or_default().to_string()
+    uuid.unwrap_or(Uuid::NIL).to_string()
 }
 fn patched<T: Reflect>(fields: &Json) -> T {
     let mut value = T::default();
@@ -108,6 +109,12 @@ fn register(world: &mut World, module: &str, files: &Rc<dyn Files>) {
     }
     game_components::register(world, module);
 }
+
+/// For an operation that names an entity while there is none.
+const GONE: EntityId = EntityId {
+    index: u32::MAX,
+    generation: NonZeroU32::MIN,
+};
 
 impl Driver {
     fn new(module: &'static str, files: Rc<dyn Files>) -> Self {
@@ -130,7 +137,7 @@ impl Driver {
         number
             .as_usize()
             .filter(|_| !all.is_empty())
-            .map_or_else(EntityId::default, |number| all[number % all.len()])
+            .map_or(GONE, |number| all[number % all.len()])
     }
     fn alive(&self, number: &Json) -> Option<EntityId> {
         Some(self.at(number)).filter(|&entity| self.world.entities().is_alive(entity))
@@ -143,7 +150,7 @@ impl Driver {
             .collect()
     }
     fn uuid(&self, entity: EntityId) -> Uuid {
-        self.world.entities().uuid(entity).unwrap_or_default()
+        self.world.entities().uuid(entity).unwrap_or(Uuid::NIL)
     }
     fn uuids(&self, entities: &[EntityId]) -> Json {
         uuids(entities.iter().map(|&entity| self.uuid(entity)))
@@ -175,7 +182,7 @@ impl Driver {
                 .map(|pool| pool.info().name)
                 .collect();
             json_object! {
-                "index": entity.index, "generation": entity.generation,
+                "index": entity.index, "generation": entity.generation.get(),
                 "data": self.world.entity_to_json(entity, filter), "pools": pools,
             }
         };
@@ -191,7 +198,7 @@ impl Driver {
         options.name = op.str_or("name", "").to_owned();
         options.scale = op["scale"].as_f32().map(Vec3::splat);
         if op.contains("parent") {
-            options.parent = self.world.entities().make_ref(self.at(&op["parent"]));
+            options.parent = self.world.entities().find_ref(self.at(&op["parent"]));
         }
         options
     }
@@ -209,7 +216,7 @@ impl Driver {
                 self.uuid(made).to_string().into()
             }
             "spawn_uuid" => {
-                let uuid = Uuid::parse(op.str_or("uuid", "")).unwrap_or_default();
+                let uuid = Uuid::parse(op.str_or("uuid", "")).unwrap_or(Uuid::NIL);
                 world.spawn_with_uuid(op.str_or("name", ""), uuid).is_some().into()
             }
             "despawn" => {
@@ -341,7 +348,8 @@ impl Driver {
             }
             "unique_name" => world.make_unique_name(op.str_or("name", "")).into(),
             "check_parent" => {
-                done(world.check_parent(entity, Uuid::parse(op.str_or("parent", "")).unwrap_or_default()))
+                let parent = Uuid::parse(op.str_or("parent", ""));
+                done(parent.map_or(Ok(()), |parent| world.check_parent(entity, parent)))
             }
             "rules" => rule_errors(world.check_all_rules()),
             "recheck" => rule_errors(world.recheck_rules()),

@@ -123,7 +123,7 @@ fn image_decoding_and_texture_cooking_fail_with_the_reason() {
             pixels: Pixels::Rgba8(bytes),
         };
         let semantic = TextureSemantic::LinearData;
-        cook_decoded_texture(&image, semantic, Uuid::default(), true, false)
+        cook_decoded_texture(&image, semantic, Uuid::NIL, true, false)
     };
     assert_fails_as(cook(0, 0, Vec::new()), InvalidData, "zero-sized");
     assert_fails_as(cook(2, 2, vec![1, 2, 3]), InvalidData, "size mismatch");
@@ -152,7 +152,7 @@ fn audio_decoding_and_cooking_fail_with_the_reason() {
     }
     let cook = |channels, samples| {
         let audio = DecodedAudio { channels, samples };
-        cook_audio_data(&audio, Uuid::default(), DEFAULT_BITRATE_KBPS)
+        cook_audio_data(&audio, Uuid::NIL, DEFAULT_BITRATE_KBPS)
     };
     assert_fails_as(cook(3, vec![0.0; 3]), InvalidData, "got 3 channels");
     assert_fails_as(cook(0, Vec::new()), InvalidData, "1 or 2 channel");
@@ -419,7 +419,7 @@ fn a_gltf_cooks_when_two_skins_bind_a_joint_in_different_poses() {
 #[test]
 fn empty_or_broken_data_is_refused() {
     use ErrorCode::InvalidData;
-    let source = Uuid::default();
+    let source = Uuid::NIL;
     let empty_mesh = cook_mesh_data(&RawMesh::default(), source);
     assert_fails_as(empty_mesh, InvalidData, "empty vertices");
     let mesh = |last_index, index_count| RawMesh {

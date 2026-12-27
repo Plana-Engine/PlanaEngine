@@ -248,9 +248,7 @@ impl EditorContext<'_> {
         let attached = self.edit_each_selected("entity_patch", |cx, entity| {
             let world = cx.world();
             let now = world.get::<ChildOf>(entity);
-            let now = now
-                .map(|child| child.parent.id)
-                .filter(|uuid| uuid.is_valid());
+            let now = now.and_then(|child| child.parent).map(|parent| parent.id);
             if now == parent || world.entities().uuid(entity) == parent {
                 return None;
             }

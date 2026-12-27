@@ -484,7 +484,7 @@ impl UiWorld {
             state.forget_edits();
         }
         state.start_editing(end, now_sec);
-        let focused = world.entities().make_ref(field);
+        let focused = world.entities().find_ref(field);
         world.set_resource(InputFocus { focused });
         true
     }

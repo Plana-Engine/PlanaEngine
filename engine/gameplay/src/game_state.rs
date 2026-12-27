@@ -258,7 +258,7 @@ pub(crate) fn despawn_on_exit(
         } else if !state.has(until) && !state.has_pause(until) {
             error!(
                 "DespawnOnExit of entity {} never despawns it: the game has no state or pause '{until}'",
-                entities.uuid(entity).unwrap_or_default()
+                entities.expect_uuid(entity)
             );
         }
     }

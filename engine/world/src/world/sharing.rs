@@ -126,7 +126,7 @@ impl World {
                 }
             }
         }
-        let entity = self.entities.uuid(entity).unwrap_or_default();
+        let entity = self.entities.expect_uuid(entity);
         self.kept_last_values
             .get_or_insert_default()
             .push(LastValues { entity, values });
@@ -218,7 +218,8 @@ impl World {
             return PeerEdit::DoesNotFit;
         };
         if let Some(link) = <dyn Any>::downcast_ref::<ChildOf>(&*value)
-            && self.check_parent(entity, link.parent.id).is_err()
+            && let Some(parent) = link.parent
+            && self.check_parent(entity, parent.id).is_err()
         {
             return PeerEdit::Waits;
         }

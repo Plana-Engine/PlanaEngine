@@ -69,7 +69,7 @@ fn sharing_a_part_of_a_spawned_prefab_shares_what_was_spawned_above_it() {
     let world = &mut content.world;
     let road = with(world, "Road", None);
     let mut options = SpawnOptions::default();
-    options.parent = world.entities().make_ref(road);
+    options.parent = Some(world.entities().make_ref(road));
     let cart = world.commands().spawn_prefab(&prefab_path("cart"), options);
     world.apply_commands();
     let cart = world.entities().resolve(&cart).unwrap();

@@ -217,7 +217,12 @@ fn what_was_hidden_appears_at_its_place_without_sliding_there() {
     let lid = play.spawn_at("Lid", WorldPosition::new(0.0, 1.0, 0.0));
     play.world.insert(lid, box_mesh());
     let parent = play.world.entities().make_ref(hidden);
-    play.world.insert(lid, ChildOf { parent });
+    play.world.insert(
+        lid,
+        ChildOf {
+            parent: Some(parent),
+        },
+    );
     for _ in 0..6 {
         assert!(object_of(&play.draw_frame(), hidden).is_none());
     }
@@ -266,7 +271,12 @@ fn a_first_person_view_and_what_it_holds_turn_with_the_mouse_before_a_tick() {
     let held = play.spawn_at("Held", WorldPosition::default().translated(HELD_OFFSET));
     play.world.insert(held, box_mesh());
     let parent = play.world.entities().make_ref(camera);
-    play.world.insert(held, ChildOf { parent });
+    play.world.insert(
+        held,
+        ChildOf {
+            parent: Some(parent),
+        },
+    );
     play.frames(8);
 
     let mut pending = 0.0;

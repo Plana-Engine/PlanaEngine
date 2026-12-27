@@ -3,7 +3,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::random::RandomStream;
 use plana_core::srgb;
 use plana_core::string_id::StringId;
-use plana_core::uuid::Uuid;
+use plana_core::uuid::{NIL_TEXT, Uuid};
 
 use crate::assert_near;
 
@@ -22,7 +22,9 @@ fn passing_an_error_up_puts_each_callers_context_in_front_and_keeps_the_code() {
 
 #[test]
 fn a_uuid_is_the_same_for_the_same_seed_or_name() {
-    assert!(!Uuid::default().is_valid());
+    assert_eq!(Uuid::parse(NIL_TEXT), None);
+    assert!(Uuid::is_written_as(NIL_TEXT) && !Uuid::is_written_as("Lamp"));
+    assert_eq!(Uuid::NIL.to_string(), NIL_TEXT);
     let first = Uuid::from_seed(0x1234, 1);
     assert_eq!(first, Uuid::from_seed(0x1234, 1));
     const COUNTER_MULTIPLIER: u64 = 0xD6E8_FEB8_6659_FD93;

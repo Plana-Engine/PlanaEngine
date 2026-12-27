@@ -109,7 +109,7 @@ impl EditorContext<'_> {
         let world = self.world();
         let mut choices = Vec::new();
         for entity in world.entities().all() {
-            let uuid = world.entities().uuid(entity).unwrap_or_default();
+            let uuid = world.entities().expect_uuid(entity);
             // A scene cannot save a link to what the game made.
             if world.is_spawned_at_runtime(entity) || link.entities.contains(&uuid) {
                 continue;

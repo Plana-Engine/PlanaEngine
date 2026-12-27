@@ -308,7 +308,7 @@ impl SceneEditSet {
             self.record_count += 1;
             return;
         }
-        let uuid = source.entities().uuid(entity).unwrap_or_default();
+        let uuid = source.entities().expect_uuid(entity);
         self.record_despawned_uuid(uuid, source.name_of(entity));
     }
 

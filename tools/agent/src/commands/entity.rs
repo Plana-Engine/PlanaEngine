@@ -9,7 +9,7 @@ use plana_core::math::{Quat, WorldPosition};
 use plana_core::reflect::{FieldFilter, FieldValue, Reflect};
 use plana_core::uuid::Uuid;
 use plana_world::components::{GlobalTransform, Name};
-use plana_world::entity::EntityId;
+use plana_world::entity::{EntityId, EntityRef};
 use plana_world::prefab::authoring::{EntityCopies, find_instance_of};
 use plana_world::prefab::{PendingSpawn, SpawnOptions};
 use plana_world::world::World;
@@ -124,7 +124,7 @@ fn uuids(world: &World, entities: &[EntityId]) -> Vec<String> {
     uuids.collect()
 }
 fn uuid_text(world: &World, entity: EntityId) -> String {
-    let uuid = world.entities().uuid(entity).unwrap_or_default();
+    let uuid = world.entities().expect_uuid(entity);
     uuid.to_string()
 }
 
@@ -141,7 +141,7 @@ fn read_new_uuid(text: &str) -> Result<Uuid> {
     if text.is_empty() {
         return Ok(Uuid::new_random());
     }
-    match Uuid::parse(text).filter(|uuid| uuid.is_valid()) {
+    match Uuid::parse(text) {
         Some(uuid) => Ok(uuid),
         None => bail!("invalid 'Uuid' format (expected non-zero 8-4-4-4-12 hex)"),
     }
@@ -370,7 +370,7 @@ fn spawn_prefab(editor: &mut WorldEditor, params: SpawnPrefab) -> Result<Json> {
         let world = editor.world();
         let parent = read_link(world, &Json::from(params.parent.as_str()));
         let parent = parent.map_err(|error| error.context("Parent"))?;
-        options.parent.id = parent.unwrap_or_default();
+        options.parent = parent.map(EntityRef::to);
     }
     let uuid = read_new_uuid(&params.uuid)?;
     let spawn = PendingSpawn {

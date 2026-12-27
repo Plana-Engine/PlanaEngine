@@ -1,6 +1,6 @@
 use plana_core::error::{ErrorCode, Result};
 use plana_core::reflect::FieldFilter;
-use plana_core::uuid::Uuid;
+use plana_core::uuid::{NIL_TEXT, Uuid};
 use plana_world::components::{Camera, DepthOfField, Name, Projection, Tag, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With, Without};
@@ -227,13 +227,38 @@ fn pools_are_found_by_type_in_each_world() {
 }
 
 #[test]
+fn a_link_to_nothing_is_the_nil_uuid_in_files() {
+    let mut world = World::new(1);
+    let camera = world.spawn("Camera");
+    let hero = world.spawn("Hero");
+    let link = Some(link_to(&world, hero));
+    for none in [format!("\"{NIL_TEXT}\""), "null".to_owned()] {
+        world.insert(camera, Camera::default());
+        world.insert(camera, Transform::default());
+        world.insert(
+            camera,
+            DepthOfField {
+                focus_target: link,
+                ..DepthOfField::default()
+            },
+        );
+        let fields = format!(r#"{{"DepthOfField": {{"FocusTarget": {none}}}}}"#);
+        patch(&mut world, camera, &fields).unwrap();
+        assert!(world.expect::<DepthOfField>(camera).focus_target.is_none());
+        let saved = world.entity_to_json(camera, FieldFilter::Saved);
+        let depth_of_field = &saved["Components"]["DepthOfField"];
+        assert_eq!(depth_of_field.str_or("FocusTarget", ""), NIL_TEXT);
+    }
+}
+
+#[test]
 fn clear_makes_old_ids_invalid() {
     let mut world = World::new(0x999);
     let first = world.spawn("Hero");
-    assert_eq!((first.index, first.generation), (0, 1));
+    assert_eq!((first.index, first.generation.get()), (0, 1));
     world.clear();
     let again = world.spawn("HeroAfterClear");
-    assert_eq!((again.index, again.generation), (0, 2));
+    assert_eq!((again.index, again.generation.get()), (0, 2));
     assert!(!world.entities().is_alive(first));
 }
 
@@ -271,7 +296,7 @@ fn a_uuid_in_use_is_refused() {
     let id = Uuid::from_seed(91, 1);
     let entity = world.spawn_with_uuid("Crate", id).unwrap();
     assert!(world.spawn_with_uuid("Imposter", id).is_none());
-    assert!(world.spawn_with_uuid("Zero", Uuid::default()).is_none());
+    assert!(world.spawn_with_uuid("Zero", Uuid::NIL).is_none());
     assert_eq!(
         (world.entities().count(), world.name_of(entity)),
         (1, "Crate")
@@ -302,7 +327,7 @@ fn seeded_uuids_repeat_per_seed_and_differ_per_machine() {
     world.set_uuid_counter(u64::MAX);
     assert_eq!(next(&mut world), Uuid::from_seed(seed, 0));
     let random = Uuid::new_random();
-    assert!(random.is_valid() && random != Uuid::new_random());
+    assert_ne!(random, Uuid::new_random());
     assert_eq!(((random.high >> 12) & 0xF, random.low >> 62), (4, 2));
 }
 
@@ -313,7 +338,7 @@ fn a_link_saves_the_uuid_and_finds_the_entity_again() {
     let player = world.spawn_with_uuid("Player", id).unwrap();
     let camera = world.spawn("Camera");
     let link = link_to(&world, player);
-    assert_eq!((link.id, link.entity), (id, player));
+    assert_eq!((link.id, link.entity), (id, Some(player)));
     world.despawn(player);
     assert_eq!(world.entities().resolve(&link), None);
     let reloaded = world.spawn_with_uuid("Player", id).unwrap();
@@ -322,7 +347,7 @@ fn a_link_saves_the_uuid_and_finds_the_entity_again() {
     world.insert(
         camera,
         DepthOfField {
-            focus_target: link,
+            focus_target: Some(link),
             ..DepthOfField::default()
         },
     );
@@ -340,8 +365,8 @@ fn a_link_saves_the_uuid_and_finds_the_entity_again() {
         &format!(r#"{{"DepthOfField": {{"FocusTarget": "{other}"}}}}"#),
     )
     .unwrap();
-    let patched = world.expect::<DepthOfField>(camera).focus_target;
-    assert!(patched.id == other && !patched.entity.is_valid());
+    let patched = world.expect::<DepthOfField>(camera).focus_target.unwrap();
+    assert!(patched.id == other && patched.entity.is_none());
 }
 
 /// Empty when no rule is broken.
@@ -457,11 +482,6 @@ fn a_missing_component_is_reported_with_its_entity() {
         world
             .describe_missing(gone, "Transform")
             .starts_with("Transform was asked of an entity that is gone")
-    );
-    assert!(
-        world
-            .describe_missing(EntityId::default(), "Transform")
-            .starts_with("Transform was asked of no entity")
     );
 }
 

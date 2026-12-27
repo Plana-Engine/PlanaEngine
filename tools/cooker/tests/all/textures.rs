@@ -128,7 +128,7 @@ fn a_compressed_cook_keeps_an_image_of_unrelated_channels_uncompressed_and_linea
 }
 
 fn cook_compressed(image: &DecodedImage, semantic: TextureSemantic) -> (TextureHeader, Vec<u8>) {
-    let texture = cook_decoded_texture(image, semantic, Uuid::default(), false, true).unwrap();
+    let texture = cook_decoded_texture(image, semantic, Uuid::NIL, false, true).unwrap();
     let headers: Vec<TextureHeader> = read_chunk(&texture.cooked.bytes, chunk::TEXTURE_HEADER);
     let blocks = read_chunk(&texture.cooked.bytes, chunk::TEXTURE_MIP);
     (headers[0], blocks)
@@ -258,7 +258,7 @@ fn a_mip_averages_every_texel_of_an_uneven_image() {
         pixels: Pixels::Rgba8(pixels),
     };
     let semantic = TextureSemantic::LinearData;
-    let texture = cook_decoded_texture(&image, semantic, Uuid::default(), true, false).unwrap();
+    let texture = cook_decoded_texture(&image, semantic, Uuid::NIL, true, false).unwrap();
     let texture = Texture::read("", &texture.cooked.bytes).unwrap();
     assert_eq!(texture.mips.len(), 3);
     assert!(texture.mips[2].pixels[0] > 30);

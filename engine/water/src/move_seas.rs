@@ -18,9 +18,7 @@ pub(crate) fn move_seas(
     mut seas: Query<(&Sea, &mut SeaRuntime)>,
 ) {
     let beach = beaches.iter().find(|(_, beach)| beach.map.is_some());
-    let beach = beach
-        .map(|(entity, _)| entities.make_ref(entity))
-        .unwrap_or_default();
+    let beach = beach.and_then(|(entity, _)| entities.find_ref(entity));
     for (sea, moving) in &mut seas {
         move_sea(sea, moving, &time);
         moving.beach = beach;

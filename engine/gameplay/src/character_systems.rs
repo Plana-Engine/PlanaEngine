@@ -133,7 +133,7 @@ fn start_ragdolls(
         let Some((transform, ragdoll, run, character)) = body else {
             warn!(
                 "RagdollActivateRequest dropped: entity {} has no enabled Ragdoll",
-                entities.uuid(entity).unwrap_or_default()
+                entities.expect_uuid(entity)
             );
             continue;
         };

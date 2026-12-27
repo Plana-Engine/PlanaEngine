@@ -3,18 +3,15 @@ use std::fmt;
 use crate::error::Result;
 use crate::json::Json;
 use crate::reflect::{FieldFilter, FieldKind, FieldValue, read_uuid};
-use crate::uuid::Uuid;
+use crate::uuid::{NIL_TEXT, Uuid};
 
 /// Someone who plays, not one of the entities a `Uuid` usually names: the same on every machine and in every save.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PersonId(pub Uuid);
 
 impl PersonId {
     pub fn parse(text: &str) -> Option<Self> {
-        Uuid::parse(text).filter(|uuid| uuid.is_valid()).map(Self)
-    }
-    pub fn is_valid(self) -> bool {
-        self.0.is_valid()
+        Uuid::parse(text).map(Self)
     }
 }
 
@@ -26,6 +23,7 @@ impl fmt::Display for PersonId {
 
 impl FieldValue for PersonId {
     const KIND: FieldKind = FieldKind::String;
+    const NONE_TEXT: Option<&str> = Some(NIL_TEXT);
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(self.0.to_string())
     }

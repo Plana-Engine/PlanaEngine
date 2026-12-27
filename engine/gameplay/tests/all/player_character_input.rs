@@ -48,7 +48,7 @@ fn steer(session: &mut Session, slot: u32, character: EntityId) {
         player,
         Player {
             slot: Some(slot),
-            controlled,
+            controlled: Some(controlled),
             ..Player::default()
         },
     );

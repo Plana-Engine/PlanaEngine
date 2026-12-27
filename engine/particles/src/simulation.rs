@@ -354,10 +354,10 @@ pub struct Source {
     pub played_sec: f32,
 }
 
-impl Default for Source {
-    fn default() -> Self {
+impl Source {
+    pub fn new(entity: Uuid) -> Self {
         Self {
-            entity: Uuid::default(),
+            entity,
             effect_path: None,
             origin: WorldPosition::default(),
             axis: Vec3::NEG_Z,

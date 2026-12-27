@@ -56,7 +56,7 @@ impl EntityChanges {
 /// The parent that `components` name, when they name one.
 fn parent_in(components: &Json) -> Option<Uuid> {
     let parent = components["ChildOf"]["Parent"].as_str()?;
-    Uuid::parse(parent).filter(|uuid| uuid.is_valid())
+    Uuid::parse(parent)
 }
 
 pub(super) fn sets_no_parent(components: &Json) -> bool {
@@ -70,8 +70,8 @@ fn parent_after(world: &World, entity: Option<EntityId>, components: &Json) -> O
     if components["ChildOf"].contains("Parent") {
         return parent_in(components);
     }
-    let parent = world.get::<ChildOf>(entity?)?.parent.id;
-    parent.is_valid().then_some(parent)
+    let child_of = world.get::<ChildOf>(entity?)?;
+    child_of.parent.map(|parent| parent.id)
 }
 
 fn check_editable(world: &World, changes: &EntityChanges) -> Result<()> {
@@ -259,7 +259,7 @@ impl WorldEditor<'_> {
         self.apply_fields(entity, &changes.components)?;
         if !edited.is_empty() {
             let (world, edits) = self.runtime.world_and_edits();
-            let uuid = world.entities().uuid(entity).unwrap_or_default();
+            let uuid = world.entities().expect_uuid(entity);
             edits.replace_recorded_fields(uuid, &edited);
         }
         if !changes.remove_components.is_empty() {
@@ -326,7 +326,7 @@ impl WorldEditor<'_> {
 
     /// What a save would write now.
     fn read_edited_field(&self, entity: EntityId, component: &str, field: &str) -> Result<Json> {
-        let uuid = self.world().entities().uuid(entity).unwrap_or_default();
+        let uuid = self.world().entities().expect_uuid(entity);
         if let Some(edits) = self.scene_edits().find(uuid) {
             let fields = if edits.is_spawned() {
                 edits.spawned_entry["Components"].get(component)
@@ -404,7 +404,7 @@ impl WorldEditor<'_> {
             return Ok(());
         }
         if changes.loses_parent() || (sets_parent && sets_no_parent(&changes.components)) {
-            let root = world.entities().uuid(root).unwrap_or_default();
+            let root = world.entities().expect_uuid(root);
             return Err(refused(format!(
                 "a part of the open prefab needs a ChildOf parent inside it (its root is {root})"
             )));

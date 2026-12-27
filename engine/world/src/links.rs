@@ -19,7 +19,7 @@ pub fn is_link_field(source: &World, component: &str, key: &str) -> bool {
 
 /// The UUID that a link names, unless it is unset.
 pub fn parse_link(text: &str) -> Option<Uuid> {
-    Uuid::parse(text).filter(|id| id.is_valid())
+    Uuid::parse(text)
 }
 
 /// Calls `visit` with the label (`field`, `field[2]`, `field.key`) of every link, and with what stands there.

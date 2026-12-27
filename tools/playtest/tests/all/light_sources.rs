@@ -87,7 +87,7 @@ fn square_at(position: [f64; 3]) -> Json {
 /// What a field that points at this entity holds.
 fn link(scene: &DrawnScene, name: Option<&str>) -> Json {
     let uuid = name.map(|name| scene.world.entities().uuid(scene.named(name)).unwrap());
-    Json::from(uuid.unwrap_or_default().to_string())
+    Json::from(uuid.unwrap_or(plana_core::uuid::Uuid::NIL).to_string())
 }
 
 /// Under a black sky a floor lies 2 m below the origin, where the lights and the square go. The camera looks down at the

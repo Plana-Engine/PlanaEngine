@@ -549,7 +549,7 @@ impl<'a> Character<'a> {
             || around.is_shown(self.entity);
         self.leader = around
             .pose_leader(entities, assets, self.entity, self.mesh)
-            .map(|leader| entities.make_ref(leader));
+            .and_then(|leader| entities.find_ref(leader));
     }
 
     fn prepare(&mut self, tick: &Tick, shared: &Shared) {
@@ -565,8 +565,8 @@ impl<'a> Character<'a> {
         self.warn_unknown_names(shared);
         self.apply_requests(tick);
 
-        self.cache.leader = self.leader.take().unwrap_or_default();
-        if self.cache.leader.is_set() {
+        self.cache.leader = self.leader.take();
+        if self.cache.leader.is_some() {
             *self.mesh_run = SkinnedMeshRuntime {
                 shows_leader_pose: true,
                 ..SkinnedMeshRuntime::default()

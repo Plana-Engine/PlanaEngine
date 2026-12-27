@@ -14,7 +14,6 @@ use plana_asset::texture::Texture;
 use plana_core::error::ErrorCode;
 use plana_core::json_object;
 use plana_core::logging;
-use plana_core::uuid::Uuid;
 
 use crate::{Cooked, MANIFEST, TEXTURE_HEADER, TestMesh};
 
@@ -58,7 +57,7 @@ fn every_kind_of_asset_is_shared_and_unloaded_the_same_way() {
     check_cache_of(Mesh::default);
     check_cache_of(|| Texture {
         logical_path: String::new(),
-        content_hash: Uuid::default(),
+        content_hash: None,
         header: TEXTURE_HEADER,
         mips: Vec::new(),
     });

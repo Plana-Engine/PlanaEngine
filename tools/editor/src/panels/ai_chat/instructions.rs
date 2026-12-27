@@ -32,7 +32,7 @@ files in content/ and games/*/content/, and never call engine_rebuild_restart.";
 fn describe_document(cx: &EditorContext) -> String {
     let runtime = cx.runtime();
     let path = runtime.scene_path().unwrap_or("none");
-    let uuid = |entity: EntityId| runtime.world.entities().uuid(entity).unwrap_or_default();
+    let uuid = |entity: EntityId| runtime.world.entities().expect_uuid(entity);
     if let Some(root) = runtime.find_open_prefab_root() {
         format!(
             "open prefab={path} (root uuid {}; edits and scene_save go to this file, render_turnaround shows it)",

@@ -122,7 +122,7 @@ impl Tower {
     fn focus(&self) -> Uuid {
         let watcher = self.yard.entity(&self.watcher);
         let focus = self.yard.world().expect::<DepthOfField>(watcher);
-        focus.focus_target.id
+        focus.focus_target.unwrap().id
     }
     fn part(&self) -> String {
         let post = self.yard.entity(POST);
@@ -265,5 +265,5 @@ fn an_entity_under_an_instance_is_no_part_of_it() {
     let of_sign = yard.patch(&sign, json!({ "Transform": {} }));
     assert!(of_sign.get("PrefabInstance").is_none());
     let sign = yard.world().expect::<ChildOf>(yard.entity(&sign));
-    assert_eq!(sign.parent.id, uuid(FIRST_LAMP));
+    assert_eq!(sign.parent.unwrap().id, uuid(FIRST_LAMP));
 }

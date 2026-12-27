@@ -248,7 +248,7 @@ fn a_save_holds_marked_entities_with_their_children_and_who_steers_them() {
     world.insert(hero, Saved {});
     let hat = world.spawn("Hat");
     let link = ChildOf {
-        parent: world.entities().make_ref(hero),
+        parent: Some(world.entities().make_ref(hero)),
     };
     world.insert(hat, link);
     let lamp = world.spawn("Lamp");
@@ -261,7 +261,7 @@ fn a_save_holds_marked_entities_with_their_children_and_who_steers_them() {
             player,
             Player {
                 slot,
-                controlled,
+                controlled: Some(controlled),
                 ..Player::default()
             },
         );
@@ -400,7 +400,7 @@ fn a_saved_uuid_must_be_one() {
     let entity = world.spawn("Hero");
     world.insert(entity, Saved {});
     let mut written = save_game_to_json(&world, SCENE).unwrap();
-    let uuid = Uuid::default().to_string();
+    let uuid = Uuid::NIL.to_string();
     written["Entities"][0].set("Uuid", uuid);
     assert!(read(written, &world).is_err());
 }

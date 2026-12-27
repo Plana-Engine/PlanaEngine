@@ -1,6 +1,5 @@
 //! What the Editor calls entities, files and fields, and how a search finds them.
 
-use plana_core::uuid::Uuid;
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 
@@ -18,8 +17,7 @@ pub fn entity_label(world: &World, entity: EntityId) -> String {
 }
 
 pub fn uuid_text(world: &World, entity: EntityId) -> String {
-    let uuid: Option<Uuid> = world.entities().uuid(entity);
-    uuid.unwrap_or_default().to_string()
+    world.entities().make_ref(entity).id.to_string()
 }
 
 pub fn file_name(path: &str) -> &str {

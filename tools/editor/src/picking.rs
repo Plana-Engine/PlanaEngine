@@ -196,7 +196,7 @@ pub fn surfaces_along_ray(
 ) -> Vec<SurfaceHit> {
     let hit = |object: &SceneObject| {
         Some(SurfaceHit {
-            entity: EntityId::from_bits(object.entity_id),
+            entity: EntityId::from_bits(object.entity_id)?,
             distance_m: hit_object(ray, object, scene, assets)?,
         })
     };

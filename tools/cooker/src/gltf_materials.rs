@@ -440,7 +440,7 @@ impl GltfCookJob<'_> {
         let cooked = cook_decoded_texture(
             image,
             request.semantic,
-            Uuid::default(),
+            Uuid::NIL,
             request.has_mipmaps,
             compress,
         )?;

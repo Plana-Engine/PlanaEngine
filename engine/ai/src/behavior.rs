@@ -76,7 +76,7 @@ impl Service for BehaviorService {
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct AiController {
     /// Uuid of the entity this controller steers now; unset = none
-    pub controlled: EntityRef,
+    pub controlled: Option<EntityRef>,
 }
 
 /// Moves the AI controller through the states of a behavior file, on what its controlled entity perceives
@@ -117,7 +117,7 @@ struct Situation<'a> {
 impl Situation<'_> {
     fn sees_target(&self) -> bool {
         self.perception
-            .is_some_and(|perception| perception.seen.is_set())
+            .is_some_and(|perception| perception.seen.is_some())
     }
     fn hears_noise(&self) -> bool {
         self.perception

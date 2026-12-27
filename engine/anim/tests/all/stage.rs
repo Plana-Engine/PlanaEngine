@@ -211,7 +211,7 @@ impl Stage {
     fn spawn_made_with(&mut self, made: &MadeCharacter, content_hash: Uuid) -> EntityId {
         let folder = format!("engine://made/{}", made.name);
         let skeleton = Skeleton {
-            content_hash,
+            content_hash: Some(content_hash),
             ..made.skeleton.clone()
         };
         self.add_made(&format!("{folder}/skeleton"), skeleton);

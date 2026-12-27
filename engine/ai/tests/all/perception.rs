@@ -5,7 +5,7 @@ use plana_core::string_id::StringId;
 use plana_physics::character::CharacterController;
 use plana_physics::components::Collider;
 use plana_platform::files::MemoryFiles;
-use plana_world::entity::{EntityId, EntityRef};
+use plana_world::entity::EntityId;
 
 use crate::{Scene, place};
 
@@ -50,7 +50,7 @@ impl Senses {
     /// How loud the observer hears a noise with a range of 10 m.
     fn hears(&mut self, source: EntityId, at: [f64; 3]) -> f32 {
         let noise = NoiseRequest {
-            source: self.scene.make_ref(source),
+            source: Some(self.scene.make_ref(source)),
             position: place(at),
             range_m: 10.0,
         };
@@ -125,7 +125,7 @@ fn an_observer_hears_the_loudest_noise_fainter_far_away_and_through_walls() {
     assert_eq!(senses.scene.world.entities().resolve(&source), Some(maker));
     assert_eq!(senses.perceived().heard_position, place([0.0, 1.6, 2.0]));
     let louder = NoiseRequest {
-        source: EntityRef::default(),
+        source: None,
         position: place([0.0, 1.6, 1.0]),
         range_m: 10.0,
     };
@@ -133,7 +133,7 @@ fn an_observer_hears_the_loudest_noise_fainter_far_away_and_through_walls() {
     assert_level(senses.hears(maker, [0.0, 1.6, 2.0]), 0.9);
 
     assert_level(senses.hears(maker, [0.0, 1.6, 12.0]), 0.0);
-    assert!(!senses.perceived().heard_source.is_set());
+    assert!(senses.perceived().heard_source.is_none());
 
     senses.spawn_wall(2.0);
     senses.scene.tick();
