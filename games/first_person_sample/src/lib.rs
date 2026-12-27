@@ -14,6 +14,8 @@ use plana_world::{Component, Reflect};
 
 pub struct FirstPersonSample;
 
+plana_engine_library::game_library!(FirstPersonSample);
+
 impl Game for FirstPersonSample {
     fn name(&self) -> &'static str {
         "first_person_sample"

@@ -85,6 +85,11 @@ impl ReplicatedTypes {
     pub fn groups(&self) -> &[Group] {
         &self.groups
     }
+    pub fn shares_component(&self, name: &str) -> bool {
+        self.groups
+            .iter()
+            .any(|group| group.kind == GroupKind::Component && group.info.name == name)
+    }
     pub fn group_of(&self, field: u32) -> &Group {
         &self.groups[self.field(field).group]
     }

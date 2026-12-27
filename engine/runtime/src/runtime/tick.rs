@@ -56,7 +56,6 @@ impl Runtime {
             self.drop_navigation_of_edited_scene(time_passes);
         }
         if time_passes && !self.simulation.started {
-            // A scene made empty has no player until it is played.
             self.join_local_player(0);
         }
         if time_passes {

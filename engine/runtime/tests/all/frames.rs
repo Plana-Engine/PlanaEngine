@@ -1,10 +1,16 @@
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::math::{Vec3, WorldPosition};
 use plana_gameplay::game_state::GameQuitRequest;
 use plana_gameplay::player::PlayerInputs;
+use plana_physics::components::{BodyMotionKind, Collider, RigidBody};
+use plana_physics::requests::{SetBodyVelocityRequest, TeleportRequest};
 use plana_runtime::config::{GameQuit, HeadlessClock, RuntimeConfig};
 use plana_runtime::runtime::{FrameEnd, Runtime};
+use plana_world::components::Transform;
+use plana_world::system::SystemStage::Physics;
 use plana_world::time::{FixedTime, FrameTime};
+use plana_world::world::World;
 
 use crate::arena::{ARENA, ArenaGame, Disk, Play, TICK_SEC};
 
@@ -194,4 +200,79 @@ fn two_engines_run_side_by_side() {
     );
     first.load_scene(crate::arena::CAVE).unwrap();
     assert_eq!(second.scene_path(), Some(ARENA));
+}
+
+#[test]
+fn a_tick_and_a_frame_know_their_time() {
+    fn fixed(play: &Play) -> &FixedTime {
+        play.world.resource().unwrap()
+    }
+    let game_sec = |play: &Play| play.world.resource::<FrameTime>().unwrap().game_delta_sec;
+    let mut play = Play::new();
+    play.frames(2);
+    assert_eq!((fixed(&play).tick, fixed(&play).step_sec), (1, TICK_SEC));
+    assert!(fixed(&play).deterministic && fixed(&play).real_time);
+    assert_eq!(fixed(&play).delta_sec, TICK_SEC as f32);
+    assert_eq!(game_sec(&play), TICK_SEC);
+
+    play.set_play_speed(0.5);
+    play.frames(1);
+    assert_eq!(fixed(&play).speed, 0.5);
+    assert_eq!(fixed(&play).delta_sec, (TICK_SEC * 0.5) as f32);
+    assert!(!fixed(&play).real_time);
+    assert_eq!(game_sec(&play), TICK_SEC * 0.5);
+
+    play.set_play_speed(1.0);
+    play.set_paused(true);
+    play.frames(1);
+    assert!(fixed(&play).is_paused() && !fixed(&play).real_time);
+    assert_eq!((fixed(&play).speed, game_sec(&play)), (0.0, 0.0));
+    play.step_while_paused(1);
+    play.frames(1);
+    assert_eq!(fixed(&play).delta_sec, TICK_SEC as f32);
+    assert_eq!(game_sec(&play), TICK_SEC);
+}
+
+#[test]
+fn a_frame_whose_systems_cannot_be_ordered_says_why() {
+    let mut play = Play::new();
+    let itself = "test.after_itself";
+    play.systems()
+        .add(Physics, |_: &mut World| {})
+        .named(itself)
+        .after(itself);
+    let error = play.run().expect_err("must fail");
+    assert!(error.message.contains(itself), "{error}");
+}
+
+#[test]
+fn in_a_pause_a_teleport_places_a_body_and_a_velocity_waits() {
+    let mut play = Play::new();
+    let ball = play.world.spawn("Ball");
+    play.world.insert(ball, Transform::at(0.0, 100.0, 0.0));
+    play.world.insert(ball, Collider::default());
+    let body = RigidBody {
+        motion_kind: BodyMotionKind::Dynamic,
+        ..RigidBody::default()
+    };
+    play.world.insert(ball, body);
+    play.set_paused(true);
+    play.frames(1);
+    let target = play.world.entities().make_ref(ball);
+    play.world.send_request(TeleportRequest {
+        target,
+        position: WorldPosition::new(5.0, 100.0, 0.0),
+        ..TeleportRequest::default()
+    });
+    play.world.send_request(SetBodyVelocityRequest {
+        target,
+        linear_velocity_mps: Some(Vec3::new(6.0, 0.0, 0.0)),
+        ..SetBodyVelocityRequest::default()
+    });
+    let x = |play: &Play| play.world.expect::<Transform>(ball).position.x;
+    play.frames(4);
+    assert_eq!(x(&play), 5.0);
+    play.set_paused(false);
+    play.frames(10);
+    assert!((5.5..6.1).contains(&x(&play)), "{}", x(&play));
 }

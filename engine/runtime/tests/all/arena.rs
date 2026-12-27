@@ -3,6 +3,7 @@
 
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
 use plana_core::asset_path::PrefabPath;
@@ -268,10 +269,13 @@ impl Play {
     pub fn on(disk: Disk, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
         let mut config = disk.config();
         change(&mut config);
-        let runtime = Runtime::new(config, Some(Box::new(ArenaGame))).expect("the arena starts");
-        Self::of(runtime, disk)
+        Self::of(ArenaGame, disk, config)
     }
-    pub fn of(runtime: Runtime, disk: Disk) -> Self {
+    pub fn of(game: impl Game + 'static, disk: Disk, config: RuntimeConfig) -> Self {
+        let runtime = Runtime::new(config, Some(Box::new(game))).expect("the game starts");
+        Self::with_runtime(runtime, disk)
+    }
+    pub fn with_runtime(runtime: Runtime, disk: Disk) -> Self {
         Self { runtime, disk }
     }
 
@@ -364,4 +368,12 @@ impl Play {
 
 pub fn write_text(play: &Play, path: &str, text: &str) {
     play.files().write(path, text).unwrap();
+}
+
+pub fn wait_until(mut is_done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_mins(2);
+    while !is_done() {
+        assert!(Instant::now() < deadline, "it takes too long");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

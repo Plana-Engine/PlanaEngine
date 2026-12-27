@@ -2,11 +2,13 @@ use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::error::{Error, ErrorCode, Result};
 use sdl3::audio::{AudioFormat, AudioSpec, AudioStreamOwner};
 
+use crate::held::Held;
+
 type Frame = [f32; 2];
 
 /// The default sound device of the computer. It plays what is queued, and silence when there is nothing; when the
 /// default changes, the sound moves to the new one.
-pub struct Speaker(AudioStreamOwner);
+pub struct Speaker(Held<AudioStreamOwner>);
 
 fn failed(error: sdl3::Error) -> Error {
     Error::new(ErrorCode::IoFailed, error.to_string())
@@ -26,7 +28,7 @@ impl Speaker {
             .open_device_stream(Some(&spec))
             .map_err(failed)?;
         stream.resume().map_err(failed)?;
-        Ok(Self(stream))
+        Ok(Self(Held::new(stream)))
     }
 
     pub fn queue(&mut self, frames: &[Frame]) -> Result<()> {

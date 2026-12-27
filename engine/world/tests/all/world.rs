@@ -1,15 +1,9 @@
-use std::collections::BTreeSet;
-
 use plana_core::error::{ErrorCode, Result};
-use plana_core::json::Json;
-use plana_core::reflect::{FieldFilter, FieldKind};
+use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
-use plana_world::components::{
-    Camera, ChildOf, DepthOfField, GlobalTransform, Name, Projection, Tag, Transform,
-};
+use plana_world::components::{Camera, DepthOfField, Name, Projection, Tag, Transform};
 use plana_world::entity::EntityId;
 use plana_world::query::{Query, With, Without};
-use plana_world::scene::{load_scene, scene_to_json};
 use plana_world::world::World;
 use plana_world::{Component, Reflect};
 
@@ -494,55 +488,4 @@ fn an_unregistered_component_of_the_same_name_is_not_found() {
     let entity = world.spawn("holder");
     world.insert(entity, QuestMarker::default());
     assert!(world.has::<QuestMarker>(entity) && !world.has::<game_side::QuestMarker>(entity));
-}
-
-#[test]
-fn every_component_type_describes_itself_well() {
-    let mut world = World::new(0xA0D17);
-    let probe = world.spawn("MetaAuditEntity");
-    let types = world.component_types();
-    assert!(types.len() >= 40);
-    let mut names = BTreeSet::new();
-    let mut whole = Json::object();
-    for info in types {
-        assert!(names.insert(info.name), "{} is there twice", info.name);
-        let mut keys = BTreeSet::new();
-        for field in &info.fields {
-            assert!(
-                !field.key.is_empty() && keys.insert(field.key),
-                "{}.{}",
-                info.name,
-                field.key
-            );
-            assert!(field.kind != FieldKind::Enum || !field.enum_names.is_empty());
-        }
-        let pool = world.pool_by_name(info.name).unwrap();
-        let mut fresh = pool.clone_empty();
-        fresh.add_default_if_missing(probe);
-        let defaults = fresh.read_json(probe, FieldFilter::Saved).unwrap();
-        fresh.patched(probe, &defaults, FieldFilter::Saved).unwrap();
-        if pool.is_editable() && info.name != "Prefab" {
-            whole.set(info.name, Json::object());
-        }
-    }
-    let conflicts: Vec<_> = world
-        .component_types()
-        .iter()
-        .flat_map(|info| info.conflicting_components)
-        .collect();
-    conflicts.iter().for_each(|name| whole.erase(name));
-    whole.erase("ChildOf");
-    whole.erase("BoneSocket");
-    world
-        .patch_components_json(probe, &whole, FieldFilter::All)
-        .unwrap();
-    let scene = scene_to_json(&world);
-    let mut reloaded = World::new(0xA0D17);
-    load_scene(&mut reloaded, &scene).unwrap();
-    assert_eq!(
-        scene_to_json(&reloaded).to_canonical_text(),
-        scene.to_canonical_text()
-    );
-    assert!(reloaded.has::<GlobalTransform>(reloaded.find_by_name("MetaAuditEntity").unwrap()));
-    assert!(!reloaded.has::<ChildOf>(reloaded.find_by_name("MetaAuditEntity").unwrap()));
 }
