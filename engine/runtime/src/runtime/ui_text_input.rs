@@ -1,7 +1,7 @@
 //! Turns the keys that edit text into what a text field of the UI does.
 
 use plana_platform::input::{KeyCode, TextEdit, TextInputFrame};
-use plana_platform::platform::{Platform, TextInputState};
+use plana_platform::platform::{Platform, TextInputArea, TextInputState};
 use plana_ui::resources::{UiEdit, UiEditKey, UiInput, UiInputResult};
 
 fn edit_of_control_key(key: KeyCode, shift: bool) -> Option<UiEditKey> {
@@ -88,12 +88,12 @@ pub(super) fn add_text_input(platform: &Platform, text: TextInputFrame, input: &
 
 /// Where the platform shows the window of the input method.
 pub(super) fn text_input_state(used: &UiInputResult) -> TextInputState {
-    let area = used.text_area.unwrap_or_default();
     TextInputState {
-        on: used.text_area.is_some(),
-        area_min_pixels: area.min_pixels,
-        area_size_pixels: area.size_pixels,
-        caret_offset_pixels: area.caret_offset_pixels,
+        area: used.text_area.map(|area| TextInputArea {
+            min_pixels: area.min_pixels,
+            size_pixels: area.size_pixels,
+            caret_offset_pixels: area.caret_offset_pixels,
+        }),
         drop_composition: used.composition_committed,
     }
 }
