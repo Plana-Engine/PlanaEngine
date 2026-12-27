@@ -252,9 +252,6 @@ EXTERNAL_NAMES: frozenset[str] = frozenset(
         "DetourNavMesh",
         "DetourNavMeshBuilder",
         "DetourNavMeshQuery",  # Recast/Detour headers
-        "YGNodeHasMeasureFunc",
-        "YGNodeSetMeasureFunc",  # Yoga
-        "FT_Init_FreeType",  # FreeType
         "MultiByteToWideChar",
         "WideCharToMultiByte",
         "InitializeProcThreadAttributeList",
