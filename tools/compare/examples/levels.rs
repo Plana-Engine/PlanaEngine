@@ -1,6 +1,7 @@
 //! Draws levels of the games as `cpp/levels.cpp` does with the C++ engine: `compare_levels.py` calls both.
 //! `levels <folder with content/ and games/> <levels.json> <folder for the pictures>`
 
+use std::collections::BTreeMap;
 use std::env::args_os;
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -19,7 +20,7 @@ use plana_render::camera::Projection;
 use plana_render::scene::RenderScene;
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
-use plana_rhi::{Gpu, GpuConfig, RayTracing, ShaderCompiler, find_shader_compiler};
+use plana_rhi::{Gpu, GpuConfig, GpuTimes, RayTracing, ShaderCompiler, find_shader_compiler};
 use plana_runtime::config::RuntimeConfig;
 use plana_runtime::runtime::Runtime;
 use plana_world::components::{GlobalTransform, Projection as CameraProjection};
@@ -167,6 +168,26 @@ fn play(runtime: &mut Runtime, level: &Json, tick: u32) {
     });
 }
 
+/// What each pass took on the graphics card, in all frames that were drawn.
+#[derive(Default)]
+struct PassTimes(BTreeMap<&'static str, Vec<f64>>);
+
+impl PassTimes {
+    fn add(&mut self, frame: &GpuTimes) {
+        for time in &frame.passes {
+            self.0.entry(time.pass).or_default().push(time.ms);
+        }
+        self.0.entry("(frame)").or_default().push(frame.frame_ms);
+    }
+
+    fn print(mut self) {
+        for (pass, times) in &mut self.0 {
+            times.sort_by(f64::total_cmp);
+            println!("  pass {pass}: {:.2} ms", times[times.len() / 2]);
+        }
+    }
+}
+
 /// Leaves out effects, to find out which one makes a difference.
 fn turn_off_effects(scene: &mut RenderScene, level: &Json) {
     let post = &mut scene.post_process;
@@ -215,15 +236,18 @@ fn main() -> Outcome<()> {
         renderer.finish_passes(runtime.assets().files().as_ref())?;
         let size = |key: &str| level[key].as_u32().expect("the size of a picture");
         let size = (size("width"), size("height"));
-        let draw = |renderer: &mut Renderer, runtime: &mut Runtime, tick, count| -> Outcome<()> {
-            let mut scene = extract(runtime)?;
-            place_camera(&mut scene, level, size, tick);
-            turn_off_effects(&mut scene, level);
-            for _ in 0..count {
-                renderer.draw(&scene, runtime.assets(), size)?;
-            }
-            Ok(())
-        };
+        let mut times = PassTimes::default();
+        let mut draw =
+            |renderer: &mut Renderer, runtime: &mut Runtime, tick, count| -> Outcome<()> {
+                let mut scene = extract(runtime)?;
+                place_camera(&mut scene, level, size, tick);
+                turn_off_effects(&mut scene, level);
+                for _ in 0..count {
+                    renderer.draw(&scene, runtime.assets(), size)?;
+                    times.add(renderer.gpu_times());
+                }
+                Ok(())
+            };
         // C++ waits for the textures of decals and lights. The light of the probes must not start before.
         let mut loading = extract(&mut runtime)?;
         loading.post_process.gi.enabled = false;
@@ -248,11 +272,22 @@ fn main() -> Outcome<()> {
         extract(&mut runtime)?;
         let frames = level["frames"].as_u32().expect("a number of frames");
         draw(&mut renderer, &mut runtime, ticks, frames)?;
+        if level["settled"].as_bool().unwrap_or(false) {
+            let mut scene = extract(&mut runtime)?;
+            place_camera(&mut scene, level, size, ticks);
+            turn_off_effects(&mut scene, level);
+            let settling = Instant::now();
+            renderer.settle(&scene, runtime.assets(), size)?;
+            renderer.draw(&scene, runtime.assets(), size)?;
+            let took = settling.elapsed().as_secs_f32();
+            println!("  settled in {took:.1} s");
+        }
         save_png(
             &out.join(format!("{name}.png")),
             &renderer.read_picture()?,
             None,
         )?;
+        times.print();
         println!("{name}: {:.1} s", started.elapsed().as_secs_f32());
     }
     Ok(())
