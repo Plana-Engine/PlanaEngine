@@ -42,7 +42,10 @@ All new code is Rust. The C++ that is still here is only the original to port fr
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo build   # all that is needed to play: target/debug/plana --game <name>
 ```
+
+Always write `--workspace`: without it cargo takes only the programs and the games.
 
 ## 3. Rules Only Review Catches
 

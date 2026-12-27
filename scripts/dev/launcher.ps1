@@ -12,7 +12,8 @@ $ErrorActionPreference = "Continue"
 try { $Host.UI.RawUI.WindowTitle = "PlanaEngine Launcher" } catch {}
 
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$BuildScript = Join-Path $PSScriptRoot "build.ps1"
+$BuildDir = Join-Path $RepoRoot "target\debug"
+$PlanaExe = Join-Path $BuildDir "plana.exe"
 . (Join-Path $PSScriptRoot "build_helpers.ps1")
 $ContentDir = Join-Path $RepoRoot "content"
 $LogDir = Join-Path $RepoRoot "scratch\logs"
@@ -208,11 +209,6 @@ $Script:EngineFailure = ""
 $Script:LastSceneArg = ""
 $Script:LastSceneProject = $null
 
-function Get-PlanaExe {
-    param([string]$Preset = "windows-debug")
-    return Join-Path $RepoRoot "build\$Preset\bin\plana.exe"
-}
-
 function Get-GameProjects {
     $Projects = @()
     foreach ($Root in @("games")) {
@@ -231,18 +227,12 @@ function Get-GameProjects {
                 Name         = [string]$Json.Name
                 DisplayName  = [string]$Json.DisplayName
                 Description  = [string]$Json.Description
-                Executable   = [string]$Json.Executable
                 DefaultScene = [string]$Json.DefaultScene
                 ContentDir   = (Join-Path $Dir.FullName "content")
             }
         }
     }
     return $Projects
-}
-
-function Get-ProjectExe {
-    param($Project, [string]$Preset = "windows-debug")
-    return Join-Path $RepoRoot ("build\{0}\bin\{1}.exe" -f $Preset, $Project.Executable)
 }
 
 function Find-ProjectByName {
@@ -261,11 +251,6 @@ function Get-SceneRequiredGameModule {
         if ($null -ne $Json.RequiredGameModule) { return [string]$Json.RequiredGameModule }
     } catch {}
     return ""
-}
-
-function Get-TestsExe {
-    param([string]$Preset = "windows-debug")
-    return Join-Path $RepoRoot "build\$Preset\bin\plana_tests.exe"
 }
 
 function Find-HandoffSuccessor {
@@ -702,67 +687,66 @@ function Close-EngineWindow {
     return $true
 }
 
-function Invoke-BuildScript {
-    # Without targets it builds everything and runs the tests.
-    param([string]$Preset, [string[]]$Targets = @())
-    $BuildArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $BuildScript, "-Preset", $Preset)
-    if ($Targets.Count -gt 0) { $BuildArgs += @("-Targets", ($Targets -join ",")) }
-    # No -Wait: Windows PowerShell's -Wait also waits for every descendant, and build servers (mspdbsrv, sccache)
-    # outlive the build. Reading Handle first keeps ExitCode available after the process ends.
-    $Proc = Start-Process -FilePath "powershell.exe" `
-        -ArgumentList (ConvertTo-QuotedArguments $BuildArgs) -WorkingDirectory $RepoRoot -NoNewWindow -PassThru
-    $null = $Proc.Handle
-    $Proc.WaitForExit()
-    return $Proc.ExitCode
+# Runs cargo, whose output goes to this console, and tells whether it succeeded.
+function Invoke-Cargo {
+    param([string[]]$Arguments)
+    Push-Location $RepoRoot
+    try { & cargo @Arguments | Out-Host } finally { Pop-Location }
+    return $LASTEXITCODE -eq 0
 }
 
-# The Editors that run $Exe and show a scene, whoever started them.
+# Windows lets nobody write a program or a library that runs, but lets it be renamed: the open windows keep the renamed file
+# and cargo gets a copy that it may replace. The copy has the old time, or cargo would build it anew.
+function Unlock-BuiltFiles {
+    foreach ($File in @(Get-ChildItem -File -Path "$BuildDir\*", "$BuildDir\deps\*" -Include "*.exe", "*.dll", "*.pdb" -ErrorAction SilentlyContinue)) {
+        try {
+            [IO.File]::Open($File.FullName, "Open", "ReadWrite", "None").Dispose()
+        } catch [System.IO.IOException] {
+            $Aside = "{0}.{1}.in_use" -f $File.FullName, [Guid]::NewGuid().ToString("N")
+            Move-Item -LiteralPath $File.FullName -Destination $Aside
+            Copy-Item -LiteralPath $Aside -Destination $File.FullName
+        }
+    }
+    Get-ChildItem -File -Path "$BuildDir\*", "$BuildDir\deps\*" -Include "*.in_use" -ErrorAction SilentlyContinue |
+        Remove-Item -ErrorAction SilentlyContinue
+}
+
+# The Editors that show a scene of this game, or of no game, whoever started them.
 function Get-SceneEditors {
-    param([string]$Exe)
-    return @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue | Where-Object {
-        $_.Path -ieq $Exe -and $_.MainWindowHandle -ne [IntPtr]::Zero -and -not (Test-FileWindowCommandLine `
-            (Get-CimInstance Win32_Process -Filter "ProcessId = $($_.Id)" -ErrorAction SilentlyContinue).CommandLine)
+    param($Project = $null)
+    return @(Get-Process -Name "plana" -ErrorAction SilentlyContinue | Where-Object {
+        $_.Path -like "$PlanaExe*" -and $_.MainWindowHandle -ne [IntPtr]::Zero
+    } | Where-Object {
+        $CommandLine = (Get-CimInstance Win32_Process -Filter "ProcessId = $($_.Id)" -ErrorAction SilentlyContinue).CommandLine
+        $Game = if ($CommandLine -match '--game[\s=]+"?([^"\s]+)') { $Matches[1] } else { "" }
+        $Game -eq [string]$Project.Name -and -not (Test-FileWindowCommandLine $CommandLine)
     })
 }
 
-# A failed build leaves the executable of the last one, which the person may open instead when no window shows it yet.
+# Whether a window runs code from before the last build.
+function Test-WindowOutdated {
+    param([System.Diagnostics.Process]$Proc, $Project = $null)
+    $Files = @($PlanaExe, (Join-Path $BuildDir "plana_engine_library.dll")) +
+        @(if ($null -ne $Project) { Join-Path $BuildDir "$($Project.Name).dll" })
+    return [bool](Get-Item -LiteralPath $Files | Where-Object { $_.LastWriteTime -gt $Proc.StartTime })
+}
+
+# A failed build leaves the programs of the last one, which the person may open instead when no window shows them yet.
 function Confirm-PreviousBuild {
-    param([string]$Exe)
-    if (-not (Test-Path $Exe) -or -not (Test-InteractiveConsole) -or @(Get-SceneEditors -Exe $Exe).Count -gt 0) { return $false }
+    param($Project = $null)
+    if (-not (Test-Path $PlanaExe) -or -not (Test-InteractiveConsole) -or @(Get-SceneEditors -Project $Project).Count -gt 0) { return $false }
     Write-Host "지난번에 빌드한 실행 파일로 열까요? 바뀐 코드는 들어 있지 않습니다. [Y: 열기 / 다른 키: 그만두기]" -ForegroundColor Yellow
     return [Console]::ReadKey($true).Key -eq [ConsoleKey]::Y
 }
 
-# The CMake targets of the window to open: the engine, and the game when one is given.
-function Get-WindowTargets {
+# cargo finds out what changed and builds only that.
+function Invoke-Build {
     param($Project = $null)
-    return @("plana_cli") + @(if ($null -ne $Project) { $Project.Executable })
-}
-
-function Invoke-BuildIfStale {
-    param([string]$Exe, [string]$Preset, [string]$What, [string[]]$Targets)
-    if (-not (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot)) { return $true }
-    if (Test-Path $Exe) {
-        Write-Host "`n[빌드] '$What' 실행 파일이 소스보다 오래되어 증분 빌드를 시작합니다..." -ForegroundColor Yellow
-    } else {
-        Write-Host "`n[빌드] '$What' 실행 파일이 없어 자동 빌드를 시작합니다..." -ForegroundColor Yellow
-    }
-    $Code = Invoke-BuildScript -Preset $Preset -Targets $Targets
-    if ($Code -eq 0 -and (Test-Path $Exe)) { return $true }
+    Write-Host "`n[빌드] 바뀐 코드를 빌드합니다..." -ForegroundColor Yellow
+    Unlock-BuiltFiles
+    if (Invoke-Cargo @("build")) { return $true }
     Write-Host "[오류] 빌드에 실패했습니다. 열려 있던 창은 그대로 있습니다." -ForegroundColor Red
-    return Confirm-PreviousBuild -Exe $Exe
-}
-
-function Ensure-EngineBuilt {
-    param([string]$Preset = "windows-debug")
-    return Invoke-BuildIfStale -Exe (Get-PlanaExe -Preset $Preset) -Preset $Preset -What "$Preset plana" `
-        -Targets (Get-WindowTargets)
-}
-
-function Ensure-ProjectBuilt {
-    param($Project, [string]$Preset = "windows-debug")
-    return Invoke-BuildIfStale -Exe (Get-ProjectExe -Project $Project -Preset $Preset) -Preset $Preset -What $Project.Executable `
-        -Targets (Get-WindowTargets -Project $Project)
+    return Confirm-PreviousBuild -Project $Project
 }
 
 # One key works one line of a menu: 1 to 9, then A to Z; the lines after those are for the arrows and the mouse.
@@ -776,27 +760,15 @@ function Get-MenuLineKey {
 function Start-EngineWindow {
     param(
         [string]$SceneArg = "engine://scenes/default_sandbox.scene.json",
-        [switch]$RebuildFirst,
         $Project = $null
     )
 
-    $Exe = if ($null -ne $Project) { Get-ProjectExe -Project $Project -Preset "windows-debug" } else { Get-PlanaExe -Preset "windows-debug" }
-    $Outdated = if (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot) { @(Get-SceneEditors -Exe $Exe) } else { @() }
-    if ($RebuildFirst) {
-        Write-Host "`n[빌드] windows-debug 증분 빌드 중..." -ForegroundColor Cyan
-        if ((Invoke-BuildScript -Preset "windows-debug" -Targets (Get-WindowTargets -Project $Project)) -ne 0) {
-            Write-Host "[오류] 빌드에 실패했습니다. 열려 있던 창은 그대로 있습니다." -ForegroundColor Red
-            Wait-ForContinue
-            return
-        }
-    } else {
-        $Built = if ($null -ne $Project) { Ensure-ProjectBuilt -Project $Project } else { Ensure-EngineBuilt }
-        if (-not $Built) {
-            Wait-ForContinue
-            return
-        }
+    if (-not (Invoke-Build -Project $Project)) {
+        Wait-ForContinue
+        return
     }
     # The new window takes the place of this launcher's one and of those that run the code from before the build.
+    $Outdated = @(Get-SceneEditors -Project $Project | Where-Object { Test-WindowOutdated -Proc $_ -Project $Project })
     if (Test-EngineAlive) { $Outdated += @($Script:EngineProcess | Where-Object { $Outdated.Id -notcontains $_.Id }) }
     foreach ($Proc in $Outdated) {
         if (-not (Close-EngineWindow -Proc $Proc)) {
@@ -824,9 +796,10 @@ function Start-EngineWindow {
         "--agent-port", "$PortToUse",
         "--maximized"
     )
+    if ($null -ne $Project) { $ArgList += @("--game", $Project.Name) }
 
     # A hidden console of its own: the window outlives this launcher and the console it runs in.
-    $Proc = Start-Process -FilePath $Exe `
+    $Proc = Start-Process -FilePath $PlanaExe `
         -ArgumentList (ConvertTo-QuotedArguments $ArgList) `
         -WorkingDirectory $RepoRoot `
         -RedirectStandardOutput $EngineOutLog `
@@ -858,10 +831,6 @@ function Start-EngineWindow {
 }
 
 function Invoke-ScenePicker {
-    if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
-        Wait-ForContinue
-        return
-    }
     $ScenesDir = Join-Path $ContentDir "scenes"
     $LocalScenesDir = Join-Path $ContentDir "local\scenes"
     $SceneFiles = @()
@@ -940,52 +909,17 @@ function Invoke-ScenePicker {
 
 function Invoke-AllTests {
     Clear-Host
-    if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
-        Wait-ForContinue
-        return
-    }
-    $TestsExe = Get-TestsExe -Preset "windows-debug"
-    if (Test-ExeStale -Exe $TestsExe -RepoRoot $RepoRoot -SourceFolders ($EngineSourceFolders + "tests")) {
-        $null = Invoke-BuildScript -Preset "windows-debug"
-        Wait-ForContinue
-        return
-    }
-    Push-Location $RepoRoot
-    try { & $TestsExe } finally { Pop-Location }
-    Wait-ForContinue
-}
-
-function Invoke-FullBuildMenu {
-    $BuildItems = @(
-        @{ Id = "windows-debug"; Key = "1"; Label = "일반 디버그 빌드 (windows-debug)"; Color = "Green"; Enabled = $true },
-        @{ Id = "windows-release"; Key = "2"; Label = "릴리스 최적화 빌드 (windows-release)"; Color = "White"; Enabled = $true },
-        @{ Id = "__CANCEL__"; Key = "0"; Label = "뒤로 가기"; Color = "White"; Enabled = $true }
-    )
-
-    $Choice = Select-InteractiveMenu -AllowEscCancel $true -RenderHeader {
-        Write-Host "============================================================================" -ForegroundColor DarkCyan
-        Write-Host "   빌드 프리셋 선택" -ForegroundColor Cyan
-        Write-Host "============================================================================" -ForegroundColor DarkCyan
-    } -Items $BuildItems
-
-    if ([string]::IsNullOrWhiteSpace($Choice) -or $Choice -eq "__CANCEL__") {
-        return
-    }
-
-    Clear-Host
-    $null = Invoke-BuildScript -Preset $Choice
+    Unlock-BuiltFiles
+    $null = Invoke-Cargo @("test", "--workspace")
     Wait-ForContinue
 }
 
 $RenderMainHeader = {
-    $WinBuilt = Test-Path (Get-PlanaExe -Preset "windows-debug")
-    $StatusWin = if ($WinBuilt) { "준비됨" } else { "미빌드" }
     $Alive = Test-EngineAlive
 
     Write-Host "============================================================================" -ForegroundColor DarkCyan
     Write-Host "   PlanaEngine 실행기" -ForegroundColor White
     Write-Host "============================================================================" -ForegroundColor DarkCyan
-    Write-Host ("  빌드 상태  : windows-debug [{0}]" -f $StatusWin) -ForegroundColor DarkGray
     if ($Alive) {
         $Line = ("  3D 엔진 창 : [실행 중] 씬: {0} | 제어 포트: {1} | PID: {2}          " -f $Script:EngineSceneLabel, $Script:EnginePort, $Script:EngineProcess.Id)
         Write-Host $Line -ForegroundColor Green
@@ -1003,7 +937,7 @@ $RenderMainHeader = {
             ForEach-Object { Write-Host $_ -ForegroundColor Red }
     }
     if (-not [string]::IsNullOrWhiteSpace($Script:BuildCleanupWarning)) {
-        Write-Host ("  build 정리 : {0} [5] build 정리 목록에서 확인하세요." -f $Script:BuildCleanupWarning) -ForegroundColor Yellow
+        Write-Host ("  build 정리 : {0} [4] build 정리 목록에서 확인하세요." -f $Script:BuildCleanupWarning) -ForegroundColor Yellow
     }
     Write-Host "----------------------------------------------------------------------------" -ForegroundColor DarkCyan
 }
@@ -1083,9 +1017,8 @@ function Get-MainMenuItems {
         @{ Id = "1"; Key = "1"; Label = "씬 열기"; Color = "Green"; Enabled = $true },
         @{ Id = "2"; Key = "2"; Label = "빠른 빌드 후 재실행"; Color = "White"; Enabled = $true },
         @{ Id = "3"; Key = "3"; Label = "전체 테스트 실행"; Color = "White"; Enabled = $true },
-        @{ Id = "4"; Key = "4"; Label = "전체 빌드 / 테스트"; Color = "White"; Enabled = $true },
-        @{ Id = "5"; Key = "5"; Label = "build 정리 목록"; Color = "White"; Enabled = $true },
-        @{ Id = "Q"; Key = "6"; Label = "실행기 종료 (열린 에디터는 그대로 둠)"; Color = "White"; Enabled = $true }
+        @{ Id = "4"; Key = "4"; Label = "build 정리 목록"; Color = "White"; Enabled = $true },
+        @{ Id = "Q"; Key = "5"; Label = "실행기 종료 (열린 에디터는 그대로 둠)"; Color = "White"; Enabled = $true }
     )
 }
 
@@ -1102,9 +1035,9 @@ function Wait-ForOtherLauncher {
 }
 
 function Exit-WhenEditorIsOpen {
-    param([string]$Exe)
-    $Running = @(Get-SceneEditors -Exe $Exe)
-    if ($Running.Count -gt 0 -and -not (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot)) {
+    param($Project = $null)
+    $Running = @(Get-SceneEditors -Project $Project)
+    if ($Running.Count -gt 0 -and (Invoke-Build -Project $Project) -and -not (Test-WindowOutdated -Proc $Running[0] -Project $Project)) {
         $null = [PlanaConsoleTui]::BringToFront($Running[0].MainWindowHandle)
         Write-Host "에디터가 이미 열려 있어 그 창을 앞으로 가져왔습니다." -ForegroundColor Green
         exit 0
@@ -1112,9 +1045,9 @@ function Exit-WhenEditorIsOpen {
 }
 
 if ($Action -eq "editor") {
-    # run_plana.bat with no arguments: build when the sources are newer, then open the Editor and close this window.
+    # run_plana.bat with no arguments: build what changed, then open the Editor and close this window.
     Wait-ForOtherLauncher
-    Exit-WhenEditorIsOpen -Exe (Get-PlanaExe -Preset "windows-debug")
+    Exit-WhenEditorIsOpen
     Start-EngineWindow
     exit $(if (Test-EngineAlive) { 0 } else { 1 })
 }
@@ -1127,7 +1060,7 @@ if ($Action -like "game:*") {
         exit 2
     }
     Wait-ForOtherLauncher
-    Exit-WhenEditorIsOpen -Exe (Get-ProjectExe -Project $Project -Preset "windows-debug")
+    Exit-WhenEditorIsOpen -Project $Project
     Start-EngineWindow -SceneArg $Project.DefaultScene -Project $Project
     exit $(if (Test-EngineAlive) { 0 } else { 1 })
 }
@@ -1161,9 +1094,9 @@ while ($true) {
         "2" {
             Clear-Host
             if ([string]::IsNullOrWhiteSpace($Script:LastSceneArg)) {
-                Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json" -RebuildFirst
+                Start-EngineWindow -SceneArg "engine://scenes/default_sandbox.scene.json"
             } else {
-                Start-EngineWindow -SceneArg $Script:LastSceneArg -Project $Script:LastSceneProject -RebuildFirst
+                Start-EngineWindow -SceneArg $Script:LastSceneArg -Project $Script:LastSceneProject
             }
             Clear-Host
         }
@@ -1172,10 +1105,6 @@ while ($true) {
             Clear-Host
         }
         "4" {
-            Invoke-FullBuildMenu
-            Clear-Host
-        }
-        "5" {
             Invoke-BuildCleanupMenu
             Clear-Host
         }

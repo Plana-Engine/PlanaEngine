@@ -16,7 +16,7 @@ if (-not (Test-ReleaseSignature $manifestFile $Signature)) {
     throw "manifest.json is not signed with the release key"
 }
 $manifest = Get-Content $manifestFile -Raw -Encoding UTF8 | ConvertFrom-Json
-$assets = @($manifest.launcher) + @($manifest.packs | ForEach-Object { $_.archive })
+$assets = @($manifest.launcher, $manifest.installer) + @($manifest.packs | ForEach-Object { $_.archive })
 $new = @($assets | Where-Object { $_.release_tag -eq "v$($manifest.version)" })
 foreach ($asset in $new) {
     $hash = (Get-FileHash (Join-Path $Folder $asset.file_name) -Algorithm SHA256).Hash

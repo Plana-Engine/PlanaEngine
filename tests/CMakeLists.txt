@@ -36,10 +36,8 @@ function(plana_configure_test_sources TARGET)
             PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
             PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
             PLANA_TEST_GAME_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/content"
-            PLANA_TEST_SYSTEM_ORDER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/system_order"
             PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../games/third_person_sample/tests/motion_variants"
             PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
-            PLANA_TEST_CLI_PATH="$<TARGET_FILE:plana_cli>"
             PLANA_TEST_CMAKE_COMMAND="${CMAKE_COMMAND}"
             PLANA_TEST_CMAKE_GENERATOR="${CMAKE_GENERATOR}"
             PLANA_TEST_CMAKE_MAKE_PROGRAM="${CMAKE_MAKE_PROGRAM}"
@@ -68,8 +66,6 @@ function(plana_configure_test_sources TARGET)
             plana::runtime
             plana::launch
             plana::agent
-            plana::cli_lib
-            plana::launcher_lib
             $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
             $<$<BOOL:${PLANA_BUILD_COOKER}>:bc7enc::bc7enc>
             $<$<BOOL:${PLANA_BUILD_EDITOR}>:plana::editor>
@@ -91,7 +87,7 @@ plana_add_windows_exe_resources(plana_tests)
 plana_record_build(plana_tests plana_tests)
 plana_link_while_running(plana_tests)
 
-add_dependencies(plana_tests plana_test_fake_acp_agent plana_cli)
+add_dependencies(plana_tests plana_test_fake_acp_agent)
 
 if(TARGET plana_cook_default_assets)
     add_dependencies(plana_tests plana_cook_default_assets)
@@ -103,7 +99,6 @@ foreach(PLANA_TEST_GAME IN LISTS PLANA_TEST_GAMES)
     file(GLOB PLANA_TEST_GAME_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/games/${PLANA_TEST_GAME}/Test*.cpp")
     add_executable(plana_${PLANA_TEST_GAME}_tests EXCLUDE_FROM_ALL
-        games/TestGameSystemOrder.cpp
         support/TestGpu.cpp
         ${PLANA_TEST_GAME_SOURCES}
     )
@@ -141,11 +136,6 @@ if(PLANA_GAME_MODULE_DLL)
     add_test(NAME plana_game_library_tests COMMAND plana_game_library_tests)
     set_tests_properties(plana_game_library_tests PROPERTIES LABELS "runtime;game_library")
 endif()
-
-add_test(
-    NAME plana_cli_headless_10_frames
-    COMMAND plana_cli --frames 10 --inspect
-)
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)

@@ -9,7 +9,7 @@ use std::marker::PhantomData;
 
 use crate::entity::EntityId;
 use crate::pool::{Component, GameReadable, Members, OpenedBy, Pool};
-use crate::system::Access;
+use crate::system::{Access, Accessed};
 use crate::world::params::{SystemParam, WorldParts};
 use crate::world::{Entities, World};
 
@@ -136,7 +136,7 @@ unsafe impl<T: Component> QueryData for &T {
     type Item<'a> = &'a T;
     type Shared<'a> = &'a T;
     fn declare(access: &mut Access) {
-        access.read(T::NAME);
+        access.read(Accessed::Component(T::NAME));
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w> {
         let pool = parts.pools.read(TypeId::of::<T>(), T::NAME);
@@ -174,7 +174,7 @@ unsafe impl<T: Component> QueryData for &mut T {
     type Item<'a> = T::Write<'a>;
     type Shared<'a> = &'a T;
     fn declare(access: &mut Access) {
-        access.write(T::NAME);
+        access.write(Accessed::Component(T::NAME));
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> Self::Fetch<'w> {
         let pool = parts.pools.write(TypeId::of::<T>(), T::NAME);

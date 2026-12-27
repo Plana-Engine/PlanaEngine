@@ -20,19 +20,12 @@ if(PLANA_SHIPPING AND PLANA_BUILD_TESTS)
     message(FATAL_ERROR "PLANA_SHIPPING builds no tests (they link the development tools); set PLANA_BUILD_TESTS=OFF")
 endif()
 # Development builds (the debug presets): each game module is a DLL the running engine can swap (runtime::GameLibrary).
-# The engine stays one executable, which exports what game code uses (cmake/PlanaGameProject.cmake); plana_tests links
+# The engine stays one executable, which exports what game code uses; plana_tests links
 # every game statically either way.
 option(PLANA_GAME_MODULE_DLL "Build each game module as a DLL its executable loads" OFF)
 if(PLANA_SHIPPING AND PLANA_GAME_MODULE_DLL)
     message(FATAL_ERROR "PLANA_SHIPPING links the game into one executable; set PLANA_GAME_MODULE_DLL=OFF")
 endif()
-# The installer and launcher people get with a release (tools/launcher). Its window needs Windows; the rest of it is a
-# library every build tests. The windows-launcher preset builds the one file that is handed out.
-set(_plana_build_launcher_default OFF)
-if(CMAKE_HOST_WIN32 AND NOT PLANA_HEADLESS_ONLY AND NOT PLANA_SHIPPING)
-    set(_plana_build_launcher_default ON)
-endif()
-option(PLANA_BUILD_LAUNCHER "Build the installer and launcher program" ${_plana_build_launcher_default})
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
 # ON only in CI's clang-tidy jobs (.github/workflows/ci.yml, scripts/ci/object_shard.py); elsewhere
@@ -70,9 +63,6 @@ if(PLANA_BUILD_TESTS)
 endif()
 if(PLANA_BUILD_COOKER)
     list(APPEND VCPKG_MANIFEST_FEATURES "cooker")
-endif()
-if(PLANA_BUILD_LAUNCHER)
-    list(APPEND VCPKG_MANIFEST_FEATURES "launcher")
 endif()
 if(PLANA_ENABLE_TRACY)
     list(APPEND VCPKG_MANIFEST_FEATURES "tracy")
@@ -529,38 +519,16 @@ if(_plana_engine_shaders)
 endif()
 unset(_plana_engine_shaders)
 
-# Shipping builds also stage the engine content, which plana_cooker --package reads there; development runs read the
-# checkout's.
-if(PLANA_SHIPPING)
-    add_custom_target(plana_stage_engine_content ALL
-        COMMAND "${CMAKE_COMMAND}"
-            "-DPLANA_SOURCE=${CMAKE_SOURCE_DIR}/content"
-            "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,png,hdr,ies"
-            -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
-        COMMENT "Staging the engine content"
-        VERBATIM
-    )
-endif()
-
 add_subdirectory(engine/core)
 add_subdirectory(engine/rhi)
 add_subdirectory(engine/render)
 add_subdirectory(engine/gameplay)
 add_subdirectory(engine/runtime)
-add_subdirectory(engine/launch)
-add_subdirectory(tools/launcher)
 if(NOT PLANA_SHIPPING)
     if(PLANA_BUILD_EDITOR)
         add_subdirectory(tools/editor)
     endif()
-    add_subdirectory(tools/cli)
 endif()
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlanaCook.cmake")
-
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlanaGameProject.cmake")
-plana_add_game_projects()
-plana_write_game_project_registry()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyModuleDag.cmake")
 

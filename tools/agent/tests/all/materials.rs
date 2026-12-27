@@ -1,7 +1,9 @@
 //! Material looks changed live and saved, on a model that is cooked for the test.
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
+use plana_agent::unsaved::WRITE_INTERVAL;
 use plana_asset::material::Material;
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
 use plana_core::error::ErrorCode;
@@ -256,4 +258,40 @@ fn a_material_file_takes_the_changed_keys_and_keeps_what_changed_in_it() {
         kit.read("paint.material.json").get("Role"),
         cooked.get("Role")
     );
+}
+
+#[test]
+fn unsaved_looks_come_back_after_a_crash() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("unsaved_edits.json");
+    let mut crashed = Kit::new();
+    crashed.engine.commands.kept_edits().open(file.clone());
+    crashed.patch(CLOTH, json_object! { "Role": "Hair" });
+    let now = Instant::now() + WRITE_INTERVAL;
+    crashed.engine.commands.keep_unsaved_edits(now);
+    drop(crashed);
+
+    let mut next = Kit::new();
+    next.engine.commands.kept_edits().open(file);
+    assert!(!next.is_changed(CLOTH));
+    next.run("scene_recover", Json::object());
+    assert!(next.is_changed(CLOTH) && !next.is_changed(HAIR));
+    assert_eq!(next.look(CLOTH).get("Role").as_str(), Some("Hair"));
+}
+
+#[test]
+fn unsaved_looks_outlive_a_fast_restart() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("fast_restart.json");
+    let file = file.to_str().unwrap();
+    let mut kit = Kit::new();
+    kit.patch(CLOTH, json_object! { "Role": "Hair" });
+    let runtime = kit.engine.commands.runtime();
+    runtime.write_fast_restart(file).unwrap();
+
+    let mut next = Kit::new();
+    let runtime = next.engine.commands.runtime_mut();
+    runtime.load_fast_restart(file).unwrap();
+    assert!(next.is_changed(CLOTH) && !next.is_changed(HAIR));
+    assert_eq!(next.look(CLOTH).get("Role").as_str(), Some("Hair"));
 }
