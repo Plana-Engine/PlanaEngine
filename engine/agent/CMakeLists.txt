@@ -4,15 +4,6 @@ add_library(plana_agent STATIC
     src/AgentDispatcher.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp
-    src/AiAgentInstaller.cpp
-    src/AiChatCodeCheckpoint.cpp
-    src/AiChatReloadNotice.cpp
-    src/AiChatRestart.cpp
-    src/AiChatSession.cpp
-    src/AssetCommands.cpp
-    src/AssetImport.cpp
-    src/CaptureCommands.cpp
-    src/CaptureCompareCommand.cpp
     src/CommandTargets.cpp
     src/DebugCommands.cpp
     src/EditHistoryCommands.cpp
@@ -20,22 +11,11 @@ add_library(plana_agent STATIC
     src/EngineCommands.cpp
     src/EntityCommands.cpp
     src/EntityLinkNames.cpp
-    src/HumanoidCommands.cpp
-    src/ImageSheet.cpp
     src/JsonRpcFraming.cpp
-    src/MaterialCommands.cpp
-    src/MaterialOverrides.cpp
     src/McpHttp.cpp
     src/McpServerBridge.cpp
-    src/Mp4Metadata.cpp
-    src/ModelSourceFiles.cpp
-    src/ParticleCommands.cpp
-    src/PlaytestCommand.cpp
-    src/RecordingMetadata.cpp
     src/ReplayCommands.cpp
     src/SceneCommands.cpp
-    src/SceneRecorder.cpp
-    src/Screenshot.cpp
     src/SimulationCommands.cpp
     src/Socket.cpp
     src/TuningCommands.cpp
