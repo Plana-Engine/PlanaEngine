@@ -1,4 +1,4 @@
-"""Draws the same scenes with the C++ and the Rust renderer and reports how far the pictures are apart: see README.md."""
+"""Draws the same scenes with the C++ and the Rust renderer and reports how far their pictures differ: see README.md."""
 
 import argparse
 import json
@@ -27,7 +27,10 @@ COOKED: list[tuple[Path, str | None]] = [
     *((MODELS / name / f"{name}.gltf", None) for name in ("pbr_test_kit", "pbr_material_kit", "lookdev_kit")),
     (MODELS / "ual_mannequin/ual_mannequin.glb", None),
     (MODELS / "vroid_sample_a/vroid_sample_a.vrm", None),
-    *((MATERIALS / f"library/{name}/maps.glb", f"game://materials/library/{name}/maps.glb") for name in ("brick", "metal")),
+    *(
+        (MATERIALS / f"library/{name}/maps.glb", f"game://materials/library/{name}/maps.glb")
+        for name in ("brick", "metal")
+    ),
     (MATERIALS / "library/layer_noise.png", "game://materials/library/layer_noise.png"),
     (MATERIALS / "library/brick/clean.material.json", "game://materials/library/brick/clean"),
     (MATERIALS / "material_showcase/door_aging.png", "game://materials/material_showcase/door_aging.png"),
@@ -107,7 +110,13 @@ def rooms(objects: Iterable[dict] = (), **more: Any) -> Scene:
 def panel(position: list[float], direction: list[float], color: list[float]) -> dict:
     length = math.hypot(*direction)
     size = {"half_size": [0.6, 0.4], "intensity": 12, "range": 12, "shadows": True}
-    return {"type": "rect", "position": position, "direction": [part / length for part in direction], "color": color, **size}
+    return {
+        "type": "rect",
+        "position": position,
+        "direction": [part / length for part in direction],
+        "color": color,
+        **size,
+    }
 
 
 def scenes() -> dict[str, Scene]:
@@ -193,8 +202,7 @@ def scenes() -> dict[str, Scene]:
             frames=60,
         ),
         "probe_gi": rooms(gi_volumes=[room(0), room(6.2)], effects=["gi"], frames=40),
-        "glass_reflections": kit("pbr_material_kit", 12, 2.2, 0.9)
-        | {"effects": ["screen_reflections"], "frames": 8},
+        "glass_reflections": kit("pbr_material_kit", 12, 2.2, 0.9) | {"effects": ["screen_reflections"], "frames": 8},
         "toon_morphed": scene(
             [0.1, 1.42, -0.62],
             [-0.1, -0.05, 1],
@@ -248,7 +256,8 @@ def compare(name: str, folder: Path) -> str:
     far = difference > LARGEST_DIFFERENCE
     shown = np.concatenate([cpp, rust, np.repeat(np.minimum(difference * 16, 255)[..., None], 3, axis=2)], axis=1)
     Image.fromarray(shown.astype(np.uint8)).save(folder / f"{name}.png")
-    return f"{name}: largest {difference.max()}, mean {difference.mean():.4f}, {far.mean():.3%} beyond {LARGEST_DIFFERENCE}"
+    beyond = f"{far.mean():.3%} beyond {LARGEST_DIFFERENCE}"
+    return f"{name}: largest {difference.max()}, mean {difference.mean():.4f}, {beyond}"
 
 
 def main() -> None:

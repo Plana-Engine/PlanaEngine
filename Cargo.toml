@@ -33,6 +33,7 @@ members = [
     "tools/editor",
     "tools/launcher",
     "tools/playtest",
+    "tests/repository",
 ]
 exclude = ["trials"]
 # What `cargo build` makes: all that a person needs to play the games and to edit them.

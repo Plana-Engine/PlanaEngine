@@ -256,8 +256,7 @@ fn an_editor_that_cannot_be_built_says_so() {
     let mut chat = ChatYard::new();
     chat.ask_as_ai(Json::object());
     chat.0.step(2);
-    let answer =
-        "Rebuild and restart needs an executable inside the engine repository's build tree";
+    let answer = "Rebuild and restart needs a program inside the engine repository's target folder";
     assert_eq!(chat.rows_with(answer).len(), 1);
 }
 

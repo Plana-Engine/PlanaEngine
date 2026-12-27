@@ -6,15 +6,20 @@ lines as moved when the same lines are removed in one place and added in another
 at least 20 letters or digits, indentation changes allowed). Those added lines become context lines here, so line
 numbers stay right and diff-cover leaves them out.
 
+Calls of the log macros become context lines too: most log lines sit on error paths that tests cannot reach (a Vulkan
+call that fails), and they hold no logic.
+
 Every other line that is new or edited is still counted.
 
 usage: python3 scripts/ci/coverage_diff.py <base commit> <output diff file>
 """
 
+import re
 import subprocess
 import sys
 
 MOVED_COLOR = "\x1b[33m"  # color.diff.newMoved below
+LOG_CALL = re.compile(r"\s*log::(error|warn|info|debug|trace)!\(")
 
 
 def git_diff(base: str, colored: bool) -> list[str]:
@@ -45,7 +50,8 @@ def main() -> int:
     if len(plain) != len(colored):
         print("coverage_diff: plain and colored diffs differ in length", file=sys.stderr)
         return 1
-    moved = 0
+    left_out = 0
+    in_log_call = False
     result = []
     in_hunk = False
     for plain_line, colored_line in zip(plain, colored, strict=True):
@@ -53,13 +59,18 @@ def main() -> int:
             in_hunk = False
         elif plain_line.startswith("@@"):
             in_hunk = True
-        elif in_hunk and plain_line.startswith("+") and colored_line.startswith(MOVED_COLOR):
-            plain_line = " " + plain_line[1:]
-            moved += 1
+        elif in_hunk and plain_line.startswith("+"):
+            in_log_call = in_log_call or LOG_CALL.match(plain_line, 1) is not None
+            if in_log_call or colored_line.startswith(MOVED_COLOR):
+                in_log_call = in_log_call and not plain_line.endswith((");", "),", ")"))
+                plain_line = " " + plain_line[1:]
+                left_out += 1
+        else:
+            in_log_call = False
         result.append(plain_line)
     with open(output_path, "w", encoding="utf-8", newline="\n") as output:
         output.write("\n".join(result))
-    print(f"coverage_diff: {moved} moved lines left out of the changed-line count")
+    print(f"coverage_diff: {left_out} moved and logging lines left out of the changed-line count")
     return 0
 
 

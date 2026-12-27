@@ -7,11 +7,9 @@
 #>
 param(
     [switch]$Check,
-    [string]$ClangFormat = $env:CLANG_FORMAT,
     [string]$Ruff = $env:RUFF
 )
 
-$env:CLANG_FORMAT = $ClangFormat
 $env:RUFF = $Ruff
 $Python = if (Get-Command python -ErrorAction SilentlyContinue) { 'python' } else { 'python3' }
 [string[]]$Options = if ($Check) { '--check' } else { @() }

@@ -137,15 +137,6 @@ impl EditorContext<'_> {
         let Ok(saved) = self.invoke("material_save", &json_object! { "Path": path }) else {
             return;
         };
-        let file = saved.get("File");
-        self.say_with("editor.status.saved", [("name", file.clone())]);
-        // The game's files are cooked again right away.
-        if file
-            .as_str()
-            .is_some_and(|file| file.starts_with("engine://"))
-        {
-            let note = self.text("editor.status.shown_after_build");
-            self.add_status(&format!("; {note}"));
-        }
+        self.say_with("editor.status.saved", [("name", saved.get("File").clone())]);
     }
 }

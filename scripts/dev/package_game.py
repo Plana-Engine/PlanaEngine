@@ -7,8 +7,8 @@
 Builds what a package is made of from the sources as they are now: the game as one program without the tools, the
 cooked assets with compressed textures, the shaders and the licenses. What did not change since the last package is not
 built again. The output must be outside the checkout: a game started inside it also reads the checkout's content, so a
-file missing from the package would not show. Needs cargo-about, and the Slang compiler (slangc) on PATH or in the folder
-that PLANA_SLANG_DIR names.
+file missing from the package would not show. Needs cargo-about, and the Slang compiler (slangc) on PATH or in the
+folder that PLANA_SLANG_DIR names.
 """
 
 import argparse

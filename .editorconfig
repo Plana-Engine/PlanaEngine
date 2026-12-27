@@ -1,4 +1,4 @@
-# Mirrors .gitattributes (LF everywhere, CRLF for Windows scripts) and .clang-format.
+# Mirrors .gitattributes (LF everywhere, CRLF for Windows scripts).
 root = true
 
 [*]
@@ -17,6 +17,3 @@ indent_size = 2
 
 [*.md]
 trim_trailing_whitespace = false
-
-[{CMakeLists.txt,*.cmake}]
-indent_size = 4
