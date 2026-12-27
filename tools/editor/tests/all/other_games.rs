@@ -4,12 +4,11 @@ use std::path::Path;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_editor::dialogs::{EditorDialog, LoadScene};
-use plana_editor::next_run::take_over_mark;
 use plana_editor::other_games::{GameScene, list_scenes_of_other_games};
 use plana_editor::{EditorOptions, ProgramStart, RunningEditor};
 use plana_runtime::game_library::library_file_name;
 
-use crate::yard::{POST, Yard};
+use crate::yard::Yard;
 
 const MILL: &str = "game://scenes/mill.scene.json";
 
@@ -133,6 +132,10 @@ fn a_scene_of_a_game_that_is_not_there_or_not_built_does_not_open() {
 #[test]
 fn the_editor_ends_once_the_one_with_the_other_game_is_up() {
     use std::os::unix::fs::PermissionsExt as _;
+
+    use plana_editor::next_run::take_over_mark;
+
+    use crate::yard::POST;
 
     let mut yard = yard_beside_mill(true);
     let folder = yard.folder.path().to_owned();

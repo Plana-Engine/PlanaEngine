@@ -5,6 +5,7 @@ use plana_agent::EditSource;
 use plana_agent::picture_file::read_png;
 use plana_core::json_object;
 use plana_core::math::Vec2;
+use plana_editor::shell_view::EditorShell;
 use plana_platform::input::KeyCode;
 
 use crate::yard::Yard;
@@ -58,7 +59,11 @@ fn the_toolbar_captures_the_view_and_records_it_until_the_second_click() {
     yard.click("toolbar_record");
     assert!(yard.commands.is_filming());
     assert!(yard.commands.runtime().is_paused());
-    assert!(yard.status().contains("Recording"), "{}", yard.status());
+    let editor = yard.editor.borrow();
+    let shown = editor.shell().views().resource::<EditorShell>();
+    let shown = shown.unwrap().status.clone();
+    drop(editor);
+    assert!(shown.contains("Recording"), "{shown}");
     yard.step(5);
     yard.click("toolbar_record");
     yard.step(1);
