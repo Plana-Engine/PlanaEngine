@@ -29,8 +29,7 @@ pub struct PictureInputs<'a> {
 
 impl PictureInputs<'_> {
     pub fn inverse_resolution(&self) -> [f32; 2] {
-        let (width, height) = self.view.size;
-        [1.0 / width as f32, 1.0 / height as f32]
+        self.view.inverse_size()
     }
 }
 
@@ -72,7 +71,6 @@ impl PostProcessTargets {
 
     /// The light of the last frame's picture without noise. `None` when there is none that the next frame could follow,
     /// or without temporal anti-aliasing.
-    #[expect(dead_code, reason = "the screen reflections will read it")]
     pub fn last_picture(&self) -> Option<&wgpu::TextureView> {
         self.taa.newest()
     }

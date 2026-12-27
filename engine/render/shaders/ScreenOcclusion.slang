@@ -30,7 +30,7 @@ float FastAcos(float X) {
 
 float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
     float3 V = TowardEye(P);
-    float PixelSizeAtDepth = HalfExtentAt(P.z).y * 2.0 * Push.InverseResolution.y;
+    float PixelSizeAtDepth = HalfExtentAt(P.z).y * 2.0 * Push.Screen.InverseResolution.y;
     float ScreenRadiusPx = Push.AoRadiusM / max(PixelSizeAtDepth, 1e-6);
     if (ScreenRadiusPx < 1.3) {
         return 1.0;
@@ -66,7 +66,7 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
             float S = (float(Step) + Noise.y) / float(StepCount);
             S = S * S + MinS;
             float2 OffsetPx = round(Omega * S);
-            float2 OffsetUv = OffsetPx * Push.InverseResolution;
+            float2 OffsetUv = OffsetPx * Push.Screen.InverseResolution;
 
             float3 Delta0 = LoadScreenView(Uv + OffsetUv) - P;
             float3 Delta1 = LoadScreenView(Uv - OffsetUv) - P;
@@ -101,13 +101,13 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
         return 1.0;
     }
     float3 RayEnd = P + L * Push.ContactLengthM;
-    if (RayEnd.z <= Push.NearPlane) {
-        float T = (P.z - Push.NearPlane * 1.01) / max(P.z - RayEnd.z, 1e-6);
+    if (RayEnd.z <= Push.Screen.NearPlane) {
+        float T = (P.z - Push.Screen.NearPlane * 1.01) / max(P.z - RayEnd.z, 1e-6);
         RayEnd = P + (RayEnd - P) * saturate(T);
     }
     float2 StartUv = UvFromScreenView(P);
     float2 EndUv = UvFromScreenView(RayEnd);
-    float RayPixels = length((EndUv - StartUv) / Push.InverseResolution);
+    float RayPixels = length((EndUv - StartUv) / Push.Screen.InverseResolution);
     if (RayPixels < 1.0) {
         return 1.0;
     }
@@ -137,7 +137,7 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
 // Half of the pixels are computed each frame, in a checkerboard that swaps every frame, packed into the left half of
 // the target. The denoise reads the computed half of each pixel's neighbours.
 bool IsComputed(int2 Pixel) {
-    const float2 Uv = (float2(Pixel) + 0.5) * Push.InverseResolution;
+    const float2 Uv = (float2(Pixel) + 0.5) * Push.Screen.InverseResolution;
     return all(Uv > float2(0.0, 0.0)) && all(Uv < float2(1.0, 1.0)) &&
            ((uint(Pixel.x) + uint(Pixel.y) + Push.NoiseFrame) & 1u) == 0u;
 }
@@ -146,13 +146,13 @@ bool IsComputed(int2 Pixel) {
 float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
     uint2 Pixel = uint2(Input.Position.xy);
     Pixel.x = Pixel.x * 2u + ((Pixel.y + Push.NoiseFrame) & 1u);
-    float2 Uv = (float2(Pixel) + 0.5) * Push.InverseResolution;
+    float2 Uv = (float2(Pixel) + 0.5) * Push.Screen.InverseResolution;
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
         return float4(1.0, 1.0, 0.0, 0.0);
     }
     float3 P = ScreenViewFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
-    float3 N = ReconstructScreenViewNormal(Uv, P, Push.InverseResolution);
+    float3 N = ReconstructScreenViewNormal(Uv, P, Push.Screen.InverseResolution);
     float2 Noise = SpatialNoise(Pixel);
 
     float Ao = ((Push.Flags & ScreenOcclusionFlagAo) != 0u) ? ComputeGtao(Uv, P, N, Noise) : 1.0;
@@ -163,7 +163,7 @@ float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
 [shader("fragment")]
 float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
     int2 Pixel = int2(Input.Position.xy);
-    float2 Uv = (float2(Pixel) + 0.5) * Push.InverseResolution;
+    float2 Uv = (float2(Pixel) + 0.5) * Push.Screen.InverseResolution;
     float CenterZ = ViewDepthFromDevice(SampleDeviceDepth(Uv));
     float DepthTolerance = max(CenterZ * 0.03, 0.01);
 
@@ -175,7 +175,7 @@ float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
             if (!IsComputed(Tap)) {
                 continue;
             }
-            float2 TapUv = (float2(Tap) + 0.5) * Push.InverseResolution;
+            float2 TapUv = (float2(Tap) + 0.5) * Push.Screen.InverseResolution;
             float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapUv));
             float Weight = saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) + 1e-3;
             const int3 Packed = int3(Tap.x / 2, Tap.y, 0);

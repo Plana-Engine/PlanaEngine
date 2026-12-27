@@ -6,7 +6,6 @@ use plana_rhi::wgpu::TextureFormat;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, TargetTexture};
 
 use super::{SharedGroups, color_attachment};
-use crate::camera::Projection;
 use crate::globals::FrameView;
 use crate::gpu_types::SunVisibilityPushConstants;
 
@@ -63,21 +62,9 @@ impl SunVisibility {
         depth: &wgpu::TextureView,
         targets: &SunVisibilityTargets,
     ) -> Result<()> {
-        let shape = view.camera.view_shape();
         let constants = SunVisibilityPushConstants {
+            screen: view.screen_shape(),
             noise_frame: view.temporal_frame % 64,
-            depth_inverse_resolution: [1.0 / view.size.0 as f32, 1.0 / view.size.1 as f32],
-            jitter_ndc: view.jitter_ndc.to_array(),
-            near_plane: view.camera.near_plane_m,
-            far_plane: view.camera.far_plane_m,
-            half_slope_x: shape.half_slope.x,
-            half_slope_y: shape.half_slope.y,
-            half_offset_x: shape.half_offset.x,
-            half_offset_y: shape.half_offset.y,
-            orthographic: u32::from(matches!(
-                view.camera.projection,
-                Projection::Orthographic { .. }
-            )),
         };
         let traced = &targets.traced;
         for (pipeline, source, target) in [

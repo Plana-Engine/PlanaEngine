@@ -130,7 +130,12 @@ impl ShaderCompiler {
             let folder = self.cache_folder.display();
             Error::new(ErrorCode::IoFailed, format!("{folder}: {error}"))
         })?;
-        let files = self.files_of(shader, title);
+        // Others may read or build the same shader now, so the files take their places only when they are complete.
+        let folder = tempfile::tempdir_in(&self.cache_folder).map_err(|error| {
+            let folder = self.cache_folder.display();
+            Error::new(ErrorCode::IoFailed, format!("{folder}: {error}"))
+        })?;
+        let files = folder.path().join("shader");
         let sources_file = files.with_extension("d");
         let mut command = Command::new(&self.program);
         command
@@ -166,8 +171,13 @@ impl ShaderCompiler {
                 made_of.push('\n');
                 made_of.push_str(&source.to_string_lossy());
             }
-            // Without it the shader is only built again next time.
-            let _ = std::fs::write(files.with_extension("sources"), made_of);
+            let cached = self.files_of(shader, title);
+            // Last the sources, which vouch for the others. If this fails, the shader is only built again next time.
+            let _ = std::fs::write(files.with_extension("sources"), made_of).and_then(|()| {
+                ["spv", "json", "sources"].iter().try_for_each(|kind| {
+                    std::fs::rename(files.with_extension(kind), cached.with_extension(kind))
+                })
+            });
         }
         Ok(built)
     }

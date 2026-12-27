@@ -368,6 +368,8 @@ pub struct Instances {
     pub vertex_counts: Vec<u32>,
     /// Which kinds of surfaces the main view has, by `SurfaceKind::index`.
     pub has_kind: [bool; SurfaceKind::COUNT],
+    /// The places in `data` of what is selected in the tools.
+    pub selected: Vec<u32>,
     pub singles: Vec<SingleDraw>,
     pub deform: DeformJobs,
     pub outline_count: u32,
@@ -417,7 +419,12 @@ impl Instances {
             shaders: HashMap::new(),
         };
         for (index, object) in (0..).zip(&source.scene.objects) {
+            let first = filler.instances.data.len() as u32;
             filler.add_object(index, object);
+            if source.scene.selected_entity_ids.contains(&object.entity_id) {
+                let end = filler.instances.data.len() as u32;
+                filler.instances.selected.extend(first..end);
+            }
         }
         filler.instances
     }
