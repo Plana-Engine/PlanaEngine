@@ -150,7 +150,7 @@ impl CookedImages {
             cook_image_file(
                 &content.join(image),
                 &folder.join("cooked"),
-                &key,
+                Some(&key),
                 false,
                 true,
             )
