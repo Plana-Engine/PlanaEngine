@@ -43,11 +43,11 @@ class BuiltProgramTest(unittest.TestCase):
         self.assertEqual(self.find("debug"), (debug, None))
         self.assertEqual(self.find("shipping"), (release, None))
 
-    def test_a_program_older_than_a_source_or_the_engine_library_is_refused(self):
+    def test_a_program_older_than_a_source_or_the_dylib_is_refused(self):
         program = self.write("target/release/plana" + EXE, 2000)
         source = self.write("engine/a folder/lib.rs", 1000)
         self.write("target/release/plana.d", 2000, f"{program}: {source.replace(' ', chr(92) + ' ')}\n")
-        library = self.write("target/release/libplana_engine_library.so", 1500)
+        library = self.write("target/release/libplana_dylib.so", 1500)
         self.assertEqual(self.find(), (program, None))
         for changed in (source, library):
             os.utime(changed, (3000, 3000))

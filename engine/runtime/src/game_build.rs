@@ -7,7 +7,7 @@ use std::time::Instant;
 use plana_core::error::{Result, ResultContext as _};
 use plana_platform::process::ChildProcess;
 
-use crate::engine_files::{ENGINE_LIBRARY, EngineFiles};
+use crate::engine_files::{ENGINE_DYLIB, EngineFiles};
 use crate::game_library::library_file_name;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,7 +45,7 @@ impl GameBuild {
     /// For the program that runs.
     pub fn new(program: &Path) -> Self {
         let folder = program.parent().unwrap_or(Path::new(""));
-        let library = folder.join(library_file_name(ENGINE_LIBRARY));
+        let library = folder.join(library_file_name(ENGINE_DYLIB));
         let engine = EngineFiles::of([program.to_owned(), library]);
         if cfg!(windows) {
             engine.make_room();
