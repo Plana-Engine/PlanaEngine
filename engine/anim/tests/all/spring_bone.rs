@@ -766,6 +766,19 @@ fn a_fast_move_of_the_entity_is_carried_beyond_the_inertia_clamp() {
 }
 
 #[test]
+fn a_fall_does_not_turn_a_hanging_strand_upside_down() {
+    let mut swinging = Swinging::new(&only(vec![hair(&swing(0.5, 0.0, 0.05))]));
+    let mut fall_mps = 0.0;
+    for _ in 0..60 {
+        fall_mps += 9.81 * TICK_SEC;
+        swinging.move_by(Vec3::new(0.3, -fall_mps, 0.0) * TICK_SEC);
+        swinging.tick();
+        let direction = swinging.position(HAIR_D) - swinging.position(HAIR_A);
+        assert!(direction.angle_between(Vec3::NEG_Y).to_degrees() < 45.0);
+    }
+}
+
+#[test]
 fn a_reset_puts_the_strands_back_on_the_pose() {
     let mut swinging = Swinging::new(&limp_hair());
     swinging.tick();

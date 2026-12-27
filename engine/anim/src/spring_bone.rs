@@ -78,6 +78,9 @@ pub struct SpringBoneTuning {
     /// Root motion faster than this is carried instead of turning into swing
     #[field(default = 15.0, range(0.0, 1e4))]
     pub inertia_clamp_speed_mps: f32,
+    /// Rising or falling faster than this is carried too, so a jump or a fall does not turn a skirt inside out
+    #[field(default = 2.0, range(0.0, 1e4))]
+    pub inertia_clamp_vertical_speed_mps: f32,
     /// Root turning faster than this is carried instead of turning into swing
     #[field(default = 1500.0, range(0.0, 1e5))]
     pub inertia_clamp_turn_rate_deg_per_sec: f32,
@@ -321,6 +324,8 @@ impl SpringBoneSim {
     ) {
         let moved = step.entity_position.offset_from(self.entity.position);
         let mut world_shift = (-moved).as_vec3();
+        let max_height = tuning.inertia_clamp_vertical_speed_mps * simulated_sec;
+        world_shift.y = world_shift.y.clamp(-max_height, max_height);
         let distance = world_shift.length();
         let max_distance = tuning.inertia_clamp_speed_mps * simulated_sec;
         if distance > max_distance {
