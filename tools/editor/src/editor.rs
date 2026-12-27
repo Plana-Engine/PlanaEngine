@@ -4,7 +4,7 @@ use std::cell::{Ref, RefCell, RefMut};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use log::{error, warn};
 use plana_agent::{EditorCommands, FrameTool};
@@ -24,6 +24,7 @@ use crate::fields::FieldEditing;
 use crate::layout::Layout;
 use crate::menus::update_menus;
 use crate::panels::{LOG_ROWS, Panels};
+use crate::play::PlayState;
 use crate::pointer_drag::PointerDrag;
 use crate::preferences::Preferences;
 use crate::scenes::is_in_scene_folder;
@@ -61,6 +62,25 @@ struct KeptSelection {
     opening: u64,
 }
 
+/// Slows the frames down while nobody uses the Editor, so that it leaves the machine to others.
+struct Rest {
+    used_at: Instant,
+    commands_run: u64,
+}
+
+impl Rest {
+    fn update(&mut self, now: Instant, is_used: bool, commands_run: u64) {
+        const AFTER: Duration = Duration::from_secs(10);
+        const PAUSE: Duration = Duration::from_millis(50);
+        if is_used || std::mem::replace(&mut self.commands_run, commands_run) != commands_run {
+            self.used_at = now;
+        }
+        if now - self.used_at > AFTER {
+            std::thread::sleep(PAUSE);
+        }
+    }
+}
+
 pub struct Editor {
     shell: Shell,
     panels: Panels,
@@ -83,6 +103,7 @@ pub struct Editor {
     shortcut_repeats: Vec<ChordRepeat>,
     /// It was open when the frame's keys came, so they are for it.
     was_menu_open: bool,
+    rest: Rest,
 }
 
 impl Editor {
@@ -115,6 +136,10 @@ impl Editor {
             kept_selection: KeptSelection::default(),
             shortcut_repeats: vec![ChordRepeat::default(); SHORTCUTS.len()],
             was_menu_open: false,
+            rest: Rest {
+                used_at: Instant::now(),
+                commands_run: 0,
+            },
         })
     }
 
@@ -208,6 +233,7 @@ impl Editor {
         runtime.set_input_owner(InputOwner::Game);
         runtime.viewer_camera_mut().enabled = false;
         runtime.outline_entities(&[]);
+        runtime.hide_tools();
         runtime.set_game_view_area(Some(plana_runtime::runtime::GameViewArea::default()));
         runtime.set_paused(false);
     }
@@ -485,6 +511,7 @@ impl Editor {
             cx.report_returned_edits();
             ask_about_leftover_edits(cx, panels, is_after_crash);
             report_reload(cx);
+            cx.report_ended_recording();
             if cx.runtime_mut().platform().take_close_request() {
                 cx.ask_to_quit();
             }
@@ -530,7 +557,15 @@ impl Editor {
         if let Err(problem) = shown {
             error!("Editor: {}", problem.message);
         }
-        commands.keep_unsaved_edits(Instant::now());
+        let now = Instant::now();
+        commands.keep_unsaved_edits(now);
+        let has_window = commands.runtime().config().has_window();
+        let is_used = !has_window
+            || self.desk.window_has_focus
+            || PlayState::of(commands.runtime()) == PlayState::Playing
+            || self.desk.ai_works
+            || commands.is_recording();
+        self.rest.update(now, is_used, commands.commands_run());
     }
 }
 

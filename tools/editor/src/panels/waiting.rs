@@ -31,10 +31,4 @@ pub(crate) fn register_views(views: &mut World) {
     views.register_game_resource::<EditorChat>();
 }
 
-pub(crate) const ACTIONS: &[&str] = &["editor.drop_prefab"];
-
-pub(crate) const COMMANDS: &[Command] = &[
-    Command::NewAiChat,
-    Command::CaptureViewport,
-    Command::ToggleRecording,
-];
+pub(crate) const COMMANDS: &[Command] = &[Command::NewAiChat];

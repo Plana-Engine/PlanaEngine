@@ -189,8 +189,8 @@ impl Runtime {
         }
     }
 
-    /// The next frame shows this list over the whole window: what the tools drew, and what they add. Its letters are
-    /// the texture `TOOL_LETTERS`, and `SCENE_PICTURE` is the game.
+    /// From the next frame on this list covers the whole window: what the tools drew, and what they add. Its letters
+    /// are the texture `TOOL_LETTERS`, and `SCENE_PICTURE` is the game.
     pub fn show_tools(&mut self, tools: &UiWorld, list: UiDrawList) -> Result<()> {
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
@@ -201,9 +201,20 @@ impl Runtime {
         Ok(())
     }
 
-    /// The whole window of the last frame, which only tools draw.
-    pub fn read_window_picture(&self) -> Result<Option<Picture>> {
-        let graphics = self.graphics.as_ref().ok_or_else(captures::no_renderer)?;
+    pub fn hide_tools(&mut self) {
+        if let Some(graphics) = &mut self.graphics {
+            graphics.tools = None;
+        }
+    }
+
+    /// The whole window with the last picture in it. `None` without tools.
+    pub fn draw_window_picture(&mut self) -> Result<Option<Picture>> {
+        let size = (self.platform.window_width(), self.platform.window_height());
+        let graphics = self.graphics.as_mut().ok_or_else(captures::no_renderer)?;
+        let Some(tools) = &graphics.tools else {
+            return Ok(None);
+        };
+        graphics.renderer.draw_window(tools, size)?;
         graphics.renderer.read_window()
     }
 
@@ -279,8 +290,8 @@ impl Runtime {
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
-        if let Some(tools) = graphics.tools.take() {
-            graphics.renderer.draw_window(&tools, size)?;
+        if let Some(tools) = &graphics.tools {
+            graphics.renderer.draw_window(tools, size)?;
         }
         let window = graphics.window.as_mut().map(|window| (window, size));
         graphics.renderer.end_frame(window)

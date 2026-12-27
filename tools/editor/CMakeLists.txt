@@ -15,7 +15,6 @@ add_library(plana_editor_lib STATIC
     src/EditorLayout.cpp
     src/EditorPreferences.cpp
     src/EditorSessionActions.cpp
-    src/EditorSessionCapture.cpp
     src/EditorSessionCommands.cpp
     src/EditorSessionDialogs.cpp
     src/EditorSessionFields.cpp

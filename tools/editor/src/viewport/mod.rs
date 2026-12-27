@@ -1,7 +1,9 @@
 //! The 3D Viewport: where it is, who has its keys, and what the Editor draws over the picture of the game.
 
 mod camera;
+mod capture;
 mod create;
+mod drop;
 mod moving;
 mod pointer;
 mod visualization;

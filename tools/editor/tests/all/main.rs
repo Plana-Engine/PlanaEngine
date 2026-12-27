@@ -1,3 +1,4 @@
+mod captures;
 mod details;
 mod environment_mixer;
 mod git_checkout;

@@ -69,6 +69,7 @@ pub(crate) fn show_git_checkout(cx: &mut EditorContext) {
 
 fn describe_status(cx: &EditorContext) -> String {
     let mut parts = vec![cx.status.text.clone()];
+    parts.extend(cx.describe_recording());
     let mode = cx.visualization_mode();
     if mode != VisualizationMode::default() {
         let mode = [("mode", mode.name().into())];
@@ -132,6 +133,7 @@ pub(crate) fn update_shell(cx: &mut EditorContext) {
     let is_error = cx.status.is_error;
     let is_immersive = cx.desk.is_immersive();
     let gizmo = cx.viewport.gizmo;
+    let is_filming = cx.commands.is_filming();
 
     let view = cx.shell.view::<EditorShell>();
     view.immersive = is_immersive;
@@ -151,6 +153,18 @@ pub(crate) fn update_shell(cx: &mut EditorContext) {
     view.step_back_keys = step_back;
     view.capture_keys = capture;
     view.record_keys = record;
+    let [icon, style, tip] = if is_filming {
+        [
+            "editor.icon.record_stop",
+            "editor_icon_recording",
+            "editor.tip.record_stop",
+        ]
+    } else {
+        ["editor.icon.record", "editor_icon", "editor.tip.record"]
+    };
+    view.record_icon = StringId::new(icon);
+    view.record_icon_style = StringId::new(style);
+    view.record_tip = StringId::new(tip);
     view.gizmo_move_keys = gizmo_move;
     view.gizmo_rotate_keys = gizmo_rotate;
     view.gizmo_scale_keys = gizmo_scale;

@@ -258,7 +258,11 @@ fn list_view_rows(cx: &EditorContext) -> Vec<MenuRow> {
         )
         .starts_group(),
         row(
-            "editor.item.record_viewport",
+            if cx.commands.is_filming() {
+                "editor.item.stop_recording"
+            } else {
+                "editor.item.record_viewport"
+            },
             ShortcutCommand::ToggleRecording,
         ),
     ]

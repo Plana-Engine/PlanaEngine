@@ -118,8 +118,8 @@ fn a_reload_starts_the_scene_from_its_file() {
 
     let cleared = yard.run("scene_new", json!({}));
     assert_eq!(cleared["Cleared"], true);
-    // As in every scene, a player joins.
-    assert_eq!(cleared["AliveEntities"], 1);
+    // A player joins when it is played.
+    assert_eq!(cleared["AliveEntities"], 0);
     assert!(!yard.has(MOVER));
     yard.refusal("scene_reload", json!({}));
 }

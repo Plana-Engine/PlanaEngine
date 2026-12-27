@@ -153,9 +153,11 @@ fn capture(commands: &mut EditorCommands, params: Capture) -> Result<Json> {
         path => Some(find_writable_capture_png(runtime, path)?),
     };
     let (picture, mut metadata) = in_mode(runtime, params.visualization_mode, |runtime| {
-        let picture = match &pose {
-            Some(pose) => runtime.draw_settled_picture_from(pose)?,
-            None => runtime.draw_settled_picture()?,
+        let picture = if let Some(pose) = &pose {
+            runtime.draw_settled_picture_from(pose)?
+        } else {
+            let picture = runtime.draw_settled_picture()?;
+            runtime.draw_window_picture()?.unwrap_or(picture)
         };
         Ok((picture, runtime.capture_metadata()))
     })?;

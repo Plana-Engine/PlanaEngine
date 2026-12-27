@@ -1,9 +1,10 @@
 //! The Editor on a game folder of its own, with what a person does to it.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use plana_agent::{EditSource, EditorCommands};
+use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::logging::{self, History};
@@ -15,7 +16,8 @@ use plana_editor::viewport_view::ViewportView;
 use plana_editor::{EditorOptions, RunningEditor};
 use plana_platform::input::{InputFrame, KeyCode};
 use plana_platform::platform::{PlatformConfig, PlatformMode, WindowDescription};
-use plana_runtime::config::RuntimeConfig;
+use plana_rhi::find_shader_compiler;
+use plana_runtime::config::{GraphicsMode, RuntimeConfig};
 use plana_runtime::runtime::Runtime;
 use plana_ui::components::NodeArea;
 use plana_world::components::{ChildOf, GlobalTransform, Name, Transform};
@@ -78,6 +80,20 @@ pub struct Yard {
     pub folder: TempDir,
 }
 
+fn make_folder(files: &[(&str, &Json)]) -> TempDir {
+    let folder = tempfile::tempdir().expect("a temporary folder");
+    let lamp = lamp_prefab();
+    for (path, content) in files.iter().copied().chain([(LAMP, &lamp)]) {
+        let file = folder
+            .path()
+            .join("game")
+            .join(path.trim_start_matches("game://"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, content.to_canonical_text()).unwrap();
+    }
+    folder
+}
+
 impl Yard {
     pub fn new() -> Self {
         Self::with_scene(&yard())
@@ -87,20 +103,30 @@ impl Yard {
     }
     /// One of the files has to be the scene `YARD`.
     pub fn with_files(files: &[(&str, &Json)], change: impl FnOnce(&mut RuntimeConfig)) -> Self {
-        let folder = tempfile::tempdir().expect("a temporary folder");
-        let lamp = lamp_prefab();
-        for (path, content) in files.iter().copied().chain([(LAMP, &lamp)]) {
-            let file = folder
-                .path()
-                .join("game")
-                .join(path.trim_start_matches("game://"));
-            fs::create_dir_all(file.parent().unwrap()).unwrap();
-            fs::write(file, content.to_canonical_text()).unwrap();
+        Self::start(make_folder(files), change)
+    }
+
+    /// `None` on a machine that cannot draw.
+    pub fn drawing() -> Option<Self> {
+        if find_shader_compiler().is_none() {
+            println!("SKIP: the Slang compiler is not here");
+            return None;
         }
-        Self::start(folder, change)
+        let folder = make_folder(&[(YARD, &yard())]);
+        let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        let started = Self::try_start(folder, |config| {
+            config.files.executable_folder = target.with_file_name("debug");
+            config.graphics.mode = GraphicsMode::Required;
+            config.graphics.validation = true;
+            config.graphics.cache_folder = Some(target.join("graphics_cache"));
+        });
+        started.inspect_err(|error| println!("SKIP: {error}")).ok()
     }
 
     fn start(folder: TempDir, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
+        Self::try_start(folder, change).expect("the engine starts")
+    }
+    fn try_start(folder: TempDir, change: impl FnOnce(&mut RuntimeConfig)) -> Result<Self> {
         logging::start();
         logging::set_console(false);
         let mut config = RuntimeConfig {
@@ -121,7 +147,7 @@ impl Yard {
         config.files.capture_folder = Some(folder.path().join("capture"));
         change(&mut config);
         let history = History::new(History::DEFAULT_CAPACITY);
-        let mut runtime = Runtime::new(config, None).expect("the engine starts");
+        let mut runtime = Runtime::new(config, None)?;
         runtime.set_paused(true);
         runtime.load_scene(YARD).expect("the yard opens");
         let mut commands = EditorCommands::new(runtime, history);
@@ -137,7 +163,7 @@ impl Yard {
             folder,
         };
         yard.step(2);
-        yard
+        Ok(yard)
     }
     /// The next start of the Editor on the same files.
     pub fn reopen(self) -> Self {

@@ -235,18 +235,21 @@ fn find_ground_place(ray: &WorldRay) -> WorldPosition {
 
 impl EditorContext<'_> {
     /// The place that is seen there. `ndc` goes from -1 at the left and at the bottom to 1.
-    pub(super) fn find_place_in_view(&mut self, ndc: Vec2) -> Option<WorldPosition> {
+    pub(crate) fn find_place_in_view(&mut self, ndc: Vec2) -> Option<WorldPosition> {
         let camera = self.runtime().view_camera()?;
         let ray = camera.view_ray(ndc);
         let ray = WorldRay {
             origin: camera.world_origin.translated(ray.origin_offset),
             direction: ray.direction,
         };
-        let surface = self.find_surfaces(&ray).into_iter().next();
-        Some(surface.map_or_else(
-            || find_ground_place(&ray),
+        Some(self.find_place_along(&ray))
+    }
+    pub(super) fn find_place_along(&mut self, ray: &WorldRay) -> WorldPosition {
+        let surface = self.find_surfaces(ray).into_iter().next();
+        surface.map_or_else(
+            || find_ground_place(ray),
             |hit| ray.origin + ray.direction.as_dvec3() * f64::from(hit.distance_m),
-        ))
+        )
     }
 
     fn create_entity(&mut self, kind: &CreateKind) {

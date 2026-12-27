@@ -285,7 +285,7 @@ impl Runtime {
             },
             "CpuStagesMs": self.inspect_stage_times(),
             "SystemsMs": self.inspect_system_times(most_systems),
-            "Gpu": json_object! { "GraphicsActive": self.has_graphics() },
+            "Gpu": self.inspect_gpu_times(),
             "AudioOutput": audio.map_or(Json::Null, |audio| audio.engine.inspect_output()),
             "World": json_object! {
                 "AliveEntities": self.world.entities().count(),
@@ -296,6 +296,20 @@ impl Runtime {
                 "ProcessMb": process_memory_bytes()
                     .map_or(Json::Null, |bytes| (bytes as f64 / f64::from(1 << 20)).into()),
             },
+        }
+    }
+
+    fn inspect_gpu_times(&self) -> Json {
+        let Some(times) = self.gpu_times() else {
+            return json_object! { "GraphicsActive": false };
+        };
+        let passes = times.passes.iter();
+        json_object! {
+            "GraphicsActive": true,
+            "FrameTimeMs": times.frame_ms,
+            "Passes": passes
+                .map(|time| json_object! { "Name": time.pass, "DurationMs": time.ms })
+                .collect::<Vec<_>>(),
         }
     }
 

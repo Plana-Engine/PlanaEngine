@@ -55,6 +55,9 @@ const SHELL_ACTIONS: &[(&str, ShellAction)] = &[
     }),
     ("editor.window_close", |cx, _, _| cx.show_window(None)),
     ("editor.gizmo_axes", |cx, _, _| cx.change_gizmo_axes()),
+    ("editor.drop_prefab", |cx, panels, asked| {
+        cx.drop_on_viewport(panels, &asked.text);
+    }),
     ("editor.gizmo_snap", |cx, _, _| {
         let snapping = &mut cx.viewport.snapping;
         snapping.is_on = !snapping.is_on;
@@ -66,11 +69,9 @@ pub(crate) fn list_action_names() -> Vec<&'static str> {
     let buttons = TOOLBAR_BUTTONS.iter().map(|(name, _)| *name);
     let pages = PAGE_BUTTONS.iter().map(|(name, _)| *name);
     let own = SHELL_ACTIONS.iter().map(|(name, _)| *name);
-    let waiting = waiting::ACTIONS.iter().copied();
     buttons
         .chain(pages)
         .chain(own)
-        .chain(waiting)
         .chain(FIELD_ACTIONS)
         .collect()
 }
@@ -234,7 +235,10 @@ pub(crate) fn run_command(cx: &mut EditorContext, panels: &mut Panels, command: 
         Command::GizmoRotate => cx.viewport.set_gizmo_mode(GizmoMode::Rotate),
         Command::GizmoScale => cx.viewport.set_gizmo_mode(GizmoMode::Scale),
 
-        Command::CaptureViewport | Command::ToggleRecording | Command::NewAiChat => {}
+        Command::CaptureViewport => cx.capture_viewport(),
+        Command::ToggleRecording => cx.toggle_recording(),
+
+        Command::NewAiChat => {}
     }
 }
 
