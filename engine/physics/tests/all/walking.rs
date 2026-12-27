@@ -605,3 +605,19 @@ fn a_ditch_of_two_steep_slopes_holds_a_character_up_and_lets_it_jump_out() {
     walk.step(15);
     assert!(walk.height_m() > height_m + 0.5);
 }
+
+#[test]
+fn a_character_that_touches_a_wall_gets_along_it_from_every_distance() {
+    // The wall and the floor are both touched at once at a different place in the gap each time.
+    for thousandth in 0..40_u8 {
+        let mut walk = Walk::new();
+        (walk.stage).spawn([0.0, 1.5, -2.1], box_of([50.0, 1.5, 0.1]));
+        let z = -1.65 + 0.001 * f64::from(thousandth);
+        walk.stage.place_character(walk.walker, [7.148, 0.0, z]);
+        walk.step(10);
+        walk.walk(-0.74, 0.67, 4.0);
+        walk.step(60);
+        let gone = 7.148 - walk.stage.position(walk.walker).x;
+        assert!(gone > 2.0, "from {z}: {gone} m");
+    }
+}
