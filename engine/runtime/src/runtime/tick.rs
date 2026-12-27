@@ -106,10 +106,10 @@ impl Runtime {
         });
         self.run_stages(|stage| stage.rules().on_fixed_tick)?;
 
+        self.end_multiplayer_tick();
         if let Some(preview) = &mut self.sequence_preview {
             preview.seek_sec = None;
         }
-        self.end_multiplayer_tick();
         self.do_what_the_tick_asked();
         frame.clear_key_changes();
         self.simulation.tick += 1;

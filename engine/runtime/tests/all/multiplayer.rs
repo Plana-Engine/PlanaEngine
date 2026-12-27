@@ -198,6 +198,7 @@ impl Disk {
                 ..PlatformConfig::default()
             },
             scene: scene.map(str::to_owned),
+            hot_reload: false,
             ..RuntimeConfig::default()
         };
         config.files.content_root = folder("engine");

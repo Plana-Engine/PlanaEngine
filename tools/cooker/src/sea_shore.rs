@@ -10,6 +10,7 @@ use crate::format::{self, AssetKind, Chunk, Cooked, SeaShoreArrival, SeaShoreHea
 use crate::terrain_grid::{load_cooked_terrain, measure_terrain};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::sea_shore::SeaShoreMap;
+use plana_asset::source_files::SEA_SHORE_SUFFIX;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
@@ -21,7 +22,6 @@ use plana_platform::disk::read_file;
 /// Raise it when the same file and terrain give another map, so that they cook again.
 const BAKE_VERSION: u32 = 1;
 const UNREACHED: f32 = f32::INFINITY;
-const FILE_SUFFIX: &str = ".shore.json";
 
 #[derive(Clone, Debug)]
 pub struct SeaShoreDescription {
@@ -357,7 +357,7 @@ fn pack(map: &SeaShoreMap, source_hash: Uuid) -> Result<Cooked> {
 }
 
 pub fn is_sea_shore_file_name(name: &str) -> bool {
-    name.len() > FILE_SUFFIX.len() && name.to_ascii_lowercase().ends_with(FILE_SUFFIX)
+    name.len() > SEA_SHORE_SUFFIX.len() && name.to_ascii_lowercase().ends_with(SEA_SHORE_SUFFIX)
 }
 
 pub fn parse_description(text: &[u8]) -> Result<SeaShoreDescription> {

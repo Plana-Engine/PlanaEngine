@@ -21,6 +21,8 @@ pub enum FrameEnd {
 pub struct FrameStats {
     pub frames: u64,
     pub last_frame_ticks: u32,
+    /// Content files that changed and were read again.
+    pub files_reloaded: u64,
     /// Game time given up because the simulation could not keep up.
     pub dropped_sec: f64,
     pub frames_with_dropped_time: u64,
@@ -76,6 +78,7 @@ impl Runtime {
             return Ok(FrameEnd::Quit);
         }
         let span = self.advance_clock();
+        self.take_in_changed_files();
         let tick = self.simulation.tick;
         let devices = self.platform.poll_events(tick, span.sec as f32);
         if devices.quit_requested {

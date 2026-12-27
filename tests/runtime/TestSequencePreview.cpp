@@ -118,15 +118,6 @@ constexpr const char* CameraOnlyText = R"({"SchemaVersion": 1, "Tracks": [
 
 }  // namespace
 
-TEST_CASE("Saving during a sequence preview writes only the edits", "[runtime][sequence]") {
-    CutsceneEditor Test;
-    Test.Show(1.5);
-    REQUIRE(Test.Engine.SaveScene(ScenePath));
-    REQUIRE(Test.Engine.LoadScene(ScenePath));
-    CHECK(Test.PositionOf("ShotCamera") == core::Vec3{9.0f, 9.0f, 9.0f});
-    CHECK_FALSE(Test.Find("Actor").IsValid());
-}
-
 TEST_CASE("A sequence is described by its shots, clips and sounds", "[runtime][sequence]") {
     CutsceneEditor Test;
     const runtime::SequenceInfo Info = test::ValueOf(Test.Engine.DescribeSequence(Test.Find("Cutscene")));

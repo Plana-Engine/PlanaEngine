@@ -2,10 +2,14 @@
 
 mod arena;
 mod cameras;
+mod changed_files;
 mod frames;
 mod input_log;
+mod material_edits;
 mod multiplayer;
+mod particle_edits;
 mod players;
+mod preview_stages;
 mod replays;
 mod restarts;
 mod rewinds;

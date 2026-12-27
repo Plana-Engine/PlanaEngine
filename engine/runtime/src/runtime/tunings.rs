@@ -60,6 +60,8 @@ impl Runtime {
     pub fn save_tuning(&mut self, name: &str) -> Result<String> {
         let path = tuning_file_path(self.tuning_slot(name)?);
         save_tuning_file(&mut self.world, name, &*self.files, &path)?;
+        // Our own write is no change from outside.
+        self.content.watch(&self.files, &path);
         Ok(path)
     }
 

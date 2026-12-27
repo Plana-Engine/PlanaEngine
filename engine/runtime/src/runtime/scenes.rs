@@ -20,8 +20,12 @@ use plana_world::scene::{SCHEMA_VERSION, load_scene_with, resolve_file_names};
 use plana_world::world::World;
 
 use super::Runtime;
+use super::particle_edits::{EFFECT_SUFFIX, is_effect_file, parse_effect};
 use super::saves::restore_save;
+use super::scene_files::{SceneInFiles, find_authored_root, is_prefab_file};
+use crate::entity_bounds::measure_entities;
 use crate::players::{join_player, remove_local_player};
+use crate::preview_stage::{spawn_particle_stage, spawn_prefab_stage};
 
 /// The scene the world was made from, as its file was last read.
 #[derive(Default)]
@@ -32,6 +36,7 @@ pub(super) struct OpenScene {
     pub edits: SceneEditSet,
     /// Counts how often the world was replaced.
     pub generation: u64,
+    pub in_files: Option<SceneInFiles>,
 }
 
 impl OpenScene {
@@ -97,6 +102,10 @@ impl Runtime {
     /// Opens a scene file in place of everything that is loaded.
     pub fn load_scene(&mut self, path: &str) -> Result<()> {
         let file = self.read_scene(path)?;
+        if is_effect_file(path) {
+            self.take_effect_file(path, &Json::parse(file.text.as_bytes())?)?;
+            self.forget_effect_edits(path);
+        }
         let persons = std::mem::replace(&mut self.local_persons, self.own_persons);
         self.replace_world(file, SceneEditSet::default(), None)
             .inspect_err(|_| self.local_persons = persons)?;
@@ -120,14 +129,18 @@ impl Runtime {
     }
 
     pub(super) fn read_scene(&self, path: &str) -> Result<SceneFile> {
-        let bytes = self.files.read(path).context("scene")?;
-        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let text = self.read_scene_text(path).context("scene")?;
         self.scene_file(Some(path.to_owned()), text)
     }
 
-    fn scene_file(&self, path: Option<String>, text: String) -> Result<SceneFile> {
+    pub(super) fn scene_file(&self, path: Option<String>, text: String) -> Result<SceneFile> {
         let root = match &path {
             None => empty_scene(&self.world.scene_name, &self.world.required_game_module),
+            Some(path) if is_effect_file(path) => {
+                parse_effect(path, text.as_bytes())?;
+                let name = path.rsplit('/').next().unwrap_or_default();
+                empty_scene(name.trim_end_matches(EFFECT_SUFFIX), "")
+            }
             Some(path) => {
                 let mut root = Json::parse(text.as_bytes())
                     .context(format!("scene: '{path}' is not valid JSON"))?;
@@ -153,6 +166,9 @@ impl Runtime {
         edits: SceneEditSet,
         save: Option<SaveContents>,
     ) -> Result<Vec<Uuid>> {
+        if let Some(path) = &file.path {
+            self.check_prefab_file(path, &file.root)?;
+        }
         let edited = put_edits_into_scene(&self.world, &*self.files, file.root, edits.clone());
         let loaded = self.load_world(file.path, file.text, &edited, save);
         if edits.is_empty() {
@@ -182,16 +198,24 @@ impl Runtime {
         load_scene_with(&mut self.world, &edited.scene, &|world| {
             apply_instance_edits(world, &edited.instance_edits)
         })?;
+        self.spawn_preview_stage(path.as_deref().unwrap_or_default());
         if let Some(save) = save {
             restore_save(&mut self.world, save, &self.local_persons);
         }
         let generation = self.scene.generation + 1;
-        self.scene = OpenScene {
-            path,
-            text,
-            edits: SceneEditSet::default(),
-            generation,
-        };
+        let closed = std::mem::replace(
+            &mut self.scene,
+            OpenScene {
+                path,
+                text,
+                generation,
+                ..OpenScene::default()
+            },
+        );
+        if closed.path != self.scene.path {
+            self.unwatch_closed_scene(closed.path_or_empty());
+        }
+        self.watch_open_scene();
         self.set_scene_edits(SceneEditSet::default());
         self.loaded_save = None;
         self.simulation.started = false;
@@ -207,7 +231,22 @@ impl Runtime {
         Ok(())
     }
 
-    /// What the modules made from the scene before: bodies, poses and navigation.
+    /// Around a prefab or a particle effect that is opened by itself.
+    fn spawn_preview_stage(&mut self, path: &str) {
+        if is_prefab_file(path) {
+            let world = &self.world;
+            let parts = find_authored_root(world).map(|root| world.with_descendants(&[root]));
+            let bounds = parts.and_then(|parts| measure_entities(world, &self.assets, &parts));
+            spawn_prefab_stage(&mut self.world, &bounds.unwrap_or_default());
+        } else if is_effect_file(path) {
+            let files = self.files.clone();
+            if let Some(effect) = self.effect_library().get_or_load(path, &*files) {
+                spawn_particle_stage(&mut self.world, &effect);
+            }
+        }
+    }
+
+    /// What the modules made from the scene before: bodies, poses, particles and navigation.
     fn forget_derived_state(&mut self) {
         let cooked = self.navigation_file(self.scene.path_or_empty());
         let cooked = self.files.exists(&cooked).then(|| self.files.read(&cooked));
@@ -218,6 +257,7 @@ impl Runtime {
             animation.drop_shared_caches();
         }
         self.world.set_resource(AnimationWorldState::default());
+        self.restart_effects();
         if let Some(navigation) = self.world.resource_mut::<NavigationState>() {
             navigation.reset();
             if let Some(Ok(cooked)) = cooked {
@@ -279,7 +319,7 @@ impl Runtime {
         self.pace.restart(&self.config);
     }
 
-    fn warn_about_missing_game(&self) {
+    pub(super) fn warn_about_missing_game(&self) {
         let required = &self.world.required_game_module;
         let running = self.game_name();
         if required.is_empty() || required == running {
