@@ -111,6 +111,15 @@ struct PacketInFlight {
     has_state: bool,
 }
 
+/// What a packet is sent for. Every packet also carries the acks.
+#[derive(Clone, Copy)]
+enum Outgoing<'a> {
+    State(&'a [u8]),
+    Messages,
+    /// The other side does not answer it, or the two would answer each other for ever.
+    AckOnly,
+}
+
 /// One end of a conversation between two machines, over packets that may be lost, doubled or reordered. It carries
 /// messages (any size, all of them, in order) and states (one packet each, never resent: the sender hears which ones
 /// were lost and sends the newest values instead). It knows no transport and no clock; `Connections` feeds it.
@@ -144,7 +153,7 @@ pub struct Connection {
     /// How much may be under way at once: grows while packets arrive, halves when one is lost.
     send_window_bytes: f64,
     slow_growth_from_bytes: f64,
-    window_cut_at_sec: f64,
+    window_cut_at_sec: Option<f64>,
 
     next_offset_to_receive: u64,
     early_parts: BTreeMap<u64, Vec<u8>>,
@@ -177,7 +186,7 @@ impl Connection {
             bytes_in_flight: 0,
             send_window_bytes: FIRST_SEND_WINDOW_BYTES,
             slow_growth_from_bytes: MAX_STREAM_BYTES_IN_FLIGHT as f64,
-            window_cut_at_sec: -1.0,
+            window_cut_at_sec: None,
             next_offset_to_receive: 0,
             early_parts: BTreeMap::new(),
             incoming: Vec::new(),
@@ -205,7 +214,7 @@ impl Connection {
             "a state of {} bytes does not fit a packet",
             state.len()
         );
-        self.write_packet(Some(state), true)
+        self.write_packet(Outgoing::State(state))
     }
     pub fn take_state_deliveries(&mut self) -> Vec<StateDelivery> {
         std::mem::take(&mut self.deliveries)
@@ -242,10 +251,10 @@ impl Connection {
         while (self.bytes_in_flight as f64) < self.send_window_bytes
             && (!self.parts_to_resend.is_empty() || self.next_offset_to_send < self.sendable_end())
         {
-            self.write_packet(None, true);
+            self.write_packet(Outgoing::Messages);
         }
         if self.owes_ack || now_sec - self.last_sent_sec >= KEEP_ALIVE_SEC {
-            self.write_packet(None, false);
+            self.write_packet(Outgoing::AckOnly);
         }
     }
 
@@ -291,7 +300,12 @@ impl Connection {
         }
     }
 
-    fn write_packet(&mut self, state: Option<&[u8]>, elicits_ack: bool) -> u32 {
+    fn write_packet(&mut self, outgoing: Outgoing) -> u32 {
+        let elicits_ack = !matches!(outgoing, Outgoing::AckOnly);
+        let state = match outgoing {
+            Outgoing::State(state) => Some(state),
+            _ => None,
+        };
         let packet_number = self.next_packet_number;
         self.next_packet_number += 1;
         let mut writer = BitWriter::default();
@@ -466,8 +480,11 @@ impl Connection {
             self.bytes_in_flight -= part.size;
             self.parts_to_resend.push_back(part);
             // The packets lost together count as one sign of a full line.
-            if packet.sent_at_sec > self.window_cut_at_sec {
-                self.window_cut_at_sec = self.now_sec;
+            if self
+                .window_cut_at_sec
+                .is_none_or(|cut_at_sec| packet.sent_at_sec > cut_at_sec)
+            {
+                self.window_cut_at_sec = Some(self.now_sec);
                 self.send_window_bytes =
                     (self.send_window_bytes * 0.5).max(SMALLEST_SEND_WINDOW_BYTES);
                 self.slow_growth_from_bytes = self.send_window_bytes;

@@ -48,19 +48,19 @@ fn reversing_plays_a_turn_and_ends_facing_the_new_way() {
         let mut mannequin = Mannequin::new();
         for _ in 0..60 {
             let starts_from_rest = mannequin.step(speed_mps);
-            assert!(!starts_from_rest.turn_around.active);
+            assert!(!starts_from_rest.turn_around.is_turning());
         }
         let graph = mannequin.stage.graph(BLEND_SPACE_GRAPH);
-        assert!(mannequin.step(-speed_mps).turn_around.active);
+        assert!(mannequin.step(-speed_mps).turn_around.is_turning());
         mannequin.steps(10, -speed_mps);
         assert!(mannequin.pelvis_yaw_rad().abs() < mannequin.yaw_rad);
         let mut active_sec = 11.0 * TICK_SEC;
-        while active_sec < 2.0 && mannequin.step(-speed_mps).turn_around.active {
+        while active_sec < 2.0 && mannequin.step(-speed_mps).turn_around.is_turning() {
             active_sec += TICK_SEC;
         }
         assert_near(active_sec, graph.turn_around.duration_sec, 0.04);
         for _ in 0..40 {
-            assert!(!mannequin.step(-speed_mps).turn_around.active);
+            assert!(!mannequin.step(-speed_mps).turn_around.is_turning());
         }
         assert!(mannequin.pelvis_yaw_rad().cos() < -0.85);
     }
@@ -75,7 +75,7 @@ fn a_character_without_its_graph_can_turn_back() {
     };
     mannequin.stage.world.insert(mannequin.entity, player);
     mannequin.steps(60, RUN_MPS);
-    assert!(!mannequin.step(-RUN_MPS).turn_around.active);
+    assert!(!mannequin.step(-RUN_MPS).turn_around.is_turning());
 }
 
 #[test]
@@ -83,10 +83,10 @@ fn a_turn_ends_when_its_player_lets_go_or_its_clips_go_away() {
     let mut mannequin = Mannequin::new();
     let start_turn = |mannequin: &mut Mannequin| {
         mannequin.steps(60, WALK_MPS);
-        assert!(mannequin.step(-WALK_MPS).turn_around.active);
+        assert!(mannequin.step(-WALK_MPS).turn_around.is_turning());
     };
     start_turn(&mut mannequin);
-    assert!(!mannequin.step(0.0).turn_around.active);
+    assert!(!mannequin.step(0.0).turn_around.is_turning());
 
     start_turn(&mut mannequin);
     let without_clips = json_object! {"TurnAround": json_object! {
@@ -95,7 +95,7 @@ fn a_turn_ends_when_its_player_lets_go_or_its_clips_go_away() {
     mannequin
         .stage
         .patch_graph(BLEND_SPACE_GRAPH, &without_clips);
-    assert!(!mannequin.step(-WALK_MPS).turn_around.active);
+    assert!(!mannequin.step(-WALK_MPS).turn_around.is_turning());
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn a_crouching_character_plays_no_turn() {
     mannequin.steer(|input| input.crouching = true);
     mannequin.steps(60, WALK_MPS);
     for _ in 0..30 {
-        assert!(!mannequin.step(-WALK_MPS).turn_around.active);
+        assert!(!mannequin.step(-WALK_MPS).turn_around.is_turning());
     }
 }
 

@@ -88,6 +88,7 @@ impl Runtime {
             std::thread::sleep(Duration::from_millis(8));
         }
         self.world.apply_commands();
+        self.end_preview_before_play();
         let mut input = self.read_frame_input(&devices);
 
         self.receive_multiplayer(span.sec);
@@ -182,7 +183,10 @@ impl Runtime {
 
         let in_pause = self.is_in_any_pause();
         Ok(TicksRun {
-            alpha: if replaying || in_pause || self.draws_whole_ticks(span) {
+            alpha: if replaying
+                || (in_pause && !self.is_preview_playing())
+                || self.draws_whole_ticks(span)
+            {
                 1.0
             } else {
                 steps.alpha

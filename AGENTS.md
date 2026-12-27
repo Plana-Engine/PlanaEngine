@@ -92,7 +92,7 @@ Hold every change against these; cite rules by slug.
 - Data: `#[derive(Reflect)]` for what is saved, edited or inspected, `#[derive(NamedEnum)]` for closed sets, `#[derive(Component)]` for components.
   JSON keys follow from the field names: `half_extents_m` is `HalfExtentsM` (`json-keys-from-names`). Default values are left out; renames go in `scripts/content/migrate_scenes.py`.
 - Systems (`scheduled-systems`): All per-tick logic is a function added to the `Scheduler`; its parameters say what it reads and writes.
-  Follow [the doors example](engine/world/examples/doors/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
+  Follow [the doors example](games/horror_sample/src/doors.rs): `Query<(&A, &mut B), With<C>>`, `Res`, `Messages`, `Sender`, and `#[derive(SystemParam)]` to bundle them.
 - Log lines: `log::info!`, `warn!`, `error!`; the crate's name is the category. `plana_core::logging::capture` gives a test the lines.
 - Threads: `rayon`.
 

@@ -11,7 +11,7 @@ use plana_core::math::{
 use crate::clips::ClipRef;
 use crate::components::{AnimationNotifyMessage, LocomotionInputRuntime, Posture};
 use crate::evaluation::{EntityPlace, WorkItem};
-use crate::graph::{AnimationGraph, Foot, MotionMatchingDescription};
+use crate::graph::{AnimationGraph, Foot, MotionClip, MotionMatchingDescription};
 use crate::inertialization::{PoseChange, share_left};
 use crate::locomotion_pose::{
     feature_joints, hips_and_feet, knows_shown_motion, land_clip_starts_to_fade, start_transition,
@@ -20,7 +20,7 @@ use crate::locomotion_pose::{
 use crate::motion::{
     ClipMoment, Commitment, DatabaseClip, Features, GaitQuery, Goal, MotionDatabase,
     MotionMatchingState, MotionRoot, PreviousMotion, RootFollow, RootHistory, SearchExclusion,
-    ShownPose, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
+    ShownPose, SourceRule, TRAJECTORY_TIMES_SEC, Trajectory, WorldGoal,
 };
 use crate::pose::{JointTransform, compute_model_matrices};
 use crate::sampling::write_bind_pose;
@@ -92,13 +92,6 @@ impl<'a> Matching<'a> {
 fn step_ending_at(clip_time_sec: f32, step_sec: f32) -> [f32; 2] {
     let from_sec = (clip_time_sec - step_sec).max(0.0);
     [from_sec, from_sec + step_sec]
-}
-
-fn playing_moment(motion: &MotionMatchingState) -> Option<ClipMoment> {
-    motion.clip.map(|clip| ClipMoment {
-        clip,
-        time_sec: motion.clip_time_sec,
-    })
 }
 
 fn entity_yaw_rad(place: &EntityPlace) -> f32 {
@@ -268,23 +261,21 @@ impl Playing {
         database: &MotionDatabase,
         playback_delta_sec: f32,
     ) -> Self {
-        let playing = motion
-            .clip
-            .filter(|clip| motion.active && *clip < database.clips.len());
-        let Some(clip) = playing else {
+        let playing = motion.playing.as_mut();
+        let Some(at) = playing.filter(|at| at.clip < database.clips.len()) else {
             return Self::default();
         };
-        let time_scale = database.clips[clip].variant.playback_scale;
-        motion.clip_time_sec += playback_delta_sec * time_scale;
+        let time_scale = database.clips[at.clip].variant.playback_scale;
+        at.time_sec += playback_delta_sec * time_scale;
         motion.since_search_sec += playback_delta_sec;
-        let frame = database.frame_at(clip, motion.clip_time_sec);
+        let frame = database.frame_at(at.clip, at.time_sec);
         Self {
-            clip: playing_moment(motion),
+            clip: Some(*at),
             frame,
             ended: frame.is_some_and(|frame| {
                 let end_sec =
                     database.frames[frame].time_sec + time_scale / database.sample_rate_hz;
-                motion.clip_time_sec > end_sec
+                at.time_sec > end_sec
             }),
         }
     }
@@ -313,9 +304,11 @@ pub fn advance_motion_matching(item: &mut WorkItem, scratch: &mut WorkerScratch)
         Playing::advance(motion, matching.database, item.playback_delta_sec)
     };
     let chosen = motion.commitment.as_ref();
-    let is_on_the_way = playing.clip.is_some()
-        && keeps_goal(chosen, &world_goal)
-        && chosen.is_some_and(|chosen| motion.clip_time_sec < chosen.arrive_at_clip_sec);
+    let is_on_the_way = keeps_goal(chosen, &world_goal)
+        && playing
+            .clip
+            .zip(chosen)
+            .is_some_and(|(at, chosen)| at.time_sec < chosen.arrive_at_clip_sec);
     let is_search_due = !is_on_the_way
         && (playing.next_frame().is_none()
             || needs_new_motion_at_once(motion.last_searched_goal.as_ref(), &world_goal)
@@ -408,10 +401,9 @@ struct Found {
 }
 
 impl Search<'_> {
-    fn wanted_gait(&self) -> GaitQuery<'_> {
+    fn wanted_gait(&self) -> GaitQuery {
         let settings = self.matching.settings;
         let mut gait = GaitQuery {
-            source_costs: &settings.clip_costs,
             min_remaining_sec: settings.min_remaining_sec,
             ..GaitQuery::default()
         };
@@ -435,13 +427,11 @@ impl Search<'_> {
         }
         let excludes_turns = !self.trajectory.turns(settings.turn_clip_min_deg);
         let excludes_aims = self.goal.travel_rad.is_none();
-        let is_listed = |clips: &[bool], source: usize| clips.get(source).copied() == Some(true);
-        gait.excluded_sources = (0..settings.clips.len())
-            .map(|source| {
-                (excludes_turns && is_listed(&settings.turn_clips, source))
-                    || (excludes_aims && is_listed(&settings.aim_clips, source))
-            })
-            .collect();
+        let rule_of = |clip: &MotionClip| SourceRule {
+            cost: clip.cost,
+            is_left_out: (excludes_turns && clip.turns) || (excludes_aims && clip.aims),
+        };
+        gait.sources = settings.clips.iter().map(rule_of).collect();
         gait
     }
 
@@ -510,16 +500,14 @@ impl Search<'_> {
     /// How much cheaper another clip must be to replace the playing one.
     fn cost_to_leave_playing(&self, motion: &MotionMatchingState, gait: &GaitQuery) -> f32 {
         let moving_goal = gait.goal.filter(|goal| goal.speed_mps > 0.0);
-        let still_arrives = moving_goal
-            .zip(playing_moment(motion))
-            .is_some_and(|(goal, at)| {
-                keeps_goal(motion.commitment.as_ref(), &self.world_goal)
-                    && self
-                        .matching
-                        .database
-                        .find_arrival(at.clip, at.time_sec, &goal, &gait.arrival)
-                        .is_some()
-            });
+        let still_arrives = moving_goal.zip(motion.playing).is_some_and(|(goal, at)| {
+            keeps_goal(motion.commitment.as_ref(), &self.world_goal)
+                && self
+                    .matching
+                    .database
+                    .find_arrival(at.clip, at.time_sec, &goal, &gait.arrival)
+                    .is_some()
+        });
         let leave_cost = if still_arrives {
             gait.arrival.leave_cost
         } else {
@@ -532,15 +520,15 @@ impl Search<'_> {
         let target = &self.matching.database.frames[frame];
         motion.jump_pending = true;
         motion.jump_from = self.playing.clip;
-        motion.clip = Some(target.clip);
-        motion.clip_time_sec = target.time_sec;
+        motion.playing = Some(ClipMoment {
+            clip: target.clip,
+            time_sec: target.time_sec,
+        });
         motion.jump_count += u32::from(self.playing.clip.is_some());
-        motion.active = true;
     }
 
     fn commit_to_goal(&self, motion: &mut MotionMatchingState, gait: &GaitQuery) {
-        let playing = playing_moment(motion);
-        motion.commitment = gait.goal.zip(playing).map(|(goal, at)| {
+        motion.commitment = gait.goal.zip(motion.playing).map(|(goal, at)| {
             let arrive_after_sec = self
                 .matching
                 .database
@@ -559,7 +547,7 @@ pub fn jumps_between_motions(item: &WorkItem) -> bool {
     let motion = &item.run.motion_matching;
     motion.jump_pending
         && motion.jump_from.is_some()
-        && motion.clip.is_some()
+        && motion.playing.is_some()
         && !item.run.base_poses.is_empty()
         && item.playback_delta_sec > 0.0
 }
@@ -568,7 +556,7 @@ pub fn jumps_between_motions(item: &WorkItem) -> bool {
 pub fn begin_motion_jump_inertialization(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     let motion = &item.run.motion_matching;
     let (Some(matching), Some(left), Some(entered)) =
-        (Matching::of(item), motion.jump_from, playing_moment(motion))
+        (Matching::of(item), motion.jump_from, motion.playing)
     else {
         return;
     };
@@ -605,8 +593,7 @@ pub(crate) fn sample_motion_matching_pose(
     matching: &Matching,
     scratch: &mut WorkerScratch,
 ) {
-    let motion = &item.run.motion_matching;
-    let Some(at) = playing_moment(motion).filter(|_| motion.active) else {
+    let Some(at) = item.run.motion_matching.playing else {
         write_bind_pose(&item.bound.skeleton, &mut item.mesh_run.local_poses);
         return;
     };
@@ -623,7 +610,7 @@ pub(crate) fn sample_motion_matching_pose(
     let clip = matching.clip(at.clip);
     item.cache
         .last_active_clip_path
-        .clone_from(&matching.settings.clips[clip.source]);
+        .clone_from(&matching.settings.clips[clip.source].path);
     if let Some(frame) = item.run.motion_matching.current_frame {
         let shown = &mut item.run.pose_output;
         shown.clip_contacts = database.frames[frame].foot_stands;
@@ -762,9 +749,7 @@ fn move_capsule_with_clip(
     motion.travel_mps = clip_mps + motion.leftover_mps;
     let travel_m = motion.travel_mps * delta_sec;
     let pending = &mut item.run.pending_root_motion;
-    pending.active = true;
-    pending.local_translation_delta += Vec3::new(travel_m.x, 0.0, travel_m.y);
-    pending.yaw_delta_rad += turn_rad;
+    pending.add_move(Vec3::new(travel_m.x, 0.0, travel_m.y), turn_rad);
 }
 
 /// Lets the shown character walk as its clip does and pulls it softly to the capsule.
@@ -954,7 +939,7 @@ pub(crate) fn steady_gait_starts(item: &mut WorkItem) -> bool {
     motion.source_switch_count += 1;
     motion.plays_blend_space = wants_blend;
     motion.steady_gait_sec = 0.0;
-    motion.active = false;
+    motion.playing = None;
     motion.history = RootHistory::default();
     start_transition(item);
     wants_blend

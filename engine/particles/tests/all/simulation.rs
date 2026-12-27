@@ -51,14 +51,15 @@ impl Stage {
     }
     fn advance_by(&mut self, frames: u32, frame_sec: f32) {
         for _ in 0..frames {
-            self.simulation.step(
+            let ended = self.simulation.step(
                 &mut self.instances,
                 &mut self.sources,
                 &self.files,
                 frame_sec,
                 frame_sec == 0.0,
             );
-            self.sources.retain(|source| !source.despawn);
+            self.sources
+                .retain(|source| !ended.contains(&source.entity));
             for source in &mut self.sources {
                 source.requested_bursts = 0;
             }
@@ -317,7 +318,7 @@ fn pauses_reloads_and_destroyed_effect_entities() {
 
     stage.sources.clear();
     stage.advance(1);
-    assert!(stage.only().detached);
+    assert!(stage.only().is_detached());
     stage.advance(40);
     assert!(stage.instances.by_entity.is_empty());
 }

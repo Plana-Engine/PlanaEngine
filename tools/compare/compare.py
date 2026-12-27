@@ -22,11 +22,27 @@ MEANT = [
         re.compile("scene_edits"),
         re.compile("SceneEdits"),
     ),
+    (
+        "C++ reads the layers of a terrain with code of its own, so it words their errors in its own way",
+        re.compile("expected a layer such as"),
+        re.compile("TerrainLayer: "),
+    ),
 ]
 # Fields that only the code of their module, which is not ported, reads. When one refuses something, the entities of the
 # two programs may differ from there on, so the rest of the case says nothing.
-STAND_INS = ("Terrain.Layers", "WeatherPicker.Weathers", "LevelVariant.Scene")
-NOT_GENERATED = ("Terrain.fields.Layers.schema.items", "InteractableRuntime.fields.Slots.replicated")
+STAND_INS = ("WeatherPicker.Weathers", "LevelVariant.Scene")
+NOT_GENERATED = ("InteractableRuntime.fields.Slots.replicated",)
+MEANT_IN_TYPES = (
+    # The C++ texts name Jolt, or what it does.
+    "RigidBody.description",
+    "RigidBody.fields.ContinuousCollisionDetection.description",
+    "RigidBody.fields.ContinuousCollisionDetection.schema.description",
+    "CharacterController.description",
+    "Ragdoll.description",
+    # C++ does not tell the type of these elements.
+    "Terrain.fields.Layers.element_type",
+    "Terrain.fields.Layers.schema.items",
+)
 
 
 def same_text(text: str) -> str:
@@ -100,7 +116,7 @@ def around_difference(left: str, right: str) -> tuple[str, str]:
 def compare_types(engines: Engines, module: str, report: Report) -> None:
     def walk(cpp: Any, rust: Any, path: str) -> None:
         report.results += 1
-        if path.endswith(NOT_GENERATED):
+        if any(name in path for name in NOT_GENERATED + MEANT_IN_TYPES):
             return
         if isinstance(cpp, dict) and isinstance(rust, dict):
             for key in cpp.keys() | rust.keys():
@@ -131,8 +147,9 @@ def compare_types(engines: Engines, module: str, report: Report) -> None:
         if isinstance(left, list):
             left, right = ({kind["name"]: kind for kind in kinds} for kinds in (left, right))
         if module != "world" and part != "types":
-            # Of a module that is not ported only the components are generated.
-            left = {name: kind for name, kind in left.items() if name in right}
+            # Of a module that is not ported only the components are generated, and the C++ program registers no more.
+            both = left.keys() & right.keys()
+            left, right = ({name: kinds[name] for name in both} for kinds in (left, right))
         walk(left, right, part)
 
 

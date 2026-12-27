@@ -1,9 +1,10 @@
 use std::sync::{Arc, Weak};
 
 use plana_asset::animation::AnimationClip;
+use plana_asset::asset_manager::AssetManager;
 use plana_asset::humanoid::Avatar;
 use plana_asset::skeleton::Skeleton;
-use plana_core::asset_path::AnimationClipPath;
+use plana_core::asset_path::{AnimationClipPath, AvatarPath, MeshPath, SkeletonPath};
 use plana_core::math::{Mat4, Vec2, Vec3};
 use plana_core::string_id::StringId;
 use plana_world::components::AnimationKey;
@@ -25,14 +26,28 @@ use crate::spring_bone::SpringBoneSim;
 use crate::spring_bone_rig::SpringBoneRig;
 use crate::turn_around::TurnAroundState;
 
-/// How far the clip moves the character this tick.
+/// How the clip moves this tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RootMotionDelta {
-    pub active: bool,
-    pub local_translation_delta: Vec3,
-    pub yaw_delta_rad: f32,
+    /// None leaves the entity to its controller.
+    pub entity_step: Option<RootStep>,
     /// The turn of a motion matching clip, whether or not it moves the character.
     pub clip_turn_yaw_delta_rad: Option<f32>,
+}
+
+/// How far the clip moves the entity, in the entity's own space.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RootStep {
+    pub translation_m: Vec3,
+    pub yaw_rad: f32,
+}
+
+impl RootMotionDelta {
+    pub(crate) fn add_move(&mut self, translation_m: Vec3, yaw_rad: f32) {
+        let step = self.entity_step.get_or_insert_default();
+        step.translation_m += translation_m;
+        step.yaw_rad += yaw_rad;
+    }
 }
 
 /// A morph target of a mesh, by its name or by its index. No mesh means every mesh of the entity.
@@ -339,4 +354,35 @@ pub struct AnimationWorldState {
     pub steps_executed: u64,
     /// The assets the entity caches were made from.
     pub asset_manifest_revision: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct CharacterModel {
+    pub mesh: MeshPath,
+    pub skeleton: SkeletonPath,
+    pub avatar: AvatarPath,
+}
+
+/// Every cooked humanoid model in the order of its path, also after an import.
+#[derive(Clone, Debug, Default, Resource)]
+#[resource(key = AnimationKey)]
+pub struct CharacterModels {
+    pub models: Vec<CharacterModel>,
+    asset_manifest_revision: u64,
+}
+
+impl CharacterModels {
+    pub(crate) fn update(&mut self, assets: &AssetManager, manifest_revision: u64) {
+        if self.asset_manifest_revision == manifest_revision {
+            return;
+        }
+        self.asset_manifest_revision = manifest_revision;
+        let models = assets.humanoid_models();
+        let models = models.iter().map(|model| CharacterModel {
+            mesh: MeshPath::from_text(&model.logical_path),
+            skeleton: SkeletonPath::from_text(model.skeleton_path.as_deref().unwrap_or_default()),
+            avatar: AvatarPath::from_text(model.avatar_path.as_deref().unwrap_or_default()),
+        });
+        self.models = models.collect();
+    }
 }

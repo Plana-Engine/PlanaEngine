@@ -106,7 +106,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::world` | ECS, `SystemScheduler`, scenes, tuning | `core`, `platform` |
 | `plana::physics` | Rapier, character controller, ragdoll | `core`, `platform`, `asset`, `world` |
 | `plana::anim` | Humanoid animation, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
-| `plana::audio` | miniaudio offline mixing | `core`, `platform`, `asset` |
+| `plana::audio` | Mixing without a sound device, HRTF, reverb | `core`, `platform`, `asset` |
 | `plana::video` | AV1 reading and decoding | `core`, `asset` |
 | `plana::net` | Packets, connections, state replication, who is in a multiplayer game | `core`, `platform`, `world` |
 | `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
@@ -152,12 +152,17 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
   `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
 
-### 3.2 `plana::rhi`, `plana::render` (C++ 기준)
+### 3.2 `plana::rhi`, `plana::render` (C++ 기준), `plana_render_extract`
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
   C++과 셰이더가 함께 쓰는 GPU 구조체와 상수는 `engine/render/shaders/GpuTypes.slang`에, 렌더 설정에도 나오는 모드는 `RenderModes.slang`에 한 번만 적습니다: C++은 이 파일들을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
-- **렌더러는 월드를 모름**: `render`는 `render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
+- **렌더러는 월드를 모름**: `plana_render`는 `plana_render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
   시뮬레이션과 렌더링을 다른 스레드로 겹치기 위한 전제입니다.
+  둘이 함께 쓰는 데이터는 `plana_render`의 `scene.rs`(장면), `settings.rs`(화면 설정), `camera.rs`에만 있습니다.
+- **장면은 청한 프레임에만 만듦** (`plana_render_extract`, Rust): 그릴 쪽이 `RenderExtractor::request`로 화면 비율과 기록 여부를 정하면 `Extract` 단계가 장면을 만들고, `take_scene`으로 가져갑니다.
+  청하지 않은 프레임은 아무것도 만들지 않습니다.
+  지난 프레임의 위치와 포즈는 렌더러가 아니라 `MotionHistory`가 갖고 있어서, 창에 그리는 프레임(`HistoryUse::Record`)만 다음 프레임의 움직임이 됩니다.
+  포즈 목록은 틱마다 한 번만 베끼고 그 틱의 모든 프레임이 함께 씁니다.
 - **조명 경로 하나**: Clustered Forward+이고 G-버퍼는 없습니다.
   PBR, Toon, 반투명이 라이팅 코드를 공유하므로 광원·그림자·IBL·SSR은 한 곳만 고칩니다.
   반투명 커스텀 표면은 `Input.Behind`로 뒤에 있는 불투명 장면의 색과 위치를 읽어 굴절과 물속 흡수를 그리고, 반사는 엔진이 더하므로 셰이더에서 따로 그리지 않습니다.
@@ -303,19 +308,22 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   `NavigationAgent`는 위치를 옮기지 않고 `CharacterMoveInput`만 채웁니다.
 - **AI**: 엔진은 감지와 `.behavior.json` 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
-### 3.5 `plana::ui`, `plana::audio`, `plana::video` (C++ 기준)
+### 3.5 `plana::ui`, `plana_audio`, `plana::video` (`plana_audio` 말고는 C++ 기준)
 - **UI**: 외부 UI 라이브러리 없이 노드가 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라 AI가 같은 도구로 다룹니다.
   게임 `World`와 다른 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 게임이 멈춰도 움직입니다.
   게임과 잇는 길은 둘입니다: `UiBind`가 화면 모델(`GameResource`)을 복사하고, 버튼은 `UiActionRequest`로 다음 틱에 갑니다.
   UI가 쓴 입력은 게임으로 가지 않습니다.
   문자열은 문자열 표 키, 색·글꼴은 이름 붙은 스타일로만 고릅니다(예외: `UiAnimation`의 색 키).
   Editor UI도 같은 구조이고 `UiPurpose`로만 구분하며, 게임이 Editor 모습을 바꾸지 못하게 `engine://` 파일만 읽습니다.
-- **오디오**: 장치 없이 믹싱하고 장치는 듣기만 하며, 게임은 `world::SoundPlayRequest`로만 소리를 냅니다.
+- **오디오**: 장치 없이 틱마다 믹싱하고 장치는 결과를 받아 재생만 하며, 게임은 `SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
-  방향은 `SpatialPanner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest.Headphones`) 머리 전달 함수(HRTF)입니다.
+  믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.
+  `AudioEngine`은 장치를 모르고, 스피커(`plana_platform`의 `Speaker`, SDL3)는 `AudioDevice`로 잇습니다.
+  장치의 시계와 게임의 시계는 조금씩 어긋나므로 `Pacer`가 한 틱에 믹싱할 양을 조절합니다.
+  방향은 `panner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest`의 `headphones`) 머리 전달 함수(HRTF)입니다.
   HRTF만 필요해서 Steam Audio 같은 라이브러리 대신 믹서 안에서 직접 필터를 겁니다: 반사나 경로 계산까지 필요해지면 다시 비교합니다.
-  동시에 나는 소리는 큐의 `MaxVoices`와 전체 상한으로 막고, 넘치면 `Priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
-  스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨(`world::SoundSettingsRequest`)은 `AudioEngine` 한 곳에서 곱합니다.
+  동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
+  스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨은 `AudioEngine` 한 곳에서 곱합니다.
   게임이 일시정지해도 믹싱은 계속되어 UI와 2D 소리, UI 영상은 이어지고, 월드에 놓인 소리와 시퀀스 음악만 멈췄다가 그 자리에서 이어집니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
   게임에는 AV1 디코더만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.

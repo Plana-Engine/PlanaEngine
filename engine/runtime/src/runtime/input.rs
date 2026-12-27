@@ -13,6 +13,7 @@ use plana_world::input::InputPrompts;
 
 use super::Runtime;
 use crate::input_log::clear_negative_zeros;
+use crate::sequences::SequenceService;
 
 /// What the prompts on the screen were last made for.
 #[derive(Clone, Copy, PartialEq)]
@@ -82,6 +83,12 @@ impl Runtime {
         Players::of(&self.world).input_context_of(0)
     }
 
+    /// Whether a cutscene keeps the input from the players.
+    pub(super) fn locks_player_input(&self) -> bool {
+        let sequences = self.world.service::<SequenceService>();
+        sequences.is_some_and(|sequences| sequences.locks_player_input(&self.world))
+    }
+
     /// Plays one of the players after the first for one tick, instead of their gamepad. False for any other slot.
     pub fn submit_player_input(&mut self, slot: u32, actions: ResolvedInputActions) -> bool {
         match self.input.submitted.get_mut(slot as usize) {
@@ -107,7 +114,7 @@ impl Runtime {
     /// The look input that waits for the next tick turns the drawn view already.
     pub(super) fn put_input_into_drawn_camera(&mut self, frame: &InputFrame, alpha: f64) {
         let mut pending_look = Vec2::ZERO;
-        if alpha < 1.0 {
+        if alpha < 1.0 && !self.locks_player_input() {
             let mut look = frame.clone();
             look.look_delta = self.input.waiting.look_delta;
             look.delta_sec = (self.config.tick_sec() * alpha) as f32;

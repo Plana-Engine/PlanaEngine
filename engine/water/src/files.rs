@@ -69,7 +69,7 @@ impl WaterFiles {
         }
         let map = self.read_cooked(path);
         let flow = map.and_then(|bytes| WaterFlowMap::read(&bytes)).map(|map| {
-            let banks = map.find_banks();
+            let banks = map.find_banks().map(Arc::new);
             Arc::new(RiverFlow { map, banks })
         });
         let flow = flow.inspect_err(|error| {
