@@ -14,6 +14,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+use sdl3::messagebox::{MessageBoxFlag, show_simple_message_box};
 
 pub use self::keys::read_key_label;
 use self::window::Window;
@@ -84,6 +85,15 @@ pub struct TextInputState {
     /// `None` while no text is typed.
     pub area: Option<TextInputArea>,
     pub drop_composition: bool,
+}
+
+/// Tells the person why the program ends, in a box of its own.
+pub fn show_error(message: &str) {
+    if let Err(problem) =
+        show_simple_message_box(MessageBoxFlag::ERROR, "PlanaEngine", message, None)
+    {
+        log::error!("The error was not shown: {problem}");
+    }
 }
 
 #[derive(Clone, Debug, Default)]

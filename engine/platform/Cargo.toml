@@ -7,10 +7,10 @@ publish.workspace = true
 
 [dependencies]
 bytemuck.workspace = true
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 crash-handler = "0.8"
 dunce = "1"
 flate2 = "1.1"
+jiff = "1"
 log.workspace = true
 memchr.workspace = true
 memory-stats = "1.2"

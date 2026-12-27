@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::asset_follower::{AssetFollower, ContentFolder, find_asset_names};
 use crate::files::{self, cooked_path_of};
+use crate::used_assets::is_code;
 use plana_core::error::Result;
 use plana_platform::disk::read_file;
 use plana_platform::pak::PakFileList;
@@ -51,17 +52,19 @@ fn follow_names(
     Ok(follower.into_parts().0)
 }
 
-/// Adds the names in C++ to the level whose folder it is in, or else to everybody.
+/// Adds the names in code to the level whose module it is in, or else to everybody.
 fn add_names_in_code(names: &mut NamesOfOwners, game_folder: &Path) -> Result<()> {
     let game = files::file_name_text(game_folder);
     let source = files::files_under("source", game_folder, &["content", "tests"]);
     for (logical_path, file) in source.list_files()? {
-        if !logical_path.ends_with(".cpp") && !logical_path.ends_with(".h") {
+        if !is_code(&logical_path) {
             continue;
         }
         let text = read_file(&file)?;
         let level = names.keys().find(|level| {
-            *level != EVERYBODY && logical_path.contains(&format!("/{level}_{game}/"))
+            let module = format!("/{level}_{game}");
+            let is_in = |end| logical_path.contains(&format!("{module}{end}"));
+            *level != EVERYBODY && (is_in("/") || is_in(".rs"))
         });
         let owner = level.cloned().unwrap_or_default();
         let found = find_asset_names(&text, GAME_ROOT)
@@ -91,11 +94,14 @@ fn find_owners(users: &OwnersOfNames, name: &str) -> Owners {
     Owners::from([EVERYBODY.to_owned()])
 }
 
-/// The folder is games/<game> of the checkout, with its content cooked. A level uses what its scene and its C++ (the
-/// folders `<level>_<game>`) name, and what that names in turn. A file is left out when two levels or other C++ use it,
+/// The folder is games/<game> of the checkout, with its content cooked. A level uses what its scene and its code (the
+/// modules `<level>_<game>`) name, and what that names in turn. A file is left out when two levels or other code use it,
 /// or when nothing shows whose it is. Sources and licenses, which nothing names, go with the files beside them.
 pub fn find_level_files(game_folder: &Path) -> Result<LevelFiles> {
-    let content = ContentFolder::open(GAME_ROOT, &game_folder.join("content"))?;
+    let content = {
+        let content = game_folder.join("content");
+        ContentFolder::open(GAME_ROOT, &content, &content.join("cooked"))?
+    };
     let files = files::files_under("game", &content.folder, &["local"]).list_files()?;
 
     let mut named = NamesOfOwners::from([(EVERYBODY.to_owned(), BTreeSet::new())]);

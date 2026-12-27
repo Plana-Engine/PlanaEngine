@@ -27,6 +27,7 @@ rayon.workspace = true
 rustb-vorbis = "0.3"
 rustbcx = { version = "0.9", default-features = false, features = ["std"] }
 stb_image_nrp = "0.4"
+tempfile.workspace = true
 ufbx = "0.11"
 
 [dev-dependencies]
@@ -34,7 +35,6 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 plana_physics.workspace = true
 plana_runtime.workspace = true
 plana_world.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

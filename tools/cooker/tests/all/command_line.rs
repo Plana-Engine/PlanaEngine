@@ -1,10 +1,7 @@
-use std::fs;
-
 use plana_cooker::app::{Options, parse_args};
 use plana_core::error::Result;
 
-use crate::errors::{RED_TEXEL_TGA, Triangle};
-use crate::{ContentFolder, assert_fails, run_cooker};
+use crate::assert_fails;
 
 fn parse(args: &[&str]) -> Result<Options> {
     parse_args(&args.iter().map(|&arg| arg.to_owned()).collect::<Vec<_>>())
@@ -44,84 +41,27 @@ fn every_option_is_read_and_a_bad_one_is_named() {
     let help = parse(&["--json", "-h", "--bogus"]).unwrap();
     assert!(help.show_help && help.print_json);
 
+    let game = parse(&["--content", "games/demo/content"]).unwrap();
+    assert_eq!(game.output, "games/demo/content/cooked");
+
     for (args, expected) in [
         (
             &["--input", "a.gltf", "--bogus"][..],
             "Unknown option: '--bogus'",
         ),
+        (
+            &["-i", "a.gltf", "--content", "content"],
+            "--content <DIR> already names what is cooked",
+        ),
         (&["--input"], "Missing value for '--input'"),
         (&["-i", "a.gltf", "--model-prefix"], "'--model-prefix'"),
-        (&["--force"], "--input <FILE|DIR> is required"),
-        (&[], "--input <FILE|DIR> is required"),
+        (&["--force"], "--content <DIR> is required"),
+        (&[], "--content <DIR> is required"),
         (
-            &["-i", "bin", "--package", "demo"],
-            "--package needs --game-source",
-        ),
-        (
-            &["-i", "bin", "--package", "demo", "--game-source", "demo"],
+            &["-i", "bin", "--package", "games/demo"],
             "--package needs --output",
         ),
     ] {
         assert_fails(parse(args), expected);
     }
-}
-
-/// So that a build cooks again when one of them changes.
-#[test]
-fn a_cook_with_a_stamp_names_every_file_it_read() {
-    let folder = ContentFolder::new();
-    let path_text = |name: &str| folder.path(name).to_str().unwrap().replace('\\', "/");
-    let cook_and_read_rule = |file: &str| {
-        let stamp = path_text("stamps/cook.stamp");
-        let args = [
-            "--input",
-            &path_text(&format!("my models/{file}")),
-            "--output",
-            &path_text("cooked"),
-            "--prefix",
-            "game://cooked_file",
-            "--stamp",
-            &stamp,
-        ];
-        assert_eq!(run_cooker(&args), 0);
-        assert!(folder.path("stamps/cook.stamp").is_file());
-        let rule = fs::read_to_string(folder.path("stamps/cook.stamp.d")).unwrap();
-        assert!(rule.starts_with(&(stamp + ":")));
-        rule
-    };
-
-    folder.write("my models/paint #1.tga", RED_TEXEL_TGA);
-    folder.write("my models/ramp.tga", RED_TEXEL_TGA);
-    Triangle {
-        primitives: r#"[{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]"#,
-        more: r#""textures": [{"source": 0}], "images": [{"uri": "paint%20%231.tga"}],
-            "materials": [{"name": "Paint", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],"#,
-        ..Triangle::default()
-    }
-    .write(&folder, "my models");
-    folder.write(
-        "my models/triangle.gltf.cook.json",
-        r#"{"Materials": [{"Match": "Paint", "Ramp": "ramp.tga"}]}"#,
-    );
-    let rule = cook_and_read_rule("triangle.gltf");
-    for file in [
-        "triangle.gltf",
-        "triangle.bin",
-        "paint\\ \\#1.tga",
-        "triangle.gltf.cook.json",
-        "ramp.tga",
-    ] {
-        assert!(rule.contains(&format!("/my\\ models/{file}")), "{file}");
-    }
-
-    for (name, text) in [
-        ("base", r#"{"Roughness": 0.5}"#),
-        ("middle", r#"{"Parent": "base.material.json"}"#),
-        ("child", r#"{"Parent": "middle.material.json"}"#),
-    ] {
-        folder.write(&format!("my models/{name}.material.json"), text);
-    }
-    let rule = cook_and_read_rule("child.material.json");
-    assert!(rule.contains("/my\\ models/middle.material.json"));
-    assert!(rule.contains("/my\\ models/base.material.json"));
 }

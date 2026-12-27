@@ -5,8 +5,8 @@ PlayerStart) to games/<name> and renames it.
     python3 -B scripts/dev/new_game.py my_game                        # display name "my_game"
     python3 -B scripts/dev/new_game.py my_game --display-name "내 게임"
 
-The next cargo command builds the copy, because games/* are members of the workspace: there is no list to edit.
-Every file of the copy says the new name instead of template_3d (crate, struct, executable, RequiredGameModule); its
+The next `cargo build` builds the copy, because games/* are members of the workspace: there is no list to edit.
+Every file of the copy says the new name instead of template_3d (crate, struct, program, RequiredGameModule); its
 plana_project.json description is left empty.
 """
 
@@ -53,6 +53,8 @@ def explain_reserved(name: str) -> str | None:
         return "is the name of a Windows device, so Windows makes no folder of that name"
     if any((REPO_ROOT / folder / name).is_dir() for folder in ("engine", "tools")):
         return f"is taken: plana_{name} is a part of the engine"
+    if f'name = "{name}"\n' in (REPO_ROOT / "Cargo.lock").read_text(encoding="utf-8"):
+        return "is taken: the engine uses a library of that name"
     return None
 
 
@@ -98,7 +100,7 @@ def create_game(games_root: Path, name: str, display_name: str) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("name", help="snake_case game name: games/<name>, plana_<name> executable")
+    parser.add_argument("name", help="snake_case game name: a folder in games/")
     parser.add_argument("--display-name", help="name shown in the launcher (default: the game name)")
     arguments = parser.parse_args()
     try:
@@ -106,7 +108,7 @@ def main() -> int:
     except ValueError as error:
         print(f"new_game.py: {error}", file=sys.stderr)
         return 1
-    print(f"created {target.relative_to(REPO_ROOT).as_posix()}; try it with: cargo test -p {arguments.name}")
+    print(f"created {target.relative_to(REPO_ROOT).as_posix()}; play it: cargo build, then plana --game {arguments.name}")
     return 0
 
 
