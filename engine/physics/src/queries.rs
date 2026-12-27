@@ -13,7 +13,7 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::components::BodyMotionKind;
-use crate::convert::{point, pose, position_of, vec3_of, vector};
+use crate::convert::{point, pose, position_of, vector};
 use crate::layers::LayerMask;
 use crate::physics_world::PhysicsWorld;
 use crate::shapes::append_triangles;
@@ -306,7 +306,7 @@ impl<'w> Physics<'w> {
         RaycastHit {
             entity: found.entity,
             position: position_of(ray.point_at(distance_m)),
-            normal: vec3_of(normal),
+            normal: normal.as_vec3(),
             distance_m,
             surface: found.surface,
             layer: found.layer,
@@ -370,7 +370,7 @@ impl<'w> Physics<'w> {
             entity: found.entity,
             center: position_of(sweep.start.translation + sweep.way * fraction),
             contact_point: position_of(point),
-            normal: vec3_of(normal.try_normalize().unwrap_or(Vector::Y)),
+            normal: normal.try_normalize().unwrap_or(Vector::Y).as_vec3(),
             fraction,
             surface: found.surface,
             layer: found.layer,
@@ -397,7 +397,7 @@ impl<'w> Physics<'w> {
                 Some(OverlapHit {
                     entity: found.entity,
                     contact_point: position_of(pose.transform_point(contact.point1)),
-                    penetration_normal: vec3_of(pose.rotation * contact.normal1),
+                    penetration_normal: (pose.rotation * contact.normal1).as_vec3(),
                     penetration_depth_m: -contact.dist as f32,
                     surface: found.surface,
                     layer: found.layer,

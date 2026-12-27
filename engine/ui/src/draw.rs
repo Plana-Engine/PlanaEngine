@@ -190,7 +190,7 @@ impl DrawParams<'_> {
         }
         if let Some(clip) = self.clip_of(entity) {
             own.translation_pixels += clip.translation_pixels;
-            own.scale = own.scale * clip.scale;
+            own.scale *= clip.scale;
             own.rotation = own.rotation + clip.rotation;
             own.opacity *= clip.opacity;
         }

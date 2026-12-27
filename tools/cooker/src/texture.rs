@@ -294,7 +294,7 @@ fn downsample_rgba32f(pixels: &[f32], source: Size, next: Size) -> Vec<f32> {
             pixels[texel + 3],
         ])
     };
-    average_into_next_mip(source, next, read, Vec4::to_array)
+    average_into_next_mip(source, next, read, |value| value.to_array())
 }
 
 fn is_block_format(format: PixelFormat) -> bool {

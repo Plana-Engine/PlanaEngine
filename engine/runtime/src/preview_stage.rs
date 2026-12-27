@@ -124,7 +124,7 @@ fn emitter_path(emitter: &Emitter) -> Bounds {
                 max: (position + above).as_dvec3(),
             });
             velocity += emitter.acceleration.mps2 * step_sec;
-            velocity = velocity * (-emitter.drag.per_sec * step_sec).exp();
+            velocity *= (-emitter.drag.per_sec * step_sec).exp();
             position += velocity * step_sec;
         }
     }

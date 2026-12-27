@@ -141,7 +141,7 @@ impl<'a> Solver<'a> {
             next = self.skeleton.joints[above as usize].parent;
         }
         for &step in self.path.iter().rev() {
-            matrix = matrix * self.poses[step as usize].to_matrix();
+            matrix *= self.poses[step as usize].to_matrix();
             self.model_matrices[step as usize] = Some(matrix);
         }
         matrix
@@ -298,7 +298,8 @@ fn scaled_rotation(rotation: Quat, ratio: f32) -> Quat {
 }
 
 fn to_euler_xyz(rotation: Quat) -> Vec3 {
-    let [x, y, z] = Mat3::from_quat(rotation).0;
+    let axes = Mat3::from_quat(rotation);
+    let (x, y, z) = (axes.x_axis, axes.y_axis, axes.z_axis);
     let sin_y = z.x.clamp(-1.0, 1.0);
     if sin_y.abs() > 0.9999 {
         Vec3::new(y.z.atan2(y.y), sin_y.asin(), 0.0)

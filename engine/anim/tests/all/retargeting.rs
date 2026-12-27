@@ -9,7 +9,7 @@ use plana_asset::humanoid::{Avatar, BoneId};
 use plana_asset::mmd_rig::{IkChain, IkLink, MmdRig};
 use plana_asset::skeleton::Skeleton;
 use plana_core::asset_path::{AnimationClipPath, AnimationGraphPath};
-use plana_core::math::{Quat, Vec3, extract_rotation};
+use plana_core::math::{Mat4, Quat, Vec3, extract_rotation};
 use plana_core::string_id::StringId;
 use plana_world::entity::EntityId;
 
@@ -35,12 +35,7 @@ fn two_rigs_with_different_rest_poses_take_the_same_pose_from_one_graph() {
     let human = stage.spawn_with_graph("Human", HUMAN, BLEND_SPACE_GRAPH);
     let vroid = stage.spawn_with_graph("Vroid", VROID, BLEND_SPACE_GRAPH);
     stage.ticks(1);
-    let columns = stage.model_matrices(vroid).iter().flat_map(|joint| joint.0);
-    assert!(
-        columns
-            .into_iter()
-            .all(|column| column.length().is_finite())
-    );
+    assert!(stage.model_matrices(vroid).iter().all(Mat4::is_finite));
 
     let head_y = |entity| stage.bone_position(entity, BoneId::Head).y;
     assert!(head_y(human) > head_y(vroid) + 0.12);

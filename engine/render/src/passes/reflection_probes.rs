@@ -1,7 +1,7 @@
 //! Reflection probes: rooms get the light and the reflections of a cube map that is captured in their middle.
 
 use plana_core::error::Result;
-use plana_core::math::{Mat4, Vec3};
+use plana_core::math::{Mat4, Vec3, perspective};
 use plana_rhi::wgpu;
 use plana_rhi::{
     BindResource, Gpu, GroupLayout, RenderPipeline, RenderRecipe, StorageBuffer, TargetTexture,

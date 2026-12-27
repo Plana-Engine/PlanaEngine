@@ -12,7 +12,7 @@ use plana_asset::format::{
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
-use plana_core::math::{Mat3, Mat4, Quat, Vec3, Vec4, WorldPosition, mix};
+use plana_core::math::{Mat3, Mat4, Quat, Vec3, WorldPosition};
 use plana_core::string_id::StringId;
 use plana_render::scene::{
     BonePaletteList, MorphWeight, ObjectShape, Placement, Poses, RenderScene, SceneObject,
@@ -161,9 +161,7 @@ fn vector([x, y, z]: [f32; 3]) -> Vec3 {
 }
 
 fn blend(from: &Mat4, to: &Mat4, alpha: f32) -> Mat4 {
-    Mat4(std::array::from_fn(|column| {
-        mix::<Vec4>(from.0[column], to.0[column], alpha)
-    }))
+    *from * (1.0 - alpha) + *to * alpha
 }
 
 fn empty_scene() -> RenderScene {

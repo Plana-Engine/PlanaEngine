@@ -21,7 +21,7 @@ use crate::character::{
     CharacterMovementState, ground_move_limits_of,
 };
 use crate::components::PhysicsKey;
-use crate::convert::{vec3_of, vector};
+use crate::convert::vector;
 use crate::layers::Layers;
 use crate::physics_world::{GRAVITY_MPS2, PhysicsWorld};
 use crate::ragdoll::RagdollRuntime;
@@ -283,7 +283,7 @@ impl Mover<'_> {
         let travel = (ground.as_ref()).map_or(Vector::ZERO, |ground| {
             self.simulation.travel_of(ground, delta_sec)
         });
-        let carrying_mps = vec3_of(travel / f64::from(delta_sec));
+        let carrying_mps = (travel / f64::from(delta_sec)).as_vec3();
         let surface_before = runtime.is_grounded.then_some(runtime.ground_surface);
         let support = self.find_support(ground.as_ref(), carrying_mps, surface_before, direction);
         let touched = support.filter(|support| support.is_touching);
@@ -392,7 +392,7 @@ impl Mover<'_> {
         let carrying_mps = pressed
             .filter(|ground| !ground.is_steep)
             .map_or(Vec3::ZERO, |ground| {
-                vec3_of(self.simulation.travel_of(ground, delta_sec) / f64::from(delta_sec))
+                (self.simulation.travel_of(ground, delta_sec) / f64::from(delta_sec)).as_vec3()
             });
         let surface_before = (support.filter(|_| !leaves_ground)).map(|support| support.surface);
         let support = self.find_support(ground.as_ref(), carrying_mps, surface_before, direction);

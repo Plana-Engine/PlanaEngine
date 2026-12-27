@@ -352,7 +352,7 @@ fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
 
     assert!(distance(forward(&stage, entity), Vec3::new(-1.0, 0.0, 0.0)) < 0.08);
     let shown = stage.model_matrices(entity);
-    assert_near(shown[1].0[3].y, 0.94, 0.02);
+    assert_near(shown[1].w_axis.y, 0.94, 0.02);
     let hips_as_at_the_start = extract_rotation(&shown[0]) * upright;
     let hips = extract_rotation(&shown[1]);
     assert_near(hips.dot(hips_as_at_the_start).abs(), 1.0, 1e-3);
@@ -365,7 +365,7 @@ fn a_clip_that_turns_the_hips_turns_the_entity_also_under_a_scaled_armature() {
     };
     stage.world.insert_with(&GAMEPLAY_WRITE, entity, lowered);
     stage.ticks(2);
-    assert_near(stage.model_matrices(entity)[1].0[3].y, 0.74, 0.02);
+    assert_near(stage.model_matrices(entity)[1].w_axis.y, 0.74, 0.02);
 }
 
 #[test]
@@ -439,9 +439,7 @@ fn dropping_what_can_be_made_again_keeps_the_pose() {
     let (kept, dropped) = (shown_after_a_drop(false), shown_after_a_drop(true));
     assert_eq!(kept.len(), dropped.len());
     for (kept, dropped) in kept.iter().zip(&dropped) {
-        for (kept, dropped) in kept.0.iter().zip(dropped.0) {
-            assert!((*kept - dropped).length() < 1e-4);
-        }
+        assert!(kept.abs_diff_eq(*dropped, 1e-4));
     }
 }
 

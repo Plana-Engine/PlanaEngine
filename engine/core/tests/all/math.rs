@@ -1,10 +1,10 @@
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 use plana_core::math::{
-    Mat3, Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition, cross_triangle, extract_rotation,
-    move_toward, normalize_or_identity, quat_from_pitch_yaw_roll_deg, rotation_facing,
-    safe_normalize_quat, shortest_arc_rotation, slerp_shortest, smoothing_blend, yaw_forward,
-    yaw_forward_xz, yaw_pitch_forward, yaw_rad_of, yaw_rad_of_xz, yaw_right,
+    Mat3, Mat4, Quat, Vec2, Vec3, WorldPosition, cross_triangle, extract_rotation, move_toward,
+    normalize_or_identity, quat_from_pitch_yaw_roll_deg, rotation_facing, safe_normalize_quat,
+    shortest_arc_rotation, slerp_shortest, smoothing_blend, yaw_forward, yaw_forward_xz,
+    yaw_pitch_forward, yaw_rad_of, yaw_rad_of_xz, yaw_right,
 };
 
 use crate::{assert_near, assert_near3};
@@ -154,13 +154,7 @@ fn a_composed_transform_is_exactly_the_product_of_its_parts() {
         let translation = Vec3::new(angle.sin() * 120.0, angle, -3.0 * angle);
         let rotation = Quat::from_axis_angle(Vec3::new(angle.cos(), 0.3, 0.7).normalize(), angle);
         let scale = Vec3::new(0.5 + angle, -1.0, (step % 3) as f32);
-        let [x, y, z] = scale.to_array();
-        let stretch = Mat4([
-            Vec4::new(x, 0.0, 0.0, 0.0),
-            Vec4::new(0.0, y, 0.0, 0.0),
-            Vec4::new(0.0, 0.0, z, 0.0),
-            Vec4::new(0.0, 0.0, 0.0, 1.0),
-        ]);
+        let stretch = Mat4::from_scale(scale);
         let product = Mat4::from_translation(translation) * Mat4::from_quat(rotation) * stretch;
         assert_eq!(
             Mat4::from_scale_rotation_translation(scale, rotation, translation),

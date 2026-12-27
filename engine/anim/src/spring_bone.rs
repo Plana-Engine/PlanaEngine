@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{
-    Mat4, Quat, Vec3, WorldPosition, extract_rotation, mix, shortest_arc_rotation,
+    Mat4, Quat, Vec3, Vec4, WorldPosition, extract_rotation, mix, shortest_arc_rotation,
 };
 use plana_world::{Reflect, Resource};
 
@@ -324,7 +324,7 @@ impl SpringBoneSim {
         let distance = world_shift.length();
         let max_distance = tuning.inertia_clamp_speed_mps * simulated_sec;
         if distance > max_distance {
-            world_shift = world_shift * (max_distance / distance);
+            world_shift *= max_distance / distance;
         }
         let shift = (step.entity_rotation.conjugate() * world_shift) * (1.0 / step.scale_or_one());
 
@@ -530,8 +530,13 @@ fn pushed_out_of(
 }
 
 fn turn_matrix(matrix: &Mat4, turn: Quat) -> Mat4 {
-    let turned = |column: usize| (turn * matrix.0[column].truncate()).extend(0.0);
-    Mat4([turned(0), turned(1), turned(2), matrix.w_axis])
+    let turned = |axis: Vec4| (turn * axis.truncate()).extend(0.0);
+    Mat4::from_cols(
+        turned(matrix.x_axis),
+        turned(matrix.y_axis),
+        turned(matrix.z_axis),
+        matrix.w_axis,
+    )
 }
 
 /// Where a joint and its tail are without swing, now and in the step before.
@@ -949,7 +954,7 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
             let mut inertia = (current - previous) * forces.retention;
             let distance = inertia.length();
             if distance > self.max_inertia {
-                inertia = inertia * (self.max_inertia / distance);
+                inertia *= self.max_inertia / distance;
             }
             let moved = current + inertia + forces.force_step + direction * forces.stiffness_step;
             next = on_bone(moved + (rest_tail - moved) * forces.pull_step);

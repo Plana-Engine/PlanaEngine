@@ -120,7 +120,7 @@ fn the_chest_tilts_into_the_acceleration_and_stays_within_the_limit() {
     }
     let model = model_matrices(&skeleton, &pose);
     let chest = &model[CHEST as usize];
-    assert!(chest.0[1].x > 0.05);
+    assert!(chest.y_axis.x > 0.05);
     let lean_deg = angle_from_up_rad(chest).to_degrees();
     assert!((settings.max_lean_deg * 0.8..=settings.max_lean_deg + 0.1).contains(&lean_deg));
     assert!(distance(position(&model, LEFT_FOOT), Vec3::new(-0.1, 0.1, 0.0)) < 1e-4);

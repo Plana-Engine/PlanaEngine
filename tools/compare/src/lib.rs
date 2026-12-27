@@ -159,8 +159,8 @@ impl Comparison {
                 )
             };
             distance_m = distance_m.max((matrix.w_axis.truncate() - column(3)).length());
-            for (axis, own) in matrix.0[..3].iter().enumerate() {
-                let (own, other) = (own.truncate(), column(axis));
+            for axis in 0..3 {
+                let (own, other) = (matrix.col(axis).truncate(), column(axis));
                 let turned = own.cross(other).length().atan2(own.dot(other));
                 turn_deg = turn_deg.max(turned.to_degrees());
             }

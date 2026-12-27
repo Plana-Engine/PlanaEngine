@@ -485,7 +485,11 @@ fn a_track_animates_an_actor_even_in_a_pause() {
     world.insert(dancer, AnimationClipPlayer::default());
     stage.bind("Dancer", dancer);
 
-    let hips_x = |stage: &Stage| ShownPoses::of(&stage.world).model_matrices(dancer)[1].0[3].x;
+    let hips_x = |stage: &Stage| {
+        ShownPoses::of(&stage.world).model_matrices(dancer)[1]
+            .w_axis
+            .x
+    };
     let is_driven = |stage: &Stage| {
         let animator = stage.world.expect::<AnimatorRuntime>(dancer);
         animator.external_drive_applied

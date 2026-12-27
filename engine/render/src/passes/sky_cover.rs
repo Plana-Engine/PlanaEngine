@@ -1,6 +1,6 @@
 //! The depth of the scene seen along the falling rain. It tells what lies under a roof.
 
-use plana_core::math::{Mat4, Vec2, Vec3, WorldPosition};
+use plana_core::math::{Mat4, Vec2, Vec3, WorldPosition, look_to_mat4, orthographic};
 use plana_rhi::wgpu;
 use plana_rhi::{Gpu, TargetTexture};
 

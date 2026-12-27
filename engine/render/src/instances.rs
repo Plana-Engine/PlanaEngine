@@ -39,7 +39,7 @@ use crate::uploads::Urgency;
 const MAX_CHARACTER_ID: u32 = 255;
 
 fn largest_scale(model: &Mat4) -> f32 {
-    let length = |c: usize| model.0[c].truncate().length();
+    let length = |c: usize| model.col(c).truncate().length();
     length(0).max(length(1)).max(length(2)).max(0.001)
 }
 
@@ -61,8 +61,8 @@ impl ObjectFrame {
         let mut copy_local_model = Mat4::IDENTITY;
         if let (Some(_), Some(mesh_to_model)) = (object.copies, object.mesh_to_model) {
             let model_to_mesh = mesh_to_model.inverse();
-            model = model * model_to_mesh;
-            previous_model = previous_model * model_to_mesh;
+            model *= model_to_mesh;
+            previous_model *= model_to_mesh;
             copy_local_model = mesh_to_model;
         }
         Self {

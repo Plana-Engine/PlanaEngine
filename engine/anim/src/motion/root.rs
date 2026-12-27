@@ -14,7 +14,7 @@ impl MotionRoot {
     pub fn of_hips(hips_model: &Mat4, hips_bind_rotation: Quat) -> Self {
         let facing = extract_rotation(hips_model) * hips_bind_rotation.inverse();
         let forward = facing * Vec3::NEG_Z;
-        let position = hips_model.0[3];
+        let position = hips_model.w_axis;
         Self {
             position_m: Vec3::new(position.x, 0.0, position.z),
             yaw_rad: if forward.x.abs() + forward.z.abs() > 1e-5 {

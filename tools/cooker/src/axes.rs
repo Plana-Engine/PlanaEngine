@@ -75,9 +75,9 @@ pub fn turn_rotation_to_engine_forward(facing_positive_z: Quat) -> Quat {
     Quat::from_axis_angle(Vec3::Y, std::f32::consts::PI) * facing_positive_z
 }
 
-pub const TURN_TO_ENGINE_FORWARD: Mat4 = Mat4([
+pub const TURN_TO_ENGINE_FORWARD: Mat4 = Mat4::from_cols(
     Vec4::new(-1.0, 0.0, 0.0, 0.0),
     Vec4::new(0.0, 1.0, 0.0, 0.0),
     Vec4::new(0.0, 0.0, -1.0, 0.0),
     Vec4::new(0.0, 0.0, 0.0, 1.0),
-]);
+);

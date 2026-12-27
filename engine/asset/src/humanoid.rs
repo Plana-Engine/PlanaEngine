@@ -471,7 +471,7 @@ impl Avatar {
         const HEAD_JOINT_TO_CROWN_M: f32 = 0.18;
         let height_m = |bone: BoneId| {
             self.joint_index(bone)
-                .map(|joint| bind_model[joint as usize].0[3].y)
+                .map(|joint| bind_model[joint as usize].w_axis.y)
         };
         let mut ground_y = 0.0_f32;
         for foot in [

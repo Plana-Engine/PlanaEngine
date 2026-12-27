@@ -52,7 +52,7 @@ fn cook_beach(disk: &Disk) {
     ];
     let bytes: Vec<u8> = corners
         .iter()
-        .flat_map(|corner| corner.to_array())
+        .flat_map(Vec3::to_array)
         .flat_map(f32::to_le_bytes)
         .collect();
     let model = format!(

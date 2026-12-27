@@ -179,7 +179,7 @@ fn quad([a, b, c, d]: [Vec3; 4]) -> [Vec3; 6] {
 /// A model of loose triangles. The cooked one faces the other way.
 fn triangles_model(corners: &[Vec3]) -> Vec<u8> {
     let mut glb = GlbWriter::default();
-    let values: Vec<f32> = corners.iter().flat_map(|at| at.to_array()).collect();
+    let values: Vec<f32> = corners.iter().flat_map(Vec3::to_array).collect();
     let positions = glb.add_floats("VEC3", corners.len(), &values);
     let primitive = json_object! {"attributes": json_object! {"POSITION": positions}};
     glb.append("meshes", json_object! {"primitives": vec![primitive]});

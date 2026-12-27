@@ -1,6 +1,6 @@
 //! The point, spot and rectangle lights of a frame, as the shaders read them, and which of them throw shadows.
 
-use plana_core::math::{self, Mat4, Vec3, Vec4, safe_normalize};
+use plana_core::math::{self, Mat4, Vec3, Vec4, look_to_mat4, perspective, safe_normalize};
 
 use crate::assets::SlotFinder;
 use crate::camera::{Camera, cube_face_view};

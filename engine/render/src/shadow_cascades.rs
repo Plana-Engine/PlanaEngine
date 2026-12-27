@@ -1,4 +1,4 @@
-use plana_core::math::{DVec3, Mat4, Vec3, Vec4, WorldPosition};
+use plana_core::math::{DVec3, Mat4, Vec3, Vec4, WorldPosition, look_to_mat4, orthographic};
 
 use crate::camera::Camera;
 use crate::settings::EnvironmentSettings;
@@ -114,14 +114,14 @@ impl LightSpace {
         let snapped = DVec3::new(snap(center.x), snap(center.y), self.anchored_z);
         let from_camera = (snapped - self.camera).as_vec3();
         let mut view = self.basis;
-        view.0[3] = Vec4::new(-from_camera.x, -from_camera.y, -from_camera.z, 1.0);
+        view.w_axis = Vec4::new(-from_camera.x, -from_camera.y, -from_camera.z, 1.0);
         let (radius, depth) = (ball.radius_m, self.half_depth_m);
         orthographic(-radius, radius, -radius, radius, -depth, depth) * view
     }
 }
 
 fn turn(basis: &Mat4, v: DVec3) -> DVec3 {
-    let axis = |c: usize| basis.0[c].truncate().as_dvec3();
+    let axis = |c: usize| basis.col(c).truncate().as_dvec3();
     axis(0) * v.x + axis(1) * v.y + axis(2) * v.z
 }
 

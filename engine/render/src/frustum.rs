@@ -9,8 +9,7 @@ impl Frustum {
 
     /// Of a projection with depths from 0 to 1.
     pub fn new(view_projection: &Mat4) -> Self {
-        let columns = &view_projection.0;
-        let row = |r: usize| Vec4::from(std::array::from_fn(|c| columns[c][r]));
+        let row = |r: usize| view_projection.row(r);
         let (x, y, z, w) = (row(0), row(1), row(2), row(3));
         let planes = [w + x, w - x, w + y, w - y, z, w - z];
         Self(planes.map(|plane| {

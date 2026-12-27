@@ -1,7 +1,7 @@
 //! What a character goes through in one tick, from the state it is in to the pose it shows.
 
 use plana_asset::humanoid::ExpressionPreset;
-use plana_core::math::{Mat3, Mat4, Quat, Vec2, Vec3, mix, normalize_or_identity};
+use plana_core::math::{Mat4, Quat, Vec2, Vec3, extract_rotation, mix, normalize_or_identity};
 use plana_core::string_id::StringId;
 
 use crate::clip_channels::{clip_time_sec, precise_loop_time_sec};
@@ -436,7 +436,7 @@ fn lead_torso_toward_facing(item: &mut WorkItem, yaw_offset_rad: f32, scratch: &
     compute_model_matrices(skeleton, poses, &mut scratch.model_matrices);
     for (joint, parent) in chain.into_iter().flatten() {
         let parent_model = &scratch.model_matrices[parent as usize];
-        let parent = normalize_or_identity(Mat3::from_mat4(parent_model).to_quat());
+        let parent = extract_rotation(parent_model);
         let rotation = &mut poses[joint as usize].rotation;
         *rotation = normalize_or_identity(parent.inverse() * twist * parent * *rotation);
     }
@@ -550,7 +550,7 @@ fn swing_bones(item: &mut WorkItem) {
 /// The one place that catches a NaN or infinity of the animation. What the entity carries to the next tick may hold it
 /// too, so its animation starts over.
 fn replace_broken_pose(item: &mut WorkItem) {
-    let is_broken = |matrix: &Mat4| matrix.0.iter().any(|column| !column.truncate().is_finite());
+    let is_broken = |matrix: &Mat4| !matrix.is_finite();
     let skeleton = &item.bound.skeleton;
     let mesh_run = &mut *item.mesh_run;
     let Some(broken) = mesh_run.model_matrices.iter().position(is_broken) else {

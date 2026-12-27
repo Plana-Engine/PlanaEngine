@@ -62,8 +62,7 @@ impl Sky<'_> {
             Fog::default()
         };
         scene.volumetrics = fog.to_settings();
-        scene.volumetrics.ambient_radiance_nits =
-            scene.volumetrics.ambient_radiance_nits * exposure;
+        scene.volumetrics.ambient_radiance_nits *= exposure;
         if let Some(weather) = self.weather.first() {
             show_weather(weather, frame, scene);
         }

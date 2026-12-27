@@ -719,7 +719,7 @@ fn move_capsule_with_clip(
         let max_change = settings.max_speed_change_ratio;
         let speed_ratio = travel_m.length() / (goal.speed_mps * delta_sec);
         if speed_ratio > 1.0 - 2.0 * max_change {
-            travel_m = travel_m * (1.0 / speed_ratio).clamp(1.0 - max_change, 1.0 + max_change);
+            travel_m *= (1.0 / speed_ratio).clamp(1.0 - max_change, 1.0 + max_change);
         }
         if let Some(travel_rad) = goal.travel_rad {
             let off_rad = wrap_signed_rad(travel_rad - yaw_rad_of_xz(travel_m));
@@ -744,8 +744,7 @@ fn move_capsule_with_clip(
     if jumped {
         motion.leftover_mps = motion.travel_mps - clip_mps;
     }
-    motion.leftover_mps =
-        motion.leftover_mps * share_left(delta_sec, transition_half_life_sec.max(1e-3));
+    motion.leftover_mps *= share_left(delta_sec, transition_half_life_sec.max(1e-3));
     motion.travel_mps = clip_mps + motion.leftover_mps;
     let travel_m = motion.travel_mps * delta_sec;
     let pending = &mut item.run.pending_root_motion;
@@ -819,7 +818,7 @@ fn pull_to_capsule(
         let max_pull_m = settings.root_pull_ratio * step.step_m + idle_pull_m;
         let pull_length_m = pull_m.length();
         if pull_length_m > max_pull_m && pull_length_m > 1e-7 {
-            pull_m = pull_m * (max_pull_m / pull_length_m);
+            pull_m *= max_pull_m / pull_length_m;
         }
         let max_yaw_pull_rad = settings.root_pull_ratio * step.turn_rad.abs()
             + settings.idle_yaw_pull_deg_per_sec.to_radians() * delta_sec;
@@ -829,7 +828,7 @@ fn pull_to_capsule(
     root.yaw_offset_rad -= yaw_pull_rad;
     let length_m = root.offset_m.length();
     if length_m > settings.max_root_offset_m && length_m > 1e-6 {
-        root.offset_m = root.offset_m * (settings.max_root_offset_m / length_m);
+        root.offset_m *= settings.max_root_offset_m / length_m;
     }
     let max_yaw_rad = settings.max_root_yaw_offset_deg.to_radians();
     root.yaw_offset_rad = root.yaw_offset_rad.clamp(-max_yaw_rad, max_yaw_rad);
@@ -852,7 +851,7 @@ pub(crate) fn fade_root_offset(item: &mut WorkItem) {
         return;
     };
     let left = |half_life_sec: f32| share_left(item.playback_delta_sec, half_life_sec.max(1e-3));
-    root.offset_m = root.offset_m * left(settings.root_follow_half_life_sec);
+    root.offset_m *= left(settings.root_follow_half_life_sec);
     root.yaw_offset_rad *= left(settings.root_yaw_follow_half_life_sec);
     let is_on_capsule =
         root.offset_m.length() < ON_CAPSULE && root.yaw_offset_rad.abs() < ON_CAPSULE;

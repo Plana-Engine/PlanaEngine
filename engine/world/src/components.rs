@@ -816,9 +816,7 @@ impl Transform {
             };
         }
         let right = forward.cross(up).normalize();
-        self.rotation = Mat3([right, right.cross(forward), -forward])
-            .to_quat()
-            .normalize();
+        self.rotation = math::rotation_of(&Mat3::from_cols(right, right.cross(forward), -forward));
     }
 
     /// The serial only has to differ from the last one, so it may start over.

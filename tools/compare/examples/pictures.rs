@@ -242,10 +242,7 @@ fn make_scene(from: &Json, bones: &Json) -> RenderScene {
     let matrices: Vec<Mat4> = bones
         .map(|bone| {
             let places: [f64; 16] = numbers(bone).expect("a matrix");
-            Mat4(std::array::from_fn(|column| {
-                let [x, y, z, w] = std::array::from_fn(|row| places[column * 4 + row] as f32);
-                Vec4::new(x, y, z, w)
-            }))
+            Mat4::from_cols_array(&places.map(|place| place as f32))
         })
         .collect();
     let bone_count = matrices.len() as u32;

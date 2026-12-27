@@ -405,7 +405,7 @@ fn several_entities_turn_around_the_gizmo_and_grow_away_from_it() {
     let turned = turn(&yard, LEFT);
     assert!(turned.dot(Quat::IDENTITY).abs() < 0.999);
     assert!(distance(yard.place_of(LEFT), left) < 0.001);
-    let wanted = left + turned * right.offset_from(left);
+    let wanted = left + turned.as_dquat() * right.offset_from(left);
     assert!(distance(yard.place_of(RIGHT), wanted) < 0.002);
 
     yard.undo();

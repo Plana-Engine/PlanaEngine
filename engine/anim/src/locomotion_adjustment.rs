@@ -418,7 +418,7 @@ fn move_hips_over_feet(hips_move: &HipsMove, joints: &LocomotionJoints, pose: &m
     };
     let legs = [left, right].map(|leg| (leg, pose.model_position(leg.foot)));
     let local_offset = match pose.parent(hips) {
-        Some(parent) => Mat3::from_mat4(pose.model_matrix(parent)).inverse() * hips_move.offset,
+        Some(parent) => Mat3::from_mat4(*pose.model_matrix(parent)).inverse() * hips_move.offset,
         None => hips_move.offset,
     };
     let bend_rad = hips_move.spine_bend_rad;
@@ -884,8 +884,7 @@ impl FootStep<'_> {
             FootPhase::Settling => self.advance_settling(),
             FootPhase::Locked => {
                 let foot = &mut *self.foot;
-                foot.pin_velocity_mps =
-                    foot.pin_velocity_mps * share_left(delta_sec, settings.pin_stop_half_life_sec);
+                foot.pin_velocity_mps *= share_left(delta_sec, settings.pin_stop_half_life_sec);
                 foot.lock_position = foot
                     .lock_position
                     .translated(foot.pin_velocity_mps * delta_sec);

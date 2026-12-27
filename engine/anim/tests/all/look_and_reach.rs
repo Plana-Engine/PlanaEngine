@@ -61,7 +61,7 @@ fn a_target_that_is_no_number_shows_the_rest_pose_and_is_reported_once() {
     let reports = logs.iter().filter(|(_, text)| text.contains("rest pose"));
     assert_eq!(reports.count(), 1, "{logs:?}");
     for matrix in stage.model_matrices(heroine) {
-        assert!(matrix.0.iter().all(|column| column.truncate().is_finite()));
+        assert!(matrix.is_finite());
     }
     assert!(look_at(&mut stage, heroine, TO_THE_LEFT).x < -0.15);
 }

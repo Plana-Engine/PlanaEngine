@@ -86,9 +86,7 @@ fn a_clip_player_poses_the_skeleton_and_an_animator_alone_holds_the_bind_pose() 
     let shown: &SkinnedMeshRuntime = stage.world.expect(still);
     assert_eq!(shown.local_poses.len(), shown.model_matrices.len());
     for skin in shown.skinning_matrices.matrices() {
-        for (column, identity) in skin.0.iter().zip(Mat4::IDENTITY.0) {
-            assert!((*column - identity).length() < 1e-4, "{skin:?}");
-        }
+        assert!(skin.abs_diff_eq(Mat4::IDENTITY, 1e-4), "{skin:?}");
     }
     assert!(stage.pose_distance_m(still, running) > 0.1);
 }

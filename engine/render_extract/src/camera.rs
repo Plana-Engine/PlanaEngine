@@ -94,7 +94,7 @@ impl FocusTargets<'_> {
         let to_world =
             Mat4::from_scale_rotation_translation(place.scale, place.rotation, Vec3::ZERO);
         let lift_m = self.toon.get().face.center_height_m * place.scale.y.abs();
-        Some((to_world * head.0[3]).truncate() + place.rotation * Vec3::Y * lift_m)
+        Some((to_world * head.w_axis).truncate() + place.rotation * Vec3::Y * lift_m)
     }
 }
 
