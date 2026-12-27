@@ -1,7 +1,7 @@
 use crate::files;
 
-const PATH_STARTS: [&str; 9] = [
-    "engine/", "tools/", "scripts/", "content/", "tests/", "cmake/", "docs/", "games/", ".github/",
+const PATH_STARTS: [&str; 8] = [
+    "engine/", "tools/", "scripts/", "content/", "tests/", "docs/", "games/", ".github/",
 ];
 /// Made by a person or by the cooker.
 const MADE_LATER: [&str; 2] = ["content/local", "content/cooked"];
@@ -52,10 +52,10 @@ fn may_be_missing(path: &str) -> bool {
 
 #[test]
 fn a_path_ends_at_its_placeholder() {
-    let line = "see `engine/ui/src/lib.rs`. games/<name>/content/*.json, tests/golden/a_*.png, my/engine/x, main:engine/y";
+    let line = "see `engine/ui/src/lib.rs`. games/<name>/content/*.json, tests/scripts/a_*.png, my/engine/x, main:engine/y";
     assert_eq!(
         named_paths(line),
-        ["engine/ui/src/lib.rs", "games", "tests/golden"]
+        ["engine/ui/src/lib.rs", "games", "tests/scripts"]
     );
 }
 

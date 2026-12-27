@@ -1,4 +1,3 @@
-# Package outputs, and the builds of the C++ engine that old checkouts still have
 /build/
 # Outputs (captures, lookdev, videos, logs, temporary files); may be emptied at any time.
 /scratch/

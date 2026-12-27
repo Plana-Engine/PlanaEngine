@@ -79,9 +79,13 @@ impl Drop for DrawnScene {
 }
 
 impl DrawnScene {
-    /// `game://` is `tests/content`. `None` on a machine that cannot draw.
+    /// `game://` is the folder `content` of this crate. `None` on a machine that cannot draw.
     pub fn open(scene: &str, size: (u32, u32)) -> Option<Self> {
-        Self::open_in(&repository().join("tests/content"), scene, size)
+        Self::open_in(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("content"),
+            scene,
+            size,
+        )
     }
 
     pub fn open_in(game_content: &Path, scene: &str, (width, height): (u32, u32)) -> Option<Self> {

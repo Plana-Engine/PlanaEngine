@@ -543,7 +543,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 - **물에 닿아 생기는 물결**: 물에 걸친 강체와 캐릭터는 따로 설정하지 않아도 물을 밀어내고, 그 물결은 카메라 둘레 20 m의 수면 높이를 GPU에서 파동 방정식으로 풀어 만듭니다.
   게임 규칙은 물결을 읽을 수 없고, 수면 셰이더만 `Input.Ripples`로 높이와 기울기를 읽어 더합니다.
   물이 있는 엔티티에 `WaterSplash`를 붙이면 빠르게 떨어진 물체 자리에 프리팹(물보라)이 생깁니다.
-- **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬·프리팹·소리는 테스트용 게임 콘텐츠 폴더인 [tests/content/](../tests/content)에 두고 `game://`로 읽습니다.
+- **검증 도구**: 테스트와 벤치마크만 쓰는 씬과 프리팹은 테스트용 게임 콘텐츠 폴더인 [tools/playtest/content/](../tools/playtest/content)에 두고 `game://`로 읽습니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.
   - Offline Movie Output: `--write-movie`가 결정적 클럭으로 그려 GPU 없는 CI에서도 리뷰 영상을 만듭니다.
@@ -659,14 +659,16 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 `plana`는 창을 띄우고, `--frames`, `--render`, `--rpc`처럼 혼자 도는 실행의 옵션이 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
 
-렌더링 테스트의 기준 그림은 `engine/render/tests/pictures/`(패스 하나)와 `tests/golden/`(장면 전체)에 있고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
+렌더링 테스트의 기준 그림은 그 테스트가 있는 crate의 `tests/pictures/`에 있고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
 테스트가 새로 그린 그림은 `target/tmp/`에 남습니다.
 
 ---
 
 ## 5. 저장소 구조
 
-- `engine/<모듈>/`, `tools/`, `games/<이름>/`: crate마다 `src/`와 테스트 프로그램 하나(`tests/all/`)
-- `tests/`: `repository/`(저장소 규칙), `scripts/`(Python 스크립트), `content/`(테스트 씬)
-- `content/`: `engine://` 원본, `cmake/`: SDL 빌드와 Windows 실행 파일에 넣는 것, `docs/research/`: 참고용 조사
+- `engine/<모듈>/`, `tools/`, `games/<이름>/`: crate마다 `src/`와 테스트 프로그램 하나(`tests/all/`).
+  한 crate만 쓰는 파일은 그 crate 폴더에 둠
+- `tests/`: crate 하나의 것이 아닌 테스트.
+  `repository/`(저장소 규칙), `scripts/`(Python 스크립트)
+- `content/`: `engine://` 원본, `docs/research/`: 참고용 조사
 - `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `release/`(배포본)

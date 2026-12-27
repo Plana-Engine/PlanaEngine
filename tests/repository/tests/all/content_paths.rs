@@ -13,7 +13,7 @@ fn game_contents() -> Vec<String> {
     let contents = games.iter().map(|game| format!("games/{game}/content"));
     contents
         .filter(|content| files::exists(content))
-        .chain(["tests/content".to_owned()])
+        .chain(["tools/playtest/content".to_owned()])
         .collect()
 }
 
@@ -55,7 +55,7 @@ fn is_local_only(text: &str) -> bool {
 
 fn problems_of_file(path: &str, folders: &BTreeSet<String>) -> Vec<String> {
     let is_engine_content = path.starts_with("content/");
-    let needs_no_game = is_engine_content || path.starts_with("tests/content/");
+    let needs_no_game = is_engine_content || path.starts_with("tools/playtest/content/");
     let file = files::read_json(path);
     let mut problems = Vec::new();
     if needs_no_game && !file["RequiredGameModule"].is_null() {

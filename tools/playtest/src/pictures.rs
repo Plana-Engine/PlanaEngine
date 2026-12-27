@@ -74,20 +74,21 @@ fn save_png(file: &Path, picture: &Picture) {
     writer.write_image_data(&picture.rgba8).unwrap();
 }
 
-/// Compares with the picture of this name in `tests/golden`, and leaves what was drawn in `target/tmp`.
+/// Compares with the picture in the file, and leaves what was drawn under its name in `target/tmp`.
 ///
 /// # Panics
 /// When they differ by more than an eye sees.
 #[track_caller]
-pub fn assert_looks_like(picture: &Picture, name: &str) {
+pub fn assert_looks_like(picture: &Picture, expected: &Path) {
     // The reviewed pictures were drawn on Linux. Drivers on Windows round differently, which moves the edge of hair and
     // cloth by a pixel here and there.
     const LARGEST_DIFFERENCE: f64 = if cfg!(windows) { 0.006 } else { 0.004 };
-    let expected = load_png(&repository().join("tests/golden").join(name));
     let folder = repository().join("target/tmp");
     std::fs::create_dir_all(&folder).unwrap();
+    let name = expected.file_name().expect("a picture has a name");
     let drawn = folder.join(name);
     save_png(&drawn, picture);
+    let expected = load_png(expected);
     let size = (picture.width, picture.height);
     assert_eq!(size, (expected.width, expected.height));
     let difference = root_mean_square_difference(picture, &expected);

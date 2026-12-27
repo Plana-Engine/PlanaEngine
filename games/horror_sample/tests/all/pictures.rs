@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use horror_sample::HorrorSample;
 use horror_sample::flow::HorrorState;
 use plana_core::angle::Degrees;
@@ -27,5 +29,9 @@ fn the_dark_lobby_looks_in_the_flashlight_as_it_was_reviewed() {
     });
     play.ticks(30);
     let picture = play.draw_picture(true).unwrap();
-    assert_looks_like(&picture, "horror_lobby_flashlight_320x240.png");
+    let expected = "tests/pictures/horror_lobby_flashlight_320x240.png";
+    assert_looks_like(
+        &picture,
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join(expected),
+    );
 }

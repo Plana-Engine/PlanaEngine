@@ -1,5 +1,7 @@
 //! The scenes of the engine that show how characters and materials look in the light of a day, a night and a room.
 
+use std::path::Path;
+
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::WorldPosition;
@@ -96,7 +98,8 @@ fn a_character_looks_as_it_was_reviewed() {
         scene.change_rendering(&json_object! { "AntiAliasing": anti_aliasing });
         look_through(&mut scene, shot, &SHOTS);
         scene.ticks(ticks);
-        assert_looks_like(&scene.draw(), picture);
+        let expected = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pictures");
+        assert_looks_like(&scene.draw(), &expected.join(picture));
     }
 }
 

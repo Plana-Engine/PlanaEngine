@@ -79,7 +79,7 @@ fn the_changed_part_is_shown_before_after_and_as_a_difference() {
     let bloom = &settings["Tuning.render.BloomIntensity"];
     assert_eq!(bloom["After"].as_f64(), Some(0.8));
 
-    // The measures of the C++ engine for the same two pictures.
+    // Reviewed for these two pictures.
     let near = |key: &str, expected: f64| {
         let measured = answer[key].as_f64().unwrap();
         assert!((measured - expected).abs() < 1e-9, "{key} {measured}");
