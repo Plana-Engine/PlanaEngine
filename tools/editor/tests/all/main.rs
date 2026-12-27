@@ -24,6 +24,7 @@ mod project_settings;
 mod rebuild;
 mod saving;
 mod shell;
+mod thumbnails;
 mod timeline;
 mod unsaved_work;
 mod value_editor;

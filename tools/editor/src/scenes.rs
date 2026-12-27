@@ -4,6 +4,7 @@ use plana_agent::unsaved::{UnsavedWork, WorkLostBy};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_core::uuid::hash_bytes64;
 use plana_platform::files::Files as _;
 
 use crate::content_kind::describe_file_name;
@@ -13,6 +14,7 @@ use crate::entity_edits::read_uuids;
 use crate::names::SCENE_SUFFIX;
 use crate::other_games::Reopen;
 use crate::panels::Panels;
+use crate::thumbnails::ThumbnailSource;
 
 const SCENE_FOLDERS: [&str; 4] = [
     "engine://scenes",
@@ -30,6 +32,11 @@ pub fn is_in_scene_folder(path: &str) -> bool {
     SCENE_FOLDERS.into_iter().any(is_in)
 }
 
+/// The scene's own file only: the pictures of all scenes would be old with every edit of a prefab.
+fn hash_file(bytes: Result<Vec<u8>>) -> Option<u64> {
+    Some(hash_bytes64(&bytes.ok()?))
+}
+
 impl EditorContext<'_> {
     pub fn list_scenes(&self) -> Vec<String> {
         let files = self.runtime().files();
@@ -43,6 +50,7 @@ impl EditorContext<'_> {
     pub(crate) fn list_scene_choices(&self) -> Vec<DialogChoice> {
         let engine_group = self.text("editor.dialog.group_engine");
         let game_group = self.text("editor.dialog.group_game");
+        let files = self.runtime().files();
         let open = self.runtime().scene_path();
         let choices = self.list_scenes().into_iter().map(|path| {
             let is_of_engine = path.starts_with("engine://");
@@ -55,12 +63,18 @@ impl EditorContext<'_> {
             } else {
                 &game_group
             };
+            let picture = ThumbnailSource {
+                path: path.clone(),
+                other_game: None,
+                content_hash: hash_file(files.read_bytes(&path)),
+            };
             let choice = DialogChoice {
                 label: path.clone(),
                 detail: String::new(),
                 tile: Some(DialogTile {
                     group: group.clone(),
                     name,
+                    picture,
                 }),
                 run: Box::new(move |cx, _| cx.pick_scene(&path)),
             };
@@ -68,12 +82,18 @@ impl EditorContext<'_> {
         });
         let (of_engine, mut all): (Vec<_>, Vec<_>) = choices.partition(|(is_engine, _)| *is_engine);
         all.extend(self.scenes_of_other_games().into_iter().map(|scene| {
+            let picture = ThumbnailSource {
+                path: scene.path.clone(),
+                other_game: Some(scene.game.clone()),
+                content_hash: hash_file(self.read_scene_of_other_game(&scene)),
+            };
             let choice = DialogChoice {
-                label: format!("{}: {}", scene.game, scene.path),
+                label: picture.name(),
                 detail: String::new(),
                 tile: Some(DialogTile {
                     group: game_group.clone(),
                     name: describe_file_name(&scene.path).to_owned(),
+                    picture,
                 }),
                 run: Box::new(move |cx, _| cx.open_dialog(Reopen::new(scene))),
             };
@@ -121,8 +141,8 @@ impl EditorContext<'_> {
     }
     /// The game that the scene is of, when it is not the one that is open.
     pub(crate) fn missing_game_module(&self) -> Option<&str> {
-        let required = self.world().required_game_module.as_deref();
-        required.filter(|required| self.runtime().game_name() != Some(required))
+        let required = self.world().required_game_module.as_deref()?;
+        (self.runtime().game_name() != Some(required)).then_some(required)
     }
     /// A scene that opens is edited first. An effect shows nothing until it plays.
     pub(crate) fn pause_new_scene(&mut self) {

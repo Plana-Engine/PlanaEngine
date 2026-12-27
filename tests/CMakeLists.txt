@@ -1,15 +1,6 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Test)
 include(Catch)
 
-add_executable(plana_test_fake_acp_agent support/FakeAcpAgent.cpp)
-target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options plana::core)
-plana_enable_exceptions(plana_test_fake_acp_agent)
-
-if(MSVC)
-    # An incremental link of this small program fails with LNK1235 after a pull that changed much of plana_core.
-    target_link_options(plana_test_fake_acp_agent PRIVATE /INCREMENTAL:NO)
-endif()
-
 # The test sources compile in an object library and plana_tests only links them. plana_tests waits for the helper
 # programs and the cooked assets (add_dependencies below), and a target-level dependency makes Ninja build it before
 # every source of the target: on plana_tests itself, compiling one test file would first build the whole engine, the
@@ -27,17 +18,14 @@ function(plana_configure_test_sources TARGET)
         "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
         "${CMAKE_SOURCE_DIR}/engine/runtime/src"
         "${CMAKE_SOURCE_DIR}/tools/cooker/src"
-        "${CMAKE_SOURCE_DIR}/tools/editor/src"
     )
 
     target_compile_definitions(${TARGET}
         PRIVATE
-            $<$<BOOL:${PLANA_BUILD_EDITOR}>:PLANA_BUILD_EDITOR=1>
             PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
             PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
             PLANA_TEST_GAME_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/content"
             PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../games/third_person_sample/tests/motion_variants"
-            PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
             PLANA_TEST_CMAKE_COMMAND="${CMAKE_COMMAND}"
             PLANA_TEST_CMAKE_GENERATOR="${CMAKE_GENERATOR}"
             PLANA_TEST_CMAKE_MAKE_PROGRAM="${CMAKE_MAKE_PROGRAM}"
@@ -68,7 +56,6 @@ function(plana_configure_test_sources TARGET)
             plana::agent
             $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
             $<$<BOOL:${PLANA_BUILD_COOKER}>:bc7enc::bc7enc>
-            $<$<BOOL:${PLANA_BUILD_EDITOR}>:plana::editor>
     )
     # TestGamepad.cpp plugs SDL's virtual gamepads into the real Platform.
     if(NOT PLANA_HEADLESS_ONLY)
@@ -87,7 +74,6 @@ plana_add_windows_exe_resources(plana_tests)
 plana_record_build(plana_tests plana_tests)
 plana_link_while_running(plana_tests)
 
-add_dependencies(plana_tests plana_test_fake_acp_agent)
 
 if(TARGET plana_cook_default_assets)
     add_dependencies(plana_tests plana_cook_default_assets)

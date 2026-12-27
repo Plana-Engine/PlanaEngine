@@ -9,6 +9,7 @@ use crate::context::EditorContext;
 use crate::dialogs::{Dialog, DialogState, EditorDialog, Next};
 use crate::panel::{Panel, PanelAction};
 use crate::shortcuts::KeyChord;
+use crate::thumbnails::Thumbnails;
 
 const FIELD: &str = "dialog_field";
 const FIELD_ACTION: &str = "editor.dialog_field";
@@ -40,9 +41,21 @@ impl OpenDialog {
     }
 }
 
-#[derive(Default)]
+/// Twice the size that a tile shows them at, to be sharp on a fine display.
+const PICTURE_PIXELS: (u32, u32) = (416, 234);
+
 pub struct DialogPanel {
     open: Option<OpenDialog>,
+    pictures: Thumbnails,
+}
+
+impl Default for DialogPanel {
+    fn default() -> Self {
+        Self {
+            open: None,
+            pictures: Thumbnails::new(PICTURE_PIXELS),
+        }
+    }
 }
 
 impl DialogPanel {
@@ -67,13 +80,34 @@ impl DialogPanel {
         };
         open.dialog.start(cx, &mut open.state);
         open.state.error = error;
-        let view = open.describe(cx);
+        if let Some(choices) = &open.state.choices {
+            let files = cx.commands.runtime().files();
+            self.pictures.set_sources(files, choices.pictures());
+        }
+        let mut view = open.describe(cx);
+        self.show_pictures(cx, &open, &mut view);
         if view.show_field {
             cx.shell.edit_text(FIELD, Some(open.state.text.clone()));
         }
         // It shows from this frame on: a hidden field would lose the typing.
         *cx.shell.view() = view;
         self.open = Some(open);
+    }
+
+    fn show_pictures(
+        &mut self,
+        cx: &mut EditorContext,
+        open: &OpenDialog,
+        view: &mut EditorDialog,
+    ) {
+        let Some(choices) = &open.state.choices else {
+            return;
+        };
+        let in_view = choices.pictures_in_view(cx.shell);
+        self.pictures
+            .update(cx, in_view.iter().map(String::as_str), true);
+        let runtime = cx.commands.runtime();
+        choices.show_pictures(view, |name| self.pictures.show(runtime, cx.shell, name));
     }
 
     fn try_confirm(&mut self, cx: &mut EditorContext) {
@@ -175,8 +209,13 @@ impl Panel for DialogPanel {
         {
             self.open = None;
         }
-        let view = self.open.as_mut().map(|open| open.describe(cx));
-        *cx.shell.view() = view.unwrap_or_default();
+        let mut view = EditorDialog::default();
+        if let Some(mut open) = self.open.take() {
+            view = open.describe(cx);
+            self.show_pictures(cx, &open, &mut view);
+            self.open = Some(open);
+        }
+        *cx.shell.view() = view;
         let choices = self
             .open
             .as_mut()

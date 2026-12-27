@@ -151,3 +151,33 @@ fn a_tile_dragged_onto_the_view_spawns_its_prefab_there() {
             .all(|tile| tile.label_style.text() != "editor_selected")
     );
 }
+
+#[test]
+fn a_new_particle_effect_is_written_and_its_file_opened() {
+    let mut yard = Yard::new();
+    yard.open_content_browser();
+    yard.right_click_at(yard.tile(LAMP));
+    assert!(yard.shows("content_menu_popup"));
+
+    yard.press(KeyCode::Escape, &[]);
+    yard.run_by_name("New Particle Effect");
+    let typed = |yard: &Yard| {
+        let editor = yard.editor.borrow();
+        editor.shell().field_text("dialog_field").to_owned()
+    };
+    assert_eq!(typed(&yard), "game://particles/new_effect.particle.json");
+    yard.answer("sparks");
+    assert!(!yard.shows("dialog_field"));
+    assert!(yard.status().contains("sparks"), "{}", yard.status());
+    let sparks = yard
+        .folder
+        .path()
+        .join("game/particles/sparks.particle.json");
+    let written = fs::read(&sparks).unwrap();
+
+    // The file of the first one stays, and so does the question.
+    yard.run_by_name("New Particle Effect");
+    yard.answer("sparks");
+    assert!(yard.shows("dialog_field"));
+    assert_eq!(fs::read(&sparks).unwrap(), written);
+}
