@@ -78,6 +78,13 @@ pub trait FieldValue: Sized {
     fn reflected() -> Option<&'static TypeInfo> {
         None
     }
+    /// Of an array; `element_to_json` reads one of its elements.
+    fn element_count(&self) -> usize {
+        0
+    }
+    fn element_to_json(&self, _index: usize, _filter: FieldFilter) -> Json {
+        Json::Null
+    }
     fn element_type() -> Option<&'static TypeInfo> {
         None
     }
@@ -394,6 +401,9 @@ pub trait Reflect: Clone + Default + 'static {
     fn info() -> &'static TypeInfo;
     /// The field at `index` of `info().fields`.
     fn read_field(&self, index: usize, filter: FieldFilter) -> Json;
+    /// Of the field at `index`, when it is an array.
+    fn count_elements(&self, index: usize) -> usize;
+    fn read_element(&self, index: usize, element: usize, filter: FieldFilter) -> Json;
     /// Stores the value without checking the field's limits; `patch` checks them.
     fn write_field(&mut self, index: usize, value: &Json, filter: FieldFilter) -> Result<()>;
     /// Only a field with `FieldInfo::replication` travels between machines.
@@ -738,6 +748,13 @@ impl<T: FieldValue> FieldValue for Vec<T> {
     }
     fn element_type() -> Option<&'static TypeInfo> {
         T::reflected()
+    }
+    fn element_count(&self) -> usize {
+        self.len()
+    }
+    fn element_to_json(&self, index: usize, filter: FieldFilter) -> Json {
+        self.get(index)
+            .map_or(Json::Null, |element| element.to_json(filter))
     }
 }
 
