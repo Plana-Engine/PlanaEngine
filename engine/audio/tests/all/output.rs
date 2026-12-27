@@ -68,11 +68,6 @@ fn the_device_gets_the_mixed_frames_in_order_and_no_more_than_fit() {
     assert_eq!(shown["PlayedFrames"].as_u64(), Some(2000));
     assert_eq!(shown["OverflowFrames"].as_u64(), Some(500));
     assert_eq!(shown["Underruns"].as_u64(), Some(1));
-
-    engine.stop_output();
-    engine.mix(TICK_FRAMES);
-    assert_eq!(engine.buffered_output_frames(), None);
-    assert_eq!(device.play(100).len(), 10);
 }
 
 #[test]

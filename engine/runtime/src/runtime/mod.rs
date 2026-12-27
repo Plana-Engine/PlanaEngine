@@ -40,7 +40,6 @@ use plana_asset::asset_manager::AssetManager;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::pacing::{FixedStepper, FramePacer};
-use plana_core::person_id::PersonId;
 use plana_core::uuid::Uuid;
 use plana_gameplay::camera_rig::DrawnCameraInput;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
@@ -376,9 +375,6 @@ impl Runtime {
     /// The number of the next tick.
     pub fn tick(&self) -> u64 {
         self.simulation.tick
-    }
-    pub fn local_person(&self) -> PersonId {
-        self.local_persons.owner()
     }
 
     pub fn is_paused(&self) -> bool {

@@ -34,7 +34,6 @@ rayon.workspace = true
 bytemuck.workspace = true
 horror_sample = { path = "../../games/horror_sample" }
 plana_cooker.workspace = true
-plana_derive.workspace = true
 plana_pictures.workspace = true
 plana_playtest.workspace = true
 tempfile.workspace = true

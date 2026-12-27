@@ -251,9 +251,6 @@ impl AudioEngine {
     pub fn has_output(&self) -> bool {
         self.output.is_some()
     }
-    pub fn stop_output(&mut self) {
-        self.output = None;
-    }
 
     /// The device plays what it has and gets no more until `resume_output`.
     pub fn suspend_output(&mut self) {

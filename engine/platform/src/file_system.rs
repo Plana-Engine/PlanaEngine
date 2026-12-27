@@ -95,8 +95,8 @@ impl FileLocation {
         })
     }
 
-    fn read(&self, offset: u64, target: &mut [u8]) -> Result<()> {
-        let place = SeekFrom::Start(self.offset_bytes + offset);
+    fn read(&self, target: &mut [u8]) -> Result<()> {
+        let place = SeekFrom::Start(self.offset_bytes);
         File::open(&self.disk_path)
             .and_then(|mut file| {
                 file.seek(place)?;
@@ -193,8 +193,6 @@ pub struct FileSystem {
     /// The highest priority first.
     mounts: Vec<Mount>,
     read_count: AtomicU64,
-    range_read_count: AtomicU64,
-    range_bytes_read: AtomicU64,
     writes: Mutex<Writes>,
     reported_bare_paths: Mutex<HashSet<String>>,
 }
@@ -529,29 +527,9 @@ impl FileSystem {
     pub fn read_bytes(&self, path: &str) -> Result<Vec<u8>> {
         let location = self.locate_for_read(path)?;
         let mut bytes = vec![0; location.size_bytes as usize];
-        location.read(0, &mut bytes)?;
+        location.read(&mut bytes)?;
         self.read_count.fetch_add(1, Ordering::Relaxed);
         Ok(bytes)
-    }
-
-    /// Fills `target` from `offset` on and returns how many bytes the file had there.
-    pub fn read_range(&self, path: &str, offset: u64, target: &mut [u8]) -> Result<usize> {
-        let location = self.locate_for_read(path)?;
-        let Some(left) = location.size_bytes.checked_sub(offset) else {
-            let message = format!(
-                "'{path}': offset {offset} is past the end ({} bytes)",
-                location.size_bytes
-            );
-            return Err(Error::invalid(message));
-        };
-        let size = target
-            .len()
-            .min(usize::try_from(left).unwrap_or(usize::MAX));
-        location.read(offset, &mut target[..size])?;
-        self.range_read_count.fetch_add(1, Ordering::Relaxed);
-        self.range_bytes_read
-            .fetch_add(size as u64, Ordering::Relaxed);
-        Ok(size)
     }
 
     pub fn write_bytes(&self, path: &str, bytes: &[u8]) -> Result<()> {
@@ -626,8 +604,6 @@ impl FileSystem {
         json_object! {
             "ExecutableDir": path_text(&self.executable_folder),
             "ReadCount": self.read_count.load(Ordering::Relaxed),
-            "RangeReadCount": self.range_read_count.load(Ordering::Relaxed),
-            "RangeBytesRead": self.range_bytes_read.load(Ordering::Relaxed),
             "WriteCount": self.write_count(),
             "Mounts": Json::from(mounts),
         }

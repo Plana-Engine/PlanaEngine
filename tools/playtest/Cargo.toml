@@ -8,7 +8,6 @@ publish.workspace = true
 [dependencies]
 log.workspace = true
 plana_cooker.workspace = true
-plana_asset.workspace = true
 plana_core.workspace = true
 plana_gameplay.workspace = true
 plana_net.workspace = true
@@ -25,6 +24,7 @@ tempfile.workspace = true
 [dev-dependencies]
 first_person_sample = { path = "../../games/first_person_sample" }
 horror_sample = { path = "../../games/horror_sample" }
+plana_asset.workspace = true
 showcase = { path = "../../games/showcase" }
 template_3d = { path = "../../games/template_3d" }
 third_person_sample = { path = "../../games/third_person_sample" }

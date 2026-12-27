@@ -115,6 +115,8 @@ pub struct Editor {
     written_preferences: Preferences,
     next_look_sec: f64,
     kept_selection: KeptSelection,
+    /// How many edits the scene had when its reflections were last captured again.
+    edits_in_reflections: u64,
     shortcut_repeats: Vec<ChordRepeat>,
     /// It was open when the frame's keys came, so they are for it.
     rest: Rest,
@@ -155,6 +157,7 @@ impl Editor {
             written_preferences: Preferences::default(),
             next_look_sec: 0.0,
             kept_selection: KeptSelection::default(),
+            edits_in_reflections: 0,
             shortcut_repeats: vec![ChordRepeat::default(); SHORTCUTS.len()],
             rest: Rest {
                 used_at: Instant::now(),
@@ -584,6 +587,11 @@ impl Editor {
                 cx.end_pointer_drag();
                 panels.timeline.end_drag();
             });
+            let runtime = commands.runtime_mut();
+            let edits = runtime.scene_edits().record_count();
+            if std::mem::replace(&mut self.edits_in_reflections, edits) != edits {
+                runtime.recapture_reflections();
+            }
         }
         self.run_shortcuts(commands, frame);
         self.write_preferences(commands);

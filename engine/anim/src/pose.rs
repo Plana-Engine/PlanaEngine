@@ -199,10 +199,6 @@ impl<'a> PoseEdit<'a> {
         self.local_poses[joint as usize].rotation = rotation;
         self.update_from(joint);
     }
-    pub fn set_local_translation(&mut self, joint: u32, translation: Vec3) {
-        self.local_poses[joint as usize].translation = translation;
-        self.update_from(joint);
-    }
 
     /// Turns a joint by a rotation of the space of the model.
     pub fn turn(&mut self, joint: u32, model_turn: Quat) {

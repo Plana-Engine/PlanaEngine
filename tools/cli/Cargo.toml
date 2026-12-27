@@ -28,7 +28,6 @@ plana_render.workspace = true
 plana_runtime.workspace = true
 
 [dev-dependencies]
-plana_render.workspace = true
 plana_world.workspace = true
 tempfile.workspace = true
 

@@ -70,18 +70,7 @@ fn a_mounted_pak_reads_the_same_paths_as_the_folders_it_was_packed_from() {
 
     let notes = "engine://pak_test/notes.txt";
     assert_eq!(files.find_file_size_bytes(notes), Some(10));
-    let mut middle = [0; 3];
-    assert_eq!(files.read_range(notes, 2, &mut middle).unwrap(), 3);
-    assert_eq!(&middle, b"234");
-    let mut rest = [0; 8];
-    assert_eq!(files.read_range(notes, 7, &mut rest).unwrap(), 3);
-    assert_eq!(&rest[..3], b"789");
-    let past_end = files.read_range(notes, 11, &mut rest).unwrap_err();
-    assert!(
-        past_end
-            .message
-            .contains("offset 11 is past the end (10 bytes)")
-    );
+    assert_eq!(files.read_bytes(notes).unwrap(), b"0123456789");
 
     let (a, b) = (
         "engine://pak_test/a.scene.json",

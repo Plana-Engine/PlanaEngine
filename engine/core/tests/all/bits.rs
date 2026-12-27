@@ -2,7 +2,7 @@ use bytemuck::{Pod, Zeroable};
 use plana_core::angle::Degrees;
 use plana_core::asset_path::PrefabPath;
 use plana_core::bits::{BitReader, BitWriter, Packed, bits_for};
-use plana_core::bytes::{read_pod, read_pods};
+use plana_core::bytes::read_pod;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::random::RandomStream;
 use plana_core::reflect::FieldDecider;
@@ -208,17 +208,4 @@ fn a_plain_value_is_read_at_an_offset_and_refused_past_the_end() {
     for past in [bytes.len(), bytes.len() + 5, usize::MAX] {
         assert_eq!(read_pod::<u8>(&bytes, past), None);
     }
-}
-
-#[test]
-fn a_row_of_plain_values_is_read_whole_or_not_at_all() {
-    let bytes = bytemuck::cast_slice(&[1_u32, 2, u32::MAX]);
-    let read = |offset, count| read_pods::<u32>(bytes, offset, count);
-    assert_eq!(read(0, 3), Some(vec![1, 2, u32::MAX]));
-    assert_eq!(read(4, 2), Some(vec![2, u32::MAX]));
-    assert_eq!((read(0, 0), read(12, 0)), (Some(vec![]), Some(vec![])));
-    assert_eq!(
-        [read(4, 3), read(13, 0), read(0, usize::MAX)],
-        [None, None, None]
-    );
 }

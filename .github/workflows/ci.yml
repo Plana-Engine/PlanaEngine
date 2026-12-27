@@ -211,7 +211,7 @@ jobs:
       - *checkout
       - *toolchain
 
-      # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (cmake/SdlOnLinux.cmake), and
+      # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (cmake/Sdl.cmake), and
       # the tests of windows skip themselves; xvfb is their screen.
       - &linux-packages
         name: Install nasm, ffmpeg, Vulkan on the CPU and a screen

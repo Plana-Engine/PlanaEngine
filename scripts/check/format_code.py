@@ -88,13 +88,8 @@ def format_files(files: list[str], check: bool, ruff: str) -> bool:
 
 
 def tracked_files() -> list[str]:
-    """Every file but the experiments in trials/, which keep their own style."""
     listed = subprocess.run(["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True).stdout
-    return [
-        name
-        for name in listed.decode("utf-8").split("\0")
-        if name and not name.startswith("trials/") and (REPO_ROOT / name).is_file()
-    ]
+    return [name for name in listed.decode("utf-8").split("\0") if name and (REPO_ROOT / name).is_file()]
 
 
 def main() -> int:
