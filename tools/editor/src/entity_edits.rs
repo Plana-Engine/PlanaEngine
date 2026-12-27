@@ -295,6 +295,11 @@ impl EditorContext<'_> {
         };
         let what = self.describe_taken_back(&done);
         self.show_status(format!("{}: {what}", self.text(label)));
+        if done.get("By").as_str() == Some("agent") {
+            let summary = done.str_or("Summary", "");
+            let told = format!("{command}: the person ran it on your edit: {summary}");
+            self.later(move |_, panels| panels.ai_chat.tell_agent(&told));
+        }
         let revived = read_uuids(done.get("RevivedUuids"));
         if !revived.is_empty() {
             let mut back = Selection::default();

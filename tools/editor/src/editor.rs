@@ -23,9 +23,10 @@ use crate::dialogs::Recover;
 use crate::fields::FieldEditing;
 use crate::layout::Layout;
 use crate::menus::update_menus;
-use crate::panels::{LOG_ROWS, Panels};
+use crate::panels::{CHAT_ROWS, ChatOptions, LOG_ROWS, Panels};
 use crate::pointer_drag::PointerDrag;
 use crate::preferences::Preferences;
+use crate::rebuild::Rebuild;
 use crate::scenes::is_in_scene_folder;
 use crate::selection::Selection;
 use crate::shell::{LANGUAGES, Shell};
@@ -41,7 +42,7 @@ const LAYOUT_FILE: &str = "editor_layout.json";
 /// Below this the dialogs do not fit.
 const SMALLEST_WINDOW: (u32, u32) = (800, 600);
 
-#[derive(Clone, Debug, Default)]
+#[derive(Default)]
 pub struct EditorOptions {
     /// Scenes open paused, to be edited.
     pub starts_paused: bool,
@@ -49,8 +50,10 @@ pub struct EditorOptions {
     pub preferences_file: Option<PathBuf>,
     /// Without one a crash loses the unsaved edits.
     pub unsaved_edits_file: Option<PathBuf>,
-    /// The last run crashed, so its edits come back without a question.
-    pub is_after_crash: bool,
+    /// Without them nobody answers in the AI Chat.
+    pub chat: Option<ChatOptions>,
+    /// The process of the last run, when it crashed: its edits come back without a question.
+    pub crashed_process: Option<u32>,
 }
 
 /// Which entities were selected in which opening of a scene. A world that is made again gives them new ids.
@@ -71,6 +74,7 @@ pub struct Editor {
     drag: PointerDrag,
     viewport: Viewport,
     fields: FieldEditing,
+    rebuild: Rebuild,
     watched_edits: WatchedEdits,
     tasks: VecDeque<EditorTask>,
     layout: Layout,
@@ -105,6 +109,7 @@ impl Editor {
             drag: PointerDrag::default(),
             viewport: Viewport::default(),
             fields: FieldEditing::default(),
+            rebuild: Rebuild::default(),
             watched_edits: WatchedEdits::default(),
             tasks: VecDeque::new(),
             layout: Layout::default(),
@@ -153,6 +158,7 @@ impl Editor {
             viewport: &mut self.viewport,
             fields: &mut self.fields,
             layout: &mut self.layout,
+            rebuild: &mut self.rebuild,
             watched_edits: &mut self.watched_edits,
             tasks: &mut self.tasks,
         };
@@ -188,14 +194,20 @@ impl Editor {
         }
         self.read_preferences(commands);
         self.restore_layout(commands);
-        self.act(commands, |cx, _| {
+        let chat = self.options.chat.take();
+        let crashed_process = self.options.crashed_process;
+        self.act(commands, |cx, panels| {
+            if let Some(chat) = chat {
+                panels.ai_chat.open(cx, chat, crashed_process);
+            }
             cx.pause_new_scene();
             cx.show_guides();
         });
     }
 
     fn stop(&mut self, commands: &mut EditorCommands) {
-        self.act(commands, |cx, _| {
+        self.act(commands, |cx, panels| {
+            panels.ai_chat.close(cx);
             cx.end_pointer_drag();
             cx.set_immersive(false);
         });
@@ -479,7 +491,7 @@ impl Editor {
         if self.desk.window_has_focus && !had_focus {
             self.read_preferences(commands);
         }
-        let is_after_crash = std::mem::take(&mut self.options.is_after_crash);
+        let is_after_crash = self.options.crashed_process.take().is_some();
         self.act(commands, |cx, panels| {
             cx.report_returned_edits();
             ask_about_leftover_edits(cx, panels, is_after_crash);
@@ -518,9 +530,13 @@ impl Editor {
             update_shell(cx);
         });
         let follows_log = self.shell.is_scrolled_to_end(LOG_ROWS);
+        let follows_chat = self.panels.ai_chat.take_follows_end(&self.shell);
         self.shell.update(commands.runtime(), frame.delta_sec());
         if follows_log {
             self.shell.scroll_to_end(LOG_ROWS);
+        }
+        if follows_chat {
+            self.shell.scroll_to_end(CHAT_ROWS);
         }
         let (mut cx, panels) = self.split(commands);
         place_viewport(&mut cx);

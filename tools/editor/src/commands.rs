@@ -234,7 +234,14 @@ pub(crate) fn run_command(cx: &mut EditorContext, panels: &mut Panels, command: 
         Command::GizmoRotate => cx.viewport.set_gizmo_mode(GizmoMode::Rotate),
         Command::GizmoScale => cx.viewport.set_gizmo_mode(GizmoMode::Scale),
 
-        Command::CaptureViewport | Command::ToggleRecording | Command::NewAiChat => {}
+        Command::NewAiChat => {
+            cx.set_immersive(false);
+            cx.shell.select_page("page_ai_chat");
+            cx.desk.viewport_has_focus = false;
+            panels.ai_chat.ask_for_new_chat(cx, None);
+        }
+
+        Command::CaptureViewport | Command::ToggleRecording => {}
     }
 }
 

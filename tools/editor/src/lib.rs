@@ -28,6 +28,7 @@ pub mod picking;
 pub mod play;
 mod pointer_drag;
 pub mod preferences;
+pub mod rebuild;
 mod scenes;
 pub mod selection;
 mod shape_painter;
@@ -40,4 +41,5 @@ pub mod viewport;
 pub mod viewport_view;
 
 pub use editor::{Editor, EditorOptions, RunningEditor};
+pub use panels::ChatOptions;
 pub use play::PlayState;
