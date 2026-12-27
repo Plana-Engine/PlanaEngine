@@ -159,7 +159,7 @@ fn loop_film(
         if !film.ended && film.age_sec >= film.end_sec {
             film.ended = true;
             scenes.send(SceneLoadRequest {
-                path: film.scene.clone(),
+                path: Some(film.scene.clone()),
                 ..SceneLoadRequest::default()
             });
         }

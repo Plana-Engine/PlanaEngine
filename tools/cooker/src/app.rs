@@ -5,6 +5,7 @@ use plana_core::logging::{self, History, Level};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use crate::content::{self, ContentCook};
 use crate::files::{self, CookedFile};
 use crate::format::VideoHeader;
 use crate::gltf_cook::{self, GltfCookOptions, GltfCookSummary};
@@ -25,13 +26,14 @@ pub const USAGE: &str = include_str!("usage.txt");
 pub struct Options {
     pub input: String,
     pub output: String,
+    pub content: Option<String>,
     /// Empty for the default of the kind of file.
     pub prefix: String,
-    pub stamp: Option<String>,
     pub model: Option<String>,
     /// Empty for the default of the model.
     pub model_prefix: String,
-    pub package: Option<Package>,
+    /// The games/<name> to package.
+    pub package: Option<String>,
     pub checked_game: Option<String>,
     pub checked_engine: Option<String>,
     pub show_help: bool,
@@ -42,17 +44,9 @@ pub struct Options {
     pub print_json: bool,
 }
 
-/// `--package <GAME> --game-source <DIR>`
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Package {
-    pub game: String,
-    pub game_source: String,
-}
-
 pub fn parse_args(args: &[String]) -> Result<Options> {
     let mut options = Options::default();
     let [mut input, mut output, mut prefix, mut model_prefix] = [const { None }; 4];
-    let (mut package_game, mut game_source) = (None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let set: &mut Option<String> = match arg.as_str() {
@@ -83,11 +77,10 @@ pub fn parse_args(args: &[String]) -> Result<Options> {
             "--input" | "-i" => &mut input,
             "--output" | "-o" => &mut output,
             "--prefix" => &mut prefix,
-            "--stamp" => &mut options.stamp,
+            "--content" => &mut options.content,
             "--model" => &mut options.model,
             "--model-prefix" => &mut model_prefix,
-            "--package" => &mut package_game,
-            "--game-source" => &mut game_source,
+            "--package" => &mut options.package,
             "--check-game" => &mut options.checked_game,
             "--check-engine" => &mut options.checked_engine,
             _ => bail!("Unknown option: '{arg}'"),
@@ -97,20 +90,21 @@ pub fn parse_args(args: &[String]) -> Result<Options> {
         };
         *set = Some(value.clone()).filter(|value| !value.is_empty());
     }
-    let Some(input) = input else {
-        bail!("--input <FILE|DIR> is required");
-    };
-    options.input = input;
+    match (input, &options.content) {
+        (Some(input), None) => options.input = input,
+        (None, Some(content)) => {
+            options.output = output.unwrap_or_else(|| format!("{content}/cooked"));
+            return Ok(options);
+        }
+        (None, None) => bail!("--input <FILE|DIR> or --content <DIR> is required"),
+        (Some(_), Some(_)) => {
+            bail!("--content <DIR> already names what is cooked, without --input")
+        }
+    }
     options.prefix = prefix.unwrap_or_default();
     options.model_prefix = model_prefix.unwrap_or_default();
-    if let Some(game) = package_game {
-        let Some(game_source) = game_source else {
-            bail!("--package needs --game-source <DIR>, the game's games/<name>");
-        };
-        if output.is_none() {
-            bail!("--package needs --output <DIR>, the package folder");
-        }
-        options.package = Some(Package { game, game_source });
+    if options.package.is_some() && output.is_none() {
+        bail!("--package needs --output <DIR>, the package folder");
     }
     options.output = output.unwrap_or_else(|| "content/cooked".to_owned());
     Ok(options)
@@ -533,7 +527,8 @@ fn cook_failure(file: &Path, error: &plana_core::error::Error) -> String {
     format!("Error cooking '{}': {error}", path_text(file))
 }
 
-fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>, String> {
+/// Cooks one source file and returns the other files that it read.
+pub fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>, String> {
     let extension = lower_extension(file);
     let name = files::file_name_text(file);
     let cooked = match extension.as_str() {
@@ -578,16 +573,15 @@ fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>,
     cooked.map_err(|error| cook_failure(file, &error))
 }
 
-fn package(options: &Options, package: &Package) -> Result<()> {
+fn package(options: &Options, game: &Path) -> Result<()> {
     let packaged = packager::package_game(&GamePackageOptions {
-        bin_directory: Path::new(&options.input),
-        game_name: &package.game,
-        game_source_directory: Path::new(&package.game_source),
-        output_directory: Path::new(&options.output),
+        game,
+        build: Path::new(&options.input),
+        output: Path::new(&options.output),
     })?;
     log::info!(
-        "Packaged '{}' into {} ({} files in {})",
-        package.game,
+        "Packaged {} into {} ({} files in {})",
+        path_text(game),
         options.output,
         packaged.packed_file_count,
         path_text(&packaged.pak_path)
@@ -597,13 +591,43 @@ fn package(options: &Options, package: &Package) -> Result<()> {
 
 fn check_game(content: &Path, game: &Path) -> Result<()> {
     used_assets::check_engine_names(&GameFolders {
-        engine_content: content.to_owned(),
-        game_content: game.join("content"),
-        game_source: game.to_owned(),
+        engine_content: content,
+        cooked_engine: &content.join("cooked"),
+        game,
     })
 }
 
+fn cook_folder(options: &Options, content: &str) -> std::result::Result<(), String> {
+    let cooked = content::cook_content(
+        &ContentCook {
+            content: Path::new(content),
+            output: Path::new(&options.output),
+            compress_textures: options.compress_textures,
+            force: options.force,
+        },
+        |file, key| {
+            let options = Options {
+                prefix: key.to_owned(),
+                ..options.clone()
+            };
+            cook_file(&options, file)
+        },
+    );
+    let summary = cooked.map_err(|error| format!("Error: {error}"))?;
+    if summary.cooked > 0 {
+        log::info!(
+            "{content}: {} files cooked, {} unchanged",
+            summary.cooked,
+            summary.unchanged
+        );
+    }
+    Ok(())
+}
+
 fn run_options(options: &Options) -> std::result::Result<(), String> {
+    if let Some(content) = &options.content {
+        return cook_folder(options, content);
+    }
     let input = Path::new(&options.input);
     if !input.exists() {
         return Err(format!("Error: Input path not found: {}", path_text(input)));
@@ -625,22 +649,17 @@ fn run_options(options: &Options) -> std::result::Result<(), String> {
         print!("{}", report.to_canonical_text());
         return Ok(());
     }
-    if let Some(wanted) = &options.package {
-        return package(options, wanted)
-            .map_err(|error| format!("Error packaging '{}': {error}", wanted.game));
+    if let Some(game) = &options.package {
+        return package(options, Path::new(game))
+            .map_err(|error| format!("Error packaging '{game}': {error}"));
     }
-    let read_files = if input.is_dir() {
+    if input.is_dir() {
         let sources = find_model_sources(input, &options.prefix)
             .map_err(|error| format!("Error: {error}"))?;
-        cook_models(options, &sources)?
+        cook_models(options, &sources).map(drop)
     } else {
-        cook_file(options, input)?
-    };
-    if let Some(stamp) = &options.stamp {
-        files::write_cook_stamp(Path::new(stamp), &read_files)
-            .map_err(|error| format!("Error: {error}"))?;
+        cook_file(options, input).map(drop)
     }
-    Ok(())
 }
 
 /// Returns the exit code.

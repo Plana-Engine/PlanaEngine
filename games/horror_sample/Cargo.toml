@@ -8,11 +8,21 @@ publish.workspace = true
 [lib]
 crate-type = ["rlib", "dylib"]
 
+# The program that players get, in one file. While the game is made, `plana --game horror_sample` opens its library.
+[[bin]]
+name = "plana_horror_sample"
+path = "src/main.rs"
+required-features = ["shipping"]
+
+[features]
+shipping = ["dep:plana_launch"]
+
 [dependencies]
 plana_ai.workspace = true
 plana_core.workspace = true
 plana_engine_library.workspace = true
 plana_gameplay.workspace = true
+plana_launch = { workspace = true, optional = true }
 plana_navigation.workspace = true
 plana_physics.workspace = true
 plana_world.workspace = true

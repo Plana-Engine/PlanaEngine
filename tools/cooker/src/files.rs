@@ -1,4 +1,4 @@
-//! Reads sources; writes cooked files, the manifest and what a build system reads.
+//! Reads sources; writes cooked files and the manifest.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -270,24 +270,6 @@ pub fn update_manifest(output: &Path, change: impl FnOnce(&mut Json)) -> Result<
         remove_old_unlisted_files(output, &listed);
     }
     Ok(())
-}
-
-/// What a build system reads after a cook: the empty file `stamp`, and `<stamp>.d`, a Makefile rule that names the
-/// files the cook read.
-pub fn write_cook_stamp(stamp: &Path, source_files: &[String]) -> Result<()> {
-    let escaped = |path: &str| {
-        path.replace(' ', "\\ ")
-            .replace('#', "\\#")
-            .replace('$', "$$")
-    };
-    let mut rule = escaped(&path_text(stamp)) + ":";
-    for file in source_files {
-        rule += " \\\n  ";
-        rule += &escaped(file);
-    }
-    rule += "\n";
-    write_file_atomic(&with_suffix(stamp, ".d"), rule.as_bytes())?;
-    write_file_atomic(stamp, &[])
 }
 
 #[derive(Default)]

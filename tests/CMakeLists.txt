@@ -37,7 +37,6 @@ function(plana_configure_test_sources TARGET)
             PLANA_TEST_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
             PLANA_TEST_CONTENT_DIR="${CMAKE_SOURCE_DIR}/content"
             PLANA_TEST_GAME_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/content"
-            PLANA_TEST_SYSTEM_ORDER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/system_order"
             PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_variants"
             PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
             PLANA_TEST_CLI_PATH="$<TARGET_FILE:plana_cli>"
@@ -70,7 +69,6 @@ function(plana_configure_test_sources TARGET)
             plana::launch
             plana::agent
             plana::cli_lib
-            plana::launcher_lib
             $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
             $<$<BOOL:${PLANA_BUILD_COOKER}>:bc7enc::bc7enc>
             $<$<BOOL:${PLANA_BUILD_EDITOR}>:plana::editor>
@@ -104,7 +102,6 @@ foreach(PLANA_TEST_GAME IN LISTS PLANA_TEST_GAMES)
     file(GLOB PLANA_TEST_GAME_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/games/${PLANA_TEST_GAME}/Test*.cpp")
     add_executable(plana_${PLANA_TEST_GAME}_tests EXCLUDE_FROM_ALL
-        games/TestGameSystemOrder.cpp
         support/TestGpu.cpp
         ${PLANA_TEST_GAME_SOURCES}
     )

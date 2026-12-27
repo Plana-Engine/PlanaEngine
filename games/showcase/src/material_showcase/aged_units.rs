@@ -3,6 +3,7 @@
 
 use plana_core::math::{Vec3, WorldPosition, mix, smoothing_blend};
 use plana_core::string_id::StringId;
+use plana_core::ui_control::UiControlValue;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::UiActionMessage;
 use plana_world::components::{ChildOf, MaterialOverride, Transform};
@@ -104,17 +105,17 @@ pub(crate) fn choose_unit(
     shown.unit = shown.unit.min(count - 1);
     for message in actions.iter() {
         let chosen = &mut *units[shown.unit as usize].0;
-        let slider = message.value.slider.map(|percent| 0.01 * percent);
-        match (message.action.text(), message.item, slider) {
+        let item = message.row.map(|row| row.item);
+        match (message.action.text(), item, message.value) {
             (CHOOSE_UNIT, Some(unit), _) if unit < count => {
                 shown.unit = unit;
                 film.view = film.view.max(1);
                 shown.changes += 1;
             }
             (CHOOSE_VIEW, ..) => shown.changes += 1,
-            (SET_WETNESS, _, Some(wetness)) => chosen.goal.x = wetness,
-            (SET_DIRT, _, Some(dirt)) => chosen.goal.y = dirt,
-            (SET_WEAR, _, Some(wear)) => chosen.goal.z = wear,
+            (SET_WETNESS, _, UiControlValue::Slider(percent)) => chosen.goal.x = 0.01 * percent,
+            (SET_DIRT, _, UiControlValue::Slider(percent)) => chosen.goal.y = 0.01 * percent,
+            (SET_WEAR, _, UiControlValue::Slider(percent)) => chosen.goal.z = 0.01 * percent,
             (RESET_UNIT, ..) => chosen.goal = chosen.aging,
             _ => {}
         }

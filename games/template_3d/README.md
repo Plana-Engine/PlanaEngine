@@ -2,7 +2,7 @@
 
 바닥, 해와 하늘, 상자 하나, 1인칭 카메라만 있는 빈 3D 게임입니다.
 플레이어가 참가하면 `PlayerStart` 자리에 보이지 않는 캐릭터 캡슐이 생겨 걸어 다닙니다.
-실행기에서 `[1] 씬 열기` > `template_3d`를 고르면 `plana_template_3d.exe`로 열립니다.
+실행기에서 `[1] 씬 열기` > `template_3d`를 고르면 Editor로 열리고, `cargo build` 뒤에 `target\debug\plana --game template_3d`를 실행하면 바로 플레이합니다.
 
 ## 조작법
 

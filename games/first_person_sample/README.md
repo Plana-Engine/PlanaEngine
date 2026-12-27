@@ -1,7 +1,7 @@
 # First Person Sample
 
 1인칭 시점으로 돌아다니며 공을 쏴서 쌓아 둔 상자를 물리로 무너뜨리는 샘플입니다.
-실행기에서 `[1] 씬 열기` > `first_person_sample`을 고르면 `plana_first_person_sample.exe`로 열립니다.
+실행기에서 `[1] 씬 열기` > `first_person_sample`을 고르면 Editor로 열리고, `cargo build` 뒤에 `target\debug\plana --game first_person_sample`를 실행하면 바로 플레이합니다.
 
 ## 조작법
 
@@ -21,8 +21,8 @@
 레벨에 `PlayerStart`가 4개 있어 네 명까지 함께 할 수 있습니다.
 
 ```
-plana_first_person_sample.exe --window --host 7777
-plana_first_person_sample.exe --window --join 192.168.0.5:7777
+target\debug\plana --game first_person_sample --host 7777
+target\debug\plana --game first_person_sample --join 192.168.0.5:7777
 ```
 
 - 한 PC에서 창 두 개로 해 볼 때는 접속하는 쪽에 `--join localhost:7777 --player friend`처럼 다른 이름을 줍니다.

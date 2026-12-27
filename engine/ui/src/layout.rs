@@ -71,6 +71,27 @@ impl LayoutService {
         Ok(())
     }
 
+    /// Taffy keeps a list of what stands absolutely in a box, and does not clear it while the box is hidden or once it
+    /// is empty. It would then look for a box that is gone, so a box that loses a child is made anew.
+    fn renew_boxes_that_lost_a_child(&mut self, tree: &NodeTree) -> Result<(), TaffyError> {
+        let mut renewed = Vec::new();
+        for (entity, node) in &self.nodes {
+            let children = tree.children(*entity);
+            let is_kept = |id: &NodeId| children.iter().any(|child| self.nodes[child].id == *id);
+            if !self.boxes.children(node.id)?.iter().all(is_kept) {
+                renewed.push(*entity);
+            }
+        }
+        for entity in renewed {
+            if let Some(node) = self.nodes.get_mut(&entity) {
+                let style = self.boxes.style(node.id)?.clone();
+                self.boxes.remove(node.id)?;
+                node.id = self.boxes.new_leaf_with_context(style, entity)?;
+            }
+        }
+        Ok(())
+    }
+
     fn remove_unseen(&mut self, frame: u64) -> Result<(), TaffyError> {
         let unseen = self
             .nodes
@@ -101,13 +122,6 @@ impl LayoutService {
                 )
             })
             .collect();
-        // A child leaves its old parent before it gets its new one.
-        for (parent, children) in &links {
-            let linked = self.boxes.children(*parent)?;
-            for child in linked.iter().filter(|child| !children.contains(child)) {
-                self.boxes.remove_child(*parent, *child)?;
-            }
-        }
         for (parent, children) in &links {
             self.link(*parent, children)?;
         }
@@ -644,6 +658,7 @@ fn compute_boxes(
         }
         service.update_box(entity, style, frame)?;
     }
+    service.renew_boxes_that_lost_a_child(tree)?;
     service.remove_unseen(frame)?;
     service.link_children(tree)?;
     for changed in params.update_texts(texts) {

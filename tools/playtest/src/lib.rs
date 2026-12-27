@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
 use plana_cooker::water_flow::{cook_water_flow_file, is_water_flow_file_name};
 use plana_core::error::Result;
+use plana_core::json::Json;
 use plana_core::math::{Quat, Vec2, WorldPosition};
 use plana_gameplay::game::Game;
 use plana_gameplay::ui::UiActionNames;
@@ -75,17 +76,22 @@ pub fn cook_files_of(game: &str, files: &[&str]) {
 /// The first scene of a game of this repository, with `outputs` as the folder for what it writes.
 pub fn game_config(game: &str, outputs: &Path) -> RuntimeConfig {
     cook_characters();
+    let folder = repository().join("games").join(game);
+    let project = std::fs::read(folder.join("plana_project.json"))
+        .ok()
+        .and_then(|text| Json::parse(&text).ok())
+        .expect("the game has a plana_project.json");
     let mut config = RuntimeConfig {
         platform: PlatformConfig {
             mode: PlatformMode::Headless,
             ..PlatformConfig::default()
         },
-        scene: Some(format!("game://scenes/{game}.scene.json")),
+        scene: Some(project.str_or("DefaultScene", "").into()),
         hot_reload: false,
         ..RuntimeConfig::default()
     };
     config.files.content_root = Some(repository().join("content"));
-    config.files.game_content_root = Some(repository().join("games").join(game).join("content"));
+    config.files.game_content_root = Some(folder.join("content"));
     config.files.save_folder = Some(outputs.join("save"));
     config.files.capture_folder = Some(outputs.join("capture"));
     config

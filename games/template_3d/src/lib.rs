@@ -8,6 +8,8 @@ use plana_world::system::SystemStage;
 
 pub struct Template3d;
 
+plana_engine_library::game_library!(Template3d);
+
 impl Game for Template3d {
     fn name(&self) -> &'static str {
         "template_3d"

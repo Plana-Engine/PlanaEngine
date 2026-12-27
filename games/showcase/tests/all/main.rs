@@ -1,8 +1,10 @@
 //! The levels of the showcase as a player uses them.
 
 mod character_window;
+mod content;
 mod magic_showcase;
 mod material_showcase;
+mod system_order;
 mod toon_showcase;
 mod ui_showcase;
 mod water_showcase;
@@ -12,7 +14,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Once;
 
 use plana_core::string_id::StringId;
-use plana_core::ui_control::UiControlValue;
+use plana_core::ui_control::{UiControlValue, UiRowPlace};
 use plana_gameplay::ui::UiActionRequest;
 use plana_playtest::Playtest;
 use plana_world::Component;
@@ -36,6 +38,14 @@ impl Deref for Level {
 impl DerefMut for Level {
     fn deref_mut(&mut self) -> &mut Playtest {
         &mut self.play
+    }
+}
+
+/// The levels look only at the item, not at the list it is in.
+fn row(item: u32) -> UiRowPlace {
+    UiRowPlace {
+        list: StringId::default(),
+        item,
     }
 }
 
@@ -77,17 +87,14 @@ impl Level {
     fn press_item(&mut self, action: &str, item: u32) {
         self.send(UiActionRequest {
             action: StringId::new(action),
-            item: Some(item),
+            row: Some(row(item)),
             ..UiActionRequest::default()
         });
     }
     fn slide(&mut self, action: &str, slider: f32) {
         self.send(UiActionRequest {
             action: StringId::new(action),
-            value: UiControlValue {
-                slider: Some(slider),
-                ..UiControlValue::default()
-            },
+            value: UiControlValue::Slider(slider),
             ..UiActionRequest::default()
         });
     }

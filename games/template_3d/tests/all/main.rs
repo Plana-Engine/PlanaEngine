@@ -1,5 +1,7 @@
 //! The empty game as a player plays it.
 
+mod system_order;
+
 use plana_gameplay::player::Players;
 use plana_physics::character::CharacterController;
 use plana_playtest::{Held, Playtest};
@@ -8,9 +10,7 @@ use template_3d::Template3d;
 
 #[test]
 fn the_player_starts_at_the_player_start_and_walks() {
-    let mut play = Playtest::before_first_tick(Box::new(Template3d), |config| {
-        config.scene = Some("game://scenes/main.scene.json".into());
-    });
+    let mut play = Playtest::new(Box::new(Template3d));
     play.ticks(1);
     let players = Players::of(&play.world);
     let player = players.in_slot(0).expect("a player joined");
@@ -24,4 +24,10 @@ fn the_player_starts_at_the_player_start_and_walks() {
     play.hold(60, Held::FORWARD);
     let place = play.position(character);
     assert!(place.z < -0.5 && place.y > -0.1, "{place:?}");
+}
+
+#[test]
+fn every_json_file_of_the_game_and_the_engine_is_right() {
+    let play = Playtest::new(Box::new(Template3d));
+    assert_eq!(play.wrong_content(), [""; 0]);
 }

@@ -84,7 +84,7 @@ pub(crate) fn choose_view(
     };
     for message in actions.iter() {
         if message.action.text() == CHOOSE_VIEW
-            && let Some(view) = message.item
+            && let Some(view) = message.row.map(|row| row.item)
             && (view as usize) < camera.views.len()
         {
             shown.view = view;
