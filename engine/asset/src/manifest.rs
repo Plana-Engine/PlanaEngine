@@ -6,7 +6,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::Mat4;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object, read_object_allowing_unknown};
 use plana_core::reflect::NamedEnum;
 use plana_platform::files::Files;
 
@@ -16,30 +16,18 @@ use crate::format::{AssetKind, MANIFEST_SCHEMA_VERSION};
 pub struct CookedModelNode {
     pub name: String,
     pub local_to_model: Mat4,
-    /// Empty when the node draws nothing.
-    pub mesh_path: String,
-    pub skeleton_path: String,
+    /// `None` when the node draws nothing.
+    pub mesh_path: Option<String>,
+    pub skeleton_path: Option<String>,
     pub material_paths: Vec<String>,
 }
 
-impl Default for CookedModelNode {
-    fn default() -> Self {
-        Self {
-            name: String::new(),
-            local_to_model: Mat4::IDENTITY,
-            mesh_path: String::new(),
-            skeleton_path: String::new(),
-            material_paths: Vec::new(),
-        }
-    }
-}
-
-/// The parts of a cooked model. A path of a part that it does not have is empty.
+/// The parts of a cooked model.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CookedModel {
     pub logical_path: String,
-    pub skeleton_path: String,
-    pub avatar_path: String,
+    pub skeleton_path: Option<String>,
+    pub avatar_path: Option<String>,
     pub animation_paths: Vec<String>,
     pub nodes: Vec<CookedModelNode>,
 }
@@ -77,119 +65,122 @@ fn root_of(manifest_path: &str) -> &str {
     folder.rfind('/').map_or("", |slash| &folder[..=slash])
 }
 
-fn read_assets(
-    reader: &mut JsonObjectReader,
-    root: &str,
-    assets: &mut HashMap<String, CookedAsset>,
-) {
-    for key in reader.keys() {
-        let mut path = String::new();
-        let mut kind = String::new();
-        if reader.find(key).is_some_and(Json::is_object) {
-            reader.read_object(key, |asset| {
-                asset.read_required("CookedPath", &mut path);
-                asset.skip("ContentHash");
-                asset.read("Kind", &mut kind);
-            });
-        } else {
-            reader.read(key, &mut path);
-        }
-        if let Err(error) = check_asset_key(key) {
-            reader.fail(key, error);
-        } else if !path.is_empty() {
-            let asset = CookedAsset {
-                path: format!("{root}{path}"),
-                kind: AssetKind::from_name(&kind),
-            };
-            assets.insert(key.clone(), asset);
-        }
-    }
-}
-
-fn read_path(reader: &mut JsonObjectReader, key: &str, path: &mut String) {
-    reader.read(key, path);
-    if !path.is_empty()
-        && let Err(error) = check_asset_key(path)
-    {
-        reader.fail(key, error);
-    }
-}
-
-fn read_paths(reader: &mut JsonObjectReader, key: &str, paths: &mut Vec<String>) {
-    reader.read(key, paths);
-    let filled = paths.iter().filter(|path| !path.is_empty());
-    if let Some(error) = filled
-        .map(|path| check_asset_key(path))
-        .find_map(Result::err)
-    {
-        reader.fail(key, error);
-    }
-}
-
-fn read_node(reader: &mut JsonObjectReader) -> CookedModelNode {
-    let mut node = CookedModelNode::default();
-    reader.read("Name", &mut node.name);
-    read_path(reader, "Mesh", &mut node.mesh_path);
-    read_path(reader, "Skeleton", &mut node.skeleton_path);
-    read_paths(reader, "Materials", &mut node.material_paths);
-    let matrix: Option<Vec<f32>> = reader.read_optional("Matrix");
-    match matrix.as_deref().map(<&[f32; 16]>::try_from) {
-        Some(Ok(columns)) => node.local_to_model = Mat4::from_columns(columns),
-        Some(Err(_)) => reader.fail("Matrix", "must hold 16 numbers (column-major 4x4)"),
-        None => {}
-    }
-    node
-}
-
-fn read_model(reader: &mut JsonObjectReader, logical_path: &str) -> CookedModel {
-    let mut model = CookedModel {
-        logical_path: logical_path.to_owned(),
-        ..CookedModel::default()
+fn read_asset(assets: &JsonObjectReader, key: &str, root: &str) -> Result<Option<CookedAsset>> {
+    let (path, kind): (String, String) = if assets.find(key).is_some_and(Json::is_object) {
+        let entry = assets.object(key, |asset| {
+            let path = asset.required("CookedPath")?;
+            asset.skip("ContentHash");
+            Ok((path, asset.get_or_default("Kind")?))
+        })?;
+        entry.unwrap_or_default()
+    } else {
+        (assets.required(key)?, String::new())
     };
-    read_path(reader, "Skeleton", &mut model.skeleton_path);
-    read_path(reader, "Avatar", &mut model.avatar_path);
-    read_paths(reader, "Animations", &mut model.animation_paths);
-    if !reader.has("Nodes") {
-        reader.fail("Nodes", "is required");
-    }
-    reader.read_array("Nodes", |node| model.nodes.push(read_node(node)));
-    for node in &mut model.nodes {
-        if node.skeleton_path.is_empty() {
-            node.skeleton_path.clone_from(&model.skeleton_path);
+    check_asset_key(key).map_err(|error| assets.error(key, error))?;
+    Ok((!path.is_empty()).then(|| CookedAsset {
+        path: format!("{root}{path}"),
+        kind: AssetKind::from_name(&kind),
+    }))
+}
+
+fn read_assets(assets: &JsonObjectReader, root: &str) -> Result<HashMap<String, CookedAsset>> {
+    let mut found = HashMap::new();
+    for key in assets.keys() {
+        if let Some(asset) = read_asset(assets, key, root)? {
+            found.insert(key.clone(), asset);
         }
     }
-    model
+    Ok(found)
+}
+
+/// `None` for a path that is missing or empty.
+fn read_path(reader: &JsonObjectReader, key: &str) -> Result<Option<String>> {
+    let path = reader.get::<String>(key)?.filter(|path| !path.is_empty());
+    if let Some(path) = &path {
+        check_asset_key(path).map_err(|error| reader.error(key, error))?;
+    }
+    Ok(path)
+}
+
+fn read_paths(reader: &JsonObjectReader, key: &str) -> Result<Vec<String>> {
+    let paths: Vec<String> = reader.get_or_default(key)?;
+    for path in paths.iter().filter(|path| !path.is_empty()) {
+        check_asset_key(path).map_err(|error| reader.error(key, error))?;
+    }
+    Ok(paths)
+}
+
+fn read_matrix(reader: &JsonObjectReader, key: &str) -> Result<Mat4> {
+    let numbers: Option<Vec<f32>> = reader.get_nullable(key)?;
+    match numbers.as_deref().map(<&[f32; 16]>::try_from) {
+        Some(Ok(columns)) => Ok(Mat4::from_columns(columns)),
+        Some(Err(_)) => Err(reader.error(key, "must hold 16 numbers (column-major 4x4)")),
+        None => Ok(Mat4::IDENTITY),
+    }
+}
+
+fn read_model(model: &JsonObjectReader, logical_path: &str) -> Result<CookedModel> {
+    let skeleton_path = read_path(model, "Skeleton")?;
+    let avatar_path = read_path(model, "Avatar")?;
+    let animation_paths = read_paths(model, "Animations")?;
+    if !model.has("Nodes") {
+        return Err(model.error("Nodes", "is required"));
+    }
+    let nodes = model.array("Nodes", |node| {
+        Ok(CookedModelNode {
+            name: node.get_or_default("Name")?,
+            mesh_path: read_path(node, "Mesh")?,
+            skeleton_path: read_path(node, "Skeleton")?.or_else(|| skeleton_path.clone()),
+            material_paths: read_paths(node, "Materials")?,
+            local_to_model: read_matrix(node, "Matrix")?,
+        })
+    })?;
+    Ok(CookedModel {
+        logical_path: logical_path.to_owned(),
+        skeleton_path,
+        avatar_path,
+        animation_paths,
+        nodes,
+    })
+}
+
+fn read_models(models: &JsonObjectReader) -> Result<HashMap<String, CookedModel>> {
+    let mut found = HashMap::new();
+    for key in models.keys() {
+        if let Some(model) = models.object(key, |model| read_model(model, key))? {
+            found.insert(key.clone(), model);
+        }
+    }
+    Ok(found)
 }
 
 impl Manifest {
     pub fn read(files: &dyn Files, path: &str) -> Result<Self> {
-        let root = files.read_json(path).context("asset manifest")?;
-        let mut reader = JsonObjectReader::new(&root, "asset manifest");
-        let mut schema_version = 0_u32;
-        reader.read("SchemaVersion", &mut schema_version);
-        if !reader.has_error() && schema_version != MANIFEST_SCHEMA_VERSION {
+        const NAME: &str = "asset manifest";
+        let malformed = format_args!("malformed asset manifest '{path}'");
+        let root = files.read_json(path).context(NAME)?;
+        // Another version may hold other keys, so it is read before the rest.
+        let version =
+            read_object_allowing_unknown(&root, NAME, |root| root.get_or("SchemaVersion", 0_u32))
+                .context(malformed)?;
+        if version != MANIFEST_SCHEMA_VERSION {
             return Err(Error::new(
                 ErrorCode::Unsupported,
                 format!(
-                    "asset manifest '{path}' is SchemaVersion {schema_version} (expected {MANIFEST_SCHEMA_VERSION}); \
+                    "asset manifest '{path}' is SchemaVersion {version} (expected {MANIFEST_SCHEMA_VERSION}); \
                      build again to recook the assets"
                 ),
             ));
         }
-        let mut manifest = Self::default();
-        reader.read_object("Assets", |assets| {
-            read_assets(assets, root_of(path), &mut manifest.assets);
-        });
-        reader.read_object("Models", |models| {
-            for key in models.keys() {
-                models.read_object(key, |model| {
-                    manifest.models.insert(key.clone(), read_model(model, key));
-                });
-            }
-        });
-        reader
-            .finish()
-            .context(format_args!("malformed asset manifest '{path}'"))?;
-        Ok(manifest)
+        read_object(&root, NAME, |root| {
+            root.skip("SchemaVersion");
+            let assets = root.object("Assets", |assets| read_assets(assets, root_of(path)))?;
+            let models = root.object("Models", read_models)?;
+            Ok(Self {
+                assets: assets.unwrap_or_default(),
+                models: models.unwrap_or_default(),
+            })
+        })
+        .context(malformed)
     }
 }

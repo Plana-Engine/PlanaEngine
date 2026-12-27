@@ -43,7 +43,10 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
     };
     let summary = cook_cyan();
     assert_eq!(summary.key, "engine://materials/neon_cyan");
-    assert_eq!(summary.custom_shader, "game://shaders/NeonBlock.slang");
+    assert_eq!(
+        summary.custom_shader.as_deref(),
+        Some("game://shaders/NeonBlock.slang")
+    );
     assert!(!summary.file.skipped_up_to_date);
     assert!(cook_cyan().file.skipped_up_to_date);
 
@@ -56,10 +59,13 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
     assert_eq!(cyan.record.double_sided, 1);
     assert_eq!(cyan.record.shading_model, ShadingModel::LitPbr);
     assert_eq!(
-        cyan.textures[TextureSlot::Albedo],
-        "game://textures/crystal"
+        cyan.textures[TextureSlot::Albedo].as_deref(),
+        Some("game://textures/crystal")
     );
-    assert_eq!(cyan.custom_shader, "game://shaders/NeonBlock.slang");
+    assert_eq!(
+        cyan.custom_shader.as_deref(),
+        Some("game://shaders/NeonBlock.slang")
+    );
 
     // A game's own file of the same name is not the engine's.
     folder.write(
@@ -73,8 +79,8 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
         "game://materials/neon_game",
     );
     assert_eq!(
-        of_game.unwrap().custom_shader,
-        "game://shaders/NeonBlock.slang"
+        of_game.unwrap().custom_shader.as_deref(),
+        Some("game://shaders/NeonBlock.slang")
     );
 }
 
@@ -96,7 +102,7 @@ fn every_texture_slot_of_a_material_file_reaches_the_material() {
     .unwrap();
     let material = folder.load::<Material>(key);
     for &(name, slot) in TextureSlot::ALL {
-        assert_eq!(material.textures[slot], path_of(name));
+        assert_eq!(material.textures[slot], Some(path_of(name)));
     }
 }
 
