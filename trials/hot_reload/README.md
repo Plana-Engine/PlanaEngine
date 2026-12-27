@@ -25,7 +25,8 @@ From save to swapped, with incremental builds. The lower number is a changed con
 | --- | --- | --- | --- | --- |
 | Windows | none | Microsoft | 1.7 to 4.0 | 2,441 |
 | Windows | none | rust-lld | 1.1 to 2.6 | 2,441 |
-| Windows | wgpu, Rapier, navmesh, text, images, sound | rust-lld | 1.8 to 3.6 | 17,933 of at most 65,535 |
+| Windows | wgpu, Rapier, navmesh, text, images, sound | Microsoft | 2.3 to 7.1 | 18,362 of at most 65,535 |
+| Windows | the same | rust-lld | 1.8 to 3.6 | 18,362 |
 | Linux | none | default | 0.7 to 1.6 | |
 
 Loading the library and moving 300 entities over takes about 0.01 s of it; the rest is the build.
