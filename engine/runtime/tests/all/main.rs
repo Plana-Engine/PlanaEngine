@@ -13,6 +13,7 @@ mod input_log;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;
+mod performance;
 mod players;
 mod pointer;
 mod preview_stages;

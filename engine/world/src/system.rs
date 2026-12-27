@@ -1,6 +1,7 @@
 //! Systems: functions that run in a stage of each tick or frame, with the access that their parameters declare.
 
 use std::any::type_name;
+use std::sync::Arc;
 
 use crate::NamedEnum;
 use crate::pool::Component;
@@ -138,7 +139,7 @@ pub(crate) type Run = Box<dyn Fn(&mut World)>;
 /// Within its stage a system runs after the systems that write what it reads. `after` and `before` order what the
 /// access cannot: both write the same data, each reads what the other writes, or the value of the last tick is wanted.
 pub struct System<S = SystemStage> {
-    pub(crate) name: String,
+    pub(crate) name: Arc<str>,
     /// The name it had before `named`, by which `after` and `before` know a function.
     pub(crate) function: String,
     pub(crate) stage: S,
@@ -202,7 +203,7 @@ impl<S: Stage> System<S> {
         access.reads.retain(|name| !access.writes.contains(name));
         let function = name_of_function(type_name::<F>());
         Self {
-            name: function.clone(),
+            name: function.as_str().into(),
             function,
             stage,
             after: Vec::new(),
@@ -220,13 +221,17 @@ impl<S: Stage> System<S> {
     pub fn name(&self) -> &str {
         &self.name
     }
+    /// For what is kept of every frame.
+    pub fn shared_name(&self) -> &Arc<str> {
+        &self.name
+    }
     pub fn stage(&self) -> S {
         self.stage
     }
 
     /// For a closure, or a function that is added more than once. Other systems then name it by this text.
     pub fn named(&mut self, name: impl Into<String>) -> &mut Self {
-        self.name = name.into();
+        self.name = name.into().into();
         self
     }
     pub fn after<Kind>(&mut self, system: impl SystemRef<Kind>) -> &mut Self {

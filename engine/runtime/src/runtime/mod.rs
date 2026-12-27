@@ -1,7 +1,9 @@
 mod changed_files;
 mod content_check;
 mod frame;
+mod frame_times;
 mod input;
+mod inspect;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;
@@ -79,6 +81,7 @@ use crate::sounds::add_sounds;
 
 pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats};
+pub use self::frame_times::{FrameTimes, RepeatedTime, TimedFrame};
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
     RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
@@ -166,6 +169,7 @@ pub struct Runtime {
     reported_untaken_requests: BTreeSet<&'static str>,
     had_focus: bool,
     stats: FrameStats,
+    times: FrameTimes,
 }
 
 impl Runtime {
@@ -239,6 +243,7 @@ impl Runtime {
             reported_untaken_requests: BTreeSet::new(),
             had_focus: false,
             stats: FrameStats::default(),
+            times: FrameTimes::default(),
         };
         runtime.set_random_seed(seed);
         runtime.prepare_world()?;
@@ -366,6 +371,15 @@ impl Runtime {
         if self.simulation.paused {
             self.simulation.pending_steps = self.simulation.pending_steps.saturating_add(ticks);
         }
+    }
+    pub fn pending_steps(&self) -> u32 {
+        self.simulation.pending_steps
+    }
+    pub fn drop_pending_steps(&mut self) {
+        self.simulation.pending_steps = 0;
+    }
+    pub fn play_speed(&self) -> f64 {
+        self.simulation.play_speed
     }
     pub fn set_play_speed(&mut self, speed: f64) {
         self.simulation.play_speed = if speed.is_finite() {
