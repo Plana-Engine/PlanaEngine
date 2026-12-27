@@ -1,10 +1,13 @@
 //! The C++ tests of `tests/anim`, in Rust.
 
 mod actions;
+mod arm_clearance;
 mod foot_lock;
+mod foot_placement;
 mod graph_files;
 mod inertialization;
 mod locomotion_adjustment;
+mod locomotion_layers;
 mod mannequin;
 mod mmd_rig;
 mod motion_database;

@@ -240,7 +240,7 @@ fn a_bad_state_is_refused_with_its_key() {
     for (value, key) in [
         (r#""AirStartSec": -1"#, "AirStartSec"),
         (r#""AirBlendSec": 0"#, "AirBlendSec"),
-        (r#""AirFallSpeedMps": 0"#, "AirRiseSpeedMps"),
+        (r#""AirFallSpeedMps": 0"#, "AirFallSpeedMps"),
         (r#""AirRiseSpeedMps": 0"#, "AirRiseSpeedMps"),
     ] {
         refuses_jump(&format!(r#""AirClip": "engine://a/air", {value}"#), &[key]);
