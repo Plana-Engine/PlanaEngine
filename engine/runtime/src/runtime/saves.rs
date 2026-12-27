@@ -1,33 +1,20 @@
-use std::collections::BTreeSet;
 use std::time::UNIX_EPOCH;
 
 use log::{error, info, warn};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::json_object;
-use plana_core::person_id::PersonId;
 use plana_core::reflect::{FieldFilter, NamedEnum, Reflect};
 use plana_core::string_id::StringId;
-use plana_core::uuid::Uuid;
-use plana_gameplay::game_state::{GameState, GameStateChangeRequest};
+use plana_gameplay::game_state::GameStateChangeRequest;
 use plana_gameplay::save_game::{
-    SLOT_FILE_SUFFIX, SaveContents, SaveScope, SaveSlotItem, SaveSlotOperation,
-    SaveSlotsUpdateRequest, Saved, SavedEntity, save_game_from_json, save_game_to_json,
-    save_slot_path, slot_of_save_file,
+    SLOT_FILE_SUFFIX, SaveScope, SaveSlotItem, SaveSlotOperation, SaveSlotsUpdateRequest,
+    save_game_from_json, save_game_to_json, save_slot_path, slot_of_save_file,
 };
 use plana_platform::files::Files;
-use plana_world::components::{Name, RUNTIME_WRITE};
-use plana_world::entity::EntityId;
-use plana_world::player_settings::{GraphicsSettings, PlayerSettings, SoundSettings};
-use plana_world::world::World;
 
 use super::Runtime;
 use super::tick::TickEndRequests;
-use crate::players::{LocalPersons, restore_players};
 use crate::recording::OutsideChange;
-
-const SETTINGS_PATH: &str = "save://settings.json";
-const PROFILE_PATH: &str = "save://player_profile.json";
 
 pub(super) struct SaveResult {
     slot: StringId,
@@ -49,86 +36,6 @@ fn report_save_result(result: &SaveResult) {
         error!("{operation} of save slot '{slot}' failed: {problem}");
     }
 }
-
-// Putting a save into the world
-
-/// The entities that a save of this scope speaks for: those it does not hold are gone.
-fn covered_entities(world: &World, scope: SaveScope) -> Vec<EntityId> {
-    match scope {
-        SaveScope::Game => {
-            let marked = world.query::<(EntityId, &Saved)>();
-            let roots: Vec<_> = marked.iter().map(|(entity, _)| entity).collect();
-            world.with_descendants(&roots)
-        }
-        SaveScope::FastRestart => world.entities().all(),
-    }
-}
-
-fn restore_entity(world: &mut World, saved: &SavedEntity, scope: SaveScope) -> Result<()> {
-    let entity = if let Some(entity) = world.entities().find_by_uuid(saved.uuid) {
-        let current = world.entity_to_json(entity, FieldFilter::Saved);
-        let is_removable = |name: &&String| {
-            let name = std::slice::from_ref(*name);
-            world.check_components_removable(name).is_ok()
-        };
-        let not_saved: Vec<String> = current
-            .get("Components")
-            .members()
-            .keys()
-            .filter(|name| !saved.components.contains(name))
-            .filter(is_removable)
-            .cloned()
-            .collect();
-        world.remove_components_by_name(entity, &not_saved)?;
-        entity
-    } else {
-        let spawned = if saved.spawned_at_runtime {
-            world.spawn_at_runtime(&RUNTIME_WRITE, &saved.name, saved.uuid)
-        } else {
-            world.spawn_with_uuid(&saved.name, saved.uuid)
-        };
-        spawned.ok_or_else(|| Error::invalid("its UUID is not valid"))?
-    };
-    world.patch_components_json(entity, &saved.components, scope.filter())?;
-    if scope == SaveScope::FastRestart
-        && let Some(name) = world.get_mut::<Name>(entity)
-    {
-        name.name.clone_from(&saved.name);
-    }
-    world.restore_engine_state_json(entity, &saved.engine_state)
-}
-
-pub(super) fn restore_save(world: &mut World, save: SaveContents, persons: &LocalPersons) {
-    for set in save.game_resources {
-        set(world);
-    }
-    let saved: BTreeSet<Uuid> = save.entities.iter().map(|entity| entity.uuid).collect();
-    for entity in covered_entities(world, save.scope) {
-        let uuid = world.entities().uuid(entity);
-        if uuid.is_some_and(|uuid| !saved.contains(&uuid)) {
-            world.despawn(entity);
-        }
-    }
-    for entity in &save.entities {
-        if let Err(error) = restore_entity(world, entity, save.scope) {
-            error!("Save game entity {}: {}", entity.uuid, error.message);
-        }
-    }
-    if !save.entities.is_empty() {
-        world.set_uuid_counter(save.uuid_counter);
-    }
-    restore_players(world, &save.players, persons);
-    if save.scope == SaveScope::FastRestart
-        && let Some(current) = save.game_state
-        && let Some(state) = world.resource_mut::<GameState>()
-    {
-        state.current = current;
-        state.pause = save.game_pause.unwrap_or_default();
-    }
-    world.sync_transforms();
-}
-
-// Save slots
 
 impl Runtime {
     /// The files of the player are not part of the play: a replay gets the recorded answers.
@@ -262,78 +169,5 @@ impl Runtime {
             self.world.send_request(GameStateChangeRequest { next });
         }
         Ok(())
-    }
-
-    // The player's own files
-
-    /// Who owns this machine; made up the first time.
-    pub(super) fn read_or_make_player_profile(&self) -> PersonId {
-        if self.files.exists(PROFILE_PATH) {
-            let problem = match self.files.read_json(PROFILE_PATH) {
-                Ok(profile) => match PersonId::parse(profile.str_or("Person", "")) {
-                    Some(person) => return person,
-                    None => format!("'{PROFILE_PATH}' names no person"),
-                },
-                Err(error) => error.message,
-            };
-            warn!("This machine's player gets a new id: {problem}");
-        }
-        let person = PersonId(Uuid::new_random());
-        let profile = json_object! { "Person": person.to_string() };
-        self.write_player_file(PROFILE_PATH, &profile);
-        person
-    }
-
-    fn write_player_file(&self, path: &str, root: &Json) {
-        if let Err(error) = self.files.write(path, &root.to_canonical_text()) {
-            error!("Writing '{path}' failed: {}", error.message);
-        }
-    }
-
-    pub(super) fn load_player_settings(&mut self) {
-        if !self.files.exists(SETTINGS_PATH) {
-            return;
-        }
-        let read = self.files.read_json(SETTINGS_PATH);
-        match read.and_then(PlayerSettings::from_json) {
-            Ok(settings) => {
-                self.settings_in_file = settings;
-                self.put_settings_of_file();
-            }
-            Err(error) => warn!(
-                "player settings '{SETTINGS_PATH}': {}; using the defaults",
-                error.message
-            ),
-        }
-    }
-
-    fn put_settings_of_file(&mut self) {
-        self.world
-            .set_resource(self.settings_in_file.graphics.clone());
-        self.world.set_resource(self.settings_in_file.sound.clone());
-    }
-
-    pub(super) fn write_player_settings_if_changed(&mut self) {
-        let world = &self.world;
-        let (Some(graphics), Some(sound)) = (
-            world.resource::<GraphicsSettings>(),
-            world.resource::<SoundSettings>(),
-        ) else {
-            return;
-        };
-        let chosen = PlayerSettings {
-            graphics: graphics.clone(),
-            sound: sound.clone(),
-        };
-        if chosen == self.settings_in_file {
-            return;
-        }
-        if self.replay.running().is_some() {
-            // The settings are the player's choice, not part of the play that a replay or rewind repeats.
-            self.put_settings_of_file();
-            return;
-        }
-        self.write_player_file(SETTINGS_PATH, &chosen.to_json());
-        self.settings_in_file = chosen;
     }
 }
