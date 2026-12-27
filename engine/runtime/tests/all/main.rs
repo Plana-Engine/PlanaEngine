@@ -4,6 +4,8 @@ mod arena;
 mod cameras;
 mod changed_files;
 mod frames;
+mod game_build;
+mod game_library;
 mod input_log;
 mod material_edits;
 mod multiplayer;

@@ -435,6 +435,7 @@ version = "0.1.0"
 dependencies = [
  "plana_anim",
  "plana_core",
+ "plana_engine_library",
  "plana_gameplay",
  "plana_physics",
  "plana_platform",
@@ -621,6 +622,7 @@ dependencies = [
  "plana_ai",
  "plana_anim",
  "plana_core",
+ "plana_engine_library",
  "plana_gameplay",
  "plana_navigation",
  "plana_physics",
@@ -838,6 +840,16 @@ name = "libdeflate_nrp"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1dc229f9a94cc288f05ee959f9ef136acc8cc41c3c1e8d6fef6315fa57113343"
+
+[[package]]
+name = "libloading"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
+dependencies = [
+ "cfg-if",
+ "windows-link 0.2.1",
+]
 
 [[package]]
 name = "libm"
@@ -1406,6 +1418,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_engine_library"
+version = "0.1.0"
+dependencies = [
+ "plana_ai",
+ "plana_anim",
+ "plana_asset",
+ "plana_core",
+ "plana_gameplay",
+ "plana_landscape",
+ "plana_navigation",
+ "plana_particles",
+ "plana_physics",
+ "plana_platform",
+ "plana_ui",
+ "plana_water",
+ "plana_weather",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_gameplay"
 version = "0.1.0"
 dependencies = [
@@ -1550,12 +1582,15 @@ dependencies = [
 name = "plana_runtime"
 version = "0.1.0"
 dependencies = [
+ "horror_sample",
+ "libloading",
  "log",
  "plana_ai",
  "plana_anim",
  "plana_asset",
  "plana_core",
  "plana_derive",
+ "plana_engine_library",
  "plana_gameplay",
  "plana_landscape",
  "plana_navigation",
@@ -2227,6 +2262,7 @@ dependencies = [
  "plana_anim",
  "plana_asset",
  "plana_core",
+ "plana_engine_library",
  "plana_gameplay",
  "plana_physics",
  "plana_platform",

@@ -3,6 +3,7 @@
 
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use plana_core::asset_path::PrefabPath;
 use plana_core::json::Json;
@@ -347,4 +348,12 @@ impl Play {
 
 pub fn write_text(play: &Play, path: &str, text: &str) {
     play.files().write(path, text).unwrap();
+}
+
+pub fn wait_until(mut is_done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_mins(2);
+    while !is_done() {
+        assert!(Instant::now() < deadline, "it takes too long");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
