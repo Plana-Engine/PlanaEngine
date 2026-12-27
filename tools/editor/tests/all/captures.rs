@@ -5,11 +5,18 @@ use plana_agent::EditSource;
 use plana_agent::picture_file::read_png;
 use plana_core::json_object;
 use plana_core::math::Vec2;
+use plana_editor::shell_view::EditorShell;
 use plana_platform::input::KeyCode;
 
 use crate::yard::Yard;
 
 impl Yard {
+    /// With what the Editor adds to the last status.
+    fn status_bar(&self) -> String {
+        let editor = self.editor.borrow();
+        let shell = editor.shell().views().resource::<EditorShell>();
+        shell.expect("the shell has a view").status.clone()
+    }
     fn captures(&self, prefix: &str, extension: &str) -> Vec<PathBuf> {
         let Ok(folder) = std::fs::read_dir(self.folder.path().join("capture")) else {
             return Vec::new();
@@ -58,7 +65,7 @@ fn the_toolbar_captures_the_view_and_records_it_until_the_second_click() {
     yard.click("toolbar_record");
     assert!(yard.commands.is_filming());
     assert!(yard.commands.runtime().is_paused());
-    assert!(yard.status().contains("Recording"), "{}", yard.status());
+    assert!(yard.status_bar().contains("Recording"));
     yard.step(5);
     yard.click("toolbar_record");
     yard.step(1);
