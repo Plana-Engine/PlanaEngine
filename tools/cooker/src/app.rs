@@ -210,7 +210,7 @@ fn cook_material(options: &Options, file: &Path) -> Result<Vec<String>> {
             "Ok": true,
             "MaterialKey": cooked.key,
             "CookedPath": cooked.file.cooked_path,
-            "CustomShaderPath": cooked.custom_shader.unwrap_or_default(),
+            "CustomShaderPath": cooked.custom_shader,
             "SkippedUpToDate": cooked.file.skipped_up_to_date,
             "ManifestPath": cooked.file.manifest_path,
         });
