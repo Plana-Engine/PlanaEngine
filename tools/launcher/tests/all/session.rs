@@ -170,6 +170,7 @@ impl Engine {
         });
     }
 
+    #[cfg(unix)] // Only my_games.rs uses it.
     pub fn add_product(&self, name: &str, packs: &[&str]) {
         self.offer().latest.products.push(ReleaseProduct {
             name: name.to_owned(),
