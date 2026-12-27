@@ -19,8 +19,8 @@ use crate::shortcuts::ShortcutCommand;
 #[derive(Default)]
 struct SelectedEdits {
     done_count: usize,
-    refused_count: usize,
-    first_reason: String,
+    /// Why each of the others was refused.
+    refused: Vec<String>,
 }
 
 /// The fields of living entities that name one of these.
@@ -97,24 +97,19 @@ impl EditorContext<'_> {
             for params in &edits {
                 match cx.invoke(command, params) {
                     Ok(_) => result.done_count += 1,
-                    Err(error) => {
-                        result.refused_count += 1;
-                        if result.refused_count == 1 {
-                            result.first_reason = error.message;
-                        }
-                    }
+                    Err(error) => result.refused.push(error.message),
                 }
             }
             result
         })
     }
-    fn add_refused(&mut self, edits: SelectedEdits) {
-        if edits.refused_count > 0 {
+    fn add_refused(&mut self, edits: &SelectedEdits) {
+        if let Some(reason) = edits.refused.first() {
             let note = self.text_with(
                 "editor.status.refused",
                 [
-                    ("count", edits.refused_count.into()),
-                    ("reason", edits.first_reason.into()),
+                    ("count", edits.refused.len().into()),
+                    ("reason", reason.as_str().into()),
                 ],
             );
             self.add_status(&format!("; {note}"));
@@ -225,7 +220,7 @@ impl EditorContext<'_> {
         }
         self.selection.forget_dead(&self.commands.runtime().world);
         let keys = self.describe_key(ShortcutCommand::Undo).into();
-        if removed.done_count == 1 && removed.refused_count == 0 {
+        if removed.done_count == 1 && removed.refused.is_empty() {
             let values = [("name", name.into()), ("keys", keys)];
             self.say_with("editor.status.deleted", values);
         } else {
@@ -237,7 +232,7 @@ impl EditorContext<'_> {
             let note = self.text_with("editor.status.links_broken", [("count", broken.into())]);
             self.add_status(&format!("; {note}"));
         }
-        self.add_refused(removed);
+        self.add_refused(&removed);
     }
 
     /// Hangs the dragged entity, and the others with it when it is selected, under this one, or under none.
@@ -269,10 +264,10 @@ impl EditorContext<'_> {
             }
             Some(params)
         });
-        if attached.done_count > 0 && attached.refused_count > 0 {
+        if attached.done_count > 0 && !attached.refused.is_empty() {
             let count = [("count", attached.done_count.into())];
             self.show_error(self.text_with("editor.status.attached", count));
-            self.add_refused(attached);
+            self.add_refused(&attached);
         }
     }
 

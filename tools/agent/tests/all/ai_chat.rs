@@ -280,7 +280,7 @@ fn every_conversation_opens_in_the_mode_that_the_person_picked() {
         });
         chat.send("hello", "");
         wait_until_idle(&mut chat);
-        assert_eq!(chat.current_mode_id(), picked);
+        assert_eq!(chat.current_mode_id(), Some(picked));
     }
 }
 
@@ -302,7 +302,7 @@ fn a_person_talks_to_the_agent() {
     assert_eq!(chat.session_id(), Some("fake-session-1"));
     assert_eq!(chat.modes().len(), 2);
     // The first preferred mode, "auto", is not offered.
-    assert_eq!(chat.current_mode_id(), "acceptEdits");
+    assert_eq!(chat.current_mode_id(), Some("acceptEdits"));
     assert_eq!(texts(&chat, EntryKind::User), ["블럭을 쌓아 줘"]);
     assert_eq!(
         texts(&chat, EntryKind::Assistant),
@@ -328,7 +328,7 @@ fn a_person_talks_to_the_agent() {
     assert_eq!(setup.get("mcpServers"), &Json::from(vec![server]));
 
     chat.set_mode("default");
-    wait_until(&mut chat, |chat| chat.current_mode_id() == "default");
+    wait_until(&mut chat, |chat| chat.current_mode_id() == Some("default"));
 
     chat.send("wait for me", "");
     wait_until(&mut chat, ChatSession::is_answering);
