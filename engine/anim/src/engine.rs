@@ -410,10 +410,9 @@ pub(crate) fn evaluate_characters(
     let required = RequiredPoses::collect(entities, &around);
     for character in &mut characters {
         character.graph = character.graph_player.and_then(|player| {
-            let files = engine.files.as_ref();
-            engine
-                .graphs
-                .get_or_load(player.graph.as_ref()?.as_str(), files)
+            // Asked for without a path too, as the library then warns.
+            let path = player.graph.as_deref().unwrap_or_default();
+            engine.graphs.get_or_load(path, engine.files.as_ref())
         });
         character.look_around(entities, &around, &required, &engine.shared.assets);
     }
