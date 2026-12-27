@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # CI only (Linux headless-debug with PLANA_ENABLE_COVERAGE=ON, after ctest). The tests run on several runners, so:
-#   coverage.sh counts <build dir> <counts file>    the line counts of the tests that ran in this build directory.
+#   coverage.sh counts <build dir> <counts file> <base commit or ''>
+#                                                   the line counts of the tests that ran in this build directory; with
+#                                                   a base commit only of the objects that hold code of a changed file.
 #   coverage.sh report <report dir> <base commit or ''> <counts file>...
 #                                                   adds the counts up and reports.
-# The report always gives the whole-engine line coverage of engine/tools/games, in total and per module
+# Without a base commit the report gives the whole-engine line coverage of engine/tools/games, in total and per module
 # (scripts/ci/coverage_summary.py: one line in the log, a table in the job summary, <report dir>/engine_coverage.json);
 # that part never fails.
-# With a base commit it also checks the change: it fails when the tests run less than
+# With a base commit it checks the change instead: it fails when the tests run less than
 # MIN_PERCENT of the engine/tools/games lines this pull request adds or changes. Lines in files the Linux build does
 # not compile (Windows-only or SDL3 window code) carry no coverage data and are not counted. A line that
 # starts a PLANA_LOG_* call is not counted either: most log lines sit on error paths tests cannot reach (a Vulkan call
@@ -15,7 +17,7 @@
 # with the uncovered line numbers, goes to the job summary.
 set -euo pipefail
 
-usage="usage: coverage.sh counts <build dir> <counts file> | report <report dir> <base commit or ''> <counts file>..."
+usage="usage: coverage.sh counts <build dir> <counts file> <base commit or ''> | report <report dir> <base commit or ''> <counts file>..."
 MODE="${1:?${usage}}"
 MIN_PERCENT=80
 python3 -m pip install --quiet gcovr==8.9 diff-cover==12.0.0
@@ -23,6 +25,7 @@ python3 -m pip install --quiet gcovr==8.9 diff-cover==12.0.0
 if [ "${MODE}" = counts ]; then
     BUILD_DIR="${2:?${usage}}"
     COUNTS="${3:?${usage}}"
+    BASE="${4?${usage}}"
     mkdir -p "$(dirname "${COUNTS}")"
 
     # sccache does not hash an object's output path, so an object cached before its target was renamed or split (e.g.
@@ -39,7 +42,7 @@ if [ "${MODE}" = counts ]; then
     done < <(find "${BUILD_DIR}" -name '*.gcda' -print0)
     echo "Removed ${orphans} counts files without a notes file."
 
-    python3 -B scripts/ci/coverage_counts.py "${BUILD_DIR}" "${COUNTS}" --root . \
+    python3 -B scripts/ci/coverage_counts.py "${BUILD_DIR}" "${COUNTS}" "${BASE}" --root . \
         --filter 'engine/' --filter 'tools/' --filter 'games/' \
         --merge-lines \
         --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
@@ -60,10 +63,9 @@ gcovr --root . --merge-lines "${@/#/--add-tracefile=}" \
     --cobertura "${REPORT_DIR}/coverage.xml" \
     --json-summary "${REPORT_DIR}/summary.json"
 
-python3 -I -B scripts/ci/coverage_summary.py "${REPORT_DIR}/summary.json" \
-    --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" --json "${REPORT_DIR}/engine_coverage.json"
-
 if [ -z "${BASE}" ]; then
+    python3 -I -B scripts/ci/coverage_summary.py "${REPORT_DIR}/summary.json" \
+        --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" --json "${REPORT_DIR}/engine_coverage.json"
     exit 0
 fi
 
