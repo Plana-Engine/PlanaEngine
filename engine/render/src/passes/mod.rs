@@ -1,6 +1,8 @@
 //! One file for each pass, with its pipelines and what it draws into.
 
 pub mod culling;
+pub mod local_shadows;
+pub mod screen_occlusion;
 pub mod shadows;
 pub mod sky_light;
 pub mod surfaces;

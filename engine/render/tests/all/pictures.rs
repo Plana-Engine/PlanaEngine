@@ -1,8 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
-use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
+use plana_core::math::{Quat, Vec2, Vec3, Vec4, WorldPosition};
+use plana_render::scene::{
+    BuiltinMesh, Decal, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene,
+    SceneObject, SpotLight,
+};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
@@ -128,9 +131,9 @@ fn open_reference(name: &str) -> Picture {
 
 /// The drawn picture is left beside the build for a look at it.
 fn assert_looks_like(picture: &Picture, name: &str) {
-    /// Graphics devices round differently.
+    /// Graphics devices round differently, most of all where they filter a texture.
     const LARGEST_DIFFERENCE: u8 = 2;
-    const DIFFERENT_SHARE: f64 = 0.002;
+    const DIFFERENT_SHARE: f64 = 0.005;
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     save(&path, picture);
     let reference = open_reference(name);
@@ -153,17 +156,110 @@ fn assert_looks_like(picture: &Picture, name: &str) {
     );
 }
 
-#[test]
-fn shapes_are_lit_by_the_sun_and_the_sky() {
+fn assert_draws(scene: &RenderScene, name: &str) {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let scene = sunlit_shapes();
     for _ in 0..3 {
-        renderer.draw(&scene, (640, 360)).unwrap();
+        renderer.draw(scene, (640, 360)).unwrap();
     }
-    let picture = renderer.read_picture().unwrap();
-    assert_looks_like(&picture, "sunlit_shapes.png");
+    assert_looks_like(&renderer.read_picture().unwrap(), name);
     let complaints = COMPLAINTS.lock().unwrap();
     assert!(complaints.is_empty(), "{complaints:#?}");
+}
+
+#[test]
+fn shapes_are_lit_by_the_sun_and_the_sky() {
+    assert_draws(&sunlit_shapes(), "sunlit_shapes.png");
+}
+
+#[test]
+fn near_things_hide_the_sky_and_the_sun() {
+    let mut scene = sunlit_shapes();
+    scene.post_process.ambient_occlusion.enabled = true;
+    scene.environment.contact_shadow_length_m = 0.2;
+    assert_draws(&scene, "occlusion_and_contact_shadows.png");
+}
+
+#[test]
+fn local_lights_of_every_kind_light_the_shapes() {
+    let mut scene = sunlit_shapes();
+    scene.environment.sun_intensity = 0.0;
+    scene.environment.sky_intensity = 0.1;
+    let light = |shape, (x, y, z)| LocalLight::new(shape, WorldPosition::new(x, y, z));
+    let rect = LocalLightShape::Rect {
+        half_size_m: Vec2::new(0.8, 0.4),
+        two_sided: false,
+    };
+    let spot = LocalLightShape::Spot(SpotLight {
+        inner_cone_radians: 0.3,
+        outer_cone_radians: 0.5,
+        ..Default::default()
+    });
+    scene.local_lights = vec![
+        LocalLight {
+            direction: Vec3::new(0.2, -0.3, 1.0),
+            color: Vec3::new(0.5, 1.0, 0.6),
+            intensity: 4.0,
+            cast_shadows: true,
+            ..light(rect, (-0.6, 0.9, -1.8))
+        },
+        LocalLight {
+            color: Vec3::new(1.0, 0.3, 0.8),
+            intensity: 0.5,
+            range_m: 2.0,
+            source_area_m2: 0.02,
+            ..light(LocalLightShape::Point, (0.9, 0.3, 0.9))
+        },
+        LocalLight {
+            color: Vec3::new(1.0, 0.6, 0.3),
+            intensity: 3.0,
+            cast_shadows: true,
+            ..light(LocalLightShape::Point, (-1.4, 1.2, 0.8))
+        },
+        LocalLight {
+            direction: Vec3::new(-0.7, -0.65, -0.6),
+            color: Vec3::new(0.4, 0.6, 1.0),
+            intensity: 12.0,
+            cast_shadows: true,
+            ..light(spot, (2.6, 2.4, 1.4))
+        },
+    ];
+    assert_draws(&scene, "local_lights.png");
+}
+
+#[test]
+fn decals_paint_and_wet_the_ground_and_the_shapes() {
+    let mut scene = sunlit_shapes();
+    let paint = Decal {
+        position: WorldPosition::new(-0.9, 0.0, 0.6),
+        right: Vec3::new(0.8, 0.0, 0.6),
+        up: Vec3::new(0.6, 0.0, -0.8),
+        forward: -Vec3::UP,
+        half_extents_m: Vec3::new(0.7, 0.4, 0.2),
+        color: Vec3::new(0.1, 0.4, 0.9),
+        opacity: 0.8,
+        roughness: 0.2,
+        roughness_blend: 1.0,
+        sort_order: 1,
+        ..Default::default()
+    };
+    let under = Decal {
+        position: WorldPosition::new(-0.4, 0.0, 0.8),
+        color: Vec3::new(0.9, 0.7, 0.1),
+        opacity: 1.0,
+        sort_order: 0,
+        ..paint.clone()
+    };
+    let wet = Decal {
+        position: WorldPosition::new(1.2, 0.5, 0.4),
+        up: Vec3::FORWARD,
+        forward: -Vec3::UP,
+        half_extents_m: Vec3::new(0.9, 0.9, 0.8),
+        opacity: 0.0,
+        wetness_ratio: 1.0,
+        ..Default::default()
+    };
+    scene.decals = vec![paint, under, wet];
+    assert_draws(&scene, "decals.png");
 }

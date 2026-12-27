@@ -8,11 +8,13 @@ use plana_rhi::{BindResource, ComputePipeline, Gpu, ShaderEntry};
 use super::SharedGroups;
 use crate::draw_lists::DrawList;
 use crate::frustum::Frustum;
-use crate::gpu_types::CullPushConstants;
+use crate::gpu_types::{CULL_FILTER_WITHOUT_LIGHT_SOURCES, CullPushConstants};
 
 pub struct CullView {
     pub list: DrawList,
     pub frustum: Frustum,
+    /// Without the meshes that a local light shines from.
+    pub leaves_out_light_sources: bool,
 }
 
 pub struct Culling {
@@ -84,12 +86,16 @@ impl Culling {
         }
         pass.set_bind_group(3, &own, &[]);
         for view in views {
+            let mut filter_flags = view.list.cull_filter();
+            if view.leaves_out_light_sources {
+                filter_flags |= CULL_FILTER_WITHOUT_LIGHT_SOURCES;
+            }
             let constants = CullPushConstants {
                 frustum_planes: view.frustum.to_arrays(),
                 instance_count,
                 count_element_index: view.list.index(),
                 indirect_base_offset: self.first_draw(view.list),
-                filter_flags: view.list.cull_filter(),
+                filter_flags,
                 culling_enabled: u32::from(enabled),
             };
             pass.set_immediates(0, bytemuck::bytes_of(&constants));

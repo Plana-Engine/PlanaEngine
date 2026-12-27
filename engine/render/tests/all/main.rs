@@ -1,4 +1,7 @@
 mod camera;
+mod decals;
+mod light_clusters;
+mod local_shadows;
 mod pictures;
 mod sky;
 
