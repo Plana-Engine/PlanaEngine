@@ -138,6 +138,15 @@ pub fn set_category_level(category: &str, level: LevelFilter) {
     change_levels(|levels| _ = levels.1.insert(category.to_owned(), level));
 }
 
+/// The lowest level that is kept, and that of the categories with one of their own.
+pub fn levels() -> (LevelFilter, BTreeMap<String, LevelFilter>) {
+    LOGGER
+        .levels
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
 pub fn set_console(enabled: bool) {
     LOGGER.console.store(enabled, Ordering::Relaxed);
 }

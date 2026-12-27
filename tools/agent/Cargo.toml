@@ -1,0 +1,34 @@
+[package]
+name = "plana_agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap.workspace = true
+getrandom = "0.4"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+log.workspace = true
+plana_asset.workspace = true
+plana_core.workspace = true
+plana_platform.workspace = true
+plana_runtime.workspace = true
+plana_world.workspace = true
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+
+[dev-dependencies]
+plana_gameplay.workspace = true
+plana_navigation.workspace = true
+plana_physics.workspace = true
+tempfile.workspace = true
+third_person_sample = { path = "../../games/third_person_sample" }
+
+[lints]
+workspace = true
