@@ -2,6 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <format>
 #include <optional>
 #include <set>
 #include <string>
@@ -14,11 +15,13 @@
 #include "TestRuntimeConfig.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
+#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/games/showcase/LevelVariants.h"
 #include "plana/games/showcase/ShowcaseModule.h"
 #include "plana/games/showcase/ViewCamera.h"
 #include "plana/games/showcase/material_showcase/AgedUnits.h"
+#include "plana/games/showcase/toon_showcase/ToonStage.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
 #include "plana/games/showcase/ui_showcase/Roster.h"
@@ -91,6 +94,85 @@ TEST_CASE("Showcase: leaving the list of pages ends the game", "[showcase][game_
     Game.Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "showcase.quit"_id});
     REQUIRE(Game.Engine.StepFrame());
     CHECK(Game.Engine.GetPlatform().ShouldQuit());
+}
+
+TEST_CASE("Showcase: the toon level lights and films the character as chosen", "[showcase][game_project]") {
+    ShowcaseGame Game("game://scenes/toon.scene.json");
+    const world::World& World = Game.Engine.GetWorld();
+    const world::EntityId Camera = World.Find<ToonStageComponent>();
+    const world::EntityId Sun = World.Find<world::DirectionalLightComponent>();
+    REQUIRE(Camera.IsValid());
+    REQUIRE(Sun.IsValid());
+    const ToonStageComponent Stage = World.Get<ToonStageComponent>(Camera);
+
+    for (u32 Light = 0; Light < Stage.Lights.size(); ++Light) {
+        Game.Send({.Action = "toon_showcase.choose_light"_id, .Item = Light});
+        CHECK(Game.Shown<ToonStageResource>().Lights[Light].Current);
+        CHECK(World.Get<world::DirectionalLightComponent>(Sun).IlluminanceLux == Stage.Lights[Light].IlluminanceLux);
+        CHECK(World.Get<world::EnvironmentComponent>(Sun).SkyTexturePath == Stage.Lights[Light].SkyTexturePath);
+        CHECK(World.Get<world::ExposureComponent>(Camera).Ev100 == Stage.Lights[Light].Ev100);
+    }
+
+    const core::Quat Before = World.Get<world::TransformComponent>(Sun).Rotation;
+    Game.Send({.Action = "toon_showcase.turn_light"_id, .Value = {.Slider = 90.0f}});
+    const core::Quat After = World.Get<world::TransformComponent>(Sun).Rotation;
+    CHECK(glm::degrees(glm::angle(After * glm::inverse(Before))) == Catch::Approx(90.0f).margin(0.1f));
+    Game.Send({.Action = "toon_showcase.choose_light"_id, .Item = 0u});
+    CHECK(Game.Shown<ToonStageResource>().LightTurn == 0.0f);
+
+    const u32 Last = static_cast<u32>(Stage.Views.size()) - 1;
+    Game.Send({.Action = "toon_showcase.choose_view"_id, .Item = Last});
+    REQUIRE(Game.Engine.StepFrames(180) == 180u);
+    const auto& Filming = World.Get<ToonStageComponent>(Camera);
+    CHECK(glm::distance(Filming.Eye, Stage.Views[Last].Eye * Filming.ViewScale) < 0.01f);
+
+    for (u32 Mood = 0; Mood < Stage.Moods.size(); ++Mood) {
+        Game.Send({.Action = "toon_showcase.choose_mood"_id, .Item = Mood});
+        REQUIRE(Game.Engine.StepFrames(180) == 180u);
+        const render::RenderScene Scene = Game.Engine.BuildWorldRenderScene({.WaitForAssets = true});
+        const auto Face = std::ranges::find_if(Scene.Objects, &render::RenderObject::HasFaceFrame);
+        REQUIRE(Face != Scene.Objects.end());
+        CHECK(Face->EyeLook.PupilScale == Catch::Approx(Stage.Moods[Mood].PupilScale).margin(0.01f));
+        CHECK(Face->EyeLook.Catchlight == Catch::Approx(Stage.Moods[Mood].EyeCatchlightStrength).margin(0.01f));
+        CHECK(Face->EyeLook.Tremble == Catch::Approx(Stage.Moods[Mood].EyeTrembleStrength).margin(0.01f));
+    }
+
+    const world::EntityId Character = World.Find<anim::SkinnedMeshRuntimeComponent>();
+    std::vector<core::Mat4> LastPose;
+    for (u32 Pose = 0; Pose < Stage.Poses.size(); ++Pose) {
+        INFO(Stage.Poses[Pose].Name.GetText());
+        Game.Send({.Action = "toon_showcase.choose_pose"_id, .Item = Pose});
+        REQUIRE(Game.Engine.StepFrames(60) == 60u);
+        const std::vector<core::Mat4>& Now = World.Get<anim::SkinnedMeshRuntimeComponent>(Character).ModelSpaceMatrices;
+        CHECK(Now != LastPose);
+        LastPose = Now;
+    }
+}
+
+TEST_CASE("Showcase: every cooked character can stand in the toon level", "[showcase][game_project]") {
+    ShowcaseGame Game("game://scenes/toon.scene.json");
+    const world::World& World = Game.Engine.GetWorld();
+    REQUIRE(Game.Engine.StepFrames(2) == 2u);
+    const std::vector<ToonCharacterItem> Characters = Game.Shown<ToonStageResource>().Characters;
+    const auto Shown = [&] {
+        const world::EntityId Entity = World.Find<anim::SkinnedMeshComponent, world::MeshComponent>();
+        REQUIRE(Entity.IsValid());
+        return World.Get<world::MeshComponent>(Entity).MeshAssetPath.GetPath();
+    };
+    CHECK(Shown().contains("/toon_2a7."));
+    for (const char* Name : {"avatar_flora", "toon_2a7"}) {
+        const auto Item = std::ranges::find(Characters, Name, &ToonCharacterItem::Name);
+        REQUIRE(Item != Characters.end());
+        const auto Index = static_cast<u32>(Item - Characters.begin());
+        Game.Send({.Action = "toon_showcase.choose_character"_id, .Item = Index});
+        REQUIRE(Game.Engine.StepFrames(5) == 5u);
+        CHECK(Shown().contains(std::format("/{}.", Name)));
+        CHECK(Game.Shown<ToonStageResource>().Characters[Index].Current);
+        const world::EntityId Camera = World.Find<ToonStageComponent>();
+        const f32 Scale = World.Get<ToonStageComponent>(Camera).ViewScale;
+        INFO(Name << " " << Scale);
+        CHECK((std::string_view(Name) == "toon_2a7" ? std::abs(Scale - 1.0f) < 0.02f : Scale > 1.03f));
+    }
 }
 
 TEST_CASE("Showcase: a level with a day and a night scene switches between them", "[showcase][game_project]") {

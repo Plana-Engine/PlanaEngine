@@ -120,6 +120,8 @@ public:
     // Unknown when no asset manifest lists the key.
     [[nodiscard]] AssetKind GetCookedKind(std::string_view AssetKey) const;
     [[nodiscard]] const CookedModelEntry* FindCookedModel(std::string_view SourceLogicalPath) const;
+    // Models cooked with a mesh and a humanoid avatar, in order of their keys.
+    [[nodiscard]] std::vector<CookedModelEntry> ListHumanoidModels() const;
 
     [[nodiscard]] HumanoidAvatarPtr FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey);
     void RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar);

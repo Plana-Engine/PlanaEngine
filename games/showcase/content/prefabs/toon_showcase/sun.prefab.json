@@ -1,0 +1,59 @@
+{
+  "SchemaVersion": 5,
+  "SceneName": "sun_and_sky",
+  "Entities": [
+    {
+      "Name": "SunAndSky",
+      "Components": {
+        "Transform": {},
+        "DirectionalLight": {
+          "Color": [1.0, 0.96, 0.9],
+          "ContactShadowLengthM": 0.15,
+          "IlluminanceLux": 94000.0,
+          "ShadowMaxDistanceM": 40.0,
+          "ShadowNormalBiasM": 0.012
+        },
+        "Environment": {
+          "SkyLuminanceNits": 15000.0,
+          "SkyTexturePath": "game://materials/toon_showcase/sky_day/sky_day.hdr"
+        },
+        "Tag": {
+          "Tag": "Environment"
+        },
+        "Toon": {
+          "Eyes.LayersBlend": 1.0,
+          "Hair.BaseTint": [0.8, 0.74, 0.93],
+          "Hair.FirstShadeTint": [0.52, 0.45, 0.76],
+          "Hair.SecondShadeTint": [0.36, 0.3, 0.62],
+          "HairShine.FineStrandStrength": 0.35,
+          "HairShine.ShadeSphericalBlend": 0.65,
+          "HairShine.SphericalBlend": 0.85,
+          "HairShine.StrandSplit": 1.0,
+          "HairShine.Strength": 0.75,
+          "HairShine.ViewLockBlend": 0.45,
+          "Light.AmbientScale": 0.9,
+          "Light.FarSideShadowRatio": 0.62,
+          "Light.IndirectMaxSaturation": 0.48,
+          "Light.IndirectSkinSaturation": 0.5,
+          "Light.MaxRatio": 0.86,
+          "Light.ShadeSkyColorBlend": 0.75,
+          "Light.SkinWarmingRatio": 1.0,
+          "Rim.BlackSurfaceScale": 0.75,
+          "Rim.DarkStrength": 0.0,
+          "Rim.ShadowSideScale": 0.9,
+          "Rim.Strength": 1.9,
+          "Rim.WidthPixels": 3.2,
+          "Shine.FabricFiberRatio": 0.2,
+          "Shine.FabricRimDarkeningStrength": 0.15,
+          "Shine.FabricRoughnessLookBlend": 1.0,
+          "Shine.FabricSheenStrength": 0.6,
+          "Shine.MatCapShadowScale": 0.6,
+          "Shine.MatCapStrength": 1.0,
+          "Skin.FirstShadeTint": [0.9, 0.7, 0.7],
+          "Skin.SecondShadeTint": [0.72, 0.56, 0.7],
+          "SkinGlow.Strength": 0.12
+        }
+      }
+    }
+  ]
+}

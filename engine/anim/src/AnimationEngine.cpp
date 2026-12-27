@@ -1062,6 +1062,7 @@ void AnimationEngine::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<AnimationExternalDriveRequest>();
     TargetWorld.RegisterRequest<AnimationRagdollPoseRequest>();
     TargetWorld.RegisterMessage<AnimationNotifyMessage>();
+    TargetWorld.SetResource(CharacterModelsResource{});
 }
 
 void AnimationEngine::DropSharedCaches() {

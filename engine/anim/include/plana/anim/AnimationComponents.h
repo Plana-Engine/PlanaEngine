@@ -195,4 +195,18 @@ struct SpringBoneComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct CharacterModel {
+    core::MeshPath Mesh;
+    core::SkeletonPath Skeleton;
+    core::AvatarPath Avatar;
+};
+
+// Every cooked humanoid model in order of its path; the engine keeps it up to date, also after an import.
+struct CharacterModelsResource {
+    static constexpr bool IsEngineResource = true;
+
+    std::vector<CharacterModel> Models;
+    u64 AssetManifestRevision = 0;
+};
+
 }  // namespace plana::anim
