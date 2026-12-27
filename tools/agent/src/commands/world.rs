@@ -169,13 +169,12 @@ fn describe_resources(world: &World) -> Json {
 }
 
 fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
-    if params.world == "ui" {
-        return Err(Error::new(
-            ErrorCode::Refused,
-            "this runtime has not started its UI",
-        ));
-    }
-    let world = &commands.runtime().world;
+    let runtime = commands.runtime();
+    let world = if params.world == "ui" {
+        runtime.ui().world()
+    } else {
+        &runtime.world
+    };
     let required = find_pools(world, &params.with_components).context("WithComponents")?;
     let excluded = find_pools(world, &params.without_components).context("WithoutComponents")?;
     let shows_all = params.show_components == ["all"];

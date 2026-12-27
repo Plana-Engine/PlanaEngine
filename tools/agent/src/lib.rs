@@ -16,6 +16,7 @@ mod engine_handle;
 mod entity_links;
 mod image_sheet;
 pub mod json_rpc;
+pub mod launch;
 pub mod material_files;
 pub mod mcp;
 mod network;

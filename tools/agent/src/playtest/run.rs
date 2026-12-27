@@ -27,6 +27,9 @@ enum StepEnd {
     TimeIsUp,
 }
 
+/// Of the slowest, in the report.
+const MOST_SYSTEMS: usize = 5;
+
 struct Run<'a> {
     commands: &'a mut EditorCommands,
     source: EditSource,
@@ -50,31 +53,22 @@ impl Played {
     }
 }
 
-fn number_at(root: &Json, group: &str, key: &str) -> Json {
-    let number = root.get(group).get(key);
-    if number.is_null() {
-        Json::from(0.0)
-    } else {
-        number.clone()
-    }
-}
-
-fn describe_frame_budget(performance: &Json, frame_sec: Option<f64>) -> Json {
-    let frame = |key| number_at(performance, "FrameWallTimeMs", key);
-    let tick = |key| number_at(performance, "Ticks", key);
+fn describe_frame_budget(runtime: &Runtime) -> Json {
+    let times = runtime.frame_times();
+    let config = runtime.config();
     json_object! {
-        "TargetFrameMs": frame_sec.unwrap_or(0.0) * 1000.0,
-        "LongFrameThresholdMs": frame("LongFrameThresholdMs"),
-        "TimedFrames": frame("TimedFrames"),
-        "LongFrames": frame("LongFrames"),
-        "AverageFrameMs": frame("AvgMs"),
-        "P95FrameMs": frame("RecentP95Ms"),
-        "P99FrameMs": frame("RecentP99Ms"),
-        "MaxFrameMs": frame("MaxMs"),
-        "TickBudgetMs": tick("TickBudgetMs"),
-        "AverageTickMs": tick("AvgTickMs"),
-        "MaxTickMs": tick("MaxTickMs"),
-        "DroppedSimTimeSec": tick("DroppedSimTimeSec"),
+        "TargetFrameMs": config.fixed_frame_sec().unwrap_or_default() * 1000.0,
+        "LongFrameThresholdMs": runtime.long_frame_ms(),
+        "TimedFrames": times.frames.count,
+        "LongFrames": times.long_frames,
+        "AverageFrameMs": times.frames.average_ms(),
+        "P95FrameMs": times.recent_percentile_ms(0.95),
+        "P99FrameMs": times.recent_percentile_ms(0.99),
+        "MaxFrameMs": times.frames.max_ms,
+        "TickBudgetMs": config.tick_sec() * 1000.0,
+        "AverageTickMs": times.ticks.average_ms(),
+        "MaxTickMs": times.ticks.max_ms,
+        "DroppedSimTimeSec": runtime.stats().dropped_sec,
     }
 }
 
@@ -319,14 +313,9 @@ impl Run<'_> {
         if let Some(failure) = failure {
             report.set("Failure", failure);
         }
-        if let Ok(performance) = self.call("perf_inspect", &Json::object()) {
-            let frame_sec = self.commands.runtime().config().fixed_frame_sec();
-            report.set(
-                "FrameBudget",
-                describe_frame_budget(&performance, frame_sec),
-            );
-            report.set("Performance", performance);
-        }
+        let runtime = self.commands.runtime();
+        report.set("FrameBudget", describe_frame_budget(runtime));
+        report.set("Performance", runtime.inspect_performance(MOST_SYSTEMS));
         Played {
             report,
             frames: self.frames,

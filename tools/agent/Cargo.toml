@@ -14,6 +14,7 @@ doc = false
 
 [dependencies]
 base64 = "0.23"
+clap.workspace = true
 getrandom = "0.4"
 http = "1"
 http-body-util = "0.1"
@@ -37,10 +38,11 @@ tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 
 [dev-dependencies]
-flate2 = "1.1"
 first_person_sample = { path = "../../games/first_person_sample" }
+flate2 = "1.1"
 horror_sample = { path = "../../games/horror_sample" }
 plana_cooker.workspace = true
+plana_navigation.workspace = true
 plana_physics.workspace = true
 plana_playtest.workspace = true
 plana_rhi.workspace = true

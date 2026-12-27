@@ -86,7 +86,12 @@ impl RecordingMetadata {
         }
         let runtime = commands.runtime_mut();
         self.last_frame = runtime.capture_metadata();
-        let mut moment = json_object! { "AtSec": at_sec };
+        let times = runtime.frame_times();
+        let mut moment = json_object! {
+            "AtSec": at_sec,
+            "FrameMs": times.frames.last_ms,
+            "TickMs": times.ticks.last_ms,
+        };
         for key in MOMENT_KEYS {
             moment.set(key, self.last_frame.get(key).clone());
         }

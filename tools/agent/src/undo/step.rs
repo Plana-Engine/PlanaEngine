@@ -41,6 +41,8 @@ pub struct UndoStep {
 pub(super) struct EntityBefore {
     pub uuid: Uuid,
     pub done: Done,
+    /// Of a part of a prefab instance that the step spawned or removed.
+    pub prefab_local_uuid: Option<Uuid>,
     pub name: Option<String>,
     pub components: BTreeMap<String, ComponentBefore>,
 }
@@ -58,8 +60,6 @@ pub(super) struct RemovedEntity {
     pub whole: Json,
     /// Entities come back in this order, which is the one the Outliner shows.
     pub slot: u32,
-    /// Of a part of a prefab instance.
-    pub prefab_local_uuid: Option<Uuid>,
     pub at_runtime: bool,
 }
 
@@ -250,6 +250,7 @@ impl UndoStep {
             self.entities.push(EntityBefore {
                 uuid,
                 done: Done::Edited,
+                prefab_local_uuid: None,
                 name: None,
                 components: BTreeMap::new(),
             });
@@ -347,10 +348,10 @@ impl UndoStep {
             }
         }
         let instance = find_instance_of(world, entity).filter(|instance| instance.root != entity);
+        record.prefab_local_uuid = instance.and_then(|instance| instance.local_uuid);
         record.done = Done::Removed(Box::new(RemovedEntity {
             whole,
             slot: entity.index,
-            prefab_local_uuid: instance.and_then(|instance| instance.local_uuid),
             at_runtime: world.is_spawned_at_runtime(entity),
         }));
     }
@@ -362,6 +363,7 @@ impl UndoStep {
             self.entities.push(EntityBefore {
                 uuid,
                 done: Done::Spawned { at_runtime },
+                prefab_local_uuid: None,
                 name: None,
                 components: BTreeMap::new(),
             });

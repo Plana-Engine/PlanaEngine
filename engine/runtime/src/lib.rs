@@ -6,6 +6,7 @@ pub mod config;
 pub mod entity_bounds;
 pub mod input_log;
 mod interpolation;
+pub mod placement;
 mod player_settings;
 pub mod players;
 mod preview_stage;
