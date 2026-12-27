@@ -63,6 +63,13 @@ def renamed(text: str, name: str, display_name: str) -> str:
     return text.replace(TEMPLATE_DISPLAY_NAME, display_name)
 
 
+def sorted_systems(text: str) -> str:
+    """The reviewed order of the systems (tests/system_order.txt) as the test writes it: by name within each stage."""
+    systems = re.findall(r"^\S.*\n(?: .*\n)*", text, re.MULTILINE)
+    stages = list(dict.fromkeys(system.split(" ")[0] for system in systems))
+    return "".join(sorted(systems, key=lambda system: (stages.index(system.split(" ")[0]), system)))
+
+
 def create_game(games_root: Path, name: str, display_name: str) -> Path:
     """Copies games_root/template_3d to games_root/<name>, renamed; returns the new folder."""
     if not NAME_PATTERN.match(name) or name == TEMPLATE_NAME:
@@ -85,6 +92,8 @@ def create_game(games_root: Path, name: str, display_name: str) -> Path:
         text = renamed(source.read_text(encoding="utf-8"), name, shown_name)
         if relative.as_posix() == "plana_project.json":
             text = re.sub(r'"Description": ".*"', '"Description": ""', text)
+        if source.name == "system_order.txt":
+            text = sorted_systems(text)
         destination.write_text(text, encoding="utf-8", newline="\n")
     return target
 

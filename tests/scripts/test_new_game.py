@@ -40,6 +40,15 @@ class NewGameTest(unittest.TestCase):
         self.assertEqual(project["DisplayName"], "우주 경주")
         self.assertEqual(project["Description"], "")
 
+    def test_the_reviewed_order_of_the_systems_is_sorted_for_the_new_name(self):
+        target = new_game.create_game(self.games, "arena", "arena")
+        order = (target / "tests" / "system_order.txt").read_text(encoding="utf-8")
+        systems = [line for line in order.splitlines() if not line.startswith(" ")]
+        self.assertEqual(systems, sorted(systems))
+        self.assertIn("Input arena.spawn_players", systems)
+        template = (self.games / new_game.TEMPLATE_NAME / "tests" / "system_order.txt").read_text(encoding="utf-8")
+        self.assertEqual(new_game.sorted_systems(template), template)
+
     def test_a_display_name_with_quotes_stays_readable_json(self):
         display_name = 'The "Last" C:\\new Game'
         target = new_game.create_game(self.games, "space_race", display_name)

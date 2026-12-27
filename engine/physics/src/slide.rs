@@ -13,7 +13,7 @@ pub(crate) const GAP_M: Real = 0.02;
 const MIN_STEP_WIDTH_M: Real = 0.15;
 /// A shorter way is none.
 const STANDS_STILL_M: Real = 1e-5;
-/// Off what it hit, so that the next cast does not start in it.
+/// Off everything it touches, so that the next cast does not start in it.
 const NUDGE_M: Real = 1e-4;
 
 /// What the capsule hit on its way.
@@ -85,17 +85,14 @@ impl Slider<'_> {
                 continue;
             }
             touched.push(hit.normal1);
-            let mut nudge = hit.normal1;
             if is_steep {
                 // Along a wall, not up.
-                nudge = Vector::new(nudge.x, 0.0, nudge.z).normalize_or_zero();
-                touched.push(nudge);
+                let normal = Vector::new(hit.normal1.x, 0.0, hit.normal1.z);
+                touched.push(normal.normalize_or_zero());
             }
             // Apart, or running against a steep slope would hold the character up on it.
             let fall = Vector::Y * wanted.y;
-            rest = way_between(wanted - fall, &touched)
-                + way_between(fall, &touched)
-                + nudge * NUDGE_M;
+            rest = way_between(wanted - fall, &touched, NUDGE_M) + way_between(fall, &touched, 0.0);
         }
         if let Some(footing) = footing
             && place.y <= start.y
@@ -154,14 +151,14 @@ impl Slider<'_> {
     }
 }
 
-/// The way closest to the wanted one that goes into none of the surfaces with these normals.
-fn way_between(wanted: Vector, normals: &[Vector]) -> Vector {
+/// The way closest to the wanted one that goes into none of the surfaces with these normals, but so far off each.
+fn way_between(wanted: Vector, normals: &[Vector], off_m: Real) -> Vector {
     const ROUNDS: usize = 32;
     let mut pushes = vec![0.0; normals.len()];
     let mut way = wanted;
     for _ in 0..ROUNDS {
         for (push, normal) in pushes.iter_mut().zip(normals) {
-            let needed = Real::max(*push - way.dot(*normal), 0.0);
+            let needed = Real::max(*push + off_m - way.dot(*normal), 0.0);
             way += *normal * (needed - *push);
             *push = needed;
         }
@@ -172,6 +169,6 @@ fn way_between(wanted: Vector, normals: &[Vector]) -> Vector {
 /// How flat the ground is that several slopes make together, as the height of its normal: 1 in a pit, and in a ditch
 /// as flat as the ditch runs.
 pub(crate) fn flatness_of(normals: &[Vector]) -> Real {
-    let fall = way_between(-Vector::Y, normals);
+    let fall = way_between(-Vector::Y, normals, 0.0);
     (Vector::Y + fall).normalize_or_zero().y
 }
