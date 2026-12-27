@@ -1,4 +1,4 @@
-//! The C++ tests of `tests/net`, in Rust.
+//! The tests of `plana_net` as one program, which links faster than one for each file.
 
 mod connections;
 mod damaged_packets;

@@ -108,14 +108,13 @@ pub(crate) fn particles_step(
             playback: effect.playback,
             requested_bursts: u32::try_from(requested_bursts).unwrap_or(u32::MAX),
             played_sec: runtime.played_sec,
-            despawn: false,
         });
     }
     if let Some(spray) = spray {
         sources.extend(spray_sources(&spray));
     }
     let ParticleEngine { simulation, files } = &mut *engine;
-    simulation.step(
+    let ended = simulation.step(
         &mut instances,
         &mut sources,
         files.as_ref(),
@@ -126,7 +125,7 @@ pub(crate) fn particles_step(
         if let Some((_, _, _, _, runtime)) = effects.get_mut(entity) {
             runtime.played_sec = source.played_sec;
         }
-        if source.despawn {
+        if ended.contains(&source.entity) {
             commands.despawn(entity);
         }
     }

@@ -1,4 +1,4 @@
-//! The C++ tests of `tests/water`, in Rust.
+//! Tests of the waters of a small world with physics, ticked by hand.
 
 mod contacts;
 mod rivers;

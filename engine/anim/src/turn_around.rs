@@ -46,20 +46,38 @@ impl TurnAroundDescription {
     }
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct TurnAroundState {
-    pub active: bool,
-    pub clip_index: usize,
+#[derive(Clone, Copy, Debug, Default)]
+pub enum TurnAroundState {
+    #[default]
+    None,
+    Turning(Turn),
+    /// The walk that followed the last turn still goes on.
+    Ended {
+        since_sec: f32,
+    },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Turn {
+    pub clip: usize,
     pub clip_start_sec: f32,
     pub elapsed_sec: f32,
     pub start_yaw_rad: f32,
     pub turn_yaw_rad: f32,
-    pub since_end_sec: Option<f32>,
 }
 
 impl TurnAroundState {
+    pub fn turn(&self) -> Option<&Turn> {
+        match self {
+            Self::Turning(turn) => Some(turn),
+            _ => None,
+        }
+    }
+    pub fn is_turning(&self) -> bool {
+        self.turn().is_some()
+    }
     pub fn started_last_transition(&self) -> bool {
-        self.active || self.since_end_sec.is_some()
+        !matches!(self, Self::None)
     }
 }
 

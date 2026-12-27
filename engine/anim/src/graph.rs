@@ -49,22 +49,43 @@ pub struct StateClip {
     pub extract_root_motion: bool,
     pub on_finish_state: StringId,
     pub enter_half_life_sec: f32,
-    pub moving_clips: Vec<AnimationClipPath>,
+    /// The one whose feet fit best takes the place of the clip for a character that moves.
+    pub moving_clips: Vec<MovingStateClip>,
     pub moving_speed_mps: f32,
     pub fall_start_sec: f32,
-    pub air_clip_path: AnimationClipPath,
-    pub moving_air_clips: Vec<AnimationClipPath>,
-    pub air_start_sec: f32,
-    pub air_blend_sec: f32,
-    pub air_rise_speed_mps: f32,
-    pub air_fall_speed_mps: f32,
-    pub land_clip_path: AnimationClipPath,
-    pub moving_land_clips: Vec<AnimationClipPath>,
+    pub air: Option<AirPhase>,
+    pub landing: Option<LandingPhase>,
+}
+
+#[derive(Clone, Debug)]
+pub struct MovingStateClip {
+    pub clip_path: AnimationClipPath,
+    /// None plays the clip of the [`AirPhase`].
+    pub air_clip_path: Option<AnimationClipPath>,
+    /// None plays the clip of the [`LandingPhase`].
+    pub land_clip_path: Option<AnimationClipPath>,
+}
+
+/// The clip that a state blends in while the character is in the air. It shows the rise at its start and the fall at
+/// its end.
+#[derive(Clone, Debug)]
+pub struct AirPhase {
+    pub clip_path: AnimationClipPath,
+    pub start_sec: f32,
+    pub blend_sec: f32,
+    pub rise_speed_mps: f32,
+    pub fall_speed_mps: f32,
+}
+
+/// The clip that plays over the walk once a state ended on the ground.
+#[derive(Clone, Debug)]
+pub struct LandingPhase {
+    pub clip_path: AnimationClipPath,
     /// A character asked to go slower than this leaves the landing clip of a running jump early.
-    pub moving_land_min_speed_mps: f32,
-    pub moving_land_leave_sec: f32,
-    pub land_contact_sec: f32,
-    pub land_blend_out_sec: f32,
+    pub moving_min_speed_mps: f32,
+    pub moving_leave_sec: f32,
+    pub contact_sec: f32,
+    pub blend_out_sec: f32,
 }
 
 impl StateClip {
@@ -77,18 +98,8 @@ impl StateClip {
         moving_clips: Vec::new(),
         moving_speed_mps: 1.0,
         fall_start_sec: 0.0,
-        air_clip_path: AnimationClipPath::new(""),
-        moving_air_clips: Vec::new(),
-        air_start_sec: 0.0,
-        air_blend_sec: 0.1,
-        air_rise_speed_mps: 5.0,
-        air_fall_speed_mps: 6.0,
-        land_clip_path: AnimationClipPath::new(""),
-        moving_land_clips: Vec::new(),
-        moving_land_min_speed_mps: 0.0,
-        moving_land_leave_sec: 0.0,
-        land_contact_sec: 0.0,
-        land_blend_out_sec: 0.2,
+        air: None,
+        landing: None,
     };
 }
 
@@ -111,9 +122,20 @@ impl UpperBodyLayer {
     };
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MotionClip {
+    pub path: String,
+    /// Makes the search choose it less often.
+    pub cost: f32,
+    /// It plays only while the character is asked to face a yaw.
+    pub aims: bool,
+    /// It plays only while the way ahead turns.
+    pub turns: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct MotionMatchingDescription {
-    pub clips: Vec<String>,
+    pub clips: Vec<MotionClip>,
     pub variants: Vec<PlaybackVariant>,
     pub search_interval_sec: f32,
     pub min_cost_improvement: f32,
@@ -137,8 +159,6 @@ pub struct MotionMatchingDescription {
     pub gait_flight_also_runs: bool,
     pub min_remaining_sec: f32,
     pub activity_mismatch_cost: f32,
-    /// One cost for each of `clips`, or empty.
-    pub clip_costs: Vec<f32>,
     pub arrival: ArrivalRules,
     pub clip_moves_capsule: bool,
     pub steer_deg_per_sec: f32,
@@ -146,10 +166,6 @@ pub struct MotionMatchingDescription {
     pub max_speed_change_ratio: f32,
     /// Holds the share of its own turn that a standing turn clip may add to reach the asked facing.
     pub standing_steer_ratio: f32,
-    /// One flag for each of `clips`, or empty. An aim clip plays only while the character is asked to face a yaw.
-    pub aim_clips: Vec<bool>,
-    /// One flag for each of `clips`, or empty. A turn clip plays only while the way ahead turns.
-    pub turn_clips: Vec<bool>,
     pub turn_clip_min_deg: f32,
     pub steady_gait_blend: bool,
     pub steady_gait_hold_sec: f32,
@@ -188,15 +204,12 @@ impl Default for MotionMatchingDescription {
             gait_flight_also_runs: false,
             min_remaining_sec: 0.0,
             activity_mismatch_cost: 0.0,
-            clip_costs: Vec::new(),
             arrival: ArrivalRules::default(),
             clip_moves_capsule: false,
             steer_deg_per_sec: 90.0,
             min_steer_sec: 0.6,
             max_speed_change_ratio: 0.12,
             standing_steer_ratio: 0.5,
-            aim_clips: Vec::new(),
-            turn_clips: Vec::new(),
             turn_clip_min_deg: 90.0,
             steady_gait_blend: false,
             steady_gait_hold_sec: 0.3,
@@ -392,54 +405,71 @@ fn read_notify(reader: &Reader) -> Result<NotifyTrigger> {
 
 fn read_state(reader: &Reader) -> Result<StateClip> {
     const DEFAULT: StateClip = StateClip::DEFAULT;
-    let state = StateClip {
+    let mut state = StateClip {
         clip_path: reader.required("Clip")?,
         looping: reader.get_or("Looping", DEFAULT.looping)?,
         extract_root_motion: reader.get_or("ExtractRootMotion", DEFAULT.extract_root_motion)?,
         on_finish_state: reader.get_or_default("OnFinish")?,
         enter_half_life_sec: not_negative(reader, "EnterHalfLifeSec", DEFAULT.enter_half_life_sec)?,
-        moving_clips: reader.get_or_default("MovingClips")?,
+        moving_clips: Vec::new(),
         moving_speed_mps: reader.get_or("MovingSpeedMps", DEFAULT.moving_speed_mps)?,
         fall_start_sec: not_negative(reader, "FallStartSec", DEFAULT.fall_start_sec)?,
-
-        air_clip_path: reader.get_or_default("AirClip")?,
-        moving_air_clips: reader.get_or_default("MovingAirClips")?,
-        air_start_sec: not_negative(reader, "AirStartSec", DEFAULT.air_start_sec)?,
-        air_blend_sec: positive(reader, "AirBlendSec", DEFAULT.air_blend_sec)?,
-        air_rise_speed_mps: positive(reader, "AirRiseSpeedMps", DEFAULT.air_rise_speed_mps)?,
-        air_fall_speed_mps: positive(reader, "AirFallSpeedMps", DEFAULT.air_fall_speed_mps)?,
-
-        land_clip_path: reader.get_or_default("LandClip")?,
-        moving_land_clips: reader.get_or_default("MovingLandClips")?,
-        moving_land_min_speed_mps: not_negative(
-            reader,
-            "MovingLandMinSpeedMps",
-            DEFAULT.moving_land_min_speed_mps,
-        )?,
-        moving_land_leave_sec: not_negative(
-            reader,
-            "MovingLandLeaveSec",
-            DEFAULT.moving_land_leave_sec,
-        )?,
-        land_contact_sec: not_negative(reader, "LandContactSec", DEFAULT.land_contact_sec)?,
-        land_blend_out_sec: positive(reader, "LandBlendOutSec", DEFAULT.land_blend_out_sec)?,
+        air: read_air_phase(reader)?,
+        landing: read_landing_phase(reader)?,
     };
-    let fits = |main: &AnimationClipPath, moving: &[AnimationClipPath]| {
-        moving.is_empty() || (main.is_set() && moving.len() == state.moving_clips.len())
-    };
-    check(
-        reader,
-        "MovingAirClips",
-        fits(&state.air_clip_path, &state.moving_air_clips),
-        "needs AirClip and one entry for each of MovingClips",
-    )?;
-    check(
-        reader,
-        "MovingLandClips",
-        fits(&state.land_clip_path, &state.moving_land_clips),
-        "needs LandClip and one entry for each of MovingClips",
-    )?;
+    let moving: Vec<AnimationClipPath> = reader.get_or_default("MovingClips")?;
+    let count = moving.len();
+    let has_air = state.air.is_some();
+    let mut air = read_moving_phase(reader, "MovingAirClips", "AirClip", has_air, count)?;
+    let has_landing = state.landing.is_some();
+    let mut land = read_moving_phase(reader, "MovingLandClips", "LandClip", has_landing, count)?;
+    state.moving_clips = moving
+        .into_iter()
+        .map(|clip_path| MovingStateClip {
+            clip_path,
+            air_clip_path: air.next(),
+            land_clip_path: land.next(),
+        })
+        .collect();
     Ok(state)
+}
+
+fn read_air_phase(reader: &Reader) -> Result<Option<AirPhase>> {
+    let phase = AirPhase {
+        clip_path: reader.get_or_default("AirClip")?,
+        start_sec: not_negative(reader, "AirStartSec", 0.0)?,
+        blend_sec: positive(reader, "AirBlendSec", 0.1)?,
+        rise_speed_mps: positive(reader, "AirRiseSpeedMps", 5.0)?,
+        fall_speed_mps: positive(reader, "AirFallSpeedMps", 6.0)?,
+    };
+    Ok(Some(phase).filter(|phase| phase.clip_path.is_set()))
+}
+
+fn read_landing_phase(reader: &Reader) -> Result<Option<LandingPhase>> {
+    let phase = LandingPhase {
+        clip_path: reader.get_or_default("LandClip")?,
+        moving_min_speed_mps: not_negative(reader, "MovingLandMinSpeedMps", 0.0)?,
+        moving_leave_sec: not_negative(reader, "MovingLandLeaveSec", 0.0)?,
+        contact_sec: not_negative(reader, "LandContactSec", 0.0)?,
+        blend_out_sec: positive(reader, "LandBlendOutSec", 0.2)?,
+    };
+    Ok(Some(phase).filter(|phase| phase.clip_path.is_set()))
+}
+
+/// The clips of a phase for each of `MovingClips`, or none.
+fn read_moving_phase(
+    reader: &Reader,
+    key: &str,
+    phase_key: &str,
+    has_phase: bool,
+    count: usize,
+) -> Result<impl Iterator<Item = AnimationClipPath> + use<>> {
+    let paths: Vec<AnimationClipPath> = reader.get_or_default(key)?;
+    if !paths.is_empty() && !(has_phase && paths.len() == count) {
+        let reason = format!("needs {phase_key} and one entry for each of MovingClips");
+        return Err(reader.error(key, reason));
+    }
+    Ok(paths.into_iter())
 }
 
 fn read_upper_body_layer(reader: &Reader) -> Result<UpperBodyLayer> {
@@ -453,15 +483,12 @@ fn read_upper_body_layer(reader: &Reader) -> Result<UpperBodyLayer> {
     })
 }
 
-/// A flag for each of `clips` that says whether the list at `key` names it, or nothing without a list.
-fn read_clip_flags(reader: &Reader, key: &str, clips: &[String]) -> Result<Vec<bool>> {
+/// The clips that the list at `key` names.
+fn read_named_clips(reader: &Reader, key: &str, clips: &[String]) -> Result<Vec<String>> {
     let named: Vec<String> = reader.get_or_default(key)?;
     let are_known = named.iter().all(|clip| clips.contains(clip));
     check(reader, key, are_known, "every clip must also be in Clips")?;
-    if named.is_empty() {
-        return Ok(Vec::new());
-    }
-    Ok(clips.iter().map(|clip| named.contains(clip)).collect())
+    Ok(named)
 }
 
 fn read_clip_costs(costs: &Reader, clips: &[String]) -> Result<Vec<f32>> {
@@ -472,25 +499,36 @@ fn read_clip_costs(costs: &Reader, clips: &[String]) -> Result<Vec<f32>> {
     clips.iter().map(cost).collect()
 }
 
-fn read_motion_matching(reader: &Reader) -> Result<MotionMatchingDescription> {
-    let default = MotionMatchingDescription::default();
-    let number = |key, default| not_negative(reader, key, default);
-    let clips: Vec<String> = reader.get_or_default("Clips")?;
-    let aim_clips = read_clip_flags(reader, "AimClips", &clips)?;
+fn read_motion_clips(reader: &Reader) -> Result<Vec<MotionClip>> {
+    let paths: Vec<String> = reader.get_or_default("Clips")?;
+    let aims = read_named_clips(reader, "AimClips", &paths)?;
+    let has_other = aims.is_empty() || paths.iter().any(|path| !aims.contains(path));
     check(
         reader,
         "AimClips",
-        aim_clips.is_empty() || aim_clips.contains(&false),
+        has_other,
         "Clips needs one that is not an aim clip",
     )?;
+    let turns = read_named_clips(reader, "TurnClips", &paths)?;
+    let costs = reader.object("ClipCosts", |costs| read_clip_costs(costs, &paths))?;
+    let costs = costs.unwrap_or_else(|| vec![0.0; paths.len()]);
+    let clips = paths.into_iter().zip(costs);
+    Ok(clips
+        .map(|(path, cost)| MotionClip {
+            cost,
+            aims: aims.contains(&path),
+            turns: turns.contains(&path),
+            path,
+        })
+        .collect())
+}
+
+fn read_motion_matching(reader: &Reader) -> Result<MotionMatchingDescription> {
+    let default = MotionMatchingDescription::default();
+    let number = |key, default| not_negative(reader, key, default);
     let (weights, activities, arrival) = (&default.weights, &default.activities, &default.arrival);
     Ok(MotionMatchingDescription {
-        turn_clips: read_clip_flags(reader, "TurnClips", &clips)?,
-        aim_clips,
-        clip_costs: reader
-            .object("ClipCosts", |costs| read_clip_costs(costs, &clips))?
-            .unwrap_or_default(),
-        clips,
+        clips: read_motion_clips(reader)?,
         clip_moves_capsule: reader.get_or("ClipMovesCapsule", default.clip_moves_capsule)?,
         min_steer_sec: positive(reader, "MinSteerSec", default.min_steer_sec)?,
         max_speed_change_ratio: fraction(
