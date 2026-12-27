@@ -84,6 +84,14 @@ public extension GpuSceneGlobals {
     public float GetLocalValueKeep() { return ToonSeeThroughParams.w; }
     public float GetFabricSheenStrength() { return ToonFabricParams.x; }
     public float GetFabricRimDarkening() { return ToonFabricParams.y; }
+    public float GetFabricFiberRatio() { return ToonFabricParams.w; }
+    public float GetHairSpecularStrandSplit() { return ToonEyeParams.w; }
+    public float GetRimBlackSurfaceScale() { return ToonSpecularParams.w; }
+    public float GetSkinCoolLightWarmingRatio() { return ToonSurfaceParams.x; }
+    public float GetFabricRoughnessLookBlend() { return ToonSurfaceParams.y; }
+    public float GetHairFineStrandStrength() { return ToonSurfaceParams.z; }
+    public float GetEyeLayersBlend() { return ToonSurfaceParams.w; }
+    public float GetHairSphericalNormalBlend() { return ToonFabricParams.z; }
 }
 
 public struct GpuExtraVertex {

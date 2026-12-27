@@ -55,6 +55,104 @@ RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
         "SpineConeDeg": "SpineSwingLimitDeg",
     },
     "RigidBody": {"GravityFactor": "GravityScale"},
+    "Toon": {
+        "Shading.DirectLightScale": "Light.DirectScale",
+        "Shading.AmbientScale": "Light.AmbientScale",
+        "Shading.LightMaxRatio": "Light.MaxRatio",
+        "Shading.IblFlattenBlend": "Light.IblFlattenBlend",
+        "Shading.MinShadowLightRatio": "Light.MinShadowRatio",
+        "Shading.IndirectCameraPullBlend": "Light.IndirectCameraPullBlend",
+        "Shading.IndirectHeadSphericalBlend": "Light.IndirectHeadSphericalBlend",
+        "Shading.IndirectMaxSaturation": "Light.IndirectMaxSaturation",
+        "Shading.IndirectSkinSaturation": "Light.IndirectSkinSaturation",
+        "Shading.IndirectMinValueRatio": "Light.IndirectMinValueRatio",
+        "Shading.IndirectMaxValueRatio": "Light.IndirectMaxValueRatio",
+        "Shading.ShadowCoolTint": None,
+        "Shading.ShadowCoolBlend": None,
+        "Shading.ScreenAoStrength": "Light.ScreenAoStrength",
+        "Shading.LocalLightValuePreserveBlend": "Light.LocalValuePreserveBlend",
+        "Shading.SssTint": "SkinGlow.Tint",
+        "Shading.SssStrength": "SkinGlow.Strength",
+        "Shading.RimEnabled": "Rim.Enabled",
+        "Shading.RimColor": "Rim.Color",
+        "Shading.RimStrength": "Rim.Strength",
+        "Shading.RimWidthPixels": "Rim.WidthPixels",
+        "Shading.RimDepthThresholdM": "Rim.DepthThresholdM",
+        "Shading.RimShadowSideScale": "Rim.ShadowSideScale",
+        "Shading.RimLightFacingBlend": "Rim.LightFacingBlend",
+        "Shading.RimFresnelExponent": "Rim.FresnelExponent",
+        "Shading.RimDarkStrength": "Rim.DarkStrength",
+        "Shading.FaceSdfSoftnessRatio": "Face.SdfSoftnessRatio",
+        "Shading.FaceSphericalNormalBlend": "Face.SphericalNormalBlend",
+        "Shading.FaceCenterHeightM": "Face.CenterHeightM",
+        "Shading.FaceRadiusM": "Face.RadiusM",
+        "Shading.FaceNoseLineStrength": "Face.NoseLineStrength",
+        "Shading.HairShadowEnabled": "BangsShadow.Enabled",
+        "Shading.HairShadowOffsetPixels": "BangsShadow.OffsetPixels",
+        "Shading.HairShadowStrength": "BangsShadow.Strength",
+        "Shading.HairShadowMaxDepthM": "BangsShadow.MaxDepthM",
+        "Shading.HairSpecularStrength": "HairShine.Strength",
+        "Shading.HairSpecularExponent": "HairShine.Exponent",
+        "Shading.HairSpecularShiftRatio": "HairShine.ShiftRatio",
+        "Shading.HairSphericalBlend": "HairShine.SphericalBlend",
+        "Shading.HairSecondaryStrength": "HairShine.SecondaryStrength",
+        "Shading.HairSecondaryExponent": "HairShine.SecondaryExponent",
+        "Shading.HairSecondaryShiftRatio": "HairShine.SecondaryShiftRatio",
+        "Shading.HairViewLockBlend": "HairShine.ViewLockBlend",
+        "Shading.EyeParallaxDepthUv": "Eyes.ParallaxDepthUv",
+        "Shading.EyeHighlightStrength": "Eyes.HighlightStrength",
+        "Shading.EyeHighlightExponent": "Eyes.HighlightExponent",
+        "Shading.EyeAlwaysLitRatio": "Eyes.AlwaysLitRatio",
+        "Shading.SeeThroughEnabled": "EyesThroughHair.Enabled",
+        "Shading.SeeThroughBrowOpacity": "EyesThroughHair.BrowOpacity",
+        "Shading.SeeThroughEyeOpacity": "EyesThroughHair.EyeOpacity",
+        "Shading.SeeThroughMaxDepthM": "EyesThroughHair.MaxDepthM",
+        "Shading.SeeThroughHorizontalAngleDeg": "EyesThroughHair.HorizontalAngleDeg",
+        "Shading.SeeThroughVerticalAngleDeg": "EyesThroughHair.VerticalAngleDeg",
+        "Shading.SpecularStrength": "Shine.SpecularStrength",
+        "Shading.MatCapStrength": "Shine.MatCapStrength",
+        "Shading.MatCapShadowScale": "Shine.MatCapShadowScale",
+        "Shading.FabricSheenStrength": "Shine.FabricSheenStrength",
+        "Shading.FabricRimDarkeningStrength": "Shine.FabricRimDarkeningStrength",
+        "Shading.OutlineEnabled": "Outline.Enabled",
+        "Shading.OutlineWidthPixels": "Outline.WidthPixels",
+        "Shading.OutlineMaxWidthM": "Outline.MaxWidthM",
+        "Shading.OutlineFadeStartM": "Outline.FadeStartM",
+        "Shading.OutlineFadeLengthM": "Outline.FadeLengthM",
+        "Shading.OutlineDepthBiasNdc": "Outline.DepthBiasNdc",
+        "Shading.OutlineFlattenViewZBlend": "Outline.FlattenViewZBlend",
+        "Shading.OutlineDarkTint": "Outline.Tint",
+        "RampDefault.ShadowThresholdRatio": "Other.FirstShadeAmountRatio",
+        "RampDefault.ShadowSoftnessRatio": "Other.FirstShadeSoftnessRatio",
+        "RampDefault.DeepShadowThresholdRatio": "Other.SecondShadeAmountRatio",
+        "RampDefault.DeepShadowSoftnessRatio": "Other.SecondShadeSoftnessRatio",
+        "RampDefault.ShadowTint": "Other.FirstShadeTint",
+        "RampDefault.DeepShadowTint": "Other.SecondShadeTint",
+        "RampSkin.ShadowThresholdRatio": "Skin.FirstShadeAmountRatio",
+        "RampSkin.ShadowSoftnessRatio": "Skin.FirstShadeSoftnessRatio",
+        "RampSkin.DeepShadowThresholdRatio": "Skin.SecondShadeAmountRatio",
+        "RampSkin.DeepShadowSoftnessRatio": "Skin.SecondShadeSoftnessRatio",
+        "RampSkin.ShadowTint": "Skin.FirstShadeTint",
+        "RampSkin.DeepShadowTint": "Skin.SecondShadeTint",
+        "RampHair.ShadowThresholdRatio": "Hair.FirstShadeAmountRatio",
+        "RampHair.ShadowSoftnessRatio": "Hair.FirstShadeSoftnessRatio",
+        "RampHair.DeepShadowThresholdRatio": "Hair.SecondShadeAmountRatio",
+        "RampHair.DeepShadowSoftnessRatio": "Hair.SecondShadeSoftnessRatio",
+        "RampHair.ShadowTint": "Hair.FirstShadeTint",
+        "RampHair.DeepShadowTint": "Hair.SecondShadeTint",
+        "RampCloth.ShadowThresholdRatio": "Cloth.FirstShadeAmountRatio",
+        "RampCloth.ShadowSoftnessRatio": "Cloth.FirstShadeSoftnessRatio",
+        "RampCloth.DeepShadowThresholdRatio": "Cloth.SecondShadeAmountRatio",
+        "RampCloth.DeepShadowSoftnessRatio": "Cloth.SecondShadeSoftnessRatio",
+        "RampCloth.ShadowTint": "Cloth.FirstShadeTint",
+        "RampCloth.DeepShadowTint": "Cloth.SecondShadeTint",
+        "RampMetal.ShadowThresholdRatio": "Metal.FirstShadeAmountRatio",
+        "RampMetal.ShadowSoftnessRatio": "Metal.FirstShadeSoftnessRatio",
+        "RampMetal.DeepShadowThresholdRatio": "Metal.SecondShadeAmountRatio",
+        "RampMetal.DeepShadowSoftnessRatio": "Metal.SecondShadeSoftnessRatio",
+        "RampMetal.ShadowTint": "Metal.FirstShadeTint",
+        "RampMetal.DeepShadowTint": "Metal.SecondShadeTint",
+    },
     "UiAnimation": {"PlayCount": "ReplayTrigger"},
 }
 
@@ -139,6 +237,15 @@ def migrate_input_bindings(bindings: dict) -> None:
             for name in ("move_axis_x", "move_axis_y", "left_trigger", "right_trigger", "left_stick_x", "left_stick_y"):
                 if axis.pop(f"use_{name}", False):
                     axis.setdefault("sources", []).append(name.title().replace("_", ""))
+
+
+def migrate_cook_sidecar(sidecar: dict) -> None:
+    """The four numbers of 'ToonParams' became fields of their own."""
+    names = ("OutlineWidthScale", "RimScale", "SpecularScale", "ShadowScale")
+    for rule in sidecar.get("Materials", []):
+        for name, value in zip(names, rule.pop("ToonParams", []), strict=False):
+            if value != 1.0:
+                rule.setdefault(name, value)
 
 
 # Values under these keys are maps whose keys are names a person chose (a state, a style, a bone), not C++ names.
@@ -340,6 +447,8 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     if path.name.endswith((".scene.json", ".prefab.json")):
         for step in STEPS:
             step(scene)
+    elif path.name.endswith(SIDECAR_SUFFIX):
+        migrate_cook_sidecar(scene)
     scene = name_files_with_extension(scene, contents_of(path))
     if json.dumps(scene, sort_keys=True) == before:
         return False

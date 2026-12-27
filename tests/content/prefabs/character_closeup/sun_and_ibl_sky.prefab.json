@@ -22,9 +22,9 @@
           "Tag": "Environment"
         },
         "Toon": {
-          "Shading.HairShadowOffsetPixels": 9.0,
-          "Shading.OutlineWidthPixels": 2.0,
-          "Shading.RimStrength": 0.45
+          "BangsShadow.OffsetPixels": 9.0,
+          "Outline.WidthPixels": 2.0,
+          "Rim.Strength": 0.45
         }
       }
     }

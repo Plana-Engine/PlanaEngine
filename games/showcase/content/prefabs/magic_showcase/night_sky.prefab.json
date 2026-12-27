@@ -36,8 +36,8 @@
           "Tag": "Environment"
         },
         "Toon": {
-          "Shading.AmbientScale": 0.6,
-          "Shading.LightMaxRatio": 0.33
+          "Light.AmbientScale": 0.6,
+          "Light.MaxRatio": 0.33
         }
       }
     }
