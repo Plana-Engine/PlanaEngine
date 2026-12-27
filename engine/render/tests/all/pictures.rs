@@ -212,7 +212,7 @@ pub fn solid_box(center: WorldPosition, size: Vec3, material: &str) -> SceneObje
     object_of(material, BuiltinMesh::Box, placement)
 }
 
-/// Holds the material in memory for as long as the lease lives.
+/// For tests that draw the same few materials in many scenes: only one test at a time may use the key.
 pub fn add_material(assets: &AssetManager, key: &str, record: MaterialRecord) -> Lease<Material> {
     let material = Material {
         record,

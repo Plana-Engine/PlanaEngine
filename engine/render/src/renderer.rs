@@ -336,6 +336,10 @@ impl Renderer {
         if self.last_frame.is_some_and(is_other_shot) {
             self.forget_last_frame();
         }
+        let anisotropy = scene.post_process.texture_max_anisotropy.clamp(1, 16);
+        if self.gpu.set_material_anisotropy(anisotropy as u16) {
+            self.assets.textures.forget_group();
+        }
         let gpu = &self.gpu;
         let mut encoder = gpu
             .device
@@ -533,6 +537,7 @@ impl Renderer {
         globals.has_sun_visibility = u32::from(traces_sun);
         globals.has_rect_light_diffuse = u32::from(traces_rect_lights);
         globals.has_gi_lookup = u32::from(looks_up_gi);
+        globals.has_prepass_depth = 1;
         let has_occlusion = ScreenOcclusion::is_wanted(scene);
         globals.has_screen_occlusion = u32::from(has_occlusion);
         globals.has_screen_reflection = u32::from(reflected_picture.is_some());

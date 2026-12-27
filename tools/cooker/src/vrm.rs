@@ -515,16 +515,19 @@ fn map_explicit_bones(
     }
 }
 
+pub fn find_bound_mesh(bind: &RawMorphBind, node_to_mesh: &[Option<usize>]) -> Option<usize> {
+    match bind.owner {
+        MorphOwner::Mesh(mesh) => Some(mesh),
+        MorphOwner::Node(node) => *node_to_mesh.get(node)?,
+    }
+}
+
 fn cook_morph_bind(
     raw: &RawMorphBind,
     meshes: &[CookedGltfMesh],
     node_to_mesh: &[Option<usize>],
 ) -> Option<MorphBind> {
-    let mesh_index = match raw.owner {
-        MorphOwner::Mesh(mesh) => mesh,
-        MorphOwner::Node(node) => (*node_to_mesh.get(node)?)?,
-    };
-    let mesh = meshes.get(mesh_index)?;
+    let mesh = meshes.get(find_bound_mesh(raw, node_to_mesh)?)?;
     let mesh_path = mesh.logical_path.clone()?;
     let morph_name = if mesh.morph_names.is_empty() {
         String::new()

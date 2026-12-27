@@ -104,7 +104,7 @@ fn patched<T: Reflect>(fields: &Json) -> T {
 /// "world" has only the types of that module, "ported" those of every module that is ported, a game also its own.
 fn register(world: &mut World, module: &str, files: &Rc<dyn Files>) {
     if module != "world" {
-        ported::register(world, files);
+        ported::register(world, files, module);
     }
     game_components::register(world, module);
 }

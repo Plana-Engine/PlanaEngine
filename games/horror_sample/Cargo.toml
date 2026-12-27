@@ -5,9 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[lib]
+crate-type = ["rlib", "dylib"]
+
 [dependencies]
 plana_ai.workspace = true
 plana_core.workspace = true
+plana_engine_library.workspace = true
 plana_gameplay.workspace = true
 plana_navigation.workspace = true
 plana_physics.workspace = true

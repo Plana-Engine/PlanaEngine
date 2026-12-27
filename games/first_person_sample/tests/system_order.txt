@@ -1,0 +1,16 @@
+Input first_person_sample.apply_player_character_input
+    <- first_person_sample.spawn_players (reads Player)
+Input first_person_sample.spawn_players
+Input gameplay.end_player_joins
+    <- first_person_sample.spawn_players (before in first_person_sample.spawn_players)
+PrePhysics first_person_sample.fire_projectiles
+    <- gameplay.step_kinematic_movers (reads Transform)
+PrePhysics first_person_sample.hide_own_body
+    <- gameplay.step_kinematic_movers (reads Transform)
+PrePhysics first_person_sample.launch_projectiles
+    <- first_person_sample.fire_projectiles (after in first_person_sample.launch_projectiles)
+PrePhysics first_person_sample.show_first_person_models
+    <- first_person_sample.launch_projectiles (reads ProjectileLauncher)
+PostPhysics first_person_sample.record_projectile_hits
+PostPhysics first_person_sample.show_impacts
+    <- first_person_sample.record_projectile_hits (after in first_person_sample.show_impacts)

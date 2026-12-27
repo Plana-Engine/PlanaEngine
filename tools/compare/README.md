@@ -4,7 +4,7 @@
 `compare.py` gives both the same input and reports every difference.
 
 ```
-git worktree add ../PlanaEngine.worktrees/cpp <reference commit>         # the C++ engine, built as headless-debug
+git worktree add ../PlanaEngine.worktrees/cpp 57eff3a1                    # the last C++ engine, built as headless-debug
 python3 -B tools/compare/build_cpp.py <that checkout>                       # its program: scratch/compare/oracle
 python3 -B tools/compare/compare.py --cpp <that checkout> types             # what every component type says of itself
 python3 -B tools/compare/compare.py --cpp <that checkout> content           # every scene and prefab of the engine and the games
