@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use half::f16;
 use image::codecs::hdr::HdrDecoder;
 use image::{DynamicImage, ImageDecoder, Limits};
 use rayon::prelude::*;
@@ -87,21 +88,10 @@ fn linear_to_unorm_byte(value: f32) -> u8 {
     whole + u8::from(scaled - f32::from(whole) >= 0.5)
 }
 
-fn float32_to_float16(value: f32) -> u16 {
-    if value.is_nan() {
-        return 0;
-    }
-    let bits = value.to_bits();
-    let sign = (bits >> 16) & 0x8000;
-    let exponent = ((bits >> 23) & 0xFF) as i32 - 127 + 15;
-    let mantissa = bits & 0x007F_FFFF;
-    let half = match exponent {
-        ..-10 => sign,
-        -10..=0 => sign | (((mantissa | 0x0080_0000) >> (1 - exponent)) >> 13),
-        1..31 => sign | ((exponent as u32) << 10) | (mantissa >> 13),
-        31.. => sign | 0x7BFF,
-    };
-    half as u16
+fn to_half(value: f32) -> f16 {
+    // A pixel that is not a number is black, and one past the largest half does not become infinite.
+    let value = if value.is_nan() { 0.0 } else { value };
+    f16::from_f32(value.clamp(f16::MIN.into(), f16::MAX.into()))
 }
 
 #[derive(Clone, Copy)]
@@ -449,7 +439,7 @@ fn encode_hdr_mips(image: &DecodedImage, mip_levels: u32) -> Vec<EncodedMip> {
     for level in 1..=mip_levels {
         let bytes = pixels
             .iter()
-            .flat_map(|&value| float32_to_float16(value).to_le_bytes())
+            .flat_map(|&value| to_half(value).to_le_bytes())
             .collect();
         mips.push(EncodedMip { size, bytes });
         if level < mip_levels {

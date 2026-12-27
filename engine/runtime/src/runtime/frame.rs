@@ -92,6 +92,12 @@ impl Runtime {
         if self.is_minimized() {
             std::thread::sleep(Duration::from_millis(8));
         }
+        let has_focus = self.platform.has_window_focus();
+        if has_focus && !std::mem::replace(&mut self.had_focus, has_focus) {
+            // A person who plugs headphones in comes back to the window after that.
+            self.open_speaker_again();
+        }
+        self.had_focus = has_focus;
         self.world.apply_commands();
         self.end_preview_before_play();
         let mut input = self.read_frame_input(&devices);
@@ -110,6 +116,7 @@ impl Runtime {
         });
         self.put_input_into_drawn_camera(&input, ticks.alpha);
         self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
+        self.update_ui(span.sec);
 
         self.stats.frames += 1;
         if self.stats.frames > self.config.timing_warmup_frames {
@@ -151,7 +158,10 @@ impl Runtime {
                 }
             }
             None => FrameSpan {
-                sec: self.pace.pacer.advance(measured.as_secs_f64()),
+                sec: self
+                    .pace
+                    .pacer
+                    .advance(measured.as_secs_f64() * self.speaker_pace()),
                 deterministic: false,
             },
         }
@@ -269,7 +279,7 @@ impl Runtime {
             .resource::<GameState>()
             .is_some_and(GameState::is_paused)
     }
-    fn is_in_any_pause(&self) -> bool {
+    pub(super) fn is_in_any_pause(&self) -> bool {
         self.simulation.paused || self.is_paused_by_game()
     }
 

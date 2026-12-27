@@ -13,3 +13,4 @@ mod preview_stage;
 pub mod recording;
 pub mod runtime;
 pub mod sequences;
+pub mod sounds;

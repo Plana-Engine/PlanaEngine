@@ -43,6 +43,7 @@ impl Runtime {
             "Ticks": ticks,
             "CpuStagesMs": self.times.describe_stages(),
             "SystemsMs": describe_systems(&self.systems, most_systems),
+            "Assets": json_object! { "PendingAsyncLoads": self.assets.loading_count() },
             "World": json_object! {
                 "AliveEntities": self.world.entities().count(),
                 "HotReloadEvents": self.stats.files_reloaded,

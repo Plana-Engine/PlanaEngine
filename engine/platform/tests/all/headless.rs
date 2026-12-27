@@ -1,6 +1,8 @@
 use plana_core::error::ErrorCode;
 use plana_platform::input::{InputFrame, KeyCode, TextEdit, TextInputFrame};
-use plana_platform::platform::{Platform, PlatformConfig, TextInputState, encode_bmp_rgb24};
+use plana_platform::platform::{
+    Platform, PlatformConfig, TextInputArea, TextInputState, encode_bmp_rgb24,
+};
 
 use crate::holding;
 
@@ -94,8 +96,8 @@ fn what_follows_enter_waits_for_the_next_frame() {
     let mut platform = headless();
     platform.inject_text_input("lost while no field takes text");
     platform.set_text_input(&TextInputState {
-        on: true,
-        ..Default::default()
+        area: Some(TextInputArea::default()),
+        ..TextInputState::default()
     });
     platform.inject_text_input("a");
     platform.inject_text_input("b");

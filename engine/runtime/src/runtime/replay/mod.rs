@@ -29,6 +29,7 @@ use super::Runtime;
 use crate::input_log::ActionSpan;
 use crate::players::LocalPersons;
 use crate::recording::{AtTick, OutsideChange, PlayRecording, unreplayable_changes_to_json};
+use crate::sounds::{Release, release_sounds};
 
 const MAX_RECORDING_SEC: f64 = 3600.0;
 const MAX_UNREPLAYABLE_CHANGES: usize = 64;
@@ -413,6 +414,7 @@ impl Runtime {
             self.local_persons = live_persons;
         })
         .context("replay file: StartScene with StartInstanceEdits")?;
+        release_sounds(&mut self.world, Release::AllSounds);
         self.platform
             .set_local_player_count(start.local_players as usize);
         self.loaded_save.clone_from(&start.save);
@@ -428,7 +430,7 @@ impl Runtime {
                 warnings.push(format!("tuning '{name}' was not restored: {problem}"));
             }
         }
-        self.open_screens.clone_from(&start.ui_screens);
+        self.restore_screens(&start.ui_screens)?;
         if let Some(state) = self.world.resource_mut::<GameState>() {
             state.go_on_in(start.game_state, start.game_pause);
         }

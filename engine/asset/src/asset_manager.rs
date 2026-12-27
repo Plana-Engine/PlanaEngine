@@ -385,6 +385,11 @@ impl AssetManager {
         }
     }
 
+    /// Assets that load in the background now.
+    pub fn loading_count(&self) -> usize {
+        self.state().tables.count_loading()
+    }
+
     pub fn inspect(&self) -> Json {
         let state = self.state();
         let mut report = json_object! {

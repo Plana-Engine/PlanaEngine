@@ -20,6 +20,7 @@ use crate::config::InputRecording;
 use crate::recording::{OutsideChange, PlayRecording, RecordedStart};
 use crate::runtime::Runtime;
 use crate::runtime::tunings::all_tuning_files;
+use crate::sounds::{Release, release_sounds};
 
 impl Runtime {
     pub(in crate::runtime) fn capture_keyframe_if_due(&mut self) {
@@ -43,7 +44,7 @@ impl Runtime {
                 tick: self.simulation.tick,
                 local_players: self.local_players,
                 world,
-                open_screens: self.open_screens.clone(),
+                open_screens: self.ui.copy_open_screens(),
             }),
             Err(error) => warn!(
                 "No point to rewind to at {time_sec:.1} s: {}",
@@ -54,8 +55,9 @@ impl Runtime {
 
     fn restore_keyframe(&mut self, saved: &Keyframe) -> Result<()> {
         self.world.restore_snapshot(&saved.world)?;
+        release_sounds(&mut self.world, Release::AllSounds);
         self.drop_drawn_particles();
-        self.open_screens.clone_from(&saved.open_screens);
+        self.restore_screens(&saved.open_screens)?;
         self.input.forget_waiting();
         self.pace.restart(&self.config);
         self.simulation.tick = saved.tick;
