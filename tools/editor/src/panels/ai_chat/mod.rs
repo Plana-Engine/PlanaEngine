@@ -157,6 +157,10 @@ pub struct AiChat {
     reload_notice: ReloadNotice,
     last_reply_end: Option<Instant>,
 
+    /// What the agent reads first: how the restart or the crash of the last run went.
+    news_of_start: Option<String>,
+    /// Sent by the person in the last run, and not given to the agent.
+    kept_messages: Vec<String>,
     /// What was typed in the last run and not sent.
     kept_draft: String,
     /// The sent message that the input field shows again, and what was typed there before.
@@ -164,7 +168,8 @@ pub struct AiChat {
     typed_before_recall: String,
     focuses_input: bool,
 
-    was_answering: bool,
+    /// Of `ChatSession::answer_count`: a short answer begins and ends within one frame.
+    ended_answers: u64,
     was_asking: bool,
     was_playing: bool,
     has_new_reply: bool,
@@ -203,21 +208,27 @@ impl AiChat {
 
         match restarted {
             Ok(Some((note, came_back))) => {
-                self.ensure_runs(cx);
-                let context = self.make_context(cx);
-                let message = note.message(&came_back);
-                let order = NoticeOrder::AfterWaitingMessages;
-                self.chat.send_engine_notice(&message, &context, order);
-                self.chat
-                    .queue_person_messages(note.person_messages, &context);
+                self.news_of_start = Some(note.message(&came_back));
+                self.kept_messages = note.person_messages;
             }
             Ok(None) => {}
             Err(error) => warn!("AI chat: how the restart went is not known: {error}"),
         }
         if let Some(process) = crashed_process {
-            let report = find_crash_report(process);
-            self.send_as_engine(cx, &crash_message(report.as_deref()));
+            self.news_of_start = Some(crash_message(find_crash_report(process).as_deref()));
         }
+    }
+    /// Once the Editor has brought the unsaved edits back.
+    fn send_news_of_start(&mut self, cx: &mut EditorContext) {
+        let Some(news) = self.news_of_start.take() else {
+            return;
+        };
+        self.ensure_runs(cx);
+        let context = self.make_context(cx);
+        let order = NoticeOrder::AfterWaitingMessages;
+        self.chat.send_engine_notice(&news, &context, order);
+        let messages = std::mem::take(&mut self.kept_messages);
+        self.chat.queue_person_messages(messages, &context);
     }
 
     pub(crate) fn close(&mut self, cx: &mut EditorContext) {
@@ -278,7 +289,7 @@ impl AiChat {
         }
     }
     /// Wakes the agent, before it gets the messages that wait.
-    pub(crate) fn send_as_engine(&mut self, cx: &mut EditorContext, text: &str) {
+    pub fn send_as_engine(&mut self, cx: &mut EditorContext, text: &str) {
         self.ensure_runs(cx);
         let context = self.make_context(cx);
         let order = NoticeOrder::BeforeWaitingMessages;
@@ -395,6 +406,7 @@ impl AiChat {
         self.recalled_message = None;
         self.has_new_reply = false;
         self.last_reply_end = None;
+        self.ended_answers = self.chat.answer_count();
         self.focuses_input = true;
     }
 
@@ -438,11 +450,12 @@ impl AiChat {
 
     /// Shows a person who looks elsewhere that a reply ended or a question waits.
     fn update_attention(&mut self, cx: &mut EditorContext, is_shown: bool) {
-        let is_answering = self.chat.is_answering();
+        let begun = self.chat.answer_count();
+        let has_ended = !self.chat.is_answering() && begun != self.ended_answers;
         let is_asking = self.chat.is_waiting_for_permission();
-        let has_ended = std::mem::replace(&mut self.was_answering, is_answering) && !is_answering;
         let begins_to_ask = !std::mem::replace(&mut self.was_asking, is_asking) && is_asking;
         if has_ended {
+            self.ended_answers = begun;
             self.last_reply_end = Some(Instant::now());
         }
         self.scrolls_to_end |= begins_to_ask;
@@ -538,7 +551,7 @@ impl AiChat {
             self.chat.is_answering() || (self.chat.is_busy() && !cx.rebuild.is_pending());
         if self.is_downloading() {
             self.stop_download(cx);
-        } else if self.chat.is_signing_in() {
+        } else if self.is_waiting_for_sign_in() {
             self.chat.stop();
         } else if self.chat.is_opening() {
             self.chat.interrupt();
@@ -622,6 +635,7 @@ impl Panel for AiChat {
         self.say_that_ai_plays(cx);
         self.update_input_field(cx);
         self.save_new_session_id();
+        self.send_news_of_start(cx);
         self.send_reload_notice(cx);
         self.update_replies(cx);
         rebuild::update(cx, self);

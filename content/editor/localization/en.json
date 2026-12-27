@@ -75,7 +75,7 @@
   "editor.chat.nothing_undone": "nothing left to change",
   "editor.chat.omitted": "▲ Show more ({count} earlier entries)",
   "editor.chat.own_conversation": "This window has a conversation of its own: the AI here does not know what was said in the other Editor window.",
-  "editor.chat.rebuild_after_undo": "C++ files were restored: building the game code again",
+  "editor.chat.rebuild_after_undo": "Code files were restored: building the game code again",
   "editor.chat.rebuild_failed": "Rebuild did not start: {reason}",
   "editor.chat.rebuild_needs_repository": "Rebuild and restart needs an executable inside the engine repository's build tree; restart by hand",
   "editor.chat.rebuild_stopped": "Build stopped; the game goes on with the code it has",

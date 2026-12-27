@@ -75,7 +75,7 @@
   "editor.chat.nothing_undone": "바꿀 것이 없음",
   "editor.chat.omitted": "▲ 더 보기 (앞의 내용 {count}개)",
   "editor.chat.own_conversation": "이 창의 대화는 따로입니다. 여기의 AI는 다른 Editor 창에서 나눈 이야기를 모릅니다.",
-  "editor.chat.rebuild_after_undo": "C++ 파일을 복원해서 게임 코드를 다시 빌드합니다",
+  "editor.chat.rebuild_after_undo": "코드 파일을 복원해서 게임 코드를 다시 빌드합니다",
   "editor.chat.rebuild_failed": "빌드를 시작하지 못했습니다: {reason}",
   "editor.chat.rebuild_needs_repository": "다시 빌드하고 재시작하려면 실행 파일이 엔진 저장소의 빌드 폴더 안에 있어야 합니다. 직접 빌드하고 재시작하세요",
   "editor.chat.rebuild_stopped": "빌드를 멈췄습니다. 게임은 지금 코드로 계속 실행됩니다",

@@ -13,7 +13,6 @@
 #include <thread>
 #include <vector>
 
-#include "AiChatPanel.h"
 #include "FileWindow.h"
 #include "TestContentFiles.h"
 #include "TestGpu.h"
@@ -155,15 +154,6 @@ TEST_CASE("A prefab window launches with this Editor's content and its own agent
     for (const std::string_view Left : {"--agent-port", "--maximized"}) {
         CHECK_FALSE(std::ranges::contains(Launch.Arguments, Left));
     }
-}
-
-TEST_CASE("The AI chat is told which prefab is open", "[editor][prefab]") {
-    editor::AiChatContextInfo Info{.ScenePath = std::string(CratePath)};
-    CHECK(editor::BuildAiChatContextHeader(Info).contains(std::format("scene={}", CratePath)));
-    Info.PrefabRootUuid = "5d2e8f41-7a3b-4c6d-9e10-2f3a4b5c6d7e";
-    const std::string Header = editor::BuildAiChatContextHeader(Info);
-    CHECK(Header.contains(std::format("open prefab={} (root uuid {}", CratePath, Info.PrefabRootUuid)));
-    CHECK_FALSE(Header.contains("scene="));
 }
 
 TEST_CASE("The Editor shows an open prefab without its preview stage", "[editor][prefab]") {
