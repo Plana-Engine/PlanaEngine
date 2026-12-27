@@ -31,7 +31,7 @@ The Rust engine uses Rapier with its defaults and built-in features. We add code
 
 ## Known weaknesses
 
-- Arms and legs of a ragdoll can turn far past their limit, mostly while they hit something. Rapier measures the twist around the first body's axis, and stops each fast body alone at its first impact.
+- Arms and legs of a ragdoll can turn far past their limit when they hit something, and sometimes come to rest that way. Rapier measures the twist around the first body's axis, and stops each fast body alone at its first impact.
 - Cloth costs about eight times as much as with Jolt, and trembles more on a standing character.
 - Wind on cloth is not tried.
 - A running character on a height field costs eleven times as much as with Jolt.
