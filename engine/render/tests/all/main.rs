@@ -1,5 +1,7 @@
+mod anti_aliasing;
 mod camera;
 mod decals;
+mod exposure;
 mod light_clusters;
 mod lighting;
 mod local_shadows;
@@ -9,6 +11,7 @@ mod post_process;
 mod rays;
 mod sky;
 mod ui;
+mod visualization_modes;
 mod water;
 mod world_effects;
 

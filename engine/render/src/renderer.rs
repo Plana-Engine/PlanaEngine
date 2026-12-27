@@ -284,8 +284,9 @@ impl Renderer {
         instances.place_deformed(first_moved);
         self.deform
             .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
+        let mode = scene.post_process.visualization_mode;
         self.surfaces
-            .prepare(gpu, manager.files().as_ref(), &instances);
+            .prepare(gpu, manager.files().as_ref(), &instances, mode)?;
         lights.order.apply_to(&mut instances.data);
         let emitters = transparent_items(&scene.particle_emitters, camera.world_origin);
         let runs = transparent_runs(instances.transparent().chain(emitters).collect());
@@ -445,6 +446,7 @@ impl Renderer {
             geometry: &self.assets.geometry,
             culling: &self.culling,
             instances: &instances,
+            mode,
         };
         let targets = &self.targets.surfaces;
         self.surfaces

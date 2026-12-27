@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use plana_asset::asset_manager::AssetManager;
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
@@ -75,7 +75,17 @@ pub fn engine_assets() -> AssetManager {
     assets
 }
 
-pub fn open_renderer() -> Option<Renderer> {
+/// The renderer that all tests share in turn, as it takes seconds to open. It knows nothing of the pictures before.
+pub fn open_renderer() -> Option<MutexGuard<'static, Renderer>> {
+    static RENDERER: LazyLock<Option<Mutex<Renderer>>> =
+        LazyLock::new(|| make_renderer().map(Mutex::new));
+    let shared = RENDERER.as_ref()?;
+    let mut renderer = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    renderer.forget_last_frame();
+    Some(renderer)
+}
+
+fn make_renderer() -> Option<Renderer> {
     static LOGGER: ComplaintLogger = ComplaintLogger;
     if log::set_logger(&LOGGER).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);
@@ -101,7 +111,7 @@ pub fn open_renderer() -> Option<Renderer> {
     }
 }
 
-fn object(id: u64, mesh: BuiltinMesh, position: WorldPosition) -> SceneObject {
+pub fn object(id: u64, mesh: BuiltinMesh, position: WorldPosition) -> SceneObject {
     let checker = true;
     let placement = Placement {
         position,
