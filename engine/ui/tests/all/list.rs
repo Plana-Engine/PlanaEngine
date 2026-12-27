@@ -51,10 +51,13 @@ fn rows(test: &TestUi) -> &UiListRuntime {
     test.of("list")
 }
 fn row_of(test: &TestUi, item: u32) -> EntityId {
-    let rows = rows(test);
-    let row = rows.row_item_indexes.iter().position(|it| *it == item);
-    let entity = &rows.row_entities[row.unwrap()];
-    test.ui.world().entities().resolve(entity).unwrap()
+    let row = rows(test).rows.iter().find(|row| row.item == item);
+    let entities = test.ui.world().entities();
+    entities.resolve(&row.unwrap().entity).unwrap()
+}
+/// The items that have a row.
+fn row_items(test: &TestUi) -> Vec<u32> {
+    rows(test).rows.iter().map(|row| row.item).collect()
 }
 fn in_row(test: &TestUi, item: u32, name: &str) -> EntityId {
     let row = row_of(test, item);
@@ -88,7 +91,7 @@ fn a_long_list_makes_only_the_rows_in_view() {
     let test = make_browser(BROWSER, FILE_ROW);
     // Ten rows of 40 pixels, and one more for the focus to move onto.
     assert_eq!(rows(&test).shown_item_count, 1000);
-    assert!(rows(&test).row_item_indexes.iter().copied().eq(0..=10));
+    assert!(row_items(&test).into_iter().eq(0..=10));
     assert_eq!(label(&test, 3), "file_3".into());
     let list = test.placed(test.entity("list"));
     assert_eq!(list.content_size_pixels.y, 1000.0 * 40.0);
@@ -102,7 +105,7 @@ fn the_rows_follow_the_wheel() {
     assert!(scroll(&mut test, OVER_LIST, -5.0));
     assert_eq!(offset(&test), 480.0);
     test.update();
-    assert!(rows(&test).row_item_indexes.iter().copied().eq(11..=22));
+    assert!(row_items(&test).into_iter().eq(11..=22));
     assert!(!test.ui.world().entities().is_alive(gone));
     assert_eq!(label(&test, 12), "file_12".into());
     assert_eq!(test.area(row_of(&test, 12))[1], 100.0);
@@ -115,7 +118,7 @@ fn the_rows_follow_the_wheel() {
     scroll(&mut test, OVER_LIST, -1000.0);
     assert_eq!(offset(&test), 1000.0 * 40.0 - 400.0);
     test.update();
-    assert_eq!(rows(&test).row_item_indexes.last(), Some(&999));
+    assert_eq!(row_items(&test).last(), Some(&999));
     assert_eq!(label(&test, 999), "file_999".into());
 }
 
@@ -219,7 +222,7 @@ fn a_scrolled_list_that_gets_shorter_shows_what_is_left() {
     test.update();
     test.update();
     assert_eq!(rows(&test).shown_item_count, 3);
-    assert_eq!(rows(&test).row_item_indexes, [0, 1, 2]);
+    assert_eq!(row_items(&test), [0, 1, 2]);
     assert_eq!(label(&test, 2), "file_2".into());
 }
 
@@ -415,7 +418,7 @@ fn toggle_shows(test: &TestUi, item: u32) -> VisibilityMode {
 #[test]
 fn a_tree_starts_with_its_roots_collapsed() {
     let test = make_outline();
-    assert_eq!(rows(&test).row_item_indexes, [0, 5]);
+    assert_eq!(row_items(&test), [0, 5]);
     assert_eq!(rows(&test).shown_item_count, 2);
     assert_eq!(toggle_shows(&test, 0), VisibilityMode::Inherited);
     assert_eq!(toggle_shows(&test, 5), VisibilityMode::Hidden);
@@ -427,25 +430,25 @@ fn a_tree_starts_with_its_roots_collapsed() {
 fn the_toggle_of_a_row_expands_and_collapses_its_item() {
     let mut test = make_outline();
     click_toggle(&mut test, 0);
-    assert_eq!(rows(&test).row_item_indexes, [0, 1, 4, 5]);
+    assert_eq!(row_items(&test), [0, 1, 4, 5]);
     let toggle: &Checkbox = test.get(in_row(&test, 0, "toggle"));
     assert!(toggle.checked);
     assert_eq!(test.of::<UiTreeRuntime>("list").expanded, [0]);
     assert_eq!(test.area(row_of(&test, 4))[..2], [120.0, 180.0]);
 
     click_toggle(&mut test, 1);
-    assert_eq!(rows(&test).row_item_indexes, [0, 1, 2, 3, 4, 5]);
+    assert_eq!(row_items(&test), [0, 1, 2, 3, 4, 5]);
     assert_eq!(test.area(row_of(&test, 2))[..2], [140.0, 180.0]);
 
     // What is expanded further down is kept.
     click_toggle(&mut test, 0);
-    assert_eq!(rows(&test).row_item_indexes, [0, 5]);
+    assert_eq!(row_items(&test), [0, 5]);
     click_toggle(&mut test, 0);
-    assert_eq!(rows(&test).row_item_indexes, [0, 1, 2, 3, 4, 5]);
+    assert_eq!(row_items(&test), [0, 1, 2, 3, 4, 5]);
 
     test.game_mut::<Outline>().items.truncate(1);
     test.update();
-    assert_eq!(rows(&test).row_item_indexes, [0]);
+    assert_eq!(row_items(&test), [0]);
     assert_eq!(test.of::<UiTreeRuntime>("list").expanded, [0]);
     assert_eq!(toggle_shows(&test, 0), VisibilityMode::Hidden);
 }

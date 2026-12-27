@@ -9,6 +9,7 @@ mod occlusion;
 mod pictures;
 mod post_process;
 mod rays;
+mod reflections;
 mod sky;
 mod ui;
 mod visualization_modes;

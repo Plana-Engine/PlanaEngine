@@ -853,18 +853,23 @@ pub struct UiTreeRuntime {
 #[component(requires(Checkbox, Visibility))]
 pub struct TreeToggle {}
 
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct UiListRow {
+    #[field(skip)]
+    pub entity: EntityRef,
+    /// The array item it shows
+    pub item: u32,
+    /// The file it copies: 0 for Template, n for ItemTemplates[n - 1]
+    pub template: u32,
+    /// What it is kept by: its item's key, or the item's index
+    pub key: String,
+}
+
 /// The rows a UiList made
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = UiKey, runtime_of = UiList)]
 pub struct UiListRuntime {
-    #[field(skip)]
-    pub row_entities: Vec<EntityRef>,
-    /// The array item each row shows
-    pub row_item_indexes: Vec<u32>,
-    /// The file each row copies: 0 for Template, n for ItemTemplates[n - 1]
-    pub template_indexes: Vec<u32>,
-    /// What each row is kept by: its item's key, or the item's index
-    pub keys: Vec<String>,
+    pub rows: Vec<UiListRow>,
     /// Rows the list has: every array item, for a UiTree those whose ancestors are expanded
     pub shown_item_count: u32,
     /// A virtual list's row height in reference pixels; 0 when every item has a row

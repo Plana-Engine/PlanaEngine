@@ -6,7 +6,7 @@ use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture};
 
-use crate::assets::GpuAssets;
+use crate::assets::{GpuAssets, SlotFinder};
 use crate::decals::Decals;
 use crate::draw_lists::{CasterKind, DrawList, Moment, SurfaceKind};
 use crate::frustum::Frustum;
@@ -33,7 +33,7 @@ use crate::passes::sun_visibility::{SunVisibility, SunVisibilityTargets};
 use crate::passes::surfaces::{SurfaceDraws, SurfaceTargets, Surfaces};
 use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
-use crate::passes::toon::{Toon, ToonTargets};
+use crate::passes::toon::{Toon, ToonTargets, record_eyes_through_hair};
 use crate::passes::ui_overlay::UiOverlay;
 use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
 use crate::scene::RenderScene;
@@ -232,14 +232,19 @@ impl Renderer {
         };
         let resolution = self.sun_shadows.resolution();
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
-        let lights = LocalLights::of_scene(scene, &camera);
-        let decals = Decals::of_scene(scene, &camera);
-        self.local_shadows.resize(gpu, lights.atlas_resolution());
         let traces_sun =
             self.rays.is_some() && traces_shadows(scene) && scene.environment.sun_intensity > 0.0;
         let rays_hit_characters =
             traces_sun && scene.environment.sun_intensity_below_clouds() > 0.0;
         self.assets.begin_frame(&scene.material_overrides);
+        let mut slots = SlotFinder {
+            assets: &mut self.assets,
+            gpu,
+            manager,
+        };
+        let lights = LocalLights::of_scene(scene, &camera, &mut slots);
+        let decals = Decals::of_scene(scene, &camera, &mut slots);
+        self.local_shadows.resize(gpu, lights.atlas_resolution());
         let source = InstanceSource {
             gpu,
             scene,
@@ -524,7 +529,7 @@ impl Renderer {
             targets.clear_reactive(&mut encoder);
         }
         if toon_passes.eyes_through_hair {
-            self.toon.record_eyes_through_hair(
+            record_eyes_through_hair(
                 &mut encoder,
                 &of_view,
                 &draws,

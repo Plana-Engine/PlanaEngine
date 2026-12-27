@@ -56,9 +56,9 @@ impl Links<'_> {
     /// Where the row of the entity stands among the rows of its list.
     pub fn row_place(&self, entity: EntityId) -> Option<usize> {
         let (row, list) = self.row_of(entity)?;
-        let rows = &self.lists.get(list)?.row_entities;
+        let rows = &self.lists.get(list)?.rows;
         rows.iter()
-            .position(|other| self.entities.resolve(other) == Some(row))
+            .position(|other| self.entities.resolve(&other.entity) == Some(row))
     }
 
     pub fn make_action(
@@ -78,7 +78,7 @@ impl Links<'_> {
             && let Some(place) = self.row_place(control)
         {
             let rows = self.lists.get(list);
-            asked.item = rows.and_then(|rows| rows.row_item_indexes.get(place).copied());
+            asked.item = rows.and_then(|list| Some(list.rows.get(place)?.item));
             let name = self.names.get(list);
             asked.list = name.map_or_else(StringId::default, |name| StringId::new(&name.name));
         }

@@ -180,45 +180,44 @@ impl Toon {
             DrawList::ToonOutline,
         );
     }
+}
 
-    /// Eyes and brows, faintly, where hair lies over them, with `Surfaces::through_hair`. `SurfaceTargets::reactive` has to be cleared before.
-    pub fn record_eyes_through_hair(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        shared: &SharedGroups,
-        draws: &SurfaceDraws<'_>,
-        surfaces: &SurfaceTargets,
-        pipelines: &SidedPipelines,
-    ) {
-        let mut shown: Vec<_> = draws
-            .instances
-            .singles
-            .iter()
-            .filter(|draw| draw.opacity_through_hair > 0.0)
-            .collect();
-        shown.sort_by(|a, b| a.compare_order(b));
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("eyes through hair"),
-            color_attachments: &[
-                Some(color_attachment(&surfaces.color.view, None)),
-                Some(color_attachment(&surfaces.reactive.view, None)),
-            ],
-            depth_stencil_attachment: Some(surfaces.depth_to_test()),
+/// Eyes and brows, faintly, where hair lies over them, with `Surfaces::through_hair`. `SurfaceTargets::reactive` has to be cleared before.
+pub fn record_eyes_through_hair(
+    encoder: &mut wgpu::CommandEncoder,
+    shared: &SharedGroups,
+    draws: &SurfaceDraws<'_>,
+    surfaces: &SurfaceTargets,
+    pipelines: &SidedPipelines,
+) {
+    let mut shown: Vec<_> = draws
+        .instances
+        .singles
+        .iter()
+        .filter(|draw| draw.opacity_through_hair > 0.0)
+        .collect();
+    shown.sort_by(|a, b| a.compare_order(b));
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("eyes through hair"),
+        color_attachments: &[
+            Some(color_attachment(&surfaces.color.view, None)),
+            Some(color_attachment(&surfaces.reactive.view, None)),
+        ],
+        depth_stencil_attachment: Some(surfaces.depth_to_test()),
+        ..Default::default()
+    });
+    pass.set_stencil_reference(HAIR_MARK);
+    draws.geometry.set_on(&mut pass);
+    for draw in shown {
+        let constants = PbrPushConstants {
+            pass_flags: PASS_FLAG_SEE_THROUGH
+                | PASS_FLAG_NO_SCENE_DEPTH
+                | PASS_FLAG_NO_SCREEN_SPACE_TEXTURES,
+            pass_alpha_scale: draw.opacity_through_hair.min(1.0),
             ..Default::default()
-        });
-        pass.set_stencil_reference(HAIR_MARK);
-        draws.geometry.set_on(&mut pass);
-        for draw in shown {
-            let constants = PbrPushConstants {
-                pass_flags: PASS_FLAG_SEE_THROUGH
-                    | PASS_FLAG_NO_SCENE_DEPTH
-                    | PASS_FLAG_NO_SCREEN_SPACE_TEXTURES,
-                pass_alpha_scale: draw.opacity_through_hair.min(1.0),
-                ..Default::default()
-            };
-            let pipeline = pipelines.get(draw.is_double_sided);
-            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
-        }
+        };
+        let pipeline = pipelines.get(draw.is_double_sided);
+        draws.draw_single(&mut pass, shared, pipeline, draw, constants);
     }
 }
 

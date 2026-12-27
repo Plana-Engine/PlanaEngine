@@ -16,8 +16,8 @@ use crate::bind::{GameValues, ItemKind, find_game_field, item_shown_by};
 use crate::binding::UiBindSource;
 use crate::components::{
     Checkbox, MenuRuntime, Node, NodeRuntime, Popup, ScrollPosition, Splitter, TabPage, Tabs,
-    TextInputRuntime, TreeToggle, UiDisplay, UiList, UiListRuntime, UiPositionType, UiTree,
-    UiTreeRuntime,
+    TextInputRuntime, TreeToggle, UiDisplay, UiList, UiListRow, UiListRuntime, UiPositionType,
+    UiTree, UiTreeRuntime,
 };
 use crate::links::ancestry;
 use crate::resources::{InputFocus, UiScale, UiViewport};
@@ -110,7 +110,7 @@ struct Tree {
 }
 
 impl Tree {
-    fn read(ui: &World, list: EntityId, rows: &UiListRuntime, items: &mut Items) -> Option<Self> {
+    fn read(ui: &World, list: EntityId, rows: &[UiListRow], items: &mut Items) -> Option<Self> {
         let settings = ui.get::<UiTree>(list)?;
         let depth = |item: Rc<Json>| item.get("Depth").as_f64().unwrap_or(0.0).max(0.0) as u32;
         let depths: Vec<u32> = (0..items.count())
@@ -133,7 +133,7 @@ impl Tree {
     }
 
     /// Shows in the toggles of the rows what is expanded.
-    fn write(self, ui: &mut World, list: EntityId, rows: &UiListRuntime) {
+    fn write(self, ui: &mut World, list: EntityId, rows: &[UiListRow]) {
         for (toggle, item) in find_toggles(ui, rows) {
             if let Some(checkbox) = ui.get_mut::<Checkbox>(toggle) {
                 checkbox.checked = self.expanded.binary_search(&item).is_ok();
@@ -151,12 +151,10 @@ impl Tree {
 }
 
 /// The toggles in the rows, with the items that they expand.
-fn find_toggles(ui: &World, rows: &UiListRuntime) -> Vec<(EntityId, u32)> {
+fn find_toggles(ui: &World, rows: &[UiListRow]) -> Vec<(EntityId, u32)> {
     let item_of: FastMap<EntityId, u32> = rows
-        .row_entities
         .iter()
-        .zip(&rows.row_item_indexes)
-        .filter_map(|(row, item)| Some((ui.entities().resolve(row)?, *item)))
+        .filter_map(|row| Some((ui.entities().resolve(&row.entity)?, row.item)))
         .collect();
     let toggles = ui.query::<(EntityId, &TreeToggle)>();
     toggles
@@ -168,7 +166,7 @@ fn find_toggles(ui: &World, rows: &UiListRuntime) -> Vec<(EntityId, u32)> {
         .collect()
 }
 
-fn read_expanded(ui: &World, list: EntityId, rows: &UiListRuntime, count: usize) -> Vec<u32> {
+fn read_expanded(ui: &World, list: EntityId, rows: &[UiListRow], count: usize) -> Vec<u32> {
     let state = ui.get::<UiTreeRuntime>(list);
     let mut expanded = state.map_or_else(Vec::new, |state| state.expanded.clone());
     for (toggle, item) in find_toggles(ui, rows) {
@@ -233,13 +231,13 @@ fn despawn_rows(ui: &mut World, list: EntityId) {
     let Some(rows) = ui.get::<UiListRuntime>(list) else {
         return;
     };
-    if rows.row_entities.is_empty() {
+    if rows.rows.is_empty() {
         return;
     }
     let rows: Vec<_> = rows
-        .row_entities
+        .rows
         .iter()
-        .filter_map(|row| ui.entities().resolve(row))
+        .filter_map(|row| ui.entities().resolve(&row.entity))
         .collect();
     for row in rows {
         ui.despawn(row);
@@ -267,26 +265,24 @@ fn row_key(item: &Json, index: usize) -> String {
 }
 
 /// The key of the row whose text is being typed.
-fn find_typed_row(ui: &World, rows: &UiListRuntime) -> Option<String> {
+fn find_typed_row(ui: &World, rows: &[UiListRow]) -> Option<String> {
     let focused = ui
         .entities()
         .resolve(&ui.resource::<InputFocus>()?.focused)?;
     if !ui.get::<TextInputRuntime>(focused)?.editing {
         return None;
     }
-    let mut keyed = rows.row_entities.iter().zip(&rows.keys);
-    keyed
-        .find(|(row, _)| {
-            let row = ui.entities().resolve(row);
-            row.is_some_and(|row| ancestry(ui, focused).any(|at| at == row))
-        })
-        .map(|(_, key)| key.clone())
+    let typed = rows.iter().find(|row| {
+        let entity = ui.entities().resolve(&row.entity);
+        entity.is_some_and(|entity| ancestry(ui, focused).any(|at| at == entity))
+    });
+    typed.map(|row| row.key.clone())
 }
 
 /// Despawns the other rows, and returns those that still show the same item by the same template, by item.
 fn keep_wanted_rows(
     ui: &mut World,
-    old: &UiListRuntime,
+    old: &[UiListRow],
     wanted: &[WantedRow],
 ) -> FastMap<usize, EntityId> {
     let mut wanted_by_key: FastMap<&str, &WantedRow> = FastMap::default();
@@ -294,17 +290,14 @@ fn keep_wanted_rows(
         wanted_by_key.entry(&row.key).or_insert(row);
     }
     let mut kept = FastMap::default();
-    for ((row, key), template) in old
-        .row_entities
-        .iter()
-        .zip(&old.keys)
-        .zip(&old.template_indexes)
-    {
-        let Some(entity) = ui.entities().resolve(row) else {
+    for row in old {
+        let Some(entity) = ui.entities().resolve(&row.entity) else {
             continue;
         };
-        match wanted_by_key.get(key.as_str()) {
-            Some(same) if same.template == *template as usize && !kept.contains_key(&same.item) => {
+        match wanted_by_key.get(row.key.as_str()) {
+            Some(same)
+                if same.template == row.template as usize && !kept.contains_key(&same.item) =>
+            {
                 kept.insert(same.item, entity);
             }
             _ => ui.despawn(entity),
@@ -344,7 +337,8 @@ fn sync_list(ui: &mut World, templates: &ListTemplates, values: &mut GameValues,
     ) else {
         return;
     };
-    let old = ui.get::<UiListRuntime>(list).cloned().unwrap_or_default();
+    let old = ui.get::<UiListRuntime>(list);
+    let old = old.map_or_else(Vec::new, |list| list.rows.clone());
     let tree = Tree::read(ui, list, &old, &mut items);
     let shown_count = tree
         .as_ref()
@@ -381,7 +375,7 @@ fn sync_list(ui: &mut World, templates: &ListTemplates, values: &mut GameValues,
     }
     let kept = keep_wanted_rows(ui, &old, &wanted);
 
-    let mut rows = UiListRuntime {
+    let mut made = UiListRuntime {
         shown_item_count: shown_count as u32,
         row_height_reference_pixels: row_height.unwrap_or(0.0),
         ..UiListRuntime::default()
@@ -396,15 +390,17 @@ fn sync_list(ui: &mut World, templates: &ListTemplates, values: &mut GameValues,
             place_virtual_row(ui, entity, row.place as f32 * height, indent);
         }
         values.row_items.insert(entity, items.at(row.item));
-        rows.row_entities.push(ui.entities().make_ref(entity));
-        rows.row_item_indexes.push(row.item as u32);
-        rows.template_indexes.push(row.template as u32);
-        rows.keys.push(row.key);
+        made.rows.push(UiListRow {
+            entity: ui.entities().make_ref(entity),
+            item: row.item as u32,
+            template: row.template as u32,
+            key: row.key,
+        });
     }
     if let Some(tree) = tree {
-        tree.write(ui, list, &rows);
+        tree.write(ui, list, &made.rows);
     }
-    ui.insert_with(&UiKey(()), list, rows);
+    ui.insert_with(&UiKey(()), list, made);
 }
 
 /// Lists in rows come after the lists whose rows they are in.
