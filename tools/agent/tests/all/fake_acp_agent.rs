@@ -9,13 +9,13 @@
 //!   --no-http-mcp          takes no MCP server over HTTP
 //!   --system-prompt        takes the client's instructions as a system prompt
 //!
-//! A prompt that contains one of these gets that answer, any other an echo with one tool call:
+//! A prompt with a line that begins with one of these gets that answer, any other an echo with one tool call:
 //!   "please exit"  ends with code 3
 //!   "sign out"     loses its account
 //!   "wait"         none until it is cancelled
 //!   "ask"          a permission question, then the choice
 //!   "fail"         an error
-//!   "in steps"     two tool calls with words between them
+//!   "do it in steps"  two tool calls with words between them
 //!   "show setup"   the folder and MCP servers it was given
 
 use std::io::{BufRead as _, Write as _};
@@ -219,7 +219,8 @@ impl FakeAgent {
     fn answer(&mut self, id: &Json, params: &Json) -> Option<ExitCode> {
         let blocks = params["prompt"].elements().iter();
         let prompt: String = blocks.map(|block| block.str_or("text", "")).collect();
-        let has = |text: &str| prompt.contains(text);
+        // The output of a build has such words too.
+        let has = |text: &str| prompt.lines().any(|line| line.starts_with(text));
         if has("please exit") {
             return Some(ExitCode::from(3));
         }
@@ -248,7 +249,7 @@ impl FakeAgent {
             emit(json_object! {"id": "permission-1", "method": method, "params": params});
         } else if has("fail") {
             fail(id, -32603, "Fake failure", "no reason");
-        } else if has("in steps") {
+        } else if has("do it in steps") {
             say("agent_message_chunk", "I will look at the scene first.");
             call_tool(
                 "step_1",

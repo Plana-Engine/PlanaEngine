@@ -41,3 +41,16 @@ pub fn finish<T>(thread: ScopedJoinHandle<'_, T>) -> T {
         .join()
         .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
+
+/// Makes one thing from each item, all at once. The threads are not those that the frames calculate with, as a driver
+/// may take seconds for a pipeline.
+pub fn make_all<T: Send, M: Send, const N: usize>(
+    items: [T; N],
+    make: impl Fn(T) -> M + Sync,
+) -> [M; N] {
+    let make = &make;
+    std::thread::scope(|scope| {
+        let threads = items.map(|item| scope.spawn(move || make(item)));
+        threads.map(finish)
+    })
+}
