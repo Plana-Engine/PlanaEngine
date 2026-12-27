@@ -116,10 +116,14 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     if (Material.LayerMaterials[0] != InvalidBindlessIndex) {
         BaseColor = MixedLayerColor(Globals, Material, Uv);
     }
-    float3 Emissive = TableTexture(Material.EmissiveBindlessIndex)
-                          .SampleLevel(Uv, TextureLod)
-                          .rgb *
-                      Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
+    float3 Emissive = Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
+    // Most surfaces do not glow. Reading the texture only for those that do also avoids a crash of Mesa 25.2.8's
+    // software driver, which this read caused after the one of the albedo.
+    if (any(Emissive > 0.0)) {
+        Emissive *= TableTexture(Material.EmissiveBindlessIndex)
+                        .SampleLevel(Uv, TextureLod)
+                        .rgb;
+    }
     if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
         Emissive *= LightSourceShare;
     }
