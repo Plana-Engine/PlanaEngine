@@ -131,7 +131,7 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
 
 /// The files right in the folder that are `chosen`.
 fn copy_folder(from: &Path, to: &Path, chosen: impl Fn(&Path) -> bool) -> Result<()> {
-    let entries = std::fs::read_dir(from).map_err(|_| missing(&path_text(from)))?;
+    let entries = std::fs::read_dir(from).map_err(|error| io_error(from, &error))?;
     let files: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
     for file in files.iter().filter(|file| file.is_file() && chosen(file)) {
         copy(file, &to.join(file.file_name().unwrap_or_default()))?;

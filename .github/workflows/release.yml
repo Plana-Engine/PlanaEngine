@@ -73,7 +73,7 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/slang.zip" \
             "https://github.com/shader-slang/slang/releases/download/v$SLANG_VERSION/slang-$SLANG_VERSION-windows-x86_64.zip"
           echo "$SLANG_SHA256 *$RUNNER_TEMP/slang.zip" | sha256sum --check
-          unzip -q "$RUNNER_TEMP/slang.zip" -d "$RUNNER_TEMP/slang"
+          python -m zipfile -e "$RUNNER_TEMP/slang.zip" "$RUNNER_TEMP/slang"
 
       - name: Setup MSVC Developer Command Prompt
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
