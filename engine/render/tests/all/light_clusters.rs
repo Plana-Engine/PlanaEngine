@@ -100,7 +100,7 @@ fn a_full_cluster_keeps_the_first_lights_in_their_order() {
 fn the_sphere_around_a_cone_contains_it() {
     let apex = Vec3::new(1.0, 2.0, -3.0);
     let direction = Vec3::new(0.3, -1.0, 0.2).normalize();
-    let side = direction.cross(Vec3::RIGHT).normalize();
+    let side = direction.cross(Vec3::X).normalize();
     for degrees in [5.0_f32, 25.0, 44.0, 60.0, 85.0] {
         let angle = degrees.to_radians();
         let around = Sphere::around_cone(apex, direction, 6.0, angle);
@@ -154,10 +154,14 @@ fn every_point_in_a_flat_turned_box_finds_it_in_its_cluster() {
         .map(|_| {
             let axis = random_vec(&mut random).normalize();
             let turn = Quat::from_axis_angle(axis, random.next_f32_in(-3.0, 3.0));
-            let [x, y, z] = Mat3::from_quat(turn).0;
+            let axes = Mat3::from_quat(turn);
             TurnedBox {
                 center: random_center(&mut random),
-                half_axes: [x * half.x, y * half.y, z * half.z],
+                half_axes: [
+                    axes.x_axis * half.x,
+                    axes.y_axis * half.y,
+                    axes.z_axis * half.z,
+                ],
             }
         })
         .collect();

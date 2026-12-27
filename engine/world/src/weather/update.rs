@@ -154,8 +154,8 @@ impl WeatherRuntime {
     fn blow(&mut self, wind_direction: Vec3) {
         let wind = wind_direction * (self.now.wind_speed_mps * self.gust_scale);
         self.wind_velocity_mps = wind;
-        self.rain_velocity_mps = wind - Vec3::UP * RAIN_FALL_SPEED_MPS;
-        self.snow_velocity_mps = wind - Vec3::UP * SNOW_FALL_SPEED_MPS;
+        self.rain_velocity_mps = wind - Vec3::Y * RAIN_FALL_SPEED_MPS;
+        self.snow_velocity_mps = wind - Vec3::Y * SNOW_FALL_SPEED_MPS;
         self.cloud_velocity_mps = wind + wind_direction * CALM_CLOUD_SPEED_MPS;
     }
 

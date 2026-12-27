@@ -34,7 +34,7 @@ impl DerefMut for Session {
 }
 
 pub fn facing(yaw_deg: f32) -> Quat {
-    Quat::from_axis_angle(Vec3::UP, yaw_deg.to_radians())
+    Quat::from_axis_angle(Vec3::Y, yaw_deg.to_radians())
 }
 
 impl Session {
@@ -95,8 +95,8 @@ impl Session {
     pub fn ground_below(&self, position: WorldPosition) -> Option<f64> {
         let physics = Physics::of(&self.world).unwrap();
         let hit = physics.raycast_closest(&Raycast {
-            origin: position.translated(Vec3::UP * 0.5),
-            direction: -Vec3::UP,
+            origin: position.translated(Vec3::Y * 0.5),
+            direction: Vec3::NEG_Y,
             max_distance_m: 4.0, // reaches the ground from a foot at the top of a jump
             filter: PhysicsQueryFilter {
                 layers: physics.world().layer_mask([StringId::new(DEFAULT_LAYER)]),

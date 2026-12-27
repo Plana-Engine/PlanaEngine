@@ -58,9 +58,7 @@ impl PhysicsWorld {
         let ground = Physics::new(entities, self).raycast_closest(&down);
         let fallback_m = ragdoll.component.fallback_ground_offset_m;
         Some(StandingSpot {
-            position: ground.map_or(pelvis.translated(Vec3::UP * -fallback_m), |hit| {
-                hit.position
-            }),
+            position: ground.map_or(pelvis.translated(Vec3::Y * -fallback_m), |hit| hit.position),
             is_on_ground: ground.is_some(),
         })
     }
@@ -101,7 +99,7 @@ impl PhysicsWorld {
                 transform.edit(|transform| {
                     transform.position = spot.position;
                     if let Some(yaw_rad) = upright_yaw_rad(ragdoll) {
-                        transform.rotation = Quat::from_axis_angle(Vec3::UP, yaw_rad);
+                        transform.rotation = Quat::from_axis_angle(Vec3::Y, yaw_rad);
                     }
                 });
             }
@@ -244,7 +242,7 @@ impl Simulation {
             RagdollState::GettingUpFaceUp
         };
         let yaw_rad = upright_yaw_rad(ragdoll).unwrap_or(0.0);
-        let rotation = Quat::from_axis_angle(Vec3::UP, yaw_rad);
+        let rotation = Quat::from_axis_angle(Vec3::Y, yaw_rad);
         self.remove_ragdoll(entity);
         if let Some(mut transform) = world.transforms.get_mut(entity) {
             transform.edit(|transform| {

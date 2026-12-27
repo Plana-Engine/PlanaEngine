@@ -64,7 +64,7 @@ impl Drawer {
     /// From the rest position to where the drawer is now, for one that rests at this rotation.
     fn offset_m(&self, rest_rotation: Quat) -> Vec3 {
         if self.open {
-            rest_rotation * Vec3::FORWARD * self.open_distance_m
+            rest_rotation * Vec3::NEG_Z * self.open_distance_m
         } else {
             Vec3::ZERO
         }

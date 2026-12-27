@@ -30,7 +30,7 @@ fn boxes(with_wall: bool, culls: bool) -> RenderScene {
     let mut scene = sunlit_shapes();
     scene.objects.clear();
     scene.camera.world_origin = WorldPosition::default();
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.post_process.occlusion_culling_enabled = culls;
     if with_wall {
         add_box(

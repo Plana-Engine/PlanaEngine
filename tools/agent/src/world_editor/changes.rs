@@ -172,7 +172,7 @@ fn with_kept_place(
             ));
         }
         let to_parent = parent.rotation.inverse();
-        let offset = to_parent * place.position.offset_from(parent.position);
+        let offset = to_parent.as_dquat() * place.position.offset_from(parent.position);
         local.position = WorldPosition::default() + offset / parent.scale.as_dvec3();
         local.rotation = (to_parent * place.rotation).normalize();
         local.scale = place.scale / parent.scale;
@@ -273,7 +273,7 @@ impl WorldEditor<'_> {
         if let Some(target) = changes.look_at {
             let place = self.world().get::<Transform>(entity);
             let mut turned = place.cloned().unwrap_or_default();
-            turned.look_at(target, Vec3::UP);
+            turned.look_at(target, Vec3::Y);
             let rotation = turned.rotation.to_json(FieldFilter::Editable);
             let components = json_object! { "Transform": json_object! { "Rotation": rotation } };
             self.apply_fields(entity, &components)?;

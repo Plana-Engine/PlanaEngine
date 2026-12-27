@@ -39,7 +39,7 @@ use crate::uploads::Urgency;
 const MAX_CHARACTER_ID: u32 = 255;
 
 fn largest_scale(model: &Mat4) -> f32 {
-    let length = |c: usize| model.0[c].xyz().length();
+    let length = |c: usize| model.col(c).truncate().length();
     length(0).max(length(1)).max(length(2)).max(0.001)
 }
 
@@ -57,12 +57,12 @@ impl ObjectFrame {
     fn new(object: &SceneObject, camera: WorldPosition, previous_camera: WorldPosition) -> Self {
         let mut model = object.camera_relative_model(camera);
         let mut previous_model = object.previous_camera_relative_model(previous_camera);
-        let is_mirrored = Mat3::from_mat4(&model).determinant() < 0.0;
+        let is_mirrored = Mat3::from_mat4(model).determinant() < 0.0;
         let mut copy_local_model = Mat4::IDENTITY;
         if let (Some(_), Some(mesh_to_model)) = (object.copies, object.mesh_to_model) {
             let model_to_mesh = mesh_to_model.inverse();
-            model = model * model_to_mesh;
-            previous_model = previous_model * model_to_mesh;
+            model *= model_to_mesh;
+            previous_model *= model_to_mesh;
             copy_local_model = mesh_to_model;
         }
         Self {
@@ -79,7 +79,7 @@ impl ObjectFrame {
     }
 
     fn root(&self) -> Vec3 {
-        self.model.0[3].xyz()
+        self.model.w_axis.truncate()
     }
 }
 
@@ -307,7 +307,7 @@ fn face_places(
     bounds: &Bounds,
     camera: WorldPosition,
 ) -> [Vec4; 3] {
-    let turned = |direction: Vec3| Mat3::from_mat4(&frame.model) * direction;
+    let turned = |direction: Vec3| Mat3::from_mat4(frame.model) * direction;
     let (center, radius_m, forward, right, look) = match face {
         Some(face) => (
             face.center.offset_from(camera).as_vec3(),
@@ -319,15 +319,15 @@ fn face_places(
         None => (
             frame.root(),
             bounds.rest_radius_m.max(0.05),
-            turned(Vec3::FORWARD),
-            turned(Vec3::RIGHT),
+            turned(Vec3::NEG_Z),
+            turned(Vec3::X),
             EyeLook::default(),
         ),
     };
     [
         center.extend(radius_m),
-        safe_normalize(forward, Vec3::FORWARD).extend(0.0),
-        safe_normalize(right, Vec3::RIGHT).extend(pack_eye_look(&look)),
+        safe_normalize(forward, Vec3::NEG_Z).extend(0.0),
+        safe_normalize(right, Vec3::X).extend(pack_eye_look(&look)),
     ]
 }
 

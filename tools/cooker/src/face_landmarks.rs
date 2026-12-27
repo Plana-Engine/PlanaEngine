@@ -36,7 +36,7 @@ pub fn count_moved_points(points: &[FacePoint]) -> usize {
 }
 
 fn forward_m(point: &FacePoint) -> f32 {
-    point.position_m.dot(Vec3::FORWARD)
+    point.position_m.dot(Vec3::NEG_Z)
 }
 
 fn lowest(values: impl Iterator<Item = f32>) -> Option<f32> {
@@ -77,7 +77,7 @@ pub fn find_face_landmarks(points: &[FacePoint]) -> Option<FaceLandmarks> {
 
     let widest_open_m = lowest(middle.iter().map(|point| point.mouth_open_m.y))?;
     let lower_lip = in_front(0.7 * eye_side_m).filter(|point| {
-        point.mouth_open_m.y < 0.5 * widest_open_m && point.normal.dot(Vec3::FORWARD) > 0.3
+        point.mouth_open_m.y < 0.5 * widest_open_m && point.normal.dot(Vec3::NEG_Z) > 0.3
     });
     let mouth_height_m = highest(lower_lip.map(|point| point.position_m.y))?;
     let mouth_to_eye_m = eye_height_m - mouth_height_m;
@@ -89,7 +89,7 @@ pub fn find_face_landmarks(points: &[FacePoint]) -> Option<FaceLandmarks> {
     // The chin turns from forward to down.
     let chin = in_front(1.1 * eye_side_m)
         .filter(|point| point.position_m.y < mouth_height_m - 0.25 * mouth_to_eye_m)
-        .filter(|point| -point.normal.y > point.normal.dot(Vec3::FORWARD));
+        .filter(|point| -point.normal.y > point.normal.dot(Vec3::NEG_Z));
     Some(FaceLandmarks {
         eye_height_m,
         eye_side_m,

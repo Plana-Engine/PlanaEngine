@@ -108,7 +108,7 @@ fn walk(graph: &str, patch: &Json, stand_first_sec: f32) -> MatchedWalk {
 
         let facing_rad = |bone| {
             let bone = mannequin.stage.bone_matrix(mannequin.entity, bone);
-            yaw_rad_of(Mat3::from_mat4(&bone) * Vec3::FORWARD)
+            yaw_rad_of(Mat3::from_mat4(bone) * Vec3::NEG_Z)
         };
         let twist_rad = wrap_signed_rad(facing_rad(BoneId::UpperChest) - facing_rad(BoneId::Hips));
         walk.largest_torso_twist_rad = walk.largest_torso_twist_rad.max(twist_rad.abs());
@@ -299,7 +299,7 @@ fn land_from_jump(run_mps: f32, then_asked_mps: f32) -> JumpLanding {
         mannequin.stage.tick(0.0);
         let stage = &mannequin.stage;
         for (again, shown) in stage.model_matrices(entity).iter().zip(&shown) {
-            let moved_m = distance(again.0[3].xyz(), shown.0[3].xyz());
+            let moved_m = distance(again.w_axis.truncate(), shown.w_axis.truncate());
             landing.largest_move_without_time_m = landing.largest_move_without_time_m.max(moved_m);
         }
         let engine: &AnimationEngine = stage.world.service().unwrap();

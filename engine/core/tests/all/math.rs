@@ -1,10 +1,10 @@
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 use plana_core::math::{
-    Mat3, Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition, cross_triangle, extract_rotation,
-    move_toward, normalize_or_identity, quat_from_pitch_yaw_roll_deg, rotation_facing,
-    safe_normalize_quat, shortest_arc_rotation, slerp_shortest, smoothing_blend, yaw_forward,
-    yaw_forward_xz, yaw_pitch_forward, yaw_rad_of, yaw_rad_of_xz, yaw_right,
+    Mat3, Mat4, Quat, Vec2, Vec3, WorldPosition, cross_triangle, extract_rotation, move_toward,
+    normalize_or_identity, quat_from_pitch_yaw_roll_deg, rotation_facing, safe_normalize_quat,
+    shortest_arc_rotation, slerp_shortest, smoothing_blend, yaw_forward, yaw_forward_xz,
+    yaw_pitch_forward, yaw_rad_of, yaw_rad_of_xz, yaw_right,
 };
 
 use crate::{assert_near, assert_near3};
@@ -20,20 +20,20 @@ fn positions_keep_sub_millimeters_at_open_world_distances() {
 
 #[test]
 fn the_engine_faces_minus_z_with_x_on_its_right_and_y_up() {
-    assert_eq!(Vec3::FORWARD, Vec3::new(0.0, 0.0, -1.0));
-    assert_near3(Vec3::RIGHT.cross(Vec3::UP), -Vec3::FORWARD, 0.0);
-    assert_near3(Vec3::FORWARD.cross(Vec3::UP), Vec3::RIGHT, 0.0);
+    assert_eq!(Vec3::NEG_Z, Vec3::new(0.0, 0.0, -1.0));
+    assert_near3(Vec3::X.cross(Vec3::Y), Vec3::Z, 0.0);
+    assert_near3(Vec3::NEG_Z.cross(Vec3::Y), Vec3::X, 0.0);
 }
 
 #[test]
 fn a_positive_yaw_turns_left_like_a_rotation_about_up() {
-    assert_near3(yaw_forward(0.0), Vec3::FORWARD, 1e-6);
-    assert_near3(yaw_forward(FRAC_PI_2), -Vec3::RIGHT, 1e-6);
-    assert_near3(yaw_right(FRAC_PI_2), Vec3::FORWARD, 1e-6);
+    assert_near3(yaw_forward(0.0), Vec3::NEG_Z, 1e-6);
+    assert_near3(yaw_forward(FRAC_PI_2), Vec3::NEG_X, 1e-6);
+    assert_near3(yaw_right(FRAC_PI_2), Vec3::NEG_Z, 1e-6);
     for yaw_rad in [-2.5, -0.4, 0.3, 1.2, 3.0] {
-        let turn = Quat::from_axis_angle(Vec3::UP, yaw_rad);
-        assert_near3(yaw_forward(yaw_rad), turn * Vec3::FORWARD, 1e-6);
-        assert_near3(yaw_right(yaw_rad), turn * Vec3::RIGHT, 1e-6);
+        let turn = Quat::from_axis_angle(Vec3::Y, yaw_rad);
+        assert_near3(yaw_forward(yaw_rad), turn * Vec3::NEG_Z, 1e-6);
+        assert_near3(yaw_right(yaw_rad), turn * Vec3::X, 1e-6);
         assert_near(yaw_rad_of(yaw_forward(yaw_rad) * 3.0), yaw_rad, 1e-5);
         let (level, xz) = (yaw_forward(yaw_rad), yaw_forward_xz(yaw_rad));
         assert_eq!((xz.x, xz.y), (level.x, level.z));
@@ -47,44 +47,40 @@ fn a_yaw_and_pitch_face_where_a_transform_with_them_does() {
     for (yaw, pitch) in [(0.0, 20.0), (135.0, -40.0), (-60.0, 75.0_f32)] {
         let rotation = quat_from_pitch_yaw_roll_deg(Vec3::new(pitch, yaw, 0.0));
         let forward = yaw_pitch_forward(f32::to_radians(yaw), pitch.to_radians());
-        assert_near3(forward, rotation * Vec3::FORWARD, 1e-6);
+        assert_near3(forward, rotation * Vec3::NEG_Z, 1e-6);
     }
 }
 
 #[test]
 fn facing_a_direction_never_rolls() {
-    assert_near3(
-        rotation_facing(Vec3::FORWARD * 2.0) * Vec3::UP,
-        Vec3::UP,
-        1e-6,
-    );
+    assert_near3(rotation_facing(Vec3::NEG_Z * 2.0) * Vec3::Y, Vec3::Y, 1e-6);
     for direction in [
         yaw_forward(0.8),
         Vec3::new(0.3, -0.8, 0.5),
         Vec3::new(-0.55, 0.8, -0.65),
     ] {
         let rotation = rotation_facing(direction);
-        assert_near3(rotation * Vec3::FORWARD, direction.normalize(), 1e-6);
-        assert_near((rotation * Vec3::RIGHT).y, 0.0, 1e-6);
-        assert!((rotation * Vec3::UP).y > 0.0);
+        assert_near3(rotation * Vec3::NEG_Z, direction.normalize(), 1e-6);
+        assert_near((rotation * Vec3::X).y, 0.0, 1e-6);
+        assert!((rotation * Vec3::Y).y > 0.0);
     }
-    assert_near3(rotation_facing(-Vec3::UP) * Vec3::FORWARD, -Vec3::UP, 1e-6);
     assert_near3(
-        rotation_facing(Vec3::ZERO) * Vec3::FORWARD,
-        Vec3::FORWARD,
+        rotation_facing(Vec3::NEG_Y) * Vec3::NEG_Z,
+        Vec3::NEG_Y,
         1e-6,
     );
+    assert_near3(rotation_facing(Vec3::ZERO) * Vec3::NEG_Z, Vec3::NEG_Z, 1e-6);
 }
 
 #[test]
 fn the_shortest_arc_turns_one_direction_onto_another() {
-    let axes = [Vec3::RIGHT, Vec3::UP, Vec3::FORWARD];
+    let axes = [Vec3::X, Vec3::Y, Vec3::NEG_Z];
     let slanted = Vec3::new(1.0, 1.0, -1.0).normalize();
     let opposite = axes.map(|axis| (axis, -axis, 180.0));
     let others = [
-        (Vec3::UP, Vec3::UP, 0.0),
-        (Vec3::UP, Vec3::RIGHT, 90.0),
-        (Vec3::FORWARD, slanted, 54.7356),
+        (Vec3::Y, Vec3::Y, 0.0),
+        (Vec3::Y, Vec3::X, 90.0),
+        (Vec3::NEG_Z, slanted, 54.7356),
     ];
     for (from, to, angle_deg) in opposite.into_iter().chain(others) {
         let turn = shortest_arc_rotation(from, to);
@@ -97,18 +93,18 @@ fn the_shortest_arc_turns_one_direction_onto_another() {
         );
     }
     // The axis of a half turn is at right angles to the direction it turns.
-    let half_turn = shortest_arc_rotation(Vec3::RIGHT, -Vec3::RIGHT);
+    let half_turn = shortest_arc_rotation(Vec3::X, Vec3::NEG_X);
     assert_near(half_turn.x, 0.0, 1e-6);
     assert_near(half_turn.z.abs(), 1.0, 1e-6);
 }
 
 #[test]
 fn blended_rotations_take_the_short_way_and_stay_between_the_two() {
-    let turn = Quat::from_axis_angle(Vec3::UP, FRAC_PI_2);
+    let turn = Quat::from_axis_angle(Vec3::Y, FRAC_PI_2);
     let blended = |to, alpha| slerp_shortest(Quat::IDENTITY, to, alpha);
     assert_near(
         blended(-turn, 0.5)
-            .dot(Quat::from_axis_angle(Vec3::UP, FRAC_PI_4))
+            .dot(Quat::from_axis_angle(Vec3::Y, FRAC_PI_4))
             .abs(),
         1.0,
         1e-6,
@@ -132,7 +128,7 @@ fn a_rotation_that_makes_no_sense_becomes_none() {
 
 #[test]
 fn the_rotation_of_a_mirrored_and_stretched_matrix_is_still_a_rotation() {
-    let turn = Quat::from_axis_angle(Vec3::UP, FRAC_PI_2);
+    let turn = Quat::from_axis_angle(Vec3::Y, FRAC_PI_2);
     let matrix = Mat4::from_scale_rotation_translation(
         Vec3::new(-2.0, 3.0, 0.5),
         turn,
@@ -158,13 +154,7 @@ fn a_composed_transform_is_exactly_the_product_of_its_parts() {
         let translation = Vec3::new(angle.sin() * 120.0, angle, -3.0 * angle);
         let rotation = Quat::from_axis_angle(Vec3::new(angle.cos(), 0.3, 0.7).normalize(), angle);
         let scale = Vec3::new(0.5 + angle, -1.0, (step % 3) as f32);
-        let [x, y, z] = scale.to_array();
-        let stretch = Mat4([
-            Vec4::new(x, 0.0, 0.0, 0.0),
-            Vec4::new(0.0, y, 0.0, 0.0),
-            Vec4::new(0.0, 0.0, z, 0.0),
-            Vec4::new(0.0, 0.0, 0.0, 1.0),
-        ]);
+        let stretch = Mat4::from_scale(scale);
         let product = Mat4::from_translation(translation) * Mat4::from_quat(rotation) * stretch;
         assert_eq!(
             Mat4::from_scale_rotation_translation(scale, rotation, translation),
@@ -187,15 +177,14 @@ fn smoothing_covers_the_same_way_in_one_long_step_as_in_two_short_ones() {
 
 #[test]
 fn a_line_crosses_a_triangle_inside_its_edges_only() {
-    let triangle = [Vec3::ZERO, Vec3::RIGHT, Vec3::UP];
+    let triangle = [Vec3::ZERO, Vec3::X, Vec3::Y];
     let cross = |x, y, direction| cross_triangle(Vec2::new(x, y).extend(2.0), direction, triangle);
-    let hit = cross(0.25, 0.5, Vec3::FORWARD);
+    let hit = cross(0.25, 0.5, Vec3::NEG_Z);
     assert!(hit.is_inside() && hit.determinant > 0.0);
     assert_eq!((hit.along, hit.u, hit.v), (2.0, 0.25, 0.5));
     assert!(
-        !cross(0.75, 0.5, Vec3::FORWARD).is_inside()
-            && !cross(-0.1, 0.5, Vec3::FORWARD).is_inside()
+        !cross(0.75, 0.5, Vec3::NEG_Z).is_inside() && !cross(-0.1, 0.5, Vec3::NEG_Z).is_inside()
     );
-    assert!(cross(0.25, 0.5, -Vec3::FORWARD).along < 0.0);
-    assert_eq!(cross(0.25, 0.5, Vec3::RIGHT).determinant, 0.0);
+    assert!(cross(0.25, 0.5, Vec3::Z).along < 0.0);
+    assert_eq!(cross(0.25, 0.5, Vec3::X).determinant, 0.0);
 }

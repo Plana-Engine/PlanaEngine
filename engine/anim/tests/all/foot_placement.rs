@@ -25,7 +25,7 @@ impl SteppedGround {
                 y: ground_y,
                 ..origin
             },
-            normal: Vec3::UP,
+            normal: Vec3::Y,
         })
     }
 
@@ -121,7 +121,7 @@ fn without_any_ground_it_lets_go_at_once() {
 fn a_foot_on_a_slope_gets_its_normal_as_the_turned_character_sees_it() {
     let uphill = Vec3::new(0.0, 14_f32.to_radians().cos(), 14_f32.to_radians().sin());
     let transform = Transform {
-        rotation: Quat::from_axis_angle(Vec3::UP, FRAC_PI_2),
+        rotation: Quat::from_axis_angle(Vec3::Y, FRAC_PI_2),
         ..Transform::default()
     };
     let character = ShownCharacter {

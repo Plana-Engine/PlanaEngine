@@ -14,7 +14,7 @@ fn view() -> ViewportView {
     ViewportView {
         camera: Camera {
             world_origin: WorldPosition::new(0.0, 0.0, 10.0),
-            forward: Vec3::FORWARD,
+            forward: Vec3::NEG_Z,
             aspect_ratio: 1.0,
             ..Camera::default()
         },
@@ -104,7 +104,7 @@ fn move_handles_keep_to_their_axis_or_plane_and_snap() {
     assert_eq!(on_plane.position.z, 0.0);
 
     let turned = GizmoPose {
-        rotation: Quat::from_axis_angle(-Vec3::FORWARD, FRAC_PI_2),
+        rotation: Quat::from_axis_angle(Vec3::Z, FRAC_PI_2),
         ..still
     };
     let own_axes = GizmoSettings {
@@ -193,7 +193,7 @@ fn a_ring_turns_with_a_pointer_that_goes_around_it_over_the_top_and_more_than_on
     for step in 1_u8..=45 {
         let turned = f32::from(step) * 10.0;
         let pose = drag.drag_to(&view, on_ring(45.0 + turned), GizmoSnap::default());
-        let wanted = Quat::from_axis_angle(-Vec3::FORWARD, turned.to_radians());
+        let wanted = Quat::from_axis_angle(Vec3::Z, turned.to_radians());
         let agreement = pose.unwrap().rotation.dot(wanted).abs();
         assert!(agreement > 0.9999, "after {turned} degrees");
     }

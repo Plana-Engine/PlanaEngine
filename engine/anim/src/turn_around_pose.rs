@@ -184,7 +184,7 @@ impl<'a> Turning<'a> {
         let mut balls_at = |time_sec: f32| {
             self.clips[clip].sample(skeleton, time_sec, false, pose_a, sampling);
             compute_model_matrices(skeleton, pose_a, model_matrices);
-            balls.map(|ball| model_matrices[ball as usize].0[3].xyz())
+            balls.map(|ball| model_matrices[ball as usize].w_axis.truncate())
         };
         let before = balls_at((time_sec - CLIP_PROBE_STEP_SEC).max(0.0));
         let now = balls_at(time_sec);
@@ -201,7 +201,7 @@ fn sign(turn_rad: f32) -> f32 {
 }
 
 fn entity_yaw_rad(item: &WorkItem) -> f32 {
-    yaw_rad_of(item.place.rotation * Vec3::FORWARD)
+    yaw_rad_of(item.place.rotation * Vec3::NEG_Z)
 }
 
 pub fn update_turn_around(item: &mut WorkItem, scratch: &mut WorkerScratch) {

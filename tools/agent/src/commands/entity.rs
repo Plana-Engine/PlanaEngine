@@ -180,7 +180,7 @@ fn local_to_world(commands: &EditorCommands, params: LocalToWorld) -> Result<Jso
     };
     let points = params.points.iter().map(|point| {
         let offset = point.position.offset_from(WorldPosition::default());
-        let position = place.position + place.rotation * offset;
+        let position = place.position + place.rotation.as_dquat() * offset;
         let rotation = place.rotation * point.rotation.unwrap_or_default();
         json_object! {
             "Position": position.to_json(FieldFilter::All),

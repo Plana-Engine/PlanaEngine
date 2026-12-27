@@ -49,7 +49,7 @@ impl FrameView {
         Self {
             camera,
             size,
-            to_sun: safe_normalize(scene.direction_to_sun, Vec3::UP),
+            to_sun: safe_normalize(scene.direction_to_sun, Vec3::Y),
             view_projection,
             jitter_ndc: if post.anti_aliasing == AntiAliasingMode::Taa {
                 taa::jitter_ndc(temporal_frame, size)

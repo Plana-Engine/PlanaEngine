@@ -261,7 +261,7 @@ fn bake_mat_cap() -> Vec<[u8; 4]> {
         for x in 0..MAT_CAP_SIZE {
             let (x, y) = (across(x), -across(y));
             let normal = Vec3::new(x, y, (1.0 - (x * x + y * y).min(1.0)).sqrt());
-            let reflected = Vec3::FORWARD - normal * (2.0 * normal.dot(Vec3::FORWARD));
+            let reflected = Vec3::NEG_Z - normal * (2.0 * normal.dot(Vec3::NEG_Z));
             let sky = smoothstep(-0.3, -0.08, y);
             let horizon = smoothstep(0.08, 0.16, y) * (1.0 - smoothstep(0.42, 0.56, y));
             let highlight = smoothstep(0.8, 0.88, reflected.dot(key_light));

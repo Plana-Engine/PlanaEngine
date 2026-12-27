@@ -61,7 +61,7 @@ fn add_sea(scene: &mut RenderScene, level_y: f64, time_sec: f64, height_m: f32, 
     });
     let placement = Placement {
         position: WorldPosition::new(0.5, level_y, 1.0),
-        rotation: Quat::from_axis_angle(Vec3::UP, yaw_radians),
+        rotation: Quat::from_axis_angle(Vec3::Y, yaw_radians),
         ..Placement::default()
     };
     let mut water = SceneObject::new(20, ObjectShape::Sea, placement);
@@ -111,7 +111,7 @@ fn beach() -> Arc<SeaShoreMap> {
 }
 
 fn add_beach(scene: &mut RenderScene) {
-    let turned = Quat::from_axis_angle(Vec3::UP, 0.1);
+    let turned = Quat::from_axis_angle(Vec3::Y, 0.1);
     let sea = scene.sea.as_mut().unwrap();
     sea.shore = Some(SeaShore {
         map: beach(),
@@ -126,7 +126,7 @@ fn add_beach(scene: &mut RenderScene) {
     };
     let placement = Placement {
         position: WorldPosition::new(0.0, 0.3, 0.0),
-        rotation: turned * Quat::from_axis_angle(Vec3::RIGHT, 0.12_f32.atan()),
+        rotation: turned * Quat::from_axis_angle(Vec3::X, 0.12_f32.atan()),
         scale: Vec3::new(24.0, 1.0, 24.0),
     };
     let mut sand = SceneObject::new(21, shape, placement);
@@ -227,8 +227,8 @@ impl Pool {
         scene.post_process.auto_exposure_enabled = false;
         scene.post_process.bloom.enabled = false;
         scene.camera.world_origin = WorldPosition::new(0.0, 3.0, 0.0);
-        scene.camera.forward = -Vec3::UP;
-        scene.camera.up = Vec3::FORWARD;
+        scene.camera.forward = Vec3::NEG_Y;
+        scene.camera.up = Vec3::NEG_Z;
         scene.objects = vec![SceneObject {
             material: Some(StringId::new(MATERIAL)),
             wait_for_assets: true,

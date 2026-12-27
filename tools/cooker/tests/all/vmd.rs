@@ -310,7 +310,7 @@ fn light_and_ik_keys_are_baked() {
     assert_eq!(color, [1.0, 0.0, 0.0]);
     let rotation = sample(&clip, EntityField, "Transform.Rotation", 1.0);
     let sun = Quat::from_xyzw(rotation[1], rotation[2], rotation[3], rotation[0]);
-    assert_near((sun * Vec3::FORWARD).y, -1.0, NEAR);
+    assert_near((sun * Vec3::NEG_Z).y, -1.0, NEAR);
 
     let leg = find_channel(&clip, IkEnabled, "mmd_2").unwrap();
     assert_eq!(leg.interpolation, Interpolation::Step);
