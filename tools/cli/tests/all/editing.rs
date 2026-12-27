@@ -90,7 +90,7 @@ fn a_rebuild_uses_the_crates_that_the_workspace_built() {
     let crates_with_features = |packages: &[&str]| -> BTreeSet<String> {
         let mut tree = Command::new(env!("CARGO"));
         tree.current_dir(env!("CARGO_MANIFEST_DIR"));
-        tree.args(["tree", "--locked", "--offline", "--edges=no-dev"]);
+        tree.args(["tree", "--locked", "--edges=no-dev"]);
         tree.args(["--prefix=none", "--no-dedupe", "--format={p} {f}"]);
         let tree = tree.args(packages).output().unwrap();
         assert!(tree.status.success(), "{tree:?}");

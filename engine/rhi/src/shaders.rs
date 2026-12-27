@@ -310,9 +310,11 @@ impl ShaderCompiler {
         })?;
         let files = folder.path().join("shader");
         let sources_file = files.with_extension("d");
+        let main_file = self.shader_folder.join(&shader.file);
+        let main_text = std::fs::read(&main_file).ok();
         let mut command = Command::new(&self.program);
         command
-            .arg(self.shader_folder.join(&shader.file))
+            .arg(&main_file)
             .arg("-I")
             .arg(&self.shader_folder)
             .args(OPTIONS)
@@ -340,7 +342,11 @@ impl ShaderCompiler {
         let rule = read_file(&sources_file)?;
         let sources = list_sources(&String::from_utf8_lossy(&rule));
         let hash = self.hash_sources(&sources);
-        let made_of = hash.filter(|_| are_older(&sources, started)).map(|hash| {
+        // Surface code is written right before it is built, so its age tells nothing.
+        let same_text = main_text.is_some() && std::fs::read(&main_file).ok() == main_text;
+        let imported = sources.iter().filter(|source| **source != main_file);
+        let is_known = same_text && are_older(imported, started);
+        let made_of = hash.filter(|_| is_known).map(|hash| {
             let sources = sources.iter().map(|source| source.to_string_lossy());
             std::iter::once(hash.into())
                 .chain(sources)
@@ -353,10 +359,10 @@ impl ShaderCompiler {
 }
 
 /// Whether none of the files was saved since then or just before. The compiler may have read the text before that.
-fn are_older(files: &[PathBuf], time: SystemTime) -> bool {
+fn are_older<'a>(mut files: impl Iterator<Item = &'a PathBuf>, time: SystemTime) -> bool {
     // Editors write a new file and rename it afterwards.
     const LONGEST_SAVE: Duration = Duration::from_secs(1);
-    files.iter().all(|file| {
+    files.all(|file| {
         let saved = std::fs::metadata(file).and_then(|data| data.modified());
         saved.is_ok_and(|saved| saved + LONGEST_SAVE < time)
     })

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use bytemuck::NoUninit;
 use plana_core::bail;
@@ -43,7 +43,7 @@ pub struct Gpu {
     pub(crate) fallbacks: Fallbacks,
     pub(crate) bind_groups: Mutex<BindGroups>,
     shaders: ShaderSource,
-    modules: Mutex<HashMap<ShaderName, Arc<ShaderModule>>>,
+    modules: Mutex<HashMap<ShaderName, SharedModule>>,
     is_closing: AtomicBool,
     layouts: Mutex<HashMap<GroupKey, Arc<GroupLayout>>>,
     pipeline_cache: Option<PipelineCacheFile>,
@@ -51,6 +51,9 @@ pub struct Gpu {
     /// What went wrong since the last `check`.
     fault: Arc<Mutex<Option<Error>>>,
 }
+
+/// Pipelines are made at the same time and share their shaders, so the first one builds a shader and the others wait.
+type SharedModule = Arc<OnceLock<Result<Arc<ShaderModule>>>>;
 
 type GroupKey = (Vec<Binding>, wgpu::ShaderStages);
 
@@ -307,14 +310,21 @@ impl Gpu {
 
     pub(crate) fn shader(&self, name: &ShaderName) -> Result<Arc<ShaderModule>> {
         let modules = || self.modules.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(module) = modules().get(name) {
-            return Ok(Arc::clone(module));
+        let shared = Arc::clone(modules().entry(name.clone()).or_default());
+        let module = shared.get_or_init(|| self.build_shader(name)).clone();
+        // Whoever asks again after a mistake may find it corrected.
+        if module.is_err() {
+            modules().retain(|_, kept| !Arc::ptr_eq(kept, &shared));
         }
+        module
+    }
+
+    fn build_shader(&self, name: &ShaderName) -> Result<Arc<ShaderModule>> {
         if self.is_closing.load(Ordering::Relaxed) {
             return Err(Error::new(ErrorCode::Cancelled, "the renderer is closing"));
         }
         let built = self.shaders.build(name)?;
-        let module = Arc::new(ShaderModule {
+        Ok(Arc::new(ShaderModule {
             module: vulkan::create_shader_module(
                 &self.device,
                 &built.title,
@@ -323,8 +333,7 @@ impl Gpu {
             ),
             title: built.title,
             reflection: built.reflection,
-        });
-        Ok(Arc::clone(modules().entry(name.clone()).or_insert(module)))
+        }))
     }
 
     /// The same bindings always give the same layout, so a group made for one pipeline fits all of them.

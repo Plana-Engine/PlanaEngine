@@ -1,4 +1,4 @@
-//! What the page in `ui/` is told and what it asks for. `tests/all/page.rs` compares the names with `launcher.js`.
+//! What the page in `ui/` is told and what it asks for. `tests/all/page_in_browser.rs` has the page draw it.
 
 use std::path::Path;
 
