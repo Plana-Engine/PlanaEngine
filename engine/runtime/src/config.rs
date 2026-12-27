@@ -6,6 +6,7 @@ use plana_core::pacing::{DEFAULT_TICK_HZ, FixedStepper};
 use plana_core::person_id::PersonId;
 use plana_platform::file_system::FileSystemConfig;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
+use plana_ui::ENGINE_CONTENT_LANGUAGE;
 
 /// Of the engine's cooked assets.
 pub const ENGINE_MANIFEST: &str = "engine://cooked/asset_manifest.json";
@@ -44,6 +45,38 @@ pub enum GameQuit {
     Play,
 }
 
+/// How the game's UI starts.
+#[derive(Clone, Debug)]
+pub struct UiConfig {
+    /// Open from the start on.
+    pub screen: Option<String>,
+    /// The one the player chose.
+    pub language: Option<String>,
+    /// Those the game has texts in.
+    pub languages: Vec<String>,
+    /// Of texts that a language lacks, and the language itself where the game has none that the player knows.
+    pub default_language: String,
+    /// Shows longer texts with accents, so that untranslated and cut off ones are seen.
+    pub pseudo_localized: bool,
+    /// The size of the view that the screens are made for.
+    pub reference_width_pixels: u32,
+    pub reference_height_pixels: u32,
+}
+
+impl Default for UiConfig {
+    fn default() -> Self {
+        Self {
+            screen: None,
+            language: None,
+            languages: vec![ENGINE_CONTENT_LANGUAGE.to_owned()],
+            default_language: ENGINE_CONTENT_LANGUAGE.to_owned(),
+            pseudo_localized: false,
+            reference_width_pixels: 1920,
+            reference_height_pixels: 1080,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct RuntimeConfig {
     pub platform: PlatformConfig,
@@ -51,6 +84,7 @@ pub struct RuntimeConfig {
     /// Those that exist are read.
     pub asset_manifests: Vec<String>,
     pub scene: Option<String>,
+    pub ui: UiConfig,
     pub tick_hz: u32,
     pub max_ticks_per_frame: u32,
     pub headless_clock: HeadlessClock,
@@ -77,6 +111,7 @@ impl Default for RuntimeConfig {
             files: FileSystemConfig::default(),
             asset_manifests: vec![ENGINE_MANIFEST.to_owned(), GAME_MANIFEST.to_owned()],
             scene: None,
+            ui: UiConfig::default(),
             tick_hz: DEFAULT_TICK_HZ,
             max_ticks_per_frame: FixedStepper::MAX_TICKS_PER_FRAME,
             headless_clock: HeadlessClock::default(),

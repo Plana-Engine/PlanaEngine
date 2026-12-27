@@ -52,6 +52,7 @@ macro_rules! vector {
         impl Sub for $name { type Output = Self; fn sub(self, o: Self) -> Self { Self { $($field: self.$field - o.$field),* } } }
         impl Mul for $name { type Output = Self; fn mul(self, o: Self) -> Self { Self { $($field: self.$field * o.$field),* } } }
         impl Mul<$scalar> for $name { type Output = Self; fn mul(self, s: $scalar) -> Self { Self { $($field: self.$field * s),* } } }
+        impl Div for $name { type Output = Self; fn div(self, o: Self) -> Self { Self { $($field: self.$field / o.$field),* } } }
         impl Div<$scalar> for $name { type Output = Self; fn div(self, s: $scalar) -> Self { Self { $($field: self.$field / s),* } } }
         impl Neg for $name { type Output = Self; fn neg(self) -> Self { Self { $($field: -self.$field),* } } }
         impl AddAssign for $name { fn add_assign(&mut self, o: Self) { *self = *self + o; } }

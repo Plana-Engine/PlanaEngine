@@ -463,7 +463,7 @@ impl Runtime {
     fn reset_session(&mut self) {
         self.sequence_preview = None;
         self.set_local_players(1);
-        self.open_screens.clear();
+        self.reset_ui();
         if let Some(state) = self.world.resource_mut::<GameState>() {
             state.go_on_in(None, None);
         }

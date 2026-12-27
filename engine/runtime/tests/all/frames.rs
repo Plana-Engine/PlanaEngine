@@ -260,7 +260,7 @@ fn in_a_pause_a_teleport_places_a_body_and_a_velocity_waits() {
     play.frames(1);
     let target = play.world.entities().make_ref(ball);
     play.world.send_request(TeleportRequest {
-        target: target.clone(),
+        target,
         position: WorldPosition::new(5.0, 100.0, 0.0),
         ..TeleportRequest::default()
     });

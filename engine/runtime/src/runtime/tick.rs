@@ -143,7 +143,7 @@ impl Runtime {
         }
         // After the scene load, which empties the requests of the world.
         self.answer_save_requests(&save_results);
-        self.change_screens(asked.closed_screens, asked.opened_screens);
+        self.change_screens(&asked.closed_screens, &asked.opened_screens);
     }
 
     fn take_tick_end_requests(&mut self) -> TickEndRequests {
@@ -190,23 +190,6 @@ impl Runtime {
                      disabled or not registered; logged once per type)",
                     self.simulation.tick
                 );
-            }
-        }
-    }
-
-    fn change_screens(&mut self, closed: Vec<CloseScreenRequest>, opened: Vec<OpenScreenRequest>) {
-        for request in closed {
-            let path = request.path.as_str();
-            let open_before = self.open_screens.len();
-            self.open_screens.retain(|screen| screen != path);
-            if self.open_screens.len() == open_before {
-                warn!("CloseScreenRequest: the UI screen '{path}' is not open");
-            }
-        }
-        for request in opened {
-            let path = request.path.as_str();
-            if !self.open_screens.iter().any(|screen| screen == path) {
-                self.open_screens.push(path.to_owned());
             }
         }
     }

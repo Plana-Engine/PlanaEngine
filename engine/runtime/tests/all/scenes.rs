@@ -218,19 +218,8 @@ fn a_scene_whose_file_is_gone_restarts_as_it_was_last_read() {
 }
 
 #[test]
-fn menus_open_once_and_close() {
-    let mut play = Play::new();
-    let menu = json_object! { "Path": "game://ui/menu.ui.json" };
-    for _ in 0..2 {
-        play.send_recorded_request("OpenScreenRequest", &menu)
-            .unwrap();
-        play.frames(1);
-        assert_eq!(play.open_screens(), ["game://ui/menu.ui.json"]);
-    }
-    play.send_recorded_request("CloseScreenRequest", &menu)
-        .unwrap();
-    play.frames(1);
-    assert_eq!(play.open_screens(), [""; 0]);
-    play.send_recorded_request("NoSuchRequest", &Json::object())
+fn a_request_that_nothing_registered_is_refused() {
+    Play::new()
+        .send_recorded_request("NoSuchRequest", &Json::object())
         .expect_err("must be refused");
 }

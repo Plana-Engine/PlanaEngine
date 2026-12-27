@@ -108,6 +108,7 @@ impl Runtime {
         if self.simulation.ticked_since_load {
             self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
         }
+        self.update_ui(span.sec);
 
         self.stats.frames += 1;
         self.systems.end_timing_frame();
@@ -255,7 +256,7 @@ impl Runtime {
             .resource::<GameState>()
             .is_some_and(GameState::is_paused)
     }
-    fn is_in_any_pause(&self) -> bool {
+    pub(super) fn is_in_any_pause(&self) -> bool {
         self.simulation.paused || self.is_paused_by_game()
     }
 

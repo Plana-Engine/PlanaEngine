@@ -120,6 +120,27 @@ impl Playtest {
         }
     }
 
+    /// What is wrong with the JSON files of the game and the engine. That a part of a model is not cooked is no fault of
+    /// a file: only the characters are cooked here.
+    pub fn wrong_content(&self) -> Vec<String> {
+        let is_part_of_model = |path: &str| {
+            let model = path.rsplit_once('/').map(|(model, _)| model);
+            model.is_some_and(|model| self.files().exists(model))
+        };
+        let names_only_parts_of_models = |message: &str| {
+            let missing = message.strip_prefix("no such file or cooked asset");
+            let mut paths = missing
+                .into_iter()
+                .flat_map(|list| list.split('\'').skip(1).step_by(2));
+            missing.is_some() && paths.all(is_part_of_model)
+        };
+        let problems = self.check_content().problems.into_iter();
+        problems
+            .filter(|problem| !names_only_parts_of_models(&problem.message))
+            .map(|problem| format!("{}: {}", problem.path, problem.message))
+            .collect()
+    }
+
     pub fn ticks(&mut self, count: u64) {
         self.hold(count, Held::NOTHING);
     }
