@@ -60,8 +60,9 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.root / "games/sample/content/cooked/b.passet", "cooked")
         for name in [
             "plana.exe",
-            "plana_engine_library.dll",
+            "plana_dylib.dll",
             "plana_cooker.exe",
+            "plana_player.exe",
             "sample.dll",
             "template_3d.dll",
             "horror_sample.dll",
@@ -74,6 +75,8 @@ class BuildReleaseTest(unittest.TestCase):
         write(self.folder / "slang/LICENSE", "notice")
         write(self.folder / "licenses.txt", "notices")
         write(self.folder / "runtime/vcruntime140.dll", "runtime")
+        for name in ["rust/bin/cargo.exe", "sdk/deps/libplana_core.rmeta", "plana_dylib.dll.lib"]:
+            write(self.folder / "code_tools" / name, name)
         for name in ["plana_launcher.exe", "plana_installer.exe"]:
             write(self.folder / "launcher" / name, name)
 
@@ -87,6 +90,7 @@ class BuildReleaseTest(unittest.TestCase):
             slang=self.folder / "slang",
             licenses=self.folder / "licenses.txt",
             runtime=self.folder / "runtime",
+            code_tools=self.folder / "code_tools",
             previous=previous,
             output=self.folder / version,
         )
@@ -102,7 +106,8 @@ class BuildReleaseTest(unittest.TestCase):
                     "licenses/libraries.txt",
                     "plana.exe",
                     "plana_cooker.exe",
-                    "plana_engine_library.dll",
+                    "plana_dylib.dll",
+                    "plana_player.exe",
                     "shaders/pbr.slang",
                     "template_3d.dll",
                 ],
@@ -112,6 +117,8 @@ class BuildReleaseTest(unittest.TestCase):
                     "std-1234.dll",
                     "vcruntime140.dll",
                 ],
+                "rust": ["rust/bin/cargo.exe"],
+                "sdk": ["plana_dylib.dll.lib", "sdk/deps/libplana_core.rmeta"],
                 "content": ["content/scenes/a.scene.json"],
                 "cooked": ["content/cooked/a.passet"],
                 "sample_program": ["sample.dll"],
@@ -125,9 +132,14 @@ class BuildReleaseTest(unittest.TestCase):
         )
         self.assertEqual(
             {product["name"]: product["packs"] for product in manifest["products"]},
-            {"editor": [], "sample": ["sample_program", "sample"], "template_3d": []},
+            {
+                "editor": [],
+                "code_tools": ["rust", "sdk"],
+                "sample": ["sample_program", "sample"],
+                "template_3d": [],
+            },
         )
-        sample = manifest["products"][1]
+        [sample] = [product for product in manifest["products"] if product["name"] == "sample"]
         self.assertEqual((sample["executable"], sample["game"]), ("plana.exe", "sample"))
         self.assertEqual(manifest["launcher"]["file_name"], "PlanaLauncher.exe")
         self.assertEqual(manifest["installer"]["file_name"], "PlanaEngineSetup.exe")

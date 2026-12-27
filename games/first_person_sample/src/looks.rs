@@ -61,16 +61,14 @@ pub fn show_first_person_models(
         let Some(weapon) = weapon.filter(|_| !is_shown) else {
             continue;
         };
-        let Some(launcher) = launchers.get(weapon) else {
+        let launcher = launchers.get(weapon);
+        let Some(model) = launcher.and_then(|launcher| launcher.first_person_model.as_ref()) else {
             continue;
         };
-        if !launcher.first_person_model.is_set() {
-            continue;
-        }
         let weapon = entities.make_ref(weapon);
         let options = SpawnOptions::under(camera)
             .edit_root::<FirstPersonModel>(move |model| model.weapon = weapon);
-        commands.spawn_prefab(&launcher.first_person_model, options);
+        commands.spawn_prefab(model, options);
         screens.send(OpenScreenRequest {
             path: UiScreenPath::from_text("game://ui/crosshair.ui.json"),
         });
@@ -110,10 +108,10 @@ pub fn show_impacts(
         let launcher = entities
             .resolve(&ball.launcher)
             .and_then(|launcher| launchers.get(launcher));
-        if let Some(launcher) = launcher.filter(|launcher| launcher.impact_effect.is_set()) {
+        if let Some(effect) = launcher.and_then(|launcher| launcher.impact_effect.as_ref()) {
             let options =
                 SpawnOptions::at(ball.hit_position).with_rotation(rotation_facing(ball.hit_normal));
-            commands.spawn_prefab(&launcher.impact_effect, options);
+            commands.spawn_prefab(effect, options);
         }
     }
 }

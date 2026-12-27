@@ -77,8 +77,8 @@ pub struct InteractionActionItem {
     /// Localization string-table key shown while this option is selected
     pub prompt: String,
     /// Player input action that triggers this option
-    #[field(default = StringId::new("interact"))]
-    pub input_action: StringId,
+    #[field(default = Some(StringId::new("interact")))]
+    pub input_action: Option<StringId>,
     /// Available, Disabled (shown with DisabledReason) or Hidden
     pub availability: InteractionAvailability,
     /// Localization string-table key shown when Availability is Disabled
@@ -96,7 +96,7 @@ pub struct InteractionActionItem {
     #[field(default = true)]
     pub requires_line_of_sight: bool,
     /// Optional slot in the Interactable's Slots claimed and occupied by this action
-    pub slot: StringId,
+    pub slot: Option<StringId>,
 }
 
 /// One exclusive seat or station slot on an interactable
@@ -165,7 +165,7 @@ impl Packed for InteractionSlotStateItem {
 pub struct InteractionOverrideItem {
     pub action: StringId,
     /// Empty = the action at every slot
-    pub slot: StringId,
+    pub slot: Option<StringId>,
     pub availability: Option<InteractionAvailability>,
     pub prompt: String,
     pub disabled_reason: String,
@@ -175,8 +175,8 @@ pub struct InteractionOverrideItem {
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionOptionItem {
     pub action: StringId,
-    pub slot: StringId,
-    pub input_action: StringId,
+    pub slot: Option<StringId>,
+    pub input_action: Option<StringId>,
     pub prompt: String,
     pub disabled_reason: String,
     pub availability: InteractionAvailability,
@@ -229,15 +229,15 @@ impl Interactable {
         item: &InteractionActionItem,
         bindings: &InputBindingsParams,
     ) -> Result<()> {
-        if !item.slot.is_empty() && self.slot(item.slot).is_none() {
+        if let Some(slot) = item.slot.filter(|&slot| self.slot(slot).is_none()) {
             let slots: Vec<_> = self.slots.iter().map(|slot| slot.slot.text()).collect();
-            let message = describe_unknown_name("slot", item.slot.text(), &slots);
+            let message = describe_unknown_name("slot", slot.text(), &slots);
             return Err(Error::new(ErrorCode::NotFound, message));
         }
-        if item.input_action.is_empty() {
-            return Ok(());
+        match item.input_action {
+            Some(input_action) => bindings.check_action_name(input_action),
+            None => Ok(()),
         }
-        bindings.check_action_name(item.input_action)
     }
 }
 
@@ -255,10 +255,8 @@ impl InteractableRuntime {
         self.slots.iter().find(|item| item.slot == slot)
     }
     /// The slot an action uses; most actions use none.
-    fn slot_of_action(&mut self, slot: StringId) -> Option<&mut InteractionSlotStateItem> {
-        self.slots
-            .iter_mut()
-            .find(|item| item.slot == slot && !slot.is_empty())
+    fn slot_of_action(&mut self, slot: Option<StringId>) -> Option<&mut InteractionSlotStateItem> {
+        self.slots.iter_mut().find(|item| Some(item.slot) == slot)
     }
 }
 
@@ -282,8 +280,8 @@ pub struct Interactor {
     /// Optional Sensor entity gathering nearby candidates in Proximity modes
     pub proximity_sensor: EntityRef,
     /// Input action that cycles among multiple options on the focused target
-    #[field(default = StringId::new("interact_next"))]
-    pub cycle_input_action: StringId,
+    #[field(default = Some(StringId::new("interact_next")))]
+    pub cycle_input_action: Option<StringId>,
     /// Accessibility option turning Hold timed actions into Toggle while keeping DurationSec
     pub toggle_sustained_interactions: bool,
     /// True cancels active sustained progress when simulation pauses; false freezes it
@@ -309,8 +307,8 @@ pub struct InteractorRuntime {
     pub focused: EntityRef,
     pub options: Vec<InteractionOptionItem>,
     pub selected_index: u32,
-    pub selected_action: StringId,
-    pub selected_slot: StringId,
+    pub selected_action: Option<StringId>,
+    pub selected_slot: Option<StringId>,
     #[field(default = InteractionAvailability::Hidden)]
     pub selected_availability: InteractionAvailability,
     pub prompt: String,
@@ -320,7 +318,7 @@ pub struct InteractorRuntime {
     pub duration_sec: f32,
     pub progress_fraction: f32,
     pub active_player: EntityRef,
-    pub active_input_action: StringId,
+    pub active_input_action: Option<StringId>,
     pub active_toggle_mode: bool,
     // The last completed interaction. In a multiplayer game the other machines learn of it here.
     #[field(replicated(owner))]
@@ -328,9 +326,9 @@ pub struct InteractorRuntime {
     #[field(replicated(owner))]
     pub completed_target: EntityRef,
     #[field(replicated(owner))]
-    pub completed_action: StringId,
+    pub completed_action: Option<StringId>,
     #[field(replicated(owner))]
-    pub completed_slot: StringId,
+    pub completed_slot: Option<StringId>,
     // How many of them had their InteractionMessage on this machine; unset until the first tick here.
     pub announced_count: Option<u32>,
 }
@@ -345,9 +343,9 @@ pub struct InteractRequest {
     /// Uuid of the Interactable entity
     pub target: EntityRef,
     /// Action identifier; empty selects the highest-priority Available option
-    pub action: StringId,
+    pub action: Option<StringId>,
     /// Optional slot identifier on the target
-    pub slot: StringId,
+    pub slot: Option<StringId>,
 }
 impl Request for InteractRequest {}
 
@@ -367,7 +365,7 @@ pub struct InteractionClaimSlotRequest {
     /// Uuid of the Interactable entity
     pub target: EntityRef,
     /// Slot identifier; empty claims the first free slot
-    pub slot: StringId,
+    pub slot: Option<StringId>,
 }
 impl Request for InteractionClaimSlotRequest {}
 
@@ -379,7 +377,7 @@ pub struct InteractionReleaseSlotRequest {
     /// Uuid of the Interactable entity
     pub target: EntityRef,
     /// Slot identifier; empty releases every slot the interactor holds on Target
-    pub slot: StringId,
+    pub slot: Option<StringId>,
 }
 impl Request for InteractionReleaseSlotRequest {}
 
@@ -395,7 +393,7 @@ pub struct InteractionMessage {
     /// Action identifier that completed
     pub action: StringId,
     /// Slot identifier used, if any
-    pub slot: StringId,
+    pub slot: Option<StringId>,
 }
 impl Message for InteractionMessage {}
 
@@ -406,7 +404,7 @@ pub struct InteractionCanceledMessage {
     pub interactor: EntityRef,
     pub target: EntityRef,
     pub action: StringId,
-    pub slot: StringId,
+    pub slot: Option<StringId>,
     pub reason: InteractionCancelReason,
 }
 impl Message for InteractionCanceledMessage {}

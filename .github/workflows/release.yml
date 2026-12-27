@@ -42,8 +42,6 @@ jobs:
       actions: read # the result of CI
     env:
       VERSION: 0.1.${{ github.run_number }}
-      SLANG_VERSION: "2026.24.2"
-      SLANG_SHA256: fb138ece3d9d67ecd34006a19cd08e60e089e3bbe2fab6949f6ae7f09bada757
       CARGO_ABOUT_VERSION: "0.9.3"
     steps:
       - name: Checkout repository
@@ -67,13 +65,9 @@ jobs:
           }
           "C:\Program Files\NASM" >> $env:GITHUB_PATH
 
-      - name: Download Slang
+      - name: Install Slang
         shell: bash
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/slang.zip" \
-            "https://github.com/shader-slang/slang/releases/download/v$SLANG_VERSION/slang-$SLANG_VERSION-windows-x86_64.zip"
-          echo "$SLANG_SHA256 *$RUNNER_TEMP/slang.zip" | sha256sum --check
-          unzip -q "$RUNNER_TEMP/slang.zip" -d "$RUNNER_TEMP/slang"
+        run: scripts/ci/install_slang.sh "$RUNNER_TEMP/slang"
 
       - name: Setup MSVC Developer Command Prompt
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
@@ -83,7 +77,18 @@ jobs:
       # No cache of CI: what people install is compiled from the sources of this commit.
       - name: Build the engine
         shell: pwsh
+        env:
+          PLANA_ENGINE_BUILD: ${{ env.VERSION }}
         run: cargo build --locked --release
+
+      - name: Put the tools for games with code together
+        shell: pwsh
+        env:
+          PLANA_ENGINE_BUILD: ${{ env.VERSION }}
+        run: |
+          $runtime = (Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT")[0].FullName
+          python -B scripts/release/make_code_tools.py --output target/code_tools --runtime $runtime
+          exit $LASTEXITCODE
 
       # Each is one file that runs on a PC without anything of ours.
       - name: Build the launcher and the installer
@@ -135,8 +140,8 @@ jobs:
           }
           $runtime = (Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT")[0].FullName
           python -B scripts/release/build_release.py --version $env:VERSION --title $env:TITLE --notes "$env:NOTES" `
-            --bin target/release --launcher target/launcher/shipping --slang "$env:RUNNER_TEMP/slang" `
-            --licenses target/licenses.txt --runtime $runtime `
+            --bin target/release --launcher target/launcher/shipping --slang $env:PLANA_SLANG_DIR `
+            --licenses target/licenses.txt --runtime $runtime --code-tools target/code_tools `
             --output $release @arguments
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Get-Content "$release/contents.txt" -Encoding utf8

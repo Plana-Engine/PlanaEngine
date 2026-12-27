@@ -13,6 +13,7 @@ mod input_actions;
 mod input_bindings;
 mod input_prompts;
 mod json_library;
+mod known_games;
 mod local_players;
 mod pak;
 mod process;

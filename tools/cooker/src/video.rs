@@ -291,10 +291,13 @@ impl ScratchFolder {
     /// One folder per cook: two cooks of the same source (parallel builds or tests) must not share ffmpeg's files.
     fn new() -> Result<Self> {
         let folder = std::env::temp_dir().join(format!("plana_video_{}", Uuid::new_random()));
-        std::fs::create_dir_all(&folder).map_err(|_| {
+        std::fs::create_dir_all(&folder).map_err(|error| {
             Error::new(
                 ErrorCode::IoFailed,
-                format!("cannot make the scratch folder {}", path_text(&folder)),
+                format!(
+                    "cannot make the scratch folder {}: {error}",
+                    path_text(&folder)
+                ),
             )
         })?;
         Ok(Self(folder))

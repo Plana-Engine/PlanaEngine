@@ -182,11 +182,9 @@ fn read_sequence(runtime: &Runtime, player: EntityId) -> Seen {
     let preview = runtime.sequence_preview();
     let shown = preview.filter(|preview| Some(preview.player) == uuid);
     let tracks = sequence.tracks.into_iter().map(|track| Track {
-        name: if track.name.is_empty() {
-            track.track_type.name().to_owned()
-        } else {
-            track.name.text().to_owned()
-        },
+        name: (track.name)
+            .map_or(track.track_type.name(), StringId::text)
+            .to_owned(),
         icon: track_icon(track.track_type),
         blocks: track
             .spans

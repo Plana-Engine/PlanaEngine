@@ -46,6 +46,13 @@ fn crash_probe() {
             };
             in_context(context, || probe_panics(black_box(3)));
         }
+        Ok("panic and access violation") => {
+            std::thread::spawn(move || {
+                wait_for(|| std::fs::read_dir(&folder).unwrap().next().map(|_| ()));
+                probe_writes_through_null();
+            });
+            probe_panics(black_box(3));
+        }
         Ok("abort") => probe_aborts(),
         Ok("heap corruption") => probe_breaks_the_heap(),
         Ok("stack overflow") => {
@@ -165,7 +172,7 @@ fn check_report(mode: &str, reason: &str, function: &str) {
         assert!(report.contains(part), "no '{part}' in:\n{report}");
     }
     // Linux names only the program after a signal: finding functions takes the heap.
-    let frame = if cfg!(windows) || mode == "panic" {
+    let frame = if cfg!(windows) || mode.starts_with("panic") {
         function
     } else {
         "all"
@@ -197,6 +204,12 @@ fn an_access_violation_is_reported() {
 fn a_panic_is_reported_with_the_system_that_ran() {
     let reason = "panic in system card_game.battle at tick 7: crash probe assertion, value 3 at ";
     check_report("panic", reason, "probe_panics");
+}
+
+#[test]
+fn a_second_crash_does_not_cut_off_the_report_of_the_first() {
+    let reason = "panic: crash probe assertion, value 3 at ";
+    check_report("panic and access violation", reason, "probe_panics");
 }
 
 #[test]

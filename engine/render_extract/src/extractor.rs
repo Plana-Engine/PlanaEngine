@@ -22,7 +22,6 @@ use crate::camera::{Lenses, SceneToon};
 use crate::color_lut::ColorLutCache;
 use crate::decals_and_probes::DecalsAndProbes;
 use crate::frame::{AssetAccess, Frame, MeshDetail, Problems};
-use crate::landscape::{DrawnLandscape, Landscape};
 use crate::lights::{LightSourceMeshes, Lights, SourceReader, apply_shadow_tuning};
 use crate::meshes::{ObjectMaker, RigidMeshes};
 use crate::motion_history::MotionHistory;
@@ -30,6 +29,7 @@ use crate::particles::{ParticleInstances, extract_particles};
 use crate::render_tuning::RenderTuning;
 use crate::skinned_meshes::SkinnedMeshes;
 use crate::sky::Sky;
+use crate::terrain::{DrawnTerrains, Terrains};
 use crate::viewer_camera::ViewerCamera;
 use crate::water::Water;
 
@@ -73,7 +73,7 @@ pub struct RenderExtractor {
     problems: Problems,
     color_lut: ColorLutCache,
     light_sources: LightSourceMeshes,
-    landscape: DrawnLandscape,
+    terrains: DrawnTerrains,
     /// Empty, with the memory of an earlier scene.
     spare_objects: Vec<SceneObject>,
 }
@@ -90,7 +90,7 @@ impl RenderExtractor {
             problems: Problems::default(),
             color_lut: ColorLutCache::default(),
             light_sources: LightSourceMeshes::default(),
-            landscape: DrawnLandscape::default(),
+            terrains: DrawnTerrains::default(),
             spare_objects: Vec::new(),
         }
     }
@@ -131,7 +131,7 @@ pub(crate) struct SceneParts<'w> {
     particles: Res<'w, ParticleInstances>,
     sky: Sky<'w>,
     toon: SceneToon<'w>,
-    landscape: Landscape<'w>,
+    terrains: Terrains<'w>,
     water: Water<'w>,
     rigid_meshes: RigidMeshes<'w>,
     skinned_meshes: SkinnedMeshes<'w>,
@@ -239,12 +239,10 @@ impl RenderExtractor {
             motion,
             scene: &mut scene,
         };
-        let landscape = &mut self.landscape;
-        landscape.forget_removed(&parts.landscape);
-        parts
-            .landscape
-            .extract_terrains(frame, landscape, &mut make);
-        let on_ground = (&parts.landscape, landscape);
+        let terrains = &mut self.terrains;
+        terrains.forget_removed(&parts.terrains);
+        parts.terrains.extract_terrains(frame, terrains, &mut make);
+        let on_ground = (&parts.terrains, terrains);
         parts
             .rigid_meshes
             .extract(frame, &light_sources, on_ground, &mut make);
@@ -277,11 +275,11 @@ impl RenderExtractor {
         parts.lenses.blend_volumes(frame, scene, &mut look);
         look.apply_to(&mut scene.post_process);
         let grading = &mut scene.post_process.color_grading;
-        if grading.enabled && look.lut_path.is_set() {
+        if grading.enabled
+            && let Some(path) = &look.lut_path
+        {
             let files = self.files.as_ref();
-            grading.lut = self
-                .color_lut
-                .read(files, &look.lut_path, request.changed_files);
+            grading.lut = self.color_lut.read(files, path, request.changed_files);
         }
         scene.camera_exposure = exposure_from_ev100(scene.post_process.camera_exposure_ev100);
         scene.toon = parts.toon.get().to_settings();

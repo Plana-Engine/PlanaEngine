@@ -2,7 +2,6 @@
 
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{Mat4, extract_rotation};
-use plana_core::string_id::StringId;
 use plana_world::components::Transform;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
@@ -59,8 +58,8 @@ pub(crate) fn apply_ragdoll_poses(
         run.active_state = Posture::Ragdoll;
         run.state_initialized = true;
         run.target_state = Posture::Ragdoll;
-        run.target_custom_state_name = StringId::EMPTY;
-        run.action_state_name = StringId::EMPTY;
+        run.target_custom_state_name = None;
+        run.action_state_name = None;
     }
 }
 

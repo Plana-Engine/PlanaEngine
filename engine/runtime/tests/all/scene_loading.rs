@@ -144,7 +144,7 @@ fn an_asset_that_is_missing_does_not_hold_the_scene() {
     let broken = play.world.spawn("Broken");
     play.world.insert(broken, Transform::default());
     let mesh = Mesh {
-        mesh_asset_path: MeshPath::new("game://models/none.glb/mesh_0"),
+        mesh_asset_path: Some(MeshPath::new("game://models/none.glb/mesh_0")),
         ..Mesh::default()
     };
     play.world.insert(broken, mesh);

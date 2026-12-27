@@ -358,7 +358,7 @@ fn the_fields_that_are_given_go_over_those_of_the_primitive() {
     let collider = yard.world().expect::<Collider>(yard.entity(&metal));
     assert_eq!(collider.surface, SurfaceType::Metal);
     assert_eq!(collider.shape, ColliderShapeKind::ConvexHull);
-    assert_eq!(collider.mesh_asset_path.as_str(), CONE_MESH_PATH);
+    assert_eq!(collider.mesh_asset_path.as_deref(), Some(CONE_MESH_PATH));
 
     // A Collider needs an entity without a parent.
     let part = json!({
@@ -368,7 +368,7 @@ fn the_fields_that_are_given_go_over_those_of_the_primitive() {
     let part = yard.make("entity_spawn", part);
     let part = yard.entity(&part);
     let mesh = yard.world().expect::<Mesh>(part);
-    assert_eq!(mesh.mesh_asset_path.as_str(), SPHERE_MESH_PATH);
+    assert_eq!(mesh.mesh_asset_path.as_deref(), Some(SPHERE_MESH_PATH));
     assert!(!yard.world().has::<Collider>(part));
 
     let torus = json!({ "Primitive": "engine://primitives/torus" });

@@ -138,6 +138,7 @@ mod installer {
                 free_bytes: free_bytes(self.folder()),
                 notice: self.notice.as_deref(),
                 unsupported_graphics: self.graphics.unsupported().map(|card| card.name.as_str()),
+                my_games: &[],
             };
             page_json(&self.session.state(), context)
         }

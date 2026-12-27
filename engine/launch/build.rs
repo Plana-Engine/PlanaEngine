@@ -1,6 +1,10 @@
 //! Icon and code page of every program that links this crate: `plana` and the games that players get.
 
 fn main() {
+    // The libraries of the game lie beside `plana_player`. Windows looks there by itself.
+    if std::env::var_os("CARGO_CFG_UNIX").is_some() {
+        println!("cargo::rustc-link-arg-bins=-Wl,-rpath,$ORIGIN");
+    }
     if std::env::var("CARGO_CFG_WINDOWS").is_err() {
         return;
     }

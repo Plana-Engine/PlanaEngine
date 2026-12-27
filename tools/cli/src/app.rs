@@ -13,14 +13,17 @@ use plana_core::logging::History;
 use plana_launch::player::report_content_check;
 use plana_platform::disk::path_text;
 use plana_platform::file_system::FileSystem;
+use plana_platform::known_games::{default_list_file, remember_game};
 use plana_runtime::runtime::Runtime;
 use plana_runtime::shader_cooking::cook_shaders;
 
 use crate::cooking::cook_changed_content;
 use crate::editing::EditedProgram;
 use crate::film::Film;
-use crate::game::open_game;
+use crate::game::{TEMPLATE, find_game, find_games_folder};
+use crate::new_game::{add_code, make_game};
 use crate::options::DevelopmentOptions;
+use crate::package::package_game;
 
 const BAD_OPTIONS: u8 = 2;
 const REQUEST_FAILED: u8 = 5;
@@ -40,15 +43,36 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         options.edit.tell_that_it_ended(message);
         fail(message, exit_code)
     };
-    let game = match options.game.as_deref().map(open_game).transpose() {
-        Ok(game) => game,
+    if let Some(folder) = &options.task.new_game {
+        let name = options.task.display_name.as_deref();
+        let template = find_games_folder().unwrap_or_default().join(TEMPLATE);
+        return end_task(make_game(&template, folder, name));
+    }
+    let folder = match options.game.as_deref().map(find_game).transpose() {
+        Ok(folder) => folder,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
-    let (project, game) = game
-        .map(|open| (open.project, (open.game, open.library)))
-        .unzip();
-    let (game, library) = game.unzip();
-    let config = match options.runtime_config(project.as_ref()) {
+    if let Some(folder) = &folder {
+        if options.task.add_code {
+            return end_task(add_code(folder));
+        }
+        if let Some(output) = &options.task.package {
+            return end_task(package_game(folder, output));
+        }
+    }
+    if options.edit.editor
+        && let Some(game) = folder.as_ref().filter(|game| game.is_outside)
+        && let Some(list) = default_list_file()
+        && let Err(error) = remember_game(&list, &game.path)
+    {
+        log::warn!("The launcher will not list the game: {}", error.message);
+    }
+    let opened = folder.as_ref().map(|game| game.open(options.edit.editor));
+    let (library, game) = match opened.transpose() {
+        Ok(opened) => opened.map(|open| (open.library, open.game)).unzip(),
+        Err(error) => return fail(&error.message, BAD_OPTIONS),
+    };
+    let config = match options.runtime_config(folder.as_ref()) {
         Ok(config) => config,
         Err(error) => return fail(&error.message, BAD_OPTIONS),
     };
@@ -67,9 +91,9 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
     };
     let history = History::new(History::DEFAULT_CAPACITY);
     let run_before = options.edit.wait_for_run_before();
-    let is_cooked = cook_changed_content(&options);
+    let is_cooked = cook_changed_content(&options.play, folder.as_ref());
     let program = EditedProgram {
-        game: options.game.clone().zip(library),
+        game: folder.zip(library),
         run_before,
         agent_port: None,
         ends_by_itself: options.ends_by_itself(),
@@ -84,6 +108,10 @@ pub fn run(arguments: Vec<OsString>) -> ExitCode {
         return fail("Some assets are wrong: what the cooker says above", 1);
     }
     done.unwrap_or_else(|error| fail(&error.message, 1))
+}
+
+fn end_task(done: Result<()>) -> ExitCode {
+    done.map_or_else(|error| fail(&error.message, 1), |()| ExitCode::SUCCESS)
 }
 
 fn fail(message: &str, exit_code: u8) -> ExitCode {

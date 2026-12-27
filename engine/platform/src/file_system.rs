@@ -34,6 +34,9 @@ pub struct FileSystemConfig {
     pub content_root: Option<PathBuf>,
     /// The folder of the game in `games/`.
     pub game_name: String,
+    /// The folder of the game when it lies elsewhere.
+    pub game_folder: Option<PathBuf>,
+    /// In place of the game's own content folder.
     pub game_content_root: Option<PathBuf>,
     pub capture_folder: Option<PathBuf>,
     pub save_folder: Option<PathBuf>,
@@ -47,6 +50,7 @@ impl Default for FileSystemConfig {
         Self {
             content_root: None,
             game_name: String::new(),
+            game_folder: None,
             game_content_root: None,
             capture_folder: None,
             save_folder: None,
@@ -220,7 +224,9 @@ impl FileSystem {
             files.mount_folder("engine", content, chosen, Access::ReadWrite);
             files.mount_folder("cooked", &content.join("cooked"), chosen, Access::ReadWrite);
         }
-        if let Some(content) = &config.game_content_root {
+        let outside = config.game_folder.as_ref();
+        let outside = outside.map(|folder| folder.join("content"));
+        if let Some(content) = config.game_content_root.as_ref().or(outside.as_ref()) {
             files.mount_folder("game", content, chosen, Access::ReadWrite);
         }
         files.hide_replaced_content();

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use plana_core::error::{ErrorCode, Result};
+use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 
@@ -88,7 +88,12 @@ impl<T: JsonDocument> JsonLibrary<T> {
     }
 
     fn read(&mut self, path: &str, files: &dyn Files) {
-        let read = files.read_json(path);
+        let read = if path.is_empty() {
+            let message = "a component names no file, so it does nothing";
+            Err(Error::new(ErrorCode::NotFound, message))
+        } else {
+            files.read_json(path)
+        };
         let is_missing = matches!(&read, Err(error) if error.code == ErrorCode::NotFound);
         if !is_missing {
             self.newly_read.push(path.to_owned());

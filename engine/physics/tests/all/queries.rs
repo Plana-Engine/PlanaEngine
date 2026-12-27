@@ -277,7 +277,7 @@ fn navigation_gets_the_triangles_of_what_stands_and_blocks() {
     stage.world.insert(sensor, Sensor::default());
     let ramp = Collider {
         shape: ColliderShapeKind::StaticTriangleMesh,
-        mesh_asset_path: MeshPath::from_text("engine://primitives/ramp"),
+        mesh_asset_path: Some(MeshPath::from_text("engine://primitives/ramp")),
         ..Collider::default()
     };
     stage.spawn([1510.0, 0.0, 0.0], ramp);

@@ -90,7 +90,7 @@ fn every_cooked_character_can_stand_in_the_toon_level() {
     let on_stage = |level: &Level| {
         let characters = level.world.query::<(&SkinnedMesh, &Mesh)>();
         let (_, mesh) = characters.first().expect("a character stands there");
-        mesh.mesh_asset_path.as_str().to_owned()
+        mesh.mesh_asset_path.as_deref().unwrap().to_owned()
     };
     let mut level = Level::start("toon");
     level.ticks(2);

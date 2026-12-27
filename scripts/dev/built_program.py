@@ -35,7 +35,7 @@ def newer_source(program):
             listed = handle.read().partition(": ")[2]
     except OSError:
         return ""
-    libraries = glob.glob(os.path.join(os.path.dirname(program), "*plana_engine_library.*"))
+    libraries = glob.glob(os.path.join(os.path.dirname(program), "*plana_dylib.*"))
     libraries = [path for path in libraries if path.endswith((".so", ".dll"))]
     sources = libraries + [path.replace("\\ ", " ") for path in re.split(r"(?<!\\)\s+", listed) if path]
     return next((path for path in sources if modified_sec(path) > built_sec), "")

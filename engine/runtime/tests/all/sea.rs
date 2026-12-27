@@ -122,14 +122,14 @@ fn look_at_waves(has_beach: bool) -> Option<Vec<(f64, u32)>> {
         play.world
             .insert(beach, place(position, turned(0.0, -20.0)));
         let shore = SeaShorePath::from_text(SHORE);
-        play.world.insert(beach, SeaShore { shore });
+        play.world.insert(beach, SeaShore { shore: Some(shore) });
     }
     let sea = play.world.spawn("Sea");
     let position = WorldPosition::new(0.0, 50.0, 0.0);
     play.world.insert(sea, place(position, turned(0.0, 35.0)));
     let waves = Sea {
         wind_speed_mps: 12.0,
-        material: MaterialPath::from_text(WATER),
+        material: Some(MaterialPath::from_text(WATER)),
         ..Sea::default()
     };
     play.world.insert(sea, waves);

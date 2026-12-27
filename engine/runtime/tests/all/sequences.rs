@@ -133,7 +133,7 @@ impl Stage {
         let bindings = [("Camera", camera), ("Sun", sun)]
             .map(|(track, entity)| (StringId::new(track), world.entities().make_ref(entity)));
         let sequence = SequencePlayer {
-            sequence: SequencePath::new(STAGE),
+            sequence: Some(SequencePath::new(STAGE)),
             bindings: bindings.into(),
             play_on_start,
         };
@@ -477,7 +477,7 @@ fn a_track_animates_an_actor_even_in_a_pause() {
     world.insert(dancer, Transform::default());
     world.insert(dancer, Mesh::default());
     let mesh = SkinnedMesh {
-        skeleton_asset_path: SkeletonPath::from_text(format!("{FOLDER}skeleton")),
+        skeleton_asset_path: Some(SkeletonPath::from_text(format!("{FOLDER}skeleton"))),
         ..SkinnedMesh::default()
     };
     world.insert(dancer, mesh);
@@ -699,7 +699,7 @@ fn a_sequence_file_written_after_it_was_asked_for_plays() {
     const LATE: &str = "game://sequences/late.sequence.json";
     let mut play = Play::with(|config| config.hot_reload = true);
     let sequence = SequencePlayer {
-        sequence: SequencePath::new(LATE),
+        sequence: Some(SequencePath::new(LATE)),
         play_on_start: true,
         ..SequencePlayer::default()
     };

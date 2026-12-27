@@ -435,6 +435,9 @@ impl UiWorld {
     pub fn draw_list(&self) -> &UiDrawList {
         &self.resource::<UiDrawOutput>().draw_list
     }
+    pub fn draw_list_mut(&mut self) -> &mut UiDrawList {
+        &mut self.resource_mut::<UiDrawOutput>().draw_list
+    }
 
     /// What a `TextureNode` with this name shows.
     pub fn set_texture(&mut self, name: StringId, texture: UiImage) {

@@ -7,7 +7,7 @@ use plana_core::angle::Degrees;
 use plana_core::asset_path::{MaterialPath, MeshPath, TerrainPath};
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
 use plana_physics::components::{Collider, ColliderShapeKind};
-use plana_physics::landscape::{GroundCover, Terrain, TerrainLayer};
+use plana_physics::terrain::{GroundCover, Terrain, TerrainLayer};
 use plana_render::scene::{MeshCopies, ObjectShape};
 use plana_render_extract::{
     GroundUnderCover, is_same_tile, make_terrain_material, make_terrain_tile, place_ground_cover,
@@ -257,7 +257,7 @@ fn an_edited_terrain_makes_only_the_changed_tiles_and_the_cover_on_it_anew() {
     let _source = stage.assets.add_made(PATH, hills());
     let collider = Collider {
         shape: ColliderShapeKind::Terrain,
-        terrain_asset_path: TerrainPath::new(PATH),
+        terrain_asset_path: Some(TerrainPath::new(PATH)),
         ..Collider::default()
     };
     let terrain = stage.spawn("Hills", [0.0; 3], Terrain::default());
@@ -266,7 +266,7 @@ fn an_edited_terrain_makes_only_the_changed_tiles_and_the_cover_on_it_anew() {
     stage.world.insert(
         grass,
         MeshComponent {
-            mesh_asset_path: MeshPath::new("engine://primitives/box"),
+            mesh_asset_path: Some(MeshPath::new("engine://primitives/box")),
             ..MeshComponent::default()
         },
     );

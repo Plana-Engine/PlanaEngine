@@ -29,6 +29,12 @@ pub(super) const INSTALLED_ENGINE: &str = "
 This is an installed engine without its Rust source and AGENTS.md: change the game through the MCP server and the JSON \
 files in content/ and games/*/content/, and never call engine_rebuild_restart.";
 
+/// After `INSTRUCTIONS`, for a game in a folder of its own.
+pub(super) const OUTSIDE_GAME: &str = "
+The game is the folder you work in; the engine is installed elsewhere and comes without its Rust source: change nothing \
+there. The plana that AGENTS.md of the game names is {program}. After --add-code or a change of the game's code, call \
+engine_rebuild_restart.";
+
 fn describe_document(cx: &EditorContext) -> String {
     let runtime = cx.runtime();
     let path = runtime.scene_path().unwrap_or("none");

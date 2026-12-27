@@ -77,7 +77,7 @@ flowchart TD
     Particles & World & Asset & RHI --> Platform
 ```
 
-화살표는 "닿을 수 있다"이고 다른 경로로 닿는 간선은 뺐습니다(`core`와 `engine_library`는 생략).
+화살표는 "닿을 수 있다"이고 다른 경로로 닿는 간선은 뺐습니다(`core`와 `dylib`는 생략).
 Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentation 모듈은 스냅샷·`UiWorld`·스트림만 다루는 출력이라 `gameplay`에서 쓸 수 없습니다.
 
 ### 2.1 모듈 의존성 표
@@ -104,9 +104,9 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_ai` | 시야와 청각, 행동 상태 머신, NavMesh와 길 따라가기 | `core`, `platform`, `world`, `physics` |
 | `plana_water` | 강, 고인 물, 바다: 한 지점의 수면·깊이·흐름, 부력, 수면에 닿는 것 | `core`, `platform`, `asset`, `world`, `physics` |
 | `plana_gameplay` | 게임이 쓰는 API(`Game`), 카메라, 게임 상태, 세이브 | `core`, `platform`, `asset`, `world`, `physics`, `anim` |
-| `plana_engine_library` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `anim`, `ui`, `ai`, `water`, `gameplay` |
+| `plana_dylib` | 게임이 쓸 수 있는 모듈을 묶은 공유 라이브러리 | `core`, `platform`, `asset`, `particles`, `world`, `physics`, `anim`, `ui`, `ai`, `water`, `gameplay` |
 | `plana_render_extract` | `World`에서 `RenderScene`을 만듦 | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim`, `water` |
-| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `engine_library`, `render_extract` |
+| `plana_runtime` | 모두를 잇는 곳(composition root), 게임 루프, 여러 모듈에 걸친 시스템, AV1 영상 디코딩 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `net`, `ui`, `ai`, `water`, `gameplay`, `dylib`, `render_extract` |
 | `plana_pictures` | 그림 파일(PNG), 그린 그림을 테스트의 기준 그림과 비교 | `core`, `platform`, `render` |
 | `plana_agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅, 캡처와 녹화 | `core`, `platform`, `asset`, `render`, `pictures`, `particles`, `world`, `audio`, `gameplay`, `render_extract`, `runtime` |
 | `plana_launch` | 모든 실행 파일이 함께 쓰는 옵션, 출시용 게임의 시작점 | `core`, `platform`, `gameplay`, `runtime` |
@@ -115,7 +115,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_launcher` | 설치 프로그램과 런처: 배포한 엔진을 설치하고 업데이트하고 삭제 | `core`, `platform`, `rhi` |
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
-게임(`games/*`)은 공유 라이브러리이고 `engine_library`가 묶은 모듈과 출시용 실행 파일의 `launch`만 씁니다.
+게임(`games/*`)은 공유 라이브러리이고 `dylib`가 묶은 모듈과 출시용 실행 파일의 `launch`만 씁니다.
 `tools/playtest`(게임을 통째로 돌리는 테스트 도구)와 `tools/compare`는 필요한 모듈을 모두 쓰므로 표에 없습니다.
 
 ---
@@ -398,8 +398,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   바뀐 에셋을 쥐고 있던 리스는 `Unloaded`가 되므로, 에셋에서 만든 것(GPU 사본, 충돌 모양, 포즈 캐시)을 들고 있는 쪽은 그때 다시 만듭니다.
   게임 코드는 켠 채로 빌드해(`GameBuild`) 성공했을 때만 바꾸고(`GameLibrary::reload`), 월드를 JSON으로 저장·복원해 이어 갑니다.
   새 코드는 시험용 `World`에서 등록과 씬 읽기까지 성공해야 넘겨받고, 실패하면 게임은 쓰던 코드로 그대로 이어지며 AI가 이유를 받습니다.
-- **게임 코드의 Hot Reload**: 게임이 쓸 수 있는 모듈을 모두 담은 공유 라이브러리 하나(`plana_engine_library`)를 프로그램과 게임이 함께 씁니다.
-  게임 크레이트는 `crate-type = ["rlib", "dylib"]`이고 `plana_engine_library::game_library!(게임)`으로 자기를 내놓습니다.
+- **게임 코드의 Hot Reload**: 게임이 쓸 수 있는 모듈을 모두 담은 공유 라이브러리 하나(`plana_dylib`)를 프로그램과 게임이 함께 씁니다.
+  게임 크레이트는 `crate-type = ["rlib", "dylib"]`이고 `plana_dylib::game_library!(게임)`으로 자기를 내놓습니다.
   - 프로그램과 게임은 cargo 명령 하나로 함께 빌드합니다.
     따로 빌드하면 크레이트의 feature가 달라져 엔진 라이브러리가 서로 맞지 않습니다.
   - Rust는 라이브러리를 읽을 때 타입의 메모리 배치를 확인하지 않습니다.
@@ -501,7 +501,16 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   첫 메시지는 실행마다 만든 토큰이고, RPC의 파일 경로는 VFS 논리 경로만 받습니다(막는 대상은 웹 페이지와 다른 OS 계정).
 - **입력 포커스**: 사람의 입력은 뷰포트에 포커스가 있을 때만, 에이전트와 테스트의 입력은 언제나 게임에 갑니다.
 - **실행 파일**: 만드는 동안에는 프로그램 `plana` 하나가 `--game <이름>`으로 게임의 라이브러리를 열고, 플레이어는 게임마다 있는 파일 하나짜리 프로그램(`games/<이름>/src/main.rs`)을 받습니다.
+  엔진 밖의 게임만 `plana_player`와 라이브러리 파일들로 이루어진 패키지가 됩니다.
   플레이어의 프로그램은 `plana_launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
+- **엔진 밖의 게임**: 엔진을 설치해 쓰는 사람의 게임은 아무 데나 있는 폴더이고, `--game`에 그 경로를 줍니다(이름만 주면 `games/`의 게임).
+  엔진 업데이트는 그 폴더를 건드리지 않습니다.
+  만들기(`--new-game`), 코드 넣기(`--add-code`), 패키징(`--package`)은 `plana`에만 있고, 런처와 Editor의 버튼은 `plana`를 부릅니다.
+  코드가 없는 게임은 `template_3d`의 라이브러리로 움직이므로 컴파일러가 필요 없습니다.
+  코드를 넣은 게임은 열 때 게임만 컴파일해 설치된 엔진 라이브러리(`plana_dylib`)에 링크하므로 Hot Reload도 됩니다.
+  여기에 쓰는 엔진 crate의 메타데이터(`sdk/`)와 엔진을 빌드한 것과 같은 컴파일러(`rust/`)는 런처가 필요할 때 받고, Windows의 링크 라이브러리도 들어 있어 Visual Studio가 필요 없습니다.
+  Rust에는 안정된 ABI가 없으므로 게임 라이브러리에 엔진 빌드 번호를 적어 두고, 다른 엔진으로 빌드한 것은 불러오지 않고 다시 빌드합니다.
+  C 코드를 컴파일하는 crate를 게임에 넣을 때만 C 컴파일러를 따로 설치해야 합니다.
 - **실행 옵션**: 두 프로그램에 다 있는 옵션은 `plana_launch::options`에, 만드는 사람의 옵션은 `tools/cli`에 한 번씩만 선언합니다.
   플레이어의 프로그램에 만드는 사람의 옵션을 주면 모르는 옵션이라는 오류로 끝납니다.
 - **배포와 런처**: 소스를 받지 않는 사람에게는 인스톨러(`PlanaEngineSetup.exe`) 하나만 줍니다.
@@ -633,7 +642,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | 빌드 후 Editor / 실행기 메뉴 (Windows) | `run_plana.bat` / `run_plana.bat menu` |
 | 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
-| 새 게임 | `scripts/dev/new_game.py <이름>` |
+| 새 게임 | 저장소 안: `scripts/dev/new_game.py <이름>`, 엔진 밖: `plana --new-game <폴더>` |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
 | 게임 JSON 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |

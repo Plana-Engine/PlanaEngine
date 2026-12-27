@@ -244,7 +244,7 @@ pub struct Flipbook {
     pub skip_frames: u32,
     /// Same grid of frames; linear red and green say how far right and down the picture moves by the next frame, 0 to
     /// 1 for -0.1 to 0.1 of a frame, so frames flow into each other instead of fading
-    pub motion_texture: TexturePath,
+    pub motion_texture: Option<TexturePath>,
 }
 
 /// Lights the sprite as a volume, for smoke and clouds: two textures baked with light from six sides take the place of
@@ -296,7 +296,7 @@ pub struct Sprite {
     /// at night, with EmissiveNits set for a sunny day
     #[field(default = 1.0, range(0.0, 1.0))]
     pub exposure_weight: f32,
-    pub texture: TexturePath,
+    pub texture: Option<TexturePath>,
     /// A higher one draws over a lower one
     pub sort_priority: i32,
     pub facing: Facing,
@@ -306,9 +306,9 @@ pub struct Sprite {
     /// Texture widths moved each second; needs a texture without a flipbook
     pub uv_scroll: Vec2,
     /// A texture whose alpha stays still while the main one moves
-    pub alpha_mask: TexturePath,
+    pub alpha_mask: Option<TexturePath>,
     /// The parts of the texture that glow, on the same frames: EmissiveNits lights only these
-    pub emission_texture: TexturePath,
+    pub emission_texture: Option<TexturePath>,
     /// Only with BlendMode Distortion: the bend, as a fraction of the view height
     #[field(range(0.0, MAX_REFRACTION_STRENGTH))]
     pub refraction_strength: f32,
@@ -335,7 +335,7 @@ pub struct Ribbon {
     /// at night, with EmissiveNits set for a sunny day
     #[field(default = 1.0, range(0.0, 1.0))]
     pub exposure_weight: f32,
-    pub texture: TexturePath,
+    pub texture: Option<TexturePath>,
     /// A higher one draws over a lower one
     pub sort_priority: i32,
 }
@@ -345,7 +345,7 @@ pub struct Ribbon {
 pub struct Mesh {
     #[field(required)]
     pub mesh: MeshPath,
-    pub material: MaterialPath,
+    pub material: Option<MaterialPath>,
 }
 
 /// One point light at the effect for its newest particle: Color and ColorOverLife color and dim it

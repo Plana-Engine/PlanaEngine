@@ -713,8 +713,8 @@ impl Parser<'_> {
             }
             self.digits()?;
         }
-        let text =
-            std::str::from_utf8(&self.text[begin..self.at]).map_err(|_| (begin, "not a number"))?;
+        let text = std::str::from_utf8(&self.text[begin..self.at])
+            .expect("a number is digits, signs, a dot and an e");
         if whole && negative {
             if let Ok(value) = text.parse() {
                 return Ok(Json::Integer(value));
@@ -787,6 +787,8 @@ impl Parser<'_> {
                 _ => out.push(character),
             }
         }
-        String::from_utf8(out).map_err(|_| (begin, "a string is not UTF-8"))
+        String::from_utf8(out)
+            .ok()
+            .ok_or((begin, "a string is not UTF-8"))
     }
 }
