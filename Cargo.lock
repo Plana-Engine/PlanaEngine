@@ -1392,6 +1392,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_render"
+version = "0.1.0"
+dependencies = [
+ "plana_asset",
+ "plana_core",
+]
+
+[[package]]
 name = "plana_weather"
 version = "0.1.0"
 dependencies = [

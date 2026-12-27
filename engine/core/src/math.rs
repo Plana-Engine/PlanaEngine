@@ -391,6 +391,49 @@ impl Mat4 {
         m.0[3] = translation.extend(1.0);
         m
     }
+    /// The view from `eye` along `direction`.
+    pub fn look_to_rh(eye: Vec3, direction: Vec3, up: Vec3) -> Self {
+        let forward = direction.normalize();
+        let right = forward.cross(up).normalize();
+        let up = right.cross(forward);
+        Self([
+            Vec4::new(right.x, up.x, -forward.x, 0.0),
+            Vec4::new(right.y, up.y, -forward.y, 0.0),
+            Vec4::new(right.z, up.z, -forward.z, 0.0),
+            Vec4::new(-right.dot(eye), -up.dot(eye), forward.dot(eye), 1.0),
+        ])
+    }
+    /// Depth from 0 at the near plane to 1 at the far one.
+    pub fn perspective_rh(fov_y_radians: f32, aspect_ratio: f32, z_near: f32, z_far: f32) -> Self {
+        let half_slope = (fov_y_radians / 2.0).tan();
+        Self([
+            Vec4::new(1.0 / (aspect_ratio * half_slope), 0.0, 0.0, 0.0),
+            Vec4::new(0.0, 1.0 / half_slope, 0.0, 0.0),
+            Vec4::new(0.0, 0.0, z_far / (z_near - z_far), -1.0),
+            Vec4::new(0.0, 0.0, -(z_far * z_near) / (z_far - z_near), 0.0),
+        ])
+    }
+    /// Depth from 0 at the near plane to 1 at the far one.
+    pub fn orthographic_rh(
+        left: f32,
+        right: f32,
+        bottom: f32,
+        top: f32,
+        near: f32,
+        far: f32,
+    ) -> Self {
+        Self([
+            Vec4::new(2.0 / (right - left), 0.0, 0.0, 0.0),
+            Vec4::new(0.0, 2.0 / (top - bottom), 0.0, 0.0),
+            Vec4::new(0.0, 0.0, -1.0 / (far - near), 0.0),
+            Vec4::new(
+                -(right + left) / (right - left),
+                -(top + bottom) / (top - bottom),
+                -near / (far - near),
+                1.0,
+            ),
+        ])
+    }
     pub fn transform_point(&self, point: Vec3) -> Vec3 {
         (*self * point.extend(1.0)).xyz()
     }
