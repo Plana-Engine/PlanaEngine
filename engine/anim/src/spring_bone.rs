@@ -142,7 +142,7 @@ impl SpringBoneWind {
 pub struct SpringBoneSim {
     /// The strands have moved: a reset lets them start again from the animated pose.
     pub initialized: bool,
-    joints: Vec<JointSwing>,
+    pub joints: Vec<JointSwing>,
     colliders: Vec<SimCollider>,
     anchors: Vec<Placement>,
     entity: EntityPlacement,
@@ -154,9 +154,9 @@ pub struct SpringBoneSim {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-struct JointSwing {
-    current_tail: Vec3,
-    previous_tail: Vec3,
+pub struct JointSwing {
+    pub current_tail: Vec3,
+    pub previous_tail: Vec3,
     previous_head: Vec3,
     previous_rest_tail: Vec3,
     // From here on made anew in every step.

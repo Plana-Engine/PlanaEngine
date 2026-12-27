@@ -2,7 +2,6 @@
 // same input and reads what this program writes.
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -12,56 +11,18 @@
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/anim/TwoBoneIk.h"
 
+#include "support.h"
+
 using namespace plana;
 using namespace plana::anim;
+using compare::Random;
+using compare::WriteMatrices;
+using compare::WriteNumbers;
 using core::Mat4;
 using core::Quat;
 using core::Vec3;
 
 namespace {
-
-struct Random {
-    u64 State = 0;
-
-    u64 Next() {
-        State += 0x9E3779B97F4A7C15ull;
-        u64 Z = State;
-        Z = (Z ^ (Z >> 30u)) * 0xBF58476D1CE4E5B9ull;
-        Z = (Z ^ (Z >> 27u)) * 0x94D049BB133111EBull;
-        return Z ^ (Z >> 31u);
-    }
-    f32 In(f32 Low, f32 High) {
-        return Low + (High - Low) * (static_cast<f32>(Next() >> 40u) / 16777216.0f);
-    }
-    bool OneIn(u64 Count) {
-        return Next() % Count == 0u;
-    }
-    Vec3 Vector(f32 Reach) {
-        return Vec3{In(-Reach, Reach), In(-Reach, Reach), In(-Reach, Reach)};
-    }
-    Quat Turn(f32 Reach) {
-        const Vec3 Axis = Vector(Reach);
-        return glm::normalize(Quat{1.0f, Axis.x, Axis.y, Axis.z});
-    }
-};
-
-void WriteNumbers(const char* Label, const std::vector<f32>& Values) {
-    std::printf("%s", Label);
-    for (const f32 Value : Values) {
-        std::printf(" %.9g", static_cast<f64>(Value));
-    }
-    std::printf("\n");
-}
-
-void WriteMatrices(const char* Label, const std::vector<Mat4>& Matrices) {
-    std::vector<f32> Values;
-    for (const Mat4& Matrix : Matrices) {
-        for (glm::length_t Column = 0; Column < 4; ++Column) {
-            Values.insert(Values.end(), {Matrix[Column].x, Matrix[Column].y, Matrix[Column].z});
-        }
-    }
-    WriteNumbers(Label, Values);
-}
 
 constexpr u32 HairRoot = 24;
 constexpr u32 SkirtRoot = 36;
