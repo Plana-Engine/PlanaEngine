@@ -157,7 +157,7 @@ pub fn add_save_game_systems(systems: &mut Scheduler) {
         .in_pause(WhilePaused::RunsInGamePause);
 }
 
-const SLOT_FILE_SUFFIX: &str = ".save.json";
+pub const SLOT_FILE_SUFFIX: &str = ".save.json";
 const MAX_SLOT_NAME_LENGTH: usize = 64;
 
 pub fn save_slot_path(slot: StringId) -> Result<String> {
@@ -189,7 +189,7 @@ pub enum SaveScope {
 }
 
 impl SaveScope {
-    fn filter(self) -> FieldFilter {
+    pub fn filter(self) -> FieldFilter {
         match self {
             Self::Game => FieldFilter::Saved,
             Self::FastRestart => FieldFilter::All,
@@ -519,10 +519,9 @@ fn read_entities(entities: &Json, world: &World, scope: SaveScope) -> Result<Vec
             .map_err(|error| Error::invalid(format!("{path}: {error}")))?;
         saved.push(entity);
     }
-    let errors = staging.find_all_rule_errors();
-    if !errors.is_empty() {
-        bail!("save.Entities break component rules:\n{errors}");
-    }
+    staging
+        .check_all_rules()
+        .context("save.Entities break component rules")?;
     Ok(saved)
 }
 

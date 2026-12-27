@@ -1033,6 +1033,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_runtime"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_asset",
+ "plana_core",
+ "plana_derive",
+ "plana_gameplay",
+ "plana_platform",
+ "plana_world",
+ "tempfile",
+]
+
+[[package]]
 name = "plana_world"
 version = "0.1.0"
 dependencies = [

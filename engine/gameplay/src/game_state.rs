@@ -80,6 +80,17 @@ impl GameState {
             .map(|item| &item.screen)
     }
 
+    /// Puts the game into a state and pause (empty for none) that it does not enter now: a load or replay goes on in it.
+    pub fn go_on_in(&mut self, state: StringId, pause: StringId) {
+        let nothing = StringId::default();
+        self.current = state;
+        self.pause = pause;
+        self.exited = nothing;
+        self.entered = nothing;
+        self.pause_exited = nothing;
+        self.pause_entered = nothing;
+    }
+
     fn enter_pause(&mut self, next: StringId) {
         if self.is_paused() {
             self.pause_exited = self.pause;
