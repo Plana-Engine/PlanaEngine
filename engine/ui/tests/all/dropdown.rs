@@ -292,8 +292,8 @@ fn open_settings() -> TestUi {
 }
 fn in_row(test: &TestUi, row: usize, name: &str) -> EntityId {
     let world = test.ui.world();
-    let row = &test.of::<UiListRuntime>("rows").row_entities[row];
-    let row = world.entities().resolve(row).unwrap();
+    let row = &test.of::<UiListRuntime>("rows").rows[row];
+    let row = world.entities().resolve(&row.entity).unwrap();
     let is_in_row = |entity| {
         std::iter::successors(Some(entity), |at| world.parent_of(*at)).any(|parent| parent == row)
     };
@@ -305,7 +305,7 @@ fn in_row(test: &TestUi, row: usize, name: &str) -> EntityId {
 }
 fn option_count(test: &TestUi, row: usize) -> usize {
     let options: &UiListRuntime = test.get(in_row(test, row, "options"));
-    options.row_entities.len()
+    options.rows.len()
 }
 fn face_of_row(test: &TestUi, row: usize) -> Json {
     let face: &Text = test.get(in_row(test, row, "face"));

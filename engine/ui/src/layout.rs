@@ -422,12 +422,14 @@ impl LayoutParams<'_> {
         tree.roots.sort_by_key(in_file);
         for (parent, children) in tree.siblings_mut() {
             match self.lists.get(parent) {
-                Some(rows) if !rows.row_entities.is_empty() => {
-                    let places: FastMap<EntityId, usize> = rows
-                        .row_entities
+                Some(list) if !list.rows.is_empty() => {
+                    let places: FastMap<EntityId, usize> = list
+                        .rows
                         .iter()
                         .enumerate()
-                        .filter_map(|(place, row)| Some((self.entities.resolve(row)?, place)))
+                        .filter_map(|(place, row)| {
+                            Some((self.entities.resolve(&row.entity)?, place))
+                        })
                         .collect();
                     children.sort_by_key(|row| *places.get(row).unwrap_or(&usize::MAX));
                 }
