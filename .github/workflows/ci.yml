@@ -345,6 +345,18 @@ jobs:
             echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
           }
 
+      # freedesktop.org, FreeType's download host, refuses runners at times (429). GitHub's archive of the mirror is the
+      # same file, and vcpkg checks its hash. A newer FreeType port does not look for this name and downloads as before.
+      - &freetype
+        name: Download FreeType from its GitHub mirror
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p "$VCPKG_INSTALLATION_ROOT/downloads"
+          curl -fsSL --retry 5 -o "$VCPKG_INSTALLATION_ROOT/downloads/freetype-freetype-VER-2-15-0.tar.gz" \
+            https://github.com/freetype/freetype/archive/VER-2-15-0.tar.gz
+
       - &windows-sccache
         name: Install sccache
         uses: mozilla-actions/sccache-action@v0.0.11
@@ -511,10 +523,11 @@ jobs:
         shell: bash
         run: bash scripts/ci/check_vcpkg_cache_key.sh check "$LOCALAPPDATA/vcpkg/archives" "${{ steps.vcpkg-archives.outputs.count }}"
 
-      # Saved even when tests fail: the vcpkg archives are produced at configure time and stay valid.
+      # Saved even when tests fail, but only after a configure that built every port (build.ninja exists): an exact key
+      # hit is never saved again, so a partial entry would stay partial.
       # windows-debug and windows-release produce identical archives; the first to finish saves the shared entry.
       - name: Save vcpkg binary archives
-        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.name == 'build' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.name == 'build' && steps.vcpkg-cache.outputs.cache-hit != 'true' && hashFiles(format('build/{0}/build.ninja', matrix.preset)) != '' }}
         uses: actions/cache/save@v6
         with:
           path: ~\AppData\Local\vcpkg\archives
@@ -573,6 +586,7 @@ jobs:
       - *windows-vcpkg-registry
       - *windows-msvc
       - *windows-vcpkg
+      - *freetype
       - *windows-sccache
       - *windows-build-caches
 
@@ -815,10 +829,10 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-${{ steps.vcpkg-toolchain.outputs.id }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
+          key: vcpkg-ports-linux-${{ steps.vcpkg-toolchain.outputs.id }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
           restore-keys: |
-            vcpkg-linux-${{ steps.vcpkg-toolchain.outputs.id }}-
-            vcpkg-linux-
+            vcpkg-ports-linux-${{ steps.vcpkg-toolchain.outputs.id }}-
+            vcpkg-ports-linux-
 
       # See the Windows job.
       - name: Restore the vcpkg registry
@@ -841,6 +855,8 @@ jobs:
           if [ -n "${VCPKG_INSTALLATION_ROOT:-}" ] && [ -f "${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake" ]; then
             echo "VCPKG_ROOT=${VCPKG_INSTALLATION_ROOT}" >> "$GITHUB_ENV"
           fi
+
+      - *freetype
 
       - name: Install sccache
         uses: mozilla-actions/sccache-action@v0.0.11
@@ -1028,9 +1044,9 @@ jobs:
         shell: bash
         run: bash scripts/ci/check_vcpkg_cache_key.sh check ~/.cache/vcpkg/archives "${{ steps.vcpkg-archives.outputs.count }}"
 
-      # All presets build the same ports; the first to finish saves the shared entry.
+      # All presets build the same ports; the first to finish saves the shared entry (see the Windows job).
       - name: Save vcpkg binary archives
-        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule') && steps.vcpkg-cache.outputs.cache-hit != 'true' && hashFiles(format('build/{0}/build.ninja', matrix.preset)) != '' }}
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/vcpkg/archives
