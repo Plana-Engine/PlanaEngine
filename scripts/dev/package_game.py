@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes the package of a game: one folder with its program and a Data folder, to copy to any PC.
 
-    python3 -B scripts/dev/package_game.py horror_sample --output ../package   # makes ../package/horror_sample
+    python3 -B scripts/dev/package_game.py showcase --output ../package   # makes ../package/showcase
     python3 -B scripts/dev/package_game.py --all --output ../package           # one folder for each games/<name>
 
 Builds what a package is made of from the sources as they are now: the game as one program without the tools, the

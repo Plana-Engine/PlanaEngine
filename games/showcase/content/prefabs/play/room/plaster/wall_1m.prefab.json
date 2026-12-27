@@ -1,0 +1,182 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "wall_1m",
+  "Entities": [
+    {
+      "Name": "Wall",
+      "Components": {
+        "Transform": {},
+        "Collider": {
+          "HalfExtentsM": [
+            0.5,
+            1.5,
+            0.1
+          ],
+          "LocalOffsetM": [
+            0.0,
+            1.5,
+            0.0
+          ],
+          "Surface": "Concrete"
+        }
+      }
+    },
+    {
+      "Name": "Body",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Wall"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [
+            1.0,
+            0.95,
+            0.84,
+            1.0
+          ],
+          "UvScale": [
+            0.5,
+            1.5
+          ],
+          "ShaderParams": [
+            0,
+            0.12,
+            0.05,
+            0
+          ]
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            1.5,
+            0.0
+          ],
+          "Scale": [
+            1.0,
+            3.0,
+            0.2
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Band",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Wall"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [
+            0.1,
+            0.2,
+            0.19,
+            1.0
+          ],
+          "UvScale": [
+            0.5,
+            0.55
+          ],
+          "ShaderParams": [
+            0,
+            0.1,
+            0.1,
+            0
+          ]
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            0.55,
+            0.0
+          ],
+          "Scale": [
+            1.0,
+            1.1,
+            0.23
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Rail",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Wall"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [
+            0.42,
+            0.27,
+            0.17,
+            1.0
+          ],
+          "UvScale": [
+            1.0,
+            0.27
+          ]
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            1.12,
+            0.0
+          ],
+          "Scale": [
+            1.0,
+            0.05,
+            0.27
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Skirting",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Wall"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [
+            0.42,
+            0.27,
+            0.17,
+            1.0
+          ],
+          "UvScale": [
+            1.0,
+            0.26
+          ]
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            0.07,
+            0.0
+          ],
+          "Scale": [
+            1.0,
+            0.14,
+            0.26
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "SchemaVersion": 5,
+  "InputMode": "game",
+  "Screen": "goal_item",
+  "PreviewItem": {
+    "TextKey": "goal.read_memo",
+    "Open": true,
+    "Reached": false
+  },
+  "Entities": [
+    {
+      "Name": "goal_row",
+      "Components": {
+        "Node": {
+          "FlexDirection": "Row",
+          "AlignItems": "Center"
+        }
+      }
+    },
+    {
+      "Name": "goal_open",
+      "Components": {
+        "ChildOf": {
+          "Parent": "goal_row"
+        },
+        "Node": {
+          "Padding.Top": "5px",
+          "Padding.Right": "20px",
+          "Padding.Bottom": "7px",
+          "Padding.Left": "24px"
+        },
+        "Panel": {
+          "Style": "play_dim"
+        },
+        "Visibility": {},
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.Open",
+              "To": "Visibility.Value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "goal_open_text",
+      "Components": {
+        "ChildOf": {
+          "Parent": "goal_open"
+        },
+        "Text": {
+          "Key": "goal.read_memo",
+          "Style": "play_goal"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.TextKey",
+              "To": "Text.Key"
+            }
+          ]
+        },
+        "Node": {}
+      }
+    },
+    {
+      "Name": "goal_done",
+      "Components": {
+        "ChildOf": {
+          "Parent": "goal_row"
+        },
+        "Node": {
+          "FlexDirection": "Row",
+          "AlignItems": "Center",
+          "ColumnGap": "14px",
+          "Padding.Top": "5px",
+          "Padding.Right": "20px",
+          "Padding.Bottom": "7px",
+          "Padding.Left": "0px"
+        },
+        "Panel": {
+          "Style": "play_dim"
+        },
+        "Visibility": {
+          "Value": "Hidden"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.Reached",
+              "To": "Visibility.Value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Name": "goal_mark",
+      "Components": {
+        "ChildOf": {
+          "Parent": "goal_done"
+        },
+        "Node": {
+          "Width": "10px",
+          "Height": "34px"
+        },
+        "Panel": {
+          "Style": "yellow"
+        }
+      }
+    },
+    {
+      "Name": "goal_done_text",
+      "Components": {
+        "ChildOf": {
+          "Parent": "goal_done"
+        },
+        "Text": {
+          "Key": "goal.read_memo",
+          "Style": "play_goal_done"
+        },
+        "UiBind": {
+          "Bindings": [
+            {
+              "From": "item.TextKey",
+              "To": "Text.Key"
+            }
+          ]
+        },
+        "Node": {}
+      }
+    }
+  ]
+}

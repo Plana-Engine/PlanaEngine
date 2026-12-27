@@ -1,0 +1,98 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "stage_light",
+  "Entities": [
+    {
+      "Name": "StageLight",
+      "Components": {
+        "Transform": {}
+      }
+    },
+    {
+      "Name": "Can",
+      "Components": {
+        "ChildOf": {
+          "Parent": "StageLight"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            0.12,
+            0.0
+          ],
+          "Scale": [
+            0.24,
+            0.34,
+            0.24
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Lens",
+      "Components": {
+        "ChildOf": {
+          "Parent": "StageLight"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/play/glow_bulb.material.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            -0.06,
+            0.0
+          ],
+          "Scale": [
+            0.2,
+            0.03,
+            0.2
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Light",
+      "Components": {
+        "ChildOf": {
+          "Parent": "StageLight"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            -0.1,
+            0.0
+          ],
+          "Rotation": [
+            -90.0,
+            0.0,
+            0.0
+          ]
+        },
+        "SpotLight": {
+          "CastShadows": true,
+          "Color": [
+            1,
+            0.87,
+            0.68
+          ],
+          "InnerConeDeg": 15,
+          "OuterConeDeg": 25,
+          "IntensityLm": 16000,
+          "RangeM": 9,
+          "SourceMesh": "Lens"
+        }
+      }
+    }
+  ]
+}

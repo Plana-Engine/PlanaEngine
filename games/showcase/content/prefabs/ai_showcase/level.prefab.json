@@ -1,0 +1,30 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "level",
+  "Entities": [
+    {
+      "Name": "Level",
+      "Components": {
+        "Transform": {},
+        "PlayLevel": {
+          "Name": "ai",
+          "Goals": [
+            "be_heard",
+            "be_seen",
+            "get_away",
+            "block_way"
+          ]
+        },
+        "GiVolume": {
+          "HalfExtentsM": [
+            7.2,
+            2.1,
+            8.2
+          ],
+          "ProbeSpacingM": 1.0
+        }
+      }
+    }
+  ]
+}

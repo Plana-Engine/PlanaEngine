@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn another_game_starts_with_its_own_content_and_chat() {
         let mut start = start();
-        let of_open_game = "--game horror_sample --game-content-root=games/horror_sample/content --ai-chat-dir ai_chat";
+        let of_open_game = "--game third_person_sample --game-content-root=games/third_person_sample/content --ai-chat-dir ai_chat";
         let of_open_game = of_open_game.split_whitespace().map(str::to_owned);
         start.arguments.extend(of_open_game);
         let next = start.in_other_game("showcase", "game://scenes/c.scene.json", 22);

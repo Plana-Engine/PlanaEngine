@@ -1,0 +1,130 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "spot_lamp",
+  "Entities": [
+    {
+      "Name": "SpotLamp",
+      "Components": {
+        "Transform": {}
+      }
+    },
+    {
+      "Name": "Cord",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpotLamp"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            -0.2,
+            0.0
+          ],
+          "Scale": [
+            0.02,
+            0.4,
+            0.02
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Shade",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpotLamp"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cone"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json",
+          "TintColor": [
+            0.05,
+            0.12,
+            0.11,
+            1.0
+          ]
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            -0.5,
+            0.0
+          ],
+          "Scale": [
+            0.44,
+            0.2,
+            0.44
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Bulb",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpotLamp"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/sphere"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/play/glow_bulb.material.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            -0.6,
+            0.0
+          ],
+          "Scale": [
+            0.12,
+            0.09,
+            0.12
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Light",
+      "Components": {
+        "ChildOf": {
+          "Parent": "SpotLamp"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            -0.66,
+            0.0
+          ],
+          "Rotation": [
+            -90.0,
+            0.0,
+            0.0
+          ]
+        },
+        "SpotLight": {
+          "CastShadows": true,
+          "Color": [
+            1,
+            0.8,
+            0.56
+          ],
+          "InnerConeDeg": 38,
+          "OuterConeDeg": 72,
+          "IntensityLm": 1100,
+          "RangeM": 8,
+          "SourceMesh": "Bulb"
+        }
+      }
+    }
+  ]
+}

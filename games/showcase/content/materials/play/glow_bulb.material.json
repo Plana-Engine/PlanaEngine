@@ -1,0 +1,15 @@
+{
+  "SchemaVersion": 1,
+  "BaseColor": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "EmissiveNits": [
+    1500,
+    1000,
+    520
+  ],
+  "Roughness": 0.5
+}

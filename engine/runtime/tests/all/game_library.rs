@@ -1,4 +1,4 @@
-//! Game code that is built again while its game runs: the horror sample as a shared library.
+//! Game code that is built again while its game runs: the showcase as a shared library.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -26,7 +26,7 @@ impl ProgramFolder {
     fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let test = std::env::current_exe().unwrap();
-        let names = ["horror_sample", "plana_dylib"].map(library_file_name);
+        let names = ["showcase", "plana_dylib"].map(library_file_name);
         let mut parents = test.ancestors();
         let built = parents.find(|parent| names.iter().all(|name| parent.join(name).is_file()));
         let built = built.expect("cargo builds the libraries with this test");
@@ -39,7 +39,7 @@ impl ProgramFolder {
         self.0.path().join(library_file_name(crate_name))
     }
     fn open(&self) -> (GameLibrary, Runtime) {
-        let (library, game) = GameLibrary::open(&self.file("horror_sample")).unwrap();
+        let (library, game) = GameLibrary::open(&self.file("showcase")).unwrap();
         let runtime = Runtime::new(self.config(), Some(game)).unwrap();
         (library, runtime)
     }
@@ -50,12 +50,12 @@ impl ProgramFolder {
                 mode: PlatformMode::Headless,
                 ..PlatformConfig::default()
             },
-            scene: Some("game://scenes/horror_sample.scene.json".to_owned()),
+            scene: Some("game://scenes/escape.scene.json".to_owned()),
             hot_reload: false,
             ..RuntimeConfig::default()
         };
         config.files.content_root = Some(repository.join("content"));
-        config.files.game_content_root = Some(repository.join("games/horror_sample/content"));
+        config.files.game_content_root = Some(repository.join("games/showcase/content"));
         config.files.save_folder = Some(self.0.path().join("save"));
         config
     }
@@ -68,7 +68,7 @@ impl ProgramFolder {
 }
 
 fn door(runtime: &Runtime) -> Json {
-    let door = runtime.world.find_by_name("LobbyDoor").unwrap();
+    let door = runtime.world.find_by_name("OfficeDoor").unwrap();
     let entity = runtime.world.entity_to_json(door, FieldFilter::All);
     entity["Components"]["Door"].clone()
 }
@@ -82,11 +82,11 @@ fn a_built_game_takes_over_the_running_world() {
     let folder = ProgramFolder::new();
     let (library, mut runtime) = folder.open();
     runtime.step_frames(10).unwrap();
-    let lobby_door = runtime.world.find_by_name("LobbyDoor").unwrap();
+    let office_door = runtime.world.find_by_name("OfficeDoor").unwrap();
     let open = Json::parse(br#"{"Door": {"Open": true}}"#).unwrap();
     runtime
         .world
-        .patch_components_json(lobby_door, &open, FieldFilter::All)
+        .patch_components_json(office_door, &open, FieldFilter::All)
         .unwrap();
     runtime.step_frames(1).unwrap();
 
@@ -106,11 +106,11 @@ fn a_built_game_takes_over_the_running_world() {
 fn a_game_that_cannot_take_over_leaves_the_old_one_running() {
     let folder = ProgramFolder::new();
     let (library, mut runtime) = folder.open();
-    std::fs::write(folder.file("horror_sample"), "not a library").unwrap();
+    std::fs::write(folder.file("showcase"), "not a library").unwrap();
     assert!(failure(library.reload(&mut runtime)).contains("did not load"));
-    std::fs::remove_file(folder.file("horror_sample")).unwrap();
+    std::fs::remove_file(folder.file("showcase")).unwrap();
     assert!(failure(library.reload(&mut runtime)).contains("cannot be copied"));
-    assert_eq!(runtime.game_name(), Some("horror_sample"));
+    assert_eq!(runtime.game_name(), Some("showcase"));
     runtime.step_frames(5).unwrap();
 }
 
@@ -141,7 +141,7 @@ fn a_library_without_a_game_is_refused() {
 #[ignore = "another test starts it"]
 fn library_user() {
     let folder = std::env::var_os("GAME_FOLDER").expect("the test that starts it sets this");
-    let game = Path::new(&folder).join(library_file_name("horror_sample"));
+    let game = Path::new(&folder).join(library_file_name("showcase"));
     let _library = GameLibrary::open(&game).unwrap();
     println!("\n{LOADED_BY}{}", std::process::id());
     std::io::stdin().read_line(&mut String::new()).unwrap();
@@ -162,7 +162,7 @@ fn the_copy_of_a_running_program_stays_and_that_of_an_ended_one_goes() {
         process.is_some()
     });
     let process = process.unwrap();
-    let open = || GameLibrary::open(&folder.file("horror_sample")).unwrap();
+    let open = || GameLibrary::open(&folder.file("showcase")).unwrap();
     assert_eq!(folder.count_copies_of(process), 1);
     let _first = open();
     assert_eq!(folder.count_copies_of(process), 1);

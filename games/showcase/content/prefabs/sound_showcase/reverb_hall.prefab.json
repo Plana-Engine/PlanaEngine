@@ -1,0 +1,21 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "reverb_hall",
+  "Entities": [
+    {
+      "Name": "ReverbZone",
+      "Components": {
+        "Transform": {},
+        "ReverbZone": {
+          "HalfExtentsM": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "DecaySec": 3.2
+        }
+      }
+    }
+  ]
+}

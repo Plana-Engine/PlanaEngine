@@ -1,0 +1,238 @@
+{
+  "SchemaVersion": 1,
+  "Title": "방 셋에서 종 울리기",
+  "Scene": "game://scenes/sound.scene.json",
+  "FailIf": [],
+  "Goal": [
+    {
+      "Tool": "world_query",
+      "Params": {
+        "IncludeResources": true,
+        "Limit": 0
+      },
+      "Path": "/Resources/Goals/AllReached",
+      "Equals": true
+    }
+  ],
+  "Steps": [
+    {
+      "Do": "Step",
+      "DurationSec": 0.1
+    },
+    {
+      "Do": "MoveTo",
+      "Position": [
+        -2,
+        0,
+        1.4
+      ],
+      "MaxSec": 15,
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": [
+          "KeyW",
+          "LeftShift"
+        ]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "Position": [
+        -2,
+        0,
+        -1.9
+      ],
+      "MaxSec": 15,
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": [
+          "KeyW",
+          "LeftShift"
+        ]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.25
+    },
+    {
+      "Do": "LookAt",
+      "Position": [
+        -2,
+        0.7,
+        -3.3
+      ]
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05,
+      "Input": {
+        "Actions": [
+          "interact"
+        ]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 1.0
+    },
+    {
+      "Do": "MoveTo",
+      "Position": [
+        -2,
+        0,
+        1.4
+      ],
+      "MaxSec": 15,
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": [
+          "KeyW",
+          "LeftShift"
+        ]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "Position": [
+        -6,
+        0,
+        1.4
+      ],
+      "MaxSec": 15,
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": [
+          "KeyW",
+          "LeftShift"
+        ]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "Position": [
+        -6,
+        0,
+        -1.0
+      ],
+      "MaxSec": 15,
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": [
+          "KeyW",
+          "LeftShift"
+        ]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.25
+    },
+    {
+      "Do": "LookAt",
+      "Position": [
+        -6,
+        0.7,
+        -2.3
+      ]
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05,
+      "Input": {
+        "Actions": [
+          "interact"
+        ]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 1.0
+    },
+    {
+      "Do": "MoveTo",
+      "Position": [
+        -6,
+        0,
+        1.4
+      ],
+      "MaxSec": 15,
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": [
+          "KeyW",
+          "LeftShift"
+        ]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "Position": [
+        4,
+        0,
+        1.4
+      ],
+      "MaxSec": 15,
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": [
+          "KeyW",
+          "LeftShift"
+        ]
+      }
+    },
+    {
+      "Do": "MoveTo",
+      "Position": [
+        4,
+        0,
+        -7
+      ],
+      "MaxSec": 15,
+      "WithinM": 0.3,
+      "Input": {
+        "Keys": [
+          "KeyW",
+          "LeftShift"
+        ]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.25
+    },
+    {
+      "Do": "LookAt",
+      "Position": [
+        4,
+        0.7,
+        -8.4
+      ]
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 0.05,
+      "Input": {
+        "Actions": [
+          "interact"
+        ]
+      }
+    },
+    {
+      "Do": "Step",
+      "DurationSec": 1.0
+    }
+  ]
+}

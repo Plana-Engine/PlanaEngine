@@ -1,0 +1,22 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "reverb_room",
+  "Entities": [
+    {
+      "Name": "ReverbZone",
+      "Components": {
+        "Transform": {},
+        "ReverbZone": {
+          "HalfExtentsM": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "DecaySec": 0.6,
+          "WetDb": -16
+        }
+      }
+    }
+  ]
+}

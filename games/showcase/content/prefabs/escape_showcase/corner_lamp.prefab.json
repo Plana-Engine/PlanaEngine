@@ -1,0 +1,91 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "corner_lamp",
+  "Entities": [
+    {
+      "Name": "CornerLamp",
+      "Components": {
+        "Transform": {}
+      }
+    },
+    {
+      "Name": "Base",
+      "Components": {
+        "ChildOf": {
+          "Parent": "CornerLamp"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/iron_new.material.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            -0.02,
+            0.0
+          ],
+          "Scale": [
+            0.22,
+            0.04,
+            0.22
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Bulb",
+      "Components": {
+        "ChildOf": {
+          "Parent": "CornerLamp"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/sphere"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/play/glow_red.material.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            -0.1,
+            0.0
+          ],
+          "Scale": [
+            0.15,
+            0.14,
+            0.15
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Light",
+      "Components": {
+        "ChildOf": {
+          "Parent": "CornerLamp"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            -0.2,
+            0.0
+          ]
+        },
+        "PointLight": {
+          "CastShadows": true,
+          "Color": [
+            1,
+            0.4,
+            0.2
+          ],
+          "IntensityLm": 420,
+          "RangeM": 9,
+          "SourceMesh": "Bulb"
+        }
+      }
+    }
+  ]
+}

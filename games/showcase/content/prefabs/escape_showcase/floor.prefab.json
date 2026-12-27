@@ -1,0 +1,63 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "floor",
+  "Entities": [
+    {
+      "Name": "Floor",
+      "Components": {
+        "Transform": {},
+        "NavigationSurface": {},
+        "Collider": {
+          "HalfExtentsM": [
+            8.1,
+            0.1,
+            8.1
+          ],
+          "LocalOffsetM": [
+            0,
+            -0.1,
+            0
+          ],
+          "Surface": "Wood"
+        }
+      }
+    },
+    {
+      "Name": "Slab",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Floor"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/wood_oiled.material.json",
+          "TintColor": [
+            0.62,
+            0.55,
+            0.48,
+            1.0
+          ],
+          "UvScale": [
+            7.29,
+            7.29
+          ]
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            -0.1,
+            0.0
+          ],
+          "Scale": [
+            16.2,
+            0.2,
+            16.2
+          ]
+        }
+      }
+    }
+  ]
+}

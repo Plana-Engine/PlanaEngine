@@ -1,0 +1,171 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "blue_key",
+  "Entities": [
+    {
+      "Name": "KeyItem",
+      "Components": {
+        "Saved": {},
+        "Transform": {},
+        "Collider": {
+          "HalfExtentsM": [
+            0.15,
+            0.05,
+            0.15
+          ],
+          "LocalOffsetM": [
+            0,
+            0.05,
+            0
+          ],
+          "Surface": "Metal"
+        },
+        "Interactable": {
+          "Actions": [
+            {
+              "Action": "take",
+              "OncePerTick": true,
+              "Prompt": "prompt.take_blue_key"
+            }
+          ]
+        },
+        "KeyPickup": {
+          "Key": "blue_key",
+          "PickUpSound": "game://audio/key_pickup.soundcue.json"
+        },
+        "GoalOnUse": {
+          "Goal": "take_key"
+        }
+      }
+    },
+    {
+      "Name": "Bow",
+      "Components": {
+        "ChildOf": {
+          "Parent": "KeyItem"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/cylinder"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [
+            0.95,
+            0.75,
+            0.35,
+            1.0
+          ]
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            0.012,
+            0.05
+          ],
+          "Scale": [
+            0.05,
+            0.012,
+            0.05
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Shaft",
+      "Components": {
+        "ChildOf": {
+          "Parent": "KeyItem"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [
+            0.95,
+            0.75,
+            0.35,
+            1.0
+          ]
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            0.012,
+            -0.01
+          ],
+          "Scale": [
+            0.012,
+            0.012,
+            0.1
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Bit",
+      "Components": {
+        "ChildOf": {
+          "Parent": "KeyItem"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/material_showcase/steel.material.json",
+          "TintColor": [
+            0.95,
+            0.75,
+            0.35,
+            1.0
+          ]
+        },
+        "Transform": {
+          "Position": [
+            0.014,
+            0.012,
+            -0.045
+          ],
+          "Scale": [
+            0.024,
+            0.012,
+            0.02
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Tag",
+      "Components": {
+        "ChildOf": {
+          "Parent": "KeyItem"
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/library/old_plaster/clean.material.json",
+          "TintColor": [
+            0.03,
+            0.12,
+            0.6,
+            1.0
+          ]
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            0.008,
+            0.115
+          ],
+          "Scale": [
+            0.045,
+            0.008,
+            0.08
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -96,7 +96,7 @@ fn a_rebuild_uses_the_crates_that_the_workspace_built() {
         lines.lines().map(str::to_owned).collect()
     };
     let of_workspace = crates_with_features(&["--workspace"]);
-    let rebuilt = ["-pplana", "-pplana_cooker", "-phorror_sample"];
+    let rebuilt = ["-pplana", "-pplana_cooker", "-pshowcase"];
     let of_rebuild = crates_with_features(&rebuilt);
     let others: Vec<_> = of_rebuild.difference(&of_workspace).collect();
     assert!(others.is_empty(), "{others:#?}");

@@ -1,0 +1,31 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "level",
+  "Entities": [
+    {
+      "Name": "Level",
+      "Components": {
+        "Transform": {},
+        "PlayLevel": {
+          "Name": "interaction",
+          "Goals": [
+            "read_memo",
+            "open_drawer",
+            "take_key",
+            "unlock_door",
+            "hide"
+          ]
+        },
+        "GiVolume": {
+          "HalfExtentsM": [
+            4.2,
+            1.6,
+            4.7
+          ],
+          "ProbeSpacingM": 1.0
+        }
+      }
+    }
+  ]
+}

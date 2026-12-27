@@ -1,0 +1,21 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "reverb_tiled",
+  "Entities": [
+    {
+      "Name": "ReverbZone",
+      "Components": {
+        "Transform": {},
+        "ReverbZone": {
+          "HalfExtentsM": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "DecaySec": 1.4
+        }
+      }
+    }
+  ]
+}

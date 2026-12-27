@@ -1,0 +1,15 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "BasePrefab": "game://prefabs/interaction_showcase/red_key_memo.prefab.json",
+  "Entities": [
+    {
+      "Name": "MemoItem",
+      "Components": {
+        "Memo": {
+          "Memo": "escape_note"
+        }
+      }
+    }
+  ]
+}

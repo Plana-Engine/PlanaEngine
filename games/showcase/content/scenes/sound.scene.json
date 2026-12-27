@@ -1,0 +1,1125 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "sound",
+  "Entities": [
+    {
+      "Name": "Level",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/level.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            2.5,
+            -3.5
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Night",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/night.prefab.json"
+        },
+        "Transform": {}
+      }
+    },
+    {
+      "Name": "PlayerCamera",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/player_camera.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -0.5,
+            1.6,
+            2.3
+          ]
+        }
+      }
+    },
+    {
+      "Name": "PlayerStart",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/player_start.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -1.0,
+            0.0,
+            2.4
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorFloor",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/floor_corridor.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            0.0,
+            1.5
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SmallFloor",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/floor_small.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -6.0,
+            0.0,
+            -1.6
+          ]
+        }
+      }
+    },
+    {
+      "Name": "TiledFloor",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/floor_tiled.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -2.0,
+            0.0,
+            -2.1
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallFloor",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/floor_hall.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            4.0,
+            0.0,
+            -5.1
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorCeiling",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/ceiling_corridor.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            3.0,
+            1.5
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SmallCeiling",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/ceiling_small.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -6.0,
+            3.0,
+            -1.6
+          ]
+        }
+      }
+    },
+    {
+      "Name": "TiledCeiling",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/ceiling_tiled.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -2.0,
+            3.0,
+            -2.1
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallCeiling",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/ceiling_hall.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            4.0,
+            5.0,
+            -5.1
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorSouth",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -6.0,
+            0.0,
+            3.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorSouth2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -2.0,
+            0.0,
+            3.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorSouth3",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            2.0,
+            0.0,
+            3.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorSouth4",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            6.0,
+            0.0,
+            3.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorWest",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -8.0,
+            0.0,
+            1.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorWest2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -8.0,
+            0.0,
+            2.5
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorEast",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            8.0,
+            0.0,
+            1.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorEast2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            8.0,
+            0.0,
+            2.5
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -7.5,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -6.76,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth3",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_over_door.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -6.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth4",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -5.24,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth5",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -4.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth6",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -2.76,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth7",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_over_door.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -2.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth8",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_beside_door.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -1.24,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth9",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            1.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth10",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_over_gap.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            4.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth11",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            6.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorNorth12",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            7.5,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SmallNorth",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -6.0,
+            0.0,
+            -3.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SmallWest",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -8.0,
+            0.0,
+            -2.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SmallWest2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -8.0,
+            0.0,
+            -0.5
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SmallEast",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -4.0,
+            0.0,
+            -2.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SmallEast2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/plaster/wall_1m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -4.0,
+            0.0,
+            -0.5
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "TiledNorth",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/tile/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -2.0,
+            0.0,
+            -4.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "TiledWest",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/tile/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -3.88,
+            0.0,
+            -2.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallWest",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            0.0,
+            -8.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallWest2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            0.0,
+            -4.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallWest3",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallNorth",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            2.0,
+            0.0,
+            -10.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallNorth2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            6.0,
+            0.0,
+            -10.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallEast",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            8.0,
+            0.0,
+            -8.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallEast2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_4m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            8.0,
+            0.0,
+            -4.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallEast3",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/room/hall/wall_2m.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            8.0,
+            0.0,
+            -1.0
+          ],
+          "Rotation": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SpeakerSmall",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/speakersmall.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -6.0,
+            0.0,
+            -2.5
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SpeakerTiled",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/speakertiled.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -2.0,
+            0.0,
+            -3.5
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SpeakerHall",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/speakerhall.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            4.0,
+            0.0,
+            -8.6
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Fridge",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/fridge.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -7.4,
+            0.0,
+            -2.55
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Shelf",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/shelf.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -4.9,
+            0.0,
+            -2.7
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Pipe",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/dripping_pipe.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -0.6,
+            2.5,
+            -3.4
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Walker",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/walker.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            2.0,
+            0.0,
+            -3.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "WalkerController",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/walker_controller.prefab.json"
+        },
+        "Transform": {},
+        "AiController": {
+          "Controlled": "Walker"
+        }
+      }
+    },
+    {
+      "Name": "PatrolPoint0",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/ai_showcase/patrol_point.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            2.0,
+            0.0,
+            -2.5
+          ]
+        },
+        "ChaserPatrolPoint": {
+          "Next": "PatrolPoint1"
+        }
+      }
+    },
+    {
+      "Name": "PatrolPoint1",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/ai_showcase/patrol_point.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            2.0,
+            0.0,
+            -7.5
+          ]
+        },
+        "ChaserPatrolPoint": {
+          "Next": "PatrolPoint2"
+        }
+      }
+    },
+    {
+      "Name": "PatrolPoint2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/ai_showcase/patrol_point.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            6.3,
+            0.0,
+            -7.5
+          ]
+        },
+        "ChaserPatrolPoint": {
+          "Next": "PatrolPoint3"
+        }
+      }
+    },
+    {
+      "Name": "PatrolPoint3",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/ai_showcase/patrol_point.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            6.3,
+            0.0,
+            -2.5
+          ]
+        },
+        "ChaserPatrolPoint": {
+          "Next": "PatrolPoint0"
+        }
+      }
+    },
+    {
+      "Name": "Lamp0",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/lamp.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -6.0,
+            3.0,
+            -1.5
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Lamp1",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/lamp.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -2.0,
+            3.0,
+            -2.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Lamp2",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/high_lamp.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            4.0,
+            5.0,
+            -3.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Lamp3",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/high_lamp.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            4.0,
+            5.0,
+            -7.4
+          ]
+        }
+      }
+    },
+    {
+      "Name": "Lamp4",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/play/lamp.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            1.0,
+            3.0,
+            1.5
+          ]
+        }
+      }
+    },
+    {
+      "Name": "CorridorReverb",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/reverb_room.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            0.0,
+            1.5,
+            1.5
+          ],
+          "Scale": [
+            16.0,
+            3.0,
+            3.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "SmallReverb",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/reverb_dry.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -6.0,
+            1.5,
+            -1.5
+          ],
+          "Scale": [
+            4.0,
+            3.0,
+            3.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "TiledReverb",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/reverb_tiled.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            -2.0,
+            1.5,
+            -2.0
+          ],
+          "Scale": [
+            4.0,
+            3.0,
+            4.0
+          ]
+        }
+      }
+    },
+    {
+      "Name": "HallReverb",
+      "Components": {
+        "Prefab": {
+          "Path": "game://prefabs/sound_showcase/reverb_hall.prefab.json"
+        },
+        "Transform": {
+          "Position": [
+            4.0,
+            2.5,
+            -5.0
+          ],
+          "Scale": [
+            8.0,
+            5.0,
+            10.0
+          ]
+        }
+      }
+    }
+  ]
+}
