@@ -19,7 +19,7 @@ use crate::world::World;
 use log::{error, warn};
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_core::{bail, json_object};
@@ -40,39 +40,36 @@ struct SceneFile {
 }
 
 impl SceneEntry {
-    fn read(entry: &mut JsonObjectReader) -> Self {
-        let mut uuid = String::new();
-        let mut name = String::new();
-        let mut components = Json::object();
+    fn read(entry: &JsonObjectReader) -> Result<Self> {
         if entry.has("Tag") {
-            entry.fail(
+            return Err(entry.error(
                 "Tag",
                 "is now the Tag component; run scripts/content/migrate_scenes.py on the scene",
-            );
+            ));
         }
-        entry.read("Uuid", &mut uuid);
-        entry.read("Name", &mut name);
-        match entry.find("Components") {
-            Some(found) if !found.is_object() => entry.fail("Components", "must be a JSON object"),
-            Some(found) => components = found.clone(),
-            None => {}
-        }
-        let parsed = parse_link(&uuid);
-        if parsed.is_none() {
-            let problem = if entry.has("Uuid") {
-                format!("'{uuid}' is not a valid uuid")
-            } else {
+        let uuid: Option<String> = entry.get("Uuid")?;
+        let name: String = entry.get_or_default("Name")?;
+        let components = match entry.find("Components") {
+            Some(found) if !found.is_object() => {
+                return Err(entry.error("Components", "must be a JSON object"));
+            }
+            Some(found) => found.clone(),
+            None => Json::object(),
+        };
+        let Some(uuid) = uuid else {
+            return Err(entry.error(
+                "Uuid",
                 format!(
                     "is missing: entity '{name}' has no uuid, so it needs a name no other entity of the file has"
-                )
-            };
-            entry.fail("Uuid", problem);
-        }
-        Self {
-            uuid: parsed.unwrap_or_default(),
+                ),
+            ));
+        };
+        Ok(Self {
+            uuid: parse_link(&uuid)
+                .ok_or_else(|| entry.error("Uuid", format!("'{uuid}' is not a valid uuid")))?,
             name,
             components,
-        }
+        })
     }
 }
 
@@ -90,23 +87,19 @@ impl SceneFile {
                 version.map_or_else(|| "none".to_owned(), Json::to_compact_text)
             );
         }
-        let mut file = Self {
-            name: "untitled".to_owned(),
-            required_game_module: String::new(),
-            entities: Vec::new(),
-        };
-        let mut reader = JsonObjectReader::new(root, "scene");
-        reader.skip("SchemaVersion");
-        reader.read("SceneName", &mut file.name);
-        reader.read("RequiredGameModule", &mut file.required_game_module);
-        if !reader.has("Entities") {
-            reader.fail("Entities", "is required");
-        }
-        reader.read_array("Entities", |entry| {
-            file.entities.push(SceneEntry::read(entry));
-        });
-        reader.finish()?;
-        Ok(file)
+        read_object(root, "scene", |scene| {
+            scene.skip("SchemaVersion");
+            let name = scene.get_or("SceneName", "untitled".to_owned())?;
+            let required_game_module = scene.get_or_default("RequiredGameModule")?;
+            if !scene.has("Entities") {
+                return Err(scene.error("Entities", "is required"));
+            }
+            Ok(Self {
+                name,
+                required_game_module,
+                entities: scene.array("Entities", SceneEntry::read)?,
+            })
+        })
     }
 
     fn check(&self, source: &World) -> Result<()> {
@@ -282,8 +275,7 @@ pub fn load_scene_with(world: &mut World, file: &Json, edits: &InstanceEdits) ->
     file.check(&staging)?;
     spawn_entries(&mut staging, &file.entities, edits)?;
     check_hierarchy(&staging)?;
-    let errors = staging.find_all_rule_errors();
-    if !errors.is_empty() {
+    if let Err(errors) = staging.check_all_rules() {
         bail!("scene entities break component rules:\n{errors}");
     }
 

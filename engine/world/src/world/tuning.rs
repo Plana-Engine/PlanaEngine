@@ -22,7 +22,7 @@ pub struct TuningSlot {
     /// What the tuning's file holds, as last read or written; the defaults without a file.
     pub saved: Json,
     /// Why the file could not be read; a save would write over what someone can still repair.
-    pub file_error: String,
+    pub file_error: Option<String>,
     pub game_owned: bool,
     pub revision: u64,
     pub check: fn(&Json) -> Result<()>,
@@ -54,7 +54,7 @@ impl World {
             info: T::info(),
             defaults: defaults.to_json(FieldFilter::Saved),
             saved: defaults.to_json(FieldFilter::InFile),
-            file_error: String::new(),
+            file_error: None,
             game_owned,
             revision: 1,
             check: |values| T::default().patch(values, FieldFilter::Editable),
@@ -132,12 +132,12 @@ impl World {
         let saved = self.tuning_to_json(name, FieldFilter::InFile);
         if let Some(slot) = self.tunings.iter_mut().find(|slot| slot.name == name) {
             slot.saved = saved;
-            slot.file_error.clear();
+            slot.file_error = None;
         }
     }
     pub fn note_tuning_file_error(&mut self, name: &str, error: String) {
         if let Some(slot) = self.tunings.iter_mut().find(|slot| slot.name == name) {
-            slot.file_error = error;
+            slot.file_error = Some(error);
         }
     }
 }
