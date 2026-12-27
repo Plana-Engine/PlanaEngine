@@ -11,5 +11,13 @@ plana_core.workspace = true
 plana_platform.workspace = true
 plana_world.workspace = true
 
+[dev-dependencies]
+plana_ai.workspace = true
+plana_asset.workspace = true
+plana_gameplay.workspace = true
+plana_navigation.workspace = true
+plana_physics.workspace = true
+plana_runtime.workspace = true
+
 [lints]
 workspace = true
