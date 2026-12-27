@@ -51,8 +51,9 @@ fn a_playtest_that_misses_its_goal_ends_the_run_as_failed() {
     std::fs::create_dir_all(&files).unwrap();
     let mut run = |name: &str, frames: u64| {
         let step = r#"{"Do": "Step", "DurationSec": 0.1}"#;
-        let check =
-            format!(r#"{{"Tool": "perf_inspect", "Path": "/FramesExecuted", "AtLeast": {frames}}}"#);
+        let check = format!(
+            r#"{{"Tool": "perf_inspect", "Path": "/FramesExecuted", "AtLeast": {frames}}}"#
+        );
         let text = format!(
             r#"{{"SchemaVersion": 1, "Title": "Frames", "Steps": [{step}], "Goal": [{check}]}}"#
         );
