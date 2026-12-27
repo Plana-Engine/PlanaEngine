@@ -50,6 +50,10 @@ jobs:
             target
           key: rust-${{ matrix.runner }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
 
+      - name: Rapier trial
+        working-directory: trials/rapier
+        run: cargo test --release --locked
+
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
