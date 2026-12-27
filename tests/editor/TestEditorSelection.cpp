@@ -35,13 +35,13 @@ using test::YardShell;
 namespace {
 
 [[nodiscard]] core::Json MakeEntity(const std::string& Uuid, std::string_view Name, core::Json Components) {
-    return {{"uuid", Uuid}, {"name", Name}, {"components", std::move(Components)}};
+    return {{"Uuid", Uuid}, {"Name", Name}, {"Components", std::move(Components)}};
 }
 [[nodiscard]] core::Json MakePlace(f64 X, f64 Y, f64 Z) {
-    return {{"position", {X, Y, Z}}};
+    return {{"Position", {X, Y, Z}}};
 }
 [[nodiscard]] core::Json MakeScene(core::Json Entities) {
-    return {{"schema_version", 5}, {"scene_name", "yard"}, {"entities", std::move(Entities)}};
+    return {{"SchemaVersion", 5}, {"SceneName", "yard"}, {"Entities", std::move(Entities)}};
 }
 
 constexpr const char* FirstUuid = "018f3a10-0000-4000-8000-0000000000a1";
@@ -54,7 +54,7 @@ constexpr const char* FifthUuid = "018f3a10-0000-4000-8000-0000000000a5";
 
 TEST_CASE("plana::editor a Shift range in a filtered Outliner takes only the matching rows", "[editor][selection]") {
     const auto Under = [](const char* Parent) {
-        return core::Json{{"Transform", core::Json::MakeObject()}, {"ChildOf", {{"parent", Parent}}}};
+        return core::Json{{"Transform", core::Json::MakeObject()}, {"ChildOf", {{"Parent", Parent}}}};
     };
     const core::Json Root{{"Transform", core::Json::MakeObject()}};
     YardShell Test(MakeScene({
@@ -133,8 +133,8 @@ TEST_CASE("plana::editor an Outliner row dropped on another goes under it and st
 
 TEST_CASE("plana::editor Ctrl click adds and drops parts once a part is picked", "[editor][selection]") {
     core::Json Lamp = PrefabYard::MakeLamp();
-    Lamp["entities"][1]["components"]["Mesh"] = {{"mesh_asset_path", "engine://primitives/box"}};
-    Lamp["entities"][1]["components"]["Transform"]["position"] = {-0.8, -1.5, 0.0};
+    Lamp["Entities"][1]["Components"]["Mesh"] = {{"MeshAssetPath", "engine://primitives/box"}};
+    Lamp["Entities"][1]["Components"]["Transform"]["Position"] = {-0.8, -1.5, 0.0};
     YardShell Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor selection test");
@@ -171,8 +171,8 @@ TEST_CASE("plana::editor a selected entity is marked and focused with what is un
             SecondUuid,
             "crate",
             {{"Transform", MakePlace(0.0, 0.0, 20.0)},
-             {"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}},
-             {"ChildOf", {{"parent", FirstUuid}}}}
+             {"Mesh", {{"MeshAssetPath", "engine://primitives/box"}}},
+             {"ChildOf", {{"Parent", FirstUuid}}}}
         ),
         MakeEntity(ThirdUuid, "holder", {{"Transform", MakePlace(-10.0, 0.0, 0.0)}}),
         MakeEntity(
@@ -180,7 +180,7 @@ TEST_CASE("plana::editor a selected entity is marked and focused with what is un
             "light",
             {{"Transform", MakePlace(0.0, 2.0, 0.0)},
              {"PointLight", core::Json::MakeObject()},
-             {"ChildOf", {{"parent", ThirdUuid}}}}
+             {"ChildOf", {{"Parent", ThirdUuid}}}}
         ),
     }));
     if (!Test.Started) {

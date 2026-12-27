@@ -422,7 +422,7 @@ void AppendClipFrames(
         Database.Frames.push_back(
             MotionDatabaseFrame{
                 .ClipIndex = ClipIndex,
-                .TimeSec = static_cast<f32>(Sample) * Variant.TimeScale / Database.SampleRateHz,
+                .TimeSec = static_cast<f32>(Sample) * Variant.PlaybackScale / Database.SampleRateHz,
                 .Running = Running[Sample] != 0,
                 .FootStands = {LeftStands[Sample] != 0, RightStands[Sample] != 0},
                 .EndSpeedMps = glm::length(core::Vec2{LastStretchM.x, LastStretchM.z}) * Variant.StrideScale() /
@@ -459,7 +459,7 @@ MotionDatabase BuildMotionDatabase(
     Database.SampleRateHz = std::max(1.0f, SampleRateHz);
     const usize JointCount = Skeleton.Joints.size();
     const bool VariantsValid = std::ranges::all_of(Variants, [](const MotionPlaybackVariant& Variant) {
-        return Variant.TimeScale > 0.0f && Variant.SpeedScale > 0.0f;
+        return Variant.PlaybackScale > 0.0f && Variant.TravelSpeedScale > 0.0f;
     });
     if (!IsValidJointIndex(Joints.Hips, JointCount) || !IsValidJointIndex(Joints.LeftFoot, JointCount) ||
         !IsValidJointIndex(Joints.RightFoot, JointCount) || ClipPaths.size() != ClipDurationsSec.size() ||
@@ -496,7 +496,7 @@ MotionDatabase BuildMotionDatabase(
                     .Variant = Variant,
                 }
             );
-            const SampledClip Track = ResampleTrack(Source, Variant.TimeScale);
+            const SampledClip Track = ResampleTrack(Source, Variant.PlaybackScale);
             if (Track.Hips.size() <= HorizonSamples + 1) {
                 continue;
             }
@@ -801,8 +801,8 @@ std::optional<MotionArrival> FindMotionArrival(
     const bool Stands = Goal.SpeedMps <= 0.0f;
     for (i32 Step = 0; Step < Steps; ++Step) {
         const f32 AfterSec = FirstSec + static_cast<f32>(Step) * StepSec;
-        const f32 FromSec = TimeSec + AfterSec * Clip.Variant.TimeScale;
-        const f32 ToSec = FromSec + MeasuredSec * Clip.Variant.TimeScale;
+        const f32 FromSec = TimeSec + AfterSec * Clip.Variant.PlaybackScale;
+        const f32 ToSec = FromSec + MeasuredSec * Clip.Variant.PlaybackScale;
         if (ToSec > EndSec) {
             return std::nullopt;
         }
@@ -861,7 +861,7 @@ f32 GaitCost(const MotionDatabaseFrame& Frame, const MotionGaitQuery& Gait) noex
         }
     }
     if (Gait.Phase.has_value() && Frame.Phase != *Gait.Phase) {
-        Cost += Gait.PhaseMismatchCost;
+        Cost += Gait.ActivityMismatchCost;
     }
     return Cost;
 }

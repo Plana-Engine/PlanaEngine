@@ -43,64 +43,64 @@ using test::Ann;
 using test::Ben;
 
 constexpr std::string_view HeroPrefab = R"({
-  "schema_version": 5,
-  "entities": [
-    {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Hero",
-     "components": {"Transform": {}, "CharacterController": {}, "CharacterMoveInput": {},
-                    "Interactor": {"probe_mode": "Proximity"}}}
+  "SchemaVersion": 5,
+  "Entities": [
+    {"Uuid": "11111111-1111-4111-8111-111111111111", "Name": "Hero",
+     "Components": {"Transform": {}, "CharacterController": {}, "CharacterMoveInput": {},
+                    "Interactor": {"ProbeMode": "Proximity"}}}
   ]
 })";
 
 constexpr std::string_view MoveBindings = R"({
-  "schema_version": 1,
-  "values": {"contexts": {"Default": {"actions": {"interact": ["KeyE"]}, "move": {}}}}
+  "SchemaVersion": 1,
+  "Values": {"Contexts": {"Default": {"Actions": {"interact": ["KeyE"]}, "Move": {}}}}
 })";
 
 constexpr std::string_view EnemyPrefab = R"({
-  "schema_version": 5,
-  "entities": [
-    {"uuid": "22222222-2222-4222-8222-222222222222", "name": "Enemy",
-     "components": {"Transform": {}, "Enemy": {}}}
+  "SchemaVersion": 5,
+  "Entities": [
+    {"Uuid": "22222222-2222-4222-8222-222222222222", "Name": "Enemy",
+     "Components": {"Transform": {}, "Enemy": {}}}
   ]
 })";
 
 constexpr std::string_view SparkPrefab = R"({
-  "schema_version": 5,
-  "entities": [
-    {"uuid": "33333333-3333-4333-8333-333333333333", "name": "Spark", "components": {"Transform": {}}}
+  "SchemaVersion": 5,
+  "Entities": [
+    {"Uuid": "33333333-3333-4333-8333-333333333333", "Name": "Spark", "Components": {"Transform": {}}}
   ]
 })";
 
 // Two starts 6 m apart on a floor whose top is at height 0.
 constexpr std::string_view FieldScene = R"({
-  "schema_version": 5,
-  "scene_name": "field",
-  "entities": [
-    {"uuid": "00000000-0000-4000-8000-00000000000a", "name": "Floor",
-     "components": {"Transform": {"position": [0.0, -0.5, 0.0]},
-                    "Collider": {"shape": "Box", "half_extents_m": [100.0, 0.5, 100.0]}}},
-    {"uuid": "00000000-0000-4000-8000-00000000000b", "name": "StartA",
-     "components": {"Transform": {"position": [-3.0, 0.0, 0.0]}, "PlayerStart": {}}},
-    {"uuid": "00000000-0000-4000-8000-00000000000c", "name": "StartB",
-     "components": {"Transform": {"position": [3.0, 0.0, 0.0]}, "PlayerStart": {}}},
-    {"uuid": "00000000-0000-4000-8000-00000000000d", "name": "Crate",
-     "components": {"Transform": {"position": [0.0, 6.0, 20.0]}, "Collider": {"shape": "Box"},
-                    "RigidBody": {"motion_kind": "Dynamic"}}},
-    {"uuid": "00000000-0000-4000-8000-00000000000e", "name": "Gate",
-     "components": {"Transform": {"position": [3.0, 1.0, -1.5]}, "Collider": {"shape": "Box"},
-                    "RigidBody": {"motion_kind": "Kinematic"}, "KinematicMover": {"move_duration_sec": 0.2},
-                    "Interactable": {"actions": [{"action": "open"}]}}}
+  "SchemaVersion": 5,
+  "SceneName": "field",
+  "Entities": [
+    {"Uuid": "00000000-0000-4000-8000-00000000000a", "Name": "Floor",
+     "Components": {"Transform": {"Position": [0.0, -0.5, 0.0]},
+                    "Collider": {"Shape": "Box", "HalfExtentsM": [100.0, 0.5, 100.0]}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000b", "Name": "StartA",
+     "Components": {"Transform": {"Position": [-3.0, 0.0, 0.0]}, "PlayerStart": {}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000c", "Name": "StartB",
+     "Components": {"Transform": {"Position": [3.0, 0.0, 0.0]}, "PlayerStart": {}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000d", "Name": "Crate",
+     "Components": {"Transform": {"Position": [0.0, 6.0, 20.0]}, "Collider": {"Shape": "Box"},
+                    "RigidBody": {"MotionKind": "Dynamic"}}},
+    {"Uuid": "00000000-0000-4000-8000-00000000000e", "Name": "Gate",
+     "Components": {"Transform": {"Position": [3.0, 1.0, -1.5]}, "Collider": {"Shape": "Box"},
+                    "RigidBody": {"MotionKind": "Kinematic"}, "KinematicMover": {"MoveDurationSec": 0.2},
+                    "Interactable": {"Actions": [{"Action": "open"}]}}}
   ]
 })";
 
 // The field with much to load beside it.
 [[nodiscard]] std::string MakeFurnishedScene() {
     core::Json Scene = *core::Json::Parse(FieldScene);
-    Scene["entities"].PushBack(
-        {{"name", "Props"},
-         {"components",
-          {{"Transform", {{"position", core::Json::MakeArray({0.0, 0.0, 60.0})}}},
-           {"Prefab", {{"path", "engine://prefabs/lookdev_day/props.prefab.json"}}}}}}
+    Scene["Entities"].PushBack(
+        {{"Name", "Props"},
+         {"Components",
+          {{"Transform", {{"Position", core::Json::MakeArray({0.0, 0.0, 60.0})}}},
+           {"Prefab", {{"Path", "engine://prefabs/lookdev_day/props.prefab.json"}}}}}}
     );
     return core::ToCanonicalJsonText(Scene);
 }
@@ -248,7 +248,7 @@ enum class MachineClock : u8 { CountsTicks, RealTime };
 
 [[nodiscard]] bool WaitsForAssets(const test::GameMachine& Machine) {
     const core::Json State = test::ValueOf(Machine.Engine.InspectSubsystem("runtime"));
-    return *State.Find("scene_loading")->Find("stage")->AsString() != "Shown";
+    return *State.Find("SceneLoading")->Find("Stage")->AsString() != "Shown";
 }
 
 constexpr std::string_view Field = "game://scenes/field.scene.json";
@@ -472,7 +472,7 @@ TEST_CASE("A machine that still loads the scene stays in the game and catches up
     }));
 
     // The guest waits this long between the first tick of the next scene and its second.
-    REQUIRE(Guest.Engine.PatchTuning("loading_screen", {{"show_after_sec", 0.0}, {"min_shown_sec", 1.0}}));
+    REQUIRE(Guest.Engine.PatchTuning("loading_screen", {{"ShowAfterSec", 0.0}, {"MinShownSec", 1.0}}));
     const gameplay::SceneLoadRequest Yard{.Path = core::ScenePath::InGame("scenes/yard.scene.json")};
     Host.Engine.GetWorld().SendRequest(Yard);
     u32 HeldFrames = 0;

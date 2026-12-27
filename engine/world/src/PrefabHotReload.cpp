@@ -67,7 +67,7 @@ constexpr std::string_view ChildOfComponentName = "ChildOf";
 [[nodiscard]] core::Result<void> SpawnAddedEntity(World& Target, const PrefabInstanceEntity& Added) {
     const core::Json* const ChildOf = Added.Components.Find(ChildOfComponentName);
     const std::optional<core::Uuid> ParentUuid =
-        ChildOf != nullptr ? core::Uuid::Parse(ChildOf->StringOr("parent")) : std::nullopt;
+        ChildOf != nullptr ? core::Uuid::Parse(ChildOf->StringOr("Parent")) : std::nullopt;
     if (ParentUuid.has_value() && !Target.FindEntityByUuid(*ParentUuid).IsValid()) {
         return {};
     }

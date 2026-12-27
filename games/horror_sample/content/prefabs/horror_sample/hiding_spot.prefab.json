@@ -1,21 +1,21 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "hiding_spot",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "hiding_spot",
+  "Entities": [
     {
-      "name": "HidingSpot",
-      "components": {
+      "Name": "HidingSpot",
+      "Components": {
         "Sensor": {},
         "Transform": {},
         "Collider": {
-          "half_extents_m": [0.45, 1.05, 0.4],
-          "local_offset_m": [0.0, 1.05, 0.0],
-          "surface": "Concrete"
+          "HalfExtentsM": [0.45, 1.05, 0.4],
+          "LocalOffsetM": [0.0, 1.05, 0.0],
+          "Surface": "Concrete"
         },
         "HidingSpot": {
-          "front_m": 1.8,
-          "open_reach_m": 2.2
+          "FrontM": 1.8,
+          "OpenReachM": 2.2
         }
       }
     }

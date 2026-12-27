@@ -97,7 +97,7 @@ struct MovingBody {
             return;
         }
         const f32 HalfHeightM = Character.CapsuleRadiusM +
-            (Motion.UsingCrouchShape ? Character.CrouchCapsuleHalfHeightM : Character.StandingCapsuleHalfHeightM);
+            (Motion.UsingCrouchShape ? Character.CrouchCylinderHalfHeightM : Character.StandingCylinderHalfHeightM);
         Bodies.push_back({
             .Center = Feet.Position.Translated(core::Vec3{0.0f, HalfHeightM, 0.0f}),
             .VelocityMps = Motion.VelocityMps,

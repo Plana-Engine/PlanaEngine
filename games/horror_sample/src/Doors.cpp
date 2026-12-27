@@ -16,7 +16,7 @@ namespace {
 
 using EvaluateDoorAffordancesWorld = gameplay::GameWorld<
     world::Reads<DoorComponent, KeyRingComponent, gameplay::InteractorRuntimeComponent>,
-    world::Writes<gameplay::InteractorAffordancesComponent>>;
+    world::Writes<gameplay::InteractorOverridesComponent>>;
 
 using UseDoorsWorld = gameplay::GameWorld<
     world::Reads<gameplay::InteractionMessage, KeyRingComponent, world::TransformComponent>,
@@ -24,11 +24,11 @@ using UseDoorsWorld = gameplay::GameWorld<
     world::Sends<gameplay::MoverMoveRequest, world::SoundPlayRequest, ai::NoiseRequest>>;
 
 void EvaluateDoorAffordances(EvaluateDoorAffordancesWorld& World) {
-    World.Each<KeyRingComponent, gameplay::InteractorRuntimeComponent, gameplay::InteractorAffordancesComponent>(
+    World.Each<KeyRingComponent, gameplay::InteractorRuntimeComponent, gameplay::InteractorOverridesComponent>(
         [&](world::EntityId /*Entity*/,
             const KeyRingComponent& Ring,
             const gameplay::InteractorRuntimeComponent& Runtime,
-            gameplay::InteractorAffordancesComponent& Affordances) {
+            gameplay::InteractorOverridesComponent& Affordances) {
             Affordances.Target = Runtime.Candidate;
             Affordances.Overrides.clear();
             const auto* Door = World.TryGet<DoorComponent>(Runtime.Candidate);

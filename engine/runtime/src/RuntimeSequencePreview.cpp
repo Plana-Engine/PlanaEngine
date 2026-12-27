@@ -135,7 +135,7 @@ core::Result<void> Runtime::PreviewSequence(const core::Uuid& Player, std::optio
         );
     }
     if (TimeSec.has_value() && (!std::isfinite(*TimeSec) || *TimeSec < 0.0)) {
-        return core::Fail(core::ErrorCode::InvalidData, "time_sec must be a time from 0");
+        return core::Fail(core::ErrorCode::InvalidData, "TimeSec must be a time from 0");
     }
     world::World& World = Self->ActiveWorld;
     const world::EntityId Entity = World.FindEntityByUuid(Player);

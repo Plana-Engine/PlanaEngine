@@ -100,7 +100,7 @@ constexpr std::array ImportKinds = {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
-                "target '{}' {}: give 'game://<folder>/<name>' without an extension, the folder one of {} for {} "
+                "Target '{}' {}: give 'game://<folder>/<name>' without an extension, the folder one of {} for {} "
                 "files and the name of lower-case letters, digits, '_' and '-'",
                 Target,
                 Why,
@@ -163,12 +163,12 @@ constexpr std::array ImportKinds = {
         return core::Fail(Report.error());
     }
     std::vector<std::filesystem::path> Files;
-    for (const core::Json& File : (*Report)["found"].Elements()) {
+    for (const core::Json& File : (*Report)["Found"].Elements()) {
         if (const std::string* const Path = File.AsString()) {
             Files.push_back(platform::Utf8ToPath(*Path));
         }
     }
-    for (const core::Json& File : (*Report)["missing"].Elements()) {
+    for (const core::Json& File : (*Report)["Missing"].Elements()) {
         if (const std::string* const Name = File.AsString()) {
             PLANA_LOG_WARN(
                 "'{}' names the image '{}', which is neither beside it nor in it: put the image beside the .fbx and "
@@ -186,11 +186,11 @@ constexpr std::array ImportKinds = {
     std::string_view Key,
     const asset::CookedModelEntry& Model
 ) {
-    const core::Json Root{{"name", Name}, {"components", MakeModelComponents(Key, Model)}};
+    const core::Json Root{{"Name", Name}, {"Components", MakeModelComponents(Key, Model)}};
     return core::Json{
-        {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-        {"scene_name", Name},
-        {"entities", core::Json::MakeArray({Root})},
+        {"SchemaVersion", world::SceneSerializer::CurrentSchemaVersion},
+        {"SceneName", Name},
+        {"Entities", core::Json::MakeArray({Root})},
     };
 }
 
@@ -276,7 +276,7 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
     if (!Source.is_absolute() || !std::filesystem::is_regular_file(Source, Error)) {
         return core::Fail(
             core::ErrorCode::NotFound,
-            std::format("'{}' is not a file (source_path must be an absolute path)", Params.SourcePath)
+            std::format("'{}' is not a file (SourcePath must be an absolute path)", Params.SourcePath)
         );
     }
     AssetImportJob Job;
@@ -371,7 +371,7 @@ core::Result<void> CheckImportFiles(const AssetImportJob& Job) {
     if (!Taken.empty() && !Job.Replaces) {
         return core::Fail(
             core::ErrorCode::Refused,
-            std::format("{} already exists; pick another target name, or replace it", Taken)
+            std::format("{} already exists; pick another Target name, or replace it", Taken)
         );
     }
     return {};
@@ -402,13 +402,13 @@ core::Result<core::Json> CopyImportFiles(const AssetImportJob& Job, ImportRollba
 }
 
 void WarnOfMissingHumanoidBones(const AssetImportJob& Job, const core::Json& Cooked) {
-    const core::Json* const Humanoids = Cooked.Find("humanoids");
+    const core::Json* const Humanoids = Cooked.Find("Humanoids");
     if (Humanoids == nullptr) {
         return;
     }
     for (const core::Json& Humanoid : Humanoids->Elements()) {
         std::string Names;
-        for (const core::Json& Bone : Humanoid["missing_required_bones"].Elements()) {
+        for (const core::Json& Bone : Humanoid["MissingRequiredBones"].Elements()) {
             if (const std::string* const Name = Bone.AsString()) {
                 Names += std::format("{}{}", Names.empty() ? "" : ", ", *Name);
             }
@@ -416,7 +416,7 @@ void WarnOfMissingHumanoidBones(const AssetImportJob& Job, const core::Json& Coo
         if (!Names.empty()) {
             PLANA_LOG_WARN(
                 "'{}' has no bone found for {}, so humanoid clips do not play right on it. If it is a person, name "
-                "its bones with humanoid_save, or in {}.cook.json: {{\"humanoid_bones\": {{\"leftHand\": "
+                "its bones with humanoid_save, or in {}.cook.json: {{\"HumanoidBones\": {{\"leftHand\": "
                 "\"<joint>\"}}}}",
                 Job.Key,
                 Names,
@@ -468,19 +468,19 @@ struct AssetImport::State {
             return core::Fail(std::move(Loaded).error().WithContext("the cooked asset does not load"));
         }
         core::Json Result{
-            {"kind", AssetImportKindName(Job.Kind)},
-            {"asset", Job.Key},
-            {"files", Files},
+            {"Kind", AssetImportKindName(Job.Kind)},
+            {"Asset", Job.Key},
+            {"Files", Files},
         };
         // A file of motion alone has nothing to place in a scene.
-        if (!Job.PrefabPath.empty() && Cooked["meshes_cooked"].AsU64().value_or(0) > 0) {
+        if (!Job.PrefabPath.empty() && Cooked["MeshesCooked"].AsU64().value_or(0) > 0) {
             if (core::Result<void> Prefab = WriteModelPrefab(Job, TargetRuntime, Rollback); !Prefab) {
                 return core::Fail(std::move(Prefab).error());
             }
-            Result["prefab"] = Job.PrefabPath;
+            Result["Prefab"] = Job.PrefabPath;
         }
         WarnOfMissingHumanoidBones(Job, Cooked);
-        Result["cooked"] = std::move(Cooked);
+        Result["Cooked"] = std::move(Cooked);
         Rollback.Commit();
         PLANA_LOG_INFO("Imported '{}' as {}", Job.SourcePath, Job.Key);
         return Result;
@@ -633,17 +633,17 @@ std::span<const std::string_view> ListAssetImportFolders(AssetImportKind Kind) n
 core::Json MakeModelComponents(std::string_view Key, const asset::CookedModelEntry& Model) {
     core::Json Components{
         {"Transform", core::Json::MakeObject()},
-        {"Mesh", {{"mesh_asset_path", Key}}},
+        {"Mesh", {{"MeshAssetPath", Key}}},
     };
     if (Model.SkeletonLogicalPath.empty()) {
-        Components["Collider"] = core::Json{{"shape", "StaticTriangleMesh"}, {"mesh_asset_path", Key}};
+        Components["Collider"] = core::Json{{"Shape", "StaticTriangleMesh"}, {"MeshAssetPath", Key}};
         return Components;
     }
     // The skeleton leads to the humanoid avatar cooked with it.
-    Components["SkinnedMesh"] = core::Json{{"skeleton_asset_path", Model.SkeletonLogicalPath}};
+    Components["SkinnedMesh"] = core::Json{{"SkeletonAssetPath", Model.SkeletonLogicalPath}};
     Components["Animator"] = core::Json::MakeObject();
     if (!Model.AnimationLogicalPaths.empty()) {
-        Components["AnimationClipPlayer"] = core::Json{{"clip_asset_path", Model.AnimationLogicalPaths.front()}};
+        Components["AnimationClipPlayer"] = core::Json{{"ClipAssetPath", Model.AnimationLogicalPaths.front()}};
     }
     return Components;
 }

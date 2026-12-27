@@ -1,157 +1,157 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "lumen",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "lumen",
+  "Entities": [
     {
-      "name": "Lumen",
-      "components": {
+      "Name": "Lumen",
+      "Components": {
         "Animator": {},
         "Expression": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "graph": "game://animation_graphs/hero_lumen.animgraph.json"
+          "Graph": "game://animation_graphs/hero_lumen.animgraph.json"
         },
         "Hero": {
-          "name": "lumen",
-          "element": "water",
-          "experience": 0.71,
-          "gear": "star_compass",
-          "level": 58,
-          "max_level": 80,
-          "order": 1,
-          "path": "break",
-          "skill_points": 2,
-          "stars": 5,
-          "lines": [
+          "Name": "lumen",
+          "Element": "water",
+          "Experience": 0.71,
+          "Gear": "star_compass",
+          "Level": 58,
+          "MaxLevel": 80,
+          "Order": 1,
+          "Path": "break",
+          "SkillPoints": 2,
+          "Stars": 5,
+          "Lines": [
             {
-              "name": "hello",
-              "happy": 0.1,
-              "read_sec": 4.0,
-              "relaxed": 0.6
+              "Name": "hello",
+              "Happy": 0.1,
+              "ReadSec": 4.0,
+              "Relaxed": 0.6
             },
             {
-              "name": "stars",
-              "read_sec": 4.4,
-              "relaxed": 0.6
+              "Name": "stars",
+              "ReadSec": 4.4,
+              "Relaxed": 0.6
             },
             {
-              "name": "thanks",
-              "happy": 0.1,
-              "read_sec": 3.6,
-              "relaxed": 0.45
+              "Name": "thanks",
+              "Happy": 0.1,
+              "ReadSec": 3.6,
+              "Relaxed": 0.45
             },
             {
-              "name": "battle",
-              "read_sec": 4.2,
-              "surprised": 0.35
+              "Name": "battle",
+              "ReadSec": 4.2,
+              "Surprised": 0.35
             }
           ],
-          "skills": [
+          "Skills": [
             {
-              "name": "lumen_starfall",
-              "icon": "starfall",
-              "level": 3,
-              "max_level": 3,
-              "place": [280.0, 690.0]
+              "Name": "lumen_starfall",
+              "Icon": "starfall",
+              "Level": 3,
+              "MaxLevel": 3,
+              "Place": [280.0, 690.0]
             },
             {
-              "name": "lumen_whirl",
-              "after": "lumen_starfall",
-              "icon": "whirl",
-              "level": 2,
-              "max_level": 3,
-              "place": [150.0, 560.0]
+              "Name": "lumen_whirl",
+              "After": "lumen_starfall",
+              "Icon": "whirl",
+              "Level": 2,
+              "MaxLevel": 3,
+              "Place": [150.0, 560.0]
             },
             {
-              "name": "lumen_dash",
-              "after": "lumen_starfall",
-              "icon": "wind",
-              "level": 2,
-              "max_level": 3,
-              "place": [410.0, 560.0]
+              "Name": "lumen_dash",
+              "After": "lumen_starfall",
+              "Icon": "wind",
+              "Level": 2,
+              "MaxLevel": 3,
+              "Place": [410.0, 560.0]
             },
             {
-              "name": "lumen_sense",
-              "after": "lumen_whirl",
-              "icon": "crosshair",
-              "level": 1,
-              "max_level": 1,
-              "place": [80.0, 400.0]
+              "Name": "lumen_sense",
+              "After": "lumen_whirl",
+              "Icon": "crosshair",
+              "Level": 1,
+              "MaxLevel": 1,
+              "Place": [80.0, 400.0]
             },
             {
-              "name": "lumen_squall",
-              "after": "lumen_starfall",
-              "icon": "lightning",
-              "level": 1,
-              "max_level": 3,
-              "place": [280.0, 430.0]
+              "Name": "lumen_squall",
+              "After": "lumen_starfall",
+              "Icon": "lightning",
+              "Level": 1,
+              "MaxLevel": 3,
+              "Place": [280.0, 430.0]
             },
             {
-              "name": "lumen_leap",
-              "after": "lumen_dash",
-              "icon": "run",
-              "max_level": 1,
-              "place": [480.0, 400.0]
+              "Name": "lumen_leap",
+              "After": "lumen_dash",
+              "Icon": "run",
+              "MaxLevel": 1,
+              "Place": [480.0, 400.0]
             },
             {
-              "name": "lumen_fulltide",
-              "after": "lumen_squall",
-              "icon": "tide",
-              "max_level": 3,
-              "place": [280.0, 240.0]
+              "Name": "lumen_fulltide",
+              "After": "lumen_squall",
+              "Icon": "tide",
+              "MaxLevel": 3,
+              "Place": [280.0, 240.0]
             },
             {
-              "name": "lumen_polestar",
-              "after": "lumen_fulltide",
-              "icon": "polestar",
-              "max_level": 1,
-              "place": [280.0, 80.0]
+              "Name": "lumen_polestar",
+              "After": "lumen_fulltide",
+              "Icon": "polestar",
+              "MaxLevel": 1,
+              "Place": [280.0, 80.0]
             }
           ],
-          "stats": [
+          "Stats": [
             {
-              "name": "health",
-              "base": 980.0,
-              "per_level": 26.0
+              "Name": "health",
+              "Base": 980.0,
+              "PerLevel": 26.0
             },
             {
-              "name": "mastery",
-              "base": 96.0,
-              "per_level": 3.0
+              "Name": "mastery",
+              "Base": 96.0,
+              "PerLevel": 3.0
             },
             {
-              "name": "defense",
-              "base": 70.0,
-              "per_level": 1.5
+              "Name": "defense",
+              "Base": 70.0,
+              "PerLevel": 1.5
             },
             {
-              "name": "speed",
-              "base": 118.0
+              "Name": "speed",
+              "Base": 118.0
             },
             {
-              "name": "attack",
-              "base": 410.0,
-              "per_level": 7.0
+              "Name": "attack",
+              "Base": 410.0,
+              "PerLevel": 7.0
             }
           ]
         },
         "HeroFace": {
-          "smile": 0.3,
-          "yaw": 170.0
+          "Smile": 0.3,
+          "Yaw": 170.0
         },
         "HeroGreeting": {
-          "state_name": "Greeting"
+          "StateName": "Greeting"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/avatar_lumen/avatar_lumen.vrm"
+          "MeshAssetPath": "game://models/avatar_lumen/avatar_lumen.vrm"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "game://models/avatar_lumen/avatar_lumen.vrm/avatar",
-          "skeleton_asset_path": "game://models/avatar_lumen/avatar_lumen.vrm/skeleton"
+          "AvatarAssetPath": "game://models/avatar_lumen/avatar_lumen.vrm/avatar",
+          "SkeletonAssetPath": "game://models/avatar_lumen/avatar_lumen.vrm/skeleton"
         },
         "SpringBone": {
-          "wind_scale": 0.8
+          "WindScale": 0.8
         }
       }
     }

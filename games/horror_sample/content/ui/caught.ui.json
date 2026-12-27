@@ -1,50 +1,50 @@
 {
-  "schema_version": 5,
-  "input_mode": "game",
-  "screen": "caught",
-  "entities": [
+  "SchemaVersion": 5,
+  "InputMode": "game",
+  "Screen": "caught",
+  "Entities": [
     {
-      "name": "caught_root",
-      "components": {
+      "Name": "caught_root",
+      "Components": {
         "Node": {
-          "align_items": "Center",
-          "flex_direction": "Column",
-          "height": "100%",
-          "justify_content": "Center",
-          "left": "0px",
-          "position_type": "Absolute",
-          "row_gap": "24px",
-          "top": "0px",
-          "width": "100%"
+          "AlignItems": "Center",
+          "FlexDirection": "Column",
+          "Height": "100%",
+          "JustifyContent": "Center",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "RowGap": "24px",
+          "Top": "0px",
+          "Width": "100%"
         },
         "Panel": {
-          "style": "horror_backdrop"
+          "Style": "horror_backdrop"
         }
       }
     },
     {
-      "name": "caught_heading",
-      "components": {
+      "Name": "caught_heading",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "caught_root"
+          "Parent": "caught_root"
         },
         "Text": {
-          "key": "screen.caught",
-          "style": "horror_title"
+          "Key": "screen.caught",
+          "Style": "horror_title"
         }
       }
     },
     {
-      "name": "caught_hint",
-      "components": {
+      "Name": "caught_hint",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "caught_root"
+          "Parent": "caught_root"
         },
         "Text": {
-          "key": "screen.caught_hint",
-          "style": "horror_hint"
+          "Key": "screen.caught_hint",
+          "Style": "horror_hint"
         }
       }
     }

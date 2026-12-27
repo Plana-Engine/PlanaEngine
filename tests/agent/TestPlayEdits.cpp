@@ -30,13 +30,13 @@ constexpr const char* BallUuid = "018f3a10-0000-4000-8000-0000000000f1";
 
 void AddBall(const PrefabYard& Yard) {
     core::Json Scene = PrefabYard::MakeYard();
-    Scene["entities"].PushBack({
-        {"uuid", BallUuid},
-        {"name", "Ball"},
-        {"components",
-         {{"Transform", {{"position", {0.0, 50.0, 7.0}}}},
+    Scene["Entities"].PushBack({
+        {"Uuid", BallUuid},
+        {"Name", "Ball"},
+        {"Components",
+         {{"Transform", {{"Position", {0.0, 50.0, 7.0}}}},
           {"Collider", core::Json::MakeObject()},
-          {"RigidBody", {{"motion_kind", "Dynamic"}}}}},
+          {"RigidBody", {{"MotionKind", "Dynamic"}}}}},
     });
     Yard.Write(PrefabYard::YardPath, Scene);
 }
@@ -53,14 +53,14 @@ TEST_CASE("Moving a falling body along one axis while playing keeps its height i
         SceneHeight = 60.0;
         Yard.Do(
             "entity_patch",
-            {{"uuid", BallUuid}, {"components", {{"Transform", {{"position", {0.0, 60.0, 7.0}}}}}}}
+            {{"Uuid", BallUuid}, {"Components", {{"Transform", {{"Position", {0.0, 60.0, 7.0}}}}}}}
         );
     }
     Yard.Play(30);
     const f64 Falling = PlaceOf(Yard, BallUuid).Y;
     REQUIRE(Falling < SceneHeight);
-    const core::Json OnlyX{{"Transform", {{"position", core::Json::MakeArray({5.0, nullptr, nullptr})}}}};
-    Yard.Do("entity_patch", {{"uuid", BallUuid}, {"components", OnlyX}});
+    const core::Json OnlyX{{"Transform", {{"Position", core::Json::MakeArray({5.0, nullptr, nullptr})}}}};
+    Yard.Do("entity_patch", {{"Uuid", BallUuid}, {"Components", OnlyX}});
     CHECK(PlaceOf(Yard, BallUuid) == core::WorldPosition64{5.0, Falling, 7.0});
 
     REQUIRE(Yard.GetEngine().StopPlay());
@@ -70,16 +70,16 @@ TEST_CASE("Moving a falling body along one axis while playing keeps its height i
 TEST_CASE("null keeps a number only where there is one", "[agent]") {
     PrefabYard Yard;
     REQUIRE(Yard.Open());
-    const core::Json Longer{{"Transform", {{"position", core::Json::MakeArray({5.0, nullptr, nullptr, 1.0})}}}};
-    CHECK_FALSE(Yard.Try("entity_patch", {{"uuid", PrefabYard::PostUuid}, {"components", Longer}}));
-    const core::Json NotThere{{"Camera", {{"order", nullptr}}}};
-    CHECK_FALSE(Yard.Try("entity_patch", {{"uuid", PrefabYard::PostUuid}, {"components", NotThere}}));
+    const core::Json Longer{{"Transform", {{"Position", core::Json::MakeArray({5.0, nullptr, nullptr, 1.0})}}}};
+    CHECK_FALSE(Yard.Try("entity_patch", {{"Uuid", PrefabYard::PostUuid}, {"Components", Longer}}));
+    const core::Json NotThere{{"Camera", {{"Order", nullptr}}}};
+    CHECK_FALSE(Yard.Try("entity_patch", {{"Uuid", PrefabYard::PostUuid}, {"Components", NotThere}}));
 }
 
 TEST_CASE("No prefab is made of what a running game changed", "[agent][prefab][play_stop]") {
     PrefabYard Yard;
     REQUIRE(Yard.Open());
-    const core::Json Params{{"uuid", PrefabYard::PostUuid}, {"path", "game://prefabs/post.prefab.json"}};
+    const core::Json Params{{"Uuid", PrefabYard::PostUuid}, {"Path", "game://prefabs/post.prefab.json"}};
     Yard.PlayAndPause(3);
     CHECK(test::FailureMessage(Yard.Try("prefab_create", Params)).contains("sim_stop"));
     REQUIRE(Yard.GetEngine().StopPlay());
@@ -89,7 +89,7 @@ TEST_CASE("No prefab is made of what a running game changed", "[agent][prefab][p
 TEST_CASE("A new empty scene has its player in the first play", "[agent][play_stop]") {
     PrefabYard Yard;
     REQUIRE(Yard.Open());
-    Yard.Do("scene_clear");
+    Yard.Do("scene_new");
     Yard.Play();
     CHECK(Yard.GetWorld().Find<gameplay::PlayerComponent>().IsValid());
 }
@@ -101,7 +101,7 @@ TEST_CASE("Two equal cameras choose the same one in every play", "[agent][play_s
     const std::string Later = "018f3a10-0000-4000-8000-0000000000f9";
     const std::string Earlier = "018f3a10-0000-4000-8000-0000000000f8";
     for (const std::string& Uuid : {Later, Earlier}) {
-        Yard.Do("entity_spawn", {{"uuid", Uuid}, {"name", "Camera"}, {"components", Camera}});
+        Yard.Do("entity_spawn", {{"Uuid", Uuid}, {"Name", "Camera"}, {"Components", Camera}});
     }
     const auto FindActive = [&Yard] {
         const world::World& World = Yard.GetWorld();
@@ -122,8 +122,8 @@ TEST_CASE("A rewind that is still replaying cannot be paused halfway", "[agent][
     Yard.MoveTo(PrefabYard::PostUuid, 1.0);
     REQUIRE(Engine.RewindTo(Target));
     REQUIRE(Engine.GetRewindTimeline().Seeking);
-    CHECK_FALSE(Yard.Try("sim_set_paused", {{"paused", true}}));
-    CHECK_FALSE(Yard.Try("sim_step", {{"frames", 1}}));
+    CHECK_FALSE(Yard.Try("sim_set_paused", {{"Paused", true}}));
+    CHECK_FALSE(Yard.Try("sim_step", {{"Frames", 1}}));
     for (u32 Frame = 0; Frame < 200 && Engine.GetRewindTimeline().Seeking; ++Frame) {
         REQUIRE(Engine.StepFrame());
     }

@@ -131,7 +131,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     );
     CHECK(SimWorld.GetDebugDraw().GetLineCount() >= 24);
 
-    REQUIRE(SimWorld.PatchTuning("surface_materials", plana::core::Json{{"asphalt_traction_scale", 1.25f}}));
+    REQUIRE(SimWorld.PatchTuning("surface_materials", plana::core::Json{{"Asphalt.TractionScale", 1.25f}}));
     CHECK(
         SimWorld.GetTuning<plana::physics::SurfaceMaterialsTuningParams>()
             .Get(plana::physics::SurfaceType::Asphalt)
@@ -139,9 +139,9 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     );
 
     const plana::core::Json Inspected = Physics.Inspect(SimWorld);
-    CHECK(Inspected["initialized"] == true);
-    CHECK(Inspected["double_precision"] == true);
-    CHECK(Inspected["total_bodies"] == 2);
+    CHECK(Inspected["Initialized"] == true);
+    CHECK(Inspected["DoublePrecision"] == true);
+    CHECK(Inspected["TotalBodies"] == 2);
 
     Physics.Shutdown();
     Jobs.Shutdown();
@@ -416,7 +416,7 @@ TEST_CASE(
     // Drop every Jolt record (as a scene reload or Fast Restart would) and rebuild from the world alone: standing up
     // on the next tick must fire the buffered jump.
     Physics.ResetSimulationState();
-    CHECK(Physics.Inspect(SimWorld).Find("tracked_characters")->AsU64() == 0u);
+    CHECK(Physics.Inspect(SimWorld).Find("TrackedCharacters")->AsU64() == 0u);
     CharacterOf().Crouch = false;
     StepTicks(1);
     CHECK_FALSE(CharacterRunOf().UsingCrouchShape);
@@ -628,7 +628,7 @@ TEST_CASE("A changed character field reaches that character only, while it runs"
     CHECK(TopBefore == Catch::Approx(1.8).margin(0.05));
 
     auto* const Controller = SimWorld.TryGet<physics::CharacterControllerComponent>(Changed);
-    Controller->StandingCapsuleHalfHeightM -= 0.2f;
+    Controller->StandingCylinderHalfHeightM -= 0.2f;
     Controller->JumpVelocityMps = 3.0f;
     StepTicks(2);
     CHECK(CapsuleTopM(-3.0) == Catch::Approx(TopBefore - 0.4).margin(0.02));
@@ -1164,7 +1164,7 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
         }
     };
     const auto BodyIdOf = [&](world::EntityId Entity) {
-        return Physics.InspectEntity(SimWorld, Entity).Find("rigid_body")->Find("jolt_body_id")->AsU64().value_or(0u);
+        return Physics.InspectEntity(SimWorld, Entity).Find("RigidBody")->Find("JoltBodyId")->AsU64().value_or(0u);
     };
     const auto RuntimeOf = [&](world::EntityId Entity) {
         return *SimWorld.TryGet<physics::RigidBodyRuntimeComponent>(Entity);
@@ -1273,7 +1273,7 @@ TEST_CASE("Live body settings match newly applied settings without replaying ini
     World.AddOrReplace<physics::ColliderComponent>(Entity);
     auto& Body = World.AddOrReplace<physics::RigidBodyComponent>(Entity);
     Body.AllowSleeping = false;
-    Body.GravityFactor = 0.0f;
+    Body.GravityScale = 0.0f;
     Body.LinearDampingPerSec = 0.0f;
     Body.InitialLinearVelocityMps.x = 1.0f;
     const auto Step = [&]() {
@@ -1286,11 +1286,11 @@ TEST_CASE("Live body settings match newly applied settings without replaying ini
     CHECK(Step().x == Catch::Approx(1.0f));
     CHECK(Step().y == Catch::Approx(0.0f));
     Body.InitialLinearVelocityMps.x = 9.0f;
-    Body.GravityFactor = 1.0f;
+    Body.GravityScale = 1.0f;
     const core::Vec3 Moving = Step();
     CHECK(Moving.x == Catch::Approx(1.0f));
     CHECK(Moving.y < 0.0f);
-    Body.GravityFactor = 0.0f;
+    Body.GravityScale = 0.0f;
     CHECK(Step().y == Catch::Approx(Moving.y));
     Body.LinearDampingPerSec = 1.0f;
     CHECK(Step().x < Moving.x);
@@ -1310,7 +1310,7 @@ TEST_CASE("The first step uses the initial velocity set last, also after the bod
     World.AddOrReplace<plana::world::TransformComponent>(Entity);
     World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
     auto& Body = World.AddOrReplace<plana::physics::RigidBodyComponent>(Entity);
-    Body.GravityFactor = 0.0f;
+    Body.GravityScale = 0.0f;
     Body.LinearDampingPerSec = 0.0f;
     Body.InitialLinearVelocityMps.x = 1.0f;
     plana::test::SyncPhysicsFromWorld(Physics, World, 0.0);
@@ -1355,7 +1355,7 @@ TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][
     auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Pipe);
     Collider.Shape = physics::ColliderShapeKind::Cylinder;
     Collider.RadiusM = 0.5f;
-    Collider.HalfHeightM = 1.0f;
+    Collider.CylinderHalfHeightM = 1.0f;
     plana::test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
 
     physics::PhysicsDebugDrawSettings DebugSettings{};

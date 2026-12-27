@@ -44,35 +44,35 @@ struct ValuesResource {
 };
 
 constexpr std::string_view ValuesScreen = R"({
-  "schema_version": 5,
-  "screen": "values",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "values", "components": {
-      "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "400px", "height": "200px",
-               "overflow_y": "Scroll"},
+  "SchemaVersion": 5,
+  "Screen": "values",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "values", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "400px", "Height": "200px",
+               "OverflowY": "Scroll"},
       "ScrollPosition": {},
-      "UiList": {"from": "Values.rows", "template": "game://ui/value_row.ui.json", "virtual": true}}}
+      "UiList": {"From": "Values.Rows", "Template": "game://ui/value_row.ui.json", "Virtual": true}}}
   ]
 })";
 
 constexpr std::string_view RowTemplate = R"({
-  "schema_version": 5,
-  "screen": "value_row",
-  "entities": [
-    {"name": "field", "components": {
-      "Node": {"height": "40px", "overflow_x": "Scroll"},
+  "SchemaVersion": 5,
+  "Screen": "value_row",
+  "Entities": [
+    {"Name": "field", "Components": {
+      "Node": {"Height": "40px", "OverflowX": "Scroll"},
       "Panel": {},
-      "Button": {"style": "text_input"},
-      "TextInput": {"style": "text_input", "max_characters": 20},
+      "Button": {"Style": "text_input"},
+      "TextInput": {"Style": "text_input", "MaxCharacters": 20},
       "ScrollPosition": {},
-      "UiAction": {"name": "values.text"},
-      "UiBind": {"bindings": [{"to": "TextInput.text", "from": "item.value"}]}}},
-    {"name": "text", "components": {
-      "Node": {"flex_shrink_factor": 0},
-      "Text": {"key": "profile.name_placeholder", "style": "body"},
-      "TextLayout": {"line_break": "NoWrap"},
-      "ChildOf": {"parent": "field"}}}
+      "UiAction": {"Name": "values.text"},
+      "UiBind": {"Bindings": [{"To": "TextInput.Text", "From": "item.Value"}]}}},
+    {"Name": "text", "Components": {
+      "Node": {"FlexShrinkFactor": 0},
+      "Text": {"Key": "profile.name_placeholder", "Style": "body"},
+      "TextLayout": {"LineBreak": "NoWrap"},
+      "ChildOf": {"Parent": "field"}}}
   ]
 })";
 

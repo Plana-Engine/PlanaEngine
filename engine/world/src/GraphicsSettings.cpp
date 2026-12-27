@@ -32,13 +32,13 @@ const core::TypeDescriptor& GraphicsSettingsRequest::DescribeType() {
 }
 
 core::Json GraphicsSettingsToJson(const GraphicsSettingsResource& Settings) {
-    return core::Json{{"quality", std::string(core::EnumName(Settings.Quality))}};
+    return core::Json{{"Quality", std::string(core::EnumName(Settings.Quality))}};
 }
 
 core::Result<GraphicsSettingsResource> GraphicsSettingsFromJson(const core::Json& Section) {
     GraphicsSettingsResource Settings{};
     core::JsonObjectReader Reader(Section, "graphics");
-    Reader.Read("quality", Settings.Quality);
+    Reader.Read("Quality", Settings.Quality);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

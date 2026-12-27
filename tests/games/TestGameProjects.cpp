@@ -66,7 +66,7 @@ namespace {
 [[nodiscard]] std::filesystem::path WriteSceneRequiringThirdPersonSample() {
     plana::core::Json Scene =
         ReadJsonFile(plana::test::GetTestGameContentDirectory() / "scenes" / "humanoid_showcase.scene.json");
-    Scene["required_game_module"] = "third_person_sample";
+    Scene["RequiredGameModule"] = "third_person_sample";
     const std::filesystem::path Path =
         plana::test::MakeUniqueTemporaryPath("plana_requires_third_person", ".scene.json");
     std::ofstream Stream(Path, std::ios::binary | std::ios::trunc);
@@ -92,7 +92,7 @@ namespace {
 
 }  // namespace
 
-TEST_CASE("Scene required_game_module header round-trips and is validated", "[games][world][scene][game_project]") {
+TEST_CASE("Scene RequiredGameModule header round-trips and is validated", "[games][world][scene][game_project]") {
     using namespace plana;
 
     world::World Source;
@@ -101,8 +101,8 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     REQUIRE(Source.Spawn("Probe").IsValid());
 
     const plana::core::Json Saved = world::SceneSerializer::ToJson(Source);
-    REQUIRE(Saved.Contains("required_game_module"));
-    CHECK(Saved["required_game_module"] == "third_person_sample");
+    REQUIRE(Saved.Contains("RequiredGameModule"));
+    CHECK(Saved["RequiredGameModule"] == "third_person_sample");
 
     world::World Loaded;
     REQUIRE(world::SceneSerializer::FromJson(Loaded, Saved));
@@ -110,14 +110,14 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
 
     world::World EngineOnly;
     EngineOnly.SetSceneName("engine_only");
-    CHECK_FALSE(world::SceneSerializer::ToJson(EngineOnly).Contains("required_game_module"));
+    CHECK_FALSE(world::SceneSerializer::ToJson(EngineOnly).Contains("RequiredGameModule"));
 
     plana::core::Json Bad = Saved;
-    Bad["required_game_module"] = 42;
+    Bad["RequiredGameModule"] = 42;
     world::World Rejected;
     const plana::core::Result<void> Refused = world::SceneSerializer::FromJson(Rejected, Bad);
     REQUIRE_FALSE(Refused);
-    CHECK(Refused.error().Message.find("required_game_module") != std::string::npos);
+    CHECK(Refused.error().Message.find("RequiredGameModule") != std::string::npos);
 }
 
 TEST_CASE("Runtime reports scenes opened without their required game module", "[games][runtime][game_project]") {
@@ -130,9 +130,9 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
         REQUIRE(Engine.Initialize(test::InTestGame(MakeHeadlessSceneConfig("plana-game-module-mismatch", ScenePath))));
         CHECK(Engine.IsSceneGameModuleMismatched());
         const plana::core::Json Inspect = Engine.Inspect();
-        CHECK(Inspect["game_module"]["active"] == "");
-        CHECK(Inspect["game_module"]["scene_required"] == "third_person_sample");
-        CHECK(Inspect["game_module"]["scene_mismatch"] == true);
+        CHECK(Inspect["GameModule"]["Active"] == "");
+        CHECK(Inspect["GameModule"]["SceneRequired"] == "third_person_sample");
+        CHECK(Inspect["GameModule"]["SceneMismatch"] == true);
 
         Engine.ClearWorldScene("empty");
         CHECK_FALSE(Engine.IsSceneGameModuleMismatched());
@@ -145,8 +145,8 @@ TEST_CASE("Runtime reports scenes opened without their required game module", "[
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(Config, &Module));
         CHECK_FALSE(Engine.IsSceneGameModuleMismatched());
-        CHECK(Engine.Inspect()["game_module"]["active"] == "third_person_sample");
-        CHECK(Engine.BuildCaptureMetadata()["game_module"] == "third_person_sample");
+        CHECK(Engine.Inspect()["GameModule"]["Active"] == "third_person_sample");
+        CHECK(Engine.BuildCaptureMetadata()["GameModule"] == "third_person_sample");
         Engine.Shutdown();
     }
 
@@ -165,43 +165,37 @@ TEST_CASE(
         INFO("descriptor: " << DescriptorPath.string());
         const plana::core::Json Description = ReadJsonFile(DescriptorPath);
         REQUIRE(Description.IsObject());
-        CHECK(Description["schema_version"] == 1);
+        CHECK(Description["SchemaVersion"] == 1);
         for (const char* Key :
-             {"name",
-              "display_name",
-              "executable",
-              "module_target",
-              "module_header",
-              "module_class",
-              "default_scene"}) {
+             {"Name", "DisplayName", "Executable", "ModuleTarget", "ModuleHeader", "ModuleClass", "DefaultScene"}) {
             INFO("key: " << Key);
             REQUIRE(Description.Contains(Key));
             REQUIRE(Description[Key].IsString());
             CHECK_FALSE(Description[Key].AsString()->empty());
         }
-        CHECK(Description["name"] == DescriptorPath.parent_path().filename().string());
+        CHECK(Description["Name"] == DescriptorPath.parent_path().filename().string());
         for (const char* Key :
-             {"fixed_tick_hz",
-              "gravity_mps2",
-              "max_physics_bodies",
-              "max_contacts",
-              "ui_reference_width_pixels",
-              "ui_reference_height_pixels"}) {
+             {"FixedTickHz",
+              "GravityMps2",
+              "MaxPhysicsBodies",
+              "MaxContacts",
+              "UiReferenceWidthPixels",
+              "UiReferenceHeightPixels"}) {
             INFO("key: " << Key);
             REQUIRE(Description.Contains(Key));
             CHECK(Description[Key].IsNumber());
         }
-        REQUIRE(Description["languages"].IsArray());
-        CHECK(Description["languages"].Size() > 0u);
+        REQUIRE(Description["Languages"].IsArray());
+        CHECK(Description["Languages"].Size() > 0u);
         bool DefaultListed = false;
-        for (const plana::core::Json& Language : Description["languages"].Elements()) {
-            DefaultListed = DefaultListed || Language == Description["default_language"];
+        for (const plana::core::Json& Language : Description["Languages"].Elements()) {
+            DefaultListed = DefaultListed || Language == Description["DefaultLanguage"];
         }
         CHECK(DefaultListed);
 
         constexpr std::string_view EnginePrefix = "engine://";
         constexpr std::string_view GamePrefix = "game://";
-        const std::string DefaultScene = *Description["default_scene"].AsString();
+        const std::string DefaultScene = *Description["DefaultScene"].AsString();
         std::filesystem::path ScenePath;
         if (DefaultScene.starts_with(EnginePrefix)) {
             ScenePath = plana::test::GetContentDirectory() / DefaultScene.substr(EnginePrefix.size());
@@ -211,16 +205,16 @@ TEST_CASE(
         }
         REQUIRE(std::filesystem::exists(ScenePath));
         const plana::core::Json Scene = ReadJsonFile(ScenePath);
-        REQUIRE(Scene.Contains("required_game_module"));
-        CHECK(Scene["required_game_module"] == Description["name"]);
+        REQUIRE(Scene.Contains("RequiredGameModule"));
+        CHECK(Scene["RequiredGameModule"] == Description["Name"]);
     }
 
     const plana::core::Json ThirdPerson =
         ReadJsonFile(GetSourceRoot() / "games/third_person_sample/plana_project.json");
     const plana::games::third_person_sample::ThirdPersonSampleModule Module;
-    CHECK(ThirdPerson["name"] == std::string(Module.GetName()));
-    CHECK_FALSE(ThirdPerson.Contains("game_module"));
-    CHECK(ThirdPerson["module_class"] == "plana::games::third_person_sample::ThirdPersonSampleModule");
+    CHECK(ThirdPerson["Name"] == std::string(Module.GetName()));
+    CHECK_FALSE(ThirdPerson.Contains("GameModule"));
+    CHECK(ThirdPerson["ModuleClass"] == "plana::games::third_person_sample::ThirdPersonSampleModule");
 
     std::vector<std::string> ExpectedGames;
     ExpectedGames.reserve(Descriptors.size());
@@ -270,10 +264,10 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
 
     SECTION("registry lookup and successor arguments") {
         const plana::core::Json Registry = {
-            {"schema_version", 1},
-            {"projects",
+            {"SchemaVersion", 1},
+            {"Projects",
              {
-                 {{"name", "third_person_sample"}, {"executable", "plana_third_person_sample.exe"}},
+                 {{"Name", "third_person_sample"}, {"Executable", "plana_third_person_sample.exe"}},
              }},
         };
         CHECK(editor::FindProjectExecutable(Registry, "third_person_sample") == "plana_third_person_sample.exe");
@@ -282,7 +276,7 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
         CHECK(editor::FindProjectExecutable(plana::core::Json::MakeArray(), "third_person_sample").empty());
 
         plana::core::Json WithContent = Registry;
-        WithContent["projects"][0]["content_dir"] =
+        WithContent["Projects"][0]["ContentDir"] =
             (GetSourceRoot() / "games" / "third_person_sample" / "content").generic_string();
         const std::vector<editor::GameProjectScene> Listed = editor::ListRegisteredGameScenes(WithContent, "");
         CHECK(std::ranges::any_of(Listed, [](const editor::GameProjectScene& Scene) {
@@ -361,11 +355,11 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
         const std::filesystem::path TemporaryDirectory = plana::test::MakeUniqueTemporaryPath("plana_handoff_test");
         std::filesystem::create_directories(TemporaryDirectory);
         plana::core::Json Registry = {
-            {"schema_version", 1},
-            {"projects",
-             {{{"name", "third_person_sample"},
-               {"executable", PLANA_TEST_FAKE_ACP_AGENT_PATH},
-               {"content_dir", (GetSourceRoot() / "games" / "third_person_sample" / "content").generic_string()}}}},
+            {"SchemaVersion", 1},
+            {"Projects",
+             {{{"Name", "third_person_sample"},
+               {"Executable", PLANA_TEST_FAKE_ACP_AGENT_PATH},
+               {"ContentDir", (GetSourceRoot() / "games" / "third_person_sample" / "content").generic_string()}}}},
         };
         std::ofstream(TemporaryDirectory / "projects.json") << plana::core::ToCompactJsonText(Registry);
 

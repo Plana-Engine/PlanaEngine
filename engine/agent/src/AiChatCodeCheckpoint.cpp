@@ -431,42 +431,42 @@ core::Result<std::vector<AiChatCodeCheckpoint>> ReadAiChatCodeCheckpoints(std::s
         }
         return core::Fail(Root.error());
     }
-    if (!Root->IsObject() || !(*Root)["checkpoints"].IsArray()) {
+    if (!Root->IsObject() || !(*Root)["Checkpoints"].IsArray()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            std::format("'{}' needs a \"checkpoints\" array", platform::PathToUtf8(ListFile))
+            std::format("'{}' needs a \"Checkpoints\" array", platform::PathToUtf8(ListFile))
         );
     }
-    for (const core::Json& Entry : (*Root)["checkpoints"].Elements()) {
+    for (const core::Json& Entry : (*Root)["Checkpoints"].Elements()) {
         if (!Entry.IsObject()) {
             continue;
         }
         AiChatCodeCheckpoint Checkpoint;
-        Checkpoint.RepositoryRoot = Entry.StringOr("repository_root");
-        Checkpoint.StorageDirectory = Entry.StringOr("storage_directory");
-        Checkpoint.HeadBefore = Entry.StringOr("head_before");
-        Checkpoint.HeadMoved = Entry["head_moved"].AsBool().value_or(false);
-        Checkpoint.Finished = Entry["finished"].AsBool().value_or(true);
-        for (const core::Json& Path : Entry["ignored_before"].Elements()) {
+        Checkpoint.RepositoryRoot = Entry.StringOr("RepositoryRoot");
+        Checkpoint.StorageDirectory = Entry.StringOr("StorageDirectory");
+        Checkpoint.HeadBefore = Entry.StringOr("HeadBefore");
+        Checkpoint.HeadMoved = Entry["HeadMoved"].AsBool().value_or(false);
+        Checkpoint.Finished = Entry["Finished"].AsBool().value_or(true);
+        for (const core::Json& Path : Entry["IgnoredBefore"].Elements()) {
             if (const std::string* const Ignored = Path.AsString(); Ignored != nullptr) {
                 Checkpoint.IgnoredBefore.insert(*Ignored);
             }
         }
-        for (const core::Json& File : Entry["dirty_before"].Elements()) {
+        for (const core::Json& File : Entry["DirtyBefore"].Elements()) {
             Checkpoint.DirtyBefore.push_back(
                 AiChatCodeCheckpoint::DirtyFile{
-                    .Path = File.StringOr("path"),
-                    .Exists = File["exists"].AsBool().value_or(false),
-                    .Hash = File.StringOr("hash"),
+                    .Path = File.StringOr("Path"),
+                    .Exists = File["Exists"].AsBool().value_or(false),
+                    .Hash = File.StringOr("Hash"),
                 }
             );
         }
-        for (const core::Json& File : Entry["changed"].Elements()) {
+        for (const core::Json& File : Entry["Changed"].Elements()) {
             Checkpoint.Changed.push_back(
                 AiChatChangedFile{
-                    .Path = File.StringOr("path"),
-                    .Origin = ParseOrigin(File.StringOr("origin")),
-                    .HashAfter = File.StringOr("hash_after"),
+                    .Path = File.StringOr("Path"),
+                    .Origin = ParseOrigin(File.StringOr("Origin")),
+                    .HashAfter = File.StringOr("HashAfter"),
                 }
             );
         }
@@ -483,29 +483,27 @@ core::Result<void> WriteAiChatCodeCheckpoints(
     for (const AiChatCodeCheckpoint& Checkpoint : Checkpoints) {
         core::Json Dirty = core::Json::MakeArray();
         for (const AiChatCodeCheckpoint::DirtyFile& File : Checkpoint.DirtyBefore) {
-            Dirty.PushBack({{"path", File.Path}, {"exists", File.Exists}, {"hash", File.Hash}});
+            Dirty.PushBack({{"Path", File.Path}, {"Exists", File.Exists}, {"Hash", File.Hash}});
         }
         core::Json Changed = core::Json::MakeArray();
         for (const AiChatChangedFile& File : Checkpoint.Changed) {
-            Changed.PushBack(
-                {{"path", File.Path}, {"origin", OriginName(File.Origin)}, {"hash_after", File.HashAfter}}
-            );
+            Changed.PushBack({{"Path", File.Path}, {"Origin", OriginName(File.Origin)}, {"HashAfter", File.HashAfter}});
         }
         List.PushBack({
-            {"repository_root", Checkpoint.RepositoryRoot},
-            {"storage_directory", Checkpoint.StorageDirectory},
-            {"head_before", Checkpoint.HeadBefore},
-            {"head_moved", Checkpoint.HeadMoved},
-            {"finished", Checkpoint.Finished},
-            {"ignored_before",
+            {"RepositoryRoot", Checkpoint.RepositoryRoot},
+            {"StorageDirectory", Checkpoint.StorageDirectory},
+            {"HeadBefore", Checkpoint.HeadBefore},
+            {"HeadMoved", Checkpoint.HeadMoved},
+            {"Finished", Checkpoint.Finished},
+            {"IgnoredBefore",
              std::vector<std::string>(Checkpoint.IgnoredBefore.begin(), Checkpoint.IgnoredBefore.end())},
-            {"dirty_before", std::move(Dirty)},
-            {"changed", std::move(Changed)},
+            {"DirtyBefore", std::move(Dirty)},
+            {"Changed", std::move(Changed)},
         });
     }
     return platform::WriteFileAtomic(
         platform::Utf8ToPath(Directory) / "checkpoints.json",
-        core::TextBytes(core::ToCanonicalJsonText(core::Json{{"checkpoints", std::move(List)}}))
+        core::TextBytes(core::ToCanonicalJsonText(core::Json{{"Checkpoints", std::move(List)}}))
     );
 }
 

@@ -51,10 +51,14 @@ struct Typed {
 }  // namespace
 
 TEST_CASE("A field says why it does not take what was typed", "[editor][fields]") {
-    const core::FieldDescriptor Count{.JsonKey = "count", .CppName = "Count", .Kind = core::FieldKind::UInt32};
-    const core::FieldDescriptor
-        Share{.JsonKey = "share", .CppName = "Share", .Kind = core::FieldKind::Float32, .Minimum = 0.0, .Maximum = 1.0};
-    const core::FieldDescriptor List{.JsonKey = "list", .CppName = "List", .Kind = core::FieldKind::Array};
+    const core::FieldDescriptor Count{.Name = "Count", .Kind = core::FieldKind::UInt32};
+    const core::FieldDescriptor Share{
+        .Name = "Share",
+        .Kind = core::FieldKind::Float32,
+        .Minimum = 0.0,
+        .Maximum = 1.0
+    };
+    const core::FieldDescriptor List{.Name = "List", .Kind = core::FieldKind::Array};
 
     CHECK(TypeInto(Share, 0.5, "0.25").Notice.empty());
     CHECK(TypeInto(Share, 0.5, "0.25").Value == core::Json(0.25));
@@ -72,7 +76,7 @@ TEST_CASE("A field says why it does not take what was typed", "[editor][fields]"
     CHECK(TypeInto(List, core::Json::MakeArray(), "[1, 2").Notice == "editor.value.not_json");
     CHECK(TypeInto(List, core::Json::MakeArray(), "[1, 2]").Notice.empty());
 
-    const core::FieldDescriptor Place{.JsonKey = "place", .CppName = "Place", .Kind = core::FieldKind::Vector3};
+    const core::FieldDescriptor Place{.Name = "Place", .Kind = core::FieldKind::Vector3};
     const editor::FieldRowSource Row{.Field = &Place, .Current = core::Json::MakeArray({1.0, 2.0, 3.0})};
     CHECK(editor::CheckTypedValue(Row, Type("up", "editor.field_y"_id)).Key == "editor.value.not_a_number");
 }
@@ -129,12 +133,8 @@ TEST_CASE("A search finds its words in any order", "[editor][fields]") {
 }
 
 TEST_CASE("A search keeps the buttons that save what it found", "[editor][fields]") {
-    const core::FieldDescriptor Roughness{
-        .JsonKey = "roughness",
-        .CppName = "Roughness",
-        .Kind = core::FieldKind::Float32
-    };
-    const core::FieldDescriptor Metal{.JsonKey = "metallic", .CppName = "Metallic", .Kind = core::FieldKind::Float32};
+    const core::FieldDescriptor Roughness{.Name = "Roughness", .Kind = core::FieldKind::Float32};
+    const core::FieldDescriptor Metal{.Name = "Metallic", .Kind = core::FieldKind::Float32};
     const auto FieldOf = [](const core::FieldDescriptor& Field) {
         return editor::FieldRowSource{
             .OwnerKind = editor::FieldOwnerKind::Material,
@@ -226,13 +226,13 @@ TEST_CASE("A key that gets a new meaning while it is down does not repeat", "[ed
 }
 
 TEST_CASE("Typed angles stay as typed while the rotation is still theirs", "[editor][fields]") {
-    const core::FieldDescriptor Turn{.JsonKey = "rotation", .CppName = "Rotation", .Kind = core::FieldKind::Quaternion};
+    const core::FieldDescriptor Turn{.Name = "Rotation", .Kind = core::FieldKind::Quaternion};
     const auto Reads = [](const core::Json& Angles) {
         return core::FieldCodec<core::Quat>::ToJson(*core::FieldCodec<core::Quat>::FromJson(Angles));
     };
     const core::Json Angles = core::Json::MakeArray({100.0, 0.0, 0.0});
     editor::TypedAngles Typed;
-    editor::FieldRowSource Row{.Owner = "Transform", .Field = &Turn, .Path = {"rotation"}, .Current = Reads(Angles)};
+    editor::FieldRowSource Row{.Owner = "Transform", .Field = &Turn, .Path = {"Rotation"}, .Current = Reads(Angles)};
     CHECK(Row.Current != Angles);
     Typed.Remember(Row, Angles);
     Typed.Show(Row);
@@ -276,12 +276,12 @@ TEST_CASE("A quick shortcut counts with the modifiers held when its key went dow
 }
 
 TEST_CASE("A field offers the way back only while it holds another value", "[editor][fields]") {
-    const core::FieldDescriptor Radius{.JsonKey = "radius_m", .CppName = "RadiusM", .Kind = core::FieldKind::Float32};
+    const core::FieldDescriptor Radius{.Name = "RadiusM", .Kind = core::FieldKind::Float32};
     editor::FieldRows Rows;
-    Rows.AddValue(editor::FieldRowSource{.Field = &Radius, .Path = {"radius_m"}, .Current = 0.5});
-    Rows.OfferReset(0u, core::Json{{"radius_m", 0.5}});
+    Rows.AddValue(editor::FieldRowSource{.Field = &Radius, .Path = {"RadiusM"}, .Current = 0.5});
+    Rows.OfferReset(0u, core::Json{{"RadiusM", 0.5}});
     CHECK_FALSE(Rows.Items[0].CanReset);
-    Rows.OfferReset(0u, core::Json{{"radius_m", 2}});
+    Rows.OfferReset(0u, core::Json{{"RadiusM", 2}});
     CHECK(Rows.Items[0].CanReset);
     CHECK(Rows.Sources[0].StartValue == core::Json(2));
 }
@@ -290,11 +290,11 @@ TEST_CASE("A key given to one input action names the others of its context that 
     const core::Json Crouches = core::Json::MakeArray({"KeyC"});
     const core::Json Jumps = core::Json::MakeArray({"Space", "GamepadSouth"});
     const core::Json Bindings{
-        {"contexts",
-         {{"game", {{"actions", {{"crouch", Crouches}, {"jump", Jumps}}}}},
-          {"menu", {{"actions", {{"accept", Jumps}}}}}}},
+        {"Contexts",
+         {{"game", {{"Actions", {{"crouch", Crouches}, {"jump", Jumps}}}}},
+          {"menu", {{"Actions", {{"accept", Jumps}}}}}}},
     };
-    const std::vector<std::string> Crouch{"contexts", "game", "actions", "crouch"};
+    const std::vector<std::string> Crouch{"Contexts", "game", "Actions", "crouch"};
     CHECK(editor::ListKeyUses(Bindings, Crouch, core::Json("Space")) == "jump");
     CHECK(editor::ListKeyUses(Bindings, Crouch, core::Json("KeyC")).empty());
 }

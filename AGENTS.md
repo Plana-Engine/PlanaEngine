@@ -81,7 +81,7 @@ Know these before designing; the errors explain the fix.
 - `exception-boundary`: No exceptions; return `core::Result<T>`, or `optional`/`bool` for a single failure reason.
 - `interface-only-inheritance`: Derive only from pure `I*` interfaces, as `final`.
 - `tuning-single-source`: Shared values are a `world::TuningResource` (defaults in code, changes in `tuning/<name>.json`); per-kind values are component fields in prefabs; no profiles.
-- `json-keys-from-names`: JSON keys are the snake_case C++ names, default values are left out, and renames go in `scripts/content/migrate_scenes.py`.
+- `json-keys-from-names`: JSON keys are exactly the C++ names (`MeshAssetPath`), so one search finds both; default values are left out, and renames go in `scripts/content/migrate_scenes.py`.
 - `source-conventions`: Foreign axis and unit conversion only in the cooker's `SourceConventions.h`.
 - `game-projects`: Games live in `games/<name>/` (`scripts/dev/new_game.py`) with no engine or root CMake edits; content paths start with `engine://` or `game://`.
 - `tests-with-every-change`: Catch2 tests in `tests/<module>/` or `tests/games/<name>/`; without a GPU call `PLANA_TEST_GPU_UNAVAILABLE`.

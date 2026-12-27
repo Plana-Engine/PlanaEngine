@@ -32,27 +32,27 @@ struct ProfileResource {
 };
 
 constexpr const char* NameScreen = R"({
-  "schema_version": 5,
-  "screen": "name_entry",
-  "input_mode": "menu",
-  "entities": [
-    {"name": "name", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "100px", "width": "400px", "height": "60px",
-               "overflow_x": "Scroll"},
+  "SchemaVersion": 5,
+  "Screen": "name_entry",
+  "InputMode": "menu",
+  "Entities": [
+    {"Name": "name", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "100px", "Width": "400px", "Height": "60px",
+               "OverflowX": "Scroll"},
       "Panel": {},
-      "Button": {"style": "text_input"},
-      "TextInput": {"style": "text_input", "max_characters": 20},
+      "Button": {"Style": "text_input"},
+      "TextInput": {"Style": "text_input", "MaxCharacters": 20},
       "ScrollPosition": {},
-      "UiAction": {"name": "profile.name"},
-      "UiBind": {"bindings": [{"to": "TextInput.text", "from": "Profile.name"}]}}},
-    {"name": "value", "components": {
-      "Node": {"flex_shrink_factor": 0},
-      "Text": {"key": "profile.name_placeholder", "style": "body"},
-      "TextLayout": {"line_break": "NoWrap"},
-      "ChildOf": {"parent": "name"}}},
-    {"name": "ok", "components": {
-      "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "60px"},
-      "Button": {"style": "button"}}}
+      "UiAction": {"Name": "profile.name"},
+      "UiBind": {"Bindings": [{"To": "TextInput.Text", "From": "Profile.Name"}]}}},
+    {"Name": "value", "Components": {
+      "Node": {"FlexShrinkFactor": 0},
+      "Text": {"Key": "profile.name_placeholder", "Style": "body"},
+      "TextLayout": {"LineBreak": "NoWrap"},
+      "ChildOf": {"Parent": "name"}}},
+    {"Name": "ok", "Components": {
+      "Node": {"PositionType": "Absolute", "Left": "100px", "Top": "300px", "Width": "400px", "Height": "60px"},
+      "Button": {"Style": "button"}}}
   ]
 })";
 
@@ -222,7 +222,7 @@ TEST_CASE("Clicking a text input starts editing and typing asks for its action w
     }
 
     SECTION("ending editing on a game screen clears the input focus") {
-        REQUIRE(Test.Ui.LoadScreen("game://ui/name_entry.ui.json", Edited(R"("input_mode": "menu",)", "")));
+        REQUIRE(Test.Ui.LoadScreen("game://ui/name_entry.ui.json", Edited(R"("InputMode": "menu",)", "")));
         Test.Update();
         Test.Click(Test.Center("name"));
         CHECK(Test.State().Editing);
@@ -569,38 +569,38 @@ TEST_CASE("A broken text input is refused when its screen loads", "[ui][text_inp
     };
     CHECK(Refused(Edited(
         R"(,
-               "overflow_x": "Scroll"})",
+               "OverflowX": "Scroll"})",
         "}"
     )));
-    CHECK(Refused(Edited(R"("TextLayout": {"line_break": "NoWrap"},)", "")));
+    CHECK(Refused(Edited(R"("TextLayout": {"LineBreak": "NoWrap"},)", "")));
     CHECK(Refused(
-        Edited(R"("TextInput": {"style": "text_input", "max_characters": 20},)", R"("TextInput": {"style": "nope"},)")
+        Edited(R"("TextInput": {"Style": "text_input", "MaxCharacters": 20},)", R"("TextInput": {"Style": "nope"},)")
     ));
     CHECK(Refused(Edited(R"("ScrollPosition": {},)", "")));
-    CHECK(Refused(Edited(R"("Node": {"flex_shrink_factor": 0},)", R"("Node": {},)")));
+    CHECK(Refused(Edited(R"("Node": {"FlexShrinkFactor": 0},)", R"("Node": {},)")));
 }
 
 TEST_CASE("Tab goes on in the next text field beside it and Shift+Tab back", "[ui][text_input]") {
     constexpr std::string_view Path = "game://ui/size.ui.json";
-    core::Json Screen = Parse(R"({"schema_version": 5, "screen": "size", "entities": [
-        {"name": "row", "components": {
-          "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "600px", "height": "60px"}}}]})");
+    core::Json Screen = Parse(R"({"SchemaVersion": 5, "Screen": "size", "Entities": [
+        {"Name": "row", "Components": {
+          "Node": {"PositionType": "Absolute", "Left": "0px", "Top": "0px", "Width": "600px", "Height": "60px"}}}]})");
     for (const std::string_view Name : {"x", "y", "z", "elsewhere"}) {
-        core::Json Field = Parse(NameScreen)["entities"][0u];
-        Field["name"] = Name;
-        core::Json& Components = Field["components"];
-        Components["Node"] = core::Json{{"width", "100px"}, {"height", "60px"}, {"overflow_x", "Scroll"}};
+        core::Json Field = Parse(NameScreen)["Entities"][0u];
+        Field["Name"] = Name;
+        core::Json& Components = Field["Components"];
+        Components["Node"] = core::Json{{"Width", "100px"}, {"Height", "60px"}, {"OverflowX", "Scroll"}};
         Components.Erase("UiBind");
         if (Name == "elsewhere") {
-            Components["Node"]["margin_top"] = "200px";
+            Components["Node"]["Margin.Top"] = "200px";
         } else {
-            Components["ChildOf"] = core::Json{{"parent", "row"}};
+            Components["ChildOf"] = core::Json{{"Parent", "row"}};
         }
-        Screen["entities"].PushBack(std::move(Field));
-        core::Json Value = Parse(NameScreen)["entities"][1u];
-        Value["name"] = std::string(Name) + "_value";
-        Value["components"]["ChildOf"] = core::Json{{"parent", Name}};
-        Screen["entities"].PushBack(std::move(Value));
+        Screen["Entities"].PushBack(std::move(Field));
+        core::Json Value = Parse(NameScreen)["Entities"][1u];
+        Value["Name"] = std::string(Name) + "_value";
+        Value["Components"]["ChildOf"] = core::Json{{"Parent", Name}};
+        Screen["Entities"].PushBack(std::move(Value));
     }
     NameWorld Test;
     Test.Ui.ClearScreens();

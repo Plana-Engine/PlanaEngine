@@ -12,9 +12,10 @@ namespace plana::ui {
 
 namespace {
 
-using ClipWorld = world::SystemWorld<world::Reads<UiClipComponent, UiTime>, world::Writes<UiClipRuntimeComponent>>;
+using ClipWorld =
+    world::SystemWorld<world::Reads<UiAnimationComponent, UiTime>, world::Writes<UiAnimationRuntimeComponent>>;
 
-f64 ClipTime(const UiClipComponent& Clip, const UiClipRuntimeComponent& State, f64 NowSec) {
+f64 ClipTime(const UiAnimationComponent& Clip, const UiAnimationRuntimeComponent& State, f64 NowSec) {
     const f64 Length = Clip.Keys.empty() ? 0.0 : static_cast<f64>(Clip.Keys.back().TimeSec);
     if (!State.Played) {
         return Length;
@@ -26,9 +27,9 @@ f64 ClipTime(const UiClipComponent& Clip, const UiClipRuntimeComponent& State, f
     return Elapsed;
 }
 
-using ClipColor = std::optional<core::Vec4> UiClipKey::*;
+using ClipColor = std::optional<core::Vec4> UiAnimationKey::*;
 
-std::optional<core::Vec4> KeyColor(std::span<const UiClipKey> Keys, usize Index, ClipColor Color) {
+std::optional<core::Vec4> KeyColor(std::span<const UiAnimationKey> Keys, usize Index, ClipColor Color) {
     if (Index >= Keys.size()) {
         return std::nullopt;
     }
@@ -45,7 +46,7 @@ std::optional<core::Vec4> KeyColor(std::span<const UiClipKey> Keys, usize Index,
     return std::nullopt;
 }
 
-void PoseColors(UiClipRuntimeComponent& State, std::span<const UiClipKey> Keys, usize From, usize To, f32 T) {
+void PoseColors(UiAnimationRuntimeComponent& State, std::span<const UiAnimationKey> Keys, usize From, usize To, f32 T) {
     const auto Blend = [&](ClipColor Color) -> std::optional<core::Vec4> {
         const std::optional<core::Vec4> Start = KeyColor(Keys, From, Color);
         const std::optional<core::Vec4> End = KeyColor(Keys, To, Color);
@@ -54,21 +55,21 @@ void PoseColors(UiClipRuntimeComponent& State, std::span<const UiClipKey> Keys, 
         }
         return glm::mix(*Start, *End, T);
     };
-    State.FillColor = Blend(&UiClipKey::FillColor);
-    State.BorderColor = Blend(&UiClipKey::BorderColor);
-    State.TextColor = Blend(&UiClipKey::TextColor);
+    State.FillColor = Blend(&UiAnimationKey::FillColor);
+    State.BorderColor = Blend(&UiAnimationKey::BorderColor);
+    State.TextColor = Blend(&UiAnimationKey::TextColor);
 }
 
-void Pose(UiClipRuntimeComponent& State, const UiClipKey& Key) {
+void Pose(UiAnimationRuntimeComponent& State, const UiAnimationKey& Key) {
     State.TranslationPixels = Key.TranslationPixels;
     State.Scale = Key.Scale;
     State.Rotation = Key.Rotation;
     State.Opacity = Key.Opacity;
 }
 
-void Evaluate(UiClipRuntimeComponent& State, std::span<const UiClipKey> Keys, f64 Time) {
+void Evaluate(UiAnimationRuntimeComponent& State, std::span<const UiAnimationKey> Keys, f64 Time) {
     if (Keys.empty()) {
-        Pose(State, UiClipKey{});
+        Pose(State, UiAnimationKey{});
         PoseColors(State, Keys, 0, 0, 0.0f);
         return;
     }
@@ -78,8 +79,8 @@ void Evaluate(UiClipRuntimeComponent& State, std::span<const UiClipKey> Keys, f6
         return;
     }
     for (usize Index = 1; Index < Keys.size(); ++Index) {
-        const UiClipKey& From = Keys[Index - 1];
-        const UiClipKey& To = Keys[Index];
+        const UiAnimationKey& From = Keys[Index - 1];
+        const UiAnimationKey& To = Keys[Index];
         if (Time >= static_cast<f64>(To.TimeSec)) {
             continue;
         }
@@ -102,15 +103,15 @@ void Evaluate(UiClipRuntimeComponent& State, std::span<const UiClipKey> Keys, f6
 void ClipSystem(ClipWorld& World) {
     PLANA_PROFILE_SCOPE("ui.clip");
     const f64 Now = World.GetResource<UiTime>().ElapsedSec;
-    World.Each<UiClipComponent>([&](world::EntityId Entity, const UiClipComponent& Clip) {
-        auto* State = World.TryGet<UiClipRuntimeComponent>(Entity);
+    World.Each<UiAnimationComponent>([&](world::EntityId Entity, const UiAnimationComponent& Clip) {
+        auto* State = World.TryGet<UiAnimationRuntimeComponent>(Entity);
         if (State == nullptr) {
             return;
         }
-        if (!State->Started || State->PlayCount != Clip.PlayCount) {
+        if (!State->Started || State->ReplayTrigger != Clip.ReplayTrigger) {
             State->Played = State->Started || Clip.Autoplay;
             State->Started = true;
-            State->PlayCount = Clip.PlayCount;
+            State->ReplayTrigger = Clip.ReplayTrigger;
             State->StartSec = Now;
         }
         Evaluate(*State, Clip.Keys, ClipTime(Clip, *State, Now));

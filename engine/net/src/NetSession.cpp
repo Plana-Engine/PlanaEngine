@@ -541,31 +541,31 @@ void NetSession::EndTick(world::World& Source) {
 core::Json NetSession::Describe() const {
     core::Json Everyone = core::Json::MakeArray();
     for (const NetPlayer& Player : Players) {
-        Everyone.PushBack({{"person", Player.Person.ToString()}, {"peer", Player.Peer}});
+        Everyone.PushBack({{"Person", Player.Person.ToString()}, {"Peer", Player.Peer}});
     }
     core::Json Links = core::Json::MakeArray();
     for (const NetConnectionId Connection : Connections.List()) {
         const NetConnectionStats& Stats = Connections.Find(Connection)->GetStats();
         const auto Known = Guests.find(Connection);
         Links.PushBack({
-            {"peer", Known != Guests.end() ? Known->second.Peer : world::HostPeer},
-            {"address", Transport->DescribeAddress(*Connections.FindAddress(Connection))},
-            {"round_trip_sec", Stats.RoundTripSec},
-            {"sent_bytes", Stats.SentBytes},
-            {"received_bytes", Stats.ReceivedBytes},
-            {"lost_packets", Stats.LostPackets},
+            {"Peer", Known != Guests.end() ? Known->second.Peer : world::HostPeer},
+            {"Address", Transport->DescribeAddress(*Connections.FindAddress(Connection))},
+            {"RoundTripSec", Stats.RoundTripSec},
+            {"SentBytes", Stats.SentBytes},
+            {"ReceivedBytes", Stats.ReceivedBytes},
+            {"LostPackets", Stats.LostPackets},
         });
     }
     core::Json Described{
-        {"role", Hosting ? "Host" : "Client"},
-        {"state", core::EnumName(State)},
-        {"local_peer", LocalPeer},
-        {"scene", ScenePath},
-        {"players", std::move(Everyone)},
-        {"connections", std::move(Links)},
+        {"Role", Hosting ? "Host" : "Client"},
+        {"State", core::EnumName(State)},
+        {"LocalPeer", LocalPeer},
+        {"Scene", ScenePath},
+        {"Players", std::move(Everyone)},
+        {"Connections", std::move(Links)},
     };
     if (State == NetSessionState::Closed) {
-        Described["close_reason"] = core::EnumName(CloseReason);
+        Described["CloseReason"] = core::EnumName(CloseReason);
     }
     return Described;
 }

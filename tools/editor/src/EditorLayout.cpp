@@ -36,19 +36,19 @@ constexpr usize MaxRecentScenes = 8;
 
 [[nodiscard]] core::Json MakeJson(const platform::WindowPlacement& Window) {
     return {
-        {"x", Window.X},
-        {"y", Window.Y},
-        {"width", Window.Width},
-        {"height", Window.Height},
-        {"maximized", Window.Maximized},
+        {"X", Window.X},
+        {"Y", Window.Y},
+        {"Width", Window.Width},
+        {"Height", Window.Height},
+        {"Maximized", Window.Maximized},
     };
 }
 
 [[nodiscard]] std::optional<platform::WindowPlacement> ReadWindow(const core::Json& Written) {
-    const std::optional<i32> X = Written["x"].AsI32();
-    const std::optional<i32> Y = Written["y"].AsI32();
-    const std::optional<i32> Width = Written["width"].AsI32();
-    const std::optional<i32> Height = Written["height"].AsI32();
+    const std::optional<i32> X = Written["X"].AsI32();
+    const std::optional<i32> Y = Written["Y"].AsI32();
+    const std::optional<i32> Width = Written["Width"].AsI32();
+    const std::optional<i32> Height = Written["Height"].AsI32();
     if (!X.has_value() || !Y.has_value() || !Width.has_value() || !Height.has_value() || *Width <= 0 || *Height <= 0) {
         return std::nullopt;
     }
@@ -57,7 +57,7 @@ constexpr usize MaxRecentScenes = 8;
         .Y = *Y,
         .Width = *Width,
         .Height = *Height,
-        .Maximized = Written["maximized"].AsBool() == true,
+        .Maximized = Written["Maximized"].AsBool() == true,
     };
 }
 
@@ -82,47 +82,47 @@ EditorLayout ReadEditorLayout(const std::filesystem::path& File) {
         PLANA_LOG_WARN("Editor layout is not read: {}", Written.error().Message);
         return Layout;
     }
-    for (const auto& [Name, Size] : (*Written)["panel_sizes"].Members()) {
+    for (const auto& [Name, Size] : (*Written)["PanelSizes"].Members()) {
         if (const std::optional<f32> Pixels = Size.AsF32(); Pixels.has_value() && *Pixels > 0.0f) {
             Layout.PanelSizes.emplace(Name, *Pixels);
         }
     }
-    for (const auto& [Name, Tab] : (*Written)["selected_tabs"].Members()) {
+    for (const auto& [Name, Tab] : (*Written)["SelectedTabs"].Members()) {
         if (const std::string* const Selected = Tab.AsString(); Selected != nullptr) {
             Layout.SelectedTabs.emplace(Name, *Selected);
         }
     }
-    Layout.BottomPanelShown = (*Written)["bottom_panel_shown"].AsBool().value_or(Layout.BottomPanelShown);
-    Layout.EngineContentShown = (*Written)["engine_content_shown"].AsBool().value_or(Layout.EngineContentShown);
-    const std::vector<std::string> Sections = ReadTexts((*Written)["flipped_sections"]);
+    Layout.BottomPanelShown = (*Written)["BottomPanelShown"].AsBool().value_or(Layout.BottomPanelShown);
+    Layout.EngineContentShown = (*Written)["EngineContentShown"].AsBool().value_or(Layout.EngineContentShown);
+    const std::vector<std::string> Sections = ReadTexts((*Written)["FlippedSections"]);
     Layout.FlippedSections.insert(Sections.begin(), Sections.end());
-    for (const auto& [Game, Scenes] : (*Written)["recent_scenes"].Members()) {
+    for (const auto& [Game, Scenes] : (*Written)["RecentScenes"].Members()) {
         Layout.RecentScenes.emplace(Game, ReadTexts(Scenes));
     }
-    Layout.Window = ReadWindow((*Written)["window"]);
+    Layout.Window = ReadWindow((*Written)["Window"]);
     return Layout;
 }
 
 core::Result<void> WriteEditorLayout(const std::filesystem::path& File, const EditorLayout& Layout) {
     core::Json Written{
-        {"panel_sizes", core::Json::MakeObject()},
-        {"selected_tabs", core::Json::MakeObject()},
-        {"bottom_panel_shown", Layout.BottomPanelShown},
-        {"engine_content_shown", Layout.EngineContentShown},
-        {"flipped_sections", MakeTextArray(Layout.FlippedSections)},
-        {"recent_scenes", core::Json::MakeObject()},
+        {"PanelSizes", core::Json::MakeObject()},
+        {"SelectedTabs", core::Json::MakeObject()},
+        {"BottomPanelShown", Layout.BottomPanelShown},
+        {"EngineContentShown", Layout.EngineContentShown},
+        {"FlippedSections", MakeTextArray(Layout.FlippedSections)},
+        {"RecentScenes", core::Json::MakeObject()},
     };
     for (const auto& [Name, Pixels] : Layout.PanelSizes) {
-        Written["panel_sizes"][Name] = Pixels;
+        Written["PanelSizes"][Name] = Pixels;
     }
     for (const auto& [Name, Tab] : Layout.SelectedTabs) {
-        Written["selected_tabs"][Name] = Tab;
+        Written["SelectedTabs"][Name] = Tab;
     }
     for (const auto& [Game, Scenes] : Layout.RecentScenes) {
-        Written["recent_scenes"][Game] = MakeTextArray(Scenes);
+        Written["RecentScenes"][Game] = MakeTextArray(Scenes);
     }
     if (Layout.Window.has_value()) {
-        Written["window"] = MakeJson(*Layout.Window);
+        Written["Window"] = MakeJson(*Layout.Window);
     }
     const std::string Text = core::ToCanonicalJsonText(Written);
     std::error_code Error;

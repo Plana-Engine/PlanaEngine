@@ -66,54 +66,54 @@ using SampleSession = plana::test::GameSession<plana::games::horror_sample::Horr
 }
 
 void StartRound(SampleSession& Session) {
-    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(1, {{"Actions", {"interact"}}});
     Session.Step(1);
 }
 
 [[nodiscard]] plana::core::Json GameStateName(SampleSession& Session) {
-    return Session.Call("engine_state", {{"subsystem", "game"}})["game_state"];
+    return Session.Call("engine_state", {{"Subsystem", "game"}})["GameState"];
 }
 
 // Everything the tests compare about a round. Too slow for every frame.
 [[nodiscard]] plana::core::Json GameState(SampleSession& Session) {
     using plana::core::Json;
     const auto Entities = [&Session](const char* Component) {
-        return Session.Call("world_query", {{"with_components", Json::MakeArray({Component})}})["entities"];
+        return Session.Call("world_query", {{"WithComponents", Json::MakeArray({Component})}})["Entities"];
     };
     Json Chasers = Json::MakeArray();
     const Json ChaserEntities = Entities("Chaser");
     for (const Json& Entity : ChaserEntities.Elements()) {
         Chasers.PushBack(
-            {{"name", Entity["name"]}, {"controlled", Entity["components"]["AiController"]["controlled"]}}
+            {{"Name", Entity["Name"]}, {"Controlled", Entity["Components"]["AiController"]["Controlled"]}}
         );
     }
     Json Rings = Json::MakeArray();
     const Json RingEntities = Entities("KeyRing");
     for (const Json& Entity : RingEntities.Elements()) {
-        Rings.PushBack({{"name", Entity["name"]}, {"keys", Entity["components"]["KeyRing"]["keys"]}});
+        Rings.PushBack({{"Name", Entity["Name"]}, {"Keys", Entity["Components"]["KeyRing"]["Keys"]}});
     }
     Json Doors = Json::MakeArray();
     const Json DoorEntities = Entities("Door");
     for (const Json& Entity : DoorEntities.Elements()) {
-        const Json& Door = Entity["components"]["Door"];
+        const Json& Door = Entity["Components"]["Door"];
         Doors.PushBack({
-            {"name", Entity["name"]},
-            {"required_key", Door["required_key"]},
-            {"unlocked", Door["unlocked"]},
-            {"open", Door["open"]},
+            {"Name", Entity["Name"]},
+            {"RequiredKey", Door["RequiredKey"]},
+            {"Unlocked", Door["Unlocked"]},
+            {"Open", Door["Open"]},
         });
     }
     Json Pickups = Json::MakeArray();
     const Json PickupEntities = Entities("KeyPickup");
     for (const Json& Entity : PickupEntities.Elements()) {
-        Pickups.PushBack({{"name", Entity["name"]}, {"key", Entity["components"]["KeyPickup"]["key"]}});
+        Pickups.PushBack({{"Name", Entity["Name"]}, {"Key", Entity["Components"]["KeyPickup"]["Key"]}});
     }
     return Json{
-        {"state", GameStateName(Session)},
-        {"chasers", std::move(Chasers)},
-        {"key_rings", std::move(Rings)},
-        {"doors", std::move(Doors)},
-        {"key_pickups", std::move(Pickups)},
+        {"State", GameStateName(Session)},
+        {"Chasers", std::move(Chasers)},
+        {"KeyRings", std::move(Rings)},
+        {"Doors", std::move(Doors)},
+        {"KeyPickups", std::move(Pickups)},
     };
 }
 
@@ -127,7 +127,7 @@ void StartRound(SampleSession& Session) {
 
 [[nodiscard]] const plana::core::Json* FindByName(const plana::core::Json& List, const std::string& Name) {
     for (const plana::core::Json& Item : List.Elements()) {
-        if (Item["name"] == Name) {
+        if (Item["Name"] == Name) {
             return &Item;
         }
     }
@@ -159,7 +159,7 @@ void StartRound(SampleSession& Session) {
         SensitivityDegPerUnit = Rig.LookSensitivityDegPerUnit;
     });
     REQUIRE(SensitivityDegPerUnit > 0.0f);
-    Session.Step(1, {{"look_delta", {0.0, -200.0 / SensitivityDegPerUnit}}});
+    Session.Step(1, {{"LookDelta", {0.0, -200.0 / SensitivityDegPerUnit}}});
     Session.Step(1);
     for (i32 Degree = 0; Degree < 180; ++Degree) {
         const auto* Focus = World.TryGet<gameplay::InteractorRuntimeComponent>(Character);
@@ -167,7 +167,7 @@ void StartRound(SampleSession& Session) {
         if (World.Resolve(Focus->Focused) == Target) {
             return true;
         }
-        Session.Step(1, {{"look_delta", {0.0, 1.0 / SensitivityDegPerUnit}}});
+        Session.Step(1, {{"LookDelta", {0.0, 1.0 / SensitivityDegPerUnit}}});
     }
     return false;
 }
@@ -184,7 +184,7 @@ void StartRound(SampleSession& Session) {
 
 // Presses interact and waits a second, and for a cutscene it started (the chaser's reveal) to end.
 void PressInteract(SampleSession& Session) {
-    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(1, {{"Actions", {"interact"}}});
     Session.Step(60);
     for (plana::i32 Second = 0; Second < 10 && CutsceneRunning(Session.Engine.GetWorld()); ++Second) {
         Session.Step(60);
@@ -194,11 +194,11 @@ void PressInteract(SampleSession& Session) {
 [[nodiscard]] std::vector<std::string> SoundsPlaying(SampleSession& Session) {
     std::vector<std::string> Names;
     const plana::core::Json Inspected = Session.Engine.GetAudioEngine().Inspect();
-    for (const plana::core::Json& Stream : Inspected["streams"].Elements()) {
-        if (Stream["playing"] != true) {
+    for (const plana::core::Json& Stream : Inspected["Streams"].Elements()) {
+        if (Stream["Playing"] != true) {
             continue;  // Opened ahead and paused, such as a cutscene's sound before the cutscene plays.
         }
-        const std::string* Name = Stream["name"].AsString();
+        const std::string* Name = Stream["Name"].AsString();
         Names.push_back(Name != nullptr ? *Name : std::string{});
     }
     return Names;
@@ -230,7 +230,7 @@ void PressInteract(SampleSession& Session) {
         core::ToDegrees(core::WrapSigned(core::Radians{core::YawRadOf(Wanted) - core::YawRadOf(Forward)})).Value;
     const f32 DownDeg = core::ToDegrees(core::Radians{std::asin(-Wanted.y) - std::asin(-Forward.y)}).Value;
     const f32 Units = LookUnitsPerDeg(World);
-    return core::Json{{"look_delta", {-TurnDeg * Units, DownDeg * Units}}};
+    return core::Json{{"LookDelta", {-TurnDeg * Units, DownDeg * Units}}};
 }
 
 [[nodiscard]] bool RunTo(SampleSession& Session, plana::f64 X, plana::f64 Z) {
@@ -251,7 +251,7 @@ void PressInteract(SampleSession& Session) {
         }
         Session.Step(1, LookToward(World, Toward));
         const i32 Frames = std::clamp(static_cast<i32>(DistanceM / 4.5f * 60.0f), 1, 8);
-        Session.Step(Frames, {{"keys", {"KeyW", "LeftShift"}}});
+        Session.Step(Frames, {{"Keys", {"KeyW", "LeftShift"}}});
     }
     return false;
 }
@@ -331,26 +331,26 @@ TEST_CASE(
 
     const core::Json State = GameState(Session);
     INFO("game state: " << core::ToCompactJsonText(State));
-    CHECK(State["doors"].Size() == 16u);
-    const core::Json* Office = FindByName(State["doors"], "OfficeDoor");
-    const core::Json* Kitchen = FindByName(State["doors"], "KitchenDoor");
+    CHECK(State["Doors"].Size() == 16u);
+    const core::Json* Office = FindByName(State["Doors"], "OfficeDoor");
+    const core::Json* Kitchen = FindByName(State["Doors"], "KitchenDoor");
     REQUIRE(Office != nullptr);
     REQUIRE(Kitchen != nullptr);
-    CHECK((*Office)["required_key"] == "office_key");
-    CHECK((*Kitchen)["required_key"] == "access_card");
-    CHECK((*Office)["open"] == false);
-    REQUIRE(State["key_pickups"].Size() == 1u);
-    REQUIRE(State["key_rings"].Size() == 1u);
-    CHECK(State["key_rings"][0]["keys"].IsEmpty());
-    CHECK(Session.Call("world_query", {{"with_components", {"Memo"}}})["entities"].Size() == 3u);
-    CHECK(Session.Call("world_query", {{"with_components", {"Drawer"}}})["entities"].Size() == 1u);
-    CHECK(Session.Call("world_query", {{"with_components", {"ReverbZone"}}})["entities"].Size() == 12u);
-    CHECK(Session.Call("world_query", {{"with_components", {"AmbientSound"}}})["entities"].Size() == 2u);
+    CHECK((*Office)["RequiredKey"] == "office_key");
+    CHECK((*Kitchen)["RequiredKey"] == "access_card");
+    CHECK((*Office)["Open"] == false);
+    REQUIRE(State["KeyPickups"].Size() == 1u);
+    REQUIRE(State["KeyRings"].Size() == 1u);
+    CHECK(State["KeyRings"][0]["Keys"].IsEmpty());
+    CHECK(Session.Call("world_query", {{"WithComponents", {"Memo"}}})["Entities"].Size() == 3u);
+    CHECK(Session.Call("world_query", {{"WithComponents", {"Drawer"}}})["Entities"].Size() == 1u);
+    CHECK(Session.Call("world_query", {{"WithComponents", {"ReverbZone"}}})["Entities"].Size() == 12u);
+    CHECK(Session.Call("world_query", {{"WithComponents", {"AmbientSound"}}})["Entities"].Size() == 2u);
     Session.Step(30);
-    const core::Json Reverb = Session.Engine.GetAudioEngine().Inspect()["effects_reverb"];
-    CHECK(Reverb["decay_sec"].AsF32() == 0.6f);
-    CHECK(test::ValueOf(Reverb["wet_gain"].AsF32()) == Catch::Approx(0.158489f));
-    CHECK(State["state"] == "Title");
+    const core::Json Reverb = Session.Engine.GetAudioEngine().Inspect()["EffectsReverb"];
+    CHECK(Reverb["DecaySec"].AsF32() == 0.6f);
+    CHECK(test::ValueOf(Reverb["WetGain"].AsF32()) == Catch::Approx(0.158489f));
+    CHECK(State["State"] == "Title");
 
     world::World& World = Session.Engine.GetWorld();
     const world::EntityId Character = FindPlayerCharacter(World);
@@ -383,7 +383,7 @@ TEST_CASE(
     REQUIRE(Door.IsValid());
     const core::Quat ClosedRotation = World.Get<world::TransformComponent>(Door).Rotation;
 
-    Session.Step(40, {{"keys", {"KeyW"}}});
+    Session.Step(40, {{"Keys", {"KeyW"}}});
     Session.Step(20);
     const world::EntityId Character = FindPlayerCharacter(World);
     const auto* Focus = World.TryGet<gameplay::InteractorRuntimeComponent>(Character);
@@ -396,14 +396,14 @@ TEST_CASE(
     REQUIRE(World.Resolve(Focus->Focused) == Door);
     CHECK(Focus->SelectedAction == "open"_id);
     CHECK(Focus->Prompt == "prompt.open_door");
-    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(1, {{"Actions", {"interact"}}});
     CHECK(SoundsPlaying(Session) == std::vector<std::string>{"game://audio/door_open.wav"});
     Session.Step(60);
 
     const core::Json After = GameState(Session);
-    const core::Json* Opened = FindByName(After["doors"], "LobbyDoor");
+    const core::Json* Opened = FindByName(After["Doors"], "LobbyDoor");
     REQUIRE(Opened != nullptr);
-    CHECK((*Opened)["open"] == true);
+    CHECK((*Opened)["Open"] == true);
     const core::Quat OpenRotation = World.Get<world::TransformComponent>(Door).Rotation;
     CHECK(std::abs(glm::dot(OpenRotation, ClosedRotation)) < 0.9f);
     if (World.Resolve(Focus->Focused) == Door) {
@@ -421,14 +421,14 @@ TEST_CASE(
     REQUIRE(Session.Initialized);
     StartRound(Session);
     world::World& World = Session.Engine.GetWorld();
-    Session.Step(40, {{"keys", {"KeyW"}}});
+    Session.Step(40, {{"Keys", {"KeyW"}}});
     Session.Step(20);
-    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(1, {{"Actions", {"interact"}}});
     Session.Step(60);
     const core::Json Before = GameState(Session);
-    const core::Json* OpenedBefore = FindByName(Before["doors"], "LobbyDoor");
+    const core::Json* OpenedBefore = FindByName(Before["Doors"], "LobbyDoor");
     REQUIRE(OpenedBefore != nullptr);
-    REQUIRE((*OpenedBefore)["open"] == true);
+    REQUIRE((*OpenedBefore)["Open"] == true);
     const u64 TickBefore = Session.Engine.GetSimTick();
     const u64 GenerationBefore = Session.Engine.GetSceneGeneration();
 
@@ -448,9 +448,9 @@ TEST_CASE(
 
     Session.Step(30);
     const core::Json After = GameState(Session);
-    const core::Json* OpenedAfter = FindByName(After["doors"], "LobbyDoor");
+    const core::Json* OpenedAfter = FindByName(After["Doors"], "LobbyDoor");
     REQUIRE(OpenedAfter != nullptr);
-    CHECK((*OpenedAfter)["open"] == true);
+    CHECK((*OpenedAfter)["Open"] == true);
     CHECK(Session.Engine.GetSimTick() == TickBefore + 30u);
 }
 
@@ -472,7 +472,7 @@ TEST_CASE(
 
     REQUIRE(StandAndAimAt(Session, Character, -9.0, -4.9, OfficeDoor));
     CHECK(World.Get<gameplay::InteractorRuntimeComponent>(Character).Prompt == "prompt.open_door");
-    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(1, {{"Actions", {"interact"}}});
     CHECK(SoundsPlaying(Session) == std::vector<std::string>{"game://audio/door_locked.wav"});
     Session.Step(60);
     CHECK_FALSE(World.Get<DoorComponent>(OfficeDoor).Open);
@@ -658,13 +658,13 @@ TEST_CASE(
     StartRound(Session);
     CHECK(GameStateName(Session) == "Playing");
     CHECK(World.IsAlive(KeyItem));
-    CHECK(GameState(Session)["chasers"].IsEmpty());
+    CHECK(GameState(Session)["Chasers"].IsEmpty());
 
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, KeyItem));
     PressInteract(Session);
     const core::Json WithKey = GameState(Session);
     INFO("game state: " << core::ToCompactJsonText(WithKey));
-    REQUIRE(WithKey["chasers"].Size() == 1u);
+    REQUIRE(WithKey["Chasers"].Size() == 1u);
     const world::EntityId Chaser = World.FindEntityByName("Chaser");
     REQUIRE(Chaser.IsValid());
     const core::WorldPosition64 ChaserStart = World.Get<world::TransformComponent>(Chaser).Position;
@@ -697,11 +697,11 @@ TEST_CASE(
     Session.Step(150);
     const core::Json Restarted = GameState(Session);
     INFO("game state after the restart: " << core::ToCompactJsonText(Restarted));
-    CHECK(Restarted["state"] == "Playing");
-    CHECK(Restarted["chasers"].Size() == 1u);
-    CHECK(Restarted["key_pickups"].IsEmpty());
-    REQUIRE(Restarted["key_rings"].Size() == 1u);
-    CHECK(Restarted["key_rings"][0]["keys"] == core::Json::MakeArray({"office_key"}));
+    CHECK(Restarted["State"] == "Playing");
+    CHECK(Restarted["Chasers"].Size() == 1u);
+    CHECK(Restarted["KeyPickups"].IsEmpty());
+    REQUIRE(Restarted["KeyRings"].Size() == 1u);
+    CHECK(Restarted["KeyRings"][0]["Keys"] == core::Json::MakeArray({"office_key"}));
     const core::WorldPosition64 Back = World.Get<world::TransformComponent>(FindPlayerCharacter(World)).Position;
     CHECK(Back.DistanceTo(core::WorldPosition64{0.0, Back.Y, 0.4}) < 0.5);
 }
@@ -911,7 +911,7 @@ TEST_CASE(
             }
         )
     );
-    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(1, {{"Actions", {"interact"}}});
     REQUIRE_FALSE(IsDoorOpen(World, Door));
     bool Reopened = false;
     bool CaughtBeforeReopened = false;
@@ -984,7 +984,7 @@ TEST_CASE(
     REQUIRE(UseAt(Session, Find("BarDoor"), 0.0, 1.2, -4.0));
     REQUIRE(RunTo(Session, 0.0, -2.0));
     REQUIRE(UseAt(Session, Find("OfficeKeyItem"), 0.0, 0.85, -1.0));
-    CHECK(GameState(Session)["chasers"].Size() == 1u);
+    CHECK(GameState(Session)["Chasers"].Size() == 1u);
     REQUIRE(RunTo(Session, 0.0, -5.0));
     REQUIRE(RunTo(Session, -9.0, -5.0));
     REQUIRE(UseAt(Session, Find("OfficeDoor"), -9.0, 1.2, -6.0));
@@ -1014,7 +1014,7 @@ TEST_CASE(
 
     const core::Json End = GameState(Session);
     INFO("game state: " << core::ToCompactJsonText(End));
-    CHECK(End["state"] == "Escaped");
+    CHECK(End["State"] == "Escaped");
     const auto* Memos = World.TryGet<games::horror_sample::MemoLogComponent>(FindPlayerCharacter(World));
     REQUIRE(Memos != nullptr);
     CHECK(Memos->Read == std::vector<core::StringId>{"night_manager_note"_id});
@@ -1065,7 +1065,7 @@ TEST_CASE(
                 }
             )
         );
-        Session.Step(1, {{"actions", {"interact"}}});
+        Session.Step(1, {{"Actions", {"interact"}}});
         return !IsDoorOpen(World, Door);
     };
 
@@ -1387,11 +1387,11 @@ TEST_CASE(
     Session.Step(60);
     const core::Json Loaded = GameState(Session);
     INFO("game state after loading: " << core::ToCompactJsonText(Loaded));
-    CHECK(Loaded["state"] == "Playing");
-    CHECK(Loaded["chasers"].Size() == 1u);
-    CHECK(Loaded["key_pickups"].IsEmpty());
-    REQUIRE(Loaded["key_rings"].Size() == 1u);
-    CHECK(Loaded["key_rings"][0]["keys"] == core::Json::MakeArray({"office_key", "access_card"}));
+    CHECK(Loaded["State"] == "Playing");
+    CHECK(Loaded["Chasers"].Size() == 1u);
+    CHECK(Loaded["KeyPickups"].IsEmpty());
+    REQUIRE(Loaded["KeyRings"].Size() == 1u);
+    CHECK(Loaded["KeyRings"][0]["Keys"] == core::Json::MakeArray({"office_key", "access_card"}));
     const DoorComponent Office = DoorOf(World, "OfficeDoor");
     CHECK(Office.Unlocked);
     CHECK(Office.Open);
@@ -1524,7 +1524,7 @@ TEST_CASE(
     REQUIRE(PlayerCamera.IsValid());
     StartRound(Session);
     REQUIRE(StandAndAimAt(Session, Character, 0.0, 0.4, World.FindEntityByName("OfficeKeyItem")));
-    Session.Step(1, {{"actions", {"interact"}}});
+    Session.Step(1, {{"Actions", {"interact"}}});
     Session.Step(30);
 
     const auto RevealRunning = [&] {
@@ -1544,7 +1544,7 @@ TEST_CASE(
     CHECK(World.Get<world::SequencePlayerComponent>(Start).Bindings.at("Chaser"_id).Id == World.GetUuid(Chaser));
     const core::WorldPosition64 ChaserBefore = PositionOf(World, Chaser);
     const core::WorldPosition64 PlayerBefore = World.Get<world::TransformComponent>(Character).Position;
-    Session.Step(120, {{"keys", {"KeyW", "LeftShift"}}});
+    Session.Step(120, {{"Keys", {"KeyW", "LeftShift"}}});
     CHECK(RevealRunning());
     CHECK(World.Get<anim::AnimatorRuntimeComponent>(Chaser).ExternalDriveApplied);
     CHECK(PositionOf(World, Chaser).DistanceTo(ChaserBefore) < 0.05);
@@ -1558,7 +1558,7 @@ TEST_CASE(
     CHECK(World.Get<world::CameraComponent>(PlayerCamera).IsActive);
     Session.Step(120);
     CHECK(PositionOf(World, Chaser).DistanceTo(ChaserBefore) > 0.5);
-    Session.Step(30, {{"keys", {"KeyW"}}});
+    Session.Step(30, {{"Keys", {"KeyW"}}});
     CHECK(World.Get<world::TransformComponent>(Character).Position.DistanceTo(PlayerBefore) > 0.3);
 
     World.SendRequest(gameplay::LoadGameRequest{.Slot = games::horror_sample::CheckpointSlot});

@@ -1,1070 +1,1070 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "nave",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "nave",
+  "Entities": [
     {
-      "name": "Nave",
-      "components": {
+      "Name": "Nave",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "Floor",
-      "components": {
+      "Name": "Floor",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_0"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_0"
         },
         "Transform": {
-          "position": [0, 0, 0],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [0, 0, 0],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "ArcadeL",
-      "components": {
+      "Name": "ArcadeL",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_1"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_1"
         },
         "Transform": {
-          "position": [-11.6, 0, -22],
-          "rotation": [0, 90, 0],
-          "scale": [1, 1, 1]
+          "Position": [-11.6, 0, -22],
+          "Rotation": [0, 90, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "ArcadeR",
-      "components": {
+      "Name": "ArcadeR",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_2"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_2"
         },
         "Transform": {
-          "position": [11.6, 0, -22],
-          "rotation": [0, -90, 0],
-          "scale": [1, 1, 1]
+          "Position": [11.6, 0, -22],
+          "Rotation": [0, -90, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "ArcadeL2",
-      "components": {
+      "Name": "ArcadeL2",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_2"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_2"
         },
         "Transform": {
-          "position": [-11.6, 0, 32],
-          "rotation": [0, 90, 0],
-          "scale": [1, 1, 1]
+          "Position": [-11.6, 0, 32],
+          "Rotation": [0, 90, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "ArcadeR2",
-      "components": {
+      "Name": "ArcadeR2",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_1"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_1"
         },
         "Transform": {
-          "position": [11.6, 0, 32],
-          "rotation": [0, -90, 0],
-          "scale": [1, 1, 1]
+          "Position": [11.6, 0, 32],
+          "Rotation": [0, -90, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "FacadeFar",
-      "components": {
+      "Name": "FacadeFar",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_3"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_3"
         },
         "Transform": {
-          "position": [0, 0, -62],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [0, 0, -62],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "FacadeNear",
-      "components": {
+      "Name": "FacadeNear",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_3"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_3"
         },
         "Transform": {
-          "position": [0, 0, 30],
-          "rotation": [0, 180, 0],
-          "scale": [0.8, 0.8, 0.8]
+          "Position": [0, 0, 30],
+          "Rotation": [0, 180, 0],
+          "Scale": [0.8, 0.8, 0.8]
         }
       }
     },
     {
-      "name": "Pier0L",
-      "components": {
+      "Name": "Pier0L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [-10.1, 0, 14],
-          "rotation": [0, 180, 0],
-          "scale": [1, 1, 1]
+          "Position": [-10.1, 0, 14],
+          "Rotation": [0, 180, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Pier0R",
-      "components": {
+      "Name": "Pier0R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [10.1, 0, 14],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [10.1, 0, 14],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Pier1L",
-      "components": {
+      "Name": "Pier1L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_5"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_5"
         },
         "Transform": {
-          "position": [-10.1, 0, 5],
-          "rotation": [0, 90, 0],
-          "scale": [1, 1, 1]
+          "Position": [-10.1, 0, 5],
+          "Rotation": [0, 90, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Heap1L",
-      "components": {
+      "Name": "Heap1L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
         },
         "Transform": {
-          "position": [-8.8, 0, 5.297949106273848],
-          "rotation": [0, 324.3241770302242, 0],
-          "scale": [0.8339617893959433, 0.8339617893959433, 0.8339617893959433]
+          "Position": [-8.8, 0, 5.297949106273848],
+          "Rotation": [0, 324.3241770302242, 0],
+          "Scale": [0.8339617893959433, 0.8339617893959433, 0.8339617893959433]
         }
       }
     },
     {
-      "name": "Pier1R",
-      "components": {
+      "Name": "Pier1R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [10.1, 0, 5],
-          "rotation": [0, 270, 0],
-          "scale": [1, 1, 1]
+          "Position": [10.1, 0, 5],
+          "Rotation": [0, 270, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Pier2L",
-      "components": {
+      "Name": "Pier2L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [-10.1, 0, -4],
-          "rotation": [0, 270, 0],
-          "scale": [1, 1, 1]
+          "Position": [-10.1, 0, -4],
+          "Rotation": [0, 270, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Grit2L",
-      "components": {
+      "Name": "Grit2L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [-8.6, 0, -3.704235248287597],
-          "rotation": [0, 4.721108252004793, 0],
-          "scale": [0.808364900231924, 0.808364900231924, 0.808364900231924]
+          "Position": [-8.6, 0, -3.704235248287597],
+          "Rotation": [0, 4.721108252004793, 0],
+          "Scale": [0.808364900231924, 0.808364900231924, 0.808364900231924]
         }
       }
     },
     {
-      "name": "Pier2R",
-      "components": {
+      "Name": "Pier2R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_5"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_5"
         },
         "Transform": {
-          "position": [10.1, 0, -4],
-          "rotation": [0, 180, 0],
-          "scale": [1, 1, 1]
+          "Position": [10.1, 0, -4],
+          "Rotation": [0, 180, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Heap2R",
-      "components": {
+      "Name": "Heap2R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
         },
         "Transform": {
-          "position": [8.8, 0, -4.6358486724444425],
-          "rotation": [0, 312.2852739368466, 0],
-          "scale": [0.9168311934760307, 0.9168311934760307, 0.9168311934760307]
+          "Position": [8.8, 0, -4.6358486724444425],
+          "Rotation": [0, 312.2852739368466, 0],
+          "Scale": [0.9168311934760307, 0.9168311934760307, 0.9168311934760307]
         }
       }
     },
     {
-      "name": "Pier3L",
-      "components": {
+      "Name": "Pier3L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [-10.1, 0, -13],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [-10.1, 0, -13],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Grit3L",
-      "components": {
+      "Name": "Grit3L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [-8.6, 0, -12.530189918135534],
-          "rotation": [0, 45.611723718097096, 0],
-          "scale": [0.7008874311012673, 0.7008874311012673, 0.7008874311012673]
+          "Position": [-8.6, 0, -12.530189918135534],
+          "Rotation": [0, 45.611723718097096, 0],
+          "Scale": [0.7008874311012673, 0.7008874311012673, 0.7008874311012673]
         }
       }
     },
     {
-      "name": "Pier3R",
-      "components": {
+      "Name": "Pier3R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [10.1, 0, -13],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [10.1, 0, -13],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Grit3R",
-      "components": {
+      "Name": "Grit3R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [8.6, 0, -14.13807532310107],
-          "rotation": [0, 353.6715991773331, 0],
-          "scale": [1.136203882718401, 1.136203882718401, 1.136203882718401]
+          "Position": [8.6, 0, -14.13807532310107],
+          "Rotation": [0, 353.6715991773331, 0],
+          "Scale": [1.136203882718401, 1.136203882718401, 1.136203882718401]
         }
       }
     },
     {
-      "name": "Pier4L",
-      "components": {
+      "Name": "Pier4L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_5"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_5"
         },
         "Transform": {
-          "position": [-10.1, 0, -22],
-          "rotation": [0, 180, 0],
-          "scale": [1, 1, 1]
+          "Position": [-10.1, 0, -22],
+          "Rotation": [0, 180, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Heap4L",
-      "components": {
+      "Name": "Heap4L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
         },
         "Transform": {
-          "position": [-8.8, 0, -22.372697264530093],
-          "rotation": [0, 71.60015757471656, 0],
-          "scale": [1.062835679973283, 1.062835679973283, 1.062835679973283]
+          "Position": [-8.8, 0, -22.372697264530093],
+          "Rotation": [0, 71.60015757471656, 0],
+          "Scale": [1.062835679973283, 1.062835679973283, 1.062835679973283]
         }
       }
     },
     {
-      "name": "Pier4R",
-      "components": {
+      "Name": "Pier4R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [10.1, 0, -22],
-          "rotation": [0, 90, 0],
-          "scale": [1, 1, 1]
+          "Position": [10.1, 0, -22],
+          "Rotation": [0, 90, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Grit4R",
-      "components": {
+      "Name": "Grit4R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [8.6, 0, -20.125772902648393],
-          "rotation": [0, 70.87645581337173, 0],
-          "scale": [1.1825481954728874, 1.1825481954728874, 1.1825481954728874]
+          "Position": [8.6, 0, -20.125772902648393],
+          "Rotation": [0, 70.87645581337173, 0],
+          "Scale": [1.1825481954728874, 1.1825481954728874, 1.1825481954728874]
         }
       }
     },
     {
-      "name": "Pier5L",
-      "components": {
+      "Name": "Pier5L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [-10.1, 0, -31],
-          "rotation": [0, 270, 0],
-          "scale": [1, 1, 1]
+          "Position": [-10.1, 0, -31],
+          "Rotation": [0, 270, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Grit5L",
-      "components": {
+      "Name": "Grit5L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [-8.6, 0, -31.555240261110463],
-          "rotation": [0, 59.744180566708415, 0],
-          "scale": [0.7728509547703413, 0.7728509547703413, 0.7728509547703413]
+          "Position": [-8.6, 0, -31.555240261110463],
+          "Rotation": [0, 59.744180566708415, 0],
+          "Scale": [0.7728509547703413, 0.7728509547703413, 0.7728509547703413]
         }
       }
     },
     {
-      "name": "Pier5R",
-      "components": {
+      "Name": "Pier5R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_6"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_6"
         },
         "Transform": {
-          "position": [10.1, 0, -31],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [10.1, 0, -31],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Heap5R",
-      "components": {
+      "Name": "Heap5R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
         },
         "Transform": {
-          "position": [8.8, 0, -31.336291025558722],
-          "rotation": [0, 294.26411194443403, 0],
-          "scale": [0.9758423775510113, 0.9758423775510113, 0.9758423775510113]
+          "Position": [8.8, 0, -31.336291025558722],
+          "Rotation": [0, 294.26411194443403, 0],
+          "Scale": [0.9758423775510113, 0.9758423775510113, 0.9758423775510113]
         }
       }
     },
     {
-      "name": "Pier6L",
-      "components": {
+      "Name": "Pier6L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_6"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_6"
         },
         "Transform": {
-          "position": [-10.1, 0, -40],
-          "rotation": [0, 180, 0],
-          "scale": [1, 1, 1]
+          "Position": [-10.1, 0, -40],
+          "Rotation": [0, 180, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Heap6L",
-      "components": {
+      "Name": "Heap6L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
         },
         "Transform": {
-          "position": [-8.8, 0, -40.867955098897845],
-          "rotation": [0, 127.92648862798889, 0],
-          "scale": [0.8918192777352301, 0.8918192777352301, 0.8918192777352301]
+          "Position": [-8.8, 0, -40.867955098897845],
+          "Rotation": [0, 127.92648862798889, 0],
+          "Scale": [0.8918192777352301, 0.8918192777352301, 0.8918192777352301]
         }
       }
     },
     {
-      "name": "Pier6R",
-      "components": {
+      "Name": "Pier6R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [10.1, 0, -40],
-          "rotation": [0, 180, 0],
-          "scale": [1, 1, 1]
+          "Position": [10.1, 0, -40],
+          "Rotation": [0, 180, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Grit6R",
-      "components": {
+      "Name": "Grit6R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [8.6, 0, -40.109846600751005],
-          "rotation": [0, 63.40322897225865, 0],
-          "scale": [0.828090917971356, 0.828090917971356, 0.828090917971356]
+          "Position": [8.6, 0, -40.109846600751005],
+          "Rotation": [0, 63.40322897225865, 0],
+          "Scale": [0.828090917971356, 0.828090917971356, 0.828090917971356]
         }
       }
     },
     {
-      "name": "Pier7L",
-      "components": {
+      "Name": "Pier7L",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [-10.1, 0, -49],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [-10.1, 0, -49],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Pier7R",
-      "components": {
+      "Name": "Pier7R",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_4"
         },
         "Transform": {
-          "position": [10.1, 0, -49],
-          "rotation": [0, 180, 0],
-          "scale": [1, 1, 1]
+          "Position": [10.1, 0, -49],
+          "Rotation": [0, 180, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Rib1",
-      "components": {
+      "Name": "Rib1",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_7"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_7"
         },
         "Transform": {
-          "position": [0, 0, -13],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [0, 0, -13],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Rib2",
-      "components": {
+      "Name": "Rib2",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_8"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_8"
         },
         "Transform": {
-          "position": [0, 0, -49],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [0, 0, -49],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Rib3",
-      "components": {
+      "Name": "Rib3",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_7"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_7"
         },
         "Transform": {
-          "position": [0, 0, 14],
-          "rotation": [0, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [0, 0, 14],
+          "Rotation": [0, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Rib4",
-      "components": {
+      "Name": "Rib4",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_8"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_8"
         },
         "Transform": {
-          "position": [0, 0, 5],
-          "rotation": [0, 180, 0],
-          "scale": [1, 1, 1]
+          "Position": [0, 0, 5],
+          "Rotation": [0, 180, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Fall0",
-      "components": {
+      "Name": "Fall0",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [3.2, 0, -17],
-          "rotation": [0, 6.504312736270843, 0],
-          "scale": [0.8, 0.8, 0.8]
+          "Position": [3.2, 0, -17],
+          "Rotation": [0, 6.504312736270843, 0],
+          "Scale": [0.8, 0.8, 0.8]
         }
       }
     },
     {
-      "name": "Fall1",
-      "components": {
+      "Name": "Fall1",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
         },
         "Transform": {
-          "position": [-4.4, 0, -27],
-          "rotation": [0, 283.5857894329563, 0],
-          "scale": [0.9, 0.9, 0.9]
+          "Position": [-4.4, 0, -27],
+          "Rotation": [0, 283.5857894329563, 0],
+          "Scale": [0.9, 0.9, 0.9]
         }
       }
     },
     {
-      "name": "Fall2",
-      "components": {
+      "Name": "Fall2",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [4.6, 0, -37],
-          "rotation": [0, 131.8264113030698, 0],
-          "scale": [1.1, 1.1, 1.1]
+          "Position": [4.6, 0, -37],
+          "Rotation": [0, 131.8264113030698, 0],
+          "Scale": [1.1, 1.1, 1.1]
         }
       }
     },
     {
-      "name": "Fall3",
-      "components": {
+      "Name": "Fall3",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
         },
         "Transform": {
-          "position": [-3.6, 0, -41],
-          "rotation": [0, 208.26677846047485, 0],
-          "scale": [1.2, 1.2, 1.2]
+          "Position": [-3.6, 0, -41],
+          "Rotation": [0, 208.26677846047485, 0],
+          "Scale": [1.2, 1.2, 1.2]
         }
       }
     },
     {
-      "name": "Fall4",
-      "components": {
+      "Name": "Fall4",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [3.4, 0, -46],
-          "rotation": [0, 3.268219255030238, 0],
-          "scale": [1.3, 1.3, 1.3]
+          "Position": [3.4, 0, -46],
+          "Rotation": [0, 3.268219255030238, 0],
+          "Scale": [1.3, 1.3, 1.3]
         }
       }
     },
     {
-      "name": "Fall5",
-      "components": {
+      "Name": "Fall5",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
         },
         "Transform": {
-          "position": [-2.6, 0, -47],
-          "rotation": [0, 16.82176273161895, 0],
-          "scale": [1.2, 1.2, 1.2]
+          "Position": [-2.6, 0, -47],
+          "Rotation": [0, 16.82176273161895, 0],
+          "Scale": [1.2, 1.2, 1.2]
         }
       }
     },
     {
-      "name": "Fall6",
-      "components": {
+      "Name": "Fall6",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [-5.2, 0, 6],
-          "rotation": [0, 65.13101566237722, 0],
-          "scale": [0.7, 0.7, 0.7]
+          "Position": [-5.2, 0, 6],
+          "Rotation": [0, 65.13101566237722, 0],
+          "Scale": [0.7, 0.7, 0.7]
         }
       }
     },
     {
-      "name": "Fall7",
-      "components": {
+      "Name": "Fall7",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_9"
         },
         "Transform": {
-          "position": [5.4, 0, 2],
-          "rotation": [0, 343.86476385281986, 0],
-          "scale": [0.5, 0.5, 0.5]
+          "Position": [5.4, 0, 2],
+          "Rotation": [0, 343.86476385281986, 0],
+          "Scale": [0.5, 0.5, 0.5]
         }
       }
     },
     {
-      "name": "BoulderA",
-      "components": {
+      "Name": "BoulderA",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/boulder_01/boulder_01.glb"
+          "MeshAssetPath": "game://models/boulder_01/boulder_01.glb"
         },
         "Transform": {
-          "position": [-5.6, 0, -6.6],
-          "rotation": [0, 60, 0],
-          "scale": [1.5, 1.5, 1.5]
+          "Position": [-5.6, 0, -6.6],
+          "Rotation": [0, 60, 0],
+          "Scale": [1.5, 1.5, 1.5]
         }
       }
     },
     {
-      "name": "BoulderB",
-      "components": {
+      "Name": "BoulderB",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/boulder_01/boulder_01.glb"
+          "MeshAssetPath": "game://models/boulder_01/boulder_01.glb"
         },
         "Transform": {
-          "position": [5.8, 0, -9.6],
-          "rotation": [0, 200, 0],
-          "scale": [1.2, 1.2, 1.2]
+          "Position": [5.8, 0, -9.6],
+          "Rotation": [0, 200, 0],
+          "Scale": [1.2, 1.2, 1.2]
         }
       }
     },
     {
-      "name": "Puddle0",
-      "components": {
+      "Name": "Puddle0",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Decal": {
-          "base_color_texture_path": "game://particles/textures/magic_showcase/puddles.png",
-          "opacity": 0.0,
-          "roughness": 0.08,
-          "roughness_blend": 0.0,
-          "size_m": [33.43724255678017, 33.43724255678017, 1.2],
-          "wetness_ratio": 1.0
+          "BaseColorTexturePath": "game://particles/textures/magic_showcase/puddles.png",
+          "Opacity": 0.0,
+          "Roughness": 0.08,
+          "RoughnessBlend": 0.0,
+          "SizeM": [33.43724255678017, 33.43724255678017, 1.2],
+          "WetnessRatio": 1.0
         },
         "Transform": {
-          "position": [-13.213913317947966, 0.05, 15.022945649805271],
-          "rotation": [-90, 339.1357785939718, 0],
-          "scale": [1, 1, 1]
+          "Position": [-13.213913317947966, 0.05, 15.022945649805271],
+          "Rotation": [-90, 339.1357785939718, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Puddle1",
-      "components": {
+      "Name": "Puddle1",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Decal": {
-          "base_color_texture_path": "game://particles/textures/magic_showcase/puddles.png",
-          "opacity": 0.0,
-          "roughness": 0.08,
-          "roughness_blend": 0.0,
-          "size_m": [30.19761456554496, 30.19761456554496, 1.2],
-          "wetness_ratio": 1.0
+          "BaseColorTexturePath": "game://particles/textures/magic_showcase/puddles.png",
+          "Opacity": 0.0,
+          "Roughness": 0.08,
+          "RoughnessBlend": 0.0,
+          "SizeM": [30.19761456554496, 30.19761456554496, 1.2],
+          "WetnessRatio": 1.0
         },
         "Transform": {
-          "position": [9.377527252212047, 0.05, 3.919172820231649],
-          "rotation": [-90, 279.2170852916383, 0],
-          "scale": [1, 1, 1]
+          "Position": [9.377527252212047, 0.05, 3.919172820231649],
+          "Rotation": [-90, 279.2170852916383, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Puddle2",
-      "components": {
+      "Name": "Puddle2",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Decal": {
-          "base_color_texture_path": "game://particles/textures/magic_showcase/puddles.png",
-          "opacity": 0.0,
-          "roughness": 0.08,
-          "roughness_blend": 0.0,
-          "size_m": [32.37781342073066, 32.37781342073066, 1.2],
-          "wetness_ratio": 1.0
+          "BaseColorTexturePath": "game://particles/textures/magic_showcase/puddles.png",
+          "Opacity": 0.0,
+          "Roughness": 0.08,
+          "RoughnessBlend": 0.0,
+          "SizeM": [32.37781342073066, 32.37781342073066, 1.2],
+          "WetnessRatio": 1.0
         },
         "Transform": {
-          "position": [2.1581659151254806, 0.05, -4.006407774061348],
-          "rotation": [-90, 13.187368779417902, 0],
-          "scale": [1, 1, 1]
+          "Position": [2.1581659151254806, 0.05, -4.006407774061348],
+          "Rotation": [-90, 13.187368779417902, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Puddle3",
-      "components": {
+      "Name": "Puddle3",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Decal": {
-          "base_color_texture_path": "game://particles/textures/magic_showcase/puddles.png",
-          "opacity": 0.0,
-          "roughness": 0.08,
-          "roughness_blend": 0.0,
-          "size_m": [28.725924284033777, 28.725924284033777, 1.2],
-          "wetness_ratio": 1.0
+          "BaseColorTexturePath": "game://particles/textures/magic_showcase/puddles.png",
+          "Opacity": 0.0,
+          "Roughness": 0.08,
+          "RoughnessBlend": 0.0,
+          "SizeM": [28.725924284033777, 28.725924284033777, 1.2],
+          "WetnessRatio": 1.0
         },
         "Transform": {
-          "position": [-10.216799259831266, 0.05, -16.135280543312927],
-          "rotation": [-90, 219.89791371334474, 0],
-          "scale": [1, 1, 1]
+          "Position": [-10.216799259831266, 0.05, -16.135280543312927],
+          "Rotation": [-90, 219.89791371334474, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Puddle4",
-      "components": {
+      "Name": "Puddle4",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Decal": {
-          "base_color_texture_path": "game://particles/textures/magic_showcase/puddles.png",
-          "opacity": 0.0,
-          "roughness": 0.08,
-          "roughness_blend": 0.0,
-          "size_m": [33.39358095542232, 33.39358095542232, 1.2],
-          "wetness_ratio": 1.0
+          "BaseColorTexturePath": "game://particles/textures/magic_showcase/puddles.png",
+          "Opacity": 0.0,
+          "Roughness": 0.08,
+          "RoughnessBlend": 0.0,
+          "SizeM": [33.39358095542232, 33.39358095542232, 1.2],
+          "WetnessRatio": 1.0
         },
         "Expire": {
-          "remaining_sec": 5.807
+          "RemainingSec": 5.807
         },
         "Transform": {
-          "position": [11.672348742133249, 0.05, -24.64016189349662],
-          "rotation": [-90, 196.251853355366, 0],
-          "scale": [1, 1, 1]
+          "Position": [11.672348742133249, 0.05, -24.64016189349662],
+          "Rotation": [-90, 196.251853355366, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Puddle5",
-      "components": {
+      "Name": "Puddle5",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Decal": {
-          "base_color_texture_path": "game://particles/textures/magic_showcase/puddles.png",
-          "opacity": 0.0,
-          "roughness": 0.08,
-          "roughness_blend": 0.0,
-          "size_m": [27.41982220403991, 27.41982220403991, 1.2],
-          "wetness_ratio": 1.0
+          "BaseColorTexturePath": "game://particles/textures/magic_showcase/puddles.png",
+          "Opacity": 0.0,
+          "Roughness": 0.08,
+          "RoughnessBlend": 0.0,
+          "SizeM": [27.41982220403991, 27.41982220403991, 1.2],
+          "WetnessRatio": 1.0
         },
         "Expire": {
-          "remaining_sec": 5.807
+          "RemainingSec": 5.807
         },
         "Transform": {
-          "position": [-2.5308226066765593, 0.05, -34.232800057346495],
-          "rotation": [-90, 53.59249606436948, 0],
-          "scale": [1, 1, 1]
+          "Position": [-2.5308226066765593, 0.05, -34.232800057346495],
+          "Rotation": [-90, 53.59249606436948, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Puddle6",
-      "components": {
+      "Name": "Puddle6",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Decal": {
-          "base_color_texture_path": "game://particles/textures/magic_showcase/puddles.png",
-          "opacity": 0.0,
-          "roughness": 0.08,
-          "roughness_blend": 0.0,
-          "size_m": [27.29223571539693, 27.29223571539693, 1.2],
-          "wetness_ratio": 1.0
+          "BaseColorTexturePath": "game://particles/textures/magic_showcase/puddles.png",
+          "Opacity": 0.0,
+          "Roughness": 0.08,
+          "RoughnessBlend": 0.0,
+          "SizeM": [27.29223571539693, 27.29223571539693, 1.2],
+          "WetnessRatio": 1.0
         },
         "Transform": {
-          "position": [-11.243301650604499, 0.05, -41.013092741853185],
-          "rotation": [-90, 17.478778877444256, 0],
-          "scale": [1, 1, 1]
+          "Position": [-11.243301650604499, 0.05, -41.013092741853185],
+          "Rotation": [-90, 17.478778877444256, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Puddle7",
-      "components": {
+      "Name": "Puddle7",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Decal": {
-          "base_color_texture_path": "game://particles/textures/magic_showcase/puddles.png",
-          "opacity": 0.0,
-          "roughness": 0.08,
-          "roughness_blend": 0.0,
-          "size_m": [29.24710416983524, 29.24710416983524, 1.2],
-          "wetness_ratio": 1.0
+          "BaseColorTexturePath": "game://particles/textures/magic_showcase/puddles.png",
+          "Opacity": 0.0,
+          "Roughness": 0.08,
+          "RoughnessBlend": 0.0,
+          "SizeM": [29.24710416983524, 29.24710416983524, 1.2],
+          "WetnessRatio": 1.0
         },
         "Transform": {
-          "position": [11.94679643513707, 0.05, -52.36587703455666],
-          "rotation": [-90, 85.44117738754345, 0],
-          "scale": [1, 1, 1]
+          "Position": [11.94679643513707, 0.05, -52.36587703455666],
+          "Rotation": [-90, 85.44117738754345, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "Puddle8",
-      "components": {
+      "Name": "Puddle8",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Decal": {
-          "base_color_texture_path": "game://particles/textures/magic_showcase/puddles.png",
-          "opacity": 0.0,
-          "roughness": 0.08,
-          "roughness_blend": 0.0,
-          "size_m": [29.645320811925316, 29.645320811925316, 1.2],
-          "wetness_ratio": 1.0
+          "BaseColorTexturePath": "game://particles/textures/magic_showcase/puddles.png",
+          "Opacity": 0.0,
+          "Roughness": 0.08,
+          "RoughnessBlend": 0.0,
+          "SizeM": [29.645320811925316, 29.645320811925316, 1.2],
+          "WetnessRatio": 1.0
         },
         "Transform": {
-          "position": [-0.46945630853046394, 0.05, -60.694817952805494],
-          "rotation": [-90, 20.054603162841637, 0],
-          "scale": [1, 1, 1]
+          "Position": [-0.46945630853046394, 0.05, -60.694817952805494],
+          "Rotation": [-90, 20.054603162841637, 0],
+          "Scale": [1, 1, 1]
         }
       }
     },
     {
-      "name": "BrazierBowl0",
-      "components": {
+      "Name": "BrazierBowl0",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [-7.4, -0.05, -9],
-          "rotation": [0, 0, 0],
-          "scale": [0.42, 0.42, 0.42]
+          "Position": [-7.4, -0.05, -9],
+          "Rotation": [0, 0, 0],
+          "Scale": [0.42, 0.42, 0.42]
         }
       }
     },
     {
-      "name": "BrazierBowl1",
-      "components": {
+      "Name": "BrazierBowl1",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [7.4, -0.05, -18],
-          "rotation": [0, 40, 0],
-          "scale": [0.42, 0.42, 0.42]
+          "Position": [7.4, -0.05, -18],
+          "Rotation": [0, 40, 0],
+          "Scale": [0.42, 0.42, 0.42]
         }
       }
     },
     {
-      "name": "BrazierBowl2",
-      "components": {
+      "Name": "BrazierBowl2",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [-7.4, -0.05, -27],
-          "rotation": [0, 80, 0],
-          "scale": [0.42, 0.42, 0.42]
+          "Position": [-7.4, -0.05, -27],
+          "Rotation": [0, 80, 0],
+          "Scale": [0.42, 0.42, 0.42]
         }
       }
     },
     {
-      "name": "BrazierBowl3",
-      "components": {
+      "Name": "BrazierBowl3",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [7.4, -0.05, -27.5],
-          "rotation": [0, 120, 0],
-          "scale": [0.42, 0.42, 0.42]
+          "Position": [7.4, -0.05, -27.5],
+          "Rotation": [0, 120, 0],
+          "Scale": [0.42, 0.42, 0.42]
         }
       }
     },
     {
-      "name": "BrazierBowl4",
-      "components": {
+      "Name": "BrazierBowl4",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
+          "MeshAssetPath": "game://models/ruined_nave/ruined_nave.glb/mesh_10"
         },
         "Transform": {
-          "position": [-2.0, -0.05, 13],
-          "rotation": [0, 160, 0],
-          "scale": [0.42, 0.42, 0.42]
+          "Position": [-2.0, -0.05, 13],
+          "Rotation": [0, 160, 0],
+          "Scale": [0.42, 0.42, 0.42]
         }
       }
     },
     {
-      "name": "NaveMist",
-      "components": {
+      "Name": "NaveMist",
+      "Components": {
         "ChildOf": {
-          "parent": "Nave"
+          "Parent": "Nave"
         },
         "ParticleEffect": {
-          "effect_path": "game://particles/magic_showcase/nave_mist.particle.json"
+          "EffectPath": "game://particles/magic_showcase/nave_mist.particle.json"
         },
         "Transform": {
-          "position": [0, 1.4, -16],
-          "rotation": [90, 0, 0],
-          "scale": [1, 1, 1]
+          "Position": [0, 1.4, -16],
+          "Rotation": [90, 0, 0],
+          "Scale": [1, 1, 1]
         }
       }
     }

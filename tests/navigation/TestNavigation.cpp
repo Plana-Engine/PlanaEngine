@@ -174,10 +174,10 @@ TEST_CASE("Paths follow the walls that were moved before the play", "[navigation
     const world::EntityId Wall = World.FindEntityByName("Wall");
     REQUIRE(Engine.EditEntityComponents(
         Wall,
-        {{"Transform", {{"position", {0.0, 50.0, 0.0}}}}},
+        {{"Transform", {{"Position", {0.0, 50.0, 0.0}}}}},
         core::FieldFilter::Editable
     ));
-    const std::array<std::string, 1> Moved = {"position"};
+    const std::array<std::string, 1> Moved = {"Position"};
     Engine.GetSceneEdits().RecordFields(World, Wall, "Transform", Moved);
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     Engine.SetSimulationPaused(false);

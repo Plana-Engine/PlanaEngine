@@ -1,21 +1,21 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "sky",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "sky",
+  "Entities": [
     {
-      "name": "Sky",
-      "components": {
+      "Name": "Sky",
+      "Components": {
         "SkyAtmosphere": {},
         "Transform": {},
         "DirectionalLight": {
-          "contact_shadow_length_m": 0.12,
-          "illuminance_lux": 12000.0,
-          "shadow_max_distance_m": 45.0,
-          "shadow_normal_bias_m": 0.012
+          "ContactShadowLengthM": 0.12,
+          "IlluminanceLux": 12000.0,
+          "ShadowMaxDistanceM": 45.0,
+          "ShadowNormalBiasM": 0.012
         },
         "Environment": {
-          "wind_yaw_deg": -75
+          "WindYawDeg": -75
         }
       }
     }

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
-  "max_distance_m": 6.0,
-  "sounds": ["game://audio/paper.wav"]
+  "SchemaVersion": 1,
+  "MaxDistanceM": 6.0,
+  "Sounds": ["game://audio/paper.wav"]
 }

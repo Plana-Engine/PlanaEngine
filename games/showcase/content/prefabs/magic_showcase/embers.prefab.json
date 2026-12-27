@@ -1,18 +1,18 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "embers",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "embers",
+  "Entities": [
     {
-      "name": "Embers",
-      "components": {
+      "Name": "Embers",
+      "Components": {
         "Transform": {},
         "Expire": {
-          "remaining_sec": 16.0
+          "RemainingSec": 16.0
         },
         "ParticleEffect": {
-          "effect_path": "game://particles/magic_showcase/embers.particle.json",
-          "playback": "Once"
+          "EffectPath": "game://particles/magic_showcase/embers.particle.json",
+          "Playback": "Once"
         }
       }
     }

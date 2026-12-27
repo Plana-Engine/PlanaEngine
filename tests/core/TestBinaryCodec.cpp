@@ -136,8 +136,8 @@ TEST_CASE("A made-up value is refused", "[core][net]") {
 
 TEST_CASE("A field marked Replicated reads and writes its binary form", "[core][net]") {
     const core::TypeDescriptor& Type = Sample::DescribeType();
-    CHECK_FALSE(Type.FindField("local")->Replication.has_value());
-    const core::FieldDescriptor& Position = *Type.FindField("position");
+    CHECK_FALSE(Type.FindField("Local")->Replication.has_value());
+    const core::FieldDescriptor& Position = *Type.FindField("Position");
     REQUIRE(Position.Replication.has_value());
     const core::FieldReplication Replication = Position.Replication.value_or(core::FieldReplication{});
     CHECK(Replication.Rule.DecidedBy == core::FieldDecider::Owner);

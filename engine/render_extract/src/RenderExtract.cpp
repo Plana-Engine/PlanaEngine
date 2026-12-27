@@ -147,7 +147,7 @@ void ReportUnskinnedModel(
     ReportOnce(
         Context,
         std::format(
-            "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its skeleton_asset_path) "
+            "Entity '{}' draws the skinned model '{}' with a Mesh alone: add a SkinnedMesh (its SkeletonAssetPath) "
             "to pose it; it is not drawn until then",
             NameOf(Context, Entity),
             MeshAssetPath
@@ -252,7 +252,7 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     const f32 Time = Context.Scene.ElapsedSec * std::max(Flicker->SpeedHz, 0.0f);
     const u32 Salt = Entity.Index * 4u;
     return LightFlickerNow{
-        .Scale = 1.0f + (std::clamp(Flicker->SwingRatio, 0.0f, 1.0f) * FlickerNoise(Time, Salt)),
+        .Scale = 1.0f + (std::clamp(Flicker->BrightnessSwingRatio, 0.0f, 1.0f) * FlickerNoise(Time, Salt)),
         .Offset =
             core::Vec3{
                 FlickerNoise(Time, Salt + 1u),
@@ -320,7 +320,7 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     if (!Emission) {
         ReportOnce(
             Context,
-            std::format("Light '{}' ignores its source_mesh: {}", NameOf(Context, Light), Emission.error().Message)
+            std::format("Light '{}' ignores its SourceMesh: {}", NameOf(Context, Light), Emission.error().Message)
         );
         return {};
     }
@@ -615,8 +615,8 @@ void ExtractInstanceParticles(
             .Axis = Instance.Axis,
             .MovesWithEffect = Emitter.MovesWithEffect,
             .SpawnsContinuously = Emitter.Spawn.RatePerSec > 0.0f,
-            .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.AngleDeg).Value,
-            .ConeInnerHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.InnerAngleDeg).Value,
+            .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.HalfAngleDeg).Value,
+            .ConeInnerHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.InnerHalfAngleDeg).Value,
             .SpawnSphereRadiusM = std::max(Emitter.SpawnSphere.RadiusM, 0.0f),
             .SpawnRingRadiusM = Emitter.SpawnRing.RadiusM,
             .SpawnRingWidthM = Emitter.SpawnRing.WidthM,
@@ -655,7 +655,7 @@ void ExtractInstanceParticles(
                 ? Emitter.Render.SixWayLight.PositiveTexture.GetPath()
                 : Emitter.Render.Texture.GetPath(),
             .SixWayNegativePath = Emitter.Render.SixWayLight.NegativeTexture.GetPath(),
-            .SelfShadow = std::max(Emitter.Render.SixWayLight.SelfShadow, 0.0f),
+            .SelfShadow = std::max(Emitter.Render.SixWayLight.SelfShadowScale, 0.0f),
             .ShadesEffect = Emitter.Render.SixWayLight.ShadesEffect,
             .FlipbookColumns = Emitter.Render.Flipbook.Columns,
             .FlipbookRows = Emitter.Render.Flipbook.Rows,

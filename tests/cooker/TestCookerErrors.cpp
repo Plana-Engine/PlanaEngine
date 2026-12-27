@@ -332,7 +332,7 @@ TEST_CASE("Cooking into a folder whose manifest is damaged fails and leaves the 
     const std::filesystem::path Cooked = Temporary.Path / "cooked";
     const std::filesystem::path Manifest = Cooked / "asset_manifest.json";
     std::filesystem::create_directories(Cooked);
-    WriteFile(Manifest, R"({"assets": {"engine://models/other/mesh_0")");
+    WriteFile(Manifest, R"({"Assets": {"engine://models/other/mesh_0")");
     const std::uintmax_t SizeBefore = std::filesystem::file_size(Manifest);
 
     CheckFails(
@@ -413,7 +413,7 @@ TEST_CASE("Cooking a model again drops the assets it no longer has and keeps oth
     REQUIRE(Bytes);
     const core::Json Manifest =
         test::ValueOf(core::Json::Parse({reinterpret_cast<const char*>(Bytes->data()), Bytes->size()}));
-    const core::Json& Assets = Manifest["assets"];
+    const core::Json& Assets = Manifest["Assets"];
     CHECK_FALSE(Assets.Contains(OldClip));
     CHECK(Assets.Contains(NewClip));
     CHECK(Assets.Contains(OtherClip));
@@ -477,7 +477,7 @@ TEST_CASE("A glTF cook fails when a texture its sidecar names is missing", "[coo
     );
     WriteFile(
         Temporary.Path / "triangle.gltf.cook.json",
-        R"({"materials": [{"match": "Face", "face_sdf": "face_sfd.png"}]})"
+        R"({"Materials": [{"Match": "Face", "FaceSdf": "face_sfd.png"}]})"
     );
     const core::Result<cooker::GltfCookSummary> Cooked = cooker::CookGltfFile(
         (Temporary.Path / "triangle.gltf").string(),
@@ -521,7 +521,7 @@ TEST_CASE("A cook with --stamp names every file it read, so a build cooks again 
         R"("textures": [{"source": 0}], "images": [{"uri": "paint%20%231.tga"}],
            "materials": [{"name": "Paint", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],)"
     );
-    WriteFile(Folder / "triangle.gltf.cook.json", R"({"materials": [{"match": "Paint", "ramp": "ramp.tga"}]})");
+    WriteFile(Folder / "triangle.gltf.cook.json", R"({"Materials": [{"Match": "Paint", "Ramp": "ramp.tga"}]})");
     const std::string ModelRule = CookAndReadRule("triangle.gltf");
     for (const std::string_view File :
          {"triangle.gltf", "triangle.bin", "paint\\ \\#1.tga", "triangle.gltf.cook.json", "ramp.tga"}) {
@@ -529,9 +529,9 @@ TEST_CASE("A cook with --stamp names every file it read, so a build cooks again 
         CHECK(ModelRule.contains(std::format("/my\\ models/{}", File)));
     }
 
-    WriteFile(Folder / "base.material.json", R"({"roughness": 0.5})");
-    WriteFile(Folder / "middle.material.json", R"({"parent": "base.material.json"})");
-    WriteFile(Folder / "child.material.json", R"({"parent": "middle.material.json"})");
+    WriteFile(Folder / "base.material.json", R"({"Roughness": 0.5})");
+    WriteFile(Folder / "middle.material.json", R"({"Parent": "base.material.json"})");
+    WriteFile(Folder / "child.material.json", R"({"Parent": "middle.material.json"})");
     const std::string MaterialRule = CookAndReadRule("child.material.json");
     CHECK(MaterialRule.contains("/my\\ models/middle.material.json"));
     CHECK(MaterialRule.contains("/my\\ models/base.material.json"));
@@ -782,7 +782,7 @@ TEST_CASE("A glTF cook refuses a triangle or a material that names what is not t
     const std::string Source = (Temporary.Path / "triangle.gltf").string();
     const std::string Out = (Temporary.Path / "cooked").string();
     const cooker::GltfCookOptions Options{.GenerateLods = false, .GenerateMipmaps = false};
-    constexpr std::string_view Glowing = R"("materials": [{"emissiveFactor": [1, 1, 1]}],)";
+    constexpr std::string_view Glowing = R"("Materials": [{"emissiveFactor": [1, 1, 1]}],)";
 
     WriteTriangleGltf(
         Temporary.Path,

@@ -84,7 +84,7 @@ TEST_CASE("A cook removes the cooked files that the manifest has not listed for 
     CHECK(std::filesystem::exists(FileOf(Cooked, 2)));
     CHECK(std::filesystem::exists(NotFromTheCooker));
     CHECK(std::filesystem::exists(SourceStamps));
-    CHECK(test::ReadJsonFile(Cooked / "asset_manifest.json")["assets"].Members().size() == 1u);
+    CHECK(test::ReadJsonFile(Cooked / "asset_manifest.json")["Assets"].Members().size() == 1u);
     std::filesystem::remove(cooker::ManifestLockFile(Cooked));
 }
 

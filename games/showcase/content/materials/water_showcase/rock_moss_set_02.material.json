@@ -1,10 +1,10 @@
 {
-  "schema_version": 1,
-  "albedo_texture": "game://materials/water_showcase/maps.glb/tex_9_albedo",
-  "custom_shader": "game://shaders/water_showcase/WetStone.slang",
-  "custom_texture": "game://materials/water_showcase/moss.png",
-  "metallic": 0.0,
-  "normal_texture": "game://materials/water_showcase/maps.glb/tex_10_normal",
-  "orm_texture": "game://materials/water_showcase/maps.glb/orm_mat_3",
-  "roughness": 1.0
+  "SchemaVersion": 1,
+  "AlbedoTexture": "game://materials/water_showcase/maps.glb/tex_9_albedo",
+  "CustomShader": "game://shaders/water_showcase/WetStone.slang",
+  "CustomTexture": "game://materials/water_showcase/moss.png",
+  "Metallic": 0.0,
+  "NormalTexture": "game://materials/water_showcase/maps.glb/tex_10_normal",
+  "OrmTexture": "game://materials/water_showcase/maps.glb/orm_mat_3",
+  "Roughness": 1.0
 }

@@ -47,7 +47,7 @@ struct PrimitiveYard {
     world::EntityId Spawn(const core::Json& Params) {
         const core::Result<core::Json> Spawned = Dispatcher.InvokeMethod("entity_spawn", Params);
         const core::Json Entity = test::ValueOf(Spawned);
-        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(Entity.StringOr("uuid")));
+        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(Entity.StringOr("Uuid")));
         return Engine.GetWorld().FindEntityByUuid(Id);
     }
 };
@@ -83,7 +83,7 @@ struct PrimitiveYard {
 void CheckCollidesWhereDrawn(PrimitiveYard& Yard, std::string_view MeshAssetPath, const core::Vec3& Scale) {
     INFO(MeshAssetPath << " scale " << Scale.x << ", " << Scale.y << ", " << Scale.z);
     const world::EntityId Entity = Yard.Spawn(
-        {{"primitive", MeshAssetPath}, {"components", {{"Transform", {{"scale", {Scale.x, Scale.y, Scale.z}}}}}}}
+        {{"Primitive", MeshAssetPath}, {"Components", {{"Transform", {{"Scale", {Scale.x, Scale.y, Scale.z}}}}}}}
     );
     REQUIRE(Yard.Engine.GetWorld().IsAlive(Entity));
     REQUIRE(Yard.Engine.StepFrames(1) == 1u);
@@ -148,7 +148,7 @@ TEST_CASE("entity_spawn primitive takes the caller's component fields", "[agent]
 
     SECTION("a field of its Collider changes and the shape stays") {
         const world::EntityId Entity = Yard.Spawn(
-            {{"primitive", asset::BuiltinConeMeshPath}, {"components", {{"Collider", {{"surface", "Metal"}}}}}}
+            {{"Primitive", asset::BuiltinConeMeshPath}, {"Components", {{"Collider", {{"Surface", "Metal"}}}}}}
         );
         const auto& Collider = World.Get<physics::ColliderComponent>(Entity);
         CHECK(Collider.Surface == physics::SurfaceType::Metal);
@@ -156,18 +156,18 @@ TEST_CASE("entity_spawn primitive takes the caller's component fields", "[agent]
         CHECK(Collider.MeshAssetPath.GetPath() == asset::BuiltinConeMeshPath);
     }
     SECTION("an entity with a parent gets the mesh only, because a Collider needs an entity without one") {
-        const world::EntityId Parent = Yard.Spawn({{"components", {{"Transform", core::Json::MakeObject()}}}});
+        const world::EntityId Parent = Yard.Spawn({{"Components", {{"Transform", core::Json::MakeObject()}}}});
         const world::EntityId Part = Yard.Spawn(
-            {{"primitive", asset::BuiltinSphereMeshPath},
-             {"components",
-              {{"Transform", core::Json::MakeObject()}, {"ChildOf", {{"parent", World.GetUuid(Parent).ToString()}}}}}}
+            {{"Primitive", asset::BuiltinSphereMeshPath},
+             {"Components",
+              {{"Transform", core::Json::MakeObject()}, {"ChildOf", {{"Parent", World.GetUuid(Parent).ToString()}}}}}}
         );
         CHECK(World.Get<world::MeshComponent>(Part).MeshAssetPath.GetPath() == asset::BuiltinSphereMeshPath);
         CHECK_FALSE(World.Has<physics::ColliderComponent>(Part));
     }
     SECTION("an unknown primitive is refused with the ones that exist") {
         const core::Result<core::Json> Refused =
-            Yard.Dispatcher.InvokeMethod("entity_spawn", {{"primitive", "engine://primitives/torus"}});
+            Yard.Dispatcher.InvokeMethod("entity_spawn", {{"Primitive", "engine://primitives/torus"}});
         REQUIRE_FALSE(Refused);
         CHECK(Refused.error().Message.contains(asset::BuiltinCapsuleMeshPath));
     }

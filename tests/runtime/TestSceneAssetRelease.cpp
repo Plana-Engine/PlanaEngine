@@ -32,15 +32,15 @@ struct ResidentAssets {
 ResidentAssets CountResidentAssets(runtime::Runtime& Engine) {
     const core::Json Cpu = Engine.GetAssetManager().Inspect();
     const core::Json Gpu = Engine.TryGetRenderer()->GetGpuAssetCache().Inspect();
-    REQUIRE(Cpu["alive_meshes"].IsNumber());
-    REQUIRE(Cpu["alive_textures"].IsNumber());
-    REQUIRE(Gpu["cached_meshes"].IsNumber());
-    REQUIRE(Gpu["cached_textures"].IsNumber());
+    REQUIRE(Cpu["AliveMeshes"].IsNumber());
+    REQUIRE(Cpu["AliveTextures"].IsNumber());
+    REQUIRE(Gpu["CachedMeshes"].IsNumber());
+    REQUIRE(Gpu["CachedTextures"].IsNumber());
     return ResidentAssets{
-        .CpuMeshes = Cpu["alive_meshes"].AsU64().value_or(0),
-        .CpuTextures = Cpu["alive_textures"].AsU64().value_or(0),
-        .GpuMeshes = Gpu["cached_meshes"].AsU64().value_or(0),
-        .GpuTextures = Gpu["cached_textures"].AsU64().value_or(0),
+        .CpuMeshes = Cpu["AliveMeshes"].AsU64().value_or(0),
+        .CpuTextures = Cpu["AliveTextures"].AsU64().value_or(0),
+        .GpuMeshes = Gpu["CachedMeshes"].AsU64().value_or(0),
+        .GpuTextures = Gpu["CachedTextures"].AsU64().value_or(0),
     };
 }
 

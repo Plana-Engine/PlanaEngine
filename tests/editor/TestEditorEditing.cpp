@@ -38,19 +38,19 @@ constexpr const char* CrateUuid = "018f3a10-0000-4000-8000-0000000000b4";
     if (!All.Contains("Transform")) {
         All["Transform"] = core::Json::MakeObject();
     }
-    return {{"uuid", Uuid}, {"name", Name}, {"components", All}};
+    return {{"Uuid", Uuid}, {"Name", Name}, {"Components", All}};
 }
 
 // The Outliner lists them in this order: group, child under it, lamp, crate.
 [[nodiscard]] core::Json MakeRoom() {
     return {
-        {"schema_version", 5},
-        {"scene_name", "yard"},
-        {"entities",
+        {"SchemaVersion", 5},
+        {"SceneName", "yard"},
+        {"Entities",
          {MakeEntity(GroupUuid, "group", core::Json::MakeObject()),
-          MakeEntity(ChildUuid, "child", {{"ChildOf", {{"parent", GroupUuid}}}}),
+          MakeEntity(ChildUuid, "child", {{"ChildOf", {{"Parent", GroupUuid}}}}),
           MakeEntity(LampUuid, "lamp", {{"PointLight", core::Json::MakeObject()}}),
-          MakeEntity(CrateUuid, "crate", {{"Mesh", {{"mesh_asset_path", "engine://primitives/box"}}}})}},
+          MakeEntity(CrateUuid, "crate", {{"Mesh", {{"MeshAssetPath", "engine://primitives/box"}}}})}},
     };
 }
 
@@ -191,7 +191,7 @@ TEST_CASE("plana::editor Rename keeps to its entity and takes no blank or unchan
     CHECK(NameOf(Test, Test.Yard.Find(CrateUuid)) == "crate");
     CHECK(NameOf(Test, Test.Yard.Find(LampUuid)).ends_with("beacon"));
 
-    CHECK_FALSE(Test.Yard.Try("entity_patch", {{"uuid", LampUuid}, {"set_name", "   "}}).has_value());
+    CHECK_FALSE(Test.Yard.Try("entity_patch", {{"Uuid", LampUuid}, {"SetName", "   "}}).has_value());
 }
 
 TEST_CASE("plana::editor what Create makes has its own name and a useful place", "[editor][shell]") {
@@ -233,7 +233,7 @@ TEST_CASE("plana::editor what Create makes has its own name and a useful place",
 TEST_CASE("plana::editor a second camera does not take the game's view", "[editor][shell]") {
     core::Json Room = MakeRoom();
     constexpr const char* CameraUuid = "018f3a10-0000-4000-8000-0000000000b5";
-    Room["entities"].PushBack(MakeEntity(CameraUuid, "eye", {{"Camera", core::Json::MakeObject()}}));
+    Room["Entities"].PushBack(MakeEntity(CameraUuid, "eye", {{"Camera", core::Json::MakeObject()}}));
     YardShell Test(Room);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor editing test");
@@ -248,8 +248,8 @@ TEST_CASE("plana::editor a second camera does not take the game's view", "[edito
 
 TEST_CASE("plana::editor the eye tells what hides an entity and brings its own value back", "[editor][shell]") {
     core::Json Room = MakeRoom();
-    Room["entities"].PushBack(
-        MakeEntity("018f3a10-0000-4000-8000-0000000000b6", "shown", {{"Visibility", {{"value", "Visible"}}}})
+    Room["Entities"].PushBack(
+        MakeEntity("018f3a10-0000-4000-8000-0000000000b6", "shown", {{"Visibility", {{"Value", "Visible"}}}})
     );
     YardShell Test(Room);
     if (!Test.Started) {
@@ -325,7 +325,7 @@ TEST_CASE("plana::editor a file name typed without a folder or ending is complet
     Test.Step(1);
     Test.Type("big_crate");
     Test.Submit();
-    CHECK(Test.Yard.ReadText("game://prefabs/big_crate.prefab.json").contains("entities"));
+    CHECK(Test.Yard.ReadText("game://prefabs/big_crate.prefab.json").contains("Entities"));
     CHECK(Says(Test, "game://prefabs/big_crate.prefab.json"));
 }
 
@@ -400,7 +400,7 @@ TEST_CASE("plana::editor a clipboard without entities is not pasted", "[editor][
     }
     OpenGroupRow(Test);
     const usize Before = Test.CountEntities();
-    for (const char* const Text : {"a sentence", "5", "{}", R"({"entities": 5})"}) {
+    for (const char* const Text : {"a sentence", "5", "{}", R"({"Entities": 5})"}) {
         CAPTURE(Text);
         Test.Yard.GetEngine().GetPlatform().SetClipboardText(Text);
         Test.Press(KeyCode::KeyV, {KeyCode::LeftControl});
@@ -437,17 +437,17 @@ namespace {
 
 // A slab whose top is at half a metre, a crate three metres up and an outfit part that follows the crate.
 [[nodiscard]] core::Json MakeCrateYard() {
-    const core::Json Box{{"mesh_asset_path", "engine://primitives/box"}};
+    const core::Json Box{{"MeshAssetPath", "engine://primitives/box"}};
     return {
-        {"schema_version", 5},
-        {"scene_name", "yard"},
-        {"entities",
-         {MakeEntity(GroupUuid, "slab", {{"Transform", {{"scale", {10.0, 1.0, 10.0}}}}, {"Mesh", Box}}),
-          MakeEntity(CrateUuid, "crate", {{"Transform", {{"position", {1.0, 3.0, 0.0}}}}, {"Mesh", Box}}),
+        {"SchemaVersion", 5},
+        {"SceneName", "yard"},
+        {"Entities",
+         {MakeEntity(GroupUuid, "slab", {{"Transform", {{"Scale", {10.0, 1.0, 10.0}}}}, {"Mesh", Box}}),
+          MakeEntity(CrateUuid, "crate", {{"Transform", {{"Position", {1.0, 3.0, 0.0}}}}, {"Mesh", Box}}),
           MakeEntity(
               LampUuid,
               "lamp",
-              {{"Mesh", Box}, {"SkinnedMesh", core::Json::MakeObject()}, {"LeaderPose", {{"leader", CrateUuid}}}}
+              {{"Mesh", Box}, {"SkinnedMesh", core::Json::MakeObject()}, {"LeaderPose", {{"Leader", CrateUuid}}}}
           )}},
     };
 }

@@ -46,11 +46,11 @@ struct MotionFeatureJoints {
 };
 
 struct MotionPlaybackVariant {
-    f32 TimeScale = 1.0f;
-    f32 SpeedScale = 1.0f;
+    f32 PlaybackScale = 1.0f;
+    f32 TravelSpeedScale = 1.0f;
 
     [[nodiscard]] f32 StrideScale() const noexcept {
-        return SpeedScale / TimeScale;
+        return TravelSpeedScale / PlaybackScale;
     }
     bool operator==(const MotionPlaybackVariant&) const = default;
 };
@@ -239,7 +239,7 @@ struct MotionGaitQuery {
     bool FlightAlsoRuns = false;
     f32 MinRemainingSec = 0.0f;
     std::optional<MotionActivity> Phase;
-    f32 PhaseMismatchCost = 0.0f;
+    f32 ActivityMismatchCost = 0.0f;
     std::span<const u8> ExcludedSources;
     std::optional<MotionGoal> Goal;
     MotionArrivalRules Arrival{};

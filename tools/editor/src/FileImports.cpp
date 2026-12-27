@@ -149,8 +149,8 @@ void FileImports::Update() {
         return;
     }
     const core::Json& Imported = **Done;
-    const std::string Asset = Imported.StringOr("asset");
-    const std::string Prefab = Imported.StringOr("prefab");
+    const std::string Asset = Imported.StringOr("Asset");
+    const std::string Prefab = Imported.StringOr("Prefab");
     Editor.ShowStatus(
         Prefab.empty() ? Editor.Translate("editor.status.imported", {{"path", Asset}})
                        : Editor.Translate("editor.status.imported_prefab", {{"path", Asset}, {"prefab", Prefab}})

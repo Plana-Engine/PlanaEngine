@@ -37,9 +37,9 @@ void ReadManifestAssets(
             Assets.ReadObject(Key, [&Asset](core::JsonObjectReader& Entry) {
                 std::string ContentHash;
                 std::string Kind;
-                Entry.ReadRequired("cooked_path", Asset.CookedPath);
-                Entry.Read("content_hash", ContentHash);
-                Entry.Read("kind", Kind);
+                Entry.ReadRequired("CookedPath", Asset.CookedPath);
+                Entry.Read("ContentHash", ContentHash);
+                Entry.Read("Kind", Kind);
                 Asset.Kind = core::EnumFromName<AssetKind>(Kind).value_or(AssetKind::Unknown);
             });
         } else {
@@ -53,15 +53,15 @@ void ReadManifestAssets(
 }
 
 void ReadManifestModelNode(core::JsonObjectReader& Reader, CookedModelNodeDescription& Out) {
-    Reader.Read("name", Out.Name);
-    Reader.Read("mesh", Out.MeshLogicalPath);
-    Reader.Read("skeleton", Out.SkeletonLogicalPath);
-    Reader.Read("materials", Out.MaterialSlotPaths);
+    Reader.Read("Name", Out.Name);
+    Reader.Read("Mesh", Out.MeshLogicalPath);
+    Reader.Read("Skeleton", Out.SkeletonLogicalPath);
+    Reader.Read("Materials", Out.MaterialSlotPaths);
     std::optional<std::vector<f32>> Matrix;
-    Reader.Read("matrix", Matrix);
+    Reader.Read("Matrix", Matrix);
     if (Matrix) {
         if (Matrix->size() != 16u) {
-            Reader.Fail("matrix", "must hold 16 numbers (column-major 4x4)");
+            Reader.Fail("Matrix", "must hold 16 numbers (column-major 4x4)");
             return;
         }
         for (usize Index = 0; Index < 16u; ++Index) {
@@ -75,10 +75,10 @@ void ReadManifestModels(core::JsonObjectReader& Models, std::unordered_map<std::
     for (const std::string& ModelKey : Models.Keys()) {
         CookedModelEntry Entry{};
         Models.ReadObject(ModelKey, [&Entry](core::JsonObjectReader& Model) {
-            Model.Read("skeleton", Entry.SkeletonLogicalPath);
-            Model.Read("avatar", Entry.AvatarLogicalPath);
-            Model.Read("animations", Entry.AnimationLogicalPaths);
-            Model.ReadRequiredArray("nodes", Entry.Nodes, ReadManifestModelNode);
+            Model.Read("Skeleton", Entry.SkeletonLogicalPath);
+            Model.Read("Avatar", Entry.AvatarLogicalPath);
+            Model.Read("Animations", Entry.AnimationLogicalPaths);
+            Model.ReadRequiredArray("Nodes", Entry.Nodes, ReadManifestModelNode);
         });
         Entry.SourceLogicalPath = CheckAssetKey(ModelKey);
         Entry.SkeletonLogicalPath = CheckAssetKey(Entry.SkeletonLogicalPath);
@@ -134,12 +134,12 @@ core::Result<AssetManifest> ReadAssetManifest(
     }
     core::JsonObjectReader Reader(*Root, "asset manifest");
     u32 SchemaVersion = 0;
-    Reader.Read("schema_version", SchemaVersion);
+    Reader.Read("SchemaVersion", SchemaVersion);
     if (!Reader.HasError() && SchemaVersion != AssetManifestSchemaVersion) {
         return core::Fail(
             core::ErrorCode::Unsupported,
             std::format(
-                "asset manifest '{}' is schema_version {} (expected {}); build again to recook the assets",
+                "asset manifest '{}' is SchemaVersion {} (expected {}); build again to recook the assets",
                 ManifestLogicalPath,
                 SchemaVersion,
                 AssetManifestSchemaVersion
@@ -148,10 +148,10 @@ core::Result<AssetManifest> ReadAssetManifest(
     }
 
     AssetManifest Manifest;
-    Reader.ReadObject("assets", [&Manifest, ManifestLogicalPath](core::JsonObjectReader& Assets) {
+    Reader.ReadObject("Assets", [&Manifest, ManifestLogicalPath](core::JsonObjectReader& Assets) {
         ReadManifestAssets(Assets, ManifestRootOf(ManifestLogicalPath), Manifest.AssetsByKey);
     });
-    Reader.ReadObject("models", [&Manifest](core::JsonObjectReader& Models) {
+    Reader.ReadObject("Models", [&Manifest](core::JsonObjectReader& Models) {
         ReadManifestModels(Models, Manifest.ModelsByKey);
     });
     if (const core::Result<void> Read = Reader.Finish(); !Read) {

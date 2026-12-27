@@ -1,57 +1,57 @@
 {
-  "schema_version": 5,
-  "required_game_module": "first_person_sample",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "first_person_sample",
+  "Entities": [
     {
-      "name": "FirstPersonCharacter",
-      "components": {
+      "Name": "FirstPersonCharacter",
+      "Components": {
         "Animator": {},
         "CharacterController": {},
         "CharacterMoveInput": {},
         "Mesh": {},
         "Transform": {},
         "AnimationGraphPlayer": {
-          "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
+          "Graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         },
         "WeaponHolder": {
-          "equipped": "Gun"
+          "Equipped": "Gun"
         }
       }
     },
     {
-      "name": "Body",
-      "components": {
+      "Name": "Body",
+      "Components": {
         "Transform": {},
         "Visibility": {},
         "ChildOf": {
-          "parent": "FirstPersonCharacter"
+          "Parent": "FirstPersonCharacter"
         },
         "LeaderPose": {
-          "leader": "FirstPersonCharacter"
+          "Leader": "FirstPersonCharacter"
         },
         "Mesh": {
-          "mesh_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
+          "MeshAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/mesh_0"
         },
         "SkinnedMesh": {
-          "avatar_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
-          "skeleton_asset_path": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
+          "AvatarAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/avatar",
+          "SkeletonAssetPath": "engine://models/ual_mannequin/ual_mannequin.glb/skeleton"
         }
       }
     },
     {
-      "name": "Gun",
-      "components": {
+      "Name": "Gun",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "FirstPersonCharacter"
+          "Parent": "FirstPersonCharacter"
         },
         "ProjectileLauncher": {
-          "first_person_model": "game://prefabs/first_person_gun.prefab.json",
-          "impact_effect": "game://prefabs/impact_debris.prefab.json"
+          "FirstPersonModel": "game://prefabs/first_person_gun.prefab.json",
+          "ImpactEffect": "game://prefabs/impact_debris.prefab.json"
         }
       }
     }

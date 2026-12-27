@@ -23,14 +23,14 @@ except ImportError as missing:
 
 HZ = 60.0
 CONTROLLER = {
-    "walk_speed_mps": 1.25,
-    "sprint_speed_mps": 4.0,
-    "ground_acceleration_mps2": 3.0,
-    "ground_full_speed_sec": 0.0,
-    "ground_deceleration_mps2": 3.0,
-    "turn_speed_deg_per_sec": 270.0,
-    "ground_turn_friction_per_sec": 3.0,
-    "face_before_accelerating": True,
+    "WalkSpeedMps": 1.25,
+    "SprintSpeedMps": 4.0,
+    "GroundAccelerationMps2": 3.0,
+    "GroundFullSpeedSec": 0.0,
+    "GroundDecelerationMps2": 3.0,
+    "TurnSpeedDegPerSec": 270.0,
+    "GroundTurnFrictionPerSec": 3.0,
+    "FaceBeforeAccelerating": True,
 }
 
 
@@ -62,18 +62,18 @@ def write_trace(path, bones, name="walk"):
     names = list(bones)
     ticks = len(bones["Hips"])
     scenario = {
-        "name": name,
-        "start_stand_ticks": 0,
-        "action_tick": 10,
-        "animation": [name] * ticks,
-        "grounded": [True] * ticks,
-        "clip": [0] * ticks,
-        "search_cost": [0.0] * ticks,
-        "capsule_m": (bones["Hips"] * [1.0, 0.0, 1.0]).ravel().tolist(),
-        "bones_m": np.stack([bones[name] for name in names], axis=1).ravel().tolist(),
+        "Name": name,
+        "StartStandTicks": 0,
+        "ActionTick": 10,
+        "Animation": [name] * ticks,
+        "Grounded": [True] * ticks,
+        "Clip": [0] * ticks,
+        "SearchCost": [0.0] * ticks,
+        "CapsuleM": (bones["Hips"] * [1.0, 0.0, 1.0]).ravel().tolist(),
+        "BonesM": np.stack([bones[name] for name in names], axis=1).ravel().tolist(),
     }
     with open(path, "w", encoding="utf-8") as handle:
-        json.dump({"tick_sec": 1.0 / HZ, "bones": names, "controller": CONTROLLER, "scenarios": [scenario]}, handle)
+        json.dump({"TickSec": 1.0 / HZ, "Bones": names, "Controller": CONTROLLER, "Scenarios": [scenario]}, handle)
 
 
 class MotionJudgeTest(unittest.TestCase):

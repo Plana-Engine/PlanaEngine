@@ -113,9 +113,9 @@ TEST_CASE(
     }));
 
     const std::filesystem::path Path = plana::test::MakeUniqueTemporaryPath("ai_chat_agents", ".json");
-    std::ofstream(Path) << R"json({"agents": [
-        {"id": "codex", "display_name": "Codex (local build)", "commands": [["node", "codex.js", "--acp"]]},
-        {"id": "my_agent", "commands": [["my-agent", "--acp"]], "registry_id": "my-acp", "preferred_mode_ids": ["auto"]}
+    std::ofstream(Path) << R"json({"Agents": [
+        {"Id": "codex", "DisplayName": "Codex (local build)", "Commands": [["node", "codex.js", "--acp"]]},
+        {"Id": "my_agent", "Commands": [["my-agent", "--acp"]], "RegistryId": "my-acp", "PreferredModeIds": ["auto"]}
     ]})json";
     plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> Loaded =
         plana::agent::LoadAiChatAgents(Path.string());
@@ -131,18 +131,18 @@ TEST_CASE(
     CHECK(Agents[3].RegistryId == "my-acp");
     CHECK(Agents[3].PreferredModeIds == std::vector<std::string>{"auto"});
 
-    std::ofstream(Path) << R"({"agents": [{"id": "no_command"}]})";
+    std::ofstream(Path) << R"({"Agents": [{"Id": "no_command"}]})";
     const plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> Malformed =
         plana::agent::LoadAiChatAgents(Path.string());
     REQUIRE_FALSE(Malformed);
     CHECK(Malformed.error().Code == plana::core::ErrorCode::InvalidData);
     CHECK(Malformed.error().Message.find(Path.string()) != std::string::npos);
-    CHECK(Malformed.error().Message.find("commands") != std::string::npos);
-    std::ofstream(Path) << R"({"agents": 5})";
+    CHECK(Malformed.error().Message.find("Commands") != std::string::npos);
+    std::ofstream(Path) << R"({"Agents": 5})";
     const plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> NoArray =
         plana::agent::LoadAiChatAgents(Path.string());
     REQUIRE_FALSE(NoArray);
-    CHECK(NoArray.error().Message.find("needs an \"agents\" array") != std::string::npos);
+    CHECK(NoArray.error().Message.find("needs an \"Agents\" array") != std::string::npos);
     std::filesystem::remove(Path);
 
     const plana::core::Result<std::vector<plana::agent::AiChatAgentConfig>> Missing =
@@ -321,7 +321,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolCall).size() == 1u);
     CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolCall)[0].Text == "engine: world_query");
     REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolResult).size() == 1u);
-    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolResult)[0].Detail == R"({"entity_count": 3})");
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolResult)[0].Detail == R"({"EntityCount": 3})");
 
     Session.Send("show setup");
     REQUIRE(PollUntil(Session, [&] {

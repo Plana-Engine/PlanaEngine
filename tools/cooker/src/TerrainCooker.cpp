@@ -108,9 +108,9 @@ core::Result<TerrainDescription> ParseTerrainDescription(std::string_view JsonTe
     }
     TerrainDescription Description{};
     core::JsonObjectReader Reader(*Root, "terrain");
-    Reader.ReadRequired("cell_size_m", Description.CellSizeM);
-    Reader.ReadRequired("lowest_m", Description.LowestM);
-    Reader.ReadRequired("highest_m", Description.HighestM);
+    Reader.ReadRequired("CellSizeM", Description.CellSizeM);
+    Reader.ReadRequired("LowestM", Description.LowestM);
+    Reader.ReadRequired("HighestM", Description.HighestM);
     if (const core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(Read.error());
     }

@@ -1,197 +1,197 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "poster_schedule_page",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "poster_schedule_page",
+  "Entities": [
     {
-      "name": "PosterSchedulePage",
-      "components": {
+      "Name": "PosterSchedulePage",
+      "Components": {
         "Transform": {},
         "Camera": {
-          "is_active": false
+          "IsActive": false
         },
         "Exposure": {
-          "ev100": 3.2
+          "Ev100": 3.2
         },
         "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity_scale": 0.06,
-          "color_grading_enabled": true,
-          "screen_effects_film_grain_strength": 0.03,
-          "screen_effects_vignette_strength": 0.35
+          "Ao.Enabled": true,
+          "Bloom.Enabled": true,
+          "Bloom.IntensityScale": 0.06,
+          "ColorGrading.Enabled": true,
+          "ScreenEffects.FilmGrainStrength": 0.03,
+          "ScreenEffects.VignetteStrength": 0.35
         },
         "Projection": {
-          "far_plane_m": 50.0,
-          "fov_y_deg": 25.0,
-          "near_plane_m": 0.02
+          "FarPlaneM": 50.0,
+          "FovYDeg": 25.0,
+          "NearPlaneM": 0.02
         },
         "UiPage": {
-          "order": 3,
-          "screen": "game://ui/ui_showcase/poster_schedule.ui.json",
-          "style": "poster",
-          "title": "schedule"
+          "Order": 3,
+          "Screen": "game://ui/ui_showcase/poster_schedule.ui.json",
+          "Style": "poster",
+          "Title": "schedule"
         }
       }
     },
     {
-      "name": "ScheduleBoard",
-      "components": {
+      "Name": "ScheduleBoard",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterSchedulePage"
+          "Parent": "PosterSchedulePage"
         },
         "ScheduleBoard": {
-          "events": ["dragon_hunt", "arena", "supply_drop", "guild_war", "meteor_shower", "bounty", "world_boss"],
-          "flap_sec": 0.09,
-          "remarks": ["planned", "open", "soon", "delayed", "full"],
-          "row_delay_sec": 0.22,
-          "rows": 6,
-          "stay_sec": 7.0
+          "Events": ["dragon_hunt", "arena", "supply_drop", "guild_war", "meteor_shower", "bounty", "world_boss"],
+          "FlapSec": 0.09,
+          "Remarks": ["planned", "open", "soon", "delayed", "full"],
+          "RowDelaySec": 0.22,
+          "Rows": 6,
+          "StaySec": 7.0
         }
       }
     },
     {
-      "name": "Event0640",
-      "components": {
+      "Name": "Event0640",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterSchedulePage"
+          "Parent": "PosterSchedulePage"
         },
         "ScheduledEvent": {
-          "channel": 1,
-          "event": "world_boss",
-          "order": 0,
-          "remark": "soon",
-          "time": "0640"
+          "Channel": 1,
+          "Event": "world_boss",
+          "Order": 0,
+          "Remark": "soon",
+          "Time": "0640"
         }
       }
     },
     {
-      "name": "Event0715",
-      "components": {
+      "Name": "Event0715",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterSchedulePage"
+          "Parent": "PosterSchedulePage"
         },
         "ScheduledEvent": {
-          "channel": 3,
-          "event": "dragon_hunt",
-          "order": 1,
-          "remark": "open",
-          "time": "0715"
+          "Channel": 3,
+          "Event": "dragon_hunt",
+          "Order": 1,
+          "Remark": "open",
+          "Time": "0715"
         }
       }
     },
     {
-      "name": "Event0750",
-      "components": {
+      "Name": "Event0750",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterSchedulePage"
+          "Parent": "PosterSchedulePage"
         },
         "ScheduledEvent": {
-          "channel": 2,
-          "event": "arena",
-          "order": 2,
-          "remark": "planned",
-          "time": "0750"
+          "Channel": 2,
+          "Event": "arena",
+          "Order": 2,
+          "Remark": "planned",
+          "Time": "0750"
         }
       }
     },
     {
-      "name": "Event0830",
-      "components": {
+      "Name": "Event0830",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterSchedulePage"
+          "Parent": "PosterSchedulePage"
         },
         "ScheduledEvent": {
-          "channel": 5,
-          "event": "supply_drop",
-          "order": 3,
-          "remark": "planned",
-          "time": "0830"
+          "Channel": 5,
+          "Event": "supply_drop",
+          "Order": 3,
+          "Remark": "planned",
+          "Time": "0830"
         }
       }
     },
     {
-      "name": "Event0905",
-      "components": {
+      "Name": "Event0905",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterSchedulePage"
+          "Parent": "PosterSchedulePage"
         },
         "ScheduledEvent": {
-          "channel": 1,
-          "event": "guild_war",
-          "order": 4,
-          "remark": "delayed",
-          "time": "0905"
+          "Channel": 1,
+          "Event": "guild_war",
+          "Order": 4,
+          "Remark": "delayed",
+          "Time": "0905"
         }
       }
     },
     {
-      "name": "Event0940",
-      "components": {
+      "Name": "Event0940",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterSchedulePage"
+          "Parent": "PosterSchedulePage"
         },
         "ScheduledEvent": {
-          "channel": 4,
-          "event": "meteor_shower",
-          "order": 5,
-          "remark": "planned",
-          "time": "0940"
+          "Channel": 4,
+          "Event": "meteor_shower",
+          "Order": 5,
+          "Remark": "planned",
+          "Time": "0940"
         }
       }
     },
     {
-      "name": "Event1020",
-      "components": {
+      "Name": "Event1020",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterSchedulePage"
+          "Parent": "PosterSchedulePage"
         },
         "ScheduledEvent": {
-          "channel": 2,
-          "event": "bounty",
-          "order": 6,
-          "remark": "full",
-          "time": "1020"
+          "Channel": 2,
+          "Event": "bounty",
+          "Order": 6,
+          "Remark": "full",
+          "Time": "1020"
         }
       }
     },
     {
-      "name": "Event1115",
-      "components": {
+      "Name": "Event1115",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterSchedulePage"
+          "Parent": "PosterSchedulePage"
         },
         "ScheduledEvent": {
-          "channel": 3,
-          "event": "dragon_hunt",
-          "order": 7,
-          "remark": "planned",
-          "time": "1115"
+          "Channel": 3,
+          "Event": "dragon_hunt",
+          "Order": 7,
+          "Remark": "planned",
+          "Time": "1115"
         }
       }
     },
     {
-      "name": "Event1240",
-      "components": {
+      "Name": "Event1240",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterSchedulePage"
+          "Parent": "PosterSchedulePage"
         },
         "ScheduledEvent": {
-          "channel": 5,
-          "event": "supply_drop",
-          "order": 8,
-          "remark": "planned",
-          "time": "1240"
+          "Channel": 5,
+          "Event": "supply_drop",
+          "Order": 8,
+          "Remark": "planned",
+          "Time": "1240"
         }
       }
     }

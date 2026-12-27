@@ -1,22 +1,22 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "explosion_day_and_night",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "explosion_day_and_night",
+  "Entities": [
     {
-      "name": "DayAndNight",
-      "components": {
+      "Name": "DayAndNight",
+      "Components": {
         "Transform": {},
         "LevelVariants": {
-          "screen": "game://ui/level_variants/bar.ui.json",
-          "variants": [
+          "Screen": "game://ui/level_variants/bar.ui.json",
+          "Variants": [
             {
-              "scene": "game://scenes/explosion.scene.json",
-              "title_key": "variant.day"
+              "Scene": "game://scenes/explosion.scene.json",
+              "TitleKey": "variant.day"
             },
             {
-              "scene": "game://scenes/explosion/night.scene.json",
-              "title_key": "variant.night"
+              "Scene": "game://scenes/explosion/night.scene.json",
+              "TitleKey": "variant.night"
             }
           ]
         }

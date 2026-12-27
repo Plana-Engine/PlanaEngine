@@ -37,7 +37,7 @@ struct MoverRun {
     }
 
     [[nodiscard]] u64 GetTicks() {
-        return Engine.Inspect()["stats"]["sim_ticks_executed"].AsU64().value_or(0);
+        return Engine.Inspect()["Stats"]["SimTicksExecuted"].AsU64().value_or(0);
     }
 
     void StepTicks(u64 Ticks) {
@@ -90,7 +90,7 @@ TEST_CASE("A kinematic mover moves to an offset from its rest pose and back, say
         Catch::Approx(0.0f).margin(1e-4)
     );
 
-    REQUIRE(WorldRef.SendRequestJson("MoverMoveRequest", {{"mover", WorldRef.GetUuid(Run.Door).ToString()}}));
+    REQUIRE(WorldRef.SendRequestJson("MoverMoveRequest", {{"Mover", WorldRef.GetUuid(Run.Door).ToString()}}));
     Run.StepTicks(15);
     CHECK(Run.GetTransform().Position.Y == Catch::Approx(0.0).margin(1e-6));
     CHECK(glm::abs(Run.GetTransform().Rotation.w) == Catch::Approx(1.0f));

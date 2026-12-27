@@ -1,52 +1,52 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "document_settings_page",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "document_settings_page",
+  "Entities": [
     {
-      "name": "DocumentSettingsPage",
-      "components": {
+      "Name": "DocumentSettingsPage",
+      "Components": {
         "Transform": {},
         "Camera": {
-          "is_active": false
+          "IsActive": false
         },
         "Exposure": {
-          "ev100": 3.0
+          "Ev100": 3.0
         },
         "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity_scale": 0.06,
-          "color_grading_enabled": true,
-          "screen_effects_film_grain_strength": 0.03,
-          "screen_effects_vignette_strength": 0.35
+          "Ao.Enabled": true,
+          "Bloom.Enabled": true,
+          "Bloom.IntensityScale": 0.06,
+          "ColorGrading.Enabled": true,
+          "ScreenEffects.FilmGrainStrength": 0.03,
+          "ScreenEffects.VignetteStrength": 0.35
         },
         "Projection": {
-          "far_plane_m": 50.0,
-          "fov_y_deg": 27.0,
-          "near_plane_m": 0.02
+          "FarPlaneM": 50.0,
+          "FovYDeg": 27.0,
+          "NearPlaneM": 0.02
         },
         "UiPage": {
-          "order": 7,
-          "screen": "game://ui/ui_showcase/document_settings.ui.json",
-          "style": "document",
-          "title": "settings"
+          "Order": 7,
+          "Screen": "game://ui/ui_showcase/document_settings.ui.json",
+          "Style": "document",
+          "Title": "settings"
         }
       }
     },
     {
-      "name": "SettingsForm",
-      "components": {
+      "Name": "SettingsForm",
+      "Components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "DocumentSettingsPage"
+          "Parent": "DocumentSettingsPage"
         },
         "SettingsForm": {
-          "effects": 80.0,
-          "invert_look": false,
-          "music": 60.0,
-          "player_name": "하루",
-          "subtitles": true
+          "Effects": 80.0,
+          "InvertLook": false,
+          "Music": 60.0,
+          "PlayerName": "하루",
+          "Subtitles": true
         }
       }
     }

@@ -28,7 +28,7 @@ const core::TypeDescriptor& EntityTargetParams::DescribeType() {
 
 core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorld, std::string_view NameOrUuid) {
     if (NameOrUuid.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "'uuid' is empty; give the entity's uuid or name");
+        return core::Fail(core::ErrorCode::InvalidData, "'Uuid' is empty; give the entity's uuid or name");
     }
     const core::Result<core::Uuid> Id = ResolveEntityLink(TargetWorld, NameOrUuid);
     if (!Id) {
@@ -77,7 +77,7 @@ core::Result<std::string> ResolveParticleEffectPath(const runtime::Runtime& Engi
     if (Resolved.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "'path' of the .particle.json effect is required while no effect is open by itself (scene_load opens one)"
+            "'Path' of the .particle.json effect is required while no effect is open by itself (scene_load opens one)"
         );
     }
     return Resolved;

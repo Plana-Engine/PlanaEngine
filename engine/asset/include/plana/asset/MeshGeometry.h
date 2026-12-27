@@ -16,7 +16,7 @@ struct MeshGeometry {
     std::vector<u32> Indices;
 };
 
-// The path names a built-in shape, a mesh or a whole model, like Mesh.mesh_asset_path; only a built-in shape works
+// The path names a built-in shape, a mesh or a whole model, like Mesh.MeshAssetPath; only a built-in shape works
 // without Assets. Loads what is not loaded yet. Without positions when it could not be loaded.
 [[nodiscard]] MeshGeometry LoadMeshGeometry(AssetManager* Assets, const std::string& MeshAssetPath);
 

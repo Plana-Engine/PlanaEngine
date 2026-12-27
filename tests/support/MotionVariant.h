@@ -50,29 +50,29 @@ struct MotionVariant {
     MotionVariant Parsed;
     Parsed.Id = std::move(Id);
     core::JsonObjectReader Reader(Root, Parsed.Id);
-    Reader.ReadRequired("title", Parsed.Title);
-    Reader.Read("player_components", Parsed.PlayerComponents);
-    Reader.Read("flat_only", Parsed.FlatOnly);
-    Reader.ReadArray("tuning_patches", Parsed.TuningPatches, [](core::JsonObjectReader& Item, MotionTuningPatch& Out) {
-        Item.ReadRequired("domain", Out.Domain);
-        Item.Read("fields", Out.Fields);
+    Reader.ReadRequired("Title", Parsed.Title);
+    Reader.Read("PlayerComponents", Parsed.PlayerComponents);
+    Reader.Read("FlatOnly", Parsed.FlatOnly);
+    Reader.ReadArray("TuningPatches", Parsed.TuningPatches, [](core::JsonObjectReader& Item, MotionTuningPatch& Out) {
+        Item.ReadRequired("Domain", Out.Domain);
+        Item.Read("Fields", Out.Fields);
     });
-    Reader.Read("graph_patch", Parsed.GraphPatch);
+    Reader.Read("GraphPatch", Parsed.GraphPatch);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         OutError = std::move(Read).error().Message;
         return false;
     }
     if (!Parsed.PlayerComponents.IsObject()) {
-        OutError = std::format("{}: \"player_components\" must be an object of components", Parsed.Id);
+        OutError = std::format("{}: \"PlayerComponents\" must be an object of components", Parsed.Id);
         return false;
     }
     if (!Parsed.GraphPatch.IsObject()) {
-        OutError = std::format("{}: \"graph_patch\" must be an object of graph fields", Parsed.Id);
+        OutError = std::format("{}: \"GraphPatch\" must be an object of graph fields", Parsed.Id);
         return false;
     }
     for (const MotionTuningPatch& Patch : Parsed.TuningPatches) {
         if (!Patch.Fields.IsObject() || Patch.Fields.IsEmpty()) {
-            OutError = std::format("{}: the {} patch needs a non-empty \"fields\" object", Parsed.Id, Patch.Domain);
+            OutError = std::format("{}: the {} patch needs a non-empty \"Fields\" object", Parsed.Id, Patch.Domain);
             return false;
         }
     }
@@ -134,7 +134,7 @@ struct MotionVariant {
     if (const core::Result<void> Patched =
             World.ApplyEntityComponentsJson(Player, Variant.PlayerComponents, core::FieldFilter::Editable);
         !Patched) {
-        OutError = std::format("{}: player_components: {}", Variant.Id, Patched.error().Message);
+        OutError = std::format("{}: PlayerComponents: {}", Variant.Id, Patched.error().Message);
         return false;
     }
     const auto* GraphPlayer = World.TryGet<anim::AnimationGraphPlayerComponent>(Player);
@@ -150,7 +150,7 @@ struct MotionVariant {
                 Variant.GraphPatch
             );
             !Loaded) {
-            OutError = std::format("{}: graph_patch: {}", Variant.Id, Loaded.error().Message);
+            OutError = std::format("{}: GraphPatch: {}", Variant.Id, Loaded.error().Message);
             return false;
         }
     }

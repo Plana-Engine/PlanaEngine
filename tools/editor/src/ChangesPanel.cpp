@@ -44,9 +44,9 @@ namespace {
     std::string Text;
     for (const core::Json& Change : Changes.Elements()) {
         Text += Text.empty() ? "" : ", ";
-        Text += Change.StringOr("what");
-        if (Change.Contains("now")) {
-            Text += std::format(" {} \u2192 {}", Change.StringOr("in_file"), Change.StringOr("now"));
+        Text += Change.StringOr("What");
+        if (Change.Contains("Now")) {
+            Text += std::format(" {} \u2192 {}", Change.StringOr("InFile"), Change.StringOr("Now"));
         }
     }
     return Text;
@@ -56,7 +56,7 @@ namespace {
     bool ByPerson = false;
     bool ByAgent = false;
     for (const core::Json& Change : Changes.Elements()) {
-        const std::string By = Change.StringOr("by");
+        const std::string By = Change.StringOr("By");
         ByPerson = ByPerson || By == "person";
         ByAgent = ByAgent || By == "agent";
     }
@@ -114,25 +114,25 @@ core::Result<void> ChangesPanel::ListEntities(EditorChangesResource& State) {
         return core::Fail(Listed.error());
     }
     std::vector<core::Json> Entities;
-    std::ranges::copy((*Listed)["entities"].Elements(), std::back_inserter(Entities));
+    std::ranges::copy((*Listed)["Entities"].Elements(), std::back_inserter(Entities));
     std::ranges::stable_sort(Entities, {}, [](const core::Json& Entity) {
-        return Entity.StringOr("name");
+        return Entity.StringOr("Name");
     });
     for (const core::Json& Entity : Entities) {
         Row Added{
-            .Entity = core::Uuid::Parse(Entity.StringOr("uuid")).value_or(core::Uuid{}),
-            .Name = Entity.StringOr("name"),
+            .Entity = core::Uuid::Parse(Entity.StringOr("Uuid")).value_or(core::Uuid{}),
+            .Name = Entity.StringOr("Name"),
         };
         if (Added.Name.empty()) {
-            Added.Name = Entity.StringOr("uuid");
+            Added.Name = Entity.StringOr("Uuid");
         }
-        const core::Json& Changes = Entity["changes"];
+        const core::Json& Changes = Entity["Changes"];
         State.Rows.push_back(
             EditorReportItem{
                 .Label = Added.Name,
                 .Value = JoinChanges(Changes),
                 .Third = DescribeEditors(Editor, Changes),
-                .Style = Entity["state"] == "changed" ? "editor_body" : "editor_question",
+                .Style = Entity["State"] == "changed" ? "editor_body" : "editor_question",
             }
         );
         Rows.push_back(std::move(Added));
@@ -177,22 +177,22 @@ core::Result<std::string> ChangesPanel::SaveRow(const Row& Picked) {
     core::Result<core::Json> Saved{core::Json{}};
     switch (Picked.Kind) {
         case RowKind::Entity:
-            Saved = Editor.InvokeAsPerson("scene_save", {{"uuids", core::Json::MakeArray({Picked.Entity.ToString()})}});
+            Saved = Editor.InvokeAsPerson("scene_save", {{"Uuids", core::Json::MakeArray({Picked.Entity.ToString()})}});
             break;
         case RowKind::Tuning:
-            Saved = Editor.InvokeAsPerson("tuning_save", {{"domain", Picked.Name}});
+            Saved = Editor.InvokeAsPerson("tuning_save", {{"Domain", Picked.Name}});
             break;
         case RowKind::Material:
-            Saved = Editor.InvokeAsPerson("material_save", {{"path", Picked.Name}});
+            Saved = Editor.InvokeAsPerson("material_save", {{"Path", Picked.Name}});
             break;
         case RowKind::ParticleEffect:
-            Saved = Editor.InvokeAsPerson("particle_save", {{"path", Picked.Name}});
+            Saved = Editor.InvokeAsPerson("particle_save", {{"Path", Picked.Name}});
             break;
     }
     if (!Saved) {
         return core::Fail(std::move(Saved).error());
     }
-    const core::Json* const Entities = Saved->Find("edited_entities");
+    const core::Json* const Entities = Saved->Find("EditedEntities");
     const usize Count = Entities != nullptr ? static_cast<usize>(Entities->AsU64().value_or(0u)) : 0u;
     return Editor.DescribeSaved(NameWithOthers(Picked, Count), *Saved);
 }
@@ -202,28 +202,28 @@ core::Result<usize> ChangesPanel::DiscardRow(const Row& Picked) {
     switch (Picked.Kind) {
         case RowKind::Entity:
             Discarded =
-                Editor.InvokeAsPerson("scene_discard", {{"uuids", core::Json::MakeArray({Picked.Entity.ToString()})}});
+                Editor.InvokeAsPerson("scene_discard", {{"Uuids", core::Json::MakeArray({Picked.Entity.ToString()})}});
             break;
         case RowKind::Tuning: {
             const core::Json Saved = Editor.RuntimePtr->GetWorld().FindTuning(Picked.Name)->Saved;
-            Discarded = Editor.InvokeAsPerson("tuning_patch", {{"domain", Picked.Name}, {"patch", Saved}});
+            Discarded = Editor.InvokeAsPerson("tuning_patch", {{"Domain", Picked.Name}, {"Patch", Saved}});
             break;
         }
         case RowKind::Material: {
             const core::Json Saved = Editor.RuntimePtr->GetSavedMaterialLook(Picked.Name);
             Discarded = Saved.IsNull()
-                ? Editor.InvokeAsPerson("material_reset", {{"path", Picked.Name}})
-                : Editor.InvokeAsPerson("material_patch", {{"path", Picked.Name}, {"fields", Saved}});
+                ? Editor.InvokeAsPerson("material_reset", {{"Path", Picked.Name}})
+                : Editor.InvokeAsPerson("material_patch", {{"Path", Picked.Name}, {"Fields", Saved}});
             break;
         }
         case RowKind::ParticleEffect:
-            Discarded = Editor.InvokeAsPerson("particle_reset", {{"path", Picked.Name}});
+            Discarded = Editor.InvokeAsPerson("particle_reset", {{"Path", Picked.Name}});
             break;
     }
     if (!Discarded) {
         return core::Fail(std::move(Discarded).error());
     }
-    return Picked.Kind == RowKind::Entity ? (*Discarded)["discarded_uuids"].Size() : 0u;
+    return Picked.Kind == RowKind::Entity ? (*Discarded)["DiscardedUuids"].Size() : 0u;
 }
 
 void ChangesPanel::DiscardAll() {
@@ -236,7 +236,7 @@ void ChangesPanel::DiscardAll() {
     Undo.BeginGroup(agent::EditSource::Person());
     core::Result<void> Done;
     if (!Uuids.IsEmpty()) {
-        if (core::Result<core::Json> Entities = Editor.InvokeAsPerson("scene_discard", {{"uuids", std::move(Uuids)}});
+        if (core::Result<core::Json> Entities = Editor.InvokeAsPerson("scene_discard", {{"Uuids", std::move(Uuids)}});
             !Entities) {
             Done = core::Fail(std::move(Entities).error());
         }

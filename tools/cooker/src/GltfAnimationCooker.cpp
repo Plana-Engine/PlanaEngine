@@ -70,12 +70,12 @@ core::Result<CookedAnimation> CookAnimationData(
     Hdr.TotalTimeFloatCount = static_cast<u32>(Animation.KeyframeTimes.size());
     Hdr.TotalValueFloatCount = static_cast<u32>(Animation.KeyframeValues.size());
 
-    core::Json MetaJson{{"clip_name", Animation.ClipName}};
+    core::Json MetaJson{{"ClipName", Animation.ClipName}};
     if (!Animation.SourceAvatarPath.empty()) {
-        MetaJson["source_avatar"] = Animation.SourceAvatarPath;
+        MetaJson["SourceAvatar"] = Animation.SourceAvatarPath;
     }
     if (Animation.SourceHipsHeightM > 0.0f) {
-        MetaJson["source_hips_height_m"] = Animation.SourceHipsHeightM;
+        MetaJson["SourceHipsHeightM"] = Animation.SourceHipsHeightM;
     }
     const std::string MetaText = core::ToCompactJsonText(MetaJson);
 

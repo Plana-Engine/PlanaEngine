@@ -159,8 +159,8 @@ private:
         bool AllowMipmaps,
         std::string& OutLogicalPath
     );
-    // A rule applies to materials whose name contains "match" (case-insensitive, "*" = all) or equals "name"
-    // exactly (case-insensitive; what material_inspect reports as source_name). Look fields use the shared
+    // A rule applies to materials whose name contains "Match" (case-insensitive, "*" = all) or equals "Name"
+    // exactly (case-insensitive; what material_inspect reports as SourceName). Look fields use the shared
     // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
     [[nodiscard]] core::Result<void> ApplySidecarMaterialOverrides(
         std::string_view MaterialName,
@@ -255,7 +255,7 @@ private:
 
     // This model's own manifest entries. The manifest is read only when they are written into it, so that what another
     // cook wrote meanwhile stays.
-    core::Json CookedEntries{{"assets", core::Json::MakeObject()}, {"models", core::Json::MakeObject()}};
+    core::Json CookedEntries{{"Assets", core::Json::MakeObject()}, {"Models", core::Json::MakeObject()}};
 
     std::map<usize, DecodedImageRgba> DecodedImages;
     // "material 0 ('Paint')" of the material being read, for the errors of what it asks for.

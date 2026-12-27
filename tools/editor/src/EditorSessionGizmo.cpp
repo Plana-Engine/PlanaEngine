@@ -294,7 +294,7 @@ void EditorSession::ImplState::SnapSelectedToFloor() {
                 Editor.EditComponent(
                     World.GetUuid(Entity),
                     world::TransformComponent::DescribeType().Name,
-                    {{"position", *std::move(Position)}}
+                    {{"Position", *std::move(Position)}}
                 );
                 ++Snapped;
             }
@@ -323,8 +323,8 @@ void EditorSession::ImplState::MoveSelectedToView() {
     Editor.EditComponent(
         World.GetUuid(Active),
         world::TransformComponent::DescribeType().Name,
-        {{"position", *std::move(Position)},
-         {"rotation", ToJsonArray(core::PitchYawRollDegOf(glm::inverse(ParentRotation) * View.Rotation))}}
+        {{"Position", *std::move(Position)},
+         {"Rotation", ToJsonArray(core::PitchYawRollDegOf(glm::inverse(ParentRotation) * View.Rotation))}}
     );
 }
 
@@ -395,12 +395,12 @@ void EditorSession::ImplState::DragSelectedTo(const GizmoPose& Pose) {
                 const core::Quat ParentRotation = Dragged.World.Rotation * glm::inverse(Start.Rotation);
                 const core::Quat Rotation =
                     glm::normalize(glm::inverse(ParentRotation) * Turned * Dragged.World.Rotation);
-                Changed["rotation"] = ToJsonArray(core::PitchYawRollDegOf(Rotation));
+                Changed["Rotation"] = ToJsonArray(core::PitchYawRollDegOf(Rotation));
                 break;
             }
             case GizmoMode::Scale: {
                 // The gizmo only multiplies, so its factor is the same in the parent's space.
-                Changed["scale"] = ToJsonArray(Grow(Start.Scale, Pose.Growth));
+                Changed["Scale"] = ToJsonArray(Grow(Start.Scale, Pose.Growth));
                 // The others move away from the gizmo as they grow, so what is built of them stays together.
                 const core::DVec3 FromPivot = Dragged.World.Position.OffsetFrom(Pivot.Position);
                 const glm::dquat Axes{Pivot.Rotation};
@@ -414,7 +414,7 @@ void EditorSession::ImplState::DragSelectedTo(const GizmoPose& Pose) {
             }
             const core::WorldPosition64 Position =
                 RoundForSaving(Start.Position.Translated(glm::inverse(glm::dmat3{Dragged.ParentSpace}) * MovedM));
-            Changed["position"] = core::Json{Position.X, Position.Y, Position.Z};
+            Changed["Position"] = core::Json{Position.X, Position.Y, Position.Z};
         }
         if (Changed == Dragged.Sent) {
             continue;

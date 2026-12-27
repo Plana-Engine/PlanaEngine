@@ -122,7 +122,7 @@ TEST_CASE(
     using platform::KeyCode;
     ViewTestEditor Test;
     REQUIRE(Test.Started);
-    REQUIRE(Test.Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"physics_colliders", true}}));
+    REQUIRE(Test.Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"PhysicsColliders", true}}));
     REQUIRE(Test.GetDebugDraw().Cameras);
     REQUIRE_FALSE(Test.GetDebugDraw().HumanoidSkeleton);
 

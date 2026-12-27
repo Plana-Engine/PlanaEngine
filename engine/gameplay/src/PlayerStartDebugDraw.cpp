@@ -11,7 +11,7 @@ void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World) {
     }
     const physics::CharacterControllerComponent Shape{};
     const f32 Radius = Shape.CapsuleRadiusM;
-    const f32 CylinderHalfHeight = Shape.StandingCapsuleHalfHeightM;
+    const f32 CylinderHalfHeight = Shape.StandingCylinderHalfHeightM;
     const core::Vec4 Color{0.35f, 0.55f, 1.0f, 1.0f};
     world::DebugDrawBuffer& Debug = World.GetResource<world::DebugDrawBuffer>();
     World.Each<PlayerStartComponent, world::TransformComponent>([&](world::EntityId,

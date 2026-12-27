@@ -266,7 +266,7 @@ namespace {
         Collider.Shape,
         Collider.HalfExtentsM,
         Collider.RadiusM,
-        Collider.HalfHeightM,
+        Collider.CylinderHalfHeightM,
         Collider.LocalOffsetM,
         Collider.LocalRotation,
         Collider.Surface,
@@ -301,13 +301,13 @@ namespace {
         }
         case ColliderShapeKind::Capsule: {
             const f32 Radius = std::clamp(Collider.RadiusM * MaxXzScale, 0.01f, MaxHalfSizeM);
-            const f32 HalfHeight = std::clamp(Collider.HalfHeightM * AbsoluteScale.y, 0.005f, MaxHalfSizeM);
+            const f32 HalfHeight = std::clamp(Collider.CylinderHalfHeightM * AbsoluteScale.y, 0.005f, MaxHalfSizeM);
             Built.Shape = CreateShape(JPH::CapsuleShapeSettings(HalfHeight, Radius, MaterialPtr));
             break;
         }
         case ColliderShapeKind::Cylinder: {
             const f32 Radius = std::clamp(Collider.RadiusM * MaxXzScale, 0.01f, MaxHalfSizeM);
-            const f32 HalfHeight = std::clamp(Collider.HalfHeightM * AbsoluteScale.y, 0.01f, MaxHalfSizeM);
+            const f32 HalfHeight = std::clamp(Collider.CylinderHalfHeightM * AbsoluteScale.y, 0.01f, MaxHalfSizeM);
             const f32 ConvexRadius = std::min(0.05f, std::min(Radius, HalfHeight) * 0.45f);
             Built.Shape = CreateShape(JPH::CylinderShapeSettings(HalfHeight, Radius, ConvexRadius, MaterialPtr));
             break;
@@ -372,7 +372,7 @@ JPH::BodyCreationSettings MakeStandaloneBodySettings(
     Settings.mRestitution = Applied.Restitution;
     Settings.mLinearDamping = RigidBody.LinearDampingPerSec;
     Settings.mAngularDamping = RigidBody.AngularDampingPerSec;
-    Settings.mGravityFactor = RigidBody.GravityFactor;
+    Settings.mGravityFactor = RigidBody.GravityScale;
     Settings.mAllowSleeping = RigidBody.AllowSleeping;
     Settings.mMotionQuality =
         RigidBody.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
@@ -604,7 +604,7 @@ struct WantedBody {
         if (!Sim.WarnedOutOfBodies) {
             Sim.WarnedOutOfBodies = true;
             PLANA_LOG_ERROR(
-                "Entity {} gets no physics body: all {} are in use; raise max_physics_bodies in plana_project.json",
+                "Entity {} gets no physics body: all {} are in use; raise MaxPhysicsBodies in plana_project.json",
                 Entity.Pack64(),
                 Sim.JoltSystem.GetMaxBodies()
             );
@@ -728,7 +728,7 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     BodyInterface.SetFriction(Record.BodyId, Applied.Friction);
     BodyInterface.SetRestitution(Record.BodyId, Applied.Restitution);
-    BodyInterface.SetGravityFactor(Record.BodyId, Applied.Body.GravityFactor);
+    BodyInterface.SetGravityFactor(Record.BodyId, Applied.Body.GravityScale);
     BodyInterface.SetMotionQuality(
         Record.BodyId,
         Applied.Body.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete
@@ -914,7 +914,7 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
     if (!Sim.WarnedBodyCapacity && Sim.JoltSystem.GetNumBodies() * 100u >= Config.MaxBodies * WarnPercent) {
         Sim.WarnedBodyCapacity = true;
         PLANA_LOG_WARN(
-            "{} of {} physics bodies in use; raise max_physics_bodies in plana_project.json before it runs out",
+            "{} of {} physics bodies in use; raise MaxPhysicsBodies in plana_project.json before it runs out",
             Sim.JoltSystem.GetNumBodies(),
             Config.MaxBodies
         );
@@ -925,7 +925,7 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
     }
     Sim.WarnedUpdateErrors |= NewErrors;
     PLANA_LOG_WARN(
-        "Jolt dropped contacts this step (update warning mask 0x{:X}); raise max_contacts or max_physics_bodies in "
+        "Jolt dropped contacts this step (update warning mask 0x{:X}); raise MaxContacts or MaxPhysicsBodies in "
         "plana_project.json",
         NewErrors
     );

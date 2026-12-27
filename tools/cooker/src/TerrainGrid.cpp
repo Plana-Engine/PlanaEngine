@@ -119,7 +119,7 @@ core::Result<WaterTerrain> MeasureTerrain(std::span<const core::Vec3> Triangles,
             core::ErrorCode::InvalidData,
             std::format(
                 "the terrain is {:.0f} x {:.0f} cells of {} m; it has to be 1 to {} cells in all, so change "
-                "cell_size_m",
+                "CellSizeM",
                 CountX,
                 CountZ,
                 CellSizeM,

@@ -1,70 +1,70 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "night_lights",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "night_lights",
+  "Entities": [
     {
-      "name": "NightLights",
-      "components": {
+      "Name": "NightLights",
+      "Components": {
         "Transform": {}
       }
     },
     {
-      "name": "Moon",
-      "components": {
+      "Name": "Moon",
+      "Components": {
         "ChildOf": {
-          "parent": "NightLights"
+          "Parent": "NightLights"
         },
         "DirectionalLight": {
-          "color": [0.6, 0.72, 1],
-          "illuminance_lux": 6.0,
-          "shadow_max_distance_m": 45.0
+          "Color": [0.6, 0.72, 1],
+          "IlluminanceLux": 6.0,
+          "ShadowMaxDistanceM": 45.0
         },
         "Environment": {
-          "ground_color": [0.03, 0.03, 0.035],
-          "sky_horizon_color": [0.16, 0.18, 0.3],
-          "sky_luminance_nits": 1.2,
-          "sky_zenith_color": [0.05, 0.08, 0.2]
+          "GroundColor": [0.03, 0.03, 0.035],
+          "SkyHorizonColor": [0.16, 0.18, 0.3],
+          "SkyLuminanceNits": 1.2,
+          "SkyZenithColor": [0.05, 0.08, 0.2]
         },
         "Transform": {
-          "rotation": [-35, -20, 0]
+          "Rotation": [-35, -20, 0]
         }
       }
     },
     {
-      "name": "Fire",
-      "components": {
+      "Name": "Fire",
+      "Components": {
         "ChildOf": {
-          "parent": "NightLights"
+          "Parent": "NightLights"
         },
         "PointLight": {
-          "cast_shadows": true,
-          "color": [1, 0.42, 0.12],
-          "intensity_lm": 450.0,
-          "range_m": 14.0
+          "CastShadows": true,
+          "Color": [1, 0.42, 0.12],
+          "IntensityLm": 450.0,
+          "RangeM": 14.0
         },
         "Transform": {
-          "position": [0, 0.75, 0]
+          "Position": [0, 0.75, 0]
         }
       }
     },
     {
-      "name": "Lamp",
-      "components": {
+      "Name": "Lamp",
+      "Components": {
         "ChildOf": {
-          "parent": "NightLights"
+          "Parent": "NightLights"
         },
         "SpotLight": {
-          "cast_shadows": true,
-          "color": [0.55, 0.8, 1],
-          "inner_cone_deg": 18.0,
-          "intensity_lm": 26000.0,
-          "outer_cone_deg": 34.0,
-          "range_m": 26.0
+          "CastShadows": true,
+          "Color": [0.55, 0.8, 1],
+          "InnerConeDeg": 18.0,
+          "IntensityLm": 26000.0,
+          "OuterConeDeg": 34.0,
+          "RangeM": 26.0
         },
         "Transform": {
-          "position": [6.5, 5.2, -1.5],
-          "rotation": [-29.0151, 102.9946, 0.0]
+          "Position": [6.5, 5.2, -1.5],
+          "Rotation": [-29.0151, 102.9946, 0.0]
         }
       }
     }

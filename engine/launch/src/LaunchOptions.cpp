@@ -410,7 +410,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--tick-rate",
         .ValueName = "<HZ>",
-        .Help = "Fixed simulation ticks per second instead of the game's fixed_tick_hz (10..240)",
+        .Help = "Fixed simulation ticks per second instead of the game's FixedTickHz (10..240)",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
@@ -513,7 +513,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--inspect",
         .ValueName = "",
-        .Help = "Print Runtime::Inspect() JSON, with the perf_inspect result under \"performance\", to stdout on exit",
+        .Help = "Print Runtime::Inspect() JSON, with the perf_inspect result under \"Performance\", to stdout on exit",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
         .NeedsNoWindow = true,

@@ -32,7 +32,7 @@ struct OneBody {
         World.AddOrReplace<world::TransformComponent>(Entity);
         World.AddOrReplace<physics::ColliderComponent>(Entity);
         auto& Body = World.AddOrReplace<physics::RigidBodyComponent>(Entity);
-        Body.GravityFactor = 0.0f;
+        Body.GravityScale = 0.0f;
         Body.LinearDampingPerSec = 0.0f;
         Body.AngularDampingPerSec = 0.0f;
     }

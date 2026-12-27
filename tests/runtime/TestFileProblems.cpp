@@ -36,9 +36,9 @@ struct RoomGame {
     RoomGame& operator=(const RoomGame&) = delete;
 
     void WriteRoom(const std::string& EntityName) const {
-        std::ofstream(Room) << R"({"schema_version": 5, "scene_name": "room", "entities": [{"uuid": )"
-                            << R"("5f0b3c52-7c1e-4a55-9a0e-1f6a9d6c2b11", "name": ")" << EntityName
-                            << R"(", "components": {"Transform": {}}}]})";
+        std::ofstream(Room) << R"({"SchemaVersion": 5, "SceneName": "room", "Entities": [{"Uuid": )"
+                            << R"("5f0b3c52-7c1e-4a55-9a0e-1f6a9d6c2b11", "Name": ")" << EntityName
+                            << R"(", "Components": {"Transform": {}}}]})";
     }
     [[nodiscard]] core::Result<void> Start(bool StartEmptyWithoutInitialScene = false) {
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-file-problems", RoomPath);
@@ -60,7 +60,7 @@ TEST_CASE("A scene file broken from outside is not saved over", "[runtime][scene
     REQUIRE(Game.Start());
     CHECK(Game.Engine.GetFileProblems().empty());
 
-    constexpr std::string_view HalfWritten = R"({"schema_version": 5, "entities": [)";
+    constexpr std::string_view HalfWritten = R"({"SchemaVersion": 5, "Entities": [)";
     std::ofstream(Game.Room) << HalfWritten;
     REQUIRE(Game.Engine.StepFrames(6) == 6);
     CHECK_FALSE(Game.FindRoomProblem().empty());

@@ -87,7 +87,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::TorsoRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Hips,
-            .ConeDeg = &RagdollComponent::SpineConeDeg,
+            .ConeDeg = &RagdollComponent::SpineSwingLimitDeg,
             .TwistDeg = &RagdollComponent::SpineTwistDeg,
             .ParentAxis = core::Vec3{0.0f, SpineNeutralCos, -SpineNeutralSin},
             .ChildAxis = core::Axis::Up,
@@ -105,7 +105,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::HeadRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Chest,
-            .ConeDeg = &RagdollComponent::NeckConeDeg,
+            .ConeDeg = &RagdollComponent::NeckSwingLimitDeg,
             .TwistDeg = &RagdollComponent::NeckTwistDeg,
             .ParentAxis = core::Axis::Up,
             .ChildAxis = core::Axis::Up,
@@ -123,7 +123,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::UpperArmRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Chest,
-            .ConeDeg = &RagdollComponent::ShoulderConeDeg,
+            .ConeDeg = &RagdollComponent::ShoulderSwingLimitDeg,
             .TwistDeg = &RagdollComponent::ShoulderTwistDeg,
             .ParentAxis = core::Vec3{-ShoulderNeutralCos, ShoulderNeutralSin, 0.0f},
             .ChildAxis = -core::Axis::Right,
@@ -158,7 +158,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::UpperArmRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Chest,
-            .ConeDeg = &RagdollComponent::ShoulderConeDeg,
+            .ConeDeg = &RagdollComponent::ShoulderSwingLimitDeg,
             .TwistDeg = &RagdollComponent::ShoulderTwistDeg,
             .ParentAxis = core::Vec3{ShoulderNeutralCos, ShoulderNeutralSin, 0.0f},
             .ChildAxis = core::Axis::Right,
@@ -193,7 +193,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::UpperLegRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Hips,
-            .ConeDeg = &RagdollComponent::HipConeDeg,
+            .ConeDeg = &RagdollComponent::HipSwingLimitDeg,
             .TwistDeg = &RagdollComponent::HipTwistDeg,
             .ParentAxis = core::Vec3{0.0f, -HipNeutralCos, -HipNeutralSin},
             .ChildAxis = -core::Axis::Up,
@@ -228,7 +228,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
         .RadiusM = &RagdollComponent::UpperLegRadiusM,
         .Joint = RagdollJoint{
             .Parent = Limb::Hips,
-            .ConeDeg = &RagdollComponent::HipConeDeg,
+            .ConeDeg = &RagdollComponent::HipSwingLimitDeg,
             .TwistDeg = &RagdollComponent::HipTwistDeg,
             .ParentAxis = core::Vec3{0.0f, -HipNeutralCos, -HipNeutralSin},
             .ChildAxis = -core::Axis::Up,
@@ -327,21 +327,21 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
             .AtLeast(0.02)
             .Field("LowerLegRadiusM", &RagdollComponent::LowerLegRadiusM)
             .AtLeast(0.02)
-            .Field("SpineConeDeg", &RagdollComponent::SpineConeDeg)
+            .Field("SpineSwingLimitDeg", &RagdollComponent::SpineSwingLimitDeg)
             .Range(5.0, 120.0)
             .Field("SpineTwistDeg", &RagdollComponent::SpineTwistDeg)
             .Range(2.0, 90.0)
-            .Field("NeckConeDeg", &RagdollComponent::NeckConeDeg)
+            .Field("NeckSwingLimitDeg", &RagdollComponent::NeckSwingLimitDeg)
             .Range(5.0, 120.0)
             .Field("NeckTwistDeg", &RagdollComponent::NeckTwistDeg)
             .Range(2.0, 90.0)
-            .Field("ShoulderConeDeg", &RagdollComponent::ShoulderConeDeg)
+            .Field("ShoulderSwingLimitDeg", &RagdollComponent::ShoulderSwingLimitDeg)
             .Range(5.0, 120.0)
             .Field("ShoulderTwistDeg", &RagdollComponent::ShoulderTwistDeg)
             .Range(2.0, 90.0)
             .Field("ElbowMaxBendDeg", &RagdollComponent::ElbowMaxBendDeg)
             .Range(15.0, 160.0)
-            .Field("HipConeDeg", &RagdollComponent::HipConeDeg)
+            .Field("HipSwingLimitDeg", &RagdollComponent::HipSwingLimitDeg)
             .Range(5.0, 120.0)
             .Field("HipTwistDeg", &RagdollComponent::HipTwistDeg)
             .Range(2.0, 90.0)
@@ -1092,11 +1092,11 @@ core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World& T
         const auto* RagdollRun = TargetWorld.TryGet<RagdollRuntimeComponent>(Entity);
         const RagdollRuntimeComponent Shown = RagdollRun != nullptr ? *RagdollRun : RagdollRuntimeComponent{};
         Array.PushBack({
-            {"entity_index", Entity.Index},
-            {"group_id", Record->GroupId},
-            {"state", core::EnumName(Shown.State)},
-            {"active_timer_sec", Shown.ActiveElapsedSec},
-            {"settled_timer_sec", Shown.SettledElapsedSec},
+            {"EntityIndex", Entity.Index},
+            {"GroupId", Record->GroupId},
+            {"State", core::EnumName(Shown.State)},
+            {"ActiveTimerSec", Shown.ActiveElapsedSec},
+            {"SettledTimerSec", Shown.SettledElapsedSec},
         });
     }
     return Array;

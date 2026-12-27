@@ -66,7 +66,7 @@ TEST_CASE("A cooked terrain keeps the heights and layers of its images", "[cooke
     const test::ScopedConsoleSilence Quiet;
     const test::ScopedTemporaryDirectory Temporary("plana_terrain_cook");
     const asset::TerrainAssetData Hills = test::MakeHills();
-    std::ofstream(Temporary.Path / "hills.terrain.json") << R"({"cell_size_m": 1.0, "lowest_m": -2, "highest_m": 12})";
+    std::ofstream(Temporary.Path / "hills.terrain.json") << R"({"CellSizeM": 1.0, "LowestM": -2, "HighestM": 12})";
     WriteBytes(Temporary.Path / "hills.terrain.heights.png", GrayPng16(Hills));
     WriteBytes(Temporary.Path / "hills.terrain.layers.png", LayersPng(Hills, Hills.Header.SampleCountX));
 
@@ -106,7 +106,7 @@ TEST_CASE("Images that do not make a terrain are refused", "[cooker][terrain]") 
     // 8 bits per pixel, and one that is not as large as the heights.
     CHECK_FALSE(cooker::MakeTerrain(HillsDescription, LayersPng(Hills, 65u), {}));
     CHECK_FALSE(cooker::MakeTerrain(HillsDescription, Heights, LayersPng(Hills, 129u)));
-    CHECK_FALSE(cooker::ParseTerrainDescription(R"({"cell_size_m": 1.0, "lowest_m": 0})"));
+    CHECK_FALSE(cooker::ParseTerrainDescription(R"({"CellSizeM": 1.0, "LowestM": 0})"));
 }
 
 #endif

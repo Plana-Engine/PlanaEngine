@@ -610,7 +610,7 @@ void WorldReplication::ApplyResources(world::World& Target, ReceivedItem& Item) 
         const core::Result<void> Stored =
             Slot->Descriptor->EditCopyThenCommit(Slot->FindToEdit(Target), [&](void* Resource) -> core::Result<void> {
                 if (!ReadChecked(Field, Received.Value, Resource)) {
-                    return core::Fail(core::ErrorCode::InvalidData, Field.Descriptor->CppName);
+                    return core::Fail(core::ErrorCode::InvalidData, Field.Descriptor->Name);
                 }
                 return {};
             });

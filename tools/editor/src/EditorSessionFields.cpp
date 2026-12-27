@@ -67,7 +67,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     if (Action.Action == "editor.field_drop"_id) {
         const bool IsFile = Action.Text.contains("://");
         const bool Taken = Row->Field != nullptr &&
-            (IsFile ? Row->Field->Kind == core::FieldKind::String && Row->Field->JsonKey.ends_with("path")
+            (IsFile ? Row->Field->Kind == core::FieldKind::String && Row->Field->Name.ends_with("path")
                     : Row->Field->Kind == core::FieldKind::EntityRef);
         if (Taken) {
             EditField(*Row, false, [&Action](const FieldRowSource&) {
@@ -76,7 +76,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         } else {
             Editor.ShowStatus(Editor.Translate(
                 "editor.status.drop_not_taken",
-                {{"field", Row->Field != nullptr ? Row->Field->JsonKey : Row->Owner}}
+                {{"field", Row->Field != nullptr ? Row->Field->Name : Row->Owner}}
             ));
         }
         return;
@@ -141,9 +141,9 @@ void EditorSession::ImplState::RemoveComponent(const FieldRowSource& Row) {
     Editor.RunAsOneStep([&] {
         for (const FieldRowSource& Edited : Details.ListEditedRows(Row)) {
             const core::Json Params{
-                {"uuid", Edited.Entity->ToString()},
-                {"remove_components", {Edited.Owner}},
-                {"keep_world_transform", true},
+                {"Uuid", Edited.Entity->ToString()},
+                {"RemoveComponents", {Edited.Owner}},
+                {"KeepWorldTransform", true},
             };
             if (Editor.InvokeAsPerson("entity_patch", Params)) {
                 Editor.ShowStatus(Editor.Translate("editor.status.removed", {{"name", Edited.Owner}}));
@@ -169,7 +169,7 @@ void EditorSession::ImplState::WriteFieldValue(const FieldRowSource& Row, core::
         case FieldOwnerKind::Component:
             if (Row.Entity.has_value()) {
                 Details.RememberAngles(Row, Shown);
-                Changed[Row.Field->JsonKey] = std::move(Shown);
+                Changed[Row.Field->Name] = std::move(Shown);
                 Editor.EditComponent(*Row.Entity, Row.Owner, std::move(Changed));
             }
             return;
@@ -177,8 +177,8 @@ void EditorSession::ImplState::WriteFieldValue(const FieldRowSource& Row, core::
             Editor.EditTuning(Row.Owner, Row.Path, std::move(Shown));
             return;
         case FieldOwnerKind::Material:
-            Changed[Row.Field->JsonKey] = std::move(Shown);
-            Editor.RunAsPerson("material_patch", {{"path", Row.Owner}, {"fields", std::move(Changed)}});
+            Changed[Row.Field->Name] = std::move(Shown);
+            Editor.RunAsPerson("material_patch", {{"Path", Row.Owner}, {"Fields", std::move(Changed)}});
             return;
         case FieldOwnerKind::Particle:
             PatchEffect(ParticlePanel::MakeEdit(Row, std::move(Shown)));
@@ -275,13 +275,13 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
             return;
         case FieldOwnerKind::Material:
             if (Row.Button == FieldButton::Reset) {
-                Editor.RunAsPerson("material_reset", {{"path", Row.Owner}});
+                Editor.RunAsPerson("material_reset", {{"Path", Row.Owner}});
             } else if (
-                const core::Result<core::Json> Saved = Editor.InvokeAsPerson("material_save", {{"path", Row.Owner}})
+                const core::Result<core::Json> Saved = Editor.InvokeAsPerson("material_save", {{"Path", Row.Owner}})
             ) {
-                Editor.ShowStatus(Editor.Translate("editor.status.saved", {{"name", Saved->StringOr("file")}}));
+                Editor.ShowStatus(Editor.Translate("editor.status.saved", {{"name", Saved->StringOr("File")}}));
                 // A running game cooks its own files again, the engine's only a build.
-                if (Saved->StringOr("file").starts_with("engine://")) {
+                if (Saved->StringOr("File").starts_with("engine://")) {
                     Editor.AddStatus("; " + Editor.Translate("editor.status.shown_after_build"));
                 }
             }
@@ -345,11 +345,11 @@ void EditorSession::ImplState::AttachEntities(std::string_view DraggedUuid, cons
             if (CurrentParent == Parent || World.GetUuid(Entity) == Parent) {
                 return std::nullopt;
             }
-            core::Json Params{{"keep_world_transform", true}};
+            core::Json Params{{"KeepWorldTransform", true}};
             if (Parent.IsValid()) {
-                Params["components"] = {{ChildOf, {{"parent", Parent.ToString()}}}};
+                Params["Components"] = {{ChildOf, {{"Parent", Parent.ToString()}}}};
             } else {
-                Params["remove_components"] = core::Json::MakeArray({core::Json(ChildOf)});
+                Params["RemoveComponents"] = core::Json::MakeArray({core::Json(ChildOf)});
             }
             return Params;
         });

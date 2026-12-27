@@ -74,7 +74,7 @@ struct InteractionActionItem {
     i32 Priority = 0;
     f32 DurationSec = 0.0f;
     InteractionInputMode InputMode = InteractionInputMode::Hold;
-    bool OneTakerPerTick = false;
+    bool OncePerTick = false;
     bool RequiresLineOfSight = true;
     core::StringId Slot{};
 
@@ -173,14 +173,14 @@ struct InteractorComponent {
     core::Vec3 ProbeOffsetM{0.0f, 1.0f, 0.0f};
     f32 FocusStickinessWeight = 0.15f;
     world::EntityRef ProximitySensor{};
-    core::StringId CycleAction = DefaultInteractCycleInputAction;
+    core::StringId CycleInputAction = DefaultInteractCycleInputAction;
     bool ToggleSustainedInteractions = false;
     bool CancelOnPause = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct InteractorAffordancesComponent {
+struct InteractorOverridesComponent {
     world::EntityRef Target{};
     std::vector<InteractionOverrideItem> Overrides;
 

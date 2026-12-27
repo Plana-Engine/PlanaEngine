@@ -75,7 +75,7 @@ struct MotionMatchingDescription {
     std::vector<MotionPlaybackVariant> Variants;
     f32 SearchIntervalSec = 0.1f;
     f32 MinCostImprovement = 0.25f;
-    f32 UpperBodyJumpHalfLifeSec = 0.0f;
+    f32 UpperBodyPoseJumpHalfLifeSec = 0.0f;
     f32 VelocityHalfLifeSec = 0.25f;
     f32 TurnHalfLifeSec = 0.3f;
     f32 AccelerationLookaheadSec = 0.3f;
@@ -94,7 +94,7 @@ struct MotionMatchingDescription {
     bool GaitFromSpeed = false;
     bool GaitFlightAlsoRuns = false;
     f32 MinRemainingSec = 0.0f;
-    f32 PhaseMismatchCost = 0.0f;
+    f32 ActivityMismatchCost = 0.0f;
     // One cost for each of Clips, or empty.
     std::vector<f32> ClipCosts;
     MotionArrivalRules Arrival{};
@@ -110,10 +110,10 @@ struct MotionMatchingDescription {
     f32 TurnClipMinDeg = 90.0f;
     bool SteadyGaitBlend = false;
     f32 SteadyGaitHoldSec = 0.3f;
-    f32 SteadyGaitTurnDeg = 20.0f;
-    f32 SteadyGaitRootOffsetM = 0.15f;
+    f32 SteadyGaitMaxTurnDeg = 20.0f;
+    f32 SteadyGaitMaxRootOffsetM = 0.15f;
     MotionFeatureWeights Weights{};
-    MotionActivityRules Phases{};
+    MotionActivityRules Activities{};
     f32 RestingTravelM = 0.5f;
     f32 FootstepMarginM = 0.01f;
 

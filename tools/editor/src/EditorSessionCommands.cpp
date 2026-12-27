@@ -37,7 +37,7 @@ void EditorSession::ImplState::ShowFailure(const core::Result<void>& Done) {
 
 void EditorSession::ImplState::SetPaused(bool Paused) {
     PersonPlays = !Paused;
-    Editor.RunAsPerson("sim_set_paused", {{"paused", Paused}});
+    Editor.RunAsPerson("sim_set_paused", {{"Paused", Paused}});
 }
 
 bool EditorSession::ImplState::CanStop() const {
@@ -77,7 +77,7 @@ void EditorSession::ImplState::ReturnToEditing() {
         return;
     }
     Editor.ShowStatus(Editor.Translate(Editing ? "editor.status.preview_ended" : "editor.status.stopped"));
-    if (const core::Json* const Skipped = Stopped->Find("skipped_edit_entities");
+    if (const core::Json* const Skipped = Stopped->Find("SkippedEditEntities");
         Skipped != nullptr && !Skipped->IsEmpty()) {
         Editor.AddStatus("; " + Editor.Translate("editor.status.restore_skipped", {{"count", Skipped->Size()}}));
     }
@@ -111,7 +111,7 @@ void EditorSession::ImplState::ChangePlaySpeed(bool Faster) {
         Editor.ShowStatus(Editor.Translate(Faster ? "editor.status.fastest" : "editor.status.slowest"));
         return;
     }
-    Editor.RunAsPerson("sim_set_speed", {{"speed", Next}});
+    Editor.RunAsPerson("sim_set_speed", {{"Speed", Next}});
 }
 
 void EditorSession::ImplState::PauseIfEditorStart() {
@@ -532,12 +532,12 @@ void EditorSession::ImplState::TakeBackEdit(std::string_view CommandName, std::s
         return;
     }
     Editor.ShowStatus(std::format("{}: {}", Editor.Translate(Label), Editor.DescribeTakenBack(*Done)));
-    if ((*Done)["by"] == "agent" && ChatPanel != nullptr) {
+    if ((*Done)["By"] == "agent" && ChatPanel != nullptr) {
         ChatPanel->TellAgent(
-            std::format("[Plana Editor] {}: the person ran it on your edit: {}", CommandName, Done->StringOr("summary"))
+            std::format("[Plana Editor] {}: the person ran it on your edit: {}", CommandName, Done->StringOr("Summary"))
         );
     }
-    if (const std::vector<core::Uuid> Revived = ReadUuids((*Done)["revived_uuids"]); !Revived.empty()) {
+    if (const std::vector<core::Uuid> Revived = ReadUuids((*Done)["RevivedUuids"]); !Revived.empty()) {
         const world::World& World = Editor.RuntimePtr->GetWorld();
         EntitySelection Back;
         for (const core::Uuid& Id : Revived) {
@@ -545,7 +545,7 @@ void EditorSession::ImplState::TakeBackEdit(std::string_view CommandName, std::s
         }
         Editor.Selection.SetRange(Back.ListTopmost(World));
     }
-    for (const core::Json& Problem : (*Done)["problems"].Elements()) {
+    for (const core::Json& Problem : (*Done)["Problems"].Elements()) {
         Editor.AddStatus(std::format("; {}", *Problem.AsString()));
     }
 }
@@ -558,7 +558,7 @@ EditorSession::ImplState::SelectedEdits EditorSession::ImplState::EditEachSelect
     const world::World& World = Editor.RuntimePtr->GetWorld();
     for (const world::EntityId Entity : Editor.Selection.ListTopmost(World)) {
         if (std::optional<core::Json> Params = MakeParams(Entity)) {
-            (*Params)["uuid"] = World.GetUuid(Entity).ToString();
+            (*Params)["Uuid"] = World.GetUuid(Entity).ToString();
             Edits.push_back(*std::move(Params));
         }
     }
@@ -593,9 +593,9 @@ void EditorSession::ImplState::DuplicateSelected() {
     if (!RequireSelected()) {
         return;
     }
-    core::Json Params{{"uuid", World.GetUuid(Selected.front()).ToString()}, {"with_uuids", core::Json::MakeArray()}};
+    core::Json Params{{"Uuid", World.GetUuid(Selected.front()).ToString()}, {"WithUuids", core::Json::MakeArray()}};
     for (const world::EntityId Entity : Selected | std::views::drop(1)) {
-        Params["with_uuids"].PushBack(World.GetUuid(Entity).ToString());
+        Params["WithUuids"].PushBack(World.GetUuid(Entity).ToString());
     }
     const bool FromGame = std::ranges::any_of(Selected, [&World](world::EntityId Entity) {
         return World.IsSpawnedAtRuntime(Entity);
@@ -616,13 +616,13 @@ void EditorSession::ImplState::SelectNewEntities(
     if (!Made) {
         return;
     }
-    const core::Json& Roots = (*Made)["root_uuids"];
+    const core::Json& Roots = (*Made)["RootUuids"];
     Editor.Selection.Clear();
     for (const core::Json& Root : Roots.Elements()) {
         Editor.Selection.Add(FindEntityOf(Editor.RuntimePtr->GetWorld(), Root));
     }
     Editor.ShowStatus(
-        Roots.Size() == 1u ? Editor.Translate(OneMade, {{"name", Made->StringOr("name")}})
+        Roots.Size() == 1u ? Editor.Translate(OneMade, {{"name", Made->StringOr("Name")}})
                            : Editor.Translate(SeveralMade, {{"count", Roots.Size()}})
     );
 }
@@ -648,11 +648,11 @@ bool EditorSession::ImplState::CopySelected() {
 
 void EditorSession::ImplState::PasteCopied() {
     const core::Result<core::Json> Copied = core::Json::Parse(Editor.RuntimePtr->GetPlatform().GetClipboardText());
-    if (!Copied || (*Copied)["entities"].Elements().empty()) {
+    if (!Copied || (*Copied)["Entities"].Elements().empty()) {
         Editor.ShowStatus(Editor.Translate("editor.status.nothing_to_paste"));
         return;
     }
-    SelectNewEntities("entity_paste", {{"copied", *Copied}}, "editor.status.pasted", "editor.status.pasted_several");
+    SelectNewEntities("entity_paste", {{"Copied", *Copied}}, "editor.status.pasted", "editor.status.pasted_several");
 }
 
 bool EditorSession::ImplState::IsForPickedFile(ShortcutCommand Command) {
@@ -677,7 +677,7 @@ usize CountLinksTo(const world::World& World, std::span<const std::string> Uuids
         core::Json Saved = World.SerializeEntity(Entity, core::FieldFilter::All);
         world::ForEachEntityLink(
             World,
-            Saved["components"],
+            Saved["Components"],
             [&](std::string_view, std::string_view, const core::Json& Slot) {
                 const std::string* const Text = Slot.AsString();
                 Links += Text != nullptr && std::ranges::contains(Uuids, *Text) ? 1u : 0u;
@@ -780,7 +780,7 @@ world::EntityId EditorSession::ImplState::FindUnpackable() const {
 void EditorSession::ImplState::UnpackSelected() {
     const world::World& World = Editor.RuntimePtr->GetWorld();
     const world::EntityId Root = FindUnpackable();
-    if (Editor.InvokeAsPerson("prefab_unpack", {{"uuid", World.GetUuid(Root).ToString()}})) {
+    if (Editor.InvokeAsPerson("prefab_unpack", {{"Uuid", World.GetUuid(Root).ToString()}})) {
         Editor.ShowStatus(Editor.Translate("editor.status.unpacked", {{"name", EntityLabel(World, Root)}}));
     }
 }

@@ -300,7 +300,7 @@ void DetailsPanel::AddToEditedEntities(const std::string& ComponentName) {
         for (const core::Uuid& Id : EditedEntities) {
             const core::Json Components = ListWithRequired(World, World.FindEntityByUuid(Id), ComponentName);
             if (!Components.IsEmpty() &&
-                Editor.InvokeAsPerson("entity_patch", {{"uuid", Id.ToString()}, {"components", Components}})) {
+                Editor.InvokeAsPerson("entity_patch", {{"Uuid", Id.ToString()}, {"Components", Components}})) {
                 Added = Components;
             }
         }

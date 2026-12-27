@@ -177,7 +177,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     CHECK(FlowLogOf(Engine).PlayingTicks == 1);
 
-    REQUIRE(LiveWorld.SendRequestJson("GameStateChangeRequest", {{"next", "Paused"}}));
+    REQUIRE(LiveWorld.SendRequestJson("GameStateChangeRequest", {{"Next", "Paused"}}));
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "Playing"_id);
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
@@ -187,7 +187,7 @@ TEST_CASE(
     CHECK(FlowLogOf(Engine).PlayingEntered == 2);
     CHECK(FlowLogOf(Engine).PlayingTicks == 3);
     LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Menu));
-    REQUIRE(LiveWorld.SendRequestJson("GameStateChangeRequest", {{"next", "GameOver"}}));
+    REQUIRE(LiveWorld.SendRequestJson("GameStateChangeRequest", {{"Next", "GameOver"}}));
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "GameOver"_id);
     CHECK(FlowLogOf(Engine).GameOverEntered == 1);
@@ -229,7 +229,7 @@ TEST_CASE("Game state: a request before the first tick enters the requested stat
     REQUIRE(UnknownEngine.Initialize(UnknownConfig, &UnknownModule));
     world::World& UnknownWorld = UnknownEngine.GetWorld();
     UnknownWorld.AddOrReplace<gameplay::GameStartComponent>(UnknownWorld.Spawn("GameStart"));
-    REQUIRE(UnknownWorld.SendRequestJson("GameStateChangeRequest", {{"next", "Paused"}}));
+    REQUIRE(UnknownWorld.SendRequestJson("GameStateChangeRequest", {{"Next", "Paused"}}));
     REQUIRE(UnknownEngine.StepFrame());
     const auto* UnknownState = std::as_const(UnknownWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(UnknownState != nullptr);
@@ -354,7 +354,7 @@ TEST_CASE(
     };
     const world::EntityId Spill = LiveWorld.Spawn("Spill");
     const u64 SingleStart = Engine.GetLogHistory().GetLastSequence();
-    REQUIRE(LiveWorld.SendRequestJson("SceneLoadRequest", {{"next_state", "GameOver"}}));
+    REQUIRE(LiveWorld.SendRequestJson("SceneLoadRequest", {{"NextState", "GameOver"}}));
     REQUIRE(Engine.StepFrame());
     CHECK(CountWarnings(SingleStart) == 0);
     CHECK_FALSE(LiveWorld.IsAlive(Spill));
@@ -485,10 +485,10 @@ public:
 
 constexpr std::string_view PauseScenePath = "game://scenes/pause.scene.json";
 constexpr std::string_view PauseScene = R"({
-  "schema_version": 5,
-  "scene_name": "pause",
-  "entities": [
-    {"uuid": "00000000-0000-4000-8000-00000000000a", "name": "GameStart", "components": {"GameStart": {}}}
+  "SchemaVersion": 5,
+  "SceneName": "pause",
+  "Entities": [
+    {"Uuid": "00000000-0000-4000-8000-00000000000a", "Name": "GameStart", "Components": {"GameStart": {}}}
   ]
 })";
 
@@ -507,7 +507,7 @@ struct PauseSession {
         REQUIRE(Engine.Initialize(Config, &Module));
         REQUIRE(Engine.PatchTuning(
             "input_bindings",
-            {{"contexts", {{"Default", {{"actions", {{"jump", {"Space"}}, {"interact", {"KeyE"}}}}}}}}}
+            {{"Contexts", {{"Default", {{"Actions", {{"jump", {"Space"}}, {"interact", {"KeyE"}}}}}}}}}
         ));
         world::World& LiveWorld = Engine.GetWorld();
         Crate = LiveWorld.Spawn("Crate");
@@ -571,8 +571,8 @@ TEST_CASE("A paused game state stops the game while its own systems and the fram
     CHECK(Frame->DeltaSec > 0.0);
     CHECK(Frame->GameDeltaSec == 0.0);
     CHECK(Frame->InterpolationAlpha == 1.0);
-    CHECK(Engine.Inspect()["game_paused"] == true);
-    CHECK(Engine.Inspect()["simulation_paused"] == false);
+    CHECK(Engine.Inspect()["GamePaused"] == true);
+    CHECK(Engine.Inspect()["SimulationPaused"] == false);
 
     Session.Press(platform::KeyCode::KeyE);
     CHECK_FALSE(Engine.IsGamePaused());
@@ -640,8 +640,8 @@ TEST_CASE(
     const u32 RecordedMenuTicks = Session.Log().MenuTicks;
     const core::Result<core::Json> Recording = Engine.BuildReplay();
     REQUIRE(Recording);
-    CHECK((*Recording)["start_game_state"] == "Playing");
-    const u64 Ticks = (*Recording)["tick_count"].AsU64().value_or(0);
+    CHECK((*Recording)["StartGameState"] == "Playing");
+    const u64 Ticks = (*Recording)["TickCount"].AsU64().value_or(0);
 
     Session.Press(platform::KeyCode::Space);
     REQUIRE(Engine.IsGamePaused());
@@ -649,8 +649,8 @@ TEST_CASE(
     Session.Log().MenuTicks = 0;
     REQUIRE(Engine.StartReplay(*Recording));
     REQUIRE(Engine.StepFrames(Ticks) == Ticks);
-    CHECK(Engine.InspectReplay()["phase"] == "finished");
-    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    CHECK(Engine.InspectReplay()["Phase"] == "finished");
+    CHECK(Engine.InspectReplay()["Result"]["Matches"] == true);
     CHECK_FALSE(Engine.IsGamePaused());
     CHECK(Session.Log().PlayTicks == RecordedPlayTicks);
     CHECK(Session.Log().MenuTicks == RecordedMenuTicks);
@@ -663,13 +663,13 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(4) == 4);
     const core::Result<core::Json> FreshRecording = Engine.BuildReplay();
     REQUIRE(FreshRecording);
-    CHECK((*FreshRecording)["start_game_state"] == "");
-    const u64 FreshTicks = (*FreshRecording)["tick_count"].AsU64().value_or(0);
+    CHECK((*FreshRecording)["StartGameState"] == "");
+    const u64 FreshTicks = (*FreshRecording)["TickCount"].AsU64().value_or(0);
     Session.Press(platform::KeyCode::Space);
     REQUIRE(Engine.IsGamePaused());
     REQUIRE(Engine.StartReplay(*FreshRecording));
     REQUIRE(Engine.StepFrames(FreshTicks) == FreshTicks);
-    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    CHECK(Engine.InspectReplay()["Result"]["Matches"] == true);
     CHECK_FALSE(Engine.IsGamePaused());
     Engine.Shutdown();
 }

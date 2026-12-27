@@ -1,64 +1,64 @@
 {
-  "schema_version": 5,
-  "screen": "editor_chat_line",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "editor_chat_line",
+  "Entities": [
     {
-      "name": "row",
-      "components": {
+      "Name": "row",
+      "Components": {
         "Node": {
-          "flex_direction": "Column",
-          "flex_shrink_factor": 0,
-          "padding_bottom": "2px",
-          "padding_top": "2px",
-          "width": "100%"
+          "FlexDirection": "Column",
+          "FlexShrinkFactor": 0,
+          "Padding.Bottom": "2px",
+          "Padding.Top": "2px",
+          "Width": "100%"
         }
       }
     },
     {
-      "name": "text",
-      "components": {
+      "Name": "text",
+      "Components": {
         "ScrollPosition": {},
         "Button": {
-          "style": "editor_item"
+          "Style": "editor_item"
         },
         "ChildOf": {
-          "parent": "row"
+          "Parent": "row"
         },
         "Node": {
-          "flex_direction": "Column",
-          "overflow_x": "Clip"
+          "FlexDirection": "Column",
+          "OverflowX": "Clip"
         },
         "TextInput": {
-          "max_characters": 65536,
-          "multi_line": true,
-          "read_only": true,
-          "style": "editor_field"
+          "MaxCharacters": 65536,
+          "MultiLine": true,
+          "ReadOnly": true,
+          "Style": "editor_field"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.text",
-              "to": "TextInput.text"
+              "From": "item.Text",
+              "To": "TextInput.Text"
             }
           ]
         }
       }
     },
     {
-      "name": "text_value",
-      "components": {
+      "Name": "text_value",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "text"
+          "Parent": "text"
         },
         "Text": {
-          "style": "editor_body"
+          "Style": "editor_body"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.style",
-              "to": "Text.style"
+              "From": "item.Style",
+              "To": "Text.Style"
             }
           ]
         }

@@ -1,24 +1,24 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "day_view",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "day_view",
+  "Entities": [
     {
-      "name": "DayView",
-      "components": {
+      "Name": "DayView",
+      "Components": {
         "Camera": {},
         "Exposure": {},
         "FreeFlyCamera": {},
         "Transform": {},
         "PostProcess": {
-          "ao_enabled": true,
-          "bloom_enabled": true,
-          "bloom_intensity_scale": 0.06
+          "Ao.Enabled": true,
+          "Bloom.Enabled": true,
+          "Bloom.IntensityScale": 0.06
         },
         "Projection": {
-          "far_plane_m": 400.0,
-          "fov_y_deg": 42.0,
-          "near_plane_m": 0.05
+          "FarPlaneM": 400.0,
+          "FovYDeg": 42.0,
+          "NearPlaneM": 0.05
         }
       }
     }

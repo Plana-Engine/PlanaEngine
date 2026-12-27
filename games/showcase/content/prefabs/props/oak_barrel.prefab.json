@@ -1,19 +1,19 @@
 {
-  "schema_version": 5,
-  "scene_name": "oak_barrel",
-  "entities": [
+  "SchemaVersion": 5,
+  "SceneName": "oak_barrel",
+  "Entities": [
     {
-      "name": "OakBarrel",
-      "components": {
+      "Name": "OakBarrel",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "half_height_m": 0.45,
-          "local_offset_m": [0, 0.45, 0],
-          "radius_m": 0.338,
-          "shape": "Cylinder"
+          "CylinderHalfHeightM": 0.45,
+          "LocalOffsetM": [0, 0.45, 0],
+          "RadiusM": 0.338,
+          "Shape": "Cylinder"
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/oak_barrel/oak_barrel.glb/mesh_0"
+          "MeshAssetPath": "game://models/oak_barrel/oak_barrel.glb/mesh_0"
         }
       }
     }

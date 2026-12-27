@@ -239,11 +239,11 @@ void WeatherSounds::Release(audio::AudioEngine& Audio) {
 
 core::Json WeatherSounds::Inspect() const {
     return core::Json{
-        {"rain_gain", LoopGains[Rain]},
-        {"downpour_gain", LoopGains[Downpour]},
-        {"wind_gain", LoopGains[Wind]},
-        {"thunders", Thunders.size()},
-        {"openness", Openness},
+        {"RainGain", LoopGains[Rain]},
+        {"DownpourGain", LoopGains[Downpour]},
+        {"WindGain", LoopGains[Wind]},
+        {"Thunders", Thunders.size()},
+        {"Openness", Openness},
     };
 }
 

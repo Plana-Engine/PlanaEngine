@@ -10,7 +10,7 @@
 Each simulation is 100 rendered HDR frames. One source becomes two 8 x 8 sheets on the same frames (smoke_folds is the
 late smoke of a cloud without fire, so it has no glow):
 - <name>_8x8.png: the smoke, as brightness (RGB) and coverage (alpha), for a sprite's "texture".
-- <name>_glow_8x8.png: the light of the fire inside it, for "emission_texture". White is GLOW_WHITE in the source,
+- <name>_glow_8x8.png: the light of the fire inside it, for "EmissionTexture". White is GLOW_WHITE in the source,
   or more in the hot first frames.
 
 The cloud grows to about three times its first size, so every frame is cropped to what it shows and the crop's size is

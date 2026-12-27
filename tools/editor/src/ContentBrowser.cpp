@@ -146,13 +146,13 @@ void AddNamedFiles(const platform::VirtualFileSystem& Vfs, const core::Json& Val
     if (!Root) {
         return TimeSec;
     }
-    for (const core::Json& Emitter : (*Root)["emitters"].Elements()) {
-        for (const core::Json& Module : Emitter["init"].Elements()) {
-            if (Module.StringOr("type") != "Lifetime") {
+    for (const core::Json& Emitter : (*Root)["Emitters"].Elements()) {
+        for (const core::Json& Module : Emitter["Init"].Elements()) {
+            if (Module.StringOr("Type") != "Lifetime") {
                 continue;
             }
-            const core::Json* const Random = Module["sec"].Find("random");
-            const core::Json& LongestSec = Random != nullptr ? (*Random)[1u] : Module["sec"];
+            const core::Json* const Random = Module["Sec"].Find("Random");
+            const core::Json& LongestSec = Random != nullptr ? (*Random)[1u] : Module["Sec"];
             TimeSec = std::min(TimeSec, LongestSec.AsF64().value_or(TimeSec) * 0.5);
         }
     }
@@ -167,8 +167,8 @@ void AddNamedFiles(const platform::VirtualFileSystem& Vfs, const core::Json& Val
         .ContentHash = HashPicture(Engine, Path),
         .Scene = Effect ? Path : std::string(ThumbnailStageScene),
         .Command = Effect ? "render_record" : "prefab_thumbnail",
-        .Params = Effect ? core::Json{{"duration_sec", FindThumbnailTimeSec(Engine.GetVfs(), Path)}, {"stills", 1}}
-                         : core::Json{{"prefab", Path}},
+        .Params = Effect ? core::Json{{"DurationSec", FindThumbnailTimeSec(Engine.GetVfs(), Path)}, {"StillCount", 1}}
+                         : core::Json{{"Prefab", Path}},
     };
 }
 
@@ -428,19 +428,19 @@ bool ContentBrowserPanel::IsShowingContents() const noexcept {
 core::Json ContentBrowserPanel::DescribeSpawn(const std::string& Path, const core::WorldPosition64& Point) const {
     const core::Json Position{Point.X, Point.Y, Point.Z};
     if (Path.ends_with(core::PrefabFileSuffix)) {
-        return core::Json{{"prefab", Path}, {"position", Position}};
+        return core::Json{{"Prefab", Path}, {"Position", Position}};
     }
     core::Json Components = core::Json::MakeObject();
     if (IsParticleEffect(Path)) {
         // Its particles start toward its forward, which points up here.
-        Components["Transform"] = core::Json{{"position", Position}, {"rotation", {90.0, 0.0, 0.0}}};
-        Components["ParticleEffect"] = core::Json{{"effect_path", Path}};
+        Components["Transform"] = core::Json{{"Position", Position}, {"Rotation", {90.0, 0.0, 0.0}}};
+        Components["ParticleEffect"] = core::Json{{"EffectPath", Path}};
     } else {
         const asset::CookedModelEntry* const Model = RuntimePtr->GetAssetManager().FindCookedModel(Path);
         Components = agent::MakeModelComponents(Path, Model != nullptr ? *Model : asset::CookedModelEntry{});
-        Components["Transform"] = core::Json{{"position", Position}};
+        Components["Transform"] = core::Json{{"Position", Position}};
     }
-    return core::Json{{"name", DescribeFileName(Path)}, {"components", std::move(Components)}};
+    return core::Json{{"Name", DescribeFileName(Path)}, {"Components", std::move(Components)}};
 }
 
 std::optional<core::Uuid> ContentBrowserPanel::SpawnAt(const std::string& Path, const core::WorldPosition64& Point) {
@@ -463,7 +463,7 @@ std::optional<core::Uuid> ContentBrowserPanel::SpawnAt(const std::string& Path, 
         {{"name", DescribeFileName(Path)},
          {"position", std::format("({:.2f}, {:.2f}, {:.2f})", Point.X, Point.Y, Point.Z)}}
     );
-    return core::Uuid::Parse(Spawned->StringOr("uuid"));
+    return core::Uuid::Parse(Spawned->StringOr("Uuid"));
 }
 
 }  // namespace plana::editor

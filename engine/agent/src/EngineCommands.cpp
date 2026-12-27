@@ -41,7 +41,7 @@ core::Result<core::Json> HandleEngineQuit(EditorCommandRegistry& Commands, const
     Commands.RequestQuit();
     Commands.GetRuntime().GetPlatform().RequestQuit();
     PLANA_LOG_INFO("Received engine_quit request");
-    return core::Json{{"quitting", true}};
+    return core::Json{{"Quitting", true}};
 }
 
 core::Result<core::Json> HandleEngineRebuildRestart(
@@ -59,8 +59,8 @@ core::Result<core::Json> HandleEngineRebuildRestart(
     Commands.GetRebuildRestartSwitch().Request(Options);
     PLANA_LOG_INFO("Received engine_rebuild_restart request (fresh: {})", Options.Fresh);
     return core::Json{
-        {"restart_scheduled", true},
-        {"next",
+        {"RestartScheduled", true},
+        {"Next",
          Options.Fresh
              ? "End your reply now. When it ends the engine rebuilds, restarts, starts the scene again from its "
                "file and sends you a message with the build result."
@@ -89,7 +89,7 @@ std::vector<EditorCommand> ListEngineCommands(const world::World&) {
             "field and running state, the pause and the unsaved scene changes), and a message brings "
             "the build result, what the new build could not take back (a removed or retyped field) "
             "and the times taken. A failed build changes nothing in the running game and the message "
-            "has the compiler errors. fresh: true restarts and starts the scene from its file instead. "
+            "has the compiler errors. Fresh: true restarts and starts the scene from its file instead. "
             "Works only from the Editor AI chat"
         ),
     };

@@ -48,7 +48,7 @@ std::string EditorSession::ImplState::ReadSceneRequiredModule(std::string_view S
         PLANA_LOG_WARN("Which game a scene needs is not known: {}", Root.error().Message);
         return {};
     }
-    return Root->StringOr("required_game_module");
+    return Root->StringOr("RequiredGameModule");
 }
 
 std::filesystem::path EditorSession::ImplState::ResolveProjectRegistryPath() const {
@@ -325,7 +325,7 @@ core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::str
     if (PathCopy.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, Editor.Translate("editor.status.no_scene_path"));
     }
-    if (core::Result<core::Json> Loaded = Editor.InvokeAsPerson("scene_load", {{"path", PathCopy}}); !Loaded) {
+    if (core::Result<core::Json> Loaded = Editor.InvokeAsPerson("scene_load", {{"Path", PathCopy}}); !Loaded) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
     ShowOpenedScene(PathCopy);
@@ -382,12 +382,12 @@ core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path
         SaveAll();
         return {};
     }
-    const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save", {{"path", Path}});
+    const core::Result<core::Json> Saved = Editor.InvokeAsPerson("scene_save", {{"Path", Path}});
     if (!Saved) {
         return core::Fail(Saved.error());
     }
     if (Editor.RuntimePtr->FindOpenParticleEffect().empty()) {
-        Editor.RuntimePtr->ContinueSceneIn(Path, ReadUuids((*Saved)["skipped_uuids"]));
+        Editor.RuntimePtr->ContinueSceneIn(Path, ReadUuids((*Saved)["SkippedUuids"]));
     } else if (core::Result<void> Opened = OpenSavedEffect(LeftPath, Path); !Opened) {
         return Opened;
     }
@@ -427,7 +427,7 @@ void EditorSession::ImplState::SaveAllButTheScene(const core::Result<std::string
         if (!Scene && Path == Editor.RuntimePtr->GetLoadedScenePath()) {
             continue;
         }
-        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"path", Path}})) {
+        if (const core::Result<core::Json> Saved = Editor.InvokeAsPerson("particle_save", {{"Path", Path}})) {
             EffectText += std::format(" + '{}'", Path);
         } else {
             AddWarning(Path, Saved.error().Message);
@@ -446,8 +446,8 @@ void EditorSession::ImplState::SaveAllButTheScene(const core::Result<std::string
         return Count;
     };
     const agent::UnsavedWork Work = agent::FindUnsavedWork(*Editor.RuntimePtr, agent::WorkLostBy::Quitting);
-    const u32 Tunings = SaveEach("tuning_save", "domain", Work.Tunings);
-    const u32 Materials = SaveEach("material_save", "path", Work.Materials);
+    const u32 Tunings = SaveEach("tuning_save", "Domain", Work.Tunings);
+    const u32 Materials = SaveEach("material_save", "Path", Work.Materials);
 
     if (Scene && Warning.empty()) {
         ++SavedOperationsCount;

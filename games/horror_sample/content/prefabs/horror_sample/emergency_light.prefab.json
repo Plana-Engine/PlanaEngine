@@ -1,17 +1,17 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "emergency_light",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "emergency_light",
+  "Entities": [
     {
-      "name": "EmergencyLight",
-      "components": {
+      "Name": "EmergencyLight",
+      "Components": {
         "Transform": {},
         "PointLight": {
-          "cast_shadows": true,
-          "color": [1.0, 0.42, 0.3],
-          "intensity_lm": 150.0,
-          "range_m": 7.0
+          "CastShadows": true,
+          "Color": [1.0, 0.42, 0.3],
+          "IntensityLm": 150.0,
+          "RangeM": 7.0
         }
       }
     }

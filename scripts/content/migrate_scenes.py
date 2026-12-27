@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewrite old scene, prefab and input binding files to the current format, after saving a backup, and rename old
+"""Rewrite old scenes, prefabs and other content files to the current format, after saving a backup, and rename old
 .cook.json files to <file>.cook.json (hero.cook.json to hero.glb.cook.json).
 
 CI never sees the gitignored scenes under content/local/, so a format change cannot update them in its own commit.
@@ -10,6 +10,8 @@ and no uncommitted old file is left.
 
     python scripts/content/migrate_scenes.py content/local
     python scripts/content/migrate_scenes.py path/to/file.scene.json
+
+The same keys in the Editor's own settings: pass it the editor_preferences.json of the person.
 """
 
 from __future__ import annotations
@@ -33,8 +35,33 @@ SIDECAR_SOURCES = (".gltf", ".glb", ".vrm", ".fbx", ".png", ".jpg", ".jpeg", ".t
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP_ROOT = ROOT / "scratch" / "scene_backups"
 
-# {component: {old JSON key: new key, or None when the field was removed}}
-RENAMED_FIELDS: dict[str, dict[str, str | None]] = {}
+RENAMED_COMPONENTS = {"InteractorAffordances": "InteractorOverrides", "UiClip": "UiAnimation"}
+
+# {component: {old JSON key at any depth: new key, or None when the field was removed}}
+RENAMED_FIELDS: dict[str, dict[str, str | None]] = {
+    "CharacterController": {
+        "CrouchCapsuleHalfHeightM": "CrouchCylinderHalfHeightM",
+        "StandingCapsuleHalfHeightM": "StandingCylinderHalfHeightM",
+    },
+    "Collider": {"HalfHeightM": "CylinderHalfHeightM"},
+    "Interactable": {"OneTakerPerTick": "OncePerTick"},
+    "Interactor": {"CycleAction": "CycleInputAction"},
+    "LightFlicker": {"SwingRatio": "BrightnessSwingRatio"},
+    "LookAtIk": {"TargetWorld": "TargetWorldPosition"},
+    "Ragdoll": {
+        "HipConeDeg": "HipSwingLimitDeg",
+        "NeckConeDeg": "NeckSwingLimitDeg",
+        "ShoulderConeDeg": "ShoulderSwingLimitDeg",
+        "SpineConeDeg": "SpineSwingLimitDeg",
+    },
+    "RigidBody": {"GravityFactor": "GravityScale"},
+    "UiAnimation": {"PlayCount": "ReplayTrigger"},
+}
+
+RENAMED_BINDING_FIELDS: dict[str, str | None] = {
+    "signed_axis_response_exponent": "axis_response_exponent",
+    "use_signed_axis_curve": "use_axis_response_exponent",
+}
 
 REMOVED_COMPONENTS = (
     "CrouchPose",
@@ -50,25 +77,41 @@ RENAMED_VALUES: dict[str, dict[str, dict[str, str]]] = {}
 
 
 def drop_removed_components(scene: dict) -> None:
-    for entity in scene.get("entities", []):
+    for entity in scene.get("Entities", []):
         for component in REMOVED_COMPONENTS:
-            entity.get("components", {}).pop(component, None)
+            entity.get("Components", {}).pop(component, None)
+
+
+def rename_components(scene: dict) -> None:
+    for entity in scene.get("Entities", []):
+        components = entity.get("Components", {})
+        for old, new in RENAMED_COMPONENTS.items():
+            if old in components:
+                components.setdefault(new, components.pop(old))
+
+
+def rename_keys(value: object, renames: dict[str, str | None]) -> None:
+    for item in value.values() if isinstance(value, dict) else value if isinstance(value, list) else ():
+        rename_keys(item, renames)
+    if not isinstance(value, dict):
+        return
+    for old_key, new_key in renames.items():
+        if old_key not in value:
+            continue
+        item = value.pop(old_key)
+        if new_key is not None:
+            value.setdefault(new_key, item)
 
 
 def rename_fields(scene: dict) -> None:
-    for entity in scene.get("entities", []):
-        for component, fields in entity.get("components", {}).items():
-            for old_key, new_key in RENAMED_FIELDS.get(component, {}).items():
-                if old_key not in fields:
-                    continue
-                value = fields.pop(old_key)
-                if new_key is not None:
-                    fields.setdefault(new_key, value)
+    for entity in scene.get("Entities", []):
+        for component, fields in entity.get("Components", {}).items():
+            rename_keys(fields, RENAMED_FIELDS.get(component, {}))
 
 
 def rename_values(scene: dict) -> None:
-    for entity in scene.get("entities", []):
-        for component, fields in entity.get("components", {}).items():
+    for entity in scene.get("Entities", []):
+        for component, fields in entity.get("Components", {}).items():
             for key, values in RENAMED_VALUES.get(component, {}).items():
                 if fields.get(key) in values:
                     fields[key] = values[fields[key]]
@@ -78,11 +121,11 @@ CURRENT_SCHEMA_VERSION = 5  # world::SceneSerializer::CurrentSchemaVersion
 
 
 def check_schema_version(scene: dict) -> None:
-    """Every older schema_version has been migrated away; a file still on one is reported, not guessed at."""
-    version = scene.get("schema_version", CURRENT_SCHEMA_VERSION)
+    """Every older SchemaVersion has been migrated away; a file still on one is reported, not guessed at."""
+    version = scene.get("SchemaVersion", CURRENT_SCHEMA_VERSION)
     if version != CURRENT_SCHEMA_VERSION:
         raise ValueError(
-            f"scene schema_version {version!r} is not {CURRENT_SCHEMA_VERSION}; its migration steps were deleted"
+            f"scene SchemaVersion {version!r} is not {CURRENT_SCHEMA_VERSION}; its migration steps were deleted"
         )
 
 
@@ -90,11 +133,106 @@ def migrate_input_bindings(bindings: dict) -> None:
     """Axis 'use_*' switches became the 'sources' list; the context a player's input is read in left the file for the
     Player component."""
     bindings.pop("active_context", None)
+    rename_keys(bindings, RENAMED_BINDING_FIELDS)
     for context in bindings.get("contexts", {}).values():
         for axis in context.get("axes", {}).values():
             for name in ("move_axis_x", "move_axis_y", "left_trigger", "right_trigger", "left_stick_x", "left_stick_y"):
                 if axis.pop(f"use_{name}", False):
                     axis.setdefault("sources", []).append(name.title().replace("_", ""))
+
+
+# Values under these keys are maps whose keys are names a person chose (a state, a style, a bone), not C++ names.
+MAPS_BY_CHOSEN_NAME = {
+    "Actions",
+    "Args",
+    "Axes",
+    "Bindings",
+    "ButtonStyles",
+    "CheckboxStyles",
+    "Contexts",
+    "HumanoidBones",
+    "Palette",
+    "PanelStyles",
+    "ScrollBarStyles",
+    "Shortcuts",
+    "SliderStyles",
+    "States",
+    "TextInputStyles",
+    "TextStyles",
+    "UpperBodyLayers",
+}
+# A field of a struct inside a component is written with its struct: margin_left is C++ Margin.Left.
+STRUCT_FIELDS = re.compile(
+    r"^(advanced|ao|asphalt|block|bloom|border|character|color_grading|concrete|default|dirt|fog|gi|glass|grass|gravel"
+    r"|ice|margin|metal|motion_blur|padding|ramp_cloth|ramp_default|ramp_hair|ramp_metal|ramp_skin|rubber|sand"
+    r"|screen_effects|screen_reflection|shading|simulation|tone_curve|water|wind|wood)_(.+)$"
+)
+PLAIN_FIELDS = {
+    "bloom_diffusion_mips_rendered",
+    "bloom_mip_capacity",
+    "bloom_mips_rendered",
+    "border_color",
+    "border_pixels",
+    "border_radius_pixels",
+    "character_mass_kg",
+    "color_grading_applied",
+    "default_language",
+    "default_scene",
+    "motion_blur_rendered",
+    "padding_pixels",
+    "shading_model",
+    "shading_shift",
+    "simulation_paused",
+    "water_flow_key",
+    "water_surface",
+    "water_velocity_mps",
+    "wind_bend",
+    "wind_flutter_m",
+    "wind_scale",
+    "wind_speed_mps",
+    "wind_velocity_mps",
+    "wind_yaw_deg",
+}
+# Components whose own fields begin like the name of a struct: fog_density_per_m of Weather is FogDensityPerM.
+COMPONENTS_WITHOUT_STRUCTS = {"Environment", "Weather"}
+WORDS = {"matcap": "MatCap", "tpose": "TPose"}
+SNAKE_CASE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*")
+
+
+def cpp_name(key: str, in_structs: bool = True) -> str:
+    """mesh_asset_path is MeshAssetPath; a name that is not snake_case stays as it is."""
+    if not SNAKE_CASE.fullmatch(key):
+        return key
+    grouped = STRUCT_FIELDS.match(key) if in_structs and key not in PLAIN_FIELDS else None
+    parts = grouped.groups() if grouped is not None else [key]
+    return ".".join("".join(WORDS.get(word, word.capitalize()) for word in part.split("_")) for part in parts)
+
+
+def name_bound_field(source: str) -> str:
+    """The two ends of a UI binding: Hud.panel_style is Hud.PanelStyle; the name of a text argument stays."""
+    owner, dot, field = source.partition(".")
+    if field.lower().startswith("args."):
+        return f"{owner}.Args.{field[5:]}"
+    return owner + dot + cpp_name(field) if dot else source
+
+
+def name_keys_like_cpp(value: object, chosen_names: bool = False, in_structs: bool = True) -> object:
+    """JSON keys are the C++ field names: mesh_asset_path became MeshAssetPath."""
+    if isinstance(value, list):
+        return [name_keys_like_cpp(item, in_structs=in_structs) for item in value]
+    if not isinstance(value, dict):
+        return value
+    named = {}
+    for key, item in value.items():
+        name = key if chosen_names else cpp_name(key, in_structs)
+        if name in ("From", "To") and isinstance(item, str):
+            item = name_bound_field(item)
+        elif name == "Path" and isinstance(item, str) and item.startswith("/"):
+            item = "/".join(cpp_name(part) for part in item.split("/"))
+        named[name] = name_keys_like_cpp(
+            item, name in MAPS_BY_CHOSEN_NAME, in_structs and name not in COMPONENTS_WITHOUT_STRUCTS
+        )
+    return named
 
 
 MODEL_PART = r"/(?:mesh_|anim_|mat_|tex_|orm_mat_|skeleton|avatar)"
@@ -171,17 +309,37 @@ def name_sidecar_after_its_file(sidecar: Path) -> Path | None:
 STEPS = [
     check_schema_version,
     drop_removed_components,
+    rename_components,
     rename_fields,
     rename_values,
 ]
+
+
+CONTENT_FILES = re.compile(
+    r"\.(animgraph|behavior|cook|material|particle|playtest|prefab|scene|sequence|soundcue|ui|variant|water)\.json$"
+)
+OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "plana_project.json", INPUT_BINDINGS_NAME)
+
+
+def is_content_file(path: Path) -> bool:
+    """A file with C++ names as keys; the keys of a string table are not, and other programs' files are not ours."""
+    return (
+        CONTENT_FILES.search(path.name) is not None
+        or path.name in OTHER_CONTENT_FILES
+        or (path.parent.name == "tuning")
+    )
 
 
 def migrate(path: Path, backup_directory: Path) -> bool:
     text = path.read_text(encoding="utf-8")
     scene = json.loads(text)
     before = json.dumps(scene, sort_keys=True)
-    for step in [migrate_input_bindings] if path.name == INPUT_BINDINGS_NAME else STEPS:
-        step(scene)
+    if path.name == INPUT_BINDINGS_NAME:
+        migrate_input_bindings(scene)
+    scene = name_keys_like_cpp(scene)
+    if path.name.endswith((".scene.json", ".prefab.json")):
+        for step in STEPS:
+            step(scene)
     scene = name_files_with_extension(scene, contents_of(path))
     if json.dumps(scene, sort_keys=True) == before:
         return False
@@ -208,8 +366,7 @@ def main(argv: list[str]) -> int:
                     print(f"renamed {sidecar} to {renamed.name}")
             except (OSError, ValueError) as error:
                 print(f"skipped {sidecar}: {error}", file=sys.stderr)
-        patterns = ("*.scene.json", "*.prefab.json", INPUT_BINDINGS_NAME)
-        files = sorted(path for pattern in patterns for path in root.rglob(pattern)) if root.is_dir() else [root]
+        files = sorted(path for path in root.rglob("*.json") if is_content_file(path)) if root.is_dir() else [root]
         for path in files:
             try:
                 migrated = migrate(path, backup_directory)

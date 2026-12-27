@@ -125,14 +125,14 @@ struct KeyCardComponent {
 
 using OverrideDoorWorld = gameplay::GameWorld<
     world::Reads<KeyCardComponent, gameplay::InteractorRuntimeComponent>,
-    world::Writes<gameplay::InteractorAffordancesComponent>>;
+    world::Writes<gameplay::InteractorOverridesComponent>>;
 
 void EvaluateKeyCardOverrides(OverrideDoorWorld& World) {
-    World.Each<KeyCardComponent, gameplay::InteractorRuntimeComponent, gameplay::InteractorAffordancesComponent>(
+    World.Each<KeyCardComponent, gameplay::InteractorRuntimeComponent, gameplay::InteractorOverridesComponent>(
         [&](world::EntityId /*Entity*/,
             const KeyCardComponent& Card,
             const gameplay::InteractorRuntimeComponent& Runtime,
-            gameplay::InteractorAffordancesComponent& Affordances) {
+            gameplay::InteractorOverridesComponent& Affordances) {
             Affordances.Target = Runtime.Candidate;
             Affordances.Overrides.clear();
             if (!World.Resolve(Runtime.Candidate).IsValid()) {
@@ -250,7 +250,7 @@ TEST_CASE("An override that changes only the prompt leaves a disabled action dis
             .Availability = gameplay::InteractionAvailability::Disabled,
         },
     };
-    WorldRef.AddOrReplace<gameplay::InteractorAffordancesComponent>(Scene.Character) = {
+    WorldRef.AddOrReplace<gameplay::InteractorOverridesComponent>(Scene.Character) = {
         .Target = WorldRef.MakeRef(Scene.Door),
         .Overrides = {{.Action = "open"_id, .Prompt = "prompt.jammed_door"}},
     };
@@ -361,7 +361,7 @@ TEST_CASE(
 
     WorldRef.AddOrReplace<gameplay::FirstPersonCameraComponent>(Scene.Camera).FollowPlayerSlot = 1u;
     WorldRef.AddOrReplace<KeyCardComponent>(Scene.Character).HasCard = false;
-    WorldRef.AddOrReplace<gameplay::InteractorAffordancesComponent>(Scene.Character);
+    WorldRef.AddOrReplace<gameplay::InteractorOverridesComponent>(Scene.Character);
 
     auto& DoorActions = WorldRef.Get<gameplay::InteractableComponent>(Scene.Door).Actions;
     DoorActions = {
@@ -378,7 +378,7 @@ TEST_CASE(
     );
     WorldRef.AddOrReplace<gameplay::InteractorComponent>(CharacterTwo).ReachM = 3.0f;
     WorldRef.AddOrReplace<KeyCardComponent>(CharacterTwo).HasCard = true;
-    WorldRef.AddOrReplace<gameplay::InteractorAffordancesComponent>(CharacterTwo);
+    WorldRef.AddOrReplace<gameplay::InteractorOverridesComponent>(CharacterTwo);
 
     const world::EntityId PlayerTwo = WorldRef.Spawn("PlayerTwo");
     WorldRef.AddOrReplace<gameplay::PlayerComponent>(PlayerTwo) =
@@ -796,7 +796,7 @@ TEST_CASE("The lower uuid takes a one-taker action when two ask on the same tick
         .Actions = {gameplay::InteractionActionItem{
             .Action = "take"_id,
             .Prompt = "prompt.take_key",
-            .OneTakerPerTick = true,
+            .OncePerTick = true,
         }},
         .MaxDistanceM = 3.0f,
     };

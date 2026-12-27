@@ -47,7 +47,7 @@ template <typename ParamsType>
 
 template <typename ParamsType>
 void CheckReachesRenderSettings(const core::FieldDescriptor& Field) {
-    INFO("Field: " << Field.CppName);
+    INFO("Field: " << Field.Name);
     ParamsType Params{};
     const render::RenderPostProcessSettings Before = Apply(Params);
     REQUIRE(Field.WriteJson(&Params, MakeOtherValue(Field, Field.ReadJson(&Params, core::FieldFilter::All))));
@@ -59,13 +59,13 @@ void CheckReachesRenderSettings(const core::FieldDescriptor& Field) {
 TEST_CASE("Every look field reaches the render settings", "[render_extract][tuning]") {
     for (const core::FieldDescriptor& Field : render_extract::PostProcessComponent::DescribeType().Fields) {
         // RenderLookLutCache reads the file this one names.
-        if (Field.CppName != "LutPath") {
+        if (Field.Name != "LutPath") {
             CheckReachesRenderSettings<render_extract::PostProcessComponent>(Field);
         }
     }
     for (const core::FieldDescriptor& Field : render_extract::RenderTuningParams::DescribeType().Fields) {
         // The other fields set the scene's lights, decals and meshes, not the post process settings.
-        if (Field.CppName.contains('.')) {
+        if (Field.Name.contains('.')) {
             CheckReachesRenderSettings<render_extract::RenderTuningParams>(Field);
         }
     }

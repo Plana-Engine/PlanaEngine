@@ -81,12 +81,12 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
 
 [[nodiscard]] core::Json MakeEmptyScene(std::string_view Name, std::string_view RequiredGameModule) {
     core::Json Empty{
-        {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-        {"scene_name", Name},
-        {"entities", core::Json::MakeArray()},
+        {"SchemaVersion", world::SceneSerializer::CurrentSchemaVersion},
+        {"SceneName", Name},
+        {"Entities", core::Json::MakeArray()},
     };
     if (!RequiredGameModule.empty()) {
-        Empty["required_game_module"] = RequiredGameModule;
+        Empty["RequiredGameModule"] = RequiredGameModule;
     }
     return Empty;
 }
@@ -141,8 +141,8 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
 }
 
 void RecordPlaceInScene(const world::World& Source, world::EntityId Entity, world::SceneEditSet& OutEdits) {
-    static const std::vector<std::string> Parent{"parent"};
-    static const std::vector<std::string> Placement{"position", "rotation", "scale"};
+    static const std::vector<std::string> Parent{"Parent"};
+    static const std::vector<std::string> Placement{"Position", "Rotation", "Scale"};
     OutEdits.RecordFields(Source, Entity, "ChildOf", Parent);
     OutEdits.RecordFields(Source, Entity, "Transform", Placement);
 }
@@ -251,7 +251,7 @@ void RestoreSavedEntity(
     if (Entity.IsValid()) {
         std::vector<std::string> NotSaved;
         const core::Json Current = TargetWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
-        for (const auto& [Component, Fields] : Current["components"].Members()) {
+        for (const auto& [Component, Fields] : Current["Components"].Members()) {
             if (!Entry.Components.Contains(Component) && TargetWorld.CheckComponentsRemovable(std::array{Component})) {
                 NotSaved.push_back(Component);
             }
@@ -307,11 +307,11 @@ void RestoreSaveGame(
 }
 
 [[nodiscard]] core::Json ReadEntityComponents(const core::Json& SceneFile, const core::Uuid& Id) {
-    const core::Json* const Entries = SceneFile.Find("entities");
+    const core::Json* const Entries = SceneFile.Find("Entities");
     if (Entries != nullptr) {
         for (const core::Json& Entry : Entries->Elements()) {
-            const core::Json* const Components = Entry.Find("components");
-            if (Components != nullptr && core::Uuid::Parse(Entry.StringOr("uuid")) == Id) {
+            const core::Json* const Components = Entry.Find("Components");
+            if (Components != nullptr && core::Uuid::Parse(Entry.StringOr("Uuid")) == Id) {
                 return *Components;
             }
         }
@@ -740,7 +740,7 @@ core::PersonId Runtime::Impl::ReadOrMakePlayerProfile() {
     if (Vfs.Exists(PlayerProfilePath)) {
         const core::Result<core::Json> Root = Vfs.ReadJson(PlayerProfilePath);
         if (Root) {
-            if (const std::optional<core::PersonId> Person = core::PersonId::Parse(Root->StringOr("person"))) {
+            if (const std::optional<core::PersonId> Person = core::PersonId::Parse(Root->StringOr("Person"))) {
                 return *Person;
             }
         }
@@ -752,7 +752,7 @@ core::PersonId Runtime::Impl::ReadOrMakePlayerProfile() {
     const core::PersonId Person{core::Uuid::NewRandom()};
     if (const core::Result<void> Written = Vfs.WriteTextAtomic(
             PlayerProfilePath,
-            core::ToCanonicalJsonText(core::Json{{"person", Person.ToString()}})
+            core::ToCanonicalJsonText(core::Json{{"Person", Person.ToString()}})
         );
         !Written) {
         PLANA_LOG_ERROR("Writing '{}' failed: {}", PlayerProfilePath, Written.error().Message);
@@ -1422,7 +1422,7 @@ core::Result<core::Json> Runtime::StopPlay() {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; stop it (replay_stop) before stopping play");
     }
     if (!Self->PlayStart.Started && !Self->Preview.has_value()) {
-        return core::Json{{"stopped", false}, {"reason", "play has not started: the scene is already being edited"}};
+        return core::Json{{"Stopped", false}, {"Reason", "play has not started: the scene is already being edited"}};
     }
     StopReplay();
     LeaveGame();
@@ -1447,11 +1447,11 @@ core::Result<core::Json> Runtime::StopPlay() {
         SkippedJson.PushBack(Id.ToString());
     }
     return core::Json{
-        {"stopped", true},
-        {"scene_path", ScenePath},
-        {"unsaved_scene_edit_entities", Self->SceneEdits.GetEntityCount()},
-        {"discarded_edited_entities", DiscardedEditedEntities},
-        {"skipped_edit_entities", std::move(SkippedJson)},
+        {"Stopped", true},
+        {"ScenePath", ScenePath},
+        {"UnsavedSceneEditEntities", Self->SceneEdits.GetEntityCount()},
+        {"DiscardedEditedEntities", DiscardedEditedEntities},
+        {"SkippedEditEntities", std::move(SkippedJson)},
     };
 }
 
@@ -2038,8 +2038,8 @@ u32 Runtime::PollHotReload() {
                     world::FindTuningByFilePath(Self->ActiveWorld, Event.LogicalPath)) {
                 PLANA_LOG_WARN("'{}' is gone; its values are the defaults now", Event.LogicalPath);
                 const core::Json Nothing{
-                    {"schema_version", world::GetTuningFileSchemaVersion()},
-                    {"values", core::Json::MakeObject()},
+                    {"SchemaVersion", world::GetTuningFileSchemaVersion()},
+                    {"Values", core::Json::MakeObject()},
                 };
                 if (const core::Result<void> Reset = Self->ReloadTuningFile(*Slot, Nothing); !Reset) {
                     Self->NoteFileProblem(Event.LogicalPath, Reset.error().Message);

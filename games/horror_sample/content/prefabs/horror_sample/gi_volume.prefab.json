@@ -1,15 +1,15 @@
 {
-  "schema_version": 5,
-  "required_game_module": "horror_sample",
-  "scene_name": "gi_volume",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "horror_sample",
+  "SceneName": "gi_volume",
+  "Entities": [
     {
-      "name": "GiVolume",
-      "components": {
+      "Name": "GiVolume",
+      "Components": {
         "Transform": {},
         "GiVolume": {
-          "half_extents_m": [18.0, 1.5, 10.0],
-          "probe_spacing_m": 1.0
+          "HalfExtentsM": [18.0, 1.5, 10.0],
+          "ProbeSpacingM": 1.0
         }
       }
     }

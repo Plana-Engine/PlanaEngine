@@ -50,7 +50,7 @@ struct ChatEditor {
     ChatEditor() {
         std::filesystem::create_directories(StateDirectory);
         std::ofstream(StateDirectory / "agents.json") << core::ToCompactJsonText({
-            {"agents", core::Json::MakeArray({MakeAgent("claude", "First Agent"), MakeAgent("codex", "Second Agent")})},
+            {"Agents", core::Json::MakeArray({MakeAgent("claude", "First Agent"), MakeAgent("codex", "Second Agent")})},
         });
         Yard.Write(test::PrefabYard::YardPath, test::PrefabYard::MakeYard());
         if (!Yard.Open(test::MakeGpuSceneConfig("plana-ai-chat-panel", {}, 1280, 720))) {
@@ -71,10 +71,10 @@ struct ChatEditor {
             platform::PathToUtf8(LogOf(Id)),
         };
         return {
-            {"id", Id},
-            {"display_name", Name},
-            {"commands", core::Json::MakeArray({Command})},
-            {"setup_hint", ""},
+            {"Id", Id},
+            {"DisplayName", Name},
+            {"Commands", core::Json::MakeArray({Command})},
+            {"SetupHint", ""},
         };
     }
     [[nodiscard]] std::filesystem::path LogOf(std::string_view AgentId) const {
@@ -396,7 +396,7 @@ TEST_CASE("Undoing a reply keeps what the person edited during and after it", "[
     editor::EditorShell Shell;
     editor::AiChatUndo Undo(Yard.GetCommands(), Shell, {}, {});
     const auto MoveAsChat = [&Yard](const char* Uuid, f64 X) {
-        const core::Json Params{{"uuid", Uuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}};
+        const core::Json Params{{"Uuid", Uuid}, {"Components", {{"Transform", {{"Position", {X, 0.0, 0.0}}}}}}};
         const agent::EditSource Chat = agent::EditSource::Agent(std::string(editor::AiChatSessionId));
         REQUIRE(Yard.GetCommands().Invoke("entity_patch", Params, Chat));
     };

@@ -205,27 +205,27 @@ void EditorSession::ImplState::CreateEntity(const CreateKind& Kind) {
     }
     core::Json Components{
         {"Transform",
-         {{"position", {Position.X, Position.Y, Position.Z}},
-          {"rotation",
+         {{"Position", {Position.X, Position.Y, Position.Z}},
+          {"Rotation",
            {RoundForSaving(PitchYawRollDeg.x), RoundForSaving(PitchYawRollDeg.y), RoundForSaving(PitchYawRollDeg.z)}}}},
     };
     if (!Kind.Component.empty()) {
         Components[Kind.Component] = core::Json::MakeObject();
     }
     if (Used.IsValid() && Kind.Place == CreatePlace::AtView) {
-        Components[Kind.Component]["is_active"] = false;
+        Components[Kind.Component]["IsActive"] = false;
     }
     const std::string Name = World.MakeUniqueName(Kind.Name);
-    core::Json Params{{"name", Name}, {"components", std::move(Components)}};
+    core::Json Params{{"Name", Name}, {"Components", std::move(Components)}};
     if (!Kind.Primitive.empty()) {
-        Params["primitive"] = Kind.Primitive;
+        Params["Primitive"] = Kind.Primitive;
     }
     const std::string UsedName = Used.IsValid() ? EntityLabel(World, Used) : std::string();
     const core::Result<core::Json> Spawned = Editor.InvokeAsPerson("entity_spawn", Params);
     if (!Spawned) {
         return;
     }
-    Editor.Selection.Set(World.FindEntityByUuid(core::Uuid::Parse(Spawned->StringOr("uuid")).value_or(core::Uuid{})));
+    Editor.Selection.Set(World.FindEntityByUuid(core::Uuid::Parse(Spawned->StringOr("Uuid")).value_or(core::Uuid{})));
     Editor.ShowStatus(Editor.Translate("editor.status.created", {{"name", Name}}));
     if (Used.IsValid()) {
         const bool IsCamera = Kind.Place == CreatePlace::AtView;

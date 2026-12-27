@@ -64,11 +64,11 @@ core::Result<std::vector<EntityId>> ApplyWorldDifference(World& Live, const Worl
         }
         const core::Json Old = From.SerializeEntity(From.FindEntityByUuid(Id), core::FieldFilter::Saved);
         const core::Json New = To.SerializeEntity(Entity, core::FieldFilter::Saved);
-        const core::Json* const OldComponents = Old.IsObject() ? Old.Find("components") : nullptr;
+        const core::Json* const OldComponents = Old.IsObject() ? Old.Find("Components") : nullptr;
         const ComponentsPatch Patch = FindPatch(
             Live,
             OldComponents != nullptr ? *OldComponents : core::Json::MakeObject(),
-            *New.Find("components")
+            *New.Find("Components")
         );
         if (!Patch.Changed.IsEmpty()) {
             if (core::Result<void> Applied =
@@ -82,8 +82,8 @@ core::Result<std::vector<EntityId>> ApplyWorldDifference(World& Live, const Worl
                 return core::Fail(std::move(Removed).error());
             }
         }
-        if (OldComponents != nullptr && Old.StringOr("name") != New.StringOr("name")) {
-            Live.AddOrReplace<NameComponent>(Target).Name = New.StringOr("name");
+        if (OldComponents != nullptr && Old.StringOr("Name") != New.StringOr("Name")) {
+            Live.AddOrReplace<NameComponent>(Target).Name = New.StringOr("Name");
         }
         if (Patch.Changed.Contains(Transform)) {
             Moved.push_back(Target);

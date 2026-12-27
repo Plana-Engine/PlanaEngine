@@ -31,41 +31,41 @@ function Get-PbrScenePath {
     $GeneratedScene = "scratch/pbr_colonnade_stress.scene.json"
     $Entities = [System.Collections.Generic.List[object]]::new()
     $Entities.Add(@{
-        name = "BenchCamera"
-        components = @{
-            Camera = @{ is_active = $true }
-            Projection = @{ fov_y_deg = 60.0; near_plane_m = 0.1; far_plane_m = 1000.0 }
-            Exposure = @{ ev100 = 14.5 }
+        Name = "BenchCamera"
+        Components = @{
+            Camera = @{ IsActive = $true }
+            Projection = @{ FovYDeg = 60.0; NearPlaneM = 0.1; FarPlaneM = 1000.0 }
+            Exposure = @{ Ev100 = 14.5 }
             FreeFlyCamera = @{}
-            Transform = @{ position = @(0.0, 7.5, -22.0); rotation = @(-22.5, 180.0, 0.0) }
+            Transform = @{ Position = @(0.0, 7.5, -22.0); Rotation = @(-22.5, 180.0, 0.0) }
         }
     })
     $Entities.Add(@{
-        name = "BenchSunAndSky"
-        components = @{
+        Name = "BenchSunAndSky"
+        Components = @{
             # The light shines along its entity's forward, away from the sun at (-0.52, 0.78, -0.34).
-            Transform = @{ rotation = @(-51.4618, -123.1785, 0.0) }
+            Transform = @{ Rotation = @(-51.4618, -123.1785, 0.0) }
             DirectionalLight = @{
-                color = @(1.0, 0.96, 0.89)
-                illuminance_lux = 100000.0
-                shadow_cascade_count = 4
-                shadow_max_distance_m = 85.0
-                shadow_normal_bias_m = 0.025
+                Color = @(1.0, 0.96, 0.89)
+                IlluminanceLux = 100000.0
+                ShadowCascadeCount = 4
+                ShadowMaxDistanceM = 85.0
+                ShadowNormalBiasM = 0.025
             }
             Environment = @{
-                sky_zenith_color = @(0.09, 0.26, 0.68)
-                sky_horizon_color = @(0.58, 0.75, 0.95)
-                ground_color = @(0.15, 0.14, 0.13)
-                sky_luminance_nits = 27800.0
+                SkyZenithColor = @(0.09, 0.26, 0.68)
+                SkyHorizonColor = @(0.58, 0.75, 0.95)
+                GroundColor = @(0.15, 0.14, 0.13)
+                SkyLuminanceNits = 27800.0
             }
         }
     })
     $Entities.Add(@{
-        name = "BenchFloor"
-        components = @{
-            Mesh = @{ mesh_asset_path = "engine://primitives/plane"; cast_shadows = $true }
-            MaterialOverride = @{ material_asset_path = "engine://materials/checker"; tint_color = @(0.82, 0.84, 0.86, 1.0); uv_scale = @(24.0, 24.0); shading_model = "FromMaterial" }
-            Transform = @{ scale = @(80.0, 1.0, 80.0) }
+        Name = "BenchFloor"
+        Components = @{
+            Mesh = @{ MeshAssetPath = "engine://primitives/plane"; CastShadows = $true }
+            MaterialOverride = @{ MaterialAssetPath = "engine://materials/checker"; TintColor = @(0.82, 0.84, 0.86, 1.0); UvScale = @(24.0, 24.0); ShadingModel = "FromMaterial" }
+            Transform = @{ Scale = @(80.0, 1.0, 80.0) }
         }
     })
 
@@ -74,19 +74,19 @@ function Get-PbrScenePath {
             $Px = ($Gx - 7.5) * 2.8
             $Pz = ($Gz - 7.5) * 2.8
             $Entities.Add(@{
-                name = "Colonnade_${Gx}_${Gz}"
-                components = @{
-                    Mesh = @{ mesh_asset_path = "engine://models/pbr_test_kit/pbr_test_kit.gltf"; cast_shadows = $true }
-                    Transform = @{ position = @([double]$Px, 0.0, [double]$Pz) }
+                Name = "Colonnade_${Gx}_${Gz}"
+                Components = @{
+                    Mesh = @{ MeshAssetPath = "engine://models/pbr_test_kit/pbr_test_kit.gltf"; CastShadows = $true }
+                    Transform = @{ Position = @([double]$Px, 0.0, [double]$Pz) }
                 }
             })
         }
     }
 
     $RootObj = @{
-        schema_version = 5
-        scene_name = "pbr_colonnade_stress"
-        entities = $Entities
+        SchemaVersion = 5
+        SceneName = "pbr_colonnade_stress"
+        Entities = $Entities
     }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $GeneratedScene) | Out-Null
     $RootObj | ConvertTo-Json -Depth 8 | Set-Content -Path $GeneratedScene -Encoding UTF8
@@ -99,10 +99,10 @@ $Benchmarks = @(
         Title = "PBR + CSM + IBL + post-process"
         Frames = 180
         Scenes = { @(Get-PbrScenePath) }
-        Stats = @("instances_submitted", "triangles_submitted", "draw_calls", "shadow_cascades_rendered")
+        Stats = @("InstancesSubmitted", "TrianglesSubmitted", "DrawCalls", "ShadowCascadesRendered")
         Check = {
             param($Stats, $ScenePath)
-            if ([int]$Stats.triangles_submitted -lt 10000) {
+            if ([int]$Stats.TrianglesSubmitted -lt 10000) {
                 throw "'$ScenePath' rendered fewer than 10,000 triangles (cooked glTF scene asset failed to resolve)!"
             }
         }
@@ -114,10 +114,10 @@ $Benchmarks = @(
         # The close-up is a scene of the tests' own game content (tests/content/).
         Scenes = { @("engine://scenes/lookdev_day.scene.json", "engine://scenes/lookdev_night.scene.json",
                 "game://scenes/character_closeup.scene.json") }
-        Stats = @("toon_instances", "outline_instances", "see_through_draws", "bloom_mips_rendered", "depth_of_field_rendered")
+        Stats = @("ToonInstances", "OutlineInstances", "SeeThroughDraws", "BloomMipsRendered", "DepthOfFieldRendered")
         Check = {
             param($Stats, $ScenePath)
-            if ([int]$Stats.toon_instances -lt 1 -or -not $Stats.depth_prepass_rendered) {
+            if ([int]$Stats.ToonInstances -lt 1 -or -not $Stats.DepthPrepassRendered) {
                 throw "'$ScenePath' rendered no Toon instances (cooked character assets failed to resolve)!"
             }
         }
@@ -198,16 +198,16 @@ function Assert-FramePerformanceGate {
         [string[]]$StatNames = @(),
         [scriptblock]$Check = $null
     )
-    $FrameStats = $Inspect.renderer.last_frame_stats
-    $AvgCpuFrameMs = [double]$Inspect.performance.frame_wall_time_ms.avg_ms
-    $LastGpuFrameMs = [double]$Inspect.performance.gpu.frame_time_ms
+    $FrameStats = $Inspect.Renderer.LastFrameStats
+    $AvgCpuFrameMs = [double]$Inspect.Performance.FrameWallTimeMs.AvgMs
+    $LastGpuFrameMs = [double]$Inspect.Performance.Gpu.FrameTimeMs
     $AvgFps = if ($AvgCpuFrameMs -gt 0.001) { 1000.0 / $AvgCpuFrameMs } else { 0.0 }
     $GpuFps = if ($LastGpuFrameMs -gt 0.001) { 1000.0 / $LastGpuFrameMs } else { 0.0 }
 
     Write-Host ("  Avg Frame Wall Time : {0:N3} ms ({1:N1} FPS)" -f $AvgCpuFrameMs, $AvgFps) -ForegroundColor Green
     Write-Host ("  Last GPU Frame Time : {0:N3} ms ({1:N1} GPU FPS)" -f $LastGpuFrameMs, $GpuFps) -ForegroundColor Green
-    $Ticks = $Inspect.performance.ticks
-    Write-Host ("  Fixed Tick CPU Time : avg {0:N3} ms, max {1:N3} ms (budget {2:N3} ms), dropped sim time {3:N3} s" -f [double]$Ticks.avg_tick_ms, [double]$Ticks.max_tick_ms, [double]$Ticks.tick_budget_ms, [double]$Ticks.dropped_sim_time_sec) -ForegroundColor Green
+    $Ticks = $Inspect.Performance.Ticks
+    Write-Host ("  Fixed Tick CPU Time : avg {0:N3} ms, max {1:N3} ms (budget {2:N3} ms), dropped sim time {3:N3} s" -f [double]$Ticks.AvgTickMs, [double]$Ticks.MaxTickMs, [double]$Ticks.TickBudgetMs, [double]$Ticks.DroppedSimTimeSec) -ForegroundColor Green
     if ($StatNames.Count -gt 0) {
         Write-Host ("  " + (($StatNames | ForEach-Object { "${_}: $($FrameStats.$_)" }) -join " | "))
     }
@@ -230,12 +230,12 @@ function Assert-FramePerformanceGate {
 
 function Invoke-HorrorBenchmark {
     $HorrorExe = "build/$Preset/bin/plana_horror_sample.exe"
-    $StatNames = @("instances_submitted", "local_lights", "volumetric_froxels", "overlay_draw_calls", "bloom_mips_rendered", "screen_occlusion_rendered")
+    $StatNames = @("InstancesSubmitted", "LocalLights", "VolumetricFroxels", "OverlayDrawCalls", "BloomMipsRendered", "ScreenOcclusionRendered")
     New-Item -ItemType Directory -Force -Path "scratch" | Out-Null
     $PlaytestRpcFile = "scratch/horror_benchmark_playtest.rpc"
     $LoadRpcFile = "scratch/horror_benchmark_checkpoint.rpc"
-    Set-Content -Path $PlaytestRpcFile -Encoding UTF8 -Value '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/escape.playtest.json"}}'
-    Set-Content -Path $LoadRpcFile -Encoding UTF8 -Value '{"jsonrpc":"2.0","id":1,"method":"world_send_request","params":{"type":"LoadGameRequest","fields":{"slot":"checkpoint"}}}'
+    Set-Content -Path $PlaytestRpcFile -Encoding UTF8 -Value '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"Path":"game://playtests/escape.playtest.json"}}'
+    Set-Content -Path $LoadRpcFile -Encoding UTF8 -Value '{"jsonrpc":"2.0","id":1,"method":"world_send_request","params":{"Type":"LoadGameRequest","Fields":{"Slot":"checkpoint"}}}'
 
     Write-Host "[benchmark] Horror (1/2): ${Width}x${Height} full escape playtest ($WarmupFrames warm-up frames)..." -ForegroundColor Cyan
     $PlaytestOut = & $HorrorExe --render --no-validation --no-hot-reload --width $Width --height $Height --warmup-frames $WarmupFrames --rpc-file $PlaytestRpcFile --inspect
@@ -254,7 +254,7 @@ function Invoke-HorrorBenchmark {
     $IndoorInspect = (($IndoorOut | Select-Object -Skip 1) -join "`n") | ConvertFrom-Json
     Assert-FramePerformanceGate -Inspect $IndoorInspect -Label "horror_sample (indoor checkpoint)" -StatNames $StatNames -Check {
         param($FrameStats, $Label)
-        if ([int]$FrameStats.local_lights -lt 1 -or [int]$FrameStats.volumetric_froxels -lt 1 -or [int]$FrameStats.overlay_draw_calls -lt 1) {
+        if ([int]$FrameStats.LocalLights -lt 1 -or [int]$FrameStats.VolumetricFroxels -lt 1 -or [int]$FrameStats.OverlayDrawCalls -lt 1) {
             throw "'$Label' missed active flashlight, volumetric fog, or HUD draws!"
         }
     }

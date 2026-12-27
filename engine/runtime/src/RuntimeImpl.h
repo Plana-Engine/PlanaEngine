@@ -599,7 +599,7 @@ struct Runtime::Impl {
     [[nodiscard]] core::Json BuildTickStatsJson() const;
     [[nodiscard]] core::Json BuildGpuTimingsJson() const;
     [[nodiscard]] core::Json BuildMemoryJson() const;
-    [[nodiscard]] core::Json BuildSystemTimingsJson(u32 TopSystems) const;
+    [[nodiscard]] core::Json BuildSystemTimingsJson(u32 MaxSystems) const;
     [[nodiscard]] core::Json BuildSlowestRecentFrameJson() const;
     void RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept;
     void RecordDroppedSimTime(f64 DroppedSec);

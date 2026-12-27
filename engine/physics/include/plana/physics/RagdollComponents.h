@@ -62,14 +62,14 @@ struct RagdollComponent {
     f32 UpperLegRadiusM = 0.078f;
     f32 LowerLegRadiusM = 0.062f;
 
-    core::Degrees SpineConeDeg{32.0f};
+    core::Degrees SpineSwingLimitDeg{32.0f};
     core::Degrees SpineTwistDeg{22.0f};
-    core::Degrees NeckConeDeg{36.0f};
+    core::Degrees NeckSwingLimitDeg{36.0f};
     core::Degrees NeckTwistDeg{35.0f};
-    core::Degrees ShoulderConeDeg{90.0f};
+    core::Degrees ShoulderSwingLimitDeg{90.0f};
     core::Degrees ShoulderTwistDeg{42.0f};
     core::Degrees ElbowMaxBendDeg{132.0f};
-    core::Degrees HipConeDeg{50.0f};
+    core::Degrees HipSwingLimitDeg{50.0f};
     core::Degrees HipTwistDeg{35.0f};
     core::Degrees KneeMaxBendDeg{110.0f};
     core::Degrees HingeMinAngleDeg{-3.0f};

@@ -1,40 +1,40 @@
 {
-  "schema_version": 1,
-  "emitters": [
+  "SchemaVersion": 1,
+  "Emitters": [
     {
-      "name": "ink",
-      "max_particles": 1,
-      "init": [
+      "Name": "ink",
+      "MaxParticles": 1,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": 3.8500000000000005
+          "Type": "Lifetime",
+          "Sec": 3.8500000000000005
         },
         {
-          "type": "Size",
-          "m": 2.75
+          "Type": "Size",
+          "M": 2.75
         },
         {
-          "type": "Rotation",
-          "angle_deg": 20,
-          "speed_deg_per_sec": -13
+          "Type": "Rotation",
+          "AngleDeg": 20,
+          "SpeedDegPerSec": -13
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "AlphaBlend",
-        "facing": "Effect",
-        "sort_priority": -4,
-        "texture": "game://particles/textures/magic_showcase/seal_orbit_ink.png"
+      "Render": {
+        "Type": "Sprite",
+        "BlendMode": "AlphaBlend",
+        "Facing": "Effect",
+        "SortPriority": -4,
+        "Texture": "game://particles/textures/magic_showcase/seal_orbit_ink.png"
       },
-      "spawn": {
-        "burst_count": 1,
-        "delay_sec": 0.3
+      "Spawn": {
+        "BurstCount": 1,
+        "DelaySec": 0.3
       },
-      "update": [
+      "Update": [
         {
-          "type": "SizeOverLife",
-          "scale": {
-            "over_life": [
+          "Type": "SizeOverLife",
+          "Scale": {
+            "OverLife": [
               [0, 0.94],
               [0.28, 1],
               [0.7971428571428572, 1],
@@ -44,9 +44,9 @@
           }
         },
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
               [
                 0,
                 [0.01, 0.015, 0.03, 0.62]
@@ -67,14 +67,14 @@
           }
         },
         {
-          "type": "Dissolve",
-          "aligned": true,
-          "edge_color": [1.0, 0.78, 0.45],
-          "edge_nits": 0.0,
-          "edge_width": 0.025,
-          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
-          "amount": {
-            "over_life": [
+          "Type": "Dissolve",
+          "Aligned": true,
+          "EdgeColor": [1.0, 0.78, 0.45],
+          "EdgeNits": 0.0,
+          "EdgeWidth": 0.025,
+          "Texture": "game://particles/textures/magic_showcase/seal_sweep.png",
+          "Amount": {
+            "OverLife": [
               [0, 0.97],
               [0.28, 0],
               [0.8571428571428571, 0],
@@ -85,40 +85,40 @@
       ]
     },
     {
-      "name": "orbit",
-      "max_particles": 1,
-      "init": [
+      "Name": "orbit",
+      "MaxParticles": 1,
+      "Init": [
         {
-          "type": "Lifetime",
-          "sec": 3.8500000000000005
+          "Type": "Lifetime",
+          "Sec": 3.8500000000000005
         },
         {
-          "type": "Size",
-          "m": 2.75
+          "Type": "Size",
+          "M": 2.75
         },
         {
-          "type": "Rotation",
-          "angle_deg": 20,
-          "speed_deg_per_sec": -13
+          "Type": "Rotation",
+          "AngleDeg": 20,
+          "SpeedDegPerSec": -13
         }
       ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "Additive",
-        "emissive_nits": 54,
-        "facing": "Effect",
-        "sort_priority": 1,
-        "texture": "game://particles/textures/magic_showcase/seal_orbit.png"
+      "Render": {
+        "Type": "Sprite",
+        "BlendMode": "Additive",
+        "EmissiveNits": 54,
+        "Facing": "Effect",
+        "SortPriority": 1,
+        "Texture": "game://particles/textures/magic_showcase/seal_orbit.png"
       },
-      "spawn": {
-        "burst_count": 1,
-        "delay_sec": 0.3
+      "Spawn": {
+        "BurstCount": 1,
+        "DelaySec": 0.3
       },
-      "update": [
+      "Update": [
         {
-          "type": "SizeOverLife",
-          "scale": {
-            "over_life": [
+          "Type": "SizeOverLife",
+          "Scale": {
+            "OverLife": [
               [0, 0.94],
               [0.28, 1],
               [0.7971428571428572, 1],
@@ -128,9 +128,9 @@
           }
         },
         {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
+          "Type": "ColorOverLife",
+          "Color": {
+            "Gradient": [
               [
                 0,
                 [0.92, 0.96, 1, 0.85]
@@ -167,14 +167,14 @@
           }
         },
         {
-          "type": "Dissolve",
-          "aligned": true,
-          "edge_color": [1.0, 0.78, 0.45],
-          "edge_nits": 260,
-          "edge_width": 0.025,
-          "texture": "game://particles/textures/magic_showcase/seal_sweep.png",
-          "amount": {
-            "over_life": [
+          "Type": "Dissolve",
+          "Aligned": true,
+          "EdgeColor": [1.0, 0.78, 0.45],
+          "EdgeNits": 260,
+          "EdgeWidth": 0.025,
+          "Texture": "game://particles/textures/magic_showcase/seal_sweep.png",
+          "Amount": {
+            "OverLife": [
               [0, 0.97],
               [0.28, 0],
               [0.8571428571428571, 0],

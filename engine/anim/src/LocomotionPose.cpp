@@ -158,7 +158,7 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         Motion.RootYawOffsetRad = 0.0f;
     } else if (PlaybackDeltaSec > 0.0f) {
         const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
-        const ClipStep Played = ClipStepEndingAt(Motion.ClipTimeSec, PlaybackDeltaSec * Playing.Variant.TimeScale);
+        const ClipStep Played = ClipStepEndingAt(Motion.ClipTimeSec, PlaybackDeltaSec * Playing.Variant.PlaybackScale);
         const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, Played.FromSec);
         const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Played.ToSec);
         const core::Vec2 Step = ClipTravelShown(
@@ -245,7 +245,7 @@ void RecordDebugPaths(EvaluationWorkItem& Item) {
         (Motion.HasRootFollow ? Motion.RootYawOffsetRad : 0.0f);
     const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
     for (usize Point = 0; Point < MotionTrajectoryTimesSec.size(); ++Point) {
-        const f32 AheadSec = MotionTrajectoryTimesSec[Point] * Playing.Variant.TimeScale;
+        const f32 AheadSec = MotionTrajectoryTimesSec[Point] * Playing.Variant.PlaybackScale;
         const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec + AheadSec);
         Motion.PlayingPathWorldM[Point] =
             ShownM + core::DVec2{ClipTravelShown(From, To, ShownYawRad, Playing.Variant.StrideScale())};
@@ -305,9 +305,9 @@ f32 SteerTowardGoal(const EvaluationWorkItem& Item, const MotionGoal& Goal, f32 
     const f32 ArriveAtClipSec = Motion.Commitment.has_value() ? Motion.Commitment->ArriveAtClipSec : 0.0f;
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
     const f32 AheadSec =
-        std::max(Settings.MinSteerSec, (ArriveAtClipSec - Motion.ClipTimeSec) / Playing.Variant.TimeScale);
+        std::max(Settings.MinSteerSec, (ArriveAtClipSec - Motion.ClipTimeSec) / Playing.Variant.PlaybackScale);
     const MotionRoot Later =
-        SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec + AheadSec * Playing.Variant.TimeScale);
+        SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec + AheadSec * Playing.Variant.PlaybackScale);
     const f32 LeftRad = core::WrapSignedRad(Goal.TurnRad - (Later.YawRad - ClipYawRad));
     const f32 MaxRateRadPerSec = glm::radians(Settings.SteerDegPerSec);
     return std::clamp(LeftRad / AheadSec, -MaxRateRadPerSec, MaxRateRadPerSec) * PlaybackDeltaSec;
@@ -365,7 +365,7 @@ void AccumulateMotionTurn(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, bool J
         return;
     }
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
-    const ClipStep Played = ClipStepEndingAt(Motion.ClipTimeSec, PlaybackDeltaSec * Playing.Variant.TimeScale);
+    const ClipStep Played = ClipStepEndingAt(Motion.ClipTimeSec, PlaybackDeltaSec * Playing.Variant.PlaybackScale);
     const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, Played.FromSec);
     const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Played.ToSec);
     RootMotionDelta& Pending = Item.Run->PendingRootMotion;
@@ -477,7 +477,7 @@ PlayingMotion AdvanceMotionClip(MotionMatchingState& Motion, const MotionDatabas
     if (!Motion.Active || Motion.ClipIndex < 0 || !std::cmp_less(Motion.ClipIndex, Database.Clips.size())) {
         return {};
     }
-    const f32 TimeScale = Database.Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale;
+    const f32 TimeScale = Database.Clips[static_cast<usize>(Motion.ClipIndex)].Variant.PlaybackScale;
     Motion.ClipTimeSec += PlaybackDeltaSec * TimeScale;
     Motion.SinceSearchSec += PlaybackDeltaSec;
     const i64 Frame = FindMotionFrame(Database, static_cast<u32>(Motion.ClipIndex), Motion.ClipTimeSec);
@@ -512,9 +512,9 @@ MotionGaitQuery DescribeWantedGait(
         Gait.RunSpeedMps = Settings.GaitFromSpeed ? Settings.RunSpeedMps : 0.0f;
         Gait.FlightAlsoRuns = Settings.GaitFlightAlsoRuns;
     }
-    if (Settings.PhaseMismatchCost > 0.0f) {
-        Gait.Phase = WantedMotionActivity(Trajectory, Settings.Phases);
-        Gait.PhaseMismatchCost = Settings.PhaseMismatchCost;
+    if (Settings.ActivityMismatchCost > 0.0f) {
+        Gait.Phase = WantedMotionActivity(Trajectory, Settings.Activities);
+        Gait.ActivityMismatchCost = Settings.ActivityMismatchCost;
     }
     ExcludedSources.clear();
     if (!Settings.TurnClips.empty()) {
@@ -586,7 +586,7 @@ void CommitToMotionGoal(EvaluationWorkItem& Item, const MotionGaitQuery& Gait) {
                                           Gait.Arrival
         )
                                           .value_or(MotionArrival{});
-        const f32 TimeScale = Item.MotionDatabasePtr->Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale;
+        const f32 TimeScale = Item.MotionDatabasePtr->Clips[static_cast<usize>(Motion.ClipIndex)].Variant.PlaybackScale;
         Motion.Commitment = MotionCommitment{
             .ArriveAtClipSec = Motion.ClipTimeSec + Arrival.AfterSec * TimeScale,
             .Goal = ToWorldGoal(Item, *Gait.Goal),
@@ -721,12 +721,13 @@ void BeginMotionJumpInertialization(EvaluationWorkItem& Item, f32 PlaybackDeltaS
     std::vector<JointLocalTransform>& EnteredPrevious = Scratch.PoseD;
 
     const ClipStep Left =
-        ClipStepEndingAt(Motion.JumpFromTimeSec, PlaybackDeltaSec * Clips[FromClip].Variant.TimeScale);
+        ClipStepEndingAt(Motion.JumpFromTimeSec, PlaybackDeltaSec * Clips[FromClip].Variant.PlaybackScale);
     SampleMotionMatchingClip(Item, FromClip, Left.ToSec, ClipNow, Scratch);
     SampleMotionMatchingClip(Item, FromClip, Left.FromSec, ClipPrevious, Scratch);
     StepPoseBack(ClipNow, ClipPrevious, Run.BasePoses, LeftPrevious);
 
-    const ClipStep Entered = ClipStepEndingAt(Motion.ClipTimeSec, PlaybackDeltaSec * Clips[ToClip].Variant.TimeScale);
+    const ClipStep Entered =
+        ClipStepEndingAt(Motion.ClipTimeSec, PlaybackDeltaSec * Clips[ToClip].Variant.PlaybackScale);
     SampleMotionMatchingClip(Item, ToClip, Entered.ToSec, ClipNow, Scratch);
     SampleMotionMatchingClip(Item, ToClip, Entered.FromSec, ClipPrevious, Scratch);
     StepPoseBack(ClipNow, ClipPrevious, Item.MeshRun->LocalPoses, EnteredPrevious);
@@ -1184,10 +1185,10 @@ void UpdateSteadyGaitBlend(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     }
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const bool RootOnCapsule = !Motion.HasRootFollow ||
-        (glm::length(Motion.RootOffsetM) <= Settings.SteadyGaitRootOffsetM &&
-         std::abs(Motion.RootYawOffsetRad) <= glm::radians(Settings.SteadyGaitTurnDeg) * 0.5f);
+        (glm::length(Motion.RootOffsetM) <= Settings.SteadyGaitMaxRootOffsetM &&
+         std::abs(Motion.RootYawOffsetRad) <= glm::radians(Settings.SteadyGaitMaxTurnDeg) * 0.5f);
     const bool Steady =
-        PredictsSteadyGait(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitTurnDeg), Settings.Phases) &&
+        PredictsSteadyGait(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitMaxTurnDeg), Settings.Activities) &&
         RootOnCapsule;
     Motion.SteadyGaitSec = Steady ? Motion.SteadyGaitSec + PlaybackDeltaSec : 0.0f;
     const bool WantBlend = Motion.PlaysBlendSpace ? Steady : Motion.SteadyGaitSec >= Settings.SteadyGaitHoldSec;

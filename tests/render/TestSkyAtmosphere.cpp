@@ -87,7 +87,7 @@ bool StartEngine(runtime::Runtime& Engine, const std::string& Name) {
     if (!Engine.Initialize(test::MakeGpuSceneConfig(Name, ""))) {
         return false;
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "None"}, {"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"AntiAliasing", "None"}, {"AutoExposureEnabled", false}}));
     return true;
 }
 
@@ -260,25 +260,25 @@ TEST_CASE("The light of a sky follows a moving sun and ends where a fresh start 
         }
         const world::EntityId Sun = SpawnView(Engine, HasAtmosphere, 14.0f, StartDeg);
         const render::ImageRgba8 Before = DrawFrame(Engine);
-        const u64 RefreshesAtStart = InspectCount(Engine, "sky_light_refreshes");
-        const u64 FramesAtStart = InspectCount(Engine, "rendered_frames");
+        const u64 RefreshesAtStart = InspectCount(Engine, "SkyLightRefreshes");
+        const u64 FramesAtStart = InspectCount(Engine, "RenderedFrames");
         for (u32 Frame = 1; Frame <= MovingFrames; ++Frame) {
             TurnSun(Engine, Sun, StartDeg + StepDeg * static_cast<f32>(Frame));
             StepFrame(Engine);
         }
         // A sun that never stands still must not keep a refresh from finishing, nor cause one per frame.
         constexpr u64 FramesPerRefresh = 7;
-        const u64 Refreshes = InspectCount(Engine, "sky_light_refreshes") - RefreshesAtStart;
-        const u64 Frames = InspectCount(Engine, "rendered_frames") - FramesAtStart;
+        const u64 Refreshes = InspectCount(Engine, "SkyLightRefreshes") - RefreshesAtStart;
+        const u64 Frames = InspectCount(Engine, "RenderedFrames") - FramesAtStart;
         CHECK(Refreshes + 1u >= Frames / FramesPerRefresh);
         CHECK(Refreshes <= Frames / FramesPerRefresh);
         render::ImageRgba8 Settled{};
         for (u32 Frame = 0; Frame < 20u; ++Frame) {
             Settled = DrawFrame(Engine);
         }
-        const u64 WhenSettled = InspectCount(Engine, "sky_light_refreshes");
+        const u64 WhenSettled = InspectCount(Engine, "SkyLightRefreshes");
         StepFrame(Engine);
-        CHECK(InspectCount(Engine, "sky_light_refreshes") == WhenSettled);
+        CHECK(InspectCount(Engine, "SkyLightRefreshes") == WhenSettled);
         Engine.Shutdown();
 
         runtime::Runtime Fresh;

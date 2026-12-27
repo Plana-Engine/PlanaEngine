@@ -3,7 +3,7 @@
 
 Jump is a jump from standing. JumpRun leaves the ground from one foot with the left knee leading, JumpRunMirror with
 the right knee. Each clip starts with a push-off on the ground: PUSH_OFF_SEC of crouching from the press of the jump
-to the tick the character leaves the ground (the character tuning's jump_takeoff_delay_sec, which must match), then
+to the tick the character leaves the ground (the character tuning's JumpTakeoffDelaySec, which must match), then
 the keys below from that tick on. The last frame is the pose it lands (or keeps falling) with. The hips are placed so
 the feet reach the ground as the character does.
 
@@ -70,7 +70,7 @@ STANDING_CROUCH = {
 }
 RUNNING_CROUCH_ADDED = {"hips_up": -0.066, "lead_knee": 20.6, "trail_knee": 12.4}
 # fmt: on
-# Push-off on the ground before leaving it (= character tuning jump_takeoff_delay_sec); the crouch is held for
+# Push-off on the ground before leaving it (= character tuning JumpTakeoffDelaySec); the crouch is held for
 # CROUCH_HOLD_SEC of it, then eases into the takeoff pose.
 PUSH_OFF_SEC = 0.13
 CROUCH_HOLD_SEC = 0.04

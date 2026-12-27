@@ -1,27 +1,27 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "bag_compass",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "bag_compass",
+  "Entities": [
     {
-      "name": "BagCompass",
-      "components": {
+      "Name": "BagCompass",
+      "Components": {
         "Transform": {},
         "BagItem": {
-          "count": 1,
-          "kind": "compass",
-          "label_offset_m": [0.0, 0.0, 0.13],
-          "order": 0,
-          "sort": "tool",
-          "weight_kg": 0.3
+          "Count": 1,
+          "Kind": "compass",
+          "LabelOffsetM": [0.0, 0.0, 0.13],
+          "Order": 0,
+          "Sort": "tool",
+          "WeightKg": 0.3
         },
         "Mesh": {
-          "mesh_asset_path": "game://models/seadogs_compass/seadogs_compass.glb/mesh_0"
+          "MeshAssetPath": "game://models/seadogs_compass/seadogs_compass.glb/mesh_0"
         },
         "ScanTarget": {
-          "height_m": 0.032,
-          "kind": "compass",
-          "size_m": 0.12
+          "HeightM": 0.032,
+          "Kind": "compass",
+          "SizeM": 0.12
         }
       }
     }

@@ -36,7 +36,7 @@ EXCLUDE_PREFIXES = ("content/local/",)
 MIN_FIXED_EXPONENT = -5
 MAX_FIXED_EXPONENT = 15
 
-LEAD_KEYS = ("schema_version", "name", "type", "do", "tool")
+LEAD_KEYS = ("SchemaVersion", "Name", "Type", "Do", "Tool")
 
 
 def format_float(value: float) -> str:

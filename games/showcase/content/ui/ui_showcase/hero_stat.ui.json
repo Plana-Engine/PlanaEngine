@@ -1,130 +1,130 @@
 {
-  "schema_version": 5,
-  "screen": "hero_stat",
-  "entities": [
+  "SchemaVersion": 5,
+  "Screen": "hero_stat",
+  "Entities": [
     {
-      "name": "hero_stat",
-      "components": {
+      "Name": "hero_stat",
+      "Components": {
         "Node": {
-          "align_items": "Center",
-          "height": "54px",
-          "width": "520px"
+          "AlignItems": "Center",
+          "Height": "54px",
+          "Width": "520px"
         }
       }
     },
     {
-      "name": "stat_name",
-      "components": {
+      "Name": "stat_name",
+      "Components": {
         "ChildOf": {
-          "parent": "hero_stat"
+          "Parent": "hero_stat"
         },
         "Node": {
-          "flex_grow_factor": 1.0
+          "FlexGrowFactor": 1.0
         },
         "Text": {
-          "key": "stat.light",
-          "style": "hero_label"
+          "Key": "stat.light",
+          "Style": "hero_label"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.name_key",
-              "to": "Text.key"
+              "From": "item.NameKey",
+              "To": "Text.Key"
             }
           ]
         }
       }
     },
     {
-      "name": "stat_bonus",
-      "components": {
+      "Name": "stat_bonus",
+      "Components": {
         "Visibility": {},
         "ChildOf": {
-          "parent": "hero_stat"
+          "Parent": "hero_stat"
         },
         "Node": {
-          "margin_right": "16px"
+          "Margin.Right": "16px"
         },
         "Text": {
-          "key": "hero_stat.stat_bonus",
-          "style": "hero_bonus",
-          "args": {
+          "Key": "hero_stat.stat_bonus",
+          "Style": "hero_bonus",
+          "Args": {
             "value": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.bonus",
-              "to": "Text.args.value"
+              "From": "item.Bonus",
+              "To": "Text.Args.value"
             },
             {
-              "from": "item.raised",
-              "to": "Visibility.value"
+              "From": "item.Raised",
+              "To": "Visibility.Value"
             }
           ]
         }
       }
     },
     {
-      "name": "stat_value",
-      "components": {
+      "Name": "stat_value",
+      "Components": {
         "Node": {},
         "ChildOf": {
-          "parent": "hero_stat"
+          "Parent": "hero_stat"
         },
         "Text": {
-          "key": "hero_stat.stat_value",
-          "style": "hero_value",
-          "args": {
+          "Key": "hero_stat.stat_value",
+          "Style": "hero_value",
+          "Args": {
             "value": ""
           }
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "LineBreak": "NoWrap"
         },
         "UiBind": {
-          "bindings": [
+          "Bindings": [
             {
-              "from": "item.value",
-              "to": "Text.args.value"
+              "From": "item.Value",
+              "To": "Text.Args.value"
             }
           ]
         }
       }
     },
     {
-      "name": "rule",
-      "components": {
+      "Name": "rule",
+      "Components": {
         "ChildOf": {
-          "parent": "hero_stat"
+          "Parent": "hero_stat"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/hero/hair.png"
+          "Image": "game://ui/ui_showcase/hero/hair.png"
         },
         "Node": {
-          "height": "4px",
-          "left": "0px",
-          "position_type": "Absolute",
-          "top": "51px",
-          "width": "520px"
+          "Height": "4px",
+          "Left": "0px",
+          "PositionType": "Absolute",
+          "Top": "51px",
+          "Width": "520px"
         },
         "UiOpacity": {
-          "value": 0.42
+          "Value": 0.42
         }
       }
     }
   ],
-  "preview_item": {
-    "bonus": "+48",
-    "name_key": "stat.light",
-    "raised": true,
-    "value": "420"
+  "PreviewItem": {
+    "Bonus": "+48",
+    "NameKey": "stat.light",
+    "Raised": true,
+    "Value": "420"
   }
 }

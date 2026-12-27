@@ -49,7 +49,7 @@ core::Json Rewind(agent::AgentDispatcher& Dispatcher, f64 TimeSec) {
     core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
-    const bool Ok = test::InvokeTool(Dispatcher, "sim_rewind", {{"time_sec", TimeSec}}, Result, ErrorCode, Error);
+    const bool Ok = test::InvokeTool(Dispatcher, "sim_rewind", {{"TimeSec", TimeSec}}, Result, ErrorCode, Error);
     INFO("sim_rewind " << TimeSec << " -> " << Error);
     REQUIRE(Ok);
     return Result;
@@ -176,8 +176,8 @@ TEST_CASE(
         test::InvokeTool(
             Dispatcher,
             "entity_patch",
-            {{"uuid", test::UuidOfNamed(Engine.GetWorld(), "Crate1")},
-             {"components", {{"MaterialOverride", {{"tint_color", {0.8f, 0.4f, 0.2f, 1.0f}}}}}}},
+            {{"Uuid", test::UuidOfNamed(Engine.GetWorld(), "Crate1")},
+             {"Components", {{"MaterialOverride", {{"TintColor", {0.8f, 0.4f, 0.2f, 1.0f}}}}}}},
             Patched,
             ErrorCode,
             Error
@@ -198,8 +198,8 @@ TEST_CASE(
     CHECK_FALSE(Played.Inputs.empty());
 
     const core::Json Back = Rewind(Dispatcher, 60.0 * TickSec);
-    CHECK(test::ValueOf(Back["time_sec"].AsF64()) == Catch::Approx(60.0 * TickSec));
-    CHECK(test::ValueOf(Back["length_sec"].AsF64()) == Catch::Approx(120.0 * TickSec));
+    CHECK(test::ValueOf(Back["TimeSec"].AsF64()) == Catch::Approx(60.0 * TickSec));
+    CHECK(test::ValueOf(Back["LengthSec"].AsF64()) == Catch::Approx(120.0 * TickSec));
     CHECK(Engine.IsSimulationPaused());
     CHECK_FALSE(Engine.GetRewindTimeline().Seeking);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt60);
@@ -250,7 +250,7 @@ TEST_CASE("Rewind refuses before any game time has passed", "[runtime][rewind][a
     core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
-    CHECK_FALSE(test::InvokeTool(Dispatcher, "sim_rewind", {{"time_sec", 0.0}}, Result, ErrorCode, Error));
+    CHECK_FALSE(test::InvokeTool(Dispatcher, "sim_rewind", {{"TimeSec", 0.0}}, Result, ErrorCode, Error));
     CHECK(Error.find("nothing to rewind") != std::string::npos);
     CHECK(Session.Engine.GetRewindTimeline().LengthSec == 0.0);
 }
@@ -282,10 +282,10 @@ TEST_CASE(
     const std::string HashAt600 = Engine.ComputeSimulationStateHash();
 
     const core::Json Back = RewindTo(450.0 * TickSec);
-    const f64 FromSec = test::ValueOf(Back["from_keyframe_sec"].AsF64());
+    const f64 FromSec = test::ValueOf(Back["FromKeyframeSec"].AsF64());
     CHECK(FromSec > 300.0 * TickSec);
     CHECK(FromSec <= 450.0 * TickSec);
-    CHECK(test::ValueOf(Back["tick_count"].AsU64()) < 150u);
+    CHECK(test::ValueOf(Back["TickCount"].AsU64()) < 150u);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt450);
 
     RewindTo(300.0 * TickSec);
@@ -300,12 +300,12 @@ TEST_CASE(
     CHECK(Engine.ComputeSimulationStateHash() == HashAt600);
 
     const core::Json BackAgain = RewindTo(450.0 * TickSec);
-    CHECK(test::ValueOf(BackAgain["from_keyframe_sec"].AsF64()) > 300.0 * TickSec);
+    CHECK(test::ValueOf(BackAgain["FromKeyframeSec"].AsF64()) > 300.0 * TickSec);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt450);
 
     // A moment before the first keyframe loads the scene again; the keyframes still work after it.
-    CHECK_FALSE(RewindTo(2.0 * TickSec).Contains("from_keyframe_sec"));
-    CHECK(RewindTo(450.0 * TickSec).Contains("from_keyframe_sec"));
+    CHECK_FALSE(RewindTo(2.0 * TickSec).Contains("FromKeyframeSec"));
+    CHECK(RewindTo(450.0 * TickSec).Contains("FromKeyframeSec"));
     CHECK(Engine.ComputeSimulationStateHash() == HashAt450);
     RewindTo(600.0 * TickSec);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt600);
@@ -326,7 +326,7 @@ TEST_CASE(
         for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
             REQUIRE(Engine.StepFrames(1) == 1u);
         }
-        CHECK(Started->Contains("from_keyframe_sec") == (Recording == runtime::InputRecordingMode::InputAndKeyframes));
+        CHECK(Started->Contains("FromKeyframeSec") == (Recording == runtime::InputRecordingMode::InputAndKeyframes));
         return Engine.ComputeSimulationStateHash();
     };
     CHECK(
@@ -360,7 +360,7 @@ TEST_CASE("Rewind puts back when an ambient sound plays next", "[runtime][rewind
 
     const core::Result<core::Json> Started = Engine.RewindTo(200.0 * Engine.GetConfig().GetFixedTimestepSec());
     REQUIRE(Started);
-    REQUIRE(Started->Contains("from_keyframe_sec"));
+    REQUIRE(Started->Contains("FromKeyframeSec"));
     for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
         REQUIRE(Engine.StepFrames(1) == 1u);
     }
@@ -443,7 +443,7 @@ TEST_CASE("A rewind replays with the tuning of that time and ends with the live 
         return Engine.GetWorld().GetTuning<anim::SpringBoneTuningParams>();
     };
     const auto SetReferenceRate = [&Engine](f32 Hz) {
-        REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"reference_rate_hz", Hz}}));
+        REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"ReferenceRateHz", Hz}}));
     };
     const auto Seek = [&Engine] {
         for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
@@ -474,7 +474,7 @@ TEST_CASE("A rewind replays with the tuning of that time and ends with the live 
     }
     SECTION("with a change made while the rewind runs") {
         const f32 MaxTailSpeed = Tuning().MaxTailSpeedMps + 5.0f;
-        REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"max_tail_speed_mps", MaxTailSpeed}}));
+        REQUIRE(Engine.PatchTuning("spring_bone", core::Json{{"MaxTailSpeedMps", MaxTailSpeed}}));
         Seek();
         CHECK(Tuning().ReferenceRateHz == 33.0f);
         CHECK(Tuning().MaxTailSpeedMps == MaxTailSpeed);
@@ -483,8 +483,8 @@ TEST_CASE("A rewind replays with the tuning of that time and ends with the live 
         Seek();
         const core::Result<core::Json> Built = Engine.BuildReplay();
         REQUIRE(Built);
-        const core::Json& Changes = (*Built)["repeated_changes"];
+        const core::Json& Changes = (*Built)["ReplayedChanges"];
         REQUIRE(Changes.Size() == 1u);
-        CHECK(Changes[0]["tick"] == 200u);
+        CHECK(Changes[0]["Tick"] == 200u);
     }
 }

@@ -23,7 +23,7 @@ struct GamepadCurveParams {
     f32 AxialDeadzone = 0.04f;
     f32 TriggerDeadzone = 0.06f;
     f32 StickResponseExponent = 1.60f;
-    f32 SignedAxisResponseExponent = 1.85f;
+    f32 AxisResponseExponent = 1.85f;
     f32 GamepadLookSensitivityScale = 2.60f;
     bool InvertLookY = false;
 
@@ -70,7 +70,7 @@ struct InputAxisBinding {
     InputKeyList PositiveKeys;
     InputKeyList NegativeKeys;
     std::vector<InputAxisSource> Sources;
-    bool UseSignedAxisCurve = false;
+    bool UseAxisResponseExponent = false;
     f32 MinValue = -1.0f;
     f32 MaxValue = 1.0f;
 

@@ -62,19 +62,19 @@ public:
     }
 
     void Step(i32 Frames) {
-        Call("sim_step", {{"frames", Frames}});
+        Call("sim_step", {{"Frames", Frames}});
     }
 
     // The same input in every frame.
     void Step(i32 Frames, const core::Json& HeldInput) {
         core::Json Held = HeldInput;
-        Held["repeat"] = Frames;
+        Held["Repeat"] = Frames;
         StepWithInputs(Frames, core::Json::MakeArray({std::move(Held)}));
     }
 
     // One input for each frame, in order.
     void StepWithInputs(i32 Frames, const core::Json& Inputs) {
-        Call("sim_step", {{"frames", Frames}, {"inputs", Inputs}});
+        Call("sim_step", {{"Frames", Frames}, {"Inputs", Inputs}});
     }
 
 private:

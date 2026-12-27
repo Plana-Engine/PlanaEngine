@@ -289,7 +289,7 @@ TEST_CASE("A settled image waits for the light again only when the light changed
     };
     const auto Settle = [&](const render::RenderScene& Scene) {
         const auto CountFrames = [&Target] {
-            return test::ValueOf(Target.Inspect()["rendered_frames"].AsU64());
+            return test::ValueOf(Target.Inspect()["RenderedFrames"].AsU64());
         };
         const u64 FramesBefore = CountFrames();
         DrawSettled(Scene);

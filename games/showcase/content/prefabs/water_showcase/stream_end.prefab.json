@@ -1,15 +1,15 @@
 {
-  "schema_version": 5,
-  "required_game_module": "showcase",
-  "scene_name": "stream_end",
-  "entities": [
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "stream_end",
+  "Entities": [
     {
-      "name": "StreamEnd",
-      "components": {
+      "Name": "StreamEnd",
+      "Components": {
         "Transform": {},
         "Collider": {
-          "half_extents_m": [4, 1.5, 0.1],
-          "shape": "Box"
+          "HalfExtentsM": [4, 1.5, 0.1],
+          "Shape": "Box"
         }
       }
     }

@@ -35,7 +35,7 @@ def find_games(games_root: Path) -> dict[str, Game]:
     games = {}
     for descriptor in sorted(games_root.glob("*/plana_project.json")):
         project = json.loads(descriptor.read_text(encoding="utf-8"))
-        games[project["name"]] = Game(project["executable"], descriptor.parent)
+        games[project["Name"]] = Game(project["Executable"], descriptor.parent)
     return games
 
 

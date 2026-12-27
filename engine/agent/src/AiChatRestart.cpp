@@ -223,11 +223,11 @@ std::string FindBuildDirectory(std::string_view Start) {
 
 core::Result<void> WriteAiChatRestart(const std::filesystem::path& File, const AiChatRestart& Restart) {
     const core::Json Root = {
-        {"scene_path", Restart.ScenePath},
-        {"fast_restart_path", Restart.FastRestartPath},
-        {"build_sec", Restart.BuildSec},
-        {"launched_unix_ms", Restart.LaunchedUnixMs},
-        {"person_messages", Restart.PersonMessages},
+        {"ScenePath", Restart.ScenePath},
+        {"FastRestartPath", Restart.FastRestartPath},
+        {"BuildSec", Restart.BuildSec},
+        {"LaunchedUnixMs", Restart.LaunchedUnixMs},
+        {"PersonMessages", Restart.PersonMessages},
     };
     return platform::WriteFileAtomic(File, core::TextBytes(core::ToCanonicalJsonText(Root)));
 }
@@ -244,11 +244,11 @@ core::Result<std::optional<AiChatRestart>> TakeAiChatRestart(const std::filesyst
     }
     AiChatRestart Restart;
     core::JsonObjectReader Reader(*Root, platform::PathToUtf8(File));
-    Reader.Read("scene_path", Restart.ScenePath);
-    Reader.Read("fast_restart_path", Restart.FastRestartPath);
-    Reader.Read("build_sec", Restart.BuildSec);
-    Reader.Read("launched_unix_ms", Restart.LaunchedUnixMs);
-    Reader.Read("person_messages", Restart.PersonMessages);
+    Reader.Read("ScenePath", Restart.ScenePath);
+    Reader.Read("FastRestartPath", Restart.FastRestartPath);
+    Reader.Read("BuildSec", Restart.BuildSec);
+    Reader.Read("LaunchedUnixMs", Restart.LaunchedUnixMs);
+    Reader.Read("PersonMessages", Restart.PersonMessages);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

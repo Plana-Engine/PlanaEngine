@@ -44,7 +44,7 @@ struct ReplayedChange {
 };
 
 struct UnreplayableChange {
-    u64 SimTick = 0;
+    u64 RecordingTick = 0;
     std::string What;
 };
 

@@ -304,9 +304,7 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
             .Describe("Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z")
             .SliderRange(-180.0, 180.0)
             .Field("WindSpeedMps", &EnvironmentComponent::WindSpeedMps)
-            .Describe(
-                "Moves plants whose material has wind_bend or wind_flutter_m: a breeze ~ 3, a storm ~ 20, 0 = still"
-            )
+            .Describe("Moves plants whose material has WindBend or WindFlutterM: a breeze ~ 3, a storm ~ 20, 0 = still")
             .AtLeast(0.0)
             .Field("WindYawDeg", &EnvironmentComponent::WindYawDeg)
             .Describe(
@@ -361,7 +359,7 @@ const core::TypeDescriptor& ProjectionComponent::DescribeType() {
             .Describe("Perspective (field of view) or Orthographic (fixed view height, no foreshortening)")
             .Field("FovYDeg", &ProjectionComponent::FovYDeg)
             .Describe(
-                "Vertical field of view in degrees (Perspective); a camera rig writes its own fov_deg here every tick"
+                "Vertical field of view in degrees (Perspective); a camera rig writes its own FovDeg here every tick"
             )
             .Range(CameraMinFovYDeg.Value, CameraMaxFovYDeg.Value)
             .Step(0.5)
@@ -736,7 +734,7 @@ const core::TypeDescriptor& LightFlickerComponent::DescribeType() {
             "values"
         )
             .Requires<TransformComponent>()
-            .Field("SwingRatio", &LightFlickerComponent::SwingRatio)
+            .Field("BrightnessSwingRatio", &LightFlickerComponent::BrightnessSwingRatio)
             .Describe("How far the brightness swings to either side, as a share of it")
             .Range(0.0, 1.0)
             .Step(0.05)
@@ -790,7 +788,7 @@ const core::TypeDescriptor& SoundPlayRequest::DescribeType() {
             .Field("Spatial", &SoundPlayRequest::Spatial)
             .Describe("False: 2D, no emitter")
             .Field("VolumeDb", &SoundPlayRequest::VolumeDb)
-            .Describe("Added to the cue's volume_db, such as louder for a harder hit; 0 plays the cue as it is")
+            .Describe("Added to the cue's VolumeDb, such as louder for a harder hit; 0 plays the cue as it is")
             .Build();
     return Descriptor;
 }

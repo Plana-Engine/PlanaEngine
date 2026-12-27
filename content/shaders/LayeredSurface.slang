@@ -1,10 +1,10 @@
 // One scanned base made wet, dirty, worn or repainted without another texture.
 //
-// custom_params of the material: x wetness, y dirt, z wear, each 0-1; w kind (the Kind* values below).
+// CustomParams of the material: x wetness, y dirt, z wear, each 0-1; w kind (the Kind* values below).
 // Its roughness says how matt a paint is: about 0.4 is a gloss for metal, 1 a wall paint.
-// shader_params of an entity's MaterialOverride: x wetness, y dirt, z wear, each added to the material's; w moves the
+// ShaderParams of an entity's MaterialOverride: x wetness, y dirt, z wear, each added to the material's; w moves the
 // pattern by that many meters, so that two copies of a prop differ.
-// The base color's alpha is the scan's height, 0 low to 1 high. custom_texture is the layer noise: r broad patches,
+// The base color's alpha is the scan's height, 0 low to 1 high. CustomTexture is the layer noise: r broad patches,
 // g fine grain, b spots, a vertical streaks, each spread evenly over 0-1, so that a threshold is a coverage.
 // Two optional masks of a model: the vertex color's alpha falls from 1 to 0 where dirt gathers, in corners and where
 // water runs down; custom_mask_texture, made by scripts/content/bake_surface_aging.py, places wear, stains and dirt.
@@ -16,7 +16,7 @@ import SurfaceMaterial;
 [[vk::binding(0, 0)]] Sampler2D SurfaceTextures[];
 
 static const float KindMineral = 0.0; // concrete, plaster, brick, stone, soil: wear chips the raised parts pale
-static const float KindPainted = 1.0; // the scan is the rust, base_color the paint over it: wear peels the paint
+static const float KindPainted = 1.0; // the scan is the rust, BaseColor the paint over it: wear peels the paint
 static const float KindWood = 2.0; // wear takes the varnish off and greys the wood
 static const float KindCloth = 3.0; // cloth, leather: wear fades and rubs the raised threads pale
 static const float KindBareMetal = 4.0; // as KindPainted, with steel in place of paint

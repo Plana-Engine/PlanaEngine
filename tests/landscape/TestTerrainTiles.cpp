@@ -92,8 +92,8 @@ TEST_CASE("Only the tiles around an edited corner count as changed", "[landscape
 
 TEST_CASE("Terrain layers keep their order and get tile sizes that repeat evenly", "[landscape][terrain]") {
     const core::Result<core::Json> Text = core::Json::Parse(
-        R"([{"material_asset_path": "game://materials/grass", "tile_size_m": 3.0},
-            {"material_asset_path": "game://materials/rock"}])"
+        R"([{"MaterialAssetPath": "game://materials/grass", "TileSizeM": 3.0},
+            {"MaterialAssetPath": "game://materials/rock"}])"
     );
     REQUIRE(Text);
     const auto Layers = core::FieldCodec<std::vector<landscape::TerrainLayer>>::FromJson(*Text);
@@ -105,7 +105,7 @@ TEST_CASE("Terrain layers keep their order and get tile sizes that repeat evenly
     CHECK(Material.LayerMaterialPaths[2].empty());
     CHECK(Material.Description.CustomParams[0] == Catch::Approx(256.0f / 85.0f));
     CHECK(Material.Description.CustomParams[1] == Catch::Approx(2.0f));
-    CHECK_FALSE(core::FieldCodec<landscape::TerrainLayer>::FromJson(core::Json{{"tile_size_m", 2.0}}));
+    CHECK_FALSE(core::FieldCodec<landscape::TerrainLayer>::FromJson(core::Json{{"TileSizeM", 2.0}}));
 }
 
 TEST_CASE("Ground cover stands on the terrain where its layers let them", "[landscape][terrain]") {

@@ -107,19 +107,19 @@ def compare(metrics, baseline):
 def describe_moment(moment):
     if not moment:
         return ""
-    return f"{moment['time_sec']:.2f}초, 시작 +{moment['start_stand_ticks']}틱, {moment['animation']}"
+    return f"{moment['TimeSec']:.2f}초, 시작 +{moment['StartStandTicks']}틱, {moment['Animation']}"
 
 
 def describe_changes(variant):
     """Short Korean lines for what the variant changes from the scene."""
     lines = []
-    for component, fields in variant.get("player_components", {}).items():
+    for component, fields in variant.get("PlayerComponents", {}).items():
         values = ", ".join(f"{key} = {value}" for key, value in fields.items())
         lines.append(f"{component}: {values}")
-    for patch in variant.get("tuning_patches", []):
-        fields = ", ".join(f"{key} = {value}" for key, value in patch["fields"].items())
-        lines.append(f"{patch['domain']}: {fields}")
-    if graph_patch := variant.get("graph_patch"):
+    for patch in variant.get("TuningPatches", []):
+        fields = ", ".join(f"{key} = {value}" for key, value in patch["Fields"].items())
+        lines.append(f"{patch['Domain']}: {fields}")
+    if graph_patch := variant.get("GraphPatch"):
         lines.append("graph: " + ", ".join(f"{key} = {value}" for key, value in graph_patch.items()))
     return lines or ["씬 그대로 (기준)"]
 
@@ -162,23 +162,23 @@ def worst_frames(timeline, moments):
     if not timeline:
         return buttons
     first_frames = {}
-    for segment in timeline["segments"]:
-        for scenario in segment["scenarios"]:
-            first_frames[scenario] = segment["first_frame"]
+    for segment in timeline["Segments"]:
+        for scenario in segment["Scenarios"]:
+            first_frames[scenario] = segment["FirstFrame"]
     for ending, text in WORST_BUTTONS:
         best = None
         for name, moment in moments.items():
             scenario, _, metric = name.partition(".")
             if metric != ending or scenario not in first_frames:
                 continue
-            if best is None or moment["value"] > best[0]:
-                best = (moment["value"], first_frames[scenario] + max(0, moment["tick"] - 1))
+            if best is None or moment["Value"] > best[0]:
+                best = (moment["Value"], first_frames[scenario] + max(0, moment["Tick"] - 1))
         if best is not None:
             buttons.append((text, best[1]))
-    frames = timeline["frames"]
+    frames = timeline["Frames"]
     if frames:
-        snap = max(range(len(frames)), key=lambda index: frames[index]["body_pop_cm"])
-        buttons.append((f"최대 튐 {frames[snap]['body_pop_cm']:.1f}cm", snap))
+        snap = max(range(len(frames)), key=lambda index: frames[index]["BodyPopCm"])
+        buttons.append((f"최대 튐 {frames[snap]['BodyPopCm']:.1f}cm", snap))
     return buttons
 
 
@@ -186,20 +186,20 @@ def timeline_block(label, timeline, moments):
     """The worst-moment buttons and the graph under a card's video (empty without a timeline)."""
     if not timeline:
         return ""
-    frame_sec = timeline.get("frame_sec", TICK_SEC)
+    frame_sec = timeline.get("FrameSec", TICK_SEC)
     buttons = "".join(
         f'<button data-seek="{max(0.0, frame * frame_sec - SEEK_LEAD_SEC):.3f}">{html.escape(text)}</button>'
         for text, frame in worst_frames(timeline, moments)
     )
-    frames = timeline["frames"]
+    frames = timeline["Frames"]
     data = {
         "frame_sec": frame_sec,
-        "left": [frame["left_foot_cm"] for frame in frames],
-        "right": [frame["right_foot_cm"] for frame in frames],
-        "speed": [frame["speed_mps"] for frame in frames],
-        "pop": [frame["body_pop_cm"] for frame in frames],
+        "left": [frame["LeftFootCm"] for frame in frames],
+        "right": [frame["RightFootCm"] for frame in frames],
+        "speed": [frame["SpeedMps"] for frame in frames],
+        "pop": [frame["BodyPopCm"] for frame in frames],
         "switches": [
-            index for index in range(1, len(frames)) if frames[index]["animation"] != frames[index - 1]["animation"]
+            index for index in range(1, len(frames)) if frames[index]["Animation"] != frames[index - 1]["Animation"]
         ],
     }
     return (
@@ -210,13 +210,13 @@ def timeline_block(label, timeline, moments):
 
 
 def variant_card(label, variant_id, variant, result, baseline, timeline=None):
-    title = html.escape(variant.get("title", variant_id))
+    title = html.escape(variant.get("Title", variant_id))
     changes = "".join(f"<li>{html.escape(line)}</li>" for line in describe_changes(variant))
     if result is None:
         body = "<p>결과 없음: 측정이 끝나지 않았어요.</p>"
     else:
-        moments = result.get("worst_moments", {})
-        worse, better, same = compare(result["metrics"], baseline)
+        moments = result.get("WorstMoments", {})
+        worse, better, same = compare(result["Metrics"], baseline)
         body = (
             f'<p class="score"><span class="worse">나빠짐 {len(worse)}</span> · '
             f'<span class="better">좋아짐 {len(better)}</span> · 비슷 {len(same)}</p>'
@@ -228,7 +228,7 @@ def variant_card(label, variant_id, variant, result, baseline, timeline=None):
         f'<section class="card" id="{label}"><h2><span class="label">{label}</span> {title}</h2>'
         f'<p class="id">{html.escape(variant_id)}</p>'
         f'<video id="video-{label}" controls muted playsinline preload="metadata" src="{label}.mp4"></video>'
-        f"{timeline_block(label, timeline, (result or {}).get('worst_moments', {}))}"
+        f"{timeline_block(label, timeline, (result or {}).get('WorstMoments', {}))}"
         f"<ul>{changes}</ul>{body}</section>"
     )
 
@@ -338,7 +338,7 @@ def build_page(folder, batch, baseline_path=None):
     baseline = {}
     if os.path.isfile(baseline_path):
         with open(baseline_path, encoding="utf-8") as handle:
-            baseline = json.load(handle)["metrics"]
+            baseline = json.load(handle)["Metrics"]
     page_directory = os.path.join(folder, "page")
     os.makedirs(page_directory, exist_ok=True)
     cards = []
@@ -427,9 +427,9 @@ def add_history(folder, record):
 
 def variant_key(variant, tests_exe):
     """The same key means the same motion: the variant without its title, the graph it plays and the engine build."""
-    settings = {name: value for name, value in variant.items() if name != "title"}
+    settings = {name: value for name, value in variant.items() if name != "Title"}
     digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode())
-    graph = settings.get("player_components", {}).get("AnimationGraphPlayer", {}).get("graph", "")
+    graph = settings.get("PlayerComponents", {}).get("AnimationGraphPlayer", {}).get("Graph", "")
     graph_file = os.path.join(ROOT, "content", graph.removeprefix("engine://"))
     for path in (graph_file, tests_exe):
         if os.path.isfile(path):
@@ -452,8 +452,8 @@ def judge_batch(folder, tests_exe):
         judged = judge.judge(os.path.join(results, f"{variant_id}.trace.json"), sheet, variant_id)
         metrics_path = os.path.join(results, f"{variant_id}.metrics.json")
         result = motion_judge.read_json(metrics_path)
-        result["metrics"].update(judged["metrics"])
-        result["least_human_moments"] = judged["moments"]
+        result["Metrics"].update(judged["metrics"])
+        result["LeastHumanMoments"] = judged["moments"]
         motion_judge.write_json(metrics_path, result)
         moves.setdefault(json.dumps(judged["moves"]), []).append(variant_id)
 
@@ -495,14 +495,14 @@ def measure_clips(folder, variant_id, clips, tests_exe):
     import motion_trace
 
     variant = motion_judge.read_json(os.path.join(folder, variant_id + VARIANT_SUFFIX))
-    variants = motion_clip_effect.variants_of(variant | {"flat_only": True}, clips)
+    variants = motion_clip_effect.variants_of(variant | {"FlatOnly": True}, clips)
     takes = motion_trace.load_takes()
     reference, limits = motion_trace.HumanReference(takes), motion_clips.FaultLimits(takes)
     motion_clip_effect.add_clips(reference, clips)
     folder = os.path.join(folder, "clips")
     os.makedirs(folder, exist_ok=True)
     for name, changed in variants.items():
-        motion_judge.write_json(os.path.join(folder, name + VARIANT_SUFFIX), changed | {"title": name})
+        motion_judge.write_json(os.path.join(folder, name + VARIANT_SUFFIX), changed | {"Title": name})
     play_each_variant(folder, variants, tests_exe, MEASURE_TEST)
     traces = {name: os.path.join(folder, "results", f"{name}.trace.json") for name in variants}
     faults = {name: motion_clip_effect.fault_shares(limits, trace) for name, trace in traces.items()}
