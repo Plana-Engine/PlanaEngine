@@ -21,7 +21,7 @@ use plana_platform::files::Files;
 
 /// Root of a prefab instance: the prefab file it was spawned from
 #[derive(Clone, Debug, Reflect, Component)]
-#[component(set_when_made)]
+#[component(fixed_at_spawn)]
 pub struct Prefab {
     /// engine://prefabs/... or game://prefabs/....prefab.json
     pub path: PrefabPath,
@@ -50,10 +50,15 @@ impl PrefabLibrary {
     /// Also true for the base of a variant read before.
     pub fn contains(&self, path: &str) -> bool {
         self.templates.contains_key(path)
-            || self.templates.values().any(|template| template.bases.iter().any(|base| base.as_str() == path))
+            || self
+                .templates
+                .values()
+                .any(|template| template.bases.iter().any(|base| base.as_str() == path))
     }
     pub fn content_hashes(&self) -> impl Iterator<Item = (&str, u64)> {
-        self.templates.iter().map(|(path, template)| (&**path, template.content_hash))
+        self.templates
+            .iter()
+            .map(|(path, template)| (&**path, template.content_hash))
     }
     pub fn take_newly_read(&mut self) -> Vec<String> {
         std::mem::take(&mut self.newly_read)
@@ -62,7 +67,11 @@ impl PrefabLibrary {
 
 pub fn list_prefab_paths(files: &dyn Files) -> Vec<PrefabPath> {
     let folders = ["engine://prefabs", "game://prefabs"];
-    folders.iter().flat_map(|folder| files.list(folder, PREFAB_SUFFIX)).map(PrefabPath::new).collect()
+    folders
+        .iter()
+        .flat_map(|folder| files.list(folder, PREFAB_SUFFIX))
+        .map(PrefabPath::from_text)
+        .collect()
 }
 
 impl World {
@@ -71,12 +80,19 @@ impl World {
             return Ok(found.clone());
         }
         let Some(files) = &self.prefabs.files else {
-            let message = format!("prefab '{}': this world has no file system to read prefabs from", path.as_str());
+            let message = format!(
+                "prefab '{}': this world has no file system to read prefabs from",
+                path.as_str()
+            );
             return Err(Error::new(ErrorCode::Unsupported, message));
         };
         let template = Rc::new(PrefabTemplate::read_file(self, &**files, path)?);
-        self.prefabs.templates.insert(path.as_str().to_owned(), template.clone());
-        let read = std::iter::once(path).chain(&template.bases).map(|path| path.as_str().to_owned());
+        self.prefabs
+            .templates
+            .insert(path.as_str().to_owned(), template.clone());
+        let read = std::iter::once(path)
+            .chain(&template.bases)
+            .map(|path| path.as_str().to_owned());
         self.prefabs.newly_read.extend(read);
         Ok(template)
     }

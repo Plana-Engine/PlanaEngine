@@ -4,7 +4,9 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::fbx::{FbxMorph, FbxNodes, list_morphs};
 use crate::glb_writer::GlbWriter;
-use crate::ufbx::{self, BlendShape, Element, Matrix, Mesh, MeshPart, Node, SkinDeformer, Vec2, Vec3};
+use crate::ufbx::{
+    self, BlendShape, Element, Matrix, Mesh, MeshPart, Node, SkinDeformer, Vec2, Vec3,
+};
 use plana_core::json::Json;
 use plana_core::json_object;
 
@@ -49,7 +51,12 @@ fn make_rigid_vertex(geometry_to_rest: Matrix, joint: u32) -> RestVertex {
 }
 
 /// The skin's own bind may differ from the skeleton's one rest pose; blending each joint's placement covers both.
-fn place_skinned_vertex(nodes: &FbxNodes, skin: &SkinDeformer, vertex: usize, rigid: &RestVertex) -> RestVertex {
+fn place_skinned_vertex(
+    nodes: &FbxNodes,
+    skin: &SkinDeformer,
+    vertex: usize,
+    rigid: &RestVertex,
+) -> RestVertex {
     let Some(source) = skin.vertices.get(vertex) else {
         return rigid.clone();
     };
@@ -110,16 +117,27 @@ impl<'a> MeshWriter<'a> {
         placement.columns[1].y = scale;
         placement.columns[2].z = scale;
         let rigid = make_rigid_vertex(
-            if is_skinned { nodes.rest_world[id] } else { placement },
+            if is_skinned {
+                nodes.rest_world[id]
+            } else {
+                placement
+            },
             joint.map_or(0, |joint| nodes.joint_of_node[joint.id() as usize]),
         );
         let vertices = match skin {
             None => vec![rigid; mesh.num_vertices],
-            Some(skin) => {
-                (0..mesh.num_vertices).map(|vertex| place_skinned_vertex(nodes, skin, vertex, &rigid)).collect()
-            }
+            Some(skin) => (0..mesh.num_vertices)
+                .map(|vertex| place_skinned_vertex(nodes, skin, vertex, &rigid))
+                .collect(),
         };
-        Self { node, mesh, glb, morphs: list_morphs(mesh), vertices, is_skinned }
+        Self {
+            node,
+            mesh,
+            glb,
+            morphs: list_morphs(mesh),
+            vertices,
+            is_skinned,
+        }
     }
 
     fn write(mut self) {
@@ -134,13 +152,25 @@ impl<'a> MeshWriter<'a> {
         }
         let mut out = json_object! { "name": self.node.name(), "primitives": primitives };
         if !self.morphs.is_empty() {
-            let weights: Vec<f32> = self.morphs.iter().map(|morph| morph.channel.weight as f32).collect();
-            let names: Vec<&str> = self.morphs.iter().map(|morph| morph.name.as_str()).collect();
+            let weights: Vec<f32> = self
+                .morphs
+                .iter()
+                .map(|morph| morph.channel.weight as f32)
+                .collect();
+            let names: Vec<&str> = self
+                .morphs
+                .iter()
+                .map(|morph| morph.name.as_str())
+                .collect();
             out.set("weights", weights);
             out.set("extras", json_object! { "targetNames": names });
         }
         let mesh_index = self.glb.append("meshes", out);
-        let node = self.glb.root.entry("nodes").at_mut(self.node.id() as usize - 1);
+        let node = self
+            .glb
+            .root
+            .entry("nodes")
+            .at_mut(self.node.id() as usize - 1);
         node.set("mesh", mesh_index);
         if self.is_skinned {
             node.set("skin", 0);
@@ -151,8 +181,14 @@ impl<'a> MeshWriter<'a> {
         let mesh = self.mesh;
         let vertex = mesh.vertex_indices[index as usize];
         let normal = mesh.vertex_normal.at(index);
-        let rest = self.vertices[vertex as usize].normal_to_rest.transform_direction(normal);
-        let mut out = Corner { normal: to_floats(rest.normalized()), vertex, ..Corner::default() };
+        let rest = self.vertices[vertex as usize]
+            .normal_to_rest
+            .transform_direction(normal);
+        let mut out = Corner {
+            normal: to_floats(rest.normalized()),
+            vertex,
+            ..Corner::default()
+        };
         if let Some(uvs) = mesh.uv_sets.first() {
             out.uv0 = to_gltf_uv(uvs.vertex_uv.at(index));
         }
@@ -161,7 +197,12 @@ impl<'a> MeshWriter<'a> {
         }
         if mesh.vertex_color.exists {
             let color = mesh.vertex_color.at(index);
-            out.color = [color.x as f32, color.y as f32, color.z as f32, color.w as f32];
+            out.color = [
+                color.x as f32,
+                color.y as f32,
+                color.z as f32,
+                color.w as f32,
+            ];
         }
         out
     }
@@ -201,7 +242,10 @@ impl<'a> MeshWriter<'a> {
         shape: &str,
         read: impl Fn(&Self, &Corner) -> [f32; WIDTH],
     ) -> u32 {
-        let values: Vec<f32> = corners.iter().flat_map(|corner| read(self, corner)).collect();
+        let values: Vec<f32> = corners
+            .iter()
+            .flat_map(|corner| read(self, corner))
+            .collect();
         self.glb.add_floats(shape, corners.len(), &values)
     }
 
@@ -214,19 +258,32 @@ impl<'a> MeshWriter<'a> {
             "NORMAL": self.add_per_corner(corners, "VEC3", |_, corner| corner.normal),
         };
         if !self.mesh.uv_sets.is_empty() {
-            attributes.set("TEXCOORD_0", self.add_per_corner(corners, "VEC2", |_, corner| corner.uv0));
+            attributes.set(
+                "TEXCOORD_0",
+                self.add_per_corner(corners, "VEC2", |_, corner| corner.uv0),
+            );
         }
         if self.mesh.uv_sets.len() > 1 {
-            attributes.set("TEXCOORD_1", self.add_per_corner(corners, "VEC2", |_, corner| corner.uv1));
+            attributes.set(
+                "TEXCOORD_1",
+                self.add_per_corner(corners, "VEC2", |_, corner| corner.uv1),
+            );
         }
         if self.mesh.vertex_color.exists {
-            attributes.set("COLOR_0", self.add_per_corner(corners, "VEC4", |_, corner| corner.color));
+            attributes.set(
+                "COLOR_0",
+                self.add_per_corner(corners, "VEC4", |_, corner| corner.color),
+            );
         }
         if self.is_skinned {
-            let joints: Vec<_> = corners.iter().map(|corner| self.vertices[corner.vertex as usize].joints).collect();
+            let joints: Vec<_> = corners
+                .iter()
+                .map(|corner| self.vertices[corner.vertex as usize].joints)
+                .collect();
             attributes.set("JOINTS_0", self.glb.add_joints(&joints));
-            let weights =
-                self.add_per_corner(corners, "VEC4", |mesh, corner| mesh.vertices[corner.vertex as usize].weights);
+            let weights = self.add_per_corner(corners, "VEC4", |mesh, corner| {
+                mesh.vertices[corner.vertex as usize].weights
+            });
             attributes.set("WEIGHTS_0", weights);
         }
         attributes
@@ -247,7 +304,11 @@ impl<'a> MeshWriter<'a> {
         };
         if shape.num_offsets > 0 && shape.normal_offsets.len() == shape.num_offsets {
             let normals = self.add_per_corner(corners, "VEC3", |mesh, corner| {
-                offset_at(&shape.normal_offsets, &mesh.vertices[corner.vertex as usize].normal_to_rest, corner)
+                offset_at(
+                    &shape.normal_offsets,
+                    &mesh.vertices[corner.vertex as usize].normal_to_rest,
+                    corner,
+                )
             });
             target.set("NORMAL", normals);
         }

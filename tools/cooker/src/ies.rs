@@ -20,11 +20,22 @@ pub struct IesProfile {
 /// How much of the text's start is one number, as C++ `std::from_chars` reads it.
 fn number_length(text: &str) -> usize {
     let bytes = text.as_bytes();
-    let digits = |at: usize| bytes[at.min(bytes.len())..].iter().take_while(|byte| byte.is_ascii_digit()).count();
+    let digits = |at: usize| {
+        bytes[at.min(bytes.len())..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count()
+    };
     let sign = usize::from(bytes.first() == Some(&b'-'));
-    let starts_with =
-        |name: &str| bytes[sign..].get(..name.len()).is_some_and(|b| b.eq_ignore_ascii_case(name.as_bytes()));
-    if let Some(name) = ["infinity", "inf", "nan"].into_iter().find(|name| starts_with(name)) {
+    let starts_with = |name: &str| {
+        bytes[sign..]
+            .get(..name.len())
+            .is_some_and(|b| b.eq_ignore_ascii_case(name.as_bytes()))
+    };
+    if let Some(name) = ["infinity", "inf", "nan"]
+        .into_iter()
+        .find(|name| starts_with(name))
+    {
         return sign + name.len();
     }
     let whole = digits(sign);
@@ -37,8 +48,12 @@ fn number_length(text: &str) -> usize {
     if whole + fraction == 0 {
         return 0;
     }
-    if bytes.get(end).is_some_and(|byte| byte.eq_ignore_ascii_case(&b'e')) {
-        let exponent_sign = usize::from(bytes.get(end + 1).is_some_and(|byte| b"+-".contains(byte)));
+    if bytes
+        .get(end)
+        .is_some_and(|byte| byte.eq_ignore_ascii_case(&b'e'))
+    {
+        let exponent_sign =
+            usize::from(bytes.get(end + 1).is_some_and(|byte| b"+-".contains(byte)));
         let exponent = digits(end + 1 + exponent_sign);
         if exponent > 0 {
             end += 1 + exponent_sign + exponent;
@@ -55,7 +70,8 @@ impl Numbers<'_> {
         let (number, rest) = self.0.split_at(number_length(self.0));
         let value: f32 = number.parse().ok()?;
         let digits = number.split(['e', 'E']).next().unwrap_or_default();
-        let too_large = value.is_infinite() && number.contains(|letter: char| letter.is_ascii_digit());
+        let too_large =
+            value.is_infinite() && number.contains(|letter: char| letter.is_ascii_digit());
         let too_small = value == 0.0 && digits.contains(|letter| ('1'..='9').contains(&letter));
         if too_large || too_small {
             return None;
@@ -79,7 +95,14 @@ fn find_angle_span(angles: &[f32], value: f32) -> (usize, f32) {
     }
     let index = angles.partition_point(|&angle| angle <= value) - 1;
     let span = angles[index + 1] - angles[index];
-    (index, if span > 0.0 { (value - angles[index]) / span } else { 0.0 })
+    (
+        index,
+        if span > 0.0 {
+            (value - angles[index]) / span
+        } else {
+            0.0
+        },
+    )
 }
 
 fn fold_horizontal_angle(profile: &IesProfile, horizontal_deg: f32) -> f32 {
@@ -98,10 +121,19 @@ fn fold_horizontal_angle(profile: &IesProfile, horizontal_deg: f32) -> f32 {
             angle => angle,
         };
     }
-    if last <= 180.0 && angle > 180.0 { 360.0 - angle } else { angle }
+    if last <= 180.0 && angle > 180.0 {
+        360.0 - angle
+    } else {
+        angle
+    }
 }
 
-fn sample_vertical_column(profile: &IesProfile, horizontal: usize, vertical: usize, blend: f32) -> f32 {
+fn sample_vertical_column(
+    profile: &IesProfile,
+    horizontal: usize,
+    vertical: usize,
+    blend: f32,
+) -> f32 {
     let count = profile.vertical_angles_deg.len();
     let low = profile.candela[horizontal * count + vertical];
     let high = profile.candela[horizontal * count + (vertical + 1).min(count - 1)];
@@ -114,7 +146,10 @@ fn skip_tilt(tilt: &str, numbers: &mut Numbers) -> Result<()> {
         "NONE" => Ok(()),
         "INCLUDE" => {
             let _geometry = numbers.next();
-            let pairs = numbers.next().filter(|&count| count >= 0.0).and_then(|count| numbers.read(count as usize * 2));
+            let pairs = numbers
+                .next()
+                .filter(|&count| count >= 0.0)
+                .and_then(|count| numbers.read(count as usize * 2));
             if pairs.is_none() {
                 bail!("IES profile: TILT=INCLUDE data is cut short");
             }
@@ -175,8 +210,10 @@ pub fn sample_ies_profile(profile: &IesProfile, vertical_deg: f32, horizontal_de
         return 0.0;
     }
     let (vertical, vertical_blend) = find_angle_span(angles, vertical_deg);
-    let (horizontal, horizontal_blend) =
-        find_angle_span(&profile.horizontal_angles_deg, fold_horizontal_angle(profile, horizontal_deg));
+    let (horizontal, horizontal_blend) = find_angle_span(
+        &profile.horizontal_angles_deg,
+        fold_horizontal_angle(profile, horizontal_deg),
+    );
     let next_horizontal = (horizontal + 1).min(profile.horizontal_angles_deg.len() - 1);
     let low = sample_vertical_column(profile, horizontal, vertical, vertical_blend);
     let high = sample_vertical_column(profile, next_horizontal, vertical, vertical_blend);
@@ -185,7 +222,11 @@ pub fn sample_ies_profile(profile: &IesProfile, vertical_deg: f32, horizontal_de
 
 pub fn bake_ies_profile_image(profile: &IesProfile) -> DecodedImage {
     let width = BAKED_VERTICAL_TEXELS;
-    let height = if profile.horizontal_angles_deg.len() == 1 { 1 } else { BAKED_HORIZONTAL_TEXELS };
+    let height = if profile.horizontal_angles_deg.len() == 1 {
+        1
+    } else {
+        BAKED_HORIZONTAL_TEXELS
+    };
     let peak = peak(profile);
     let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
     for row in 0..height {
@@ -196,5 +237,9 @@ pub fn bake_ies_profile_image(profile: &IesProfile) -> DecodedImage {
             pixels.extend([value, value, value, 1.0]);
         }
     }
-    DecodedImage { width, height, pixels: Pixels::Rgba32F(pixels) }
+    DecodedImage {
+        width,
+        height,
+        pixels: Pixels::Rgba32F(pixels),
+    }
 }

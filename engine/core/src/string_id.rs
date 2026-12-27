@@ -17,12 +17,19 @@ impl StringId {
         }
         let hash = hash_string64(text);
         assert_ne!(hash, 0, "StringId: '{text}' hashes to the empty id");
-        let known = TEXTS.read().unwrap_or_else(PoisonError::into_inner).get(&hash).copied();
+        let known = TEXTS
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&hash)
+            .copied();
         let kept = known.unwrap_or_else(|| {
             let mut texts = TEXTS.write().unwrap_or_else(PoisonError::into_inner);
             texts.entry(hash).or_insert_with(|| Box::leak(text.into()))
         });
-        assert_eq!(kept, text, "StringId: two texts have the same hash; rename one");
+        assert_eq!(
+            kept, text,
+            "StringId: two texts have the same hash; rename one"
+        );
         Self(hash)
     }
 
@@ -35,7 +42,12 @@ impl StringId {
     }
 
     pub fn text(self) -> &'static str {
-        TEXTS.read().unwrap_or_else(PoisonError::into_inner).get(&self.0).copied().unwrap_or_default()
+        TEXTS
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&self.0)
+            .copied()
+            .unwrap_or_default()
     }
 }
 

@@ -22,8 +22,8 @@ pub use snapshot::Snapshot;
 pub use tuning::Tuning;
 
 use crate::components::{
-    ChildOf, GlobalTransform, GlobalVisibility, Name, Replicated, RuntimeSpawned, Transform, Visibility,
-    VisibilityMode, register_world_components,
+    ChildOf, GlobalTransform, GlobalVisibility, Name, Replicated, RuntimeSpawned, Transform,
+    Visibility, VisibilityMode, register_world_components,
 };
 use crate::entity::EntityId;
 use crate::pool::{AnyPool, Component, Open, Pool};
@@ -115,21 +115,28 @@ impl World {
     }
     /// Another machine moves it; here it only follows.
     pub fn is_steered_elsewhere(&self, entity: EntityId) -> bool {
-        self.get::<Replicated>(entity).is_some_and(|shared| shared.owner_peer != self.entities.local_peer)
+        self.get::<Replicated>(entity)
+            .is_some_and(|shared| shared.owner_peer != self.entities.local_peer)
     }
 
     // Entities
 
     pub fn spawn(&mut self, name: &str) -> EntityId {
         let uuid = self.entities.take_seeded_uuid();
-        self.spawn_with_uuid(name, uuid).expect("a UUID that was just found to be free")
+        self.spawn_with_uuid(name, uuid)
+            .expect("a UUID that was just found to be free")
     }
 
     /// `None` when the UUID is not valid or in use.
     pub fn spawn_with_uuid(&mut self, name: &str, uuid: Uuid) -> Option<EntityId> {
         let entity = self.entities.spawn(uuid)?;
         if !name.is_empty() {
-            self.insert(entity, Name { name: name.to_owned() });
+            self.insert(
+                entity,
+                Name {
+                    name: name.to_owned(),
+                },
+            );
         }
         Some(entity)
     }
@@ -157,8 +164,15 @@ impl World {
 
     /// The living ones of the entities given, and everything under any of them once.
     pub fn with_descendants(&self, roots: &[EntityId]) -> Vec<EntityId> {
-        let mut found: Vec<_> = roots.iter().copied().filter(|&root| self.entities.is_alive(root)).collect();
-        let mut included: FastSet<Uuid> = found.iter().filter_map(|&entity| self.entities.uuid(entity)).collect();
+        let mut found: Vec<_> = roots
+            .iter()
+            .copied()
+            .filter(|&root| self.entities.is_alive(root))
+            .collect();
+        let mut included: FastSet<Uuid> = found
+            .iter()
+            .filter_map(|&entity| self.entities.uuid(entity))
+            .collect();
         loop {
             // By index, so that the order does not depend on the order the links were made in.
             let level: Vec<_> = self
@@ -184,7 +198,12 @@ impl World {
         self.entities.clear();
         self.commands.take();
         self.events.iter_mut().for_each(events::AnyQueue::clear);
-        for reset in self.game_resources.iter().map(|slot| slot.reset).collect::<Vec<_>>() {
+        for reset in self
+            .game_resources
+            .iter()
+            .map(|slot| slot.reset)
+            .collect::<Vec<_>>()
+        {
             reset(self);
         }
     }
@@ -193,7 +212,10 @@ impl World {
         if name.is_empty() {
             return None;
         }
-        self.query::<(EntityId, &Name)>().into_iter().find(|(_, stored)| stored.name == name).map(|(entity, _)| entity)
+        self.query::<(EntityId, &Name)>()
+            .into_iter()
+            .find(|(_, stored)| stored.name == name)
+            .map(|(entity, _)| entity)
     }
 
     pub fn name_of(&self, entity: EntityId) -> &str {
@@ -241,7 +263,10 @@ impl World {
         let name = pool.info().name;
         let place = self.pools.insert(id, pool);
         let taken = self.pools_by_name.insert(name, place);
-        assert!(taken.is_none(), "component name '{name}' is registered under two types: rename one");
+        assert!(
+            taken.is_none(),
+            "component name '{name}' is registered under two types: rename one"
+        );
         self.followers.push(Vec::new());
         place
     }
@@ -296,11 +321,15 @@ impl World {
     /// For a caller that has nothing to go on with when the component is not there.
     #[track_caller]
     pub fn expect<T: Component>(&self, entity: EntityId) -> &T {
-        self.get(entity).unwrap_or_else(|| panic!("{}", self.describe_missing(entity, T::NAME)))
+        self.get(entity)
+            .unwrap_or_else(|| panic!("{}", self.describe_missing(entity, T::NAME)))
     }
     pub fn describe_missing(&self, entity: EntityId, component: &str) -> String {
         match self.entities.uuid(entity) {
-            Some(uuid) => format!("entity '{}' ({uuid}) has no {component}", self.name_of(entity)),
+            Some(uuid) => format!(
+                "entity '{}' ({uuid}) has no {component}",
+                self.name_of(entity)
+            ),
             None if entity.is_valid() => {
                 format!("{component} was asked of an entity that is gone ({entity:?})")
             }
@@ -312,7 +341,11 @@ impl World {
     pub fn get_mut<T: Component<Key = Open>>(&mut self, entity: EntityId) -> Option<T::Write<'_>> {
         self.pool_mut::<T>()?.get_mut(entity)
     }
-    pub fn get_mut_with<T: Component>(&mut self, _key: &T::Key, entity: EntityId) -> Option<T::Write<'_>> {
+    pub fn get_mut_with<T: Component>(
+        &mut self,
+        _key: &T::Key,
+        entity: EntityId,
+    ) -> Option<T::Write<'_>> {
         self.pool_mut::<T>()?.get_mut(entity)
     }
 
@@ -334,14 +367,21 @@ impl World {
         if !self.has::<T>(entity) {
             self.add(entity, T::default());
         }
-        self.get_mut::<T>(entity).expect("a component that was just added")
+        self.get_mut::<T>(entity)
+            .expect("a component that was just added")
     }
 
     #[track_caller]
     fn add<T: Component>(&mut self, entity: EntityId, value: T) {
-        assert!(self.entities.is_alive(entity), "{} is added to an entity that is not alive", T::NAME);
+        assert!(
+            self.entities.is_alive(entity),
+            "{} is added to an entity that is not alive",
+            T::NAME
+        );
         let place = self.register::<T>();
-        self.pool_mut::<T>().expect("a pool that was just registered").insert(entity, value);
+        self.pool_mut::<T>()
+            .expect("a pool that was just registered")
+            .insert(entity, value);
         self.after_change(place, entity);
     }
     fn take_off<T: Component>(&mut self, entity: EntityId) {
@@ -391,7 +431,9 @@ impl World {
     }
 
     pub fn pool_by_name(&self, name: &str) -> Option<&dyn AnyPool> {
-        self.pools_by_name.get(name).map(|&place| self.pools.at(place))
+        self.pools_by_name
+            .get(name)
+            .map(|&place| self.pools.at(place))
     }
 
     /// Of every registered component, by name.
@@ -403,7 +445,11 @@ impl World {
 
     /// The pools of the components that the entity has, by name.
     pub fn pools_of(&self, entity: EntityId) -> Vec<&dyn AnyPool> {
-        let mut pools: Vec<_> = self.pools.iter().filter(|pool| pool.contains(entity)).collect();
+        let mut pools: Vec<_> = self
+            .pools
+            .iter()
+            .filter(|pool| pool.contains(entity))
+            .collect();
         pools.sort_by_key(|pool| pool.info().name);
         pools
     }
@@ -416,11 +462,17 @@ impl World {
         let places: Vec<_> = ids
             .iter()
             .map(|&(id, place)| {
-                target.pools.place(id).unwrap_or_else(|| target.add_pool(id, self.pools.at(place).clone_empty()))
+                target
+                    .pools
+                    .place(id)
+                    .unwrap_or_else(|| target.add_pool(id, self.pools.at(place).clone_empty()))
             })
             .collect();
         for (input, followers) in self.followers.iter().enumerate() {
-            for &runtime in followers.iter().filter(|&&runtime| places[runtime] >= first_new) {
+            for &runtime in followers
+                .iter()
+                .filter(|&&runtime| places[runtime] >= first_new)
+            {
                 target.add_follower(places[input], places[runtime]);
             }
         }
@@ -447,7 +499,10 @@ impl World {
 
     fn authored_pool(&self, name: &str) -> Result<usize> {
         let Some(&place) = self.pools_by_name.get(name) else {
-            return Err(Error::new(ErrorCode::NotFound, format!("unknown component type '{name}'")));
+            return Err(Error::new(
+                ErrorCode::NotFound,
+                format!("unknown component type '{name}'"),
+            ));
         };
         if self.pools.at(place).is_owned() {
             return Err(Error::new(
@@ -462,7 +517,11 @@ impl World {
     }
 
     fn engine_state_pool(&self, name: &str) -> Result<usize> {
-        let place = self.pools_by_name.get(name).copied().filter(|&place| self.pools.at(place).is_owned());
+        let place = self
+            .pools_by_name
+            .get(name)
+            .copied()
+            .filter(|&place| self.pools.at(place).is_owned());
         place.ok_or_else(|| Error::invalid(format!("'{name}' is not engine state")))
     }
 
@@ -485,7 +544,10 @@ impl World {
         if self.entities.is_alive(entity) {
             return Ok(());
         }
-        Err(Error::new(ErrorCode::NotFound, "target entity is not alive"))
+        Err(Error::new(
+            ErrorCode::NotFound,
+            "target entity is not alive",
+        ))
     }
 
     /// Whether the components can be patched like this, on the entity or (without one) on a new one.
@@ -501,11 +563,22 @@ impl World {
         if !components.is_object() {
             plana_core::bail!("'components' must be a JSON object");
         }
-        self.patched(entity.unwrap_or_default(), components, filter, Self::authored_pool).map(|_| ())
+        self.patched(
+            entity.unwrap_or_default(),
+            components,
+            filter,
+            Self::authored_pool,
+        )
+        .map(|_| ())
     }
 
     /// Changes all of the components, or none when one patch is refused.
-    pub fn patch_components_json(&mut self, entity: EntityId, components: &Json, filter: FieldFilter) -> Result<()> {
+    pub fn patch_components_json(
+        &mut self,
+        entity: EntityId,
+        components: &Json,
+        filter: FieldFilter,
+    ) -> Result<()> {
         self.check_alive(entity)?;
         if !components.is_object() {
             plana_core::bail!("'components' must be a JSON object");
@@ -526,7 +599,12 @@ impl World {
         if !components.is_object() {
             plana_core::bail!("engine state must be a JSON object");
         }
-        for (place, value) in self.patched(entity, components, FieldFilter::All, Self::engine_state_pool)? {
+        for (place, value) in self.patched(
+            entity,
+            components,
+            FieldFilter::All,
+            Self::engine_state_pool,
+        )? {
             self.pools.at_mut(place).store(entity, value);
         }
         self.forget_synced_transforms();
@@ -536,7 +614,10 @@ impl World {
     pub fn check_components_removable(&self, names: &[String]) -> Result<()> {
         for name in names {
             let Some(pool) = self.pool_by_name(name) else {
-                return Err(Error::new(ErrorCode::NotFound, format!("unknown component type '{name}'")));
+                return Err(Error::new(
+                    ErrorCode::NotFound,
+                    format!("unknown component type '{name}'"),
+                ));
             };
             if pool.is_owned() {
                 let message = format!("{name} is engine state only its module adds or removes");

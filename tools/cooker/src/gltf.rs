@@ -17,10 +17,12 @@ const INVALID_VERSION: &str = "The glTF version string is invalid or not recogni
 const UNSUPPORTED_VERSION: &str = "The glTF version is not supported by fastgltf.";
 const MISSING_FIELD: &str = "A field is missing that is required by the glTF spec.";
 const MISSING_FILE: &str = "An external file (a buffer or image) was not found.";
-const NOT_ENABLED_EXTENSION: &str = "One or more extensions are required by the glTF but not enabled in the Parser.";
+const NOT_ENABLED_EXTENSION: &str =
+    "One or more extensions are required by the glTF but not enabled in the Parser.";
 const UNKNOWN_EXTENSION: &str = "An extension required by the glTF is not supported by fastgltf.";
 const INVALID_FILE: &str = "The file data is invalid, or the file type could not be determined.";
-const OUT_OF_RANGE: &str = "A numeric value in the JSON is outside of the range fastgltf can represent.";
+const OUT_OF_RANGE: &str =
+    "A numeric value in the JSON is outside of the range fastgltf can represent.";
 
 const READ_EXTENSIONS: [&str; 7] = [
     "KHR_materials_unlit",
@@ -33,7 +35,9 @@ const READ_EXTENSIONS: [&str; 7] = [
 ];
 
 fn refuse<T>(why: &str) -> Result<T> {
-    Err(Error::invalid(format!("fastgltf Parser::loadGltf failed: {why}")))
+    Err(Error::invalid(format!(
+        "fastgltf Parser::loadGltf failed: {why}"
+    )))
 }
 
 fn invalid<T>() -> Result<T> {
@@ -216,7 +220,10 @@ pub struct Attributes(Vec<(String, usize)>);
 
 impl Attributes {
     pub fn accessor(&self, name: &str) -> Option<usize> {
-        self.0.iter().find(|(attribute, _)| attribute == name).map(|&(_, accessor)| accessor)
+        self.0
+            .iter()
+            .find(|(attribute, _)| attribute == name)
+            .map(|&(_, accessor)| accessor)
     }
     pub fn has(&self, name: &str) -> bool {
         self.accessor(name).is_some()
@@ -316,10 +323,14 @@ impl Number for f32 {
         value
     }
     fn from_i64(value: i64, normalized_max: Option<i64>) -> Self {
-        normalized_max.map_or(value as f32, |largest| max(value as f32 / largest as f32, -1.0))
+        normalized_max.map_or(value as f32, |largest| {
+            max(value as f32 / largest as f32, -1.0)
+        })
     }
     fn from_u64(value: u64, normalized_max: Option<u64>) -> Self {
-        normalized_max.map_or(value as f32, |largest| max(value as f32 / largest as f32, -1.0))
+        normalized_max.map_or(value as f32, |largest| {
+            max(value as f32 / largest as f32, -1.0)
+        })
     }
 }
 
@@ -347,7 +358,12 @@ fn half_to_f32(bits: u16) -> f32 {
     }
 }
 
-fn read_component<N: Number>(component: Component, bytes: &[u8], index: usize, normalized: bool) -> N {
+fn read_component<N: Number>(
+    component: Component,
+    bytes: &[u8],
+    index: usize,
+    normalized: bool,
+) -> N {
     macro_rules! at {
         ($scalar:ty) => {{
             const SIZE: usize = size_of::<$scalar>();
@@ -358,12 +374,18 @@ fn read_component<N: Number>(component: Component, bytes: &[u8], index: usize, n
     }
     macro_rules! signed {
         ($scalar:ty) => {
-            N::from_i64(i64::from(at!($scalar)), normalized.then(|| i64::from(<$scalar>::MAX)))
+            N::from_i64(
+                i64::from(at!($scalar)),
+                normalized.then(|| i64::from(<$scalar>::MAX)),
+            )
         };
     }
     macro_rules! unsigned {
         ($scalar:ty) => {
-            N::from_u64(u64::from(at!($scalar)), normalized.then(|| u64::from(<$scalar>::MAX)))
+            N::from_u64(
+                u64::from(at!($scalar)),
+                normalized.then(|| u64::from(<$scalar>::MAX)),
+            )
         };
     }
     match component {
@@ -381,7 +403,11 @@ fn read_component<N: Number>(component: Component, bytes: &[u8], index: usize, n
     }
 }
 
-fn read_element<N: Number, const COUNT: usize>(component: Component, bytes: &[u8], normalized: bool) -> [N; COUNT] {
+fn read_element<N: Number, const COUNT: usize>(
+    component: Component,
+    bytes: &[u8],
+    normalized: bool,
+) -> [N; COUNT] {
     std::array::from_fn(|index| read_component(component, bytes, index, normalized))
 }
 
@@ -394,13 +420,21 @@ impl Gltf {
     /// The bytes of a view that holds an image; `Err` says what is wrong with it.
     pub fn image_view_bytes(&self, index: usize) -> Result<&[u8]> {
         let view = self.buffer_views.get(index);
-        let Some((view, buffer)) = view.and_then(|view| Some((view, self.buffers.get(view.buffer)?))) else {
-            return Err(Error::invalid(format!("buffer view {index} does not exist")));
+        let Some((view, buffer)) =
+            view.and_then(|view| Some((view, self.buffers.get(view.buffer)?)))
+        else {
+            return Err(Error::invalid(format!(
+                "buffer view {index} does not exist"
+            )));
         };
         buffer
             .get(view.byte_offset..)
             .and_then(|rest| rest.get(..view.byte_length))
-            .ok_or_else(|| Error::invalid(format!("buffer view {index} reaches past the end of its buffer")))
+            .ok_or_else(|| {
+                Error::invalid(format!(
+                    "buffer view {index} reaches past the end of its buffer"
+                ))
+            })
     }
 
     /// Whether the elements have this many components.
@@ -409,7 +443,11 @@ impl Gltf {
     }
 
     /// Calls `visit` with every element and its index.
-    pub fn visit<N: Number, const COUNT: usize>(&self, accessor: &Accessor, mut visit: impl FnMut(usize, [N; COUNT])) {
+    pub fn visit<N: Number, const COUNT: usize>(
+        &self,
+        accessor: &Accessor,
+        mut visit: impl FnMut(usize, [N; COUNT]),
+    ) {
         let element_size = accessor.shape.element_size(accessor.component);
         let plain = accessor.view.map(|view| {
             let stride = self.buffer_views[view].byte_stride.unwrap_or(element_size);
@@ -429,8 +467,11 @@ impl Gltf {
         let indices = &self.view_bytes(sparse.indices_view)[sparse.indices_offset..];
         let values = &self.view_bytes(sparse.values_view)[sparse.values_offset..];
         let sparse_index = |at: usize| {
-            let [index] =
-                read_element::<u32, 1>(sparse.index_component, &indices[at * sparse.index_component.size()..], false);
+            let [index] = read_element::<u32, 1>(
+                sparse.index_component,
+                &indices[at * sparse.index_component.size()..],
+                false,
+            );
             index as usize
         };
         let mut next = sparse_index(0);
@@ -455,10 +496,18 @@ struct Object<'a>(&'a Json);
 
 impl<'a> Object<'a> {
     fn of(value: &'a Json) -> Result<Self> {
-        if value.is_object() { Ok(Self(value)) } else { invalid() }
+        if value.is_object() {
+            Ok(Self(value))
+        } else {
+            invalid()
+        }
     }
 
-    fn optional<T>(self, key: &str, convert: impl FnOnce(&'a Json) -> Option<T>) -> Result<Option<T>> {
+    fn optional<T>(
+        self,
+        key: &str,
+        convert: impl FnOnce(&'a Json) -> Option<T>,
+    ) -> Result<Option<T>> {
         match self.0.find(key) {
             None => Ok(None),
             Some(value) => convert(value).map_or_else(invalid, |value| Ok(Some(value))),
@@ -491,8 +540,12 @@ impl<'a> Object<'a> {
     }
 
     fn numbers<const COUNT: usize>(self, key: &str) -> Result<Option<[f32; COUNT]>> {
-        let Some(elements) = self.elements(key)? else { return Ok(None) };
-        let Ok(elements): std::result::Result<&[Json; COUNT], _> = elements.try_into() else { return invalid() };
+        let Some(elements) = self.elements(key)? else {
+            return Ok(None);
+        };
+        let Ok(elements): std::result::Result<&[Json; COUNT], _> = elements.try_into() else {
+            return invalid();
+        };
         let mut numbers = [0.0; COUNT];
         for (number, element) in numbers.iter_mut().zip(elements) {
             *number = element.as_f64().map_or_else(invalid, finite)?;
@@ -509,7 +562,9 @@ impl<'a> Object<'a> {
     }
 
     fn indices(self, key: &str) -> Result<Option<Vec<usize>>> {
-        let Some(elements) = self.elements(key)? else { return Ok(None) };
+        let Some(elements) = self.elements(key)? else {
+            return Ok(None);
+        };
         elements
             .iter()
             .map(|element| element.as_u64().map_or_else(invalid, checked_index))
@@ -519,17 +574,27 @@ impl<'a> Object<'a> {
 }
 
 fn checked_index(index: u64) -> Result<usize> {
-    usize::try_from(index).ok().filter(|&index| index != usize::MAX).map_or_else(|| refuse(OUT_OF_RANGE), Ok)
+    usize::try_from(index)
+        .ok()
+        .filter(|&index| index != usize::MAX)
+        .map_or_else(|| refuse(OUT_OF_RANGE), Ok)
 }
 
 fn finite(value: f64) -> Result<f32> {
     let narrowed = value as f32;
-    if narrowed.is_finite() { Ok(narrowed) } else { invalid() }
+    if narrowed.is_finite() {
+        Ok(narrowed)
+    } else {
+        invalid()
+    }
 }
 
 fn read_all<T>(root: &Json, key: &str, read: impl Fn(Object) -> Result<T>) -> Result<Vec<T>> {
     let elements = Object(root).elements(key)?.unwrap_or(&[]);
-    elements.iter().map(|element| read(Object::of(element)?)).collect()
+    elements
+        .iter()
+        .map(|element| read(Object::of(element)?))
+        .collect()
 }
 
 /// The parts of a URI that the reader needs.
@@ -545,9 +610,14 @@ fn split_uri(uri: &str) -> Result<Uri<'_>> {
     }
     let is_scheme = |text: &str| {
         text.starts_with(|c: char| c.is_ascii_alphabetic())
-            && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+            && text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
     };
-    let (scheme, mut rest) = uri.split_once(':').filter(|(scheme, _)| is_scheme(scheme)).unwrap_or(("", uri));
+    let (scheme, mut rest) = uri
+        .split_once(':')
+        .filter(|(scheme, _)| is_scheme(scheme))
+        .unwrap_or(("", uri));
     let mut has_host = false;
     if let Some(after) = rest.strip_prefix("//") {
         let end = after.find(['/', '?', '#']).unwrap_or(after.len());
@@ -561,8 +631,16 @@ fn split_uri(uri: &str) -> Result<Uri<'_>> {
         has_host = !host.is_empty() && !host.starts_with(':');
         rest = &after[end..];
     }
-    let path = if scheme == "data" { rest } else { rest.split(['?', '#']).next().unwrap_or("") };
-    Ok(Uri { scheme, has_host, path })
+    let path = if scheme == "data" {
+        rest
+    } else {
+        rest.split(['?', '#']).next().unwrap_or("")
+    };
+    Ok(Uri {
+        scheme,
+        has_host,
+        path,
+    })
 }
 
 fn decode_percents(path: &str) -> PathBuf {
@@ -592,7 +670,12 @@ fn decode_base64(encoded: &str) -> Option<Vec<u8>> {
     if encoded.len() < 4 || !encoded.len().is_multiple_of(4) {
         return None;
     }
-    let padding = encoded.iter().rev().take(2).take_while(|&&byte| byte == b'=').count();
+    let padding = encoded
+        .iter()
+        .rev()
+        .take(2)
+        .take_while(|&&byte| byte == b'=')
+        .count();
     let mut decoded = Vec::with_capacity(encoded.len() / 4 * 3);
     for group in encoded[..encoded.len() - padding].chunks(4) {
         let mut bits = 0u32;
@@ -619,10 +702,16 @@ fn load_uri(uri: &str, directory: &Path) -> Result<Option<Vec<u8>>> {
     if parts.scheme == "data" {
         let (kind, encoded) = parts.path.split_once(',').unwrap_or(("", ""));
         let encoding = kind.split_once(';').map_or("", |(_, encoding)| encoding);
-        let decoded = if encoding == "base64" { decode_base64(encoded) } else { None };
+        let decoded = if encoding == "base64" {
+            decode_base64(encoded)
+        } else {
+            None
+        };
         return decoded.map_or_else(|| refuse(INVALID_URI), |decoded| Ok(Some(decoded)));
     }
-    let Some(file) = uri_file(uri) else { return Ok(None) };
+    let Some(file) = uri_file(uri) else {
+        return Ok(None);
+    };
     let file = directory.join(file);
     if !file.exists() {
         return refuse(MISSING_FILE);
@@ -632,23 +721,36 @@ fn load_uri(uri: &str, directory: &Path) -> Result<Option<Vec<u8>>> {
 
 fn parse_version(version: &str) -> Result<[u32; 2]> {
     let number = |digits: &str| {
-        let is_plain =
-            digits.bytes().all(|byte| byte.is_ascii_digit()) && (digits.len() == 1 || !digits.starts_with('0'));
-        digits.parse::<u32>().ok().filter(|&number| is_plain && number <= 999_999_999)
+        let is_plain = digits.bytes().all(|byte| byte.is_ascii_digit())
+            && (digits.len() == 1 || !digits.starts_with('0'));
+        digits
+            .parse::<u32>()
+            .ok()
+            .filter(|&number| is_plain && number <= 999_999_999)
     };
-    let parts = version.split_once('.').and_then(|(major, minor)| Some([number(major)?, number(minor)?]));
+    let parts = version
+        .split_once('.')
+        .and_then(|(major, minor)| Some([number(major)?, number(minor)?]));
     parts.map_or_else(|| refuse(INVALID_VERSION), Ok)
 }
 
 fn check_asset_info(root: &Json) -> Result<()> {
-    let Some(info) = root.find("asset") else { return refuse(MISSING_FIELD) };
+    let Some(info) = root.find("asset") else {
+        return refuse(MISSING_FIELD);
+    };
     if !info.is_object() {
         return refuse(INVALID_JSON);
     }
-    let Some(version) = info.find("version") else { return refuse(MISSING_FIELD) };
-    let version = version.as_str().map_or_else(|| refuse(INVALID_VERSION), parse_version)?;
-    let min_version =
-        info.find("minVersion").map(|min| min.as_str().map_or_else(|| refuse(INVALID_VERSION), parse_version));
+    let Some(version) = info.find("version") else {
+        return refuse(MISSING_FIELD);
+    };
+    let version = version
+        .as_str()
+        .map_or_else(|| refuse(INVALID_VERSION), parse_version)?;
+    let min_version = info.find("minVersion").map(|min| {
+        min.as_str()
+            .map_or_else(|| refuse(INVALID_VERSION), parse_version)
+    });
     if version[0] != 2 || min_version.transpose()?.is_some_and(|min| min > [2, 0]) {
         return refuse(UNSUPPORTED_VERSION);
     }
@@ -675,9 +777,15 @@ fn check_required_extensions(root: &Json) -> Result<()> {
             )
     };
     for extension in root.get("extensionsRequired").elements() {
-        let Some(name) = extension.as_str() else { return invalid() };
+        let Some(name) = extension.as_str() else {
+            return invalid();
+        };
         if !READ_EXTENSIONS.contains(&name) {
-            return refuse(if is_known(name) { NOT_ENABLED_EXTENSION } else { UNKNOWN_EXTENSION });
+            return refuse(if is_known(name) {
+                NOT_ENABLED_EXTENSION
+            } else {
+                UNKNOWN_EXTENSION
+            });
         }
     }
     Ok(())
@@ -688,8 +796,12 @@ fn read_accessor(object: Object) -> Result<Accessor> {
     let code = object.required("componentType", Json::as_u64)?;
     let component = Component::from_code(code);
     let shape = object.required("type", |value| value.as_str().and_then(Shape::from_name))?;
-    let normalized = object.optional("normalized", Json::as_bool)?.unwrap_or(false);
-    if code == DOUBLE || normalized && matches!(component, Component::U32 | Component::F32 | Component::F16) {
+    let normalized = object
+        .optional("normalized", Json::as_bool)?
+        .unwrap_or(false);
+    if code == DOUBLE
+        || normalized && matches!(component, Component::U32 | Component::F32 | Component::F16)
+    {
         return invalid();
     }
     for key in ["max", "min"] {
@@ -700,8 +812,17 @@ fn read_accessor(object: Object) -> Result<Accessor> {
         }
     }
     let sparse = object.0.get("sparse");
-    let sparse = if sparse.is_object() { Some(read_sparse(Object(sparse))?) } else { None };
-    let view = object.0.get("bufferView").as_u64().map(checked_index).transpose()?;
+    let sparse = if sparse.is_object() {
+        Some(read_sparse(Object(sparse))?)
+    } else {
+        None
+    };
+    let view = object
+        .0
+        .get("bufferView")
+        .as_u64()
+        .map(checked_index)
+        .transpose()?;
     Ok(Accessor {
         component,
         shape,
@@ -740,7 +861,11 @@ fn read_buffer_view(object: Object) -> Result<BufferView> {
     })
 }
 
-fn read_buffers(root: &Json, glb_buffer: Option<Vec<u8>>, directory: &Path) -> Result<Vec<Vec<u8>>> {
+fn read_buffers(
+    root: &Json,
+    glb_buffer: Option<Vec<u8>>,
+    directory: &Path,
+) -> Result<Vec<Vec<u8>>> {
     let mut glb_buffer = glb_buffer;
     let elements = Object(root).elements("buffers")?.unwrap_or(&[]);
     let mut buffers = Vec::with_capacity(elements.len());
@@ -764,16 +889,27 @@ fn read_image(object: Object, directory: &Path) -> Result<ImageSource> {
         }
         return Ok(load_uri(uri, directory)?.map_or(ImageSource::Foreign, ImageSource::Bytes));
     }
-    let Some(view) = view.as_u64() else { return invalid() };
+    let Some(view) = view.as_u64() else {
+        return invalid();
+    };
     if !object.0.get("mimeType").is_string() {
         return invalid();
     }
     Ok(ImageSource::View(checked_index(view)?))
 }
 
-fn read_texture_info(parent: Object, key: &str, amount_key: Option<&str>) -> Result<Option<TextureInfo>> {
-    let Some(info) = parent.object(key)? else { return Ok(None) };
-    let amount = amount_key.map(|key| info.number(key)).transpose()?.flatten();
+fn read_texture_info(
+    parent: Object,
+    key: &str,
+    amount_key: Option<&str>,
+) -> Result<Option<TextureInfo>> {
+    let Some(info) = parent.object(key)? else {
+        return Ok(None);
+    };
+    let amount = amount_key
+        .map(|key| info.number(key))
+        .transpose()?
+        .flatten();
     let transform = info.0.get("extensions").get("KHR_texture_transform");
     Ok(Some(TextureInfo {
         texture: info.required_index("index")?,
@@ -785,28 +921,57 @@ fn read_texture_info(parent: Object, key: &str, amount_key: Option<&str>) -> Res
 
 fn read_material(object: Object) -> Result<GltfMaterial> {
     let none = Json::object();
-    let pbr = Object(object.0.find("pbrMetallicRoughness").filter(|pbr| pbr.is_object()).unwrap_or(&none));
+    let pbr = Object(
+        object
+            .0
+            .find("pbrMetallicRoughness")
+            .filter(|pbr| pbr.is_object())
+            .unwrap_or(&none),
+    );
     let mut base_color = [1.0; 4];
     if let Some(elements) = pbr.elements("baseColorFactor").ok().flatten() {
         for (index, component) in base_color.iter_mut().enumerate() {
-            *component = elements.get(index).and_then(Json::as_f64).map_or_else(invalid, finite)?;
+            *component = elements
+                .get(index)
+                .and_then(Json::as_f64)
+                .map_or_else(invalid, finite)?;
         }
     }
-    let extensions = Object(object.0.find("extensions").filter(|value| value.is_object()).unwrap_or(&none));
+    let extensions = Object(
+        object
+            .0
+            .find("extensions")
+            .filter(|value| value.is_object())
+            .unwrap_or(&none),
+    );
     let emissive_strength = extensions.object("KHR_materials_emissive_strength")?;
     let ior = extensions.object("KHR_materials_ior")?;
-    let specular = extensions.object("KHR_materials_specular")?.map(|specular| {
-        let mut color = [1.0; 3];
-        for (index, element) in specular.elements("specularColorFactor")?.unwrap_or(&[]).iter().enumerate() {
-            let Some(component) = color.get_mut(index) else { return invalid() };
-            *component = element.as_f64().map_or_else(invalid, finite)?;
-        }
-        Ok((specular.number("specularFactor")?.unwrap_or(1.0), color))
-    });
-    let clearcoat = extensions.object("KHR_materials_clearcoat")?.map(|clearcoat| {
-        let factor = clearcoat.number("clearcoatFactor")?.unwrap_or(0.0);
-        Ok([factor, clearcoat.number("clearcoatRoughnessFactor")?.unwrap_or(0.0)])
-    });
+    let specular = extensions
+        .object("KHR_materials_specular")?
+        .map(|specular| {
+            let mut color = [1.0; 3];
+            for (index, element) in specular
+                .elements("specularColorFactor")?
+                .unwrap_or(&[])
+                .iter()
+                .enumerate()
+            {
+                let Some(component) = color.get_mut(index) else {
+                    return invalid();
+                };
+                *component = element.as_f64().map_or_else(invalid, finite)?;
+            }
+            Ok((specular.number("specularFactor")?.unwrap_or(1.0), color))
+        });
+    let clearcoat = extensions
+        .object("KHR_materials_clearcoat")?
+        .map(|clearcoat| {
+            let factor = clearcoat.number("clearcoatFactor")?.unwrap_or(0.0);
+            Ok([
+                factor,
+                clearcoat.number("clearcoatRoughnessFactor")?.unwrap_or(0.0),
+            ])
+        });
     let alpha_mode = object.optional("alphaMode", |value| match value.as_str()? {
         "OPAQUE" => Some(AlphaMode::Opaque),
         "MASK" => Some(AlphaMode::Mask),
@@ -831,9 +996,15 @@ fn read_material(object: Object) -> Result<GltfMaterial> {
             .unwrap_or(1.0),
         alpha_mode: alpha_mode.unwrap_or(AlphaMode::Opaque),
         alpha_cutoff: object.number("alphaCutoff")?.unwrap_or(0.5),
-        double_sided: object.optional("doubleSided", Json::as_bool)?.unwrap_or(false),
+        double_sided: object
+            .optional("doubleSided", Json::as_bool)?
+            .unwrap_or(false),
         unlit: extensions.object("KHR_materials_unlit")?.is_some(),
-        ior: ior.map(|ior| ior.number("ior")).transpose()?.flatten().unwrap_or(1.5),
+        ior: ior
+            .map(|ior| ior.number("ior"))
+            .transpose()?
+            .flatten()
+            .unwrap_or(1.5),
         specular: specular.transpose()?,
         clearcoat: clearcoat.transpose()?,
     })
@@ -843,9 +1014,18 @@ fn read_attributes(value: &Json) -> Result<Attributes> {
     if !value.is_object() {
         return invalid();
     }
-    let entry =
-        |(name, accessor): (&String, &Json)| Ok((name.clone(), accessor.as_u64().map_or_else(invalid, checked_index)?));
-    value.members().iter().map(entry).collect::<Result<_>>().map(Attributes)
+    let entry = |(name, accessor): (&String, &Json)| {
+        Ok((
+            name.clone(),
+            accessor.as_u64().map_or_else(invalid, checked_index)?,
+        ))
+    };
+    value
+        .members()
+        .iter()
+        .map(entry)
+        .collect::<Result<_>>()
+        .map(Attributes)
 }
 
 fn read_primitive(object: Object) -> Result<Primitive> {
@@ -857,7 +1037,13 @@ fn read_primitive(object: Object) -> Result<Primitive> {
     }
     Ok(Primitive {
         attributes: read_attributes(object.0.get("attributes"))?,
-        targets: object.0.get("targets").elements().iter().map(read_attributes).collect::<Result<_>>()?,
+        targets: object
+            .0
+            .get("targets")
+            .elements()
+            .iter()
+            .map(read_attributes)
+            .collect::<Result<_>>()?,
         is_triangles: mode == TRIANGLES,
         indices: object.index("indices")?,
         material: object.index("material")?,
@@ -872,19 +1058,27 @@ fn read_mesh(object: Object) -> Result<Mesh> {
     for weight in object.elements("weights")?.unwrap_or(&[]) {
         weight.as_f64().map_or_else(invalid, finite)?;
     }
-    let primitives =
-        primitives.iter().map(|primitive| read_primitive(Object::of(primitive)?)).collect::<Result<_>>()?;
+    let primitives = primitives
+        .iter()
+        .map(|primitive| read_primitive(Object::of(primitive)?))
+        .collect::<Result<_>>()?;
     Ok(Mesh { primitives })
 }
 
 /// Splits a matrix as fastgltf does.
 fn decompose(columns: [f32; 16]) -> Transform {
-    let mut matrix = Mat4::from_columns(&columns).0.map(plana_core::math::Vec4::to_array);
+    let mut matrix = Mat4::from_columns(&columns)
+        .0
+        .map(plana_core::math::Vec4::to_array);
     let translation = [matrix[3][0], matrix[3][1], matrix[3][2]];
     let length = |c: [f32; 4]| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2] + c[3] * c[3]).sqrt();
     let scale = [length(matrix[0]), length(matrix[1]), length(matrix[2])];
     if scale.contains(&0.0) {
-        return Transform { translation, rotation_xyzw: [0.0, 0.0, 0.0, 1.0], scale };
+        return Transform {
+            translation,
+            rotation_xyzw: [0.0, 0.0, 0.0, 1.0],
+            scale,
+        };
     }
     for (column, scale) in matrix.iter_mut().zip(scale) {
         *column = column.map(|component| component / scale);
@@ -965,17 +1159,29 @@ impl Gltf {
         if accessor.count < 1 || element_size == 0 {
             return false;
         }
-        let Some(view) = accessor.view else { return true };
-        let Some(view) = self.buffer_views.get(view) else { return false };
-        let Some(buffer) = self.buffers.get(view.buffer) else { return false };
-        let is_stride_valid =
-            view.byte_stride.is_none_or(|stride| (4..=252).contains(&stride) && stride.is_multiple_of(4));
-        let after_first =
-            view.byte_length.checked_sub(accessor.byte_offset).and_then(|rest| rest.checked_sub(element_size));
+        let Some(view) = accessor.view else {
+            return true;
+        };
+        let Some(view) = self.buffer_views.get(view) else {
+            return false;
+        };
+        let Some(buffer) = self.buffers.get(view.buffer) else {
+            return false;
+        };
+        let is_stride_valid = view
+            .byte_stride
+            .is_none_or(|stride| (4..=252).contains(&stride) && stride.is_multiple_of(4));
+        let after_first = view
+            .byte_length
+            .checked_sub(accessor.byte_offset)
+            .and_then(|rest| rest.checked_sub(element_size));
         let stride = view.byte_stride.unwrap_or(element_size);
         is_stride_valid
             && after_first.is_some_and(|rest| accessor.count - 1 <= rest / stride)
-            && buffer.len().checked_sub(view.byte_offset).is_some_and(|rest| view.byte_length <= rest)
+            && buffer
+                .len()
+                .checked_sub(view.byte_offset)
+                .is_some_and(|rest| view.byte_length <= rest)
     }
 
     /// Gives a primitive without indices the indices 0, 1, 2 and so on.
@@ -985,12 +1191,18 @@ impl Gltf {
             if primitive.indices.is_some() {
                 continue;
             }
-            let positions = primitive.attributes.accessor("POSITION").and_then(|index| self.accessors.get(index));
-            let Some(positions) = positions.filter(|positions| self.are_bounds_valid(positions)) else {
+            let positions = primitive
+                .attributes
+                .accessor("POSITION")
+                .and_then(|index| self.accessors.get(index));
+            let Some(positions) = positions.filter(|positions| self.are_bounds_valid(positions))
+            else {
                 return invalid();
             };
             let count = positions.count;
-            let indices: Vec<u8> = (0..count).flat_map(|index| (index as u32).to_le_bytes()).collect();
+            let indices: Vec<u8> = (0..count)
+                .flat_map(|index| (index as u32).to_le_bytes())
+                .collect();
             primitive.indices = Some(self.accessors.len());
             self.accessors.push(Accessor {
                 component: Component::U32,
@@ -1034,7 +1246,9 @@ impl Gltf {
             nodes: read_all(root, "nodes", read_node)?,
             skins: read_all(root, "skins", read_skin)?,
             animations: read_all(root, "animations", read_animation)?,
-            scenes: read_all(root, "scenes", |scene| Ok(scene.indices("nodes")?.unwrap_or_default()))?,
+            scenes: read_all(root, "scenes", |scene| {
+                Ok(scene.indices("nodes")?.unwrap_or_default())
+            })?,
             default_scene: Object(root).index("scene")?,
         };
         gltf.generate_indices()?;
@@ -1047,10 +1261,18 @@ impl Gltf {
         if bytes.starts_with(GLB_MAGIC) {
             return Self::parse_glb(bytes, directory);
         }
-        if bytes.iter().take(4).find(|&&byte| byte != b' ').is_none_or(|&byte| byte != b'{') {
+        if bytes
+            .iter()
+            .take(4)
+            .find(|&&byte| byte != b' ')
+            .is_none_or(|&byte| byte != b'{')
+        {
             return refuse(INVALID_FILE);
         }
-        Json::parse(bytes).map_or_else(|_| refuse(INVALID_JSON), |root| Self::from_json(&root, None, directory))
+        Json::parse(bytes).map_or_else(
+            |_| refuse(INVALID_JSON),
+            |root| Self::from_json(&root, None, directory),
+        )
     }
 
     fn parse_glb(bytes: &[u8], directory: &Path) -> Result<Self> {
@@ -1059,8 +1281,10 @@ impl Gltf {
         const JSON_CHUNK: u32 = 0x4E4F_534A;
         const BINARY_CHUNK: u32 = 0x004E_4942;
         let word = |at: usize| crate::format::read_pod::<u32>(bytes, at);
-        let Some([version, length, json_length, json_kind]) =
-            word(4).zip(word(8)).zip(word(12).zip(word(16))).map(|((a, b), (c, d))| [a, b, c, d])
+        let Some([version, length, json_length, json_kind]) = word(4)
+            .zip(word(8))
+            .zip(word(12).zip(word(16)))
+            .map(|((a, b), (c, d))| [a, b, c, d])
         else {
             return refuse(INVALID_GLB);
         };
@@ -1069,7 +1293,8 @@ impl Gltf {
         }
         let json_begin = HEADER_BYTES + CHUNK_HEADER_BYTES;
         let json = bytes[json_begin..].get(..json_length as usize);
-        let Some(json) = json.filter(|_| length as usize <= bytes.len() && json_kind == JSON_CHUNK) else {
+        let Some(json) = json.filter(|_| length as usize <= bytes.len() && json_kind == JSON_CHUNK)
+        else {
             return refuse(INVALID_GLB);
         };
         let root = Json::parse(json).or_else(|_| refuse(INVALID_JSON))?;
@@ -1082,7 +1307,9 @@ impl Gltf {
             }
             let binary_length = word(binary_header).unwrap_or(0) as usize;
             if binary_length != 0 {
-                let Some(chunk) = bytes[binary_begin..].get(..binary_length) else { return refuse(INVALID_GLB) };
+                let Some(chunk) = bytes[binary_begin..].get(..binary_length) else {
+                    return refuse(INVALID_GLB);
+                };
                 binary = Some(chunk.to_vec());
             }
         }

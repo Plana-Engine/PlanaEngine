@@ -198,11 +198,21 @@ fn read_node_translation(reader: &mut JsonObjectReader) -> Vec3 {
     let mut translation = Vec3::ZERO;
     reader.read("matrix", &mut matrix);
     reader.read("translation", &mut translation);
-    if matrix.len() == 16 { Vec3::new(matrix[12], matrix[13], matrix[14]) } else { translation }
+    if matrix.len() == 16 {
+        Vec3::new(matrix[12], matrix[13], matrix[14])
+    } else {
+        translation
+    }
 }
 
 fn read_vrm1_collider(reader: &mut JsonObjectReader) -> RawCollider {
-    let mut out = RawCollider { node: -1, is_capsule: false, offset: Vec3::ZERO, tail: Vec3::ZERO, radius: 0.0 };
+    let mut out = RawCollider {
+        node: -1,
+        is_capsule: false,
+        offset: Vec3::ZERO,
+        tail: Vec3::ZERO,
+        radius: 0.0,
+    };
     reader.read("node", &mut out.node);
     let mut has_shape = false;
     reader.read_object("shape", |shape| {
@@ -255,13 +265,23 @@ fn read_vrm1_joint(reader: &mut JsonObjectReader) -> RawJoint {
     swing.drag_force = swing.drag_force.clamp(0.0, 1.0);
     swing.max_angle_rad = max(0.0, swing.max_angle_rad);
     swing.pull_toward_pose = swing.pull_toward_pose.clamp(0.0, 1.0);
-    RawJoint { node, swing, side_nodes, node_local_translation: Vec3::ZERO }
+    RawJoint {
+        node,
+        swing,
+        side_nodes,
+        node_local_translation: Vec3::ZERO,
+    }
 }
 
 fn read_vrm1(reader: &mut JsonObjectReader, node_translations: &[Vec3], out: &mut RawSpringBones) {
-    reader.read_array("colliders", |collider| out.colliders.push(read_vrm1_collider(collider)));
+    reader.read_array("colliders", |collider| {
+        out.colliders.push(read_vrm1_collider(collider))
+    });
     reader.read_array("colliderGroups", |group| {
-        let mut parsed = ColliderGroup { name: String::new(), collider_indices: Vec::new() };
+        let mut parsed = ColliderGroup {
+            name: String::new(),
+            collider_indices: Vec::new(),
+        };
         group.read("name", &mut parsed.name);
         group.read("colliders", &mut parsed.collider_indices);
         out.collider_groups.push(parsed);
@@ -284,7 +304,10 @@ fn read_vrm1(reader: &mut JsonObjectReader, node_translations: &[Vec3], out: &mu
         keep_indices_below(&mut group.collider_indices, out.colliders.len());
     }
     for spring in &mut out.springs {
-        keep_indices_below(&mut spring.collider_group_indices, out.collider_groups.len());
+        keep_indices_below(
+            &mut spring.collider_group_indices,
+            out.collider_groups.len(),
+        );
         spring.joints.retain(|joint| joint.node >= 0);
         for joint in &mut spring.joints {
             let translation = node_translations.get(joint.node as usize);
@@ -318,13 +341,23 @@ fn read_vrm0_collider_group(reader: &mut JsonObjectReader) -> Vrm0ColliderGroup 
         read_unity_vec3(collider, "offset", &mut offset);
         let offset = unity_vector_to_gltf(offset);
         collider.read("radius", &mut radius);
-        colliders.push(RawCollider { node, is_capsule: false, offset, tail: offset, radius: max(0.0, radius) });
+        colliders.push(RawCollider {
+            node,
+            is_capsule: false,
+            offset,
+            tail: offset,
+            radius: max(0.0, radius),
+        });
     });
     Vrm0ColliderGroup { node, colliders }
 }
 
 fn read_vrm0_bone_group(reader: &mut JsonObjectReader) -> Vrm0BoneGroup {
-    let mut swing = Swing { hit_radius: 0.02, drag_force: 0.4, ..Swing::default() };
+    let mut swing = Swing {
+        hit_radius: 0.02,
+        drag_force: 0.4,
+        ..Swing::default()
+    };
     let mut comment = String::new();
     let mut center_node = -1;
     let mut bones = Vec::new();
@@ -342,16 +375,27 @@ fn read_vrm0_bone_group(reader: &mut JsonObjectReader) -> Vrm0BoneGroup {
     reader.read("dragForce", &mut swing.drag_force);
     swing.hit_radius = max(0.0, swing.hit_radius);
     swing.stiffness = max(0.0, swing.stiffness);
-    swing.gravity_direction = safe_normalize(unity_vector_to_gltf(swing.gravity_direction), -Vec3::UP);
+    swing.gravity_direction =
+        safe_normalize(unity_vector_to_gltf(swing.gravity_direction), -Vec3::UP);
     swing.drag_force = swing.drag_force.clamp(0.0, 1.0);
-    Vrm0BoneGroup { comment, center_node, bones, collider_group_indices, swing }
+    Vrm0BoneGroup {
+        comment,
+        center_node,
+        bones,
+        collider_group_indices,
+        swing,
+    }
 }
 
 fn read_vrm0(reader: &mut JsonObjectReader, out: &mut RawSpringBones) {
     let mut collider_groups = Vec::new();
     let mut bone_groups = Vec::new();
-    reader.read_array("colliderGroups", |group| collider_groups.push(read_vrm0_collider_group(group)));
-    reader.read_array("boneGroups", |group| bone_groups.push(read_vrm0_bone_group(group)));
+    reader.read_array("colliderGroups", |group| {
+        collider_groups.push(read_vrm0_collider_group(group))
+    });
+    reader.read_array("boneGroups", |group| {
+        bone_groups.push(read_vrm0_bone_group(group))
+    });
 
     for (index, group) in collider_groups.into_iter().enumerate() {
         let mut collider_indices = Vec::new();
@@ -361,7 +405,10 @@ fn read_vrm0(reader: &mut JsonObjectReader, out: &mut RawSpringBones) {
                 out.colliders.push(collider);
             }
         }
-        out.collider_groups.push(ColliderGroup { name: format!("collider_group_{index}"), collider_indices });
+        out.collider_groups.push(ColliderGroup {
+            name: format!("collider_group_{index}"),
+            collider_indices,
+        });
     }
     for (index, group) in bone_groups.into_iter().enumerate() {
         let mut collider_group_indices = group.collider_group_indices;
@@ -377,7 +424,11 @@ fn read_vrm0(reader: &mut JsonObjectReader, out: &mut RawSpringBones) {
             .collect();
         if !joints.is_empty() {
             out.springs.push(RawSpring {
-                name: if group.comment.is_empty() { format!("bone_group_{index}") } else { group.comment },
+                name: if group.comment.is_empty() {
+                    format!("bone_group_{index}")
+                } else {
+                    group.comment
+                },
                 joints,
                 collider_group_indices,
                 center_node: group.center_node,
@@ -391,15 +442,21 @@ pub fn extract_spring_bones(gltf_json: &Json) -> Result<RawSpringBones> {
     // glTF and its VRM extensions carry many keys the cooker does not use.
     let mut gltf = JsonObjectReader::allowing_unknown(gltf_json, "");
     let mut node_translations = Vec::new();
-    gltf.read_array("nodes", |node| node_translations.push(read_node_translation(node)));
+    gltf.read_array("nodes", |node| {
+        node_translations.push(read_node_translation(node))
+    });
     let mut parsed = RawSpringBones::default();
     gltf.read_object("extensions", |extensions| {
         if extensions.has("VRMC_springBone") {
-            extensions.read_object("VRMC_springBone", |springs| read_vrm1(springs, &node_translations, &mut parsed));
+            extensions.read_object("VRMC_springBone", |springs| {
+                read_vrm1(springs, &node_translations, &mut parsed)
+            });
             return;
         }
         extensions.read_object("VRM", |vrm| {
-            vrm.read_object("secondaryAnimation", |secondary| read_vrm0(secondary, &mut parsed));
+            vrm.read_object("secondaryAnimation", |secondary| {
+                read_vrm0(secondary, &mut parsed)
+            });
         });
     });
     gltf.finish()?;
@@ -419,7 +476,10 @@ struct Build<'a> {
 impl Build<'_> {
     fn find_joint(&self, node: i32) -> Option<u32> {
         let node = usize::try_from(node).ok()?;
-        self.node_to_joint.get(&node).copied().filter(|&joint| (joint as usize) < self.skeleton.joints.len())
+        self.node_to_joint
+            .get(&node)
+            .copied()
+            .filter(|&joint| (joint as usize) < self.skeleton.joints.len())
     }
 
     fn joint(&self, index: u32) -> &Joint {
@@ -429,21 +489,33 @@ impl Build<'_> {
     fn add_colliders(&mut self) {
         let mut cooked_indices = vec![None; self.raw.colliders.len()];
         for (index, source) in self.raw.colliders.iter().enumerate() {
-            let Some(joint) = self.find_joint(source.node) else { continue };
+            let Some(joint) = self.find_joint(source.node) else {
+                continue;
+            };
             cooked_indices[index] = Some(self.out.colliders.len() as u32);
             let collider = Collider {
                 joint_name: self.joint(joint).name.clone(),
                 joint_index: joint as i32,
                 is_capsule: source.is_capsule,
                 offset: source.offset,
-                tail: if source.is_capsule { source.tail } else { source.offset },
+                tail: if source.is_capsule {
+                    source.tail
+                } else {
+                    source.offset
+                },
                 radius: source.radius,
             };
             self.out.colliders.push(collider);
         }
         for source in &self.raw.collider_groups {
-            let cooked = source.collider_indices.iter().filter_map(|&index| *cooked_indices.get(index as usize)?);
-            let group = ColliderGroup { name: source.name.clone(), collider_indices: cooked.collect() };
+            let cooked = source
+                .collider_indices
+                .iter()
+                .filter_map(|&index| *cooked_indices.get(index as usize)?);
+            let group = ColliderGroup {
+                name: source.name.clone(),
+                collider_indices: cooked.collect(),
+            };
             self.out.collider_groups.push(group);
         }
     }
@@ -476,12 +548,20 @@ impl Build<'_> {
         });
     }
 
-    fn check_continues_chain(&self, spring: &Spring, joint: Option<u32>) -> std::result::Result<u32, &'static str> {
+    fn check_continues_chain(
+        &self,
+        spring: &Spring,
+        joint: Option<u32>,
+    ) -> std::result::Result<u32, &'static str> {
         let joint = joint.ok_or("is not in the cooked skeleton")?;
         if self.joint_is_in_spring[joint as usize] {
             return Err("is already in another spring");
         }
-        if spring.joints.last().is_some_and(|last| self.joint(joint).parent_index != last.joint_index) {
+        if spring
+            .joints
+            .last()
+            .is_some_and(|last| self.joint(joint).parent_index != last.joint_index)
+        {
             return Err("is not a child of the joint before it");
         }
         Ok(joint)
@@ -500,17 +580,27 @@ impl Build<'_> {
             match self.check_continues_chain(&spring, joint) {
                 Ok(joint) => self.add_joint(&mut spring, raw, joint),
                 Err(reason) => {
-                    log::warn!("Spring '{}' ends before joint {index}: node {} {reason}", source.name, raw.node);
+                    log::warn!(
+                        "Spring '{}' ends before joint {index}: node {} {reason}",
+                        source.name,
+                        raw.node
+                    );
                     break;
                 }
             }
-            let sides = raw.side_nodes.iter().filter_map(|&node| self.find_joint(node));
+            let sides = raw
+                .side_nodes
+                .iter()
+                .filter_map(|&node| self.find_joint(node));
             let names = sides.map(|side| self.joint(side).name.clone()).collect();
             if let Some(added) = spring.joints.last_mut() {
                 added.side_joint_names = names;
             }
         }
-        let has_virtual_tail = spring.end_tail_local_offset.dot(spring.end_tail_local_offset) > 1e-12;
+        let has_virtual_tail = spring
+            .end_tail_local_offset
+            .dot(spring.end_tail_local_offset)
+            > 1e-12;
         if spring.joints.len() >= 2 || (spring.joints.len() == 1 && has_virtual_tail) {
             self.out.springs.push(spring);
         }
@@ -523,8 +613,14 @@ impl Build<'_> {
             let mut chain_starts: Vec<u32> = self.find_joint(root.node).into_iter().collect();
             let mut next = 0;
             while next < chain_starts.len() {
-                let mut spring = self.spring_without_joints(source, format!("{}#{chain_count}", source.name));
-                self.add_chain_of_first_children(&mut spring, root, chain_starts[next], &mut chain_starts);
+                let mut spring =
+                    self.spring_without_joints(source, format!("{}#{chain_count}", source.name));
+                self.add_chain_of_first_children(
+                    &mut spring,
+                    root,
+                    chain_starts[next],
+                    &mut chain_starts,
+                );
                 if !spring.joints.is_empty() {
                     chain_count += 1;
                     self.out.springs.push(spring);
@@ -544,7 +640,8 @@ impl Build<'_> {
         let mut joint = first_joint;
         while !self.joint_is_in_spring[joint as usize] {
             self.add_joint(spring, root, joint);
-            let Some((&first_child, others)) = self.child_joints[joint as usize].split_first() else {
+            let Some((&first_child, others)) = self.child_joints[joint as usize].split_first()
+            else {
                 spring.end_tail_local_offset = vrm0_leaf_tail_offset(self.joint(joint));
                 return;
             };
@@ -591,5 +688,9 @@ pub fn build_spring_bones(
             build.add_vrm1_spring(source);
         }
     }
-    if build.out.springs.is_empty() { SpringBoneSet::default() } else { build.out }
+    if build.out.springs.is_empty() {
+        SpringBoneSet::default()
+    } else {
+        build.out
+    }
 }

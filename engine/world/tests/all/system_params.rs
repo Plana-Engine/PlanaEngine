@@ -55,15 +55,23 @@ fn nudge(
     }
     sender.send(NudgeRequest { amount: 3 });
     let id = Uuid { high: 1, low: 2 };
-    assert_eq!(random.stream(id, 0).next_u64(), random.stream(id, 0).next_u64());
+    assert_eq!(
+        random.stream(id, 0).next_u64(),
+        random.stream(id, 0).next_u64()
+    );
 }
 
 #[test]
 fn a_system_reaches_what_its_parameters_name() {
     let mut world = World::new(1);
     let calls = Rc::new(Cell::new(0));
-    world.set_service(Counter { calls: calls.clone() });
-    world.set_resource(FixedTime { tick: 7, ..FixedTime::default() });
+    world.set_service(Counter {
+        calls: calls.clone(),
+    });
+    world.set_resource(FixedTime {
+        tick: 7,
+        ..FixedTime::default()
+    });
     world.register_request::<NudgeRequest>();
     let mover = world.spawn("mover");
     world.insert(mover, Transform::default());
@@ -72,28 +80,50 @@ fn a_system_reaches_what_its_parameters_name() {
     let take = |mut taker: Taker<NudgeRequest>| assert_eq!(taker.take()[0].amount, 3);
     scheduler.add(SystemStage::Input, take).named("test.take");
     scheduler.run_stage(SystemStage::Input, &mut world).unwrap();
-    assert_eq!((calls.get(), world.expect::<Transform>(mover).position.y), (1, 1.0));
+    assert_eq!(
+        (calls.get(), world.expect::<Transform>(mover).position.y),
+        (1, 1.0)
+    );
 
     let state = scheduler.inspect();
     let entry = state.get("Stages").get("Input").at(0);
-    assert_eq!(entry.get("Reads").to_compact_text(), r#"["Name","FixedTime"]"#);
-    assert_eq!(entry.get("Writes").to_compact_text(), r#"["Transform","Counter"]"#);
+    assert_eq!(
+        entry.get("Reads").to_compact_text(),
+        r#"["Name","FixedTime"]"#
+    );
+    assert_eq!(
+        entry.get("Writes").to_compact_text(),
+        r#"["Transform","Counter"]"#
+    );
 }
 
 #[test]
 fn engine_state_is_written_by_a_system_with_the_key() {
     let mut world = World::new(1);
     let camera = world.spawn("camera");
-    world.insert(camera, DepthOfField { focus_distance_m: 5.0, ..DepthOfField::default() });
+    world.insert(
+        camera,
+        DepthOfField {
+            focus_distance_m: 5.0,
+            ..DepthOfField::default()
+        },
+    );
     let focus = |mut lenses: Query<(&DepthOfField, &mut DepthOfFieldRuntime)>| {
         for (lens, focused) in &mut lenses {
             focused.focus_distance_m = lens.focus_distance_m;
         }
     };
     let mut scheduler = Scheduler::default();
-    scheduler.add_with(&RENDER_EXTRACT_WRITE, SystemStage::Extract, focus).named("test.lens");
-    scheduler.run_stage(SystemStage::Extract, &mut world).unwrap();
-    assert_eq!(world.expect::<DepthOfFieldRuntime>(camera).focus_distance_m, 5.0);
+    scheduler
+        .add_with(&RENDER_EXTRACT_WRITE, SystemStage::Extract, focus)
+        .named("test.lens");
+    scheduler
+        .run_stage(SystemStage::Extract, &mut world)
+        .unwrap();
+    assert_eq!(
+        world.expect::<DepthOfFieldRuntime>(camera).focus_distance_m,
+        5.0
+    );
 }
 
 #[test]
@@ -104,7 +134,13 @@ fn commands_change_components_at_the_sync_point_with_their_engine_state() {
     world.insert(camera, Camera::default());
     let edit = move |commands: Commands<(DepthOfField,)>, lenses: Query<&DepthOfField>| {
         assert!(!lenses.contains(camera));
-        commands.insert(camera, DepthOfField { focus_distance_m: 5.0, ..DepthOfField::default() });
+        commands.insert(
+            camera,
+            DepthOfField {
+                focus_distance_m: 5.0,
+                ..DepthOfField::default()
+            },
+        );
     };
     let mut scheduler = Scheduler::default();
     scheduler.add(SystemStage::Input, edit).named("test.lens");
@@ -137,7 +173,10 @@ fn commands_keep_the_order_of_each_entity_and_of_first_appearance() {
     world.apply_commands();
     assert!(world.has::<Projection>(second));
     assert_eq!(world.expect::<Transform>(first).position.x, 2.0);
-    assert_eq!(world.pool_by_name("Transform").unwrap().members().dense(), [second, first]);
+    assert_eq!(
+        world.pool_by_name("Transform").unwrap().members().dense(),
+        [second, first]
+    );
 }
 
 #[test]
@@ -237,7 +276,10 @@ fn the_work_of_a_query_follows_the_smallest_pool() {
         let entity = world.spawn("");
         world.insert(
             entity,
-            Transform { position: WorldPosition::new(f64::from(index), 0.0, 0.0), ..Default::default() },
+            Transform {
+                position: WorldPosition::new(f64::from(index), 0.0, 0.0),
+                ..Default::default()
+            },
         );
         if index % 100 == 0 {
             world.insert(entity, CountProbe { amount: index });
@@ -248,5 +290,10 @@ fn the_work_of_a_query_follows_the_smallest_pool() {
     assert_eq!((found, world.visited_entity_count() - before), (10, 10));
     let probe = world.spawn("probe");
     patch(&mut world, probe, r#"{"Transform": {}}"#).unwrap();
-    assert!(world.entity_to_json(probe, FieldFilter::Saved).get("Components").contains("Transform"));
+    assert!(
+        world
+            .entity_to_json(probe, FieldFilter::Saved)
+            .get("Components")
+            .contains("Transform")
+    );
 }

@@ -1,6 +1,7 @@
 //! Vectors, quaternions and matrices with exactly the arithmetic of the engine's glm, operation by operation, so that
 //! both cookers write the same bytes.
 
+use bytemuck::{Pod, Zeroable};
 use std::ops::{Add, AddAssign, Div, DivAssign, Index, IndexMut, Mul, Neg, Sub, SubAssign};
 
 /// The smaller one as C++ `std::min(a, b)` finds it: `a` when either is NaN.
@@ -24,7 +25,7 @@ pub fn clamp(value: f32, low: f32, high: f32) -> f32 {
 
 macro_rules! vector {
     ($name:ident, $scalar:ty, $count:literal, $($field:ident $index:literal),*) => {
-        #[derive(Clone, Copy, Debug, Default, PartialEq)]
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
         #[repr(C)]
         pub struct $name { $(pub $field: $scalar),* }
 
@@ -74,6 +75,9 @@ vector!(DVec2, f64, 2, x 0, y 1);
 vector!(DVec3, f64, 3, x 0, y 1, z 2);
 
 impl Vec2 {
+    pub const fn extend(self, z: f32) -> Vec3 {
+        Vec3::new(self.x, self.y, z)
+    }
     pub fn dot(self, o: Self) -> f32 {
         self.x * o.x + self.y * o.y
     }
@@ -100,7 +104,11 @@ macro_rules! three_dimensions {
             }
             #[must_use]
             pub fn cross(self, o: Self) -> Self {
-                Self::new(self.y * o.z - o.y * self.z, self.z * o.x - o.z * self.x, self.x * o.y - o.x * self.y)
+                Self::new(
+                    self.y * o.z - o.y * self.z,
+                    self.z * o.x - o.z * self.x,
+                    self.x * o.y - o.x * self.y,
+                )
             }
         }
     };
@@ -148,7 +156,12 @@ impl Quat {
         Self { x, y, z, w }
     }
     pub fn from_xyzw(v: [f32; 4]) -> Self {
-        Self { x: v[0], y: v[1], z: v[2], w: v[3] }
+        Self {
+            x: v[0],
+            y: v[1],
+            z: v[2],
+            w: v[3],
+        }
     }
     pub fn to_xyzw(self) -> [f32; 4] {
         [self.x, self.y, self.z, self.w]
@@ -163,7 +176,11 @@ impl Quat {
     #[must_use]
     pub fn normalize(self) -> Self {
         let length = self.dot(self).sqrt();
-        if length <= 0.0 { Self::IDENTITY } else { self * (1.0 / length) }
+        if length <= 0.0 {
+            Self::IDENTITY
+        } else {
+            self * (1.0 / length)
+        }
     }
     #[must_use]
     pub fn inverse(self) -> Self {
@@ -179,7 +196,12 @@ impl Quat {
         }
         if cos_theta > 1.0 - f32::EPSILON {
             let mix = |x: f32, y: f32| x * (1.0 - alpha) + y * alpha;
-            return Self::wxyz(mix(self.w, to.w), mix(self.x, to.x), mix(self.y, to.y), mix(self.z, to.z));
+            return Self::wxyz(
+                mix(self.w, to.w),
+                mix(self.x, to.x),
+                mix(self.y, to.y),
+                mix(self.z, to.z),
+            );
         }
         let angle = cos_theta.acos();
         (self * ((1.0 - alpha) * angle).sin() + to * (alpha * angle).sin()) / angle.sin()
@@ -251,7 +273,8 @@ impl Mat3 {
     }
     pub fn determinant(&self) -> f32 {
         let [a, b, c] = self.0;
-        a.x * (b.y * c.z - c.y * b.z) - b.x * (a.y * c.z - c.y * a.z) + c.x * (a.y * b.z - b.y * a.z)
+        a.x * (b.y * c.z - c.y * b.z) - b.x * (a.y * c.z - c.y * a.z)
+            + c.x * (a.y * b.z - b.y * a.z)
     }
     pub fn to_quat(&self) -> Quat {
         let m = &self.0;
@@ -301,7 +324,11 @@ impl Mat3 {
     #[must_use]
     pub fn transpose(&self) -> Self {
         let [a, b, c] = self.0;
-        Self([Vec3::new(a.x, b.x, c.x), Vec3::new(a.y, b.y, c.y), Vec3::new(a.z, b.z, c.z)])
+        Self([
+            Vec3::new(a.x, b.x, c.x),
+            Vec3::new(a.y, b.y, c.y),
+            Vec3::new(a.z, b.z, c.z),
+        ])
     }
 }
 impl Mul<Vec3> for Mat3 {
@@ -330,14 +357,21 @@ impl Mat4 {
     ]);
 
     pub fn from_columns(v: &[f32; 16]) -> Self {
-        Self(std::array::from_fn(|c| Vec4::new(v[c * 4], v[c * 4 + 1], v[c * 4 + 2], v[c * 4 + 3])))
+        Self(std::array::from_fn(|c| {
+            Vec4::new(v[c * 4], v[c * 4 + 1], v[c * 4 + 2], v[c * 4 + 3])
+        }))
     }
     pub fn to_columns(&self) -> [f32; 16] {
         std::array::from_fn(|i| self.0[i / 4][i % 4])
     }
     pub fn from_quat(q: Quat) -> Self {
         let m = Mat3::from_quat(q).0;
-        Self([m[0].extend(0.0), m[1].extend(0.0), m[2].extend(0.0), Vec4::new(0.0, 0.0, 0.0, 1.0)])
+        Self([
+            m[0].extend(0.0),
+            m[1].extend(0.0),
+            m[2].extend(0.0),
+            Vec4::new(0.0, 0.0, 0.0, 1.0),
+        ])
     }
     /// Scales, then rotates, then moves.
     pub fn compose(translation: Vec3, rotation: Quat, scale: Vec3) -> Self {
@@ -373,7 +407,9 @@ impl Mat4 {
     pub fn inverse(&self) -> Self {
         let m = &self.0;
         // The 2x2 determinant of two rows of two columns.
-        let sub = |a: usize, b: usize, row: usize, below: usize| m[a][row] * m[b][below] - m[b][row] * m[a][below];
+        let sub = |a: usize, b: usize, row: usize, below: usize| {
+            m[a][row] * m[b][below] - m[b][row] * m[a][below]
+        };
         let fac = |row, below| {
             let first = sub(2, 3, row, below);
             Vec4::new(first, first, sub(1, 3, row, below), sub(1, 2, row, below))
@@ -408,19 +444,98 @@ impl Mul for Mat4 {
     }
 }
 
+/// How much of the way to its target a value goes in one step; the same speed at every step length.
+pub fn smoothing_blend(rate_per_sec: f32, delta_sec: f32) -> f32 {
+    1.0 - (-rate_per_sec * delta_sec).exp()
+}
+
+pub fn move_toward(value: f32, target: f32, step: f32) -> f32 {
+    if value < target {
+        (value + step).min(target)
+    } else {
+        (value - step).max(target)
+    }
+}
+
+/// The direction at a yaw, level with the ground. Yaw 0 faces forward (-Z), a positive one turns left.
+pub fn yaw_forward(yaw_rad: f32) -> Vec3 {
+    Vec3::new(-yaw_rad.sin(), 0.0, -yaw_rad.cos())
+}
+pub fn yaw_right(yaw_rad: f32) -> Vec3 {
+    Vec3::new(yaw_rad.cos(), 0.0, -yaw_rad.sin())
+}
+pub fn yaw_pitch_forward(yaw_rad: f32, pitch_rad: f32) -> Vec3 {
+    let level = yaw_forward(yaw_rad) * pitch_rad.cos();
+    Vec3::new(level.x, pitch_rad.sin(), level.z)
+}
+pub fn yaw_rad_of(direction: Vec3) -> f32 {
+    (0.0 - direction.x).atan2(0.0 - direction.z)
+}
+/// The same as (x, z).
+pub fn yaw_forward_xz(yaw_rad: f32) -> Vec2 {
+    Vec2::new(-yaw_rad.sin(), -yaw_rad.cos())
+}
+pub fn yaw_rad_of_xz(direction: Vec2) -> f32 {
+    (0.0 - direction.x).atan2(0.0 - direction.y)
+}
+
+/// Where a line crosses the plane of a triangle: `origin + direction * along`, which is `a + (b - a) * u + (c - a) * v`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TrianglePlaneHit {
+    pub along: f32,
+    pub u: f32,
+    pub v: f32,
+    /// Positive where the line meets the counterclockwise side, 0 where it runs along the plane.
+    pub determinant: f32,
+}
+impl TrianglePlaneHit {
+    pub fn is_inside(&self) -> bool {
+        self.determinant != 0.0 && self.u >= 0.0 && self.v >= 0.0 && self.u + self.v <= 1.0
+    }
+}
+/// Moller-Trumbore.
+pub fn cross_triangle(origin: Vec3, direction: Vec3, [a, b, c]: [Vec3; 3]) -> TrianglePlaneHit {
+    let (edge1, edge2) = (b - a, c - a);
+    let p = direction.cross(edge2);
+    let determinant = edge1.dot(p);
+    if determinant == 0.0 {
+        return TrianglePlaneHit::default();
+    }
+    let from_a = origin - a;
+    let q = from_a.cross(edge1);
+    TrianglePlaneHit {
+        along: edge2.dot(q) / determinant,
+        u: from_a.dot(p) / determinant,
+        v: direction.dot(q) / determinant,
+        determinant,
+    }
+}
+
 pub fn safe_normalize(direction: Vec3, fallback: Vec3) -> Vec3 {
     let length_squared = direction.dot(direction);
-    if !length_squared.is_finite() || length_squared <= 1e-12 { fallback } else { direction / length_squared.sqrt() }
+    if !length_squared.is_finite() || length_squared <= 1e-12 {
+        fallback
+    } else {
+        direction / length_squared.sqrt()
+    }
 }
 
 /// Identity for a zero rotation; a NaN stays a NaN.
 pub fn normalize_or_identity(rotation: Quat) -> Quat {
     let length_squared = rotation.dot(rotation);
-    if length_squared <= 1e-8 { Quat::IDENTITY } else { rotation / length_squared.sqrt() }
+    if length_squared <= 1e-8 {
+        Quat::IDENTITY
+    } else {
+        rotation / length_squared.sqrt()
+    }
 }
 
 pub fn safe_normalize_quat(rotation: Quat) -> Quat {
-    if rotation.dot(rotation).is_finite() { normalize_or_identity(rotation) } else { Quat::IDENTITY }
+    if rotation.dot(rotation).is_finite() {
+        normalize_or_identity(rotation)
+    } else {
+        Quat::IDENTITY
+    }
 }
 
 pub fn shortest_arc_rotation(from_unit: Vec3, to_unit: Vec3) -> Quat {
@@ -449,7 +564,11 @@ pub fn rotation_facing(forward: Vec3) -> Quat {
         return Quat::IDENTITY;
     }
     let back = -forward / length_squared.sqrt();
-    let up_hint = if back.y.abs() > 0.9999 { Vec3::FORWARD } else { Vec3::UP };
+    let up_hint = if back.y.abs() > 0.9999 {
+        Vec3::FORWARD
+    } else {
+        Vec3::UP
+    };
     let right = up_hint.cross(back).normalize();
     let up = back.cross(right);
     Mat3([right, up, back]).to_quat().normalize()
@@ -480,6 +599,13 @@ impl WorldPosition {
     pub const fn new(x: f64, y: f64, z: f64) -> Self {
         Self { x, y, z }
     }
+    pub fn distance_squared_to(self, other: Self) -> f64 {
+        let offset = self.offset_from(other);
+        offset.dot(offset)
+    }
+    pub fn distance_to(self, other: Self) -> f64 {
+        self.distance_squared_to(other).sqrt()
+    }
     pub fn offset_from(self, origin: Self) -> DVec3 {
         DVec3::new(self.x - origin.x, self.y - origin.y, self.z - origin.z)
     }
@@ -492,7 +618,11 @@ impl WorldPosition {
 impl Add<DVec3> for WorldPosition {
     type Output = Self;
     fn add(self, delta: DVec3) -> Self {
-        Self { x: self.x + delta.x, y: self.y + delta.y, z: self.z + delta.z }
+        Self {
+            x: self.x + delta.x,
+            y: self.y + delta.y,
+            z: self.z + delta.z,
+        }
     }
 }
 
@@ -505,7 +635,12 @@ pub fn quat_from_pitch_yaw_roll_deg(degrees: Vec3) -> Quat {
 
 pub fn pitch_yaw_roll_deg_of(rotation: Quat) -> Vec3 {
     let q = rotation.normalize();
-    let (w, x, y, z) = (f64::from(q.w), f64::from(q.x), f64::from(q.y), f64::from(q.z));
+    let (w, x, y, z) = (
+        f64::from(q.w),
+        f64::from(q.x),
+        f64::from(q.y),
+        f64::from(q.z),
+    );
     // Column, row of the rotation matrix.
     let m21 = 2.0 * (y * z - w * x);
     let m20 = 2.0 * (x * z + w * y);
@@ -515,7 +650,15 @@ pub fn pitch_yaw_roll_deg_of(rotation: Quat) -> Vec3 {
     let m02 = 2.0 * (x * z - w * y);
     let m00 = 1.0 - 2.0 * (y * y + z * z);
     let sin_pitch = (-m21).clamp(-1.0, 1.0);
-    let (yaw, roll) =
-        if sin_pitch.abs() < 0.999_999_9 { (m20.atan2(m22), m01.atan2(m11)) } else { ((-m02).atan2(m00), 0.0) };
-    DVec3::new(sin_pitch.asin().to_degrees(), yaw.to_degrees(), roll.to_degrees()).to_f32()
+    let (yaw, roll) = if sin_pitch.abs() < 0.999_999_9 {
+        (m20.atan2(m22), m01.atan2(m11))
+    } else {
+        ((-m02).atan2(m00), 0.0)
+    };
+    DVec3::new(
+        sin_pitch.asin().to_degrees(),
+        yaw.to_degrees(),
+        roll.to_degrees(),
+    )
+    .to_f32()
 }

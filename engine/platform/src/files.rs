@@ -36,9 +36,9 @@ impl ContentFolders {
     }
     fn find(&self, path: &str) -> Option<PathBuf> {
         let is_inside = |rest: &str| !rest.split(['/', '\\']).any(|part| part == "..");
-        self.roots
-            .iter()
-            .find_map(|(root, folder)| Some(folder.join(path.strip_prefix(root).filter(|rest| is_inside(rest))?)))
+        self.roots.iter().find_map(|(root, folder)| {
+            Some(folder.join(path.strip_prefix(root).filter(|rest| is_inside(rest))?))
+        })
     }
 }
 
@@ -61,7 +61,10 @@ impl Files for ContentFolders {
         let mut found = Vec::new();
         let mut waiting = vec![folder.trim_end_matches('/').to_owned()];
         while let Some(folder) = waiting.pop() {
-            let Some(entries) = self.find(&folder).and_then(|place| std::fs::read_dir(place).ok()) else {
+            let Some(entries) = self
+                .find(&folder)
+                .and_then(|place| std::fs::read_dir(place).ok())
+            else {
                 continue;
             };
             for entry in entries.flatten() {
@@ -96,7 +99,11 @@ impl MemoryFiles {
 
 impl Files for MemoryFiles {
     fn read(&self, path: &str) -> Result<Vec<u8>> {
-        self.0.borrow().get(path).cloned().ok_or_else(|| not_found(path))
+        self.0
+            .borrow()
+            .get(path)
+            .cloned()
+            .ok_or_else(|| not_found(path))
     }
     fn write(&self, path: &str, text: &str) -> Result<()> {
         self.set(path, text);

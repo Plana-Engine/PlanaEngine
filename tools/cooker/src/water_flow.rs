@@ -10,7 +10,9 @@ use crate::files::{self, CookedFile, path_text};
 use crate::format::{self, AssetKind, Chunk, Cooked, chunk};
 use crate::mesh::cook_mesh_data;
 use crate::terrain_grid::{WaterTerrain, load_cooked_terrain, measure_terrain};
-use crate::water_simulation::{SettledWaterFlow, WaterFlowSimulation, WaterSource, settle_water_flow};
+use crate::water_simulation::{
+    SettledWaterFlow, WaterFlowSimulation, WaterSource, settle_water_flow,
+};
 use crate::water_surface::{make_water_surface_mesh, spread_foam};
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
@@ -87,16 +89,30 @@ struct RiverOnGrid {
 
 /// Cells of half the size take eight times as long, so a large grid starts from the river settled on cells of twice the
 /// size. Where that one does not settle, the grid starts dry.
-fn settle_river(description: &WaterFlowDescription, triangles: &[Vec3], cell_size_m: f32) -> Result<RiverOnGrid> {
+fn settle_river(
+    description: &WaterFlowDescription,
+    triangles: &[Vec3],
+    cell_size_m: f32,
+) -> Result<RiverOnGrid> {
     let terrain = measure_terrain(triangles, cell_size_m)?;
-    let mut simulation = WaterFlowSimulation::new(&terrain, &description.sources, description.manning_roughness)?;
+    let mut simulation = WaterFlowSimulation::new(
+        &terrain,
+        &description.sources,
+        description.manning_roughness,
+    )?;
     if terrain.ground_heights_m.len() >= MIN_CELLS_FOR_COARSE_START
         && let Ok(coarse) = settle_river(description, triangles, 2.0 * cell_size_m)
     {
         simulation.start_from(&coarse.terrain, &coarse.flow.cells);
     }
-    let inflow = description.sources.iter().fold(0.0, |sum, source| sum + f64::from(source.flow_cubic_m_per_sec));
-    let flow = settle_water_flow(&mut simulation, inflow, f64::from(description.max_duration_sec))?;
+    let inflow = description.sources.iter().fold(0.0, |sum, source| {
+        sum + f64::from(source.flow_cubic_m_per_sec)
+    });
+    let flow = settle_water_flow(
+        &mut simulation,
+        inflow,
+        f64::from(description.max_duration_sec),
+    )?;
     Ok(RiverOnGrid { terrain, flow })
 }
 
@@ -126,7 +142,9 @@ pub fn parse_description(text: &[u8]) -> Result<WaterFlowDescription> {
         item.read_required("position_xz_m", &mut source.position_xz_m);
         item.read_required("radius_m", &mut source.radius_m);
         item.read_required("flow_cubic_m_per_sec", &mut source.flow_cubic_m_per_sec);
-        if !item.has_error() && !(is_positive(source.radius_m) && is_positive(source.flow_cubic_m_per_sec)) {
+        if !item.has_error()
+            && !(is_positive(source.radius_m) && is_positive(source.flow_cubic_m_per_sec))
+        {
             item.fail("flow_cubic_m_per_sec", "and radius_m must be above 0");
         }
         description.sources.push(source);
@@ -134,7 +152,9 @@ pub fn parse_description(text: &[u8]) -> Result<WaterFlowDescription> {
     if !reader.has_error() && description.sources.is_empty() {
         reader.fail("sources", "needs at least one place where water rises");
     }
-    if !reader.has_error() && !(is_positive(description.cell_size_m) && is_positive(description.max_duration_sec)) {
+    if !reader.has_error()
+        && !(is_positive(description.cell_size_m) && is_positive(description.max_duration_sec))
+    {
         reader.fail("cell_size_m", "and max_duration_sec must be above 0");
     }
     let roughness = description.manning_roughness;
@@ -146,21 +166,32 @@ pub fn parse_description(text: &[u8]) -> Result<WaterFlowDescription> {
 }
 
 /// `triangles` has three corners each, in the space of the terrain model.
-pub fn bake_water_flow(description: &WaterFlowDescription, triangles: &[Vec3]) -> Result<BakedWaterFlow> {
-    let RiverOnGrid { terrain, flow } = settle_river(description, triangles, description.cell_size_m)?;
-    let cells = flow.cells.iter().zip(&terrain.ground_heights_m).map(|(average, ground_m)| {
-        let ground_m = ground_m.unwrap_or(0.0);
-        if average.depth_m < MIN_WATER_DEPTH_M {
-            return WaterFlowCell { surface_height_m: ground_m, ..WaterFlowCell::default() };
-        }
-        WaterFlowCell {
-            surface_height_m: ground_m + average.depth_m,
-            depth_m: average.depth_m,
-            velocity_x_mps: average.discharge_xz_square_m_per_sec.x / average.depth_m,
-            velocity_z_mps: average.discharge_xz_square_m_per_sec.y / average.depth_m,
-            foam: 0.0,
-        }
-    });
+pub fn bake_water_flow(
+    description: &WaterFlowDescription,
+    triangles: &[Vec3],
+) -> Result<BakedWaterFlow> {
+    let RiverOnGrid { terrain, flow } =
+        settle_river(description, triangles, description.cell_size_m)?;
+    let cells = flow
+        .cells
+        .iter()
+        .zip(&terrain.ground_heights_m)
+        .map(|(average, ground_m)| {
+            let ground_m = ground_m.unwrap_or(0.0);
+            if average.depth_m < MIN_WATER_DEPTH_M {
+                return WaterFlowCell {
+                    surface_height_m: ground_m,
+                    ..WaterFlowCell::default()
+                };
+            }
+            WaterFlowCell {
+                surface_height_m: ground_m + average.depth_m,
+                depth_m: average.depth_m,
+                velocity_x_mps: average.discharge_xz_square_m_per_sec.x / average.depth_m,
+                velocity_z_mps: average.discharge_xz_square_m_per_sec.y / average.depth_m,
+                foam: 0.0,
+            }
+        });
     let mut map = WaterFlowMap {
         header: WaterFlowHeader {
             cell_count_x: terrain.cell_count_x,
@@ -172,7 +203,10 @@ pub fn bake_water_flow(description: &WaterFlowDescription, triangles: &[Vec3]) -
         cells: cells.collect(),
     };
     spread_foam(&mut map);
-    Ok(BakedWaterFlow { map, simulated_sec: flow.simulated_sec })
+    Ok(BakedWaterFlow {
+        map,
+        simulated_sec: flow.simulated_sec,
+    })
 }
 
 pub struct FreshWaterFlow {
@@ -190,8 +224,17 @@ pub struct WaterFlowCookSummary {
     pub fresh: Option<FreshWaterFlow>,
 }
 
-pub fn cook_water_flow_file(input: &Path, output: &Path, key: &str, force: bool) -> Result<WaterFlowCookSummary> {
-    let key = if key.is_empty() { format!("engine://water/{}", files::file_name_text(input)) } else { key.to_owned() };
+pub fn cook_water_flow_file(
+    input: &Path,
+    output: &Path,
+    key: &str,
+    force: bool,
+) -> Result<WaterFlowCookSummary> {
+    let key = if key.is_empty() {
+        format!("engine://water/{}", files::file_name_text(input))
+    } else {
+        key.to_owned()
+    };
     let surface_mesh_key = format!("{key}/surface");
     files::check_content_root(&key)?;
     let text = files::read_file(input)?;
@@ -200,24 +243,43 @@ pub fn cook_water_flow_file(input: &Path, output: &Path, key: &str, force: bool)
     let title = format!("water flow {BAKE_VERSION}\n");
     let source_hash = format::content_hash(&[title.as_bytes(), &text, &terrain.identity].concat());
     if !force {
-        let find = |key: &str, kind| files::find_cooked_path_made_from(output, key, kind, source_hash);
+        let find =
+            |key: &str, kind| files::find_cooked_path_made_from(output, key, kind, source_hash);
         let cooked_path = find(&key, AssetKind::WaterFlow);
-        if let (Some(cooked_path), Some(_)) = (cooked_path, find(&surface_mesh_key, AssetKind::Mesh)) {
+        if let (Some(cooked_path), Some(_)) =
+            (cooked_path, find(&surface_mesh_key, AssetKind::Mesh))
+        {
             let manifest_path = path_text(&files::manifest_path_in(output));
-            return Ok(WaterFlowCookSummary { key, surface_mesh_key, cooked_path, manifest_path, fresh: None });
+            return Ok(WaterFlowCookSummary {
+                key,
+                surface_mesh_key,
+                cooked_path,
+                manifest_path,
+                fresh: None,
+            });
         }
     }
 
     let baked = bake_water_flow(&description, &terrain.triangles)?;
     let cooked = pack(&baked.map, source_hash)?;
-    let surface = cook_mesh_data(&make_water_surface_mesh(&baked.map), source_hash, true).context("water surface")?;
+    let surface = cook_mesh_data(&make_water_surface_mesh(&baked.map), source_hash, true)
+        .context("water surface")?;
     files::write_cooked_asset(output, &surface_mesh_key, AssetKind::Mesh, &surface, force)?;
-    let CookedFile { cooked_path, manifest_path, .. } =
-        files::write_cooked_asset(output, &key, AssetKind::WaterFlow, &cooked, force)?;
+    let CookedFile {
+        cooked_path,
+        manifest_path,
+        ..
+    } = files::write_cooked_asset(output, &key, AssetKind::WaterFlow, &cooked, force)?;
     let fresh = Some(FreshWaterFlow {
         cell_count_x: baked.map.header.cell_count_x,
         cell_count_z: baked.map.header.cell_count_z,
         simulated_sec: baked.simulated_sec,
     });
-    Ok(WaterFlowCookSummary { key, surface_mesh_key, cooked_path, manifest_path, fresh })
+    Ok(WaterFlowCookSummary {
+        key,
+        surface_mesh_key,
+        cooked_path,
+        manifest_path,
+        fresh,
+    })
 }

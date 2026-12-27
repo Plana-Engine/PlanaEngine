@@ -2,9 +2,12 @@
 
 use std::cell::RefCell;
 
+use crate::asset_path::{AssetPath, PathKind, check_form};
 use crate::error::{Error, Result};
 use crate::json::Json;
 use crate::math::{Vec2, Vec3, Vec4};
+use crate::names::describe_unknown_name;
+use crate::reflect::NamedEnum;
 
 pub struct JsonObjectReader<'a> {
     object: &'a Json,
@@ -15,17 +18,16 @@ pub struct JsonObjectReader<'a> {
 }
 
 pub trait FromJson: Sized {
-    const EXPECTED: &'static str;
-    fn from_json(value: &Json) -> Option<Self>;
+    /// The error says what the value must be, without the key.
+    fn from_json(value: &Json) -> std::result::Result<Self, String>;
 }
 
 macro_rules! from_json {
     ($($type:ty, $expected:literal, $convert:expr;)*) => {
         $(impl FromJson for $type {
-            const EXPECTED: &'static str = $expected;
-            fn from_json(value: &Json) -> Option<Self> {
+            fn from_json(value: &Json) -> std::result::Result<Self, String> {
                 #[allow(clippy::redundant_closure_call)]
-                ($convert)(value)
+                ($convert)(value).ok_or_else(|| concat!("must be ", $expected).to_owned())
             }
         })*
     };
@@ -37,7 +39,10 @@ fn floats<const COUNT: usize>(value: &Json) -> Option<[f32; COUNT]> {
 
 fn vector<T: FromJson>(value: &Json) -> Option<Vec<T>> {
     match value {
-        Json::Array(elements) => elements.iter().map(T::from_json).collect(),
+        Json::Array(elements) => elements
+            .iter()
+            .map(|element| T::from_json(element).ok())
+            .collect(),
         _ => None,
     }
 }
@@ -60,16 +65,55 @@ from_json! {
     Vec4, "an array of 4 finite numbers", |v| floats::<4>(v).map(Vec4::from);
 }
 
+impl<T: NamedEnum> FromJson for T {
+    fn from_json(value: &Json) -> std::result::Result<Self, String> {
+        let name = value.as_str().ok_or("must be a string")?;
+        let known: Vec<_> = T::ALL.iter().map(|(name, _)| *name).collect();
+        T::from_name(name).ok_or_else(|| describe_unknown_name("value", name, &known))
+    }
+}
+
+impl<K: PathKind> FromJson for AssetPath<K> {
+    fn from_json(value: &Json) -> std::result::Result<Self, String> {
+        let path = value
+            .as_str()
+            .ok_or_else(|| format!("expected {} path", K::DESCRIPTION))?;
+        check_form::<K>(path).map_err(|error| error.message)?;
+        Ok(Self::from_text(path))
+    }
+}
+impl<K: PathKind> FromJson for Vec<AssetPath<K>> {
+    fn from_json(value: &Json) -> std::result::Result<Self, String> {
+        let Json::Array(elements) = value else {
+            return Err("must be an array".to_owned());
+        };
+        elements.iter().map(FromJson::from_json).collect()
+    }
+}
+
 impl<'a> JsonObjectReader<'a> {
     pub fn new(object: &'a Json, path: impl Into<String>) -> Self {
         let path = path.into();
-        let error = (!object.is_object())
-            .then(|| format!("{} must be an object", if path.is_empty() { "the file" } else { &path }));
-        Self { object, path, allow_unknown: false, read_keys: RefCell::new(Vec::new()), error }
+        let error = (!object.is_object()).then(|| {
+            format!(
+                "{} must be an object",
+                if path.is_empty() { "the file" } else { &path }
+            )
+        });
+        Self {
+            object,
+            path,
+            allow_unknown: false,
+            read_keys: RefCell::new(Vec::new()),
+            error,
+        }
     }
 
     pub fn allowing_unknown(object: &'a Json, path: impl Into<String>) -> Self {
-        Self { allow_unknown: true, ..Self::new(object, path) }
+        Self {
+            allow_unknown: true,
+            ..Self::new(object, path)
+        }
     }
 
     pub fn find(&self, key: &str) -> Option<&'a Json> {
@@ -101,7 +145,11 @@ impl<'a> JsonObjectReader<'a> {
     }
 
     pub fn child_path(&self, key: &str) -> String {
-        if self.path.is_empty() { key.to_owned() } else { format!("{}.{key}", self.path) }
+        if self.path.is_empty() {
+            key.to_owned()
+        } else {
+            format!("{}.{key}", self.path)
+        }
     }
 
     pub fn element_path(&self, key: &str, index: usize) -> String {
@@ -112,8 +160,8 @@ impl<'a> JsonObjectReader<'a> {
     pub fn read<T: FromJson>(&mut self, key: &str, out: &mut T) {
         if let Some(value) = self.find(key) {
             match T::from_json(value) {
-                Some(parsed) => *out = parsed,
-                None => self.fail(key, format_args!("must be {}", T::EXPECTED)),
+                Ok(parsed) => *out = parsed,
+                Err(error) => self.fail(key, error),
             }
         }
     }
@@ -131,11 +179,9 @@ impl<'a> JsonObjectReader<'a> {
         if value.is_null() {
             return None;
         }
-        let parsed = T::from_json(value);
-        if parsed.is_none() {
-            self.fail(key, format_args!("must be {}", T::EXPECTED));
-        }
-        parsed
+        T::from_json(value)
+            .map_err(|error| self.fail(key, error))
+            .ok()
     }
 
     pub fn read_object(&mut self, key: &str, parse: impl FnOnce(&mut JsonObjectReader<'a>)) {
@@ -168,7 +214,11 @@ impl<'a> JsonObjectReader<'a> {
     }
 
     fn child(&self, value: &'a Json, path: String) -> JsonObjectReader<'a> {
-        if self.allow_unknown { Self::allowing_unknown(value, path) } else { Self::new(value, path) }
+        if self.allow_unknown {
+            Self::allowing_unknown(value, path)
+        } else {
+            Self::new(value, path)
+        }
     }
 
     fn absorb(&mut self, child: JsonObjectReader<'a>) {
@@ -185,49 +235,18 @@ impl<'a> JsonObjectReader<'a> {
             return Ok(());
         }
         let read_keys = self.read_keys.into_inner();
-        match self.object.members().keys().find(|key| !read_keys.contains(key)) {
-            None => Ok(()),
-            Some(key) => {
-                Err(Error::invalid(format!("{}: {}", self.path, describe_unknown_name("key", key, &read_keys))))
-            }
-        }
-    }
-}
-
-/// "unknown key 'wieght' (known: clip, weight)"; from a long list it also names the closest one.
-pub fn describe_unknown_name(what: &str, name: &str, known: &[impl AsRef<str>]) -> String {
-    const EASY_TO_SCAN: usize = 12;
-    let list = known.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(", ");
-    let mut hint = String::new();
-    if known.len() > EASY_TO_SCAN {
-        let wanted = name.to_ascii_lowercase();
-        let distance = |known: &str| {
-            let candidate = known.to_ascii_lowercase();
-            if candidate.contains(&wanted) || wanted.contains(&candidate) {
-                1
-            } else {
-                edit_distance(wanted.as_bytes(), candidate.as_bytes())
-            }
-        };
-        if let Some(closest) = known.iter().map(AsRef::as_ref).min_by_key(|known| distance(known))
-            && distance(closest) * 2 <= name.len()
+        match self
+            .object
+            .members()
+            .keys()
+            .find(|key| !read_keys.contains(key))
         {
-            hint = format!("; did you mean '{closest}'?");
+            None => Ok(()),
+            Some(key) => Err(Error::invalid(format!(
+                "{}: {}",
+                self.path,
+                describe_unknown_name("key", key, &read_keys)
+            ))),
         }
     }
-    format!("unknown {what} '{name}' (known: {}){hint}", if list.is_empty() { "none" } else { &list })
-}
-
-fn edit_distance(left: &[u8], right: &[u8]) -> usize {
-    let mut row: Vec<usize> = (0..=right.len()).collect();
-    for (left_index, left_byte) in left.iter().enumerate() {
-        let mut diagonal = row[0];
-        row[0] = left_index + 1;
-        for (right_index, right_byte) in right.iter().enumerate() {
-            let replaced = diagonal + usize::from(left_byte != right_byte);
-            diagonal = row[right_index + 1];
-            row[right_index + 1] = replaced.min(diagonal + 1).min(row[right_index] + 1);
-        }
-    }
-    row[right.len()]
 }

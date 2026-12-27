@@ -81,7 +81,10 @@ impl Columns {
         if other.begin == other.end {
             return self;
         }
-        Self { begin: self.begin.min(other.begin), end: self.end.max(other.end) }
+        Self {
+            begin: self.begin.min(other.begin),
+            end: self.end.max(other.end),
+        }
     }
 }
 
@@ -122,7 +125,11 @@ fn limited_slope(before: f32, center: f32, after: f32) -> f32 {
     let central = 0.5 * (after - before);
     let smaller_side = min(backward.abs(), forward.abs());
     let smallest = min(smaller_side, central.abs());
-    if backward * forward > 0.0 { smallest.copysign(central) } else { 0.0 }
+    if backward * forward > 0.0 {
+        smallest.copysign(central)
+    } else {
+        0.0
+    }
 }
 
 fn flat_sides(center: CellColumn) -> CellSides {
@@ -132,7 +139,11 @@ fn flat_sides(center: CellColumn) -> CellSides {
         velocity_across: center.velocity_across,
         velocity_along: center.velocity_along,
     };
-    CellSides { center, low: flat, high: flat }
+    CellSides {
+        center,
+        low: flat,
+        high: flat,
+    }
 }
 
 fn measure_sides(before: &CellColumn, center: CellColumn, after: &CellColumn) -> CellSides {
@@ -149,7 +160,9 @@ fn measure_sides(before: &CellColumn, center: CellColumn, after: &CellColumn) ->
     let low_bed = surface - half_surface - sides.low.depth;
     let high_bed = surface + half_surface - sides.high.depth;
     let half_bed = 0.5 * limited_slope(before.ground, center.ground, after.ground);
-    if (low_bed > before.surface() || high_bed > after.surface()) && half_surface.abs() > half_bed.abs() {
+    if (low_bed > before.surface() || high_bed > after.surface())
+        && half_surface.abs() > half_bed.abs()
+    {
         half_surface = half_depth + half_bed;
     }
     sides.low.surface = surface - half_surface;
@@ -158,8 +171,18 @@ fn measure_sides(before: &CellColumn, center: CellColumn, after: &CellColumn) ->
     // Weighted by the depth on the other side, so that the two sides together keep the cell's discharge.
     let low_weight = sides.high.depth / center.depth;
     let high_weight = sides.low.depth / center.depth;
-    let half_across = 0.5 * limited_slope(before.velocity_across, center.velocity_across, after.velocity_across);
-    let half_along = 0.5 * limited_slope(before.velocity_along, center.velocity_along, after.velocity_along);
+    let half_across = 0.5
+        * limited_slope(
+            before.velocity_across,
+            center.velocity_across,
+            after.velocity_across,
+        );
+    let half_along = 0.5
+        * limited_slope(
+            before.velocity_along,
+            center.velocity_along,
+            after.velocity_along,
+        );
     sides.low.velocity_across = center.velocity_across - low_weight * half_across;
     sides.high.velocity_across = center.velocity_across + high_weight * half_across;
     sides.low.velocity_along = center.velocity_along - low_weight * half_along;
@@ -170,8 +193,18 @@ fn measure_sides(before: &CellColumn, center: CellColumn, after: &CellColumn) ->
 /// Ground ends beyond this cell: water runs over the edge onto a dry floor at the same height.
 fn dry_floor_beside(edge: &CellSides) -> CellSides {
     let ground = edge.center.ground;
-    let dry = FaceSide { surface: ground, ..FaceSide::default() };
-    CellSides { center: CellColumn { ground, ..CellColumn::default() }, low: dry, high: dry }
+    let dry = FaceSide {
+        surface: ground,
+        ..FaceSide::default()
+    };
+    CellSides {
+        center: CellColumn {
+            ground,
+            ..CellColumn::default()
+        },
+        low: dry,
+        high: dry,
+    }
 }
 
 fn face_flux(before: &CellSides, after: &CellSides) -> FaceFlux {
@@ -190,13 +223,28 @@ fn face_flux(before: &CellSides, after: &CellSides) -> FaceFlux {
 fn flux_over_ground(before_cell: &CellSides, after_cell: &CellSides) -> FaceFlux {
     let (before, after) = (&before_cell.high, &after_cell.low);
     let lower_surface = min(before.surface, after.surface);
-    let bed = min(max(before.surface - before.depth, after.surface - after.depth), lower_surface);
+    let bed = min(
+        max(before.surface - before.depth, after.surface - after.depth),
+        lower_surface,
+    );
     let depth_before = clamp(before.surface - bed, 0.0, before.depth);
     let depth_after = clamp(after.surface - bed, 0.0, after.depth);
     let wave_before = (GRAVITY_MPS2 * depth_before).sqrt();
     let wave_after = (GRAVITY_MPS2 * depth_after).sqrt();
-    let fastest = max(max(before.velocity_across + wave_before, after.velocity_across + wave_after), 0.0);
-    let slowest = min(min(before.velocity_across - wave_before, after.velocity_across - wave_after), 0.0);
+    let fastest = max(
+        max(
+            before.velocity_across + wave_before,
+            after.velocity_across + wave_after,
+        ),
+        0.0,
+    );
+    let slowest = min(
+        min(
+            before.velocity_across - wave_before,
+            after.velocity_across - wave_after,
+        ),
+        0.0,
+    );
     let spread = fastest - slowest;
 
     let mut mass = 0.0;
@@ -204,24 +252,32 @@ fn flux_over_ground(before_cell: &CellSides, after_cell: &CellSides) -> FaceFlux
     if spread > 0.0 {
         let discharge_before = depth_before * before.velocity_across;
         let discharge_after = depth_after * after.velocity_across;
-        let momentum_before =
-            discharge_before * before.velocity_across + 0.5 * GRAVITY_MPS2 * depth_before * depth_before;
-        let momentum_after = discharge_after * after.velocity_across + 0.5 * GRAVITY_MPS2 * depth_after * depth_after;
+        let momentum_before = discharge_before * before.velocity_across
+            + 0.5 * GRAVITY_MPS2 * depth_before * depth_before;
+        let momentum_after = discharge_after * after.velocity_across
+            + 0.5 * GRAVITY_MPS2 * depth_after * depth_after;
         let mixing = fastest * slowest;
-        mass =
-            (fastest * discharge_before - slowest * discharge_after + mixing * (depth_after - depth_before)) / spread;
+        mass = (fastest * discharge_before - slowest * discharge_after
+            + mixing * (depth_after - depth_before))
+            / spread;
         momentum = (fastest * momentum_before - slowest * momentum_after
             + mixing * (discharge_after - discharge_before))
             / spread;
     }
-    let bed_push =
-        |cell: &CellColumn, depth_at_face: f32| 0.5 * GRAVITY_MPS2 * (cell.depth + depth_at_face) * (bed - cell.ground);
+    let bed_push = |cell: &CellColumn, depth_at_face: f32| {
+        0.5 * GRAVITY_MPS2 * (cell.depth + depth_at_face) * (bed - cell.ground)
+    };
     FaceFlux {
         mass,
         momentum_before: momentum + bed_push(&before_cell.center, depth_before),
         momentum_after: momentum + bed_push(&after_cell.center, depth_after),
         // Carried by the water that crosses, not mixed by the waves: mixing would blur the edge of an eddy.
-        momentum_along: mass * if mass >= 0.0 { before.velocity_along } else { after.velocity_along },
+        momentum_along: mass
+            * if mass >= 0.0 {
+                before.velocity_along
+            } else {
+                after.velocity_along
+            },
     }
 }
 
@@ -263,8 +319,11 @@ struct Strip {
 impl Grid {
     fn column<const ACROSS_X: bool>(&self, fluxes: &Fluxes, index: usize) -> CellColumn {
         let cell = fluxes.flows[index - fluxes.first_index];
-        let (velocity_across, velocity_along) =
-            if ACROSS_X { (cell.velocity_x, cell.velocity_z) } else { (cell.velocity_z, cell.velocity_x) };
+        let (velocity_across, velocity_along) = if ACROSS_X {
+            (cell.velocity_x, cell.velocity_z)
+        } else {
+            (cell.velocity_z, cell.velocity_x)
+        };
         CellColumn {
             ground: self.ground[index],
             depth: cell.depth,
@@ -286,14 +345,24 @@ impl Grid {
         measure_sides(&before, center, &after)
     }
 
-    fn measure_fluxes(&self, from: &[State], begin_row: usize, end_row: usize, fluxes: &mut Fluxes) {
+    fn measure_fluxes(
+        &self,
+        from: &[State],
+        begin_row: usize,
+        end_row: usize,
+        fluxes: &mut Fluxes,
+    ) {
         let first_index = fluxes.first_index;
         let last_flow_row = (end_row + REACH_PER_STAGE).min(self.cell_count_z as usize + 2);
         for row in begin_row.saturating_sub(REACH_PER_STAGE)..last_flow_row {
             let row_start = row * self.stride - first_index;
             let span = row_start + self.reached[row].begin..row_start + self.reached[row].end;
             for (flow, cell) in fluxes.flows[span.clone()].iter_mut().zip(&from[span]) {
-                let per_depth = if cell.depth > DRY_DEPTH_M { 1.0 / cell.depth } else { 0.0 };
+                let per_depth = if cell.depth > DRY_DEPTH_M {
+                    1.0 / cell.depth
+                } else {
+                    0.0
+                };
                 *flow = Flow {
                     depth: cell.depth,
                     velocity_x: cell.discharge_x * per_depth,
@@ -308,14 +377,21 @@ impl Grid {
         let measure_row = |fluxes: &Fluxes, row: usize, span: Columns, out: &mut [CellSides]| {
             let inside_grid = row > 0 && row <= self.cell_count_z as usize;
             for (x, sides) in out.iter_mut().enumerate().take(span.end).skip(span.begin) {
-                *sides =
-                    if inside_grid { self.sides::<false>(fluxes, row * self.stride + x) } else { CellSides::default() };
+                *sides = if inside_grid {
+                    self.sides::<false>(fluxes, row * self.stride + x)
+                } else {
+                    CellSides::default()
+                };
             }
         };
         measure_row(fluxes, begin_row - 1, self.reached[begin_row], &mut before);
         for row in begin_row..=end_row {
             let span = self.reached[row];
-            let measured = if row < end_row { span.join(self.reached[row + 1]) } else { span };
+            let measured = if row < end_row {
+                span.join(self.reached[row + 1])
+            } else {
+                span
+            };
             measure_row(fluxes, row, measured, &mut after);
             for x in span.begin..span.end {
                 fluxes.z[row * self.stride + x - first_index] = face_flux(&before[x], &after[x]);
@@ -330,7 +406,8 @@ impl Grid {
                 fluxes.x[row * self.stride + x - first_index] = face_flux(&left, &right);
                 left = right;
             }
-            fluxes.x[row * self.stride + span.end - first_index] = face_flux(&left, &CellSides::default());
+            fluxes.x[row * self.stride + span.end - first_index] =
+                face_flux(&left, &CellSides::default());
         }
     }
 
@@ -355,21 +432,31 @@ impl Grid {
                 let old = from[local];
                 let (low_x, high_x) = (&fluxes.x[local], &fluxes.x[local + 1]);
                 let (low_z, high_z) = (&fluxes.z[local], &fluxes.z[local + self.stride]);
-                let push_x =
-                    low_x.momentum_after - high_x.momentum_before + low_z.momentum_along - high_z.momentum_along;
-                let push_z =
-                    low_z.momentum_after - high_z.momentum_before + low_x.momentum_along - high_x.momentum_along;
+                let push_x = low_x.momentum_after - high_x.momentum_before + low_z.momentum_along
+                    - high_z.momentum_along;
+                let push_z = low_z.momentum_after - high_z.momentum_before + low_x.momentum_along
+                    - high_x.momentum_along;
                 let inflow = low_x.mass - high_x.mass + low_z.mass - high_z.mass;
-                let depth = max(old.depth + step_per_cell * inflow + step_sec * self.source_depth_per_sec[index], 0.0);
-                let mut new = State { depth, ..State::default() };
+                let depth = max(
+                    old.depth
+                        + step_per_cell * inflow
+                        + step_sec * self.source_depth_per_sec[index],
+                    0.0,
+                );
+                let mut new = State {
+                    depth,
+                    ..State::default()
+                };
                 if new.depth > DRY_DEPTH_M {
                     let mut friction = 0.0;
                     if old.depth > DRY_DEPTH_M {
                         let moving = &fluxes.flows[local];
-                        let speed =
-                            (moving.velocity_x * moving.velocity_x + moving.velocity_z * moving.velocity_z).sqrt();
-                        friction = GRAVITY_MPS2 * self.manning_roughness * self.manning_roughness * speed
-                            / (old.depth * old.depth.cbrt());
+                        let speed = (moving.velocity_x * moving.velocity_x
+                            + moving.velocity_z * moving.velocity_z)
+                            .sqrt();
+                        friction =
+                            GRAVITY_MPS2 * self.manning_roughness * self.manning_roughness * speed
+                                / (old.depth * old.depth.cbrt());
                     }
                     let kept = 1.0 / (1.0 + step_sec * friction);
                     new.discharge_x = kept * (old.discharge_x + step_per_cell * push_x);
@@ -391,13 +478,31 @@ impl Grid {
     ) {
         // The rows around the strip that the second stage reads are computed here too, so that strips never wait for
         // each other within a step.
-        let predicted_begin = if rows.begin_row > REACH_PER_STAGE { rows.begin_row - REACH_PER_STAGE } else { 1 };
+        let predicted_begin = if rows.begin_row > REACH_PER_STAGE {
+            rows.begin_row - REACH_PER_STAGE
+        } else {
+            1
+        };
         let predicted_end = (rows.end_row + REACH_PER_STAGE).min(self.cell_count_z as usize + 1);
         let first_index = rows.fluxes.first_index;
         let from = &self.current[first_index..first_index + rows.fluxes.flows.len()];
-        self.add_stage(from, step_sec, predicted_begin, predicted_end, &mut rows.fluxes, &mut rows.predicted);
+        self.add_stage(
+            from,
+            step_sec,
+            predicted_begin,
+            predicted_end,
+            &mut rows.fluxes,
+            &mut rows.predicted,
+        );
         let (begin, end) = (rows.begin_row, rows.end_row);
-        self.add_stage(&rows.predicted, step_sec, begin, end, &mut rows.fluxes, &mut rows.corrected);
+        self.add_stage(
+            &rows.predicted,
+            step_sec,
+            begin,
+            end,
+            &mut rows.fluxes,
+            &mut rows.corrected,
+        );
 
         let mut fastest = 0.0;
         for row in begin..end {
@@ -405,7 +510,10 @@ impl Grid {
             for index in row * self.stride + span.begin..row * self.stride + span.end {
                 let old = &self.current[index];
                 let corrected = &rows.corrected[index - first_index];
-                let mut new = State { depth: f32::midpoint(old.depth, corrected.depth), ..State::default() };
+                let mut new = State {
+                    depth: f32::midpoint(old.depth, corrected.depth),
+                    ..State::default()
+                };
                 let own = index - begin * self.stride;
                 if new.depth > DRY_DEPTH_M {
                     new.discharge_x = f32::midpoint(old.discharge_x, corrected.discharge_x);
@@ -415,7 +523,10 @@ impl Grid {
                     total.discharge_x += average_weight * f64::from(new.discharge_x);
                     total.discharge_z += average_weight * f64::from(new.discharge_z);
                     let discharge = max(new.discharge_x.abs(), new.discharge_z.abs());
-                    fastest = max(fastest, discharge / new.depth + (GRAVITY_MPS2 * new.depth).sqrt());
+                    fastest = max(
+                        fastest,
+                        discharge / new.depth + (GRAVITY_MPS2 * new.depth).sqrt(),
+                    );
                 }
                 next[own] = new;
             }
@@ -428,7 +539,11 @@ impl Grid {
         let wet_column = wet_index % self.stride;
         let last_row = (wet_row + REACH_PER_STEP).min(self.cell_count_z as usize + 1);
         let columns = Columns {
-            begin: if wet_column > REACH_PER_STEP { wet_column - REACH_PER_STEP } else { 1 },
+            begin: if wet_column > REACH_PER_STEP {
+                wet_column - REACH_PER_STEP
+            } else {
+                1
+            },
             end: (wet_column + REACH_PER_STEP).min(self.cell_count_x as usize) + 1,
         };
         for reached in &mut self.reached[wet_row.saturating_sub(REACH_PER_STEP)..=last_row] {
@@ -495,7 +610,12 @@ pub struct WaterFlowSimulation {
 impl WaterFlowSimulation {
     fn over(terrain: &WaterTerrain, manning_roughness: f32) -> Self {
         // Heights count from the lowest ground, where f32 is finest.
-        let height_offset_m = terrain.ground_heights_m.iter().flatten().copied().fold(f32::MAX, min);
+        let height_offset_m = terrain
+            .ground_heights_m
+            .iter()
+            .flatten()
+            .copied()
+            .fold(f32::MAX, min);
         let stride = terrain.cell_count_x as usize + 2;
         let row_count = terrain.cell_count_z as usize + 2;
         let cell_count = stride * row_count;
@@ -529,7 +649,11 @@ impl WaterFlowSimulation {
     }
 
     /// Fails when a source has no ground under it.
-    pub fn new(terrain: &WaterTerrain, sources: &[WaterSource], manning_roughness: f32) -> Result<Self> {
+    pub fn new(
+        terrain: &WaterTerrain,
+        sources: &[WaterSource],
+        manning_roughness: f32,
+    ) -> Result<Self> {
         let mut simulation = Self::over(terrain, manning_roughness);
         for source in sources {
             let mut cells = Vec::new();
@@ -537,18 +661,22 @@ impl WaterFlowSimulation {
                 for x in 0..terrain.cell_count_x as usize {
                     let index = simulation.grid.index_of(x, z);
                     let from_center = source.position_xz_m - simulation.center_xz_m(x, z);
-                    if simulation.grid.has_ground[index] && from_center.length() <= source.radius_m {
+                    if simulation.grid.has_ground[index] && from_center.length() <= source.radius_m
+                    {
                         cells.push(index);
                     }
                 }
             }
             if cells.is_empty() {
                 let Vec2 { x, y } = source.position_xz_m;
-                bail!("the water source at [{x}, {y}] covers no ground; move it or make its radius at least a cell");
+                bail!(
+                    "the water source at [{x}, {y}] covers no ground; move it or make its radius at least a cell"
+                );
             }
             let area_m2 = cells.len() as f32 * terrain.cell_size_m * terrain.cell_size_m;
             for index in cells {
-                simulation.grid.source_depth_per_sec[index] += source.flow_cubic_m_per_sec / area_m2;
+                simulation.grid.source_depth_per_sec[index] +=
+                    source.flow_cubic_m_per_sec / area_m2;
                 simulation.grid.widen_reach(index);
             }
         }
@@ -562,8 +690,14 @@ impl WaterFlowSimulation {
     pub fn fill_to(&mut self, surface_height_m: f32) {
         for index in 0..self.grid.current.len() {
             if self.grid.has_ground[index] {
-                let depth = max(surface_height_m - self.height_offset_m - self.grid.ground[index], 0.0);
-                self.grid.current[index] = State { depth, ..State::default() };
+                let depth = max(
+                    surface_height_m - self.height_offset_m - self.grid.ground[index],
+                    0.0,
+                );
+                self.grid.current[index] = State {
+                    depth,
+                    ..State::default()
+                };
                 self.grid.widen_reach(index);
             }
         }
@@ -572,11 +706,17 @@ impl WaterFlowSimulation {
 
     /// Starts from the flow another grid over the same ground arrived at.
     pub fn start_from(&mut self, other_terrain: &WaterTerrain, other_cells: &[WaterAverageCell]) {
-        let other_last = Vec2::new((other_terrain.cell_count_x - 1) as f32, (other_terrain.cell_count_z - 1) as f32);
+        let other_last = Vec2::new(
+            (other_terrain.cell_count_x - 1) as f32,
+            (other_terrain.cell_count_z - 1) as f32,
+        );
         for z in 0..self.grid.cell_count_z as usize {
             for x in 0..self.grid.cell_count_x as usize {
-                let cell = (self.center_xz_m(x, z) - other_terrain.min_xz_m) / other_terrain.cell_size_m;
-                let cell = Vec2::new(cell.x.floor(), cell.y.floor()).max(Vec2::ZERO).min(other_last);
+                let cell =
+                    (self.center_xz_m(x, z) - other_terrain.min_xz_m) / other_terrain.cell_size_m;
+                let cell = Vec2::new(cell.x.floor(), cell.y.floor())
+                    .max(Vec2::ZERO)
+                    .min(other_last);
                 let other = cell.y as usize * other_terrain.cell_count_x as usize + cell.x as usize;
                 let index = self.grid.index_of(x, z);
                 let water = &other_cells[other];
@@ -584,10 +724,18 @@ impl WaterFlowSimulation {
                 if !self.grid.has_ground[index] || water.depth_m <= DRY_DEPTH_M {
                     continue;
                 }
-                let surface_height_m = other_terrain.ground_heights_m[other].unwrap_or(0.0) + water.depth_m;
-                let depth = max(surface_height_m - self.height_offset_m - self.grid.ground[index], 0.0);
+                let surface_height_m =
+                    other_terrain.ground_heights_m[other].unwrap_or(0.0) + water.depth_m;
+                let depth = max(
+                    surface_height_m - self.height_offset_m - self.grid.ground[index],
+                    0.0,
+                );
                 let discharge = water.discharge_xz_square_m_per_sec * (depth / water.depth_m);
-                self.grid.current[index] = State { depth, discharge_x: discharge.x, discharge_z: discharge.y };
+                self.grid.current[index] = State {
+                    depth,
+                    discharge_x: discharge.x,
+                    discharge_z: discharge.y,
+                };
                 self.grid.widen_reach(index);
             }
         }
@@ -595,7 +743,11 @@ impl WaterFlowSimulation {
     }
 
     pub fn measure_volume_cubic_m(&self) -> f64 {
-        let depth_sum: f64 = self.grid.current.iter().fold(0.0, |sum, cell| sum + f64::from(cell.depth));
+        let depth_sum: f64 = self
+            .grid
+            .current
+            .iter()
+            .fold(0.0, |sum, cell| sum + f64::from(cell.depth));
         depth_sum * f64::from(self.grid.cell_size_m) * f64::from(self.grid.cell_size_m)
     }
 
@@ -604,21 +756,32 @@ impl WaterFlowSimulation {
         let grid = &self.grid;
         let next = rows_of_strips(&self.strips, grid.stride, &mut self.next);
         let sums = rows_of_strips(&self.strips, grid.stride, &mut self.sums);
-        self.strips.par_iter_mut().zip(next).zip(sums).for_each(|((strip, next), sums)| {
-            grid.advance_strip(step_sec, average_weight, strip, next, sums);
-        });
+        self.strips
+            .par_iter_mut()
+            .zip(next)
+            .zip(sums)
+            .for_each(|((strip, next), sums)| {
+                grid.advance_strip(step_sec, average_weight, strip, next, sums);
+            });
         std::mem::swap(&mut self.grid.current, &mut self.next);
         for row in 1..=self.grid.cell_count_z as usize {
             let span = self.grid.reached[row];
             let row_start = row * self.grid.stride;
             let cells = &self.grid.current[row_start + span.begin..row_start + span.end];
             let is_wet = |cell: &State| cell.depth != 0.0;
-            if let (Some(first), Some(last)) = (cells.iter().position(is_wet), cells.iter().rposition(is_wet)) {
+            if let (Some(first), Some(last)) = (
+                cells.iter().position(is_wet),
+                cells.iter().rposition(is_wet),
+            ) {
                 self.grid.widen_reach(row_start + span.begin + first);
                 self.grid.widen_reach(row_start + span.begin + last);
             }
         }
-        self.strips.iter().map(|strip| strip.fastest_wave).reduce(max).unwrap_or(0.0)
+        self.strips
+            .iter()
+            .map(|strip| strip.fastest_wave)
+            .reduce(max)
+            .unwrap_or(0.0)
     }
 
     /// The average over the advanced time.
@@ -629,19 +792,28 @@ impl WaterFlowSimulation {
             let step_sec = min(f64::from(self.next_step_sec), duration_sec - elapsed_sec);
             let fastest = self.step_once(step_sec as f32, step_sec / duration_sec);
             self.next_step_sec = if fastest > 0.0 {
-                min(MAX_STEP_SEC, COURANT_NUMBER * self.grid.cell_size_m / fastest)
+                min(
+                    MAX_STEP_SEC,
+                    COURANT_NUMBER * self.grid.cell_size_m / fastest,
+                )
             } else {
                 MAX_STEP_SEC
             };
             elapsed_sec += step_sec;
         }
-        let (count_x, count_z) = (self.grid.cell_count_x as usize, self.grid.cell_count_z as usize);
+        let (count_x, count_z) = (
+            self.grid.cell_count_x as usize,
+            self.grid.cell_count_z as usize,
+        );
         (0..count_x * count_z)
             .map(|cell| {
                 let sum = &self.sums[self.grid.index_of(cell % count_x, cell / count_x)];
                 WaterAverageCell {
                     depth_m: sum.depth as f32,
-                    discharge_xz_square_m_per_sec: Vec2::new(sum.discharge_x as f32, sum.discharge_z as f32),
+                    discharge_xz_square_m_per_sec: Vec2::new(
+                        sum.discharge_x as f32,
+                        sum.discharge_z as f32,
+                    ),
                 }
             })
             .collect()
@@ -676,8 +848,8 @@ pub fn settle_water_flow(
         let volume_before = simulation.measure_volume_cubic_m();
         let next = simulation.advance(window_sec);
         flow.simulated_sec += window_sec;
-        flow.inflow_imbalance =
-            (simulation.measure_volume_cubic_m() - volume_before).abs() / (inflow_cubic_m_per_sec * window_sec);
+        flow.inflow_imbalance = (simulation.measure_volume_cubic_m() - volume_before).abs()
+            / (inflow_cubic_m_per_sec * window_sec);
         let mut change = 0.0;
         let mut total = 0.0;
         for (new, old) in next.iter().zip(&flow.cells) {
@@ -688,9 +860,14 @@ pub fn settle_water_flow(
         flow.flow_change = if total > 0.0 { change / total } else { 0.0 };
         flow.cells = next;
         if !change.is_finite() || !flow.inflow_imbalance.is_finite() {
-            return Err(Error::new(ErrorCode::Internal, "the water simulation broke down (values are not finite)"));
+            return Err(Error::new(
+                ErrorCode::Internal,
+                "the water simulation broke down (values are not finite)",
+            ));
         }
-        if flow.flow_change <= SETTLED_FLOW_CHANGE && flow.inflow_imbalance <= SETTLED_INFLOW_IMBALANCE {
+        if flow.flow_change <= SETTLED_FLOW_CHANGE
+            && flow.inflow_imbalance <= SETTLED_INFLOW_IMBALANCE
+        {
             return Ok(flow);
         }
     }

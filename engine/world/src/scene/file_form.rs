@@ -19,7 +19,11 @@ fn entries_of(document: &mut Json) -> &mut [Json] {
 
 fn count_names(entries: &[Json]) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
-    for name in entries.iter().map(|entry| entry.str_or("Name", "")).filter(|name| !name.is_empty()) {
+    for name in entries
+        .iter()
+        .map(|entry| entry.str_or("Name", ""))
+        .filter(|name| !name.is_empty())
+    {
         *counts.entry(name.to_owned()).or_insert(0) += 1;
     }
     counts
@@ -58,7 +62,10 @@ pub fn to_file_form(source: &World, document: &mut Json, name_prefix: &str) {
     let counts = count_names(entries);
     let mut name_of = BTreeMap::new();
     for entry in &mut *entries {
-        let (name, uuid) = (entry.str_or("Name", "").to_owned(), entry.str_or("Uuid", "").to_owned());
+        let (name, uuid) = (
+            entry.str_or("Name", "").to_owned(),
+            entry.str_or("Uuid", "").to_owned(),
+        );
         if counts.get(&name) != Some(&1) || uuid.is_empty() || Uuid::parse(&name).is_some() {
             continue;
         }
@@ -67,7 +74,10 @@ pub fn to_file_form(source: &World, document: &mut Json, name_prefix: &str) {
         }
         name_of.insert(uuid, name);
     }
-    for components in entries.iter_mut().filter_map(|entry| entry.find_mut("Components")) {
+    for components in entries
+        .iter_mut()
+        .filter_map(|entry| entry.find_mut("Components"))
+    {
         change_links(source, components, |_, _, text| name_of.get(text).cloned());
     }
 }
@@ -107,7 +117,9 @@ pub fn resolve_file_names(source: &World, document: &mut Json, name_prefix: &str
                     "is neither a uuid nor the name of an entity of this file (an entity of another file is referred \
                      to by uuid)"
                 };
-                problem = Some(format!("entity '{entry_name}': {component}.{label} '{text}' {reason}"));
+                problem = Some(format!(
+                    "entity '{entry_name}': {component}.{label} '{text}' {reason}"
+                ));
             }
             uuid
         });
@@ -121,8 +133,9 @@ pub fn resolve_file_names(source: &World, document: &mut Json, name_prefix: &str
 /// Unsets the links to entities that the game spawned: no scene file has them.
 pub fn clear_runtime_links(world: &World, components: &mut Json) {
     let spawned = world.query::<(EntityId, &RuntimeSpawned)>().into_iter();
-    let uuids: BTreeSet<_> =
-        spawned.filter_map(|(entity, _)| Some(world.entities().uuid(entity)?.to_string())).collect();
+    let uuids: BTreeSet<_> = spawned
+        .filter_map(|(entity, _)| Some(world.entities().uuid(entity)?.to_string()))
+        .collect();
     if !uuids.is_empty() {
         clear_links(components, &uuids);
     }
@@ -131,8 +144,12 @@ pub fn clear_runtime_links(world: &World, components: &mut Json) {
 fn clear_links(value: &mut Json, uuids: &BTreeSet<String>) {
     match value {
         Json::String(text) if uuids.contains(text) => *text = Uuid::default().to_string(),
-        Json::Array(elements) => elements.iter_mut().for_each(|element| clear_links(element, uuids)),
-        Json::Object(members) => members.values_mut().for_each(|member| clear_links(member, uuids)),
+        Json::Array(elements) => elements
+            .iter_mut()
+            .for_each(|element| clear_links(element, uuids)),
+        Json::Object(members) => members
+            .values_mut()
+            .for_each(|member| clear_links(member, uuids)),
         _ => {}
     }
 }

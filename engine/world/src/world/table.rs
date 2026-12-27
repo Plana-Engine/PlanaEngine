@@ -11,7 +11,10 @@ pub(crate) struct Table<A: ?Sized> {
 
 impl<A: ?Sized> Default for Table<A> {
     fn default() -> Self {
-        Self { places: FastMap::default(), items: Vec::new() }
+        Self {
+            places: FastMap::default(),
+            items: Vec::new(),
+        }
     }
 }
 
@@ -41,10 +44,14 @@ impl<A: ?Sized> Table<A> {
         }
     }
     pub fn at(&self, place: usize) -> &A {
-        self.items[place].as_deref().expect("an item that is never taken out")
+        self.items[place]
+            .as_deref()
+            .expect("an item that is never taken out")
     }
     pub fn at_mut(&mut self, place: usize) -> &mut A {
-        self.items[place].as_deref_mut().expect("an item that is never taken out")
+        self.items[place]
+            .as_deref_mut()
+            .expect("an item that is never taken out")
     }
     pub fn iter(&self) -> impl Iterator<Item = &A> {
         self.items.iter().flatten().map(|item| &**item)
@@ -60,8 +67,15 @@ impl<A: ?Sized> Table<A> {
     }
 
     pub fn loan(&mut self) -> Loans<'_, A> {
-        let slots = self.items.iter_mut().map(|item| item.as_deref_mut().map_or(Slot::Missing, Slot::Free)).collect();
-        Loans { places: &self.places, slots }
+        let slots = self
+            .items
+            .iter_mut()
+            .map(|item| item.as_deref_mut().map_or(Slot::Missing, Slot::Free))
+            .collect();
+        Loans {
+            places: &self.places,
+            slots,
+        }
     }
 }
 

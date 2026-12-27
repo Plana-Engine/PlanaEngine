@@ -12,7 +12,11 @@ pub fn canonical_zero(value: f32) -> f32 {
 /// A point or offset in the glTF frame of a converted PMX model: mirrored in Z and scaled to meters.
 pub fn mmd_position_to_gltf(mmd_units: [f32; 3]) -> Vec3 {
     let [x, y, z] = mmd_units;
-    Vec3::new(x * MMD_UNIT_TO_METERS, y * MMD_UNIT_TO_METERS, -z * MMD_UNIT_TO_METERS)
+    Vec3::new(
+        x * MMD_UNIT_TO_METERS,
+        y * MMD_UNIT_TO_METERS,
+        -z * MMD_UNIT_TO_METERS,
+    )
 }
 
 pub fn mmd_rotation_to_gltf(rotation: Quat) -> Quat {
@@ -21,7 +25,11 @@ pub fn mmd_rotation_to_gltf(rotation: Quat) -> Quat {
 
 /// World data (camera, light) goes straight to the engine frame by mirroring X: the MMD stage keeps facing -Z.
 pub fn mmd_light_travel_to_rotation(travel: [f32; 3]) -> Quat {
-    let engine_travel = Vec3::new(canonical_zero(-travel[0]), canonical_zero(travel[1]), canonical_zero(travel[2]));
+    let engine_travel = Vec3::new(
+        canonical_zero(-travel[0]),
+        canonical_zero(travel[1]),
+        canonical_zero(travel[2]),
+    );
     rotation_facing(safe_normalize(engine_travel, -Vec3::UP))
 }
 
@@ -32,14 +40,22 @@ pub struct CameraOrbit {
 }
 
 /// MMD's camera angles turn the view itself: a negative X angle looks down from above.
-pub fn mmd_camera_to_engine(target_units: [f32; 3], view_angles_rad: [f32; 3], distance_units: f32) -> CameraOrbit {
+pub fn mmd_camera_to_engine(
+    target_units: [f32; 3],
+    view_angles_rad: [f32; 3],
+    distance_units: f32,
+) -> CameraOrbit {
     CameraOrbit {
         target_m: [
             canonical_zero(-target_units[0] * MMD_UNIT_TO_METERS),
             target_units[1] * MMD_UNIT_TO_METERS,
             target_units[2] * MMD_UNIT_TO_METERS,
         ],
-        orbit_angles_rad: [canonical_zero(-view_angles_rad[0]), view_angles_rad[1], view_angles_rad[2]],
+        orbit_angles_rad: [
+            canonical_zero(-view_angles_rad[0]),
+            view_angles_rad[1],
+            view_angles_rad[2],
+        ],
         distance_m: -distance_units * MMD_UNIT_TO_METERS,
     }
 }

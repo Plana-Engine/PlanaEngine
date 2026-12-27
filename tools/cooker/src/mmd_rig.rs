@@ -136,7 +136,10 @@ fn read_ik(ik: &mut JsonObjectReader) -> IkSource {
         let node = link.read_optional("node");
         let min = link.read_optional("limit_min");
         let max = link.read_optional("limit_max");
-        parsed.links.push(IkLinkSource { node, limits: min.zip(max) });
+        parsed.links.push(IkLinkSource {
+            node,
+            limits: min.zip(max),
+        });
     });
     parsed
 }
@@ -166,7 +169,10 @@ fn read_source(reader: &mut JsonObjectReader) -> Source {
     reader.read_array("bones", |bone| {
         bone.skip("name");
         bone.skip("name_sjis");
-        let mut parsed = BoneSource { node: bone.read_optional("node"), ..BoneSource::default() };
+        let mut parsed = BoneSource {
+            node: bone.read_optional("node"),
+            ..BoneSource::default()
+        };
         bone.read("after_physics", &mut parsed.after_physics);
         bone.read("layer", &mut parsed.layer);
         out.bones.push(parsed);
@@ -177,9 +183,14 @@ fn read_source(reader: &mut JsonObjectReader) -> Source {
 }
 
 /// After-physics bones last, then by deform layer, then by PMX index.
-fn evaluation_order(bones: &[BoneSource], joint_of: impl Fn(Option<u32>) -> Option<u32>) -> Vec<u32> {
-    let mut order: Vec<_> =
-        bones.iter().filter_map(|bone| Some((bone.after_physics, bone.layer, joint_of(bone.node)?))).collect();
+fn evaluation_order(
+    bones: &[BoneSource],
+    joint_of: impl Fn(Option<u32>) -> Option<u32>,
+) -> Vec<u32> {
+    let mut order: Vec<_> = bones
+        .iter()
+        .filter_map(|bone| Some((bone.after_physics, bone.layer, joint_of(bone.node)?)))
+        .collect();
     order.sort_by_key(|&(after_physics, layer, _)| (after_physics, layer));
     order.into_iter().map(|(_, _, joint)| joint).collect()
 }
@@ -192,12 +203,21 @@ fn build_rig(source: &Source, node_to_joint: &BTreeMap<usize, u32>) -> MmdRig {
         if ik.links.is_empty() {
             return None;
         }
-        let links = ik.links.iter().map(|link| Some(IkLink { joint: joint_of(link.node)?, limits: link.limits }));
+        let links = ik.links.iter().map(|link| {
+            Some(IkLink {
+                joint: joint_of(link.node)?,
+                limits: link.limits,
+            })
+        });
         Some(IkChain {
             ik_joint,
             effector_joint,
             loop_count: ik.loop_count.clamp(1, 1024),
-            limit_angle: if ik.limit_angle > 0.0 { ik.limit_angle } else { 2.0 },
+            limit_angle: if ik.limit_angle > 0.0 {
+                ik.limit_angle
+            } else {
+                2.0
+            },
             links: links.collect::<Option<_>>()?,
         })
     };

@@ -19,7 +19,10 @@ fn join_to(text: &mut String, separator: &str, addition: &str) {
 
 impl World {
     pub(super) fn component_names(&self, entity: EntityId) -> BTreeSet<&'static str> {
-        self.pools_of(entity).iter().map(|pool| pool.info().name).collect()
+        self.pools_of(entity)
+            .iter()
+            .map(|pool| pool.info().name)
+            .collect()
     }
 
     /// What is wrong with an entity that holds these components; empty when nothing is.
@@ -31,12 +34,24 @@ impl World {
                 continue;
             };
             let info = pool.info();
-            let lacking: Vec<_> =
-                info.required_components.iter().copied().filter(|required| !held.contains(required)).collect();
+            let lacking: Vec<_> = info
+                .required_components
+                .iter()
+                .copied()
+                .filter(|required| !held.contains(required))
+                .collect();
             if !lacking.is_empty() {
-                join_to(&mut missing, "; ", &format!("{name} needs {}", lacking.join(", ")));
+                join_to(
+                    &mut missing,
+                    "; ",
+                    &format!("{name} needs {}", lacking.join(", ")),
+                );
             }
-            for &other in info.conflicting_components.iter().filter(|other| held.contains(*other)) {
+            for &other in info
+                .conflicting_components
+                .iter()
+                .filter(|other| held.contains(*other))
+            {
                 conflicts.insert((name.min(other), name.max(other)));
             }
         }
@@ -45,15 +60,24 @@ impl World {
             errors.push_str(" (add the missing components in the same edit, or remove the components that need them)");
         }
         for (first, second) in conflicts {
-            let conflict = format!("{first} conflicts with {second} (an entity holds only one of them: remove one)");
+            let conflict = format!(
+                "{first} conflicts with {second} (an entity holds only one of them: remove one)"
+            );
             join_to(&mut errors, "; ", &conflict);
         }
         errors
     }
 
     /// The same for a living entity, or a new one, once `added` came and `removed` went.
-    pub fn find_rule_errors(&self, entity: Option<EntityId>, added: &Json, removed: &[String]) -> String {
-        let mut held: BTreeSet<&str> = entity.map(|entity| self.component_names(entity)).unwrap_or_default();
+    pub fn find_rule_errors(
+        &self,
+        entity: Option<EntityId>,
+        added: &Json,
+        removed: &[String],
+    ) -> String {
+        let mut held: BTreeSet<&str> = entity
+            .map(|entity| self.component_names(entity))
+            .unwrap_or_default();
         held.extend(added.members().keys().map(String::as_str));
         held.retain(|name| !removed.iter().any(|gone| gone == name));
         self.check_rules(&held)
@@ -65,7 +89,11 @@ impl World {
             let errors = self.check_rules(&self.component_names(entity));
             if !errors.is_empty() {
                 let uuid = self.entities.uuid(entity).unwrap_or_default();
-                join_to(&mut report, "\n", &format!("entity {uuid} ({}): {errors}", self.name_of(entity)));
+                join_to(
+                    &mut report,
+                    "\n",
+                    &format!("entity {uuid} ({}): {errors}", self.name_of(entity)),
+                );
             }
         }
         report
@@ -73,7 +101,11 @@ impl World {
 
     /// The same, but empty when no component was added or removed since the last call.
     pub fn recheck_rules(&mut self) -> String {
-        let revisions: Vec<_> = self.pools.iter().map(super::super::pool::AnyPool::membership_revision).collect();
+        let revisions: Vec<_> = self
+            .pools
+            .iter()
+            .map(super::super::pool::AnyPool::membership_revision)
+            .collect();
         if revisions == self.checked_revisions {
             return String::new();
         }
@@ -83,11 +115,20 @@ impl World {
 
     /// The first component of the entity that only works without a parent.
     pub fn find_root_only(&self, entity: EntityId) -> Option<&'static str> {
-        self.pools.iter().find(|pool| pool.info().root_only && pool.contains(entity)).map(|pool| pool.info().name)
+        self.pools
+            .iter()
+            .find(|pool| pool.info().root_only && pool.contains(entity))
+            .map(|pool| pool.info().name)
     }
     pub fn find_root_only_in(&self, components: &Json) -> Option<&'static str> {
-        let pools = components.members().keys().filter_map(|name| self.pool_by_name(name));
-        pools.map(super::super::pool::AnyPool::info).find(|info| info.root_only).map(|info| info.name)
+        let pools = components
+            .members()
+            .keys()
+            .filter_map(|name| self.pool_by_name(name));
+        pools
+            .map(super::super::pool::AnyPool::info)
+            .find(|info| info.root_only)
+            .map(|info| info.name)
     }
 
     /// Whether the entity can hang under the parent.
@@ -95,7 +136,10 @@ impl World {
         if !parent.is_valid() {
             return Ok(());
         }
-        check_depth(self.count_ancestors(self.entities.uuid(entity), parent)?, self.subtree_height(entity))
+        check_depth(
+            self.count_ancestors(self.entities.uuid(entity), parent)?,
+            self.subtree_height(entity),
+        )
     }
 
     /// The same for an entity still to be made, with `height` levels of descendants.
@@ -112,12 +156,16 @@ impl World {
             }
             ancestors += 1;
             if ancestors > MAX_PARENT_DEPTH {
-                bail!("ChildOf chain is deeper than {MAX_PARENT_DEPTH} levels (World::SyncTransforms stops there)");
+                bail!(
+                    "ChildOf chain is deeper than {MAX_PARENT_DEPTH} levels (World::SyncTransforms stops there)"
+                );
             }
             let Some(ancestor) = self.entities.find_by_uuid(current) else {
                 bail!("ChildOf.Parent '{current}' is not an alive entity");
             };
-            current = self.get::<ChildOf>(ancestor).map_or(Uuid::default(), |next| next.parent.id);
+            current = self
+                .get::<ChildOf>(ancestor)
+                .map_or(Uuid::default(), |next| next.parent.id);
         }
         Ok(ancestors)
     }
@@ -126,9 +174,13 @@ impl World {
         let mut level: HashSet<Uuid> = self.entities.uuid(entity).into_iter().collect();
         let mut height = 0;
         while height <= MAX_PARENT_DEPTH && !level.is_empty() {
-            let children =
-                self.query::<(EntityId, &ChildOf)>().into_iter().filter(|(_, link)| level.contains(&link.parent.id));
-            level = children.filter_map(|(child, _)| self.entities.uuid(child)).collect();
+            let children = self
+                .query::<(EntityId, &ChildOf)>()
+                .into_iter()
+                .filter(|(_, link)| level.contains(&link.parent.id));
+            level = children
+                .filter_map(|(child, _)| self.entities.uuid(child))
+                .collect();
             height += u32::from(!level.is_empty());
         }
         height

@@ -27,7 +27,11 @@ impl<'w> Candidates<'w> {
             (Self::None, _) | (_, Self::None) => Self::None,
             (Self::All, only) | (only, Self::All) => only,
             (Self::Of(first), Self::Of(second)) => {
-                Self::Of(if second.dense().len() < first.dense().len() { second } else { first })
+                Self::Of(if second.dense().len() < first.dense().len() {
+                    second
+                } else {
+                    first
+                })
             }
         }
     }
@@ -119,7 +123,10 @@ pub struct WriteFetch<'w, T> {
 }
 impl<T> Clone for WriteFetch<'_, T> {
     fn clone(&self) -> Self {
-        Self { pool: self.pool, alone: PhantomData }
+        Self {
+            pool: self.pool,
+            alone: PhantomData,
+        }
     }
 }
 
@@ -139,7 +146,9 @@ unsafe impl<T: Component> QueryData for &T {
         fetch
     }
     fn candidates<'w>(fetch: &Self::Fetch<'w>) -> Candidates<'w> {
-        fetch.0.map_or(Candidates::None, |(members, ..)| Candidates::Of(members))
+        fetch
+            .0
+            .map_or(Candidates::None, |(members, ..)| Candidates::Of(members))
     }
     fn revision(fetch: &Self::Fetch<'_>) -> u64 {
         fetch.0.map_or(0, |(.., revision)| revision)
@@ -174,13 +183,21 @@ unsafe impl<T: Component> QueryData for &mut T {
             let (members, values, changes) = pool.view_mut();
             (members, values.as_mut_ptr(), changes)
         });
-        WriteFetch { pool, alone: PhantomData }
+        WriteFetch {
+            pool,
+            alone: PhantomData,
+        }
     }
     fn shorten<'a, 'w: 'a>(fetch: Self::Fetch<'w>) -> Self::Fetch<'a> {
-        WriteFetch { pool: fetch.pool, alone: PhantomData }
+        WriteFetch {
+            pool: fetch.pool,
+            alone: PhantomData,
+        }
     }
     fn candidates<'w>(fetch: &Self::Fetch<'w>) -> Candidates<'w> {
-        fetch.pool.map_or(Candidates::None, |(members, ..)| Candidates::Of(members))
+        fetch
+            .pool
+            .map_or(Candidates::None, |(members, ..)| Candidates::Of(members))
     }
     fn revision(_: &Self::Fetch<'_>) -> u64 {
         0
@@ -395,7 +412,9 @@ pub struct Query<'w, D: QueryData, F: QueryFilter = ()> {
 
 impl<'w, D: QueryData, F: QueryFilter> Query<'w, D, F> {
     fn candidates(&self) -> CandidateIter<'w> {
-        D::candidates(&self.fetch).and(F::candidates(&self.filter)).list(self.entities)
+        D::candidates(&self.fetch)
+            .and(F::candidates(&self.filter))
+            .list(self.entities)
     }
     /// Goes on with every added, removed or (for a component written by value) changed component that is read.
     pub fn revision(&self) -> u64 {
@@ -451,7 +470,11 @@ impl<'w, D: QueryData, F: QueryFilter> Query<'w, D, F> {
 
 impl<'w, D: ReadOnlyQueryData, F: QueryFilter> Query<'w, D, F> {
     pub(crate) fn from_world(world: &'w World) -> Self {
-        Self { fetch: D::fetch_from(world), filter: F::fetch_from(world), entities: world.entities() }
+        Self {
+            fetch: D::fetch_from(world),
+            filter: F::fetch_from(world),
+            entities: world.entities(),
+        }
     }
     /// As `get`, for as long as the world is lent.
     pub fn find(&self, entity: EntityId) -> Option<D::Item<'w>> {
@@ -465,7 +488,11 @@ impl<'w, D: ReadOnlyQueryData, F: QueryFilter> Query<'w, D, F> {
 
 impl<D: ReadOnlyQueryData, F: QueryFilter> Clone for Query<'_, D, F> {
     fn clone(&self) -> Self {
-        Self { fetch: self.fetch.clone(), filter: self.filter.clone(), entities: self.entities }
+        Self {
+            fetch: self.fetch.clone(),
+            filter: self.filter.clone(),
+            entities: self.entities,
+        }
     }
 }
 
@@ -549,6 +576,10 @@ impl<K, D: QueryData + OpenTo<K>, F: QueryFilter> SystemParam<K> for Query<'_, D
         F::declare(access);
     }
     fn take<'w>(parts: &mut WorldParts<'w>) -> Query<'w, D, F> {
-        Query { fetch: D::take(parts), filter: F::take(parts), entities: parts.entities }
+        Query {
+            fetch: D::take(parts),
+            filter: F::take(parts),
+            entities: parts.entities,
+        }
     }
 }

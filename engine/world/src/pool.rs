@@ -30,7 +30,9 @@ pub trait GameReadable: Component {}
 /// The key of a component that anyone may write.
 pub enum Open {}
 /// Whether a system that holds a `K` may write a component with this key.
-#[diagnostic::on_unimplemented(message = "this component is written only by the module that holds `{Self}`")]
+#[diagnostic::on_unimplemented(
+    message = "this component is written only by the module that holds `{Self}`"
+)]
 pub trait OpenedBy<K> {}
 impl<K> OpenedBy<K> for Open {}
 
@@ -121,11 +123,15 @@ impl Members {
         if index / PAGE >= self.pages.len() {
             self.pages.resize(index / PAGE + 1, None);
         }
-        self.pages[index / PAGE].get_or_insert_with(|| Box::new([NONE; PAGE]))[index % PAGE] = place;
+        self.pages[index / PAGE].get_or_insert_with(|| Box::new([NONE; PAGE]))[index % PAGE] =
+            place;
     }
 
     fn push(&mut self, entity: EntityId) {
-        self.set_place(entity, u32::try_from(self.dense.len()).expect("fewer than 2^32 entities"));
+        self.set_place(
+            entity,
+            u32::try_from(self.dense.len()).expect("fewer than 2^32 entities"),
+        );
         self.dense.push(entity);
         self.changed();
     }
@@ -134,7 +140,10 @@ impl Members {
     fn swap_remove(&mut self, place: usize) {
         let gone = self.dense.swap_remove(place);
         if let Some(&moved) = self.dense.get(place) {
-            self.set_place(moved, u32::try_from(place).expect("fewer than 2^32 entities"));
+            self.set_place(
+                moved,
+                u32::try_from(place).expect("fewer than 2^32 entities"),
+            );
         }
         self.set_place(gone, NONE);
         self.changed();
@@ -160,14 +169,20 @@ impl<T: Component> Pool<T> {
         self.members.revision + self.changes.get()
     }
     pub fn get(&self, entity: EntityId) -> Option<&T> {
-        self.members.place_of(entity).map(|place| &self.values[place])
+        self.members
+            .place_of(entity)
+            .map(|place| &self.values[place])
     }
     pub fn get_mut(&mut self, entity: EntityId) -> Option<T::Write<'_>> {
         let place = self.members.place_of(entity)?;
         Some(T::write(&mut self.values[place], &self.changes))
     }
     pub fn insert(&mut self, entity: EntityId, value: T) {
-        assert!(entity.is_valid(), "cannot add {} to an entity id that names none", T::NAME);
+        assert!(
+            entity.is_valid(),
+            "cannot add {} to an entity id that names none",
+            T::NAME
+        );
         if let Some(place) = self.members.place_of(entity) {
             T::replace(&mut self.values[place], value, &self.changes);
         } else {
@@ -214,7 +229,7 @@ pub trait AnyPool: Any {
     }
     /// Whether a person or an agent may add, change and remove it on an entity.
     fn is_editable(&self) -> bool {
-        !self.is_owned() && !self.info().set_when_made
+        !self.is_owned() && !self.info().fixed_at_spawn
     }
 }
 
@@ -248,17 +263,29 @@ impl<T: Component> AnyPool for Pool<T> {
         Ok(Box::new(value))
     }
     fn store(&mut self, entity: EntityId, value: Box<dyn Any>) {
-        let value = value.downcast::<T>().expect("a value of this pool's component");
+        let value = value
+            .downcast::<T>()
+            .expect("a value of this pool's component");
         self.insert(entity, *value);
     }
     fn clone_empty(&self) -> Box<dyn AnyPool> {
-        Box::new(Self { members: Members::default(), values: Vec::new(), changes: Cell::default() })
+        Box::new(Self {
+            members: Members::default(),
+            values: Vec::new(),
+            changes: Cell::default(),
+        })
     }
     fn clone_full(&self) -> Box<dyn AnyPool> {
-        Box::new(Self { members: self.members.clone(), values: self.values.clone(), changes: self.changes.clone() })
+        Box::new(Self {
+            members: self.members.clone(),
+            values: self.values.clone(),
+            changes: self.changes.clone(),
+        })
     }
     fn restore_from(&mut self, saved: &dyn AnyPool) {
-        let saved = (saved as &dyn Any).downcast_ref::<Self>().expect("a copy of the same component's pool");
+        let saved = (saved as &dyn Any)
+            .downcast_ref::<Self>()
+            .expect("a copy of the same component's pool");
         let revision = self.members.revision;
         self.members = saved.members.clone();
         self.members.revision = revision + 1;
@@ -272,7 +299,10 @@ impl<T: Component> AnyPool for Pool<T> {
         }
     }
     fn clear(&mut self) {
-        self.members = Members { revision: self.members.revision, ..Members::default() };
+        self.members = Members {
+            revision: self.members.revision,
+            ..Members::default()
+        };
         self.members.changed();
         self.values.clear();
     }

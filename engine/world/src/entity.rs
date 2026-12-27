@@ -26,7 +26,10 @@ pub struct EntityRef {
 
 impl EntityRef {
     pub fn to(id: Uuid) -> Self {
-        Self { id, entity: EntityId::default() }
+        Self {
+            id,
+            entity: EntityId::default(),
+        }
     }
     pub fn is_set(&self) -> bool {
         self.id.is_valid()
@@ -44,7 +47,7 @@ impl FieldValue for EntityRef {
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(self.id.to_string())
     }
-    fn from_json(value: &Json) -> Result<Self> {
+    fn from_json(value: &Json, _: FieldFilter) -> Result<Self> {
         plana_core::reflect::read_uuid(value).map(Self::to)
     }
     fn schema() -> Json {

@@ -27,14 +27,27 @@ impl World {
     /// Returns the scene's own entities that hung under a part the prefab no longer has, and hang higher up now.
     pub fn reload_prefab(&mut self, path: &PrefabPath, file: &Json) -> Result<Vec<EntityId>> {
         let Some(files) = self.prefabs.files.clone() else {
-            return Err(Error::new(ErrorCode::Unsupported, "this world has no file system to read prefabs from"));
+            return Err(Error::new(
+                ErrorCode::Unsupported,
+                "this world has no file system to read prefabs from",
+            ));
         };
         let mut updated = vec![PrefabTemplate::read_json(self, &*files, path, file)?];
-        for variant in self.prefabs.templates.values().filter(|template| template.bases.contains(path)) {
-            updated.push(PrefabTemplate::read_file(self, &*files, &variant.path).context("variant")?);
+        for variant in self
+            .prefabs
+            .templates
+            .values()
+            .filter(|template| template.bases.contains(path))
+        {
+            updated
+                .push(PrefabTemplate::read_file(self, &*files, &variant.path).context("variant")?);
         }
         for new in &updated {
-            if self.prefabs.find(&new.path).is_some_and(|old| old.root().uuid != new.root().uuid) {
+            if self
+                .prefabs
+                .find(&new.path)
+                .is_some_and(|old| old.root().uuid != new.root().uuid)
+            {
                 let message = format!(
                     "prefab '{}': the root uuid changed, so live instances cannot be matched; keep the root uuid",
                     new.path.as_str()
@@ -45,15 +58,24 @@ impl World {
         }
         let mut lifted = Vec::new();
         for new in updated.into_iter().map(Rc::new) {
-            let Some(old) = self.prefabs.templates.insert(new.path.as_str().to_owned(), new.clone()) else {
+            let Some(old) = self
+                .prefabs
+                .templates
+                .insert(new.path.as_str().to_owned(), new.clone())
+            else {
                 continue;
             };
-            let instances =
-                self.query::<(EntityId, &Prefab)>().into_iter().filter(|(_, marker)| marker.path == new.path);
-            let roots: Vec<_> = instances.filter_map(|(root, _)| self.entities().uuid(root)).collect();
+            let instances = self
+                .query::<(EntityId, &Prefab)>()
+                .into_iter()
+                .filter(|(_, marker)| marker.path == new.path);
+            let roots: Vec<_> = instances
+                .filter_map(|(root, _)| self.entities().uuid(root))
+                .collect();
             for root in roots {
                 let context = format!("prefab '{}': instance {root}", new.path.as_str());
-                self.reload_instance(&old, &new, root, &mut lifted).context(context)?;
+                self.reload_instance(&old, &new, root, &mut lifted)
+                    .context(context)?;
             }
         }
         Ok(lifted)
@@ -70,15 +92,26 @@ impl World {
         let new_entities = new.instance_entities(self, root);
         for entity in &new_entities {
             let live = self.entities().find_by_uuid(entity.uuid);
-            match (old_entities.iter().find(|old| old.uuid == entity.uuid), live) {
-                (Some(old), Some(live)) => self.patch_part(live, entity.uuid == root, old, entity)?,
+            match (
+                old_entities.iter().find(|old| old.uuid == entity.uuid),
+                live,
+            ) {
+                (Some(old), Some(live)) => {
+                    self.patch_part(live, entity.uuid == root, old, entity)?;
+                }
                 (None, None) => self.spawn_added_part(entity)?,
                 // The scene removed it, or put back a part that was then saved to the prefab.
                 (Some(_), None) | (None, Some(_)) => {}
             }
         }
-        let is_dropped = |uuid: &Uuid| !has(&new_entities, *uuid) && self.entities().find_by_uuid(*uuid).is_some();
-        let dropped: Vec<_> = old_entities.iter().map(|entity| entity.uuid).filter(is_dropped).collect();
+        let is_dropped = |uuid: &Uuid| {
+            !has(&new_entities, *uuid) && self.entities().find_by_uuid(*uuid).is_some()
+        };
+        let dropped: Vec<_> = old_entities
+            .iter()
+            .map(|entity| entity.uuid)
+            .filter(is_dropped)
+            .collect();
         self.lift_scene_children(&old_entities, &dropped, lifted);
         for uuid in dropped {
             if let Some(live) = self.entities().find_by_uuid(uuid) {
@@ -88,8 +121,15 @@ impl World {
         Ok(())
     }
 
-    fn patch_part(&mut self, part: EntityId, is_root: bool, old: &InstanceEntity, new: &InstanceEntity) -> Result<()> {
-        let (mut patch, mut removed) = find_component_changes(self, &old.components, &new.components);
+    fn patch_part(
+        &mut self,
+        part: EntityId,
+        is_root: bool,
+        old: &InstanceEntity,
+        new: &InstanceEntity,
+    ) -> Result<()> {
+        let (mut patch, mut removed) =
+            find_component_changes(self, &old.components, &new.components);
         if is_root {
             patch.erase("ChildOf");
             removed.retain(|component| component != "ChildOf");
@@ -100,10 +140,17 @@ impl World {
                 }
             }
         }
-        self.patch_components_json(part, &patch, FieldFilter::Saved).map_err(invalid)?;
-        self.remove_components_by_name(part, &removed).map_err(invalid)?;
+        self.patch_components_json(part, &patch, FieldFilter::Saved)
+            .map_err(invalid)?;
+        self.remove_components_by_name(part, &removed)
+            .map_err(invalid)?;
         if !is_root && new.name != old.name {
-            self.insert(part, Name { name: new.name.clone() });
+            self.insert(
+                part,
+                Name {
+                    name: new.name.clone(),
+                },
+            );
         }
         Ok(())
     }
@@ -114,20 +161,33 @@ impl World {
             return Ok(());
         }
         let Some(spawned) = self.spawn_with_uuid(&added.name, added.uuid) else {
-            let message = format!("uuid {} for new entity '{}' is already used", added.uuid, added.name);
+            let message = format!(
+                "uuid {} for new entity '{}' is already used",
+                added.uuid, added.name
+            );
             return Err(Error::new(ErrorCode::Refused, message));
         };
-        self.patch_components_json(spawned, &added.components, FieldFilter::Saved).map_err(invalid)
+        self.patch_components_json(spawned, &added.components, FieldFilter::Saved)
+            .map_err(invalid)
     }
 
     /// What the scene itself put under parts that go away hangs under the nearest part that stays, at the same place.
-    fn lift_scene_children(&mut self, old: &[InstanceEntity], dropped: &[Uuid], lifted: &mut Vec<EntityId>) {
+    fn lift_scene_children(
+        &mut self,
+        old: &[InstanceEntity],
+        dropped: &[Uuid],
+        lifted: &mut Vec<EntityId>,
+    ) {
         let is_scene_child = |&(entity, child_of): &(EntityId, &ChildOf)| {
             let uuid = self.entities().uuid(entity).unwrap_or_default();
             dropped.contains(&child_of.parent.id) && !has(old, uuid)
         };
-        let children: Vec<_> =
-            self.query::<(EntityId, &ChildOf)>().into_iter().filter(is_scene_child).map(|(child, _)| child).collect();
+        let children: Vec<_> = self
+            .query::<(EntityId, &ChildOf)>()
+            .into_iter()
+            .filter(is_scene_child)
+            .map(|(child, _)| child)
+            .collect();
         for child in children {
             let mut parent = self.expect::<ChildOf>(child).parent;
             let mut placed = self.get::<Transform>(child).cloned().unwrap_or_default();
@@ -136,12 +196,18 @@ impl World {
                     break;
                 };
                 if let Some(under) = self.get::<Transform>(part) {
-                    placed.position =
-                        under.transform_point(placed.position.offset_from(WorldPosition::default()).to_f32());
+                    placed.position = under.transform_point(
+                        placed
+                            .position
+                            .offset_from(WorldPosition::default())
+                            .to_f32(),
+                    );
                     placed.rotation = (under.rotation * placed.rotation).normalize();
                     placed.scale = under.scale * placed.scale;
                 }
-                parent = self.get::<ChildOf>(part).map_or(EntityRef::default(), |part_of| part_of.parent);
+                parent = self
+                    .get::<ChildOf>(part)
+                    .map_or(EntityRef::default(), |part_of| part_of.parent);
             }
             self.insert(child, ChildOf { parent });
             self.insert(child, placed);

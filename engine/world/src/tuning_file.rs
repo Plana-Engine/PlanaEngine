@@ -23,7 +23,10 @@ pub fn upgrade_schema_version(root: &mut Json, steps: &[UpgradeStep]) -> Result<
     if !root.is_object() {
         bail!("expected a JSON object");
     }
-    let version = root.get("SchemaVersion").as_i32().and_then(|version| usize::try_from(version).ok());
+    let version = root
+        .get("SchemaVersion")
+        .as_i32()
+        .and_then(|version| usize::try_from(version).ok());
     let Some(version) = version.filter(|&version| version >= 1) else {
         bail!("SchemaVersion: expected a positive integer");
     };
@@ -42,11 +45,18 @@ pub fn upgrade_schema_version(root: &mut Json, steps: &[UpgradeStep]) -> Result<
 }
 
 pub fn tuning_file_path(slot: &TuningSlot) -> String {
-    format!("{}://tuning/{}.json", if slot.game_owned { "game" } else { "engine" }, slot.name)
+    format!(
+        "{}://tuning/{}.json",
+        if slot.game_owned { "game" } else { "engine" },
+        slot.name
+    )
 }
 
 pub fn find_tuning_by_file_path<'a>(source: &'a World, path: &str) -> Option<&'a TuningSlot> {
-    source.tunings().iter().find(|slot| tuning_file_path(slot) == path)
+    source
+        .tunings()
+        .iter()
+        .find(|slot| tuning_file_path(slot) == path)
 }
 
 fn is_default(slot: &TuningSlot, key: &str, value: &Json) -> bool {
@@ -74,7 +84,11 @@ fn read_values(name: &str, mut file: Json, steps: &[UpgradeStep]) -> Result<Json
 pub fn check_tuning_file(slot: &TuningSlot, file: Json) -> Result<()> {
     let values = read_values(slot.name, file, UPGRADE_STEPS)?;
     (slot.check)(&values)?;
-    if let Some((key, _)) = values.members().iter().find(|(key, value)| is_default(slot, key, value)) {
+    if let Some((key, _)) = values
+        .members()
+        .iter()
+        .find(|(key, value)| is_default(slot, key, value))
+    {
         bail!("'{key}' repeats its default; a tuning file holds only changed values");
     }
     Ok(())
@@ -87,16 +101,25 @@ pub fn replace_tuning_from_file_upgrading(
     steps: &[UpgradeStep],
 ) -> Result<()> {
     let values = read_values(name, file, steps)?;
-    target.replace_tuning(name, &values).context(format!("{name} tuning 'values'"))
+    target
+        .replace_tuning(name, &values)
+        .context(format!("{name} tuning 'values'"))
 }
 
 pub fn replace_tuning_from_file(target: &mut World, name: &str, file: Json) -> Result<()> {
     replace_tuning_from_file_upgrading(target, name, file, UPGRADE_STEPS)
 }
 
-pub fn load_tuning_file(target: &mut World, name: &str, files: &dyn Files, path: &str) -> Result<()> {
-    let replaced =
-        files.read_json(path).context("tuning").and_then(|file| replace_tuning_from_file(target, name, file));
+pub fn load_tuning_file(
+    target: &mut World,
+    name: &str,
+    files: &dyn Files,
+    path: &str,
+) -> Result<()> {
+    let replaced = files
+        .read_json(path)
+        .context("tuning")
+        .and_then(|file| replace_tuning_from_file(target, name, file));
     match &replaced {
         Ok(()) => target.note_tuning_is_as_in_file(name),
         Err(error) => target.note_tuning_file_error(name, error.message.clone()),
@@ -104,7 +127,12 @@ pub fn load_tuning_file(target: &mut World, name: &str, files: &dyn Files, path:
     replaced
 }
 
-pub fn save_tuning_file(source: &mut World, name: &str, files: &dyn Files, path: &str) -> Result<()> {
+pub fn save_tuning_file(
+    source: &mut World,
+    name: &str,
+    files: &dyn Files,
+    path: &str,
+) -> Result<()> {
     if let Some(slot) = source.find_tuning(name)
         && !slot.file_error.is_empty()
         && tuning_file_path(slot) == path
@@ -124,8 +152,15 @@ pub fn save_tuning_file(source: &mut World, name: &str, files: &dyn Files, path:
 
 pub fn find_unsaved_tuning_fields(source: &World, slot: &TuningSlot) -> Json {
     let live = source.tuning_to_json(slot.name, FieldFilter::InFile);
-    let unsaved = live.members().iter().filter(|(key, value)| slot.saved.find(key) != Some(value));
-    Json::Object(unsaved.map(|(key, value)| (key.clone(), value.clone())).collect())
+    let unsaved = live
+        .members()
+        .iter()
+        .filter(|(key, value)| slot.saved.find(key) != Some(value));
+    Json::Object(
+        unsaved
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect(),
+    )
 }
 
 pub fn inspect_tuning(source: &World, name: &str) -> Json {

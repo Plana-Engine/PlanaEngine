@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 
 use crate::format::{
-    self, AssetKind, Chunk, Cooked, ExtraVertex, LodSlice, MAX_MESH_LODS, MeshEmission, MeshHeader, MorphDelta,
-    MorphTargetRecord, SkinnedVertex, StaticVertex, SubmeshRecord, chunk, content_hash, vertex_flag,
+    self, AssetKind, Chunk, Cooked, ExtraVertex, LodSlice, MAX_MESH_LODS, MeshEmission, MeshHeader,
+    MorphDelta, MorphTargetRecord, SkinnedVertex, StaticVertex, SubmeshRecord, chunk, content_hash,
+    vertex_flag,
 };
 use crate::native;
 use plana_core::bail;
@@ -46,9 +47,15 @@ struct Bounds {
 
 fn bounds_of(vertices: &[StaticVertex], indices: impl Iterator<Item = u32> + Clone) -> Bounds {
     if vertices.is_empty() || indices.clone().next().is_none() {
-        return Bounds { min: [0.0; 3], max: [0.0; 3], sphere: [0.0, 0.0, 0.0, 0.01] };
+        return Bounds {
+            min: [0.0; 3],
+            max: [0.0; 3],
+            sphere: [0.0, 0.0, 0.0, 0.01],
+        };
     }
-    let points = indices.filter_map(|index| vertices.get(index as usize)).map(|vertex| Vec3::from(vertex.position));
+    let points = indices
+        .filter_map(|index| vertices.get(index as usize))
+        .map(|vertex| Vec3::from(vertex.position));
     let mut min_point = Vec3::splat(f32::MAX);
     let mut max_point = Vec3::splat(f32::MIN);
     for point in points.clone() {
@@ -78,7 +85,8 @@ pub fn encode_octahedral_normal(normal: Vec3) -> u32 {
         let sign_y = if oct[1] >= 0.0 { 1.0 } else { -1.0 };
         oct = [(1.0 - n.y.abs()) * sign_x, (1.0 - n.x.abs()) * sign_y];
     }
-    let to_unorm16 = |value: f32| ((value * 0.5 + 0.5).clamp(0.0, 1.0) * 65535.0).round() as u32 & 0xFFFF;
+    let to_unorm16 =
+        |value: f32| ((value * 0.5 + 0.5).clamp(0.0, 1.0) * 65535.0).round() as u32 & 0xFFFF;
     to_unorm16(oct[0]) | (to_unorm16(oct[1]) << 16)
 }
 
@@ -106,13 +114,18 @@ fn weld_by_position(vertices: &[StaticVertex]) -> WeldedVertices {
     let weld_of_vertex = vertices
         .iter()
         .map(|vertex| {
-            *weld_at.entry(vertex.position.map(quantize)).or_insert_with(|| {
-                weld_count += 1;
-                weld_count - 1
-            })
+            *weld_at
+                .entry(vertex.position.map(quantize))
+                .or_insert_with(|| {
+                    weld_count += 1;
+                    weld_count - 1
+                })
         })
         .collect();
-    WeldedVertices { weld_of_vertex, weld_count }
+    WeldedVertices {
+        weld_of_vertex,
+        weld_count,
+    }
 }
 
 /// The angle between two edges of a triangle; zero when an edge has no length.
@@ -121,17 +134,23 @@ fn corner_angle(edge_a: DVec3, edge_b: DVec3) -> f64 {
     if !(length_a > 1e-12 && length_b > 1e-12) {
         return 0.0;
     }
-    (edge_a.dot(edge_b) / (length_a * length_b)).clamp(-1.0, 1.0).acos()
+    (edge_a.dot(edge_b) / (length_a * length_b))
+        .clamp(-1.0, 1.0)
+        .acos()
 }
 
 /// For each welded vertex, the sum of its triangles' unit normals, weighted by the angle of the triangle there.
 fn sum_welded_normals(mesh: &RawMesh, welded: &WeldedVertices) -> Vec<DVec3> {
     let mut sums = vec![DVec3::ZERO; welded.weld_count as usize];
     for corners in mesh.indices.as_chunks::<3>().0 {
-        if corners.iter().any(|&corner| corner as usize >= mesh.vertices.len()) {
+        if corners
+            .iter()
+            .any(|&corner| corner as usize >= mesh.vertices.len())
+        {
             continue;
         }
-        let positions = [0, 1, 2].map(|i| Vec3::from(mesh.vertices[corners[i] as usize].position).to_f64());
+        let positions =
+            [0, 1, 2].map(|i| Vec3::from(mesh.vertices[corners[i] as usize].position).to_f64());
         let face_cross = (positions[1] - positions[0]).cross(positions[2] - positions[0]);
         let face_length = face_cross.length();
         if !(face_length > 1e-14) {
@@ -163,8 +182,11 @@ pub fn compute_smoothed_outline_normals(mesh: &mut RawMesh) {
     }
     for (index, extra) in mesh.extra_vertices.iter_mut().enumerate() {
         let sum = normal_sums[welded.weld_of_vertex[index] as usize];
-        let smoothed =
-            if sum.dot(sum) > 1e-20 { sum.normalize().to_f32() } else { Vec3::from(mesh.vertices[index].normal) };
+        let smoothed = if sum.dot(sum) > 1e-20 {
+            sum.normalize().to_f32()
+        } else {
+            Vec3::from(mesh.vertices[index].normal)
+        };
         extra.custom_flags = encode_octahedral_normal(smoothed);
     }
     mesh.vertex_flags |= vertex_flag::HAS_EXTRA_STREAM | vertex_flag::HAS_OUTLINE_NORMAL;
@@ -187,7 +209,8 @@ impl Layout {
             && targets <= MAX_MORPH_TARGETS
             && mesh.morph_deltas.len() == targets * mesh.vertices.len();
         Self {
-            extra: has(vertex_flag::HAS_EXTRA_STREAM) && mesh.extra_vertices.len() == mesh.vertices.len(),
+            extra: has(vertex_flag::HAS_EXTRA_STREAM)
+                && mesh.extra_vertices.len() == mesh.vertices.len(),
             skin: has(vertex_flag::HAS_SKINNING) && mesh.skin_vertices.len() == mesh.vertices.len(),
             morph_targets: if has_morph { targets } else { 0 },
         }
@@ -255,16 +278,27 @@ impl Streams {
     fn gather(mesh: &RawMesh, layout: Layout, submesh: Submesh) -> Result<Self> {
         let first = submesh.first_index as usize;
         let sources = &mesh.indices[first..first + submesh.index_count as usize];
-        if sources.iter().any(|&source| source as usize >= mesh.vertices.len()) {
+        if sources
+            .iter()
+            .any(|&source| source as usize >= mesh.vertices.len())
+        {
             bail!("Mesh index out of vertex bounds");
         }
-        let mut streams =
-            Self { base: sources.iter().map(|&i| mesh.vertices[i as usize]).collect(), ..Self::default() };
+        let mut streams = Self {
+            base: sources.iter().map(|&i| mesh.vertices[i as usize]).collect(),
+            ..Self::default()
+        };
         if layout.extra {
-            streams.extra = sources.iter().map(|&i| mesh.extra_vertices[i as usize]).collect();
+            streams.extra = sources
+                .iter()
+                .map(|&i| mesh.extra_vertices[i as usize])
+                .collect();
         }
         if layout.skin {
-            streams.skin = sources.iter().map(|&i| mesh.skin_vertices[i as usize]).collect();
+            streams.skin = sources
+                .iter()
+                .map(|&i| mesh.skin_vertices[i as usize])
+                .collect();
         }
         if layout.morph_targets > 0 {
             streams.original = sources.to_vec();
@@ -273,10 +307,17 @@ impl Streams {
     }
 
     fn unique_remap(&self, morph_hashes: &[[u64; 2]]) -> (Vec<u32>, usize) {
-        let hashes: Vec<[u64; 2]> = self.original.iter().map(|&source| morph_hashes[source as usize]).collect();
+        let hashes: Vec<[u64; 2]> = self
+            .original
+            .iter()
+            .map(|&source| morph_hashes[source as usize])
+            .collect();
         let mut streams: Vec<&[u8]> = vec![bytemuck::cast_slice(&self.base)];
-        let optional: [&[u8]; 3] =
-            [bytemuck::cast_slice(&self.extra), bytemuck::cast_slice(&self.skin), bytemuck::cast_slice(&hashes)];
+        let optional: [&[u8]; 3] = [
+            bytemuck::cast_slice(&self.extra),
+            bytemuck::cast_slice(&self.skin),
+            bytemuck::cast_slice(&hashes),
+        ];
         streams.extend(optional.into_iter().filter(|stream| !stream.is_empty()));
         native::unique_vertex_remap(self.base.len(), &streams)
     }
@@ -310,8 +351,9 @@ struct Merged {
 fn find_morphed_vertices(mesh: &RawMesh, target_count: usize, vertices: &Streams) -> Vec<u8> {
     let mut moved = vec![0; vertices.base.len()];
     for (moved, &original) in moved.iter_mut().zip(&vertices.original) {
-        let moves = (0..target_count)
-            .any(|target| mesh.morph_deltas[target * mesh.vertices.len() + original as usize].position != [0.0; 3]);
+        let moves = (0..target_count).any(|target| {
+            mesh.morph_deltas[target * mesh.vertices.len() + original as usize].position != [0.0; 3]
+        });
         *moved = u8::from(moves);
     }
     moved
@@ -347,11 +389,26 @@ fn append_simplified_lods(
     // errors until they stop the simplifier.
     const ONE_TEXEL_UV: f32 = 1.0 / 8192.0;
     let uv_range = longest_uv_range(vertices);
-    let uv_weight = if uv_range > ONE_TEXEL_UV { 1.0 / uv_range } else { 0.0 };
-    let weights = [NORMAL_WEIGHT, NORMAL_WEIGHT, NORMAL_WEIGHT, 0.0, 0.0, 0.0, 0.0, uv_weight, uv_weight];
+    let uv_weight = if uv_range > ONE_TEXEL_UV {
+        1.0 / uv_range
+    } else {
+        0.0
+    };
+    let weights = [
+        NORMAL_WEIGHT,
+        NORMAL_WEIGHT,
+        NORMAL_WEIGHT,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        uv_weight,
+        uv_weight,
+    ];
     for (ratio, max_error) in LOD_RATIOS.into_iter().zip(MAX_ERRORS) {
         let target = usize::max(12, ((lod0_indices.len() as f32 * ratio) as usize / 3) * 3);
-        let mut simplified = native::simplify(lod0_indices, vertices, &weights, kept, target, max_error);
+        let mut simplified =
+            native::simplify(lod0_indices, vertices, &weights, kept, target, max_error);
         let count = simplified.indices.len();
         if count < 3 || count >= submesh.lods[submesh.lod_count as usize - 1].index_count as usize {
             break;
@@ -369,7 +426,11 @@ fn append_simplified_lods(
 }
 
 /// The coarsest level's vertices come first, so a far character is deformed by its first vertices alone.
-fn coarsest_first_remap(submesh: &SubmeshRecord, merged_indices: &[u32], vertex_count: usize) -> Vec<u32> {
+fn coarsest_first_remap(
+    submesh: &SubmeshRecord,
+    merged_indices: &[u32],
+    vertex_count: usize,
+) -> Vec<u32> {
     let mut coarsest_first = Vec::new();
     for lod in submesh.lods[..submesh.lod_count as usize].iter().rev() {
         let first = lod.first_index as usize;
@@ -406,19 +467,30 @@ fn cook_submesh(
         bounding_sphere: bounds.sphere,
         ..SubmeshRecord::default()
     };
-    record.lods[0] =
-        LodSlice { first_index: first_index as u32, index_count: lod0_indices.len() as u32, ..LodSlice::default() };
+    record.lods[0] = LodSlice {
+        first_index: first_index as u32,
+        index_count: lod0_indices.len() as u32,
+        ..LodSlice::default()
+    };
     merged.indices.extend_from_slice(&lod0_indices);
     if generate_lods && lod0_indices.len() >= MIN_INDICES_FOR_LODS {
         let kept = find_morphed_vertices(mesh, layout.morph_targets, &unique);
-        append_simplified_lods(&lod0_indices, &unique.base, &kept, &mut record, &mut merged.indices);
+        append_simplified_lods(
+            &lod0_indices,
+            &unique.base,
+            &kept,
+            &mut record,
+            &mut merged.indices,
+        );
     }
 
     let fetch_remap = coarsest_first_remap(&record, &merged.indices, unique_count);
     for index in &mut merged.indices[first_index..] {
         *index = fetch_remap[*index as usize];
     }
-    merged.vertices.append(&unique.remapped(&fetch_remap, unique_count));
+    merged
+        .vertices
+        .append(&unique.remapped(&fetch_remap, unique_count));
     merged.submeshes.push(record);
     Ok(())
 }
@@ -434,7 +506,11 @@ struct CookedMorphs {
 fn gather_morphs(mesh: &RawMesh, target_count: usize, vertices: &Streams) -> CookedMorphs {
     let mut morphs = CookedMorphs::default();
     for (target, name) in mesh.morph_names.iter().enumerate() {
-        let weight = mesh.default_morph_weights.get(target).copied().filter(|weight| weight.is_finite());
+        let weight = mesh
+            .default_morph_weights
+            .get(target)
+            .copied()
+            .filter(|weight| weight.is_finite());
         morphs.table.push(MorphTargetRecord {
             name_offset: morphs.names.len() as u32,
             name_length: name.len() as u32,
@@ -447,14 +523,20 @@ fn gather_morphs(mesh: &RawMesh, target_count: usize, vertices: &Streams) -> Coo
         for &original in &vertices.original {
             let delta = mesh.morph_deltas[target * mesh.vertices.len() + original as usize];
             morphs.deltas.push(delta);
-            morphs.longest_delta_m = max(morphs.longest_delta_m, Vec3::from(delta.position).length());
+            morphs.longest_delta_m =
+                max(morphs.longest_delta_m, Vec3::from(delta.position).length());
         }
     }
     morphs
 }
 
 /// The mesh and submesh bounds: grown by the largest morph delta, and much looser for skinned meshes, whose limbs move.
-fn grow_bounds(header: &mut MeshHeader, submeshes: &mut [SubmeshRecord], has_skin: bool, longest_delta_m: f32) {
+fn grow_bounds(
+    header: &mut MeshHeader,
+    submeshes: &mut [SubmeshRecord],
+    has_skin: bool,
+    longest_delta_m: f32,
+) {
     let loosen = |radius: f32| radius * 1.45 + 0.45;
     header.bounding_sphere[3] += longest_delta_m;
     for submesh in submeshes.iter_mut() {
@@ -463,7 +545,10 @@ fn grow_bounds(header: &mut MeshHeader, submeshes: &mut [SubmeshRecord], has_ski
     if has_skin {
         header.bounding_sphere[3] = loosen(header.bounding_sphere[3]);
         for submesh in submeshes {
-            let radius = max(header.bounding_sphere[3], loosen(submesh.bounding_sphere[3]));
+            let radius = max(
+                header.bounding_sphere[3],
+                loosen(submesh.bounding_sphere[3]),
+            );
             submesh.bounding_sphere = header.bounding_sphere;
             submesh.bounding_sphere[3] = radius;
         }
@@ -476,24 +561,48 @@ pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid, generate_lods: bool) ->
     }
     let layout = Layout::of(mesh);
     let has_morph = layout.morph_targets > 0;
-    let morph_hashes = if has_morph { hash_morph_deltas(mesh, layout.morph_targets) } else { Vec::new() };
-    let whole_mesh = [Submesh { index_count: mesh.indices.len() as u32, ..Submesh::default() }];
-    let submeshes = if mesh.submeshes.is_empty() { &whole_mesh } else { mesh.submeshes.as_slice() };
+    let morph_hashes = if has_morph {
+        hash_morph_deltas(mesh, layout.morph_targets)
+    } else {
+        Vec::new()
+    };
+    let whole_mesh = [Submesh {
+        index_count: mesh.indices.len() as u32,
+        ..Submesh::default()
+    }];
+    let submeshes = if mesh.submeshes.is_empty() {
+        &whole_mesh
+    } else {
+        mesh.submeshes.as_slice()
+    };
 
     let mut merged = Merged::default();
     for &submesh in submeshes {
         let end = submesh.first_index as usize + submesh.index_count as usize;
-        if submesh.index_count < 3 || !submesh.index_count.is_multiple_of(3) || end > mesh.indices.len() {
+        if submesh.index_count < 3
+            || !submesh.index_count.is_multiple_of(3)
+            || end > mesh.indices.len()
+        {
             continue;
         }
-        cook_submesh(mesh, layout, submesh, &morph_hashes, generate_lods, &mut merged)?;
+        cook_submesh(
+            mesh,
+            layout,
+            submesh,
+            &morph_hashes,
+            generate_lods,
+            &mut merged,
+        )?;
     }
     if merged.submeshes.is_empty() || merged.vertices.base.is_empty() || merged.indices.is_empty() {
         bail!("No valid submeshes produced during cooking");
     }
 
-    let morphs =
-        if has_morph { gather_morphs(mesh, layout.morph_targets, &merged.vertices) } else { CookedMorphs::default() };
+    let morphs = if has_morph {
+        gather_morphs(mesh, layout.morph_targets, &merged.vertices)
+    } else {
+        CookedMorphs::default()
+    };
     let bounds = bounds_of(&merged.vertices.base, 0..merged.vertices.base.len() as u32);
     let mut header = MeshHeader {
         total_vertex_count: merged.vertices.base.len() as u32,
@@ -506,7 +615,12 @@ pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid, generate_lods: bool) ->
         bounding_sphere: bounds.sphere,
         ..MeshHeader::default()
     };
-    grow_bounds(&mut header, &mut merged.submeshes, layout.skin, morphs.longest_delta_m);
+    grow_bounds(
+        &mut header,
+        &mut merged.submeshes,
+        layout.skin,
+        morphs.longest_delta_m,
+    );
 
     let materials = if mesh.material_paths.is_empty() {
         String::new()
@@ -515,25 +629,52 @@ pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid, generate_lods: bool) ->
     };
     let mut chunks = vec![
         Chunk::new(chunk::MESH_HEADER, bytemuck::bytes_of(&header)),
-        Chunk::new(chunk::SUBMESH_TABLE, bytemuck::cast_slice(&merged.submeshes)),
-        Chunk::new(chunk::VERTEX_BASE, bytemuck::cast_slice(&merged.vertices.base)),
+        Chunk::new(
+            chunk::SUBMESH_TABLE,
+            bytemuck::cast_slice(&merged.submeshes),
+        ),
+        Chunk::new(
+            chunk::VERTEX_BASE,
+            bytemuck::cast_slice(&merged.vertices.base),
+        ),
     ];
     if layout.extra {
-        chunks.push(Chunk::new(chunk::VERTEX_EXTRA, bytemuck::cast_slice(&merged.vertices.extra)));
+        chunks.push(Chunk::new(
+            chunk::VERTEX_EXTRA,
+            bytemuck::cast_slice(&merged.vertices.extra),
+        ));
     }
     if layout.skin {
-        chunks.push(Chunk::new(chunk::VERTEX_SKIN, bytemuck::cast_slice(&merged.vertices.skin)));
+        chunks.push(Chunk::new(
+            chunk::VERTEX_SKIN,
+            bytemuck::cast_slice(&merged.vertices.skin),
+        ));
     }
     if has_morph {
-        chunks.push(Chunk::new(chunk::MORPH_TARGET_TABLE, bytemuck::cast_slice(&morphs.table)));
+        chunks.push(Chunk::new(
+            chunk::MORPH_TARGET_TABLE,
+            bytemuck::cast_slice(&morphs.table),
+        ));
         if !morphs.names.is_empty() {
-            chunks.push(Chunk::new(chunk::MORPH_TARGET_NAMES, morphs.names.as_bytes()));
+            chunks.push(Chunk::new(
+                chunk::MORPH_TARGET_NAMES,
+                morphs.names.as_bytes(),
+            ));
         }
-        chunks.push(Chunk::new(chunk::VERTEX_MORPH, bytemuck::cast_slice(&morphs.deltas)));
+        chunks.push(Chunk::new(
+            chunk::VERTEX_MORPH,
+            bytemuck::cast_slice(&morphs.deltas),
+        ));
     }
-    chunks.push(Chunk::new(chunk::INDEX_U32, bytemuck::cast_slice(&merged.indices)));
+    chunks.push(Chunk::new(
+        chunk::INDEX_U32,
+        bytemuck::cast_slice(&merged.indices),
+    ));
     if mesh.emission.area_m2 > 0.0 {
-        chunks.push(Chunk::new(chunk::MESH_EMISSION, bytemuck::bytes_of(&mesh.emission)));
+        chunks.push(Chunk::new(
+            chunk::MESH_EMISSION,
+            bytemuck::bytes_of(&mesh.emission),
+        ));
     }
     if !materials.is_empty() {
         chunks.push(Chunk::new(chunk::MATERIAL_REF_TABLE, materials.as_bytes()));

@@ -8,9 +8,11 @@ use crate::world::{Message, Request, World, WorldKey};
 use crate::{Component, NamedEnum, Reflect, write_key};
 use plana_core::angle::Degrees;
 use plana_core::asset_path::{
-    LightProfilePath, MaterialPath, MeshPath, ParticleEffectPath, SequencePath, SoundCuePath, TexturePath,
+    LightProfilePath, MaterialPath, MeshPath, ParticleEffectPath, SequencePath, SoundCuePath,
+    TexturePath,
 };
 use plana_core::math::{self, DVec3, Mat3, Mat4, Quat, Vec2, Vec3, Vec4, WorldPosition};
+pub use plana_core::particle_playback::ParticlePlayback;
 use plana_core::string_id::StringId;
 
 write_key! {
@@ -98,14 +100,6 @@ pub enum ProjectionKind {
     #[default]
     Perspective,
     Orthographic,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-pub enum ParticlePlayback {
-    #[default]
-    Continuous,
-    Once,
-    Repeat,
 }
 
 /// Human/agent-readable entity name
@@ -696,7 +690,7 @@ pub struct GiVolume {
 /// Made while the game ran (a prefab a system spawned, a joining player's Player), not by the scene: scene saves
 /// leave it out (runtime only)
 #[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_only, set_when_made)]
+#[component(runtime_only, fixed_at_spawn)]
 pub struct RuntimeSpawned {}
 
 /// In a multiplayer game every machine has this entity and sees its replicated fields. Put it on a prefab's root, and
@@ -780,7 +774,10 @@ pose!(GlobalTransform);
 
 impl Transform {
     pub fn at(x: f64, y: f64, z: f64) -> Self {
-        Self { position: WorldPosition::new(x, y, z), ..Self::default() }
+        Self {
+            position: WorldPosition::new(x, y, z),
+            ..Self::default()
+        }
     }
 
     pub fn look_at(&mut self, target: WorldPosition, world_up: Vec3) {
@@ -791,10 +788,16 @@ impl Transform {
         let forward = (delta * (1.0 / delta.dot(delta).sqrt())).to_f32();
         let mut up = math::safe_normalize(world_up, Vec3::UP);
         if forward.dot(up).abs() > 0.9995 {
-            up = if forward.z.abs() < 0.99 { Vec3::FORWARD } else { Vec3::RIGHT };
+            up = if forward.z.abs() < 0.99 {
+                Vec3::FORWARD
+            } else {
+                Vec3::RIGHT
+            };
         }
         let right = forward.cross(up).normalize();
-        self.rotation = Mat3([right, right.cross(forward), -forward]).to_quat().normalize();
+        self.rotation = Mat3([right, right.cross(forward), -forward])
+            .to_quat()
+            .normalize();
     }
 
     /// The serial only has to differ from the last one, so it may start over.
@@ -827,7 +830,10 @@ impl SequencePlayerRuntime {
 
 impl GlobalTransform {
     pub(crate) fn of_child(&self, local: &Transform, socket: Option<&BoneSocketRuntime>) -> Self {
-        let mut offset = local.position.offset_from(WorldPosition::default()).to_f32();
+        let mut offset = local
+            .position
+            .offset_from(WorldPosition::default())
+            .to_f32();
         let mut rotation = local.rotation;
         let mut scale = local.scale;
         if let Some(socket) = socket.filter(|socket| socket.found) {

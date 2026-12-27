@@ -7,10 +7,9 @@ const LIBRARIES_VARIABLE: &str = "PLANA_VCPKG_LIBRARIES";
 fn main() {
     println!("cargo::rerun-if-env-changed={LIBRARIES_VARIABLE}");
     println!("cargo::rerun-if-changed=native");
-    let folder = PathBuf::from(
-        env::var_os(LIBRARIES_VARIABLE)
-            .unwrap_or_else(|| panic!("set {LIBRARIES_VARIABLE} to the vcpkg folder that has include/ and lib/")),
-    );
+    let folder = PathBuf::from(env::var_os(LIBRARIES_VARIABLE).unwrap_or_else(|| {
+        panic!("set {LIBRARIES_VARIABLE} to the vcpkg folder that has include/ and lib/")
+    }));
     let include = folder.join("include");
     cc::Build::new()
         .file("native/stb.c")
@@ -30,7 +29,10 @@ fn main() {
         .include(&include)
         .warnings(false)
         .compile("plana_block_encoders");
-    println!("cargo::rustc-link-search=native={}", folder.join("lib").display());
+    println!(
+        "cargo::rustc-link-search=native={}",
+        folder.join("lib").display()
+    );
     for library in ["DirectXTex", "bc7enc", "meshoptimizer", "opus", "ufbx"] {
         println!("cargo::rustc-link-lib=static={library}");
     }
