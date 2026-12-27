@@ -304,9 +304,10 @@ impl Runtime {
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
-        self.ui
-            .textures
-            .upload(&mut graphics.renderer, &self.ui.world)?;
+        let ui = &mut self.ui;
+        let videos = ui.videos.pictures();
+        ui.textures
+            .upload(&mut graphics.renderer, &mut ui.world, videos)?;
         scene.selected_entity_ids.clone_from(&graphics.outlined);
         if shows_game {
             scene.ui = self.ui.world.draw_list().clone();
