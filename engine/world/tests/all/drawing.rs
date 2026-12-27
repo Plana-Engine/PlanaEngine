@@ -257,7 +257,24 @@ fn a_copy_of_a_palette_keeps_its_pose_when_the_next_one_is_written() {
     let mut live = SkinningPalette::default();
     live.edit().push(Mat4::IDENTITY);
     let drawn = live.clone();
-    assert!(live.is_same_pose(&drawn));
+    assert_eq!(live.revision(), drawn.revision());
     live.edit().clear();
-    assert!(!live.is_same_pose(&drawn) && drawn.matrices().len() == 1);
+    assert_ne!(live.revision(), drawn.revision());
+    assert_eq!((live.matrices().len(), drawn.matrices().len()), (0, 1));
+}
+
+#[test]
+fn a_palette_takes_turns_between_two_poses_without_new_memory() {
+    let mut live = SkinningPalette::default();
+    live.edit().push(Mat4::IDENTITY);
+    let mut before = live.clone();
+    let mut places = Vec::new();
+    for _ in 0..4 {
+        live.edit()[0] = Mat4::IDENTITY;
+        places.push(live.matrices().as_ptr());
+        before = live.clone();
+    }
+    assert_eq!(before.revision(), live.revision());
+    assert_eq!((places[0], places[1]), (places[2], places[3]));
+    assert_ne!(places[0], places[1]);
 }

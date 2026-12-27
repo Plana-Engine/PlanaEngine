@@ -20,7 +20,8 @@ float SampleShadowTap(ShadowMaps Maps, float2 Uv, float Texel, float Layer, floa
     const float2 Corner = (Base + 1.0) * Texel;
     const float4 Characters = Maps.Casters.GatherRed(Lighting.LinearClamp, float3(Corner, Layer)) * 255.0;
     const bool4 Own = abs(Characters - float(ReceiverCharacter)) < 0.5;
-    const float4 Lit = select(Own, float4(1.0), Maps.Depth.GatherCmp(Lighting.ShadowCompare, float3(Corner, Layer), RefDepth));
+    const float4 Lit = select(Own, float4(1.0),
+        Maps.Depth.GatherCmp(Lighting.ShadowCompare, float3(Corner, Layer), RefDepth));
     const float2 High = Position - Base;
     const float2 Low = 1.0 - High;
     return dot(Lit, float4(Low.x * High.y, High.x * High.y, High.x * Low.y, Low.x * Low.y));

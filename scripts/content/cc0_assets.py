@@ -12,9 +12,6 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "dev"))
-from built_program import find_built_program  # noqa: E402
-
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 LOCAL_CONTENT = ROOT / "content" / "local"
 POLY_HAVEN_FILES = "https://dl.polyhaven.org/file/ph-assets"
@@ -148,17 +145,12 @@ def write_readme(name, source, directory):
     )
 
 
-def default_cooker():
-    cooker, why_not = find_built_program("plana_cooker")
-    if cooker is None:
-        sys.exit(f"{why_not}, or pass --cooker")
-    return cooker
-
-
-def cook(cooker, source, logical_key, *options):
+def cook(source, logical_key, *options):
+    cooker = ["cargo", "run", "--quiet", "--release", "-p", "plana_cooker", "--"]
     subprocess.run(
-        [cooker, "--input", source, "--output", ROOT / "content" / "cooked", "--prefix", logical_key, "--json"]
+        [*cooker, "--input", source, "--output", ROOT / "content" / "cooked", "--prefix", logical_key, "--json"]
         + list(options),
+        cwd=ROOT,
         check=True,
         stdout=subprocess.DEVNULL,
     )

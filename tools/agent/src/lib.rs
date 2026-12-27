@@ -33,5 +33,5 @@ pub mod world_editor;
 
 pub use claim::{EngineClaim, HeldEngine};
 pub use edit_source::EditSource;
-pub use editor_commands::EditorCommands;
+pub use editor_commands::{EditorCommands, FrameTool};
 pub use engine_handle::EngineHandle;

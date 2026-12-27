@@ -690,6 +690,17 @@ fn a_field_of_many_lines_starts_new_ones_and_moves_between_them() {
 }
 
 #[test]
+fn up_and_down_leave_the_one_line_of_a_field() {
+    let mut field = Field::edited();
+    field.typed("7");
+    field.press(UiEditKey::Up);
+    assert_eq!(field.last_edit().0, UiTextEdit::Above);
+    field.press(UiEditKey::Down);
+    assert_eq!(field.last_edit().0, UiTextEdit::Below);
+    assert_eq!(field.text(), "7");
+}
+
+#[test]
 fn a_read_only_text_can_be_selected_and_copied() {
     let mut field = Field::new();
     field.set_name("Mina");

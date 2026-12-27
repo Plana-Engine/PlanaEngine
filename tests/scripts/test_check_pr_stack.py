@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/check/check_pr_stack.py (CTest `plana_check_pr_stack_test`): in a throwaway git repository, a branch
+"""Test for scripts/check/check_pr_stack.py: in a throwaway git repository, a branch
 stacked on another pull request's branch is recognized as stacked from either side, still carries the lower pull
 request's commits after main squash-merges it, and the printed `git rebase --onto` point leaves only its own commit;
 the stack rules (base main, upper pull requests are drafts) on hand-made pull request data. Standard library and git

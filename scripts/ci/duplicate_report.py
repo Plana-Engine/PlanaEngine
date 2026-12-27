@@ -4,9 +4,9 @@
     python3 scripts/ci/duplicate_report.py                # print the report
     python3 scripts/ci/duplicate_report.py --summary FILE  # also append it as Markdown (CI: $GITHUB_STEP_SUMMARY)
 
-Needs Node.js (runs the pinned jscpd through npx). Scans engine/, games/, tools/ (C++ and .slang) and
-scripts/ (Python). tests/ is left out on purpose: repeated test setup
-is expected. jscpd's raw JSON goes to a temporary folder that is deleted afterwards.
+Needs Node.js (runs the pinned jscpd through npx). Scans engine/, games/, tools/ (Rust and Slang) and scripts/ (Python).
+Tests are left out on purpose: repeated test setup is expected. jscpd's raw JSON goes to a temporary folder that is
+deleted afterwards.
 
 A listed block is a hint, not a rule violation. Merge it only when both copies must stay identical (one rule,
 one owner function); two pieces of code that merely look alike today may be better left apart.
@@ -26,7 +26,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SCAN_DIRS = ["engine", "games", "tools", "scripts"]
 ARGS = [
     "--formats-exts",
-    "cpp:cpp,h,hpp;c:slang;python:py",
+    "rust:rs;c:slang;python:py",
+    "--ignore",
+    "**/tests/**",
     "--min-tokens",
     "50",
     "--max-lines",
@@ -72,7 +74,7 @@ def build_markdown(data: dict, elapsed_sec: float) -> str:
         "",
         f"{total['clones']} copied blocks ({total['percentage']:.2f}% of {total['lines']} lines) in "
         f"{total['sources']} files, {elapsed_sec:.1f}s. Copies across files: {len(cross)}, within one file: "
-        f"{len(same)}. tests/ is not scanned.",
+        f"{len(same)}. Tests are not scanned.",
         "",
         "Merge a block only when both copies must stay identical. This check never fails the build.",
         "",

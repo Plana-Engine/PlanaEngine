@@ -2,11 +2,11 @@
 """Downloads CC0 scanned models and materials (2K) and builds the city alley level, by day and by night, from them:
 the scene for judging the renderer on a picture close to a real game.
 
-    python scripts/content/fetch_city_alley.py  # needs a built plana_cooker, Pillow and numpy
+    python scripts/content/fetch_city_alley.py  # needs cargo, Pillow and numpy
     python scripts/content/fetch_city_alley.py --scenes-only  # after a layout edit: writes only the two scenes
     python scripts/capture/lookdev_capture.py --label alley --presets day,night \\
         --scene-dir engine://local/scenes/city_alley
-    .\\target\\release\\plana.exe --editor --maximized \\
+    target/release/plana --editor --maximized \\
         --scene engine://local/scenes/city_alley/lookdev_day.scene.json
 
 Its cameras are Shot_Wide (active in the scene), Shot_Behind, Shot_Medium, Shot_Wall and Shot_Ground. Puddles mirror the
@@ -40,7 +40,6 @@ from cc0_assets import (  # noqa: E402
     PolyHaven,
     PolyHavenModel,
     cook,
-    default_cooker,
     download_all,
     look_rotation,
     write_maps,
@@ -806,7 +805,7 @@ def build_scene(night):
     }
 
 
-def cook_wall(cooker, asset, name, dirt):
+def cook_wall(asset, name, dirt):
     """Puts LayeredSurface.slang over the scan's textures, in place of the model's own material."""
     from height_from_normal import write_color_with_height  # noqa: PLC0415  (only building the level needs numpy)
 
@@ -826,7 +825,7 @@ def cook_wall(cooker, asset, name, dirt):
         image = TEXTURES_DIRECTORY / f"{name}_color_height.png"
         relief["ReliefDepthM"] = round(write_color_with_height(image, color, normal, *WALL_RELIEF[asset, name]), 4)
         albedo_key = f"{TEXTURES_KEY}/{image.stem}"
-        cook(cooker, image, albedo_key, "--compress-textures")
+        cook(image, albedo_key, "--compress-textures")
     path = MODELS_DIRECTORY / asset / f"{name}.material.json"
     write_canonical(
         path,
@@ -845,10 +844,10 @@ def cook_wall(cooker, asset, name, dirt):
             **relief,
         },
     )
-    cook(cooker, path, f"{model_key}/mat_{index}")
+    cook(path, f"{model_key}/mat_{index}")
 
 
-def cook_content(cooker):
+def cook_content():
     import city_alley_road  # noqa: PLC0415  (only building the level needs numpy)
     import city_alley_stains  # noqa: PLC0415
     from material_library_maps import write_layer_noise  # noqa: PLC0415
@@ -857,7 +856,7 @@ def cook_content(cooker):
         print(f"[fetch_city_alley] building {asset}")
         directory = MODELS_DIRECTORY / asset
         write_readme(asset, model, directory)
-        cook(cooker, write_model(asset, directory), f"engine://models/{asset}", "--compress-textures")
+        cook(write_model(asset, directory), f"engine://models/{asset}", "--compress-textures")
 
     print("[fetch_city_alley] building city_alley_kit")
     directory = MODELS_DIRECTORY / "city_alley_kit"
@@ -866,31 +865,30 @@ def cook_content(cooker):
         write_readme(source.asset, source, directory / name)
         orm_file = write_maps(source, DOWNLOADS, directory / name)
         texture_sets[name] = [f"{name}/{file}" for file in ("base_color.jpg", "normal.jpg", orm_file)]
-    cook(cooker, kit.write_kit(directory, texture_sets), "engine://models/city_alley_kit", "--compress-textures")
+    cook(kit.write_kit(directory, texture_sets), "engine://models/city_alley_kit", "--compress-textures")
     asphalt_height = DOWNLOADS / PINS[ASPHALT_SCAN.asset]["height"][0]
     for name, path in city_alley_road.write_images(TEXTURES_DIRECTORY, asphalt_height).items():
-        cook(cooker, path, f"{TEXTURES_KEY}/{name}", "--compress-textures")
+        cook(path, f"{TEXTURES_KEY}/{name}", "--compress-textures")
     for name, path in city_alley_stains.write_images(TEXTURES_DIRECTORY).items():
-        cook(cooker, path, f"{TEXTURES_KEY}/{name}")
+        cook(path, f"{TEXTURES_KEY}/{name}")
     noise = TEXTURES_DIRECTORY / "layer_noise.png"
     write_layer_noise(noise)
-    cook(cooker, noise, f"{TEXTURES_KEY}/layer_noise")
+    cook(noise, f"{TEXTURES_KEY}/layer_noise")
     for (asset, name), dirt in WALL_DIRT.items():
-        cook_wall(cooker, asset, name, dirt)
+        cook_wall(asset, name, dirt)
 
     write_readme(OUTDOOR_SKY.asset, OUTDOOR_SKY, LOCAL_CONTENT / "skies" / OUTDOOR_SKY.asset)
-    cook(cooker, DOWNLOADS / OUTDOOR_SKY.downloads()[0][0], f"engine://skies/{OUTDOOR_SKY.asset}")
+    cook(DOWNLOADS / OUTDOOR_SKY.downloads()[0][0], f"engine://skies/{OUTDOOR_SKY.asset}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--cooker", type=pathlib.Path, help="plana_cooker executable (default: the newest built one)")
     parser.add_argument("--scenes-only", action="store_true", help="write the scenes, keep the cooked models")
     args = parser.parse_args()
 
     download_all([*MODELS.values(), *GROUND_MATERIALS.values(), ASPHALT_SCAN, OUTDOOR_SKY], DOWNLOADS)
     if not args.scenes_only:
-        cook_content(args.cooker or default_cooker())
+        cook_content()
     SCENES_DIRECTORY.mkdir(parents=True, exist_ok=True)
     for night in (False, True):
         path = SCENES_DIRECTORY / f"lookdev_{'night' if night else 'day'}.scene.json"
