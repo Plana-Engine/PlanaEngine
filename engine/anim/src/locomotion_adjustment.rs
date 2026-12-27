@@ -6,7 +6,7 @@ use std::f32::consts::{E, LN_2};
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{Mat3, Quat, Vec2, Vec3, WorldPosition, mix, slerp_shortest, smoothstep};
 
-use crate::inertialization::{damp_spring, decay_spring};
+use crate::inertialization::{damp_spring, decay_spring, share_left};
 use crate::pose::{
     JointTransform, PoseEdit, bind_model_rotation, parent_model_rotation, safe_inverse_scale,
     turn_joint,
@@ -198,17 +198,6 @@ pub struct LocomotionJoints {
     pub legs: [Option<Leg>; 2],
 }
 
-/// What the clips of this tick say about the gait.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct LocomotionPoseOutput {
-    pub clip_speed_mps: f32,
-    pub clip_direction: Vec2,
-    pub uses_clip_contacts: bool,
-    pub clip_contacts: [bool; 2],
-    pub pose_jump_count: u32,
-    pub plays_recorded_gait: bool,
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct LocomotionFrame {
     /// Less the way the ground carried the entity, as is every world position kept in [`LocomotionAdjustmentState`]: a
@@ -390,11 +379,6 @@ fn settle_height_rate(progress: f32, lift_fraction: f32) -> f32 {
     } else {
         -smooth_ramp_rate((1.0 - progress) / lift_fraction) / lift_fraction
     }
-}
-
-/// The share of an old value that is left after some time.
-fn share_left(delta_sec: f32, half_life_sec: f32) -> f32 {
-    (-delta_sec / half_life_sec).exp2()
 }
 
 fn level_offset(to: WorldPosition, from: WorldPosition) -> Vec3 {

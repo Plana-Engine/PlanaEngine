@@ -1,4 +1,4 @@
-use plana_core::math::Mat4;
+use plana_core::math::{Mat4, Vec2};
 
 use crate::mmd_rig_solver::MmdSolveScratch;
 use crate::pose::{JointCapsule, JointTransform};
@@ -12,6 +12,7 @@ pub struct WorkerScratch {
     pub pose_d: Vec<JointTransform>,
     pub model_matrices: Vec<Mat4>,
     pub bone_mask: Vec<f32>,
+    pub blend_velocities: Vec<Vec2>,
     pub blend_weights: Vec<f32>,
     pub joint_half_life_sec: Vec<f32>,
     pub mmd: MmdSolveScratch,

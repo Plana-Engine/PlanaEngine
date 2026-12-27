@@ -4,7 +4,7 @@ use plana_asset::humanoid::ExpressionPreset;
 use plana_core::math::{Mat3, Mat4, Quat, Vec2, Vec3, mix, normalize_or_identity};
 use plana_core::string_id::StringId;
 
-use crate::clip_channels::clip_time_sec;
+use crate::clip_channels::{clip_time_sec, precise_loop_time_sec};
 use crate::clips::ClipRef;
 use crate::components::{AnimationNotifyMessage, Posture};
 use crate::evaluation::{Player, RootMotionSpan, WorkItem};
@@ -12,13 +12,15 @@ use crate::graph::upper_body_mask;
 use crate::inertialization::PoseChange;
 use crate::locomotion_adjustment::LocomotionAdjustmentState;
 use crate::locomotion_pose::{
-    advance_motion_matching, begin_motion_jump_inertialization, blend_land_pose,
-    choose_moving_state_clip, jumps_between_motions, land_clip_starts_to_fade,
-    match_phase_to_shown_pose, plays_state_clip, predict_trajectory, sample_graph_pose,
-    state_start_sec, update_steady_gait_blend, update_turn_around,
+    blend_land_pose, choose_moving_state_clip, land_clip_starts_to_fade, match_phase_to_shown_pose,
+    plays_state_clip, sample_graph_pose, state_start_sec, update_steady_gait_blend,
 };
 use crate::mmd_rig_solver::{sample_mmd_ik_enabled, solve_mmd_rig};
 use crate::motion::{MotionRoot, RootHistory, TrajectoryState};
+use crate::motion_matching_pose::{
+    advance_motion_matching, begin_motion_jump_inertialization, jumps_between_motions,
+    predict_trajectory,
+};
 use crate::pose::{compute_model_matrices, compute_skinning_matrices};
 use crate::pose_adjustment::{
     apply_locomotion_adjustments, apply_look_at_and_hand_ik, apply_upper_body_layer,
@@ -28,15 +30,16 @@ use crate::runtime::{AnimatorRuntime, Landing};
 use crate::sampling::{accumulate_morph_weight, sample_morph_weights, write_bind_pose};
 use crate::scratch::WorkerScratch;
 use crate::spring_bone::{SpringBoneStep, SwungPose};
+use crate::turn_around_pose::update_turn_around;
 
 pub fn evaluate(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     begin(item, scratch);
-    predict_trajectory(item, scratch);
+    predict_trajectory(item);
     if item.animated_pose {
         advance_motion_matching(item, scratch);
         pose_from_clips(item, scratch);
-        apply_locomotion_adjustments(item, scratch);
-        apply_look_at_and_hand_ik(item, scratch);
+        apply_locomotion_adjustments(item);
+        apply_look_at_and_hand_ik(item);
         let mesh_run = &mut *item.mesh_run;
         compute_skinning_matrices(
             &item.bound.skeleton,
@@ -132,7 +135,7 @@ fn advance_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         let looping = item.graph().filter(|graph| graph.state.looping);
         if let Some(clip) = looping.and_then(|graph| graph.state_clip.clip.as_ref()) {
             item.run.state_local_time_sec =
-                keep_loop_time_precise(item.run.state_local_time_sec, clip.duration_sec);
+                precise_loop_time_sec(item.run.state_local_time_sec, clip.duration_sec);
         }
     }
     use_moving_state_clip(item);
@@ -154,17 +157,6 @@ fn advance_state(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     item.animated_pose = item.run.active_state != Posture::Ragdoll;
 }
 
-/// A looping clip shows the same pose a whole number of clip lengths earlier, where an f32 still holds each tick
-/// exactly.
-fn keep_loop_time_precise(time_sec: f32, clip_duration_sec: f32) -> f32 {
-    const MAX_PRECISE_SEC: f32 = 3600.0;
-    if time_sec.abs() > MAX_PRECISE_SEC && clip_duration_sec > 0.0 {
-        time_sec % clip_duration_sec
-    } else {
-        time_sec
-    }
-}
-
 /// The clip that plays at the animator's own time. A graph plays the clip of a standing character at it; its other
 /// clips follow other clocks.
 fn loop_of_current_time_sec(item: &WorkItem) -> Option<f32> {
@@ -184,7 +176,7 @@ fn advance_clocks(item: &mut WorkItem) {
     item.previous_time_sec = run.current_time_sec;
     run.current_time_sec += item.playback_delta_sec;
     if let Some(loop_sec) = loop_sec {
-        let precise_sec = keep_loop_time_precise(run.current_time_sec, loop_sec);
+        let precise_sec = precise_loop_time_sec(run.current_time_sec, loop_sec);
         item.previous_time_sec += precise_sec - run.current_time_sec;
         run.current_time_sec = precise_sec;
     }
@@ -260,7 +252,7 @@ fn pose_from_clips(item: &mut WorkItem, scratch: &mut WorkerScratch) {
         }
     };
     if let Some(span) = &root_motion {
-        extract_root_motion(item, span, scratch);
+        extract_root_motion(item, scratch, span);
     }
     if item.playback_delta_sec > 0.0 {
         finish_action(item);
