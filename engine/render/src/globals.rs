@@ -2,12 +2,13 @@
 
 use std::f32::consts::FRAC_1_PI;
 
-use plana_core::math::{Mat4, Vec2, Vec3, WorldPosition};
+use plana_core::math::{Mat4, Vec2, Vec3, WorldPosition, safe_normalize};
 
 use crate::camera::{Camera, Projection};
 use crate::clouds::clouds_of;
 use crate::gpu_types::{GpuSceneGlobals, SKY_TABLE_LIGHT, ScreenShape, columns};
 use crate::passes::sky_light::SkyLight;
+use crate::passes::taa;
 use crate::scene::RenderScene;
 use crate::settings::{AntiAliasingMode, WORLD_PATTERN_PERIOD_M};
 use crate::shadow_cascades::ShadowCascades;
@@ -20,6 +21,7 @@ pub struct PreviousView {
 }
 
 /// The view that a frame draws.
+#[derive(Clone, Copy)]
 pub struct FrameView {
     pub camera: Camera,
     pub size: (u32, u32),
@@ -36,6 +38,33 @@ pub struct FrameView {
 }
 
 impl FrameView {
+    /// `last` is the view of the frame before, which this one goes on from.
+    pub fn new(scene: &RenderScene, size: (u32, u32), last: Option<&Self>) -> Self {
+        let mut camera = scene.camera;
+        camera.aspect_ratio = size.0 as f32 / size.1 as f32;
+        let view_projection = camera.camera_relative_view_projection();
+        let post = &scene.post_process;
+        let temporal_frame = last.map_or(0, |last| last.temporal_frame.wrapping_add(1));
+        let is_seen_from_a_place = matches!(camera.projection, Projection::Perspective { .. });
+        Self {
+            camera,
+            size,
+            to_sun: safe_normalize(scene.direction_to_sun, Vec3::UP),
+            view_projection,
+            jitter_ndc: if post.anti_aliasing == AntiAliasingMode::Taa {
+                taa::jitter_ndc(temporal_frame, size)
+            } else {
+                Vec2::ZERO
+            },
+            temporal_frame,
+            previous: PreviousView {
+                camera: last.map_or(camera, |last| last.camera).world_origin,
+                view_projection: last.map_or(view_projection, |last| last.view_projection),
+            },
+            shows_air: is_seen_from_a_place && !post.visualization_mode.shows_values(),
+        }
+    }
+
     pub fn inverse_size(&self) -> [f32; 2] {
         let (width, height) = self.size;
         [1.0 / width as f32, 1.0 / height as f32]
