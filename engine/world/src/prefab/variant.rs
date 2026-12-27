@@ -13,7 +13,7 @@ use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::uuid::Uuid;
 use plana_platform::files::Files;
 
@@ -28,10 +28,9 @@ pub(super) struct WholePrefab {
     pub bases: Vec<PrefabPath>,
 }
 
-#[derive(Default)]
 struct VariantEntity {
-    uuid: String,
-    name: String,
+    uuid: Option<String>,
+    name: Option<String>,
     components: Json,
     removed_components: Vec<String>,
 }
@@ -53,53 +52,49 @@ pub fn make_empty_variant(base: &PrefabPath) -> Json {
     json_object! { "SchemaVersion": SCHEMA_VERSION, "BasePrefab": base.as_str(), "Entities": Json::array() }
 }
 
+impl VariantEntity {
+    fn read(entry: &JsonObjectReader) -> Result<Self> {
+        let given = |text: &String| !text.is_empty();
+        let entity = Self {
+            uuid: entry.get("Uuid")?.filter(given),
+            name: entry.get("Name")?.filter(given),
+            components: entry
+                .find("Components")
+                .cloned()
+                .unwrap_or_else(Json::object),
+            removed_components: entry.get_or_default("RemovedComponents")?,
+        };
+        if !entity.components.is_object() {
+            return Err(entry.error("Components", "must be an object"));
+        }
+        if entity.uuid.is_none() && entity.name.is_none() {
+            return Err(entry.error(
+                "Name",
+                "is missing: an entry names the entity of the base prefab that it changes",
+            ));
+        }
+        Ok(entity)
+    }
+}
+
 impl VariantFile {
     fn read(file: &Json) -> Result<Self> {
-        let mut schema_version = 0;
-        let mut base = PrefabPath::default();
-        let mut scene_name = String::new();
-        let mut required_game_module = String::new();
-        let mut entities = Vec::new();
-        let mut removed_entities = Vec::new();
-        let mut root = JsonObjectReader::new(file, "prefab");
-        root.read_required("SchemaVersion", &mut schema_version);
-        root.read_required(BASE_PREFAB, &mut base);
-        root.read("SceneName", &mut scene_name);
-        root.read("RequiredGameModule", &mut required_game_module);
-        if !root.has("Entities") {
-            root.fail("Entities", "is required");
-        }
-        root.read_array("Entities", |entry| {
-            let mut entity = VariantEntity {
-                components: Json::object(),
-                ..VariantEntity::default()
-            };
-            entry.read("Uuid", &mut entity.uuid);
-            entry.read("Name", &mut entity.name);
-            if let Some(components) = entry.find("Components") {
-                entity.components = components.clone();
+        read_object(file, "prefab", |root| {
+            let schema_version = root.required("SchemaVersion")?;
+            let base = root.required(BASE_PREFAB)?;
+            let scene_name = root.get_or_default("SceneName")?;
+            let required_game_module = root.get_or_default("RequiredGameModule")?;
+            if !root.has("Entities") {
+                return Err(root.error("Entities", "is required"));
             }
-            entry.read("RemovedComponents", &mut entity.removed_components);
-            if !entity.components.is_object() {
-                entry.fail("Components", "must be an object");
-            }
-            if entity.uuid.is_empty() && entity.name.is_empty() {
-                entry.fail(
-                    "Name",
-                    "is missing: an entry names the entity of the base prefab that it changes",
-                );
-            }
-            entities.push(entity);
-        });
-        root.read("RemovedEntities", &mut removed_entities);
-        root.finish()?;
-        Ok(Self {
-            schema_version,
-            base,
-            scene_name,
-            required_game_module,
-            entities,
-            removed_entities,
+            Ok(Self {
+                schema_version,
+                base,
+                scene_name,
+                required_game_module,
+                entities: root.array("Entities", VariantEntity::read)?,
+                removed_entities: root.get_or_default("RemovedEntities")?,
+            })
         })
     }
 }
@@ -153,8 +148,8 @@ impl<'a> EntityLookup<'a> {
 
 /// A field is replaced as a whole, also a list or an object, as `entity_patch` does.
 fn change_entity(entry: &mut Json, change: &VariantEntity) -> Result<()> {
-    if !change.name.is_empty() {
-        entry.set("Name", &change.name);
+    if let Some(name) = &change.name {
+        entry.set("Name", name);
     }
     let name = entry.str_or("Name", "").to_owned();
     let components = entry.entry("Components");
@@ -192,18 +187,18 @@ fn make_added_entity(
         bail!(
             "entity '{}' matches no single entity of the base prefab '{}' (it has {}); to change one, use its name, or \
              its uuid when names repeat; a new part needs a ChildOf parent",
-            if added.name.is_empty() {
-                &added.uuid
-            } else {
-                &added.name
-            },
+            added
+                .name
+                .as_ref()
+                .or(added.uuid.as_ref())
+                .map_or("", String::as_str),
             base_path.as_str(),
             base.names
         );
     }
-    let mut entry = json_object! { "Name": &added.name, "Components": added.components.clone() };
-    if !added.uuid.is_empty() {
-        entry.set("Uuid", &added.uuid);
+    let mut entry = json_object! { "Name": added.name.as_deref().unwrap_or_default(), "Components": added.components.clone() };
+    if let Some(uuid) = &added.uuid {
+        entry.set("Uuid", uuid);
     }
     Ok(entry)
 }
@@ -233,10 +228,10 @@ fn apply_variant(source: &World, base: &Json, variant: &VariantFile) -> Result<J
     let mut whole_entries = entries(base).to_vec();
     let mut changed = BTreeSet::new();
     for change in &variant.entities {
-        let uuid = if change.uuid.is_empty() {
-            lookup.find_by_name(&change.name)
-        } else {
-            Uuid::parse(&change.uuid)
+        let uuid = match (&change.uuid, &change.name) {
+            (Some(uuid), _) => Uuid::parse(uuid),
+            (None, Some(name)) => lookup.find_by_name(name),
+            (None, None) => None,
         };
         let known = |entry: &&mut Json| uuid.is_some() && uuid_of_entry(entry) == uuid;
         match whole_entries.iter_mut().find(known) {

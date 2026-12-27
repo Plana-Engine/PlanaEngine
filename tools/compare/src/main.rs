@@ -58,6 +58,13 @@ fn done(result: Result<()>) -> Json {
 fn value(result: Result<impl Into<Json>>) -> Json {
     result.map_or_else(fail, Into::into)
 }
+/// The text that C++ returns: empty when no rule is broken.
+fn rule_errors(checked: Result<()>) -> Json {
+    checked
+        .err()
+        .map_or_else(String::new, |error| error.message)
+        .into()
+}
 fn filter(op: &Json) -> FieldFilter {
     match op.str_or("filter", "") {
         "Saved" => FieldFilter::Saved,
@@ -326,9 +333,9 @@ impl Driver {
             "check_parent" => {
                 done(world.check_parent(entity, Uuid::parse(op.str_or("parent", "")).unwrap_or_default()))
             }
-            "rules" => world.find_all_rule_errors().into(),
-            "recheck" => world.recheck_rules().into(),
-            "rule_errors" => world.find_rule_errors(alive, op.get("components"), &texts(op.get("names"))).into(),
+            "rules" => rule_errors(world.check_all_rules()),
+            "recheck" => rule_errors(world.recheck_rules()),
+            "rule_errors" => rule_errors(world.check_rules_after(alive, op.get("components"), &texts(op.get("names")))),
             "build_prefab" => value(authoring::build_prefab_from_entities(world, entity)),
             "copy" => value(authoring::copy_entities(&self.world, &self.many(op.get("roots"))).inspect(|copied| {
                 self.clip = copied.clone();

@@ -6,7 +6,7 @@ use super::{MAX_PARENT_DEPTH, World};
 use crate::components::ChildOf;
 use crate::entity::EntityId;
 use plana_core::bail;
-use plana_core::error::Result;
+use plana_core::error::{Error, Result};
 use plana_core::json::Json;
 use plana_core::uuid::Uuid;
 
@@ -17,6 +17,14 @@ fn join_to(text: &mut String, separator: &str, addition: &str) {
     text.push_str(addition);
 }
 
+fn fail_with(errors: String) -> Result<()> {
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::invalid(errors))
+    }
+}
+
 impl World {
     pub(super) fn component_names(&self, entity: EntityId) -> BTreeSet<&'static str> {
         self.pools_of(entity)
@@ -25,8 +33,8 @@ impl World {
             .collect()
     }
 
-    /// What is wrong with an entity that holds these components; empty when nothing is.
-    pub(super) fn check_rules(&self, held: &BTreeSet<&str>) -> String {
+    /// Whether an entity may hold these components.
+    pub(super) fn check_rules(&self, held: &BTreeSet<&str>) -> Result<()> {
         let mut missing = String::new();
         let mut conflicts = BTreeSet::new();
         for &name in held {
@@ -65,16 +73,16 @@ impl World {
             );
             join_to(&mut errors, "; ", &conflict);
         }
-        errors
+        fail_with(errors)
     }
 
     /// The same for a living entity, or a new one, once `added` came and `removed` went.
-    pub fn find_rule_errors(
+    pub fn check_rules_after(
         &self,
         entity: Option<EntityId>,
         added: &Json,
         removed: &[String],
-    ) -> String {
+    ) -> Result<()> {
         let mut held: BTreeSet<&str> = entity
             .map(|entity| self.component_names(entity))
             .unwrap_or_default();
@@ -83,11 +91,11 @@ impl World {
         self.check_rules(&held)
     }
 
-    pub fn find_all_rule_errors(&self) -> String {
+    /// The failure names every entity that breaks a rule, one per line.
+    pub fn check_all_rules(&self) -> Result<()> {
         let mut report = String::new();
         for entity in self.entities.all() {
-            let errors = self.check_rules(&self.component_names(entity));
-            if !errors.is_empty() {
+            if let Err(errors) = self.check_rules(&self.component_names(entity)) {
                 let uuid = self.entities.uuid(entity).unwrap_or_default();
                 join_to(
                     &mut report,
@@ -96,21 +104,21 @@ impl World {
                 );
             }
         }
-        report
+        fail_with(report)
     }
 
-    /// The same, but empty when no component was added or removed since the last call.
-    pub fn recheck_rules(&mut self) -> String {
+    /// The same, but fine when no component was added or removed since the last call.
+    pub fn recheck_rules(&mut self) -> Result<()> {
         let revisions: Vec<_> = self
             .pools
             .iter()
             .map(super::super::pool::AnyPool::membership_revision)
             .collect();
         if revisions == self.checked_revisions {
-            return String::new();
+            return Ok(());
         }
         self.checked_revisions = revisions;
-        self.find_all_rule_errors()
+        self.check_all_rules()
     }
 
     /// The first component of the entity that only works without a parent.
