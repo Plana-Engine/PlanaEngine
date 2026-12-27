@@ -1799,6 +1799,8 @@ dependencies = [
 name = "plana_compare"
 version = "0.1.0"
 dependencies = [
+ "first_person_sample",
+ "horror_sample",
  "log",
  "plana_ai",
  "plana_anim",
@@ -1820,6 +1822,7 @@ dependencies = [
  "plana_weather",
  "plana_world",
  "png",
+ "third_person_sample",
 ]
 
 [[package]]
@@ -1827,6 +1830,7 @@ name = "plana_cooker"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "half",
  "image",
  "log",
  "maudio",
