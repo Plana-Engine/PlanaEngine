@@ -1,5 +1,5 @@
 # The signature of a release's manifest.json, which the launcher checks before it reads the manifest
-# (tools/launcher/src/ReleaseSignature.cpp). Dot-source this file; it works in Windows PowerShell 5.1 and in PowerShell 7.
+# (tools/launcher/src/signature.rs). Dot-source this file; it works in Windows PowerShell 5.1 and in PowerShell 7.
 
 # Base64 of a BCRYPT_ECCPUBLIC_BLOB. The launcher is built with it.
 $ReleasePublicKeyFile = Join-Path $PSScriptRoot "..\..\tools\launcher\release_public_key.txt"

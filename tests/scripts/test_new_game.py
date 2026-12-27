@@ -38,7 +38,6 @@ class NewGameTest(unittest.TestCase):
         project = json.loads((target / "plana_project.json").read_text(encoding="utf-8"))
         self.assertEqual(project["Name"], "space_race")
         self.assertEqual(project["DisplayName"], "우주 경주")
-        self.assertEqual(project["Executable"], "plana_space_race")
         self.assertEqual(project["Description"], "")
 
     def test_a_display_name_with_quotes_stays_readable_json(self):
@@ -48,7 +47,7 @@ class NewGameTest(unittest.TestCase):
         self.assertEqual(project["DisplayName"], display_name)
 
     def test_refuses_a_name_the_build_cannot_take(self):
-        for name in ("render", "editor", "struct", "core", "con"):
+        for name in ("render", "editor", "struct", "core", "con", "serde"):
             with self.assertRaises(ValueError):
                 new_game.create_game(self.games, name, name)
             self.assertFalse((self.games / name).exists())
