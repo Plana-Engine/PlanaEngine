@@ -9,7 +9,7 @@ use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
 
-use crate::assets::{GpuAssets, SlotFinder};
+use crate::assets::{GpuAssetCounts, GpuAssets, SlotFinder};
 use crate::camera::Projection;
 use crate::decals::Decals;
 use crate::draw_lists::{CasterKind, DrawList, Moment, SurfaceKind};
@@ -854,6 +854,10 @@ impl Renderer {
     /// The last frame left something out that is still loading, or that has to wait for a later frame.
     pub fn has_assets_left(&self) -> bool {
         self.assets.has_assets_left()
+    }
+
+    pub fn asset_counts(&self) -> GpuAssetCounts {
+        self.assets.counts()
     }
 
     /// `free_unused_assets` frees what no frame draws from here on.

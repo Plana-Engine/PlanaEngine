@@ -11,7 +11,7 @@ use plana_platform::file_system::{FileSystem, user_data_folder};
 use plana_platform::platform::Platform;
 use plana_render::camera::Camera as RenderCamera;
 use plana_render::scene::RenderScene;
-use plana_render::{Picture, Renderer};
+use plana_render::{GpuAssetCounts, Picture, Renderer};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, WindowSurface, find_shader_compiler};
 
@@ -104,6 +104,18 @@ impl Runtime {
         self.graphics.is_some()
     }
 
+    /// `None` without a renderer.
+    pub fn gpu_asset_counts(&self) -> Option<GpuAssetCounts> {
+        let graphics = self.graphics.as_ref()?;
+        Some(graphics.renderer.asset_counts())
+    }
+
+    /// Whether there is a last picture.
+    pub(super) fn has_drawn(&self) -> bool {
+        let graphics = self.graphics.as_ref();
+        graphics.is_some_and(|graphics| graphics.pictures > 0)
+    }
+
     /// Width and height in pixels. Both are 0 while the window is minimized.
     fn picture_size(&self) -> (u32, u32) {
         (self.platform.window_width(), self.platform.window_height())
@@ -138,6 +150,9 @@ impl Runtime {
     }
 
     pub(super) fn draw_frame(&mut self) -> Result<()> {
+        if self.graphics.is_none() {
+            return Ok(());
+        }
         let scene = self
             .world
             .service_mut::<RenderExtractor>()
@@ -161,6 +176,15 @@ impl Runtime {
             self.free_assets_of_last_scene();
         }
         self.give_picture_to_recording()
+    }
+
+    /// Over nothing, for a loading screen.
+    pub(super) fn draw_ui_alone(&mut self) -> Result<()> {
+        if self.graphics.is_none() || self.is_minimized() {
+            return Ok(());
+        }
+        self.draw_and_show(RenderScene::default())
+            .or_else(|error| self.reopen_graphics(error))
     }
 
     fn draw_and_show(&mut self, scene: RenderScene) -> Result<()> {

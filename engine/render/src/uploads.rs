@@ -12,11 +12,14 @@ pub struct UploadBudget {
     frame_bytes: usize,
     /// Something that this frame needs is still loading, or has to wait for the next frame.
     pub has_assets_left: bool,
+    /// In all frames.
+    pub upload_count: u64,
 }
 
 impl UploadBudget {
     pub fn begin_frame(&mut self) {
-        *self = Self::default();
+        self.frame_bytes = 0;
+        self.has_assets_left = false;
     }
 }
 
@@ -73,6 +76,7 @@ impl Uploads<'_> {
         let fits = budget.frame_bytes == 0 || budget.frame_bytes + bytes <= MOST_BYTES_PER_FRAME;
         if fits || self.urgency == Urgency::Now {
             budget.frame_bytes += bytes;
+            budget.upload_count += 1;
             return true;
         }
         budget.has_assets_left = true;

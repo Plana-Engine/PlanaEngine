@@ -4,6 +4,7 @@
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 
+use plana_cooker::gltf_cook::{GltfCookOptions, cook_gltf_file};
 use plana_core::asset_path::PrefabPath;
 use plana_core::json::Json;
 use plana_core::json_object;
@@ -186,6 +187,19 @@ fn write_content(root: &Path) {
     );
     let spark = placed(6, "Spark", 0.0);
     write(root, "prefabs/spark.prefab.json", &file(5, vec![spark]));
+}
+
+pub fn engine_content() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+}
+/// Cooks a model of the engine's content into this game.
+pub fn cook_model(game: &Path, name: &str, key: &str) {
+    let options = GltfCookOptions {
+        key: key.to_owned(),
+        ..GltfCookOptions::default()
+    };
+    let source = engine_content().join(format!("models/{name}/{name}.gltf"));
+    cook_gltf_file(&source, &game.join("cooked"), &options).unwrap();
 }
 
 /// The files of one player: content, saves and settings.

@@ -2043,6 +2043,7 @@ dependencies = [
  "plana_anim",
  "plana_asset",
  "plana_audio",
+ "plana_cooker",
  "plana_core",
  "plana_derive",
  "plana_gameplay",

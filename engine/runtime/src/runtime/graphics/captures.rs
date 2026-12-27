@@ -120,7 +120,7 @@ impl Runtime {
         }
     }
 
-    pub(super) fn give_picture_to_recording(&mut self) -> Result<()> {
+    pub(in super::super) fn give_picture_to_recording(&mut self) -> Result<()> {
         if self.frame_recording.is_none() {
             return Ok(());
         }

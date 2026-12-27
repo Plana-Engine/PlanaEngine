@@ -19,7 +19,7 @@ use crate::arena::{ArenaGame, Disk, Play};
 const SIZE: (u32, u32) = (320, 180);
 
 /// `None` on a machine that cannot draw.
-fn open(disk: Disk, mode: PlatformMode) -> Option<Play> {
+pub fn open(disk: Disk, mode: PlatformMode) -> Option<Play> {
     if find_shader_compiler().is_none() {
         println!("SKIP: the Slang compiler is not here");
         return None;

@@ -46,6 +46,7 @@ impl Runtime {
             tick_sec * pace.slow_motion
         };
 
+        self.begin_first_tick();
         self.begin_multiplayer_tick();
         let mut inputs = self.read_player_inputs(frame, span, is_first_of_frame);
         let catching_up = self.replay.is_catching_up();
@@ -92,7 +93,8 @@ impl Runtime {
             delta_sec: delta_sec_shown as f32,
             speed,
             real_time: is_one(speed) && is_one(pace.fast_forward) && !catching_up,
-            deterministic: span.deterministic,
+            // The first tick poses what it spawns, so it waits for the animations of those.
+            deterministic: span.deterministic || self.is_scene_loading(span),
             pause: if shows_preview {
                 TimePause::SequencePreview
             } else if paused_by_game {

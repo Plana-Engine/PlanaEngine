@@ -44,14 +44,20 @@ fn box_mesh() -> Mesh {
 }
 
 impl Play {
+    /// Nothing is drawn before the first tick.
     pub fn draw_frame(&mut self) -> RenderScene {
-        self.extractor().request(FrameRequest {
-            history: HistoryUse::Record,
-            wait_for_assets: true,
-            ..FrameRequest::default()
-        });
-        self.frames(1);
-        self.extractor().take_scene().unwrap()
+        const FRAMES_PER_TICK: usize = 3;
+        let mut frame = || {
+            self.extractor().request(FrameRequest {
+                history: HistoryUse::Record,
+                wait_for_assets: true,
+                ..FrameRequest::default()
+            });
+            self.frames(1);
+            self.extractor().take_scene()
+        };
+        let drawn = (0..FRAMES_PER_TICK).find_map(|_| frame());
+        drawn.expect("a frame is drawn once a tick has run")
     }
     fn extractor(&mut self) -> &mut RenderExtractor {
         self.world.service_mut().unwrap()

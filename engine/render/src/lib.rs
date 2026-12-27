@@ -37,6 +37,7 @@ mod transparent_order;
 mod ui_textures;
 mod uploads;
 
+pub use assets::GpuAssetCounts;
 pub use passes::occlusion_culling::OcclusionCounts;
 pub use renderer::{Picture, Renderer};
 pub use ui_textures::SCENE_PICTURE;

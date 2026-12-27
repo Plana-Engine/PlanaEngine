@@ -29,6 +29,7 @@ use plana_world::draw_pose::DrawnCamera;
 use plana_world::world::World;
 
 use super::Runtime;
+use super::frame::FrameSpan;
 use super::graphics::{LETTERS, UiImages, UiTextures};
 use super::input::InputOwner;
 use super::ui_text_input::{add_text_input, text_input_state};
@@ -280,11 +281,11 @@ impl Runtime {
     }
 
     /// Takes out of the input what the UI used.
-    pub(super) fn give_input_to_ui(&mut self, input: &mut InputFrame) {
+    pub(super) fn give_input_to_ui(&mut self, input: &mut InputFrame, span: FrameSpan) {
         self.ui.return_keys(input);
         // Clicks into a paused play would wait and all act when it goes on.
         let waits = self.simulation.paused && !input.injected && !input.for_game;
-        if waits || self.input_is_for_tools(input) || self.viewer_camera().enabled {
+        if waits || self.keeps_input_from_game(input, span) || self.viewer_camera().enabled {
             self.ui.drop_input(&mut self.platform);
             return;
         }

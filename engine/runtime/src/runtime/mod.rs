@@ -13,6 +13,7 @@ mod restart;
 mod restore_save;
 mod saves;
 mod scene_files;
+mod scene_loading;
 mod scenes;
 mod sequence_preview;
 mod speaker;
@@ -69,6 +70,7 @@ use self::material_edits::MaterialEdits;
 use self::multiplayer::MultiplayerGame;
 use self::particle_edits::ParticleEdits;
 use self::replay::{InputRecorder, Replay, RewindTimeline};
+use self::scene_loading::LoadingScene;
 use self::scenes::{OpenScene, PlayStart};
 use self::sequence_preview::PreviewState;
 use self::ui::GameUi;
@@ -91,6 +93,7 @@ pub use self::replay::{
     RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
 };
 pub use self::scene_files::{SavedScene, UnsavedScene};
+pub use self::scene_loading::{SceneLoadProgress, SceneStage};
 pub use self::scenes::StoppedPlay;
 pub use self::sequence_preview::SequencePreview;
 pub use self::ui::GameViewArea;
@@ -148,6 +151,7 @@ pub struct Runtime {
     simulation: Simulation,
     input: InputReader,
     scene: OpenScene,
+    loading: LoadingScene,
     particle_edits: ParticleEdits,
     material_edits: MaterialEdits,
     /// The save game or Fast Restart the scene was loaded with.
@@ -208,6 +212,7 @@ impl Runtime {
         let platform = Platform::new(config.platform.clone()).context("platform")?;
         let ui = GameUi::new(&config.ui, &files, &assets, &world, &platform).context("UI")?;
         let graphics = Graphics::start(&config, &files, &platform)?;
+        let loading = LoadingScene::new(files.clone(), assets.clone());
         let default_persons = LocalPersons::of_owner(DEFAULT_PERSON);
         let mut runtime = Self {
             platform,
@@ -230,6 +235,7 @@ impl Runtime {
             systems,
             input: InputReader::default(),
             scene: OpenScene::default(),
+            loading,
             particle_edits: ParticleEdits::default(),
             material_edits: MaterialEdits::default(),
             loaded_save: None,

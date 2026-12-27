@@ -114,11 +114,17 @@ impl Runtime {
             latest_tick: self.simulation.tick,
             scene_started: self.simulation.started,
         });
-        self.put_input_into_drawn_camera(&input, span, ticks.alpha);
-        self.request_drawn_frame(span);
-        self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
-        self.update_ui(span.sec);
-        self.draw_frame()?;
+        if self.holds_picture(span) {
+            self.run_loading_frame(span)?;
+        } else {
+            self.close_loading_screen();
+            self.put_input_into_drawn_camera(&input, span, ticks.alpha);
+            self.request_drawn_frame(span);
+            self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
+            self.update_ui(span.sec);
+            self.draw_frame()?;
+            self.note_picture_shown(span);
+        }
 
         self.stats.frames += 1;
         if self.stats.frames > self.config.timing_warmup_frames {
@@ -192,6 +198,12 @@ impl Runtime {
     }
 
     fn run_ticks(&mut self, input: &mut InputFrame, span: FrameSpan) -> Result<TicksRun> {
+        if self.holds_ticks(span) {
+            return Ok(TicksRun {
+                alpha: 1.0,
+                game_sec: 0.0,
+            });
+        }
         let speed = self.simulation.play_speed;
         let pace = TickPace {
             fast_forward: match self.replay.running() {
@@ -216,6 +228,9 @@ impl Runtime {
             last_tick_sec = self.run_tick(input, span, pace, tick == 0)?;
             self.times.add_tick(ms_since(started));
             game_sec += last_tick_sec;
+            if self.holds_ticks(span) {
+                break;
+            }
         }
         self.finish_replay_if_done();
 

@@ -23,10 +23,8 @@ add_library(plana_runtime STATIC
     src/ParticleEffectEdits.cpp
     src/RuntimeReplay.cpp
     src/RuntimeScene.cpp
-    src/RuntimeSceneLoading.cpp
     src/RuntimeSystems.cpp
     src/RuntimeSequence.cpp
-    src/SceneAssets.cpp
     src/SequenceFormat.cpp
     src/RuntimeStartup.cpp
     src/RuntimeTuning.cpp

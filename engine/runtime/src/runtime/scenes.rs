@@ -215,6 +215,7 @@ impl Runtime {
         if closed.path != self.scene.path {
             self.unwatch_closed_scene(closed.path_or_empty());
         }
+        self.loading.start_over();
         self.watch_open_scene();
         self.move_viewer_camera_to_open_scene();
         self.set_scene_edits(SceneEditSet::default());

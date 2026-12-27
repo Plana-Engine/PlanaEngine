@@ -130,7 +130,7 @@ impl Runtime {
         let mut input = self.platform.take_game_input(devices);
         self.input.device = resolve_input_device(&input, self.input.device);
         self.update_input_prompts();
-        self.give_input_to_ui(&mut input);
+        self.give_input_to_ui(&mut input, span);
         if self.viewer_camera().enabled {
             self.take_viewer_input(&mut input, devices, span);
         } else {
@@ -140,14 +140,18 @@ impl Runtime {
         input
     }
 
-    /// Whether the game gets nothing of this frame.
     pub(super) fn input_is_for_tools(&self, frame: &InputFrame) -> bool {
         self.input.owner == InputOwner::Tools && !frame.for_game
     }
 
+    /// The game gets nothing of this frame.
+    pub(super) fn keeps_input_from_game(&self, frame: &InputFrame, span: FrameSpan) -> bool {
+        self.input_is_for_tools(frame) || (self.is_scene_loading(span) && !frame.for_game)
+    }
+
     fn take_player_input(&mut self, input: &mut InputFrame, span: FrameSpan) {
-        let is_for_tools = self.input_is_for_tools(input);
-        if is_for_tools {
+        let is_kept = self.keeps_input_from_game(input, span);
+        if is_kept {
             input.clear_controls();
             self.input.forget_waiting();
         }
@@ -155,8 +159,8 @@ impl Runtime {
         self.hide_keys_of_ui(input);
         self.world.update_active_camera();
         let turns_camera = input.injected || self.platform.is_mouse_locked();
-        self.input.waiting.add(input, turns_camera && !is_for_tools);
-        if !is_for_tools {
+        self.input.waiting.add(input, turns_camera && !is_kept);
+        if !is_kept {
             self.fly_in_frame(input, span);
         }
     }
