@@ -36,22 +36,22 @@ fn every_screen_file_of_the_engine_and_the_games_fits_the_components() {
     let names = register_types(&mut world);
     for path in files {
         let screen = Json::parse(&std::fs::read(&path).unwrap()).unwrap();
-        for entity in screen.get("Entities").elements() {
-            let mut components = entity.get("Components").clone();
+        for entity in screen["Entities"].elements() {
+            let mut components = entity["Components"].clone();
             for name in components.members().keys() {
                 assert!(names.contains(&name.as_str()), "{}: {name}", path.display());
             }
             // These name entities, which only the loader of the screen turns into references.
             components.remove("ChildOf");
             if components.contains("Splitter") {
-                components.entry("Splitter").remove("Target");
+                components["Splitter"].remove("Target");
             }
             let checked = world.check_components_json(None, &components, FieldFilter::Saved);
             assert!(
                 checked.is_ok(),
                 "{}: {}: {checked:?}",
                 path.display(),
-                entity.get("Name").to_compact_text()
+                entity["Name"].to_compact_text()
             );
         }
     }

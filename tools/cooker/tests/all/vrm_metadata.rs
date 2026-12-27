@@ -167,9 +167,9 @@ fn raw_gltf_json_comes_from_text_or_a_glb_or_the_reason_it_cannot() {
         bytes
     };
     let text = extract_raw_gltf_json(br#"{"asset": {}}"#).unwrap();
-    assert!(text.get("asset").is_object());
+    assert!(text["asset"].is_object());
     let binary = extract_raw_gltf_json(&glb(13, r#"{"asset": {}}"#)).unwrap();
-    assert!(binary.get("asset").is_object());
+    assert!(binary["asset"].is_object());
 
     let folder = ContentFolder::new();
     let missing = folder.try_cook_model(&folder.path("none.gltf"), "engine://models/none");

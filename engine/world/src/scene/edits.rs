@@ -61,7 +61,7 @@ impl EntityEdits {
     /// The name that the edits give the entity.
     pub fn new_name(&self) -> Option<&str> {
         if self.is_spawned() {
-            self.spawned_entry.get("Name").as_str()
+            self.spawned_entry["Name"].as_str()
         } else {
             self.name.as_deref()
         }
@@ -88,7 +88,7 @@ impl EntityEdits {
         // No record is older than any.
         let is_newer = |key: &str| other.recorded_at.get(key) > mine_at.get(key);
         let take = |values: &mut Json, name: &str, value: &Json, key: &str| {
-            let differs = values.find(name).is_some_and(|mine| mine != value);
+            let differs = values.get(name).is_some_and(|mine| mine != value);
             if !values.contains(name) || (differs && is_newer(key)) {
                 values.set(name, value.clone());
             }
@@ -289,7 +289,7 @@ impl SceneEditSet {
             edits.changed_fields.remove(component);
             edits.recorded_at.insert(component.to_owned(), now);
             if edits.is_spawned()
-                && let Some(components) = edits.spawned_entry.find_mut("Components")
+                && let Some(components) = edits.spawned_entry.get_mut("Components")
             {
                 components.remove(component);
                 // The entry of a prefab instance lists only what the scene owns, so the prefab file must hear of
@@ -354,7 +354,7 @@ impl SceneEditSet {
                 // Without a field it is a component that was added with its defaults.
                 keep_known(component, fields) && !(had_fields && fields.members().is_empty())
             });
-            if let Some(components) = edits.spawned_entry.find_mut("Components") {
+            if let Some(components) = edits.spawned_entry.get_mut("Components") {
                 components
                     .members_mut()
                     .retain(|name, fields| keep_known(name, fields));
@@ -382,20 +382,20 @@ impl SceneEditSet {
             return;
         }
         let whole = saved.entity_to_json(in_file, FieldFilter::Saved);
-        let components = whole.get("Components");
+        let components = &whole["Components"];
         edits
             .name
-            .take_if(|name| whole.get("Name").as_str() == Some(name));
+            .take_if(|name| whole["Name"].as_str() == Some(name));
         edits
             .removed_components
             .retain(|component| components.contains(component));
         edits.changed_fields.retain(|component, fields| {
-            let Some(before) = components.find(component) else {
+            let Some(before) = components.get(component) else {
                 return true;
             };
             fields
                 .members_mut()
-                .retain(|field, value| before.find(field) != Some(value));
+                .retain(|field, value| before.get(field) != Some(value));
             !fields.is_empty()
         });
         if edits.is_empty() {
@@ -449,7 +449,7 @@ impl SceneEditSet {
     /// of what the file still keeps under an entity they delete.
     pub fn collect_with_save_dependencies(&self, scene: &Json, picked: &[Uuid]) -> Vec<Uuid> {
         let mut file_children = BTreeMap::<Uuid, Vec<Uuid>>::new();
-        for entry in scene.get("Entities").elements() {
+        for entry in scene["Entities"].elements() {
             if let (Some(uuid), Some(parent)) = (uuid_of_entry(entry), parent_of_entry(entry)) {
                 file_children.entry(parent).or_default().push(uuid);
             }
@@ -489,10 +489,10 @@ impl SceneEditSet {
 
     /// Returns the edited entities that the file does not have; their edits were left out.
     pub fn apply_to(&self, scene: &mut Json) -> Vec<Uuid> {
-        if !scene.get("Entities").is_array() {
+        if !scene["Entities"].is_array() {
             scene.set("Entities", Json::array());
         }
-        let Some(Json::Array(entries)) = scene.find_mut("Entities") else {
+        let Some(Json::Array(entries)) = scene.get_mut("Entities") else {
             return Vec::new();
         };
         let mut skipped = Vec::new();
@@ -518,12 +518,7 @@ impl SceneEditSet {
 
     pub fn inspect(&self) -> Json {
         let describe = |(uuid, edits): (&Uuid, &EntityEdits)| {
-            let spawned = edits
-                .spawned_entry
-                .get("Components")
-                .members()
-                .keys()
-                .cloned();
+            let spawned = edits.spawned_entry["Components"].members().keys().cloned();
             let changed = edits.changed_fields.iter().flat_map(|(component, fields)| {
                 fields
                     .members()
@@ -662,7 +657,7 @@ impl RecordedEdits {
         if edits.is_spawned() {
             edits.spawned_entry = self.header;
         } else {
-            edits.name = self.header.get("Name").as_str().map(str::to_owned);
+            edits.name = self.header["Name"].as_str().map(str::to_owned);
         }
         Some((uuid, edits))
     }

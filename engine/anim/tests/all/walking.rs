@@ -267,7 +267,7 @@ fn names_that_the_graph_lacks_are_reported_once_and_an_override_clip_plays() {
     let world = &mannequin.stage.world;
     let engine: &AnimationEngine = world.service().unwrap();
     let shown = engine.inspect_entity(world, entity);
-    assert_eq!(shown.get("ActiveClip").as_str(), Some(clip.as_str()));
+    assert_eq!(shown["ActiveClip"].as_str(), Some(clip.as_str()));
 }
 
 #[test]

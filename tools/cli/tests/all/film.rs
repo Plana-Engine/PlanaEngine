@@ -64,10 +64,10 @@ fn a_film_has_every_frame_and_its_sound() {
 
     let told = std::fs::read(movie.join("movie.json")).unwrap();
     let told = Json::parse(&told).unwrap();
-    assert_eq!(told.get("FrameCount").as_u64(), Some(3));
-    assert_eq!(told.get("FrameRate").as_f64(), Some(30.0));
-    assert_eq!(told.get("AudioFrameCount").as_u64(), Some(48_000 / 10));
-    let first = told.get("CaptureMetadata").get("Frame");
+    assert_eq!(told["FrameCount"].as_u64(), Some(3));
+    assert_eq!(told["FrameRate"].as_f64(), Some(30.0));
+    assert_eq!(told["AudioFrameCount"].as_u64(), Some(48_000 / 10));
+    let first = &told["CaptureMetadata"]["Frame"];
     assert_eq!(
         first.as_u64(),
         Some(3),

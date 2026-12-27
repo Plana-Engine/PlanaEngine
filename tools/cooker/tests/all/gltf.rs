@@ -171,7 +171,7 @@ fn textures_with_the_same_texels_are_one_cooked_file_and_the_same_in_every_cook(
         assert_eq!(summary.textures, 2);
         let manifest = folder.manifest();
         let file_of = |texture: &str| {
-            let asset = manifest.get("Assets").get(texture);
+            let asset = &manifest["Assets"][texture];
             asset.str_or("CookedPath", "").to_owned()
         };
         let first = file_of("game://twins.gltf/tex_0_albedo");

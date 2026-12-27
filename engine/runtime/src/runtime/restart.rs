@@ -136,7 +136,7 @@ impl Runtime {
         dropped.extend(self.restore_material_looks(&run.unsaved_materials));
         for request in run.waiting_requests.elements() {
             let name = request.str_or("Request", "");
-            if let Err(error) = self.world.send_request_json(name, request.get("Fields")) {
+            if let Err(error) = self.world.send_request_json(name, &request["Fields"]) {
                 dropped.push(format!("request {name}: {}", error.message));
             }
         }

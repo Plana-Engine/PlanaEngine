@@ -52,7 +52,7 @@ impl EffectRows<'_, '_> {
             return;
         };
         for field in &section.fields {
-            let written = values.get(field.info.key);
+            let written = &values[field.info.key];
             let mut add = |shape, own_path: Vec<String>| {
                 let value = FieldValue {
                     owner: self.owner(path),
@@ -118,9 +118,9 @@ impl EffectRows<'_, '_> {
         {
             self.add_values(&["Emitters", name, "Spawn"]);
         }
-        self.add_modules(name, "Init", emitter.get("Init"));
-        self.add_modules(name, "Update", emitter.get("Update"));
-        let render = emitter.get("Render");
+        self.add_modules(name, "Init", &emitter["Init"]);
+        self.add_modules(name, "Update", &emitter["Update"]);
+        let render = &emitter["Render"];
         let label = format!("Render: {}", render.str_or("Type", ""));
         if self.rows.add_group(format!("{name}/render"), label, false) {
             self.add_values(&["Emitters", name, "Render"]);

@@ -590,7 +590,7 @@ fn make_size_entry() -> Json {
         } else {
             r#""Node": {"Width": "100px", "Height": "60px", "OverflowX": "Scroll"}, "ChildOf": {"Parent": "row"}"#
         };
-        let entities = screen.entry("Entities");
+        let entities = &mut screen["Entities"];
         entities.push(json(&format!(
             r#"{{"Name": "{name}", "Components": {{{place}, "Panel": {{}}, "Button": {{"Style": "text_input"}},
                 "TextInput": {{"Style": "text_input"}}, "ScrollPosition": {{}},

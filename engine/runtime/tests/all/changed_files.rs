@@ -98,7 +98,7 @@ fn start_with_placed_lamp() -> Play {
     write(&disk.game(), "prefabs/lamp.prefab.json", &lamp(1.0));
     let mut scene = arena_with("Post", 5.0);
     let placed = json_object! { "Prefab": json_object! { "Path": LAMP } };
-    let Some(Json::Array(entities)) = scene.find_mut("Entities") else {
+    let Some(Json::Array(entities)) = scene.get_mut("Entities") else {
         unreachable!("the scene has entities");
     };
     entities.push(entity(30, "PlacedLamp", placed));
@@ -113,7 +113,7 @@ fn a_changed_scene_file_and_tuning_file_reach_the_running_game() {
     assert_eq!(files_reloaded_in_a_frame(&mut play), 0);
 
     let mut changed = arena_with("Lantern", 6.0);
-    if let Some(Json::Array(entities)) = changed.find_mut("Entities") {
+    if let Some(Json::Array(entities)) = changed.get_mut("Entities") {
         entities.push(entity(9, "Added", json_object! { "Transform": at(1.0) }));
     }
     write_scene(&play, &changed);
@@ -142,7 +142,7 @@ fn a_changed_tuning_file_keeps_the_unsaved_values() {
     let mut play = Play::on(disk, |config| config.hot_reload = true);
     let stagger = |play: &Play| {
         let params = play.world.tuning_to_json("hero", FieldFilter::Saved);
-        params.get("StaggerMps").as_f64().unwrap()
+        params["StaggerMps"].as_f64().unwrap()
     };
     play.set_speed(9.0);
     let file = json_object! {
@@ -440,13 +440,13 @@ fn a_prefab_opens_by_itself_and_is_saved_as_one() {
     assert!(error.message.contains("has the wrong name"), "{error}");
     play.save_scene(LAMP).unwrap();
     assert!(play.scene_edits().is_empty());
-    assert_eq!(read(&play, LAMP).get("Entities").elements().len(), 2);
+    assert_eq!(read(&play, LAMP)["Entities"].elements().len(), 2);
 
     // Two roots are no prefab.
     let mut two_roots = lamp(2.0);
-    let entities = two_roots.find_mut("Entities");
+    let entities = two_roots.get_mut("Entities");
     if let Some(Json::Array(entities)) = entities {
-        let components = entities[1].find_mut("Components").unwrap();
+        let components = entities[1].get_mut("Components").unwrap();
         components.remove("ChildOf");
     }
     write_lamp(&play, &two_roots);
@@ -480,10 +480,7 @@ fn an_open_variant_shows_the_parts_of_its_base_and_saves_what_differs() {
     edit_bulb_x(&mut play, 3.0);
     play.save_scene(TALL_LAMP).unwrap();
     let expected = variant_of_lamp(Some(3.0));
-    assert_eq!(
-        read(&play, TALL_LAMP).get("Entities"),
-        expected.get("Entities")
-    );
+    assert_eq!(&read(&play, TALL_LAMP)["Entities"], &expected["Entities"]);
     write_lamp(&play, &lamp(4.0));
     assert_eq!(files_reloaded_in_a_frame(&mut play), 1);
     assert_eq!(bulb_x(&play), 3.0);

@@ -42,11 +42,11 @@ fn an_entity_replaced_under_its_own_uuid_takes_over_the_file_entry() {
             edits.apply_to(&mut scene),
             [] as [plana_core::uuid::Uuid; 0]
         );
-        let entries = scene.get("Entities").elements();
+        let entries = scene["Entities"].elements();
         assert_eq!(entries.len(), usize::from(!removed));
         if let [entry] = entries {
             assert_eq!(entry.str_or("Uuid", ""), statue.to_string());
-            assert_ne!(*entry, *statue_scene(statue).get("Entities").at(0));
+            assert_ne!(*entry, statue_scene(statue)["Entities"][0]);
         }
     }
 }
@@ -62,7 +62,7 @@ fn an_entity_spawned_and_removed_before_a_save_never_reaches_the_file() {
     let before = scene.clone();
     edits.apply_to(&mut scene);
     assert_eq!(scene, before);
-    assert!(edits.is_empty() && edits.inspect().get("Entities").is_empty());
+    assert!(edits.is_empty() && edits.inspect()["Entities"].is_empty());
 }
 
 #[test]
@@ -84,17 +84,12 @@ fn a_component_removed_and_added_back_is_saved_whole() {
     );
     edits.record_fields(&world, statue, "Transform", &["scale"]);
     edits.apply_to(&mut scene);
-    let saved = scene
-        .get("Entities")
-        .at(0)
-        .get("Components")
-        .get("Transform")
-        .clone();
+    let saved = scene["Entities"][0]["Components"]["Transform"].clone();
     let live = world.entity_to_json(statue, FieldFilter::Saved);
-    let live = live.get("Components").get("Transform");
+    let live = &live["Components"]["Transform"];
     assert_eq!(
-        (saved.get("Position"), saved.get("Scale")),
-        (live.get("Position"), live.get("Scale"))
+        (&saved["Position"], &saved["Scale"]),
+        (&live["Position"], &live["Scale"])
     );
 }
 
@@ -165,20 +160,17 @@ fn save_as_prefab_writes_new_uuids_and_the_links_inside() {
     let world = tower();
     let root = world.find_by_name("Tower").unwrap();
     let prefab = build_prefab_from_entities(&world, root).unwrap();
-    let [root_entry, lens] = prefab.get("Entities").elements() else {
+    let [root_entry, lens] = prefab["Entities"].elements() else {
         panic!("two entities")
     };
     let uuid = root_entry.str_or("Uuid", "");
     assert!(root_entry.str_or("Name", "") == "Tower" && uuid != id_of(&world, root).to_string());
-    assert!(root_entry.get("Components").get("Transform").is_empty());
-    assert!(!root_entry.get("Components").contains("ChildOf"));
-    let lens = lens.get("Components");
-    assert_eq!(lens.get("ChildOf").str_or("Parent", ""), uuid);
-    assert_eq!(lens.get("DepthOfField").str_or("FocusTarget", ""), uuid);
-    assert_eq!(
-        lens.get("Transform").get("Position").at(1).as_f64(),
-        Some(3.0)
-    );
+    assert!(root_entry["Components"]["Transform"].is_empty());
+    assert!(!root_entry["Components"].contains("ChildOf"));
+    let lens = &lens["Components"];
+    assert_eq!(lens["ChildOf"].str_or("Parent", ""), uuid);
+    assert_eq!(lens["DepthOfField"].str_or("FocusTarget", ""), uuid);
+    assert_eq!(lens["Transform"]["Position"][1].as_f64(), Some(3.0));
 }
 
 #[test]
@@ -214,11 +206,7 @@ fn save_as_prefab_keeps_the_size_and_direction_of_its_root_and_not_its_place() {
     let root = world.find_by_name("Tower").unwrap();
     scale(&mut world, root, Vec3::new(2.0, 3.0, 2.0));
     let prefab = build_prefab_from_entities(&world, root).unwrap();
-    let transform = prefab
-        .get("Entities")
-        .at(0)
-        .get("Components")
-        .get("Transform");
+    let transform = &prefab["Entities"][0]["Components"]["Transform"];
     assert_eq!(*transform, parse(r#"{"Scale": [2.0, 3.0, 2.0]}"#));
 }
 
@@ -309,9 +297,9 @@ fn a_save_writes_only_the_edited_field_and_keeps_what_changed_in_the_file() {
     let text = in_file.to_canonical_text().replace("5.0", "7.0");
     in_file = parse(&text);
     assert_eq!(edits.apply_to(&mut in_file), []);
-    let entry = in_file.get("Entities").at(0);
+    let entry = &in_file["Entities"][0];
     assert_eq!(
-        *entry.get("Components").get("Transform"),
+        entry["Components"]["Transform"],
         parse(r#"{"Position": [7.0, 0.0, 0.0], "Scale": [2.0, 2.0, 2.0]}"#)
     );
 }

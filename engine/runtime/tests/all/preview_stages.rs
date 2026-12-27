@@ -61,7 +61,7 @@ fn a_prefab_is_opened_on_a_stage_that_a_save_leaves_out() {
     play.edit_x(LID, 1.5);
     play.save_scene(BOX).unwrap();
     let saved = play.files().read_json(BOX).unwrap();
-    assert_eq!(saved.get("Entities").elements().len(), 2);
+    assert_eq!(saved["Entities"].elements().len(), 2);
     assert!(play.scene_edits().is_empty());
 }
 

@@ -328,10 +328,7 @@ fn a_link_saves_the_uuid_and_finds_the_entity_again() {
     );
     let saved = world.entity_to_json(camera, FieldFilter::Saved);
     assert_eq!(
-        saved
-            .get("Components")
-            .get("DepthOfField")
-            .str_or("FocusTarget", ""),
+        saved["Components"]["DepthOfField"].str_or("FocusTarget", ""),
         id.to_string()
     );
     let other = Uuid::from_seed(77, 2);

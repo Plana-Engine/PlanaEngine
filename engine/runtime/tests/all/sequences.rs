@@ -627,7 +627,7 @@ fn play_with_cutscene(play_on_start: bool) -> Play {
         "PlayOnStart": play_on_start,
     };
     let player = json_object! { "Transform": Json::object(), "SequencePlayer": player };
-    let mut entities = scene.get("Entities").elements().to_vec();
+    let mut entities = scene["Entities"].elements().to_vec();
     entities.push(entity("ShotCamera", camera));
     entities.push(entity("Cutscene", player));
     scene.set("Entities", Json::from(entities));

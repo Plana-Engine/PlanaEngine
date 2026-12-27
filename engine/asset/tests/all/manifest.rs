@@ -59,10 +59,10 @@ fn kit_manifest() -> Json {
 }
 
 fn kit_of(manifest: &mut Json) -> &mut Json {
-    manifest.entry("Models").entry(KIT)
+    &mut manifest["Models"][KIT]
 }
 fn body_of(manifest: &mut Json) -> &mut Json {
-    kit_of(manifest).entry("Nodes").at_mut(0)
+    &mut kit_of(manifest)["Nodes"][0]
 }
 
 #[test]
@@ -111,16 +111,15 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
         ("Nodes", |all| kit_of(all).set("Nodes", 3)),
         ("Nodes", |all| kit_of(all).remove("Nodes")),
         ("CookedPath", |all| {
-            let mesh = all.entry("Assets").entry("engine://models/kit/mesh0");
+            let mesh = &mut all["Assets"]["engine://models/kit/mesh0"];
             mesh.set("CookedPath", 7);
         }),
         ("CookedPath", |all| {
             let kind_only = json_object! {"Kind": "Mesh"};
-            all.entry("Assets")
-                .set("engine://models/kit/mesh2", kind_only);
+            all["Assets"].set("engine://models/kit/mesh2", kind_only);
         }),
         ("models/kit", |all| {
-            all.entry("Assets").set("models/kit", "cooked/kit.passet");
+            all["Assets"].set("models/kit", "cooked/kit.passet");
         }),
     ];
     for (named, change) in changes {

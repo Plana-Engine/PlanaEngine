@@ -205,12 +205,12 @@ fn layout_follows_despawns_and_new_parents() {
     );
     test.update();
     assert_eq!(test.placed(second).position_pixels.y, 100.0);
-    assert_eq!(test.ui.inspect().get("LayoutNodes").as_u64(), Some(4));
+    assert_eq!(test.ui.inspect()["LayoutNodes"].as_u64(), Some(4));
 
     test.world().despawn(first);
     test.update();
     assert_eq!(test.placed(second).position_pixels.y, 0.0);
-    assert_eq!(test.ui.inspect().get("LayoutNodes").as_u64(), Some(3));
+    assert_eq!(test.ui.inspect()["LayoutNodes"].as_u64(), Some(3));
 
     test.move_into(second, panel);
     test.update();
@@ -222,7 +222,7 @@ fn layout_follows_despawns_and_new_parents() {
 
     test.world().despawn(root);
     test.update();
-    assert_eq!(test.ui.inspect().get("LayoutNodes").as_u64(), Some(1));
+    assert_eq!(test.ui.inspect()["LayoutNodes"].as_u64(), Some(1));
 }
 
 #[test]
@@ -281,9 +281,9 @@ fn the_clock_advances_every_frame_and_inspect_reports_the_ui() {
     assert_eq!(time.frame, 2);
     assert!((time.elapsed_sec - 2.0 / 60.0).abs() < 1e-9);
     let report = test.ui.inspect();
-    assert_eq!(report.get("Frame").as_u64(), Some(2));
-    assert_eq!(report.get("ScaleFactor").as_f64(), Some(1.0));
-    assert!(report.get("Systems").is_object());
+    assert_eq!(report["Frame"].as_u64(), Some(2));
+    assert_eq!(report["ScaleFactor"].as_f64(), Some(1.0));
+    assert!(report["Systems"].is_object());
 }
 
 #[test]

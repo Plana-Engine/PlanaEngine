@@ -33,7 +33,7 @@ fn a_swapped_game_goes_on_as_if_nothing_happened() {
 
     // The recording begins at the swap and holds everything it needs.
     let recording = play.build_replay().unwrap();
-    assert_eq!(recording.get("TickCount").as_u64(), Some(50));
+    assert_eq!(recording["TickCount"].as_u64(), Some(50));
     play.start_replay(&recording, None).unwrap();
     play.watch();
     assert_eq!(play.matches_recording(), Some(true));

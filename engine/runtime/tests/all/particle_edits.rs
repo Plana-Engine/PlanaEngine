@@ -226,9 +226,7 @@ fn a_save_writes_the_file_and_the_effect_plays_on() {
     let render_key = play.playing().states[0].render_key;
     play.save_scene(SPARKS).unwrap();
     let in_file = play.sparks_in_file();
-    let rate = in_file.get("Emitters").elements()[0]
-        .get("Spawn")
-        .get("RatePerSec");
+    let rate = &in_file["Emitters"].elements()[0]["Spawn"]["RatePerSec"];
     assert_eq!(rate.as_f64(), Some(120.0));
     play.frames(3);
     assert_eq!(play.playing().states[0].render_key, render_key);
@@ -290,7 +288,7 @@ fn chosen_emitters_are_shown_alone_without_a_change_to_the_effect() {
     let effect = play.read_effect(SPARKS).unwrap();
     assert_eq!(effect.hidden_emitters, sparks);
     assert!(!effect.is_unsaved);
-    assert_eq!(effect.root.get("Emitters").elements().len(), 2);
+    assert_eq!(effect.root["Emitters"].elements().len(), 2);
     let refused = play.hide_emitters(SPARKS, &["fog".to_owned()]).unwrap_err();
     assert!(refused.message.contains("fog"));
 

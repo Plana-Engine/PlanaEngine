@@ -104,7 +104,7 @@ impl PlayerSettings {
         let mut sound = self.sound.to_json(FieldFilter::All);
         sound
             .members_mut()
-            .retain(|key, value| defaults.find(key) != Some(value));
+            .retain(|key, value| defaults.get(key) != Some(value));
         if !sound.is_empty() {
             root.set("Sound", sound);
         }

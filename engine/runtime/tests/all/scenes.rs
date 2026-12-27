@@ -64,8 +64,8 @@ fn the_report_says_when_a_scene_needs_another_game() {
         play.load_scene(path).unwrap();
         assert_eq!(play.world.required_game_module.as_deref(), needed);
         let game = play.inspect_part("game").unwrap();
-        assert_eq!(game.get("SceneRequired").as_str(), needed);
-        assert_eq!(game.get("SceneMismatch").as_bool(), Some(is_missing));
+        assert_eq!(game["SceneRequired"].as_str(), needed);
+        assert_eq!(game["SceneMismatch"].as_bool(), Some(is_missing));
     }
 }
 
@@ -112,7 +112,7 @@ fn a_game_has_tuning_files_of_its_own() {
     let mut play = Play::on(disk, |_| {});
     assert_eq!(play.speed(), 5.0);
     let render = play.world.tuning_to_json("render", FieldFilter::Saved);
-    assert_eq!(render.get("MaxDecals").as_i64(), Some(7));
+    assert_eq!(render["MaxDecals"].as_i64(), Some(7));
     // A context of the game replaces the engine's of the same name and leaves the others.
     let bindings = play.world.tuning::<InputBindingsParams>();
     let default = &bindings.contexts[&StringId::new("Default")];
