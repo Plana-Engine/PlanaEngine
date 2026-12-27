@@ -1,0 +1,327 @@
+//! The rows of every menu, and the list of all commands to search in.
+
+use plana_core::string_id::StringId;
+use plana_ui::resources::UiRequestedAction;
+
+use crate::commands::{can_run_command, run_command};
+use crate::content_kind::describe_file_name;
+use crate::context::{EditorContext, EditorTask};
+use crate::dialogs::{DialogChoice, LoadScene, SavePath};
+use crate::panels::Panels;
+use crate::shell_view::{EditorMenuItem, EditorShell};
+use crate::shortcuts::{SHORTCUTS, ShortcutCommand};
+
+pub(crate) struct MenuRow {
+    item: EditorMenuItem,
+    run: EditorTask,
+}
+
+impl MenuRow {
+    fn new(label: &str, run: impl FnOnce(&mut EditorContext, &mut Panels) + 'static) -> Self {
+        Self {
+            item: EditorMenuItem {
+                label: StringId::new(label),
+                ..EditorMenuItem::default()
+            },
+            run: Box::new(run),
+        }
+    }
+    fn of_command(cx: &EditorContext, label: &str, command: ShortcutCommand) -> Self {
+        let mut row = Self::new(label, move |cx, panels| run_command(cx, panels, command));
+        let keys = cx.preferences.keys.find_chord(command);
+        row.item.keys = keys.map(|keys| keys.to_string()).unwrap_or_default();
+        row.item.disabled = !can_run_command(cx, command);
+        row
+    }
+    /// A line above it.
+    fn starts_group(mut self) -> Self {
+        self.item.group_start = true;
+        self
+    }
+    fn disabled(mut self, disabled: bool) -> Self {
+        self.item.disabled = disabled;
+        self
+    }
+}
+
+struct Menu {
+    /// The node of its rows in the screens.
+    list: &'static str,
+    /// String key, for the list of all commands. `None` for one that a right click opens, whose rows are elsewhere too.
+    name: Option<&'static str>,
+    shown: fn(&mut EditorShell) -> &mut Vec<EditorMenuItem>,
+    list_rows: fn(&EditorContext) -> Vec<MenuRow>,
+}
+
+const MENUS: &[Menu] = &[
+    Menu {
+        list: "file_rows",
+        name: Some("editor.menu.file"),
+        shown: |shell| &mut shell.file_menu,
+        list_rows: list_file_rows,
+    },
+    Menu {
+        list: "edit_rows",
+        name: Some("editor.menu.edit"),
+        shown: |shell| &mut shell.edit_menu,
+        list_rows: list_edit_rows,
+    },
+    Menu {
+        list: "view_rows",
+        name: Some("editor.menu.view"),
+        shown: |shell| &mut shell.view_menu,
+        list_rows: list_view_rows,
+    },
+    Menu {
+        list: "window_rows",
+        name: Some("editor.menu.window"),
+        shown: |shell| &mut shell.window_menu,
+        list_rows: list_window_rows,
+    },
+    Menu {
+        list: "help_rows",
+        name: Some("editor.menu.help"),
+        shown: |shell| &mut shell.help_menu,
+        list_rows: list_help_rows,
+    },
+    Menu {
+        list: "play_options_rows",
+        name: Some("editor.menu.play"),
+        shown: |shell| &mut shell.play_options_menu,
+        list_rows: list_play_options_rows,
+    },
+    Menu {
+        list: "selected_rows",
+        name: None,
+        shown: |shell| &mut shell.selected_menu,
+        list_rows: list_selected_rows,
+    },
+];
+
+const PAGES: [(&str, &str); 9] = [
+    ("editor.panel.outliner", "page_outliner"),
+    ("editor.panel.details", "page_details"),
+    ("editor.panel.env_mixer", "page_env_mixer"),
+    ("editor.panel.ai_chat", "page_ai_chat"),
+    ("editor.panel.content_browser", "page_content_browser"),
+    ("editor.panel.output_log", "page_output_log"),
+    ("editor.panel.changes", "page_changes"),
+    ("editor.panel.timeline", "page_timeline"),
+    ("editor.panel.profiler", "page_profiler"),
+];
+
+fn list_file_rows(cx: &EditorContext) -> Vec<MenuRow> {
+    let mut rows = vec![
+        MenuRow::new("editor.item.load_scene", |cx, _| cx.open_dialog(LoadScene)),
+        MenuRow::new("editor.item.new_scene", |cx, _| cx.make_new_scene()),
+        MenuRow::of_command(cx, "editor.item.save_scene", ShortcutCommand::SaveScene)
+            .starts_group(),
+        MenuRow::new("editor.item.save_scene_as", |cx, _| {
+            cx.open_dialog(SavePath::new(None));
+        }),
+        MenuRow::of_command(cx, "editor.item.reload_all", ShortcutCommand::ReloadAll)
+            .starts_group(),
+    ];
+    let recent = cx.recent_scenes().into_iter().enumerate();
+    rows.extend(recent.map(|(place, scene)| {
+        let text = describe_file_name(&scene).to_owned();
+        let mut row = MenuRow::new("editor.item.recent_scene", move |cx, _| {
+            cx.pick_scene(&scene);
+        });
+        row.item.text = text;
+        row.item.group_start = place == 0;
+        row
+    }));
+    rows.push(MenuRow::new("editor.item.exit", |cx, _| cx.ask_to_quit()).starts_group());
+    rows
+}
+
+fn list_selected_rows(cx: &EditorContext) -> Vec<MenuRow> {
+    let has_selected = cx.has_selected();
+    let is_prefab_open = cx.runtime().find_open_prefab_root().is_some();
+    let mut rows: Vec<_> = [
+        ("editor.item.rename", ShortcutCommand::RenameSelected),
+        ("editor.item.cut", ShortcutCommand::CutSelected),
+        ("editor.item.copy", ShortcutCommand::CopySelected),
+        ("editor.item.paste", ShortcutCommand::PasteCopied),
+        ("editor.item.duplicate", ShortcutCommand::DuplicateSelected),
+        ("editor.item.delete", ShortcutCommand::DeleteSelected),
+        (
+            "editor.item.focus_selected",
+            ShortcutCommand::FocusSelection,
+        ),
+        ("editor.item.snap_to_floor", ShortcutCommand::SnapToFloor),
+        ("editor.item.hide_selected", ShortcutCommand::ToggleHidden),
+    ]
+    .into_iter()
+    .map(|(label, command)| MenuRow::of_command(cx, label, command))
+    .collect();
+    rows.extend([
+        MenuRow::new("editor.item.add_component", |cx, panels| {
+            panels.details.ask_for_component(cx);
+        })
+        .disabled(!has_selected)
+        .starts_group(),
+        MenuRow::new("editor.item.make_prefab", |cx, _| {
+            cx.make_prefab_of_selected();
+        })
+        .disabled(!has_selected || is_prefab_open),
+        MenuRow::new("editor.item.unpack_prefab", |cx, _| cx.unpack_selected())
+            .disabled(cx.find_unpackable().is_none()),
+    ]);
+    rows
+}
+
+fn list_edit_rows(cx: &EditorContext) -> Vec<MenuRow> {
+    let mut rows = vec![
+        MenuRow::of_command(cx, "editor.item.undo", ShortcutCommand::Undo),
+        MenuRow::of_command(cx, "editor.item.redo", ShortcutCommand::Redo),
+    ];
+    let mut of_selected = list_selected_rows(cx);
+    of_selected[0].item.group_start = true;
+    rows.append(&mut of_selected);
+    rows.extend([
+        MenuRow::new("editor.item.make_prefab_variant", |cx, _| {
+            cx.make_variant_of_selected();
+        })
+        .disabled(cx.find_variant_base().is_none()),
+        MenuRow::of_command(cx, "editor.item.select_all", ShortcutCommand::SelectAll)
+            .starts_group(),
+        MenuRow::new("editor.item.deselect", |cx, _| cx.selection.clear())
+            .disabled(!cx.has_selected()),
+        MenuRow::of_command(
+            cx,
+            "editor.item.preferences",
+            ShortcutCommand::OpenPreferences,
+        )
+        .starts_group(),
+        MenuRow::of_command(
+            cx,
+            "editor.panel.project_settings",
+            ShortcutCommand::OpenProjectSettings,
+        ),
+    ]);
+    rows
+}
+
+fn list_view_rows(cx: &EditorContext) -> Vec<MenuRow> {
+    let row = |label, command| MenuRow::of_command(cx, label, command);
+    vec![
+        row("editor.item.immersive", ShortcutCommand::ToggleImmersive).starts_group(),
+        row(
+            "editor.item.view_perspective",
+            ShortcutCommand::ViewPerspective,
+        )
+        .starts_group(),
+        row("editor.item.view_top", ShortcutCommand::ViewTop),
+        row("editor.item.view_front", ShortcutCommand::ViewFront),
+        row("editor.item.view_side", ShortcutCommand::ViewSide),
+        row(
+            "editor.item.capture_viewport",
+            ShortcutCommand::CaptureViewport,
+        )
+        .starts_group(),
+        row(
+            "editor.item.record_viewport",
+            ShortcutCommand::ToggleRecording,
+        ),
+    ]
+}
+
+fn list_window_rows(cx: &EditorContext) -> Vec<MenuRow> {
+    let pages = PAGES.iter().map(|(label, page)| {
+        MenuRow::new(label, |cx, _| cx.shell.select_page(page)).disabled(!cx.shell.has_node(page))
+    });
+    let mut rows: Vec<_> = pages.collect();
+    let new_chat = MenuRow::of_command(cx, "editor.item.new_ai_chat", ShortcutCommand::NewAiChat);
+    rows.push(new_chat.starts_group());
+    rows
+}
+
+fn list_help_rows(cx: &EditorContext) -> Vec<MenuRow> {
+    vec![
+        MenuRow::of_command(cx, "editor.item.engine_help", ShortcutCommand::ShowHelp),
+        MenuRow::of_command(
+            cx,
+            "editor.item.search_commands",
+            ShortcutCommand::SearchCommands,
+        ),
+    ]
+}
+
+fn list_play_options_rows(cx: &EditorContext) -> Vec<MenuRow> {
+    let mut normal = MenuRow::new("editor.item.normal_speed", |cx, _| cx.set_play_speed(1.0));
+    normal.item.checked = cx.runtime().play_speed() == 1.0;
+    vec![
+        MenuRow::of_command(cx, "editor.item.slower", ShortcutCommand::PlaySlower),
+        MenuRow::of_command(cx, "editor.item.faster", ShortcutCommand::PlayFaster),
+        normal,
+    ]
+}
+
+/// The UI builds nothing of a closed menu, so only an open one needs its rows.
+pub(crate) fn update_menus(cx: &mut EditorContext) {
+    if !cx.shell.is_menu_open() {
+        return;
+    }
+    for menu in MENUS {
+        let items = (menu.list_rows)(cx).into_iter().map(|row| row.item);
+        *(menu.shown)(cx.shell.view()) = items.collect();
+    }
+}
+
+pub(crate) fn run_menu_row(cx: &mut EditorContext, panels: &mut Panels, asked: &UiRequestedAction) {
+    let menu = MENUS.iter().find(|menu| menu.list == asked.list.text());
+    let Some((menu, place)) = menu.zip(asked.item) else {
+        return;
+    };
+    let clicked = (menu.shown)(cx.shell.view()).get(place as usize).cloned();
+    // A list such as that of the recent scenes may have changed since it was shown.
+    let is_clicked = |row: &MenuRow| {
+        let mut shown = clicked.iter();
+        shown.any(|item| item.label == row.item.label && item.text == row.item.text)
+    };
+    let row = (menu.list_rows)(cx).into_iter().find(is_clicked);
+    if let Some(row) = row.filter(|row| !row.item.disabled) {
+        (row.run)(cx, panels);
+    }
+}
+
+pub(crate) fn list_command_choices(cx: &EditorContext) -> Vec<DialogChoice> {
+    let mut choices = Vec::new();
+    for menu in MENUS {
+        let Some(name) = menu.name else {
+            continue;
+        };
+        let name = cx.text(name);
+        for row in (menu.list_rows)(cx) {
+            if !row.item.disabled {
+                choices.push(DialogChoice {
+                    label: format!("{name}: {}", cx.shell.menu_item_text(&row.item)),
+                    detail: row.item.keys,
+                    tile: None,
+                    run: row.run,
+                });
+            }
+        }
+    }
+    // What only a button of the Main Toolbar or a key does. A menu row shows the key of its command.
+    for (place, shortcut) in SHORTCUTS.iter().enumerate() {
+        let Some(keys) = cx.preferences.keys.chord(place) else {
+            continue;
+        };
+        let keys = keys.to_string();
+        let command = shortcut.command;
+        let is_listed = choices.iter().any(|choice| choice.detail == keys);
+        if is_listed || shortcut.works_in_dialog || !can_run_command(cx, command) {
+            continue;
+        }
+        choices.push(DialogChoice {
+            label: cx.text(&shortcut.action_key()),
+            detail: keys,
+            tile: None,
+            run: Box::new(move |cx, panels| run_command(cx, panels, command)),
+        });
+    }
+    choices
+}

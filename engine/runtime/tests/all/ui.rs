@@ -95,14 +95,14 @@ impl Disk {
             "/../../content/ui/default_styles.json"
         );
         let styles = std::fs::read_to_string(styles).unwrap();
-        disk.write("engine/ui/default_styles.json", &styles);
+        disk.write("engine/ui/default_styles.json", styles);
         disk.write("game/ui/menu.ui.json", MENU_FILE);
         disk
     }
-    fn write(&self, path: &str, text: &str) {
+    pub fn write(&self, path: &str, bytes: impl AsRef<[u8]>) {
         let path = self.folder.path().join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
+        std::fs::write(path, bytes).unwrap();
     }
 }
 
@@ -267,7 +267,7 @@ fn a_changed_screen_is_shown_at_once_and_a_broken_change_is_not() {
         format!(r#"{{"SchemaVersion": 5, "Screen": "menu", "Entities": [{title}]}}"#)
     };
     let disk = Disk::with_menu();
-    disk.write("game/ui/menu.ui.json", &screen("panel"));
+    disk.write("game/ui/menu.ui.json", screen("panel"));
     let mut engine = start(&disk, |config| {
         config.hot_reload = true;
         config.ui.screen = Some(MENU.to_owned());
@@ -280,7 +280,7 @@ fn a_changed_screen_is_shown_at_once_and_a_broken_change_is_not() {
     let title = engine.ui().world().entities().find_by_uuid(uuid).unwrap();
     let style = |engine: &Runtime| engine.ui().world().expect::<Panel>(title).style;
 
-    disk.write("game/ui/menu.ui.json", &screen("button_pressed"));
+    disk.write("game/ui/menu.ui.json", screen("button_pressed"));
     engine.step_frame().unwrap();
     assert_eq!(style(&engine), StringId::new("button_pressed"));
 
@@ -302,7 +302,7 @@ fn changed_styles_and_texts_are_shown_at_once_and_broken_styles_are_not() {
         let styles = styles.join(", ");
         format!(r#"{{"Palette": {{"it": [{color}, 1]}}, "PanelStyles": {{{styles}}}}}"#)
     };
-    disk.write("engine/ui/default_styles.json", &palette("1, 1, 1", "a b"));
+    disk.write("engine/ui/default_styles.json", palette("1, 1, 1", "a b"));
     let screen = r#"{"SchemaVersion": 5, "Screen": "menu", "Entities": [
         {"Name": "a", "Components": {"Node": {}, "Panel": {"Style": "a"}}},
         {"Name": "b", "Components": {"Node": {}, "Panel": {"Style": "b"}}}]}"#;
@@ -317,11 +317,11 @@ fn changed_styles_and_texts_are_shown_at_once_and_broken_styles_are_not() {
         styles.panels[&StringId::new("a")].background.unwrap().color
     };
     let red = Vec4::new(1.0, 0.0, 0.0, 1.0);
-    disk.write("engine/ui/default_styles.json", &palette("1, 0, 0", "a b"));
+    disk.write("engine/ui/default_styles.json", palette("1, 0, 0", "a b"));
     engine.step_frame().unwrap();
     assert_eq!(color(&engine), red);
     // The open screen shows a style that is gone.
-    disk.write("engine/ui/default_styles.json", &palette("0, 0, 1", "a"));
+    disk.write("engine/ui/default_styles.json", palette("0, 0, 1", "a"));
     engine.step_frame().unwrap();
     assert_eq!(color(&engine), red);
     assert!(engine.file_problems().contains_key(STYLES));

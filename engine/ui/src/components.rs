@@ -168,6 +168,11 @@ impl NodeArea {
     pub fn max_pixels(&self) -> Vec2 {
         self.min_pixels + self.size_pixels
     }
+    pub fn contains(&self, pixels: Vec2) -> bool {
+        let is_inside = |place, start, end| (start..end).contains(&place);
+        let (min, max) = (self.min_pixels, self.max_pixels());
+        is_inside(pixels.x, min.x, max.x) && is_inside(pixels.y, min.y, max.y)
+    }
     /// `sides` are left, top, right, bottom.
     fn without(self, sides: Vec4) -> Self {
         let near = Vec2::new(sides.x, sides.y);

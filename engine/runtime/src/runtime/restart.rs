@@ -168,6 +168,7 @@ impl Runtime {
         self.game = game;
         self.particle_edits = ParticleEdits::default();
         self.prepare_world()?;
+        self.ui.follow_game(&self.world);
         let dropped = self.restore_fast_restart(saved).context("rebuilt world")?;
         // The same scenes go on, so their undo steps still fit.
         self.set_scene_edits(edits);

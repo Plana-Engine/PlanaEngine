@@ -7,6 +7,7 @@ use plana_asset::builtin_primitives::build_builtin_mesh;
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
 use plana_core::math::{Mat3, Mat4, Vec2, Vec3, Vec4, cross_triangle};
+use plana_core::string_id::StringId;
 use plana_render::scene::{ObjectShape, RenderScene, SceneObject};
 use plana_world::components::GlobalTransform;
 use plana_world::entity::EntityId;
@@ -52,11 +53,11 @@ impl LocalRay {
     }
 
     fn hit_triangles(&self, positions: &[Vec3], indices: &[u32], sides: Sides) -> Option<f32> {
-        let corners = |triangle: &[u32]| {
+        let corners = |triangle: &[u32; 3]| {
             let corner = |index: usize| positions.get(triangle[index] as usize).copied();
             Some([corner(0)?, corner(1)?, corner(2)?])
         };
-        let triangles = indices.chunks_exact(3).filter_map(corners);
+        let triangles = indices.as_chunks::<3>().0.iter().filter_map(corners);
         nearest(triangles.filter_map(|corners| self.hit_triangle(corners, sides)))
     }
 
@@ -150,7 +151,7 @@ fn hit_object(
         return None;
     }
     let ray = LocalRay::new(ray, object);
-    let material = object.material.map(|path| path.text());
+    let material = object.material.map(StringId::text);
     match object.shape {
         ObjectShape::Sea => None,
         ObjectShape::Builtin { mesh, .. } => {

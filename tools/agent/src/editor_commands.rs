@@ -10,7 +10,7 @@ use plana_core::logging::History;
 use plana_core::names::describe_unknown_name;
 use plana_core::uuid::Uuid;
 use plana_core::{bail, json_object};
-use plana_runtime::runtime::{FrameEnd, Runtime, SavedScene};
+use plana_runtime::runtime::{FrameEnd, Runtime, SavedScene, StartedFrame};
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::world::World;
 
@@ -30,6 +30,14 @@ pub enum RebuildRestart {
     GoOn,
     /// The scene starts from its file.
     Fresh,
+}
+
+/// A tool that works in every frame, also in those that a command runs. While it works, frames run without it.
+pub trait FrameTool {
+    /// Before the game takes the input.
+    fn before_ticks(&mut self, commands: &mut EditorCommands, frame: &StartedFrame);
+    /// Before the frame is shown.
+    fn before_shown(&mut self, commands: &mut EditorCommands, frame: &StartedFrame);
 }
 
 /// The running engine together with every command that edits or drives it.
@@ -53,6 +61,7 @@ pub struct EditorCommands {
     claim: EngineClaim,
     handle: EngineHandle,
     jobs: Receiver<Job>,
+    frame_tool: Option<Box<dyn FrameTool>>,
 }
 
 impl EditorCommands {
@@ -77,6 +86,7 @@ impl EditorCommands {
             claim: EngineClaim::default(),
             handle,
             jobs,
+            frame_tool: None,
         }
     }
 
@@ -249,7 +259,10 @@ impl EditorCommands {
         std::mem::take(&mut self.written_by_person)
     }
 
-    pub fn kept_edits(&mut self) -> &mut KeptEdits {
+    pub fn kept_edits(&self) -> &KeptEdits {
+        &self.kept_edits
+    }
+    pub fn kept_edits_mut(&mut self) -> &mut KeptEdits {
         &mut self.kept_edits
     }
     /// The Editor calls it every frame.
@@ -274,7 +287,23 @@ impl EditorCommands {
         if is_command_stopped || self.quit_requested {
             return Ok(FrameEnd::Quit);
         }
-        self.runtime.step_frame()
+        let Some(frame) = self.runtime.start_frame() else {
+            return Ok(FrameEnd::Quit);
+        };
+        self.with_frame_tool(|tool, commands| tool.before_ticks(commands, &frame));
+        self.runtime.play_frame(&frame)?;
+        self.with_frame_tool(|tool, commands| tool.before_shown(commands, &frame));
+        Ok(self.runtime.finish_frame(&frame))
+    }
+
+    pub fn set_frame_tool(&mut self, tool: Option<Box<dyn FrameTool>>) {
+        self.frame_tool = tool;
+    }
+    fn with_frame_tool(&mut self, work: impl FnOnce(&mut dyn FrameTool, &mut Self)) {
+        if let Some(mut tool) = self.frame_tool.take() {
+            work(&mut *tool, self);
+            self.frame_tool = Some(tool);
+        }
     }
 
     /// Plays until the player or an agent quits.

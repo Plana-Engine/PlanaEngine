@@ -76,7 +76,8 @@ fn ui_edit(edit: TextEdit) -> Option<UiEdit> {
     })
 }
 
-pub(super) fn add_text_input(platform: &Platform, text: TextInputFrame, input: &mut UiInput) {
+/// Gives a UI the text that a person typed.
+pub fn add_text_input(platform: &Platform, text: TextInputFrame, input: &mut UiInput) {
     input.composing_text.push_str(&text.composition);
     input
         .edits
@@ -87,7 +88,7 @@ pub(super) fn add_text_input(platform: &Platform, text: TextInputFrame, input: &
 }
 
 /// Where the platform shows the window of the input method.
-pub(super) fn text_input_state(used: &UiInputResult) -> TextInputState {
+pub fn text_input_state(used: &UiInputResult) -> TextInputState {
     TextInputState {
         area: used.text_area.map(|area| TextInputArea {
             min_pixels: area.min_pixels,

@@ -24,6 +24,7 @@ plana_platform.workspace = true
 plana_render.workspace = true
 plana_render_extract.workspace = true
 plana_ui.workspace = true
+plana_video.workspace = true
 plana_water.workspace = true
 plana_weather.workspace = true
 plana_world.workspace = true
@@ -31,6 +32,7 @@ rayon.workspace = true
 
 [dev-dependencies]
 horror_sample = { path = "../../games/horror_sample" }
+plana_cooker.workspace = true
 plana_derive.workspace = true
 plana_playtest.workspace = true
 tempfile.workspace = true

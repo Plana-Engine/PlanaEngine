@@ -28,6 +28,18 @@ pub struct FrameStats {
     pub frames_with_dropped_time: u64,
 }
 
+/// A frame that has its input and has not played yet.
+pub struct StartedFrame {
+    /// All that the devices did, also what the game will not get.
+    pub devices: InputFrame,
+    span: FrameSpan,
+}
+impl StartedFrame {
+    pub fn delta_sec(&self) -> f64 {
+        self.span.sec
+    }
+}
+
 /// The time of a frame, before the play speed.
 #[derive(Clone, Copy)]
 pub(super) struct FrameSpan {
@@ -51,10 +63,11 @@ struct TicksRun {
 
 impl Runtime {
     pub fn step_frame(&mut self) -> Result<FrameEnd> {
-        self.run_frame().inspect_err(|error| {
-            let (frame, tick) = (self.stats.frames, self.simulation.tick);
-            error!("Frame {frame} (tick {tick}) failed: {}", error.message);
-        })
+        let Some(frame) = self.start_frame() else {
+            return Ok(FrameEnd::Quit);
+        };
+        self.play_frame(&frame)?;
+        Ok(self.finish_frame(&frame))
     }
 
     /// Returns how many frames ran before the program was asked to quit.
@@ -73,16 +86,18 @@ impl Runtime {
         Ok(())
     }
 
-    fn run_frame(&mut self) -> Result<FrameEnd> {
+    /// The first of the three parts of `step_frame`, for a tool that works between them. `None` when the program is
+    /// to quit.
+    pub fn start_frame(&mut self) -> Option<StartedFrame> {
         if self.platform.should_quit() {
-            return Ok(FrameEnd::Quit);
+            return None;
         }
         let span = self.advance_clock();
         self.take_in_changed_files();
         let tick = self.simulation.tick;
         let devices = self.platform.poll_events(tick, span.sec as f32);
         if devices.quit_requested {
-            return Ok(FrameEnd::Quit);
+            return None;
         }
         if self.is_minimized() {
             std::thread::sleep(Duration::from_millis(8));
@@ -93,9 +108,22 @@ impl Runtime {
             self.open_speaker_again();
         }
         self.had_focus = has_focus;
+        Some(StartedFrame { devices, span })
+    }
+
+    /// Runs the ticks of the frame and what moves in every frame.
+    pub fn play_frame(&mut self, frame: &StartedFrame) -> Result<()> {
+        self.play_ticks_and_stages(frame).inspect_err(|error| {
+            let (frame, tick) = (self.stats.frames, self.simulation.tick);
+            error!("Frame {frame} (tick {tick}) failed: {}", error.message);
+        })
+    }
+
+    fn play_ticks_and_stages(&mut self, frame: &StartedFrame) -> Result<()> {
+        let span = frame.span;
         self.world.apply_commands();
         self.end_preview_before_play();
-        let mut input = self.read_frame_input(&devices);
+        let mut input = self.read_frame_input(&frame.devices);
 
         self.receive_multiplayer(span.sec);
         let ticks = self.run_ticks(&mut input, span);
@@ -114,18 +142,22 @@ impl Runtime {
         if self.simulation.ticked_since_load {
             self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
         }
-        self.update_ui(span.sec);
+        Ok(())
+    }
 
+    /// Shows what the frame played.
+    pub fn finish_frame(&mut self, frame: &StartedFrame) -> FrameEnd {
+        self.update_ui(frame.span.sec);
         self.stats.frames += 1;
         self.systems.end_timing_frame();
         if std::mem::take(&mut self.game_quits) {
             self.quit_game();
         }
-        Ok(if self.platform.should_quit() {
+        if self.platform.should_quit() {
             FrameEnd::Quit
         } else {
             FrameEnd::Continue
-        })
+        }
     }
 
     fn is_minimized(&self) -> bool {

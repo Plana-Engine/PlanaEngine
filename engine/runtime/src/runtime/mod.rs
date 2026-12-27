@@ -21,6 +21,7 @@ mod tunings;
 mod ui;
 mod ui_screens;
 mod ui_text_input;
+mod ui_videos;
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -80,7 +81,7 @@ use crate::sounds::add_sounds;
 
 pub use self::capture::CAPTURE_VERSION;
 pub use self::content_check::{ContentCheck, ContentProblem};
-pub use self::frame::{FrameEnd, FrameStats};
+pub use self::frame::{FrameEnd, FrameStats, StartedFrame};
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
     RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
@@ -88,7 +89,9 @@ pub use self::replay::{
 pub use self::scene_files::{SavedScene, UnsavedScene};
 pub use self::scenes::StoppedPlay;
 pub use self::sequence_preview::SequencePreview;
-pub use self::ui::GameViewArea;
+pub use self::ui::{GameViewArea, pointer_input, read_image};
+pub use self::ui_text_input::{add_text_input, text_input_state};
+pub use self::ui_videos::ShownPicture;
 
 pub const PLAY_SPEED: std::ops::RangeInclusive<f64> = 0.05..=4.0;
 
@@ -330,10 +333,10 @@ impl Runtime {
     pub fn game_name(&self) -> Option<&str> {
         self.game.as_ref().map(|game| game.name())
     }
-    pub fn files(&self) -> &FileSystem {
+    pub fn files(&self) -> &Arc<FileSystem> {
         &self.files
     }
-    pub fn assets(&self) -> &AssetManager {
+    pub fn assets(&self) -> &Arc<AssetManager> {
         &self.assets
     }
     pub fn platform(&mut self) -> &mut Platform {

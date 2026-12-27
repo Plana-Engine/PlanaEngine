@@ -31,6 +31,7 @@ use plana_world::world::World;
 
 use super::Runtime;
 use super::ui_text_input::{add_text_input, text_input_state};
+use super::ui_videos::UiVideos;
 use crate::config::UiConfig;
 
 /// Where in the window the game is shown, in parts of the window's size.
@@ -50,6 +51,7 @@ impl Default for GameViewArea {
 
 pub(super) struct GameUi {
     pub world: UiWorld,
+    pub videos: UiVideos,
     /// `None` while the window shows no game.
     view_area: Option<GameViewArea>,
     takes_all_input: bool,
@@ -59,7 +61,8 @@ pub(super) struct GameUi {
     taken_keys: KeySet,
 }
 
-fn read_image(assets: &AssetManager, path: &str) -> Option<UiImage> {
+/// An image of a UI, which is loaded for it.
+pub fn read_image(assets: &AssetManager, path: &str) -> Option<UiImage> {
     let lease = assets.load_now::<Texture>(path);
     let header = &lease.get()?.header;
     Some(UiImage {
@@ -72,7 +75,6 @@ fn start_ui_world(
     config: &UiConfig,
     files: &Arc<FileSystem>,
     assets: &Arc<AssetManager>,
-    game: &World,
     os_languages: &[String],
 ) -> Result<UiWorld> {
     let assets = assets.clone();
@@ -84,9 +86,6 @@ fn start_ui_world(
     if let Some(scale) = ui.world_mut().resource_mut::<UiScale>() {
         scale.reference_width_pixels = config.reference_width_pixels as f32;
         scale.reference_height_pixels = config.reference_height_pixels as f32;
-    }
-    if let Some(actions) = game.resource::<UiActionNames>() {
-        ui.set_action_names(actions.iter());
     }
     match ui.load_styles() {
         Err(problem) => error!(
@@ -124,14 +123,25 @@ impl GameUi {
         platform: &Platform,
     ) -> Result<Self> {
         let os_languages = platform.preferred_languages();
-        Ok(Self {
-            world: start_ui_world(config, files, assets, game, &os_languages)?,
+        let mut ui = Self {
+            world: start_ui_world(config, files, assets, &os_languages)?,
+            videos: UiVideos::default(),
             view_area: Some(GameViewArea::default()),
             takes_all_input: false,
             pointer_is_over_ui: false,
             edits_text: false,
             taken_keys: KeySet::default(),
-        })
+        };
+        ui.follow_game(game);
+        Ok(ui)
+    }
+
+    /// Takes the actions of a game whose world was made anew. The mixer is a new one too, so videos start again.
+    pub fn follow_game(&mut self, game: &World) {
+        if let Some(actions) = game.resource::<UiActionNames>() {
+            self.world.set_action_names(actions.iter());
+        }
+        self.videos = UiVideos::default();
     }
 
     pub fn set_text_input(&mut self, platform: &mut Platform, asked: &TextInputState) {
@@ -158,12 +168,8 @@ impl GameUi {
     }
 }
 
-fn read_ui_input(
-    bindings: &InputBindingsParams,
-    input: &InputFrame,
-    pointer_pixels: Option<Vec2>,
-) -> UiInput {
-    let pressed = |action| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action, input);
+/// What the pointer does on a UI, where it is there at all.
+pub fn pointer_input(input: &InputFrame, pointer_pixels: Option<Vec2>) -> UiInput {
     UiInput {
         pointer_pixels,
         pointer_pressed: input.was_key_pressed(KeyCode::MouseLeft),
@@ -174,13 +180,24 @@ fn read_ui_input(
         menu_pressed: input.was_key_pressed(KeyCode::MouseRight),
         focus_lost: input.focus_lost,
         wheel_steps: pointer_pixels.map_or(0.0, |_| input.scroll_delta),
+        ..UiInput::default()
+    }
+}
+
+fn read_ui_input(
+    bindings: &InputBindingsParams,
+    input: &InputFrame,
+    pointer_pixels: Option<Vec2>,
+) -> UiInput {
+    let pressed = |action| bindings.was_action_pressed(*UI_INPUT_CONTEXT, action, input);
+    UiInput {
         up_pressed: pressed(*UI_UP_ACTION),
         down_pressed: pressed(*UI_DOWN_ACTION),
         left_pressed: pressed(*UI_LEFT_ACTION),
         right_pressed: pressed(*UI_RIGHT_ACTION),
         confirm_pressed: pressed(*UI_CONFIRM_ACTION),
         cancel_pressed: pressed(*UI_CANCEL_ACTION),
-        ..UiInput::default()
+        ..pointer_input(input, pointer_pixels)
     }
 }
 
@@ -219,7 +236,7 @@ impl Runtime {
     pub fn set_game_view_area(&mut self, area: Option<GameViewArea>) {
         self.ui.view_area = area;
     }
-    fn window_size(&self) -> Vec2 {
+    pub fn window_size(&self) -> Vec2 {
         let (width, height) = (self.platform.window_width(), self.platform.window_height());
         Vec2::new(width as f32, height as f32)
     }
@@ -282,7 +299,8 @@ impl Runtime {
     pub(super) fn give_input_to_ui(&mut self, input: &mut InputFrame) {
         self.ui.return_keys(input);
         // Clicks into a paused play would wait and all act when it goes on.
-        if self.simulation.paused && !input.injected && !input.for_game {
+        let is_paused = self.simulation.paused && !input.injected;
+        if (is_paused || !self.takes_device_input()) && !input.for_game {
             self.ui.drop_input(&mut self.platform);
             return;
         }
@@ -321,7 +339,7 @@ impl Runtime {
         }
     }
 
-    fn send_ui_action(&mut self, asked: UiRequestedAction) {
+    pub(super) fn send_ui_action(&mut self, asked: UiRequestedAction) {
         // A replay sends the recorded actions itself.
         if self.replay.running().is_some() {
             return;
@@ -342,17 +360,22 @@ impl Runtime {
 
     /// A click into the game locks the mouse where the camera turns with it.
     pub(super) fn update_mouse_lock(&mut self, input: &mut InputFrame) {
-        let wants_lock =
-            wants_mouse_lock(&self.world) && !self.is_in_any_pause() && !self.ui.takes_all_input;
+        let wants_lock = wants_mouse_lock(&self.world)
+            && self.takes_device_input()
+            && !self.is_in_any_pause()
+            && !self.ui.takes_all_input;
         if self.platform.is_mouse_locked() {
             if !wants_lock {
                 self.platform.unlock_mouse();
             }
-        } else if wants_lock
+            return;
+        }
+        let is_clicked = input.was_key_pressed(KeyCode::MouseLeft);
+        let is_locked = wants_lock
             && !input.for_game
-            && input.was_key_pressed(KeyCode::MouseLeft)
-            && self.platform.lock_mouse()
-        {
+            && (is_clicked || self.locks_mouse_without_click())
+            && self.platform.lock_mouse();
+        if is_locked && is_clicked {
             input.consume_key_press(KeyCode::MouseLeft);
             self.ui.taken_keys.insert(KeyCode::MouseLeft);
         }
@@ -386,6 +409,8 @@ impl Runtime {
         };
         if let Err(problem) = self.ui.world.update(Some(&self.world), &frame) {
             error!("UI: {}", problem.message);
+            return;
         }
+        self.play_ui_videos();
     }
 }
