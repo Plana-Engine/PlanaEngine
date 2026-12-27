@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engine/ai", "engine/anim", "engine/asset", "engine/core", "engine/core/derive", "engine/navigation", "engine/physics", "engine/platform", "engine/weather", "engine/world", "tools/compare", "tools/cooker"]
+members = ["engine/ai", "engine/anim", "engine/asset", "engine/core", "engine/core/derive", "engine/navigation", "engine/physics", "engine/platform", "engine/ui", "engine/weather", "engine/world", "tools/compare", "tools/cooker"]
 exclude = ["trials"]
 
 [workspace.package]
