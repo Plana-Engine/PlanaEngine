@@ -1,8 +1,10 @@
 Input gameplay.end_player_joins
 Input gameplay.relay_ui_actions
 Input gameplay.update_save_slots
+Input runtime.mix_sounds
 Input runtime.play_sequences
     <- gameplay.end_player_joins (after in runtime.play_sequences)
+    <- runtime.mix_sounds (after in runtime.play_sequences)
     <- runtime.record_tick_start_places (after in runtime.play_sequences)
 Input runtime.record_tick_start_places
     <- water.move_seas (after in runtime.record_tick_start_places)
@@ -56,6 +58,13 @@ Animation anim.finish
     <- anim.evaluate (after in anim.finish)
 Animation render_extract.particles_step
     <- water.raise_spray (reads WaterSpraySources)
+Animation runtime.play_footsteps
+    <- anim.evaluate (reads AnimationNotifyMessage)
+Animation runtime.play_sounds
+    <- runtime.play_footsteps (takes SoundPlayRequest)
+    <- world.sync_animated_transforms (reads GlobalTransform)
+Animation runtime.play_weather_sounds
+    <- runtime.play_sounds (after in runtime.play_weather_sounds)
 Animation water.raise_spray
     <- world.sync_animated_transforms (reads GlobalTransform)
 Animation water.record_contacts
