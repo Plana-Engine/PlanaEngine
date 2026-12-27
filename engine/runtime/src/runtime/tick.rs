@@ -2,7 +2,7 @@ use log::{info, warn};
 use plana_core::error::Result;
 use plana_core::string_id::StringId;
 use plana_gameplay::game_state::{GameQuitRequest, SceneLoadRequest};
-use plana_gameplay::player::LocalPlayersRequest;
+use plana_gameplay::player::{LocalPlayersRequest, PlayerInputs};
 use plana_gameplay::save_game::{DeleteSaveRequest, LoadGameRequest, SaveGameRequest};
 use plana_gameplay::scene_loading::SceneReadyMessage;
 use plana_gameplay::ui::{CloseScreenRequest, OpenScreenRequest};
@@ -73,17 +73,28 @@ impl Runtime {
         self.world.clear_messages();
         self.write_scene_ready_if_due(delta_sec);
         self.input.put_submitted_into(&mut inputs);
+        if self.locks_player_input() {
+            inputs = PlayerInputs::default();
+        }
         self.world.set_resource(inputs);
-        let speed = played_sec / tick_sec;
+        self.stop_preview_at_end(tick_sec * pace.slow_motion);
+        let shows_preview = self.is_preview_playing();
+        let (delta_sec_shown, speed) = if shows_preview {
+            (tick_sec * pace.slow_motion, pace.slow_motion)
+        } else {
+            (delta_sec, played_sec / tick_sec)
+        };
         let is_one = |factor: f64| (factor - 1.0).abs() < 1.0e-6;
         self.world.set_resource(FixedTime {
             tick: self.simulation.tick,
             step_sec: tick_sec,
-            delta_sec: delta_sec as f32,
+            delta_sec: delta_sec_shown as f32,
             speed,
             real_time: is_one(speed) && is_one(pace.fast_forward) && !catching_up,
             deterministic: span.deterministic,
-            pause: if paused_by_game {
+            pause: if shows_preview {
+                TimePause::SequencePreview
+            } else if paused_by_game {
                 TimePause::ByGame
             } else if time_passes {
                 TimePause::None
@@ -94,6 +105,9 @@ impl Runtime {
         });
         self.run_stages(|stage| stage.rules().on_fixed_tick)?;
 
+        if let Some(preview) = &mut self.sequence_preview {
+            preview.seek_sec = None;
+        }
         self.do_what_the_tick_asked();
         frame.clear_key_changes();
         self.simulation.tick += 1;

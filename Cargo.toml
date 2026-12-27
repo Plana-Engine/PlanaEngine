@@ -4,6 +4,7 @@ members = [
     "engine/ai",
     "engine/anim",
     "engine/asset",
+    "engine/audio",
     "engine/core",
     "engine/core/derive",
     "engine/gameplay",
@@ -21,6 +22,7 @@ members = [
     "engine/weather",
     "engine/world",
     "games/first_person_sample",
+    "games/horror_sample",
     "games/third_person_sample",
     "tools/compare",
     "tools/cooker",
@@ -38,6 +40,7 @@ publish = false
 plana_ai = { path = "engine/ai" }
 plana_anim = { path = "engine/anim" }
 plana_asset = { path = "engine/asset" }
+plana_audio = { path = "engine/audio" }
 plana_core = { path = "engine/core" }
 plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }

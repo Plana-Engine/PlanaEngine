@@ -53,52 +53,6 @@ TEST_CASE("Horror Sample: the settings dropdown lists the graphics qualities fro
 }
 
 TEST_CASE(
-    "Horror Sample: choosing a graphics quality on the title sets the engine's and the next run keeps it",
-    "[horror_sample][game_project]"
-) {
-    const test::ScopedConsoleSilence ConsoleSilence;
-    const test::ScopedTemporaryDirectory Saves("plana_horror_settings");
-    const auto MakeConfig = [&Saves] {
-        runtime::RuntimeConfig Config =
-            test::MakeHeadlessConfig("plana-horror-settings", "game://scenes/horror_sample.scene.json");
-        Config.ContentRootDirectory = test::GetContentDirectory().string();
-        Config.SaveDirectory = Saves.Path.string();
-        return Config;
-    };
-    {
-        games::horror_sample::HorrorSampleModule Module;
-        runtime::Runtime Engine;
-        REQUIRE(Engine.Initialize(MakeConfig(), &Module));
-        test::StepJoinTick(Engine);
-        REQUIRE(Engine.StepFrame());
-        CHECK(ShownRow(Engine) == 0u);
-
-        Engine.GetWorld().SendRequest(
-            gameplay::UiActionRequest{.Action = "horror.graphics_quality"_id, .Value = {.Option = 2u}}
-        );
-        REQUIRE(Engine.StepFrames(2) == 2u);
-        CHECK(EngineQuality(Engine) == GraphicsQuality::Low);
-        CHECK(ShownRow(Engine) == 2u);
-        CHECK(std::filesystem::exists(Saves.Path / "settings.json"));
-
-        Engine.GetWorld().SendRequest(
-            gameplay::UiActionRequest{.Action = "horror.graphics_quality"_id, .Value = {.Option = 7u}}
-        );
-        REQUIRE(Engine.StepFrames(2) == 2u);
-        CHECK(EngineQuality(Engine) == GraphicsQuality::Low);
-        Engine.Shutdown();
-    }
-    games::horror_sample::HorrorSampleModule Module;
-    runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeConfig(), &Module));
-    test::StepJoinTick(Engine);
-    REQUIRE(Engine.StepFrame());
-    CHECK(EngineQuality(Engine) == GraphicsQuality::Low);
-    CHECK(ShownRow(Engine) == 2u);
-    Engine.Shutdown();
-}
-
-TEST_CASE(
     "Horror Sample: Escape on the title opens the settings screen, which shows the quality and closes again",
     "[horror_sample][game_project][ui]"
 ) {

@@ -106,7 +106,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::world` | ECS, `SystemScheduler`, scenes, tuning | `core`, `platform` |
 | `plana::physics` | Rapier, character controller, ragdoll | `core`, `platform`, `asset`, `world` |
 | `plana::anim` | Humanoid animation, IK, `SpringBone` | `core`, `platform`, `asset`, `world`, `weather` |
-| `plana::audio` | miniaudio offline mixing | `core`, `platform`, `asset` |
+| `plana::audio` | Mixing without a sound device, HRTF, reverb | `core`, `platform`, `asset` |
 | `plana::video` | AV1 reading and decoding | `core`, `asset` |
 | `plana::net` | Packets, connections, state replication, who is in a multiplayer game | `core`, `platform`, `world` |
 | `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
@@ -277,16 +277,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **월드 스트리밍** (예정 Stage 10): 그리드 셀 단위 비동기 로드와 HLOD입니다.
   에셋을 미리 읽는 일은 씬 로딩의 `SceneAssets`를 씁니다.
 
-### 3.4 `plana_physics`, `plana_anim`, `plana_navigation`, `plana_ai`
-- **물리**: 엔진은 컴포넌트와 요청만 받고, 장르 규칙(언제 래그돌이 되는가)은 게임에 있습니다.
-  충돌 여부는 `Collider::layer`와 `physics_layers.json`만 정하고, 센서와 `MotionKind`는 레이어를 바꾸지 않습니다.
-  AI의 시야와 소리, 소리 차단, 카메라, 발 IK가 벽과 바닥으로 보는 레이어도 같은 파일의 `IsWall`이 정합니다.
-  플레이어, AI, 네트워크 모두 `CharacterMoveInput`을 써서 캐릭터를 움직입니다(Unreal `AddMovementInput`).
-  속도를 한 번에 바꾸는 일(점프대, 밟고 튀기, 넉백)은 `CharacterLaunchRequest`로 합니다(Unreal `LaunchCharacter`).
-  시뮬레이션은 Rapier(f64)이고 기본값과 내장 기능을 그대로 씁니다.
-  기본값으로 망가지는 곳만 이유를 적고 바꿉니다.
-  캐릭터는 강체가 한 틱 움직인 뒤에 움직이므로, 올라탄 발판의 이번 틱 움직임을 그대로 따라갑니다.
-  래그돌은 팔다리마다 각도를 막는 관절과 마찰을 주는 관절을 하나씩 두고, 게임이 정한 요청으로만 시작합니다.
+### 3.4 `plana_anim`, `plana_physics`, `plana_navigation`, `plana_ai`
 - **애니메이션**: GPU·물리와 무관한 CPU 계층이라 서버에서도 같은 결과를 냅니다.
   재생은 `AnimationClipPlayer`와 `AnimationGraphPlayer` 중 하나가 정합니다.
   틱이 돌지 않은 프레임은 `Animation` 단계를 시간 0으로 돌려 편집이 바로 보입니다.
@@ -302,25 +293,37 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   샘플·영상·테스트의 사람은 `ual_mannequin` 하나이고, 클립은 모두 표준 뼈대 `mpfb2_human`에 두어 리타깃합니다.
   쿠커가 이름으로 찾지 못한 뼈는 `<모델 파일>.cook.json`(예: `hero.glb.cook.json`)의 `HumanoidBones`에 적고, 나머지(T-pose, 키, 소켓)는 늘 쿠커가 계산합니다.
   리타깃은 관절 각도를 그대로 옮기므로, 쿠커가 옷까지 포함해 몸을 캡슐(`BodyShapes`)로 재 두고 손이 그 안에 들어가면 어깨를 돌려 빼냅니다.
+- **물리**: 엔진은 컴포넌트와 요청만 받고, 장르 규칙(언제 래그돌이 되는가)은 게임에 있습니다.
+  충돌 여부는 `Collider::layer`와 `physics_layers.json`만 정하고, 센서와 `MotionKind`는 레이어를 바꾸지 않습니다.
+  AI의 시야와 소리, 소리 차단, 카메라, 발 IK가 벽과 바닥으로 보는 레이어도 같은 파일의 `IsWall`이 정합니다.
+  플레이어, AI, 네트워크 모두 `CharacterMoveInput`을 써서 캐릭터를 움직입니다(Unreal `AddMovementInput`).
+  속도를 한 번에 바꾸는 일(점프대, 밟고 튀기, 넉백)은 `CharacterLaunchRequest`로 합니다(Unreal `LaunchCharacter`).
+  시뮬레이션은 Rapier(f64)이고 기본값과 내장 기능을 그대로 씁니다.
+  기본값으로 망가지는 곳만 이유를 적고 바꿉니다.
+  캐릭터는 강체가 한 틱 움직인 뒤에 움직이므로, 올라탄 발판의 이번 틱 움직임을 그대로 따라갑니다.
+  래그돌은 팔다리마다 각도를 막는 관절과 마찰을 주는 관절을 하나씩 두고, 게임이 정한 요청으로만 시작합니다.
 - **내비게이션**: NavMesh는 정적 콜라이더로 미리 구운 타일이고, 문 같은 동적 제한은 `NavigationObstacle`로 따로 둡니다.
   Recast와 Detour를 Rust로 옮긴 `navmesh-rs`를 씁니다(`rerecast`에는 길 찾기와 장애물이 없음).
   첫 메시는 그 틱에 바로 굽고, `NavigationRebuildRequest`는 바뀐 타일만 뒤에서 구워 다음 틱에 바꿉니다.
   `NavigationAgent`는 위치를 옮기지 않고 `CharacterMoveInput`만 채웁니다.
 - **AI**: 엔진은 감지와 `.behavior.json` 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
-### 3.5 `plana::ui`, `plana::audio`, `plana::video` (C++ 기준)
+### 3.5 `plana::ui`, `plana_audio`, `plana::video` (`plana_audio` 말고는 C++ 기준)
 - **UI**: 외부 UI 라이브러리 없이 노드가 엔티티이고 화면은 씬과 같은 형식의 `.ui.json`이라 AI가 같은 도구로 다룹니다.
   게임 `World`와 다른 `ui::UiWorld`에 있어 되감기·세이브·복제에 들어가지 않고, 게임이 멈춰도 움직입니다.
   게임과 잇는 길은 둘입니다: `UiBind`가 화면 모델(`GameResource`)을 복사하고, 버튼은 `UiActionRequest`로 다음 틱에 갑니다.
   UI가 쓴 입력은 게임으로 가지 않습니다.
   문자열은 문자열 표 키, 색·글꼴은 이름 붙은 스타일로만 고릅니다(예외: `UiAnimation`의 색 키).
   Editor UI도 같은 구조이고 `UiPurpose`로만 구분하며, 게임이 Editor 모습을 바꾸지 못하게 `engine://` 파일만 읽습니다.
-- **오디오**: 장치 없이 믹싱하고 장치는 듣기만 하며, 게임은 `world::SoundPlayRequest`로만 소리를 냅니다.
+- **오디오**: 장치 없이 틱마다 믹싱하고 장치는 결과를 받아 재생만 하며, 게임은 `SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
-  방향은 `SpatialPanner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest.Headphones`) 머리 전달 함수(HRTF)입니다.
+  믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.
+  `AudioEngine`은 장치를 모르고, 스피커(`plana_platform`의 `Speaker`, SDL3)는 `AudioDevice`로 잇습니다.
+  장치의 시계와 게임의 시계는 조금씩 어긋나므로 `Pacer`가 한 틱에 믹싱할 양을 조절합니다.
+  방향은 `panner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest`의 `headphones`) 머리 전달 함수(HRTF)입니다.
   HRTF만 필요해서 Steam Audio 같은 라이브러리 대신 믹서 안에서 직접 필터를 겁니다: 반사나 경로 계산까지 필요해지면 다시 비교합니다.
-  동시에 나는 소리는 큐의 `MaxVoices`와 전체 상한으로 막고, 넘치면 `Priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
-  스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨(`world::SoundSettingsRequest`)은 `AudioEngine` 한 곳에서 곱합니다.
+  동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
+  스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨은 `AudioEngine` 한 곳에서 곱합니다.
   게임이 일시정지해도 믹싱은 계속되어 UI와 2D 소리, UI 영상은 이어지고, 월드에 놓인 소리와 시퀀스 음악만 멈췄다가 그 자리에서 이어집니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
   게임에는 AV1 디코더만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.

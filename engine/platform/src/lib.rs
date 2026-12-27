@@ -18,3 +18,4 @@ pub mod pak;
 pub mod platform;
 pub mod process;
 mod process_tree;
+pub mod speaker;

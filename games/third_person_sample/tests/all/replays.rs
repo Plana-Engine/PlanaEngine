@@ -28,6 +28,16 @@ fn play_around(play: &mut Playtest) {
     }
 }
 
+/// Until the replay or rewind has ended.
+fn watch(play: &mut Playtest) {
+    for _ in 0..2000 {
+        if play.is_replaying() {
+            play.step_frames(1).unwrap();
+        }
+    }
+    assert!(!play.is_replaying());
+}
+
 #[test]
 fn a_recorded_play_ends_in_the_same_state_in_another_engine() {
     let mut play = before_first_tick();
@@ -40,11 +50,21 @@ fn a_recorded_play_ends_in_the_same_state_in_another_engine() {
     let text = recording.to_canonical_text();
     let started = other.start_replay(&Json::parse(text.as_bytes()).unwrap(), Some(0.0));
     assert_eq!(started.unwrap().warnings, Vec::<String>::new());
-    for _ in 0..2000 {
-        if other.is_replaying() {
-            other.step_frames(1).unwrap();
-        }
-    }
-    assert!(!other.is_replaying());
+    watch(&mut other);
     assert_eq!(other.simulation_state_hash(), hash);
+}
+
+#[test]
+fn a_rewind_after_going_back_to_the_start_ends_in_the_state_that_was_played() {
+    let mut play = before_first_tick();
+    play_around(&mut play);
+    let hash = play.simulation_state_hash();
+    let length_sec = play.rewind_position().length_sec;
+    for back_sec in [length_sec * 0.5, 0.0] {
+        for time_sec in [back_sec, length_sec] {
+            play.rewind_to(time_sec).unwrap();
+            watch(&mut play);
+        }
+        assert_eq!(play.simulation_state_hash(), hash, "back to {back_sec} s");
+    }
 }

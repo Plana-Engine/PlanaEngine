@@ -125,6 +125,10 @@ fn ticks_written_by_hand_are_checked() {
         ("[1]", "Ticks[0]"),
         (r#"[{"Count": 1, "jump": true}]"#, "unknown key"),
         (r#"[{"Count": 0}]"#, "Count"),
+        (
+            r#"[{"Count": 1}, {"Count": 18446744073709551615}]"#,
+            "Ticks[1].Count",
+        ),
         (r#"[{"Count": 1, "SimDeltaSec": -1.0}]"#, "SimDeltaSec"),
         (r#"[{"Count": 1, "UiOverlay": 1}]"#, "UiOverlay"),
         (r#"[{"Count": 1, "Move": [1.0]}]"#, "Move"),

@@ -57,7 +57,7 @@ pub fn fire_projectiles(
         let Some((_, eye)) = views.of(character) else {
             continue;
         };
-        launcher.shots_fired += 1;
+        launcher.shots_fired = launcher.shots_fired.wrapping_add(1);
         launcher.aim_position = eye.position;
         launcher.aim_direction = eye.forward();
         launcher.cooldown_remaining_sec = launcher.fire_interval_sec;

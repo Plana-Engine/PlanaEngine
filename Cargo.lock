@@ -614,6 +614,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "horror_sample"
+version = "0.1.0"
+dependencies = [
+ "plana_ai",
+ "plana_anim",
+ "plana_core",
+ "plana_gameplay",
+ "plana_navigation",
+ "plana_physics",
+ "plana_platform",
+ "plana_playtest",
+ "plana_runtime",
+ "plana_world",
+ "rayon",
+]
+
+[[package]]
+name = "hound"
+version = "3.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62adaabb884c94955b19907d60019f4e145d091c75345379e70d1ee696f7854f"
+
+[[package]]
 name = "http"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1299,13 +1322,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_audio"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "hound",
+ "log",
+ "opus",
+ "plana_asset",
+ "plana_cooker",
+ "plana_core",
+ "plana_platform",
+ "tempfile",
+]
+
+[[package]]
 name = "plana_compare"
 version = "0.1.0"
 dependencies = [
  "plana_ai",
  "plana_anim",
  "plana_asset",
+ "plana_audio",
  "plana_core",
+ "plana_gameplay",
  "plana_landscape",
  "plana_navigation",
  "plana_net",
@@ -1313,6 +1353,7 @@ dependencies = [
  "plana_physics",
  "plana_platform",
  "plana_render_extract",
+ "plana_runtime",
  "plana_water",
  "plana_weather",
  "plana_world",
