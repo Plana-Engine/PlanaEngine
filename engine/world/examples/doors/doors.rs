@@ -14,8 +14,8 @@ use plana_world::world::{Entities, World};
 use plana_world::{Component, Reflect, SystemParam};
 
 use crate::engine::{
-    Availability, HorrorState, Interactable, InteractionMessage, InteractionOverrideItem,
-    InteractorAffordances, InteractorRuntime, KeyRing, MoverMoveRequest, NoiseRequest,
+    Availability, Interactable, InteractionMessage, InteractionOverrideItem, InteractorAffordances,
+    InteractorRuntime, KeyRing, MoverMoveRequest, NoiseRequest,
 };
 
 pub const OPEN_DOOR: &str = "open";
@@ -192,9 +192,6 @@ pub fn register_door_components(world: &mut World) {
 pub fn add_door_systems(systems: &mut Scheduler) {
     systems
         .add(Gameplay, evaluate_door_affordances)
-        .only_in(HorrorState::Playing)
         .before("gameplay.interaction");
-    systems
-        .add(Gameplay, use_doors)
-        .only_in(HorrorState::Playing);
+    systems.add(Gameplay, use_doors);
 }

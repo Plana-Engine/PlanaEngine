@@ -991,6 +991,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_gameplay"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_core",
+ "plana_derive",
+ "plana_platform",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_platform"
 version = "0.1.0"
 dependencies = [

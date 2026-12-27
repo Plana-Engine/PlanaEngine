@@ -582,13 +582,6 @@ fn shared_data_without_an_order_does_not_build() {
     );
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
-enum DoorState {
-    #[default]
-    Open,
-    Shut,
-}
-
 #[test]
 fn some_systems_need_no_order() {
     order_of(|systems| {
@@ -607,10 +600,10 @@ fn some_systems_need_no_order() {
     });
 
     let mut scheduler = Scheduler::default();
-    with(&mut scheduler, "game.open", &[], CLOCK).only_in(DoorState::Open);
-    with(&mut scheduler, "game.shut", &[], CLOCK).only_in(DoorState::Shut);
+    with(&mut scheduler, "game.open", &[], CLOCK).only_in("Door", "Open", |_| true);
+    with(&mut scheduler, "game.shut", &[], CLOCK).only_in("Door", "Shut", |_| true);
     scheduler.build().unwrap();
-    with(&mut scheduler, "game.shut_too", &[], CLOCK).only_in(DoorState::Shut);
+    with(&mut scheduler, "game.shut_too", &[], CLOCK).only_in("Door", "Shut", |_| true);
     let error = message(scheduler.build());
     assert!(error.contains("'game.shut' and 'game.shut_too'") && !error.contains("game.open"));
 }
