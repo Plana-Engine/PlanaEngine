@@ -25,6 +25,7 @@ members = [
     "games/horror_sample",
     "games/third_person_sample",
     "tools/compare",
+    "tools/agent",
     "tools/cooker",
     "tools/playtest",
 ]

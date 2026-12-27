@@ -1,0 +1,124 @@
+use std::rc::Rc;
+
+use plana_core::error::Result;
+use plana_core::json::Json;
+use plana_core::reflect::{FieldFilter, Reflect, read_whole};
+
+use crate::EditorCommands;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommandKind {
+    /// Only reads.
+    Query,
+    /// Changes the scene, which can be undone.
+    Edit,
+    /// Drives the engine.
+    Control,
+}
+
+impl CommandKind {
+    fn note(self) -> &'static str {
+        match self {
+            Self::Query => "[query: reads only]",
+            Self::Edit => "[edit: changes the scene]",
+            Self::Control => "[control: drives the engine]",
+        }
+    }
+}
+
+type Handler = Rc<dyn Fn(&mut EditorCommands, &Json) -> Result<Json>>;
+
+/// One thing that people, through the Editor, and agents can ask of the engine by name.
+#[derive(Clone)]
+pub struct EditorCommand {
+    pub kind: CommandKind,
+    pub name: &'static str,
+    pub description: String,
+    /// Agents are not told of it.
+    pub for_editor_only: bool,
+    pub input_schema: Json,
+    pub(crate) run: Handler,
+}
+
+impl EditorCommand {
+    pub(crate) fn query<P: Reflect>(
+        name: &'static str,
+        description: &str,
+        run: fn(&EditorCommands, P) -> Result<Json>,
+    ) -> Self {
+        Self::new(
+            CommandKind::Query,
+            name,
+            description,
+            move |commands, params| run(commands, params),
+        )
+    }
+
+    pub(crate) fn control<P: Reflect>(
+        name: &'static str,
+        description: &str,
+        run: fn(&mut EditorCommands, P) -> Result<Json>,
+    ) -> Self {
+        Self::new(CommandKind::Control, name, description, run)
+    }
+
+    fn new<P: Reflect>(
+        kind: CommandKind,
+        name: &'static str,
+        description: &str,
+        run: impl Fn(&mut EditorCommands, P) -> Result<Json> + 'static,
+    ) -> Self {
+        Self {
+            kind,
+            name,
+            description: format!("{description}. {}", kind.note()),
+            for_editor_only: false,
+            input_schema: schema_with_defaults::<P>(),
+            run: Rc::new(move |commands, params| {
+                run(commands, read_whole(params, FieldFilter::All)?)
+            }),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn for_editor_only(mut self) -> Self {
+        self.for_editor_only = true;
+        self
+    }
+
+    /// Describes a parameter by what the world of this game holds, such as the names of its component types.
+    #[must_use]
+    pub(crate) fn with_parameter_schema(mut self, key: &str, schema: Json) -> Self {
+        let parameter = self.input_schema.entry("properties").entry(key);
+        let plain = std::mem::replace(parameter, schema);
+        for kept in ["description", "default"] {
+            if let Some(value) = plain.find(kept) {
+                parameter.set(kept, value.clone());
+            }
+        }
+        self
+    }
+}
+
+/// The schema of the parameters, with the value that each has when it is left out.
+fn schema_with_defaults<P: Reflect>() -> Json {
+    let mut schema = P::info().json_schema();
+    for (key, value) in P::default().to_json(FieldFilter::All).members() {
+        let says_nothing = match value {
+            Json::Null => true,
+            Json::String(text) => text.is_empty(),
+            Json::Array(_) | Json::Object(_) => value.is_empty(),
+            _ => false,
+        };
+        let is_required = P::info()
+            .find_field(key)
+            .is_some_and(|field| field.flags.required);
+        if !says_nothing && !is_required {
+            schema
+                .entry("properties")
+                .entry(key)
+                .set("default", value.clone());
+        }
+    }
+    schema
+}
