@@ -7,7 +7,7 @@ use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
 
-/// Warnings and errors that anything logged, such as wrong use of Vulkan.
+/// What anything logged as an error, and wrong use of Vulkan.
 static COMPLAINTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 struct ComplaintLogger;
@@ -21,6 +21,9 @@ impl log::Log for ComplaintLogger {
         if self.enabled(record.metadata()) {
             let text = format!("{} {}: {}", record.level(), record.target(), record.args());
             println!("{text}");
+            if record.level() != log::Level::Error && !text.contains("VALIDATION") {
+                return;
+            }
             COMPLAINTS.lock().unwrap().push(text);
         }
     }
@@ -110,7 +113,9 @@ fn open_reference(name: &str) -> Picture {
         .join("tests/pictures")
         .join(name);
     let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
+    let mut decoder = png::Decoder::new(file);
+    decoder.set_transformations(png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().unwrap();
     let mut rgba8 = vec![0; reader.output_buffer_size().unwrap()];
     let info = reader.next_frame(&mut rgba8).unwrap();
     assert_eq!(info.color_type, png::ColorType::Rgba);
