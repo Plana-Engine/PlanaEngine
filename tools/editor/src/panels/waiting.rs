@@ -31,31 +31,10 @@ pub(crate) fn register_views(views: &mut World) {
     views.register_game_resource::<EditorChat>();
 }
 
-pub(crate) const ACTIONS: &[&str] = &[
-    "editor.drop_prefab",
-    "editor.gizmo_axes",
-    "editor.gizmo_snap",
-];
+pub(crate) const ACTIONS: &[&str] = &["editor.drop_prefab"];
 
 pub(crate) const COMMANDS: &[Command] = &[
-    Command::CycleVisualization,
-    Command::ToggleDebugDraw,
-    Command::FocusSelection,
     Command::NewAiChat,
-    Command::GizmoMove,
-    Command::GizmoRotate,
-    Command::GizmoScale,
     Command::CaptureViewport,
     Command::ToggleRecording,
-    Command::ViewWireframe,
-    Command::ViewUnlit,
-    Command::ViewLit,
-    Command::ViewDetailLighting,
-    Command::ViewLightingOnly,
-    Command::ViewLightComplexity,
-    Command::ViewPerspective,
-    Command::ViewTop,
-    Command::ViewFront,
-    Command::ViewSide,
-    Command::SnapToFloor,
 ];

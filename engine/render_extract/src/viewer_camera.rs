@@ -129,7 +129,8 @@ pub struct ViewerCamera {
 }
 
 impl ViewerCamera {
-    pub(crate) fn place(&mut self, game_camera: &DrawnCamera) -> &Transform {
+    /// It starts where the camera of the game is.
+    pub fn place(&mut self, game_camera: &DrawnCamera) -> &Transform {
         self.pose.get_or_insert_with(|| {
             self.cut_serial = self.cut_serial.wrapping_add(1);
             let mut pose = Transform::default();
@@ -143,16 +144,22 @@ impl ViewerCamera {
         })
     }
 
-    pub(crate) fn show(&self, scene: &mut RenderScene) {
-        let Some(pose) = &self.pose else {
-            return;
-        };
+    /// `None` until it is placed.
+    pub fn render_camera(&self, aspect_ratio: f32) -> Option<RenderCamera> {
+        let pose = self.pose.as_ref()?;
         let pose = GlobalTransform {
             position: pose.position,
             rotation: pose.rotation,
             ..GlobalTransform::default()
         };
-        scene.camera = render_camera(&pose, &self.lens, scene.camera.aspect_ratio);
+        Some(render_camera(&pose, &self.lens, aspect_ratio))
+    }
+
+    pub(crate) fn show(&self, scene: &mut RenderScene) {
+        let Some(camera) = self.render_camera(scene.camera.aspect_ratio) else {
+            return;
+        };
+        scene.camera = camera;
         scene.camera_cut_key = cut_key(Viewer::Editor, self.cut_serial);
         scene.post_process.depth_of_field.enabled = false;
         scene.post_process.motion_blur.enabled = false;

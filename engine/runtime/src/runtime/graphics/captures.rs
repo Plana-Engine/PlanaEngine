@@ -147,6 +147,11 @@ impl Runtime {
         ran
     }
 
+    /// What a picture taken now would show, for tools that look for something in it.
+    pub fn picture_scene(&mut self) -> Result<RenderScene> {
+        self.extract_now(false, HistoryUse::Read)
+    }
+
     /// The scene of the last tick.
     fn extract_now(&mut self, wait_for_assets: bool, history: HistoryUse) -> Result<RenderScene> {
         self.world.sync_transforms();

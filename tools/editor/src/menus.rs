@@ -10,14 +10,15 @@ use crate::dialogs::{DialogChoice, LoadScene, SavePath};
 use crate::panels::Panels;
 use crate::shell_view::{EditorMenuItem, EditorShell};
 use crate::shortcuts::{SHORTCUTS, ShortcutCommand};
+use crate::viewport::{list_create_rows, list_show_rows, list_snap_rows, list_visualization_rows};
 
 pub(crate) struct MenuRow {
-    item: EditorMenuItem,
-    run: EditorTask,
+    pub item: EditorMenuItem,
+    pub run: EditorTask,
 }
 
 impl MenuRow {
-    fn new(label: &str, run: impl FnOnce(&mut EditorContext, &mut Panels) + 'static) -> Self {
+    pub fn new(label: &str, run: impl FnOnce(&mut EditorContext, &mut Panels) + 'static) -> Self {
         Self {
             item: EditorMenuItem {
                 label: StringId::new(label),
@@ -67,10 +68,28 @@ const MENUS: &[Menu] = &[
         list_rows: list_edit_rows,
     },
     Menu {
+        list: "create_rows",
+        name: Some("editor.menu.create"),
+        shown: |shell| &mut shell.create_menu,
+        list_rows: list_create_rows,
+    },
+    Menu {
         list: "view_rows",
         name: Some("editor.menu.view"),
         shown: |shell| &mut shell.view_menu,
         list_rows: list_view_rows,
+    },
+    Menu {
+        list: "visualization_rows",
+        name: Some("editor.menu.visualization"),
+        shown: |shell| &mut shell.visualization_menu,
+        list_rows: list_visualization_rows,
+    },
+    Menu {
+        list: "show_rows",
+        name: Some("editor.menu.show"),
+        shown: |shell| &mut shell.show_menu,
+        list_rows: list_show_rows,
     },
     Menu {
         list: "window_rows",
@@ -89,6 +108,12 @@ const MENUS: &[Menu] = &[
         name: Some("editor.menu.play"),
         shown: |shell| &mut shell.play_options_menu,
         list_rows: list_play_options_rows,
+    },
+    Menu {
+        list: "snap_rows",
+        name: Some("editor.menu.snap"),
+        shown: |shell| &mut shell.snap_menu,
+        list_rows: list_snap_rows,
     },
     Menu {
         list: "selected_rows",
@@ -206,6 +231,7 @@ fn list_edit_rows(cx: &EditorContext) -> Vec<MenuRow> {
 
 fn list_view_rows(cx: &EditorContext) -> Vec<MenuRow> {
     let row = |label, command| MenuRow::of_command(cx, label, command);
+    let has_no_view = !cx.has_selected() || !cx.is_viewer_camera_used();
     vec![
         row("editor.item.immersive", ShortcutCommand::ToggleImmersive).starts_group(),
         row(
@@ -216,6 +242,15 @@ fn list_view_rows(cx: &EditorContext) -> Vec<MenuRow> {
         row("editor.item.view_top", ShortcutCommand::ViewTop),
         row("editor.item.view_front", ShortcutCommand::ViewFront),
         row("editor.item.view_side", ShortcutCommand::ViewSide),
+        MenuRow::new("editor.item.view_from_selected", |cx, _| {
+            cx.view_from_selected();
+        })
+        .disabled(has_no_view)
+        .starts_group(),
+        MenuRow::new("editor.item.move_to_view", |cx, _| {
+            cx.move_selected_to_view();
+        })
+        .disabled(has_no_view),
         row(
             "editor.item.capture_viewport",
             ShortcutCommand::CaptureViewport,

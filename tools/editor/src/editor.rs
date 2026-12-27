@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
-use log::warn;
+use log::{error, warn};
 use plana_agent::{EditorCommands, FrameTool};
 use plana_core::error::{ErrorCode, Result};
 use plana_core::string_id::StringId;
@@ -30,7 +30,11 @@ use crate::selection::Selection;
 use crate::shell::{LANGUAGES, Shell};
 use crate::shell_state::{show_git_checkout, update_shell};
 use crate::shortcuts::{ChordRepeat, KeyChord, SHORTCUTS, ShortcutCommand};
-use crate::viewport::{place_viewport, update_viewport_focus, update_viewport_hint};
+use crate::viewport::{
+    Viewport, choose_view_camera, draw_tools, mark_undrawn_entities, move_camera_by_mouse,
+    outline_selected, place_viewport, update_viewport_focus, update_viewport_hint,
+    update_viewport_pointer,
+};
 
 const LAYOUT_FILE: &str = "editor_layout.json";
 /// Below this the dialogs do not fit.
@@ -64,6 +68,7 @@ pub struct Editor {
     status: Status,
     desk: Desk,
     drag: PointerDrag,
+    viewport: Viewport,
     watched_edits: WatchedEdits,
     tasks: VecDeque<EditorTask>,
     layout: Layout,
@@ -75,7 +80,6 @@ pub struct Editor {
     shortcut_repeats: Vec<ChordRepeat>,
     /// It was open when the frame's keys came, so they are for it.
     was_menu_open: bool,
-    was_pressed_on_outliner: bool,
 }
 
 impl Editor {
@@ -96,6 +100,7 @@ impl Editor {
             status: Status::default(),
             desk,
             drag: PointerDrag::default(),
+            viewport: Viewport::default(),
             watched_edits: WatchedEdits::default(),
             tasks: VecDeque::new(),
             layout: Layout::default(),
@@ -105,7 +110,6 @@ impl Editor {
             kept_selection: KeptSelection::default(),
             shortcut_repeats: vec![ChordRepeat::default(); SHORTCUTS.len()],
             was_menu_open: false,
-            was_pressed_on_outliner: false,
         })
     }
 
@@ -141,6 +145,7 @@ impl Editor {
             status: &mut self.status,
             desk: &mut self.desk,
             drag: &mut self.drag,
+            viewport: &mut self.viewport,
             layout: &mut self.layout,
             watched_edits: &mut self.watched_edits,
             tasks: &mut self.tasks,
@@ -177,7 +182,10 @@ impl Editor {
         }
         self.read_preferences(commands);
         self.restore_layout(commands);
-        self.act(commands, |cx, _| cx.pause_new_scene());
+        self.act(commands, |cx, _| {
+            cx.pause_new_scene();
+            cx.show_guides();
+        });
     }
 
     fn stop(&mut self, commands: &mut EditorCommands) {
@@ -192,6 +200,8 @@ impl Editor {
         runtime.platform().set_confirm_on_close(false);
         runtime.platform().set_full_screen_key_enabled(true);
         runtime.set_input_owner(InputOwner::Game);
+        runtime.viewer_camera_mut().enabled = false;
+        runtime.outline_entities(&[]);
         runtime.set_game_view_area(Some(plana_runtime::runtime::GameViewArea::default()));
         runtime.set_paused(false);
     }
@@ -344,13 +354,12 @@ impl Editor {
             self.desk.keys_at_press = input.keys.down;
         }
         if is_left_pressed {
-            self.was_pressed_on_outliner = self.shell.is_pointer_on("page_outliner");
+            self.desk.was_pressed_on_outliner = self.shell.is_pointer_on("page_outliner");
         }
 
         let was_menu_open = self.was_menu_open;
-        let was_pressed_on_outliner = self.was_pressed_on_outliner;
         let (mut cx, panels) = self.split(commands);
-        let walks_rows = was_pressed_on_outliner
+        let walks_rows = cx.desk.was_pressed_on_outliner
             && !was_menu_open
             && !panels.dialog.is_open()
             && !cx.game_has_input()
@@ -364,7 +373,11 @@ impl Editor {
         if is_timeline_free && cx.shell.is_pointer_on("page_timeline") {
             panels.timeline.scroll_by(input.scroll_delta);
         }
+        choose_view_camera(&mut cx, panels);
         update_viewport_focus(&mut cx, panels, input);
+        move_camera_by_mouse(&mut cx, panels, input);
+        update_viewport_pointer(&mut cx, panels, input);
+        mark_undrawn_entities(&mut cx);
 
         // A chord that the Editor takes from the game must not reach it too.
         let game_has_input = cx.game_has_input();
@@ -456,6 +469,8 @@ impl Editor {
             for panel in panels.all() {
                 panel.update_view(cx);
             }
+            choose_view_camera(cx, panels);
+            outline_selected(cx);
             update_viewport_hint(cx);
             if looks {
                 show_git_checkout(cx);
@@ -463,8 +478,14 @@ impl Editor {
             update_menus(cx);
             update_shell(cx);
         });
-        self.shell.update(commands.runtime_mut(), frame.delta_sec());
-        place_viewport(&mut self.split(commands).0);
+        self.shell.update(commands.runtime(), frame.delta_sec());
+        let (mut cx, panels) = self.split(commands);
+        place_viewport(&mut cx);
+        let drawn = draw_tools(&mut cx, panels);
+        let shown = commands.runtime_mut().show_tools(self.shell.ui(), drawn);
+        if let Err(problem) = shown {
+            error!("Editor: {}", problem.message);
+        }
         commands.keep_unsaved_edits(Instant::now());
     }
 }

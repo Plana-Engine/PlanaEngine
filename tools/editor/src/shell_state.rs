@@ -3,14 +3,17 @@
 use std::path::Path;
 
 use plana_core::math::Vec2;
+use plana_core::reflect::NamedEnum as _;
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
+use plana_render::settings::VisualizationMode;
 use plana_ui::values::UiLength;
 
 use crate::commands::can_run_command;
 use crate::content_kind::describe_file_name;
 use crate::context::EditorContext;
 use crate::git_checkout::read_git_checkout;
+use crate::gizmo::GizmoMode;
 use crate::names::entity_label;
 use crate::play::PlayState;
 use crate::shell_view::EditorShell;
@@ -66,6 +69,11 @@ pub(crate) fn show_git_checkout(cx: &mut EditorContext) {
 
 fn describe_status(cx: &EditorContext) -> String {
     let mut parts = vec![cx.status.text.clone()];
+    let mode = cx.visualization_mode();
+    if mode != VisualizationMode::default() {
+        let mode = [("mode", mode.name().into())];
+        parts.push(cx.text_with("editor.status.view_mode", mode));
+    }
     let speed = cx.runtime().play_speed();
     if speed != 1.0 {
         let speed = [("speed", speed.to_string().into())];
@@ -94,6 +102,9 @@ pub(crate) fn update_shell(cx: &mut EditorContext) {
         step_back,
         capture,
         record,
+        gizmo_move,
+        gizmo_rotate,
+        gizmo_scale,
     ] = [
         ShortcutCommand::SaveScene,
         ShortcutCommand::Undo,
@@ -104,6 +115,9 @@ pub(crate) fn update_shell(cx: &mut EditorContext) {
         ShortcutCommand::StepBackOneTick,
         ShortcutCommand::CaptureViewport,
         ShortcutCommand::ToggleRecording,
+        ShortcutCommand::GizmoMove,
+        ShortcutCommand::GizmoRotate,
+        ShortcutCommand::GizmoScale,
     ]
     .map(|command| cx.describe_key(command));
     let [can_undo, can_redo, can_stop] = [
@@ -117,6 +131,7 @@ pub(crate) fn update_shell(cx: &mut EditorContext) {
     let status = describe_status(cx);
     let is_error = cx.status.is_error;
     let is_immersive = cx.desk.is_immersive();
+    let gizmo = cx.viewport.gizmo;
 
     let view = cx.shell.view::<EditorShell>();
     view.immersive = is_immersive;
@@ -136,6 +151,20 @@ pub(crate) fn update_shell(cx: &mut EditorContext) {
     view.step_back_keys = step_back;
     view.capture_keys = capture;
     view.record_keys = record;
+    view.gizmo_move_keys = gizmo_move;
+    view.gizmo_rotate_keys = gizmo_rotate;
+    view.gizmo_scale_keys = gizmo_scale;
+    view.gizmo_move_on = gizmo.mode == GizmoMode::Move;
+    view.gizmo_rotate_on = gizmo.mode == GizmoMode::Rotate;
+    view.gizmo_scale_on = gizmo.mode == GizmoMode::Scale;
+    let (axes_icon, axes_tip) = if gizmo.local_axes {
+        ("editor.icon.axes_local", "editor.tip.axes_local")
+    } else {
+        ("editor.icon.axes_world", "editor.tip.axes_world")
+    };
+    view.gizmo_axes_icon = StringId::new(axes_icon);
+    view.gizmo_axes_tip = StringId::new(axes_tip);
+    view.snap_on = cx.viewport.snapping.is_on;
     view.undo_disabled = !can_undo;
     view.redo_disabled = !can_redo;
     view.stop_disabled = !can_stop;

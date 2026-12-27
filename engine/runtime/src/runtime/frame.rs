@@ -160,6 +160,7 @@ impl Runtime {
             self.put_input_into_drawn_camera(&input, span, ticks.alpha);
             self.request_drawn_frame(span);
             self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
+            self.place_viewer_camera();
         }
         Ok(())
     }

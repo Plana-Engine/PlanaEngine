@@ -2,12 +2,14 @@
 
 use plana_agent::unsaved::WorkLostBy;
 use plana_core::json::Json;
+use plana_core::math::Vec3;
 use plana_core::ui_control::UiControlValue;
 use plana_ui::resources::UiRequestedAction;
 use plana_world::prefab::authoring::find_instance_of;
 
 use crate::context::{EditorContext, Window};
 use crate::dialogs::{MakePrefab, MakePrefabVariant, Picker, Rename, SavePath};
+use crate::gizmo::GizmoMode;
 use crate::menus::{list_command_choices, run_menu_row};
 use crate::panels::{FIELD_ACTIONS, Panels, waiting};
 use crate::play::can_stop;
@@ -52,6 +54,11 @@ const SHELL_ACTIONS: &[(&str, ShellAction)] = &[
         cx.show_window(Some(Window::Preferences));
     }),
     ("editor.window_close", |cx, _, _| cx.show_window(None)),
+    ("editor.gizmo_axes", |cx, _, _| cx.change_gizmo_axes()),
+    ("editor.gizmo_snap", |cx, _, _| {
+        let snapping = &mut cx.viewport.snapping;
+        snapping.is_on = !snapping.is_on;
+    }),
 ];
 
 /// All that the shell answers itself, for the check of the screens.
@@ -201,26 +208,33 @@ pub(crate) fn run_command(cx: &mut EditorContext, panels: &mut Panels, command: 
             cx.set_immersive(!is_immersive);
         }
 
-        Command::CycleVisualization
-        | Command::ToggleDebugDraw
-        | Command::ViewWireframe
+        Command::CycleVisualization => cx.cycle_visualization(),
+        Command::ViewWireframe
         | Command::ViewUnlit
         | Command::ViewLit
         | Command::ViewDetailLighting
         | Command::ViewLightingOnly
-        | Command::ViewLightComplexity
-        | Command::FocusSelection
-        | Command::ViewPerspective
-        | Command::ViewTop
-        | Command::ViewFront
-        | Command::ViewSide
-        | Command::SnapToFloor
-        | Command::GizmoMove
-        | Command::GizmoRotate
-        | Command::GizmoScale
-        | Command::CaptureViewport
-        | Command::ToggleRecording
-        | Command::NewAiChat => {}
+        | Command::ViewLightComplexity => cx.show_visualization_of(command),
+        Command::ToggleDebugDraw => cx.toggle_debug_lines(),
+        Command::FocusSelection => cx.focus_selected(),
+        Command::ViewPerspective => {
+            let viewer = cx.runtime_mut().viewer_camera_mut();
+            viewer.look_in_perspective();
+        }
+        Command::ViewTop => cx.look_along(-Vec3::UP),
+        Command::ViewFront => cx.look_along(Vec3::FORWARD),
+        Command::ViewSide => cx.look_along(-Vec3::RIGHT),
+        Command::SnapToFloor => {
+            // End in the Outliner goes to its last row.
+            if !cx.desk.was_pressed_on_outliner && cx.require_selected().is_some() {
+                cx.snap_selected_to_floor();
+            }
+        }
+        Command::GizmoMove => cx.viewport.set_gizmo_mode(GizmoMode::Move),
+        Command::GizmoRotate => cx.viewport.set_gizmo_mode(GizmoMode::Rotate),
+        Command::GizmoScale => cx.viewport.set_gizmo_mode(GizmoMode::Scale),
+
+        Command::CaptureViewport | Command::ToggleRecording | Command::NewAiChat => {}
     }
 }
 

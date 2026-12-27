@@ -26,6 +26,7 @@ use crate::selection::Selection;
 use crate::shell::Shell;
 use crate::shell_view::EditorShell;
 use crate::shortcuts::ShortcutCommand;
+use crate::viewport::Viewport;
 
 /// Work that also needs the panels. It runs right after the action or the shortcut that asked for it.
 pub type EditorTask = Box<dyn FnOnce(&mut EditorContext, &mut Panels)>;
@@ -65,6 +66,8 @@ pub struct Desk {
     /// The keys that were down at the last press of a mouse button: a click counts them, also when they are let go
     /// before it ends.
     pub keys_at_press: KeySet,
+    /// The last press of the left button was on the page of the Outliner.
+    pub(crate) was_pressed_on_outliner: bool,
     /// A person started the play that runs, not an agent.
     pub person_plays: bool,
     pub(crate) starts_paused: bool,
@@ -105,6 +108,7 @@ pub struct EditorContext<'a> {
     pub status: &'a mut Status,
     pub desk: &'a mut Desk,
     pub drag: &'a mut PointerDrag,
+    pub viewport: &'a mut Viewport,
     /// Brought back at the next start.
     pub layout: &'a mut Layout,
     pub(crate) watched_edits: &'a mut WatchedEdits,

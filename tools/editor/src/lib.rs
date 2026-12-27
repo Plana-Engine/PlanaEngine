@@ -28,7 +28,8 @@ pub mod shell;
 mod shell_state;
 pub mod shell_view;
 pub mod shortcuts;
-mod viewport;
+pub mod viewport;
 pub mod viewport_view;
 
 pub use editor::{Editor, EditorOptions, RunningEditor};
+pub use play::PlayState;

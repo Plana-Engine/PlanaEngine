@@ -213,7 +213,7 @@ impl Shell {
     }
 
     /// Lays out and draws the shell over the whole window.
-    pub(crate) fn update(&mut self, runtime: &mut Runtime, delta_sec: f64) {
+    pub(crate) fn update(&mut self, runtime: &Runtime, delta_sec: f64) {
         self.ui.set_texture(
             StringId::new("viewport"),
             UiImage {
@@ -238,9 +238,6 @@ impl Shell {
         };
         if let Err(problem) = self.ui.update(Some(&self.views), &frame) {
             error!("Editor UI: {}", problem.message);
-        }
-        if let Err(problem) = runtime.show_tools(&self.ui) {
-            error!("Editor: {}", problem.message);
         }
     }
 

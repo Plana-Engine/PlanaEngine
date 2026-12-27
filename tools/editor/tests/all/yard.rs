@@ -80,8 +80,13 @@ impl Yard {
         Self::with_scene(&yard())
     }
     pub fn with_scene(scene: &Json) -> Self {
+        Self::with_files(&[(YARD, scene)], |_| {})
+    }
+    /// One of the files has to be the scene `YARD`.
+    pub fn with_files(files: &[(&str, &Json)], change: impl FnOnce(&mut RuntimeConfig)) -> Self {
         let folder = tempfile::tempdir().expect("a temporary folder");
-        for (path, content) in [(YARD, scene), (LAMP, &lamp_prefab())] {
+        let lamp = lamp_prefab();
+        for (path, content) in files.iter().copied().chain([(LAMP, &lamp)]) {
             let file = folder
                 .path()
                 .join("game")
@@ -89,10 +94,10 @@ impl Yard {
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(file, content.to_canonical_text()).unwrap();
         }
-        Self::start(folder)
+        Self::start(folder, change)
     }
 
-    fn start(folder: TempDir) -> Self {
+    fn start(folder: TempDir, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
         logging::start();
         logging::set_console(false);
         let mut config = RuntimeConfig {
@@ -111,6 +116,7 @@ impl Yard {
         config.files.game_content_root = Some(folder.path().join("game"));
         config.files.save_folder = Some(folder.path().join("save"));
         config.files.capture_folder = Some(folder.path().join("capture"));
+        change(&mut config);
         let history = History::new(History::DEFAULT_CAPACITY);
         let mut runtime = Runtime::new(config, None).expect("the engine starts");
         runtime.set_paused(true);
@@ -138,7 +144,7 @@ impl Yard {
         self.editor.stop(&mut self.commands);
         drop(self.commands);
         change_files();
-        Self::start(self.folder)
+        Self::start(self.folder, |_| {})
     }
 
     pub fn file(&self, path: &str) -> PathBuf {
@@ -180,6 +186,17 @@ impl Yard {
         self.point(from + Vec2::new(0.0, 12.0), true, false, &[]);
         self.point(to, true, false, &[]);
         self.point(to, false, true, &[]);
+        self.step(2);
+    }
+    pub fn turn_wheel(&mut self, at: Vec2, steps: f32) {
+        self.commands
+            .runtime_mut()
+            .platform()
+            .inject_input(InputFrame {
+                pointer_position: Some(at),
+                scroll_delta: steps,
+                ..InputFrame::default()
+            });
         self.step(2);
     }
     pub fn press(&mut self, key: KeyCode, held: &[KeyCode]) {

@@ -2,6 +2,8 @@ mod git_checkout;
 mod gizmo;
 mod layout;
 mod outliner;
+mod output_log;
 mod preferences;
 mod shell;
+mod timeline;
 mod yard;

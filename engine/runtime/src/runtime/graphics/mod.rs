@@ -3,6 +3,7 @@
 mod captures;
 mod ui_textures;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use log::{info, warn};
@@ -16,6 +17,7 @@ use plana_render::{GpuAssetCounts, Picture, Renderer};
 use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
 use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, WindowSurface, find_shader_compiler};
 use plana_ui::UiWorld;
+use plana_world::entity::EntityId;
 
 use super::Runtime;
 use super::frame::FrameSpan;
@@ -35,6 +37,7 @@ pub(super) struct Graphics {
     last_camera: Option<RenderCamera>,
     /// What the tools draw over the window in this frame, with the game in it.
     tools: Option<UiDrawList>,
+    outlined: BTreeSet<u64>,
     /// The `scene_generation` that the assets on the graphics card belong to.
     scene_generation: u64,
 }
@@ -78,6 +81,7 @@ impl Graphics {
             pictures: 0,
             last_camera: None,
             tools: None,
+            outlined: BTreeSet::new(),
             scene_generation: 0,
         })
     }
@@ -133,15 +137,22 @@ impl Runtime {
         (size.x as u32, size.y as u32)
     }
 
-    /// The next frame shows these tools over the whole window. Their letters are the texture `TOOL_LETTERS`, and
-    /// `SCENE_PICTURE` is the game.
-    pub fn show_tools(&mut self, tools: &UiWorld) -> Result<()> {
+    /// Pictures outline them from now on.
+    pub fn outline_entities(&mut self, entities: &[EntityId]) {
+        if let Some(graphics) = &mut self.graphics {
+            graphics.outlined = entities.iter().map(|entity| entity.to_bits()).collect();
+        }
+    }
+
+    /// The next frame shows this list over the whole window: what the tools drew, and what they add. Its letters are
+    /// the texture `TOOL_LETTERS`, and `SCENE_PICTURE` is the game.
+    pub fn show_tools(&mut self, tools: &UiWorld, list: UiDrawList) -> Result<()> {
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
         let textures = &mut self.ui.textures;
         textures.upload_for_tools(&mut graphics.renderer, tools)?;
-        graphics.tools = Some(tools.draw_list().clone());
+        graphics.tools = Some(list);
         Ok(())
     }
 
@@ -240,6 +251,7 @@ impl Runtime {
         self.ui
             .textures
             .upload(&mut graphics.renderer, &self.ui.world)?;
+        scene.selected_entity_ids.clone_from(&graphics.outlined);
         if shows_game {
             scene.ui = self.ui.world.draw_list().clone();
         }
