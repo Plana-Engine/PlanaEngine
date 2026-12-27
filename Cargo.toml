@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["engine/asset", "engine/core", "engine/core/derive", "engine/platform", "engine/world", "tools/compare", "tools/cooker"]
+members = ["engine/asset", "engine/core", "engine/core/derive", "engine/platform", "engine/weather", "engine/world", "tools/compare", "tools/cooker"]
 exclude = ["trials"]
 
 [workspace.package]
@@ -14,6 +14,7 @@ plana_asset = { path = "engine/asset" }
 plana_core = { path = "engine/core" }
 plana_derive = { path = "engine/core/derive" }
 plana_platform = { path = "engine/platform" }
+plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }
 
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }

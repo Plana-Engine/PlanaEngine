@@ -444,6 +444,17 @@ impl Mul for Mat4 {
     }
 }
 
+/// `from` at share 0, `to` at share 1.
+pub fn mix<T: Mul<f32, Output = T> + Add<Output = T>>(from: T, to: T, share: f32) -> T {
+    from * (1.0 - share) + to * share
+}
+
+/// 0 below `low`, 1 above `high`, and in between without a corner.
+pub fn smoothstep(low: f32, high: f32, value: f32) -> f32 {
+    let share = clamp((value - low) / (high - low), 0.0, 1.0);
+    share * share * (3.0 - 2.0 * share)
+}
+
 /// How much of the way to its target a value goes in one step; the same speed at every step length.
 pub fn smoothing_blend(rate_per_sec: f32, delta_sec: f32) -> f32 {
     1.0 - (-rate_per_sec * delta_sec).exp()

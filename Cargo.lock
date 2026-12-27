@@ -1022,6 +1022,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_weather"
+version = "0.1.0"
+dependencies = [
+ "plana_core",
+ "plana_platform",
+ "plana_world",
+]
+
+[[package]]
 name = "plana_world"
 version = "0.1.0"
 dependencies = [
