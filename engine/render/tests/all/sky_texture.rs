@@ -108,7 +108,10 @@ fn a_changed_sky_texture_changes_the_visible_sky_and_the_light_from_it() {
         for y in [SIZE.1 / 8, SIZE.1 / 2] {
             let channels = pixel(&picture, SIZE.0 / 2, y);
             let others = channels[1].max(channels[2 - brightest]);
-            assert!(channels[brightest] > others.saturating_add(30), "{y}: {channels:?}");
+            assert!(
+                channels[brightest] > others.saturating_add(30),
+                "{y}: {channels:?}"
+            );
         }
     }
 }

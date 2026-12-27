@@ -6,7 +6,6 @@ use plana_asset::texture::Texture;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::math::{Vec3, safe_normalize};
 use plana_core::ui_draw::UiDrawList;
 use plana_platform::files::Files;
 use plana_rhi::wgpu;
