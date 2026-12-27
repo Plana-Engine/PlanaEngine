@@ -2,7 +2,7 @@
 
 use std::mem::take;
 
-use plana_core::math::{Mat4, Vec2, Vec3, normalize_or_identity, yaw_forward_xz, yaw_rad_of_xz};
+use plana_core::math::{Mat4, Vec2, Vec3, yaw_forward_xz, yaw_rad_of_xz};
 
 use crate::clips::{ClipRef, LocomotionSample};
 use crate::components::{AnimationNotifyMessage, LocomotionInputRuntime, Posture};
@@ -131,7 +131,7 @@ pub fn step_pose_back(
     previous.extend_from_slice(shown);
     for ((previous, now), before) in previous.iter_mut().zip(now).zip(before) {
         previous.rotation =
-            normalize_or_identity(before.rotation * now.rotation.inverse() * previous.rotation);
+            (before.rotation * now.rotation.inverse() * previous.rotation).normalize();
         previous.translation += before.translation - now.translation;
     }
 }
@@ -240,8 +240,7 @@ pub fn air_pose(
 }
 
 fn blend_air_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
-    let motion = &item.run.locomotion;
-    let (Some(played), Some(last_position)) = (item.graph(), motion.last_entity_position) else {
+    let Some(played) = item.graph() else {
         return;
     };
     let Some(phase) = played.state.air.as_ref() else {
@@ -250,18 +249,10 @@ fn blend_air_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
     if !played.air_clip.is_loaded() {
         return;
     }
-    let vertical_speed_mps = if item.since_last_evaluation_sec > 0.0 {
-        let moved = item.place.position_on_ground.offset_from(last_position);
-        moved.y as f32 / item.since_last_evaluation_sec
-    } else {
-        motion
-            .last_velocity_mps
-            .map_or(0.0, |velocity_mps| velocity_mps.y)
-    };
     let air = air_pose(
         item.run.state_local_time_sec - phase.start_sec,
         phase.blend_sec,
-        vertical_speed_mps,
+        item.input.vertical_speed_mps,
         phase.rise_speed_mps,
         phase.fall_speed_mps,
     );
@@ -276,13 +267,8 @@ fn blend_air_pose(item: &mut WorkItem, scratch: &mut WorkerScratch) {
 }
 
 pub fn state_start_sec(item: &WorkItem) -> f32 {
-    let falls = item
-        .run
-        .locomotion
-        .last_entity_position
-        .is_some_and(|last| item.place.position_on_ground.offset_from(last).y < -1e-3);
     match item.graph() {
-        Some(played) if falls => played.state.fall_start_sec,
+        Some(played) if item.input.falling => played.state.fall_start_sec,
         _ => 0.0,
     }
 }

@@ -27,6 +27,7 @@ fn check_cache_of<T: LoadedAsset>(make: impl Fn() -> T) {
     {
         let again: Lease<T> = assets.load(key);
         assert_eq!(again, first);
+        #[expect(clippy::redundant_clone, reason = "the copy counts as a user")]
         let copy = first.clone();
         assert_eq!(copy.user_count(), 3);
     }

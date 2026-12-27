@@ -91,7 +91,7 @@ pub struct UiButtonLook {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UiButtonStyle {
     looks: [UiButtonLook; 4],
-    pub click_sound: SoundCuePath,
+    pub click_sound: Option<SoundCuePath>,
 }
 impl UiButtonStyle {
     pub fn look(&self, state: UiButtonState) -> UiButtonLook {
@@ -182,9 +182,8 @@ impl UiStyles {
         let wrong = &mut problems;
         let mut styles = Self {
             palette: read_section(palette, &previous.palette, wrong, |name, color| {
-                Vec4::from_json(color).map_err(|_| {
-                    Error::invalid(format!("palette '{name}': a color is [r, g, b, a]"))
-                })
+                Vec4::from_json(color)
+                    .map_err(|error| Error::invalid(format!("palette '{name}': {error}")))
             }),
             ..Self::default()
         };
@@ -369,7 +368,7 @@ impl UiStyles {
                 reader.error(name, "is required (normal, hovered, pressed and disabled)")
             })?;
         }
-        style.click_sound = reader.get_or_default("ClickSound")?;
+        style.click_sound = reader.get("ClickSound")?;
         Ok(style)
     }
 }

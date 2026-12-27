@@ -1,9 +1,7 @@
 //! Where a camera rig looks, and how far from its character walls let the camera go.
 
 use plana_core::angle::{Degrees, Radians};
-use plana_core::math::{
-    Quat, Vec2, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg, yaw_pitch_forward, yaw_right,
-};
+use plana_core::math::{Quat, Vec2, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg};
 use plana_physics::queries::{MotionMask, Physics, PhysicsQueryFilter, ProbeShape, ShapeSweep};
 use plana_world::entity::EntityId;
 
@@ -20,10 +18,10 @@ impl Look {
         quat_from_pitch_yaw_roll_deg(Vec3::new(self.pitch.0, self.yaw.0, 0.0))
     }
     pub fn forward(self) -> Vec3 {
-        yaw_pitch_forward(Radians::from(self.yaw).0, Radians::from(self.pitch).0)
+        self.rotation() * Vec3::NEG_Z
     }
     fn horizontal_right(self) -> Vec3 {
-        yaw_right(Radians::from(self.yaw).0)
+        Quat::from_rotation_y(Radians::from(self.yaw).0) * Vec3::X
     }
 
     pub fn turned_by(self, look_delta: Vec2, turning: LookTurning) -> Self {

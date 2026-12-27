@@ -88,7 +88,7 @@ pub fn parse_cube_lut(text: &str) -> Result<(u32, Vec<u8>)> {
 /// The table of the last picture, read again when another file is named or files on disk changed.
 #[derive(Default)]
 pub struct ColorLutCache {
-    path: ColorLutPath,
+    path: Option<ColorLutPath>,
     changed_files: u64,
     revision: u64,
     lut: Option<ColorLut>,
@@ -103,10 +103,10 @@ impl ColorLutCache {
         path: &ColorLutPath,
         changed_files: u64,
     ) -> Option<ColorLut> {
-        if *path != self.path || changed_files != self.changed_files {
-            self.path = path.clone();
+        if self.path.as_ref() != Some(path) || changed_files != self.changed_files {
+            self.path = Some(path.clone());
             self.changed_files = changed_files;
-            self.lut = self.load(files).unwrap_or_else(|error| {
+            self.lut = self.load(files, path).unwrap_or_else(|error| {
                 log::error!("{path:?}: {error}");
                 None
             });
@@ -114,10 +114,8 @@ impl ColorLutCache {
         self.lut.clone()
     }
 
-    fn load(&mut self, files: &dyn Files) -> Result<Option<ColorLut>> {
-        let bytes = files
-            .read(self.path.as_str())
-            .context("color grading LUT")?;
+    fn load(&mut self, files: &dyn Files, path: &ColorLutPath) -> Result<Option<ColorLut>> {
+        let bytes = files.read(path.as_str()).context("color grading LUT")?;
         let (size, strip) = parse_cube_lut(&String::from_utf8_lossy(&bytes))?;
         if let Some(lut) = &self.lut
             && lut.size == size

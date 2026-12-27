@@ -5,6 +5,7 @@ use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Mat4, Vec2, Vec3};
 use plana_core::reflect::NamedEnum;
+use plana_core::string_id::StringId;
 use plana_world::entity::EntityId;
 use plana_world::world::World;
 
@@ -92,9 +93,9 @@ impl AnimationEngine {
         }
         if let (true, Some(run)) = (world.has::<Animator>(entity), run) {
             let layer = json_object! {
-                "Action": run.target_upper_body_action.text(),
+                "Action": run.target_upper_body_action.map_or("", StringId::text),
                 "Weight": run.target_upper_body_weight,
-                "OneShot": !run.upper_body_action_name.is_empty(),
+                "OneShot": run.upper_body_action_name.is_some(),
                 "TimeSec": run.upper_body_time_sec,
             };
             out.set("UpperBodyLayer", layer);
@@ -126,7 +127,10 @@ impl AnimationEngine {
         let poses = ShownPoses::of(world);
         let bound = cache.bound.as_ref();
         out.set("ActiveState", run.active_state.name());
-        out.set("ActiveCustomState", run.active_custom_state_name.text());
+        out.set(
+            "ActiveCustomState",
+            run.active_custom_state_name.map_or("", StringId::text),
+        );
         out.set("ActiveClip", cache.last_active_clip_path.as_str());
         out.set("LandingClip", cache.last_landing_clip_path.as_str());
         out.set("RagdollDriven", run.ragdoll_driven);

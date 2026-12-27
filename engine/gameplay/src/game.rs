@@ -89,7 +89,6 @@ impl<'w> GameTypes<'w> {
             state.has(name) || state.has_pause(name),
             "'{name}' is no state or pause of the game; register its enum (states, pauses) first"
         );
-        assert!(screen.is_set(), "the screen of '{name}' names no file");
         assert!(
             state.screen_of(name).is_none(),
             "'{name}' already has a screen; a state has one"

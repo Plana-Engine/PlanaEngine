@@ -97,7 +97,7 @@ impl FieldValue for UiControlValue {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Reflect)]
 pub struct UiRowPlace {
     /// The name of the UiList's entity
-    pub list: StringId,
+    pub list: Option<StringId>,
     /// Index of the row's item in the list
     pub item: u32,
 }

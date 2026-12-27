@@ -29,8 +29,14 @@ fn the_hotel_opens_on_the_title_with_everything_in_it() {
     let hotel = Hotel::at_title();
     assert!(hotel.is_in(HorrorState::Title));
     assert_eq!(count::<Door>(&hotel), 16);
-    assert_eq!(hotel.door("OfficeDoor").required_key.text(), "office_key");
-    assert_eq!(hotel.door("KitchenDoor").required_key.text(), "access_card");
+    assert_eq!(
+        hotel.door("OfficeDoor").required_key,
+        StringId::named("office_key")
+    );
+    assert_eq!(
+        hotel.door("KitchenDoor").required_key,
+        StringId::named("access_card")
+    );
     assert!(!hotel.door("OfficeDoor").open);
     assert_eq!(
         (count::<KeyPickup>(&hotel), count::<KeyRing>(&hotel)),
@@ -58,7 +64,7 @@ fn open_lobby_door() -> Hotel {
     hotel.walk(40);
     hotel.ticks(20);
     assert_eq!(hotel.focused(), Some(door));
-    assert_eq!(hotel.focus().selected_action.text(), "open");
+    assert_eq!(hotel.focus().selected_action, StringId::named("open"));
     assert_eq!(hotel.focus().prompt, "prompt.open_door");
     hotel.interact();
     assert!(hotel.door("LobbyDoor").open);

@@ -149,6 +149,8 @@ struct Mover {
             Input.LocalMoveLimits.TurnFrictionPerSec = 8.0f;
         }
         Input.Crouching = Crouches;
+        Input.Falling = InAir && RiseMps < 0.0f;
+        Input.VerticalSpeedMps = InAir ? RiseMps : 0.0f;
         return Input;
     }
 };

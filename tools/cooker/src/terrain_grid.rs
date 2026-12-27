@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::files;
 use plana_asset::mesh::Mesh;
 use plana_core::bail;
-use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
 use plana_core::math::{Mat4, Vec2, Vec3, Vec4};
 use plana_platform::disk::{path_text, read_file};
 
@@ -46,12 +46,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
     } else {
         Ok(plana_core::json::Json::object())
     };
-    let manifest = manifest.map_err(|_| {
-        Error::new(
-            ErrorCode::IoFailed,
-            format!("cannot read the cooked assets in '{folder}'"),
-        )
-    })?;
+    let manifest = manifest.context(format_args!("cannot read the cooked assets in '{folder}'"))?;
     let model = &manifest["Models"][model_key];
     if model.is_null() {
         let message =

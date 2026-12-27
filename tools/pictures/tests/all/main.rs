@@ -26,16 +26,16 @@ fn a_picture_fits_the_reviewed_one_but_for_rounding_and_single_pixels() {
     check(&gray_but_for(1, 255)).unwrap();
     assert!(!failed.exists());
 
-    let message = check(&gray_but_for(4, 110)).unwrap_err().message;
-    assert!(message.contains("2.00 % of the pixels"), "{message}");
+    let message = check(&gray_but_for(18, 110)).unwrap_err().message;
+    assert!(message.contains("9.00 % of the pixels"), "{message}");
     assert!(message.contains("by up to 10 of 255"), "{message}");
     assert_eq!(
         read_png(&failed.join("box.png")).unwrap(),
-        gray_but_for(4, 110)
+        gray_but_for(18, 110)
     );
     let compared = read_png(&failed.join("box.compared.png")).unwrap();
     assert_eq!((compared.width, compared.height), (60, 10));
-    let first_pixels = [0, 20, 40, 44].map(|x| compared.rgba8[x * 4]);
+    let first_pixels = [0, 20, 40, 58].map(|x| compared.rgba8[x * 4]);
     assert_eq!(first_pixels, [100, 110, 160, 0]);
 }
 

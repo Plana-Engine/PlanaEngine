@@ -189,7 +189,7 @@ pub struct ChildOf {
 pub struct BoneSocket {
     /// Avatar socket of the parent (RightHandSocket, LeftHandSocket, BackSocket, HeadSocket) or joint name
     #[field(replicated)]
-    pub socket_name: StringId,
+    pub socket_name: Option<StringId>,
 }
 
 /// Where the BoneSocket's bone is this tick in the parent's own space (runtime only, written by animation)
@@ -238,7 +238,7 @@ pub struct FollowLagRuntime {
 pub struct Mesh {
     /// Cooked mesh/model key, .passet path, or built-in engine://primitives/<shape> with <shape> = box, sphere,
     /// plane, capsule, cylinder, cone or ramp
-    pub mesh_asset_path: MeshPath,
+    pub mesh_asset_path: Option<MeshPath>,
     /// Include the mesh in shadow map depth passes
     #[field(default = true)]
     pub cast_shadows: bool,
@@ -251,7 +251,7 @@ pub struct MaterialOverride {
     /// Optional cooked material key, .passet override, built-in engine://materials/checker (by mesh UV) or
     /// engine://materials/grid (checker by world position, square size kept at any scale; empty = mesh material;
     /// solid for primitives)
-    pub material_asset_path: MaterialPath,
+    pub material_asset_path: Option<MaterialPath>,
     /// Linear RGBA multiplied with the material's own albedo [r, g, b, a]: black stays black, 1 changes nothing
     #[field(default = Vec4::splat(1.0), linear_color)]
     pub tint_color: Vec4,
@@ -302,7 +302,7 @@ pub struct Environment {
     /// Cooked HDR panorama (equirectangular .hdr) that replaces the gradient colors as the visible sky and the
     /// ambient (IBL) light; its values are multiplied by SkyLuminanceNits. A sun in it casts no direct light: aim a
     /// DirectionalLight the same way. Empty = gradient
-    pub sky_texture_path: TexturePath,
+    pub sky_texture_path: Option<TexturePath>,
     /// Turns the SkyTexturePath panorama about +Y (positive = left); at 0 its center is toward -Z
     #[field(slider(-180.0, 180.0))]
     pub sky_yaw_deg: Degrees,
@@ -502,10 +502,10 @@ pub struct SpotLight {
     pub toon_key_light: bool,
     /// Cooked texture key of a light cookie projected along the cone (fitted around the outer cone, top toward the
     /// light's local +Y), tinting the light by its color, e.g. engine://lights/cookies/flashlight.png (empty = none)
-    pub cookie_texture_path: TexturePath,
+    pub cookie_texture_path: Option<TexturePath>,
     /// Cooked key of an IES light profile scaling the light's brightness per direction (its brightest direction at
     /// full intensity), e.g. engine://lights/ies/downlight.ies (empty = none)
-    pub ies_profile_path: LightProfilePath,
+    pub ies_profile_path: Option<LightProfilePath>,
     /// Entity whose glowing mesh this light comes out of (bulb, sign): its glow follows the lumens and the color, and
     /// the light is counted once
     pub source_mesh: EntityRef,
@@ -560,7 +560,7 @@ pub struct RectLight {
 pub struct Decal {
     /// Cooked texture key whose color replaces the surface's base color where its alpha covers, image top toward
     /// local +Y, e.g. engine://decals/painted_arrow.png
-    pub base_color_texture_path: TexturePath,
+    pub base_color_texture_path: Option<TexturePath>,
     /// RGB tint multiplying the texture
     #[field(default = Vec3::splat(1.0), linear_color, at_least = 0.0)]
     pub color: Vec3,
@@ -596,7 +596,7 @@ pub struct Decal {
 #[component(requires(Transform))]
 pub struct SequencePlayer {
     /// The .sequence.json file, e.g. game://sequences/intro.sequence.json
-    pub sequence: SequencePath,
+    pub sequence: Option<SequencePath>,
     /// Track name -> the entity that track moves, e.g. Camera -> CutsceneCamera
     pub bindings: BTreeMap<StringId, EntityRef>,
     /// Starts playing by itself; otherwise a SequencePlayRequest starts it
@@ -606,7 +606,7 @@ pub struct SequencePlayer {
 /// Plays a sound cue at an animated entity on each Footstep notify of its animation
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct FootstepSound {
-    pub cue: SoundCuePath,
+    pub cue: Option<SoundCuePath>,
 }
 
 /// A room's reverb, heard while the active camera is inside its box
@@ -623,7 +623,7 @@ pub struct ReverbZone {
 /// A sound of a place, played at the entity: looping, or once every random interval
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct AmbientSound {
-    pub cue: SoundCuePath,
+    pub cue: Option<SoundCuePath>,
     #[field(default = true)]
     pub looping: bool,
     #[field(default = 5.0, at_least = 0.0)]
@@ -645,7 +645,7 @@ pub struct AmbientSoundRuntime {
 #[component(requires(Transform))]
 pub struct ParticleEffect {
     /// Content path of the .particle.json effect file
-    pub effect_path: ParticleEffectPath,
+    pub effect_path: Option<ParticleEffectPath>,
     /// Continuous: emits while visible. Once: plays the effect once (a burst, then each emitter's duration) and
     /// despawns the entity. Repeat: plays it once, then again after its last particle has died
     #[field(default = ParticlePlayback::Continuous)]
@@ -665,7 +665,7 @@ pub struct ParticleEffectRuntime {
 #[component(key = RuntimeKey, runtime_of = SequencePlayer)]
 pub struct SequencePlayerRuntime {
     /// What the values below are about
-    pub sequence: SequencePath,
+    pub sequence: Option<SequencePath>,
     pub playing: bool,
     pub started: bool,
     pub at_end: bool,

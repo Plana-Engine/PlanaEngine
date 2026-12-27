@@ -4,7 +4,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use plana_core::angle::Radians;
 use plana_core::json::Json;
-use plana_core::math::{Vec2, Vec3, yaw_forward, yaw_rad_of, yaw_right};
+use plana_core::math::{Vec2, Vec3, yaw_forward, yaw_rad_of};
 use plana_physics::character::{
     CharacterController, CharacterControllerRuntime, CharacterExternalControl, CharacterMoveInput,
     CharacterMovementState,
@@ -192,7 +192,7 @@ fn a_character_faces_where_it_goes_and_right_of_that_is_right() {
     walk.walk(1.0, 0.0, 1.6);
     walk.step(6);
     let velocity = walk.run().velocity_mps;
-    assert!(velocity.normalize().dot(yaw_right(yaw)) > 0.95);
+    assert!(velocity.normalize().dot(yaw_forward(yaw - FRAC_PI_2)) > 0.95);
 
     walk.walk(0.0, 1.0, 1.6);
     walk.step(120);

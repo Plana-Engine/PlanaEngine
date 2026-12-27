@@ -134,7 +134,7 @@ pub(crate) fn particles_step(
 fn spray_sources(spray: &WaterSpraySources) -> impl Iterator<Item = Source> {
     const ID_SEED: u64 = 0x5072_6179;
     let sources = (0..).zip(&spray.sources);
-    let playing = sources.filter(|(_, source)| source.effect.is_set());
+    let playing = sources.filter(|(_, source)| source.effect.is_some());
     playing.map(|(index, source)| Source {
         entity: Uuid::from_seed(ID_SEED, index),
         effect_path: source.effect.clone(),
@@ -239,8 +239,8 @@ fn render_emitter(
     let look = Look::of(&emitter.render);
     let sprite = &look.sprite;
     let glow_exposure = weighted_exposure(exposure, sprite.exposure_weight);
-    let six_way = sprite.six_way_light.clone().unwrap_or_default();
-    let distortion = sprite.uv_distortion.clone().unwrap_or_default();
+    let six_way = sprite.six_way_light.as_ref();
+    let distortion = sprite.uv_distortion.as_ref();
     let flipbook = sprite.flipbook.clone().unwrap_or_default();
     let vortex = &emitter.vortex;
     ParticleEmitter {
@@ -286,16 +286,15 @@ fn render_emitter(
         additive: sprite.blend_mode == BlendMode::Additive,
         refraction_strength: sprite.refraction_strength,
         texture: six_way
-            .positive_texture
-            .to_option()
-            .or_else(|| sprite.texture.to_option()),
-        six_way_negative_texture: six_way.negative_texture.to_option(),
-        self_shadow: six_way.self_shadow_scale.max(0.0),
-        shades_effect: six_way.shades_effect,
+            .map(|light| light.positive_texture.clone())
+            .or_else(|| sprite.texture.clone()),
+        six_way_negative_texture: six_way.map(|light| light.negative_texture.clone()),
+        self_shadow: six_way.map_or(1.0, |light| light.self_shadow_scale.max(0.0)),
+        shades_effect: six_way.is_some_and(|light| light.shades_effect),
         flipbook: ParticleFlipbook {
             columns: flipbook.columns,
             rows: flipbook.rows,
-            motion_texture: flipbook.motion_texture.to_option(),
+            motion_texture: flipbook.motion_texture.clone(),
             frames_per_sec: flipbook.frames_per_sec,
             random_start_frame: flipbook.random_start_frame,
             skip_frames: flipbook.skip_frames,
@@ -307,22 +306,18 @@ fn render_emitter(
         faces_effect: sprite.facing == Facing::Effect,
         velocity_stretch_sec: sprite.velocity_stretch_sec.max(0.0),
         uv_scroll_per_sec: sprite.uv_scroll,
-        alpha_mask: sprite.alpha_mask.to_option(),
-        emission_texture: sprite.emission_texture.to_option(),
-        distortion_texture: distortion.texture.to_option(),
-        distortion_strength: distortion.strength,
-        distortion_scroll_per_sec: distortion.scroll,
-        dissolve: emitter
-            .dissolve
-            .as_ref()
-            .filter(|dissolve| dissolve.texture.is_set())
-            .map(|dissolve| ParticleDissolve {
-                texture: dissolve.texture.clone(),
-                amount: curve_of(&dissolve.amount),
-                edge_width: dissolve.edge_width,
-                aligned: dissolve.aligned,
-                edge_radiance: dissolve.edge_color * (dissolve.edge_nits.max(0.0) * glow_exposure),
-            }),
+        alpha_mask: sprite.alpha_mask.clone(),
+        emission_texture: sprite.emission_texture.clone(),
+        distortion_texture: distortion.map(|distortion| distortion.texture.clone()),
+        distortion_strength: distortion.map_or(0.0, |distortion| distortion.strength),
+        distortion_scroll_per_sec: distortion.map_or(Vec2::ZERO, |distortion| distortion.scroll),
+        dissolve: emitter.dissolve.as_ref().map(|dissolve| ParticleDissolve {
+            texture: dissolve.texture.clone(),
+            amount: curve_of(&dissolve.amount),
+            edge_width: dissolve.edge_width,
+            aligned: dissolve.aligned,
+            edge_radiance: dissolve.edge_color * (dissolve.edge_nits.max(0.0) * glow_exposure),
+        }),
         shape: look.shape,
         sort_priority: sprite.sort_priority,
         material: look.material,
@@ -363,7 +358,7 @@ impl Look {
             },
             Render::Mesh(mesh) => Self {
                 shape: ParticleShape::Mesh(mesh.mesh.clone()),
-                material: mesh.material.to_option(),
+                material: mesh.material.clone(),
                 ..sprite
             },
             Render::Light(_) => sprite,

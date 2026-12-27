@@ -2,7 +2,7 @@
 
 use plana_core::angle::{Degrees, Radians};
 use plana_core::ground_motion::GroundMoveLimits;
-use plana_core::math::{Vec2, Vec3, yaw_forward, yaw_right};
+use plana_core::math::{Quat, Vec2, Vec3};
 use plana_world::components::Transform;
 use plana_world::{Component, NamedEnum, Reflect};
 
@@ -105,8 +105,11 @@ pub struct CharacterMoveInput {
 
 impl CharacterMoveInput {
     pub fn world_move_input(&self) -> Vec3 {
-        let yaw = self.reference_yaw_rad.0;
-        yaw_right(yaw) * self.move_input.x + yaw_forward(yaw) * self.move_input.y
+        let Vec2 {
+            x: right,
+            y: forward,
+        } = self.move_input;
+        Quat::from_rotation_y(self.reference_yaw_rad.0) * Vec3::new(right, 0.0, -forward)
     }
 }
 

@@ -26,8 +26,8 @@ pub struct Drawer {
     #[field(default = 0.4, at_least = 0.0)]
     pub open_distance_m: f32,
     /// Appears where the origin of the open drawer is, as an item like any other
-    pub contents: PrefabPath,
-    pub slide_sound: SoundCuePath,
+    pub contents: Option<PrefabPath>,
+    pub slide_sound: Option<SoundCuePath>,
     #[field(transient, read_only)]
     pub open: bool,
     #[field(transient, read_only)]
@@ -109,17 +109,19 @@ fn use_drawers(
             offer_open_or_close(interactable, drawer.open);
         }
         moves.send(drawer.make_move(target, rest.rotation));
-        if drawer.slide_sound.is_set() {
+        if let Some(cue) = &drawer.slide_sound {
             sounds.send(SoundPlayRequest {
-                cue: drawer.slide_sound.clone(),
+                cue: cue.clone(),
                 emitter: Some(target),
                 ..SoundPlayRequest::default()
             });
         }
-        if change == DrawerChange::OpenedFirstTime && drawer.contents.is_set() {
+        if change == DrawerChange::OpenedFirstTime
+            && let Some(contents) = &drawer.contents
+        {
             let place = rest.position.translated(drawer.offset_m(rest.rotation));
             let options = SpawnOptions::at(place).with_rotation(rest.rotation);
-            commands.spawn_prefab(&drawer.contents, options);
+            commands.spawn_prefab(contents, options);
         }
     }
 }
