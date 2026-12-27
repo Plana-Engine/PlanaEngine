@@ -2044,14 +2044,18 @@ dependencies = [
 name = "plana_playtest"
 version = "0.1.0"
 dependencies = [
+ "log",
  "plana_cooker",
  "plana_core",
  "plana_gameplay",
  "plana_net",
  "plana_physics",
  "plana_platform",
+ "plana_render",
+ "plana_rhi",
  "plana_runtime",
  "plana_world",
+ "png",
  "tempfile",
 ]
 

@@ -1,6 +1,7 @@
 //! Plays a game of this repository without a window, for its tests: with the real content, input as a player gives it
 //! and a save folder of its own.
 
+pub mod drawn;
 pub mod multiplayer;
 pub mod system_order;
 
