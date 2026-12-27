@@ -1,0 +1,77 @@
+[package]
+name = "rapier_trial"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[features]
+default = ["f64"]
+f32 = ["dep:rapier3d"]
+f64 = ["dep:rapier3d-f64"]
+
+[dependencies]
+rapier3d = { version = "0.36.1", features = ["enhanced-determinism", "parallel", "serde-serialize"], optional = true }
+rapier3d-f64 = { version = "0.36.1", features = ["enhanced-determinism", "parallel", "serde-serialize"], optional = true }
+rayon = "1"
+
+[dev-dependencies]
+bincode = "1"
+
+[[test]]
+name = "all"
+path = "tests/all/main.rs"
+
+[workspace]
+
+[profile.release]
+overflow-checks = true
+debug = "line-tables-only"
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.rustdoc]
+bare_urls = "allow"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+assigning_clones = "allow"
+case_sensitive_file_extension_comparisons = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+# Real is f32 or f64.
+cast_lossless = "allow"
+unnecessary_cast = "allow"
+doc_markdown = "allow"
+float_cmp = "allow"
+float_cmp_const = "allow"
+format_push_string = "allow"
+items_after_statements = "allow"
+maybe_infinite_iter = "allow"
+many_single_char_names = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+naive_bytecount = "allow"
+neg_cmp_op_on_partial_ord = "allow"
+needless_for_each = "allow"
+map_unwrap_or = "allow"
+needless_pass_by_value = "allow"
+nonminimal_bool = "allow"
+return_self_not_must_use = "allow"
+similar_names = "allow"
+struct_excessive_bools = "allow"
+too_many_lines = "allow"
+type_complexity = "allow"
