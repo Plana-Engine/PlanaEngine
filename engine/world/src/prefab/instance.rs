@@ -294,7 +294,7 @@ impl World {
     }
 
     /// Refuses root components that a live instance of the prefab cannot take because it has a parent.
-    pub(crate) fn check_instances_can_hold(
+    pub fn check_instances_can_hold(
         &self,
         prefab: &PrefabPath,
         root_components: &Json,

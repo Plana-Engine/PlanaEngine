@@ -5,6 +5,7 @@ use plana_core::asset_path::{PREFAB_SUFFIX, PrefabPath};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
+use plana_core::reflect::FieldFilter;
 use plana_core::uuid::Uuid;
 use plana_physics::teleports::teleport_to_edited_transform;
 use plana_platform::files::Files;
@@ -196,6 +197,33 @@ impl Runtime {
         self.scene.in_files.insert(current).world.as_ref()
     }
 
+    /// Drops from the edits of these entities what the scene file holds already.
+    pub fn forget_unchanged_edits(&mut self, entities: impl IntoIterator<Item = Uuid>) {
+        self.find_saved_scene();
+        let in_files = self.scene.in_files.as_ref();
+        if let Some(saved) = in_files.and_then(|in_files| in_files.world.as_ref()) {
+            for uuid in entities {
+                self.scene.edits.forget_unchanged(saved, uuid);
+            }
+        }
+    }
+
+    /// Patches components as an edit: a changed Transform is a jump and not a movement.
+    pub fn edit_components(
+        &mut self,
+        entity: EntityId,
+        components: &Json,
+        filter: FieldFilter,
+    ) -> Result<()> {
+        self.world
+            .patch_components_json(entity, components, filter)?;
+        if components.contains("Transform") {
+            teleport_to_edited_transform(&mut self.world, entity);
+        }
+        self.world.sync_transforms();
+        Ok(())
+    }
+
     /// Goes from the open scene's edits to these: the world gets only what differs, so what the game did stays.
     pub fn change_scene_edits_to(&mut self, edits: SceneEditSet) -> Result<()> {
         let now = self.scene_with_edits(&self.scene.edits)?;
@@ -203,21 +231,20 @@ impl Runtime {
         for moved in self.apply_scene_difference(&now, &next)? {
             teleport_to_edited_transform(&mut self.world, moved);
         }
+        self.world.sync_transforms();
         self.scene.edits = edits;
         Ok(())
     }
 
     /// Returns the entities it moved.
-    pub(super) fn apply_scene_difference(
+    fn apply_scene_difference(
         &mut self,
         from: &EditedScene,
         to: &EditedScene,
     ) -> Result<Vec<EntityId>> {
         let from = self.make_scratch_world(&from.scene, &from.instance_edits)?;
         let to = self.make_scratch_world(&to.scene, &to.instance_edits)?;
-        let moved = apply_world_difference(&mut self.world, &from, &to)?;
-        self.world.sync_transforms();
-        Ok(moved)
+        apply_world_difference(&mut self.world, &from, &to)
     }
 
     /// The scenes with edits: two when the game went on to another scene than its play began in, the one that stopping

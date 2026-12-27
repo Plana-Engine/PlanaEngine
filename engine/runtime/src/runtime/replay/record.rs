@@ -49,6 +49,10 @@ impl Runtime {
             drawn
                 .iter()
                 .for_each(|component| components.remove(component));
+            // It only tells a jump from a move while the game runs: a scene loaded with an edit starts it anew.
+            for component in components.members_mut().values_mut() {
+                component.remove("TeleportSerial");
+            }
             hash.add(json.to_compact_text().as_bytes());
             let joints = poses.model_matrices(entity).iter();
             for number in joints.flat_map(Mat4::to_cols_array) {

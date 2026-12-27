@@ -1,0 +1,48 @@
+use plana_core::error::Result;
+use plana_core::json::Json;
+use plana_core::reflect::Reflect;
+
+use crate::EditorCommands;
+use crate::command::EditorCommand;
+
+pub fn commands() -> Vec<EditorCommand> {
+    vec![
+        EditorCommand::query(
+            "perf_inspect",
+            "Where frame time goes; use it for 'slow', 'stutter' or 'fps'. Gives frame time average, max and \
+             p50/p95/p99 of the recent frames, the slowest recent frame broken down into stages and its slowest \
+             systems, the systems with the most total time (MaxSystems, default 5, 0 = all), per-stage CPU time, long \
+             frames, the audio output, and the memory of the process (compare two answers some minutes apart to find a \
+             leak). Start from the largest number. perf_reset starts a new measuring window",
+            inspect,
+        ),
+        EditorCommand::control(
+            "perf_reset",
+            "Clear the maxima and the recent frames that perf_inspect shows, to measure from now on",
+            reset,
+        ),
+    ]
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct InspectParams {
+    /// How many of the slowest systems to list; 0 is all
+    #[field(default = 5)]
+    max_systems: u32,
+}
+
+fn inspect(commands: &EditorCommands, params: InspectParams) -> Result<Json> {
+    let most = match params.max_systems {
+        0 => usize::MAX,
+        most => most as usize,
+    };
+    Ok(commands.runtime().inspect_performance(most))
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct Nothing {}
+
+fn reset(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
+    commands.runtime_mut().reset_time_peaks();
+    Ok(Json::object())
+}
