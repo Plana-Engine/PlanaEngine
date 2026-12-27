@@ -528,40 +528,6 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
     Engine.Shutdown();
 }
 
-TEST_CASE("Bones are copied for the renderer once a tick, not once a frame", "[runtime][render_interpolation]") {
-    runtime::RuntimeConfig Config = test::InTestGame(
-        test::MakeHeadlessConfig("plana-render-interpolation-bones", "game://scenes/character_closeup.scene.json")
-    );
-    Config.DeterministicFrameDeltaSec = FrameSec;
-    runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
-    REQUIRE(Engine.StepFrames(6) == 6);
-
-    render::RenderScene Before = Engine.BuildWorldRenderScene({.WaitForAssets = true, .InterpolateBetweenTicks = true});
-    REQUIRE(Before.Poses.To != nullptr);
-    u32 TickFrames = 0;
-    u32 FramesBetween = 0;
-    for (u32 Frame = 0; Frame < 12u; ++Frame) {
-        const u64 TicksBefore = Engine.GetSimTick();
-        REQUIRE(Engine.StepFrame());
-        render::RenderScene Drawn =
-            Engine.BuildWorldRenderScene({.WaitForAssets = true, .InterpolateBetweenTicks = true});
-        if (Engine.GetSimTick() == TicksBefore) {
-            ++FramesBetween;
-            CHECK(Drawn.Poses.From == Before.Poses.From);
-            CHECK(Drawn.Poses.To == Before.Poses.To);
-        } else {
-            ++TickFrames;
-            CHECK(Drawn.Poses.From == Before.Poses.To);
-            CHECK(Drawn.Poses.To != Before.Poses.To);
-        }
-        Before = std::move(Drawn);
-    }
-    CHECK(TickFrames > 0u);
-    CHECK(FramesBetween > 0u);
-    Engine.Shutdown();
-}
-
 TEST_CASE(
     "Frames between ticks draw a skinned pose blended between the last two ticks",
     "[runtime][render_interpolation]"

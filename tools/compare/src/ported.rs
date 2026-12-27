@@ -21,4 +21,5 @@ pub fn register(world: &mut World, files: &Rc<dyn Files>) {
     plana_landscape::register_landscape(world);
     plana_weather::register_types(world);
     plana_anim::register_types(world);
+    plana_render_extract::register_types(world);
 }

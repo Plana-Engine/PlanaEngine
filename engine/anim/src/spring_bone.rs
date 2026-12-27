@@ -194,6 +194,7 @@ pub struct SpringBoneStep {
     pub entity_rotation: Quat,
     pub entity_scale: f32,
     pub wind_scale: f32,
+    pub headwind_strength: f32,
     pub stiffness_scale: f32,
     pub gravity_scale: f32,
     pub drag_scale: f32,
@@ -210,6 +211,7 @@ impl Default for SpringBoneStep {
             entity_rotation: Quat::IDENTITY,
             entity_scale: 1.0,
             wind_scale: 1.0,
+            headwind_strength: 0.0,
             stiffness_scale: 1.0,
             gravity_scale: 1.0,
             drag_scale: 1.0,
@@ -830,7 +832,8 @@ impl<'a, 'pose> Stepper<'a, 'pose> {
         let (tuning, step, swing) = (self.tuning, self.step, &joint.swing);
         let to_model = step.entity_rotation.conjugate();
         let gravity = swing.gravity_power * (tuning.gravity_scale * step.gravity_scale);
-        let mut force = to_model * (swing.gravity_direction * gravity);
+        let mut force =
+            to_model * (swing.gravity_direction * gravity) - Vec3::FORWARD * step.headwind_strength;
         let wind = &tuning.wind;
         if step.wind_scale != 0.0 && (wind.strength != 0.0 || wind.gust_strength != 0.0) {
             let offset = step.entity_rotation * (head * step.scale_or_one());

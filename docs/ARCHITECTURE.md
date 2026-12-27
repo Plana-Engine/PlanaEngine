@@ -152,12 +152,17 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **크래시 리포트**: 핸들러를 설치한 프로그램에서는 `panic`도 크래시라서 리포트를 남기고 끝납니다.
   `platform`에서 `unsafe`는 OS와 SDL을 직접 부르는 `crash_calls.rs`, `process_tree.rs`, `sdl_calls.rs`에만 있습니다.
 
-### 3.2 `plana::rhi`, `plana::render` (C++ 기준)
+### 3.2 `plana::rhi`, `plana::render` (C++ 기준), `plana_render_extract`
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
   C++과 셰이더가 함께 쓰는 GPU 구조체와 상수는 `engine/render/shaders/GpuTypes.slang`에, 렌더 설정에도 나오는 모드는 `RenderModes.slang`에 한 번만 적습니다: C++은 이 파일들을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
-- **렌더러는 월드를 모름**: `render`는 `render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
+- **렌더러는 월드를 모름**: `plana_render`는 `plana_render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
   시뮬레이션과 렌더링을 다른 스레드로 겹치기 위한 전제입니다.
+  둘이 함께 쓰는 데이터는 `plana_render`의 `scene.rs`(장면), `settings.rs`(화면 설정), `camera.rs`에만 있습니다.
+- **장면은 청한 프레임에만 만듦** (`plana_render_extract`, Rust): 그릴 쪽이 `RenderExtractor::request`로 화면 비율과 기록 여부를 정하면 `Extract` 단계가 장면을 만들고, `take_scene`으로 가져갑니다.
+  청하지 않은 프레임은 아무것도 만들지 않습니다.
+  지난 프레임의 위치와 포즈는 렌더러가 아니라 `MotionHistory`가 갖고 있어서, 창에 그리는 프레임(`HistoryUse::Record`)만 다음 프레임의 움직임이 됩니다.
+  포즈 목록은 틱마다 한 번만 베끼고 그 틱의 모든 프레임이 함께 씁니다.
 - **조명 경로 하나**: Clustered Forward+이고 G-버퍼는 없습니다.
   PBR, Toon, 반투명이 라이팅 코드를 공유하므로 광원·그림자·IBL·SSR은 한 곳만 고칩니다.
   반투명 커스텀 표면은 `Input.Behind`로 뒤에 있는 불투명 장면의 색과 위치를 읽어 굴절과 물속 흡수를 그리고, 반사는 엔진이 더하므로 셰이더에서 따로 그리지 않습니다.
