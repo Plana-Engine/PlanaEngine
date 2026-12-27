@@ -14,7 +14,7 @@ use tempfile::TempDir;
 use crate::{config, parse};
 
 /// Runs without content, so that nothing has to be cooked.
-fn plana(folder: &Path) -> Command {
+pub fn plana(folder: &Path) -> Command {
     let mut plana = Command::new(env!("CARGO_BIN_EXE_plana"));
     plana.env(TOKEN_FOLDER_VARIABLE, folder.join("agent"));
     for (option, name) in [
@@ -40,7 +40,7 @@ fn answers(output: &[u8]) -> Vec<Json> {
     lines.map(|line| Json::parse(line).unwrap()).collect()
 }
 
-fn request(id: i32, method: &str, params: Json) -> String {
+pub fn request(id: i32, method: &str, params: Json) -> String {
     json_object! { "jsonrpc": "2.0", "id": id, "method": method, "params": params }
         .to_compact_text()
 }

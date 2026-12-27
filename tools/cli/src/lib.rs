@@ -3,5 +3,6 @@
 
 pub mod app;
 mod cooking;
+mod film;
 mod game;
 pub mod options;

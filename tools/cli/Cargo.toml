@@ -17,10 +17,12 @@ path = "src/main.rs"
 clap.workspace = true
 log.workspace = true
 plana_agent.workspace = true
+plana_audio.workspace = true
 plana_core.workspace = true
 plana_gameplay.workspace = true
 plana_launch.workspace = true
 plana_platform.workspace = true
+plana_render.workspace = true
 plana_runtime.workspace = true
 
 [dev-dependencies]

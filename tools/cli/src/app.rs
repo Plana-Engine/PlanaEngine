@@ -5,13 +5,14 @@ use std::process::ExitCode;
 
 use clap::Parser as _;
 use plana_agent::EditorCommands;
-use plana_agent::launch::RunEnd;
+use plana_agent::launch::{FrameRun, RunEnd};
 use plana_core::error::Result;
 use plana_core::logging::History;
 use plana_launch::player::report_content_check;
 use plana_runtime::runtime::Runtime;
 
 use crate::cooking::cook_changed_content;
+use crate::film::Film;
 use crate::game::open_game;
 use crate::options::DevelopmentOptions;
 
@@ -68,10 +69,19 @@ fn do_work(
     options.play.start_multiplayer(commands.runtime_mut())?;
     let agents = &options.agents;
     let _server = agents.start_server(&mut commands, options.mode())?;
-    Ok(
-        match agents.run(&mut commands, requests, options.frame_run())? {
-            RunEnd::Done => ExitCode::SUCCESS,
-            RunEnd::RequestFailed => ExitCode::from(REQUEST_FAILED),
-        },
-    )
+    let end = match &options.write_movie {
+        None => agents.run(&mut commands, requests, options.frame_run())?,
+        Some(folder) => {
+            let film = Film::new(folder, options.play.frames, commands.runtime().config())?;
+            let end = agents.run(&mut commands, requests, FrameRun::Count(0))?;
+            if end == RunEnd::Done {
+                film.shoot(&mut commands)?;
+            }
+            end
+        }
+    };
+    Ok(match end {
+        RunEnd::Done => ExitCode::SUCCESS,
+        RunEnd::RequestFailed => ExitCode::from(REQUEST_FAILED),
+    })
 }

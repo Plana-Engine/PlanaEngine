@@ -286,6 +286,10 @@ class OwnEngine:
     def has_ended(self):
         return self.process.poll() is not None
 
+    def last_log_line(self):
+        self.log.flush()
+        return next(reversed(read_text(self.log.name).splitlines()), "it wrote no log")
+
     def close(self):
         """Ends the engine: closing its input ends --mcp; one that hangs is killed."""
         if self.closed:
@@ -357,6 +361,19 @@ class EngineConnection:
             self.socket.close()
         except OSError:
             pass
+
+
+def start_engine(executable, command, repo_root):
+    """An OwnEngine that answers. ConnectionError with the last line of its log when it ended instead."""
+    engine = OwnEngine(executable, command, repo_root)
+    try:
+        engine.send(json.dumps({"jsonrpc": "2.0", "id": "plana_mcp_ping", "method": "ping"}))
+        engine.receive()
+    except OSError as error:
+        why = engine.last_log_line()
+        engine.close()
+        raise ConnectionError(why) from error
+    return engine
 
 
 def add_notice(answer, notice):
@@ -515,8 +532,13 @@ class Relay:
             self.engine_error = f"{reason}, and this session cannot start its own engine: {why_not}"
             self.release_own_engine_slot()
             return False
+        command = self.own_engine_command(executable, running.game)
         try:
-            self.own_engine = OwnEngine(executable, self.own_engine_command(executable, running.game), self.repo_root)
+            try:
+                self.own_engine, pictures = start_engine(executable, [*command, "--render"], self.repo_root), ""
+            except ConnectionError as error:
+                self.own_engine = start_engine(executable, command, self.repo_root)
+                pictures = f", without pictures because {error}"
         except OSError as error:
             self.engine_error = f"{reason}, and {executable} did not start: {error}"
             self.release_own_engine_slot()
@@ -525,7 +547,7 @@ class Relay:
         self.last_own = Engine(executable, running.game)
         opened = running.game or "without a game"
         self.own_engine_notice = (
-            f"{reason}, so this session started its own engine ({opened}, no window, saves in "
+            f"{reason}, so this session started its own engine ({opened}, no window{pictures}, saves in "
             "a temporary folder, ends with this session or when unused for long)"
         )
         return True

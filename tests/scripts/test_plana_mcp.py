@@ -324,6 +324,20 @@ class SessionEngineTest(unittest.TestCase):
         self.assertEqual(command, ["plana", "--mcp", "--game", "horror_sample"])
         self.assertEqual(plana_mcp.Relay(self.directory).own_engine_command("plana", ""), ["plana", "--mcp"])
 
+    def test_an_own_engine_that_cannot_draw_runs_without_pictures(self):
+        class CannotDraw(FakeOwnEngineRelay):
+            def own_engine_command(self, executable, game):
+                refuses = "import sys\nif sys.argv[1] == '--render': sys.exit('[ERROR] no graphics card')\n"
+                return [sys.executable, "-c", refuses + FAKE_STDIO_ENGINE]
+
+        self.start_engine("window", 1000)
+        self.relay().handle(tool_call(1))
+        session = CannotDraw(self.directory, self.checkout, 1, self.preferences_file)
+        self.relays.append(session)
+        content = json.loads(session.handle(tool_call(2)))["result"]["content"]
+        self.assertEqual(content[0]["text"], "own")
+        self.assertIn("without pictures because [ERROR] no graphics card", content[1]["text"])
+
     def test_opening_a_session_holds_no_engine(self):
         window = self.start_engine("window", 1000)
         idle = self.relay()
