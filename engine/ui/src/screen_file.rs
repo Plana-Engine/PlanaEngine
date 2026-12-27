@@ -510,7 +510,7 @@ fn read_scene(rules: &ScreenRules, path: &str, file: &Json) -> Result<Json> {
     let mut scene = file.clone();
     scene.set("SceneName", file.get("Screen").clone());
     for of_screen in ["Screen", PREVIEW_ITEM, INPUT_MODE, CANCEL_ACTION] {
-        scene.erase(of_screen);
+        scene.remove(of_screen);
     }
     resolve_entities(rules, &mut scene, path)?;
     Ok(scene)

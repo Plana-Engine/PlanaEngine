@@ -75,7 +75,7 @@ impl Section {
         let mut starts_with = example.to_json(FieldFilter::All);
         for field in &info.fields {
             if !field.flags.required && starts_with.get(field.key) == defaults.get(field.key) {
-                starts_with.erase(field.key);
+                starts_with.remove(field.key);
             }
         }
         Self {

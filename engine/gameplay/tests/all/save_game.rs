@@ -190,11 +190,11 @@ fn an_old_save_is_upgraded_before_it_is_checked() {
     let rename: plana_core::schema_upgrade::SchemaUpgradeStep = |root| {
         let scene = root.get("Level").clone();
         root.set("Scene", scene);
-        root.erase("Level");
+        root.remove("Level");
         Ok(())
     };
     let old = with(|root| {
-        root.erase("Scene");
+        root.remove("Scene");
         root.set("Level", SCENE);
     });
     let contents = save_game_from_json_with(old, &world, SaveScope::Game, &[rename]).unwrap();

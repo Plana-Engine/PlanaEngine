@@ -748,7 +748,7 @@ impl<S: Stage> Scheduler<S> {
             "SyncPoints": sync_points,
             "BuildError": &self.build_error,
             "SystemCount": self.entries.len(),
-            "TieOrderSeed": self.tie_order_seed.map_or(Json::Null, Json::from),
+            "TieOrderSeed": self.tie_order_seed,
             "Stages": stages,
         }
     }

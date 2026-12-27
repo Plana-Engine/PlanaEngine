@@ -47,6 +47,16 @@ json_from! {
     String => Json::String,
 }
 
+/// `None` becomes null.
+impl<T> From<Option<T>> for Json
+where
+    Json: From<T>,
+{
+    fn from(value: Option<T>) -> Self {
+        value.map_or(Json::Null, Json::from)
+    }
+}
+
 impl<T: Into<Json>> From<Vec<T>> for Json {
     fn from(values: Vec<T>) -> Self {
         Json::Array(values.into_iter().map(Into::into).collect())
@@ -239,7 +249,7 @@ impl Json {
     pub fn set(&mut self, key: &str, value: impl Into<Json>) {
         self.members_mut().insert(key.to_owned(), value.into());
     }
-    pub fn erase(&mut self, key: &str) {
+    pub fn remove(&mut self, key: &str) {
         if let Json::Object(members) = self {
             members.remove(key);
         }

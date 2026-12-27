@@ -497,7 +497,7 @@ fn field_to_json(field: &FieldInfo, elements: &mut BTreeMap<String, Json>) -> Js
         "element_kind": format!("{:?}", field.element_kind), "flags": bits,
         "enum": Json::Array(field.enum_names.iter().map(|&name| name.into()).collect()), "step": field.step,
         "allowed": Json::Array(field.allowed_strings.iter().map(|&text| text.into()).collect()),
-        "min": field.minimum.map_or(Json::Null, Json::from), "max": field.maximum.map_or(Json::Null, Json::from),
+        "min": field.minimum, "max": field.maximum,
         "slider_min": field.slider.map_or(Json::Null, |slider| slider.0.into()),
         "slider_max": field.slider.map_or(Json::Null, |slider| slider.1.into()),
         "when_set": field.value_when_set.clone().unwrap_or(Json::Null), "schema": field.json_schema(),

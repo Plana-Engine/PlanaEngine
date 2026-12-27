@@ -440,7 +440,7 @@ pub(crate) fn spawn_template(ui: &mut World, template: &Json, parent: EntityId) 
         if own_parent.is_none() {
             root = *entity;
         }
-        components.erase(ChildOf::NAME);
+        components.remove(ChildOf::NAME);
         if let Err(error) = ui.patch_components_json(*entity, &components, FieldFilter::All) {
             log::error!("UI list row: {error}");
         }

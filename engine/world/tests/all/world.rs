@@ -530,9 +530,9 @@ fn every_component_type_describes_itself_well() {
         .iter()
         .flat_map(|info| info.conflicting_components)
         .collect();
-    conflicts.iter().for_each(|name| whole.erase(name));
-    whole.erase("ChildOf");
-    whole.erase("BoneSocket");
+    conflicts.iter().for_each(|name| whole.remove(name));
+    whole.remove("ChildOf");
+    whole.remove("BoneSocket");
     world
         .patch_components_json(probe, &whole, FieldFilter::All)
         .unwrap();

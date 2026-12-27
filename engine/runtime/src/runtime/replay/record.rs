@@ -48,7 +48,7 @@ impl Runtime {
             let components = json.entry("Components");
             drawn
                 .iter()
-                .for_each(|component| components.erase(component));
+                .for_each(|component| components.remove(component));
             hash.add(json.to_compact_text().as_bytes());
             let joints = poses.model_matrices(entity).iter();
             for number in joints.flat_map(Mat4::to_cols_array) {

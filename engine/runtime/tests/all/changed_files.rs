@@ -447,7 +447,7 @@ fn a_prefab_opens_by_itself_and_is_saved_as_one() {
     let entities = two_roots.find_mut("Entities");
     if let Some(Json::Array(entities)) = entities {
         let components = entities[1].find_mut("Components").unwrap();
-        components.erase("ChildOf");
+        components.remove("ChildOf");
     }
     write_lamp(&play, &two_roots);
     assert_eq!(files_reloaded_in_a_frame(&mut play), 0);

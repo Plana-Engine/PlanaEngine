@@ -245,7 +245,7 @@ fn a_replay_names_what_it_does_not_repeat_and_refuses_broken_files() {
     for (key, value, problem) in broken {
         let file = with(&recording, |file| match value {
             Some(value) => file.set(key, value),
-            None => file.erase(key),
+            None => file.remove(key),
         });
         refused(play.start_replay(&file, None), problem);
     }
