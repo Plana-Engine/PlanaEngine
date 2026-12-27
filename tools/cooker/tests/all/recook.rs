@@ -224,7 +224,7 @@ fn a_changed_model_and_texture_are_cooked_and_swapped_while_the_game_runs() {
     write(&session.file("materials/paint.tga"), [1, 2, 3]);
     session.step_until(|engine| !engine.file_problems().is_empty());
     let problem = &session.engine.file_problems()[PAINT];
-    assert!(problem.contains("unknown image type"), "{problem}");
+    assert!(problem.contains("not a whole PNG"), "{problem}");
     assert_eq!(red_of_paint(&session.engine), Some(90));
     session.write_paint(30);
     session

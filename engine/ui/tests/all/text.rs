@@ -264,6 +264,22 @@ fn a_glyph_stands_upright_in_the_atlas() {
 }
 
 #[test]
+fn letters_stand_on_one_line() {
+    let mut texts = Texts::new(r#"{"label": "lxp"}"#);
+    let label = texts.add("label");
+    let shown = texts.shown(label);
+    let [tall, short, hanging] = shown.glyphs[..] else {
+        panic!("{} letters", shown.glyphs.len());
+    };
+    let bottom = |glyph: UiQuad| glyph.min.y + glyph.size.y;
+    let is_near = |a: f32, b: f32| (a - b).abs() < 1.5;
+    assert!(is_near(bottom(tall), bottom(short)));
+    assert!(bottom(hanging) > bottom(short) + 4.0);
+    assert!(is_near(short.min.y, hanging.min.y));
+    assert!(tall.min.y < short.min.y - 4.0);
+}
+
+#[test]
 fn a_text_shown_in_part_keeps_the_place_of_its_letters() {
     let mut texts = Texts::new(r#"{"line": "가나다라"}"#);
     let label = texts.add("line");

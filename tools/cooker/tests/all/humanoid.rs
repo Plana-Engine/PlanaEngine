@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use plana_asset::animation::AnimationClip;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{
-    AlphaMode, PartRole, ShadingModel, TargetProperty, TextureSlot, channel_flag, vertex_flag,
+    AlphaMode, PartRole, ShadingModel, TargetProperty, TextureSlot, channel_flag, toon_flag,
+    vertex_flag,
 };
 use plana_asset::humanoid::{Avatar, BoneId, ExpressionPreset};
 use plana_asset::material::Material;
@@ -68,9 +69,30 @@ fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
     let paths: BTreeSet<String> = meshes
         .flat_map(|path| folder.load::<Mesh>(path).material_paths.clone())
         .collect();
-    let shaded: Vec<_> = paths
+    let materials: Vec<_> = paths
         .iter()
         .map(|path| folder.load::<Material>(path))
+        .collect();
+    let is_toon = |material: &Material| material.record.shading_model == ShadingModel::Toon;
+    assert!(materials.iter().all(|material| is_toon(material)));
+    let count_role = |role| {
+        let with_role = materials.iter();
+        with_role
+            .filter(|material| material.record.part_role == role)
+            .count()
+    };
+    let roles = [
+        PartRole::Face,
+        PartRole::Hair,
+        PartRole::Eye,
+        PartRole::Brow,
+    ];
+    assert_eq!(roles.map(count_role), [1, 4, 4, 3]);
+    let has_shade =
+        |material: &Material| material.record.toon_flags & toon_flag::HAS_SHADE_COLOR != 0;
+    assert!(materials.iter().any(|material| has_shade(material)));
+    let shaded: Vec<_> = materials
+        .iter()
         .filter(|material| material.textures[TextureSlot::FaceSdf].is_some())
         .collect();
     let [face] = &shaded[..] else {

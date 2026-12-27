@@ -6,16 +6,23 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+log.workspace = true
 plana_cooker.workspace = true
+plana_asset.workspace = true
 plana_core.workspace = true
 plana_gameplay.workspace = true
 plana_net.workspace = true
 plana_physics.workspace = true
 plana_platform.workspace = true
+plana_render.workspace = true
+plana_rhi.workspace = true
 plana_runtime.workspace = true
 plana_ui.workspace = true
 plana_world.workspace = true
 tempfile.workspace = true
+
+[dev-dependencies]
+png = "0.18"
 
 [lints]
 workspace = true

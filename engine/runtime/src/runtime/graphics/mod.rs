@@ -1,0 +1,330 @@
+//! Draws the world: into the window every frame, and into pictures that tools ask for.
+
+mod captures;
+mod ui_textures;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use log::{info, warn};
+use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_platform::file_system::{FileSystem, user_data_folder};
+use plana_platform::files::Files;
+use plana_platform::platform::Platform;
+use plana_render::camera::Camera as RenderCamera;
+use plana_render::scene::RenderScene;
+use plana_render::{Picture, Renderer};
+use plana_render_extract::{FrameRequest, HistoryUse, RenderExtractor};
+use plana_rhi::{
+    Gpu, GpuConfig, GpuTimes, ShaderCompiler, ShaderSource, WindowSurface, find_shader_compiler,
+};
+
+use super::Runtime;
+use super::frame::FrameSpan;
+use crate::config::{GraphicsMode, RuntimeConfig};
+
+pub(super) use self::captures::RunningRecording;
+pub use self::captures::{FrameRecording, PictureSink};
+pub(super) use self::ui_textures::{LETTERS, UiImages, UiTextures};
+
+/// The renderer, and the window it shows its pictures in.
+pub(super) struct Graphics {
+    renderer: Renderer,
+    window: Option<WindowSurface>,
+    /// Since the graphics card was opened.
+    pictures: u64,
+    last_camera: Option<RenderCamera>,
+    /// The `scene_generation` that the assets on the graphics card belong to.
+    scene_generation: u64,
+}
+
+const ANY_SHADER: &str = "shader://PbrLit.slang";
+const ANY_COOKED_SHADER: &str = "shader://cooked/PbrLit.spv";
+
+fn cache_folder_or_default(folder: Option<&Path>) -> PathBuf {
+    folder
+        .map(Path::to_owned)
+        .or_else(|| user_data_folder("plana"))
+        .unwrap_or_else(std::env::temp_dir)
+}
+
+/// With the Slang files beside the engine, as on the machine of a developer.
+pub(crate) fn find_shader_compiler_of(
+    files: &FileSystem,
+    cache_folder: Option<&Path>,
+) -> Result<ShaderCompiler> {
+    let missing = |what: &str| Error::new(ErrorCode::NotFound, what.to_owned());
+    let source = files.find_loose_file(ANY_SHADER);
+    let folder = source.as_deref().and_then(Path::parent);
+    let folder =
+        folder.ok_or_else(|| missing("there are neither shaders nor cooked shaders here"))?;
+    let program = find_shader_compiler().ok_or_else(|| {
+        missing("the Slang compiler is not here; PLANA_SLANG_DIR can name its folder")
+    })?;
+    Ok(ShaderCompiler {
+        program,
+        shader_folder: folder.to_owned(),
+        cache_folder: cache_folder_or_default(cache_folder).join("shader_cache"),
+    })
+}
+
+/// Cooked shaders are for where the compiler or the Slang files are missing.
+fn find_shaders(files: &Arc<FileSystem>, cache_folder: Option<&Path>) -> Result<ShaderSource> {
+    let compiler = find_shader_compiler_of(files, cache_folder);
+    if compiler.is_err() && files.exists(ANY_COOKED_SHADER) {
+        let files = files.clone();
+        let read = move |name: &str| files.read(&format!("shader://cooked/{name}"));
+        return Ok(ShaderSource::Cooked(Box::new(read)));
+    }
+    compiler.map(ShaderSource::Compiler)
+}
+
+impl Graphics {
+    fn open(config: &RuntimeConfig, files: &Arc<FileSystem>, platform: &Platform) -> Result<Self> {
+        let cache_folder = config.graphics.cache_folder.as_deref();
+        let gpu = GpuConfig {
+            validation: config.graphics.validation,
+            shaders: find_shaders(files, cache_folder)?,
+            pipeline_cache_file: Some(
+                cache_folder_or_default(cache_folder).join("gpu_pipelines.cache"),
+            ),
+        };
+        let (gpu, window) = match platform.drawable_window() {
+            Some(window) => {
+                let (gpu, surface) = Gpu::open_for_window(gpu, window, config.graphics.vsync)?;
+                (gpu, Some(surface))
+            }
+            None => (Gpu::open(gpu)?, None),
+        };
+        Ok(Self {
+            renderer: Renderer::new(gpu)?,
+            window,
+            pictures: 0,
+            last_camera: None,
+            scene_generation: 0,
+        })
+    }
+
+    /// `None` where the engine runs without pictures.
+    pub fn start(
+        config: &RuntimeConfig,
+        files: &Arc<FileSystem>,
+        platform: &Platform,
+    ) -> Result<Option<Self>> {
+        let is_required = match config.graphics.mode {
+            GraphicsMode::Off => return Ok(None),
+            GraphicsMode::InWindow if !config.has_window() => return Ok(None),
+            GraphicsMode::InWindow => false,
+            GraphicsMode::Required => true,
+        };
+        let opened = Self::open(config, files, platform).and_then(|mut graphics| {
+            if is_required {
+                graphics.renderer.finish_passes(&**files)?;
+            }
+            Ok(graphics)
+        });
+        match opened {
+            Ok(graphics) => Ok(Some(graphics)),
+            Err(error) if is_required => Err(error.context("the renderer did not start")),
+            Err(error) => {
+                warn!("The engine goes on without pictures: {}", error.message);
+                Ok(None)
+            }
+        }
+    }
+}
+
+impl Runtime {
+    pub fn has_graphics(&self) -> bool {
+        self.graphics.is_some()
+    }
+
+    /// The last picture shows all that it should: the renderer has its shaders, and every asset in view is loaded.
+    /// Always so without a renderer.
+    pub fn is_picture_ready(&self) -> bool {
+        self.graphics.as_ref().is_none_or(|graphics| {
+            graphics.scene_generation == self.scene.generation
+                && !graphics.renderer.has_assets_left()
+        })
+    }
+
+    /// How long the graphics card worked on the newest frame it has finished, and on its parts. `None` without a
+    /// renderer.
+    pub fn gpu_times(&self) -> Option<&GpuTimes> {
+        Some(self.graphics.as_ref()?.renderer.gpu_times())
+    }
+
+    /// Width and height in pixels. Both are 0 while the window is minimized.
+    fn picture_size(&self) -> (u32, u32) {
+        (self.platform.window_width(), self.platform.window_height())
+    }
+
+    /// What every scene of this moment is asked for with.
+    fn frame_request(&self, wait_for_assets: bool, history: HistoryUse) -> FrameRequest {
+        let (width, height) = self.picture_size();
+        FrameRequest {
+            aspect_ratio: (width > 0 && height > 0).then_some(width as f32 / height as f32),
+            history,
+            wait_for_assets,
+            material_overrides: self.material_overrides().clone(),
+            changed_files: self.stats.files_reloaded,
+            ..FrameRequest::default()
+        }
+    }
+
+    /// Before the stages of the frame, which make the scene that `draw_frame` draws.
+    pub(super) fn request_drawn_frame(&mut self, span: FrameSpan) {
+        if self.graphics.is_none() || self.is_minimized() {
+            return;
+        }
+        let request = FrameRequest {
+            ages_debug_lines: true,
+            delta_sec: Some(span.sec as f32),
+            ..self.frame_request(span.deterministic, HistoryUse::Record)
+        };
+        if let Some(extractor) = self.world.service_mut::<RenderExtractor>() {
+            extractor.request(request);
+        }
+    }
+
+    pub(super) fn draw_frame(&mut self) -> Result<()> {
+        let scene = self
+            .world
+            .service_mut::<RenderExtractor>()
+            .and_then(RenderExtractor::take_scene);
+        let Some(scene) = scene else {
+            return Ok(());
+        };
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(());
+        };
+        let generation = self.scene.generation;
+        let is_first_of_scene = graphics.scene_generation != generation;
+        if is_first_of_scene {
+            graphics.scene_generation = generation;
+            graphics.renderer.mark_assets_unused();
+        }
+        if let Err(error) = self.draw_and_show(scene) {
+            return self.reopen_graphics(error);
+        }
+        if is_first_of_scene {
+            self.free_assets_of_last_scene();
+        }
+        self.give_picture_to_recording()
+    }
+
+    fn draw_and_show(&mut self, scene: RenderScene) -> Result<()> {
+        let size = self.picture_size();
+        self.draw(scene)?;
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(());
+        };
+        let window = graphics.window.as_mut().map(|window| (window, size));
+        graphics.renderer.end_frame(window)
+    }
+
+    /// The scene with the UI over it, into the picture alone.
+    fn draw(&mut self, mut scene: RenderScene) -> Result<()> {
+        let size = self.picture_size();
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(());
+        };
+        let ui = &mut self.ui;
+        let videos = ui.videos.pictures();
+        ui.textures
+            .upload(&mut graphics.renderer, &mut ui.world, videos)?;
+        scene.ui = self.ui.world.draw_list().clone();
+        graphics.pictures += 1;
+        graphics.last_camera = Some(scene.camera);
+        graphics.renderer.draw(&scene, &self.assets, size)
+    }
+
+    fn free_assets_of_last_scene(&mut self) {
+        let named = crate::scene_assets::list_named_files(&self.world);
+        if let Some(graphics) = &mut self.graphics {
+            graphics.renderer.free_unused_assets(&named);
+        }
+        self.assets.unload_unused();
+    }
+
+    /// Opens the graphics card once more after a driver was updated or gave up. Any other error ends the frame.
+    fn reopen_graphics(&mut self, error: Error) -> Result<()> {
+        const PICTURES_BETWEEN_LOSSES: u64 = 60;
+        let pictures = self.graphics.take().map_or(0, |graphics| graphics.pictures);
+        if error.code != ErrorCode::DeviceLost || pictures < PICTURES_BETWEEN_LOSSES {
+            return Err(error.context("the frame was not drawn"));
+        }
+        warn!("{}; opening the graphics card again", error.message);
+        self.ui.textures.forget_uploads();
+        self.graphics = Graphics::start(&self.config, &self.files, &self.platform)?;
+        info!("The graphics card draws again");
+        Ok(())
+    }
+
+    fn read_picture(&self) -> Result<Picture> {
+        let graphics = self.graphics.as_ref().ok_or_else(captures::no_renderer)?;
+        graphics
+            .renderer
+            .read_picture()
+            .context("the picture was not read back")
+    }
+
+    // Hot reload of shaders
+
+    pub(super) fn watch_shaders(&mut self) {
+        if self.graphics.is_none() {
+            return;
+        }
+        let any = self.files.find_loose_file(ANY_SHADER);
+        let folder = any.as_deref().and_then(Path::parent);
+        for file in folder
+            .and_then(|folder| folder.read_dir().ok())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = file.file_name();
+            if let Some(name) = name.to_str().filter(|name| is_shader_file(name)) {
+                self.content.watch(&self.files, &format!("shader://{name}"));
+            }
+        }
+    }
+
+    pub(super) fn surface_code_paths(&self) -> Vec<String> {
+        let graphics = self.graphics.iter();
+        let paths = graphics.flat_map(|graphics| graphics.renderer.surface_code_paths());
+        paths.map(str::to_owned).collect()
+    }
+
+    /// The pictures change once the shaders are built, which `take_in_reloaded_shaders` tells.
+    pub(super) fn reload_shaders(&mut self) {
+        if let Some(graphics) = &mut self.graphics {
+            graphics.renderer.reload_shaders();
+        }
+    }
+
+    /// Returns whether changed shaders are in use now.
+    pub(super) fn take_in_reloaded_shaders(&mut self) -> bool {
+        let Some(graphics) = &mut self.graphics else {
+            return false;
+        };
+        // Without a window a test may write and look at the picture at once.
+        if !self.config.has_window() {
+            // The first passes are made by now, and later ones that fail are told of below.
+            let _ = graphics.renderer.finish_passes(&*self.files);
+        }
+        let Some(reloaded) = graphics.renderer.take_reloaded_shaders() else {
+            return false;
+        };
+        self.content
+            .report_reload("shaders", "shader://", &reloaded);
+        self.watch_shaders();
+        reloaded.is_ok()
+    }
+}
+
+pub(super) fn is_shader_file(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|ending| ending == "slang")
+}

@@ -17,7 +17,7 @@ use crate::gpu_types::{
 };
 
 /// Of the opaque instances inside the view.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OcclusionCounts {
     pub hidden: u32,
     /// Were hidden in the frame before.

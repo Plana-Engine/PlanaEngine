@@ -10,7 +10,7 @@ use crate::{ContentFolder, assert_fails, assert_near};
 /// A small character as a DCC tool writes it: Z up, centimeters, facing -Y; Hips at 1 m with Spine 0.5 m above; a quad
 /// from 1 m to 2 m whose upper edge follows Spine; a morph; a texture named by a path of another computer; and a clip
 /// that bends Spine by 90 degrees and opens the morph. The file was saved with Spine bent, unlike its bind pose.
-const CHARACTER: &str = include_str!("character.fbx");
+pub const CHARACTER: &str = include_str!("character.fbx");
 
 #[test]
 fn an_fbx_character_cooks_into_meters_and_y_up_with_its_clip_and_morph() {

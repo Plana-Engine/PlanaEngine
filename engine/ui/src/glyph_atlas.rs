@@ -203,6 +203,9 @@ fn cover_pixels(font: &FontData, glyph: u32, em_pixels: u16) -> Option<(Vec<u8>,
     let glyph = glyphs.get(GlyphId::new(glyph))?;
     glyph.draw(settings, &mut outline).ok()?;
     let mut mask = zeno::Mask::new(outline.0.as_slice());
-    let (coverage, placement) = mask.origin(zeno::Origin::BottomLeft).render();
+    mask.origin(zeno::Origin::BottomLeft);
+    // Makes zeno 0.3.3 find the size first, without which it places every letter as if it were 0 pixels high.
+    mask.inspect(|_, _, _| {});
+    let (coverage, placement) = mask.render();
     (placement.width > 0 && placement.height > 0).then_some((coverage, placement))
 }

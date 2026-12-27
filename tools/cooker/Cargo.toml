@@ -13,9 +13,8 @@ doc = false
 [dependencies]
 bytemuck.workspace = true
 half = "2.7"
-image = { version = "0.25", default-features = false, features = ["hdr"] }
+image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png", "tga"] }
 log.workspace = true
-maudio = { version = "0.1.16", default-features = false, features = ["engine"] }
 memchr.workspace = true
 meshopt = "0.7"
 opus = "0.4"
@@ -24,14 +23,24 @@ plana_core.workspace = true
 plana_platform.workspace = true
 rand_mt = { version = "6.1.0", default-features = false }
 rayon.workspace = true
-rustb-vorbis = "0.3"
+rubato = "5.1"
 rustbcx = { version = "0.9", default-features = false, features = ["std"] }
-stb_image_nrp = "0.4"
+symphonia = { version = "0.6.1", default-features = false, features = [
+    "adpcm",
+    "all-meta",
+    "flac",
+    "mp3",
+    "ogg",
+    "opt-simd",
+    "pcm",
+    "vorbis",
+    "wav",
+] }
 tempfile.workspace = true
 ufbx = "0.11"
 
 [dev-dependencies]
-image = { version = "0.25", default-features = false, features = ["png"] }
+plana_agent.workspace = true
 plana_physics.workspace = true
 plana_runtime.workspace = true
 plana_world.workspace = true

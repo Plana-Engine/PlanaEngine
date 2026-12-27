@@ -22,7 +22,7 @@ fn shader_compiler() -> Option<ShaderCompiler> {
 fn open_gpu() -> Option<Gpu> {
     let config = GpuConfig {
         validation: true,
-        shaders: shader_compiler()?,
+        shaders: shader_compiler()?.into(),
         pipeline_cache_file: None,
     };
     match Gpu::open(config) {

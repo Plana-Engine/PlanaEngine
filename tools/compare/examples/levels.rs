@@ -155,7 +155,7 @@ fn main() -> Outcome<()> {
     };
     let mut gpu = Gpu::open(GpuConfig {
         validation: true,
-        shaders,
+        shaders: shaders.into(),
         pipeline_cache_file: None,
     })?;
     if std::env::var_os("NO_RAYS").is_some() {
@@ -166,6 +166,7 @@ fn main() -> Outcome<()> {
     for (name, level) in levels.members() {
         let started = Instant::now();
         let mut runtime = open_level(root, level)?;
+        renderer.finish_passes(runtime.assets().files().as_ref())?;
         let size = |key: &str| level.get(key).as_u32().expect("the size of a picture");
         let size = (size("width"), size("height"));
         let draw = |renderer: &mut Renderer, runtime: &mut Runtime, count| -> Outcome<()> {

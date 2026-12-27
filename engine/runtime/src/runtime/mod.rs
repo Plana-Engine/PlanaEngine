@@ -1,7 +1,9 @@
+mod capture;
 mod changed_files;
 mod content_check;
 mod frame;
 mod frame_times;
+mod graphics;
 mod input;
 mod inspect;
 mod material_edits;
@@ -63,6 +65,7 @@ use plana_world::world::{TuningOwner, World};
 use plana_world::world_systems::{ActiveCamera, add_world_systems};
 
 use self::changed_files::WatchedContent;
+use self::graphics::{Graphics, RunningRecording};
 use self::input::InputReader;
 use self::material_edits::MaterialEdits;
 use self::multiplayer::MultiplayerGame;
@@ -79,9 +82,12 @@ use crate::recording::DEFAULT_PERSON;
 use crate::sequences::add_sequences;
 use crate::sounds::add_sounds;
 
+pub use self::capture::CAPTURE_VERSION;
 pub use self::content_check::{ContentCheck, ContentProblem};
 pub use self::frame::{FrameEnd, FrameStats};
 pub use self::frame_times::{FrameTimes, RepeatedTime, TimedFrame};
+pub(crate) use self::graphics::find_shader_compiler_of;
+pub use self::graphics::{FrameRecording, PictureSink};
 pub use self::particle_edits::EditedEffect;
 pub use self::replay::{
     RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
@@ -159,6 +165,10 @@ pub struct Runtime {
     local_persons: LocalPersons,
     settings_in_file: PlayerSettings,
     ui: GameUi,
+    graphics: Option<Graphics>,
+    frame_recording: Option<RunningRecording>,
+    /// How many settled pictures were taken.
+    captures: u64,
     game_quits: bool,
     multiplayer: Option<MultiplayerGame>,
     recorder: InputRecorder,
@@ -201,6 +211,7 @@ impl Runtime {
         let (world, systems) = make_world(seed, &files, &assets, game.as_deref())?;
         let platform = Platform::new(config.platform.clone()).context("platform")?;
         let ui = GameUi::new(&config.ui, &files, &assets, &world, &platform).context("UI")?;
+        let graphics = Graphics::start(&config, &files, &platform)?;
         let default_persons = LocalPersons::of_owner(DEFAULT_PERSON);
         let mut runtime = Self {
             platform,
@@ -234,6 +245,9 @@ impl Runtime {
             local_persons: default_persons,
             settings_in_file: PlayerSettings::default(),
             ui,
+            graphics,
+            frame_recording: None,
+            captures: 0,
             game_quits: false,
             multiplayer: None,
             recorder: InputRecorder::default(),
@@ -262,6 +276,7 @@ impl Runtime {
         }
         runtime.watch_ui_files();
         runtime.watch_asset_sources();
+        runtime.watch_shaders();
         runtime.pace.last_frame = Instant::now();
         info!(
             "Initialized Runtime ({}, dt={:.4}s)",

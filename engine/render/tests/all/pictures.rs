@@ -15,7 +15,7 @@ use plana_platform::file_system::{Access, FileSystem};
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
-use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, find_shader_compiler};
+use plana_rhi::{Gpu, GpuConfig, ShaderCompiler, ShaderSource, find_shader_compiler};
 
 /// Everything that the tests of this process logged from warnings on.
 static LOGGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -104,26 +104,40 @@ pub fn open_renderer() -> Option<MutexGuard<'static, Renderer>> {
     Some(renderer)
 }
 
-fn make_renderer() -> Option<Renderer> {
-    static LOGGER: ComplaintLogger = ComplaintLogger;
-    if log::set_logger(&LOGGER).is_ok() {
-        log::set_max_level(log::LevelFilter::Warn);
-    }
+/// `None` on a machine without one.
+pub fn shader_compiler() -> Option<ShaderCompiler> {
     let Some(program) = find_shader_compiler() else {
         println!("SKIP: the Slang compiler is not here");
         return None;
     };
+    Some(ShaderCompiler {
+        program,
+        shader_folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("shaders"),
+        cache_folder: Path::new(env!("CARGO_TARGET_TMPDIR")).join("shader_cache"),
+    })
+}
+
+fn make_renderer() -> Option<Renderer> {
+    make_renderer_with(shader_compiler()?.into())
+}
+
+pub fn make_renderer_with(shaders: ShaderSource) -> Option<Renderer> {
+    static LOGGER: ComplaintLogger = ComplaintLogger;
+    if log::set_logger(&LOGGER).is_ok() {
+        log::set_max_level(log::LevelFilter::Warn);
+    }
     let config = GpuConfig {
         validation: true,
-        shaders: ShaderCompiler {
-            program,
-            shader_folder: Path::new(env!("CARGO_MANIFEST_DIR")).join("shaders"),
-            cache_folder: Path::new(env!("CARGO_TARGET_TMPDIR")).join("shader_cache"),
-        },
+        shaders,
         pipeline_cache_file: None,
     };
     match Gpu::open(config) {
-        Ok(gpu) => Some(Renderer::new(gpu).unwrap()),
+        Ok(gpu) => {
+            let mut renderer = Renderer::new(gpu).unwrap();
+            let files = engine_assets();
+            renderer.finish_passes(files.files().as_ref()).unwrap();
+            Some(renderer)
+        }
         Err(error) => {
             println!("SKIP: {error}");
             None
@@ -182,11 +196,25 @@ pub struct MadeMaterial {
 
 impl MadeMaterial {
     pub fn new(assets: &AssetManager, record: MaterialRecord) -> Self {
+        Self::with_code(assets, record, None)
+    }
+
+    /// Drawn by the surface code at a content path.
+    pub fn with_code(
+        assets: &AssetManager,
+        record: MaterialRecord,
+        custom_shader: Option<String>,
+    ) -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let number = COUNT.fetch_add(1, Ordering::Relaxed);
         let key = format!("engine://made_material_{number}");
+        let material = Material {
+            record,
+            custom_shader,
+            ..Material::default()
+        };
         Self {
-            _in_use: add_material(assets, &key, record),
+            _in_use: assets.add_made(&key, material),
             key,
         }
     }
