@@ -9,6 +9,7 @@ pub mod game_build;
 pub mod game_library;
 pub mod input_log;
 mod interpolation;
+pub mod placement;
 mod player_settings;
 pub mod players;
 mod preview_stage;

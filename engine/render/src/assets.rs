@@ -219,10 +219,10 @@ pub struct SlotFinder<'a> {
 
 impl SlotFinder<'_> {
     /// None while the texture is not on the GPU.
-    pub fn texture<K: PathKind>(&mut self, path: &AssetPath<K>) -> Option<f32> {
-        if !path.is_set() {
+    pub fn texture<K: PathKind>(&mut self, path: Option<&AssetPath<K>>) -> Option<f32> {
+        let Some(path) = path else {
             return Some(0.0);
-        }
+        };
         let urgency = Urgency::WhenReady;
         self.assets
             .texture(self.gpu, self.manager, path.as_str(), urgency)

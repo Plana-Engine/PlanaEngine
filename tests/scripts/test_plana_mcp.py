@@ -2,7 +2,7 @@
 """Test for scripts/dev/plana_mcp.py (CTest `plana_plana_mcp_test`): the relay finds the newest running engine by its
 token file, authenticates, passes lines through, finds an engine again after a restart, and answers from the catalog
 while none runs. A session holds its engine, and starts its own when every running one is held or built elsewhere.
-Engines here are fake agent servers; tests/agent/TestAgentIpcAndMcp.cpp checks that the real one answers MCP.
+Engines here are fake agent servers; tools/agent/tests/all/server.rs checks that the real one answers MCP.
 Standard library only."""
 
 import json
@@ -259,12 +259,16 @@ class SessionEngineTest(unittest.TestCase):
         self.directory = os.path.join(self.temporary.name, "agent")
         os.makedirs(self.directory)
         self.checkout = os.path.join(self.temporary.name, "checkout")
-        self.executable = os.path.join(self.checkout, "build", "windows-debug", "bin", "plana.exe")
+        self.executable = os.path.join(self.checkout, "target", "debug", "plana.exe")
         os.makedirs(os.path.dirname(self.executable))
         os.makedirs(os.path.join(self.checkout, "engine"))
-        self.write_source(1000)
+        source = os.path.join(self.checkout, "engine", "runtime.rs")
+        open(source, "w", encoding="utf-8").close()
+        os.utime(source, (1000, 1000))
         open(self.executable, "w", encoding="utf-8").close()
-        self.write_build_start(2000)
+        self.set_build_time(2000)
+        with open(os.path.splitext(self.executable)[0] + ".d", "w", encoding="utf-8") as handle:
+            handle.write(f"{self.executable}: {source.replace(' ', chr(92) + ' ')}\n")
         self.preferences_file = os.path.join(self.temporary.name, "editor_preferences.json")
         self.engines = []
         self.relays = []
@@ -276,14 +280,8 @@ class SessionEngineTest(unittest.TestCase):
             engine.close()
         self.temporary.cleanup()
 
-    def write_build_start(self, start_sec):
-        with open(self.executable + ".built", "w", encoding="utf-8") as handle:
-            handle.write(f"{start_sec}.25\n")
-
-    def write_source(self, modified_sec):
-        path = os.path.join(self.checkout, "engine", "Runtime.cpp")
-        open(path, "w", encoding="utf-8").close()
-        os.utime(path, (modified_sec, modified_sec))
+    def set_build_time(self, built_sec):
+        os.utime(self.executable, (built_sec, built_sec))
 
     def start_engine(self, name, modified_sec, executable=None, port=0):
         engine = FakeEngine(
@@ -350,7 +348,7 @@ class SessionEngineTest(unittest.TestCase):
     def test_an_out_of_date_build_is_not_started(self):
         self.start_engine("window", 1000)
         self.relay().handle(tool_call(1))
-        self.write_build_start(500)
+        self.set_build_time(500)
         called = json.loads(self.relay().handle(tool_call(2)))["result"]
         self.assertTrue(called["isError"])
         self.assertIn("is older than", called["structuredContent"]["error"])
@@ -451,10 +449,10 @@ class SessionEngineTest(unittest.TestCase):
         session.end_idle_engine()
         window.close()
         os.remove(window.token_path)
-        self.write_build_start(500)
+        self.set_build_time(500)
         called = json.loads(session.handle(tool_call(3)))["result"]
         self.assertIn("build it first", called["structuredContent"]["error"])
-        self.write_build_start(2000)
+        self.set_build_time(2000)
         content = json.loads(session.handle(tool_call(4)))["result"]["content"]
         self.assertIn("unused for 15 min", content[1]["text"])
         self.assertIn("no engine runs in a window", content[1]["text"])

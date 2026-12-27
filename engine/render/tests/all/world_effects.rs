@@ -1,6 +1,9 @@
 use plana_core::math::{Vec3, WorldPosition};
-use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
-use plana_render::settings::{AntiAliasingMode, SkyAtmosphereSettings};
+use plana_render::scene::{
+    BuiltinMesh, LocalLight, LocalLightShape, ObjectShape, Placement, RenderScene, SceneObject,
+    SpotLight,
+};
+use plana_render::settings::{AntiAliasingMode, SkyAtmosphereSettings, SpotBeamMethod};
 
 use crate::post_process::assert_frames_look_like;
 
@@ -92,6 +95,53 @@ fn fog_and_air_lie_before_the_scene() {
             weather.dust_density_per_m = 0.03;
             weather.wind_velocity_mps = Vec3::new(7.0, 0.0, 2.0);
             weather.air_travel_m = Vec3::new(3.0, 0.0, 1.0);
+        }),
+    ]);
+}
+
+fn add_lamps_in_fog(scene: &mut RenderScene, beam_method: SpotBeamMethod) {
+    add_fog(scene);
+    scene.volumetrics.spot_beams_enabled = true;
+    scene.volumetrics.beam_method = beam_method;
+    scene.environment.sun_intensity = 0.0;
+    scene.environment.sky_intensity = 0.1;
+    let lamp = |(x, y, z), direction, color| LocalLight {
+        direction,
+        color,
+        intensity: 12.0,
+        ..LocalLight::new(
+            LocalLightShape::Spot(SpotLight {
+                inner_cone_radians: 0.3,
+                outer_cone_radians: 0.5,
+                ..Default::default()
+            }),
+            WorldPosition::new(x, y, z),
+        )
+    };
+    let through_the_ball = LocalLight {
+        cast_shadows: true,
+        ..lamp(
+            (-2.4, 1.6, 0.2),
+            Vec3::new(1.0, -0.45, 0.0),
+            Vec3::new(1.0, 0.6, 0.3),
+        )
+    };
+    let from_above = lamp(
+        (1.8, 2.6, 0.6),
+        Vec3::new(-0.2, -1.0, -0.2),
+        Vec3::new(0.4, 0.6, 1.0),
+    );
+    scene.local_lights = vec![through_the_ball, from_above];
+}
+
+#[test]
+fn spot_lights_throw_beams_through_fog() {
+    assert_frames_look_like([
+        ("fog_beams", 4, |scene, _| {
+            add_lamps_in_fog(scene, SpotBeamMethod::Analytic);
+        }),
+        ("fog_beams_marched", 4, |scene, _| {
+            add_lamps_in_fog(scene, SpotBeamMethod::Raymarch);
         }),
     ]);
 }

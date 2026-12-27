@@ -108,3 +108,11 @@ class Engines:
             lines.append(f"CRASH {result.returncode} {result.stderr.decode(errors='replace').strip()[-200:]}")
             start += last + 1
         return found
+
+
+def with_rust_libraries(profile: str) -> dict[str, str]:
+    """The environment in which an example that uses the runtime finds the engine library and `std`."""
+    std = subprocess.run(["rustc", "--print", "target-libdir"], cwd=ROOT, capture_output=True, text=True, check=True)
+    name = "PATH" if os.name == "nt" else "LD_LIBRARY_PATH"
+    folders = [str(ROOT / "target" / profile), std.stdout.strip(), os.environ.get(name, "")]
+    return os.environ | {name: os.pathsep.join(filter(None, folders))}

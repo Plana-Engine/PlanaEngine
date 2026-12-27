@@ -42,6 +42,11 @@ pub(super) struct WatchedContent {
 }
 
 impl WatchedContent {
+    pub fn inspect_watcher(&self) -> Json {
+        self.watcher
+            .as_ref()
+            .map_or(Json::Null, FileWatcher::inspect)
+    }
     pub fn new(files: &FileSystem) -> Self {
         let mut watcher = FileWatcher::default();
         for any_file in ["engine://any", "game://any"] {

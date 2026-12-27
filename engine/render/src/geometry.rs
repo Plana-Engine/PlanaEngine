@@ -9,6 +9,7 @@ use plana_core::math::Vec3;
 use plana_rhi::{Gpu, MeshBuffers, RayTracing, wgpu};
 
 use crate::arena::Arena;
+use crate::gpu_types::{SEA_GRID_CIRCLES, SEA_GRID_SPOKES};
 use crate::materials::BuiltinMaterial;
 use crate::scene::BuiltinMesh;
 
@@ -120,6 +121,28 @@ pub fn reverse_triangles(indices: &[u32]) -> Vec<u32> {
     reversed
 }
 
+/// From the outer circles to the inner ones, so that near waves are drawn over the ones behind them.
+fn sea_grid_indices() -> Vec<u32> {
+    let quads = (1..SEA_GRID_CIRCLES)
+        .rev()
+        .flat_map(|circle| (0..SEA_GRID_SPOKES).map(move |spoke| (circle, spoke)));
+    quads
+        .flat_map(|(circle, spoke)| {
+            let next_spoke = (spoke + 1) % SEA_GRID_SPOKES;
+            let outer = circle * SEA_GRID_SPOKES;
+            let inner = outer - SEA_GRID_SPOKES;
+            [
+                outer + spoke,
+                inner + spoke,
+                outer + next_spoke,
+                outer + next_spoke,
+                inner + spoke,
+                inner + next_spoke,
+            ]
+        })
+        .collect()
+}
+
 pub struct Geometry {
     pub vertices: Arena<StaticVertex>,
     pub indices: Arena<u32>,
@@ -129,6 +152,8 @@ pub struct Geometry {
     builtin: [MeshPart; BuiltinMesh::ALL.len()],
     builtin_indices: Range<u32>,
     builtin_reversed: Range<u32>,
+    /// Made when a scene has a sea for the first time.
+    sea_grid: Option<MeshPart>,
     /// Goes up when places are given to others, so that nobody takes the new mesh for the one that was there.
     pub revision: u64,
 }
@@ -195,6 +220,7 @@ impl Geometry {
             extra_vertices: Arena::new(gpu, "extra vertices", none, 65_536),
             skin_vertices: Arena::new(gpu, "skin vertices", none, 65_536),
             morph_deltas: Arena::new(gpu, "morph deltas", none, 65_536),
+            sea_grid: None,
             revision: 0,
         })
     }
@@ -218,6 +244,33 @@ impl Geometry {
                 part.with_indices_moved(&self.builtin_indices, &self.builtin_reversed)
             }
         }
+    }
+
+    /// The triangles of the sea. Its vertices are made anew for each frame.
+    pub fn sea_grid(&mut self, gpu: &Gpu) -> Result<MeshPart> {
+        if let Some(part) = self.sea_grid {
+            return Ok(part);
+        }
+        let indices = self.indices.upload(gpu, &sea_grid_indices())?;
+        let lod = LodRange {
+            first_index: indices.start,
+            index_count: indices.len() as u32,
+            simplify_error_m: 0.0,
+            vertex_count: SEA_GRID_CIRCLES * SEA_GRID_SPOKES,
+        };
+        let part = MeshPart {
+            lods: [lod; MAX_MESH_LODS],
+            lod_count: 1,
+            base_vertex: 0,
+            extra_vertex_base: 0,
+            skin_vertex_base: 0,
+            morph: MorphPlace::default(),
+            vertex_flags: 0,
+            material_index: BuiltinMaterial::Solid as u32,
+            center: Vec3::ZERO,
+            radius_m: 0.0,
+        };
+        Ok(*self.sea_grid.insert(part))
     }
 
     pub fn mesh_buffers(&self) -> MeshBuffers<'_> {

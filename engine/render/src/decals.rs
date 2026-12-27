@@ -42,7 +42,7 @@ impl Decals {
                 None => Some(0.0),
             };
             // Without its texture a decal would fill its whole box.
-            let color = slots.texture(&decal.base_color_texture);
+            let color = slots.texture(decal.base_color_texture.as_ref());
             let (Some(banks), Some(color)) = (banks, color) else {
                 continue;
             };

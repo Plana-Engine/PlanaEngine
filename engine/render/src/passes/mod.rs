@@ -19,6 +19,7 @@ pub mod rect_light_visibility;
 pub mod reflection_probes;
 pub mod screen_occlusion;
 pub mod screen_reflections;
+pub mod sea;
 pub mod selection_outline;
 pub mod shadows;
 pub mod sky_cover;
@@ -29,6 +30,7 @@ pub mod taa;
 pub mod tone_mapping;
 pub mod toon;
 pub mod ui_overlay;
+pub mod water_ripples;
 
 use plana_core::error::Result;
 use plana_rhi::wgpu;

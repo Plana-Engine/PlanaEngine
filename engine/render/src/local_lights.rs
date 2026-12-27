@@ -6,15 +6,20 @@ use crate::assets::SlotFinder;
 use crate::camera::{Camera, cube_face_view};
 use crate::gpu_types::{
     GpuInstanceData, GpuLocalLight, GpuLocalShadow, GpuSceneGlobals, INSTANCE_FLAG_LIGHT_SOURCE,
-    LOCAL_LIGHT_POINT, LOCAL_LIGHT_RECT, LOCAL_LIGHT_SPOT, POINT_SHADOW_GUARD_TEXELS, columns,
+    LOCAL_LIGHT_POINT, LOCAL_LIGHT_RECT, LOCAL_LIGHT_SPOT, LOCAL_LIGHT_SPOT_BEAM,
+    POINT_SHADOW_GUARD_TEXELS, columns,
 };
 use crate::light_clusters::{ClusterView, Clusters, Sphere};
 use crate::local_shadow_atlas::{ShadowCandidate, ShadowTile, append_shadow_tiles};
 use crate::reflection_probes::distance_to_box;
 use crate::scene::{LocalLight, LocalLightShape, ReflectionProbe, RenderScene};
+use crate::settings::VolumetricSettings;
 
 /// Tiles of the shadow atlas; a light to all sides takes six.
 pub const MAX_LOCAL_SHADOWS: usize = 32;
+
+/// Places for them in `GpuFogParams`.
+const MAX_BEAMS: usize = 64;
 
 /// The shaders go through each kind on its own, so the lights stand in this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -91,6 +96,8 @@ pub struct LocalLights {
     spheres: Vec<Sphere>,
     toon_key_light: Option<u32>,
     pub shadow_views: Vec<LocalShadowView>,
+    /// The spot lights whose cones are seen in the fog.
+    pub beams: Vec<u32>,
     atlas_resolution: u32,
 }
 
@@ -108,6 +115,7 @@ impl LocalLights {
             spheres: Vec::new(),
             toon_key_light: None,
             shadow_views: Vec::new(),
+            beams: Vec::new(),
             atlas_resolution: scene.local_light_settings.shadow_atlas_resolution,
         };
         let sorted: Vec<_> = placed
@@ -134,6 +142,8 @@ impl LocalLights {
             placed.lights_around_probe.clone_from(&placed.lights);
             fill_shadow_views(&mut placed.lights_around_probe, views);
         }
+        // Only the view of the frame has beams.
+        placed.choose_beams(&sorted, camera, &scene.volumetrics);
         placed
     }
 
@@ -171,9 +181,9 @@ impl LocalLights {
                 gpu.direction_and_cos_outer[3] = cos_outer;
                 gpu.spot_params[0] = cos_inner;
                 gpu.spot_params[1] = 1.0 / math::max(cos_inner - cos_outer, 1.0e-4);
-                let cookie = slots.texture(&spot.cookie_texture).unwrap_or(0.0);
+                let cookie = slots.texture(spot.cookie_texture.as_ref()).unwrap_or(0.0);
                 gpu.cookie_right_and_texture = right.extend(cookie).to_array();
-                gpu.ies_profile[0] = slots.texture(&spot.light_profile).unwrap_or(0.0);
+                gpu.ies_profile[0] = slots.texture(spot.light_profile.as_ref()).unwrap_or(0.0);
                 sphere = Sphere::around_cone(position, direction, range_m, spot.outer_cone_radians);
                 if spot.toon_key_light && self.toon_key_light.is_none() {
                     self.toon_key_light = Some(self.lights.len() as u32);
@@ -206,14 +216,10 @@ impl LocalLights {
             .zip(sorted)
             .zip(self.lights.iter().zip(&self.spheres))
             .filter(|((_, light), (_, sphere))| light.cast_shadows && sphere.is_in_view(&view))
-            .map(|((index, light), (gpu, _))| {
-                let [x, y, z, range_m] = gpu.position_and_range;
-                let distance_m = Vec3::new(x, y, z).length().max(0.5);
-                ShadowCandidate {
-                    light: index,
-                    priority: range_m / distance_m,
-                    needs_cube: needs_cube(light),
-                }
+            .map(|((index, light), (gpu, _))| ShadowCandidate {
+                light: index,
+                priority: size_on_screen(gpu),
+                needs_cube: needs_cube(light),
             })
             .collect()
     }
@@ -268,6 +274,29 @@ impl LocalLights {
             });
         }
         first_views
+    }
+
+    fn choose_beams(&mut self, sorted: &[&LocalLight], camera: &Camera, fog: &VolumetricSettings) {
+        if !fog.enabled || !fog.spot_beams_enabled {
+            return;
+        }
+        let view = ClusterView::of_camera(camera);
+        self.beams = (0..)
+            .zip(sorted.iter().zip(&self.spheres))
+            .filter(|(_, (light, sphere))| {
+                matches!(light.shape, LocalLightShape::Spot(_))
+                    && light.volumetric_scale > 0.0
+                    && sphere.is_in_view(&view)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        let size = |&beam: &u32| size_on_screen(&self.lights[beam as usize]);
+        self.beams.sort_by(|a, b| size(b).total_cmp(&size(a)));
+        self.beams
+            .truncate(MAX_BEAMS.min(fog.beam_max_lights as usize));
+        for &beam in &self.beams {
+            self.lights[beam as usize].radiance_and_type[3] = LOCAL_LIGHT_SPOT_BEAM;
+        }
     }
 
     /// The part of the atlas that belongs to each view.
@@ -325,6 +354,12 @@ impl LocalLights {
             globals.local_shadow_atlas_texel = 1.0 / resolution as f32;
         }
     }
+}
+
+/// Larger for a light that reaches farther and is nearer to the camera.
+fn size_on_screen(light: &GpuLocalLight) -> f32 {
+    let [x, y, z, range_m] = light.position_and_range;
+    range_m / Vec3::new(x, y, z).length().max(0.5)
 }
 
 fn needs_cube(light: &LocalLight) -> bool {
