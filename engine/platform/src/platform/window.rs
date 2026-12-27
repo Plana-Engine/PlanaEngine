@@ -2,13 +2,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::math::Vec2;
-use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+use raw_window_handle::{
+    DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
+};
 use sdl3::dialog::{DialogError, DialogFileFilter, show_open_file_dialog};
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::{Mod, Scancode};
 use sdl3::rect::Rect;
 use sdl3::video::{FlashOperation, FullscreenType, WindowFlags, WindowPos};
 use sdl3::{EventPump, Sdl, VideoSubsystem};
+use send_wrapper::SendWrapper;
 
 use super::gamepads::Gamepads;
 use super::keys::{edits_text, key_of, key_of_mouse_button, read_key_label};
@@ -16,6 +19,7 @@ use super::{
     DialogAnswer, State, TextInputState, WindowDescription, WindowPlacement, WindowSafeArea,
     sdl_calls,
 };
+use crate::held::Held;
 use crate::input::{InputFrame, KeyCode, KeySet, TextEdit};
 
 pub struct Window {
@@ -28,6 +32,22 @@ pub struct Window {
     events: EventPump,
     video: VideoSubsystem,
     sdl: Sdl,
+}
+
+/// The window for the renderer to draw into. It stays open while this lives. Use and drop it on the thread of the window.
+#[derive(Clone)]
+pub struct DrawableWindow(Arc<SendWrapper<Held<sdl3::video::Window>>>);
+
+impl HasWindowHandle for DrawableWindow {
+    fn window_handle(&self) -> std::result::Result<WindowHandle<'_>, HandleError> {
+        self.0.window_handle()
+    }
+}
+
+impl HasDisplayHandle for DrawableWindow {
+    fn display_handle(&self) -> std::result::Result<DisplayHandle<'_>, HandleError> {
+        self.0.display_handle()
+    }
 }
 
 fn device_lost(message: String) -> Error {
@@ -215,8 +235,8 @@ impl Window {
             .capture(held.contains(KeyCode::MouseLeft) || held.contains(KeyCode::MouseRight));
     }
 
-    pub fn handles(&self) -> Option<impl HasWindowHandle + HasDisplayHandle + Send + Sync + '_> {
-        self.handle.as_window_handles().ok()
+    pub fn drawable(&self) -> DrawableWindow {
+        DrawableWindow(Arc::new(SendWrapper::new(Held::new(self.handle.clone()))))
     }
 
     pub fn safe_area(&self, state: &State) -> WindowSafeArea {

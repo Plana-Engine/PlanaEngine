@@ -1,5 +1,6 @@
 mod drawing;
 mod shaders;
+mod window;
 
 use std::path::Path;
 
@@ -22,6 +23,7 @@ fn open_gpu() -> Option<Gpu> {
     let config = GpuConfig {
         validation: true,
         shaders: shader_compiler()?,
+        pipeline_cache_file: None,
     };
     match Gpu::open(config) {
         Ok(gpu) => Some(gpu),

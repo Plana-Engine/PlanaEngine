@@ -9,7 +9,7 @@ use plana_render::scene::RenderScene;
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 
 use crate::pictures::{
-    MadeMaterial, assert_looks_like, assert_no_complaints, no_assets, open_renderer,
+    MadeMaterial, assert_looks_like, assert_no_complaints, engine_assets, open_renderer,
 };
 
 struct MirrorFloor {
@@ -24,6 +24,11 @@ struct MirrorFloor {
     /// The floor left of this has another roughness: black and too rough to trace at 1, a dull metal below.
     rough_left_of_m: f32,
     left_roughness: f32,
+    camera_forward: Vec3,
+    /// Glass in front of the wall that glows this much, if it does.
+    pane_glow: f32,
+    /// Bars of the mirror material above the floor, along the view and three widths apart, if they have a width.
+    bar_width_m: f32,
     /// How far the camera walks to the right in each of the frames before the picture.
     camera_step_m: f64,
 }
@@ -40,6 +45,9 @@ impl Default for MirrorFloor {
             anti_aliasing: AntiAliasingMode::Taa,
             rough_left_of_m: -20.0,
             left_roughness: 1.0,
+            camera_forward: Vec3::FORWARD,
+            pane_glow: 0.0,
+            bar_width_m: 0.0,
             camera_step_m: 0.0,
         }
     }
@@ -52,9 +60,9 @@ struct Pictures {
 }
 
 impl MirrorFloor {
-    fn scene(&self, [mirror, rough, glow]: &[MadeMaterial; 3]) -> RenderScene {
+    fn scene(&self, [mirror, rough, glow, pane]: &[MadeMaterial; 4]) -> RenderScene {
         let mut scene = RenderScene::default();
-        scene.camera.forward = Vec3::FORWARD;
+        scene.camera.forward = self.camera_forward;
         scene.camera.aspect_ratio = 320.0 / 240.0;
         scene.environment.sky_intensity = 0.0;
         let post = &mut scene.post_process;
@@ -74,13 +82,26 @@ impl MirrorFloor {
             slab(self.rough_left_of_m - 20.0, rough),
             wall,
         ];
+        if self.pane_glow > 0.0 {
+            let center = WorldPosition::new(0.0, f64::from(self.wall_height_m) * 0.5, -9.95);
+            let size = Vec3::new(self.wall_width_m, self.wall_height_m, 0.02);
+            scene.objects.push(pane.solid_box(center, size));
+        }
+        if self.bar_width_m > 0.0 {
+            scene.objects.extend((-40..=40).map(|bar| {
+                let x = bar as f32 * self.bar_width_m * 4.0;
+                let center = WorldPosition::new(f64::from(x), 0.3, 0.0);
+                let size = Vec3::new(self.bar_width_m, 0.01, 8.0);
+                mirror.solid_box(center, size)
+            }));
+        }
         scene
     }
 
     fn draw(&self) -> Option<Pictures> {
         const FRAME_COUNT: u32 = 20;
         let mut renderer = open_renderer()?;
-        let assets = no_assets();
+        let assets = engine_assets();
         let mirror = MaterialRecord {
             base_color: [1.0, 1.0, 1.0, self.opacity],
             metallic: 1.0,
@@ -104,7 +125,15 @@ impl MirrorFloor {
             emissive_nits: [self.wall_glow, 0.0, 0.0],
             ..Default::default()
         };
-        let materials = [mirror, rough, glow].map(|record| MadeMaterial::new(&assets, record));
+        let pane = MaterialRecord {
+            base_color: [0.0, 0.0, 0.0, 0.5],
+            roughness: 0.2,
+            alpha_mode: AlphaMode::Blend,
+            emissive_nits: [self.pane_glow, 0.0, 0.0],
+            ..Default::default()
+        };
+        let materials =
+            [mirror, rough, glow, pane].map(|record| MadeMaterial::new(&assets, record));
 
         let mut scene = self.scene(&materials);
         let mut draw_frames = |frames_left: Range<u32>| {
@@ -145,6 +174,39 @@ fn floor_red(picture: &Picture) -> (f64, f64) {
     reds.fold((255.0, 0.0), |(darkest, brightest), red| {
         (red.min(darkest), red.max(brightest))
     })
+}
+
+fn mean_floor_red(picture: &Picture) -> f64 {
+    let reds = floor_pixels(picture).map(|(x, y)| red_at(picture, x, y));
+    reds.sum::<f64>() / floor_pixels(picture).count() as f64
+}
+
+/// How much the light changes from pixel to pixel along bars that run up the picture, as a share of that light.
+fn grain_along_bars(picture: &Picture) -> f64 {
+    let change = |(x, y)| {
+        let neighbours = red_at(picture, x, y - 1) + red_at(picture, x, y + 1);
+        (red_at(picture, x, y) - neighbours * 0.5).abs()
+    };
+    let changes = floor_pixels(picture).map(change);
+    changes.sum::<f64>() / floor_pixels(picture).count() as f64 / mean_floor_red(picture)
+}
+
+/// Nothing when reflections can only show what the picture does.
+fn draw_with_rays(floor: &MirrorFloor) -> Option<Picture> {
+    let traces_rays = open_renderer()?.traces_rays();
+    traces_rays
+        .then(|| floor.draw())?
+        .map(|pictures| pictures.walking)
+}
+
+/// The camera looks down at the floor, so the high wall is outside the picture.
+fn floor_seen_from_above() -> MirrorFloor {
+    MirrorFloor {
+        camera_forward: Vec3::new(0.0, -1.0, -1.0).normalize(),
+        wall_height_m: 80.0,
+        quality: ScreenReflectionQuality::High,
+        ..Default::default()
+    }
 }
 
 /// How much a pixel of the floor differs from the mean of its neighbours, as a share of the light on the floor.
@@ -214,8 +276,7 @@ fn a_rough_floor_spreads_a_small_bright_light_smoothly() {
     let (_, brightest) = floor_red(&pictures.walking);
     let grain = floor_grain(&pictures.walking);
     assert!(brightest > 20.0, "{brightest}");
-    // Half of this where the graphics device can trace rays, which these reflections do not use yet.
-    assert!(grain < 0.1, "{grain}");
+    assert!(grain < 0.05, "{grain}");
 }
 
 #[test]
@@ -296,7 +357,104 @@ fn glass_shows_the_reflections_of_the_front_pane() {
         quality: ScreenReflectionQuality::High,
         ..Default::default()
     };
-    if let Some(pictures) = floor.draw() {
-        assert_looks_like(&pictures.walking, "glass_reflections.png");
+    if let Some(picture) = draw_with_rays(&floor) {
+        assert_looks_like(&picture, "glass_reflections.png");
     }
+}
+
+#[test]
+fn rays_reflect_a_wall_outside_the_picture() {
+    for roughness in [0.0, 0.2] {
+        let floor = MirrorFloor {
+            roughness,
+            ..floor_seen_from_above()
+        };
+        let Some(picture) = draw_with_rays(&floor) else {
+            return;
+        };
+        let (darkest, brightest) = floor_red(&picture);
+        assert!(darkest > 100.0, "{darkest}");
+        assert!(darkest > brightest * 0.9, "{darkest} of {brightest}");
+    }
+}
+
+#[test]
+fn a_rough_floor_reflects_a_wall_outside_the_picture_without_grain() {
+    // The roughness is above the limit of the settings, where one pixel in four traces a ray.
+    let floor = MirrorFloor {
+        roughness: 0.7,
+        ..floor_seen_from_above()
+    };
+    let Some(picture) = draw_with_rays(&floor) else {
+        return;
+    };
+    let (darkest, _) = floor_red(&picture);
+    let grain = floor_grain(&picture);
+    assert!(darkest > 60.0, "{darkest}");
+    assert!(grain < 0.05, "{grain}");
+}
+
+#[test]
+fn a_wall_behind_a_glowing_pane_does_not_reflect_the_light_of_the_pane() {
+    // Rays pass through glass and hit the black wall, while the picture shows the pane at the same place.
+    let floor = MirrorFloor {
+        roughness: 0.2,
+        wall_glow: 0.0,
+        pane_glow: 5.0,
+        quality: ScreenReflectionQuality::High,
+        ..Default::default()
+    };
+    let Some(picture) = draw_with_rays(&floor) else {
+        return;
+    };
+    let pane = red_at(&picture, picture.width / 2, picture.height / 4);
+    let (_, brightest) = floor_red(&picture);
+    assert!(pane > 100.0, "{pane}");
+    assert!(brightest < 10.0, "{brightest}");
+}
+
+/// A bar is about a pixel wide, so the other pixels of its two by two block show the floor below.
+fn thin_bars() -> MirrorFloor {
+    MirrorFloor {
+        roughness: 0.7,
+        bar_width_m: 0.006,
+        rough_left_of_m: 20.0,
+        ..floor_seen_from_above()
+    }
+}
+
+#[test]
+fn thin_rough_bars_reflect_as_much_light_as_a_rough_floor() {
+    let bars = MirrorFloor {
+        camera_step_m: 0.01,
+        ..thin_bars()
+    };
+    let floor = MirrorFloor {
+        bar_width_m: 0.0,
+        rough_left_of_m: -20.0,
+        ..bars
+    };
+    let (Some(floor), Some(bars)) = (draw_with_rays(&floor), draw_with_rays(&bars)) else {
+        return;
+    };
+    // The bars cover a quarter of the picture.
+    let share = mean_floor_red(&bars) / mean_floor_red(&floor);
+    assert!(share > 0.22, "{share}");
+}
+
+#[test]
+fn a_small_light_reflects_without_grain_in_thin_rough_bars() {
+    // As the camera walks, a pixel shows a bar in one frame and the floor far below it in the next.
+    let bars = MirrorFloor {
+        wall_width_m: 6.0,
+        camera_step_m: 0.003,
+        ..thin_bars()
+    };
+    let Some(picture) = draw_with_rays(&bars) else {
+        return;
+    };
+    let light = mean_floor_red(&picture);
+    let grain = grain_along_bars(&picture);
+    assert!(light > 5.0, "{light}");
+    assert!(grain < 0.16, "{grain}");
 }

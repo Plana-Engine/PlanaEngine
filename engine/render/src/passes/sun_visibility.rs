@@ -5,7 +5,7 @@ use plana_rhi::wgpu;
 use plana_rhi::wgpu::TextureFormat;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, TargetTexture};
 
-use super::{SharedGroups, color_attachment};
+use super::{SharedGroups, draw_fullscreen_with};
 use crate::globals::FrameView;
 use crate::gpu_types::SunVisibilityPushConstants;
 
@@ -74,18 +74,8 @@ impl SunVisibility {
             let mut reads = vec![("Depth", depth.into())];
             reads.extend(source.map(|source| ("Source", source.into())));
             let own_group = pipeline.bind(gpu, 3, &reads)?;
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("sun visibility"),
-                color_attachments: &[Some(color_attachment(
-                    &target.view,
-                    Some(wgpu::Color::BLACK),
-                ))],
-                ..Default::default()
-            });
-            shared.set_for_drawing(&mut pass, pipeline);
-            pass.set_bind_group(3, &own_group, &[]);
-            pass.set_immediates(0, bytemuck::bytes_of(&constants));
-            pass.draw(0..3, 0..1);
+            let into = [&target.view];
+            draw_fullscreen_with(encoder, into, pipeline, shared, &own_group, &constants);
         }
         Ok(())
     }
