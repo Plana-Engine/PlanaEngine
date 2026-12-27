@@ -303,7 +303,7 @@ impl KeptEdits {
         problems.extend(runtime.restore_unsaved_effects(&leftover.particle_effects));
         let effects = runtime.unsaved_effects().into_keys().map(str::to_owned);
         let restored = json_object! {
-            "ScenePath": leftover.scene_path.as_deref().unwrap_or_default(),
+            "ScenePath": leftover.scene_path.as_deref(),
             "EditedEntities": runtime.scene_edits().len(),
             "SkippedEditEntities": skipped.iter().map(ToString::to_string).collect::<Vec<_>>(),
             "Tunings": tunings,

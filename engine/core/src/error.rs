@@ -1,6 +1,8 @@
 use std::fmt;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+use crate::reflect::NamedEnum;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, NamedEnum)]
 pub enum ErrorCode {
     NotFound,
     InvalidData,

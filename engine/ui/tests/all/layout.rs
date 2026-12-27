@@ -206,6 +206,26 @@ fn layout_follows_despawns_and_new_parents() {
 }
 
 #[test]
+fn a_page_that_is_not_displayed_can_lose_what_stood_absolutely_in_it() {
+    let mut test = TestUi::new();
+    let root = test.spawn(COLUMN);
+    let page = test.spawn_in(root, BOX);
+    let badge = test.spawn_in(
+        page,
+        r#"{"Node": {"PositionType": "Absolute", "Width": "10px", "Height": "10px"}}"#,
+    );
+    test.update();
+    test.set(page, r#"{"Node": {"Display": "None"}}"#);
+    test.update();
+    assert_eq!(test.area(badge)[2..], [0.0, 0.0]);
+    test.world().despawn(badge);
+    test.update();
+    test.set(page, r#"{"Node": {"Display": "Flex"}}"#);
+    test.update();
+    assert_eq!(test.area(page), [0.0, 0.0, 1920.0, 100.0]);
+}
+
+#[test]
 fn components_of_the_ui_need_a_node() {
     let mut test = TestUi::new();
     let loose = test.world().spawn("");

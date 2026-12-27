@@ -1,6 +1,8 @@
 Usage: plana_cooker [options]
 
 Offline glTF 2.0, VRM, FBX, Texture, Audio, Video, VMD Motion, River & Terrain Asset Cooker:
+  --content <DIR>            Cook what changed since the last time in a whole content folder, the engine's
+                             content/ or a game's games/<name>/content/, into its cooked/ or --output
   --input <FILE|DIR>         Source .gltf/.glb/.vrm/.fbx file or directory to scan recursively,
                              or one .wav/.flac/.mp3/.ogg file (cooked to a .paudio Opus stream)
                              or one .vmd motion (baked at 60 keys a second onto --model)
@@ -16,15 +18,14 @@ Offline glTF 2.0, VRM, FBX, Texture, Audio, Video, VMD Motion, River & Terrain A
                              engine://music/<file> for audio, engine://motions/<file> for .vmd,
                              engine://videos/<file> for a video,
                              engine://textures/<file> for an image)
-  --stamp <FILE>             Write <FILE> after the cook, and the files it read as a Makefile rule to <FILE>.d
   --model <GLTF>             .vmd only: model converted by scripts/content/convert_pmx_to_gltf.py
   --model-prefix <PREFIX>    .vmd only: the model's cooked prefix (default: engine://models/<model file>)
   --force                    Force recooking even if Content-Addressed file exists
   --compress-textures        Store textures as BC7 (BC5 normal maps): shipping cooks; slow to encode
-  --package <GAME>           Package GAME of the shipping build whose bin folder is --input into the new
-                             folder --output: the executable and Data/ (<GAME>.pak with the cooked
-                             shaders and the engine assets the game names, licenses)
-  --game-source <DIR>        With --package: games/<GAME> of the checkout, whose code names assets too
+  --package <DIR>            Package the game games/<name>, whose shipping build is in --input, into the new
+                             folder --output: the program and Data/ (<name>.pak with the cooked shaders
+                             and the engine assets the game names, licenses). scripts/dev/package_game.py
+                             makes that build
   --check-game <DIR>         Fail when a package of games/<GAME> could miss an engine asset the game names;
                              --input is the engine's content folder with its cooked/
   --check-engine <DIR>       The same for the code in engine/

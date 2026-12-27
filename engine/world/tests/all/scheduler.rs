@@ -8,7 +8,7 @@ use plana_world::components::{Camera, Transform};
 use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{
-    Access, ScopeOrder, Stage, StageRules, System, SystemStage, WhilePaused,
+    Access, Accessed, ScopeOrder, Stage, StageRules, System, SystemStage, WhilePaused,
 };
 use plana_world::time::{FixedTime, TimePause};
 use plana_world::world::params::{MessageWriter, Messages, Res, ResMut, Sender, Taker};
@@ -509,14 +509,14 @@ fn in_stage<'s>(
         if is_message(name) {
             access.read_message(name);
         } else {
-            access.read(name);
+            access.read(Accessed::Component(name));
         }
     });
     writes.iter().for_each(|name| {
         if is_message(name) {
             access.write_message(name);
         } else {
-            access.write(name);
+            access.write(Accessed::Component(name));
         }
     });
     system

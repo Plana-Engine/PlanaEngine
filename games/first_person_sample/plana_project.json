@@ -5,15 +5,8 @@
   "DefaultScene": "game://scenes/first_person_sample.scene.json",
   "Description": "1인칭 시점으로 돌아다니며 공을 쏴서 쌓인 상자를 물리로 무너뜨립니다.",
   "DisplayName": "1인칭 샘플",
-  "Executable": "plana_first_person_sample",
   "FixedTickHz": 60,
-  "GravityMps2": 9.81,
   "Languages": ["ko"],
-  "MaxContacts": 10240,
-  "MaxPhysicsBodies": 65536,
-  "ModuleClass": "plana::games::first_person_sample::FirstPersonSampleModule",
-  "ModuleHeader": "plana/games/first_person_sample/FirstPersonSampleModule.h",
-  "ModuleTarget": "plana_first_person_sample_lib",
   "UiReferenceHeightPixels": 1080,
   "UiReferenceWidthPixels": 1920
 }
