@@ -3,7 +3,7 @@
 .cook.json files to <file>.cook.json (hero.cook.json to hero.glb.cook.json).
 
 CI never sees the gitignored scenes under content/local/, so a format change cannot update them in its own commit.
-scripts/dev/smoke_scenes.ps1 (which scripts/dev/build.ps1 runs after every build) calls this on each local scene that no
+scripts/dev/smoke_scenes.py calls this on each local scene that no
 longer loads. This is the only scene migrator: a change that renames or removes a reflected field, or changes the scene
 format in another way, adds its step here in the same commit. A step is deleted once every committed file has passed it
 and no uncommitted old file is left.

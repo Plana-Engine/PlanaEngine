@@ -122,7 +122,6 @@ pub struct FieldInfo {
     pub element_type: fn() -> Option<&'static TypeInfo>,
     pub flags: FieldFlags,
     pub enum_names: Vec<&'static str>,
-    pub allowed_strings: &'static [&'static str],
     pub minimum: Option<f64>,
     pub maximum: Option<f64>,
     /// The values people usually pick; `minimum` and `maximum` still decide what is valid.
@@ -146,7 +145,6 @@ impl FieldInfo {
             element_type: T::element_type,
             flags: FieldFlags::default(),
             enum_names: T::enum_names(),
-            allowed_strings: &[],
             minimum: None,
             maximum: None,
             slider: None,
@@ -195,15 +193,6 @@ impl FieldInfo {
 
     /// Whether the field may hold the value, as far as its limits say.
     pub fn check(&self, value: &Json) -> Result<()> {
-        if let Some(text) = value.as_str()
-            && !self.allowed_strings.is_empty()
-            && !self.allowed_strings.contains(&text)
-        {
-            bail!(
-                "{}",
-                describe_unknown_name("value", text, self.allowed_strings)
-            );
-        }
         check_limits(self.minimum, self.maximum, value)
     }
 
@@ -211,9 +200,6 @@ impl FieldInfo {
         let mut schema = (self.schema)();
         if !self.description.is_empty() {
             schema.set("description", self.description);
-        }
-        if !self.allowed_strings.is_empty() {
-            schema.set("enum", self.allowed_strings);
         }
         if self.minimum.is_some() || self.maximum.is_some() {
             let numbers = numbers_in(&mut schema);
@@ -338,10 +324,6 @@ impl TypeInfo {
             assert!(
                 !limited || field.supports_range(),
                 "{place}: a range needs a number or vector field"
-            );
-            assert!(
-                field.allowed_strings.is_empty() || field.kind == FieldKind::String,
-                "{place}: one_of needs a string field"
             );
             assert!(
                 !field.flags.linear_color

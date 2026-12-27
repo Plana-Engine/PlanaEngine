@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bytemuck::NoUninit;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
+use plana_core::json::Json;
+use plana_core::json_object;
 use wgpu::Features;
 
 use crate::gpu_timer::FramesInFlight;
@@ -221,6 +223,20 @@ impl Gpu {
             frames_in_flight: FramesInFlight::default(),
             fault,
         })
+    }
+
+    /// How much memory of the graphics card buffers and textures take. `None` where the driver manages it.
+    pub fn used_bytes(&self) -> Option<u64> {
+        let report = self.device.generate_allocator_report()?;
+        Some(report.total_allocated_bytes)
+    }
+
+    pub fn inspect(&self) -> Json {
+        json_object! {
+            "Name": self.adapter.name.as_str(),
+            "Driver": self.adapter.driver_info.as_str(),
+            "RayTracing": self.ray_tracing == RayTracing::Supported,
+        }
     }
 
     /// Fails with the first thing that went wrong on the device since the last call. After `ErrorCode::DeviceLost` only

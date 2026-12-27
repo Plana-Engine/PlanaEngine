@@ -7,12 +7,10 @@ fn main() {
     if std::env::var_os("CARGO_CFG_UNIX").is_some() {
         println!("cargo::rustc-link-arg-bins=-Wl,-rpath,$ORIGIN");
     }
-    if std::env::var_os("CARGO_CFG_WINDOWS").is_some() {
-        copy_standard_library();
-    }
+    copy_standard_library();
 }
 
-/// Windows finds the shared standard library only on the search path, where `cargo run` puts it, or beside the program.
+/// So that `plana` and `plana_cooker` also start without `cargo run`, which knows where the shared standard library is.
 fn copy_standard_library() {
     let rustc = std::env::var_os("RUSTC").unwrap();
     let printed = Command::new(rustc).args(["--print", "sysroot"]).output();
@@ -27,8 +25,14 @@ fn copy_standard_library() {
         .unwrap();
     for file in std::fs::read_dir(libraries).unwrap().flatten() {
         let name = file.file_name().into_string().unwrap();
-        if name.starts_with("std-") && name.ends_with(".dll") {
-            std::fs::copy(file.path(), programs.join(name)).unwrap();
+        let is_standard_library = (name.starts_with("std-") && name.ends_with(".dll"))
+            || (name.starts_with("libstd-") && name.ends_with(".so"));
+        // The name holds the version, so a file that is there is the right one. A running program may be using it.
+        let copy = programs.join(&name);
+        if is_standard_library && !copy.exists() {
+            let unfinished = Path::new(&out).join(&name);
+            std::fs::copy(file.path(), &unfinished).unwrap();
+            std::fs::rename(unfinished, copy).unwrap();
         }
     }
 }

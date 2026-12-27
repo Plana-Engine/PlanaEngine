@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Test for scripts/dev/launcher.ps1: Get-GameProjects hands over one project per pipeline item, so `-Action game:<name>`
-opens that project and not the whole list, and a build may replace programs that run. Windows only; opens no window."""
+"""Test for scripts/dev/launcher.ps1: Get-GameProjects hands over one project per pipeline item, so
+`-Action game:<name>` opens that project and not the whole list, and a build may replace programs that run. Windows
+only; opens no window."""
 
 import os
 import re

@@ -2,21 +2,23 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 use clap::Parser;
+use plana_agent::launch::{AgentOptions, FrameRun};
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::person_id::PersonId;
 use plana_core::uuid::Uuid;
-use plana_launch::options::{CONTENT, FRAMES, MULTIPLAYER, PlayOptions};
+use plana_launch::options::{CONTENT, FRAMES, MULTIPLAYER, PlayOptions, WINDOW};
 use plana_launch::project::GameProject;
 use plana_platform::file_system::FileSystemConfig;
 use plana_platform::platform::PlatformMode;
-use plana_runtime::config::{HeadlessClock, RuntimeConfig, UiConfig};
+use plana_runtime::config::{GraphicsConfig, GraphicsMode, HeadlessClock, RuntimeConfig, UiConfig};
 
 const EXIT_CODES: &str = "\
 Exit codes:
   0  done
   1  the engine failed to start or run, or --content-check found a wrong file
-  2  bad options";
+  2  bad options
+  5  a request of --rpc or --rpc-file failed, or its result says \"Passed\": false";
 
 /// Opens a game, or the engine without one, in a maximized window.
 #[derive(Clone, Debug, Parser)]
@@ -28,8 +30,17 @@ pub struct DevelopmentOptions {
     #[command(flatten)]
     pub play: PlayOptions,
 
+    /// Draw without a window too, for pictures that agents ask for
+    #[arg(long, help_heading = WINDOW)]
+    pub render: bool,
+    /// Write a film: every frame as <DIR>/frame_NNNNNN.png, audio.wav and movie.json, all at --frame-rate and without a
+    /// window. Runs after the requests of --rpc, --frames long [default: 15 s]. For an MP4:
+    /// python scripts/capture/encode_movie.py <DIR>
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["window", "content_check", "mcp"], help_heading = WINDOW)]
+    pub write_movie: Option<PathBuf>,
+
     /// UI screen to show (a .ui.json under engine:// or game://); saving the file shows the change at once. Needs a
-    /// window
+    /// window or --render
     #[arg(long, value_name = "SCREEN", value_parser = parse_ui_screen, help_heading = CONTENT)]
     pub ui_screen: Option<String>,
     /// Show every UI string 40% longer and between [ ], to find text that would not fit
@@ -56,6 +67,9 @@ pub struct DevelopmentOptions {
     /// The same name is the same person every time
     #[arg(long, value_name = "NAME", help_heading = MULTIPLAYER)]
     pub player: Option<String>,
+
+    #[command(flatten)]
+    pub agents: AgentOptions,
 }
 
 fn parse_ui_screen(text: &str) -> std::result::Result<String, &'static str> {
@@ -68,7 +82,10 @@ fn parse_ui_screen(text: &str) -> std::result::Result<String, &'static str> {
 
 impl DevelopmentOptions {
     pub fn mode(&self) -> PlatformMode {
-        let runs_on_its_own = self.play.runs_on_its_own() || self.frame_rate.is_some();
+        let runs_on_its_own = self.play.runs_on_its_own()
+            || self.frame_rate.is_some()
+            || self.draws_without_window()
+            || self.agents.runs_on_request();
         if self.play.content_check || (runs_on_its_own && !self.play.window) {
             PlatformMode::Headless
         } else {
@@ -76,12 +93,30 @@ impl DevelopmentOptions {
         }
     }
 
+    fn draws_without_window(&self) -> bool {
+        self.render || self.write_movie.is_some()
+    }
+
+    pub fn frame_run(&self) -> FrameRun {
+        let mode = self.mode();
+        let runs_on = mode == PlatformMode::Window || self.play.is_multiplayer();
+        if self.play.frames.is_none() && !runs_on && self.agents.runs_on_request() {
+            return FrameRun::OnRequest;
+        }
+        let count = self.play.frame_count(mode);
+        count.map_or(FrameRun::UntilQuit, FrameRun::Count)
+    }
+
     pub fn runtime_config(&self, project: Option<&GameProject>) -> Result<RuntimeConfig> {
         let mode = self.mode();
-        if self.ui_screen.is_some() && mode == PlatformMode::Headless {
-            bail!("--ui-screen needs --window to show the screen");
+        let is_drawn = mode == PlatformMode::Window || self.draws_without_window();
+        if self.ui_screen.is_some() && !is_drawn {
+            bail!("--ui-screen needs --window or --render to show the screen");
         }
         let config = self.play.runtime_config(project, mode)?;
+        let repeated_seed = RuntimeConfig::default()
+            .random_seed
+            .filter(|_| self.agents.takes_requests());
         Ok(RuntimeConfig {
             files: FileSystemConfig {
                 capture_folder: self.capture_dir.clone(),
@@ -93,7 +128,17 @@ impl DevelopmentOptions {
                 pseudo_localized: self.pseudo_localize,
                 ..config.ui
             },
+            graphics: GraphicsConfig {
+                mode: if self.draws_without_window() {
+                    GraphicsMode::Required
+                } else {
+                    GraphicsMode::InWindow
+                },
+                validation: cfg!(debug_assertions),
+                ..config.graphics
+            },
             hot_reload: !self.no_hot_reload,
+            random_seed: config.random_seed.or(repeated_seed),
             tick_hz: self.tick_rate.unwrap_or(config.tick_hz),
             headless_clock: self.frame_rate.map_or(config.headless_clock, |rate| {
                 HeadlessClock::FrameSec(1.0 / f64::from(rate.get()))

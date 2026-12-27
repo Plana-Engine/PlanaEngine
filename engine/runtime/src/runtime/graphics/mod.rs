@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use log::{info, warn};
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
+use plana_core::json::Json;
 use plana_platform::file_system::{FileSystem, user_data_folder};
 use plana_platform::files::Files;
 use plana_platform::platform::Platform;
@@ -152,6 +153,24 @@ impl Runtime {
     /// renderer.
     pub fn gpu_times(&self) -> Option<&GpuTimes> {
         Some(self.graphics.as_ref()?.renderer.gpu_times())
+    }
+
+    /// What the renderer had to do in the last frame. Null without one.
+    pub(super) fn inspect_renderer(&self) -> Json {
+        let Some(graphics) = &self.graphics else {
+            return Json::Null;
+        };
+        let mut state = graphics.renderer.inspect();
+        let (width, height) = self.picture_size();
+        state.set("Width", width);
+        state.set("Height", height);
+        state.set("Pictures", graphics.pictures);
+        state
+    }
+
+    /// `None` without a renderer.
+    pub(super) fn gpu(&self) -> Option<&Gpu> {
+        Some(self.graphics.as_ref()?.renderer.gpu())
     }
 
     /// Width and height in pixels. Both are 0 while the window is minimized.

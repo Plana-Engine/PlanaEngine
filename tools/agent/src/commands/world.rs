@@ -5,7 +5,7 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::names::describe_unknown_name;
-use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
+use plana_core::reflect::{FieldFilter, NamedEnum, Reflect, TypeInfo};
 use plana_runtime::runtime::Runtime;
 use plana_world::components::Tag;
 use plana_world::entity::EntityId;
@@ -39,9 +39,9 @@ pub fn commands(world: &World) -> Vec<EditorCommand> {
         EditorCommand::query(
             "engine_state",
             "Engine internals that are not World data, by part: 'runtime' (default) is the run itself (paused, \
-             GamePaused, play speed, rewind, frame counts), 'all' every part (very long); GPU, assets, jobs, physics \
-             and animation caches, the schedule ('systems'), the input resolved last frame, the audio device and \
-             clock, the World's storage counts ('world'). 'game' is the running game module, its scene match and the \
+             GamePaused, play speed, rewind, frame counts), 'all' every part (very long); what the renderer drew last \
+             ('render'), the graphics card ('rhi'), assets, physics and animation caches, the schedule \
+             ('systems'), the input resolved last frame, the audio device and clock ('audio'), the World's storage counts ('world'). 'game' is the running game module, its scene match and the \
              game state it is in; 'ui' the open UI screens (bottom first, input mode, cancel action) and the focused \
              button; 'hot_reload' the changed files that failed to load or cook and why, and what cooks now. Entities, \
              components and resources (tunings, game values, SequencePlayer and SequencePlayerRuntime) are \
@@ -84,11 +84,18 @@ fn known_parts() -> Vec<&'static str> {
         .collect()
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, NamedEnum)]
+#[named_enum(snake_case)]
+enum QueriedWorld {
+    #[default]
+    Game,
+    Ui,
+}
+
 #[derive(Clone, Debug, Reflect)]
 struct Query {
     /// ui: the entities of the open UI screens
-    #[field(default = "game".to_owned(), one_of("game", "ui"))]
-    world: String,
+    world: QueriedWorld,
     /// Only entities that have all of these
     with_components: Vec<String>,
     /// Only entities that have none of these
@@ -170,10 +177,9 @@ fn describe_resources(world: &World) -> Json {
 
 fn query(commands: &EditorCommands, params: Query) -> Result<Json> {
     let runtime = commands.runtime();
-    let world = if params.world == "ui" {
-        runtime.ui().world()
-    } else {
-        &runtime.world
+    let world = match params.world {
+        QueriedWorld::Game => &runtime.world,
+        QueriedWorld::Ui => runtime.ui().world(),
     };
     let required = find_pools(world, &params.with_components).context("WithComponents")?;
     let excluded = find_pools(world, &params.without_components).context("WithoutComponents")?;
