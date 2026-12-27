@@ -3219,6 +3219,7 @@ dependencies = [
  "plana_physics",
  "plana_platform",
  "plana_playtest",
+ "plana_render_extract",
  "plana_runtime",
  "plana_world",
  "tempfile",

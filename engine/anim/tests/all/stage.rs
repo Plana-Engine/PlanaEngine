@@ -60,17 +60,6 @@ static COOKED: LazyLock<PathBuf> = LazyLock::new(|| {
     folder
 });
 
-/// Puts the values of `patch` over those of `target`, object by object.
-pub fn merge(target: &mut Json, patch: &Json) {
-    for (key, value) in patch.members() {
-        if value.is_object() {
-            merge(target.entry_object(key), value);
-        } else {
-            target.set(key, value.clone());
-        }
-    }
-}
-
 pub struct ContentFiles;
 
 impl Files for ContentFiles {
@@ -300,7 +289,7 @@ impl Stage {
     /// Changes some values of a graph file, for this world alone.
     pub fn patch_graph(&mut self, path: &str, patch: &Json) {
         let mut graph = ContentFiles.read_json(path).unwrap();
-        merge(&mut graph, patch);
+        graph.merge(patch);
         self.engine().graphs.set_json(path, &graph).unwrap();
     }
 
