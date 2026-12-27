@@ -449,7 +449,10 @@ def compare(cpp_program: str, requests: list[Request]) -> list[tuple[str, str, A
             as_lines(uuids.replace_all(json.loads(files[path]))) if path in files else ["(no file)"]
             for files, uuids in ((cpp_files, cpp_uuids), (rust_files, rust_uuids))
         )
-        changes = [line for line in difflib.unified_diff(left, right, n=4, lineterm="") if "StateHash" not in line]
+        changes = list(difflib.unified_diff(left, right, n=4, lineterm=""))
+        if path.endswith(".replay.json"):
+            # Rust has a newer format of recordings.
+            changes = [line for line in changes if "StateHash" not in line and "SchemaVersion" not in line]
         if any(line[0] in "+-" and line[1:3] not in ("--", "++") for line in changes):
             found.append(("file", path, "", "\n".join(changes)))
     return found

@@ -23,7 +23,6 @@ function(plana_configure_test_sources TARGET)
     target_include_directories(${TARGET} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/support"
         "${CMAKE_SOURCE_DIR}/engine/render/src"
-        "${CMAKE_SOURCE_DIR}/engine/agent/src"
         "${CMAKE_SOURCE_DIR}/engine/physics/src"
         "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
         "${CMAKE_SOURCE_DIR}/engine/runtime/src"

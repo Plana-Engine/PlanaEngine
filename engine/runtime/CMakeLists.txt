@@ -3,7 +3,6 @@ add_library(plana_runtime STATIC
     src/AssetCooking.cpp
     src/AssetRecooker.cpp
     src/EntityBounds.cpp
-    src/FrameHistory.cpp
     src/GameLibrary.cpp
     src/JobPools.cpp
     src/InputTickLog.cpp
@@ -16,7 +15,6 @@ add_library(plana_runtime STATIC
     src/RuntimeCapture.cpp
     src/RuntimeFrame.cpp
     src/OtherPlayersTickLog.cpp
-    src/PlacementCheck.cpp
     src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp

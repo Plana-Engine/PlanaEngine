@@ -45,6 +45,31 @@ fn a_failed_request_ends_the_run() {
 }
 
 #[test]
+fn a_playtest_that_misses_its_goal_ends_the_run_as_failed() {
+    let mut engine = TestEngine::new();
+    let files = engine.folder.path().join("content/playtests");
+    std::fs::create_dir_all(&files).unwrap();
+    let mut run = |name: &str, frames: u64| {
+        let step = r#"{"Do": "Step", "DurationSec": 0.1}"#;
+        let check =
+            format!(r#"{{"Tool": "perf_inspect", "Path": "/FramesExecuted", "AtLeast": {frames}}}"#);
+        let text = format!(
+            r#"{{"SchemaVersion": 1, "Title": "Frames", "Steps": [{step}], "Goal": [{check}]}}"#
+        );
+        std::fs::write(files.join(format!("{name}.playtest.json")), text).unwrap();
+        let request = format!(
+            r#"{{"method": "playtest_run", "params": {{"Path": "engine://playtests/{name}.playtest.json"}}}}"#
+        );
+        let options = AgentOptions::default();
+        options
+            .run(&mut engine.commands, &[request], FrameRun::OnRequest)
+            .unwrap()
+    };
+    assert_eq!(run("reached", 1), RunEnd::Done);
+    assert_eq!(run("missed", 6000), RunEnd::RequestFailed);
+}
+
+#[test]
 fn a_file_of_requests_comes_after_those_of_the_command_line() {
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("requests.txt");
