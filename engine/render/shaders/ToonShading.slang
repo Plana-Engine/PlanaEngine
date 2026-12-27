@@ -514,11 +514,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             Lh /= LhLength;
             float FdotL = dot(FaceForward, Lh);
             float RdotL = dot(FaceRight, Lh);
-            float2 SdfUv = (RdotL <= 0.0) ? S.Uv0 : float2(1.0 - S.Uv0.x, S.Uv0.y);
-            float Sdf =
-                TableTexture(Material.FaceSdfBindlessIndex)
-                    .SampleLevel(SdfUv, 0.0)
-                    .r;
+            // Red for light from the left of the face, alpha for light from the right.
+            const float4 SdfSides = TableTexture(Material.FaceSdfBindlessIndex).SampleLevel(S.Uv0, 0.0);
+            const float Sdf = (RdotL <= 0.0) ? SdfSides.r : SdfSides.a;
             float Threshold = 1.0 - (FdotL * 0.5 + 0.5);
             float Soft = max(Globals.GetFaceSdfSoftness(), 1e-3);
             float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);

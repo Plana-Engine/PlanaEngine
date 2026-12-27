@@ -470,3 +470,13 @@ fn a_rig_that_follows_somebody_takes_the_mouse_unless_the_context_says_otherwise
     let report = inspect_camera_rigs(world);
     assert_eq!(report.get("ActiveRigs").as_i64(), Some(0));
 }
+
+#[test]
+fn a_rig_without_a_target_stays_where_it_is() {
+    let mut shot = Shot::third_person(|rig| rig.target = EntityRef::default());
+    shot.session.edit_place(shot.camera, |place| {
+        place.position = WorldPosition::new(-40.0, 0.0, 0.0);
+    });
+    shot.ticks(3);
+    assert_eq!(shot.position(), WorldPosition::new(-40.0, 0.0, 0.0));
+}

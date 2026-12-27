@@ -19,6 +19,7 @@ use super::{
     DialogAnswer, State, TextInputState, WindowDescription, WindowPlacement, WindowSafeArea,
     sdl_calls,
 };
+use crate::held::Held;
 use crate::input::{InputFrame, KeyCode, KeySet, TextEdit};
 
 pub struct Window {
@@ -35,7 +36,7 @@ pub struct Window {
 
 /// The window for the renderer to draw into. It stays open while this lives. Use and drop it on the thread of the window.
 #[derive(Clone)]
-pub struct DrawableWindow(SendWrapper<sdl3::video::Window>);
+pub struct DrawableWindow(Arc<SendWrapper<Held<sdl3::video::Window>>>);
 
 impl HasWindowHandle for DrawableWindow {
     fn window_handle(&self) -> std::result::Result<WindowHandle<'_>, HandleError> {
@@ -235,7 +236,7 @@ impl Window {
     }
 
     pub fn drawable(&self) -> DrawableWindow {
-        DrawableWindow(SendWrapper::new(self.handle.clone()))
+        DrawableWindow(Arc::new(SendWrapper::new(Held::new(self.handle.clone()))))
     }
 
     pub fn safe_area(&self, state: &State) -> WindowSafeArea {

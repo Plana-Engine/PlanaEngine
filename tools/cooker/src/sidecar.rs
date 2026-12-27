@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::face_shade::FaceShadeLandmarks;
 use crate::format::{MaterialRecord, TextureSlot};
 use crate::texture::TextureSemantic;
 use plana_asset::humanoid::BoneId;
@@ -53,8 +52,6 @@ pub struct MaterialRule {
     pub pattern: String,
     /// Image files beside the model, only for the slots of `SIDECAR_TEXTURES`.
     pub texture_files: BTreeMap<TextureSlot, String>,
-    /// Draws the face shadow map instead of reading one.
-    pub face_shade: Option<FaceShadeLandmarks>,
     /// Draws the control map of hair with this many locks around the head instead of reading one.
     pub hair_shade_locks: Option<u32>,
     pub look_fields: Json,
@@ -89,16 +86,6 @@ pub struct CookSidecar {
     pub humanoid_bones: Vec<BoneOverride>,
 }
 
-fn read_face_shade(heights: &JsonObjectReader) -> Result<FaceShadeLandmarks> {
-    let usual = FaceShadeLandmarks::default();
-    Ok(FaceShadeLandmarks {
-        eye_height_m: heights.get_or("EyeHeightM", usual.eye_height_m)?,
-        nose_tip_height_m: heights.get_or("NoseTipHeightM", usual.nose_tip_height_m)?,
-        mouth_height_m: heights.get_or("MouthHeightM", usual.mouth_height_m)?,
-        chin_height_m: heights.get_or("ChinHeightM", usual.chin_height_m)?,
-    })
-}
-
 fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
     let name = rule.get_nullable("Name")?;
     let hair_shade_locks = rule.get_nullable("HairShadeLocks")?;
@@ -113,10 +100,6 @@ fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
             texture_files.insert(texture.slot, file);
         }
     }
-    let face_shade = rule.object("FaceShade", read_face_shade)?;
-    if face_shade.is_some() && texture_files.contains_key(&TextureSlot::FaceSdf) {
-        return Err(rule.error("FaceShade", "cannot be used together with FaceSdf"));
-    }
     if hair_shade_locks.is_some() && texture_files.contains_key(&TextureSlot::ToonControl) {
         return Err(rule.error("HairShadeLocks", "cannot be used together with ToonControl"));
     }
@@ -130,7 +113,6 @@ fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
         name,
         pattern,
         texture_files,
-        face_shade,
         hair_shade_locks,
         look_fields,
     })

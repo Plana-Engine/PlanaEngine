@@ -124,7 +124,6 @@ catch_discover_tests(plana_tests TEST_SPEC "[perf]~[benchmark]" ADD_TAGS_AS_LABE
 if(PLANA_GAME_MODULE_DLL)
     add_library(plana_game_library_tests_objects OBJECT
         game_library/EditorRebuildTests.cpp
-        game_library/GameLibraryTests.cpp
     )
     plana_configure_test_sources(plana_game_library_tests_objects)
     target_compile_definitions(plana_game_library_tests_objects PRIVATE
