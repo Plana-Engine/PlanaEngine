@@ -239,7 +239,7 @@ fn followers_show_the_pose_of_their_leader() {
     assert!(run(&stage, follower).shows_leader_pose);
     let shown = ShownPoses::of(&stage.world);
     assert_eq!(shown.owner(follower), leader);
-    assert!(!shown.skinning_matrices(leader).is_empty());
+    assert_ne!(shown.skinning_matrices(leader), []);
     assert!(std::ptr::eq(
         shown.skinning_matrices(follower),
         shown.skinning_matrices(leader)
@@ -258,7 +258,7 @@ fn followers_show_the_pose_of_their_leader() {
     stage.drop_caches();
     let shown = ShownPoses::of(&stage.world);
     assert!(shown.avatar(leader).is_some());
-    assert!(!shown.skinning_matrices(leader).is_empty());
+    assert_ne!(shown.skinning_matrices(leader), []);
 
     stage.tick(TICK_SEC);
     stage.world.despawn(extra);
@@ -269,5 +269,5 @@ fn followers_show_the_pose_of_their_leader() {
     assert!(!stage.world.has::<SkinnedMeshRuntime>(follower));
     let shown = ShownPoses::of(&stage.world);
     assert_eq!(shown.owner(follower), follower);
-    assert!(shown.skinning_matrices(follower).is_empty());
+    assert_eq!(shown.skinning_matrices(follower), []);
 }

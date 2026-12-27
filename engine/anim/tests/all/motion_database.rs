@@ -456,9 +456,9 @@ fn variants_play_clips_faster_and_with_longer_strides() {
     assert_eq!(database.clips[1].source, 0);
     assert_eq!(database.clips[1].variant, fast_variant);
     assert_eq!(database.clips[2].source, 1);
-    let of_fast = database.frames.iter().filter(|frame| frame.clip == 1);
+    let mut of_fast = database.frames.iter().filter(|frame| frame.clip == 1);
     assert_eq!(of_fast.clone().count(), 51);
-    assert_near(of_fast.last().unwrap().time_sec, 2.5, 1e-4);
+    assert_near(of_fast.next_back().unwrap().time_sec, 2.5, 1e-4);
 
     let frame = |clip| database.frame_at(clip, 1.0).unwrap();
     let hips_z = feature::HIPS_VELOCITY + 2;
@@ -725,7 +725,10 @@ fn frames_know_whether_the_clip_stands_sets_off_or_stops() {
         Activity::Idle,
     ];
     assert_eq!(found, expected);
-    assert!(label_activities(&[], RATE_HZ, &rules).is_empty());
+    assert_eq!(
+        label_activities(&[], RATE_HZ, &rules),
+        [] as [plana_anim::motion::Activity; 0]
+    );
 
     let wanted = |velocity, desired| predict(velocity, desired, 0.0).wanted_activity(&rules);
     let (stand, walk) = ([0.0, 0.0], [0.0, -1.5]);

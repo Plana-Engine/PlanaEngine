@@ -130,7 +130,7 @@ fn a_graph_reads_its_motion_matching() {
     let empty = parse("{}").unwrap().motion_matching;
     assert!(!empty.is_enabled());
     assert!(!empty.gait_from_speed && !empty.predict_from_intent && !empty.steady_gait_blend);
-    assert!(empty.clip_costs.is_empty());
+    assert_eq!(empty.clip_costs, [] as [f32; 0]);
 
     let patched = |fields: &str| {
         let fields = format!(r#"{{"MotionMatching": {fields}}}"#);

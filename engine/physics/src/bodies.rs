@@ -1,0 +1,417 @@
+//! The bodies that stand for entities with a `Collider`.
+
+use std::collections::BTreeMap;
+
+use plana_core::math::{Quat, Vec3, WorldPosition, safe_normalize_quat};
+use plana_core::string_id::StringId;
+use plana_world::components::Transform;
+use plana_world::entity::EntityId;
+use rapier3d_f64::parry::bounding_volume::BoundingVolume;
+use rapier3d_f64::prelude::{
+    ActiveEvents, CoefficientCombineRule, ColliderBuilder, ColliderHandle, Group,
+    InteractionGroups, InteractionTestMode, PhysicsWorld as RapierWorld, QueryFilter,
+    RigidBodyActivation, RigidBodyBuilder, RigidBodyHandle,
+};
+
+use crate::components::{
+    BodyMotionKind, Collider, CollisionMessage, LockedAxes, RigidBody, RigidBodyRuntime,
+};
+use crate::convert::{pose, vector};
+use crate::layers::Layers;
+use crate::shapes::{ColliderShape, ShapeBuilder};
+use crate::tag::Tag;
+
+/// What a change of the components changes in the body that is there.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct BodySettings {
+    pub body: RigidBody,
+    pub locked: LockedAxes,
+    pub friction: f32,
+    pub restitution: f32,
+}
+
+/// What the components of an entity ask for.
+#[derive(Clone, Debug)]
+pub(crate) struct WantedBody {
+    pub settings: BodySettings,
+    pub layer: StringId,
+    pub groups: InteractionGroups,
+    pub is_sensor: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct Body {
+    pub handle: RigidBodyHandle,
+    pub collider: ColliderHandle,
+    pub wanted: WantedBody,
+    shape: ColliderShape,
+    component: Collider,
+    /// What the entity's Transform said or was given last.
+    pub position: WorldPosition,
+    pub rotation: Quat,
+    scale: Vec3,
+    teleport_serial: u32,
+    added_at_step: u64,
+}
+
+impl Body {
+    pub fn motion(&self) -> BodyMotionKind {
+        self.wanted.settings.body.motion_kind
+    }
+}
+
+/// Everything that a step changes.
+pub struct Simulation {
+    pub(crate) rapier: RapierWorld,
+    pub(crate) bodies: BTreeMap<EntityId, Body>,
+    pub(crate) contacts: Vec<CollisionMessage>,
+    pub(crate) steps: u64,
+}
+
+impl Clone for Simulation {
+    fn clone(&self) -> Self {
+        // The rest of Rapier's world is scratch memory.
+        let mut rapier = RapierWorld::new();
+        rapier.integration_parameters = self.rapier.integration_parameters;
+        rapier.islands = self.rapier.islands.clone();
+        rapier.broad_phase = self.rapier.broad_phase.clone();
+        rapier.narrow_phase = self.rapier.narrow_phase.clone();
+        rapier.bodies = self.rapier.bodies.clone();
+        rapier.colliders = self.rapier.colliders.clone();
+        rapier.impulse_joints = self.rapier.impulse_joints.clone();
+        Self {
+            rapier,
+            bodies: self.bodies.clone(),
+            contacts: self.contacts.clone(),
+            steps: self.steps,
+        }
+    }
+}
+
+impl Default for Simulation {
+    fn default() -> Self {
+        Self {
+            rapier: RapierWorld::new(),
+            bodies: BTreeMap::new(),
+            contacts: Vec::new(),
+            steps: 0,
+        }
+    }
+}
+
+fn locked_axes(locked: &LockedAxes) -> rapier3d_f64::prelude::LockedAxes {
+    use rapier3d_f64::prelude::LockedAxes as Axes;
+    let axes = [
+        (locked.lock_translation_x, Axes::TRANSLATION_LOCKED_X),
+        (locked.lock_translation_y, Axes::TRANSLATION_LOCKED_Y),
+        (locked.lock_translation_z, Axes::TRANSLATION_LOCKED_Z),
+        (locked.lock_rotation_x, Axes::ROTATION_LOCKED_X),
+        (locked.lock_rotation_y, Axes::ROTATION_LOCKED_Y),
+        (locked.lock_rotation_z, Axes::ROTATION_LOCKED_Z),
+    ];
+    axes.into_iter()
+        .filter_map(|(is_locked, axis)| is_locked.then_some(axis))
+        .collect()
+}
+
+pub(crate) fn locks_everything(locked: &LockedAxes) -> bool {
+    locked_axes(locked).is_all()
+}
+
+/// A sensor is on its layer for queries, but touches nothing.
+pub(crate) fn groups_of(layers: &Layers, layer: u8, is_sensor: bool) -> InteractionGroups {
+    let collides_with = if is_sensor {
+        Group::NONE
+    } else {
+        Group::from_bits_retain(layers.collisions_of(layer).0)
+    };
+    let layer = Group::from_bits_retain(1 << layer);
+    InteractionGroups::new(layer, collides_with, InteractionTestMode::And)
+}
+
+/// A capsule, box and so on that belongs to an entity.
+pub(crate) fn collider_for(
+    shape: &ColliderShape,
+    tag: Tag,
+    (friction, restitution): (f32, f32),
+    groups: InteractionGroups,
+) -> ColliderBuilder {
+    ColliderBuilder::new(shape.shape.clone())
+        .position(shape.pose)
+        .user_data(tag.to_bits())
+        .collision_groups(groups)
+        // Of the pair ice and rubber, neither decides alone; the livelier one makes a pair bounce.
+        .friction(friction.into())
+        .friction_combine_rule(CoefficientCombineRule::GeometricMean)
+        .restitution(restitution.into())
+        .restitution_combine_rule(CoefficientCombineRule::Max)
+        .active_events(ActiveEvents::COLLISION_EVENTS)
+}
+
+impl Simulation {
+    pub(crate) fn add_body(
+        &mut self,
+        entity: EntityId,
+        transform: &Transform,
+        component: &Collider,
+        wanted: WantedBody,
+        runtime: Option<&mut RigidBodyRuntime>,
+        shapes: &mut ShapeBuilder,
+    ) {
+        let BodySettings {
+            body,
+            locked,
+            friction,
+            restitution,
+        } = &wanted.settings;
+        let place = pose(transform.position, transform.rotation);
+        let mut builder = match body.motion_kind {
+            BodyMotionKind::Static => RigidBodyBuilder::fixed(),
+            BodyMotionKind::Kinematic => RigidBodyBuilder::kinematic_position_based(),
+            BodyMotionKind::Dynamic => RigidBodyBuilder::dynamic(),
+        }
+        .pose(place)
+        .locked_axes(locked_axes(locked))
+        .linear_damping(body.linear_damping_per_sec.into())
+        .angular_damping(body.angular_damping_per_sec.into())
+        .gravity_scale(body.gravity_scale.into())
+        .ccd_enabled(body.continuous_collision_detection)
+        .can_sleep(body.allow_sleeping);
+        if body.motion_kind == BodyMotionKind::Dynamic {
+            // A body that is made again goes on with the velocity it had.
+            let (linear, angular) = match &runtime {
+                Some(runtime) if runtime.had_body => (
+                    runtime.linear_velocity_mps,
+                    runtime.angular_velocity_rad_per_sec,
+                ),
+                _ => (
+                    body.initial_linear_velocity_mps,
+                    body.initial_angular_velocity_rad_per_sec,
+                ),
+            };
+            builder = builder.linvel(vector(linear)).angvel(vector(angular));
+        }
+        if let Some(runtime) = runtime {
+            runtime.had_body = true;
+        }
+        let shape = shapes.build(component, transform.scale, body.motion_kind);
+        let tag = Tag {
+            entity,
+            surface: component.surface,
+        };
+        let collider = collider_for(&shape, tag, (*friction, *restitution), wanted.groups)
+            .sensor(wanted.is_sensor)
+            .mass(body.mass_kg.into());
+        let (handle, collider) = self.rapier.insert(builder, collider);
+        self.show_to_queries(collider);
+        let body = Body {
+            handle,
+            collider,
+            wanted,
+            shape,
+            component: component.clone(),
+            position: transform.position,
+            rotation: safe_normalize_quat(transform.rotation),
+            scale: transform.scale,
+            teleport_serial: transform.teleport_serial,
+            added_at_step: self.steps,
+        };
+        self.bodies.insert(entity, body);
+    }
+
+    /// Rapier itself shows a change to queries only in the next step.
+    fn show_to_queries(&mut self, collider: ColliderHandle) {
+        let rapier = &mut self.rapier;
+        let Some(moved) = rapier.colliders.get_mut(collider) else {
+            return;
+        };
+        if let Some(body) = moved.parent().and_then(|body| rapier.bodies.get(body)) {
+            let in_body = moved.position_wrt_parent().copied().unwrap_or_default();
+            moved.set_position(*body.position() * in_body);
+        }
+        let bounds = moved.compute_aabb();
+        if bounds.mins.is_finite() && bounds.maxs.is_finite() {
+            (rapier.broad_phase).set_aabb(&rapier.integration_parameters, collider, bounds);
+        }
+    }
+
+    /// A body that has not moved yet has no velocity of its own to go on with.
+    fn waits_for_first_step(&self, body: &Body) -> bool {
+        body.added_at_step == self.steps
+    }
+
+    /// `runtime` keeps its velocity for the body that may be made after it.
+    pub(crate) fn remove_body(&mut self, entity: EntityId, runtime: Option<&mut RigidBodyRuntime>) {
+        let Some(body) = self.bodies.remove(&entity) else {
+            return;
+        };
+        if let Some(runtime) = runtime.filter(|_| self.waits_for_first_step(&body)) {
+            runtime.had_body = false;
+        }
+        self.wake_touching(body.collider);
+        self.rapier.remove_body(body.handle);
+    }
+
+    fn wake_touching(&mut self, collider: ColliderHandle) {
+        let reach = self.rapier.integration_parameters.prediction_distance() + 0.02;
+        let bounds = self.rapier.colliders[collider]
+            .compute_aabb()
+            .loosened(reach);
+        let touching: Vec<_> = (self.rapier)
+            .intersect_aabb_conservative(bounds, QueryFilter::only_dynamic())
+            .filter_map(|(_, other)| other.parent())
+            .collect();
+        for body in touching {
+            self.rapier.wake_up(body, true);
+        }
+    }
+
+    /// Puts a body somewhere else at once. The bodies that rested on it, and those it now touches, wake with it.
+    pub(crate) fn place(&mut self, entity: EntityId, position: WorldPosition, rotation: Quat) {
+        let Some(body) = self.bodies.get_mut(&entity) else {
+            return;
+        };
+        body.position = position;
+        body.rotation = rotation;
+        let (handle, collider) = (body.handle, body.collider);
+        self.wake_touching(collider);
+        self.rapier.bodies[handle].set_position(pose(position, rotation), true);
+        self.show_to_queries(collider);
+        self.wake_touching(collider);
+    }
+
+    /// Whether the body that is there can become the wanted one.
+    pub(crate) fn can_become(&self, entity: EntityId, wanted: &WantedBody) -> bool {
+        self.bodies.get(&entity).is_some_and(|body| {
+            let motion = wanted.settings.body.motion_kind;
+            body.motion() == motion
+                && body.wanted.is_sensor == wanted.is_sensor
+                && body.wanted.layer == wanted.layer
+                && body.wanted.groups == wanted.groups
+        })
+    }
+
+    pub(crate) fn update_body(
+        &mut self,
+        entity: EntityId,
+        transform: &Transform,
+        component: &Collider,
+        wanted: WantedBody,
+        shapes: &mut ShapeBuilder,
+        delta_sec: f32,
+    ) {
+        let Some(body) = self.bodies.get(&entity) else {
+            return;
+        };
+        let is_same_shape = body.scale == transform.scale
+            && has_same_shape(&body.component, component)
+            && !body.shape.is_outdated();
+        if !is_same_shape {
+            let shape = shapes.build(component, transform.scale, wanted.settings.body.motion_kind);
+            self.replace_shape(entity, component, transform.scale, shape);
+        }
+        if self.bodies[&entity].wanted.settings != wanted.settings {
+            self.apply_settings(entity, wanted.settings);
+        }
+        self.follow_transform(entity, transform, delta_sec);
+    }
+
+    fn replace_shape(
+        &mut self,
+        entity: EntityId,
+        component: &Collider,
+        scale: Vec3,
+        shape: ColliderShape,
+    ) {
+        let collider = self.bodies[&entity].collider;
+        self.wake_touching(collider);
+        let changed = &mut self.rapier.colliders[collider];
+        changed.set_shape(shape.shape.clone());
+        changed.set_position_wrt_parent(shape.pose);
+        let surface = component.surface;
+        changed.user_data = Tag { entity, surface }.to_bits();
+        self.show_to_queries(collider);
+        self.wake_touching(collider);
+        if let Some(body) = self.bodies.get_mut(&entity) {
+            self.rapier.wake_up(body.handle, true);
+            body.component = component.clone();
+            body.scale = scale;
+            body.shape = shape;
+        }
+    }
+
+    fn apply_settings(&mut self, entity: EntityId, settings: BodySettings) {
+        let waits = self.waits_for_first_step(&self.bodies[&entity]);
+        let Some(body) = self.bodies.get_mut(&entity) else {
+            return;
+        };
+        let (wanted, last) = (&settings.body, &body.wanted.settings);
+        let collider = &mut self.rapier.colliders[body.collider];
+        collider.set_friction(settings.friction.into());
+        collider.set_restitution(settings.restitution.into());
+        if wanted.mass_kg != last.body.mass_kg {
+            collider.set_mass(wanted.mass_kg.into());
+        }
+        let moved = &mut self.rapier.bodies[body.handle];
+        moved.set_gravity_scale(wanted.gravity_scale.into(), false);
+        moved.enable_ccd(wanted.continuous_collision_detection);
+        moved.set_linear_damping(wanted.linear_damping_per_sec.into());
+        moved.set_angular_damping(wanted.angular_damping_per_sec.into());
+        moved.set_locked_axes(locked_axes(&settings.locked), false);
+        let rules = if wanted.allow_sleeping {
+            RigidBodyActivation::active()
+        } else {
+            RigidBodyActivation::cannot_sleep()
+        };
+        let sleep = moved.activation_mut();
+        sleep.normalized_linear_threshold = rules.normalized_linear_threshold;
+        sleep.angular_threshold = rules.angular_threshold;
+        let starts = |body: &RigidBody| {
+            let angular = body.initial_angular_velocity_rad_per_sec;
+            (body.initial_linear_velocity_mps, angular)
+        };
+        if waits && moved.is_dynamic() && starts(wanted) != starts(&last.body) {
+            moved.set_linvel(vector(wanted.initial_linear_velocity_mps), false);
+            moved.set_angvel(vector(wanted.initial_angular_velocity_rad_per_sec), false);
+        }
+        // A body that fell asleep under the old rules may have to move under the new ones, such as an axis set free.
+        if *wanted != last.body || settings.locked != last.locked {
+            self.rapier.wake_up(body.handle, true);
+        }
+        body.wanted.settings = settings;
+    }
+
+    fn follow_transform(&mut self, entity: EntityId, transform: &Transform, delta_sec: f32) {
+        let Some(body) = self.bodies.get_mut(&entity) else {
+            return;
+        };
+        let has_teleported = transform.teleport_serial != body.teleport_serial;
+        body.teleport_serial = transform.teleport_serial;
+        let rotation = safe_normalize_quat(transform.rotation);
+        let is_there = transform.position == body.position && rotation == body.rotation;
+        if is_there || body.motion() == BodyMotionKind::Dynamic {
+            return;
+        }
+        if body.motion() == BodyMotionKind::Kinematic && !has_teleported && delta_sec > 0.0 {
+            body.position = transform.position;
+            body.rotation = rotation;
+            let target = pose(transform.position, rotation);
+            self.rapier.bodies[body.handle].set_next_kinematic_position(target);
+        } else {
+            self.place(entity, transform.position, rotation);
+        }
+    }
+}
+
+/// Everything that `ShapeBuilder::build` reads, and the surface.
+fn has_same_shape(a: &Collider, b: &Collider) -> bool {
+    a.shape == b.shape
+        && a.half_extents_m == b.half_extents_m
+        && a.radius_m == b.radius_m
+        && a.cylinder_half_height_m == b.cylinder_half_height_m
+        && a.local_offset_m == b.local_offset_m
+        && a.local_rotation == b.local_rotation
+        && a.surface == b.surface
+        && a.mesh_asset_path == b.mesh_asset_path
+        && a.terrain_asset_path == b.terrain_asset_path
+}
