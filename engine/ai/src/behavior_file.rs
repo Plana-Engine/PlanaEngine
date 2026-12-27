@@ -4,43 +4,68 @@ use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::reader::read_object;
-use plana_core::reflect::NamedEnum;
+use plana_core::string_id::StringId;
 use plana_platform::json_library::JsonDocument;
+use plana_world::NamedEnum;
 
 use crate::behavior::{BehaviorCondition, BehaviorDescription, BehaviorTransition};
 
 const SCHEMA_VERSION: i32 = 1;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, NamedEnum)]
+enum ConditionName {
+    SeesTarget,
+    NotSeenFor,
+    HearsNoise,
+    Arrived,
+    Unreachable,
+    TimeInState,
+    Event,
+}
+
+/// A transition as the file has it.
+struct TransitionEntry {
+    from: StringId,
+    to: StringId,
+    when: ConditionName,
+    after_sec: f32,
+    event: StringId,
+}
+
 impl JsonDocument for BehaviorDescription {
     const NAME: &str = "Behavior";
 
     fn parse(root: &Json, path: &str) -> Result<Self> {
-        let (schema_version, behavior) = read_object(root, path, |reader| {
+        let (schema_version, initial_state, entries) = read_object(root, path, |reader| {
             let schema_version = reader.required::<i32>("SchemaVersion")?;
-            let behavior = Self {
-                initial_state: reader.required("InitialState")?,
-                transitions: reader.array("Transitions", |item| {
-                    Ok(BehaviorTransition {
-                        from: item.required("From")?,
-                        to: item.required("To")?,
-                        when: item.required("When")?,
-                        after_sec: item.get_or_default("AfterSec")?,
-                        event: item.get_or_default("Event")?,
-                    })
-                })?,
-            };
-            Ok((schema_version, behavior))
+            let initial_state = reader.required::<StringId>("InitialState")?;
+            let entries = reader.array("Transitions", |item| {
+                Ok(TransitionEntry {
+                    from: item.required("From")?,
+                    to: item.required("To")?,
+                    when: item.required("When")?,
+                    after_sec: item.get_or_default("AfterSec")?,
+                    event: item.get_or_default("Event")?,
+                })
+            })?;
+            Ok((schema_version, initial_state, entries))
         })?;
         if schema_version != SCHEMA_VERSION {
             bail!("{path}.SchemaVersion: expected {SCHEMA_VERSION}");
         }
-        if behavior.initial_state.is_empty() {
+        if initial_state.is_empty() {
             bail!("{path}.InitialState: must name a state");
         }
-        for (index, transition) in behavior.transitions.iter().enumerate() {
-            behavior.check(transition, &format!("{path}.Transitions[{index}]"))?;
-        }
-        Ok(behavior)
+        let is_entered = |state: StringId| {
+            state == initial_state || entries.iter().any(|entry| entry.to == state)
+        };
+        let transitions = entries.iter().enumerate().map(|(index, entry)| {
+            entry.to_transition(is_entered, &format!("{path}.Transitions[{index}]"))
+        });
+        Ok(Self {
+            initial_state,
+            transitions: transitions.collect::<Result<_>>()?,
+        })
     }
 
     fn inspect(&self, out: &mut Json) {
@@ -49,21 +74,23 @@ impl JsonDocument for BehaviorDescription {
     }
 }
 
-impl BehaviorDescription {
-    fn check(&self, transition: &BehaviorTransition, path: &str) -> Result<()> {
-        let &BehaviorTransition {
+impl TransitionEntry {
+    fn to_transition(
+        &self,
+        is_entered: impl Fn(StringId) -> bool,
+        path: &str,
+    ) -> Result<BehaviorTransition> {
+        let &Self {
             from,
             to,
             when,
             after_sec,
             event,
-        } = transition;
+        } = self;
         if from.is_empty() || to.is_empty() {
             bail!("{path}: From and To must name states");
         }
-        let is_entered =
-            from == self.initial_state || self.transitions.iter().any(|other| other.to == from);
-        if !is_entered {
+        if !is_entered(from) {
             bail!(
                 "{path}.From: no transition leads to state '{from}', and it is not the initial state"
             );
@@ -71,19 +98,25 @@ impl BehaviorDescription {
         if after_sec < 0.0 {
             bail!("{path}.AfterSec: must not be negative");
         }
-        let waits = matches!(
-            when,
-            BehaviorCondition::NotSeenFor | BehaviorCondition::TimeInState
-        );
+        let waits = matches!(when, ConditionName::NotSeenFor | ConditionName::TimeInState);
         if !waits && after_sec > 0.0 {
             bail!(
                 "{path}.AfterSec: only NotSeenFor and TimeInState wait, {} holds at once",
                 when.name()
             );
         }
-        if (when == BehaviorCondition::Event) == event.is_empty() {
+        if (when == ConditionName::Event) == event.is_empty() {
             bail!("{path}.Event: an Event transition, and only one, names its event");
         }
-        Ok(())
+        let when = match when {
+            ConditionName::SeesTarget => BehaviorCondition::SeesTarget,
+            ConditionName::NotSeenFor => BehaviorCondition::NotSeenFor { after_sec },
+            ConditionName::HearsNoise => BehaviorCondition::HearsNoise,
+            ConditionName::Arrived => BehaviorCondition::Arrived,
+            ConditionName::Unreachable => BehaviorCondition::Unreachable,
+            ConditionName::TimeInState => BehaviorCondition::TimeInState { after_sec },
+            ConditionName::Event => BehaviorCondition::Event(event),
+        };
+        Ok(BehaviorTransition { from, to, when })
     }
 }

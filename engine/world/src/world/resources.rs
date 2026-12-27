@@ -3,8 +3,10 @@
 use std::any::{Any, TypeId};
 
 use super::World;
+use super::sharing::{PeerValue, unpack_checked};
 use crate::pool::Open;
 use plana_core::bail;
+use plana_core::bits::BitWriter;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
@@ -108,6 +110,8 @@ pub(crate) struct GameResourceSlot {
     pub reset: fn(&mut World),
     copy: fn(&World) -> ResourceSetter,
     read: fn(&Json, FieldFilter) -> Result<ResourceSetter>,
+    pub pack_field: fn(&World, usize, &mut BitWriter),
+    pub edit_from_peer: fn(&mut World, &[PeerValue]) -> Option<()>,
 }
 
 impl World {
@@ -172,7 +176,23 @@ impl World {
                 value.patch(fields, filter)?;
                 Ok(Box::new(|world| world.set_resource(value)))
             },
+            pack_field: |world, index, writer| {
+                if let Some(value) = world.resource::<T>() {
+                    value.pack_field(index, writer);
+                }
+            },
+            edit_from_peer: |world, sent| {
+                let stored = world.resource_mut::<T>()?;
+                *stored = unpack_checked(stored.clone(), sent)?;
+                Some(())
+            },
         });
+    }
+
+    pub(super) fn find_game_resource(&self, name: &str) -> Option<&GameResourceSlot> {
+        self.game_resources
+            .iter()
+            .find(|slot| slot.info.name == name)
     }
 
     pub fn game_resources_to_json(&self, filter: FieldFilter) -> Json {
@@ -216,11 +236,7 @@ impl World {
             bail!("game resources: expected an object keyed by resource name");
         }
         let read = |(name, fields): (&String, &Json)| {
-            let Some(slot) = self
-                .game_resources
-                .iter()
-                .find(|slot| slot.info.name == name)
-            else {
+            let Some(slot) = self.find_game_resource(name) else {
                 bail!("game resources: '{name}' is not a game resource this game registers");
             };
             (slot.read)(fields, filter)

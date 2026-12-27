@@ -1,6 +1,7 @@
 use plana_ai::behavior::{BehaviorCondition, BehaviorDescription};
 use plana_core::error::Result;
 use plana_core::json::Json;
+use plana_core::string_id::StringId;
 use plana_platform::json_library::JsonDocument;
 
 use crate::behavior::WATCHER;
@@ -15,9 +16,14 @@ fn a_behavior_file_is_read() {
     let watcher = parse(WATCHER).unwrap();
     assert_eq!(watcher.initial_state.text(), "patrol");
     assert_eq!(watcher.transitions.len(), 5);
-    assert_eq!(watcher.transitions[1].event.text(), "calm");
-    assert_eq!(watcher.transitions[2].when, BehaviorCondition::NotSeenFor);
-    assert_eq!(watcher.transitions[2].after_sec, 0.5);
+    assert_eq!(
+        watcher.transitions[1].when,
+        BehaviorCondition::Event(StringId::new("calm"))
+    );
+    assert_eq!(
+        watcher.transitions[2].when,
+        BehaviorCondition::NotSeenFor { after_sec: 0.5 }
+    );
 }
 
 #[test]

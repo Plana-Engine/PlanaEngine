@@ -19,4 +19,6 @@ pub fn register(world: &mut World, files: &Rc<dyn Files>) {
     plana_ai::add_ai(world, &mut systems, files.clone());
     plana_water::add_water(world, &mut systems, files.clone(), assets);
     plana_landscape::register_landscape(world);
+    plana_weather::register_types(world);
+    plana_anim::register_types(world);
 }

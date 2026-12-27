@@ -15,10 +15,12 @@ HEADER = """\
 #![allow(clippy::all, clippy::pedantic, dead_code, unused_imports)]
 use std::collections::BTreeMap;
 
+use plana_anim::components::*;
 use plana_core::json::Json;
 use plana_core::math::*;
 use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
+use plana_weather::Weather;
 use plana_world::components::*;
 use plana_world::entity::EntityRef;
 use plana_world::world::World;

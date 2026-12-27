@@ -3,10 +3,12 @@
 #![allow(clippy::all, clippy::pedantic, dead_code, unused_imports)]
 use std::collections::BTreeMap;
 
+use plana_anim::components::*;
 use plana_core::json::Json;
 use plana_core::math::*;
 use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
+use plana_weather::Weather;
 use plana_world::components::*;
 use plana_world::entity::EntityRef;
 use plana_world::world::World;
@@ -1078,92 +1080,6 @@ pub struct AgedUnit {
     pub shown: Vec3,
 }
 
-#[doc = "What the animation keeps for one entity between ticks (runtime only): loaded clips, joint indices, rigs"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = SkinnedMesh)]
-pub struct AnimationCacheRuntime {}
-
-#[doc = "The Animator plays one clip (posed characters, timelines)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh, Animator))]
-pub struct AnimationClipPlayer {
-    #[doc = "Clip the Animator plays"]
-    pub clip_asset_path: AnimationClipPath,
-    #[doc = "Wrap clip playback at duration boundary"]
-    #[field(default = true)]
-    pub looping: bool,
-    #[doc = "The clip moves and turns the entity (graph players: ExtractRootMotion of the state)"]
-    pub extract_root_motion: bool,
-}
-
-#[doc = "The Animator plays an animation graph (locomotion blend space or motion matching, states, actions)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh, Animator), conflicts_with(AnimationClipPlayer))]
-pub struct AnimationGraphPlayer {
-    #[doc = "Animation graph file (*.animgraph.json), e.g. engine://animation_graphs/humanoid_blend_space.animgraph.json"]
-    pub graph: AnimationGraphPath,
-    #[doc = "Graph state kept while grounded (empty = locomotion blend space); actions, jumps and ragdoll play over it"]
-    pub custom_state_name: StringId,
-    #[doc = "Clip played for CustomStateName when the graph has no state of that name"]
-    pub override_clip_path: AnimationClipPath,
-}
-
-#[doc = "Playback speed, clock, state transitions, upper-body layer and root motion of the entity's clip or graph player"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(root_only, requires(SkinnedMesh))]
-pub struct Animator {
-    #[doc = "Animation playback rate multiplier"]
-    #[field(default = 1.0)]
-    pub playback_speed_scale: f32,
-    #[doc = "Clip time the entity starts at (its animation clock begins here)"]
-    pub start_time_sec: f32,
-    #[doc = "State change: seconds for the offset to the old pose to halve (0 = cut)"]
-    #[field(default = 0.05)]
-    pub transition_half_life_sec: f32,
-    #[doc = "Upper-body masked/additive layer: a clip path, or an upper body layer of the graph player's graph"]
-    pub upper_body_action: StringId,
-    #[doc = "Upper-body layer blend weight [0..1]"]
-    pub upper_body_weight: f32,
-    #[doc = "Advance animation time on fixed ticks"]
-    #[field(default = true)]
-    pub playing: bool,
-}
-
-#[doc = "Carried animation state (runtime only): state machine, transition pose, root motion"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = SkinnedMesh)]
-pub struct AnimatorRuntime {
-    pub action_state_name: StringId,
-    #[field(default = read("\"Grounded\""))]
-    pub target_state: choices::TargetState,
-    pub target_custom_state_name: StringId,
-    pub upper_body_action_name: StringId,
-    pub upper_body_action_weight: f32,
-    pub target_upper_body_action: StringId,
-    pub target_upper_body_weight: f32,
-    pub current_time_sec: f32,
-    pub normalized_phase: f32,
-    pub clock_started: bool,
-    pub upper_body_time_sec: f32,
-    pub blink_timer_sec: f32,
-    pub external_drive_applied: bool,
-    pub external_clip_path: String,
-    pub external_time_sec: f32,
-    pub state_initialized: bool,
-    #[field(default = read("\"Grounded\""))]
-    pub active_state: choices::TargetState,
-    pub active_custom_state_name: StringId,
-    pub state_local_time_sec: f32,
-    #[field(default = -1)]
-    pub state_moving_clip: i32,
-    pub active_upper_body_action: StringId,
-    pub ragdoll_driven: bool,
-    pub teleport_serial: u32,
-    pub pending_inertialization: bool,
-    pub only_seen_small: bool,
-    pub accumulated_throttle_sec: f32,
-}
-
 #[doc = "UI showcase: the bag"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Bag {
@@ -1313,43 +1229,6 @@ pub struct Expire {
     pub remaining_sec: f32,
 }
 
-#[doc = "VRM / Humanoid facial morph target preset weights & auto-blink"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh))]
-pub struct Expression {
-    #[doc = "Happy / Smile expression weight [0..1]"]
-    pub happy_weight: f32,
-    #[doc = "Angry expression weight [0..1]"]
-    pub angry_weight: f32,
-    #[doc = "Sad expression weight [0..1]"]
-    pub sad_weight: f32,
-    #[doc = "Relaxed expression weight [0..1]"]
-    pub relaxed_weight: f32,
-    #[doc = "Surprised expression weight [0..1]"]
-    pub surprised_weight: f32,
-    #[doc = "Manual eye blink weight [0..1]"]
-    pub blink_weight: f32,
-    #[doc = "Vowel 'Aa' mouth opening weight [0..1]"]
-    pub aa_weight: f32,
-    #[doc = "Vowel 'Ih' lip-sync weight [0..1]"]
-    pub ih_weight: f32,
-    #[doc = "Vowel 'Ou' lip-sync weight [0..1]"]
-    pub ou_weight: f32,
-    #[doc = "Vowel 'Ee' lip-sync weight [0..1]"]
-    pub ee_weight: f32,
-    #[doc = "Vowel 'Oh' lip-sync weight [0..1]"]
-    pub oh_weight: f32,
-    #[doc = "Enable deterministic periodic eye blinking"]
-    #[field(default = true)]
-    pub auto_blink_enabled: bool,
-    #[doc = "Time between automatic blinks, in seconds"]
-    #[field(default = 3.8, at_least = 0.4)]
-    pub blink_interval_sec: f32,
-    #[doc = "Duration of a single blink pulse (seconds)"]
-    #[field(default = 0.14)]
-    pub blink_duration_sec: f32,
-}
-
 #[doc = "Showcase: opens a screen over the film and plays it again when it ends"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct FilmLoop {
@@ -1436,28 +1315,6 @@ pub struct Fog {
     pub fog: FogFog,
 }
 
-#[doc = "The ground under the feet of a character that an animation graph moves"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = AnimationGraphPlayer)]
-pub struct FootPlacementRuntime {
-    #[doc = "foot IK targets are valid this tick"]
-    pub active: bool,
-    #[doc = "2-bone foot IK blend weight [0..1]"]
-    pub weight: f32,
-    #[doc = "vertical pelvis offset in meters for stair/slope foot reach"]
-    pub pelvis_height_offset_m: f32,
-    #[doc = "ground under the left foot in character model space"]
-    pub left_foot_ground_model_m: Vec3,
-    #[doc = "ground under the right foot in character model space"]
-    pub right_foot_ground_model_m: Vec3,
-    #[doc = "raycast left foot ground normal in model space"]
-    #[field(default = read("[0.0, 1.0, 0.0]"))]
-    pub left_foot_model_normal: Vec3,
-    #[doc = "raycast right foot ground normal in model space"]
-    #[field(default = read("[0.0, 1.0, 0.0]"))]
-    pub right_foot_model_normal: Vec3,
-}
-
 #[doc = "Starts the game in this scene: the first tick enters the game's initial state (its title, for example). A scene without one stays in no game state until the game asks for one."]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct GameStart {}
@@ -1476,26 +1333,6 @@ pub struct Grow {
     pub scale: Vec3,
     #[field(read_only)]
     pub age_sec: f32,
-}
-
-#[doc = "Two-bone left / right hand IK toward model-space targets"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh, Animator))]
-pub struct HandIk {
-    #[doc = "Left hand 2-bone IK target in model space"]
-    #[field(default = read("[-0.18, 1.02, -0.42]"), transient)]
-    pub left_target_model_m: Vec3,
-    #[doc = "Right hand 2-bone IK target in model space"]
-    #[field(default = read("[0.18, 1.02, -0.42]"), transient)]
-    pub right_target_model_m: Vec3,
-    #[doc = "Left elbow pole-vector hint direction in model space"]
-    #[field(default = read("[-0.45, -0.8, 0.38]"))]
-    pub left_pole_model_direction: Vec3,
-    #[doc = "Right elbow pole-vector hint direction in model space"]
-    #[field(default = read("[0.45, -0.8, 0.38]"))]
-    pub right_pole_model_direction: Vec3,
-    #[doc = "Hand 2-bone IK blend weight [0..1]; 0 turns it off"]
-    pub weight: f32,
 }
 
 #[doc = "UI showcase: a hero of the character window"]
@@ -1685,15 +1522,6 @@ pub struct KinematicMoverRuntime {
     pub has_rest: bool,
 }
 
-#[doc = "The SkinnedMesh shows the pose of Leader (an outfit part following the body), sharing its bone palette"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh))]
-pub struct LeaderPose {
-    #[doc = "Entity (Uuid) whose pose and bone palette this one shows (zero copy; skeletons must match)"]
-    #[field(default = read("\"00000000-0000-0000-0000-000000000000\""))]
-    pub leader: EntityRef,
-}
-
 #[doc = "Showcase: buttons that switch between the scenes of one level"]
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct LevelVariants {
@@ -1714,47 +1542,6 @@ pub struct LightPulse {
     pub fall_sec: f32,
     #[field(read_only)]
     pub age_sec: f32,
-}
-
-#[doc = "Posture and movement the character's physics leaves it in, for its animation (runtime only)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Animator)]
-pub struct LocomotionInputRuntime {
-    #[doc = "Posture"]
-    #[field(default = read("\"Grounded\""))]
-    pub posture: choices::TargetState,
-    #[doc = "The feet stand on the ground"]
-    #[field(default = true)]
-    pub on_ground: bool,
-    #[doc = "Ground speed"]
-    pub locomotion_speed_mps: f32,
-    #[doc = "Local ground velocity: x right, y = local z (forward is -y)"]
-    pub local_move_velocity_xz_mps: Vec2,
-    #[doc = "Local move input"]
-    pub local_move_input: Vec2,
-    #[doc = "Speed that the move input asks for"]
-    pub asked_speed_mps: f32,
-    #[doc = "Turn left to the asked facing; empty when the mover faces its move"]
-    pub local_facing_yaw_rad: Option<f32>,
-    #[doc = "The mover crouches"]
-    pub crouching: bool,
-}
-
-#[doc = "Head / neck / chest look-at IK toward a world point"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh, Animator))]
-pub struct LookAtIk {
-    #[doc = "WorldPosition64 target point"]
-    #[field(default = read("[0.0, 1.6, -5.0]"))]
-    pub target_world_position: WorldPosition,
-    #[doc = "Look-at IK blend weight [0..1]; 0 turns it off"]
-    pub weight: f32,
-    #[doc = "Maximum horizontal head look-at cone angle (deg)"]
-    #[field(default = 75.0)]
-    pub max_yaw_deg: f32,
-    #[doc = "Maximum vertical head look-at cone angle (deg)"]
-    #[field(default = 50.0)]
-    pub max_pitch_deg: f32,
 }
 
 #[doc = "One person playing: their input slot and the entity they steer now (outlives that entity). The engine makes it when the player joins (runtime only)."]
@@ -1991,24 +1778,6 @@ pub struct SettingsForm {
     pub player_name: StringId,
 }
 
-#[doc = "Skinning of the entity's Mesh (a skinned model): skeleton and humanoid avatar"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(Mesh))]
-pub struct SkinnedMesh {
-    #[doc = "Logical cooked skeleton path"]
-    pub skeleton_asset_path: SkeletonPath,
-    #[doc = "Optional .avatar.json path (auto-resolved from skeleton if empty)"]
-    pub avatar_asset_path: AvatarPath,
-}
-
-#[doc = "What the animation shows this tick (runtime only): skinning matrices, morph weights, avatar"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = SkinnedMesh)]
-pub struct SkinnedMeshRuntime {
-    pub shows_leader_pose: bool,
-    pub looks_small: bool,
-}
-
 #[doc = "Draws the sky from the air of an Earth-like planet and the direction of the sun, which also colors the sunlight. IlluminanceLux of the sun is then its light above the air (about 128000), and of the Environment only GroundColor is used."]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(root_only, requires(Environment))]
@@ -2095,38 +1864,6 @@ pub struct SpellCaster {
     pub cast_spawned: bool,
     #[field(read_only)]
     pub bolt_spawned: bool,
-}
-
-#[doc = "Optional VRM SpringBone secondary physics (hair / cloth / accessories) multipliers"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(requires(SkinnedMesh))]
-pub struct SpringBone {
-    #[doc = "Simulate the cooked avatar spring bone chains for this entity"]
-    #[field(default = true)]
-    pub enabled: bool,
-    #[doc = "Multiplier on the global springbone wind field force"]
-    #[field(default = 1.0)]
-    pub wind_scale: f32,
-    #[doc = "Multiplier on per-joint stiffness toward the animated rest direction"]
-    #[field(default = 1.0)]
-    pub stiffness_scale: f32,
-    #[doc = "Multiplier on per-joint gravity power"]
-    #[field(default = 1.0)]
-    pub gravity_scale: f32,
-    #[doc = "Multiplier on per-joint drag force"]
-    #[field(default = 1.0)]
-    pub drag_scale: f32,
-    #[doc = "Multiplier on the share of a chain anchor's (head / hips) motion that turns into swing"]
-    #[field(default = 1.0)]
-    pub anchor_inertia_scale: f32,
-}
-
-#[doc = "SpringBone swing carried from tick to tick (runtime only, stepped by anim.spring_bone)"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = SpringBone)]
-pub struct SpringBoneRuntime {
-    #[field(flatten)]
-    pub simulation: SpringBoneRuntimeSimulation,
 }
 
 #[doc = "UI showcase: the chest"]
@@ -2264,50 +2001,6 @@ pub struct ViewCamera {
     pub fov_y: f32,
 }
 
-#[doc = "The weather of the whole scene; one per scene. Clouds, sunlight, fog, rain, snow, wind and wet or snowy ground follow by themselves. Start from a prefab in engine://prefabs/weather/ (rain, storm, snow and more) and change any value, also while the game runs: rain with SnowPerHourMm 3 is sleet, a clear sky with PuddleFillRatio 1 is the street after the rain"]
-#[derive(Clone, Debug, Reflect, Component)]
-pub struct Weather {
-    #[doc = "Share of the sky that clouds hide (0 = none, 1 = closed); they dim the sun by the same share"]
-    #[field(range(0.0, 1.0))]
-    pub cloud_cover_ratio: f32,
-    #[doc = "Share of the daylight that comes through the clouds"]
-    #[field(default = 0.5, range(0.0, 1.0))]
-    pub cloud_transmittance_ratio: f32,
-    #[doc = "The color that light takes inside the clouds; its brightness does not count"]
-    #[field(default = read("[0.72, 0.98, 1.45]"), linear_color)]
-    pub cloud_color: Vec3,
-    #[doc = "Rainfall in mm per hour (light 2, moderate 8, violent 50)"]
-    #[field(at_least = 0.0)]
-    pub rain_per_hour_mm: f32,
-    #[doc = "Snowfall in mm of melted water per hour (light 1, heavy 5)"]
-    #[field(at_least = 0.0)]
-    pub snow_per_hour_mm: f32,
-    #[doc = "Fog per meter; one sees about 3.9 / density meters far"]
-    #[field(at_least = 0.0, step = 0.001)]
-    pub fog_density_per_m: f32,
-    #[doc = "Blown sand per meter; one sees about 3.9 / density meters far"]
-    #[field(at_least = 0.0, step = 0.001)]
-    pub dust_density_per_m: f32,
-    #[doc = "Wind that this weather adds to the scene's, in meters per second"]
-    #[field(at_least = 0.0)]
-    pub wind_speed_mps: f32,
-    #[doc = "Lightning flashes per second, on average"]
-    #[field(at_least = 0.0)]
-    pub lightnings_per_sec: f32,
-    #[doc = "Keeps open ground this wet, whatever falls (0 = dry, 1 = soaked); unset follows the rain"]
-    #[field(range(0.0, 1.0))]
-    pub ground_wetness_ratio: Option<f32>,
-    #[doc = "Keeps the puddles this full, whatever falls (0 = none, 1 = full); unset follows the rain"]
-    #[field(range(0.0, 1.0))]
-    pub puddle_fill_ratio: Option<f32>,
-    #[doc = "Keeps this much snow on open ground, whatever falls (0 = bare, 1 = white); unset follows the snow"]
-    #[field(range(0.0, 1.0))]
-    pub snow_cover_ratio: Option<f32>,
-    #[doc = "Seconds that a change of the values above takes; snow and puddles take longer to come and go"]
-    #[field(default = 20.0, at_least = 0.0)]
-    pub change_sec: f32,
-}
-
 #[doc = "Weather showcase: the weather prefabs that the screen offers"]
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(requires(Weather))]
@@ -2315,40 +2008,6 @@ pub struct WeatherPicker {
     pub weathers: Vec<String>,
     #[doc = "Which of Weathers the scene's Weather came from, counted from 0"]
     pub current: u32,
-}
-
-#[doc = "The weather at this moment, on its way to what the scene asks for"]
-#[derive(Clone, Debug, Reflect, Component)]
-#[component(runtime_of = Weather)]
-pub struct WeatherRuntime {
-    pub started: bool,
-    #[field(default = read("{\"ChangeSec\": 20.0, \"CloudColor\": [0.72, 0.98, 1.45], \"CloudCoverRatio\": 0.0, \"CloudTransmittanceRatio\": 0.5, \"DustDensityPerM\": 0.0, \"FogDensityPerM\": 0.0, \"GroundWetnessRatio\": null, \"LightningsPerSec\": 0.0, \"PuddleFillRatio\": null, \"RainPerHourMm\": 0.0, \"SnowCoverRatio\": null, \"SnowPerHourMm\": 0.0, \"WindSpeedMps\": 0.0}"))]
-    pub following: Weather,
-    pub change_left_sec: f32,
-    #[field(default = read("{\"ChangeSec\": 20.0, \"CloudColor\": [0.72, 0.98, 1.45], \"CloudCoverRatio\": 0.0, \"CloudTransmittanceRatio\": 0.5, \"DustDensityPerM\": 0.0, \"FogDensityPerM\": 0.0, \"GroundWetnessRatio\": null, \"LightningsPerSec\": 0.0, \"PuddleFillRatio\": null, \"RainPerHourMm\": 0.0, \"SnowCoverRatio\": null, \"SnowPerHourMm\": 0.0, \"WindSpeedMps\": 0.0}"))]
-    pub now: Weather,
-    pub age_sec: f64,
-    #[field(default = 1.0)]
-    pub gust_scale: f32,
-    #[field(default = 1.0)]
-    pub spell_scale: f32,
-    pub ground_wetness_ratio: f32,
-    pub puddle_fill_ratio: f32,
-    pub snow_cover_ratio: f32,
-    pub rain_travel_m: Vec3,
-    pub snow_travel_m: Vec3,
-    pub air_travel_m: Vec3,
-    pub cloud_travel_m: Vec3,
-    pub cloud_velocity_mps: Vec3,
-    pub rain_velocity_mps: Vec3,
-    pub snow_velocity_mps: Vec3,
-    pub wind_velocity_mps: Vec3,
-    #[field(default = 1000000.0)]
-    pub lightning_age_sec: f32,
-    pub lightning_bearing_rad: f32,
-    #[field(default = 1000.0)]
-    pub lightning_distance_m: f32,
-    pub lightning_seed: u32,
 }
 
 #[doc = "UI showcase: a thing on the bench and the parts it can get"]
@@ -2582,21 +2241,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<SkinnedMesh>();
-            world.register_component::<LeaderPose>();
-            world.register_component::<Animator>();
-            world.register_component::<AnimationClipPlayer>();
-            world.register_component::<AnimationGraphPlayer>();
-            world.register_component::<FootPlacementRuntime>();
-            world.register_component::<LocomotionInputRuntime>();
-            world.register_component::<LookAtIk>();
-            world.register_component::<HandIk>();
-            world.register_component::<Expression>();
-            world.register_component::<SpringBone>();
-            world.register_component::<AnimatorRuntime>();
-            world.register_component::<SkinnedMeshRuntime>();
-            world.register_component::<SpringBoneRuntime>();
-            world.register_component::<AnimationCacheRuntime>();
             world.register_component::<ClothRuntime>();
             world.register_component::<ThirdPersonCamera>();
             world.register_component::<ThirdPersonCameraRuntime>();
@@ -2618,8 +2262,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<Weather>();
-            world.register_component::<WeatherRuntime>();
             world.register_component::<ViewCamera>();
             world.register_component::<AgedUnit>();
             world.register_component::<LevelVariants>();
@@ -2662,21 +2304,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<SkinnedMesh>();
-            world.register_component::<LeaderPose>();
-            world.register_component::<Animator>();
-            world.register_component::<AnimationClipPlayer>();
-            world.register_component::<AnimationGraphPlayer>();
-            world.register_component::<FootPlacementRuntime>();
-            world.register_component::<LocomotionInputRuntime>();
-            world.register_component::<LookAtIk>();
-            world.register_component::<HandIk>();
-            world.register_component::<Expression>();
-            world.register_component::<SpringBone>();
-            world.register_component::<AnimatorRuntime>();
-            world.register_component::<SkinnedMeshRuntime>();
-            world.register_component::<SpringBoneRuntime>();
-            world.register_component::<AnimationCacheRuntime>();
             world.register_component::<ClothRuntime>();
             world.register_component::<ThirdPersonCamera>();
             world.register_component::<ThirdPersonCameraRuntime>();
@@ -2698,8 +2325,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<Weather>();
-            world.register_component::<WeatherRuntime>();
             world.register_component::<WeaponHolder>();
             world.register_component::<ProjectileLauncher>();
             world.register_component::<FirstPersonModel>();
@@ -2712,21 +2337,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<SkinnedMesh>();
-            world.register_component::<LeaderPose>();
-            world.register_component::<Animator>();
-            world.register_component::<AnimationClipPlayer>();
-            world.register_component::<AnimationGraphPlayer>();
-            world.register_component::<FootPlacementRuntime>();
-            world.register_component::<LocomotionInputRuntime>();
-            world.register_component::<LookAtIk>();
-            world.register_component::<HandIk>();
-            world.register_component::<Expression>();
-            world.register_component::<SpringBone>();
-            world.register_component::<AnimatorRuntime>();
-            world.register_component::<SkinnedMeshRuntime>();
-            world.register_component::<SpringBoneRuntime>();
-            world.register_component::<AnimationCacheRuntime>();
             world.register_component::<ClothRuntime>();
             world.register_component::<ThirdPersonCamera>();
             world.register_component::<ThirdPersonCameraRuntime>();
@@ -2748,8 +2358,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<Weather>();
-            world.register_component::<WeatherRuntime>();
             world.register_component::<ExitZone>();
             world.register_component::<KeyPickup>();
             world.register_component::<KeyRing>();
@@ -2770,21 +2378,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<SkyAtmosphere>();
             world.register_component::<SkyColors>();
             world.register_component::<Toon>();
-            world.register_component::<SkinnedMesh>();
-            world.register_component::<LeaderPose>();
-            world.register_component::<Animator>();
-            world.register_component::<AnimationClipPlayer>();
-            world.register_component::<AnimationGraphPlayer>();
-            world.register_component::<FootPlacementRuntime>();
-            world.register_component::<LocomotionInputRuntime>();
-            world.register_component::<LookAtIk>();
-            world.register_component::<HandIk>();
-            world.register_component::<Expression>();
-            world.register_component::<SpringBone>();
-            world.register_component::<AnimatorRuntime>();
-            world.register_component::<SkinnedMeshRuntime>();
-            world.register_component::<SpringBoneRuntime>();
-            world.register_component::<AnimationCacheRuntime>();
             world.register_component::<ClothRuntime>();
             world.register_component::<ThirdPersonCamera>();
             world.register_component::<ThirdPersonCameraRuntime>();
@@ -2806,8 +2399,6 @@ pub fn register(world: &mut World, module: &str) {
             world.register_component::<InteractorRuntime>();
             world.register_component::<KinematicMover>();
             world.register_component::<KinematicMoverRuntime>();
-            world.register_component::<Weather>();
-            world.register_component::<WeatherRuntime>();
             world.register_component::<FallRespawn>();
             world.register_component::<FallRespawnPending>();
         }

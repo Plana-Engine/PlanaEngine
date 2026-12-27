@@ -1,8 +1,9 @@
 //! Runs the same operations as the C++ engine in `cpp/oracle.cpp` and writes what came out, one line per operation:
 //! `plana_compare types <module> <out>` and
-//! `plana_compare run <module> <game content> <operations> <out> <engine content>`.
+//! `plana_compare run <module> <game content> <operations> <out> <engine content>`; more in `modules.rs`.
 
 mod game_components;
+mod modules;
 mod ported;
 
 use std::collections::{BTreeMap, HashMap};
@@ -564,6 +565,7 @@ fn main() {
         .collect();
     let (module, game, operations, out, engine) = match arguments[..] {
         ["types", module, out] => return write_types(module, out),
+        ["modules", game, commands, out] => return modules::run(game, commands, out),
         ["run", module, game, operations, out, engine] => (module, game, operations, out, engine),
         _ => panic!("see the top of this file for the arguments"),
     };

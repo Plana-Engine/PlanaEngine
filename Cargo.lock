@@ -1260,6 +1260,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_anim"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_asset",
+ "plana_cooker",
+ "plana_core",
+ "plana_platform",
+ "plana_weather",
+ "plana_world",
+ "rayon",
+]
+
+[[package]]
 name = "plana_asset"
 version = "0.1.0"
 dependencies = [
@@ -1275,13 +1289,17 @@ name = "plana_compare"
 version = "0.1.0"
 dependencies = [
  "plana_ai",
+ "plana_anim",
  "plana_asset",
  "plana_core",
  "plana_landscape",
  "plana_navigation",
+ "plana_net",
+ "plana_particles",
  "plana_physics",
  "plana_platform",
  "plana_water",
+ "plana_weather",
  "plana_world",
 ]
 
@@ -1349,6 +1367,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "plana_net"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_core",
+ "plana_platform",
+ "plana_world",
+ "socket2",
+]
+
+[[package]]
+name = "plana_particles"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "plana_core",
+ "plana_platform",
+]
+
+[[package]]
 name = "plana_physics"
 version = "0.1.0"
 dependencies = [
@@ -1404,6 +1442,15 @@ dependencies = [
  "plana_world",
  "rayon",
  "tempfile",
+]
+
+[[package]]
+name = "plana_weather"
+version = "0.1.0"
+dependencies = [
+ "plana_core",
+ "plana_platform",
+ "plana_world",
 ]
 
 [[package]]
@@ -1912,6 +1959,16 @@ name = "smallvec"
 version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+
+[[package]]
+name = "socket2"
+version = "0.6.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "spade"
