@@ -1,3 +1,5 @@
+mod ai_chat;
+mod ai_chat_undo;
 mod captures;
 mod changes;
 mod content_browser;

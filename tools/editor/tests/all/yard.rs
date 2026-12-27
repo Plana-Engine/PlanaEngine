@@ -116,9 +116,13 @@ impl Yard {
     pub fn with_scene(scene: &Json) -> Self {
         Self::with_files(&[(YARD, scene)], |_| {})
     }
+    /// `change` gets the folder of the yard.
+    pub fn with_options(change: impl FnOnce(&Path, &mut EditorOptions)) -> Self {
+        Self::start(make_folder(&[(YARD, &yard())]), |_| {}, change)
+    }
     /// One of the files has to be the scene `YARD`.
     pub fn with_files(files: &[(&str, &Json)], change: impl FnOnce(&mut RuntimeConfig)) -> Self {
-        Self::start(make_folder(files), change)
+        Self::start(make_folder(files), change, |_, _| {})
     }
 
     /// `None` on a machine that cannot draw.
@@ -129,12 +133,13 @@ impl Yard {
         }
         let folder = make_folder(&[(YARD, &yard())]);
         let target = Path::new(env!("CARGO_TARGET_TMPDIR"));
-        let started = Self::try_start(folder, |config| {
+        let draws = |config: &mut RuntimeConfig| {
             config.files.executable_folder = target.with_file_name("debug");
             config.graphics.mode = GraphicsMode::Required;
             config.graphics.validation = true;
             config.graphics.cache_folder = Some(target.join("graphics_cache"));
-        });
+        };
+        let started = Self::try_start(folder, draws, |_, _| {});
         started.inspect_err(|error| println!("SKIP: {error}")).ok()
     }
 
@@ -165,10 +170,18 @@ impl Yard {
         Self::with_files(&[(YARD, scene)], own_files)
     }
 
-    fn start(folder: TempDir, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
-        Self::try_start(folder, change).expect("the engine starts")
+    fn start(
+        folder: TempDir,
+        change: impl FnOnce(&mut RuntimeConfig),
+        change_options: impl FnOnce(&Path, &mut EditorOptions),
+    ) -> Self {
+        Self::try_start(folder, change, change_options).expect("the engine starts")
     }
-    fn try_start(folder: TempDir, change: impl FnOnce(&mut RuntimeConfig)) -> Result<Self> {
+    fn try_start(
+        folder: TempDir,
+        change: impl FnOnce(&mut RuntimeConfig),
+        change_options: impl FnOnce(&Path, &mut EditorOptions),
+    ) -> Result<Self> {
         logging::start();
         logging::set_console(false);
         let mut config = RuntimeConfig {
@@ -193,11 +206,12 @@ impl Yard {
         runtime.set_paused(true);
         runtime.load_scene(YARD).expect("the yard opens");
         let mut commands = EditorCommands::new(runtime, history);
-        let options = EditorOptions {
+        let mut options = EditorOptions {
             starts_paused: true,
             preferences_file: Some(folder.path().join("editor_preferences.json")),
             ..EditorOptions::default()
         };
+        change_options(folder.path(), &mut options);
         let editor = RunningEditor::start(&mut commands, options).expect("the Editor starts");
         let mut yard = Self {
             commands,
@@ -211,11 +225,17 @@ impl Yard {
     pub fn reopen(self) -> Self {
         self.reopen_after(|| {})
     }
-    pub fn reopen_after(mut self, change_files: impl FnOnce()) -> Self {
-        self.editor.stop(&mut self.commands);
-        drop(self.commands);
+    pub fn reopen_after(self, change_files: impl FnOnce()) -> Self {
+        let folder = self.close();
         change_files();
-        Self::start(self.folder, |_| {})
+        Self::start(folder, |_| {}, |_, _| {})
+    }
+    pub fn reopen_with(self, change_options: impl FnOnce(&Path, &mut EditorOptions)) -> Self {
+        Self::start(self.close(), |_| {}, change_options)
+    }
+    fn close(mut self) -> TempDir {
+        self.editor.stop(&mut self.commands);
+        self.folder
     }
 
     pub fn file(&self, path: &str) -> PathBuf {
