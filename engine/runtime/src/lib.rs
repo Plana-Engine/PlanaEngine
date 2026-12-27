@@ -11,4 +11,5 @@ pub mod players;
 mod preview_stage;
 pub mod recording;
 pub mod runtime;
+mod scene_assets;
 pub mod sequences;

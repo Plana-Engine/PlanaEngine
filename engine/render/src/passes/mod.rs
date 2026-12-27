@@ -8,6 +8,7 @@ pub mod depth_of_field;
 pub mod exposure;
 pub mod local_shadows;
 pub mod motion_blur;
+pub mod present;
 pub mod ray_scene;
 pub mod screen_occlusion;
 pub mod screen_reflections;

@@ -2050,6 +2050,7 @@ dependencies = [
  "plana_playtest",
  "plana_render",
  "plana_render_extract",
+ "plana_rhi",
  "plana_ui",
  "plana_water",
  "plana_weather",

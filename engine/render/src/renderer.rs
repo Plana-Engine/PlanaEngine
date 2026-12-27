@@ -4,7 +4,7 @@ use plana_core::error::Result;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture};
+use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
 
 use crate::assets::GpuAssets;
 use crate::decals::Decals;
@@ -20,6 +20,7 @@ use crate::passes::culling::{CullView, Culling};
 use crate::passes::debug_lines::DebugLines;
 use crate::passes::deform::Deform;
 use crate::passes::local_shadows::LocalShadows;
+use crate::passes::present::Present;
 use crate::passes::ray_scene::SceneRays;
 use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
 use crate::passes::screen_reflections::{
@@ -127,10 +128,17 @@ pub struct Renderer {
     targets: Targets,
     /// The window of the tools, once they draw one.
     window: Option<TargetTexture>,
+    /// The tools were drawn after the scene.
+    shows_tools: bool,
+    present: Present,
+    last_commands: Option<wgpu::SubmissionIndex>,
     last_frame: Option<LastFrame>,
 }
 
 impl Renderer {
+    /// A still scene looks its best after this many frames: the edges are smooth, and noise is gone.
+    pub const FRAMES_TO_SETTLE: u32 = 8;
+
     pub fn new(gpu: Gpu) -> Result<Self> {
         Ok(Self {
             assets: GpuAssets::new(&gpu)?,
@@ -158,6 +166,9 @@ impl Renderer {
             ui_textures: UiTextures::new(&gpu),
             targets: Targets::new(&gpu, (1, 1)),
             window: None,
+            shows_tools: false,
+            present: Present::default(),
+            last_commands: None,
             last_frame: None,
             gpu,
         })
@@ -466,7 +477,8 @@ impl Renderer {
             None,
         )?;
         commands.push(encoder.finish());
-        self.gpu.queue.submit(commands);
+        self.last_commands = self.gpu.queue.submit(commands);
+        self.shows_tools = false;
         self.last_frame = Some(LastFrame {
             view: now,
             temporal_frame,
@@ -516,25 +528,51 @@ impl Renderer {
             window,
             Some(BACKGROUND),
         )?;
-        self.gpu.queue.submit([encoder.finish()]);
+        self.last_commands = self.gpu.queue.submit([encoder.finish()]);
+        self.shows_tools = true;
         Ok(())
     }
 
-    /// A texture for a `UiDrawList`: one channel, black until something is written, for letters and videos.
-    pub fn add_ui_texture(&mut self, size: (u32, u32)) -> u32 {
-        self.ui_textures.add_grey(&self.gpu, size)
+    /// One channel that a `UiDrawList` reads by this number, which must be larger than `SCENE_PICTURE`: letters or a
+    /// plane of a video.
+    pub fn set_ui_grey(&mut self, number: u32, size: (u32, u32), pixels: &[u8]) -> Result<()> {
+        self.ui_textures.set_grey(&self.gpu, number, size, pixels)
     }
 
-    pub fn write_ui_texture(&self, texture: u32, pixels: &[u8]) -> Result<()> {
-        self.ui_textures.write_grey(&self.gpu, texture, pixels)
-    }
-
-    pub fn add_ui_image(&mut self, image: &Texture) -> Result<u32> {
-        self.ui_textures.add_image(&self.gpu, image)
+    /// The same for an image.
+    pub fn set_ui_image(&mut self, number: u32, image: &Texture) -> Result<()> {
+        self.ui_textures.set_image(&self.gpu, number, image)
     }
 
     pub fn remove_ui_texture(&mut self, texture: u32) {
         self.ui_textures.remove(texture);
+    }
+
+    /// Shows the last picture in a window of this size, the tools with the scene in them if they were drawn last. Then
+    /// waits while the graphics card is too many frames behind.
+    pub fn end_frame(&mut self, window: Option<(&mut WindowSurface, (u32, u32))>) -> Result<()> {
+        if let Some((surface, size)) = window
+            && let Some(picture) = surface.next_picture(&self.gpu, size)?
+        {
+            let shown = match &self.window {
+                Some(window) if self.shows_tools => window,
+                _ => self.targets.post_process.display(),
+            };
+            let mut encoder = self
+                .gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            self.present.record(
+                &self.gpu,
+                &mut encoder,
+                &shown.read_view,
+                &picture.view,
+                surface.format(),
+            )?;
+            self.last_commands = self.gpu.queue.submit([encoder.finish()]);
+            picture.show(&self.gpu);
+        }
+        self.gpu.end_frame(self.last_commands.take())
     }
 
     /// Waits for the last frame.

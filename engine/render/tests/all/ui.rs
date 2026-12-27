@@ -108,9 +108,9 @@ fn a_texture_is_drawn_until_it_is_removed_and_does_not_repeat_at_its_edges() {
     let Some(mut renderer) = open_renderer() else {
         return;
     };
-    let texture = renderer.add_ui_texture((2, 1));
-    renderer.write_ui_texture(texture, &[0, 255]).unwrap();
-    assert!(renderer.write_ui_texture(texture, &[0]).is_err());
+    let texture = SCENE_PICTURE + 1;
+    renderer.set_ui_grey(texture, (2, 1), &[0, 255]).unwrap();
+    assert!(renderer.set_ui_grey(texture, (2, 1), &[0]).is_err());
     let list = list_of([UiRectDraw {
         rect: rect(0.0, 0.0, 100.0, 100.0),
         texture,

@@ -13,7 +13,13 @@ use crate::textures::{create_texture, write_mip};
 
 struct UiTexture {
     view: wgpu::TextureView,
-    size: (u32, u32),
+}
+
+impl UiTexture {
+    fn fits(&self, size: (u32, u32), format: wgpu::TextureFormat) -> bool {
+        let texture = self.view.texture();
+        (texture.width(), texture.height()) == size && texture.format() == format
+    }
 }
 
 /// The textures that one draw reads.
@@ -24,14 +30,13 @@ pub struct UiTextureSet {
     pub chroma_red: u32,
 }
 
+/// By the numbers that a `UiDrawList` names them with.
 pub struct UiTextures {
     textures: FastMap<u32, UiTexture>,
-    /// A number is never given twice, so an old one shows no other texture.
-    next: u32,
     groups: FastMap<UiTextureSet, wgpu::BindGroup>,
 }
 
-/// The finished picture of the scene, which the tools show in their window.
+/// The finished picture of the scene, which the tools show in their window. Other textures have larger numbers.
 pub const SCENE_PICTURE: u32 = 0;
 
 impl UiTextures {
@@ -45,7 +50,6 @@ impl UiTextures {
         );
         let mut textures = Self {
             textures: FastMap::default(),
-            next: SCENE_PICTURE + 1,
             groups: FastMap::default(),
         };
         textures.set(NO_TEXTURE, &white);
@@ -55,43 +59,39 @@ impl UiTextures {
     pub fn set(&mut self, number: u32, texture: &wgpu::Texture) {
         let texture = UiTexture {
             view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
-            size: (texture.width(), texture.height()),
         };
         self.textures.insert(number, texture);
         self.groups.clear();
     }
 
-    fn add(&mut self, texture: &wgpu::Texture) -> u32 {
-        let number = self.next;
-        self.next += 1;
-        self.set(number, texture);
-        number
-    }
-
-    /// Of one channel, black until something is written.
-    pub fn add_grey(&mut self, gpu: &Gpu, size: (u32, u32)) -> u32 {
-        let black = vec![0; size.0 as usize * size.1 as usize];
-        let format = wgpu::TextureFormat::R8Unorm;
-        self.add(&create_texture(gpu, "ui grey", size, format, &[&black]))
-    }
-
-    pub fn write_grey(&self, gpu: &Gpu, number: u32, pixels: &[u8]) -> Result<()> {
-        let Some(texture) = self.textures.get(&number) else {
-            bail!("There is no UI texture {number}.");
-        };
-        let texel_count = texture.size.0 as usize * texture.size.1 as usize;
+    /// Of one channel. Writes into the texture that is there when it has the same size.
+    pub fn set_grey(
+        &mut self,
+        gpu: &Gpu,
+        number: u32,
+        size: (u32, u32),
+        pixels: &[u8],
+    ) -> Result<()> {
+        let texel_count = size.0 as usize * size.1 as usize;
         if pixels.len() != texel_count {
             bail!(
                 "UI texture {number} has {texel_count} pixels, not {}.",
                 pixels.len()
             );
         }
-        write_mip(gpu, texture.view.texture(), 0, pixels);
+        let format = wgpu::TextureFormat::R8Unorm;
+        let has_place = |texture: &&UiTexture| texture.fits(size, format);
+        if let Some(texture) = self.textures.get(&number).filter(has_place) {
+            write_mip(gpu, texture.view.texture(), 0, pixels)
+        } else {
+            let texture = create_texture(gpu, "ui grey", size, format, &[pixels]);
+            self.set(number, &texture);
+        }
         Ok(())
     }
 
     /// Without its smaller mips, as the UI shows images near their own size.
-    pub fn add_image(&mut self, gpu: &Gpu, image: &Texture) -> Result<u32> {
+    pub fn set_image(&mut self, gpu: &Gpu, number: u32, image: &Texture) -> Result<()> {
         // The UI blends colors as they are stored, so an sRGB image is read without conversion.
         let format = match image.header.pixel_format {
             PixelFormat::Rgba8Unorm | PixelFormat::Rgba8Srgb => wgpu::TextureFormat::Rgba8Unorm,
@@ -103,13 +103,12 @@ impl UiTextures {
             bail!("{} has no pixels.", image.logical_path);
         };
         let size = (image.header.width, image.header.height);
-        Ok(self.add(&create_texture(
-            gpu,
-            &image.logical_path,
-            size,
-            format,
-            &[&mip.pixels],
-        )))
+        let name = &image.logical_path;
+        self.set(
+            number,
+            &create_texture(gpu, name, size, format, &[&mip.pixels]),
+        );
+        Ok(())
     }
 
     pub fn remove(&mut self, number: u32) {

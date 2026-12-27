@@ -255,6 +255,9 @@ impl Play {
         let mut config = disk.config();
         change(&mut config);
         let runtime = Runtime::new(config, Some(Box::new(ArenaGame))).expect("the arena starts");
+        Self::of(runtime, disk)
+    }
+    pub fn of(runtime: Runtime, disk: Disk) -> Self {
         Self { runtime, disk }
     }
 

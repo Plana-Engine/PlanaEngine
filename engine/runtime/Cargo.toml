@@ -21,6 +21,7 @@ plana_physics.workspace = true
 plana_platform.workspace = true
 plana_render.workspace = true
 plana_render_extract.workspace = true
+plana_rhi.workspace = true
 plana_ui.workspace = true
 plana_water.workspace = true
 plana_weather.workspace = true
