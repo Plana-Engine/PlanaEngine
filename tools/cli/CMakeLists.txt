@@ -21,11 +21,7 @@ target_link_libraries(plana_cli_lib
         plana::rhi
         plana::audio
         plana::agent
-        $<$<BOOL:${PLANA_BUILD_EDITOR}>:plana::editor>
 )
-
-# Only the CLI and the tests know whether the Editor is built; the engine modules never see this define.
-target_compile_definitions(plana_cli_lib PRIVATE $<$<BOOL:${PLANA_BUILD_EDITOR}>:PLANA_BUILD_EDITOR=1>)
 
 add_executable(plana_cli
     src/Main.cpp

@@ -1,15 +1,16 @@
 //! Who gets the mouse and the keys: the game in the 3D Viewport, or the Editor around it.
 
+use plana_core::asset_path::UiScreenPath;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
 use plana_editor::play::PlayState;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
-use plana_gameplay::ui::UiActionMessage;
+use plana_gameplay::ui::{OpenScreenRequest, UiActionMessage};
 use plana_platform::input::KeyCode;
 use plana_world::system::SystemStage::Gameplay;
-use plana_world::world::params::{Messages, ResMut};
+use plana_world::world::params::{Messages, ResMut, Sender};
 use plana_world::{Reflect, Resource};
 
 use crate::yard::{POST, YARD, Yard, yard};
@@ -17,10 +18,11 @@ use crate::yard::{POST, YARD, Yard, yard};
 const START: &str = "game://ui/start.ui.json";
 const SHIFT: [KeyCode; 1] = [KeyCode::LeftShift];
 
-/// Test game resource: how often its button was pressed
+/// Test game resource: its start screen, and how often the button there was pressed
 #[derive(Clone, Debug, Reflect, Resource)]
 #[resource(on_scene_load = Reset)]
 struct Presses {
+    is_open: bool,
     count: u32,
 }
 
@@ -28,6 +30,15 @@ fn count_presses(actions: Messages<UiActionMessage>, mut presses: ResMut<Presses
     let start = StringId::new("menu.start");
     let pressed = actions.iter().filter(|action| action.action == start);
     presses.count += pressed.count() as u32;
+}
+
+fn open_start(mut presses: ResMut<Presses>, mut opens: Sender<OpenScreenRequest>) {
+    if !presses.is_open {
+        presses.is_open = true;
+        opens.send(OpenScreenRequest {
+            path: UiScreenPath::from_text(START),
+        });
+    }
 }
 
 struct ButtonGame;
@@ -40,7 +51,8 @@ impl Game for ButtonGame {
         types.ui_action("menu.start");
     }
     fn add_systems(&self, systems: &mut GameSystems) {
-        systems.add(Gameplay, count_presses);
+        systems.add(Gameplay, open_start);
+        systems.add(Gameplay, count_presses).after(open_start);
     }
 }
 
@@ -64,11 +76,34 @@ impl Yard {
     }
 }
 
+fn yard_with_button() -> Yard {
+    let files = [(YARD, &yard()), (START, &start_screen())];
+    Yard::with_game(&files, Box::new(ButtonGame))
+}
+
+#[test]
+fn the_screens_of_the_game_are_open_from_play_until_stop() {
+    let mut yard = yard_with_button();
+    let mut check = |key, held: &[KeyCode], expected| {
+        yard.press(key, held);
+        yard.step(1);
+        assert_eq!(yard.play_state(), expected);
+        let runtime = yard.commands.runtime();
+        let is_editing = expected == PlayState::Editing;
+        assert_eq!(runtime.viewer_camera().enabled, is_editing);
+        let open: &[&str] = if is_editing { &[] } else { &[START] };
+        assert_eq!(runtime.open_screens(), open);
+    };
+    // One step enters the paused game.
+    check(KeyCode::F9, &[], PlayState::Paused);
+    check(KeyCode::F8, &[], PlayState::Playing);
+    check(KeyCode::F8, &SHIFT, PlayState::Paused);
+    check(KeyCode::Escape, &SHIFT, PlayState::Editing);
+}
+
 #[test]
 fn the_buttons_of_the_game_take_clicks_in_the_viewport() {
-    let files = [(YARD, &yard()), (START, &start_screen())];
-    let mut yard = Yard::with_game(&files, Box::new(ButtonGame));
-    yard.commands.runtime_mut().load_ui_screen(START).unwrap();
+    let mut yard = yard_with_button();
     yard.commands.runtime_mut().set_paused(false);
     yard.step(3);
     let view = yard.node("viewport_image");

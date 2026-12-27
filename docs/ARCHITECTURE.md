@@ -123,7 +123,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `asset`, `particles`, `render`, `audio`, `world`, `gameplay`, `render_extract`, `runtime` |
 | `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |
 | `plana::launcher_lib` | Installer and launcher: installs, updates and deletes released engines | `rhi` |
-| `plana::editor` | Editor panels and shortcuts (`PLANA_BUILD_EDITOR`) | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
+| `plana::editor` | The Editor: panels, dialogs, menus and shortcuts | `core`, `platform`, `asset`, `render`, `world`, `physics`, `anim`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
 | `plana::cli_lib` | `plana`, the program that opens every game while it is made | `core`, `platform`, `rhi`, `render`, `audio`, `gameplay`, `runtime`, `launch`, `agent`, `editor` |
 
 게임(`games/*`)은 공유 라이브러리이고, 게임이 쓸 수 있는 모듈은 `engine/engine_library`가 다시 내보내는 것뿐입니다.
@@ -423,7 +423,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
      새 `Uuid`는 편집이면 OS 난수, 실행 중 생성이면 시드 수열, 프리팹 인스턴스 안이면 루트와 로컬 Uuid의 해시입니다.
   3. 게임플레이는 이름 있는 입력 액션만 읽어, 사람·리플레이·AI·네트워크 입력이 같은 길을 탑니다.
 
-### 3.7 `plana_agent`, `plana::editor`, 도구 (Editor와 배포는 C++ 기준)
+### 3.7 `plana_agent`, `plana_editor`, 도구 (배포는 C++ 기준)
 - **명령 하나, 입구 두 개** (AGENTS.md 규칙 `shared-editor-commands`): 모든 엔진 명령은 `plana_agent::EditorCommands`의 `EditorCommand` 하나이고, Editor는 직접, 에이전트는 JSON-RPC·MCP로 같은 명령을 부릅니다.
   명령은 `tools/agent/src/commands/`의 함수 하나이고, 이름, 설명, 매개변수 스키마는 그 함수와 매개변수 struct에서 나옵니다.
   Editor에만 있는 동작은 화면만 바꾸는 키(창, 초점, 새 채팅)입니다.
@@ -483,12 +483,17 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   키프레임은 `World::capture_snapshot`(엔티티 할당 상태·컴포넌트 풀·리소스·요청 큐·물리 상태) 하나로 담습니다.
 - **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Details, 튜닝 슬라이더, 색·커브 편집, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류마다 따로 만든 프리뷰 창(에셋 하나를 여는 창은 모두 같은 에디터와 `PreviewStage`), 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
-  Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.
+  엔진 크레이트는 `plana_editor`를 모르고, 출시하는 게임도 링크하지 않습니다.
+- **Editor의 틀** (`tools/editor`): `Editor`가 `Runtime`의 프레임에 붙어, 게임이 받기 전의 입력을 먼저 보고 게임 화면 위에 자기 `UiWorld`를 그립니다.
+  패널은 `Panel` 하나이고, 화면은 `content/editor/ui/panels/`의 파일, 화면이 보여 주는 값은 `Panel::View` 리소스입니다: 코드는 값만 바꾸고 노드를 만들지 않습니다.
+  사람이 누른 것은 이름 있는 동작(`Panel::ACTIONS`, `ShortcutCommand`, `menus.rs`의 줄)으로 오고, 화면에 쓰인 이름에 답하는 코드가 없으면 그 화면은 열리지 않습니다.
+  동작은 모두 `EditorContext`를 받고, 씬과 파일은 `EditorContext::invoke`로 에이전트와 같은 엔진 명령을 불러 고칩니다.
+  다른 패널이나 다음 프레임이 할 일은 `EditorContext::later`로 미루고, 물어볼 것은 `Dialog`로 엽니다.
 - **Editor Preferences**: 사람마다 다른 Editor 설정(언어, 단축키, 안 쓰는 에이전트 엔진을 끄는 시간)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
   게임 결과를 바꾸는 값은 여기에 두지 않습니다.
 - **Editor 언어**: 언어를 고르지 않으면 운영체제 언어를 따르고, 사람에게 보이는 문장은 `content/editor/localization/<언어>.json`에 모두 둡니다.
   컴포넌트와 필드 이름, 로그, AI에게 보내는 글은 코드와 AI가 같은 말을 쓰도록 영어로 둡니다.
-- **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../content/editor/ui/help_ko.md), [영어](../content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
+- **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../content/editor/ui/help_ko.md), [영어](../content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `shortcuts.rs`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
 - **AI 연결**: Editor AI 채팅은 사용자의 로컬 에이전트를 Agent Client Protocol로 연결하고, 엔진은 LLM을 부르거나 API 키를 다루지 않습니다.
   PC에 없는 에이전트는 공식 ACP 목록에서 실행 파일 옆 `ai_agents/`로 받고 PC에는 아무것도 설치하지 않습니다.
   목록에 실행 파일이 없는 에이전트만 같은 폴더에 받은 Node.js로 실행하고, 런처의 제거가 이 폴더도 지웁니다.
