@@ -14,6 +14,7 @@ plana_core.workspace = true
 plana_gameplay.workspace = true
 plana_landscape.workspace = true
 plana_navigation.workspace = true
+plana_net.workspace = true
 plana_physics.workspace = true
 plana_platform.workspace = true
 plana_render_extract.workspace = true
@@ -24,6 +25,7 @@ plana_world.workspace = true
 
 [dev-dependencies]
 plana_derive.workspace = true
+plana_playtest.workspace = true
 tempfile.workspace = true
 
 [lints]

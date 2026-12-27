@@ -434,6 +434,7 @@ impl Runtime {
 
     pub(super) fn record_tick(&mut self, inputs: &PlayerInputs, delta_sec: f64) {
         let has_submitted = self.input.has_submitted();
+        let in_multiplayer_game = self.is_in_multiplayer_game();
         let Some(recording) = &mut self.recorder.recording else {
             return;
         };
@@ -443,6 +444,9 @@ impl Runtime {
         }
         if has_submitted {
             recording.note_unreplayable("player_input");
+        }
+        if in_multiplayer_game {
+            recording.note_unreplayable("multiplayer");
         }
         if recording.play.ticks.append(&inputs.slots[0], delta_sec) {
             recording.play.other_players.append(inputs, delta_sec);
@@ -875,6 +879,9 @@ impl Runtime {
     /// Goes back, or forth again, to a time of the play. The game is paused there once the ticks up to it ran.
     pub fn rewind_to(&mut self, time_sec: f64) -> Result<StartedRewind> {
         self.replay.check_not_playing("a rewind")?;
+        if self.is_in_multiplayer_game() {
+            return refused("other machines play along; leave the multiplayer game to rewind");
+        }
         if self.rewind_timeline().is_none() {
             self.rewind = Some(self.make_rewind_timeline()?);
         }

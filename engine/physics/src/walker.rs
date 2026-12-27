@@ -151,6 +151,8 @@ struct Bump {
     point: Vector,
     /// Horizontal, from the character into what it hit.
     direction: Vector,
+    /// How far the character wanted to go into it, whatever is left of that way.
+    asked_m: Real,
     remaining_m: Real,
 }
 
@@ -438,6 +440,7 @@ impl Simulation {
                         point: hit.hit.witness1,
                         direction,
                         remaining_m,
+                        asked_m: slide.way_m.dot(direction),
                     });
                 }
             };
@@ -477,7 +480,7 @@ impl Simulation {
         };
         let delta_sec = Real::from(delta_sec);
         let speed_into =
-            bump.remaining_m / delta_sec - body.velocity_at_point(bump.point).dot(bump.direction);
+            bump.asked_m / delta_sec - body.velocity_at_point(bump.point).dot(bump.direction);
         let own_mass = Real::from(controller.character_mass_kg);
         let shared_mass = body.mass() * own_mass / (body.mass() + own_mass);
         let strongest = Real::from(controller.max_push_strength_n) * delta_sec;

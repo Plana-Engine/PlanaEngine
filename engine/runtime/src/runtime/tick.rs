@@ -46,6 +46,7 @@ impl Runtime {
             tick_sec * pace.slow_motion
         };
 
+        self.begin_multiplayer_tick();
         let mut inputs = self.read_player_inputs(frame, is_first_of_frame);
         let catching_up = self.replay.is_catching_up();
         let played_sec = self.replay_next_tick(&mut inputs).unwrap_or(live_sec);
@@ -108,6 +109,7 @@ impl Runtime {
         if let Some(preview) = &mut self.sequence_preview {
             preview.seek_sec = None;
         }
+        self.end_multiplayer_tick();
         self.do_what_the_tick_asked();
         frame.clear_key_changes();
         self.simulation.tick += 1;
@@ -127,6 +129,8 @@ impl Runtime {
     }
 
     fn do_what_the_tick_asked(&mut self) {
+        self.do_multiplayer_requests();
+        self.drop_requests_only_the_host_may_make();
         let mut asked = self.take_tick_end_requests();
         self.drop_untaken_requests();
         if let Some(count) = asked.local_players {
