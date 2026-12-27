@@ -26,6 +26,8 @@ pub struct SurfaceTargets {
     pub velocity: TargetTexture,
     pub depth: TargetTexture,
     pub normal_roughness: TargetTexture,
+    /// The depth with the front panes of glass in it, which reflections start from.
+    pub reflector_depth: TargetTexture,
     pub reactive: TargetTexture,
     /// The surfaces and the sky without what is transparent, for surface code that looks through itself.
     pub behind: TargetTexture,
@@ -38,6 +40,7 @@ impl SurfaceTargets {
             velocity: gpu.target("velocity", size, VELOCITY_FORMAT),
             depth: gpu.target("depth", size, DEPTH_FORMAT),
             normal_roughness: gpu.target("normal and roughness", size, NORMAL_ROUGHNESS_FORMAT),
+            reflector_depth: gpu.target("reflector depth", size, DEPTH_FORMAT),
             reactive: gpu.target("reactive", size, REACTIVE_FORMAT),
             behind: gpu.target("scene behind", size, HDR_FORMAT),
         }
@@ -167,6 +170,44 @@ impl Surfaces {
         });
         for draw in draws.instances.custom_opaque() {
             let pipeline = self.pipeline_of(draw, SurfaceUse::NormalRoughness);
+            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+        }
+    }
+
+    /// Puts the front panes of glass over the opaque surfaces, for the reflections.
+    pub fn record_glass_reflectors(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        shared: &SharedGroups,
+        draws: &SurfaceDraws<'_>,
+        targets: &SurfaceTargets,
+        glass: &[&SingleDraw],
+    ) {
+        encoder.copy_texture_to_texture(
+            targets.depth.texture.as_image_copy(),
+            targets.reflector_depth.texture.as_image_copy(),
+            targets.depth.texture.size(),
+        );
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("glass reflectors"),
+            color_attachments: &[Some(color_attachment(&targets.normal_roughness.view, None))],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &targets.reflector_depth.view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        draws.geometry.set_on(&mut pass);
+        let constants = PbrPushConstants {
+            pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
+            ..Default::default()
+        };
+        for draw in glass {
+            let pipeline = self.pipeline_of(draw, SurfaceUse::GlassNormalRoughness);
             draws.draw_single(&mut pass, shared, pipeline, draw, constants);
         }
     }

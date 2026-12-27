@@ -276,6 +276,8 @@ impl Renderer {
             .last_picture()
             .filter(|_| ScreenReflections::is_wanted(scene));
         globals.has_screen_reflection = u32::from(reflected_picture.is_some());
+        let has_glass_reflectors = reflected_picture.is_some() && !transparent.is_empty();
+        globals.has_reflection_depth = u32::from(has_glass_reflectors);
         globals.has_prepass_depth = 1;
         globals.has_scene_behind_color = u32::from(looks_behind);
         self.buffers.globals.write(gpu, &[globals]);
@@ -399,8 +401,21 @@ impl Renderer {
         if let Some(last_picture) = reflected_picture {
             self.surfaces
                 .record_normal_roughness(&mut encoder, &before_view, &draws, targets);
+            let reflectors = if has_glass_reflectors {
+                self.surfaces.record_glass_reflectors(
+                    &mut encoder,
+                    &before_view,
+                    &draws,
+                    targets,
+                    &transparent,
+                );
+                &targets.reflector_depth.read_view
+            } else {
+                depth
+            };
+            lighting.push(("ReflectionDepth", reflectors.into()));
             let inputs = ReflectionInputs {
-                depth,
+                depth: reflectors,
                 normal_roughness: &targets.normal_roughness.read_view,
                 last_picture,
             };
