@@ -14,6 +14,7 @@ fn find_cooker() -> PathBuf {
     if !cooker.is_file() {
         let mut build = Command::new(env!("CARGO"));
         build.args(["build", "--locked", "-p", "plana_cooker"]);
+        build.arg("--target-dir").arg(programs.parent().unwrap());
         assert!(build.status().unwrap().success());
     }
     cooker

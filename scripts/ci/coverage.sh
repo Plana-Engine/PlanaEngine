@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# CI only, after scripts/ci/test.sh --coverage.
+# CI only, after the jobs that ran scripts/ci/test.sh --coverage.
 #   coverage.sh <report dir> <base commit or ''>
+# <report dir> holds their lcov reports.
 # Without a base commit it reports the line coverage of the whole engine, in total and per module
 # (scripts/ci/coverage_summary.py: one line in the log, a table in the job summary, <report dir>/engine_coverage.json);
 # that never fails.
@@ -14,21 +15,19 @@ usage="usage: coverage.sh <report dir> <base commit or ''>"
 REPORT_DIR="${1:?${usage}}"
 BASE="${2?${usage}}"
 MIN_PERCENT=80
-mkdir -p "${REPORT_DIR}"
 
 if [ -z "${BASE}" ]; then
-    cargo llvm-cov report --json --summary-only --output-path "${REPORT_DIR}/summary.json"
-    python3 -I -B scripts/ci/coverage_summary.py "${REPORT_DIR}/summary.json" \
+    python3 -I -B scripts/ci/coverage_summary.py "${REPORT_DIR}"/*.lcov \
         --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" --json "${REPORT_DIR}/engine_coverage.json"
     exit 0
 fi
 
 python3 -m pip install --quiet diff-cover==12.0.0
-cargo llvm-cov report --cobertura --output-path "${REPORT_DIR}/coverage.xml"
+python3 -I -B scripts/ci/coverage_summary.py "${REPORT_DIR}"/*.lcov --merged "${REPORT_DIR}/merged.info"
 python3 scripts/ci/coverage_diff.py "${BASE}" "${REPORT_DIR}/changed.diff"
 
 status=0
-diff-cover "${REPORT_DIR}/coverage.xml" \
+diff-cover "${REPORT_DIR}/merged.info" \
     --diff-file="${REPORT_DIR}/changed.diff" \
     --fail-under="${MIN_PERCENT}" \
     --format "markdown:${REPORT_DIR}/changed_lines.md" || status=$?
