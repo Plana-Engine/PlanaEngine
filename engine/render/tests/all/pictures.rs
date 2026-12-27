@@ -38,11 +38,21 @@ impl log::Log for ComplaintLogger {
     fn flush(&self) {}
 }
 
-/// Of the engine itself, no game.
-pub fn engine_assets() -> AssetManager {
+fn engine_files() -> FileSystem {
     let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let mut files = FileSystem::default();
     files.mount_folder("engine", &content, 0, Access::ReadOnly);
+    files
+}
+
+/// Of the engine itself, no game.
+pub fn engine_assets() -> AssetManager {
+    AssetManager::new(Arc::new(engine_files()))
+}
+
+pub fn engine_and_game_assets(game: &Path) -> AssetManager {
+    let mut files = engine_files();
+    files.mount_folder("game", game, 0, Access::ReadOnly);
     AssetManager::new(Arc::new(files))
 }
 
