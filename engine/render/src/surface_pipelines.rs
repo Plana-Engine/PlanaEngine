@@ -14,6 +14,7 @@ pub const HDR_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
 pub const VELOCITY_FORMAT: TextureFormat = TextureFormat::Rg16Float;
 /// How far a transparent surface moves on its own, which the anti-aliasing over time needs to know.
 pub const REACTIVE_FORMAT: TextureFormat = TextureFormat::R8Unorm;
+pub const NORMAL_ROUGHNESS_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
 pub const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth32FloatStencil8;
 
 pub const fn color_target(format: TextureFormat, blend: Option<BlendState>) -> ColorTargetState {
@@ -28,6 +29,9 @@ pub const LIT_TARGETS: [Option<ColorTargetState>; 2] = [
     Some(color_target(HDR_FORMAT, None)),
     Some(color_target(VELOCITY_FORMAT, None)),
 ];
+
+const NORMAL_ROUGHNESS_TARGETS: [Option<ColorTargetState>; 1] =
+    [Some(color_target(NORMAL_ROUGHNESS_FORMAT, None))];
 
 const BLENDED_TARGETS: [Option<ColorTargetState>; 2] = [
     Some(color_target(HDR_FORMAT, Some(BlendState::ALPHA_BLENDING))),
@@ -55,14 +59,17 @@ pub enum SurfaceUse {
     Lit,
     /// For what is never shaded as a toon, which the shader need not ask then.
     LitWithoutToon,
+    /// Its direction and roughness, for passes that work on the picture.
+    NormalRoughness,
     Transparent,
 }
 
 impl SurfaceUse {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::Depth,
         Self::Lit,
         Self::LitWithoutToon,
+        Self::NormalRoughness,
         Self::Transparent,
     ];
 
@@ -79,6 +86,11 @@ impl SurfaceUse {
             Self::Depth => ("FragmentMainDepthOnly", &[], true),
             Self::Lit => ("FragmentMain", &LIT_TARGETS, false),
             Self::LitWithoutToon => ("FragmentMainWithoutToon", &LIT_TARGETS, false),
+            Self::NormalRoughness => (
+                "FragmentMainNormalRoughness",
+                &NORMAL_ROUGHNESS_TARGETS,
+                false,
+            ),
             Self::Transparent => ("FragmentMainTransparent", &BLENDED_TARGETS, false),
         };
         RenderRecipe {
@@ -122,9 +134,15 @@ pub struct SurfacePipelines([SidedPipelines; SurfaceUse::ALL.len()]);
 
 impl SurfacePipelines {
     fn new(gpu: &Gpu, shader: &ShaderName) -> Result<Self> {
-        let [depth, lit, lit_without_toon, transparent] =
+        let [depth, lit, lit_without_toon, normal_roughness, transparent] =
             SurfaceUse::ALL.map(|wanted| SidedPipelines::new(gpu, &wanted.recipe(shader)));
-        Ok(Self([depth?, lit?, lit_without_toon?, transparent?]))
+        Ok(Self([
+            depth?,
+            lit?,
+            lit_without_toon?,
+            normal_roughness?,
+            transparent?,
+        ]))
     }
 
     pub fn get(&self, wanted: SurfaceUse) -> &SidedPipelines {

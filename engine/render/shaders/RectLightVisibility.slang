@@ -140,7 +140,7 @@ BlockedRectLights TraceRectLights(GpuSceneGlobals Globals, float2 FragmentCoordi
 BlockedRectLights TraceMain(FullscreenOutput Input) {
     const GpuSceneGlobals Globals = Scene.Globals[0];
     const uint2 Pixel = uint2(Input.Position.xy);
-    const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
+    const float2 Uv = (float2(Pixel) + 0.5) * Push.Screen.InverseResolution;
     const float DeviceDepth = SampleDeviceDepth(Uv);
     const float3 ViewP = ScreenViewFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
     BlockedRectLights Result;
@@ -148,7 +148,7 @@ BlockedRectLights TraceMain(FullscreenOutput Input) {
     Result.Specular = 0.0;
     if (DeviceDepth < 1.0) {
         const float3 GeomN =
-            CameraRelativeFromScreenView(Globals, ReconstructScreenViewNormal(Uv, ViewP, Push.DepthInverseResolution));
+            CameraRelativeFromScreenView(Globals, ReconstructScreenViewNormal(Uv, ViewP, Push.Screen.InverseResolution));
         const float3 P = CameraRelativeFromScreenView(Globals, ViewP);
         const PrepassSurface Surface = PrepassSurface.Unpack(
             Pass.NormalRoughness.SampleLevel(Pass.NearestClamp, Uv, 0.0));
@@ -167,7 +167,7 @@ BlockedRectLights TraceMain(FullscreenOutput Input) {
 [shader("fragment")]
 RectLightRatios FilterMain(FullscreenOutput Input) {
     const uint2 Pixel = uint2(Input.Position.xy);
-    const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
+    const float2 Uv = (float2(Pixel) + 0.5) * Push.Screen.InverseResolution;
     const float4 Center = LoadTraced(Uv);
     float3 Diffuse = Center.rgb;
     float3 Specular = LoadTracedSpecular(Uv);

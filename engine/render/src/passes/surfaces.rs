@@ -16,8 +16,8 @@ use crate::gpu_types::{
 };
 use crate::instances::{Instances, SingleDraw};
 use crate::surface_pipelines::{
-    DEPTH_FORMAT, HDR_FORMAT, LIT_TARGETS, REACTIVE_FORMAT, SidedPipelines, SurfacePipelines,
-    SurfaceShaders, SurfaceUse, VELOCITY_FORMAT, depth_state,
+    DEPTH_FORMAT, HDR_FORMAT, LIT_TARGETS, NORMAL_ROUGHNESS_FORMAT, REACTIVE_FORMAT,
+    SidedPipelines, SurfacePipelines, SurfaceShaders, SurfaceUse, VELOCITY_FORMAT, depth_state,
 };
 
 /// The images of the main view that the surfaces are drawn into.
@@ -25,6 +25,7 @@ pub struct SurfaceTargets {
     pub color: TargetTexture,
     pub velocity: TargetTexture,
     pub depth: TargetTexture,
+    pub normal_roughness: TargetTexture,
     pub reactive: TargetTexture,
     /// The surfaces and the sky without what is transparent, for surface code that looks through itself.
     pub behind: TargetTexture,
@@ -36,6 +37,7 @@ impl SurfaceTargets {
             color: gpu.target("hdr color", size, HDR_FORMAT),
             velocity: gpu.target("velocity", size, VELOCITY_FORMAT),
             depth: gpu.target("depth", size, DEPTH_FORMAT),
+            normal_roughness: gpu.target("normal and roughness", size, NORMAL_ROUGHNESS_FORMAT),
             reactive: gpu.target("reactive", size, REACTIVE_FORMAT),
             behind: gpu.target("scene behind", size, HDR_FORMAT),
         }
@@ -128,6 +130,43 @@ impl Surfaces {
         });
         for draw in draws.instances.custom_opaque() {
             let pipeline = self.pipeline_of(draw, SurfaceUse::Depth);
+            draws.draw_single(&mut pass, shared, pipeline, draw, constants);
+        }
+    }
+
+    /// Behind the depth of the same surfaces.
+    pub fn record_normal_roughness(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        shared: &SharedGroups,
+        draws: &SurfaceDraws<'_>,
+        targets: &SurfaceTargets,
+    ) {
+        /// Up, and fully rough.
+        const NOTHING: wgpu::Color = wgpu::Color {
+            r: 0.0,
+            g: 1.0,
+            b: 0.0,
+            a: 1.0,
+        };
+        let image = &targets.normal_roughness.view;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("normal and roughness"),
+            color_attachments: &[Some(color_attachment(image, Some(NOTHING)))],
+            depth_stencil_attachment: Some(targets.depth_to_test()),
+            ..Default::default()
+        });
+        draws.geometry.set_on(&mut pass);
+        let constants = PbrPushConstants {
+            pass_flags: PASS_FLAG_NO_SCENE_DEPTH,
+            ..Default::default()
+        };
+        draws.draw_kinds(&mut pass, shared, &constants, |kind| {
+            let pipelines = self.shaders.ordinary.get(SurfaceUse::NormalRoughness);
+            pipelines.get(kind.double_sided)
+        });
+        for draw in draws.instances.custom_opaque() {
+            let pipeline = self.pipeline_of(draw, SurfaceUse::NormalRoughness);
             draws.draw_single(&mut pass, shared, pipeline, draw, constants);
         }
     }

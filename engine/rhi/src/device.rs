@@ -230,6 +230,12 @@ impl Gpu {
         }
     }
 
+    /// Drops the value when the graphics card has finished all that was submitted until now. For what wgpu does not see
+    /// in use, such as the meshes of a `RayScene`.
+    pub fn release_after_use(&self, value: impl Send + 'static) {
+        self.queue.on_submitted_work_done(move || drop(value));
+    }
+
     /// The first mip and layer, its rows without gaps. Waits for everything handed to the queue.
     pub fn read_texture(&self, texture: &wgpu::Texture) -> Result<Vec<u8>> {
         let Some(texel_bytes) = texture.format().block_copy_size(None) else {
@@ -281,6 +287,15 @@ impl Gpu {
             .map_err(|error| lost(&error))?;
         let view = buffer.get_mapped_range(..).map_err(|error| lost(&error))?;
         Ok(view.to_vec())
+    }
+}
+
+/// What the owner of the device drops after it may still be in use where wgpu does not see it.
+impl Drop for Gpu {
+    fn drop(&mut self) {
+        if let Err(error) = self.device.poll(wgpu::PollType::wait_indefinitely()) {
+            log::warn!("The graphics device did not finish its work: {error}");
+        }
     }
 }
 

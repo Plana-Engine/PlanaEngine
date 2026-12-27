@@ -4,21 +4,31 @@ use plana_core::error::Result;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_core::ui_draw::UiDrawList;
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, Gpu, StorageBuffer, TargetTexture};
+use plana_rhi::{BindResource, Gpu, RayTracing, StorageBuffer, TargetTexture};
 
 use crate::assets::GpuAssets;
+use crate::decals::Decals;
 use crate::draw_lists::{CasterKind, DrawList, SurfaceKind};
 use crate::frustum::Frustum;
 use crate::globals::{FrameView, PreviousView, scene_globals};
 use crate::gpu_types::{GpuInstanceData, GpuSceneGlobals};
 use crate::instances::{InstanceSource, Instances, Sight};
+use crate::light_buffers::LightBuffers;
+use crate::local_lights::{LocalLights, LocalShadowView};
 use crate::passes::SharedGroups;
 use crate::passes::culling::{CullView, Culling};
 use crate::passes::debug_lines::DebugLines;
 use crate::passes::deform::Deform;
+use crate::passes::local_shadows::LocalShadows;
+use crate::passes::ray_scene::SceneRays;
+use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
+use crate::passes::screen_reflections::{
+    ReflectionInputs, ScreenReflectionTargets, ScreenReflections,
+};
 use crate::passes::selection_outline::SelectionOutline;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_light::SkyLight;
+use crate::passes::sun_visibility::{SunVisibility, SunVisibilityTargets};
 use crate::passes::surfaces::{SurfaceDraws, SurfaceTargets, Surfaces};
 use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
@@ -33,6 +43,9 @@ use crate::ui_textures::{SCENE_PICTURE, UiTextures};
 struct Targets {
     size: (u32, u32),
     surfaces: SurfaceTargets,
+    sun_visibility: SunVisibilityTargets,
+    occlusion: ScreenOcclusionTargets,
+    reflections: ScreenReflectionTargets,
     post_process: PostProcessTargets,
 }
 
@@ -41,6 +54,9 @@ impl Targets {
         Self {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
+            sun_visibility: SunVisibilityTargets::new(gpu, size),
+            occlusion: ScreenOcclusionTargets::new(gpu, size),
+            reflections: ScreenReflectionTargets::new(size),
             post_process: PostProcessTargets::new(gpu, size),
         }
     }
@@ -68,15 +84,41 @@ struct LastFrame {
     camera_cut_key: u64,
 }
 
+/// The passes that trace rays, on graphics cards that can.
+struct RayPasses {
+    scene: SceneRays,
+    sun_visibility: SunVisibility,
+}
+
+impl RayPasses {
+    fn new(gpu: &Gpu) -> Result<Self> {
+        Ok(Self {
+            scene: SceneRays::new(gpu)?,
+            sun_visibility: SunVisibility::new(gpu)?,
+        })
+    }
+}
+
+/// One ray for each pixel is noise until the frames are blended.
+fn traces_shadows(scene: &RenderScene) -> bool {
+    let post = &scene.post_process;
+    post.ray_traced_shadows && post.anti_aliasing == AntiAliasingMode::Taa
+}
+
 pub struct Renderer {
     gpu: Gpu,
     assets: GpuAssets,
     deform: Deform,
     buffers: FrameBuffers,
+    light_buffers: LightBuffers,
     sky_light: SkyLight,
     culling: Culling,
     sun_shadows: SunShadows,
+    local_shadows: LocalShadows,
     surfaces: Surfaces,
+    rays: Option<RayPasses>,
+    occlusion: ScreenOcclusion,
+    reflections: ScreenReflections,
     post_process: PostProcess,
     selection_outline: SelectionOutline,
     debug_lines: DebugLines,
@@ -97,10 +139,18 @@ impl Renderer {
                 globals: StorageBuffer::new(&gpu, "globals"),
                 instances: StorageBuffer::new(&gpu, "instances"),
             },
+            light_buffers: LightBuffers::new(&gpu),
             sky_light: SkyLight::new(&gpu)?,
             culling: Culling::new(&gpu)?,
             sun_shadows: SunShadows::new(&gpu)?,
+            local_shadows: LocalShadows::new(&gpu)?,
             surfaces: Surfaces::new(&gpu)?,
+            rays: match gpu.ray_tracing {
+                RayTracing::Supported => Some(RayPasses::new(&gpu)?),
+                RayTracing::Unsupported => None,
+            },
+            occlusion: ScreenOcclusion::new(&gpu)?,
+            reflections: ScreenReflections::new(&gpu)?,
             post_process: PostProcess::new(&gpu)?,
             selection_outline: SelectionOutline::new(&gpu)?,
             debug_lines: DebugLines::new(&gpu)?,
@@ -171,6 +221,13 @@ impl Renderer {
         };
         let resolution = self.sun_shadows.resolution();
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
+        let lights = LocalLights::of_scene(scene, &camera);
+        let decals = Decals::of_scene(scene, &camera);
+        self.local_shadows.resize(gpu, lights.atlas_resolution());
+        let traces_sun =
+            self.rays.is_some() && traces_shadows(scene) && scene.environment.sun_intensity > 0.0;
+        let rays_hit_characters =
+            traces_sun && scene.environment.sun_intensity_below_clouds() > 0.0;
         self.assets.begin_frame(&scene.material_overrides);
         let source = InstanceSource {
             gpu,
@@ -181,8 +238,12 @@ impl Renderer {
             sight: Sight {
                 camera: Frustum::new(&view.view_projection),
                 to_sun,
-                lights_with_shadows: Vec::new(),
-                reaches_everything: !scene.post_process.gpu_culling_enabled,
+                lights_with_shadows: lights
+                    .shadow_views
+                    .iter()
+                    .map(|light| Frustum::new(&light.view_projection))
+                    .collect(),
+                reaches_everything: rays_hit_characters || !scene.post_process.gpu_culling_enabled,
             },
             manager,
         };
@@ -194,9 +255,22 @@ impl Renderer {
             .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
         self.surfaces
             .prepare(gpu, manager.files().as_ref(), &instances);
+        lights.order.apply_to(&mut instances.data);
         let transparent = instances.transparent();
         let looks_behind = transparent.iter().any(|draw| draw.custom_shader.is_some());
+        let traces_sun = traces_sun && !instances.data.is_empty();
         let mut globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
+        globals.has_sun_visibility = u32::from(traces_sun);
+        self.light_buffers
+            .write(gpu, &camera, &lights, &decals, &mut globals);
+        let has_occlusion = ScreenOcclusion::is_wanted(scene);
+        globals.has_screen_occlusion = u32::from(has_occlusion);
+        let reflected_picture = self
+            .targets
+            .post_process
+            .last_picture()
+            .filter(|_| ScreenReflections::is_wanted(scene));
+        globals.has_screen_reflection = u32::from(reflected_picture.is_some());
         globals.has_prepass_depth = 1;
         globals.has_scene_behind_color = u32::from(looks_behind);
         self.buffers.globals.write(gpu, &[globals]);
@@ -205,25 +279,24 @@ impl Renderer {
         let layouts = self.surfaces.lit_pipeline();
         let table = layouts.shared_group(0)?;
         let table = self.assets.textures.group(gpu, table)?;
-        let scene_group = layouts.shared_group(1)?.bind(
-            gpu,
-            "scene",
-            &[
-                ("Globals", (&self.buffers.globals.buffer).into()),
-                ("Instances", (&self.buffers.instances.buffer).into()),
-                ("Materials", self.assets.materials.upload(gpu).into()),
-                (
-                    "ExtraVertices",
-                    (&self.assets.geometry.extra_vertices.buffer).into(),
-                ),
-                ("MeshCopies", (&self.assets.copies.buffer).into()),
-                ("DeformedVertices", (&self.deform.moved.buffer).into()),
-                ("Exposure", self.post_process.exposure().into()),
-            ],
-        )?;
+        let mut of_scene = vec![
+            ("Globals", (&self.buffers.globals.buffer).into()),
+            ("Instances", (&self.buffers.instances.buffer).into()),
+            ("Materials", self.assets.materials.upload(gpu).into()),
+            (
+                "ExtraVertices",
+                (&self.assets.geometry.extra_vertices.buffer).into(),
+            ),
+            ("MeshCopies", (&self.assets.copies.buffer).into()),
+            ("DeformedVertices", (&self.deform.moved.buffer).into()),
+            ("Exposure", self.post_process.exposure().into()),
+        ];
+
+        of_scene.extend(self.light_buffers.bindings());
+        let scene_group = layouts.shared_group(1)?.bind(gpu, "scene", &of_scene)?;
         let cubes = self.sky_light.cubes();
         let depth = &self.targets.surfaces.depth.read_view;
-        let lighting = [
+        let mut lighting = vec![
             ("ShadowArray", self.sun_shadows.maps().into()),
             ("SkyCube", (&cubes.sky.view).into()),
             ("IrradianceCube", (&cubes.irradiance.view).into()),
@@ -231,23 +304,25 @@ impl Renderer {
             ("BrdfLut", self.sky_light.brdf().into()),
             ("SkyTable", self.sky_light.sky_table().into()),
             ("AirTable", self.sky_light.air_table().into()),
-            ("PrepassDepth", depth.into()),
             (
-                "SceneBehindColor",
-                (&self.targets.surfaces.behind.view).into(),
+                "AreaLightTable",
+                self.light_buffers.area_light_table().into(),
             ),
         ];
+        if let Some(atlas) = self.local_shadows.atlas() {
+            lighting.push(("LocalShadowAtlas", atlas.into()));
+        }
         let layout = layouts.shared_group(2)?;
-        let images_of_view = 2;
         let shared = |lighting: &[(&str, BindResource<'_>)]| -> Result<SharedGroups> {
             let lighting = layout.bind(gpu, "lighting", lighting)?;
             Ok(SharedGroups {
                 groups: [table.clone(), scene_group.clone(), lighting],
+                rays: None,
             })
         };
-        let before_view = shared(&lighting[..lighting.len() - images_of_view])?;
-        let of_view = shared(&lighting)?;
-        let views = cull_views(&view, &cascades, instances.has_kind);
+        let mut before_view = shared(&lighting)?;
+        lighting.push(("PrepassDepth", depth.into()));
+        let views = cull_views(&view, &cascades, &lights.shadow_views, instances.has_kind);
         self.culling.record(
             gpu,
             &mut encoder,
@@ -263,6 +338,13 @@ impl Renderer {
             &self.culling,
             &cascades,
         );
+        self.local_shadows.record(
+            &mut encoder,
+            &before_view,
+            &self.assets.geometry,
+            &self.culling,
+            &lights.shadow_views,
+        );
         let draws = SurfaceDraws {
             geometry: &self.assets.geometry,
             culling: &self.culling,
@@ -271,6 +353,68 @@ impl Renderer {
         let targets = &self.targets.surfaces;
         self.surfaces
             .record_depth(&mut encoder, &before_view, &draws, targets);
+        let mut commands = Vec::new();
+        if let Some(rays) = self.rays.as_mut().filter(|_| traces_sun) {
+            let built = rays.scene.record(
+                gpu,
+                &mut encoder,
+                &self.assets.geometry,
+                &instances,
+                rays_hit_characters,
+            )?;
+            let next = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            commands.extend([std::mem::replace(&mut encoder, next).finish(), built]);
+            let sun = &rays.sun_visibility;
+            before_view.rays = Some(rays.scene.group(
+                gpu,
+                sun.trace_pipeline(),
+                &self.assets.geometry,
+            )?);
+            sun.record(
+                gpu,
+                &mut encoder,
+                &before_view,
+                &view,
+                depth,
+                &self.targets.sun_visibility,
+            )?;
+            lighting.push((
+                "SunVisibility",
+                self.targets.sun_visibility.finished().into(),
+            ));
+        }
+        if has_occlusion {
+            let own = &self.targets.occlusion;
+            self.occlusion
+                .record(gpu, &mut encoder, scene, &view, depth, own)?;
+            lighting.push(("ScreenOcclusion", (&own.finished.read_view).into()));
+        }
+        if let Some(last_picture) = reflected_picture {
+            self.surfaces
+                .record_normal_roughness(&mut encoder, &before_view, &draws, targets);
+            let inputs = ReflectionInputs {
+                depth,
+                normal_roughness: &targets.normal_roughness.read_view,
+                last_picture,
+            };
+            self.reflections.record(
+                gpu,
+                &mut encoder,
+                &before_view,
+                scene,
+                &view,
+                &inputs,
+                &mut self.targets.reflections,
+            )?;
+            lighting.push(("ScreenReflection", self.targets.reflections.newest().into()));
+        } else {
+            self.targets.reflections.forget();
+        }
+        let behind = &self.targets.surfaces.behind.view;
+        lighting.push(("SceneBehindColor", behind.into()));
+        let of_view = shared(&lighting)?;
         self.surfaces
             .record_lit(&mut encoder, &of_view, &draws, targets);
         if !transparent.is_empty() {
@@ -319,7 +463,8 @@ impl Renderer {
             display,
             None,
         )?;
-        self.gpu.queue.submit([encoder.finish()]);
+        commands.push(encoder.finish());
+        self.gpu.queue.submit(commands);
         self.last_frame = Some(LastFrame {
             view: now,
             temporal_frame,
@@ -415,14 +560,28 @@ impl Renderer {
 fn cull_views(
     view: &FrameView,
     cascades: &ShadowCascades,
+    local_shadows: &[LocalShadowView],
     has_kind: [bool; SurfaceKind::COUNT],
 ) -> Vec<CullView> {
     let mut views = Vec::new();
     for (cascade, view_projection) in (0..).zip(&cascades.view_projections) {
         let frustum = Frustum::new(view_projection).without_near_side();
         for casters in [CasterKind::Solid, CasterKind::Shaded] {
-            let list = DrawList::SunShadow { cascade, casters };
-            views.push(CullView { list, frustum });
+            views.push(CullView {
+                list: DrawList::SunShadow { cascade, casters },
+                frustum,
+                leaves_out_light_sources: false,
+            });
+        }
+    }
+    for (index, shadow) in (0..).zip(local_shadows) {
+        let frustum = Frustum::new(&shadow.view_projection);
+        for casters in [CasterKind::Solid, CasterKind::Shaded] {
+            views.push(CullView {
+                list: DrawList::LocalShadow { index, casters },
+                frustum,
+                leaves_out_light_sources: shadow.leaves_out_light_sources,
+            });
         }
     }
     let frustum = Frustum::new(&view.view_projection);
@@ -430,6 +589,7 @@ fn cull_views(
     views.extend(SurfaceKind::all().filter(present).map(|kind| CullView {
         list: DrawList::Surfaces(kind),
         frustum,
+        leaves_out_light_sources: false,
     }));
     views
 }

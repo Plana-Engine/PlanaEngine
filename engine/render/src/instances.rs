@@ -378,6 +378,8 @@ impl Sight {
 #[derive(Default)]
 pub struct Instances {
     pub data: Vec<GpuInstanceData>,
+    /// Of the drawn level of detail of each instance.
+    pub vertex_counts: Vec<u32>,
     /// Which kinds of surfaces the main view has, by `SurfaceKind::index`.
     pub has_kind: [bool; SurfaceKind::COUNT],
     pub singles: Vec<SingleDraw>,
@@ -434,8 +436,8 @@ impl Instances {
             let first = filler.instances.data.len() as u32;
             filler.add_object(index, object);
             if source.scene.selected_entity_ids.contains(&object.entity_id) {
-                let drawn = first..filler.instances.data.len() as u32;
-                filler.instances.selected.extend(drawn);
+                let end = filler.instances.data.len() as u32;
+                filler.instances.selected.extend(first..end);
             }
         }
         filler.instances
@@ -709,6 +711,7 @@ impl Filler<'_> {
             order: (prepared.index, part_index),
         };
         instances.data.push(instance);
+        instances.vertex_counts.push(lod.vertex_count);
         let is_single = draw.is_transparent
             || draw.is_face_part
             || draw.custom_shader.is_some()

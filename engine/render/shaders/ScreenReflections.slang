@@ -21,7 +21,7 @@ struct ScreenReflectionsBindings {
 // The centre of the depth pixel that a point of the picture stands for. The centre of a half resolution pixel lies
 // between two depth pixels, where rounding would pick either.
 float2 DepthPixelUv(float2 Uv) {
-    return (floor(Uv / Push.DepthInverseResolution - 0.25) + 0.5) * Push.DepthInverseResolution;
+    return (floor(Uv / Push.Screen.InverseResolution - 0.25) + 0.5) * Push.Screen.InverseResolution;
 }
 
 PrepassSurface LoadPrepassSurface(float2 Uv) {
@@ -106,13 +106,13 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
     Result.T = 1.0;
 
     float3 End = P + R * Push.MaxDistanceM;
-    if (End.z <= Push.NearPlane) {
-        float T = (P.z - Push.NearPlane * 1.01) / max(P.z - End.z, 1e-6);
+    if (End.z <= Push.Screen.NearPlane) {
+        float T = (P.z - Push.Screen.NearPlane * 1.01) / max(P.z - End.z, 1e-6);
         End = P + (End - P) * saturate(T);
     }
     float2 StartUv = UvFromScreenView(P);
     float2 EndUv = UvFromScreenView(End);
-    float RayPixels = length((EndUv - StartUv) / Push.DepthInverseResolution);
+    float RayPixels = length((EndUv - StartUv) / Push.Screen.InverseResolution);
     if (RayPixels < 1.0) {
         return Result;
     }
@@ -359,7 +359,7 @@ struct AccumulatedReflection {
 // How far around a pixel the surface reflects much the same spot of what lies `HitDistance` away. A ray that hit
 // nothing has a distance of 0 and looks into the far distance.
 float LobeRadiusPixels(float Roughness, float ViewZ, float HitDistance) {
-    const float PixelsPerRadian = 0.5 / (Push.OutputInverseResolution.y * Push.HalfSlopeY);
+    const float PixelsPerRadian = 0.5 / (Push.OutputInverseResolution.y * Push.Screen.HalfSlope.y);
     const float DistanceShare = (HitDistance > 0.0) ? HitDistance / (HitDistance + ViewZ) : 1.0;
     return Roughness * Roughness * PixelsPerRadian * DistanceShare;
 }
@@ -451,7 +451,7 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
         return Out;
     }
     // Both ends of the motion leave the jitter out, so a still camera reads the same texel and nothing blurs.
-    const float2 SeenUv = PreviousUv + Uv - CenterUv + float2(Push.JitterNdc.x, -Push.JitterNdc.y) * 0.5;
+    const float2 SeenUv = PreviousUv + Uv - CenterUv + float2(Push.Screen.JitterNdc.x, -Push.Screen.JitterNdc.y) * 0.5;
     const float2 HistoryUv = FindSurfaceInHistory(SeenUv, CenterZ);
     const float4 PreviousRecent = LoadReflection(Pass.Recent, HistoryUv);
     if (!IsSameSurfaceDepth(PreviousRecent.a, CenterZ)) {
