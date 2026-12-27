@@ -205,7 +205,7 @@ fn a_save_writes_only_what_differs_from_the_base() {
     assert_eq!(*saved.get("Entities"), parse(expected));
 
     let saved = save_edited("red_lamp", |whole| {
-        components(whole, "Post").erase("DepthOfField");
+        components(whole, "Post").remove("DepthOfField");
         let post = entry(whole, "Post").str_or("Uuid", "").to_owned();
         let Json::Array(entities) = whole.entry("Entities") else {
             panic!()
@@ -258,7 +258,7 @@ fn a_change_of_the_base_reaches_live_instances_of_its_variants() {
     assert_eq!(heights(&content), [3.0, 3.0, 7.0]);
 
     let mut without_bulb = parse(LAMP);
-    components(&mut without_bulb, "Post").erase("DepthOfField");
+    components(&mut without_bulb, "Post").remove("DepthOfField");
     let Json::Array(entities) = without_bulb.entry("Entities") else {
         panic!()
     };

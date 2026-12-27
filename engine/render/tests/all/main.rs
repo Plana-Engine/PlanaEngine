@@ -18,6 +18,7 @@ mod reflection_probes;
 mod reflections;
 mod sky;
 mod sky_texture;
+mod surface_code;
 mod toon;
 mod traced_shadows;
 mod ui;

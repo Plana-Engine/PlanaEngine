@@ -175,7 +175,7 @@ fn an_old_file_is_upgraded_before_it_applies() {
             "Values",
             json_object! { "Contexts": json_object! { "Default": actions } },
         );
-        root.erase("Actions");
+        root.remove("Actions");
         Ok(())
     }
     let mut world = World::new(1);

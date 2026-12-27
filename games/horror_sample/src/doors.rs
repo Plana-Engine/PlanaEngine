@@ -164,7 +164,7 @@ pub(crate) fn use_doors(
         if sound.is_set() {
             requests.sounds.send(SoundPlayRequest {
                 cue: sound.clone(),
-                emitter: interaction.target,
+                emitter: Some(interaction.target),
                 ..SoundPlayRequest::default()
             });
         }

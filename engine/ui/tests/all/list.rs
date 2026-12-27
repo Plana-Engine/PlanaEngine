@@ -3,7 +3,7 @@
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_core::reflect::Reflect;
-use plana_core::ui_control::UiTextEdit;
+use plana_core::ui_control::{UiControlValue, UiTextEdit};
 use plana_ui::components::{Checkbox, ScrollPosition, Text, UiListRuntime, UiTreeRuntime};
 use plana_ui::resources::{UiEditKey, UiInput, UiRequestedAction};
 use plana_world::Resource;
@@ -326,14 +326,17 @@ fn type_in_second_row() -> TestUi {
     let mut test = open_list(test, VALUES);
     test.click(at(100.0, 60.0));
     let typed = test.edit([UiEditKey::Type("x".into()).into()]);
-    assert_eq!(typed.actions[0].item, Some(1));
+    assert_eq!(typed.actions[0].row.unwrap().item, 1);
     test.update();
     test
 }
 fn submit(test: &mut TestUi) -> UiRequestedAction {
     let submitted = test.edit([UiEditKey::Submit.into()]);
     let action = submitted.actions.last().unwrap().clone();
-    assert_eq!(action.value.text_edit, Some(UiTextEdit::Submitted));
+    assert_eq!(
+        action.value,
+        UiControlValue::TextEdit(UiTextEdit::Submitted)
+    );
     assert!(action.text.contains('x'), "{}", action.text);
     action
 }
@@ -347,7 +350,7 @@ fn typed_text_stays_with_its_item_when_rows_come_before_it() {
     };
     test.game_mut::<Values>().rows.insert(0, reset);
     test.update();
-    assert_eq!(submit(&mut test).item, Some(2));
+    assert_eq!(submit(&mut test).row.unwrap().item, 2);
 }
 
 #[test]
@@ -357,7 +360,7 @@ fn typed_text_outlives_its_row_being_scrolled_out_of_view() {
     test.set(list, r#"{"ScrollPosition": {"OffsetPixels": [0, 800]}}"#);
     test.update();
     test.update();
-    assert_eq!(submit(&mut test).item, Some(1));
+    assert_eq!(submit(&mut test).row.unwrap().item, 1);
 }
 
 #[derive(Clone, Debug, Reflect)]
