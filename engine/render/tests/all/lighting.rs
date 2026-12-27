@@ -485,6 +485,30 @@ fn wet_ground_darkens_before_it_shines_and_standing_water_mirrors_the_sun() {
     assert_no_complaints();
 }
 
+#[test]
+fn a_decal_waits_for_its_texture() {
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let mut scene = sunlit_shapes();
+    let without = draw(&mut renderer, &assets, &scene, 1);
+    scene.decals = vec![Decal {
+        up: Vec3::FORWARD,
+        forward: -Vec3::UP,
+        half_extents_m: Vec3::new(20.0, 20.0, 5.0),
+        wetness_ratio: 1.0,
+        base_color_texture: Some(AssetPath::from_text("engine://decals/missing.png")),
+        ..Default::default()
+    }];
+    let waiting = draw(&mut renderer, &assets, &scene, 1);
+    assert_eq!(waiting.rgba8, without.rgba8);
+    scene.decals[0].base_color_texture = None;
+    let shown = draw(&mut renderer, &assets, &scene, 1);
+    assert_ne!(shown.rgba8, without.rgba8);
+    assert_no_complaints();
+}
+
 /// The share of an even light that GGX microfacets of roughness 1 reflect once: the height-correlated Smith form and
 /// Schlick's Fresnel, summed over the hemisphere. At roughness 1 the facets point everywhere alike (D = 1 / pi).
 fn reflected_once_at_full_roughness(reflectance: f64, n_dot_v: f64) -> f64 {

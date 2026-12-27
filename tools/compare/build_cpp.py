@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-GAMES = ("showcase", "first_person_sample", "horror_sample", "third_person_sample")
+GAMES = ("showcase", "first_person_sample", "horror_sample", "template_3d", "third_person_sample")
 
 
 def run(command: list[str], folder: Path) -> None:

@@ -3384,6 +3384,8 @@ dependencies = [
  "plana_weather",
  "plana_world",
  "png",
+ "showcase",
+ "template_3d",
  "third_person_sample",
 ]
 
@@ -3616,15 +3618,20 @@ dependencies = [
 name = "plana_playtest"
 version = "0.1.0"
 dependencies = [
+ "log",
+ "plana_asset",
  "plana_cooker",
  "plana_core",
  "plana_gameplay",
  "plana_net",
  "plana_physics",
  "plana_platform",
+ "plana_render",
+ "plana_rhi",
  "plana_runtime",
  "plana_ui",
  "plana_world",
+ "png",
  "tempfile",
 ]
 
@@ -3638,7 +3645,9 @@ dependencies = [
  "plana_asset",
  "plana_cooker",
  "plana_core",
+ "plana_landscape",
  "plana_platform",
+ "plana_render_extract",
  "plana_rhi",
  "png",
  "rayon",

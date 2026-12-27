@@ -41,10 +41,11 @@ impl Decals {
                 Some(banks) => slots.river_banks(banks),
                 None => Some(0.0),
             };
-            let Some(banks) = banks else {
+            // Without its texture a decal would fill its whole box.
+            let color = slots.texture(decal.base_color_texture.as_ref());
+            let (Some(banks), Some(color)) = (banks, color) else {
                 continue;
             };
-            let color = slots.texture(decal.base_color_texture.as_ref());
             // Turns a place into its share of the way to the side of the box.
             let over_half =
                 |axis: Vec3, half: f32, w| (axis / math::max(half, 1.0e-4)).extend(w).to_array();
