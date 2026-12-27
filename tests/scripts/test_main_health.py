@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Test for scripts/ci/main_health.py (CTest `plana_main_health_test`): what a finished CI run of main leads to, with
+"""Test for scripts/ci/main_health.py: what a finished CI run of main leads to, with
 GitHub replaced by hand-made answers. No network needed. Standard library only.
 """
 
+import json
 import pathlib
 import sys
 import unittest
@@ -12,11 +13,11 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "ci"))
 import main_health  # noqa: E402
 
-LOG = """2026-12-24T01:00:00Z 99% tests passed, 2 tests failed out of 1863
-2026-12-24T01:00:00Z The following tests FAILED:
-2026-12-24T01:00:00Z \t 12 - Jump (long) lands (Failed)            anim
-2026-12-24T01:00:00Z \t340 - Navigation mesh (Timeout)
-2026-12-24T01:00:00Z Errors while running CTest
+LOG = """2026-12-24T01:00:00Z test jump::a_long_jump_lands ... ok
+2026-12-24T01:00:00Z test jump::a_short_jump_lands ... FAILED
+2026-12-24T01:00:00Z failures:
+2026-12-24T01:00:00Z     jump::a_short_jump_lands
+2026-12-24T01:00:00Z FAIL: test_rows (test_quality_trend.Periods.test_rows)
 """
 
 
@@ -25,7 +26,7 @@ def run(conclusion: str, attempt: int = 1) -> dict:
 
 
 class MainHealthTest(unittest.TestCase):
-    def report(self, finished: dict, issue: dict | None = None, changed=("engine/a.cpp",)) -> list[tuple]:
+    def report(self, finished: dict, issue: dict | None = None, changed=("engine/a.rs",)) -> list[tuple]:
         """Every call that changes something on GitHub."""
         answers = {
             "issues?": [] if issue is None else [issue],
@@ -33,7 +34,7 @@ class MainHealthTest(unittest.TestCase):
                 "jobs": [
                     {
                         "id": 1,
-                        "name": "Linux tests",
+                        "name": "Linux",
                         "html_url": "https://job",
                         "conclusion": "failure",
                         "steps": [{"name": "Test", "conclusion": "failure"}],
@@ -45,8 +46,7 @@ class MainHealthTest(unittest.TestCase):
             "compare/old...new": {
                 "commits": [{"commit": {"message": m}} for m in ("Faster jumps (#41)\n\nMore.", "New maze (#42)")]
             },
-            "releases/latest": {"tag_name": "v1"},
-            "compare/v1...new": {"files": [{"filename": name} for name in changed]},
+            "compare/released...new": {"files": [{"filename": name} for name in changed]},
         }
         changes = []
 
@@ -59,6 +59,8 @@ class MainHealthTest(unittest.TestCase):
         def gh(*arguments: str) -> str:
             if arguments[0] == "workflow":
                 changes.append(arguments)
+            if arguments[0] == "release":
+                return json.dumps({"version": "0.1.60", "commit": "released"})
             return LOG
 
         with (
@@ -77,7 +79,7 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(path, "issues")
         body = arguments[-1]
         self.assertIn(
-            "- [Linux tests](https://job): Test\n  - Jump (long) lands (Failed)\n  - Navigation mesh (Timeout)", body
+            "- [Linux](https://job): Test\n  - jump::a_short_jump_lands\n  - test_quality_trend.Periods.test_rows", body
         )
         self.assertIn("- Faster jumps (#41)\n- New maze (#42)\n", body)
         self.assertNotIn("[CI]", body)
@@ -92,7 +94,13 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(release, ("workflow", "run", "release.yml", "--ref", "main", "-f", "commit=new"))
 
     def test_nothing_is_released_when_people_receive_no_change(self):
-        changed = ("docs/ROADMAP.md", "tests/a.cpp", ".github/workflows/ci.yml", "scripts/ci/a.py", "games/a/README.md")
+        changed = (
+            "docs/ROADMAP.md",
+            "tests/repository/a.rs",
+            ".github/workflows/ci.yml",
+            "scripts/ci/a.py",
+            "games/a/README.md",
+        )
         self.assertEqual(self.report(run("success"), changed=changed), [])
 
     def test_a_commit_counts_as_passed_only_with_a_run_that_passed(self):

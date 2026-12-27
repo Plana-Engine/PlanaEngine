@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::variant::{FileReader, WholePrefab, fill_in_base};
 use crate::links::{change_links, parse_link};
-use crate::scene::SCHEMA_VERSION;
+use crate::scene::{SCHEMA_VERSION, read_required_game_module};
 use crate::world::{MAX_PARENT_DEPTH, World};
 use plana_core::asset_path::{PrefabPath, check_form};
 use plana_core::bail;
@@ -26,7 +26,7 @@ pub struct PrefabEntity {
 #[derive(Clone, Debug)]
 pub struct PrefabTemplate {
     pub path: PrefabPath,
-    pub required_game_module: String,
+    pub required_game_module: Option<String>,
     /// The root first, and every parent before its children.
     pub entities: Vec<PrefabEntity>,
     /// The prefabs a variant is made from, the nearest first; empty for a prefab of its own.
@@ -62,7 +62,7 @@ impl PrefabEntity {
         })?;
         Ok(Self {
             uuid,
-            parent: Uuid::parse(components.get("ChildOf").str_or("Parent", "")),
+            parent: Uuid::parse(components["ChildOf"].str_or("Parent", "")),
             name,
             components,
         })
@@ -144,7 +144,7 @@ impl PrefabTemplate {
 
 struct PrefabFile {
     schema_version: i32,
-    required_game_module: String,
+    required_game_module: Option<String>,
     entities: Vec<PrefabEntity>,
 }
 
@@ -152,7 +152,7 @@ fn read_prefab_file(document: &Json) -> Result<PrefabFile> {
     let file = read_object(document, "prefab", |root| {
         let schema_version = root.required("SchemaVersion")?;
         root.get::<String>("SceneName")?;
-        let required_game_module = root.get_or_default("RequiredGameModule")?;
+        let required_game_module = read_required_game_module(root)?;
         if !root.has("Entities") {
             return Err(root.error("Entities", "is required"));
         }

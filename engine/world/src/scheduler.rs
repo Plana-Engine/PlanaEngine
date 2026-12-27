@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use crate::pool::Open;
-use crate::system::{ScopeOrder, Stage, System, SystemStage, WhilePaused};
+use crate::system::{Accessed, ScopeOrder, Stage, System, SystemStage, WhilePaused};
 use crate::time::FixedTime;
 use crate::world::World;
 use crate::world::params::SystemFn;
@@ -18,12 +18,13 @@ fn refused<T>(message: impl Into<String>) -> Result<T> {
     Err(Error::new(ErrorCode::Refused, message))
 }
 
-fn in_both(first: &[&'static str], second: &[&'static str]) -> Vec<&'static str> {
-    first
-        .iter()
-        .copied()
-        .filter(|name| second.contains(name))
-        .collect()
+fn names_of(accessed: &[Accessed]) -> Vec<&'static str> {
+    accessed.iter().map(|data| data.name()).collect()
+}
+
+fn in_both(first: &[Accessed], second: &[Accessed]) -> Vec<&'static str> {
+    let shared = first.iter().filter(|data| second.contains(data));
+    shared.map(|data| data.name()).collect()
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -74,7 +75,8 @@ pub struct Scheduler<S: Stage = SystemStage> {
     /// `None` until it is built, and after each change of the systems.
     schedule: Option<Schedule>,
     tie_order_seed: Option<u64>,
-    build_error: String,
+    /// Of the last `build`.
+    build_error: Option<String>,
     observer: Option<Observer<S>>,
 }
 
@@ -84,7 +86,7 @@ impl<S: Stage> Default for Scheduler<S> {
             entries: Vec::new(),
             schedule: None,
             tie_order_seed: None,
-            build_error: String::new(),
+            build_error: None,
             observer: None,
         }
     }
@@ -181,7 +183,18 @@ impl<S: Stage> Scheduler<S> {
     fn index_of(&self, name: &str) -> Option<usize> {
         self.entries
             .iter()
-            .position(|entry| entry.system.name == name)
+            .position(|entry| *entry.system.name == *name)
+    }
+    /// The system that `after` and `before` mean: by its name, or by its function when that was added once, since a
+    /// game adds functions of the engine under names of its own.
+    fn index_of_ordered(&self, name: &str) -> Option<usize> {
+        self.index_of(name).or_else(|| {
+            let mut added = self
+                .systems()
+                .filter(|(_, system)| system.function == name)
+                .map(|(index, _)| index);
+            added.next().filter(|_| added.next().is_none())
+        })
     }
     pub fn has(&self, name: &str) -> bool {
         self.index_of(name).is_some()
@@ -242,11 +255,11 @@ impl<S: Stage> Scheduler<S> {
         match self.find_order() {
             Ok(schedule) => {
                 self.schedule = Some(schedule);
-                self.build_error.clear();
+                self.build_error = None;
                 Ok(())
             }
             Err(failure) => {
-                self.build_error.clone_from(&failure.message);
+                self.build_error = Some(failure.message.clone());
                 log::error!("System schedule build failed: {failure}");
                 Err(failure)
             }
@@ -279,7 +292,7 @@ impl<S: Stage> Scheduler<S> {
             let after = system.after.iter().map(|name| (name, true));
             for (name, runs_after) in after.chain(system.before.iter().map(|name| (name, false))) {
                 let relation = if runs_after { "after" } else { "before" };
-                let Some(other) = self.index_of(name) else {
+                let Some(other) = self.index_of_ordered(name) else {
                     bail!(
                         "system '{}' runs {relation} unknown system '{name}'",
                         system.name
@@ -411,7 +424,9 @@ impl<S: Stage> Scheduler<S> {
             for (other_index, other) in self.systems() {
                 let written_by_both = in_both(&scoped.access.writes, &other.access.writes);
                 let names_the_scope = scoped.writes_only_with.iter().any(|name| {
-                    other.access.reads.contains(name) || other.access.writes.contains(name)
+                    let component = &Accessed::Component(name);
+                    other.access.reads.contains(component)
+                        || other.access.writes.contains(component)
                 });
                 if other_index == index
                     || other.stage != scoped.stage
@@ -653,12 +668,15 @@ impl<S: Stage> Scheduler<S> {
             .map(|&index| &*self.system(index).name)
             .collect()
     }
-    pub fn stage_writes(&self, stage: S) -> Vec<&'static str> {
-        let writes = self.systems().filter(|(_, system)| system.stage == stage);
-        writes
-            .flat_map(|(_, system)| system.access.writes.iter().copied())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+    /// The names of the components that its systems write.
+    pub fn written_components(&self, stage: S) -> BTreeSet<&'static str> {
+        let writers = self.systems().filter(|(_, system)| system.stage == stage);
+        writers
+            .flat_map(|(_, system)| &system.access.writes)
+            .filter_map(|data| match data {
+                Accessed::Component(name) => Some(*name),
+                Accessed::Message(_) | Accessed::Resource(_) => None,
+            })
             .collect()
     }
 
@@ -672,7 +690,7 @@ impl<S: Stage> Scheduler<S> {
             .iter()
             .filter(|edge| edge.to == index && !is_implied(edge));
         let describe = |edge: &Edge| {
-            json_object! { "System": &self.system(edge.from).name, "Because": &edge.reason }
+            json_object! { "System": &*self.system(edge.from).name, "Because": &edge.reason }
         };
         Json::Array(direct.map(describe).collect())
     }
@@ -704,14 +722,14 @@ impl<S: Stage> Scheduler<S> {
                     _ => Json::array(),
                 };
                 let mut described = json_object! {
-                    "Name": &system.name,
+                    "Name": &*system.name,
                     "SyncPoint": *is_sync_point,
                     "Enabled": *enabled,
                     "After": &system.after[..],
                     "Before": &system.before[..],
                     "RunsAfter": runs_after,
-                    "Reads": &system.access.reads[..],
-                    "Writes": &system.access.writes[..],
+                    "Reads": names_of(&system.access.reads),
+                    "Writes": names_of(&system.access.writes),
                     "Sends": &system.access.sends[..],
                     "Takes": &system.access.takes[..],
                     "RunCount": timing.run_count,
@@ -727,17 +745,16 @@ impl<S: Stage> Scheduler<S> {
                     .entries
                     .iter()
                     .filter(|entry| entry.is_sync_point && entry.system.stage == stage);
-                sync_points.extend(points.map(|entry| entry.system.name.clone()));
+                sync_points.extend(points.map(|entry| entry.system.name.to_string()));
                 sync_points.push(format!("{}.end", stage.name()));
             }
         }
         json_object! {
-            "Subsystem": "plana::world::SystemScheduler",
             "Built": self.is_built(),
             "SyncPoints": sync_points,
-            "BuildError": &self.build_error,
+            "BuildError": self.build_error.clone(),
             "SystemCount": self.entries.len(),
-            "TieOrderSeed": self.tie_order_seed.map_or(Json::Null, Json::from),
+            "TieOrderSeed": self.tie_order_seed,
             "Stages": stages,
         }
     }

@@ -13,12 +13,11 @@ use crate::format::{
 use crate::skeleton::{self, JointOrder, NodeTree};
 use crate::vrm;
 use plana_asset::animation::AnimationClip;
-use plana_asset::manifest::check_asset_key;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{Quat, Vec3, max, min, slerp_shortest};
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 use plana_platform::disk::{path_text, read_file};
 
 const VMD_FRAMES_PER_SECOND: f32 = 30.0;
@@ -363,7 +362,7 @@ impl BakedTrack {
     }
     fn quat_at(&self, index: usize) -> Quat {
         let value = self.at(index);
-        Quat::from_xyzw([value[0], value[1], value[2], value[3]])
+        Quat::from_array([value[0], value[1], value[2], value[3]])
     }
 
     fn sample_error(&self, metric: SampleMetric, from: usize, to: usize, probe: usize) -> f32 {
@@ -376,7 +375,7 @@ impl BakedTrack {
         if metric == SampleMetric::QuatAngle {
             let lerped = slerp_shortest(self.quat_at(from), self.quat_at(to), alpha);
             let between =
-                Quat::wxyz(lerped.w, -lerped.x, -lerped.y, -lerped.z) * self.quat_at(probe);
+                Quat::from_xyzw(-lerped.x, -lerped.y, -lerped.z, lerped.w) * self.quat_at(probe);
             return 2.0 * min(1.0, Vec3::new(between.x, between.y, between.z).length()).asin();
         }
         let mut worst = 0.0;
@@ -467,20 +466,17 @@ fn truncated(name: &Name, length: usize) -> Name {
     name[..name.len().min(length)].to_vec()
 }
 
-#[derive(Default)]
 struct GltfNode {
     name: String,
     translation: Option<Vec3>,
     children: Vec<u32>,
 }
 
-#[derive(Default)]
 struct RigBone {
     node: Option<i64>,
     name_sjis: String,
 }
 
-#[derive(Default)]
 struct RigMorph {
     name_sjis: String,
     target: Option<u32>,
@@ -489,87 +485,81 @@ struct RigMorph {
 
 /// The glTF parts that `bind_model` needs; other keys are ignored. Malformed entries fail the cook with the entry
 /// named.
-#[derive(Default)]
 struct BindModelSource {
     nodes: Vec<GltfNode>,
     skin_joints: Vec<Vec<u32>>,
     mesh_weights: Vec<Vec<f32>>,
-    has_rig: bool,
     bones: Vec<RigBone>,
     morphs: Vec<RigMorph>,
 }
 
-fn read_rig_morph(item: &mut JsonObjectReader) -> RigMorph {
-    let mut out = RigMorph::default();
-    item.read("name_sjis", &mut out.name_sjis);
-    out.target = item.read_optional("target");
-    let mut wrong_key = None;
-    item.read_object("target_weights", |weights| {
-        for target in weights.keys() {
+fn read_rig_morph(morph: &JsonObjectReader) -> Result<RigMorph> {
+    let read_weights = |weights: &JsonObjectReader| {
+        let read_weight = |target: &String| {
             // Unlike Rust's own parser the file format knows no plus sign.
-            let Some(index) = target
+            let index = target
                 .parse::<u32>()
                 .ok()
                 .filter(|_| !target.starts_with('+'))
-            else {
-                wrong_key = Some(target);
-                return;
-            };
-            let mut weight = 0.0;
-            weights.read(target, &mut weight);
-            out.target_weights.push((index, weight));
-        }
-    });
-    if let Some(key) = wrong_key {
-        item.fail(
-            "target_weights",
-            format_args!("key \"{key}\" is not a target index"),
-        );
-    }
-    out
+                .ok_or_else(|| {
+                    let message = format_args!("key \"{target}\" is not a target index");
+                    morph.error("target_weights", message)
+                })?;
+            Ok((index, weights.required(target)?))
+        };
+        weights.keys().map(read_weight).collect()
+    };
+    Ok(RigMorph {
+        name_sjis: morph.get_or_default("name_sjis")?,
+        target: morph.get_nullable("target")?,
+        target_weights: morph
+            .object("target_weights", read_weights)?
+            .unwrap_or_default(),
+    })
+}
+
+struct RigTable {
+    bones: Vec<RigBone>,
+    morphs: Vec<RigMorph>,
+}
+
+/// `None` for a table without bones.
+fn read_rig_table(mmd: &JsonObjectReader) -> Result<Option<RigTable>> {
+    let bones = mmd.array("bones", |bone| {
+        Ok(RigBone {
+            node: bone.get_nullable("node")?,
+            name_sjis: bone.get_or_default("name_sjis")?,
+        })
+    })?;
+    let morphs = mmd.array("morphs", read_rig_morph)?;
+    Ok(mmd.has("bones").then_some(RigTable { bones, morphs }))
 }
 
 fn read_bind_model_source(gltf: &Json) -> Result<BindModelSource> {
-    let mut out = BindModelSource::default();
-    let mut root = JsonObjectReader::allowing_unknown(gltf, "model");
-    root.read_array("nodes", |node| {
-        let mut parsed = GltfNode::default();
-        node.read("name", &mut parsed.name);
-        parsed.translation = node.read_optional("translation");
-        node.read("children", &mut parsed.children);
-        out.nodes.push(parsed);
-    });
-    root.read_array("skins", |skin| {
-        let mut joints = Vec::new();
-        skin.read("joints", &mut joints);
-        out.skin_joints.push(joints);
-    });
-    root.read_array("meshes", |mesh| {
-        let mut weights = Vec::new();
-        mesh.read("weights", &mut weights);
-        out.mesh_weights.push(weights);
-    });
-    root.read_object("extras", |extras| {
-        extras.read_object("mmd", |mmd| {
-            out.has_rig = mmd.has("bones");
-            mmd.read_array("bones", |bone| {
-                let mut parsed = RigBone {
-                    node: bone.read_optional("node"),
-                    ..RigBone::default()
-                };
-                bone.read("name_sjis", &mut parsed.name_sjis);
-                out.bones.push(parsed);
-            });
-            mmd.read_array("morphs", |morph| out.morphs.push(read_rig_morph(morph)));
-        });
-    });
-    root.finish()?;
-    if !out.has_rig {
-        bail!(
-            "model has no extras.mmd rig table (convert it with scripts/content/convert_pmx_to_gltf.py)"
-        );
-    }
-    Ok(out)
+    read_object_allowing_unknown(gltf, "model", |gltf| {
+        let nodes = gltf.array("nodes", |node| {
+            Ok(GltfNode {
+                name: node.get_or_default("name")?,
+                translation: node.get_nullable("translation")?,
+                children: node.get_or_default("children")?,
+            })
+        })?;
+        let skin_joints = gltf.array("skins", |skin| skin.get_or_default("joints"))?;
+        let mesh_weights = gltf.array("meshes", |mesh| mesh.get_or_default("weights"))?;
+        let rig = gltf.object("extras", |extras| extras.object("mmd", read_rig_table))?;
+        let Some(RigTable { bones, morphs }) = rig.flatten().flatten() else {
+            bail!(
+                "model has no extras.mmd rig table (convert it with scripts/content/convert_pmx_to_gltf.py)"
+            );
+        };
+        Ok(BindModelSource {
+            nodes,
+            skin_joints,
+            mesh_weights,
+            bones,
+            morphs,
+        })
+    })
 }
 
 fn to_usizes(indices: &[u32]) -> Vec<usize> {
@@ -594,7 +584,7 @@ fn bind_bones(
         let Some(&joint_index) = order.joint_of_node.get(&node) else {
             continue;
         };
-        let parent = usize::try_from(nodes.parents[node]).ok();
+        let parent = nodes.parents[node];
         let bound = BoundBone {
             joint_index,
             joint_name: source.nodes[node].name.clone(),
@@ -710,9 +700,10 @@ fn tick_times(last_frame: u32, rate_hz: f32) -> Vec<f32> {
 
 #[derive(Clone)]
 pub struct VmdCookOptions {
-    pub key: String,
-    /// Cooked key prefix of the target model. Morph channels target its mesh 0, the converter's single mesh.
-    pub model_prefix: String,
+    /// `None` = "engine://motions/<file name>".
+    pub key: Option<String>,
+    /// What the keys of the cooked model start with. `None` = "engine://models/<file name>".
+    pub model_prefix: Option<String>,
     pub sample_rate_hz: f32,
     pub translation_tolerance: f32,
     pub rotation_tolerance: f32,
@@ -723,8 +714,8 @@ pub struct VmdCookOptions {
 impl Default for VmdCookOptions {
     fn default() -> Self {
         Self {
-            key: String::new(),
-            model_prefix: String::new(),
+            key: None,
+            model_prefix: None,
             sample_rate_hz: 60.0,
             translation_tolerance: 1e-4,
             rotation_tolerance: 1e-4,
@@ -782,8 +773,8 @@ impl Baker<'_> {
                     )
                 });
                 let turn = slerp_shortest(
-                    Quat::from_xyzw(previous.rotation_xyzw),
-                    Quat::from_xyzw(next.rotation_xyzw),
+                    Quat::from_array(previous.rotation_xyzw),
+                    Quat::from_array(next.rotation_xyzw),
                     bone_curve(&next.curves, 3, alpha),
                 );
                 let mut local = bone.bind_translation + axes::mmd_position_to_gltf(offset);
@@ -793,7 +784,7 @@ impl Baker<'_> {
                     local_turn = turn_rotation_to_engine_forward(local_turn);
                 }
                 translation.push(time, &local.to_array(), false);
-                rotation.push(time, &local_turn.to_xyzw(), false);
+                rotation.push(time, &local_turn.to_array(), false);
             }
             self.stats.baked_samples += self.times.len() as u64 * if moves { 2 } else { 1 };
             let tolerance = self.options.translation_tolerance;
@@ -1013,6 +1004,7 @@ fn camera_values(
 pub fn bake_vmd_motion(
     vmd: &[u8],
     model_gltf_json: &[u8],
+    model_prefix: &str,
     options: &VmdCookOptions,
 ) -> Result<(AnimationClip, VmdCookStats)> {
     let motion = parse_vmd(vmd)?;
@@ -1045,13 +1037,9 @@ pub fn bake_vmd_motion(
         clip,
         stats: VmdCookStats::default(),
     };
-    let model = if options.model_prefix.is_empty() {
-        "model"
-    } else {
-        &options.model_prefix
-    };
     baker.bake_bones();
-    baker.bake_morphs(&files::cooked_mesh_key(model, 0));
+    // The converter puts everything into one mesh.
+    baker.bake_morphs(&files::cooked_mesh_key(model_prefix, 0));
     baker.bake_camera();
     baker.bake_lights();
     baker.bake_ik();
@@ -1078,35 +1066,23 @@ pub fn cook_vmd_file(
     output: &Path,
     options: &VmdCookOptions,
 ) -> Result<VmdCookSummary> {
-    for key in [&options.key, &options.model_prefix] {
-        if !key.is_empty() {
-            check_asset_key(key)?;
-        }
-    }
+    let key = files::choose_key(options.key.as_deref(), "motions", vmd)?;
+    let model_prefix = files::choose_model_prefix(options.model_prefix.as_deref(), model)?;
     let vmd_bytes = read_file(vmd).context("cannot open motion")?;
     let model_bytes = read_file(model).context("cannot open model")?;
-    let resolved = VmdCookOptions {
-        model_prefix: files::resolve_model_prefix(&options.model_prefix, model),
-        ..options.clone()
-    };
-    let (mut clip, stats) =
-        bake_vmd_motion(&vmd_bytes, &model_bytes, &resolved).context(path_text(vmd))?;
+    let (mut clip, stats) = bake_vmd_motion(&vmd_bytes, &model_bytes, &model_prefix, options)
+        .context(path_text(vmd))?;
     clip.clip_name = path_text(Path::new(vmd.file_stem().unwrap_or_default()));
 
-    let rate = format!("{:.6}", resolved.sample_rate_hz);
+    let rate = format!("{:.6}", options.sample_rate_hz);
     let source = [
         &vmd_bytes,
         &model_bytes,
-        resolved.model_prefix.as_bytes(),
+        model_prefix.as_bytes(),
         rate.as_bytes(),
     ]
     .concat();
     let cooked = cook_animation_data(&clip, format::content_hash(&source))?;
-    let key = if options.key.is_empty() {
-        format!("engine://motions/{}", files::file_name_text(vmd))
-    } else {
-        options.key.clone()
-    };
     let file =
         files::write_cooked_asset(output, &key, AssetKind::Animation, &cooked, options.force)?;
     Ok(VmdCookSummary {

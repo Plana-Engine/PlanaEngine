@@ -2,22 +2,20 @@
 
 use std::path::Path;
 
-use stb_image_nrp::{Channels, LoadError, LoadOptions};
+use image::DynamicImage;
 
 use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, TerrainHeader, chunk};
-use plana_asset::manifest::check_asset_key;
+use crate::texture::read_image;
+use plana_asset::source_files::{TERRAIN_HEIGHTS_SUFFIX, TERRAIN_LAYERS_SUFFIX, TERRAIN_SUFFIX};
 use plana_asset::terrain::Terrain;
 use plana_core::bail;
-use plana_core::error::{Error, Result};
+use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::read_object;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
 
-const FILE_SUFFIX: &str = ".terrain.json";
-const HEIGHTS_SUFFIX: &str = ".terrain.heights.png";
-const LAYERS_SUFFIX: &str = ".terrain.layers.png";
 const ONLY_FIRST_LAYER: u32 = 0x0000_00FF;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -31,41 +29,36 @@ pub struct TerrainDescription {
 
 pub fn parse_description(text: &[u8]) -> Result<TerrainDescription> {
     let root = Json::parse(text)?;
-    let mut description = TerrainDescription::default();
-    let mut reader = JsonObjectReader::new(&root, "terrain");
-    reader.read_required("CellSizeM", &mut description.cell_size_m);
-    reader.read_required("LowestM", &mut description.lowest_m);
-    reader.read_required("HighestM", &mut description.highest_m);
-    reader.finish()?;
-    Ok(description)
-}
-
-fn image_error(suffix: &str, error: LoadError) -> Error {
-    Error::invalid(format!("{suffix}: {error}"))
+    read_object(&root, "terrain", |terrain| {
+        Ok(TerrainDescription {
+            cell_size_m: terrain.required("CellSizeM")?,
+            lowest_m: terrain.required("LowestM")?,
+            highest_m: terrain.required("HighestM")?,
+        })
+    })
 }
 
 fn read_layers(png: &[u8], header: &TerrainHeader) -> Result<Vec<u32>> {
-    let image = stb_image_nrp::load(png, Some(Channels::Rgba), &LoadOptions::default())
-        .map_err(|error| image_error(LAYERS_SUFFIX, error))?;
-    if (image.width, image.height) != (header.sample_count_x, header.sample_count_z) {
+    let image = read_image(png).context(TERRAIN_LAYERS_SUFFIX)?;
+    if (image.width(), image.height()) != (header.sample_count_x, header.sample_count_z) {
         bail!(
-            "{LAYERS_SUFFIX} is {} x {}, but {HEIGHTS_SUFFIX} is {} x {}",
-            image.width,
-            image.height,
+            "{TERRAIN_LAYERS_SUFFIX} is {} x {}, but {TERRAIN_HEIGHTS_SUFFIX} is {} x {}",
+            image.width(),
+            image.height(),
             header.sample_count_x,
             header.sample_count_z
         );
     }
-    // The reader makes images without alpha opaque, which would fill the fourth layer.
-    let kept = if image.channels_in_file == Channels::Rgba {
+    // An image without alpha becomes opaque below, which would fill the fourth layer.
+    let kept = if image.color().has_alpha() {
         u32::MAX
     } else {
         0x00FF_FFFF
     };
-    let (pixels, _) = image.data.as_chunks();
+    let pixels = image.into_rgba8();
     Ok(pixels
-        .iter()
-        .map(|&rgba| u32::from_le_bytes(rgba) & kept)
+        .pixels()
+        .map(|pixel| u32::from_le_bytes(pixel.0) & kept)
         .collect())
 }
 
@@ -75,28 +68,36 @@ pub fn make_terrain(
     heights_png: &[u8],
     layers_png: Option<&[u8]>,
 ) -> Result<Terrain> {
-    if !stb_image_nrp::is_16_bit(heights_png) {
+    let image = read_image(heights_png).context(TERRAIN_HEIGHTS_SUFFIX)?;
+    let has_16_bits = matches!(
+        image,
+        DynamicImage::ImageLuma16(_)
+            | DynamicImage::ImageLumaA16(_)
+            | DynamicImage::ImageRgb16(_)
+            | DynamicImage::ImageRgba16(_)
+    );
+    if !has_16_bits {
         bail!(
-            "{HEIGHTS_SUFFIX}: it needs 16 bits per pixel; with 8 the ground would climb in steps"
+            "{TERRAIN_HEIGHTS_SUFFIX}: it needs 16 bits per pixel; with 8 the ground would climb in steps"
         );
     }
-    let image = stb_image_nrp::load_16(heights_png, Some(Channels::Grey), &LoadOptions::default())
-        .map_err(|error| image_error(HEIGHTS_SUFFIX, error))?;
+    let image = image.into_luma16();
     let header = TerrainHeader {
-        sample_count_x: image.width,
-        sample_count_z: image.height,
+        sample_count_x: image.width(),
+        sample_count_z: image.height(),
         cell_size_m: description.cell_size_m,
         lowest_m: description.lowest_m,
         highest_m: description.highest_m,
     };
     header.check()?;
+    let heights = image.into_raw();
     let layer_weights_rgba8 = match layers_png {
         Some(png) => read_layers(png, &header)?,
-        None => vec![ONLY_FIRST_LAYER; image.data.len()],
+        None => vec![ONLY_FIRST_LAYER; heights.len()],
     };
     Ok(Terrain {
         header,
-        heights: image.data,
+        heights,
         layer_weights_rgba8,
         ..Terrain::default()
     })
@@ -118,7 +119,7 @@ fn pack(terrain: &Terrain, source_hash: Uuid) -> Result<Cooked> {
 }
 
 pub fn is_terrain_file_name(name: &str) -> bool {
-    name.len() > FILE_SUFFIX.len() && name.to_ascii_lowercase().ends_with(FILE_SUFFIX)
+    name.len() > TERRAIN_SUFFIX.len() && name.to_ascii_lowercase().ends_with(TERRAIN_SUFFIX)
 }
 
 pub struct TerrainCookSummary {
@@ -133,23 +134,18 @@ pub struct TerrainCookSummary {
 pub fn cook_terrain_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     force: bool,
 ) -> Result<TerrainCookSummary> {
     let name = files::file_name_text(input);
-    let key = if key.is_empty() {
-        format!("engine://terrain/{name}")
-    } else {
-        key.to_owned()
-    };
-    check_asset_key(&key)?;
+    let key = files::choose_key(key, "terrain", input)?;
     let description = parse_description(&read_file(input)?)?;
-    let stem = &name[..name.len() - FILE_SUFFIX.len()];
+    let stem = &name[..name.len() - TERRAIN_SUFFIX.len()];
     let beside = |suffix| input.with_file_name(format!("{stem}{suffix}"));
-    let heights_file = beside(HEIGHTS_SUFFIX);
+    let heights_file = beside(TERRAIN_HEIGHTS_SUFFIX);
     let heights_png = read_file(&heights_file)?;
     let mut companion_files = vec![path_text(&heights_file)];
-    let layers_file = beside(LAYERS_SUFFIX);
+    let layers_file = beside(TERRAIN_LAYERS_SUFFIX);
     let layers_png = if layers_file.exists() {
         companion_files.push(path_text(&layers_file));
         Some(read_file(&layers_file)?)

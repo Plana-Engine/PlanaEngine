@@ -126,9 +126,9 @@ fn fit_limb(surface: &[SurfacePoint], start_m: Vec3, end_m: Vec3) -> Capsule {
     let along = (end_m - start_m).normalize();
     let across = along
         .cross(if along.z.abs() < 0.9 {
-            Vec3::FORWARD
+            Vec3::NEG_Z
         } else {
-            Vec3::UP
+            Vec3::Y
         })
         .normalize();
     let other = along.cross(across);
@@ -176,7 +176,7 @@ impl<'a> BodyMeasure<'a> {
                 next = skeleton.joints[parent as usize].parent;
             }
             let Some(mut bone) = bone else { continue };
-            let position_m = to_model.transform_point(point.position_m);
+            let position_m = to_model.transform_point3(point.position_m);
             let hangs = swings[joint_index];
             if own_bone.is_none() && !hangs && bone == BoneId::Hips {
                 bone = measure.find_leg_part(position_m);
@@ -196,7 +196,7 @@ impl<'a> BodyMeasure<'a> {
 
     fn joint_m(&self, bone: BoneId) -> Option<Vec3> {
         let joint = self.avatar.joint_index(bone)?;
-        Some(self.bind_model[joint as usize].0[3].xyz())
+        Some(self.bind_model[joint as usize].w_axis.truncate())
     }
 
     /// MMD models skin the legs to helper joints that hang from the hips and copy the leg bones.
@@ -233,8 +233,8 @@ impl<'a> BodyMeasure<'a> {
         let to_joint = self.bind_model[joint as usize].inverse();
         self.shapes.push(BodyShape {
             bone,
-            start_m: to_joint.transform_point(capsule.start_m),
-            end_m: to_joint.transform_point(capsule.end_m),
+            start_m: to_joint.transform_point3(capsule.start_m),
+            end_m: to_joint.transform_point3(capsule.end_m),
             start_radius_m: max(capsule.start_radius_m, 0.0),
             end_radius_m: max(capsule.end_radius_m, 0.0),
             flat_ends,

@@ -4,7 +4,7 @@ use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_world::components::{ParticleBurstRequest, RuntimeKey, Transform, Visibility};
 use plana_world::pool::Open;
-use plana_world::world::{Service, World};
+use plana_world::world::{Service, TuningOwner, World};
 use plana_world::{Reflect, Resource};
 
 use crate::{Mover, id_of};
@@ -147,7 +147,7 @@ fn it_is_refused_across_a_registration_or_with_commands_waiting() {
 #[test]
 fn it_tells_the_readers_of_a_tuning_only_when_the_values_changed() {
     let mut world = World::new(1);
-    world.register_tuning::<DrawParams>(false);
+    world.register_tuning::<DrawParams>(TuningOwner::Engine);
     let revision = |world: &World| world.tuning_revision::<DrawParams>();
     world
         .patch_tuning("draw", &json_object! { "Cameras": true })
@@ -166,3 +166,21 @@ fn it_tells_the_readers_of_a_tuning_only_when_the_values_changed() {
 
 #[allow(dead_code)]
 fn the_key_of_a_service_can_be_a_module<T: Service<Key = RuntimeKey>>() {}
+
+#[test]
+fn a_field_of_a_game_resource_is_found_by_its_names() {
+    let mut world = World::new(1);
+    world.register_game_resource::<Score>();
+    world.set_resource(Score {
+        points: 7,
+        log: vec!["first".to_owned(), "second".to_owned()],
+    });
+    let points = world.find_game_field("Score", "Points").unwrap();
+    assert_eq!(points.info().key, "Points");
+    assert_eq!(points.read(), Json::from(7));
+    let log = world.find_game_field("Score", "Log").unwrap();
+    assert_eq!(log.element_count(), 2);
+    assert_eq!(log.read_element(1), Json::from("second"));
+    assert!(world.find_game_field("Score", "points").is_none());
+    assert!(world.find_game_field("Later", "Points").is_none());
+}

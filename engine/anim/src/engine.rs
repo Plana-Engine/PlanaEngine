@@ -1,0 +1,1015 @@
+//! Runs the animation of every character in a tick.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+
+use rayon::prelude::*;
+
+use plana_asset::asset_manager::AssetManager;
+use plana_asset::skeleton::Skeleton;
+use plana_core::error::Result;
+use plana_core::math::{DVec3, Vec3, WorldPosition};
+use plana_core::string_id::StringId;
+use plana_platform::files::Files;
+use plana_world::SystemParam;
+use plana_world::components::{
+    AnimationKey, BoneSocket, ChildOf, GlobalTransform, GlobalVisibility,
+};
+use plana_world::components::{Projection, ProjectionKind, Transform};
+use plana_world::entity::{EntityId, EntityRef};
+use plana_world::query::Query;
+use plana_world::time::FixedTime;
+use plana_world::weather::WeatherRuntime;
+use plana_world::world::params::{MessageWriter, Res, ResMut, SrvMut, Taker};
+use plana_world::world::{Entities, Service};
+use plana_world::world_systems::ActiveCamera;
+
+use crate::clips::{ClipRef, GraphClips, RetargetRigs};
+use crate::components::{
+    AnimationActionRequest, AnimationClipPlayer, AnimationExternalDriveRequest,
+    AnimationGraphPlayer, AnimationNotifyMessage, AnimationUpperBodyActionRequest, Animator,
+    Expression, FootPlacementRuntime, HandIk, LeaderPose, LocomotionInputRuntime, LookAtIk,
+    Posture, SkinnedMesh, SpringBone,
+};
+use crate::evaluation::{
+    Animated, EntityPlace, PlayedClip, PlayedGraph, Player, SwingingBones, UpperLayer, WorkItem,
+};
+use crate::graph::{AnimationGraph, AnimationGraphs, StateClip, UpperBodyLayer};
+use crate::pose_evaluation::evaluate;
+use crate::runtime::{
+    AnimationCacheRuntime, AnimationWorldState, AnimatorRuntime, BoundSkeleton, BoundSpringRig,
+    CharacterModels, GraphUse, RootMotionDelta, SkinnedMeshRuntime, SpringBoneRuntime,
+};
+use crate::scratch::WorkerScratch;
+use crate::spring_bone::SpringBoneTuning;
+use crate::spring_bone_rig::SpringBoneRig;
+
+/// The loaded graphs, clips and rigs that characters share. Any tick could make all of it again from the content; what
+/// the next tick needs is in components and in [`AnimationWorldState`].
+pub struct AnimationEngine {
+    pub graphs: AnimationGraphs,
+    files: Rc<dyn Files>,
+    pub(crate) shared: Shared,
+    pub(crate) last_step: StepStats,
+}
+
+/// What all threads use at once.
+pub(crate) struct Shared {
+    pub assets: Arc<AssetManager>,
+    pub rigs: RetargetRigs,
+    pub graph_clips: Vec<(Arc<GraphUse>, GraphClips)>,
+    reported_names: Mutex<BTreeSet<String>>,
+    /// One for each thread.
+    scratches: Vec<Mutex<WorkerScratch>>,
+}
+
+impl Service for AnimationEngine {
+    const SERVICE_NAME: &'static str = "AnimationEngine";
+    type Key = AnimationKey;
+    type Saved = ();
+    fn capture(&self) -> Result<()> {
+        Ok(())
+    }
+    fn restore(&mut self, (): &()) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct StepStats {
+    pub evaluated_entities: u32,
+    pub throttled_entities: u32,
+    pub evaluated_joints: usize,
+    pub spring_entities: u32,
+    pub spring_joints: usize,
+    pub spring_joints_over_budget: u32,
+    pub duration_ms: f64,
+}
+
+impl AnimationEngine {
+    pub fn new(assets: Arc<AssetManager>, files: Rc<dyn Files>) -> Self {
+        // One more for a thread that is not of the pool.
+        let threads = rayon::current_num_threads() + 1;
+        Self {
+            graphs: AnimationGraphs::default(),
+            files,
+            shared: Shared {
+                assets,
+                rigs: RetargetRigs::default(),
+                graph_clips: Vec::new(),
+                reported_names: Mutex::default(),
+                scratches: (0..threads).map(|_| Mutex::default()).collect(),
+            },
+            last_step: StepStats::default(),
+        }
+    }
+
+    /// For the content of another scene or game.
+    pub fn drop_shared_caches(&mut self) {
+        self.shared.rigs.clear();
+        self.shared.graph_clips.clear();
+    }
+}
+
+impl Shared {
+    pub fn clips_of(&self, graph_use: &Arc<GraphUse>) -> Option<&GraphClips> {
+        let mut known = self.graph_clips.iter();
+        let (_, clips) = known.find(|(known, _)| Arc::ptr_eq(known, graph_use))?;
+        Some(clips)
+    }
+
+    /// Whether the text is new, so that a warning about it is written once.
+    pub fn is_first_report(&self, text: String) -> bool {
+        self.reported_names
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(text)
+    }
+
+    /// Finds the shared clips of the graph on the skeleton and keeps the entity's hold on them.
+    fn use_graph(&mut self, graph: &Arc<AnimationGraph>, cache: &mut AnimationCacheRuntime) {
+        let Some(bound) = &cache.bound else {
+            return;
+        };
+        // A restored snapshot can hold a use whose clips were dropped since.
+        if cache
+            .graph_use
+            .as_ref()
+            .is_some_and(|held| held.is_for(graph, bound) && self.clips_of(held).is_some())
+        {
+            return;
+        }
+        let mut known = self.graph_clips.iter().map(|(known, _)| known);
+        let shared = known.find(|known| known.is_for(graph, bound)).cloned();
+        cache.graph_use = Some(shared.unwrap_or_else(|| {
+            let new = Arc::new(GraphUse {
+                graph: graph.clone(),
+                bound: bound.clone(),
+            });
+            self.graph_clips.push((new.clone(), GraphClips::default()));
+            new
+        }));
+    }
+}
+
+/// Where the picture is seen from. The view is `view_height_m` + distance * `view_height_per_m` high at a distance.
+#[derive(Clone, Copy, Debug)]
+struct Viewer {
+    position: WorldPosition,
+    view_height_m: f32,
+    view_height_per_m: f32,
+}
+
+impl Viewer {
+    fn sees_small(&self, transform: &Transform, skeleton_size_m: f32) -> bool {
+        // 40 pixels of a 1080-pixel view: a running pose held for one tick is then about 2 pixels off.
+        const SMALL_VIEW_FRACTION: f32 = 40.0 / 1080.0;
+        let distance_m = transform.position.distance_to(self.position) as f32;
+        let view_height_m = self.view_height_m + distance_m * self.view_height_per_m;
+        let Vec3 { x, y, z } = transform.scale;
+        let scale = x.abs().max(y.abs()).max(z.abs());
+        skeleton_size_m * scale <= SMALL_VIEW_FRACTION * view_height_m
+    }
+}
+
+/// What characters see of the world around them.
+#[derive(SystemParam)]
+pub struct Surroundings<'w> {
+    meshes: Query<'w, &'static SkinnedMesh>,
+    leaders: Query<'w, (EntityId, &'static LeaderPose)>,
+    sockets: Query<'w, (&'static BoneSocket, &'static ChildOf)>,
+    visibility: Query<'w, &'static GlobalVisibility>,
+    camera: Option<Res<'w, ActiveCamera>>,
+    cameras: Query<'w, (&'static GlobalTransform, Option<&'static Projection>)>,
+    weather: Query<'w, &'static WeatherRuntime>,
+    spring_tuning: Res<'w, SpringBoneTuning>,
+}
+
+impl Surroundings<'_> {
+    fn is_shown(&self, entity: EntityId) -> bool {
+        self.visibility
+            .get(entity)
+            .is_none_or(|global| global.visible)
+    }
+
+    fn viewer(&self) -> Option<Viewer> {
+        let (transform, projection) = self.cameras.get(self.camera.as_ref()?.entity?)?;
+        let default = Projection::default();
+        let projection = projection.unwrap_or(&default);
+        let (view_height_m, view_height_per_m) = match projection.kind {
+            ProjectionKind::Orthographic => (projection.orthographic_height_m, 0.0),
+            ProjectionKind::Perspective => {
+                let half_rad = projection.fov_y_deg.0.to_radians() * 0.5;
+                (0.0, 2.0 * half_rad.tan())
+            }
+        };
+        Some(Viewer {
+            position: transform.position,
+            view_height_m,
+            view_height_per_m,
+        })
+    }
+
+    /// The entity whose pose this mesh shows instead of its own; none when it has no leader or their skeletons differ.
+    fn pose_leader(
+        &self,
+        entities: &Entities,
+        assets: &AssetManager,
+        entity: EntityId,
+        mesh: &SkinnedMesh,
+    ) -> Option<EntityId> {
+        let (_, follower) = self.leaders.get(entity)?;
+        let leader = entities.resolve(&follower.leader)?;
+        if leader == entity {
+            return None;
+        }
+        let own = &mesh.skeleton_asset_path;
+        let of_leader = self
+            .meshes
+            .get(leader)
+            .map(|mesh| &mesh.skeleton_asset_path);
+        match of_leader {
+            Some(of_leader) if own.is_set() && of_leader.is_set() => assets
+                .is_same_asset(own.as_str(), of_leader.as_str())
+                .then_some(leader),
+            _ => Some(leader),
+        }
+    }
+}
+
+/// Entities that others look at: their pose is made even while they are hidden.
+#[derive(Default)]
+struct RequiredPoses {
+    leaders: HashSet<EntityId>,
+    /// With something on a bone, which feeds the game.
+    socket_hosts: HashSet<EntityId>,
+}
+
+impl RequiredPoses {
+    fn collect(entities: &Entities, around: &Surroundings) -> Self {
+        let mut required = Self::default();
+        for (entity, follower) in &around.leaders {
+            if around.is_shown(entity) {
+                required.leaders.extend(entities.resolve(&follower.leader));
+            }
+        }
+        for (socket, child_of) in &around.sockets {
+            if !socket.socket_name.is_empty() {
+                required
+                    .socket_hosts
+                    .extend(entities.resolve(&child_of.parent));
+            }
+        }
+        required
+    }
+}
+
+#[derive(SystemParam)]
+#[system_param(key = AnimationKey)]
+pub struct AnimationRequests<'w> {
+    drives: Taker<'w, AnimationExternalDriveRequest>,
+    actions: Taker<'w, AnimationActionRequest>,
+    upper_body_actions: Taker<'w, AnimationUpperBodyActionRequest>,
+}
+
+/// The last request of each kind for an entity counts.
+struct TickRequests {
+    drives: HashMap<EntityId, AnimationExternalDriveRequest>,
+    actions: HashMap<EntityId, StringId>,
+    upper_body_actions: HashMap<EntityId, AnimationUpperBodyActionRequest>,
+}
+
+impl TickRequests {
+    fn take(mut requests: AnimationRequests, entities: &Entities) -> Self {
+        Self {
+            drives: (requests.drives.take().into_iter())
+                .filter_map(|drive| Some((entities.resolve(&drive.target)?, drive)))
+                .collect(),
+            actions: (requests.actions.take().into_iter())
+                .filter_map(|action| Some((entities.resolve(&action.target)?, action.state_name)))
+                .collect(),
+            upper_body_actions: (requests.upper_body_actions.take().into_iter())
+                .filter_map(|action| Some((entities.resolve(&action.target)?, action)))
+                .collect(),
+        }
+    }
+}
+
+/// What every character reads of this tick.
+struct Tick<'a> {
+    time: &'a FixedTime,
+    state: &'a AnimationWorldState,
+    requests: TickRequests,
+    viewer: Option<Viewer>,
+    spring_tuning: SpringBoneTuning,
+}
+
+pub type Characters<'w> = Query<
+    'w,
+    (
+        EntityId,
+        &'static SkinnedMesh,
+        &'static mut AnimatorRuntime,
+        &'static mut SkinnedMeshRuntime,
+        &'static mut AnimationCacheRuntime,
+        Option<&'static mut SpringBoneRuntime>,
+        CharacterParts,
+    ),
+>;
+type CharacterParts = (
+    (
+        Option<&'static Transform>,
+        Option<&'static Animator>,
+        Option<&'static AnimationClipPlayer>,
+        Option<&'static AnimationGraphPlayer>,
+        Option<&'static LocomotionInputRuntime>,
+    ),
+    (
+        Option<&'static FootPlacementRuntime>,
+        Option<&'static LookAtIk>,
+        Option<&'static HandIk>,
+        Option<&'static Expression>,
+        Option<&'static SpringBone>,
+    ),
+);
+
+struct Character<'a> {
+    entity: EntityId,
+    mesh: &'a SkinnedMesh,
+    run: &'a mut AnimatorRuntime,
+    mesh_run: &'a mut SkinnedMeshRuntime,
+    cache: &'a mut AnimationCacheRuntime,
+    spring_run: Option<&'a mut SpringBoneRuntime>,
+    transform: Option<&'a Transform>,
+    animator: Option<&'a Animator>,
+    clip_player: Option<&'a AnimationClipPlayer>,
+    graph_player: Option<&'a AnimationGraphPlayer>,
+    input: &'a LocomotionInputRuntime,
+    foot_run: Option<&'a FootPlacementRuntime>,
+    look_at: Option<&'a LookAtIk>,
+    hand_ik: Option<&'a HandIk>,
+    expression: Option<&'a Expression>,
+    spring: Option<&'a SpringBone>,
+    /// It has a graph player, whatever drives it now.
+    corrects_pose: bool,
+
+    graph: Option<Arc<AnimationGraph>>,
+    leader: Option<EntityRef>,
+    /// It is shown, or another entity looks at its pose.
+    needs_pose: bool,
+    hosts_socket: bool,
+    next: Next,
+}
+
+/// What this tick does with a character.
+enum Next {
+    /// It shows the pose of a leader, is hidden or its skeleton is not loaded.
+    Nothing,
+    /// A small one is posed every second tick.
+    Throttle,
+    Evaluate {
+        since_last_sec: f32,
+    },
+}
+
+#[derive(Default)]
+struct Evaluated {
+    notifies: Vec<AnimationNotifyMessage>,
+    stats: StepStats,
+}
+
+static STANDING: LazyLock<LocomotionInputRuntime> = LazyLock::new(LocomotionInputRuntime::default);
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn evaluate_characters(
+    entities: &Entities,
+    time: Res<FixedTime>,
+    mut engine: SrvMut<AnimationEngine>,
+    mut state: ResMut<AnimationWorldState>,
+    requests: AnimationRequests,
+    around: Surroundings,
+    mut characters: Characters,
+    mut notifies: MessageWriter<AnimationNotifyMessage>,
+    mut character_models: ResMut<CharacterModels>,
+) {
+    let started = std::time::Instant::now();
+    let engine = &mut *engine;
+    let revision = engine.shared.assets.manifest_revision();
+    character_models.update(&engine.shared.assets, revision);
+    if revision != state.asset_manifest_revision {
+        engine.drop_shared_caches();
+        for character in &mut characters {
+            *character.4 = AnimationCacheRuntime::default();
+        }
+        state.asset_manifest_revision = revision;
+    }
+    let is_advancing = time.delta_sec > 0.0;
+    if is_advancing {
+        state.sim_time_sec += f64::from(time.delta_sec);
+    }
+
+    let mut characters: Vec<Character> = characters.iter_mut().map(Character::new).collect();
+    let required = RequiredPoses::collect(entities, &around);
+    for character in &mut characters {
+        character.graph = character.graph_player.and_then(|player| {
+            let files = engine.files.as_ref();
+            engine.graphs.get_or_load(player.graph.as_str(), files)
+        });
+        character.look_around(entities, &around, &required, &engine.shared.assets);
+    }
+    let wind_mps = around
+        .weather
+        .first()
+        .map_or(Vec3::ZERO, |weather| weather.wind_velocity_mps);
+    let mut spring_tuning = around.spring_tuning.clone();
+    spring_tuning.wind = spring_tuning.wind.with_weather(wind_mps);
+    let tick = Tick {
+        time: &time,
+        state: &state,
+        requests: TickRequests::take(requests, entities),
+        viewer: around.viewer(),
+        spring_tuning,
+    };
+    // A share for each thread, small enough to even out characters of different cost.
+    let share = characters.len() / (rayon::current_num_threads() * 8) + 1;
+    let shared = &mut engine.shared;
+    characters
+        .par_iter_mut()
+        .with_min_len(share)
+        .for_each(|character| character.prepare(&tick, shared));
+    follow_graph_clips(shared, &mut characters, time.deterministic);
+    let evaluated: Vec<(EntityId, Evaluated)> = characters
+        .into_par_iter()
+        .with_min_len(share)
+        .map(|character| (character.entity, character.evaluate(&tick, shared)))
+        .collect();
+
+    let mut stats = StepStats::default();
+    for (entity, character) in evaluated {
+        stats.add(&character.stats);
+        for notify in character.notifies {
+            notifies.write(AnimationNotifyMessage {
+                source: entities.make_ref(entity),
+                ..notify
+            });
+        }
+    }
+    stats.duration_ms = started.elapsed().as_secs_f64() * 1000.0;
+    engine.last_step = stats;
+    if is_advancing {
+        state.steps_executed += 1;
+    }
+}
+
+impl StepStats {
+    fn add(&mut self, other: &Self) {
+        self.evaluated_entities += other.evaluated_entities;
+        self.throttled_entities += other.throttled_entities;
+        self.evaluated_joints += other.evaluated_joints;
+        self.spring_entities += other.spring_entities;
+        self.spring_joints += other.spring_joints;
+        self.spring_joints_over_budget += other.spring_joints_over_budget;
+    }
+}
+
+/// Keeps the clips of every graph in use loaded and drops those of the others.
+fn follow_graph_clips(shared: &mut Shared, characters: &mut [Character], wait: bool) {
+    for character in &mut *characters {
+        if let (Some(graph), Next::Evaluate { .. }) = (&character.graph, &character.next) {
+            shared.use_graph(graph, character.cache);
+        }
+    }
+    shared
+        .graph_clips
+        .retain(|(graph_use, _)| Arc::strong_count(graph_use) > 1);
+    let in_use: HashSet<*const GraphUse> = characters
+        .iter()
+        .filter(|character| {
+            character.graph.is_some() && matches!(character.next, Next::Evaluate { .. })
+        })
+        .filter_map(|character| character.cache.graph_use.as_ref().map(Arc::as_ptr))
+        .collect();
+    for (graph_use, clips) in &mut shared.graph_clips {
+        if in_use.contains(&Arc::as_ptr(graph_use)) {
+            let GraphUse { graph, bound } = &**graph_use;
+            clips.follow(graph, bound, &shared.assets, &shared.rigs, wait);
+        }
+    }
+}
+
+impl<'a> Character<'a> {
+    fn new(
+        (entity, mesh, run, mesh_run, cache, spring_run, parts): (
+            EntityId,
+            &'a SkinnedMesh,
+            &'a mut AnimatorRuntime,
+            &'a mut SkinnedMeshRuntime,
+            &'a mut AnimationCacheRuntime,
+            Option<&'a mut SpringBoneRuntime>,
+            <CharacterParts as plana_world::query::QueryData>::Item<'a>,
+        ),
+    ) -> Self {
+        let ((transform, animator, clip_player, graph_player, input), looks) = parts;
+        let (foot_run, look_at, hand_ik, expression, spring) = looks;
+        Self {
+            entity,
+            mesh,
+            run,
+            mesh_run,
+            cache,
+            spring_run,
+            transform,
+            animator,
+            clip_player: clip_player.filter(|_| animator.is_some()),
+            graph_player: graph_player.filter(|_| animator.is_some()),
+            input: input.unwrap_or(&STANDING),
+            foot_run,
+            look_at,
+            hand_ik,
+            expression,
+            spring,
+            corrects_pose: graph_player.is_some(),
+            graph: None,
+            leader: None,
+            needs_pose: false,
+            hosts_socket: false,
+            next: Next::Nothing,
+        }
+    }
+
+    fn look_around(
+        &mut self,
+        entities: &Entities,
+        around: &Surroundings,
+        required: &RequiredPoses,
+        assets: &AssetManager,
+    ) {
+        self.hosts_socket = required.socket_hosts.contains(&self.entity);
+        self.needs_pose = self.hosts_socket
+            || required.leaders.contains(&self.entity)
+            || around.is_shown(self.entity);
+        self.leader = around
+            .pose_leader(entities, assets, self.entity, self.mesh)
+            .map(|leader| entities.make_ref(leader));
+    }
+
+    fn prepare(&mut self, tick: &Tick, shared: &Shared) {
+        if !tick.time.is_paused() {
+            self.run.pending_root_motion = RootMotionDelta::default();
+        }
+        if !self.run.clock_started {
+            self.run.current_time_sec = self
+                .animator
+                .map_or(0.0, |animator| animator.start_time_sec);
+            self.run.clock_started = tick.time.has_time_moved();
+        }
+        self.warn_unknown_names(shared);
+        self.apply_requests(tick);
+
+        self.cache.leader = self.leader.take().unwrap_or_default();
+        if self.cache.leader.is_set() {
+            *self.mesh_run = SkinnedMeshRuntime {
+                shows_leader_pose: true,
+                ..SkinnedMeshRuntime::default()
+            };
+            return;
+        }
+        self.mesh_run.shows_leader_pose = false;
+        if !self.needs_pose {
+            return;
+        }
+        let Some(bound) = bind_skeleton(
+            self.mesh,
+            self.cache,
+            &shared.assets,
+            tick.time.deterministic,
+        ) else {
+            return;
+        };
+        self.mesh_run.avatar.clone_from(&bound.avatar);
+        if self.is_driven() {
+            self.run.current_time_sec = self.run.external_time_sec;
+            self.clip_player = None;
+            self.graph_player = None;
+            self.graph = None;
+        }
+        self.follow_spring_rig(&bound, &tick.spring_tuning);
+
+        self.mesh_run.looks_small = self.transform.is_some_and(|transform| {
+            (tick.viewer.as_ref()).is_some_and(|viewer| viewer.sees_small(transform, bound.size_m))
+        });
+        self.run.only_seen_small =
+            self.mesh_run.looks_small && !self.hosts_socket && self.can_wait();
+        self.next = self.take_evaluation_time(tick);
+    }
+
+    fn is_driven(&self) -> bool {
+        self.animator.is_some() && self.run.external_drive_applied
+    }
+
+    fn apply_requests(&mut self, tick: &Tick) {
+        let Some(animator) = self.animator else {
+            return;
+        };
+        let requests = &tick.requests;
+        let drive = requests.drives.get(&self.entity);
+        if let Some(drive) = drive {
+            self.run.external_clip_path.clone_from(&drive.clip_path);
+            self.run.external_time_sec = drive.time_sec;
+            if let Some(spring) = self.spring_run.as_mut().filter(|_| drive.cut) {
+                spring.simulation.reset();
+            }
+        }
+        // A paused tick keeps the last drive, so the frames drawn until the next tick show the same pose.
+        if tick.time.delta_sec > 0.0 || drive.is_some() {
+            self.run.external_drive_applied = drive.is_some();
+        }
+        let action = requests.actions.get(&self.entity).copied();
+        if let Some(state) = action.filter(|&state| self.can_play_action(state)) {
+            self.run.action_restart = state == self.run.action_state_name;
+            self.run.action_state_name = state;
+            self.run.action_in_air = self.input.posture == Posture::Jumping;
+        }
+        let upper = requests.upper_body_actions.get(&self.entity);
+        if let Some(upper) =
+            upper.filter(|upper| self.can_play_upper_body_action(upper.action_name))
+        {
+            self.run.upper_body_action_name = upper.action_name;
+            self.run.upper_body_action_weight = upper.weight;
+            self.run.upper_body_time_sec = 0.0;
+            self.run.active_upper_body_action = StringId::EMPTY;
+        }
+        self.run
+            .aim_at_state(animator, self.graph_player, self.input.posture);
+    }
+
+    fn can_play_action(&self, state: StringId) -> bool {
+        let Some(player) = self.graph_player else {
+            log::warn!(
+                "AnimationActionRequest '{}' ignored: the entity plays no animation graph",
+                state.text()
+            );
+            return false;
+        };
+        let is_known =
+            |graph: &Arc<AnimationGraph>| state.is_empty() || graph.states.contains_key(&state);
+        let can_play = self.graph.as_ref().is_none_or(is_known);
+        if !can_play {
+            log::warn!(
+                "AnimationActionRequest ignored: animation graph '{}' has no state '{}'",
+                player.graph.as_str(),
+                state.text()
+            );
+        }
+        can_play
+    }
+
+    fn has_upper_body_layer(&self, action: StringId) -> bool {
+        let is_known = |graph: &Arc<AnimationGraph>| graph.upper_body_layers.contains_key(&action);
+        action.is_empty() || is_clip_path(action) || self.graph.as_ref().is_some_and(is_known)
+    }
+
+    fn can_play_upper_body_action(&self, action: StringId) -> bool {
+        let can_play = self.has_upper_body_layer(action);
+        if !can_play {
+            log::warn!(
+                "AnimationUpperBodyActionRequest ignored: '{}' is neither a clip path nor an upper body layer of the \
+                 entity's animation graph",
+                action.text()
+            );
+        }
+        can_play
+    }
+
+    fn warn_unknown_names(&self, shared: &Shared) {
+        let graph_path = self.graph_player.map_or("", |player| player.graph.as_str());
+        let warn = |field: &str, name: StringId, wanted: &str| {
+            let name = name.text();
+            if shared.is_first_report(format!("{graph_path} {field} {name}")) {
+                log::warn!(
+                    "{field} '{name}' plays nothing: animation graph '{graph_path}' has no {wanted}"
+                );
+            }
+        };
+        if let (Some(player), Some(graph)) = (self.graph_player, &self.graph) {
+            let state = player.custom_state_name;
+            let is_known = state.is_empty() || graph.states.contains_key(&state);
+            if !is_known && !player.override_clip_path.is_set() {
+                warn("AnimationGraphPlayer CustomStateName", state, "such state");
+            }
+        }
+        if let Some(animator) = self.animator
+            && !self.has_upper_body_layer(animator.upper_body_action)
+        {
+            warn(
+                "Animator UpperBodyAction",
+                animator.upper_body_action,
+                "such upper body layer",
+            );
+        }
+    }
+
+    fn follow_spring_rig(&mut self, bound: &Arc<BoundSkeleton>, tuning: &SpringBoneTuning) {
+        let Some(run) = self.spring_run.as_mut() else {
+            return;
+        };
+        let springs = bound
+            .avatar
+            .as_ref()
+            .map(|avatar| &avatar.spring_bones)
+            .filter(|springs| !springs.springs.is_empty());
+        let is_enabled = tuning.enabled && self.spring.is_some_and(|spring| spring.enabled);
+        let Some(springs) = springs.filter(|_| is_enabled) else {
+            if run.simulation.initialized {
+                run.simulation.reset();
+            }
+            self.spring = None;
+            return;
+        };
+        let max_joints = tuning.max_joints_per_entity;
+        let known = self.cache.spring_rig.as_ref();
+        if known.is_some_and(|rig| Arc::ptr_eq(&rig.bound, bound) && rig.max_joints == max_joints) {
+            return;
+        }
+        let rig = SpringBoneRig::new(&bound.skeleton, springs, max_joints);
+        if rig.joints_over_budget > 0 {
+            log::warn!(
+                "SpringBone budget of {max_joints} joints per entity leaves {} swinging joints unsimulated; raise \
+                 MaxJointsPerEntity of the spring_bone tuning",
+                rig.joints_over_budget
+            );
+        }
+        self.cache.spring_rig = Some(BoundSpringRig {
+            rig,
+            bound: bound.clone(),
+            max_joints,
+        });
+    }
+
+    /// Only a pose that is just looked at may wait: root motion, actions and what hangs on a bone feed the game.
+    fn can_wait(&self) -> bool {
+        let run = &*self.run;
+        if self.mesh_run.model_matrices.is_empty()
+            || run.ragdoll_driven
+            || !run.upper_body_action_name.is_empty()
+        {
+            return false;
+        }
+        let state = self
+            .graph
+            .as_ref()
+            .and_then(|graph| graph.find_target_state(run));
+        let moves_entity = self
+            .clip_player
+            .is_some_and(|player| player.extract_root_motion)
+            || state.is_some_and(|(_, state)| state.extract_root_motion);
+        self.animator.is_none()
+            || (!moves_entity
+                && !matches!(run.target_state, Posture::CustomState | Posture::Ragdoll))
+    }
+
+    /// The time of a skipped tick is added to the next evaluation.
+    fn take_evaluation_time(&mut self, tick: &Tick) -> Next {
+        let delta_sec = tick.time.delta_sec;
+        if delta_sec <= 0.0 {
+            return Next::Evaluate {
+                since_last_sec: delta_sec,
+            };
+        }
+        self.run.accumulated_throttle_sec += delta_sec;
+        let turn = u64::from(self.entity.index) + tick.state.steps_executed;
+        if self.run.only_seen_small && !turn.is_multiple_of(2) {
+            return Next::Throttle;
+        }
+        Next::Evaluate {
+            since_last_sec: std::mem::take(&mut self.run.accumulated_throttle_sec),
+        }
+    }
+
+    fn evaluate(mut self, tick: &Tick, shared: &Shared) -> Evaluated {
+        let mut result = Evaluated::default();
+        let since_last_evaluation_sec = match self.next {
+            Next::Nothing => return result,
+            Next::Throttle => {
+                result.stats.throttled_entities = 1;
+                return result;
+            }
+            Next::Evaluate { since_last_sec } => since_last_sec,
+        };
+        let Some(bound) = self.cache.bound.clone() else {
+            return result;
+        };
+        let graph_use = self.cache.graph_use.clone();
+        let animated = self.play(&bound, graph_use.as_ref(), shared, tick.time.deterministic);
+        let spring = match (self.spring, self.spring_run, &self.cache.spring_rig) {
+            (Some(component), Some(run), Some(rig)) => {
+                result.stats.spring_entities = 1;
+                result.stats.spring_joints = rig.rig.sim_joints.len();
+                result.stats.spring_joints_over_budget = rig.rig.joints_over_budget;
+                (!rig.rig.sim_joints.is_empty()).then_some(SwingingBones {
+                    component,
+                    run,
+                    tuning: &tick.spring_tuning,
+                    tick_sec: tick.time.delta_sec,
+                    sim_time_sec: tick.state.sim_time_sec,
+                })
+            }
+            _ => None,
+        };
+        let mut item = WorkItem {
+            entity: self.entity,
+            since_last_evaluation_sec,
+            held_by_tools: tick.time.is_paused_by_tools(),
+            bound,
+            external_drive: self.animator.is_some() && self.run.external_drive_applied,
+            corrects_pose: self.corrects_pose,
+            cache: self.cache,
+            run: self.run,
+            mesh_run: self.mesh_run,
+            animated,
+            foot_run: self.foot_run,
+            input: self.input,
+            look_at: self.look_at,
+            hand_ik: self.hand_ik,
+            expression: self.expression,
+            place: self
+                .transform
+                .map_or_else(EntityPlace::default, |transform| {
+                    EntityPlace::new(transform, self.input.ground_travel_m)
+                }),
+            spring,
+            root_offset: None,
+            notifies: Vec::new(),
+            hold_ragdoll_pose: false,
+            animated_pose: false,
+            matrices_current: false,
+            playback_delta_sec: 0.0,
+            previous_time_sec: 0.0,
+        };
+        let thread = rayon::current_thread_index().map_or(0, |index| index + 1);
+        let scratches = &shared.scratches;
+        let mut scratch = scratches[thread % scratches.len()]
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        evaluate(&mut item, &mut scratch);
+
+        result.stats.evaluated_entities = 1;
+        result.stats.evaluated_joints = item.mesh_run.skinning_matrices.matrices().len();
+        result.notifies = item.notifies;
+        result
+    }
+
+    /// What the character plays now, with every clip that is loaded.
+    fn play<'t>(
+        &mut self,
+        bound: &BoundSkeleton,
+        graph_use: Option<&'t Arc<GraphUse>>,
+        shared: &'t Shared,
+        wait: bool,
+    ) -> Option<Animated<'t>> {
+        static LOOPING_OVERRIDE: StateClip = {
+            let mut state = StateClip::DEFAULT;
+            state.looping = true;
+            state
+        };
+        static NO_LAYER: UpperBodyLayer = UpperBodyLayer::DEFAULT;
+        let animator = self.animator?;
+        let (assets, rigs) = (&shared.assets, &shared.rigs);
+        let cache = &mut *self.cache;
+        let run = &*self.run;
+
+        let graph = graph_use.filter(|_| self.graph.is_some());
+        let graph_clips =
+            graph.and_then(|graph_use| Some((graph_use, shared.clips_of(graph_use)?)));
+        let mut upper_layer = UpperLayer {
+            settings: &NO_LAYER,
+            clip: ClipRef::default(),
+        };
+        let action = run.target_upper_body_action;
+        if !action.is_empty() && run.target_upper_body_weight > 1e-3 {
+            let of_graph = graph_clips.and_then(|(graph_use, clips)| {
+                let settings = graph_use.graph.upper_body_layers.get(&action)?;
+                Some((settings, clips.upper_body.get(&action)?))
+            });
+            if let Some((settings, clip)) = of_graph {
+                upper_layer.settings = settings;
+                upper_layer.clip = clip.clone();
+            } else if is_clip_path(action) {
+                let slot = &mut cache.upper_body_clip;
+                upper_layer.clip = slot.resolve(action.text(), bound, assets, rigs, wait);
+            }
+        }
+
+        if run.external_drive_applied {
+            let path = run.external_clip_path.as_str();
+            let clip = cache.player_clip.resolve(path, bound, assets, rigs, wait);
+            return Some(Animated {
+                animator: Animator {
+                    playing: false,
+                    ..animator.clone()
+                },
+                player: Player::Clip(PlayedClip {
+                    clip,
+                    looping: false,
+                    extract_root_motion: false,
+                }),
+                upper_layer,
+            });
+        }
+        let player = if let Some(player) = self.clip_player {
+            let path = player.clip_asset_path.as_str();
+            Player::Clip(PlayedClip {
+                clip: cache.player_clip.resolve(path, bound, assets, rigs, wait),
+                looping: player.looping,
+                extract_root_motion: player.extract_root_motion,
+            })
+        } else if let (Some(player), Some((graph_use, clips))) = (self.graph_player, graph_clips) {
+            let graph = &*graph_use.graph;
+            let mut played = PlayedGraph::new(graph, clips, run);
+            let path = &player.override_clip_path;
+            if run.target_state == Posture::CustomState
+                && path.is_set()
+                && graph.find_target_state(run).is_none()
+            {
+                played.state = &LOOPING_OVERRIDE;
+                let slot = &mut cache.override_clip;
+                played.state_clip = slot.resolve(path.as_str(), bound, assets, rigs, wait);
+            }
+            Player::Graph(played)
+        } else {
+            Player::None
+        };
+        Some(Animated {
+            animator: animator.clone(),
+            player,
+            upper_layer,
+        })
+    }
+}
+
+fn is_clip_path(upper_body_action: StringId) -> bool {
+    upper_body_action.text().contains('/')
+}
+
+impl EntityPlace {
+    fn new(transform: &Transform, ground_travel_m: DVec3) -> Self {
+        let WorldPosition { x, y, z } = transform.position;
+        Self {
+            position: transform.position,
+            position_on_ground: WorldPosition::new(
+                x - ground_travel_m.x,
+                y - ground_travel_m.y,
+                z - ground_travel_m.z,
+            ),
+            rotation: transform.rotation,
+            scale: transform.scale,
+            teleport_serial: transform.teleport_serial,
+        }
+    }
+}
+
+/// None while the skeleton is not there to pose.
+fn bind_skeleton(
+    mesh: &SkinnedMesh,
+    cache: &mut AnimationCacheRuntime,
+    assets: &AssetManager,
+    wait: bool,
+) -> Option<Arc<BoundSkeleton>> {
+    let skeleton = follow_skeleton(mesh, cache, assets, wait)?;
+    let path = if mesh.avatar_asset_path.is_set() {
+        mesh.avatar_asset_path.as_str()
+    } else {
+        mesh.skeleton_asset_path.as_str()
+    };
+    let known = cache
+        .bound
+        .as_ref()
+        .filter(|bound| Arc::ptr_eq(&bound.skeleton, &skeleton) && bound.avatar_path == path);
+    if let Some(known) = known.filter(|bound| bound.avatar.is_some()) {
+        return Some(known.clone());
+    }
+    let avatar = assets.find_or_load_avatar(path);
+    if let Some(known) = known.filter(|_| avatar.is_none()) {
+        return Some(known.clone());
+    }
+    let bound = Arc::new(BoundSkeleton::new(skeleton, path, avatar));
+    cache.root_yaw_base = None;
+    cache.bound = Some(bound.clone());
+    Some(bound)
+}
+
+/// None while it loads or when it has no joints.
+pub(crate) fn follow_skeleton(
+    mesh: &SkinnedMesh,
+    cache: &mut AnimationCacheRuntime,
+    assets: &AssetManager,
+    wait: bool,
+) -> Option<Arc<Skeleton>> {
+    let path = &mesh.skeleton_asset_path;
+    if !path.is_set() {
+        return None;
+    }
+    let skeleton = cache.skeleton.follow(assets, path.as_str(), wait)?;
+    (!skeleton.joints.is_empty()).then(|| skeleton.clone())
+}

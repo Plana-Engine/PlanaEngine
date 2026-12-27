@@ -1,25 +1,18 @@
+import Fullscreen;
 import GpuTypes;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];
+struct BloomBindings {
+    SamplerState LinearClamp;
+    Texture2D Source;
+    StructuredBuffer<float> Exposure;
+    Texture2D Add;
+};
+[[vk::binding(0, 3)]] ParameterBlock<BloomBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<BloomPushConstants> Push;
 
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
-
 float3 SampleSource(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.SourceTextureBindless)].SampleLevel(Uv, 0.0).rgb;
+    return Pass.Source.SampleLevel(Pass.LinearClamp, Uv, 0.0).rgb;
 }
 
 float3 KawaseDownsample(float2 Uv) {
@@ -46,29 +39,23 @@ float3 KawaseUpsample(float2 Uv) {
 }
 
 [shader("fragment")]
-float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
-    if (Push.Step == BloomStep::Prefilter) {
-        float3 Color = min(KawaseDownsample(Input.Uv), float3(64.0, 64.0, 64.0));
-        float Exposure = 1.0;
-        if (Push.ExposureBufferBindless != 0xFFFFFFFFu) {
-            Exposure = ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
-        }
-        float Brightness = max(Color.r, max(Color.g, Color.b)) * Exposure;
-        float Knee = max(Push.Threshold * Push.SoftKnee, 1e-4);
-        float Soft = clamp(Brightness - Push.Threshold + Knee, 0.0, 2.0 * Knee);
-        Soft = Soft * Soft / (4.0 * Knee);
-        float Contribution = max(Soft, Brightness - Push.Threshold) / max(Brightness, 1e-4);
-        return float4(Color * saturate(Contribution), 1.0);
-    }
-    if (Push.Step == BloomStep::Downsample) {
-        return float4(KawaseDownsample(Input.Uv), 1.0);
-    }
+float4 PrefilterMain(FullscreenOutput Input) : SV_Target0 {
+    float3 Color = min(KawaseDownsample(Input.Uv), float3(64.0, 64.0, 64.0));
+    float Brightness = max(Color.r, max(Color.g, Color.b)) * Pass.Exposure[0];
+    float Knee = max(Push.Threshold * Push.SoftKnee, 1e-4);
+    float Soft = clamp(Brightness - Push.Threshold + Knee, 0.0, 2.0 * Knee);
+    Soft = Soft * Soft / (4.0 * Knee);
+    float Contribution = max(Soft, Brightness - Push.Threshold) / max(Brightness, 1e-4);
+    return float4(Color * saturate(Contribution), 1.0);
+}
 
+[shader("fragment")]
+float4 DownsampleMain(FullscreenOutput Input) : SV_Target0 {
+    return float4(KawaseDownsample(Input.Uv), 1.0);
+}
+
+[shader("fragment")]
+float4 UpsampleMain(FullscreenOutput Input) : SV_Target0 {
     float3 Up = KawaseUpsample(Input.Uv) * Push.Scatter;
-    if (Push.AddTextureBindless != 0xFFFFFFFFu) {
-        Up += BindlessTextures[NonUniformResourceIndex(Push.AddTextureBindless)]
-                  .SampleLevel(Input.Uv, 0.0)
-                  .rgb;
-    }
-    return float4(Up, 1.0);
+    return float4(Up + Pass.Add.SampleLevel(Pass.LinearClamp, Input.Uv, 0.0).rgb, 1.0);
 }

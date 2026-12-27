@@ -2,11 +2,11 @@
 
 use std::rc::Rc;
 
+use crate::navigation::components::{NavigationAgentRuntime, NavigationAgentStatus};
 use log::warn;
 use plana_core::asset_path::BehaviorPath;
 use plana_core::error::Result;
 use plana_core::string_id::StringId;
-use plana_navigation::components::{NavigationAgentRuntime, NavigationAgentStatus};
 use plana_platform::files::Files;
 use plana_platform::json_library::JsonLibrary;
 use plana_world::entity::{EntityId, EntityRef};
@@ -14,20 +14,20 @@ use plana_world::query::Query;
 use plana_world::time::FixedTime;
 use plana_world::world::params::{Res, SrvMut, Steering, Taker};
 use plana_world::world::{Entities, Request, Service};
-use plana_world::{Component, NamedEnum, Reflect};
+use plana_world::{Component, Reflect};
 
 use crate::AiKey;
 use crate::perception::PerceptionRuntime;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, NamedEnum)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BehaviorCondition {
     SeesTarget,
-    NotSeenFor,
+    NotSeenFor { after_sec: f32 },
     HearsNoise,
     Arrived,
     Unreachable,
-    TimeInState,
-    Event,
+    TimeInState { after_sec: f32 },
+    Event(StringId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,8 +35,6 @@ pub struct BehaviorTransition {
     pub from: StringId,
     pub to: StringId,
     pub when: BehaviorCondition,
-    pub after_sec: f32,
-    pub event: StringId,
 }
 
 /// A `.behavior.json` file. Of the transitions that hold, the first is taken.
@@ -133,18 +131,19 @@ impl Situation<'_> {
         elapsed_sec >= after_sec - 0.5 * self.delta_sec
     }
 
-    fn fulfills(&self, transition: &BehaviorTransition, behavior: &BehaviorRuntime) -> bool {
-        let after_sec = transition.after_sec;
-        match transition.when {
+    fn fulfills(&self, condition: BehaviorCondition, behavior: &BehaviorRuntime) -> bool {
+        match condition {
             BehaviorCondition::SeesTarget => self.sees_target(),
-            BehaviorCondition::NotSeenFor => {
+            BehaviorCondition::NotSeenFor { after_sec } => {
                 behavior.since_seen_sec > 0.0 && self.has_lasted(behavior.since_seen_sec, after_sec)
             }
             BehaviorCondition::HearsNoise => self.hears_noise(),
             BehaviorCondition::Arrived => self.walk_is(NavigationAgentStatus::Arrived),
             BehaviorCondition::Unreachable => self.walk_is(NavigationAgentStatus::Unreachable),
-            BehaviorCondition::TimeInState => self.has_lasted(behavior.state_sec, after_sec),
-            BehaviorCondition::Event => self.events.contains(&transition.event),
+            BehaviorCondition::TimeInState { after_sec } => {
+                self.has_lasted(behavior.state_sec, after_sec)
+            }
+            BehaviorCondition::Event(event) => self.events.contains(&event),
         }
     }
 }
@@ -200,7 +199,7 @@ pub(crate) fn run_behaviors(
             behavior.since_seen_sec += time.delta_sec;
         }
         let taken = machine.transitions.iter().find(|transition| {
-            transition.from == behavior.state && situation.fulfills(transition, behavior)
+            transition.from == behavior.state && situation.fulfills(transition.when, behavior)
         });
         if let Some(transition) = taken {
             behavior.state = transition.to;

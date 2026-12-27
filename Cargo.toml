@@ -1,7 +1,39 @@
 [workspace]
 resolver = "3"
-members = ["engine/ai", "engine/asset", "engine/core", "engine/core/derive", "engine/navigation", "engine/physics", "engine/platform", "engine/world", "tools/compare", "tools/cooker"]
+members = [
+    "engine/ai",
+    "engine/anim",
+    "engine/asset",
+    "engine/audio",
+    "engine/core",
+    "engine/core/derive",
+    "engine/engine_library",
+    "engine/gameplay",
+    "engine/launch",
+    "engine/net",
+    "engine/particles",
+    "engine/physics",
+    "engine/platform",
+    "engine/render",
+    "engine/render_extract",
+    "engine/rhi",
+    "engine/runtime",
+    "engine/ui",
+    "engine/water",
+    "engine/world",
+    "games/*",
+    "tools/agent",
+    "tools/compare",
+    "tools/cli",
+    "tools/cooker",
+    "tools/editor",
+    "tools/launcher",
+    "tools/playtest",
+    "tests/repository",
+]
 exclude = ["trials"]
+# What `cargo build` makes: all that a person needs to play the games and to edit them.
+default-members = ["games/*", "tools/cli", "tools/cooker"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,23 +42,53 @@ rust-version = "1.101"
 publish = false
 
 [workspace.dependencies]
+plana_agent = { path = "tools/agent" }
+plana_ai = { path = "engine/ai" }
+plana_anim = { path = "engine/anim" }
 plana_asset = { path = "engine/asset" }
+plana_audio = { path = "engine/audio" }
 plana_core = { path = "engine/core" }
+plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }
-plana_navigation = { path = "engine/navigation" }
+plana_editor = { path = "tools/editor" }
+plana_engine_library = { path = "engine/engine_library" }
+plana_gameplay = { path = "engine/gameplay" }
+plana_launch = { path = "engine/launch" }
+plana_net = { path = "engine/net" }
+plana_particles = { path = "engine/particles" }
 plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
+plana_playtest = { path = "tools/playtest" }
+plana_render = { path = "engine/render" }
+plana_rhi = { path = "engine/rhi" }
+plana_render_extract = { path = "engine/render_extract" }
+plana_runtime = { path = "engine/runtime" }
+plana_ui = { path = "engine/ui" }
+plana_water = { path = "engine/water" }
 plana_world = { path = "engine/world" }
 
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
+half = { version = "2", features = ["bytemuck"] }
+clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "suggestions", "usage", "wrap_help"] }
+libloading = "0.8"
+# Without SIMD its types have no padding, and every system rounds alike.
+glam = { version = "0.33", features = ["bytemuck", "scalar-math"] }
 log = "0.4"
 memchr = "2"
 rayon = "1"
+tempfile = "3"
+# Vulkan only: the shaders are SPIR-V, made by Slang.
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan"] }
 
 # Every arithmetic overflow stops the program instead of giving a wrong number.
 [profile.release]
 overflow-checks = true
 debug = "line-tables-only"
+
+# What players get.
+[profile.shipping]
+inherits = "release"
+lto = "thin"
 
 [profile.dev]
 opt-level = 1

@@ -10,7 +10,7 @@ use crate::{ContentFolder, assert_fails};
 
 fn cook(folder: &ContentFolder, name: &str, text: &str, key: &str) -> Result<MaterialCookSummary> {
     let file = folder.write(name, text);
-    cook_material_file(&file, &folder.cooked(), key, false)
+    cook_material_file(&file, &folder.cooked(), Some(key), false)
 }
 
 #[test]
@@ -43,7 +43,10 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
     };
     let summary = cook_cyan();
     assert_eq!(summary.key, "engine://materials/neon_cyan");
-    assert_eq!(summary.custom_shader, "game://shaders/NeonBlock.slang");
+    assert_eq!(
+        summary.custom_shader.as_deref(),
+        Some("game://shaders/NeonBlock.slang")
+    );
     assert!(!summary.file.skipped_up_to_date);
     assert!(cook_cyan().file.skipped_up_to_date);
 
@@ -56,10 +59,13 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
     assert_eq!(cyan.record.double_sided, 1);
     assert_eq!(cyan.record.shading_model, ShadingModel::LitPbr);
     assert_eq!(
-        cyan.textures[TextureSlot::Albedo],
-        "game://textures/crystal"
+        cyan.textures[TextureSlot::Albedo].as_deref(),
+        Some("game://textures/crystal")
     );
-    assert_eq!(cyan.custom_shader, "game://shaders/NeonBlock.slang");
+    assert_eq!(
+        cyan.custom_shader.as_deref(),
+        Some("game://shaders/NeonBlock.slang")
+    );
 
     // A game's own file of the same name is not the engine's.
     folder.write(
@@ -73,8 +79,8 @@ fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
         "game://materials/neon_game",
     );
     assert_eq!(
-        of_game.unwrap().custom_shader,
-        "game://shaders/NeonBlock.slang"
+        of_game.unwrap().custom_shader.as_deref(),
+        Some("game://shaders/NeonBlock.slang")
     );
 }
 
@@ -96,7 +102,7 @@ fn every_texture_slot_of_a_material_file_reaches_the_material() {
     .unwrap();
     let material = folder.load::<Material>(key);
     for &(name, slot) in TextureSlot::ALL {
-        assert_eq!(material.textures[slot], path_of(name));
+        assert_eq!(material.textures[slot], Some(path_of(name)));
     }
 }
 
@@ -128,10 +134,13 @@ fn a_bad_material_file_says_what_is_wrong() {
             "Cannot open",
         ),
     ] {
-        assert_fails(cook(&folder, "bad.material.json", text, ""), expected);
+        assert_fails(
+            cook(&folder, "bad.material.json", text, "engine://bad"),
+            expected,
+        );
     }
     let missing = folder.path("missing.material.json");
-    assert!(cook_material_file(&missing, &folder.cooked(), "", false).is_err());
+    assert!(cook_material_file(&missing, &folder.cooked(), None, false).is_err());
 
     let mask = r#"{"AlphaMode": "Mask", "AlbedoTexture": "", "CustomShader": ""}"#;
     let name = "mask.material.json";
@@ -139,7 +148,7 @@ fn a_bad_material_file_says_what_is_wrong() {
         cook(&folder, name, mask, "materials/no_root"),
         "content root",
     );
-    cook(&folder, name, mask, "").unwrap();
+    cook(&folder, name, mask, "engine://mask").unwrap();
 }
 
 #[test]

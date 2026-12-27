@@ -22,7 +22,7 @@ fn low_bits(value: u64, count: u32) -> u64 {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BitWriter {
     bytes: Vec<u8>,
     bit_count: usize,
@@ -326,7 +326,7 @@ impl Packed for Quat {
         }
         parts[largest] = f64::max(rest, 0.0).sqrt();
         let [w, x, y, z] = parts.map(|part| part as f32);
-        Some(Self::wxyz(w, x, y, z).normalize())
+        Some(Quat::from_xyzw(x, y, z, w).normalize())
     }
 }
 

@@ -98,6 +98,28 @@ impl SpawnOptions {
             ..Self::default()
         }
     }
+    /// Placed relative to the parent, which takes it along when it moves or despawns.
+    pub fn under(parent: EntityRef) -> Self {
+        Self {
+            parent,
+            ..Self::default()
+        }
+    }
+    #[must_use]
+    pub fn with_rotation(mut self, rotation: Quat) -> Self {
+        self.rotation = Some(rotation);
+        self
+    }
+    #[must_use]
+    pub fn with_scale(mut self, scale: Vec3) -> Self {
+        self.scale = Some(scale);
+        self
+    }
+    #[must_use]
+    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
     #[must_use]
     pub fn with_root<T: Component<Key = Open>>(mut self, component: T) -> Self {
         self.root_setters
@@ -130,7 +152,7 @@ pub fn is_instance_root_component(component: &str) -> bool {
 pub(crate) fn erase_placement(transform: &mut Json) {
     ["Position", "Rotation", "Scale"]
         .iter()
-        .for_each(|key| transform.erase(key));
+        .for_each(|key| transform.remove(key));
 }
 
 pub(crate) fn take_scene_references(components: &mut Json) -> Json {
@@ -272,7 +294,7 @@ impl World {
     }
 
     /// Refuses root components that a live instance of the prefab cannot take because it has a parent.
-    pub(crate) fn check_instances_can_hold(
+    pub fn check_instances_can_hold(
         &self,
         prefab: &PrefabPath,
         root_components: &Json,
@@ -310,8 +332,8 @@ impl World {
         }
         let mut entities = template.instance_entities(self, root_uuid);
         let root_components = &mut entities[0].components;
-        root_components.erase("ChildOf");
-        if let Some(transform) = root_components.find_mut("Transform") {
+        root_components.remove("ChildOf");
+        if let Some(transform) = root_components.get_mut("Transform") {
             erase_placement(transform);
         }
         let context = format!("prefab '{}'", path.as_str());

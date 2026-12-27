@@ -1,0 +1,365 @@
+use std::array;
+
+use plana_core::math::{Mat4, Vec2, Vec3, wrap_signed_rad, yaw_rad_of_xz};
+
+use super::database::{Activity, DatabaseFrame, MotionDatabase, Track, normalized};
+use super::root::MotionRoot;
+use super::trajectory::Trajectory;
+use super::{FEATURE_COUNT, Features, feature};
+
+/// The pose on screen, for a search without a clip that plays.
+#[derive(Clone, Copy, Debug)]
+pub struct ShownPose {
+    pub hips_model: Mat4,
+    /// None: the hips tell where the body faces.
+    pub facing_yaw_rad: Option<f32>,
+    /// Left, right.
+    pub feet_m: [Vec3; 2],
+    pub previous_hips_m: Vec3,
+    pub previous_feet_m: [Vec3; 2],
+    pub delta_sec: f32,
+}
+
+/// Where the player asks to go, seen from the character. No speed asks to stand.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Goal {
+    pub turn_rad: f32,
+    /// The character goes this way while it faces `turn_rad`. None: it faces its way.
+    pub travel_rad: Option<f32>,
+    pub speed_mps: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ArrivalRules {
+    /// Cost of a frame whose clip never gets to the goal; 0 turns arrival off.
+    pub miss_cost: f32,
+    /// Cost of each degree that the capsule must turn by itself because the clip turns too little or too much.
+    pub steer_cost_per_deg: f32,
+    /// How much better another clip must be to replace one that still gets to the goal.
+    pub leave_cost: f32,
+    pub max_turn_error_deg: f32,
+    pub min_speed_ratio: f32,
+    pub max_speed_ratio: f32,
+}
+
+impl Default for ArrivalRules {
+    fn default() -> Self {
+        Self {
+            miss_cost: 0.0,
+            steer_cost_per_deg: 0.0,
+            leave_cost: 50.0,
+            max_turn_error_deg: 40.0,
+            min_speed_ratio: 0.55,
+            max_speed_ratio: 1.25,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Arrival {
+    pub after_sec: f32,
+    pub turn_left_rad: f32,
+    /// How far the clip's way is off the asked one, once the character faces as asked.
+    pub travel_left_rad: f32,
+}
+
+/// What a frame should be like besides its pose and its way.
+#[derive(Clone, Debug, Default)]
+pub struct GaitQuery {
+    pub running: Option<bool>,
+    pub mismatch_cost: f32,
+    pub run_speed_mps: f32,
+    pub flight_also_runs: bool,
+    pub min_remaining_sec: f32,
+    pub activity: Option<Activity>,
+    pub activity_mismatch_cost: f32,
+    pub goal: Option<Goal>,
+    pub arrival: ArrivalRules,
+    /// One for each source clip, or empty.
+    pub sources: Vec<SourceRule>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SourceRule {
+    /// Added to the cost of its frames.
+    pub cost: f32,
+    /// The search passes it by.
+    pub is_left_out: bool,
+}
+
+impl GaitQuery {
+    fn rule_of(&self, source: usize) -> SourceRule {
+        self.sources.get(source).copied().unwrap_or_default()
+    }
+}
+
+/// The part of a clip that a search leaves out.
+#[derive(Clone, Copy, Debug)]
+pub struct SearchExclusion {
+    pub clip: usize,
+    pub time_sec: f32,
+    pub window_sec: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SearchResult {
+    pub frame: usize,
+    pub cost: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CostBreakdown {
+    pub foot_position: f32,
+    pub foot_velocity: f32,
+    pub hips_velocity: f32,
+    pub trajectory_position: f32,
+    pub trajectory_direction: f32,
+    pub past_trajectory_position: f32,
+    pub past_trajectory_direction: f32,
+    pub gait_mismatch: f32,
+    pub clip_choice: f32,
+}
+
+impl CostBreakdown {
+    pub fn total(&self) -> f32 {
+        self.foot_position
+            + self.foot_velocity
+            + self.hips_velocity
+            + self.trajectory_position
+            + self.trajectory_direction
+            + self.past_trajectory_position
+            + self.past_trajectory_direction
+            + self.gait_mismatch
+            + self.clip_choice
+    }
+}
+
+impl MotionDatabase {
+    /// What to search for: the pose of the frame that plays, or else the shown one, and the way to go.
+    pub fn query(
+        &self,
+        current_frame: Option<usize>,
+        shown: Option<&ShownPose>,
+        trajectory: &Trajectory,
+    ) -> Features {
+        let mut query = [0.0; FEATURE_COUNT];
+        if let Some(row) = current_frame.and_then(|frame| self.features.get(frame)) {
+            query = *row;
+        } else if let Some(shown) = shown.filter(|shown| shown.delta_sec > 0.0) {
+            let pose = self.pose_features(shown);
+            query[..feature::TRAJECTORY_POSITION]
+                .copy_from_slice(&pose[..feature::TRAJECTORY_POSITION]);
+        }
+        let mut write = |at: usize, points: &[Vec2; 3]| {
+            for (point, value) in points.iter().enumerate() {
+                for (axis, value) in [value.x, value.y].into_iter().enumerate() {
+                    let column = at + point * 2 + axis;
+                    query[column] = (value - self.offset[column]) / self.scale[column];
+                }
+            }
+        };
+        write(feature::TRAJECTORY_POSITION, &trajectory.future.positions_m);
+        write(feature::TRAJECTORY_DIRECTION, &trajectory.future.directions);
+        if let Some(past) = &trajectory.past {
+            write(feature::PAST_POSITION, &past.positions_m);
+            write(feature::PAST_DIRECTION, &past.directions);
+        }
+        query
+    }
+
+    fn pose_features(&self, shown: &ShownPose) -> Features {
+        let mut root = MotionRoot::of_hips(&shown.hips_model, self.hips_bind_rotation);
+        root.yaw_rad = shown.facing_yaw_rad.unwrap_or(root.yaw_rad);
+        let track = Track {
+            hips: vec![shown.previous_hips_m, shown.hips_model.w_axis.truncate()],
+            feet: array::from_fn(|foot| vec![shown.previous_feet_m[foot], shown.feet_m[foot]]),
+            roots: vec![root, root],
+        };
+        let features = track.features(1, 1.0 / shown.delta_sec, 1.0);
+        normalized(&features, &self.offset, &self.scale)
+    }
+
+    /// When the clip moves as the goal asks; nothing when it never does.
+    pub fn find_arrival(
+        &self,
+        clip: usize,
+        time_sec: f32,
+        goal: &Goal,
+        rules: &ArrivalRules,
+    ) -> Option<Arrival> {
+        const FIRST_SEC: f32 = 0.5;
+        const STEP_SEC: f32 = 0.1;
+        const STEPS: u8 = 20;
+        const MEASURED_SEC: f32 = 0.3;
+        const STANDING_MPS: f32 = 0.15;
+        const STEADY_TURN_RAD: f32 = 0.25;
+        let clip = self.clips[clip];
+        let scale = clip.variant.playback_scale;
+        let end_sec = self.duration_sec(clip.source);
+        let start_yaw_rad = self.root_at(clip.source, time_sec).yaw_rad;
+        let max_turn_error_rad = rules.max_turn_error_deg.to_radians();
+        let turn_left_at =
+            |root: &MotionRoot| wrap_signed_rad(goal.turn_rad - (root.yaw_rad - start_yaw_rad));
+        let stands = goal.speed_mps <= 0.0;
+        for step in 0..STEPS {
+            let after_sec = FIRST_SEC + f32::from(step) * STEP_SEC;
+            let from_sec = time_sec + after_sec * scale;
+            let to_sec = from_sec + MEASURED_SEC * scale;
+            if to_sec > end_sec {
+                return None;
+            }
+            let from = self.root_at(clip.source, from_sec);
+            if turn_left_at(&from).abs() >= max_turn_error_rad {
+                continue;
+            }
+            let to = self.root_at(clip.source, to_sec);
+            let travel_m = to.position_m - from.position_m;
+            let speed_mps =
+                travel_m.x.hypot(travel_m.z) * clip.variant.stride_scale() / MEASURED_SEC;
+            let moves_as_asked = if stands {
+                speed_mps < STANDING_MPS
+            } else {
+                speed_mps > rules.min_speed_ratio * goal.speed_mps
+                    && speed_mps < rules.max_speed_ratio * goal.speed_mps
+                    && wrap_signed_rad(to.yaw_rad - from.yaw_rad).abs() < STEADY_TURN_RAD
+            };
+            let travel_left_rad = match goal.travel_rad {
+                Some(travel_rad) if !stands => {
+                    let way = yaw_rad_of_xz(Vec2::new(travel_m.x, travel_m.z)) - to.yaw_rad;
+                    wrap_signed_rad(travel_rad - goal.turn_rad - way)
+                }
+                _ => 0.0,
+            };
+            if moves_as_asked && travel_left_rad.abs() < max_turn_error_rad {
+                return Some(Arrival {
+                    after_sec,
+                    turn_left_rad: if stands && goal.travel_rad.is_none() {
+                        0.0
+                    } else {
+                        turn_left_at(&to)
+                    },
+                    travel_left_rad,
+                });
+            }
+        }
+        None
+    }
+
+    fn clip_choice_cost(&self, frame: &DatabaseFrame, gait: &GaitQuery) -> f32 {
+        let source = self.clips[frame.clip].source;
+        let own_cost = gait.rule_of(source).cost;
+        let Some(goal) = &gait.goal else {
+            return own_cost;
+        };
+        let arrival = self.find_arrival(frame.clip, frame.time_sec, goal, &gait.arrival);
+        own_cost
+            + arrival.map_or(gait.arrival.miss_cost, |arrival| {
+                let left_rad = arrival.turn_left_rad.abs() + arrival.travel_left_rad.abs();
+                gait.arrival.steer_cost_per_deg * left_rad.to_degrees()
+            })
+    }
+
+    /// Infinite for a frame that is not there.
+    pub fn frame_cost(&self, query: &Features, frame: usize, gait: &GaitQuery) -> f32 {
+        self.frames.get(frame).map_or(f32::INFINITY, |described| {
+            let start = gait_cost(described, gait);
+            distance_from(start, query, &self.features[frame], f32::INFINITY)
+                + self.clip_choice_cost(described, gait)
+        })
+    }
+
+    pub fn cost_breakdown(
+        &self,
+        query: &Features,
+        frame: usize,
+        gait: &GaitQuery,
+    ) -> Option<CostBreakdown> {
+        let described = self.frames.get(frame)?;
+        let row = &self.features[frame];
+        let between = |begin: usize, end: usize| {
+            distance_from(0.0, &query[begin..end], &row[begin..end], f32::INFINITY)
+        };
+        Some(CostBreakdown {
+            foot_position: between(feature::FOOT_POSITION, feature::FOOT_VELOCITY),
+            foot_velocity: between(feature::FOOT_VELOCITY, feature::HIPS_VELOCITY),
+            hips_velocity: between(feature::HIPS_VELOCITY, feature::TRAJECTORY_POSITION),
+            trajectory_position: between(
+                feature::TRAJECTORY_POSITION,
+                feature::TRAJECTORY_DIRECTION,
+            ),
+            trajectory_direction: between(feature::TRAJECTORY_DIRECTION, feature::PAST_POSITION),
+            past_trajectory_position: between(feature::PAST_POSITION, feature::PAST_DIRECTION),
+            past_trajectory_direction: between(feature::PAST_DIRECTION, FEATURE_COUNT),
+            gait_mismatch: gait_cost(described, gait),
+            clip_choice: self.clip_choice_cost(described, gait),
+        })
+    }
+
+    /// The frame that costs least; the first of those that cost the same.
+    pub fn search(
+        &self,
+        query: &Features,
+        exclusion: Option<SearchExclusion>,
+        gait: &GaitQuery,
+    ) -> Option<SearchResult> {
+        const TIE_COST_RATIO: f32 = 1.0e-4;
+        let is_left_out = |frame: &DatabaseFrame| {
+            let source = self.clips[frame.clip].source;
+            exclusion.is_some_and(|left_out| {
+                left_out.clip == frame.clip
+                    && (frame.time_sec - left_out.time_sec).abs() <= left_out.window_sec
+            }) || (gait.min_remaining_sec > 0.0 && frame.remaining_sec < gait.min_remaining_sec)
+                || gait.rule_of(source).is_left_out
+        };
+        let mut best = None;
+        let mut wins_below = f32::INFINITY;
+        for (index, (frame, row)) in self.frames.iter().zip(&self.features).enumerate() {
+            if is_left_out(frame) {
+                continue;
+            }
+            let mut cost = distance_from(gait_cost(frame, gait), query, row, wins_below);
+            if cost < wins_below {
+                cost += self.clip_choice_cost(frame, gait);
+            }
+            if cost < wins_below {
+                best = Some(SearchResult { frame: index, cost });
+                wins_below = cost * (1.0 - TIE_COST_RATIO);
+            }
+        }
+        best
+    }
+}
+
+/// `start` and the squared distance, or something above `stop_at` once it gets there.
+fn distance_from(start: f32, query: &[f32], row: &[f32], stop_at: f32) -> f32 {
+    let mut cost = start;
+    for (wanted, found) in query.iter().zip(row) {
+        if cost >= stop_at {
+            break;
+        }
+        let delta = wanted - found;
+        cost += delta * delta;
+    }
+    cost
+}
+
+fn gait_cost(frame: &DatabaseFrame, gait: &GaitQuery) -> f32 {
+    let mut cost = 0.0;
+    if let Some(wants_to_run) = gait.running {
+        let runs = if gait.run_speed_mps > 0.0 {
+            frame.end_speed_mps > gait.run_speed_mps || (gait.flight_also_runs && frame.running)
+        } else {
+            frame.running
+        };
+        if runs != wants_to_run {
+            cost += gait.mismatch_cost;
+        }
+    }
+    if gait
+        .activity
+        .is_some_and(|activity| activity != frame.activity)
+    {
+        cost += gait.activity_mismatch_cost;
+    }
+    cost
+}

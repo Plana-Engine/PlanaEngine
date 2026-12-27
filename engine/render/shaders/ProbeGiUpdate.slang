@@ -1,11 +1,15 @@
 import PbrCommon;
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<float4> GiFloat4WriteBuffers[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<float2> GiFloat2WriteBuffers[];
+import SceneBindings;
 
 #include "ProbeGi.slang"
+
+struct ProbeGiUpdateBindings {
+    StructuredBuffer<float4> Ray;
+    RWStructuredBuffer<float4> GiIrradiance;
+    RWStructuredBuffer<float2> GiDistance;
+    RWStructuredBuffer<float4> ProbeState;
+};
+[[vk::binding(0, 3)]] ParameterBlock<ProbeGiUpdateBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<GiPushConstants> Push;
 
@@ -16,11 +20,11 @@ groupshared float4 SharedRays[GiMaxRaysPerProbe];
 groupshared float3 SharedDirections[GiMaxRaysPerProbe];
 
 GpuSceneGlobals LoadGlobals() {
-    return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    return Scene.Globals[0];
 }
 
 float4 LoadRay(uint Slot, uint RayIndex) {
-    return GiFloat4Buffers[NonUniformResourceIndex(Push.RayBufferBindless)][Slot * Push.RaysPerProbe + RayIndex];
+    return Pass.Ray[Slot * Push.RaysPerProbe + RayIndex];
 }
 
 void LoadSharedRays(uint Slot, uint ThreadIndex, uint ThreadCount) {
@@ -96,7 +100,7 @@ void BlendIrradianceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThr
     uint Probe = GiTracedProbe(Push, Slot);
     float4 State = LoadGiProbeState(Globals, Probe);
     uint Texel = Probe * GiIrradianceTexels * GiIrradianceTexels + LocalId.y * GiIrradianceTexels + LocalId.x;
-    const float4 Stored = GiFloat4WriteBuffers[NonUniformResourceIndex(Globals.GiIrradianceBindless)][Texel];
+    const float4 Stored = Pass.GiIrradiance[Texel];
     RecentLight Recent = RecentLight(MaxComponent(New), 0.0);
     float Hysteresis = 0.0;
     if (State.w >= 0.5) {
@@ -107,7 +111,7 @@ void BlendIrradianceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThr
         // The change itself was part of the variance; without it the probe follows the rest of the way as fast.
         Recent.Variance *= 1.0 - 0.6 * Change;
     }
-    GiFloat4WriteBuffers[NonUniformResourceIndex(Globals.GiIrradianceBindless)][Texel] =
+    Pass.GiIrradiance[Texel] =
         float4(lerp(New, Stored.rgb, Hysteresis), Recent.Pack());
 }
 
@@ -147,9 +151,9 @@ void BlendDistanceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThrea
 
     float4 State = LoadGiProbeState(Globals, Probe);
     uint Texel = Probe * GiDistanceTexels * GiDistanceTexels + LocalId.y * GiDistanceTexels + LocalId.x;
-    float2 Old = GiFloat2WriteBuffers[NonUniformResourceIndex(Globals.GiDistanceBindless)][Texel];
+    float2 Old = Pass.GiDistance[Texel];
     float Hysteresis = State.w < 0.5 ? 0.0 : Push.HistoryWeight;
-    GiFloat2WriteBuffers[NonUniformResourceIndex(Globals.GiDistanceBindless)][Texel] = lerp(New, Old, Hysteresis);
+    Pass.GiDistance[Texel] = lerp(New, Old, Hysteresis);
 }
 
 [shader("compute")]
@@ -188,7 +192,7 @@ void RelocateMain(uint3 ThreadId : SV_DispatchThreadID) {
         }
     }
 
-    float4 State = LoadGiProbeState(Globals, Probe);
+    float4 State = Pass.ProbeState[Probe];
     float3 Offset = State.xyz;
     float MinFrontDistance = 0.2 * GiMinSpacing(Volume);
     bool InsideWall = float(BackFaceCount) > GiBackFaceShare * float(Push.RaysPerProbe);
@@ -199,6 +203,6 @@ void RelocateMain(uint3 ThreadId : SV_DispatchThreadID) {
     }
     float3 MaxOffset = 0.45 * Volume.Spacing.xyz;
     Offset = clamp(Offset, -MaxOffset, MaxOffset);
-    GiFloat4WriteBuffers[NonUniformResourceIndex(Globals.GiProbeStateBindless)][Probe] =
+    Pass.ProbeState[Probe] =
         float4(Offset, InsideWall ? 0.0 : 1.0);
 }

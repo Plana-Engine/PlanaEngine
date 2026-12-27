@@ -1,20 +1,22 @@
 //! Turns images into cooked textures with a mip chain, block-compressed when asked.
 
+use std::io::Cursor;
 use std::path::Path;
 
+use half::f16;
 use image::codecs::hdr::HdrDecoder;
-use image::{DynamicImage, ImageDecoder, Limits};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, ImageResult, Limits};
+use memchr::memmem;
 use rayon::prelude::*;
 use rustbcx::bc7decomp::ColorRgba;
 use rustbcx::bc7enc::{Bc7Enc, CompressBlockParams};
 use rustbcx::rgbcx::{self, BC4_USE_MODE8_FLAG};
-use stb_image_nrp::{Channels, LoadOptions};
 
 use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, PixelFormat, TextureHeader, chunk};
 use crate::ies;
 use crate::sidecar::parse_image_cook_sidecar;
-use plana_asset::manifest::check_asset_key;
+use plana_asset::source_files::lower_extension;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::math::{Vec3, Vec4, max, min};
@@ -22,8 +24,8 @@ use plana_core::srgb;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
 
-/// 16,384 x 8,192 pixels take 1.5 GB.
-const MOST_HDR_BYTES: u64 = 2 << 30;
+/// An HDR image of 16,384 x 8,192 pixels takes 1.5 GB.
+const MOST_IMAGE_BYTES: u64 = 2 << 30;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TextureSemantic {
@@ -50,33 +52,57 @@ pub struct DecodedImage {
     pub pixels: Pixels,
 }
 
-fn decode_hdr(encoded: &[u8]) -> image::ImageResult<DecodedImage> {
-    let decoder = HdrDecoder::new_nonstrict(encoded)?;
+fn image_limits() -> Limits {
     let mut limits = Limits::default();
-    limits.max_alloc = Some(MOST_HDR_BYTES);
-    limits.reserve(decoder.total_bytes())?;
-    let image = DynamicImage::from_decoder(decoder)?.into_rgba32f();
-    Ok(DecodedImage {
-        width: image.width(),
-        height: image.height(),
-        pixels: Pixels::Rgba32F(image.into_raw()),
-    })
+    limits.max_alloc = Some(MOST_IMAGE_BYTES);
+    limits
+}
+
+fn read_hdr(encoded: &[u8]) -> ImageResult<DynamicImage> {
+    let decoder = HdrDecoder::new_nonstrict(encoded)?;
+    image_limits().reserve(decoder.total_bytes())?;
+    DynamicImage::from_decoder(decoder)
+}
+
+/// The decoder fills the missing part of a JPEG with grey and reports nothing.
+fn is_cut_off_jpeg(encoded: &[u8]) -> bool {
+    const START_OF_SCAN: [u8; 2] = [0xFF, 0xDA];
+    const END_OF_IMAGE: [u8; 2] = [0xFF, 0xD9];
+    let last_scan = memmem::rfind(encoded, &START_OF_SCAN).unwrap_or(0);
+    memmem::find(&encoded[last_scan..], &END_OF_IMAGE).is_none()
+}
+
+/// Reads PNG, JPEG, TGA or HDR bytes, whatever the file is called.
+pub(crate) fn read_image(encoded: &[u8]) -> Result<DynamicImage> {
+    const NOT_AN_IMAGE: &str = "not a whole PNG, JPEG, TGA or HDR image";
+    if encoded.is_empty() {
+        bail!("the image is empty");
+    }
+    // A TGA has no mark at its start.
+    let format = image::guess_format(encoded).unwrap_or(ImageFormat::Tga);
+    if format == ImageFormat::Jpeg && is_cut_off_jpeg(encoded) {
+        bail!("{NOT_AN_IMAGE}: the file is cut off");
+    }
+    let image = if format == ImageFormat::Hdr {
+        read_hdr(encoded)
+    } else {
+        let mut reader = ImageReader::with_format(Cursor::new(encoded), format);
+        reader.limits(image_limits());
+        reader.decode()
+    };
+    image.map_err(|error| Error::invalid(format!("{NOT_AN_IMAGE}: {error}")))
 }
 
 /// Decodes PNG, JPEG, TGA or HDR bytes to four components a pixel.
 pub fn decode_image(encoded: &[u8]) -> Result<DecodedImage> {
-    if encoded.is_empty() || i32::try_from(encoded.len()).is_err() {
-        bail!("Encoded image byte buffer is empty or exceeds maximum supported size");
-    }
-    if stb_image_nrp::is_hdr(encoded) {
-        return decode_hdr(encoded).map_err(|error| Error::invalid(error.to_string()));
-    }
-    let image = stb_image_nrp::load(encoded, Some(Channels::Rgba), &LoadOptions::default())
-        .map_err(|error| Error::invalid(error.to_string()))?;
+    let image = read_image(encoded)?;
     Ok(DecodedImage {
-        width: image.width,
-        height: image.height,
-        pixels: Pixels::Rgba8(image.data),
+        width: image.width(),
+        height: image.height(),
+        pixels: match image {
+            DynamicImage::ImageRgb32F(_) => Pixels::Rgba32F(image.into_rgba32f().into_raw()),
+            _ => Pixels::Rgba8(image.into_rgba8().into_raw()),
+        },
     })
 }
 
@@ -86,21 +112,10 @@ fn linear_to_unorm_byte(value: f32) -> u8 {
     whole + u8::from(scaled - f32::from(whole) >= 0.5)
 }
 
-fn float32_to_float16(value: f32) -> u16 {
-    if value.is_nan() {
-        return 0;
-    }
-    let bits = value.to_bits();
-    let sign = (bits >> 16) & 0x8000;
-    let exponent = ((bits >> 23) & 0xFF) as i32 - 127 + 15;
-    let mantissa = bits & 0x007F_FFFF;
-    let half = match exponent {
-        ..-10 => sign,
-        -10..=0 => sign | (((mantissa | 0x0080_0000) >> (1 - exponent)) >> 13),
-        1..31 => sign | ((exponent as u32) << 10) | (mantissa >> 13),
-        31.. => sign | 0x7BFF,
-    };
-    half as u16
+fn to_half(value: f32) -> f16 {
+    // A pixel that is not a number is black, and one past the largest half does not become infinite.
+    let value = if value.is_nan() { 0.0 } else { value };
+    f16::from_f32(value.clamp(f16::MIN.into(), f16::MAX.into()))
 }
 
 #[derive(Clone, Copy)]
@@ -211,7 +226,7 @@ fn renormalize_packed_normal(packed: Vec4) -> Vec4 {
         y: 0.0,
         z: 1.0,
     };
-    let normal = packed.xyz() * 2.0 - Vec3::from([1.0; 3]);
+    let normal = packed.truncate() * 2.0 - Vec3::from([1.0; 3]);
     let length_squared = normal.dot(normal);
     let unit = if length_squared > 1e-8 {
         normal / length_squared.sqrt()
@@ -279,7 +294,7 @@ fn downsample_rgba32f(pixels: &[f32], source: Size, next: Size) -> Vec<f32> {
             pixels[texel + 3],
         ])
     };
-    average_into_next_mip(source, next, read, Vec4::to_array)
+    average_into_next_mip(source, next, read, |value| value.to_array())
 }
 
 fn is_block_format(format: PixelFormat) -> bool {
@@ -448,7 +463,7 @@ fn encode_hdr_mips(image: &DecodedImage, mip_levels: u32) -> Vec<EncodedMip> {
     for level in 1..=mip_levels {
         let bytes = pixels
             .iter()
-            .flat_map(|&value| float32_to_float16(value).to_le_bytes())
+            .flat_map(|&value| to_half(value).to_le_bytes())
             .collect();
         mips.push(EncodedMip { size, bytes });
         if level < mip_levels {
@@ -517,7 +532,16 @@ pub fn cook_decoded_texture(
             TextureSemantic::BaseColorSrgb | TextureSemantic::EmissiveSrgb
         );
     let is_normal_map = semantic == TextureSemantic::NormalMapLinear;
-    let format = pixel_format(is_hdr, is_srgb, semantic, compress_blocks);
+    // Graphics cards take blocks only for images of whole blocks.
+    let has_whole_blocks = [width, height]
+        .iter()
+        .all(|texels| texels.is_multiple_of(BLOCK_TEXELS as u32));
+    let format = pixel_format(
+        is_hdr,
+        is_srgb,
+        semantic,
+        compress_blocks && has_whole_blocks,
+    );
     let mip_levels = if has_mipmaps {
         Size { width, height }.mip_count()
     } else {
@@ -617,23 +641,16 @@ pub struct ImageCookSummary {
 pub fn cook_image_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     force: bool,
     compress_blocks: bool,
 ) -> Result<ImageCookSummary> {
-    if !key.is_empty() {
-        check_asset_key(key)?;
-    }
+    let key = files::choose_key(key, "textures", input)?;
     let source = read_file(input).context("cannot open image")?;
     let semantic = read_image_semantic(input)?;
-    let extension = files::lower_extension(input);
+    let extension = lower_extension(input);
     let texture = cook_image_source(&source, &extension, semantic, compress_blocks)
         .context(path_text(input))?;
-    let key = if key.is_empty() {
-        format!("engine://textures/{}", files::file_name_text(input))
-    } else {
-        key.to_owned()
-    };
     let file = files::write_cooked_asset(output, &key, AssetKind::Texture, &texture.cooked, force)?;
     Ok(ImageCookSummary {
         key,

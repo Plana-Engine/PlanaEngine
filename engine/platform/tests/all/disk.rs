@@ -1,4 +1,5 @@
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use plana_core::error::ErrorCode;
 use plana_platform::disk::{
@@ -100,6 +101,24 @@ fn an_exclusive_lock_lets_one_holder_in_at_a_time() {
     );
     drop(first);
     assert!(ExclusiveFileLock::try_acquire(&path).is_ok());
+}
+
+#[test]
+fn a_child_that_starts_does_not_keep_the_lock() {
+    let folder = temporary_folder();
+    let path = folder.path().join("held.lock");
+    let is_done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !is_done.load(Ordering::SeqCst) {
+                _ = Command::new("no such program").spawn();
+            }
+        });
+        let refused = (0..2000).filter(|_| ExclusiveFileLock::try_acquire(&path).is_err());
+        let refused = refused.count();
+        is_done.store(true, Ordering::SeqCst);
+        assert_eq!(refused, 0);
+    });
 }
 
 #[test]

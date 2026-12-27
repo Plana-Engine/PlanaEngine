@@ -138,7 +138,7 @@ fn a_key_must_name_its_content_root() {
         assert_eq!(lease.state(), LoadState::Failed, "{key}");
         assert!(assets.cooked_path(key).is_none());
     }
-    assert_eq!(assets.inspect().get("AliveTextures").as_u64(), Some(0));
+    assert_eq!(assets.inspect()["AliveTextures"].as_u64(), Some(0));
 }
 
 #[test]

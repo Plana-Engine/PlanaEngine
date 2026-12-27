@@ -6,16 +6,17 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::face_shade::draw_face_shade;
+use crate::face_shade::{draw_face_shade, mirror_painted_shade};
 use crate::format::{
     AlphaMode, AssetKind, MaterialRecord, PartRole, ShadingModel, TextureSlot, toon_flag,
 };
 use crate::gltf::{GltfMaterial, ImageSource, TextureInfo};
 use crate::gltf_cook::{GltfCookJob, WrittenCook};
+use crate::gltf_meshes::Face;
 use crate::hair_shade::draw_hair_shade;
 use crate::material::cook_material_data;
 use crate::material_rule::apply_material_rule;
-use crate::sidecar::SIDECAR_TEXTURES;
+use crate::sidecar::{SIDECAR_TEXTURES, SidecarTexture};
 use crate::texture::{
     DecodedImage, TextureSemantic, combine_orm_images, cook_decoded_texture, decode_image,
 };
@@ -35,6 +36,8 @@ enum TextureSource {
     },
     /// An image file that the sidecar names.
     File(String),
+    /// The same, for `TextureSlot::FaceSdf`.
+    FaceSdfFile(String),
     /// A map that the cook has drawn.
     Drawn(DecodedImage),
 }
@@ -55,7 +58,8 @@ pub struct TextureRequests {
     /// Each image to decode, with what asked for it first.
     images: BTreeMap<usize, String>,
     of_gltf: BTreeMap<(usize, TextureSemantic), String>,
-    of_sidecar: BTreeMap<(String, TextureSemantic), String>,
+    /// By the file, how it is read, and whether it is a face shadow map.
+    of_sidecar: BTreeMap<(String, TextureSemantic, bool), String>,
     decoded: BTreeMap<usize, DecodedImage>,
 }
 
@@ -238,7 +242,7 @@ impl GltfCookJob<'_> {
     }
 
     fn describe_image(&self, image: usize) -> String {
-        let uri = self.json.get("images").at(image).str_or("uri", "");
+        let uri = self.json["images"][image].str_or("uri", "");
         if uri.is_empty() || uri.starts_with("data:") {
             format!("image {image}")
         } else {
@@ -331,10 +335,15 @@ impl GltfCookJob<'_> {
     fn request_sidecar_texture(
         &mut self,
         file: &str,
-        semantic: TextureSemantic,
-        has_mipmaps: bool,
+        &SidecarTexture {
+            slot,
+            semantic,
+            has_mipmaps,
+        }: &SidecarTexture,
     ) -> String {
-        if let Some(key) = self.textures.of_sidecar.get(&(file.to_owned(), semantic)) {
+        let is_face_sdf = slot == TextureSlot::FaceSdf;
+        let request = (file.to_owned(), semantic, is_face_sdf);
+        if let Some(key) = self.textures.of_sidecar.get(&request) {
             return key.clone();
         }
         let path = path_text(&self.directory.join(file));
@@ -354,19 +363,24 @@ impl GltfCookJob<'_> {
             .collect();
         let hash = (Uuid::from_name(file).high >> 32) as u32;
         let key = format!(
-            "{}/tex_side_{stem}_{hash:08x}_{}",
-            self.prefix, semantic as u32
+            "{}/tex_side_{stem}_{hash:08x}_{}{}",
+            self.prefix,
+            semantic as u32,
+            if is_face_sdf { "_face" } else { "" }
         );
+        let source = if is_face_sdf {
+            TextureSource::FaceSdfFile(path)
+        } else {
+            TextureSource::File(path)
+        };
         self.textures.add(
             key.clone(),
             semantic,
             has_mipmaps,
-            TextureSource::File(path),
+            source,
             &format!("sidecar texture '{file}'"),
         );
-        self.textures
-            .of_sidecar
-            .insert((file.to_owned(), semantic), key.clone());
+        self.textures.of_sidecar.insert(request, key.clone());
         key
     }
 
@@ -413,6 +427,13 @@ impl GltfCookJob<'_> {
                 own = decode_image(&encoded).context(file)?;
                 &own
             }
+            TextureSource::FaceSdfFile(file) => {
+                let encoded = read_file(Path::new(file))?;
+                let mut map = decode_image(&encoded).context(file)?;
+                mirror_painted_shade(&mut map);
+                own = map;
+                &own
+            }
         };
         // No source hash: two textures of the same texels are one file, whichever is written first.
         let compress = self.options.compress_textures;
@@ -440,13 +461,7 @@ impl GltfCookJob<'_> {
         Ok(())
     }
 
-    fn request_drawn_map(
-        &mut self,
-        map: Result<DecodedImage>,
-        name: &str,
-        index: usize,
-    ) -> Result<String> {
-        let map = map.context(name)?;
+    fn request_drawn_map(&mut self, map: DecodedImage, name: &str, index: usize) -> String {
         let key = format!("{}/tex_{name}_{index}", self.prefix);
         let source = TextureSource::Drawn(map);
         self.textures.add(
@@ -456,7 +471,7 @@ impl GltfCookJob<'_> {
             source,
             name,
         );
-        Ok(key)
+        key
     }
 
     fn apply_sidecar(&mut self, index: usize, material: &mut Material) -> Result<()> {
@@ -466,20 +481,15 @@ impl GltfCookJob<'_> {
                 .context("sidecar rule")?;
             for texture in &SIDECAR_TEXTURES {
                 if let Some(file) = rule.texture_files.get(&texture.slot) {
-                    let key =
-                        self.request_sidecar_texture(file, texture.semantic, texture.has_mipmaps);
-                    material.textures[texture.slot] = key;
+                    let key = self.request_sidecar_texture(file, texture);
+                    material.textures[texture.slot] = Some(key);
                 }
             }
-            if let Some(landmarks) = rule.face_shade {
-                let map = draw_face_shade(landmarks, &self.read_uv_triangles(index));
-                let key = self.request_drawn_map(map, "face_shade", index)?;
-                material.textures[TextureSlot::FaceSdf] = key;
-            }
             if let Some(locks) = rule.hair_shade_locks {
-                let map = draw_hair_shade(locks, &self.read_uv_triangles(index));
-                let key = self.request_drawn_map(map, "hair_shade", index)?;
-                material.textures[TextureSlot::ToonControl] = key;
+                let map =
+                    draw_hair_shade(locks, &self.read_uv_triangles(index)).context("hair_shade")?;
+                let key = self.request_drawn_map(map, "hair_shade", index);
+                material.textures[TextureSlot::ToonControl] = Some(key);
             }
         }
         self.sidecar.materials = rules;
@@ -496,13 +506,11 @@ impl GltfCookJob<'_> {
                 record.shade_color = [color.x, color.y, color.z, 1.0];
                 record.toon_flags |= toon_flag::HAS_SHADE_COLOR;
             }
-            if hint.shade_multiply_texture >= 0 {
-                let texture = hint.shade_multiply_texture as usize;
-                if let Some(key) =
+            if let Some(texture) = hint.shade_multiply_texture
+                && let Some(key) =
                     self.request_texture(texture, TextureSemantic::BaseColorSrgb, "shade")?
-                {
-                    material.textures[TextureSlot::Custom] = key;
-                }
+            {
+                material.textures[TextureSlot::Custom] = Some(key);
             }
         }
         if let Some(alpha_mode) = hint.alpha_mode {
@@ -515,7 +523,7 @@ impl GltfCookJob<'_> {
         Ok(())
     }
 
-    fn read_material(&mut self, index: usize) -> Result<Material> {
+    fn read_material(&mut self, index: usize, face: Option<&Face>) -> Result<Material> {
         let source = &self.gltf.materials[index];
         warn_about_uvs_not_applied(source);
         let mut material = Material {
@@ -550,16 +558,37 @@ impl GltfCookJob<'_> {
         for (texture, semantic, role, slot) in textures {
             let Some(texture) = texture else { continue };
             if let Some(key) = self.request_texture(texture.texture, semantic, role)? {
-                material.textures[slot] = key;
+                material.textures[slot] = Some(key);
             }
         }
         if let Some(key) = self.request_orm_texture(source, index)? {
-            material.textures[TextureSlot::Orm] = key;
+            material.textures[TextureSlot::Orm] = Some(key);
         }
         if material.record.shading_model == ShadingModel::Toon {
             set_toon_part_role(&material.source_name, &mut material.record);
         }
+        let face = face.filter(|face| face.material == index);
+        if face.is_some() {
+            material.record.part_role = PartRole::Face;
+        }
         self.apply_sidecar(index, &mut material)?;
+        let has_face_shade = material.record.shading_model == ShadingModel::Toon
+            && material.record.part_role == PartRole::Face;
+        if let Some(face) = face
+            && has_face_shade
+            && material.textures[TextureSlot::FaceSdf].is_none()
+        {
+            match draw_face_shade(face.landmarks, &self.read_uv_triangles(index)) {
+                Ok(map) => {
+                    let key = self.request_drawn_map(map, "face_shade", index);
+                    material.textures[TextureSlot::FaceSdf] = Some(key);
+                }
+                Err(error) => log::warn!(
+                    "Material '{}' gets no face shade: {error}",
+                    material.source_name
+                ),
+            }
+        }
         Ok(material)
     }
 
@@ -571,11 +600,12 @@ impl GltfCookJob<'_> {
     }
 
     pub fn cook_materials(&mut self) -> Result<()> {
+        let face = self.find_face();
         let mut materials = Vec::with_capacity(self.gltf.materials.len());
         for (index, source) in self.gltf.materials.iter().enumerate() {
             let name = format!("material {index} ('{}')", source.name);
             self.textures.material_being_read.clone_from(&name);
-            materials.push(self.read_material(index).context(name)?);
+            materials.push(self.read_material(index, face.as_ref()).context(name)?);
         }
         self.decode_requested_images()?;
         self.cook_requested_textures()?;

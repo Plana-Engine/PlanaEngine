@@ -56,6 +56,13 @@ impl Default for FileSystemConfig {
     }
 }
 
+/// What may be done with the files of a mounted folder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
+    ReadOnly,
+    ReadWrite,
+}
+
 struct Mount {
     alias: String,
     /// The folder, or the `.pak` file.
@@ -205,35 +212,45 @@ impl FileSystem {
             "shader",
             &executable_folder.join("shaders"),
             priority::BESIDE_EXECUTABLE,
-            false,
+            Access::ReadOnly,
         );
         files.mount_packages();
         let repository = files.mount_source_folders(config);
 
         let chosen = priority::CHOSEN_BY_CONFIG;
         if let Some(content) = &config.content_root {
-            files.mount_folder("engine", content, chosen, true);
-            files.mount_folder("cooked", &content.join("cooked"), chosen, true);
+            files.mount_folder("engine", content, chosen, Access::ReadWrite);
+            files.mount_folder("cooked", &content.join("cooked"), chosen, Access::ReadWrite);
         }
         if let Some(content) = &config.game_content_root {
-            files.mount_folder("game", content, chosen, true);
+            files.mount_folder("game", content, chosen, Access::ReadWrite);
         }
         files.hide_replaced_content();
         let repository = repository.as_deref();
-        files.mount_folder("capture", &capture_folder(config, repository), chosen, true);
-        files.mount_folder("save", &save_folder(config, repository), chosen, true);
+        files.mount_folder(
+            "capture",
+            &capture_folder(config, repository),
+            chosen,
+            Access::ReadWrite,
+        );
+        files.mount_folder(
+            "save",
+            &save_folder(config, repository),
+            chosen,
+            Access::ReadWrite,
+        );
         if let Some(repository) = repository {
             files.mount_folder(
                 "golden",
                 &repository.join("tests/golden"),
                 priority::SOURCE_TREE,
-                false,
+                Access::ReadOnly,
             );
         }
         files
     }
 
-    pub fn mount_folder(&mut self, alias: &str, folder: &Path, priority: i32, writable: bool) {
+    pub fn mount_folder(&mut self, alias: &str, folder: &Path, priority: i32, access: Access) {
         let root = real_path(folder);
         if let Some(mount) = self
             .mounts
@@ -241,14 +258,14 @@ impl FileSystem {
             .find(|mount| mount.alias == alias && mount.root == root)
         {
             mount.priority = mount.priority.max(priority);
-            mount.writable |= writable;
+            mount.writable |= access == Access::ReadWrite;
             mount.cooked_only = false;
         } else {
             self.mounts.push(Mount {
                 alias: alias.to_owned(),
                 root,
                 priority,
-                writable,
+                writable: access == Access::ReadWrite,
                 pak: None,
                 cooked_only: false,
             });
@@ -280,12 +297,17 @@ impl FileSystem {
     }
 
     fn mount_content_of(&mut self, root: &Path, priority: i32, config: &FileSystemConfig) {
-        self.mount_folder("engine", &root.join("content"), priority, true);
+        self.mount_folder("engine", &root.join("content"), priority, Access::ReadWrite);
         let game = root.join("games").join(&config.game_name).join("content");
         if !config.game_name.is_empty() && game.is_dir() {
-            self.mount_folder("game", &game, priority, true);
+            self.mount_folder("game", &game, priority, Access::ReadWrite);
         }
-        self.mount_folder("cooked", &root.join("content/cooked"), priority, true);
+        self.mount_folder(
+            "cooked",
+            &root.join("content/cooked"),
+            priority,
+            Access::ReadWrite,
+        );
     }
 
     fn mount_packages(&mut self) {
@@ -322,7 +344,7 @@ impl FileSystem {
             }
             let shaders = folder.join("engine/render/shaders");
             if shaders.exists() {
-                self.mount_folder("shader", &shaders, priority, false);
+                self.mount_folder("shader", &shaders, priority, Access::ReadOnly);
             }
         }
         repository
@@ -610,7 +632,6 @@ impl FileSystem {
             })
             .collect();
         json_object! {
-            "Subsystem": "plana::platform::VirtualFileSystem",
             "ExecutableDir": path_text(&self.executable_folder),
             "ReadCount": self.read_count.load(Ordering::Relaxed),
             "RangeReadCount": self.range_read_count.load(Ordering::Relaxed),

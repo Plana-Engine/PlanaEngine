@@ -7,17 +7,17 @@ use crate::format::{self, AssetKind, Chunk, Cooked, TextureSlot, chunk};
 use plana_asset::manifest::check_asset_key;
 use plana_asset::material::Material;
 use plana_asset::material_rule::{apply_material_rule, is_material_rule_field};
+use plana_asset::source_files::MATERIAL_SUFFIX;
 use plana_core::asset_path::check_form;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
 use plana_core::reflect::NamedEnum;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::{path_text, read_file};
 
-const FILE_SUFFIX: &str = ".material.json";
 const INSTANCE_SCHEMA_VERSION: u32 = 1;
 const MAX_PARENT_DEPTH: usize = 16;
 const OWN_KEYS: [&str; 4] = ["SchemaVersion", "Parent", "CustomShader", "SourceName"];
@@ -29,8 +29,8 @@ pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cook
     }
     let mut meta =
         json_object! { "SourceName": material.source_name.as_str(), "Textures": textures };
-    if !material.custom_shader.is_empty() {
-        meta.set("CustomShaderPath", material.custom_shader.as_str());
+    if let Some(shader) = &material.custom_shader {
+        meta.set("CustomShaderPath", shader);
     }
     let meta = meta.to_compact_text();
     let chunks = [
@@ -43,7 +43,7 @@ pub fn cook_material_data(material: &Material, source_hash: Uuid) -> Result<Cook
 
 pub fn is_material_file_name(file_name: &str) -> bool {
     let lower = file_name.to_ascii_lowercase();
-    lower.len() > FILE_SUFFIX.len() && lower.ends_with(FILE_SUFFIX)
+    lower.len() > MATERIAL_SUFFIX.len() && lower.ends_with(MATERIAL_SUFFIX)
 }
 
 fn texture_key_of(slot: TextureSlot) -> String {
@@ -90,46 +90,49 @@ fn check_custom_shader(path: &str) -> std::result::Result<(), String> {
     }
 }
 
-/// An empty path takes away the one that the parent gave.
+/// Sets the path that the file names. An empty one takes away the one that the parent gave.
 fn read_path(
-    reader: &mut JsonObjectReader,
+    reader: &JsonObjectReader,
     key: &str,
     check: fn(&str) -> std::result::Result<(), String>,
-) -> Option<String> {
-    let path = reader.read_optional::<String>(key)?;
-    if !path.is_empty()
-        && let Err(message) = check(&path)
-    {
-        reader.fail(key, message);
+    path: &mut Option<String>,
+) -> Result<()> {
+    let Some(named) = reader.get_nullable::<String>(key)? else {
+        return Ok(());
+    };
+    if named.is_empty() {
+        *path = None;
+        return Ok(());
     }
-    Some(path)
+    check(&named).map_err(|message| reader.error(key, message))?;
+    *path = Some(named);
+    Ok(())
 }
 
 fn apply_material_json(document: &Json, error_path: &str, material: &mut Material) -> Result<()> {
     if let Some(unknown) = document.members().keys().find(|key| !is_known_key(key)) {
         bail!("{error_path}: unknown key '{unknown}'");
     }
-    let mut reader = JsonObjectReader::allowing_unknown(document, error_path);
-    if let Some(version) = reader.read_optional::<u32>("SchemaVersion")
-        && version != INSTANCE_SCHEMA_VERSION
-    {
-        reader.fail(
-            "SchemaVersion",
-            format_args!(
+    read_object_allowing_unknown(document, error_path, |fields| {
+        if let Some(version) = fields.get_nullable::<u32>("SchemaVersion")?
+            && version != INSTANCE_SCHEMA_VERSION
+        {
+            let message = format_args!(
                 "unsupported SchemaVersion {version} (expected {INSTANCE_SCHEMA_VERSION})"
-            ),
-        );
-    }
-    reader.read("SourceName", &mut material.source_name);
-    if let Some(shader) = read_path(&mut reader, "CustomShader", check_custom_shader) {
-        material.custom_shader = shader;
-    }
-    for &(_, slot) in TextureSlot::ALL {
-        if let Some(path) = read_path(&mut reader, &texture_key_of(slot), check_texture_path) {
-            material.textures[slot] = path;
+            );
+            return Err(fields.error("SchemaVersion", message));
         }
-    }
-    reader.finish()?;
+        if let Some(name) = fields.get("SourceName")? {
+            material.source_name = name;
+        }
+        let shader = &mut material.custom_shader;
+        read_path(fields, "CustomShader", check_custom_shader, shader)?;
+        for &(_, slot) in TextureSlot::ALL {
+            let path = &mut material.textures[slot];
+            read_path(fields, &texture_key_of(slot), check_texture_path, path)?;
+        }
+        Ok(())
+    })?;
     material.record = apply_material_rule(document, &material.record, error_path)?;
     Ok(())
 }
@@ -205,7 +208,7 @@ fn load_material_hierarchy(file: &Path, material: &mut Material) -> Result<Vec<S
         }
         seen.push(canonical);
         let document = parse_json_file(&current)?;
-        match document.get("Parent") {
+        match &document["Parent"] {
             Json::Null => {}
             Json::String(parent) => {
                 next = Some(resolve_parent_path(&current, parent).context(path_text(&current))?);
@@ -226,7 +229,7 @@ fn load_material_hierarchy(file: &Path, material: &mut Material) -> Result<Vec<S
 
 pub struct MaterialCookSummary {
     pub key: String,
-    pub custom_shader: String,
+    pub custom_shader: Option<String>,
     pub parent_files: Vec<String>,
     pub file: CookedFile,
 }
@@ -234,7 +237,7 @@ pub struct MaterialCookSummary {
 pub fn cook_material_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     force: bool,
 ) -> Result<MaterialCookSummary> {
     if !input.is_file() {
@@ -244,14 +247,9 @@ pub fn cook_material_file(
         ));
     }
     let file_name = files::file_name_text(input);
-    let key = if key.is_empty() {
-        format!("engine://materials/{file_name}")
-    } else {
-        key.to_owned()
-    };
-    check_asset_key(&key)?;
+    let key = files::choose_key(key, "materials", input)?;
     let source_name = if is_material_file_name(&file_name) {
-        file_name[..file_name.len() - FILE_SUFFIX.len()].to_owned()
+        file_name[..file_name.len() - MATERIAL_SUFFIX.len()].to_owned()
     } else {
         input
             .file_stem()

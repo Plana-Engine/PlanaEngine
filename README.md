@@ -24,11 +24,20 @@ AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 
 ## 소스로 개발하기
 
-1. [rustup](https://rustup.rs)을 설치합니다. 컴파일러 버전은 `rust-toolchain.toml`에 있고 저절로 설치됩니다.
-2. `git clone -b claude/rust-engine https://github.com/Plana-Engine/PlanaEngine.git`
-3. `cargo test --workspace`
+1. [rustup](https://rustup.rs)을 설치합니다.
+   컴파일러 버전은 `rust-toolchain.toml`에 있고 저절로 설치됩니다.
+2. 영상 디코더를 빌드하는 [nasm](https://www.nasm.us)을 설치하고 `PATH`에 넣습니다(Windows: `winget install nasm`, Linux: `apt install nasm`).
+3. 셰이더 컴파일러 [Slang 2026.12](https://github.com/shader-slang/slang/releases/tag/v2026.12)를 받아 압축을 풀고, 그 안의 `bin` 폴더를 `PATH`에 넣습니다.
+4. `git clone -b claude/rust-engine https://github.com/Plana-Engine/PlanaEngine.git`
+5. `cargo build`를 실행합니다.
+   엔진, 게임, 에셋을 굽는 cooker가 한 번에 만들어지고, 다음부터는 바뀐 것만 빌드합니다.
+6. `target\debug\plana --game third_person_sample --editor`로 게임을 에디터에서 엽니다.
+   `--editor`를 빼면 바로 플레이합니다.
+   첫 실행에서는 에셋을 굽느라 몇 초 걸립니다.
+   옵션은 `plana --help`에 있습니다.
+7. 새 게임은 `python scripts/dev/new_game.py <이름>`으로 시작합니다.
 
-아직 엔진 전체를 실행할 수는 없습니다.
+테스트는 `cargo test --workspace`로 돌립니다.
 
 ## 문서
 - [아키텍처 설계서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)

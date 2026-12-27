@@ -8,20 +8,19 @@ use std::path::Path;
 use crate::files;
 use crate::format::{self, AssetKind, Chunk, Cooked, SeaShoreArrival, SeaShoreHeader, chunk};
 use crate::terrain_grid::{load_cooked_terrain, measure_terrain};
-use plana_asset::manifest::check_asset_key;
 use plana_asset::sea_shore::SeaShoreMap;
+use plana_asset::source_files::SEA_SHORE_SUFFIX;
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
-use plana_core::math::{Vec2, Vec3, Vec4, max, min};
-use plana_core::reader::JsonObjectReader;
+use plana_core::math::{Vec2, Vec3, Vec4, max, min, smoothstep};
+use plana_core::reader::read_object;
 use plana_core::uuid::Uuid;
 use plana_platform::disk::read_file;
 
 /// Raise it when the same file and terrain give another map, so that they cook again.
 const BAKE_VERSION: u32 = 1;
 const UNREACHED: f32 = f32::INFINITY;
-const FILE_SUFFIX: &str = ".shore.json";
 
 #[derive(Clone, Debug)]
 pub struct SeaShoreDescription {
@@ -55,11 +54,6 @@ fn wave_speed_mps(depth_m: f32) -> f32 {
     const GRAVITY_MPS2: f32 = 9.81;
     const LEAST_DEPTH_M: f32 = 0.03; // a wave would never get to water without depth
     (GRAVITY_MPS2 * max(depth_m, LEAST_DEPTH_M)).sqrt()
-}
-
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
-    let t = min(max((x - edge0) / (edge1 - edge0), 0.0), 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// The beach at one height of the sea.
@@ -362,42 +356,36 @@ fn pack(map: &SeaShoreMap, source_hash: Uuid) -> Result<Cooked> {
 }
 
 pub fn is_sea_shore_file_name(name: &str) -> bool {
-    name.len() > FILE_SUFFIX.len() && name.to_ascii_lowercase().ends_with(FILE_SUFFIX)
+    name.len() > SEA_SHORE_SUFFIX.len() && name.to_ascii_lowercase().ends_with(SEA_SHORE_SUFFIX)
 }
 
 pub fn parse_description(text: &[u8]) -> Result<SeaShoreDescription> {
     let root = Json::parse(text)?;
-    let mut description = SeaShoreDescription {
-        terrain: String::new(),
-        cell_size_m: 0.0,
-        wave_direction_xz: Vec2::ZERO,
-        lowest_level_m: 0.0,
-        highest_level_m: 0.0,
-        level_step_m: 0.5,
-    };
-    let mut reader = JsonObjectReader::new(&root, "sea shore");
-    reader.read_required("Terrain", &mut description.terrain);
-    reader.read_required("CellSizeM", &mut description.cell_size_m);
-    reader.read_required("WaveDirectionXz", &mut description.wave_direction_xz);
-    reader.read_required("LowestLevelM", &mut description.lowest_level_m);
-    reader.read_required("HighestLevelM", &mut description.highest_level_m);
-    reader.read("LevelStepM", &mut description.level_step_m);
     let is_positive = |value: f32| value.is_finite() && value > 0.0;
-    if !reader.has_error()
-        && !(is_positive(description.cell_size_m) && is_positive(description.level_step_m))
-    {
-        reader.fail("CellSizeM", "and LevelStepM must be above 0");
-    }
-    if !reader.has_error() && !is_positive(description.wave_direction_xz.length()) {
-        reader.fail("WaveDirectionXz", "must point somewhere");
-    }
-    let (lowest, highest) = (description.lowest_level_m, description.highest_level_m);
-    if !reader.has_error() && !(lowest.is_finite() && highest.is_finite() && highest >= lowest) {
-        reader.fail("HighestLevelM", "must not be below LowestLevelM");
-    }
-    reader.finish()?;
-    description.wave_direction_xz = description.wave_direction_xz.normalize();
-    Ok(description)
+    read_object(&root, "sea shore", |shore| {
+        let description = SeaShoreDescription {
+            terrain: shore.required("Terrain")?,
+            cell_size_m: shore.required("CellSizeM")?,
+            wave_direction_xz: shore.required("WaveDirectionXz")?,
+            lowest_level_m: shore.required("LowestLevelM")?,
+            highest_level_m: shore.required("HighestLevelM")?,
+            level_step_m: shore.get_or("LevelStepM", 0.5)?,
+        };
+        if !(is_positive(description.cell_size_m) && is_positive(description.level_step_m)) {
+            return Err(shore.error("CellSizeM", "and LevelStepM must be above 0"));
+        }
+        if !is_positive(description.wave_direction_xz.length()) {
+            return Err(shore.error("WaveDirectionXz", "must point somewhere"));
+        }
+        let (lowest, highest) = (description.lowest_level_m, description.highest_level_m);
+        if !(lowest.is_finite() && highest.is_finite() && highest >= lowest) {
+            return Err(shore.error("HighestLevelM", "must not be below LowestLevelM"));
+        }
+        Ok(SeaShoreDescription {
+            wave_direction_xz: description.wave_direction_xz.normalize(),
+            ..description
+        })
+    })
 }
 
 pub fn bake_sea_shore(
@@ -468,15 +456,10 @@ pub struct SeaShoreCookSummary {
 pub fn cook_sea_shore_file(
     input: &Path,
     output: &Path,
-    key: &str,
+    key: Option<&str>,
     force: bool,
 ) -> Result<SeaShoreCookSummary> {
-    let key = if key.is_empty() {
-        format!("engine://water/{}", files::file_name_text(input))
-    } else {
-        key.to_owned()
-    };
-    check_asset_key(&key)?;
+    let key = files::choose_key(key, "water", input)?;
     let text = read_file(input)?;
     let description = parse_description(&text)?;
     let terrain = load_cooked_terrain(output, &description.terrain)?;

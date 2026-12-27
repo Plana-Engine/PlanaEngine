@@ -99,6 +99,14 @@ struct BlockProbe {
     length_m: f32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, NamedEnum)]
+#[named_enum(snake_case)]
+enum DoorState {
+    #[default]
+    Shut,
+    HalfOpen,
+}
+
 #[derive(Clone, Debug, Reflect)]
 struct FlagProbe {
     tunable: i32,
@@ -108,8 +116,7 @@ struct FlagProbe {
     telemetry: i32,
     #[field(range(0.0, 1.0))]
     weight: f32,
-    #[field(one_of("on", "off"))]
-    state: String,
+    state: DoorState,
     block: BlockProbe,
     #[field(keeps_unnamed_entries)]
     kept: BlockProbe,
@@ -223,16 +230,13 @@ fn a_whole_value_needs_its_required_fields() {
 fn the_schema_says_what_a_field_takes() {
     let info: &TypeInfo = FlagProbe::info();
     let schema = info.json_schema();
-    let property = |name| schema.get("properties").get(name);
-    assert_eq!(property("Telemetry").get("readOnly").as_bool(), Some(true));
+    let property = |name| &schema["properties"][name];
+    assert_eq!(property("Telemetry")["readOnly"].as_bool(), Some(true));
+    assert_eq!(property("InMemory")["x_transient"].as_bool(), Some(true));
+    assert_eq!(property("Weight")["maximum"].as_f64(), Some(1.0));
     assert_eq!(
-        property("InMemory").get("x_transient").as_bool(),
-        Some(true)
-    );
-    assert_eq!(property("Weight").get("maximum").as_f64(), Some(1.0));
-    assert_eq!(
-        property("State").get("enum").to_compact_text(),
-        r#"["on","off"]"#
+        property("State")["enum"].to_compact_text(),
+        r#"["shut","half_open"]"#
     );
 }
 
@@ -376,7 +380,7 @@ fn a_list_is_refused_whole_and_its_schema_describes_the_elements() {
     assert_eq!(lists.names, ["door", "locked"].map(StringId::new));
     let written = Reflect::to_json(&lists, FieldFilter::Saved);
     for (key, value) in parse(text).members() {
-        assert_eq!(written.get(key), value);
+        assert_eq!(&written[key], value);
     }
     for (bad, expected) in [
         (
@@ -412,44 +416,21 @@ fn a_list_is_refused_whole_and_its_schema_describes_the_elements() {
     assert_eq!((lists.counts.len(), lists.names.len()), (3, 2));
 
     let schema = Lists::info().json_schema();
-    let property = |name| schema.get("properties").get(name);
+    let property = |name| &schema["properties"][name];
+    assert_eq!(property("Names")["items"]["type"].as_str(), Some("string"));
+    assert_eq!(property("Counts")["items"]["maximum"].as_f64(), Some(10.0));
+    assert_eq!(property("PointsM")["items"]["maxItems"].as_i32(), Some(3));
     assert_eq!(
-        property("Names").get("items").get("type").as_str(),
-        Some("string")
-    );
-    assert_eq!(
-        property("Counts").get("items").get("maximum").as_f64(),
-        Some(10.0)
-    );
-    assert_eq!(
-        property("PointsM").get("items").get("maxItems").as_i32(),
-        Some(3)
-    );
-    assert_eq!(
-        property("PointsM")
-            .get("items")
-            .get("items")
-            .get("minimum")
-            .as_f64(),
+        property("PointsM")["items"]["items"]["minimum"].as_f64(),
         Some(0.0)
     );
     assert_eq!(
-        property("Shape")
-            .get("anyOf")
-            .at(0)
-            .get("enum")
-            .to_compact_text(),
+        property("Shape")["anyOf"][0]["enum"].to_compact_text(),
         r#"["Box","Sphere"]"#
     );
-    assert_eq!(
-        property("Shape").get("anyOf").at(1).get("type").as_str(),
-        Some("null")
-    );
-    assert_eq!(
-        property("Color").get("x_linear_color").as_bool(),
-        Some(true)
-    );
-    assert!(property("NearM").get("x_linear_color").is_null());
+    assert_eq!(property("Shape")["anyOf"][1]["type"].as_str(), Some("null"));
+    assert_eq!(property("Color")["x_linear_color"].as_bool(), Some(true));
+    assert!(property("NearM")["x_linear_color"].is_null());
 }
 
 #[test]
@@ -517,4 +498,35 @@ fn a_flattened_struct_gives_its_fields_to_the_outer_one() {
         message(look.patch(&parse(r#"{"Glare.Strength": 2}"#), FieldFilter::All)),
         "Look.Glare.Strength: value 2 is out of range: allowed range is 0 to 1"
     );
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct Grading {
+    /// How strong the colors are.
+    #[field(default = 1.0, range(0, 2), advanced)]
+    saturation: f32,
+}
+
+#[derive(Clone, Debug, Reflect)]
+struct GradingOverrides {
+    #[field(overrides = Grading)]
+    saturation: Option<f32>,
+}
+
+#[test]
+fn an_override_has_the_meaning_and_limits_of_the_field_it_replaces() {
+    let replaced = &Grading::info().fields[0];
+    let field = &GradingOverrides::info().fields[0];
+    assert_eq!(field.description, replaced.description);
+    assert_eq!(field.value_when_set, Some(Json::from(1.0)));
+
+    let mut overrides = GradingOverrides::default();
+    let mut set = |text| {
+        let patch = parse(text);
+        let accepted = overrides.patch(&patch, FieldFilter::All).is_ok();
+        (accepted, overrides.saturation)
+    };
+    assert_eq!(set(r#"{"Saturation": 3.0}"#), (false, None));
+    assert_eq!(set(r#"{"Saturation": 0.5}"#), (true, Some(0.5)));
+    assert_eq!(set(r#"{"Saturation": null}"#), (true, None));
 }

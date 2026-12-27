@@ -1,4 +1,4 @@
-//! Reads sources; writes cooked files, the manifest and what a build system reads.
+//! Reads sources; writes cooked files and the manifest.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -8,17 +8,17 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::format::{AssetKind, ContainerHeader, Cooked, MANIFEST_SCHEMA_VERSION};
+use plana_asset::manifest::check_asset_key;
+use plana_asset::source_files::SIDECAR_SUFFIX;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{read_object, read_object_allowing_unknown};
 use plana_core::reflect::NamedEnum;
 use plana_core::uuid::{Uuid, hash_string64};
 use plana_platform::disk::{ExclusiveFileLock, path_text, read_file, real_path, write_file_atomic};
 use plana_platform::pak::PakSource;
 
-pub const MODEL_EXTENSIONS: [&str; 4] = [".gltf", ".glb", ".vrm", ".fbx"];
-const SIDECAR_SUFFIX: &str = ".cook.json";
 /// A cooked file that the manifest no longer lists stays this long, for running engines that still read it.
 pub const MIN_UNLISTED_AGE: Duration = Duration::from_hours(1);
 
@@ -29,27 +29,26 @@ pub fn file_name_text(path: &Path) -> String {
         .into_owned()
 }
 
-/// ".glb" for "Hero.GLB"; empty when the name has none.
-pub fn lower_extension(path: &Path) -> String {
-    path.extension()
-        .map(|extension| format!(".{}", extension.to_string_lossy().to_ascii_lowercase()))
-        .unwrap_or_default()
-}
-
 pub fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name: OsString = path.into();
     name.push(suffix);
     name.into()
 }
 
-/// The start of the keys of a cooked model: `requested` without trailing slashes, or "engine://models/<file name>".
-pub fn resolve_model_prefix(requested: &str, model: &Path) -> String {
-    let prefix = if requested.is_empty() {
-        format!("engine://models/{}", file_name_text(model))
-    } else {
-        requested.to_owned()
+/// The key that was asked for, or "engine://<folder>/<file name>".
+pub fn choose_key(asked: Option<&str>, folder: &str, source: &Path) -> Result<String> {
+    let key = match asked {
+        Some(key) => key.to_owned(),
+        None => format!("engine://{folder}/{}", file_name_text(source)),
     };
-    prefix.trim_end_matches('/').to_owned()
+    check_asset_key(&key)?;
+    Ok(key)
+}
+
+/// The start of the keys of a cooked model.
+pub fn choose_model_prefix(asked: Option<&str>, model: &Path) -> Result<String> {
+    let prefix = choose_key(asked, "models", model)?;
+    Ok(prefix.trim_end_matches('/').to_owned())
 }
 
 /// `<file>.cook.json` beside a model or an image: what its cook needs that the file does not say.
@@ -192,10 +191,11 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
         "'{}' is not valid JSON; delete its folder and cook again",
         path_text(file)
     ))?;
-    let mut reader = JsonObjectReader::new(&parsed, "asset manifest");
-    let mut schema_version = 0_u32;
-    reader.read("SchemaVersion", &mut schema_version);
-    if !reader.has_error() && schema_version != MANIFEST_SCHEMA_VERSION {
+    // Another version may hold other keys, so it is read before the rest.
+    let schema_version = read_object_allowing_unknown(&parsed, "asset manifest", |manifest| {
+        manifest.get_or("SchemaVersion", 0_u32)
+    })?;
+    if schema_version != MANIFEST_SCHEMA_VERSION {
         log::warn!(
             "'{}' has schema version {schema_version} instead of {MANIFEST_SCHEMA_VERSION}; it starts empty and every \
              asset has to be cooked again",
@@ -203,15 +203,18 @@ pub fn load_manifest(file: &Path) -> Result<Json> {
         );
         return Ok(empty);
     }
-    for table in ["Assets", "Models"] {
-        if reader.find(table).is_some_and(|value| !value.is_object()) {
-            reader.fail(table, "must be an object");
+    read_object(&parsed, "asset manifest", |manifest| {
+        manifest.skip("SchemaVersion");
+        for table in ["Assets", "Models"] {
+            if manifest.find(table).is_some_and(|value| !value.is_object()) {
+                return Err(manifest.error(table, "must be an object"));
+            }
         }
-    }
-    reader.finish()?;
+        Ok(())
+    })?;
     let mut manifest = parsed;
     for table in ["Assets", "Models"] {
-        manifest.entry(table).members_mut();
+        manifest[table].members_mut();
     }
     Ok(manifest)
 }
@@ -233,8 +236,7 @@ pub fn cooked_path_of(manifest_asset: &Json) -> &str {
 
 /// The cooked path of every asset in the manifest.
 pub fn list_cooked_paths(manifest: &Json) -> BTreeSet<String> {
-    manifest
-        .get("Assets")
+    manifest["Assets"]
         .members()
         .values()
         .map(|asset| cooked_path_of(asset).to_owned())
@@ -276,24 +278,6 @@ pub fn update_manifest(output: &Path, change: impl FnOnce(&mut Json)) -> Result<
     Ok(())
 }
 
-/// What a build system reads after a cook: the empty file `stamp`, and `<stamp>.d`, a Makefile rule that names the
-/// files the cook read.
-pub fn write_cook_stamp(stamp: &Path, source_files: &[String]) -> Result<()> {
-    let escaped = |path: &str| {
-        path.replace(' ', "\\ ")
-            .replace('#', "\\#")
-            .replace('$', "$$")
-    };
-    let mut rule = escaped(&path_text(stamp)) + ":";
-    for file in source_files {
-        rule += " \\\n  ";
-        rule += &escaped(file);
-    }
-    rule += "\n";
-    write_file_atomic(&with_suffix(stamp, ".d"), rule.as_bytes())?;
-    write_file_atomic(stamp, &[])
-}
-
 #[derive(Default)]
 pub struct CookedFile {
     pub skipped_up_to_date: bool,
@@ -311,9 +295,7 @@ pub fn write_cooked_asset(
     let skipped_up_to_date =
         write_cooked_file(output, cooked, force).context("failed writing cooked file")?;
     update_manifest(output, |manifest| {
-        manifest
-            .entry("Assets")
-            .set(key, manifest_asset_entry(cooked.hash, kind));
+        manifest["Assets"].set(key, manifest_asset_entry(cooked.hash, kind));
     })?;
     Ok(CookedFile {
         skipped_up_to_date,
@@ -330,12 +312,7 @@ pub fn find_cooked_path_made_from(
     source_hash: Uuid,
 ) -> Option<String> {
     let manifest = load_manifest(&manifest_path_in(output)).ok()?;
-    let cooked_path = manifest
-        .get("Assets")
-        .get(key)
-        .get("CookedPath")
-        .as_str()?
-        .to_owned();
+    let cooked_path = manifest["Assets"][key]["CookedPath"].as_str()?.to_owned();
     let mut header = [0; size_of::<ContainerHeader>()];
     File::open(output.join(Path::new(&cooked_path).file_name()?))
         .ok()?

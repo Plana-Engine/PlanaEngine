@@ -59,10 +59,10 @@ fn kit_manifest() -> Json {
 }
 
 fn kit_of(manifest: &mut Json) -> &mut Json {
-    manifest.entry("Models").entry(KIT)
+    &mut manifest["Models"][KIT]
 }
 fn body_of(manifest: &mut Json) -> &mut Json {
-    kit_of(manifest).entry("Nodes").at_mut(0)
+    &mut kit_of(manifest)["Nodes"][0]
 }
 
 #[test]
@@ -89,11 +89,17 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
     let [body, hat] = &kit.nodes[..] else {
         panic!("{} nodes", kit.nodes.len());
     };
-    assert_eq!(body.local_to_model.0[3].to_array(), [2.0, 3.0, 4.0, 1.0]);
-    assert_eq!(body.local_to_model.0[0].w, 0.0);
+    assert_eq!(body.local_to_model.w_axis.to_array(), [2.0, 3.0, 4.0, 1.0]);
+    assert_eq!(body.local_to_model.x_axis.w, 0.0);
     assert_eq!(body.material_paths, ["engine://models/kit/mat0"]);
-    assert_eq!(body.skeleton_path, "engine://models/kit/skeleton");
-    assert_eq!(hat.skeleton_path, "engine://models/kit/skeleton_b");
+    assert_eq!(
+        body.skeleton_path.as_deref(),
+        Some("engine://models/kit/skeleton")
+    );
+    assert_eq!(
+        hat.skeleton_path.as_deref(),
+        Some("engine://models/kit/skeleton_b")
+    );
     assert_eq!(hat.local_to_model, Mat4::IDENTITY);
 
     let changes: [(&str, fn(&mut Json)); 10] = [
@@ -103,18 +109,17 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
         ("Colour", |all| body_of(all).set("Colour", "red")),
         ("Mesh", |all| body_of(all).set("Mesh", "models/kit/mesh0")),
         ("Nodes", |all| kit_of(all).set("Nodes", 3)),
-        ("Nodes", |all| kit_of(all).erase("Nodes")),
+        ("Nodes", |all| kit_of(all).remove("Nodes")),
         ("CookedPath", |all| {
-            let mesh = all.entry("Assets").entry("engine://models/kit/mesh0");
+            let mesh = &mut all["Assets"]["engine://models/kit/mesh0"];
             mesh.set("CookedPath", 7);
         }),
         ("CookedPath", |all| {
             let kind_only = json_object! {"Kind": "Mesh"};
-            all.entry("Assets")
-                .set("engine://models/kit/mesh2", kind_only);
+            all["Assets"].set("engine://models/kit/mesh2", kind_only);
         }),
         ("models/kit", |all| {
-            all.entry("Assets").set("models/kit", "cooked/kit.passet");
+            all["Assets"].set("models/kit", "cooked/kit.passet");
         }),
     ];
     for (named, change) in changes {
@@ -134,8 +139,14 @@ fn a_manifest_lists_assets_and_models_and_a_malformed_one_changes_nothing() {
     cooked.files.set(MANIFEST, recooked.to_compact_text());
     assets.load_manifest(MANIFEST).unwrap();
     let new = assets.cooked_model(KIT).unwrap();
-    assert_eq!(new.skeleton_path, "engine://models/kit/skeleton_v2");
-    assert_eq!(kit.skeleton_path, "engine://models/kit/skeleton");
+    assert_eq!(
+        new.skeleton_path.as_deref(),
+        Some("engine://models/kit/skeleton_v2")
+    );
+    assert_eq!(
+        kit.skeleton_path.as_deref(),
+        Some("engine://models/kit/skeleton")
+    );
 }
 
 #[test]

@@ -1,16 +1,5 @@
 #include "ScreenReflections.slang"
 
-[[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> GiUintBuffers[];
-[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
-[[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
-[[vk::binding(4, 0)]] RaytracingAccelerationStructure SceneAccelerationStructure;
-
 static const uint SceneRayMask = RayMaskStatic | RayMaskMoving | RayMaskLightSource;
 
 #include "ProbeGi.slang"
@@ -22,7 +11,7 @@ static const float ReflectionTextureLod = 2.0;
 // A ray only tells whether the sky is visible. Its colour is the baked reflection every other surface uses, which is
 // already averaged over the roughness and leaves the sun to the sun light.
 float3 SampleReflectedSky(GpuSceneGlobals Globals, ReflectionRay Reflection, float3 RayDirection) {
-    if (Globals.PrefilteredCubeBindless == 0xFFFFFFFFu) {
+    if (Globals.HasPrefilteredCube == 0u) {
         return SampleSkyRadiance(Globals, RayDirection);
     }
     const float3 Mirror = normalize(CameraRelativeFromScreenView(Globals, Reflection.MirrorDirection));
@@ -36,7 +25,7 @@ static const float VisibleHitDepthShare = 0.02;
 // Nor does it see a hit behind glass: that pixel shows the glass, which may be the bright pane of a lamp.
 float4 SampleVisibleHit(GpuSceneGlobals Globals, float3 HitView, float3 RayDirection) {
     const float2 Uv = UvFromScreenView(HitView);
-    if (HitView.z <= Push.NearPlane || any(Uv <= float2(0.0, 0.0)) || any(Uv >= float2(1.0, 1.0)) ||
+    if (HitView.z <= Push.Screen.NearPlane || any(Uv <= float2(0.0, 0.0)) || any(Uv >= float2(1.0, 1.0)) ||
         abs(DepthBehindScene(Uv, HitView.z)) > HitView.z * VisibleHitDepthShare || IsGlassAt(Uv)) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
@@ -61,7 +50,7 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
     Out.HitDistance = Query.CommittedRayT();
     const uint InstanceIndex = Query.CommittedInstanceID() + Query.CommittedGeometryIndex();
     const uint SourceOfLight =
-        InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex].SourceOfLight;
+        Scene.Instances[InstanceIndex].SourceOfLight;
     const bool IsLightSource = SourceOfLight < Globals.LocalLightCount;
     const float3 HitView = ScreenViewFromWorldDirection(Globals, Ray.Origin + Ray.Direction * Out.HitDistance);
     // The last frame shows the whole glow of a light's mesh, not the share the light leaves over.
@@ -86,7 +75,7 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
 
 [shader("fragment")]
 ReflectionOutput TraceWithRaysMain(FullscreenOutput Input) {
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    GpuSceneGlobals Globals = Scene.Globals[0];
     const ReflectionRay Ray = MakeReflectionRay(Globals, uint2(Input.Position.xy), true);
     if (!Ray.Valid) {
         return NoReflection();

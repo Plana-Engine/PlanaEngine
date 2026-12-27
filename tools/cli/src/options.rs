@@ -1,0 +1,174 @@
+use std::num::NonZeroU32;
+use std::path::PathBuf;
+
+use clap::Parser;
+use plana_agent::launch::{AgentOptions, FrameRun};
+use plana_core::bail;
+use plana_core::error::Result;
+use plana_core::person_id::PersonId;
+use plana_core::uuid::Uuid;
+use plana_launch::options::{CONTENT, FRAMES, MULTIPLAYER, PlayOptions, WINDOW};
+use plana_launch::project::GameProject;
+use plana_platform::file_system::FileSystemConfig;
+use plana_platform::platform::PlatformMode;
+use plana_runtime::config::{
+    GameQuit, GraphicsConfig, GraphicsMode, HeadlessClock, RuntimeConfig, UiConfig,
+};
+
+use crate::editing::EditOptions;
+
+const EXIT_CODES: &str = "\
+Exit codes:
+  0  done
+  1  the engine failed to start or run, --content-check found a wrong file, or a shader did not compile
+  2  bad options
+  5  a request of --rpc or --rpc-file failed, or its result says \"Passed\": false";
+
+/// Opens a game, or the engine without one, in a maximized window.
+#[derive(Clone, Debug, Parser)]
+#[command(name = "plana", after_help = EXIT_CODES)]
+pub struct DevelopmentOptions {
+    /// Game to open: a folder in games/. Without one, an empty world
+    #[arg(long, value_name = "NAME")]
+    pub game: Option<String>,
+    #[command(flatten)]
+    pub play: PlayOptions,
+
+    /// Draw without a window too, for pictures that agents ask for
+    #[arg(long, help_heading = WINDOW)]
+    pub render: bool,
+    /// Write a film: every frame as <DIR>/frame_NNNNNN.png, audio.wav and movie.json, all at --frame-rate and without a
+    /// window. Runs after the requests of --rpc, --frames long [default: 15 s]. For an MP4:
+    /// python scripts/capture/encode_movie.py <DIR>
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["window", "editor", "content_check", "mcp"], help_heading = WINDOW)]
+    pub write_movie: Option<PathBuf>,
+
+    /// UI screen to show (a .ui.json under engine:// or game://); saving the file shows the change at once. Needs a
+    /// window or --render
+    #[arg(long, value_name = "SCREEN", value_parser = parse_ui_screen, help_heading = CONTENT)]
+    pub ui_screen: Option<String>,
+    /// Show every UI string 40% longer and between [ ], to find text that would not fit
+    #[arg(long, help_heading = CONTENT)]
+    pub pseudo_localize: bool,
+    /// Folder behind the writable capture/ mount [default: <repo>/scratch/captures]
+    #[arg(long, value_name = "DIR", help_heading = CONTENT)]
+    pub capture_dir: Option<PathBuf>,
+    /// Folder behind the writable save/ mount [default: <repo>/scratch/saves/<game>]
+    #[arg(long, value_name = "DIR", help_heading = CONTENT)]
+    pub save_dir: Option<PathBuf>,
+    /// Do not watch content files (benchmarks; shipping games never watch them)
+    #[arg(long, help_heading = CONTENT)]
+    pub no_hot_reload: bool,
+    /// Only compile the shaders of the engine and of the game's materials into this folder, for a package
+    #[arg(long, value_name = "DIR", help_heading = CONTENT)]
+    pub cook_shaders: Option<PathBuf>,
+
+    /// Frames per second of a run without a window [default: the tick rate]. Another rate draws frames between ticks
+    #[arg(long, value_name = "HZ", conflicts_with_all = ["window", "editor"], help_heading = FRAMES)]
+    pub frame_rate: Option<NonZeroU32>,
+    /// Simulation ticks per second instead of the game's FixedTickHz (10..240)
+    #[arg(long, value_name = "HZ", help_heading = FRAMES)]
+    pub tick_rate: Option<u32>,
+
+    /// Play as the person of this name instead of this PC's own, to join a game from a second window on the same PC.
+    /// The same name is the same person every time
+    #[arg(long, value_name = "NAME", help_heading = MULTIPLAYER)]
+    pub player: Option<String>,
+
+    #[command(flatten)]
+    pub edit: EditOptions,
+    #[command(flatten)]
+    pub agents: AgentOptions,
+}
+
+fn parse_ui_screen(text: &str) -> std::result::Result<String, &'static str> {
+    if text.ends_with(".ui.json") {
+        Ok(text.to_owned())
+    } else {
+        Err("a screen is a file whose name ends in .ui.json")
+    }
+}
+
+impl DevelopmentOptions {
+    /// Its caller waits for the end.
+    pub fn ends_by_itself(&self) -> bool {
+        matches!(self.frame_run(), FrameRun::Count(_)) || self.agents.takes_requests()
+    }
+
+    pub fn mode(&self) -> PlatformMode {
+        let runs_on_its_own = self.play.runs_on_its_own()
+            || self.frame_rate.is_some()
+            || self.draws_without_window()
+            || self.agents.runs_on_request();
+        let has_no_frames = self.play.content_check || self.cook_shaders.is_some();
+        let shows_window = self.play.window || self.edit.editor;
+        if has_no_frames || (runs_on_its_own && !shows_window) {
+            PlatformMode::Headless
+        } else {
+            PlatformMode::Window
+        }
+    }
+
+    fn draws_without_window(&self) -> bool {
+        self.render || self.write_movie.is_some()
+    }
+
+    pub fn frame_run(&self) -> FrameRun {
+        let mode = self.mode();
+        let runs_on = mode == PlatformMode::Window || self.play.is_multiplayer();
+        if self.play.frames.is_none() && !runs_on && self.agents.runs_on_request() {
+            return FrameRun::OnRequest;
+        }
+        let count = self.play.frame_count(mode);
+        count.map_or(FrameRun::UntilQuit, FrameRun::Count)
+    }
+
+    pub fn runtime_config(&self, project: Option<&GameProject>) -> Result<RuntimeConfig> {
+        let mode = self.mode();
+        let is_drawn = mode == PlatformMode::Window || self.draws_without_window();
+        if self.ui_screen.is_some() && !is_drawn {
+            bail!("--ui-screen needs --window or --render to show the screen");
+        }
+        let config = self.play.runtime_config(project, mode)?;
+        let repeated_seed = RuntimeConfig::default()
+            .random_seed
+            .filter(|_| self.agents.takes_requests());
+        Ok(RuntimeConfig {
+            files: FileSystemConfig {
+                capture_folder: self.capture_dir.clone(),
+                save_folder: self.save_dir.clone(),
+                ..config.files
+            },
+            ui: UiConfig {
+                screen: self.ui_screen.clone(),
+                pseudo_localized: self.pseudo_localize,
+                ..config.ui
+            },
+            graphics: GraphicsConfig {
+                mode: if self.draws_without_window() {
+                    GraphicsMode::Required
+                } else {
+                    GraphicsMode::InWindow
+                },
+                validation: cfg!(debug_assertions),
+                ..config.graphics
+            },
+            game_quit: if self.edit.editor {
+                GameQuit::Play
+            } else {
+                GameQuit::Program
+            },
+            hot_reload: !self.no_hot_reload,
+            random_seed: config.random_seed.or(repeated_seed),
+            tick_hz: self.tick_rate.unwrap_or(config.tick_hz),
+            headless_clock: self.frame_rate.map_or(config.headless_clock, |rate| {
+                HeadlessClock::FrameSec(1.0 / f64::from(rate.get()))
+            }),
+            person: self
+                .player
+                .as_ref()
+                .map(|name| PersonId(Uuid::from_name(&format!("plana://person/{name}")))),
+            ..config
+        })
+    }
+}

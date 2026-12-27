@@ -51,7 +51,7 @@ fn spotter(lens: Option<&str>) -> Json {
             "Prefab": {{"Path": "game://prefabs/spotter.prefab.json"}}}}}}"#
     ));
     if let Some(lens) = lens {
-        entry.entry("Components").set("DepthOfField", parse(lens));
+        entry["Components"].set("DepthOfField", parse(lens));
     }
     entry
 }
@@ -70,12 +70,11 @@ fn barrel(content: &mut Content, root: &str) -> Option<EntityId> {
 }
 fn saved(content: &Content, name: &str) -> Json {
     let scene = scene_to_json(&content.world);
-    let entry = scene
-        .get("Entities")
+    let entry = scene["Entities"]
         .elements()
         .iter()
         .find(|entry| entry.str_or("Name", "") == name);
-    entry.unwrap().get("Components").clone()
+    entry.unwrap()["Components"].clone()
 }
 
 #[test]
@@ -101,7 +100,7 @@ fn loading_brings_in_each_instance_and_saving_writes_only_its_root() {
     );
 
     let scene = scene_to_json(&content.world);
-    assert_eq!(scene.get("Entities").elements().len(), 1);
+    assert_eq!(scene["Entities"].elements().len(), 1);
     let components = saved(&content, "TurretA");
     assert!(
         components.contains("Prefab")
@@ -120,9 +119,7 @@ fn an_instance_root_with_values_of_its_own_does_not_load() {
         .spawn_with_uuid("Keeper", uuid(SECOND))
         .unwrap();
     let mut entry = turret(FIRST, "TurretA", 0.0);
-    entry
-        .entry("Components")
-        .set("Mesh", json_object! { "CastShadows": false });
+    entry["Components"].set("Mesh", json_object! { "CastShadows": false });
     let error = load_scene(&mut content.world, &scene_of(&[entry])).unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidData);
     assert!(
@@ -153,9 +150,7 @@ fn a_scene_keeps_only_a_filled_link_list_of_an_instance_root() {
         },
     );
     assert_eq!(
-        saved(&content, "SpotterA")
-            .get("GuardList")
-            .to_compact_text(),
+        saved(&content, "SpotterA")["GuardList"].to_compact_text(),
         r#"{"Guards":["Target"]}"#
     );
     let scene = scene_to_json(&content.world);
@@ -171,16 +166,13 @@ fn a_scene_keeps_only_a_filled_link_list_of_an_instance_root() {
 fn a_scene_with_a_missing_prefab_loads_and_keeps_the_place() {
     let mut content = turrets();
     let mut entry = turret(FIRST, "TurretA", 6.0);
-    entry
-        .entry("Components")
-        .entry("Prefab")
-        .set("Path", "game://prefabs/missing.prefab.json");
+    entry["Components"]["Prefab"].set("Path", "game://prefabs/missing.prefab.json");
     let (loaded, lines) = capture(|| load_scene(&mut content.world, &scene_of(&[entry.clone()])));
     loaded.unwrap();
     assert!(!lines.is_empty() && content.world.entities().count() == 1);
     assert_eq!(
-        saved(&content, "TurretA").get("Prefab"),
-        entry.get("Components").get("Prefab")
+        &saved(&content, "TurretA")["Prefab"],
+        &entry["Components"]["Prefab"]
     );
     let root = content.find(FIRST).unwrap();
     assert_eq!(content.world.expect::<Transform>(root).position.x, 6.0);
@@ -221,9 +213,7 @@ fn a_scene_sets_the_links_of_an_instance_root_and_nothing_else() {
     };
     load_scene(&mut content.world, &scene).unwrap();
     check(&content);
-    let lens = saved(&content, "SpotterA")
-        .get("DepthOfField")
-        .to_compact_text();
+    let lens = saved(&content, "SpotterA")["DepthOfField"].to_compact_text();
     assert_eq!(lens, r#"{"FocusTarget":"Target"}"#);
     load_scene(&mut content.world, &scene_of(&[spotter(None)])).unwrap();
     assert!(!saved(&content, "SpotterA").contains("DepthOfField"));
@@ -310,7 +300,7 @@ fn instance_edits_a_scene_cannot_hold_are_taken_out_and_made_again() {
 fn hot_reload_follows_an_entity_to_another_prefab_or_to_none() {
     let mut content = turrets();
     let mut plain = turret(FIRST, "Thing", 1.0);
-    plain.entry("Components").erase("Prefab");
+    plain["Components"].remove("Prefab");
     let [plain, as_turret, as_spotter] =
         [plain, turret(FIRST, "Thing", 1.0), spotter(None)].map(|entry| scene_of(&[entry]));
     let has = |content: &Content| {

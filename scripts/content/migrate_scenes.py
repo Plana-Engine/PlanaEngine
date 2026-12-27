@@ -3,7 +3,7 @@
 .cook.json files to <file>.cook.json (hero.cook.json to hero.glb.cook.json).
 
 CI never sees the gitignored scenes under content/local/, so a format change cannot update them in its own commit.
-scripts/dev/smoke_scenes.ps1 (which scripts/dev/build.ps1 runs after every build) calls this on each local scene that no
+scripts/dev/smoke_scenes.py calls this on each local scene that no
 longer loads. This is the only scene migrator: a change that renames or removes a reflected field, or changes the scene
 format in another way, adds its step here in the same commit. A step is deleted once every committed file has passed it
 and no uncommitted old file is left.
@@ -248,7 +248,7 @@ def migrate_cook_sidecar(sidecar: dict) -> None:
                 rule.setdefault(name, value)
 
 
-# Values under these keys are maps whose keys are names a person chose (a state, a style, a bone), not C++ names.
+# Values under these keys are maps whose keys are names a person chose (a state, a style, a bone), not fields.
 MAPS_BY_CHOSEN_NAME = {
     "Actions",
     "Args",
@@ -268,7 +268,7 @@ MAPS_BY_CHOSEN_NAME = {
     "TextStyles",
     "UpperBodyLayers",
 }
-# A field of a struct inside a component is written with its struct: margin_left is C++ Margin.Left.
+# A field of a struct inside a component is written with its struct: margin_left is Margin.Left.
 STRUCT_FIELDS = re.compile(
     r"^(advanced|ao|asphalt|block|bloom|border|character|color_grading|concrete|default|dirt|fog|gi|glass|grass|gravel"
     r"|ice|margin|metal|motion_blur|padding|ramp_cloth|ramp_default|ramp_hair|ramp_metal|ramp_skin|rubber|sand"
@@ -306,7 +306,7 @@ WORDS = {"matcap": "MatCap", "tpose": "TPose"}
 SNAKE_CASE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*")
 
 
-def cpp_name(key: str, in_structs: bool = True) -> str:
+def pascal_case(key: str, in_structs: bool = True) -> str:
     """mesh_asset_path is MeshAssetPath; a name that is not snake_case stays as it is."""
     if not SNAKE_CASE.fullmatch(key):
         return key
@@ -320,23 +320,23 @@ def name_bound_field(source: str) -> str:
     owner, dot, field = source.partition(".")
     if field.lower().startswith("args."):
         return f"{owner}.Args.{field[5:]}"
-    return owner + dot + cpp_name(field) if dot else source
+    return owner + dot + pascal_case(field) if dot else source
 
 
-def name_keys_like_cpp(value: object, chosen_names: bool = False, in_structs: bool = True) -> object:
-    """JSON keys are the C++ field names: mesh_asset_path became MeshAssetPath."""
+def name_keys_in_pascal_case(value: object, chosen_names: bool = False, in_structs: bool = True) -> object:
+    """JSON keys are the field names in PascalCase: mesh_asset_path became MeshAssetPath."""
     if isinstance(value, list):
-        return [name_keys_like_cpp(item, in_structs=in_structs) for item in value]
+        return [name_keys_in_pascal_case(item, in_structs=in_structs) for item in value]
     if not isinstance(value, dict):
         return value
     named = {}
     for key, item in value.items():
-        name = key if chosen_names else cpp_name(key, in_structs)
+        name = key if chosen_names else pascal_case(key, in_structs)
         if name in ("From", "To") and isinstance(item, str):
             item = name_bound_field(item)
         elif name == "Path" and isinstance(item, str) and item.startswith("/"):
-            item = "/".join(cpp_name(part) for part in item.split("/"))
-        named[name] = name_keys_like_cpp(
+            item = "/".join(pascal_case(part) for part in item.split("/"))
+        named[name] = name_keys_in_pascal_case(
             item, name in MAPS_BY_CHOSEN_NAME, in_structs and name not in COMPONENTS_WITHOUT_STRUCTS
         )
     return named
@@ -429,7 +429,7 @@ OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "plana_project.json
 
 
 def is_content_file(path: Path) -> bool:
-    """A file with C++ names as keys; the keys of a string table are not, and other programs' files are not ours."""
+    """A file whose keys are field names; not a string table, and no file of another program."""
     return (
         CONTENT_FILES.search(path.name) is not None
         or path.name in OTHER_CONTENT_FILES
@@ -443,7 +443,7 @@ def migrate(path: Path, backup_directory: Path) -> bool:
     before = json.dumps(scene, sort_keys=True)
     if path.name == INPUT_BINDINGS_NAME:
         migrate_input_bindings(scene)
-    scene = name_keys_like_cpp(scene)
+    scene = name_keys_in_pascal_case(scene)
     if path.name.endswith((".scene.json", ".prefab.json")):
         for step in STEPS:
             step(scene)

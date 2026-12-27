@@ -1,6 +1,7 @@
 //! The physics service: the bodies of a world and what a tick does with them.
 
 use std::collections::BTreeSet;
+use std::slice::from_ref;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -17,9 +18,11 @@ use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
 use crate::bodies::Simulation;
 use crate::components::{BodyMotionKind, CollisionMessage, PhysicsKey};
 use crate::contacts::ContactCollector;
-use crate::convert::{position_of, vec3_of, vector};
+use crate::convert::{position_of, vector};
 use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
 use crate::shapes::ShapeBuilder;
+
+pub(crate) const GRAVITY_MPS2: f32 = -9.81;
 
 /// Where a body is, as a box around it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,7 +35,7 @@ pub struct BodyBounds {
 pub struct PhysicsWorld {
     assets: Option<Arc<AssetManager>>,
     layer_params: PhysicsLayersParams,
-    layers: Layers,
+    pub(crate) layers: Layers,
     warned_meshes: BTreeSet<String>,
     pub(crate) warned_moved_by_others: BTreeSet<EntityId>,
     last_step: Duration,
@@ -125,8 +128,12 @@ impl PhysicsWorld {
     }
 
     pub(crate) fn collider_of(&self, entity: EntityId) -> Option<&Collider> {
-        let body = self.simulation.bodies.get(&entity)?;
-        self.rapier().colliders.get(body.collider)
+        let simulation = &self.simulation;
+        let collider = match simulation.bodies.get(&entity) {
+            Some(body) => body.collider,
+            None => simulation.characters.get(&entity)?.collider,
+        };
+        simulation.rapier.colliders.get(collider)
     }
     pub(crate) fn standing_colliders(&self) -> impl Iterator<Item = &Collider> {
         (self.simulation.bodies.values())
@@ -139,6 +146,9 @@ impl PhysicsWorld {
     }
 
     pub fn add_impulse(&mut self, entity: EntityId, impulse_ns: Vec3) {
+        if self.simulation.push_ragdoll(entity, impulse_ns) {
+            return;
+        }
         let body = self.simulation.bodies.get(&entity);
         let body = body.and_then(|body| self.simulation.rapier.bodies.get_mut(body.handle));
         match body.filter(|body| body.is_dynamic()) {
@@ -152,7 +162,7 @@ impl PhysicsWorld {
     /// Zero without a body.
     pub fn linear_velocity(&self, entity: EntityId) -> Vec3 {
         self.body_of(entity)
-            .map_or(Vec3::ZERO, |body| vec3_of(body.linvel()))
+            .map_or(Vec3::ZERO, |body| body.linvel().as_vec3())
     }
     pub fn is_body_active(&self, entity: EntityId) -> bool {
         self.body_of(entity)
@@ -160,20 +170,35 @@ impl PhysicsWorld {
     }
 
     /// One for each limb of an active ragdoll, hips first; none for an entity without a body.
-    pub fn body_bounds(&self, entity: EntityId) -> Vec<BodyBounds> {
-        let collider = self.collider_of(entity);
-        (collider.into_iter())
-            .map(|collider| {
-                let bounds = collider.compute_aabb();
+    pub fn body_bounds(&self, entity: EntityId) -> impl Iterator<Item = BodyBounds> {
+        let simulation = &self.simulation;
+        let bodies = match (
+            simulation.ragdolls.get(&entity),
+            simulation.bodies.get(&entity),
+        ) {
+            (Some(ragdoll), _) => &ragdoll.limbs[..],
+            (None, Some(body)) => from_ref(&body.handle),
+            (None, None) => simulation
+                .characters
+                .get(&entity)
+                .map_or(&[][..], |it| from_ref(&it.body)),
+        };
+        let bodies = bodies.iter().map(|body| &self.rapier().bodies[*body]);
+        bodies
+            .flat_map(|body| body.colliders().iter().map(move |it| (body, *it)))
+            .map(|(body, collider)| {
+                let bounds = self.rapier().colliders[collider].compute_aabb();
                 BodyBounds {
                     center: position_of(bounds.center()),
-                    half_extents_m: vec3_of(bounds.half_extents()),
-                    linear_velocity_mps: self.linear_velocity(entity),
+                    half_extents_m: bounds.half_extents().as_vec3(),
+                    linear_velocity_mps: body.linvel().as_vec3(),
                 }
             })
-            .collect()
     }
 
+    pub(crate) fn last_step(&self) -> Duration {
+        self.last_step
+    }
     pub fn total_body_count(&self) -> usize {
         self.rapier().bodies.len()
     }

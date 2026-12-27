@@ -1,0 +1,512 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use plana_asset::asset_manager::AssetManager;
+use plana_asset::texture::Texture;
+use plana_core::error::Result;
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::ui_draw::UiDrawList;
+use plana_platform::files::Files;
+use plana_rhi::wgpu;
+use plana_rhi::{Gpu, GpuTimer, GpuTimes, RayTracing, StorageBuffer, TargetTexture, WindowSurface};
+
+use crate::assets::{GpuAssetCounts, GpuAssets, SlotFinder};
+use crate::decals::Decals;
+use crate::frame::{Frame, FrameBuffers, FrameCounts, FramePurpose, Targets};
+use crate::frustum::Frustum;
+use crate::globals::FrameView;
+use crate::instances::{InstanceSource, Instances, Sight};
+use crate::light_buffers::LightBuffers;
+use crate::local_lights::LocalLights;
+use crate::pass_set::PassSet;
+use crate::passes::occlusion_culling::OcclusionCounts;
+use crate::passes::reflection_probes::ReflectionProbeCounts;
+use crate::passes::taa;
+use crate::passes::tone_mapping::DISPLAY_FORMAT;
+use crate::scene::RenderScene;
+use crate::settled_light::SettledLight;
+use crate::ui_textures::{SCENE_PICTURE, UiTextures};
+use crate::wind::BlowingWind;
+
+/// Rows from the top, 4 bytes for each pixel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba8: Vec<u8>,
+}
+
+/// What the next frame of the same view goes on from.
+struct LastFrame {
+    view: FrameView,
+    camera_cut_key: u64,
+}
+
+pub struct Renderer {
+    gpu: Arc<Gpu>,
+    assets: GpuAssets,
+    buffers: FrameBuffers,
+    light_buffers: LightBuffers,
+    passes: PassSet,
+    /// Some surface code draws nothing of its own yet.
+    waits_for_surface_code: bool,
+    ui_textures: UiTextures,
+    targets: Targets,
+    /// The window of the tools, once they draw one.
+    window: Option<TargetTexture>,
+    /// The tools were drawn after the scene.
+    shows_tools: bool,
+    timer: GpuTimer,
+    last_commands: Option<wgpu::SubmissionIndex>,
+    last_frame: Option<LastFrame>,
+    frame_counts: FrameCounts,
+    wind: BlowingWind,
+    settled_light: SettledLight,
+}
+
+impl Drop for Renderer {
+    fn drop(&mut self) {
+        self.gpu.stop_building_shaders();
+    }
+}
+
+impl Renderer {
+    /// Its passes are made in the background. Until they are, frames show the UI alone.
+    pub fn new(gpu: Gpu) -> Result<Self> {
+        let gpu = Arc::new(gpu);
+        Ok(Self {
+            assets: GpuAssets::new(&gpu)?,
+            buffers: FrameBuffers {
+                globals: StorageBuffer::new(&gpu, "globals"),
+                instances: StorageBuffer::new(&gpu, "instances"),
+            },
+            light_buffers: LightBuffers::new(&gpu),
+            passes: PassSet::new(&gpu)?,
+            waits_for_surface_code: false,
+            ui_textures: UiTextures::new(&gpu),
+            targets: Targets::new(&gpu, (1, 1)),
+            window: None,
+            shows_tools: false,
+            timer: GpuTimer::new(&gpu),
+            last_commands: None,
+            last_frame: None,
+            frame_counts: FrameCounts::default(),
+            wind: BlowingWind::default(),
+            settled_light: SettledLight::default(),
+            gpu,
+        })
+    }
+
+    /// Waits until the passes are made, also those of a reload that was asked for.
+    pub fn finish_passes(&mut self, files: &dyn Files) -> Result<()> {
+        if self.passes.finish(&self.gpu, files)? {
+            self.start_anew();
+        }
+        Ok(())
+    }
+
+    fn start_anew(&mut self) {
+        self.forget_last_frame();
+        self.settled_light = SettledLight::default();
+    }
+
+    /// Takes in changed shaders of the engine and changed surface code. The next frames still draw with the old ones.
+    pub fn reload_shaders(&mut self) {
+        self.passes.reload();
+    }
+
+    /// Once after each reload: whether it worked. When it did not, everything is drawn as before.
+    pub fn take_reloaded_shaders(&mut self) -> Option<Result<()>> {
+        self.passes.take_reloaded()
+    }
+
+    /// The content paths of the surface code that was drawn with.
+    pub fn surface_code_paths(&self) -> impl Iterator<Item = &str> {
+        let world = self.passes.world.iter();
+        world.flat_map(|world| world.surfaces.code_paths())
+    }
+
+    /// How long the graphics card worked on the newest frame it has finished.
+    pub fn gpu_times(&self) -> &GpuTimes {
+        self.timer.latest()
+    }
+
+    /// Without it the scene has no traced shadows and no light from GI volumes.
+    pub fn traces_rays(&self) -> bool {
+        self.gpu.ray_tracing == RayTracing::Supported
+    }
+
+    /// The next frame takes nothing from the ones before it.
+    pub fn forget_last_frame(&mut self) {
+        self.last_frame = None;
+        if let Some(world) = &mut self.passes.world {
+            world.fog.forget_last_frame();
+            let targets = &mut self.targets.post_process;
+            world.post_process.forget_last_frame(targets);
+        }
+    }
+
+    /// Light and reflection probes start dark again, for a scene that may give its volumes and probes the ids of others.
+    pub fn forget_light_probes(&mut self) {
+        if let Some(world) = &mut self.passes.world {
+            if let Some(rays) = &mut world.rays {
+                rays.probe_gi.forget();
+            }
+            world.reflection_probes.forget();
+        }
+        self.settled_light = SettledLight::default();
+    }
+
+    pub fn draw(
+        &mut self,
+        scene: &RenderScene,
+        manager: &AssetManager,
+        size: (u32, u32),
+    ) -> Result<()> {
+        self.draw_frame(scene, manager, size, FramePurpose::Shown)
+    }
+
+    /// Frames until a picture shows nothing of what the scene looked like before.
+    pub fn count_settle_frames(&self, scene: &RenderScene) -> u32 {
+        self.light_settle_frames(scene).max(taa::JITTER_FRAMES)
+    }
+
+    fn light_settle_frames(&self, scene: &RenderScene) -> u32 {
+        let rays = self
+            .passes
+            .world
+            .as_ref()
+            .and_then(|world| world.rays.as_ref());
+        rays.map(|rays| &rays.probe_gi)
+            .map_or(0, |probe_gi| probe_gi.settle_frames(scene))
+    }
+
+    /// Draws until the next `draw` of the same scene gives a finished still picture. Returns the number of frames.
+    pub fn settle(
+        &mut self,
+        scene: &RenderScene,
+        manager: &AssetManager,
+        size: (u32, u32),
+    ) -> Result<u32> {
+        /// More make no picture smoother.
+        const SMOOTH_PICTURE_FRAMES: u32 = 32;
+        // The first frame draws everything, as it also moves the particles and the water.
+        self.draw_frame(scene, manager, size, FramePurpose::Settling)?;
+        self.end_frame(None)?;
+        let mut picture_frames = 1;
+        let mut frames = 1;
+        while frames.max(self.settled_light.frames) + 1 < self.light_settle_frames(scene) {
+            self.draw_frame(scene, manager, size, FramePurpose::Light)?;
+            self.end_frame(None)?;
+            picture_frames = 0;
+            frames += 1;
+        }
+        if picture_frames == 0 {
+            self.forget_last_frame();
+        }
+        let needed = self.count_settle_frames(scene).min(SMOOTH_PICTURE_FRAMES);
+        for _ in picture_frames + 1..needed {
+            self.draw_frame(scene, manager, size, FramePurpose::Settling)?;
+            self.end_frame(None)?;
+            frames += 1;
+        }
+        Ok(frames)
+    }
+
+    fn draw_frame(
+        &mut self,
+        scene: &RenderScene,
+        manager: &AssetManager,
+        (width, height): (u32, u32),
+        purpose: FramePurpose,
+    ) -> Result<()> {
+        let size = (width.max(1), height.max(1));
+        if self.targets.size != size {
+            self.targets = Targets::new(&self.gpu, size);
+            let display = &self.targets.post_process.display().texture;
+            self.ui_textures.set(SCENE_PICTURE, display);
+        }
+        if self.passes.update(&self.gpu, manager.files().as_ref())? {
+            self.start_anew();
+        }
+        let is_other_shot = |last: &LastFrame| last.camera_cut_key != scene.camera_cut_key;
+        if self.last_frame.as_ref().is_some_and(is_other_shot) {
+            self.forget_last_frame();
+        }
+        let anisotropy = scene.post_process.texture_max_anisotropy.clamp(1, 16);
+        if self.gpu.set_material_anisotropy(anisotropy as u16) {
+            self.assets.textures.forget_group();
+        }
+        let Some(world) = &mut self.passes.world else {
+            return self.draw_ui_alone(&scene.ui);
+        };
+        let last_view = self.last_frame.as_ref().map(|last| &last.view);
+        let view = FrameView::new(scene, size, last_view);
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.timer.start(&mut encoder);
+        let frame = Frame {
+            gpu: &self.gpu,
+            scene,
+            manager,
+            view,
+            is_first: self.last_frame.is_none(),
+            world,
+            ui_overlay: &mut self.passes.screen.ui_overlay,
+            ui_textures: &mut self.ui_textures,
+            assets: &mut self.assets,
+            buffers: &mut self.buffers,
+            light_buffers: &mut self.light_buffers,
+            targets: &mut self.targets,
+            timer: &mut self.timer,
+            wind: &mut self.wind,
+            settled_light: &mut self.settled_light,
+            encoder,
+            commands: Vec::new(),
+        };
+        let drawn = frame.draw(purpose)?;
+        self.last_commands = drawn.commands;
+        self.frame_counts = drawn.counts;
+        self.waits_for_surface_code = drawn.waits_for_surface_code;
+        if purpose != FramePurpose::Light {
+            self.shows_tools = false;
+            self.last_frame = Some(LastFrame {
+                view,
+                camera_cut_key: scene.camera_cut_key,
+            });
+        }
+        Ok(())
+    }
+
+    /// While there is nothing yet to draw the world with.
+    fn draw_ui_alone(&mut self, ui: &UiDrawList) -> Result<()> {
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.passes.screen.ui_overlay.record(
+            &self.gpu,
+            &mut encoder,
+            ui,
+            &mut self.ui_textures,
+            self.targets.post_process.display(),
+            Some(wgpu::Color::BLACK),
+        )?;
+        self.last_commands = self.gpu.queue.submit([encoder.finish()]);
+        self.shows_tools = false;
+        Ok(())
+    }
+
+    /// The last frame left something out that is still loading, or that has to wait for a later frame.
+    pub fn has_assets_left(&self) -> bool {
+        let is_ready = self.passes.world.is_some() && !self.waits_for_surface_code;
+        !is_ready || self.assets.has_assets_left()
+    }
+
+    /// Brings what the scene shows to the GPU, a limited amount in each call. Returns whether all of it is there, so
+    /// that the first picture of the scene leaves nothing out.
+    pub fn prepare_assets(&mut self, scene: &RenderScene, manager: &AssetManager) -> Result<bool> {
+        let files = manager.files().as_ref();
+        if self.passes.update(&self.gpu, files)? {
+            self.start_anew();
+        }
+        let gpu = &self.gpu;
+        let Some(world) = &mut self.passes.world else {
+            return Ok(false);
+        };
+        let view = FrameView::new(scene, self.targets.size, None);
+        let camera = view.camera;
+        self.assets.begin_frame(&scene.material_overrides);
+        let mut slots = SlotFinder {
+            assets: &mut self.assets,
+            gpu,
+            manager,
+        };
+        LocalLights::of_scene(scene, &camera, None, &mut slots);
+        Decals::of_scene(scene, &camera, &mut slots);
+        let source = InstanceSource {
+            gpu,
+            scene,
+            camera,
+            previous_camera: camera.world_origin,
+            picture_height: view.size.1,
+            sight: Sight {
+                camera: Frustum::new(&view.view_projection),
+                to_sun: view.to_sun,
+                lights_with_shadows: Vec::new(),
+                reaches_everything: true,
+            },
+            manager,
+        };
+        let instances = Instances::new(&source, &mut self.assets);
+        let mode = scene.post_process.visualization_mode;
+        self.waits_for_surface_code = !world
+            .surfaces
+            .prepare(gpu, files, &instances, mode, false)?;
+        Ok(!self.has_assets_left())
+    }
+
+    pub fn asset_counts(&self) -> GpuAssetCounts {
+        self.assets.counts()
+    }
+
+    /// `free_unused_assets` frees what no frame draws from here on.
+    pub fn mark_assets_unused(&mut self) {
+        self.assets.mark_all_unused();
+    }
+
+    /// `still_named`: paths that stay, with everything under them. Returns how many assets left the GPU.
+    pub fn free_unused_assets(&mut self, still_named: &[String]) -> usize {
+        self.assets.free_unused(still_named)
+    }
+
+    /// Draws the tools around the last picture of the scene, which they show as `SCENE_PICTURE`.
+    pub fn draw_window(&mut self, tools: &UiDrawList, size: (u32, u32)) -> Result<()> {
+        const BACKGROUND: wgpu::Color = wgpu::Color {
+            r: 0.09,
+            g: 0.10,
+            b: 0.12,
+            a: 1.0,
+        };
+        let size = (size.0.max(1), size.1.max(1));
+        let fits =
+            |window: &TargetTexture| (window.texture.width(), window.texture.height()) == size;
+        let window = self.window.take().filter(fits);
+        let window = window.unwrap_or_else(|| self.gpu.target("window", size, DISPLAY_FORMAT));
+        let window = self.window.insert(window);
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.passes.screen.ui_overlay.record(
+            &self.gpu,
+            &mut encoder,
+            tools,
+            &mut self.ui_textures,
+            window,
+            Some(BACKGROUND),
+        )?;
+        self.last_commands = self.gpu.queue.submit([encoder.finish()]);
+        self.shows_tools = true;
+        Ok(())
+    }
+
+    /// One channel that a `UiDrawList` reads by this number, which must be larger than `SCENE_PICTURE`: letters or a
+    /// plane of a video.
+    pub fn set_ui_grey(&mut self, number: u32, size: (u32, u32), pixels: &[u8]) -> Result<()> {
+        self.ui_textures.set_grey(&self.gpu, number, size, pixels)
+    }
+
+    /// The same for an image.
+    pub fn set_ui_image(&mut self, number: u32, image: &Texture) -> Result<()> {
+        self.ui_textures.set_image(&self.gpu, number, image)
+    }
+
+    pub fn remove_ui_texture(&mut self, texture: u32) {
+        self.ui_textures.remove(texture);
+    }
+
+    /// Shows the last picture in a window of this size, the tools with the scene in them if they were drawn last. Then
+    /// waits while the graphics card is too many frames behind.
+    pub fn end_frame(&mut self, window: Option<(&mut WindowSurface, (u32, u32))>) -> Result<()> {
+        if let Some((surface, size)) = window
+            && let Some(picture) = surface.next_picture(&self.gpu, size)?
+        {
+            let shown = match &self.window {
+                Some(window) if self.shows_tools => window,
+                _ => self.targets.post_process.display(),
+            };
+            let mut encoder = self
+                .gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            self.passes.screen.present.record(
+                &self.gpu,
+                &mut encoder,
+                &shown.read_view,
+                &picture.view,
+                surface.format(),
+            )?;
+            self.last_commands = self.gpu.queue.submit([encoder.finish()]);
+            picture.show(&self.gpu);
+        }
+        self.gpu.end_frame(self.last_commands.take())
+    }
+
+    /// Captures the light around every reflection probe again.
+    pub fn recapture_reflection_probes(&mut self) {
+        if let Some(world) = &mut self.passes.world {
+            world.reflection_probes.recapture();
+        }
+    }
+
+    /// Of the last frame.
+    pub fn frame_counts(&self) -> FrameCounts {
+        self.frame_counts
+    }
+
+    pub fn reflection_probe_counts(&self) -> ReflectionProbeCounts {
+        let world = self.passes.world.as_ref();
+        world.map_or_else(ReflectionProbeCounts::default, |world| {
+            world.reflection_probes.counts()
+        })
+    }
+
+    pub fn gpu(&self) -> &Gpu {
+        &self.gpu
+    }
+
+    /// The last frame.
+    pub fn inspect(&self) -> Json {
+        let (counts, probes) = (self.frame_counts, self.reflection_probe_counts());
+        let particles = self.live_particle_counts();
+        json_object! {
+            "Instances": counts.instances,
+            "MeshCopies": counts.mesh_copies,
+            "DeformedVertices": counts.deformed_vertices,
+            "BuiltRayMeshes": counts.built_ray_meshes,
+            "ReflectionProbes": json_object! {
+                "InUse": probes.in_use, "Captures": probes.captures,
+            },
+            "LiveParticles": particles.map(|counts| counts.values().sum::<u32>()),
+            "AssetsLeft": self.has_assets_left(),
+        }
+    }
+
+    /// How many particles of each emitter were alive a few frames ago, by the key of the emitter.
+    pub fn live_particle_counts(&self) -> Option<&HashMap<u64, u32>> {
+        Some(self.passes.world.as_ref()?.particles.live_counts())
+    }
+
+    /// Waits for the last frame.
+    pub fn read_picture(&self) -> Result<Picture> {
+        self.read(self.targets.post_process.display())
+    }
+
+    /// The window of the tools, or `None` when there is none.
+    pub fn read_window(&self) -> Result<Option<Picture>> {
+        self.window
+            .as_ref()
+            .map(|window| self.read(window))
+            .transpose()
+    }
+
+    /// How much occlusion culling left out. Waits for the last frame.
+    pub fn read_occlusion_counts(&self) -> Result<OcclusionCounts> {
+        match &self.passes.world {
+            Some(world) => world.occlusion_culling.read_counts(&self.gpu),
+            None => Ok(OcclusionCounts::default()),
+        }
+    }
+
+    fn read(&self, TargetTexture { texture, .. }: &TargetTexture) -> Result<Picture> {
+        Ok(Picture {
+            width: texture.width(),
+            height: texture.height(),
+            rgba8: self.gpu.read_texture(texture)?,
+        })
+    }
+}

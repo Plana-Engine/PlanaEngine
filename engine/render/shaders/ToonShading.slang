@@ -37,7 +37,7 @@ ToonControlSample SampleToonControl(GpuMaterialData Material, float2 Uv, float M
     Control.SubResponseMask = 1.0;
     Control.HasControlMap = Material.ToonControlBindlessIndex != 0xFFFFFFFFu;
     if (Control.HasControlMap) {
-        float4 Sampled = BindlessTextures[NonUniformResourceIndex(Material.ToonControlBindlessIndex)]
+        float4 Sampled = TableTexture(Material.ToonControlBindlessIndex)
             .SampleBias(Uv, MipBias);
         Control.SpecularAndRimMask = saturate(Sampled.r);
         Control.LitBias = saturate(Sampled.g);
@@ -49,8 +49,8 @@ ToonControlSample SampleToonControl(GpuMaterialData Material, float2 Uv, float M
 
 float SampleToonSceneViewDepth(GpuSceneGlobals Globals, float2 Uv) {
     float DeviceDepth =
-        BindlessTextures[NonUniformResourceIndex(Globals.PrepassDepthBindless)]
-            .SampleLevel(saturate(Uv), 0.0)
+        Lighting.PrepassDepth
+            .SampleLevel(Lighting.NearestClamp, saturate(Uv), 0.0)
             .r;
     return LinearizeSceneDepth(Globals, DeviceDepth);
 }
@@ -60,10 +60,10 @@ bool SampleToonHairViewDepth(GpuSceneGlobals Globals, bool SceneDepthOk, float2 
     if (Uv.x < 0.0 || Uv.x > 1.0 || Uv.y < 0.0 || Uv.y > 1.0) {
         return false;
     }
-    if (Globals.ToonHairDepthBindless != 0xFFFFFFFFu) {
+    if (Globals.HasToonHairDepth != 0u) {
         float HairDeviceDepth =
-            BindlessTextures[NonUniformResourceIndex(Globals.ToonHairDepthBindless)]
-                .SampleLevel(Uv, 0.0)
+            Lighting.ToonHairDepth
+                .SampleLevel(Lighting.NearestClamp, Uv, 0.0)
                 .r;
         if (HairDeviceDepth >= 0.99999) {
             return false;
@@ -75,8 +75,8 @@ bool SampleToonHairViewDepth(GpuSceneGlobals Globals, bool SceneDepthOk, float2 
         return false;
     }
     float SceneDeviceDepth =
-        BindlessTextures[NonUniformResourceIndex(Globals.PrepassDepthBindless)]
-            .SampleLevel(Uv, 0.0)
+        Lighting.PrepassDepth
+            .SampleLevel(Lighting.NearestClamp, Uv, 0.0)
             .r;
     if (SceneDeviceDepth >= 0.99999) {
         return false;
@@ -157,7 +157,7 @@ bool IsBehindLid(GpuSceneGlobals Globals, float3 CameraRelativePosition, float M
     const float HalfHeight = Globals.CameraParams.z * (Globals.CameraOrthographic != 0u ? 1.0 : -View.z);
     const float2 Uv = 0.5 + 0.5 * float2(View.x / Aspect, -View.y) / HalfHeight;
     const float LidDeviceDepth =
-        BindlessTextures[NonUniformResourceIndex(Globals.ToonLidDepthBindless)].SampleLevel(saturate(Uv), 0.0).r;
+        Lighting.ToonLidDepth.SampleLevel(Lighting.NearestClamp, saturate(Uv), 0.0).r;
     const float Gap = -View.z - LinearizeSceneDepth(Globals, LidDeviceDepth);
     return Gap > 0.0015 * ModelScale && Gap < 0.022 * ModelScale;
 }
@@ -227,11 +227,11 @@ float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instan
     }
 
     float DepthGate = 1.0;
-    if (Globals.ToonHairDepthBindless != 0xFFFFFFFFu) {
+    if (Globals.HasToonHairDepth != 0u) {
         float2 ScreenUv = FragmentCoordinate * Globals.ViewportSizeAndInverse.zw;
         float HairDeviceDepth =
-            BindlessTextures[NonUniformResourceIndex(Globals.ToonHairDepthBindless)]
-                .SampleLevel(saturate(ScreenUv), 0.0)
+            Lighting.ToonHairDepth
+                .SampleLevel(Lighting.NearestClamp, saturate(ScreenUv), 0.0)
                 .r;
         if (HairDeviceDepth < 0.99999) {
             float HairViewDepth = LinearizeSceneDepth(Globals, HairDeviceDepth);
@@ -243,10 +243,10 @@ float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instan
             DepthGate = 0.0;
         }
     }
-    if (Globals.ToonFaceDepthBindless != 0xFFFFFFFFu) {
+    if (Globals.HasToonFaceDepth != 0u) {
         float2 FaceUv = FragmentCoordinate * Globals.ViewportSizeAndInverse.zw;
         float FaceDeviceDepth =
-            BindlessTextures[NonUniformResourceIndex(Globals.ToonFaceDepthBindless)].SampleLevel(FaceUv, 0.0).r;
+            Lighting.ToonFaceDepth.SampleLevel(Lighting.NearestClamp, FaceUv, 0.0).r;
         if (FaceDeviceDepth < 0.99999) {
             float FaceViewDepth = LinearizeSceneDepth(Globals, FaceDeviceDepth);
             float ViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).z;
@@ -280,7 +280,7 @@ float3 EvaluateEyeLayers(GpuSceneGlobals Globals, GpuInstanceData Instance, Toon
     if (HasPaintedHighlights && !IsIris) {
         return S.BaseColor;
     }
-    if (Globals.ToonLidDepthBindless != 0xFFFFFFFFu) {
+    if (Globals.HasToonLidDepth != 0u) {
         const float3 ToLid = cross(FaceRight, FaceForward) + FaceRight * clamp(LightSide, -0.6, 0.6);
         LidShade = EvaluateLidShade(Globals, S.CameraRelativePosition, ToLid * (0.0080 * ModelScale), FaceRight,
                                     ModelScale);
@@ -379,9 +379,9 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
         const float Along = length(HeadOffset) / Radius - 1.7 + dot(H, HeadUp) * 0.5;
         const float BesideFace = 1.0 - smoothstep(0.1, 0.5, dot(HeadOffset, FaceForward) / Radius);
         const float BandStart = CrownEdge * 2.0;
-        const float BandEnd = 0.06 + ToothLength * 2.8;
-        LengthBand = BesideFace * smoothstep(0.14, 0.34, StrandNoise(Around * 5.0 + 512.0)) *
-                     smoothstep(BandStart, BandStart + 0.06, Along) *
+        const float BandEnd = 0.10 + ToothLength * 1.7;
+        const float OfLock = lerp(0.4, 0.95, StrandNoise(Around * 5.0 + 512.0));
+        LengthBand = BesideFace * OfLock * smoothstep(BandStart, BandStart + 0.10, Along) *
                      (1.0 - smoothstep(BandEnd - 0.05, BandEnd + 0.05, Along));
     }
 
@@ -413,12 +413,12 @@ float3 SampleToonIrradiance(GpuSceneGlobals Globals, ProbeBlend Probes, float3 P
 }
 
 float SceneExposure(GpuSceneGlobals Globals) {
-    return max(ExposureBuffers[NonUniformResourceIndex(Globals.ExposureBufferBindless)][0], 1e-4);
+    return max(Scene.Exposure[0], 1e-4);
 }
 
 // Element 1 is the exposed light the tone mapper shows as display white (ExposureAdaptationPass writes both).
 float ToonLightMax(GpuSceneGlobals Globals) {
-    const float DisplayWhiteLight = ExposureBuffers[NonUniformResourceIndex(Globals.ExposureBufferBindless)][1];
+    const float DisplayWhiteLight = Scene.Exposure[1];
     return Globals.ToonLightLimitParams.x * DisplayWhiteLight / SceneExposure(Globals);
 }
 
@@ -436,12 +436,12 @@ float3 SeeSkinThroughFabric(GpuMaterialData Material, float3 FabricColor, float 
 
 // The shade color of a body part's ramp: just past the edge of the light at 0.5, and darkest at 0.
 float3 SampleToonShadowTint(GpuSceneGlobals Globals, uint Role, float RampU) {
-    if (Globals.ToonRampAtlasBindless == 0xFFFFFFFFu) {
+    if (Globals.HasToonRampAtlas == 0u) {
         return lerp(float3(0.40, 0.38, 0.55), float3(0.62, 0.60, 0.72), smoothstep(0.10, 0.26, RampU));
     }
     const float RowV = (float(min(Role, 7u)) + 8.5) / 24.0;
-    return BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)]
-        .SampleLevel(float2(RampU, RowV), 0.0)
+    return Lighting.ToonRampAtlas
+        .SampleLevel(Lighting.LinearClamp, float2(RampU, RowV), 0.0)
         .rgb;
 }
 
@@ -514,15 +514,14 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             Lh /= LhLength;
             float FdotL = dot(FaceForward, Lh);
             float RdotL = dot(FaceRight, Lh);
-            float2 SdfUv = (RdotL <= 0.0) ? S.Uv0 : float2(1.0 - S.Uv0.x, S.Uv0.y);
-            float Sdf =
-                BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
-                    .SampleLevel(SdfUv, 0.0)
-                    .r;
+            // Red for light from the left of the face, alpha for light from the right.
+            const float4 SdfSides = TableTexture(Material.FaceSdfBindlessIndex).SampleLevel(S.Uv0, 0.0);
+            const float Sdf = (RdotL <= 0.0) ? SdfSides.r : SdfSides.a;
             float Threshold = 1.0 - (FdotL * 0.5 + 0.5);
             float Soft = max(Globals.GetFaceSdfSoftness(), 1e-3);
             float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
-            BaseRampU = lerp(BaseRampU, SdfLit, saturate(LhLength * 1.5));
+            // A face is one form, so its shade is one color: 0.3 is in the first shade of the ramp.
+            BaseRampU = lerp(BaseRampU, lerp(0.3, 1.0, SdfLit), saturate(LhLength * 1.5));
             // With the light behind the head the whole face is far side, like the neck.
             const float FaceTurned = lerp(-0.1, 0.1, smoothstep(-0.95, -0.45, FdotL));
             FacesLight = lerp(FacesLight, FaceTurned, saturate(LhLength * 1.5));
@@ -532,7 +531,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         }
         if ((Material.ToonFlags & ToonFlagFaceFeatureMap) != 0u) {
             float4 FaceFeatures =
-                BindlessTextures[NonUniformResourceIndex(Material.FaceSdfBindlessIndex)]
+                TableTexture(Material.FaceSdfBindlessIndex)
                     .SampleLevel(S.Uv0, 0.0);
             float NoseViewGate = smoothstep(0.20, 0.65, dot(FaceForward, S.V));
             NoseLineMask = saturate(FaceFeatures.g) * NoseViewGate * saturate(Globals.GetFaceNoseLineStrength());
@@ -557,8 +556,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float2 ScreenUv = S.FragmentCoordinate * InverseViewport;
     float FovScale = ComputeToonFovScale(Globals);
     float DistanceScale = clamp((2.0 / max(ViewDepth, 0.05)) * FovScale * ModelScale, 0.2, 3.0);
-    bool SceneDepthOk = S.AllowSceneDepth && Globals.PrepassDepthBindless != 0xFFFFFFFFu;
-    bool HairDepthAvailable = Globals.ToonHairDepthBindless != 0xFFFFFFFFu || SceneDepthOk;
+    bool SceneDepthOk = S.AllowSceneDepth && Globals.HasPrepassDepth != 0u;
+    bool HairDepthAvailable = Globals.HasToonHairDepth != 0u || SceneDepthOk;
 
     float HairShadow = 0.0;
     if (HairDepthAvailable && Role == PartRoleFace && Globals.ToonHairShadowParams.w > 0.5) {
@@ -599,25 +598,27 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float3 BaseTint = float3(1.0, 1.0, 1.0);
     float3 HighlightTint = float3(1.0, 1.0, 1.0);
     float FirstShade = smoothstep(0.10, 0.26, SecondaryRampU);
-    if (Globals.ToonRampAtlasBindless != 0xFFFFFFFFu) {
+    if (Globals.HasToonRampAtlas != 0u) {
         const float RowIndex = float(min(Role, 7u));
-        const Sampler2D Atlas = BindlessTextures[NonUniformResourceIndex(Globals.ToonRampAtlasBindless)];
-        const float4 PrimaryBand = Atlas.SampleLevel(float2(FormRampU, (RowIndex + 0.5) / 24.0), 0.0);
+        const float4 PrimaryBand = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+            float2(FormRampU, (RowIndex + 0.5) / 24.0), 0.0);
         RampLit = PrimaryBand.a;
         BaseTint = PrimaryBand.rgb;
-        FirstShade = Atlas.SampleLevel(float2(SecondaryRampU, (RowIndex + 8.5) / 24.0), 0.0).a;
-        HighlightTint = Atlas.SampleLevel(float2(0.5, (RowIndex + 16.5) / 24.0), 0.0).rgb;
+        FirstShade = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+            float2(SecondaryRampU, (RowIndex + 8.5) / 24.0), 0.0).a;
+        HighlightTint = Lighting.ToonRampAtlas.SampleLevel(Lighting.LinearClamp,
+            float2(0.5, (RowIndex + 16.5) / 24.0), 0.0).rgb;
     }
     // A hard shade edge reads as gloss, so rough cloth gets a wide one.
     RampLit = lerp(RampLit, smoothstep(0.15, 0.85, FormRampU), RoughFabric) * EffectiveShadow;
     float3 RampTint = lerp(SampleToonShadowTint(Globals, Role, SecondaryRampU), float3(1.0, 1.0, 1.0), RampLit);
     if (Material.RampBindlessIndex != 0xFFFFFFFFu) {
         float3 CustomPrimary =
-            BindlessTextures[NonUniformResourceIndex(Material.RampBindlessIndex)]
+            TableTexture(Material.RampBindlessIndex)
                 .SampleLevel(float2(FormRampU, 0.5), 0.0)
                 .rgb;
         float3 CustomShadowFloor =
-            BindlessTextures[NonUniformResourceIndex(Material.RampBindlessIndex)]
+            TableTexture(Material.RampBindlessIndex)
                 .SampleLevel(float2(max(PrimaryRampU, min(SecondaryRampU, 0.32)), 0.5), 0.0)
                 .rgb;
         RampTint = lerp(CustomShadowFloor, CustomPrimary, lerp(1.0 - HairShadow, 1.0, RampLit));
@@ -704,10 +705,14 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         float BandHigh = max(BandLow + 0.25, clamp(0.45 - ThresholdBias, 0.12, 0.90));
         float Band = smoothstep(BandLow, BandHigh, Lobe);
         if (IsFabric) {
-            // One clean-edged patch by the large form of the cloth: a lobe turns to smears on dark, folded cloth.
-            const float TowardLight = dot(S.GeomN, normalize(S.V + S.L * 0.6));
-            Specular = ToonHighlightTint(S.BaseColor) * (smoothstep(0.915, 0.925, TowardLight) * FabricSmoothness *
-                                                         Globals.GetFabricSheenStrength() * 0.3 * RampLit);
+            // Glossy cloth shines softly along its folds, in its own color.
+            const float3 FoldN = normalize(lerp(S.GeomN, S.N, 0.6));
+            const float TowardLight = dot(FoldN, normalize(S.V + S.L * 0.6));
+            const float Shine =
+                0.55 * smoothstep(0.88, 0.97, TowardLight) + 0.45 * smoothstep(0.965, 0.98, TowardLight);
+            const float Peak = max(max(S.BaseColor.r, S.BaseColor.g), max(S.BaseColor.b, 0.02));
+            const float3 Tint = lerp(ToonHighlightTint(S.BaseColor), S.BaseColor / Peak, 0.6);
+            Specular = Tint * (Shine * FabricSmoothness * Globals.GetFabricSheenStrength() * 0.16 * RampLit);
         } else {
             Specular = FresnelSchlick(VdotH, F0) *
                        (Band * (1.0 - S.Roughness) * Globals.ToonSpecularParams.x * RampLit * 4.0 *
@@ -715,12 +720,12 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         }
 
         float MetalWeight = ((Role == PartRoleMetal) ? max(S.Metallic, 0.85) : S.Metallic) * Control.SubResponseMask;
-        uint MatCapIndex = (Material.MatCapBindlessIndex != 0xFFFFFFFFu) ? Material.MatCapBindlessIndex
-                                                                         : Globals.ToonMatCapBindless;
-        if (MetalWeight > 0.01 && MatCapIndex != 0xFFFFFFFFu) {
+        const bool HasOwnMatCap = Material.MatCapBindlessIndex != 0xFFFFFFFFu;
+        if (MetalWeight > 0.01 && (HasOwnMatCap || Globals.HasToonMatCap != 0u)) {
             float2 MatCapUv = float2(ViewN.x * 0.49 + 0.5, 0.5 - ViewN.y * 0.49);
             float3 MatCap =
-                BindlessTextures[NonUniformResourceIndex(MatCapIndex)].SampleLevel(MatCapUv, 0.0).rgb;
+                HasOwnMatCap ? TableTexture(Material.MatCapBindlessIndex).SampleLevel(MatCapUv, 0.0).rgb
+                             : Lighting.ToonMatCap.SampleLevel(Lighting.LinearClamp, MatCapUv, 0.0).rgb;
             float MatCapPeak = max(MatCap.r, max(MatCap.g, MatCap.b));
             MatCap *= lerp(BaseTint, HighlightTint, smoothstep(0.5, 1.0, MatCapPeak));
             float ShadowRetention = lerp(saturate(Globals.ToonSpecularParams.z), 1.0, RampLit);

@@ -1,0 +1,24 @@
+# AGENTS.md rule `multiplayer-ready`: game code gets time, random numbers and input from its system's parameters and keeps
+# its state in components and resources, so that saves, rewind, replays and other machines see all of it.
+disallowed-types = [
+    { path = "std::time::Instant", reason = "read the `FixedTime` resource" },
+    { path = "std::time::SystemTime", reason = "read the `FixedTime` resource" },
+    { path = "std::sync::Mutex", reason = "keep state in a component or a resource" },
+    { path = "std::sync::RwLock", reason = "keep state in a component or a resource" },
+    { path = "std::sync::atomic::AtomicBool", reason = "keep state in a component or a resource" },
+    { path = "std::sync::atomic::AtomicI32", reason = "keep state in a component or a resource" },
+    { path = "std::sync::atomic::AtomicU32", reason = "keep state in a component or a resource" },
+    { path = "std::sync::atomic::AtomicU64", reason = "keep state in a component or a resource" },
+    { path = "std::sync::atomic::AtomicUsize", reason = "keep state in a component or a resource" },
+    { path = "std::fs::File", reason = "game data comes from assets, tunings and saves" },
+    { path = "std::process::Command", reason = "a game starts no programs" },
+]
+disallowed-methods = [
+    { path = "std::thread::spawn", reason = "a system runs on the tick" },
+    { path = "std::thread::scope", reason = "a system runs on the tick" },
+    { path = "std::thread::sleep", reason = "count ticks with the `FixedTime` resource" },
+    { path = "std::fs::read", reason = "game data comes from assets, tunings and saves" },
+    { path = "std::fs::read_to_string", reason = "game data comes from assets, tunings and saves" },
+    { path = "std::fs::write", reason = "game data comes from assets, tunings and saves" },
+    { path = "std::env::var", reason = "the environment differs from machine to machine" },
+]

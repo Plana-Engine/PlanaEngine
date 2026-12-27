@@ -1,12 +1,12 @@
 //! Tuning files: only the values that differ from the defaults.
 
-use crate::world::World;
 use crate::world::tuning::TuningSlot;
+use crate::world::{TuningOwner, World};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::read_object;
 use plana_core::reflect::FieldFilter;
 use plana_core::schema_upgrade::{
     SchemaUpgradeStep, current_schema_version, upgrade_schema_version,
@@ -18,7 +18,10 @@ const UPGRADE_STEPS: &[SchemaUpgradeStep] = &[];
 pub fn tuning_file_path(slot: &TuningSlot) -> String {
     format!(
         "{}://tuning/{}.json",
-        if slot.game_owned { "game" } else { "engine" },
+        match slot.owner {
+            TuningOwner::Engine => "engine",
+            TuningOwner::Game => "game",
+        },
         slot.name
     )
 }
@@ -31,19 +34,19 @@ pub fn find_tuning_by_file_path<'a>(source: &'a World, path: &str) -> Option<&'a
 }
 
 fn is_default(slot: &TuningSlot, key: &str, value: &Json) -> bool {
-    slot.defaults.find(key) == Some(value)
+    slot.defaults.get(key) == Some(value)
 }
 
 /// Of a map field ("Contexts"): reading the file adds its entries to the default ones.
-fn erase_default_entries(slot: &TuningSlot, key: &str, entries: &mut Json) {
+fn remove_default_entries(slot: &TuningSlot, key: &str, entries: &mut Json) {
     let merges = slot
         .info
         .find_field(key)
         .is_some_and(|field| field.keeps_unnamed_entries);
-    if let (true, Some(defaults)) = (merges, slot.defaults.find(key)) {
+    if let (true, Some(defaults)) = (merges, slot.defaults.get(key)) {
         entries
             .members_mut()
-            .retain(|name, entry| defaults.find(name) != Some(entry));
+            .retain(|name, entry| defaults.get(name) != Some(entry));
     }
 }
 
@@ -52,20 +55,25 @@ pub fn tuning_file_json(source: &World, name: &str) -> Json {
     if let (Some(slot), Json::Object(values)) = (source.find_tuning(name), &mut values) {
         values.retain(|key, value| !is_default(slot, key, value));
         for (key, entries) in values {
-            erase_default_entries(slot, key, entries);
+            remove_default_entries(slot, key, entries);
         }
     }
     json_object! { "SchemaVersion": current_schema_version(UPGRADE_STEPS), "Values": values }
 }
 
+/// As if there was no file.
+pub fn empty_tuning_file() -> Json {
+    json_object! { "SchemaVersion": current_schema_version(UPGRADE_STEPS) }
+}
+
 fn read_values(name: &str, mut file: Json, steps: &[SchemaUpgradeStep]) -> Result<Json> {
     let context = format!("{name} tuning");
     upgrade_schema_version(&mut file, steps).context(&context)?;
-    let reader = JsonObjectReader::new(&file, context);
-    reader.skip("SchemaVersion");
-    let values = reader.find("Values");
-    reader.finish()?;
-    Ok(values.cloned().unwrap_or_else(Json::object))
+    read_object(&file, context, |reader| {
+        reader.skip("SchemaVersion");
+        let values = reader.find("Values");
+        Ok(values.cloned().unwrap_or_else(Json::object))
+    })
 }
 
 pub fn check_tuning_file(slot: &TuningSlot, file: Json) -> Result<()> {
@@ -141,7 +149,7 @@ pub fn find_unsaved_tuning_fields(source: &World, slot: &TuningSlot) -> Json {
     let unsaved = live
         .members()
         .iter()
-        .filter(|(key, value)| slot.saved.find(key) != Some(value));
+        .filter(|(key, value)| slot.saved.get(key) != Some(value));
     Json::Object(
         unsaved
             .map(|(key, value)| (key.clone(), value.clone()))

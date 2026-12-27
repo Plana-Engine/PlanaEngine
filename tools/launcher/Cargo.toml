@@ -1,0 +1,56 @@
+[package]
+name = "plana_launcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+default-run = "plana_launcher"
+
+[[bin]]
+name = "plana_installer"
+doc = false
+
+[[bin]]
+name = "plana_launcher"
+doc = false
+
+[dependencies]
+# What the downloads use already.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.23"
+log.workspace = true
+plana_core.workspace = true
+plana_platform.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+plana_rhi.workspace = true
+rfd = "0.18"
+rust-embed = { version = "8", features = ["include-exclude"] }
+tao = "0.38"
+webview2-com = "0.39"
+# The version of tao and wry.
+windows = { version = "0.62", features = [
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Gdi",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-registry = "0.6"
+wry = "0.58"
+
+[build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+flate2 = "1"
+tar = "0.4"
+tempfile.workspace = true
+
+[lints]
+workspace = true

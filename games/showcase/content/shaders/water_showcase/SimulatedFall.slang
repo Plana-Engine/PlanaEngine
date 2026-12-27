@@ -1,6 +1,5 @@
+import SceneBindings;
 import SurfaceMaterial;
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
 // Falling water played back from a simulation: 64 moments of a loop in an 8 x 8 atlas.
 // Albedo: r torn (0 clear body, 1 loose drops), g thickness (1 = 0.25 m), b coverage.
@@ -18,7 +17,7 @@ public struct CustomSurface : ISurfaceMaterial {
         const float Cell = fmod(Index, Moments);
         const float2 Corner = float2(fmod(Cell, Columns), floor(Cell / Columns));
         const float2 Inside = clamp(Uv, 0.004, 0.996);
-        return BindlessTextures[NonUniformResourceIndex(Bindless)].SampleGrad(
+        return TableTexture(Bindless).SampleGrad(
             (Corner + Inside) / Columns, ddx(Uv) / Columns, ddy(Uv) / Columns);
     }
 
@@ -47,7 +46,8 @@ public struct CustomSurface : ISurfaceMaterial {
 
         const float Torn = Water.r;
         const float Thickness = Water.g * 0.25;
-        const float Foam = saturate((0.03 + Torn * 0.80 + smoothstep(0.08, 0.50, Input.Uv0.y) * 0.50) * Input.ShaderParams.x);
+        const float Foam = saturate((0.03 + Torn * 0.80 + smoothstep(0.08, 0.50, Input.Uv0.y) * 0.50) *
+            Input.ShaderParams.x);
 
         SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
         // Torn water scatters light through itself: it is lit from above as much as from the front.

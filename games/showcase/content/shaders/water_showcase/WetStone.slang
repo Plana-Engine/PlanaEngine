@@ -1,14 +1,13 @@
+import SceneBindings;
 import SurfaceMaterial;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-
 float4 SampleMaterialTexture(uint Bindless, float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Bindless)].Sample(Uv);
+    return TableTexture(Bindless).Sample(Uv);
 }
 
 // Stone and ground beside water. Vertex color alpha: how wet it is. The custom texture is a moss tile (alpha: height).
-// ShaderParams: x how much moss grows, y stone brightness, z texture repeats per meter on steep ground whose own UVs are
-// laid out from above (0: the UVs are fine everywhere).
+// ShaderParams: x how much moss grows, y stone brightness, z texture repeats per meter on steep ground whose own UVs
+// are laid out from above (0: the UVs are fine everywhere).
 public struct CustomSurface : ISurfaceMaterial {
     public __init() {}
 
@@ -83,10 +82,13 @@ public struct CustomSurface : ISurfaceMaterial {
         const float3 Stone = normalize(N - (Right * GrainX + Forward * GrainY) * lerp(2.6, 0.9, Shine));
 
         // Just above the pool the stone is soaked and grows a dark film of algae.
-        const float Soaked = (1.0 - smoothstep(0.015, 0.075, OverWater + (Grain - 0.58) * 0.07)) * smoothstep(-0.08, 0.0, OverWater);
-        Color *= lerp(1.0, lerp(0.46, 0.36, Shine), Wet) * lerp(float3(1.0, 1.0, 1.0), float3(0.52, 0.56, 0.44), Soaked);
+        const float Soaked = (1.0 - smoothstep(0.015, 0.075, OverWater + (Grain - 0.58) * 0.07)) *
+            smoothstep(-0.08, 0.0, OverWater);
+        Color *= lerp(1.0, lerp(0.46, 0.36, Shine), Wet) *
+            lerp(float3(1.0, 1.0, 1.0), float3(0.52, 0.56, 0.44), Soaked);
         Out.BaseColor = float4(lerp(Color, Tile.rgb * lerp(1.0, 0.62, Wet), Cover), 1.0);
-        Out.Roughness = lerp(lerp(lerp(Rough, max(Rough * 0.85, 0.46), Wet), clamp(Rough * 0.42, 0.20, 0.34), Shine), lerp(0.95, 0.6, Wet), Cover);
+        Out.Roughness = lerp(lerp(lerp(Rough, max(Rough * 0.85, 0.46), Wet), clamp(Rough * 0.42, 0.20, 0.34), Shine),
+            lerp(0.95, 0.6, Wet), Cover);
         Out.ShadingNormal = normalize(lerp(Stone, MossNormal, Cover));
         Out.Ao = Input.Ao * lerp(1.0, saturate(0.35 + Tile.a), Cover);
         // Under water light meets the stone without a film of air: no gloss, only its deeper wet color.

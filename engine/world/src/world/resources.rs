@@ -3,11 +3,13 @@
 use std::any::{Any, TypeId};
 
 use super::World;
+use super::sharing::{PeerValue, unpack_checked};
 use crate::pool::Open;
 use plana_core::bail;
+use plana_core::bits::BitWriter;
 use plana_core::error::Result;
 use plana_core::json::Json;
-use plana_core::reflect::{FieldFilter, Reflect, TypeInfo};
+use plana_core::reflect::{FieldFilter, FieldInfo, Reflect, TypeInfo};
 pub use plana_derive::Resource;
 
 /// Data that a tick may change; a snapshot of the world holds a copy of it. `#[derive(Resource)]` writes it: a resource
@@ -108,6 +110,35 @@ pub(crate) struct GameResourceSlot {
     pub reset: fn(&mut World),
     copy: fn(&World) -> ResourceSetter,
     read: fn(&Json, FieldFilter) -> Result<ResourceSetter>,
+    read_field: fn(&World, usize) -> Json,
+    count_elements: fn(&World, usize) -> usize,
+    read_element: fn(&World, usize, usize) -> Json,
+    pub pack_field: fn(&World, usize, &mut BitWriter),
+    pub edit_from_peer: fn(&mut World, &[PeerValue]) -> Option<()>,
+}
+
+/// One field of a game resource, for who knows it by name only.
+#[derive(Clone, Copy)]
+pub struct GameField<'w> {
+    world: &'w World,
+    slot: &'w GameResourceSlot,
+    index: usize,
+}
+
+impl GameField<'_> {
+    pub fn info(&self) -> &'static FieldInfo {
+        &self.slot.info.fields[self.index]
+    }
+    pub fn read(&self) -> Json {
+        (self.slot.read_field)(self.world, self.index)
+    }
+    /// Of an array.
+    pub fn element_count(&self) -> usize {
+        (self.slot.count_elements)(self.world, self.index)
+    }
+    pub fn read_element(&self, element: usize) -> Json {
+        (self.slot.read_element)(self.world, self.index, element)
+    }
 }
 
 impl World {
@@ -172,7 +203,48 @@ impl World {
                 value.patch(fields, filter)?;
                 Ok(Box::new(|world| world.set_resource(value)))
             },
+            read_field: |world, index| {
+                world.resource::<T>().map_or(Json::Null, |value| {
+                    value.read_field(index, FieldFilter::All)
+                })
+            },
+            count_elements: |world, index| {
+                world
+                    .resource::<T>()
+                    .map_or(0, |value| value.count_elements(index))
+            },
+            read_element: |world, index, element| {
+                world.resource::<T>().map_or(Json::Null, |value| {
+                    value.read_element(index, element, FieldFilter::All)
+                })
+            },
+            pack_field: |world, index, writer| {
+                if let Some(value) = world.resource::<T>() {
+                    value.pack_field(index, writer);
+                }
+            },
+            edit_from_peer: |world, sent| {
+                let stored = world.resource_mut::<T>()?;
+                *stored = unpack_checked(stored.clone(), sent)?;
+                Some(())
+            },
         });
+    }
+
+    pub(super) fn find_game_resource(&self, name: &str) -> Option<&GameResourceSlot> {
+        self.game_resources
+            .iter()
+            .find(|slot| slot.info.name == name)
+    }
+
+    pub fn find_game_field(&self, resource: &str, field: &str) -> Option<GameField<'_>> {
+        let slot = self.find_game_resource(resource)?;
+        let index = slot.info.fields.iter().position(|info| info.key == field)?;
+        Some(GameField {
+            world: self,
+            slot,
+            index,
+        })
     }
 
     pub fn game_resources_to_json(&self, filter: FieldFilter) -> Json {
@@ -206,6 +278,13 @@ impl World {
         all
     }
 
+    pub fn game_resource_type(&self, name: &str) -> Option<&'static TypeInfo> {
+        self.game_resources
+            .iter()
+            .map(|slot| slot.info)
+            .find(|info| info.name == name)
+    }
+
     /// Checks all of the values now; the setters write them.
     pub fn read_game_resources(
         &self,
@@ -216,11 +295,7 @@ impl World {
             bail!("game resources: expected an object keyed by resource name");
         }
         let read = |(name, fields): (&String, &Json)| {
-            let Some(slot) = self
-                .game_resources
-                .iter()
-                .find(|slot| slot.info.name == name)
-            else {
+            let Some(slot) = self.find_game_resource(name) else {
                 bail!("game resources: '{name}' is not a game resource this game registers");
             };
             (slot.read)(fields, filter)

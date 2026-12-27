@@ -237,11 +237,8 @@ fn an_agent_plays_by_action_and_axis_name() {
     assert!(resolved.is_action_down(id("handbrake")));
     near(resolved.axis(id("throttle")), 0.4);
     let last = map.last_resolved().inspect();
-    assert_eq!(last.get("ActiveContext").as_str(), Some("Vehicle"));
-    near(
-        last.get("Axes").get("throttle").as_f32().expect("a number"),
-        0.4,
-    );
+    assert_eq!(last["ActiveContext"].as_str(), Some("Vehicle"));
+    near(last["Axes"]["throttle"].as_f32().expect("a number"), 0.4);
 
     let unknown = bindings
         .press_action(id("Default"), id("teleport"), &mut frame)
@@ -366,4 +363,16 @@ fn the_right_stick_and_the_mouse_wheel_drive_an_axis_also_by_name() {
         near(resolved.axis(id("aim_x")), value);
         near(resolved.axis(id("zoom")), value);
     }
+}
+
+#[test]
+fn a_name_that_no_context_defines_does_nothing() {
+    let input = resolve(
+        &InputBindingsParams::default(),
+        "gameplay",
+        &holding(&[KeyCode::Space]),
+    );
+    assert!(!input.has_action(id("int[ract")));
+    assert!(!input.is_action_down(id("int[ract")));
+    assert_eq!(input.axis(id("thr[ttle")), 0.0);
 }

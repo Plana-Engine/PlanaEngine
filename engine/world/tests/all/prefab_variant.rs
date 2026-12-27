@@ -45,15 +45,14 @@ fn find<'a>(prefab: &'a PrefabTemplate, name: &str) -> Option<&'a PrefabEntity> 
     prefab.entities.iter().find(|entity| entity.name == name)
 }
 fn entry<'a>(whole: &'a mut Json, name: &str) -> &'a mut Json {
-    let place = whole
-        .get("Entities")
+    let place = whole["Entities"]
         .elements()
         .iter()
         .position(|entry| entry.str_or("Name", "") == name);
-    whole.entry("Entities").at_mut(place.expect(name))
+    &mut whole["Entities"][place.expect(name)]
 }
 fn components<'a>(whole: &'a mut Json, name: &str) -> &'a mut Json {
-    entry(whole, name).entry("Components")
+    &mut entry(whole, name)["Components"]
 }
 fn spawn(content: &mut Content, name: &str) -> EntityId {
     let root = Uuid::from_name(name);
@@ -103,18 +102,14 @@ fn everything_a_variant_does_not_name_comes_from_its_base() {
     assert!(
         !root.contains("DepthOfField")
             && root.contains("Camera")
-            && root.get("Tag").str_or("Tag", "") == "red"
+            && root["Tag"].str_or("Tag", "") == "red"
     );
     let bulb = find(&variant, "Bulb").unwrap();
-    let mesh = bulb.components.get("Mesh");
+    let mesh = &bulb.components["Mesh"];
     assert_eq!(mesh.str_or("MeshAssetPath", ""), "engine://primitives/box");
-    assert_eq!(mesh.get("CastShadows").as_bool(), Some(false));
+    assert_eq!(mesh["CastShadows"].as_bool(), Some(false));
     assert_eq!(
-        bulb.components
-            .get("Transform")
-            .get("Position")
-            .at(1)
-            .as_f64(),
+        bulb.components["Transform"]["Position"][1].as_f64(),
         Some(2.0)
     );
     assert!(find(&variant, "Glow").is_some() && find(&variant, "Plate").is_none());
@@ -124,11 +119,7 @@ fn everything_a_variant_does_not_name_comes_from_its_base() {
     content.write("dark_red_lamp", &variant_of("red_lamp", glow));
     let second = read(&content, "dark_red_lamp").unwrap();
     assert_eq!(second.bases, [prefab_path("red_lamp"), prefab_path("lamp")]);
-    let light = find(&second, "Glow")
-        .unwrap()
-        .components
-        .get("PointLight")
-        .get("IntensityLm");
+    let light = &find(&second, "Glow").unwrap().components["PointLight"]["IntensityLm"];
     assert_eq!((second.entities.len(), light.as_f64()), (4, Some(5.0)));
     assert_ne!(second.content_hash, variant.content_hash);
 }
@@ -194,20 +185,16 @@ fn a_save_writes_only_what_differs_from_the_base() {
         make_empty_variant(&prefab_path("lamp"))
     );
     let saved = save_edited("red_lamp", |whole| {
-        components(whole, "Bulb")
-            .entry("Mesh")
-            .set("CastShadows", true);
-        components(whole, "Plate")
-            .entry("Transform")
-            .set("Scale", vec![1.0, 1.0, 1.0]);
+        components(whole, "Bulb")["Mesh"].set("CastShadows", true);
+        components(whole, "Plate")["Transform"].set("Scale", vec![1.0, 1.0, 1.0]);
     });
     let expected = r#"[{"Name": "Bulb", "Components": {"Mesh": {"CastShadows": true}}}]"#;
-    assert_eq!(*saved.get("Entities"), parse(expected));
+    assert_eq!(saved["Entities"], parse(expected));
 
     let saved = save_edited("red_lamp", |whole| {
-        components(whole, "Post").erase("DepthOfField");
+        components(whole, "Post").remove("DepthOfField");
         let post = entry(whole, "Post").str_or("Uuid", "").to_owned();
-        let Json::Array(entities) = whole.entry("Entities") else {
+        let Json::Array(entities) = &mut whole["Entities"] else {
             panic!()
         };
         entities.retain(|entry| !["Bulb", "Glow"].contains(&entry.str_or("Name", "")));
@@ -216,24 +203,22 @@ fn a_save_writes_only_what_differs_from_the_base() {
             r#"{{"Uuid": "{hook}", "Name": "Hook", "Components": {{"ChildOf": {{"Parent": "{post}"}}, "Transform": {{}}}}}}"#
         )));
     });
-    assert_eq!(*saved.get("RemovedEntities"), Json::from(vec!["Bulb"]));
+    assert_eq!(saved["RemovedEntities"], Json::from(vec!["Bulb"]));
     let expected = r#"[{"Name": "Post", "RemovedComponents": ["DepthOfField"]},
         {"Name": "Hook", "Components": {"ChildOf": {"Parent": "Post"}, "Transform": {}}}]"#;
-    assert_eq!(*saved.get("Entities"), parse(expected));
+    assert_eq!(saved["Entities"], parse(expected));
 
     let saved = save_edited("red_lamp", |whole| {
         let bulb = entry(whole, "Bulb").str_or("Uuid", "").to_owned();
         entry(whole, "Bulb").set("Name", "RedBulb");
-        components(whole, "Plate")
-            .entry("ChildOf")
-            .set("Parent", bulb);
+        components(whole, "Plate")["ChildOf"].set("Parent", bulb);
     });
     let expected = format!(
         r#"[{{"Uuid": "{}", "Name": "RedBulb"}},
             {{"Name": "Plate", "Components": {{"ChildOf": {{"Parent": "RedBulb"}}}}}}]"#,
         Uuid::from_name("Bulb")
     );
-    assert_eq!(*saved.get("Entities"), parse(&expected));
+    assert_eq!(saved["Entities"], parse(&expected));
     assert_eq!(save_edited("lamp", |_| ()), parse(LAMP));
 }
 
@@ -250,16 +235,14 @@ fn a_change_of_the_base_reaches_live_instances_of_its_variants() {
     let heights = |content: &Content| roots.map(|root| bulb_height(content, root));
 
     let mut taller = parse(LAMP);
-    components(&mut taller, "Bulb")
-        .entry("Transform")
-        .set("Position", vec![0.0, 3.0, 0.0]);
+    components(&mut taller, "Bulb")["Transform"].set("Position", vec![0.0, 3.0, 0.0]);
     content.write("lamp", &taller);
     content.world.reload_prefab(&path, &taller).unwrap();
     assert_eq!(heights(&content), [3.0, 3.0, 7.0]);
 
     let mut without_bulb = parse(LAMP);
-    components(&mut without_bulb, "Post").erase("DepthOfField");
-    let Json::Array(entities) = without_bulb.entry("Entities") else {
+    components(&mut without_bulb, "Post").remove("DepthOfField");
+    let Json::Array(entities) = &mut without_bulb["Entities"] else {
         panic!()
     };
     entities.drain(1..3);

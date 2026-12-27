@@ -1,11 +1,9 @@
 "use strict";
 
-// Draws the state the launcher program sends (LauncherSession.cpp ToPageJson, Main.cpp Tick) and sends back what the
-// user clicks.
+// Draws the state that the installer or the launcher sends (page.rs) and sends back what the user clicks.
 
-const host = window.chrome.webview;
 const byId = (id) => document.getElementById(id);
-const send = (action, details = {}) => host.postMessage({ Action: action, ...details });
+const send = (action, details = {}) => window.ipc.postMessage(JSON.stringify({ Action: action, ...details }));
 
 const BUSY_PHASES = ["Checking", "Downloading", "Installing", "Verifying", "Removing", "Uninstalling"];
 
@@ -14,7 +12,7 @@ const PHASE_NAMES = {
   Installing: "설치하는 중",
   Verifying: "파일을 검사하는 중",
   Removing: "지우는 중",
-  Uninstalling: "제거하는 중",
+  Uninstalling: "삭제하는 중",
 };
 
 const FAILURES = {
@@ -34,6 +32,7 @@ const PICTURED = [
   "showcase_magic",
   "showcase_material",
   "showcase_smoke",
+  "showcase_toon",
   "showcase_ui",
   "showcase_water",
   "showcase_weather",
@@ -43,9 +42,9 @@ const PICTURED = [
 
 const QUESTIONS = {
   remove: {
-    title: "이 게임을 지울까요?",
-    text: "언제든 다시 받을 수 있습니다. 직접 고친 파일은 지우지 않고 따로 보관합니다.",
-    accept: "지우기",
+    title: "이 게임을 삭제할까요?",
+    text: "받은 게임 파일을 지웁니다. 저장한 게임과 직접 고친 파일은 남기며, 게임은 언제든 다시 받을 수 있습니다.",
+    accept: "삭제",
   },
   repair: {
     title: "파일을 검사할까요?",
@@ -53,9 +52,9 @@ const QUESTIONS = {
     accept: "검사 시작",
   },
   uninstall: {
-    title: "프라나 엔진을 제거할까요?",
-    text: "설치한 엔진과 샘플 게임을 지웁니다. 직접 고친 파일은 설치 폴더에 남겨 둡니다.",
-    accept: "제거",
+    title: "프라나 엔진을 모두 삭제할까요?",
+    text: "에디터, 받은 게임, 런처와 바로 가기를 지웁니다. 직접 만들거나 고친 파일, 저장한 게임, AI 대화는 남겨 둡니다.",
+    accept: "모두 삭제",
   },
 };
 
@@ -116,7 +115,7 @@ function drawProducts() {
   if (list.dataset.names !== names) {
     list.dataset.names = names;
     list.replaceChildren(
-      ...state.products.map((product) => {
+      ...state.Products.map((product) => {
         const button = document.createElement("button");
         button.title = product.DisplayName;
         button.setAttribute("aria-label", product.DisplayName);
@@ -139,7 +138,7 @@ function drawProducts() {
     button.classList.toggle("absent", !isInstalled(product));
   });
   setText("product-title", selected?.DisplayName ?? "");
-  setText("product-description", selected?.description ?? "");
+  setText("product-description", selected?.Description ?? "");
   showPicture(getPictureName(selected));
 }
 
@@ -184,8 +183,8 @@ function drawProgress(isWorking) {
 }
 
 function getMessage() {
-  if (state.StartError) {
-    return { text: `시작하지 못했습니다: ${state.StartError}`, isFailure: true };
+  if (state.Notice) {
+    return { text: state.Notice, isFailure: true };
   }
   if (state.ErrorCode && !state.IsOffline) {
     return { text: FAILURES[state.ErrorCode] ?? `문제가 생겼습니다: ${state.ErrorMessage}`, isFailure: true };
@@ -195,6 +194,9 @@ function getMessage() {
   }
   if (state.IsOffline) {
     return { text: FAILURES.NotFound, isFailure: true };
+  }
+  if (state.Mode === "install") {
+    return { text: "", isFailure: false };
   }
   const product = getSelectedProduct();
   if (["Ready", "UpdateAvailable"].includes(state.Phase) && !isInstalled(product)) {
@@ -209,7 +211,7 @@ function getMessage() {
     const size = state.UpdateDownloadBytes ? ` (${formatBytes(state.UpdateDownloadBytes)})` : "";
     return { text: `새 버전 ${state.LatestVersion}${size}`, isFailure: false };
   }
-  if (state.Phase === "NotInstalled" && state.Mode === "launcher") {
+  if (state.Phase === "NotInstalled") {
     return { text: "설치가 끝나지 않았습니다. 받은 곳부터 이어서 받습니다.", isFailure: false };
   }
   if (state.Phase === "Ready" && state.KeptChangeCount > 0) {
@@ -223,7 +225,10 @@ function getMainButton() {
   if (state.Mode === "uninstall") {
     return state.Phase === "Uninstalled"
       ? { label: "닫기", run: () => send("close") }
-      : { label: "제거", run: () => send("uninstall") };
+      : { label: "모두 삭제", run: () => send("uninstall") };
+  }
+  if (state.Mode === "install" && !BUSY_PHASES.includes(state.Phase)) {
+    return { label: "설치", run: () => send("install") };
   }
   const product = getSelectedProduct();
   if (["Ready", "UpdateAvailable"].includes(state.Phase) && !isInstalled(product)) {
@@ -234,9 +239,7 @@ function getMainButton() {
     case "Checking":
       return { label: "확인하는 중", run: null };
     case "NotInstalled":
-      return state.Mode === "install"
-        ? { label: "설치", run: () => send("install") }
-        : { label: "이어서 설치", run: () => send("update") };
+      return { label: "이어서 설치", run: () => send("update") };
     case "UpdateAvailable":
       return { label: "업데이트", run: () => send("update") };
     case "Downloading":
@@ -256,8 +259,8 @@ function getMainButton() {
 }
 
 function drawGraphics() {
-  byId("graphics").hidden = !state.IsGraphicsUnsupported || state.Mode === "uninstall";
-  const adapter = state.GraphicsAdapter ? `(${state.GraphicsAdapter})` : "";
+  byId("graphics").hidden = state.UnsupportedGraphics === null || state.Mode === "uninstall";
+  const adapter = state.UnsupportedGraphics ? `(${state.UnsupportedGraphics})` : "";
   setText(
     "graphics-text",
     `지금 그래픽 드라이버${adapter}로는 엔진을 실행할 수 없습니다. 드라이버를 업데이트하고 런처를 다시 켜 주세요. 그래도 같으면 그래픽카드가 Vulkan 1.3을 지원하지 않는 것입니다.`,
@@ -282,9 +285,11 @@ function drawMenu() {
   const isBusy = BUSY_PHASES.includes(state.Phase);
   const product = getSelectedProduct();
   byId("edit-button").hidden = !product?.IsGame || !isInstalled(product);
-  byId("remove-button").hidden = !product?.IsRemovable;
   byId("edit-button").disabled = state.Phase !== "Ready" || state.IsEngineRunning;
-  for (const button of document.querySelectorAll('#menu [data-action="check"], #menu [data-confirm]')) {
+  // The Editor's button removes the whole engine: the games need it no less than it needs itself.
+  byId("remove-button").hidden = !product?.IsInstalled || (product.IsGame && !product.IsRemovable);
+  byId("remove-button").dataset.confirm = product?.IsGame ? "remove" : "uninstall";
+  for (const button of document.querySelectorAll('[data-action="check"], [data-confirm]')) {
     button.disabled = isBusy || state.IsEngineRunning;
   }
   byId("kept-button").hidden = state.KeptChangeCount === 0;
@@ -293,7 +298,7 @@ function drawMenu() {
 
 function drawUninstall() {
   const isDone = state.Phase === "Uninstalled";
-  setText("uninstall-title", isDone ? "제거했습니다" : "프라나 엔진 제거");
+  setText("uninstall-title", isDone ? "삭제했습니다" : "프라나 엔진 삭제");
   const kept =
     state.KeptChangeCount > 0 ? ` 직접 고친 파일 ${state.KeptChangeCount}개는 설치 폴더에 남겨 두었습니다.` : "";
   setText("uninstall-text", isDone ? `그동안 사용해 주셔서 감사합니다.${kept}` : QUESTIONS.uninstall.text);
@@ -341,8 +346,8 @@ byId("menu-button").addEventListener("click", (event) => {
   event.stopPropagation();
   setMenuOpen(byId("menu").hidden);
 });
-byId("menu").addEventListener("click", (event) => {
-  const { action, confirm } = event.target.dataset;
+document.addEventListener("click", (event) => {
+  const { action, confirm } = event.target.closest("button")?.dataset ?? {};
   if (action) {
     send(action, { Product: getSelectedProduct()?.Name });
   } else if (confirm) {
@@ -356,13 +361,13 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-host.addEventListener("message", (event) => {
+window.receiveState = (newState) => {
   const isFirst = state === null;
-  state = event.data;
+  state = newState;
   draw();
   if (isFirst) {
     // The second frame starts when the first is on screen.
     requestAnimationFrame(() => requestAnimationFrame(() => send("drawn")));
   }
-});
+};
 send("loaded");

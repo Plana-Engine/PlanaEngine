@@ -27,7 +27,7 @@ it plays, render_record shows it over time. This script puts candidates, or a ca
 3. Show the user 2 or 3 candidates that go in different directions, side by side, and let them pick.
 4. Move the picked file to content/particles/ (of the game, if only that game uses it) and point the prefab at it.
 
-Needs a built plana (build/<preset>/bin) and ffmpeg on PATH. Standard library only.
+Needs a built plana (cargo build --release) and ffmpeg on PATH. Standard library only.
 """
 
 import argparse
@@ -39,8 +39,9 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dev"))
+from built_program import find_built_program  # noqa: E402
 from encode_movie import read_description  # noqa: E402
-from lookdev_capture import default_exe  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 STAGES = ("night", "day")
@@ -283,13 +284,13 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", dest="mode", action="store_const", const="once", help="play once and loop the clip")
     mode.add_argument("--looping", dest="mode", action="store_const", const="looping", help="play continuously")
-    parser.add_argument("--exe", default=None, help="plana executable (default: build/<preset>/bin/plana)")
+    parser.add_argument("--exe", default=None, help="plana executable (default: the newest that cargo built)")
     parser.set_defaults(mode="auto")
     args = parser.parse_args(argv)
 
-    exe = args.exe or default_exe()
+    exe, why_not = (args.exe, None) if args.exe else find_built_program()
     if exe is None:
-        print("particle_preview: no built plana found; build first or pass --exe", file=sys.stderr)
+        print(f"particle_preview: {why_not}", file=sys.stderr)
         return 1
     if shutil.which("ffmpeg") is None:
         print("particle_preview: ffmpeg not found on PATH", file=sys.stderr)

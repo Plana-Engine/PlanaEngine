@@ -1,18 +1,19 @@
+import Fullscreen;
 import PbrCommon;
+import SceneBindings;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 #include "FogVolume.slang"
-[[vk::binding(1, 0)]] RWStructuredBuffer<float4> FroxelWriteBuffers[];
-[[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 
-[[vk::push_constant]] ConstantBuffer<VolumetricPushConstants> Push;
+struct VolumetricsBindings {
+    SamplerState NearestClamp;
+    StructuredBuffer<GpuFogParams> FogParams;
+    RWStructuredBuffer<float4> Raw;
+    RWStructuredBuffer<float4> ScatterCurrent;
+    RWStructuredBuffer<float4> Integrated;
+    Texture2D Depth;
+    StructuredBuffer<float4> ScatterPrevious;
+};
+[[vk::binding(0, 3)]] ParameterBlock<VolumetricsBindings> Pass;
 
 #include "LocalLighting.slang"
 #include "PointShadows.slang"
@@ -21,11 +22,11 @@ import PbrCommon;
 #include "ProbeGi.slang"
 
 GpuSceneGlobals LoadGlobals() {
-    return SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    return Scene.Globals[0];
 }
 
 GpuFogParams LoadFogParams() {
-    return FogParamsBuffers[NonUniformResourceIndex(Push.FogParamsBindless)][0];
+    return Pass.FogParams[0];
 }
 
 float FogDensityAt(GpuFogParams Fog, float3 P) {
@@ -134,7 +135,7 @@ bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out fl
 
 // The light of the sky that reaches the fog from all around, on average, where no probes know better.
 float3 SkyLightInFog(GpuSceneGlobals Globals, GpuFogParams Fog) {
-    if (Globals.SkyTableBindless == 0xFFFFFFFFu) {
+    if (Globals.HasSkyTable == 0u) {
         return Fog.AmbientAndJitter.rgb;
     }
     return AverageSkyLight(Globals);
@@ -174,8 +175,8 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     if (Globals.LocalLightCount > 0u && Fog.LightScales.y > 0.0) {
         uint Cluster = ComputeLocalLightCluster(Globals, PixelPosition, Depth);
         uint OffsetSlot = Cluster * 2u;
-        uint Offset = ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterGridBindless)][OffsetSlot];
-        uint Count = ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterGridBindless)][OffsetSlot + 1u];
+        uint Offset = Scene.ClusterGrid[OffsetSlot];
+        uint Count = Scene.ClusterGrid[OffsetSlot + 1u];
         for (uint Item = 0u; Item < Count; ++Item) {
             GpuLocalLight Light = LoadLocalLight(Globals, LoadClusterLightIndex(Globals, Offset + Item));
             if (Light.RadianceAndType.w == LocalLightSpotBeam || Light.SpotParams.z <= 0.0) {
@@ -204,7 +205,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
         Current = float4(0.0, 0.0, 0.0, 0.0);
     }
 
-    FroxelWriteBuffers[NonUniformResourceIndex(Push.RawBindless)][FroxelIndex(Fog, Id.x, Id.y, Id.z)] = Current;
+    Pass.Raw[FroxelIndex(Fog, Id.x, Id.y, Id.z)] = Current;
 }
 
 [shader("compute")]
@@ -215,7 +216,7 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
         return;
     }
     uint Index = FroxelIndex(Fog, Id.x, Id.y, Id.z);
-    float4 Current = FroxelReadBuffers[NonUniformResourceIndex(Push.RawBindless)][Index];
+    float4 Current = Pass.Raw[Index];
 
     float Blend = Fog.LightScales.z;
     if (Fog.LightScales.w > 0.5 && Blend > 0.0) {
@@ -226,7 +227,7 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
         float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPosition, 1.0)).xyz;
         float3 PreviousCoordinate;
         if (ReprojectFroxel(Globals, Fog, P, PreviousCoordinate)) {
-            float4 History = SampleFroxels(Fog, Push.ScatterPreviousBindless, PreviousCoordinate);
+            float4 History = SampleFroxels(Fog, Pass.ScatterPrevious, PreviousCoordinate);
             if (all(isfinite(History))) {
                 int3 Max = int3(int(Fog.GridX) - 1, int(Fog.GridY) - 1, int(Fog.GridZ) - 1);
                 float4 Sum = Current;
@@ -238,8 +239,7 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
                     int3 Offset = int3(0, 0, 0);
                     Offset[Tap >> 1u] = ((Tap & 1u) != 0u) ? 1 : -1;
                     int3 C = clamp(int3(Id) + Offset, int3(0, 0, 0), Max);
-                    float4 V = FroxelReadBuffers[NonUniformResourceIndex(Push.RawBindless)]
-                                                [FroxelIndex(Fog, uint(C.x), uint(C.y), uint(C.z))];
+                    float4 V = Pass.Raw[FroxelIndex(Fog, uint(C.x), uint(C.y), uint(C.z))];
                     Sum += V;
                     SumSquared += V * V;
                     Low = min(Low, V);
@@ -253,7 +253,7 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
             }
         }
     }
-    FroxelWriteBuffers[NonUniformResourceIndex(Push.ScatterCurrentBindless)][Index] = Current;
+    Pass.ScatterCurrent[Index] = Current;
 }
 
 [shader("compute")]
@@ -270,7 +270,7 @@ void IntegrateFroxels(uint3 Id : SV_DispatchThreadID) {
     float PreviousDepth = SliceToDepth(Fog, 0.0);
     for (uint Z = 0u; Z < Fog.GridZ; ++Z) {
         uint Index = FroxelIndex(Fog, Id.x, Id.y, Z);
-        float4 Value = FroxelReadBuffers[NonUniformResourceIndex(Push.ScatterCurrentBindless)][Index];
+        float4 Value = Pass.ScatterCurrent[Index];
         float NextDepth = SliceToDepth(Fog, float(Z + 1u));
         float Thickness = (NextDepth - PreviousDepth) * DistancePerDepth;
         PreviousDepth = NextDepth;
@@ -279,22 +279,8 @@ void IntegrateFroxels(uint3 Id : SV_DispatchThreadID) {
         float3 Scatter = (Value.rgb - Value.rgb * SliceT) / Sigma;
         Accumulated += Transmittance * Scatter;
         Transmittance *= SliceT;
-        FroxelWriteBuffers[NonUniformResourceIndex(Push.IntegratedBindless)][Index] =
-            float4(Accumulated, Transmittance);
+        Pass.Integrated[Index] = float4(Accumulated, Transmittance);
     }
-}
-
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput ApplyVertex(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
 }
 
 float InterleavedGradientNoise(float2 Pixel, uint Frame) {
@@ -503,7 +489,7 @@ float3 AnalyticAllBeams(GpuSceneGlobals Globals, GpuFogParams Fog, float3 RayDir
 float4 FogAndBeamsInFrontOf(GpuSceneGlobals Globals, float2 PixelPosition, float SurfaceDepth) {
     const GpuFogParams Fog = LoadFogParams();
     const float ViewDepth = min(SurfaceDepth, Fog.DepthParams.y);
-    float4 Volume = FogInFrontOf(Fog, Push.IntegratedBindless, PixelPosition, ViewDepth);
+    float4 Volume = FogInFrontOf(Fog, Lighting.FogIntegrated, PixelPosition, ViewDepth);
     if (SurfaceDepth > ViewDepth) {
         float3 Direction;
         float VolumeEndM;
@@ -535,11 +521,11 @@ float4 ApplyFragment(FullscreenOutput Input) : SV_Target0 {
     const GpuSceneGlobals Globals = LoadGlobals();
     const float2 PixelPosition = Input.Position.xy;
     const float DeviceDepth =
-        BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Input.Uv, 0.0).r;
+        Pass.Depth.SampleLevel(Pass.NearestClamp, Input.Uv, 0.0).r;
     const float ViewDepth = ViewDepthOf(Globals, DeviceDepth);
 
     float4 Volume = float4(0.0, 0.0, 0.0, 1.0);
-    if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
+    if (Globals.HasFogParams != 0u) {
         Volume = FogAndBeamsInFrontOf(Globals, PixelPosition, ViewDepth);
     }
     // The picture of the sky already holds all of its air.

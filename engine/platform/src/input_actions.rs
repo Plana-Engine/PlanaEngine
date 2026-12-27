@@ -1,7 +1,7 @@
 //! Named actions and axes: which keys, sticks and triggers the player bound to them, and what they do this tick.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
@@ -628,15 +628,23 @@ pub struct ActionState {
     pub released: bool,
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub struct InputNameCatalog {
     pub actions: BTreeSet<StringId>,
     pub axes: BTreeSet<StringId>,
+    /// Names that were asked for and are not in it.
+    warned: Mutex<BTreeSet<StringId>>,
 }
 
+impl PartialEq for InputNameCatalog {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.actions, &self.axes) == (&other.actions, &other.axes)
+    }
+}
 impl InputNameCatalog {
     fn of(bindings: &InputBindingsParams) -> Self {
         Self {
+            warned: Mutex::default(),
             actions: bindings
                 .contexts
                 .values()
@@ -695,13 +703,24 @@ impl ResolvedInputActions {
             .as_ref()
             .is_some_and(|names| names.actions.contains(&name))
     }
+    /// A name can also come from content or a save, so a wrong one is a warning.
+    fn check_known(
+        &self,
+        what: &str,
+        name: StringId,
+        names: fn(&InputNameCatalog) -> &BTreeSet<StringId>,
+    ) {
+        if let Some(known) = &self.known_names
+            && !names(known).contains(&name)
+            && known.warned.lock().unwrap().insert(name)
+        {
+            log::warn!(
+                "input {what} '{name}' is not defined in any input context (typo, or a context that was never registered)"
+            );
+        }
+    }
     fn action(&self, name: StringId) -> ActionState {
-        debug_assert!(
-            self.known_names
-                .as_ref()
-                .is_none_or(|names| names.actions.contains(&name)),
-            "input action '{name}' is not defined in any input context (typo, or a context that was never registered)"
-        );
+        self.check_known("action", name, |names| &names.actions);
         self.actions.get(&name).copied().unwrap_or_default()
     }
     pub fn is_action_down(&self, name: StringId) -> bool {
@@ -715,12 +734,7 @@ impl ResolvedInputActions {
     }
     /// 0 when the active context has no such axis.
     pub fn axis(&self, name: StringId) -> f32 {
-        debug_assert!(
-            self.known_names
-                .as_ref()
-                .is_none_or(|names| names.axes.contains(&name)),
-            "input axis '{name}' is not defined in any input context (typo, or a context that was never registered)"
-        );
+        self.check_known("axis", name, |names| &names.axes);
         self.axes.get(&name).copied().unwrap_or_default()
     }
 

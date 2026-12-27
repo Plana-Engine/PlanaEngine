@@ -1,4 +1,4 @@
-"""Loaded by pytest before the tests here, so a pytest run leaves no __pycache__ next to the scripts (CTest runs them
+"""Loaded by pytest before the tests here, so a pytest run leaves no __pycache__ next to the scripts (CI runs them
 with `python -B`). Python writes this file's own bytecode before running it, so that folder is deleted at the end."""
 
 import os

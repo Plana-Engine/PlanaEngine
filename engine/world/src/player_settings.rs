@@ -3,11 +3,10 @@
 use crate::components::{RenderExtractKey, RuntimeKey};
 use crate::world::Request;
 use crate::{NamedEnum, Reflect, Resource};
-use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::read_object;
 use plana_core::reflect::{FieldFilter, read_whole};
 use plana_core::schema_upgrade::{
     SchemaUpgradeStep, current_schema_version, upgrade_schema_version,
@@ -105,7 +104,7 @@ impl PlayerSettings {
         let mut sound = self.sound.to_json(FieldFilter::All);
         sound
             .members_mut()
-            .retain(|key, value| defaults.find(key) != Some(value));
+            .retain(|key, value| defaults.get(key) != Some(value));
         if !sound.is_empty() {
             root.set("Sound", sound);
         }
@@ -117,13 +116,12 @@ impl PlayerSettings {
     }
     pub fn from_json_upgrading(mut root: Json, steps: &[SchemaUpgradeStep]) -> Result<Self> {
         upgrade_schema_version(&mut root, steps).context("settings")?;
-        let reader = JsonObjectReader::new(&root, "settings");
-        reader.skip("SchemaVersion");
-        let sound = reader.find("Sound");
-        let Some(graphics) = reader.find("Graphics") else {
-            bail!("settings.Graphics: is required");
-        };
-        reader.finish()?;
+        let (graphics, sound) = read_object(&root, "settings", |reader| {
+            reader.skip("SchemaVersion");
+            let graphics = reader.find("Graphics");
+            let graphics = graphics.ok_or_else(|| reader.error("Graphics", "is required"))?;
+            Ok((graphics, reader.find("Sound")))
+        })?;
         Ok(Self {
             graphics: read_whole(graphics, FieldFilter::All).context("settings")?,
             sound: sound

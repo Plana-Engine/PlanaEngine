@@ -1,0 +1,324 @@
+use plana_core::error::Result;
+use plana_core::json::Json;
+use plana_core::json_object;
+use plana_core::math::Vec2;
+use plana_platform::input_actions::ResolvedInputActions;
+use plana_runtime::config::InputRecording;
+use plana_world::time::{FixedTime, FrameTime};
+
+use crate::arena::{ARENA, CAVE, CRATE, Play, TICK_SEC, file, write};
+
+fn warnings(play: &mut Play, recording: &Json) -> String {
+    let started = play.start_replay(recording, Some(0.0)).unwrap();
+    started.warnings.join("\n")
+}
+#[track_caller]
+fn refused<T>(result: Result<T>, problem: &str) {
+    let error = result.err().expect("must be refused");
+    assert!(error.message.contains(problem), "{error}");
+}
+fn with(recording: &Json, change: impl FnOnce(&mut Json)) -> Json {
+    let mut changed = recording.clone();
+    change(&mut changed);
+    changed
+}
+
+#[test]
+fn a_replay_ends_in_the_recorded_state() {
+    let mut play = Play::new();
+    refused(play.build_replay(), "nothing recorded yet");
+    play.edit_x(CRATE, 6.0);
+    play.walk(0, 150);
+    let hash = play.simulation_state_hash();
+    assert!(hash.starts_with("fnv1a64:"));
+    assert_eq!(play.phase(), "idle");
+    let recording = play.build_replay().unwrap();
+    assert_eq!(recording["SchemaVersion"].as_i64(), Some(6));
+    assert_eq!(recording["TickCount"].as_u64(), Some(150));
+    assert_eq!(recording.str_or("EndStateHash", ""), hash);
+    assert!(recording["UnreplayableChanges"].is_empty());
+    assert!(recording["Tuning"].contains("hero"));
+
+    play.walk(150, 30);
+    assert_ne!(play.simulation_state_hash(), hash);
+    let started = play.start_replay(&recording, Some(0.0)).unwrap();
+    assert_eq!(started.tick_count, 150);
+    assert!(started.warnings.is_empty(), "{:?}", started.warnings);
+    play.watch();
+    assert_eq!(play.phase(), "finished");
+    assert_eq!(play.matches_recording(), Some(true));
+    assert_eq!(play.simulation_state_hash(), hash);
+    assert!(play.is_paused());
+    assert_eq!(play.tick(), started.start_tick + 150);
+    assert!((play.x_of(CRATE) - 6.0).abs() < 1.0e-9);
+
+    // Another engine, reading the text of the file.
+    let text = recording.to_canonical_text();
+    let mut other = Play::new();
+    other
+        .start_replay(&Json::parse(text.as_bytes()).unwrap(), None)
+        .unwrap();
+    other.watch();
+    assert_eq!(other.matches_recording(), Some(true));
+    let again = other.build_replay().unwrap();
+    assert_eq!(again.str_or("EndStateHash", ""), hash);
+    assert_eq!(again["Ticks"], recording["Ticks"]);
+}
+
+#[test]
+fn the_end_of_a_replay_can_be_watched_paused_and_stepped() {
+    let mut play = Play::new();
+    play.walk(0, 100);
+    let recording = play.build_replay().unwrap();
+    let tick = |play: &Play| play.inspect_replay()["Tick"].as_u64().unwrap();
+
+    let started = play.start_replay(&recording, Some(0.5)).unwrap();
+    assert_eq!(started.watch_from_tick, started.start_tick + 70);
+    play.frames(1);
+    assert_eq!(tick(&play), 70);
+    play.set_paused(true);
+    play.frames(1);
+    assert_eq!(tick(&play), 70);
+    play.step_while_paused(1);
+    play.frames(1);
+    assert_eq!(tick(&play), 71);
+    play.set_paused(false);
+    play.watch();
+    assert_eq!(play.matches_recording(), Some(true));
+
+    play.start_replay(&recording, None).unwrap();
+    play.stop_replay();
+    assert!(!play.is_replaying());
+    assert_eq!(play.phase(), "stopped");
+}
+
+#[test]
+fn a_scene_opened_paused_replays_the_same() {
+    let mut play = Play::with(|config| {
+        config.headless_clock = plana_runtime::config::HeadlessClock::FrameSec(1.0 / 240.0);
+    });
+    play.set_paused(true);
+    play.frames(16);
+    assert_eq!(play.count_named("Hero"), 0);
+    play.set_paused(false);
+    play.walk(0, 200);
+    let recording = play.build_replay().unwrap();
+    play.start_replay(&recording, Some(0.0)).unwrap();
+    play.watch();
+    assert_eq!(play.matches_recording(), Some(true));
+}
+
+#[test]
+fn a_game_that_records_nothing_plays_the_same_and_has_nothing_to_replay() {
+    let mut recorded = Play::new();
+    let mut unrecorded = Play::with(|config| config.input_recording = InputRecording::Off);
+    for play in [&mut recorded, &mut unrecorded] {
+        play.walk(0, 50);
+        play.set_speed(5.0);
+        play.walk(50, 50);
+    }
+    assert_eq!(
+        recorded.simulation_state_hash(),
+        unrecorded.simulation_state_hash()
+    );
+    assert!(recorded.build_replay().is_ok());
+    refused(unrecorded.build_replay(), "does not record input");
+    refused(unrecorded.rewind_to(0.5), "nothing to rewind");
+    assert_eq!(unrecorded.rewind_position().length_sec, 0.0);
+}
+
+#[test]
+fn loading_a_scene_stops_a_replay() {
+    let mut play = Play::new();
+    play.walk(0, 20);
+    let recording = play.build_replay().unwrap();
+
+    play.start_replay(&recording, None).unwrap();
+    play.set_play_speed(0.5);
+    play.frames(1);
+    let tick = play.world.resource::<FixedTime>().unwrap().delta_sec;
+    let frame = play.world.resource::<FrameTime>().unwrap().game_delta_sec;
+    assert!((f64::from(tick) - frame).abs() < 1.0e-6);
+    play.load_scene(CAVE).unwrap();
+    assert!(!play.is_replaying());
+
+    play.start_replay(&recording, None).unwrap();
+    assert!(play.is_replaying());
+    play.open_empty_scene("empty").unwrap();
+    assert!(!play.is_replaying());
+}
+
+#[test]
+fn a_replay_changes_the_tuning_again_at_its_tick() {
+    let mut play = Play::new();
+    play.walk(0, 10);
+    play.set_speed(5.0);
+    play.walk(10, 10);
+    let recording = play.build_replay().unwrap();
+    let changes = recording["ReplayedChanges"].elements();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0]["Tick"].as_u64(), Some(10));
+
+    play.set_speed(9.0);
+    play.start_replay(&recording, None).unwrap();
+    assert_eq!(play.speed(), 3.0);
+    while play.is_replaying() {
+        play.frames(1);
+        let next = play.inspect_replay()["Tick"].as_u64().unwrap();
+        assert_eq!(play.speed(), if next <= 10 { 3.0 } else { 5.0 });
+    }
+    assert_eq!(play.matches_recording(), Some(true));
+
+    let broken = with(&recording, |file| file.set("ReplayedChanges", "none"));
+    refused(play.start_replay(&broken, None), "ReplayedChanges");
+    let broken = with(&recording, |file| {
+        file.set("StartScene", json_object! { "Entities": "none" });
+    });
+    refused(play.start_replay(&broken, None), "StartScene");
+    assert_eq!(play.speed(), 5.0);
+}
+
+#[test]
+fn a_replay_sends_the_requests_from_outside_again() {
+    let mut play = Play::new();
+    play.walk(0, 10);
+    let next = json_object! { "Next": "Second" };
+    play.send_recorded_request("GameStateChangeRequest", &next)
+        .unwrap();
+    play.walk(10, 10);
+    let recording = play.build_replay().unwrap();
+    let change = &recording["ReplayedChanges"][0];
+    assert_eq!(change["Tick"].as_u64(), Some(10));
+    assert_eq!(change.str_or("Request", ""), "GameStateChangeRequest");
+    assert!(recording["UnreplayableChanges"].is_empty());
+    play.start_replay(&recording, None).unwrap();
+    play.watch();
+    assert_eq!(play.matches_recording(), Some(true));
+    assert_eq!(play.state(), "Second");
+
+    let forward = ResolvedInputActions {
+        move_vector: Vec2::new(0.0, 1.0),
+        ..ResolvedInputActions::default()
+    };
+    assert!(play.submit_player_input(1, forward));
+    play.set_paused(false);
+    play.walk(0, 1);
+    let recording = play.build_replay().unwrap();
+    let changes = recording["UnreplayableChanges"].elements();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].str_or("Change", ""), "player_input");
+}
+
+#[test]
+fn a_replay_names_what_it_does_not_repeat_and_refuses_broken_files() {
+    let mut play = Play::new();
+    play.walk(0, 10);
+    play.edit_x(CRATE, 6.0);
+    play.walk(10, 10);
+    let recording = play.build_replay().unwrap();
+    let changes = recording["UnreplayableChanges"].elements();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].str_or("Change", ""), "scene_edit");
+    assert_eq!(changes[0]["Tick"].as_u64(), Some(10));
+    assert!(warnings(&mut play, &recording).contains("UnreplayableChanges"));
+    play.stop_replay();
+
+    let parse = |text: &str| Json::parse(text.as_bytes()).unwrap();
+    let edits_of_nothing = parse(
+        r#"{"Entities": [{"Uuid": "00000000-0000-4000-8000-0000000000ff", "RemovedComponents": ["Mesh"]}]}"#,
+    );
+    refused(play.start_replay(&Json::array(), None), "must be an object");
+    let broken: [(&str, Option<Json>, &str); 8] = [
+        ("StartScene", None, "StartScene"),
+        ("SchemaVersion", Some(Json::from(99)), "SchemaVersion 99"),
+        ("FixedTimestepSec", Some(Json::from(0.01)), "same tick rate"),
+        ("StartTick", Some(Json::from(u64::MAX)), "StartTick"),
+        ("Ticks", Some(Json::array()), "no ticks"),
+        ("Ticks", Some(parse(r#"[{"Count": 0}]"#)), "Ticks[0].Count"),
+        ("StartInstanceEdits", None, "StartInstanceEdits"),
+        (
+            "StartInstanceEdits",
+            Some(edits_of_nothing),
+            "is not in the scene",
+        ),
+    ];
+    for (key, value, problem) in broken {
+        let file = with(&recording, |file| match value {
+            Some(value) => file.set(key, value),
+            None => file.remove(key),
+        });
+        refused(play.start_replay(&file, None), problem);
+    }
+
+    let foreign = with(&recording, |file| {
+        file["Tuning"].set("no_such_domain", Json::object());
+        file.set("GameModule", "other_game");
+        let hashes = json_object! { "game://prefabs/no_such.prefab.json": "0000000000000000" };
+        file.set("Prefabs", hashes);
+    });
+    let warnings = warnings(&mut play, &foreign);
+    for name in ["no_such_domain", "other_game", "no_such.prefab.json"] {
+        assert!(warnings.contains(name), "{warnings}");
+    }
+}
+
+#[test]
+fn a_replay_warns_when_a_prefab_changed_since() {
+    let mut play = Play::new();
+    play.walk(0, 20);
+    let recording = play.build_replay().unwrap();
+    let spark = "game://prefabs/spark.prefab.json";
+    assert!(recording["Prefabs"].contains(spark));
+    assert!(!warnings(&mut play, &recording).contains("spark"));
+    play.stop_replay();
+
+    let entity = json_object! {
+        "Uuid": crate::arena::uuid(6).to_string(), "Name": "Changed", "Components": Json::object(),
+    };
+    write(
+        &play.disk.game(),
+        "prefabs/spark.prefab.json",
+        &file(5, vec![entity]),
+    );
+    play.world.prefabs.clear();
+    let warnings = warnings(&mut play, &recording);
+    assert!(
+        warnings.contains("spark.prefab.json' changed"),
+        "{warnings}"
+    );
+}
+
+#[test]
+fn a_replay_of_another_tick_rate_is_refused() {
+    let mut recorder = Play::with(|config| config.tick_hz = 30);
+    recorder.walk(0, 10);
+    let recording = recorder.build_replay().unwrap();
+    let mut play = Play::new();
+    refused(
+        play.start_replay(&recording, None),
+        "recorded at 30 ticks a second, this game runs 60",
+    );
+}
+
+#[test]
+fn every_play_has_its_own_seed_unless_one_is_set() {
+    let seed = |play: &Play| play.world.entities().seed();
+    let mut chance = Play::with(|config| config.random_seed = None);
+    let first = seed(&chance);
+    chance.walk(0, 60);
+    assert_eq!(seed(&chance), first);
+    let recording = chance.build_replay().unwrap();
+    chance.stop_play().unwrap();
+    assert_ne!(seed(&chance), first);
+
+    let mut fixed = Play::with(|config| config.random_seed = Some(7));
+    fixed.walk(0, 5);
+    fixed.stop_play().unwrap();
+    assert_eq!(seed(&fixed), 7);
+    fixed.start_replay(&recording, None).unwrap();
+    assert_eq!(seed(&fixed), first);
+    fixed.watch();
+    assert_eq!(fixed.matches_recording(), Some(true));
+    assert_eq!(fixed.scene_path(), Some(ARENA));
+    assert!((fixed.recorded_play().length_sec - 60.0 * TICK_SEC).abs() < 1.0e-9);
+}

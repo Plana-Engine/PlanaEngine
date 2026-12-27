@@ -2,14 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use crate::face_shade::FaceShadeLandmarks;
 use crate::format::{MaterialRecord, TextureSlot};
 use crate::texture::TextureSemantic;
 use plana_asset::humanoid::BoneId;
 use plana_asset::material_rule::{apply_material_rule, is_material_rule_field};
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::NamedEnum;
 
 pub struct SidecarTexture {
@@ -53,8 +52,6 @@ pub struct MaterialRule {
     pub pattern: String,
     /// Image files beside the model, only for the slots of `SIDECAR_TEXTURES`.
     pub texture_files: BTreeMap<TextureSlot, String>,
-    /// Draws the face shadow map instead of reading one.
-    pub face_shade: Option<FaceShadeLandmarks>,
     /// Draws the control map of hair with this many locks around the head instead of reading one.
     pub hair_shade_locks: Option<u32>,
     pub look_fields: Json,
@@ -89,85 +86,76 @@ pub struct CookSidecar {
     pub humanoid_bones: Vec<BoneOverride>,
 }
 
-fn read_rule(reader: &mut JsonObjectReader) -> MaterialRule {
-    let mut rule = MaterialRule {
-        name: reader.read_optional("Name"),
-        pattern: "*".to_owned(),
-        texture_files: BTreeMap::new(),
-        face_shade: None,
-        hair_shade_locks: reader.read_optional("HairShadeLocks"),
-        look_fields: Json::object(),
-    };
-    reader.read("Match", &mut rule.pattern);
-    if rule.name.is_some() && reader.has("Match") {
-        reader.fail("Match", "cannot be used together with name");
+fn read_rule(rule: &JsonObjectReader) -> Result<MaterialRule> {
+    let name = rule.get_nullable("Name")?;
+    let hair_shade_locks = rule.get_nullable("HairShadeLocks")?;
+    let pattern = rule.get_or("Match", "*".to_owned())?;
+    if name.is_some() && rule.has("Match") {
+        return Err(rule.error("Match", "cannot be used together with name"));
     }
+    let mut texture_files = BTreeMap::new();
     for texture in &SIDECAR_TEXTURES {
-        let mut file = String::new();
-        reader.read(texture.slot.name(), &mut file);
-        if !file.is_empty() {
-            rule.texture_files.insert(texture.slot, file);
+        let file: Option<String> = rule.get(texture.slot.name())?;
+        if let Some(file) = file.filter(|file| !file.is_empty()) {
+            texture_files.insert(texture.slot, file);
         }
     }
-    reader.read_object("FaceShade", |heights| {
-        let face = rule.face_shade.insert(FaceShadeLandmarks::default());
-        heights.read("EyeHeightM", &mut face.eye_height_m);
-        heights.read("NoseTipHeightM", &mut face.nose_tip_height_m);
-        heights.read("MouthHeightM", &mut face.mouth_height_m);
-        heights.read("ChinHeightM", &mut face.chin_height_m);
-    });
-    if rule.face_shade.is_some() && rule.texture_files.contains_key(&TextureSlot::FaceSdf) {
-        reader.fail("FaceShade", "cannot be used together with FaceSdf");
+    if hair_shade_locks.is_some() && texture_files.contains_key(&TextureSlot::ToonControl) {
+        return Err(rule.error("HairShadeLocks", "cannot be used together with ToonControl"));
     }
-    let reads_control_map = rule.texture_files.contains_key(&TextureSlot::ToonControl);
-    if rule.hair_shade_locks.is_some() && reads_control_map {
-        reader.fail("HairShadeLocks", "cannot be used together with ToonControl");
-    }
-    for key in reader.keys().filter(|key| is_material_rule_field(key)) {
-        if let Some(value) = reader.find(key) {
-            rule.look_fields.set(key, value.clone());
+    let mut look_fields = Json::object();
+    for key in rule.keys().filter(|key| is_material_rule_field(key)) {
+        if let Some(value) = rule.find(key) {
+            look_fields.set(key, value.clone());
         }
     }
-    rule
+    Ok(MaterialRule {
+        name,
+        pattern,
+        texture_files,
+        hair_shade_locks,
+        look_fields,
+    })
 }
 
-fn read_humanoid_bones(reader: &mut JsonObjectReader, out: &mut Vec<BoneOverride>) {
-    for key in reader.keys() {
+fn read_humanoid_bones(bones: &JsonObjectReader) -> Result<Vec<BoneOverride>> {
+    let mut overrides: Vec<BoneOverride> = Vec::new();
+    for key in bones.keys() {
         let Some(bone) = BoneId::parse(key) else {
-            reader.fail(
+            return Err(bones.error(
                 key,
                 "is not a humanoid bone name (VRM 1.0, such as leftUpperArm)",
-            );
-            return;
+            ));
         };
-        let mut joint_name = String::new();
-        reader.read(key, &mut joint_name);
-        if out.iter().any(|other| other.bone == bone) {
-            reader.fail(key, "names a bone given twice");
+        let joint_name: String = bones.required(key)?;
+        if overrides.iter().any(|other| other.bone == bone) {
+            return Err(bones.error(key, "names a bone given twice"));
         }
-        if !joint_name.is_empty() && out.iter().any(|other| other.joint_name == joint_name) {
-            reader.fail(key, "uses the joint of another bone");
+        if !joint_name.is_empty() && overrides.iter().any(|other| other.joint_name == joint_name) {
+            return Err(bones.error(key, "uses the joint of another bone"));
         }
-        out.push(BoneOverride { bone, joint_name });
+        overrides.push(BoneOverride { bone, joint_name });
     }
+    Ok(overrides)
 }
 
 pub fn parse_cook_sidecar(text: &[u8]) -> Result<CookSidecar> {
+    const NAME: &str = "cook sidecar";
     let root = Json::parse(text).context("not valid JSON")?;
-    let mut reader = JsonObjectReader::new(&root, "cook sidecar");
-    let mut parsed = CookSidecar::default();
-    reader.read("OutlineNormals", &mut parsed.outline_normals);
-    // Table sizes convert_pmx_to_gltf.py writes for people; the cooker reads the rig from the glTF itself.
-    reader.skip("Mmd");
-    reader.read_array("Materials", |rule| parsed.materials.push(read_rule(rule)));
-    reader.read_object("HumanoidBones", |bones| {
-        read_humanoid_bones(bones, &mut parsed.humanoid_bones);
-    });
-    let rule_paths: Vec<_> = (0..parsed.materials.len())
-        .map(|index| reader.element_path("Materials", index))
-        .collect();
-    reader.finish()?;
-    for (rule, path) in parsed.materials.iter().zip(rule_paths) {
+    let parsed = read_object(&root, NAME, |sidecar| {
+        let outline_normals = sidecar.get_or_default("OutlineNormals")?;
+        // Table sizes convert_pmx_to_gltf.py writes for people; the cooker reads the rig from the glTF itself.
+        sidecar.skip("Mmd");
+        Ok(CookSidecar {
+            outline_normals,
+            materials: sidecar.array("Materials", read_rule)?,
+            humanoid_bones: sidecar
+                .object("HumanoidBones", read_humanoid_bones)?
+                .unwrap_or_default(),
+        })
+    })?;
+    for (index, rule) in parsed.materials.iter().enumerate() {
+        let path = format!("{NAME}.Materials[{index}]");
         apply_material_rule(&rule.look_fields, &MaterialRecord::default(), &path)?;
     }
     Ok(parsed)
@@ -181,9 +169,9 @@ pub struct ImageCookSidecar {
 
 pub fn parse_image_cook_sidecar(text: &[u8]) -> Result<ImageCookSidecar> {
     let root = Json::parse(text).context("not valid JSON")?;
-    let mut reader = JsonObjectReader::new(&root, "image cook sidecar");
-    let mut parsed = ImageCookSidecar::default();
-    reader.read("UnrelatedChannels", &mut parsed.unrelated_channels);
-    reader.finish()?;
-    Ok(parsed)
+    read_object(&root, "image cook sidecar", |sidecar| {
+        Ok(ImageCookSidecar {
+            unrelated_channels: sidecar.get_or_default("UnrelatedChannels")?,
+        })
+    })
 }

@@ -11,7 +11,7 @@ use plana_world::tuning_file::{
     check_tuning_file, find_unsaved_tuning_fields, load_tuning_file, replace_tuning_from_file,
     replace_tuning_from_file_upgrading, save_tuning_file, tuning_file_json,
 };
-use plana_world::world::World;
+use plana_world::world::{TuningOwner, World};
 use plana_world::{Reflect, Resource};
 
 use crate::{fails, message, parse};
@@ -42,7 +42,7 @@ const PATH: &str = "engine://tuning/spring_bone.json";
 
 fn springs() -> World {
     let mut world = World::new(1);
-    world.register_tuning::<SpringParams>(false);
+    world.register_tuning::<SpringParams>(TuningOwner::Engine);
     world
 }
 fn rate(world: &World) -> f32 {
@@ -137,11 +137,7 @@ fn a_file_holds_only_changed_values() {
     );
     save_tuning_file(&mut world, NAME, &files, PATH).unwrap();
     assert!(unsaved(&world).is_empty());
-    let values = files
-        .read_json(PATH)
-        .unwrap()
-        .get("Values")
-        .to_compact_text();
+    let values = files.read_json(PATH).unwrap()["Values"].to_compact_text();
     assert_eq!(values, r#"{"ReferenceRateHz":55.0}"#);
     world.replace_tuning(NAME, &Json::object()).unwrap();
     load_tuning_file(&mut world, NAME, &files, PATH).unwrap();
@@ -167,7 +163,7 @@ fn a_file_that_could_not_be_read_is_not_overwritten() {
 #[test]
 fn an_old_file_is_upgraded_before_it_applies() {
     fn wrap_actions(root: &mut Json) -> Result<()> {
-        let actions = root.get("Actions").clone();
+        let actions = root["Actions"].clone();
         if !actions.is_object() {
             bail!("actions: missing");
         }
@@ -175,11 +171,11 @@ fn an_old_file_is_upgraded_before_it_applies() {
             "Values",
             json_object! { "Contexts": json_object! { "Default": actions } },
         );
-        root.erase("Actions");
+        root.remove("Actions");
         Ok(())
     }
     let mut world = World::new(1);
-    world.register_tuning::<BindingParams>(true);
+    world.register_tuning::<BindingParams>(TuningOwner::Game);
     let old = parse(r#"{"SchemaVersion": 1, "Actions": {"Flashlight": ["KeyF"]}}"#);
     replace_tuning_from_file_upgrading(&mut world, "input_bindings", old, &[wrap_actions]).unwrap();
     let values = world
@@ -195,11 +191,11 @@ fn an_old_file_is_upgraded_before_it_applies() {
 fn a_file_of_named_entries_holds_only_those_that_differ() {
     const BINDINGS: &str = "input_bindings";
     let mut world = World::new(1);
-    world.register_tuning::<BindingParams>(false);
+    world.register_tuning::<BindingParams>(TuningOwner::Engine);
     let contexts = parse(r#"{"Contexts": {"Driving": {"brake": ["Space"]}}}"#);
     world.patch_tuning(BINDINGS, &contexts).unwrap();
     let written = tuning_file_json(&world, BINDINGS);
-    let names = written.get("Values").get("Contexts").members();
+    let names = written["Values"]["Contexts"].members();
     assert_eq!(names.keys().collect::<Vec<_>>(), ["Driving"]);
 
     let before = world.tuning_to_json(BINDINGS, FieldFilter::InFile);

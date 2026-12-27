@@ -250,7 +250,7 @@ CPU 뷰 준비 완료와 GPU 자원 접근 순서를 같은 신호 하나로 취
 
 모든 비교에서 빌드, 해상도, 카메라 경로, 워밍업, 콘텐츠 버전을 기록합니다.
 각 장면 안에서 최적화를 켜고 끈 결과를 [가림 판정 테스트](../../tests/render/TestOcclusionCulling.cpp)처럼 이미지와 함께 비교합니다.
-패스 생존과 부분 자원별 동기화는 [RenderGraph 테스트](../../tests/render/TestRenderGraph.cpp)에서 별도로 확인할 수 있습니다.
+패스 생존과 부분 자원별 동기화는 RenderGraph 테스트(TestRenderGraph)에서 별도로 확인할 수 있습니다.
 
 <a id="asset"></a>
 

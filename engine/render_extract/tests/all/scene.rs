@@ -1,0 +1,250 @@
+use plana_core::asset_path::{MaterialPath, MeshPath};
+use plana_core::logging;
+use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition};
+use plana_render::scene::{BuiltinMesh, LocalLight, ObjectShape, RenderScene, ShadingOverride};
+use plana_render_extract::{Fog, PostProcess, PostProcessVolume, Toon};
+use plana_water::components::Sea;
+use plana_world::components::{
+    ChildOf, Environment, Exposure, LightFlicker, MaterialOverride, Mesh, PointLight, RectLight,
+    ShadingModelOverride, SpotLight, Visibility, VisibilityMode,
+};
+use plana_world::entity::EntityId;
+use plana_world::weather::Weather;
+
+use crate::is_near;
+use crate::stage::{Stage, objects_of};
+
+fn box_mesh() -> Mesh {
+    Mesh {
+        mesh_asset_path: MeshPath::new("engine://primitives/box"),
+        ..Mesh::default()
+    }
+}
+fn visibility(mode: VisibilityMode) -> Visibility {
+    Visibility { value: mode }
+}
+fn light_of(scene: &RenderScene, entity: EntityId) -> &LocalLight {
+    let mut lights = scene.local_lights.iter();
+    lights
+        .find(|light| light.entity_id == entity.to_bits())
+        .unwrap()
+}
+
+#[test]
+fn a_mesh_is_drawn_with_its_material_override_and_a_hidden_parent_hides_it() {
+    let (mut stage, _) = Stage::with_camera();
+    let plain = Mesh {
+        cast_shadows: false,
+        ..box_mesh()
+    };
+    let plain = stage.spawn("Plain", [0.0; 3], plain);
+    let tinted = stage.spawn("Tinted", [0.0; 3], box_mesh());
+    let tint_color = Vec4::new(0.2, 0.4, 0.6, 1.0);
+    stage.world.insert(
+        tinted,
+        MaterialOverride {
+            tint_color,
+            uv_scale: Vec2::new(4.0, 2.0),
+            shading_model: ShadingModelOverride::Unlit,
+            ..MaterialOverride::default()
+        },
+    );
+    let parent = stage.spawn("Hidden", [0.0; 3], box_mesh());
+    stage
+        .world
+        .insert(parent, visibility(VisibilityMode::Hidden));
+    let child = stage.spawn("Child", [0.0; 3], box_mesh());
+    let shown = stage.spawn("Shown", [0.0; 3], box_mesh());
+    stage
+        .world
+        .insert(shown, visibility(VisibilityMode::Visible));
+    for child in [child, shown] {
+        let parent = stage.world.entities().make_ref(parent);
+        stage.world.insert(child, ChildOf { parent });
+    }
+    stage.tick();
+
+    let scene = stage.draw();
+    let [plain] = objects_of(&scene, plain)[..] else {
+        panic!("one box");
+    };
+    let shape = ObjectShape::Builtin {
+        mesh: BuiltinMesh::Box,
+        checker: false,
+    };
+    assert_eq!(plain.shape, shape);
+    assert!(!plain.cast_shadows);
+    assert_eq!(plain.tint_color, Vec4::splat(1.0));
+    assert_eq!(plain.shading, ShadingOverride::FromMaterial);
+    let tinted = objects_of(&scene, tinted)[0];
+    assert!(tinted.cast_shadows);
+    assert_eq!(tinted.tint_color, tint_color);
+    assert_eq!(tinted.uv_scale, Vec2::new(4.0, 2.0));
+    assert_eq!(tinted.shading, ShadingOverride::Unlit);
+    let count = |entity| objects_of(&scene, entity).len();
+    assert_eq!((count(parent), count(child), count(shown)), (0, 0, 1));
+}
+
+#[test]
+fn the_exposure_of_the_camera_scales_every_light_of_the_scene_and_the_fog() {
+    let (mut stage, camera) = Stage::with_camera();
+    let sky = stage.spawn("Sky", [0.0; 3], Environment::default());
+    let mut fog = Fog::default();
+    fog.fog.density_per_m = 0.01;
+    fog.fog.ambient_radiance_nits = Vec3::splat(100.0);
+    stage.world.insert(sky, fog);
+    let lights = [
+        stage.spawn("Point", [0.0; 3], PointLight::default()),
+        stage.spawn("Spot", [0.0; 3], SpotLight::default()),
+        stage.spawn("Rect", [0.0; 3], RectLight::default()),
+    ];
+    stage.tick();
+    let mut draw_at = |ev100: f32| {
+        stage.world.insert(camera, Exposure { ev100 });
+        stage.draw()
+    };
+    let night = draw_at(5.0);
+    let day = draw_at(14.0);
+    let assert_scaled = |night: f32, day: f32| {
+        assert!((night / day - 512.0).abs() < 0.01, "{night} {day}");
+    };
+    assert!(day.environment.sky_intensity > 0.0);
+    assert_scaled(
+        night.environment.sky_intensity,
+        day.environment.sky_intensity,
+    );
+    for light in lights {
+        let intensity = |scene| light_of(scene, light).intensity;
+        assert_scaled(intensity(&night), intensity(&day));
+    }
+    let ambient = |scene: &RenderScene| scene.volumetrics.ambient_radiance_nits.x;
+    assert_scaled(ambient(&night), ambient(&day));
+}
+
+#[test]
+fn a_flicker_moves_what_is_drawn_and_not_the_values_of_the_light() {
+    const SWING_RATIO: f32 = 0.4;
+    const SWAY_M: f32 = 0.05;
+    let (mut stage, _) = Stage::with_camera();
+    let light = PointLight {
+        intensity_lm: 500.0,
+        ..PointLight::default()
+    };
+    let fire = stage.spawn("Fire", [0.0; 3], light);
+    stage.tick();
+    let steady = light_of(&stage.draw(), fire).intensity;
+
+    let flicker = LightFlicker {
+        brightness_swing_ratio: SWING_RATIO,
+        speed_hz: 5.0,
+        sway_m: SWAY_M,
+    };
+    stage.world.insert(fire, flicker);
+    let (mut dimmest, mut brightest, mut farthest_m) = (steady, steady, 0.0_f64);
+    for _ in 0..60 {
+        stage.tick();
+        let scene = stage.draw();
+        let light = light_of(&scene, fire);
+        dimmest = dimmest.min(light.intensity);
+        brightest = brightest.max(light.intensity);
+        farthest_m = farthest_m.max(light.position.distance_to(WorldPosition::default()));
+        assert_eq!(light.intensity, light_of(&stage.draw(), fire).intensity);
+    }
+    assert!(dimmest < steady * 0.95 && dimmest >= steady * (1.0 - SWING_RATIO) * 0.999);
+    assert!(brightest > steady * 1.05 && brightest <= steady * (1.0 + SWING_RATIO) * 1.001);
+    assert!(farthest_m > 0.001 && farthest_m <= f64::from(SWAY_M) * 1.8);
+    assert_eq!(stage.world.expect::<PointLight>(fire).intensity_lm, 500.0);
+}
+
+#[test]
+fn volumes_blend_over_the_values_of_the_camera_in_the_order_of_their_priority() {
+    let mut stage = Stage::new();
+    let camera = stage.spawn_camera([0.0; 3]);
+    stage.world.insert(camera, PostProcess::default());
+    let saturation = |stage: &mut Stage| {
+        stage.tick();
+        stage.draw().post_process.color_grading.saturation
+    };
+    assert_eq!(saturation(&mut stage), 1.0);
+
+    let mut spawn_volume = |saturation: f32, priority: i32| {
+        let mut volume = PostProcessVolume {
+            half_extents_m: Vec3::splat(5.0),
+            priority,
+            ..PostProcessVolume::default()
+        };
+        volume.color_grading.saturation = Some(saturation);
+        stage.spawn("Volume", [0.0; 3], volume)
+    };
+    let high = spawn_volume(0.2, 1);
+    let low = spawn_volume(0.6, 0);
+    assert!(is_near(saturation(&mut stage), 0.2));
+    let mut volume = stage.world.expect::<PostProcessVolume>(high).clone();
+    volume.blend_weight = 0.5;
+    stage.world.insert(high, volume);
+    assert!(is_near(saturation(&mut stage), 0.4));
+
+    stage.world.insert(high, visibility(VisibilityMode::Hidden));
+    assert!(is_near(saturation(&mut stage), 0.6));
+    let beside = plana_world::components::Transform::at(5.5, 0.0, 0.0);
+    stage.world.insert(low, beside);
+    assert!(is_near(saturation(&mut stage), 0.8));
+    let look = stage.world.expect::<PostProcess>(camera);
+    assert_eq!(look.color_grading.saturation, 1.0);
+}
+
+#[test]
+fn a_second_sea_is_not_drawn_and_is_reported_once() {
+    let (mut stage, _) = Stage::with_camera();
+    let sea = Sea {
+        material: MaterialPath::new("engine://materials/checker"),
+        ..Sea::default()
+    };
+    stage.spawn("NearSea", [0.0; 3], sea.clone());
+    stage.spawn("FarSea", [5000.0, 0.0, 0.0], sea);
+    let ((), logged) = logging::capture(|| {
+        for _ in 0..3 {
+            stage.tick();
+            let scene = stage.draw();
+            assert!(scene.sea.is_some());
+            let mut shapes = scene.objects.iter().map(|object| object.shape);
+            assert_eq!(shapes.next(), Some(ObjectShape::Sea));
+            assert_eq!(shapes.next(), None);
+        }
+    });
+    let reports = logged.iter().filter(|(_, text)| text.contains("one sea"));
+    assert_eq!(reports.count(), 1);
+}
+
+#[test]
+fn weather_reaches_the_scene_and_a_scene_without_it_draws_none() {
+    let (mut stage, _) = Stage::with_camera();
+    let sky = stage.spawn("Sky", [0.0; 3], Environment::default());
+    let storm = Weather {
+        cloud_cover_ratio: 1.0,
+        rain_per_hour_mm: 30.0,
+        wind_speed_mps: 12.0,
+        ..Weather::default()
+    };
+    stage.world.insert(sky, storm);
+    stage.tick();
+    let stormy = stage.draw();
+    assert_eq!(stormy.environment.cloud_cover, 1.0);
+    assert_eq!(stormy.environment.sun_intensity_below_clouds(), 0.0);
+    assert!(stormy.weather.rain_mm_per_hour > 0.0);
+    assert!(stormy.weather.stops_at_roofs());
+
+    stage.world.despawn(sky);
+    stage.tick();
+    let calm = stage.draw();
+    assert_eq!(calm.environment.cloud_cover, 0.0);
+    assert!(!calm.weather.stops_at_roofs());
+    assert!(stormy.wind.velocity_mps.length() > calm.wind.velocity_mps.length());
+}
+
+#[test]
+fn a_scene_without_a_toon_component_has_the_default_look_of_the_renderer() {
+    let (mut stage, _) = Stage::with_camera();
+    stage.tick();
+    assert_eq!(stage.draw().toon, Toon::default().to_settings());
+}

@@ -16,7 +16,7 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::components::{BodyMotionKind, Collider, ColliderShapeKind};
-use crate::convert::{rotation, vec3_of, vector};
+use crate::convert::{rotation, vector};
 
 /// Half the size of the largest collider.
 const MAX_HALF_SIZE_M: f32 = 1.0e6;
@@ -50,7 +50,7 @@ pub(crate) fn mirror_of(scale: Vec3) -> Vec3 {
 
 fn mirrored_rotation(turn: Quat, mirror: Vec3) -> Quat {
     let axis = Vec3::new(turn.x, turn.y, turn.z) * mirror * (mirror.x * mirror.y * mirror.z);
-    Quat::wxyz(turn.w, axis.x, axis.y, axis.z)
+    Quat::from_xyzw(axis.x, axis.y, axis.z, turn.w)
 }
 
 fn at_most_max_size(point: Vec3) -> Vec3 {
@@ -234,14 +234,12 @@ fn height_field(terrain: &Terrain, scale: Vec3) -> SharedShape {
     shape
 }
 
-/// Three corners per triangle, from the origin.
-pub(crate) fn append_triangles(
-    collider: &rapier3d_f64::prelude::Collider,
-    origin: Vector,
-    triangles: &mut Vec<Vec3>,
-) {
+/// The corners and the triangles of a closed or open surface.
+pub(crate) fn triangles_of(
+    shape: &dyn rapier3d_f64::prelude::Shape,
+) -> Option<(Vec<Vector>, Vec<[u32; 3]>)> {
     const ROUND_SIDES: u32 = 16;
-    let (corners, indices) = match collider.shape().as_typed_shape() {
+    Some(match shape.as_typed_shape() {
         TypedShape::Ball(shape) => shape.to_trimesh(ROUND_SIDES, ROUND_SIDES / 2),
         TypedShape::Capsule(shape) => shape.to_trimesh(ROUND_SIDES, ROUND_SIDES / 4),
         TypedShape::Cylinder(shape) => shape.to_trimesh(ROUND_SIDES),
@@ -249,14 +247,22 @@ pub(crate) fn append_triangles(
         TypedShape::ConvexPolyhedron(shape) => shape.to_trimesh(),
         TypedShape::TriMesh(shape) => (shape.vertices().to_vec(), shape.indices().to_vec()),
         TypedShape::HeightField(shape) => shape.to_trimesh(),
-        _ => return,
+        _ => return None,
+    })
+}
+
+/// The corners count from `origin`.
+pub(crate) fn append_triangles(
+    collider: &rapier3d_f64::prelude::Collider,
+    origin: Vector,
+    triangles: &mut Vec<[Vec3; 3]>,
+) {
+    let Some((corners, indices)) = triangles_of(collider.shape()) else {
+        return;
     };
     let corners: Vec<Vec3> = (corners.iter())
-        .map(|corner| vec3_of(collider.position().transform_point(*corner) - origin))
+        .map(|corner| (collider.position().transform_point(*corner) - origin).as_vec3())
         .collect();
-    let corners = indices
-        .iter()
-        .flatten()
-        .map(|index| corners[*index as usize]);
-    triangles.extend(corners);
+    let triangle = |indices: &[u32; 3]| indices.map(|index| corners[index as usize]);
+    triangles.extend(indices.iter().map(triangle));
 }

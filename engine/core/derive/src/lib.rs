@@ -26,7 +26,8 @@ pub fn derive_resource(input: TokenStream) -> TokenStream {
     expand(&parse_macro_input!(input as DeriveInput), resource)
 }
 
-#[proc_macro_derive(NamedEnum)]
+/// `#[named_enum(snake_case)]` writes `PutOff` as "put_off".
+#[proc_macro_derive(NamedEnum, attributes(named_enum))]
 pub fn derive_named_enum(input: TokenStream) -> TokenStream {
     expand(&parse_macro_input!(input as DeriveInput), named_enum)
 }
@@ -125,6 +126,18 @@ fn pascal_case(name: &str) -> String {
         .collect()
 }
 
+/// "put_off" for `PutOff`.
+fn snake_case(name: &str) -> String {
+    let mut snake = String::new();
+    for letter in name.chars() {
+        if letter.is_uppercase() && !snake.is_empty() {
+            snake.push('_');
+        }
+        snake.extend(letter.to_lowercase());
+    }
+    snake
+}
+
 struct ReflectedField<'a> {
     name: &'a Ident,
     value_type: &'a Type,
@@ -207,9 +220,9 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 );
                 precision = Some(places);
             }
-            "one_of" => {
-                let list = &meta.require_list()?.tokens;
-                info.extend(quote!(info.allowed_strings = &[#list];));
+            "overrides" => {
+                let value = &meta.require_name_value()?.value;
+                info.extend(quote!(info.describe_as::<#value>();));
             }
             _ => return Err(unknown(&meta)),
         }
@@ -303,6 +316,20 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
         },
         |name| quote!(self.#name.read_field(index, filter)),
     );
+    let counts = find_field(
+        &seen,
+        |ReflectedField { name, .. }| {
+            Some(quote!(crate_::reflect::FieldValue::element_count(&self.#name)))
+        },
+        |name| quote!(self.#name.count_elements(index)),
+    );
+    let element_reads = find_field(
+        &seen,
+        |ReflectedField { name, .. }| {
+            Some(quote!(crate_::reflect::FieldValue::element_to_json(&self.#name, element, filter)))
+        },
+        |name| quote!(self.#name.read_element(index, element, filter)),
+    );
     let writes = find_field(
         &seen,
         |ReflectedField { name, merges, .. }| {
@@ -362,6 +389,15 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                 #[allow(unused_variables)]
                 fn read_field(&self, index: usize, filter: crate_::reflect::FieldFilter) -> crate_::json::Json {
                     #reads
+                    panic!("{} has no field {index}", Self::NAME)
+                }
+                fn count_elements(&self, index: usize) -> usize {
+                    #counts
+                    panic!("{} has no field {index}", Self::NAME)
+                }
+                #[allow(unused_variables)]
+                fn read_element(&self, index: usize, element: usize, filter: crate_::reflect::FieldFilter) -> crate_::json::Json {
+                    #element_reads
                     panic!("{} has no field {index}", Self::NAME)
                 }
                 #[allow(unused_variables)]
@@ -595,7 +631,19 @@ fn named_enum(input: &DeriveInput) -> Result<Tokens> {
         return Err(Error::new_spanned(input, "NamedEnum is for enums"));
     };
     let variants: Vec<_> = data.variants.iter().map(|variant| &variant.ident).collect();
-    let names: Vec<_> = variants.iter().map(ToString::to_string).collect();
+    let mut is_snake_case = false;
+    for setting in settings(&input.attrs, "named_enum")? {
+        if !setting.path().is_ident("snake_case") {
+            return Err(unknown(&setting));
+        }
+        is_snake_case = true;
+    }
+    let names = variants.iter().map(ToString::to_string);
+    let names: Vec<_> = if is_snake_case {
+        names.map(|name| snake_case(&name)).collect()
+    } else {
+        names.collect()
+    };
     Ok(quote! {
         const _: () = {
             use ::plana_core as crate_;

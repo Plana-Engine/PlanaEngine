@@ -35,7 +35,7 @@ fn node_matrix(values: Option<&[plana_core::json::Json]>) -> Result<Mat4> {
     let Some(numbers) = numbers.and_then(|numbers| <[f32; 16]>::try_from(numbers).ok()) else {
         bail!("a node's matrix must hold 16 numbers (column-major 4x4)");
     };
-    Ok(Mat4::from_columns(&numbers))
+    Ok(Mat4::from_cols_array(&numbers))
 }
 
 pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerrain> {
@@ -52,7 +52,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
             format!("cannot read the cooked assets in '{folder}'"),
         )
     })?;
-    let model = manifest.get("Models").get(model_key);
+    let model = &manifest["Models"][model_key];
     if model.is_null() {
         let message =
             format!("the terrain model '{model_key}' is not in '{folder}'; cook it first");
@@ -62,9 +62,9 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
         triangles: Vec::new(),
         identity: Vec::new(),
     };
-    for node in model.get("Nodes").elements() {
+    for node in model["Nodes"].elements() {
         let mesh_key = node.str_or("Mesh", "");
-        let cooked_path = Path::new(files::cooked_path_of(manifest.get("Assets").get(mesh_key)));
+        let cooked_path = Path::new(files::cooked_path_of(&manifest["Assets"][mesh_key]));
         let file = cooked.join(cooked_path.file_name().unwrap_or_default());
         let bytes = read_file(&file);
         let mesh = bytes.and_then(|bytes| Mesh::read(mesh_key, &bytes));
@@ -72,14 +72,14 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
             log::warn!("mesh '{mesh_key}': {error}");
             Error::invalid(format!("the terrain mesh '{mesh_key}' could not be loaded"))
         })?;
-        let matrix = node.find("Matrix").map(plana_core::json::Json::elements);
+        let matrix = node.get("Matrix").map(plana_core::json::Json::elements);
         let local_to_model = node_matrix(matrix)?;
         terrain
             .identity
             .extend_from_slice(mesh.content_hash.to_string().as_bytes());
         terrain
             .identity
-            .extend_from_slice(bytemuck::bytes_of(&local_to_model.to_columns()));
+            .extend_from_slice(bytemuck::bytes_of(&local_to_model.to_cols_array()));
         for submesh in &mesh.submeshes {
             let finest = submesh.lods[0];
             for offset in 0..finest.index_count {
@@ -88,7 +88,7 @@ pub fn load_cooked_terrain(cooked: &Path, model_key: &str) -> Result<CookedTerra
                 let [x, y, z] = mesh.vertices[vertex as usize].position;
                 terrain
                     .triangles
-                    .push((local_to_model * Vec4::new(x, y, z, 1.0)).xyz());
+                    .push((local_to_model * Vec4::new(x, y, z, 1.0)).truncate());
             }
         }
     }

@@ -1,0 +1,210 @@
+//! Saving and loading scenes while the game runs.
+
+use plana_ai::navigation::navigation_state::NavigationState;
+use plana_physics::components::{Collider, RigidBody};
+use plana_world::components::Transform;
+use serde_json::{Value, json};
+
+use crate::yard::{FENCE, MOVER, POST, YARD, Yard, at, count, drifting, uuid};
+
+fn saved(yard: &Yard, name: &str) -> Value {
+    yard.read_entity(YARD, name)["Components"].clone()
+}
+
+#[test]
+fn a_save_writes_what_was_edited_and_never_what_the_game_moved() {
+    let mut yard = Yard::with_mover();
+    let mut lamp = drifting([0.0, 2.0, 0.0]);
+    lamp["Transform"] = json!({ "Position": [3.0, 0.0, 0.0] });
+    let lamp = json!({ "Name": "Lamp", "Uuid": FENCE, "Components": lamp });
+    yard.run("entity_spawn", lamp);
+    yard.move_to(POST, 2.0);
+    yard.step(30);
+    assert!(yard.x_of(MOVER) > 0.1);
+
+    let done = yard.run("scene_save", json!({ "Path": YARD }));
+    assert_eq!(count(&done["SkippedUuids"]), 0);
+    assert!(!yard.has_edits());
+    assert_eq!(count(&yard.read(YARD)["Entities"]), 3);
+    assert_eq!(saved(&yard, "Mover")["Transform"], json!({}));
+    let post = json!([2.0, 0.0, 0.0]);
+    assert_eq!(saved(&yard, "Post")["Transform"]["Position"], post);
+    let lamp = json!([3.0, 0.0, 0.0]);
+    assert_eq!(saved(&yard, "Lamp")["Transform"]["Position"], lamp);
+
+    // A copy leaves the open scene unsaved.
+    yard.run("entity_despawn", json!({ "Uuid": FENCE }));
+    let copy = "game://scenes/copy.scene.json";
+    yard.run("scene_save", json!({ "Path": copy }));
+    assert!(yard.has_edits());
+    assert!(yard.read_entity(copy, "Lamp").is_null());
+    assert!(yard.read_entity(YARD, "Lamp").is_object());
+
+    // What the game made is no part of the scene.
+    let world = &mut yard.runtime_mut().world;
+    let made = world.spawn("SpawnedByGame");
+    world.insert(made, Transform::default());
+    yard.run(
+        "entity_patch",
+        json!({ "Uuid": "SpawnedByGame", "Components": at(1.0) }),
+    );
+    let done = yard.run("scene_save", json!({ "Path": YARD }));
+    assert_eq!(count(&done["SkippedUuids"]), 1);
+    assert!(yard.read_entity(YARD, "SpawnedByGame").is_null());
+    assert!(yard.read_entity(YARD, "Lamp").is_null());
+}
+
+#[test]
+fn an_edit_during_play_saves_only_the_edited_fields() {
+    let mut yard = Yard::with_mover();
+    yard.step(30);
+    let mut lamp = drifting([0.0, 2.0, 0.0]);
+    lamp["Transform"] = json!({ "Position": [3.0, 0.0, 0.0] });
+    let lamp = json!({ "Name": "Lamp", "Uuid": FENCE, "Components": lamp });
+    yard.run("entity_spawn", lamp);
+    yard.step(30);
+    yard.patch(FENCE, json!({ "Transform": { "Scale": [2.0, 2.0, 2.0] } }));
+    let faster = json!({ "RigidBody": { "InitialLinearVelocityMps": [2.0, 0.0, 0.0] } });
+    yard.patch(MOVER, faster);
+
+    // The game gives the Post a body, which it moves.
+    let post = yard.entity(POST);
+    let world = &mut yard.runtime_mut().world;
+    world.insert(post, Collider::default());
+    world.insert(
+        post,
+        RigidBody {
+            gravity_scale: 0.0,
+            linear_damping_per_sec: 0.0,
+            initial_linear_velocity_mps: plana_core::math::Vec3::new(0.0, 0.0, 4.0),
+            ..RigidBody::default()
+        },
+    );
+    yard.step(10);
+    yard.patch(POST, json!({ "RigidBody": { "Enabled": false } }));
+
+    yard.save();
+    let mover = saved(&yard, "Mover");
+    assert_eq!(mover["Transform"], json!({}));
+    let speed = &mover["RigidBody"]["InitialLinearVelocityMps"];
+    assert_eq!(*speed, json!([2.0, 0.0, 0.0]));
+    let lamp = &saved(&yard, "Lamp")["Transform"];
+    assert_eq!(lamp["Position"], json!([3.0, 0.0, 0.0]));
+    assert_eq!(lamp["Scale"], json!([2.0, 2.0, 2.0]));
+    let post = saved(&yard, "Post");
+    assert_eq!(post["Transform"]["Position"], json!([0.0, 0.0, 5.0]));
+    assert_eq!(post["RigidBody"], json!({ "Enabled": false }));
+}
+
+#[test]
+fn a_reload_starts_the_scene_from_its_file() {
+    let mut yard = Yard::with_mover();
+    let entities = yard.world().entities().count();
+    yard.step(30);
+    assert!(yard.x_of(MOVER) > 0.1);
+    yard.run("entity_spawn", json!({ "Name": "Extra" }));
+    yard.patch(POST, json!({ "Tag": { "Tag": "edited" } }));
+
+    let answer = yard.run("scene_reload", json!({}));
+    assert_eq!(answer["Reloaded"], true);
+    assert_eq!(answer["Path"], YARD);
+    assert_eq!(answer["AliveEntities"], entities);
+    assert_eq!(answer["DiscardedEditedEntities"], 2);
+    assert_eq!(yard.x_of(MOVER), 0.0);
+    assert!(!yard.has_named("Extra"));
+    assert!(!yard.has_edits());
+    yard.step(30);
+    assert!(yard.x_of(MOVER) > 0.1);
+
+    let cleared = yard.run("scene_new", json!({}));
+    assert_eq!(cleared["Cleared"], true);
+    // A player joins when it is played.
+    assert_eq!(cleared["AliveEntities"], 0);
+    assert!(!yard.has(MOVER));
+    yard.refusal("scene_reload", json!({}));
+}
+
+#[test]
+fn a_baked_navigation_mesh_serves_the_next_load() {
+    let ground = json!({ "SchemaVersion": 5, "Entities": [{
+        "Uuid": POST, "Name": "Ground", "Components": {
+            "Transform": {}, "NavigationSurface": {},
+            "Collider": { "HalfExtentsM": [5.0, 0.1, 5.0] },
+        },
+    }] });
+    let mut yard = Yard::of_scene(&ground);
+    yard.close();
+    let content = yard.folder.path().join("engine");
+    yard.open_with(None, |config| config.files.content_root = Some(content));
+    let rebuilt_tiles = |yard: &Yard| {
+        let navigation = yard.world().resource::<NavigationState>().unwrap();
+        navigation.mesh().unwrap().rebuilt_tile_count()
+    };
+    let refused = yard.refusal("navigation_bake", json!({}));
+    assert!(refused.contains("NavigationSurface"), "{refused}");
+    yard.step(1);
+    assert!(yard.run("navigation_bake", json!({}))["Path"].is_string());
+    assert_ne!(rebuilt_tiles(&yard), 0);
+    yard.load_again();
+    yard.step(1);
+    assert_eq!(rebuilt_tiles(&yard), 0);
+}
+
+#[test]
+fn a_turn_of_an_agent_is_undone_and_the_progress_of_the_game_stays() {
+    use crate::yard::agent;
+    let mut yard = Yard::with_mover();
+    let rate = yard.tuning("spring_bone")["ReferenceRateHz"].clone();
+    let turn = yard.commands_mut().begin_undo_group(&agent(), Vec::new());
+    let moved = json!({ "Transform": { "Position": [1.0, 2.0, 3.0] } });
+    let tagged = json!({ "Tag": { "Tag": "edited" } });
+    for components in [moved, tagged] {
+        let params = json!({ "Uuid": POST, "Components": components });
+        yard.agent_runs("entity_patch", params);
+    }
+    yard.agent_runs("entity_spawn", json!({ "Name": "Extra" }));
+    let tuning = json!({ "Domain": "spring_bone", "Patch": { "ReferenceRateHz": 77.0 } });
+    yard.agent_runs("tuning_patch", tuning);
+    yard.agent_runs("sim_step", json!({ "Frames": 30 }));
+    yard.commands_mut().end_undo_group(&agent());
+    let stack = yard.commands().undo_stack();
+    assert!(stack.has_step_of(turn));
+    let summary = stack.steps()[0].summarize(yard.runtime());
+    assert_eq!(summary.entities, 2);
+    assert_eq!(summary.tunings, 1);
+    assert!(!summary.is_of_replaced_scene);
+    let mover_x = yard.x_of(MOVER);
+    assert!(mover_x > 0.1);
+
+    let undone = yard.undo();
+    assert_eq!(count(&undone["Problems"]), 0);
+    let summary = "1 entities put back; 1 spawned entities removed; \
+                   tuning 'spring_bone.ReferenceRateHz' restored";
+    assert_eq!(undone["Summary"], summary);
+    let post = yard.world().expect::<Transform>(yard.entity(POST));
+    assert_eq!((post.position.x, post.position.z), (0.0, 5.0));
+    assert!(!yard.has_named("Extra"));
+    assert_eq!(yard.tuning("spring_bone")["ReferenceRateHz"], rate);
+    assert!(!yard.has_edits());
+    assert_eq!(yard.x_of(MOVER), mover_x);
+}
+
+#[test]
+fn a_child_that_the_game_made_comes_back_with_its_parent() {
+    use plana_world::components::ChildOf;
+    let mut yard = Yard::with_mover();
+    let post = yard.entity(POST);
+    let world = &mut yard.runtime_mut().world;
+    let child = world.spawn_with_uuid("PostLamp", uuid(FENCE)).unwrap();
+    let parent = world.entities().make_ref(post);
+    world.insert(child, Transform::default());
+    world.insert(child, ChildOf { parent });
+
+    let gone = yard.run("entity_despawn", json!({ "Uuid": POST }));
+    assert_eq!(gone["DespawnedUuids"], json!([POST, FENCE]));
+    assert!(!yard.has(FENCE));
+    assert_eq!(count(&yard.undo()["Problems"]), 0);
+    let child = yard.world().expect::<ChildOf>(yard.entity(FENCE));
+    assert_eq!(child.parent.id, uuid(POST));
+    assert!(!yard.has_edits());
+}

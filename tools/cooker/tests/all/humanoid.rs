@@ -1,8 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use plana_asset::animation::AnimationClip;
 use plana_asset::asset_manager::AssetManager;
-use plana_asset::format::{AlphaMode, ShadingModel, TargetProperty, channel_flag};
+use plana_asset::format::{
+    AlphaMode, PartRole, ShadingModel, TargetProperty, TextureSlot, channel_flag, toon_flag,
+    vertex_flag,
+};
 use plana_asset::humanoid::{Avatar, BoneId, ExpressionPreset};
 use plana_asset::material::Material;
 use plana_asset::mesh::Mesh;
@@ -37,11 +40,13 @@ fn cook_engine_model(key: &str) -> (ContentFolder, AssetManager) {
 fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
     let (folder, assets) = cook_engine_model(VROID);
     let model = assets.cooked_model(VROID).unwrap();
-    assert_eq!(model.skeleton_path, format!("{VROID}/skeleton"));
-    assert_eq!(model.avatar_path, format!("{VROID}/avatar"));
+    assert_eq!(model.skeleton_path, Some(format!("{VROID}/skeleton")));
+    assert_eq!(model.avatar_path, Some(format!("{VROID}/avatar")));
     assert_ne!(model.nodes.len(), 0);
 
-    let avatar = assets.find_or_load_avatar(&model.avatar_path).unwrap();
+    let avatar = assets
+        .find_or_load_avatar(model.avatar_path.as_deref().unwrap())
+        .unwrap();
     assert_eq!(avatar.mapped_bone_count(), 54);
     for thumb in [
         BoneId::LeftThumbMetacarpal,
@@ -57,7 +62,46 @@ fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
     assert!(avatar.reference_hips_height_m > 0.65);
     assert!(avatar.total_height_m > 1.40);
 
-    let skeleton = folder.load::<Skeleton>(&model.skeleton_path);
+    let meshes = model
+        .nodes
+        .iter()
+        .filter_map(|node| node.mesh_path.as_ref());
+    let paths: BTreeSet<String> = meshes
+        .flat_map(|path| folder.load::<Mesh>(path).material_paths.clone())
+        .collect();
+    let materials: Vec<_> = paths
+        .iter()
+        .map(|path| folder.load::<Material>(path))
+        .collect();
+    let is_toon = |material: &Material| material.record.shading_model == ShadingModel::Toon;
+    assert!(materials.iter().all(|material| is_toon(material)));
+    let count_role = |role| {
+        let with_role = materials.iter();
+        with_role
+            .filter(|material| material.record.part_role == role)
+            .count()
+    };
+    let roles = [
+        PartRole::Face,
+        PartRole::Hair,
+        PartRole::Eye,
+        PartRole::Brow,
+    ];
+    assert_eq!(roles.map(count_role), [1, 4, 4, 3]);
+    let has_shade =
+        |material: &Material| material.record.toon_flags & toon_flag::HAS_SHADE_COLOR != 0;
+    assert!(materials.iter().any(|material| has_shade(material)));
+    let shaded: Vec<_> = materials
+        .iter()
+        .filter(|material| material.textures[TextureSlot::FaceSdf].is_some())
+        .collect();
+    let [face] = &shaded[..] else {
+        panic!("one material has the shade of a face");
+    };
+    assert_eq!(face.source_name, "F00_000_00_Face_00_SKIN");
+    assert_eq!(face.record.part_role, PartRole::Face);
+
+    let skeleton = folder.load::<Skeleton>(model.skeleton_path.as_deref().unwrap());
     let bind_model = skeleton.bind_model_matrices();
     let socket_joint = |name: &str| avatar.socket(name).unwrap().joint_index.unwrap() as usize;
     for name in [
@@ -70,7 +114,7 @@ fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
         assert!(socket_joint(name) < bind_model.len());
     }
     let back = avatar.socket("BackSocket").unwrap();
-    let back_m = bind_model[socket_joint("BackSocket")].transform_point(back.local_offset);
+    let back_m = bind_model[socket_joint("BackSocket")].transform_point3(back.local_offset);
     assert!(back_m.z > 0.10);
 
     let happy = avatar.expression(ExpressionPreset::Happy).unwrap();
@@ -83,8 +127,12 @@ fn a_vrm_model_has_a_full_avatar_with_sockets_and_expressions() {
 
     let mut has_moving_morph = false;
     let mut materials = Vec::new();
-    for node in model.nodes.iter().filter(|node| !node.mesh_path.is_empty()) {
-        let mesh = folder.load::<Mesh>(&node.mesh_path);
+    for mesh_path in model
+        .nodes
+        .iter()
+        .filter_map(|node| node.mesh_path.as_deref())
+    {
+        let mesh = folder.load::<Mesh>(mesh_path);
         assert_eq!(mesh.skin_vertices.len(), mesh.vertices.len());
         let moves = |delta: [f32; 3]| Vec3::from(delta).length() > 1e-3;
         has_moving_morph |= mesh.morph_deltas.iter().any(|delta| moves(delta.position));
@@ -128,11 +176,13 @@ fn bind_dot_t_pose(avatar: &Avatar, bone: BoneId) -> f32 {
 fn the_mpfb2_human_has_a_standard_humanoid_whose_rest_pose_is_not_a_t_pose() {
     let (folder, assets) = cook_engine_model(HUMAN);
     let model = assets.cooked_model(HUMAN).unwrap();
-    assert_eq!(model.skeleton_path, format!("{HUMAN}/skeleton"));
-    assert_eq!(model.avatar_path, format!("{HUMAN}/avatar"));
+    assert_eq!(model.skeleton_path, Some(format!("{HUMAN}/skeleton")));
+    assert_eq!(model.avatar_path, Some(format!("{HUMAN}/avatar")));
     assert_eq!(model.nodes.len(), 0);
 
-    let avatar = assets.find_or_load_avatar(&model.avatar_path).unwrap();
+    let avatar = assets
+        .find_or_load_avatar(model.avatar_path.as_deref().unwrap())
+        .unwrap();
     assert_standard_humanoid(&avatar);
     assert_eq!(avatar.mapped_bone_count(), 52);
     assert!(avatar.total_height_m > 1.52);
@@ -238,6 +288,7 @@ fn vrm0_model() -> Vec<u8> {
     let attributes = json_object! {
         "POSITION": glb.add_floats("VEC3", 4, &corners.concat()),
         "NORMAL": glb.add_floats("VEC3", 4, &[0.0, 0.0, -1.0].repeat(4)),
+        "COLOR_0": glb.add_floats("VEC4", 4, &[0.0; 16]),
         "JOINTS_0": glb.add_joints(&[[4, 0, 0, 0]; 4]),
         "WEIGHTS_0": glb.add_floats("VEC4", 4, &[1.0, 0.0, 0.0, 0.0].repeat(4)),
     };
@@ -273,7 +324,7 @@ fn vrm0_model() -> Vec<u8> {
     for (index, (bone, node_name, parent, from_parent)) in VRM0_BONES.into_iter().enumerate() {
         let parent_place = parent.map_or(Vec3::ZERO, |parent| places[parent]);
         places.push(parent_place + Vec3::from(from_parent));
-        inverse_binds.extend(Mat4::translation(-places[index]).to_columns());
+        inverse_binds.extend(Mat4::from_translation(-places[index]).to_cols_array());
         human_bones.push(json_object! {"bone": bone, "node": index});
         let children: Vec<u32> = (0..VRM0_BONES.len() as u32)
             .filter(|&child| VRM0_BONES[child as usize].2 == Some(index))
@@ -338,12 +389,15 @@ fn a_vrm_0_file_cooks_to_an_avatar_toon_materials_and_morph_clips() {
     assert!(!avatar.turned_to_engine_forward);
     let skeleton = folder.load::<Skeleton>(&format!("{KEY}/skeleton"));
     let left_arm = avatar.joint_index(BoneId::LeftUpperArm).unwrap() as usize;
-    assert!(skeleton.bind_model_matrices()[left_arm].0[3].x < -0.10);
+    assert!(skeleton.bind_model_matrices()[left_arm].w_axis.x < -0.10);
 
     let happy = avatar.expression(ExpressionPreset::Happy).unwrap();
     assert_eq!(happy.morph_binds[0].morph_index, Some(0));
     let material = folder.load::<Material>(&format!("{KEY}/mat_0"));
     assert_eq!(material.record.shading_model, ShadingModel::Toon);
+    // MToon ignores vertex colors.
+    let mesh = folder.load::<Mesh>(&format!("{KEY}/mesh_0"));
+    assert_eq!(mesh.header.vertex_flags & vertex_flag::HAS_COLOR0, 0);
 
     let clip = folder.load::<AnimationClip>(&format!("{KEY}/anim_FaceSmilePulse"));
     let mut channels = clip.channels.iter();
@@ -414,7 +468,7 @@ fn mpfb2_bone_names_give_an_avatar_with_blinks_and_a_sidecar_can_move_bones() {
         .map(|joint| (joint, joint as u32))
         .collect();
     let meshes = [CookedGltfMesh {
-        logical_path: "engine://mpfb/mesh_0".to_owned(),
+        logical_path: Some("engine://mpfb/mesh_0".to_owned()),
         morph_names: ["eyeBlinkLeft", "eyeBlinkRight", "mouthSmileLeft", "jawOpen"]
             .map(str::to_owned)
             .to_vec(),
@@ -429,7 +483,7 @@ fn mpfb2_bone_names_give_an_avatar_with_blinks_and_a_sidecar_can_move_bones() {
             meta: &meta,
             node_to_joint: &node_to_joint,
             meshes: &meshes,
-            node_to_mesh: &[0],
+            node_to_mesh: &[Some(0)],
             turned_to_engine_forward: false,
             bone_overrides: &overrides.iter().map(to_override).collect::<Vec<_>>(),
         })

@@ -25,7 +25,7 @@ impl Body {
             name: name.to_owned(),
             parent,
             bind_translation: place_m - parent_m,
-            inverse_bind_matrix: Mat4::translation(-place_m),
+            inverse_bind_matrix: Mat4::from_translation(-place_m),
             ..Joint::default()
         });
         self.skeleton.joints.len() as u32 - 1

@@ -14,8 +14,8 @@ use plana_world::query::Query;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
-use plana_world::world::params::{Res, Sender, SrvMut, Taker, TickRandom};
-use plana_world::world::{Commands, Request, Service, World};
+use plana_world::world::params::{Res, ResMut, Sender, SrvMut, Taker, TickRandom};
+use plana_world::world::{Commands, Request, Service, TuningOwner, World};
 use plana_world::{Component, Reflect, Resource};
 
 use crate::patch;
@@ -86,13 +86,10 @@ fn a_system_reaches_what_its_parameters_name() {
     );
 
     let state = scheduler.inspect();
-    let entry = state.get("Stages").get("Input").at(0);
+    let entry = &state["Stages"]["Input"][0];
+    assert_eq!(entry["Reads"].to_compact_text(), r#"["Name","FixedTime"]"#);
     assert_eq!(
-        entry.get("Reads").to_compact_text(),
-        r#"["Name","FixedTime"]"#
-    );
-    assert_eq!(
-        entry.get("Writes").to_compact_text(),
+        entry["Writes"].to_compact_text(),
         r#"["Transform","Counter"]"#
     );
 }
@@ -251,8 +248,8 @@ fn two_game_resources_of_one_name_are_refused() {
 #[should_panic(expected = "tuning name 'name_clash' ")]
 fn two_tunings_of_one_name_are_refused() {
     let mut world = World::new(1);
-    world.register_tuning::<engine_side::ClashParams>(false);
-    world.register_tuning::<game_side::ClashParams>(true);
+    world.register_tuning::<engine_side::ClashParams>(TuningOwner::Engine);
+    world.register_tuning::<game_side::ClashParams>(TuningOwner::Game);
 }
 #[test]
 #[should_panic(expected = "request or message name 'ClashRequest' ")]
@@ -288,10 +285,42 @@ fn the_work_of_a_query_follows_the_smallest_pool() {
     assert_eq!((found, world.visited_entity_count() - before), (10, 10));
     let probe = world.spawn("probe");
     patch(&mut world, probe, r#"{"Transform": {}}"#).unwrap();
-    assert!(
-        world
-            .entity_to_json(probe, FieldFilter::Saved)
-            .get("Components")
-            .contains("Transform")
-    );
+    assert!(world.entity_to_json(probe, FieldFilter::Saved)["Components"].contains("Transform"));
+}
+
+#[test]
+fn a_component_and_a_resource_of_one_name_are_two_things() {
+    /// What the player carries
+    #[derive(Clone, Debug, Reflect, Component)]
+    struct Bag {
+        count: u32,
+    }
+    mod shown {
+        use plana_world::Resource;
+
+        #[derive(Clone, Debug, Default, Resource)]
+        pub struct Bag {
+            pub count: u32,
+        }
+    }
+    fn show_bag(bags: Query<&Bag>, mut shown: ResMut<shown::Bag>) {
+        shown.count = bags.iter().map(|bag| bag.count).sum();
+    }
+    fn fill_bag(mut bags: Query<&mut Bag>) {
+        bags.iter_mut().for_each(|bag| bag.count += 1);
+    }
+    let mut world = World::new(1);
+    world.register::<Bag>();
+    world.set_resource(shown::Bag::default());
+    let bag = world.spawn("bag");
+    world.insert(bag, Bag { count: 1 });
+    let mut scheduler = Scheduler::default();
+    scheduler.add(SystemStage::Gameplay, show_bag);
+    scheduler.add(SystemStage::Gameplay, fill_bag);
+    scheduler
+        .run_stage(SystemStage::Gameplay, &mut world)
+        .unwrap();
+    assert_eq!(world.resource::<shown::Bag>().unwrap().count, 2);
+    let written = scheduler.written_components(SystemStage::Gameplay);
+    assert_eq!(written.into_iter().collect::<Vec<_>>(), ["Bag"]);
 }

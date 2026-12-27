@@ -18,18 +18,18 @@ use crate::{bail, json_object};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldKind {
     Bool,
-    Int32,
-    UInt32,
-    Int64,
-    UInt64,
-    Float32,
-    Float64,
+    I32,
+    U32,
+    I64,
+    U64,
+    F32,
+    F64,
     String,
-    Vector2,
-    Vector3,
-    Vector4,
-    Quaternion,
-    WorldPosition64,
+    Vec2,
+    Vec3,
+    Vec4,
+    Quat,
+    WorldPosition,
     EntityRef,
     Enum,
     Array,
@@ -63,7 +63,7 @@ pub struct FieldFlags {
 /// A value that can be a reflected field.
 pub trait FieldValue: Sized {
     const KIND: FieldKind;
-    const ELEMENT_KIND: FieldKind = FieldKind::Int32;
+    const ELEMENT_KIND: FieldKind = FieldKind::I32;
     fn to_json(&self, filter: FieldFilter) -> Json;
     /// `filter` says which fields of a value inside this one may be named.
     fn from_json(value: &Json, filter: FieldFilter) -> Result<Self>;
@@ -77,6 +77,13 @@ pub trait FieldValue: Sized {
     }
     fn reflected() -> Option<&'static TypeInfo> {
         None
+    }
+    /// Of an array; `element_to_json` reads one of its elements.
+    fn element_count(&self) -> usize {
+        0
+    }
+    fn element_to_json(&self, _index: usize, _filter: FieldFilter) -> Json {
+        Json::Null
     }
     fn element_type() -> Option<&'static TypeInfo> {
         None
@@ -115,7 +122,6 @@ pub struct FieldInfo {
     pub element_type: fn() -> Option<&'static TypeInfo>,
     pub flags: FieldFlags,
     pub enum_names: Vec<&'static str>,
-    pub allowed_strings: &'static [&'static str],
     pub minimum: Option<f64>,
     pub maximum: Option<f64>,
     /// The values people usually pick; `minimum` and `maximum` still decide what is valid.
@@ -139,7 +145,6 @@ impl FieldInfo {
             element_type: T::element_type,
             flags: FieldFlags::default(),
             enum_names: T::enum_names(),
-            allowed_strings: &[],
             minimum: None,
             maximum: None,
             slider: None,
@@ -149,6 +154,24 @@ impl FieldInfo {
             keeps_unnamed_entries: false,
             schema: T::schema,
         }
+    }
+
+    /// For an optional field that replaces the field of `T` with the same key while it is set: it has the same meaning and
+    /// limits, and starts from the default there.
+    pub fn describe_as<T: Reflect>(&mut self) {
+        let place = T::info()
+            .fields
+            .iter()
+            .position(|field| field.key == self.key);
+        let place = place.unwrap_or_else(|| panic!("{} has no field {}", T::NAME, self.key));
+        *self = Self {
+            kind: self.kind,
+            element_kind: self.element_kind,
+            element_type: self.element_type,
+            value_when_set: Some(T::default().read_field(place, FieldFilter::Saved)),
+            schema: self.schema,
+            ..T::info().fields[place].clone()
+        };
     }
 
     pub fn passes(&self, filter: FieldFilter) -> bool {
@@ -170,15 +193,6 @@ impl FieldInfo {
 
     /// Whether the field may hold the value, as far as its limits say.
     pub fn check(&self, value: &Json) -> Result<()> {
-        if let Some(text) = value.as_str()
-            && !self.allowed_strings.is_empty()
-            && !self.allowed_strings.contains(&text)
-        {
-            bail!(
-                "{}",
-                describe_unknown_name("value", text, self.allowed_strings)
-            );
-        }
         check_limits(self.minimum, self.maximum, value)
     }
 
@@ -186,9 +200,6 @@ impl FieldInfo {
         let mut schema = (self.schema)();
         if !self.description.is_empty() {
             schema.set("description", self.description);
-        }
-        if !self.allowed_strings.is_empty() {
-            schema.set("enum", self.allowed_strings);
         }
         if self.minimum.is_some() || self.maximum.is_some() {
             let numbers = numbers_in(&mut schema);
@@ -214,9 +225,9 @@ impl FieldInfo {
 /// The part of a field's schema that describes its numbers, inside optional values and lists.
 fn numbers_in(schema: &mut Json) -> &mut Json {
     if schema.contains("anyOf") {
-        numbers_in(schema.entry("anyOf").at_mut(0))
-    } else if schema.get("type").as_str() == Some("array") {
-        numbers_in(schema.entry("items"))
+        numbers_in(&mut schema["anyOf"][0])
+    } else if schema["type"].as_str() == Some("array") {
+        numbers_in(&mut schema["items"])
     } else {
         schema
     }
@@ -226,15 +237,7 @@ fn is_number(kind: FieldKind) -> bool {
     use FieldKind as K;
     matches!(
         kind,
-        K::Int32
-            | K::UInt32
-            | K::Int64
-            | K::UInt64
-            | K::Float32
-            | K::Float64
-            | K::Vector2
-            | K::Vector3
-            | K::Vector4
+        K::I32 | K::U32 | K::I64 | K::U64 | K::F32 | K::F64 | K::Vec2 | K::Vec3 | K::Vec4
     )
 }
 
@@ -323,14 +326,10 @@ impl TypeInfo {
                 "{place}: a range needs a number or vector field"
             );
             assert!(
-                field.allowed_strings.is_empty() || field.kind == FieldKind::String,
-                "{place}: one_of needs a string field"
-            );
-            assert!(
                 !field.flags.linear_color
                     || matches!(
                         field.kind,
-                        FieldKind::Vector3 | FieldKind::Vector4 | FieldKind::Object
+                        FieldKind::Vec3 | FieldKind::Vec4 | FieldKind::Object
                     ),
                 "{place}: linear_color needs a Vec3 or Vec4 field, or one that holds such colors"
             );
@@ -348,7 +347,7 @@ impl TypeInfo {
 
     pub fn check_required_fields(&self, object: &Json) -> Result<()> {
         for field in self.fields.iter().filter(|field| field.flags.required) {
-            if object.get(field.key).is_null() {
+            if object[field.key].is_null() {
                 let about = if field.description.is_empty() {
                     String::new()
                 } else {
@@ -394,6 +393,9 @@ pub trait Reflect: Clone + Default + 'static {
     fn info() -> &'static TypeInfo;
     /// The field at `index` of `info().fields`.
     fn read_field(&self, index: usize, filter: FieldFilter) -> Json;
+    /// Of the field at `index`, when it is an array.
+    fn count_elements(&self, index: usize) -> usize;
+    fn read_element(&self, index: usize, element: usize, filter: FieldFilter) -> Json;
     /// Stores the value without checking the field's limits; `patch` checks them.
     fn write_field(&mut self, index: usize, value: &Json, filter: FieldFilter) -> Result<()>;
     /// Only a field with `FieldInfo::replication` travels between machines.
@@ -507,18 +509,18 @@ pub fn kind_schema(kind: FieldKind, element_kind: FieldKind) -> Json {
     };
     match kind {
         FieldKind::Bool => json_object! { "type": "boolean" },
-        FieldKind::Int32 | FieldKind::Int64 => json_object! { "type": "integer" },
-        FieldKind::UInt32 | FieldKind::UInt64 => json_object! { "type": "integer", "minimum": 0 },
-        FieldKind::Float32 | FieldKind::Float64 => json_object! { "type": "number" },
+        FieldKind::I32 | FieldKind::I64 => json_object! { "type": "integer" },
+        FieldKind::U32 | FieldKind::U64 => json_object! { "type": "integer", "minimum": 0 },
+        FieldKind::F32 | FieldKind::F64 => json_object! { "type": "number" },
         FieldKind::String | FieldKind::StringId | FieldKind::Enum => {
             json_object! { "type": "string" }
         }
         FieldKind::EntityRef => json_object! { "type": "string", "format": "entity name or uuid" },
-        FieldKind::Vector2 => numbers(2),
-        FieldKind::Vector3 | FieldKind::WorldPosition64 | FieldKind::Quaternion => numbers(3),
-        FieldKind::Vector4 => numbers(4),
+        FieldKind::Vec2 => numbers(2),
+        FieldKind::Vec3 | FieldKind::WorldPosition | FieldKind::Quat => numbers(3),
+        FieldKind::Vec4 => numbers(4),
         FieldKind::Array => {
-            json_object! { "type": "array", "items": kind_schema(element_kind, FieldKind::Int32) }
+            json_object! { "type": "array", "items": kind_schema(element_kind, FieldKind::I32) }
         }
         FieldKind::Object => json_object! {
             "type": "object",
@@ -554,18 +556,18 @@ fn is_bool(value: &Json) -> bool {
 }
 number_field! {
     bool, Bool, is_bool, as_bool, "expected boolean", "expected boolean";
-    i32, Int32, is_integer, as_i32, "expected 32-bit signed integer", "integer out of 32-bit signed range";
-    u32, UInt32, is_integer, as_u32, "expected non-negative 32-bit integer", "integer out of 32-bit unsigned range";
-    i64, Int64, is_integer, as_i64, "expected 64-bit signed integer", "integer out of 64-bit signed range";
-    u64, UInt64, is_integer, as_u64, "expected non-negative 64-bit integer", "expected non-negative 64-bit integer";
-    f32, Float32, is_any_number, as_f32, "expected float32 number", "expected finite float32 number";
-    f64, Float64, is_any_number, as_f64, "expected float64 number", "expected finite float64 number";
+    i32, I32, is_integer, as_i32, "expected 32-bit signed integer", "integer out of 32-bit signed range";
+    u32, U32, is_integer, as_u32, "expected non-negative 32-bit integer", "integer out of 32-bit unsigned range";
+    i64, I64, is_integer, as_i64, "expected 64-bit signed integer", "integer out of 64-bit signed range";
+    u64, U64, is_integer, as_u64, "expected non-negative 64-bit integer", "expected non-negative 64-bit integer";
+    f32, F32, is_any_number, as_f32, "expected float32 number", "expected finite float32 number";
+    f64, F64, is_any_number, as_f64, "expected float64 number", "expected finite float64 number";
 }
 
 macro_rules! angle_field {
     ($($type:ident),*) => { $(
         impl FieldValue for $type {
-            const KIND: FieldKind = FieldKind::Float32;
+            const KIND: FieldKind = FieldKind::F32;
             fn to_json(&self, _: FieldFilter) -> Json {
                 Json::from(self.0)
             }
@@ -644,13 +646,13 @@ macro_rules! vector_field {
     )* };
 }
 vector_field! {
-    Vec2, Vector2, "[x, y]";
-    Vec3, Vector3, "[x, y, z]";
-    Vec4, Vector4, "[x, y, z, w]";
+    Vec2, Vec2, "[x, y]";
+    Vec3, Vec3, "[x, y, z]";
+    Vec4, Vec4, "[x, y, z, w]";
 }
 
 impl FieldValue for Quat {
-    const KIND: FieldKind = FieldKind::Quaternion;
+    const KIND: FieldKind = FieldKind::Quat;
     fn to_json(&self, _: FieldFilter) -> Json {
         let rounded = |angle: f32| {
             let snapped = ((f64::from(angle) * 1e4).round() / 1e4) as f32;
@@ -682,7 +684,7 @@ impl FieldValue for Quat {
 }
 
 impl FieldValue for WorldPosition {
-    const KIND: FieldKind = FieldKind::WorldPosition64;
+    const KIND: FieldKind = FieldKind::WorldPosition;
     fn to_json(&self, _: FieldFilter) -> Json {
         Json::from(vec![self.x, self.y, self.z])
     }
@@ -738,6 +740,13 @@ impl<T: FieldValue> FieldValue for Vec<T> {
     }
     fn element_type() -> Option<&'static TypeInfo> {
         T::reflected()
+    }
+    fn element_count(&self) -> usize {
+        self.len()
+    }
+    fn element_to_json(&self, index: usize, filter: FieldFilter) -> Json {
+        self.get(index)
+            .map_or(Json::Null, |element| element.to_json(filter))
     }
 }
 

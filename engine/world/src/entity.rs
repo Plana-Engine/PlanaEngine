@@ -16,6 +16,16 @@ impl EntityId {
     pub fn is_valid(self) -> bool {
         self.generation != 0
     }
+    /// For code that does not know entities, such as the renderer.
+    pub fn to_bits(self) -> u64 {
+        u64::from(self.generation) << 32 | u64::from(self.index)
+    }
+    pub fn from_bits(bits: u64) -> Self {
+        Self {
+            index: bits as u32,
+            generation: (bits >> 32) as u32,
+        }
+    }
 }
 
 /// A link to an entity: saved as the entity's UUID, resolved to its id when a system needs it.
@@ -61,6 +71,6 @@ impl FieldValue for EntityRef {
         plana_core::reflect::read_uuid(value).map(Self::to)
     }
     fn schema() -> Json {
-        kind_schema(FieldKind::EntityRef, FieldKind::Int32)
+        kind_schema(FieldKind::EntityRef, FieldKind::I32)
     }
 }

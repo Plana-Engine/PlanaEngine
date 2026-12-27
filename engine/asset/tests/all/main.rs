@@ -1,4 +1,4 @@
-//! The C++ tests of `tests/asset`, in Rust.
+//! The tests of `plana_asset` as one program, which links faster than one for each file.
 
 mod asset_manager;
 mod broken_files;
@@ -7,6 +7,7 @@ mod format;
 mod humanoid;
 mod manifest;
 mod material_rule;
+mod source_files;
 mod swap;
 mod terrain;
 mod water_flow;

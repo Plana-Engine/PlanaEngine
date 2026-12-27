@@ -131,12 +131,12 @@ impl World {
         let (mut patch, mut removed) =
             find_component_changes(self, &old.components, &new.components);
         if is_root {
-            patch.erase("ChildOf");
+            patch.remove("ChildOf");
             removed.retain(|component| component != "ChildOf");
-            if let Some(transform) = patch.find_mut("Transform") {
+            if let Some(transform) = patch.get_mut("Transform") {
                 erase_placement(transform);
                 if transform.is_empty() && old.components.contains("Transform") {
-                    patch.erase("Transform");
+                    patch.remove("Transform");
                 }
             }
         }
@@ -196,11 +196,11 @@ impl World {
                     break;
                 };
                 if let Some(under) = self.get::<Transform>(part) {
-                    placed.position = under.transform_point(
+                    placed.position = under.transform_point3(
                         placed
                             .position
                             .offset_from(WorldPosition::default())
-                            .to_f32(),
+                            .as_vec3(),
                     );
                     placed.rotation = (under.rotation * placed.rotation).normalize();
                     placed.scale = under.scale * placed.scale;

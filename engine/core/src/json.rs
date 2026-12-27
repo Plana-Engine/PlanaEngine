@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::ops::{Index, IndexMut};
 
 use crate::error::{Error, Result};
 
@@ -47,6 +48,16 @@ json_from! {
     String => Json::String,
 }
 
+/// `None` becomes null.
+impl<T> From<Option<T>> for Json
+where
+    Json: From<T>,
+{
+    fn from(value: Option<T>) -> Self {
+        value.map_or(Json::Null, Json::from)
+    }
+}
+
 impl<T: Into<Json>> From<Vec<T>> for Json {
     fn from(values: Vec<T>) -> Self {
         Json::Array(values.into_iter().map(Into::into).collect())
@@ -70,8 +81,8 @@ macro_rules! json_object {
     }};
 }
 
-/// An f32 is held as the number its shortest text names (0.01 instead of 0.00999999977). Like the C++ engine's
-/// `std::to_chars`, a large whole number keeps all its digits unless the scientific form is shorter.
+/// An f32 is held as the number its shortest text names (0.01 instead of 0.00999999977). A large
+/// whole number keeps all its digits unless the scientific form is shorter.
 fn widen_by_decimal(number: f32) -> f64 {
     let plain = f64::from(number);
     if !number.is_finite() {
@@ -159,27 +170,11 @@ impl Json {
         }
     }
 
-    pub fn find(&self, key: &str) -> Option<&Json> {
+    pub fn get(&self, key: &str) -> Option<&Json> {
         self.members().get(key)
     }
     pub fn contains(&self, key: &str) -> bool {
-        self.find(key).is_some()
-    }
-    /// The member, or null when there is none.
-    pub fn get(&self, key: &str) -> &Json {
-        self.find(key).unwrap_or(&NULL)
-    }
-    /// The element, or null when there is none.
-    pub fn at(&self, index: usize) -> &Json {
-        self.elements().get(index).unwrap_or(&NULL)
-    }
-    /// # Panics
-    /// When there is no such element.
-    pub fn at_mut(&mut self, index: usize) -> &mut Json {
-        match self {
-            Json::Array(elements) => &mut elements[index],
-            _ => panic!("writing an element of a JSON value that is not an array"),
-        }
+        self.get(key).is_some()
     }
     pub fn elements(&self) -> &[Json] {
         match self {
@@ -194,7 +189,7 @@ impl Json {
         }
     }
     pub fn str_or<'a>(&'a self, key: &str, default: &'a str) -> &'a str {
-        self.get(key).as_str().unwrap_or(default)
+        self[key].as_str().unwrap_or(default)
     }
     pub fn is_empty(&self) -> bool {
         match self {
@@ -219,7 +214,7 @@ impl Json {
             _ => panic!("writing a key into a JSON value that is not an object"),
         }
     }
-    pub fn find_mut(&mut self, key: &str) -> Option<&mut Json> {
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut Json> {
         match self {
             Json::Object(members) => members.get_mut(key),
             _ => None,
@@ -227,21 +222,28 @@ impl Json {
     }
     /// The object under the key; makes an empty one when there is none.
     pub fn entry_object(&mut self, key: &str) -> &mut Json {
-        let entry = self.entry(key);
+        let entry = &mut self[key];
         if !entry.is_object() {
             *entry = Json::object();
         }
         entry
     }
-    pub fn entry(&mut self, key: &str) -> &mut Json {
-        self.members_mut().entry(key.to_owned()).or_default()
-    }
     pub fn set(&mut self, key: &str, value: impl Into<Json>) {
         self.members_mut().insert(key.to_owned(), value.into());
     }
-    pub fn erase(&mut self, key: &str) {
+    pub fn remove(&mut self, key: &str) {
         if let Json::Object(members) = self {
             members.remove(key);
+        }
+    }
+    /// Puts the values of `patch` over these, object by object.
+    pub fn merge(&mut self, patch: &Json) {
+        for (key, value) in patch.members() {
+            if value.is_object() {
+                self.entry_object(key).merge(value);
+            } else {
+                self.set(key, value.clone());
+            }
         }
     }
     /// # Panics
@@ -380,6 +382,45 @@ impl Json {
             }
             push_spaces(indent, out);
             out.push('}');
+        }
+    }
+}
+
+/// The member, or null when there is none.
+impl<K: AsRef<str> + ?Sized> Index<&K> for Json {
+    type Output = Json;
+
+    fn index(&self, key: &K) -> &Json {
+        self.get(key.as_ref()).unwrap_or(&NULL)
+    }
+}
+
+/// The member to write to; a null becomes an object, and a missing member null.
+impl<K: AsRef<str> + ?Sized> IndexMut<&K> for Json {
+    /// # Panics
+    /// When the value is neither an object nor null.
+    fn index_mut(&mut self, key: &K) -> &mut Json {
+        let members = self.members_mut();
+        members.entry(key.as_ref().to_owned()).or_default()
+    }
+}
+
+/// The element, or null when there is none.
+impl Index<usize> for Json {
+    type Output = Json;
+
+    fn index(&self, index: usize) -> &Json {
+        self.elements().get(index).unwrap_or(&NULL)
+    }
+}
+
+impl IndexMut<usize> for Json {
+    /// # Panics
+    /// When there is no such element.
+    fn index_mut(&mut self, index: usize) -> &mut Json {
+        match self {
+            Json::Array(elements) => &mut elements[index],
+            _ => panic!("writing an element of a JSON value that is not an array"),
         }
     }
 }

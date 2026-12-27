@@ -1,10 +1,14 @@
 import GpuTypes;
 #include "LocalExposureGrid.slang"
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float2> ReadGrids[];
-[[vk::binding(1, 0)]] RWStructuredBuffer<float2> WriteGrids[];
+struct LocalExposureBindings {
+    SamplerState LinearClamp;
+    StructuredBuffer<float> Exposure;
+    Texture2D Hdr;
+    RWStructuredBuffer<float2> LuminanceGrid;
+    RWStructuredBuffer<float2> OffsetGrid;
+};
+[[vk::binding(0, 3)]] ParameterBlock<LocalExposureBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<LocalExposurePushConstants> Push;
 
@@ -25,13 +29,13 @@ void BuildLuminanceGrid(uint3 GroupId : SV_GroupID, uint3 ThreadId : SV_GroupThr
     }
     GroupMemoryBarrierWithGroupSync();
 
-    const float Exposure = ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
+    const float Exposure = Pass.Exposure[0];
     for (uint Sample = 0u; Sample < 4u; ++Sample) {
         const uint2 Offset = ThreadId.xy * 2u + uint2(Sample & 1u, Sample >> 1u);
         const float2 Uv = (float2(GroupId.xy) + (float2(Offset) + 0.5) / float(SamplesPerTileSide)) /
                           float2(LocalExposureGridSize.xy);
         const float Ev = ExposedEv(
-            BindlessTextures[NonUniformResourceIndex(Push.HdrTextureBindless)].SampleLevel(Uv, 0.0).rgb * Exposure);
+            Pass.Hdr.SampleLevel(Pass.LinearClamp, Uv, 0.0).rgb * Exposure);
         const uint Slice = uint(EvToLocalExposureSlice(Ev) + 0.5);
         InterlockedAdd(SharedEvSums[Slice], uint((Ev - LocalExposureMinEv) * EvSumScale));
         InterlockedAdd(SharedCounts[Slice], 1u);
@@ -40,7 +44,7 @@ void BuildLuminanceGrid(uint3 GroupId : SV_GroupID, uint3 ThreadId : SV_GroupThr
 
     if (GroupIndex < LocalExposureSlices) {
         const float Count = float(SharedCounts[GroupIndex]);
-        WriteGrids[NonUniformResourceIndex(Push.LuminanceGridBindless)][LocalExposureCell(GroupId.xy, GroupIndex)] =
+        Pass.LuminanceGrid[LocalExposureCell(GroupId.xy, GroupIndex)] =
             float2(float(SharedEvSums[GroupIndex]) / EvSumScale + Count * LocalExposureMinEv, Count);
     } else if (GroupIndex == LocalExposureTotalSlice) {
         float2 Total = float2(0.0, 0.0);
@@ -48,14 +52,14 @@ void BuildLuminanceGrid(uint3 GroupId : SV_GroupID, uint3 ThreadId : SV_GroupThr
             const float Count = float(SharedCounts[Slice]);
             Total += float2(float(SharedEvSums[Slice]) / EvSumScale + Count * LocalExposureMinEv, Count);
         }
-        WriteGrids[NonUniformResourceIndex(Push.LuminanceGridBindless)][LocalExposureCell(
+        Pass.LuminanceGrid[LocalExposureCell(
             GroupId.xy, LocalExposureTotalSlice)] = Total;
     }
 }
 
 float2 LoadLuminance(int2 Tile, uint Slice) {
     const int2 Clamped = clamp(Tile, int2(0, 0), int2(LocalExposureGridSize.xy) - 1);
-    return ReadGrids[NonUniformResourceIndex(Push.LuminanceGridBindless)][LocalExposureCell(uint2(Clamped), Slice)];
+    return Pass.LuminanceGrid[LocalExposureCell(uint2(Clamped), Slice)];
 }
 
 // Blurs the grid across tiles and slices, then turns each cell's smooth EV into the EV offset that scales its distance
@@ -89,10 +93,10 @@ void ResolveOffsets(uint3 CellId : SV_DispatchThreadID) {
 
     const float DistanceEv = BaseEv - log2(0.18);
     const float ContrastScale = DistanceEv > 0.0 ? Push.HighlightContrastScale : Push.ShadowContrastScale;
-    const float ExposureEv = log2(ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0]);
+    const float ExposureEv = log2(Pass.Exposure[0]);
     const float OffsetEv = clamp(DistanceEv * (ContrastScale - 1.0), min(Push.MinExposureEv - ExposureEv, 0.0),
                                  max(Push.MaxExposureEv - ExposureEv, 0.0));
     const float Weight = Similar.y + 1e-3;
-    WriteGrids[NonUniformResourceIndex(Push.OffsetGridBindless)][LocalExposureCell(CellId.xy, CellId.z)] =
+    Pass.OffsetGrid[LocalExposureCell(CellId.xy, CellId.z)] =
         float2(OffsetEv * Weight, Weight);
 }

@@ -120,7 +120,7 @@ pub struct Tag {
     pub tag: String,
 }
 
-/// Placement relative to the ChildOf parent, or world placement without one: 64-bit position (WorldPosition64),
+/// Placement relative to the ChildOf parent, or world placement without one: 64-bit position,
 /// orientation and scale. The world pose is GlobalTransform
 #[derive(Clone, Debug, PartialEq, Reflect, Component)]
 #[component(by_value)]
@@ -744,11 +744,8 @@ impl Request for SequencePlayRequest {}
 pub struct SoundPlayRequest {
     /// Sound cue
     pub cue: SoundCuePath,
-    /// Entity it plays at and follows
-    pub emitter: EntityRef,
-    /// False: 2D, no emitter
-    #[field(default = true)]
-    pub spatial: bool,
+    /// Entity it plays at and follows; without one it plays in 2D
+    pub emitter: Option<EntityRef>,
     /// Added to the cue's VolumeDb, such as louder for a harder hit; 0 plays the cue as it is
     pub volume_db: f32,
 }
@@ -776,18 +773,18 @@ macro_rules! pose {
     ($type:ty) => {
         impl $type {
             pub fn forward(&self) -> Vec3 {
-                math::safe_normalize(self.rotation * Vec3::FORWARD, Vec3::FORWARD)
+                math::safe_normalize(self.rotation * Vec3::NEG_Z, Vec3::NEG_Z)
             }
             pub fn up(&self) -> Vec3 {
-                math::safe_normalize(self.rotation * Vec3::UP, Vec3::UP)
+                math::safe_normalize(self.rotation * Vec3::Y, Vec3::Y)
             }
             pub fn right(&self) -> Vec3 {
-                math::safe_normalize(self.rotation * Vec3::RIGHT, Vec3::RIGHT)
+                math::safe_normalize(self.rotation * Vec3::X, Vec3::X)
             }
             pub fn transform_vector(&self, local: Vec3) -> Vec3 {
                 self.rotation * (local * self.scale)
             }
-            pub fn transform_point(&self, local: Vec3) -> WorldPosition {
+            pub fn transform_point3(&self, local: Vec3) -> WorldPosition {
                 self.position.translated(self.transform_vector(local))
             }
         }
@@ -809,19 +806,17 @@ impl Transform {
         if delta.dot(delta) <= 1e-16 {
             return;
         }
-        let forward = (delta * (1.0 / delta.dot(delta).sqrt())).to_f32();
-        let mut up = math::safe_normalize(world_up, Vec3::UP);
+        let forward = (delta * (1.0 / delta.dot(delta).sqrt())).as_vec3();
+        let mut up = math::safe_normalize(world_up, Vec3::Y);
         if forward.dot(up).abs() > 0.9995 {
             up = if forward.z.abs() < 0.99 {
-                Vec3::FORWARD
+                Vec3::NEG_Z
             } else {
-                Vec3::RIGHT
+                Vec3::X
             };
         }
         let right = forward.cross(up).normalize();
-        self.rotation = Mat3([right, right.cross(forward), -forward])
-            .to_quat()
-            .normalize();
+        self.rotation = math::rotation_of(&Mat3::from_cols(right, right.cross(forward), -forward));
     }
 
     /// The serial only has to differ from the last one, so it may start over.
@@ -843,7 +838,7 @@ impl GlobalTransform {
 
 impl Environment {
     pub fn wind_direction(&self) -> Vec3 {
-        Quat::angle_axis(Radians::from(self.wind_yaw_deg).0, Vec3::UP) * Vec3::FORWARD
+        Quat::from_axis_angle(Vec3::Y, Radians::from(self.wind_yaw_deg).0) * Vec3::NEG_Z
     }
 }
 
@@ -863,7 +858,7 @@ impl GlobalTransform {
         let mut offset = local
             .position
             .offset_from(WorldPosition::default())
-            .to_f32();
+            .as_vec3();
         let mut rotation = local.rotation;
         let mut scale = local.scale;
         if let Some(socket) = socket.filter(|socket| socket.found) {
@@ -872,7 +867,7 @@ impl GlobalTransform {
             scale = socket.scale * scale;
         }
         Self {
-            position: self.transform_point(offset),
+            position: self.transform_point3(offset),
             rotation: (self.rotation * rotation).normalize(),
             scale: self.scale * scale,
             // Only a change of the sum counts, so it may start over.

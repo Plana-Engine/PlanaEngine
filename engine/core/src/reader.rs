@@ -27,7 +27,6 @@ pub struct JsonObjectReader<'a> {
     path: String,
     allow_unknown: bool,
     read_keys: RefCell<Vec<String>>,
-    error: Option<String>,
 }
 
 pub trait FromJson: Sized {
@@ -109,7 +108,7 @@ pub fn read_object<'a, T>(
     path: impl Into<String>,
     read: impl FnOnce(&JsonObjectReader<'a>) -> Result<T>,
 ) -> Result<T> {
-    JsonObjectReader::new(object, path).read_with(read)
+    read_with(object, path.into(), false, read)
 }
 
 /// The same for a file of others, whose unknown keys are left alone.
@@ -118,19 +117,31 @@ pub fn read_object_allowing_unknown<'a, T>(
     path: impl Into<String>,
     read: impl FnOnce(&JsonObjectReader<'a>) -> Result<T>,
 ) -> Result<T> {
-    JsonObjectReader::allowing_unknown(object, path).read_with(read)
+    read_with(object, path.into(), true, read)
+}
+
+fn read_with<'a, T>(
+    object: &'a Json,
+    path: String,
+    allow_unknown: bool,
+    read: impl FnOnce(&JsonObjectReader<'a>) -> Result<T>,
+) -> Result<T> {
+    if !object.is_object() {
+        let name = if path.is_empty() { "the file" } else { &path };
+        return Err(Error::invalid(format!("{name} must be an object")));
+    }
+    let reader = JsonObjectReader {
+        object,
+        path,
+        allow_unknown,
+        read_keys: RefCell::default(),
+    };
+    let value = read(&reader)?;
+    reader.finish()?;
+    Ok(value)
 }
 
 impl<'a> JsonObjectReader<'a> {
-    fn read_with<T>(mut self, read: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
-        if let Some(error) = self.error.take() {
-            return Err(Error::invalid(error));
-        }
-        let value = read(&self)?;
-        self.finish()?;
-        Ok(value)
-    }
-
     /// The failure of a key whose value is of the right type and still wrong.
     pub fn error(&self, key: &str, message: impl std::fmt::Display) -> Error {
         Error::invalid(format!("{}: {message}", self.child_path(key)))
@@ -170,10 +181,9 @@ impl<'a> JsonObjectReader<'a> {
     ) -> Result<Option<T>> {
         match self.find(key) {
             None => Ok(None),
-            Some(value) if value.is_object() => self
-                .child(value, self.child_path(key))
-                .read_with(read)
-                .map(Some),
+            Some(value) if value.is_object() => {
+                read_with(value, self.child_path(key), self.allow_unknown, read).map(Some)
+            }
             Some(_) => Err(self.error(key, "must be an object")),
         }
     }
@@ -190,46 +200,25 @@ impl<'a> JsonObjectReader<'a> {
                 .iter()
                 .enumerate()
                 .map(|(index, element)| {
-                    self.child(element, self.element_path(key, index))
-                        .read_with(&mut read)
+                    let path = format!("{}[{index}]", self.child_path(key));
+                    read_with(element, path, self.allow_unknown, &mut read)
                 })
                 .collect(),
             Some(_) => Err(self.error(key, "must be an array")),
         }
     }
 
-    pub fn new(object: &'a Json, path: impl Into<String>) -> Self {
-        let path = path.into();
-        let error = (!object.is_object()).then(|| {
-            format!(
-                "{} must be an object",
-                if path.is_empty() { "the file" } else { &path }
-            )
-        });
-        Self {
-            object,
-            path,
-            allow_unknown: false,
-            read_keys: RefCell::new(Vec::new()),
-            error,
-        }
-    }
-
-    pub fn allowing_unknown(object: &'a Json, path: impl Into<String>) -> Self {
-        Self {
-            allow_unknown: true,
-            ..Self::new(object, path)
-        }
-    }
-
     pub fn find(&self, key: &str) -> Option<&'a Json> {
         self.skip(key);
-        self.object.find(key)
+        self.object.get(key)
     }
 
     /// Accepts a key that is read somewhere else.
     pub fn skip(&self, key: &str) {
-        self.read_keys.borrow_mut().push(key.to_owned());
+        let mut read_keys = self.read_keys.borrow_mut();
+        if !read_keys.iter().any(|known| known == key) {
+            read_keys.push(key.to_owned());
+        }
     }
 
     pub fn has(&self, key: &str) -> bool {
@@ -240,16 +229,6 @@ impl<'a> JsonObjectReader<'a> {
         self.object.members().keys()
     }
 
-    pub fn fail(&mut self, key: &str, message: impl std::fmt::Display) {
-        if self.error.is_none() {
-            self.error = Some(format!("{}: {message}", self.child_path(key)));
-        }
-    }
-
-    pub fn has_error(&self) -> bool {
-        self.error.is_some()
-    }
-
     pub fn child_path(&self, key: &str) -> String {
         if self.path.is_empty() {
             key.to_owned()
@@ -258,85 +237,8 @@ impl<'a> JsonObjectReader<'a> {
         }
     }
 
-    pub fn element_path(&self, key: &str, index: usize) -> String {
-        format!("{}[{index}]", self.child_path(key))
-    }
-
-    /// Leaves `out` as it is when the key is missing or wrong.
-    pub fn read<T: FromJson>(&mut self, key: &str, out: &mut T) {
-        if let Some(value) = self.find(key) {
-            match T::from_json(value) {
-                Ok(parsed) => *out = parsed,
-                Err(error) => self.fail(key, error),
-            }
-        }
-    }
-
-    pub fn read_required<T: FromJson>(&mut self, key: &str, out: &mut T) {
-        if !self.has(key) {
-            self.fail(key, "is required");
-        }
-        self.read(key, out);
-    }
-
-    /// Nothing when the key is missing or null.
-    pub fn read_optional<T: FromJson>(&mut self, key: &str) -> Option<T> {
-        let value = self.find(key)?;
-        if value.is_null() {
-            return None;
-        }
-        T::from_json(value)
-            .map_err(|error| self.fail(key, error))
-            .ok()
-    }
-
-    pub fn read_object(&mut self, key: &str, parse: impl FnOnce(&mut JsonObjectReader<'a>)) {
-        match self.find(key) {
-            None => {}
-            Some(value) if value.is_object() => {
-                let mut child = self.child(value, self.child_path(key));
-                parse(&mut child);
-                self.absorb(child);
-            }
-            Some(_) => self.fail(key, "must be an object"),
-        }
-    }
-
-    pub fn read_array(&mut self, key: &str, mut parse: impl FnMut(&mut JsonObjectReader<'a>)) {
-        match self.find(key) {
-            None => {}
-            Some(Json::Array(elements)) => {
-                for (index, element) in elements.iter().enumerate() {
-                    let mut child = self.child(element, self.element_path(key, index));
-                    parse(&mut child);
-                    self.absorb(child);
-                    if self.has_error() {
-                        return;
-                    }
-                }
-            }
-            Some(_) => self.fail(key, "must be an array"),
-        }
-    }
-
-    fn child(&self, value: &'a Json, path: String) -> JsonObjectReader<'a> {
-        if self.allow_unknown {
-            Self::allowing_unknown(value, path)
-        } else {
-            Self::new(value, path)
-        }
-    }
-
-    fn absorb(&mut self, child: JsonObjectReader<'a>) {
-        if let Err(error) = child.finish() {
-            self.error.get_or_insert(error.message);
-        }
-    }
-
-    pub fn finish(self) -> Result<()> {
-        if let Some(error) = self.error {
-            return Err(Error::invalid(error));
-        }
+    /// Fails on a key that nobody asked for.
+    fn finish(self) -> Result<()> {
         if self.allow_unknown {
             return Ok(());
         }

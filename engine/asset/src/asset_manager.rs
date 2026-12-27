@@ -1,6 +1,6 @@
 //! Loads cooked assets in the background and swaps those whose cooked file changed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
@@ -126,9 +126,9 @@ impl State {
         let model = self.models.get(model_key);
         let of_model = format!("{model_key}/avatar");
         let mut paths = vec![key, self.cooked_path_of(key)];
-        if let Some(model) = model {
-            paths.push(self.cooked_path_of(&model.avatar_path));
-            paths.push(&model.avatar_path);
+        if let Some(avatar) = model.and_then(|model| model.avatar_path.as_deref()) {
+            paths.push(self.cooked_path_of(avatar));
+            paths.push(avatar);
         }
         paths.push(self.cooked_path_of(&of_model));
         let mut files: Vec<String> = Vec::new();
@@ -137,8 +137,8 @@ impl State {
                 files.push(path.to_owned());
             }
         }
-        let of_model = model.map(|model| model.skeleton_path.clone());
-        let skeleton = of_model.filter(|path| !path.is_empty()).unwrap_or_else(|| {
+        let of_model = model.and_then(|model| model.skeleton_path.clone());
+        let skeleton = of_model.unwrap_or_else(|| {
             if key.contains("/skeleton") {
                 key.to_owned()
             } else {
@@ -190,6 +190,10 @@ impl AssetManager {
             }
         }
         checked
+    }
+
+    pub fn files(&self) -> &SharedFiles {
+        &self.files
     }
 
     /// Reads a manifest for the first time or again. An asset in use whose cooked file changed is swapped: its old
@@ -290,6 +294,14 @@ impl AssetManager {
         self.check_key(key).ok()?;
         Some(self.state().cooked_assets.get(key)?.path.clone())
     }
+    /// Every key that a manifest lists, with its cooked file. The name of a cooked file says what it holds.
+    pub fn list_cooked(&self) -> BTreeMap<String, String> {
+        let state = self.state();
+        let assets = state.cooked_assets.iter();
+        assets
+            .map(|(key, asset)| (key.clone(), asset.path.clone()))
+            .collect()
+    }
     pub fn cooked_kind(&self, key: &str) -> Option<AssetKind> {
         self.state().cooked_assets.get(key)?.kind
     }
@@ -300,6 +312,19 @@ impl AssetManager {
     }
     pub fn cooked_model(&self, key: &str) -> Option<Arc<CookedModel>> {
         self.state().models.get(key).cloned()
+    }
+    /// The models with a mesh and an avatar, in the order of their keys.
+    pub fn humanoid_models(&self) -> Vec<Arc<CookedModel>> {
+        let is_humanoid = |model: &&Arc<CookedModel>| {
+            model.avatar_path.is_some()
+                && model.skeleton_path.is_some()
+                && model.nodes.iter().any(|node| node.mesh_path.is_some())
+        };
+        let state = self.state();
+        let models = state.models.values().filter(is_humanoid);
+        let mut humanoids: Vec<_> = models.cloned().collect();
+        humanoids.sort_by(|a, b| a.logical_path.cmp(&b.logical_path));
+        humanoids
     }
 
     /// The avatar that the key names, or that of the model whose skeleton or mesh it names. A skeleton without one gets
@@ -372,10 +397,14 @@ impl AssetManager {
         }
     }
 
+    /// Assets that load in the background now.
+    pub fn loading_count(&self) -> usize {
+        self.state().tables.count_loading()
+    }
+
     pub fn inspect(&self) -> Json {
         let state = self.state();
         let mut report = json_object! {
-            "Subsystem": "plana::asset::AssetManager",
             "ManifestRoutes": state.cooked_assets.len(),
             "ModelPrefabs": state.models.len(),
             "PendingAsyncLoads": state.tables.count_loading(),

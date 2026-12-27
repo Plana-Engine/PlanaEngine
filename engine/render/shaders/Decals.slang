@@ -71,23 +71,23 @@ uint2 LoadDecalCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float
     }
     float ViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).z;
     uint OffsetSlot = ComputeLocalLightCluster(Globals, FragmentCoordinate, ViewDepth) * 2u;
-    return uint2(ClusterUintBuffers[NonUniformResourceIndex(Globals.DecalClusterGridBindless)][OffsetSlot],
-                 ClusterUintBuffers[NonUniformResourceIndex(Globals.DecalClusterGridBindless)][OffsetSlot + 1u]);
+    return uint2(Scene.DecalClusterGrid[OffsetSlot],
+                 Scene.DecalClusterGrid[OffsetSlot + 1u]);
 }
 
 GpuDecal LoadDecal(GpuSceneGlobals Globals, uint Slot) {
     uint Index = Slot;
     if (Globals.ClusterTilesX != 0u) {
-        Index = ClusterUintBuffers[NonUniformResourceIndex(Globals.DecalClusterIndexBindless)][Slot];
+        Index = Scene.DecalClusterIndices[Slot];
     }
-    return DecalBuffers[NonUniformResourceIndex(Globals.DecalBufferBindless)][Index];
+    return Scene.Decals[Index];
 }
 
 // 1 in the water of a river, 0 above the ground it keeps wet. Local: of the decal, whose z points down.
 float FindBankWetness(GpuDecal Decal, float3 Local) {
     const float2 Uv = float2(0.5 + 0.5 * Local.x, 0.5 - 0.5 * Local.y);
     const float WetHeight =
-        BindlessTextures[NonUniformResourceIndex(uint(Decal.UpAndBanks.w) - 1u)].SampleLevel(Uv, 0.0).r;
+        TableTexture(uint(Decal.UpAndBanks.w) - 1u).SampleClamped(Uv).r;
     const float AboveWaterM = (-Local.z - WetHeight) / length(Decal.Forward.xyz);
     const float SplashedM = 0.03;
     const float SoakedM = 0.18;
@@ -126,7 +126,7 @@ DecalBlend EvaluateDecals(GpuSceneGlobals Globals, float2 FragmentCoordinate, fl
                 float2(0.5 * dot(PositionDx, Decal.RightAndTexture.xyz), -0.5 * dot(PositionDx, Decal.UpAndBanks.xyz));
             float2 UvDy =
                 float2(0.5 * dot(PositionDy, Decal.RightAndTexture.xyz), -0.5 * dot(PositionDy, Decal.UpAndBanks.xyz));
-            Texel = BindlessTextures[NonUniformResourceIndex(uint(Slot) - 1u)]
+            Texel = TableTexture(uint(Slot) - 1u)
                 .SampleGrad(Uv, UvDx * MipScale, UvDy * MipScale);
         }
         float Shape = saturate(Texel.a * Fade);

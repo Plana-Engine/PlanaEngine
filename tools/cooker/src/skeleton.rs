@@ -30,10 +30,10 @@ pub fn cook_skeleton_data(skeleton: &Skeleton, source_hash: Uuid) -> Result<Cook
             reserved: 0,
             bind_translation: joint.bind_translation.to_array(),
             padding0: 0.0,
-            bind_rotation_xyzw: joint.bind_rotation.to_xyzw(),
+            bind_rotation_xyzw: joint.bind_rotation.to_array(),
             bind_scale: joint.bind_scale.to_array(),
             padding1: 0.0,
-            inverse_bind_column_major: joint.inverse_bind_matrix.to_columns(),
+            inverse_bind_column_major: joint.inverse_bind_matrix.to_cols_array(),
         });
         names.push_str(&joint.name);
     }
@@ -52,29 +52,14 @@ pub fn cook_skeleton_data(skeleton: &Skeleton, source_hash: Uuid) -> Result<Cook
     if !rig.is_empty() {
         chunks.push(Chunk::new(chunk::SKELETON_MMD_RIG, rig.as_bytes()));
     }
-    let cloth = &skeleton.cloth;
-    if !cloth.is_empty() {
-        chunks.push(Chunk::new(
-            chunk::CLOTH_VERTICES,
-            bytemuck::cast_slice(&cloth.vertices),
-        ));
-        chunks.push(Chunk::new(
-            chunk::CLOTH_INDICES,
-            bytemuck::cast_slice(&cloth.indices),
-        ));
-        chunks.push(Chunk::new(
-            chunk::CLOTH_UNDERLAY,
-            bytemuck::cast_slice(&cloth.underlay),
-        ));
-    }
     format::serialize_container(AssetKind::Skeleton, source_hash, &chunks)
         .context("skeleton container")
 }
 
 #[derive(Clone, Default)]
 pub struct NodeTree {
-    /// -1 for a root.
-    pub parents: Vec<i32>,
+    /// `None` for a root.
+    pub parents: Vec<Option<usize>>,
     /// Every node, each after its parent.
     pub parents_first: Vec<usize>,
 }
@@ -82,22 +67,21 @@ pub struct NodeTree {
 /// Fails when the children do not form trees: a child that does not exist, two parents, or a loop.
 pub fn build_node_tree(node_children: &[Vec<usize>]) -> Result<NodeTree> {
     let node_count = node_children.len();
-    let mut parents = vec![-1_i32; node_count];
+    let mut parents = vec![None; node_count];
     for (node, children) in node_children.iter().enumerate() {
         for &child in children {
             if child >= node_count {
                 bail!("node {node} has child {child}, but there are only {node_count} nodes");
             }
-            if parents[child] >= 0 {
-                bail!(
-                    "node {child} is a child of both node {} and node {node}",
-                    parents[child]
-                );
+            if let Some(other) = parents[child] {
+                bail!("node {child} is a child of both node {other} and node {node}");
             }
-            parents[child] = node as i32;
+            parents[child] = Some(node);
         }
     }
-    let mut parents_first: Vec<usize> = (0..node_count).filter(|&node| parents[node] < 0).collect();
+    let mut parents_first: Vec<usize> = (0..node_count)
+        .filter(|&node| parents[node].is_none())
+        .collect();
     let mut placed = 0;
     while placed < parents_first.len() {
         parents_first.extend(&node_children[parents_first[placed]]);
@@ -120,15 +104,13 @@ pub fn build_node_tree(node_children: &[Vec<usize>]) -> Result<NodeTree> {
 fn add_nodes_between_joints(tree: &NodeTree, is_joint: &mut [bool]) {
     let mut has_joint_above = vec![false; tree.parents.len()];
     for &node in &tree.parents_first {
-        let parent = tree.parents[node];
-        if parent >= 0 {
-            has_joint_above[node] = is_joint[parent as usize] || has_joint_above[parent as usize];
+        if let Some(parent) = tree.parents[node] {
+            has_joint_above[node] = is_joint[parent] || has_joint_above[parent];
         }
     }
     for &node in tree.parents_first.iter().rev() {
-        let parent = tree.parents[node];
-        if parent >= 0 && is_joint[node] {
-            is_joint[parent as usize] |= has_joint_above[parent as usize];
+        if let Some(parent) = tree.parents[node].filter(|_| is_joint[node]) {
+            is_joint[parent] |= has_joint_above[parent];
         }
     }
 }
@@ -139,11 +121,11 @@ pub struct JointOrder {
     pub joint_of_node: BTreeMap<usize, u32>,
 }
 
-/// `extra_joint_nodes` are further nodes that must be joints (VRM humanoid bones); negative ones are ignored.
+/// `extra_joint_nodes` are further nodes that must be joints (VRM humanoid bones); one that does not exist is ignored.
 pub fn build_joint_order(
     tree: &NodeTree,
     skin_joints: &[Vec<usize>],
-    extra_joint_nodes: &[i32],
+    extra_joint_nodes: &[Option<usize>],
 ) -> Result<JointOrder> {
     if skin_joints.is_empty() {
         return Ok(JointOrder::default());
@@ -156,9 +138,9 @@ pub fn build_joint_order(
         }
         is_joint[node] = true;
     }
-    for &node in extra_joint_nodes {
-        if node >= 0 && (node as usize) < node_count {
-            is_joint[node as usize] = true;
+    for &node in extra_joint_nodes.iter().flatten() {
+        if node < node_count {
+            is_joint[node] = true;
         }
     }
     add_nodes_between_joints(tree, &mut is_joint);
@@ -172,14 +154,12 @@ pub fn build_joint_order(
     let mut unplaced_chain = Vec::new();
     for joint in joints {
         unplaced_chain.clear();
-        let mut node = joint as i32;
-        while node >= 0 {
-            let chain_node = node as usize;
-            if !is_joint[chain_node] || order.joint_of_node.contains_key(&chain_node) {
-                break;
-            }
-            unplaced_chain.push(chain_node);
-            node = tree.parents[chain_node];
+        let mut next = Some(joint);
+        while let Some(node) =
+            next.filter(|node| is_joint[*node] && !order.joint_of_node.contains_key(node))
+        {
+            unplaced_chain.push(node);
+            next = tree.parents[node];
         }
         for &node in unplaced_chain.iter().rev() {
             order

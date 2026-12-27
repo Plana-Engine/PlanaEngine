@@ -22,30 +22,21 @@ pub fn parse_link(text: &str) -> Option<Uuid> {
     Uuid::parse(text).filter(|id| id.is_valid())
 }
 
-/// Calls `change` with the label (`field`, `field[2]`, `field.key`) and text of every link, and writes what it returns.
-pub fn change_links_of(
-    info: &TypeInfo,
-    fields: &mut Json,
-    mut change: impl FnMut(&str, &str) -> Option<String>,
-) {
-    let mut change = |label: &str, link: &mut Json| {
-        if let Some(text) = link.as_str().and_then(|text| change(label, text)) {
-            *link = Json::from(text);
-        }
-    };
+/// Calls `visit` with the label (`field`, `field[2]`, `field.key`) of every link, and with what stands there.
+pub fn visit_links_of(info: &TypeInfo, fields: &mut Json, mut visit: impl FnMut(&str, &mut Json)) {
     for field in info.fields.iter().filter(|field| holds_links(field)) {
         let key = field.key;
-        match (field.kind, fields.find_mut(key)) {
-            (FieldKind::EntityRef, Some(link)) => change(key, link),
+        match (field.kind, fields.get_mut(key)) {
+            (FieldKind::EntityRef, Some(link)) => visit(key, link),
             (FieldKind::Array, Some(Json::Array(links))) => {
                 for (index, link) in links.iter_mut().enumerate() {
-                    change(&format!("{key}[{index}]"), link);
+                    visit(&format!("{key}[{index}]"), link);
                 }
             }
             (FieldKind::Object, Some(Json::Object(links))) => {
                 links
                     .iter_mut()
-                    .for_each(|(name, link)| change(&format!("{key}.{name}"), link));
+                    .for_each(|(name, link)| visit(&format!("{key}.{name}"), link));
             }
             // Missing, or refused when the field is read.
             _ => {}
@@ -53,27 +44,44 @@ pub fn change_links_of(
     }
 }
 
-/// The same for `{component name: fields}`; `change` also gets the component's name.
-pub fn change_links(
+/// The same for `{component name: fields}`; `visit` also gets the component's name.
+pub fn visit_links(
     source: &World,
     components: &mut Json,
-    mut change: impl FnMut(&str, &str, &str) -> Option<String>,
+    mut visit: impl FnMut(&str, &str, &mut Json),
 ) {
     let Json::Object(components) = components else {
         return;
     };
     for (component, fields) in components {
         if let Some(pool) = source.pool_by_name(component) {
-            change_links_of(pool.info(), fields, |label, text| {
-                change(component, label, text)
+            visit_links_of(pool.info(), fields, |label, link| {
+                visit(component, label, link);
             });
         }
     }
 }
 
+/// Calls `change` with the component, the label and the text of every link in `{component name: fields}`, and writes
+/// what it returns.
+pub fn change_links(
+    source: &World,
+    components: &mut Json,
+    mut change: impl FnMut(&str, &str, &str) -> Option<String>,
+) {
+    visit_links(source, components, |component, label, link| {
+        if let Some(text) = link
+            .as_str()
+            .and_then(|text| change(component, label, text))
+        {
+            *link = Json::from(text);
+        }
+    });
+}
+
 /// The parent in the `ChildOf` of a file's entity entry.
 pub fn parent_of_entry(entry: &Json) -> Option<Uuid> {
-    parse_link(entry.get("Components").get("ChildOf").str_or("Parent", ""))
+    parse_link(entry["Components"]["ChildOf"].str_or("Parent", ""))
 }
 
 pub fn uuid_of_entry(entry: &Json) -> Option<Uuid> {
@@ -84,7 +92,7 @@ pub fn uuid_of_entry(entry: &Json) -> Option<Uuid> {
 pub fn find_changed_fields(source: &World, component: &str, old: &Json, new: &Json) -> Json {
     let mut changed = Json::object();
     for (key, value) in new.members() {
-        if old.find(key) != Some(value) {
+        if old.get(key) != Some(value) {
             changed.set(key, value.clone());
         }
     }
@@ -102,7 +110,7 @@ pub fn find_changed_fields(source: &World, component: &str, old: &Json, new: &Js
 pub fn find_component_changes(source: &World, old: &Json, new: &Json) -> (Json, Vec<String>) {
     let mut patch = Json::object();
     for (name, fields) in new.members() {
-        match old.find(name) {
+        match old.get(name) {
             None => patch.set(name, fields.clone()),
             Some(old_fields) => {
                 let changed = find_changed_fields(source, name, old_fields, fields);

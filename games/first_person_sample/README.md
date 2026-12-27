@@ -1,7 +1,7 @@
 # First Person Sample
 
 1인칭 시점으로 돌아다니며 공을 쏴서 쌓아 둔 상자를 물리로 무너뜨리는 샘플입니다.
-실행기에서 `[1] 씬 열기` > `first_person_sample`을 고르면 `plana_first_person_sample.exe`로 열립니다.
+실행기에서 `[1] 씬 열기` > `first_person_sample`을 고르면 Editor로 열리고, `cargo build` 뒤에 `target\debug\plana --game first_person_sample`를 실행하면 바로 플레이합니다.
 
 ## 조작법
 
@@ -21,8 +21,8 @@
 레벨에 `PlayerStart`가 4개 있어 네 명까지 함께 할 수 있습니다.
 
 ```
-plana_first_person_sample.exe --window --host 7777
-plana_first_person_sample.exe --window --join 192.168.0.5:7777
+target\debug\plana --game first_person_sample --host 7777
+target\debug\plana --game first_person_sample --join 192.168.0.5:7777
 ```
 
 - 한 PC에서 창 두 개로 해 볼 때는 접속하는 쪽에 `--join localhost:7777 --player friend`처럼 다른 이름을 줍니다.
@@ -46,7 +46,7 @@ plana_first_person_sample.exe --window --join 192.168.0.5:7777
 - 화면에 보이는 총은 겉모습만 있는 1인칭 모델 `games/first_person_sample/content/prefabs/first_person_gun.prefab.json`(엔진 내장 도형 부품과 총구 화염)입니다.
   `first_person_sample.show_first_person_models`가 카메라가 따라가는 캐릭터의 든 무기를 보고 그 무기의 `FirstPersonModel`을 카메라 밑에 만들며, 무기가 바뀌거나 캐릭터가 사라지면 지웁니다.
 - 조준점은 화면의 총과 함께 열리는 UI `game://ui/crosshair.ui.json`입니다.
-- 게임 모듈(`FirstPersonSampleModule`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체)만 담당하고, 에이전트는 두 컴포넌트를 `world_query`로 읽습니다.
+- 게임 모듈(`FirstPersonSample`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체)만 담당하고, 에이전트는 두 컴포넌트를 `world_query`로 읽습니다.
   플레이어가 발사를 누르면 조종하는 캐릭터가 든 무기가 그 캐릭터의 1인칭 시점 방향으로 쏩니다.
   공은 프리팹 `games/first_person_sample/content/prefabs/projectile_ball.prefab.json`이고, 빠르게 날아도 얇은 물체를 뚫지 않도록 연속 충돌 감지(CCD)를 켠 구 강체입니다.
 - 씬은 `games/first_person_sample/content/scenes/first_person_sample.scene.json`이며, Editor나 AI가 부르는 에디터 명령으로 고칩니다.

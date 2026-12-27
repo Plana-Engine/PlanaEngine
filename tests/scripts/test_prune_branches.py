@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/ci/prune_branches.py (CTest `plana_prune_branches_test`): which branches it deletes, keeps or
+"""Test for scripts/ci/prune_branches.py: which branches it deletes, keeps or
 lists as stale, and which Actions caches it deletes, on hand-made pull request data. No network needed. Standard
 library only.
 """

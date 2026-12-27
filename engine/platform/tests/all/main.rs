@@ -1,4 +1,4 @@
-//! The C++ tests of `tests/platform`, and of input and files in the other folders, in Rust.
+//! The tests of `plana_platform` as one program, which links faster than one for each file.
 
 mod build_info;
 mod crash;
@@ -16,6 +16,7 @@ mod json_library;
 mod local_players;
 mod pak;
 mod process;
+mod speaker;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -57,4 +58,12 @@ fn holding(keys: &[KeyCode]) -> InputFrame {
     let mut frame = InputFrame::default();
     keys.iter().for_each(|&key| frame.keys.down.insert(key));
     frame
+}
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// SDL can run once in a process: a test holds this while it uses SDL.
+fn sdl_alone() -> MutexGuard<'static, ()> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
 }

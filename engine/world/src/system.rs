@@ -1,6 +1,7 @@
 //! Systems: functions that run in a stage of each tick or frame, with the access that their parameters declare.
 
 use std::any::type_name;
+use std::sync::Arc;
 
 use crate::NamedEnum;
 use crate::pool::Component;
@@ -58,11 +59,29 @@ impl Stage for SystemStage {
     }
 }
 
-/// What a system reads and writes, by name.
+/// A component and a resource may have the same name: a screen shows what the component `Bag` holds by the resource
+/// `Bag`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Accessed {
+    Component(&'static str),
+    Message(&'static str),
+    /// Also a `Service`.
+    Resource(&'static str),
+}
+
+impl Accessed {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Component(name) | Self::Message(name) | Self::Resource(name) => name,
+        }
+    }
+}
+
+/// What a system reads and writes.
 #[derive(Clone, Debug, Default)]
 pub struct Access {
-    pub reads: Vec<&'static str>,
-    pub writes: Vec<&'static str>,
+    pub reads: Vec<Accessed>,
+    pub writes: Vec<Accessed>,
     pub sends: Vec<&'static str>,
     pub takes: Vec<&'static str>,
     pub read_messages: Vec<&'static str>,
@@ -71,31 +90,31 @@ pub struct Access {
     pub(crate) clashes: Vec<&'static str>,
 }
 
-fn add(list: &mut Vec<&'static str>, name: &'static str) {
-    if !list.contains(&name) {
-        list.push(name);
+fn add<T: PartialEq>(list: &mut Vec<T>, entry: T) {
+    if !list.contains(&entry) {
+        list.push(entry);
     }
 }
 
 impl Access {
-    pub fn read(&mut self, name: &'static str) {
-        if self.writes.contains(&name) {
-            add(&mut self.clashes, name);
+    pub fn read(&mut self, data: Accessed) {
+        if self.writes.contains(&data) {
+            add(&mut self.clashes, data.name());
         }
-        add(&mut self.reads, name);
+        add(&mut self.reads, data);
     }
-    pub fn write(&mut self, name: &'static str) {
-        if self.writes.contains(&name) || self.reads.contains(&name) {
-            add(&mut self.clashes, name);
+    pub fn write(&mut self, data: Accessed) {
+        if self.writes.contains(&data) || self.reads.contains(&data) {
+            add(&mut self.clashes, data.name());
         }
-        add(&mut self.writes, name);
+        add(&mut self.writes, data);
     }
     pub fn read_message(&mut self, name: &'static str) {
-        self.read(name);
+        self.read(Accessed::Message(name));
         add(&mut self.read_messages, name);
     }
     pub fn write_message(&mut self, name: &'static str) {
-        self.write(name);
+        self.write(Accessed::Message(name));
         add(&mut self.written_messages, name);
     }
     fn use_queue(&mut self, name: &'static str) {
@@ -138,7 +157,9 @@ pub(crate) type Run = Box<dyn Fn(&mut World)>;
 /// Within its stage a system runs after the systems that write what it reads. `after` and `before` order what the
 /// access cannot: both write the same data, each reads what the other writes, or the value of the last tick is wanted.
 pub struct System<S = SystemStage> {
-    pub(crate) name: String,
+    pub(crate) name: Arc<str>,
+    /// The name it had before `named`, by which `after` and `before` know a function.
+    pub(crate) function: String,
     pub(crate) stage: S,
     pub(crate) after: Vec<String>,
     pub(crate) before: Vec<String>,
@@ -146,6 +167,7 @@ pub struct System<S = SystemStage> {
     pub(crate) writes_only_with: Vec<&'static str>,
     pub(crate) scope_order: ScopeOrder,
     pub(crate) only_in: Option<(&'static str, &'static str)>,
+    fault: Option<String>,
     pub(crate) in_pause: WhilePaused,
     pub(crate) run: Run,
 }
@@ -196,9 +218,11 @@ impl<S: Stage> System<S> {
         let mut access = Access::default();
         F::declare(&mut access);
         // What a system writes it also reads, and one name is enough.
-        access.reads.retain(|name| !access.writes.contains(name));
+        access.reads.retain(|data| !access.writes.contains(data));
+        let function = name_of_function(type_name::<F>());
         Self {
-            name: name_of_function(type_name::<F>()),
+            name: function.as_str().into(),
+            function,
             stage,
             after: Vec::new(),
             before: Vec::new(),
@@ -206,6 +230,7 @@ impl<S: Stage> System<S> {
             writes_only_with: Vec::new(),
             scope_order: ScopeOrder::default(),
             only_in: None,
+            fault: None,
             in_pause: WhilePaused::default(),
             run: Box::new(move |world| run.run(world)),
         }
@@ -214,13 +239,17 @@ impl<S: Stage> System<S> {
     pub fn name(&self) -> &str {
         &self.name
     }
+    /// For what is kept of every frame.
+    pub fn shared_name(&self) -> &Arc<str> {
+        &self.name
+    }
     pub fn stage(&self) -> S {
         self.stage
     }
 
     /// For a closure, or a function that is added more than once. Other systems then name it by this text.
     pub fn named(&mut self, name: impl Into<String>) -> &mut Self {
-        self.name = name.into();
+        self.name = name.into().into();
         self
     }
     pub fn after<Kind>(&mut self, system: impl SystemRef<Kind>) -> &mut Self {
@@ -238,9 +267,26 @@ impl<S: Stage> System<S> {
         self.scope_order = order;
         self
     }
-    /// Systems in different cases of one state never run in the same tick, so they need no order between them.
-    pub fn only_in<State: reflect::NamedEnum>(&mut self, state: State) -> &mut Self {
-        self.only_in = Some((type_name::<State>(), state.name()));
+    /// It runs only while `holds`. Systems in different cases of one switch never run in the same tick, so they need
+    /// no order between them.
+    pub fn only_in(
+        &mut self,
+        switch: &'static str,
+        case: &'static str,
+        holds: impl Fn(&World) -> bool + 'static,
+    ) -> &mut Self {
+        self.only_in = Some((switch, case));
+        let run = std::mem::replace(&mut self.run, Box::new(|_| {}));
+        self.run = Box::new(move |world| {
+            if holds(world) {
+                run(world);
+            }
+        });
+        self
+    }
+    /// `Scheduler::build` fails with the first of these.
+    pub fn refuse(&mut self, message: impl Into<String>) -> &mut Self {
+        self.fault.get_or_insert(message.into());
         self
     }
     pub fn in_pause(&mut self, in_pause: WhilePaused) -> &mut Self {
@@ -250,6 +296,9 @@ impl<S: Stage> System<S> {
 
     pub(crate) fn check(&self) -> Result<()> {
         let name = &self.name;
+        if let Some(fault) = &self.fault {
+            bail!("system '{name}' {fault}");
+        }
         if name.is_empty() || name.ends_with("{{closure}}") {
             bail!(
                 "a system of the stage {} is a closure without a name: add .named(...)",

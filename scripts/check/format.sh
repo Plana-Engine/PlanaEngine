@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Formats every tracked file, or only checks them with --check: scripts/check/format_code.py, which takes the same
-# options. CLANG_FORMAT and RUFF name other binaries than the ones on PATH.
+# options. RUFF names another binary than the one on PATH.
 #
 #   scripts/check/format.sh [--check] [-- <files...>]
 set -euo pipefail

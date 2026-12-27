@@ -35,8 +35,10 @@ impl MeshGeometry {
         };
         match assets.cooked_model(path) {
             Some(model) if !model.nodes.is_empty() => {
-                for node in model.nodes.iter().filter(|node| !node.mesh_path.is_empty()) {
-                    geometry.add(assets, &node.mesh_path, &node.local_to_model);
+                for node in &model.nodes {
+                    if let Some(mesh_path) = &node.mesh_path {
+                        geometry.add(assets, mesh_path, &node.local_to_model);
+                    }
                 }
             }
             _ => geometry.add(assets, path, &Mat4::IDENTITY),
@@ -50,7 +52,7 @@ impl MeshGeometry {
             let first_vertex = self.positions.len() as u32;
             let positions = mesh.vertices.iter().map(|vertex| vertex.position.into());
             self.positions
-                .extend(positions.map(|position| to_model.transform_point(position)));
+                .extend(positions.map(|position| to_model.transform_point3(position)));
             for submesh in &mesh.submeshes {
                 let finest = &submesh.lods[0];
                 let first = finest.first_index as usize;

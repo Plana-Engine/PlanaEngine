@@ -18,14 +18,14 @@ use std::cell::RefCell;
 pub use commands::{Commands, Target};
 pub use entities::{Entities, HOST_PEER};
 pub use events::{Message, Request};
-pub use resources::{GameResource, OnSceneLoad, Resource, Service};
-pub use sharing::LastValues;
+pub use resources::{GameField, GameResource, OnSceneLoad, Resource, Service};
+pub use sharing::{LastValues, PeerEdit, PeerValue};
 pub use snapshot::Snapshot;
-pub use tuning::Tuning;
+pub use tuning::{Tuning, TuningOwner, TuningSlot};
 
 use crate::components::{
-    ChildOf, GlobalTransform, GlobalVisibility, Name, Replicated, RuntimeSpawned, Transform,
-    Visibility, VisibilityMode, register_world_components,
+    ChildOf, GlobalTransform, GlobalVisibility, Name, Replicated, RuntimeKey, RuntimeSpawned,
+    Transform, Visibility, VisibilityMode, register_world_components,
 };
 use crate::debug_draw::DebugDraw;
 use crate::entity::EntityId;
@@ -54,7 +54,8 @@ const DEFAULT_SEED: u64 = 0x504C_414E_415F_5732;
 
 pub struct World {
     pub scene_name: String,
-    pub required_game_module: String,
+    /// The game that the scene cannot be played without.
+    pub required_game_module: Option<String>,
     pub prefabs: PrefabLibrary,
     entities: Entities,
     pools: Table<dyn AnyPool>,
@@ -82,7 +83,7 @@ impl World {
     pub fn new(seed: u64) -> Self {
         let mut world = Self {
             scene_name: String::from("untitled"),
-            required_game_module: String::new(),
+            required_game_module: None,
             prefabs: PrefabLibrary::default(),
             entities: Entities::new(seed),
             pools: Table::default(),
@@ -150,6 +151,17 @@ impl World {
         Some(entity)
     }
 
+    /// For an entity that no save of the scene file writes. `None` when the UUID is not valid or in use.
+    pub fn spawn_at_runtime(
+        &mut self,
+        _key: &RuntimeKey,
+        name: &str,
+        uuid: Uuid,
+    ) -> Option<EntityId> {
+        let entity = self.spawn_with_uuid(name, uuid)?;
+        self.mark_spawned_at_runtime(entity);
+        Some(entity)
+    }
     pub(crate) fn mark_spawned_at_runtime(&mut self, entity: EntityId) {
         self.add(entity, RuntimeSpawned::default());
     }
@@ -671,7 +683,7 @@ impl World {
         }
         json_object! {
             "SceneName": &self.scene_name,
-            "RequiredGameModule": &self.required_game_module,
+            "RequiredGameModule": self.required_game_module.as_deref(),
             "RandomSeed": self.entities.seed,
             "LocalPeer": self.entities.local_peer,
             "UuidCounter": self.uuid_counter(),

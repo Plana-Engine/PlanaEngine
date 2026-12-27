@@ -11,6 +11,8 @@ pub struct StringId(u64);
 static TEXTS: LazyLock<RwLock<HashMap<u64, &'static str>>> = LazyLock::new(RwLock::default);
 
 impl StringId {
+    pub const EMPTY: Self = Self(0);
+
     pub fn new(text: &str) -> Self {
         if text.is_empty() {
             return Self::default();
@@ -31,6 +33,16 @@ impl StringId {
             "StringId: two texts have the same hash; rename one"
         );
         Self(hash)
+    }
+
+    /// `None` for an empty text.
+    pub fn named(text: &str) -> Option<Self> {
+        (!text.is_empty()).then(|| Self::new(text))
+    }
+
+    /// `None` for the empty id.
+    pub fn non_empty(self) -> Option<Self> {
+        (!self.is_empty()).then_some(self)
     }
 
     pub fn value(self) -> u64 {

@@ -15,10 +15,12 @@ HEADER = """\
 #![allow(clippy::all, clippy::pedantic, dead_code, unused_imports)]
 use std::collections::BTreeMap;
 
+use plana_anim::components::*;
 use plana_core::json::Json;
 use plana_core::math::*;
 use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
+use plana_world::weather::Weather;
 use plana_world::components::*;
 use plana_world::entity::EntityRef;
 use plana_world::world::World;
@@ -56,7 +58,7 @@ def is_zero(value: Any) -> bool:
 class Writer:
     def __init__(self, engines: Engines):
         described = {game: engines.types(game) for game in GAMES}
-        self.ported = {kind["name"] for kind in engines.rust_types("world")["types"]}
+        self.ported = {kind["name"] for kind in engines.rust_types("ported")["types"]}
         self.types: dict[str, dict] = {}
         self.elements: dict[str, dict] = {}
         self.order: dict[str, list[str]] = {}

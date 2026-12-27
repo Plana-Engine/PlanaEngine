@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::format::AlphaMode;
+use plana_asset::source_files::decode_percents;
 use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Error, Result, ResultContext};
@@ -570,7 +571,7 @@ impl<'a> Object<'a> {
         key: &str,
         convert: impl FnOnce(&'a Json) -> Option<T>,
     ) -> Result<Option<T>> {
-        match self.0.find(key) {
+        match self.0.get(key) {
             None => Ok(None),
             Some(value) => convert(value).map_or_else(invalid, |value| Ok(Some(value))),
         }
@@ -705,21 +706,6 @@ fn split_uri(uri: &str) -> Result<Uri<'_>> {
     })
 }
 
-fn decode_percents(path: &str) -> PathBuf {
-    let mut bytes = path.as_bytes().to_vec();
-    let mut at = 0;
-    while at + 2 < bytes.len() {
-        let digit = |byte: u8| char::from(byte).to_digit(16);
-        if bytes[at] == b'%'
-            && let (Some(high), Some(low)) = (digit(bytes[at + 1]), digit(bytes[at + 2]))
-        {
-            bytes.splice(at..at + 3, [(high * 16 + low) as u8]);
-        }
-        at += 1;
-    }
-    PathBuf::from(String::from_utf8_lossy(&bytes).into_owned())
-}
-
 /// The local file of a URI; none for one inside the file itself or elsewhere.
 pub fn uri_file(uri: &str) -> Option<PathBuf> {
     let parts = split_uri(uri).ok()?;
@@ -797,19 +783,19 @@ fn parse_version(version: &str) -> Result<[u32; 2]> {
 }
 
 fn check_asset_info(root: &Json) -> Result<()> {
-    let Some(info) = root.find("asset") else {
+    let Some(info) = root.get("asset") else {
         return refuse(MISSING_FIELD);
     };
     if !info.is_object() {
         return refuse(INVALID_JSON);
     }
-    let Some(version) = info.find("version") else {
+    let Some(version) = info.get("version") else {
         return refuse(MISSING_FIELD);
     };
     let version = version
         .as_str()
         .map_or_else(|| refuse(INVALID_VERSION), parse_version)?;
-    let min_version = info.find("minVersion").map(|min| {
+    let min_version = info.get("minVersion").map(|min| {
         min.as_str()
             .map_or_else(|| refuse(INVALID_VERSION), parse_version)
     });
@@ -838,7 +824,7 @@ fn check_required_extensions(root: &Json) -> Result<()> {
                     | "EXT_mesh_gpu_instancing"
             )
     };
-    for extension in root.get("extensionsRequired").elements() {
+    for extension in root["extensionsRequired"].elements() {
         let Some(name) = extension.as_str() else {
             return invalid();
         };
@@ -873,15 +859,13 @@ fn read_accessor(object: Object) -> Result<Accessor> {
             return invalid();
         }
     }
-    let sparse = object.0.get("sparse");
+    let sparse = &object.0["sparse"];
     let sparse = if sparse.is_object() {
         Some(read_sparse(Object(sparse))?)
     } else {
         None
     };
-    let view = object
-        .0
-        .get("bufferView")
+    let view = object.0["bufferView"]
         .as_u64()
         .map(checked_index)
         .transpose()?;
@@ -934,7 +918,7 @@ fn read_buffers(
     for (index, element) in elements.iter().enumerate() {
         let object = Object::of(element)?;
         object.required("byteLength", Json::as_u64)?;
-        buffers.push(match element.get("uri").as_str() {
+        buffers.push(match element["uri"].as_str() {
             Some(uri) => load_uri(uri, directory)?.unwrap_or_default(),
             None if index == 0 => glb_buffer.take().map_or_else(invalid, Ok)?,
             None => return invalid(),
@@ -944,8 +928,8 @@ fn read_buffers(
 }
 
 fn read_image(object: Object, directory: &Path) -> Result<ImageSource> {
-    let view = object.0.get("bufferView");
-    if let Some(uri) = object.0.get("uri").as_str() {
+    let view = &object.0["bufferView"];
+    if let Some(uri) = object.0["uri"].as_str() {
         if object.0.contains("bufferView") {
             return invalid();
         }
@@ -954,7 +938,7 @@ fn read_image(object: Object, directory: &Path) -> Result<ImageSource> {
     let Some(view) = view.as_u64() else {
         return invalid();
     };
-    if !object.0.get("mimeType").is_string() {
+    if !object.0["mimeType"].is_string() {
         return invalid();
     }
     Ok(ImageSource::View(checked_index(view)?))
@@ -972,7 +956,7 @@ fn read_texture_info(
         .map(|key| info.number(key))
         .transpose()?
         .flatten();
-    let transform = info.0.get("extensions").get("KHR_texture_transform");
+    let transform = &info.0["extensions"]["KHR_texture_transform"];
     Ok(Some(TextureInfo {
         texture: info.required_index("index")?,
         uv_set: info.index("texCoord")?.unwrap_or(0),
@@ -986,7 +970,7 @@ fn read_material(object: Object) -> Result<GltfMaterial> {
     let pbr = Object(
         object
             .0
-            .find("pbrMetallicRoughness")
+            .get("pbrMetallicRoughness")
             .filter(|pbr| pbr.is_object())
             .unwrap_or(&none),
     );
@@ -1002,7 +986,7 @@ fn read_material(object: Object) -> Result<GltfMaterial> {
     let extensions = Object(
         object
             .0
-            .find("extensions")
+            .get("extensions")
             .filter(|value| value.is_object())
             .unwrap_or(&none),
     );
@@ -1098,10 +1082,8 @@ fn read_primitive(object: Object) -> Result<Primitive> {
         return invalid();
     }
     Ok(Primitive {
-        attributes: read_attributes(object.0.get("attributes"))?,
-        targets: object
-            .0
-            .get("targets")
+        attributes: read_attributes(&object.0["attributes"])?,
+        targets: object.0["targets"]
             .elements()
             .iter()
             .map(read_attributes)
@@ -1129,9 +1111,7 @@ fn read_mesh(object: Object) -> Result<Mesh> {
 
 /// Splits a matrix as fastgltf does.
 fn decompose(columns: [f32; 16]) -> Transform {
-    let mut matrix = Mat4::from_columns(&columns)
-        .0
-        .map(plana_core::math::Vec4::to_array);
+    let mut matrix = Mat4::from_cols_array(&columns).to_cols_array_2d();
     let translation = [matrix[3][0], matrix[3][1], matrix[3][2]];
     let length = |c: [f32; 4]| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2] + c[3] * c[3]).sqrt();
     let scale = [length(matrix[0]), length(matrix[1]), length(matrix[2])];

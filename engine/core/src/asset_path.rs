@@ -137,6 +137,10 @@ impl<K: PathKind> AssetPath<K> {
     pub fn is_set(&self) -> bool {
         !self.path.is_empty()
     }
+    /// `None` when none is set.
+    pub fn to_option(&self) -> Option<Self> {
+        self.is_set().then(|| self.clone())
+    }
 }
 
 impl<K: PathKind> FieldValue for AssetPath<K> {
@@ -178,6 +182,11 @@ impl<K> PartialEq for AssetPath<K> {
     }
 }
 impl<K> Eq for AssetPath<K> {}
+impl<K> fmt::Display for AssetPath<K> {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.path)
+    }
+}
 impl<K> fmt::Debug for AssetPath<K> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:?}", self.path)

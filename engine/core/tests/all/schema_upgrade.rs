@@ -10,11 +10,11 @@ use crate::parse;
 
 const STEPS: [SchemaUpgradeStep; 2] = [
     |root| {
-        let Some(name) = root.find("Name").cloned() else {
+        let Some(name) = root.get("Name").cloned() else {
             bail!("Name: missing")
         };
         root.set("Title", name);
-        root.erase("Name");
+        root.remove("Name");
         Ok(())
     },
     |root| {

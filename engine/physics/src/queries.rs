@@ -13,7 +13,7 @@ use rapier3d_f64::prelude::{
 };
 
 use crate::components::BodyMotionKind;
-use crate::convert::{point, pose, position_of, vec3_of, vector};
+use crate::convert::{point, pose, position_of, vector};
 use crate::layers::LayerMask;
 use crate::physics_world::PhysicsWorld;
 use crate::shapes::append_triangles;
@@ -64,7 +64,7 @@ impl Default for Raycast<'_> {
     fn default() -> Self {
         Self {
             origin: WorldPosition::default(),
-            direction: -Vec3::UP,
+            direction: Vec3::NEG_Y,
             max_distance_m: 1000.0,
             filter: PhysicsQueryFilter::default(),
         }
@@ -82,7 +82,7 @@ impl<'a> Raycast<'a> {
         let offset = to.offset_from(from);
         Self {
             origin: from,
-            direction: offset.to_f32(),
+            direction: offset.as_vec3(),
             max_distance_m: offset.length() - stop_short_m,
             filter,
         }
@@ -160,8 +160,8 @@ pub struct OverlapHit {
 pub struct NavigationGeometry {
     /// On a coarse grid, so that it stays the same when bodies come and go.
     pub origin: WorldPosition,
-    /// Three corners each, from the origin.
-    pub triangles: Vec<Vec3>,
+    /// Their corners, from the origin.
+    pub triangles: Vec<[Vec3; 3]>,
 }
 const NAVIGATION_ORIGIN_GRID_M: f64 = 1024.0;
 
@@ -186,10 +186,12 @@ struct Found {
 impl<'w> Physics<'w> {
     /// Outside systems. `None` for a world without physics.
     pub fn of(world: &'w World) -> Option<Self> {
-        Some(Self {
-            entities: world.entities(),
-            physics: world.service::<PhysicsWorld>()?.into(),
-        })
+        Some(Self::new(world.entities(), world.service()?))
+    }
+
+    pub(crate) fn new(entities: &'w Entities, physics: &'w PhysicsWorld) -> Self {
+        let physics = physics.into();
+        Self { entities, physics }
     }
 
     /// For what an entity's own body answers: its velocity, its limbs.
@@ -199,7 +201,10 @@ impl<'w> Physics<'w> {
 
     fn finds(&self, filter: &PhysicsQueryFilter, collider: &Collider) -> bool {
         let layers = LayerMask(collider.collision_groups().memberships.bits());
-        if !filter.layers.overlaps(layers) || (collider.is_sensor() && !filter.include_sensors) {
+        if !collider.is_enabled()
+            || !filter.layers.overlaps(layers)
+            || (collider.is_sensor() && !filter.include_sensors)
+        {
             return false;
         }
         let body = collider
@@ -224,6 +229,27 @@ impl<'w> Physics<'w> {
         let finds = |_: ColliderHandle, collider: &Collider| self.finds(filter, collider);
         let filter = rapier3d_f64::prelude::QueryFilter::new().predicate(&finds);
         ask(self.physics.rapier().query_pipeline_with_filter(filter))
+    }
+
+    /// The moving bodies that a sensor touches, in order.
+    pub(crate) fn find_inside(&self, sensor: EntityId, layers: LayerMask) -> Vec<EntityId> {
+        let Some(sensor) = (self.physics.collider_of(sensor)).filter(|found| found.is_sensor())
+        else {
+            return Vec::new();
+        };
+        let filter = PhysicsQueryFilter {
+            layers,
+            motions: MotionMask::KINEMATIC_AND_DYNAMIC,
+            ..PhysicsQueryFilter::default()
+        };
+        let mut inside: Vec<_> = self.with_pipeline(&filter, |bodies| {
+            (bodies.intersect_shape(*sensor.position(), sensor.shape()))
+                .map(|(_, collider)| Tag::of(collider).entity)
+                .collect()
+        });
+        inside.sort_unstable();
+        inside.dedup();
+        inside
     }
 
     fn found(&self, collider: &Collider) -> Found {
@@ -280,7 +306,7 @@ impl<'w> Physics<'w> {
         RaycastHit {
             entity: found.entity,
             position: position_of(ray.point_at(distance_m)),
-            normal: vec3_of(normal),
+            normal: normal.as_vec3(),
             distance_m,
             surface: found.surface,
             layer: found.layer,
@@ -344,7 +370,7 @@ impl<'w> Physics<'w> {
             entity: found.entity,
             center: position_of(sweep.start.translation + sweep.way * fraction),
             contact_point: position_of(point),
-            normal: vec3_of(normal.try_normalize().unwrap_or(Vector::Y)),
+            normal: normal.try_normalize().unwrap_or(Vector::Y).as_vec3(),
             fraction,
             surface: found.surface,
             layer: found.layer,
@@ -371,7 +397,7 @@ impl<'w> Physics<'w> {
                 Some(OverlapHit {
                     entity: found.entity,
                     contact_point: position_of(pose.transform_point(contact.point1)),
-                    penetration_normal: vec3_of(pose.rotation * contact.normal1),
+                    penetration_normal: (pose.rotation * contact.normal1).as_vec3(),
                     penetration_depth_m: -contact.dist as f32,
                     surface: found.surface,
                     layer: found.layer,

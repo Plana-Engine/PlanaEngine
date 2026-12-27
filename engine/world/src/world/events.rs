@@ -153,16 +153,24 @@ impl World {
         self.queue::<T>().map_or(&[], |queue| &queue.entries)
     }
 
-    pub fn send_request_json(&mut self, name: &str, fields: &Json) -> Result<()> {
+    fn push_json(&mut self, name: &str, is_message: bool, fields: &Json) -> Result<()> {
         let mut queues = self.events.iter_mut();
-        let Some(queue) = queues.find(|queue| !queue.is_message() && queue.info().name == name)
+        let Some(queue) =
+            queues.find(|queue| queue.is_message() == is_message && queue.info().name == name)
         else {
+            let kind = if is_message { "message" } else { "request" };
             return Err(Error::new(
                 ErrorCode::NotFound,
-                format!("Unknown request type '{name}'"),
+                format!("Unknown {kind} type '{name}'"),
             ));
         };
         queue.push_json(fields)
+    }
+    pub fn send_request_json(&mut self, name: &str, fields: &Json) -> Result<()> {
+        self.push_json(name, false, fields)
+    }
+    pub fn write_message_json(&mut self, name: &str, fields: &Json) -> Result<()> {
+        self.push_json(name, true, fields)
     }
     pub fn messages_to_json(&self, name: &str) -> Result<Json> {
         let queue = self.find_queue(name, true);

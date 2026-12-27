@@ -1,7 +1,7 @@
 # Third Person Sample
 
 마네킹 캐릭터로 걷고 달리고 점프하는 3인칭 샘플입니다.
-실행기에서 `[1] 씬 열기` > `third_person_sample`을 고르면 `plana_third_person_sample.exe`로 열립니다.
+실행기에서 `[1] 씬 열기` > `third_person_sample`을 고르면 Editor로 열리고, `cargo build` 뒤에 `target\debug\plana --game third_person_sample`를 실행하면 바로 플레이합니다.
 
 ## 조작법
 
@@ -20,8 +20,8 @@
 레벨에 `PlayerStart`가 4개 있어 네 명까지 함께 할 수 있습니다.
 
 ```
-plana_third_person_sample.exe --window --host 7777
-plana_third_person_sample.exe --window --join 192.168.0.5:7777
+target\debug\plana --game third_person_sample --host 7777
+target\debug\plana --game third_person_sample --join 192.168.0.5:7777
 ```
 
 - 한 PC에서 창 두 개로 해 볼 때는 접속하는 쪽에 `--join localhost:7777 --player friend`처럼 다른 이름을 줍니다.
@@ -38,13 +38,13 @@ plana_third_person_sample.exe --window --join 192.168.0.5:7777
   Foot IK(발 디딤 IK)가 계단과 경사면에 발을 맞추는지 보는 곳입니다.
 - 오른쪽: 밀 수 있는 상자 3개.
 
-턱·낙하대·50도 경사로처럼 이동 테스트만 쓰는 지형은 레벨에 없고, 테스트가 `tests/support/ThirdPersonMovementStations.h`로 직접 만듭니다.
+턱·낙하대·50도 경사로처럼 이동 테스트만 쓰는 지형은 레벨에 없고, 테스트가 `tests/all/course.rs`로 직접 만듭니다.
 
 ## 구성
 
 - 이동·카메라·애니메이션은 엔진 기능입니다: `CharacterController`, `ThirdPersonCamera`, `AnimationGraphPlayer`(`content/animation_graphs/`).
 - 캐릭터는 표준 마네킹 `content/models/ual_mannequin`(Quaternius Universal Animation Library, CC0)이고, 표준 애니메이션 뼈대 `mpfb2_human`의 클립을 휴머노이드 리타깃으로 재생합니다(ARCHITECTURE "표준 휴머노이드").
-- 게임 모듈(`ThirdPersonSampleModule`)은 참가한 플레이어에게 캐릭터를 주고, 입력을 캐릭터 이동으로 옮기고, 떨어진 캐릭터를 다시 만드는 일만 합니다.
+- 게임 모듈(`ThirdPersonSample`)은 참가한 플레이어에게 캐릭터를 주고, 입력을 캐릭터 이동으로 옮기고, 떨어진 캐릭터를 다시 만드는 일만 합니다.
 - 플레이어 마네킹은 프리팹 `games/third_person_sample/content/prefabs/player_mannequin.prefab.json`입니다(이동·애니메이션·발 IK 컴포넌트 값이 모두 여기에 있음).
   씬에는 프리팹 경로와 놓인 위치만 적혀 있으므로, 캐릭터 설정을 바꿀 때는 프리팹 파일을 고칩니다.
 - 씬은 `games/third_person_sample/content/scenes/third_person_sample.scene.json`이며, Editor나 AI가 부르는 에디터 명령으로 고칩니다.

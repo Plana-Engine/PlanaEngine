@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when the current branch conflicts with another open pull request (scripts/check/pre_pr_check.ps1, step
+"""Fails when the current branch conflicts with another open pull request (scripts/check/pre_pr_check.py, step
 open-prs).
 
 Two pull requests that each merge cleanly into main can still conflict with each other; the merge queue then drops the

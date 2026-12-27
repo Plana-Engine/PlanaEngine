@@ -1,8 +1,10 @@
 //! Runs the same operations as the C++ engine in `cpp/oracle.cpp` and writes what came out, one line per operation:
 //! `plana_compare types <module> <out>` and
-//! `plana_compare run <module> <game content> <operations> <out> <engine content>`.
+//! `plana_compare run <module> <game content> <operations> <out> <engine content>`; more in `modules.rs`.
 
 mod game_components;
+mod modules;
+mod ported;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
@@ -19,7 +21,8 @@ use plana_core::logging as log;
 use plana_core::math::{Vec3, WorldPosition};
 use plana_core::reflect::{FieldDecider, FieldFilter, FieldInfo, Reflect, TypeInfo};
 use plana_core::uuid::Uuid;
-use plana_platform::{file_system::FileSystem, files::Files};
+use plana_platform::file_system::{Access, FileSystem};
+use plana_platform::files::{Files, MemoryFiles};
 use plana_world::components::{Camera, ChildOf, DepthOfField, Projection, Transform, Visibility};
 use plana_world::entity::EntityId;
 use plana_world::prefab::authoring::{self, PrefabFileChange};
@@ -98,10 +101,18 @@ fn patched<T: Reflect>(fields: &Json) -> T {
     value
 }
 
+/// "world" has only the types of that module, "ported" those of every module that is ported, a game also its own.
+fn register(world: &mut World, module: &str, files: &Rc<dyn Files>) {
+    if module != "world" {
+        ported::register(world, files, module);
+    }
+    game_components::register(world, module);
+}
+
 impl Driver {
     fn new(module: &'static str, files: Rc<dyn Files>) -> Self {
         let mut world = World::new(1);
-        game_components::register(&mut world, module);
+        register(&mut world, module, &files);
         world.prefabs.files = Some(files.clone());
         Self {
             files,
@@ -173,22 +184,22 @@ impl Driver {
 
     fn spawn_options(&self, op: &Json) -> SpawnOptions {
         let mut options = SpawnOptions::at(WorldPosition::new(
-            op.get("x").as_f64().unwrap_or(0.0),
+            op["x"].as_f64().unwrap_or(0.0),
             0.0,
             0.0,
         ));
         options.name = op.str_or("name", "").to_owned();
-        options.scale = op.get("scale").as_f32().map(Vec3::splat);
+        options.scale = op["scale"].as_f32().map(Vec3::splat);
         if op.contains("parent") {
-            options.parent = self.world.entities().make_ref(self.at(op.get("parent")));
+            options.parent = self.world.entities().make_ref(self.at(&op["parent"]));
         }
         options
     }
 
     fn run(&mut self, mut op: Json) -> Json {
         self.fill(&mut op);
-        let entity = self.at(op.get("e"));
-        let alive = self.alive(op.get("e"));
+        let entity = self.at(&op["e"]);
+        let alive = self.alive(&op["e"]);
         let files = self.files.clone();
         let world = &mut self.world;
         let ok = Json::from("ok");
@@ -207,10 +218,10 @@ impl Driver {
                 }
                 ok
             }
-            "patch" => done(world.patch_components_json(entity, op.get("components"), filter(&op))),
-            "check" => done(world.check_components_json(alive, op.get("components"), filter(&op))),
-            "remove" => done(world.remove_components_by_name(entity, &texts(op.get("names")))),
-            "restore_engine" => done(world.restore_engine_state_json(entity, op.get("components"))),
+            "patch" => done(world.patch_components_json(entity, &op["components"], filter(&op))),
+            "check" => done(world.check_components_json(alive, &op["components"], filter(&op))),
+            "remove" => done(world.remove_components_by_name(entity, &texts(&op["names"]))),
+            "restore_engine" => done(world.restore_engine_state_json(entity, &op["components"])),
             "sync" => {
                 world.sync_transforms();
                 ok
@@ -224,7 +235,7 @@ impl Driver {
                 ok
             }
             "cmd_insert" => {
-                let (commands, fields) = (world.commands(), op.get("value"));
+                let (commands, fields) = (world.commands(), &op["value"]);
                 match op.str_or("type", "") {
                     "Transform" => commands.insert(entity, patched::<Transform>(fields)),
                     "ChildOf" => commands.insert(entity, patched::<ChildOf>(fields)),
@@ -262,22 +273,22 @@ impl Driver {
                 world.apply_commands();
                 ok
             }
-            "load_scene" => done(scene::load_scene(world, op.get("scene"))),
+            "load_scene" => done(scene::load_scene(world, &op["scene"])),
             "load_scene_with_edits" => {
                 let kept = &self.kept;
                 let after = |world: &mut World| authoring::apply_instance_edits(world, kept);
-                done(scene::load_scene_with(world, op.get("scene"), &after))
+                done(scene::load_scene_with(world, &op["scene"], &after))
             }
             "load_scene_file" => done(scene::load_scene_file(world, &*files, op.str_or("path", ""))),
-            "hot_reload" => done(scene::hot_reload_scene(world, op.get("scene"), op.find("previous"))),
+            "hot_reload" => done(scene::hot_reload_scene(world, &op["scene"], op.get("previous"))),
             "scene" => scene::scene_to_json(world),
             "file_form" => {
-                let mut document = op.get("scene").clone();
+                let mut document = op["scene"].clone();
                 scene::to_file_form(world, &mut document, op.str_or("prefix", ""));
                 document
             }
             "resolve_names" => {
-                let mut document = op.get("scene").clone();
+                let mut document = op["scene"].clone();
                 value(scene::resolve_file_names(world, &mut document, op.str_or("prefix", "")).map(|()| document))
             }
             "dump" => self.dump(filter(&op)),
@@ -294,11 +305,11 @@ impl Driver {
                 None => "none".into(),
             },
             "write_file" => {
-                let text = op.find("text").and_then(Json::as_str).map(str::to_owned);
-                let text = text.unwrap_or_else(|| op.get("json").to_canonical_text());
+                let text = op.get("text").and_then(Json::as_str).map(str::to_owned);
+                let text = text.unwrap_or_else(|| op["json"].to_canonical_text());
                 done(files.write(op.str_or("path", ""), &text))
             }
-            "prefab_reload" => done(world.reload_prefab(&path(&op), op.get("json")).map(|_| ())),
+            "prefab_reload" => done(world.reload_prefab(&path(&op), &op["json"]).map(|_| ())),
             "read_prefab" => value(PrefabTemplate::read_file(world, &*files, &path(&op)).map(|template| {
                 let entities: Vec<_> = template
                     .entities
@@ -311,7 +322,7 @@ impl Driver {
                     })
                     .collect();
                 let bases: Vec<_> = template.bases.iter().map(|base| base.as_str().to_owned()).collect();
-                json_object! { "entities": entities, "bases": bases, "module": &template.required_game_module }
+                json_object! { "entities": entities, "bases": bases, "module": template.required_game_module.as_deref().unwrap_or_default() }
             })),
             "make_prefab_file" => {
                 let make = || -> Result<Json> {
@@ -322,10 +333,10 @@ impl Driver {
                 };
                 value(make())
             }
-            "check_variants" => done(check_variants(world, &*files, &path(&op), op.get("json"))),
+            "check_variants" => done(check_variants(world, &*files, &path(&op), &op["json"])),
             "members" => uuids(world.prefab_instance_members(entity)),
             "descendants" => {
-                let roots = self.many(op.get("roots"));
+                let roots = self.many(&op["roots"]);
                 self.uuids(&self.world.with_descendants(&roots))
             }
             "unique_name" => world.make_unique_name(op.str_or("name", "")).into(),
@@ -334,20 +345,20 @@ impl Driver {
             }
             "rules" => rule_errors(world.check_all_rules()),
             "recheck" => rule_errors(world.recheck_rules()),
-            "rule_errors" => rule_errors(world.check_rules_after(alive, op.get("components"), &texts(op.get("names")))),
+            "rule_errors" => rule_errors(world.check_rules_after(alive, &op["components"], &texts(&op["names"]))),
             "build_prefab" => value(authoring::build_prefab_from_entities(world, entity)),
-            "copy" => value(authoring::copy_entities(&self.world, &self.many(op.get("roots"))).inspect(|copied| {
+            "copy" => value(authoring::copy_entities(&self.world, &self.many(&op["roots"])).inspect(|copied| {
                 self.clip = copied.clone();
             })),
             "set_clip" => {
-                self.clip = op.get("clip").clone();
+                self.clip = op["clip"].clone();
                 ok
             }
             name @ ("paste" | "duplicate") => {
                 let made = if name == "paste" {
                     authoring::paste_entities(&mut self.world, &self.clip, alive)
                 } else {
-                    let roots = self.many(op.get("roots"));
+                    let roots = self.many(&op["roots"]);
                     authoring::duplicate_entities(&mut self.world, &roots)
                 };
                 value(made.map(|made| json_object! { "roots": self.uuids(&made.roots), "all": self.uuids(&made.all) }))
@@ -361,13 +372,13 @@ impl Driver {
             "part_stays" => done(authoring::check_part_stays_in_instance(
                 world,
                 entity,
-                op.get("components"),
-                &texts(op.get("names")),
+                &op["components"],
+                &texts(&op["names"]),
             )),
-            "parts_can_go" => done(authoring::check_parts_can_go(&self.world, &self.many(op.get("roots")))),
+            "parts_can_go" => done(authoring::check_parts_can_go(&self.world, &self.many(&op["roots"]))),
             "moved_links" => {
-                let pair = |pair: &Json| (self.uuid(self.at(pair.at(0))), self.uuid(self.at(pair.at(1))));
-                let moved: BTreeMap<_, _> = op.get("moved").elements().iter().map(pair).collect();
+                let pair = |pair: &Json| (self.uuid(self.at(&pair[0])), self.uuid(self.at(&pair[1])));
+                let moved: BTreeMap<_, _> = op["moved"].elements().iter().map(pair).collect();
                 let entry = |(entity, components)| {
                     json_object! { "e": self.uuid(entity).to_string(), "components": components }
                 };
@@ -381,7 +392,7 @@ impl Driver {
             }
             "rec_fields" => {
                 if world.entities().is_alive(entity) {
-                    let names = texts(op.get("names"));
+                    let names = texts(&op["names"]);
                     let names: Vec<_> = names.iter().map(String::as_str).collect();
                     self.edits.record_fields(world, entity, op.str_or("component", ""), &names);
                 }
@@ -413,9 +424,9 @@ impl Driver {
             }
             "edits_forget" => {
                 let mut saved = World::new(1);
-                game_components::register(&mut saved, self.module);
+                register(&mut saved, self.module, &files);
                 saved.prefabs.files = Some(files);
-                let loaded = scene::load_scene(&mut saved, op.get("scene"));
+                let loaded = scene::load_scene(&mut saved, &op["scene"]);
                 if loaded.is_ok() {
                     self.edits.forget_unchanged(&saved, self.uuid(entity));
                 }
@@ -423,14 +434,14 @@ impl Driver {
             }
             "edits" => self.edits.to_json(),
             "edits_inspect" => self.edits.inspect(),
-            "edits_from" => done(SceneEditSet::from_json(op.get("json")).map(|edits| self.edits = edits)),
+            "edits_from" => done(SceneEditSet::from_json(&op["json"]).map(|edits| self.edits = edits)),
             "edits_apply" => {
-                let mut document = op.find("scene").cloned().unwrap_or_else(|| scene::scene_to_json(world));
+                let mut document = op.get("scene").cloned().unwrap_or_else(|| scene::scene_to_json(world));
                 let skipped = self.edits.apply_to(&mut document);
                 json_object! { "scene": document, "skipped": uuids(skipped) }
             }
             "edits_put" => {
-                let put = authoring::put_edits_into_scene(world, &*files, op.get("scene").clone(), self.edits.clone());
+                let put = authoring::put_edits_into_scene(world, &*files, op["scene"].clone(), self.edits.clone());
                 self.kept = put.instance_edits;
                 json_object! { "scene": put.scene, "skipped": uuids(put.skipped), "instance": self.kept.to_json() }
             }
@@ -453,7 +464,7 @@ impl Driver {
                     }
                 }))
             }
-            "request" => done(world.send_request_json(op.str_or("type", ""), op.get("fields"))),
+            "request" => done(world.send_request_json(op.str_or("type", ""), &op["fields"])),
             "waiting" => world.waiting_requests_to_json(),
             "end_tick" => Json::Array(
                 world
@@ -485,8 +496,7 @@ fn field_to_json(field: &FieldInfo, elements: &mut BTreeMap<String, Json>) -> Js
         "key": field.key, "description": field.description, "kind": format!("{:?}", field.kind),
         "element_kind": format!("{:?}", field.element_kind), "flags": bits,
         "enum": Json::Array(field.enum_names.iter().map(|&name| name.into()).collect()), "step": field.step,
-        "allowed": Json::Array(field.allowed_strings.iter().map(|&text| text.into()).collect()),
-        "min": field.minimum.map_or(Json::Null, Json::from), "max": field.maximum.map_or(Json::Null, Json::from),
+        "min": field.minimum, "max": field.maximum,
         "slider_min": field.slider.map_or(Json::Null, |slider| slider.0.into()),
         "slider_max": field.slider.map_or(Json::Null, |slider| slider.1.into()),
         "when_set": field.value_when_set.clone().unwrap_or(Json::Null), "schema": field.json_schema(),
@@ -517,7 +527,8 @@ fn type_to_json(info: &TypeInfo, elements: &mut BTreeMap<String, Json>) -> Json 
 }
 fn write_types(module: &str, out: &str) {
     let mut world = World::new(1);
-    game_components::register(&mut world, module);
+    let files: Rc<dyn Files> = Rc::new(MemoryFiles::default());
+    register(&mut world, module, &files);
     let mut elements = BTreeMap::new();
     let mut types = Json::array();
     for info in world.component_types() {
@@ -553,6 +564,7 @@ fn main() {
         .collect();
     let (module, game, operations, out, engine) = match arguments[..] {
         ["types", module, out] => return write_types(module, out),
+        ["modules", game, commands, out] => return modules::run(game, commands, out),
         ["run", module, game, operations, out, engine] => (module, game, operations, out, engine),
         _ => panic!("see the top of this file for the arguments"),
     };
@@ -561,8 +573,8 @@ fn main() {
     let lines = BufReader::new(File::open(operations).expect("the operations can be read")).lines();
     for (case, line) in lines.enumerate() {
         let mut folders = FileSystem::default();
-        folders.mount_folder("game", Path::new(game), 0, true);
-        folders.mount_folder("engine", Path::new(engine), 0, true);
+        folders.mount_folder("game", Path::new(game), 0, Access::ReadWrite);
+        folders.mount_folder("engine", Path::new(engine), 0, Access::ReadWrite);
         Uuid::repeat_random();
         let mut driver = Driver::new(module, Rc::new(folders));
         let operations =

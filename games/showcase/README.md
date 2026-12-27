@@ -2,9 +2,9 @@
 
 엔진 기능을 기능별 레벨로 보여 주는 프로젝트입니다.
 레벨 하나가 씬 하나이고, 런처나 에디터에서 고른 레벨이 바로 열립니다.
-지금 있는 레벨은 UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
+지금 있는 레벨은 UI, 재질, 날씨, 연기, 폭발, 모닥불, 마법, 물, 카툰 렌더링이고, 새 기능의 예제는 새 게임 프로젝트가 아니라 이 프로젝트의 레벨로 넣습니다.
 장르 예제(`first_person_sample`, `third_person_sample`, `horror_sample`)는 조작과 규칙이 서로 달라 따로 둡니다.
-실행기에서 `[1] 씬 열기` > `showcase`를 고르면 `plana_showcase.exe`로 열립니다.
+실행기에서 `[1] 씬 열기` > `showcase`를 고르면 Editor로 열리고, `cargo build` 뒤에 `target\debug\plana --game showcase`를 실행하면 바로 플레이합니다.
 
 ## 레벨 넣기
 
@@ -14,7 +14,7 @@
    한 레벨에 씬이 더 있으면(`smoke`의 밤처럼) `scenes/<이름>/`에 두고, `LevelVariants`에 적어 화면 왼쪽 아래 단추로 오갑니다.
 2. `games/showcase/content/localization/ko.json`에 런처가 보여 줄 제목 `level.<이름>`과 설명 `level.<이름>.note`를 넣습니다.
 3. 레벨을 끝내는 버튼이나 `CancelAction`에는 UI 동작 `showcase.quit`을 씁니다.
-4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고 `ShowcaseModule`에 등록합니다.
+4. 게임 코드가 필요하면 `src/<이름>_showcase/`에 기능마다 파일 하나로 두고, 그 파일의 `register_types`와 `add_systems`를 `src/lib.rs`의 `Showcase`가 부르게 합니다.
 5. 런처는 레벨마다 따로 보여 주고 따로 받습니다.
    레벨의 씬과 위 폴더의 코드가 부르는 파일을 따라가 그 레벨만 쓰는 파일을 가려내므로 적을 목록은 없습니다.
    확인은 `plana_cooker --list-level-files --input games/showcase`로 합니다.
@@ -42,6 +42,26 @@
   재질은 `custom_mask_texture`로 읽습니다.
 - 스캔과 하늘은 Poly Haven의 CC0이며 각 폴더의 `README.md`나 `LICENSE.txt`에 적혀 있습니다.
 
+## Toon Showcase
+
+캐릭터 한 명을 네 가지 빛(낮, 노을, 달밤, 역광)과 여섯 시점(전신, 상반신, 얼굴, 눈, 머리, 옷)으로 보여 줍니다.
+`감정`은 동공의 크기와 눈에 비친 빛으로 평온, 놀람, 울컥, 빛을 잃은 눈을 보여 줍니다.
+`자세`는 허리에 손, 편하게 서기, 제자리 걷기와 달리기를 바꿔 옷과 머리카락의 움직임을 보여 줍니다.
+`빛 돌리기`는 빛을 캐릭터 둘레로 돌려 얼굴 그림자가 넘어가는 모습을 보여 줍니다.
+
+- 왼쪽 목록에는 쿠킹한 휴머노이드 모델이 모두 나옵니다.
+  누르면 그 캐릭터가 같은 자세로 서고, 시점은 키에 맞춰집니다.
+  새 모델은 `games/showcase/content/models/`에 넣고 빌드하면 저절로 나옵니다.
+  엔진 콘텐츠로 쿠킹한 모델도 나옵니다.
+- 빛, 시점, 감정, 자세는 `prefabs/toon_showcase/camera.prefab.json`의 `ToonStage`에 있습니다.
+  한 줄을 더하고 `ko.json`에 `toon_light.<이름>`, `toon_view.<이름>`, `toon_mood.<이름>`, `toon_pose.<이름>`을 넣으면 단추가 생깁니다.
+  자세의 이름은 `animation_graphs/toon_2a7.animgraph.json`의 상태 이름입니다.
+- 캐릭터의 카툰 데이터(얼굴 그림자 맵, 제어 맵, 부위별 역할)는 모델 옆의 `.cook.json`에 있습니다.
+- 캐릭터는 NEFCO의 [2A-7/2ERO](https://booth.pm/ja/items/1197108)(CC BY 4.0)입니다.
+  같은 묶음의 의상 셋(코트, 차이나 드레스, 2ERO 전투복)을 넣었습니다.
+  모양과 색 텍스처는 원본 그대로 쓰고, 음영용 맵만 더했습니다.
+  이 레벨을 배포할 때 제작자 표기를 함께 넣습니다.
+
 ## Weather Showcase
 
 작업장 앞 거리에 날씨 하나를 놓고, 화면에서 고른 날씨로 바꿉니다.
@@ -58,7 +78,7 @@
   하늘빛, 비와 눈, 젖은 바닥, 웅덩이, 안개, 바람, 소리는 엔진이 알아서 따라 바꿉니다.
 - 게임 도중에 바꾸려면 `Weather`의 값을 바꿉니다.
   `ChangeSec` 동안 서서히 넘어갑니다.
-- 다른 prefab의 날씨로 통째로 바꾸는 코드는 `WeatherPicker`에 있습니다(`ReadPrefabRoot`).
+- 다른 prefab의 날씨로 통째로 바꾸는 코드는 `weather_picker.rs`에 있습니다(`World::read_prefab_root`).
 - 짧은 시간에 볼 수 있도록 `games/showcase/content/tuning/weather.json`에서 물이 고이고 눈이 쌓이는 시간을 줄였습니다.
 - 소품과 식물은 Poly Haven의 CC0이며 `games/showcase/content/models/LICENSE.txt`에 적혀 있습니다.
 
@@ -98,13 +118,14 @@
 ### 새 게임에 가져다 쓰기
 
 - 화면 파일 하나, `styles.json`의 그 화면 스타일, `ko.json`의 문자열, 그리고 화면이 읽는 게임 리소스 하나를 가져가면 됩니다.
-- 화면은 게임 리소스(`<이름>Resource`)의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
+- 화면은 게임 리소스의 필드를 `UiBind`로 읽고, 누른 것은 `UiAction`으로 게임에 알립니다.
   게임 코드는 노드 이름을 모르고, 화면은 규칙을 모릅니다.
-- `BagResource` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
+- 컴포넌트와 리소스의 이름이 같으면(`Bag`) 화면이 읽는 리소스를 그 파일의 `shown` 모듈에 둡니다.
+- `shown::Bag` 하나를 `poster_gear`, `minimal_bag`, `document_bag`이 함께 읽습니다.
   스타일을 바꾸는 일은 화면 파일만 바꾸는 일입니다.
 - 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.Builds`, `Scan.Hits`)를 `UiAnimation.ReplayTrigger`에 바인딩합니다.
   화면을 열 때 재생하지 않으려면 `Autoplay`를 끕니다.
-- 캐릭터의 능력치와 기술, 물건, 부품값, 일정는 모두 프리팹의 컴포넌트 값입니다.
+- 캐릭터의 능력치와 기술, 물건, 부품값, 일정은 모두 프리팹의 컴포넌트 값입니다.
 - 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.
 - 그래프에는 서 있는 상태와 `HeroGreeting.StateName`에 적은 인사 상태가 있어야 합니다.
 - 단추 그림은 `InputPrompt`가 고르므로 키보드와 패드 가운데 마지막에 쓴 쪽으로 바뀝니다.
@@ -147,6 +168,7 @@
 
 - `QuitAction`이 `showcase.quit`을 받아 게임을 끝냅니다.
 - `ViewCamera`가 카메라에 적어 둔 자리 사이를 옮겨 다닙니다: 재질과 날씨 레벨이 함께 씁니다.
+- `toon_showcase/ToonStage`가 카툰 레벨의 빛, 카메라, 화면을 맡습니다.
 - `LevelVariants`가 한 레벨의 씬(낮, 밤)을 고르는 단추를 띄우고 씬을 바꿉니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`games/showcase/content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
