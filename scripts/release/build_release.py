@@ -191,16 +191,15 @@ def describe_contents(manifest: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def list_changes(root: Path, previous_version: str) -> list[str]:
-    """The newest merged changes since a release, without the numbers of their pull requests."""
-    log = subprocess.run(
-        ["git", "log", f"--max-count={MAX_NEWS_LINES}", "--format=%s", f"v{previous_version}..HEAD"],
-        cwd=root,
-        check=True,
-        capture_output=True,
-        encoding="utf-8",
-    )
-    return [re.sub(r" \(#\d+\)$", "", subject) for subject in log.stdout.splitlines()]
+def git_lines(root: Path, *arguments: str) -> list[str]:
+    result = subprocess.run(["git", *arguments], cwd=root, check=True, capture_output=True, encoding="utf-8")
+    return result.stdout.splitlines()
+
+
+def list_changes(root: Path, released: str) -> list[str]:
+    """The newest merged changes since a released commit, without the numbers of their pull requests."""
+    subjects = git_lines(root, "log", f"--max-count={MAX_NEWS_LINES}", "--format=%s", f"{released}..HEAD")
+    return [re.sub(r" \(#\d+\)$", "", subject) for subject in subjects]
 
 
 def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict:
@@ -221,12 +220,14 @@ def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict
         raise ValueError(f"nothing to put in: {', '.join(empty)}. Build the engine first")
     notes = [note.strip() for note in arguments.notes.split(";") if note.strip()]
     if not notes and arguments.previous:
-        notes = list_changes(root, previous["version"])
+        # Releases up to 0.1.59 name no commit; their tag is on it.
+        notes = list_changes(root, previous.get("commit", f"v{previous['version']}"))
     launcher = arguments.output / LAUNCHER_FILE_NAME
     shutil.copyfile(arguments.launcher, launcher)
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "version": arguments.version,
+        "commit": git_lines(root, "rev-parse", "HEAD")[0],
         "release_date": datetime.date.today().isoformat(),
         "title": arguments.title or f"새 버전 {arguments.version}",
         "notes": notes,
