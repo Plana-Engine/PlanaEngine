@@ -24,7 +24,10 @@ tokio-util = { version = "0.7", features = ["rt"] }
 
 [dev-dependencies]
 plana_gameplay.workspace = true
+plana_navigation.workspace = true
+plana_physics.workspace = true
 tempfile.workspace = true
+third_person_sample = { path = "../../games/third_person_sample" }
 
 [lints]
 workspace = true

@@ -3,6 +3,7 @@
 
 mod changes;
 mod discard;
+mod placement;
 mod prefabs;
 
 use plana_asset::builtin_primitives::{

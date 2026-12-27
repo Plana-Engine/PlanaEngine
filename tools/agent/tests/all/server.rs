@@ -152,7 +152,7 @@ fn one_agent_can_hold_the_engine() {
             .get("result")
             .str_or("Executable", "")
             .to_ascii_lowercase();
-        assert!(!program.is_empty());
+        assert_ne!(program, "");
 
         let refused = Client::unknown(door).log_in(claim()).unwrap();
         assert_eq!(code_of(&refused), Some(-32002));
