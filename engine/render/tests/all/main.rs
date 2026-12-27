@@ -13,6 +13,7 @@ mod probe_gi;
 mod rays;
 mod reflections;
 mod sky;
+mod toon;
 mod ui;
 mod visualization_modes;
 mod world_effects;

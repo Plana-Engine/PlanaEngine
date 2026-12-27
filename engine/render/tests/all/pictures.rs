@@ -148,15 +148,10 @@ impl MadeMaterial {
         }
     }
 
-    pub fn solid_box(&self, center: WorldPosition, size: Vec3) -> SceneObject {
+    pub fn object(&self, mesh: BuiltinMesh, placement: Placement) -> SceneObject {
         let shape = ObjectShape::Builtin {
-            mesh: BuiltinMesh::Box,
+            mesh,
             checker: false,
-        };
-        let placement = Placement {
-            position: center,
-            scale: size,
-            ..Placement::default()
         };
         SceneObject {
             material: Some(StringId::new(&self.key)),
@@ -164,6 +159,26 @@ impl MadeMaterial {
             ..SceneObject::new(0, shape, placement)
         }
     }
+
+    pub fn solid_box(&self, center: WorldPosition, size: Vec3) -> SceneObject {
+        let placement = Placement {
+            position: center,
+            scale: size,
+            ..Placement::default()
+        };
+        self.object(BuiltinMesh::Box, placement)
+    }
+}
+
+pub fn mean_difference(a: &Picture, b: &Picture) -> f64 {
+    let bytes = a.rgba8.iter().zip(&b.rgba8);
+    let sum: f64 = bytes.map(|(a, b)| f64::from(a.abs_diff(*b))).sum();
+    sum / (255.0 * a.rgba8.len() as f64)
+}
+
+pub fn pixel(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
+    let at = ((y * picture.width + x) * 4) as usize;
+    picture.rgba8[at..at + 4].try_into().unwrap()
 }
 
 /// The mean brightness of a part of the picture, from 0 to 1 as it is stored.

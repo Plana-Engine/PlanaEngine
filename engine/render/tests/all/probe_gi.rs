@@ -27,7 +27,9 @@ use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality, SkyAtmos
 use plana_render::{Picture, Renderer};
 
 use crate::is_near;
-use crate::pictures::{assert_no_complaints, engine_assets, logged_with, open_renderer};
+use crate::pictures::{
+    assert_no_complaints, engine_assets, logged_with, mean_difference, open_renderer,
+};
 
 const SIZE: (u32, u32) = (160, 120);
 const FRAMES_TO_SETTLE: u32 = 90;
@@ -181,12 +183,6 @@ fn mean_luma(picture: &Picture) -> f64 {
     let pixels = picture.rgba8.chunks(4);
     let count = pixels.len() as f64;
     pixels.map(luma).sum::<f64>() / (255.0 * count)
-}
-
-fn mean_difference(a: &Picture, b: &Picture) -> f64 {
-    let bytes = a.rgba8.iter().zip(&b.rgba8);
-    let sum: f64 = bytes.map(|(a, b)| f64::from(a.abs_diff(*b))).sum();
-    sum / (255.0 * a.rgba8.len() as f64)
 }
 
 struct Rooms {
