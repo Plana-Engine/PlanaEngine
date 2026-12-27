@@ -96,6 +96,8 @@ fn probe_breaks_the_heap() {
             block.sub(16).write_bytes(b'A', 16);
             System.dealloc(block, layout);
         }
+        // The callstack names this function only when the call above is not its last.
+        black_box(&layout);
         return;
     }
     // glibc takes its lock only once a second thread runs, which the test program's main thread makes sure of.

@@ -5,13 +5,9 @@ add_executable(plana_test_fake_acp_agent support/FakeAcpAgent.cpp)
 target_link_libraries(plana_test_fake_acp_agent PRIVATE plana::compiler_options plana::core)
 plana_enable_exceptions(plana_test_fake_acp_agent)
 
-add_executable(plana_test_crash_probe support/CrashProbe.cpp)
-target_link_libraries(plana_test_crash_probe PRIVATE plana::compiler_options plana::core plana::platform)
-plana_enable_exceptions(plana_test_crash_probe)
 if(MSVC)
-    # An incremental link of these small programs fails with LNK1235 after a pull that changed much of plana_core.
+    # An incremental link of this small program fails with LNK1235 after a pull that changed much of plana_core.
     target_link_options(plana_test_fake_acp_agent PRIVATE /INCREMENTAL:NO)
-    target_link_options(plana_test_crash_probe PRIVATE /INCREMENTAL:NO)
 endif()
 
 # The test sources compile in an object library and plana_tests only links them. plana_tests waits for the helper
@@ -47,7 +43,6 @@ function(plana_configure_test_sources TARGET)
             PLANA_TEST_SYSTEM_ORDER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/system_order"
             PLANA_TEST_MOTION_VARIANT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/games/third_person_sample/motion_variants"
             PLANA_TEST_FAKE_ACP_AGENT_PATH="$<TARGET_FILE:plana_test_fake_acp_agent>"
-            PLANA_TEST_CRASH_PROBE_PATH="$<TARGET_FILE:plana_test_crash_probe>"
             PLANA_TEST_CLI_PATH="$<TARGET_FILE:plana_cli>"
             PLANA_TEST_CMAKE_COMMAND="${CMAKE_COMMAND}"
             PLANA_TEST_CMAKE_GENERATOR="${CMAKE_GENERATOR}"
@@ -104,7 +99,7 @@ plana_add_windows_exe_resources(plana_tests)
 plana_record_build(plana_tests plana_tests)
 plana_link_while_running(plana_tests)
 
-add_dependencies(plana_tests plana_test_fake_acp_agent plana_test_crash_probe plana_cli)
+add_dependencies(plana_tests plana_test_fake_acp_agent plana_cli)
 
 if(TARGET plana_cook_default_assets)
     add_dependencies(plana_tests plana_cook_default_assets)
