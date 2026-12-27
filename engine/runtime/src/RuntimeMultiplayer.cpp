@@ -117,8 +117,8 @@ net::NetSessionConfig Runtime::Impl::MakeNetSessionConfig(u32 MaxPlayers) const 
     };
 }
 
-std::vector<core::PersonId> Runtime::Impl::ListPeopleHere() const {
-    return {LocalPersons.begin(), LocalPersons.begin() + LocalPlayerCount};
+std::span<const core::PersonId> Runtime::Impl::ListPeopleHere() const {
+    return std::span(LocalPersons).first(LocalPlayerCount);
 }
 
 core::Result<void> Runtime::Impl::CheckMultiplayerCanStart() const {
@@ -150,8 +150,11 @@ core::Result<void> Runtime::HostGameOver(std::unique_ptr<net::INetTransport> Tra
     if (core::Result<void> Free = Self->CheckMultiplayerCanStart(); !Free) {
         return Free;
     }
-    Self->Multiplayer.Session =
-        net::NetSession::Host(std::move(Transport), Self->MakeNetSessionConfig(MaxPlayers), Self->ListPeopleHere());
+    Self->Multiplayer.Session = net::NetSession::Host(
+        std::move(Transport),
+        Self->MakeNetSessionConfig(MaxPlayers),
+        std::ranges::to<std::vector>(Self->ListPeopleHere())
+    );
     if (const std::string Scene = GetLoadedScenePath(); !Scene.empty()) {
         Self->Multiplayer.Session->EnterScene(Self->ActiveWorld, Scene);
     }
@@ -179,8 +182,12 @@ core::Result<void> Runtime::JoinGameOver(std::unique_ptr<net::INetTransport> Tra
     if (core::Result<void> Free = Self->CheckMultiplayerCanStart(); !Free) {
         return Free;
     }
-    Self->Multiplayer.Session =
-        net::NetSession::Join(std::move(Transport), Host, Self->MakeNetSessionConfig(0u), Self->ListPeopleHere());
+    Self->Multiplayer.Session = net::NetSession::Join(
+        std::move(Transport),
+        Host,
+        Self->MakeNetSessionConfig(0u),
+        std::ranges::to<std::vector>(Self->ListPeopleHere())
+    );
     Self->PublishMultiplayerState({});
     return {};
 }
