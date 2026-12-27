@@ -135,7 +135,7 @@ struct MaterialRooms {
     // The camera looks at the ceiling, which only bounced light reaches.
     [[nodiscard]] double CeilingLuma(render::RenderScene Scene) {
         for (render::RenderObject& Object : Scene.Objects) {
-            Object.WaitForAssetLoad = true;
+            Object.WaitForAssets = true;
         }
         // New volumes start with dark probes, so no case begins with the light of the one before.
         for (render::RenderGiVolume& Volume : Scene.GiVolumes) {
@@ -316,7 +316,7 @@ TEST_CASE("A settled image waits for the light again only when the light changed
     for (render::RenderObject& Object : Scene.Objects) {
         Object.MaterialOverridePath = core::StringId::FromText("engine://test/wall");
         Object.TintColor = core::Vec4{0.5f, 0.5f, 0.5f, 1.0f};
-        Object.WaitForAssetLoad = true;
+        Object.WaitForAssets = true;
     }
     const SettledImage First = Settle(Scene);
     const u64 WaitsForLight = Target.CountSettleFrames();

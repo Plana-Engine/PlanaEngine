@@ -29,10 +29,6 @@ constexpr std::array<core::SchemaUpgradeStep, 0> SaveUpgradeSteps{};
 
 constexpr usize MaxSlotNameLength = 64;
 
-[[nodiscard]] bool IsSlotNameCharacter(char Character) noexcept {
-    return core::IsAsciiLower(Character) || core::IsAsciiDigit(Character) || Character == '_' || Character == '-';
-}
-
 [[nodiscard]] std::vector<world::EntityId> CollectSavedEntities(const world::World& Source, SaveScope Scope) {
     std::set<std::pair<std::string, world::EntityId>> Ordered;
     switch (Scope) {
@@ -504,7 +500,7 @@ i32 GetSaveSchemaVersion() noexcept {
 
 core::Result<std::string> GetSaveSlotPath(core::StringId Slot) {
     const std::string_view Name = Slot.GetText();
-    if (Name.empty() || Name.size() > MaxSlotNameLength || !std::ranges::all_of(Name, IsSlotNameCharacter)) {
+    if (Name.empty() || Name.size() > MaxSlotNameLength || !std::ranges::all_of(Name, core::IsFileNameCharacter)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("save slot '{}': expected 1 to {} of a-z, 0-9, '_' and '-'", Name, MaxSlotNameLength)

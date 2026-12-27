@@ -108,6 +108,10 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return 1.0f - std::exp(-RatePerSec * DeltaSec);
 }
 
+[[nodiscard]] inline f32 MoveToward(f32 Value, f32 Target, f32 Step) noexcept {
+    return Value < Target ? std::min(Value + Step, Target) : std::max(Value - Step, Target);
+}
+
 [[nodiscard]] inline Vec3 YawForward(f32 YawRad) noexcept {
     return Vec3{-std::sin(YawRad), 0.0f, -std::cos(YawRad)};
 }

@@ -358,18 +358,6 @@ core::Result<void> CheckInteractionActions(
     return {};
 }
 
-const InteractionSlotStateItem* FindInteractionSlotState(
-    const InteractableRuntimeComponent& Runtime,
-    core::StringId Slot
-) noexcept {
-    for (const InteractionSlotStateItem& Entry : Runtime.Slots) {
-        if (Entry.Slot == Slot) {
-            return &Entry;
-        }
-    }
-    return nullptr;
-}
-
 core::WorldPosition64 ResolveInteractionSlotPosition(
     const world::GlobalTransformComponent& TargetTransform,
     const InteractionSlotItem& Slot

@@ -403,7 +403,7 @@ TEST_CASE(
 
     const auto LoadMaterial = [&Assets](std::string_view Path) {
         const asset::MaterialLease Lease = Assets.LoadMaterialSync(Path);
-        return Assets.GetMaterial(Lease.Get());
+        return Assets.TryGetMaterial(Lease.Get());
     };
 
     const asset::MaterialAssetPtr Face = LoadMaterial("engine://models/toon_test_kit/toon_test_kit.gltf/mat_0");
@@ -443,7 +443,7 @@ TEST_CASE(
 
     const asset::MeshLease HairMeshLease =
         Assets.LoadMeshSync("engine://models/toon_test_kit/toon_test_kit.gltf/mesh_2");
-    const asset::MeshAssetPtr HairMesh = Assets.GetMesh(HairMeshLease.Get());
+    const asset::MeshAssetPtr HairMesh = Assets.TryGetMesh(HairMeshLease.Get());
     REQUIRE(HairMesh != nullptr);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u);
     CHECK((HairMesh->Header.VertexFlags & asset::MeshVertexFlags::HasColor0) != 0u);

@@ -10,14 +10,11 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Reflection.h"
 
 namespace plana::asset {
 
 namespace {
-
-[[nodiscard]] core::Json Vec3ToJson(const core::Vec3& Value) {
-    return core::Json::MakeArray({Value.x, Value.y, Value.z});
-}
 
 [[nodiscard]] core::Json QuatToJsonWxyz(const core::Quat& Value) {
     return core::Json::MakeArray({Value.w, Value.x, Value.y, Value.z});
@@ -42,11 +39,11 @@ core::Json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
             {"JointName", Collider.JointName},
             {"JointIndex", Collider.JointIndex},
             {"Shape", Collider.Shape == SpringBoneColliderShape::Capsule ? "capsule" : "sphere"},
-            {"Offset", Vec3ToJson(Collider.Offset)},
+            {"Offset", core::FieldCodec<core::Vec3>::ToJson(Collider.Offset)},
             {"Radius", Collider.Radius},
         };
         if (Collider.Shape == SpringBoneColliderShape::Capsule) {
-            Object["Tail"] = Vec3ToJson(Collider.Tail);
+            Object["Tail"] = core::FieldCodec<core::Vec3>::ToJson(Collider.Tail);
         }
         CollidersArray.PushBack(std::move(Object));
     }
@@ -69,7 +66,7 @@ core::Json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
                 {"HitRadius", Joint.HitRadius},
                 {"Stiffness", Joint.Stiffness},
                 {"GravityPower", Joint.GravityPower},
-                {"GravityDirection", Vec3ToJson(Joint.GravityDirection)},
+                {"GravityDirection", core::FieldCodec<core::Vec3>::ToJson(Joint.GravityDirection)},
                 {"DragForce", Joint.DragForce},
             };
             if (Joint.MaxAngleRad > 0.0f) {
@@ -91,7 +88,7 @@ core::Json SerializeSpringBonesToJson(const SpringBoneSetDescription& Set) {
             {"CenterJointName", Spring.CenterJointName},
             {"CenterJointIndex", Spring.CenterJointIndex},
             {"ColliderGroups", Spring.ColliderGroupIndices},
-            {"EndTailLocalOffset", Vec3ToJson(Spring.EndTailLocalOffset)},
+            {"EndTailLocalOffset", core::FieldCodec<core::Vec3>::ToJson(Spring.EndTailLocalOffset)},
             {"Joints", std::move(JointsArray)},
         });
     }
@@ -224,9 +221,9 @@ void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& O
             {"Name", Socket.Name},
             {"JointName", Socket.JointName},
             {"JointIndex", Socket.JointIndex},
-            {"LocalOffset", Vec3ToJson(Socket.LocalOffset)},
+            {"LocalOffset", core::FieldCodec<core::Vec3>::ToJson(Socket.LocalOffset)},
             {"LocalRotation", QuatToJsonWxyz(Socket.LocalRotation)},
-            {"LocalScale", Vec3ToJson(Socket.LocalScale)},
+            {"LocalScale", core::FieldCodec<core::Vec3>::ToJson(Socket.LocalScale)},
         };
         if (Socket.ParentBone != HumanoidBoneId::Invalid) {
             SocketObject["ParentBone"] = HumanoidBoneIdToVrmName(Socket.ParentBone);
@@ -265,8 +262,8 @@ void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& O
     for (const BodyShapeDescription& Shape : Avatar.BodyShapes) {
         ShapesArray.PushBack({
             {"Bone", HumanoidBoneIdToVrmName(Shape.Bone)},
-            {"StartM", Vec3ToJson(Shape.StartM)},
-            {"EndM", Vec3ToJson(Shape.EndM)},
+            {"StartM", core::FieldCodec<core::Vec3>::ToJson(Shape.StartM)},
+            {"EndM", core::FieldCodec<core::Vec3>::ToJson(Shape.EndM)},
             {"StartRadiusM", Shape.StartRadiusM},
             {"EndRadiusM", Shape.EndRadiusM},
             {"FlatEnds", Shape.FlatEnds},

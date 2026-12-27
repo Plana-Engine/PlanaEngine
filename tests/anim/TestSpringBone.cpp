@@ -581,7 +581,7 @@ TEST_CASE(
     REQUIRE(Avatar != nullptr);
     const asset::SkeletonLease SkeletonLease =
         Assets.LoadSkeletonSync("engine://models/vroid_sample_a/vroid_sample_a.vrm/skeleton");
-    const asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(SkeletonLease.Get());
+    const asset::SkeletonAssetPtr Skeleton = Assets.TryGetSkeleton(SkeletonLease.Get());
     REQUIRE(Skeleton != nullptr);
 
     const asset::SpringBoneSetDescription& Set = Avatar->SpringBones;

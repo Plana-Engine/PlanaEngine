@@ -16,7 +16,7 @@ void AddMesh(
     MeshGeometry& OutGeometry
 ) {
     MeshLease Lease = Assets.LoadMeshSync(MeshAssetPath);
-    if (const MeshAssetPtr MeshData = Assets.GetMesh(Lease.Get()); MeshData != nullptr) {
+    if (const MeshAssetPtr MeshData = Assets.TryGetMesh(Lease.Get()); MeshData != nullptr) {
         const u32 FirstVertex = static_cast<u32>(OutGeometry.Positions.size());
         for (const PbrStaticVertex& Vertex : MeshData->Vertices) {
             const core::Vec3 Position{Vertex.Position[0], Vertex.Position[1], Vertex.Position[2]};

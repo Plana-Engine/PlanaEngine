@@ -607,8 +607,8 @@ world::EntityId FindFieldBeside(TextInputWorld& World, world::EntityId From, boo
     const auto IsList = [&World](world::EntityId At) {
         return World.Has<UiListRuntimeComponent>(At);
     };
-    const world::EntityId List = FindSelfOrAncestor(World, ParentOf(World, From), IsList);
-    const world::EntityId Around = List.IsValid() ? List : ParentOf(World, From);
+    const world::EntityId List = FindSelfOrAncestor(World, world::ParentOf(World, From), IsList);
+    const world::EntityId Around = List.IsValid() ? List : world::ParentOf(World, From);
     const auto PlaceOf = [](const NodeRuntimeComponent& Placed) {
         return std::pair(Placed.PositionPixels.y, Placed.PositionPixels.x);
     };

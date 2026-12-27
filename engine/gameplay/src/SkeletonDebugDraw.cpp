@@ -87,7 +87,7 @@ void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld) {
                 return;
             }
             const asset::SkeletonLease Lease = Assets.LoadSkeletonSync(Mesh.SkeletonAssetPath.GetPath());
-            const asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(Lease.Get());
+            const asset::SkeletonAssetPtr Skeleton = Assets.TryGetSkeleton(Lease.Get());
             if (Skeleton == nullptr) {
                 return;
             }

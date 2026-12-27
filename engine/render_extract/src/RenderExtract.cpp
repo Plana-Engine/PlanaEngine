@@ -292,7 +292,7 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     if (Context.Assets.GetState(Lease.Get()) == asset::AssetLoadState::Loading) {
         return std::nullopt;
     }
-    const asset::MeshAssetPtr Loaded = Context.Assets.GetMesh(Lease.Get());
+    const asset::MeshAssetPtr Loaded = Context.Assets.TryGetMesh(Lease.Get());
     if (Loaded == nullptr || !Loaded->Emission) {
         return Refuse("the source mesh does not glow, or was cooked before meshes stored their emission");
     }
@@ -864,7 +864,7 @@ void ExtractTerrains(RenderExtractContext& Context, render::MotionHistoryCache& 
                 Object.Scale = Transform.Scale;
                 Object.UseBindlessChecker = false;
                 Object.CastShadows = Terrain.CastShadows;
-                Object.WaitForAssetLoad = Context.WaitForAssets;
+                Object.WaitForAssets = Context.WaitForAssets;
                 Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
                 Object.ForcedLodLevel = Context.RenderParams.ForceMeshLod;
                 Motion.TrackObject(Object, Tile);
@@ -978,7 +978,7 @@ void ExtractSea(RenderExtractContext& Context, render::MotionHistoryCache& Motio
             Object.Rotation = Transform.Rotation;
             Object.Scale = Transform.Scale;
             Object.MaterialOverridePath = core::StringId::FromText(Sea.Material.GetPath());
-            Object.WaitForAssetLoad = Context.WaitForAssets;
+            Object.WaitForAssets = Context.WaitForAssets;
             Object.CastShadows = false;
             Motion.TrackObject(Object, 0u);
             Context.Scene.Objects.push_back(Object);
@@ -1031,7 +1031,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
                 Object.UseBindlessChecker = Checker;
                 if (!Checker) {
                     Object.MaterialOverridePath = core::StringId::FromText(Material.MaterialAssetPath.GetPath());
-                    Object.WaitForAssetLoad = WaitForAssets;
+                    Object.WaitForAssets = WaitForAssets;
                 }
                 PopulatePreviousTransform(Object, 0u);
                 Scene.Objects.push_back(Object);
@@ -1039,7 +1039,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             }
 
             Object.MaterialOverridePath = core::StringId::FromText(Material.MaterialAssetPath.GetPath());
-            Object.WaitForAssetLoad = WaitForAssets;
+            Object.WaitForAssets = WaitForAssets;
             Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
             Object.ForcedLodLevel = RenderParams.ForceMeshLod;
 
@@ -1426,7 +1426,7 @@ void AppendSkinnedMeshObjects(
     Part.UvScale = Material.UvScale;
     Part.CastShadows = Draw.Mesh->CastShadows;
     Part.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
-    Part.WaitForAssetLoad = Context.WaitForAssets;
+    Part.WaitForAssets = Context.WaitForAssets;
     Part.BoundsRadiusOverride = Ragdoll != nullptr ? Ragdoll->GetDrawBoundsRadiusM() : 0.0f;
     Part.LodBias = Context.RenderParams.MeshLodDistanceScale;
     Part.ForcedLodLevel = Context.RenderParams.ForceMeshLod;
@@ -1471,10 +1471,9 @@ void ExtractSkinnedMeshes(
 bool FitsInView(RenderExtractContext& Context, const render::RenderObject& Object) {
     // Just under the distance Runtime::FocusViewerCamera backs off to, so a focused mesh always fits.
     constexpr f32 FitDistanceRatio = 0.95f;
-    const asset::MeshLease Lease = Object.WaitForAssetLoad
-        ? Context.Assets.LoadMeshSync(Object.CookedMeshPath.GetText())
-        : Context.Assets.LoadMeshAsync(Object.CookedMeshPath.GetText());
-    const asset::MeshAssetPtr Mesh = Context.Assets.GetMesh(Lease.Get());
+    const asset::MeshLease Lease = Object.WaitForAssets ? Context.Assets.LoadMeshSync(Object.CookedMeshPath.GetText())
+                                                        : Context.Assets.LoadMeshAsync(Object.CookedMeshPath.GetText());
+    const asset::MeshAssetPtr Mesh = Context.Assets.TryGetMesh(Lease.Get());
     if (Mesh == nullptr) {
         return false;
     }
@@ -1510,7 +1509,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
             BaseObject.Scale = core::Vec3{1.0f, 1.0f, 1.0f};
             BaseObject.UseBindlessChecker = false;
             BaseObject.CastShadows = false;
-            BaseObject.WaitForAssetLoad = Context.WaitForAssets;
+            BaseObject.WaitForAssets = Context.WaitForAssets;
 
             std::vector<render::RenderObject> Parts;
             if (Prefab != nullptr && !Prefab->Nodes.empty()) {

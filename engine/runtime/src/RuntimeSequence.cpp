@@ -163,7 +163,7 @@ struct SequenceLength {
             const asset::AssetLoadState State =
                 LoadTrackClip(Assets, Sequences.LoadsAssetsSync(), Track.Clip, TrackCache.Clip);
             if (State == asset::AssetLoadState::Ready) {
-                OutClips[Index] = Assets.GetAnimation(TrackCache.Clip.Get());
+                OutClips[Index] = Assets.TryGetAnimation(TrackCache.Clip.Get());
                 Length.DurationSec = std::max(Length.DurationSec, OutClips[Index]->DurationSec);
             }
             const bool Failed = State == asset::AssetLoadState::Failed;

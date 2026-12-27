@@ -305,7 +305,7 @@ const UiTexture* Renderer::ImplState::FindUiTexture(u32 BindlessIndex) const {
 
 core::Result<UiImageTextureInfo> Renderer::ImplState::LoadUiImage(const std::string& CookedTextureKey, UiImage& Image) {
     Image.Lease = Assets->LoadTextureSync(CookedTextureKey);
-    const asset::TextureAssetPtr Cooked = Assets->GetTexture(Image.Lease.Get());
+    const asset::TextureAssetPtr Cooked = Assets->TryGetTexture(Image.Lease.Get());
     if (!Cooked) {
         return core::Fail(core::ErrorCode::NotFound, "no cooked texture has this key");
     }

@@ -15,6 +15,7 @@
 #include "plana/audio/AudioEngine.h"
 #include "plana/audio/AudioPacer.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/ActiveCamera.h"
@@ -116,10 +117,6 @@ void PlayFootsteps(FootstepsWorld& World) {
             World.SendRequest(world::SoundPlayRequest{.Cue = Footsteps->Cue, .Emitter = Notify.Source});
         }
     }
-}
-
-[[nodiscard]] f32 StepToward(f32 Value, f32 Target, f32 Step) {
-    return Value + std::clamp(Target - Value, -Step, Step);
 }
 
 constexpr f32 OcclusionChangeSec = 0.15f;
@@ -457,7 +454,7 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
                 Physics != nullptr && IsBehindWall(*Physics, Listener->Position, Voice.Position, EmitterEntity);
             const f32 Target = Behind ? 1.0f : 0.0f;
             const f32 Before = Voice.Occlusion.value_or(Target);
-            const f32 Now = StepToward(Before, Target, OcclusionStep);
+            const f32 Now = core::MoveToward(Before, Target, OcclusionStep);
             Voice.Occlusion = Now;
             if (Now > 0.0f || Before > 0.0f) {
                 const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Now);
@@ -486,7 +483,7 @@ void SoundPlayer::UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZon
         TargetWetGain = audio::DecibelsToGain(Zone->WetDb);
         ReverbDecaySec = Zone->DecaySec;
     }
-    ReverbWetGain = StepToward(ReverbWetGain, TargetWetGain, DeltaSec / ReverbChangeSec);
+    ReverbWetGain = core::MoveToward(ReverbWetGain, TargetWetGain, DeltaSec / ReverbChangeSec);
     Audio.SetEffectsReverb(ReverbDecaySec, ReverbWetGain);
 }
 

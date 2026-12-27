@@ -664,7 +664,7 @@ void PseudoLocalize(std::string& Text) {
 
 // The text of an edited field with the IME's unfinished text at the caret; empty when nothing was typed.
 std::string FieldTextWithComposition(TextResolveWorld& World, world::EntityId Entity) {
-    const world::EntityId Field = ParentOf(World, Entity);
+    const world::EntityId Field = world::ParentOf(World, Entity);
     const auto* Input = World.TryGet<TextInputComponent>(Field);
     const auto* State = World.TryGet<TextInputRuntimeComponent>(Field);
     if (Input == nullptr) {

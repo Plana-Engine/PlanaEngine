@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -299,10 +300,11 @@ void SetInteractionActionAvailability(
     const platform::InputBindingsParams& Bindings
 );
 
-[[nodiscard]] const InteractionSlotStateItem* FindInteractionSlotState(
-    const InteractableRuntimeComponent& Runtime,
-    core::StringId Slot
-) noexcept;
+template <typename RuntimeType>
+[[nodiscard]] auto* FindInteractionSlotState(RuntimeType& Runtime, core::StringId Slot) noexcept {
+    const auto Found = std::ranges::find(Runtime.Slots, Slot, &InteractionSlotStateItem::Slot);
+    return Found != Runtime.Slots.end() ? &*Found : nullptr;
+}
 
 [[nodiscard]] core::WorldPosition64 ResolveInteractionSlotPosition(
     const world::GlobalTransformComponent& TargetTransform,

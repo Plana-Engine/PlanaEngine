@@ -2,7 +2,7 @@
 #include <string>
 #include <string_view>
 
-#include "JsonRpcErrorCodes.h"
+#include "JsonRpc.h"
 #include "TestRuntimeConfig.h"
 #include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"

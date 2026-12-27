@@ -197,7 +197,7 @@ struct StepStats {
     } else if (WaitForAssets && LoadState == asset::AssetLoadState::Loading) {
         Assets.Wait(Lease.Get());
     }
-    return Lease.HoldsSlot() ? Assets.GetSkeleton(Lease.Get()) : nullptr;
+    return Lease.HoldsSlot() ? Assets.TryGetSkeleton(Lease.Get()) : nullptr;
 }
 
 [[nodiscard]] const AnimationStateClipDescription* FindTargetStateClip(
@@ -344,7 +344,7 @@ struct AnimationEngine::ImplState {
         std::string_view LogicalPath,
         const asset::SkeletonAssetData& TargetSkeleton,
         const asset::HumanoidAvatarPtr& TargetAvatar,
-        bool WaitIfLoading
+        bool WaitForAssets
     ) const {
         ResolvedClipRef Out{};
         if (LogicalPath.empty()) {
@@ -356,16 +356,16 @@ struct AnimationEngine::ImplState {
             Slot.Lease.HoldsSlot() ? Assets.GetState(Slot.Lease.Get()) : asset::AssetLoadState::Unloaded;
         if (Slot.Path != LogicalPath || ClipState == asset::AssetLoadState::Unloaded) {
             Slot.Path = std::string(LogicalPath);
-            Slot.Lease = WaitIfLoading ? Assets.LoadAnimationSync(LogicalPath) : Assets.LoadAnimationAsync(LogicalPath);
+            Slot.Lease = WaitForAssets ? Assets.LoadAnimationSync(LogicalPath) : Assets.LoadAnimationAsync(LogicalPath);
             Slot.SourceAvatar.reset();
             Slot.RetargetFailureLogged = false;
-        } else if (WaitIfLoading && ClipState == asset::AssetLoadState::Loading) {
+        } else if (WaitForAssets && ClipState == asset::AssetLoadState::Loading) {
             Assets.Wait(Slot.Lease.Get());
         }
         if (!Slot.Lease.HoldsSlot()) {
             return Out;
         }
-        Out.Clip = Assets.GetAnimation(Slot.Lease.Get());
+        Out.Clip = Assets.TryGetAnimation(Slot.Lease.Get());
         Out.LoadFailed = Assets.GetState(Slot.Lease.Get()) == asset::AssetLoadState::Failed;
         if (!Out.Clip || Out.Clip->SourceAvatarPath.empty()) {
             return Out;
@@ -394,7 +394,7 @@ struct AnimationEngine::ImplState {
             Slot.SourceSkeletonLease,
             Slot.SourceSkeletonPath,
             SourceAvatar->SkeletonLogicalPath,
-            WaitIfLoading
+            WaitForAssets
         );
         if (!Out.SourceSkeleton) {
             const asset::AssetLoadState SkeletonState = Assets.GetState(Slot.SourceSkeletonLease.Get());
@@ -421,7 +421,7 @@ struct AnimationEngine::ImplState {
         asset::AssetManager& Assets,
         ResolvedGraphClips& Clips,
         const CachedHumanoidJoints& Joints,
-        bool WaitIfLoading
+        bool WaitForAssets
     ) const {
         const AnimationGraph& Graph = *Clips.Graph;
         const auto Resolve = [&](const std::string& ClipPath) {
@@ -432,7 +432,7 @@ struct AnimationEngine::ImplState {
                                           ClipPath,
                                           *Clips.Skeleton,
                                           Clips.Avatar,
-                                          WaitIfLoading
+                                          WaitForAssets
                                       );
         };
         const auto ResolveAll = [&](const std::vector<core::AnimationClipPath>& ClipPaths) {
@@ -546,7 +546,7 @@ struct AnimationEngine::ImplState {
         asset::AssetManager& Assets,
         AnimationCacheRuntimeComponent& Cache,
         const std::shared_ptr<const AnimationGraph>& Graph,
-        bool WaitIfLoading
+        bool WaitForAssets
     ) const {
         const auto Shared = std::ranges::find_if(GraphClips, [&](const std::shared_ptr<ResolvedGraphClips>& Clips) {
             return Clips->Graph == Graph && Clips->Skeleton == Cache.Skeleton && Clips->Avatar == Cache.Avatar;
@@ -562,7 +562,7 @@ struct AnimationEngine::ImplState {
         ResolvedGraphClips& Clips = *Cache.GraphClips;
         if (!Clips.ResolvedThisTick) {
             Clips.ResolvedThisTick = true;
-            ResolveGraphClips(Assets, Clips, Cache.Joints, WaitIfLoading);
+            ResolveGraphClips(Assets, Clips, Cache.Joints, WaitForAssets);
         }
         return Clips;
     }
@@ -1013,7 +1013,7 @@ namespace {
         }
     }
     if (JointIndex < 0 && HostState->SkeletonLease.HoldsSlot()) {
-        if (const asset::SkeletonAssetPtr HostSkeleton = Assets.GetSkeleton(HostState->SkeletonLease.Get())) {
+        if (const asset::SkeletonAssetPtr HostSkeleton = Assets.TryGetSkeleton(HostState->SkeletonLease.Get())) {
             JointIndex = HostSkeleton->FindJointIndexByName(SocketName.GetText());
             if (JointIndex < 0 &&
                 ReportedNames.insert(std::format("{} {}", HostSkeleton->LogicalPath, SocketName.GetText())).second) {

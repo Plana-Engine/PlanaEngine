@@ -72,7 +72,7 @@ void UpdateDrawnTerrain(
         Drawn.MadeFrom = Wanted;
     }
 
-    asset::TerrainAssetPtr Loaded = Assets.GetTerrain(Drawn.Source.Get());
+    asset::TerrainAssetPtr Loaded = Assets.TryGetTerrain(Drawn.Source.Get());
     if (Loaded == nullptr || Loaded == Drawn.Shown) {
         return;
     }

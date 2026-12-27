@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-#include "JsonRpcErrorCodes.h"
+#include "JsonRpc.h"
 #include "McpHttp.h"
 #include "Socket.h"
 #include "plana/agent/AgentAuth.h"

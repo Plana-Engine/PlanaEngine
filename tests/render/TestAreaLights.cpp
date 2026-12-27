@@ -225,7 +225,7 @@ TEST_CASE("A cooked mesh stores the light its textured surface gives off", "[coo
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const auto ReadEmission = [&Assets](const std::string& Key) {
         const asset::MeshLease Lease = Assets.LoadMeshSync(Key);
-        const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+        const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get());
         REQUIRE(Mesh != nullptr);
         REQUIRE(Mesh->Emission.has_value());
         return test::ValueOf(Mesh->Emission);

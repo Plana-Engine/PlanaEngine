@@ -126,13 +126,13 @@ void SceneAssets::AddFrom(const core::Json& Value) {
 
 void SceneAssets::AddWhatIsNamedBy(const Lease& Asset) {
     if (const auto* const Mesh = std::get_if<asset::MeshLease>(&Asset)) {
-        if (const asset::MeshAssetPtr Data = Assets.GetMesh(Mesh->Get())) {
+        if (const asset::MeshAssetPtr Data = Assets.TryGetMesh(Mesh->Get())) {
             for (const std::string& Path : Data->MaterialSlotPaths) {
                 Add(Path);
             }
         }
     } else if (const auto* const Material = std::get_if<asset::MaterialLease>(&Asset)) {
-        if (const asset::MaterialAssetPtr Data = Assets.GetMaterial(Material->Get())) {
+        if (const asset::MaterialAssetPtr Data = Assets.TryGetMaterial(Material->Get())) {
             for (const std::string& Path : Data->TexturePaths.BySlot) {
                 Add(Path);
             }

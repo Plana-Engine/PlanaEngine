@@ -87,7 +87,7 @@ TEST_CASE("A rough metal seen at a shallow angle reflects as much sky as its mic
     Floor.MeshKind = render::RenderMeshKind::Box;
     Floor.MaterialOverridePath = "engine://test/metal"_id;
     Floor.UseBindlessChecker = false;
-    Floor.WaitForAssetLoad = true;
+    Floor.WaitForAssets = true;
     Floor.WorldPosition = core::WorldPosition64{0.0, -0.5, 0.0};
     Floor.Scale = core::Vec3{200.0f, 1.0f, 200.0f};
     Floor.TintColor = core::Vec4{core::Vec3{static_cast<f32>(MetalReflectance)}, 1.0f};

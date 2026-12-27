@@ -142,7 +142,7 @@ TEST_CASE(
 
     const asset::MaterialLease Lease = Assets.LoadMaterialSync("engine://materials/neon_cyan");
     REQUIRE(Lease.HoldsSlot());
-    const asset::MaterialAssetPtr Loaded = Assets.GetMaterial(Lease.Get());
+    const asset::MaterialAssetPtr Loaded = Assets.TryGetMaterial(Lease.Get());
     REQUIRE(Loaded != nullptr);
 
     // Overridden by child
@@ -196,7 +196,7 @@ TEST_CASE("Every texture slot of a material file reaches the loaded material", "
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const asset::MaterialLease Lease = Assets.LoadMaterialSync("engine://materials/all_slots");
-    const asset::MaterialAssetPtr Loaded = Assets.GetMaterial(Lease.Get());
+    const asset::MaterialAssetPtr Loaded = Assets.TryGetMaterial(Lease.Get());
     REQUIRE(Loaded != nullptr);
     for (const MaterialTextureSlot Slot : core::EnumValues<MaterialTextureSlot>) {
         CHECK(Loaded->TexturePaths[Slot] == PathOf(Slot));

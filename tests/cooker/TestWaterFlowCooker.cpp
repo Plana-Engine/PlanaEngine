@@ -226,7 +226,7 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Files, Jobs));
     const asset::MeshLease SurfaceLease = Assets.LoadMeshSync("game://water/channel/surface");
-    const asset::MeshAssetPtr Surface = Assets.GetMesh(SurfaceLease.Get());
+    const asset::MeshAssetPtr Surface = Assets.TryGetMesh(SurfaceLease.Get());
     REQUIRE(Surface != nullptr);
     REQUIRE(Surface->ExtraVertices.size() == Surface->Vertices.size());
     for (usize Index = 0; Index < Surface->Vertices.size(); ++Index) {

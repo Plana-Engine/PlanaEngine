@@ -74,7 +74,7 @@ TEST_CASE(
         Ball.MeshKind = render::RenderMeshKind::Sphere;
         Ball.MaterialOverridePath = core::StringId::FromText(MaterialPath);
         Ball.UseBindlessChecker = false;
-        Ball.WaitForAssetLoad = true;
+        Ball.WaitForAssets = true;
         Ball.TintColor = core::Vec4{0.5f, 0.5f, 0.5f, 1.0f};
         Scene.Objects.push_back(Ball);
         TargetRenderer.SetRenderScene(Scene);

@@ -183,7 +183,7 @@ struct ColumnStage {
         Wall.MeshKind = render::RenderMeshKind::Box;
         Wall.UseBindlessChecker = false;
         Wall.MaterialOverridePath = "engine://test/mirror"_id;
-        Wall.WaitForAssetLoad = true;
+        Wall.WaitForAssets = true;
         Wall.Scale = core::Vec3{12.0f, 8.0f, 0.1f};
         Scene.Objects.push_back(Wall);
         return Scene;
@@ -193,7 +193,7 @@ struct ColumnStage {
         render::RenderObject Object{};
         Object.CookedMeshPath = core::StringId::FromText(MeshPath);
         Object.UseBindlessChecker = false;
-        Object.WaitForAssetLoad = true;
+        Object.WaitForAssets = true;
         Object.WorldPosition = Position;
         return Object;
     }

@@ -32,12 +32,6 @@ struct UiListRow {
     u32 Item = 0;
 };
 
-template <typename WorldType>
-[[nodiscard]] world::EntityId ParentOf(WorldType& World, world::EntityId Entity) {
-    const auto* Parent = World.template TryGet<world::ChildOfComponent>(Entity);
-    return Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
-}
-
 // The entity itself or its nearest ancestor that matches.
 template <typename WorldType, typename MatchesFunction>
 [[nodiscard]] world::EntityId FindSelfOrAncestor(
@@ -46,7 +40,7 @@ template <typename WorldType, typename MatchesFunction>
     const MatchesFunction& Matches
 ) {
     while (Entity.IsValid() && !Matches(Entity)) {
-        Entity = ParentOf(World, Entity);
+        Entity = world::ParentOf(World, Entity);
     }
     return Entity;
 }
@@ -54,13 +48,13 @@ template <typename WorldType, typename MatchesFunction>
 template <typename WorldType>
 [[nodiscard]] std::optional<UiListRow> FindListRow(WorldType& World, world::EntityId Entity) {
     const world::EntityId Child = FindSelfOrAncestor(World, Entity, [&World](world::EntityId At) {
-        const world::EntityId Parent = ParentOf(World, At);
+        const world::EntityId Parent = world::ParentOf(World, At);
         return Parent.IsValid() && World.template Has<UiListRuntimeComponent>(Parent);
     });
     if (!Child.IsValid()) {
         return std::nullopt;
     }
-    const world::EntityId List = ParentOf(World, Child);
+    const world::EntityId List = world::ParentOf(World, Child);
     const auto& Rows = World.template Get<UiListRuntimeComponent>(List);
     const auto Row = std::ranges::find(Rows.RowEntities, Child, [&World](const world::EntityRef& Item) {
         return World.Resolve(Item);
@@ -130,7 +124,7 @@ void ScrollIntoView(WorldType& World, world::EntityId Entity) {
     if (Item == nullptr) {
         return;
     }
-    for (world::EntityId At = ParentOf(World, Entity); At.IsValid(); At = ParentOf(World, At)) {
+    for (world::EntityId At = world::ParentOf(World, Entity); At.IsValid(); At = world::ParentOf(World, At)) {
         const auto* Style = World.template TryGet<NodeComponent>(At);
         const auto* View = World.template TryGet<NodeRuntimeComponent>(At);
         if (Style != nullptr && View != nullptr && Scrolls(*Style) && World.template Has<ScrollPositionComponent>(At)) {

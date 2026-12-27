@@ -18,7 +18,7 @@ bool LoadCookedMaterial(
     std::string& OutSourceName
 ) {
     const asset::MaterialLease Lease = Assets.LoadMaterialSync(MaterialPath);
-    const asset::MaterialAssetPtr Material = Assets.GetMaterial(Lease.Get());
+    const asset::MaterialAssetPtr Material = Assets.TryGetMaterial(Lease.Get());
     if (Material) {
         OutDescription = Material->Description;
         OutSourceName = Material->SourceName;

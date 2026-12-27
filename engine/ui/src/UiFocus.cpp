@@ -61,21 +61,22 @@ using FocusWorld = world::SystemWorld<
 constexpr f32 DragStartPixels = 4.0f;
 
 world::EntityId FindPopupOwner(auto& World, world::EntityId Entity) {
-    const world::EntityId Popup = FindSelfOrAncestor(World, ParentOf(World, Entity), [&World](world::EntityId At) {
-        return World.template Has<PopupComponent>(At);
-    });
-    return ParentOf(World, Popup);
+    const world::EntityId Popup =
+        FindSelfOrAncestor(World, world::ParentOf(World, Entity), [&World](world::EntityId At) {
+            return World.template Has<PopupComponent>(At);
+        });
+    return world::ParentOf(World, Popup);
 }
 
 world::EntityId FindTabs(auto& World, world::EntityId Entity) {
-    return FindSelfOrAncestor(World, ParentOf(World, Entity), [&World](world::EntityId At) {
+    return FindSelfOrAncestor(World, world::ParentOf(World, Entity), [&World](world::EntityId At) {
         return World.template Has<TabsComponent>(At);
     });
 }
 
 usize ListRowIndex(auto& World, world::EntityId Entity) {
-    for (world::EntityId At = Entity; At.IsValid(); At = ParentOf(World, At)) {
-        const auto* List = World.template TryGet<UiListRuntimeComponent>(ParentOf(World, At));
+    for (world::EntityId At = Entity; At.IsValid(); At = world::ParentOf(World, At)) {
+        const auto* List = World.template TryGet<UiListRuntimeComponent>(world::ParentOf(World, At));
         if (List != nullptr) {
             const auto Row = std::ranges::find(List->RowEntities, At, [&World](const world::EntityRef& Item) {
                 return World.Resolve(Item);
@@ -140,7 +141,7 @@ void CloseFrom(FocusWorld& World, InputTargets& Targets, usize First) {
 
 usize Depth(FocusWorld& World, world::EntityId Entity) {
     usize Count = 0;
-    for (world::EntityId At = ParentOf(World, Entity); At.IsValid(); At = ParentOf(World, At)) {
+    for (world::EntityId At = world::ParentOf(World, Entity); At.IsValid(); At = world::ParentOf(World, At)) {
         ++Count;
     }
     return Count;
@@ -148,7 +149,7 @@ usize Depth(FocusWorld& World, world::EntityId Entity) {
 
 world::EntityId FindRoot(FocusWorld& World, world::EntityId Entity) {
     world::EntityId Root = Entity;
-    for (world::EntityId At = Entity; At.IsValid(); At = ParentOf(World, At)) {
+    for (world::EntityId At = Entity; At.IsValid(); At = world::ParentOf(World, At)) {
         Root = At;
     }
     return Root;
@@ -236,7 +237,8 @@ void RestrictButtonsToPopupChain(FocusWorld& World, InputTargets& Targets) {
     const world::EntityId Outer = Targets.OpenPopupChain.front();
     if (World.Has<MenuComponent>(Outer)) {
         World.Each<MenuComponent>([&](world::EntityId Entity, const MenuComponent&) {
-            if (Targets.Buttons.contains(Entity.Pack64()) && ParentOf(World, Entity) == ParentOf(World, Outer)) {
+            if (Targets.Buttons.contains(Entity.Pack64()) &&
+                world::ParentOf(World, Entity) == world::ParentOf(World, Outer)) {
                 Usable.insert(Entity.Pack64());
             }
         });
@@ -278,7 +280,7 @@ bool IsCoveredBy(FocusWorld& World, world::EntityId Scroller, world::EntityId Po
         World.Get<NodeRuntimeComponent>(Pointed).StackIndex < World.Get<NodeRuntimeComponent>(Scroller).StackIndex) {
         return false;
     }
-    for (world::EntityId At = Pointed; At.IsValid(); At = ParentOf(World, At)) {
+    for (world::EntityId At = Pointed; At.IsValid(); At = world::ParentOf(World, At)) {
         if (At == Scroller) {
             return false;
         }
@@ -517,7 +519,7 @@ void FollowPointerThroughMenus(FocusWorld& World, InputTargets& Targets, world::
     }
     if (World.Has<MenuComponent>(Pointed) && !IsOpen(World, Pointed)) {
         if (Inside != Targets.OpenPopupChain.end() ||
-            ParentOf(World, Pointed) == ParentOf(World, Targets.OpenPopupChain.front())) {
+            world::ParentOf(World, Pointed) == world::ParentOf(World, Targets.OpenPopupChain.front())) {
             OpenPopupOf(World, Targets, Pointed);
         }
     } else if (Inside != Targets.OpenPopupChain.end() && !World.Has<MenuComponent>(Pointed)) {
@@ -775,7 +777,7 @@ f32 Along(core::Vec2 Value, usize Axis) {
 }
 
 usize ParentAxis(FocusWorld& World, world::EntityId Entity) {
-    const auto* Parent = World.TryGet<NodeComponent>(ParentOf(World, Entity));
+    const auto* Parent = World.TryGet<NodeComponent>(world::ParentOf(World, Entity));
     const bool Row = Parent == nullptr || Parent->FlexDirection == UiFlexDirection::Row ||
         Parent->FlexDirection == UiFlexDirection::RowReverse;
     return Row ? 0u : 1u;
@@ -786,13 +788,13 @@ f32 FindRoomBeside(FocusWorld& World, world::EntityId Splitter, world::EntityId 
     constexpr f32 SmallestNeighborPixels = 160.0f;
     const f32 Own = Along(World.Get<NodeRuntimeComponent>(Splitter).PositionPixels, Axis);
     const bool TargetIsBefore = Along(World.Get<NodeRuntimeComponent>(Target).PositionPixels, Axis) < Own;
-    const world::EntityId Parent = ParentOf(World, Splitter);
+    const world::EntityId Parent = world::ParentOf(World, Splitter);
     f32 NearestPixels = std::numeric_limits<f32>::max();
     f32 Room = std::numeric_limits<f32>::max();
     World.Each<NodeRuntimeComponent>([&](world::EntityId Entity, const NodeRuntimeComponent& Placed) {
         const f32 Away = Along(Placed.PositionPixels, Axis) - Own;
         if (Entity == Splitter || !Placed.Shown || (Away > 0.0f) != TargetIsBefore || std::abs(Away) >= NearestPixels ||
-            ParentOf(World, Entity) != Parent) {
+            world::ParentOf(World, Entity) != Parent) {
             return;
         }
         NearestPixels = std::abs(Away);
@@ -967,7 +969,7 @@ world::EntityId PressPointer(
 // What a click on the row takes, wherever on the row it lands: the part of it that can be dragged.
 [[nodiscard]] world::EntityId FindRowControl(FocusWorld& World, world::EntityId Pointed) {
     const world::EntityId Row = FindSelfOrAncestor(World, Pointed, [&World](world::EntityId At) {
-        return World.Has<UiListRuntimeComponent>(ParentOf(World, At));
+        return World.Has<UiListRuntimeComponent>(world::ParentOf(World, At));
     });
     world::EntityId Control = Pointed;
     World.Each<DragSourceComponent>([&](world::EntityId Entity, const DragSourceComponent&) {
@@ -996,7 +998,7 @@ void OpenRowMenu(
     }
     world::EntityId Menu{};
     World.Each<MenuComponent>([&](world::EntityId Entity, const MenuComponent& Kind) {
-        const world::EntityId Region = ParentOf(World, Entity);
+        const world::EntityId Region = world::ParentOf(World, Entity);
         const world::EntityId Shared = FindSelfOrAncestor(World, Pointed, [Region](world::EntityId At) {
             return At == Region;
         });
@@ -1009,7 +1011,7 @@ void OpenRowMenu(
     }
     Use.PointerUsed = true;
     Activate(World, Targets, FindRowControl(World, Pointed), Focus, Use, /*KeepFocus=*/false);
-    const auto& Region = World.Get<NodeRuntimeComponent>(ParentOf(World, Menu));
+    const auto& Region = World.Get<NodeRuntimeComponent>(world::ParentOf(World, Menu));
     const core::Vec2 Place = (Input.PointerPixels - Region.PositionPixels) / PixelsPerReferencePixel(World);
     auto& Node = World.Get<NodeComponent>(Menu);
     Node.Left = UiLength::Px(Place.x);

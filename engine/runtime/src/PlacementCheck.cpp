@@ -455,7 +455,7 @@ struct WaysOut {
                 return;
             }
             const asset::TerrainLease Lease = Assets.LoadTerrainSync(Collider.TerrainAssetPath.GetPath());
-            if (asset::TerrainAssetPtr Terrain = Assets.GetTerrain(Lease.Get()); Terrain != nullptr) {
+            if (asset::TerrainAssetPtr Terrain = Assets.TryGetTerrain(Lease.Get()); Terrain != nullptr) {
                 Grounds.push_back({.Entity = Entity, .Global = Global, .Terrain = std::move(Terrain)});
             }
         }

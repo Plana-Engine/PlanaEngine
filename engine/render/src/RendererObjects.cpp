@@ -331,11 +331,11 @@ GpuSubmeshDrawSlice Renderer::ImplState::ResolveProceduralSlice(
     bool Checker,
     std::string_view MaterialPath,
     MeshWinding Winding,
-    bool WaitForAssetLoad
+    bool WaitForAssets
 ) {
     GpuSubmeshDrawSlice Slice = AssetCache.GetProceduralSlice(Mesh, Checker, Winding);
     if (!MaterialPath.empty() && Assets != nullptr) {
-        Slice.MaterialIndex = AssetCache.ResolveMaterial(*Assets, MaterialPath, WaitForAssetLoad);
+        Slice.MaterialIndex = AssetCache.ResolveMaterial(*Assets, MaterialPath, WaitForAssets);
         Slice.DoubleSided = AssetCache.IsMaterialDoubleSided(Slice.MaterialIndex);
         Slice.AlphaBlend = AssetCache.IsMaterialAlphaBlend(Slice.MaterialIndex);
     }
@@ -497,7 +497,7 @@ void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex
             Object.UseBindlessChecker,
             Object.MaterialOverridePath.GetText(),
             Winding,
-            Object.WaitForAssetLoad
+            Object.WaitForAssets
         );
         AppendObjectSlices(F, Prepared, std::span(&Slice, 1u));
         return;
@@ -507,7 +507,7 @@ void Renderer::ImplState::AppendObjectInstances(FrameState& F, usize ObjectIndex
         Object.CookedMeshPath,
         Object.MaterialOverridePath,
         Winding,
-        Object.WaitForAssetLoad
+        Object.WaitForAssets
     );
     AppendObjectSlices(F, Prepared, Slices);
 }

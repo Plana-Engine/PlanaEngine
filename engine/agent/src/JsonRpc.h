@@ -1,7 +1,10 @@
 #pragma once
 
+#include <string>
 #include <string_view>
+#include <utility>
 
+#include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
@@ -19,6 +22,26 @@ inline constexpr i32 RpcExecutionError = -32000;
         return RpcExecutionError;
     }
     return (Code == core::ErrorCode::Internal) ? RpcInternalError : RpcInvalidParams;
+}
+
+[[nodiscard]] inline core::Json MakeSuccessResponse(const core::Json& Id, core::Json Result) {
+    return core::Json{
+        {"jsonrpc", "2.0"},
+        {"id", Id},
+        {"result", std::move(Result)},
+    };
+}
+
+[[nodiscard]] inline core::Json MakeErrorResponse(const core::Json& Id, i32 Code, std::string_view Message) {
+    return core::Json{
+        {"jsonrpc", "2.0"},
+        {"id", Id},
+        {"error",
+         {
+             {"code", Code},
+             {"message", std::string(Message)},
+         }},
+    };
 }
 
 }  // namespace plana::agent

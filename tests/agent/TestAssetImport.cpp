@@ -528,7 +528,7 @@ TEST_CASE("A model exported again changes its shape but not the scene's placemen
     const std::string SavedPrefab = ReadFile(PrefabFile);
     {
         const plana::asset::MeshLease Before = Fixture.Engine.GetAssetManager().LoadMeshSync(ModelKey);
-        const plana::asset::MeshAssetPtr Mesh = Fixture.Engine.GetAssetManager().GetMesh(Before.Get());
+        const plana::asset::MeshAssetPtr Mesh = Fixture.Engine.GetAssetManager().TryGetMesh(Before.Get());
         REQUIRE(Mesh != nullptr);
         CHECK(Mesh->Header.BoundsMax[1] == 1.0f);
     }
@@ -560,7 +560,7 @@ TEST_CASE("A model exported again changes its shape but not the scene's placemen
     CHECK(WorldRef.Get<plana::world::MeshComponent>(Entity).MeshAssetPath.GetPath() == ModelKey);
     {
         const plana::asset::MeshLease After = Next.GetAssetManager().LoadMeshSync(ModelKey);
-        const plana::asset::MeshAssetPtr Mesh = Next.GetAssetManager().GetMesh(After.Get());
+        const plana::asset::MeshAssetPtr Mesh = Next.GetAssetManager().TryGetMesh(After.Get());
         REQUIRE(Mesh != nullptr);
         CHECK(Mesh->Header.BoundsMax[1] == 2.0f);
     }

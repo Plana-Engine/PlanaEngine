@@ -85,10 +85,6 @@ constexpr std::array ImportKinds = {
     return *std::ranges::find(ImportKinds, Kind, &ImportKindFiles::Kind);
 }
 
-[[nodiscard]] bool IsNameCharacter(char Character) noexcept {
-    return core::IsAsciiLower(Character) || core::IsAsciiDigit(Character) || Character == '_' || Character == '-';
-}
-
 [[nodiscard]] core::Result<void> CheckImportTarget(std::string_view Target, AssetImportKind Kind) {
     const std::span<const std::string_view> Folders = ListAssetImportFolders(Kind);
     std::string FolderList;
@@ -127,7 +123,7 @@ constexpr std::array ImportKinds = {
                 return Refuse("has an empty folder name");
             }
             SegmentLength = 0;
-        } else if (!IsNameCharacter(Character)) {
+        } else if (!core::IsFileNameCharacter(Character)) {
             return Refuse("has a character other than a-z, 0-9, '_', '-' and '/'");
         } else {
             ++SegmentLength;
@@ -656,7 +652,7 @@ std::string MakeDefaultImportTarget(std::string_view SourcePath, AssetImportKind
     const std::string Stem = platform::PathToUtf8(platform::Utf8ToPath(SourcePath).stem());
     std::string Name;
     for (const char Character : core::ToLowerAscii(Stem)) {
-        const char Committed = IsNameCharacter(Character) ? Character : '_';
+        const char Committed = core::IsFileNameCharacter(Character) ? Character : '_';
         if (Committed != '_' || (!Name.empty() && Name.back() != '_')) {
             Name.push_back(Committed);
         }

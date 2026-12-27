@@ -30,10 +30,6 @@ constexpr f32 SettledPuddleFill = 0.8f;
 constexpr f32 NearestLightningM = 700.0f;
 constexpr f32 FarthestLightningM = 3500.0f;
 
-[[nodiscard]] f32 MoveToward(f32 Value, f32 Target, f32 Step) {
-    return Value < Target ? std::min(Value + Step, Target) : std::max(Value - Step, Target);
-}
-
 // Wraps to half of WrapM on both sides of 0, so that a start at 0 does not wrap in its first tick.
 [[nodiscard]] f32 WrapTravel(f32 Value, f32 WrapM) {
     return Value - (WrapM * std::floor((Value / WrapM) + 0.5f));
@@ -109,7 +105,8 @@ void ChangeGround(WeatherRuntimeComponent& Weather, const WeatherTuningParams& T
     const bool Melts = !Snows && Weather.SnowCoverRatio > 0.0f;
     const bool GetsWet = Rains || Melts;
     const auto Change = [&](f32& Value, const std::optional<f32>& Set, f32 Target, f32 RatePerSec) {
-        Value = Set.has_value() ? glm::mix(Value, *Set, ShareOfLeft) : MoveToward(Value, Target, DeltaSec * RatePerSec);
+        Value = Set.has_value() ? glm::mix(Value, *Set, ShareOfLeft)
+                                : core::MoveToward(Value, Target, DeltaSec * RatePerSec);
     };
     Change(
         Weather.GroundWetnessRatio,

@@ -162,14 +162,14 @@ public:
 
     [[nodiscard]] asset::MeshAssetPtr GetMesh(std::string_view Name) {
         MeshLeases.push_back(Assets.LoadMeshSync("engine://models/figure/" + std::string(Name)));
-        const asset::MeshAssetPtr Mesh = Assets.GetMesh(MeshLeases.back().Get());
+        const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(MeshLeases.back().Get());
         REQUIRE(Mesh != nullptr);
         REQUIRE(Mesh->HasSkinning());
         return Mesh;
     }
     [[nodiscard]] asset::SkeletonAssetPtr GetSkeleton(std::string_view Name) {
         SkeletonLeases.push_back(Assets.LoadSkeletonSync("engine://models/figure/" + std::string(Name)));
-        const asset::SkeletonAssetPtr Skeleton = Assets.GetSkeleton(SkeletonLeases.back().Get());
+        const asset::SkeletonAssetPtr Skeleton = Assets.TryGetSkeleton(SkeletonLeases.back().Get());
         REQUIRE(Skeleton != nullptr);
         return Skeleton;
     }

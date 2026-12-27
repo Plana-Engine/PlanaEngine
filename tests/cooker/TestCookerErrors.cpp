@@ -592,7 +592,7 @@ TEST_CASE("A mesh without UVs still gets unit tangents along its surface", "[coo
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const asset::MeshLease Lease = Assets.LoadMeshSync("engine://models/triangle/mesh_0");
-    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+    const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get());
     REQUIRE(Mesh != nullptr);
     REQUIRE(Mesh->Vertices.size() == 3u);
     for (const asset::PbrStaticVertex& Vertex : Mesh->Vertices) {

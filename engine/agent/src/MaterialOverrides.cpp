@@ -35,7 +35,7 @@ namespace {
             continue;
         }
         const asset::MeshLease Lease = Assets.LoadMeshSync(Node.MeshLogicalPath);
-        if (const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get())) {
+        if (const asset::MeshAssetPtr Mesh = Assets.TryGetMesh(Lease.Get())) {
             for (const std::string& Path : Mesh->MaterialSlotPaths) {
                 if (!Path.empty() && std::ranges::find(Paths, Path) == Paths.end()) {
                     Paths.push_back(Path);

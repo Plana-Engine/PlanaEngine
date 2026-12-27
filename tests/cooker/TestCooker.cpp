@@ -284,7 +284,7 @@ TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
     const plana::asset::MaterialLease CoatedHandle = Assets.LoadMaterialSync("engine://models/coat/mat_0");
-    const auto Coated = Assets.GetMaterial(CoatedHandle.Get());
+    const auto Coated = Assets.TryGetMaterial(CoatedHandle.Get());
     REQUIRE(Coated != nullptr);
     CHECK(Coated->Description.Ior == 1.33f);
     CHECK(Coated->Description.SpecularFactor == 0.5f);
@@ -293,7 +293,7 @@ TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions
     CHECK(Coated->Description.ClearcoatRoughnessFactor == 0.1f);
 
     const plana::asset::MaterialLease PlainHandle = Assets.LoadMaterialSync("engine://models/coat/mat_1");
-    const auto Plain = Assets.GetMaterial(PlainHandle.Get());
+    const auto Plain = Assets.TryGetMaterial(PlainHandle.Get());
     REQUIRE(Plain != nullptr);
     const plana::asset::MaterialBinaryDescription Defaults{};
     CHECK(Plain->Description.Ior == Defaults.Ior);
@@ -334,7 +334,7 @@ TEST_CASE("Cooker keeps the brightness of an HDR panorama", "[cooker][asset][sky
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://sky/test");
-    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    const plana::asset::TextureAssetPtr Loaded = Assets.TryGetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);
     CHECK(Loaded->Header.MipLevels == 3u);
@@ -393,7 +393,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star.png");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
-    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    const plana::asset::TextureAssetPtr Loaded = Assets.TryGetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.Width == 64u);
     CHECK(Loaded->Header.MipLevels > 1u);
@@ -445,7 +445,7 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
     CHECK(plana::test::ValueOf(Assets.FindCookedPath("engine://particles/textures/leaf.png")).starts_with("cooked/"));
     for (const std::string_view Key : {"game://ui/star", "engine://particles/textures/leaf.png"}) {
         const plana::asset::TextureLease Texture = Assets.LoadTextureSync(Key);
-        CHECK(Assets.GetTexture(Texture.Get()) != nullptr);
+        CHECK(Assets.TryGetTexture(Texture.Get()) != nullptr);
     }
     Assets.Shutdown();
     Jobs.Shutdown();
@@ -531,7 +531,7 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://noise");
-    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    const plana::asset::TextureAssetPtr Loaded = Assets.TryGetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA8Unorm);
     CHECK(Loaded->Header.IsSrgb == 0u);
@@ -569,7 +569,7 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star.png");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
-    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    const plana::asset::TextureAssetPtr Loaded = Assets.TryGetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::BC7Srgb);
     CHECK(Loaded->Header.MipLevels == 7u);
@@ -745,7 +745,7 @@ TEST_CASE("Cooker turns an IES file into a linear lookup texture without mips", 
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://lights/ies/downlight.ies");
     REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
-    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    const plana::asset::TextureAssetPtr Loaded = Assets.TryGetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);
     CHECK(Loaded->Header.MipLevels == 1u);
@@ -800,11 +800,11 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[coo
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
     const plana::asset::SkeletonLease SkeletonHandle = Assets.LoadSkeletonSync("engine://models/big/skeleton");
-    const auto Skeleton = Assets.GetSkeleton(SkeletonHandle.Get());
+    const auto Skeleton = Assets.TryGetSkeleton(SkeletonHandle.Get());
     REQUIRE(Skeleton != nullptr);
     CHECK(Skeleton->Joints.size() == JointCount);
     const plana::asset::MeshLease MeshHandle = Assets.LoadMeshSync("engine://models/big/mesh_0");
-    const auto Mesh = Assets.GetMesh(MeshHandle.Get());
+    const auto Mesh = Assets.TryGetMesh(MeshHandle.Get());
     REQUIRE(Mesh != nullptr);
     REQUIRE(Mesh->HasSkinning());
     for (const plana::asset::SkinnedVertexBinary& Skin : Mesh->SkinVertices) {
@@ -841,7 +841,7 @@ TEST_CASE("Cooker puts parents first when a skin lists a child before its parent
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
     const plana::asset::SkeletonLease SkeletonLease = Assets.LoadSkeletonSync("engine://models/child_first/skeleton");
-    const auto Skeleton = Assets.GetSkeleton(SkeletonLease.Get());
+    const auto Skeleton = Assets.TryGetSkeleton(SkeletonLease.Get());
     REQUIRE(Skeleton != nullptr);
     REQUIRE(Skeleton->Joints.size() == 3u);
     for (plana::usize Index = 0; Index < 3u; ++Index) {
@@ -850,7 +850,7 @@ TEST_CASE("Cooker puts parents first when a skin lists a child before its parent
     }
     // The vertices name the skin's last joint, which is the root here.
     const plana::asset::MeshLease MeshLease = Assets.LoadMeshSync("engine://models/child_first/mesh_0");
-    const auto Mesh = Assets.GetMesh(MeshLease.Get());
+    const auto Mesh = Assets.TryGetMesh(MeshLease.Get());
     REQUIRE(Mesh != nullptr);
     REQUIRE(Mesh->HasSkinning());
     CHECK(Mesh->SkinVertices.front().JointIndices[0] == 0u);

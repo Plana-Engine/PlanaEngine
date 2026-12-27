@@ -94,12 +94,12 @@ EntityTree BuildEntityTree(
         }
         Tree.Matches.insert(Entity.Index);
         for (world::EntityId Above = Entity; WorldRef.IsAlive(Above) && Listed.insert(Above.Index).second;) {
-            Above = ParentOf(WorldRef, Above);
+            Above = world::ParentOf(WorldRef, Above);
         }
     }
     for (const world::EntityId Entity : Entities) {
         if (Listed.contains(Entity.Index)) {
-            const world::EntityId Parent = ParentOf(WorldRef, Entity);
+            const world::EntityId Parent = world::ParentOf(WorldRef, Entity);
             (WorldRef.IsAlive(Parent) ? Tree.Children[Parent.Index] : Tree.Roots).push_back(Entity);
         }
     }
@@ -282,8 +282,8 @@ void OutlinerPanel::OpenAncestorsOfNewSelection() {
     if (Editor.Selection.GetPickCount() == RevealedPick || !WorldRef.IsAlive(Active)) {
         return;
     }
-    for (world::EntityId Above = ParentOf(WorldRef, Active); WorldRef.IsAlive(Above);
-         Above = ParentOf(WorldRef, Above)) {
+    for (world::EntityId Above = world::ParentOf(WorldRef, Active); WorldRef.IsAlive(Above);
+         Above = world::ParentOf(WorldRef, Above)) {
         OpenEntities.insert(WorldRef.GetUuid(Above));
     }
 }
@@ -382,7 +382,7 @@ void OutlinerPanel::WalkRows(const platform::InputFrame& Input, f64 DeltaSec) {
         if (IsRowOpen(*Row) && Search.empty()) {
             ToggleChildren(*Row);
         } else if (
-            const world::EntityId Parent = ParentOf(World, Editor.Selection.GetActive()); World.IsAlive(Parent)
+            const world::EntityId Parent = world::ParentOf(World, Editor.Selection.GetActive()); World.IsAlive(Parent)
         ) {
             Editor.Selection.Set(Parent);
         }
@@ -420,7 +420,7 @@ void OutlinerPanel::SelectRow(usize Row, const platform::InputFrame& Keys) {
 std::optional<usize> OutlinerPanel::FindListedRow(world::EntityId Entity) const {
     const world::World& WorldRef = Editor.RuntimePtr->GetWorld();
     const auto& Rows = Editor.Shell.GetResource<EditorOutlinerResource>().Entities;
-    for (; WorldRef.IsAlive(Entity); Entity = ParentOf(WorldRef, Entity)) {
+    for (; WorldRef.IsAlive(Entity); Entity = world::ParentOf(WorldRef, Entity)) {
         const auto Found = std::ranges::find_if(Rows, [Entity](const EditorEntityItem& Item) {
             return Item.Target.Entity == Entity;
         });

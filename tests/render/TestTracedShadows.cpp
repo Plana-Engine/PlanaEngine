@@ -35,7 +35,7 @@ constexpr const char* GlossyMaterial = "engine://test/glossy";
     render::RenderObject Plate{};
     Plate.MeshKind = render::RenderMeshKind::Box;
     Plate.UseBindlessChecker = false;
-    Plate.WaitForAssetLoad = true;
+    Plate.WaitForAssets = true;
     Plate.MaterialOverridePath = core::StringId::FromText(Material);
     Plate.WorldPosition = core::WorldPosition64{Center.x, Center.y, Center.z};
     Plate.Scale = Size;

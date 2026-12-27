@@ -127,32 +127,32 @@ public:
     [[nodiscard]] MeshLease LoadMeshAsync(std::string_view AssetKey);
     [[nodiscard]] MeshLease LoadMeshSync(std::string_view AssetKey);
     MeshLease RegisterMemoryMesh(std::string_view LogicalKey, MeshAssetData Data);
-    [[nodiscard]] MeshAssetPtr GetMesh(MeshAssetHandle Handle) const;
+    [[nodiscard]] MeshAssetPtr TryGetMesh(MeshAssetHandle Handle) const;
 
     [[nodiscard]] TextureLease LoadTextureAsync(std::string_view AssetKey);
     [[nodiscard]] TextureLease LoadTextureSync(std::string_view AssetKey);
     TextureLease RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data);
-    [[nodiscard]] TextureAssetPtr GetTexture(TextureAssetHandle Handle) const;
+    [[nodiscard]] TextureAssetPtr TryGetTexture(TextureAssetHandle Handle) const;
 
     [[nodiscard]] MaterialLease LoadMaterialAsync(std::string_view AssetKey);
     [[nodiscard]] MaterialLease LoadMaterialSync(std::string_view AssetKey);
     MaterialLease RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data);
-    [[nodiscard]] MaterialAssetPtr GetMaterial(MaterialAssetHandle Handle) const;
+    [[nodiscard]] MaterialAssetPtr TryGetMaterial(MaterialAssetHandle Handle) const;
 
     [[nodiscard]] SkeletonLease LoadSkeletonAsync(std::string_view AssetKey);
     [[nodiscard]] SkeletonLease LoadSkeletonSync(std::string_view AssetKey);
     SkeletonLease RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data);
-    [[nodiscard]] SkeletonAssetPtr GetSkeleton(SkeletonAssetHandle Handle) const;
+    [[nodiscard]] SkeletonAssetPtr TryGetSkeleton(SkeletonAssetHandle Handle) const;
 
     [[nodiscard]] AnimationLease LoadAnimationAsync(std::string_view AssetKey);
     [[nodiscard]] AnimationLease LoadAnimationSync(std::string_view AssetKey);
     AnimationLease RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);
-    [[nodiscard]] AnimationAssetPtr GetAnimation(AnimationAssetHandle Handle) const;
+    [[nodiscard]] AnimationAssetPtr TryGetAnimation(AnimationAssetHandle Handle) const;
 
     [[nodiscard]] TerrainLease LoadTerrainAsync(std::string_view AssetKey);
     [[nodiscard]] TerrainLease LoadTerrainSync(std::string_view AssetKey);
     TerrainLease RegisterMemoryTerrain(std::string_view LogicalKey, TerrainAssetData Data);
-    [[nodiscard]] TerrainAssetPtr GetTerrain(TerrainAssetHandle Handle) const;
+    [[nodiscard]] TerrainAssetPtr TryGetTerrain(TerrainAssetHandle Handle) const;
 
     template <typename HandleType>
     [[nodiscard]] AssetLoadState GetState(HandleType Handle) const;

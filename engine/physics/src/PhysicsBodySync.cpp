@@ -203,7 +203,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         Built.Terrain = Sim.Assets->LoadTerrainSync(Path);
     }
     const asset::TerrainAssetPtr Terrain =
-        Built.Terrain.HoldsSlot() ? Sim.Assets->GetTerrain(Built.Terrain.Get()) : nullptr;
+        Built.Terrain.HoldsSlot() ? Sim.Assets->TryGetTerrain(Built.Terrain.Get()) : nullptr;
     if (Terrain == nullptr) {
         WarnColliderOnce(Sim, Path, "could not be loaded; using a box collider");
         return Built;

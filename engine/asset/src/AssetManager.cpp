@@ -690,7 +690,7 @@ MeshLease AssetManager::RegisterMemoryMesh(std::string_view LogicalKey, MeshAsse
     return Adopt(Impl->RegisterMemory(Impl->Meshes, LogicalKey, std::move(Data)));
 }
 
-MeshAssetPtr AssetManager::GetMesh(MeshAssetHandle Handle) const {
+MeshAssetPtr AssetManager::TryGetMesh(MeshAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Meshes.Get(Handle);
 }
@@ -709,7 +709,7 @@ TextureLease AssetManager::RegisterMemoryTexture(std::string_view LogicalKey, Te
     return Adopt(Impl->RegisterMemory(Impl->Textures, LogicalKey, std::move(Data)));
 }
 
-TextureAssetPtr AssetManager::GetTexture(TextureAssetHandle Handle) const {
+TextureAssetPtr AssetManager::TryGetTexture(TextureAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Textures.Get(Handle);
 }
@@ -728,7 +728,7 @@ MaterialLease AssetManager::RegisterMemoryMaterial(std::string_view LogicalKey, 
     return Adopt(Impl->RegisterMemory(Impl->Materials, LogicalKey, std::move(Data)));
 }
 
-MaterialAssetPtr AssetManager::GetMaterial(MaterialAssetHandle Handle) const {
+MaterialAssetPtr AssetManager::TryGetMaterial(MaterialAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Materials.Get(Handle);
 }
@@ -747,7 +747,7 @@ SkeletonLease AssetManager::RegisterMemorySkeleton(std::string_view LogicalKey, 
     return Adopt(Impl->RegisterMemory(Impl->Skeletons, LogicalKey, std::move(Data)));
 }
 
-SkeletonAssetPtr AssetManager::GetSkeleton(SkeletonAssetHandle Handle) const {
+SkeletonAssetPtr AssetManager::TryGetSkeleton(SkeletonAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Skeletons.Get(Handle);
 }
@@ -766,7 +766,7 @@ AnimationLease AssetManager::RegisterMemoryAnimation(std::string_view LogicalKey
     return Adopt(Impl->RegisterMemory(Impl->Animations, LogicalKey, std::move(Data)));
 }
 
-AnimationAssetPtr AssetManager::GetAnimation(AnimationAssetHandle Handle) const {
+AnimationAssetPtr AssetManager::TryGetAnimation(AnimationAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Animations.Get(Handle);
 }
@@ -785,7 +785,7 @@ TerrainLease AssetManager::RegisterMemoryTerrain(std::string_view LogicalKey, Te
     return Adopt(Impl->RegisterMemory(Impl->Terrains, LogicalKey, std::move(Data)));
 }
 
-TerrainAssetPtr AssetManager::GetTerrain(TerrainAssetHandle Handle) const {
+TerrainAssetPtr AssetManager::TryGetTerrain(TerrainAssetHandle Handle) const {
     std::shared_lock Lock(Impl->TableMutex);
     return Impl->Terrains.Get(Handle);
 }

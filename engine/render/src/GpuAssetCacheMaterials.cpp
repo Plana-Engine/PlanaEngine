@@ -34,11 +34,11 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     asset::AssetManager& Assets,
     const asset::MaterialAssetData& CpuMaterial,
     const asset::MaterialBinaryDescription& Description,
-    bool WaitIfLoading
+    bool WaitForAssets
 ) {
     using enum asset::MaterialTextureSlot;
     const auto Resolve = [&](asset::MaterialTextureSlot Slot, u32 Fallback) {
-        return ResolveTextureBindless(Assets, CpuMaterial.TexturePaths[Slot], Fallback, WaitIfLoading);
+        return ResolveTextureBindless(Assets, CpuMaterial.TexturePaths[Slot], Fallback, WaitForAssets);
     };
     const auto ToVec4 = [](const std::array<f32, 4>& Source) {
         return core::Vec4{Source[0], Source[1], Source[2], Source[3]};
@@ -99,7 +99,7 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     Gpu.Translucency = std::clamp(Description.Translucency, 0.0f, 1.0f);
     for (usize Layer = 0; Layer < asset::MaxMaterialLayers; ++Layer) {
         if (const std::string& Path = CpuMaterial.LayerMaterialPaths.at(Layer); !Path.empty()) {
-            Gpu.LayerMaterials.at(Layer) = ResolveMaterialIndex(Assets, Path, WaitIfLoading);
+            Gpu.LayerMaterials.at(Layer) = ResolveMaterialIndex(Assets, Path, WaitForAssets);
         }
     }
     return Gpu;
@@ -143,7 +143,7 @@ CachedGpuMaterial* GpuAssetCache::ImplState::FindOrAddMaterial(std::string_view 
 u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     asset::AssetManager& Assets,
     std::string_view MaterialPath,
-    bool WaitIfLoading
+    bool WaitForAssets
 ) {
     if (MaterialPath.empty()) {
         return SolidMaterialIndex;
@@ -160,10 +160,10 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
         return SolidMaterialIndex;
     }
     Entry->LastUseMark = UseMark;
-    EnsureLoading(Assets, Entry->CpuLease, WaitIfLoading, [&] {
-        return WaitIfLoading ? Assets.LoadMaterialSync(MaterialPath) : Assets.LoadMaterialAsync(MaterialPath);
+    EnsureLoading(Assets, Entry->CpuLease, WaitForAssets, [&] {
+        return WaitForAssets ? Assets.LoadMaterialSync(MaterialPath) : Assets.LoadMaterialAsync(MaterialPath);
     });
-    const asset::MaterialAssetPtr CpuMaterial = Assets.GetMaterial(Entry->CpuLease.Get());
+    const asset::MaterialAssetPtr CpuMaterial = Assets.TryGetMaterial(Entry->CpuLease.Get());
     if (!CpuMaterial) {
         return Entry->TableIndex;
     }
@@ -176,7 +176,7 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
             Description = &Found->second;
         }
     }
-    const GpuMaterialData Updated = MakeGpuMaterial(Assets, *CpuMaterial, *Description, WaitIfLoading);
+    const GpuMaterialData Updated = MakeGpuMaterial(Assets, *CpuMaterial, *Description, WaitForAssets);
     GpuMaterialData& Stored = MaterialTable[Entry->TableIndex];
     if (!std::ranges::equal(std::as_bytes(std::span(&Stored, 1)), std::as_bytes(std::span(&Updated, 1)))) {
         Stored = Updated;
@@ -185,9 +185,9 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     return Entry->TableIndex;
 }
 
-u32 GpuAssetCache::ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading) {
+u32 GpuAssetCache::ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitForAssets) {
     PLANA_PROFILE_SCOPE("GpuAssetCache::ResolveMaterial");
-    return IsInitialized() ? Impl->ResolveMaterialIndex(Assets, MaterialPath, WaitIfLoading) : 0u;
+    return IsInitialized() ? Impl->ResolveMaterialIndex(Assets, MaterialPath, WaitForAssets) : 0u;
 }
 
 const GpuMaterialData* GpuAssetCache::FindMaterialData(u32 MaterialIndex) const noexcept {
