@@ -122,6 +122,21 @@ fn a_change_of_state_does_not_lean_the_body_twice() {
 }
 
 #[test]
+fn walking_off_an_edge_skips_the_takeoff_of_a_jump() {
+    let start_sec_of = |falling| {
+        let mut mannequin = Mannequin::new();
+        mannequin.step(WALK_MPS);
+        mannequin.steer(|input| {
+            input.posture = Posture::Jumping;
+            input.falling = falling;
+        });
+        mannequin.step(WALK_MPS).state_local_time_sec
+    };
+    assert_eq!(start_sec_of(false), 0.0);
+    assert!(start_sec_of(true) > 0.0);
+}
+
+#[test]
 fn a_running_jump_leaves_from_the_foot_on_the_ground() {
     let mut chosen = [false; 2];
     for more_ticks in [0, 12, 24, 36] {
