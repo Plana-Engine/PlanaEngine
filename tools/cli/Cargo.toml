@@ -31,5 +31,8 @@ plana_render.workspace = true
 plana_world.workspace = true
 tempfile.workspace = true
 
+[target.'cfg(windows)'.dev-dependencies]
+memchr.workspace = true
+
 [lints]
 workspace = true
