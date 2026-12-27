@@ -3510,7 +3510,6 @@ dependencies = [
  "plana_platform",
  "plana_render_extract",
  "plana_rhi",
- "rayon",
  "tempfile",
 ]
 
