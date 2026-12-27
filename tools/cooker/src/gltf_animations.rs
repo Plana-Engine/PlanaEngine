@@ -120,7 +120,7 @@ fn append_vector_keys(
             key = if is_scale {
                 above.scale * key
             } else {
-                (above.matrix * key.extend(1.0)).xyz()
+                (above.matrix * key.extend(1.0)).truncate()
             };
         }
         out.extend(key.to_array());

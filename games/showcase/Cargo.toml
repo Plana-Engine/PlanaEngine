@@ -26,7 +26,6 @@ plana_engine_library.workspace = true
 plana_gameplay.workspace = true
 plana_launch = { workspace = true, optional = true }
 plana_physics.workspace = true
-plana_weather.workspace = true
 plana_world.workspace = true
 
 [dev-dependencies]

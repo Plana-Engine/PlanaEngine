@@ -2,7 +2,7 @@ use std::f32::consts::{FRAC_PI_2, SQRT_2};
 
 use plana_core::angle::Degrees;
 use plana_core::math::{Quat, Vec2, Vec3, WorldPosition};
-use plana_core::ui_draw::UiDrawList;
+use plana_core::ui_draw::{NO_TEXTURE, UiDrawList};
 use plana_editor::gizmo::{
     GizmoDrag, GizmoHandle, GizmoMode, GizmoPose, GizmoSettings, GizmoSnap, draw_gizmo, find_handle,
 };
@@ -14,7 +14,7 @@ fn view() -> ViewportView {
     ViewportView {
         camera: Camera {
             world_origin: WorldPosition::new(0.0, 0.0, 10.0),
-            forward: Vec3::FORWARD,
+            forward: Vec3::NEG_Z,
             aspect_ratio: 1.0,
             ..Camera::default()
         },
@@ -104,7 +104,7 @@ fn move_handles_keep_to_their_axis_or_plane_and_snap() {
     assert_eq!(on_plane.position.z, 0.0);
 
     let turned = GizmoPose {
-        rotation: Quat::from_axis_angle(-Vec3::FORWARD, FRAC_PI_2),
+        rotation: Quat::from_axis_angle(Vec3::Z, FRAC_PI_2),
         ..still
     };
     let own_axes = GizmoSettings {
@@ -174,6 +174,7 @@ fn it_draws_inside_the_view_and_nothing_for_an_entity_behind_the_camera() {
             panic!("{} commands", drawn.commands.len());
         };
         assert_eq!(command.index_count as usize, drawn.indices.len());
+        assert_eq!(command.texture, NO_TEXTURE);
         assert_eq!((command.scissor.x, command.scissor.width), (100, 1000));
         let mut places = drawn.vertices.iter().map(|vertex| vertex.position);
         assert!(places.all(|place| (place - CENTER).length() < 120.0));
@@ -192,7 +193,7 @@ fn a_ring_turns_with_a_pointer_that_goes_around_it_over_the_top_and_more_than_on
     for step in 1_u8..=45 {
         let turned = f32::from(step) * 10.0;
         let pose = drag.drag_to(&view, on_ring(45.0 + turned), GizmoSnap::default());
-        let wanted = Quat::from_axis_angle(-Vec3::FORWARD, turned.to_radians());
+        let wanted = Quat::from_axis_angle(Vec3::Z, turned.to_radians());
         let agreement = pose.unwrap().rotation.dot(wanted).abs();
         assert!(agreement > 0.9999, "after {turned} degrees");
     }

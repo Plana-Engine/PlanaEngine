@@ -119,7 +119,7 @@ impl MovingBody {
         };
         let half_height_m = character.capsule_radius_m + cylinder_half_height_m;
         Self {
-            center: feet.position.translated(Vec3::UP * half_height_m),
+            center: feet.position.translated(Vec3::Y * half_height_m),
             velocity_mps: motion.velocity_mps,
             // Legs are thinner than the capsule around them.
             half_width_m: 0.5 * character.capsule_radius_m,

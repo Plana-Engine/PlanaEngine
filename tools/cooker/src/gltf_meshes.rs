@@ -184,7 +184,7 @@ fn generate_normals(vertices: &mut [StaticVertex], indices: &[u32]) {
         }
     }
     for (vertex, sum) in vertices.iter_mut().zip(sums) {
-        vertex.normal = safe_normalize(sum, Vec3::UP).to_array();
+        vertex.normal = safe_normalize(sum, Vec3::Y).to_array();
     }
 }
 
@@ -372,31 +372,28 @@ fn move_to_model_space(
 ) {
     let vertex_count = vertices.len();
     for (index, vertex) in vertices.iter_mut().enumerate() {
-        let mut to_model = Mat4([plana_core::math::Vec4::ZERO; 4]);
+        let mut to_model = Mat4::ZERO;
         for influence in 0..4 {
             let weight = f32::from(skin_vertices[index].weights[influence]) / 65535.0;
-            let joint = &joint_to_model[skin_vertices[index].joints[influence] as usize];
-            for (column, added) in to_model.0.iter_mut().zip(joint.0) {
-                *column += added * weight;
-            }
+            to_model += joint_to_model[skin_vertices[index].joints[influence] as usize] * weight;
         }
-        let linear = Mat3::from_mat4(&to_model);
-        let [x, y, z] = linear.0;
-        let cofactors = [y.cross(z), z.cross(x), x.cross(y)];
-        let determinant = x.dot(cofactors[0]);
+        let linear = Mat3::from_mat4(to_model);
+        let (x, y, z) = (linear.x_axis, linear.y_axis, linear.z_axis);
+        let cofactors = Mat3::from_cols(y.cross(z), z.cross(x), x.cross(y));
+        let determinant = x.dot(cofactors.x_axis);
         if !determinant.is_normal() {
             continue;
         }
         // Without the scale, so that a morph's normal delta still fits its unit normal.
         let shrink = (determinant * determinant).cbrt();
-        let normal_to_model = Mat3(cofactors.map(|column| column / shrink));
+        let normal_to_model = cofactors / shrink;
         let [x, y, z, w] = vertex.tangent;
-        let tangent = safe_normalize(linear * Vec3::new(x, y, z), Vec3::RIGHT);
+        let tangent = safe_normalize(linear * Vec3::new(x, y, z), Vec3::X);
         vertex.position = (to_model * Vec3::from(vertex.position).extend(1.0))
-            .xyz()
+            .truncate()
             .to_array();
         vertex.normal =
-            safe_normalize(normal_to_model * Vec3::from(vertex.normal), Vec3::UP).to_array();
+            safe_normalize(normal_to_model * Vec3::from(vertex.normal), Vec3::Y).to_array();
         vertex.tangent = [
             tangent.x,
             tangent.y,

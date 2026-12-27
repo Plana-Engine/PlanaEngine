@@ -43,7 +43,7 @@ fn plain_wall(camera_pixels: f32, brightness: f32) -> RenderScene {
         0.0,
         f64::from(WALL_DISTANCE_M),
     );
-    camera.forward = Vec3::FORWARD;
+    camera.forward = Vec3::NEG_Z;
     camera.projection = Projection::Perspective {
         fov_y_radians: FOV_Y_RADIANS,
     };
@@ -307,7 +307,7 @@ fn dark_sky(renderer: &mut Renderer, mode: AntiAliasingMode, contrast: f32) -> V
     scene.environment.sky_zenith_color = Vec3::splat(0.002);
     scene.environment.sky_horizon_color = Vec3::splat(0.02);
     scene.environment.ground_color = Vec3::splat(0.002);
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     let post = &mut scene.post_process;
     post.anti_aliasing = mode;
     post.auto_exposure_enabled = false;
@@ -360,7 +360,7 @@ fn the_sharpness_of_slanted_textures_changes_between_frames() {
     };
     let mut scene = sunlit_shapes();
     scene.camera.world_origin.y = 0.6;
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     let mut picture_with = |anisotropy| {
         scene.post_process.texture_max_anisotropy = anisotropy;
         let size = (WIDTH, HEIGHT);

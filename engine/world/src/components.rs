@@ -773,13 +773,13 @@ macro_rules! pose {
     ($type:ty) => {
         impl $type {
             pub fn forward(&self) -> Vec3 {
-                math::safe_normalize(self.rotation * Vec3::FORWARD, Vec3::FORWARD)
+                math::safe_normalize(self.rotation * Vec3::NEG_Z, Vec3::NEG_Z)
             }
             pub fn up(&self) -> Vec3 {
-                math::safe_normalize(self.rotation * Vec3::UP, Vec3::UP)
+                math::safe_normalize(self.rotation * Vec3::Y, Vec3::Y)
             }
             pub fn right(&self) -> Vec3 {
-                math::safe_normalize(self.rotation * Vec3::RIGHT, Vec3::RIGHT)
+                math::safe_normalize(self.rotation * Vec3::X, Vec3::X)
             }
             pub fn transform_vector(&self, local: Vec3) -> Vec3 {
                 self.rotation * (local * self.scale)
@@ -807,18 +807,16 @@ impl Transform {
             return;
         }
         let forward = (delta * (1.0 / delta.dot(delta).sqrt())).as_vec3();
-        let mut up = math::safe_normalize(world_up, Vec3::UP);
+        let mut up = math::safe_normalize(world_up, Vec3::Y);
         if forward.dot(up).abs() > 0.9995 {
             up = if forward.z.abs() < 0.99 {
-                Vec3::FORWARD
+                Vec3::NEG_Z
             } else {
-                Vec3::RIGHT
+                Vec3::X
             };
         }
         let right = forward.cross(up).normalize();
-        self.rotation = Mat3([right, right.cross(forward), -forward])
-            .to_quat()
-            .normalize();
+        self.rotation = math::rotation_of(&Mat3::from_cols(right, right.cross(forward), -forward));
     }
 
     /// The serial only has to differ from the last one, so it may start over.
@@ -840,7 +838,7 @@ impl GlobalTransform {
 
 impl Environment {
     pub fn wind_direction(&self) -> Vec3 {
-        Quat::from_axis_angle(Vec3::UP, Radians::from(self.wind_yaw_deg).0) * Vec3::FORWARD
+        Quat::from_axis_angle(Vec3::Y, Radians::from(self.wind_yaw_deg).0) * Vec3::NEG_Z
     }
 }
 

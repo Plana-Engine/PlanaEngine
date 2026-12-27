@@ -76,7 +76,7 @@ pub struct GizmoSettings {
 
 impl GizmoPose {
     fn axes(&self, settings: GizmoSettings) -> [Vec3; 3] {
-        let world = [Vec3::RIGHT, Vec3::UP, -Vec3::FORWARD];
+        let world = [Vec3::X, Vec3::Y, Vec3::Z];
         if settings.local_axes || settings.mode == GizmoMode::Scale {
             world.map(|axis| self.rotation * axis)
         } else {

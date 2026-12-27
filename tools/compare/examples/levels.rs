@@ -105,7 +105,7 @@ fn place_camera(scene: &mut RenderScene, level: &Json, (width, height): (u32, u3
         let [x, y, z] = std::array::from_fn(|axis| (to[axis] - from[axis]) as f32);
         scene.camera.world_origin = WorldPosition::new(from[0], from[1], from[2]);
         scene.camera.forward = Vec3::new(x, y, z).normalize();
-        scene.camera.up = Vec3::UP;
+        scene.camera.up = Vec3::Y;
     }
     if let Some(degrees) = level.get("fov_y_deg").as_f32() {
         let fov_y_radians = degrees.to_radians();

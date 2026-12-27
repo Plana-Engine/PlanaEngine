@@ -39,7 +39,7 @@ fn every_type_of_track_is_read() {
     };
     assert_eq!(keys[0].pose.fov_y, Some(Degrees(40.0)));
     assert_eq!(keys[1].pose.fov_y, None);
-    let looks_at = keys[0].pose.rotation * Vec3::FORWARD;
+    let looks_at = keys[0].pose.rotation * Vec3::NEG_Z;
     assert!((looks_at.x + 1.0).abs() < 1e-5);
     assert_eq!(monster.name.text(), "Monster");
     assert_eq!(monster.clip().unwrap().as_str(), "game://animations/roar");

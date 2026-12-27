@@ -21,6 +21,7 @@ pub mod skinning;
 pub mod system;
 pub mod time;
 pub mod tuning_file;
+pub mod weather;
 pub mod world;
 pub mod world_systems;
 

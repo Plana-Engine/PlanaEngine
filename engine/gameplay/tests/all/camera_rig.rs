@@ -105,7 +105,7 @@ impl Shot {
         self.session.place(self.camera).position
     }
     fn forward(&self) -> Vec3 {
-        self.session.place(self.camera).rotation * Vec3::FORWARD
+        self.session.place(self.camera).rotation * Vec3::NEG_Z
     }
 
     fn wall(&mut self, x: f64, z: f64, half_extents_m: Vec3) {
@@ -251,7 +251,7 @@ fn the_pitch_tilts_as_a_rotation_does_and_looking_down_lowers_it() {
     shot.ticks(1);
     let before = shot.forward();
     let turn = quat_from_pitch_yaw_roll_deg(Vec3::new(20.0, 30.0, 0.0));
-    assert_direction(before, turn * Vec3::FORWARD);
+    assert_direction(before, turn * Vec3::NEG_Z);
 
     shot.session.look(0.0, 10.0);
     assert!(shot.first_run().pitch_deg < Degrees(20.0));
@@ -316,17 +316,17 @@ fn a_fixed_angle_rig_keeps_its_angle_and_distance_and_ignores_look_input() {
             .distance_to(WorldPosition::new(5.0, 11.0, 3.0))
             < 1e-4
     );
-    assert_direction(shot.forward(), -Vec3::UP);
+    assert_direction(shot.forward(), Vec3::NEG_Y);
     assert_near(shot.fov().into(), 35.0, 1e-4);
     shot.session.look(50.0, 20.0);
-    assert_direction(shot.forward(), -Vec3::UP);
+    assert_direction(shot.forward(), Vec3::NEG_Y);
 
     let side = json_object! { "YawDeg": 90.0, "PitchDeg": 0.0 };
     shot.patch(&json_object! { "FixedAngleCamera": side });
     shot.session
         .edit_place(shot.target, |place| place.position.x = 8.0);
     shot.ticks(1);
-    assert_direction(shot.forward(), -Vec3::RIGHT);
+    assert_direction(shot.forward(), Vec3::NEG_X);
     assert!(
         shot.position()
             .distance_to(WorldPosition::new(18.0, 1.0, 3.0))

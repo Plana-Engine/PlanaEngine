@@ -127,7 +127,7 @@ fn the_first_start_no_character_stands_on_is_free() {
 #[test]
 fn a_joining_player_gets_a_character_on_the_free_start_that_faces_its_way() {
     let mut session = arena();
-    let turned = Quat::from_axis_angle(Vec3::UP, 90_f32.to_radians());
+    let turned = Quat::from_axis_angle(Vec3::Y, 90_f32.to_radians());
     let start = Transform {
         rotation: turned,
         ..at(4.0, 2.0)

@@ -44,8 +44,8 @@ fn stage() -> RenderScene {
         ..SpotLight::default()
     });
     scene.local_lights = vec![LocalLight {
-        direction: -Vec3::UP,
-        right: Vec3::RIGHT,
+        direction: Vec3::NEG_Y,
+        right: Vec3::X,
         color: Vec3::new(0.85, 0.9, 1.0),
         intensity: 45.0,
         cast_shadows: true,
@@ -266,7 +266,7 @@ fn the_frame_after_a_camera_cut_shows_nothing_of_the_view_before() {
 fn darkness() -> RenderScene {
     let mut scene = RenderScene::default();
     scene.camera.world_origin = WorldPosition::default();
-    scene.camera.forward = Vec3::FORWARD;
+    scene.camera.forward = Vec3::NEG_Z;
     scene.post_process.anti_aliasing = AntiAliasingMode::None;
     scene.post_process.auto_exposure_enabled = false;
     scene.post_process.bloom.enabled = false;

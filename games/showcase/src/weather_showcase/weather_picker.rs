@@ -3,10 +3,10 @@
 use plana_core::asset_path::PrefabPath;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::UiActionMessage;
-use plana_weather::Weather;
 use plana_world::entity::EntityId;
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
+use plana_world::weather::Weather;
 use plana_world::world::World;
 use plana_world::world::params::ResMut;
 use plana_world::{Component, Reflect};

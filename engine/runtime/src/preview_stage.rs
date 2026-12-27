@@ -53,7 +53,7 @@ pub fn spawn_prefab_stage(world: &mut World, subject: &Bounds) {
     let commands = world.commands();
     if !brings_light {
         let sun = SpawnOptions::default()
-            .with_rotation(turn(Vec3::UP, SUN_YAW) * turn(Vec3::RIGHT, SUN_PITCH))
+            .with_rotation(turn(Vec3::Y, SUN_YAW) * turn(Vec3::X, SUN_PITCH))
             .with_name("PreviewSunAndSky");
         commands.spawn_prefab(&stage_prefab("prefab_thumbnail/sun_and_sky"), sun);
     }
@@ -112,7 +112,7 @@ fn emitter_path(emitter: &Emitter) -> Bounds {
     });
 
     let mut bounds = Bounds::default();
-    for direction in around_rim.chain([Vec3::UP]) {
+    for direction in around_rim.chain([Vec3::Y]) {
         let mut velocity = direction * speed_mps;
         let mut position = Vec3::ZERO;
         for _ in 0..=PATH_STEPS {
@@ -124,7 +124,7 @@ fn emitter_path(emitter: &Emitter) -> Bounds {
                 max: (position + above).as_dvec3(),
             });
             velocity += emitter.acceleration.mps2 * step_sec;
-            velocity = velocity * (-emitter.drag.per_sec * step_sec).exp();
+            velocity *= (-emitter.drag.per_sec * step_sec).exp();
             position += velocity * step_sec;
         }
     }
@@ -167,7 +167,7 @@ pub fn spawn_particle_stage(world: &mut World, effect: &Effect) {
         playback: playback_of(effect),
     };
     let playing = SpawnOptions::at(WorldPosition::new(0.0, height_m, 0.0))
-        .with_rotation(turn(Vec3::RIGHT, Degrees(90.0)))
+        .with_rotation(turn(Vec3::X, Degrees(90.0)))
         .with_root(shown);
     commands.spawn_prefab(&stage_prefab("particle_preview/effect"), playing);
     world.apply_commands();

@@ -67,7 +67,7 @@ impl HipsPose {
     fn delta_to(self, to: Self, clip_start_yaw_rad: f32) -> RootDelta {
         let turned_rad = wrap_signed_rad(self.yaw_rad - clip_start_yaw_rad);
         RootDelta {
-            translation_m: Quat::from_axis_angle(Vec3::UP, -turned_rad)
+            translation_m: Quat::from_axis_angle(Vec3::Y, -turned_rad)
                 * (to.position_m - self.position_m),
             yaw_rad: wrap_signed_rad(to.yaw_rad - self.yaw_rad),
         }
@@ -128,7 +128,7 @@ fn measure_root_delta(
     let from_start = hips_at(0.0).delta_to(now, start_yaw_rad);
     RootDelta {
         translation_m: to_end.translation_m
-            + Quat::from_axis_angle(Vec3::UP, to_end.yaw_rad) * from_start.translation_m,
+            + Quat::from_axis_angle(Vec3::Y, to_end.yaw_rad) * from_start.translation_m,
         yaw_rad: to_end.yaw_rad + from_start.yaw_rad,
     }
 }
@@ -156,7 +156,7 @@ fn hold_hips_over_root(item: &mut WorkItem, start_yaw_rad: Option<f32>) {
             skeleton,
             pose,
             hips,
-            Quat::from_axis_angle(Vec3::UP, -turned_rad),
+            Quat::from_axis_angle(Vec3::Y, -turned_rad),
         );
     }
 }
@@ -582,7 +582,7 @@ pub fn apply_locomotion_adjustments(item: &mut WorkItem) {
     let pelvis_offset_m = pelvis_ground_offset_m(item, &frame, &joints.legs, velocity_mps);
     let mesh_run = &mut *item.mesh_run;
     if let Some(hips) = joints.hips.filter(|_| pelvis_offset_m.abs() > 1e-4) {
-        let offset = Vec3::UP * pelvis_offset_m;
+        let offset = Vec3::Y * pelvis_offset_m;
         let delta = to_joint_delta(skeleton, hips, &mesh_run.local_poses, offset);
         mesh_run.local_poses[hips as usize].translation += delta;
     }

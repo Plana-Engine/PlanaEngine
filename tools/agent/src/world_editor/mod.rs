@@ -48,7 +48,7 @@ fn field_names(fields: &Json) -> Vec<&str> {
 
 fn look_at(world: &mut World, entity: EntityId, target: WorldPosition) {
     let mut place = world.get_or_add::<Transform>(entity);
-    place.edit(|place| place.look_at(target, Vec3::UP));
+    place.edit(|place| place.look_at(target, Vec3::Y));
 }
 
 /// The Collider fields that differ from the defaults, which fit the box.

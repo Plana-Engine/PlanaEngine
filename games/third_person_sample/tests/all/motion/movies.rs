@@ -121,8 +121,8 @@ impl Film {
             position,
             ..Transform::default()
         };
-        let player = self.session.at().translated(Vec3::UP * LOOK_AT_HEIGHT_M);
-        view.look_at(player, Vec3::UP);
+        let player = self.session.at().translated(Vec3::Y * LOOK_AT_HEIGHT_M);
+        view.look_at(player, Vec3::Y);
         view
     }
     fn follow_player(&mut self) {

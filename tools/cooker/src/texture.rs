@@ -226,7 +226,7 @@ fn renormalize_packed_normal(packed: Vec4) -> Vec4 {
         y: 0.0,
         z: 1.0,
     };
-    let normal = packed.xyz() * 2.0 - Vec3::from([1.0; 3]);
+    let normal = packed.truncate() * 2.0 - Vec3::from([1.0; 3]);
     let length_squared = normal.dot(normal);
     let unit = if length_squared > 1e-8 {
         normal / length_squared.sqrt()
@@ -294,7 +294,7 @@ fn downsample_rgba32f(pixels: &[f32], source: Size, next: Size) -> Vec<f32> {
             pixels[texel + 3],
         ])
     };
-    average_into_next_mip(source, next, read, Vec4::to_array)
+    average_into_next_mip(source, next, read, |value| value.to_array())
 }
 
 fn is_block_format(format: PixelFormat) -> bool {

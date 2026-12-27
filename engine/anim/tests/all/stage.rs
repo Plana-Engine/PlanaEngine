@@ -260,7 +260,7 @@ impl Stage {
     pub fn place(&mut self, entity: EntityId, position: WorldPosition, yaw_rad: f32) {
         let transform = Transform {
             position,
-            rotation: Quat::from_axis_angle(Vec3::UP, yaw_rad),
+            rotation: Quat::from_axis_angle(Vec3::Y, yaw_rad),
             ..self.world.expect::<Transform>(entity).clone()
         };
         self.world.insert(entity, transform);
@@ -307,7 +307,7 @@ impl Stage {
     }
     /// In the model space of the entity.
     pub fn bone_position(&self, entity: EntityId, bone: BoneId) -> Vec3 {
-        self.bone_matrix(entity, bone).0[3].xyz()
+        self.bone_matrix(entity, bone).w_axis.truncate()
     }
     pub fn run(&self, entity: EntityId) -> &AnimatorRuntime {
         self.world.expect(entity)
@@ -322,7 +322,7 @@ impl Stage {
         assert_eq!(a.len(), b.len());
         let distances = a.iter().zip(b);
         distances
-            .map(|(a, b)| (a.0[3].xyz() - b.0[3].xyz()).length())
+            .map(|(a, b)| (a.w_axis.truncate() - b.w_axis.truncate()).length())
             .sum()
     }
 }

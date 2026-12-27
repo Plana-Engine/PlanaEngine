@@ -19,3 +19,4 @@ mod scene_assets;
 pub mod sequences;
 pub mod shader_cooking;
 pub mod sounds;
+pub mod video;

@@ -243,8 +243,8 @@ fn mouse_movement_turns_the_drawn_view_before_a_tick_takes_it() {
         let run: &ThirdPersonCameraRuntime = play.world.expect(camera);
         let yaw_deg = run.orbit_yaw_deg.0 - pending * 0.22;
         let turned = quat_from_pitch_yaw_roll_deg(Vec3::new(run.orbit_pitch_deg.0, yaw_deg, 0.0));
-        let forward = play.drawn().pose.rotation * Vec3::FORWARD;
-        let away = (forward - turned * Vec3::FORWARD).length();
+        let forward = play.drawn().pose.rotation * Vec3::NEG_Z;
+        let away = (forward - turned * Vec3::NEG_Z).length();
         assert!(away < 1e-4, "frame {frame}: {away}");
     }
     assert!(frames_without_tick > 8);

@@ -3,11 +3,11 @@ use horror_sample::flow::HorrorState;
 use horror_sample::hiding::HidingSpot;
 use horror_sample::keys::KeyPickup;
 use plana_ai::behavior::BehaviorRuntime;
+use plana_ai::navigation::components::NavigationAgentRuntime;
 use plana_ai::perception::NoiseRequest;
 use plana_core::math::{Quat, Vec3, WorldPosition, rotation_facing};
 use plana_core::string_id::StringId;
 use plana_gameplay::interaction::{InteractRequest, Interactable, InteractionActionItem};
-use plana_navigation::components::NavigationAgentRuntime;
 use plana_world::components::{ChildOf, Transform};
 use plana_world::entity::EntityId;
 
@@ -97,7 +97,7 @@ fn it_opens_the_wardrobe_in_which_it_saw_the_player_hide() {
     hotel.ticks(2);
     hotel.open_door(WARDROBE_DOOR);
     hotel.move_character(INSIDE_WARDROBE);
-    let toward_wardrobe = Quat::from_axis_angle(Vec3::UP, std::f32::consts::PI);
+    let toward_wardrobe = Quat::from_axis_angle(Vec3::Y, std::f32::consts::PI);
     let chaser = hotel.named("Chaser");
     hotel.teleport(chaser, on_floor(17.0, 6.6), toward_wardrobe);
     let spot = hotel.named("Wardrobe102Inside");
@@ -281,7 +281,7 @@ fn a_key_taken_with_the_chaser_at_hand_does_not_load_into_the_same_catch() {
         hotel.ticks(1);
         let behind = player.translated(Vec3::new(0.0, 0.0, -chaser_away_m));
         let chaser = hotel.named("Chaser");
-        hotel.teleport(chaser, behind, rotation_facing(-Vec3::FORWARD));
+        hotel.teleport(chaser, behind, rotation_facing(Vec3::Z));
         let entities = hotel.world.entities();
         let request = InteractRequest {
             interactor: entities.make_ref(character),

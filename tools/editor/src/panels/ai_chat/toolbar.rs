@@ -48,7 +48,7 @@ impl AiChat {
             };
             status(key, "editor_muted", Some("editor.chat.stop_build_tip"))
         } else if chat.is_busy() {
-            let key = if chat.current_step().is_some_and(|step| !step.is_empty()) {
+            let key = if chat.current_step().is_some() {
                 "editor.chat.working_on"
             } else {
                 "editor.chat.working"
@@ -73,8 +73,13 @@ impl AiChat {
             None => ("editor.chat.connect", "editor.chat.connect_tip"),
         };
         let mode_id = chat.current_mode_id();
-        let mode = chat.modes().iter().find(|mode| mode.id == mode_id);
-        let mode_name = mode.map_or("", |mode| &mode.name);
+        let mode = chat
+            .modes()
+            .iter()
+            .find(|mode| Some(mode.id.as_str()) == mode_id);
+        let mode_name = mode
+            .map(|mode| mode.name.as_str())
+            .filter(|name| !name.is_empty());
         let undo_tip = self.undo.describe(cx);
         let undo_disabled = !self.undo.can_undo(cx.commands) || chat.is_busy();
         let (errors, warnings) = self.count_new_problems(cx);
@@ -99,12 +104,10 @@ impl AiChat {
             .agent()
             .map_or_else(String::new, |agent| agent.display_name.clone());
         view.show_mode = is_running && !chat.modes().is_empty();
-        let mode = if mode_name.is_empty() {
-            mode_id
-        } else {
-            mode_name
-        };
-        mode.clone_into(&mut view.mode);
+        mode_name
+            .or(mode_id)
+            .unwrap_or_default()
+            .clone_into(&mut view.mode);
         view.status = StringId::new(status.key);
         view.status_text = shorten(chat.current_step().unwrap_or_default(), MAX_STEP_BYTES);
         view.status_style = StringId::new(status.style);

@@ -1,6 +1,7 @@
+use plana_core::json_object;
 use plana_core::math::Vec2;
 use plana_editor::play::PlayState;
-use plana_platform::input::KeyCode;
+use plana_platform::input::{InputFrame, KeyCode};
 
 use crate::yard::{FIRST_LAMP, POST, YARD, Yard};
 
@@ -137,6 +138,16 @@ fn the_toolbar_undoes_and_redoes_what_the_create_menu_made() {
 }
 
 #[test]
+fn an_undo_after_another_scene_was_opened_only_says_why_it_does_nothing() {
+    let mut yard = Yard::new();
+    yard.run_by_name("Create: Cube");
+    yard.run("scene_new", json_object! {});
+    yard.press(KeyCode::KeyZ, &[KeyCode::LeftControl]);
+    let status = yard.status();
+    assert!(status.starts_with("Undo: A scene was loaded"), "{status}");
+}
+
+#[test]
 fn a_command_that_is_searched_can_open_the_next_dialog() {
     let mut yard = Yard::new();
     yard.select(&[POST]);
@@ -184,6 +195,26 @@ fn the_bottom_panel_hides_and_a_button_of_the_status_bar_brings_it_back() {
         assert!(yard.shows(&format!("page_{page}")), "{page}");
         assert_eq!(view_height(&yard), before);
     }
+}
+
+#[test]
+fn a_click_on_a_menu_row_within_one_frame_does_not_reach_the_view_behind_it() {
+    let mut yard = Yard::new();
+    yard.select(&[POST]);
+    yard.click("menu_window");
+    let popup = yard.node("menu_window_popup");
+    let at = popup.min_pixels + popup.size_pixels * Vec2::new(0.5, 0.95);
+    assert!(yard.node("viewport_image").contains(at));
+    let mut click = InputFrame {
+        pointer_position: Some(at),
+        ..InputFrame::default()
+    };
+    click.keys.record(KeyCode::MouseLeft, true);
+    click.keys.record(KeyCode::MouseLeft, false);
+    yard.commands.runtime_mut().platform().inject_input(click);
+    yard.step(2);
+    assert!(!yard.shows("menu_window_popup"));
+    assert_eq!(yard.selected(), [POST]);
 }
 
 #[test]

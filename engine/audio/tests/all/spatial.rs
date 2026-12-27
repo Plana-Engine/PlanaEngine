@@ -75,7 +75,7 @@ fn a_stream_is_heard_at_its_gain_with_the_far_side_turned_down_by_its_pan() {
         stream,
         SpatialMix {
             gain: 0.5,
-            direction: Vec3::RIGHT,
+            direction: Vec3::X,
         },
     );
     engine.play(stream, 0);
@@ -147,10 +147,10 @@ fn a_volume_and_direction_that_jump_between_ticks_are_heard_without_a_jump() {
     let largest_step = |mut engine: AudioEngine| {
         let stream = open(&mut engine, &vec![[0.5; 2]; TICK * 8]);
         let mix = |gain, direction| SpatialMix { gain, direction };
-        engine.set_stream_mix(stream, mix(1.0, -Vec3::RIGHT));
+        engine.set_stream_mix(stream, mix(1.0, Vec3::NEG_X));
         engine.play(stream, 0);
         let mut heard = mix_ticks(&mut engine, 1);
-        engine.set_stream_mix(stream, mix(0.25, Vec3::RIGHT));
+        engine.set_stream_mix(stream, mix(0.25, Vec3::X));
         heard.extend(mix_ticks(&mut engine, 1));
         let steps = heard[TICK - 1..].windows(2);
         steps
@@ -192,17 +192,14 @@ fn headphones_tell_front_from_back_and_above_from_below_and_hear_the_near_side_f
         headphone_engine().inspect().get("Headphones").as_bool(),
         Some(true)
     );
-    assert!(difference(hear(Vec3::FORWARD), hear(-Vec3::FORWARD)) > 0.2);
-    assert!(difference(hear(Vec3::UP), hear(-Vec3::UP)) > 0.2);
+    assert!(difference(hear(Vec3::NEG_Z), hear(Vec3::Z)) > 0.2);
+    assert!(difference(hear(Vec3::Y), hear(Vec3::NEG_Y)) > 0.2);
     let speakers = |direction| click(AudioEngine::new(None), direction);
-    assert_eq!(
-        difference(speakers(Vec3::FORWARD), speakers(-Vec3::FORWARD)),
-        0.0
-    );
+    assert_eq!(difference(speakers(Vec3::NEG_Z), speakers(Vec3::Z)), 0.0);
 
-    let front = hear(Vec3::FORWARD);
+    let front = hear(Vec3::NEG_Z);
     assert_near(energy(&front, 0), energy(&front, 1));
-    let right = hear(Vec3::RIGHT);
+    let right = hear(Vec3::X);
     assert!(energy(&right, 1) > energy(&right, 0) * 10.0);
     let arrival = |side: usize| {
         let mut frames = right.iter();
