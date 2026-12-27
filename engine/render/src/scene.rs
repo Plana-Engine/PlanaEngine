@@ -277,6 +277,12 @@ pub struct Poses {
     pub alpha: f32,
 }
 
+impl Poses {
+    pub fn matrix_count(&self) -> u32 {
+        self.from.matrices.len() as u32
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DebugLine {
     /// Relative to the camera.

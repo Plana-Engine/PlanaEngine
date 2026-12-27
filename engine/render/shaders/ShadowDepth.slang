@@ -60,7 +60,7 @@ ShadowVertexOutput TransformShadowVertex(ShadowVertexInput Input, uint VertexId,
     }
     float VertexAlpha = 1.0;
     const uint ExtraColorFlags = InstanceFlagHasExtra | InstanceFlagColor0;
-    if ((Instance.Flags & ExtraColorFlags) == ExtraColorFlags && Globals.HasExtraVertex != 0u) {
+    if ((Instance.Flags & ExtraColorFlags) == ExtraColorFlags) {
         GpuExtraVertex Extra =
             Scene.ExtraVertices
                               [Instance.ExtraVertexBase + VertexId];

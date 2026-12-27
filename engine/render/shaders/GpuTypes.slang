@@ -371,7 +371,6 @@ struct GpuSceneGlobals {
     u32 HasCascadeCasterMaps = 0;
     u32 HasLocalCasterMaps = 0;
     u32 CascadeCount = 4;
-    u32 HasExtraVertex = 0;
     f32 ShadowNormalBias = 0.025f;
     f32 SunShadowTexel = 1.0f / 1024.0f;
     VisualizationMode ViewMode = VisualizationMode::Lit;

@@ -1,7 +1,11 @@
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use plana_asset::asset_manager::AssetManager;
+use plana_core::bail;
+use plana_core::error::Result;
 use plana_core::math::{Quat, Vec3, Vec4, WorldPosition};
+use plana_platform::files::Files;
 use plana_render::scene::{BuiltinMesh, ObjectShape, Placement, RenderScene, SceneObject};
 use plana_render::settings::{AntiAliasingMode, ScreenReflectionQuality};
 use plana_render::{Picture, Renderer};
@@ -29,6 +33,20 @@ impl log::Log for ComplaintLogger {
     }
 
     fn flush(&self) {}
+}
+
+struct NoFiles;
+
+impl Files for NoFiles {
+    fn read(&self, path: &str) -> Result<Vec<u8>> {
+        bail!("there is no '{path}'")
+    }
+    fn write(&self, _: &str, _: &str) -> Result<()> {
+        unreachable!("the renderer writes no files")
+    }
+    fn list(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 fn open_renderer() -> Option<Renderer> {
@@ -159,8 +177,9 @@ fn shapes_are_lit_by_the_sun_and_the_sky() {
         return;
     };
     let scene = sunlit_shapes();
+    let assets = AssetManager::new(Arc::new(NoFiles));
     for _ in 0..3 {
-        renderer.draw(&scene, (640, 360)).unwrap();
+        renderer.draw(&scene, &assets, (640, 360)).unwrap();
     }
     let picture = renderer.read_picture().unwrap();
     assert_looks_like(&picture, "sunlit_shapes.png");

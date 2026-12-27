@@ -1493,6 +1493,7 @@ dependencies = [
 name = "plana_compare"
 version = "0.1.0"
 dependencies = [
+ "log",
  "plana_ai",
  "plana_anim",
  "plana_asset",
@@ -1503,9 +1504,12 @@ dependencies = [
  "plana_particles",
  "plana_physics",
  "plana_platform",
+ "plana_render",
+ "plana_rhi",
  "plana_water",
  "plana_weather",
  "plana_world",
+ "png",
 ]
 
 [[package]]
@@ -1642,6 +1646,7 @@ dependencies = [
  "log",
  "plana_asset",
  "plana_core",
+ "plana_platform",
  "plana_rhi",
  "png",
 ]
