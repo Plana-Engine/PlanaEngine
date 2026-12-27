@@ -6,7 +6,7 @@ use plana_ui::values::UiLength;
 use plana_world::components::ChildOf;
 use plana_world::world::World;
 
-use crate::support::{TestUi, assert_near};
+use crate::support::{TestUi, assert_near, frame};
 
 const COLUMN: &str = r#"{"Node": {"Width": "100%", "Height": "100%", "FlexDirection": "Column"}}"#;
 const BOX: &str = r#"{"Node": {"Height": "100px"}}"#;
@@ -81,7 +81,7 @@ fn roots_sit_inside_the_safe_area() {
             right_pixels: 20.0,
             bottom_pixels: 10.0,
         },
-        ..UiFrame::default()
+        ..frame()
     });
     assert_eq!(test.area(root), [40.0, 30.0, 1860.0, 1040.0]);
 }

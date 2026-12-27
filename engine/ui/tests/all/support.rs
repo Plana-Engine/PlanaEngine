@@ -7,7 +7,7 @@ use std::rc::Rc;
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::math::Vec2;
-use plana_core::reflect::FieldFilter;
+use plana_core::reflect::{FieldFilter, FieldKind, FieldValue};
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
 use plana_core::ui_draw::{UiDrawCommand, UiRect, UiShape};
@@ -18,9 +18,9 @@ use plana_ui::resources::{
 };
 use plana_ui::{UiFrame, UiImage, UiWorld, UiWorldConfig};
 use plana_world::Component;
-use plana_world::components::ChildOf;
+use plana_world::components::{ChildOf, Name};
 use plana_world::entity::EntityId;
-use plana_world::world::World;
+use plana_world::world::{GameResource, World};
 
 pub const ICON: UiImage = UiImage {
     texture: 41,
@@ -39,6 +39,25 @@ pub fn id(name: &str) -> StringId {
 }
 pub fn at(x: f32, y: f32) -> Vec2 {
     Vec2::new(x, y)
+}
+
+/// `text` with one part of it changed.
+#[track_caller]
+pub fn replaced(text: &str, old: &str, new: &str) -> String {
+    assert_eq!(text.matches(old).count(), 1, "'{old}'");
+    text.replace(old, new)
+}
+
+/// A 60th of a second on a display of 1920 x 1080.
+pub fn frame() -> UiFrame {
+    UiFrame {
+        delta_sec: 1.0 / 60.0,
+        display: UiViewport {
+            width_pixels: 1920,
+            height_pixels: 1080,
+        },
+        ..UiFrame::default()
+    }
 }
 
 fn content() -> PathBuf {
@@ -145,6 +164,22 @@ impl TestUi {
         });
     }
 
+    /// Lets a game with this resource run.
+    pub fn with_game<T: GameResource>(mut self, resource: T) -> Self {
+        let mut game = World::new(0);
+        game.register_game_resource::<T>();
+        game.set_resource(resource);
+        self.game = Some(game);
+        self
+    }
+    pub fn game_mut<T: GameResource>(&mut self) -> &mut T {
+        let game = self.game.as_mut().unwrap();
+        game.resource_mut::<T>().unwrap()
+    }
+    pub fn allow_actions(&mut self, names: &[&str]) {
+        self.ui.set_action_names(names.iter().map(|name| id(name)));
+    }
+
     pub fn load(&mut self, screen: &str) {
         self.load_as("game://ui/test.ui.json", screen);
     }
@@ -154,6 +189,10 @@ impl TestUi {
             .load_screen(path, &json(screen), self.game.as_ref())
             .unwrap();
     }
+    #[track_caller]
+    pub fn load_json(&mut self, screen: &Json) {
+        self.load(&screen.to_compact_text());
+    }
     /// What is wrong with a screen.
     #[track_caller]
     pub fn load_error(&mut self, screen: &str) -> String {
@@ -162,9 +201,8 @@ impl TestUi {
         loaded.unwrap_err().message
     }
 
-    /// A 60th of a second on a display of 1920 x 1080.
     pub fn update(&mut self) {
-        self.update_with(&UiFrame::default());
+        self.update_with(&frame());
     }
     pub fn update_at(&mut self, width_pixels: u32, height_pixels: u32) {
         self.update_with(&UiFrame {
@@ -172,28 +210,17 @@ impl TestUi {
                 width_pixels,
                 height_pixels,
             },
-            ..UiFrame::default()
+            ..frame()
         });
     }
     pub fn update_after(&mut self, delta_sec: f64) {
         self.update_with(&UiFrame {
             delta_sec,
-            ..UiFrame::default()
+            ..frame()
         });
     }
-    /// A zero time or display means the usual one.
     pub fn update_with(&mut self, frame: &UiFrame) {
-        let mut frame = *frame;
-        if frame.delta_sec == 0.0 {
-            frame.delta_sec = 1.0 / 60.0;
-        }
-        if frame.display.width_pixels == 0 {
-            frame.display = UiViewport {
-                width_pixels: 1920,
-                height_pixels: 1080,
-            };
-        }
-        self.ui.update(self.game.as_ref(), &frame).unwrap();
+        self.ui.update(self.game.as_ref(), frame).unwrap();
     }
 
     #[track_caller]
@@ -284,6 +311,12 @@ impl TestUi {
         let center = self.center(name);
         self.click(center)
     }
+    /// One press of this key of the keyboard or gamepad.
+    pub fn key(&mut self, press: impl FnOnce(&mut UiInput)) -> UiInputResult {
+        let mut input = UiInput::default();
+        press(&mut input);
+        self.input(input)
+    }
     pub fn edit(&mut self, edits: impl IntoIterator<Item = UiEdit>) -> UiInputResult {
         self.input(UiInput {
             edits: edits.into_iter().collect(),
@@ -291,12 +324,15 @@ impl TestUi {
         })
     }
 
-    /// The name of the entity that has the focus.
-    pub fn focused(&self) -> Option<String> {
+    pub fn focused_entity(&self) -> Option<EntityId> {
         let world = self.ui.world();
         let focus = world.resource::<InputFocus>()?;
-        let entity = world.entities().resolve(&focus.focused)?;
-        let name = world.get::<plana_world::components::Name>(entity)?;
+        world.entities().resolve(&focus.focused)
+    }
+    /// The name of the entity that has the focus.
+    pub fn focused(&self) -> Option<String> {
+        let entity = self.focused_entity()?;
+        let name = self.ui.world().get::<Name>(entity)?;
         Some(name.name.clone())
     }
 }
@@ -306,6 +342,31 @@ pub fn pointer(pixels: Vec2) -> UiInput {
         pointer_pixels: Some(pixels),
         ..UiInput::default()
     }
+}
+
+thread_local! {
+    static READ_LABELS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A text of the game that remembers that it was read.
+#[derive(Clone, Debug, Default)]
+pub struct Watched(pub String);
+
+impl FieldValue for Watched {
+    const KIND: FieldKind = FieldKind::String;
+    fn to_json(&self, _: FieldFilter) -> Json {
+        READ_LABELS.with_borrow_mut(|read| read.push(self.0.clone()));
+        self.0.as_str().into()
+    }
+    fn from_json(value: &Json, filter: FieldFilter) -> Result<Self> {
+        String::from_json(value, filter).map(Self)
+    }
+}
+/// Every `Watched` read since the last call, sorted.
+pub fn read_labels() -> Vec<String> {
+    let mut read = READ_LABELS.take();
+    read.sort_unstable();
+    read
 }
 
 /// An action asked for without a value.

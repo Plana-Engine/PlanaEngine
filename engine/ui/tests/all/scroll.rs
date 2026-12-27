@@ -8,7 +8,7 @@ use plana_ui::resources::UiInput;
 use plana_ui::style::UiStyles;
 use plana_world::entity::EntityId;
 
-use crate::support::{FRAME, ICON, TestUi, at, id, json, pointer};
+use crate::support::{FRAME, ICON, TestUi, at, frame, id, json, pointer};
 
 const STYLES: &str = r#"{
   "Palette": {"gray": [0.5, 0.5, 0.5, 1], "dark": [0.1, 0.1, 0.1, 1]},
@@ -200,7 +200,7 @@ fn a_new_image_revision_looks_the_images_up_again() {
     for _ in 0..2 {
         test.update_with(&UiFrame {
             image_revision: 1,
-            ..UiFrame::default()
+            ..frame()
         });
         assert_eq!(test.asked_images.borrow().len(), 2);
     }

@@ -170,3 +170,49 @@ fn a_wrong_style_keeps_what_it_was_and_the_others_change() {
     assert_eq!(styles.panels[&id("torn")], first.panels[&id("torn")]);
     assert_eq!(styles.texts[&id("body")].color, DARK);
 }
+
+#[test]
+fn the_styles_of_controls_name_panel_styles_that_exist() {
+    let panels = r#"{"Palette": {"white": [1, 1, 1, 1]}, "PanelStyles": {"box": {"BackgroundColor": "white"}}}"#;
+    let styles = read(&[
+        panels,
+        r#"{"CheckboxStyles": {"check": {"Box": "box", "Check": "box", "BoxSizePixels": 40}},
+            "SliderStyles": {"bar": {"Track": "box", "Fill": "box", "Thumb": "box", "ThumbSizePixels": [10, 30]}},
+            "ScrollBarStyles": {"bar": {"Track": "box", "Thumb": "box", "ThumbDragged": "box", "WidthPixels": 12,
+                                        "MinThumbPixels": 40}}}"#,
+    ]);
+    assert_eq!(styles.checkboxes[&id("check")].box_size_pixels, 40.0);
+    let slider = &styles.sliders[&id("bar")];
+    assert_eq!(slider.thumb_size_pixels, Vec2::new(10.0, 30.0));
+    let bar = &styles.scroll_bars[&id("bar")];
+    assert_eq!([bar.width_pixels, bar.min_thumb_pixels], [12.0, 40.0]);
+
+    for (kind, style, reason) in [
+        ("Checkbox", r#""Box": "box", "Check": "missing""#, "missing"),
+        ("Slider", r#""Track": "box", "Fill": "box""#, "Thumb"),
+        (
+            "Slider",
+            r#""Track": "box", "Fill": "box", "Thumb": "box", "TrackThicknessPixels": -1"#,
+            "TrackThicknessPixels",
+        ),
+        (
+            "ScrollBar",
+            r#""Track": "box", "Thumb": "box""#,
+            "ThumbDragged",
+        ),
+        (
+            "ScrollBar",
+            r#""Track": "box", "Thumb": "box", "ThumbDragged": "missing""#,
+            "missing",
+        ),
+        (
+            "ScrollBar",
+            r#""Track": "box", "Thumb": "box", "ThumbDragged": "box", "WidthPixels": -1"#,
+            "WidthPixels",
+        ),
+    ] {
+        let file = format!(r#"{{"{kind}Styles": {{"wrong": {{{style}}}}}}}"#);
+        let (_, problems) = read_over(&[panels, &file], &UiStyles::default());
+        assert!(problems[0].contains(reason), "{file}: {problems:?}");
+    }
+}

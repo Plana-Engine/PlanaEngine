@@ -26,7 +26,7 @@ impl Tuning for InputPromptParams {}
 
 /// The image each input action shows for the device the player used last. The runtime rebuilds it when the device, the
 /// gamepad family or one of the two tunings changes; the `InputPrompt` nodes of the UI show it.
-#[derive(Clone, Debug, Resource)]
+#[derive(Clone, Debug, Default, Resource)]
 #[resource(key = RuntimeKey)]
 pub struct InputPrompts {
     pub device: InputDeviceKind,
