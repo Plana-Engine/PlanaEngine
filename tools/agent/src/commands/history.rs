@@ -106,10 +106,12 @@ fn redo(commands: &mut EditorCommands, _: Nothing) -> Result<Json> {
     })?;
     check_may_take_back(commands, next, "redo")?;
     let by = kind_of(next.source());
-    let changes = describe_changes(next, commands.runtime());
     let mut answer = describe_result(&commands.redo_newest());
+    // The step that would make the edit again describes the opposite of it.
+    let made_again = commands.undo_stack().steps().last();
+    let changes = made_again.map(|step| describe_changes(step, commands.runtime()));
     answer.set("By", by);
-    answer.set("Changes", changes);
+    answer.set("Changes", changes.unwrap_or_else(Json::array));
     Ok(answer)
 }
 
