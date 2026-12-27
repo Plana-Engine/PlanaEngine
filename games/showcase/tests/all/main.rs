@@ -1,6 +1,7 @@
 //! The levels of the showcase as a player uses them.
 
 mod character_window;
+mod content;
 mod magic_showcase;
 mod material_showcase;
 mod toon_showcase;

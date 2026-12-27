@@ -6,11 +6,15 @@ use plana_playtest::{Held, Playtest};
 use plana_world::prefab::Prefab;
 use template_3d::Template3d;
 
+fn play() -> Playtest {
+    Playtest::before_first_tick(Box::new(Template3d), |config| {
+        config.scene = Some("game://scenes/main.scene.json".into());
+    })
+}
+
 #[test]
 fn the_player_starts_at_the_player_start_and_walks() {
-    let mut play = Playtest::before_first_tick(Box::new(Template3d), |config| {
-        config.scene = Some("game://scenes/main.scene.json".into());
-    });
+    let mut play = play();
     play.ticks(1);
     let players = Players::of(&play.world);
     let player = players.in_slot(0).expect("a player joined");
@@ -24,4 +28,10 @@ fn the_player_starts_at_the_player_start_and_walks() {
     play.hold(60, Held::FORWARD);
     let place = play.position(character);
     assert!(place.z < -0.5 && place.y > -0.1, "{place:?}");
+}
+
+#[test]
+fn every_json_file_of_the_game_and_the_engine_is_right() {
+    let play = play();
+    assert_eq!(play.wrong_content(), [""; 0]);
 }
