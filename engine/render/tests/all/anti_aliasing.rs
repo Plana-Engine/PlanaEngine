@@ -368,7 +368,7 @@ fn the_sharpness_of_slanted_textures_changes_between_frames() {
         renderer.read_picture().unwrap()
     };
     let sharp = picture_with(8);
-    assert!(picture_with(1) != sharp);
-    assert!(picture_with(8) == sharp);
+    assert_ne!(picture_with(1), sharp);
+    assert_eq!(picture_with(8), sharp);
     assert_no_complaints();
 }
