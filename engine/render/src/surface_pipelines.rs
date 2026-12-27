@@ -6,13 +6,12 @@ use std::sync::Arc;
 use plana_core::error::{Result, ResultContext};
 use plana_platform::files::Files;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, wgpu};
-use rayon::prelude::*;
 use wgpu::{
     BlendState, ColorTargetState, CompareFunction, Face, StencilFaceState, StencilOperation,
     StencilState, TextureFormat,
 };
 
-use crate::background::Background;
+use crate::background::{Background, finish, make_all};
 use crate::geometry::SURFACE_VERTICES;
 
 pub const HDR_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
@@ -156,7 +155,8 @@ impl SidedPipelines {
                 ..recipe.clone()
             })
         };
-        Ok(Self([pipeline(Some(Face::Back))?, pipeline(None)?]))
+        let [one_sided, two_sided] = make_all([Some(Face::Back), None], pipeline);
+        Ok(Self([one_sided?, two_sided?]))
     }
 
     pub fn get(&self, is_double_sided: bool) -> &RenderPipeline {
@@ -169,11 +169,10 @@ pub struct SurfacePipelines(Vec<SidedPipelines>);
 
 impl SurfacePipelines {
     fn new(gpu: &Gpu, shader: &ShaderName) -> Result<Self> {
-        let pipelines = SurfaceUse::ALL
-            .par_iter()
-            .map(|wanted| SidedPipelines::new(gpu, &wanted.recipe(shader)))
-            .collect::<Result<_>>()?;
-        Ok(Self(pipelines))
+        let made = make_all(SurfaceUse::ALL, |wanted| {
+            SidedPipelines::new(gpu, &wanted.recipe(shader))
+        });
+        Ok(Self(made.into_iter().collect::<Result<_>>()?))
     }
 
     pub fn get(&self, wanted: SurfaceUse) -> &SidedPipelines {
@@ -262,11 +261,15 @@ impl SurfaceShaders {
             }
             custom.insert(code.path, CustomPipelines::of(made));
         }
-        Ok(Self {
-            define,
-            through_hair: SidedPipelines::new(gpu, &through_hair)?,
-            ordinary: SurfacePipelines::new(gpu, &ordinary)?,
-            custom,
+        std::thread::scope(|scope| {
+            let through_hair = scope.spawn(|| SidedPipelines::new(gpu, &through_hair));
+            let ordinary = scope.spawn(|| SurfacePipelines::new(gpu, &ordinary));
+            Ok(Self {
+                define,
+                through_hair: finish(through_hair)?,
+                ordinary: finish(ordinary)?,
+                custom,
+            })
         })
     }
 

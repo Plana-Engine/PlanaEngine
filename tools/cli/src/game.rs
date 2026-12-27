@@ -56,7 +56,7 @@ pub fn open_game(name: &str) -> Result<OpenGame> {
     let library = executable_folder().join(library_file_name(name));
     if !library.is_file() {
         let message = format!(
-            "the game '{name}' is not built ('{}' is missing): cargo build",
+            "the game '{name}' is not built ('{}' is missing); run cargo build",
             path_text(&library)
         );
         return Err(Error::new(ErrorCode::NotFound, message));
@@ -64,7 +64,7 @@ pub fn open_game(name: &str) -> Result<OpenGame> {
     let engine = executable_folder().join(library_file_name("plana_engine_library"));
     if is_older(&library, &engine) {
         // Its calls lead to where the functions of the older engine were.
-        let message = format!("the game '{name}' is built for an older engine: cargo build");
+        let message = format!("the game '{name}' is built for an older engine; run cargo build");
         return Err(Error::new(ErrorCode::Refused, message));
     }
     let (library, game) = GameLibrary::open(&library)?;
