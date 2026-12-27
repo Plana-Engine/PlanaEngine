@@ -24,6 +24,7 @@ use crate::layout::Layout;
 use crate::panels::Panels;
 use crate::pointer_drag::PointerDrag;
 use crate::preferences::Preferences;
+use crate::rebuild::Rebuild;
 use crate::selection::Selection;
 use crate::shell::Shell;
 use crate::shell_view::EditorShell;
@@ -80,7 +81,7 @@ pub struct Desk {
     pub window_has_focus: bool,
     /// Where the preferences file went that could not be read.
     pub(crate) broken_preferences: Option<String>,
-    /// The AI of the chat is answering.
+    /// The AI of the chat is answering, or its new code is on the way.
     pub ai_works: bool,
 }
 
@@ -120,6 +121,7 @@ pub struct EditorContext<'a> {
     pub fields: &'a mut FieldEditing,
     /// Brought back at the next start.
     pub layout: &'a mut Layout,
+    pub rebuild: &'a mut Rebuild,
     pub(crate) watched_edits: &'a mut WatchedEdits,
     pub(crate) tasks: &'a mut VecDeque<EditorTask>,
 }

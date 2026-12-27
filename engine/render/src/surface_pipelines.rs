@@ -6,12 +6,13 @@ use std::sync::Arc;
 use plana_core::error::{Result, ResultContext};
 use plana_platform::files::Files;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, ShaderEntry, ShaderName, wgpu};
+use rayon::prelude::*;
 use wgpu::{
     BlendState, ColorTargetState, CompareFunction, Face, StencilFaceState, StencilOperation,
     StencilState, TextureFormat,
 };
 
-use crate::background::{Background, finish};
+use crate::background::Background;
 use crate::geometry::SURFACE_VERTICES;
 
 pub const HDR_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
@@ -155,7 +156,8 @@ impl SidedPipelines {
                 ..recipe.clone()
             })
         };
-        Ok(Self([pipeline(Some(Face::Back))?, pipeline(None)?]))
+        let (one_sided, two_sided) = rayon::join(|| pipeline(Some(Face::Back)), || pipeline(None));
+        Ok(Self([one_sided?, two_sided?]))
     }
 
     pub fn get(&self, is_double_sided: bool) -> &RenderPipeline {
@@ -168,12 +170,11 @@ pub struct SurfacePipelines(Vec<SidedPipelines>);
 
 impl SurfacePipelines {
     fn new(gpu: &Gpu, shader: &ShaderName) -> Result<Self> {
-        let make = |wanted: SurfaceUse| SidedPipelines::new(gpu, &wanted.recipe(shader));
-        std::thread::scope(|scope| {
-            let threads = SurfaceUse::ALL.map(|wanted| scope.spawn(move || make(wanted)));
-            let pipelines = threads.into_iter().map(finish).collect::<Result<_>>()?;
-            Ok(Self(pipelines))
-        })
+        let pipelines = SurfaceUse::ALL
+            .par_iter()
+            .map(|wanted| SidedPipelines::new(gpu, &wanted.recipe(shader)))
+            .collect::<Result<_>>()?;
+        Ok(Self(pipelines))
     }
 
     pub fn get(&self, wanted: SurfaceUse) -> &SidedPipelines {

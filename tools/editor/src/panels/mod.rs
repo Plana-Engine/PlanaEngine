@@ -7,6 +7,7 @@
 //!
 //! A row of the panel in a menu, and a key, name a `ShortcutCommand`, which `commands::run_command` runs.
 
+mod ai_chat;
 pub(crate) mod details;
 mod dialog;
 pub(crate) mod environment_mixer;
@@ -20,6 +21,11 @@ mod timeline;
 mod value_editor;
 pub(crate) mod waiting;
 
+pub(crate) use ai_chat::CHAT_ROWS;
+pub use ai_chat::{
+    AiChat, CHAT_SESSION, ChatFolder, ChatOptions, EditorChat, EditorChatItem, ReplyUndo,
+    SHOWN_ROWS, UndoneReply,
+};
 pub use details::{Details, EditorDetails};
 pub use dialog::DialogPanel;
 pub use environment_mixer::{EditorEnvironmentMixer, EnvironmentMixer};
@@ -84,6 +90,7 @@ macro_rules! panels {
 panels! {
     outliner: Outliner,
     details: Details,
+    ai_chat: AiChat,
     output_log: OutputLog,
     timeline: Timeline,
     performance: Performance,
