@@ -190,6 +190,15 @@ fn a_reset_is_an_undo_step_only_when_it_took_a_change_off() {
 }
 
 #[test]
+fn a_patch_with_the_values_that_are_there_is_no_step_and_no_change() {
+    let mut kit = Kit::new();
+    let outline = kit.look(CLOTH).get("Outline").clone();
+    kit.patch(CLOTH, json_object! { "Outline": outline });
+    assert!(kit.engine.commands.undo_stack().steps().is_empty());
+    assert!(!kit.is_changed(CLOTH));
+}
+
+#[test]
 fn a_save_changes_only_the_rule_of_the_material() {
     let mut kit = Kit::new();
     let sidecar = "toon_test_kit.gltf.cook.json";
