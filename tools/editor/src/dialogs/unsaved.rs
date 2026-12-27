@@ -146,7 +146,11 @@ impl Dialog for Recover {
     fn cancel(&mut self, cx: &mut EditorContext) {
         cx.run("scene_recover", &json_object! { "Action": "put_off" });
     }
-    fn is_answered(&self, cx: &EditorContext) -> bool {
-        cx.commands.kept_edits().leftover().is_none()
+    fn update(&mut self, cx: &mut EditorContext, _state: &mut DialogState) -> Next {
+        if cx.commands.kept_edits().leftover().is_none() {
+            Next::Close
+        } else {
+            Next::Stay
+        }
     }
 }

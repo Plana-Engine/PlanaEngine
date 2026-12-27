@@ -5,6 +5,7 @@ mod environment_mixer;
 mod file_windows;
 mod git_checkout;
 mod gizmo;
+mod imports;
 mod layout;
 mod outliner;
 mod output_log;

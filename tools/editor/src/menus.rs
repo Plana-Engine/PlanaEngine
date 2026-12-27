@@ -6,7 +6,7 @@ use plana_ui::resources::UiRequestedAction;
 use crate::commands::{can_run_command, run_command};
 use crate::content_kind::{describe_file_name, find_content_kind};
 use crate::context::{EditorContext, EditorTask};
-use crate::dialogs::{DialogChoice, LoadScene, SavePath};
+use crate::dialogs::{DialogChoice, LoadScene, SavePath, pick_files_to_import};
 use crate::panels::Details;
 use crate::panels::Panels;
 use crate::shell_view::{EditorMenuItem, EditorShell};
@@ -151,6 +151,7 @@ fn list_file_rows(cx: &EditorContext) -> Vec<MenuRow> {
         MenuRow::new("editor.item.save_scene_as", |cx, _| {
             cx.open_dialog(SavePath::new(None));
         }),
+        MenuRow::new("editor.item.import", |cx, _| pick_files_to_import(cx)).starts_group(),
         MenuRow::of_command(cx, "editor.item.reload_all", ShortcutCommand::ReloadAll)
             .starts_group(),
     ];
