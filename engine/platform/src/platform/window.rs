@@ -5,7 +5,9 @@ use plana_core::math::Vec2;
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
-use sdl3::dialog::{DialogError, DialogFileFilter, show_open_file_dialog};
+use sdl3::dialog::{
+    DialogCallback, DialogError, DialogFileFilter, show_open_file_dialog, show_open_folder_dialog,
+};
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::{Mod, Scancode};
 use sdl3::rect::Rect;
@@ -19,6 +21,7 @@ use super::{
     DialogAnswer, State, TextInputState, WindowDescription, WindowPlacement, WindowSafeArea,
     sdl_calls,
 };
+use crate::disk::path_text;
 use crate::held::Held;
 use crate::input::{InputFrame, KeyCode, KeySet, TextEdit};
 
@@ -484,6 +487,20 @@ impl Window {
         if let Err(error) = shown {
             lock(&kept, &|answer| answer.error = Some(error.to_string()));
         }
+    }
+
+    pub(super) fn show_open_folder_dialog(&self, answer: Arc<Mutex<DialogAnswer>>) {
+        let take: DialogCallback = Box::new(move |folders, _| {
+            let mut answer = answer.lock().unwrap_or_else(PoisonError::into_inner);
+            match folders {
+                Ok(folders) => {
+                    answer.picked_folder = folders.first().map(|folder| path_text(folder));
+                }
+                Err(DialogError::Canceled) => {}
+                Err(error) => answer.error = Some(error.to_string()),
+            }
+        });
+        show_open_folder_dialog(None::<&str>, false, &self.handle, take);
     }
 }
 

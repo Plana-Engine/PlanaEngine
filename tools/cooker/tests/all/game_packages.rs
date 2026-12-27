@@ -211,7 +211,7 @@ fn a_game_whose_content_names_files_the_package_lacks_is_refused() {
 }
 
 #[test]
-fn a_build_without_shaders_content_or_licenses_says_how_to_make_a_package() {
+fn a_build_without_shaders_content_or_licenses_is_refused() {
     for missing in [
         "shaders/cooked",
         "content/cooked",
@@ -220,7 +220,7 @@ fn a_build_without_shaders_content_or_licenses_says_how_to_make_a_package() {
     ] {
         let folder = shipping_build();
         fs::remove_dir_all(folder.path("bin").join(missing)).unwrap();
-        let error = assert_fails(package(&folder), "scripts/dev/package_game.py");
+        let error = assert_fails(package(&folder), missing);
         assert_eq!(error.code, ErrorCode::NotFound);
         assert!(!folder.path("package").exists());
     }

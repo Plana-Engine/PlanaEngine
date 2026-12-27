@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Plays a game outside the checkout with an installed engine and changes its code while it runs.
+"""Makes a game with an installed engine, plays it and changes its code while it runs.
 
-    python3 -B trials/outside_game/try_game.py --engine <engine folder> --game <game folder> [--swaps 5] [--headless]
+    python3 -B trials/outside_game/try_game.py --engine <engine folder> --game <new game folder> [--swaps 5]
+    python3 -B trials/outside_game/try_game.py --engine <engine folder> --game <that game folder> --headless
 
+--headless only builds and plays the game that is there.
 Prints a line for each step; the exit code is 1 when one fails. Linux needs a screen (xvfb-run) unless --headless.
 """
 
@@ -10,7 +12,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import socket
 import subprocess
 import sys
@@ -76,11 +77,65 @@ class Engine:
         return {"Turns": read("Turns"), "Code": read("Code"), "text": text}
 
 
+SPINNER = """//! What this game has of its own.
+
+use plana_core::math::Vec3;
+use plana_world::components::Transform;
+use plana_world::query::Query;
+use plana_world::{Component, Reflect};
+use rand::{Rng as _, SeedableRng as _, rngs::StdRng};
+
+/// Turns its entity, and counts how often it did
+#[derive(Clone, Debug, Reflect, Component)]
+pub struct Spinner {
+    #[field(default = 1.0, at_least = 0.0)]
+    pub speed: f32,
+    #[field(transient, read_only)]
+    pub turns: u32,
+    #[field(transient, read_only)]
+    pub code: u32,
+}
+
+pub fn spin(mut spinners: Query<(&mut Spinner, &mut Transform)>) {
+    for (spinner, mut transform) in &mut spinners {
+        let wobble: f32 = StdRng::seed_from_u64(u64::from(spinner.turns)).random_range(0.0..0.01);
+        spinner.turns += 1;
+        spinner.code = CODE;
+        transform.edit(|place| place.position = place.position.translated(Vec3::Y * wobble * spinner.speed));
+    }
+}
+
+const CODE: u32 = 1;
+"""
+
+
+def replace_once(file: Path, old: str, new: str) -> None:
+    text = file.read_text(encoding="utf-8")
+    if text.count(old) != 1:
+        sys.exit(f"FAILED: {file} has '{old}' {text.count(old)} times")
+    file.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+
+def make_game(program: Path, game: Path) -> None:
+    """With a component, a system and a crate of its own."""
+    subprocess.run([program, "--new-game", game], check=True)
+    subprocess.run([program, "--game", game, "--add-code"], check=True)
+    (game / "src" / "spinner.rs").write_text(SPINNER, encoding="utf-8", newline="\n")
+    replace_once(game / "Cargo.toml", "[dependencies]\n", '[dependencies]\nrand = "0.9"\n')
+    code = game / "src" / "lib.rs"
+    replace_once(code, "pub struct MyGame;", "pub mod spinner;\n\npub struct MyGame;")
+    component = "types: &mut GameTypes) {\n        types.component::<spinner::Spinner>();\n    }"
+    replace_once(code, "_: &mut GameTypes) {}", component)
+    system = "        systems.add(SystemStage::Gameplay, spinner::spin);\n        systems.on_player_joined"
+    replace_once(code, "        systems.on_player_joined", system)
+    crate = game / "content" / "prefabs" / "crate.prefab.json"
+    replace_once(crate, '"Transform": {},', '"Spinner": {},\n        "Transform": {},')
+
+
 def first_build(program: Path, game: Path, environment: dict[str, str], work: Path) -> None:
-    shutil.rmtree(game / "target", ignore_errors=True)
     start = time.time()
     done = subprocess.run(
-        [program, "--project", game, "--build", "--frames", "120"], cwd=work, env=environment,
+        [program, "--game", game, "--frames", "120"], cwd=work, env=environment,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
     )  # fmt: skip
     built = re.search(r"Built the game in ([\d.]+) s", done.stdout)
@@ -95,29 +150,26 @@ def main() -> None:
     parser.add_argument("--engine", type=Path, required=True)
     parser.add_argument("--game", type=Path, required=True)
     parser.add_argument("--swaps", type=int, default=5)
-    parser.add_argument("--headless", action="store_true", help="only build and play it")
-    parser.add_argument("--built", action="store_true", help="way B: the game is built, only change it")
+    parser.add_argument("--headless", action="store_true", help="only build and play the game that is there")
     options = parser.parse_args()
     engine, game = options.engine.resolve(), options.game.resolve()
     environment = {name: value for name, value in os.environ.items() if not name.startswith("CARGO_")}
-    environment["PLANA_SLANG_DIR"] = str(engine / "slang")
     environment["CARGO_INCREMENTAL"] = "1"
     work = Path(tempfile.mkdtemp())
     if "CARGO_HOME" in os.environ:
         environment["CARGO_HOME"] = os.environ["CARGO_HOME"]
     program = engine / ("plana.exe" if WINDOWS else "plana")
 
-    if not options.built:
-        first_build(program, game, environment, work)
+    if not options.headless:
+        make_game(program, game)
+    first_build(program, game, environment, work)
     if options.headless:
         return
 
     code = game / "src" / "spinner.rs"
     original = code.read_text(encoding="utf-8")
     chat = work / "chat"
-    arguments = ["--project", str(game), "--editor", "--width", "640", "--height", "360", "--ai-chat-dir", str(chat)]
-    if options.built:  # the program lies in the game's target folder, so it takes the game's content for the engine's
-        arguments += ["--content-root", str(engine / "content")]
+    arguments = ["--game", str(game), "--editor", "--width", "640", "--height", "360", "--ai-chat-dir", str(chat)]
     running = Engine(engine, arguments, environment, work)
     try:
         print(f"OK Editor answers after {running.up:.1f} s", flush=True)

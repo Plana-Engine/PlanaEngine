@@ -360,9 +360,11 @@ impl Runtime {
     pub fn config(&self) -> &RuntimeConfig {
         &self.config
     }
+    /// The name in the project of the game: several games without code of their own play the same library.
     pub fn game_name(&self) -> Option<&str> {
+        let game = self.game.as_ref()?;
         let name = self.config.files.game_name.as_str();
-        self.game.as_ref().map(|_| name)
+        Some(if name.is_empty() { game.name() } else { name })
     }
     pub fn files(&self) -> &Arc<FileSystem> {
         &self.files

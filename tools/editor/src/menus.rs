@@ -8,6 +8,7 @@ use crate::commands::{can_run_command, run_command};
 use crate::content_kind::{describe_file_name, find_content_kind};
 use crate::context::{EditorContext, EditorTask};
 use crate::dialogs::{DialogChoice, LoadScene, NewParticleEffect, SavePath, pick_files_to_import};
+use crate::my_games::{FolderTask, GameFolderDialog, find_opened_game};
 use crate::panels::Details;
 use crate::panels::Panels;
 use crate::shell_view::{EditorMenuItem, EditorShell};
@@ -153,6 +154,19 @@ fn list_file_rows(cx: &EditorContext) -> Vec<MenuRow> {
             cx.open_dialog(SavePath::new(None));
         }),
         MenuRow::new("editor.item.import", |cx, _| pick_files_to_import(cx)).starts_group(),
+        MenuRow::new("editor.item.new_game", |cx, _| {
+            cx.open_dialog(GameFolderDialog::new(FolderTask::MakeGame));
+        })
+        .disabled(cx.program_start.is_none())
+        .starts_group(),
+        MenuRow::new("editor.item.open_game", |cx, _| {
+            cx.open_dialog(GameFolderDialog::new(FolderTask::OpenGame));
+        })
+        .disabled(cx.program_start.is_none()),
+        MenuRow::new("editor.item.package_game", |cx, _| {
+            cx.open_dialog(GameFolderDialog::new(FolderTask::PackageGame));
+        })
+        .disabled(find_opened_game(cx).is_none()),
         MenuRow::of_command(cx, "editor.item.reload_all", ShortcutCommand::ReloadAll)
             .starts_group(),
     ];

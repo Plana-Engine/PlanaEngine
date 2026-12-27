@@ -4,7 +4,7 @@ name: Outside game trial
 on:
   push:
     branches: ["claude/project-thread-4ebxoa"]
-    paths: ["trials/**", ".github/workflows/outside-game-trial.yml", "engine/**", "tools/**"]
+    paths: ["trials/**", ".github/workflows/outside-game-trial.yml", "engine/**", "tools/**", "scripts/release/**"]
 
 permissions:
   contents: read
@@ -20,46 +20,72 @@ env:
   PYTHONUTF8: '1'
 
 jobs:
-  # Two builds of the engine, laid out as installed ones.
+  # Two releases of the engine, made with the steps of release.yml. The first one is checked like a real one.
   engine:
     runs-on: windows-2025
-    timeout-minutes: 120
+    timeout-minutes: 180
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Tools of the engine's own build
         shell: bash
         run: |
           rustup show active-toolchain || rustup toolchain install
-          choco install nasm --yes --no-progress > /dev/null
+          choco install nasm ffmpeg --yes --no-progress > /dev/null
           echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
-          scripts/ci/install_slang.sh "$RUNNER_TEMP/slang" > /dev/null
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/slang.zip" \
+            https://github.com/shader-slang/slang/releases/download/v2026.12/slang-2026.12-windows-x86_64.zip
+          echo "6a2f63174bac4edb994b196f18024c27c4900395fd955b876ecd7a0492347dec *$RUNNER_TEMP/slang.zip" \
+            | sha256sum --check
+          unzip -q "$RUNNER_TEMP/slang.zip" -d "$RUNNER_TEMP/slang"
+          echo "PLANA_SLANG_DIR=$RUNNER_TEMP/slang" >> "$GITHUB_ENV"
+          echo "stands in for the licenses" > "$RUNNER_TEMP/licenses.txt"
+
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        with:
+          arch: x64
 
       - name: Vulkan on the CPU
         run: ./scripts/ci/install_software_vulkan.ps1
+
+      - name: Build the launcher and the installer
+        env:
+          CARGO_ENCODED_RUSTFLAGS: -Ctarget-feature=+crt-static
+          PLANA_RELEASE_VERSION: 0.0.1
+        run: cargo build --locked --profile shipping -p plana_launcher --bins --target-dir target/launcher
 
       - name: Build the engine
         env:
           PLANA_ENGINE_BUILD: trial-1
         run: cargo build --release --locked
 
-      - name: Cook the engine's content
-        run: target/release/plana_cooker.exe --content content --output content/cooked > "$env:RUNNER_TEMP/cook.log"
+      - name: Cook the content
+        run: |
+          foreach ($content in @('content') + (Get-ChildItem games/*/content -Directory).FullName) {
+            target/release/plana_cooker.exe --content $content > "$env:RUNNER_TEMP/cook.log"
+            if ($LASTEXITCODE) { Get-Content "$env:RUNNER_TEMP/cook.log" -Tail 50; exit 1 }
+          }
 
-      - name: Lay out the installed engine and the game
+      - name: Put the release together
         env:
           PLANA_ENGINE_BUILD: trial-1
         run: |
-          $redist = Get-ChildItem 'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT' | Select-Object -Last 1
-          "REDIST=$redist" >> $env:GITHUB_ENV
-          python -B trials/outside_game/make_engine.py --output C:\t\engine --slang "$env:RUNNER_TEMP/slang" --redist $redist
+          $runtime = (Get-ChildItem "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT")[0].FullName
+          "RUNTIME=$runtime" >> $env:GITHUB_ENV
+          python -B scripts/release/make_code_tools.py --output target/code_tools --runtime $runtime
           if ($LASTEXITCODE) { exit 1 }
-          python -B trials/outside_game/make_game.py --output C:\games\my_game
+          python -B scripts/release/build_release.py --version 0.0.1 --bin target/release `
+            --launcher target/launcher/shipping --slang "$env:RUNNER_TEMP/slang" --licenses "$env:RUNNER_TEMP/licenses.txt" `
+            --runtime $runtime --code-tools target/code_tools --output "$env:RUNNER_TEMP/release_1"
           if ($LASTEXITCODE) { exit 1 }
-          (Get-ChildItem C:\t\engine\sdk -Recurse | Measure-Object Length -Sum).Sum / 1MB
+          Get-Content "$env:RUNNER_TEMP/release_1/contents.txt" -Encoding utf8 -TotalCount 60
+          python -B trials/outside_game/unpack_engine.py --release "$env:RUNNER_TEMP/release_1" --output C:\t\engine
+          exit $LASTEXITCODE
 
       - name: Build the next version of the engine
         env:
@@ -67,9 +93,20 @@ jobs:
         run: |
           cargo build --release --locked
           if ($LASTEXITCODE) { exit 1 }
-          python -B trials/outside_game/make_engine.py --output C:\t\engine_2 --slang "$env:RUNNER_TEMP/slang" --redist $env:REDIST
+          python -B scripts/release/make_code_tools.py --output target/code_tools_2 --runtime $env:RUNTIME
           if ($LASTEXITCODE) { exit 1 }
-          foreach ($name in 'content', 'shaders', 'slang') { Remove-Item "C:\t\engine_2\$name" -Recurse }
+          python -B scripts/release/build_release.py --version 0.0.2 --bin target/release `
+            --launcher target/launcher/shipping --slang "$env:RUNNER_TEMP/slang" --licenses "$env:RUNNER_TEMP/licenses.txt" `
+            --runtime $env:RUNTIME --code-tools target/code_tools_2 --output "$env:RUNNER_TEMP/release_2" `
+            --previous "$env:RUNNER_TEMP/release_1/manifest.json"
+          if ($LASTEXITCODE) { exit 1 }
+          Get-Content "$env:RUNNER_TEMP/release_2/contents.txt" -Encoding utf8 -TotalCount 60
+          foreach ($file in Get-ChildItem "$env:RUNNER_TEMP/release_1/*.tar.gz") {
+            if (!(Test-Path "$env:RUNNER_TEMP/release_2/$($file.Name)")) { Copy-Item $file "$env:RUNNER_TEMP/release_2" }
+          }
+          python -B trials/outside_game/unpack_engine.py --release "$env:RUNNER_TEMP/release_2" --output C:\t\engine_2 `
+            --without content cooked
+          exit $LASTEXITCODE
 
       - uses: actions/upload-artifact@v7
         with:
@@ -77,6 +114,9 @@ jobs:
           path: C:\t
           retention-days: 3
           compression-level: 1
+
+      - name: Run the released engine
+        run: python -B scripts/release/check_release.py --release "$env:RUNNER_TEMP/release_1"
 
   try:
     needs: engine
@@ -86,6 +126,9 @@ jobs:
     permissions:
       contents: read
       actions: read
+    env:
+      ENGINE: C:\t\engine
+      GAME: C:\my games\my_game
     defaults:
       run:
         shell: pwsh
@@ -103,32 +146,11 @@ jobs:
       - name: Vulkan on the CPU
         run: ./scripts/ci/install_software_vulkan.ps1
 
-      - name: Make the game and the link libraries
-        run: |
-          rustup toolchain install 1.101.0 --profile minimal
-          python -B trials/outside_game/make_game.py --output C:\games\my_game
-          if ($LASTEXITCODE) { exit 1 }
-          Copy-Item trials/outside_game C:\t\scripts -Recurse
-          python -B trials/outside_game/winlib/make_winlib.py --output C:\t\winlib
-          exit $LASTEXITCODE
-
-      - name: 1. Build, play and change it, with Visual Studio installed
-        run: python -B C:\t\scripts\try_game.py --engine C:\t\engine --game C:\games\my_game
-
-      - name: 2. Update the engine
-        run: |
-          Remove-Item C:\t\engine\sdk -Recurse
-          Copy-Item C:\t\engine_2\* C:\t\engine -Recurse -Force
-          C:\t\engine\plana.exe --project C:\games\my_game --frames 10 2>&1 | Tee-Object C:\t\refused.log
-          if (!$LASTEXITCODE -or !(Select-String 'trial-1' C:\t\refused.log)) { 'FAILED: the old library was not refused'; exit 1 }
-          'OK the old library was refused'
-          exit 0
+      - name: 1. Make, build, play and change a game, with Visual Studio installed
+        run: python -B trials/outside_game/try_game.py --engine $env:ENGINE --game $env:GAME
 
       - name: Take Visual Studio, the Windows SDK and rustup away
         run: |
-          python -I C:\t\scripts\get_rust.py --output C:\t\engine\rust --version 1.101.0
-          if ($LASTEXITCODE) { exit 1 }
-          Copy-Item C:\t\engine\vcruntime140*.dll C:\t\engine\rust\bin
           Get-Process | Where-Object Path -like '*Visual Studio*' | Stop-Process -Force -ErrorAction Continue
           foreach ($folder in 'C:\Program Files\Microsoft Visual Studio', 'C:\Program Files (x86)\Microsoft Visual Studio', 'C:\Program Files (x86)\Windows Kits') {
             if (Test-Path $folder) { Rename-Item $folder "$(Split-Path $folder -Leaf) away" }
@@ -141,23 +163,24 @@ jobs:
           $python = Split-Path (Get-Command python).Source
           "CLEAN_PATH=$python;C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0" >> $env:GITHUB_ENV
 
-      - name: Control. Without the libraries of the trial nothing can be linked
+      - name: 2. The same without Visual Studio
         run: |
           $env:PATH = $env:CLEAN_PATH
-          python -B C:\t\scripts\try_game.py --engine C:\t\engine --game C:\games\my_game --headless
-          if (!$LASTEXITCODE) { 'FAILED: it was linked, so something of Visual Studio is still here'; exit 1 }
-          'OK it cannot be linked'
-          exit 0
+          python -B trials/outside_game/try_game.py --engine $env:ENGINE --game 'C:\my games\second_game'
 
-      - name: 3. Build, play and change it without Visual Studio
-        run: |
-          Copy-Item C:\t\winlib C:\t\engine\sdk\winlib -Recurse
-          '-Lnative={engine}\sdk\winlib' | Add-Content C:\t\engine\sdk\flags.txt
-          $env:PATH = $env:CLEAN_PATH
-          python -B C:\t\scripts\try_game.py --engine C:\t\engine --game C:\games\my_game
-
-      - name: 4. Package it without a compiler
+      - name: 3. After an update of the engine the game is built again
         run: |
           $env:PATH = $env:CLEAN_PATH
-          python -B C:\t\scripts\package_outside.py --engine C:\t\engine --game C:\games\my_game --output C:\t\package
+          Remove-Item $env:ENGINE\sdk -Recurse
+          Copy-Item C:\t\engine_2\* $env:ENGINE -Recurse -Force
+          python -B trials/outside_game/try_game.py --engine $env:ENGINE --game $env:GAME --headless
 
+      - name: 4. Package it without a compiler of Microsoft
+        run: |
+          $env:PATH = $env:CLEAN_PATH
+          & "$env:ENGINE\plana.exe" --game $env:GAME --package C:\t\package
+          if ($LASTEXITCODE) { exit 1 }
+          Rename-Item $env:ENGINE away
+          & C:\t\package\plana_my_game.exe --frames 60
+          if ($LASTEXITCODE) { exit 1 }
+          (Get-ChildItem C:\t\package -Recurse | Measure-Object Length -Sum).Sum / 1MB

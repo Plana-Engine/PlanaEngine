@@ -53,15 +53,15 @@ pub struct GameFolder {
 pub fn find_game(game: &str) -> Result<GameFolder> {
     let path = Path::new(game);
     let is_name = path.components().count() == 1 && path.file_name().is_some();
+    let games = find_games_folder().unwrap_or_default();
     if !is_name {
         let path = real_path(&std::path::absolute(path).unwrap_or(path.to_owned()));
         return Ok(GameFolder {
             project: GameProject::read(&path)?,
+            is_outside: path.parent() != Some(&real_path(&games)),
             path,
-            is_outside: true,
         });
     }
-    let games = find_games_folder().unwrap_or_default();
     let known = list_games(&games);
     if !known.iter().any(|known| known == game) {
         let problem = describe_unknown_name("game", game, &known);

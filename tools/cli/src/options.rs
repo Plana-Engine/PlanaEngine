@@ -162,10 +162,7 @@ impl DevelopmentOptions {
             files: FileSystemConfig {
                 capture_folder: self.capture_dir.clone(),
                 save_folder: self.save_dir.clone(),
-                game_content_root: config
-                    .files
-                    .game_content_root
-                    .or_else(|| outside.map(|game| game.path.join("content"))),
+                game_folder: outside.map(|game| game.path.clone()),
                 ..config.files
             },
             ui: UiConfig {

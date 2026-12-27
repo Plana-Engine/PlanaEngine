@@ -6,6 +6,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
+use plana_dylib::ENGINE_BUILD;
 use plana_platform::disk::{path_text, read_file};
 use plana_platform::process::{ChildProcess, executable_folder};
 
@@ -170,6 +171,8 @@ pub fn outside_build(game: &Path, profile: OutsideProfile) -> Result<Command> {
     let mut flags = vec![
         "-Cprefer-dynamic".to_owned(),
         format!("-Ldependency={}", path_text(&sdk)),
+        // Cargo does not look into the files of the engine: only other flags make it build again after an update.
+        format!("--cfg=plana_engine_build=\"{ENGINE_BUILD}\""),
     ];
     for line in read_lines("externs.txt")? {
         if let Some((name, file)) = line.split_once('=') {

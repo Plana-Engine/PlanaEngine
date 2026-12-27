@@ -109,11 +109,15 @@ impl EditOptions {
             chat.folder.clone_from(folder);
         }
         let mut packages = vec!["plana".to_owned(), "plana_cooker".to_owned()];
-        let (game, game_library) = program.game.unzip();
+        let (game, mut game_library) = program.game.unzip();
         let outside_game = match game {
             Some(game) if game.is_outside => {
                 // The agent works there, and changes nothing of the engine.
                 chat.repository = Some(game.path.clone());
+                // Once the game gets code of its own, that is another library than the template's, which needs a restart.
+                if !game.has_outside_code() {
+                    game_library = None;
+                }
                 Some(game.path)
             }
             game => {

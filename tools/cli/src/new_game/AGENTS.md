@@ -11,10 +11,12 @@
 | `src`, `Cargo.toml` | 게임의 Rust 코드. 처음에는 없고, 그동안은 엔진의 템플릿이 1인칭 이동을 맡습니다 |
 | `content/cooked`, `target` | 엔진이 만드는 파일. 고치지 않습니다 |
 
-- 이 폴더의 파일은 `game://`로, 엔진의 파일은 `engine://`로 적습니다. 엔진의 파일은 고치지 않고 이 폴더로 복사해 씁니다.
+- 이 폴더의 파일은 `game://`로, 엔진의 파일은 `engine://`로 적습니다.
+  엔진의 파일은 고치지 않고 이 폴더로 복사해 씁니다.
 - `plana`는 설치된 엔진 폴더의 실행 파일입니다.
   `plana --game <이 폴더>`는 플레이, `--editor`를 더하면 Editor, `--content-check --log-level warn`은 JSON 검사입니다.
 - 새 게임 규칙이 필요하면 `plana --game <이 폴더> --add-code`로 코드를 만듭니다.
   엔진의 crate는 `Cargo.toml`에 적지 않아도 `plana_world`처럼 이름으로 쓸 수 있습니다.
-- 코드는 `cargo`로 빌드하지 않습니다. `plana`가 게임을 열 때 자기 컴파일러로 빌드하고, Editor 안에서는 `engine_rebuild_restart` 명령이 빌드해 실행 중인 게임에 넣습니다.
+- 코드는 `cargo`로 빌드하지 않습니다.
+  `plana`가 게임을 열 때 자기 컴파일러로 빌드하고, Editor 안에서는 `engine_rebuild_restart` 명령이 빌드해 실행 중인 게임에 넣습니다.
 - `plana --game <이 폴더> --package <새 폴더>`는 배포할 패키지를 만듭니다.

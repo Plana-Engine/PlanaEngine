@@ -77,7 +77,7 @@ pub fn package_game(game: &GameFolder, output: &Path) -> Result<()> {
     log::info!("Compiling the shaders");
     let files = FileSystem::open(&FileSystemConfig {
         content_root: Some(engine_content.clone()),
-        game_content_root: Some(game_content),
+        game_folder: Some(game.path.clone()),
         ..FileSystemConfig::default()
     });
     cook_shaders(&files, &build.join("shaders/cooked"))?;

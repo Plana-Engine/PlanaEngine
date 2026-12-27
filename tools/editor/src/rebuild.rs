@@ -25,7 +25,7 @@ use crate::panels::{AiChat, ChatFolder};
 pub struct RebuildOptions {
     /// Those of cargo that make the program and its game.
     pub packages: Vec<String>,
-    /// `None` when the program has the game in itself.
+    /// `None` when the next code of the game is in no file that this program could load again.
     pub game_library: Option<GameLibrary>,
     /// The folder of a game that lies outside the engine's: only the game is built then.
     pub outside_game: Option<PathBuf>,

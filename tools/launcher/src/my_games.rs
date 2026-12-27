@@ -49,27 +49,12 @@ pub fn list_my_games(list_file: &Path) -> Vec<MyGame> {
 
 /// Runs the engine to its end. The error is what it says is wrong.
 pub(crate) fn run_engine(command: Command, stop: &AtomicBool) -> Result<()> {
-    const ERROR_MARK: &str = "[ERROR]";
     let done = run(command, stop, || ())?;
     if done.exit_code == 0 {
-        return Ok(());
-    }
-    let lines: Vec<_> = done.output_lines.iter().chain(&done.error_lines).collect();
-    let first = lines.iter().position(|line| line.contains(ERROR_MARK));
-    let told: Vec<_> = lines[first.unwrap_or(0)..]
-        .iter()
-        .map(|line| {
-            line.trim_start_matches(ERROR_MARK)
-                .trim_start_matches("[Cli]")
-        })
-        .map(str::trim)
-        .collect();
-    let reason = if told.is_empty() {
-        format!("exit code {}", done.exit_code)
+        Ok(())
     } else {
-        told.join("\n")
-    };
-    Err(Error::new(ErrorCode::Internal, reason))
+        Err(Error::new(ErrorCode::Internal, done.engine_error()))
+    }
 }
 
 /// Where a package of the game goes: a new folder in the one that the person chose.

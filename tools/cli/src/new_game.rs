@@ -8,7 +8,7 @@ use plana_launch::project::PROJECT_FILE;
 use plana_platform::disk::{path_text, read_file, write_file_atomic};
 use plana_runtime::game_build::has_own_code;
 
-use crate::game::{GameFolder, TEMPLATE, find_games_folder};
+use crate::game::{GameFolder, TEMPLATE};
 
 const TEMPLATE_STRUCT: &str = "Template3d";
 const TEMPLATE_CODE: &str = include_str!("../../../games/template_3d/src/lib.rs");
@@ -68,8 +68,8 @@ fn is_free(folder: &Path) -> bool {
     }
 }
 
-/// The folder's name is the game's.
-pub fn make_game(folder: &Path, display_name: Option<&str>) -> Result<()> {
+/// The folder's name is the game's. `template` is the folder of the game that it starts from.
+pub fn make_game(template: &Path, folder: &Path, display_name: Option<&str>) -> Result<()> {
     let folder = std::path::absolute(folder)
         .map_err(|error| Error::new(ErrorCode::IoFailed, error.to_string()))?;
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
@@ -80,18 +80,11 @@ pub fn make_game(folder: &Path, display_name: Option<&str>) -> Result<()> {
         let message = format!("{} already holds files", path_text(&folder));
         return Err(Error::new(ErrorCode::Refused, message));
     }
-    let games = find_games_folder().ok_or_else(|| {
-        Error::new(
-            ErrorCode::NotFound,
-            "the engine has no games/ with its template",
-        )
-    })?;
-    let template = games.join(TEMPLATE);
     copy_content(&template.join("content"), &folder.join("content"), &name)
         .context("the template was not copied")?;
 
     let display_name = display_name.unwrap_or(&name);
-    let mut project = read_project(&template)?;
+    let mut project = read_project(template)?;
     project.set("Name", &*name);
     project.set("DisplayName", display_name);
     project.set("Description", "");
