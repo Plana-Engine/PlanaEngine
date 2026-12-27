@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/dev/plana_mcp.py (CTest `plana_plana_mcp_test`): the relay finds the newest running engine by its
+"""Test for scripts/dev/plana_mcp.py: the relay finds the newest running engine by its
 token file, authenticates, passes lines through, finds an engine again after a restart, and answers from the catalog
 while none runs. A session holds its engine, and starts its own when every running one is held or built elsewhere.
 Engines here are fake agent servers; tools/agent/tests/all/server.rs checks that the real one answers MCP.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test for scripts/capture/particle_preview.py (CTest `plana_particle_preview_test`): the once/looping guess, the clip
+"""Test for scripts/capture/particle_preview.py: the once/looping guess, the clip
 length, the camera placement, where an effect file is played from, the preview scene and the ffmpeg commands. Standard
 library only; runs neither the engine nor ffmpeg."""
 

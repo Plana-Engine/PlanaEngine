@@ -1,37 +1,33 @@
 #!/usr/bin/env python3
-"""Lists leftovers (git worktrees, build/ and scratch/) with sizes (AGENTS.md rule `workflow`). Listing never deletes
+"""Lists leftovers (git worktrees and scratch/) with sizes (AGENTS.md rule `workflow`). Listing never deletes
 them: the person checks the list and removes what they want by hand (`git worktree remove <path>` for worktrees).
 Two options delete, and print each removed path:
   - --remove-finished-worktrees removes finished worktrees and their local branches: only worktrees on a branch
     pushed as origin/<same name> that is merged into origin/main or whose upstream is gone after `git fetch --prune`
     (squash-merged PR), with no uncommitted or untracked files and no commit that was never pushed (such a worktree
     is kept and printed). A worktree with files of its own in downloads/ or content/local/, which git ignores, is
-    kept and printed too; its build/ and scratch/ go with it. Links inside (content/local junctions) are unlinked
+    kept and printed too; its target/ and scratch/ go with it. Links inside (content/local junctions) are unlinked
     first, so their targets stay. Detached worktrees, branches never pushed (local experiments) and this checkout's
-    build folders, scratch/, downloads/ and content/local/ are never touched. Claude Code sessions run it at start
+    target/, scratch/, downloads/ and content/local/ are never touched. Claude Code sessions run it at start
     (SessionStart hook in .claude/settings.json).
   - --remove-empty-dirs: empty folders in the repository's own trees hold nothing, so they are removed directly
     (bottom-up, so nested empty folders go too).
 
 Leftovers are:
-  - git worktrees wherever they are (../PlanaEngine.worktrees/<name>/, or build/ for older ones) whose branch is merged
+  - git worktrees wherever they are (../PlanaEngine.worktrees/<name>/) whose branch is merged
     into origin/main, whose upstream branch is gone (squash-merged or closed PR after `git fetch --prune`), or that
     are detached; a worktree with uncommitted changes is always kept
-  - build folders (a CMakeCache.txt inside) not touched for --build-days days (default 14), including folders of
-    presets that no longer exist
   - outputs in scratch/ (captures, lookdev, video, logs, ...; one level down in each folder) older than --output-days
     days (default 7)
-Never touched: build/check_tools/ (pinned check tools), build/compiler_cache/ (cmake/CompilerCache.cmake; ccache keeps
-it under its own size limit) and anything else under build/, which is listed as "not managed" so it stays visible.
-build/ holds builds only (preset folders, check_tools, compiler_cache); worktrees go next to the repository; outputs go
-to the gitignored scratch/ at the repository root, which may be emptied at any time.
+Worktrees go next to the repository; outputs go to the gitignored scratch/ at the repository root, which may be emptied
+at any time.
 
   python scripts/dev/clean_build.py               # list leftovers and kept items, with sizes
-  python scripts/dev/clean_build.py --warn        # one warning line when leftovers pile up (launcher, pre_pr_check)
+  python scripts/dev/clean_build.py --warn        # one warning line when leftovers pile up (launcher)
   python scripts/dev/clean_build.py --remove-finished-worktrees   # remove merged worktrees and their branches
   python scripts/dev/clean_build.py --remove-empty-dirs   # remove empty folders outside .git and git-ignored folders
 
---remove-empty-dirs never enters .git, folders git ignores (build/, scratch/, downloads/, vcpkg_installed/,
+--remove-empty-dirs never enters .git, folders git ignores (target/, scratch/, downloads/,
 content/local/, content/cooked/, ...) or nested repositories: there empty folders are places tools make on purpose
 and would make again.
 """
@@ -45,7 +41,6 @@ import time
 from collections.abc import Iterator
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-KEEP_FOLDERS = ("check_tools", "compiler_cache")
 # Git-ignored folders that hold files made by a person or an agent, which nothing makes again.
 LOCAL_ONLY_FOLDERS = ("downloads", "content/local", "games/*/content/local")
 WARN_BYTES = 5 * 1024**3
@@ -66,7 +61,7 @@ def folder_size(path: str) -> int:
 
 
 def newest_time(path: str) -> float:
-    """Latest modification time of path or anything directly in it (cheap: build folders touch their top files)."""
+    """Latest modification time of path or anything directly in it."""
     newest = os.lstat(path).st_mtime
     if os.path.isdir(path):
         for name in os.listdir(path):
@@ -299,14 +294,11 @@ def collect_scratch(scratch_directory: str, output_days: float, now: float) -> l
     return old
 
 
-def collect(
-    build_directory: str, scratch_directory: str, build_days: float, output_days: float, now: float
-) -> tuple[list[dict], list[dict]]:
+def collect(scratch_directory: str, output_days: float, now: float) -> tuple[list[dict], list[dict]]:
     """(leftovers, kept): each item has path, size and a reason."""
     leftovers: list[dict] = collect_scratch(scratch_directory, output_days, now)
     kept: list[dict] = []
     trees = worktrees()
-    tree_paths = {path_key(t["path"]) for t in trees}
     for tree in trees:
         item = {"path": tree["path"], "size": folder_size(tree["path"]), "worktree": True}
         if tree["dirty"]:
@@ -315,23 +307,6 @@ def collect(
             leftovers.append({**item, "reason": f"worktree, {tree['reason']}"})
         else:
             kept.append({**item, "reason": f"worktree in use ({tree['branch']})"})
-    if not os.path.isdir(build_directory):
-        return leftovers, kept
-    for name in sorted(os.listdir(build_directory)):
-        path = os.path.join(build_directory, name)
-        if path_key(path) in tree_paths:
-            continue
-        if name in KEEP_FOLDERS:
-            kept.append({"path": path, "size": folder_size(path), "reason": "kept (scripts read it)"})
-        elif os.path.isdir(path) and os.path.isfile(os.path.join(path, "CMakeCache.txt")):
-            age_days = (now - newest_time(path)) / DAY_SEC
-            item = {"path": path, "size": folder_size(path)}
-            if age_days > build_days:
-                leftovers.append({**item, "reason": f"build folder unused for {age_days:.0f} days"})
-            else:
-                kept.append({**item, "reason": "build folder in use"})
-        else:
-            kept.append({"path": path, "size": folder_size(path), "reason": "not managed by this script"})
     return leftovers, kept
 
 
@@ -359,7 +334,7 @@ def warn_about_leftovers(leftovers: list[dict]) -> None:
     stale_trees = sum(1 for item in leftovers if item.get("worktree"))
     if stale_trees or total >= WARN_BYTES:
         print(
-            f"worktrees, build/ and scratch/ have {format_size(total)} of leftovers "
+            f"worktrees and scratch/ have {format_size(total)} of leftovers "
             f"({stale_trees} finished worktrees); run: python scripts/dev/clean_build.py"
         )
 
@@ -390,9 +365,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--remove-empty-dirs", action="store_true", help="remove empty folders outside .git and git-ignored folders"
     )
-    parser.add_argument("--build-days", type=float, default=14.0)
     parser.add_argument("--output-days", type=float, default=7.0)
-    parser.add_argument("--build-dir", default=os.path.join(REPO_ROOT, "build"))
     parser.add_argument("--scratch-dir", default=os.path.join(REPO_ROOT, "scratch"))
     args = parser.parse_args(argv)
 
@@ -403,9 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         report_removed_folders(remove_empty_dirs(REPO_ROOT))
         return 0
     leftovers, kept = collect(
-        os.path.abspath(args.build_dir),
         os.path.abspath(args.scratch_dir),
-        args.build_days,
         args.output_days,
         time.time(),
     )

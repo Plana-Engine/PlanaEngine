@@ -91,7 +91,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 ### 2.1 모듈 의존성 표
 
 모듈 하나가 crate 하나이고, `engine/<모듈>`과 `tools/<도구>`에 있습니다.
-표나 위 그림이 `Cargo.toml`과 다르면 테스트(`tools/playtest/tests/module_table.rs`)가 실패합니다.
+표나 위 그림이 `Cargo.toml`과 다르면 `tests/repository`의 테스트가 실패하며 맞는 줄을 알려 줍니다.
 그래서 의존성을 더하는 일은 표를 함께 고치는 결정이 됩니다.
 crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들고, 나머지는 모듈 안의 폴더로 둡니다.
 
@@ -609,13 +609,12 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 
 ---
 
-## 4. 기술 선택 (C++ 기준)
+## 4. 기술 선택
 
-버전과 의존성은 `vcpkg.json`과 `CMakePresets.json`이 원본이고, 여기에는 이유가 필요한 선택만 적습니다.
+버전과 의존성은 `Cargo.toml`과 `Cargo.lock`이 원본이고, 여기에는 이유가 필요한 선택만 적습니다.
 
-- **게임 로직은 C++ 하나**: 스크립트 VM 없이 AI가 한 언어로 디버깅하고, 빠른 반복은 튜닝 JSON과 게임 DLL 교체가 맡습니다.
-- **Debug에서도 핵심 모듈은 최적화** (`plana_optimize_in_debug`): 실행기가 Debug 빌드로 씬을 열므로 Debug에서도 60 FPS여야 합니다.
-- **PC 빌드는 컴파일 결과를 worktree끼리 나눠 씀** (`cmake/CompilerCache.cmake`): 병렬 컴파일이 이미 CPU를 다 쓰므로 같은 것을 다시 컴파일하지 않는 것이 가장 빠릅니다.
+- **게임 로직은 Rust 하나**: 스크립트 VM 없이 AI가 한 언어로 디버깅하고, 빠른 반복은 튜닝 JSON과 게임 라이브러리 교체가 맡습니다.
+- **개발 빌드도 최적화** (`profile.dev`): 게임을 만드는 동안 개발 빌드로 씬을 열므로 여기서도 60 FPS여야 합니다.
 - **플랫폼**: Windows 창과 Headless, Linux는 Headless입니다(서버 후보, 창은 실험적).
 - **영상은 AV1**: 로열티 없는 코덱이고 같은 파일로 하드웨어 디코딩으로 옮길 수 있습니다.
 
@@ -634,6 +633,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | 새 게임 | `scripts/dev/new_game.py <이름>` |
 | 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
 | 게임 JSON 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
+| PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 게임 하나의 테스트 | `cargo test -p <게임>` |
 | 성능 게이트 (`windows-release`) | `scripts/capture/benchmark.ps1` |
 | 시스템별 프레임 시간 (`windows-profile`) | Tracy 프로파일러를 실행 중인 `plana.exe`에 연결 |
@@ -670,5 +670,6 @@ PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images-*
 ## 5. 저장소 구조
 
 - `engine/<모듈>/`, `tools/`, `games/<이름>/`: crate마다 `src/`와 테스트 프로그램 하나(`tests/all/`)
-- `content/`: `engine://` 원본, `docs/research/`: 참고용 조사
-- `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `cloud/`, `release/`(배포본)
+- `tests/`: `repository/`(저장소 규칙), `scripts/`(Python 스크립트), `content/`(테스트 씬)
+- `content/`: `engine://` 원본, `cmake/`: SDL 빌드와 Windows 실행 파일에 넣는 것, `docs/research/`: 참고용 조사
+- `scripts/`: `dev/`(빌드·실행), `check/`(PR 전 검사·포맷), `content/`(에셋 생성·변환·씬 마이그레이션), `capture/`(캡처·영상·벤치마크), `ci/`, `release/`(배포본)
