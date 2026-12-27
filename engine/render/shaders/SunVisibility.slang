@@ -1,14 +1,15 @@
+import Fullscreen;
 import PbrCommon;
-
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<uint> GiUintBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
-[[vk::binding(4, 0)]] RaytracingAccelerationStructure SceneAccelerationStructure;
+import SceneBindings;
 
 static const uint SceneRayMask = RayMaskShadowCaster;
+
+struct SunVisibilityBindings {
+    SamplerState NearestClamp;
+    Texture2D Source;
+    Texture2D Depth;
+};
+[[vk::binding(0, 3)]] ParameterBlock<SunVisibilityBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<SunVisibilityPushConstants> Push;
 
@@ -19,7 +20,7 @@ static const float RayLengthM = 1.0e4;
 // The sun and the moon are both about 0.53 degrees wide.
 static const float SunHalfAngleTangent = 0.004625;
 float4 LoadTraced(float2 Uv) {
-    const float2 Traced = BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].SampleLevel(Uv, 0.0).rg;
+    const float2 Traced = Pass.Source.SampleLevel(Pass.NearestClamp, Uv, 0.0).rg;
     return float4(Traced.rrr, Traced.g);
 }
 
@@ -38,7 +39,7 @@ float2 SunNoise(uint2 Pixel) {
 // Red: whether a ray to a random point of the sun arrives. Green: how wide the penumbra is here, 0 where it arrives.
 [shader("fragment")]
 float2 TraceMain(FullscreenOutput Input) : SV_Target0 {
-    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    const GpuSceneGlobals Globals = Scene.Globals[0];
     const uint2 Pixel = uint2(Input.Position.xy);
     const float2 Uv = (float2(Pixel) + 0.5) * Push.DepthInverseResolution;
     const float DeviceDepth = SampleDeviceDepth(Uv);

@@ -1,9 +1,15 @@
 // Intel XeGTAO (MIT), https://github.com/GameTechDev/XeGTAO
 // Bend Studio screen space shadows (Apache-2.0), https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/
 
+import Fullscreen;
 import PbrCommon;
 
-[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+struct ScreenOcclusionBindings {
+    SamplerState NearestClamp;
+    Texture2D Source;
+    Texture2D Depth;
+};
+[[vk::binding(0, 3)]] ParameterBlock<ScreenOcclusionBindings> Pass;
 
 [[vk::push_constant]] ConstantBuffer<ScreenOcclusionPushConstants> Push;
 
@@ -173,7 +179,7 @@ float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
             float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapUv));
             float Weight = saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) + 1e-3;
             const int3 Packed = int3(Tap.x / 2, Tap.y, 0);
-            Sum += BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].Load(Packed).rg * Weight;
+            Sum += Pass.Source.Load(Packed).rg * Weight;
             WeightSum += Weight;
         }
     }

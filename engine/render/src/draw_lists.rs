@@ -1,0 +1,108 @@
+//! Which instances are drawn together. The GPU fills the lists.
+
+use crate::gpu_types::{
+    CULL_FILTER_ALPHA_MASK, CULL_FILTER_DEPTH_ONLY_CASTERS, CULL_FILTER_DOUBLE_SIDED,
+    CULL_FILTER_FRAGMENT_CASTERS, CULL_FILTER_SHADOW_CASTERS, CULL_FILTER_SINGLE_SIDED,
+    CULL_FILTER_TOON, CULL_FILTER_WITHOUT_ALPHA_MASK, CULL_FILTER_WITHOUT_TOON,
+    INSTANCE_FLAG_ALPHA_MASK, INSTANCE_FLAG_DOUBLE_SIDED, INSTANCE_FLAG_TOON,
+    MAIN_BUCKET_ALPHA_MASK_BIT, MAIN_BUCKET_DOUBLE_SIDED_BIT, MAIN_BUCKET_TOON_BIT,
+};
+use crate::shadow_cascades::MAX_SHADOW_CASCADES;
+
+/// Surfaces of the main view that one pipeline draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SurfaceKind {
+    pub double_sided: bool,
+    pub toon: bool,
+    pub cut_out: bool,
+}
+
+impl SurfaceKind {
+    pub const COUNT: usize = 8;
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..Self::COUNT as u32).map(|bits| Self {
+            double_sided: bits & MAIN_BUCKET_DOUBLE_SIDED_BIT != 0,
+            toon: bits & MAIN_BUCKET_TOON_BIT != 0,
+            cut_out: bits & MAIN_BUCKET_ALPHA_MASK_BIT != 0,
+        })
+    }
+
+    pub fn of_instance(flags: u32) -> Self {
+        Self {
+            double_sided: flags & INSTANCE_FLAG_DOUBLE_SIDED != 0,
+            toon: flags & INSTANCE_FLAG_TOON != 0,
+            cut_out: flags & INSTANCE_FLAG_ALPHA_MASK != 0,
+        }
+    }
+
+    /// Its place among all kinds, for the shaders too.
+    pub fn index(self) -> u32 {
+        let bit = |set, bit| if set { bit } else { 0 };
+        bit(self.double_sided, MAIN_BUCKET_DOUBLE_SIDED_BIT)
+            | bit(self.toon, MAIN_BUCKET_TOON_BIT)
+            | bit(self.cut_out, MAIN_BUCKET_ALPHA_MASK_BIT)
+    }
+
+    fn cull_filter(self) -> u32 {
+        let either = |set, yes, no| if set { yes } else { no };
+        either(
+            self.double_sided,
+            CULL_FILTER_DOUBLE_SIDED,
+            CULL_FILTER_SINGLE_SIDED,
+        ) | either(self.toon, CULL_FILTER_TOON, CULL_FILTER_WITHOUT_TOON)
+            | either(
+                self.cut_out,
+                CULL_FILTER_ALPHA_MASK,
+                CULL_FILTER_WITHOUT_ALPHA_MASK,
+            )
+    }
+}
+
+/// What a caster needs to be drawn into a shadow map.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CasterKind {
+    /// Leaves only its depth.
+    Solid,
+    /// Has holes, or its character goes into the caster map.
+    Shaded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DrawList {
+    SunShadow { cascade: u32, casters: CasterKind },
+    Surfaces(SurfaceKind),
+}
+
+impl DrawList {
+    const CASCADES: u32 = MAX_SHADOW_CASCADES as u32;
+    const SURFACES: u32 = 2 * Self::CASCADES;
+    pub const COUNT: u32 = Self::SURFACES + SurfaceKind::COUNT as u32;
+
+    pub fn index(self) -> u32 {
+        match self {
+            Self::SunShadow {
+                cascade,
+                casters: CasterKind::Solid,
+            } => cascade,
+            Self::SunShadow {
+                cascade,
+                casters: CasterKind::Shaded,
+            } => Self::CASCADES + cascade,
+            Self::Surfaces(kind) => Self::SURFACES + kind.index(),
+        }
+    }
+
+    pub fn cull_filter(self) -> u32 {
+        match self {
+            Self::SunShadow { casters, .. } => {
+                CULL_FILTER_SHADOW_CASTERS
+                    | match casters {
+                        CasterKind::Solid => CULL_FILTER_DEPTH_ONLY_CASTERS,
+                        CasterKind::Shaded => CULL_FILTER_FRAGMENT_CASTERS,
+                    }
+            }
+            Self::Surfaces(kind) => kind.cull_filter(),
+        }
+    }
+}

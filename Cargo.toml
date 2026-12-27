@@ -17,6 +17,7 @@ members = [
     "engine/platform",
     "engine/render",
     "engine/render_extract",
+    "engine/rhi",
     "engine/runtime",
     "engine/ui",
     "engine/water",
@@ -55,6 +56,7 @@ plana_physics = { path = "engine/physics" }
 plana_platform = { path = "engine/platform" }
 plana_playtest = { path = "tools/playtest" }
 plana_render = { path = "engine/render" }
+plana_rhi = { path = "engine/rhi" }
 plana_render_extract = { path = "engine/render_extract" }
 plana_runtime = { path = "engine/runtime" }
 plana_ui = { path = "engine/ui" }
@@ -68,6 +70,8 @@ log = "0.4"
 memchr = "2"
 rayon = "1"
 tempfile = "3"
+# Vulkan only: the shaders are SPIR-V, made by Slang.
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan"] }
 
 # Every arithmetic overflow stops the program instead of giving a wrong number.
 [profile.release]

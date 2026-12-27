@@ -305,6 +305,8 @@ fn seeded_uuids_repeat_per_seed_and_differ_per_machine() {
     world.clear();
     assert_eq!(world.uuid_counter(), 0);
     assert_eq!(next(&mut world), first);
+    world.set_uuid_counter(u64::MAX);
+    assert_eq!(next(&mut world), Uuid::from_seed(seed, 0));
     let random = Uuid::new_random();
     assert!(random.is_valid() && random != Uuid::new_random());
     assert_eq!(((random.high >> 12) & 0xF, random.low >> 62), (4, 2));
