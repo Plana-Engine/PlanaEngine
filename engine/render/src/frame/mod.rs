@@ -108,13 +108,6 @@ impl Frame<'_> {
     pub fn draw(mut self, purpose: FramePurpose) -> Result<DrawnFrame> {
         let content = self.gather()?;
         let mut shared = self.share(&content)?;
-        self.world.sea.record(
-            self.gpu,
-            &mut self.encoder,
-            &shared,
-            &self.assets.geometry,
-            &self.world.deform.moved.buffer,
-        )?;
         self.lap("sky light");
         self.record_shadows(&content, &shared)?;
         self.lap("shadows");
