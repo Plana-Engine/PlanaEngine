@@ -76,9 +76,9 @@ impl Frame<'_> {
             ("ToonRampAtlas", world.toon_images.ramps().into()),
             ("ToonMatCap", world.toon_images.mat_cap().into()),
         ];
+        light.extend(world.sea.bindings());
         light.extend(lit_gi(world, content).iter().flat_map(|gi| gi.light()));
         light.extend(world.reflection_probes.light());
-        light.extend(world.sea.bindings());
         light
     }
 
@@ -154,12 +154,10 @@ impl Frame<'_> {
             .sky_cover
             .place(&scene.weather, view.camera.world_origin);
         world.fog.prepare(gpu, scene, &view, &content.lights.beams);
-        world.water_ripples.record(
-            gpu,
-            &mut self.encoder,
-            &scene.water_steps,
-            view.camera.world_origin,
-        )?;
+        let camera = view.camera.world_origin;
+        world
+            .water_ripples
+            .record(gpu, &mut self.encoder, &scene.water_steps, camera)?;
         world.toon_images.update(gpu, &scene.toon.ramp_rows);
         let has_toon = content.has_toon();
         world.sun_shadows.set_marks_characters(gpu, has_toon);
@@ -203,14 +201,22 @@ impl Frame<'_> {
             content,
         );
         let light = self.scene_light(content);
-        Ok(SharedGroups {
+        let shared = SharedGroups {
             groups: [
                 table,
                 layouts.shared_group(1)?.bind(gpu, "scene", &buffers)?,
                 layouts.shared_group(2)?.bind(gpu, "lighting", &light)?,
             ],
             rays: None,
-        })
+        };
+        self.world.sea.record(
+            gpu,
+            &mut self.encoder,
+            &shared,
+            &self.assets.geometry,
+            &self.world.deform.moved.buffer,
+        )?;
+        Ok(shared)
     }
 
     /// The groups with the images of the view.
@@ -248,9 +254,8 @@ impl Frame<'_> {
             &mut globals,
         );
         world.sky_cover.fill(&mut globals);
-        world
-            .water_ripples
-            .fill(&mut globals, view.camera.world_origin);
+        let camera = view.camera.world_origin;
+        world.water_ripples.fill(&mut globals, camera);
         world
             .sea
             .prepare(gpu, scene, view, content.sea_vertices, &mut globals);

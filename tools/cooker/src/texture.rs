@@ -533,7 +533,16 @@ pub fn cook_decoded_texture(
             TextureSemantic::BaseColorSrgb | TextureSemantic::EmissiveSrgb
         );
     let is_normal_map = semantic == TextureSemantic::NormalMapLinear;
-    let format = pixel_format(is_hdr, is_srgb, semantic, compress_blocks);
+    // Graphics cards take blocks only for images of whole blocks.
+    let has_whole_blocks = [width, height]
+        .iter()
+        .all(|texels| texels.is_multiple_of(BLOCK_TEXELS as u32));
+    let format = pixel_format(
+        is_hdr,
+        is_srgb,
+        semantic,
+        compress_blocks && has_whole_blocks,
+    );
     let mip_levels = if has_mipmaps {
         Size { width, height }.mip_count()
     } else {

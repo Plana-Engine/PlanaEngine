@@ -265,14 +265,14 @@ fn unsaved_looks_come_back_after_a_crash() {
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("unsaved_edits.json");
     let mut crashed = Kit::new();
-    crashed.engine.commands.kept_edits().open(file.clone());
+    crashed.engine.commands.kept_edits_mut().open(file.clone());
     crashed.patch(CLOTH, json_object! { "Role": "Hair" });
     let now = Instant::now() + WRITE_INTERVAL;
     crashed.engine.commands.keep_unsaved_edits(now);
     drop(crashed);
 
     let mut next = Kit::new();
-    next.engine.commands.kept_edits().open(file);
+    next.engine.commands.kept_edits_mut().open(file);
     assert!(!next.is_changed(CLOTH));
     next.run("scene_recover", Json::object());
     assert!(next.is_changed(CLOTH) && !next.is_changed(HAIR));

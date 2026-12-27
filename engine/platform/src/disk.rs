@@ -236,8 +236,9 @@ impl ExclusiveFileLock {
     }
 }
 
+/// Closing the file alone would leave the lock to a program that is being started at this moment and still has a copy
+/// of the open file.
 impl Drop for ExclusiveFileLock {
-    /// Closing the file is not enough: a child process that starts right now has a copy of it for a moment.
     fn drop(&mut self) {
         _ = self.file.unlock();
     }
