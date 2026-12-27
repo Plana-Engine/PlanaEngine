@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use plana_rhi::ShaderCompiler;
 
 use crate::shader_compiler;
@@ -68,4 +70,56 @@ fn a_shader_that_several_want_at_the_same_time_is_whole_for_each() {
         let built: Vec<_> = builds.into_iter().map(|b| b.join().unwrap()).collect();
         assert!(built.windows(2).all(|pair| pair[0] == pair[1]));
     });
+}
+
+#[test]
+fn a_shader_is_never_kept_under_the_text_that_its_import_got_while_it_was_built() {
+    let folder = tempfile::tempdir().unwrap();
+    let Some(compiler) = compiler_for(folder.path()) else {
+        return;
+    };
+    let shared = |factor: u32| format!("public uint Shared(uint A) {{ return A * {factor}u; }}");
+    write_shader(folder.path(), &shared(2));
+    let names: Vec<String> = (0..12).map(|index| format!("Small{index}")).collect();
+    for name in &names {
+        let copy = folder.path().join(format!("{name}.slang"));
+        std::fs::copy(folder.path().join("Small.slang"), copy).unwrap();
+    }
+    // Replaced in one step, as an editor saves it. Windows refuses that while the file is being read.
+    let save = |factor| {
+        let saved = folder.path().join("Shared.saved");
+        std::fs::write(&saved, shared(factor)).unwrap();
+        std::fs::rename(&saved, folder.path().join("Shared.slang")).is_ok()
+    };
+    let is_building = AtomicBool::new(true);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while is_building.load(Ordering::Relaxed) {
+                save(3);
+                save(2);
+            }
+        });
+        for name in &names {
+            let _ = compiler.build(&name.as_str().into());
+        }
+        is_building.store(false, Ordering::Relaxed);
+    });
+    assert!(save(2));
+    let expected = compiler.build(&"Small".into()).unwrap().spirv;
+    for name in &names {
+        let built = compiler.build(&name.as_str().into()).unwrap();
+        assert!(built.spirv == expected, "{name}");
+    }
+}
+
+#[test]
+fn a_shader_that_was_saved_just_now_is_cooked() {
+    let folder = tempfile::tempdir().unwrap();
+    let Some(compiler) = compiler_for(folder.path()) else {
+        return;
+    };
+    write_shader(folder.path(), "public uint Shared(uint A) { return A; }");
+    let cooked = folder.path().join("cooked");
+    compiler.cook(&["Small".into()], &cooked).unwrap();
+    assert!(cooked.join("Small.spv").exists());
 }
