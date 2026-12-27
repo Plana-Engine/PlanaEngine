@@ -1,10 +1,19 @@
 //! Decodes WAV, FLAC, MP3 and OGG Vorbis, resamples to 48 kHz and encodes raw Opus packets.
 
+use std::io::{Cursor, ErrorKind};
 use std::path::Path;
 
-use maudio::audio::sample_rate::SampleRate;
-use maudio::data_source::sources::decoder::{DecoderBuilder, DecoderOps};
 use opus::{Application, Bitrate, Channels, Encoder, Signal};
+use rubato::audioadapter_buffers::direct::InterleavedSlice;
+use rubato::{Fft, FixedSync, Resampler, WindowFunction};
+use symphonia::core::audio::{Channels as Speakers, Position};
+use symphonia::core::codecs::audio::AudioDecoderOptions;
+use symphonia::core::errors::Error as DecodeError;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::well_known::FORMAT_ID_WAVE;
+use symphonia::core::formats::{FormatOptions, TrackType};
+use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
+use symphonia::core::meta::MetadataOptions;
 
 use crate::files::{self, CookedFile};
 use crate::format::{
@@ -36,74 +45,180 @@ pub fn is_audio_extension(lower_extension: &str) -> bool {
     [".wav", ".flac", ".mp3", ".ogg"].contains(&lower_extension)
 }
 
-fn target_channels(source_channels: u32) -> u32 {
-    if source_channels == 1 { 1 } else { 2 }
+struct SourceAudio {
+    speakers: Speakers,
+    sample_rate_hz: u32,
+    /// One frame after the other.
+    samples: Vec<f32>,
 }
 
-/// Whole samples of a decoded OGG file as a WAV file, so that one decoder converts every format.
-fn decode_ogg_to_wav(encoded: &[u8]) -> Option<Vec<u8>> {
-    const HEADER_BYTES: u32 = 36;
-    const PCM: u16 = 1;
-    const BITS_PER_SAMPLE: u16 = 16;
-    let (channels, sample_rate, samples) = rustb_vorbis::decode_memory(encoded).ok()?;
-    let channels = u16::try_from(channels).ok()?;
-    let frame_bytes = channels.checked_mul(BITS_PER_SAMPLE / 8)?;
-    let data_bytes = u32::try_from(samples.len()).ok()?.checked_mul(2)?;
-    let mut wav = b"RIFF".to_vec();
-    wav.extend(data_bytes.checked_add(HEADER_BYTES)?.to_le_bytes());
-    wav.extend(b"WAVEfmt ");
-    wav.extend(16_u32.to_le_bytes());
-    wav.extend(PCM.to_le_bytes());
-    wav.extend(channels.to_le_bytes());
-    wav.extend(sample_rate.to_le_bytes());
-    wav.extend(sample_rate.checked_mul(frame_bytes.into())?.to_le_bytes());
-    wav.extend(frame_bytes.to_le_bytes());
-    wav.extend(BITS_PER_SAMPLE.to_le_bytes());
-    wav.extend(b"data");
-    wav.extend(data_bytes.to_le_bytes());
-    wav.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
-    Some(wav)
+fn decode_error(error: &DecodeError) -> Error {
+    Error::invalid(format!(
+        "unsupported or damaged audio file (expected WAV, FLAC, MP3 or OGG Vorbis): {error}"
+    ))
+}
+
+fn decode_whole_file(encoded: &[u8], lower_extension: &str) -> Result<SourceAudio> {
+    let mut hint = Hint::new();
+    hint.with_extension(lower_extension.trim_start_matches('.'));
+    let stream = MediaSourceStream::new(
+        Box::new(Cursor::new(encoded)),
+        MediaSourceStreamOptions::default(),
+    );
+    let mut file = symphonia::default::get_probe()
+        .probe(
+            &hint,
+            stream,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .map_err(|error| decode_error(&error))?;
+    let Some(track) = file.default_track(TrackType::Audio) else {
+        bail!("the file has no sound");
+    };
+    let track_id = track.id;
+    let expected_frames = track.num_frames;
+    // A program that writes a WAV to a pipe cannot fill in its length: such a file ends where its bytes end.
+    let was_piped = file.format_info().format == FORMAT_ID_WAVE && expected_frames.is_none();
+    let Some(codec) = track.codec_params.as_ref().and_then(|codec| codec.audio()) else {
+        bail!("the file does not say how its sound is encoded");
+    };
+    let mut decoder = symphonia::default::get_codecs()
+        .make_audio_decoder(codec, &AudioDecoderOptions::default().verify(true))
+        .map_err(|error| decode_error(&error))?;
+
+    let mut format = None;
+    let mut samples = Vec::new();
+    let mut packet_samples = Vec::<f32>::new();
+    loop {
+        let packet = match file.next_packet() {
+            Ok(Some(packet)) => packet,
+            Ok(None) => break,
+            Err(DecodeError::IoError(error))
+                if was_piped && error.kind() == ErrorKind::UnexpectedEof =>
+            {
+                break;
+            }
+            Err(error) => return Err(decode_error(&error)),
+        };
+        if packet.track_id != track_id {
+            continue;
+        }
+        let decoded = decoder
+            .decode(&packet)
+            .map_err(|error| decode_error(&error))?;
+        if *format.get_or_insert_with(|| decoded.spec().clone()) != *decoded.spec() {
+            bail!("the sample rate or the channels change within the file");
+        }
+        decoded.copy_to_vec_interleaved(&mut packet_samples);
+        samples.extend_from_slice(&packet_samples);
+    }
+    let Some(format) = format.filter(|_| !samples.is_empty()) else {
+        bail!("audio file decoded to no samples");
+    };
+    let frames = (samples.len() / format.channels().count()) as u64;
+    if expected_frames.is_some_and(|expected| frames < expected) {
+        bail!("the audio file is cut off after {frames} samples");
+    }
+    if decoder.finalize().verify_ok == Some(false) {
+        bail!("the audio file is damaged: its checksum does not match");
+    }
+    Ok(SourceAudio {
+        speakers: format.channels().clone(),
+        sample_rate_hz: format.rate(),
+        samples,
+    })
+}
+
+/// How loud a speaker is in the left and the right channel, as ITU-R BS.775 mixes surround sound down.
+fn stereo_part(speaker: Position) -> [f32; 2] {
+    const FROM_THE_SIDE: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    match speaker {
+        Position::FRONT_LEFT => [1.0, 0.0],
+        Position::FRONT_RIGHT => [0.0, 1.0],
+        Position::FRONT_CENTER | Position::REAR_CENTER => [FROM_THE_SIDE; 2],
+        Position::REAR_LEFT | Position::SIDE_LEFT => [FROM_THE_SIDE, 0.0],
+        Position::REAR_RIGHT | Position::SIDE_RIGHT => [0.0, FROM_THE_SIDE],
+        _ => [0.0; 2],
+    }
+}
+
+fn mix_to_stereo(speakers: &Speakers, samples: &[f32]) -> Result<Vec<f32>> {
+    let Speakers::Positioned(positions) = speakers else {
+        bail!(
+            "the audio file does not say which speakers its {} channels are for; mix it to stereo",
+            speakers.count()
+        );
+    };
+    let parts: Vec<[f32; 2]> = positions.iter().map(stereo_part).collect();
+    let loudest = parts
+        .iter()
+        .fold([0.0; 2], |sum, part| [sum[0] + part[0], sum[1] + part[1]]);
+    let volume = 1.0 / loudest[0].max(loudest[1]).max(1.0);
+    Ok(samples
+        .chunks_exact(parts.len())
+        .flat_map(|frame| {
+            [0, 1].map(|side| {
+                let mixed: f32 = frame
+                    .iter()
+                    .zip(&parts)
+                    .map(|(sample, part)| sample * part[side])
+                    .sum();
+                mixed * volume
+            })
+        })
+        .collect())
+}
+
+fn resample(samples: Vec<f32>, channels: usize, sample_rate_hz: u32) -> Result<Vec<f32>> {
+    const LOWEST_RATE_HZ: u32 = 4_000;
+    const HIGHEST_RATE_HZ: u32 = 768_000;
+    const BLOCK_FRAMES: usize = 1024;
+    if sample_rate_hz == AUDIO_SAMPLE_RATE_HZ {
+        return Ok(samples);
+    }
+    if !(LOWEST_RATE_HZ..=HIGHEST_RATE_HZ).contains(&sample_rate_hz) {
+        bail!("a sample rate of {sample_rate_hz} Hz is not supported");
+    }
+    let resample_error = |error: String| Error::new(ErrorCode::Internal, error);
+    let mut resampler = Fft::new_custom(
+        sample_rate_hz as usize,
+        AUDIO_SAMPLE_RATE_HZ as usize,
+        BLOCK_FRAMES,
+        1,
+        channels,
+        WindowFunction::BlackmanHarris2,
+        FixedSync::Both,
+    )
+    .map_err(|error| resample_error(error.to_string()))?;
+    let frames = samples.len() / channels;
+    let source = InterleavedSlice::new(&samples, channels, frames)
+        .map_err(|error| resample_error(error.to_string()))?;
+    let resampled = resampler
+        .process_all(&source, frames, None)
+        .map_err(|error| resample_error(error.to_string()))?;
+    // The resampler rounds its own count with a fraction, which adds a sample to some whole seconds.
+    let resampled_frames =
+        (frames as u64 * u64::from(AUDIO_SAMPLE_RATE_HZ)).div_ceil(sample_rate_hz.into());
+    let mut samples = resampled.take_data();
+    samples.truncate(resampled_frames as usize * channels);
+    Ok(samples)
 }
 
 /// Decodes to 48 kHz; mono stays mono, everything else becomes stereo.
 pub fn decode_audio(encoded: &[u8], lower_extension: &str) -> Result<DecodedAudio> {
-    const BLOCK_FRAMES: usize = 4096;
     if encoded.is_empty() {
         bail!("audio file is empty");
     }
-    let wav;
-    let encoded = if lower_extension == ".ogg" {
-        let Some(decoded) = decode_ogg_to_wav(encoded) else {
-            bail!("corrupt or unsupported OGG Vorbis file");
-        };
-        wav = decoded;
-        &wav
-    } else {
-        encoded
+    let source = decode_whole_file(encoded, lower_extension)?;
+    let (channels, samples) = match source.speakers.count() {
+        channels @ 1..=2 => (channels, source.samples),
+        _ => (2, mix_to_stereo(&source.speakers, &source.samples)?),
     };
-    let source_format = DecoderBuilder::new_f32()
-        .from_memory(encoded)
-        .and_then(|decoder| decoder.data_format());
-    let Ok(source_format) = source_format else {
-        bail!("unsupported or corrupt audio file (expected WAV, FLAC, MP3 or OGG)");
-    };
-    let channels = target_channels(source_format.channels);
-    let decoder = DecoderBuilder::new_f32()
-        .channels(channels)
-        .sample_rate(SampleRate::Sr48000)
-        .from_memory(encoded);
-    let Ok(mut decoder) = decoder else {
-        bail!("audio decoder setup failed");
-    };
-    let mut samples = Vec::new();
-    let mut block = vec![0.0; BLOCK_FRAMES * channels as usize];
-    while let Ok(frames @ 1..) = decoder.read_pcm_frames_into(&mut block) {
-        samples.extend_from_slice(&block[..frames * channels as usize]);
-    }
-    if samples.is_empty() {
-        bail!("audio file decoded to no samples");
-    }
-    Ok(DecodedAudio { channels, samples })
+    Ok(DecodedAudio {
+        channels: channels as u32,
+        samples: resample(samples, channels, source.sample_rate_hz)?,
+    })
 }
 
 fn opus_error(error: opus::Error) -> Error {

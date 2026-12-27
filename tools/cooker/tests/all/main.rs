@@ -20,6 +20,7 @@ mod recook;
 mod sea_shore;
 mod sidecar;
 mod skinned_mesh_space;
+mod sounds;
 mod terrain;
 mod textures;
 mod toon_materials;

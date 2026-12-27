@@ -2,15 +2,16 @@
 
 use std::path::Path;
 
-use stb_image_nrp::{Channels, LoadError, LoadOptions};
+use image::DynamicImage;
 
 use crate::files::{self, CookedFile};
 use crate::format::{self, AssetKind, Chunk, Cooked, TerrainHeader, chunk};
+use crate::texture::read_image;
 use plana_asset::manifest::check_asset_key;
 use plana_asset::source_files::{TERRAIN_HEIGHTS_SUFFIX, TERRAIN_LAYERS_SUFFIX, TERRAIN_SUFFIX};
 use plana_asset::terrain::Terrain;
 use plana_core::bail;
-use plana_core::error::{Error, Result};
+use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::reader::read_object;
 use plana_core::uuid::Uuid;
@@ -38,32 +39,27 @@ pub fn parse_description(text: &[u8]) -> Result<TerrainDescription> {
     })
 }
 
-fn image_error(suffix: &str, error: LoadError) -> Error {
-    Error::invalid(format!("{suffix}: {error}"))
-}
-
 fn read_layers(png: &[u8], header: &TerrainHeader) -> Result<Vec<u32>> {
-    let image = stb_image_nrp::load(png, Some(Channels::Rgba), &LoadOptions::default())
-        .map_err(|error| image_error(TERRAIN_LAYERS_SUFFIX, error))?;
-    if (image.width, image.height) != (header.sample_count_x, header.sample_count_z) {
+    let image = read_image(png).context(TERRAIN_LAYERS_SUFFIX)?;
+    if (image.width(), image.height()) != (header.sample_count_x, header.sample_count_z) {
         bail!(
             "{TERRAIN_LAYERS_SUFFIX} is {} x {}, but {TERRAIN_HEIGHTS_SUFFIX} is {} x {}",
-            image.width,
-            image.height,
+            image.width(),
+            image.height(),
             header.sample_count_x,
             header.sample_count_z
         );
     }
-    // The reader makes images without alpha opaque, which would fill the fourth layer.
-    let kept = if image.channels_in_file == Channels::Rgba {
+    // An image without alpha becomes opaque below, which would fill the fourth layer.
+    let kept = if image.color().has_alpha() {
         u32::MAX
     } else {
         0x00FF_FFFF
     };
-    let (pixels, _) = image.data.as_chunks();
+    let pixels = image.into_rgba8();
     Ok(pixels
-        .iter()
-        .map(|&rgba| u32::from_le_bytes(rgba) & kept)
+        .pixels()
+        .map(|pixel| u32::from_le_bytes(pixel.0) & kept)
         .collect())
 }
 
@@ -73,28 +69,36 @@ pub fn make_terrain(
     heights_png: &[u8],
     layers_png: Option<&[u8]>,
 ) -> Result<Terrain> {
-    if !stb_image_nrp::is_16_bit(heights_png) {
+    let image = read_image(heights_png).context(TERRAIN_HEIGHTS_SUFFIX)?;
+    let has_16_bits = matches!(
+        image,
+        DynamicImage::ImageLuma16(_)
+            | DynamicImage::ImageLumaA16(_)
+            | DynamicImage::ImageRgb16(_)
+            | DynamicImage::ImageRgba16(_)
+    );
+    if !has_16_bits {
         bail!(
             "{TERRAIN_HEIGHTS_SUFFIX}: it needs 16 bits per pixel; with 8 the ground would climb in steps"
         );
     }
-    let image = stb_image_nrp::load_16(heights_png, Some(Channels::Grey), &LoadOptions::default())
-        .map_err(|error| image_error(TERRAIN_HEIGHTS_SUFFIX, error))?;
+    let image = image.into_luma16();
     let header = TerrainHeader {
-        sample_count_x: image.width,
-        sample_count_z: image.height,
+        sample_count_x: image.width(),
+        sample_count_z: image.height(),
         cell_size_m: description.cell_size_m,
         lowest_m: description.lowest_m,
         highest_m: description.highest_m,
     };
     header.check()?;
+    let heights = image.into_raw();
     let layer_weights_rgba8 = match layers_png {
         Some(png) => read_layers(png, &header)?,
-        None => vec![ONLY_FIRST_LAYER; image.data.len()],
+        None => vec![ONLY_FIRST_LAYER; heights.len()],
     };
     Ok(Terrain {
         header,
-        heights: image.data,
+        heights,
         layer_weights_rgba8,
         ..Terrain::default()
     })
