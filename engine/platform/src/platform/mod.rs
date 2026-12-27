@@ -17,6 +17,7 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 pub use self::keys::read_key_label;
 use self::window::Window;
+use crate::held::Held;
 use crate::input::{InputFrame, KeyCode, KeySet, MAX_LOCAL_PLAYERS, TextEdit, TextInputFrame};
 use crate::input_prompts::GamepadFamily;
 
@@ -166,7 +167,7 @@ impl State {
 pub struct Platform {
     config: PlatformConfig,
     state: State,
-    window: Option<Window>,
+    window: Option<Held<Window>>,
     last_polled_tick: u64,
     devices: InjectedInput,
     game: InjectedInput,
@@ -200,7 +201,7 @@ impl Platform {
                     state.width,
                     state.height
                 );
-                Some(window)
+                Some(Held::new(window))
             }
         };
         Ok(Self {
@@ -305,7 +306,7 @@ impl Platform {
     pub fn window_handles(
         &self,
     ) -> Option<impl HasWindowHandle + HasDisplayHandle + Send + Sync + '_> {
-        self.window.as_ref()?.handles()
+        self.window.as_deref()?.handles()
     }
     /// In lower case, such as "ko-kr", the most wanted first; none without a window.
     pub fn preferred_languages(&self) -> Vec<String> {
@@ -318,7 +319,7 @@ impl Platform {
 
     /// Whether the mouse is locked now.
     pub fn lock_mouse(&mut self) -> bool {
-        self.window.as_mut().is_some_and(Window::lock_mouse)
+        self.window.as_deref_mut().is_some_and(Window::lock_mouse)
     }
     pub fn unlock_mouse(&mut self) {
         if let Some(window) = &mut self.window {
@@ -327,13 +328,13 @@ impl Platform {
     }
     pub fn is_mouse_locked(&self) -> bool {
         self.window
-            .as_ref()
+            .as_deref()
             .is_some_and(|window| window.mouse_locked)
     }
 
     /// Always without a window.
     pub fn has_window_focus(&self) -> bool {
-        self.window.as_ref().is_none_or(Window::has_focus)
+        self.window.as_deref().is_none_or(Window::has_focus)
     }
     /// In front of the other windows, also from the task bar.
     pub fn raise_window(&mut self) {
@@ -354,7 +355,7 @@ impl Platform {
     }
     /// `None` without a window, or while it is minimized or full screen.
     pub fn window_placement(&mut self) -> Option<WindowPlacement> {
-        self.window.as_mut()?.placement()
+        self.window.as_deref_mut()?.placement()
     }
     /// A window that would lie outside every display opens on the main one, and one too large for its display shrinks.
     pub fn set_window_placement(&mut self, placement: WindowPlacement) {
@@ -369,7 +370,7 @@ impl Platform {
     }
     /// How much larger the desktop shows text and buttons than at 100 %.
     pub fn display_scale(&self) -> f32 {
-        self.window.as_ref().map_or(1.0, Window::display_scale)
+        self.window.as_deref().map_or(1.0, Window::display_scale)
     }
     pub fn set_window_full_screen(&mut self, full_screen: bool) {
         if let Some(window) = &mut self.window {
@@ -377,7 +378,7 @@ impl Platform {
         }
     }
     pub fn is_window_full_screen(&self) -> bool {
-        self.window.as_ref().is_some_and(Window::is_full_screen)
+        self.window.as_deref().is_some_and(Window::is_full_screen)
     }
     /// Alt+Enter; on at the start.
     pub fn set_full_screen_key_enabled(&mut self, enabled: bool) {
@@ -387,7 +388,7 @@ impl Platform {
     /// Family of the gamepad used last (Xbox when none is connected or it cannot be told).
     pub fn gamepad_family(&self) -> GamepadFamily {
         self.window
-            .as_ref()
+            .as_deref()
             .map_or(GamepadFamily::Xbox, |window| window.gamepads.family())
     }
 
@@ -419,7 +420,7 @@ impl Platform {
     }
     pub fn clipboard_text(&self) -> String {
         self.window
-            .as_ref()
+            .as_deref()
             .map_or_else(|| self.headless_clipboard.clone(), Window::clipboard_text)
     }
     pub fn set_clipboard_text(&mut self, text: &str) {
@@ -489,7 +490,7 @@ impl Platform {
     }
     /// False without a window; a dialog that does not open shows later in `take_open_file_dialog_error`.
     pub fn show_open_file_dialog(&mut self, filter_name: &str, extensions: &str) -> bool {
-        self.window.as_ref().is_some_and(|window| {
+        self.window.as_deref().is_some_and(|window| {
             window.show_open_file_dialog(filter_name, extensions, self.state.dialog.clone());
             true
         })
@@ -518,10 +519,10 @@ impl Platform {
         json_object! {
             "Subsystem": "plana::platform::Platform",
             "Mode": self.config.mode.name(),
-            "GamepadConnected": self.window.as_ref().is_some_and(|window| window.gamepads.any_connected()),
+            "GamepadConnected": self.window.as_deref().is_some_and(|window| window.gamepads.any_connected()),
             "Width": self.state.width,
             "Height": self.state.height,
-            "Maximized": self.window.as_ref().map_or(self.config.window.maximized, Window::is_maximized),
+            "Maximized": self.window.as_deref().map_or(self.config.window.maximized, Window::is_maximized),
             "LastPolledTick": self.last_polled_tick,
             "QuitRequested": self.state.quit_requested,
             "MouseLocked": self.is_mouse_locked(),
