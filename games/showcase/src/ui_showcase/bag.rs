@@ -119,10 +119,10 @@ fn update_bag(
     things.sort_by_key(|(thing, _)| thing.order);
     for message in actions.iter() {
         if message.action.text() == SELECT_ITEM
-            && let Some(item) = message.item
-            && item != shown.selected
+            && let Some(row) = message.row
+            && row.item != shown.selected
         {
-            shown.selected = item;
+            shown.selected = row.item;
             shown.selections += 1;
         }
     }

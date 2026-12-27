@@ -15,7 +15,7 @@ use showcase::ui_showcase::ui_pages::{UiPage, UiPages};
 use showcase::ui_showcase::workbench::BenchLight;
 use showcase::ui_showcase::workbench::shown::Workbench;
 
-use crate::Level;
+use crate::{Level, row};
 
 #[test]
 fn the_pages_turn_in_both_directions_and_one_camera_films() {
@@ -107,10 +107,7 @@ fn the_settings_form_stamps_a_saved_form_until_a_value_changes() {
     assert!(level.shown::<SettingsForm>().stamped);
     level.send(UiActionRequest {
         action: StringId::new("ui_showcase.set_subtitles"),
-        value: UiControlValue {
-            checked: Some(false),
-            ..UiControlValue::default()
-        },
+        value: UiControlValue::Checked(false),
         ..UiActionRequest::default()
     });
     assert!(!level.shown::<SettingsForm>().stamped);
@@ -129,7 +126,7 @@ fn dropping_a_thing_on_a_drawer_swaps_the_two_drawers() {
     let drop = |text: &str| UiActionRequest {
         action: StringId::new("ui_showcase.drop_in_drawer"),
         text: text.into(),
-        item: Some(1),
+        row: Some(row(1)),
         ..UiActionRequest::default()
     };
     let (lantern, compass) = (picture(&level, 0), picture(&level, 1));

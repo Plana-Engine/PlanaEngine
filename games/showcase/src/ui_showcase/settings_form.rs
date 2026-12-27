@@ -2,6 +2,7 @@
 //! quality is real; the engine keeps it.
 
 use plana_core::string_id::StringId;
+use plana_core::ui_control::UiControlValue;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::UiActionMessage;
 use plana_world::player_settings::{GraphicsQuality, GraphicsSettings, GraphicsSettingsRequest};
@@ -96,7 +97,7 @@ fn update_settings(
         form.started = true;
     }
     for message in actions.iter() {
-        let value = &message.value;
+        let value = message.value;
         match message.action.text() {
             SAVE_SETTINGS => {
                 form.stamped = true;
@@ -108,31 +109,35 @@ fn update_settings(
                 form.reset(start);
             }
             SET_MUSIC => {
-                let Some(music) = value.slider else { continue };
+                let UiControlValue::Slider(music) = value else {
+                    continue;
+                };
                 form.music = music;
             }
             SET_EFFECTS => {
-                let Some(effects) = value.slider else {
+                let UiControlValue::Slider(effects) = value else {
                     continue;
                 };
                 form.effects = effects;
             }
             SET_SUBTITLES => {
-                let Some(subtitles) = value.checked else {
+                let UiControlValue::Checked(subtitles) = value else {
                     continue;
                 };
                 form.subtitles = subtitles;
             }
             SET_INVERT_LOOK => {
-                let Some(invert_look) = value.checked else {
+                let UiControlValue::Checked(invert_look) = value else {
                     continue;
                 };
                 form.invert_look = invert_look;
             }
             SET_NAME => form.player_name.clone_from(&message.text),
             SET_QUALITY => {
-                let row = value.option;
-                let Some(&quality) = row.and_then(|row| QUALITY_OF_ROW.get(row as usize)) else {
+                let UiControlValue::Option(row) = value else {
+                    continue;
+                };
+                let Some(&quality) = QUALITY_OF_ROW.get(row as usize) else {
                     continue;
                 };
                 qualities.send(GraphicsSettingsRequest { quality });

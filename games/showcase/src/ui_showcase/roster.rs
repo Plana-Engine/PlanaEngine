@@ -4,6 +4,7 @@
 use plana_core::angle::{Degrees, Radians};
 use plana_core::math::Vec2;
 use plana_core::string_id::StringId;
+use plana_core::ui_control::UiControlValue;
 use plana_gameplay::game::{GameSystems, GameTypes};
 use plana_gameplay::ui::UiActionMessage;
 use plana_world::query::Query;
@@ -508,7 +509,7 @@ impl shown::Roster {
         message: &UiActionMessage,
     ) {
         let hero = self.hero as usize;
-        match (message.action.text(), message.value.slider, message.item) {
+        match (message.action.text(), message.value, message.row) {
             (LEVEL_UP, ..) => self.level_ups += roster.level_up(found.heroes[hero]),
             (EQUIP_GEAR, ..) => {
                 let kind = found.gears[self.gear as usize].kind;
@@ -518,8 +519,8 @@ impl shown::Roster {
                 }
             }
             (LEARN_SKILL, ..) => self.learn(found.heroes[hero]),
-            (TURN_HERO, Some(turn), _) => self.turn = Degrees(turn),
-            (action, _, Some(item)) => self.choose_item(found, roster, action, item),
+            (TURN_HERO, UiControlValue::Slider(turn), _) => self.turn = Degrees(turn),
+            (action, _, Some(row)) => self.choose_item(found, roster, action, row.item),
             _ => {}
         }
     }

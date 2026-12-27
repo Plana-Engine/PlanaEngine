@@ -55,7 +55,8 @@ fn choose_weather(world: &mut World) {
         .messages::<UiActionMessage>()
         .iter()
         .filter(|message| message.action.text() == CHOOSE_WEATHER)
-        .filter_map(|message| message.item)
+        .filter_map(|message| message.row)
+        .map(|row| row.item)
         .collect();
     for item in chosen {
         let found = world.query::<(EntityId, &WeatherPicker, &Weather)>();
