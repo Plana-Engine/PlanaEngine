@@ -117,7 +117,7 @@ function drawProducts() {
   if (list.dataset.names !== names) {
     list.dataset.names = names;
     list.replaceChildren(
-      ...state.products.map((product) => {
+      ...state.Products.map((product) => {
         const button = document.createElement("button");
         button.title = product.DisplayName;
         button.setAttribute("aria-label", product.DisplayName);
@@ -140,7 +140,7 @@ function drawProducts() {
     button.classList.toggle("absent", !isInstalled(product));
   });
   setText("product-title", selected?.DisplayName ?? "");
-  setText("product-description", selected?.description ?? "");
+  setText("product-description", selected?.Description ?? "");
   showPicture(getPictureName(selected));
 }
 
