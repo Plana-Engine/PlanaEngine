@@ -566,7 +566,7 @@ struct Runtime::Impl {
     void ApplyPendingUiScreens();
     [[nodiscard]] core::Result<void> CheckMultiplayerCanStart() const;
     [[nodiscard]] net::NetSessionConfig MakeNetSessionConfig(u32 MaxPlayers) const;
-    [[nodiscard]] std::vector<core::PersonId> ListPeopleHere() const;
+    [[nodiscard]] std::span<const core::PersonId> ListPeopleHere() const;
     void EndMultiplayer();
     void PublishMultiplayerState(core::StringId EndReason);
     void ReceiveMultiplayer(f64 FrameDeltaSec);
