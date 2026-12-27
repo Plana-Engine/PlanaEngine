@@ -38,12 +38,7 @@ jobs:
           rustup show active-toolchain || rustup toolchain install
           choco install nasm ffmpeg --yes --no-progress > /dev/null
           echo "C:\Program Files\NASM" >> "$GITHUB_PATH"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/slang.zip" \
-            https://github.com/shader-slang/slang/releases/download/v2026.12/slang-2026.12-windows-x86_64.zip
-          echo "6a2f63174bac4edb994b196f18024c27c4900395fd955b876ecd7a0492347dec *$RUNNER_TEMP/slang.zip" \
-            | sha256sum --check
-          python -m zipfile -e "$RUNNER_TEMP/slang.zip" "$RUNNER_TEMP/slang"
-          echo "PLANA_SLANG_DIR=$RUNNER_TEMP/slang" >> "$GITHUB_ENV"
+          scripts/ci/install_slang.sh "$RUNNER_TEMP/slang"
           echo "stands in for the licenses" > "$RUNNER_TEMP/licenses.txt"
 
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
@@ -80,7 +75,7 @@ jobs:
           python -B scripts/release/make_code_tools.py --output target/code_tools --runtime $runtime
           if ($LASTEXITCODE) { exit 1 }
           python -B scripts/release/build_release.py --version 0.0.1 --bin target/release `
-            --launcher target/launcher/shipping --slang "$env:RUNNER_TEMP/slang" --licenses "$env:RUNNER_TEMP/licenses.txt" `
+            --launcher target/launcher/shipping --slang $env:PLANA_SLANG_DIR --licenses "$env:RUNNER_TEMP/licenses.txt" `
             --runtime $runtime --code-tools target/code_tools --output "$env:RUNNER_TEMP/release_1"
           if ($LASTEXITCODE) { exit 1 }
           Get-Content "$env:RUNNER_TEMP/release_1/contents.txt" -Encoding utf8 -TotalCount 60
@@ -96,7 +91,7 @@ jobs:
           python -B scripts/release/make_code_tools.py --output target/code_tools_2 --runtime $env:RUNTIME
           if ($LASTEXITCODE) { exit 1 }
           python -B scripts/release/build_release.py --version 0.0.2 --bin target/release `
-            --launcher target/launcher/shipping --slang "$env:RUNNER_TEMP/slang" --licenses "$env:RUNNER_TEMP/licenses.txt" `
+            --launcher target/launcher/shipping --slang $env:PLANA_SLANG_DIR --licenses "$env:RUNNER_TEMP/licenses.txt" `
             --runtime $env:RUNTIME --code-tools target/code_tools_2 --output "$env:RUNNER_TEMP/release_2" `
             --previous "$env:RUNNER_TEMP/release_1/manifest.json"
           if ($LASTEXITCODE) { exit 1 }
