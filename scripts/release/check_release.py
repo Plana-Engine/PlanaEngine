@@ -85,6 +85,7 @@ def check_build(root: Path, bin_folder: Path, work: Path) -> None:
     libraries = list(bin_folder.glob("*.so"))
     for library in libraries:
         link(library, programs / library.with_suffix(".dll").name.removeprefix("lib"))
+        link(library, programs / library.name)  # for the cooker, which runs there
     for name in ["plana", "plana_cooker"]:
         link(bin_folder / name, programs / f"{name}.exe")
     games = package_game.find_games(root / "games")

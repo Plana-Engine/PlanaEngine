@@ -88,6 +88,15 @@ pub fn is_cooked_engine_file(path: &str) -> bool {
     ENGINE_FILES.iter().any(|pattern| matches(pattern, path))
 }
 
+/// Whether games read only what the cooker makes of a file of the engine. Its sounds are not cooked.
+pub fn is_only_read_cooked_in_engine(path: &str) -> bool {
+    let extension = lower_extension(Path::new(path));
+    is_cooked_engine_file(path)
+        || path.ends_with(SIDECAR_SUFFIX)
+        || MODEL_EXTENSIONS.contains(&extension.as_str())
+        || [".bin", ".jpg", ".png"].contains(&extension.as_str())
+}
+
 fn matches(pattern: &str, path: &str) -> bool {
     let mut names = path.split('/');
     let all_match = pattern.split('/').all(|expected| {
