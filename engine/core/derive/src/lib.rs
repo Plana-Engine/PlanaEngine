@@ -1,12 +1,13 @@
-//! `#[derive(Reflect)]`, `#[derive(Component)]`, `#[derive(NamedEnum)]` and `#[derive(SystemParam)]`.
+//! `#[derive(Reflect)]`, `#[derive(Component)]`, `#[derive(Resource)]`, `#[derive(NamedEnum)]` and
+//! `#[derive(SystemParam)]`.
 
 use proc_macro::TokenStream;
 use proc_macro2::{Group, TokenStream as Tokens, TokenTree};
 use quote::{ToTokens, format_ident, quote};
 use syn::punctuated::Punctuated;
 use syn::{
-    Attribute, Data, DataStruct, DeriveInput, Error, Expr, ExprLit, Field, Fields, GenericParam, Ident, Lifetime, Lit,
-    Meta, Path, Result, Token, Type, parse_macro_input,
+    Attribute, Data, DataStruct, DeriveInput, Error, Expr, ExprLit, Field, Fields, GenericParam,
+    Ident, Lifetime, Lit, Meta, Path, Result, Token, Type, parse_macro_input,
 };
 
 #[proc_macro_derive(Reflect, attributes(component, field))]
@@ -17,6 +18,11 @@ pub fn derive_reflect(input: TokenStream) -> TokenStream {
 #[proc_macro_derive(Component, attributes(component))]
 pub fn derive_component(input: TokenStream) -> TokenStream {
     expand(&parse_macro_input!(input as DeriveInput), component)
+}
+
+#[proc_macro_derive(Resource, attributes(resource))]
+pub fn derive_resource(input: TokenStream) -> TokenStream {
+    expand(&parse_macro_input!(input as DeriveInput), resource)
 }
 
 #[proc_macro_derive(NamedEnum)]
@@ -31,14 +37,22 @@ pub fn derive_system_param(input: TokenStream) -> TokenStream {
 }
 
 fn expand(input: &DeriveInput, make: fn(&DeriveInput) -> Result<Tokens>) -> TokenStream {
-    make(input).unwrap_or_else(|error| error.to_compile_error()).into()
+    make(input)
+        .unwrap_or_else(|error| error.to_compile_error())
+        .into()
 }
 
 fn doc_text(attributes: &[Attribute]) -> String {
     let mut lines = Vec::new();
-    for attribute in attributes.iter().filter(|attribute| attribute.path().is_ident("doc")) {
+    for attribute in attributes
+        .iter()
+        .filter(|attribute| attribute.path().is_ident("doc"))
+    {
         if let Meta::NameValue(pair) = &attribute.meta
-            && let Expr::Lit(ExprLit { lit: Lit::Str(text), .. }) = &pair.value
+            && let Expr::Lit(ExprLit {
+                lit: Lit::Str(text),
+                ..
+            }) = &pair.value
         {
             lines.push(text.value().trim().to_owned());
         }
@@ -48,22 +62,53 @@ fn doc_text(attributes: &[Attribute]) -> String {
 
 fn settings(attributes: &[Attribute], name: &str) -> Result<Vec<Meta>> {
     let mut found = Vec::new();
-    for attribute in attributes.iter().filter(|attribute| attribute.path().is_ident(name)) {
+    for attribute in attributes
+        .iter()
+        .filter(|attribute| attribute.path().is_ident(name))
+    {
         found.extend(attribute.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?);
     }
     Ok(found)
 }
 
 fn paths(meta: &Meta) -> Result<Vec<Path>> {
-    Ok(meta.require_list()?.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)?.into_iter().collect())
+    Ok(meta
+        .require_list()?
+        .parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)?
+        .into_iter()
+        .collect())
 }
 
 fn numbers(meta: &Meta) -> Result<(Expr, Expr)> {
-    let list = meta.require_list()?.parse_args_with(Punctuated::<Expr, Token![,]>::parse_terminated)?;
+    let list = meta
+        .require_list()?
+        .parse_args_with(Punctuated::<Expr, Token![,]>::parse_terminated)?;
     match &list.iter().collect::<Vec<_>>()[..] {
         [low, high] => Ok(((*low).clone(), (*high).clone())),
         _ => Err(Error::new_spanned(meta, "expected (low, high)")),
     }
+}
+
+/// `replicated`, or `replicated(owner, precision = 0.001)`: whether the owner decides, and the precision.
+fn replication(meta: &Meta) -> Result<(bool, Tokens)> {
+    let (mut by_owner, mut precision) = (false, quote!(0.0));
+    if matches!(meta, Meta::Path(_)) {
+        return Ok((by_owner, precision));
+    }
+    for setting in meta
+        .require_list()?
+        .parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?
+    {
+        if setting.path().is_ident("owner") {
+            by_owner = true;
+        } else if setting.path().is_ident("precision") {
+            let value = &setting.require_name_value()?.value;
+            precision = quote!(#value);
+        } else {
+            return Err(unknown(&setting));
+        }
+    }
+    Ok((by_owner, precision))
 }
 
 fn unknown(meta: &Meta) -> Error {
@@ -73,7 +118,10 @@ fn unknown(meta: &Meta) -> Error {
 /// "HalfExtentsM" for `half_extents_m`, the name in JSON.
 fn pascal_case(name: &str) -> String {
     let capitalized = |word: &str| word[..1].to_ascii_uppercase() + &word[1..];
-    name.split('_').filter(|word| !word.is_empty()).map(capitalized).collect()
+    name.split('_')
+        .filter(|word| !word.is_empty())
+        .map(capitalized)
+        .collect()
 }
 
 struct ReflectedField<'a> {
@@ -83,15 +131,21 @@ struct ReflectedField<'a> {
     // Assignments to `info`; none for a field that is not reflected.
     info: Option<Tokens>,
     merges: bool,
+    /// Of a field that travels between machines.
+    precision: Option<Tokens>,
 }
 
 fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
-    let name = field.ident.as_ref().ok_or_else(|| Error::new_spanned(field, "a reflected field needs a name"))?;
+    let name = field
+        .ident
+        .as_ref()
+        .ok_or_else(|| Error::new_spanned(field, "a reflected field needs a name"))?;
     let description = doc_text(&field.attrs);
     let mut default = quote!(::core::default::Default::default());
     let mut info = quote!(info.description = #description;);
     let mut skip = false;
     let mut merges = false;
+    let mut precision = None;
     for meta in settings(&field.attrs, "field")? {
         let word = meta.path().require_ident()?.to_string();
         match word.as_str() {
@@ -100,8 +154,12 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 default = quote!(#value);
             }
             "skip" => skip = true,
-            "keeps_unnamed_entries" => merges = true,
-            "transient" | "read_only" | "required" | "linear_color" | "advanced" | "view_option" => {
+            "keeps_unnamed_entries" => {
+                merges = true;
+                info.extend(quote!(info.keeps_unnamed_entries = true;));
+            }
+            "transient" | "read_only" | "required" | "linear_color" | "advanced"
+            | "view_option" => {
                 let flag = format_ident!("{word}");
                 info.extend(quote!(info.flags.#flag = true;));
             }
@@ -129,6 +187,21 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
                 let value = &meta.require_name_value()?.value;
                 info.extend(quote!(info.value_when_set = Some(crate_::reflect::FieldValue::to_json(&(#value), crate_::reflect::FieldFilter::Saved));));
             }
+            "replicated" => {
+                let (by_owner, places) = replication(&meta)?;
+                let decider = if by_owner {
+                    quote!(Owner)
+                } else {
+                    quote!(Host)
+                };
+                info.extend(
+                    quote!(info.replication = Some(crate_::reflect::Replication {
+                    decided_by: crate_::reflect::FieldDecider::#decider,
+                    precision: #places,
+                });),
+                );
+                precision = Some(places);
+            }
             "one_of" => {
                 let list = &meta.require_list()?.tokens;
                 info.extend(quote!(info.allowed_strings = &[#list];));
@@ -136,30 +209,46 @@ fn read_field(field: &Field) -> Result<ReflectedField<'_>> {
             _ => return Err(unknown(&meta)),
         }
     }
-    Ok(ReflectedField { name, value_type: &field.ty, default, info: (!skip).then_some(info), merges })
+    Ok(ReflectedField {
+        name,
+        value_type: &field.ty,
+        default,
+        info: (!skip).then_some(info),
+        merges,
+        precision,
+    })
 }
 
 fn reflect(input: &DeriveInput) -> Result<Tokens> {
     let name = &input.ident;
     let Data::Struct(data) = &input.data else {
-        return Err(Error::new_spanned(input, "Reflect is for structs; an enum derives NamedEnum"));
+        return Err(Error::new_spanned(
+            input,
+            "Reflect is for structs; an enum derives NamedEnum",
+        ));
     };
     let fields = match &data.fields {
-        Fields::Named(fields) => fields.named.iter().map(read_field).collect::<Result<Vec<_>>>()?,
+        Fields::Named(fields) => fields
+            .named
+            .iter()
+            .map(read_field)
+            .collect::<Result<Vec<_>>>()?,
         Fields::Unit => Vec::new(),
         Fields::Unnamed(_) => {
-            return Err(Error::new_spanned(input, "a reflected struct names its fields"));
+            return Err(Error::new_spanned(
+                input,
+                "a reflected struct names its fields",
+            ));
         }
     };
-    let text = name.to_string();
-    let type_name = text.strip_suffix("Resource").unwrap_or(&text);
+    let type_name = name.to_string();
     let description = doc_text(&input.attrs);
 
     let mut type_info = Tokens::new();
     for meta in settings(&input.attrs, "component")? {
         let word = meta.path().require_ident()?.to_string();
         match word.as_str() {
-            "runtime_only" | "root_only" | "set_when_made" => {
+            "runtime_only" | "root_only" | "fixed_at_spawn" | "saved_in_game" => {
                 let flag = format_ident!("{word}");
                 type_info.extend(quote!(info.#flag = true;));
             }
@@ -174,31 +263,50 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                 type_info
                     .extend(quote!(info.conflicting_components = &[#(<#other as crate_::reflect::Reflect>::NAME),*];));
             }
-            "key" | "by_value" | "authoring_only" => {}
+            "key" | "by_value" | "authoring_only" | "moves_entity" => {}
             _ => return Err(unknown(&meta)),
         }
     }
 
-    let defaults = fields.iter().map(|ReflectedField { name, default, .. }| quote!(#name: #default));
+    let defaults = fields
+        .iter()
+        .map(|ReflectedField { name, default, .. }| quote!(#name: #default));
     let seen: Vec<_> = fields.iter().filter(|field| field.info.is_some()).collect();
-    let infos = seen.iter().map(|ReflectedField { name, value_type, info, .. }| {
-        let key = pascal_case(&name.to_string());
-        quote!({
-            let mut info = crate_::reflect::FieldInfo::of::<#value_type>(#key);
-            #info
-            info
-        })
-    });
+    let infos = seen.iter().map(
+        |ReflectedField {
+             name,
+             value_type,
+             info,
+             ..
+         }| {
+            let key = pascal_case(&name.to_string());
+            quote!({
+                let mut info = crate_::reflect::FieldInfo::of::<#value_type>(#key);
+                #info
+                info
+            })
+        },
+    );
     let reads = seen.iter().enumerate().map(|(index, ReflectedField { name, .. })| {
         quote!(#index => crate_::reflect::FieldValue::to_json(&self.#name, filter))
     });
     let writes = seen.iter().enumerate().map(|(index, ReflectedField { name, merges, .. })| {
         if *merges {
-            quote!(#index => crate_::reflect::FieldValue::merge(&mut self.#name, value))
+            quote!(#index => crate_::reflect::FieldValue::merge(&mut self.#name, value, filter))
         } else {
-            quote!(#index => crate_::reflect::FieldValue::from_json(value).map(|parsed| self.#name = parsed))
+            quote!(#index => crate_::reflect::FieldValue::from_json(value, filter).map(|parsed| self.#name = parsed))
         }
     });
+    let packed = seen
+        .iter()
+        .enumerate()
+        .filter_map(|(index, field)| Some((index, field.name, field.precision.as_ref()?)));
+    let packs = packed
+        .clone()
+        .map(|(index, name, precision)| quote!(#index => crate_::bits::Packed::pack(&self.#name, writer, #precision)));
+    let unpacks = packed.map(
+        |(index, name, precision)| quote!(#index => self.#name = crate_::bits::Packed::unpack(reader, #precision)?),
+    );
     Ok(quote! {
         const _: () = {
             use ::plana_core as crate_;
@@ -226,11 +334,26 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                     }
                 }
                 #[allow(unused_variables)]
-                fn write_field(&mut self, index: usize, value: &crate_::json::Json) -> crate_::error::Result<()> {
+                fn write_field(&mut self, index: usize, value: &crate_::json::Json, filter: crate_::reflect::FieldFilter) -> crate_::error::Result<()> {
                     match index {
                         #(#writes,)*
                         _ => panic!("{} has no field {index}", Self::NAME),
                     }
+                }
+                #[allow(unused_variables)]
+                fn pack_field(&self, index: usize, writer: &mut crate_::bits::BitWriter) {
+                    match index {
+                        #(#packs,)*
+                        _ => panic!("{} has no replicated field {index}", Self::NAME),
+                    }
+                }
+                #[allow(unused_variables, unreachable_code)]
+                fn unpack_field(&mut self, index: usize, reader: &mut crate_::bits::BitReader) -> Option<()> {
+                    match index {
+                        #(#unpacks,)*
+                        _ => panic!("{} has no replicated field {index}", Self::NAME),
+                    }
+                    Some(())
                 }
             }
             impl crate_::reflect::FieldValue for #name {
@@ -238,11 +361,11 @@ fn reflect(input: &DeriveInput) -> Result<Tokens> {
                 fn to_json(&self, filter: crate_::reflect::FieldFilter) -> crate_::json::Json {
                     crate_::reflect::Reflect::to_json(self, filter)
                 }
-                fn from_json(value: &crate_::json::Json) -> crate_::error::Result<Self> {
-                    crate_::reflect::read_whole(value)
+                fn from_json(value: &crate_::json::Json, filter: crate_::reflect::FieldFilter) -> crate_::error::Result<Self> {
+                    crate_::reflect::read_whole(value, filter)
                 }
-                fn merge(&mut self, value: &crate_::json::Json) -> crate_::error::Result<()> {
-                    crate_::reflect::Reflect::patch(self, value, crate_::reflect::FieldFilter::All)
+                fn merge(&mut self, value: &crate_::json::Json, filter: crate_::reflect::FieldFilter) -> crate_::error::Result<()> {
+                    crate_::reflect::Reflect::patch(self, value, filter)
                 }
                 fn schema() -> crate_::json::Json {
                     <Self as crate_::reflect::Reflect>::info().json_schema()
@@ -263,6 +386,7 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
     let mut by_value = false;
     let mut authoring_only = false;
     let mut owned = false;
+    let mut moves_entity = quote!(None);
     for meta in settings(&input.attrs, "component")? {
         let word = meta.path().require_ident()?.to_string();
         match word.as_str() {
@@ -278,14 +402,28 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
             }
             "by_value" => by_value = true,
             "authoring_only" => authoring_only = true,
+            "moves_entity" => {
+                moves_entity = if let Meta::NameValue(pair) = &meta {
+                    let is_moving = &pair.value;
+                    quote!(Some(#is_moving))
+                } else {
+                    quote!(Some(|_| true))
+                };
+            }
             _ => {}
         }
     }
     if name.to_string().ends_with("Runtime") != has_input {
-        return Err(Error::new_spanned(name, "a <Name>Runtime component and `runtime_of = <Name>` go together"));
+        return Err(Error::new_spanned(
+            name,
+            "a <Name>Runtime component and `runtime_of = <Name>` go together",
+        ));
     }
     if owned && !has_input && !name.to_string().starts_with("Global") {
-        return Err(Error::new_spanned(name, "a component with a key is a <Name>Runtime or a Global<Name>"));
+        return Err(Error::new_spanned(
+            name,
+            "a component with a key is a <Name>Runtime or a Global<Name>",
+        ));
     }
     let write = if by_value {
         quote! {
@@ -320,9 +458,72 @@ fn component(input: &DeriveInput) -> Result<Tokens> {
                 type Key = #key;
                 const OWNED: bool = #owned;
                 const RUNTIME_OF: Option<fn(&mut crate_::world::World) -> usize> = #runtime_of;
+                const MOVES_ENTITY: Option<fn(&Self) -> bool> = #moves_entity;
                 #write
             }
             #(#markers)*
+        };
+    })
+}
+
+fn resource(input: &DeriveInput) -> Result<Tokens> {
+    let name = &input.ident;
+    let mut resource_name = name.to_string();
+    let mut key = None;
+    let mut on_scene_load = None;
+    let mut is_tuning = false;
+    for meta in settings(&input.attrs, "resource")? {
+        let value = &meta.require_name_value()?.value;
+        if meta.path().is_ident("key") {
+            key = Some(quote!(#value));
+        } else if meta.path().is_ident("on_scene_load") {
+            on_scene_load = Some(value.clone());
+        } else if meta.path().is_ident("tuning") {
+            let Expr::Lit(ExprLit {
+                lit: Lit::Str(text),
+                ..
+            }) = value
+            else {
+                return Err(Error::new_spanned(value, "expected the tuning's name"));
+            };
+            resource_name = text.value();
+            is_tuning = true;
+        } else {
+            return Err(unknown(&meta));
+        }
+    }
+    if usize::from(key.is_some()) + usize::from(on_scene_load.is_some()) + usize::from(is_tuning)
+        > 1
+    {
+        return Err(Error::new_spanned(
+            name,
+            "a resource has a key, or it is of the game (on_scene_load), or it is a tuning",
+        ));
+    }
+    let key = key.unwrap_or_else(|| {
+        if is_tuning {
+            quote!(crate_::world::resources::NoOne)
+        } else {
+            quote!(crate_::pool::Open)
+        }
+    });
+    let kind = if is_tuning {
+        quote!(impl crate_::world::Tuning for #name {})
+    } else if let Some(on_scene_load) = on_scene_load {
+        quote!(impl crate_::world::GameResource for #name {
+            const ON_SCENE_LOAD: crate_::world::OnSceneLoad = crate_::world::OnSceneLoad::#on_scene_load;
+        })
+    } else {
+        quote!()
+    };
+    Ok(quote! {
+        const _: () = {
+            use ::plana_world as crate_;
+            impl crate_::world::Resource for #name {
+                const RESOURCE_NAME: &'static str = #resource_name;
+                type Key = #key;
+            }
+            #kind
         };
     })
 }
@@ -340,12 +541,20 @@ fn named_enum(input: &DeriveInput) -> Result<Tokens> {
             impl crate_::reflect::NamedEnum for #name {
                 const ALL: &'static [(&'static str, Self)] = &[#((#names, Self::#variants)),*];
             }
+            impl crate_::bits::Packed for #name {
+                fn pack(&self, writer: &mut crate_::bits::BitWriter, _: f64) {
+                    crate_::bits::pack_enum(*self, writer);
+                }
+                fn unpack(reader: &mut crate_::bits::BitReader, _: f64) -> Option<Self> {
+                    crate_::bits::unpack_enum(reader)
+                }
+            }
             impl crate_::reflect::FieldValue for #name {
                 const KIND: crate_::reflect::FieldKind = crate_::reflect::FieldKind::Enum;
                 fn to_json(&self, _: crate_::reflect::FieldFilter) -> crate_::json::Json {
                     crate_::json::Json::from(crate_::reflect::NamedEnum::name(*self))
                 }
-                fn from_json(value: &crate_::json::Json) -> crate_::error::Result<Self> {
+                fn from_json(value: &crate_::json::Json, _: crate_::reflect::FieldFilter) -> crate_::error::Result<Self> {
                     crate_::reflect::read_enum(value)
                 }
                 fn schema() -> crate_::json::Json {
@@ -361,12 +570,24 @@ fn named_enum(input: &DeriveInput) -> Result<Tokens> {
 
 fn system_param(input: &DeriveInput) -> Result<Tokens> {
     let name = &input.ident;
-    let Data::Struct(DataStruct { fields: Fields::Named(fields), .. }) = &input.data else {
-        return Err(Error::new_spanned(input, "SystemParam is for structs with named fields"));
+    let Data::Struct(DataStruct {
+        fields: Fields::Named(fields),
+        ..
+    }) = &input.data
+    else {
+        return Err(Error::new_spanned(
+            input,
+            "SystemParam is for structs with named fields",
+        ));
     };
     let lifetime = match &input.generics.params.iter().collect::<Vec<_>>()[..] {
         [GenericParam::Lifetime(only)] => &only.lifetime,
-        _ => return Err(Error::new_spanned(name, "a SystemParam has one lifetime: struct Name<'w>")),
+        _ => {
+            return Err(Error::new_spanned(
+                name,
+                "a SystemParam has one lifetime: struct Name<'w>",
+            ));
+        }
     };
     let mut key = None;
     for meta in settings(&input.attrs, "system_param")? {
@@ -381,7 +602,9 @@ fn system_param(input: &DeriveInput) -> Result<Tokens> {
     };
     let names: Vec<_> = fields.named.iter().map(|field| &field.ident).collect();
     let types: Vec<_> = fields.named.iter().map(|field| &field.ty).collect();
-    let declared = types.iter().map(|value| with_lifetime(value, lifetime, "'_"));
+    let declared = types
+        .iter()
+        .map(|value| with_lifetime(value, lifetime, "'_"));
     Ok(quote! {
         impl #generics ::plana_world::world::params::SystemParam<#key> for #name<'_> {
             type Item<#lifetime> = #name<#lifetime>;
@@ -403,7 +626,8 @@ fn with_lifetime(tokens: &Type, from: &Lifetime, to: &str) -> Tokens {
         while let Some(token) = tokens.next() {
             match token {
                 TokenTree::Punct(tick) if tick.as_char() == '\'' => {
-                    let is_it = matches!(tokens.peek(), Some(TokenTree::Ident(name)) if name == from);
+                    let is_it =
+                        matches!(tokens.peek(), Some(TokenTree::Ident(name)) if name == from);
                     if is_it {
                         tokens.next();
                         to.to_tokens(&mut result);
@@ -420,5 +644,9 @@ fn with_lifetime(tokens: &Type, from: &Lifetime, to: &str) -> Tokens {
         }
         result
     }
-    replace(tokens.to_token_stream(), &from.ident.to_string(), &Lifetime::new(to, from.span()))
+    replace(
+        tokens.to_token_stream(),
+        &from.ident.to_string(),
+        &Lifetime::new(to, from.span()),
+    )
 }

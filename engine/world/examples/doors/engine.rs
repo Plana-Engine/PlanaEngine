@@ -39,7 +39,11 @@ pub struct Interactable {
 }
 impl Interactable {
     pub fn set_availability(&mut self, action: &str, availability: Availability) {
-        for item in self.actions.iter_mut().filter(|item| item.action.text() == action) {
+        for item in self
+            .actions
+            .iter_mut()
+            .filter(|item| item.action.text() == action)
+        {
             item.availability = availability;
         }
     }
@@ -107,25 +111,43 @@ pub fn try_door() {
         "Transform": json_object! {},
         "Door": json_object! { "RequiredKey": "red", "LockedSound": "game://locked.soundcue.json" },
     };
-    world.patch_components_json(door, &fields, FieldFilter::Saved).unwrap();
+    world
+        .patch_components_json(door, &fields, FieldFilter::Saved)
+        .unwrap();
     assert!(world.has::<Transform>(door));
     let user = world.spawn("User");
     world.insert(user, KeyRing::default());
 
     let mut systems = Scheduler::default();
-    systems.add(SystemStage::Gameplay, |_: &plana_world::world::Entities| {}).named("gameplay.interaction");
+    systems
+        .add(SystemStage::Gameplay, |_: &plana_world::world::Entities| {})
+        .named("gameplay.interaction");
     add_door_systems(&mut systems);
     let mut open = |world: &mut World| {
-        let (interactor, target) = (world.entities().make_ref(user), world.entities().make_ref(door));
+        let (interactor, target) = (
+            world.entities().make_ref(user),
+            world.entities().make_ref(door),
+        );
         world.clear_messages();
-        world.write_message(InteractionMessage { interactor, target, action: StringId::new("open") });
+        world.write_message(InteractionMessage {
+            interactor,
+            target,
+            action: StringId::new("open"),
+        });
         systems.run_stage(SystemStage::Gameplay, world).unwrap();
         let moves = world.take_requests::<MoverMoveRequest>().len();
         let sounds = world.take_requests::<SoundPlayRequest>().len();
         let noises = world.take_requests::<NoiseRequest>().len();
         (world.expect::<Door>(door).open, moves, sounds, noises)
     };
-    println!("without the key (open, moves, sounds, noises): {:?}", open(&mut world));
-    world.get_mut::<KeyRing>(user).unwrap().keys.push(StringId::new("red"));
+    println!(
+        "without the key (open, moves, sounds, noises): {:?}",
+        open(&mut world)
+    );
+    world
+        .get_mut::<KeyRing>(user)
+        .unwrap()
+        .keys
+        .push(StringId::new("red"));
     println!("with the key: {:?}", open(&mut world));
 }

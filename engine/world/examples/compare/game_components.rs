@@ -1,12 +1,13 @@
 //! Components of the other engine modules and of the games, written by a script from what the C++ engine says of them.
 #![allow(clippy::all, clippy::pedantic)]
 use plana_core::asset_path::{
-    AnimationClipPath, AnimationGraphPath, AvatarPath, BehaviorPath, ColorLutPath, MaterialPath, MeshPath,
-    ParticleEffectPath, PrefabPath, ScenePath, SeaShorePath, SkeletonPath, SoundCuePath, UiScreenPath, WaterFlowPath,
+    AnimationClipPath, AnimationGraphPath, AvatarPath, BehaviorPath, ColorLutPath, MaterialPath,
+    MeshPath, ParticleEffectPath, PrefabPath, ScenePath, SeaShorePath, SkeletonPath, SoundCuePath,
+    UiScreenPath, WaterFlowPath,
 };
 use plana_core::json::Json;
 use plana_core::math::{Quat, Vec2, Vec3, WorldPosition};
-use plana_core::reflect::FieldValue;
+use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::string_id::StringId;
 use plana_world::components::*;
 use plana_world::entity::EntityRef;
@@ -14,7 +15,7 @@ use plana_world::world::World;
 use plana_world::{Component, Reflect};
 
 fn read<T: FieldValue>(text: &str) -> T {
-    T::from_json(&Json::parse(text.as_bytes()).unwrap()).unwrap()
+    T::from_json(&Json::parse(text.as_bytes()).unwrap(), FieldFilter::All).unwrap()
 }
 
 pub mod choices {

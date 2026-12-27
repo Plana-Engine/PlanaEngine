@@ -4,7 +4,9 @@ use plana_core::uuid::Uuid;
 use plana_platform::files::Files;
 use plana_world::components::Transform;
 use plana_world::entity::EntityId;
-use plana_world::prefab::variant::{check_variants, make_empty_variant, make_prefab_file, read_whole_prefab};
+use plana_world::prefab::variant::{
+    check_variants, make_empty_variant, make_prefab_file, read_whole_prefab,
+};
 use plana_world::prefab::{PendingSpawn, PrefabEntity, PrefabTemplate, SpawnOptions};
 
 use crate::{Content, attach, message, parse, prefab_path};
@@ -32,13 +34,22 @@ fn read(content: &Content, name: &str) -> Result<PrefabTemplate> {
     PrefabTemplate::read_file(&content.world, &*content.files, &prefab_path(name))
 }
 fn refusal(content: &Content, file: &Json) -> String {
-    message(PrefabTemplate::read_json(&content.world, &*content.files, &prefab_path("red_lamp"), file))
+    message(PrefabTemplate::read_json(
+        &content.world,
+        &*content.files,
+        &prefab_path("red_lamp"),
+        file,
+    ))
 }
 fn find<'a>(prefab: &'a PrefabTemplate, name: &str) -> Option<&'a PrefabEntity> {
     prefab.entities.iter().find(|entity| entity.name == name)
 }
 fn entry<'a>(whole: &'a mut Json, name: &str) -> &'a mut Json {
-    let place = whole.get("Entities").elements().iter().position(|entry| entry.str_or("Name", "") == name);
+    let place = whole
+        .get("Entities")
+        .elements()
+        .iter()
+        .position(|entry| entry.str_or("Name", "") == name);
     whole.entry("Entities").at_mut(place.expect(name))
 }
 fn components<'a>(whole: &'a mut Json, name: &str) -> &'a mut Json {
@@ -46,14 +57,20 @@ fn components<'a>(whole: &'a mut Json, name: &str) -> &'a mut Json {
 }
 fn spawn(content: &mut Content, name: &str) -> EntityId {
     let root = Uuid::from_name(name);
-    let pending = PendingSpawn { prefab: prefab_path(name), root, options: SpawnOptions::default() };
+    let pending = PendingSpawn {
+        prefab: prefab_path(name),
+        root,
+        options: SpawnOptions::default(),
+    };
     content.world.spawn_prefab_now(pending).unwrap();
     content.world.entities().find_by_uuid(root).unwrap()
 }
 fn bulb_height(content: &Content, root: EntityId) -> f64 {
     let world = &content.world;
     let parts = world.prefab_instance_members(root).into_iter();
-    let bulb = parts.filter_map(|part| world.entities().find_by_uuid(part)).find(|&part| world.name_of(part) == "Bulb");
+    let bulb = parts
+        .filter_map(|part| world.entities().find_by_uuid(part))
+        .find(|&part| world.name_of(part) == "Bulb");
     world.expect::<Transform>(bulb.unwrap()).position.y
 }
 
@@ -70,16 +87,36 @@ fn everything_a_variant_does_not_name_comes_from_its_base() {
     content.write("red_lamp", &file);
     let base = read(&content, "lamp").unwrap();
     let variant = read(&content, "red_lamp").unwrap();
-    assert_eq!(base.bases, [] as [plana_core::asset_path::AssetPath<plana_core::asset_path::Prefab>; 0]);
-    assert_eq!((variant.bases.as_slice(), &variant.path), (&[prefab_path("lamp")][..], &prefab_path("red_lamp")));
-    assert_eq!((variant.entities.len(), variant.root().uuid), (4, base.root().uuid));
+    assert_eq!(
+        base.bases,
+        [] as [plana_core::asset_path::AssetPath<plana_core::asset_path::Prefab>; 0]
+    );
+    assert_eq!(
+        (variant.bases.as_slice(), &variant.path),
+        (&[prefab_path("lamp")][..], &prefab_path("red_lamp"))
+    );
+    assert_eq!(
+        (variant.entities.len(), variant.root().uuid),
+        (4, base.root().uuid)
+    );
     let root = &variant.root().components;
-    assert!(!root.contains("DepthOfField") && root.contains("Camera") && root.get("Tag").str_or("Tag", "") == "red");
+    assert!(
+        !root.contains("DepthOfField")
+            && root.contains("Camera")
+            && root.get("Tag").str_or("Tag", "") == "red"
+    );
     let bulb = find(&variant, "Bulb").unwrap();
     let mesh = bulb.components.get("Mesh");
     assert_eq!(mesh.str_or("MeshAssetPath", ""), "engine://primitives/box");
     assert_eq!(mesh.get("CastShadows").as_bool(), Some(false));
-    assert_eq!(bulb.components.get("Transform").get("Position").at(1).as_f64(), Some(2.0));
+    assert_eq!(
+        bulb.components
+            .get("Transform")
+            .get("Position")
+            .at(1)
+            .as_f64(),
+        Some(2.0)
+    );
     assert!(find(&variant, "Glow").is_some() && find(&variant, "Plate").is_none());
     assert_eq!(find(&variant, "Hook").unwrap().parent, Some(bulb.uuid));
 
@@ -87,7 +124,11 @@ fn everything_a_variant_does_not_name_comes_from_its_base() {
     content.write("dark_red_lamp", &variant_of("red_lamp", glow));
     let second = read(&content, "dark_red_lamp").unwrap();
     assert_eq!(second.bases, [prefab_path("red_lamp"), prefab_path("lamp")]);
-    let light = find(&second, "Glow").unwrap().components.get("PointLight").get("IntensityLm");
+    let light = find(&second, "Glow")
+        .unwrap()
+        .components
+        .get("PointLight")
+        .get("IntensityLm");
     assert_eq!((second.entities.len(), light.as_f64()), (4, Some(5.0)));
     assert_ne!(second.content_hash, variant.content_hash);
 }
@@ -117,7 +158,10 @@ fn what_does_not_fit_the_base_is_refused_with_the_reason() {
     let empty = |base| refusal(&content, &make_empty_variant(&prefab_path(base)));
     assert!(empty("none").contains("BasePrefab 'game://prefabs/none.prefab.json'"));
     assert!(empty("red_lamp").contains("leads back"));
-    content.write("dark_red_lamp", &make_empty_variant(&prefab_path("red_lamp")));
+    content.write(
+        "dark_red_lamp",
+        &make_empty_variant(&prefab_path("red_lamp")),
+    );
     assert!(empty("dark_red_lamp").contains("leads back"));
     let mut not_a_variant = parse(LAMP);
     not_a_variant.set("RemovedEntities", vec!["Plate"]);
@@ -145,10 +189,17 @@ fn save_edited(name: &str, edit: impl FnOnce(&mut Json)) -> Json {
 
 #[test]
 fn a_save_writes_only_what_differs_from_the_base() {
-    assert_eq!(save_edited("red_lamp", |_| ()), make_empty_variant(&prefab_path("lamp")));
+    assert_eq!(
+        save_edited("red_lamp", |_| ()),
+        make_empty_variant(&prefab_path("lamp"))
+    );
     let saved = save_edited("red_lamp", |whole| {
-        components(whole, "Bulb").entry("Mesh").set("CastShadows", true);
-        components(whole, "Plate").entry("Transform").set("Scale", vec![1.0, 1.0, 1.0]);
+        components(whole, "Bulb")
+            .entry("Mesh")
+            .set("CastShadows", true);
+        components(whole, "Plate")
+            .entry("Transform")
+            .set("Scale", vec![1.0, 1.0, 1.0]);
     });
     let expected = r#"[{"Name": "Bulb", "Components": {"Mesh": {"CastShadows": true}}}]"#;
     assert_eq!(*saved.get("Entities"), parse(expected));
@@ -156,7 +207,9 @@ fn a_save_writes_only_what_differs_from_the_base() {
     let saved = save_edited("red_lamp", |whole| {
         components(whole, "Post").erase("DepthOfField");
         let post = entry(whole, "Post").str_or("Uuid", "").to_owned();
-        let Json::Array(entities) = whole.entry("Entities") else { panic!() };
+        let Json::Array(entities) = whole.entry("Entities") else {
+            panic!()
+        };
         entities.retain(|entry| !["Bulb", "Glow"].contains(&entry.str_or("Name", "")));
         let hook = Uuid::from_name("Hook");
         entities.push(parse(&format!(
@@ -171,7 +224,9 @@ fn a_save_writes_only_what_differs_from_the_base() {
     let saved = save_edited("red_lamp", |whole| {
         let bulb = entry(whole, "Bulb").str_or("Uuid", "").to_owned();
         entry(whole, "Bulb").set("Name", "RedBulb");
-        components(whole, "Plate").entry("ChildOf").set("Parent", bulb);
+        components(whole, "Plate")
+            .entry("ChildOf")
+            .set("Parent", bulb);
     });
     let expected = format!(
         r#"[{{"Uuid": "{}", "Name": "RedBulb"}},
@@ -195,16 +250,21 @@ fn a_change_of_the_base_reaches_live_instances_of_its_variants() {
     let heights = |content: &Content| roots.map(|root| bulb_height(content, root));
 
     let mut taller = parse(LAMP);
-    components(&mut taller, "Bulb").entry("Transform").set("Position", vec![0.0, 3.0, 0.0]);
+    components(&mut taller, "Bulb")
+        .entry("Transform")
+        .set("Position", vec![0.0, 3.0, 0.0]);
     content.write("lamp", &taller);
     content.world.reload_prefab(&path, &taller).unwrap();
     assert_eq!(heights(&content), [3.0, 3.0, 7.0]);
 
     let mut without_bulb = parse(LAMP);
     components(&mut without_bulb, "Post").erase("DepthOfField");
-    let Json::Array(entities) = without_bulb.entry("Entities") else { panic!() };
+    let Json::Array(entities) = without_bulb.entry("Entities") else {
+        panic!()
+    };
     entities.drain(1..3);
-    let check = |content: &Content, file| check_variants(&content.world, &*content.files, &path, file);
+    let check =
+        |content: &Content, file| check_variants(&content.world, &*content.files, &path, file);
     let error = message(check(&content, &without_bulb));
     assert!(error.contains("would break the variant 'game://prefabs/dark_red_lamp.prefab.json'"));
     check(&content, &parse(LAMP)).unwrap();
@@ -224,8 +284,16 @@ fn a_base_refuses_what_a_placed_instance_of_its_variant_cannot_hold() {
     let mut heavy = parse(LAMP);
     components(&mut heavy, "Post").set("RigidBody", Json::object());
     let path = prefab_path("lamp");
-    let error = message(check_variants(&content.world, &*content.files, &path, &heavy));
-    assert!(error.contains("RigidBody only works on an entity without a parent"), "{error}");
+    let error = message(check_variants(
+        &content.world,
+        &*content.files,
+        &path,
+        &heavy,
+    ));
+    assert!(
+        error.contains("RigidBody only works on an entity without a parent"),
+        "{error}"
+    );
     content.write("lamp", &heavy);
     assert!(content.world.reload_prefab(&path, &heavy).is_err());
     assert_eq!(bulb_height(&content, red), 2.0);
@@ -237,7 +305,8 @@ fn a_library_that_read_only_the_variant_follows_its_base() {
     content.write("red_lamp", &make_empty_variant(&prefab_path("lamp")));
     content.world.load_prefab(&prefab_path("red_lamp")).unwrap();
     let library = &mut content.world.prefabs;
-    let [red, lamp, dark] = ["red_lamp", "lamp", "dark_red_lamp"].map(|name| prefab_path(name).as_str().to_owned());
+    let [red, lamp, dark] =
+        ["red_lamp", "lamp", "dark_red_lamp"].map(|name| prefab_path(name).as_str().to_owned());
     assert!(library.contains(&lamp) && !library.contains(&dark));
     assert_eq!(library.take_newly_read(), [red, lamp]);
 }

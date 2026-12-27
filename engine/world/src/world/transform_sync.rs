@@ -3,13 +3,12 @@
 use super::params::SrvMut;
 use super::{Entities, MAX_PARENT_DEPTH, Service, WORLD_WRITE, World, WorldKey};
 use crate::components::{
-    BoneSocketRuntime, ChildOf, FollowLagRuntime, GlobalTransform, GlobalVisibility, Transform, Visibility,
-    VisibilityMode,
+    BoneSocketRuntime, ChildOf, FollowLagRuntime, GlobalTransform, GlobalVisibility, Transform,
+    Visibility, VisibilityMode,
 };
 use crate::entity::EntityId;
 use crate::query::Query;
 use plana_core::error::Result;
-use plana_derive::SystemParam;
 
 #[derive(Clone, Copy, Default)]
 enum Visit {
@@ -19,7 +18,7 @@ enum Visit {
     Done,
 }
 
-#[derive(SystemParam)]
+#[derive(crate::SystemParam)]
 #[system_param(key = WorldKey)]
 pub(crate) struct TransformSync<'w> {
     entities: &'w Entities,
@@ -41,7 +40,10 @@ impl TransformSync<'_> {
             return;
         }
         self.cache.visits[index] = Visit::Going;
-        let own = self.own_visibility.get(entity).map_or(VisibilityMode::Inherited, |own| own.value);
+        let own = self
+            .own_visibility
+            .get(entity)
+            .map_or(VisibilityMode::Inherited, |own| own.value);
         let mut visible = own != VisibilityMode::Hidden;
         let mut global = GlobalTransform::of_root(local);
         if let Some((parent_global, parent_visible)) = self.place_parent(entity, depth) {
@@ -74,7 +76,10 @@ impl TransformSync<'_> {
         }
         let (_, local) = self.locals.find(parent)?;
         self.resolve(parent, local, depth + 1);
-        Some((self.globals.get(parent)?.clone(), self.shown.get(parent)?.visible))
+        Some((
+            self.globals.get(parent)?.clone(),
+            self.shown.get(parent)?.visible,
+        ))
     }
 }
 
@@ -110,7 +115,9 @@ pub(crate) fn sync_transforms(mut sync: TransformSync) {
         return;
     }
     sync.cache.visits.clear();
-    sync.cache.visits.resize(sync.entities.slot_count(), Visit::Not);
+    sync.cache
+        .visits
+        .resize(sync.entities.slot_count(), Visit::Not);
     for (entity, local) in sync.locals.clone() {
         sync.resolve(entity, local, 0);
     }
@@ -135,6 +142,7 @@ impl World {
 impl World {
     /// Whether it is drawn; an entity without a Transform always is.
     pub fn is_shown(&self, entity: EntityId) -> bool {
-        self.get::<GlobalVisibility>(entity).is_none_or(|global| global.visible)
+        self.get::<GlobalVisibility>(entity)
+            .is_none_or(|global| global.visible)
     }
 }

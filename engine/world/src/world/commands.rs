@@ -82,33 +82,50 @@ pub struct Commands<'w, W = ()> {
 
 impl<'w, W> Commands<'w, W> {
     pub(super) fn new(entities: &'w Entities, queue: &'w RefCell<CommandQueue>) -> Self {
-        Self { entities, queue, writes: PhantomData }
+        Self {
+            entities,
+            queue,
+            writes: PhantomData,
+        }
     }
 
     /// The reference is good at once; the entity is there once the commands apply.
     pub fn spawn_prefab(&self, prefab: &PrefabPath, options: SpawnOptions) -> EntityRef {
         let root = self.entities.take_seeded_uuid();
-        self.queue.borrow_mut().spawns.push(PendingSpawn { prefab: prefab.clone(), root, options });
+        self.queue.borrow_mut().spawns.push(PendingSpawn {
+            prefab: prefab.clone(),
+            root,
+            options,
+        });
         EntityRef::to(root)
     }
 
     /// `None` once the prefab is in the world, and for an entity that no queued spawn makes.
     pub fn find_pending_spawn(&self, root: &EntityRef) -> Option<Ref<'w, SpawnOptions>> {
-        let find = |queue: &'_ CommandQueue| queue.spawns.iter().position(|spawn| spawn.root == root.id);
+        let find =
+            |queue: &'_ CommandQueue| queue.spawns.iter().position(|spawn| spawn.root == root.id);
         let queue = self.queue.borrow();
         let place = find(&queue)?;
         Some(Ref::map(queue, |queue| &queue.spawns[place].options))
     }
 
     pub fn despawn(&self, target: impl Into<Target>) {
-        self.queue.borrow_mut().despawns.push(checked(target.into()));
+        self.queue
+            .borrow_mut()
+            .despawns
+            .push(checked(target.into()));
     }
 
-    pub fn insert<T: Component<Key = Open> + GameReadable, Place>(&self, target: impl Into<Target>, value: T)
-    where
+    pub fn insert<T: Component<Key = Open> + GameReadable, Place>(
+        &self,
+        target: impl Into<Target>,
+        value: T,
+    ) where
         W: Includes<T, Place>,
     {
-        self.edit::<T>(target.into(), true, move |world, entity| world.insert(entity, value));
+        self.edit::<T>(target.into(), true, move |world, entity| {
+            world.insert(entity, value);
+        });
     }
 
     pub fn remove<T: Component<Key = Open> + GameReadable, Place>(&self, target: impl Into<Target>)
@@ -118,8 +135,18 @@ impl<'w, W> Commands<'w, W> {
         self.edit::<T>(target.into(), false, super::World::remove::<T>);
     }
 
-    fn edit<T: Component>(&self, target: Target, adds: bool, apply: impl FnOnce(&mut World, EntityId) + 'static) {
-        let edit = Edit { target: checked(target), component: T::NAME, adds, apply: Box::new(apply) };
+    fn edit<T: Component>(
+        &self,
+        target: Target,
+        adds: bool,
+        apply: impl FnOnce(&mut World, EntityId) + 'static,
+    ) {
+        let edit = Edit {
+            target: checked(target),
+            component: T::NAME,
+            adds,
+            apply: Box::new(apply),
+        };
         self.queue.borrow_mut().edits.push(edit);
     }
 }
@@ -162,30 +189,40 @@ impl World {
         // What sets up a root may queue further spawns.
         while !self.commands.get_mut().spawns.is_empty() {
             for spawn in std::mem::take(&mut self.commands.get_mut().spawns) {
-                if let Err(refused) = self.spawn_prefab_at_runtime(spawn, self.entities.local_peer) {
-                    log::error!("Prefab spawn refused, nothing spawned: {refused}");
+                let made = match self.spawn_prefab_at_runtime(spawn) {
+                    Ok(made) => made,
+                    Err(refused) => {
+                        log::error!("Prefab spawn refused, nothing spawned: {refused}");
+                        continue;
+                    }
+                };
+                let comes_from_host = !self.entities.is_host()
+                    && made.iter().any(|&entity| self.must_be_shared(entity));
+                if comes_from_host {
+                    made.into_iter().for_each(|entity| self.despawn_one(entity));
                 }
             }
         }
     }
 
-    /// Spawns a prefab that this machine or another one asked for while the game runs.
-    pub fn spawn_prefab_at_runtime(&mut self, spawn: PendingSpawn, owner_peer: u32) -> Result<()> {
+    /// Gives every entity of the new instance.
+    pub(super) fn spawn_prefab_at_runtime(&mut self, spawn: PendingSpawn) -> Result<Vec<EntityId>> {
         let root = spawn.root;
         self.spawn_prefab_now(spawn)?;
-        let root = self.entities.find_by_uuid(root).expect("the root that was just spawned");
+        let root = self
+            .entities
+            .find_by_uuid(root)
+            .expect("the root that was just spawned");
         let mut members = self.prefab_instance_members(root);
         members.extend(self.entities.uuid(root));
-        for member in members {
-            let Some(entity) = self.entities.find_by_uuid(member) else {
-                continue;
-            };
+        let made: Vec<_> = members
+            .into_iter()
+            .filter_map(|member| self.entities.find_by_uuid(member))
+            .collect();
+        for &entity in &made {
             self.mark_spawned_at_runtime(entity);
-            if let Some(shared) = self.get_mut::<Replicated>(entity) {
-                shared.owner_peer = owner_peer;
-            }
         }
-        Ok(())
+        Ok(made)
     }
 
     fn apply_edits(&mut self) {
@@ -195,6 +232,9 @@ impl World {
             let Some(entity) = self.find_target(edit.target) else {
                 continue;
             };
+            if self.is_edit_left_to_host(entity, edit.component, edit.adds) {
+                continue;
+            }
             let group = *group_of.entry(entity).or_insert_with(|| {
                 groups.push((entity, Vec::new()));
                 groups.len() - 1
@@ -212,7 +252,9 @@ impl World {
             }
             let errors = self.check_rules(&held);
             if errors.is_empty() {
-                edits.into_iter().for_each(|edit| (edit.apply)(self, entity));
+                edits
+                    .into_iter()
+                    .for_each(|edit| (edit.apply)(self, entity));
             } else {
                 let uuid = self.entities.uuid(entity).unwrap_or_default();
                 log::error!("Component edits on entity {uuid} refused, nothing changed: {errors}");
@@ -222,7 +264,17 @@ impl World {
 
     fn despawn_pending(&mut self) {
         let despawns = std::mem::take(&mut self.commands.get_mut().despawns);
-        let mut doomed: Vec<_> = despawns.into_iter().filter_map(|target| self.find_target(target)).collect();
+        let mut doomed = Vec::new();
+        for target in despawns {
+            let Some(entity) = self.find_target(target) else {
+                continue;
+            };
+            if !self.is_left_to_host(entity) {
+                doomed.push(entity);
+            } else if let Some(shared) = self.get_mut::<Replicated>(entity) {
+                shared.despawned_here = true;
+            }
+        }
         doomed.sort_unstable();
         doomed.dedup();
         for entity in self.with_descendants(&doomed) {

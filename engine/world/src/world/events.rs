@@ -47,7 +47,10 @@ impl<T: Reflect> AnyQueue for Queue<T> {
         Ok(())
     }
     fn to_json(&self) -> Vec<Json> {
-        self.entries.iter().map(|event| event.to_json(FieldFilter::Saved)).collect()
+        self.entries
+            .iter()
+            .map(|event| event.to_json(FieldFilter::Saved))
+            .collect()
     }
     fn clone_box(&self) -> Box<dyn AnyQueue> {
         Box::new(Self {
@@ -96,7 +99,14 @@ impl World {
             "request or message name '{}' is registered under two types: rename one",
             T::NAME
         );
-        self.events.insert(id, Box::new(Queue::<T> { entries: Vec::new(), waited_one_tick: 0, is_message }));
+        self.events.insert(
+            id,
+            Box::new(Queue::<T> {
+                entries: Vec::new(),
+                waited_one_tick: 0,
+                is_message,
+            }),
+        );
     }
     pub fn register_request<T: Request>(&mut self) {
         self.register_queue::<T>(false);
@@ -112,12 +122,17 @@ impl World {
         (self.events.get_mut(TypeId::of::<T>())? as &mut dyn Any).downcast_mut()
     }
     fn find_queue(&self, name: &str, is_message: bool) -> Option<&dyn AnyQueue> {
-        self.events.iter().find(|queue| queue.is_message() == is_message && queue.info().name == name)
+        self.events
+            .iter()
+            .find(|queue| queue.is_message() == is_message && queue.info().name == name)
     }
 
     pub fn send_request<T: Request>(&mut self, request: T) {
         self.register_request::<T>();
-        self.queue_mut::<T>().expect("a queue that was just registered").entries.push(request);
+        self.queue_mut::<T>()
+            .expect("a queue that was just registered")
+            .entries
+            .push(request);
     }
     pub fn take_requests<T: Request>(&mut self) -> Vec<T> {
         self.queue_mut::<T>().map(Queue::take).unwrap_or_default()
@@ -127,7 +142,10 @@ impl World {
     }
     pub fn write_message<T: Message>(&mut self, message: T) {
         let queue = self.queue_mut::<T>().unwrap_or_else(|| {
-            panic!("{} is written before its module registered it with World::register_message", T::NAME)
+            panic!(
+                "{} is written before its module registered it with World::register_message",
+                T::NAME
+            )
         });
         queue.entries.push(message);
     }
@@ -137,46 +155,78 @@ impl World {
 
     pub fn send_request_json(&mut self, name: &str, fields: &Json) -> Result<()> {
         let mut queues = self.events.iter_mut();
-        let Some(queue) = queues.find(|queue| !queue.is_message() && queue.info().name == name) else {
-            return Err(Error::new(ErrorCode::NotFound, format!("Unknown request type '{name}'")));
+        let Some(queue) = queues.find(|queue| !queue.is_message() && queue.info().name == name)
+        else {
+            return Err(Error::new(
+                ErrorCode::NotFound,
+                format!("Unknown request type '{name}'"),
+            ));
         };
         queue.push_json(fields)
     }
     pub fn messages_to_json(&self, name: &str) -> Result<Json> {
         let queue = self.find_queue(name, true);
-        let queue = queue.ok_or_else(|| Error::new(ErrorCode::NotFound, format!("Unknown message type '{name}'")))?;
+        let queue = queue.ok_or_else(|| {
+            Error::new(
+                ErrorCode::NotFound,
+                format!("Unknown message type '{name}'"),
+            )
+        })?;
         Ok(Json::Array(queue.to_json()))
     }
 
     fn queues_by_name(&self, is_message: bool) -> Vec<&dyn AnyQueue> {
-        let mut queues: Vec<_> = self.events.iter().filter(|queue| queue.is_message() == is_message).collect();
+        let mut queues: Vec<_> = self
+            .events
+            .iter()
+            .filter(|queue| queue.is_message() == is_message)
+            .collect();
         queues.sort_by_key(|queue| queue.info().name);
         queues
     }
     pub fn request_types(&self) -> Vec<&'static TypeInfo> {
-        self.queues_by_name(false).iter().map(|queue| queue.info()).collect()
+        self.queues_by_name(false)
+            .iter()
+            .map(|queue| queue.info())
+            .collect()
     }
     pub fn message_types(&self) -> Vec<&'static TypeInfo> {
-        self.queues_by_name(true).iter().map(|queue| queue.info()).collect()
+        self.queues_by_name(true)
+            .iter()
+            .map(|queue| queue.info())
+            .collect()
     }
 
     /// Every request no system has taken yet, in the form of a replay's `repeated_changes`.
     pub fn waiting_requests_to_json(&self) -> Json {
         let entries = |queue: &&dyn AnyQueue| {
             let name = queue.info().name;
-            queue.to_json().into_iter().map(move |fields| json_object! { "Request": name, "Fields": fields })
+            queue
+                .to_json()
+                .into_iter()
+                .map(move |fields| json_object! { "Request": name, "Fields": fields })
         };
-        Json::Array(self.queues_by_name(false).iter().flat_map(entries).collect())
+        Json::Array(
+            self.queues_by_name(false)
+                .iter()
+                .flat_map(entries)
+                .collect(),
+        )
     }
 
     pub fn clear_messages(&mut self) {
-        self.events.iter_mut().filter(|queue| queue.is_message()).for_each(AnyQueue::clear);
+        self.events
+            .iter_mut()
+            .filter(|queue| queue.is_message())
+            .for_each(AnyQueue::clear);
     }
 
     /// Drops the requests that nobody took in a whole tick, and returns how many of each type, by name.
     pub fn end_request_tick(&mut self) -> Vec<(&'static str, usize)> {
         let requests = self.events.iter_mut().filter(|queue| !queue.is_message());
-        let mut dropped: Vec<_> = requests.map(|queue| (queue.info().name, queue.end_tick())).collect();
+        let mut dropped: Vec<_> = requests
+            .map(|queue| (queue.info().name, queue.end_tick()))
+            .collect();
         dropped.retain(|&(_, count)| count > 0);
         dropped.sort_unstable();
         dropped

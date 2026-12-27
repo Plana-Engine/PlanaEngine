@@ -11,7 +11,9 @@ pub fn holds_links(field: &FieldInfo) -> bool {
 }
 
 pub fn is_link_field(source: &World, component: &str, key: &str) -> bool {
-    let field = source.pool_by_name(component).and_then(|pool| pool.info().find_field(key));
+    let field = source
+        .pool_by_name(component)
+        .and_then(|pool| pool.info().find_field(key));
     field.is_some_and(holds_links)
 }
 
@@ -21,7 +23,11 @@ pub fn parse_link(text: &str) -> Option<Uuid> {
 }
 
 /// Calls `change` with the label (`field`, `field[2]`, `field.key`) and text of every link, and writes what it returns.
-pub fn change_links_of(info: &TypeInfo, fields: &mut Json, mut change: impl FnMut(&str, &str) -> Option<String>) {
+pub fn change_links_of(
+    info: &TypeInfo,
+    fields: &mut Json,
+    mut change: impl FnMut(&str, &str) -> Option<String>,
+) {
     let mut change = |label: &str, link: &mut Json| {
         if let Some(text) = link.as_str().and_then(|text| change(label, text)) {
             *link = Json::from(text);
@@ -36,7 +42,9 @@ pub fn change_links_of(info: &TypeInfo, fields: &mut Json, mut change: impl FnMu
                 }
             }
             Some(Json::Object(links)) => {
-                links.iter_mut().for_each(|(name, link)| change(&format!("{key}.{name}"), link));
+                links
+                    .iter_mut()
+                    .for_each(|(name, link)| change(&format!("{key}.{name}"), link));
             }
             Some(link) => change(key, link),
             None => {}
@@ -45,13 +53,19 @@ pub fn change_links_of(info: &TypeInfo, fields: &mut Json, mut change: impl FnMu
 }
 
 /// The same for `{component name: fields}`; `change` also gets the component's name.
-pub fn change_links(source: &World, components: &mut Json, mut change: impl FnMut(&str, &str, &str) -> Option<String>) {
+pub fn change_links(
+    source: &World,
+    components: &mut Json,
+    mut change: impl FnMut(&str, &str, &str) -> Option<String>,
+) {
     let Json::Object(components) = components else {
         return;
     };
     for (component, fields) in components {
         if let Some(pool) = source.pool_by_name(component) {
-            change_links_of(pool.info(), fields, |label, text| change(component, label, text));
+            change_links_of(pool.info(), fields, |label, text| {
+                change(component, label, text)
+            });
         }
     }
 }
@@ -97,6 +111,11 @@ pub fn find_component_changes(source: &World, old: &Json, new: &Json) -> (Json, 
             }
         }
     }
-    let removed = old.members().keys().filter(|name| !new.contains(name)).cloned().collect();
+    let removed = old
+        .members()
+        .keys()
+        .filter(|name| !new.contains(name))
+        .cloned()
+        .collect();
     (patch, removed)
 }

@@ -20,7 +20,7 @@ use plana_core::uuid::Uuid;
 use plana_platform::files::{ContentFolders, Files};
 use plana_world::components::{Camera, ChildOf, DepthOfField, Projection, Transform, Visibility};
 use plana_world::entity::EntityId;
-use plana_world::prefab::authoring::{self, PatchBack};
+use plana_world::prefab::authoring::{self, PrefabFileChange};
 use plana_world::prefab::variant::{check_variants, make_prefab_file, read_whole_prefab};
 use plana_world::prefab::{PendingSpawn, PrefabTemplate, SpawnOptions};
 use plana_world::scene::{self, edits::SceneEditSet};
@@ -61,13 +61,21 @@ fn filter(op: &Json) -> FieldFilter {
     }
 }
 fn texts(list: &Json) -> Vec<String> {
-    list.elements().iter().filter_map(Json::as_str).map(str::to_owned).collect()
+    list.elements()
+        .iter()
+        .filter_map(Json::as_str)
+        .map(str::to_owned)
+        .collect()
 }
 fn path(op: &Json) -> PrefabPath {
-    PrefabPath::new(op.str_or("path", ""))
+    PrefabPath::from_text(op.str_or("path", ""))
 }
 fn uuids(list: impl IntoIterator<Item = Uuid>) -> Json {
-    Json::Array(list.into_iter().map(|uuid| Json::from(uuid.to_string())).collect())
+    Json::Array(
+        list.into_iter()
+            .map(|uuid| Json::from(uuid.to_string()))
+            .collect(),
+    )
 }
 fn list(uuid: Option<Uuid>) -> String {
     uuid.unwrap_or_default().to_string()
@@ -95,13 +103,20 @@ impl Driver {
 
     fn at(&self, number: &Json) -> EntityId {
         let all = self.world.entities().all();
-        number.as_usize().filter(|_| !all.is_empty()).map_or_else(EntityId::default, |number| all[number % all.len()])
+        number
+            .as_usize()
+            .filter(|_| !all.is_empty())
+            .map_or_else(EntityId::default, |number| all[number % all.len()])
     }
     fn alive(&self, number: &Json) -> Option<EntityId> {
         Some(self.at(number)).filter(|&entity| self.world.entities().is_alive(entity))
     }
     fn many(&self, numbers: &Json) -> Vec<EntityId> {
-        numbers.elements().iter().filter_map(|number| self.alive(number)).collect()
+        numbers
+            .elements()
+            .iter()
+            .filter_map(|number| self.alive(number))
+            .collect()
     }
     fn uuid(&self, entity: EntityId) -> Uuid {
         self.world.entities().uuid(entity).unwrap_or_default()
@@ -116,7 +131,10 @@ impl Driver {
             Json::Object(members) => members.values_mut().for_each(|member| self.fill(member)),
             Json::Array(elements) => elements.iter_mut().for_each(|element| self.fill(element)),
             _ => {
-                let number = json.as_str().and_then(|text| text.strip_prefix('@')).filter(|number| !number.is_empty());
+                let number = json
+                    .as_str()
+                    .and_then(|text| text.strip_prefix('@'))
+                    .filter(|number| !number.is_empty());
                 if let Some(number) = number.map(|number| number.parse::<u32>().unwrap_or(0)) {
                     *json = self.uuid(self.at(&Json::from(number))).to_string().into();
                 }
@@ -126,7 +144,12 @@ impl Driver {
 
     fn dump(&self, filter: FieldFilter) -> Json {
         let entry = |entity: EntityId| {
-            let pools: Vec<_> = self.world.pools_of(entity).iter().map(|pool| pool.info().name).collect();
+            let pools: Vec<_> = self
+                .world
+                .pools_of(entity)
+                .iter()
+                .map(|pool| pool.info().name)
+                .collect();
             json_object! {
                 "index": entity.index, "generation": entity.generation,
                 "data": self.world.entity_to_json(entity, filter), "pools": pools,
@@ -136,7 +159,11 @@ impl Driver {
     }
 
     fn spawn_options(&self, op: &Json) -> SpawnOptions {
-        let mut options = SpawnOptions::at(WorldPosition::new(op.get("x").as_f64().unwrap_or(0.0), 0.0, 0.0));
+        let mut options = SpawnOptions::at(WorldPosition::new(
+            op.get("x").as_f64().unwrap_or(0.0),
+            0.0,
+            0.0,
+        ));
         options.name = op.str_or("name", "").to_owned();
         options.scale = op.get("scale").as_f32().map(Vec3::splat);
         if op.contains("parent") {
@@ -362,7 +389,7 @@ impl Driver {
             "rec_destroyed" => {
                 if world.entities().is_alive(entity) {
                     let gone = world.with_descendants(&[entity]);
-                    authoring::record_destroyed_with(&mut self.edits, world, entity, &gone);
+                    authoring::record_despawned_with(&mut self.edits, world, entity, &gone);
                     world.despawn(entity);
                 }
                 ok
@@ -386,8 +413,8 @@ impl Driver {
             }
             "apply_instance" => done(authoring::apply_instance_edits(world, &self.kept)),
             "patch_backs" => {
-                let taken = authoring::take_patch_backs(world, &*files, &mut self.edits);
-                let entry = |back: PatchBack| {
+                let taken = authoring::take_prefab_file_changes(world, &*files, &mut self.edits);
+                let entry = |back: PrefabFileChange| {
                     json_object! {
                         "prefab": back.prefab.as_str(), "file": back.new_file, "count": back.instance_count,
                         "overruled": back.overruled_count,
@@ -422,7 +449,11 @@ fn field_to_json(field: &FieldInfo, elements: &mut BTreeMap<String, Json>) -> Js
         field.flags.advanced,
         field.flags.view_option,
     ];
-    let bits: u32 = flags.iter().enumerate().map(|(bit, &set)| u32::from(set) << bit).sum();
+    let bits: u32 = flags
+        .iter()
+        .enumerate()
+        .map(|(bit, &set)| u32::from(set) << bit)
+        .sum();
     let mut json = json_object! {
         "key": field.key, "description": field.description, "kind": format!("{:?}", field.kind),
         "element_kind": format!("{:?}", field.element_kind), "flags": bits,
@@ -441,10 +472,11 @@ fn field_to_json(field: &FieldInfo, elements: &mut BTreeMap<String, Json>) -> Js
     json
 }
 fn type_to_json(info: &TypeInfo, elements: &mut BTreeMap<String, Json>) -> Json {
-    let names = |names: &[&'static str]| Json::Array(names.iter().map(|&name| name.into()).collect());
+    let names =
+        |names: &[&'static str]| Json::Array(names.iter().map(|&name| name.into()).collect());
     json_object! {
         "name": info.name, "description": info.description, "runtime_only": info.runtime_only,
-        "root_only": info.root_only, "set_when_made": info.set_when_made,
+        "root_only": info.root_only, "fixed_at_spawn": info.fixed_at_spawn,
         "requires": names(info.required_components), "conflicts": names(info.conflicting_components),
         "fields": Json::Array(info.fields.iter().map(|field| field_to_json(field, elements)).collect()),
     }
@@ -461,7 +493,8 @@ fn write_types(module: &str, out: &str) {
         }
         types.push(json);
     }
-    let text = json_object! { "types": types, "elements": Json::Object(elements) }.to_canonical_text();
+    let text =
+        json_object! { "types": types, "elements": Json::Object(elements) }.to_canonical_text();
     std::fs::write(out, text).expect("the file can be written");
 }
 
@@ -477,17 +510,23 @@ fn main() {
     let mut out = BufWriter::new(File::create(out).expect("the output can be written"));
     let lines = BufReader::new(File::open(operations).expect("the operations can be read")).lines();
     for (case, line) in lines.enumerate() {
-        let folders = ContentFolders::default().with("game://", game).with("engine://", engine);
+        let folders = ContentFolders::default()
+            .with("game://", game)
+            .with("engine://", engine);
         Uuid::repeat_random();
         let mut driver = Driver::new(module, Rc::new(folders));
-        let operations = Json::parse(line.expect("the line is text").as_bytes()).expect("the line is JSON");
+        let operations =
+            Json::parse(line.expect("the line is text").as_bytes()).expect("the line is JSON");
         for (number, op) in operations.elements().iter().enumerate() {
-            let (result, _) = log::capture(|| catch_unwind(AssertUnwindSafe(|| driver.run(op.clone()))));
+            let (result, _) =
+                log::capture(|| catch_unwind(AssertUnwindSafe(|| driver.run(op.clone()))));
             let text = match &result {
                 Ok(json) => json.to_compact_text(),
                 Err(panic) => {
                     let text = panic.downcast_ref::<String>().map(String::as_str);
-                    let text = text.or(panic.downcast_ref::<&str>().copied()).unwrap_or("?");
+                    let text = text
+                        .or(panic.downcast_ref::<&str>().copied())
+                        .unwrap_or("?");
                     format!("PANIC {}", text.replace('\n', " "))
                 }
             };

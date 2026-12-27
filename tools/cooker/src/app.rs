@@ -137,12 +137,22 @@ static LOGGED: LazyLock<History> = LazyLock::new(|| History::new(History::DEFAUL
 
 fn print_report(mut report: Json) {
     let logged = LOGGED.read(0, Level::Warn, usize::MAX).entries;
-    report.set("warnings", logged.into_iter().map(|warning| warning.text).collect::<Vec<_>>());
+    report.set(
+        "warnings",
+        logged
+            .into_iter()
+            .map(|warning| warning.text)
+            .collect::<Vec<_>>(),
+    );
     print!("{}", report.to_canonical_text());
 }
 
 fn cached(file: &CookedFile) -> &'static str {
-    if file.skipped_up_to_date { ", cached" } else { "" }
+    if file.skipped_up_to_date {
+        ", cached"
+    } else {
+        ""
+    }
 }
 
 fn cook_image(options: &Options, file: &Path) -> Result<()> {
@@ -165,8 +175,16 @@ fn cook_image(options: &Options, file: &Path) -> Result<()> {
             "manifest_path": image.file.manifest_path,
         });
     } else {
-        let (key, path, width, height) = (&image.key, &image.file.cooked_path, image.width, image.height);
-        log::info!("Cooked texture '{key}' -> {path} ({width}x{height}{})", cached(&image.file));
+        let (key, path, width, height) = (
+            &image.key,
+            &image.file.cooked_path,
+            image.width,
+            image.height,
+        );
+        log::info!(
+            "Cooked texture '{key}' -> {path} ({width}x{height}{})",
+            cached(&image.file)
+        );
     }
     Ok(())
 }
@@ -190,14 +208,27 @@ fn cook_audio(options: &Options, file: &Path) -> Result<()> {
             "manifest_path": sound.file.manifest_path,
         });
     } else {
-        let (key, path, frames, channels) = (&sound.key, &sound.file.cooked_path, sound.total_frames, sound.channels);
-        log::info!("Cooked audio '{key}' -> {path} ({frames} frames, {channels} ch{})", cached(&sound.file));
+        let (key, path, frames, channels) = (
+            &sound.key,
+            &sound.file.cooked_path,
+            sound.total_frames,
+            sound.channels,
+        );
+        log::info!(
+            "Cooked audio '{key}' -> {path} ({frames} frames, {channels} ch{})",
+            cached(&sound.file)
+        );
     }
     Ok(())
 }
 
 fn cook_material(options: &Options, file: &Path) -> Result<Vec<String>> {
-    let cooked = material::cook_material_file(file, Path::new(&options.output), &options.prefix, options.force)?;
+    let cooked = material::cook_material_file(
+        file,
+        Path::new(&options.output),
+        &options.prefix,
+        options.force,
+    )?;
     if options.print_json {
         print_report(json_object! {
             "ok": true,
@@ -208,9 +239,16 @@ fn cook_material(options: &Options, file: &Path) -> Result<Vec<String>> {
             "manifest_path": cooked.file.manifest_path,
         });
     } else if cooked.file.skipped_up_to_date {
-        log::info!("Material '{}' is already cooked from this source", cooked.key);
+        log::info!(
+            "Material '{}' is already cooked from this source",
+            cooked.key
+        );
     } else {
-        log::info!("Cooked material '{}' -> {}", cooked.key, cooked.file.cooked_path);
+        log::info!(
+            "Cooked material '{}' -> {}",
+            cooked.key,
+            cooked.file.cooked_path
+        );
     }
     Ok(cooked.parent_files)
 }
@@ -225,8 +263,13 @@ fn cook_vmd(options: &Options, file: &Path) -> std::result::Result<(), String> {
         force: options.force,
         ..VmdCookOptions::default()
     };
-    let motion = vmd::cook_vmd_file(file, Path::new(&options.model), Path::new(&options.output), &vmd_options)
-        .map_err(|error| cook_failure(file, &error))?;
+    let motion = vmd::cook_vmd_file(
+        file,
+        Path::new(&options.model),
+        Path::new(&options.output),
+        &vmd_options,
+    )
+    .map_err(|error| cook_failure(file, &error))?;
     let stats = motion.stats;
     if options.print_json {
         print_report(json_object! {
@@ -263,7 +306,12 @@ fn cook_vmd(options: &Options, file: &Path) -> std::result::Result<(), String> {
 }
 
 fn cook_video(options: &Options, file: &Path) -> Result<()> {
-    let cooked = video::cook_video_file(file, Path::new(&options.output), &options.prefix, options.force)?;
+    let cooked = video::cook_video_file(
+        file,
+        Path::new(&options.output),
+        &options.prefix,
+        options.force,
+    )?;
     let (key, path) = (&cooked.key, &cooked.cooked_path);
     if options.print_json {
         let mut report = json_object! {
@@ -281,10 +329,16 @@ fn cook_video(options: &Options, file: &Path) -> Result<()> {
         }
         print_report(report);
     } else if let Some(fresh) = cooked.fresh {
-        let VideoHeader { width, height, duration_us } = fresh.header;
+        let VideoHeader {
+            width,
+            height,
+            duration_us,
+        } = fresh.header;
         let seconds = duration_us as f64 / 1e6;
         let frames = fresh.frame_count;
-        log::info!("Cooked video '{key}' -> {path} ({width}x{height}, {frames} frames, {seconds:.2} s)");
+        log::info!(
+            "Cooked video '{key}' -> {path} ({width}x{height}, {frames} frames, {seconds:.2} s)"
+        );
     } else {
         log::info!("Video '{key}' is already cooked from this source");
     }
@@ -292,7 +346,12 @@ fn cook_video(options: &Options, file: &Path) -> Result<()> {
 }
 
 fn cook_sea_shore(options: &Options, file: &Path) -> Result<()> {
-    let cooked = sea_shore::cook_sea_shore_file(file, Path::new(&options.output), &options.prefix, options.force)?;
+    let cooked = sea_shore::cook_sea_shore_file(
+        file,
+        Path::new(&options.output),
+        &options.prefix,
+        options.force,
+    )?;
     let header = &cooked.header;
     if options.print_json {
         print_report(json_object! {
@@ -318,7 +377,12 @@ fn cook_sea_shore(options: &Options, file: &Path) -> Result<()> {
 }
 
 fn cook_water_flow(options: &Options, file: &Path) -> Result<()> {
-    let cooked = water_flow::cook_water_flow_file(file, Path::new(&options.output), &options.prefix, options.force)?;
+    let cooked = water_flow::cook_water_flow_file(
+        file,
+        Path::new(&options.output),
+        &options.prefix,
+        options.force,
+    )?;
     let (key, path) = (&cooked.key, &cooked.cooked_path);
     if options.print_json {
         let mut report = json_object! {
@@ -336,8 +400,11 @@ fn cook_water_flow(options: &Options, file: &Path) -> Result<()> {
         }
         print_report(report);
     } else if let Some(fresh) = cooked.fresh {
-        let (count_x, count_z, seconds) = (fresh.cell_count_x, fresh.cell_count_z, fresh.simulated_sec);
-        log::info!("Cooked water flow '{key}' -> {path} ({count_x} x {count_z} cells, settled within {seconds:.0} s)");
+        let (count_x, count_z, seconds) =
+            (fresh.cell_count_x, fresh.cell_count_z, fresh.simulated_sec);
+        log::info!(
+            "Cooked water flow '{key}' -> {path} ({count_x} x {count_z} cells, settled within {seconds:.0} s)"
+        );
     } else {
         log::info!("Water flow '{key}' is already cooked from this source");
     }
@@ -356,13 +423,19 @@ fn find_model_sources(directory: &Path, prefix: &str) -> Result<Vec<ModelSource>
             let path = entry.path();
             if entry.file_type()?.is_dir() {
                 add_files(&path, found)?;
-            } else if path.is_file() && MODEL_EXTENSIONS.contains(&files::lower_extension(&path).as_str()) {
+            } else if path.is_file()
+                && MODEL_EXTENSIONS.contains(&files::lower_extension(&path).as_str())
+            {
                 found.push(path);
             }
         }
         Ok(())
     }
-    let base = if prefix.is_empty() { "engine://models" } else { prefix };
+    let base = if prefix.is_empty() {
+        "engine://models"
+    } else {
+        prefix
+    };
     let mut found = Vec::new();
     if let Err(error) = add_files(directory, &mut found) {
         bail!("cannot list the files in {}: {error}", path_text(directory));
@@ -372,14 +445,23 @@ fn find_model_sources(directory: &Path, prefix: &str) -> Result<Vec<ModelSource>
         .into_iter()
         .map(|file| {
             let name = path_text(file.strip_prefix(directory).unwrap_or(&file));
-            ModelSource { prefix: format!("{base}/{name}"), file }
+            ModelSource {
+                prefix: format!("{base}/{name}"),
+                file,
+            }
         })
         .collect())
 }
 
-fn cook_models(options: &Options, sources: &[ModelSource]) -> std::result::Result<Vec<String>, String> {
+fn cook_models(
+    options: &Options,
+    sources: &[ModelSource],
+) -> std::result::Result<Vec<String>, String> {
     if sources.is_empty() {
-        return Err(format!("Error: No .gltf, .glb, .vrm or .fbx files found in {}", options.input));
+        return Err(format!(
+            "Error: No .gltf, .glb, .vrm or .fbx files found in {}",
+            options.input
+        ));
     }
     let mut read_files = Vec::new();
     let mut total = GltfCookSummary::default();
@@ -392,8 +474,9 @@ fn cook_models(options: &Options, sources: &[ModelSource]) -> std::result::Resul
             compress_textures: options.compress_textures,
             key: source.prefix.clone(),
         };
-        let cooked = gltf_cook::cook_gltf_file(&source.file, Path::new(&options.output), &gltf_options)
-            .map_err(|error| cook_failure(&source.file, &error))?;
+        let cooked =
+            gltf_cook::cook_gltf_file(&source.file, Path::new(&options.output), &gltf_options)
+                .map_err(|error| cook_failure(&source.file, &error))?;
         read_files.push(path_text(&source.file));
         read_files.extend(cooked.companion_files);
         total.meshes += cooked.meshes;
@@ -448,20 +531,39 @@ fn cook_file(options: &Options, file: &Path) -> std::result::Result<Vec<String>,
     let name = files::file_name_text(file);
     let cooked = match extension.as_str() {
         ".wav" | ".flac" | ".mp3" | ".ogg" => cook_audio(options, file).map(|()| Vec::new()),
-        ".png" | ".jpg" | ".jpeg" | ".tga" | ".hdr" | ".ies" => cook_image(options, file).map(|()| Vec::new()),
-        _ if video::is_video_extension(&extension) => cook_video(options, file).map(|()| Vec::new()),
+        ".png" | ".jpg" | ".jpeg" | ".tga" | ".hdr" | ".ies" => {
+            cook_image(options, file).map(|()| Vec::new())
+        }
+        _ if video::is_video_extension(&extension) => {
+            cook_video(options, file).map(|()| Vec::new())
+        }
         ".vmd" => return cook_vmd(options, file).map(|()| Vec::new()),
         _ if options.list_textures => {
-            let textures = fbx::list_texture_files(file).map_err(|error| format!("Error: {error}"))?;
-            let found: Vec<String> = textures.found.iter().map(|texture| path_text(texture)).collect();
-            print!("{}", json_object! { "found": found, "missing": textures.missing }.to_canonical_text());
+            let textures =
+                fbx::list_texture_files(file).map_err(|error| format!("Error: {error}"))?;
+            let found: Vec<String> = textures
+                .found
+                .iter()
+                .map(|texture| path_text(texture))
+                .collect();
+            print!(
+                "{}",
+                json_object! { "found": found, "missing": textures.missing }.to_canonical_text()
+            );
             return Ok(Vec::new());
         }
         _ if material::is_material_file_name(&name) => cook_material(options, file),
-        _ if water_flow::is_water_flow_file_name(&name) => cook_water_flow(options, file).map(|()| Vec::new()),
-        _ if sea_shore::is_sea_shore_file_name(&name) => cook_sea_shore(options, file).map(|()| Vec::new()),
+        _ if water_flow::is_water_flow_file_name(&name) => {
+            cook_water_flow(options, file).map(|()| Vec::new())
+        }
+        _ if sea_shore::is_sea_shore_file_name(&name) => {
+            cook_sea_shore(options, file).map(|()| Vec::new())
+        }
         _ => {
-            let source = ModelSource { file: file.to_path_buf(), prefix: options.prefix.clone() };
+            let source = ModelSource {
+                file: file.to_path_buf(),
+                prefix: options.prefix.clone(),
+            };
             return cook_models(options, &[source]);
         }
     };
@@ -507,7 +609,8 @@ fn run_options(options: &Options) -> std::result::Result<(), String> {
         return check_names(options).map_err(|error| format!("Error: {error}"));
     }
     if options.list_level_files {
-        let levels = level_files::find_level_files(input).map_err(|error| format!("Error: {error}"))?;
+        let levels =
+            level_files::find_level_files(input).map_err(|error| format!("Error: {error}"))?;
         let mut report = Json::object();
         for (level, files) in levels {
             report.set(&level, files);
@@ -516,16 +619,19 @@ fn run_options(options: &Options) -> std::result::Result<(), String> {
         return Ok(());
     }
     if !options.package_game.is_empty() {
-        return package(options).map_err(|error| format!("Error packaging '{}': {error}", options.package_game));
+        return package(options)
+            .map_err(|error| format!("Error packaging '{}': {error}", options.package_game));
     }
     let read_files = if input.is_dir() {
-        let sources = find_model_sources(input, &options.prefix).map_err(|error| format!("Error: {error}"))?;
+        let sources = find_model_sources(input, &options.prefix)
+            .map_err(|error| format!("Error: {error}"))?;
         cook_models(options, &sources)?
     } else {
         cook_file(options, input)?
     };
     if !options.stamp.is_empty() {
-        files::write_cook_stamp(Path::new(&options.stamp), &read_files).map_err(|error| format!("Error: {error}"))?;
+        files::write_cook_stamp(Path::new(&options.stamp), &read_files)
+            .map_err(|error| format!("Error: {error}"))?;
     }
     Ok(())
 }
