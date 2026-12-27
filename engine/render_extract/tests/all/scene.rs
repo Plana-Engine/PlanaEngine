@@ -4,12 +4,12 @@ use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition};
 use plana_render::scene::{BuiltinMesh, LocalLight, ObjectShape, RenderScene, ShadingOverride};
 use plana_render_extract::{Fog, PostProcess, PostProcessVolume, Toon};
 use plana_water::components::Sea;
-use plana_weather::Weather;
 use plana_world::components::{
     ChildOf, Environment, Exposure, LightFlicker, MaterialOverride, Mesh, PointLight, RectLight,
     ShadingModelOverride, SpotLight, Visibility, VisibilityMode,
 };
 use plana_world::entity::EntityId;
+use plana_world::weather::Weather;
 
 use crate::is_near;
 use crate::stage::{Stage, objects_of};

@@ -304,8 +304,13 @@ impl EditorContext<'_> {
         let Ok(done) = self.invoke(command, &Json::object()) else {
             return;
         };
-        let what = self.describe_taken_back(&done);
-        self.show_status(format!("{}: {what}", self.text(label)));
+        let mut told = Vec::new();
+        let problems = done.get("Problems").elements();
+        if problems.is_empty() || !done.get("Changes").elements().is_empty() {
+            told.push(self.describe_taken_back(&done));
+        }
+        told.extend(problems.iter().filter_map(Json::as_str).map(str::to_owned));
+        self.show_status(format!("{}: {}", self.text(label), told.join("; ")));
         if done.get("By").as_str() == Some("agent") {
             let summary = done.str_or("Summary", "");
             let told = format!("{command}: the person ran it on your edit: {summary}");
@@ -323,10 +328,6 @@ impl EditorContext<'_> {
             }
             let topmost = back.list_topmost(self.world());
             self.selection.set_range(topmost);
-        }
-        for problem in done.get("Problems").elements() {
-            let problem = problem.as_str().unwrap_or_default();
-            self.add_status(&format!("; {problem}"));
         }
     }
 
