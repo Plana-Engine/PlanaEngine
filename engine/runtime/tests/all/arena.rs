@@ -255,7 +255,10 @@ impl Play {
     pub fn on(disk: Disk, change: impl FnOnce(&mut RuntimeConfig)) -> Self {
         let mut config = disk.config();
         change(&mut config);
-        let runtime = Runtime::new(config, Some(Box::new(ArenaGame))).expect("the arena starts");
+        Self::of(ArenaGame, disk, config)
+    }
+    pub fn of(game: impl Game + 'static, disk: Disk, config: RuntimeConfig) -> Self {
+        let runtime = Runtime::new(config, Some(Box::new(game))).expect("the game starts");
         Self { runtime, disk }
     }
 
