@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::pacing::{DEFAULT_TICK_HZ, FixedStepper};
@@ -5,6 +7,10 @@ use plana_core::person_id::PersonId;
 use plana_platform::file_system::FileSystemConfig;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 
+/// Of the engine's cooked assets.
+pub const ENGINE_MANIFEST: &str = "engine://cooked/asset_manifest.json";
+/// Of the game's cooked assets.
+pub const GAME_MANIFEST: &str = "game://cooked/asset_manifest.json";
 pub const DEFAULT_RANDOM_SEED: u64 = 0x504C_414E_415F_4D30;
 const TICK_HZ: std::ops::RangeInclusive<u32> = 10..=240;
 
@@ -54,8 +60,14 @@ pub struct RuntimeConfig {
     pub person: Option<PersonId>,
     pub input_recording: InputRecording,
     pub game_quit: GameQuit,
-    /// Whether a tuning file with a mistake only keeps its defaults: it can be corrected while the game runs.
-    pub starts_with_broken_tuning: bool,
+    /// Reads content files again that change while the engine runs. So a tuning file with a mistake does not keep it
+    /// from starting.
+    pub hot_reload: bool,
+    /// The cooker for models, images and sounds that change while the engine runs. `None` takes the one beside the
+    /// program in a run with a window.
+    pub asset_cooker: Option<PathBuf>,
+    /// An Editor opens an empty world, so that the person can repair the scene or pick another one.
+    pub starts_empty_if_scene_is_broken: bool,
 }
 
 impl Default for RuntimeConfig {
@@ -63,10 +75,7 @@ impl Default for RuntimeConfig {
         Self {
             platform: PlatformConfig::default(),
             files: FileSystemConfig::default(),
-            asset_manifests: vec![
-                "cooked/asset_manifest.json".to_owned(),
-                "game://cooked/asset_manifest.json".to_owned(),
-            ],
+            asset_manifests: vec![ENGINE_MANIFEST.to_owned(), GAME_MANIFEST.to_owned()],
             scene: None,
             tick_hz: DEFAULT_TICK_HZ,
             max_ticks_per_frame: FixedStepper::MAX_TICKS_PER_FRAME,
@@ -75,7 +84,9 @@ impl Default for RuntimeConfig {
             person: None,
             input_recording: InputRecording::default(),
             game_quit: GameQuit::default(),
-            starts_with_broken_tuning: true,
+            hot_reload: true,
+            asset_cooker: None,
+            starts_empty_if_scene_is_broken: false,
         }
     }
 }

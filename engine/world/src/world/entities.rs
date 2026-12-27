@@ -99,7 +99,9 @@ impl Entities {
     pub(crate) fn take_seeded_uuid(&self) -> Uuid {
         let seed = self.seed ^ u64::from(self.local_peer).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         loop {
-            self.uuid_counter.set(self.uuid_counter.get() + 1);
+            // Wraps, because a damaged save can hold any counter.
+            self.uuid_counter
+                .set(self.uuid_counter.get().wrapping_add(1));
             let uuid = Uuid::from_seed(seed, self.uuid_counter.get());
             if !self.by_uuid.contains_key(&uuid) {
                 return uuid;

@@ -143,10 +143,10 @@ pub fn uuid(last: u8) -> Uuid {
 pub const CRATE: u8 = 1;
 pub const POST: u8 = 2;
 
-fn entity(last: u8, name: &str, components: Json) -> Json {
+pub fn entity(last: u8, name: &str, components: Json) -> Json {
     json_object! { "Uuid": uuid(last).to_string(), "Name": name, "Components": components }
 }
-fn at(x: f64) -> Json {
+pub fn at(x: f64) -> Json {
     json_object! { "Position": Json::from(vec![Json::from(x), Json::from(0.0), Json::from(0.0)]) }
 }
 pub fn file(schema: i64, entities: Vec<Json>) -> Json {
@@ -217,6 +217,7 @@ impl Disk {
                 ..PlatformConfig::default()
             },
             scene: Some(ARENA.to_owned()),
+            hot_reload: false,
             ..RuntimeConfig::default()
         };
         config.files.content_root = folder("engine");

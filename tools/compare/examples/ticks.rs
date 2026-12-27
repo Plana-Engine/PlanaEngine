@@ -3,8 +3,6 @@
 //! `cargo run --release -p plana_compare --example ticks -- <game> <engine content> <game content> <recording.jsonl>...`
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
-use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -543,6 +541,14 @@ fn uses_navigation(system: &str) -> bool {
     system.starts_with("navigation.") || system == WHOLE_TICK
 }
 
+/// The waits between sounds come from random numbers that are not recorded; only their countdown can be compared.
+fn is_new_random_wait(path: &str, before: &State, after: &State) -> bool {
+    let wait_sec = |state: &State| state.get(path)?.get("WaitSec").as_f64();
+    path.starts_with("component/AmbientSoundRuntime/") && wait_sec(after) > wait_sec(before)
+}
+
+type Outcomes = BTreeMap<String, Outcome>;
+
 struct Comparison {
     files: Arc<FileSystem>,
     assets: Arc<AssetManager>,
@@ -550,7 +556,7 @@ struct Comparison {
     ported: BTreeSet<String>,
     /// Goes on from tick to tick, because a mesh arrives the tick after its obstacles moved. `None` after a gap.
     navigation: Option<NavigationState>,
-    outcomes: BTreeMap<String, Outcome>,
+    outcomes: Outcomes,
 }
 
 impl Comparison {
@@ -563,7 +569,17 @@ impl Comparison {
         match &self.navigation {
             Some(navigation) => world.set_resource(navigation.clone()),
             None if state["engine/Navigation"].get("IsBuilt").as_bool() == Some(false) => {}
-            None => run_physics_system(world, systems, "navigation.build_navmesh"),
+            None => {
+                run_physics_system(world, systems, "navigation.build_navmesh");
+                // The system took the waiting requests, which belong to the run that is compared.
+                let name = "NavigationRebuildRequest";
+                let waiting = state.get(&format!("request/{name}"));
+                for fields in waiting.map_or(&[][..], Json::elements) {
+                    world
+                        .send_request_json(name, fields)
+                        .expect("a request that was read before");
+                }
+            }
         }
         let version = version_of_mesh(world);
         mark_planned_paths(world, state, version);
@@ -620,6 +636,9 @@ impl Comparison {
         for path in paths {
             let was_changed = before.get(path) != cpp.get(path);
             has_changed |= was_changed;
+            if is_new_random_wait(path, before, cpp) {
+                continue;
+            }
             if !was_changed && loaded.get(path) == rust.get(path) {
                 continue;
             }
@@ -643,12 +662,37 @@ impl Comparison {
             .extend(differences.map(|text| format!("tick {tick}: {text}")));
     }
 
-    fn read_recording(&mut self, path: &str) {
-        let file = File::open(path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    fn new(game: &str, files: &Arc<FileSystem>, assets: &Arc<AssetManager>) -> Self {
+        let mut comparison = Self {
+            files: files.clone(),
+            assets: assets.clone(),
+            game: game_named(game),
+            ported: BTreeSet::new(),
+            navigation: None,
+            outcomes: BTreeMap::new(),
+        };
+        let (_, systems) = comparison.make_engine();
+        let ported = system_names(&systems).filter(|name| !name.starts_with(RAPIER));
+        comparison.ported = ported.collect();
+        comparison
+    }
+
+    fn add(&mut self, outcomes: Outcomes) {
+        for (name, outcome) in outcomes {
+            let sum = self.outcome(&name);
+            sum.runs += outcome.runs;
+            sum.changing_runs += outcome.changing_runs;
+            sum.differing_runs += outcome.differing_runs;
+            sum.differences.extend(outcome.differences);
+        }
+    }
+
+    /// `lines` begin with the state of a tick.
+    fn read_ticks<'a>(&mut self, lines: impl Iterator<Item = &'a &'a str>) {
         let mut tick = 0;
         let mut state = State::new();
-        for line in BufReader::new(file).lines() {
-            let line = Json::parse(line.expect("a line of text").as_bytes()).expect("JSON");
+        for line in lines {
+            let line = Json::parse(line.as_bytes()).expect("JSON");
             if let Some(whole) = line.find("State") {
                 let next = line.get("Tick").as_u64().unwrap_or_default();
                 if next != tick + 1 {
@@ -692,6 +736,34 @@ impl Comparison {
     }
 }
 
+/// Splits a recording between the processors, at the start of a tick.
+fn compare_in_parts(
+    recording: &str,
+    make_comparison: impl Fn() -> Comparison + Sync,
+) -> Vec<Outcomes> {
+    let lines: Vec<_> = recording.lines().collect();
+    let ticks: Vec<_> = lines
+        .chunk_by(|_, next| !next.starts_with("{\"State\""))
+        .collect();
+    let parts = std::thread::available_parallelism().map_or(1, usize::from);
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = ticks
+            .chunks(ticks.len().div_ceil(parts).max(1))
+            .map(|ticks| {
+                scope.spawn(|| {
+                    let mut comparison = make_comparison();
+                    comparison.read_ticks(ticks.iter().copied().flatten());
+                    comparison.outcomes
+                })
+            })
+            .collect();
+        let results = workers.into_iter().map(std::thread::ScopedJoinHandle::join);
+        results
+            .map(|result| result.expect("a part that ran to its end"))
+            .collect()
+    })
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     let [game, content, game_content, recordings @ ..] = &arguments[..] else {
@@ -704,19 +776,13 @@ fn main() -> ExitCode {
         ..FileSystemConfig::default()
     }));
     let assets = Arc::new(AssetManager::new(files.clone()));
-    let mut comparison = Comparison {
-        ported: BTreeSet::new(),
-        game: game_named(game),
-        assets,
-        navigation: None,
-        files,
-        outcomes: BTreeMap::new(),
-    };
-    let (_, systems) = comparison.make_engine();
-    let ported = system_names(&systems).filter(|name| !name.starts_with(RAPIER));
-    comparison.ported = ported.collect();
+    let mut comparison = Comparison::new(game, &files, &assets);
     for recording in recordings {
-        comparison.read_recording(recording);
+        let text = std::fs::read_to_string(recording)
+            .unwrap_or_else(|error| panic!("{recording}: {error}"));
+        for part in compare_in_parts(&text, || Comparison::new(game, &files, &assets)) {
+            comparison.add(part);
+        }
     }
     if comparison.report() {
         ExitCode::SUCCESS

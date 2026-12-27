@@ -322,7 +322,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **크레이트**: 배치는 `taffy`(flexbox), 글자 나누기와 줄바꿈은 `parley`, 글자 외곽선은 `skrifa`와 `zeno`입니다.
   글자는 거리장(SDF)으로 아틀라스에 두어 어떤 크기에서도 다시 굽지 않습니다(아주 큰 글자만 더 세밀한 것을 하나 더 둠).
 
-#### `plana_audio`, `plana::video` (`plana::video`는 C++ 기준)
+#### `plana_audio`와 `plana::video` (영상은 C++ 기준)
 - **오디오**: 장치 없이 틱마다 믹싱하고 장치는 결과를 받아 재생만 하며, 게임은 `SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
   믹서는 직접 만들었습니다: kira와 firewheel은 자기 그래프와 스레드로 돌아 틱 단위로 재현할 수 없습니다.

@@ -17,6 +17,7 @@ plana_physics.workspace = true
 plana_platform.workspace = true
 plana_playtest.workspace = true
 plana_runtime.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true
