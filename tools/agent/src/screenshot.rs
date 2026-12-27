@@ -8,7 +8,7 @@ use plana_platform::disk::{local_time_stamp_for_file_name, path_text, write_file
 
 use plana_runtime::runtime::Runtime;
 
-use crate::picture_file::encode_png;
+use plana_pictures::file::encode_png;
 
 #[derive(Debug)]
 pub struct SavedScreenshot {

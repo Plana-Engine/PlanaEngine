@@ -115,6 +115,11 @@ impl FrameContent {
         let copies = data.filter(|one| one.first_copy != u32::MAX);
         FrameCounts {
             instances: self.instances.data.len() as u32,
+            triangles: self.instances.triangle_count,
+            single_draws: self.instances.singles.len() as u32,
+            local_lights: self.lights.lights.len() as u32,
+            local_shadows: self.lights.shadow_views.len() as u32,
+            light_beams: self.lights.beams.len() as u32,
             mesh_copies: copies.map(|group| group.copy_count).sum(),
             deformed_vertices: self.instances.deform.vertex_count,
             built_ray_meshes: 0,
@@ -150,6 +155,7 @@ impl Frame<'_> {
             assets: self.assets,
             gpu,
             manager: self.manager,
+            urgency: scene.urgency(),
         };
         let captured_probe = world.reflection_probes.next(scene);
         let lights = LocalLights::of_scene(scene, &camera, captured_probe, &mut slots);
@@ -182,14 +188,13 @@ impl Frame<'_> {
         world
             .deform
             .record(gpu, &mut self.encoder, geometry, scene, &instances.deform)?;
-        let waits = scene.objects.iter().any(|object| object.wait_for_assets);
         let has_surface_code = world.surfaces.prepare(
             gpu,
             self.manager.files().as_ref(),
             &instances,
             post.visualization_mode,
-            waits,
-        )?;
+            scene.wait_for_assets,
+        );
         lights.order.apply_to(&mut instances.data);
         let emitters = transparent_items(&scene.particle_emitters, camera.world_origin);
         let transparent_runs = transparent_runs(instances.transparent().chain(emitters).collect());

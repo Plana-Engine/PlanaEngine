@@ -268,11 +268,8 @@ static const float PuffRadiusOfSize = 0.3;
 // Optical depth through the middle of a puff whose color has alpha 1.
 static const float PuffOpticalDepth = 2.0;
 
-static const uint TotalDrawCountWord = 0u;
-static const uint FirstEmitterCountWord = TotalDrawCountWord + 1u;
-
 uint RunDrawCountWord(uint Run) {
-    return FirstEmitterCountWord + Push.EmitterCount + Run;
+    return Push.EmitterCount + Run;
 }
 
 uint RunFirstDrawWord(uint Run) {
@@ -280,15 +277,11 @@ uint RunFirstDrawWord(uint Run) {
 }
 
 void CountLiveParticle(uint EmitterIndex) {
-    uint CountWord = FirstEmitterCountWord + EmitterIndex;
-    InterlockedAdd(Pass.Stats[CountWord], 1u);
+    InterlockedAdd(Pass.Stats[EmitterIndex], 1u);
 }
 
-uint ReserveDrawIndex(uint Run) {
-    uint DrawIndex = 0u;
-    InterlockedAdd(Pass.Stats[TotalDrawCountWord], 1u, DrawIndex);
+void CountDraw(uint Run) {
     InterlockedAdd(Pass.Stats[RunDrawCountWord(Run)], 1u);
-    return DrawIndex;
 }
 
 // The first run and what is farthest in it get the largest keys, which are drawn first. A place without a draw keeps 0.
@@ -406,7 +399,8 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     uint Run = Emitter.DrawRun;
-    uint DrawIndex = ReserveDrawIndex(Run);
+    CountDraw(Run);
+    uint DrawIndex = Emitter.FirstDraw + DispatchThreadId.x;
 
     float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
     uint Flags = Emitter.Flags;
@@ -823,7 +817,8 @@ void RibbonMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     uint Run = Emitter.DrawRun;
-    uint DrawIndex = ReserveDrawIndex(Run);
+    CountDraw(Run);
+    uint DrawIndex = Emitter.FirstDraw + Local;
 
     GpuParticleRibbonSegment Segment;
     Segment.NewerAndCoordinate = float4(Newer.Position, Newer.Coordinate);
@@ -851,10 +846,15 @@ void RunRangesMain() {
 
 groupshared uint2 SortShared[SortLocalSize];
 
+// Particles that are equally far keep their order from frame to frame.
+bool IsBefore(uint2 A, uint2 B) {
+    return A.x > B.x || (A.x == B.x && A.y > B.y);
+}
+
 void CompareAndSwapShared(uint Left, uint Right, bool LargestFirst) {
     uint2 A = SortShared[Left];
     uint2 B = SortShared[Right];
-    if ((A.x < B.x) == LargestFirst) {
+    if (IsBefore(B, A) == LargestFirst) {
         SortShared[Left] = B;
         SortShared[Right] = A;
     }
@@ -898,7 +898,7 @@ void SortStepMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     bool LargestFirst = (Left & Push.SortBlockSize) == 0u;
     uint2 A = Pass.SortKey[Left];
     uint2 B = Pass.SortKey[Right];
-    if ((A.x < B.x) == LargestFirst) {
+    if (IsBefore(B, A) == LargestFirst) {
         Pass.SortKey[Left] = B;
         Pass.SortKey[Right] = A;
     }

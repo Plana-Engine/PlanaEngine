@@ -9,8 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from compare_pictures import compare
 from engines import ROOT, with_rust_libraries
+from PIL import Image
 
 SHOWCASE = (
     "campfire",
@@ -50,6 +52,22 @@ def link_content(folder: Path, engine: Path) -> None:
             if source.name != "cooked":
                 (folder / content / source.name).symlink_to(source)
         (folder / content / "cooked").symlink_to(engine / content / "cooked")
+
+
+def compare_series(name: str, folder: Path) -> str:
+    """How far each picture of a moving level is apart, and how much each engine changed since the one before: only a
+    fault of time, such as flicker or a shadow that pops, makes one engine change more than the other."""
+    lines, before = [], {}
+    for path in sorted((folder / "cpp").glob(f"{name}_[0-9]*.png")):
+        cpp, rust = (np.asarray(Image.open(folder / side / path.name).convert("RGB"), int) for side in ("cpp", "rust"))
+        apart = np.abs(cpp - rust).max(axis=2)
+        line = f"  {path.stem}: {(apart > 8).mean():7.2%} of the pixels by more than 8, mean {apart.mean():.2f}"
+        if before:
+            changes = [np.abs(now - before[side]).mean() for side, now in (("cpp", cpp), ("rust", rust))]
+            line += f"; changed by {changes[0]:.2f} and {changes[1]:.2f}"
+        before = {"cpp": cpp, "rust": rust}
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def main() -> None:
@@ -100,7 +118,7 @@ def main() -> None:
             if any("FAILED" in line for line in said):
                 ok = False
                 continue
-            print(compare(name, folder), flush=True)
+            print(compare_series(name, folder) if "save_every" in chosen[name] else compare(name, folder), flush=True)
     sys.exit(not ok)
 
 

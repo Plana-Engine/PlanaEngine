@@ -3,7 +3,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use plana_agent::picture_file::{read_png, read_png_metadata};
 use plana_agent::recorder::RecordingOptions;
 use plana_agent::screenshot::save_screenshot;
 use plana_audio::{Sound, SoundCategory, write_wav_pcm16};
@@ -12,6 +11,7 @@ use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::uuid::Uuid;
+use plana_pictures::file::{read_png, read_png_metadata};
 use plana_platform::process::find_executable_on_path;
 use plana_render::Picture;
 use plana_runtime::sounds::Audio;
@@ -156,6 +156,8 @@ fn the_renderer_tells_what_it_draws_and_on_what() {
     assert_eq!(render["Width"].as_u64(), Some(192));
     assert_eq!(render["Pictures"].as_u64(), Some(3));
     assert_eq!(render["Instances"].as_u64(), Some(1), "the ball");
+    assert!(render["Triangles"].as_u64() > Some(100));
+    assert_eq!(render["LocalLights"].as_u64(), Some(0));
     let card = studio.run("engine_state", json_object! { "Part": "rhi" });
     assert_ne!(card.str_or("Name", ""), "");
     let performance = studio.run("perf_inspect", Json::object());

@@ -304,13 +304,14 @@ jobs:
         if: env.COVERAGE == 'true'
         run: xvfb-run --auto-servernum scripts/ci/test.sh --coverage "scratch/coverage/$PART.lcov" "$PART"
 
-      - &upload-pictures
-        name: Upload what the tests drew
+      # Each reviewed picture, the drawn one and their difference side by side.
+      - &failed-pictures
+        name: Upload the pictures that look wrong
         if: failure() && env.DRAWING == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: pictures-${{ runner.os }}-${{ matrix.part }}
-          path: target/tmp/*.png
+          name: failed-pictures-${{ runner.os }}-${{ matrix.part }}
+          path: target/failed_pictures/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -440,7 +441,7 @@ jobs:
         shell: bash
         run: scripts/ci/test.sh ${{ matrix.part }}
 
-      - *upload-pictures
+      - *failed-pictures
 
       # The Lint job runs them all; those of PowerShell scripts skip themselves there.
       - name: Tests of the scripts

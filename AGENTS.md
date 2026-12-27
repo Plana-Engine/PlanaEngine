@@ -47,6 +47,7 @@ The C++ that is still here is only the original to port from: never extend it, a
 scripts/check/format.sh            # formats all files, Rust too; --check only looks
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+PLANA_RENEW_PICTURES=1 cargo test --workspace   # overwrites the reviewed pictures that no longer fit: look at each
 cargo build   # all that is needed to play: target/debug/plana --game <name>
 ```
 
