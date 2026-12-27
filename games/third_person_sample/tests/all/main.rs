@@ -2,6 +2,7 @@
 
 mod content;
 mod course;
+mod motion;
 mod moving_ground;
 mod multiplayer;
 mod replays;
