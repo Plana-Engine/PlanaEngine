@@ -359,7 +359,7 @@ impl Panel for Changes {
             self.counted_at = now;
             show_count(cx);
         }
-        if cx.shell.has_node("page_changes") && self.listed_at != self.counted_at {
+        if cx.shell.find_node("page_changes").is_some() && self.listed_at != self.counted_at {
             self.list(cx);
             // Asking for the list was a command too.
             self.counted_at = Some(read_moment(cx));

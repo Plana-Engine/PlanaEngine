@@ -2,7 +2,7 @@
 //! computer.
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -59,22 +59,36 @@ fn take(note: &Path) -> bool {
     std::fs::remove_file(note).is_ok()
 }
 
+/// With them another run of the program finds the content of the open game, or that of `other_game`.
+pub fn content_arguments(runtime: &Runtime, other_game: Option<&str>) -> Vec<OsString> {
+    let files = &runtime.config().files;
+    let game_folder = files.game_content_root.as_deref();
+    let options = [
+        (
+            "--game",
+            other_game.or_else(|| runtime.game_name()).map(OsStr::new),
+        ),
+        (
+            "--content-root",
+            files.content_root.as_deref().map(Path::as_os_str),
+        ),
+        (
+            "--game-content-root",
+            game_folder
+                .filter(|_| other_game.is_none())
+                .map(Path::as_os_str),
+        ),
+    ];
+    let given = options
+        .into_iter()
+        .filter_map(|(option, value)| Some([option.into(), value?.to_owned()]));
+    given.flatten().collect()
+}
+
 /// A second Editor with only this file open: the content folders of this one, but its own window and agent port.
 pub fn file_window_arguments(runtime: &Runtime, path: &str) -> Vec<OsString> {
     let mut arguments: Vec<OsString> = ["--editor", "--scene", path].map(OsString::from).into();
-    if let Some(game) = runtime.game_name() {
-        arguments.extend(["--game".into(), game.into()]);
-    }
-    let files = &runtime.config().files;
-    let folders = [
-        ("--content-root", &files.content_root),
-        ("--game-content-root", &files.game_content_root),
-    ];
-    for (option, folder) in folders {
-        if let Some(folder) = folder {
-            arguments.extend([option.into(), folder.into()]);
-        }
-    }
+    arguments.extend(content_arguments(runtime, None));
     arguments.extend(["--width", "1440", "--height", "900"].map(OsString::from));
     arguments
 }

@@ -10,6 +10,7 @@ use crate::names::{matches_search, space_words};
 use crate::shell::Shell;
 use crate::shell_view::EditorReportItem;
 use crate::shortcuts::{ChordRepeat, KeyChord};
+use crate::thumbnails::{ShownThumbnail, ThumbnailSource};
 
 const ROWS: &str = "dialog_choices";
 const TILES: &str = "dialog_tiles";
@@ -24,6 +25,7 @@ pub struct DialogTile {
     /// Tiles of a group stand together under its name.
     pub group: String,
     pub name: String,
+    pub picture: ThumbnailSource,
 }
 
 pub struct DialogChoice {
@@ -165,6 +167,39 @@ impl ChoiceList {
             column += 1;
         }
         self.tile_places = places;
+    }
+
+    /// Of all tiles, also those that the search leaves out.
+    pub(crate) fn pictures(&self) -> Vec<ThumbnailSource> {
+        let tiles = self.all.iter().filter_map(|choice| choice.tile.as_ref());
+        tiles.map(|tile| tile.picture.clone()).collect()
+    }
+    /// The names of the pictures that show, so that a long list renders nothing that nobody looks at.
+    pub(crate) fn pictures_in_view(&self, shell: &Shell) -> Vec<String> {
+        let Some(list) = shell.find_node(TILES) else {
+            return Vec::new();
+        };
+        let top = shell.scroll_pixels(TILES);
+        let bottom = top + list.size_pixels.y / shell.scale();
+        let tiles = self.tile_places.iter().zip(self.found());
+        let in_view = tiles.filter(|(place, _)| {
+            place.top_pixels + TILE_ROW_PIXELS > top && place.top_pixels < bottom
+        });
+        let tiles = in_view.filter_map(|(_, choice)| choice.tile.as_ref());
+        tiles.map(|tile| tile.picture.name()).collect()
+    }
+    pub(crate) fn show_pictures(
+        &self,
+        view: &mut EditorDialog,
+        mut show: impl FnMut(&str) -> ShownThumbnail,
+    ) {
+        for (place, choice) in self.tile_places.iter().zip(self.found()) {
+            if let (Some(shown), Some(tile)) = (view.tiles.get_mut(place.shown_row), &choice.tile) {
+                let picture = show(&tile.picture.name());
+                shown.texture = picture.texture;
+                picture.mark.clone_into(&mut shown.mark);
+            }
+        }
     }
 
     pub(crate) fn reveal_picked(&mut self, shell: &mut Shell) {

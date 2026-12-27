@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use log::info;
 use plana_agent::unsaved::WorkLostBy;
+use plana_core::bail;
 use plana_core::error::Result;
 use plana_core::json::Json;
-use plana_platform::disk::path_text;
+use plana_platform::disk::{path_text, read_file};
 use plana_platform::file_system::{Access, FileSystem};
 use plana_platform::files::Files as _;
 use plana_platform::process::{launch, wait_for_process_exit};
@@ -158,6 +159,18 @@ impl EditorContext<'_> {
             game: game.to_owned(),
             path: path.to_owned(),
         })
+    }
+    /// Fails also when the game is not built, as nothing can open the scene then.
+    pub(crate) fn read_scene_of_other_game(&self, scene: &GameScene) -> Result<Vec<u8>> {
+        let start = self.program_start.and_then(|start| {
+            let library = start.program.with_file_name(library_file_name(&scene.game));
+            start.games_folder.as_ref().filter(|_| library.is_file())
+        });
+        let Some(games) = start else {
+            bail!("the game '{}' is not built", scene.game);
+        };
+        let content = games.join(&scene.game).join("content");
+        read_file(&content.join(scene.path.trim_start_matches("game://")))
     }
     pub(crate) fn scenes_of_other_games(&self) -> Vec<GameScene> {
         let games = self

@@ -198,6 +198,7 @@ pub(crate) fn run_command(cx: &mut EditorContext, panels: &mut Panels, command: 
             cx.later(|cx, _| cx.save_or_ask_where());
         }
         Command::ReloadAll => {
+            panels.content_browser.retry_thumbnails();
             cx.runtime_mut().reload_all_files();
             cx.say("editor.status.reloading");
         }

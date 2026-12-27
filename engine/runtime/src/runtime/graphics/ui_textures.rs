@@ -49,24 +49,28 @@ impl UiImages {
     /// An image of a UI, which is loaded for it.
     pub fn read(&self, assets: &AssetManager, path: &str) -> Option<UiImage> {
         let lease = assets.load_now::<Texture>(path);
-        let image = lease.get()?;
-        let size_pixels = Vec2::new(image.header.width as f32, image.header.height as f32);
+        Some(self.show(path, lease.get()?))
+    }
+
+    /// An image that a tool holds itself. `name` gives the same texture each time, also with another image; ask again in
+    /// every frame that shows it, since a new graphics card has none of the earlier ones.
+    pub fn show(&self, name: &str, image: &Arc<Texture>) -> UiImage {
         let mut images = self.0.borrow_mut();
-        let known = images.by_path.get(path);
+        let known = images.by_path.get(name);
         let texture = known.map(|known| known.number);
         let texture = texture.unwrap_or_else(|| images.take_number());
         let known = KnownImage {
             number: texture,
             content: image.content_hash,
         };
-        let before = images.by_path.insert(path.to_owned(), known);
+        let before = images.by_path.insert(name.to_owned(), known);
         if before.is_none_or(|before| before.content != image.content_hash) {
             images.waiting.push((texture, image.clone()));
         }
-        Some(UiImage {
+        UiImage {
             texture,
-            size_pixels,
-        })
+            size_pixels: Vec2::new(image.header.width as f32, image.header.height as f32),
+        }
     }
 }
 
