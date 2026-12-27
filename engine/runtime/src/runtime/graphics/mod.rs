@@ -229,9 +229,10 @@ impl Runtime {
         let Some(graphics) = &mut self.graphics else {
             return Ok(());
         };
-        self.ui
-            .textures
-            .upload(&mut graphics.renderer, &mut self.ui.world)?;
+        let ui = &mut self.ui;
+        let videos = ui.videos.pictures();
+        ui.textures
+            .upload(&mut graphics.renderer, &mut ui.world, videos)?;
         scene.ui = self.ui.world.draw_list().clone();
         graphics.pictures += 1;
         graphics.last_camera = Some(scene.camera);

@@ -24,7 +24,7 @@ MEANT = [
     ),
     (
         "C++ reads the layers of a terrain with code of its own, so it words their errors in its own way",
-        re.compile("expected a layer such as"),
+        re.compile("Terrain.Layers: element"),
         re.compile("TerrainLayer: "),
     ),
 ]
@@ -42,6 +42,14 @@ MEANT_IN_TYPES = (
     # C++ does not tell the type of these elements.
     "Terrain.fields.Layers.element_type",
     "Terrain.fields.Layers.schema.items",
+    # State between ticks that the Rust code keeps in another form.
+    "AnimatorRuntime.fields.StateMovingClip",
+    "SpringBoneRuntime.fields",
+    "SpringBoneRuntime.description",
+    "WeatherRuntime.fields.Following.schema.description",
+    # C++ prints the number of 32 bits with all its digits.
+    "NavigationAgent.fields.ArriveDistanceM.min",
+    "NavigationAgent.fields.ArriveDistanceM.schema.minimum",
 )
 
 
@@ -51,6 +59,9 @@ def same_text(text: str) -> str:
     text = text.split(" ASSERT Commands::")[0]
     # The generated components have no angle type.
     text = text.replace(" angle number", " float32 number")
+    # State between ticks that the Rust code keeps in another form.
+    text = re.sub(r'"StateMovingClip":-?\d+,', "", text)
+    text = re.sub(r'"SpringBoneRuntime":\{[^{}]*\}', '"SpringBoneRuntime":{}', text)
     # The two engines hold other objects of their own.
     text = re.sub(r'"ResourceCount":\d+,|"Subsystem":"[^"]*",', "", text)
     text = re.sub(r"\(known: ([^)]*)\)", lambda known: " ".join(sorted(known[1].split(", "))), text)

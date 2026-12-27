@@ -26,4 +26,5 @@
 *.otf binary
 *.wav binary
 *.ogg binary
+*.ivf binary
 *.filters binary

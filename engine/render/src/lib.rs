@@ -27,6 +27,7 @@ mod particle_slots;
 mod pass_set;
 mod passes;
 mod post_process;
+pub mod reflection_probes;
 mod renderer;
 pub mod scene;
 pub mod settings;
@@ -39,8 +40,9 @@ mod toon;
 mod transparent_order;
 mod ui_textures;
 mod uploads;
+mod wind;
 
 pub use cooking::cook_shaders;
 pub use passes::occlusion_culling::OcclusionCounts;
-pub use renderer::{Picture, Renderer};
+pub use renderer::{FrameCounts, Picture, Renderer};
 pub use ui_textures::SCENE_PICTURE;

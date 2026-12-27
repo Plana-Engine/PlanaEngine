@@ -87,6 +87,12 @@ impl Runtime {
         if self.is_minimized() {
             std::thread::sleep(Duration::from_millis(8));
         }
+        let has_focus = self.platform.has_window_focus();
+        if has_focus && !std::mem::replace(&mut self.had_focus, has_focus) {
+            // A person who plugs headphones in comes back to the window after that.
+            self.open_speaker_again();
+        }
+        self.had_focus = has_focus;
         self.world.apply_commands();
         self.end_preview_before_play();
         let mut input = self.read_frame_input(&devices);
@@ -104,8 +110,11 @@ impl Runtime {
             scene_started: self.simulation.started,
         });
         self.put_input_into_drawn_camera(&input, ticks.alpha);
-        self.request_drawn_frame(span);
-        self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
+        // The first tick poses the characters and spawns what the scene file does not hold: the player's character.
+        if self.simulation.ticked_since_load {
+            self.request_drawn_frame(span);
+            self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
+        }
         self.update_ui(span.sec);
         self.draw_frame()?;
 
@@ -149,7 +158,10 @@ impl Runtime {
                 }
             }
             None => FrameSpan {
-                sec: self.pace.pacer.advance(measured.as_secs_f64()),
+                sec: self
+                    .pace
+                    .pacer
+                    .advance(measured.as_secs_f64() * self.speaker_pace()),
                 deterministic: false,
             },
         }

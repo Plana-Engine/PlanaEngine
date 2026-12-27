@@ -36,7 +36,7 @@ pub struct Gpu {
     pub queue: wgpu::Queue,
     pub adapter: wgpu::AdapterInfo,
     pub ray_tracing: RayTracing,
-    pub(crate) samplers: Samplers,
+    pub(crate) samplers: Mutex<Samplers>,
     pub(crate) fallbacks: Fallbacks,
     shaders: ShaderSource,
     modules: Mutex<HashMap<ShaderName, Arc<ShaderModule>>>,
@@ -123,6 +123,13 @@ impl Gpu {
     /// The graphics card works on one frame while the CPU prepares the next.
     pub const FRAMES_IN_FLIGHT: usize = 2;
 
+    /// How sharp the textures of materials stay on slanted surfaces, from 1 to 16. Returns whether it changed, as
+    /// groups that were bound before keep the value they have.
+    pub fn set_material_anisotropy(&self, anisotropy: u16) -> bool {
+        let mut samplers = self.samplers.lock().unwrap_or_else(PoisonError::into_inner);
+        samplers.set_material_anisotropy(&self.device, anisotropy)
+    }
+
     /// Without a window.
     pub fn open(config: GpuConfig) -> Result<Self> {
         let instance = open_vulkan(config.validation);
@@ -186,7 +193,7 @@ impl Gpu {
             .pipeline_cache_file
             .and_then(|file| PipelineCacheFile::open(&device, file));
         Ok(Self {
-            samplers: Samplers::new(&device),
+            samplers: Mutex::new(Samplers::new(&device)),
             fallbacks: Fallbacks::new(&device),
             ray_tracing: if features.contains(Features::EXPERIMENTAL_RAY_QUERY) {
                 RayTracing::Supported

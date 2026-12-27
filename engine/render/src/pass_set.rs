@@ -20,6 +20,8 @@ use crate::passes::precipitation::Precipitation;
 use crate::passes::present::Present;
 use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
+use crate::passes::rect_light_visibility::RectLightVisibility;
+use crate::passes::reflection_probes::ReflectionProbes;
 use crate::passes::screen_occlusion::ScreenOcclusion;
 use crate::passes::screen_reflections::ScreenReflections;
 use crate::passes::selection_outline::SelectionOutline;
@@ -38,6 +40,7 @@ use crate::toon::ToonImages;
 pub struct RayPasses {
     pub scene: SceneRays,
     pub sun_visibility: SunVisibility,
+    pub rect_light_visibility: RectLightVisibility,
     pub probe_gi: ProbeGi,
 }
 
@@ -46,6 +49,7 @@ impl RayPasses {
         Ok(Self {
             scene: SceneRays::new(gpu)?,
             sun_visibility: SunVisibility::new(gpu)?,
+            rect_light_visibility: RectLightVisibility::new(gpu)?,
             probe_gi: ProbeGi::new(gpu)?,
         })
     }
@@ -66,6 +70,7 @@ pub struct WorldPasses {
     pub rays: Option<RayPasses>,
     pub occlusion: ScreenOcclusion,
     pub reflections: ScreenReflections,
+    pub reflection_probes: ReflectionProbes,
     pub fog: Fog,
     pub particles: Particles,
     pub particle_refraction: ParticleRefraction,
@@ -90,6 +95,7 @@ impl WorldPasses {
             let rays = scope.spawn(move || traces_rays.then(|| RayPasses::new(gpu)).transpose());
             let occlusion = scope.spawn(move || ScreenOcclusion::new(gpu));
             let reflections = scope.spawn(move || ScreenReflections::new(gpu));
+            let reflection_probes = scope.spawn(move || ReflectionProbes::new(gpu));
             let fog = scope.spawn(move || Fog::new(gpu));
             let particles = scope.spawn(move || Particles::new(gpu));
             let particle_refraction = scope.spawn(move || ParticleRefraction::new(gpu));
@@ -109,6 +115,7 @@ impl WorldPasses {
                 rays: finish(rays)?,
                 occlusion: finish(occlusion)?,
                 reflections: finish(reflections)?,
+                reflection_probes: finish(reflection_probes)?,
                 fog: finish(fog)?,
                 particles: finish(particles)?,
                 particle_refraction: finish(particle_refraction)?,

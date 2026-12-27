@@ -1,5 +1,5 @@
-"""Builds cpp/oracle.cpp against a checkout of the C++ engine that is configured as headless-debug; with --pose,
-cpp/pose.cpp and cpp/animation.cpp; with --modules, cpp/modules.cpp; with --speed, --pictures, --ticks or --audio,
+"""Builds cpp/oracle.cpp against a checkout of the C++ engine that is configured as headless-debug; with --levels,
+cpp/levels.cpp; with --pose, cpp/pose.cpp and cpp/animation.cpp; with --modules, cpp/modules.cpp; with --speed, --pictures, --ticks or --audio,
 cpp/speed.cpp, cpp/pictures.cpp, cpp/ticks.cpp or cpp/audio.cpp against one that is configured as headless-release."""
 
 import argparse
@@ -89,6 +89,7 @@ def main() -> None:
     arguments.add_argument("--pose", action="store_true")
     arguments.add_argument("--modules", action="store_true")
     arguments.add_argument("--pictures", action="store_true")
+    arguments.add_argument("--levels", action="store_true")
     arguments.add_argument("--ticks", action="store_true")
     arguments.add_argument("--audio", action="store_true")
     options = arguments.parse_args()
@@ -122,7 +123,9 @@ def main() -> None:
         modules = ("audio", "asset", "platform", "core")
         build_small(engine, out, "audio", "headless-release", "audio/src/AudioEngine.cpp", modules)
         return
-    if options.ticks:
+    if options.levels:
+        build_with_games(engine, engine / "build/headless-debug", out, "levels")
+    elif options.ticks:
         build_with_games(engine, engine / "build/headless-release", out, "ticks")
     else:
         build_with_games(engine, engine / "build/headless-debug", out, "oracle")

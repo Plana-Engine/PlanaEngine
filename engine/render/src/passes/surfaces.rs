@@ -362,8 +362,20 @@ impl Surfaces {
             draws.draw_kinds(&mut pass, shared, &constants, draws.moments(), |_| edges);
         }
 
-        shared.set_for_drawing(&mut pass, &self.sky);
-        let constants = SkyboxPushConstants { shows_sun_disc: 1 };
+        self.draw_sky(&mut pass, shared, true);
+    }
+
+    /// Behind the surfaces that are already in the pass.
+    pub fn draw_sky(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        shared: &SharedGroups,
+        shows_sun_disc: bool,
+    ) {
+        shared.set_for_drawing(pass, &self.sky);
+        let constants = SkyboxPushConstants {
+            shows_sun_disc: u32::from(shows_sun_disc),
+        };
         pass.set_immediates(0, bytemuck::bytes_of(&constants));
         pass.draw(0..3, 0..1);
     }

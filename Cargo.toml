@@ -7,6 +7,7 @@ members = [
     "engine/audio",
     "engine/core",
     "engine/core/derive",
+    "engine/engine_library",
     "engine/gameplay",
     "engine/landscape",
     "engine/navigation",
@@ -19,6 +20,7 @@ members = [
     "engine/rhi",
     "engine/runtime",
     "engine/ui",
+    "engine/video",
     "engine/water",
     "engine/weather",
     "engine/world",
@@ -45,6 +47,7 @@ plana_audio = { path = "engine/audio" }
 plana_core = { path = "engine/core" }
 plana_cooker = { path = "tools/cooker" }
 plana_derive = { path = "engine/core/derive" }
+plana_engine_library = { path = "engine/engine_library" }
 plana_gameplay = { path = "engine/gameplay" }
 plana_landscape = { path = "engine/landscape" }
 plana_navigation = { path = "engine/navigation" }
@@ -58,11 +61,13 @@ plana_rhi = { path = "engine/rhi" }
 plana_render_extract = { path = "engine/render_extract" }
 plana_runtime = { path = "engine/runtime" }
 plana_ui = { path = "engine/ui" }
+plana_video = { path = "engine/video" }
 plana_water = { path = "engine/water" }
 plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }
 
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
+libloading = "0.8"
 log = "0.4"
 memchr = "2"
 rayon = "1"

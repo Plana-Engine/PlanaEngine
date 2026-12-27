@@ -18,6 +18,7 @@ use plana_runtime::shader_cooking::cook_shaders;
 use plana_world::components::{Camera, MaterialOverride, Mesh, Transform};
 
 use crate::arena::{ArenaGame, Disk, Play};
+use crate::ui_videos::{VIDEO, disk_with_video, intro};
 
 const SIZE: (u32, u32) = (320, 180);
 
@@ -52,7 +53,7 @@ fn open_with(
     let runtime = Runtime::new(config, Some(Box::new(ArenaGame)))
         .inspect_err(|error| println!("SKIP: {error}"))
         .ok()?;
-    let mut play = Play::of(runtime, disk);
+    let mut play = Play::running(runtime, disk);
     let camera = play.world.spawn("Eye");
     play.world.insert(camera, at(0.0, 1.0, 5.0));
     play.world.insert(camera, Camera::default());
@@ -188,6 +189,26 @@ fn the_screens_of_the_game_lie_over_the_picture_of_its_camera_alone() {
     assert_eq!(is_changed(&with_hud), [true, false]);
     let from_there = play.draw_settled_picture_from(&at(0.0, 1.0, 5.0)).unwrap();
     assert_eq!(is_changed(&from_there), [false, false]);
+}
+
+#[test]
+fn a_video_of_the_ui_is_drawn_with_the_picture_that_belongs_to_its_sound() {
+    let (disk, game) = disk_with_video(&intro(VIDEO, false, ""));
+    let play = open_with(disk, PlatformMode::Headless, |config| {
+        config.asset_manifests = game.asset_manifests;
+        config.ui.screen = game.ui.screen;
+    });
+    let Some(mut play) = play else {
+        return;
+    };
+    let mut color_after = |frames| {
+        play.frames(frames);
+        color(&play.draw_picture(true).unwrap(), 0.08, 0.08)
+    };
+    let [red, _, blue] = color_after(2);
+    assert!(red > 200 && blue < 50, "red {red}, blue {blue}");
+    let [red, _, blue] = color_after(40);
+    assert!(red < 50 && blue > 200, "red {red}, blue {blue}");
 }
 
 #[test]

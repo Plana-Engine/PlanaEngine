@@ -18,6 +18,7 @@ use plana_core::string_id::StringId;
 use plana_gameplay::game_state::{GamePauseRequest, GameStateChangeRequest};
 use plana_platform::files::Files;
 use plana_platform::input_actions::ResolvedInputActions;
+use plana_runtime::sequences::{SequenceService, TrackSpan};
 use plana_world::components::{
     Camera, DirectionalLight, DirectionalLightRuntime, Mesh, Projection, SequenceFinishedMessage,
     SequencePlayRequest, SequencePlayer, SequencePlayerRuntime, Transform,
@@ -26,6 +27,7 @@ use plana_world::entity::EntityId;
 use plana_world::world_systems::choose_active_camera;
 
 use crate::arena::{ARENA, ArenaGame, Pause, Play, Round, write_text};
+use crate::sounds::{is_on, number, only_stream, streams, write_tone};
 
 const STAGE: &str = "game://sequences/stage.sequence.json";
 const CLIP: &str = "engine://test_sequence/stage_clip";
@@ -317,6 +319,103 @@ fn a_paused_game_holds_its_sequence() {
     stage.world.send_request(GamePauseRequest::resume());
     stage.frames(4);
     assert!(stage.run().time_sec > held_sec);
+}
+
+const MUSIC_SEC: f32 = 6.0;
+
+/// The stage with music that is longer than its clip.
+fn stage_with_music(offset_sec: f32) -> Stage {
+    let music = format!(
+        r#", {{"Type": "Audio", "Sound": "game://sounds/music.wav", "OffsetSec": {offset_sec}}}"#
+    );
+    let stage = Stage::with(&stage_sequence(&music), true, 4.0);
+    write_tone(&stage, "game/sounds/music.wav", MUSIC_SEC);
+    stage
+}
+fn cursor(stage: &Stage) -> f32 {
+    number(&only_stream(stage), "CursorFrames")
+}
+fn hears_music(stage: &Stage) -> bool {
+    is_on(&only_stream(stage), "Playing")
+}
+
+#[test]
+fn a_seek_that_pauses_also_pauses_the_music() {
+    let mut stage = stage_with_music(0.0);
+    stage.frames(30);
+    assert!(stage.run().audio_ready && hears_music(&stage));
+    stage.send(Some(0.0), true);
+    stage.frames(1);
+    assert!(!hears_music(&stage));
+    let held = cursor(&stage);
+    stage.frames(30);
+    assert!(!hears_music(&stage));
+    assert_eq!((cursor(&stage), stage.run().time_sec), (held, 0.0));
+    stage.send(Some(0.0), false);
+    stage.frames(1);
+    assert!(hears_music(&stage));
+}
+
+#[test]
+fn a_paused_game_holds_the_music_and_plays_it_on_in_time() {
+    let mut stage = stage_with_music(0.0);
+    stage
+        .world
+        .send_request(GameStateChangeRequest::to(Round::First));
+    stage.frames(10);
+    stage.world.send_request(GamePauseRequest::to(Pause::Menu));
+    stage.frames(2);
+    assert!(!hears_music(&stage));
+    let held = cursor(&stage);
+    stage.frames(10);
+    assert_eq!(cursor(&stage), held);
+    stage.world.send_request(GamePauseRequest::resume());
+    stage.frames(4);
+    assert!(hears_music(&stage));
+    let music_sec = cursor(&stage) / 48_000.0;
+    assert!(is_near(music_sec, stage.run().time_sec, 1.0e-3));
+}
+
+#[test]
+fn music_with_an_offset_below_0_starts_that_much_later() {
+    let mut stage = stage_with_music(-0.5);
+    stage.frames(1);
+    assert!(stage.run().audio_ready);
+    assert_eq!(stage.run().duration_sec, MUSIC_SEC + 0.5);
+    stage.frames(30);
+    assert_eq!((stage.run().time_sec, cursor(&stage)), (0.5, 0.0));
+    stage.frames(1);
+    assert_eq!(cursor(&stage), 800.0);
+    stage.send(Some(0.25), false);
+    stage.frames(16);
+    assert_eq!(cursor(&stage), 0.0);
+    stage.frames(1);
+    assert_eq!(cursor(&stage), 800.0);
+
+    let sequences = stage.world.service::<SequenceService>().unwrap();
+    let music = &sequences.describe(stage.player).unwrap().tracks[2];
+    let span = TrackSpan {
+        start_sec: 0.5,
+        end_sec: f64::from(MUSIC_SEC) + 0.5,
+        label: "music.wav".to_owned(),
+    };
+    assert_eq!(music.spans, [span]);
+}
+
+#[test]
+fn music_ends_with_the_player_and_one_that_does_not_load_is_not_ready() {
+    let mut stage = stage_with_music(0.0);
+    stage.frames(5);
+    let player = stage.player;
+    stage.world.despawn(player);
+    stage.frames(1);
+    assert_eq!(streams(&stage), []);
+
+    let missing = r#", {"Type": "Audio", "Sound": "game://sounds/missing.wav"}"#;
+    let mut stage = Stage::with(&stage_sequence(missing), true, 4.0);
+    stage.frames(5);
+    assert!(stage.run().playing && !stage.run().audio_ready);
+    assert_eq!(stage.run().duration_sec, 4.0);
 }
 
 #[test]

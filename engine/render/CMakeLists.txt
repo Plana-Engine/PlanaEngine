@@ -13,8 +13,6 @@ add_library(plana_render STATIC
     src/LocalShadowAtlas.cpp
     src/MeshLod.cpp
     src/ProceduralGeometry.cpp
-    src/ProbeGiPlan.cpp
-    src/ReflectionProbePlan.cpp
     src/RenderGraph.cpp
     src/Renderer.cpp
     src/RendererCulling.cpp
@@ -36,16 +34,10 @@ add_library(plana_render STATIC
     src/RendererPipelinesScene.cpp
     src/RendererPipelinesSurfaces.cpp
     src/RendererPostProcess.cpp
-    src/RendererProbeGi.cpp
-    src/RendererRayScene.cpp
-    src/RendererReflectionProbes.cpp
     src/RendererResources.cpp
     src/RendererScene.cpp
-    src/RendererScreenReflections.cpp
     src/RendererSea.cpp
     src/RendererShadows.cpp
-    src/RendererRectLightVisibility.cpp
-    src/RendererSunVisibility.cpp
     src/RendererSurfaces.cpp
     src/RendererVolumetrics.cpp
     src/RendererWaterRipples.cpp

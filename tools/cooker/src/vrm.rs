@@ -15,6 +15,7 @@ use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{Mat4, Vec3, extract_rotation, lerp};
 use plana_core::reader::{JsonObjectReader, read_object_allowing_unknown};
+use plana_core::srgb;
 
 #[derive(Clone, Debug)]
 pub struct MaterialHint {
@@ -320,7 +321,7 @@ fn read_vrm0_material(material: &JsonObjectReader) -> Result<Option<MaterialHint
     material.object("vectorProperties", |vector| {
         let shade: Vec<f32> = vector.get_or_default("_ShadeColor")?;
         // VRM 0.x MToon colors are authored in sRGB (gamma) space.
-        let to_linear = |value: f32| value.clamp(0.0, 1.0).powf(2.2);
+        let to_linear = |value: f32| srgb::to_linear(value.clamp(0.0, 1.0));
         if let [r, g, b, ..] = shade[..] {
             hint.shade_color = Some(Vec3::new(to_linear(r), to_linear(g), to_linear(b)));
         }
@@ -514,16 +515,19 @@ fn map_explicit_bones(
     }
 }
 
+pub fn find_bound_mesh(bind: &RawMorphBind, node_to_mesh: &[Option<usize>]) -> Option<usize> {
+    match bind.owner {
+        MorphOwner::Mesh(mesh) => Some(mesh),
+        MorphOwner::Node(node) => *node_to_mesh.get(node)?,
+    }
+}
+
 fn cook_morph_bind(
     raw: &RawMorphBind,
     meshes: &[CookedGltfMesh],
     node_to_mesh: &[Option<usize>],
 ) -> Option<MorphBind> {
-    let mesh_index = match raw.owner {
-        MorphOwner::Mesh(mesh) => mesh,
-        MorphOwner::Node(node) => (*node_to_mesh.get(node)?)?,
-    };
-    let mesh = meshes.get(mesh_index)?;
+    let mesh = meshes.get(find_bound_mesh(raw, node_to_mesh)?)?;
     let mesh_path = mesh.logical_path.clone()?;
     let morph_name = if mesh.morph_names.is_empty() {
         String::new()
