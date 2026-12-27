@@ -100,7 +100,8 @@ fn grey(value: f32, alpha: f32) -> Vec4 {
 /// One step for each frame, in which every emitter spawns this many particles.
 fn emit(scene: &mut RenderScene, frame: u32, emitters: Vec<(ParticleEmitter, u32)>) {
     scene.elapsed_sec = STEP_SEC * frame as f32;
-    scene.particle_frame = u64::from(frame);
+    // Not 0, as the scene of the test before may have, whose frame this would be again.
+    scene.particle_frame = u64::from(frame) + 1;
     let spawns = emitters.iter().map(|(emitter, count)| ParticleSpawn {
         emitter_key: emitter.key,
         count: *count,
