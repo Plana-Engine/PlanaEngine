@@ -149,7 +149,7 @@ impl Runtime {
             latest_tick: self.simulation.tick,
             scene_started: self.simulation.started,
         });
-        frame.holds_picture = self.holds_picture(span);
+        frame.holds_picture = self.holds_picture(span)?;
         if !frame.holds_picture {
             self.close_loading_screen();
             self.put_input_into_drawn_camera(&input, span, ticks.alpha);

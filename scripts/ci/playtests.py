@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Plays every sample game's AI playtests (games/<game>/content/playtests/*.playtest.json) and leaves a report.
 
-    python3 scripts/ci/playtests.py --bin build/headless-release/bin --output scratch/playtests [--runs 3]
+    python3 scripts/ci/playtests.py --output scratch/playtests [--runs 3]
 
-For each scenario: runs `plana_<game> --rpc playtest_run` headless (with `runs > 1` for back-to-back soak runs in one
-process), saves its input as a replay (replay_save) and the report (including frame_budget and soak stability) as
+For each scenario: runs `plana --game <game> --rpc playtest_run` headless (with `runs > 1` for back-to-back soak runs in
+one process), saves its input as a replay (replay_save) and the report (including frame_budget and soak stability) as
 <output>/<game>/<scenario>/report.json. With --video-sec, replays the last seconds of that input into a short 640x360
 MP4 (--write-movie, then scripts/capture/encode_movie.py; needs ffmpeg), for passed and failed runs alike. Prints one
 line per scenario, appends a Markdown table to --summary (CI: $GITHUB_STEP_SUMMARY) and exits 1 when any scenario did
-not pass. The nightly CI run calls it; the runs need nothing but the built games.
+not pass. The nightly CI run calls it; the runs need nothing but `cargo build`.
 """
 
 import argparse
@@ -19,6 +19,9 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
+from built_program import find_built_program  # noqa: E402
+
 VIDEO_FRAME_RATE = 30
 VIDEO_SIZE = (640, 360)
 
@@ -123,17 +126,24 @@ def markdown(entries: list[dict]) -> str:
     return "\n".join(lines) + "\n\n"
 
 
-def run_game(executable: Path, arguments: list[str]) -> subprocess.CompletedProcess:
+def run_game(plana: Path, game: str, arguments: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [str(executable), *arguments], cwd=REPO_ROOT, capture_output=True, text=True, check=False, timeout=3600
+        [str(plana), "--game", game, *arguments],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        timeout=3600,
     )
 
 
-def make_video(executable: Path, folder: Path, replay: str, duration_sec: float) -> str:
+def make_video(plana: Path, game: str, folder: Path, replay: str, duration_sec: float) -> str:
     """Replays the last seconds of the run into <folder>/video.mp4; returns its name, or "" when it failed."""
     frames = folder / "frames"
     movie = run_game(
-        executable,
+        plana,
+        game,
         [
             "--capture-dir",
             str(folder),
@@ -172,10 +182,7 @@ def make_video(executable: Path, folder: Path, replay: str, duration_sec: float)
     return "video.mp4" if encoded.returncode == 0 else ""
 
 
-def play(binaries: Path, output: Path, game: str, scenario: str, runs: int, video_sec: float) -> dict:
-    executable = binaries / f"plana_{game}"
-    if not executable.exists() and executable.with_suffix(".exe").exists():
-        executable = executable.with_suffix(".exe")
+def play(plana: Path, output: Path, game: str, scenario: str, runs: int, video_sec: float) -> dict:
     folder = output / game / scenario
     folder.mkdir(parents=True, exist_ok=True)
     replay = f"capture/{scenario}.replay.json"
@@ -183,7 +190,8 @@ def play(binaries: Path, output: Path, game: str, scenario: str, runs: int, vide
     if runs > 1:
         params["Runs"] = runs
     completed = run_game(
-        executable,
+        plana,
+        game,
         [
             "--capture-dir",
             str(folder),
@@ -198,13 +206,13 @@ def play(binaries: Path, output: Path, game: str, scenario: str, runs: int, vide
     (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     video = ""
     if video_sec > 0 and (folder / f"{scenario}.replay.json").exists():
-        video = make_video(executable, folder, replay, video_sec)
+        video = make_video(plana, game, folder, replay, video_sec)
     return row(game, scenario, report, video, runs)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--bin", type=Path, required=True, help="folder of the built plana_<game> executables")
+    parser.add_argument("--plana", type=Path, help="the program to run (default: the newest that cargo built)")
     parser.add_argument("--output", type=Path, required=True, help="reports, replays and videos go here")
     parser.add_argument(
         "--runs",
@@ -219,12 +227,16 @@ def main() -> int:
         print("--runs must be at least 1", file=sys.stderr)
         return 2
 
+    plana, why_not = (args.plana, None) if args.plana else find_built_program()
+    if plana is None:
+        print(why_not, file=sys.stderr)
+        return 1
     scenarios = find_scenarios(REPO_ROOT / "games")
     if not scenarios:
         print("no games/*/content/playtests/*.playtest.json found", file=sys.stderr)
         return 1
     entries = [
-        play(args.bin.resolve(), args.output.resolve(), game, name, args.runs, args.video_sec)
+        play(Path(plana).resolve(), args.output.resolve(), game, name, args.runs, args.video_sec)
         for game, name in scenarios
     ]
     for entry in entries:

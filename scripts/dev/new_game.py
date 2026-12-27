@@ -108,7 +108,9 @@ def main() -> int:
     except ValueError as error:
         print(f"new_game.py: {error}", file=sys.stderr)
         return 1
-    print(f"created {target.relative_to(REPO_ROOT).as_posix()}; play it: cargo build, then plana --game {arguments.name}")
+    print(
+        f"created {target.relative_to(REPO_ROOT).as_posix()}; play it: cargo build, then plana --game {arguments.name}"
+    )
     return 0
 
 

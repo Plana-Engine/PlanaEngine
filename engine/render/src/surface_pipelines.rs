@@ -156,8 +156,7 @@ impl SidedPipelines {
                 ..recipe.clone()
             })
         };
-        let (one_sided, two_sided) = rayon::join(|| pipeline(Some(Face::Back)), || pipeline(None));
-        Ok(Self([one_sided?, two_sided?]))
+        Ok(Self([pipeline(Some(Face::Back))?, pipeline(None)?]))
     }
 
     pub fn get(&self, is_double_sided: bool) -> &RenderPipeline {

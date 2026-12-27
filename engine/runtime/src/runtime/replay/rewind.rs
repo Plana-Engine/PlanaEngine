@@ -6,6 +6,7 @@ use log::{info, warn};
 use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
+use plana_render_extract::ParticleInstances;
 use plana_world::prefab::authoring::apply_instance_edits;
 use plana_world::scene::edits::SceneEditSet;
 use plana_world::scene::{apply_world_difference, load_scene_with};
@@ -36,6 +37,9 @@ impl Runtime {
         if !recording.keyframes.is_due(time_sec) {
             return;
         }
+        let effects = self.world.resource::<ParticleInstances>();
+        let particle_lifetime_sec =
+            effects.map_or(0.0, |effects| effects.longest_lifetime_sec().into());
         match self.world.capture_snapshot() {
             Ok(world) => recording.keyframes.add(Keyframe {
                 recorded_ticks: recording.play.ticks.tick_count(),
@@ -45,6 +49,7 @@ impl Runtime {
                 local_players: self.local_players,
                 world,
                 open_screens: self.ui.copy_open_screens(),
+                particles_gone_at_sec: time_sec + particle_lifetime_sec,
             }),
             Err(error) => warn!(
                 "No point to rewind to at {time_sec:.1} s: {}",
@@ -155,14 +160,17 @@ impl Runtime {
         })
     }
 
-    /// Restores the last keyframe before the tick, and the recording as it was then.
+    /// Restores the last keyframe before the tick that fits, and the recording as it was then.
     fn restore_keyframe_before(&mut self, end_tick: u64) -> Option<Rc<Keyframe>> {
         let rewind = self.rewind.as_ref()?;
-        let is_before = |keyframe: &Rc<Keyframe>| keyframe.recorded_ticks <= end_tick;
-        let count = rewind.keyframes.kept.partition_point(is_before);
+        let end_sec = rewind.recorded.ticks.time_sec(end_tick);
+        let is_usable = |keyframe: &Rc<Keyframe>| {
+            keyframe.recorded_ticks <= end_tick && keyframe.particles_gone_at_sec <= end_sec
+        };
+        let index = rewind.keyframes.kept.iter().rposition(is_usable)?;
         let mut keyframes = rewind.keyframes.clone();
-        keyframes.kept.truncate(count);
-        let from = keyframes.kept.last()?.clone();
+        keyframes.kept.truncate(index + 1);
+        let from = keyframes.kept[index].clone();
         let mut play = PlayRecording::clone(&rewind.recorded);
         if let Err(error) = self.restore_keyframe(&from) {
             let problem = error.message;

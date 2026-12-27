@@ -318,9 +318,9 @@ impl Platform {
             None => self.config.window.headless_safe_area,
         }
     }
-    /// For the renderer to draw into.
+    /// For the renderer to draw into. `None` also for a window that no screen shows.
     pub fn drawable_window(&self) -> Option<DrawableWindow> {
-        self.window.as_deref().map(Window::drawable)
+        self.window.as_deref().and_then(Window::drawable)
     }
     /// In lower case, such as "ko-kr", the most wanted first; none without a window.
     pub fn preferred_languages(&self) -> Vec<String> {

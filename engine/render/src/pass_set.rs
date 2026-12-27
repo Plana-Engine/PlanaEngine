@@ -72,9 +72,9 @@ pub struct WorldPasses {
     pub rays: Option<RayPasses>,
     pub occlusion: ScreenOcclusion,
     pub reflections: ScreenReflections,
+    pub reflection_probes: ReflectionProbes,
     pub sea: Sea,
     pub water_ripples: WaterRipples,
-    pub reflection_probes: ReflectionProbes,
     pub fog: Fog,
     pub particles: Particles,
     pub particle_refraction: ParticleRefraction,
@@ -99,9 +99,9 @@ impl WorldPasses {
             let rays = scope.spawn(move || traces_rays.then(|| RayPasses::new(gpu)).transpose());
             let occlusion = scope.spawn(move || ScreenOcclusion::new(gpu));
             let reflections = scope.spawn(move || ScreenReflections::new(gpu));
+            let reflection_probes = scope.spawn(move || ReflectionProbes::new(gpu));
             let sea = scope.spawn(move || Sea::new(gpu));
             let water_ripples = scope.spawn(move || WaterRipples::new(gpu));
-            let reflection_probes = scope.spawn(move || ReflectionProbes::new(gpu));
             let fog = scope.spawn(move || Fog::new(gpu));
             let particles = scope.spawn(move || Particles::new(gpu));
             let particle_refraction = scope.spawn(move || ParticleRefraction::new(gpu));
@@ -121,9 +121,9 @@ impl WorldPasses {
                 rays: finish(rays)?,
                 occlusion: finish(occlusion)?,
                 reflections: finish(reflections)?,
+                reflection_probes: finish(reflection_probes)?,
                 sea: finish(sea)?,
                 water_ripples: finish(water_ripples)?,
-                reflection_probes: finish(reflection_probes)?,
                 fog: finish(fog)?,
                 particles: finish(particles)?,
                 particle_refraction: finish(particle_refraction)?,

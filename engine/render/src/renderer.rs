@@ -5,6 +5,8 @@ use plana_asset::asset_manager::AssetManager;
 use plana_asset::texture::Texture;
 use plana_core::engine_assets::CLOUD_TOWERS_TEXTURE;
 use plana_core::error::Result;
+use plana_core::json::Json;
+use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_core::ui_draw::UiDrawList;
 use plana_platform::files::Files;
@@ -1037,6 +1039,48 @@ impl Renderer {
         Ok(())
     }
 
+    /// Brings what the scene shows to the GPU, a limited amount in each call. Returns whether all of it is there, so
+    /// that the first picture of the scene leaves nothing out.
+    pub fn prepare_assets(&mut self, scene: &RenderScene, manager: &AssetManager) -> Result<bool> {
+        let files = manager.files().as_ref();
+        if self.passes.update(&self.gpu, files)? {
+            self.start_anew();
+        }
+        let gpu = &self.gpu;
+        let Some(world) = &mut self.passes.world else {
+            return Ok(false);
+        };
+        let camera = scene.camera;
+        self.assets.begin_frame(&scene.material_overrides);
+        let mut slots = SlotFinder {
+            assets: &mut self.assets,
+            gpu,
+            manager,
+        };
+        LocalLights::of_scene(scene, &camera, None, &mut slots);
+        Decals::of_scene(scene, &camera, &mut slots);
+        let source = InstanceSource {
+            gpu,
+            scene,
+            camera,
+            previous_camera: camera.world_origin,
+            picture_height: self.targets.size.1,
+            sight: Sight {
+                camera: Frustum::new(&camera.camera_relative_view_projection()),
+                to_sun: safe_normalize(scene.direction_to_sun, Vec3::UP),
+                lights_with_shadows: Vec::new(),
+                reaches_everything: true,
+            },
+            manager,
+        };
+        let instances = Instances::new(&source, &mut self.assets);
+        let mode = scene.post_process.visualization_mode;
+        self.waits_for_surface_code = !world
+            .surfaces
+            .prepare(gpu, files, &instances, mode, false)?;
+        Ok(!self.has_assets_left())
+    }
+
     /// The last frame left something out that is still loading, or that has to wait for a later frame.
     pub fn has_assets_left(&self) -> bool {
         let is_ready = self.passes.world.is_some() && !self.waits_for_surface_code;
@@ -1147,6 +1191,27 @@ impl Renderer {
         world.map_or_else(ReflectionProbeCounts::default, |world| {
             world.reflection_probes.counts()
         })
+    }
+
+    pub fn gpu(&self) -> &Gpu {
+        &self.gpu
+    }
+
+    /// The last frame.
+    pub fn inspect(&self) -> Json {
+        let (counts, probes) = (self.frame_counts, self.reflection_probe_counts());
+        let particles = self.live_particle_counts();
+        json_object! {
+            "Instances": counts.instances,
+            "MeshCopies": counts.mesh_copies,
+            "DeformedVertices": counts.deformed_vertices,
+            "BuiltRayMeshes": counts.built_ray_meshes,
+            "ReflectionProbes": json_object! {
+                "InUse": probes.in_use, "Captures": probes.captures,
+            },
+            "LiveParticles": particles.map(|counts| counts.values().sum::<u32>()),
+            "AssetsLeft": self.has_assets_left(),
+        }
     }
 
     /// How many particles of each emitter were alive a few frames ago, by the key of the emitter.

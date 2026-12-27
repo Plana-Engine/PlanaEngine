@@ -158,6 +158,18 @@ impl Runtime {
         ran
     }
 
+    /// Whether the graphics card has all that the first picture of the scene shows.
+    pub(in crate::runtime) fn prepare_first_picture(&mut self) -> Result<bool> {
+        if self.graphics.is_none() || self.is_minimized() {
+            return Ok(true);
+        }
+        let scene = self.extract_now(false, HistoryUse::Ignore)?;
+        let Some(graphics) = &mut self.graphics else {
+            return Ok(true);
+        };
+        graphics.renderer.prepare_assets(&scene, &self.assets)
+    }
+
     /// What a picture taken now would show, for tools that look for something in it.
     pub fn picture_scene(&mut self) -> Result<RenderScene> {
         self.extract_now(false, HistoryUse::Read)

@@ -516,9 +516,6 @@ add_subdirectory(engine/rhi)
 add_subdirectory(engine/render)
 add_subdirectory(engine/gameplay)
 add_subdirectory(engine/runtime)
-if(NOT PLANA_SHIPPING)
-    add_subdirectory(tools/cli)
-endif()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyModuleDag.cmake")
 

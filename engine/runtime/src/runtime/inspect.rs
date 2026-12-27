@@ -8,15 +8,21 @@ use plana_gameplay::camera_rig::inspect_camera_rigs;
 use plana_gameplay::game_state::GameState;
 use plana_gameplay::player::PlayerInputs;
 use plana_physics::physics_world::PhysicsWorld;
+use plana_rhi::Gpu;
 use plana_world::entity::EntityId;
 
 use super::Runtime;
+use crate::sounds::inspect_sounds;
 
 type Inspect = fn(&Runtime) -> Json;
 
 const PARTS: &[(&str, Inspect)] = &[
     ("runtime", Runtime::inspect_run),
     ("world", |runtime| runtime.world.inspect()),
+    ("render", Runtime::inspect_renderer),
+    ("rhi", |runtime| {
+        runtime.gpu().map_or(Json::Null, Gpu::inspect)
+    }),
     ("platform", |runtime| runtime.platform.inspect()),
     ("vfs", |runtime| runtime.files.inspect()),
     ("watcher", |runtime| runtime.content.inspect_watcher()),
@@ -34,6 +40,7 @@ const PARTS: &[(&str, Inspect)] = &[
     ("camera_rig", |runtime| inspect_camera_rigs(&runtime.world)),
     ("game", Runtime::inspect_game),
     ("multiplayer", Runtime::inspect_multiplayer),
+    ("audio", |runtime| inspect_sounds(&runtime.world)),
     ("ui", |runtime| runtime.ui().inspect()),
     ("systems", |runtime| runtime.systems.inspect()),
 ];
