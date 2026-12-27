@@ -1,0 +1,183 @@
+//! The physics service: the bodies of a world and what a tick does with them.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use log::warn;
+use plana_asset::asset_manager::AssetManager;
+use plana_core::error::Result;
+use plana_core::math::{Vec3, WorldPosition};
+use plana_core::string_id::StringId;
+use plana_world::entity::EntityId;
+use plana_world::scheduler::Scheduler;
+use plana_world::world::{Entities, Service, World};
+use rapier3d_f64::prelude::{Collider, PhysicsWorld as RapierWorld};
+
+use crate::bodies::Simulation;
+use crate::components::{BodyMotionKind, CollisionMessage, PhysicsKey};
+use crate::contacts::ContactCollector;
+use crate::convert::{position_of, vec3_of, vector};
+use crate::layers::{LayerMask, Layers, PhysicsLayersParams};
+use crate::shapes::ShapeBuilder;
+
+/// Where a body is, as a box around it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BodyBounds {
+    pub center: WorldPosition,
+    pub half_extents_m: Vec3,
+    pub linear_velocity_mps: Vec3,
+}
+
+pub struct PhysicsWorld {
+    assets: Option<Arc<AssetManager>>,
+    layer_params: PhysicsLayersParams,
+    layers: Layers,
+    warned_meshes: BTreeSet<String>,
+    pub(crate) warned_moved_by_others: BTreeSet<EntityId>,
+    last_step: Duration,
+    pub(crate) simulation: Simulation,
+}
+
+impl Service for PhysicsWorld {
+    const SERVICE_NAME: &'static str = "PhysicsWorld";
+    type Key = PhysicsKey;
+    type Saved = Simulation;
+    fn capture(&self) -> Result<Simulation> {
+        Ok(self.simulation.clone())
+    }
+    fn restore(&mut self, saved: &Simulation) -> Result<()> {
+        self.simulation = saved.clone();
+        Ok(())
+    }
+}
+
+impl PhysicsWorld {
+    /// Without assets, colliders of meshes and terrains are boxes; builtin shapes work.
+    pub fn new(assets: Option<Arc<AssetManager>>) -> Self {
+        let layer_params = PhysicsLayersParams::default();
+        Self {
+            assets,
+            layers: Layers::new(&layer_params),
+            layer_params,
+            warned_meshes: BTreeSet::new(),
+            warned_moved_by_others: BTreeSet::new(),
+            last_step: Duration::ZERO,
+            simulation: Simulation::default(),
+        }
+    }
+
+    /// Registers the components, tunings, requests and messages, adds the service and its systems.
+    pub fn add_to(self, world: &mut World, scheduler: &mut Scheduler) {
+        crate::systems::register(world);
+        crate::systems::add(scheduler);
+        world.set_service(self);
+    }
+
+    /// Removes every body, as for a new scene.
+    pub fn reset(&mut self) {
+        self.simulation = Simulation::default();
+        self.warned_meshes.clear();
+        self.warned_moved_by_others.clear();
+    }
+
+    pub(crate) fn rapier(&self) -> &RapierWorld {
+        &self.simulation.rapier
+    }
+    pub(crate) fn layers(&self) -> &Layers {
+        &self.layers
+    }
+    pub(crate) fn follow_layers(&mut self, params: &PhysicsLayersParams) {
+        if self.layer_params != *params {
+            self.layer_params = params.clone();
+            self.layers = Layers::new(params);
+        }
+    }
+
+    /// The simulation, with what makes shapes for it.
+    pub(crate) fn parts(&mut self) -> (&mut Simulation, &Layers, ShapeBuilder<'_>) {
+        let shapes = ShapeBuilder {
+            assets: self.assets.as_deref(),
+            warned: &mut self.warned_meshes,
+        };
+        (&mut self.simulation, &self.layers, shapes)
+    }
+
+    pub(crate) fn advance(&mut self, delta_sec: f32, entities: &Entities) -> &[CollisionMessage] {
+        let start = Instant::now();
+        let simulation = &mut self.simulation;
+        simulation.rapier.integration_parameters.dt = delta_sec.into();
+        let contacts = ContactCollector::default();
+        simulation.rapier.step_with_events(&(), &contacts);
+        simulation.contacts = contacts.into_messages(entities);
+        simulation.steps += 1;
+        self.last_step = start.elapsed();
+        &self.simulation.contacts
+    }
+
+    /// The layers with these names, for a query. An unknown one is no layer and logged once.
+    pub fn layer_mask(&self, names: impl IntoIterator<Item = StringId>) -> LayerMask {
+        self.layers.mask_of(names)
+    }
+    /// The layers that hide from sight, muffle sound and carry feet.
+    pub fn wall_layers(&self) -> LayerMask {
+        self.layers.walls
+    }
+
+    pub(crate) fn collider_of(&self, entity: EntityId) -> Option<&Collider> {
+        let body = self.simulation.bodies.get(&entity)?;
+        self.rapier().colliders.get(body.collider)
+    }
+    pub(crate) fn standing_colliders(&self) -> impl Iterator<Item = &Collider> {
+        (self.simulation.bodies.values())
+            .filter(|body| body.motion() == BodyMotionKind::Static && !body.wanted.is_sensor)
+            .map(|body| &self.rapier().colliders[body.collider])
+    }
+    fn body_of(&self, entity: EntityId) -> Option<&rapier3d_f64::prelude::RigidBody> {
+        let body = self.simulation.bodies.get(&entity)?;
+        self.rapier().bodies.get(body.handle)
+    }
+
+    pub fn add_impulse(&mut self, entity: EntityId, impulse_ns: Vec3) {
+        let body = self.simulation.bodies.get(&entity);
+        let body = body.and_then(|body| self.simulation.rapier.bodies.get_mut(body.handle));
+        match body.filter(|body| body.is_dynamic()) {
+            Some(body) => body.apply_impulse(vector(impulse_ns), true),
+            None => warn!(
+                "An impulse on entity {entity:?} does nothing: it is neither a dynamic body nor an active ragdoll"
+            ),
+        }
+    }
+
+    /// Zero without a body.
+    pub fn linear_velocity(&self, entity: EntityId) -> Vec3 {
+        self.body_of(entity)
+            .map_or(Vec3::ZERO, |body| vec3_of(body.linvel()))
+    }
+    pub fn is_body_active(&self, entity: EntityId) -> bool {
+        self.body_of(entity)
+            .is_some_and(|body| !body.is_fixed() && !body.is_sleeping())
+    }
+
+    /// One for each limb of an active ragdoll, hips first; none for an entity without a body.
+    pub fn body_bounds(&self, entity: EntityId) -> Vec<BodyBounds> {
+        let collider = self.collider_of(entity);
+        (collider.into_iter())
+            .map(|collider| {
+                let bounds = collider.compute_aabb();
+                BodyBounds {
+                    center: position_of(bounds.center()),
+                    half_extents_m: vec3_of(bounds.half_extents()),
+                    linear_velocity_mps: self.linear_velocity(entity),
+                }
+            })
+            .collect()
+    }
+
+    pub fn total_body_count(&self) -> usize {
+        self.rapier().bodies.len()
+    }
+    pub fn active_body_count(&self) -> usize {
+        self.rapier().active_bodies().count()
+    }
+}
