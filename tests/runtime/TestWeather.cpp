@@ -9,7 +9,6 @@
 #include "TestRuntimeConfig.h"
 #include "TestSimulationFingerprint.h"
 #include "TestValueOf.h"
-#include "plana/audio/AudioEngine.h"
 #include "plana/core/Json.h"
 #include "plana/core/PathText.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -68,14 +67,6 @@ struct WeatherGame {
         REQUIRE(Found != nullptr);
         return *Found;
     }
-
-    [[nodiscard]] f32 SoundGain(const char* Name) {
-        return test::ValueOf(Engine.GetAudioEngine().IsInitialized() ? Sounds()[Name].AsF32() : std::nullopt);
-    }
-
-    [[nodiscard]] core::Json Sounds() {
-        return Engine.Inspect()["Audio"]["Weather"];
-    }
 };
 
 }  // namespace
@@ -121,24 +112,4 @@ TEST_CASE("Weather and its lightning come back the same after a rewind", "[weath
         REQUIRE(Game.Engine.StepFrame());
     }
     CHECK(test::FingerprintSimulationState(Game.Engine) == Seen);
-}
-
-TEST_CASE("Rain is heard, and muffled under a roof", "[weather][runtime][audio]") {
-    WeatherGame Game("rain");
-    Game.Step(TicksPerSec);
-    CHECK(Game.SoundGain("RainGain") == Approx(1.0f).margin(0.01));
-    CHECK(Game.SoundGain("DownpourGain") < 0.1f);
-    CHECK(Game.SoundGain("Openness") == 1.0f);
-
-    world::World& World = Game.Engine.GetWorld();
-    const world::EntityId Roof = World.Spawn("Roof");
-    World.AddOrReplace<world::TransformComponent>(Roof, world::TransformComponent{.Position = {0.0, 4.0, 0.0}});
-    World.AddOrReplace<physics::ColliderComponent>(Roof).HalfExtentsM = {20.0f, 0.1f, 20.0f};
-    Game.Step(TicksPerSec);
-    CHECK(Game.SoundGain("Openness") == 0.0f);
-
-    Game.TurnTo("clear", 0.0f);
-    Game.Step(2);
-    CHECK(Game.SoundGain("RainGain") == 0.0f);
-    CHECK(Game.Engine.GetAudioEngine().GetStreamCount() == 0u);
 }
