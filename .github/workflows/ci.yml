@@ -203,12 +203,14 @@ jobs:
       - *checkout
       - *toolchain
 
-      # nasm builds the AV1 decoder.
-      - name: Install nasm, ffmpeg and Vulkan on the CPU
+      # nasm builds the AV1 decoder. Without the X11 headers SDL is built without windows (cmake/SdlOnLinux.cmake), and
+      # the tests of windows skip themselves; xvfb is their screen.
+      - name: Install nasm, ffmpeg, Vulkan on the CPU and a screen
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           scripts/ci/apt_update.sh
-          sudo apt-get install -y --no-install-recommends nasm ffmpeg libvulkan1 mesa-vulkan-drivers
+          sudo apt-get install -y --no-install-recommends nasm ffmpeg libvulkan1 mesa-vulkan-drivers xvfb \
+            libx11-dev libxcursor-dev libxi-dev libxtst-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev
 
       # Built crates of others. Only main saves them: GitHub keeps 10 GB for the whole repository.
       - &cargo-cache
@@ -229,7 +231,7 @@ jobs:
 
       - name: Test
         if: env.TESTS == 'true' && env.COVERAGE != 'true'
-        run: scripts/ci/test.sh
+        run: xvfb-run --auto-servernum scripts/ci/test.sh
 
       - name: Install cargo-llvm-cov
         if: env.TESTS == 'true' && env.COVERAGE == 'true'
@@ -239,7 +241,7 @@ jobs:
 
       - name: Test and count the lines that run
         if: env.TESTS == 'true' && env.COVERAGE == 'true'
-        run: scripts/ci/test.sh --coverage
+        run: xvfb-run --auto-servernum scripts/ci/test.sh --coverage
 
       # AGENTS.md rule tests-with-every-change: fails in the merge queue when the tests run less than 80% of the lines
       # that a pull request changes. The nightly run reports the numbers of the whole engine.
