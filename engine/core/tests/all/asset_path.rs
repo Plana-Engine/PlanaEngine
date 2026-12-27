@@ -3,7 +3,7 @@ use plana_core::asset_path::{
     Texture, TexturePath, UiScreen, check_form,
 };
 use plana_core::json::Json;
-use plana_core::reader::JsonObjectReader;
+use plana_core::reader::{JsonObjectReader, read_object};
 use plana_core::reflect::{FieldFilter, FieldValue};
 
 use crate::{message, parse};
@@ -74,11 +74,10 @@ fn a_content_file_reads_its_paths_only_in_the_form_of_their_kind() {
     let file = parse(
         r#"{"Texture": "engine://particles/textures/smoke", "Clips": ["engine://a", "game://b"]}"#,
     );
-    let mut reader = JsonObjectReader::new(&file, "effect.particle.json");
-    let (mut texture, mut clips) = (TexturePath::default(), Vec::<AnimationClipPath>::new());
-    reader.read("Texture", &mut texture);
-    reader.read("Clips", &mut clips);
-    reader.finish().unwrap();
+    let read = |effect: &JsonObjectReader| -> plana_core::error::Result<(TexturePath, Vec<AnimationClipPath>)> {
+        Ok((effect.required("Texture")?, effect.required("Clips")?))
+    };
+    let (texture, clips) = read_object(&file, "effect.particle.json", read).unwrap();
     assert_eq!(texture.as_str(), "engine://particles/textures/smoke");
     assert_eq!(
         clips,
@@ -88,19 +87,20 @@ fn a_content_file_reads_its_paths_only_in_the_form_of_their_kind() {
         ]
     );
 
-    for text in [
-        r#"{"Texture": ""}"#,
-        r#"{"Texture": "particles/textures/smoke"}"#,
+    for (text, expected) in [
+        (r#"{"Texture": ""}"#, "effect.particle.json.Texture"),
+        (
+            r#"{"Texture": "particles/textures/smoke"}"#,
+            "effect.particle.json.Texture",
+        ),
+        (
+            r#"{"Texture": "engine://a", "Clips": ["engine://a", "b"]}"#,
+            "is not an animation clip path",
+        ),
     ] {
-        let bad = parse(text);
-        let mut reader = JsonObjectReader::new(&bad, "effect.particle.json");
-        reader.read("Texture", &mut texture);
-        assert!(message(reader.finish()).contains("effect.particle.json.Texture"));
+        let refused = message(read_object(&parse(text), "effect.particle.json", read));
+        assert!(refused.contains(expected), "{refused}");
     }
-    let bad = parse(r#"{"Clips": ["engine://a", "b"]}"#);
-    let mut reader = JsonObjectReader::new(&bad, "graph.animgraph.json");
-    reader.read("Clips", &mut clips);
-    assert!(message(reader.finish()).contains("is not an animation clip path"));
 }
 
 #[test]
