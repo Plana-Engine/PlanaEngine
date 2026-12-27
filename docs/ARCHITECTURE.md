@@ -275,7 +275,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **월드 스트리밍** (예정 Stage 10): 그리드 셀 단위 비동기 로드와 HLOD입니다.
   에셋을 미리 읽는 일은 씬 로딩의 `SceneAssets`를 씁니다.
 
-### 3.4 `plana::physics`, `plana::anim`, `plana::navigation`, `plana::ai` (C++ 기준)
+### 3.4 `plana::physics`, `plana::anim` (C++ 기준), `plana_navigation`, `plana_ai`
 - **물리**: 엔진은 컴포넌트와 요청만 받고, 장르 규칙(언제 래그돌이 되는가)은 게임에 있습니다.
   충돌 여부는 `ColliderComponent::Layer`와 `physics_layers.json`만 정하고, 센서와 `MotionKind`는 레이어를 바꾸지 않습니다.
   AI의 시야와 소리, 소리 차단, 카메라, 발 IK가 벽과 바닥으로 보는 레이어도 같은 파일의 `IsWall`이 정합니다.
@@ -288,7 +288,12 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   샘플·영상·테스트의 사람은 `ual_mannequin` 하나이고, 클립은 모두 표준 뼈대 `mpfb2_human`에 두어 리타깃합니다.
   쿠커가 이름으로 찾지 못한 뼈는 `<모델 파일>.cook.json`(예: `hero.glb.cook.json`)의 `HumanoidBones`에 적고, 나머지(T-pose, 키, 소켓)는 늘 쿠커가 계산합니다.
   리타깃은 관절 각도를 그대로 옮기므로, 쿠커가 옷까지 포함해 몸을 캡슐(`BodyShapes`)로 재 두고 손이 그 안에 들어가면 어깨를 돌려 빼냅니다.
-- **내비게이션**: NavMesh는 정적 콜라이더로 미리 구운 타일이고, 문 같은 동적 제한은 `NavigationObstacleComponent`로 따로 둡니다.
+
+`plana_navigation`과 `plana_ai`는 Rust로 옮겼습니다.
+- **내비게이션**: NavMesh는 정적 콜라이더로 미리 구운 타일이고, 문 같은 동적 제한은 `NavigationObstacle`로 따로 둡니다.
+  Recast와 Detour를 Rust로 옮긴 `navmesh-rs`를 씁니다(`rerecast`에는 길 찾기와 장애물이 없음).
+  첫 메시는 그 틱에 바로 굽고, `NavigationRebuildRequest`는 바뀐 타일만 뒤에서 구워 다음 틱에 바꿉니다.
+  `NavigationAgent`는 위치를 옮기지 않고 `CharacterMoveInput`만 채웁니다.
 - **AI**: 엔진은 감지와 `.behavior.json` 상태까지만 정하고, 상태마다 무엇을 할지는 게임이 정합니다.
 
 ### 3.5 `plana::ui`, `plana::audio`, `plana::video` (C++ 기준)
