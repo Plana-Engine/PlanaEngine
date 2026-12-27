@@ -24,6 +24,7 @@ mod particle_emitters;
 mod particle_slots;
 mod passes;
 mod post_process;
+pub mod reflection_probes;
 mod renderer;
 pub mod scene;
 pub mod settings;

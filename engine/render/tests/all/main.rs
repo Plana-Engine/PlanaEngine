@@ -8,6 +8,7 @@ mod pictures;
 mod post_process;
 mod probe_gi;
 mod rays;
+mod reflection_probes;
 mod reflections;
 mod sky;
 mod ui;

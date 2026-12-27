@@ -66,7 +66,6 @@ pub fn scene_globals(
     let mut globals = GpuSceneGlobals {
         camera_exposure: scene.camera_exposure,
         view_mode: scene.post_process.visualization_mode,
-        has_prepass_depth: 1,
         ..Default::default()
     };
     let is_averaged = scene.post_process.anti_aliasing == AntiAliasingMode::Taa;

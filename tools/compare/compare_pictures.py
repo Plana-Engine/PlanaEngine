@@ -6,6 +6,7 @@ import math
 import os
 import subprocess
 import sys
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -78,7 +79,7 @@ def room(center_x: float, **more: Any) -> dict:
     return {"position": [center_x, 1.5, 0], "half_extents": [3.0, 1.5, 3.0], **more}
 
 
-def rooms(**more: Any) -> Scene:
+def rooms(objects: Iterable[dict] = (), **more: Any) -> Scene:
     """Two closed rooms beside each other, with a lamp in the first one that shines on its floor."""
     walls = [
         ([3.1, -0.1, 0], [12.6, 0.2, 6.4], [0.8, 0.8, 0.8, 1]),
@@ -89,12 +90,15 @@ def rooms(**more: Any) -> Scene:
         ([3.1, 1.5, 3.1], [12.6, 3.4, 0.2], [0.8, 0.8, 0.8, 1]),
         ([3.1, 1.5, -3.1], [12.6, 3.4, 0.2], [0.8, 0.8, 0.8, 1]),
     ]
-    objects = [{"mesh": BOX, "position": place, "scale": size, "tint": tint} for place, size, tint in walls]
-    objects.append({"mesh": SPHERE, "position": [1.2, 0.6, -1.6], "scale": [1.2, 1.2, 1.2]})
-    objects.append({"mesh": BOX, "position": [-1.3, 0.5, -1.2], "rotation": [0, 1, 0, 0.5]})
+    inside = [
+        *({"mesh": BOX, "position": place, "scale": size, "tint": tint} for place, size, tint in walls),
+        {"mesh": SPHERE, "position": [1.2, 0.6, -1.6], "scale": [1.2, 1.2, 1.2]},
+        {"mesh": BOX, "position": [-1.3, 0.5, -1.2], "rotation": [0, 1, 0, 0.5]},
+        *objects,
+    ]
     lamp = {"type": "spot", "position": [0, 2.8, -0.5], "direction": [0, -1, 0], "intensity": 40, "range": 10}
     dark = {"sun_intensity": 0, "sky_intensity": 0, "lights": [lamp]}
-    return scene([0, 1.6, 2.7], [0, -0.05, -1], objects, **{**dark, **more})
+    return scene([0, 1.6, 2.7], [0, -0.05, -1], inside, **{**dark, **more})
 
 
 def scenes() -> dict[str, Scene]:
@@ -127,6 +131,22 @@ def scenes() -> dict[str, Scene]:
                 {"mesh": PLANE, "position": [1.4, 0.3, 0.2], "scale": [1.8, 1, 1.8], "material": RIVER},
                 {"mesh": BOX, "position": [1.4, 0.1, 0.0], "scale": [0.4, 0.5, 0.4], "tint": [0.8, 0.2, 0.1, 1]},
             ],
+        ),
+        # The second lamp is out of sight and shines into the wall, so only the probe has its shadow to look for.
+        "reflection_probes": rooms(
+            reflection_probes=[room(0, blend_distance=0.4), room(6.2, blend_distance=0.4)],
+            objects=[{"mesh": SPHERE, "position": [0.2, 1.2, -1.4], "scale": [1.4] * 3, "material": METAL}],
+            lights=[
+                {"type": "spot", "position": [0, 2.8, -0.5], "direction": [0, -1, 0], "intensity": 40, "range": 10},
+                {"type": "point", "position": [-1, 1.5, 5.0], "intensity": 200, "range": 6, "shadows": True},
+            ],
+            frames=14,
+        ),
+        "reflection_probes_in_gi": rooms(
+            reflection_probes=[room(0, blend_distance=0.4)],
+            gi_volumes=[room(0), room(6.2)],
+            effects=["gi"],
+            frames=60,
         ),
         "probe_gi": rooms(gi_volumes=[room(0), room(6.2)], effects=["gi"], frames=40),
         "morphed": scene(

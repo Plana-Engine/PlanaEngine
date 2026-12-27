@@ -29,6 +29,7 @@ use crate::passes::particles::{ParticleSource, Particles, transparent_items};
 use crate::passes::precipitation::{Precipitation, falling_drops};
 use crate::passes::probe_gi::ProbeGi;
 use crate::passes::ray_scene::SceneRays;
+use crate::passes::reflection_probes::{CaptureInputs, ReflectionProbeCounts, ReflectionProbes};
 use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
 use crate::passes::screen_reflections::{
     ReflectionInputs, ScreenReflectionTargets, ScreenReflections,
@@ -44,6 +45,7 @@ use crate::passes::tone_mapping::DISPLAY_FORMAT;
 use crate::passes::ui_overlay::UiOverlay;
 use crate::passes::{SharedGroups, clear};
 use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
+use crate::reflection_probes::AroundProbes;
 use crate::scene::{ParticleEmitter, RenderScene};
 use crate::settings::AntiAliasingMode;
 use crate::settled_light::SettledLight;
@@ -150,6 +152,7 @@ pub struct Renderer {
     rays: Option<RayPasses>,
     occlusion: ScreenOcclusion,
     reflections: ScreenReflections,
+    reflection_probes: ReflectionProbes,
     fog: Fog,
     particles: Particles,
     particle_refraction: ParticleRefraction,
@@ -188,6 +191,7 @@ impl Renderer {
             },
             occlusion: ScreenOcclusion::new(&gpu)?,
             reflections: ScreenReflections::new(&gpu)?,
+            reflection_probes: ReflectionProbes::new(&gpu)?,
             fog: Fog::new(&gpu)?,
             particles: Particles::new(&gpu)?,
             particle_refraction: ParticleRefraction::new(&gpu)?,
@@ -327,7 +331,8 @@ impl Renderer {
             gpu,
             manager,
         };
-        let lights = LocalLights::of_scene(scene, &camera, &mut slots);
+        let captured_probe = self.reflection_probes.next(scene);
+        let lights = LocalLights::of_scene(scene, &camera, captured_probe, &mut slots);
         let decals = Decals::of_scene(scene, &camera, &mut slots);
         self.local_shadows.resize(gpu, lights.atlas_resolution());
         let source = InstanceSource {
@@ -396,7 +401,6 @@ impl Renderer {
         let looks_behind = singles.any(|draw| draw.is_transparent && draw.custom_shader.is_some());
         let traces_sun = traces_sun && !instances.data.is_empty();
         let mut globals = scene_globals(scene, &view, &cascades, resolution, &self.sky_light);
-        globals.has_sun_visibility = u32::from(traces_sun);
         let mut needed_light_frames = 0;
         if let Some(rays) = self.rays.as_mut().filter(|_| ProbeGi::is_wanted(scene)) {
             globals.gi_volume_count = rays.probe_gi.place(gpu, &mut encoder, scene, &camera);
@@ -414,9 +418,25 @@ impl Renderer {
             .unzip();
         let probe_gi = ray_passes.map(|(_, probe_gi)| probe_gi).filter(|_| has_gi);
         let looks_up_gi = has_gi && !instances.data.is_empty();
-        globals.has_gi_lookup = u32::from(looks_up_gi);
         self.light_buffers
             .write(gpu, &camera, &lights, &decals, &mut globals);
+        self.sky_cover.fill(&mut globals);
+        let around = AroundProbes {
+            to_sun,
+            sky_changes: self.sky_light.changes,
+            has_new_assets: self.assets.has_uploaded(),
+            gi: probe_gi.and_then(ProbeGi::around_reflection_probes),
+        };
+        // From here on the globals get what only this view has, and captures do not.
+        self.reflection_probes.prepare(
+            gpu,
+            scene,
+            &around,
+            &lights.lights_around_probe,
+            &mut globals,
+        );
+        globals.has_sun_visibility = u32::from(traces_sun);
+        globals.has_gi_lookup = u32::from(looks_up_gi);
         let has_occlusion = ScreenOcclusion::is_wanted(scene);
         globals.has_screen_occlusion = u32::from(has_occlusion);
         let reflected_picture = self
@@ -438,7 +458,6 @@ impl Renderer {
         globals.has_reflection_depth = u32::from(has_glass_reflectors);
         globals.has_prepass_depth = 1;
         globals.has_scene_behind_color = u32::from(looks_behind);
-        self.sky_cover.fill(&mut globals);
         globals.has_fog_params = u32::from(self.fog.is_in_frame());
         self.buffers.globals.write(gpu, &[globals]);
         self.buffers.instances.write(gpu, &instances.data);
@@ -461,7 +480,9 @@ impl Renderer {
         ];
         of_scene.extend(self.light_buffers.bindings());
         of_scene.extend(probe_gi.map(ProbeGi::volumes));
-        let scene_group = layouts.shared_group(1)?.bind(gpu, "scene", &of_scene)?;
+        of_scene.push(self.reflection_probes.table());
+        let scene_layout = layouts.shared_group(1)?;
+        let scene_group = scene_layout.bind(gpu, "scene", &of_scene)?;
         let cubes = self.sky_light.cubes();
         let depth = &self.targets.surfaces.depth.read_view;
         let mut lighting = vec![
@@ -484,6 +505,7 @@ impl Renderer {
             lighting.push(("LocalShadowAtlas", atlas.into()));
         }
         lighting.extend(probe_gi.iter().flat_map(|gi| gi.light()));
+        lighting.extend(self.reflection_probes.light());
         let layout = layouts.shared_group(2)?;
         let shared = |lighting: &[(&str, BindResource<'_>)]| -> Result<SharedGroups> {
             let lighting = layout.bind(gpu, "lighting", lighting)?;
@@ -496,6 +518,7 @@ impl Renderer {
         lighting.push(("PrepassDepth", depth.into()));
         let mut views = cull_views(&view, &cascades, &lights.shadow_views, instances.has_kind);
         views.extend(self.sky_cover.cull_views());
+        views.extend(self.reflection_probes.cull_views());
         self.culling.record(
             gpu,
             &mut encoder,
@@ -550,6 +573,16 @@ impl Renderer {
                 probe_gi.record(gpu, &mut encoder, &before_view)?;
             }
         }
+        let capture = CaptureInputs {
+            shared: &before_view,
+            scene_layout,
+            of_scene: &of_scene,
+            surfaces: &self.surfaces,
+            draws: &draws,
+            sky_light: &self.sky_light,
+            sample_count: scene.post_process.advanced.sky_light_sample_count * 4,
+        };
+        self.reflection_probes.record(gpu, &mut encoder, &capture)?;
         if purpose == FramePurpose::Light {
             commands.push(encoder.finish());
             self.gpu.queue.submit(commands);
@@ -801,6 +834,16 @@ impl Renderer {
 
     pub fn remove_ui_texture(&mut self, texture: u32) {
         self.ui_textures.remove(texture);
+    }
+
+    /// Captures the light around every reflection probe again.
+    pub fn recapture_reflection_probes(&mut self) {
+        self.reflection_probes.recapture();
+    }
+
+    /// Of the last frame.
+    pub fn reflection_probe_counts(&self) -> ReflectionProbeCounts {
+        self.reflection_probes.counts()
     }
 
     /// How many particles of each emitter were alive a few frames ago, by the key of the emitter.

@@ -21,6 +21,7 @@ use crate::gpu_types::{
     GI_ATLAS_PROBES_PER_ROW, GI_DISTANCE_TEXELS, GI_IRRADIANCE_TEXELS, GI_MAX_PROBES,
     GI_MAX_VOLUMES, GI_RAY_GROUP_SIZE, GiLookupPushConstants, GiPushConstants, GpuGiVolume,
 };
+use crate::reflection_probes::GiAround;
 use crate::scene::{GiVolume, RenderScene};
 
 const IRRADIANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -318,6 +319,18 @@ impl ProbeGi {
         let into = [&target.view];
         draw_fullscreen_with(encoder, into, &self.look_up, shared, &group, &constants);
         Ok(())
+    }
+
+    /// What captures of the light around reflection probes need to know of the volumes in this frame.
+    pub fn around_reflection_probes(&self) -> Option<GiAround> {
+        let probes = self.probes.as_ref()?;
+        let constants = &probes.constants;
+        Some(GiAround {
+            starts_over: probes.frame == 0,
+            frames_per_update: constants
+                .total_probes
+                .div_ceil(constants.probe_count.max(1)),
+        })
     }
 
     /// Frames until the probes show the light of the scene as it is now.

@@ -17,9 +17,9 @@ use crate::scene::RenderScene;
 use crate::settings::SkyAtmosphereSettings;
 use crate::sky_atmosphere::radius_km_at;
 
-const LIGHT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-const IRRADIANCE_TEXELS: u32 = 32;
-const PREFILTERED_MIPS: u32 = 5;
+pub const LIGHT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub const IRRADIANCE_TEXELS: u32 = 32;
+pub const PREFILTERED_MIPS: u32 = 5;
 const BRDF_TEXELS: u32 = 128;
 
 /// Mips of a cube that light is gathered from, down to the 8 texels per face that `IntegrateIrradiance` (IblBake.slang)
@@ -28,21 +28,22 @@ pub fn light_source_mips(texels: u32) -> u32 {
     (texels / 8).ilog2() + 1
 }
 
-pub struct Cube {
+/// Each side of a cube on its own, to draw into.
+pub struct CubeFaces {
     /// Of each mip, then of each face.
-    faces: Vec<[wgpu::TextureView; 6]>,
+    views: Vec<[wgpu::TextureView; 6]>,
     texels: u32,
-    pub view: wgpu::TextureView,
 }
 
-impl Cube {
-    pub fn new(gpu: &Gpu, label: &str, texels: u32, mips: u32) -> Self {
-        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+impl CubeFaces {
+    /// Room for this many cubes.
+    pub fn texture(gpu: &Gpu, label: &str, texels: u32, mips: u32, cubes: u32) -> wgpu::Texture {
+        gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {
                 width: texels,
                 height: texels,
-                depth_or_array_layers: 6,
+                depth_or_array_layers: 6 * cubes,
             },
             mip_level_count: mips,
             sample_count: 1,
@@ -51,31 +52,52 @@ impl Cube {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
             texture_binding_view_dimension: None,
-        });
-        let face = |mip, face| {
+        })
+    }
+
+    pub fn of_cube(texture: &wgpu::Texture, cube: u32) -> Self {
+        let view = |mip, face| {
             texture.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2),
                 base_mip_level: mip,
                 mip_level_count: Some(1),
-                base_array_layer: face,
+                base_array_layer: 6 * cube + face,
                 array_layer_count: Some(1),
                 ..Default::default()
             })
         };
         Self {
-            faces: (0..mips)
-                .map(|mip| std::array::from_fn(|index| face(mip, index as u32)))
+            views: (0..texture.mip_level_count())
+                .map(|mip| std::array::from_fn(|face| view(mip, face as u32)))
                 .collect(),
-            texels,
+            texels: texture.width(),
+        }
+    }
+
+    pub fn face(&self, mip: u32, face: u32) -> &wgpu::TextureView {
+        &self.views[mip as usize][face as usize]
+    }
+
+    pub fn mip_texels(&self, mip: u32) -> u32 {
+        (self.texels >> mip).max(1)
+    }
+}
+
+pub struct Cube {
+    pub faces: CubeFaces,
+    pub view: wgpu::TextureView,
+}
+
+impl Cube {
+    pub fn new(gpu: &Gpu, label: &str, texels: u32, mips: u32) -> Self {
+        let texture = CubeFaces::texture(gpu, label, texels, mips, 1);
+        Self {
+            faces: CubeFaces::of_cube(&texture, 0),
             view: texture.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::Cube),
                 ..Default::default()
             }),
         }
-    }
-
-    fn mip_texels(&self, mip: u32) -> u32 {
-        (self.texels >> mip).max(1)
     }
 }
 
@@ -290,6 +312,8 @@ pub struct SkyLight {
     cubes: [SkyCubes; 2],
     shown: usize,
     shown_sky: Option<Sky>,
+    /// Counts how often another sky was finished.
+    pub changes: u32,
     refresh: Option<Refresh>,
 }
 
@@ -322,6 +346,7 @@ impl SkyLight {
             cubes: [SkyCubes::new(gpu, smallest), SkyCubes::new(gpu, smallest)],
             shown: 0,
             shown_sky: None,
+            changes: 0,
             refresh: None,
         })
     }
@@ -395,6 +420,7 @@ impl SkyLight {
         }
         if refresh.step == REFRESH_STEPS {
             self.shown = hidden;
+            self.changes += 1;
             self.shown_sky = Some(refresh.sky);
         } else {
             self.refresh = Some(refresh);
@@ -431,7 +457,7 @@ impl SkyLight {
                     mode: IblBakeMode::Irradiance,
                     ..Self::light_constants(sky)
                 };
-                self.draw_light(gpu, encoder, &cubes.irradiance, 0, &cubes.sky, light)
+                self.gather(gpu, encoder, &cubes.irradiance.faces, 0, &cubes.sky, light)
             }
             step => {
                 let mip = step - 2;
@@ -441,7 +467,14 @@ impl SkyLight {
                     sun_direction_and_roughness: sky.to_sun.extend(roughness).to_array(),
                     ..Self::light_constants(sky)
                 };
-                self.draw_light(gpu, encoder, &cubes.prefiltered, mip, &cubes.sky, light)
+                self.gather(
+                    gpu,
+                    encoder,
+                    &cubes.prefiltered.faces,
+                    mip,
+                    &cubes.sky,
+                    light,
+                )
             }
         }
     }
@@ -545,7 +578,7 @@ impl SkyLight {
             ("CloudNoise", (&self.cloud_noise.all).into()),
         ];
         let group = pipeline.bind(gpu, 3, &tables)?;
-        for faces in &cube.faces {
+        for faces in &cube.faces.views {
             for (face_index, face) in (0..).zip(faces) {
                 let constants = SkyCubePushConstants {
                     light_direction: sky.to_sun.extend(0.0).to_array(),
@@ -575,7 +608,7 @@ impl SkyLight {
             ("SourceCube", BindResource::Nothing),
         ];
         let group = pipeline.bind(gpu, 3, &nothing)?;
-        for (mip, faces) in (0..).zip(&cube.faces) {
+        for (mip, faces) in (0..).zip(&cube.faces.views) {
             for (face_index, face) in (0..).zip(faces) {
                 let constants = IblBakePushConstants {
                     mode: IblBakeMode::Sky,
@@ -585,7 +618,7 @@ impl SkyLight {
                     horizon_color: sky.horizon_color.extend(1.0).to_array(),
                     ground_color: sky.ground_color.extend(1.0).to_array(),
                     sample_count: 1,
-                    panorama_cube_dimension: cube.mip_texels(mip),
+                    panorama_cube_dimension: cube.faces.mip_texels(mip),
                     face_index,
                     ..Default::default()
                 };
@@ -604,11 +637,12 @@ impl SkyLight {
         }
     }
 
-    fn draw_light(
+    /// Draws one mip of the light that matte or glossy surfaces get from all around, by the mode of `light`.
+    pub fn gather(
         &self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
-        cube: &Cube,
+        faces: &CubeFaces,
         mip: u32,
         source: &Cube,
         light: IblBakePushConstants,
@@ -619,7 +653,7 @@ impl SkyLight {
             ("SourceCube", (&source.view).into()),
         ];
         let group = pipeline.bind(gpu, 3, &reads)?;
-        for (face_index, face) in (0..).zip(&cube.faces[mip as usize]) {
+        for (face_index, face) in (0..).zip(&faces.views[mip as usize]) {
             let constants = IblBakePushConstants {
                 face_index,
                 ..light

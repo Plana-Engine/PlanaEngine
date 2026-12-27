@@ -103,7 +103,7 @@ fn old_light_is_gone_after_the_counted_frames() {
     assert_eq!(count_settle_frames(1000, 300, 0.95), 728);
 }
 
-fn solid_box(center: [f32; 3], size: [f32; 3]) -> SceneObject {
+pub fn solid_box(center: [f32; 3], size: [f32; 3]) -> SceneObject {
     let [x, y, z] = center.map(f64::from);
     let shape = ObjectShape::Builtin {
         mesh: BuiltinMesh::Box,
@@ -182,7 +182,7 @@ fn mean_luma(picture: &Picture) -> f64 {
     pixels.map(luma).sum::<f64>() / (255.0 * count)
 }
 
-fn mean_difference(a: &Picture, b: &Picture) -> f64 {
+pub fn mean_difference(a: &Picture, b: &Picture) -> f64 {
     let bytes = a.rgba8.iter().zip(&b.rgba8);
     let sum: f64 = bytes.map(|(a, b)| f64::from(a.abs_diff(*b))).sum();
     sum / (255.0 * a.rgba8.len() as f64)

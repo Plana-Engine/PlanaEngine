@@ -267,19 +267,20 @@ fn main() -> Result<(), Box<dyn Error>> {
     let assets = AssetManager::new(Arc::new(files));
     assets.load_manifest("engine://cooked/asset_manifest.json")?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let shaders = ShaderCompiler {
-        program: find_shader_compiler().ok_or("the Slang compiler is not here")?,
-        shader_folder: root.join("engine/render/shaders"),
-        cache_folder: root.join("target/tmp/shader_cache"),
-    };
-    let gpu = Gpu::open(GpuConfig {
-        validation: true,
-        shaders,
-    })?;
-    let mut renderer = Renderer::new(gpu)?;
+    let compiler = find_shader_compiler().ok_or("the Slang compiler is not here")?;
     for (name, from) in scenes.members() {
         let size = |key: &str| from.get(key).as_u32().expect("the size of a picture");
-        renderer.forget_last_frame();
+        // Light probes keep what they know from frame to frame, so every scene has a renderer of its own as in C++.
+        let shaders = ShaderCompiler {
+            program: compiler.clone(),
+            shader_folder: root.join("engine/render/shaders"),
+            cache_folder: root.join("target/tmp/shader_cache"),
+        };
+        let gpu = Gpu::open(GpuConfig {
+            validation: true,
+            shaders,
+        })?;
+        let mut renderer = Renderer::new(gpu)?;
         let frame_count = from.get("frames").as_u32().unwrap_or(3);
         let bones = from.get("bones");
         let first_bones = from.find("first_bones").unwrap_or(bones);
