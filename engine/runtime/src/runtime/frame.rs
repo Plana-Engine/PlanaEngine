@@ -20,7 +20,6 @@ pub enum FrameEnd {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FrameStats {
     pub frames: u64,
-    pub last_frame_ticks: u32,
     /// Content files that changed and were read again.
     pub files_reloaded: u64,
     /// Game time given up because the simulation could not keep up.
@@ -42,6 +41,10 @@ pub(super) struct TickPace {
     pub fast_forward: f64,
     /// Shorter ticks.
     pub slow_motion: f64,
+}
+
+fn ms_since(started: Instant) -> f64 {
+    started.elapsed().as_secs_f64() * 1000.0
 }
 
 struct TicksRun {
@@ -78,6 +81,8 @@ impl Runtime {
             return Ok(FrameEnd::Quit);
         }
         let span = self.advance_clock();
+        let started = Instant::now();
+        self.times.begin_frame();
         self.take_in_changed_files();
         let tick = self.simulation.tick;
         let devices = self.platform.poll_events(tick, span.sec as f32);
@@ -107,6 +112,15 @@ impl Runtime {
         self.run_stages(|stage| !stage.rules().on_fixed_tick)?;
 
         self.stats.frames += 1;
+        if self.stats.frames > self.config.timing_warmup_frames {
+            let tick_sec = self.config.tick_sec();
+            self.times.end_frame(
+                self.stats.frames,
+                ms_since(started),
+                tick_sec,
+                &self.systems,
+            );
+        }
         self.systems.end_timing_frame();
         if std::mem::take(&mut self.game_quits) {
             self.quit_game();
@@ -146,9 +160,11 @@ impl Runtime {
     pub(super) fn run_stages(&mut self, runs: impl Fn(SystemStage) -> bool) -> Result<()> {
         for &(name, stage) in SystemStage::ALL {
             if runs(stage) {
+                let started = Instant::now();
                 self.systems
                     .run_stage(stage, &mut self.world)
                     .context(format!("stage {name} did not run"))?;
+                self.times.add_stage(stage, ms_since(started));
             }
         }
         Ok(())
@@ -175,10 +191,11 @@ impl Runtime {
             if catching_up && tick > 0 {
                 self.run_undrawn_frame_update(last_tick_sec)?;
             }
+            let started = Instant::now();
             last_tick_sec = self.run_tick(input, span, pace, tick == 0)?;
+            self.times.add_tick(ms_since(started));
             game_sec += last_tick_sec;
         }
-        self.stats.last_frame_ticks = tick_count;
         self.finish_replay_if_done();
 
         let in_pause = self.is_in_any_pause();

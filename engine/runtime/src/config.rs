@@ -68,6 +68,8 @@ pub struct RuntimeConfig {
     pub asset_cooker: Option<PathBuf>,
     /// An Editor opens an empty world, so that the person can repair the scene or pick another one.
     pub starts_empty_if_scene_is_broken: bool,
+    /// The first frames, which the frame times leave out because they load and warm up.
+    pub timing_warmup_frames: u64,
 }
 
 impl Default for RuntimeConfig {
@@ -87,6 +89,7 @@ impl Default for RuntimeConfig {
             hot_reload: true,
             asset_cooker: None,
             starts_empty_if_scene_is_broken: false,
+            timing_warmup_frames: 0,
         }
     }
 }

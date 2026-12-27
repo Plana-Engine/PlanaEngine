@@ -4,7 +4,6 @@ add_library(plana_runtime STATIC
     src/AssetRecooker.cpp
     src/AudioSystems.cpp
     src/EntityBounds.cpp
-    src/FrameHistory.cpp
     src/GameLibrary.cpp
     src/JobPools.cpp
     src/InputTickLog.cpp

@@ -3,8 +3,10 @@
 mod arena;
 mod cameras;
 mod changed_files;
+mod frame_times;
 mod frames;
 mod input_log;
+mod interpolation;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;

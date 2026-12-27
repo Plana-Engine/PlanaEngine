@@ -4,6 +4,7 @@ mod input;
 mod material_edits;
 mod multiplayer;
 mod particle_edits;
+mod performance;
 mod player_files;
 mod replay;
 mod restart;
@@ -63,6 +64,7 @@ use self::replay::{InputRecorder, Replay, RewindTimeline};
 use self::scenes::{OpenScene, PlayStart};
 use self::sequence_preview::PreviewState;
 use crate::config::RuntimeConfig;
+use crate::frame_times::FrameTimes;
 use crate::interpolation::add_interpolation_systems;
 use crate::player_settings::{add_player_settings_systems, register_player_settings};
 use crate::players::LocalPersons;
@@ -152,6 +154,7 @@ pub struct Runtime {
     rewind: Option<RewindTimeline>,
     reported_untaken_requests: BTreeSet<&'static str>,
     stats: FrameStats,
+    times: FrameTimes,
 }
 
 impl Runtime {
@@ -221,6 +224,7 @@ impl Runtime {
             rewind: None,
             reported_untaken_requests: BTreeSet::new(),
             stats: FrameStats::default(),
+            times: FrameTimes::default(),
         };
         runtime.set_random_seed(seed);
         runtime.prepare_world()?;

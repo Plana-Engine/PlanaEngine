@@ -4,6 +4,7 @@ pub mod asset_cooking;
 mod asset_recooker;
 pub mod config;
 pub mod entity_bounds;
+pub mod frame_times;
 pub mod input_log;
 mod interpolation;
 mod player_settings;

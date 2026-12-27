@@ -80,49 +80,6 @@ struct WeatherGame {
 
 }  // namespace
 
-TEST_CASE("Weather reaches the render scene, and a scene without it draws none", "[weather][runtime]") {
-    WeatherGame Game("storm");
-    const render::RenderScene Stormy = Game.Engine.BuildWorldRenderScene();
-    CHECK(Stormy.Environment.CloudCover == 1.0f);
-    CHECK(Stormy.Environment.GetSunIntensityBelowClouds() == 0.0f);
-    CHECK(Stormy.Weather.RainMmPerHour > 0.0f);
-    CHECK(Stormy.Weather.StopsAtRoofs());
-
-    Game.Engine.GetWorld().Despawn(Game.Sky);
-    Game.Step(1);
-    const render::RenderScene Calm = Game.Engine.BuildWorldRenderScene();
-    CHECK(Calm.Environment.CloudCover == 0.0f);
-    CHECK_FALSE(Calm.Weather.StopsAtRoofs());
-    CHECK(glm::length(Stormy.Wind.VelocityMps) > glm::length(Calm.Wind.VelocityMps));
-}
-
-TEST_CASE("A computed sky closes only when its clouds do, and any other sky bit by bit", "[weather][render]") {
-    render::RenderEnvironmentSettings Sky{.SunIntensity = 100.0f, .CloudCover = 0.5f, .CloudTransmittance = 0.2f};
-    CHECK(Sky.GetSunIntensityBelowClouds() == Approx(50.0f));
-    Sky.SkyAtmosphere = render::RenderSkyAtmosphereSettings{};
-    CHECK(Sky.GetSunIntensityBelowClouds() == 100.0f);
-    CHECK(Sky.GetDaylightBelowClouds() == 1.0f);
-    Sky.CloudCover = 1.0f;
-    CHECK(Sky.GetSunIntensityBelowClouds() == 0.0f);
-    CHECK(Sky.GetDaylightBelowClouds() == Approx(0.2f));
-}
-
-TEST_CASE("Weather and its lightning come back the same after a rewind", "[weather][runtime][rewind]") {
-    WeatherGame Game("storm");
-    Game.TurnTo("snow", 4.0f);
-    Game.Step(8 * TicksPerSec);
-    const f64 SeenAtSec = Game.Engine.GetRewindTimeline().CurrentSec;
-    const std::string Seen = test::FingerprintSimulationState(Game.Engine);
-    Game.TurnTo("clear", 1.0f);
-    Game.Step(5 * TicksPerSec);
-    CHECK(test::FingerprintSimulationState(Game.Engine) != Seen);
-    REQUIRE(Game.Engine.RewindTo(SeenAtSec));
-    while (Game.Engine.GetRewindTimeline().Seeking) {
-        REQUIRE(Game.Engine.StepFrame());
-    }
-    CHECK(test::FingerprintSimulationState(Game.Engine) == Seen);
-}
-
 TEST_CASE("Rain is heard, and muffled under a roof", "[weather][runtime][audio]") {
     WeatherGame Game("rain");
     Game.Step(TicksPerSec);

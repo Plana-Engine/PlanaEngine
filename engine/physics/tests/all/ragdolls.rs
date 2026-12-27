@@ -191,7 +191,7 @@ fn a_ragdoll_settles_and_its_character_stands_again() {
     assert_eq!(fall.character().state, CharacterMovementState::Ragdoll);
     assert!(fall.run().current_bounds_radius_m >= 0.45);
     let physics = fall.stage.physics();
-    assert_eq!(physics.world().body_bounds(fall.hero).len(), LIMB_COUNT);
+    assert_eq!(physics.world().body_bounds(fall.hero).count(), LIMB_COUNT);
 
     fall.wait_for_recovery();
     assert_eq!(fall.limb_count(), 0);

@@ -1,10 +1,9 @@
-use std::collections::{BTreeMap, HashSet};
-
 use plana_anim::components::{Expression, LeaderPose, SkinnedMesh};
 use plana_anim::runtime::MorphWeight;
 use plana_anim::shown_pose::ShownPoses;
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::humanoid::BoneId;
+use plana_asset::manifest::CookedModel;
 use plana_core::math::{Mat3, Mat4, Vec3};
 use plana_core::string_id::StringId;
 use plana_physics::ragdoll::RagdollRuntime;
@@ -57,7 +56,7 @@ impl SkinnedMeshes<'_> {
         let assets = &make.assets.manager;
         let mut draws = Vec::new();
         // Several meshes may show one pose; it is listed once.
-        let mut palettes = BTreeMap::new();
+        let mut palettes = Vec::new();
         for (entity, place, visibility, mesh, skeleton, material) in &self.meshes {
             if !visibility.visible || !mesh.mesh_asset_path.is_set() {
                 continue;
@@ -76,7 +75,7 @@ impl SkinnedMeshes<'_> {
             ) {
                 continue;
             }
-            palettes.insert(owner.to_bits(), (owner, palette));
+            palettes.push((owner, palette));
             draws.push(Draw {
                 entity,
                 mesh,
@@ -88,13 +87,15 @@ impl SkinnedMeshes<'_> {
         if draws.is_empty() {
             return;
         }
+        palettes.sort_unstable_by_key(|(owner, _)| owner.to_bits());
+        palettes.dedup_by_key(|(owner, _)| *owner);
         share_poses(frame, &palettes, make.motion, make.scene);
         for draw in &draws {
             self.add_parts(draw, face, make);
         }
-        for (&key, &(owner, _)) in &palettes {
+        for &(owner, _) in &palettes {
             let weights = self.poses.morph_weights(owner);
-            make.motion.record_morph_weights(key, weights);
+            make.motion.record_morph_weights(owner.to_bits(), weights);
         }
     }
 
@@ -148,18 +149,19 @@ impl SkinnedMeshes<'_> {
         };
         apply_material(draw.material, &mut look);
         let weights = self.poses.morph_weights(draw.owner);
-        let paths = mesh_paths(&make.assets.manager, draw.mesh.mesh_asset_path.as_str());
-        for (part, path) in (0..).zip(paths) {
+        let path = draw.mesh.mesh_asset_path.as_str();
+        let model = make.assets.manager.cooked_model(path);
+        for (part, path) in (0..).zip(mesh_paths(model.as_deref(), path)) {
             let channels = &mut make.scene.morph_channels;
             let first = channels.len() as u32;
             add_morph_channels(
-                &path,
+                path,
                 weights,
                 make.motion.previous_morph_weights(pose_key),
                 channels,
             );
             let mut object = SceneObject {
-                shape: ObjectShape::Cooked(StringId::new(&path)),
+                shape: ObjectShape::Cooked(StringId::new(path)),
                 morph_channels: first..channels.len() as u32,
                 ..look.clone()
             };
@@ -217,29 +219,27 @@ impl SkinnedMeshes<'_> {
     }
 }
 
-type ShownPalettes<'a> = BTreeMap<u64, (EntityId, &'a SkinningPalette)>;
-
 fn share_poses(
     frame: &Frame,
-    palettes: &ShownPalettes,
+    palettes: &[(EntityId, &SkinningPalette)],
     motion: &mut MotionHistory,
     scene: &mut RenderScene,
 ) {
     // The pose to blend from while the frame lies between two ticks; the latest one when that is drawn as it is.
-    let from = palettes.iter().map(|(&key, &(owner, latest))| {
+    let from = palettes.iter().map(|&(owner, latest)| {
         let before = frame.poses().tick_before(owner);
         let before = before.map(|before| &before.skinning_matrices);
         let before = before.filter(|before| {
             before.matrices().len() == latest.matrices().len() && !frame.has_appeared(owner)
         });
-        (key, before.unwrap_or(latest).clone())
+        (owner.to_bits(), before.unwrap_or(latest).clone())
     });
     let to = palettes
         .iter()
-        .map(|(&key, &(_, latest))| (key, latest.clone()));
+        .map(|&(owner, latest)| (owner.to_bits(), latest.clone()));
     let poses = Poses {
-        from: motion.share_palettes(from.collect()),
-        to: motion.share_palettes(to.collect()),
+        from: motion.share_palettes(&from.collect::<Vec<_>>()),
+        to: motion.share_palettes(&to.collect::<Vec<_>>()),
         alpha: frame.alpha() as f32,
     };
     scene.previous_poses = motion.previous_poses().cloned();
@@ -277,17 +277,17 @@ fn expected_skeleton(assets: &AssetManager, mesh_path: &str) -> Option<String> {
 }
 
 /// Each mesh of the model once; the path itself when it names one mesh.
-fn mesh_paths(assets: &AssetManager, path: &str) -> Vec<String> {
-    let model = assets.cooked_model(path);
-    let Some(model) = model.filter(|model| !model.nodes.is_empty()) else {
-        return vec![path.to_owned()];
+fn mesh_paths<'a>(model: Option<&'a CookedModel>, path: &'a str) -> impl Iterator<Item = &'a str> {
+    let nodes = model.map_or(&[][..], |model| &model.nodes);
+    let is_new = move |index: usize, mesh: &str| {
+        let mut earlier = nodes[..index].iter();
+        !earlier.any(|node| node.mesh_path.as_deref() == Some(mesh))
     };
-    let mut seen = HashSet::new();
-    let meshes = model
-        .nodes
-        .iter()
-        .filter_map(|node| node.mesh_path.as_ref());
-    meshes.filter(|mesh| seen.insert(*mesh)).cloned().collect()
+    let meshes = nodes.iter().enumerate().filter_map(move |(index, node)| {
+        let mesh = node.mesh_path.as_deref()?;
+        is_new(index, mesh).then_some(mesh)
+    });
+    nodes.is_empty().then_some(path).into_iter().chain(meshes)
 }
 
 /// Without weights of the last frame the morphs count as not moving.
