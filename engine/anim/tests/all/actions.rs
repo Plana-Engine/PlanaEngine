@@ -78,12 +78,11 @@ fn count_events<const N: usize>(stage: &mut Stage, ticks: usize, events: [&str; 
 fn ticks_with_root_motion(stage: &mut Stage, entity: EntityId, count: usize) {
     for _ in 0..count {
         stage.ticks(1);
-        let delta = stage.run(entity).pending_root_motion;
-        assert!(delta.active);
+        let step = stage.run(entity).pending_root_motion.entity_step.unwrap();
         let mut transform = stage.world.expect::<Transform>(entity).clone();
-        let step = transform.rotation * delta.local_translation_delta;
-        transform.position = transform.position.translated(step);
-        transform.rotation = Quat::angle_axis(delta.yaw_delta_rad, Vec3::UP) * transform.rotation;
+        let step_in_world_m = transform.rotation * step.translation_m;
+        transform.position = transform.position.translated(step_in_world_m);
+        transform.rotation = Quat::angle_axis(step.yaw_rad, Vec3::UP) * transform.rotation;
         stage.world.insert(entity, transform);
     }
 }

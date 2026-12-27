@@ -208,6 +208,15 @@ pub struct Expression {
     pub ee_weight: f32,
     /// Vowel 'Oh' lip-sync weight [0..1]
     pub oh_weight: f32,
+    /// Size of the pupil: small when startled, large when moved
+    #[field(default = 1.0, range(0.5, 1.5))]
+    pub pupil_scale: f32,
+    /// Brightness of the light mirrored in the eye: 0 = lifeless eyes
+    #[field(default = 1.0, range(0.0, 1.0))]
+    pub eye_catchlight_strength: f32,
+    /// How much the light in the eye trembles, as if tears were welling up
+    #[field(range(0.0, 1.0))]
+    pub eye_tremble_strength: f32,
     /// Enable deterministic periodic eye blinking
     #[field(default = true)]
     pub auto_blink_enabled: bool,
@@ -229,6 +238,8 @@ pub struct SpringBone {
     /// Multiplier on the global springbone wind field force
     #[field(default = 1.0)]
     pub wind_scale: f32,
+    /// Push of the air on the front of the character, for one that runs on the spot; 0.4 is a run
+    pub headwind_strength: f32,
     /// Multiplier on per-joint stiffness toward the animated rest direction
     #[field(default = 1.0)]
     pub stiffness_scale: f32,
