@@ -27,12 +27,12 @@ set(PLANA_MODULE_DEPENDENCIES
     "plana::gameplay|core platform asset world physics anim navigation ai water weather"
     "plana::render_extract|core platform asset render particles world physics anim cloth water landscape weather"
     "plana::runtime|core platform asset rhi render particles world physics anim cloth audio video gameplay render_extract ui navigation ai water landscape weather net"
-    "plana::launch|core runtime"
+    "plana::launch|core platform gameplay runtime"
     "plana::agent|core platform render audio world render_extract runtime"
     "plana::cooker_lib|core platform asset"
-    "plana::launcher_lib|core platform"
+    "plana::launcher_lib|rhi"
     "plana::editor|core platform asset rhi render world physics ui gameplay render_extract runtime agent"
-    "plana::cli_lib|core platform rhi render audio runtime launch agent editor"
+    "plana::cli_lib|core platform rhi render audio gameplay runtime launch agent editor"
 )
 
 set(PLANA_MODULE_TARGETS ${PLANA_MODULE_DEPENDENCIES})

@@ -5,15 +5,8 @@
   "DefaultScene": "game://scenes/ui.scene.json",
   "Description": "",
   "DisplayName": "쇼케이스",
-  "Executable": "plana_showcase",
   "FixedTickHz": 60,
-  "GravityMps2": 9.81,
   "Languages": ["ko"],
-  "MaxContacts": 10240,
-  "MaxPhysicsBodies": 65536,
-  "ModuleClass": "plana::games::showcase::ShowcaseModule",
-  "ModuleHeader": "plana/games/showcase/ShowcaseModule.h",
-  "ModuleTarget": "plana_showcase_lib",
   "UiReferenceHeightPixels": 1080,
   "UiReferenceWidthPixels": 1920
 }
