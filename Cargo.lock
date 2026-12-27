@@ -938,6 +938,7 @@ dependencies = [
  "plana_asset",
  "plana_core",
  "plana_platform",
+ "plana_weather",
  "plana_world",
  "rayon",
 ]

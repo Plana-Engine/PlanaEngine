@@ -1,7 +1,7 @@
 //! The loaded clips that characters play, each ready for the skeleton it plays on.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use plana_asset::animation::AnimationClip;
 use plana_asset::asset_manager::{AssetManager, LoadedAsset};
@@ -123,25 +123,29 @@ impl PartialEq for RigKey {
     }
 }
 
-/// Every retarget rig in use, made once.
+/// Every retarget rig, made once.
 #[derive(Default)]
-pub struct RetargetRigs(Vec<(RigKey, Arc<RetargetRig>)>);
+pub struct RetargetRigs(Mutex<Vec<(RigKey, Arc<RetargetRig>)>>);
 
 impl RetargetRigs {
-    pub fn count(&self) -> usize {
-        self.0.len()
+    fn made(&self) -> MutexGuard<'_, Vec<(RigKey, Arc<RetargetRig>)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    pub fn clear(&mut self) {
-        self.0.clear();
+    pub fn count(&self) -> usize {
+        self.made().len()
+    }
+    pub fn clear(&self) {
+        self.made().clear();
     }
 
     fn find_or_make(
-        &mut self,
+        &self,
         key: &RigKey,
         source: &Arc<Skeleton>,
         target: &Skeleton,
     ) -> Arc<RetargetRig> {
-        if let Some((_, rig)) = self.0.iter().find(|(known, _)| known == key) {
+        let mut made = self.made();
+        if let Some((_, rig)) = made.iter().find(|(known, _)| known == key) {
             return rig.clone();
         }
         let rig = Arc::new(RetargetRig::new(
@@ -150,7 +154,7 @@ impl RetargetRigs {
             target,
             &key.target_avatar,
         ));
-        self.0.push((key.clone(), rig.clone()));
+        made.push((key.clone(), rig.clone()));
         rig
     }
 }
@@ -176,7 +180,7 @@ impl ClipSlot {
         path: &str,
         target: &BoundSkeleton,
         assets: &AssetManager,
-        rigs: &mut RetargetRigs,
+        rigs: &RetargetRigs,
         wait: bool,
     ) -> ClipRef {
         if self.clip.path() != path {
@@ -316,7 +320,7 @@ impl GraphClips {
         graph: &AnimationGraph,
         target: &BoundSkeleton,
         assets: &AssetManager,
-        rigs: &mut RetargetRigs,
+        rigs: &RetargetRigs,
         wait: bool,
     ) {
         let slots = &mut self.slots;

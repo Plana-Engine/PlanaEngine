@@ -12,9 +12,7 @@ use plana_world::skinning::SkinningPalette;
 use plana_world::{Component, Reflect, Resource};
 
 use crate::clips::{ClipSlot, FollowedAsset};
-use crate::components::{
-    AnimationGraphPlayer, AnimationNotifyMessage, Animator, Posture, SkinnedMesh, SpringBone,
-};
+use crate::components::{AnimationGraphPlayer, Animator, Posture, SkinnedMesh, SpringBone};
 use crate::graph::AnimationGraph;
 use crate::humanoid_joints::HumanoidJoints;
 use crate::inertialization::Inertialization;
@@ -263,6 +261,32 @@ impl BoundSkeleton {
     }
 }
 
+/// A graph on a skeleton. The clips of a graph stay loaded for as long as an entity holds this.
+#[derive(Debug)]
+pub struct GraphUse {
+    pub graph: Arc<AnimationGraph>,
+    pub bound: Arc<BoundSkeleton>,
+}
+
+impl GraphUse {
+    pub fn is_for(&self, graph: &Arc<AnimationGraph>, bound: &BoundSkeleton) -> bool {
+        Arc::ptr_eq(&self.graph, graph)
+            && Arc::ptr_eq(&self.bound.skeleton, &bound.skeleton)
+            && match (&self.bound.avatar, &bound.avatar) {
+                (Some(own), Some(other)) => Arc::ptr_eq(own, other),
+                (None, None) => true,
+                _ => false,
+            }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct BoundSpringRig {
+    pub rig: SpringBoneRig,
+    pub bound: Arc<BoundSkeleton>,
+    pub max_joints: u32,
+}
+
 /// What the animation keeps for one entity between ticks (runtime only): loaded clips, joint indices, rigs
 #[derive(Clone, Debug, Reflect, Component)]
 #[component(key = AnimationKey, runtime_of = SkinnedMesh)]
@@ -291,17 +315,15 @@ pub struct AnimationCacheRuntime {
     #[field(skip)]
     pub upper_body_clip: ClipSlot,
     #[field(skip)]
-    pub graph: Option<Arc<AnimationGraph>>,
+    pub graph_use: Option<Arc<GraphUse>>,
 
     #[field(skip)]
     pub reported_broken_pose: bool,
     #[field(skip)]
     pub clip_morphs: Vec<MorphWeight>,
-    #[field(skip)]
-    pub local_notifies: Vec<AnimationNotifyMessage>,
 
     #[field(skip)]
-    pub spring_rig: Option<Arc<SpringBoneRig>>,
+    pub spring_rig: Option<BoundSpringRig>,
     #[field(skip)]
     pub mmd_stats: MmdSolveStats,
 }

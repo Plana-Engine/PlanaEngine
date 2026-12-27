@@ -10,6 +10,7 @@ log.workspace = true
 plana_asset.workspace = true
 plana_core.workspace = true
 plana_platform.workspace = true
+plana_weather.workspace = true
 plana_world.workspace = true
 rayon.workspace = true
 

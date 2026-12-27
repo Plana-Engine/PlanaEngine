@@ -4,12 +4,13 @@ use std::sync::Arc;
 
 use plana_asset::skeleton::Skeleton;
 use plana_core::math::{Quat, Vec3, WorldPosition};
+use plana_core::string_id::StringId;
 use plana_world::entity::EntityId;
 
 use crate::clips::{ClipRef, GraphClips, LocomotionSample};
 use crate::components::{
-    Animator, Expression, FootPlacementRuntime, HandIk, LocomotionInputRuntime, LookAtIk,
-    SpringBone,
+    AnimationNotifyMessage, Animator, Expression, FootPlacementRuntime, HandIk,
+    LocomotionInputRuntime, LookAtIk, SpringBone,
 };
 use crate::graph::{AnimationGraph, MotionMatchingDescription, StateClip, UpperBodyLayer};
 use crate::motion::{MotionDatabase, RootFollow};
@@ -44,7 +45,45 @@ pub struct PlayedGraph<'a> {
     pub moving_land_clips: &'a [ClipRef],
 }
 
+static NO_STATE: StateClip = StateClip::DEFAULT;
+
 impl<'a> PlayedGraph<'a> {
+    pub fn new(graph: &'a AnimationGraph, clips: &'a GraphClips, run: &AnimatorRuntime) -> Self {
+        let mut played = Self {
+            graph,
+            clips,
+            state: &NO_STATE,
+            landing_state: &NO_STATE,
+            state_clip: ClipRef::default(),
+            moving_state_clips: &[],
+            air_clip: ClipRef::default(),
+            moving_air_clips: &[],
+            land_clip: ClipRef::default(),
+            moving_land_clips: &[],
+        };
+        let find = |name: StringId| Some((graph.states.get(&name)?, clips.states.get(&name)?));
+        let target = graph
+            .find_target_state(run)
+            .and_then(|(name, _)| find(name));
+        if let Some((state, clips)) = target {
+            played.state = state;
+            played.state_clip = clips.clip.clone();
+            played.air_clip = clips.air_clip.clone();
+            played.moving_state_clips = &clips.moving_clips;
+            played.moving_air_clips = &clips.moving_air_clips;
+        }
+        let landing = run
+            .landing
+            .map_or_else(|| run.active_state_key(), |landing| landing.state);
+        if let Some((state, clips)) =
+            find(landing).filter(|(state, _)| state.land_clip_path.is_set())
+        {
+            played.landing_state = state;
+            played.land_clip = clips.land_clip.clone();
+            played.moving_land_clips = &clips.moving_land_clips;
+        }
+        played
+    }
     pub fn samples(&self) -> &'a [LocomotionSample] {
         &self.clips.locomotion
     }
@@ -110,7 +149,6 @@ pub struct Animated<'a> {
     pub upper_layer: UpperLayer<'a>,
 }
 
-#[allow(clippy::struct_excessive_bools)]
 pub struct WorkItem<'a> {
     pub entity: EntityId,
     pub since_last_evaluation_sec: f32,
@@ -137,6 +175,9 @@ pub struct WorkItem<'a> {
     /// How far the shown character is from the entity, in model space.
     pub root_offset: Option<RootFollow>,
 
+    /// What the clips say this tick; the entity is filled in when they are sent.
+    pub notifies: Vec<AnimationNotifyMessage>,
+
     pub hold_ragdoll_pose: bool,
     pub animated_pose: bool,
     pub matrices_current: bool,
@@ -150,6 +191,12 @@ impl<'a> WorkItem<'a> {
     }
     pub fn graph(&self) -> Option<&PlayedGraph<'a>> {
         match &self.animated.as_ref()?.player {
+            Player::Graph(graph) => Some(graph),
+            _ => None,
+        }
+    }
+    pub fn graph_mut(&mut self) -> Option<&mut PlayedGraph<'a>> {
+        match &mut self.animated.as_mut()?.player {
             Player::Graph(graph) => Some(graph),
             _ => None,
         }

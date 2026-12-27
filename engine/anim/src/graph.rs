@@ -13,7 +13,9 @@ use plana_core::reader::JsonObjectReader;
 use plana_core::string_id::StringId;
 use plana_platform::json_library::{JsonDocument, JsonLibrary};
 
+use crate::components::Posture;
 use crate::motion::{ActivityRules, ArrivalRules, FeatureWeights, PlaybackVariant};
+use crate::runtime::AnimatorRuntime;
 use crate::turn_around::TurnAroundDescription;
 
 pub type AnimationGraphs = JsonLibrary<AnimationGraph>;
@@ -105,7 +107,6 @@ impl UpperBodyLayer {
 }
 
 #[derive(Clone, Debug)]
-#[allow(clippy::struct_excessive_bools)]
 pub struct MotionMatchingDescription {
     pub clips: Vec<String>,
     pub variants: Vec<PlaybackVariant>,
@@ -234,6 +235,17 @@ impl Default for AnimationGraph {
             motion_matching: MotionMatchingDescription::default(),
             turn_around: TurnAroundDescription::default(),
         }
+    }
+}
+
+impl AnimationGraph {
+    /// The state that a character is to play; none for one that walks on the ground.
+    pub fn find_target_state(&self, run: &AnimatorRuntime) -> Option<(StringId, &StateClip)> {
+        if run.target_state == Posture::Grounded {
+            return None;
+        }
+        let name = run.target_state_key();
+        Some((name, self.states.get(&name)?))
     }
 }
 
