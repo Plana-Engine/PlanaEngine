@@ -110,22 +110,6 @@ pub fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<()> {
     result
 }
 
-pub fn has_content_root(key: &str) -> bool {
-    let after_root = key
-        .strip_prefix("engine://")
-        .or_else(|| key.strip_prefix("game://"));
-    after_root.is_some_and(|rest| !rest.is_empty()) && !key.contains('\\')
-}
-
-pub fn check_content_root(key: &str) -> Result<()> {
-    if has_content_root(key) {
-        return Ok(());
-    }
-    Err(Error::invalid(format!(
-        "asset key '{key}' must name its content root, e.g. 'engine://models/<file>' or 'game://models/<file>'"
-    )))
-}
-
 /// The start of the keys of a cooked model: `requested` without trailing slashes, or "engine://models/<file name>".
 pub fn resolve_model_prefix(requested: &str, model: &Path) -> String {
     let prefix = if requested.is_empty() {

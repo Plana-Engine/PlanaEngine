@@ -12,6 +12,7 @@ use crate::files::{self, CookedFile, path_text};
 use crate::format::{
     self, AUDIO_SAMPLE_RATE_HZ, AssetKind, Chunk, Cooked, VideoFrame, VideoHeader, chunk,
 };
+use plana_asset::manifest::check_asset_key;
 use plana_core::bail;
 use plana_core::bytes::read_pod;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -355,7 +356,7 @@ pub fn cook_video_file(
     } else {
         key.to_owned()
     };
-    files::check_content_root(&key)?;
+    check_asset_key(&key)?;
     let source_hash = format::content_hash(&files::read_file(input)?);
     if !force
         && let Some(cooked_path) =

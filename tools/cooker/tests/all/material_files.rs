@@ -1,0 +1,162 @@
+use plana_asset::format::{AlphaMode, ShadingModel, TextureSlot};
+use plana_asset::material::Material;
+use plana_cooker::app;
+use plana_cooker::material::{MaterialCookSummary, cook_material_file, is_material_file_name};
+use plana_core::NamedEnum;
+use plana_core::error::Result;
+use plana_core::json::Json;
+
+use crate::{ContentFolder, assert_fails};
+
+fn cook(folder: &ContentFolder, name: &str, text: &str, key: &str) -> Result<MaterialCookSummary> {
+    let file = folder.write(name, text);
+    cook_material_file(&file, &folder.cooked(), key, false)
+}
+
+#[test]
+fn only_a_named_material_json_is_a_material_file() {
+    assert!(is_material_file_name("neon_block.material.json"));
+    assert!(is_material_file_name("NEON.MATERIAL.JSON"));
+    assert!(!is_material_file_name(".material.json"));
+    assert!(!is_material_file_name("neon.json"));
+}
+
+#[test]
+fn a_material_has_what_its_file_says_and_the_rest_from_its_parent() {
+    let folder = ContentFolder::new();
+    folder.write(
+        "content/materials/neon_base.material.json",
+        r#"{
+            "SchemaVersion": 1, "BaseColor": [0.2, 0.2, 0.2, 1.0], "EmissiveNits": [0.1, 0.1, 0.1],
+            "Metallic": 0.15, "Roughness": 0.35, "AlphaMode": "Opaque", "DoubleSided": true,
+            "ShadingModel": "LitPbr", "AlbedoTexture": "game://textures/crystal",
+            "CustomShader": "game://shaders/NeonBlock.slang"
+        }"#,
+    );
+    let cook_cyan = || {
+        let name = "content/materials/neon_cyan.material.json";
+        let text = r#"{
+            "Parent": "game://materials/neon_base.material.json",
+            "BaseColor": [0.0, 0.9, 1.0, 0.85], "EmissiveNits": [0.0, 1.8, 2.4], "AlphaMode": "Blend"
+        }"#;
+        cook(&folder, name, text, "engine://materials/neon_cyan").unwrap()
+    };
+    let summary = cook_cyan();
+    assert_eq!(summary.key, "engine://materials/neon_cyan");
+    assert_eq!(summary.custom_shader, "game://shaders/NeonBlock.slang");
+    assert!(!summary.file.skipped_up_to_date);
+    assert!(cook_cyan().file.skipped_up_to_date);
+
+    let cyan = folder.load::<Material>("engine://materials/neon_cyan");
+    assert_eq!(cyan.record.base_color, [0.0, 0.9, 1.0, 0.85]);
+    assert_eq!(cyan.record.emissive_nits, [0.0, 1.8, 2.4]);
+    assert_eq!(cyan.record.alpha_mode, AlphaMode::Blend);
+    assert_eq!(cyan.record.metallic, 0.15);
+    assert_eq!(cyan.record.roughness, 0.35);
+    assert_eq!(cyan.record.double_sided, 1);
+    assert_eq!(cyan.record.shading_model, ShadingModel::LitPbr);
+    assert_eq!(
+        cyan.textures[TextureSlot::Albedo],
+        "game://textures/crystal"
+    );
+    assert_eq!(cyan.custom_shader, "game://shaders/NeonBlock.slang");
+
+    // A game's own file of the same name is not the engine's.
+    folder.write(
+        "games/sample/content/materials/neon_base.material.json",
+        r#"{"CustomShader": "game://shaders/Other.slang"}"#,
+    );
+    let of_game = cook(
+        &folder,
+        "games/sample/content/materials/neon_game.material.json",
+        r#"{"Parent": "engine://materials/neon_base.material.json"}"#,
+        "game://materials/neon_game",
+    );
+    assert_eq!(
+        of_game.unwrap().custom_shader,
+        "game://shaders/NeonBlock.slang"
+    );
+}
+
+#[test]
+fn every_texture_slot_of_a_material_file_reaches_the_material() {
+    let folder = ContentFolder::new();
+    let path_of = |slot: &str| format!("game://textures/{slot}.png");
+    let mut file = Json::object();
+    for (name, _) in TextureSlot::ALL {
+        file.set(&format!("{name}Texture"), path_of(name));
+    }
+    let key = "engine://materials/all_slots";
+    cook(
+        &folder,
+        "all_slots.material.json",
+        &file.to_compact_text(),
+        key,
+    )
+    .unwrap();
+    let material = folder.load::<Material>(key);
+    for &(name, slot) in TextureSlot::ALL {
+        assert_eq!(material.textures[slot], path_of(name));
+    }
+}
+
+#[test]
+fn a_bad_material_file_says_what_is_wrong() {
+    let folder = ContentFolder::new();
+    folder.write("b.material.json", r#"{"Parent": "bad.material.json"}"#);
+    for (text, expected) in [
+        (r#"{"NotARealField": 123}"#, "unknown key"),
+        (r#"{"CustomShader": "game://shaders/Neon.glsl"}"#, ".slang"),
+        // No shader lookup would find an extension in capitals.
+        (r#"{"CustomShader": "game://shaders/Neon.SLANG"}"#, ".slang"),
+        (r#"{"Parent": "b.material.json"}"#, "Circular"),
+        ("{not valid json", "Invalid JSON"),
+        ("[1, 2, 3]", "JSON object"),
+        (r#"{"SchemaVersion": 99}"#, "SchemaVersion"),
+        (r#"{"BaseColor": [1.0, 2.0]}"#, "3 to 4"),
+        (r#"{"AlphaMode": "Translucent"}"#, "Opaque, Mask or Blend"),
+        (r#"{"AlbedoTexture": "textures/no_root"}"#, "engine://"),
+        (r#"{"CustomShader": "shaders/Neon.slang"}"#, "engine://"),
+        (r#"{"CustomShader": "game://shaders/../Neon.slang"}"#, ".."),
+        (r#"{"Parent": 42}"#, "'Parent'"),
+        (r#"{"Parent": ""}"#, "empty"),
+        (r#"{"Parent": "a\\b.material.json"}"#, "forward slashes"),
+        (r#"{"Parent": "game://../evil"}"#, ".."),
+        (r#"{"Parent": "game://materials/base"}"#, "content/"),
+        (
+            r#"{"Parent": "does_not_exist.material.json"}"#,
+            "Cannot open",
+        ),
+    ] {
+        assert_fails(cook(&folder, "bad.material.json", text, ""), expected);
+    }
+    let missing = folder.path("missing.material.json");
+    assert!(cook_material_file(&missing, &folder.cooked(), "", false).is_err());
+
+    let mask = r#"{"AlphaMode": "Mask", "AlbedoTexture": "", "CustomShader": ""}"#;
+    let name = "mask.material.json";
+    assert_fails(
+        cook(&folder, name, mask, "materials/no_root"),
+        "content root",
+    );
+    cook(&folder, name, mask, "").unwrap();
+}
+
+#[test]
+fn the_command_line_cooks_material_files() {
+    let folder = ContentFolder::new();
+    let good = folder.write("good.material.json", r#"{"Roughness": 0.5}"#);
+    let broken = folder.write("broken.material.json", r#"{"UnknownCliKey": 1}"#);
+    let cooked = folder.cooked();
+    let run = |input: &std::path::Path, more: &[&str]| {
+        let mut args = vec!["--input", input.to_str().unwrap()];
+        args.extend(["--output", cooked.to_str().unwrap()]);
+        args.extend(more);
+        app::run(&args.into_iter().map(str::to_owned).collect::<Vec<_>>())
+    };
+    let prefix = ["--prefix", "game://materials/good"];
+    assert_eq!(run(&good, &prefix), 0);
+    assert_eq!(run(&good, &prefix), 0);
+    assert_eq!(run(&good, &["--json"]), 0);
+    assert_eq!(run(&broken, &[]), 1);
+}

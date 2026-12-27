@@ -8,6 +8,7 @@ use std::path::Path;
 use crate::files;
 use crate::format::{self, AssetKind, Chunk, Cooked, SeaShoreArrival, SeaShoreHeader, chunk};
 use crate::terrain_grid::{load_cooked_terrain, measure_terrain};
+use plana_asset::manifest::check_asset_key;
 use plana_asset::sea_shore::SeaShoreMap;
 use plana_core::bail;
 use plana_core::error::Result;
@@ -474,7 +475,7 @@ pub fn cook_sea_shore_file(
     } else {
         key.to_owned()
     };
-    files::check_content_root(&key)?;
+    check_asset_key(&key)?;
     let text = files::read_file(input)?;
     let description = parse_description(&text)?;
     let terrain = load_cooked_terrain(output, &description.terrain)?;

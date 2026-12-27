@@ -11,6 +11,7 @@ use crate::format::{
     self, AUDIO_ENCODING_RAW_OPUS, AUDIO_PRE_ROLL_MS, AssetKind, AudioHeader, Chunk, Cooked,
     OPUS_FRAMES_PER_PACKET, chunk,
 };
+use plana_asset::manifest::check_asset_key;
 use plana_core::AUDIO_SAMPLE_RATE_HZ;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -216,7 +217,7 @@ pub fn cook_audio_file(
     force: bool,
 ) -> Result<AudioCookSummary> {
     if !key.is_empty() {
-        files::check_content_root(key)?;
+        check_asset_key(key)?;
     }
     let source = files::read_file(input).context("cannot open audio source")?;
     let audio =

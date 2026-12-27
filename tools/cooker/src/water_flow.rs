@@ -12,6 +12,7 @@ use crate::water_simulation::{
     SettledWaterFlow, WaterFlowSimulation, WaterSource, settle_water_flow,
 };
 use crate::water_surface::{make_water_surface_mesh, spread_foam};
+use plana_asset::manifest::check_asset_key;
 use plana_asset::water_flow::WaterFlowMap;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
@@ -206,7 +207,7 @@ pub fn cook_water_flow_file(
         key.to_owned()
     };
     let surface_mesh_key = format!("{key}/surface");
-    files::check_content_root(&key)?;
+    check_asset_key(&key)?;
     let text = files::read_file(input)?;
     let description = parse_description(&text)?;
     let terrain = load_cooked_terrain(output, &description.terrain)?;

@@ -6,6 +6,7 @@ use stb_image_nrp::{Channels, LoadError, LoadOptions};
 
 use crate::files::{self, CookedFile, path_text};
 use crate::format::{self, AssetKind, Chunk, Cooked, TerrainHeader, chunk};
+use plana_asset::manifest::check_asset_key;
 use plana_asset::terrain::Terrain;
 use plana_core::bail;
 use plana_core::error::{Error, Result};
@@ -140,7 +141,7 @@ pub fn cook_terrain_file(
     } else {
         key.to_owned()
     };
-    files::check_content_root(&key)?;
+    check_asset_key(&key)?;
     let description = parse_description(&files::read_file(input)?)?;
     let stem = &name[..name.len() - FILE_SUFFIX.len()];
     let beside = |suffix| input.with_file_name(format!("{stem}{suffix}"));

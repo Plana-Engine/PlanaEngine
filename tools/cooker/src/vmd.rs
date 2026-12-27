@@ -13,6 +13,7 @@ use crate::format::{
 use crate::skeleton::{self, JointOrder, NodeTree};
 use crate::vrm;
 use plana_asset::animation::AnimationClip;
+use plana_asset::manifest::check_asset_key;
 use plana_core::bail;
 use plana_core::error::{Error, Result, ResultContext};
 use plana_core::json::Json;
@@ -1078,7 +1079,7 @@ pub fn cook_vmd_file(
 ) -> Result<VmdCookSummary> {
     for key in [&options.key, &options.model_prefix] {
         if !key.is_empty() {
-            files::check_content_root(key)?;
+            check_asset_key(key)?;
         }
     }
     let vmd_bytes = files::read_file(vmd).context("cannot open motion")?;

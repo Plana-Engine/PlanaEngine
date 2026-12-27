@@ -4,6 +4,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::files::{self, CookedFile, path_text};
 use crate::format::{self, AssetKind, Chunk, Cooked, TextureSlot, chunk};
+use plana_asset::manifest::check_asset_key;
 use plana_asset::material::Material;
 use plana_asset::material_rule::{apply_material_rule, is_material_rule_field};
 use plana_core::asset_path::check_form;
@@ -74,7 +75,7 @@ fn check_texture_path(path: &str) -> std::result::Result<(), String> {
 }
 
 fn check_custom_shader(path: &str) -> std::result::Result<(), String> {
-    files::check_content_root(path).map_err(|error| error.message)?;
+    check_asset_key(path).map_err(|error| error.message)?;
     if path.contains("..") {
         return Err("must use forward slashes without '..'".to_owned());
     }
@@ -247,7 +248,7 @@ pub fn cook_material_file(
     } else {
         key.to_owned()
     };
-    files::check_content_root(&key)?;
+    check_asset_key(&key)?;
     let source_name = if is_material_file_name(&file_name) {
         file_name[..file_name.len() - FILE_SUFFIX.len()].to_owned()
     } else {

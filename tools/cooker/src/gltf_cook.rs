@@ -7,8 +7,8 @@ use crate::body_shapes::{BodyPoint, measure_body_shapes};
 use crate::cloth::cook_cloth;
 use crate::cloth_split::split_along_cloth;
 use crate::files::{
-    self, cooked_file_name, has_content_root, manifest_asset_entry, manifest_path_in, path_text,
-    update_manifest, write_cooked_file, write_file_atomic,
+    self, cooked_file_name, manifest_asset_entry, manifest_path_in, path_text, update_manifest,
+    write_cooked_file, write_file_atomic,
 };
 use crate::format::{AssetKind, Cooked};
 use crate::gltf::{Gltf, Node, uri_file};
@@ -24,6 +24,7 @@ use crate::vrm::{
     extract_vrm_metadata, humanoid_faces_negative_z,
 };
 use crate::{axes, fbx};
+use plana_asset::manifest::check_asset_key;
 use plana_asset::skeleton::{Joint, Skeleton};
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
@@ -670,8 +671,8 @@ pub fn cook_gltf_file(
     output: &Path,
     options: &GltfCookOptions,
 ) -> Result<GltfCookSummary> {
-    if !options.key.is_empty() && !has_content_root(&options.key) {
-        files::check_content_root(&options.key)?;
+    if !options.key.is_empty() {
+        check_asset_key(&options.key)?;
     }
     if !input.exists() {
         return Err(Error::new(
