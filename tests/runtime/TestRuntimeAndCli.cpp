@@ -980,7 +980,7 @@ TEST_CASE("CLI headless execution entry point", "[runtime][cli]") {
     const plana::runtime::RuntimeStats WinStats = plana::test::ValueOf(WindowedRuntime.Run());
     REQUIRE(WinStats.FramesExecuted == 3);
     const auto Snapshot = WindowedRuntime.Inspect();
-    REQUIRE(Snapshot["mode"] == "Window");
+    REQUIRE(Snapshot["Mode"] == "Window");
     REQUIRE(Snapshot["Platform"]["WindowBuildSupported"] == true);
     WindowedRuntime.Shutdown();
 #endif
