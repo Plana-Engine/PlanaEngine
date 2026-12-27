@@ -12,8 +12,7 @@ use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
 use plana_world::components::ChildOf;
 use plana_world::entity::EntityRef;
-use plana_world::scene::hot_reload_scene;
-use plana_world::scene::{SCHEMA_VERSION, load_scene};
+use plana_world::scene::{SCHEMA_VERSION, hot_reload_scene, load_scene};
 use plana_world::world::World;
 
 use crate::list::ListTemplates;
