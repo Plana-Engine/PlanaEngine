@@ -199,7 +199,7 @@ fn textures_shape_lights_and_decals() {
             LocalLightShape::Spot(SpotLight {
                 inner_cone_radians: 0.5,
                 outer_cone_radians: 0.6,
-                cookie_texture: AssetPath::from_text(format!("engine://{blinds}")),
+                cookie_texture: Some(AssetPath::from_text(format!("engine://{blinds}"))),
                 ..Default::default()
             }),
             WorldPosition::new(-1.2, 2.6, 1.6),
@@ -213,7 +213,7 @@ fn textures_shape_lights_and_decals() {
             LocalLightShape::Spot(SpotLight {
                 inner_cone_radians: 0.7,
                 outer_cone_radians: 0.8,
-                light_profile: AssetPath::from_text(format!("engine://{rings}")),
+                light_profile: Some(AssetPath::from_text(format!("engine://{rings}"))),
                 ..Default::default()
             }),
             WorldPosition::new(1.4, 2.8, 1.4),
@@ -228,7 +228,7 @@ fn textures_shape_lights_and_decals() {
     let scorch = Decal {
         position: WorldPosition::new(-0.2, 0.0, 1.1),
         half_extents_m: Vec3::new(0.6, 0.6, 0.2),
-        base_color_texture: AssetPath::from_text(format!("engine://{scorch}")),
+        base_color_texture: Some(AssetPath::from_text(format!("engine://{scorch}"))),
         ..on_the_ground.clone()
     };
     let river = Decal {
@@ -417,7 +417,7 @@ fn a_light_profile_is_as_bright_on_the_axis_of_the_light_as_beside_it() {
     let spot = SpotLight {
         inner_cone_radians: 0.7,
         outer_cone_radians: 0.8,
-        light_profile: AssetPath::from_text(format!("engine://{rings}")),
+        light_profile: Some(AssetPath::from_text(format!("engine://{rings}"))),
         ..Default::default()
     };
     scene.local_lights = vec![LocalLight {

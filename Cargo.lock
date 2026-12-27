@@ -1630,6 +1630,7 @@ version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
 dependencies = [
+ "bytemuck",
  "cfg-if",
  "crunchy",
  "num-traits",
@@ -3604,6 +3605,7 @@ name = "plana_render"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "half",
  "log",
  "plana_asset",
  "plana_cooker",
