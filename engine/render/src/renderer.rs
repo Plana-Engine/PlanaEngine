@@ -1,7 +1,7 @@
 use plana_core::error::Result;
-use plana_core::math::{Vec3, safe_normalize};
+use plana_core::math::{Vec2, Vec3, safe_normalize};
 use plana_rhi::wgpu;
-use plana_rhi::{BindResource, Gpu, StorageBuffer};
+use plana_rhi::{BindResource, Gpu, StorageBuffer, TargetTexture};
 
 use crate::decals::Decals;
 use crate::draw_lists::{CasterKind, DrawList, SurfaceKind};
@@ -16,12 +16,18 @@ use crate::materials::MaterialTable;
 use crate::passes::SharedGroups;
 use crate::passes::culling::{CullView, Culling};
 use crate::passes::local_shadows::LocalShadows;
+use crate::passes::normal_roughness::NormalRoughness;
 use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
+use crate::passes::screen_reflections::{
+    ReflectionInputs, ScreenReflectionTargets, ScreenReflections,
+};
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_light::SkyLight;
 use crate::passes::surfaces::{SurfaceTargets, Surfaces};
-use crate::passes::tone_mapping::{ToneMapping, ToneMappingTargets};
+use crate::passes::taa;
+use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
 use crate::scene::RenderScene;
+use crate::settings::AntiAliasingMode;
 use crate::shadow_cascades::ShadowCascades;
 use crate::textures::TextureTable;
 
@@ -29,8 +35,10 @@ use crate::textures::TextureTable;
 struct Targets {
     size: (u32, u32),
     surfaces: SurfaceTargets,
+    normal_roughness: TargetTexture,
     occlusion: ScreenOcclusionTargets,
-    tone_mapping: ToneMappingTargets,
+    reflections: ScreenReflectionTargets,
+    post_process: PostProcessTargets,
 }
 
 impl Targets {
@@ -38,8 +46,10 @@ impl Targets {
         Self {
             size,
             surfaces: SurfaceTargets::new(gpu, size),
+            normal_roughness: NormalRoughness::target(gpu, size),
             occlusion: ScreenOcclusionTargets::new(gpu, size),
-            tone_mapping: ToneMappingTargets::new(gpu, size),
+            reflections: ScreenReflectionTargets::new(size),
+            post_process: PostProcessTargets::new(gpu, size),
         }
     }
 }
@@ -59,6 +69,14 @@ pub struct Picture {
     pub rgba8: Vec<u8>,
 }
 
+/// What the next frame of the same view goes on from.
+#[derive(Clone, Copy)]
+struct LastFrame {
+    view: PreviousView,
+    temporal_frame: u32,
+    camera_cut_key: u64,
+}
+
 pub struct Renderer {
     gpu: Gpu,
     geometry: Geometry,
@@ -71,10 +89,12 @@ pub struct Renderer {
     sun_shadows: SunShadows,
     local_shadows: LocalShadows,
     surfaces: Surfaces,
+    normal_roughness: NormalRoughness,
     occlusion: ScreenOcclusion,
-    tone_mapping: ToneMapping,
+    reflections: ScreenReflections,
+    post_process: PostProcess,
     targets: Targets,
-    previous: Option<PreviousView>,
+    last_frame: Option<LastFrame>,
 }
 
 impl Renderer {
@@ -96,31 +116,37 @@ impl Renderer {
             sun_shadows: SunShadows::new(&gpu)?,
             local_shadows: LocalShadows::new(&gpu)?,
             surfaces: Surfaces::new(&gpu)?,
+            normal_roughness: NormalRoughness::new(&gpu)?,
             occlusion: ScreenOcclusion::new(&gpu)?,
-            tone_mapping: ToneMapping::new(&gpu)?,
+            reflections: ScreenReflections::new(&gpu)?,
+            post_process: PostProcess::new(&gpu)?,
             targets: Targets::new(&gpu, (1, 1)),
-            previous: None,
+            last_frame: None,
             gpu,
         })
     }
 
     /// The next frame takes nothing from the ones before it.
     pub fn forget_last_frame(&mut self) {
-        self.previous = None;
+        self.last_frame = None;
+        self.targets.post_process.forget_last_frame();
     }
 
     pub fn draw(&mut self, scene: &RenderScene, (width, height): (u32, u32)) -> Result<()> {
         let size = (width.max(1), height.max(1));
         if self.targets.size != size {
             self.targets = Targets::new(&self.gpu, size);
-            self.previous = None;
+        }
+        let is_other_shot = |last: LastFrame| last.camera_cut_key != scene.camera_cut_key;
+        if self.last_frame.is_some_and(is_other_shot) {
+            self.forget_last_frame();
         }
         let gpu = &self.gpu;
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let to_sun = safe_normalize(scene.direction_to_sun, Vec3::UP);
-        let first_frame = self.previous.is_none();
+        let first_frame = self.last_frame.is_none();
         self.sky_light
             .record(gpu, &mut encoder, scene, to_sun, first_frame)?;
         self.sun_shadows
@@ -132,12 +158,21 @@ impl Renderer {
             camera: camera.world_origin,
             view_projection: camera.camera_relative_view_projection(),
         };
+        let temporal_frame = self
+            .last_frame
+            .map_or(0, |last| last.temporal_frame.wrapping_add(1));
         let view = FrameView {
             camera,
             size,
             to_sun,
             view_projection: now.view_projection,
-            previous: self.previous.unwrap_or(now),
+            jitter_ndc: if scene.post_process.anti_aliasing == AntiAliasingMode::Taa {
+                taa::jitter_ndc(temporal_frame, size)
+            } else {
+                Vec2::ZERO
+            },
+            temporal_frame,
+            previous: self.last_frame.map_or(now, |last| last.view),
         };
         let resolution = self.sun_shadows.resolution();
         let cascades = ShadowCascades::new(&camera, to_sun, &scene.environment, resolution);
@@ -152,6 +187,12 @@ impl Renderer {
             .write(gpu, &camera, &lights, &decals, &mut globals);
         let has_occlusion = ScreenOcclusion::is_wanted(scene);
         globals.has_screen_occlusion = u32::from(has_occlusion);
+        let reflected_picture = self
+            .targets
+            .post_process
+            .last_picture()
+            .filter(|_| ScreenReflections::is_wanted(scene));
+        globals.has_screen_reflection = u32::from(reflected_picture.is_some());
         self.buffers.globals.write(gpu, &[globals]);
         self.buffers.instances.write(gpu, &instances.data);
 
@@ -193,11 +234,6 @@ impl Renderer {
         };
         let before_view = shared(&lighting)?;
         lighting.push(("PrepassDepth", depth.into()));
-        if has_occlusion {
-            let occlusion = &self.targets.occlusion.finished.read_view;
-            lighting.push(("ScreenOcclusion", occlusion.into()));
-        }
-        let of_view = shared(&lighting)?;
         let views = cull_views(&view, &cascades, &lights.shadow_views, instances.has_kind);
         self.culling.record(
             gpu,
@@ -233,7 +269,38 @@ impl Renderer {
             let targets = &self.targets.occlusion;
             self.occlusion
                 .record(gpu, &mut encoder, scene, &view, depth, targets)?;
+            lighting.push(("ScreenOcclusion", (&targets.finished.read_view).into()));
         }
+        if let Some(last_picture) = reflected_picture {
+            let target = &self.targets.normal_roughness;
+            self.normal_roughness.record(
+                &mut encoder,
+                &before_view,
+                &self.geometry,
+                &self.culling,
+                &self.targets.surfaces,
+                instances.has_kind,
+                target,
+            );
+            let inputs = ReflectionInputs {
+                depth,
+                normal_roughness: &target.read_view,
+                last_picture,
+            };
+            self.reflections.record(
+                gpu,
+                &mut encoder,
+                &before_view,
+                scene,
+                &view,
+                &inputs,
+                &mut self.targets.reflections,
+            )?;
+            lighting.push(("ScreenReflection", self.targets.reflections.newest().into()));
+        } else {
+            self.targets.reflections.forget();
+        }
+        let of_view = shared(&lighting)?;
         self.surfaces.record_lit(
             &mut encoder,
             &of_view,
@@ -242,22 +309,34 @@ impl Renderer {
             &self.targets.surfaces,
             instances.has_kind,
         );
-        self.tone_mapping.record(
+        let surfaces = &self.targets.surfaces;
+        let inputs = PictureInputs {
+            view: &view,
+            depth: &surfaces.depth.read_view,
+            velocity: &surfaces.velocity.read_view,
+            reactive: None,
+        };
+        self.post_process.record(
             &self.gpu,
             &mut encoder,
             &scene.post_process,
-            &self.targets.surfaces,
+            &inputs,
+            &surfaces.color.read_view,
             &self.buffers.exposure.buffer,
-            &self.targets.tone_mapping,
+            &mut self.targets.post_process,
         )?;
         self.gpu.queue.submit([encoder.finish()]);
-        self.previous = Some(now);
+        self.last_frame = Some(LastFrame {
+            view: now,
+            temporal_frame,
+            camera_cut_key: scene.camera_cut_key,
+        });
         Ok(())
     }
 
     /// Waits for the last frame.
     pub fn read_picture(&self) -> Result<Picture> {
-        let display = &self.targets.tone_mapping.display.texture;
+        let display = &self.targets.post_process.display().texture;
         Ok(Picture {
             width: display.width(),
             height: display.height(),

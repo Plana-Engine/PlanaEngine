@@ -66,6 +66,10 @@ impl Camera {
         }
     }
 
+    pub fn is_orthographic(&self) -> bool {
+        matches!(self.projection, Projection::Orthographic { .. })
+    }
+
     pub fn view_shape(&self) -> ViewShape {
         let of_height = |half: f32| Vec2::new(half * self.safe_aspect_ratio(), half);
         match self.projection {

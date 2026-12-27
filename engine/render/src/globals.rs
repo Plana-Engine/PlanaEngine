@@ -2,13 +2,13 @@
 
 use std::f32::consts::FRAC_1_PI;
 
-use plana_core::math::{Mat4, Vec3, WorldPosition};
+use plana_core::math::{Mat4, Vec2, Vec3, WorldPosition};
 
 use crate::camera::{Camera, Projection};
 use crate::gpu_types::{GpuSceneGlobals, SKY_TABLE_LIGHT, columns};
 use crate::passes::sky_light::SkyLight;
 use crate::scene::RenderScene;
-use crate::settings::WORLD_PATTERN_PERIOD_M;
+use crate::settings::{AntiAliasingMode, WORLD_PATTERN_PERIOD_M};
 use crate::shadow_cascades::ShadowCascades;
 
 /// What the camera saw in the last frame.
@@ -23,9 +23,20 @@ pub struct FrameView {
     pub camera: Camera,
     pub size: (u32, u32),
     pub to_sun: Vec3,
-    /// Relative to the camera.
+    /// Relative to the camera, without the jitter.
     pub view_projection: Mat4,
+    /// How far temporal anti-aliasing moves the picture in this frame.
+    pub jitter_ndc: Vec2,
+    /// Counts the frames since the camera last jumped.
+    pub temporal_frame: u32,
     pub previous: PreviousView,
+}
+
+impl FrameView {
+    pub fn inverse_size(&self) -> [f32; 2] {
+        let (width, height) = self.size;
+        [1.0 / width as f32, 1.0 / height as f32]
+    }
 }
 
 pub fn scene_globals(
@@ -41,7 +52,8 @@ pub fn scene_globals(
         has_prepass_depth: 1,
         ..Default::default()
     };
-    fill_camera(&mut globals, view);
+    let is_averaged = scene.post_process.anti_aliasing == AntiAliasingMode::Taa;
+    fill_camera(&mut globals, view, is_averaged);
     globals.pattern_origin_and_time[3] = scene.elapsed_sec;
     fill_environment(&mut globals, scene, view, sky_light);
     fill_weather(&mut globals, scene, view.to_sun);
@@ -59,11 +71,12 @@ pub fn scene_globals(
     globals
 }
 
-fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView) {
+fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView, is_averaged: bool) {
     let camera = &view.camera;
     let (width, height) = (view.size.0 as f32, view.size.1 as f32);
     let view_projection = columns(&view.view_projection);
-    globals.camera_relative_view_proj = view_projection;
+    let jitter = Mat4::translation(view.jitter_ndc.extend(0.0));
+    globals.camera_relative_view_proj = columns(&(jitter * view.view_projection));
     globals.unjittered_view_proj = view_projection;
     globals.previous_unjittered_view_proj = columns(&view.previous.view_projection);
     globals.inverse_view_proj = columns(&view.view_projection.inverse());
@@ -76,6 +89,10 @@ fn fill_camera(globals: &mut GpuSceneGlobals, view: &FrameView) {
             0.0
         }
     };
+    if is_averaged {
+        // The average takes many samples of a pixel, so each can come from a mip a level finer.
+        globals.material_mip_bias = -1.0;
+    }
     globals.viewport_size_and_inverse = [width, height, 1.0 / width, 1.0 / height];
     globals.camera_params = [
         camera.near_plane_m,

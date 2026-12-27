@@ -7,12 +7,12 @@ use plana_rhi::wgpu;
 use plana_rhi::{Gpu, RenderPipeline, RenderRecipe, TargetTexture};
 
 use super::draw_fullscreen;
-use crate::camera::Projection;
 use crate::globals::FrameView;
 use crate::gpu_types::{
     SCREEN_OCCLUSION_FLAG_AO, SCREEN_OCCLUSION_FLAG_CONTACT, ScreenOcclusionPushConstants,
 };
 use crate::scene::RenderScene;
+use crate::settings::AntiAliasingMode;
 
 /// The share of the sky, then of the sun.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
@@ -43,7 +43,6 @@ fn constants_of(scene: &RenderScene, view: &FrameView) -> ScreenOcclusionPushCon
     let advanced = &scene.post_process.advanced;
     let camera = &view.camera;
     let shape = camera.view_shape();
-    let (width, height) = view.size;
     let to_sun = camera
         .camera_relative_view()
         .transform_direction(view.to_sun);
@@ -54,14 +53,20 @@ fn constants_of(scene: &RenderScene, view: &FrameView) -> ScreenOcclusionPushCon
     ScreenOcclusionPushConstants {
         flags: flag(occlusion.enabled, SCREEN_OCCLUSION_FLAG_AO)
             | flag(contact_length_m > 0.0, SCREEN_OCCLUSION_FLAG_CONTACT),
-        inverse_resolution: [1.0 / width as f32, 1.0 / height as f32],
+        noise_frame: if scene.post_process.anti_aliasing == AntiAliasingMode::Taa {
+            view.temporal_frame % 64
+        } else {
+            0
+        },
+        inverse_resolution: view.inverse_size(),
+        jitter_ndc: view.jitter_ndc.to_array(),
         near_plane: camera.near_plane_m,
         far_plane: camera.far_plane_m,
         half_slope_x: shape.half_slope.x,
         half_slope_y: shape.half_slope.y,
         half_offset_x: shape.half_offset.x,
         half_offset_y: shape.half_offset.y,
-        orthographic: u32::from(matches!(camera.projection, Projection::Orthographic { .. })),
+        orthographic: u32::from(camera.is_orthographic()),
         ao_radius_m: occlusion.radius_m,
         ao_falloff_range: occlusion.falloff_range_fraction,
         ao_power: occlusion.power_exponent,
@@ -72,7 +77,6 @@ fn constants_of(scene: &RenderScene, view: &FrameView) -> ScreenOcclusionPushCon
         contact_thickness_m: advanced.contact_shadow_thickness_m,
         contact_thickness_per_m: advanced.contact_shadow_thickness_per_m,
         contact_step_count: advanced.contact_shadow_steps.clamp(1, 128),
-        ..Default::default()
     }
 }
 

@@ -34,7 +34,7 @@ impl SurfaceTargets {
 }
 
 /// By `SurfaceKind::index`.
-type PipelinesOfKinds = [RenderPipeline; SurfaceKind::COUNT];
+pub type PipelinesOfKinds = [RenderPipeline; SurfaceKind::COUNT];
 
 pub struct Surfaces {
     depth: PipelinesOfKinds,
@@ -42,7 +42,7 @@ pub struct Surfaces {
     sky: RenderPipeline,
 }
 
-fn depth_state(write: bool) -> wgpu::DepthStencilState {
+pub fn depth_state(write: bool) -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
         format: DEPTH_FORMAT,
         depth_write_enabled: Some(write),
@@ -52,7 +52,7 @@ fn depth_state(write: bool) -> wgpu::DepthStencilState {
     }
 }
 
-fn pipelines_of_kinds(
+pub fn pipelines_of_kinds(
     gpu: &Gpu,
     recipe: impl Fn(SurfaceKind) -> RenderRecipe<'static>,
 ) -> Result<PipelinesOfKinds> {
@@ -202,7 +202,7 @@ impl Surfaces {
     }
 }
 
-fn draw_kinds(
+pub fn draw_kinds(
     pass: &mut wgpu::RenderPass<'_>,
     pipelines: &PipelinesOfKinds,
     shared: &SharedGroups,

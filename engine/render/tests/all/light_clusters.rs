@@ -71,7 +71,7 @@ fn a_light_is_only_in_the_clusters_that_it_reaches() {
     let view = perspective(0.5, 16.0 / 9.0, 200.0);
     let empty = built(ClusterGrid::default(), &view, &[] as &[Sphere]);
     assert_eq!(empty.ranges.len(), empty.grid().cluster_count());
-    assert_eq!(empty.items, []);
+    assert_eq!(empty.items.len(), 0);
 
     let behind = sphere(Vec3::new(0.0, 0.0, 5.0), 1.0);
     let ahead = sphere(Vec3::new(0.0, 0.0, -5.0), 1.0);
@@ -79,8 +79,8 @@ fn a_light_is_only_in_the_clusters_that_it_reaches() {
     assert!(!clusters.items.contains(&1));
     let at = |x, y, depth_m| clusters.items_of(clusters.cluster_at(Vec2::new(x, y), depth_m));
     assert_eq!(at(0.5, 0.5, 5.0), [0]);
-    assert_eq!(at(0.5, 0.5, 60.0), []);
-    assert_eq!(at(0.02, 0.02, 5.0), []);
+    assert_eq!(at(0.5, 0.5, 60.0).len(), 0);
+    assert_eq!(at(0.02, 0.02, 5.0).len(), 0);
 }
 
 #[test]

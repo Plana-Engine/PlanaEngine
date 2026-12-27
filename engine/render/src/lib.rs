@@ -14,6 +14,7 @@ pub mod local_lights;
 pub mod local_shadow_atlas;
 mod materials;
 mod passes;
+mod post_process;
 mod renderer;
 pub mod scene;
 pub mod settings;

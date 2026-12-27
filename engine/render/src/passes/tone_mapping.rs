@@ -5,8 +5,9 @@ use plana_rhi::wgpu;
 use plana_rhi::{BindResource, Gpu, RenderPipeline, RenderRecipe, StorageBuffer, TargetTexture};
 
 use super::draw_fullscreen;
-use super::surfaces::{HDR_FORMAT, SurfaceTargets};
+use super::surfaces::HDR_FORMAT;
 use crate::gpu_types::{DisplayOutputPushConstants, FxaaPushConstants, ToneMapPushConstants};
+use crate::post_process::PictureInputs;
 use crate::settings::{AntiAliasingMode, PostProcessSettings, ToneCurveSettings};
 
 pub const DISPLAY_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -32,7 +33,7 @@ impl ToneMappingTargets {
     }
 }
 
-fn constants_of(settings: &PostProcessSettings) -> ToneMapPushConstants {
+fn constants_of(settings: &PostProcessSettings, temporal_frame: u32) -> ToneMapPushConstants {
     let effects = &settings.screen_effects;
     let mut constants = ToneMapPushConstants {
         has_exposure: 1,
@@ -40,6 +41,7 @@ fn constants_of(settings: &PostProcessSettings) -> ToneMapPushConstants {
         vignette_strength: effects.vignette_strength.clamp(0.0, 1.0),
         vignette_start_fraction: effects.vignette_start_fraction.clamp(0.0, 0.99),
         film_grain_strength: effects.film_grain_strength.clamp(0.0, 1.0),
+        frame_index: temporal_frame,
         ..Default::default()
     };
     let grading = &settings.color_grading;
@@ -75,14 +77,15 @@ impl ToneMapping {
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         settings: &PostProcessSettings,
-        surfaces: &SurfaceTargets,
+        inputs: &PictureInputs<'_>,
+        color: &wgpu::TextureView,
         exposure: &wgpu::Buffer,
         targets: &ToneMappingTargets,
     ) -> Result<()> {
         const DITHER_STEP: f32 = 1.0 / 255.0;
         self.tone_curve.write(gpu, &[settings.tone_curve]);
         let reads = [
-            ("Hdr", (&surfaces.color.read_view).into()),
+            ("Hdr", color.into()),
             ("Exposure", exposure.into()),
             ("ToneCurve", (&self.tone_curve.buffer).into()),
             ("LocalExposureGrid", BindResource::Nothing),
@@ -92,7 +95,7 @@ impl ToneMapping {
             ("TonyLut", BindResource::Nothing),
         ];
         let group = self.tone_map.bind(gpu, 3, &reads)?;
-        let constants = constants_of(settings);
+        let constants = constants_of(settings, inputs.view.temporal_frame);
         draw_fullscreen(
             encoder,
             &targets.mapped.view,
@@ -101,8 +104,7 @@ impl ToneMapping {
             &constants,
         );
 
-        let size = &targets.mapped.texture;
-        let inverse_resolution = [1.0 / size.width() as f32, 1.0 / size.height() as f32];
+        let inverse_resolution = inputs.inverse_resolution();
         let source = ("Source", (&targets.mapped.read_view).into());
         let output = &targets.display.view;
         if settings.anti_aliasing == AntiAliasingMode::Fxaa {
@@ -114,11 +116,18 @@ impl ToneMapping {
             draw_fullscreen(encoder, output, &self.fxaa, &group, &constants);
             return Ok(());
         }
-        let reads = [source, ("Velocity", (&surfaces.velocity.read_view).into())];
+        let reads = [source, ("Velocity", inputs.velocity.into())];
         let group = self.display.bind(gpu, 3, &reads)?;
         let constants = DisplayOutputPushConstants {
             inverse_resolution,
-            sharpness: 0.0,
+            sharpness: if settings.anti_aliasing == AntiAliasingMode::Taa {
+                settings
+                    .advanced
+                    .taa_motion_sharpen_strength
+                    .clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
             dither_step: DITHER_STEP,
         };
         draw_fullscreen(encoder, output, &self.display, &group, &constants);
