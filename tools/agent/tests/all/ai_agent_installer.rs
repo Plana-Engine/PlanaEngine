@@ -193,7 +193,7 @@ fn an_agent_is_downloaded_found_again_and_updated() {
     let progress = computer.installer.progress();
     assert_eq!(progress.name, "Agent ready");
     assert_eq!(progress.downloaded_bytes, PROGRAM.len() as u64);
-    assert_eq!(progress.total_bytes, PROGRAM.len() as u64);
+    assert_eq!(progress.total_bytes, Some(PROGRAM.len() as u64));
 
     let agents = computer.agents();
     computer.installer = AgentInstaller::new(agents.clone(), computer.internet.clone());
@@ -295,7 +295,7 @@ fn an_agent_that_is_an_npm_package_gets_a_node_of_its_own() {
         assert!(run.iter().any(|text| text == "--ignore-scripts"), "{run:?}");
     }
     let progress = computer.installer.progress();
-    assert_eq!(progress.total_bytes, SCRIPT_PACKAGE.len() as u64);
+    assert_eq!(progress.total_bytes, Some(SCRIPT_PACKAGE.len() as u64));
 
     // Node.js is there now, so it is not downloaded again.
     let sums = format!("{NODE_FOLDER}/SHASUMS256.txt");

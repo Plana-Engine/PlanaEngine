@@ -1,6 +1,6 @@
 //! The weather level.
 
-use plana_weather::WeatherRuntime;
+use plana_world::weather::WeatherRuntime;
 use showcase::view_camera::shown::ViewCamera;
 use showcase::weather_showcase::weather_picker::shown::WeatherPicker;
 

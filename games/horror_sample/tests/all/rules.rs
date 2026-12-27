@@ -5,9 +5,9 @@ use horror_sample::hiding::HidingSpot;
 use horror_sample::hud::key_text_key;
 use horror_sample::keys::KeyRing;
 use horror_sample::memos::{MemoLog, memo_text_key};
+use plana_ai::navigation::components::{NavigationAgentRuntime, NavigationAgentStatus};
 use plana_core::math::WorldPosition;
 use plana_core::string_id::StringId;
-use plana_navigation::components::{NavigationAgentRuntime, NavigationAgentStatus};
 
 fn id(text: &str) -> StringId {
     StringId::new(text)

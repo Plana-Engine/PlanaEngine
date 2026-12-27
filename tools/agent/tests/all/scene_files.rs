@@ -1,6 +1,6 @@
 //! Saving and loading scenes while the game runs.
 
-use plana_navigation::navigation_state::NavigationState;
+use plana_ai::navigation::navigation_state::NavigationState;
 use plana_physics::components::{Collider, RigidBody};
 use plana_world::components::Transform;
 use serde_json::{Value, json};

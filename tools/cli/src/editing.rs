@@ -7,6 +7,7 @@ use std::time::Duration;
 use clap::Args;
 use log::warn;
 use plana_agent::EditorCommands;
+use plana_core::bail;
 use plana_core::error::Result;
 use plana_editor::next_run::{take_over, wait_for_old_engine};
 use plana_editor::panels::RunBefore;
@@ -84,6 +85,9 @@ impl EditOptions {
     ) -> Result<Option<RunningEditor>> {
         if !self.editor {
             return Ok(None);
+        }
+        if !commands.runtime().has_graphics() {
+            bail!("the Editor needs a graphics card that the engine can draw with");
         }
         let mut chat = ChatOptions::of_this_program();
         if let Some(folder) = &self.ai_chat_dir {

@@ -13,7 +13,7 @@ use crate::bodies::{Simulation, groups_of};
 use crate::character::CharacterController;
 use crate::convert::{point, pose, position_of, vector};
 use crate::layers::{LayerMask, Layers};
-use crate::slide::{Footing, GAP_M, Hit, Slider, flatness_of};
+use crate::slide::{Footing, GAP_M, Hit, Slider, flatness_of, is_edge_flat};
 use crate::surface::SurfaceType;
 use crate::tag::Tag;
 
@@ -97,21 +97,6 @@ impl Character {
             capsule: self.capsule(),
             steepest: slope_limit_rad(&self.controller).cos(),
         }
-    }
-
-    /// Of the ground below the round foot when it is rolled over an edge.
-    fn is_edge_flat(&self, ground: &Collider, contact: Vector, normal: Vector) -> bool {
-        const ABOVE_M: Real = 0.05;
-        const INWARD_M: Real = 0.01;
-        let outward = Vector::new(normal.x, 0.0, normal.z).normalize_or_zero();
-        let above = Ray::new(
-            contact + Vector::Y * ABOVE_M - outward * INWARD_M,
-            -Vector::Y,
-        );
-        let shape = ground.shape();
-        shape
-            .cast_ray_and_get_normal(ground.position(), &above, ABOVE_M * 2.0, true)
-            .is_some_and(|hit| hit.normal.y >= slope_limit_rad(&self.controller).cos())
     }
 }
 
@@ -312,7 +297,7 @@ impl Simulation {
                             continue;
                         }
                         let is_flat = normal.y >= steepest
-                            || was_on_ground && character.is_edge_flat(collider, point, normal);
+                            || was_on_ground && is_edge_flat(collider, point, normal, steepest);
                         let rank = normal.y + if is_flat { 1.0 } else { 0.0 };
                         if best.is_none_or(|(other, _)| rank > other) {
                             let ground = Ground {

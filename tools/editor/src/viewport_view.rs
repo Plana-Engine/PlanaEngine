@@ -1,5 +1,5 @@
 use plana_core::math::{Vec2, Vec3, WorldPosition};
-use plana_core::ui_draw::{UiDrawCommand, UiDrawList, UiScissor, UiShape};
+use plana_core::ui_draw::{NO_TEXTURE, UiDrawCommand, UiDrawList, UiScissor, UiShape};
 use plana_render::camera::Camera;
 
 use crate::shape_painter::{ShapePainter, paint_shapes};
@@ -76,7 +76,7 @@ impl ViewportView {
                 width: self.size_pixels.x as u32,
                 height: self.size_pixels.y as u32,
             },
-            texture: 0,
+            texture: NO_TEXTURE,
             shape: UiShape::Triangles,
         });
         list.vertices.extend(shapes.vertices);

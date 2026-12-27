@@ -13,13 +13,15 @@ Input water.load_flows
 Input water.move_seas
     <- water.load_flows (after in water.move_seas)
 Input world.sync_tick_start_transforms
+PrePhysics ai.follow_paths
 PrePhysics gameplay.ragdoll_activation
     <- gameplay.root_motion_handoff (reads Transform)
 PrePhysics gameplay.root_motion_handoff
 PrePhysics gameplay.step_kinematic_movers
     <- gameplay.ragdoll_activation (before in gameplay.ragdoll_activation)
-PrePhysics navigation.follow_paths
 PrePhysics water.float_bodies
+Physics ai.build_navmesh
+    <- physics.sync_from_world (reads PhysicsWorld)
 Physics anim.ragdoll_pose
     <- gameplay.foot_placement (before in gameplay.foot_placement)
     <- gameplay.ragdoll_poses (before in gameplay.ragdoll_poses)
@@ -30,10 +32,8 @@ Physics gameplay.locomotion_input
     <- physics.sync_to_world (reads Transform, CharacterControllerRuntime, RagdollRuntime)
 Physics gameplay.ragdoll_poses
     <- physics.sync_to_world (reads PhysicsWorld, RagdollRuntime)
-Physics navigation.build_navmesh
-    <- physics.sync_from_world (reads PhysicsWorld)
 Physics physics.step
-    <- navigation.build_navmesh (before in navigation.build_navmesh)
+    <- ai.build_navmesh (before in ai.build_navmesh)
 Physics physics.sync_from_world
 Physics physics.sync_to_world
     <- physics.step (after in physics.sync_to_world)

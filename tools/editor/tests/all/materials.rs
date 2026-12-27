@@ -121,13 +121,12 @@ fn the_materials_of_a_whole_model_are_listed_under_its_parent() {
             .is_none()
     );
     yard.select(&[POST]);
-    let title = |yard: &Yard| {
-        let mut labels = yard.labels_in("inspector_rows").into_iter();
-        labels.find(|label| label.starts_with("Materials"))
-    };
-    yard.wait_until(|yard| title(yard).is_some());
-    let title = title(&yard).unwrap();
-    assert!(!title.contains("(1)"), "{title}");
+    // The meshes of the model load one by one, each with its materials.
+    yard.wait_until(|yard| {
+        let labels = yard.labels_in("inspector_rows");
+        let title = labels.iter().find(|label| label.starts_with("Materials"));
+        title.is_some_and(|title| !title.contains("(1)"))
+    });
 }
 
 #[test]

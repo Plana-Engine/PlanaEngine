@@ -5,7 +5,9 @@
 
 use rapier3d_f64::control::{CharacterLength, KinematicCharacterController};
 use rapier3d_f64::parry::query::{ShapeCastHit, ShapeCastOptions};
-use rapier3d_f64::prelude::{Capsule, ColliderHandle, Pose, QueryPipeline, Real, Vector};
+use rapier3d_f64::prelude::{
+    Capsule, Collider, ColliderHandle, Pose, QueryPipeline, Ray, Real, Vector,
+};
 
 /// Between the capsule and what it touches; the feet are drawn on the ground all the same.
 pub(crate) const GAP_M: Real = 0.02;
@@ -79,7 +81,11 @@ impl Slider<'_> {
                 && let Some(step) = self.step_up(place, wanted, footing.step_up_m)
             {
                 place += step;
-                wanted -= Vector::new(step.x, 0.0, step.z);
+                let ahead = Vector::new(step.x, 0.0, step.z);
+                if ahead.length() >= wanted.length() {
+                    break;
+                }
+                wanted -= ahead;
                 rest = wanted;
                 touched.clear();
                 continue;
@@ -111,10 +117,19 @@ impl Slider<'_> {
         if self.cast(place, up).is_some() || self.cast(place + up, over_edge).is_some() {
             return None;
         }
-        let (_, ground) = self.cast(place + up + over_edge, -up)?;
+        let (collider, ground) = self.cast(place + up + over_edge, -up)?;
         let step_m = height_m - ground.time_of_impact;
-        let is_step = ground.normal1.y >= self.steepest && step_m > 0.0;
-        is_step.then(|| Vector::Y * step_m + ahead.clamp_length_max(MIN_STEP_WIDTH_M))
+        let (point, normal) = (ground.witness1, ground.normal1);
+        let step = Vector::Y * step_m;
+        let ground = &self.bodies.colliders[collider];
+        if step_m <= 0.0 {
+            None
+        } else if normal.y >= self.steepest {
+            Some(step + ahead.clamp_length_max(MIN_STEP_WIDTH_M))
+        } else {
+            // All at once, or the foot would slide back down in front of the edge.
+            is_edge_flat(ground, point, normal, self.steepest).then(|| step + over_edge)
+        }
     }
 
     /// Rapier finds how deep two shapes overlap slowly and roughly when one is round, and asks for it at every triangle
@@ -149,6 +164,26 @@ impl Slider<'_> {
         );
         moved.translation
     }
+}
+
+/// Of the ground below the round foot when it is rolled over an edge.
+pub(crate) fn is_edge_flat(
+    ground: &Collider,
+    contact: Vector,
+    normal: Vector,
+    steepest: Real,
+) -> bool {
+    const ABOVE_M: Real = 0.05;
+    const INWARD_M: Real = 0.01;
+    let outward = Vector::new(normal.x, 0.0, normal.z).normalize_or_zero();
+    let above = Ray::new(
+        contact + Vector::Y * ABOVE_M - outward * INWARD_M,
+        -Vector::Y,
+    );
+    let shape = ground.shape();
+    shape
+        .cast_ray_and_get_normal(ground.position(), &above, ABOVE_M * 2.0, true)
+        .is_some_and(|hit| hit.normal.y >= steepest)
 }
 
 /// The way closest to the wanted one that goes into none of the surfaces with these normals, but so far off each.

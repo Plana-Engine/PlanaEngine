@@ -116,6 +116,7 @@ pub struct Editor {
     next_look_sec: f64,
     kept_selection: KeptSelection,
     shortcut_repeats: Vec<ChordRepeat>,
+    /// It was open when the frame's keys came, so they are for it.
     rest: Rest,
 }
 
@@ -586,6 +587,8 @@ impl Editor {
         }
         self.run_shortcuts(commands, frame);
         self.write_preferences(commands);
+        // A button or a key may have ended the play just now.
+        self.keep_selection_of_reloaded_scene(commands);
         self.remember_selection(commands);
 
         let looks = self.desk.now_sec >= self.next_look_sec;

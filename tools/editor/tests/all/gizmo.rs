@@ -2,7 +2,7 @@ use std::f32::consts::{FRAC_PI_2, SQRT_2};
 
 use plana_core::angle::Degrees;
 use plana_core::math::{Quat, Vec2, Vec3, WorldPosition};
-use plana_core::ui_draw::UiDrawList;
+use plana_core::ui_draw::{NO_TEXTURE, UiDrawList};
 use plana_editor::gizmo::{
     GizmoDrag, GizmoHandle, GizmoMode, GizmoPose, GizmoSettings, GizmoSnap, draw_gizmo, find_handle,
 };
@@ -174,6 +174,7 @@ fn it_draws_inside_the_view_and_nothing_for_an_entity_behind_the_camera() {
             panic!("{} commands", drawn.commands.len());
         };
         assert_eq!(command.index_count as usize, drawn.indices.len());
+        assert_eq!(command.texture, NO_TEXTURE);
         assert_eq!((command.scissor.x, command.scissor.width), (100, 1000));
         let mut places = drawn.vertices.iter().map(|vertex| vertex.position);
         assert!(places.all(|place| (place - CENTER).length() < 120.0));
