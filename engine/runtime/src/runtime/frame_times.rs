@@ -106,7 +106,6 @@ impl RunningFrame {
     }
 }
 
-/// What ran in the first `RuntimeConfig::warmup_frames` counts nowhere.
 #[derive(Clone)]
 pub struct FrameTimes {
     running: RunningFrame,
@@ -234,10 +233,6 @@ impl Runtime {
         self.config.tick_sec() * 1000.0 * LONG_FRAME_TICKS
     }
 
-    pub(super) fn is_warmed_up(&self) -> bool {
-        self.stats.frames >= self.config.warmup_frames
-    }
-
     /// Those that ran, the one with the most total time first.
     pub fn systems_by_total_time(&self) -> Vec<(&System, &Timing)> {
         let mut systems: Vec<_> = self.systems.timings().collect();
@@ -269,7 +264,6 @@ impl Runtime {
                 "TimedFrames": times.frames.count,
                 "LongFrames": times.long_frames,
                 "LongFrameThresholdMs": self.long_frame_ms(),
-                "WarmupFrames": self.config.warmup_frames,
                 "RecentFrames": times.recent().len(),
                 "RecentP50Ms": times.recent_percentile_ms(0.50),
                 "RecentP95Ms": times.recent_percentile_ms(0.95),

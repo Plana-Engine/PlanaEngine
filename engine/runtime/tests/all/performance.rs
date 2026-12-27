@@ -14,8 +14,8 @@ const STALL: Duration = Duration::from_millis(100);
 const STALL_MS: f64 = 100.0;
 
 /// Stalls far longer than anything else takes, so that a slow machine measures the same order.
-fn play_with_a_stall_in_frame(stalled: u64, warmup_frames: u64) -> Play {
-    let mut play = Play::with(|config| config.warmup_frames = warmup_frames);
+fn play_with_a_stall_in_frame(stalled: u64) -> Play {
+    let mut play = Play::new();
     let runs = Cell::new(0);
     play.systems()
         .add(SystemStage::PostPhysics, move |_: &mut World| {
@@ -35,7 +35,7 @@ fn number(json: &Json) -> f64 {
 
 #[test]
 fn the_system_that_made_the_slowest_frame_slow_is_named() {
-    let play = play_with_a_stall_in_frame(3, 0);
+    let play = play_with_a_stall_in_frame(3);
     let slowest = play.frame_times().slowest_recent().unwrap();
     assert_eq!((slowest.number, slowest.ticks), (3, 1));
     let (name, ms) = slowest.slowest_systems[0].as_ref().unwrap();
@@ -81,7 +81,7 @@ fn the_system_that_made_the_slowest_frame_slow_is_named() {
 
 #[test]
 fn measuring_starts_again_after_a_reset() {
-    let mut play = play_with_a_stall_in_frame(3, 0);
+    let mut play = play_with_a_stall_in_frame(3);
     play.reset_time_peaks();
     let told = play.inspect_performance(5);
     assert_eq!(
@@ -93,13 +93,4 @@ fn measuring_starts_again_after_a_reset() {
 
     play.frames(2);
     assert_eq!(play.frame_times().recent().len(), 2);
-}
-
-#[test]
-fn the_first_frames_are_left_out_on_request() {
-    let play = play_with_a_stall_in_frame(1, 2);
-    let times = play.frame_times();
-    assert_eq!((times.frames.count, times.ticks.count), (4, 4));
-    assert_eq!(times.recent().next().unwrap().number, 3);
-    assert!(times.frames.max_ms < STALL_MS);
 }

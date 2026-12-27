@@ -5094,8 +5094,10 @@ dependencies = [
 name = "third_person_sample"
 version = "0.1.0"
 dependencies = [
+ "plana_agent",
  "plana_anim",
  "plana_asset",
+ "plana_audio",
  "plana_core",
  "plana_engine_library",
  "plana_gameplay",
@@ -5103,6 +5105,7 @@ dependencies = [
  "plana_physics",
  "plana_platform",
  "plana_playtest",
+ "plana_render",
  "plana_render_extract",
  "plana_runtime",
  "plana_world",
