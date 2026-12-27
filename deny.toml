@@ -22,7 +22,7 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
 ]
 private = { ignore = true }
-# Used as it is, so its source need not be ours to give.
+# Used as they are, so their source need not be ours to give.
 exceptions = [
     { crate = "option-ext", allow = ["MPL-2.0"] },
     { crate = "symphonia", allow = ["MPL-2.0"] },
