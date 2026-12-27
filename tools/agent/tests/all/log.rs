@@ -77,6 +77,10 @@ fn every_module_of_the_engine_is_a_known_category() {
         if !module.join("Cargo.toml").exists() || module.ends_with("engine_library") {
             continue;
         }
+        // Only puts the others together.
+        if module.ends_with("engine_library") {
+            continue;
+        }
         let words = module.file_name().unwrap().to_str().unwrap().split('_');
         let category: String = words
             .map(|word| word[..1].to_uppercase() + &word[1..])

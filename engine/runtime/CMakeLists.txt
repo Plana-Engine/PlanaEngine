@@ -1,33 +1,9 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Runtime)
 add_library(plana_runtime STATIC
-    src/AssetCooking.cpp
-    src/AssetRecooker.cpp
-    src/EntityBounds.cpp
-    src/GameLibrary.cpp
-    src/JobPools.cpp
-    src/InputTickLog.cpp
-    src/InterpolationSystems.cpp
-    src/MaterialOverrides.cpp
-    src/PlayRecording.cpp
-    src/PlayerJoin.cpp
-    src/PreviewStage.cpp
     src/Runtime.cpp
     src/RuntimeCapture.cpp
     src/RuntimeFrame.cpp
-    src/OtherPlayersTickLog.cpp
-    src/PlacementCheck.cpp
     src/RuntimeInspect.cpp
-    src/RuntimeKeyframes.cpp
-    src/RuntimeMultiplayer.cpp
-    src/RuntimeSequencePreview.cpp
-    src/ParticleEffectEdits.cpp
-    src/RuntimeReplay.cpp
-    src/RuntimeScene.cpp
-    src/RuntimeSystems.cpp
-    src/RuntimeSequence.cpp
-    src/SequenceFormat.cpp
-    src/RuntimeStartup.cpp
-    src/RuntimeTuning.cpp
 )
 add_library(plana::runtime ALIAS plana_runtime)
 plana_optimize_in_debug(plana_runtime)

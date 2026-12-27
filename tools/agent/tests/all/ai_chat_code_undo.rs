@@ -81,7 +81,7 @@ const NONE: [&str; 0] = [];
 fn an_undo_puts_back_the_files_that_one_reply_changed() {
     let repository = Repository::new();
     repository.write("dirty.txt", "b2");
-    repository.write("이름 \"인용\".txt", "k");
+    repository.write("이름 '인용'.txt", "k");
     let mut reply = repository.begin_reply();
     assert!(!reply.is_finished());
 
@@ -122,7 +122,7 @@ fn an_undo_puts_back_the_files_that_one_reply_changed() {
     assert_eq!(repository.read("dirty.txt"), "b2");
     assert_eq!(repository.read("gone.txt"), "g");
     assert_eq!(repository.read("new.txt"), "n, edited by the person");
-    assert_eq!(repository.read("이름 \"인용\".txt"), "k");
+    assert_eq!(repository.read("이름 '인용'.txt"), "k");
     assert!(!repository.folder().join("src/added.rs").exists());
 }
 

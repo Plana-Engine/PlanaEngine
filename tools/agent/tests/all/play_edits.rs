@@ -5,7 +5,7 @@ use plana_agent::EditSource;
 use plana_core::math::WorldPosition;
 use plana_gameplay::player::Player;
 use plana_runtime::runtime::FrameEnd;
-use plana_world::components::Transform;
+use plana_world::components::{GlobalTransform, Transform};
 use plana_world::world_systems::choose_active_camera;
 use serde_json::{Value, json};
 
@@ -41,6 +41,21 @@ fn stop_keeps_the_undo_steps_of_edits_before_and_during_play() {
     assert_eq!(yard.x_of(POST), 7.0);
     assert_eq!(yard.x_of(&bulb), 5.0);
     assert!(!yard.has(SECOND_LAMP));
+}
+
+#[test]
+fn undo_after_stop_jumps_instead_of_gliding_to_the_place_before() {
+    let mut yard = Yard::with_prefabs();
+    yard.move_to(POST, 7.0);
+    yard.play(2);
+    yard.stop();
+    yard.undo_cleanly();
+    let post = yard.entity(POST);
+    let local = yard.world().expect::<Transform>(post).teleport_serial;
+    let place = yard.world().expect::<GlobalTransform>(post);
+    assert_eq!(place.position.x, 0.0);
+    assert_eq!(place.teleport_serial, local);
+    assert_ne!(local, 0);
 }
 
 #[test]
