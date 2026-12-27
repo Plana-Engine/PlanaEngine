@@ -36,11 +36,9 @@ All new code is Rust. The C++ that is still here is only the original to port fr
 
 ```bash
 cargo fmt --all --check
-cargo clippy --workspace --exclude plana_cooker --all-targets -- -D warnings
-cargo test --workspace --exclude plana_cooker
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
-
-`plana_cooker` needs `PLANA_VCPKG_LIBRARIES`, a folder of built C and C++ libraries, until crates replace them.
 
 ## 3. Rules Only Review Catches
 

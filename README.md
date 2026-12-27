@@ -26,7 +26,7 @@ AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 
 1. [rustup](https://rustup.rs)을 설치합니다. 컴파일러 버전은 `rust-toolchain.toml`에 있고 저절로 설치됩니다.
 2. `git clone -b claude/rust-engine https://github.com/Plana-Engine/PlanaEngine.git`
-3. `cargo test --workspace --exclude plana_cooker`
+3. `cargo test --workspace`
 
 아직 엔진 전체를 실행할 수는 없습니다.
 
