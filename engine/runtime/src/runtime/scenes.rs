@@ -377,13 +377,17 @@ impl Runtime {
             .is_some_and(|start| start.scene.as_deref() != self.scene_path())
     }
 
-    /// Goes back to the scene as it was before the play, paused. `None` when nothing was played.
+    /// Goes back to the scene as it was before the play or the preview of a sequence, paused. `None` when there was
+    /// neither.
     pub fn stop_play(&mut self) -> Result<Option<StoppedPlay>> {
         self.replay.check_not_playing("stopping play")?;
-        let Some(start) = &self.play_start else {
-            return Ok(None);
+        let (scene, tick) = match &self.play_start {
+            Some(start) => (start.scene.clone(), start.tick),
+            None if self.sequence_preview.is_some() => {
+                (self.scene.path.clone(), self.simulation.tick)
+            }
+            None => return Ok(None),
         };
-        let (scene, tick) = (start.scene.clone(), start.tick);
         self.stop_replay();
         let discarded_entities = if self.has_play_left_its_scene() {
             self.scene.edits.len()
@@ -408,6 +412,7 @@ impl Runtime {
 
     /// One player, no menu, and no state of the game, as when the program starts.
     fn reset_session(&mut self) {
+        self.sequence_preview = None;
         self.set_local_players(1);
         self.open_screens.clear();
         if let Some(state) = self.world.resource_mut::<GameState>() {

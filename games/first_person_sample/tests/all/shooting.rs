@@ -155,3 +155,14 @@ fn balls_expire_and_no_more_than_the_limit_are_alive() {
     play.ticks(40);
     assert_eq!(play.world.query::<&Projectile>().iter().count(), 0);
 }
+
+#[test]
+fn a_gun_whose_shot_count_starts_over_still_fires() {
+    let mut play = start();
+    let gun = play.named("Gun");
+    let launcher = play.world.get_mut::<ProjectileLauncher>(gun).unwrap();
+    launcher.shots_fired = u32::MAX;
+    launcher.shots_launched = u32::MAX;
+    play.hold(1, FIRE);
+    assert_eq!((shots(&play), live_balls(&play)), (0, 1));
+}

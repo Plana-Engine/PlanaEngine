@@ -82,10 +82,10 @@ struct RootDelta {
 
 /// Which way the hips face at the start of a clip, kept while the same clip plays.
 fn clip_start_yaw_rad(item: &mut WorkItem, clip: &ClipRef, scratch: &mut WorkerScratch) -> f32 {
-    let Some(animation) = &clip.clip else {
+    let Some(animation) = clip.clip() else {
         return 0.0;
     };
-    let rig = clip.retarget.as_ref();
+    let rig = clip.retarget_rig();
     let is_same = |base: &&RootYawBase| {
         base.clip.as_ptr() == Arc::as_ptr(animation)
             && base.retarget_rig.as_ref().map(std::sync::Weak::as_ptr) == rig.map(Arc::as_ptr)
@@ -185,10 +185,9 @@ pub fn extract_root_motion(
     } else {
         RootDelta::default()
     };
+    let translation_m = Vec3::new(delta.translation_m.x, 0.0, delta.translation_m.z);
     let pending = &mut item.run.pending_root_motion;
-    pending.active = true;
-    pending.local_translation_delta += Vec3::new(delta.translation_m.x, 0.0, delta.translation_m.z);
-    pending.yaw_delta_rad += delta.yaw_rad;
+    pending.add_move(translation_m, delta.yaw_rad);
     hold_hips_over_root(item, has_length.then_some(start_yaw_rad));
 }
 
@@ -234,7 +233,7 @@ pub fn apply_upper_body_layer(item: &mut WorkItem, scratch: &mut WorkerScratch) 
     let Some(layer) = item.animated.as_ref().map(|animated| &animated.upper_layer) else {
         return;
     };
-    if layer.clip.clip.is_none() {
+    if !layer.clip.is_loaded() {
         return;
     }
     let settings = layer.settings;

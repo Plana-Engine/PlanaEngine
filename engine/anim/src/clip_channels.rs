@@ -83,6 +83,12 @@ impl<'a> ChannelKeys<'a> {
             .zip(to)
             .map(move |(&from, &to)| from + (to - from) * segment.alpha)
     }
+
+    /// None for a channel of keys with another number of values.
+    pub fn sample_array<const N: usize>(&self, time_sec: f32) -> Option<[f32; N]> {
+        let mut values = self.sample(time_sec);
+        (self.values_per_key == N).then(|| std::array::from_fn(|_| values.next().unwrap_or(0.0)))
+    }
 }
 
 /// Where in the clip a time is that may lie past its end.

@@ -30,7 +30,8 @@ pub fn add_debug_line_systems(systems: &mut Scheduler) {
     systems
         .add(SystemStage::Extract, draw_player_starts)
         .named("gameplay.player_start_debug_draw")
-        .after("gameplay.locomotion_debug_draw");
+        .after("gameplay.locomotion_debug_draw")
+        .before("render_extract.extract");
 }
 
 fn in_front(red: f32, green: f32, blue: f32) -> LineStyle {
@@ -209,7 +210,7 @@ fn draw_locomotion(
         if let Some(input) = input {
             floor.move_input(capsule, input);
         }
-        if animator.trajectory.predicted && animator.motion_matching.active {
+        if animator.trajectory.predicted && animator.motion_matching.playing.is_some() {
             floor.motion_paths(capsule, &animator.motion_matching);
         }
         draw_feet(&mut lines, transform, &animator.locomotion, placement);

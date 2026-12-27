@@ -381,22 +381,19 @@ fn play(case: &Json, files: &dyn Files) -> Json {
             ..
         } = &mut stage;
         let delta = number(step.get("delta")) as f32;
-        simulation.step(instances, sources, files, delta, delta == 0.0);
+        let ended = simulation.step(instances, sources, files, delta, delta == 0.0);
         let seen = sources.iter();
         let seen: Vec<Json> = seen
             .map(|source| {
-                let played_sec = if source.despawn {
-                    0.0
-                } else {
-                    source.played_sec
-                };
-                Json::Array(vec![played_sec.into(), source.despawn.into()])
+                let has_ended = ended.contains(&source.entity);
+                let played_sec = if has_ended { 0.0 } else { source.played_sec };
+                Json::Array(vec![played_sec.into(), has_ended.into()])
             })
             .collect();
         for source in sources.iter_mut() {
             source.requested_bursts = 0;
         }
-        sources.retain(|source| !source.despawn);
+        sources.retain(|source| !ended.contains(&source.entity));
         instances.advance(delta, step.get("frame").as_u64().unwrap_or_default());
         let spawned = instances.frame_steps.iter().map(|step| {
             let batches = step.spawns.iter().map(|spawn| {

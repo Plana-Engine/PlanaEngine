@@ -39,7 +39,7 @@ use crate::graph::{AnimationGraph, AnimationGraphs, StateClip, UpperBodyLayer};
 use crate::pose_evaluation::evaluate;
 use crate::runtime::{
     AnimationCacheRuntime, AnimationWorldState, AnimatorRuntime, BoundSkeleton, BoundSpringRig,
-    GraphUse, RootMotionDelta, SkinnedMeshRuntime, SpringBoneRuntime,
+    CharacterModels, GraphUse, RootMotionDelta, SkinnedMeshRuntime, SpringBoneRuntime,
 };
 use crate::scratch::WorkerScratch;
 use crate::spring_bone::SpringBoneTuning;
@@ -132,18 +132,16 @@ impl Shared {
         let Some(bound) = &cache.bound else {
             return;
         };
+        // A restored snapshot can hold a use whose clips were dropped since.
         if cache
             .graph_use
             .as_ref()
-            .is_some_and(|held| held.is_for(graph, bound))
+            .is_some_and(|held| held.is_for(graph, bound) && self.clips_of(held).is_some())
         {
             return;
         }
-        let known = self.graph_clips.iter().map(|(known, _)| known);
-        let shared = known
-            .clone()
-            .find(|known| known.is_for(graph, bound))
-            .cloned();
+        let mut known = self.graph_clips.iter().map(|(known, _)| known);
+        let shared = known.find(|known| known.is_for(graph, bound)).cloned();
         cache.graph_use = Some(shared.unwrap_or_else(|| {
             let new = Arc::new(GraphUse {
                 graph: graph.clone(),
@@ -393,10 +391,12 @@ pub(crate) fn evaluate_characters(
     around: Surroundings,
     mut characters: Characters,
     mut notifies: MessageWriter<AnimationNotifyMessage>,
+    mut character_models: ResMut<CharacterModels>,
 ) {
     let started = std::time::Instant::now();
     let engine = &mut *engine;
     let revision = engine.shared.assets.manifest_revision();
+    character_models.update(&engine.shared.assets, revision);
     if revision != state.asset_manifest_revision {
         engine.drop_shared_caches();
         for character in &mut characters {

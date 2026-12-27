@@ -22,6 +22,7 @@ members = [
     "engine/weather",
     "engine/world",
     "games/first_person_sample",
+    "games/horror_sample",
     "games/third_person_sample",
     "tools/compare",
     "tools/cooker",

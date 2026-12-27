@@ -88,18 +88,18 @@ fn move_by_root_motion(
                 yaw_delta_rad,
             });
         }
-        if !motion.active {
+        let Some(step) = motion.entity_step else {
             continue;
-        }
-        let world_delta_m = transform.transform_vector(motion.local_translation_delta);
+        };
+        let world_delta_m = transform.transform_vector(step.translation_m);
         if character.is_some_and(|character| character.enabled) {
             moves.send(CharacterRootMotionRequest {
                 target: entities.make_ref(entity),
                 world_delta_m,
-                yaw_delta_rad: motion.yaw_delta_rad,
+                yaw_delta_rad: step.yaw_rad,
             });
         } else {
-            let turn = Quat::from_axis_angle(Vec3::UP, motion.yaw_delta_rad);
+            let turn = Quat::from_axis_angle(Vec3::UP, step.yaw_rad);
             transform.edit(|transform| {
                 transform.rotation = (turn * transform.rotation).normalize();
                 transform.position = transform.position.translated(world_delta_m);

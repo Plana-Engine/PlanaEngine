@@ -4,6 +4,7 @@ mod replay;
 mod restart;
 mod saves;
 mod scenes;
+mod sequence_preview;
 mod tick;
 mod tunings;
 
@@ -35,6 +36,7 @@ use plana_platform::files::Files;
 use plana_platform::input_actions::InputBindingsParams;
 use plana_platform::input_prompts::InputPromptParams;
 use plana_platform::platform::Platform;
+use plana_render_extract::{ParticleEngine, RenderExtractor};
 use plana_water::add_water;
 use plana_world::audio_clock::AudioClock;
 use plana_world::debug_draw::DebugDrawParams;
@@ -48,17 +50,20 @@ use plana_world::world_systems::{ActiveCamera, add_world_systems};
 use self::input::InputReader;
 use self::replay::{InputRecorder, Replay, RewindTimeline};
 use self::scenes::{OpenScene, PlayStart};
+use self::sequence_preview::PreviewState;
 use crate::config::RuntimeConfig;
 use crate::interpolation::add_interpolation_systems;
 use crate::player_settings::{add_player_settings_systems, register_player_settings};
 use crate::players::LocalPersons;
 use crate::recording::DEFAULT_PERSON;
+use crate::sequences::add_sequences;
 
 pub use self::frame::{FrameEnd, FrameStats};
 pub use self::replay::{
     RecordedChange, RecordedPlay, RewindPosition, StartedReplay, StartedRewind,
 };
 pub use self::scenes::StoppedPlay;
+pub use self::sequence_preview::SequencePreview;
 
 pub const PLAY_SPEED: std::ops::RangeInclusive<f64> = 0.05..=4.0;
 
@@ -115,6 +120,7 @@ pub struct Runtime {
     /// The save game or Fast Restart the scene was loaded with.
     loaded_save: Option<Json>,
     play_start: Option<PlayStart>,
+    sequence_preview: Option<PreviewState>,
     local_players: u32,
     /// A replay plays as the persons who were recorded; the next scene file is played by this machine's own again.
     own_persons: LocalPersons,
@@ -176,6 +182,7 @@ impl Runtime {
             scene: OpenScene::default(),
             loaded_save: None,
             play_start: None,
+            sequence_preview: None,
             local_players: 1,
             own_persons: default_persons,
             local_persons: default_persons,
@@ -347,6 +354,8 @@ pub fn make_world(
     plana_ui::register_types(&mut world);
     plana_render_extract::register_types(&mut world);
     plana_render_extract::add_systems(&mut systems);
+    world.set_service(RenderExtractor::new(assets.clone(), shared_files.clone()));
+    world.set_service(ParticleEngine::new(shared_files.clone()));
     register_landscape(&mut world);
     add_water(
         &mut world,
@@ -357,6 +366,7 @@ pub fn make_world(
     add_navigation(&mut world, &mut systems);
     add_ai(&mut world, &mut systems, shared_files);
     add_interpolation_systems(&mut systems);
+    add_sequences(&mut world, &mut systems, files.clone(), assets.clone());
     if let Some(game) = game {
         game.register_types(&mut GameTypes::new(&mut world));
         game.add_systems(&mut GameSystems::new(&mut systems, &world, game.name()));

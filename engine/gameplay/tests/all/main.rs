@@ -97,6 +97,10 @@ impl Session {
         world.set_service(AnimationEngine::new(assets, Rc::new(NoFiles)));
         plana_anim::add_systems(&mut systems);
         plana_gameplay::add_systems(&mut systems);
+        // The debug lines of gameplay are drawn before it.
+        systems
+            .add(SystemStage::Extract, |_: &mut World| {})
+            .named("render_extract.extract");
         game.add_systems(&mut GameSystems::new(&mut systems, &world, game.name()));
         systems.build()?;
         Ok(Self {
