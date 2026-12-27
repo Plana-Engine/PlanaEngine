@@ -73,6 +73,7 @@ plana_weather = { path = "engine/weather" }
 plana_world = { path = "engine/world" }
 
 bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
+half = { version = "2", features = ["bytemuck"] }
 clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "suggestions", "usage", "wrap_help"] }
 libloading = "0.8"
 log = "0.4"

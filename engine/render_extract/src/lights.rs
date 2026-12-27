@@ -147,8 +147,8 @@ impl Lights<'_> {
                 inner_cone_radians: inner.min(outer),
                 outer_cone_radians: outer,
                 toon_key_light: light.toon_key_light,
-                cookie_texture: light.cookie_texture_path.clone(),
-                light_profile: light.ies_profile_path.clone(),
+                cookie_texture: light.cookie_texture_path.to_option(),
+                light_profile: light.ies_profile_path.to_option(),
             };
             out.add(&emitter, LocalLightShape::Spot(shape), candela_from_lumens);
         }

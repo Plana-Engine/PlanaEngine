@@ -39,6 +39,7 @@ use crate::passes::screen_occlusion::{ScreenOcclusion, ScreenOcclusionTargets};
 use crate::passes::screen_reflections::{
     ReflectionInputs, ScreenReflectionTargets, ScreenReflections,
 };
+use crate::passes::sea::Sea;
 use crate::passes::selection_outline::SelectionOutline;
 use crate::passes::shadows::SunShadows;
 use crate::passes::sky_cover::SkyCover;
@@ -49,6 +50,7 @@ use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
 use crate::passes::toon::{Toon, ToonTargets, record_eyes_through_hair};
 use crate::passes::ui_overlay::UiOverlay;
+use crate::passes::water_ripples::WaterRipples;
 use crate::passes::{SharedGroups, clear};
 use crate::post_process::{PictureInputs, PostProcess, PostProcessTargets};
 use crate::reflection_probes::AroundProbes;
@@ -182,6 +184,8 @@ pub struct Renderer {
     rays: Option<RayPasses>,
     occlusion: ScreenOcclusion,
     reflections: ScreenReflections,
+    sea: Sea,
+    water_ripples: WaterRipples,
     reflection_probes: ReflectionProbes,
     fog: Fog,
     particles: Particles,
@@ -230,6 +234,8 @@ impl Renderer {
             },
             occlusion: ScreenOcclusion::new(&gpu)?,
             reflections: ScreenReflections::new(&gpu)?,
+            sea: Sea::new(&gpu)?,
+            water_ripples: WaterRipples::new(&gpu)?,
             reflection_probes: ReflectionProbes::new(&gpu)?,
             fog: Fog::new(&gpu)?,
             particles: Particles::new(&gpu)?,
@@ -421,7 +427,8 @@ impl Renderer {
         let mut instances = Instances::new(&source, &mut self.assets);
         let moved_count = instances.deform.vertex_count;
         let geometry = &mut self.assets.geometry;
-        instances.place_deformed(self.deform.reserve(gpu, geometry, moved_count)?);
+        let first_moved = self.deform.reserve(gpu, geometry, moved_count)?;
+        instances.place_deformed(first_moved);
         self.deform
             .record(gpu, &mut encoder, geometry, scene, &instances.deform)?;
         let mode = scene.post_process.visualization_mode;
@@ -467,7 +474,10 @@ impl Renderer {
             first_frame,
         )?;
         self.sky_cover.place(&scene.weather, camera.world_origin);
-        self.fog.prepare(gpu, scene, &view);
+        self.fog.prepare(gpu, scene, &view, &lights.beams);
+        let water_steps = &scene.water_steps;
+        self.water_ripples
+            .record(gpu, &mut encoder, water_steps, camera.world_origin)?;
 
         let mut singles = instances.singles.iter();
         let looks_behind = singles.any(|draw| draw.is_transparent && draw.custom_shader.is_some());
@@ -518,6 +528,11 @@ impl Renderer {
         self.light_buffers
             .write(gpu, &camera, &lights, &decals, &mut globals);
         self.sky_cover.fill(&mut globals);
+        self.water_ripples.fill(&mut globals, camera.world_origin);
+        let sea_vertices = instances.deform.sea_vertex_base;
+        let sea_vertices = sea_vertices.map(|place| (first_moved + place, place));
+        self.sea
+            .prepare(gpu, scene, &view, sea_vertices, &mut globals);
         let around = AroundProbes {
             to_sun,
             sky_changes: self.sky_light.changes,
@@ -600,12 +615,14 @@ impl Renderer {
             ("AirTable", self.sky_light.air_table().into()),
             ("CloudNoise", self.sky_light.cloud_noise().into()),
             ("SkyCover", self.sky_cover.map().into()),
+            ("WaterRipple", self.water_ripples.heights().into()),
             ("FogIntegrated", self.fog.in_front_of_cells()),
             (
                 "AreaLightTable",
                 self.light_buffers.area_light_table().into(),
             ),
         ];
+        lighting.extend(self.sea.bindings());
         if let Some(maps) = self.sun_shadows.characters() {
             lighting.push(("CascadeCasterMaps", maps.into()));
         }
@@ -628,6 +645,13 @@ impl Renderer {
             })
         };
         let mut before_view = shared(&lighting)?;
+        self.sea.record(
+            gpu,
+            &mut encoder,
+            &before_view,
+            &self.assets.geometry,
+            &self.deform.moved.buffer,
+        )?;
         lighting.push(("PrepassDepth", depth.into()));
         let post = &scene.post_process;
         let culls_hidden = post.gpu_culling_enabled
