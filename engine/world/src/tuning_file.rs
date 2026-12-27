@@ -121,14 +121,13 @@ pub fn save_tuning_file(
     path: &str,
 ) -> Result<()> {
     if let Some(slot) = source.find_tuning(name)
-        && !slot.file_error.is_empty()
+        && let Some(error) = &slot.file_error
         && tuning_file_path(slot) == path
         && files.read(path).is_ok()
     {
         let message = format!(
             "nothing was written, because '{path}' could not be read and a save would lose what it holds; repair \
-                 or delete it: {}",
-            slot.file_error
+                 or delete it: {error}"
         );
         return Err(Error::new(ErrorCode::Refused, message));
     }
