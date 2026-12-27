@@ -2,7 +2,6 @@ add_compile_definitions(PLANA_LOG_CATEGORY=Editor)
 add_library(plana_editor_lib STATIC
     src/ChangesPanel.cpp
     src/ColorModel.cpp
-    src/ContentBrowser.cpp
     src/ContentKind.cpp
     src/DetailsPanel.cpp
     src/DialogPanel.cpp
@@ -39,7 +38,6 @@ add_library(plana_editor_lib STATIC
     src/ProjectSettingsPanel.cpp
     src/SceneHandoff.cpp
     src/Shortcuts.cpp
-    src/ThumbnailCache.cpp
     src/ValueEditor.cpp
 )
 add_library(plana::editor ALIAS plana_editor_lib)

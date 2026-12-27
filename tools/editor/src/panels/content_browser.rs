@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
+use plana_asset::asset_manager::AssetManager;
 use plana_core::string_id::StringId;
 use plana_core::ui_control::UiControlValue;
 use plana_platform::file_system::FileSystem;
@@ -15,6 +16,7 @@ use crate::context::EditorContext;
 use crate::double_click::DoubleClick;
 use crate::names::matches_search;
 use crate::panel::{Panel, PanelAction};
+use crate::thumbnails::{SeenContent, ThumbnailSource, Thumbnails};
 
 const LOOK_INTERVAL_SEC: f64 = 0.5;
 
@@ -51,15 +53,22 @@ pub struct EditorContent {
     pub show_engine: bool,
 }
 
-/// The files with a tile that a look at the content folders found.
+/// What a look at the content folders found.
 struct FoundFiles {
+    /// Those with a tile.
     paths: Vec<String>,
+    pictures: Vec<ThumbnailSource>,
     has_engine_content: bool,
+    seen: SeenContent,
 }
 
-#[derive(Default)]
+const PICTURE_PIXELS: (u32, u32) = (128, 128);
+
 pub struct ContentBrowser {
     files: Vec<String>,
+    thumbnails: Thumbnails,
+    /// While no look at the folders has it.
+    seen: SeenContent,
     /// Whether the files are those of the engine too. `None` until they were looked up.
     lists_engine_content: Option<bool>,
     look: Option<Receiver<FoundFiles>>,
@@ -71,8 +80,30 @@ pub struct ContentBrowser {
     tile_clicks: DoubleClick,
 }
 
+impl Default for ContentBrowser {
+    fn default() -> Self {
+        Self {
+            files: Vec::new(),
+            thumbnails: Thumbnails::new(PICTURE_PIXELS),
+            seen: SeenContent::default(),
+            lists_engine_content: None,
+            look: None,
+            next_look_sec: 0.0,
+            listed: Vec::new(),
+            search: String::new(),
+            status: String::new(),
+            tile_clicks: DoubleClick::default(),
+        }
+    }
+}
+
 /// The game's before the engine's.
-fn find_files(files: &FileSystem, has_engine_content: bool) -> FoundFiles {
+fn find_files(
+    assets: &AssetManager,
+    files: &FileSystem,
+    has_engine_content: bool,
+    mut seen: SeenContent,
+) -> FoundFiles {
     let mut paths = Vec::new();
     for root in ["game://", "engine://"] {
         if root == "engine://" && !has_engine_content {
@@ -87,9 +118,21 @@ fn find_files(files: &FileSystem, has_engine_content: bool) -> FoundFiles {
         });
         paths.append(&mut found);
     }
+    seen.follow_cooked_assets(assets);
+    let has_picture = |path: &&String| find_content_kind(path).is_some_and(|kind| kind.has_picture);
+    let pictures = paths
+        .iter()
+        .filter(has_picture)
+        .map(|path| ThumbnailSource {
+            path: path.clone(),
+            other_game: None,
+            content_hash: seen.hash(files, path),
+        });
     FoundFiles {
+        pictures: pictures.collect(),
         paths,
         has_engine_content,
+        seen,
     }
 }
 
@@ -121,6 +164,9 @@ impl ContentBrowser {
             match look.try_recv() {
                 Ok(found) => {
                     self.files = found.paths;
+                    self.seen = found.seen;
+                    self.thumbnails
+                        .set_sources(cx.runtime().files(), found.pictures);
                     self.lists_engine_content = Some(found.has_engine_content);
                 }
                 Err(TryRecvError::Empty) => return,
@@ -132,11 +178,13 @@ impl ContentBrowser {
         if (is_shown || is_first) && cx.desk.now_sec >= self.next_look_sec {
             self.next_look_sec = cx.desk.now_sec + LOOK_INTERVAL_SEC;
             let files = Arc::clone(cx.runtime().files());
+            let assets = Arc::clone(cx.runtime().assets());
             let has_engine_content = cx.layout.engine_content_shown;
+            let seen = std::mem::take(&mut self.seen);
             let (sender, receiver) = channel();
             rayon::spawn(move || {
                 // Nobody waits for it any more when the Editor stopped.
-                _ = sender.send(find_files(&files, has_engine_content));
+                _ = sender.send(find_files(&assets, &files, has_engine_content, seen));
             });
             self.look = Some(receiver);
         }
@@ -151,7 +199,13 @@ impl ContentBrowser {
         self.listed = self.files.iter().filter(matches).cloned().collect();
     }
 
-    fn make_tiles(&self, cx: &EditorContext) -> Vec<EditorContentItem> {
+    /// Files that no program could render are tried once more.
+    pub(crate) fn retry_thumbnails(&mut self) {
+        self.thumbnails.retry_failed();
+    }
+
+    fn make_tiles(&self, cx: &mut EditorContext) -> Vec<EditorContentItem> {
+        let runtime = cx.commands.runtime();
         let picked = cx.desk.picked_file.as_deref();
         let labels = label_files(&self.listed);
         let tiles = self.listed.iter().zip(labels);
@@ -160,7 +214,7 @@ impl ContentBrowser {
             Some(EditorContentItem {
                 path: path.clone(),
                 label,
-                texture: String::new(),
+                texture: self.thumbnails.show(runtime, cx.shell, path).texture,
                 kind: StringId::new(kind.label),
                 icon: StringId::new(kind.icon),
                 kind_style: StringId::new(kind.style),
@@ -225,13 +279,17 @@ impl Panel for ContentBrowser {
     ];
 
     fn update(&mut self, cx: &mut EditorContext) {
-        let is_shown = cx.shell.has_node("page_content_browser");
+        let is_shown = cx.shell.find_node("page_content_browser").is_some();
         self.look_for_files(cx, is_shown);
         if !is_shown {
             cx.desk.picked_file = None;
             return;
         }
         self.list_matches(cx);
+        // The game gets the whole graphics card while it runs.
+        let may_render = cx.runtime().is_paused();
+        let listed = self.listed.iter().map(String::as_str);
+        self.thumbnails.update(cx, listed, may_render);
         let shown = EditorContent {
             tiles: self.make_tiles(cx),
             search: self.search.clone(),
