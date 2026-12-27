@@ -24,7 +24,8 @@ AAA급 오픈월드 게임을 목표로 만들고 있습니다.
 
 ## 소스로 개발하기
 
-1. [rustup](https://rustup.rs)을 설치합니다. 컴파일러 버전은 `rust-toolchain.toml`에 있고 저절로 설치됩니다.
+1. [rustup](https://rustup.rs)을 설치합니다.
+   컴파일러 버전은 `rust-toolchain.toml`에 있고 저절로 설치됩니다.
 2. 영상 디코더를 빌드하는 [nasm](https://www.nasm.us)을 설치하고 `PATH`에 넣습니다(Windows: `winget install nasm`, Linux: `apt install nasm`).
 3. `git clone -b claude/rust-engine https://github.com/Plana-Engine/PlanaEngine.git`
 4. `cargo build`를 실행합니다.
