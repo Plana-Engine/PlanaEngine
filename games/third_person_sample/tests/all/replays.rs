@@ -1,6 +1,7 @@
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_platform::input::KeyCode;
+use plana_playtest::replays::assert_replays_are_equal_at_every_frame_rate;
 use plana_playtest::{Held, Playtest};
 use third_person_sample::ThirdPersonSample;
 
@@ -92,4 +93,9 @@ fn pictures_taken_during_play_change_nothing_of_the_game() {
         let hashes = [&drawn, &undrawn].map(|play| play.simulation_state_hash());
         assert_eq!(hashes[0], hashes[1], "after picture {picture}");
     }
+}
+
+#[test]
+fn a_replay_is_the_same_at_every_frame_rate() {
+    assert_replays_are_equal_at_every_frame_rate(|| Box::new(ThirdPersonSample), None);
 }
