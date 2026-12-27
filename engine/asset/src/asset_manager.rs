@@ -1,6 +1,6 @@
 //! Loads cooked assets in the background and swaps those whose cooked file changed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
@@ -294,6 +294,14 @@ impl AssetManager {
         self.check_key(key).ok()?;
         Some(self.state().cooked_assets.get(key)?.path.clone())
     }
+    /// Every key that a manifest lists, with its cooked file. The name of a cooked file says what it holds.
+    pub fn list_cooked(&self) -> BTreeMap<String, String> {
+        let state = self.state();
+        let assets = state.cooked_assets.iter();
+        assets
+            .map(|(key, asset)| (key.clone(), asset.path.clone()))
+            .collect()
+    }
     pub fn cooked_kind(&self, key: &str) -> Option<AssetKind> {
         self.state().cooked_assets.get(key)?.kind
     }
@@ -387,6 +395,11 @@ impl AssetManager {
             };
             self.state_mut().avatars.insert(key.to_owned(), known);
         }
+    }
+
+    /// Assets that load in the background now.
+    pub fn loading_count(&self) -> usize {
+        self.state().tables.count_loading()
     }
 
     pub fn inspect(&self) -> Json {

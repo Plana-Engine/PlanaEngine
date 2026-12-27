@@ -244,12 +244,13 @@ impl Runtime {
         if closed.path != self.scene.path {
             self.unwatch_closed_scene(closed.path_or_empty());
         }
+        self.loading.start_over();
         self.watch_open_scene();
+        self.move_viewer_camera_to_open_scene();
         self.set_scene_edits(SceneEditSet::default());
         self.loaded_save = None;
         self.simulation.started = false;
         self.simulation.moved_ticks = 0;
-        self.simulation.ticked_since_load = false;
         self.recorder.start_with_next_tick();
         self.forget_derived_state();
         self.forget_what_was_shown();

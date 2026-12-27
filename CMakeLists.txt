@@ -9,13 +9,6 @@ option(PLANA_BUILD_COOKER "Build offline glTF 2.0 and texture asset cooker" ON)
 option(PLANA_ENABLE_TRACY "Enable Tracy CPU/GPU profiler instrumentation" OFF)
 option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
 option(PLANA_SHIPPING "Build shipping game executables without agent, Editor, CLI and tests" OFF)
-# The Editor is a tool on top of the engine: turning it off still builds the windowed engine, games and every engine
-# test, so an Editor compile error never blocks them. Shipping builds force it off. It links
-# no window library, so headless builds have it too, and its tests run wherever the engine tests do.
-option(PLANA_BUILD_EDITOR "Build the Editor (tools/editor) into the CLI and the tests" ON)
-if(PLANA_SHIPPING)
-    set(PLANA_BUILD_EDITOR OFF)
-endif()
 if(PLANA_SHIPPING AND PLANA_BUILD_TESTS)
     message(FATAL_ERROR "PLANA_SHIPPING builds no tests (they link the development tools); set PLANA_BUILD_TESTS=OFF")
 endif()
@@ -132,7 +125,6 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/CompilerCache.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VisualStudioSolution.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildRecord.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/LinkWhileRunning.cmake")
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/RebuildCommand.cmake")
 
 # ------------------------------------------------------------------------------
 # Automated Coding Style & Naming Enforcement (clang-tidy + clang-format)
@@ -524,17 +516,8 @@ add_subdirectory(engine/rhi)
 add_subdirectory(engine/render)
 add_subdirectory(engine/gameplay)
 add_subdirectory(engine/runtime)
-if(NOT PLANA_SHIPPING)
-    if(PLANA_BUILD_EDITOR)
-        add_subdirectory(tools/editor)
-    endif()
-endif()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyModuleDag.cmake")
-
-if(NOT PLANA_BUILD_EDITOR AND TARGET plana::editor)
-    message(FATAL_ERROR "Builds with PLANA_BUILD_EDITOR=OFF (shipping included) must exclude the editor")
-endif()
 
 if(PLANA_BUILD_TESTS)
     enable_testing()

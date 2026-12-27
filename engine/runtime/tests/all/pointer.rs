@@ -111,14 +111,15 @@ fn there_is_no_pointer_outside_the_view_or_without_a_camera() {
 
     play.set_game_view_area(None);
     assert!(!is_over_game(&mut play, INSIDE.x, INSIDE.y));
-    // The right half of the window shows the game at half its width.
+    // The right half of the window shows the game, in pictures of that size.
     play.set_game_view_area(Some(GameViewArea {
         min: Vec2::new(0.5, 0.0),
         size: Vec2::new(0.5, 1.0),
     }));
     assert!(!is_over_game(&mut play, 399.0, 100.0));
+    assert_eq!(play.game_view_size(), Vec2::new(400.0, 400.0));
     let in_view = play.pointer_at(600.0, 100.0).unwrap().pixels;
-    assert_eq!(in_view, Vec2::new(400.0, 100.0));
+    assert_eq!(in_view, Vec2::new(200.0, 100.0));
     assert_eq!(play.game_view_to_window(in_view), Vec2::new(600.0, 100.0));
     play.set_game_view_area(Some(GameViewArea::default()));
 
