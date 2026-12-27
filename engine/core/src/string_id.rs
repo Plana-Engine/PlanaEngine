@@ -11,6 +11,8 @@ pub struct StringId(u64);
 static TEXTS: LazyLock<RwLock<HashMap<u64, &'static str>>> = LazyLock::new(RwLock::default);
 
 impl StringId {
+    pub const EMPTY: Self = Self(0);
+
     pub fn new(text: &str) -> Self {
         if text.is_empty() {
             return Self::default();

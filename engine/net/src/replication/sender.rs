@@ -1,0 +1,276 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use plana_core::bits::{BitWriter, Packed, bits_for};
+use plana_core::hash::FastMap;
+
+use super::item::{SharedItem, write_value};
+use crate::connection::{Connection, MAX_STATE_BYTES, StateDelivery};
+use crate::replicated_types::ReplicatedTypes;
+
+const MAX_PACKETS_PER_SEND: u32 = 8;
+/// They say that no further field and no further item follows.
+const CLOSING_BITS: usize = 2;
+
+#[derive(Default)]
+struct SentItem {
+    announcement_arrived: bool,
+    /// 0 was never sent or was lost, as is a field that is missing here.
+    owner_version: u32,
+    versions: BTreeMap<u32, u32>,
+}
+
+/// What a packet told about one item.
+#[derive(Clone, Copy)]
+enum News {
+    Announcement,
+    Owner { version: u32 },
+    Field { field: u32, version: u32 },
+    Removal,
+}
+
+#[derive(Default)]
+struct Draft {
+    bits: BitWriter,
+    records: Vec<(u32, News)>,
+    has_open_item: bool,
+}
+
+impl Draft {
+    fn has_room_for(&self, bit_count: usize) -> bool {
+        self.bits.bit_count() + bit_count + CLOSING_BITS <= MAX_STATE_BYTES * 8
+    }
+    fn append(&mut self, written: &BitWriter) {
+        self.bits.append(written.bytes(), written.bit_count());
+    }
+    fn end_item(&mut self) {
+        if std::mem::take(&mut self.has_open_item) {
+            self.bits.write_bool(false);
+        }
+    }
+}
+
+/// Tells one other machine about the items of this one. It remembers which version of each field that machine was sent,
+/// sends what changed since, and sends the newest value again when a packet was lost.
+pub struct Sender {
+    types: Rc<ReplicatedTypes>,
+    peer: u32,
+    scene_serial: u32,
+    sent_items: FastMap<u32, SentItem>,
+    removals_to_send: BTreeSet<u32>,
+    /// Of the removals that have not arrived yet.
+    farewells: BTreeMap<u32, BitWriter>,
+    in_flight: BTreeMap<u32, Vec<(u32, News)>>,
+    /// Where the next send starts, so that every item has its turn when they do not all fit.
+    next_net_id: u32,
+}
+
+impl Sender {
+    pub fn new(types: Rc<ReplicatedTypes>, peer: u32, scene_serial: u32) -> Self {
+        Self {
+            types,
+            peer,
+            scene_serial,
+            sent_items: FastMap::default(),
+            removals_to_send: BTreeSet::new(),
+            farewells: BTreeMap::new(),
+            in_flight: BTreeMap::new(),
+            next_net_id: 0,
+        }
+    }
+
+    pub fn send(
+        &mut self,
+        items: &BTreeMap<u32, SharedItem>,
+        tick: u64,
+        connection: &mut Connection,
+    ) {
+        let mut draft = self.begin_packet(tick);
+        self.write_removals(&mut draft);
+        let mut packets_left = MAX_PACKETS_PER_SEND;
+        let from = self.next_net_id;
+        for (&net_id, item) in items.range(from..).chain(items.range(..from)) {
+            let mut sent = self.sent_items.remove(&net_id).unwrap_or_default();
+            let mut header = None;
+            for (news, field, value) in self.list_changes(item, &sent) {
+                let header = header.get_or_insert_with(|| write_header(net_id, item, &sent));
+                let mut entry = BitWriter::default();
+                entry.write_bool(true);
+                entry.write_bits(field.into(), bits_for(self.types.field_count().into()));
+                write_value(&mut entry, value);
+
+                let header_bits = if draft.has_open_item {
+                    0
+                } else {
+                    header.bit_count()
+                };
+                if !draft.has_room_for(entry.bit_count() + header_bits) {
+                    let next = self.begin_packet(tick);
+                    self.end_packet(std::mem::replace(&mut draft, next), connection);
+                    packets_left -= 1;
+                    if packets_left == 0 {
+                        break;
+                    }
+                }
+                sent.note(news);
+                if !draft.has_open_item {
+                    if !draft.has_room_for(entry.bit_count() + header.bit_count()) {
+                        log::error!(
+                            "a value of {} bytes in item {} is not replicated: at most about {MAX_STATE_BYTES} fit into \
+                             a packet",
+                            value.bytes().len(),
+                            item.announcement.id,
+                        );
+                        continue;
+                    }
+                    draft.append(header);
+                    draft.has_open_item = true;
+                    if !sent.announcement_arrived {
+                        draft.records.push((net_id, News::Announcement));
+                    }
+                }
+                draft.append(&entry);
+                draft.records.push((net_id, news));
+            }
+            draft.end_item();
+            self.sent_items.insert(net_id, sent);
+            if packets_left == 0 {
+                self.next_net_id = net_id;
+                return;
+            }
+        }
+        self.end_packet(draft, connection);
+    }
+
+    fn begin_packet(&self, tick: u64) -> Draft {
+        let mut draft = Draft::default();
+        draft.bits.write_unsigned(self.scene_serial.into());
+        draft.bits.write_unsigned(tick);
+        draft
+    }
+
+    fn end_packet(&mut self, mut draft: Draft, connection: &mut Connection) {
+        draft.end_item();
+        draft.bits.write_bool(false);
+        let packet_number = connection.send_state(draft.bits.bytes());
+        if !draft.records.is_empty() {
+            self.in_flight.insert(packet_number, draft.records);
+        }
+    }
+
+    fn write_removals(&mut self, draft: &mut Draft) {
+        while let Some(&net_id) = self.removals_to_send.first() {
+            let mut removal = BitWriter::default();
+            removal.write_bool(true);
+            removal.write_unsigned(net_id.into());
+            removal.write_bool(true);
+            let farewell = &self.farewells[&net_id];
+            removal.append(farewell.bytes(), farewell.bit_count());
+            if !draft.has_room_for(removal.bit_count()) {
+                return;
+            }
+            draft.append(&removal);
+            draft.records.push((net_id, News::Removal));
+            self.removals_to_send.remove(&net_id);
+        }
+    }
+
+    fn list_changes<'a>(
+        &self,
+        item: &'a SharedItem,
+        sent: &SentItem,
+    ) -> Vec<(News, u32, &'a BitWriter)> {
+        let owner = &item.owner;
+        let peer_steers = owner.peer == self.peer;
+        let mut changes = Vec::new();
+        if sent.owner_version != owner.version {
+            let news = News::Owner {
+                version: owner.version,
+            };
+            let value = if peer_steers {
+                &owner.for_owner
+            } else {
+                &owner.for_others
+            };
+            changes.push((news, self.types.field_count(), value));
+        }
+        for (&field, shared) in &item.fields {
+            let version = shared.version;
+            let peer_decides = peer_steers && self.types.is_owner_decided(field);
+            if !peer_decides && sent.versions.get(&field) != Some(&version) {
+                changes.push((News::Field { field, version }, field, &shared.value));
+            }
+        }
+        changes
+    }
+
+    pub fn note_delivery(&mut self, delivery: StateDelivery) {
+        for (net_id, news) in self
+            .in_flight
+            .remove(&delivery.packet_number)
+            .unwrap_or_default()
+        {
+            let sent = self.sent_items.get_mut(&net_id);
+            match (news, delivery.arrived) {
+                (News::Removal, true) => _ = self.farewells.remove(&net_id),
+                (News::Removal, false) => _ = self.removals_to_send.insert(net_id),
+                (News::Announcement, true) => {
+                    if let Some(sent) = sent {
+                        sent.announcement_arrived = true;
+                    }
+                }
+                (_, false) => {
+                    if let Some(sent) = sent {
+                        sent.note_lost(news);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The entity is gone. `farewell` holds the values it ended with.
+    pub fn remove(&mut self, net_id: u32, farewell: &BitWriter) {
+        if self.sent_items.remove(&net_id).is_some() {
+            self.farewells.insert(net_id, farewell.clone());
+            self.removals_to_send.insert(net_id);
+        }
+    }
+    /// The entity lives on, but this machine has nothing more to say about it.
+    pub fn forget(&mut self, net_id: u32) {
+        self.sent_items.remove(&net_id);
+    }
+}
+
+impl SentItem {
+    fn note(&mut self, news: News) {
+        match news {
+            News::Owner { version } => self.owner_version = version,
+            News::Field { field, version } => _ = self.versions.insert(field, version),
+            News::Announcement | News::Removal => {}
+        }
+    }
+    fn note_lost(&mut self, news: News) {
+        match news {
+            News::Owner { version } if self.owner_version == version => self.owner_version = 0,
+            News::Field { field, version } if self.versions.get(&field) == Some(&version) => {
+                self.versions.remove(&field);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn write_header(net_id: u32, item: &SharedItem, sent: &SentItem) -> BitWriter {
+    let mut header = BitWriter::default();
+    header.write_bool(true);
+    header.write_unsigned(net_id.into());
+    header.write_bool(false);
+    header.write_bool(!sent.announcement_arrived);
+    if !sent.announcement_arrived {
+        item.announcement.id.pack(&mut header, 0.0);
+        header.write_text(&item.announcement.prefab);
+        header.write_unsigned(item.announcement.epoch.into());
+    }
+    header
+}

@@ -1,0 +1,698 @@
+//! Keeps the replicated entities and game resources of one scene the same on every machine.
+
+mod item;
+mod receiver;
+mod sender;
+
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use plana_core::asset_path::PrefabPath;
+use plana_core::bits::{BitReader, BitWriter, bits_for};
+use plana_core::hash::FastMap;
+use plana_core::uuid::Uuid;
+use plana_world::components::{NET_WRITE, Replicated, Transform};
+use plana_world::entity::EntityId;
+use plana_world::pool::AnyPool;
+use plana_world::prefab::{PendingSpawn, Prefab, SpawnOptions};
+use plana_world::world::entities::HOST_PEER;
+use plana_world::world::{LastValues, PeerEdit, PeerValue, World};
+
+use crate::connection::{Connection, MAX_STATE_BYTES, ReceivedState, StateDelivery};
+use crate::replicated_types::{Group, GroupKind, ReplicatedTypes};
+use item::{ItemAnnouncement, ReceivedItem, SharedItem, is_present, read_value, write_value};
+use receiver::Receiver;
+use sender::Sender;
+
+/// Leaves room in a packet for what comes with it.
+const LARGEST_FAREWELL_BITS: usize = MAX_STATE_BYTES * 4;
+
+struct PeerLink {
+    sender: Sender,
+    receiver: Receiver,
+}
+
+/// The host tells everyone about all shared entities. The machine that owns an entity decides its owner fields: it
+/// tells the host, which passes them on. A machine that joined knows only the host.
+pub struct WorldReplication {
+    types: Rc<ReplicatedTypes>,
+    scene_serial: u32,
+    local_peer: u32,
+    items: BTreeMap<u32, SharedItem>,
+    net_ids: FastMap<Uuid, u32>,
+    next_net_id: u32,
+    /// On a machine that joined: the entities the host handed to it, with the number of the hand-over.
+    handed_over: FastMap<Uuid, u32>,
+    peers: BTreeMap<u32, PeerLink>,
+    /// Of the entities that were despawned here since the last `collect`.
+    ended: Vec<LastValues>,
+    scratch: BitWriter,
+}
+
+impl WorldReplication {
+    /// `scene_serial` tells the packets of this scene from those of the scenes before it.
+    pub fn new(world: &World, scene_serial: u32) -> Self {
+        Self {
+            types: Rc::new(ReplicatedTypes::new(world)),
+            scene_serial,
+            local_peer: world.entities().local_peer(),
+            items: BTreeMap::new(),
+            net_ids: FastMap::default(),
+            next_net_id: 1,
+            handed_over: FastMap::default(),
+            peers: BTreeMap::new(),
+            ended: Vec::new(),
+            scratch: BitWriter::default(),
+        }
+    }
+
+    /// Peer numbers are never used twice. On a machine that joined, the only peer is `HOST_PEER`.
+    pub fn add_peer(&mut self, peer: u32) {
+        assert!(
+            peer != self.local_peer && (self.local_peer == HOST_PEER || peer == HOST_PEER),
+            "peer {} cannot talk to peer {peer}",
+            self.local_peer
+        );
+        let link = PeerLink {
+            sender: Sender::new(self.types.clone(), peer, self.scene_serial),
+            receiver: Receiver::new(self.types.clone(), self.scene_serial),
+        };
+        self.peers.insert(peer, link);
+    }
+    pub fn remove_peer(&mut self, peer: u32) {
+        self.peers.remove(&peer);
+    }
+
+    /// At any time, also while no tick runs. `None` means the peer does not speak the same protocol.
+    #[must_use]
+    pub fn receive(&mut self, peer: u32, state: &ReceivedState) -> Option<()> {
+        match self.peers.get_mut(&peer) {
+            Some(from) => from.receiver.receive(state),
+            None => Some(()),
+        }
+    }
+    pub fn note_delivery(&mut self, peer: u32, delivery: StateDelivery) {
+        if let Some(to) = self.peers.get_mut(&peer) {
+            to.sender.note_delivery(delivery);
+        }
+    }
+
+    // What this machine tells the others
+
+    /// After a tick: `collect` once, then `send_to` for each peer.
+    pub fn collect(&mut self, world: &World) {
+        self.items.values_mut().for_each(|item| item.seen = false);
+        if world.entities().is_host() {
+            self.collect_resources(world);
+        }
+        let types = self.types.clone();
+        let pools: Vec<_> = types
+            .groups()
+            .iter()
+            .filter(|group| group.kind != GroupKind::Resource)
+            .filter_map(|group| Some((group, world.pool_by_name(group.info.name)?)))
+            .collect();
+        for (entity, shared) in &world.query::<(EntityId, &Replicated)>() {
+            self.collect_entity(world, &pools, entity, shared.owner_peer);
+        }
+        let unseen: Vec<_> = self
+            .items
+            .values()
+            .filter(|item| !item.seen)
+            .map(|item| item.announcement.id)
+            .collect();
+        for id in unseen {
+            let is_gone = find_replicated(world, id).is_none();
+            self.remove_item(id, is_gone);
+            if is_gone {
+                self.handed_over.remove(&id);
+            }
+        }
+        self.ended.clear();
+    }
+
+    pub fn send_to(&mut self, peer: u32, tick: u64, connection: &mut Connection) {
+        if let Some(to) = self.peers.get_mut(&peer) {
+            to.sender.send(&self.items, tick, connection);
+        }
+    }
+
+    fn add_item(&mut self, announcement: ItemAnnouncement) -> SharedItem {
+        self.net_ids.insert(announcement.id, self.next_net_id);
+        self.next_net_id += 1;
+        SharedItem {
+            announcement,
+            ..SharedItem::default()
+        }
+    }
+    fn take_item(&mut self, id: Uuid) -> Option<SharedItem> {
+        self.items.remove(self.net_ids.get(&id)?)
+    }
+    fn put_item(&mut self, mut item: SharedItem) {
+        item.seen = true;
+        self.items.insert(self.net_ids[&item.announcement.id], item);
+    }
+
+    fn remove_item(&mut self, id: Uuid, entity_is_gone: bool) {
+        let Some(net_id) = self.net_ids.remove(&id) else {
+            return;
+        };
+        let Some(item) = self.items.remove(&net_id) else {
+            return;
+        };
+        if entity_is_gone {
+            let farewell = self.write_farewell(&item);
+            for to in self.peers.values_mut() {
+                to.sender.remove(net_id, &farewell);
+            }
+        } else {
+            for to in self.peers.values_mut() {
+                to.sender.forget(net_id);
+            }
+        }
+    }
+
+    /// The last values that the others have not been told.
+    fn write_farewell(&self, item: &SharedItem) -> BitWriter {
+        let mut farewell = BitWriter::default();
+        let last = self
+            .ended
+            .iter()
+            .find(|last| last.entity == item.announcement.id);
+        for value in last.iter().flat_map(|last| &last.values) {
+            let found = (0..self.types.field_count()).find(|&field| {
+                let info = self.types.group_of(field).info;
+                self.types
+                    .field(field)
+                    .index
+                    .is_some_and(|index| std::ptr::eq(&raw const info.fields[index], value.field))
+            });
+            if let Some(field) = found
+                && item
+                    .fields
+                    .get(&field)
+                    .is_none_or(|told| told.value != value.bits)
+                && farewell.bit_count() + value.bits.bit_count() < LARGEST_FAREWELL_BITS
+            {
+                farewell.write_bool(true);
+                farewell.write_bits(field.into(), bits_for(self.types.field_count().into()));
+                write_value(&mut farewell, &value.bits);
+            }
+        }
+        farewell.write_bool(false);
+        farewell
+    }
+
+    fn collect_entity(
+        &mut self,
+        world: &World,
+        pools: &[(&Group, &dyn AnyPool)],
+        entity: EntityId,
+        owner_peer: u32,
+    ) {
+        let Some(id) = world.entities().uuid(entity) else {
+            return;
+        };
+        let is_host = world.entities().is_host();
+        let steers = owner_peer == self.local_peer;
+        let handed = self.handed_over.get(&id).copied();
+        if !is_host && (!steers || handed.is_none()) {
+            return;
+        }
+        let known = self.take_item(id);
+        let is_new = known.is_none();
+        let mut item = known.unwrap_or_else(|| {
+            self.add_item(ItemAnnouncement {
+                id,
+                prefab: prefab_that_makes(world, entity),
+                epoch: handed.unwrap_or_default(),
+            })
+        });
+        let teleport_serial = teleport_serial(world, entity);
+        if is_host {
+            let host_moved_it = !steers && item.teleport_serial != teleport_serial;
+            if is_new || item.owner.peer != owner_peer || host_moved_it {
+                self.read_fields(pools, entity, &mut item, true);
+                hand_over(&self.types, &mut item, owner_peer);
+            }
+        } else if is_new {
+            item.owner.peer = self.local_peer;
+        }
+        self.read_fields(pools, entity, &mut item, steers);
+        item.teleport_serial = teleport_serial;
+        self.put_item(item);
+    }
+
+    fn read_fields(
+        &mut self,
+        pools: &[(&Group, &dyn AnyPool)],
+        entity: EntityId,
+        item: &mut SharedItem,
+        with_owner_fields: bool,
+    ) {
+        let bits = &mut self.scratch;
+        for (group, pool) in pools {
+            let is_here = pool.contains(entity);
+            if let Some(field) = group.presence_field()
+                && (is_here || item.fields.contains_key(&field))
+            {
+                bits.clear();
+                bits.write_bool(is_here);
+                item.set_field(field, bits);
+            }
+            if !is_here {
+                continue;
+            }
+            for field in group.fields.clone() {
+                if let Some(index) = self.types.field(field).index
+                    && (with_owner_fields || !self.types.is_owner_decided(field))
+                {
+                    bits.clear();
+                    pool.pack_field(entity, index, bits);
+                    item.set_field(field, bits);
+                }
+            }
+        }
+    }
+
+    fn collect_resources(&mut self, world: &World) {
+        let mut item = self
+            .take_item(Uuid::default())
+            .unwrap_or_else(|| self.add_item(ItemAnnouncement::default()));
+        for group in self.types.groups() {
+            if group.kind != GroupKind::Resource {
+                continue;
+            }
+            for field in group.fields.clone() {
+                if let Some(index) = self.types.field(field).index {
+                    self.scratch.clear();
+                    world.pack_resource_field(group.info.name, index, &mut self.scratch);
+                    item.set_field(field, &self.scratch);
+                }
+            }
+        }
+        self.put_item(item);
+    }
+
+    // What the others told this machine
+
+    /// At the start of a tick, before any system.
+    pub fn apply_received(&mut self, world: &mut World) {
+        for from in self.peers.values_mut() {
+            from.receiver.advance_playback();
+        }
+        self.apply_items(world, true);
+        if world.entities().is_host() {
+            world.keep_last_values(&NET_WRITE);
+        } else {
+            world.share_all_with_peers(&NET_WRITE);
+        }
+    }
+
+    /// At the end of every tick, before `collect` and before anything is drawn: the rules of the game ran here too, so
+    /// what they wrote into a value that another machine decides is undone.
+    pub fn restore_decisions(&mut self, world: &mut World) {
+        self.apply_items(world, false);
+        self.ended.extend(world.take_last_values(&NET_WRITE));
+    }
+
+    fn apply_items(&mut self, world: &mut World, despawns: bool) {
+        let peers: Vec<_> = self.peers.keys().copied().collect();
+        for peer in peers {
+            let Some(from) = self.peers.get_mut(&peer) else {
+                continue;
+            };
+            let playback_tick = from.receiver.playback_tick();
+            let mut items = std::mem::take(&mut from.receiver.items);
+            items.retain(|_, item| {
+                !(despawns && is_gone_now(world, item))
+                    && self.apply_item(world, peer, playback_tick, item)
+            });
+            if let Some(from) = self.peers.get_mut(&peer) {
+                from.receiver.items = items;
+            }
+        }
+    }
+
+    /// False once the peer has nothing more to say about the item.
+    fn apply_item(
+        &mut self,
+        world: &mut World,
+        peer: u32,
+        playback_tick: f64,
+        item: &mut ReceivedItem,
+    ) -> bool {
+        let is_host = world.entities().is_host();
+        let Some(ItemAnnouncement { id, epoch, .. }) = item.announcement else {
+            return true;
+        };
+        if !id.is_valid() {
+            if !is_host {
+                self.apply_resources(world, item);
+            }
+            return true;
+        }
+        if !is_host {
+            let Some(entity) = find_or_make(world, item) else {
+                return true;
+            };
+            self.apply_owner(world, entity, id, item);
+            let steered_here = owner_of(world, entity) == self.local_peer;
+            self.apply_fields(world, entity, item, !steered_here);
+            if steered_here {
+                item.track.clear();
+            } else {
+                apply_track(world, entity, playback_tick, item);
+            }
+            return true;
+        }
+        let Some(entity) = find_replicated(world, id) else {
+            return true;
+        };
+        let shared = self
+            .net_ids
+            .get(&id)
+            .and_then(|net_id| self.items.get_mut(net_id));
+        let Some(shared) =
+            shared.filter(|shared| shared.teleport_serial == teleport_serial(world, entity))
+        else {
+            return true; // the next `collect` hands it over
+        };
+        if owner_of(world, entity) != peer || shared.owner.epoch != epoch {
+            return shared.owner.epoch < epoch;
+        }
+        for (&field, received) in &item.fields {
+            if received.waiting && self.types.is_owner_decided(field) {
+                shared.set_field(field, &received.value);
+            }
+        }
+        self.apply_fields(world, entity, item, true);
+        apply_track(world, entity, playback_tick, item);
+        if let Some(shared) = self.items.get_mut(&self.net_ids[&id]) {
+            shared.teleport_serial = teleport_serial(world, entity);
+        }
+        true
+    }
+
+    fn apply_owner(
+        &mut self,
+        world: &mut World,
+        entity: EntityId,
+        id: Uuid,
+        item: &mut ReceivedItem,
+    ) {
+        let Some(owner) = item.owner.as_mut().filter(|owner| owner.waiting) else {
+            return;
+        };
+        owner.waiting = false;
+        let mut reader = BitReader::new(owner.value.bytes());
+        let Some((owner_peer, epoch)) = read_owner(&mut reader) else {
+            return;
+        };
+        if let Some(shared) = world.get_mut::<Replicated>(entity) {
+            shared.owner_peer = owner_peer;
+        }
+        self.remove_item(id, false);
+        self.handed_over.remove(&id);
+        if owner_peer != self.local_peer {
+            return;
+        }
+        self.handed_over.insert(id, epoch);
+        if let Some(values) = read_taken_over(&mut reader, &self.types) {
+            for group in self.types.groups() {
+                let sent: Vec<_> = values
+                    .range(group.fields.clone())
+                    .map(|(&field, value)| (field, value))
+                    .collect();
+                if !sent.is_empty() {
+                    self.apply_component(world, entity, group, &sent);
+                }
+            }
+        }
+    }
+
+    fn apply_fields(
+        &mut self,
+        world: &mut World,
+        entity: EntityId,
+        item: &mut ReceivedItem,
+        takes_owner_fields: bool,
+    ) {
+        let mut scratch = std::mem::take(&mut self.scratch);
+        let is_host = world.entities().is_host();
+        let mut next = 0;
+        while let Some((&first, _)) = item.fields.range(next..).next() {
+            let group = self.types.group_of(first);
+            next = group.fields.end;
+            // Packets overtake each other, so a value may come after the news that its component is gone.
+            let is_removed = group
+                .presence_field()
+                .and_then(|field| item.fields.get(&field))
+                .is_some_and(|presence| !is_present(&presence.value));
+            let pool = world
+                .pool_by_name(group.info.name)
+                .filter(|pool| pool.contains(entity));
+            let mut changed = Vec::new();
+            for (&field, received) in item.fields.range_mut(group.fields.clone()) {
+                let known = self.types.field(field);
+                let is_decided_there = if self.types.is_owner_decided(field) {
+                    takes_owner_fields
+                } else {
+                    !is_host
+                };
+                if !is_decided_there
+                    || known.transform_part.is_some()
+                    || (is_removed && known.index.is_some())
+                {
+                    received.waiting = false;
+                    continue;
+                }
+                let mut differs = || match (known.index, pool) {
+                    (None, _) => is_present(&received.value) != pool.is_some(),
+                    (Some(index), Some(pool)) => {
+                        scratch.clear();
+                        pool.pack_field(entity, index, &mut scratch);
+                        scratch != received.value
+                    }
+                    (Some(_), None) => group.kind == GroupKind::Component,
+                };
+                if received.waiting || (!received.is_refused && differs()) {
+                    changed.push(field);
+                }
+            }
+            if changed.is_empty() {
+                continue;
+            }
+            let sent: Vec<_> = changed
+                .iter()
+                .map(|&field| (field, &item.fields[&field].value))
+                .collect();
+            let edit = self.apply_component(world, entity, group, &sent);
+            if edit == PeerEdit::WaitsForParent {
+                continue;
+            }
+            for field in changed {
+                if let Some(received) = item.fields.get_mut(&field) {
+                    received.waiting = false;
+                    received.is_refused |= edit == PeerEdit::DoesNotFit;
+                }
+            }
+        }
+        self.scratch = scratch;
+    }
+
+    fn apply_component(
+        &self,
+        world: &mut World,
+        entity: EntityId,
+        group: &Group,
+        sent: &[(u32, &BitWriter)],
+    ) -> PeerEdit {
+        let component = group.info.name;
+        if let &[(field, presence), ..] = sent
+            && group.presence_field() == Some(field)
+            && !is_present(presence)
+        {
+            world.remove_from_peer(&NET_WRITE, entity, component);
+            return PeerEdit::Stored;
+        }
+        let edit = world.edit_from_peer(&NET_WRITE, entity, component, &self.peer_values(sent));
+        if edit == PeerEdit::DoesNotFit {
+            log::warn!(
+                "{component} of entity {}: another machine sent values that do not fit; they are ignored",
+                world.entities().uuid(entity).unwrap_or_default()
+            );
+        }
+        edit
+    }
+
+    fn peer_values<'a>(&self, sent: &[(u32, &'a BitWriter)]) -> Vec<PeerValue<'a>> {
+        let value = |&(field, value): &(u32, &'a BitWriter)| {
+            Some(PeerValue {
+                field: self.types.field(field).index?,
+                bytes: value.bytes(),
+            })
+        };
+        sent.iter().filter_map(value).collect()
+    }
+
+    fn apply_resources(&mut self, world: &mut World, item: &mut ReceivedItem) {
+        for (&field, received) in &mut item.fields {
+            let group = self.types.group_of(field);
+            let known = self.types.field(field);
+            let Some(index) = known.index.filter(|_| group.kind == GroupKind::Resource) else {
+                continue;
+            };
+            let name = group.info.name;
+            if !received.waiting {
+                self.scratch.clear();
+                world.pack_resource_field(name, index, &mut self.scratch);
+                if received.is_refused || self.scratch == received.value {
+                    continue;
+                }
+            }
+            received.waiting = false;
+            let sent = self.peer_values(&[(field, &received.value)]);
+            if !world.edit_resource_from_peer(&NET_WRITE, name, &sent) {
+                received.is_refused = true;
+                log::warn!(
+                    "{name}: the host sent a value that does not fit {}",
+                    group.info.fields[index].key
+                );
+            }
+        }
+    }
+}
+
+/// A machine that enters a running game tells the host which entities its scene file made, and removes those that the
+/// host answers with.
+pub fn list_replicated(world: &World) -> Vec<Uuid> {
+    let shared = world.query::<(EntityId, &Replicated)>();
+    shared
+        .iter()
+        .filter_map(|(entity, _)| world.entities().uuid(entity))
+        .collect()
+}
+pub fn find_missing(world: &World, entities: &[Uuid]) -> Vec<Uuid> {
+    entities
+        .iter()
+        .copied()
+        .filter(|&id| world.entities().find_by_uuid(id).is_none())
+        .collect()
+}
+
+fn find_replicated(world: &World, id: Uuid) -> Option<EntityId> {
+    world
+        .entities()
+        .find_by_uuid(id)
+        .filter(|&entity| world.has::<Replicated>(entity))
+}
+
+fn prefab_that_makes(world: &World, entity: EntityId) -> String {
+    world
+        .get::<Prefab>(entity)
+        .filter(|_| world.is_spawned_at_runtime(entity))
+        .map_or_else(String::new, |made| made.path.as_str().to_owned())
+}
+
+fn owner_of(world: &World, entity: EntityId) -> u32 {
+    world
+        .get::<Replicated>(entity)
+        .map_or(HOST_PEER, |shared| shared.owner_peer)
+}
+
+fn teleport_serial(world: &World, entity: EntityId) -> u32 {
+    world
+        .get::<Transform>(entity)
+        .map_or(0, |transform| transform.teleport_serial)
+}
+
+fn hand_over(types: &ReplicatedTypes, item: &mut SharedItem, owner_peer: u32) {
+    let owner = &mut item.owner;
+    owner.peer = owner_peer;
+    owner.epoch += 1;
+    owner.version += 1;
+    owner.for_others.clear();
+    owner.for_others.write_unsigned(owner_peer.into());
+    owner.for_others.write_unsigned(owner.epoch.into());
+    owner.for_owner.clone_from(&owner.for_others);
+    for (&field, shared) in &item.fields {
+        if types.is_owner_decided(field) {
+            owner.for_owner.write_bool(true);
+            owner.for_owner.write_unsigned(field.into());
+            write_value(&mut owner.for_owner, &shared.value);
+        }
+    }
+    owner.for_owner.write_bool(false);
+}
+
+fn read_owner(reader: &mut BitReader) -> Option<(u32, u32)> {
+    let mut read = || reader.read_unsigned_to(u32::MAX.into());
+    Some((read()? as u32, read()? as u32))
+}
+
+/// The values that the new owner starts from.
+fn read_taken_over(
+    reader: &mut BitReader,
+    types: &ReplicatedTypes,
+) -> Option<BTreeMap<u32, BitWriter>> {
+    let mut values = BTreeMap::new();
+    while reader.read_bool()? {
+        let field = reader.read_unsigned_to(u64::from(types.field_count()) - 1)?;
+        values.insert(field as u32, read_value(reader)?);
+    }
+    Some(values)
+}
+
+/// Despawns the entity of an item that is leaving, once its last values were shown for a tick.
+fn is_gone_now(world: &mut World, item: &mut ReceivedItem) -> bool {
+    if !item.is_leaving {
+        return false;
+    }
+    let entity = item
+        .announcement
+        .as_ref()
+        .filter(|_| !world.entities().is_host())
+        .and_then(|announcement| find_replicated(world, announcement.id));
+    let Some(entity) = entity else {
+        return true;
+    };
+    // A rule that already despawned it here has seen its end.
+    let saw_end = item.showed_last_values
+        || world
+            .get::<Replicated>(entity)
+            .is_some_and(|shared| shared.despawned_here);
+    item.showed_last_values = true;
+    if saw_end {
+        world.despawn(entity);
+    }
+    saw_end
+}
+
+fn find_or_make(world: &mut World, item: &mut ReceivedItem) -> Option<EntityId> {
+    let ItemAnnouncement { id, prefab, .. } = item.announcement.as_ref()?;
+    let is_missing = world.entities().find_by_uuid(*id).is_none();
+    if is_missing && !item.was_in_world && !prefab.is_empty() {
+        let spawn = PendingSpawn {
+            prefab: PrefabPath::from_text(prefab),
+            root: *id,
+            options: SpawnOptions::default(),
+        };
+        if let Err(error) = world.spawn_from_peer(&NET_WRITE, spawn) {
+            log::error!("the host has an entity that cannot be made here: {error}");
+            item.was_in_world = true;
+        }
+    }
+    let entity = world.entities().find_by_uuid(*id)?;
+    item.was_in_world = true;
+    world.share_with_peers(&NET_WRITE, entity);
+    Some(entity)
+}
+
+fn apply_track(world: &mut World, entity: EntityId, playback_tick: f64, item: &mut ReceivedItem) {
+    if let Some(mut transform) = world.get_mut::<Transform>(entity)
+        && let Some(place) = item.track.follow(playback_tick, &transform)
+    {
+        transform.set(place);
+    }
+}

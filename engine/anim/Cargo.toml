@@ -1,0 +1,21 @@
+[package]
+name = "plana_anim"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+plana_asset.workspace = true
+plana_core.workspace = true
+plana_platform.workspace = true
+plana_weather.workspace = true
+plana_world.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+plana_cooker.workspace = true
+
+[lints]
+workspace = true
