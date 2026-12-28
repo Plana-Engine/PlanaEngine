@@ -52,6 +52,11 @@ impl Drop for Av1Picture {
     fn drop(&mut self) {
         // SAFETY: the picture is empty or from `dav1d_get_picture`.
         unsafe { dav1d::dav1d_picture_unref(Some(NonNull::from(&mut self.0))) };
+        // rav1d 1.1 leaves an empty picture behind that owns a new allocation, and never frees it.
+        if let Some(left) = self.0.itut_t35_ref.take() {
+            // SAFETY: the call above made it from an `Arc`, and nobody else took it.
+            drop(unsafe { left.into_arc() });
+        }
     }
 }
 

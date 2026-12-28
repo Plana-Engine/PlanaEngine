@@ -64,3 +64,13 @@ fn a_file_that_is_not_fbx_is_refused_with_its_name() {
     let cooked = folder.try_cook_model(&broken, "engine://broken");
     assert_fails(cooked, "broken.fbx' is not a readable FBX file");
 }
+
+#[test]
+fn a_skin_that_follows_no_bone_is_refused() {
+    let folder = ContentFolder::new();
+    let of_the_scene = CHARACTER.replace("C: \"OO\", 2, 9", "C: \"OO\", 0, 9");
+    assert_ne!(of_the_scene, CHARACTER);
+    let broken = folder.write("broken.fbx", of_the_scene);
+    let cooked = folder.try_cook_model(&broken, "engine://broken");
+    assert_fails(cooked, "broken.fbx' has a skin that follows no bone");
+}
