@@ -1,6 +1,6 @@
 //! Pipelines that draw meshes with the surface code of the engine or of a game.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use plana_core::error::{Result, ResultContext};
@@ -197,6 +197,30 @@ impl SurfaceCode {
             has_worked,
         }
     }
+
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+}
+
+/// The pipelines of the surface code at a content path.
+pub type MadeCode = (Arc<str>, SurfacePipelines);
+
+/// All side by side.
+pub fn make_code(
+    gpu: &Gpu,
+    code: Vec<SurfaceCode>,
+    define: Option<&'static str>,
+) -> Vec<(Arc<str>, Result<SurfacePipelines>)> {
+    std::thread::scope(|scope| {
+        let start = |code: SurfaceCode| {
+            let path = Arc::clone(&code.path);
+            (path, scope.spawn(move || build_custom(gpu, &code, define)))
+        };
+        let making: Vec<_> = code.into_iter().map(start).collect();
+        let finished = making.into_iter().map(|(path, made)| (path, finish(made)));
+        finished.collect()
+    })
 }
 
 enum CustomPipelines {
@@ -251,19 +275,21 @@ impl SurfaceShaders {
             depth: where_marked,
             ..transparent
         };
-        let mut custom = HashMap::new();
-        for code in surface_code {
-            let made = build_custom(gpu, &code, define);
-            if code.has_worked
-                && let Err(error) = made
-            {
-                return Err(error);
-            }
-            custom.insert(code.path, CustomPipelines::of(made));
-        }
+        let worked = surface_code.iter().filter(|code| code.has_worked);
+        let worked: HashSet<_> = worked.map(|code| Arc::clone(&code.path)).collect();
         std::thread::scope(|scope| {
+            let made_code = scope.spawn(|| make_code(gpu, surface_code, define));
             let through_hair = scope.spawn(|| SidedPipelines::new(gpu, &through_hair));
             let ordinary = scope.spawn(|| SurfacePipelines::new(gpu, &ordinary));
+            let mut custom = HashMap::new();
+            for (path, made) in finish(made_code) {
+                if worked.contains(&path)
+                    && let Err(error) = made
+                {
+                    return Err(error);
+                }
+                custom.insert(path, CustomPipelines::of(made));
+            }
             Ok(Self {
                 define,
                 through_hair: finish(through_hair)?,
@@ -324,6 +350,17 @@ impl SurfaceShaders {
             SurfaceCode::read(files, path, matches!(custom, CustomPipelines::Made(_)))
         };
         self.custom.iter().map(read).collect()
+    }
+
+    pub fn replace_code(&mut self, made: Vec<MadeCode>) {
+        let made = made.into_iter();
+        self.custom
+            .extend(made.map(|(path, pipelines)| (path, CustomPipelines::Made(pipelines))));
+    }
+
+    /// The code at this path is read and made when something shows it again.
+    pub fn forget_code(&mut self, path: &str) {
+        self.custom.remove(path);
     }
 
     pub fn code_paths(&self) -> impl Iterator<Item = &str> {
