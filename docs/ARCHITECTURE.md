@@ -116,7 +116,7 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | `plana_cooker` | 에셋 가져오기, 압축, 패키징 | `core`, `platform`, `asset` |
 
 게임(`games/*`)은 공유 라이브러리이고 `dylib`가 묶은 모듈과 출시용 실행 파일의 `launch`만 씁니다.
-`tools/playtest`(게임을 통째로 돌리는 테스트 도구)와 `tools/compare`는 필요한 모듈을 모두 쓰므로 표에 없습니다.
+`tools/playtest`(게임을 통째로 돌리는 테스트 도구)는 필요한 모듈을 모두 쓰므로 표에 없습니다.
 
 ---
 
