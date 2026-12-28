@@ -24,7 +24,7 @@ fn garment() -> ClothFolds {
     };
     ClothFolds {
         logical_path: String::new(),
-        content_hash: Uuid::default(),
+        content_hash: Uuid::from_seed(1, 0),
         header: ClothFoldsHeader {
             fabric: Fabric::Cotton,
             covers_arms_and_waist: 1,

@@ -116,7 +116,8 @@ impl Body {
     }
 
     fn cook(&self, garment: &Garment) -> Result<ClothFolds> {
-        let cooked = cook_cloth_folds(garment, &self.skeleton, &self.avatar, Uuid::default())?;
+        let cooked =
+            cook_cloth_folds(garment, &self.skeleton, &self.avatar, Uuid::from_seed(1, 0))?;
         ClothFolds::read("game://sleeve", &cooked.bytes)
     }
 }

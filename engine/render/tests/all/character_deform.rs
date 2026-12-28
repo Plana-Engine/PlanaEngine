@@ -644,7 +644,7 @@ fn knee_folds() -> ClothFolds {
     };
     ClothFolds {
         logical_path: KNEE_FOLDS.to_owned(),
-        content_hash: Uuid::default(),
+        content_hash: Uuid::from_seed(1, 0),
         header: ClothFoldsHeader {
             fabric: Fabric::Cotton,
             covers_arms_and_waist: 0,
