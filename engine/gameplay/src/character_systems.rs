@@ -228,7 +228,11 @@ fn write_locomotion_input(
         input.locomotion_speed_mps = run.speed_over_ground_mps;
         input.ground_travel_m = run.ground_travel_m;
         input.local_move_input = xz(asked.world_move_input());
-        input.asked_speed_mps = asked.move_speed_mps * input.local_move_input.length().min(1.0);
+        input.asked_speed_mps = if run.is_way_closed {
+            0.0
+        } else {
+            asked.move_speed_mps * input.local_move_input.length().min(1.0)
+        };
         input.local_facing_yaw_rad =
             (asked.facing_yaw_rad).map(|yaw| Radians(yaw_rad_of(to_local(yaw_forward(yaw.0)))));
         input.local_move_limits = ground_move_limits_of(character, asked);

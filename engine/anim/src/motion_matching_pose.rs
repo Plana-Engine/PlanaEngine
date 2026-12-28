@@ -763,10 +763,17 @@ fn move_capsule_with_clip(
                 travel_m = yaw_forward_xz(travel_rad) * travel_m.length();
             }
         }
-    } else if goal.travel_rad.is_some() {
-        // A body that stands turns only while its clip steps round.
-        let max_extra_rad = settings.standing_steer_ratio * turn_rad.abs();
-        turn_rad += steer_rad.clamp(-max_extra_rad, max_extra_rad);
+    } else {
+        // The feet of a body that sways in place stay where they are.
+        const SWAY_MPS: f32 = 0.015;
+        if travel_m.length() < SWAY_MPS * delta_sec {
+            travel_m = Vec2::ZERO;
+        }
+        if goal.travel_rad.is_some() {
+            // A body that stands turns only while its clip steps round.
+            let max_extra_rad = settings.standing_steer_ratio * turn_rad.abs();
+            turn_rad += steer_rad.clamp(-max_extra_rad, max_extra_rad);
+        }
     }
 
     // The capsule takes over the speed of a new clip as gradually as the body takes over its pose.

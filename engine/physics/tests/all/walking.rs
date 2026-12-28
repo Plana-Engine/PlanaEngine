@@ -61,6 +61,31 @@ fn a_character_slides_along_a_wall_it_meets_at_an_angle() {
     assert!(at.x > 7.0, "it only got to {}", at.x);
 }
 
+#[test]
+fn only_what_stands_straight_ahead_and_never_moves_closes_the_way() {
+    let closes = |walk: &mut Walk, x: f32, y: f32| {
+        walk.walk(x, y, 1.4);
+        walk.step(180);
+        walk.run().is_way_closed
+    };
+    let mut walk = Walk::new();
+    assert!(!closes(&mut walk, 0.0, 1.0));
+    walk.stage
+        .spawn([0.0, 1.5, -10.1], box_of([50.0, 1.5, 0.1]));
+    walk.stage.place_character(walk.walker, [0.0, 0.0, -9.0]);
+    assert!(closes(&mut walk, 0.0, 1.0));
+    assert!(!closes(&mut walk, 0.7, 0.7));
+    assert!(!closes(&mut walk, 0.0, -1.0));
+
+    let heavy = RigidBody {
+        mass_kg: 5000.0,
+        ..RigidBody::default()
+    };
+    (walk.stage).spawn_body([20.0, 0.5, 3.0], box_of([0.5; 3]), heavy);
+    walk.stage.place_character(walk.walker, [20.0, 0.0, 5.0]);
+    assert!(!closes(&mut walk, 0.0, 1.0));
+}
+
 /// Steps down toward -Z, 0.2 m high and 0.45 m deep.
 fn stairs(stage: &mut Stage) {
     stage.spawn([0.0, 0.6, 1.5], box_of([1.5, 0.6, 1.5]));
