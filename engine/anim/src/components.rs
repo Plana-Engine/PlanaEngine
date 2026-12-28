@@ -279,7 +279,7 @@ pub struct AnimationUpperBodyActionRequest {
 }
 impl Request for AnimationUpperBodyActionRequest {}
 
-/// Plays ClipPath at TimeSec on Target for this tick instead of its Animator (an external clock)
+/// Plays the clip at its time on the target for this tick instead of its Animator (an external clock)
 #[derive(Clone, Debug, Reflect)]
 pub struct AnimationExternalDriveRequest {
     /// Driven entity

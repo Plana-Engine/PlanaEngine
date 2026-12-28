@@ -22,7 +22,7 @@ pub struct Player {
     #[field(default = PersonId(Uuid::NIL))]
     pub person: PersonId,
     /// Input slot: 0 = this machine's keyboard, mouse and gamepad; others play with a gamepad of their own
-    /// (LocalPlayersRequest) or through Runtime::SubmitPlayerInput; unset = plays on another machine
+    /// (LocalPlayersRequest) or through `Runtime::submit_player_input`; unset = plays on another machine
     #[field(at_most = 3.0)]
     pub slot: Option<u32>,
     /// False while the person's machine is not in the game; what they steered waits for them
