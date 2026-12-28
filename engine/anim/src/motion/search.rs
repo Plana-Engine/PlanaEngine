@@ -1,6 +1,7 @@
 use std::array;
 
 use plana_core::math::{Mat4, Vec2, Vec3, wrap_signed_rad, yaw_rad_of_xz};
+use plana_core::reflect::Reflect;
 
 use super::database::{Activity, DatabaseFrame, MotionDatabase, Track, normalized};
 use super::root::MotionRoot;
@@ -29,30 +30,23 @@ pub struct Goal {
     pub speed_mps: f32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Reflect)]
 pub struct ArrivalRules {
     /// Cost of a frame whose clip never gets to the goal; 0 turns arrival off.
-    pub miss_cost: f32,
+    #[field(at_least = 0.0)]
+    pub miss_goal_cost: f32,
     /// Cost of each degree that the capsule must turn by itself because the clip turns too little or too much.
+    #[field(at_least = 0.0)]
     pub steer_cost_per_deg: f32,
     /// How much better another clip must be to replace one that still gets to the goal.
-    pub leave_cost: f32,
-    pub max_turn_error_deg: f32,
-    pub min_speed_ratio: f32,
-    pub max_speed_ratio: f32,
-}
-
-impl Default for ArrivalRules {
-    fn default() -> Self {
-        Self {
-            miss_cost: 0.0,
-            steer_cost_per_deg: 0.0,
-            leave_cost: 50.0,
-            max_turn_error_deg: 40.0,
-            min_speed_ratio: 0.55,
-            max_speed_ratio: 1.25,
-        }
-    }
+    #[field(default = 50.0, at_least = 0.0)]
+    pub leave_arriving_clip_cost: f32,
+    #[field(default = 40.0, at_least = 0.0)]
+    pub max_goal_turn_error_deg: f32,
+    #[field(default = 0.55, at_least = 0.0)]
+    pub min_goal_speed_ratio: f32,
+    #[field(default = 1.25, at_least = 0.0)]
+    pub max_goal_speed_ratio: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -175,7 +169,7 @@ impl MotionDatabase {
             feet: array::from_fn(|foot| vec![shown.previous_feet_m[foot], shown.feet_m[foot]]),
             roots: vec![root, root],
         };
-        let features = track.features(1, 1.0 / shown.delta_sec, 1.0);
+        let features = track.features(1, 1.0 / shown.delta_sec);
         normalized(&features, &self.offset, &self.scale)
     }
 
@@ -193,34 +187,31 @@ impl MotionDatabase {
         const MEASURED_SEC: f32 = 0.3;
         const STANDING_MPS: f32 = 0.15;
         const STEADY_TURN_RAD: f32 = 0.25;
-        let clip = self.clips[clip];
-        let scale = clip.variant.playback_scale;
-        let end_sec = self.duration_sec(clip.source);
-        let start_yaw_rad = self.root_at(clip.source, time_sec).yaw_rad;
-        let max_turn_error_rad = rules.max_turn_error_deg.to_radians();
+        let end_sec = self.duration_sec(clip);
+        let start_yaw_rad = self.root_at(clip, time_sec).yaw_rad;
+        let max_turn_error_rad = rules.max_goal_turn_error_deg.to_radians();
         let turn_left_at =
             |root: &MotionRoot| wrap_signed_rad(goal.turn_rad - (root.yaw_rad - start_yaw_rad));
         let stands = goal.speed_mps <= 0.0;
         for step in 0..STEPS {
             let after_sec = FIRST_SEC + f32::from(step) * STEP_SEC;
-            let from_sec = time_sec + after_sec * scale;
-            let to_sec = from_sec + MEASURED_SEC * scale;
+            let from_sec = time_sec + after_sec;
+            let to_sec = from_sec + MEASURED_SEC;
             if to_sec > end_sec {
                 return None;
             }
-            let from = self.root_at(clip.source, from_sec);
+            let from = self.root_at(clip, from_sec);
             if turn_left_at(&from).abs() >= max_turn_error_rad {
                 continue;
             }
-            let to = self.root_at(clip.source, to_sec);
+            let to = self.root_at(clip, to_sec);
             let travel_m = to.position_m - from.position_m;
-            let speed_mps =
-                travel_m.x.hypot(travel_m.z) * clip.variant.stride_scale() / MEASURED_SEC;
+            let speed_mps = travel_m.x.hypot(travel_m.z) / MEASURED_SEC;
             let moves_as_asked = if stands {
                 speed_mps < STANDING_MPS
             } else {
-                speed_mps > rules.min_speed_ratio * goal.speed_mps
-                    && speed_mps < rules.max_speed_ratio * goal.speed_mps
+                speed_mps > rules.min_goal_speed_ratio * goal.speed_mps
+                    && speed_mps < rules.max_goal_speed_ratio * goal.speed_mps
                     && wrap_signed_rad(to.yaw_rad - from.yaw_rad).abs() < STEADY_TURN_RAD
             };
             let travel_left_rad = match goal.travel_rad {
@@ -246,14 +237,13 @@ impl MotionDatabase {
     }
 
     fn clip_choice_cost(&self, frame: &DatabaseFrame, gait: &GaitQuery) -> f32 {
-        let source = self.clips[frame.clip].source;
-        let own_cost = gait.rule_of(source).cost;
+        let own_cost = gait.rule_of(frame.clip).cost;
         let Some(goal) = &gait.goal else {
             return own_cost;
         };
         let arrival = self.find_arrival(frame.clip, frame.time_sec, goal, &gait.arrival);
         own_cost
-            + arrival.map_or(gait.arrival.miss_cost, |arrival| {
+            + arrival.map_or(gait.arrival.miss_goal_cost, |arrival| {
                 let left_rad = arrival.turn_left_rad.abs() + arrival.travel_left_rad.abs();
                 gait.arrival.steer_cost_per_deg * left_rad.to_degrees()
             })
@@ -304,12 +294,11 @@ impl MotionDatabase {
     ) -> Option<SearchResult> {
         const TIE_COST_RATIO: f32 = 1.0e-4;
         let is_left_out = |frame: &DatabaseFrame| {
-            let source = self.clips[frame.clip].source;
             exclusion.is_some_and(|left_out| {
                 left_out.clip == frame.clip
                     && (frame.time_sec - left_out.time_sec).abs() <= left_out.window_sec
             }) || (gait.min_remaining_sec > 0.0 && frame.remaining_sec < gait.min_remaining_sec)
-                || gait.rule_of(source).is_left_out
+                || gait.rule_of(frame.clip).is_left_out
         };
         let mut best = None;
         let mut wins_below = f32::INFINITY;

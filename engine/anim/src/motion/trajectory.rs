@@ -211,8 +211,9 @@ impl RootHistory {
         &self.samples[(self.newest + HISTORY_CAPACITY - age) % HISTORY_CAPACITY]
     }
 
-    /// The way it came, seen from where it is now. Nothing before the first record.
-    pub fn past(&self) -> Option<TrajectoryPoints> {
+    /// The way it came, seen from where it is now, in meters of a clip that is shown `travel_scale` times as far.
+    /// Nothing before the first record.
+    pub fn past(&self, travel_scale: f32) -> Option<TrajectoryPoints> {
         let last_age = self.count.checked_sub(1)?;
         let newest = *self.at_age(0);
         let found = PAST_TIMES_SEC.map(|ago_sec| {
@@ -231,7 +232,7 @@ impl RootHistory {
             positions_m: array::from_fn(|point| {
                 let back = found[point].position_m - newest.position_m;
                 let offset = root.to_root_frame(Vec3::new(back.x as f32, 0.0, back.y as f32));
-                Vec2::new(offset.x, offset.z)
+                Vec2::new(offset.x, offset.z) / travel_scale
             }),
             directions: array::from_fn(|point| {
                 yaw_forward_xz(found[point].yaw_rad - newest.yaw_rad)

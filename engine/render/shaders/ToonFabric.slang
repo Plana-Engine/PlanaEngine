@@ -28,6 +28,23 @@ void ShadeFabric(GpuSceneGlobals Globals, ToonSurface S, ToonControlSample Contr
     Diffuse *= 1.0 + Darkness * FabricSmoothness * LookBlend * 0.5 * RampLit;
 }
 
+// How much more a fold turns the cloth toward the light; below 0 where it lies in shade.
+float ShadeFold(ToonSurface S, uint Fabric, float FabricSmoothness) {
+    if (Fabric == FabricStocking) {
+        return 0.0;
+    }
+    const float Turn = dot(S.FoldSlope, S.L);
+    // Rough cloth takes no bright patches from its folds, only shade.
+    const float RoughBrightening = (Fabric == FabricKnit) ? 0.2 : 0.6;
+    return Turn * ((Turn > 0.0) ? lerp(RoughBrightening, 1.0, FabricSmoothness) : 1.0) - 0.35 * S.FoldDepth;
+}
+
+// The creases of a stocking are so fine that the hard step of the ramp tears them into blots. The thread lies denser in
+// them, so they are softly darker.
+float ShadeStockingFold(ToonSurface S) {
+    return clamp(1.0 + 0.9 * dot(S.FoldSlope, S.L) - 0.7 * S.FoldDepth, 0.3, 1.3);
+}
+
 // Glossy cloth shines softly along its folds, in its own color.
 float3 EvaluateFabricShine(GpuSceneGlobals Globals, ToonSurface S, float FabricSmoothness, float RampLit) {
     const float3 FoldN = normalize(lerp(S.GeomN, S.N, 0.6));
@@ -36,5 +53,9 @@ float3 EvaluateFabricShine(GpuSceneGlobals Globals, ToonSurface S, float FabricS
         0.55 * smoothstep(0.88, 0.96, TowardLight) + 0.45 * smoothstep(0.962, 0.974, TowardLight);
     const float Peak = max(max(S.BaseColor.r, S.BaseColor.g), max(S.BaseColor.b, 0.02));
     const float3 Tint = lerp(ToonHighlightTint(S.BaseColor), S.BaseColor / Peak, 0.6);
-    return Tint * (Shine * FabricSmoothness * Globals.GetFabricSheenStrength() * lerp(0.08, 0.30, RampLit));
+    // On black cloth nothing but the sky in its folds shows them.
+    const float3 TowardSky = normalize(float3(0.0, 1.0, 0.0) + 0.6 * S.V);
+    const float SkyShine = 0.05 * smoothstep(0.02, 0.35, dot(S.FoldSlope, TowardSky));
+    return Tint * (FabricSmoothness *
+                   (Shine * Globals.GetFabricSheenStrength() * lerp(0.08, 0.30, RampLit) + SkyShine));
 }

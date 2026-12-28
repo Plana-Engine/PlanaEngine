@@ -69,25 +69,7 @@
     "TrajectoryDirectionWeight": 1.5,
     "TrajectoryPositionWeight": 1.0,
     "TurnHalfLifeSec": 0.3,
-    "VelocityHalfLifeSec": 0.25,
-    "Variants": [
-      {
-        "PlaybackScale": 1.0,
-        "TravelSpeedScale": 1.0
-      },
-      {
-        "PlaybackScale": 1.15,
-        "TravelSpeedScale": 1.4
-      },
-      {
-        "PlaybackScale": 1.3,
-        "TravelSpeedScale": 1.8
-      },
-      {
-        "PlaybackScale": 1.5,
-        "TravelSpeedScale": 2.25
-      }
-    ]
+    "VelocityHalfLifeSec": 0.25
   },
   "States": {
     "GetUpBack": {

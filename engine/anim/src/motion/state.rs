@@ -1,4 +1,4 @@
-use plana_core::math::{DVec2, Vec2};
+use plana_core::math::{DVec2, FloatExt, Vec2};
 
 use super::{CostBreakdown, RootHistory, Trajectory};
 
@@ -22,6 +22,65 @@ pub struct WorldGoal {
     pub yaw_rad: f32,
     pub travel_yaw_rad: Option<f32>,
     pub speed_mps: f32,
+}
+
+/// How the clips of a database are shown at the speed and the size of a character.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GaitScale {
+    /// Seconds of a clip in a second.
+    pub playback: f32,
+    /// How far the character goes for a meter of the clip.
+    pub travel: f32,
+}
+
+impl Default for GaitScale {
+    fn default() -> Self {
+        Self::of_size(1.0)
+    }
+}
+
+impl GaitScale {
+    /// A character of another size, moving as recorded.
+    pub fn of_size(size: f32) -> Self {
+        Self {
+            playback: 1.0,
+            travel: size,
+        }
+    }
+
+    /// Faster steps make up for most of another speed, longer ones for the rest. As recorded where no more than
+    /// `max_change_ratio` is missing.
+    pub fn for_speed(
+        speed_mps: f32,
+        size: f32,
+        recorded_speeds_mps: &[f32],
+        max_change_ratio: f32,
+    ) -> Self {
+        const MAX_PLAYBACK: f32 = 1.3;
+        let ratios = recorded_speeds_mps
+            .iter()
+            .map(|recorded_mps| speed_mps / (recorded_mps * size).max(1e-3));
+        let ratio = ratios.min_by(|a, b| a.ln().abs().total_cmp(&b.ln().abs()));
+        let ratio = ratio
+            .filter(|ratio| (ratio - 1.0).abs() > max_change_ratio)
+            .unwrap_or(1.0);
+        let playback = ratio.clamp(1.0 / MAX_PLAYBACK, MAX_PLAYBACK);
+        Self {
+            playback,
+            travel: size * ratio / playback,
+        }
+    }
+
+    pub fn speed(&self) -> f32 {
+        self.playback * self.travel
+    }
+
+    pub fn lerp(&self, other: Self, share: f32) -> Self {
+        Self {
+            playback: self.playback.lerp(other.playback, share),
+            travel: self.travel.lerp(other.travel, share),
+        }
+    }
 }
 
 /// The goal that the playing clip was chosen for.
@@ -49,6 +108,9 @@ pub struct RootFollow {
 pub struct MotionMatchingState {
     /// None while no clip of the database is shown.
     pub playing: Option<ClipMoment>,
+    /// It follows its goal softly.
+    pub gait_scale: GaitScale,
+    pub gait_scale_goal: GaitScale,
     pub since_search_sec: f32,
     pub current_frame: Option<usize>,
     pub jump_pending: bool,

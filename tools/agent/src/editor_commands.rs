@@ -286,6 +286,13 @@ impl EditorCommands {
 
     /// Answers the agents that wait and runs one frame; `Quit` also when a running command is to end.
     pub fn step_frame(&mut self) -> Result<FrameEnd> {
+        self.step_frame_after(|_| {})
+    }
+    pub(crate) fn step_frame_without_picture(&mut self) -> Result<FrameEnd> {
+        self.step_frame_after(StartedFrame::skip_picture)
+    }
+
+    fn step_frame_after(&mut self, prepare: impl FnOnce(&mut StartedFrame)) -> Result<FrameEnd> {
         while let Ok(job) = self.jobs.try_recv() {
             job(self);
         }
@@ -299,6 +306,7 @@ impl EditorCommands {
         let Some(mut frame) = self.runtime.start_frame() else {
             return Ok(FrameEnd::Quit);
         };
+        prepare(&mut frame);
         self.with_frame_tool(|tool, commands| tool.before_ticks(commands, &frame));
         self.runtime.play_frame(&mut frame)?;
         self.with_frame_tool(|tool, commands| tool.before_shown(commands, &frame));
