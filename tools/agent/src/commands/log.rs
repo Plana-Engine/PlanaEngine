@@ -45,7 +45,6 @@ pub const ENGINE_CATEGORIES: &[&str] = &[
     "Core",
     "Editor",
     "Gameplay",
-    "Landscape",
     "Launch",
     "Navigation",
     "Net",

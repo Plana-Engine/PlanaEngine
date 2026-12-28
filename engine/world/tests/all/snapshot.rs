@@ -1,11 +1,15 @@
+use std::cell::Cell;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::reflect::FieldFilter;
 use plana_world::components::{ParticleBurstRequest, RuntimeKey, Transform, Visibility};
 use plana_world::pool::Open;
+use plana_world::query::Query;
 use plana_world::world::{Service, TuningOwner, World};
-use plana_world::{Reflect, Resource};
+use plana_world::{Component, Reflect, Resource};
 
 use crate::{Mover, id_of};
 
@@ -183,4 +187,44 @@ fn a_field_of_a_game_resource_is_found_by_its_names() {
     assert_eq!(log.read_element(1), Json::from("second"));
     assert!(world.find_game_field("Score", "points").is_none());
     assert!(world.find_game_field("Later", "Points").is_none());
+}
+
+thread_local! {
+    static CLONES_LEFT: Cell<u32> = const { Cell::new(u32::MAX) };
+}
+
+/// Its `clone` panics once `CLONES_LEFT` have been made.
+#[derive(Debug, Reflect, Component)]
+struct Fragile {
+    number: u32,
+}
+impl Clone for Fragile {
+    fn clone(&self) -> Self {
+        CLONES_LEFT.set(CLONES_LEFT.get().checked_sub(1).expect("a clone is left"));
+        Self {
+            number: self.number,
+        }
+    }
+}
+
+#[test]
+fn a_restore_that_panics_leaves_a_value_for_each_member() {
+    let mut world = World::new(1);
+    let entities = ["a", "b", "c"].map(|name| world.spawn(name));
+    for (number, entity) in (1..).zip(entities) {
+        world.insert(entity, Fragile { number });
+    }
+    let saved = world.capture_snapshot().unwrap();
+    world.despawn(entities[1]);
+    world.despawn(entities[2]);
+
+    CLONES_LEFT.set(1);
+    catch_unwind(AssertUnwindSafe(|| world.restore_snapshot(&saved))).unwrap_err();
+    CLONES_LEFT.set(u32::MAX);
+
+    let mut numbers = Vec::new();
+    for fragile in &mut world.split::<Query<&mut Fragile>>() {
+        numbers.push(fragile.number);
+    }
+    assert_eq!(numbers, [1]);
 }

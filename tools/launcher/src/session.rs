@@ -16,10 +16,14 @@ use crate::installation::{
     Installation, find_installed_product, list_chosen_products, list_missing_packs, move_file,
 };
 use crate::manifest::{ReleaseAsset, ReleaseManifest, ReleaseProduct, Version};
+use crate::my_games::{CODE_TOOLS, MyGame, no_game_in, package_folder, run_engine};
 use crate::source::{GitHubReleases, ReleaseSource};
 
 /// Installed launchers of every version find each other by this name.
 pub const LAUNCHER_FILE_NAME: &str = "PlanaLauncher.exe";
+
+/// In the engine's folder.
+const ENGINE: &str = if cfg!(windows) { "plana.exe" } else { "plana" };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, NamedEnum)]
 pub enum LauncherPhase {
@@ -36,6 +40,9 @@ pub enum LauncherPhase {
     Verifying,
     /// Deleting one product.
     Removing,
+    /// Making or opening a game of the person's own.
+    OpeningGame,
+    PackagingGame,
     Uninstalling,
     Uninstalled,
 }
@@ -49,6 +56,8 @@ impl LauncherPhase {
             | Self::Installing
             | Self::Verifying
             | Self::Removing
+            | Self::OpeningGame
+            | Self::PackagingGame
             | Self::Uninstalling => true,
         }
     }
@@ -73,6 +82,8 @@ pub struct LauncherState {
     pub download: DownloadProgress,
     /// Files of the user that the last install or repair moved to `Installation::kept_changes_folder()`.
     pub kept_change_count: u32,
+    /// The folder of the package that the last job made.
+    pub made_package: Option<PathBuf>,
     /// Why the last job failed; the page has a sentence for each code.
     pub failure: Option<Error>,
 }
@@ -105,6 +116,15 @@ impl LauncherState {
 pub enum ProductMode {
     Play,
     Edit,
+}
+
+impl ProductMode {
+    fn option(self) -> &'static str {
+        match self {
+            Self::Edit => "--editor",
+            Self::Play => "--window",
+        }
+    }
 }
 
 /// Every method but `wait_until_idle` returns at once.
@@ -144,6 +164,7 @@ impl LauncherSession {
             installed: None,
             download: DownloadProgress::default(),
             kept_change_count: 0,
+            made_package: None,
             failure: None,
         };
         let shared = Shared {
@@ -189,6 +210,7 @@ impl LauncherSession {
             }
             state.phase = phase;
             state.failure = None;
+            state.made_package = None;
             state.download = DownloadProgress::default();
             if phase != LauncherPhase::Checking {
                 state.kept_change_count = 0;
@@ -296,10 +318,44 @@ impl LauncherSession {
             .join(&product.executable);
         let mut command = Command::new(program);
         command.args(product_arguments(product, mode));
-        hide_console(&mut command);
-        launch(command)?;
-        self.shared.state().is_engine_running = true;
-        Ok(())
+        self.shared.start_engine(command)
+    }
+
+    /// Makes a game in a new folder, whose name is the game's too, and opens it in the Editor.
+    pub fn make_game(&mut self, folder: PathBuf, display_name: String) {
+        self.start_job(LauncherPhase::OpeningGame, move |shared, stop| {
+            let mut command = shared.engine_command();
+            command.arg("--new-game").arg(&folder);
+            command.arg("--display-name").arg(display_name);
+            run_engine(command, stop)?;
+            shared.open_game(&folder, ProductMode::Edit, stop)
+        });
+    }
+
+    pub fn open_game(&mut self, folder: PathBuf, mode: ProductMode) {
+        self.start_job(LauncherPhase::OpeningGame, move |shared, stop| {
+            shared.open_game(&folder, mode, stop)
+        });
+    }
+
+    /// Makes the game's package in a new folder in the `chosen` one.
+    pub fn package_game(&mut self, folder: PathBuf, chosen: PathBuf) {
+        self.start_job(LauncherPhase::PackagingGame, move |shared, stop| {
+            let game = shared.prepare_game(&folder, stop)?;
+            shared.state().phase = LauncherPhase::PackagingGame;
+            let package = package_folder(&chosen, &game);
+            let mut command = shared.engine_command();
+            command.arg("--game").arg(&game.folder);
+            command.arg("--package").arg(&package);
+            run_engine(command, stop)?;
+            shared.state().made_package = Some(package);
+            Ok(())
+        });
+    }
+
+    /// Once for each package.
+    pub fn take_made_package(&self) -> Option<PathBuf> {
+        self.shared.state().made_package.take()
     }
 
     /// Notices the Editor and games starting and closing. Call about once a second.
@@ -317,10 +373,7 @@ pub fn product_arguments(product: &ReleaseProduct, mode: ProductMode) -> Vec<&st
     if let Some(game) = &product.game {
         arguments.extend(["--game", game]);
     }
-    arguments.push(match mode {
-        ProductMode::Edit => "--editor",
-        ProductMode::Play => "--window",
-    });
+    arguments.push(mode.option());
     arguments.extend(["--scene", &product.default_scene, "--maximized"]);
     arguments
 }
@@ -335,6 +388,39 @@ impl Drop for LauncherSession {
 impl Shared {
     fn state(&self) -> MutexGuard<'_, LauncherState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn engine_command(&self) -> Command {
+        let mut command = Command::new(self.installation.engine_folder().join(ENGINE));
+        hide_console(&mut command);
+        command
+    }
+
+    fn start_engine(&self, mut command: Command) -> Result<()> {
+        hide_console(&mut command);
+        launch(command)?;
+        self.state().is_engine_running = true;
+        Ok(())
+    }
+
+    /// Brings the tools that build its code, when it has some and they are not here.
+    fn prepare_game(&self, folder: &Path, stop: &AtomicBool) -> Result<MyGame> {
+        let game = MyGame::read(folder).ok_or_else(|| no_game_in(folder))?;
+        let installed = self.installation.read_installed()?;
+        let has_tools = find_installed_product(installed.as_ref(), CODE_TOOLS).is_some();
+        if game.needs_code_tools() && !has_tools {
+            self.state().phase = LauncherPhase::Downloading;
+            self.download_and_install(Some(CODE_TOOLS), stop)?;
+        }
+        Ok(game)
+    }
+
+    fn open_game(&self, folder: &Path, mode: ProductMode, stop: &AtomicBool) -> Result<()> {
+        let game = self.prepare_game(folder, stop)?;
+        let mut command = self.engine_command();
+        command.arg("--game").arg(&game.folder);
+        command.args([mode.option(), "--maximized"]);
+        self.start_engine(command)
     }
 
     /// Ends a job.

@@ -64,7 +64,8 @@ fn make_checkout(checkout: &Path) {
 
 /// The libraries that cargo built with this test, in a folder where the test may change them.
 fn copy_game_library(folder: &Path) -> PathBuf {
-    let names = [GAME, "plana_dylib"].map(library_file_name);
+    // The game last, as cargo links it.
+    let names = ["plana_dylib", GAME].map(library_file_name);
     let test = std::env::current_exe().unwrap();
     let mut parents = test.ancestors();
     let built = parents.find(|parent| names.iter().all(|name| parent.join(name).is_file()));
@@ -73,7 +74,7 @@ fn copy_game_library(folder: &Path) -> PathBuf {
     for name in &names {
         fs::copy(built.join(name), folder.join(name)).unwrap();
     }
-    folder.join(&names[0])
+    folder.join(&names[1])
 }
 
 fn options(folder: &Path, options: &mut EditorOptions) {
@@ -93,6 +94,7 @@ fn options(folder: &Path, options: &mut EditorOptions) {
     });
     options.start = Some(start);
     options.rebuild = Some(RebuildOptions {
+        outside_game: None,
         packages: PACKAGES.map(str::to_owned).to_vec(),
         game_library: None,
     });

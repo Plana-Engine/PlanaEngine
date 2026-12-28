@@ -15,6 +15,8 @@ mod imports;
 mod kept_edits;
 mod layout;
 mod materials;
+#[cfg(unix)]
+mod my_games;
 mod other_games;
 mod outliner;
 mod output_log;

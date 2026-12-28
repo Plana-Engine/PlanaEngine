@@ -11,14 +11,15 @@ use plana_asset::source_files::{is_only_read_cooked, is_only_read_cooked_in_engi
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::json::Json;
-use plana_platform::disk::{path_text, read_file, write_file_atomic};
+use plana_platform::disk::{path_text, read_file, read_json_file, write_file_atomic};
 use plana_platform::pak::{PACKAGE_DATA_FOLDER_NAME, PakSource, write_pak};
 
 pub struct GamePackageOptions<'a> {
-    /// games/<name> of the checkout.
+    /// The folder of the game.
     pub game: &'a Path,
-    /// What `scripts/dev/package_game.py` built: the program `plana_<name>`, `shaders/`, `licenses/`, and with compressed
-    /// textures `content/cooked/` and `games/<name>/content/cooked/`.
+    pub engine_content: &'a Path,
+    /// Made for the package: the program `plana_<name>`, `shaders/`, `licenses/`, and with compressed textures
+    /// `content/cooked/` and `games/<name>/content/cooked/`.
     pub build: &'a Path,
     pub output: &'a Path,
 }
@@ -26,6 +27,15 @@ pub struct GamePackageOptions<'a> {
 pub struct GamePackageSummary {
     pub pak_path: PathBuf,
     pub packed_file_count: usize,
+}
+
+/// Its folder may have another one.
+fn read_game_name(game: &Path) -> Result<String> {
+    let file = game.join("plana_project.json");
+    let project = read_json_file(&file)?;
+    let name = project.get("Name").and_then(Json::as_str);
+    name.map(str::to_owned)
+        .ok_or_else(|| Error::invalid(format!("{} has no 'Name'", path_text(&file))))
 }
 
 fn not_found(message: String) -> Error {
@@ -101,7 +111,7 @@ fn list_library_notices(folder: &Path) -> Result<Vec<ThirdPartyNotice>> {
         .unwrap_or_default();
     if files.is_empty() {
         return Err(not_found(format!(
-            "{} holds no library licenses: make packages with scripts/dev/package_game.py",
+            "{} holds no library licenses",
             path_text(folder)
         )));
     }
@@ -161,9 +171,8 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
         );
         return Err(Error::new(ErrorCode::Refused, message));
     }
-    let game_name = files::file_name_text(options.game);
+    let game_name = read_game_name(options.game)?;
     let executable = format!("plana_{game_name}{}", std::env::consts::EXE_SUFFIX);
-    let engine_content = options.game.join("../../content");
     let game_content = options.game.join("content");
     let cooked_engine = build.join("content/cooked");
     let built_game_content = build.join("games").join(&game_name).join("content");
@@ -175,14 +184,14 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
     ] {
         if is_empty(&needed).unwrap_or(true) {
             return Err(not_found(format!(
-                "{} is missing: make packages with scripts/dev/package_game.py",
+                "{} is missing: `plana --package` makes all that a package needs",
                 path_text(&needed)
             )));
         }
     }
     let engine_assets = find_used_engine_assets(
         &GameFolders {
-            engine_content: &engine_content,
+            engine_content: options.engine_content,
             cooked_engine: &cooked_engine,
             game: options.game,
         },
@@ -193,7 +202,7 @@ pub fn package_game(options: &GamePackageOptions) -> Result<GamePackageSummary> 
 
     let mut engine_source = read_as_they_are(
         "engine",
-        &engine_content,
+        options.engine_content,
         &["local", "cooked", "editor"],
         is_only_read_cooked_in_engine,
     )?;

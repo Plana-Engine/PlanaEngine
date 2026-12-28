@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use memchr::memmem;
 use plana_core::error::{Error, ErrorCode, Result, ResultContext as _};
-use plana_dylib::{CREATE_GAME, CreateGame, Game};
-use plana_platform::disk::path_text;
+use plana_dylib::{BUILD_MARK, CREATE_GAME, CreateGame, ENGINE_BUILD, Game};
+use plana_platform::disk::{path_text, read_file};
 use plana_platform::process::wait_for_process_exit;
 
 use crate::engine_files::{ENGINE_DYLIB, EngineFiles};
@@ -52,18 +53,54 @@ impl GameLibrary {
     }
 
     fn load_built(&self) -> Result<Box<dyn Game>> {
-        // The system finds no difference in layout when it loads a library.
+        let number = NEXT_COPY.fetch_add(1, Ordering::Relaxed);
+        let folder = format!("{}_{number}", std::process::id());
+        let copy = copy_library(&self.built, &self.copies.join(folder))?;
+        // The system finds no difference in layout when it loads a library. Asked after the copy, as a build may run.
         if self.engine.have_changed() {
             return Err(Error::new(
                 ErrorCode::Refused,
                 "the engine was built again too, so the program has to restart to run the new game code",
             ));
         }
-        let number = NEXT_COPY.fetch_add(1, Ordering::Relaxed);
-        let folder = format!("{}_{number}", std::process::id());
-        let copy = copy_library(&self.built, &self.copies.join(folder))?;
+        check_engine_build(&copy)?;
+        // An installed engine has the name of its build instead, as its files keep no order when they are unpacked.
+        if ENGINE_BUILD.is_empty() && self.engine.is_older(&self.built) {
+            let game = path_text(&self.built);
+            let message = format!("'{game}' is built for an older engine; run cargo build");
+            return Err(Error::new(ErrorCode::Refused, message));
+        }
         create_game(&copy).context("game library")
     }
+}
+
+/// The game of a player's package, which nobody builds again.
+pub fn open_shipped_game(library: &Path) -> Result<Box<dyn Game>> {
+    check_engine_build(library)?;
+    create_game(library).context("game library")
+}
+
+/// The system would load a game of another engine, whose types may lie differently in memory.
+fn check_engine_build(library: &Path) -> Result<()> {
+    if ENGINE_BUILD.is_empty() {
+        return Ok(());
+    }
+    let bytes = read_file(library)?;
+    let mark = BUILD_MARK.as_bytes();
+    let found = memmem::find(&bytes, mark);
+    let built_for = found.map(|place| {
+        let rest = &bytes[place + mark.len()..];
+        let end = rest.iter().position(|&byte| byte == 0).unwrap_or(0);
+        String::from_utf8_lossy(&rest[..end]).into_owned()
+    });
+    if built_for.as_deref() == Some(ENGINE_BUILD) {
+        return Ok(());
+    }
+    let built_for = built_for.unwrap_or_else(|| "an unknown one".to_owned());
+    let message = format!(
+        "the game was built for engine {built_for} and this is {ENGINE_BUILD}; build it again"
+    );
+    Err(Error::new(ErrorCode::Refused, message))
 }
 
 /// Each copy lies in a folder named `<process>_<number>`, and stays while its process runs.
@@ -104,7 +141,7 @@ fn copy_library(built: &Path, folder: &Path) -> Result<PathBuf> {
 #[allow(unsafe_code)]
 fn create_game(file: &Path) -> Result<Box<dyn Game>> {
     // SAFETY: A library made with `game_library!` runs nothing when it loads and has this function with this type.
-    // `EngineFiles` makes sure that it was built against the engine that runs.
+    // `load_built` has made sure that it was built for the engine that runs.
     unsafe {
         let library = libloading::Library::new(file).map_err(|error| {
             let reason = error

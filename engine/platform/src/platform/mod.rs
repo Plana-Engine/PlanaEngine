@@ -136,6 +136,7 @@ impl InjectedInput {
 #[derive(Default)]
 struct DialogAnswer {
     picked: Vec<String>,
+    picked_folder: Option<String>,
     error: Option<String>,
 }
 
@@ -520,6 +521,22 @@ impl Platform {
                 .picked,
         )
     }
+    /// False without a window, as `show_open_file_dialog`.
+    pub fn show_open_folder_dialog(&mut self) -> bool {
+        self.window.as_deref().is_some_and(|window| {
+            window.show_open_folder_dialog(self.state.dialog.clone());
+            true
+        })
+    }
+    pub fn take_picked_folder(&mut self) -> Option<String> {
+        self.state
+            .dialog
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .picked_folder
+            .take()
+    }
+    /// Of a dialog for files or for a folder.
     pub fn take_open_file_dialog_error(&mut self) -> Option<String> {
         self.state
             .dialog

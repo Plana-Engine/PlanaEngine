@@ -14,7 +14,7 @@ pub const PROJECT_FILE: &str = "plana_project.json";
 
 #[derive(Clone, Debug)]
 pub struct GameProject {
-    /// That of its folder and its crate.
+    /// That of its crate, when it has code of its own.
     pub name: String,
     pub display_name: String,
     /// For the launcher.

@@ -1,6 +1,6 @@
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldValue};
-use plana_physics::landscape::{Terrain, TerrainLayer};
+use plana_physics::terrain::{Terrain, TerrainLayer};
 
 fn read<T: FieldValue>(text: &str) -> plana_core::error::Result<T> {
     T::from_json(&Json::parse(text.as_bytes())?, FieldFilter::InFile)
