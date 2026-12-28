@@ -151,7 +151,8 @@ fn made_image(side: u32, paint: impl Fn(u32, u32) -> [u8; 4]) -> Texture {
         is_cubemap: 0,
         is_normal_map: 0,
         is_srgb: 1,
-        reserved: [0; 3],
+        is_opaque: 0,
+        reserved: [0; 2],
     };
     Texture {
         header,

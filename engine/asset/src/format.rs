@@ -435,7 +435,9 @@ pub struct TextureHeader {
     pub is_cubemap: u8,
     pub is_normal_map: u8,
     pub is_srgb: u8,
-    pub reserved: [u32; 3],
+    /// Alpha is 1 everywhere, so nothing behind the image shows. 0 also where nobody looked.
+    pub is_opaque: u32,
+    pub reserved: [u32; 2],
 }
 const _: () = assert!(size_of::<TextureHeader>() == 32);
 
