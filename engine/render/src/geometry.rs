@@ -157,8 +157,6 @@ pub struct Geometry {
     builtin_reversed: Range<u32>,
     /// Made when a scene has a sea for the first time.
     sea_grid: Option<MeshPart>,
-    /// Goes up when places are given to others, so that nobody takes the new mesh for the one that was there.
-    pub revision: u64,
 }
 
 impl Geometry {
@@ -226,19 +224,17 @@ impl Geometry {
             skin_vertices: Arena::new(gpu, "skin vertices", none, 65_536),
             morph_deltas: Arena::new(gpu, "morph deltas", none, 65_536),
             sea_grid: None,
-            revision: 0,
         })
     }
 
-    pub fn begin_frame(&mut self) {
-        if self.indices.has_freed() {
-            self.revision += 1;
-        }
+    /// Returns the places among the indices where other meshes may lie from now on.
+    #[must_use = "a ray mesh made of these triangles would be taken for that of the next mesh there"]
+    pub fn begin_frame(&mut self) -> Vec<Range<u32>> {
         self.vertices.begin_frame();
-        self.indices.begin_frame();
         self.extra_vertices.begin_frame();
         self.skin_vertices.begin_frame();
         self.morph_deltas.begin_frame();
+        self.indices.begin_frame()
     }
 
     pub fn builtin(&self, mesh: BuiltinMesh, winding: Winding) -> MeshPart {

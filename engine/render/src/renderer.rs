@@ -22,6 +22,7 @@ use crate::local_lights::LocalLights;
 use crate::pass_set::PassSet;
 use crate::passes::occlusion_culling::OcclusionCounts;
 use crate::passes::reflection_probes::ReflectionProbeCounts;
+use crate::passes::sky_light::Sky;
 use crate::passes::taa;
 use crate::passes::tone_mapping::DISPLAY_FORMAT;
 use crate::scene::RenderScene;
@@ -222,11 +223,7 @@ impl Renderer {
         purpose: FramePurpose,
     ) -> Result<()> {
         let size = (width.max(1), height.max(1));
-        if self.targets.size != size {
-            self.targets = Targets::new(&self.gpu, size);
-            let display = &self.targets.post_process.display().texture;
-            self.ui_textures.set(SCENE_PICTURE, display, false);
-        }
+        self.resize(size);
         if self.passes.update(&self.gpu, manager.files().as_ref())? {
             self.start_anew();
         }
@@ -239,7 +236,7 @@ impl Renderer {
             self.assets.textures.forget_group();
         }
         let Some(world) = &mut self.passes.world else {
-            return self.draw_ui_alone(&scene.ui);
+            return self.record_ui_alone(&scene.ui);
         };
         let last_view = self.last_frame.as_ref().map(|last| &last.view);
         let view = FrameView::new(scene, size, last_view);
@@ -283,8 +280,22 @@ impl Renderer {
         Ok(())
     }
 
-    /// While there is nothing yet to draw the world with.
-    fn draw_ui_alone(&mut self, ui: &UiDrawList) -> Result<()> {
+    fn resize(&mut self, size: (u32, u32)) {
+        if self.targets.size != size {
+            self.targets = Targets::new(&self.gpu, size);
+            let display = &self.targets.post_process.display().texture;
+            self.ui_textures.set(SCENE_PICTURE, display, false);
+        }
+    }
+
+    /// Over black, for a loading screen. What the next scene needs is left as `prepare_assets` made it.
+    pub fn draw_ui_alone(&mut self, ui: &UiDrawList, (width, height): (u32, u32)) -> Result<()> {
+        self.resize((width.max(1), height.max(1)));
+        self.forget_last_frame();
+        self.record_ui_alone(ui)
+    }
+
+    fn record_ui_alone(&mut self, ui: &UiDrawList) -> Result<()> {
         let mut encoder = self
             .gpu
             .device
@@ -321,7 +332,19 @@ impl Renderer {
         };
         let view = FrameView::new(scene, self.targets.size, None);
         let camera = view.camera;
-        self.assets.begin_frame(&scene.material_overrides);
+        let freed_indices = self.assets.begin_frame(&scene.material_overrides);
+        if let Some(rays) = &mut world.rays {
+            rays.scene.forget_triangles(gpu, &freed_indices);
+        }
+        let environment = &scene.environment;
+        let textures = self
+            .assets
+            .sky_textures(gpu, manager, environment, scene.urgency());
+        let sky = Sky::new(scene, view.to_sun, textures);
+        if let Some(panorama) = sky.panorama().filter(|_| !world.sky_light.shows(&sky)) {
+            self.assets
+                .sky_panorama(gpu, manager, panorama, scene.urgency());
+        }
         let mut slots = SlotFinder {
             assets: &mut self.assets,
             gpu,

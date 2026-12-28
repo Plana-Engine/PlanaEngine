@@ -1,6 +1,7 @@
 //! What the rays of a frame can hit: a structure for each mesh and one over all objects.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use plana_core::error::Result;
 use plana_rhi::wgpu;
@@ -60,7 +61,6 @@ pub struct SceneRays {
     meshes: HashMap<Vec<Part>, KnownMeshes>,
     /// In the last frame, without those that only follow a new pose.
     pub built_count: u32,
-    geometry_revision: u64,
     frame: u64,
 }
 
@@ -125,7 +125,6 @@ impl SceneRays {
             scene: RayScene::new(gpu)?,
             meshes: HashMap::new(),
             built_count: 0,
-            geometry_revision: 0,
             frame: 0,
         })
     }
@@ -153,15 +152,9 @@ impl SceneRays {
 
     /// Puts the objects into the scene. Only shadow and reflection rays hit characters, so without them
     /// `hits_characters` saves the work.
-    pub fn place(
-        &mut self,
-        gpu: &Gpu,
-        geometry: &Geometry,
-        instances: &Instances,
-        hits_characters: bool,
-    ) {
+    pub fn place(&mut self, gpu: &Gpu, instances: &Instances, hits_characters: bool) {
         self.frame += 1;
-        self.release_unused(gpu, geometry);
+        self.release_unused(gpu);
         let is_hit = |instance: &GpuInstanceData| is_hit(instance, hits_characters);
         // The parts of a character move together, so one structure holds them: hits add the number of the part.
         let share_structure = |a: &GpuInstanceData, b: &GpuInstanceData| {
@@ -258,12 +251,27 @@ impl SceneRays {
         &known.meshes[place].mesh
     }
 
-    fn release_unused(&mut self, gpu: &Gpu, geometry: &Geometry) {
-        let are_all_old = geometry.revision != self.geometry_revision;
-        self.geometry_revision = geometry.revision;
-        let is_unused = |known: &mut KnownMesh| {
-            are_all_old || known.last_used_frame + FRAMES_BEFORE_RELEASE < self.frame
+    /// Releases the meshes whose triangles lay at these places among the indices.
+    pub fn forget_triangles(&mut self, gpu: &Gpu, freed_indices: &[Range<u32>]) {
+        if freed_indices.is_empty() {
+            return;
+        }
+        let is_freed = |part: &Part| {
+            let mut freed = freed_indices.iter();
+            freed.any(|range| range.contains(&part.first_index))
         };
+        let gone = self
+            .meshes
+            .extract_if(|parts, _| parts.iter().any(is_freed));
+        let released: Vec<_> = gone.flat_map(|(_, known)| known.meshes).collect();
+        if !released.is_empty() {
+            gpu.release_after_use(released);
+        }
+    }
+
+    fn release_unused(&mut self, gpu: &Gpu) {
+        let is_unused =
+            |known: &mut KnownMesh| known.last_used_frame + FRAMES_BEFORE_RELEASE < self.frame;
         let mut released = Vec::new();
         self.meshes.retain(|_, known| {
             known.taken = 0;
