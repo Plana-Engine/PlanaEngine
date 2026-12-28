@@ -1,8 +1,8 @@
 use first_person_sample::FirstPersonSample;
-use horror_sample::HorrorSample;
 use plana_agent::content_check::check_content;
 use plana_core::json::Json;
 use plana_gameplay::game::Game;
+use showcase::Showcase;
 use third_person_sample::ThirdPersonSample;
 
 use crate::engine::TestEngine;
@@ -50,7 +50,7 @@ fn the_playtests_of_the_samples_are_right() {
     let samples: [Box<dyn Game>; 3] = [
         Box::new(FirstPersonSample),
         Box::new(ThirdPersonSample),
-        Box::new(HorrorSample),
+        Box::new(Showcase),
     ];
     for sample in samples {
         let engine = TestEngine::playing(sample, |_| {});

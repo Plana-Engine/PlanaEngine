@@ -1,0 +1,37 @@
+{
+  "SchemaVersion": 5,
+  "RequiredGameModule": "showcase",
+  "SceneName": "floor_tiled",
+  "Entities": [
+    {
+      "Name": "Floor",
+      "Components": {
+        "Transform": {},
+        "Collider": {
+          "HalfExtentsM": [2.1, 0.1, 2.1],
+          "LocalOffsetM": [0, -0.1, 0],
+          "Surface": "Concrete"
+        }
+      }
+    },
+    {
+      "Name": "Slab",
+      "Components": {
+        "ChildOf": {
+          "Parent": "Floor"
+        },
+        "MaterialOverride": {
+          "MaterialAssetPath": "game://materials/play/tile.material.json",
+          "UvScale": [4.2, 4.2]
+        },
+        "Mesh": {
+          "MeshAssetPath": "engine://primitives/box"
+        },
+        "Transform": {
+          "Position": [0.0, -0.1, 0.0],
+          "Scale": [4.2, 0.2, 4.2]
+        }
+      }
+    }
+  ]
+}

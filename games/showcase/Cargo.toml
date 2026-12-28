@@ -19,6 +19,7 @@ shipping = ["dep:plana_launch"]
 
 [dependencies]
 log.workspace = true
+plana_ai.workspace = true
 plana_anim.workspace = true
 plana_asset.workspace = true
 plana_core.workspace = true
@@ -29,7 +30,11 @@ plana_physics.workspace = true
 plana_world.workspace = true
 
 [dev-dependencies]
+plana_platform.workspace = true
 plana_playtest.workspace = true
+plana_runtime.workspace = true
+plana_ui.workspace = true
+rayon.workspace = true
 
 [lints]
 workspace = true

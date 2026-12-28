@@ -548,6 +548,9 @@
     "min_muted": [0.9255, 0.902, 0.8549, 0.62],
     "min_solid": [0.9255, 0.902, 0.8549, 1.0],
     "min_text": [0.9255, 0.902, 0.8549, 1.0],
+    "play_crosshair": [0.98, 0.97, 0.92, 0.8],
+    "play_dim": [0, 0, 0, 0.62],
+    "play_scrim": [0, 0, 0, 0.72],
     "red": [0.9098, 0.2157, 0.102, 1.0],
     "red_deep": [0.8118, 0.1725, 0.0706, 1.0],
     "scan_dark": [0.0157, 0.0667, 0.051, 0.72],
@@ -754,6 +757,15 @@
     },
     "min_solid": {
       "BackgroundColor": "min_solid"
+    },
+    "play_crosshair": {
+      "BackgroundColor": "play_crosshair"
+    },
+    "play_dim": {
+      "BackgroundColor": "play_dim"
+    },
+    "play_scrim": {
+      "BackgroundColor": "play_scrim"
     },
     "red": {
       "BackgroundColor": "red"
@@ -1206,6 +1218,62 @@
       "Color": "min_text",
       "Font": "game://fonts/ShowcaseSansKR-Light.ttf",
       "SizePixels": 132
+    },
+    "play_caught": {
+      "Color": "ivory",
+      "Font": "game://fonts/GasoekOne-Regular.ttf",
+      "SizePixels": 96
+    },
+    "play_goal": {
+      "Color": "ivory",
+      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "SizePixels": 24
+    },
+    "play_goal_done": {
+      "Color": "yellow",
+      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "SizePixels": 24
+    },
+    "play_key": {
+      "Color": "black",
+      "Font": "game://fonts/GasoekOne-Regular.ttf",
+      "SizePixels": 28
+    },
+    "play_memo": {
+      "Color": "black",
+      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "LineHeightFactor": 1.5,
+      "SizePixels": 28
+    },
+    "play_note": {
+      "Color": "ivory",
+      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "SizePixels": 24
+    },
+    "play_prompt": {
+      "Color": "ivory",
+      "Font": "game://fonts/ShowcaseSansKR-Bold.ttf",
+      "SizePixels": 26
+    },
+    "play_thought": {
+      "Color": "ivory",
+      "Font": "game://fonts/GasoekOne-Regular.ttf",
+      "SizePixels": 28
+    },
+    "play_thought_black": {
+      "Color": "black",
+      "Font": "game://fonts/GasoekOne-Regular.ttf",
+      "SizePixels": 28
+    },
+    "play_time": {
+      "Color": "yellow",
+      "Font": "game://fonts/GasoekOne-Regular.ttf",
+      "SizePixels": 30
+    },
+    "play_title": {
+      "Color": "black",
+      "Font": "game://fonts/GasoekOne-Regular.ttf",
+      "SizePixels": 46
     },
     "poster_amount": {
       "Color": "yellow",

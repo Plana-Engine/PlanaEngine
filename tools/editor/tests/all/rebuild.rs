@@ -1,5 +1,5 @@
 //! Building the engine from the Editor, and going on with the new code. What is built is a small program of its own,
-//! which writes down how it was started; the game's library is that of the horror sample.
+//! which writes down how it was started; the game's library is that of the showcase.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,7 +21,7 @@ use crate::ai_chat_undo::commit_all;
 use crate::yard::{POST, YARD, Yard, place};
 
 const PACKAGES: [&str; 2] = ["tiny_program", "tiny_game"];
-const GAME: &str = "horror_sample";
+const GAME: &str = "showcase";
 
 fn write(checkout: &Path, path: &str, text: &str) {
     let file = checkout.join(path);
