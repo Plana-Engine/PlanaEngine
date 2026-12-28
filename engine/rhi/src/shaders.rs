@@ -155,6 +155,8 @@ const OPTIONS: &[&str] = &[
     "-force-glsl-scalar-layout",
     "-fvk-use-entrypoint-name",
     "-matrix-layout-column-major",
+    // The drivers optimize themselves; spirv-opt took half of the time and made the code three times as large.
+    "-O0",
     // Reading a member of a struct that only some callers fill, and a texture index that varies within a draw.
     "-warnings-disable",
     "41012,39001",
