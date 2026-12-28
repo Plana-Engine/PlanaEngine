@@ -9,25 +9,16 @@ mod file_watcher;
 mod folder_watcher;
 mod gamepad;
 mod headless;
-mod input_actions;
-mod input_bindings;
-mod input_prompts;
-mod json_library;
 mod known_games;
 mod local_players;
 mod pak;
 mod process;
 mod speaker;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
-use plana_core::string_id::StringId;
-use plana_platform::input::{InputFrame, KeyCode};
-
-fn id(text: &str) -> StringId {
-    StringId::new(text)
-}
+use plana_core::input::{InputFrame, KeyCode};
 
 /// A folder of the test's own, gone when it is dropped.
 fn temporary_folder() -> tempfile::TempDir {
@@ -49,10 +40,6 @@ fn wait_for<T>(mut answer: impl FnMut() -> Option<T>) -> T {
         assert!(start.elapsed() < Duration::from_secs(20), "waited too long");
         std::thread::sleep(Duration::from_millis(2));
     }
-}
-
-fn repository() -> PathBuf {
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
 fn holding(keys: &[KeyCode]) -> InputFrame {

@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 
 use plana_core::reflect::NamedEnum;
 use plana_core::string_id::StringId;
-use plana_platform::input_actions::{InputBindingsParams, InputMoveBinding};
 use plana_runtime::runtime::Runtime;
 use plana_runtime::sequences::format::TrackType;
 use plana_world::components::SequencePlayer;
 use plana_world::entity::EntityId;
+use plana_world::input::actions::{InputBindingsParams, InputMoveBinding};
 
 use crate::context::EditorContext;
 use crate::play::PlayState;

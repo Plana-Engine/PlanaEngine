@@ -6,16 +6,17 @@ use plana_core::uuid::Uuid;
 use plana_gameplay::camera_rig::FirstPersonCamera;
 use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::interaction::{
-    IN_USE_REASON, InteractRequest, Interactable, InteractableRuntime, InteractionActionItem,
-    InteractionAvailability, InteractionCancelReason, InteractionCanceledMessage,
-    InteractionInputMode, InteractionMessage, InteractionOptionItem, InteractionProbeMode,
-    InteractionReleaseRequest, InteractionStartedMessage, Interactor, InteractorRuntime, Offers,
+    BUSY_REASON, IN_USE_REASON, InteractRequest, Interactable, InteractableRuntime,
+    InteractionActionItem, InteractionAvailability, InteractionCancelReason,
+    InteractionCanceledMessage, InteractionInputMode, InteractionMessage, InteractionOptionItem,
+    InteractionProbeMode, InteractionReleaseRequest, InteractionStartedMessage, Interactor,
+    InteractorRuntime, NOT_OFFERED_REASON, OUT_OF_REACH_REASON, Offers,
 };
 use plana_gameplay::player::{Player, PlayerInputs};
 use plana_physics::components::{BodyMotionKind, Collider, ColliderShapeKind, RigidBody, Sensor};
-use plana_platform::input_actions::{ActionState, ResolvedInputActions};
 use plana_world::components::{Camera, ChildOf, Transform};
 use plana_world::entity::{EntityId, EntityRef};
+use plana_world::input::actions::{ActionState, ResolvedInputActions};
 use plana_world::query::Query;
 use plana_world::system::SystemStage;
 use plana_world::time::FixedTime;
@@ -311,6 +312,13 @@ fn ask_for_a_card(mut offers: Offers<Interactable>, cards: Query<&KeyCard>) {
         }
     }
 }
+fn pick_faster_with_a_card(mut offers: Offers<Interactable>, cards: Query<&KeyCard>) {
+    for mut offer in offers.iter_mut() {
+        if offer.action() == "pick" && cards.get(offer.user).is_some_and(|card| card.has_card) {
+            offer.set_duration(0.5);
+        }
+    }
+}
 
 struct RuleGame;
 impl Game for RuleGame {
@@ -324,6 +332,7 @@ impl Game for RuleGame {
     fn add_systems(&self, systems: &mut GameSystems) {
         systems.add_interaction_rule(narrow);
         systems.add_interaction_rule(ask_for_a_card);
+        systems.add_interaction_rule(pick_faster_with_a_card);
     }
 }
 
@@ -378,6 +387,72 @@ fn a_rule_holds_for_an_npc_that_looks_at_nothing_and_the_log_says_where_it_stand
 
     room.session.world.insert(npc, KeyCard { has_card: true });
     room.ask(npc, door, "unlock");
+    assert_eq!(room.step().len(), 1);
+}
+
+#[test]
+fn a_refused_request_tells_its_reason_until_one_is_carried_out() {
+    let mut room = Room::of(&RuleGame);
+    room.offer([action("open"), action("unlock"), held("bar", 1.0)]);
+    let door = room.door;
+    let npc = room.spawn_npc(1, 0.5);
+    let refused_with = |room: &mut Room, name: &str| {
+        room.ask(npc, door, name);
+        room.step_quietly();
+        let refusal = room.focus_of(npc).last_refusal.clone();
+        refusal.map(|refusal| refusal.reason)
+    };
+    let unlock = refused_with(&mut room, "unlock");
+    assert_eq!(unlock.as_deref(), Some("prompt.card_required"));
+    let sing = refused_with(&mut room, "sing");
+    assert_eq!(sing.as_deref(), Some(NOT_OFFERED_REASON));
+    assert_eq!(refused_with(&mut room, "bar"), None);
+    let open = refused_with(&mut room, "open");
+    assert_eq!(open.as_deref(), Some(BUSY_REASON));
+
+    let mut room = Room::with_npcs_only();
+    let (far, door) = (room.spawn_npc(2, 20.0), room.door);
+    room.ask(far, door, "open");
+    room.step_quietly();
+    let refusal = room.focus_of(far).last_refusal.as_ref().unwrap();
+    assert_eq!(refusal.reason, OUT_OF_REACH_REASON);
+    assert_eq!(refusal.target, room.reference(door));
+}
+
+#[test]
+fn a_rule_sets_how_long_an_action_takes_a_character() {
+    let ticks = |has_card| {
+        let mut room = Room::of(&RuleGame);
+        room.offer([held("pick", 1.0)]);
+        let character = room.character;
+        room.session.world.insert(character, KeyCard { has_card });
+        room.press();
+        room.step_quietly();
+        (1..100).find(|_| {
+            room.hold();
+            !room.step().is_empty()
+        })
+    };
+    assert_eq!((ticks(false), ticks(true)), (Some(59), Some(29)));
+}
+
+#[test]
+fn a_press_meant_for_an_action_that_is_gone_does_not_start_the_next_one() {
+    let mut room = Room::new();
+    room.offer([action("potion"), action("key")]);
+    room.step_quietly();
+    assert_eq!(room.selected().action, id("potion"));
+    room.offer([action("key")]);
+    room.press();
+    room.step_quietly();
+    assert_eq!(room.selected().action, id("key"));
+    (0..20).for_each(|_| room.step_quietly());
+    room.press();
+    assert_eq!(room.step().len(), 1);
+
+    // What takes the place of the one that is gone was not there to be meant.
+    room.offer([action("close")]);
+    room.press();
     assert_eq!(room.step().len(), 1);
 }
 

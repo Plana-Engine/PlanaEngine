@@ -1,10 +1,10 @@
 use std::f32::consts::FRAC_PI_2;
 
+use plana_core::input::{InputFrame, KeyCode, Keys};
 use plana_core::math::{Quat, Vec2, Vec3, WorldPosition, quat_from_pitch_yaw_roll_deg};
-use plana_platform::input::{InputFrame, KeyCode, Keys};
-use plana_platform::input_actions::InputBindingsParams;
 use plana_render_extract::{FlightInput, FlightKeys, ViewerCamera};
 use plana_world::components::{ProjectionKind, Transform};
+use plana_world::input::actions::InputBindingsParams;
 
 use crate::is_near;
 

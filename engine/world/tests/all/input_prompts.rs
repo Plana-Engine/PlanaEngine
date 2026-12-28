@@ -1,9 +1,10 @@
 use plana_core::asset_path::TexturePath;
+use plana_core::input::GamepadFamily;
+use plana_core::input::{GamepadAnalog, InputFrame, KeyCode};
 use plana_core::math::Vec2;
-use plana_platform::input::{GamepadAnalog, InputFrame, KeyCode};
-use plana_platform::input_actions::{DEFAULT_INPUT_CONTEXT, InputBindingsParams};
-use plana_platform::input_prompts::{
-    GamepadFamily, InputDeviceKind, InputPromptImage, InputPromptParams, resolve_action_images,
+use plana_world::input::actions::{DEFAULT_INPUT_CONTEXT, InputBindingsParams};
+use plana_world::input::prompts::{
+    InputDeviceKind, InputPromptImage, InputPromptParams, resolve_action_images,
     resolve_input_device,
 };
 

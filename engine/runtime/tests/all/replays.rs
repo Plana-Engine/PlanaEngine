@@ -2,8 +2,8 @@ use plana_core::error::Result;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::Vec2;
-use plana_platform::input_actions::ResolvedInputActions;
 use plana_runtime::config::InputRecording;
+use plana_world::input::actions::ResolvedInputActions;
 use plana_world::time::{FixedTime, FrameTime};
 
 use crate::arena::{ARENA, CAVE, CRATE, Play, TICK_SEC, file, uuid, write};

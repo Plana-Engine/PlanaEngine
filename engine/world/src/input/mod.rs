@@ -1,11 +1,15 @@
 //! The input devices of the platform layer as data of the world.
 
+pub mod actions;
+pub mod prompts;
+
 use std::collections::BTreeMap;
 
+use crate::input::actions::InputBindingsParams;
+use crate::input::prompts::{InputDeviceKind, InputPromptParams};
 use plana_core::asset_path::TexturePath;
+use plana_core::input::GamepadFamily;
 use plana_core::string_id::StringId;
-use plana_platform::input_actions::InputBindingsParams;
-use plana_platform::input_prompts::{GamepadFamily, InputDeviceKind, InputPromptParams};
 
 use crate::Resource;
 use crate::components::RuntimeKey;

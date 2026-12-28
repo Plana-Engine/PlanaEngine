@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use plana_core::asset_path::{PrefabPath, ScenePath};
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::json_object;
 use plana_core::math::{Vec2, Vec3};
@@ -13,7 +14,7 @@ use plana_gameplay::game::{Game, GameSystems, GameTypes};
 use plana_gameplay::game_state::SceneLoadRequest;
 use plana_gameplay::interaction::{
     InteractableRuntime, InteractionCanceledMessage, InteractionMessage, InteractionReleaseRequest,
-    InteractionStartedMessage,
+    InteractionStartedMessage, InteractorRuntime,
 };
 use plana_gameplay::kinematic_mover::MoverMoveRequest;
 use plana_gameplay::multiplayer::{LeaveGameRequest, MultiplayerState};
@@ -23,7 +24,6 @@ use plana_gameplay::save_game::{
     LoadGameRequest, SaveGameRequest, SaveSlotOperation, SaveSlotResultMessage,
 };
 use plana_physics::character::CharacterControllerRuntime;
-use plana_platform::input::KeyCode;
 use plana_platform::platform::{PlatformConfig, PlatformMode};
 use plana_playtest::multiplayer::{ANN, BEN, GameMachine, GameTable};
 use plana_runtime::config::{HeadlessClock, RuntimeConfig};
@@ -469,6 +469,50 @@ fn a_guest_who_lets_go_or_leaves_frees_the_thing_and_one_who_stands_up_too() {
     table.frames(20);
     assert_eq!(users_of(&table.host), 0);
     assert_eq!(users_of(&table.guest), 0);
+}
+
+#[test]
+fn everybody_sees_how_far_each_one_is_with_an_action() {
+    for person in [ANN, BEN] {
+        let disk = Disk::with_thing(CHEST);
+        let mut table = disk.table();
+        table.wait_for_both_characters();
+        table.frames(40);
+        let worker = if person == ANN {
+            &mut table.host
+        } else {
+            &mut table.guest
+        };
+        worker.key = E;
+        table.frames(30);
+        for machine in [&table.host, &table.guest] {
+            let character = machine.character_of(person);
+            let focus = machine.world.expect::<InteractorRuntime>(character);
+            let done = focus.progress_fraction();
+            assert!((0.2..0.6).contains(&done), "{done}");
+        }
+    }
+}
+
+#[test]
+fn a_guest_who_goes_on_alone_leaves_nothing_in_use() {
+    for lets_go in [false, true] {
+        let disk = Disk::with_thing(CHEST);
+        let mut table = disk.table();
+        table.wait_for_both_characters();
+        table.frames(40);
+        table.guest.key = E;
+        table.frames(20);
+        table.guest.world.send_request(LeaveGameRequest {});
+        if lets_go {
+            table.guest.key = None;
+        }
+        table.frames(120);
+        let chest = table.guest.world.find_by_name("Gate").unwrap();
+        let runtime = table.guest.world.expect::<InteractableRuntime>(chest);
+        let stays: Vec<_> = runtime.users.iter().map(|item| item.stays).collect();
+        assert_eq!(stays, vec![true; usize::from(!lets_go)]);
+    }
 }
 
 #[test]

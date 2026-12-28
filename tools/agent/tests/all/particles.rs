@@ -1,8 +1,8 @@
 //! A particle effect that agents open, change and save. What the runtime does with the changes is tested there.
 
+use plana_core::files::Files as _;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_platform::files::Files as _;
 
 use crate::engine::TestEngine;
 

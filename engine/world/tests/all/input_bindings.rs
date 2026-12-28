@@ -1,8 +1,8 @@
 use plana_core::Reflect;
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::reflect::FieldFilter;
-use plana_platform::input::KeyCode;
-use plana_platform::input_actions::{
+use plana_world::input::actions::{
     DEFAULT_INPUT_CONTEXT, FREE_FLY_CAMERA_INPUT_CONTEXT, InputActionMap, InputBindingsParams,
     UI_CONFIRM_ACTION, UI_INPUT_CONTEXT,
 };

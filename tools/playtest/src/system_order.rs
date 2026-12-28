@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_core::reflect::NamedEnum;
 use plana_gameplay::game::Game;
-use plana_platform::input::KeyCode;
 use plana_runtime::runtime::Runtime;
 use plana_world::system::SystemStage;
 

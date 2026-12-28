@@ -73,6 +73,7 @@ const LEFT_FOOT: u32 = 5;
 const RIGHT_THIGH: u32 = 6;
 const RIGHT_FOOT: u32 = 8;
 const LEFT_TOES: u32 = 9;
+const RIGHT_TOES: u32 = 10;
 
 /// The ankles are 10 cm above the origin.
 fn leg_skeleton() -> Skeleton {

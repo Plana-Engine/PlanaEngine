@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use plana_core::error::Result;
+use plana_core::files::Files;
 use plana_platform::file_system::FileSystem;
-use plana_platform::files::Files;
 
 use crate::runtime::find_shader_compiler_of;
 

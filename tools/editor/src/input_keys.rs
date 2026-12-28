@@ -1,17 +1,17 @@
 //! Lists of keys as a person reads and types them, and the rows of the input bindings.
 
 use plana_core::NamedEnum as _;
+use plana_core::input::KeyCode;
 use plana_core::json::Json;
 use plana_core::reflect::{FieldFilter, FieldKind, FieldValue as _, Reflect as _, TypeInfo};
 use plana_core::string_id::StringId;
-use plana_platform::input::KeyCode;
-use plana_platform::input_actions::{
+use plana_ui::resources::UiRequestedAction;
+use plana_world::Resource as _;
+use plana_world::input::actions::{
     FREE_FLY_CAMERA_INPUT_CONTEXT, GamepadCurveParams, InputAxisBinding, InputBindingsParams,
     InputContextBindings, InputKeyList, UI_INPUT_CONTEXT,
 };
-use plana_platform::input_prompts::{InputDeviceKind, InputPromptImage};
-use plana_ui::resources::UiRequestedAction;
-use plana_world::Resource as _;
+use plana_world::input::prompts::{InputDeviceKind, InputPromptImage};
 
 use crate::context::EditorContext;
 use crate::fields::{

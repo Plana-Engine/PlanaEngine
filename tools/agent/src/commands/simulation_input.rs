@@ -4,16 +4,16 @@ use std::collections::BTreeMap;
 
 use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
+use plana_core::input::{
+    GamepadAnalog, InputFrame, KeyCode, KeySet, MAX_LOCAL_PLAYERS, TextEdit, TextInputFrame,
+};
 use plana_core::json::Json;
 use plana_core::math::Vec2;
 use plana_core::names::find_closest_name;
 use plana_core::reflect::{NamedEnum, Reflect};
 use plana_core::string_id::StringId;
-use plana_platform::input::{
-    GamepadAnalog, InputFrame, KeyCode, KeySet, MAX_LOCAL_PLAYERS, TextEdit, TextInputFrame,
-};
-use plana_platform::input_actions::InputBindingsParams;
 use plana_runtime::runtime::Runtime;
+use plana_world::input::actions::InputBindingsParams;
 
 #[derive(Clone, Debug, Reflect)]
 pub struct SimulatedGamepad {

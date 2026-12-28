@@ -1,11 +1,11 @@
 use plana_core::asset_path::{Prefab as PrefabKind, PrefabPath, check_form};
 use plana_core::error::ErrorCode;
+use plana_core::files::{Files, MemoryFiles};
 use plana_core::json::Json;
 use plana_core::logging::capture;
 use plana_core::math::{Quat, Vec3, WorldPosition};
 use plana_core::reflect::{FieldFilter, FieldValue};
 use plana_core::uuid::Uuid;
-use plana_platform::files::{Files, MemoryFiles};
 use plana_world::components::{
     Camera, ChildOf, DepthOfField, GlobalTransform, Projection, Tag, Transform, Visibility,
     VisibilityMode,

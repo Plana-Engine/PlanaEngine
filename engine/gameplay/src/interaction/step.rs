@@ -4,10 +4,10 @@
 use log::info;
 use plana_core::string_id::StringId;
 use plana_core::uuid::Uuid;
-use plana_platform::input_actions::ResolvedInputActions;
 use plana_world::SystemParam;
 use plana_world::components::{GameplayKey, GlobalTransform};
 use plana_world::entity::{EntityId, EntityRef};
+use plana_world::input::actions::ResolvedInputActions;
 use plana_world::query::Query;
 use plana_world::time::FixedTime;
 use plana_world::world::Entities;
@@ -16,15 +16,49 @@ use plana_world::world::params::{MessageWriter, Res, Steering, Taker};
 use super::offers::{Asked, Judged, Pair, TickOffers};
 use super::target::{Actor, Targets};
 use super::{
-    InteractableRuntime, InteractionAskItem, InteractionAvailability, InteractionCancelReason,
-    InteractionCancelRequest, InteractionCanceledMessage, InteractionEventItem,
-    InteractionEventKind, InteractionInputMode, InteractionMessage, InteractionReleaseRequest,
-    InteractionStartedMessage, InteractionUserItem, Interactor, InteractorRuntime,
+    BUSY_REASON, IN_USE_REASON, InteractableRuntime, InteractionAskItem, InteractionAvailability,
+    InteractionCancelReason, InteractionCancelRequest, InteractionCanceledMessage,
+    InteractionEventItem, InteractionEventKind, InteractionInputMode, InteractionMessage,
+    InteractionRefusalItem, InteractionReleaseRequest, InteractionStartedMessage,
+    InteractionUserItem, Interactor, InteractorRuntime, NOT_OFFERED_REASON, OUT_OF_REACH_REASON,
 };
 use crate::player::{PlayerInputs, Players};
 
+/// A person who presses for what they saw a moment ago does not get another action instead.
+const SELECTION_SETTLES_SEC: f32 = 0.3;
 /// An event that is lost with a packet comes with the next one, unless this many came after it.
 const KEPT_EVENTS: usize = 16;
+
+struct Refusal {
+    /// A key of the string table.
+    reason: String,
+    for_log: String,
+}
+
+impl Refusal {
+    fn new(reason: &str, for_log: &str) -> Self {
+        Self {
+            reason: reason.to_owned(),
+            for_log: for_log.to_owned(),
+        }
+    }
+    fn of_missing() -> Self {
+        Self::new(NOT_OFFERED_REASON, "the target does not offer it")
+    }
+    /// Of an offer that a rule, or another user, has narrowed.
+    fn of(offer: &Judged) -> Self {
+        let given = &offer.option.disabled_reason;
+        let (reason, what) = match offer.option.availability {
+            InteractionAvailability::Hidden => (NOT_OFFERED_REASON, "hidden".to_owned()),
+            _ => (given.as_str(), format!("disabled with '{given}'")),
+        };
+        let for_log = match offer.refused_at {
+            Some(place) => format!("{what} by the rule at {place}"),
+            None => what,
+        };
+        Self::new(reason, &for_log)
+    }
+}
 
 impl InteractorRuntime {
     fn ask(&mut self, ask: InteractionAskItem) {
@@ -45,15 +79,34 @@ impl InteractorRuntime {
     }
 
     /// An NPC may send the same request each tick, so only another refusal than the last is logged.
-    fn refuse(&mut self, target: EntityRef, action: Option<StringId>, why: &str) {
-        let refusal = format!(
-            "'{}' on entity {}: {why}",
-            action.map_or("any action", StringId::text),
-            target.id
-        );
-        if self.last_refusal != refusal {
-            info!("InteractRequest refused: {refusal}");
-            self.last_refusal = refusal;
+    fn refuse(&mut self, target: EntityRef, action: Option<StringId>, why: Refusal) {
+        let refusal = InteractionRefusalItem {
+            target,
+            action,
+            reason: why.reason,
+        };
+        if self.last_refusal.as_ref() != Some(&refusal) {
+            info!(
+                "InteractRequest refused: '{}' on entity {}: {}",
+                action.map_or("any action", StringId::text),
+                target.id,
+                why.for_log
+            );
+            self.last_refusal = Some(refusal);
+        }
+    }
+
+    /// Neither the machine that steers the character nor the host.
+    fn count_time_of_other(&mut self, time: &FixedTime) {
+        let Some(serial) = self.in_progress().map(|ask| ask.serial) else {
+            return;
+        };
+        if self.started_ask != serial {
+            self.started_ask = serial;
+            self.elapsed_sec = 0.0;
+        }
+        if !time.is_paused() {
+            self.elapsed_sec += time.delta_sec;
         }
     }
 
@@ -295,6 +348,16 @@ impl Interactions<'_> {
             .and_then(|previous| shown().find(|offer| offer.option.action == previous))
             .or_else(|| shown().find(|offer| offer.is_available()))
             .or_else(|| shown().next());
+        let was_shown = |action| focus.options.iter().any(|option| option.action == action);
+        let has_jumped = is_same_target
+            && selected.is_some_and(|now| {
+                previous != Some(now.option.action) && was_shown(now.option.action)
+            });
+        focus.selection_settles_sec = if has_jumped {
+            SELECTION_SETTLES_SEC
+        } else {
+            (focus.selection_settles_sec - self.time.delta_sec).max(0.0)
+        };
         let input = self.input_of(actor.entity).filter(|_| !is_paused).cloned();
         let cycles = input.as_ref().is_some_and(|input| {
             let cycle = actor.settings.cycle_input_action;
@@ -331,20 +394,23 @@ impl Interactions<'_> {
                     if self.can_reach(actor, pair.target, offer) {
                         self.start(actor, pair, offer, None, focus);
                     } else {
-                        focus.refuse(asked_target, asked.action, "out of reach or out of sight");
+                        let why = Refusal::new(OUT_OF_REACH_REASON, "out of reach or out of sight");
+                        focus.refuse(asked_target, asked.action, why);
                     }
                 }
                 Some(offer) => {
-                    focus.refuse(asked_target, asked.action, &describe_refusal(offer));
+                    focus.refuse(asked_target, asked.action, Refusal::of(offer));
                 }
                 None => {
-                    focus.refuse(asked_target, asked.action, "the target does not offer it");
+                    focus.refuse(asked_target, asked.action, Refusal::of_missing());
                 }
             }
         }
         if focus.in_progress().is_none()
             && let (Some(input), Some(pair), Some(selected)) = (input, best, selected)
             && let Some(offer) = find_pressed(offers, selected, &input)
+            && (focus.selection_settles_sec <= 0.0
+                || offer.option.input_action != selected.option.input_action)
             && self.can_reach(actor, pair.target, offer)
         {
             self.start(actor, pair, offer, offer.option.input_action, focus);
@@ -359,9 +425,9 @@ impl Interactions<'_> {
             && (asked.action != Some(ask.action)
                 || self.entities.resolve(&ask.target) != Some(asked.target))
         {
-            let problem = format!("busy with '{}'", ask.action);
+            let why = Refusal::new(BUSY_REASON, &format!("busy with '{}'", ask.action));
             let target = self.entities.make_ref(asked.target);
-            focus.refuse(target, asked.action, &problem);
+            focus.refuse(target, asked.action, why);
         }
     }
 
@@ -373,7 +439,7 @@ impl Interactions<'_> {
         input_action: Option<StringId>,
         focus: &mut InteractorRuntime,
     ) {
-        focus.last_refusal.clear();
+        focus.last_refusal = None;
         let action = offer.option.action;
         let toggles = actor.settings.toggle_sustained_interactions
             || (self.targets.interactables.get(pair.target)).is_some_and(|(_, interactable)| {
@@ -406,19 +472,22 @@ impl Interactions<'_> {
         user: EntityId,
         ask: &InteractionAskItem,
         used_now: &UsedNow,
-    ) -> Result<EntityId, String> {
+    ) -> Result<EntityId, Refusal> {
         let pair = self
             .entities
             .resolve(&ask.target)
             .and_then(|target| self.tick.find(user, target));
         let Some(pair) = pair else {
-            return Err("the target is gone or disabled".to_owned());
+            return Err(Refusal::new(
+                NOT_OFFERED_REASON,
+                "the target is gone or disabled",
+            ));
         };
         let Some(offer) = pair.find(ask.action) else {
-            return Err("the target does not offer it".to_owned());
+            return Err(Refusal::of_missing());
         };
         if !offer.is_available() {
-            return Err(describe_refusal(offer));
+            return Err(Refusal::of(offer));
         }
         let me = self.entities.make_ref(user);
         let is_shared = (self.targets.interactables.get(pair.target))
@@ -429,7 +498,7 @@ impl Interactions<'_> {
         let is_in_use = (self.runtimes.get(pair.target))
             .is_some_and(|(_, runtime)| runtime.is_used_by_others_than(me));
         if !is_shared && (was_used || is_in_use) {
-            return Err("somebody else was faster".to_owned());
+            return Err(Refusal::new(IN_USE_REASON, "somebody else was faster"));
         }
         Ok(pair.target)
     }
@@ -444,18 +513,16 @@ impl Interactions<'_> {
             };
             if focus.started_ask != ask.serial {
                 if let Some(reason) = ask.cancel {
-                    focus.note(InteractionEventKind::Refused, &ask, reason);
-                    focus.answered_ask = ask.serial;
+                    self.end(me, &ask, InteractionEventKind::Refused, reason, focus);
                     continue;
                 }
                 if self.time.is_paused() {
                     return;
                 }
                 if let Err(why) = self.find_refusal(user, &ask, used_now) {
-                    focus.refuse(target_ref, Some(ask.action), &why);
+                    focus.refuse(target_ref, Some(ask.action), why);
                     let reason = InteractionCancelReason::Refused;
-                    focus.note(InteractionEventKind::Refused, &ask, reason);
-                    focus.answered_ask = ask.serial;
+                    self.end(me, &ask, InteractionEventKind::Refused, reason, focus);
                     continue;
                 }
                 focus.started_ask = ask.serial;
@@ -502,6 +569,7 @@ impl Interactions<'_> {
         }
     }
 
+    /// Also frees what an earlier host let the user begin.
     fn end(
         &mut self,
         user: EntityRef,
@@ -597,17 +665,6 @@ impl Interactions<'_> {
     }
 }
 
-fn describe_refusal(offer: &Judged) -> String {
-    let what = match offer.option.availability {
-        InteractionAvailability::Hidden => "hidden".to_owned(),
-        _ => format!("disabled with '{}'", offer.option.disabled_reason),
-    };
-    match offer.refused_at {
-        Some(place) => format!("{what} by the rule at {place}"),
-        None => what,
-    }
-}
-
 #[derive(SystemParam)]
 #[system_param(key = GameplayKey)]
 pub(super) struct Stops<'w> {
@@ -685,6 +742,8 @@ pub(super) fn step_interactions(
         }
         if is_host {
             world.decide(entity, focus, &mut used_now);
+        } else if !is_steered_here {
+            focus.count_time_of_other(&world.time);
         }
         world.announce(entity, is_steered_here, focus);
     }

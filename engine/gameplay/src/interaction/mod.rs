@@ -20,17 +20,20 @@ use plana_core::error::{Error, ErrorCode, Result, ResultContext};
 use plana_core::math::Vec3;
 use plana_core::names::describe_unknown_name;
 use plana_core::string_id::StringId;
-use plana_platform::input_actions::InputBindingsParams;
 use plana_world::components::{GAMEPLAY_WRITE, GameplayKey};
 use plana_world::entity::EntityRef;
+use plana_world::input::actions::InputBindingsParams;
 use plana_world::scheduler::Scheduler;
 use plana_world::system::{System, SystemStage, WhilePaused};
 use plana_world::world::resources::NoOne;
 use plana_world::world::{Message, Request, World};
 use plana_world::{Component, NamedEnum, Reflect, Resource};
 
-/// The reason shown while somebody else uses the target; the engine has the text.
+/// The reasons that the engine itself gives; it has their texts.
 pub const IN_USE_REASON: &str = "interaction.in_use";
+pub const OUT_OF_REACH_REASON: &str = "interaction.out_of_reach";
+pub const NOT_OFFERED_REASON: &str = "interaction.not_offered";
+pub const BUSY_REASON: &str = "interaction.busy";
 
 /// From the freest to the strictest, so that of several rules the strictest holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, NamedEnum)]
@@ -176,13 +179,24 @@ pub struct InteractionOptionItem {
     pub duration_sec: f32,
 }
 
-/// World object offering one or more interaction affordances. One character uses it at a time; several seats are several
-/// child entities, each with an Interactable of its own, which need no collider
+/// Why an InteractRequest did nothing
+#[derive(Clone, Debug, PartialEq, Reflect)]
+pub struct InteractionRefusalItem {
+    pub target: EntityRef,
+    /// Unset when the request named none
+    pub action: Option<StringId>,
+    /// A key of the string table: the reason that a rule of the game gave, or one of the engine's (IN_USE_REASON ...)
+    pub reason: String,
+}
+
+/// World object offering one or more interaction affordances. One character uses it at a time, whatever the action, and
+/// the first of a tick gets it. Several seats are several child entities, each with an Interactable of its own, which
+/// need no collider
 #[derive(Clone, Debug, Reflect, Component)]
 pub struct Interactable {
     /// Affordances this target offers
     pub actions: Vec<InteractionActionItem>,
-    /// Several characters can use it at the same time
+    /// Several characters can use it at the same time, such as a shop counter
     pub shared: bool,
     /// Farthest an interactor can stand from this target
     #[field(default = 2.0, at_least = 0.0)]
@@ -309,16 +323,18 @@ pub struct InteractorRuntime {
     /// What the target offers this interactor, highest priority first
     pub options: Vec<InteractionOptionItem>,
     pub selected_index: u32,
-    /// Why its last request did nothing; empty once one is carried out
-    pub last_refusal: String,
-    /// Of the action that takes time
+    /// While above zero a press for the selected action does nothing: the one the player meant is gone
+    pub selection_settles_sec: f32,
+    /// Why its last request did nothing; unset once one is carried out
+    pub last_refusal: Option<InteractionRefusalItem>,
+    /// Of the action that takes time. Every machine counts it, also for the characters of others
     pub elapsed_sec: f32,
     #[field(replicated(owner))]
     pub asks: Vec<InteractionAskItem>,
     /// The last ask the host is done with
     #[field(replicated)]
     pub answered_ask: u32,
-    /// The ask that runs on the host
+    /// The ask that runs on the host, and elsewhere the one whose time is counted
     pub started_ask: u32,
     /// The last ones: a machine that misses a packet still hears of each
     #[field(replicated)]
@@ -338,7 +354,7 @@ impl InteractorRuntime {
             ask.serial > self.answered_ask && ask.cancel.is_none() && ask.duration_sec > 0.0
         })
     }
-    /// From 0 to 1; 0 while nothing runs.
+    /// From 0 to 1; 0 while nothing runs. Right on every machine for every character.
     pub fn progress_fraction(&self) -> f32 {
         self.in_progress()
             .map_or(0.0, |ask| (self.elapsed_sec / ask.duration_sec).min(1.0))
@@ -383,7 +399,8 @@ pub struct InteractionStartedMessage {
 }
 impl Message for InteractionStartedMessage {}
 
-/// An interactor completed an action: the moment for its effect
+/// An interactor completed an action: the moment for its effect. The rules judged the start of the tick, and several
+/// may complete in one tick, so what an action takes (gold, the last potion) is checked again here
 #[derive(Clone, Debug, Reflect)]
 pub struct InteractionMessage {
     /// The player who steers the character, if any

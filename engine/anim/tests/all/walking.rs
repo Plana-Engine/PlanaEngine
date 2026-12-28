@@ -3,8 +3,10 @@ use plana_anim::components::{
 };
 use plana_anim::engine::AnimationEngine;
 use plana_anim::locomotion_adjustment::FootLock;
+use plana_anim::pose::bind_pose;
 use plana_anim::shown_pose::ShownPoses;
 use plana_asset::humanoid::BoneId;
+use plana_asset::skeleton::Joint;
 use plana_core::asset_path::AnimationClipPath;
 use plana_core::json_object;
 use plana_core::logging::capture;
@@ -13,8 +15,13 @@ use plana_core::string_id::StringId;
 use plana_world::components::{GAMEPLAY_WRITE, Transform};
 
 use crate::mannequin::Mannequin;
-use crate::stage::{BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, MadeCharacter, Stage};
-use crate::{TICK_SEC, assert_near, distance, skeleton};
+use crate::stage::{
+    BASIC_MOTION_MATCHING_GRAPH, BLEND_SPACE_GRAPH, HUMAN, MadeCharacter, Stage, avatar_of,
+};
+use crate::{
+    HIPS, LEFT_FOOT, LEFT_TOES, RIGHT_FOOT, RIGHT_TOES, TICK_SEC, assert_near, distance,
+    leg_skeleton, model_matrices, position, skeleton,
+};
 
 const WALK_MPS: f32 = 1.6;
 
@@ -209,6 +216,45 @@ fn a_sudden_change_of_speed_moves_the_blend_space_over_a_few_ticks() {
     let running = strongest(&previous);
     assert!(previous[running] > 0.99);
     assert_ne!(running, strongest(&walking));
+}
+
+#[test]
+fn a_character_with_thick_soles_swings_its_feet_clear_of_the_floor() {
+    const SOLE_M: f32 = 0.05;
+    const RUN_MPS: f32 = 4.0;
+    let mut legs = leg_skeleton();
+    legs.joints[HIPS as usize].bind_translation.y += SOLE_M;
+    for (name, foot) in [("LeftToes", LEFT_FOOT), ("RightToes", RIGHT_FOOT)] {
+        legs.joints.push(Joint {
+            name: name.to_owned(),
+            parent: Some(foot),
+            bind_translation: Vec3::new(0.0, -0.07, -0.13),
+            ..Joint::default()
+        });
+    }
+    let standing = model_matrices(&legs, &bind_pose(&legs));
+    let mut stage = Stage::without_content();
+    let entity = stage.spawn_made(&MadeCharacter {
+        name: "thick_soles",
+        avatar: Some(avatar_of(
+            &legs,
+            &[
+                (BoneId::LeftToes, LEFT_TOES),
+                (BoneId::RightToes, RIGHT_TOES),
+            ],
+        )),
+        skeleton: legs,
+    });
+    stage.world.insert(entity, AnimationGraphPlayer::default());
+    for tick in 0..30_u8 {
+        let z = f64::from(-RUN_MPS * TICK_SEC * f32::from(tick));
+        stage.place(entity, WorldPosition::new(0.0, 0.0, z), 0.0);
+        stage.ticks(1);
+    }
+    for toes in [LEFT_TOES, RIGHT_TOES] {
+        let height_m = position(stage.model_matrices(entity), toes).y;
+        assert!(height_m > position(&standing, toes).y + 0.03);
+    }
 }
 
 #[test]
