@@ -21,6 +21,8 @@ use plana_platform::disk::{path_text, read_file};
 const IVF_FRAME_HEADER_BYTES: usize = 12;
 const MICROSECONDS_PER_SECOND: u64 = 1_000_000;
 const SINGLE_FRAME_MICROSECONDS: u64 = MICROSECONDS_PER_SECOND / 30;
+/// The sound is as long as the video, so a wrong time in the file would ask for any amount of memory.
+const MOST_HOURS: u64 = 2;
 
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 #[repr(C)]
@@ -220,19 +222,24 @@ pub fn cook_video_data(ivf: &[u8], sound: &DecodedAudio, source_hash: Uuid) -> R
         bail!("video is {width}x{height}; width and height must be even");
     }
     let to_microseconds = |pts: u64| {
-        pts * u64::from(ivf_header.timebase_numerator) * MICROSECONDS_PER_SECOND
-            / u64::from(ivf_header.timebase_denominator)
+        let ticks = u128::from(pts) * u128::from(ivf_header.timebase_numerator);
+        let time_us = ticks * u128::from(MICROSECONDS_PER_SECOND)
+            / u128::from(ivf_header.timebase_denominator);
+        u64::try_from(time_us)
+            .ok()
+            .filter(|&time_us| time_us <= MOST_HOURS * 60 * 60 * MICROSECONDS_PER_SECOND)
+            .ok_or_else(|| Error::invalid(format!("the video is longer than {MOST_HOURS} hours")))
     };
+    if !ivf_frames.is_sorted_by_key(|frame| frame.pts) {
+        bail!("IVF frames are not in presentation order");
+    }
     let first_pts = ivf_frames[0].pts;
     let mut frames: Vec<VideoFrame> = Vec::with_capacity(ivf_frames.len());
     let mut data = Vec::new();
     for frame in ivf_frames {
-        if frame.pts < first_pts {
-            bail!("IVF frames are not in presentation order");
-        }
         frames.push(VideoFrame {
             offset_bytes: data.len() as u64,
-            time_us: to_microseconds(frame.pts - first_pts),
+            time_us: to_microseconds(frame.pts - first_pts)?,
             size_bytes: frame.bytes.len() as u32,
             reserved: 0,
         });
