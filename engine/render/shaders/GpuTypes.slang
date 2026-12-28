@@ -349,6 +349,78 @@ struct GpuClouds {
     Vec2 PatternOffset = {0.0f, 0.0f};
 };
 
+// The look that all toon characters share, from ToonShadingParams. Widths are in pixels of this picture.
+struct GpuToonLook {
+    f32 DirectScale = 0.0f;
+    f32 AmbientScale = 0.0f;
+    f32 IblFlattenBlend = 0.0f;
+    f32 MinShadowRatio = 0.0f;
+    f32 MaxLightRatio = 0.0f;
+    f32 FarSideShadowRatio = 0.0f;
+    f32 IndirectCameraPullBlend = 0.0f;
+    f32 IndirectHeadSphericalBlend = 0.0f;
+    f32 IndirectMaxSaturation = 0.0f;
+    f32 IndirectSkinSaturation = 0.0f;
+    f32 IndirectMinValueRatio = 0.0f;
+    f32 IndirectMaxValueRatio = 0.0f;
+    f32 LocalValuePreserveBlend = 0.0f;
+    f32 ScreenAoStrength = 0.0f;
+    f32 ShadeSkyColorBlend = 0.0f;
+    f32 SkinWarmingRatio = 0.0f;
+    Vec3 SkinGlowTint = {0.0f, 0.0f, 0.0f};
+    f32 SkinGlowStrength = 0.0f;
+    u32 RimEnabled = 0;
+    f32 RimWidthPixels = 0.0f;
+    f32 RimDepthThresholdM = 0.0f;
+    f32 RimShadowSideScale = 0.0f;
+    f32 RimLightFacingBlend = 0.0f;
+    f32 RimFresnelExponent = 0.0f;
+    f32 RimDarkStrength = 0.0f;
+    f32 RimBlackSurfaceScale = 0.0f;
+    Vec3 RimColor = {0.0f, 0.0f, 0.0f};
+    f32 RimStrength = 0.0f;
+    f32 FaceSdfSoftnessRatio = 0.0f;
+    f32 FaceSphericalNormalBlend = 0.0f;
+    f32 FaceNoseLineStrength = 0.0f;
+    u32 BangsShadowEnabled = 0;
+    f32 BangsShadowOffsetPixels = 0.0f;
+    f32 BangsShadowStrength = 0.0f;
+    f32 BangsShadowMaxDepthM = 0.0f;
+    f32 HairShineStrength = 0.0f;
+    f32 HairShineExponent = 0.0f;
+    f32 HairShineShiftRatio = 0.0f;
+    f32 HairShineSphericalBlend = 0.0f;
+    f32 HairSecondaryShineStrength = 0.0f;
+    f32 HairSecondaryShineExponent = 0.0f;
+    f32 HairSecondaryShineShiftRatio = 0.0f;
+    f32 HairShineViewLockBlend = 0.0f;
+    f32 HairStrandSplit = 0.0f;
+    f32 HairFineStrandStrength = 0.0f;
+    f32 HairShadeSphericalBlend = 0.0f;
+    f32 EyeParallaxDepthUv = 0.0f;
+    f32 EyeHighlightStrength = 0.0f;
+    f32 EyeHighlightExponent = 0.0f;
+    f32 EyeAlwaysLitRatio = 0.0f;
+    f32 EyeLayersBlend = 0.0f;
+    f32 SeeThroughMaxDepthM = 0.0f;
+    f32 SeeThroughHorizontalCosineSpan = 0.0f;
+    f32 SeeThroughVerticalCosineSpan = 0.0f;
+    f32 SpecularStrength = 0.0f;
+    f32 MatCapStrength = 0.0f;
+    f32 MatCapShadowScale = 0.0f;
+    f32 FabricSheenStrength = 0.0f;
+    f32 FabricRimDarkeningStrength = 0.0f;
+    f32 FabricFiberRatio = 0.0f;
+    f32 FabricRoughnessLookBlend = 0.0f;
+    f32 OutlineWidthPixels = 0.0f;
+    f32 OutlineMaxWidthM = 0.0f;
+    f32 OutlineFadeStartM = 0.0f;
+    f32 OutlineFadeEndM = 0.0f;
+    f32 OutlineFlattenViewZBlend = 0.0f;
+    Vec3 OutlineTint = {0.0f, 0.0f, 0.0f};
+    f32 OutlineDepthBiasNdc = 0.0f;
+};
+
 struct GpuSceneGlobals {
     Mat4 CameraRelativeViewProj = Mat4(1.0f);
     Mat4 UnjitteredViewProj = Mat4(1.0f);
@@ -366,11 +438,6 @@ struct GpuSceneGlobals {
     Vec4 SkyHorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};
     Vec4 SkyZenithColor = {0.10f, 0.27f, 0.68f, 1.0f};
     Vec4 GroundAlbedoColor = {0.14f, 0.13f, 0.12f, 1.0f};
-    u32 HasIrradianceCube = 0;
-    u32 HasPrefilteredCube = 0;
-    u32 HasSkyCube = 0;
-    u32 HasBrdfLut = 0;
-    u32 HasShadowArray = 0;
     u32 HasCascadeCasterMaps = 0;
     u32 HasLocalCasterMaps = 0;
     u32 CascadeCount = 4;
@@ -382,22 +449,8 @@ struct GpuSceneGlobals {
     Mat4 CameraRelativeView = Mat4(1.0f);
     Vec4 ViewportSizeAndInverse = {1280.0f, 720.0f, 1.0f / 1280.0f, 1.0f / 720.0f};
     Vec4 CameraParams = {0.1f, 1000.0f, 0.52f, 16.0f / 9.0f};
-    Vec4 ToonLightParams = {1.0f, 1.0f, 0.75f, 0.0f};
-    Vec4 ToonSssTintAndStrength = {1.0f, 0.42f, 0.30f, 0.22f};
-    Vec4 ToonRimColorAndStrength = {1.0f, 1.0f, 1.0f, 0.0f};
-    Vec4 ToonRimParams = {0.0f, 0.06f, 0.35f, 0.0f};
-    Vec4 ToonFaceParams = {0.04f, 0.8f, 0.0f, 0.0f};
-    Vec4 ToonHairShadowParams = {0.0f, 0.0f, 0.12f, 0.0f};
-    Vec4 ToonHairSpecularParams = {0.20f, 220.0f, 0.12f, 0.0f};
-    Vec4 ToonHairSpecularParams2 = {0.06f, 40.0f, -0.18f, 0.0f};
-    Vec4 ToonEyeParams = {0.035f, 1.4f, 180.0f, 0.0f};
-    Vec4 ToonSpecularParams = {0.85f, 0.65f, 0.0f, 0.0f};
-    Vec4 ToonOutlineParams = {1.6f, 0.004f, 14.0f, 38.0f};
-    Vec4 ToonOutlineColorAndBias = {0.28f, 0.22f, 0.26f, 0.0006f};
-    u32 HasToonRampAtlas = 0;
     u32 HasPrepassDepth = 0;
-    f32 ToonScreenAoStrength = 0.5f;
-    f32 ToonShadeSkyColorBlend = 0.0f;
+    GpuToonLook Toon;
 
     u32 LocalLightCount = 0;
     u32 ClusterTilesX = 1;
@@ -409,13 +462,6 @@ struct GpuSceneGlobals {
     u32 LocalShadowCount = 0;
     f32 LocalShadowAtlasTexel = 0.0f;
 
-    Vec4 ToonIndirectParams = {0.35f, 1.0f, 0.45f, 0.6f};
-    Vec4 ToonIndirectRangeAndOutline = {0.6f, 1.25f, 0.0f, 0.6f};
-
-    Vec4 ToonLightLimitParams = {1.0f, 1.0f, 2.0f, 0.12f};
-    Vec4 ToonSurfaceParams = {0.0f, 0.0f, 0.0f, 0.0f};
-    Vec4 ToonSeeThroughParams = {0.18f, 0.658f, 0.293f, 0.80f};
-    Vec4 ToonFabricParams = {0.35f, 0.25f, 0.0f, 0.0f};
 
     u32 ReflectionProbeCount = 0;
     u32 HasScreenReflection = 0;
@@ -479,7 +525,6 @@ struct GpuSceneGlobals {
     u32 HasWaterRipple = 0;
     u32 HasSeaWaves = 0;
     u32 HasSceneBehindColor = 0;
-    u32 HasToonMatCap = 0;
     f32 SkyCoverWidthM = 1.0f;
     f32 SkyCoverDepthM = 1.0f;
     f32 CloudTransmittance = 1.0f;

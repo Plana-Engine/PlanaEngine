@@ -1,5 +1,5 @@
 float SampleSunShadowAtPoint(GpuSceneGlobals Globals, float3 P) {
-    if (Globals.HasShadowArray == 0u || Globals.CascadeCount == 0u) {
+    if (Globals.CascadeCount == 0u) {
         return 1.0;
     }
     float ViewDistance = length(P);

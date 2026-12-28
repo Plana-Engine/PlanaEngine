@@ -19,7 +19,7 @@ FaceShade EvaluateFaceShade(GpuSceneGlobals Globals, GpuMaterialData Material, T
         const float4 SdfSides = TableTexture(Material.FaceSdfBindlessIndex).SampleLevel(S.Uv0, 0.0);
         const float Sdf = (RdotL <= 0.0) ? SdfSides.r : SdfSides.a;
         float Threshold = 1.0 - (FdotL * 0.5 + 0.5);
-        float Soft = max(Globals.GetFaceSdfSoftness(), 1e-3);
+        float Soft = max(Globals.Toon.FaceSdfSoftnessRatio, 1e-3);
         float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
         // A face is one form, so its shade is one color: 0.3 is in the first shade of the ramp.
         Face.RampU = lerp(Face.RampU, lerp(0.3, 1.0, SdfLit), saturate(LhLength * 1.5));
@@ -38,7 +38,7 @@ FaceShade EvaluateFaceShade(GpuSceneGlobals Globals, GpuMaterialData Material, T
             TableTexture(Material.FaceSdfBindlessIndex)
                 .SampleLevel(S.Uv0, 0.0);
         float NoseViewGate = smoothstep(0.20, 0.65, dot(FaceForward, S.V));
-        Face.NoseLine = saturate(FaceFeatures.g) * NoseViewGate * saturate(Globals.GetFaceNoseLineStrength());
+        Face.NoseLine = saturate(FaceFeatures.g) * NoseViewGate * saturate(Globals.Toon.FaceNoseLineStrength);
         Face.CheekBlush = saturate(FaceFeatures.b);
     }
     return Face;
@@ -52,14 +52,15 @@ float EvaluateHairShadow(GpuSceneGlobals Globals, ToonSurface S, float2 ScreenUv
     if (LvLength > 1e-3) {
         float CoaxialFade = smoothstep(0.02, 0.15, LvLength);
         float2 Direction = float2(Lv.x, -Lv.y) / LvLength;
-        float2 Offset = Direction * Globals.ToonHairShadowParams.x * DistanceScale * Globals.ViewportSizeAndInverse.zw;
+        float2 Offset =
+            Direction * Globals.Toon.BangsShadowOffsetPixels * DistanceScale * Globals.ViewportSizeAndInverse.zw;
         float OccluderDepth = 0.0;
         if (SampleToonHairViewDepth(Globals, SceneDepthOk, ScreenUv + Offset, OccluderDepth)) {
             float Delta = ViewDepth - OccluderDepth;
-            float MaxDepth = max(Globals.ToonHairShadowParams.z * ModelScale, 0.02);
+            float MaxDepth = max(Globals.Toon.BangsShadowMaxDepthM * ModelScale, 0.02);
             float Occluded =
                 smoothstep(0.004, 0.012, Delta) * (1.0 - smoothstep(MaxDepth * 0.8, MaxDepth, Delta));
-            return Occluded * CoaxialFade * saturate(Globals.ToonHairShadowParams.y);
+            return Occluded * CoaxialFade * saturate(Globals.Toon.BangsShadowStrength);
         }
     }
     return 0.0;
