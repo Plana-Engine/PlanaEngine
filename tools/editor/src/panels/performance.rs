@@ -18,6 +18,8 @@ const GRAPH: &str = "frame_graph";
 const BAR_PITCH_PIXELS: f32 = 4.0;
 const MOST_BARS: usize = 120;
 const LISTED_SYSTEMS: usize = 10;
+/// Asking for the memory takes time of the frames that the page measures.
+const MEMORY_INTERVAL_SEC: f64 = 1.0;
 
 const METER_ROW: &str = "engine://editor/ui/report_rows/meter.ui.json";
 const COLUMNS_ROW: &str = "engine://editor/ui/report_rows/columns.ui.json";
@@ -52,6 +54,8 @@ pub struct Performance {
     pick: Option<Pick>,
     /// The frame that each bar shows.
     bar_frames: Vec<u64>,
+    memory_rows: Vec<EditorReportItem>,
+    next_memory_sec: f64,
 }
 
 fn line(text: String) -> EditorReportItem {
@@ -250,7 +254,11 @@ impl Panel for Performance {
         }
         rows.extend(list_systems(cx));
         rows.extend(list_gpu_passes(cx));
-        rows.extend(list_gpu_memory(cx));
+        if cx.desk.now_sec >= self.next_memory_sec {
+            self.next_memory_sec = cx.desk.now_sec + MEMORY_INTERVAL_SEC;
+            self.memory_rows = list_gpu_memory(cx);
+        }
+        rows.extend_from_slice(&self.memory_rows);
         let view = cx.shell.view::<EditorProfiler>();
         view.frame_bars = bars;
         view.rows = rows;
