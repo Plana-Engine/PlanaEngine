@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use plana_asset::asset_manager::AssetManager;
 use plana_asset::format::{
-    LodSlice, MaterialRecord, MeshHeader, MorphDelta, SkinnedVertex, StaticVertex, SubmeshRecord,
-    vertex_flag,
+    LodSlice, MaterialRecord, MeshHeader, MorphDelta, OctahedralNormal, OctahedralTangent,
+    SkinnedVertex, StaticVertex, SubmeshRecord, vertex_flag,
 };
 use plana_asset::lease::Lease;
 use plana_asset::material::Material;
@@ -79,8 +79,8 @@ fn column() -> Mesh {
                 let up = Vec3::Y * (height * COLUMN_HEIGHT_M);
                 mesh.vertices.push(StaticVertex {
                     position: (normal * HALF_WIDTH_M + tangent * across + up).to_array(),
-                    normal: normal.to_array(),
-                    tangent: tangent.extend(1.0).to_array(),
+                    normal: OctahedralNormal::new(normal),
+                    tangent: OctahedralTangent::new(tangent.extend(1.0).to_array()),
                     ..Default::default()
                 });
                 let upper_weight = (height * 65535.0) as u16;
@@ -141,11 +141,11 @@ fn deformed_by_the_test(pose: &Pose) -> Mesh {
         let turn = Mat3::from_mat4(bone);
         let morphed = vector(vertex.position) + vector(delta.position) * pose.bulge;
         vertex.position = bone.transform_point3(morphed).to_array();
-        let normal = turn.inverse().transpose() * vector(vertex.normal);
-        vertex.normal = normal.normalize().to_array();
-        let [x, y, z, _] = vertex.tangent;
+        let normal = turn.inverse().transpose() * vertex.normal.direction();
+        vertex.normal = OctahedralNormal::new(normal);
+        let [x, y, z, _] = vertex.tangent.direction_and_side();
         let tangent = (turn * Vec3::new(x, y, z)).normalize();
-        vertex.tangent = tangent.extend(1.0).to_array();
+        vertex.tangent = OctahedralTangent::new(tangent.extend(1.0).to_array());
     }
     mesh.skin_vertices.clear();
     mesh.morph_deltas.clear();

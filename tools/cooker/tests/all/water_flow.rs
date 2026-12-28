@@ -104,7 +104,12 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
         [] as [plana_asset::format::StaticVertex; 0]
     );
     assert_eq!(surface.extra_vertices.len(), surface.vertices.len());
-    assert!(surface.vertices.iter().all(|vertex| vertex.normal[1] > 0.0));
+    assert!(
+        surface
+            .vertices
+            .iter()
+            .all(|vertex| vertex.normal.direction().y > 0.0)
+    );
     // No corner runs up the channel faster than an eddy.
     assert!(
         surface

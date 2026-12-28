@@ -30,8 +30,8 @@ VisualizationMode ActiveVisualizationMode(GpuSceneGlobals Globals) {
 
 struct PbrVertexInput {
     [[vk::location(0)]] float3 Position : POSITION;
-    [[vk::location(1)]] float3 Normal : NORMAL0;
-    [[vk::location(2)]] float4 Tangent : TANGENT0;
+    [[vk::location(1)]] uint Normal : NORMAL0;
+    [[vk::location(2)]] uint Tangent : TANGENT0;
     [[vk::location(3)]] float2 Uv0 : TEXCOORD0;
 };
 
@@ -77,7 +77,9 @@ PbrVertexOutput EvaluatePbrVertex(
         Scene.Materials[Instance.MaterialIndex];
 
     float3 PreviousLocalPosition = Input.Position;
-    float3 OutlineLocalN = Input.Normal;
+    const float3 LocalN = DecodeOctahedralNormal(Input.Normal);
+    const float4 LocalTangent = DecodeOctahedralTangent(Input.Tangent);
+    float3 OutlineLocalN = LocalN;
     const bool IsDeformed = (Instance.Flags & InstanceFlagDeformed) != 0u;
     if (IsDeformed) {
         const GpuDeformedVertex Deformed =
@@ -92,11 +94,11 @@ PbrVertexOutput EvaluatePbrVertex(
         mul(Instance.PreviousCameraRelativeModel, float4(PreviousLocalPosition, 1.0));
 
     const DirectionTransform ModelDirections = DirectionTransform(Instance.CameraRelativeModel);
-    float3 RawN = ModelDirections.TransformNormal(Input.Normal);
+    float3 RawN = ModelDirections.TransformNormal(LocalN);
     float3 N = (dot(RawN, RawN) > 1e-12) ? normalize(RawN) : float3(0.0, 1.0, 0.0);
-    float3 RawT = ModelDirections.TransformDirection(Input.Tangent.xyz);
+    float3 RawT = ModelDirections.TransformDirection(LocalTangent.xyz);
     float3 T = (dot(RawT, RawT) > 1e-12) ? normalize(RawT) : float3(1.0, 0.0, 0.0);
-    float HandednessSign = Input.Tangent.w * ModelDirections.MirrorSign;
+    float HandednessSign = LocalTangent.w * ModelDirections.MirrorSign;
 
     if (MovesInWind(Material)) {
         CameraRelativePosition.xyz = BendInWind(
@@ -123,7 +125,7 @@ PbrVertexOutput EvaluatePbrVertex(
             HasUv1 = true;
         }
         if (!IsDeformed && (Instance.Flags & InstanceFlagOutlineNormal) != 0u) {
-            OutlineLocalN = DecodeOctahedralNormal(Extra.OutlineNormalOctahedral);
+            OutlineLocalN = DecodeOctahedralNormal(Extra.OutlineNormal);
         }
     }
 

@@ -7,7 +7,7 @@ import MeshPlacement;
 struct ShadowVertexInput {
     [[vk::location(0)]] float3 Position : POSITION;
     [[vk::location(1)]] float2 Uv0 : TEXCOORD0;
-    [[vk::location(2)]] float3 Normal : NORMAL;
+    [[vk::location(2)]] uint Normal : NORMAL;
 };
 
 struct ShadowVertexOutput {
@@ -53,7 +53,8 @@ ShadowVertexOutput TransformShadowVertex(ShadowVertexInput Input, uint VertexId,
     float3 WorldRelativePosition = mul(Instance.CameraRelativeModel, float4(Input.Position, 1.0)).xyz;
     const GpuMaterialData Material = LoadMaterial(Globals, Instance.MaterialIndex);
     if (MovesInWind(Material)) {
-        const float3 Normal = DirectionTransform(Instance.CameraRelativeModel).TransformNormal(Input.Normal);
+        const float3 Normal = DirectionTransform(Instance.CameraRelativeModel).TransformNormal(
+            DecodeOctahedralNormal(Input.Normal));
         WorldRelativePosition = BendInWind(
             WorldRelativePosition, Placed.Root.Position, Normal / max(length(Normal), 1e-6), Material,
             HoldPlantInWind(Globals, CurrentWind(Globals), Placed.Root.Position));

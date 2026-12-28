@@ -6,10 +6,11 @@ use plana_core::NamedEnum;
 use plana_core::bail;
 use plana_core::error::{Error, ErrorCode, Result};
 use plana_core::hash::mix_bits;
+use plana_core::math::{Vec3, safe_normalize};
 use plana_core::uuid::Uuid;
 
 pub const CONTAINER_MAGIC: u32 = 0x5453_4150;
-pub const SCHEMA_VERSION: u32 = 13;
+pub const SCHEMA_VERSION: u32 = 14;
 pub const MANIFEST_SCHEMA_VERSION: u32 = 3;
 pub const MAX_MESH_LODS: usize = 4;
 pub const MAX_CONTAINER_CHUNKS: usize = 4096;
@@ -235,22 +236,76 @@ pub struct ChunkEntry {
 }
 const _: () = assert!(size_of::<ChunkEntry>() == 32);
 
+/// A direction as a point on an unfolded octahedron, 16 bits for each axis. The shaders do the same
+/// (`EncodeOctahedralNormal` in PbrCommon.slang).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+#[repr(transparent)]
+pub struct OctahedralNormal(u32);
+
+impl OctahedralNormal {
+    /// Straight up for a normal without a length.
+    pub fn new(normal: Vec3) -> Self {
+        let mut n = safe_normalize(normal, Vec3::Y);
+        let absolute_sum = n.x.abs() + n.y.abs() + n.z.abs();
+        n /= absolute_sum.max(1e-8);
+        let mut oct = [n.x, n.y];
+        if n.z < 0.0 {
+            let sign_x = if oct[0] >= 0.0 { 1.0 } else { -1.0 };
+            let sign_y = if oct[1] >= 0.0 { 1.0 } else { -1.0 };
+            oct = [(1.0 - n.y.abs()) * sign_x, (1.0 - n.x.abs()) * sign_y];
+        }
+        let to_unorm16 =
+            |value: f32| ((value * 0.5 + 0.5).clamp(0.0, 1.0) * 65535.0).round() as u32 & 0xFFFF;
+        Self(to_unorm16(oct[0]) | (to_unorm16(oct[1]) << 16))
+    }
+
+    pub fn direction(self) -> Vec3 {
+        let x = ((self.0 & 0xFFFF) as f32 / 65535.0) * 2.0 - 1.0;
+        let y = (((self.0 >> 16) & 0xFFFF) as f32 / 65535.0) * 2.0 - 1.0;
+        let mut n = Vec3::new(x, y, 1.0 - x.abs() - y.abs());
+        let fold = (x.abs() + y.abs() - 1.0).max(0.0);
+        n.x += if n.x >= 0.0 { -fold } else { fold };
+        n.y += if n.y >= 0.0 { -fold } else { fold };
+        n.normalize()
+    }
+}
+
+/// A direction like `OctahedralNormal`, whose lowest bit is set where the texture is mirrored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+#[repr(transparent)]
+pub struct OctahedralTangent(u32);
+
+impl OctahedralTangent {
+    /// From a direction and the side of the bitangent, 1 or -1. Along +X for a direction without a length.
+    pub fn new([x, y, z, side]: [f32; 4]) -> Self {
+        let direction = safe_normalize(Vec3::new(x, y, z), Vec3::X);
+        let OctahedralNormal(packed) = OctahedralNormal::new(direction);
+        Self((packed & !1) | u32::from(side < 0.0))
+    }
+
+    pub fn direction_and_side(self) -> [f32; 4] {
+        let side = if self.0 & 1 != 0 { -1.0 } else { 1.0 };
+        let direction = OctahedralNormal(self.0).direction();
+        direction.extend(side).to_array()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 #[repr(C)]
 pub struct StaticVertex {
     pub position: [f32; 3],
-    pub normal: [f32; 3],
-    pub tangent: [f32; 4],
+    pub normal: OctahedralNormal,
+    pub tangent: OctahedralTangent,
     pub uv0: [f32; 2],
 }
-const _: () = assert!(size_of::<StaticVertex>() == 48);
+const _: () = assert!(size_of::<StaticVertex>() == 28);
 
 impl Default for StaticVertex {
     fn default() -> Self {
         Self {
             position: [0.0; 3],
-            normal: [0.0, 1.0, 0.0],
-            tangent: [1.0, 0.0, 0.0, 1.0],
+            normal: OctahedralNormal::new(Vec3::Y),
+            tangent: OctahedralTangent::new([1.0, 0.0, 0.0, 1.0]),
             uv0: [0.0; 2],
         }
     }
@@ -261,14 +316,14 @@ impl Default for StaticVertex {
 pub struct ExtraVertex {
     pub color0_rgba8: u32,
     pub uv1: [f32; 2],
-    pub outline_normal_octahedral: u32,
+    pub outline_normal: OctahedralNormal,
 }
 impl Default for ExtraVertex {
     fn default() -> Self {
         Self {
             color0_rgba8: 0xFFFF_FFFF,
             uv1: [0.0; 2],
-            outline_normal_octahedral: 0,
+            outline_normal: OctahedralNormal(0),
         }
     }
 }

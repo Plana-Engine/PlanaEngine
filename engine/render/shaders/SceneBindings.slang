@@ -128,7 +128,7 @@ public struct LightingBindings {
 
 public struct RayBindings {
     public RaytracingAccelerationStructure Tlas;
-    public StructuredBuffer<uint> Vertices;
+    public StructuredBuffer<GpuMeshVertex> Vertices;
     public StructuredBuffer<uint> Indices;
 };
 [[vk::binding(0, 4)]] public ParameterBlock<RayBindings> Rays;

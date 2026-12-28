@@ -4,13 +4,6 @@ import PbrCommon;
 // pass and ray reads a character like any other mesh.
 static const uint DeformGroupSize = 64u;
 
-struct MeshVertex {
-    float Position[3];
-    float Normal[3];
-    float Tangent[4];
-    float Uv0[2];
-};
-
 struct SkinVertex {
     uint Joints01;
     uint Joints23;
@@ -28,7 +21,7 @@ struct MorphDeltaVertex {
 struct DeformMeshBindings {
     StructuredBuffer<float4x4> BonePalette;
     StructuredBuffer<GpuDeformJob> Job;
-    RWStructuredBuffer<MeshVertex> Vertex;
+    RWStructuredBuffer<GpuMeshVertex> Vertex;
     StructuredBuffer<GpuActiveMorphChannel> ActiveMorph;
     StructuredBuffer<MorphDeltaVertex> MorphDelta;
     StructuredBuffer<GpuExtraVertex> ExtraVertex;
@@ -59,12 +52,13 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (Vertex >= Job.VertexCount) {
         return;
     }
-    MeshVertex Mesh = Pass.Vertex[Job.SourceVertexBase + Vertex];
-    float3 Position = float3(Mesh.Position[0], Mesh.Position[1], Mesh.Position[2]);
+    GpuMeshVertex Mesh = Pass.Vertex[Job.SourceVertexBase + Vertex];
+    float3 Position = Mesh.GetPosition();
     float3 PreviousPosition = Position;
-    float3 Normal = float3(Mesh.Normal[0], Mesh.Normal[1], Mesh.Normal[2]);
-    float3 Tangent = float3(Mesh.Tangent[0], Mesh.Tangent[1], Mesh.Tangent[2]);
-    float TangentSign = Mesh.Tangent[3];
+    float3 Normal = DecodeOctahedralNormal(Mesh.Normal);
+    const float4 RestTangent = DecodeOctahedralTangent(Mesh.Tangent);
+    float3 Tangent = RestTangent.xyz;
+    float TangentSign = RestTangent.w;
 
     if (Job.ActiveMorphCount > 0u) {
         for (uint Index = 0u; Index < Job.ActiveMorphCount; ++Index) {
@@ -84,7 +78,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (Job.HasOutlineNormal != 0u) {
         OutlineNormal =
             DecodeOctahedralNormal(Pass.ExtraVertex[Job.ExtraVertexBase + Vertex]
-                                       .OutlineNormalOctahedral);
+                                       .OutlineNormal);
     }
 
     if (Job.BoneCount > 0u) {
@@ -107,8 +101,8 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
 
     Mesh.Position = { Position.x, Position.y, Position.z };
-    Mesh.Normal = { Normal.x, Normal.y, Normal.z };
-    Mesh.Tangent = { Tangent.x, Tangent.y, Tangent.z, TangentSign };
+    Mesh.Normal = EncodeOctahedralNormal(Normal);
+    Mesh.Tangent = EncodeOctahedralTangent(Tangent, TangentSign);
     Pass.Vertex[Job.OutputVertexBase + Vertex] = Mesh;
 
     GpuDeformedVertex Deformed;

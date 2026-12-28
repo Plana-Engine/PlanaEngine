@@ -7,6 +7,7 @@ mod format;
 mod humanoid;
 mod manifest;
 mod material_rule;
+mod packed_vertex;
 mod source_files;
 mod swap;
 mod terrain;

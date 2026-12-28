@@ -4,15 +4,49 @@ use std::collections::HashMap;
 
 use crate::format::{
     self, AssetKind, Chunk, Cooked, ExtraVertex, LodSlice, MAX_MESH_LODS, MAX_MORPH_TARGETS,
-    MeshEmission, MeshHeader, MorphDelta, MorphTargetRecord, SkinnedVertex, StaticVertex,
-    SubmeshRecord, chunk, content_hash, vertex_flag,
+    MeshEmission, MeshHeader, MorphDelta, MorphTargetRecord, OctahedralNormal, OctahedralTangent,
+    SkinnedVertex, StaticVertex, SubmeshRecord, chunk, content_hash, vertex_flag,
 };
+use bytemuck::{Pod, Zeroable};
 use meshopt::{SimplifyOptions, TangentOptions, VertexDataAdapter, VertexStream};
 use plana_core::bail;
 use plana_core::error::{Result, ResultContext};
 use plana_core::json::Json;
 use plana_core::math::{DVec3, Vec3, safe_normalize};
 use plana_core::uuid::Uuid;
+
+/// A `StaticVertex` before it is packed.
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+pub struct RawVertex {
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+    /// The last is the side of the bitangent, 1 or -1.
+    pub tangent: [f32; 4],
+    pub uv0: [f32; 2],
+}
+
+impl Default for RawVertex {
+    fn default() -> Self {
+        Self {
+            position: [0.0; 3],
+            normal: [0.0, 1.0, 0.0],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+            uv0: [0.0; 2],
+        }
+    }
+}
+
+impl RawVertex {
+    fn packed(&self) -> StaticVertex {
+        StaticVertex {
+            position: self.position,
+            normal: OctahedralNormal::new(self.normal.into()),
+            tangent: OctahedralTangent::new(self.tangent),
+            uv0: self.uv0,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Submesh {
@@ -25,7 +59,7 @@ pub struct Submesh {
 
 #[derive(Clone, Default)]
 pub struct RawMesh {
-    pub vertices: Vec<StaticVertex>,
+    pub vertices: Vec<RawVertex>,
     pub extra_vertices: Vec<ExtraVertex>,
     pub skin_vertices: Vec<SkinnedVertex>,
     pub morph_names: Vec<String>,
@@ -45,7 +79,7 @@ struct Bounds {
     sphere: [f32; 4],
 }
 
-fn bounds_of(vertices: &[StaticVertex], indices: impl Iterator<Item = u32> + Clone) -> Bounds {
+fn bounds_of(vertices: &[RawVertex], indices: impl Iterator<Item = u32> + Clone) -> Bounds {
     if vertices.is_empty() || indices.clone().next().is_none() {
         return Bounds {
             min: [0.0; 3],
@@ -75,38 +109,13 @@ fn bounds_of(vertices: &[StaticVertex], indices: impl Iterator<Item = u32> + Clo
     }
 }
 
-pub fn encode_octahedral_normal(normal: Vec3) -> u32 {
-    let mut n = safe_normalize(normal, Vec3::Y);
-    let absolute_sum = n.x.abs() + n.y.abs() + n.z.abs();
-    n /= absolute_sum.max(1e-8);
-    let mut oct = [n.x, n.y];
-    if n.z < 0.0 {
-        let sign_x = if oct[0] >= 0.0 { 1.0 } else { -1.0 };
-        let sign_y = if oct[1] >= 0.0 { 1.0 } else { -1.0 };
-        oct = [(1.0 - n.y.abs()) * sign_x, (1.0 - n.x.abs()) * sign_y];
-    }
-    let to_unorm16 =
-        |value: f32| ((value * 0.5 + 0.5).clamp(0.0, 1.0) * 65535.0).round() as u32 & 0xFFFF;
-    to_unorm16(oct[0]) | (to_unorm16(oct[1]) << 16)
-}
-
-pub fn decode_octahedral_normal(packed: u32) -> Vec3 {
-    let x = ((packed & 0xFFFF) as f32 / 65535.0) * 2.0 - 1.0;
-    let y = (((packed >> 16) & 0xFFFF) as f32 / 65535.0) * 2.0 - 1.0;
-    let mut n = Vec3::new(x, y, 1.0 - x.abs() - y.abs());
-    let fold = (x.abs() + y.abs() - 1.0).max(0.0);
-    n.x += if n.x >= 0.0 { -fold } else { fold };
-    n.y += if n.y >= 0.0 { -fold } else { fold };
-    n.normalize()
-}
-
 struct WeldedVertices {
     weld_of_vertex: Vec<u32>,
     weld_count: u32,
 }
 
 /// Vertices in the same hundredth of a millimeter are one.
-fn weld_by_position(vertices: &[StaticVertex]) -> WeldedVertices {
+fn weld_by_position(vertices: &[RawVertex]) -> WeldedVertices {
     const STEPS_PER_METER: f64 = 1.0e5;
     let quantize = |coordinate: f32| (f64::from(coordinate) * STEPS_PER_METER).round() as i64;
     let mut weld_count = 0;
@@ -187,7 +196,7 @@ pub fn compute_smoothed_outline_normals(mesh: &mut RawMesh) {
         } else {
             Vec3::from(mesh.vertices[index].normal)
         };
-        extra.outline_normal_octahedral = encode_octahedral_normal(smoothed);
+        extra.outline_normal = OctahedralNormal::new(smoothed);
     }
     mesh.vertex_flags |= vertex_flag::HAS_EXTRA_STREAM | vertex_flag::HAS_OUTLINE_NORMAL;
 }
@@ -253,7 +262,7 @@ fn hash_morph_deltas(mesh: &RawMesh, target_count: usize) -> Vec<[u64; 2]> {
 /// Streams with the same vertex order; the optional ones are empty when the mesh lacks them.
 #[derive(Default)]
 struct Streams {
-    base: Vec<StaticVertex>,
+    base: Vec<RawVertex>,
     extra: Vec<ExtraVertex>,
     skin: Vec<SkinnedVertex>,
     /// The input vertex of each vertex, to find its morph deltas. Only for a mesh with morphs.
@@ -346,7 +355,7 @@ impl Streams {
 /// Tangents as glTF 2.0 asks for (MikkTSpace), which is what normal maps are baked with. `corners` holds three vertices
 /// per triangle and `sources` the vertex each came from: corners of one vertex keep one tangent unless its triangles
 /// mirror the texture or turn it by more than 5 degrees, because every further tangent costs a vertex.
-fn generate_tangents(corners: &mut [StaticVertex], sources: &[u32]) {
+fn generate_tangents(corners: &mut [RawVertex], sources: &[u32]) {
     let min_shared_cosine = 5f32.to_radians().cos();
     let positions: Vec<_> = corners.iter().map(|corner| corner.position).collect();
     let normals: Vec<_> = corners.iter().map(|corner| corner.normal).collect();
@@ -379,11 +388,11 @@ fn generate_tangents(corners: &mut [StaticVertex], sources: &[u32]) {
     }
 }
 
-fn positions_of(vertices: &[StaticVertex]) -> VertexDataAdapter<'_> {
-    const POSITION_OFFSET: usize = std::mem::offset_of!(StaticVertex, position);
+fn positions_of(vertices: &[RawVertex]) -> VertexDataAdapter<'_> {
+    const POSITION_OFFSET: usize = std::mem::offset_of!(RawVertex, position);
     VertexDataAdapter::new(
         bytemuck::cast_slice(vertices),
-        size_of::<StaticVertex>(),
+        size_of::<RawVertex>(),
         POSITION_OFFSET,
     )
     .expect("the bytes are whole vertices")
@@ -408,7 +417,7 @@ fn find_morphed_vertices(mesh: &RawMesh, target_count: usize, vertices: &Streams
     moved
 }
 
-fn longest_uv_range(vertices: &[StaticVertex]) -> f32 {
+fn longest_uv_range(vertices: &[RawVertex]) -> f32 {
     let mut longest = 0.0_f32;
     for axis in 0..2 {
         let first = vertices[0].uv0[axis];
@@ -424,7 +433,7 @@ fn longest_uv_range(vertices: &[StaticVertex]) -> f32 {
 
 fn append_simplified_lods(
     lod0_indices: &[u32],
-    vertices: &[StaticVertex],
+    vertices: &[RawVertex],
     kept: &[bool],
     submesh: &mut SubmeshRecord,
     merged_indices: &mut Vec<u32>,
@@ -456,7 +465,7 @@ fn append_simplified_lods(
     ];
     // From the first vertex's normal on; the last vertex's attributes end inside it.
     let floats: &[f32] = bytemuck::cast_slice(vertices);
-    let attributes = &floats[std::mem::offset_of!(StaticVertex, normal) / size_of::<f32>()..];
+    let attributes = &floats[std::mem::offset_of!(RawVertex, normal) / size_of::<f32>()..];
     for (ratio, max_error) in LOD_RATIOS.into_iter().zip(MAX_ERRORS) {
         let target = usize::max(12, ((lod0_indices.len() as f32 * ratio) as usize / 3) * 3);
         let mut error = 0.0;
@@ -465,7 +474,7 @@ fn append_simplified_lods(
             &positions_of(vertices),
             attributes,
             &weights,
-            size_of::<StaticVertex>(),
+            size_of::<RawVertex>(),
             kept,
             target,
             max_error,
@@ -689,16 +698,15 @@ pub fn cook_mesh_data(mesh: &RawMesh, source_hash: Uuid) -> Result<Cooked> {
     } else {
         Json::from(mesh.material_paths.clone()).to_compact_text()
     };
+    let packed_vertices: Vec<StaticVertex> =
+        merged.vertices.base.iter().map(RawVertex::packed).collect();
     let mut chunks = vec![
         Chunk::new(chunk::MESH_HEADER, bytemuck::bytes_of(&header)),
         Chunk::new(
             chunk::SUBMESH_TABLE,
             bytemuck::cast_slice(&merged.submeshes),
         ),
-        Chunk::new(
-            chunk::VERTEX_BASE,
-            bytemuck::cast_slice(&merged.vertices.base),
-        ),
+        Chunk::new(chunk::VERTEX_BASE, bytemuck::cast_slice(&packed_vertices)),
     ];
     if layout.extra {
         chunks.push(Chunk::new(
