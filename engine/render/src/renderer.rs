@@ -21,6 +21,7 @@ use crate::light_buffers::LightBuffers;
 use crate::local_lights::LocalLights;
 use crate::pass_set::PassSet;
 use crate::passes::occlusion_culling::OcclusionCounts;
+use crate::passes::particles;
 use crate::passes::reflection_probes::ReflectionProbeCounts;
 use crate::passes::sky_light::Sky;
 use crate::passes::taa;
@@ -373,6 +374,7 @@ impl Renderer {
             manager,
         };
         let instances = Instances::new(&source, &mut self.assets);
+        particles::prepare_assets(gpu, manager, &mut self.assets, scene);
         let mode = scene.post_process.visualization_mode;
         self.waits_for_surface_code = !world.surfaces.prepare(gpu, files, &instances, mode, false);
         Ok(!self.has_assets_left())

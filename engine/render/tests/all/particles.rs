@@ -17,7 +17,9 @@ use plana_render::scene::{
 };
 use plana_render::settings::AntiAliasingMode;
 
-use crate::pictures::{assert_no_complaints, engine_assets, open_renderer, sunlit_shapes};
+use crate::pictures::{
+    assert_no_complaints, engine_assets, made_texture, open_renderer, sunlit_shapes,
+};
 use crate::post_process::{assert_frames_look_like, assert_frames_with_assets_look_like};
 
 const STEP_SEC: f32 = 1.0 / 60.0;
@@ -578,4 +580,26 @@ fn sunlit_shapes_with(emitters: &[(&ParticleEmitter, u32)], frame: u32) -> Rende
     let emitters = emitters.iter().map(|(emitter, _)| ((*emitter).clone(), 0));
     emit(&mut scene, frame - 1, emitters.collect());
     scene
+}
+
+#[test]
+fn a_loading_scene_brings_the_textures_of_its_particles_to_the_gpu() {
+    const PATH: &str = "engine://tests/texture_of_particles";
+    let Some(mut renderer) = open_renderer() else {
+        return;
+    };
+    let assets = engine_assets();
+    let _texture = assets.add_made(PATH, made_texture(4, 4, vec![vec![255; 64]]));
+    let sprite = ParticleEmitter {
+        texture: Some(TexturePath::from_text(PATH)),
+        ..fire(1)
+    };
+    let mut scene = sunlit_shapes();
+    // Its picture shows no step, which the next test would take for its own.
+    scene.particle_emitters = vec![sprite];
+    while !renderer.prepare_assets(&scene, &assets).unwrap() {}
+    let loaded = renderer.asset_counts().uploads;
+    renderer.draw(&scene, &assets, (64, 64)).unwrap();
+    assert_eq!(renderer.asset_counts().uploads, loaded);
+    assert_no_complaints();
 }
