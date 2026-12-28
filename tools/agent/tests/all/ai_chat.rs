@@ -1,6 +1,6 @@
 //! The chat with a stand-in for an AI agent.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use plana_agent::ai_chat::agents::{AgentProgram, AiAgent, builtin_agents, load_agents};
@@ -13,9 +13,6 @@ use plana_agent::ai_chat::{ChatConfig, ChatSession};
 use plana_core::error::ErrorCode;
 use plana_core::json::Json;
 use plana_core::json_object;
-use plana_pictures::file::save_png;
-use plana_platform::disk::path_text;
-use plana_render::Picture;
 
 const FAKE_AGENT: &str = env!("CARGO_BIN_EXE_plana_fake_acp_agent");
 
@@ -608,59 +605,22 @@ fn a_person_takes_back_a_message_that_did_not_go_out() {
     assert_eq!(last(&chat).text, "Stopped: the message was not sent");
 }
 
-fn save_picture(file: &Path, width: u32) {
-    let picture = Picture {
-        width,
-        height: 1,
-        rgba8: vec![255; width as usize * 4],
-    };
-    save_png(file, &picture, None).unwrap();
-}
-
 #[test]
-fn files_reach_the_agent_by_their_paths_and_pictures_as_what_they_show() {
-    let folder = tempfile::tempdir().unwrap();
-    let file = |name: &str| folder.path().join(name);
-    std::fs::write(file("기획서 1.md"), "# Plan").unwrap();
-    // What a file holds counts, not its name.
-    std::fs::write(file("broken.png"), "no picture").unwrap();
-    save_picture(&file("small.png"), 2);
-    save_picture(&file("too_wide.png"), 2001);
-    let names = [
-        "기획서 1.md",
-        "broken.png",
-        "small.png",
-        "too_wide.png",
-        "gone.png",
-    ];
+fn files_reach_the_agent_by_their_paths() {
+    let files = ["/art/기획서 1.md", "/art/rock.png"].map(PathBuf::from);
     let message = PersonMessage {
         text: "look".to_owned(),
-        files: names.map(file).to_vec(),
+        files: files.to_vec(),
     };
-    let line = |name: &str| format!("\n[Plana Editor] attached: {}\n", path_text(&file(name)));
-    let letters = std::fs::metadata(file("small.png"))
-        .unwrap()
-        .len()
-        .div_ceil(3)
-        * 4;
-    let picture = format!("[image/png of {letters} letters]");
-
-    for (options, picture) in [(&[][..], picture.as_str()), (&["--no-pictures"], "")] {
-        let mut chat = started(config(options));
-        chat.send(message.clone(), "[Plana Editor] game=a");
-        wait_until_idle(&mut chat);
-        let mut told = "Echo: [Plana Editor] game=a\n\nlook".to_owned();
-        for name in names {
-            told += &line(name);
-            if name == "small.png" {
-                told += picture;
-            }
-        }
-        assert_eq!(texts(&chat, EntryKind::Assistant), [told.as_str()]);
-        let mut entries = chat.entries().iter();
-        let sent = entries.find(|entry| entry.kind == EntryKind::User).unwrap();
-        assert_eq!((&sent.text, &sent.files), (&message.text, &message.files));
-    }
+    let mut chat = started(config(&[]));
+    chat.send(message.clone(), "[Plana Editor] game=a");
+    wait_until_idle(&mut chat);
+    let told = "Echo: [Plana Editor] game=a\n\nlook\n[Plana Editor] attached: /art/기획서 1.md\n\
+                [Plana Editor] attached: /art/rock.png";
+    assert_eq!(texts(&chat, EntryKind::Assistant), [told]);
+    let mut entries = chat.entries().iter();
+    let sent = entries.find(|entry| entry.kind == EntryKind::User).unwrap();
+    assert_eq!((&sent.text, &sent.files), (&message.text, &message.files));
 }
 
 #[test]

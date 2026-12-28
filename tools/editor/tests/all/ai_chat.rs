@@ -278,7 +278,7 @@ fn a_restart_continues_the_conversation_and_does_not_take_the_keyboard() {
     chat.say("after it");
     chat.wait_until(|chat| chat.has_reached("after it"));
     assert!(chat.has_reached("typed before it"));
-    assert!(chat.has_reached("attached: /art/rock.png\n\n[Plana Editor] attached: /art/plan.md"));
+    assert!(chat.has_reached("attached: /art/rock.png\n[Plana Editor] attached: /art/plan.md"));
     assert!(!chat.has_reached("typed elsewhere"));
 }
 
@@ -649,7 +649,7 @@ fn a_pasted_picture_goes_with_the_next_message_until_a_new_chat() {
     assert_eq!(chat.attached(), ["pasted_1.png"]);
     // Without a word.
     chat.0.submit();
-    chat.wait_until(|chat| chat.has_reached("[image/png of ") && chat.is_connected());
+    chat.wait_until(|chat| chat.has_reached("ai_chat/pasted/pasted_1.png") && chat.is_connected());
     assert_eq!(read_png(&file).unwrap().width, 2);
 
     chat.0.click("chat_new");

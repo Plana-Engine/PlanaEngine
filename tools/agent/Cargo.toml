@@ -20,8 +20,6 @@ http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
-# When its upkeep ends: `image`, which the cooker has.
-imagesize = { version = "0.15", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 log.workspace = true
 plana_asset.workspace = true
 plana_audio.workspace = true

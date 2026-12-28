@@ -190,7 +190,6 @@ struct Capabilities {
     resume_session: bool,
     system_prompt: bool,
     mcp_over_http: bool,
-    take_pictures: bool,
 }
 
 #[derive(Clone)]
@@ -331,11 +330,12 @@ impl ChatSession {
     ) {
         self.waiting.extend(messages.into_iter().map(|message| {
             let PersonMessage { text, files } = message.into();
-            let prompt = if is_agent_command(&text) {
+            let mut prompt = if is_agent_command(&text) {
                 text.clone()
             } else {
                 with_context(&text, context_header)
             };
+            prompt += &describe_files(&files);
             let from_person = true;
             Turn {
                 prompt,
@@ -792,8 +792,6 @@ impl ChatSession {
         }
         agent.is_answering = true;
         agent.conversation_is_empty = false;
-        let mut parts = vec![json_object! {"type": "text", "text": prompt}];
-        parts.extend(describe_files(&message.files, agent.can.take_pictures));
         self.answer_count += 1;
         self.transcript.fold_turn();
         if message.from_person {
@@ -810,7 +808,8 @@ impl ChatSession {
             self.transcript
                 .push_detailed(EntryKind::Status, text, detail);
         }
-        let params = json_object! {"prompt": parts};
+        let text = json_object! {"type": "text", "text": prompt};
+        let params = json_object! {"prompt": vec![text]};
         self.request_in_session("session/prompt", params, Request::Prompt);
     }
 
@@ -907,7 +906,6 @@ impl ChatSession {
             resume_session: !session["resume"].is_null(),
             system_prompt: session["systemPrompt"].is_object(),
             mcp_over_http: is_true(&offered["mcpCapabilities"]["http"]),
-            take_pictures: is_true(&offered["promptCapabilities"]["image"]),
         };
         let cannot_reach_game = !can.mcp_over_http && !self.config.mcp_servers.is_empty();
         let sign_in_methods = self.read_sign_in_methods(&result["authMethods"]);
@@ -961,8 +959,6 @@ impl ChatSession {
     fn apply_update(&mut self, update: &Json) {
         match update.str_or("sessionUpdate", "") {
             "agent_message_chunk" => self.transcript.add_agent_text(update),
-            // Its line with the path tells of a picture already.
-            "user_message_chunk" if update["content"].str_or("type", "") == "image" => {}
             "user_message_chunk" => {
                 let text = content_text(&update["content"]);
                 let begins_turn = !self.is_answering();
