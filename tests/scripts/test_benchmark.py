@@ -69,13 +69,19 @@ class BenchmarkTests(unittest.TestCase):
         self.assertNotIn("GPU memory reserved, MB", round_["numbers"])
 
     def test_a_comparison_shows_the_noise_and_the_largest_changes_first(self):
-        def round_of(frame_ms, **memory):
-            return {"numbers": {"frame p50, ms": frame_ms}, "passes": {"sky": 1.0}, "memory": memory}
+        def round_of(frame_ms, tick_ms, **memory):
+            numbers = {"frame p50, ms": frame_ms, "tick, ms": tick_ms, "instances": 3}
+            return {"numbers": numbers, "passes": {"sky": 1.0}, "memory": memory}
 
-        before = [round_of(4.0, depth=16.0, bloom=5.0, old=1.0), round_of(4.4, depth=16.0, bloom=5.0, old=1.0)]
-        after = [round_of(2.0, depth=8.0, bloom=5.0, new=2.0), round_of(2.2, depth=8.0, bloom=5.0, new=2.0)]
+        before = [
+            round_of(4.0, 0.1, depth=16.0, bloom=5.0, old=1.0),
+            round_of(4.4, 0.2, depth=16.0, bloom=5.0, old=1.0),
+        ]
+        after = [round_of(2.0, 0.2, depth=8.0, bloom=5.0, new=2.0), round_of(2.2, 0.1, depth=8.0, bloom=5.0, new=2.0)]
         expected = [
             "  frame p50, ms: 4.20 (4.00 to 4.40) -> 2.10 (2.00 to 2.20)  -50.0%",
+            "  tick, ms: 0.15 (0.10 to 0.20) -> 0.15 (0.10 to 0.20)  noise",
+            "  instances: 3.00 (3.00 to 3.00) -> 3.00 (3.00 to 3.00)  same",
             "GPU passes, ms: no change",
             "GPU memory, MB, largest changes:",
             "  depth: 16.0 (16.0 to 16.0) -> 8.0 (8.0 to 8.0)  -50.0%",
@@ -86,7 +92,7 @@ class BenchmarkTests(unittest.TestCase):
         # A commit from before perf_inspect told what the memory is for.
         for entry in before:
             entry["memory"] = {}
-        self.assertEqual(benchmark.describe_change(before, after), expected[:2])
+        self.assertEqual(benchmark.describe_change(before, after), expected[:4])
 
 
 if __name__ == "__main__":

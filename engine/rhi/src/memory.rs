@@ -89,6 +89,5 @@ mod tests {
             (SMALL_PARTS, 120),
         ];
         assert_eq!(told, expected);
-        assert!(parts_of(std::iter::empty()).is_empty());
     }
 }

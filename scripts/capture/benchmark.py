@@ -13,8 +13,8 @@ release build and fails where the average frame is too slow, on the CPU's clock 
 - <game>/<scene>: any scene of a game, such as showcase/water or showcase/explosion/night
 
 With --before it judges nothing but tells what this checkout changed since that commit: it builds the commit in the
-worktree benchmark_before, runs both in turns, and shows frame times, passes and GPU memory side by side. A change
-counts only when it is larger than the rounds of one side are apart.
+worktree benchmark_before, runs both in turns, and shows frame times, passes and GPU memory side by side. Where the
+rounds of both sides overlap, the change is noise.
 
 The numbers count only on the reference PC and only between equal builds, scenes and sizes.
 """
@@ -288,12 +288,17 @@ def describe_change(before_rounds, after_rounds):
         (before, *before_ends), (after, *after_ends) = (
             middle(rounds, group, name) for rounds in (before_rounds, after_rounds)
         )
-        percent = f"{(after / before - 1) * 100:+.1f}%" if before else "new" if after else "same"
+        if (before, before_ends) == (after, after_ends):
+            change = "same"
+        elif before_ends[0] <= after_ends[1] and after_ends[0] <= before_ends[1]:
+            change = "noise"
+        else:
+            change = f"{(after / before - 1) * 100:+.1f}%" if before else "new"
         sides = [
             f"{value:.{digits}f} ({least:.{digits}f} to {most:.{digits}f})"
             for value, (least, most) in ((before, before_ends), (after, after_ends))
         ]
-        return f"  {name}: {sides[0]} -> {sides[1]}  {percent}"
+        return f"  {name}: {sides[0]} -> {sides[1]}  {change}"
 
     def names_of(rounds, group):
         return {name for entry in rounds for name in entry[group]}
