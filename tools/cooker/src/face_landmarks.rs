@@ -9,6 +9,8 @@ pub struct FaceLandmarks {
     pub eye_height_m: f32,
     /// From the middle of the face to the middle of an eye.
     pub eye_side_m: f32,
+    pub eye_half_width_m: f32,
+    pub lower_lid_height_m: f32,
     pub nose_tip_height_m: f32,
     pub mouth_height_m: f32,
     pub chin_height_m: f32,
@@ -55,10 +57,11 @@ pub fn find_face_landmarks(points: &[FacePoint]) -> Option<FaceLandmarks> {
         points.filter(|point| point.blink_m.y < 0.5 * deepest_blink_m)
     };
     let open_m = highest(lid().map(|point| point.position_m.y))?;
-    let closed_m = lowest(lid().map(|point| point.position_m.y + point.blink_m.y))?;
-    let eye_height_m = f32::midpoint(open_m, closed_m);
+    let lower_lid_height_m = lowest(lid().map(|point| point.position_m.y + point.blink_m.y))?;
+    let eye_height_m = f32::midpoint(open_m, lower_lid_height_m);
     let from_middle = || lid().map(|point| point.position_m.x).filter(|&x| x > 0.0);
-    let eye_side_m = f32::midpoint(lowest(from_middle())?, highest(from_middle())?);
+    let (inner_m, outer_m) = (lowest(from_middle())?, highest(from_middle())?);
+    let eye_side_m = f32::midpoint(inner_m, outer_m);
 
     // Nothing of the neck and of a body in the same material.
     let middle: Vec<&FacePoint> = points
@@ -93,6 +96,8 @@ pub fn find_face_landmarks(points: &[FacePoint]) -> Option<FaceLandmarks> {
     Some(FaceLandmarks {
         eye_height_m,
         eye_side_m,
+        eye_half_width_m: (outer_m - inner_m) / 2.0,
+        lower_lid_height_m,
         nose_tip_height_m: nose.position_m.y,
         mouth_height_m,
         chin_height_m: highest(chin.map(|point| point.position_m.y))?,
