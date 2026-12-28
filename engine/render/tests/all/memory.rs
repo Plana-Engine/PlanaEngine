@@ -22,7 +22,7 @@ fn draw(renderer: &mut Renderer, assets: &AssetManager, scene: &RenderScene) -> 
     }
     assert_no_complaints();
     let picture = renderer.read_picture().unwrap();
-    (picture, renderer.gpu().used_bytes().unwrap())
+    (picture, renderer.gpu().memory().unwrap().used_bytes)
 }
 
 #[test]
