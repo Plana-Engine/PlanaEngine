@@ -8,15 +8,6 @@ publish.workspace = true
 [lib]
 crate-type = ["rlib", "dylib"]
 
-# The program that players get, in one file. While the game is made, `plana --game showcase` opens its library.
-[[bin]]
-name = "plana_showcase"
-path = "src/main.rs"
-required-features = ["shipping"]
-
-[features]
-shipping = ["dep:plana_launch"]
-
 [dependencies]
 log.workspace = true
 plana_anim.workspace = true
@@ -24,7 +15,6 @@ plana_asset.workspace = true
 plana_core.workspace = true
 plana_dylib.workspace = true
 plana_gameplay.workspace = true
-plana_launch = { workspace = true, optional = true }
 plana_physics.workspace = true
 plana_world.workspace = true
 

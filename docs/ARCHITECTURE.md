@@ -501,8 +501,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
   중계가 창 없이 따로 띄운 엔진은 세션이 끝나거나 정한 시간(Editor Preferences) 동안 도구 호출이 없으면 중계가 끕니다: MCP에는 에이전트의 작업이 끝났다는 신호가 없습니다.
   첫 메시지는 실행마다 만든 토큰이고, RPC의 파일 경로는 VFS 논리 경로만 받습니다(막는 대상은 웹 페이지와 다른 OS 계정).
 - **입력 포커스**: 사람의 입력은 뷰포트에 포커스가 있을 때만, 에이전트와 테스트의 입력은 언제나 게임에 갑니다.
-- **실행 파일**: 만드는 동안에는 프로그램 `plana` 하나가 `--game <이름>`으로 게임의 라이브러리를 열고, 플레이어는 게임마다 있는 파일 하나짜리 프로그램(`games/<이름>/src/main.rs`)을 받습니다.
-  엔진 밖의 게임만 `plana_player`와 라이브러리 파일들로 이루어진 패키지가 됩니다.
+- **실행 파일**: 만드는 동안에는 프로그램 `plana` 하나가 `--game <이름>`으로 게임의 라이브러리를 열고, 플레이어는 `plana --package`가 만든 패키지를 받습니다: `plana_player`에 게임의 이름을 붙인 프로그램, 엔진과 게임의 라이브러리, `Data/`.
+  저장소 안의 게임이면 엔진과 게임을 지금 소스로 release 빌드해 넣습니다.
   플레이어의 프로그램은 `plana_launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
 - **엔진 밖의 게임**: 엔진을 설치해 쓰는 사람의 게임은 아무 데나 있는 폴더이고, `--game`에 그 경로를 줍니다(이름만 주면 `games/`의 게임).
   엔진 업데이트는 그 폴더를 건드리지 않습니다.
@@ -643,8 +643,8 @@ crate는 의존성을 끊어야 하거나 코드가 충분히 클 때만 만들�
 | 빌드 후 Editor (Windows) | `run_plana.bat`, 게임은 `run_plana.bat <이름>` |
 | 게임 플레이하기 | `cargo build` 뒤 `target/debug/plana --game <이름>` |
 | 게임을 Editor로 열기 | `target/debug/plana --game <이름> --editor` |
-| 새 게임 | 저장소 안: `scripts/dev/new_game.py <이름>`, 엔진 밖: `plana --new-game <폴더>` |
-| 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
+| 새 게임 | `plana --new-game <폴더>` (저장소 안은 `games/<이름>`) |
+| 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `plana --game <이름> --package <폴더>` (저장소에서는 `cargo-about` 필요) |
 | 게임 JSON과 로컬 전용 씬 검사 | `plana --game <이름> --content-check` (틀린 파일이 있으면 종료 코드 1, AI는 `content_check`) |
 | PR 전 검사 | `scripts/check/pre_pr_check.py` |
 | 게임 하나의 테스트 | `cargo test -p <게임>` |

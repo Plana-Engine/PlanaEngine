@@ -37,7 +37,7 @@ Rust나 Visual Studio를 따로 설치하지 않아도 됩니다.
    `--editor`를 빼면 바로 플레이합니다.
    첫 실행에서는 에셋을 굽느라 몇 초 걸립니다.
    옵션은 `plana --help`에 있습니다.
-7. 새 게임은 `python scripts/dev/new_game.py <이름>`으로 시작합니다.
+7. 새 게임은 `target\debug\plana --new-game games\<이름>`으로 시작합니다.
 
 테스트는 `cargo test --workspace`로 돌립니다.
 

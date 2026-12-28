@@ -196,6 +196,23 @@ pub fn outside_build(game: &Path, profile: OutsideProfile) -> Result<Command> {
     Ok(cargo)
 }
 
+/// The cargo command that builds the engine and all its games in their checkout, as they are released.
+pub fn release_build(checkout: &Path) -> Command {
+    if cfg!(windows) {
+        let programs = checkout.join("target/release");
+        let names = [
+            format!("plana{EXE_SUFFIX}"),
+            library_file_name(ENGINE_DYLIB),
+        ];
+        EngineFiles::of(names.map(|name| programs.join(name))).make_room();
+    }
+    let mut cargo = Command::new("cargo");
+    cargo.current_dir(checkout);
+    cargo.args(["build", "--color", "never", "--locked", "--release"]);
+    without_cargo_run(&mut cargo);
+    cargo
+}
+
 /// Takes out what a `cargo run` that started this program set for it.
 fn without_cargo_run(cargo: &mut Command) {
     for (name, _) in std::env::vars_os() {

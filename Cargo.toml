@@ -128,7 +128,7 @@ windows = { version = "0.62", features = [
 overflow-checks = true
 debug = "line-tables-only"
 
-# What players get.
+# The launcher and the installer.
 [profile.shipping]
 inherits = "release"
 lto = "thin"
