@@ -1,17 +1,13 @@
 use std::f32::consts::FRAC_PI_2;
 
 use plana_anim::clip_channels::{KeySegment, clip_time_sec};
-use plana_anim::graph::AnimationGraph;
 use plana_anim::locomotion_pose::{air_pose, land_pose_weight, step_pose_back};
-use plana_anim::motion::Trajectory;
 use plana_anim::pose::JointTransform;
 use plana_anim::pose_adjustment::blend_upper_body_layer;
 use plana_anim::sampling::sample_clip;
 use plana_asset::animation::AnimationClip;
 use plana_asset::format::{AnimationChannelRecord, Interpolation, TargetProperty};
-use plana_core::json::Json;
-use plana_core::json_library::JsonDocument;
-use plana_core::math::{Quat, Vec3, yaw_forward_xz};
+use plana_core::math::{Quat, Vec3};
 
 use crate::{assert_near, skeleton};
 
@@ -45,52 +41,6 @@ fn the_landing_clip_plays_at_full_weight_and_fades_out_over_its_end() {
     assert_near(weight(0.9).unwrap(), 0.5, 1e-5);
     assert_eq!(weight(1.0), None);
     assert_eq!(weight(1.5), None);
-}
-
-fn straight_path() -> Trajectory {
-    let forward = yaw_forward_xz(0.0);
-    let mut path = Trajectory::default();
-    path.future.positions_m = [1.0, 2.0, 3.0].map(|ahead_m| forward * ahead_m);
-    path.future.directions = [forward; 3];
-    path
-}
-
-fn with_last_step(yaw_deg: f32, length_m: f32) -> Trajectory {
-    let mut path = straight_path();
-    let positions_m = &mut path.future.positions_m;
-    positions_m[2] = positions_m[1] + yaw_forward_xz(yaw_deg.to_radians()) * length_m;
-    path
-}
-
-#[test]
-fn a_path_turns_once_its_last_step_or_a_predicted_facing_leaves_the_facing_by_the_angle() {
-    assert!(!straight_path().turns(90.0));
-    assert!(straight_path().turns(0.0));
-    assert!(with_last_step(70.0, 2.0).turns(60.0));
-    assert!(!with_last_step(70.0, 2.0).turns(80.0));
-    assert!(with_last_step(-100.0, 0.5).turns(90.0));
-
-    let mut path = with_last_step(0.0, 0.0);
-    assert!(!path.turns(90.0));
-    assert!(path.turns(0.0));
-    path.future.directions[2] = yaw_forward_xz(70.0_f32.to_radians()) * 2.0;
-    assert!(path.turns(60.0));
-    assert!(!path.turns(80.0));
-}
-
-#[test]
-fn a_graph_marks_its_turn_clips_by_name() {
-    let turn_clips = |matching: &str| {
-        let text = format!(r#"{{"MotionMatching": {{{matching}}}}}"#);
-        let json = Json::parse(text.as_bytes()).unwrap();
-        let graph = AnimationGraph::parse(&json, "test.json").unwrap();
-        let clips = graph.motion_matching.clips.iter();
-        clips.map(|clip| clip.turns).collect::<Vec<_>>()
-    };
-    let clips = r#""Clips": ["walk", "pivot", "run", "pivot_run"]"#;
-    let named = format!(r#"{clips}, "TurnClips": ["pivot_run", "pivot"]"#);
-    assert_eq!(turn_clips(&named), [false, true, false, true]);
-    assert_eq!(turn_clips(clips), [false; 4]);
 }
 
 /// The x of a joint that a clip moves through these keys.

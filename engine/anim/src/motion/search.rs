@@ -6,7 +6,7 @@ use plana_core::reflect::Reflect;
 use super::database::{Activity, DatabaseFrame, MotionDatabase, Track, normalized};
 use super::root::MotionRoot;
 use super::trajectory::Trajectory;
-use super::{FEATURE_COUNT, Features, feature};
+use super::{FEATURE_COUNT, Features, MotionClip, Situation, feature};
 
 /// The pose on screen, for a search without a clip that plays.
 #[derive(Clone, Copy, Debug)]
@@ -58,8 +58,8 @@ pub struct Arrival {
 }
 
 /// What a frame should be like besides its pose and its way.
-#[derive(Clone, Debug, Default)]
-pub struct GaitQuery {
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GaitQuery<'a> {
     pub running: Option<bool>,
     pub mismatch_cost: f32,
     pub run_speed_mps: f32,
@@ -69,21 +69,15 @@ pub struct GaitQuery {
     pub activity_mismatch_cost: f32,
     pub goal: Option<Goal>,
     pub arrival: ArrivalRules,
-    /// One for each source clip, or empty.
-    pub sources: Vec<SourceRule>,
+    /// Those of the database, or none to search all of it alike.
+    pub clips: &'a [MotionClip],
+    pub situation: Situation,
+    pub aims: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SourceRule {
-    /// Added to the cost of its frames.
-    pub cost: f32,
-    /// The search passes it by.
-    pub is_left_out: bool,
-}
-
-impl GaitQuery {
-    fn rule_of(&self, source: usize) -> SourceRule {
-        self.sources.get(source).copied().unwrap_or_default()
+impl GaitQuery<'_> {
+    pub fn plays(&self, clip: usize) -> bool {
+        (self.clips.get(clip)).is_none_or(|clip| clip.plays_in(self.situation, self.aims))
     }
 }
 
@@ -237,7 +231,7 @@ impl MotionDatabase {
     }
 
     fn clip_choice_cost(&self, frame: &DatabaseFrame, gait: &GaitQuery) -> f32 {
-        let own_cost = gait.rule_of(frame.clip).cost;
+        let own_cost = gait.clips.get(frame.clip).map_or(0.0, |clip| clip.cost);
         let Some(goal) = &gait.goal else {
             return own_cost;
         };
@@ -293,17 +287,10 @@ impl MotionDatabase {
         gait: &GaitQuery,
     ) -> Option<SearchResult> {
         const TIE_COST_RATIO: f32 = 1.0e-4;
-        let is_left_out = |frame: &DatabaseFrame| {
-            exclusion.is_some_and(|left_out| {
-                left_out.clip == frame.clip
-                    && (frame.time_sec - left_out.time_sec).abs() <= left_out.window_sec
-            }) || (gait.min_remaining_sec > 0.0 && frame.remaining_sec < gait.min_remaining_sec)
-                || gait.rule_of(frame.clip).is_left_out
-        };
         let mut best = None;
         let mut wins_below = f32::INFINITY;
         for (index, (frame, row)) in self.frames.iter().zip(&self.features).enumerate() {
-            if is_left_out(frame) {
+            if !gait.plays(frame.clip) || is_left_out(frame, exclusion, gait) {
                 continue;
             }
             let mut cost = distance_from(gait_cost(frame, gait), query, row, wins_below);
@@ -317,6 +304,40 @@ impl MotionDatabase {
         }
         best
     }
+
+    /// The best frame of each clip, also of those that the situation leaves out, the cheapest first.
+    pub fn best_of_each_clip(
+        &self,
+        query: &Features,
+        exclusion: Option<SearchExclusion>,
+        gait: &GaitQuery,
+    ) -> Vec<SearchResult> {
+        let mut best: Vec<Option<SearchResult>> = vec![None; self.roots.len()];
+        for (index, frame) in self.frames.iter().enumerate() {
+            if is_left_out(frame, exclusion, gait) {
+                continue;
+            }
+            let cost = self.frame_cost(query, index, gait);
+            let best = &mut best[frame.clip];
+            if best.is_none_or(|best| cost < best.cost) {
+                *best = Some(SearchResult { frame: index, cost });
+            }
+        }
+        let mut best: Vec<_> = best.into_iter().flatten().collect();
+        best.sort_by(|a, b| a.cost.total_cmp(&b.cost));
+        best
+    }
+}
+
+fn is_left_out(
+    frame: &DatabaseFrame,
+    exclusion: Option<SearchExclusion>,
+    gait: &GaitQuery,
+) -> bool {
+    exclusion.is_some_and(|left_out| {
+        left_out.clip == frame.clip
+            && (frame.time_sec - left_out.time_sec).abs() <= left_out.window_sec
+    }) || (gait.min_remaining_sec > 0.0 && frame.remaining_sec < gait.min_remaining_sec)
 }
 
 /// `start` and the squared distance, or something above `stop_at` once it gets there.

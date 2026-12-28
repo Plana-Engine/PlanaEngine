@@ -461,6 +461,31 @@ CONTENT_FILES = re.compile(
 OTHER_CONTENT_FILES = ("styles.json", "default_styles.json", "plana_project.json", INPUT_BINDINGS_NAME)
 
 
+SITUATIONS = ["Stand", "Start", "Go", "Turn", "TurnBack", "Stop"]
+TURN_SITUATIONS = ["Start", "Turn", "TurnBack"]
+
+
+def group_clips_by_situation(graph: dict) -> None:
+    """Each clip of motion matching names the situations it plays in; one that names none plays in all of them."""
+    matching = graph.get("MotionMatching", {})
+    matching.pop("Variants", None)
+    matching.pop("TurnClipMinDeg", None)
+    aims, turns = matching.pop("AimClips", []), matching.pop("TurnClips", [])
+    costs = matching.pop("ClipCosts", {})
+    if not isinstance(matching.get("Clips"), list):
+        return
+    clips = {}
+    for path in matching["Clips"]:
+        situations = TURN_SITUATIONS if path in turns else SITUATIONS if path in aims else []
+        clip = {"AimSituations": situations} if situations else {}
+        if situations and path not in aims:
+            clip["Situations"] = situations
+        if costs.get(path):
+            clip["Cost"] = costs[path]
+        clips[path] = clip
+    matching["Clips"] = clips
+
+
 def is_content_file(path: Path) -> bool:
     """A file whose keys are field names; not a string table, and no file of another program."""
     return (
@@ -482,6 +507,8 @@ def migrate(path: Path, backup_directory: Path) -> bool:
             step(scene)
     elif path.name.endswith(SIDECAR_SUFFIX):
         migrate_cook_sidecar(scene)
+    elif path.name.endswith(".animgraph.json"):
+        group_clips_by_situation(scene)
     scene = name_files_with_extension(scene, contents_of(path))
     if json.dumps(scene, sort_keys=True) == before:
         return False
