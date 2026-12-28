@@ -158,10 +158,10 @@ pub(super) fn read_picked_agent(file: &Path) -> Option<String> {
             }
         })
         .ok()?;
-    picked["Agent"].as_str().map(str::to_owned)
+    picked["agent"].as_str().map(str::to_owned)
 }
 pub(super) fn write_picked_agent(file: &Path, id: &str) {
-    let json = json_object! { "Agent": id };
+    let json = json_object! { "agent": id };
     if let Err(error) = write_file_atomic(file, json.to_canonical_text().as_bytes()) {
         warn!("Other engines do not learn which AI was picked: {error}");
     }

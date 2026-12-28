@@ -468,7 +468,7 @@ fn an_agent_that_is_picked_from_the_list_is_downloaded_without_another_question(
     let internet = FakeInternet::default();
     internet.has_program.store(true, Ordering::Relaxed);
     let mut missing = downloaded_agent();
-    missing.set("Id", "codex");
+    missing.set("id", "codex");
     let first = agent("claude", "First Agent", &[FAKE_AGENT]);
     let mut chat = ChatYard::with(vec![first, missing], |_, options| {
         options.agent_source = Arc::new(internet);

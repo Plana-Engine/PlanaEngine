@@ -354,8 +354,8 @@ fn a_tooltip_is_as_wide_as_its_text_and_not_as_its_button() {
     let tip = editor.0.entity("play_tip");
     let mut show = |max_width: &str| {
         let node = format!(
-            r#"{{"Node": {{"Width": "auto", "Height": "auto", "MaxWidth": "{max_width}"}},
-                "Text": {{"Key": "A tooltip with many more words than its button has room for", "Style": "body"}}}}"#
+            r#"{{"Node": {{"width": "auto", "height": "auto", "max_width": "{max_width}"}},
+                "Text": {{"key": "A tooltip with many more words than its button has room for", "style": "body"}}}}"#
         );
         editor.0.set(tip, &node);
         editor.point(ON_PLAY);
