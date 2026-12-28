@@ -2,7 +2,7 @@ use plana_core::asset_path::{MaterialPath, MeshPath};
 use plana_core::logging;
 use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition};
 use plana_render::scene::{BuiltinMesh, LocalLight, ObjectShape, RenderScene, ShadingOverride};
-use plana_render_extract::{Fog, PostProcess, PostProcessVolume, Toon};
+use plana_render_extract::{Fog, FrameRequest, PostProcess, PostProcessVolume, Toon};
 use plana_water::components::Sea;
 use plana_world::components::{
     ChildOf, Environment, Exposure, LightFlicker, MaterialOverride, Mesh, PointLight, RectLight,
@@ -252,4 +252,22 @@ fn a_scene_without_a_toon_component_has_the_default_look_of_the_renderer() {
     let (mut stage, _) = Stage::with_camera();
     stage.tick();
     assert_eq!(stage.draw().toon, Toon::default().to_settings());
+}
+
+#[test]
+fn a_picture_gets_the_steps_of_the_water_since_the_one_before() {
+    let (mut stage, _) = Stage::with_camera();
+    let ticks_of = |scene: &RenderScene| -> Vec<u64> {
+        scene.water_steps.iter().map(|step| step.tick).collect()
+    };
+    stage.tick();
+    assert_eq!(ticks_of(&stage.draw()), [1]);
+    for _ in 0..40 {
+        stage.tick();
+    }
+    let since_then: Vec<u64> = (2..=41).collect();
+    let beside_the_game = FrameRequest::default();
+    assert_eq!(ticks_of(&stage.draw_with(1.0, beside_the_game)), since_then);
+    assert_eq!(ticks_of(&stage.draw()), since_then);
+    assert_eq!(stage.draw().water_steps, []);
 }

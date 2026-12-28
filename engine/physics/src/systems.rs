@@ -146,9 +146,9 @@ fn sync_from_world<'w>(
     };
     physics.simulation.announce_ragdolls(&mut fallen);
     if time.delta_sec > 0.0 {
-        let asked = recovers.take().into_iter();
-        let asked = asked.filter_map(|recover| entities.resolve(&recover.target));
-        physics.recover_ragdolls(asked.collect(), entities, &mut fallen);
+        let requested = recovers.take().into_iter();
+        let requested = requested.filter_map(|recover| entities.resolve(&recover.target));
+        physics.recover_ragdolls(requested.collect(), entities, &mut fallen);
     }
     let (simulation, layers, mut shapes) = physics.parts();
     let ragdolls = &characters.ragdolls;

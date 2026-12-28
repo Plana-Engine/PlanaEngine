@@ -104,3 +104,37 @@ fn facing_before_accelerating_turns_a_start_behind_the_character_into_a_pivot() 
     );
     assert!(step(AHEAD * 1.25, behind, &limits).y < 1.25);
 }
+
+#[test]
+fn scaled_limits_move_the_same_way_in_another_time_and_size() {
+    const TIME: f32 = 1.25;
+    const LENGTH: f32 = 1.6;
+    let speed = 1.0 / (TIME * LENGTH);
+    let (start, desired) = (AHEAD * 2.0, Vec2::new(3.0, 1.0));
+    for full_speed_sec in [0.0, 0.9] {
+        let limits = GroundMoveLimits {
+            full_speed_sec,
+            ..WALKER
+        };
+        let expected = step(start, desired, &limits) * speed;
+        let scaled = limits.scaled(TIME, LENGTH);
+        let shown = step_ground_velocity(
+            start * speed,
+            desired * speed,
+            AHEAD,
+            true,
+            &scaled,
+            TICK_SEC * TIME,
+        );
+        assert_near(shown.x, expected.x, 1e-5);
+        assert_near(shown.y, expected.y, 1e-5);
+        let turn_rad = |limits: &GroundMoveLimits, sec| {
+            facing_turn_step_rad(2.0, limits.turn_rate_rad_per_sec, sec)
+        };
+        assert_near(
+            turn_rad(&scaled, TICK_SEC * TIME),
+            turn_rad(&limits, TICK_SEC),
+            1e-5,
+        );
+    }
+}

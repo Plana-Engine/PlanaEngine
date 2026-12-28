@@ -11,10 +11,11 @@ use plana_asset::humanoid::BoneId;
 use plana_core::angle::Radians;
 use plana_core::input::KeyCode;
 use plana_core::json_object;
-use plana_core::math::{Vec2, Vec4, WorldPosition, yaw_rad_of};
-use plana_physics::character::CharacterMoveInput;
+use plana_core::math::{Vec2, Vec3, Vec4, WorldPosition, yaw_rad_of};
+use plana_physics::character::{CharacterController, CharacterMoveInput};
 use plana_playtest::Held;
 use plana_render_extract::{FrameRequest, RenderExtractor};
+use plana_world::components::Transform;
 use plana_world::debug_draw::DebugDraw;
 
 use crate::session::Session;
@@ -48,6 +49,37 @@ fn a_teleported_motion_matching_player_stands_on_its_capsule() {
     start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M - 10.0], 0.0);
     let off = session.bone(BoneId::Hips).offset_from(session.at());
     assert!(off.x.hypot(off.z) < 0.15, "{off:?}");
+}
+
+#[test]
+fn a_motion_matching_player_of_any_size_moves_as_fast_as_its_game_asks() {
+    for (size, walk_mps, sprint_mps) in [(1.0, 2.0, 6.0), (0.6, 1.25, 3.7), (1.5, 1.6, 5.0)] {
+        let mut session = follow_session();
+        let player = session.player;
+        let world = session.world_and_edits().0;
+        let character = world.get_mut::<CharacterController>(player).unwrap();
+        character.walk_speed_mps = walk_mps;
+        character.sprint_speed_mps = sprint_mps;
+        world.get_mut::<Transform>(player).unwrap().edit(|place| {
+            place.scale = Vec3::splat(size);
+        });
+        for (keys, asked_mps) in [(&[][..], walk_mps), (&[KeyCode::LeftShift][..], sprint_mps)] {
+            start_at(&mut session, [LANE_X_M, 0.05, LANE_START_Z_M], 0.0);
+            let held = Held {
+                keys,
+                ..Held::FORWARD
+            };
+            session.hold(120, held);
+            let before = session.at();
+            session.hold(60, held);
+            let went = session.at().offset_from(before);
+            let speed_mps = went.x.hypot(went.z) as f32;
+            assert!(
+                (speed_mps / asked_mps - 1.0).abs() < 0.05,
+                "size {size}: {speed_mps} of {asked_mps} m/s"
+            );
+        }
+    }
 }
 
 #[test]

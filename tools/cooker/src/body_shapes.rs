@@ -4,8 +4,9 @@
 use std::collections::HashSet;
 
 use crate::capsule_fit::{Capsule, CapsuleNumbers, SurfacePoint, fit_capsule};
-use crate::format::{SkinnedVertex, StaticVertex};
+use crate::format::SkinnedVertex;
 use crate::humanoid::{Avatar, BodyShape, BoneId};
+use crate::mesh::RawVertex;
 use plana_asset::skeleton::Skeleton;
 use plana_asset::spring_bones::SpringBoneSet;
 use plana_core::math::{Mat4, Vec3};
@@ -23,7 +24,7 @@ pub struct BodyPoint {
 
 /// Leaves out the vertices around which nothing is drawn.
 pub fn append_body_points(
-    vertices: &[StaticVertex],
+    vertices: &[RawVertex],
     skin_vertices: &[SkinnedVertex],
     indices: &[u32],
     drawn_shares: &[f32],

@@ -282,3 +282,22 @@ fn a_cut_off_image_is_an_error() {
         );
     }
 }
+
+#[test]
+fn a_mip_of_a_normal_map_holds_whole_normals() {
+    // Leans 60 degrees to the left and to the right by turns, so that their average is half as long as a normal.
+    let to_byte = |part: f32| ((part * 0.5 + 0.5) * 255.0).round() as u8;
+    let lean = 60_f32.to_radians();
+    let texel = |side: f32| [to_byte(side * lean.sin()), 128, to_byte(lean.cos()), 255];
+    let image = DecodedImage {
+        width: 4,
+        height: 4,
+        pixels: Pixels::Rgba8([texel(-1.0), texel(1.0)].concat().repeat(8)),
+    };
+    let semantic = TextureSemantic::NormalMapLinear;
+    let texture = cook_decoded_texture(&image, semantic, Uuid::NIL, true, false).unwrap();
+    let texture = Texture::read("", &texture.cooked.bytes).unwrap();
+    for (part, expected) in texture.mips[1].pixels.iter().zip([128, 128, 255]) {
+        assert!(part.abs_diff(expected) <= 2, "{part} is not {expected}");
+    }
+}

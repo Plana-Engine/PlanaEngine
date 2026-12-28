@@ -4,40 +4,32 @@ use std::f32::consts::FRAC_PI_2;
 
 use plana_core::angle::Degrees;
 use plana_core::math::{Vec3, wrap_signed_rad};
+use plana_core::reflect::Reflect;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Reflect)]
 pub struct TurnAroundDescription {
     pub clips: Vec<String>,
     pub run_clips: Vec<String>,
+    #[field(default = 2.6)]
     pub run_speed_mps: f32,
+    #[field(default = 0.5, at_least = 0.05)]
     pub duration_sec: f32,
+    #[field(default = 0.8, at_least = 0.0)]
     pub min_speed_mps: f32,
+    #[field(default = Degrees(130.0), at_least = 1.0)]
     pub min_angle_deg: Degrees,
+    #[field(default = 0.1, at_least = 0.0)]
     pub blend_half_life_sec: f32,
+    #[field(default = 0.3, at_least = 0.01)]
     pub entry_window_sec: f32,
+    #[field(default = Degrees(40.0), at_least = 1.0)]
     pub cancel_angle_deg: Degrees,
+    #[field(default = 0.7, at_least = 0.01)]
     pub contact_speed_mps: f32,
+    #[field(default = 0.07, at_least = 0.001)]
     pub contact_height_m: f32,
+    #[field(default = 0.25, at_least = 0.01)]
     pub stride_return_sec: f32,
-}
-
-impl Default for TurnAroundDescription {
-    fn default() -> Self {
-        Self {
-            clips: Vec::new(),
-            run_clips: Vec::new(),
-            run_speed_mps: 2.6,
-            duration_sec: 0.5,
-            min_speed_mps: 0.8,
-            min_angle_deg: Degrees(130.0),
-            blend_half_life_sec: 0.1,
-            entry_window_sec: 0.3,
-            cancel_angle_deg: Degrees(40.0),
-            contact_speed_mps: 0.7,
-            contact_height_m: 0.07,
-            stride_return_sec: 0.25,
-        }
-    }
 }
 
 impl TurnAroundDescription {

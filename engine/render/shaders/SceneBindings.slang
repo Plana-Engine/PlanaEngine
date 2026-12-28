@@ -37,6 +37,9 @@ public struct TableTexture {
     public float CalculateLevelOfDetail(float2 Uv) {
         return Table.Textures[NonUniformResourceIndex(Index)].CalculateLevelOfDetail(Table.MaterialSampler, Uv);
     }
+    public float4 Load(uint2 Texel) {
+        return Table.Textures[NonUniformResourceIndex(Index)].Load(int3(int2(Texel), 0));
+    }
     public void GetDimensions(out float Width, out float Height) {
         Table.Textures[NonUniformResourceIndex(Index)].GetDimensions(Width, Height);
     }
@@ -128,7 +131,7 @@ public struct LightingBindings {
 
 public struct RayBindings {
     public RaytracingAccelerationStructure Tlas;
-    public StructuredBuffer<uint> Vertices;
+    public StructuredBuffer<GpuMeshVertex> Vertices;
     public StructuredBuffer<uint> Indices;
 };
 [[vk::binding(0, 4)]] public ParameterBlock<RayBindings> Rays;

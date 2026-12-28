@@ -5,12 +5,11 @@ use crate::body_shapes::append_body_points;
 use crate::face_landmarks::{FaceLandmarks, FacePoint, count_moved_points, find_face_landmarks};
 use crate::files::cooked_mesh_key;
 use crate::format::{
-    AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, SkinnedVertex,
-    StaticVertex, vertex_flag,
+    AssetKind, ExtraVertex, MAX_MORPH_TARGETS, MeshEmission, MorphDelta, SkinnedVertex, vertex_flag,
 };
 use crate::gltf::{Accessor, Attributes, Gltf, Mesh, Number, Primitive};
 use crate::gltf_cook::{GltfCookJob, SkinBinding};
-use crate::mesh::{RawMesh, Submesh, compute_smoothed_outline_normals, cook_mesh_data};
+use crate::mesh::{RawMesh, RawVertex, Submesh, compute_smoothed_outline_normals, cook_mesh_data};
 use crate::srgb;
 use crate::texel_positions::UvVertex;
 use crate::texture::{DecodedImage, Pixels};
@@ -174,7 +173,7 @@ fn triangles(indices: &[u32], vertex_count: usize) -> impl Iterator<Item = [usiz
 }
 
 /// Each vertex gets the sum of its triangles' normals, so larger triangles count more.
-fn generate_normals(vertices: &mut [StaticVertex], indices: &[u32]) {
+fn generate_normals(vertices: &mut [RawVertex], indices: &[u32]) {
     let mut sums = vec![Vec3::ZERO; vertices.len()];
     for corners in triangles(indices, vertices.len()) {
         let [origin, second, third] = corners.map(|corner| Vec3::from(vertices[corner].position));
@@ -214,8 +213,8 @@ fn read_vertices(
     primitive: &Primitive,
     vertex_count: usize,
     indices: &[u32],
-) -> (Vec<StaticVertex>, bool) {
-    let mut vertices = vec![StaticVertex::default(); vertex_count];
+) -> (Vec<RawVertex>, bool) {
+    let mut vertices = vec![RawVertex::default(); vertex_count];
     let attributes = &primitive.attributes;
     visit_attribute(gltf, attributes, "POSITION", vertex_count, |i, value| {
         vertices[i].position = value;
@@ -258,7 +257,7 @@ fn read_extra_vertices(
 }
 
 /// Stores where each vertex lies on its iris: (0, 0) is the middle, 1 the rim, +X the character's right and +Y up.
-fn measure_irises(vertices: &[StaticVertex], indices: &[u32], out: &mut [ExtraVertex]) {
+fn measure_irises(vertices: &[RawVertex], indices: &[u32], out: &mut [ExtraVertex]) {
     let on_front = |index: u32| {
         let [x, y, _] = vertices[index as usize].position;
         Vec2::new(x, y)
@@ -367,7 +366,7 @@ fn pack_morph_deltas(morphs: &[PrimitiveMorph], target_count: usize) -> Vec<Morp
 fn move_to_model_space(
     joint_to_model: &[Mat4],
     skin_vertices: &[SkinnedVertex],
-    vertices: &mut [StaticVertex],
+    vertices: &mut [RawVertex],
     target_major_deltas: &mut [MorphDelta],
 ) {
     let vertex_count = vertices.len();
@@ -506,6 +505,12 @@ impl GltfCookJob<'_> {
                 continue;
             };
             let cooked = cook_mesh_data(&mesh, Uuid::from_name(&key))?;
+            if !self.garments.is_empty() {
+                let mesh = plana_asset::mesh::Mesh::read(&key, &cooked.bytes)?;
+                for (material, garment) in &mut self.garments {
+                    garment.append(&mesh, material);
+                }
+            }
             self.save(&key, AssetKind::Mesh, &cooked)?;
             self.summary.meshes += 1;
         }
@@ -723,7 +728,7 @@ impl GltfCookJob<'_> {
     fn add_emission(
         &self,
         primitive: &Primitive,
-        vertices: &[StaticVertex],
+        vertices: &[RawVertex],
         indices: &[u32],
         sum: &mut EmissionSum,
     ) -> Result<()> {
@@ -778,7 +783,7 @@ impl GltfCookJob<'_> {
     fn drawn_shares(
         &self,
         primitive: &Primitive,
-        vertices: &[StaticVertex],
+        vertices: &[RawVertex],
         indices: &[u32],
     ) -> Result<Vec<f32>> {
         let all = || vec![1.0; indices.len() / 3];

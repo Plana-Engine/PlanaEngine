@@ -1,11 +1,14 @@
 use std::fs;
+use std::mem::offset_of;
 
+use plana_asset::format::{ContainerHeader, SCHEMA_VERSION};
 use plana_asset::mesh::Mesh;
 use plana_asset::water_flow::{WaterFlowMap, WaterFlowSample};
 use plana_cooker::water_flow::{
     WaterFlowDescription, bake_water_flow, cook_water_flow_file, parse_description,
 };
 use plana_cooker::water_simulation::WaterSource;
+use plana_cooker::water_surface::spread_foam;
 use plana_core::math::{Vec2, Vec3};
 
 use crate::{ContentFolder, assert_near, quad, run_cooker, triangles_model};
@@ -104,7 +107,12 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
         [] as [plana_asset::format::StaticVertex; 0]
     );
     assert_eq!(surface.extra_vertices.len(), surface.vertices.len());
-    assert!(surface.vertices.iter().all(|vertex| vertex.normal[1] > 0.0));
+    assert!(
+        surface
+            .vertices
+            .iter()
+            .all(|vertex| vertex.normal.direction().y > 0.0)
+    );
     // No corner runs up the channel faster than an eddy.
     assert!(
         surface
@@ -128,6 +136,12 @@ fn a_water_file_is_baked_over_a_cooked_terrain_model() {
     let surface_file = surface_entry["CookedPath"].as_str().unwrap();
     fs::remove_file(folder.path(surface_file)).unwrap();
     assert!(cook().fresh.is_some());
+
+    let mut of_an_older_engine = bytes;
+    let version = offset_of!(ContainerHeader, schema_version);
+    of_an_older_engine[version..][..4].copy_from_slice(&(SCHEMA_VERSION - 1).to_le_bytes());
+    fs::write(folder.path(&first.cooked_path), of_an_older_engine).unwrap();
+    assert!(cook().fresh.is_some());
 }
 
 #[test]
@@ -144,4 +158,29 @@ fn a_water_file_with_a_mistake_is_refused() {
     assert!(parse(&misspelled).is_err());
     let drain = SOURCE.replace(r#"PerSec": 1"#, r#"PerSec": -1"#);
     assert!(parse(&format!(r#""CellSizeM": 0.1, "Sources": [{drain}]"#)).is_err());
+}
+
+#[test]
+fn a_river_that_flows_the_other_way_has_the_same_foam() {
+    let description = WaterFlowDescription {
+        cell_size_m: 0.25,
+        sources: vec![WaterSource {
+            position_xz_m: Vec2::new(2.0, 1.5),
+            radius_m: 0.8,
+            flow_cubic_m_per_sec: 0.6,
+        }],
+        ..WaterFlowDescription::default()
+    };
+    let map = bake_water_flow(&description, &channel()).unwrap().map;
+    let mut turned = map.clone();
+    turned.cells.reverse();
+    for cell in &mut turned.cells {
+        cell.velocity_x_mps = -cell.velocity_x_mps;
+        cell.velocity_z_mps = -cell.velocity_z_mps;
+        cell.foam = 0.0;
+    }
+    spread_foam(&mut turned);
+    for (cell, turned) in map.cells.iter().zip(turned.cells.iter().rev()) {
+        assert_near(turned.foam, cell.foam, 0.02);
+    }
 }

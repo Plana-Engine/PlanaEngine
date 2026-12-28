@@ -10,6 +10,7 @@ use plana_core::json_object;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::animation::AnimationClip;
+use crate::cloth_folds::ClothFolds;
 use crate::format::AssetKind;
 use crate::humanoid::Avatar;
 use crate::lease::{Asset, Lease, LoadCounts, MovedAsset, SharedFiles, Table};
@@ -104,6 +105,7 @@ loaded_assets! {
     skeletons: Skeleton = "skeleton", "AliveSkeletons";
     animations: AnimationClip = "animation", "AliveAnimations";
     terrains: Terrain = "terrain", "AliveTerrains";
+    cloth_folds: ClothFolds = "cloth folds", "AliveClothFolds";
 }
 
 impl State {

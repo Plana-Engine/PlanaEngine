@@ -5,16 +5,9 @@ import SeaShore;
 // short waves, so those fade out of the shape and stay only in the slopes that light it.
 static const uint GroupSize = 64u;
 
-struct MeshVertex {
-    float Position[3];
-    float Normal[3];
-    float Tangent[4];
-    float Uv0[2];
-};
-
 struct SeaMeshBindings {
     StructuredBuffer<GpuSeaPoint> Point;
-    RWStructuredBuffer<MeshVertex> Vertex;
+    RWStructuredBuffer<GpuMeshVertex> Vertex;
     RWStructuredBuffer<GpuDeformedVertex> DeformedVertex;
 };
 [[vk::binding(0, 3)]] ParameterBlock<SeaMeshBindings> Pass;
@@ -99,10 +92,10 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     const float3 Position = float3(RestM.x, 0.0, RestM.y) + Offset;
     const float3 PreviousPosition = float3(RestM.x, 0.0, RestM.y) + PreviousOffset;
 
-    MeshVertex Mesh;
+    GpuMeshVertex Mesh;
     Mesh.Position = { Position.x, Position.y, Position.z };
-    Mesh.Normal = { 0.0, 1.0, 0.0 };
-    Mesh.Tangent = { 1.0, 0.0, 0.0, 1.0 };
+    Mesh.Normal = EncodeOctahedralNormal(float3(0.0, 1.0, 0.0));
+    Mesh.Tangent = EncodeOctahedralTangent(float3(1.0, 0.0, 0.0), 1.0);
     Mesh.Uv0 = { RestM.x, RestM.y };
     Pass.Vertex[Push.OutputVertexBase + Vertex] = Mesh;
 

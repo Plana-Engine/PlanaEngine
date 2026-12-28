@@ -227,13 +227,7 @@
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_CMU127_03_k2100069Mirror": 42,
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_k2100069_k128309": 4.0,
       "engine://models/mpfb2_human/mpfb2_human.glb/anim_SYN_RunTurn180_k2100069_k128309Mirror": 4.0
-    },
-    "Variants": [
-      {
-        "PlaybackScale": 1.0,
-        "TravelSpeedScale": 1.0
-      }
-    ]
+    }
   },
   "States": {
     "GetUpBack": {
