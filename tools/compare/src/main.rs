@@ -203,6 +203,7 @@ impl Driver {
         options
     }
 
+    #[expect(clippy::too_many_lines)]
     fn run(&mut self, mut op: Json) -> Json {
         self.fill(&mut op);
         let entity = self.at(&op["e"]);

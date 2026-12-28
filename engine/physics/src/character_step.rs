@@ -265,6 +265,7 @@ impl Mover<'_> {
             })
     }
 
+    #[expect(clippy::too_many_lines)]
     fn advance(
         &mut self,
         runtime: &mut CharacterControllerRuntime,

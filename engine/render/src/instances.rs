@@ -651,6 +651,7 @@ impl Filler<'_> {
         }
     }
 
+    #[expect(clippy::too_many_lines)]
     fn add_part(
         &mut self,
         prepared: &mut PreparedObject<'_>,

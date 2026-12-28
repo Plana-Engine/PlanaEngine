@@ -149,6 +149,8 @@ bare_urls = "allow"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+# Up to 100 lines. A longer function has `expect`: split it when you change it.
+too_many_lines = "warn"
 map_err_ignore = "warn"
 redundant_clone = "warn"
 unused_result_ok = "warn"
@@ -180,5 +182,4 @@ similar_names = "allow"
 struct_excessive_bools = "allow"
 # A system takes one argument for each thing it uses.
 too_many_arguments = "allow"
-too_many_lines = "allow"
 type_complexity = "allow"
