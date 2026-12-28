@@ -167,15 +167,20 @@ impl WatchedFile {
             self.missing_polls += 1;
             return (self.missing_polls == POLLS_UNTIL_REMOVED).then(|| self.change(None));
         };
-        let is_back = std::mem::take(&mut self.missing_polls) >= POLLS_UNTIL_REMOVED;
+        let is_back = self.missing_polls >= POLLS_UNTIL_REMOVED;
         let is_only_truncated = stamp.size_bytes == 0 && self.last_stamp.size_bytes > 0;
-        if is_only_truncated || stamp == self.last_stamp && !reads_content && !is_back {
+        if is_only_truncated {
+            return None;
+        }
+        if stamp == self.last_stamp && !reads_content && !is_back {
+            self.missing_polls = 0;
             return None;
         }
         let content = read_file(&self.disk_path);
         self.could_not_be_read = content.is_err();
         let content = content.ok()?;
         self.last_stamp = stamp;
+        self.missing_polls = 0;
         let hash = hash_of(&content);
         if hash == self.last_hash && !is_back {
             return None;

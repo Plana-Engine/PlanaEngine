@@ -142,7 +142,9 @@ fn partition(
             for x in index(low.x)..=index(high.x) {
                 grid.entry((x, z)).or_default().push(triangle);
                 if grid.len() > MAX_TILES {
-                    return Err(unsupported("too many tiles"));
+                    return Err(unsupported(&format!(
+                        "the ground is larger than {MAX_TILES} tiles of {size:.1} m by {size:.1} m"
+                    )));
                 }
             }
         }
