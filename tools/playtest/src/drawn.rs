@@ -110,7 +110,10 @@ impl DrawnScene {
         config.graphics.validation = true;
         config.graphics.cache_folder = Some(repository().join("target/tmp/graphics_cache"));
         let runtime = Runtime::new(config, game)
-            .inspect_err(|error| println!("SKIP: {error}"))
+            .inspect_err(|error| {
+                errors.forget();
+                println!("SKIP: {error}");
+            })
             .ok()?;
         Some(Self {
             runtime,

@@ -173,8 +173,9 @@ impl Playtest {
         let saves = tempfile::tempdir().expect("a folder for saves");
         let mut config = game_config(game.name(), saves.path());
         change(&mut config);
+        let runtime = Runtime::new(config, Some(game)).inspect_err(|_| errors.forget())?;
         Ok(Self {
-            runtime: Runtime::new(config, Some(game))?,
+            runtime,
             errors,
             held_keys: Keys::default(),
             saves,
