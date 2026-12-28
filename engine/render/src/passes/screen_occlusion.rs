@@ -23,14 +23,14 @@ pub struct ScreenOcclusion {
 }
 
 pub struct ScreenOcclusionTargets {
-    /// Every other column.
+    /// One pixel of each two by two.
     traced: TargetTexture,
     pub finished: TargetTexture,
 }
 
 impl ScreenOcclusionTargets {
     pub fn new(gpu: &Gpu, (width, height): (u32, u32)) -> Self {
-        let half = (width.div_ceil(2), height);
+        let half = (width.div_ceil(2), height.div_ceil(2));
         Self {
             traced: gpu.target("traced occlusion", half, FORMAT),
             finished: gpu.target("occlusion", (width, height), FORMAT),

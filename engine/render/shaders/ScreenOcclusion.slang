@@ -134,18 +134,16 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
     return 1.0 - Occlusion * smoothstep(0.0, 0.15, NdotL);
 }
 
-// Half of the pixels are computed each frame, in a checkerboard that swaps every frame, packed into the left half of
-// the target. The denoise reads the computed half of each pixel's neighbours.
-bool IsComputed(int2 Pixel) {
-    const float2 Uv = (float2(Pixel) + 0.5) * Push.Screen.InverseResolution;
-    return all(Uv > float2(0.0, 0.0)) && all(Uv < float2(1.0, 1.0)) &&
-           ((uint(Pixel.x) + uint(Pixel.y) + Push.NoiseFrame) & 1u) == 0u;
+// One pixel of each two by two is computed in a frame, another one in the next, packed into a target of half the size.
+// The denoise reads the computed ones around each pixel, and the anti-aliasing adds up the frames.
+uint2 ComputedPixelOfBlock() {
+    const uint2 Order[4] = { uint2(0u, 0u), uint2(1u, 1u), uint2(1u, 0u), uint2(0u, 1u) };
+    return Order[Push.NoiseFrame & 3u];
 }
 
 [shader("fragment")]
 float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
-    uint2 Pixel = uint2(Input.Position.xy);
-    Pixel.x = Pixel.x * 2u + ((Pixel.y + Push.NoiseFrame) & 1u);
+    const uint2 Pixel = uint2(Input.Position.xy) * 2u + ComputedPixelOfBlock();
     float2 Uv = (float2(Pixel) + 0.5) * Push.Screen.InverseResolution;
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
@@ -169,19 +167,17 @@ float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
 
     float2 Sum = float2(0.0, 0.0);
     float WeightSum = 0.0;
-    for (int Dy = -2; Dy <= 1; ++Dy) {
-        for (int Dx = -2; Dx <= 1; ++Dx) {
-            const int2 Tap = Pixel + int2(Dx, Dy);
-            if (!IsComputed(Tap)) {
-                continue;
-            }
-            float2 TapUv = (float2(Tap) + 0.5) * Push.Screen.InverseResolution;
-            float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapUv));
-            float Weight = saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) + 1e-3;
-            const int3 Packed = int3(Tap.x / 2, Tap.y, 0);
-            Sum += Pass.Source.Load(Packed).rg * Weight;
-            WeightSum += Weight;
-        }
+    const int2 Offset = int2(ComputedPixelOfBlock());
+    const int2 LastBlock = (int2(1.0 / Push.Screen.InverseResolution + 0.5) - 1) / 2;
+    // The computed pixels of the four by four around this one.
+    const int2 FirstBlock = (Pixel - 1 - Offset) >> 1;
+    for (int Item = 0; Item < 4; ++Item) {
+        const int2 Block = clamp(FirstBlock + int2(Item & 1, Item >> 1), int2(0, 0), LastBlock);
+        const float2 TapUv = (float2(Block * 2 + Offset) + 0.5) * Push.Screen.InverseResolution;
+        const float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapUv));
+        const float Weight = saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) + 1e-3;
+        Sum += Pass.Source.Load(int3(Block, 0)).rg * Weight;
+        WeightSum += Weight;
     }
     return float4(Sum / WeightSum, 0.0, 0.0);
 }
